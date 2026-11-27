@@ -258,10 +258,10 @@ DOM trees, or secret values (secret fills store only the secret's name).
 A stored screen keeps the route but not its values: every query value, and
 every path segment or query key that reads as an id or a token, is stored
 as `:id`. A path segment of letters only reads as a route word and is
-stored as it is. A web address where a configured secret's marker stands
-beside anything but URL punctuation (`/`, `?`, `#`, `&`, `=`, `;`, `:`,
-`.`) is stored as its markers alone, since the secret may have taken part
-of the address's punctuation with it.
+stored as it is. A web address that holds a configured secret's marker is
+stored as its markers alone (`<secret:token>`), since the secret may hold
+part of the address's punctuation and leave no boundary to read the rest
+by.
 
 <Warning>
 Non-secret typed values are stored verbatim. Review cache diffs before
