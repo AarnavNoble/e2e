@@ -258,7 +258,7 @@ agent's `system`, and an `e2e explore` goal.
 | Config output | Output printed while the config loads appears after it loads. If the load fails, it's withheld. |
 | Minimum length | A static value shorter than 6 characters is `INVALID_CONFIG`. A provider that returns one fails the fill. |
 | Assertions | Unaffected. Redaction rewrites only what the runner reports. |
-| Cache entries | Secret values and their cut parts never enter them, with two exceptions, both for a value a secret provider returns only after the step that met it. A later test of a serial group returns it after an earlier test of the group wrote its entry, so a screen location that entry stores, and that step's `step.cache.detour`, can hold it. A value written unencoded across a `/` in a URL path can be left in part, when the entry stores one of its path segments as `:id` before the value is known. |
+| Cache entries | Secret values and their cut parts never enter them, except a value a secret provider returns only after the step that met it. The screen locations an entry stores, and that step's `step.cache.detour`, are spelled when the step ends, without the app's origin, with ids and query values as `:id`, and with a `unique()` value as its placeholder. A value returned later is masked there only where they still spell it as the run saw it, so one that included the origin, an id, or a `unique()` value can stay, whole or in part. In a serial group, a value a later test returns can stay in an earlier test's entry, since that entry is written when the earlier test ends. |
 
 ### Provider keys
 
