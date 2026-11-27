@@ -2,7 +2,7 @@
 //! `nodes.ts` projects: a node per element, a ref for every control, and the
 //! tree cut where the depth limit, the node budget, or the deadline stops it.
 
-use crate::ax::{self, Element, Value};
+use crate::ax::{self, Accessible, Element, Value};
 use crate::failure::{Failure, Outcome, codes};
 use crate::refs::{self, Entry};
 use crate::roles;
@@ -123,19 +123,37 @@ pub struct Request {
     pub deadline: Instant,
 }
 
-struct Walk {
-    pid: i32,
+/// How one tree is read: the snapshot's id, the window's id (for messages), the depth limit, whether only controls are
+/// kept, and the deadline.
+struct Settings {
+    snapshot: String,
     window: u32,
+    max_depth: usize,
+    interactive: bool,
+    deadline: Instant,
+}
+
+/// One window's tree as the walk read it, before its refs are registered: `snapshot` names them for the process.
+struct Tree<E> {
+    tree: RawNode,
+    complete: bool,
+    timed_out: bool,
+    root_unread: bool,
+    truncated: bool,
+    refs: Vec<(String, E)>,
+}
+
+struct Walk<E> {
     snapshot: String,
     max_depth: usize,
     interactive: bool,
     deadline: Instant,
-    focused: Option<Element>,
+    focused: Option<E>,
     /// The app did not answer which element holds its focus in time: no node reads as focused, and the read is
     /// incomplete, never filled in from each element's own `AXFocused` (a table's cells report the table's focus).
     focus_unknown: bool,
     /// The window's own title-bar buttons, as it names them (`AXCloseButton`, ...); `None` when it names none.
-    chrome: Option<Vec<Element>>,
+    chrome: Option<Vec<E>>,
     nodes: usize,
     complete: bool,
     /// Whether the deadline stopped the read.
@@ -145,7 +163,7 @@ struct Walk {
     /// How many reads of an element that still exists failed; a parent whose subtree lost one is truncated.
     lost: usize,
     truncated: bool,
-    refs: Vec<(String, Entry)>,
+    refs: Vec<(String, E)>,
     /// The text of every text node read so far, in reading order, pruned ones too: a row or cell with no name of its
     /// own takes it from the text inside it.
     content: Vec<String>,
@@ -163,13 +181,13 @@ fn label(value: Option<String>) -> Option<String> {
 }
 
 /// What a node's attributes say, read in one request.
-struct Read {
+struct Read<E> {
     role: &'static str,
     ax_role: String,
     subrole: Option<String>,
     title: Option<String>,
     description: Option<String>,
-    value: Option<Value>,
+    value: Option<Value<E>>,
     identifier: Option<String>,
     enabled: Option<bool>,
     focused: Option<bool>,
@@ -179,7 +197,7 @@ struct Read {
     bounds: Option<Rect>,
     placeholder: Option<String>,
     help: Option<String>,
-    title_element: Option<Element>,
+    title_element: Option<E>,
     /// A vertical scroll bar, listed as an attribute.
     vertical_bar: bool,
     /// A horizontal scroll bar, listed as an attribute.
@@ -187,7 +205,7 @@ struct Read {
     heading_level: Option<u32>,
 }
 
-fn read(element: &Element) -> Result<Read, ax::AXError> {
+fn read<E: Accessible>(element: &E) -> Result<Read<E>, ax::AXError> {
     let mut values = element.attributes(&ATTRIBUTES)?;
     let mut take = |index: usize| values[index].take();
     let ax_role = take(0).and_then(|value| value.text().map(str::to_owned)).unwrap_or_default();
@@ -237,7 +255,7 @@ fn read(element: &Element) -> Result<Read, ax::AXError> {
 }
 
 /// A heading level an app answered: a whole number from 1 up. Anything else is no level.
-fn level_of(value: Option<Value>) -> Option<u32> {
+fn level_of<E>(value: Option<Value<E>>) -> Option<u32> {
     match value {
         Some(Value::Number(number)) if number.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&number) => Some(number as u32),
         _ => None,
@@ -246,7 +264,7 @@ fn level_of(value: Option<Value>) -> Option<u32> {
 
 /// The value a node shows as text. A web view reports a heading's level as its value, a number, and the heading's text
 /// as its title, so a heading's number is its level and never its text.
-fn shown_value(role: &str, value: Option<&Value>) -> Option<String> {
+fn shown_value<E>(role: &str, value: Option<&Value<E>>) -> Option<String> {
     match value {
         Some(Value::Number(_)) if role == "heading" => None,
         value => value.and_then(Value::display),
@@ -255,7 +273,7 @@ fn shown_value(role: &str, value: Option<&Value>) -> Option<String> {
 
 /// The text of the element that labels another (`AXTitleUIElement`).
 /// `Err` for a read the app did not answer in time: a name it may have had.
-pub(crate) fn label_of(element: &Element) -> Result<Option<String>, ax::AXError> {
+pub(crate) fn label_of<E: Accessible>(element: &E) -> Result<Option<String>, ax::AXError> {
     let values = match element.attributes(&["AXValue", "AXTitle"]) {
         Ok(values) => values,
         Err(ax::AX_CANNOT_COMPLETE) => return Err(ax::AX_CANNOT_COMPLETE),
@@ -295,7 +313,7 @@ fn selected(role: &str, selected: Option<bool>, toggle: Option<u8>) -> bool {
 }
 
 /// The state a box's value shows: off, on, or mixed, from a number, a boolean, or the words toolkits use.
-pub(crate) fn parse_toggle(value: Option<&Value>) -> Option<u8> {
+pub(crate) fn parse_toggle<E>(value: Option<&Value<E>>) -> Option<u8> {
     match value? {
         Value::Number(number) => Some(*number as u8),
         Value::Bool(value) => Some(*value as u8),
@@ -338,7 +356,7 @@ pub(crate) enum Placement {
 /// scroll area it is in, up to a menu or popover, which floats above the window. A minimized window shows nothing,
 /// whatever its frames say. An element with no frame has no place to judge, and shows. `Err` when the app did not
 /// answer in time, or with `AX_INVALID_ELEMENT` when the element or an ancestor is gone: a gone element shows nowhere.
-pub(crate) fn placement(element: &Element) -> Result<Placement, ax::AXError> {
+pub(crate) fn placement<E: Accessible>(element: &E) -> Result<Placement, ax::AXError> {
     // Every frame is read so that a stall fails the placement: a frame the app did not answer is no proof it shows.
     let frame = element.read_frame()?;
     if let Some((_, _, width, height)) = frame
@@ -357,7 +375,7 @@ pub(crate) fn placement(element: &Element) -> Result<Placement, ax::AXError> {
     let mut clip: Option<Rect> = None;
     // A parent the app did not answer in time may be a scroll area that hides the element: a stall fails, never ends
     // the walk as if the window were reached.
-    let parent_of = |element: &Element| match element.attribute("AXParent") {
+    let parent_of = |element: &E| match element.attribute("AXParent") {
         Ok(Value::Element(parent)) => Ok(Some(parent)),
         Err(error @ (ax::AX_CANNOT_COMPLETE | ax::AX_INVALID_ELEMENT)) => Err(error),
         _ => Ok(None),
@@ -418,7 +436,7 @@ fn push(actions: &mut Vec<&'static str>, action: &'static str) {
     }
 }
 
-impl Walk {
+impl<E: Accessible> Walk<E> {
     fn expired(&self) -> bool {
         Instant::now() >= self.deadline
     }
@@ -431,7 +449,7 @@ impl Walk {
 
     /// Whether an attribute can be set. A stall leaves a hole in the read: a field the app did not answer about is not
     /// read-only.
-    fn settable(&mut self, element: &Element, name: &str) -> bool {
+    fn settable(&mut self, element: &E, name: &str) -> bool {
         element.settable(name).unwrap_or_else(|error| {
             if missed(error) {
                 self.lose();
@@ -441,7 +459,7 @@ impl Walk {
     }
 
     /// The actions a control takes, in the raw vocabulary, and the axes it scrolls along when it takes `Scroll`.
-    fn actions(&mut self, element: &Element, read: &Read) -> (Vec<&'static str>, Vec<&'static str>) {
+    fn actions(&mut self, element: &E, read: &Read<E>) -> (Vec<&'static str>, Vec<&'static str>) {
         let mut out = Vec::new();
         let role = read.role;
         let names = if roles::inert(role) {
@@ -517,7 +535,7 @@ impl Walk {
     }
 
     /// The children of an element, at most `MAX_CHILDREN`, and how many it has.
-    fn children(&mut self, element: &Element, role: &str) -> (Vec<Element>, usize) {
+    fn children(&mut self, element: &E, role: &str) -> (Vec<E>, usize) {
         if roles::large(role) {
             let count = match element.count("AXChildren") {
                 Ok(count) => count,
@@ -556,7 +574,7 @@ impl Walk {
 
     /// Reads one node and the levels under it. `None` for a node an interactive read leaves out, or one that is gone.
     /// `clip` is the part of the screen the node can show in: the window, cut by every scroll area above it.
-    fn node(&mut self, element: &Element, level: usize, root: bool, clip: Option<Rect>) -> Option<RawNode> {
+    fn node(&mut self, element: &E, level: usize, root: bool, clip: Option<Rect>) -> Option<RawNode> {
         if self.nodes >= MAX_NODES {
             self.truncated = true;
             return None;
@@ -688,7 +706,7 @@ impl Walk {
                     .any(|action| matches!(*action, "Click" | "SetValue" | "Select" | "Scroll" | "RightClick" | "TypeText" | "Expand" | "ScrollTo")))
         {
             let reference = format!("@{}:e{}", self.snapshot, self.refs.len() + 1);
-            self.refs.push((reference.clone(), Entry { element: element.clone(), pid: self.pid, window: self.window }));
+            self.refs.push((reference.clone(), element.clone()));
             Some(reference)
         } else {
             None
@@ -792,33 +810,28 @@ pub(crate) fn content_name(texts: &[String]) -> Option<String> {
 }
 
 /// The title-bar buttons a window names as its own; `None` when it names none, so the walk falls back to their subrole.
-fn window_chrome(window: &Element) -> Option<Vec<Element>> {
-    let buttons: Vec<Element> =
-        ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].iter().filter_map(|name| window.element(name)).collect();
+fn window_chrome<E: Accessible>(window: &E) -> Option<Vec<E>> {
+    let buttons: Vec<E> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].iter().filter_map(|name| window.element(name)).collect();
     (!buttons.is_empty()).then_some(buttons)
 }
 
-/// Reads one window of a process.
-pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
-    let window = windows::find(request.pid, request.window)?;
-    let app = Element::application(request.pid);
+/// Reads one window's tree: `app` is its app, which names the focused element. `Err` when the window does not answer
+/// (closed, its app hung, or no permission), or closed while it was read.
+fn read_tree<E: Accessible>(window: &E, app: &E, settings: Settings) -> Outcome<Tree<E>> {
     let (focused, focus_unknown) = match app.attribute("AXFocusedUIElement") {
         Ok(Value::Element(focused)) => (Some(focused), false),
         Err(ax::AX_CANNOT_COMPLETE) => (None, true),
         _ => (None, false),
     };
     let window_bounds = window.frame().map(|(x, y, width, height)| Rect { x, y, width, height });
-    let title = window.text("AXTitle");
     let mut walk = Walk {
-        pid: request.pid,
-        window: request.window,
-        snapshot: refs::snapshot_id(),
-        max_depth: request.max_depth.max(1),
-        interactive: request.interactive,
-        deadline: request.deadline,
+        snapshot: settings.snapshot.clone(),
+        max_depth: settings.max_depth.max(1),
+        interactive: settings.interactive,
+        deadline: settings.deadline,
         focused,
         focus_unknown,
-        chrome: window_chrome(&window),
+        chrome: window_chrome(window),
         nodes: 0,
         complete: !focus_unknown,
         timed_out: false,
@@ -831,7 +844,7 @@ pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
     // The window must answer: one that does not is gone, or its app is.
     match window.attribute("AXRole") {
         Ok(_) => {}
-        Err(ax::AX_INVALID_ELEMENT) => return Err(Failure::refused(codes::WINDOW_NOT_FOUND, format!("window {} closed", request.window))),
+        Err(ax::AX_INVALID_ELEMENT) => return Err(Failure::refused(codes::WINDOW_NOT_FOUND, format!("window {} closed", settings.window))),
         Err(ax::AX_CANNOT_COMPLETE) => {
             return Err(Failure::refused(codes::APP_UNRESPONSIVE, "the app did not answer in time").with_details(serde_json::json!({ "retryable": true })));
         }
@@ -839,24 +852,41 @@ pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
         Err(_) => {}
     }
     let tree = walk
-        .node(&window, 1, true, window_bounds)
-        .ok_or_else(|| Failure::refused(codes::WINDOW_NOT_FOUND, format!("window {} could not be read", request.window)));
+        .node(window, 1, true, window_bounds)
+        .ok_or_else(|| Failure::refused(codes::WINDOW_NOT_FOUND, format!("window {} could not be read", settings.window)))?;
+    Ok(Tree { tree, complete: walk.complete, timed_out: walk.timed_out, root_unread: walk.root_unread, truncated: walk.truncated, refs: walk.refs })
+}
+
+/// Reads one window of a process.
+pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
+    let window = windows::find(request.pid, request.window)?;
+    let app = Element::application(request.pid);
+    let title = window.text("AXTitle");
+    let settings = Settings {
+        snapshot: refs::snapshot_id(),
+        window: request.window,
+        max_depth: request.max_depth,
+        interactive: request.interactive,
+        deadline: request.deadline,
+    };
+    let snapshot_id = settings.snapshot.clone();
+    let read = read_tree(&window, &app, settings);
     // Accessibility permission taken away during the walk answers every read with an error the walk takes for an
     // element's own answer, and leaves it out: the tree would read as complete, and empty where it was not read.
     if !ax::trusted() {
         return Err(Failure::refused(codes::PERM_DENIED, "this process lost its Accessibility permission while it read the window"));
     }
-    let tree = tree?;
-    let ref_count = walk.refs.len();
-    refs::insert_all(std::mem::take(&mut walk.refs));
+    let read = read?;
+    let ref_count = read.refs.len();
+    refs::insert_all(read.refs.into_iter().map(|(reference, element)| (reference, Entry { element, pid: request.pid, window: request.window })).collect());
     Ok(RawSnapshot {
-        snapshot_id: walk.snapshot,
-        complete: walk.complete,
-        timed_out: walk.timed_out,
-        root_unread: walk.root_unread,
-        truncated: walk.truncated,
+        snapshot_id,
+        complete: read.complete,
+        timed_out: read.timed_out,
+        root_unread: read.root_unread,
+        truncated: read.truncated,
         ref_count,
-        tree,
+        tree: read.tree,
         window: WindowRef { id: request.window.to_string(), title },
     })
 }
@@ -880,21 +910,23 @@ mod tests {
 
     #[test]
     fn reads_a_heading_level_only_from_a_whole_number_from_one() {
-        assert_eq!(level_of(Some(ax::Value::Number(2.0))), Some(2));
-        for value in [Some(ax::Value::Number(0.0)), Some(ax::Value::Number(1.5)), Some(ax::Value::Number(-1.0)), Some(ax::Value::Bool(true)), None] {
+        type Value = ax::Value<ax::Element>;
+        assert_eq!(level_of(Some(Value::Number(2.0))), Some(2));
+        for value in [Some(Value::Number(0.0)), Some(Value::Number(1.5)), Some(Value::Number(-1.0)), Some(Value::Bool(true)), None] {
             assert_eq!(level_of(value), None);
         }
     }
 
     #[test]
     fn reads_a_headings_number_as_its_level_and_not_its_text() {
-        let level = ax::Value::Number(2.0);
+        let level: ax::Value = ax::Value::Number(2.0);
+        let settings: ax::Value = ax::Value::Text("Settings".into());
         assert_eq!(shown_value("heading", Some(&level)), None);
         assert_eq!(level_of(Some(level.clone())), Some(2));
-        assert_eq!(shown_value("heading", Some(&ax::Value::Text("Settings".into()))).as_deref(), Some("Settings"));
+        assert_eq!(shown_value("heading", Some(&settings)).as_deref(), Some("Settings"));
         assert_eq!(shown_value("statictext", Some(&level)).as_deref(), Some("2"));
         assert_eq!(shown_value("slider", Some(&level)).as_deref(), Some("2"));
-        assert_eq!(shown_value("heading", None), None);
+        assert_eq!(shown_value::<ax::Element>("heading", None), None);
     }
 
     #[test]
@@ -941,7 +973,7 @@ mod tests {
     #[test]
     fn reads_a_box_state_from_a_number_a_boolean_or_a_word() {
         use super::parse_toggle;
-        use crate::ax::Value;
+        type Value = crate::ax::Value<crate::ax::Element>;
         assert_eq!(parse_toggle(Some(&Value::Text("on".into()))), Some(1));
         assert_eq!(parse_toggle(Some(&Value::Text("off".into()))), Some(0));
         assert_eq!(parse_toggle(Some(&Value::Text("mixed".into()))), Some(2));
@@ -954,5 +986,239 @@ mod tests {
     fn never_reads_a_zero_size_node_as_outside() {
         // An open context menu on macOS 27: its `AXMenu` is 0x0 at the screen's corner, its items are in the window.
         assert!(!outside(Rect { x: 0.0, y: 1080.0, width: 0.0, height: 0.0 }, WINDOW));
+    }
+
+    mod walk {
+        use super::super::{RawNode, Settings, Tree, read_tree};
+        use crate::ax::{self, Value};
+        use crate::failure::{Outcome, codes};
+        use crate::fake::Fake;
+        use std::time::{Duration, Instant};
+
+        fn read(window: &Fake, app: &Fake, max_depth: usize, interactive: bool, deadline: Instant) -> Outcome<Tree<Fake>> {
+            read_tree(window, app, Settings { snapshot: "s".into(), window: 7, max_depth, interactive, deadline })
+        }
+
+        /// The whole window read, as a snapshot reads it by default.
+        fn whole(window: &Fake) -> Tree<Fake> {
+            read(window, &Fake::default(), 30, false, Instant::now() + Duration::from_secs(60)).unwrap_or_else(|failure| panic!("{}", failure.message))
+        }
+
+        fn window(children: Vec<Fake>) -> Fake {
+            Fake::new("AXWindow").frame(0.0, 0.0, 800.0, 600.0).children(children)
+        }
+
+        /// Every node of a tree, depth first.
+        fn nodes(node: &RawNode) -> Vec<&RawNode> {
+            let mut all = vec![node];
+            for child in &node.children {
+                all.extend(nodes(child));
+            }
+            all
+        }
+
+        fn named<'a>(tree: &'a Tree<Fake>, name: &str) -> &'a RawNode {
+            nodes(&tree.tree).into_iter().find(|node| node.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no node {name}"))
+        }
+
+        fn has(tree: &Tree<Fake>, name: &str) -> bool {
+            nodes(&tree.tree).into_iter().any(|node| node.name.as_deref() == Some(name))
+        }
+
+        fn button(title: &str) -> Fake {
+            Fake::new("AXButton").title(title).frame(10.0, 10.0, 80.0, 20.0).actions(&["AXPress"])
+        }
+
+        #[test]
+        fn leaves_a_hole_for_a_node_the_app_did_not_answer_and_none_for_one_that_went_away() {
+            let stalled = button("Stalled").batch_failing(ax::AX_CANNOT_COMPLETE);
+            let tree = whole(&window(vec![Fake::new("AXGroup").title("Pane").children(vec![button("OK"), stalled])]));
+            assert!(!tree.complete);
+            assert!(named(&tree, "Pane").subtree_truncated, "the pane lost a node");
+            assert!(has(&tree, "OK") && !has(&tree, "Stalled"));
+
+            let gone = button("Gone").batch_failing(ax::AX_INVALID_ELEMENT);
+            let tree = whole(&window(vec![Fake::new("AXGroup").title("Pane").children(vec![button("OK"), gone])]));
+            assert!(tree.complete, "a node gone since its parent listed it is no hole");
+            assert!(!named(&tree, "Pane").subtree_truncated);
+        }
+
+        #[test]
+        fn leaves_a_hole_for_children_the_app_did_not_list() {
+            let pane = Fake::new("AXGroup").title("Pane").failing("AXChildren", ax::AX_CANNOT_COMPLETE);
+            let tree = whole(&window(vec![pane]));
+            assert!(!tree.complete);
+            assert!(named(&tree, "Pane").subtree_truncated);
+
+            // A list's children are counted, then read: a stall in either is a hole.
+            let counted = Fake::new("AXList").title("Counted").counting("AXChildren", Err(ax::AX_CANNOT_COMPLETE));
+            let tree = whole(&window(vec![counted]));
+            assert!(!tree.complete);
+            assert!(named(&tree, "Counted").subtree_truncated);
+            let listed = Fake::new("AXList").title("Listed").counting("AXChildren", Ok(2)).failing("AXChildren", ax::AX_CANNOT_COMPLETE);
+            let tree = whole(&window(vec![listed]));
+            assert!(!tree.complete);
+            assert!(named(&tree, "Listed").subtree_truncated);
+
+            // A group that has no children to list answers with an error of its own: no hole.
+            let empty = Fake::new("AXGroup").title("Empty").failing("AXChildren", ax::AX_NO_VALUE);
+            let tree = whole(&window(vec![empty]));
+            assert!(tree.complete);
+            assert!(!named(&tree, "Empty").subtree_truncated);
+        }
+
+        #[test]
+        fn counts_the_children_past_the_depth_limit_and_a_stalled_count_as_a_hole() {
+            let deep = |count: Result<usize, ax::AXError>| Fake::new("AXGroup").title("Deep").counting("AXChildren", count);
+            let tree = read(&window(vec![deep(Ok(3))]), &Fake::default(), 2, false, Instant::now() + Duration::from_secs(60)).expect("a tree");
+            assert!(tree.complete);
+            assert_eq!(named(&tree, "Deep").children_count, Some(3));
+            assert!(!named(&tree, "Deep").subtree_truncated);
+
+            let tree =
+                read(&window(vec![deep(Err(ax::AX_CANNOT_COMPLETE))]), &Fake::default(), 2, false, Instant::now() + Duration::from_secs(60)).expect("a tree");
+            assert!(!tree.complete);
+            assert!(named(&tree, "Deep").subtree_truncated, "children the count did not answer for may be there");
+            assert_eq!(named(&tree, "Deep").children_count, None);
+
+            let tree = read(&window(vec![deep(Err(ax::AX_ATTRIBUTE_UNSUPPORTED))]), &Fake::default(), 2, false, Instant::now() + Duration::from_secs(60))
+                .expect("a tree");
+            assert!(tree.complete);
+            assert!(!named(&tree, "Deep").subtree_truncated);
+        }
+
+        #[test]
+        fn refuses_a_window_that_closed_before_or_while_it_was_read() {
+            let failure = |window: Fake| read(&window, &Fake::default(), 30, false, Instant::now() + Duration::from_secs(60)).err().expect("a refusal");
+            let closed = failure(window(vec![]).failing("AXRole", ax::AX_INVALID_ELEMENT));
+            assert_eq!((closed.code, closed.message.as_str()), (codes::WINDOW_NOT_FOUND, "window 7 closed"));
+            // It answered for its role, then closed before its attributes were read: no tree, rather than an empty one
+            // that reads as complete.
+            let mid_read = failure(window(vec![button("OK")]).batch_failing(ax::AX_INVALID_ELEMENT));
+            assert_eq!((mid_read.code, mid_read.message.as_str()), (codes::WINDOW_NOT_FOUND, "window 7 could not be read"));
+            assert_eq!(failure(window(vec![]).failing("AXRole", ax::AX_CANNOT_COMPLETE)).code, codes::APP_UNRESPONSIVE);
+            assert_eq!(failure(window(vec![]).failing("AXRole", ax::AX_API_DISABLED)).code, codes::PERM_DENIED);
+
+            // A window whose attributes stall is a bare window, read as no window yet.
+            let tree = whole(&window(vec![button("OK")]).batch_failing(ax::AX_CANNOT_COMPLETE));
+            assert!(tree.root_unread && !tree.complete);
+            assert_eq!(tree.tree.role, "window");
+        }
+
+        #[test]
+        fn leaves_out_the_title_bar_buttons_the_window_names_and_keeps_a_tab_close_button() {
+            let close = Fake::new("AXButton").subrole("AXCloseButton").frame(5.0, 5.0, 12.0, 12.0).actions(&["AXPress"]);
+            let tab_close = Fake::new("AXButton").subrole("AXCloseButton").description("Close Tab").frame(100.0, 40.0, 12.0, 12.0).actions(&["AXPress"]);
+            let named_window = window(vec![close.clone(), tab_close.clone()]).with("AXCloseButton", Value::Element(close));
+            let tree = whole(&named_window);
+            assert!(has(&tree, "Close Tab"), "a button of the app's content with the subrole stays");
+            assert_eq!(nodes(&tree.tree).len(), 2, "the window's own close button is left out");
+
+            // A window that names no button falls back to the subrole.
+            let tree = whole(&window(vec![tab_close]));
+            assert_eq!(nodes(&tree.tree).len(), 1);
+        }
+
+        #[test]
+        fn offers_scroll_on_a_scroll_area_only_with_a_scroll_bar_for_the_axis() {
+            let pages = ["AXScrollDownByPage", "AXScrollUpByPage", "AXScrollLeftByPage", "AXScrollRightByPage"];
+            let area = |title: &str| Fake::new("AXScrollArea").title(title).frame(0.0, 0.0, 400.0, 300.0).actions(&pages);
+            let bar = Fake::new("AXScrollBar").text("AXOrientation", "AXVerticalOrientation").frame(390.0, 0.0, 10.0, 300.0);
+            let tree = whole(&window(vec![
+                area("Attribute").with("AXVerticalScrollBar", Value::Element(Fake::new("AXScrollBar"))),
+                area("Child").children(vec![bar]),
+                area("Fits"),
+                area("Null").with("AXVerticalScrollBar", Value::Other),
+                Fake::new("AXList").title("Pages").frame(0.0, 0.0, 400.0, 300.0).actions(&["AXScrollDownByPage"]),
+            ]));
+            for name in ["Attribute", "Child"] {
+                let node = named(&tree, name);
+                assert!(node.available_actions.contains(&"Scroll"), "{name}");
+                assert_eq!(node.scroll_axes, ["vertical"], "{name}");
+            }
+            // SwiftUI offers every scroll area the page actions, also one whose content fits; an attribute that is no
+            // element is no scroll bar.
+            for name in ["Fits", "Null"] {
+                assert!(!named(&tree, name).available_actions.contains(&"Scroll"), "{name}");
+            }
+            assert_eq!(named(&tree, "Pages").scroll_axes, ["vertical"]);
+        }
+
+        #[test]
+        fn gives_a_row_a_ref_whatever_it_offers_and_text_none_unless_it_takes_a_press() {
+            let row = Fake::new("AXRow").description("Row").frame(0.0, 0.0, 100.0, 20.0);
+            let label = Fake::new("AXStaticText").text("AXValue", "Label").frame(0.0, 0.0, 100.0, 20.0);
+            let link = Fake::new("AXStaticText").text("AXValue", "Pressable").frame(0.0, 20.0, 100.0, 20.0).actions(&["AXPress"]);
+            let tree = whole(&window(vec![row, label, link]));
+            assert!(named(&tree, "Row").ref_id.is_some());
+            assert!(named(&tree, "Label").ref_id.is_none());
+            assert!(named(&tree, "Pressable").ref_id.is_some());
+            assert_eq!(tree.refs.len(), 2);
+        }
+
+        #[test]
+        fn reads_focus_only_from_the_app_and_none_when_it_did_not_answer() {
+            let field = |name: &str| Fake::new("AXTextField").description(name).frame(0.0, 0.0, 100.0, 20.0).with("AXFocused", Value::Bool(true));
+            let (first, second) = (field("First"), field("Second"));
+            let app = Fake::default().with("AXFocusedUIElement", Value::Element(second.clone()));
+            let tree = read(&window(vec![first.clone(), second.clone()]), &app, 30, false, Instant::now() + Duration::from_secs(60)).expect("a tree");
+            assert!(tree.complete);
+            assert!(!named(&tree, "First").states.contains(&"focused"), "a table's cells report the table's focus as their own");
+            assert!(named(&tree, "Second").states.contains(&"focused"));
+
+            let stalled = Fake::default().failing("AXFocusedUIElement", ax::AX_CANNOT_COMPLETE);
+            let tree = read(&window(vec![first, second]), &stalled, 30, false, Instant::now() + Duration::from_secs(60)).expect("a tree");
+            assert!(!tree.complete);
+            assert!(nodes(&tree.tree).iter().all(|node| !node.states.contains(&"focused")));
+        }
+
+        #[test]
+        fn leaves_a_hole_for_a_label_actions_or_a_setting_the_app_did_not_answer() {
+            let label = Fake::new("AXStaticText").batch_failing(ax::AX_CANNOT_COMPLETE);
+            let labelled = Fake::new("AXTextField").frame(0.0, 0.0, 100.0, 20.0).with("AXTitleUIElement", Value::Element(label));
+            assert!(!whole(&window(vec![labelled])).complete);
+            let named_by = Fake::new("AXStaticText").text("AXValue", "Email");
+            let labelled = Fake::new("AXTextField").frame(0.0, 0.0, 100.0, 20.0).with("AXTitleUIElement", Value::Element(named_by));
+            let tree = whole(&window(vec![labelled]));
+            assert!(tree.complete && has(&tree, "Email"));
+
+            assert!(!whole(&window(vec![button("OK").actions_failing(ax::AX_CANNOT_COMPLETE)])).complete);
+            let field = Fake::new("AXTextField").description("Name").frame(0.0, 0.0, 100.0, 20.0).settable("AXValue", Err(ax::AX_CANNOT_COMPLETE));
+            let tree = whole(&window(vec![field]));
+            assert!(!tree.complete);
+            // Any other failure is the element's own answer.
+            assert!(whole(&window(vec![button("OK").actions_failing(ax::AX_FAILURE)])).complete);
+        }
+
+        #[test]
+        fn offers_set_value_on_a_stepper_only_when_it_shows_a_number() {
+            let stepper = |name: &str, value: Value<Fake>| {
+                Fake::new("AXIncrementor").description(name).frame(0.0, 0.0, 20.0, 20.0).actions(&["AXIncrement", "AXDecrement"]).with("AXValue", value)
+            };
+            let tree = whole(&window(vec![stepper("Number", Value::Number(3.0)), stepper("Words", Value::Text("three".into()))]));
+            assert!(named(&tree, "Number").available_actions.contains(&"SetValue"));
+            assert!(!named(&tree, "Words").available_actions.contains(&"SetValue"));
+        }
+
+        #[test]
+        fn says_the_deadline_stopped_a_read_that_ran_out_of_time() {
+            let tree = read(&window(vec![button("OK")]), &Fake::default(), 30, false, Instant::now()).expect("a tree");
+            assert!(tree.timed_out && !tree.complete);
+            assert!(tree.tree.subtree_truncated, "the window's children were not read");
+            assert!(!has(&tree, "OK"));
+            // Out of time before the walk began, even a window with nothing in it was not read whole.
+            let tree = read(&window(vec![]), &Fake::default(), 30, false, Instant::now()).expect("a tree");
+            assert!(tree.timed_out && !tree.complete);
+        }
+
+        #[test]
+        fn keeps_only_controls_and_what_holds_them_in_an_interactive_read() {
+            let pane = Fake::new("AXGroup").children(vec![Fake::new("AXStaticText").text("AXValue", "Note")]);
+            let holder = Fake::new("AXGroup").description("Holder").children(vec![button("OK")]);
+            let secure = Fake::new("AXTextField").subrole("AXSecureTextField").description("Password").frame(0.0, 0.0, 100.0, 20.0);
+            let tree = read(&window(vec![pane, holder, secure]), &Fake::default(), 30, true, Instant::now() + Duration::from_secs(60)).expect("a tree");
+            assert!(!has(&tree, "Note"));
+            assert!(has(&tree, "Holder") && has(&tree, "OK") && has(&tree, "Password"));
+        }
     }
 }
