@@ -371,7 +371,8 @@ agent takes the same wrong turn, name the destination in the instruction.
 <Accordion title="What counts as a detour">
 - A detour comes back to the same address, record id and query included:
   `/orders/7` to `/orders/8` and back to `/orders/7` is one, `/orders/7`
-  to `/orders/8` is not.
+  to `/orders/8` is not. Both pages are stored as `/orders/:id`, so the
+  text reads `left /orders/:id for another /orders/:id`.
 - On a device, the address is the screen title. Two screens with the same
   title count as one. On Android, a screen with no toolbar (a React Native
   header, for example) reports only the app, so a detour between such
