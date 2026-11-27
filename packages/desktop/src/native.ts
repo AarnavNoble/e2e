@@ -26,6 +26,9 @@ export interface BackOptions {
   timeoutMs: number
 }
 
+/** The copies of an app LaunchServices knows by bundle id: the bundles it registered, and the processes running one. */
+export declare function bundleCopies(bundleId: string): Promise<Envelope<{ readonly registered: readonly string[]; readonly running: readonly { readonly pid: number; readonly path?: string }[] }>>
+
 /** Stops the call (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
 export declare function cancelInput(inputId: number): void
 
