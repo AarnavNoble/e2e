@@ -152,6 +152,12 @@ export interface SnapshotOptions {
 }
 
 /**
+ * Starts recording one window into an MPEG-4 file through ScreenCaptureKit; answers the recording's id and the frame
+ * size. The recording follows the window wherever it moves, and records nothing that covers it.
+ */
+export declare function startVideo(options: VideoStartOptions): Promise<Envelope<{ readonly id: number; readonly width: number; readonly height: number }>>
+
+/**
  * The permissions this process holds. The driver's version is the version of the package it ships in, which the
  * loader reads; the crate itself is never versioned.
  */
@@ -160,4 +166,14 @@ export declare function status(): Status
 export interface Status {
   accessibility: boolean
   screenRecording: boolean
+}
+
+/** Stops a recording and waits, within `timeoutMs`, for its file to be finished; answers the file's size. */
+export declare function stopVideo(id: number, timeoutMs: number): Promise<Envelope<{ readonly bytes: number }>>
+
+export interface VideoStartOptions {
+  windowId: string
+  /** The MPEG-4 file to write. */
+  path: string
+  timeoutMs: number
 }
