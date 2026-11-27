@@ -19,6 +19,13 @@ export interface ActOptions {
   timeoutMs: number
 }
 
+export interface BackOptions {
+  pid: number
+  /** Names this press, so `cancelInput` can stop it before it presses the item. */
+  inputId?: number
+  timeoutMs: number
+}
+
 /** Stops the call (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
 export declare function cancelInput(inputId: number): void
 
@@ -89,6 +96,12 @@ export interface PointerTarget {
 
 /** Presses a key combo into a window. */
 export declare function press(options: PressOptions): Promise<Envelope<unknown>>
+
+/**
+ * Presses the app's Back menu item through accessibility: the item titled Back or Go Back, else the one whose
+ * shortcut is Command-[. Refuses, pressing nothing, when the app's menu bar has none or it is disabled.
+ */
+export declare function pressBack(options: BackOptions): Promise<Envelope<{ readonly title: string; readonly menu: string }>>
 
 export interface PressOptions {
   pid: number
