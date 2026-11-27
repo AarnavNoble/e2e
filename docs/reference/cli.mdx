@@ -1498,7 +1498,8 @@ $ npx e2e cache check
 
 <Note>
 These commands read the file store only. With a custom `cache.store` they
-exit 2 and say so.
+exit 2 and say so, except `show` given a file path, which reads that file
+without the config.
 </Note>
 
 #### `e2e upgrade`
