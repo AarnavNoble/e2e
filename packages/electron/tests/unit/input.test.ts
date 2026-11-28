@@ -258,3 +258,23 @@ describe('HeldInput across windows', () => {
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
   });
 });
+
+describe('held input shared across windows', () => {
+  it('keeps a newer press\'s button when an older press on a closing window rejects', async () => {
+    const first = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    const rejectPending: (() => void)[] = [];
+    const pendingSession = {
+      send: () => new Promise<object>((_resolve, reject) => void rejectPending.push(() => reject(new Error('Target closed')))),
+    } as unknown as Session;
+    const doomed = new PageTarget('doomed', pendingSession, 'file:///doomed.html', one);
+    const stale = doomed.mouse.down('left').catch(() => 'rejected');
+    await one.mouse.down('right');
+    for (const reject of rejectPending.splice(0)) reject();
+    expect(await stale).toBe('rejected');
+    first.events.length = 0;
+    await one.mouse.move(5, 5);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 2 });
+  });
+
+});

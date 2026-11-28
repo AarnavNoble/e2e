@@ -341,7 +341,10 @@ export class Mouse {
         this.localLastButton = previousLocalLast;
       } else {
         if (!hadShared) removeOwner(this.shared.buttons, button, this.target);
-        this.shared.lastButton = previousSharedLast;
+        // Only this press's own write is rolled back, and only to a button still held: a newer press in another window keeps its button.
+        if (this.shared.lastButton === button && !this.shared.buttons.has(button)) {
+          this.shared.lastButton = previousSharedLast !== 'none' && this.shared.buttons.has(previousSharedLast) ? previousSharedLast : 'none';
+        }
       }
       throw error;
     }
