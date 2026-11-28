@@ -684,8 +684,16 @@ describe('held input across windows', () => {
     expect(await first!.page.evaluateInPage('() => globalThis.moves.at(-1)', undefined)).toEqual([0, false]);
 
     // A chord timed out on a blocked window fails with ACTION_MAY_HAVE_COMMITTED and never leaks its modifier into another window.
-    void second!.page.session.send('Runtime.evaluate', { expression: 'const end = Date.now() + 5000; while (Date.now() < end) {}' }).catch(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The page announces the loop from inside the same script, so the chord starts only once the renderer is busy.
+    const busy = new Promise<void>((resolve) => {
+      const off = second!.page.session.on('Runtime.consoleAPICalled', ({ args }) => {
+        if (args[0]?.value !== 'e2e-busy-loop') return;
+        off();
+        resolve();
+      });
+    });
+    void second!.page.session.send('Runtime.evaluate', { expression: 'console.log("e2e-busy-loop"); const end = Date.now() + 5000; while (Date.now() < end) {}' }).catch(() => undefined);
+    await busy;
     const shortOperation = { signal: new AbortController().signal, timeoutMs: 120, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
     const hungOutcome = await withBudget(shortOperation, 'press', (budget) => pressKey(second!, 'Control+A', budget)).then(() => 'resolved', (error: unknown) => error);
     expect(hungOutcome).toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', message: expect.stringMatching(/press timed out/) });
