@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { electron } from '../../src/engine.ts';
-import { checkCwd, checkLaunchArguments, checkLaunchOptions, resolveOptions } from '../../src/options.ts';
+import { checkCwd, checkLaunchArguments, checkLaunchOptions, ownedArgument, resolveOptions } from '../../src/options.ts';
 
 describe('electron()', () => {
   it('declares the capabilities of a Chromium window driven over the DevTools protocol', () => {
@@ -139,6 +139,11 @@ describe('checkLaunchOptions', () => {
       expect(() => checkLaunchOptions({ launchArguments: [flag] }, root), flag).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT' }));
     }
     expect(() => checkLaunchOptions({ launchArguments: ['--user-data-directory=/tmp/x', '--inspector-theme=dark', '/inspect'] }, root)).not.toThrow();
+    // Chromium reads `/` as a switch prefix on Windows only; elsewhere `/...` is a path.
+    for (const flag of ['/user-data-dir=C:\\elsewhere', '/remote-debugging-port=9222', '/INSPECT']) {
+      expect(ownedArgument(flag, 'win32'), flag).toMatch(/must not set --/);
+      expect(ownedArgument(flag, 'linux'), flag).toBeUndefined();
+    }
     expect(() => checkLaunchOptions({ env: { '': '1' } }, root)).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/empty variable name/) }));
     expect(() => checkLaunchOptions({ env: { 'NODE_OPTIONS=--inspect': '1' } }, root)).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/variable name containing "="/) }));
   });
