@@ -116,8 +116,7 @@ that step.
 
 When upgrading from a version that stored parameter paths without escaping
 delimiters, record the step again if the path to a `unique()` value contains
-`|` or `}}`, or ends in `}`. Use `read-write` for that run. Until then,
-`--strict-cache` runs the step live on a cache miss.
+`|` or `}}`, or ends in `}`. Use `read-write` for that run.
 
 For preview URLs that change on every deploy, set
 [`app.identity`](/reference/config#the-app-under-test) so recordings stay
@@ -338,7 +337,8 @@ Strict mode fails any recording whose UI or cache key changed with
 `REPLAY_STALE` (exit 2, no retry), and never writes or deletes cache files.
 Alternate-key detection only applies to the built-in file store (not a
 custom `cache.store`), and steps that were never recorded yet, hit a store
-read failure, or have a `gap` or `truncated` recording still run live.
+read failure, have a `gap` or `truncated` recording, or need recording again
+after the [`unique()` path upgrade](#what-must-match) still run live.
 
 To refresh a stale recording:
 
