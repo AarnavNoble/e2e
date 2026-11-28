@@ -549,6 +549,55 @@ describe('replayTrace: bare-point taps', () => {
     expect(points).toEqual([{ x: 300, y: 100 }, { x: 1330, y: 100 }]);
   });
 
+  it('waits when rounding the recorded position would send input outside the control', async () => {
+    const within = { target: { role: 'img', name: 'Map' }, fx: 0.99, fy: 0.5 };
+    const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map' };
+    const points: unknown[] = [];
+    const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    host.capture = async () => screen([{ ...map, rect: { x: 200, y: 0, width: host.looks.length === 1 ? 20 : 100, height: 100 } }]);
+    expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
+    expect(points).toEqual([{ x: 299, y: 50 }]);
+  });
+
+  it('checks the dispatched pixel against the current viewport after a resize', async () => {
+    const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 500, y: 0, width: 100, height: 100 } };
+    const host = makeHost({ nodes: [map], viewport: { width: 390, height: 844 } });
+    const action = { ...pin, within: { target: { role: 'img', name: 'Map' }, fx: 0.5, fy: 0.5 } };
+    expect(await replayTrace(host, trace([action]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-not-found' });
+    expect(host.calls).not.toContain('tapAt');
+  });
+
+  it('replays a recorded fraction rounded to one when the dispatched pixel still lies inside the control', async () => {
+    const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 200, y: 0, width: 200.015625, height: 100 } };
+    const host = makeHost({ nodes: [map] });
+    const action = { ...pin, point: { x: 400, y: 50 }, within: { target: { role: 'img', name: 'Map' }, fx: 1, fy: 0.5 } };
+    expect(await replayTrace(host, trace([action]))).toMatchObject({ completed: true, executed: 1 });
+    expect(host.calls).toContain('tapAt');
+  });
+
+  it('waits for a positioned target to be identifiable again after it was found hidden', async () => {
+    const map = (id: string, x: number): SemanticNode => ({ ref: { id, revision: 'r1' }, role: 'img', name: 'Map', rect: { x, y: 0, width: 200, height: 120 } });
+    const original = map('original', 200);
+    const twin = map('twin', 500);
+    const host = makeHost({});
+    host.capture = async () => screen(host.looks.length === 1
+      ? [{ ...original, states: { hidden: true } }, twin]
+      : [map('new', 200), map('original', 800), twin]);
+    const action = { ...pin, within: { target: { role: 'img', name: 'Map', position: { index: 0, of: 2 } }, fx: 0.5, fy: 0.5 } };
+    expect(await replayTrace(host, trace([action]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).not.toContain('tapAt');
+  });
+
+  it('refuses a newly visible twin when the unique target it was waiting for still has no box', async () => {
+    const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map' };
+    const twin: SemanticNode = { ...map, ref: { id: 'other', revision: 'r1' }, rect: { x: 200, y: 0, width: 200, height: 120 } };
+    const host = makeHost({});
+    host.capture = async () => screen(host.looks.length === 1 ? [map] : [map, twin]);
+    const action = { ...pin, within: { target: { role: 'img', name: 'Map' }, fx: 0.5, fy: 0.5 } };
+    expect(await replayTrace(host, trace([action]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.calls).not.toContain('tapAt');
+  });
+
   it('never places the point from an earlier look once the node turns up hidden', async () => {
     // Recorded as the first of two maps. Three show at first, the point inside the first; then two are left and the first is hidden.
     const within = { target: { role: 'img', name: 'Map', position: { index: 0, of: 2 } }, fx: 0.5, fy: 0.5 };
@@ -932,6 +981,21 @@ describe('replayTrace: bare-point drags', () => {
         label: 'waits for a destination that lies outside the viewport',
         looks: [[card, at(lane, 1300)], [card, lane]],
         dragsFrom: { x: 100, y: 50 },
+      },
+      {
+        label: 'refuses a twin under the source point after the original scrolls out of view',
+        looks: [[card, twin], [at(card, 1300), twinInPlace, lane]],
+        stops: 'target-ambiguous',
+      },
+      {
+        label: 'refuses the surviving drop target while the source gains a box',
+        looks: [[hidden(card), lane, at(as(lane, 'other'), 750)], [card, at(as(lane, 'other'), 750)]],
+        stops: 'target-ambiguous',
+      },
+      {
+        label: 'refuses a new drop target under the point while the original remains hidden',
+        looks: [[card, hidden(lane)], [card, hidden(lane), as(lane, 'other')]],
+        stops: 'target-ambiguous',
       },
       {
         label: 'stops without a drag when the destination stays outside the viewport',

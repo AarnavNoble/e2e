@@ -140,8 +140,8 @@ model calls:
    ID, and surrounding context. e2e waits for controls to appear and stops
    if a match is ambiguous. A tap, hover, or drag at a point recorded inside
    a control waits for that control while it is late, hidden, or outside the
-   viewport. A drag whose source the recorded point has to pick out of
-   same-named controls stops if one of them disappears meanwhile.
+   viewport. If a recorded point distinguishes same-named controls at either
+   end of a drag, replay stops when one leaves the visible area while the other end loads.
 3. **Check the end state** (final route plus the controls that appeared,
    disappeared, or changed state).
 4. **Finish with zero model calls**, or hand off to the live agent with a

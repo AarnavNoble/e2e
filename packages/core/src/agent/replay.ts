@@ -26,7 +26,7 @@ import {
 import type { SemanticNode, ViewportPoint } from '../engine/surface.ts';
 import type { RedactedNode } from './observation.ts';
 import { hasCause } from '../internal/errors.ts';
-import { containsPoint, type Box } from '../internal/geometry.ts';
+import { clampToViewport, containsPoint, type Box } from '../internal/geometry.ts';
 import { sleep } from '../internal/time.ts';
 import type { ScrollDirection } from '../types.ts';
 import {
@@ -454,9 +454,15 @@ async function relocate(
 ): Promise<Relocated> {
   let last: Relocated = { kind: 'failed', failure: 'target-not-found' };
   let refused = false;
+  let waitingForBox = false;
   const settled = await pollSettled(host, (screen): Relocated | undefined => {
     const result = relocateDescriptor(descriptor, screen.nodes);
     if (result.kind === 'failed') {
+      // A new look-alike cannot stand in for the unique control we saw without a usable box.
+      if (waitingForBox && result.failure === 'target-ambiguous') {
+        last = result;
+        return descriptor.position === undefined ? last : undefined;
+      }
       // Keep the refusal while looking for the recorded test id. Later looks
       // can show more twins or none, and neither justifies a fallback.
       refused ||= result.failure === 'target-ambiguous' && result.twinLeft === true;
@@ -468,6 +474,7 @@ async function relocate(
     const node = screen.nodes.get(result.id);
     const found = node === undefined ? undefined : { ...result, node, screen };
     if (found !== undefined && usable(found)) return found;
+    waitingForBox ||= found !== undefined;
     // The look-alikes of an earlier look no longer stand for a node this one found.
     if (!refused) last = { kind: 'failed', failure: 'target-not-found' };
     return undefined;
@@ -477,7 +484,7 @@ async function relocate(
 
 /**
  * Both ends of a drag as one look found them, and whether an end refused as
- * a twin is still not found on it. A source refused because its group lost
+ * a twin is still not found on it. An endpoint refused because its group lost
  * a control leaves its slot empty.
  */
 interface Ends {
@@ -500,12 +507,12 @@ interface Ends {
  * has a place in what a look found of it (`placeWithin`). An end listed
  * before its point can be placed (mounted hidden, with no box yet, or
  * outside the viewport) is still loading, whichever look it turns up on,
- * and is waited for like one that is not listed. A source whose look-alikes
- * its point settles on this look lets such a destination wait. If that
- * source loses a candidate during the wait, or is re-found where its point
+ * and is waited for like one that is not listed. An endpoint its point picks
+ * out of look-alikes can wait for the other end. If its group loses a candidate
+ * during the wait, or it is re-found where its point
  * cannot be placed, the drag stops.
  *
- * That guard is a count of the source's visible look-alikes, compared with
+ * That guard is a count of the endpoint's visible look-alikes, compared with
  * the look before, as the `twinLeft` refusal is a count: an engine may
  * renumber its nodes between looks, so nothing else tells them apart. It
  * stops on purpose when the group grows and drops back (2, 3, 2) and when
@@ -524,14 +531,18 @@ async function relocateEnds(
 ): Promise<Ends | undefined> {
   const refused = new Set<TraceTargetDescriptor>();
   let latest: Ends | undefined;
-  let countSources: ReturnType<typeof relocationGroupCounter>;
-  let sourceCount = 0;
+  const guardSource = pointGroupGuard(source, places?.source);
+  const guardDestination = pointGroupGuard(destination, places?.destination);
+  const waitingForBox = new Set<TraceTargetDescriptor>();
   const judge = (descriptor: TraceTargetDescriptor, screen: SemanticScreen): { readonly relocated: Relocated; readonly wait: boolean } => {
     const result = relocateDescriptor(descriptor, screen.nodes);
     if (result.kind === 'found') {
       const node = screen.nodes.get(result.id);
       if (node === undefined) return { relocated: { kind: 'failed', failure: 'target-not-found' }, wait: true };
       return { relocated: { ...result, node, screen }, wait: false };
+    }
+    if (result.failure === 'target-ambiguous' && waitingForBox.has(descriptor)) {
+      return { relocated: result, wait: descriptor.position !== undefined };
     }
     if (result.failure === 'target-ambiguous' && result.twinLeft === true) refused.add(descriptor);
     const marked = refused.has(descriptor) && result.failure === 'target-ambiguous' ? { ...result, twinLeft: true as const } : result;
@@ -544,35 +555,48 @@ async function relocateEnds(
     const listedDestination = destination === undefined ? undefined : judge(destination, screen);
     const from = unplaced(listedSource, places?.source) ? STILL_LOADING : listedSource;
     const to = unplaced(listedDestination, places?.destination) ? STILL_LOADING : listedDestination;
-    if (countSources !== undefined) {
-      const count = countSources(screen.nodes);
-      if (count < sourceCount || unplaced(listedSource, places?.source)) {
-        // The source slot stays empty: `refused` names the failure, and a
-        // source left in the slot would be placed and dragged.
-        return { screen, ends: [undefined, to?.relocated], refused: true };
-      }
-      sourceCount = count;
+    if (source !== undefined && from === STILL_LOADING) waitingForBox.add(source);
+    if (destination !== undefined && to === STILL_LOADING) waitingForBox.add(destination);
+    const lostIdentity = (descriptor: TraceTargetDescriptor | undefined, judged: typeof from) =>
+      descriptor !== undefined && descriptor.position === undefined && waitingForBox.has(descriptor)
+      && judged?.relocated.kind === 'failed' && judged.relocated.failure === 'target-ambiguous';
+    const waitingForDestination = from?.relocated.kind === 'failed' && to?.wait === true
+      && places?.source(from.relocated) === true && !places.destination(to.relocated);
+    const wait = from?.relocated.kind === 'failed' ? from.wait || waitingForDestination : to?.wait === true;
+    if (lostIdentity(source, from) || lostIdentity(destination, to)
+      || guardSource(screen, from?.relocated, from === STILL_LOADING, wait)
+      || guardDestination(screen, to?.relocated, to === STILL_LOADING, wait)) {
+      return { screen, ends: [undefined, undefined], refused: true };
     }
     const unresolved = (descriptor: TraceTargetDescriptor | undefined, judged: typeof from) =>
       descriptor !== undefined && refused.has(descriptor) && judged?.relocated.kind === 'failed';
     latest = { screen, ends: [from?.relocated, to?.relocated], refused: unresolved(source, from) || unresolved(destination, to) };
-    if (from?.relocated.kind === 'failed') {
-      const waitingForDestination = to?.wait === true && places?.source(from.relocated) === true && !places.destination(to.relocated);
-      if (from.wait || waitingForDestination) {
-        // A recorded position already says which twin the source is once the
-        // count catches up (`retryable`), so its group is not held to a count.
-        if (waitingForDestination && countSources === undefined && source !== undefined
-          && source.position === undefined && from.relocated.failure === 'target-ambiguous') {
-          countSources = relocationGroupCounter(source, screen.nodes, (node) => visibleBox(node) !== undefined);
-          sourceCount = countSources?.(screen.nodes) ?? 0;
-        }
-        return undefined;
-      }
-      return latest;
-    }
-    return to?.wait === true ? undefined : latest;
+    return wait ? undefined : latest;
   }, look);
   return settled ?? latest;
+}
+
+/** Once a point distinguishes twins, a later look must still contain the group it picked from. */
+function pointGroupGuard(descriptor: TraceTargetDescriptor | undefined, places: ((relocated: Relocated) => boolean) | undefined) {
+  let countGroup: ReturnType<typeof relocationGroupCounter>;
+  let previousCount = 0;
+  return (screen: SemanticScreen, end: Relocated | undefined, unplaced: boolean, waiting: boolean): boolean => {
+    if (countGroup === undefined && waiting && descriptor !== undefined && descriptor.position === undefined
+      && end?.kind === 'failed' && end.failure === 'target-ambiguous' && places?.(end)) {
+      countGroup = relocationGroupCounter(descriptor, screen.nodes);
+    }
+    if (countGroup === undefined) return false;
+    const count = countGroup(screen.nodes, (node) => {
+      const box = visibleBox(node);
+      if (box === undefined) return false;
+      // The first whole pixel inside the box must still be available in this viewport.
+      const first = { x: Math.ceil(box.x), y: Math.ceil(box.y) };
+      return containsPoint(box, clampToViewport(first, screen.viewport));
+    });
+    const lost = unplaced || count < previousCount;
+    previousCount = count;
+    return lost;
+  };
 }
 
 /** An end a look lists but cannot place a point in yet: not found on this look, and worth another. */
@@ -609,7 +633,7 @@ type Found = Extract<RelocationResult, { kind: 'found' }> & { readonly node: Red
 type Relocated =
   | Found
   | Extract<RelocationResult, { failure: 'target-not-found' }>
-  | (Extract<RelocationResult, { failure: 'target-ambiguous' }> & { readonly screen: SemanticScreen });
+  | (Extract<RelocationResult, { failure: 'target-ambiguous' }> & { readonly screen?: SemanticScreen });
 
 /**
  * Where one recorded bare point lands on the live screen: inside its
@@ -703,7 +727,7 @@ function placeWithin(
 ): ViewportPoint | undefined {
   const inside = (box: Box, live: TraceViewport): ViewportPoint | undefined => {
     const at = { x: box.x + planned.fx * box.width, y: box.y + planned.fy * box.height };
-    const kept = { x: Math.min(Math.max(at.x, 0), Math.max(0, live.width - 1)), y: Math.min(Math.max(at.y, 0), Math.max(0, live.height - 1)) };
+    const kept = clampToViewport(at, live);
     return containsPoint(box, kept) ? at : undefined;
   };
   if (relocated.kind === 'found') {
@@ -712,7 +736,7 @@ function placeWithin(
   }
   // A named match refused as a twin of the recorded node is no choice to
   // settle: the point may sit on the twin.
-  if (relocated.failure !== 'target-ambiguous' || relocated.twinLeft === true) return undefined;
+  if (relocated.failure !== 'target-ambiguous' || relocated.twinLeft === true || relocated.screen === undefined) return undefined;
   const { viewport, nodes } = relocated.screen;
   if (viewport.width !== planned.viewport.width || viewport.height !== planned.viewport.height) return undefined;
   const containing = relocated.candidates

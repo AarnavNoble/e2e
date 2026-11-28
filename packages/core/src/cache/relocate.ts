@@ -316,11 +316,10 @@ function tierMatches(tier: DescriptorTier, candidates: readonly DescribedNode[])
 export function relocationGroupCounter(
   descriptor: TraceTargetDescriptor,
   nodes: ReadonlyMap<string, RedactedNode>,
-  eligible: (node: RedactedNode | undefined) => boolean,
-): ((current: ReadonlyMap<string, RedactedNode>) => number) | undefined {
+): ((current: ReadonlyMap<string, RedactedNode>, eligible: (node: RedactedNode | undefined) => boolean) => number) | undefined {
   const { tier } = matchingIds(descriptor, nodes);
   if (tier === undefined) return undefined;
-  return (current) => tierMatches(tier, candidatesWithin(descriptor.within, current)).filter((id) => eligible(current.get(id))).length;
+  return (current, eligible) => tierMatches(tier, candidatesWithin(descriptor.within, current)).filter((id) => eligible(current.get(id))).length;
 }
 
 /**
