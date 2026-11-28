@@ -277,6 +277,25 @@ describe('held input shared across windows', () => {
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 2 });
   });
 
+  it('keeps a newer press\'s button when an older release on a closing window rejects', async () => {
+    const first = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    const three = new PageTarget('3', recorder().target.session, 'file:///3.html', one);
+    const rejectPending: (() => void)[] = [];
+    const pendingSession = {
+      send: () => new Promise<object>((_resolve, reject) => void rejectPending.push(() => reject(new Error('Target closed')))),
+    } as unknown as Session;
+    const doomed = new PageTarget('doomed', pendingSession, 'file:///doomed.html', one);
+    await one.mouse.down('left');
+    const stale = doomed.mouse.up('left').catch(() => 'rejected');
+    await three.mouse.down('right');
+    for (const reject of rejectPending.splice(0)) reject();
+    expect(await stale).toBe('rejected');
+    first.events.length = 0;
+    await one.mouse.move(5, 5);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 3 });
+  });
+
   it('releases a key held in one window when another window presses it, as one keyboard does', async () => {
     const one = new PageTarget('1', recorder().target.session, 'file:///1.html');
     const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);

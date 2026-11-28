@@ -377,7 +377,8 @@ export class Mouse {
     } catch (error) {
       if (!local && this.shared.buttonReleases.get(button) === releaseEpoch) {
         restoreOwners(this.shared.buttons, button, previousOwners, this.target, this.shared.generations);
-        if (previousSharedLast !== 'none' && this.shared.buttons.has(previousSharedLast)) this.shared.lastButton = previousSharedLast;
+        // Only when nothing pressed since this release set it to none: a newer press in another window keeps its button.
+        if (this.shared.lastButton === 'none' && previousSharedLast !== 'none' && this.shared.buttons.has(previousSharedLast)) this.shared.lastButton = previousSharedLast;
       }
       throw error;
     }
