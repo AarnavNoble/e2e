@@ -40,7 +40,9 @@ export function paramPointer(parent: string, key: string | number): string {
 /**
  * Placeholder grammar: `{{param:<pointer>}}` for the value as given and
  * `{{param:<pointer>|<encoding>}}` for one of its other spellings, closed
- * by the first `}}`. One codec owns both directions.
+ * by the first `}}`. Because `paramPointer` escapes `~` as `~0`, `~2` never
+ * appears in a pointer and spells a literal `|` inside one. One codec owns
+ * both directions.
  *
  * A value typed into a search box comes back in the address bar as
  * `?search=E2E+abc` or `/companies/E2E%20abc`; a recorded path that kept
@@ -83,15 +85,29 @@ function encode(encoding: Encoding, value: string): string | undefined {
 }
 
 function placeholder(pointer: string, encoding?: Encoding): string {
-  return `${PLACEHOLDER_PREFIX}${pointer}${encoding === undefined ? '' : `|${encoding}`}}}`;
+  return `${PLACEHOLDER_PREFIX}${spellPointer(pointer)}${encoding === undefined ? '' : `|${encoding}`}}}`;
+}
+
+/**
+ * Escapes `|` as `~2` inside placeholder pointers. `paramPointer` already
+ * escapes `~` as `~0`, so `~2` is disjoint from every RFC 6901 pointer and
+ * prevents a key like `x|slug` from reading back as `x` in `slug` form.
+ */
+function spellPointer(pointer: string): string {
+  return pointer.replaceAll('|', '~2');
+}
+
+/** Decodes `spellPointer` back to the JSON Pointer. */
+function readPointer(spelled: string): string {
+  return spelled.replaceAll('~2', '|');
 }
 
 /** The pointer and encoding a placeholder names; undefined for an encoding this codec does not know. */
 function parsePlaceholder(inner: string): { readonly pointer: string; readonly encoding: Encoding | undefined } | undefined {
   const bar = inner.lastIndexOf('|');
-  if (bar === -1) return { pointer: inner, encoding: undefined };
+  if (bar === -1) return { pointer: readPointer(inner), encoding: undefined };
   const encoding = inner.slice(bar + 1);
-  return encoding in ENCODERS ? { pointer: inner.slice(0, bar), encoding: encoding as Encoding } : undefined;
+  return Object.hasOwn(ENCODERS, encoding) ? { pointer: readPointer(inner.slice(0, bar)), encoding: encoding as Encoding } : undefined;
 }
 
 /** One spelling of a template's value and the placeholder that stands for it. */
