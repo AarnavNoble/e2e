@@ -549,13 +549,13 @@ describe('replayTrace: bare-point taps', () => {
     expect(points).toEqual([{ x: 300, y: 100 }, { x: 1330, y: 100 }]);
   });
 
-  it('waits when rounding the recorded position would send input outside the control', async () => {
+  it.each(['tapAt', 'hoverAt'] as const)('%s waits when rounding the recorded position would send input outside the control', async (verb) => {
     const within = { target: { role: 'img', name: 'Map' }, fx: 0.99, fy: 0.5 };
     const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map' };
     const points: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => void (name === verb && points.push(detail)) });
     host.capture = async () => screen([{ ...map, rect: { x: 200, y: 0, width: host.looks.length === 1 ? 20 : 100, height: 100 } }]);
-    expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
+    expect(await replayTrace(host, trace([{ ...pin, name: verb, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 299, y: 50 }]);
   });
 
@@ -992,6 +992,11 @@ describe('replayTrace: bare-point drags', () => {
       {
         label: 'waits for a destination that lies outside the viewport',
         looks: [[card, at(lane, 1300)], [card, lane]],
+        dragsFrom: { x: 100, y: 50 },
+      },
+      {
+        label: 'keeps dragging the visible source when an offscreen twin unmounts',
+        looks: [[card, twin, at(third, 1400)], [card, twin, lane]],
         dragsFrom: { x: 100, y: 50 },
       },
       {
