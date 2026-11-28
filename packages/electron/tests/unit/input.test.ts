@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from '../../src/cdp/connection.ts';
 import { hasKey, Keyboard, Mouse, type InputTarget } from '../../src/cdp/input.ts';
+import { PageTarget } from '../../src/page.ts';
 
 const IS_MAC = process.platform === 'darwin';
 
@@ -103,5 +104,157 @@ describe('Mouse', () => {
     expect(events.map((event) => event['type'])).toEqual(['mouseMoved', 'mousePressed', 'mouseMoved', 'mouseReleased']);
     expect(events[2]).toMatchObject({ x: 50, y: 60, button: 'left', buttons: 1 });
     expect(events[3]).toMatchObject({ x: 50, y: 60, buttons: 0 });
+  });
+
+  it('sends held buttons and modifiers on wheel events', async () => {
+    const { target, events } = recorder();
+    const page = new PageTarget('1', target.session, 'file:///1.html');
+    await page.keyboard.down('Shift');
+    await page.mouse.down('left');
+    await page.mouse.wheel(0, 120);
+    expect(events.at(-1)).toMatchObject({ type: 'mouseWheel', buttons: 1, modifiers: 8, deltaX: 0, deltaY: 120 });
+  });
+});
+
+describe('HeldInput across windows', () => {
+  it('carries held keys and buttons across windows, preserves prior owners on repeat, and ignores closed or rejected presses', async () => {
+    const first = recorder();
+    const second = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    const two = new PageTarget('2', second.target.session, 'file:///2.html', one);
+
+    await one.keyboard.down('Shift');
+    await one.mouse.down('left');
+    expect(two.keyboard.holds('Shift')).toBe(true);
+    await two.keyboard.press('Tab');
+    await two.mouse.wheel(0, 60);
+    expect(second.events[0]).toMatchObject({ type: 'rawKeyDown', key: 'Tab', modifiers: 8 });
+    expect(second.events[2]).toMatchObject({ type: 'mouseWheel', buttons: 1, modifiers: 8 });
+    await two.keyboard.up('Shift');
+    await two.mouse.up('left');
+
+    first.events.length = 0;
+    await one.keyboard.press('Tab');
+    await one.mouse.move(10, 10);
+    expect(first.events[0]).toMatchObject({ type: 'rawKeyDown', key: 'Tab', modifiers: 0 });
+    expect(first.events[2]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
+
+    // `up('Shift')` clears a `ShiftRight` hold as on `main`, and `press('Shift')` clears an existing `Shift` hold.
+    await one.keyboard.down('ShiftRight');
+    await two.keyboard.up('Shift');
+    expect(one.keyboard.holds('Shift')).toBe(false);
+    await one.keyboard.down('Shift');
+    await one.keyboard.press('Shift');
+    expect(one.keyboard.holds('Shift')).toBe(false);
+
+    // Releasing one of two held buttons sets `mouseMoved.button` to `'none'`, matching `main`.
+    await one.mouse.down('left');
+    await one.mouse.down('right');
+    await one.mouse.up('right');
+    first.events.length = 0;
+    await one.mouse.move(11, 11);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 1 });
+    await one.mouse.up('left');
+
+    // Repeating `down` in `two` keeps `one` as an owner when `two` closes, while releasing what only `two` pressed.
+    await one.keyboard.down('Shift');
+    await one.mouse.down('left');
+    second.events.length = 0;
+    await two.keyboard.down('Shift');
+    await two.mouse.down('left');
+    expect(second.events[0]).toMatchObject({ key: 'Shift', autoRepeat: true });
+    await two.keyboard.down('Meta');
+    await two.mouse.down('right');
+    two.emit('close');
+    first.events.length = 0;
+    await one.mouse.move(12, 12);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 1, modifiers: 8 });
+    await one.keyboard.up('Shift');
+    await one.mouse.up('left');
+
+    // Rejected `down` (shared or local) and rejected `up` on another window leave surviving state intact.
+    let failOnThree = true;
+    const thirdEvents: Record<string, unknown>[] = [];
+    const rejectingSession = {
+      send: (_method: string, params: Record<string, unknown> = {}) => {
+        if (failOnThree) return Promise.reject(new Error('Target closed'));
+        thirdEvents.push(params);
+        return Promise.resolve({});
+      },
+    } as unknown as Session;
+    const three = new PageTarget('3', rejectingSession, 'file:///3.html', one);
+    await expect(three.keyboard.down('Shift')).rejects.toThrow('Target closed');
+    await expect(three.mouse.down('left')).rejects.toThrow('Target closed');
+    await expect(three.keyboard.down('Alt', { local: true })).rejects.toThrow('Target closed');
+    await expect(three.mouse.down('middle', 1, { local: true })).rejects.toThrow('Target closed');
+    failOnThree = false;
+    await three.mouse.move(1, 1);
+    expect(thirdEvents[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
+    failOnThree = true;
+    first.events.length = 0;
+    await one.mouse.move(13, 13);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
+
+    await one.keyboard.down('Shift');
+    await one.mouse.down('left');
+    await expect(three.keyboard.up('Shift')).rejects.toThrow('Target closed');
+    await expect(three.mouse.up('left')).rejects.toThrow('Target closed');
+    first.events.length = 0;
+    await one.mouse.move(15, 15);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'left', buttons: 1, modifiers: 8 });
+    await one.keyboard.up('Shift');
+    await one.mouse.up('left');
+
+    // A rejected `up` never revives an owner that closed while `up` was in flight, nor undoes a newer successful `up`.
+    let rejectPendingUp: (() => void)[] = [];
+    const pendingUpSession = {
+      send: () => new Promise<object>((_resolve, reject) => void rejectPendingUp.push(() => reject(new Error('Target closed')))),
+    } as unknown as Session;
+    const doomed = new PageTarget('doomed', pendingUpSession, 'file:///doomed.html', one);
+    const transientOwner = new PageTarget('transient', recorder().target.session, 'file:///transient.html', one);
+    await transientOwner.keyboard.down('Shift');
+    await transientOwner.mouse.down('left');
+    const inFlightKeyUp = doomed.keyboard.up('Shift').catch(() => 'rejected');
+    const inFlightMouseUp = doomed.mouse.up('left').catch(() => 'rejected');
+    transientOwner.emit('close');
+    for (const reject of rejectPendingUp.splice(0)) reject();
+    expect(await Promise.all([inFlightKeyUp, inFlightMouseUp])).toEqual(['rejected', 'rejected']);
+    first.events.length = 0;
+    await one.mouse.move(16, 16);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
+
+    // An older rejected `up` also leaves a newer successful `up` intact.
+    await one.keyboard.down('Shift');
+    await one.mouse.down('left');
+    const staleKeyUp = doomed.keyboard.up('Shift').catch(() => 'rejected');
+    const staleMouseUp = doomed.mouse.up('left').catch(() => 'rejected');
+    await one.keyboard.down('Shift');
+    await one.mouse.down('left');
+    await one.keyboard.up('Shift');
+    await one.mouse.up('left');
+    for (const reject of rejectPendingUp.splice(0)) reject();
+    await Promise.all([staleKeyUp, staleMouseUp]);
+    first.events.length = 0;
+    await one.mouse.move(17, 17);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
+
+    // Crashing a page clears its local key presses, pinned chord modifiers, and local button presses.
+    let hangOne = true;
+    const gatedOneSession = {
+      send: (_method: string, params: Record<string, unknown> = {}) => {
+        first.events.push(params);
+        return hangOne ? new Promise<object>(() => undefined) : Promise.resolve({});
+      },
+    } as unknown as Session;
+    const crashing = new PageTarget('4', gatedOneSession, 'file:///4.html', one);
+    void crashing.keyboard.press('Shift');
+    crashing.keyboard.pinModifier('Alt');
+    void crashing.mouse.down('middle', 1, { local: true });
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    hangOne = false;
+    crashing.crashed();
+    first.events.length = 0;
+    await crashing.mouse.move(14, 14);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
   });
 });

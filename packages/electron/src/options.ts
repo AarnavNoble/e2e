@@ -65,9 +65,10 @@ export interface ResolvedElectronOptions {
  * would also collide between workers).
  */
 export function ownedArgument(argument: string): string | undefined {
-  if (/^--user-data-dir(=|$)/.test(argument)) return 'must not set --user-data-dir: the engine gives every attempt an empty one of its own';
-  const port = /^(--inspect(-brk)?|--remote-debugging-port|--remote-debugging-pipe)(=|$)/.exec(argument);
-  if (port !== null) return `must not set ${port[1]}: the engine opens the inspector and the DevTools pipe it drives the app through itself`;
+  const trimmed = argument.trim();
+  if (/^--?user-data-dir(?:=|$)/i.test(trimmed)) return 'must not set --user-data-dir: the engine gives every attempt an empty one of its own';
+  const port = /^--?(inspect(?:-(?:brk(?:-node)?|port|publish-uid))?|debug-port|remote-debugging-port|remote-debugging-pipe)(?:=|$)/i.exec(trimmed);
+  if (port !== null) return `must not set --${port[1]!.toLowerCase()}: the engine opens the inspector and the DevTools pipe it drives the app through itself`;
   return undefined;
 }
 
@@ -125,6 +126,10 @@ function checkEnv(label: string, env: unknown, code: RefusalCode): asserts env i
   if (env === undefined) return;
   if (typeof env !== 'object' || env === null || Array.isArray(env) || Object.values(env).some((value) => typeof value !== 'string')) {
     throw refusal(code, `${label} must be an object of variable name to string value`);
+  }
+  const invalid = Object.keys(env).find((name) => name === '' || name.includes('='));
+  if (invalid !== undefined) {
+    throw refusal(code, `${label} must not have ${invalid === '' ? 'an empty variable name' : 'a variable name containing "="'}`);
   }
   // Windows reads a variable's name in any case.
   const refused = Object.keys(env).find((name) => REFUSED_ENV.has(name.toUpperCase()));

@@ -10,8 +10,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineAttemptContext, OperationContext } from '@e2e-dev/core/engine';
+import { pressKey } from '../../src/actions.ts';
 import { AppProcess, type LaunchSetup } from '../../src/app-process.ts';
-import { Budget } from '../../src/budget.ts';
+import { Budget, withBudget } from '../../src/budget.ts';
 import { screenshotFile, withPixels } from '../../src/capture.ts';
 import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
@@ -628,5 +629,67 @@ describe('video', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await none.stop()).toEqual([]);
     expect(existsSync(path.join(directory, 'video', 'none.webm'))).toBe(false);
+  });
+});
+
+describe('held input across windows', () => {
+  it('applies a held modifier and mouse button in another window, releases them on up or close, and isolates a hung chord', async () => {
+    const html = `<input id="field" value="abc" /><script>globalThis.moves = []; globalThis.wheels = []; addEventListener('mousemove', (event) => globalThis.moves.push([event.buttons, event.shiftKey])); addEventListener('wheel', (event) => globalThis.wheels.push([event.buttons, event.shiftKey]));</script>`;
+    const { app, windows, launch } = appWith(`app.whenReady().then(async () => {
+      await new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(`<title>First</title>${html}`))});
+      await new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(`<title>Second</title>${html}`))});
+      await new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(`<title>Third</title>${html}`))});
+    });`);
+    await launch();
+    await expect.poll(() => windows.open().length).toBe(3);
+    const [first, second, third] = windows.open();
+
+    await first!.page.evaluateInPage('() => { const el = document.getElementById("field"); el.focus(); el.setSelectionRange(3, 3); }', undefined);
+    await second!.page.evaluateInPage('() => { const el = document.getElementById("field"); el.focus(); el.setSelectionRange(3, 3); }', undefined);
+
+    await first!.page.keyboard.down('Shift');
+    await first!.page.mouse.move(220, 120);
+    await first!.page.mouse.down('left');
+    await first!.page.evaluateInPage('() => { const el = document.getElementById("field"); el.focus(); el.setSelectionRange(3, 3); }', undefined);
+
+    await second!.page.keyboard.press('ArrowLeft');
+    await second!.page.keyboard.press('Backspace');
+    await second!.page.mouse.move(30, 30);
+    await second!.page.mouse.wheel(0, 40);
+    await expect.poll(() => second!.page.evaluateInPage('() => [document.getElementById("field").value, globalThis.moves.at(-1), globalThis.wheels.at(-1)]', undefined)).toEqual(['ab', [1, true], [1, true]]);
+
+    await second!.page.keyboard.up('Shift');
+    await second!.page.mouse.up('left');
+
+    await first!.page.keyboard.press('ArrowLeft');
+    await first!.page.keyboard.press('Backspace');
+    await first!.page.mouse.move(40, 40);
+    expect(await first!.page.evaluateInPage('() => [document.getElementById("field").value, globalThis.moves.at(-1)]', undefined)).toEqual(['ac', [0, false]]);
+
+    // Input held only on `third` is released on close, while keys and buttons also held on `first` stay held.
+    await first!.page.keyboard.down('Shift');
+    await first!.page.mouse.down('left');
+    await third!.page.keyboard.down('Shift');
+    await third!.page.keyboard.down('Meta');
+    await third!.page.mouse.move(20, 20);
+    await third!.page.mouse.down('left');
+    await third!.page.mouse.down('right');
+    await app.closeWindow(third!.page);
+    await first!.page.mouse.move(50, 50);
+    expect(await first!.page.evaluateInPage('() => globalThis.moves.at(-1)', undefined)).toEqual([1, true]);
+    await first!.page.keyboard.up('Shift');
+    await first!.page.mouse.up('left');
+    await first!.page.mouse.move(60, 50);
+    expect(await first!.page.evaluateInPage('() => globalThis.moves.at(-1)', undefined)).toEqual([0, false]);
+
+    // A chord timed out on a blocked window fails with ACTION_MAY_HAVE_COMMITTED and never leaks its modifier into another window.
+    void second!.page.session.send('Runtime.evaluate', { expression: 'const end = Date.now() + 5000; while (Date.now() < end) {}' }).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const shortOperation = { signal: new AbortController().signal, timeoutMs: 120, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const hungOutcome = await withBudget(shortOperation, 'press', (budget) => pressKey(second!, 'Control+A', budget)).then(() => 'resolved', (error: unknown) => error);
+    expect(hungOutcome).toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', message: expect.stringMatching(/press timed out/) });
+    await first!.page.evaluateInPage('() => { const el = document.getElementById("field"); el.focus(); el.setSelectionRange(2, 2); }', undefined);
+    await first!.page.keyboard.type('x');
+    expect(await first!.page.evaluateInPage('() => document.getElementById("field").value', undefined)).toBe('acx');
   });
 });
