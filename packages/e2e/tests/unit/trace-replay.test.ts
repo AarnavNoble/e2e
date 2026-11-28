@@ -559,6 +559,18 @@ describe('replayTrace: bare-point taps', () => {
     expect(points).toEqual([{ x: 299, y: 50 }]);
   });
 
+  it.each([
+    { edge: 'left', x: -300, y: 0 },
+    { edge: 'top', x: 0, y: -300 },
+    { edge: 'bottom', x: 0, y: 800 },
+  ])('sends no input past the $edge edge of the viewport', async ({ x, y }) => {
+    const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x, y, width: 200, height: 100 } };
+    const host = makeHost({ nodes: [map] });
+    const action = { ...pin, within: { target: { role: 'img', name: 'Map' }, fx: 0.5, fy: 0.5 } };
+    expect(await replayTrace(host, trace([action]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-not-found' });
+    expect(host.calls).not.toContain('tapAt');
+  });
+
   it('checks the dispatched pixel against the current viewport after a resize', async () => {
     const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 500, y: 0, width: 100, height: 100 } };
     const host = makeHost({ nodes: [map], viewport: { width: 390, height: 844 } });

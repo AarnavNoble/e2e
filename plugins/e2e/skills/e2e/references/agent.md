@@ -239,9 +239,9 @@ takes over from the current screen when the app no longer matches.
 - A step that changes nothing on screen or in the route records nothing
   and runs live every run.
 - A cached tap, hover, or drag at a point recorded inside a control waits
-  for that control while it is late, hidden, or outside the viewport. If a
-  recorded point distinguishes same-named controls at either end of a drag,
-  replay stops when one leaves the visible area while the other end loads.
+  until replay can identify the control and place the point inside it on
+  screen. When a point distinguishes either end of a drag, replay stops if
+  one of its look-alikes leaves the visible area while the other end loads.
 - While you fix a test, keep the cache on so confirmed goals replay (topic
   `debugging`, "Rerunning a test while you fix it"). Use `--no-cache` to
   rule out a stale replay (topic `debugging`, "Tools") and for one live run

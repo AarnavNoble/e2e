@@ -139,9 +139,11 @@ model calls:
 2. **Replay each recorded action**, matching controls by role, name, test
    ID, and surrounding context. e2e waits for controls to appear and stops
    if a match is ambiguous. A tap, hover, or drag at a point recorded inside
-   a control waits for that control while it is late, hidden, or outside the
-   viewport. If a recorded point distinguishes same-named controls at either
-   end of a drag, replay stops when one leaves the visible area while the other end loads.
+   a control waits until replay can place the point inside that control on
+   screen. If same-named controls appear, replay needs enough information
+   to tell them apart. When a point distinguishes either end of a drag,
+   replay stops if one of its look-alikes leaves the visible area while the
+   other end loads.
 3. **Check the end state** (final route plus the controls that appeared,
    disappeared, or changed state).
 4. **Finish with zero model calls**, or hand off to the live agent with a
