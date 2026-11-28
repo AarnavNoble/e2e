@@ -252,6 +252,19 @@ describe('quit', () => {
     expect(guarded.page.isClosed()).toBe(true);
     expect(windows.open()).toHaveLength(1);
   });
+
+  it('does not reload past a beforeunload guard, and keeps the document', async () => {
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,<title>Guarded</title><script>onbeforeunload = (event) => event.preventDefault()</script>'));`);
+    await launch();
+    await expect.poll(() => windows.open().length).toBe(1);
+    const [guarded] = windows.open();
+    // Electron cancels the unload with no JavaScript dialog unless the app handles will-prevent-unload, so nothing accepts it.
+    await guarded!.page.mouse.click(10, 10);
+    await guarded!.page.evaluateInPage('() => { globalThis.marker = 1; }', undefined);
+    const reloaded = guarded!.page.reload().then(() => 'reloaded', () => 'closed');
+    expect(await Promise.race([reloaded, new Promise((resolve) => setTimeout(() => resolve('held'), 1500))])).toBe('held');
+    expect(await guarded!.page.evaluateInPage('() => globalThis.marker ?? null', undefined)).toBe(1);
+  });
 });
 
 describe('windows', () => {
