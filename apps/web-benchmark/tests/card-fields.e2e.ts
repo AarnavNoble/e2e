@@ -12,6 +12,7 @@ test.describe('card fields', () => {
     const cvc = browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code');
     const pay = screen.getByRole('button', 'Pay $96.00');
 
+    await expect(screen.getByTestId('simulation-notice')).toHaveText('Simulated checkout. Use test card details only.');
     await expect(pay).toBeDisabled();
     await number.fill('4242424242424242');
     await expect(number).toHaveValue('4242 4242 4242 4242');
@@ -25,16 +26,86 @@ test.describe('card fields', () => {
     await expect(pay).toBeEnabled();
     await pay.tap();
     await expect(screen.getByTestId('success-message')).toHaveText('Payment authorized for card ending 4242');
-    await expect(screen.getByTestId('card-checkout')).toHaveAttribute('data-charged', '4242424242424242 1234 123');
+    await expect(screen.getByTestId('card-checkout')).toHaveAttribute(
+      'data-charged',
+      'number:expected expiry:expected cvc:expected',
+    );
   });
 
-  test('another valid card with the same last four is charged as itself', async ({ screen, browser }) => {
+  test('another valid card with the same last four is distinguished without exposing full values', async ({ screen, browser }) => {
     await browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number').fill('4143424242424242');
     await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1234');
     await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('123');
     await screen.getByRole('button', 'Pay $96.00').tap();
     await expect(screen.getByTestId('success-message')).toHaveText('Payment authorized for card ending 4242');
-    await expect(screen.getByTestId('card-checkout')).toHaveAttribute('data-charged', '4143424242424242 1234 123');
+    await expect(screen.getByTestId('card-checkout')).toHaveAttribute(
+      'data-charged',
+      'number:other expiry:expected cvc:expected',
+    );
+  });
+
+  test('a wrong expiry or security code is reported independently', async ({ app, screen, browser }) => {
+    await browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number').fill('4242424242424242');
+    await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1135');
+    await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('123');
+    await screen.getByRole('button', 'Pay $96.00').tap();
+    await expect(screen.getByTestId('success-message')).toHaveText('Payment authorized for card ending 4242');
+    await expect(screen.getByTestId('card-checkout')).toHaveAttribute(
+      'data-charged',
+      'number:expected expiry:other cvc:expected',
+    );
+
+    await app.open('/e/card-fields');
+    await browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number').fill('4242424242424242');
+    await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1234');
+    await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('999');
+    await screen.getByRole('button', 'Pay $96.00').tap();
+    await expect(screen.getByTestId('success-message')).toHaveText('Payment authorized for card ending 4242');
+    await expect(screen.getByTestId('card-checkout')).toHaveAttribute(
+      'data-charged',
+      'number:expected expiry:expected cvc:other',
+    );
+  });
+
+  test('frame messages omit full card values and keep parent state minimized', async ({ screen, browser }) => {
+    await browser.evaluate(() => {
+      const messages: unknown[] = [];
+      (window as unknown as { cardFieldMessages: unknown[] }).cardFieldMessages = messages;
+      window.addEventListener('message', (event) => {
+        if (event.data && typeof event.data === 'object' && (event.data as { type?: unknown }).type === 'card-field') {
+          messages.push(event.data);
+        }
+      });
+      return true;
+    });
+
+    await browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number').fill('4143424242424242');
+    await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1135');
+    await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('999');
+    await screen.getByRole('button', 'Pay $96.00').tap();
+    await expect(screen.getByTestId('card-checkout')).toHaveAttribute(
+      'data-charged',
+      'number:other expiry:other cvc:other',
+    );
+
+    const serialized = String(
+      await browser.evaluate(() =>
+        JSON.stringify((window as unknown as { cardFieldMessages: unknown[] }).cardFieldMessages),
+      ),
+    );
+    const captured = JSON.parse(serialized) as Record<string, unknown>[];
+    expect(captured.length >= 3).toBe(true);
+    for (const message of captured) {
+      const keys = Object.keys(message).toSorted();
+      if (message.field === 'number') {
+        expect(keys).toEqual(['field', 'last4', 'matched', 'type', 'valid']);
+      } else {
+        expect(keys).toEqual(['field', 'matched', 'type', 'valid']);
+      }
+    }
+    expect(serialized.includes('4143424242424242')).toBe(false);
+    expect(serialized.includes('1135')).toBe(false);
+    expect(serialized.includes('999')).toBe(false);
   });
 
   test('a number that fails the checksum keeps Pay disabled', async ({ screen, browser }) => {

@@ -150,7 +150,11 @@ const SCENARIOS: readonly Scenario[] = [
     goal: 'pay for the annual plan with card number 4242 4242 4242 4242, expiry 12/34, and security code 123',
     success: 'Payment authorized for card ending 4242',
     unrecorded: UNRECORDED,
-    verify: (screen) => expect(screen.getByTestId('card-checkout')).toHaveAttribute('data-charged', '4242424242424242 1234 123'),
+    verify: (screen) =>
+      expect(screen.getByTestId('card-checkout')).toHaveAttribute(
+        'data-charged',
+        'number:expected expiry:expected cvc:expected',
+      ),
   },
   {
     slug: 'team-directory',
