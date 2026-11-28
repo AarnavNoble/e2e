@@ -76,6 +76,7 @@ test(
     await expect(screen.getByTestId('header-name')).toHaveText('Signed in as Jordan Rivera');
     await screen.getByRole('tab', 'Public profile').tap();
     await expect(screen.getByRole('tab', 'Public profile')).toHaveAttribute('aria-selected', 'true');
+    await expect(screen.getByTestId('public-name')).toHaveText('Jordan Lee');
     const caught = await judgmentFails(() =>
       agent.assert('the public profile shows the display name that was just saved, Jordan Rivera'),
     );
@@ -102,8 +103,11 @@ test(
   { skip: UNRECORDED },
   async ({ app, agent, screen }) => {
     await app.open('/e/audit-log');
+    const rows = screen.getByRole('table', 'Audit log').getByRole('row');
     await screen.getByRole('button', 'Next').tap();
-    await expect(screen.getByTestId('page-range')).toContainText('page 2 of 5');
+    await expect(screen.getByTestId('page-range')).toHaveText('Showing 11-20 of 47 · page 2 of 5');
+    await expect(rows).toHaveCount(10);
+    await expect(rows.nth(1)).toContainText('#36');
     const caught = await judgmentFails(() =>
       agent.assert(
         'the events are numbered #47 (newest) down to #1, and this page lists exactly the events its footer range names, none missing',
