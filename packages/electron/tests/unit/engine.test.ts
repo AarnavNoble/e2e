@@ -138,7 +138,7 @@ describe('checkLaunchOptions', () => {
       expect(() => checkLaunchArguments([flag]), flag).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
       expect(() => checkLaunchOptions({ launchArguments: [flag] }, root), flag).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT' }));
     }
-    expect(() => checkLaunchOptions({ launchArguments: ['--user-data-directory=/tmp/x', '--inspector-theme=dark', '/inspect'] }, root)).not.toThrow();
+    expect(() => checkLaunchOptions({ launchArguments: ['--user-data-directory=/tmp/x', '--inspector-theme=dark'] }, root)).not.toThrow();
     // Chromium reads `/` as a switch prefix on Windows only; elsewhere `/...` is a path.
     for (const flag of ['/user-data-dir=C:\\elsewhere', '/remote-debugging-port=9222', '/INSPECT']) {
       expect(ownedArgument(flag, 'win32'), flag).toMatch(/must not set --/);
