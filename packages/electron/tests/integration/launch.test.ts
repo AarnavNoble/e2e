@@ -652,10 +652,11 @@ describe('held input across windows', () => {
     await first!.page.mouse.down('left');
     await first!.page.evaluateInPage('() => { const el = document.getElementById("field"); el.focus(); el.setSelectionRange(3, 3); }', undefined);
 
-    await second!.page.keyboard.press('ArrowLeft');
-    await second!.page.keyboard.press('Backspace');
+    // The wheel goes before the edit: on Linux, Chromium can drop a wheel event sent right after a text edit in a hidden window, held input or not.
     await second!.page.mouse.move(30, 30);
     await second!.page.mouse.wheel(0, 40);
+    await second!.page.keyboard.press('ArrowLeft');
+    await second!.page.keyboard.press('Backspace');
     await expect.poll(() => second!.page.evaluateInPage('() => [document.getElementById("field").value, globalThis.moves.at(-1), globalThis.wheels.at(-1)]', undefined)).toEqual(['ab', [1, true], [1, true]]);
 
     await second!.page.keyboard.up('Shift');
