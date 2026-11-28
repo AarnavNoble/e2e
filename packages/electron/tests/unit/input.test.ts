@@ -277,4 +277,12 @@ describe('held input shared across windows', () => {
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 2 });
   });
 
+  it('releases a key held in one window when another window presses it, as one keyboard does', async () => {
+    const one = new PageTarget('1', recorder().target.session, 'file:///1.html');
+    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
+    await one.keyboard.down('Shift');
+    expect(two.keyboard.holds('Shift')).toBe(true);
+    await two.keyboard.press('Shift');
+    expect(one.keyboard.holds('Shift')).toBe(false);
+  });
 });

@@ -569,7 +569,8 @@ await electron.keyboard.type('hello', { delay: 20 });
   releases it; each takes one key without modifiers, and a held modifier
   applies to the keys and mouse events after it, across windows too. `up`
   sends its key-up event to the active window, and closing or crashing every
-  window where a key went down releases it. A held `Shift` does not shift a
+  window where a key went down releases it. One keyboard serves every window:
+  pressing a key that is held releases it, in whichever window. A held `Shift` does not shift a
   character passed to `press` or `type`: pass `'A'` or `'!'`, not `'a'` or
   `'1'`.
 - `type` types plain text key by key, `delay` milliseconds apart (default
