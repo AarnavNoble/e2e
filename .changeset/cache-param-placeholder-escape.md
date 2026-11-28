@@ -2,4 +2,4 @@
 '@e2e-dev/core': patch
 ---
 
-Replay cache placeholders now escape `|` in `unique()` parameter paths so a key like `x|slug` replays its own value instead of another parameter's encoded value; steps with a `unique()` value at or under a key containing `|` get a new cache key and record again on the next `read-write` run (running live under `--strict-cache` until re-recorded), while all other recordings keep their existing keys.
+Replay now fills a `unique()` parameter from the correct path even when the path contains pipes, closing braces, or line breaks. Steps whose marked paths contain `|` or `}}`, or end in `}`, get a new cache key. Run once in `read-write` mode to record them again. Until then, `--strict-cache` runs those steps live.

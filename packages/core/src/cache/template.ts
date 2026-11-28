@@ -40,9 +40,8 @@ export function paramPointer(parent: string, key: string | number): string {
 /**
  * Placeholder grammar: `{{param:<pointer>}}` for the value as given and
  * `{{param:<pointer>|<encoding>}}` for one of its other spellings, closed
- * by the first `}}`. Because `paramPointer` escapes `~` as `~0`, `~2` never
- * appears in a pointer and spells a literal `|` inside one. One codec owns
- * both directions.
+ * by the first `}}`. Inside a pointer, `~2` spells a pipe and `~3` spells
+ * a brace that would otherwise begin the closing delimiter.
  *
  * A value typed into a search box comes back in the address bar as
  * `?search=E2E+abc` or `/companies/E2E%20abc`; a recorded path that kept
@@ -51,7 +50,7 @@ export function paramPointer(parent: string, key: string | number): string {
  * encoding to apply when it is filled.
  */
 const PLACEHOLDER_PREFIX = '{{param:';
-const PLACEHOLDER = /\{\{param:(.*?)\}\}/gu;
+const PLACEHOLDER = /\{\{param:(.*?)\}\}/gsu;
 
 /**
  * How a value may be spelled in recorded text: as given, percent-encoded,
@@ -89,17 +88,16 @@ function placeholder(pointer: string, encoding?: Encoding): string {
 }
 
 /**
- * Escapes `|` as `~2` inside placeholder pointers. `paramPointer` already
- * escapes `~` as `~0`, so `~2` is disjoint from every RFC 6901 pointer and
- * prevents a key like `x|slug` from reading back as `x` in `slug` form.
+ * JSON Pointer already escapes literal tildes, leaving ~2 and ~3 available.
+ * Preserve a single internal brace so existing unambiguous recordings still match.
  */
 function spellPointer(pointer: string): string {
-  return pointer.replaceAll('|', '~2');
+  return pointer.replaceAll('|', '~2').replaceAll(/\}(?=\}|$)/gu, '~3');
 }
 
 /** Decodes `spellPointer` back to the JSON Pointer. */
 function readPointer(spelled: string): string {
-  return spelled.replaceAll('~2', '|');
+  return spelled.replaceAll('~2', '|').replaceAll('~3', '}');
 }
 
 /** The pointer and encoding a placeholder names; undefined for an encoding this codec does not know. */

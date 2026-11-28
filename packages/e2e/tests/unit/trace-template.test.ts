@@ -169,6 +169,28 @@ describe('templateText and expandText', () => {
     );
   });
 
+  it.each([
+    ['x|}', 'x|'],
+    ['x}}tail', 'x'],
+    ['x}}}', 'x'],
+    ['x\ny', 'x'],
+    ['x\ry', 'x'],
+    ['x\u2028y', 'x'],
+    ['x\u2029y', 'x'],
+  ])('replays the current raw and encoded values for key %j', (key, sibling) => {
+    const params = (marked: string, neighbour: string) =>
+      validateParams({ [key]: unique(marked), [sibling]: unique(neighbour) }, 'agent.act').templates;
+    const recorded = templateText('Beta Original / beta-original / Alpha Original', params('Beta Original', 'Alpha Original'));
+    expect(expandText(recorded, values(params('Gamma Updated', 'Delta Updated')))).toBe('Gamma Updated / gamma-updated / Delta Updated');
+  });
+
+  it('keeps an ordinary internal brace and distinguishes a literal ~3 from an escaped brace', () => {
+    const params = { 'a}b': unique('Internal'), 'a~3': unique('Tilde'), 'a}': unique('Brace') };
+    const { projected, templates } = validateParams(params, 'agent.act');
+    expect(templateParams(projected, templates)).toEqual({ 'a}b': '{{param:/a}b}}', 'a~3': '{{param:/a~03}}', 'a}': '{{param:/a~3}}' });
+    expect(expandText(templateText('Brace / Tilde / Internal', templates), values(templates))).toBe('Brace / Tilde / Internal');
+  });
+
   it('rejects inherited Object.prototype names as placeholder encodings', () => {
     expect(expandText('{{param:/x|toString}}', values([{ pointer: '/x', value: 'Delta' }]))).toBeUndefined();
     expect(expandText('{{param:/x|constructor}}', values([{ pointer: '/x', value: 'Delta' }]))).toBeUndefined();

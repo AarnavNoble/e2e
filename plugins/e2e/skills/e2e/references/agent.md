@@ -86,7 +86,9 @@ Full reference: docs/reference/errors.mdx.
 
 - `params`: values the instruction names as `{placeholders}`. The runner
   fills a `Secret`. Wrap a run-unique value in `unique()` so the replay
-  cache still hits on the next run.
+  cache still hits on the next run. After upgrading, run in `read-write`
+  mode to replace older recordings whose marked paths contain `|` or `}}`,
+  or end in `}`.
 - `timeout` (the config `timeout`), `maxSteps` and `maxModelCalls`
   (default 25 each, may only lower the agent's limits).
 - No `schema` (use `extract`) and no `vision`: the model decides when it

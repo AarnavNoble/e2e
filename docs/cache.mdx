@@ -114,6 +114,11 @@ values that change the branch of the flow (like a plan name). Don't reuse a
 `unique()` value inside another param's value, or e2e will skip recording
 that step.
 
+When upgrading from a version that stored parameter paths without escaping
+delimiters, record the step again if the path to a `unique()` value contains
+`|` or `}}`, or ends in `}`. Use `read-write` for that run. Until then,
+`--strict-cache` runs the step live on a cache miss.
+
 For preview URLs that change on every deploy, set
 [`app.identity`](/reference/config#the-app-under-test) so recordings stay
 valid across previews. On mobile devices, replay identifies screens by
