@@ -49,6 +49,8 @@ describe('resolveOptions', () => {
     expect(() => checkLaunchArguments(['--user-data-dir=/tmp/x'])).toThrow(/app\.launchArguments must not set --user-data-dir/);
     // The engine opens the inspector and the DevTools pipe itself; a fixed port also collides between workers.
     expect(() => checkLaunchArguments(['--inspect=9229'])).toThrow(/--inspect/);
+    // Node's other inspector switches move its port too, or open it before the engine's.
+    for (const argument of ['--inspect-port=9229', '--debug-port=9229', '--inspect-brk-node', '--inspect-wait=9229']) expect(() => checkLaunchArguments([argument]), argument).toThrow(new RegExp(`must not set ${argument.split('=')[0]!}`));
     expect(() => checkLaunchArguments(['--remote-debugging-port=9222'])).toThrow(/--remote-debugging-port/);
     expect(() => checkLaunchArguments(['--lang=de', '--no-update-check'])).not.toThrow();
     expect(() => resolveOptions({ env: { ELECTRON_RUN_AS_NODE: '1' } })).toThrow(/ELECTRON_RUN_AS_NODE/);
