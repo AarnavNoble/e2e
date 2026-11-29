@@ -68,7 +68,7 @@ interface Size {
 
 /** Performs a locator action on a node of the shown window. */
 export function performOnNode(context: ActionContext, window: AppWindow, backendNodeId: number, action: LocatorAction, budget: Budget): Promise<void> {
-  const step: Step = { context, devtools: context.devtools, window, backendNodeId, operation: budget.operation, deadline: budget.waits, budget };
+  const step: Step = { context, devtools: context.devtools, window, backendNodeId, operation: budget.operation, deadline: budget.waits, budget, check: () => budget.check() };
   switch (action.kind) {
     case 'tap':
     case 'doubleTap':

@@ -29,6 +29,11 @@ test.describe('what an Electron target shares with the web', () => {
     const typing = electron.keyboard.type('abcdefghij', { delay: 100 });
     const refused = await screen.getByTestId('far-below').scrollIntoView({ timeout: 200 }).then(() => undefined, (error: unknown) => error);
     expect(refused).toMatchObject({ code: 'ACTION_FAILED' });
+    // Nor does a tap or a hover, which scroll their node into view and move the pointer to it.
+    const tapped = await screen.getByTestId('far-below').tap({ timeout: 200 }).then(() => undefined, (error: unknown) => error);
+    expect(tapped).toMatchObject({ code: 'ACTION_FAILED' });
+    const hovered = await screen.getByTestId('far-below').hover({ timeout: 200 }).then(() => undefined, (error: unknown) => error);
+    expect(hovered).toMatchObject({ code: 'ACTION_FAILED' });
     await typing;
     await expect(screen.getByTestId('far-below')).not.toBeInViewport();
   });

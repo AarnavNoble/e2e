@@ -24,6 +24,8 @@ export interface WaitTarget {
   readonly backendNodeId: number;
   readonly operation: OperationContext;
   readonly deadline: Deadline;
+  /** Throws once the operation ended: a probe that scrolls or moves the pointer sends nothing past it. */
+  readonly check?: () => void;
 }
 
 /** The checks `waitReady` runs: the `NodeOps` that answer `Readiness`. */
@@ -84,6 +86,8 @@ export async function actionablePoint(target: WaitTarget, enabled: boolean, opti
     if (!state.ok) return state.reason;
     const held = await heldBack(target, enabled);
     if (held !== undefined) return held;
+    // A probe whose turn came after its time ran out (queued behind another gesture) scrolls nothing and moves no pointer.
+    target.check?.();
     // After a read where something covered the element, it is scrolled to the window's centre, clear of sticky chrome at an edge.
     if (covered) await devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
     else await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => devtools.callOn(window.page, backendNodeId, 'scrollIntoView'));
@@ -97,7 +101,10 @@ export async function actionablePoint(target: WaitTarget, enabled: boolean, opti
     const centre = whole({ x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 });
     // For a press, the pointer arrives first, as a person's does: whatever its arrival shows over the node (a menu a
     // mouseenter opens) is in the hit test, and takes no press meant for the node.
-    if (options.pointerFirst === true) await window.page.mouse.move(centre.x, centre.y);
+    if (options.pointerFirst === true) {
+      target.check?.();
+      await window.page.mouse.move(centre.x, centre.y);
+    }
     const hit = await devtools.callOn(window.page, backendNodeId, 'hitTest', centre.x, centre.y);
     covered = !hit.ok;
     return hit.ok ? centre : hit.reason;
