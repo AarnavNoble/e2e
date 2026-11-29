@@ -617,6 +617,11 @@ describe('replayTrace: bare-point drags', () => {
         stops: 'target-ambiguous',
       },
       {
+        label: 'stops when a hidden source gains a visible twin under the point',
+        looks: [[hidden(card), lane], [hidden(card), twinInPlace, lane]],
+        stops: 'target-ambiguous',
+      },
+      {
         label: 'stops when the source becomes hidden and its twin moves into the point',
         looks: [[card, twin], [hidden(card), twinInPlace, lane]],
         stops: 'target-ambiguous',
