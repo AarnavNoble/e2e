@@ -163,7 +163,8 @@ export default {
   drives it. An app that runs one copy at a time hands the launch to a copy
   that is already running, so `app.open()` fails and names that copy: quit it
   first.
-- Every test ends with the app quit.
+- Every test ends with the app quit, and with it every process the app
+  started that kept its environment, such as a helper tool.
 - `app.clearState()` and `app.back()` are not supported yet.
 
 | Throws | When |
