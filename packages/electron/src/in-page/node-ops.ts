@@ -416,8 +416,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           const radii = at < 0 ? parts : parts.slice(0, at);
           const cx = length(at < 0 ? '50%' : (parts[at + 1] ?? '50%'), width);
           const cy = length(at < 0 ? '50%' : (parts[at + 2] ?? '50%'), height);
-          // A radius left out is closest-side: to the nearest side of the box, as farthest-side is to the farthest.
-          const sides = { x: [cx, width - cx], y: [cy, height - cy] };
+          // A radius left out is closest-side: to the nearest side of the box, as farthest-side is to the farthest. The
+          // distances are absolute: a centre outside the box is still that far from each side.
+          const sides = { x: [Math.abs(cx), Math.abs(width - cx)], y: [Math.abs(cy), Math.abs(height - cy)] };
           const radius = (each: string | undefined, distances: number[], percentOf: number): number =>
             each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf);
           // A circle's percentage radius is of the box's normalized diagonal.

@@ -178,6 +178,9 @@ describe('nodeOp', () => {
     await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:40px;transform:scaleY(2);transform-origin:0 0;clip-path:circle()"><div id="beyond-radius" style="margin-left:78px;margin-top:18px;width:4px;height:4px"></div></div><div style="position:absolute;top:100px;width:100px;height:100px;transform:scaleY(0.2);transform-origin:0 0;clip-path:circle()"><div id="in-flat-circle" style="margin-left:40px;margin-top:40px;width:20px;height:20px"></div></div>`);
     expect(await run(await element('#beyond-radius'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#in-flat-circle'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A centre outside the box is still its distance from each side: closest-side is 20px from -20px, not -20px.
+    await window.setContent(`<!doctype html><body style="margin:0"><div style="margin:50px;width:100px;height:100px;display:flow-root;clip-path:circle(at -20px 50px)"><div id="in-outside-circle" style="margin-left:-25px;margin-top:45px;width:10px;height:10px"></div></div>`);
+    expect(await run(await element('#in-outside-circle'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
     // A clip-path inset in pixels is scaled with its box: 10px is 20px on screen at scale 2.
     await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:20px;transform:scale(2);transform-origin:0 0;clip-path:inset(0 0 0 10px)"><div id="under-inset" style="margin-left:6px;width:3px;height:3px"></div></div>`);
     expect(await run(await element('#under-inset'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
