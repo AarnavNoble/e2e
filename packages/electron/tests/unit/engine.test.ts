@@ -57,6 +57,9 @@ describe('resolveOptions', () => {
     expect(() => checkLaunchArguments(['-user-data-dir=/tmp/x'])).toThrow(/must not set --user-data-dir/);
     expect(ownedArgument('/user-data-dir=C:\\x', 'win32')).toMatch(/must not set --user-data-dir/);
     expect(ownedArgument('/user-data-dir', 'linux')).toBeUndefined();
+    // Chromium trims the whitespace around an argument before it reads a switch.
+    expect(() => checkLaunchArguments([' -user-data-dir=/tmp/shared'])).toThrow(/must not set --user-data-dir/);
+    expect(() => checkLaunchArguments(['\t--inspect=9229\n'])).toThrow(/must not set --inspect/);
     expect(() => checkLaunchArguments(['--lang=de', '--no-update-check'])).not.toThrow();
     expect(() => resolveOptions({ env: { ELECTRON_RUN_AS_NODE: '1' } })).toThrow(/ELECTRON_RUN_AS_NODE/);
     // Windows reads a variable's name in any case.
