@@ -13,18 +13,20 @@ pub fn alive(pid: i32) -> bool {
     result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
-/// When a process started, in microseconds since the epoch; `None` when it is not running.
-pub fn started(pid: i32) -> Option<u64> {
+/// A process's BSD info; `None` when it is not running.
+fn bsd_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     if pid <= 0 {
         return None;
     }
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
     let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, &mut info as *mut _ as *mut libc::c_void, size) };
-    if read != size {
-        return None;
-    }
-    Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+    (read == size).then_some(info)
+}
+
+/// When a process started, in microseconds since the epoch; `None` when it is not running.
+pub fn started(pid: i32) -> Option<u64> {
+    bsd_info(pid).map(|info| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
 /// A process's arguments (after the executable path) and its environment; the environment is `None` when macOS hides it,
@@ -94,7 +96,9 @@ pub fn carries(pid: i32, marker: &str) -> Option<bool> {
 }
 
 /// Every process of this user that carries the launch `token`, in its environment or, where macOS hides that, in its
-/// arguments; `None` when the processes cannot be listed.
+/// arguments, and every live process those started; `None` when the processes cannot be listed. A helper the app starts
+/// keeps its environment, but macOS hides that of its own tools (`/bin/sh`), and only the launch itself has the
+/// argument: its parent is what shows it is the app's.
 pub fn carrying(token: &str) -> Option<Vec<i32>> {
     let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
     if count <= 0 {
@@ -113,12 +117,41 @@ pub fn carrying(token: &str) -> Option<Vec<i32>> {
         Some(carried) => carried,
         None => holds_argument(pid, &argument),
     };
-    Some(pids.into_iter().filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect())
+    let mut found: Vec<i32> = pids.iter().copied().filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
+    let parents: Vec<(i32, i32)> = pids.iter().filter_map(|&pid| bsd_info(pid).map(|info| (pid, info.pbi_ppid as i32))).collect();
+    Some(with_descendants(&mut found, &parents, own))
+}
+
+/// `found` with every process whose parent is in it, transitively, from `(pid, parent)` pairs; never `own`.
+fn with_descendants(found: &mut Vec<i32>, parents: &[(i32, i32)], own: i32) -> Vec<i32> {
+    loop {
+        let before = found.len();
+        for &(pid, parent) in parents {
+            if pid > 0 && pid != own && found.contains(&parent) && !found.contains(&pid) {
+                found.push(pid);
+            }
+        }
+        if found.len() == before {
+            return std::mem::take(found);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::parse_procargs;
+
+    #[test]
+    fn takes_every_process_a_carrier_started_and_nothing_else() {
+        // 10 carries the token; 11 is its child, 12 its grandchild; 20 is another's; 1 is launchd, the parent of all.
+        let parents = [(11, 10), (12, 11), (20, 1), (10, 1), (5, 20)];
+        let mut found = vec![10];
+        let mut all = super::with_descendants(&mut found, &parents, 99);
+        all.sort_unstable();
+        assert_eq!(all, vec![10, 11, 12]);
+        // The worker itself is never one, even started by the app.
+        assert_eq!(super::with_descendants(&mut vec![10], &[(99, 10)], 99), vec![10]);
+    }
 
     /// A `KERN_PROCARGS2` buffer as the kernel lays it out.
     fn buffer(path: &str, argv: &[&str], environment: &[&str]) -> Vec<u8> {
