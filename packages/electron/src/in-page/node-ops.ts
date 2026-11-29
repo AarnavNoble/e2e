@@ -347,20 +347,75 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const renderedParent = (element: Element): Element | null => element.assignedSlot ?? element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
       // The body's overflow is the window's, unless the root element's own overflow is set: then the body clips as any box does.
       const bodyIsWindow = getComputedStyle(document.documentElement).overflow === 'visible';
-      /** An ancestor's `clip-path: inset()`, which clips every box drawn inside it; another shape is not measured. */
-      const clipPathInset = (parent: Element, value: string): void => {
-        const inset = /^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)$/.exec(value);
-        if (inset === null) return;
-        const [insetTop = '0', insetRight = insetTop, insetBottom = insetTop, insetLeft = insetRight] = (inset[1] ?? '').trim().split(/\s+/);
+      /** A computed length, `12px`, `50%`, or `calc(100% - 1px)`, against `size`; NaN for one this does not read (a keyword). */
+      const length = (value: string, size: number): number => {
+        const terms = /^calc\((.*)\)$/.exec(value)?.[1] ?? value;
+        let total = 0;
+        let rest = terms.trim();
+        for (let sign = 1; rest !== ''; ) {
+          const term = /^(-?[\d.]+(?:e-?\d+)?)(px|%)\s*(?:([+-])\s+)?/.exec(rest);
+          if (term === null) return Number.NaN;
+          total += sign * (term[2] === '%' ? (Number(term[1]) / 100) * size : Number(term[1]));
+          sign = term[3] === '-' ? -1 : 1;
+          rest = rest.slice(term[0].length);
+        }
+        return total;
+      };
+      /** A shape's arguments, split at spaces and commas outside parentheses. */
+      const shapeArguments = (inner: string): string[] => {
+        const parts: string[] = [];
+        let depth = 0;
+        let part = '';
+        for (const character of inner) {
+          depth += character === '(' ? 1 : character === ')' ? -1 : 0;
+          if (depth === 0 && (character === ' ' || character === ',')) {
+            if (part !== '') parts.push(part);
+            part = '';
+          } else part += character;
+        }
+        return part === '' ? parts : [...parts, part];
+      };
+      /**
+       * An ancestor's `clip-path`, which clips every box drawn inside it, by
+       * the bounds of its shape: `inset()`, `circle()`, `ellipse()`, and
+       * `polygon()` in lengths. A shape sized by a keyword, a `path()`, or a
+       * reference to an SVG clip is not measured.
+       */
+      const clipPathOf = (parent: Element, value: string): void => {
+        const shape = /^(inset|circle|ellipse|polygon)\((.*)\)$/.exec(value);
+        if (shape === null) return;
         const rect = parent.getBoundingClientRect();
-        const length = (each: string, size: number): number => (each.endsWith('%') ? (Number.parseFloat(each) / 100) * size : Number.parseFloat(each));
-        const by = { left: rect.left + length(insetLeft, rect.width), top: rect.top + length(insetTop, rect.height), right: rect.right - length(insetRight, rect.width), bottom: rect.bottom - length(insetBottom, rect.height) };
+        const parts = shapeArguments(shape[2] ?? '').filter((each) => each !== 'nonzero' && each !== 'evenodd');
+        const x = (each: string | undefined): number => length(each ?? '50%', rect.width);
+        const y = (each: string | undefined): number => length(each ?? '50%', rect.height);
+        let by: { left: number; top: number; right: number; bottom: number };
+        if (shape[1] === 'inset') {
+          const round = parts.indexOf('round');
+          const [fromTop = '0px', fromRight = fromTop, fromBottom = fromTop, fromLeft = fromRight] = round < 0 ? parts : parts.slice(0, round);
+          by = { left: rect.left + x(fromLeft), top: rect.top + y(fromTop), right: rect.right - x(fromRight), bottom: rect.bottom - y(fromBottom) };
+        } else if (shape[1] === 'polygon') {
+          const xs: number[] = [];
+          const ys: number[] = [];
+          for (let at = 0; at + 1 < parts.length; at += 2) {
+            xs.push(rect.left + x(parts[at]));
+            ys.push(rect.top + y(parts[at + 1]));
+          }
+          by = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+        } else {
+          const at = parts.indexOf('at');
+          const radii = at < 0 ? parts : parts.slice(0, at);
+          const centre = { x: rect.left + x(at < 0 ? undefined : parts[at + 1]), y: rect.top + y(at < 0 ? undefined : parts[at + 2]) };
+          // A circle's percentage radius is of the box's normalized diagonal.
+          const rx = shape[1] === 'circle' ? length(radii[0] ?? '', Math.hypot(rect.width, rect.height) / Math.SQRT2) : x(radii[0]);
+          const ry = shape[1] === 'circle' ? rx : y(radii[1]);
+          by = { left: centre.x - rx, top: centre.y - ry, right: centre.x + rx, bottom: centre.y + ry };
+        }
         if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
       };
       let position = getComputedStyle(target).position;
       for (let parent = renderedParent(target); parent !== null; parent = renderedParent(parent)) {
         const style = getComputedStyle(parent);
-        clipPathInset(parent, style.clipPath);
+        clipPathOf(parent, style.clipPath);
         const contains = position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);
         if (contains) {
           // Its box on screen, scaled as a transform draws it, and the client area inside its borders, at that scale.
@@ -371,7 +426,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           // Paint containment clips what overflows, as overflow does. An inline box clips nothing, whatever its overflow.
           const paints = /\b(paint|strict|content)\b/.test(style.contain);
           const clips = style.display !== 'inline' && style.display !== 'contents' && parent !== document.documentElement && !(parent === document.body && bodyIsWindow);
-          if (clips) clip(edge, paints || style.overflowX !== 'visible', paints || style.overflowY !== 'visible');
+          if (clips) {
+            // overflow: clip draws up to its overflow-clip-margin past the edge.
+            const margin = Number.parseFloat(/(-?[\d.]+)px/.exec(style.overflowClipMargin)?.[1] ?? '0');
+            const pastX = style.overflowX === 'clip' && !paints ? margin : 0;
+            const pastY = style.overflowY === 'clip' && !paints ? margin : 0;
+            clip({ ...edge, left: edge.left - pastX, right: edge.right + pastX }, paints || style.overflowX !== 'visible', false);
+            clip({ ...edge, top: edge.top - pastY, bottom: edge.bottom + pastY }, false, paints || style.overflowY !== 'visible');
+          }
           position = style.position;
         }
       }
