@@ -609,6 +609,7 @@ its own, such as a `.e2e` suffix.
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | The target names an installed app (`bundleId`). With a session, this fails when the setup test saves it, not when tests are collected. |
 | `UNSUPPORTED_CAPABILITY` | macOS knows another copy of the bundle id: one LaunchServices or Spotlight finds elsewhere on disk, or one running that the engine didn't launch. Nothing was changed. |
+| `OPERATION_TIMEOUT` | The operation's time ran out during the copy lookup or the `defaults` commands, or Spotlight didn't answer in time, so no other copy could be ruled out. |
 
 ## Video
 
