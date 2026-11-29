@@ -198,8 +198,9 @@ own kind, and the [built-in fixtures](/reference/test#fixtures) whose scope is
 worker on the target.
 
 Declare shared worker fixtures in a module your test files import. The
-runner reloads a module after a failed test and to register its hooks, and
-each runtime handles that reload differently:
+runner reloads a test file after a failed test and for each serial group and
+setup test, and on Node.js reloads a module to register its hooks. Each
+runtime handles these reloads differently:
 
 - On Node.js, keep fixture registration synchronous. A top-level `await` in
   the fixture module or one of its dependencies can cause another setup on
