@@ -259,10 +259,12 @@ export class DomSnapshot {
       if (visibility === 'hidden' || visibility === 'collapse') invisible.add(node);
     });
     this.backendIds.forEach((backendNodeId, index) => {
-      if (isSecureField(this.nameAt(index), this.attributesAt(index))) {
+      const nodeName = this.nameAt(index);
+      const attributes = this.attributesAt(index);
+      if (isSecureField(nodeName, attributes)) {
         for (let at = index; at >= 0 && !this.holdingSecure.has(at); at = this.parents[at] ?? -1) this.holdingSecure.add(at);
       }
-      const named = this.nameAt(index) === 'LABEL' ? this.attributesAt(index)['for'] : undefined;
+      const named = nodeName === 'LABEL' ? attributes['for'] : undefined;
       if (named !== undefined) this.labelsFor.set(named, [...(this.labelsFor.get(named) ?? []), index]);
       const input = inputValues.get(index);
       const text = textValues.get(index);
@@ -270,8 +272,8 @@ export class DomSnapshot {
       const box = bounds.get(index);
       this.facts.set(backendNodeId, {
         index,
-        nodeName: this.nameAt(index),
-        attributes: this.attributesAt(index),
+        nodeName,
+        attributes,
         hasText: withText.has(index),
         invisible: invisible.has(index),
         checked: checked.has(index),
