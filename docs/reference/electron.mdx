@@ -231,7 +231,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 | `performAt` | `tap`, `doubleTap`, `secondaryTap`, `longPress`, `hover`, `dragTo`, `swipe`, and `swipeTo` at a point of the window. |
 | `keyboard` | `type` and `press` into whatever has focus in the active window. |
 | `locate` | Every `screen` query, and CSS selectors through [`electron.locator`](#locator). |
-| `readStyle`, `viewportIntersection` | Declared: computed CSS values of a node, and [`toBeInViewport`](/reference/expect#tobeinviewport). |
+| `readStyle`, `viewportIntersection` | Declared: computed CSS values of a node, and [`toBeInViewport`](/reference/expect#tobeinviewport), clipped by what draws the node: overflow, paint containment, `content-visibility`, the bounds of a `clip-path` shape, and a CSS `clip`, at the scale a transform draws them. A locator that matches the window itself, by its title, is in the viewport whole and reads the root element's styles. |
 | `validateApp` | See [The app under test](#the-app-under-test). |
 | `session` | `back`, `restart`, `reset`, and the agent's tab verbs, which switch between and close windows. No `open`: `app.open()` is served with `restart`, a fresh launch. The agent cannot close the app's only window. |
 | `artifacts` | Screenshots, with password fields painted black, and video as `video/video.webm`. A recording a test starts later in the same attempt is `video/video-part<n>.webm`. |
