@@ -359,7 +359,10 @@ await desktop.closeApp();
 await app.open(); // launches it again
 ```
 
-Quits the app. Use it where a test would press Quit: the engine refuses
+Ends the app at once, with every process it started, as the end of a test
+does. The app's quit handlers do not run: it does not save state or ask about
+unsaved changes as it would on Quit. To test what the app does on Quit,
+trigger Quit from the app's own controls; the engine refuses
 `ControlOrMeta+q`.
 
 #### Windows and the active window
