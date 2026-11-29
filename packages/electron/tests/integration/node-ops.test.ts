@@ -141,6 +141,15 @@ describe('nodeOp', () => {
     expect(await window.inputValue('#pick')).toBe('a');
   });
 
+  it('clips by the body when the root element has an overflow of its own, which keeps the body\'s from being the window\'s', async () => {
+    // In standards mode: a quirks-mode body reports the window's height as its own.
+    await window.setContent(`<!doctype html><html style="overflow:auto"><body style="margin:0;height:20px;overflow:hidden"><div style="height:40px"></div><div id="under-body" style="width:10px;height:10px"></div></body></html>`);
+    expect(await run(await element('#under-body'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    await window.setContent(`<!doctype html><body style="margin:0;height:20px;overflow:hidden"><div style="height:40px"></div><div id="in-window" style="width:10px;height:10px"></div></body>`);
+    // With the root's overflow visible, the body's is the window's: the box is in the window.
+    expect(await run(await element('#in-window'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+  });
+
   it('follows focus through open shadow roots, and stops at a closed one', async () => {
     await window.setContent(`<div id="open"></div><div id="closed"></div>`);
     await window.inPage(() => {
@@ -255,6 +264,8 @@ describe('queryAll', () => {
         <div id="painted-out" style="margin-left:60px;width:10px;height:10px"></div>
       </div>
       <div id="slot-host"><div id="slotted" style="margin-left:60px;width:10px;height:10px"></div></div>
+      <span style="overflow:hidden"><button id="inline-wrapped" style="width:10px;height:10px"></button></span>
+      <div style="clip-path:inset(100% 0 0 0)"><div id="clip-pathed" style="width:10px;height:10px"></div></div>
       <div id="below" style="margin-top:5000px;width:10px;height:10px"></div>
       <span id="boxless" style="display:none">N</span>`);
     expect(await run(await element('#styled'), 'readStyle', ['color', 'font-weight'])).toEqual({ color: 'rgb(255, 0, 0)', 'font-weight': '700' });
@@ -274,6 +285,9 @@ describe('queryAll', () => {
       document.querySelector('#slot-host')!.attachShadow({ mode: 'open' }).innerHTML = '<div style="width:40px;height:40px;overflow:hidden"><slot></slot></div>';
     });
     expect(await run(await element('#slotted'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    // An inline box clips nothing, whatever its overflow; an ancestor's clip-path inset clips what it holds.
+    expect(await run(await element('#inline-wrapped'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    expect(await run(await element('#clip-pathed'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#boxless'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
   });
