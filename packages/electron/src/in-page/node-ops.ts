@@ -342,7 +342,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const holdsFixed = (style: CSSStyleDeclaration): boolean =>
         style.transform !== 'none' || style.translate !== 'none' || style.rotate !== 'none' || style.scale !== 'none'
         || style.perspective !== 'none' || style.filter !== 'none' || style.backdropFilter !== 'none'
-        || /\b(paint|layout|strict|content)\b/.test(style.contain) || /\b(transform|translate|rotate|scale|perspective|filter)\b/.test(style.willChange);
+        || /\b(paint|layout|strict|content)\b/.test(style.contain) || /\b(transform|translate|rotate|scale|perspective|filter)\b/.test(style.willChange)
+        // content-visibility contains its element's layout and paint, which contain does not report.
+        || style.contentVisibility === 'auto' || style.contentVisibility === 'hidden';
       // The ancestor it is drawn in: a slotted element is drawn in its slot, inside the host's shadow tree.
       const renderedParent = (element: Element): Element | null => element.assignedSlot ?? element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
       // The body's overflow is the window's, unless the root element's own overflow is set: then the body clips as any box does.
@@ -439,13 +441,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           const scaleY = parent instanceof HTMLElement && parent.offsetHeight > 0 ? inner.height / parent.offsetHeight : 1;
           const edge = { left: inner.left + parent.clientLeft * scaleX, top: inner.top + parent.clientTop * scaleY, right: inner.left + (parent.clientLeft + parent.clientWidth) * scaleX, bottom: inner.top + (parent.clientTop + parent.clientHeight) * scaleY };
           // Paint containment clips what overflows, as overflow does. An inline box clips nothing, whatever its overflow.
-          const paints = /\b(paint|strict|content)\b/.test(style.contain);
+          const paints = /\b(paint|strict|content)\b/.test(style.contain) || style.contentVisibility === 'auto' || style.contentVisibility === 'hidden';
           const clips = style.display !== 'inline' && style.display !== 'contents' && parent !== document.documentElement && !(parent === document.body && bodyIsWindow);
           if (clips) {
             // overflow: clip draws up to its overflow-clip-margin past the edge.
             const margin = Number.parseFloat(/(-?[\d.]+)px/.exec(style.overflowClipMargin)?.[1] ?? '0');
-            const pastX = style.overflowX === 'clip' && !paints ? margin : 0;
-            const pastY = style.overflowY === 'clip' && !paints ? margin : 0;
+            const pastX = style.overflowX === 'clip' && !paints ? margin * scaleX : 0;
+            const pastY = style.overflowY === 'clip' && !paints ? margin * scaleY : 0;
             clip({ ...edge, left: edge.left - pastX, right: edge.right + pastX }, paints || style.overflowX !== 'visible', false);
             clip({ ...edge, top: edge.top - pastY, bottom: edge.bottom + pastY }, false, paints || style.overflowY !== 'visible');
           }

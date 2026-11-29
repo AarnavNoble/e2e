@@ -155,6 +155,16 @@ describe('nodeOp', () => {
     expect(await run(await element('#in-modal'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
   });
 
+  it('clips by content-visibility, and widens an overflow-clip-margin at the scale its box is drawn', async () => {
+    await window.setContent(`<!doctype html><body style="margin:0">
+      <div style="height:40px;overflow:hidden;content-visibility:auto"><button id="fixed-below" style="position:fixed;top:90px;left:0;width:10px;height:10px"></button></div>
+      <div style="width:100px;height:100px;overflow:clip;overflow-clip-margin:20px;transform:scale(2);transform-origin:0 0"><div id="in-scaled-margin" style="margin-left:106px;width:4px;height:4px"></div></div>`);
+    // content-visibility contains its box, so it holds the fixed button, and its overflow clips it.
+    expect(await run(await element('#fixed-below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    // The 20px margin is 40px on screen at scale 2: the child drawn 12px past the 200px edge is in it.
+    expect(await run(await element('#in-scaled-margin'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+  });
+
   it('clips by the body when the root element has an overflow of its own, which keeps the body\'s from being the window\'s', async () => {
     // In standards mode: a quirks-mode body reports the window's height as its own.
     await window.setContent(`<!doctype html><html style="overflow:auto"><body style="margin:0;height:20px;overflow:hidden"><div style="height:40px"></div><div id="under-body" style="width:10px;height:10px"></div></body></html>`);
