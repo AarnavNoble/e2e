@@ -948,6 +948,19 @@ describe('replayTrace: bare-point drags', () => {
         dragsFrom: { x: 125, y: 50 },
       },
       {
+        label: 'waits for a positioned source to be identifiable again after it was found hidden',
+        source: firstOfTwo,
+        looks: [[hidden(card), twin, lane], [hidden(card), twin, third, lane], [card, twin, lane]],
+        dragsFrom: { x: 100, y: 50 },
+      },
+      {
+        label: 'refuses a look-alike under the point while a positioned source found hidden stays ambiguous',
+        source: firstOfTwo,
+        looks: [[hidden(card), twin, lane], [hidden(card), twinInPlace, third, lane]],
+        stops: 'target-ambiguous',
+        waitsOut: true,
+      },
+      {
         label: 'uses a recovered test ID when the same source group remains',
         source: primary,
         looks: [[card, twin], [withTestId(moved, 'card-primary'), twin, lane]],
