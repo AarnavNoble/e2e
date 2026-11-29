@@ -29,7 +29,7 @@ export interface BackOptions {
 /** The copies of an app LaunchServices knows by bundle id: the bundles it registered, and the processes running one. */
 export declare function bundleCopies(bundleId: string): Promise<Envelope<{ readonly registered: readonly string[]; readonly running: readonly { readonly pid: number; readonly path?: string }[] }>>
 
-/** Stops the call (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
+/** Stops the call (`act`, `press`, `pressBack`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
 export declare function cancelInput(inputId: number): void
 
 /**
@@ -48,7 +48,7 @@ export declare function focusWindow(pid: number, windowIdText: string, inputId?:
 export declare function forgetProcess(pid: number): void
 
 /**
- * A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
+ * A fresh id for one call's input (`act`, `press`, `pressBack`, `pointer`, `launch`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
  * thread shares the addon, and with it the ids `cancelInput` reaches.
  */
 export declare function inputId(): number
