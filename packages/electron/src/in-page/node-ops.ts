@@ -408,18 +408,23 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           }
           by = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
         } else {
+          // Measured in the box's own CSS pixels, as CSS sizes the shape, then drawn at the box's scale on each axis: a
+          // circle scaled unevenly is an ellipse on screen.
+          const width = rect.width / scaleX;
+          const height = rect.height / scaleY;
           const at = parts.indexOf('at');
           const radii = at < 0 ? parts : parts.slice(0, at);
-          const centre = { x: rect.left + x(at < 0 ? undefined : parts[at + 1]), y: rect.top + y(at < 0 ? undefined : parts[at + 2]) };
+          const cx = length(at < 0 ? '50%' : (parts[at + 1] ?? '50%'), width);
+          const cy = length(at < 0 ? '50%' : (parts[at + 2] ?? '50%'), height);
           // A radius left out is closest-side: to the nearest side of the box, as farthest-side is to the farthest.
-          const sides = { x: [centre.x - rect.left, rect.right - centre.x], y: [centre.y - rect.top, rect.bottom - centre.y] };
-          const radius = (each: string | undefined, distances: number[], percentOf: number, scale: number): number =>
-            each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf, scale);
+          const sides = { x: [cx, width - cx], y: [cy, height - cy] };
+          const radius = (each: string | undefined, distances: number[], percentOf: number): number =>
+            each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf);
           // A circle's percentage radius is of the box's normalized diagonal.
-          const rx = shape[1] === 'circle' ? radius(radii[0], [...sides.x, ...sides.y], Math.hypot(rect.width, rect.height) / Math.SQRT2, scaleX) : radius(radii[0], sides.x, rect.width, scaleX);
-          // A circle scaled unevenly is drawn as an ellipse: its vertical radius at the vertical scale.
-          const ry = shape[1] === 'circle' ? (rx / scaleX) * scaleY : radius(radii[1], sides.y, rect.height, scaleY);
-          by = { left: centre.x - rx, top: centre.y - ry, right: centre.x + rx, bottom: centre.y + ry };
+          const rx = shape[1] === 'circle' ? radius(radii[0], [...sides.x, ...sides.y], Math.hypot(width, height) / Math.SQRT2) : radius(radii[0], sides.x, width);
+          const ry = shape[1] === 'circle' ? rx : radius(radii[1], sides.y, height);
+          const centre = { x: rect.left + cx * scaleX, y: rect.top + cy * scaleY };
+          by = { left: centre.x - rx * scaleX, top: centre.y - ry * scaleY, right: centre.x + rx * scaleX, bottom: centre.y + ry * scaleY };
         }
         if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
       };
