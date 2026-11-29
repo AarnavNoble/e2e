@@ -879,6 +879,8 @@ describe('replayTrace: bare-point drags', () => {
       readonly stops?: 'target-ambiguous' | 'target-not-found';
       /** The last look repeats until the wait runs out. */
       readonly waitsOut?: true;
+      /** What one more look would show, for a case that must stop before it. */
+      readonly laterLook?: readonly SemanticNode[];
     }
 
     it.each<WaitCase>([
@@ -1015,6 +1017,12 @@ describe('replayTrace: bare-point drags', () => {
         stops: 'target-ambiguous',
       },
       {
+        label: 'stops when a hidden drop target gains a twin while the source is absent, never dragging to the twin once the source shows',
+        looks: [[hidden(lane)], [hidden(lane), as(lane, 'other')]],
+        laterLook: [card, as(lane, 'other')],
+        stops: 'target-ambiguous',
+      },
+      {
         label: 'stops without a drag when the destination stays outside the viewport',
         looks: [[card, twin, at(lane, 1300)]],
         stops: 'target-not-found',
@@ -1053,7 +1061,7 @@ describe('replayTrace: bare-point drags', () => {
         looks: [[card, twin], [{ ref: card.ref, role: 'button', name: 'Card' }, twinInPlace, lane]],
         stops: 'target-ambiguous',
       },
-    ])('$label', async ({ source, looks, dragsFrom, stops, waitsOut }) => {
+    ])('$label', async ({ source, looks, dragsFrom, stops, waitsOut, laterLook }) => {
       const drag: RecordedAction = {
         name: 'dragAt',
         summary: 'drag Card to Done',
@@ -1063,7 +1071,7 @@ describe('replayTrace: bare-point drags', () => {
       };
       const drags: unknown[] = [];
       const host = makeHost({ onAction: (name, detail) => void (name === 'dragAt' && drags.push(detail)) });
-      host.capture = async () => screen(looks[Math.min(host.looks.length, looks.length) - 1]!);
+      host.capture = async () => screen(host.looks.length > looks.length && laterLook !== undefined ? laterLook : looks[Math.min(host.looks.length, looks.length) - 1]!);
 
       const outcome = await replayTrace(host, trace([drag]));
       if (stops === undefined) {
