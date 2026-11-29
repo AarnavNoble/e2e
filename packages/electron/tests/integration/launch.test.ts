@@ -435,6 +435,18 @@ describe('a tap', () => {
     expect(await windows.require().page.title()).not.toMatch(/clicked/);
   });
 
+  it('takes no tap on an element its own mouseenter disables', async () => {
+    const page = `<body style="margin:0"><div role="button" tabindex="0" style="width:80px;height:30px" onmouseenter="this.setAttribute('aria-disabled', 'true')" onclick="document.title = 'clicked'">Target</div></body>`;
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const [target] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true }, name: { kind: 'string', value: 'Target', exact: true } } }, operation);
+    await expect(surface.perform(target!.ref, { kind: 'tap' }, operation)).rejects.toThrow(/disabled/);
+    expect(await windows.require().page.title()).not.toBe('clicked');
+  });
+
   it('long-presses with no move between the hit test and the press', async () => {
     const page = `<body style="margin:0"><button id="target" style="width:80px;height:30px" onmousedown="document.title = 'target pressed'">Target</button><script>
       let moves = 0;

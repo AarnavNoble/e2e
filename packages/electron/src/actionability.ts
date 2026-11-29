@@ -104,6 +104,9 @@ export async function actionablePoint(target: WaitTarget, enabled: boolean, opti
     if (options.pointerFirst === true) {
       target.check?.();
       await window.page.mouse.move(centre.x, centre.y);
+      // An element its own mouseenter disabled (aria-disabled, a busy state) takes no press either.
+      const after = await devtools.callOn(window.page, backendNodeId, 'checkEnabled', enabled);
+      if (!after.ok) return after.reason;
     }
     const hit = await devtools.callOn(window.page, backendNodeId, 'hitTest', centre.x, centre.y);
     covered = !hit.ok;
