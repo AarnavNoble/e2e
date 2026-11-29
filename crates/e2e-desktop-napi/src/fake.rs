@@ -160,12 +160,15 @@ impl Fake {
 
     fn write(&self, name: &str, value: Value<Fake>) -> Result<(), AXError> {
         self.answer()?;
-        // As AppKit does, a table's selection selects the rows it names.
-        if let ("AXSelectedRows", Value::Array(rows)) = (name, &value) {
-            for row in rows {
-                if let Value::Element(row) = row {
-                    row.set("AXSelected", Ok(Value::Bool(true)));
-                }
+        // As AppKit does, a table's selection replaces the one before: the rows it names are selected, and no other.
+        if let ("AXSelectedRows", Value::Array(named)) = (name, &value) {
+            let all = match self.0.borrow().attributes.get("AXRows") {
+                Some(Ok(Value::Array(rows))) => rows.clone(),
+                _ => Vec::new(),
+            };
+            let named: Vec<Fake> = named.iter().filter_map(|row| if let Value::Element(row) = row { Some(row.clone()) } else { None }).collect();
+            for row in all.iter().filter_map(|row| if let Value::Element(row) = row { Some(row) } else { None }).chain(&named) {
+                row.set("AXSelected", Ok(Value::Bool(named.contains(row))));
             }
         }
         let mut data = self.0.borrow_mut();
