@@ -105,6 +105,14 @@ describe('Mouse', () => {
     ]);
   });
 
+  it('presses where the pointer already is without moving it again', async () => {
+    const { target, events } = recorder();
+    const mouse = new Mouse(target, new Keyboard(target));
+    await mouse.move(10, 20);
+    await mouse.click(10, 20);
+    expect(events.map((event) => event['type'])).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+  });
+
   it('moves with the button held, and releases where the pointer went', async () => {
     const { target, events } = recorder();
     const mouse = new Mouse(target, new Keyboard(target));

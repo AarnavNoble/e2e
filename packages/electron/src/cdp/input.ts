@@ -205,9 +205,14 @@ export class Mouse {
     });
   }
 
-  /** Moves to a point and clicks `clickCount` times, the events sent back to back as one gesture. */
+  /**
+   * Moves to a point and clicks `clickCount` times, the events sent back to
+   * back as one gesture. A pointer already there moves no more: a move the
+   * app answers (a menu on mousemove) would come between the hit test that
+   * placed it and the press.
+   */
   async click(x: number, y: number, button: MouseButton = 'left', clickCount = 1): Promise<void> {
-    const events: Promise<void>[] = [this.move(x, y)];
+    const events: Promise<void>[] = this.x === x && this.y === y ? [] : [this.move(x, y)];
     for (let count = 1; count <= clickCount; count += 1) events.push(this.down(button, count), this.up(button, count));
     await Promise.all(events);
   }
