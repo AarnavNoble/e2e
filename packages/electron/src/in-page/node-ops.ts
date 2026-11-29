@@ -347,8 +347,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         || style.contentVisibility === 'auto' || style.contentVisibility === 'hidden';
       // The ancestor it is drawn in: a slotted element is drawn in its slot, inside the host's shadow tree.
       const renderedParent = (element: Element): Element | null => element.assignedSlot ?? element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
-      // The body's overflow is the window's, unless the root element's own overflow is set: then the body clips as any box does.
-      const bodyIsWindow = getComputedStyle(document.documentElement).overflow === 'visible';
+      // The body's overflow is the window's, unless the root element's own overflow is set, or either has containment
+      // (content-visibility included), which stops the body's propagating: then the body clips as any box does.
+      const contained = (style: CSSStyleDeclaration): boolean => style.contain !== 'none' || style.contentVisibility === 'auto' || style.contentVisibility === 'hidden';
+      const rootStyle = getComputedStyle(document.documentElement);
+      const bodyIsWindow = rootStyle.overflow === 'visible' && !contained(rootStyle) && (document.body === null || !contained(getComputedStyle(document.body)));
       /** A computed length, `12px`, `50%`, or `calc(100% - 1px)`, against `size`; NaN for one this does not read (a keyword). */
       /** `scale` is how many screen pixels a CSS pixel of the box is drawn at, under its transforms. */
       const length = (value: string, size: number, scale = 1): number => {

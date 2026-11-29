@@ -203,6 +203,11 @@ describe('nodeOp', () => {
     await window.setContent(`<!doctype html><body style="margin:0;height:20px;overflow:hidden"><div style="height:40px"></div><div id="in-window" style="width:10px;height:10px"></div></body>`);
     // With the root's overflow visible, the body's is the window's: the box is in the window.
     expect(await run(await element('#in-window'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // Containment on the body or the root element keeps the body's overflow its own, and paint containment clips.
+    await window.setContent(`<!doctype html><body style="margin:0;height:20px;contain:paint"><div style="height:40px"></div><div id="under-contained-body" style="width:10px;height:10px"></div></body>`);
+    expect(await run(await element('#under-contained-body'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    await window.setContent(`<!doctype html><html style="contain:style"><body style="margin:0;height:20px;overflow:hidden"><div style="height:40px"></div><div id="under-body-of-contained-root" style="width:10px;height:10px"></div></body></html>`);
+    expect(await run(await element('#under-body-of-contained-root'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
   });
 
   it('follows focus through open shadow roots, and stops at a closed one', async () => {
