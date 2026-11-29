@@ -3,7 +3,7 @@ import { Deadline, type OperationContext } from '@e2e-dev/core/engine';
 import { performAtPoint, withModifiers, type ActionContext } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
 import type { Session } from '../../src/cdp/connection.ts';
-import { Keyboard } from '../../src/cdp/input.ts';
+import { HeldInput, Keyboard } from '../../src/cdp/input.ts';
 import { PageTarget } from '../../src/page.ts';
 import type { AppWindow } from '../../src/windows.ts';
 
@@ -17,7 +17,7 @@ function slowWindow(): { readonly window: AppWindow; readonly events: string[]; 
       return new Promise<object>((resolve) => void waiting.push(() => resolve({})));
     },
   } as unknown as Session;
-  const window = { page: { keyboard: new Keyboard({ session }) } } as unknown as AppWindow;
+  const window = { page: { keyboard: new Keyboard({ session }, new HeldInput()) } } as unknown as AppWindow;
   return { window, events, answer: () => waiting.shift()?.() };
 }
 

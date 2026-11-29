@@ -103,7 +103,7 @@ export class Keyboard {
   private readonly pinnedModifiers = new Set<Modifier>();
   constructor(
     private readonly target: InputTarget,
-    private readonly shared = new HeldInput(),
+    private readonly shared: HeldInput,
   ) {}
 
   /** The modifiers held now, across the app and by an in-flight gesture on this page. */
@@ -280,7 +280,7 @@ export class Mouse {
   constructor(
     private readonly target: InputTarget,
     private readonly keyboard: Keyboard,
-    private readonly shared = new HeldInput(),
+    private readonly shared: HeldInput,
   ) {}
 
   /** Forgets the buttons held on this page once it closes or its renderer crashes. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session } from '../../src/cdp/connection.ts';
-import { hasKey, Keyboard, Mouse, type InputTarget } from '../../src/cdp/input.ts';
+import { hasKey, HeldInput, Keyboard, Mouse, type InputTarget } from '../../src/cdp/input.ts';
 import { PageTarget } from '../../src/page.ts';
 
 const IS_MAC = process.platform === 'darwin';
@@ -27,7 +27,7 @@ describe('hasKey', () => {
 describe('Keyboard', () => {
   it('presses a character as a key down that types it and a key up', async () => {
     const { target, events } = recorder();
-    await new Keyboard(target).press('a');
+    await new Keyboard(target, new HeldInput()).press('a');
     expect(events).toMatchObject([
       { method: 'Input.dispatchKeyEvent', type: 'keyDown', key: 'a', code: 'KeyA', text: 'a', windowsVirtualKeyCode: 65, modifiers: 0 },
       { method: 'Input.dispatchKeyEvent', type: 'keyUp', key: 'a', code: 'KeyA', modifiers: 0 },
@@ -36,7 +36,7 @@ describe('Keyboard', () => {
 
   it('holds the modifiers around the key, and types nothing with Control held', async () => {
     const { target, events } = recorder();
-    const keyboard = new Keyboard(target);
+    const keyboard = new Keyboard(target, new HeldInput());
     await keyboard.down('Shift');
     await keyboard.press('Tab');
     await keyboard.up('Shift');
@@ -55,7 +55,7 @@ describe('Keyboard', () => {
 
   it('presses ControlOrMeta as the platform\'s own modifier, with the editing command macOS needs named', async () => {
     const { target, events } = recorder();
-    const keyboard = new Keyboard(target);
+    const keyboard = new Keyboard(target, new HeldInput());
     await keyboard.down('ControlOrMeta');
     await keyboard.press('A');
     expect(events[0]).toMatchObject({ key: IS_MAC ? 'Meta' : 'Control' });
@@ -64,13 +64,13 @@ describe('Keyboard', () => {
 
   it('refuses a key the layout does not have', async () => {
     const { target, events } = recorder();
-    await expect(new Keyboard(target).press('é')).rejects.toThrow(/no key "é"/);
+    await expect(new Keyboard(target, new HeldInput()).press('é')).rejects.toThrow(/no key "é"/);
     expect(events).toEqual([]);
   });
 
   it('types a character the layout has no key for as inserted text', async () => {
     const { target, events } = recorder();
-    const keyboard = new Keyboard(target);
+    const keyboard = new Keyboard(target, new HeldInput());
     await keyboard.type('é');
     await keyboard.type('x');
     expect(events.map((event) => event['method'])).toEqual(['Input.insertText', 'Input.dispatchKeyEvent', 'Input.dispatchKeyEvent']);
@@ -78,11 +78,25 @@ describe('Keyboard', () => {
   });
 });
 
+describe('the held input of the launch', () => {
+  it('has no default: a keyboard or mouse built without it fails on first use instead of holding input for its own window', async () => {
+    const { target } = recorder();
+    // @ts-expect-error a keyboard built without its launch's HeldInput would hold keys for its own window only
+    const keyboard = new Keyboard(target);
+    await expect(keyboard.down('Shift')).rejects.toThrow(TypeError);
+    const withHeld = new Keyboard(target, new HeldInput());
+    // @ts-expect-error a mouse built without it would hold buttons for its own window only
+    const mouse = new Mouse(target, withHeld);
+    await expect(mouse.down()).rejects.toThrow(TypeError);
+  });
+});
+
 describe('Mouse', () => {
   it('clicks as a move, a press, and a release at the point, once per click, with the held modifiers', async () => {
     const { target, events } = recorder();
-    const keyboard = new Keyboard(target);
-    const mouse = new Mouse(target, keyboard);
+    const held = new HeldInput();
+    const keyboard = new Keyboard(target, held);
+    const mouse = new Mouse(target, keyboard, held);
     await keyboard.down('Shift');
     await mouse.click(10, 20, 'left', 2);
     expect(events.slice(1)).toMatchObject([
@@ -96,7 +110,8 @@ describe('Mouse', () => {
 
   it('moves with the button held, and releases where the pointer went', async () => {
     const { target, events } = recorder();
-    const mouse = new Mouse(target, new Keyboard(target));
+    const held = new HeldInput();
+    const mouse = new Mouse(target, new Keyboard(target, held), held);
     await mouse.move(1, 1);
     await mouse.down();
     await mouse.move(50, 60);
