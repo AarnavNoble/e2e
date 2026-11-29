@@ -750,8 +750,7 @@ mod fake_tree {
     fn selects_the_one_row_that_shows_the_label_through_the_list() {
         let wanted = row("Invoice").settable("AXSelected", Ok(true));
         let table = list(vec![row("Paid"), wanted.clone()]).settable("AXSelectedRows", Ok(true));
-        // The table selects it: the fake row shows it selected once the table's selection names it.
-        wanted.set("AXSelected", Ok(Value::Bool(true)));
+        // The table selects it: the fake row shows it selected once the table's selection names it, as AppKit's does.
         select_row(&table, "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
         assert_eq!(table.sent(), ["set AXSelectedRows"]);
         assert!(wanted.sent().is_empty());

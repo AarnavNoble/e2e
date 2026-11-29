@@ -160,6 +160,14 @@ impl Fake {
 
     fn write(&self, name: &str, value: Value<Fake>) -> Result<(), AXError> {
         self.answer()?;
+        // As AppKit does, a table's selection selects the rows it names.
+        if let ("AXSelectedRows", Value::Array(rows)) = (name, &value) {
+            for row in rows {
+                if let Value::Element(row) = row {
+                    row.set("AXSelected", Ok(Value::Bool(true)));
+                }
+            }
+        }
         let mut data = self.0.borrow_mut();
         data.sent.push(format!("set {name}"));
         data.attributes.insert(name.into(), Ok(value));
