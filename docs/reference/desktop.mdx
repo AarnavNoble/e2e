@@ -214,9 +214,9 @@ flag also get `-E2EDesktopLaunch=<token>` as their last launch argument.
 | `keyboard` | `type` and `press` into whatever has focus. See [Keys](#keys). |
 | `locate` | Every `screen` query except `getByPlaceholder`. |
 | `validateApp` | See [The app under test](#the-app-under-test). |
-| `session` | `restart` only. No `open`: `app.open()` is served with `restart`, a fresh launch. |
-| `artifacts` | Screenshots, with password fields painted black. No video: `video: 'on'` is refused when tests are collected. |
-| `state` | Not declared. A `test.setup` session is refused when tests are collected, since the engine saves no state. |
+| `session` | `restart`, `back`, and `reset`. No `open`: `app.open()` is served with `restart`, a fresh launch. See [Back](#back) and [State](#state). |
+| `artifacts` | Screenshots, with password fields painted black, and video. See [Video](#video). |
+| `state` | The build's defaults domain. See [State](#state). |
 | Workers | One worker per desktop target. |
 
 ### The desktop fixture
@@ -484,11 +484,37 @@ is not the key window gets none.
 - For an editable combo box, use `fill()` instead. A combo box that takes no
   typed value is refused, so tap it and then the option.
 
+### Back
+
+`app.back()` presses the app's Back menu item through accessibility. It never
+sends a key.
+
+- The item is the one titled Back or Go Back, else the one whose shortcut is
+  Command-[ alone. Of several, it takes the one nearest the menu bar, first
+  in menu order.
+- In an app that uses Command-[ for something else (Shift Left, Decrease
+  Indent) and has no item titled Back, `app.back()` presses that item.
+- macOS updates a menu item's enabled state up to about a second after the
+  app changes, so `app.back()` watches the item, and the menus above it, for
+  1.2 s before it presses or refuses.
+- The menu bar acts on the app's key window. With another window made
+  active, `app.back()` fails with `NOT_ACTIONABLE`, unless `physicalInput`
+  brings the active window forward first.
+
+| Throws | When |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | The menu bar has no Back item. Nothing was pressed. |
+| `NOT_ACTIONABLE` | Back, or a menu above it, is disabled: nothing to go back to. A Back in another menu is never pressed instead. Also when too little time was left to watch the item. Nothing was pressed. |
+
 ## Reading a window
 
-A read is one snapshot of the active window. Sheets and open context or
-pop-up menus are included, so `getByRole('menuitem', 'Copy')` finds a menu's
-items. Window chrome (Close, Minimize, Zoom) is left out.
+A read is one snapshot of the active window. Sheets and open context,
+pop-up, and toolbar menus are included, so `getByRole('menuitem', 'Copy')`
+finds a menu's items. Window chrome (Close, Minimize, Zoom) is left out.
+
+- An element accessibility lists under two parents is read once, where it is
+  first found. A SwiftUI toolbar `Menu` lists its open menu under the button
+  and beside it, so its items match once.
 
 - Only an app with no open windows reads as empty. A window that can't be
   read never reads as empty, so `not.toBeVisible()` can't pass on it.
@@ -501,8 +527,8 @@ items. Window chrome (Close, Minimize, Zoom) is left out.
   window holds more than 8,000 elements, locators keep retrying until their
   timeout instead of returning false negatives, and screenshots of that
   window are refused.
-- The app's menu bar isn't readable yet. Trigger a menu item with a key
-  shortcut (`press`).
+- `screen` doesn't read the app's menu bar. Trigger a menu item with a key
+  shortcut (`press`). [`app.back()`](#back) is the one call that reads it.
 - Browser windows, Electron apps, and web views aren't supported. Use
   [`@e2e-dev/web`](/reference/web) for web apps and
   [`@e2e-dev/electron`](/reference/electron) for Electron apps.
@@ -539,15 +565,75 @@ Roles use the names the web uses: `textbox`, `checkbox`, `combobox`,
 
 ### Visibility
 
-Minimized windows and rows scrolled out of their list read as hidden, so
-`getByRole` skips them. `getByText` and `getByTestId` still match hidden
-nodes.
+Minimized windows and controls a scroll area holds out of view read as
+hidden, so `getByRole` skips them, as a browser's does. `getByText` and
+`getByTestId` still match hidden nodes, except the rows a list folds (below).
+
+### Long lists
+
+A list, table, or outline reads only the rows in view, and a selected or
+focused row wherever it is, so a long list reads as fast as a short one. The
+other rows show as one hidden line, such as `182 rows out of view`.
+
+- No locator finds a folded row or anything in it, so `scrollIntoView()` on
+  one matches nothing. Bring a row into view with
+  `scrollUntilVisible(locator)`, or choose it with `selectOption(label)` on
+  its list, which reads every row.
+- An absence check such as `toHaveCount(0)` or `toBeHidden()` on a list's
+  rows covers only the rows it reads.
 
 ### Not supported
 
 `getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`,
 `dragTo`, `setInputFiles`, tap `modifiers`, and `selectOption({ index })`
 fail with a message that says so.
+
+## State
+
+`app.clearState()` and `test.setup` sessions work only for an `app.appPath`
+target, a build your project makes. macOS keeps an app's state by bundle id,
+and every copy with that id shares it, so give a test build a bundle id of
+its own, such as a `.e2e` suffix.
+
+- `app.clearState()` quits the app, clears its defaults domain, its saved
+  window state (`~/Library/Saved Application State/<id>.savedState`), and a
+  sandboxed build's container (`~/Library/Containers/<id>`), and launches it
+  again.
+- It doesn't clear files an unsandboxed app keeps under a name of its own
+  (`~/Library/Application Support/<name>`, caches, documents), app group
+  containers, or the Keychain.
+- A session saves the defaults domain only. A test that uses it starts from
+  a cleared app with those defaults.
+
+| Throws | When |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | The target names an installed app (`bundleId`). With a session, this fails when the setup test saves it, not when tests are collected. |
+| `UNSUPPORTED_CAPABILITY` | macOS knows another copy of the bundle id: one LaunchServices or Spotlight finds elsewhere on disk, or one running that the engine didn't launch. Nothing was changed. |
+
+## Video
+
+`video: 'on'`, `--video on`, and `app.startRecording()` record the window
+`screen` reads, through ScreenCaptureKit, as H.264 in an `.mp4` file. Video
+needs macOS 15 or later and the Screen Recording permission.
+
+- The recording follows the window when it moves. In the background, a
+  window that covers it isn't recorded. A sheet is recorded with its window.
+- Each window is its own file. When `screen` moves to another window
+  (`window.activate()`, or a new focused window), or the app quits or
+  relaunches (`app.restart()`, `app.clearState()`), the file ends and the
+  next one starts.
+- A recording asked for before `app.open()` starts with the app's first
+  window.
+- A window that can't be recorded leaves a gap, and so does a file that broke
+  off or didn't finish in time, which is dropped. A recording that got no
+  file at all fails when it stops, with the reason.
+- While a window is recorded, macOS 27 shows a Window sharing button in its
+  title bar.
+
+| Throws | When |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Video starts on macOS 13 or 14. |
+| `ENGINE_FAILURE` | Video starts without the Screen Recording permission. |
 
 ## Security and cleanup
 
@@ -556,6 +642,8 @@ fail with a message that says so.
 - If a screenshot can't cover a password field, or the window is deeper than
   `maxDepth` or larger than a read takes, it fails with `POLICY_DENIED`
   instead of saving.
+- Video masks nothing: a password field shows the bullets the app draws, and
+  any other text the app shows is in the video as it appears.
 - Temporary state is cleaned up when the run exits. If an app or worker gets
   killed mid-run, the next desktop run cleans up the leftover app process
   automatically.
