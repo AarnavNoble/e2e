@@ -199,6 +199,18 @@ describe('desktop video', () => {
     expect(fake.videos.size).toBe(0);
   });
 
+  it('records the window asked for last when a second follow comes before the first switch ran', async () => {
+    const fake = fakeDriver();
+    const video = new WindowVideo(() => fake);
+    await video.begin(scratch(), 'w-a', operation(), '25.0.0');
+    // The switch to B is queued and has not started, so A is still the window recorded when the follow back to A comes.
+    const toB = video.follow('w-b', operation());
+    const backToA = video.follow('w-a', operation());
+    await Promise.all([toB, backToA]);
+    expect(recorded(fake)).toEqual(['w-a', 'w-b', 'w-a']);
+    expect(await video.end(operation())).toHaveLength(3);
+  });
+
   it('refuses video before macOS 15, whose ScreenCaptureKit records no file, asking the driver nothing', async () => {
     const fake = fakeDriver();
     const video = new WindowVideo(() => fake);
