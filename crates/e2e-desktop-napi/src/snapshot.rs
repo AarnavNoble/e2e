@@ -305,7 +305,7 @@ fn level_of<E>(value: Option<Value<E>>) -> Option<u32> {
 
 /// The value a node shows as text. A web view reports a heading's level as its value, a number, and the heading's text
 /// as its title, so a heading's number is its level and never its text.
-fn shown_value<E>(role: &str, value: Option<&Value<E>>) -> Option<String> {
+pub(crate) fn shown_value<E>(role: &str, value: Option<&Value<E>>) -> Option<String> {
     match value {
         Some(Value::Number(_)) if role == "heading" => None,
         value => value.and_then(Value::display),

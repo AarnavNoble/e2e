@@ -47,7 +47,7 @@ pub(super) fn row_label<E: Accessible>(element: &E) -> Result<Option<String>, AX
 
 /// An element's own name, as the snapshot gives it: its title, else the text of the element that labels it
 /// (`AXTitleUIElement`), else its description, else, for a text, its value as it shows: a number formatter's cell
-/// holds a number, which the snapshot names the row by too (`Value::display`).
+/// holds a number, which the snapshot names the row by too (`snapshot::shown_value`; a heading's number is its level).
 pub(super) fn own_label<E: Accessible>(element: &E) -> Result<Option<String>, AXError> {
     let values = match element.attributes(&["AXRole", "AXTitle", "AXDescription", "AXValue", "AXTitleUIElement"]) {
         Ok(values) => values,
@@ -55,8 +55,8 @@ pub(super) fn own_label<E: Accessible>(element: &E) -> Result<Option<String>, AX
         Err(_) => return Ok(None),
     };
     let text = |index: usize| values[index].as_ref().and_then(Value::text).map(str::to_owned).filter(|text| !text.trim().is_empty());
-    let shown = || values[3].as_ref().and_then(Value::display).filter(|text| !text.trim().is_empty());
     let role = values[0].as_ref().and_then(Value::text).unwrap_or_default();
+    let shown = || crate::snapshot::shown_value(roles::role(role, None), values[3].as_ref()).filter(|text| !text.trim().is_empty());
     let labelled = match &values[4] {
         Some(Value::Element(label)) => crate::snapshot::label_of(label)?,
         _ => None,
@@ -383,5 +383,11 @@ mod tests {
             Fake::new("AXCell").children(vec![Fake::new("AXStaticText").with("AXValue", Value::Number(2.0))]),
         ]);
         assert_eq!(row_label(&row).unwrap().as_deref(), Some("Plan 2"));
+        // A heading's number is its level, which the snapshot never shows as its text.
+        let row = Fake::new("AXRow").children(vec![
+            Fake::new("AXCell").children(vec![Fake::new("AXHeading").with("AXValue", Value::Number(2.0))]),
+            Fake::new("AXCell").children(vec![Fake::new("AXStaticText").text("AXValue", "Plan")]),
+        ]);
+        assert_eq!(row_label(&row).unwrap().as_deref(), Some("Plan"));
     }
 }
