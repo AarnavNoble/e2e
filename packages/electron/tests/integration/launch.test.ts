@@ -17,6 +17,7 @@ import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
 import { readWindow } from '../../src/locate.ts';
 import { resolveOptions } from '../../src/options.ts';
+import { ElectronSurface } from '../../src/surface.ts';
 import { Recorder } from '../../src/video.ts';
 import { DialogRouter } from '../../src/dialogs.ts';
 import { Windows, type AppWindow } from '../../src/windows.ts';
@@ -324,6 +325,44 @@ describe('dialogs', () => {
     await windows.require().page.session.send('Runtime.evaluate', { expression: 'document.title = String(confirm("Again?"))' });
     expect(await windows.require().page.title()).toBe('false');
     expect(dialogs.take()).toMatchObject({ code: 'ENGINE_FAILURE', message: 'dialog handler failed: boom' });
+  });
+});
+
+describe('the local file bound', () => {
+  it('sends an observation, keeps a trace screen, and records frames of the app\'s own pages only', async () => {
+    const { app, windows, dialogs, directory, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadFile(require('node:path').join(__dirname, 'index.html')));`);
+    writeFileSync(path.join(directory, 'index.html'), '<title>Own</title><h1>Own page</h1>');
+    await launch();
+    const elsewhere = mkdtempSync(path.join(tmpdir(), 'e2e-electron-elsewhere-'));
+    directories.push(elsewhere);
+    const outside = path.join(elsewhere, 'outside.html');
+    writeFileSync(outside, '<title>Outside</title><h1>Outside page</h1>');
+    // The surface over this test's app, as the engine holds it mid-attempt, its trace collecting each screen it is handed.
+    const surface = new ElectronSurface(resolveOptions({}));
+    const screens: unknown[] = [];
+    const ffmpeg = await ensureFfmpeg(process.env, new AbortController().signal);
+    Object.assign(surface, { app, windowList: windows, dialogs, runEnv: { E2E_FFMPEG_PATH: ffmpeg }, attempt: { artifactsDir: path.join(directory, 'artifacts'), screen: (screen: unknown) => void screens.push(screen) } });
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const heading = (name: string) => ({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'heading', exact: true }, name: { kind: 'string', value: name, exact: true } } }) as const;
+    const traceScreen = (): Promise<void> => (Reflect.get(surface, 'traceScreen') as () => Promise<void>).call(surface);
+    await surface.startVideo(operation);
+    const recorded = Reflect.get(Reflect.get(surface, 'recorder') as object, 'allowed') as (page: unknown) => boolean;
+
+    expect((await surface.observe(operation)).location).toMatch(/index\.html$/);
+    expect(await surface.locate(heading('Own page'), operation)).toHaveLength(1);
+    await traceScreen();
+    expect(screens).toHaveLength(2);
+    expect(recorded(windows.require().page)).toBe(true);
+
+    await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0]?.loadFile(file), outside);
+    await expect.poll(() => windows.require().page.url()).toMatch(/outside\.html$/);
+    await expect(surface.observe(operation)).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/left the app's directory/) as string });
+    // The test's own locator still finds what the window shows; the trace gets no screen of it.
+    expect(await surface.locate(heading('Outside page'), operation)).toHaveLength(1);
+    await traceScreen();
+    expect(screens).toHaveLength(2);
+    expect(recorded(windows.require().page)).toBe(false);
+    await surface.stopVideo();
   });
 });
 
