@@ -598,6 +598,8 @@ describe('replayTrace: bare-point taps', () => {
     const action = { ...pin, within: { target: { role: 'img', name: 'Map', position: { index: 0, of: 2 } }, fx: 0.5, fy: 0.5 } };
     expect(await replayTrace(host, trace([action]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
     expect(host.calls).not.toContain('tapAt');
+    // It kept looking past the look that turned ambiguous.
+    expect(host.looks.length).toBeGreaterThan(2);
   });
 
   it('refuses a newly visible twin when the unique target it was waiting for still has no box', async () => {
