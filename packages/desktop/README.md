@@ -24,8 +24,8 @@ npm installs the driver built for your Mac with it
 toolchain is needed.
 
 On macOS, the app that starts e2e (your terminal, IDE, or CI agent) needs
-Accessibility permission, and Screen Recording for screenshots, in System
-Settings > Privacy & Security. Run `npx e2e doctor` to check.
+Accessibility permission, and Screen Recording for screenshots and video, in
+System Settings > Privacy & Security. Run `npx e2e doctor` to check.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -91,8 +91,9 @@ test('signs in', async ({ app, screen }) => {
   the build's bundle id, since every copy shares one defaults domain. See
   the docs page for what a reset clears.
 - Video (`video: 'on'`, `app.startRecording()`) records the window the
-  engine reads through ScreenCaptureKit, on macOS 15 or later: it follows the
-  window as it moves, records nothing that covers it, and masks nothing.
+  engine reads through ScreenCaptureKit, on macOS 15 or later with the Screen
+  Recording permission: it follows the window as it moves, records nothing
+  that covers it, and masks nothing.
 - Not supported yet: reading the menu bar in `screen`, and web content (a
   browser window, an Electron app, a web view).
 - One worker per target: its workers would share one screen. Two desktop
