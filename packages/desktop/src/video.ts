@@ -162,6 +162,8 @@ export class WindowVideo {
     const driver = this.driver();
     let started: Promise<Envelope<{ readonly id: number }>> | undefined;
     const label = 'start the video';
+    // Taken before the start goes: the segment's first frame is at or after it, whenever the driver answers.
+    const startedAt = new Date().toISOString();
     const discard = () => rm(absolute, { force: true }).catch(() => undefined);
     const answer = await call(() => (started = driver.startVideo({ windowId, path: absolute, timeoutMs: Math.min(operation.timeoutMs, VIDEO_CALL_MS) })), {
       label,
@@ -182,7 +184,7 @@ export class WindowVideo {
       await discard();
       throw translate(cause, label, false);
     });
-    this.current = { id: answer.id, windowId, relative, startedAt: new Date().toISOString() };
+    this.current = { id: answer.id, windowId, relative, startedAt };
   }
 
   /**
