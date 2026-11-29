@@ -29,7 +29,7 @@ export interface Answer {
 export type Scripted = Answer | ((fake: FakeDriver, args: readonly unknown[]) => Answer);
 
 /** The async methods a scenario scripts. */
-type AsyncMethod = 'launch' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'pressBack' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot' | 'startVideo' | 'stopVideo';
+type AsyncMethod = 'launch' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'pressBack' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot' | 'startVideo' | 'stopVideo' | 'bundleCopies';
 
 export type Scenario = Partial<Record<AsyncMethod, readonly Scripted[]>>;
 
@@ -142,8 +142,7 @@ export class FakeDriver implements DesktopDriver {
   copies: { registered: string[]; running: { pid: number; path?: string }[] } = { registered: [], running: [] };
 
   bundleCopies(bundleId: string): Promise<Envelope<{ readonly registered: readonly string[]; readonly running: readonly { readonly pid: number; readonly path?: string }[] }>> {
-    this.calls.push({ method: 'bundleCopies', args: [bundleId] });
-    return Promise.resolve({ ok: true, data: this.copies });
+    return this.answer('bundleCopies', [bundleId], (fake) => ok(fake.copies));
   }
 
   forgetProcess(pid: number): void {

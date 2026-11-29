@@ -3,7 +3,8 @@ import path from 'node:path';
 import type { EngineState } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { desktop } from '../../src/engine.ts';
-import { AppState, type StateHost } from '../../src/state.ts';
+import { AppState, nativeStateHost, type StateHost } from '../../src/state.ts';
+import { failure, fakeDriver } from '../helpers/fake-driver.ts';
 import { cleanUp, initialized, launched, operation, scratch } from '../helpers/surface.ts';
 
 afterEach(cleanUp);
@@ -178,6 +179,13 @@ describe('AppState', () => {
     await expect(new AppState(host).reset('..', signal)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(host.calls).toEqual([]);
     for (const directory of Object.values(planted)) expect(existsSync(directory), directory).toBe(true);
+  });
+});
+
+describe("the machine's copy lookup", () => {
+  it('fails as the driver failed when LaunchServices does not answer, never as no other copy', async () => {
+    const fake = fakeDriver({ bundleCopies: [failure('APP_UNRESPONSIVE', 'not_delivered', 'LaunchServices did not answer')] });
+    await expect(nativeStateHost(() => fake).copies(ID, signal)).rejects.toMatchObject({ message: expect.stringContaining('look up the copies') });
   });
 });
 
