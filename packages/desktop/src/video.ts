@@ -46,6 +46,8 @@ export class WindowVideo {
   private refused = new Set<string>();
   /** The start or stop running now, which the next one waits for. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** How many starts and stops are queued or running: while any is, `current` may be about to change. */
+  private pending = 0;
 
   constructor(private readonly driver: () => DesktopDriver) {}
 
@@ -98,7 +100,8 @@ export class WindowVideo {
    */
   async follow(windowId: string | undefined, operation: OperationContext): Promise<void> {
     const target = windowId !== undefined && this.refused.has(windowId) ? undefined : windowId;
-    if (!this.wanted || target === this.current?.windowId) return;
+    // With a switch still queued, the window recorded now is not the one recorded next: `switchTo` decides in turn.
+    if (!this.wanted || (this.pending === 0 && target === this.current?.windowId)) return;
     await this.serially(() => this.switchTo(target, operation)).catch((cause: unknown) => {
       if (target !== undefined) this.refused.add(target);
       this.missed ??= cause;
@@ -135,7 +138,10 @@ export class WindowVideo {
   }
 
   private serially<T>(run: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(run, run);
+    this.pending += 1;
+    const next = this.queue.then(run, run).finally(() => {
+      this.pending -= 1;
+    });
     this.queue = next.catch(() => undefined);
     return next;
   }
