@@ -163,6 +163,9 @@ describe('nodeOp', () => {
     expect(await run(await element('#fixed-below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // The 20px margin is 40px on screen at scale 2: the child drawn 12px past the 200px edge is in it.
     expect(await run(await element('#in-scaled-margin'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A clip-path inset in pixels is scaled with its box: 10px is 20px on screen at scale 2.
+    await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:20px;transform:scale(2);transform-origin:0 0;clip-path:inset(0 0 0 10px)"><div id="under-inset" style="margin-left:6px;width:3px;height:3px"></div></div>`);
+    expect(await run(await element('#under-inset'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
   });
 
   it('clips by the body when the root element has an overflow of its own, which keeps the body\'s from being the window\'s', async () => {

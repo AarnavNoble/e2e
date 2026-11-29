@@ -350,14 +350,15 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       // The body's overflow is the window's, unless the root element's own overflow is set: then the body clips as any box does.
       const bodyIsWindow = getComputedStyle(document.documentElement).overflow === 'visible';
       /** A computed length, `12px`, `50%`, or `calc(100% - 1px)`, against `size`; NaN for one this does not read (a keyword). */
-      const length = (value: string, size: number): number => {
+      /** `scale` is how many screen pixels a CSS pixel of the box is drawn at, under its transforms. */
+      const length = (value: string, size: number, scale = 1): number => {
         const terms = /^calc\((.*)\)$/.exec(value)?.[1] ?? value;
         let total = 0;
         let rest = terms.trim();
         for (let sign = 1; rest !== ''; ) {
           const term = /^(-?[\d.]+(?:e-?\d+)?)(px|%)\s*(?:([+-])\s+)?/.exec(rest);
           if (term === null) return Number.NaN;
-          total += sign * (term[2] === '%' ? (Number(term[1]) / 100) * size : Number(term[1]));
+          total += sign * (term[2] === '%' ? (Number(term[1]) / 100) * size : Number(term[1]) * scale);
           sign = term[3] === '-' ? -1 : 1;
           rest = rest.slice(term[0].length);
         }
@@ -388,8 +389,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (shape === null) return;
         const rect = parent.getBoundingClientRect();
         const parts = shapeArguments(shape[2] ?? '').filter((each) => each !== 'nonzero' && each !== 'evenodd');
-        const x = (each: string | undefined): number => length(each ?? '50%', rect.width);
-        const y = (each: string | undefined): number => length(each ?? '50%', rect.height);
+        // The box on screen is scaled as a transform draws it; a length in pixels is scaled with it.
+        const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? rect.width / parent.offsetWidth : 1;
+        const scaleY = parent instanceof HTMLElement && parent.offsetHeight > 0 ? rect.height / parent.offsetHeight : 1;
+        const x = (each: string | undefined): number => length(each ?? '50%', rect.width, scaleX);
+        const y = (each: string | undefined): number => length(each ?? '50%', rect.height, scaleY);
         let by: { left: number; top: number; right: number; bottom: number };
         if (shape[1] === 'inset') {
           const round = parts.indexOf('round');
@@ -409,11 +413,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           const centre = { x: rect.left + x(at < 0 ? undefined : parts[at + 1]), y: rect.top + y(at < 0 ? undefined : parts[at + 2]) };
           // A radius left out is closest-side: to the nearest side of the box, as farthest-side is to the farthest.
           const sides = { x: [centre.x - rect.left, rect.right - centre.x], y: [centre.y - rect.top, rect.bottom - centre.y] };
-          const radius = (each: string | undefined, distances: number[], percentOf: number): number =>
-            each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf);
+          const radius = (each: string | undefined, distances: number[], percentOf: number, scale: number): number =>
+            each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf, scale);
           // A circle's percentage radius is of the box's normalized diagonal.
-          const rx = shape[1] === 'circle' ? radius(radii[0], [...sides.x, ...sides.y], Math.hypot(rect.width, rect.height) / Math.SQRT2) : radius(radii[0], sides.x, rect.width);
-          const ry = shape[1] === 'circle' ? rx : radius(radii[1], sides.y, rect.height);
+          const rx = shape[1] === 'circle' ? radius(radii[0], [...sides.x, ...sides.y], Math.hypot(rect.width, rect.height) / Math.SQRT2, scaleX) : radius(radii[0], sides.x, rect.width, scaleX);
+          const ry = shape[1] === 'circle' ? rx : radius(radii[1], sides.y, rect.height, scaleY);
           by = { left: centre.x - rx, top: centre.y - ry, right: centre.x + rx, bottom: centre.y + ry };
         }
         if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
