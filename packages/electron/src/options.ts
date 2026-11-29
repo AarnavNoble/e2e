@@ -64,16 +64,19 @@ export interface ResolvedElectronOptions {
  * the DevTools transport the engine drives the app through (a fixed port
  * would also collide between workers).
  */
-export function ownedArgument(argument: string): string | undefined {
-  if (/^--user-data-dir(=|$)/.test(argument)) return 'must not set --user-data-dir: the engine gives every attempt an empty one of its own';
-  const port = /^(--inspect(?:-brk|-brk-node|-port|-wait)?|--debug-port|--remote-debugging-port|--remote-debugging-pipe)(=|$)/.exec(argument);
-  if (port !== null) return `must not set ${port[1]}: the engine opens the inspector and the DevTools pipe it drives the app through itself`;
+export function ownedArgument(argument: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  // Chromium reads a switch after one dash as after two, and on Windows after a slash too.
+  const name = (platform === 'win32' ? /^(?:--?|\/)([a-z][a-z-]*)(?:=|$)/ : /^--?([a-z][a-z-]*)(?:=|$)/).exec(argument)?.[1];
+  if (name === 'user-data-dir') return 'must not set --user-data-dir: the engine gives every attempt an empty one of its own';
+  if (name !== undefined && /^(inspect(-brk|-brk-node|-port|-wait)?|debug-port|remote-debugging-port|remote-debugging-pipe)$/.test(name)) {
+    return `must not set --${name}: the engine opens the inspector and the DevTools pipe it drives the app through itself`;
+  }
   return undefined;
 }
 
 /** Checks the target's `app.launchArguments`: the app's own switches and Chromium's, none of the engine's. */
 export function checkLaunchArguments(launchArguments: readonly string[] | undefined): void {
-  const owned = launchArguments?.map(ownedArgument).find((reason) => reason !== undefined);
+  const owned = launchArguments?.map((argument) => ownedArgument(argument)).find((reason) => reason !== undefined);
   if (owned !== undefined) throw new ConfigurationError('INVALID_CONFIG', `app.launchArguments ${owned}`);
 }
 
@@ -154,7 +157,7 @@ export function checkLaunchOptions(options: unknown, projectRoot: string): { rea
   rejectUnknownKeys(`${label} options`, options, LAUNCH_KEYS, 'INVALID_ARGUMENT');
   const { launchArguments: args = [], env, cwd } = options as { readonly launchArguments?: unknown; readonly env?: unknown; readonly cwd?: unknown };
   if (!Array.isArray(args) || args.some((argument) => typeof argument !== 'string')) throw refusal('INVALID_ARGUMENT', 'electron.launch({ launchArguments }) must be a list of strings');
-  const owned = (args as string[]).map(ownedArgument).find((reason) => reason !== undefined);
+  const owned = (args as string[]).map((argument) => ownedArgument(argument)).find((reason) => reason !== undefined);
   if (owned !== undefined) throw refusal('INVALID_ARGUMENT', `electron.launch({ launchArguments }) ${owned}`);
   checkEnv('electron.launch({ env })', env, 'INVALID_ARGUMENT');
   checkCwdShape('electron.launch({ cwd })', cwd, 'INVALID_ARGUMENT');

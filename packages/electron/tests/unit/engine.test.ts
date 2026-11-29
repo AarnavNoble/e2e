@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { electron } from '../../src/engine.ts';
-import { checkCwd, checkLaunchArguments, checkLaunchOptions, resolveOptions } from '../../src/options.ts';
+import { checkCwd, checkLaunchArguments, checkLaunchOptions, ownedArgument, resolveOptions } from '../../src/options.ts';
 
 describe('electron()', () => {
   it('declares the capabilities of a Chromium window driven over the DevTools protocol', () => {
@@ -52,6 +52,11 @@ describe('resolveOptions', () => {
     // Node's other inspector switches move its port too, or open it before the engine's.
     for (const argument of ['--inspect-port=9229', '--debug-port=9229', '--inspect-brk-node', '--inspect-wait=9229']) expect(() => checkLaunchArguments([argument]), argument).toThrow(new RegExp(`must not set ${argument.split('=')[0]!}`));
     expect(() => checkLaunchArguments(['--remote-debugging-port=9222'])).toThrow(/--remote-debugging-port/);
+    // Chromium takes a switch after one dash too, and on Windows after a slash.
+    expect(() => checkLaunchArguments(['-remote-debugging-port=9341'])).toThrow(/must not set --remote-debugging-port/);
+    expect(() => checkLaunchArguments(['-user-data-dir=/tmp/x'])).toThrow(/must not set --user-data-dir/);
+    expect(ownedArgument('/user-data-dir=C:\\x', 'win32')).toMatch(/must not set --user-data-dir/);
+    expect(ownedArgument('/user-data-dir', 'linux')).toBeUndefined();
     expect(() => checkLaunchArguments(['--lang=de', '--no-update-check'])).not.toThrow();
     expect(() => resolveOptions({ env: { ELECTRON_RUN_AS_NODE: '1' } })).toThrow(/ELECTRON_RUN_AS_NODE/);
     // Windows reads a variable's name in any case.
