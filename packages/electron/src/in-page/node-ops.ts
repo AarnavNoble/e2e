@@ -340,16 +340,24 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       // A box is clipped by the scrollers that position it: an absolute one by its positioned ancestors, a fixed one by the
       // window alone, unless an ancestor's transform, filter, or containment holds it as a positioned one would.
       const holdsFixed = (style: CSSStyleDeclaration): boolean =>
-        style.transform !== 'none' || style.perspective !== 'none' || style.filter !== 'none' || style.backdropFilter !== 'none'
-        || /\b(paint|layout|strict|content)\b/.test(style.contain) || /\b(transform|perspective|filter)\b/.test(style.willChange);
+        style.transform !== 'none' || style.translate !== 'none' || style.rotate !== 'none' || style.scale !== 'none'
+        || style.perspective !== 'none' || style.filter !== 'none' || style.backdropFilter !== 'none'
+        || /\b(paint|layout|strict|content)\b/.test(style.contain) || /\b(transform|translate|rotate|scale|perspective|filter)\b/.test(style.willChange);
+      // The ancestor it is drawn in: a slotted element is drawn in its slot, inside the host's shadow tree.
+      const renderedParent = (element: Element): Element | null => element.assignedSlot ?? element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
       let position = getComputedStyle(target).position;
-      for (let parent = target.parentElement ?? (target.getRootNode() as ShadowRoot).host ?? null; parent !== null; parent = parent.parentElement ?? (parent.getRootNode() as ShadowRoot).host ?? null) {
+      for (let parent = renderedParent(target); parent !== null; parent = renderedParent(parent)) {
         const style = getComputedStyle(parent);
         const contains = position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);
         if (contains) {
+          // Its box on screen, scaled as a transform draws it, and the client area inside its borders, at that scale.
           const inner = parent.getBoundingClientRect();
-          const edge = { left: inner.left + parent.clientLeft, top: inner.top + parent.clientTop, right: inner.left + parent.clientLeft + parent.clientWidth, bottom: inner.top + parent.clientTop + parent.clientHeight };
-          if (parent !== document.documentElement && parent !== document.body) clip(edge, style.overflowX !== 'visible', style.overflowY !== 'visible');
+          const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? inner.width / parent.offsetWidth : 1;
+          const scaleY = parent instanceof HTMLElement && parent.offsetHeight > 0 ? inner.height / parent.offsetHeight : 1;
+          const edge = { left: inner.left + parent.clientLeft * scaleX, top: inner.top + parent.clientTop * scaleY, right: inner.left + (parent.clientLeft + parent.clientWidth) * scaleX, bottom: inner.top + (parent.clientTop + parent.clientHeight) * scaleY };
+          // Paint containment clips what overflows, as overflow does.
+          const paints = /\b(paint|strict|content)\b/.test(style.contain);
+          if (parent !== document.documentElement && parent !== document.body) clip(edge, paints || style.overflowX !== 'visible', paints || style.overflowY !== 'visible');
           position = style.position;
         }
       }

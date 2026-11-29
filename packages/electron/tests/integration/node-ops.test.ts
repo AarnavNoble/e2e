@@ -245,6 +245,16 @@ describe('queryAll', () => {
       <div style="width:40px;height:40px;overflow:hidden;transform:translateX(0)">
         <div id="held-fixed" style="position:fixed;left:60px;top:0;width:10px;height:10px"></div>
       </div>
+      <div style="width:40px;height:40px;overflow:hidden;translate:0px">
+        <div id="translated-fixed" style="position:fixed;left:60px;top:0;width:10px;height:10px"></div>
+      </div>
+      <div style="width:50px;height:50px;overflow:hidden;transform:scale(2);transform-origin:0 0">
+        <div id="scaled" style="margin-left:30px;width:10px;height:10px"></div>
+      </div>
+      <div style="width:40px;height:40px;contain:paint">
+        <div id="painted-out" style="margin-left:60px;width:10px;height:10px"></div>
+      </div>
+      <div id="slot-host"><div id="slotted" style="margin-left:60px;width:10px;height:10px"></div></div>
       <div id="below" style="margin-top:5000px;width:10px;height:10px"></div>
       <span id="boxless" style="display:none">N</span>`);
     expect(await run(await element('#styled'), 'readStyle', ['color', 'font-weight'])).toEqual({ color: 'rgb(255, 0, 0)', 'font-weight': '700' });
@@ -254,6 +264,16 @@ describe('queryAll', () => {
     expect(await run(await element('#fixed'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
     // A transform makes its element the fixed box's container, as a positioned one is an absolute box's: it clips it.
     expect(await run(await element('#held-fixed'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    expect(await run(await element('#translated-fixed'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    // A scaled scroller clips at the scale it is drawn at: 30px in, scaled to 60px, is inside its 100px.
+    expect(await run(await element('#scaled'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // Paint containment clips as overflow does.
+    expect(await run(await element('#painted-out'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    // A slotted element is clipped by the scroller its slot sits in, in the host's shadow tree.
+    await window.inPage(() => {
+      document.querySelector('#slot-host')!.attachShadow({ mode: 'open' }).innerHTML = '<div style="width:40px;height:40px;overflow:hidden"><slot></slot></div>';
+    });
+    expect(await run(await element('#slotted'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#boxless'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
   });
