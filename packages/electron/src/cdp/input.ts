@@ -90,8 +90,9 @@ export class Keyboard {
   /** Releases a key `down` pressed. */
   async up(key: string): Promise<void> {
     const description = this.describe(key);
-    if (isModifier(description.key)) this.heldModifiers.delete(description.key);
     this.heldKeys.delete(description.code);
+    // Each modifier has a key on either side (ShiftLeft, ShiftRight): it is held until both are up.
+    if (isModifier(description.key) && ![...this.heldKeys].some((code) => code.startsWith(description.key))) this.heldModifiers.delete(description.key);
     await this.target.session.send('Input.dispatchKeyEvent', {
       type: 'keyUp',
       modifiers: modifiersMask(this.heldModifiers),

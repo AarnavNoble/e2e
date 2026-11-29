@@ -52,6 +52,18 @@ describe('Keyboard', () => {
     expect(keyboard.modifiers().size).toBe(0);
   });
 
+  it('holds a modifier while its key on the other side is still down', async () => {
+    const { target, events } = recorder();
+    const keyboard = new Keyboard(target);
+    await keyboard.down('ShiftLeft');
+    await keyboard.down('ShiftRight');
+    await keyboard.up('ShiftLeft');
+    await keyboard.press('KeyA');
+    expect(events.find((event) => event['code'] === 'KeyA')).toMatchObject({ key: 'A', modifiers: 8 });
+    await keyboard.up('ShiftRight');
+    expect(keyboard.modifiers().size).toBe(0);
+  });
+
   it('presses ControlOrMeta as the platform\'s own modifier, with the editing command macOS needs named', async () => {
     const { target, events } = recorder();
     const keyboard = new Keyboard(target);
