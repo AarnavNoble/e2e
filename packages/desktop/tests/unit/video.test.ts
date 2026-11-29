@@ -97,6 +97,18 @@ describe('desktop video', () => {
     await expect(deferred.stopVideo(operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringContaining('ScreenCaptureKit') });
   });
 
+  it('tries a window again on a later read when the budget cut its start off', async () => {
+    const slow = { ok: true, data: { id: 1, width: 840, height: 584 }, sleepMs: 2_000 } as const;
+    const { surface, fake } = await launched({ listWindows: [twoWindows], snapshot: [snapshotOfAsked], startVideo: [recording, slow, recording] });
+    await attempt(surface);
+    await surface.startVideo(operation());
+    await surface.observe(operation(), undefined);
+    // The activation's budget runs out while the other window's start is still on its way.
+    await surface.activateWindow('w-other', { ...operation(), timeoutMs: 300 });
+    await surface.observe(operation(), undefined);
+    expect(recorded(fake)).toEqual(['w-mine', 'w-other', 'w-other']);
+  });
+
   it('removes the file a failed start left behind', async () => {
     const failed = (_fake: FakeDriver, args: readonly unknown[]): Answer => {
       writeFileSync((args[0] as { path: string }).path, '');

@@ -103,7 +103,9 @@ export class WindowVideo {
     // With a switch still queued, the window recorded now is not the one recorded next: `switchTo` decides in turn.
     if (!this.wanted || (this.pending === 0 && target === this.current?.windowId)) return;
     await this.serially(() => this.switchTo(target, operation)).catch((cause: unknown) => {
-      if (target !== undefined) this.refused.add(target);
+      // A start the read's budget or a cancel cut off says nothing about the window: a later read tries it again.
+      const cutOff = cause instanceof EngineError && (cause.code === 'OPERATION_TIMEOUT' || cause.code === 'CANCELLED');
+      if (target !== undefined && !cutOff) this.refused.add(target);
       this.missed ??= cause;
     });
   }
