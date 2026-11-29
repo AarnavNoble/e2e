@@ -304,4 +304,19 @@ describe('held input shared across windows', () => {
     await two.keyboard.press('Shift');
     expect(one.keyboard.holds('Shift')).toBe(false);
   });
+
+  it('releases a button held in one window when another window clicks with it, as one mouse does', async () => {
+    const first = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
+    await one.mouse.down('left');
+    await two.mouse.click(5, 5, 'right');
+    first.events.length = 0;
+    await one.mouse.move(6, 6);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 1 });
+    await two.mouse.click(5, 5);
+    first.events.length = 0;
+    await one.mouse.move(7, 7);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0 });
+  });
 });

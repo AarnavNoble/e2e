@@ -610,7 +610,9 @@ await electron.mouse.up();
 - Points are in viewport CSS pixels. `down`, `up`, and `wheel` act where the
   pointer is. A held button applies across windows until `up` sends its
   release event to the active window, or until every window where it went
-  down closes or crashes.
+  down closes or crashes. One mouse serves every window: a tap, or another
+  action that clicks, releases the button it presses when that button is
+  held, in whichever window.
 - `button` is `'left'`, `'right'`, or `'middle'`. Default: `'left'`.
 - [`ElectronMouse`](#types) has the declaration.
 
