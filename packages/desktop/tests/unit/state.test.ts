@@ -244,6 +244,19 @@ describe('the desktop state commands', () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
+  it('starts no directory removal once the operation ended', async () => {
+    const host = new FakeHost();
+    const planted = host.plant();
+    const ended = new AbortController();
+    // The budget runs out while the defaults are deleted.
+    host.deleteDefaults = async (bundleId: string) => {
+      host.calls.push(`delete ${bundleId}`);
+      ended.abort();
+    };
+    await expect(new AppState(host).reset(ID, ended.signal)).rejects.toBeDefined();
+    expect(existsSync(planted.savedState) && existsSync(planted.container), 'neither directory was removed').toBe(true);
+  });
+
   it.skipIf(process.platform !== 'darwin')('saves a session from the running build, and restores it before the app opens', async () => {
     const host = new FakeHost();
     host.defaults.set(ID, SAVED);

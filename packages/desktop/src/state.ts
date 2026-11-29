@@ -173,6 +173,9 @@ export class AppState {
     if (!BUNDLE_ID.test(bundleId)) throw new EngineError('UNSUPPORTED_CAPABILITY', `the bundle id "${bundleId}" is not one macOS allows, so its saved state is not removed`, { retryable: false });
     await this.host.deleteDefaults(bundleId, signal);
     for (const directory of this.directories(bundleId)) {
+      // No removal starts once the operation ended: one already running finishes, since `rm` takes no signal and half a
+      // container is worse than a whole one.
+      signal.throwIfAborted();
       await rm(directory, { recursive: true, force: true }).catch((cause: unknown) => {
         throw new EngineError(
           'ENGINE_FAILURE',
