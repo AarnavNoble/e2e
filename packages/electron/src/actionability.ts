@@ -90,7 +90,13 @@ export async function actionablePoint(target: WaitTarget, enabled: boolean, opti
     target.check?.();
     // After a read where something covered the element, it is scrolled to the window's centre, clear of sticky chrome at an edge.
     if (covered) await devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
-    else await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => devtools.callOn(window.page, backendNodeId, 'scrollIntoView'));
+    else {
+      await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => {
+        // The fallback scroll is a second scroll: checked again, so none runs once the time has run out.
+        target.check?.();
+        return devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
+      });
+    }
     // A checkbox or radio a label draws has no box of its own: the click goes to the label, as on the web.
     const box = (await contentBox(target)) ?? pointBox(await devtools.callOn(window.page, backendNodeId, 'labelPoint'));
     if (box === undefined) return 'it has no box on screen (hidden, or empty)';
