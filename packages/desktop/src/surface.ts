@@ -162,6 +162,21 @@ function withDeadline(operation: OperationContext): OperationContext {
   };
 }
 
+/**
+ * Runs state commands (Spotlight, `defaults`, the LaunchServices lookup) within what is left of the operation's budget:
+ * their signal also aborts once it runs out, and that ending is `OPERATION_TIMEOUT`. Each command's own limit is
+ * longer, so without this a short budget would still wait for every one of them.
+ */
+async function withinBudget<T>(what: string, operation: OperationContext, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const budget = AbortSignal.timeout(Math.max(operation.timeoutMs, 0));
+  try {
+    return await run(AbortSignal.any([operation.signal, budget]));
+  } catch (cause) {
+    if (budget.aborted && !operation.signal.aborted) throw new EngineError('OPERATION_TIMEOUT', `${what} ran out of the operation's time`, { retryable: false, cause });
+    throw cause;
+  }
+}
+
 /** Constrains a caller-supplied artifact label to a safe filename. */
 function sanitizeFilename(name: string): string {
   return name.replaceAll(/[^A-Za-z0-9._-]/g, '_').slice(0, 64) || 'artifact';
@@ -1373,12 +1388,13 @@ export class DesktopSurface {
   /** `app.clearState()`: quits the app, clears what macOS keeps of it by its bundle id, and launches it again. */
   async reset(context: OperationContext): Promise<void> {
     const operation = withDeadline(context);
-    const { build, state } = await this.ownedBuild('app.clearState()', operation.signal);
+    const what = 'app.clearState()';
+    const { build, state } = await withinBudget(what, operation, (signal) => this.ownedBuild(what, signal));
     await this.video.follow(undefined, operation);
     await this.serially(async () => {
       // Quit first: a running app would write its defaults back from memory.
       await this.quitNow(operation.signal, operation.timeoutMs, false);
-      await state.reset(build.bundleId, operation.signal);
+      await withinBudget(what, operation, (signal) => state.reset(build.bundleId, signal));
       await this.launchFresh(operation);
     });
     await this.followVideo(operation);
@@ -1386,17 +1402,21 @@ export class DesktopSurface {
 
   /** Saves a `test.setup` session: the build's defaults domain. */
   async captureState(context: OperationContext): Promise<EngineState> {
-    const { build, state } = await this.ownedBuild('saving a session', context.signal);
-    return await state.capture(build.bundleId, context.signal);
+    const what = 'saving a session';
+    return await withinBudget(what, withDeadline(context), async (signal) => {
+      const { build, state } = await this.ownedBuild(what, signal);
+      return await state.capture(build.bundleId, signal);
+    });
   }
 
   /** Restores a session before the test opens the app: the app is quit and reset, and the session's defaults written. */
   async restoreState(saved: EngineState, context: OperationContext): Promise<void> {
     const operation = withDeadline(context);
-    const { build, state } = await this.ownedBuild('restoring a session', operation.signal);
+    const what = 'restoring a session';
+    const { build, state } = await withinBudget(what, operation, (signal) => this.ownedBuild(what, signal));
     await this.serially(async () => {
       await this.quitNow(operation.signal, operation.timeoutMs, false);
-      await state.restore(build.bundleId, saved, operation.signal);
+      await withinBudget(what, operation, (signal) => state.restore(build.bundleId, saved, signal));
     });
   }
 

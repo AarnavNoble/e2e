@@ -55,6 +55,16 @@ class FakeHost implements StateHost {
   }
 }
 
+/** A machine whose copy lookup answers only when its signal aborts, as Spotlight under load can take its whole 10 s. */
+class StalledHost extends FakeHost {
+  override copies(bundleId: string, commandSignal?: AbortSignal): Promise<never> {
+    this.calls.push(`copies ${bundleId}`);
+    return new Promise((_resolve, reject) => {
+      commandSignal?.addEventListener('abort', () => reject(commandSignal.reason), { once: true });
+    });
+  }
+}
+
 /** A built `.app` bundle declaring `ID`, in a new directory. */
 function build(name = 'Scratch'): string {
   const bundle = path.join(scratch('build-'), `${name}.app`);
@@ -215,6 +225,15 @@ describe('the desktop state commands', () => {
     expect(host.defaults.get(ID)).toBe(SAVED);
     expect(host.calls).toEqual([`copies ${ID}`]);
     expect(fake.of('launch')).toHaveLength(1);
+  });
+
+  it.skipIf(process.platform !== 'darwin')("stops a state command at the operation's budget, though the command's own limit is longer", async () => {
+    const host = new StalledHost();
+    const { surface } = await launched({}, { stateHost: host, app: { appPath: build() } });
+    const started = Date.now();
+    await expect(surface.reset(operation({ timeoutMs: 200 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    await expect(surface.captureState(operation({ timeoutMs: 200 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it.skipIf(process.platform !== 'darwin')('saves a session from the running build, and restores it before the app opens', async () => {
