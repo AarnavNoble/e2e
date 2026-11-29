@@ -192,6 +192,9 @@ async function scrollIntoView(step: Step): Promise<void> {
     signal: step.operation.signal,
     negated: false,
     evaluate: async () => {
+      // A scroll queued behind another action's input scrolls nothing once its own time has run out. Checked, not sent as
+      // input: a node that went stale before it scrolled is located again.
+      step.budget.check();
       await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: step.backendNodeId }).catch(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'scrollIntoView'));
       return (await contentBox(step)) !== undefined;
     },

@@ -23,6 +23,16 @@ test.describe('what an Electron target shares with the web', () => {
     await expect(screen.getByRole('heading', 'Controls')).not.toBeInViewport();
   });
 
+  test('scrolls nothing when its time runs out while another action holds the window\'s input', async ({ screen, electron }) => {
+    // Typing paced over a second holds the window's input; the scroll waits behind it, and its time runs out there.
+    await screen.getByTestId('nickname').tap();
+    const typing = electron.keyboard.type('abcdefghij', { delay: 100 });
+    const refused = await screen.getByTestId('far-below').scrollIntoView({ timeout: 200 }).then(() => undefined, (error: unknown) => error);
+    expect(refused).toMatchObject({ code: 'ACTION_FAILED' });
+    await typing;
+    await expect(screen.getByTestId('far-below')).not.toBeInViewport();
+  });
+
   test('goes back to the page the window showed before, and says when there is none', async ({ app, screen }) => {
     await app.back();
     await expect(screen.getByRole('heading', { name: 'Hello from e2e', level: 1 })).toBeVisible();
