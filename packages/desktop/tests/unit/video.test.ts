@@ -97,6 +97,17 @@ describe('desktop video', () => {
     await expect(deferred.stopVideo(operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringContaining('ScreenCaptureKit') });
   });
 
+  it('removes the file a failed start left behind', async () => {
+    const failed = (_fake: FakeDriver, args: readonly unknown[]): Answer => {
+      writeFileSync((args[0] as { path: string }).path, '');
+      return failure('INTERNAL', 'not_delivered', 'the stream did not start');
+    };
+    const { surface } = await launched({ listWindows: [twoWindows], snapshot: [snapshotOfAsked], startVideo: [failed] });
+    const artifactsDir = await attempt(surface);
+    await expect(surface.startVideo(operation())).rejects.toBeDefined();
+    expect(existsSync(path.join(artifactsDir, 'video', 'window-001.mp4'))).toBe(false);
+  });
+
   it('refuses video without Screen Recording permission before it waits for a window', async () => {
     const { surface, fake } = await initialized();
     fake.screenRecording = false;

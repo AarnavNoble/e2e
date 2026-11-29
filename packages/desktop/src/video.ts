@@ -162,14 +162,24 @@ export class WindowVideo {
     const driver = this.driver();
     let started: Promise<Envelope<{ readonly id: number }>> | undefined;
     const label = 'start the video';
+    const discard = () => rm(absolute, { force: true }).catch(() => undefined);
     const answer = await call(() => (started = driver.startVideo({ windowId, path: absolute, timeoutMs: Math.min(operation.timeoutMs, VIDEO_CALL_MS) })), {
       label,
       input: false,
       signal: operation.signal,
       timeoutMs: Math.min(operation.timeoutMs, VIDEO_CALL_MS),
-      // A start the budget cut off may still come up: it is stopped once the driver answers, so no recording outlives it.
-      onCutOff: () => void started?.then((late) => (late.ok ? driver.stopVideo(late.data.id, ORPHAN_STOP_MS) : undefined), () => undefined),
-    }).catch((cause: unknown) => {
+      // A start the budget cut off may still come up: it is stopped once the driver answers, so no recording outlives it, and its file goes.
+      onCutOff: () =>
+        void started?.then(
+          async (late) => {
+            if (late.ok) await driver.stopVideo(late.data.id, ORPHAN_STOP_MS).catch(() => undefined);
+            await discard();
+          },
+          () => discard(),
+        ),
+    }).catch(async (cause: unknown) => {
+      // A start that failed can leave an empty or partial file, which no player opens.
+      await discard();
       throw translate(cause, label, false);
     });
     this.current = { id: answer.id, windowId, relative, startedAt: new Date().toISOString() };
