@@ -97,8 +97,8 @@ export class DomSnapshot {
   private readonly boxes = new Map<number, readonly number[]>();
   /** The label elements that name an id with `for`, by that id. */
   private readonly labelsFor = new Map<string, number[]>();
-  /** The first element with each id. */
-  private readonly ids = new Map<string, number>();
+  /** The password fields, and every element that holds one, by node index. */
+  private readonly holdingSecure = new Set<number>();
   /** Per node, how many white-space-only text nodes precede or are it. */
   private readonly blanks: number[] = [];
   /** Per node, its nearest table cell, or -1. */
@@ -259,8 +259,9 @@ export class DomSnapshot {
       if (visibility === 'hidden' || visibility === 'collapse') invisible.add(node);
     });
     this.backendIds.forEach((backendNodeId, index) => {
-      const id = this.attributesAt(index)['id'];
-      if (id !== undefined && !this.ids.has(id)) this.ids.set(id, index);
+      if (isSecureField(this.nameAt(index), this.attributesAt(index))) {
+        for (let at = index; at >= 0 && !this.holdingSecure.has(at); at = this.parents[at] ?? -1) this.holdingSecure.add(at);
+      }
       const named = this.nameAt(index) === 'LABEL' ? this.attributesAt(index)['for'] : undefined;
       if (named !== undefined) this.labelsFor.set(named, [...(this.labelsFor.get(named) ?? []), index]);
       const input = inputValues.get(index);
@@ -283,17 +284,12 @@ export class DomSnapshot {
   }
 
   /**
-   * Whether an id list (`aria-labelledby`) names a password field, or an
-   * element holding one: a name Chromium computes from it carries the
-   * field's value as one bullet per character.
+   * Whether the element is a password field or holds one: a name Chromium
+   * computes from it carries the field's value as one bullet per character.
    */
-  namesSecureField(idList: string): boolean {
-    return idList.split(/\s+/).some((id) => {
-      const index = this.ids.get(id);
-      if (index === undefined) return false;
-      for (const at of this.subtree(index)) if (isSecureField(this.nameAt(at), this.attributesAt(at))) return true;
-      return false;
-    });
+  holdsSecureField(backendNodeId: number): boolean {
+    const facts = this.facts.get(backendNodeId);
+    return facts !== undefined && this.holdingSecure.has(facts.index);
   }
 
   /** The node indices whose text content holds anything but white space: every ancestor of such a text node. */

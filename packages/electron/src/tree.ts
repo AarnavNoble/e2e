@@ -256,10 +256,14 @@ class TreeProjector {
     const unnamed = node.ignored && facts?.bounds !== undefined ? this.snapshot.sourceText(facts.index) : undefined;
     if (backend !== undefined && unnamed !== undefined) return this.textRun(backend, facts, unnamed);
     const { role, silent } = roleOf(node, facts, this.policy);
-    // A name taken from a password field (aria-labelledby naming it) says how long its value is, in bullets: no name
-    // carries anything of a secret's, as web() names such an element nothing.
-    const labelledBy = facts?.attributes['aria-labelledby'];
-    const name = labelledBy !== undefined && this.snapshot.namesSecureField(labelledBy) ? '' : spokenName(stringOf(node.name) ?? '');
+    // Chromium puts a password field's value in a name built from it (the content of a cell or a button that holds
+    // one, an element aria-labelledby names it for) as one bullet per character: the bullets go, so no name says how
+    // long a secret is, as web() gives such a field no part in a name.
+    const labelledBy = node.properties?.find((property) => property.name === 'labelledby')?.value.relatedNodes ?? [];
+    const fromSecret = (backend !== undefined && !isSecure(facts) && this.snapshot.holdsSecureField(backend))
+      || labelledBy.some((related) => related.backendDOMNodeId !== undefined && this.snapshot.holdsSecureField(related.backendDOMNodeId));
+    const spoken = spokenName(stringOf(node.name) ?? '');
+    const name = fromSecret ? spoken.replace(/\u2022+/g, ' ').replace(/\s+/g, ' ').trim() : spoken;
     // A container Chromium leaves out, or one that says nothing, gives its place to its children: unless a test id,
     // a name, a locator's selector, or taking focus makes it addressable, so an action reaches it rather than the
     // container its text would fold into.

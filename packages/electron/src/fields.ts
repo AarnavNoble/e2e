@@ -11,6 +11,8 @@ import { isSecureField, type DomFacts } from './snapshot.ts';
 /** The fields of a Chromium `AXValue` the projection reads. */
 interface AXValue {
   readonly value?: unknown;
+  /** The nodes a relation names (`labelledby`), as Chromium resolved them. */
+  readonly relatedNodes?: readonly { readonly backendDOMNodeId?: number }[];
 }
 
 /** One node of `Accessibility.getFullAXTree`, the fields the projection reads. */

@@ -415,7 +415,12 @@ describe('an app with no inspector', () => {
 
 describe('a password field', () => {
   it('lends no name, not even its length, to an element aria-labelledby names it for', async () => {
-    const page = `<body><input type="password" id="secret" value="hunter2secret"><div id="wrap"><input type="password" value="another"></div><button aria-labelledby="secret">btn</button><div role="group" aria-labelledby="wrap" data-testid="group"></div></body>`;
+    const page = `<body><input type="password" id="secret" value="hunter2secret"><div id="wrap"><input type="password" value="another"></div><button aria-labelledby="secret">btn</button><div role="group" aria-labelledby="wrap" data-testid="group"></div>
+      <table><tr><td>Key <input type="password" value="hunter2"></td></tr></table><button>Btn <input type="password" value="hunter22"></button>
+      <div id="first"></div><div id="second"></div><script>
+        document.getElementById('first').attachShadow({ mode: 'open' }).innerHTML = '<input type="password" id="name" value="x">';
+        document.getElementById('second').attachShadow({ mode: 'open' }).innerHTML = '<span id="name">Save project</span><button aria-labelledby="name">b</button>';
+      </script></body>`;
     const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
     await launch();
     const window = windows.require();
@@ -426,6 +431,10 @@ describe('a password field', () => {
       expect(projected).not.toContain('•');
       expect(projected).not.toContain('hunter2');
     }
+    // A cell keeps the rest of its name; a button labelled by an id another shadow tree also has keeps its own.
+    const tree = JSON.stringify(projectRead(raw, 'tree', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(tree).toContain('"name":"Key"');
+    expect(tree).toContain('"name":"Save project"');
   });
 });
 
