@@ -65,8 +65,12 @@ export interface ResolvedElectronOptions {
  * would also collide between workers).
  */
 export function ownedArgument(argument: string, platform: NodeJS.Platform = process.platform): string | undefined {
-  // Chromium trims the whitespace around an argument, then reads a switch after one dash as after two, and on Windows after a slash too.
-  const name = (platform === 'win32' ? /^(?:--?|\/)([a-z][a-z-]*)(?:=|$)/ : /^--?([a-z][a-z-]*)(?:=|$)/).exec(argument.trim())?.[1];
+  // Chromium trims the whitespace around an argument, then reads a switch after one dash as after two,
+  // and on Windows after a slash too, with its name lowercased.
+  const name =
+    platform === 'win32'
+      ? /^(?:--?|\/)([a-z][a-z-]*)(?:=|$)/i.exec(argument.trim())?.[1]?.toLowerCase()
+      : /^--?([a-z][a-z-]*)(?:=|$)/.exec(argument.trim())?.[1];
   if (name === 'user-data-dir') return 'must not set --user-data-dir: the engine gives every attempt an empty one of its own';
   if (name !== undefined && /^(inspect(-brk|-brk-node|-port|-wait)?|debug-port|remote-debugging-port|remote-debugging-pipe)$/.test(name)) {
     return `must not set --${name}: the engine opens the inspector and the DevTools pipe it drives the app through itself`;

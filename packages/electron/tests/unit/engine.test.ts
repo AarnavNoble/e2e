@@ -57,6 +57,10 @@ describe('resolveOptions', () => {
     expect(() => checkLaunchArguments(['-user-data-dir=/tmp/x'])).toThrow(/must not set --user-data-dir/);
     expect(ownedArgument('/user-data-dir=C:\\x', 'win32')).toMatch(/must not set --user-data-dir/);
     expect(ownedArgument('/user-data-dir', 'linux')).toBeUndefined();
+    // Chromium on Windows lowercases a switch's name; elsewhere --USER-DATA-DIR is another switch.
+    expect(ownedArgument('/USER-DATA-DIR=C:\\shared', 'win32')).toMatch(/must not set --user-data-dir/);
+    expect(ownedArgument('--Inspect=9229', 'win32')).toMatch(/must not set --inspect:/);
+    expect(ownedArgument('--USER-DATA-DIR=/tmp/x', 'linux')).toBeUndefined();
     // Chromium trims the whitespace around an argument before it reads a switch.
     expect(() => checkLaunchArguments([' -user-data-dir=/tmp/shared'])).toThrow(/must not set --user-data-dir/);
     expect(() => checkLaunchArguments(['\t--inspect=9229\n'])).toThrow(/must not set --inspect/);
