@@ -109,6 +109,18 @@ describe('desktop video', () => {
     expect(recorded(fake)).toEqual(['w-mine', 'w-other', 'w-other']);
   });
 
+  it('fails a start whose operation was cancelled while it looked for the window, and records nothing', async () => {
+    let slow = false;
+    const { surface, fake } = await launched({ listWindows: [(driver) => ({ ...twoWindows(driver), ...(slow ? { sleepMs: 2_000 } : {}) })] });
+    await attempt(surface);
+    slow = true;
+    const controller = new AbortController();
+    const started = surface.startVideo({ ...operation(), signal: controller.signal });
+    setTimeout(() => controller.abort(), 100);
+    await expect(started).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(fake.of('startVideo')).toEqual([]);
+  });
+
   it('removes the file a failed start left behind', async () => {
     const failed = (_fake: FakeDriver, args: readonly unknown[]): Answer => {
       writeFileSync((args[0] as { path: string }).path, '');
