@@ -168,7 +168,9 @@ function withDeadline(operation: OperationContext): OperationContext {
  * longer, so without this a short budget would still wait for every one of them.
  */
 async function withinBudget<T>(what: string, operation: OperationContext, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const budget = AbortSignal.timeout(Math.max(operation.timeoutMs, 0));
+  // A timeout of zero aborts only on a later tick, after a command could have started: none starts with no time left.
+  if (operation.timeoutMs <= 0) throw new EngineError('OPERATION_TIMEOUT', `${what} ran out of the operation's time`, { retryable: false });
+  const budget = AbortSignal.timeout(operation.timeoutMs);
   try {
     return await run(AbortSignal.any([operation.signal, budget]));
   } catch (cause) {

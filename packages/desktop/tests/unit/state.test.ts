@@ -244,6 +244,14 @@ describe('the desktop state commands', () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
+  it.skipIf(process.platform !== 'darwin')('starts no state command when no time is left', async () => {
+    const host = new FakeHost();
+    const { surface } = await launched({}, { stateHost: host, app: { appPath: build() } });
+    await expect(surface.captureState(operation({ timeoutMs: 0 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    await expect(surface.reset(operation({ timeoutMs: 0 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    expect(host.calls).toEqual([]);
+  });
+
   it('starts no directory removal once the operation ended', async () => {
     const host = new FakeHost();
     const planted = host.plant();
