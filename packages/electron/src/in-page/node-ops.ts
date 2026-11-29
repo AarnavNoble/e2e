@@ -405,15 +405,30 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           const at = parts.indexOf('at');
           const radii = at < 0 ? parts : parts.slice(0, at);
           const centre = { x: rect.left + x(at < 0 ? undefined : parts[at + 1]), y: rect.top + y(at < 0 ? undefined : parts[at + 2]) };
+          // A radius left out is closest-side: to the nearest side of the box, as farthest-side is to the farthest.
+          const sides = { x: [centre.x - rect.left, rect.right - centre.x], y: [centre.y - rect.top, rect.bottom - centre.y] };
+          const radius = (each: string | undefined, distances: number[], percentOf: number): number =>
+            each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf);
           // A circle's percentage radius is of the box's normalized diagonal.
-          const rx = shape[1] === 'circle' ? length(radii[0] ?? '', Math.hypot(rect.width, rect.height) / Math.SQRT2) : x(radii[0]);
-          const ry = shape[1] === 'circle' ? rx : y(radii[1]);
+          const rx = shape[1] === 'circle' ? radius(radii[0], [...sides.x, ...sides.y], Math.hypot(rect.width, rect.height) / Math.SQRT2) : radius(radii[0], sides.x, rect.width);
+          const ry = shape[1] === 'circle' ? rx : radius(radii[1], sides.y, rect.height);
           by = { left: centre.x - rx, top: centre.y - ry, right: centre.x + rx, bottom: centre.y + ry };
         }
         if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
       };
-      let position = getComputedStyle(target).position;
-      for (let parent = renderedParent(target); parent !== null; parent = renderedParent(parent)) {
+      // A modal dialog or an open popover is drawn in the top layer, over the page: no ancestor of it clips it.
+      const inTopLayer = (element: Element): boolean => {
+        try {
+          return element.matches(':modal, :popover-open');
+        } catch {
+          // A Chromium before popovers knows no :popover-open.
+          return element.matches(':modal');
+        }
+      };
+      const own = getComputedStyle(target);
+      clipPathOf(target, own.clipPath);
+      let position = own.position;
+      for (let parent = inTopLayer(target) ? null : renderedParent(target); parent !== null; parent = inTopLayer(parent) ? null : renderedParent(parent)) {
         const style = getComputedStyle(parent);
         clipPathOf(parent, style.clipPath);
         const contains = position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);

@@ -141,6 +141,20 @@ describe('nodeOp', () => {
     expect(await window.inputValue('#pick')).toBe('a');
   });
 
+  it('clips a box by its own clip-path, by a circle of the default radius, and by nothing above the top layer', async () => {
+    await window.setContent(`<!doctype html><body style="margin:0">
+      <button id="self-clipped" style="width:10px;height:10px;clip-path:inset(100%)"></button>
+      <div style="width:200px;height:200px;clip-path:circle()"><div id="in-circle" style="margin:50px;width:100px;height:100px"></div></div>
+      <div style="width:200px;height:200px;clip-path:circle(at 100px 100px)"><div id="in-centred-circle" style="margin:50px;width:100px;height:100px"></div></div>
+      <div style="width:20px;height:20px;overflow:hidden"><dialog id="modal" style="margin:0;top:100px;left:100px"><button id="in-modal" style="width:10px;height:10px"></button></dialog></div>`);
+    await window.inPage(() => (document.querySelector('#modal') as HTMLDialogElement).showModal());
+    expect(await run(await element('#self-clipped'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    expect(await run(await element('#in-circle'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    expect(await run(await element('#in-centred-circle'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A modal dialog is drawn in the top layer: the overflow: hidden box it sits in clips none of it.
+    expect(await run(await element('#in-modal'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+  });
+
   it('clips by the body when the root element has an overflow of its own, which keeps the body\'s from being the window\'s', async () => {
     // In standards mode: a quirks-mode body reports the window's height as its own.
     await window.setContent(`<!doctype html><html style="overflow:auto"><body style="margin:0;height:20px;overflow:hidden"><div style="height:40px"></div><div id="under-body" style="width:10px;height:10px"></div></body></html>`);
