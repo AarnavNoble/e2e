@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EngineAttemptContext, OperationContext } from '@e2e-dev/core/engine';
+import type { EngineAttemptContext, OperationContext, SemanticNode } from '@e2e-dev/core/engine';
 import { AppProcess, type LaunchSetup } from '../../src/app-process.ts';
 import { Budget } from '../../src/budget.ts';
 import { screenshotFile, withPixels } from '../../src/capture.ts';
@@ -415,8 +415,8 @@ describe('an app with no inspector', () => {
 
 describe('a password field', () => {
   it('lends no name, not even its length, to an element aria-labelledby names it for', async () => {
-    const page = `<body><input type="password" id="secret" value="hunter2secret"><div id="wrap"><input type="password" value="another"></div><button aria-labelledby="secret">btn</button><div role="group" aria-labelledby="wrap" data-testid="group"></div>
-      <table><tr><td>Key <input type="password" value="hunter2"></td></tr></table><button>Btn <input type="password" value="hunter22"></button>
+    const page = `<body><input type="password" id="secret" value="hunter2secret"><div id="wrap"><input type="password" value="another"></div><button aria-labelledby="secret" data-testid="labelled">btn</button><div role="group" aria-labelledby="wrap" data-testid="group"></div>
+      <table><tr><td data-testid="cell">Key <input type="password" value="hunter2"></td></tr></table><button data-testid="holding">Btn <input type="password" value="hunter22"></button>
       <div id="first"></div><div id="second"></div><script>
         document.getElementById('first').attachShadow({ mode: 'open' }).innerHTML = '<input type="password" id="name" value="x">';
         document.getElementById('second').attachShadow({ mode: 'open' }).innerHTML = '<span id="name">Save project</span><button aria-labelledby="name">b</button>';
