@@ -811,6 +811,25 @@ describe('a checkbox its label draws', () => {
   });
 });
 
+describe('a modal dialog', () => {
+  it('leaves the page behind it to a text query, with no role, as inert content is', async () => {
+    const page = `<body><button>Behind modal</button><dialog id="modal"><p>In modal</p></dialog><script>document.getElementById('modal').showModal()</script></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const raw = await readWindow(new DevTools(), window);
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(raw, 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(nodes.filter((node) => node.text === 'Behind modal').map((node) => node.role)).toEqual(['generic']);
+    expect(nodes.some((node) => node.role === 'button')).toBe(false);
+    expect(nodes.some((node) => node.role === 'dialog')).toBe(true);
+  });
+});
+
 describe('pixels', () => {
   it('withholds the pixels when the page takes the masks away', async () => {
     const page = `<body style="margin:0"><iframe style="border:0;width:300px;height:200px" srcdoc="<body style=margin:0;background:red>"></iframe><script>new MutationObserver((records) => { for (const record of records) for (const node of record.addedNodes) if (node.popover) node.remove(); }).observe(document.documentElement, { childList: true });</script></body>`;
