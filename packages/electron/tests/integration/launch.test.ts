@@ -433,8 +433,31 @@ describe('a password field', () => {
     }
     // A cell keeps the rest of its name; a button labelled by an id another shadow tree also has keeps its own.
     const tree = JSON.stringify(projectRead(raw, 'tree', { testIdAttribute: 'data-testid', open: [window] }).root);
-    expect(tree).toContain('"name":"Key"');
     expect(tree).toContain('"name":"Save project"');
+    // Every element named from a password field is still there, under the rest of its name.
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(raw, 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    const affected = ['labelled', 'group', 'cell', 'holding'].map((testId) => nodes.find((node) => node.testId === testId));
+    expect(affected.every((node) => node !== undefined)).toBe(true);
+    expect(affected.map((node) => node?.name)).toEqual([undefined, undefined, 'Key', 'Btn']);
+  });
+
+  it('leaves the name a page wrote for an element that holds one as it is', async () => {
+    const page = `<meta charset="utf-8"><body><table><tr><td aria-label="Key • Backup" data-testid="cell"><input type="password" value="hunter2"></td></tr></table></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(nodes.find((node) => node.testId === 'cell')?.name).toBe('Key • Backup');
   });
 });
 

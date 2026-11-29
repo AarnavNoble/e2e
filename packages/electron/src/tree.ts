@@ -259,8 +259,10 @@ class TreeProjector {
     // Chromium puts a password field's value in a name built from it (the content of a cell or a button that holds
     // one, an element aria-labelledby names it for) as one bullet per character: the bullets go, so no name says how
     // long a secret is, as web() gives such a field no part in a name.
+    // A name the page wrote (aria-label) is its own, bullets and all: content counts only for an element with none.
     const labelledBy = node.properties?.find((property) => property.name === 'labelledby')?.value.relatedNodes ?? [];
-    const fromSecret = (backend !== undefined && !isSecure(facts) && this.snapshot.holdsSecureField(backend))
+    const authored = (facts?.attributes['aria-label'] ?? '').trim() !== '';
+    const fromSecret = (backend !== undefined && !authored && !isSecure(facts) && this.snapshot.holdsSecureField(backend))
       || labelledBy.some((related) => related.backendDOMNodeId !== undefined && this.snapshot.holdsSecureField(related.backendDOMNodeId));
     const spoken = spokenName(stringOf(node.name) ?? '');
     const name = fromSecret ? spoken.replace(/\u2022+/g, ' ').replace(/\s+/g, ' ').trim() : spoken;
