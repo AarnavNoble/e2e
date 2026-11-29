@@ -485,6 +485,23 @@ describe('electron.waitForDownload', () => {
   });
 });
 
+describe('app.back()', () => {
+  it('ends once the window shows the page before, loaded', async () => {
+    const { app, windows, dialogs, directory, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadFile(require('node:path').join(__dirname, 'a.html')));`);
+    writeFileSync(path.join(directory, 'a.html'), '<title>A</title><h1>A</h1>');
+    writeFileSync(path.join(directory, 'b.html'), '<title>B</title><h1>B</h1>');
+    await launch();
+    await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0]?.loadFile(file), path.join(directory, 'b.html'));
+    await expect.poll(() => windows.require().page.url()).toMatch(/b\.html$/);
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    await surface.back(operation);
+    expect(windows.require().page.url()).toMatch(/a\.html$/);
+    expect((await surface.observe(operation)).location).toMatch(/a\.html$/);
+  });
+});
+
 describe('electron.evaluate', () => {
   it('returns a number JSON has no word for, and refuses an argument that is not JSON as the test\'s own mistake', async () => {
     const { app, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
