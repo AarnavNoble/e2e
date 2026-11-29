@@ -242,6 +242,9 @@ describe('queryAll', () => {
         <div id="scrolled-out" style="width:100px;height:50px;margin-top:500px"></div>
         <div id="fixed" style="position:fixed;left:0;top:0;width:10px;height:10px"></div>
       </div>
+      <div style="width:40px;height:40px;overflow:hidden;transform:translateX(0)">
+        <div id="held-fixed" style="position:fixed;left:60px;top:0;width:10px;height:10px"></div>
+      </div>
       <div id="below" style="margin-top:5000px;width:10px;height:10px"></div>
       <span id="boxless" style="display:none">N</span>`);
     expect(await run(await element('#styled'), 'readStyle', ['color', 'font-weight'])).toEqual({ color: 'rgb(255, 0, 0)', 'font-weight': '700' });
@@ -249,6 +252,8 @@ describe('queryAll', () => {
     expect(await run(await element('#scrolled-out'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // A fixed box is the window's to clip, whatever scroller it sits in.
     expect(await run(await element('#fixed'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A transform makes its element the fixed box's container, as a positioned one is an absolute box's: it clips it.
+    expect(await run(await element('#held-fixed'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#boxless'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
   });

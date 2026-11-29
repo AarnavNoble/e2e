@@ -337,11 +337,16 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (x) [left, right] = [Math.max(left, by.left), Math.min(right, by.right)];
         if (y) [top, bottom] = [Math.max(top, by.top), Math.min(bottom, by.bottom)];
       };
-      // A fixed box is clipped by the window alone; an absolute one by the scrollers that position it.
+      // A box is clipped by the scrollers that position it: an absolute one by its positioned ancestors, a fixed one by the
+      // window alone, unless an ancestor's transform, filter, or containment holds it as a positioned one would.
+      const holdsFixed = (style: CSSStyleDeclaration): boolean =>
+        style.transform !== 'none' || style.perspective !== 'none' || style.filter !== 'none' || style.backdropFilter !== 'none'
+        || /\b(paint|layout|strict|content)\b/.test(style.contain) || /\b(transform|perspective|filter)\b/.test(style.willChange);
       let position = getComputedStyle(target).position;
-      for (let parent = target.parentElement ?? (target.getRootNode() as ShadowRoot).host ?? null; parent !== null && position !== 'fixed'; parent = parent.parentElement ?? (parent.getRootNode() as ShadowRoot).host ?? null) {
+      for (let parent = target.parentElement ?? (target.getRootNode() as ShadowRoot).host ?? null; parent !== null; parent = parent.parentElement ?? (parent.getRootNode() as ShadowRoot).host ?? null) {
         const style = getComputedStyle(parent);
-        if (position !== 'absolute' || style.position !== 'static') {
+        const contains = position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);
+        if (contains) {
           const inner = parent.getBoundingClientRect();
           const edge = { left: inner.left + parent.clientLeft, top: inner.top + parent.clientTop, right: inner.left + parent.clientLeft + parent.clientWidth, bottom: inner.top + parent.clientTop + parent.clientHeight };
           if (parent !== document.documentElement && parent !== document.body) clip(edge, style.overflowX !== 'visible', style.overflowY !== 'visible');
