@@ -163,6 +163,10 @@ describe('nodeOp', () => {
     expect(await run(await element('#fixed-below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // The 20px margin is 40px on screen at scale 2: the child drawn 12px past the 200px edge is in it.
     expect(await run(await element('#in-scaled-margin'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A visually hidden box (clip: rect(0 0 0 0)) shows nothing of itself or what it holds.
+    await window.setContent(`<!doctype html><body style="margin:0"><span style="position:absolute;width:20px;height:20px;overflow:hidden;clip:rect(0 0 0 0)"><button id="sr-only" style="width:10px;height:10px"></button></span><button id="self-hidden" style="position:absolute;top:40px;width:10px;height:10px;clip:rect(0,0,0,0)"></button>`);
+    expect(await run(await element('#sr-only'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    expect(await run(await element('#self-hidden'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // A clip-path inset in pixels is scaled with its box: 10px is 20px on screen at scale 2.
     await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:20px;transform:scale(2);transform-origin:0 0;clip-path:inset(0 0 0 10px)"><div id="under-inset" style="margin-left:6px;width:3px;height:3px"></div></div>`);
     expect(await run(await element('#under-inset'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });

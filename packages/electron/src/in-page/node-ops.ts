@@ -431,12 +431,28 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           return element.matches(':modal');
         }
       };
+      /**
+       * The CSS clip of an absolutely positioned box (the visually-hidden
+       * `clip: rect(0 0 0 0)`), which clips it and everything drawn in it.
+       */
+      const clipRectOf = (element: Element, style: CSSStyleDeclaration): void => {
+        if ((style.position !== 'absolute' && style.position !== 'fixed') || style.clip === 'auto' || style.clip === '') return;
+        const sides = /^rect\((.*)\)$/.exec(style.clip)?.[1]?.split(/,\s*|\s+/);
+        if (sides?.length !== 4) return;
+        const rect = element.getBoundingClientRect();
+        // Each side is measured from the box's top-left corner; auto leaves that side where the box's own is.
+        const side = (value: string | undefined, origin: number, auto: number): number => (value === undefined || value === 'auto' ? auto : origin + Number.parseFloat(value));
+        const by = { top: side(sides[0], rect.top, rect.top), right: side(sides[1], rect.left, rect.right), bottom: side(sides[2], rect.top, rect.bottom), left: side(sides[3], rect.left, rect.left) };
+        if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
+      };
       const own = getComputedStyle(target);
       clipPathOf(target, own.clipPath);
+      clipRectOf(target, own);
       let position = own.position;
       for (let parent = inTopLayer(target) ? null : renderedParent(target); parent !== null; parent = inTopLayer(parent) ? null : renderedParent(parent)) {
         const style = getComputedStyle(parent);
         clipPathOf(parent, style.clipPath);
+        clipRectOf(parent, style);
         const contains = position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);
         if (contains) {
           // Its box on screen, scaled as a transform draws it, and the client area inside its borders, at that scale.
