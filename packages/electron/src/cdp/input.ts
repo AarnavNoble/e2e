@@ -205,6 +205,11 @@ export class Mouse {
     });
   }
 
+  /** Whether the pointer is at a point already. */
+  at(x: number, y: number): boolean {
+    return this.x === x && this.y === y;
+  }
+
   /**
    * Moves to a point and clicks `clickCount` times, the events sent back to
    * back as one gesture. A pointer already there moves no more: a move the
@@ -212,7 +217,7 @@ export class Mouse {
    * placed it and the press.
    */
   async click(x: number, y: number, button: MouseButton = 'left', clickCount = 1): Promise<void> {
-    const events: Promise<void>[] = this.x === x && this.y === y ? [] : [this.move(x, y)];
+    const events: Promise<void>[] = this.at(x, y) ? [] : [this.move(x, y)];
     for (let count = 1; count <= clickCount; count += 1) events.push(this.down(button, count), this.up(button, count));
     await Promise.all(events);
   }

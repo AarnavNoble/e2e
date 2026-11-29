@@ -378,7 +378,8 @@ async function hover(budget: Budget, window: AppWindow, at: ViewportPoint): Prom
  */
 async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, durationMs = LONG_PRESS_MS): Promise<void> {
   const { mouse } = window.page;
-  await budget.send(() => mouse.move(at.x, at.y));
+  // A pointer the hit test already placed there moves no more before the press, as a click's does not.
+  if (!mouse.at(at.x, at.y)) await budget.send(() => mouse.move(at.x, at.y));
   await budget.send(() => mouse.down());
   // The release lands before the operation's bound fires, so a press its budget cuts short is up when the step fails.
   const held = Math.min(durationMs, Math.max(0, budget.deadline.remaining() - RELEASE_MARGIN_MS));
@@ -398,7 +399,7 @@ async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, d
  */
 async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, target: () => Promise<ViewportPoint>, durationMs?: number): Promise<void> {
   const { mouse } = window.page;
-  await budget.send(() => mouse.move(from.x, from.y));
+  if (!mouse.at(from.x, from.y)) await budget.send(() => mouse.move(from.x, from.y));
   await budget.send(() => mouse.down());
   try {
     const to = await target();

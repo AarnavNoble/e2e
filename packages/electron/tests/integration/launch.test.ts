@@ -434,6 +434,28 @@ describe('a tap', () => {
     await expect(surface.perform(target!.ref, { kind: 'tap' }, operation)).rejects.toThrow(/cannot take the action/);
     expect(await windows.require().page.title()).not.toMatch(/clicked/);
   });
+
+  it('long-presses with no move between the hit test and the press', async () => {
+    const page = `<body style="margin:0"><button id="target" style="width:80px;height:30px" onmousedown="document.title = 'target pressed'">Target</button><script>
+      let moves = 0;
+      document.getElementById('target').addEventListener('mousemove', () => {
+        moves += 1;
+        if (moves !== 2) return;
+        const cover = document.createElement('button');
+        cover.style.cssText = 'position:fixed;left:0;top:0;width:80px;height:30px';
+        cover.onmousedown = () => { document.title = 'cover pressed'; };
+        document.body.append(cover);
+      });
+    </script></body>`;
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 3000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const [target] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true }, name: { kind: 'string', value: 'Target', exact: true } } }, operation);
+    await surface.perform(target!.ref, { kind: 'longPress', durationMs: 100 }, operation);
+    expect(await windows.require().page.title()).toBe('target pressed');
+  });
 });
 
 describe('a button disabled through a closed shadow root', () => {
