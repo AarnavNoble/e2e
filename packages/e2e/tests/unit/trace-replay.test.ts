@@ -881,7 +881,7 @@ describe('replayTrace: bare-point drags', () => {
       readonly stops?: 'target-ambiguous' | 'target-not-found';
       /** The last look repeats until the wait runs out. */
       readonly waitsOut?: true;
-      /** What one more look would show, for a case that must stop before it. */
+      /** What one more look would show. Only a replay that misses the case's stop takes it, so the failure shows what that replay does next. */
       readonly laterLook?: readonly SemanticNode[];
     }
 
@@ -1032,7 +1032,7 @@ describe('replayTrace: bare-point drags', () => {
         stops: 'target-ambiguous',
       },
       {
-        label: 'stops when a hidden drop target gains a twin while the source is absent, never dragging to the twin once the source shows',
+        label: 'stops when a hidden drop target gains a twin while the source is absent',
         looks: [[hidden(lane)], [hidden(lane), as(lane, 'other')]],
         laterLook: [card, as(lane, 'other')],
         stops: 'target-ambiguous',
