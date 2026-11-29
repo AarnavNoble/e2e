@@ -447,7 +447,9 @@ describe('a password field', () => {
   });
 
   it('leaves the name a page wrote for an element that holds one as it is', async () => {
-    const page = `<meta charset="utf-8"><body><table><tr><td aria-label="Key • Backup" data-testid="cell"><input type="password" value="hunter2"></td></tr></table></body>`;
+    // An element aria-labelledby names takes that element's own aria-label, not its content, as the name.
+    const page = `<meta charset="utf-8"><body><table><tr><td aria-label="Key • Backup" data-testid="cell"><input type="password" value="hunter2"></td></tr></table>
+      <div role="group" id="label" aria-label="Key • Backup"><input type="password" value="hunter22"></div><button aria-labelledby="label" data-testid="labelled">b</button></body>`;
     const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
     await launch();
     const window = windows.require();
@@ -458,6 +460,7 @@ describe('a password field', () => {
     };
     walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
     expect(nodes.find((node) => node.testId === 'cell')?.name).toBe('Key • Backup');
+    expect(nodes.find((node) => node.testId === 'labelled')?.name).toBe('Key • Backup');
   });
 });
 

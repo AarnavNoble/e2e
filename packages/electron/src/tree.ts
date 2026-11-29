@@ -259,11 +259,10 @@ class TreeProjector {
     // Chromium puts a password field's value in a name built from it (the content of a cell or a button that holds
     // one, an element aria-labelledby names it for) as one bullet per character: the bullets go, so no name says how
     // long a secret is, as web() gives such a field no part in a name.
-    // A name the page wrote (aria-label) is its own, bullets and all: content counts only for an element with none.
+    // A name the page wrote (aria-label) is its own, bullets and all, on the element or on one it is labelled by.
     const labelledBy = node.properties?.find((property) => property.name === 'labelledby')?.value.relatedNodes ?? [];
-    const authored = (facts?.attributes['aria-label'] ?? '').trim() !== '';
-    const fromSecret = (backend !== undefined && !authored && !isSecure(facts) && this.snapshot.holdsSecureField(backend))
-      || labelledBy.some((related) => related.backendDOMNodeId !== undefined && this.snapshot.holdsSecureField(related.backendDOMNodeId));
+    const fromSecret = (backend !== undefined && !isSecure(facts) && this.lendsSecret(backend))
+      || labelledBy.some((related) => related.backendDOMNodeId !== undefined && this.lendsSecret(related.backendDOMNodeId));
     const spoken = spokenName(stringOf(node.name) ?? '');
     const name = fromSecret ? spoken.replace(/\u2022+/g, ' ').replace(/\s+/g, ' ').trim() : spoken;
     // A container Chromium leaves out, or one that says nothing, gives its place to its children: unless a test id,
@@ -295,6 +294,16 @@ class TreeProjector {
     // A closed select's option has no text run: its text is its label, which Chromium names it by.
     if (draft.text === undefined && facts?.nodeName === 'OPTION' && name !== '') draft.text = cut(name, this.policy.textLimit);
     return [draft];
+  }
+
+  /**
+   * Whether a name Chromium builds from the element may carry a password field's value: the element is a password
+   * field, or it holds one and has no aria-label of its own, which the name would take in place of its content.
+   */
+  private lendsSecret(backend: number): boolean {
+    if (!this.snapshot.holdsSecureField(backend)) return false;
+    const facts = this.snapshot.element(backend);
+    return isSecure(facts) || (facts?.attributes['aria-label'] ?? '').trim() === '';
   }
 
   /** Counts one more node against the cap; false once the cap is reached. */
