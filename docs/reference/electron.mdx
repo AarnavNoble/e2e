@@ -688,7 +688,10 @@ These hold on an Electron target and differ from a web target.
   [Environment](#environment). Pass anything your app needs with
   [`env`](#env).
 - **Password fields:** password values can't be read and are painted black in
-  screenshots. If a password field sits inside a closed shadow root where
+  screenshots. An element named from a password field (a cell or button that
+  holds one, or one `aria-labelledby` points at it) gets the rest of its name
+  without the field's bullets, so no name says how long the value is. A name
+  you wrote with `aria-label` is kept as written. If a password field sits inside a closed shadow root where
   masks can't reach, screenshots of that window are withheld with
   `POLICY_DENIED`.
 - **Local file boundary:** if a window navigates to a `file:` path outside
