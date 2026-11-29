@@ -417,7 +417,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
             each === undefined || each === 'closest-side' ? Math.min(...distances) : each === 'farthest-side' ? Math.max(...distances) : length(each, percentOf, scale);
           // A circle's percentage radius is of the box's normalized diagonal.
           const rx = shape[1] === 'circle' ? radius(radii[0], [...sides.x, ...sides.y], Math.hypot(rect.width, rect.height) / Math.SQRT2, scaleX) : radius(radii[0], sides.x, rect.width, scaleX);
-          const ry = shape[1] === 'circle' ? rx : radius(radii[1], sides.y, rect.height, scaleY);
+          // A circle scaled unevenly is drawn as an ellipse: its vertical radius at the vertical scale.
+          const ry = shape[1] === 'circle' ? (rx / scaleX) * scaleY : radius(radii[1], sides.y, rect.height, scaleY);
           by = { left: centre.x - rx, top: centre.y - ry, right: centre.x + rx, bottom: centre.y + ry };
         }
         if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
@@ -440,9 +441,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         const sides = /^rect\((.*)\)$/.exec(style.clip)?.[1]?.split(/,\s*|\s+/);
         if (sides?.length !== 4) return;
         const rect = element.getBoundingClientRect();
-        // Each side is measured from the box's top-left corner; auto leaves that side where the box's own is.
-        const side = (value: string | undefined, origin: number, auto: number): number => (value === undefined || value === 'auto' ? auto : origin + Number.parseFloat(value));
-        const by = { top: side(sides[0], rect.top, rect.top), right: side(sides[1], rect.left, rect.right), bottom: side(sides[2], rect.top, rect.bottom), left: side(sides[3], rect.left, rect.left) };
+        // Each side is measured from the box's top-left corner, at the scale a transform draws the box; auto leaves that
+        // side where the box's own is.
+        const scaleX = element instanceof HTMLElement && element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1;
+        const scaleY = element instanceof HTMLElement && element.offsetHeight > 0 ? rect.height / element.offsetHeight : 1;
+        const side = (value: string | undefined, origin: number, auto: number, scale: number): number => (value === undefined || value === 'auto' ? auto : origin + Number.parseFloat(value) * scale);
+        const by = { top: side(sides[0], rect.top, rect.top, scaleY), right: side(sides[1], rect.left, rect.right, scaleX), bottom: side(sides[2], rect.top, rect.bottom, scaleY), left: side(sides[3], rect.left, rect.left, scaleX) };
         if (Object.values(by).every(Number.isFinite)) clip(by, true, true);
       };
       const own = getComputedStyle(target);

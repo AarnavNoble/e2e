@@ -167,6 +167,10 @@ describe('nodeOp', () => {
     await window.setContent(`<!doctype html><body style="margin:0"><span style="position:absolute;width:20px;height:20px;overflow:hidden;clip:rect(0 0 0 0)"><button id="sr-only" style="width:10px;height:10px"></button></span><button id="self-hidden" style="position:absolute;top:40px;width:10px;height:10px;clip:rect(0,0,0,0)"></button>`);
     expect(await run(await element('#sr-only'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     expect(await run(await element('#self-hidden'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    // A circle scaled only vertically is drawn as an ellipse, and a clip rectangle at its box's scale.
+    await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:40px;transform:scaleY(2);transform-origin:0 0;clip-path:circle(20px at 50px 20px)"><div id="in-tall-circle" style="margin-left:48px;margin-top:33px;width:4px;height:4px"></div></div><div style="position:absolute;top:200px;width:40px;height:40px;transform:scale(2);transform-origin:0 0;clip:rect(0,20px,20px,0)"><div id="in-scaled-clip" style="margin:12px;width:6px;height:6px"></div></div>`);
+    expect(await run(await element('#in-tall-circle'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    expect(await run(await element('#in-scaled-clip'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
     // A clip-path inset in pixels is scaled with its box: 10px is 20px on screen at scale 2.
     await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:20px;transform:scale(2);transform-origin:0 0;clip-path:inset(0 0 0 10px)"><div id="under-inset" style="margin-left:6px;width:3px;height:3px"></div></div>`);
     expect(await run(await element('#under-inset'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
