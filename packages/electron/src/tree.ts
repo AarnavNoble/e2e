@@ -256,7 +256,10 @@ class TreeProjector {
     const unnamed = node.ignored && facts?.bounds !== undefined ? this.snapshot.sourceText(facts.index) : undefined;
     if (backend !== undefined && unnamed !== undefined) return this.textRun(backend, facts, unnamed);
     const { role, silent } = roleOf(node, facts, this.policy);
-    const name = spokenName(stringOf(node.name) ?? '');
+    // A name taken from a password field (aria-labelledby naming it) says how long its value is, in bullets: no name
+    // carries anything of a secret's, as web() names such an element nothing.
+    const labelledBy = facts?.attributes['aria-labelledby'];
+    const name = labelledBy !== undefined && this.snapshot.namesSecureField(labelledBy) ? '' : spokenName(stringOf(node.name) ?? '');
     // A container Chromium leaves out, or one that says nothing, gives its place to its children: unless a test id,
     // a name, a locator's selector, or taking focus makes it addressable, so an action reaches it rather than the
     // container its text would fold into.

@@ -15,7 +15,7 @@ import { Budget } from '../../src/budget.ts';
 import { screenshotFile, withPixels } from '../../src/capture.ts';
 import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
-import { readWindow } from '../../src/locate.ts';
+import { projectRead, readWindow } from '../../src/locate.ts';
 import { resolveOptions } from '../../src/options.ts';
 import { Recorder } from '../../src/video.ts';
 import { DialogRouter } from '../../src/dialogs.ts';
@@ -410,6 +410,22 @@ describe('an app with no inspector', () => {
     await launched.app.launch(setup, { signal: new AbortController().signal, timeoutMs: 20_000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext);
     expect(await launched.windows.require().page.title()).toBe('ui');
     expect(launched.app.appDirectory).toBe(realpathSync(path.join(launched.directory, 'bundle', 'ui')));
+  });
+});
+
+describe('a password field', () => {
+  it('lends no name, not even its length, to an element aria-labelledby names it for', async () => {
+    const page = `<body><input type="password" id="secret" value="hunter2secret"><div id="wrap"><input type="password" value="another"></div><button aria-labelledby="secret">btn</button><div role="group" aria-labelledby="wrap" data-testid="group"></div></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const raw = await readWindow(new DevTools(), window);
+    for (const mode of ['tree', 'node'] as const) {
+      // The tree alone: the location is the page's own data: URL, which holds its source.
+      const projected = JSON.stringify(projectRead(raw, mode, { testIdAttribute: 'data-testid', open: [window] }).root);
+      expect(projected).not.toContain('•');
+      expect(projected).not.toContain('hunter2');
+    }
   });
 });
 
