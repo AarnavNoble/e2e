@@ -381,17 +381,30 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       /**
        * An ancestor's `clip-path`, which clips every box drawn inside it, by
        * the bounds of its shape: `inset()`, `circle()`, `ellipse()`, and
-       * `polygon()` in lengths. A shape sized by a keyword, a `path()`, or a
-       * reference to an SVG clip is not measured.
+       * `polygon()` in lengths, against the box a geometry box after it
+       * names (the border box when none does). A `path()` or a reference to
+       * an SVG clip is not measured.
        */
       const clipPathOf = (parent: Element, value: string): void => {
-        const shape = /^(inset|circle|ellipse|polygon)\((.*)\)$/.exec(value);
+        const shape = /^(inset|circle|ellipse|polygon)\((.*)\)(?:\s+(margin|border|padding|content|fill|stroke|view)-box)?$/.exec(value);
         if (shape === null) return;
-        const rect = parent.getBoundingClientRect();
+        const border = parent.getBoundingClientRect();
         const parts = shapeArguments(shape[2] ?? '').filter((each) => each !== 'nonzero' && each !== 'evenodd');
         // The box on screen is scaled as a transform draws it; a length in pixels is scaled with it.
-        const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? rect.width / parent.offsetWidth : 1;
-        const scaleY = parent instanceof HTMLElement && parent.offsetHeight > 0 ? rect.height / parent.offsetHeight : 1;
+        const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? border.width / parent.offsetWidth : 1;
+        const scaleY = parent instanceof HTMLElement && parent.offsetHeight > 0 ? border.height / parent.offsetHeight : 1;
+        // The reference box, moved in from the border box past the borders (padding-box), and the padding too
+        // (content-box, and fill-box, which is the content box of a CSS box), or out past the margins (margin-box).
+        const style = getComputedStyle(parent);
+        const reference = shape[3] === 'fill' ? 'content' : shape[3];
+        const px = (property: string): number => Number.parseFloat(style.getPropertyValue(property)) || 0;
+        const side = (which: 'top' | 'right' | 'bottom' | 'left'): number =>
+          reference === 'margin' ? -px(`margin-${which}`)
+          : reference === 'padding' ? px(`border-${which}-width`)
+          : reference === 'content' ? px(`border-${which}-width`) + px(`padding-${which}`)
+          : 0;
+        const edges = { left: border.left + side('left') * scaleX, top: border.top + side('top') * scaleY, right: border.right - side('right') * scaleX, bottom: border.bottom - side('bottom') * scaleY };
+        const rect = { ...edges, width: edges.right - edges.left, height: edges.bottom - edges.top };
         const x = (each: string | undefined): number => length(each ?? '50%', rect.width, scaleX);
         const y = (each: string | undefined): number => length(each ?? '50%', rect.height, scaleY);
         let by: { left: number; top: number; right: number; bottom: number };

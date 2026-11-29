@@ -181,6 +181,11 @@ describe('nodeOp', () => {
     // A centre outside the box is still its distance from each side: closest-side is 20px from -20px, not -20px.
     await window.setContent(`<!doctype html><body style="margin:0"><div style="margin:50px;width:100px;height:100px;display:flow-root;clip-path:circle(at -20px 50px)"><div id="in-outside-circle" style="margin-left:-25px;margin-top:45px;width:10px;height:10px"></div></div>`);
     expect(await run(await element('#in-outside-circle'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A geometry box after the shape names the box it is measured against: inset(0) content-box clips the padding.
+    await window.setContent(`<!doctype html><body style="margin:0"><div style="width:40px;height:40px;padding:20px;clip-path:inset(0) content-box"><div id="in-clipped-padding" style="margin-left:-20px;width:10px;height:10px"></div><div id="in-content" style="width:10px;height:10px"></div></div><div style="margin:20px;width:40px;height:40px;clip-path:inset(0) margin-box"><div id="in-margin-box" style="margin-left:-15px;width:10px;height:10px"></div></div>`);
+    expect(await run(await element('#in-clipped-padding'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    expect(await run(await element('#in-content'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    expect(await run(await element('#in-margin-box'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
     // A clip-path inset in pixels is scaled with its box: 10px is 20px on screen at scale 2.
     await window.setContent(`<!doctype html><body style="margin:0"><div style="width:100px;height:20px;transform:scale(2);transform-origin:0 0;clip-path:inset(0 0 0 10px)"><div id="under-inset" style="margin-left:6px;width:3px;height:3px"></div></div>`);
     expect(await run(await element('#under-inset'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
