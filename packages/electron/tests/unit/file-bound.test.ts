@@ -48,6 +48,8 @@ describe('appDirectory', () => {
     mkdirSync(path.dirname(archive), { recursive: true });
     writeFileSync(archive, '');
     expect(appDirectory({ reported: archive, declared: archive, firstDocument: page, projectRoot: app })).toBe(archive);
+    // The main process did not answer in time: the archive is still the bound, never the directory beside it.
+    expect(appDirectory({ reported: undefined, declared: archive, firstDocument: page, projectRoot: app })).toBe(archive);
     expect(outsideApp(page, archive)).toMatch(/outside it/);
   });
 

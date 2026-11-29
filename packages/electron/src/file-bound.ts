@@ -33,7 +33,7 @@ export function appDirectory({ reported, declared, firstDocument, projectRoot }:
   // An `.asar` archive is a file too, and the app itself, as Electron reports it: its bound is the archive.
   if (declared !== undefined && !/\.asar$/i.test(declared) && statSync(declared, { throwIfNoEntry: false })?.isFile() === true) return canonical(packageOf(declared, projectRoot) ?? path.dirname(declared));
   if (reported !== undefined && reported !== '') return canonical(reported);
-  if (declared !== undefined) return canonical(statSync(declared, { throwIfNoEntry: false })?.isDirectory() === true ? declared : path.dirname(declared));
+  if (declared !== undefined) return canonical(/\.asar$/i.test(declared) || statSync(declared, { throwIfNoEntry: false })?.isDirectory() === true ? declared : path.dirname(declared));
   const file = localFile(firstDocument);
   if (file === undefined) return undefined;
   const archive = /^(.*?\.asar)(?:[\\/]|$)/.exec(file)?.[1];
