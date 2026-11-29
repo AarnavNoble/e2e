@@ -33,13 +33,18 @@ type ReadinessCheck = { [K in keyof NodeOps]: ReturnType<NodeOps[K]> extends Rea
 const INERT_REASONS = new Set(['activeModalDialog', 'inertElement']);
 
 /**
- * Whether Chromium holds the node inert. It alone knows which modal dialog is
- * on top and what a closed shadow root holds; the page-side checks read only
- * the `inert` attributes the page can reach.
+ * Why Chromium holds the node back from input, or undefined when it does not:
+ * inert, or, when the action needs it enabled, disabled. It alone knows which
+ * modal dialog is on top and what a closed shadow root holds (a slot under an
+ * aria-disabled part of one); the page-side checks read only what the page
+ * can reach.
  */
-async function blocked(target: WaitTarget): Promise<boolean> {
+async function heldBack(target: WaitTarget, enabled: boolean): Promise<string | undefined> {
   const { nodes } = await target.window.page.session.send('Accessibility.getPartialAXTree', { backendNodeId: target.backendNodeId, fetchRelatives: false });
-  return nodes[0]?.ignoredReasons?.some((reason) => INERT_REASONS.has(reason.name)) === true;
+  const node = nodes[0];
+  if (node?.ignoredReasons?.some((reason) => INERT_REASONS.has(reason.name)) === true) return 'it is inert (a modal or the app blocks it)';
+  if (enabled && node?.properties?.some((property) => property.name === 'disabled' && property.value.value === true) === true) return 'it is disabled';
+  return undefined;
 }
 
 /** Waits until a page-side check passes, for actions that need no point. Gives up with the check's last reason at the deadline. */
@@ -51,8 +56,10 @@ export async function waitReady<K extends ReadinessCheck>(target: WaitTarget, ch
     negated: false,
     evaluate: async () => {
       const state: Readiness = await target.devtools.callOn(target.window.page, target.backendNodeId, check, ...args);
-      if (state.ok && (check === 'checkConnected' || !(await blocked(target)))) return true;
-      reason = state.ok ? 'it is inert (a modal or the app blocks it)' : state.reason;
+      // A node that need only be in the document is not held back by anything; one that need not be enabled is not by that.
+      const held = !state.ok || check === 'checkConnected' ? undefined : await heldBack(target, !(check === 'checkEnabled' && args[0] === false));
+      if (state.ok && held === undefined) return true;
+      reason = held ?? (state.ok ? '' : state.reason);
       return false;
     },
     onTimeout: () => notActionable(`the element cannot take the action: ${reason}`),
@@ -74,6 +81,8 @@ export async function actionablePoint(target: WaitTarget, enabled: boolean): Pro
   const probe = async (): Promise<ViewportPoint | string> => {
     const state = await devtools.callOn(window.page, backendNodeId, 'checkEnabled', enabled);
     if (!state.ok) return state.reason;
+    const held = await heldBack(target, enabled);
+    if (held !== undefined) return held;
     // After a read where something covered the element, it is scrolled to the window's centre, clear of sticky chrome at an edge.
     if (covered) await devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
     else await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => devtools.callOn(window.page, backendNodeId, 'scrollIntoView'));

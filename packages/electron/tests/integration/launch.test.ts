@@ -17,6 +17,7 @@ import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
 import { readWindow } from '../../src/locate.ts';
 import { resolveOptions } from '../../src/options.ts';
+import { ElectronSurface } from '../../src/surface.ts';
 import { Recorder } from '../../src/video.ts';
 import { DialogRouter } from '../../src/dialogs.ts';
 import { Windows, type AppWindow } from '../../src/windows.ts';
@@ -410,6 +411,23 @@ describe('an app with no inspector', () => {
     await launched.app.launch(setup, { signal: new AbortController().signal, timeoutMs: 20_000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext);
     expect(await launched.windows.require().page.title()).toBe('ui');
     expect(launched.app.appDirectory).toBe(realpathSync(path.join(launched.directory, 'bundle', 'ui')));
+  });
+});
+
+describe('a button disabled through a closed shadow root', () => {
+  it('takes no tap, as Chromium\'s tree says it is disabled', async () => {
+    const page = `<body><span id="host"><button onclick="this.textContent = 'clicked'">go</button></span><script>
+      document.getElementById('host').attachShadow({ mode: 'closed' }).innerHTML = '<div aria-disabled="true"><slot></slot></div>';
+    </script></body>`;
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const [button] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } }, operation);
+    expect(button?.states?.disabled).toBe(true);
+    await expect(surface.perform(button!.ref, { kind: 'tap' }, operation)).rejects.toThrow(/it is disabled/);
+    expect(await windows.require().page.evaluateInPage('() => document.querySelector("button").textContent', undefined)).toBe('go');
   });
 });
 
