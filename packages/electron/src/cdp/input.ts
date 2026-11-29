@@ -92,7 +92,7 @@ export class Keyboard {
     const description = this.describe(key);
     this.heldKeys.delete(description.code);
     // Each modifier has a key on either side (ShiftLeft, ShiftRight): it is held until both are up.
-    if (isModifier(description.key) && ![...this.heldKeys].some((code) => code.startsWith(description.key))) this.heldModifiers.delete(description.key);
+    if (isModifier(description.key) && !this.heldKeys.has(`${description.key}Left`) && !this.heldKeys.has(`${description.key}Right`)) this.heldModifiers.delete(description.key);
     await this.target.session.send('Input.dispatchKeyEvent', {
       type: 'keyUp',
       modifiers: modifiersMask(this.heldModifiers),

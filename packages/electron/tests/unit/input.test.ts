@@ -62,6 +62,11 @@ describe('Keyboard', () => {
     expect(events.find((event) => event['code'] === 'KeyA')).toMatchObject({ key: 'A', modifiers: 8 });
     await keyboard.up('ShiftRight');
     expect(keyboard.modifiers().size).toBe(0);
+    // AltGraph is no Alt key on either side: Alt is released though AltGraph is held.
+    await keyboard.down('AltGraph');
+    await keyboard.down('Alt');
+    await keyboard.up('Alt');
+    expect(keyboard.holds('Alt')).toBe(false);
   });
 
   it('presses ControlOrMeta as the platform\'s own modifier, with the editing command macOS needs named', async () => {
