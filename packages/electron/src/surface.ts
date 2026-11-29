@@ -553,11 +553,26 @@ export class ElectronSurface {
 
   async readStyle(ref: NodeRef, properties: readonly ComputedStyleProperty[], operation: OperationContext): Promise<ComputedStyleValues> {
     const requested = validateComputedStyleProperties(properties);
+    if (ref.id === ROOT_ID) {
+      // The window's node is its document: its styles are the root element's.
+      const window = this.requireWindow();
+      return await withBudget(operation, 'read computed style', async () => {
+        const { root } = await window.page.session.send('DOM.getDocument', { depth: 1 });
+        const element = root.children?.find((child) => child.nodeType === 1);
+        if (element === undefined) throw invalidState('the window\'s document has no root element');
+        return await this.devtools.callOn(window.page, element.backendNodeId, 'readStyle', requested);
+      });
+    }
     const { window, backendNodeId } = this.windowList.bind(ref);
     return await withBudget(operation, 'read computed style', () => this.devtools.callOn(window.page, backendNodeId, 'readStyle', requested));
   }
 
   async viewportIntersection(ref: NodeRef, operation: OperationContext): Promise<ViewportIntersection> {
+    // The window's node is the viewport itself.
+    if (ref.id === ROOT_ID) {
+      this.requireWindow();
+      return { intersects: true, ratio: 1 };
+    }
     const { window, backendNodeId } = this.windowList.bind(ref);
     return await withBudget(operation, 'measure viewport intersection', () => this.devtools.callOn(window.page, backendNodeId, 'viewportIntersection'));
   }

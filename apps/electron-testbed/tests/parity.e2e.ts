@@ -23,6 +23,12 @@ test.describe('what an Electron target shares with the web', () => {
     await expect(screen.getByRole('heading', 'Controls')).not.toBeInViewport();
   });
 
+  test('measures the window itself, which a query of its title can match', async ({ screen }) => {
+    const window = screen.getByLabel('Controls');
+    await expect(window).toHaveCount(1);
+    await expect(window).toBeInViewport();
+  });
+
   test('goes back to the page the window showed before, and says when there is none', async ({ app, screen }) => {
     await app.back();
     await expect(screen.getByRole('heading', { name: 'Hello from e2e', level: 1 })).toBeVisible();
