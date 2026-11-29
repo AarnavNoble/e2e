@@ -346,23 +346,26 @@ describe('the local file bound', () => {
     const heading = (name: string) => ({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'heading', exact: true }, name: { kind: 'string', value: name, exact: true } } }) as const;
     const traceScreen = (): Promise<void> => (Reflect.get(surface, 'traceScreen') as () => Promise<void>).call(surface);
     await surface.startVideo(operation);
-    const recorded = Reflect.get(Reflect.get(surface, 'recorder') as object, 'allowed') as (page: unknown) => boolean;
+    try {
+      const recorded = Reflect.get(Reflect.get(surface, 'recorder') as object, 'allowed') as (page: unknown) => boolean;
 
-    expect((await surface.observe(operation)).location).toMatch(/index\.html$/);
-    expect(await surface.locate(heading('Own page'), operation)).toHaveLength(1);
-    await traceScreen();
-    expect(screens).toHaveLength(2);
-    expect(recorded(windows.require().page)).toBe(true);
+      expect((await surface.observe(operation)).location).toMatch(/index\.html$/);
+      expect(await surface.locate(heading('Own page'), operation)).toHaveLength(1);
+      await traceScreen();
+      expect(screens).toHaveLength(2);
+      expect(recorded(windows.require().page)).toBe(true);
 
-    await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0]?.loadFile(file), outside);
-    await expect.poll(() => windows.require().page.url()).toMatch(/outside\.html$/);
-    await expect(surface.observe(operation)).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/left the app's directory/) as string });
-    // The test's own locator still finds what the window shows; the trace gets no screen of it.
-    expect(await surface.locate(heading('Outside page'), operation)).toHaveLength(1);
-    await traceScreen();
-    expect(screens).toHaveLength(2);
-    expect(recorded(windows.require().page)).toBe(false);
-    await surface.stopVideo();
+      await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0]?.loadFile(file), outside);
+      await expect.poll(() => windows.require().page.url()).toMatch(/outside\.html$/);
+      await expect(surface.observe(operation)).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringMatching(/left the app's directory/) as string });
+      // The test's own locator still finds what the window shows; the trace gets no screen of it.
+      expect(await surface.locate(heading('Outside page'), operation)).toHaveLength(1);
+      await traceScreen();
+      expect(screens).toHaveLength(2);
+      expect(recorded(windows.require().page)).toBe(false);
+    } finally {
+      await surface.stopVideo();
+    }
   });
 });
 
