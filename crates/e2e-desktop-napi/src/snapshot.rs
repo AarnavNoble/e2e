@@ -880,17 +880,22 @@ fn window_chrome<E: Accessible>(window: &E) -> Option<Vec<E>> {
     (!buttons.is_empty()).then_some(buttons)
 }
 
-/// `element` and every element above it, up to `window` or as far as the app answers.
-fn ancestors<E: Accessible>(element: &E, window: &E) -> HashSet<E> {
+/// `element` and every element above it, up to `window` or as far as the app answers, and whether the app stalled
+/// before the walk reached the window: then a row on the path may be missing, and a fold could hide the focus.
+fn ancestors<E: Accessible>(element: &E, window: &E) -> (HashSet<E>, bool) {
     let mut path = HashSet::new();
     let mut next = Some(element.clone());
     while let Some(element) = next {
         if path.len() >= MAX_ANCESTORS || &element == window || !path.insert(element.clone()) {
             break;
         }
-        next = element.element("AXParent");
+        next = match element.attribute("AXParent") {
+            Ok(Value::Element(parent)) => Some(parent),
+            Err(ax::AX_CANNOT_COMPLETE) => return (path, true),
+            _ => None,
+        };
     }
-    path
+    (path, false)
 }
 
 /// Reads one window's tree: `app` is its app, which names the focused element. `Err` when the window does not answer
@@ -902,7 +907,7 @@ fn read_tree<E: Accessible>(window: &E, app: &E, settings: Settings) -> Outcome<
         _ => (None, false),
     };
     let window_bounds = window.frame().map(|(x, y, width, height)| Rect { x, y, width, height });
-    let focus_path = focused.as_ref().map(|focused| ancestors(focused, window)).unwrap_or_default();
+    let (focus_path, focus_stalled) = focused.as_ref().map(|focused| ancestors(focused, window)).unwrap_or_default();
     let mut walk = Walk {
         snapshot: settings.snapshot.clone(),
         max_depth: settings.max_depth.max(1),
@@ -912,7 +917,7 @@ fn read_tree<E: Accessible>(window: &E, app: &E, settings: Settings) -> Outcome<
         focus_unknown,
         chrome: window_chrome(window),
         nodes: 0,
-        complete: !focus_unknown,
+        complete: !focus_unknown && !focus_stalled,
         timed_out: false,
         root_unread: false,
         lost: 0,

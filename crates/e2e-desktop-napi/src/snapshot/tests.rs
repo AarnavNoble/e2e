@@ -387,6 +387,15 @@ mod walk {
         let tree = read(&scrolled(vec![row("Task 0", 100.0), editing]), &app, 30, false, Instant::now() + Duration::from_secs(60)).expect("a tree");
         assert!(named(&tree, "Note").states.contains(&"focused"), "the row being typed into is read whole");
 
+        // A focus path the app stalled on may miss the row that holds the focus: the read is not complete.
+        let field = Fake::new("AXTextField").description("Note").frame(4.0, 400.0, 200.0, 20.0).with("AXFocused", Value::Bool(true));
+        let editing = Fake::new("AXRow").frame(0.0, 400.0, 300.0, 20.0).children(vec![field.clone()]);
+        let list = scrolled(vec![row("Task 0", 100.0), editing]);
+        field.set("AXParent", Err(ax::AX_CANNOT_COMPLETE));
+        let app = Fake::default().with("AXFocusedUIElement", Value::Element(field));
+        let tree = read(&list, &app, 30, false, Instant::now() + Duration::from_secs(60)).expect("a tree");
+        assert!(!tree.complete, "a stalled walk to the focus never reads as complete");
+
         // Nor a selected row: a select chose it, and the selection reads it out of view.
         let chosen = row("Task 40", 900.0).with("AXSelected", Value::Bool(true));
         let tree = whole(&scrolled(vec![row("Task 0", 100.0), row("Task 39", 880.0), chosen]));
