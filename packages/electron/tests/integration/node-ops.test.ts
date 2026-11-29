@@ -166,6 +166,11 @@ describe('nodeOp', () => {
     // A margin from the content box clips the padding: a child moved into it is out of view.
     await window.setContent(`<!doctype html><body style="margin:0"><div style="width:40px;height:40px;padding:20px;overflow:clip;overflow-clip-margin:content-box 0px"><div id="in-padding" style="margin-left:-20px;width:10px;height:10px"></div></div>`);
     expect(await run(await element('#in-padding'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    // The margin widens paint containment too, but not a scroller, and not an overflow: clip on one axis alone.
+    await window.setContent(`<!doctype html><body style="margin:0"><div style="width:40px;height:40px;contain:paint;overflow-clip-margin:50px"><div id="in-paint-margin" style="margin-left:60px;width:10px;height:10px"></div></div><div style="width:40px;height:40px;contain:paint;overflow:hidden;overflow-clip-margin:50px"><div id="past-scroller" style="margin-left:60px;width:10px;height:10px"></div></div><div style="width:40px;height:40px;overflow-x:clip;overflow-clip-margin:50px"><div id="past-one-axis" style="margin-left:60px;width:10px;height:10px"></div></div>`);
+    expect(await run(await element('#in-paint-margin'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    expect(await run(await element('#past-scroller'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
+    expect(await run(await element('#past-one-axis'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // A visually hidden box (clip: rect(0 0 0 0)) shows nothing of itself or what it holds.
     await window.setContent(`<!doctype html><body style="margin:0"><span style="position:absolute;width:20px;height:20px;overflow:hidden;clip:rect(0 0 0 0)"><button id="sr-only" style="width:10px;height:10px"></button></span><button id="self-hidden" style="position:absolute;top:40px;width:10px;height:10px;clip:rect(0,0,0,0)"></button>`);
     expect(await run(await element('#sr-only'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });

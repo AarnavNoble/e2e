@@ -493,10 +493,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
             const reference = /\b(content|border)-box\b/.exec(style.overflowClipMargin)?.[1];
             const past = (padding: string, border: string, scale: number): number =>
               (margin + (reference === 'content' ? -Number.parseFloat(padding) : reference === 'border' ? Number.parseFloat(border) : 0)) * scale;
-            const clipX = style.overflowX === 'clip' && !paints;
-            const clipY = style.overflowY === 'clip' && !paints;
-            clip({ ...edge, left: edge.left - (clipX ? past(style.paddingLeft, style.borderLeftWidth, scaleX) : 0), right: edge.right + (clipX ? past(style.paddingRight, style.borderRightWidth, scaleX) : 0) }, paints || style.overflowX !== 'visible', false);
-            clip({ ...edge, top: edge.top - (clipY ? past(style.paddingTop, style.borderTopWidth, scaleY) : 0), bottom: edge.bottom + (clipY ? past(style.paddingBottom, style.borderBottomWidth, scaleY) : 0) }, false, paints || style.overflowY !== 'visible');
+            // As Chromium draws it: the margin widens paint containment and an overflow: clip on both axes, and never a
+            // scroller (hidden, scroll, or auto), which clips at its edge.
+            const scrolls = (overflow: string): boolean => overflow === 'hidden' || overflow === 'scroll' || overflow === 'auto';
+            const widens = !scrolls(style.overflowX) && !scrolls(style.overflowY) && (paints || (style.overflowX === 'clip' && style.overflowY === 'clip'));
+            clip({ ...edge, left: edge.left - (widens ? past(style.paddingLeft, style.borderLeftWidth, scaleX) : 0), right: edge.right + (widens ? past(style.paddingRight, style.borderRightWidth, scaleX) : 0) }, paints || style.overflowX !== 'visible', false);
+            clip({ ...edge, top: edge.top - (widens ? past(style.paddingTop, style.borderTopWidth, scaleY) : 0), bottom: edge.bottom + (widens ? past(style.paddingBottom, style.borderBottomWidth, scaleY) : 0) }, false, paints || style.overflowY !== 'visible');
           }
           position = style.position;
         }
