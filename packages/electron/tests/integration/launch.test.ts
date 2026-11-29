@@ -414,6 +414,28 @@ describe('an app with no inspector', () => {
   });
 });
 
+describe('a tap', () => {
+  it('presses nothing that the pointer\'s arrival shows over its target', async () => {
+    const page = `<body style="margin:0"><button id="target" style="width:80px;height:30px" onclick="document.title = 'target clicked'">Target</button><script>
+      document.getElementById('target').addEventListener('mouseenter', () => {
+        const cover = document.createElement('button');
+        cover.textContent = 'Cover';
+        cover.style.cssText = 'position:fixed;left:0;top:0;width:80px;height:30px';
+        cover.onclick = () => { document.title = 'cover clicked'; };
+        document.body.append(cover);
+      }, { once: true });
+    </script></body>`;
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const [target] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true }, name: { kind: 'string', value: 'Target', exact: true } } }, operation);
+    await expect(surface.perform(target!.ref, { kind: 'tap' }, operation)).rejects.toThrow(/cannot take the action/);
+    expect(await windows.require().page.title()).not.toMatch(/clicked/);
+  });
+});
+
 describe('a button disabled through a closed shadow root', () => {
   it('takes no tap, as Chromium\'s tree says it is disabled', async () => {
     const page = `<body><span id="host"><button onclick="this.textContent = 'clicked'">go</button></span><script>

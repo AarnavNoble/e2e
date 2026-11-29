@@ -78,7 +78,7 @@ export function performOnNode(context: ActionContext, window: AppWindow, backend
     case 'hover':
       return actionablePoint(step, false).then((point) => hover(budget, window, point));
     case 'longPress':
-      return actionablePoint(step, true).then((point) => longPress(budget, window, point, action.durationMs));
+      return actionablePoint(step, true, { pointerFirst: true }).then((point) => longPress(budget, window, point, action.durationMs));
     case 'focus':
       return focus(step);
     case 'blur':
@@ -168,7 +168,7 @@ export async function pressKey(window: AppWindow, key: string, budget: Budget): 
 // --- node actions ---
 
 async function tap(step: Step, action: ActionOf<'tap' | 'doubleTap' | 'secondaryTap' | 'multiTap'>): Promise<void> {
-  const point = await actionablePoint(step, true);
+  const point = await actionablePoint(step, true, { pointerFirst: true });
   await click(step.budget, step.window, point, {
     clickCount: action.kind === 'doubleTap' ? 2 : action.kind === 'multiTap' ? action.count : 1,
     button: action.kind === 'secondaryTap' ? 'right' : 'left',
@@ -228,7 +228,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
   // A click on a checked native radio leaves it checked: only another radio of its group clears it. A custom radio
   // clears if its app says so, which the read after the click finds out.
   if (!want && (await devtools.callOn(window.page, backendNodeId, 'isNativeRadio'))) throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
-  await click(step.budget, window, await actionablePoint(step, true), {});
+  await click(step.budget, window, await actionablePoint(step, true, { pointerFirst: true }), {});
   // A custom widget can set its state in a later task: the state is polled until the deadline, as the checks before the click are.
   let read = false;
   await pollCondition({
@@ -319,7 +319,7 @@ async function chooseFiles(step: Step, files: readonly string[]): Promise<void> 
   const stopListening = session.on('Page.fileChooserOpened', (event) => opened(event));
   await session.send('Page.setInterceptFileChooserDialog', { enabled: true });
   try {
-    await click(step.budget, step.window, await actionablePoint(step, true), {});
+    await click(step.budget, step.window, await actionablePoint(step, true, { pointerFirst: true }), {});
     const { backendNodeId, mode } = await withTimeout(chooser, Math.max(1, step.deadline.remaining()), () => notActionable('the element is not a file input, and clicking it opened no file chooser'));
     if (backendNodeId === undefined) throw notActionable('the file chooser the element opened belongs to no input in the window');
     if (files.length > 1 && mode !== 'selectMultiple') throw new TestError('INVALID_ARGUMENT', `setInputFiles: the file chooser takes one file, not ${files.length}`);
@@ -341,7 +341,7 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const target = step.context.windows.bind(action.target);
   // The source is pressed where it is now; only then does the target scroll into view, under the held pointer. It is
   // waited for as the source was: in view, and the topmost element at the point the drop lands on.
-  await drag(step.budget, step.window, await actionablePoint(step, true), () =>
+  await drag(step.budget, step.window, await actionablePoint(step, true, { pointerFirst: true }), () =>
     actionablePoint({ ...step, backendNodeId: target.backendNodeId }, false).catch((cause: unknown) => {
       if (cause instanceof EngineError && cause.code === 'NOT_ACTIONABLE') {
         throw new EngineError('ACTION_MAY_HAVE_COMMITTED', `the drop target ${cause.message.replace(/^the element /, '')}, and the source was already pressed`, { retryable: false, cause });

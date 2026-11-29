@@ -70,9 +70,10 @@ export async function waitReady<K extends ReadinessCheck>(target: WaitTarget, ch
  * Waits until the node can take a pointer action, then returns the point to
  * send it to: in the document, laid out with a box, enabled when `enabled`
  * asks, scrolled into view, and the topmost thing at its centre (or a label
- * for it). Gives up with the last reason at the deadline.
+ * for it), with the pointer already there when `pointerFirst` asks. Gives up
+ * with the last reason at the deadline.
  */
-export async function actionablePoint(target: WaitTarget, enabled: boolean): Promise<ViewportPoint> {
+export async function actionablePoint(target: WaitTarget, enabled: boolean, options: { readonly pointerFirst?: boolean } = {}): Promise<ViewportPoint> {
   const { devtools, window, backendNodeId } = target;
   const { session } = window.page;
   let reason = 'it never became actionable';
@@ -94,6 +95,9 @@ export async function actionablePoint(target: WaitTarget, enabled: boolean): Pro
     const shown = clip(box, viewport.clientWidth, viewport.clientHeight);
     if (shown === undefined) return 'it is outside the window';
     const centre = whole({ x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 });
+    // For a press, the pointer arrives first, as a person's does: whatever its arrival shows over the node (a menu a
+    // mouseenter opens) is in the hit test, and takes no press meant for the node.
+    if (options.pointerFirst === true) await window.page.mouse.move(centre.x, centre.y);
     const hit = await devtools.callOn(window.page, backendNodeId, 'hitTest', centre.x, centre.y);
     covered = !hit.ok;
     return hit.ok ? centre : hit.reason;
