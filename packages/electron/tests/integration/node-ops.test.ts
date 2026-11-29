@@ -163,6 +163,9 @@ describe('nodeOp', () => {
     expect(await run(await element('#fixed-below'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // The 20px margin is 40px on screen at scale 2: the child drawn 12px past the 200px edge is in it.
     expect(await run(await element('#in-scaled-margin'), 'viewportIntersection')).toEqual({ intersects: true, ratio: 1 });
+    // A margin from the content box clips the padding: a child moved into it is out of view.
+    await window.setContent(`<!doctype html><body style="margin:0"><div style="width:40px;height:40px;padding:20px;overflow:clip;overflow-clip-margin:content-box 0px"><div id="in-padding" style="margin-left:-20px;width:10px;height:10px"></div></div>`);
+    expect(await run(await element('#in-padding'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
     // A visually hidden box (clip: rect(0 0 0 0)) shows nothing of itself or what it holds.
     await window.setContent(`<!doctype html><body style="margin:0"><span style="position:absolute;width:20px;height:20px;overflow:hidden;clip:rect(0 0 0 0)"><button id="sr-only" style="width:10px;height:10px"></button></span><button id="self-hidden" style="position:absolute;top:40px;width:10px;height:10px;clip:rect(0,0,0,0)"></button>`);
     expect(await run(await element('#sr-only'), 'viewportIntersection')).toEqual({ intersects: false, ratio: 0 });
