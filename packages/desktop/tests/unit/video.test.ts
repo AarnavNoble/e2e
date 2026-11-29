@@ -138,14 +138,19 @@ describe('desktop video', () => {
     expect(await surface.stopVideo(operation())).toEqual([{ path: path.join('video', 'window-001.mp4'), startedAt: expect.any(String) }]);
   });
 
-  it('stops a recording the attempt left running when it ends', async () => {
-    const { surface, fake } = await launched();
-    await attempt(surface);
+  it('stops a recording the attempt left running when it ends, and keeps none of its files', async () => {
+    const { surface, fake } = await launched({ listWindows: [twoWindows], snapshot: [snapshotOfAsked] });
+    const artifactsDir = await attempt(surface);
     await surface.startVideo(operation());
+    await surface.observe(operation(), undefined);
+    await surface.activateWindow('w-other', operation());
     await surface.endAttempt({ signal: operation().signal, timeoutMs: 2_000 });
-    expect(fake.of('stopVideo')).toHaveLength(1);
+    expect(fake.of('stopVideo')).toHaveLength(2);
     expect(fake.videos.size).toBe(0);
+    expect(existsSync(path.join(artifactsDir, 'video', 'window-001.mp4')), 'the finished file of the first window').toBe(false);
+    expect(existsSync(path.join(artifactsDir, 'video', 'window-002.mp4'))).toBe(false);
   });
+
 
   it('stops the recording even when the operation that ends it was cancelled', async () => {
     const { surface, fake } = await launched();

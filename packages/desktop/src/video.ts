@@ -123,12 +123,15 @@ export class WindowVideo {
     return segments;
   }
 
-  /** Stops a recording still running when the attempt ends without `stopVideo`, and keeps nothing of it. */
+  /** Stops a recording still running when the attempt ends without `stopVideo`, and keeps nothing of it: its files are removed. */
   async abandon(operation: OperationContext): Promise<void> {
     this.wanted = false;
     this.missed = undefined;
     await this.serially(() => this.switchTo(undefined, operation)).catch(() => undefined);
+    const directory = this.artifactsDir;
+    const segments = this.segments;
     this.segments = [];
+    if (directory !== undefined) await Promise.all(segments.flatMap((segment) => ('path' in segment ? [rm(path.join(directory, segment.path), { force: true })] : [])));
   }
 
   private serially<T>(run: () => Promise<T>): Promise<T> {
