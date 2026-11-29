@@ -563,7 +563,7 @@ async function relocateEnds(
     const waitingForDestination = from?.relocated.kind === 'failed' && to?.wait === true
       && places?.source(from.relocated) === true && !places.destination(to.relocated);
     const wait = from?.relocated.kind === 'failed' ? from.wait || waitingForDestination : to?.wait === true;
-    if (lostIdentity(source, from) || lostIdentity(destination, to)
+    if (lostIdentity(destination, to)
       || guardSource(screen, from?.relocated, from === STILL_LOADING, wait)
       || guardDestination(screen, to?.relocated, to === STILL_LOADING, wait)) {
       return { screen, ends: [undefined, undefined], refused: true };
