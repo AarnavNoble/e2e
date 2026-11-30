@@ -137,7 +137,11 @@ export interface Electron extends Expectable<ElectronExpectation> {
   evaluate<R>(fn: (electron: ElectronMainModule) => R | Promise<R>): Promise<R>;
   /** Runs `fn` in the main process with `arg`, which a function that takes one must be given. */
   evaluate<R, A>(fn: (electron: ElectronMainModule, arg: A) => R | Promise<R>, arg: A): Promise<R>;
-  /** The app's open windows, in the order each started loading its first page. */
+  /**
+   * The app's open windows, in the order the engine took each in: once it has
+   * a renderer, after it started loading its first page. Two windows that
+   * start loading at about the same time can come in either order.
+   */
   windows(): readonly ElectronWindow[];
   /**
    * Runs a trigger and waits for the window it opens, then resolves with that
