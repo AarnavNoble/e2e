@@ -741,7 +741,7 @@ mod fake_tree {
     fn refuses_to_select_one_of_two_rows_that_show_the_label() {
         let (first, second) = (row("Invoice"), row("Invoice"));
         let table = list(vec![row("Paid"), first.clone(), second.clone()]).settable("AXSelectedRows", Ok(true));
-        let failure = select_row(&table, "Invoice", soon()).expect_err("two rows show the label");
+        let failure = select_row(&table, "AXTable", "Invoice", soon()).expect_err("two rows show the label");
         assert_eq!((failure.code, failure.delivery), (codes::ACTION_FAILED, Delivery::NotDelivered));
         assert!(table.sent().is_empty() && first.sent().is_empty() && second.sent().is_empty(), "nothing was selected");
     }
@@ -751,29 +751,44 @@ mod fake_tree {
         let wanted = row("Invoice").settable("AXSelected", Ok(true));
         let table = list(vec![row("Paid"), wanted.clone()]).settable("AXSelectedRows", Ok(true));
         // The table selects it: the fake row shows it selected once the table's selection names it, as AppKit's does.
-        select_row(&table, "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
+        select_row(&table, "AXTable", "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
         assert_eq!(table.sent(), ["set AXSelectedRows"]);
         assert!(wanted.sent().is_empty());
 
         // A list that takes no selection of its rows selects the row itself.
         let wanted = row("Invoice").settable("AXSelected", Ok(true));
         let table = list(vec![wanted.clone()]);
-        select_row(&table, "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
+        select_row(&table, "AXTable", "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
         assert_eq!(wanted.sent(), ["set AXSelected"]);
     }
 
     #[test]
     fn refuses_a_row_it_cannot_find_or_whose_label_the_app_did_not_answer() {
-        let missing = select_row(&list(vec![row("Paid")]), "Invoice", soon()).expect_err("no such row");
+        let missing = select_row(&list(vec![row("Paid")]), "AXTable", "Invoice", soon()).expect_err("no such row");
         assert_eq!(missing.code, codes::ELEMENT_NOT_FOUND);
         // A row the app did not answer for may show the label: one match is no proof it is the only one.
         let stalled = Fake::new("AXRow").batch_failing(ax::AX_CANNOT_COMPLETE);
-        let failure = select_row(&list(vec![row("Invoice"), stalled]), "Invoice", soon()).expect_err("a row went unread");
+        let failure = select_row(&list(vec![row("Invoice"), stalled]), "AXTable", "Invoice", soon()).expect_err("a row went unread");
         assert_eq!(failure.code, codes::APP_UNRESPONSIVE);
         // A list with no `AXRows` lists its rows as children.
         let wanted = row("Invoice").settable("AXSelected", Ok(true));
-        select_row(&Fake::new("AXList").children(vec![wanted.clone()]), "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
+        select_row(&Fake::new("AXList").children(vec![wanted.clone()]), "AXList", "Invoice", soon()).unwrap_or_else(|failure| panic!("{}", failure.message));
         assert_eq!(wanted.sent(), ["set AXSelected"]);
+    }
+
+    #[test]
+    fn chooses_only_among_the_tabs_of_a_tab_view_whose_role_does_not_answer_again() {
+        // The tab view's content holds a radio button that shows the label; its tabs do not.
+        let content = Fake::new("AXRadioButton").title("Invoice").settable("AXSelected", Ok(true)).actions(&["AXPress"]);
+        let tab = Fake::new("AXRadioButton").subrole("AXTabButton").title("Paid").actions(&["AXPress"]);
+        let group = Fake::new("AXTabGroup")
+            .children(vec![tab.clone(), content.clone()])
+            .with("AXTabs", Value::Array(vec![Value::Element(tab)]))
+            .failing("AXRole", ax::AX_CANNOT_COMPLETE);
+        // `select` read the role already: a read that stalls now cannot make the tab view a list.
+        let failure = select_row(&group, "AXTabGroup", "Invoice", soon()).expect_err("no tab is Invoice");
+        assert_eq!(failure.code, codes::ELEMENT_NOT_FOUND);
+        assert!(content.sent().is_empty(), "the content's radio button was not pressed");
     }
 
     #[test]

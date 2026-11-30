@@ -277,7 +277,7 @@ pub(super) fn select(entry: &Entry, label: &str, deadline: Instant) -> Outcome<(
         ));
     }
     if roles::collection(role) {
-        return select_row(element, label, deadline);
+        return select_row(element, &ax_role, label, deadline);
     }
     Err(Failure::refused(codes::ACTION_NOT_SUPPORTED, format!("a {role} has no options to select")))
 }
@@ -300,10 +300,11 @@ fn tabs_of<E: Accessible>(group: &E) -> Outcome<Vec<E>> {
 
 /// Selects the row of a list, table, or outline that shows `label`, as the snapshot names it. Two rows that show it
 /// leave the choice open, and a row whose label the app did not answer in time may show it too: neither is selected.
-pub(super) fn select_row<E: Accessible>(element: &E, label: &str, deadline: Instant) -> Outcome<()> {
+/// `ax_role` is the element's role as `select` read it, so a role read again cannot stall into another answer.
+pub(super) fn select_row<E: Accessible>(element: &E, ax_role: &str, label: &str, deadline: Instant) -> Outcome<()> {
     // A tab view's children hold the active tab's content beside its tabs: only a tab is an option of it, or a radio
     // button inside the content could be pressed by its label, and a text there could make a tab look ambiguous.
-    let rows = if element.text("AXRole").as_deref() == Some("AXTabGroup") {
+    let rows = if ax_role == "AXTabGroup" {
         tabs_of(element)?
     } else {
         match all(element, "AXRows", "read the list's rows")? {
