@@ -99,6 +99,7 @@ describe('e2e cache ls', () => {
     await invoke('cache', 'ls');
     // The raw output: `written` strips escape sequences itself.
     const raw = String(stdoutSpy.mock.calls.map((call: readonly unknown[]) => String(call[0])).join(''));
+    expect(raw).toContain('tests/a.e2e.ts::x');
     expect(raw).not.toContain('\u001b[2J');
     expect(raw).not.toContain('\u0007');
   });
