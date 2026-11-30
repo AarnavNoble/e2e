@@ -1,7 +1,7 @@
 /** The file store: one reviewable YAML file and one generated lock per test, fail-to-miss reads. */
 
 import { createHash } from 'node:crypto';
-import { chmod, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -747,6 +747,19 @@ describe('FileCacheStore', () => {
     const { directory, store } = await makeStore();
     await store.write(KEY, payload());
     const yaml = await readFile(yamlPath(directory), 'utf8');
+  // Windows needs a privilege to make a symbolic link.
+  it.skipIf(process.platform === 'win32')('reads a YAML there but not reachable as unreadable, not as deleted, and records nothing over it', async () => {
+    const { directory, store } = await makeStore();
+    await store.write(KEY, payload());
+    const lock = await readFile(lockPath(directory), 'utf8');
+    // A link to itself: opening it fails with ELOOP, which says something is there, not that nothing is.
+    await rm(yamlPath(directory));
+    await symlink(path.basename(yamlPath(directory)), yamlPath(directory));
+    expect((await store.read(KEY, step())).status).toBe('invalid');
+    expect(await store.write(OTHER_KEY, payload('ios'))).toBeUndefined();
+    expect(await readFile(lockPath(directory), 'utf8')).toBe(lock);
+  });
+
     await writeFile(yamlPath(directory), `${yaml.slice(0, yaml.indexOf('steps:'))}steps:\n`, 'utf8');
     expect((await store.read(KEY, step())).status).toBe('miss');
     expect(await store.write(OTHER_KEY, payload('ios'))).toBeDefined();

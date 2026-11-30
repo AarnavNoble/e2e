@@ -22,7 +22,7 @@
 
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, mkdir, open, readdir, readFile, stat, unlink } from 'node:fs/promises';
+import { access, mkdir, open, readdir, readFile, stat, unlink, type FileHandle } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { writeFileAtomic, writeFilesAtomic } from '../internal/atomic-write.ts';
 import { errorMessage } from '../internal/errors.ts';
@@ -524,20 +524,29 @@ export class FileCacheStore implements CacheStore {
 
   /** One file of a pair: its whole text, or its first bytes and why the rest was not read; undefined when absent. */
   private async readCapped(path: string): Promise<CappedFile | undefined> {
-    let bytes: number;
+    let handle: FileHandle;
     try {
-      bytes = (await stat(path)).size;
-    } catch {
-      return undefined;
+      handle = await open(path, 'r');
+    } catch (cause) {
+      // Only a file that is not there is absent: one there that does not open (another account's, a failing
+      // disk) is not a YAML a person deleted, which would leave its lock holding nothing for a write to replace.
+      if (isMissing(cause)) return undefined;
+      const bytes = await stat(path).then((stats) => stats.size, () => 0);
+      return { bytes, problem: `${path} is unreadable: ${errorMessage(cause)}` };
     }
+    let bytes = 0;
     try {
+      // Sized and read through the one handle, so a file replaced after a look at its path is read capped too.
+      bytes = (await handle.stat()).size;
       if (bytes > this.maxBytes) {
-        return { bytes, head: await readHead(path), problem: `${path} is ${bytes} bytes, over the ${this.maxBytes}-byte limit` };
+        return { bytes, head: await readHead(handle), problem: `${path} is ${bytes} bytes, over the ${this.maxBytes}-byte limit` };
       }
-      const text = await readFile(path, 'utf8');
+      const text = await handle.readFile('utf8');
       return { bytes, text, head: text };
     } catch (cause) {
       return { bytes, problem: `${path} is unreadable: ${errorMessage(cause)}` };
+    } finally {
+      await handle.close();
     }
   }
 
@@ -616,16 +625,17 @@ function recordingStem(fileName: string): string | undefined {
   return stem !== undefined && RECORDING_NAME.test(stem) ? stem : undefined;
 }
 
-/** The first `HEAD_BYTES` of a file, as text. */
-async function readHead(path: string): Promise<string> {
-  const handle = await open(path, 'r');
-  try {
-    const buffer = Buffer.alloc(HEAD_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
-    return buffer.subarray(0, bytesRead).toString('utf8');
-  } finally {
-    await handle.close();
-  }
+/** The first `HEAD_BYTES` of an open file, as text. */
+async function readHead(handle: FileHandle): Promise<string> {
+  const buffer = Buffer.alloc(HEAD_BYTES);
+  const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
+  return buffer.subarray(0, bytesRead).toString('utf8');
+}
+
+/** Whether an open failed because nothing is at the path. */
+function isMissing(cause: unknown): boolean {
+  const code = (cause as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
 /** One key's entry in a pair, as a read result; undefined when the pair does not hold the key. */
