@@ -196,6 +196,14 @@ function measuredKeyboard(raw: RawSnapshot): boolean | undefined {
 }
 
 /**
+ * agent-device lease providers whose Android devices take text through the
+ * provider's own backend, not agent-device's adb, so a typed `\b` never
+ * becomes the delete key: BrowserStack and TestMu AI type over WebDriver,
+ * and Revyl enters text only at a point.
+ */
+const NO_ADB_TEXT_PROVIDERS: ReadonlySet<string> = new Set(['browserstack', 'testmu', 'revyl']);
+
+/**
  * Whether a capture shows the soft keyboard, by {@link keyboardShownIn}: a
  * capture that cannot answer counts as no keyboard here, since a drag on a
  * guess costs more than a keyboard a later tap refuses against by name.
@@ -1774,16 +1782,16 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
 
   /**
    * {@link softKey} on this device. On Android, the typed `\b` becomes
-   * `KEYCODE_DEL` only through agent-device's adb backend; a device a cloud
-   * provider leases through agent-device (`leaseProvider`: BrowserStack,
-   * TestMu, Revyl) takes text through the provider's own backend, where a
-   * WebDriver session inserts the character instead, so Backspace is refused
-   * there before anything is sent.
+   * `KEYCODE_DEL` only through agent-device's adb backend. The cloud
+   * providers in {@link NO_ADB_TEXT_PROVIDERS} take text through their own
+   * backend instead (a WebDriver session inserts the character, and Revyl
+   * types only at a point), so Backspace is refused there before anything is
+   * sent. Limrun reaches its Android instances over adb, so it keeps it.
    */
   private softKey(key: string): SoftKey {
     const sent = softKey(key);
     const provider = this.device?.client?.leaseProvider;
-    if (sent.kind === 'delete' && this.options.platform === 'android' && provider !== undefined) {
+    if (sent.kind === 'delete' && this.options.platform === 'android' && provider !== undefined && NO_ADB_TEXT_PROVIDERS.has(provider)) {
       throw unsupported(
         `agent-device cannot press Backspace on an Android device leased from ${provider}: only its own adb backend types \\b as the delete key; clear the field with locator.clear() or fill() instead`,
       );
