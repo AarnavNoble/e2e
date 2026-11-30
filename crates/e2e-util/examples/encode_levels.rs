@@ -8,7 +8,7 @@ fn main() {
     for file in std::env::args().skip(1) {
         let bytes = std::fs::read(&file).expect("read the PNG");
         let image = e2e_util::image::decode_png(&bytes).expect("decode the PNG");
-        println!("{file}: {}x{}, {} bytes as given", image.width, image.height, bytes.len());
+        println!("{file}: {}x{}, {} bytes as given", image.width(), image.height(), bytes.len());
         let levels: Vec<(String, Option<Compression>, Option<DeflateCompression>)> =
             [("fast", Compression::Fast), ("balanced", Compression::Balanced), ("high", Compression::High)]
                 .into_iter()
@@ -21,7 +21,7 @@ fn main() {
             for _ in 0..7 {
                 let start = Instant::now();
                 let mut out = Vec::new();
-                let mut encoder = Encoder::new(&mut out, image.width, image.height);
+                let mut encoder = Encoder::new(&mut out, image.width(), image.height());
                 encoder.set_color(ColorType::Rgba);
                 encoder.set_depth(BitDepth::Eight);
                 if let Some(level) = level {
@@ -32,7 +32,7 @@ fn main() {
                 }
                 encoder.set_filter(Filter::Adaptive);
                 let mut writer = encoder.write_header().expect("header");
-                writer.write_image_data(&image.data).expect("data");
+                writer.write_image_data(image.data()).expect("data");
                 writer.finish().expect("finish");
                 best = best.min(start.elapsed().as_secs_f64() * 1000.0);
                 size = out.len();

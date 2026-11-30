@@ -15,12 +15,13 @@ pub use resample::resample_box;
 
 use std::fmt;
 
-/// An image, 8 bits per channel in RGBA order, rows top to bottom.
+/// An image, 8 bits per channel in RGBA order, rows top to bottom. The fields are private: every operation trusts
+/// that `data` holds exactly `width * height` pixels, which only [`Rgba::new`] and [`Rgba::copy_of`] check.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Rgba {
-    pub width: u32,
-    pub height: u32,
-    pub data: Vec<u8>,
+    width: u32,
+    height: u32,
+    data: Vec<u8>,
 }
 
 impl Rgba {
@@ -34,6 +35,21 @@ impl Rgba {
     pub fn copy_of(width: u32, height: u32, data: &[u8]) -> Result<Self, ImageError> {
         check_rgba_len(width, height, data.len())?;
         Ok(Self { width, height, data: data.to_vec() })
+    }
+
+    /// Width in pixels.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Height in pixels.
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The pixels, RGBA, rows top to bottom.
+    pub fn data(&self) -> &[u8] {
+        &self.data
     }
 
     /// Bytes of pixel memory the image holds.

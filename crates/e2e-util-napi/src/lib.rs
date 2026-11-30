@@ -131,12 +131,12 @@ impl ObjectFinalize for NativeImage {
 impl NativeImage {
     #[napi(getter)]
     pub fn width(&self) -> u32 {
-        self.image.width
+        self.image.width()
     }
 
     #[napi(getter)]
     pub fn height(&self) -> u32 {
-        self.image.height
+        self.image.height()
     }
 
     /// An image over a copy of `data`, `width * height` RGBA pixels.
@@ -149,7 +149,7 @@ impl NativeImage {
     /// A copy of the pixels, RGBA, rows top to bottom.
     #[napi]
     pub fn pixels(&self) -> Buffer {
-        self.image.data.clone().into()
+        self.image.data().to_vec().into()
     }
 
     /// The image as PNG bytes.
@@ -172,7 +172,7 @@ impl NativeImage {
     #[napi(ts_return_type = "Promise<NativeImage>")]
     pub fn diff<'env>(&self, env: &'env Env, actual: &NativeImage, threshold: f64) -> Result<PromiseRaw<'env, NativeImage>> {
         let (expected, actual) = (Arc::clone(&self.image), Arc::clone(&actual.image));
-        if expected.width != actual.width || expected.height != actual.height {
+        if expected.width() != actual.width() || expected.height() != actual.height() {
             return Err(Error::new(Status::InvalidArg, "a diff needs two images of one size"));
         }
         env.spawn_future_with_callback(async move { blocking(move || Ok(img::diff_image(&expected, &actual, threshold))).await }, |env, image| {
@@ -266,14 +266,14 @@ fn dimensions(width: f64, height: f64) -> Result<(u32, u32)> {
 fn process(bytes: &[u8], steps: &Steps) -> Result<Rgba> {
     let mut image = img::decode_png(bytes).map_err(invalid)?;
     if let Some((width, height)) = steps.resize
-        && (width != image.width || height != image.height)
+        && (width != image.width() || height != image.height())
     {
         image = img::resample_box(&image, width, height).map_err(invalid)?;
     }
     if let Some(area) = steps.crop {
         let clipped =
-            img::clip_box(image.width, image.height, area).ok_or_else(|| Error::new(Status::InvalidArg, "the crop box has no pixels inside the image"))?;
-        if clipped.x != 0 || clipped.y != 0 || clipped.width != image.width || clipped.height != image.height {
+            img::clip_box(image.width(), image.height(), area).ok_or_else(|| Error::new(Status::InvalidArg, "the crop box has no pixels inside the image"))?;
+        if clipped.x != 0 || clipped.y != 0 || clipped.width != image.width() || clipped.height != image.height() {
             image = img::crop(&image, clipped).map_err(invalid)?;
         }
     }
