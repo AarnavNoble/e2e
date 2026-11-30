@@ -729,6 +729,7 @@ export class TargetExecutor extends EngineSessions implements SerialHost {
         this.options.events?.onAttemptDeadline?.(pair, { index: attemptIndex, id: attemptId, startedAt, timeoutMs: timeout.timeoutMs, ...(remainingMs === undefined ? {} : { remainingMs }) });
       const budget = new AttemptBudget(attemptAbort.signal, new Deadline(pair.options.timeout));
       endBudget = () => budget.end();
+      steps.budget = budget;
       const timeout = new AttemptTimeout(budget, pair.options.timeout, announce);
       announce();
       const saveSession =

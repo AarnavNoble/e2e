@@ -11,6 +11,12 @@ interface Phase {
 const ENDED: Phase = { signal: AbortSignal.abort(), deadline: new Deadline(0) };
 
 /**
+ * How long before its time, by `Date.now()`, a timer may fire: it counts
+ * whole milliseconds on another clock.
+ */
+const TIMER_EARLY_MS = 1;
+
+/**
  * One attempt's fixture budget. Through `beforeEach` and the body it is the
  * attempt signal and the test deadline. Each `afterEach` hook then enters a
  * budget of its own (every teardown hook has a separate `cleanupTimeout`), so
@@ -26,6 +32,8 @@ const ENDED: Phase = { signal: AbortSignal.abort(), deadline: new Deadline(0) };
 export class AttemptBudget {
   private current: Phase;
   private combined: { readonly reading: AbortSignal; readonly phase: AbortSignal; readonly signal: AbortSignal } | undefined;
+  /** The race timing the running phase out, while one is on. */
+  private timing: { due(): boolean } | undefined;
 
   constructor(signal: AbortSignal, deadline: Deadline) {
     this.current = { signal, deadline };
@@ -54,6 +62,26 @@ export class AttemptBudget {
 
   private get phase(): Phase {
     return leftRunning() ? ENDED : this.current;
+  }
+
+  /** Names the race that times the running phase out. Returns what ends that, once the race settled. */
+  timedBy(race: { due(): boolean }): () => void {
+    this.timing = race;
+    return () => {
+      if (this.timing === race) this.timing = undefined;
+    };
+  }
+
+  /**
+   * Whether the running phase's deadline has arrived, timing the phase out
+   * now when it has. For a step that just failed: its operations end at the
+   * phase's deadline too, on timers of their own, and one of those can fire
+   * ahead of the race's. The step then lost to the deadline, and the race
+   * says so instead of the step. False where no race times the phase, and
+   * for work a phase left running.
+   */
+  due(): boolean {
+    return !leftRunning() && this.timing?.due() === true;
   }
 
   /**
@@ -213,24 +241,49 @@ export class AttemptTimeout {
   race<T>(work: Promise<T>, onTimeout: () => Error): Promise<T> {
     let handle: ReturnType<typeof setTimeout> | undefined;
     let fail: (error: Error) => void = () => undefined;
+    /** Each set as it happens, before anything awaiting the race runs. */
+    let timedOut = false;
+    let workSettled = false;
     const stop = (): void => {
       clearTimeout(handle);
       handle = undefined;
+    };
+    const timeOut = (): void => {
+      if (timedOut || workSettled) return;
+      timedOut = true;
+      fail(onTimeout());
     };
     const check = (): void => {
       stop();
       if (this.stoppedMs !== undefined) return;
       const remaining = this.budget.clock.remaining();
       if (remaining > 0) handle = setTimeout(check, remaining);
-      else fail(onTimeout());
+      else timeOut();
+    };
+    const due = (): boolean => {
+      if (workSettled || this.stoppedMs !== undefined || this.budget.clock.remaining() > TIMER_EARLY_MS) return false;
+      stop();
+      timeOut();
+      return true;
     };
     const timer = { stop, check };
+    const untimed = this.budget.timedBy({ due });
     const settled = new Promise<T>((resolve, reject) => {
       fail = reject;
-      work.then(resolve, reject);
+      work.then(
+        (value) => {
+          workSettled = true;
+          resolve(value);
+        },
+        (cause: unknown) => {
+          workSettled = true;
+          reject(cause);
+        },
+      );
     });
     const end = (): void => {
       stop();
+      untimed();
       this.ended = true;
       if (this.timer === timer) this.timer = undefined;
     };

@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestError, TestTimeoutError } from '@e2e-dev/core/lib/internal/errors';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
 import { AttemptBudget, AttemptTimeout } from '@e2e-dev/core/lib/run/budget';
+import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { AttemptHolds } from '../../src/run/step-hold.ts';
 
 const never = (): Promise<never> => new Promise<never>(() => {});
@@ -41,6 +43,57 @@ describe('AttemptTimeout', () => {
     await passed.race(Promise.resolve(), () => new Error('timed out'));
     expect(passed.set(60_000)).toBe(false);
     expect(passed.timeoutMs).toBe(5_000);
+  });
+});
+
+describe('a step that fails as the test deadline arrives', () => {
+  // The clock stands still, so a deadline 1 ms away stays within a timer's reach and the race's own timer never fires.
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** A step whose operation timed out, raced against a test timeout of `timeoutMs`. */
+  function failingStep(timeoutMs: number, prepare?: (timeout: AttemptTimeout) => void) {
+    const budget = new AttemptBudget(new AbortController().signal, new Deadline(timeoutMs));
+    const timeout = new AttemptTimeout(budget, timeoutMs);
+    prepare?.(timeout);
+    const steps = new StepRecorder('a');
+    steps.budget = budget;
+    const step = steps.run('locator', 'locator.waitFor', 'button', async () => {
+      throw new TestError('ACTION_FAILED', 'operation timed out');
+    });
+    const outcome = step.then(() => undefined, (cause: unknown) => cause);
+    const race = timeout.race(step, () => new TestTimeoutError('test timed out'));
+    return { race, outcome, record: () => steps.all()[0]! };
+  }
+
+  it('times the test out and cancels the step, as the timeout cancels one still running', async () => {
+    const { race, outcome, record } = failingStep(1);
+    await expect(race).rejects.toMatchObject({ code: 'TEST_TIMEOUT' });
+    expect(await outcome).toMatchObject({ code: 'CANCELLED' });
+    expect(record()).toMatchObject({ status: 'cancelled', error: { code: 'CANCELLED' } });
+  });
+
+  it('keeps the failure of a step that fails with time left', async () => {
+    const { race, record } = failingStep(60_000);
+    await expect(race).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+    expect(record()).toMatchObject({ status: 'failed', error: { code: 'ACTION_FAILED' } });
+  });
+
+  it('keeps the failure while the clock is stopped', async () => {
+    const { race, record } = failingStep(1, (timeout) => timeout.stop());
+    await expect(race).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+    expect(record()).toMatchObject({ status: 'failed', error: { code: 'ACTION_FAILED' } });
+  });
+
+  it('does not time out a race its work already settled', async () => {
+    const budget = new AttemptBudget(new AbortController().signal, new Deadline(1));
+    const onTimeout = vi.fn(() => new TestTimeoutError('test timed out'));
+    const race = new AttemptTimeout(budget, 1).race(Promise.resolve('done'), onTimeout);
+    // The work has settled the race; nothing awaiting the race has run yet.
+    await Promise.resolve();
+    expect(budget.due()).toBe(false);
+    await expect(race).resolves.toBe('done');
+    expect(onTimeout).not.toHaveBeenCalled();
   });
 });
 

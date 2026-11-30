@@ -577,6 +577,8 @@ export class StepRecorder {
    * of the attempt, and after the body ends.
    */
   holdable = false;
+  /** The budget the running steps' fixtures read, asked whether its deadline is why a step failed. Set once the attempt has one. */
+  budget: { due(): boolean } | undefined;
   /** Step calls waiting at their hold, in call order. */
   private readonly held = new Set<HeldCall>();
   /** Pauses waiting at `hold`, ordered by when they were called. */
@@ -956,10 +958,13 @@ export class StepRecorder {
         throw rejection;
       }
       record.durationMs = Date.now() - startedMs;
-      const error = classifyError(cause);
+      const classified = classifyError(cause);
+      // A step that fails as its phase's deadline arrives lost to the deadline: the timeout cuts it, as it cuts a step still running.
+      const cut = classified.code !== 'CANCELLED' && this.budget?.due() === true ? cancelledError(failure ?? cause) : undefined;
+      const error = cut ?? classified;
       record.status = failedStatus(error, cause);
       record.error = serializeError(error, { projectRoot: this.projectRoot, redact: this.redact });
-      const onward = failure ?? (this.redactThrown ? error : cause);
+      const onward = cut ?? failure ?? (this.redactThrown ? error : cause);
       if (reading?.aborted === true && (error.code === 'CANCELLED' || thrown === reading.reason)) {
         markAbandonedRejection(onward);
       }
