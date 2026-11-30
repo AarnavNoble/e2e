@@ -560,13 +560,14 @@ async function relocateEnds(
     const to = unplaced(listedDestination, places?.destination) ? STILL_LOADING : listedDestination;
     if (source !== undefined && from === STILL_LOADING) waitingForBox.add(source);
     if (destination !== undefined && to === STILL_LOADING) waitingForBox.add(destination);
-    const lostIdentity = (descriptor: TraceTargetDescriptor | undefined, judged: typeof from) =>
-      descriptor !== undefined && descriptor.position === undefined && waitingForBox.has(descriptor) && !refused.has(descriptor)
-      && judged?.relocated.kind === 'failed' && judged.relocated.failure === 'target-ambiguous';
+    // A drop target found without a usable box that now has a look-alike, with no recorded position to pick between them.
+    const destinationLostIdentity = destination !== undefined && destination.position === undefined
+      && waitingForBox.has(destination) && !refused.has(destination)
+      && to?.relocated.kind === 'failed' && to.relocated.failure === 'target-ambiguous';
     const waitingForDestination = from?.relocated.kind === 'failed' && to?.wait === true
       && places?.source(from.relocated) === true && !places.destination(to.relocated);
     const wait = from?.relocated.kind === 'failed' ? from.wait || waitingForDestination : to?.wait === true;
-    if (lostIdentity(destination, to)
+    if (destinationLostIdentity
       || guardSource(screen, from?.relocated, from === STILL_LOADING, wait)
       || guardDestination(screen, to?.relocated, to === STILL_LOADING, wait)) {
       return { screen, ends: [undefined, undefined], refused: true };
