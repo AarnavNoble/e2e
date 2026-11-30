@@ -144,17 +144,17 @@ Their agentic tests are declared and skipped with the `UNRECORDED` reason
 (`tests-agent/recordings.ts`): CI replays read-only and would otherwise call
 the model live for their unrecorded steps on every pull request. To enable a
 task scenario, remove its skip, pass it in a keyed `test:agent` run, and
-commit the recordings that run writes. The bug-book tests are judgments
+commit the recordings that run writes. The two bug-book tests are judgments
 (`agent.assert`), which are never recorded: once enabled they call the model
 on every run, as the existing bug-book judgments do, so enabling them is a
 decision to pay for that, made after a keyed run passes them.
 
-In the bug-book tests plain locator steps reach the view that shows the bug,
-deterministic checks confirm it is that view, and only a failed judgment
-there counts as catching it. The same test then asks a judgment on a healthy
-view of the same page (the time zone that does save; page 4, which matches
-its footer), which must pass, so a judge that calls everything broken, or
-everything fine, fails the test and scores nothing.
+In the Profile Settings and Audit Log tests plain locator steps reach the
+view that shows the bug, deterministic checks confirm it is that view, and
+only a failed judgment there counts as catching it. The same test then asks
+a judgment on a healthy view of the same page (the time zone that does save;
+page 4, which matches its footer), which must pass, so a judge that calls
+everything broken, or everything fine, fails the test and scores nothing.
 
 ## Adding a scenario
 
