@@ -1130,7 +1130,7 @@ whichever field kept focus.
 | Throws | When |
 | --- | --- |
 | `INVALID_ARGUMENT` | `type` gets anything but a string, or `press` gets a string outside the [key grammar](/reference/engine#keys). |
-| `UNSUPPORTED_CAPABILITY` | `press` gets a modifier or a named key other than `Enter`, `Space`, and `Backspace`, such as `Tab`, `Escape`, or an arrow. Or `press` gets `Backspace` on an Android device a cloud provider leases through agent-device (BrowserStack, TestMu AI, Revyl), where agent-device sends no delete key. Nothing is sent. |
+| `UNSUPPORTED_CAPABILITY` | `press` gets a modifier or a named key other than `Enter`, `Space`, and `Backspace`, such as `Tab`, `Escape`, or an arrow. Or `press` gets `Backspace` on an Android device a cloud provider leases through agent-device (BrowserStack, TestMu AI, Revyl), where agent-device sends no delete key. Nothing is sent. On a Revyl iOS device, `type`, and `press` with a character, `Space`, or `Backspace`, fail too, because Revyl enters text only at a point; `locator.press` has then already tapped the field to focus it. |
 
 #### `clipboard`
 
