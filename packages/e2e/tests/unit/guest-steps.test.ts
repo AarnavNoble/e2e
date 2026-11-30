@@ -9,6 +9,7 @@ import { Deadline } from '@e2e-dev/core/lib/internal/time';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import type { ArtifactSink } from '@e2e-dev/core/lib/run/fixtures';
 import { mirrorGuestSteps } from '@e2e-dev/core/lib/run/guest-steps';
+import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import { StepRecorder, type StepProgress, type StepRecord } from '@e2e-dev/core/lib/run/steps';
 import { AttemptGuestSessions } from '../../src/run/guests.ts';
 
@@ -90,6 +91,19 @@ describe('the steps of a session a test drives beside its own', () => {
       cache: { detail: 'the screen read <secret:otp>', detour: 'actions 1-2 left / for /records/<secret:otp> and came back with nothing typed, chosen, or set' },
     });
     expect(test.all()[0]!.events[0]).toMatchObject({ detail: 'typed <secret:otp>', reasoning: 'I read <secret:otp>' });
+  });
+
+  it('masks a value the session\'s detour cut through, where its text ends', async () => {
+    // A value with spaces: the detour's bound cuts between words, so it can end inside one.
+    const value = 'wide open sesame phrase 5531';
+    processSecrets.register('guestPhrase', value);
+    const { test, session } = pair('launch-1', { redact: (text) => text.replaceAll(value, '<secret:guestPhrase>') });
+    const detour = `${'a '.repeat(295)}wide open…`;
+    await session.run('agent', 'agent.act', 'go', async () => {
+      session.attachAgentDetails({ cache: { mode: 'missed', replayedActions: 0, totalActions: 2, detour } });
+    });
+    expect(test.all()[0]!.cache?.detour).not.toContain('wide open');
+    expect(test.all()[0]!.cache?.detour?.endsWith('…')).toBe(true);
   });
 
   it('hands the test a long label whole, so the test redacts a value it alone knows past the report\'s cut', async () => {

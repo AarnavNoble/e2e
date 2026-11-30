@@ -14,6 +14,7 @@ import { settledDetour } from '../cache/detours.ts';
 import { redactSerializedError } from '../internal/errors.ts';
 import { projectRelativePath, type SourceLocation } from '../internal/source.ts';
 import type { SessionVideo } from './records.ts';
+import { processSecrets } from './secrecy.ts';
 import type { StepProgress, StepProgressFact, StepRecord, StepRecorder } from './steps.ts';
 
 /** What a session offers the attempt it joins. */
@@ -162,7 +163,8 @@ export function mirrorGuestSteps(steps: StepRecorder, actor: string, root: strin
     if (result.explanation !== undefined) result.explanation = redact(result.explanation);
     if (result.turns !== undefined) result.turns = result.turns.map((turn) => ({ ...turn, calls: turn.calls.map(redact), outcome: redact(turn.outcome) }));
     if (result.cache?.detail !== undefined) result.cache = { ...result.cache, detail: redact(result.cache.detail) };
-    if (result.cache?.detour !== undefined) result.cache = { ...result.cache, detour: settledDetour(result.cache.detour, { redact, redactCut: redact }) };
+    // A detour the session cut ends in part of a location: the process ledger reads a value the cut went through there.
+    if (result.cache?.detour !== undefined) result.cache = { ...result.cache, detour: settledDetour(result.cache.detour, { redact, redactCut: (text) => processSecrets.redactCut(redact(text)) }) };
     if (result.error !== undefined) {
       const { source: theirSource, ...error } = redactSerializedError(result.error, redact);
       const source = relocated(theirSource);
