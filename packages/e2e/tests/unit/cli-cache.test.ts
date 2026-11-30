@@ -97,8 +97,10 @@ describe('e2e cache ls', () => {
   it('strips terminal controls an entry\'s test and target carry from the table', async () => {
     await seed([{ keyHash: 'a'.repeat(64), trace: trace({ testId: 'tests/a.e2e.ts::x\u001b[2J', targetId: 'web\u0007', instructionDigest: 'd'.repeat(64) }, 1) }]);
     await invoke('cache', 'ls');
-    expect(written(stdoutSpy)).not.toContain('\u001b[2J');
-    expect(written(stdoutSpy)).not.toContain('\u0007');
+    // The raw output: `written` strips escape sequences itself.
+    const raw = String(stdoutSpy.mock.calls.map((call: readonly unknown[]) => String(call[0])).join(''));
+    expect(raw).not.toContain('\u001b[2J');
+    expect(raw).not.toContain('\u0007');
   });
 
   it('marks a recording the action cap cut short', async () => {
