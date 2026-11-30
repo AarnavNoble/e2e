@@ -76,7 +76,7 @@ describe('the steps of a session a test drives beside its own', () => {
         session.attachAgentDetails({
           explanation: `the screen showed ${value}`,
           turns: [{ index: 1, calls: [`type({"text":"${value}"})`], outcome: `typed ${value}` }],
-          cache: { mode: 'missed', replayedActions: 0, totalActions: 1, detail: `the screen read ${value}` },
+          cache: { mode: 'missed', replayedActions: 0, totalActions: 1, detail: `the screen read ${value}`, detour: `actions 1-2 left / for /records/${value} and came back with nothing typed, chosen, or set` },
         });
         throw new Error(`the screen read ${value}`);
       }),
@@ -87,7 +87,7 @@ describe('the steps of a session a test drives beside its own', () => {
       explanation: 'the screen showed <secret:otp>',
       error: { message: 'the screen read <secret:otp>' },
       turns: [{ calls: ['type({"text":"<secret:otp>"})'], outcome: 'typed <secret:otp>' }],
-      cache: { detail: 'the screen read <secret:otp>' },
+      cache: { detail: 'the screen read <secret:otp>', detour: 'actions 1-2 left / for /records/<secret:otp> and came back with nothing typed, chosen, or set' },
     });
     expect(test.all()[0]!.events[0]).toMatchObject({ detail: 'typed <secret:otp>', reasoning: 'I read <secret:otp>' });
   });

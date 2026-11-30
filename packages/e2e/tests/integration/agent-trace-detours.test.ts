@@ -13,10 +13,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { nodeIdFor } from '../helpers/fake-loop-model.ts';
-import { createProject, resultByTitle, runExisting, type FixtureProject, type RunOutcome } from '../helpers/run-project.ts';
+import { createProject, resultByTitle, runExisting, webTarget, type FixtureProject, type RunOutcome } from '../helpers/run-project.ts';
 import { readOnlyEntry, rewriteOnlyEntry, type ExecutorRecord } from '../helpers/trace-cache.ts';
 import { findNode } from '../helpers/executor-tree.ts';
 import type { StepExecutor, StepExecutorContext } from '@e2e-dev/core/lib/agent/executor';
+import type { E2EConfig } from '../../src/index.ts';
+
+// From dist, as the fixture's own `e2e` import loads them, so the hosted attempt shares the run's registry.
+const { resolveConfig } = (await import(new URL('../../dist/config/resolve-run.js', import.meta.url).href)) as typeof import('../../src/config/resolve-run.ts');
+const { openStandaloneAttempt } = (await import(new URL('../../dist/run/standalone-kinds.js', import.meta.url).href)) as typeof import('../../src/run/standalone-kinds.ts');
+const { selectStandaloneTest } = (await import(new URL('../../dist/run/standalone-test.js', import.meta.url).href)) as typeof import('../../src/run/standalone-test.ts');
 
 const DETOUR_SUITE = `import { test, expect } from 'e2e';
 
@@ -205,13 +211,13 @@ test('increments after a wrong turn', async ({ app, agent, screen }) => {
 `;
 
 /** Opens a record page whose path is the invite value, goes back, then taps Increment. */
-function inviteRecordExecutor(appUrl: string): StepExecutor {
+function inviteRecordExecutor(appUrl: string, invite = INVITE): StepExecutor {
   return {
     name: 'invite-record-executor',
     version: 'test',
     async runStep(context: StepExecutorContext) {
       await context.observe();
-      await context.actions.navigate(`${appUrl}/records/${INVITE}`);
+      await context.actions.navigate(`${appUrl}/records/${invite}`);
       await context.observe();
       await context.actions.back();
       const observation = await context.observe();
@@ -251,6 +257,35 @@ describe('trace cache: a detour through a page named by a secret a later step re
     expect(entry.payload.actions.map((action) => action.at)).toEqual(['/', '/records/<secret:invite>', '/']);
     const step = resultByTitle(outcome, 'increments after a wrong turn').attempts.at(-1)!.steps.find((s) => s.api === 'agent.act')!;
     expect(step.cache?.detour).toBe('actions 1-2 left / for /records/<secret:invite> and came back with nothing typed, chosen, or set');
+  }, 240_000);
+
+  it('masks the value in the step\'s detour when a hosted attempt runs the test, as e2e mcp runs one', async () => {
+    // Another value than the run's above: the process keeps every value it learned, and this one must be learned late.
+    const invite = 'Quokkaparadeground';
+    // Recorded here, not replayed from the run above.
+    rmSync(path.join(project.dir, '.e2e', 'cache'), { recursive: true, force: true });
+    const configPath = path.join(project.dir, 'e2e.config.ts');
+    const config = resolveConfig(
+      {
+        tests: 'tests/**/*.e2e.ts',
+        targets: [webTarget('web', app.url)],
+        agents: { default: { executor: inviteRecordExecutor(app.url, invite) } },
+        cache: 'read-write',
+        secrets: { invite: () => invite },
+      } as E2EConfig as never,
+      { projectRoot: project.dir, env: {}, configPath },
+    );
+    const target = config.targets[0]!;
+    const test = await selectStandaloneTest(config, target, 'tests/detour.e2e.ts', 'hosted-detour');
+    const attempt = await openStandaloneAttempt({ config, target, headed: false, env: {}, signal: new AbortController().signal, timeoutMs: 120_000, test, agent: test.pair.agent });
+    try {
+      const ran = await attempt.test!.run();
+      expect(ran.status, ran.error?.message).toBe('passed');
+      const step = ran.steps.find((candidate) => candidate.api === 'agent.act')!;
+      expect(step.cache?.detour).toBe('actions 1-2 left / for /records/<secret:invite> and came back with nothing typed, chosen, or set');
+    } finally {
+      await attempt.close();
+    }
   }, 240_000);
 });
 
