@@ -2,6 +2,7 @@
 
 import { Deadline } from '../internal/time.ts';
 import { leftRunning, pollReadSignal } from '../expect/poll-scope.ts';
+import type { StepRecorder } from './steps.ts';
 
 interface Phase {
   readonly signal: AbortSignal;
@@ -15,6 +16,21 @@ const ENDED: Phase = { signal: AbortSignal.abort(), deadline: new Deadline(0) };
  * whole milliseconds on another clock.
  */
 const TIMER_EARLY_MS = 1;
+
+/**
+ * What times a phase out, as the steps running in it see it. An engine call
+ * gets what is left of the phase as its budget, since that is how an engine
+ * that cannot be cancelled stops at the deadline, so a call still running
+ * then ends on a timer of its own, a moment before or after the phase's.
+ */
+export interface PhaseTimeout {
+  /**
+   * Times the phase out now when its deadline has arrived, and says whether
+   * it did. A step that just failed calls it: one that failed at the deadline
+   * lost to it, whichever timer fired first.
+   */
+  timeOutIfDue(): boolean;
+}
 
 /**
  * One attempt's fixture budget. Through `beforeEach` and the body it is the
@@ -32,8 +48,6 @@ const TIMER_EARLY_MS = 1;
 export class AttemptBudget {
   private current: Phase;
   private combined: { readonly reading: AbortSignal; readonly phase: AbortSignal; readonly signal: AbortSignal } | undefined;
-  /** The race timing the running phase out, while one is on. */
-  private timing: { due(): boolean } | undefined;
 
   constructor(signal: AbortSignal, deadline: Deadline) {
     this.current = { signal, deadline };
@@ -62,26 +76,6 @@ export class AttemptBudget {
 
   private get phase(): Phase {
     return leftRunning() ? ENDED : this.current;
-  }
-
-  /** Names the race that times the running phase out. Returns what ends that, once the race settled. */
-  timedBy(race: { due(): boolean }): () => void {
-    this.timing = race;
-    return () => {
-      if (this.timing === race) this.timing = undefined;
-    };
-  }
-
-  /**
-   * Whether the running phase's deadline has arrived, timing the phase out
-   * now when it has. For a step that just failed: its operations end at the
-   * phase's deadline too, on timers of their own, and one of those can fire
-   * ahead of the race's. The step then lost to the deadline, and the race
-   * says so instead of the step. False where no race times the phase, and
-   * for work a phase left running.
-   */
-  due(): boolean {
-    return !leftRunning() && this.timing?.due() === true;
   }
 
   /**
@@ -165,12 +159,15 @@ export class AttemptTimeout {
   private ended = false;
 
   /**
-   * `onMoved` hears what is left each time the clock runs again or `set`
-   * moves it while running: the runner's watchdog keeps the deadline too.
+   * `steps` records the steps the raced work runs, and is told of each
+   * race while it is on; undefined where the work records none. `onMoved`
+   * hears what is left each time the clock runs again or `set` moves it
+   * while running: the runner's watchdog keeps the deadline too.
    */
   constructor(
     readonly budget: AttemptBudget,
     timeoutMs: number,
+    private readonly steps: Pick<StepRecorder, 'timedBy'> | undefined,
     private readonly onMoved?: (remainingMs: number) => void,
   ) {
     this.current = timeoutMs;
@@ -251,6 +248,7 @@ export class AttemptTimeout {
     const timeOut = (): void => {
       if (timedOut || workSettled) return;
       timedOut = true;
+      stop();
       fail(onTimeout());
     };
     const check = (): void => {
@@ -260,14 +258,18 @@ export class AttemptTimeout {
       if (remaining > 0) handle = setTimeout(check, remaining);
       else timeOut();
     };
-    const due = (): boolean => {
-      if (workSettled || this.stoppedMs !== undefined || this.budget.clock.remaining() > TIMER_EARLY_MS) return false;
-      stop();
+    const timeOutIfDue = (): boolean => {
+      if (workSettled) return false;
+      // Asked from the failing step's own async context: one the phase left running is not the phase's.
+      if (leftRunning()) return false;
+      // A stopped clock times nothing out.
+      if (this.stoppedMs !== undefined) return false;
+      if (this.budget.clock.remaining() > TIMER_EARLY_MS) return false;
       timeOut();
       return true;
     };
     const timer = { stop, check };
-    const untimed = this.budget.timedBy({ due });
+    const untimed = this.steps?.timedBy({ timeOutIfDue });
     const settled = new Promise<T>((resolve, reject) => {
       fail = reject;
       work.then(
@@ -283,7 +285,7 @@ export class AttemptTimeout {
     });
     const end = (): void => {
       stop();
-      untimed();
+      untimed?.();
       this.ended = true;
       if (this.timer === timer) this.timer = undefined;
     };

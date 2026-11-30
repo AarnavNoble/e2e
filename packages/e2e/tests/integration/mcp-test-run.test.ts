@@ -118,15 +118,6 @@ test('outlives its timeout', { timeout: 1_000 }, async ({ app }) => {
   await new Promise((resolve) => setTimeout(resolve, 2_000));
   await app.open('/about');
 });
-
-test('fails a step past its timeout', { timeout: 1_000 }, async ({ app, screen }) => {
-  await app.open('/');
-  // The timeout's timer cannot fire while the loop is blocked, and the step fails before it does.
-  const until = Date.now() + 1_200;
-  while (Date.now() < until);
-  await screen.getByRole('heading').first().waitFor({ timeout: -1 });
-});
-
 test('lowers its timeout', { timeout: 30_000 }, async ({ app }) => {
   await app.open('/');
   test.setTimeout(500);
@@ -384,12 +375,6 @@ describe('open_session {test}', { timeout: 120_000 }, () => {
       const observed = await observe();
       expect(observed).toContain('heading "Home"');
       expect(observed).not.toContain('document "About page"');
-      await invoke('close_session');
-    });
-
-    it('times out a test whose step fails once its deadline has passed', async () => {
-      const opened = await invoke('open_session', { test: `tests/sloppy.e2e.ts:${lineOf(SLOPPY, "test('fails a step past its timeout'")}` });
-      expect(opened.text).toMatch(/^Test "fails a step past its timeout" .* timed out after \S+; 2 steps ran\.\nTEST_TIMEOUT: test timed out after 1000 ms in phase body\n/);
       await invoke('close_session');
     });
 

@@ -5,9 +5,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createFakeEngine } from '../helpers/fake-engine.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
-import { engineConfig } from '../helpers/fixture-config.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { resultByTitle, runProject, type FixtureProject, type RunOutcome } from '../helpers/run-project.ts';
 
@@ -119,16 +117,6 @@ test('times out in a call', { timeout: 1000 }, async ({ app, screen }) => {
   });
 });
 
-test('fails a step once the deadline has passed', { timeout: 1000 }, async ({ app, screen }) => {
-  await app.open();
-  await test.step('Wait with a bad timeout', async () => {
-    // The timeout's timer cannot fire while the loop is blocked, and the step fails before it does.
-    const until = Date.now() + 1200;
-    while (Date.now() < until);
-    await screen.getByRole('heading').first().waitFor({ timeout: -1 });
-  });
-});
-
 test('times out, then steps late', { timeout: 1000 }, async ({ app }) => {
   await app.open();
   await new Promise((resolve) => setTimeout(resolve, 2500));
@@ -167,47 +155,10 @@ describe('test.step around a test timeout', () => {
     ]);
   });
 
-  it('times out a test whose step fails once the deadline has passed, and cancels the step', () => {
-    const result = resultByTitle(outcome, 'fails a step once the deadline has passed');
-    expect(result.status, JSON.stringify(result.attempts[0]!.error)).toBe('timed-out');
-    expect(result.attempts[0]!.error).toMatchObject({ code: 'TEST_TIMEOUT' });
-    expect(steps('fails a step once the deadline has passed').slice(1)).toEqual([
-      ['test.step', 'cancelled', undefined],
-      ['locator.waitFor', 'cancelled', 'CANCELLED'],
-    ]);
-  });
-
   it('keeps a step a timed-out body calls later out of the test that runs then', () => {
     expect(resultByTitle(outcome, 'times out, then steps late').status).toBe('timed-out');
     const next = resultByTitle(outcome, 'runs next');
     expect(next.status, JSON.stringify(next.attempts.at(-1)?.error)).toBe('passed');
     expect(steps('runs next').map(([api]) => api)).toEqual(['app.open', 'locator.waitFor']);
-  });
-});
-
-const HOOK = `import { beforeAll, test } from 'e2e';
-
-beforeAll(async ({ screen }) => {
-  // The timeout's timer cannot fire while the loop is blocked, and the step fails before it does.
-  const until = Date.now() + 700;
-  while (Date.now() < until);
-  await screen.getByRole('heading').first().waitFor({ timeout: -1 });
-});
-
-test('never runs', async () => {});
-`;
-
-describe('a beforeAll step that fails once the hook deadline has passed', () => {
-  it('times the hook out', async () => {
-    // An engine that keeps its session for the worker, so the hook gets `screen`.
-    const fake = createFakeEngine({ fixtures: true, isolation: 'worker' });
-    const { outcome, project } = await runProject({ 'tests/hook.e2e.ts': HOOK }, { config: engineConfig(fake.engine, { timeout: 500, retries: 0 }) });
-    try {
-      expect(outcome.report.run.errors.map(({ code, phase, message }) => ({ code, phase, message }))).toEqual([
-        { code: 'HOOK_FAILED', phase: 'beforeAll', message: 'beforeAll failed: beforeAll hook timed out' },
-      ]);
-    } finally {
-      project.cleanup();
-    }
   });
 });

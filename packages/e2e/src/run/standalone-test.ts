@@ -281,7 +281,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
     } else {
       // The test's own timeout bounds its hooks and body; `test.setTimeout` changes it for this run.
       const bodyAbort = budget.enter(env.signal, pair.options.timeout);
-      const timeout = new AttemptTimeout(budget, pair.options.timeout);
+      const timeout = new AttemptTimeout(budget, pair.options.timeout, steps);
       // Planned and bound before the attempt is published: a fixture rule broken here leaves nothing to undo.
       const attemptFixtures = planAttemptFixtures(env.target, registered, {
         beforeEach: executor.realms.hooksFor(realm, registered, 'beforeEach'),
@@ -315,8 +315,6 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
       const leaveWorkerFixtures = attemptFixtures.enter();
       // The session's recorder is the test's while it runs, and the session's again after.
       const sessionOwner = steps.owner;
-      const sessionBudget = steps.budget;
-      steps.budget = budget;
       // Whatever happens below, the slot is free for the next test once the body is done.
       try {
         /** Set once the body's race settled: a body cut short that runs on is no longer the test's to report. */
@@ -394,7 +392,6 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
       } finally {
         steps.phase = undefined;
         steps.owner = sessionOwner;
-        steps.budget = sessionBudget;
         publication.abort();
         leaveWorkerFixtures();
       }
@@ -499,7 +496,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
           for (const hook of started.teardowns) {
             const hookAbort = budget.enter(env.signal, config.cleanupTimeout);
             try {
-              await runHook(hook.label, hook.run, config.cleanupTimeout, () => hookAbort.abort());
+              await runHook(hook.label, hook.run, new AttemptTimeout(budget, config.cleanupTimeout, steps), () => hookAbort.abort());
             } catch (cause) {
               errors.push(serialize(cause, 'afterEach'));
             }

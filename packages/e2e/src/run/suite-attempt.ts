@@ -147,7 +147,7 @@ export class SuiteAttempt implements SuiteHookSession {
     const hookAbort = attempt?.budget.enter(host.interruptSignal, timeoutMs) ?? new AbortController();
     // On the attempt's budget, so the device calls the code makes stop at the deadline `test.setTimeout` moved.
     const budget = attempt?.budget ?? new AttemptBudget(AbortSignal.any([host.interruptSignal, hookAbort.signal]), new Deadline(timeoutMs));
-    const timeout = new AttemptTimeout(budget, timeoutMs);
+    const timeout = new AttemptTimeout(budget, timeoutMs, attempt?.steps);
     const retryMessages: string[] = [];
     const hook: RunningSuiteHook = {
       name: running.name,
@@ -235,7 +235,6 @@ export class SuiteAttempt implements SuiteHookSession {
     const redact = (text: string): string => redactForSession(launched, config.allSecrets, text);
     const steps = new StepRecorder(attemptId, { maxEventsPerStep: config.limits.maxEventsPerStep, projectRoot: config.projectRoot, redact, retainSteps: 0 });
     const budget = new AttemptBudget(host.interruptSignal, new Deadline(config.timeout));
-    steps.budget = budget;
     const { fixtures } = createFixtures({
       config,
       target: host.target,
