@@ -628,6 +628,7 @@ describe('StreamRedactor', () => {
     it.each([
       ['a', 'b'],
       ['api key', 'clé<1>'],
+      ['line\nbreak', 'b'],
     ])('redacts any chunking of text with markers named %j and %j in it to what the whole text redacts to', (a, b) => {
       const registered = new SecretLedger([[a, '>Zab'], [b, 'zabcdefgh1']]);
       const parts = [`<secret:${a}>`, `<secret:${b}>`, '>Zab', 'zabcdefgh1', '>', '<', 'z', 'ab', ' ', '\n', '<secret:'];

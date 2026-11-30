@@ -41,7 +41,7 @@ interface Compiled {
   readonly maxFormLength: number;
   /** The longest marker of a known name; a marker cut short at that length or beyond cannot complete into one. */
   readonly maxMarkerLength: number;
-  /** Whether a value can match across a line break, holding one or inner whitespace one stands for: the one case an unfinished line cannot be cut from the line before it. */
+  /** Whether a value can match across a line break, holding one or inner whitespace one stands for, or a known marker holds one: the cases an unfinished line cannot be cut from the line before it. */
   readonly spansLines: boolean;
 }
 
@@ -148,7 +148,8 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
     markers,
     maxFormLength: Math.max(...patterns.map(({ maxLength }) => maxLength)),
     maxMarkerLength: Math.max(...markers.map((marker) => marker.length)),
-    spansLines: entries.some(([, value]) => value.includes('\n') || /\s/.test(value.trim())),
+    // A secret's name is not limited to name characters, so a known marker can hold a line break too.
+    spansLines: entries.some(([name, value]) => name.includes('\n') || value.includes('\n') || /\s/.test(value.trim())),
   };
 }
 
@@ -776,12 +777,12 @@ export class SecretLedger {
     if (pattern === undefined || knownMarkers === undefined) return text.length;
     const lineStart = spansLines ? 0 : text.lastIndexOf('\n') + 1;
     let cut = Math.max(lineStart, text.length - (maxFormLength - 1));
-    // An unfinished marker holds no line break, so the cut stays on the line that starts at `lineStart`.
+    // Without `spansLines` no known marker holds a line break, nor does an unfinished one, so the cut stays on the line that starts at `lineStart`.
     cut = unfinishedMarkerBefore(text, cut, lineStart, markers, maxMarkerLength);
     if (cut === 0 || cut === text.length) return cut;
     if (!spansLines && text.charCodeAt(cut - 1) === 0x0a) return cut;
     // The cut is never inside a known marker (the marker move sees to that), so it falls in one piece between them.
-    // Markers never overlap and hold no line break, so the ones from `lineStart` on are the ones `redact` cuts at.
+    // Markers never overlap, and without `spansLines` hold no line break, so the ones from `lineStart` on are the ones `redact` cuts at.
     let from = lineStart;
     let to = text.length;
     if (text.includes(MARKER_OPEN, lineStart)) {
