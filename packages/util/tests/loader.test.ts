@@ -30,6 +30,7 @@ describe('a checkout build that fails to load', () => {
     const error = thrown as NativeUtilUnavailableError;
     expect(error.notInstalled).toBe(false);
     expect((error.cause as Error).message).toContain('incompatible architecture');
-    expect(error.message).toContain('Cannot find module');
+    // A platform with no build has no platform package to try.
+    if (error.packageName !== undefined) expect(error.message).toContain('Cannot find module');
   });
 });
