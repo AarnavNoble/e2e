@@ -138,6 +138,9 @@ describe('routeLocation', () => {
     }
     // A URL parser percent-encodes the brackets and the name's own characters.
     expect(routeLocation('/%3Csecret:staging%20url%3ESampleCallbackWord')).toBe('<secret:staging url>');
+    // A name with an opening bracket is read to the first closing one.
+    expect(routeLocation('<secret:a<b>/callback?code=SyntheticCallbackValue')).toBe('<secret:a<b>');
+    expect(routeLocation('https://app.test/x<secret:a<b>SampleCallbackWord')).toBe('<secret:a<b>');
     // A marker the patterns cannot close still keeps the rest of a web address out.
     expect(routeLocation('/orders/<secret:<odd>SampleCallbackWord')).not.toContain('SampleCallbackWord');
   });

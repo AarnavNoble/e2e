@@ -267,8 +267,8 @@ const MARKER_OPEN = '<secret:';
  */
 const ENCODED_MARKER = /%3Csecret:([^<>]*?)%3E/gi;
 
-/** Every secret marker in a text, of any name the ledger writes. */
-const SECRET_MARKERS = /<secret:[^<>]*>/g;
+/** Every secret marker in a text, of any name the ledger writes, up to the first closing bracket. */
+const SECRET_MARKERS = /<secret:[^>]*>/g;
 
 /** A marker's name as the ledger wrote it, when a URL parser percent-encoded part of it. */
 function decodedName(name: string): string {
@@ -281,7 +281,7 @@ function decodedName(name: string): string {
 
 /** Whether a location is a web address: one with a web or hierarchical scheme, a path, or a marker standing for its origin. */
 function webAddress(location: string): boolean {
-  return /^\s*(?:https?|file):/i.test(location) || SCHEME_ORIGIN.test(location) || location.startsWith('/') || /^\s*<secret:[^<>]*>\S/.test(location);
+  return /^\s*(?:https?|file):/i.test(location) || SCHEME_ORIGIN.test(location) || location.startsWith('/') || /^\s*<secret:[^>]*>\S/.test(location);
 }
 
 /** `routeLocation` of a location that holds no secret marker. */
@@ -325,7 +325,7 @@ const FILE_ORIGIN = /^\s*file:(?:\/\/[^/?#\\]*)?/i;
 const SCHEME_ORIGIN = /^\s*[a-z][a-z\d+.-]*:\/\/[^/?#\\]*/i;
 
 /** A secret's marker standing for a whole origin, with the port the URL names if any, then the path, query, or fragment. */
-const MARKER_ORIGIN = /^\s*<secret:[^<>]*>(?::\d+)?(?=[/?#])/;
+const MARKER_ORIGIN = /^\s*<secret:[^>]*>(?::\d+)?(?=[/?#])/;
 
 /**
  * An address the route rule reads as opaque that is still a web address:
@@ -349,7 +349,7 @@ function unparsedParts(location: string): { readonly authority: string; readonly
 }
 
 /** A secret's marker as the ledger writes it (`internal/redact.ts`). */
-const SECRET_MARKER = /(<secret:[^<>]*>)/;
+const SECRET_MARKER = /(<secret:[^>]*>)/;
 
 /** A UTF-16 surrogate with no partner: a unicode pattern reads a pair as one code point. */
 const LONE_SURROGATE = /\p{Cs}/gu;
