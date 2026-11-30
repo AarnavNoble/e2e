@@ -351,8 +351,9 @@ the way a user would.
   test per verb in `tests-agent/control-inventory.e2e.ts`), and the scenarios
   added here to make the benchmark harder (Card Fields, Support Refund, Team
   Directory, and the bug-book Profile Settings and Audit Log). A new agentic
-  test without a committed recording is declared with `skip: UNRECORDED`
-  (`tests-agent/recordings.ts`) until a keyed run records it.
+  test no keyed run has passed yet is declared with `skip: UNRECORDED`
+  (`tests-agent/recordings.ts`) until one passes it and the recordings of its
+  `act` steps, when it has any, are committed.
 - `apps/mobile-benchmark` (`@e2e-dev/mobile-benchmark`, private) — an Expo
   app of hard mobile surfaces (merged or hidden accessibility trees, native
   alerts over modals, keyboard-covered submits, virtualized lists, a WebView,
