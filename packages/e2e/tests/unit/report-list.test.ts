@@ -832,6 +832,18 @@ describe('ListReporter', () => {
         plan([{ file: 'tests/a.e2e.ts', tests: 1 }]),
         finished(result({ status: 'passed', file: 'tests/a.e2e.ts', attempts: [attempt({ steps: [detoured, cacheStep('plain', 'saved')] })] })),
       ])).toBe('      Cache  2 missed · 1 detoured');
+      // A failed attempt's detour is not counted: the retry that passed took none.
+      expect(cacheRow([
+        plan([{ file: 'tests/a.e2e.ts', tests: 1 }]),
+        finished(result({
+          status: 'flaky',
+          file: 'tests/a.e2e.ts',
+          attempts: [
+            attempt({ status: 'failed', steps: [detoured] }),
+            attempt({ id: 'attempt-2', index: 1, steps: [cacheStep('plain', 'saved')] }),
+          ],
+        })),
+      ])).not.toContain('detoured');
     });
 
     it('counts not saved from the attempt that decided a passing result only', () => {
