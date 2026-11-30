@@ -391,7 +391,7 @@ Cache entries replay actions without a model and aren't signed.
 | Validation | Every entry is validated before use. In the built-in file store it must also match the digest its lock entry holds; a custom `cache.store` has no lock file to check against. An invalid entry is never replayed. |
 | File name | Named for the test (`<test>.yml`, beside a generated `<test>.lock.json`). A file larger than 1 MiB is refused. |
 | Key | Holds the agent's context only as a hash of its redacted text. |
-| Contents | Actions, the end checks, a redacted summary, and the step's instruction and params with registered secret values redacted. Replay runs only the actions. Other typed values are stored verbatim. |
+| Contents | Actions, the end checks, a redacted summary, and the step's instruction and params with registered secret values redacted. Replay runs only the actions, then verifies the end checks. Other typed values are stored verbatim. |
 | Secret fills | Store a name and authorize the fill again on replay. |
 | Agent | An entry recorded by one agent never replays for another. |
 | Start screen | An entry that doesn't start with a navigation replays only on the route where it was recorded: the same path and query, with generated ids ignored. A route on the app's own origin matches on any deployment that shares `app.identity`. A route on another origin keeps that origin. See [Caching](/cache). |
