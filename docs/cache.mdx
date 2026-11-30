@@ -254,7 +254,8 @@ Each entry is a JSON file under `.e2e/cache/` containing the recorded
 actions, target descriptions, typed text, a short summary, and the
 expected end-state checks. When the engine reports where each action ran,
 it also holds the screen each action ran on and the detours the recording
-run found; an entry an earlier version recorded has neither. Recordings
+run found, unless the entry would then exceed the store's size limit, which
+writes it without them. An entry an earlier version recorded has neither. Recordings
 never store prompts, transcripts, screenshots, DOM trees, or the values of
 configured secrets (secret fills store only the secret's name).
 
