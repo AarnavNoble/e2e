@@ -82,7 +82,7 @@ export interface ProjectionOptions {
   readonly idOf: (backendNodeId: number) => string;
   /** The root's id, stable for the surface. */
   readonly rootId: string;
-  /** The document's URL, which a relative link resolves against. */
+  /** What a relative link resolves against: the document's <base href>, else its URL. */
   readonly baseUrl?: string;
   /** The document's title, the root's name. */
   readonly title?: string;
