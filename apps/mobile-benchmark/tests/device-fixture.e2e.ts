@@ -128,6 +128,47 @@ test.describe('device fixture', () => {
     await expect(screen.getByTestId('inventory-header')).toBeHidden();
   });
 
+  // `app.open` with `relaunch` stops the running app and launches the app from
+  // the link, placing Login Form directly over the home list. Opening the link
+  // in the running app would stack Login Form over Control Inventory instead,
+  // so going back reveals which happened.
+  test('app.open with relaunch launches the app from the link whether running or stopped', async ({ app, device, platform, screen }) => {
+    // FIXME: the iOS simulator sometimes asks 'Open in "e2e Benchmark"?' before
+    // Login Form appears. Because the app is not running yet, the prompt is
+    // outside its tree and `screen` cannot tap it. `device.alert` can, but it
+    // fails when no prompt is visible, so this poll retries it on each pass
+    // until Login Form appears.
+    const expectLoginForm = () =>
+      expect
+        .poll(async () => {
+          if (await screen.getByTestId('email-input').isVisible()) {
+            return true;
+          }
+
+          if (platform === 'ios') {
+            await device.alert('accept').catch((error: unknown) => {
+              if (!(error instanceof Error && /alert not found|no alert/i.test(error.message))) {
+                throw error;
+              }
+            });
+          }
+
+          return false;
+        }, { timeout: 15_000 })
+        .toBe(true);
+
+    await app.open('/login-form', { relaunch: true });
+    await expectLoginForm();
+
+    await app.back();
+    await expect(screen.getByLabel('Control Inventory. ', { exact: false })).toBeVisible();
+    await expect(screen.getByTestId('inventory-header')).toBeHidden();
+
+    await device.closeApp();
+    await app.open('/login-form', { relaunch: true });
+    await expectLoginForm();
+  });
+
   test('isAppInstalled finds the app under test and no app that is absent', async ({ device }) => {
     expect(await device.isAppInstalled()).toBe(true);
     expect(await device.isAppInstalled(APP_ID)).toBe(true);

@@ -22,7 +22,7 @@ import { AgentDeviceSurface } from '../../src/surface.ts';
 import { swipeWithin } from '../../src/support.ts';
 import { tvTools } from '../../src/tools.ts';
 import { ANDROID_APP_PACKAGE, ANDROID_ID_SNAPSHOT, createFakeClient, SETTINGS_NODES, SETTINGS_SNAPSHOT, type FakeClient } from '../helpers/fake-client.ts';
-import { boot, harness, poolVariableIn, PROJECT_ROOT, type Harness } from '../helpers/harness.ts';
+import { boot, harness, poolVariableIn, PROJECT_ROOT, type Harness, type HarnessOptions } from '../helpers/harness.ts';
 import { ignoreTrace, noSecrets } from '../helpers/secrets.ts';
 
 // The harness's project root, `/project`, is not on disk: a build under it
@@ -3487,6 +3487,68 @@ describe('device fixture', () => {
       ['apps.open', { platform: 'ios', app: 'Settings', url: 'e2e-benchmark://orders/42' }],
     ]);
     await expect(h.engine.session!.openLink!('javascript:alert(1)', operation())).rejects.toMatchObject({ code: 'POLICY_DENIED' });
+  });
+
+  it('relaunches the pinned app from a link on an iOS simulator, after setting its permissions', async () => {
+    const h = harness({ bundleId: 'dev.e2e.benchmark', permissions: { camera: 'grant' } });
+
+    expect(h.engine.linkRelaunch).toBe(true);
+
+    h.fake.respond('devices.boot', () => ({ kind: 'simulator' }));
+    await openAttempt(h);
+
+    const before = h.fake.calls.length;
+
+    await h.engine.session!.openLink!('e2e-benchmark://orders/42', operation(), { relaunch: true });
+
+    expect(h.fake.calls.slice(before).map((call) => call.method)).toEqual(['settings.update', 'apps.open']);
+    expect(h.fake.lastArgs('apps.open')).toMatchObject({ url: 'e2e-benchmark://orders/42', relaunch: true });
+  });
+
+  it.each<[string, HarnessOptions, string, string[]]>([
+    ['a physical iPhone', { bundleId: 'dev.e2e.benchmark', launchArguments: ['-e2e', 'YES'] }, 'device', ['-e2e', 'YES']],
+    ['an Android emulator', { platform: 'android', bundleId: 'dev.e2e.benchmark', launchArgumentValues: { e2e: true } }, 'emulator', ['--ez', 'e2e', 'true']],
+  ])('relaunches the pinned app from an https link with launch arguments on %s', async (_case, options, kind, launchArgs) => {
+    const h = harness(options);
+
+    h.fake.respond('devices.boot', () => ({ kind }));
+    await openAttempt(h);
+    await h.engine.session!.openLink!('https://shop.example.com/orders/42', operation(), { relaunch: true });
+
+    expect(h.fake.lastArgs('apps.open')).toMatchObject({ url: 'https://shop.example.com/orders/42', relaunch: true, launchArgs });
+  });
+
+  it.each([
+    ['an https link on an iOS simulator', { bundleId: 'dev.e2e.benchmark' }, 'https://shop.example.com/orders/42'],
+    ['launch arguments on an iOS simulator', { bundleId: 'dev.e2e.benchmark', launchArguments: ['-e2e', 'YES'] }, 'e2e-benchmark://orders/42'],
+    ['no pinned app', {}, 'e2e-benchmark://orders/42'],
+  ] as const)('refuses to relaunch from a link with %s, before any device command', async (_case, options, link) => {
+    const h = harness(options, 'bundleId' in options);
+
+    h.fake.respond('devices.boot', () => ({ kind: 'simulator' }));
+    await openAttempt(h);
+
+    const before = h.fake.calls.length;
+
+    await expect(h.engine.session!.openLink!(link, operation(), { relaunch: true })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+    expect(h.fake.calls.slice(before)).toEqual([]);
+  });
+
+  it('explains what to do when a physical iPhone cannot relaunch the app from a link', async () => {
+    const h = harness({ bundleId: 'dev.e2e.benchmark' });
+
+    h.fake.respond('devices.boot', () => ({ kind: 'device' }));
+    await openAttempt(h);
+
+    h.fake.respond('apps.open', () => {
+      throw new AppError('UNSUPPORTED_OPERATION', 'XCTest-backed physical iOS devices do not support deep links or launch arguments during open.', { backend: 'xctest' });
+    });
+
+    await expect(h.engine.session!.openLink!('e2e-benchmark://orders/42', operation(), { relaunch: true })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CAPABILITY',
+      message: expect.stringContaining('xcrun devicectl list devices'),
+      cause: { code: 'UNSUPPORTED_CAPABILITY' },
+    });
   });
 
   it('lets Android route a link without an app, and needs one on iOS, where an unbound open leaves no session', async () => {

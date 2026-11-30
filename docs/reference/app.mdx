@@ -70,13 +70,24 @@ A path opens as a link in the app when the target declares
 without it. With a link base, an absolute link opens as given, custom app
 schemes included.
 
+With `relaunch: true`, `open` starts the app fresh. On the web, it closes
+the app's pages, keeps persisted state like [`restart`](#restart), and opens
+the URL on a new page without loading the base URL first. On a device with
+`app.linkBase`, it stops the app if it is running and launches the app from
+the link.
+
+```ts
+await app.open('/orders/42', { relaunch: true }); // default: false
+```
+
 | Throws | When |
 | --- | --- |
 | `APP_URL_REQUIRED` | A path, on a target that declares no `app.url` (or, on a device, no `app.linkBase`). |
 | `POLICY_DENIED` | A URL whose scheme is not `http:` or `https:`. `about:blank` is allowed. On a target whose [`app.url` is a file](/reference/config#a-file-as-the-app), a `file:` URL outside that file's directory, or of a directory. On a device with `app.linkBase`, a link whose scheme is `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, or `filesystem:`. |
 | `APP_UNREACHABLE` | The app URL could not be reached. |
 | `ACTION_FAILED` | The operation failed or timed out. |
-| `UNSUPPORTED_CAPABILITY` | No `session.open` on a target with a URL, or no `session.restart` on one without. On a device with no `app.bundleId`, also the target's build not installed yet ([mobile](/reference/mobile#the-app-under-test)). |
+| `INVALID_ARGUMENT` | `options` is not a plain object, contains a key other than `relaunch`, or sets `relaunch` to a non-boolean value. |
+| `UNSUPPORTED_CAPABILITY` | No `session.open` on a target with a URL, or no `session.restart` on one without. With `relaunch`, no `session.restart` on a target with a URL, no `linkRelaunch` on a device with `app.linkBase`, or a device target that cannot launch the app from a link. On a device with no `app.bundleId`, also the target's build not installed yet ([mobile](/reference/mobile#the-app-under-test)). |
 
 ### `restart`
 
@@ -211,13 +222,17 @@ if ('path' in video) console.log(video.path);
 ```ts
 export interface App {
   readonly baseUrl: string | undefined;
-  open(path?: string): Promise<void>;
+  open(path?: string, options?: AppOpenOptions): Promise<void>;
   restart(): Promise<void>;
   clearState(): Promise<void>;
   back(): Promise<void>;
   screenshot(label?: string): Promise<string>;
   startRecording(options?: RecordingOptions): Promise<void>;
   stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
+}
+
+export interface AppOpenOptions {
+  readonly relaunch?: boolean;
 }
 
 export interface RecordingOptions {

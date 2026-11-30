@@ -377,6 +377,12 @@ export interface VideoLink {
   readonly startedAt: string;
 }
 
+/** Options for `EngineSession.openLink`. */
+export interface OpenLinkOptions {
+  /** When `true`, stop the pinned app if it's running, then launch it from the link. */
+  readonly relaunch?: boolean;
+}
+
 /**
  * Steering hooks behind the universal `app` fixture and the agent's
  * `navigate` verb. The app itself is the target's `app`, handed over as data;
@@ -402,7 +408,7 @@ export interface EngineSession {
    * here with the link joined and its scheme checked. A device engine's hook;
    * a target whose engine lacks it cannot declare `linkBase`.
    */
-  openLink?(url: string, context: OperationContext): Promise<void>;
+  openLink?(url: string, context: OperationContext, options?: OpenLinkOptions): Promise<void>;
   /** Navigates back once in the surface's history. */
   back?(context: OperationContext): Promise<void>;
   /** Sets the viewport to `size` in CSS pixels, for this page and every page the attempt opens after it. */
@@ -830,6 +836,13 @@ export interface Engine {
    * that predates the field never drops one silently.
    */
   readonly tapModifiers?: boolean;
+  /**
+   * `session.openLink` handles `{ relaunch: true }` by stopping the pinned app
+   * and launching the app from the link. Without it, the harness refuses to
+   * launch the app from a link so an engine that predates this field never
+   * opens the link in the running app.
+   */
+  readonly linkRelaunch?: boolean;
   /**
    * `prepare` binds the target to the device `EnginePrepareInfo.device`
    * names, for `e2e run --device`, over the device the engine was configured

@@ -40,6 +40,7 @@ export function buildEngine<Platform extends MobilePlatform>(surface: AgentDevic
     // `app.permissions: 'all'` is one agent-device `all` grant; see AgentDeviceSurface.presetPermissions.
     grantsAllPermissions: true,
     launchArgumentValues: true,
+    linkRelaunch: true,
     prepare: (info) => surface.pool.prepare(info),
     finish: (info) => surface.pool.finish(info),
     doctor: (info) => surface.doctor(info),
@@ -69,9 +70,11 @@ export function buildEngine<Platform extends MobilePlatform>(surface: AgentDevic
       back: (operation) => surface.back(operation, surface.inputBudget('back', operation)),
       restart: (operation) => surface.restart(operation),
       reset: (operation) => surface.reset(operation),
-      // `app.open(path)` on a target with `app.linkBase`: the link opens in the pinned app, as `device.openLink` would.
-      openLink: async (url, operation) =>
-        await surface.openLink(linkTarget(url), undefined, operation.signal, surface.inputBudget('open link', operation)),
+      // `app.open(path)` on a target with `app.linkBase`: the link opens in the pinned app, as `device.openLink` would, or in a fresh launch of it with `relaunch`.
+      openLink: async (url, operation, options) =>
+        options?.relaunch === true
+          ? await surface.relaunchLink(linkTarget(url), operation.signal, surface.inputBudget('open link', operation))
+          : await surface.openLink(linkTarget(url), undefined, operation.signal, surface.inputBudget('open link', operation)),
     },
     artifacts: {
       screenshot: (label, operation) => surface.screenshot(label, operation, surface.inputBudget('screenshot', operation)),

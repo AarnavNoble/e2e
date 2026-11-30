@@ -265,6 +265,9 @@ export default {
 - `app.open(path)` opens the path as a link in the app when the target
   declares [`app.linkBase`](/reference/config#linkbase); without it, `app.open`
   takes no path and a link goes through [`device.openLink`](#openlink).
+- `app.open(path, { relaunch: true })` stops the app if it is running, then
+  launches it from the link. The table below lists the targets that cannot
+  launch the app from a link.
 - `app.appPath` is the build the suite runs against. The engine installs
   nothing on its own: [`device.installApp()`](#installapp) installs it where
   the suite says so. A device provider installs it on the device it leases.
@@ -276,13 +279,14 @@ export default {
 | Throws | When |
 | --- | --- |
 | `INVALID_CONFIG` | At config load: no `app.bundleId` and no `app.appPath`; an `app.url` (not supported yet); a link in `bundleId` (a test opens one with `device.openLink`); an unknown permission name; an Apple launch argument such as `AppleLocale`, or a list item `am start` cannot carry, in an object on an Android target. |
-| `UNSUPPORTED_CAPABILITY` | `app.open()`, `app.restart()`, or `app.clearState()` on a target with no `app.bundleId` before its build is installed. |
+| `UNSUPPORTED_CAPABILITY` | `app.open()`, `app.open(path, { relaunch: true })`, `app.restart()`, or `app.clearState()` on a target with no `app.bundleId` before its build is installed. `app.open(path, { relaunch: true })` on a device from a provider, on an iOS simulator with an `http(s)` link or launch arguments in `app.launchArguments`, or on a physical iOS device that `xcrun devicectl list devices` does not list. On that physical iOS device, the call stops the app before failing, so the app stays closed. |
 
 #### Launch arguments and permissions
 
 `app.launchArguments` and `app.permissions` ride every fresh launch of the
-pinned app: `app.open()`, `app.restart()`, and `app.clearState()`, which
-resets the permissions with the data.
+pinned app: `app.open()`, `app.open(path, { relaunch: true })`,
+`app.restart()`, and `app.clearState()`, which resets the permissions with
+the data.
 
 ```ts title="e2e.config.ts"
 export default {
@@ -398,6 +402,7 @@ timeout; the next attempt waits for them to finish.
 | `locate` | Every `screen` query. Text and label queries answer with the innermost match. On Android a test id query, a string or a RegExp, also matches a resource id without its `<package>:id/` prefix, for any package but the framework's `android`, when nothing on the screen matches the full id. `screen.locator('id=…')` is agent-device's selector and takes the full id. |
 | `validateApp` | Requires `app.bundleId` or `app.appPath` and refuses `app.url` for now, with a note on reaching this machine from the platform's device. |
 | `session` | `back`, `restart`, `reset`, and `openLink`, behind `app.open(path)` on a target with `app.linkBase`. No `open`: `app.open()` with no path is served with `restart`, the fresh launch of the pinned app; the agent's `navigate` verb is unavailable, and `device.openLink(url)` opens a deep link or web link. |
+| `linkRelaunch` | Declared. `app.open(path, { relaunch: true })` calls `openLink` with `{ relaunch: true }`, which stops the pinned app if it is running and launches the app from the link. [The app under test](#the-app-under-test) lists the targets that cannot launch the app from a link. |
 | `artifacts` | Redacted screenshots under `screenshots/NNN-<label>.png`; a screenshot that cannot be redacted fails instead of being written. Video, when the attempt's [video mode](/reference/config#video) records, as `video/video.mp4`, or a device provider's own recording. |
 | `location` | `<bundle id> / <screen title>`, the replay cache's anchor. The title is the navigation bar's on iOS and the toolbar's on Android. |
 | `state` | Not declared. `test.setup` and `session:` are unavailable. |
@@ -1042,6 +1047,12 @@ alert(action: 'accept' | 'dismiss'): Promise<void>;
 ```ts
 await device.alert('accept');
 ```
+
+- On an iOS simulator, launching a stopped app from a link, as
+  `app.open(path, { relaunch: true })` does, can show an "Open in ...?"
+  prompt first. This system prompt sits outside the app's tree, so `screen`
+  cannot tap it. Accept it with `device.alert('accept')`.
+- `alert` fails when no alert is showing.
 
 #### `dismissKeyboard`
 

@@ -6,6 +6,7 @@
     "engine/viewportIntersection"
   ],
   "fileApps": "yes",
+  "linkRelaunch": true,
   "actions": [
     "scrollTo",
     "scrollToEdge"

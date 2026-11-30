@@ -265,6 +265,21 @@ await device.openLink('myapp://orders/42');
 await expect(screen.getByText('Order #42')).toBeVisible();
 ```
 
+`device.openLink` sends the link to the app without restarting it. To launch
+the app from the link instead, whether it is running or not, set
+[`app.linkBase`](/reference/config#linkbase) on the target and call
+`app.open` with `relaunch: true`:
+
+```ts
+await app.open('/orders/42', { relaunch: true });
+```
+
+Some targets cannot launch the app from a link. See
+[the app under test](/reference/mobile#the-app-under-test).
+
+The iOS simulator can ask to open the link in the app first. See
+[`device.alert`](/reference/mobile#alert).
+
 `device.setNetwork('offline')` and `device.setAirplaneMode(true)` only work
 on Android. Because iOS simulators share the host Mac's network, calling
 them on iOS throws an unsupported capability error. Calling
@@ -606,8 +621,8 @@ with agent-device's message.
   `app` option so agent-device knows which app to remove.
 - agent-device drives an older iPhone without CoreDevice when
   `xcrun devicectl list devices` doesn't list it. Taps, typing, and the
-  screen work. Installs, `--video`, `device.openLink`, and
-  `app.launchArguments` fail. Install the build from Xcode and pin
+  screen work. Installs, `--video`, `device.openLink`,
+  `app.open(path, { relaunch: true })`, and `app.launchArguments` fail. Install the build from Xcode and pin
   `app.bundleId`.
 - On an Android phone, `device.setLocation` is emulator-only.
   `device.setBiometrics('fingerprint', ...)` works only where the phone

@@ -310,6 +310,7 @@ export interface EngineManifest {
   readonly actions?: readonly LocatorActionKind[];
   readonly pointerActions?: readonly PointerActionKind[];
   readonly tapModifiers?: boolean;
+  readonly linkRelaunch?: boolean;
   readonly selectsDevice?: boolean;
   readonly grantsAllPermissions?: boolean;
   readonly launchArgumentValues?: boolean;
@@ -323,6 +324,7 @@ export interface EngineManifest {
 | `methods` | The engine methods the server answers. One left out is a capability the engine lacks. |
 | `actions` | Required with `engine/perform`. |
 | `pointerActions` | Required with `engine/performAt`. |
+| `linkRelaunch` | `true` requires `session/openLink`. |
 | `selectsDevice` | Requires `lifecycle/prepare`. |
 | `isolation` | Left out for `'attempt'`. |
 
@@ -352,7 +354,7 @@ params are the member's arguments by name, with every `OperationContext` as
 | `artifacts/startVideo` | `{ operation }` | `null` |
 | `artifacts/stopVideo` | `{ operation }` | `VideoSegment[]` |
 | `session/open` | `{ url, operation }` | `null` |
-| `session/openLink` | `{ url, operation }` | `null` |
+| `session/openLink` | `{ url, operation, options? }` | `null` |
 | `session/back`, `session/restart`, `session/reset` | `{ operation }` | `null` |
 | `session/resize` | `{ size: { width, height }, operation }` | `null` |
 | `session/switchTab` | `{ index, operation }` | `null` |

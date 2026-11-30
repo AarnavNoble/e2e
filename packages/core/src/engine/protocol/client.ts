@@ -242,6 +242,8 @@ class EngineClient {
         actions: manifest.actions,
         pointerActions: manifest.pointerActions,
         tapModifiers: manifest.tapModifiers,
+        // The flag describes the server's openLink, not a local one.
+        linkRelaunch: this.#options.session?.openLink === undefined ? manifest.linkRelaunch : undefined,
         selectsDevice: manifest.selectsDevice,
         grantsAllPermissions: manifest.grantsAllPermissions,
         launchArgumentValues: manifest.launchArgumentValues,

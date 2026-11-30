@@ -213,6 +213,26 @@ test('routes are attempt-scoped: registered before the first page, kept across r
   await expect(screen.getByRole('status', { name: 'Flags' })).toHaveText('beta on');
 });
 
+test('app.open with relaunch opens the path on a new page, clearing sessionStorage and keeping localStorage', async ({ app, browser, screen }) => {
+  await app.open();
+
+  await browser.evaluate(() => {
+    sessionStorage.setItem('page', 'first');
+    localStorage.setItem('stored', 'kept');
+  });
+
+  await app.open('/records/42');
+  expect(await browser.evaluate(() => sessionStorage.getItem('page'))).toBe('first');
+
+  await app.open('/records/43', { relaunch: true });
+  await expect(screen.getByRole('heading', { name: 'Record 43' })).toBeVisible();
+
+  expect(await browser.evaluate(() => ({
+    page: sessionStorage.getItem('page'),
+    stored: localStorage.getItem('stored'),
+  }))).toEqual({ page: null, stored: 'kept' });
+});
+
 test('evaluate keeps a nested named binding the loader compiled', async ({ app, browser }) => {
   await app.open();
   // A nested named binding survives serialization whatever the loader
@@ -596,6 +616,7 @@ describe('web platform integration', () => {
     'a textarea value compares raw',
     'toHaveAttribute reads the value attribute of plain fields',
     'routes are attempt-scoped: registered before the first page, kept across restart and clearState',
+    'app.open with relaunch opens the path on a new page, clearing sessionStorage and keeping localStorage',
     'reads under an absent frame answer with no match',
     'a nested absent frame counts as zero matches at once',
     'absence matchers and waits under an absent frame pass at once',

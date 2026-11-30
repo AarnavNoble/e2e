@@ -365,8 +365,11 @@ values the config's services yield (topic `setup`); `browser` from
 `@e2e-dev/web`, `device` from `@e2e-dev/mobile`, `desktop` from
 `@e2e-dev/desktop`, `electron` from `@e2e-dev/electron`; `session` only in `test.setup`. `app` opens the app
 (`open(path?)`, `back()`, `restart()`, `clearState()`), takes screenshots,
-and records video. Full reference: docs/fixtures.mdx, docs/reference/app.mdx,
-docs/reference/request.mdx.
+and records video. `open(path, { relaunch: true })` opens the path in a
+freshly launched app: it opens a new page on the web, or launches the app
+from the link on a device with `app.linkBase`, though some devices refuse
+it (see `docs/reference/mobile.mdx` for which). Full reference:
+docs/fixtures.mdx, docs/reference/app.mdx, docs/reference/request.mdx.
 
 ## Locators
 

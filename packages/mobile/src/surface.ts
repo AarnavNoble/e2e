@@ -51,7 +51,7 @@ import {
   readPngSize,
   TestError,
 } from '@e2e-dev/core/engine';
-import { isAppNotRunning, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
+import { isAppNotRunning, isSnapshotPresentationFailure, isUnreadableCapture, isXctestRefusal, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { launchArgumentList, launchArgumentsForOpen } from './launch-arguments.ts';
@@ -115,6 +115,9 @@ export interface InstalledApp {
 
 /** Why nothing is pinned with `appPath` alone: the install is the suite's. */
 const UNINSTALLED_BUILD = "the build the target's `app.appPath` names installed first with `device.installApp()`";
+
+const XCTEST_RELAUNCH =
+  "`app.open(path, { relaunch: true })` cannot launch the app from a link on this iOS device. The app stopped and stays closed. Run on an iOS device that `xcrun devicectl list devices` lists.";
 
 /** How `device.openApp` launches an app. */
 export interface OpenAppOptions {
@@ -500,6 +503,7 @@ export interface BoundDevice {
   readonly session: string;
   readonly deviceId: string;
   readonly deviceName: string;
+  readonly iosSimulator: boolean;
 }
 
 export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform> {
@@ -691,7 +695,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         ? undefined
         : { provider, lease, runId: info.runId, targetName: info.targetName, env: info.env };
     const booted = await this.command('boot', (client) => client.devices.boot(bootRequest(this.selection())), info.signal);
-    this.bound = { session, deviceId: booted.id, deviceName: booted.device };
+    this.bound = { session, deviceId: booted.id, deviceName: booted.device, iosSimulator: booted.kind === 'simulator' };
     // Nothing is installed here: a device provider that installed the build
     // from `appPath` says so on the binding, and otherwise the suite installs
     // it where it wants to, with `device.installApp()`.
@@ -1001,6 +1005,71 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       signal,
     );
     this.launched(result.appBundleId ?? (target === undefined ? undefined : (result.appName ?? target)));
+  }
+
+  /**
+   * Stops the pinned app and launches the app from the link for `app.open(path,
+   * { relaunch: true })`. It refuses a device from a provider because a
+   * provider's driver can open the link in the running app instead (Revyl's
+   * driver launches the app and then sends `open_url`). On an iOS simulator,
+   * it refuses an http(s) link or launch arguments because agent-device
+   * launches the app first and then opens the link with `simctl openurl`.
+   */
+  async relaunchLink(url: URL, signal: AbortSignal, input: InputBudget): Promise<void> {
+    if (this.device?.leaseId !== undefined) {
+      throw unsupported("`app.open(path, { relaunch: true })` cannot launch the app from a link on a device from a provider. Call `app.open()` and then `device.openLink(url)` instead.");
+    }
+
+    const app = this.pinnedApp;
+
+    if (app === undefined) {
+      throw unsupported(`launching the app from a link needs the target's \`app.bundleId\`, or ${UNINSTALLED_BUILD}`);
+    }
+
+    const { iosSimulator } = this.boundDevice;
+
+    if (iosSimulator && (url.protocol === 'http:' || url.protocol === 'https:')) {
+      throw unsupported("`app.open(path, { relaunch: true })` cannot launch the app from an `http(s)` link on an iOS simulator. Set `app.linkBase` to the app's custom scheme, pass an absolute custom-scheme link, or call `device.openLink(url)` to open the `http(s)` link in the running app.");
+    }
+
+    const launchArgs = launchArgumentList(this.options.platform, this.app.launchArgumentValues ?? this.app.launchArguments);
+
+    if (iosSimulator && launchArgs !== undefined) {
+      throw unsupported("`app.open(path, { relaunch: true })` cannot launch the app from a link with `app.launchArguments` on an iOS simulator. Remove `app.launchArguments` from the target, or call `app.open()` and then `device.openLink(url)`.");
+    }
+
+    const permissions = configuredPermissions(this.app);
+
+    if (permissions !== undefined) {
+      await this.presetPermissions(app, permissions, signal);
+    }
+
+    const result = await this.command(
+      'app.open',
+      (client) =>
+        input.send(() =>
+          client.apps.open({
+            ...this.selection(),
+            app,
+            url: url.href,
+            relaunch: true,
+            ...(launchArgs === undefined ? {} : { launchArgs: [...launchArgs] }),
+          }),
+        ),
+      signal,
+    ).catch((error: unknown) => {
+      // FIXME: agent-device does not tell the engine which backend drives a
+      // physical iOS device before the call, so the engine cannot refuse XCTest
+      // up front. Instead, it rewrites the error after agent-device stops the
+      // app to note that the app stays closed and explain what to do.
+      if (isXctestRefusal(error)) {
+        throw new EngineError('UNSUPPORTED_CAPABILITY', XCTEST_RELAUNCH, { retryable: false, cause: error });
+      }
+
+      throw error;
+    });
+
+    this.launched(result.appBundleId ?? result.appName ?? app);
   }
 
   /**

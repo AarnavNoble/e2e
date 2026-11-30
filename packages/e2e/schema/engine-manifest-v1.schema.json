@@ -121,6 +121,10 @@
     "tapModifiers": {
       "type": "boolean"
     },
+    "linkRelaunch": {
+      "description": "true if session/openLink handles { relaunch: true } by stopping the pinned app and launching the app from the link.",
+      "type": "boolean"
+    },
     "selectsDevice": {
       "description": "prepare binds the device e2e run --device names.",
       "type": "boolean"
@@ -412,6 +416,27 @@
           "methods": {
             "contains": {
               "const": "artifacts/screenshot"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "linkRelaunch": {
+            "const": true
+          }
+        },
+        "required": [
+          "linkRelaunch"
+        ]
+      },
+      "then": {
+        "properties": {
+          "methods": {
+            "contains": {
+              "const": "session/openLink"
             }
           }
         }
