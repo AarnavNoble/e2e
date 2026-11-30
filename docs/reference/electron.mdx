@@ -640,8 +640,8 @@ await electron.mouse.up();
   pointer is. A held button applies across windows until `up` sends its
   release event to the active window, or until every window where it went
   down closes or crashes. An `up` whose window closes before its event is
-  sent still releases. One mouse serves every window: a tap, or another
-  action that clicks releases the button it presses when
+  sent still releases. One mouse serves every window: a tap, a long press,
+  a drag, or another action that clicks releases the button it presses when
   that button is held, in whichever window.
 - `button` is `'left'`, `'right'`, or `'middle'`. Default: `'left'`.
 - [`ElectronMouse`](#types) has the declaration.

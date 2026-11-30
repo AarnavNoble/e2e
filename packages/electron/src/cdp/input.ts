@@ -299,15 +299,18 @@ export class Mouse {
     }
   }
 
-  /** Releases a button where the pointer is; a shared release commits before its event is sent. */
+  /**
+   * Releases a button where the pointer is. The release commits before its
+   * event is sent, and a gesture's own (`local`) release also releases the
+   * button the test holds, as a tap does: one mouse serves every window.
+   */
   async up(button: MouseButton = 'left', clickCount = 1, options?: { readonly local?: boolean }): Promise<void> {
     if (options?.local === true) {
       this.localButtons.delete(button);
       this.localLastButton = 'none';
-    } else {
-      this.shared.buttons.delete(button);
-      this.shared.lastButton = 'none';
     }
+    this.shared.buttons.delete(button);
+    this.shared.lastButton = 'none';
     await this.target.session.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       button,

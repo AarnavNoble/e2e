@@ -335,4 +335,18 @@ describe('held input shared across windows', () => {
     }
   });
 
+  it('releases a held button at a gesture\'s release, as a tap does', async () => {
+    const first = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    await one.mouse.down('left');
+    await one.mouse.down('left', 1, { local: true });
+    first.events.length = 0;
+    await one.mouse.up('left', 1, { local: true });
+    await one.mouse.move(6, 6);
+    expect(first.events).toMatchObject([
+      { type: 'mouseReleased', button: 'left', buttons: 0 },
+      { type: 'mouseMoved', button: 'none', buttons: 0 },
+    ]);
+  });
+
 });
