@@ -66,11 +66,12 @@ class StalledHost extends FakeHost {
   }
 }
 
-/** A built `.app` bundle declaring `ID`, in a new directory. */
+/** A built `.app` bundle declaring `ID`, with the executable it is named after, in a new directory. */
 function build(name = 'Scratch'): string {
   const bundle = path.join(scratch('build-'), `${name}.app`);
-  mkdirSync(path.join(bundle, 'Contents'), { recursive: true });
+  mkdirSync(path.join(bundle, 'Contents', 'MacOS'), { recursive: true });
   writeFileSync(path.join(bundle, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${ID}</string></dict></plist>`);
+  writeFileSync(path.join(bundle, 'Contents', 'MacOS', name), '#!/bin/sh\n', { mode: 0o755 });
   return bundle;
 }
 
