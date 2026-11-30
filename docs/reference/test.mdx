@@ -1186,6 +1186,14 @@ export const test = base.extend<{}, { database: Database }>({
   a fixture declared with `test.extend` from e2e 0.25.0, whichever version
   registered the loader. Module variables start over on each reload, so pass
   shared state to tests through the fixture value.
+- On Node.js, another module `resolve` hook that changes a module's URL
+  differently from one load to the next can set the fixture up again while
+  the earlier instance is still active. The runner adds a query parameter of
+  its own when it reloads a module, so a hook registered after the runner's
+  loader that appends `?name=1` to a URL without a query and `&name=1` to
+  one with a query changes the fragment of `./db.ts#primary` between loads.
+  Set parameters through `URL.searchParams`, which keeps them before the
+  fragment.
 - On Bun, declare worker fixtures in an imported helper. A worker fixture
   declared in a test file gets a new instance each time Bun reloads the file,
   and the old instance stays set up until the worker ends.

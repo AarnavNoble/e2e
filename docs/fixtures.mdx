@@ -212,6 +212,10 @@ runtime handles these reloads differently:
   path, and those imports can share one instance.
   [Worker fixtures](/reference/test#worker-fixtures) lists the mixed-version
   cases.
+- On Node.js, another module `resolve` hook that changes a module's URL
+  differently from one load to the next can set the fixture up again while
+  the earlier instance is still active.
+  [Worker fixtures](/reference/test#worker-fixtures) has the case to avoid.
 - On Bun, a worker fixture declared in a test file gets a new instance each
   time Bun reloads the file. The old instance stays set up until the worker
   ends.
