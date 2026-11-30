@@ -389,6 +389,17 @@ describe('settleStagedTraces', () => {
     expect(typeof recordedFor.params?.['pin']).toBe('string');
   });
 
+  it('keeps no params when two of their keys redact to the same text', () => {
+    const ledger = new SecretLedger();
+    ledger.register('first', 'tok-first');
+    const redact = (text: string) => ledger.redact(text);
+    // A key that spells the secret and one that spells its redacted text: keeping one would show a call never made.
+    const spelled = redact('tok-first');
+    expect(recordedProvenance({ ...STEP, params: { 'tok-first': 1, [spelled]: 2 } }, redact).params).toBeUndefined();
+    expect(recordedProvenance({ ...STEP, params: { nested: { 'tok-first': 1, [spelled]: 2 } } }, redact).params).toBeUndefined();
+    expect(recordedProvenance({ ...STEP, params: { 'tok-first': 1, other: 2 } }, redact).params).toMatchObject({ other: 2 });
+  });
+
   it('writes the identity digest into a confirmed kept entry that cut a long test id before entries kept one', async () => {
     const store = memoryStore();
     const long = { ...STEP, testId: `${STEP.testId}${'x'.repeat(MAX_TRACE_TEST_ID_CHARS + 100)}` };

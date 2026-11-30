@@ -393,15 +393,22 @@ export function recordedProvenance(provenance: TraceProvenance, redact: (text: s
 /**
  * Params as an entry stores them: every string redacted, a number whose
  * digits are a secret's value replaced by the redacted text (a PIN passed
- * as `246810`), and none at all when there are none or their canonical
- * JSON is longer than an entry keeps. Display only, like the instruction,
- * so a cut would only mislead.
+ * as `246810`), and none at all when there are none, their canonical
+ * JSON is longer than an entry keeps, or two keys of one object redact to
+ * the same text, which would keep one of the two values. Display only,
+ * like the instruction, so a cut or a dropped key would only mislead.
  */
 function recordedParams(
   params: Readonly<Record<string, JsonValue>> | undefined,
   redact: (text: string) => string,
 ): { readonly params?: Readonly<Record<string, JsonValue>> } {
   if (params === undefined || Object.keys(params).length === 0) return {};
+  let merged = false;
+  const keyed = (entries: readonly (readonly [string, JsonValue])[]): Record<string, JsonValue> => {
+    const object = Object.fromEntries(entries);
+    if (Object.keys(object).length < entries.length) merged = true;
+    return object;
+  };
   const walk = (value: JsonValue): JsonValue => {
     if (typeof value === 'string') return redact(value);
     if (typeof value === 'number') {
@@ -410,8 +417,8 @@ function recordedParams(
     }
     if (value === null || typeof value !== 'object') return value;
     if (Array.isArray(value)) return value.map(walk);
-    return Object.fromEntries(Object.entries(value as Readonly<Record<string, JsonValue>>).map(([key, item]) => [redact(key), walk(item)]));
+    return keyed(Object.entries(value as Readonly<Record<string, JsonValue>>).map(([key, item]) => [redact(key), walk(item)] as const));
   };
   const redacted = walk(params) as Readonly<Record<string, JsonValue>>;
-  return canonicalJson(redacted).length <= MAX_TRACE_PARAMS_CHARS ? { params: redacted } : {};
+  return !merged && canonicalJson(redacted).length <= MAX_TRACE_PARAMS_CHARS ? { params: redacted } : {};
 }
