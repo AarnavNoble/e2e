@@ -646,6 +646,8 @@ describe('trace cache: a hand-off inside a trip, after a trip it completed', () 
       config: { tests: 'tests/**/*.e2e.ts', agents: { default: { executor: innerTripExecutor(app.url, record) } }, cache: 'read-write' as const },
     });
     const step = (outcome: RunOutcome) => resultByTitle(outcome, 'increments after a wrong turn').attempts.at(-1)!.steps.find((s) => s.api === 'agent.act')!;
+    // Recorded here, whatever order the cases run in.
+    rmSync(path.join(project.dir, '.e2e', 'cache'), { recursive: true, force: true });
     expect((await runExisting(project, options({ calls: 0, prefixes: [] }))).exitCode).toBe(0);
     expect(readOnlyEntry(project).entry.payload.detours).toEqual([{ from: 0, to: 4 }]);
     // Home no longer finds its recorded target: the replay runs the trip to the echo page and back, then hands off on About.
