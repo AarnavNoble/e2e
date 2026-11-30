@@ -1384,7 +1384,7 @@ finding do (`stuck`).
 
 A dry run: `list` selects tests exactly as `run` does, prints one line per
 test-target pair, and exits. It starts no app process, engine, or worker, and
-writes nothing.
+writes nothing, except the git objects `--since-last-run` records.
 
 <CodeGroup>
 ```bash npm
