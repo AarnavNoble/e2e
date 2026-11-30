@@ -108,6 +108,31 @@ test.describe('card fields', () => {
     expect(serialized.includes('999')).toBe(false);
   });
 
+  test('the fields take no input before the page listens for their reports', async ({ screen, browser }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The page's scripts are held back, so the server's HTML is all there is.
+    await browser.route('**/_next/static/**/*.js', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await browser.goto('/e/card-fields', { waitUntil: 'domcontentloaded' });
+    const number = browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number');
+    const early = await number.fill('4242424242424242', { timeout: 1500 }).then(
+      () => true,
+      () => false,
+    );
+    release();
+    expect(early).toBe(false);
+
+    await number.fill('4242424242424242');
+    await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1234');
+    await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('123');
+    await expect(screen.getByRole('button', 'Pay $96.00')).toBeEnabled();
+  });
+
   test('a number that fails the checksum keeps Pay disabled', async ({ screen, browser }) => {
     const frame = browser.frameLocator('iframe[title="Secure card number input"]');
     await frame.getByLabel('Card number').fill('4242424242424241');

@@ -133,6 +133,9 @@ export default function CardFields() {
   const [last4, setLast4] = useState<string | null>(null);
   const [matched, setMatched] = useState<Record<Field, boolean>>({ number: false, expiry: false, cvc: false });
   const [paid, setPaid] = useState(false);
+  // The frames get their document only once the page listens: a field that
+  // took input earlier would report to nobody, and Pay would stay disabled.
+  const [listening, setListening] = useState(false);
 
   useEffect(() => {
     /**
@@ -162,6 +165,7 @@ export default function CardFields() {
       }
     };
     window.addEventListener("message", onMessage);
+    setListening(true);
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
@@ -199,7 +203,7 @@ export default function CardFields() {
             }}
             title={FRAMES[field].title}
             sandbox="allow-scripts"
-            srcDoc={FRAMES[field].doc}
+            srcDoc={listening ? FRAMES[field].doc : undefined}
             style={{ ...styles.frame, height: FRAMES[field].height }}
           />
         ))}
