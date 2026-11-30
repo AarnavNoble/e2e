@@ -20,6 +20,11 @@ describe('limits', () => {
     await expect(processPng(claiming(40_000, 40_000), { output: 'png' })).rejects.toThrow('MiB an image may hold');
   });
 
+  it('refuses pixels that do not fill the image before any work is queued, where the encoder would abort the process', () => {
+    expect(() => NativeImage.fromRgba(new Uint8Array(17), 2, 2)).toThrow('not 17');
+    expect(() => NativeImage.fromRgba(new Uint8Array(15), 2, 2)).toThrow('not 15');
+  });
+
   it('rejects a resize to more than an image may hold, and a size that is not whole pixels in range', async () => {
     const png = reference.encodePng({ width: 1, height: 1, data: new Uint8Array(4) });
     await expect(processPng(png, { resize: { width: 100_000, height: 100_000 }, output: 'image' })).rejects.toThrow('MiB an image may hold');

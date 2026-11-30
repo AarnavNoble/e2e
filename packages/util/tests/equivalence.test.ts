@@ -124,6 +124,21 @@ describe('encoding', () => {
       expect(same(png, reference.encodePng(image)), file).toBe(true);
     }
   });
+
+  it('writes the reference\'s PNG bytes from processPng after a resize, a crop, and a fill, as screenshots are sized and cut', async () => {
+    for (const { name, bytes } of await screenshots()) {
+      const image = reference.decodePng(bytes);
+      const factor = 768 / Math.max(image.width, image.height);
+      const [width, height] = [Math.round(image.width * factor), Math.round(image.height * factor)];
+      const resized = await processPng(bytes, { resize: { width, height }, output: 'png' });
+      expect(same(resized, reference.encodePng(reference.resampleImage(image, width, height))), `${name} to ${width}x${height}`).toBe(true);
+      const crop = { x: image.width / 7 + 0.5, y: image.height / 5, width: image.width / 3, height: image.height / 4 + 0.5 };
+      const boxes = [{ x: 4.5, y: 3, width: 40.5, height: 12 }];
+      const cut = await processPng(bytes, { crop, fill: { boxes, color: [0, 0, 0] }, output: 'png' });
+      const expected = reference.fillBoxes(reference.cropImage(image, reference.clipBox(image, crop)!), boxes, [0, 0, 0]);
+      expect(same(cut, reference.encodePng(expected)), `${name} cut`).toBe(true);
+    }
+  });
 });
 
 describe('resampling', () => {

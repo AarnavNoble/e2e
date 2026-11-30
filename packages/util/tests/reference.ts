@@ -49,6 +49,10 @@ export function decodePng(bytes: Uint8Array): RgbaImage {
 }
 
 export function encodePng(image: RgbaImage): Uint8Array {
+  // The addon aborts the process on pixels that do not fill the image, so the code this replaced refused them first.
+  if (image.data.length !== image.width * image.height * 4) {
+    throw new Error(`a ${image.width}x${image.height} image is ${image.width * image.height * 4} bytes of RGBA, not ${image.data.length}`);
+  }
   return plain(Transformer.fromRgbaPixels(image.data, image.width, image.height).pngSync({ filterType: FilterType.Adaptive }));
 }
 
