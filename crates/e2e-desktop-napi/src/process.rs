@@ -118,14 +118,20 @@ pub fn carrying(token: &str) -> Option<Vec<i32>> {
         Some(carried) => carried,
         None => holds_argument(pid, &argument),
     };
-    // Only processes this worker may signal: a kill of any other fails with EPERM, and the quit would wait for a
-    // process that never exits. A child that runs as another user (one `sudo` started) is one.
     let (ruid, euid) = unsafe { (libc::getuid(), libc::geteuid()) };
-    let infos: Vec<(i32, libc::proc_bsdinfo)> =
-        pids.iter().filter_map(|&pid| bsd_info(pid).filter(|info| signallable(ruid, euid, info.pbi_ruid, info.pbi_svuid)).map(|info| (pid, info))).collect();
+    let infos: Vec<(i32, libc::proc_bsdinfo)> = pids.iter().filter_map(|&pid| bsd_info(pid).map(|info| (pid, info))).collect();
     let found: Vec<i32> = infos.iter().map(|(pid, _)| *pid).filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
     let parents: Vec<(i32, i32)> = infos.iter().map(|(pid, info)| (*pid, info.pbi_ppid as i32)).collect();
-    Some(with_descendants(found, &parents, own))
+    let killable: Vec<i32> = infos.iter().filter(|(_, info)| signallable(ruid, euid, info.pbi_ruid, info.pbi_svuid)).map(|(pid, _)| *pid).collect();
+    Some(only(with_descendants(found, &parents, own), &killable))
+}
+
+/// The processes of `tree` this worker may signal. The walk goes through every process, so a helper of this user
+/// that another user's process started is still found; only the kill leaves out the processes of another user (one
+/// `sudo` started), since a kill of one fails with EPERM and the quit would wait for a process that never exits.
+fn only(mut tree: Vec<i32>, killable: &[i32]) -> Vec<i32> {
+    tree.retain(|pid| killable.contains(pid));
+    tree
 }
 
 /// Whether a process of this real and effective uid may signal one of `target`'s real and saved uid, as macOS
@@ -152,6 +158,14 @@ fn with_descendants(mut found: Vec<i32>, parents: &[(i32, i32)], own: i32) -> Ve
 #[cfg(test)]
 mod tests {
     use super::parse_procargs;
+
+    #[test]
+    fn walks_through_another_users_process_but_kills_only_this_users() {
+        // 10 carries the token and started 11 as root through `sudo`; 11 started 12, which runs as the user again.
+        let parents = [(11, 10), (12, 11)];
+        let tree = super::with_descendants(vec![10], &parents, 99);
+        assert_eq!(super::only(tree, &[10, 12]), vec![10, 12]);
+    }
 
     #[test]
     fn signals_only_a_process_macos_lets_this_user_signal() {
