@@ -31,7 +31,8 @@ The run summary breaks down what happened to your `agent.act` steps:
 `not saved` counts steps that passed without writing a recording, usually
 because no assertion followed the step or the step caused no visible UI
 change. `detoured` counts steps whose recording takes a
-[detour](#find-detours-in-a-recording).
+[detour](#find-detours-in-a-recording); such a step is also counted as
+replayed, handed off, or missed, so `detoured` is not part of that sum.
 
 ## When a recording is written
 
@@ -250,10 +251,12 @@ separate digit boxes are a gap from the first character.
 ## What a recording holds
 
 Each entry is a JSON file under `.e2e/cache/` containing the recorded
-actions, the screen each action ran on, the detours the recording run
-found, target descriptions, typed text, a short summary, and the expected
-end-state checks. Recordings never store prompts, transcripts, screenshots,
-DOM trees, or secret values (secret fills store only the secret's name).
+actions, target descriptions, typed text, a short summary, and the
+expected end-state checks. When the engine reports where each action ran,
+it also holds the screen each action ran on and the detours the recording
+run found; an entry an earlier version recorded has neither. Recordings
+never store prompts, transcripts, screenshots, DOM trees, or the values of
+configured secrets (secret fills store only the secret's name).
 
 A stored screen keeps the route but not its values: every query value, and
 every path segment or query key that reads as an id or a token, is stored

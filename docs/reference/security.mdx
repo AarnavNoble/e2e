@@ -417,7 +417,7 @@ project-relative path you configure.
 | `ai-trace.json` | Every model call except a test filter's, opt-in through `--ai-trace`. Prompts are the redacted ones the model saw. Inline image bytes are replaced by their size. | as the prompt |
 | `sessions/<runId>/` | Encrypted sessions, deleted at cleanup. | encrypted |
 | `videos/<session>/*.webm`, `*.mp4` | Videos an `e2e mcp` session recorded with `start_recording`, kept until you delete them. Never handed to `artifacts.store`. | none |
-| `cache.dir` (default `.e2e/cache/`) | Replay cache entries. | secret-free by construction |
+| `cache.dir` (default `.e2e/cache/`) | Replay cache entries. | no secret values, except one the run learns after the step that met it (the Cache entries row above) |
 | The path in `command.log` | Your app's stdout and stderr, verbatim. Must be inside the project root. | none |
 
 An `artifacts.store` receives each artifact's bytes as they're produced,

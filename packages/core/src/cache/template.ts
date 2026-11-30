@@ -19,7 +19,8 @@
  * Templating is fail-closed like the rest of replay: a placeholder that names
  * a parameter the current call did not mark, or recorded text that already
  * spelled a placeholder, makes the entry unusable, which the caller reports
- * as a miss.
+ * as a miss. An action's location is the exception: it is provenance, so a
+ * placeholder there that cannot be filled costs only that location.
  */
 
 import { normalizeText } from '../internal/text.ts';
@@ -275,7 +276,9 @@ export function templateTrace(trace: ActionTrace, templates: readonly ParamTempl
 
 /**
  * The recording as replayed: placeholders filled from this call's templates,
- * or undefined when the entry names a parameter this call did not mark.
+ * or undefined when the entry names a parameter this call did not mark in
+ * an action. A location is provenance: one this call cannot fill is left
+ * out of its action, and the recording still replays (`mapLocations`).
  */
 export function expandTrace(trace: ActionTrace, templates: readonly ParamTemplate[]): ActionTrace | undefined {
   const values = new Map(templates.map((template) => [template.pointer, template.value]));

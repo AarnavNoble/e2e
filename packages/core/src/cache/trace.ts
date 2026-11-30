@@ -506,8 +506,9 @@ export interface ActionTrace {
   readonly keyedBy?: TraceKeyContext;
   /**
    * The detours the recording run found (`cache/detours.ts`), by the
-   * actions each spans; empty when it found none. Provenance, never read by
-   * a replay: the run compared the locations it saw, before `unique()`
+   * actions each spans; empty when it found none. Provenance: it never
+   * changes what a replay does, only which detours the replay reports. The
+   * run compared the locations it saw, before `unique()`
    * values became placeholders, which a stored entry can no longer compare
    * (a slug and a record id both become a placeholder). Absent on entries
    * recorded without locations, and on older ones.
