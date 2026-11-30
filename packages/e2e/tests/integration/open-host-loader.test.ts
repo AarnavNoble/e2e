@@ -126,6 +126,37 @@ console.log(JSON.stringify([first, await target('two', true), await target('thre
   }
 }, 45_000);
 
+it('loads the config afresh after an older copy loaded it under keys ending in a number', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-older-keys-'));
+  try {
+    const runner = new URL('../../dist/runner.js', import.meta.url).href;
+    const engine = new URL('../helpers/fake-engine.ts', import.meta.url).href;
+    writeFileSync(path.join(dir, 'probe.mjs'), `
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { openHost } from ${JSON.stringify(runner)};
+function config(name) {
+  writeFileSync('e2e.config.mjs', \`
+import { createFakeEngine, FAKE_APP } from ${JSON.stringify(engine)};
+export default { targets: [{ name: '\${name}', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] };
+\`);
+}
+config('one');
+// An older copy keys its loads <cacheKey>-<n>, graph included, and a cache key there can start
+// with a target's name (<target>-<realm>), so it can write any key that ends in a number.
+for (let n = 1; n <= 20; n++) await import(pathToFileURL(path.resolve('e2e.config.mjs')).href + \`?e2e=fresh-module-\${n}&e2e-graph=fresh-module-\${n}\`);
+config('two');
+const host = await openHost({ cwd: process.cwd(), env: {} });
+try { console.log(JSON.stringify(host.target)); } finally { await host.close(); }
+`);
+    const actual = execFileSync(process.execPath, ['probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
+    expect(JSON.parse(actual)).toBe('two');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 45_000);
+
 const legacyEntries = ['dist/config/load.js', 'src/config/load.ts'];
 it.each(legacyEntries)('keeps the loads an older copy starts from %s fresh while leaving unwritten user queries literal', (entry) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-legacy-loader-'));

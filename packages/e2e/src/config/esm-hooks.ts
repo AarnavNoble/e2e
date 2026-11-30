@@ -392,12 +392,13 @@ const LEGACY_ENTRY_QUERY = new RegExp(`^\\?${FRESH_PARAM}=[^&#]+(?:&${GRAPH_PARA
 
 /**
  * Takes the entry of a load an older copy of e2e starts for one of the
- * loader's own. That copy (0.18.0 to 0.25.0) writes the load's key and graph
- * into the entry's query itself and imports the entry from its own
- * `config/load` module: a config, a test file, a named graph of a watch run
- * or an MCP session. Its parameters become the loader's only there, and only
- * when the written query holds nothing else: the same text from another
- * importer, or with a parameter written beside it, stays the user's.
+ * loader's own. That copy (0.18.0 or later, released before this loader)
+ * writes the load's key and graph into the entry's query itself and imports
+ * the entry from its own `config/load` module: a config, a test file, a
+ * named graph of a watch run or an MCP session. Its parameters become the
+ * loader's only there, and only when the written query holds nothing else:
+ * the same text from another importer, or with a parameter written beside
+ * it, stays the user's.
  */
 function legacyEntry(specifier: string, parentURL: string | undefined): void {
   if (!specifier.startsWith('file:')) return;

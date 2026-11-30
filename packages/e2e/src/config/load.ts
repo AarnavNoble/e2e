@@ -136,8 +136,9 @@ let bunImports = 0;
 
 function importFresh(absolutePath: string, cacheKey: string, graph: boolean | string): FreshLoad {
   registerLoader();
-  // An older copy of e2e in the process numbers its own loads `<cacheKey>-<n>`; the prefix keeps this copy's keys apart from them.
-  const key = onBun ? `${cacheKey}-${++bunImports}` : `fresh-${cacheKey}-${nextFreshLoadSequence()}`;
+  // An older copy of e2e in the process keys its own loads `<cacheKey>-<n>`, and its cache keys can
+  // start with a target's name, so it can write any key that ends in a number; this copy's never do.
+  const key = onBun ? `${cacheKey}-${++bunImports}` : `${cacheKey}-${nextFreshLoadSequence()}-fresh`;
   const graphName = graph === true ? key : graph === false ? undefined : graph;
   if (onBun) return { key: undefined, module: import('./bun-loader.ts').then((loader) => loader.importFreshOnBun(absolutePath, graphName)) };
   return { key, module: importFreshModule(absolutePath, key, graphName) };

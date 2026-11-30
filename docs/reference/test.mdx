@@ -1183,8 +1183,8 @@ export const test = base.extend<{}, { database: Database }>({
   fragments each get their own fixture instance. If an older version of e2e
   in the same process registered the module loader first, worker fixtures go
   by file path, and those imports can share one instance. The same holds for
-  a fixture declared with `test.extend` from e2e 0.25.0, whichever version
-  registered the loader. Module variables start over on each reload, so pass
+  a fixture declared with `test.extend` from an older version of e2e, 0.25.0
+  or later, whichever version registered the loader. Module variables start over on each reload, so pass
   shared state to tests through the fixture value.
 - On Node.js, another module `resolve` hook that changes a module's URL
   differently from one load to the next can set the fixture up again while

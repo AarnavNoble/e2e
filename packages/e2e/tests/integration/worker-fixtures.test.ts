@@ -241,6 +241,8 @@ test('retries with the same worker fixture', ({ value }) => {
   it.each([
     // The parameter lands before the fragment, in the middle of the URL the loader returned.
     ['sets a query parameter', "const url = new URL(result.url);\n  url.searchParams.set('instrumented', '1');\n  return { ...result, url: url.href };", ['?variant=one#one', '?variant=two#one']],
+    // The workaround the docs give for a fragment-only import: set the parameter through `URL.searchParams`.
+    ['sets a query parameter on an import with only a fragment', "const url = new URL(result.url);\n  url.searchParams.set('instrumented', '1');\n  return { ...result, url: url.href };", ['#variant', '?variant=two']],
     // The text lands after the loader's, and starts the query of an import that has none.
     ['appends to the URL', "return { ...result, url: result.url + (result.url.includes('?') ? '&' : '?') + 'instrumented=1' };", ['', '?variant=two']],
     // A naive `?` append lands right after the loader's parameter, which must keep its `?` separator when stripped.
