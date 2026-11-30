@@ -625,6 +625,15 @@ describe('StreamRedactor', () => {
       expect(stream.push(text) + stream.flush()).toBe('<secret:api key><secret:b>');
     });
 
+    it('keeps the cut out of a known marker that a longer marker starting inside it would also match', () => {
+      // `<secret:a>q>` (name `a>q`) starts inside `<secret:x<secret:a>`, which `redact` picks first.
+      const registered = new SecretLedger([['x<secret:a', 'outerpass'], ['a>q', 'unusedpass'], ['b', 'q>abcdefgh1']]);
+      const text = `<secret:x<secret:a>q>abcdefgh1${' '.repeat(registered.maxFormLength - 11)}`;
+      const stream = new StreamRedactor(registered);
+      expect(stream.push(text) + stream.flush()).toBe(registered.redact(text));
+      expect(registered.redact(text)).toContain('<secret:x<secret:a><secret:b>');
+    });
+
     it.each([
       ['a', 'b'],
       ['api key', 'clé<1>'],
