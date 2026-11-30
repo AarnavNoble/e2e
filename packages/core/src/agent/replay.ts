@@ -521,7 +521,11 @@ interface Ends {
  * a twin stays listed but goes hidden: a control left, and it may have been
  * the source. It cannot see a source and a twin that swap places at the
  * same count; the recorded point then picks the twin, as it does among
- * look-alikes on a single look (`placeWithin`).
+ * look-alikes on a single look (`placeWithin`). Nor does it stop when the
+ * group grows and stays grown: a same-named control that mounts under the
+ * recorded point while the drag waits, beside a unique visible end or a
+ * group of look-alikes, is picked by the point on the last look the same
+ * way.
  * Returns the last look judged; nothing when no look could be read.
  */
 async function relocateEnds(
