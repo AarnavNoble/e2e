@@ -845,14 +845,16 @@ export function recordedVerdictOf(summary: string): string {
 
 /**
  * Whether an entry's provenance, when it keeps one, names the step: the
- * same instruction, params, occurrence, agent, and target. An entry that
- * keeps none (a custom store's older entry) is not held to it.
+ * same instruction, params, occurrence, agent, and target, and the same
+ * identity digest, which tells apart names cut to the same text. An entry
+ * that keeps none (a custom store's older entry) is not held to it.
  */
 function recordedForStep(recordedFor: TraceProvenance | undefined, step: TraceProvenance): boolean {
   if (recordedFor === undefined) return true;
   return (
     recordedFor.instructionDigest === step.instructionDigest &&
     recordedFor.targetId === step.targetId &&
+    recordedFor.identityDigest === step.identityDigest &&
     (recordedFor.paramsDigest === undefined || recordedFor.paramsDigest === step.paramsDigest) &&
     (recordedFor.callIndex === undefined || recordedFor.callIndex === step.callIndex) &&
     (recordedFor.agent === undefined || recordedFor.agent === step.agent)
