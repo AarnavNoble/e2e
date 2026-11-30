@@ -210,6 +210,8 @@ runtime handles these reloads differently:
   get their own fixture instance. If an older version of e2e in the same
   process registered the module loader first, worker fixtures go by file
   path, and those imports can share one instance.
+  [Worker fixtures](/reference/test#worker-fixtures) lists the mixed-version
+  cases.
 - On Bun, a worker fixture declared in a test file gets a new instance each
   time Bun reloads the file. The old instance stays set up until the worker
   ends.
