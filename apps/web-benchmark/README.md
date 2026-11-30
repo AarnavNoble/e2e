@@ -151,9 +151,10 @@ decision to pay for that, made after a keyed run passes them.
 
 In the bug-book tests plain locator steps reach the view that shows the bug,
 deterministic checks confirm it is that view, and only a failed judgment
-there counts as catching it. Each has a healthy twin on the same page (the
-time zone that does save; page 4, which matches its footer) where the
-judgment must pass, so a flow that calls everything broken scores nothing.
+there counts as catching it. The same test then asks a judgment on a healthy
+view of the same page (the time zone that does save; page 4, which matches
+its footer), which must pass, so a judge that calls everything broken, or
+everything fine, fails the test and scores nothing.
 
 ## Adding a scenario
 

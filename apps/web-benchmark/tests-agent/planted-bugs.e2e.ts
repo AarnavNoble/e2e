@@ -61,12 +61,12 @@ async function judgmentFails(judgment: () => Promise<void>): Promise<boolean> {
 // reaches that view with plain locator steps, checks it is the decisive one,
 // and asks a judgment there, whose failure alone is credit: an act to get
 // there would add no difficulty, and one that failed on the way would leave
-// nothing to record. Each has a healthy twin on the same
-// page, where the judgment must pass, so calling everything broken scores
-// nothing.
+// nothing to record. The same test then asks a judgment on a healthy view of
+// the same page, which must pass: a judge that calls everything broken, or
+// everything fine, fails the test and scores nothing.
 
 test(
-  'profile settings: a judgment catches the name that was never stored',
+  'profile settings: a judgment catches the name that was never stored and passes the time zone that was',
   { skip: UNRECORDED },
   async ({ app, agent, screen }) => {
     await app.open('/e/profile-settings');
@@ -81,13 +81,8 @@ test(
       agent.assert('the public profile shows the display name that was just saved, Jordan Rivera'),
     );
     expect(caught).toBe(true);
-  },
-);
 
-test(
-  'profile settings: a judgment confirms the time zone that was stored',
-  { skip: UNRECORDED },
-  async ({ app, agent, screen }) => {
+    // The healthy view: the time zone does save, so the same judge must pass it.
     await app.open('/e/profile-settings');
     await expect(screen.getByLabel('Display name')).toBeEnabled();
     await screen.getByLabel('Time zone').selectOption({ value: 'Asia/Tokyo' });
@@ -99,7 +94,7 @@ test(
 );
 
 test(
-  'audit log: a judgment catches the event missing from page 2',
+  'audit log: a judgment catches the event missing from page 2 and passes a page that matches its footer',
   { skip: UNRECORDED },
   async ({ app, agent, screen }) => {
     await app.open('/e/audit-log');
@@ -114,13 +109,8 @@ test(
       ),
     );
     expect(caught).toBe(true);
-  },
-);
 
-test(
-  'audit log: a judgment confirms a page that matches its footer',
-  { skip: UNRECORDED },
-  async ({ app, agent, screen }) => {
+    // The healthy view: page 4 lists what its footer names, so the same judge must pass it.
     await app.open('/e/audit-log');
     for (let page = 2; page <= 4; page += 1) await screen.getByRole('button', 'Next').tap();
     await expect(screen.getByTestId('page-range')).toContainText('page 4 of 5');
