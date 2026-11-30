@@ -405,11 +405,15 @@ describe('FileCacheStore', () => {
       const writes = ${JSON.stringify(steps.map((recordedFor, index) => ({ keyHash: String(index).repeat(64), payload: payload('web', { recordedFor }) })))};
       process.stdout.write(JSON.stringify((await store.writeAll(writes)).map((answer) => answer !== undefined)));
     `;
-    const output = await new Promise<string>((resolve) => {
+    // On `close`, not `exit`: the child's stdout may still be draining when it exits.
+    const output = await new Promise<string>((resolve, reject) => {
       let text = '';
+      let errors = '';
       const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: process.cwd() });
       child.stdout.on('data', (chunk: Buffer) => (text += chunk.toString()));
-      child.on('exit', () => resolve(text));
+      child.stderr.on('data', (chunk: Buffer) => (errors += chunk.toString()));
+      child.on('error', reject);
+      child.on('close', (code) => (code === 0 ? resolve(text) : reject(new Error(`the writer exited with ${String(code)}: ${errors}`))));
     });
     expect(JSON.parse(output)).toEqual([true, true, true]);
     const store = new FileCacheStore({ directory, maxBytes: MAX_CACHE_WIRE_BYTES, writable: true });
@@ -743,10 +747,6 @@ describe('FileCacheStore', () => {
     expect((await store.read(KEY, step())).status).toBe('hit');
   });
 
-  it('reads a YAML whose last step was deleted, leaving a bare steps key, as holding nothing', async () => {
-    const { directory, store } = await makeStore();
-    await store.write(KEY, payload());
-    const yaml = await readFile(yamlPath(directory), 'utf8');
   // Windows needs a privilege to make a symbolic link.
   it.skipIf(process.platform === 'win32')('reads a YAML there but not reachable as unreadable, not as deleted, and records nothing over it', async () => {
     const { directory, store } = await makeStore();
@@ -760,6 +760,10 @@ describe('FileCacheStore', () => {
     expect(await readFile(lockPath(directory), 'utf8')).toBe(lock);
   });
 
+  it('reads a YAML whose last step was deleted, leaving a bare steps key, as holding nothing', async () => {
+    const { directory, store } = await makeStore();
+    await store.write(KEY, payload());
+    const yaml = await readFile(yamlPath(directory), 'utf8');
     await writeFile(yamlPath(directory), `${yaml.slice(0, yaml.indexOf('steps:'))}steps:\n`, 'utf8');
     expect((await store.read(KEY, step())).status).toBe('miss');
     expect(await store.write(OTHER_KEY, payload('ios'))).toBeDefined();
@@ -1084,9 +1088,12 @@ describe('FileCacheStore', () => {
     await store.write(KEY, payload());
     const held = path.join(directory, `.${NAME}.writing`);
     await writeFile(held, LOCK_TOKEN, 'utf8');
-    const pending = store.clear(NAME);
+    let settled = false;
+    const pending = store.clear(NAME).finally(() => (settled = true));
     await new Promise((resolve) => setTimeout(resolve, 100));
-    // The writer that held the lock finishes a new recording of the test before the clear goes ahead.
+    // While the writer holds the lock, the clear waits and the pair stays as the writer may be rewriting it.
+    expect(settled).toBe(false);
+    expect((await readdir(directory)).toSorted()).toEqual([`.${NAME}.writing`, `${NAME}.lock.json`, `${NAME}.yml`]);
     await rm(held);
     expect(await pending).toBe(2);
     expect(await readdir(directory)).toEqual([]);
