@@ -58,6 +58,12 @@ function removeOwner<K>(map: Map<K, Set<InputTarget>>, key: K, target: InputTarg
   if (owners?.size === 0) map.delete(key);
 }
 
+/** The modifier a key code is (`ShiftRight` is `Shift`), if it is one. */
+function modifierOf(code: string): Modifier | undefined {
+  const key = KEY_LAYOUT.get(code)?.key;
+  return key !== undefined && isModifier(key) ? key : undefined;
+}
+
 /** Keys and mouse buttons `electron.keyboard.down` and `electron.mouse.down` hold across an app's windows. */
 export class HeldInput {
   readonly modifiers = new Map<Modifier, Set<InputTarget>>();
@@ -163,8 +169,7 @@ export class Keyboard {
       this.localKeys.delete(description.code);
       if (modifier !== undefined) this.localModifiers.delete(modifier);
     } else {
-      this.shared.keys.delete(description.code);
-      if (modifier !== undefined) this.shared.modifiers.delete(modifier);
+      this.release(description.code, modifier !== undefined && platformKey(key) === modifier);
     }
     await this.target.session.send('Input.dispatchKeyEvent', {
       type: 'keyUp',
@@ -175,6 +180,26 @@ export class Keyboard {
       location: description.location,
       isKeypad: description.location === KEYPAD_LOCATION,
     });
+  }
+
+  /**
+   * Forgets a shared hold on `code`. A modifier stays held while another key
+   * of it is (`ShiftRight` after `ShiftLeft` goes up), except when released
+   * by its plain name: `up('Shift')` releases both sides, as on `main`.
+   */
+  private release(code: string, byModifierName: boolean): void {
+    const modifier = modifierOf(code);
+    if (modifier === undefined) {
+      this.shared.keys.delete(code);
+      return;
+    }
+    for (const held of this.shared.keys.keys()) {
+      if (held === code || (byModifierName && modifierOf(held) === modifier)) this.shared.keys.delete(held);
+    }
+    const owners = new Set<InputTarget>();
+    for (const [held, holders] of this.shared.keys) if (modifierOf(held) === modifier) for (const owner of holders) owners.add(owner);
+    if (owners.size > 0) this.shared.modifiers.set(modifier, owners);
+    else this.shared.modifiers.delete(modifier);
   }
 
   /** Presses a key down and releases it on this page, releasing a shared hold on that key once the press answers. */

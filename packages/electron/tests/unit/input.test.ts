@@ -349,4 +349,50 @@ describe('held input shared across windows', () => {
     ]);
   });
 
+  it('keeps Shift while another Shift key is held, and releases both by the plain name', async () => {
+    const first = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
+    await one.keyboard.down('ShiftRight');
+    await two.keyboard.down('ShiftLeft');
+    await two.keyboard.up('ShiftLeft');
+    first.events.length = 0;
+    await one.mouse.move(6, 6);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', modifiers: 8 });
+    // `two` let go of its own Shift key: closing `one` releases Shift.
+    one.emit('close');
+    expect(two.keyboard.holds('Shift')).toBe(false);
+
+    const three = new PageTarget('3', first.target.session, 'file:///3.html');
+    await three.keyboard.down('ShiftRight');
+    await three.keyboard.up('Shift');
+    expect(three.keyboard.holds('Shift')).toBe(false);
+    first.events.length = 0;
+    await three.keyboard.down('ShiftRight');
+    expect(first.events[0]).toMatchObject({ type: 'rawKeyDown', code: 'ShiftRight', autoRepeat: false });
+  });
+
+  it('releases a key held in one window when another window presses it, as one keyboard does', async () => {
+    const one = new PageTarget('1', recorder().target.session, 'file:///1.html');
+    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
+    await one.keyboard.down('Shift');
+    expect(two.keyboard.holds('Shift')).toBe(true);
+    await two.keyboard.press('Shift');
+    expect(one.keyboard.holds('Shift')).toBe(false);
+  });
+
+  it('releases a button held in one window when another window clicks with it, as one mouse does', async () => {
+    const first = recorder();
+    const one = new PageTarget('1', first.target.session, 'file:///1.html');
+    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
+    await one.mouse.down('left');
+    await two.mouse.click(5, 5, 'right');
+    first.events.length = 0;
+    await one.mouse.move(6, 6);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 1 });
+    await two.mouse.click(5, 5);
+    first.events.length = 0;
+    await one.mouse.move(7, 7);
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0 });
+  });
 });
