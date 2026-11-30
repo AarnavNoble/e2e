@@ -92,7 +92,7 @@ export interface FixtureDefinition {
   readonly layer: number;
   /** Where its `test.extend()` call is. */
   readonly source?: SourceLocation | undefined;
-  /** What every evaluation of its module calls it (`fixture-identity.ts`); a worker keeps one instance per identity. */
+  /** What every evaluation of its module calls it (`fixture-identity.ts`); a worker keys instances by identity and the instances of the worker fixtures it names. */
   readonly identity?: string | undefined;
 }
 

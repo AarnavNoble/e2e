@@ -668,6 +668,28 @@ describe('worker fixtures', () => {
       expect(second.client).not.toBe(first.client);
       expect(log).toEqual(['setup:account', 'setup:client', 'setup:client']);
     });
+
+    it("forgets only the failing chain when setup throws, keeping another chain's instance intact", async () => {
+      const log: string[] = [];
+      let adminClientTries = 0;
+      const pool = new WorkerFixturePool(toyTarget());
+      const client = fixture('client', async ({ account }, use) => {
+        log.push(`setup:client:${String(account)}`);
+        if (account === 'admin' && ++adminClientTries === 1) throw new Error('admin client not ready');
+        await use({ account });
+      }, { scope: 'worker', uses: ['account'] });
+      const base = [logged(log, 'account', 'customer', { scope: 'worker' }), client];
+      const admin = [...base, logged(log, 'account', 'admin', { scope: 'worker', layer: 1 })];
+
+      const customerFirst = await body(pool, base, ['client']);
+      await expect(body(pool, admin, ['client'])).rejects.toThrow('admin client not ready');
+      const customerSecond = await body(pool, base, ['client']);
+      const adminRetry = await body(pool, admin, ['client']);
+
+      expect(customerSecond.client).toBe(customerFirst.client);
+      expect(adminRetry.client).toEqual({ account: 'admin' });
+      expect(log).toEqual(['setup:account', 'setup:client:customer', 'setup:account', 'setup:client:admin', 'setup:client:admin']);
+    });
   });
 
   it('forwards a device-like built-in to whichever attempt is running, and marks the teardown as needing the engine', async () => {
