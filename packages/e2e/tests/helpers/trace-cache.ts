@@ -5,10 +5,11 @@
  * store holds.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
-import type { TraceEntry } from '@e2e-dev/core/lib/cache/trace';
+import type { ReplayedPrefix } from '@e2e-dev/core/lib/agent/executor';
+import type { ActionTrace, TraceEntry } from '@e2e-dev/core/lib/cache/trace';
 import type { E2EConfig, ModelInstance } from '../../src/index.ts';
 import type { StepCacheInfo, StepRecord } from '@e2e-dev/core/lib/run/steps';
 import { installFakeLoopModel, nodeIdFor, type LoopCall, type LoopToolCall } from './fake-loop-model.ts';
@@ -294,6 +295,25 @@ export function readEntries(project: FixtureProject): { readonly file: string; r
       const file = path.join(dir, name);
       return { file, entry: JSON.parse(readFileSync(file, 'utf8')) as TraceEntry };
     });
+}
+
+/** What a scripted executor saw: how often the runner called it, and the replayed prefix each call was handed. */
+export interface ExecutorRecord {
+  calls: number;
+  prefixes: (ReplayedPrefix | undefined)[];
+}
+
+/** The single entry the suite wrote, as (path, parsed entry). */
+export function readOnlyEntry(project: FixtureProject): { file: string; entry: TraceEntry } {
+  const entries = readEntries(project);
+  expect(entries).toHaveLength(1);
+  return entries[0]!;
+}
+
+/** Rewrites the single entry's payload in place: the shape of a store holding a stale or damaged recording. */
+export function rewriteOnlyEntry(project: FixtureProject, edit: (payload: ActionTrace) => ActionTrace): void {
+  const { file, entry } = readOnlyEntry(project);
+  writeFileSync(file, JSON.stringify({ ...entry, payload: edit(entry.payload) }, null, 2), 'utf8');
 }
 
 /** The entries recorded for one test, by the title its id carries, in file order. */
