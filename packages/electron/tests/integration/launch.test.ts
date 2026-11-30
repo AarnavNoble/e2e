@@ -10,8 +10,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineAttemptContext, OperationContext, SemanticNode } from '@e2e-dev/core/engine';
+import type { Protocol } from 'devtools-protocol';
 import { AppProcess, type LaunchSetup } from '../../src/app-process.ts';
 import { Budget } from '../../src/budget.ts';
+import type { Connection } from '../../src/cdp/connection.ts';
 import { screenshotFile, withPixels } from '../../src/capture.ts';
 import { DevTools } from '../../src/devtools.ts';
 import { ensureFfmpeg } from '../../src/ffmpeg.ts';
@@ -586,6 +588,38 @@ describe('app.back()', () => {
     const operation = { signal: new AbortController().signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
     await surface.back(operation);
     expect(await innerHash()).toBe('');
+  });
+
+  it('ends once the window has gone back to an entry a cross-origin frame in its own renderer made', async () => {
+    // The page is on 127.0.0.1 and its frame on localhost: another site, which Chromium puts in another renderer.
+    const { app, windows, dialogs, launch } = appWith(`const http = require('node:http');
+    const serve = (html) => http.createServer((request, response) => { response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); response.end(html(request)); });
+    const inner = serve(() => '<title>Inner</title><h1>Inner</h1>');
+    inner.listen(0, '127.0.0.1', () => {
+      const outer = serve(() => '<title>Outer</title><iframe src="http://localhost:' + inner.address().port + '/inner"></iframe>');
+      outer.listen(0, '127.0.0.1', () => app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + outer.address().port + '/outer')));
+    });`);
+    await launch();
+    const shown = windows.require().page;
+    const browser = (app as unknown as { readonly app: { readonly process: { readonly browser: Connection } } }).app.process.browser;
+    const { root } = browser;
+    const frameTarget = async (): Promise<Protocol.Target.TargetInfo | undefined> => (await root.send('Target.getTargets')).targetInfos.find((info) => info.type === 'iframe');
+    await expect.poll(async () => (await frameTarget())?.url ?? '').toMatch(/^http:\/\/localhost:\d+\/inner$/);
+    const frame = await frameTarget();
+    if (frame === undefined) throw new Error('the frame is not in a renderer of its own');
+    const { sessionId } = await root.send('Target.attachToTarget', { targetId: frame.targetId, flatten: true });
+    const inner = browser.session(sessionId);
+    const innerHash = async (): Promise<unknown> => ((await inner.send('Runtime.evaluate', { expression: 'location.hash', returnByValue: true })).result.value);
+    await expect.poll(async () => (await inner.send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })).result.value).toBe('complete');
+    // A fragment the frame goes to is an entry of the window's history that neither the page's document nor its renderer sees.
+    await inner.send('Runtime.evaluate', { expression: 'location.hash = "two"' });
+    await expect.poll(innerHash).toBe('#two');
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    await surface.back(operation);
+    expect(await innerHash()).toBe('');
+    expect(shown.url()).toMatch(/\/outer$/);
   });
 });
 
