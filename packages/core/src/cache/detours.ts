@@ -211,7 +211,9 @@ export function findReplayedDetours(
     if (home !== undefined) return addressKey(home) === addressKey(live.stop);
     if (next === undefined) return true;
     // An end that did not match has nothing recorded to confirm a return by.
-    return !atEnd && !routeLocation(next).includes(':id') && routeLocation(live.stop) === routeLocation(next);
+    // A spelling that holds `:id`, or a secret's marker alone, tells no page from another of its kind.
+    const spelled = routeLocation(next);
+    return !atEnd && !spelled.includes(':id') && !spelled.includes('<secret:') && routeLocation(live.stop) === spelled;
   };
   const ran = {
     actions: trace.actions.slice(0, executed),
