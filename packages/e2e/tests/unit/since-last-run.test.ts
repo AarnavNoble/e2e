@@ -386,9 +386,10 @@ describe('recordSinceLastRun', () => {
     // A rejection nothing awaited names no test: every test the run selected is owed a run, and one it did not select keeps its tree.
     const stray = { code: 'UNHANDLED_REJECTION', phase: 'run' };
     expect(await after(before, passed, [...ids, 'unselected'], [stray])).toEqual({ unselected: OLD.tree });
-    // A failed hook is placed by its scope, so it owes only the tests it covers.
+    // A failed hook is placed by its scope, so it owes only the test it covers: `b`, moved to the hook's file.
     const hook = { phase: 'afterAll', scope: { file: 'tests/b.e2e.ts', targetId: 'web', titlePath: [] } };
-    expect(await after(before, passed, [...ids, 'unselected'], [hook])).toEqual({ a: HEAD.tree, b: HEAD.tree, skipped: HEAD.tree, unselected: OLD.tree });
+    const scoped = passed.map((result) => (result.id === 'b' ? { ...result, file: 'tests/b.e2e.ts' } : result));
+    expect(await after(before, scoped, [...ids, 'unselected'], [hook])).toEqual({ a: HEAD.tree, skipped: HEAD.tree, unselected: OLD.tree });
 
     const cleanup = (state: string) => [{ cleanup: state }];
     const results = [

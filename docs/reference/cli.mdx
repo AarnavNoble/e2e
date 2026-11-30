@@ -870,12 +870,13 @@ passed against, whatever ref the checkout is on:
 - A test enters the record, or moves to this run's tree, when it passes (a
   retry included, every `--repeat-each` repeat), skips itself, or is left
   out by a filter. It leaves the record when it does not pass, when a
-  `beforeAll` or `afterAll` over it fails, when its cleanup fails, when the
-  setup that saves its session is owed a run, when it skips itself after a
-  failure under
+  `beforeAll` or `afterAll` over it fails, when its cleanup or its serial
+  group's fails, when the setup that saves its session is owed a run, when
+  it skips itself after a failure under
   [`failOnSkippedFailure`](/reference/config#failonskippedfailure), or when
   collection no longer finds it. A run that ends with an error no test
-  carries, such as an unhandled rejection, settles none of its tests. A run without the flag adds nothing to the record, and takes
+  carries, such as an unhandled rejection, takes every test it selected out
+  of the record, with or without the flag. A run without the flag adds nothing to the record, and takes
   out the tests it saw fail or did not reach.
 - A test the run does not select, as under `--grep`, a positional,
   `--target`, or `--last-failed`, keeps its tree, so a later run measures
