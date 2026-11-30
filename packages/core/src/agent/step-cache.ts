@@ -541,7 +541,10 @@ export class StepTraceSession {
     // Every look the wait takes must still be on the recorded end route: a
     // screen that moved on after the route first matched is another screen.
     let mismatch: DeltaMismatch | undefined;
+    // Where the wait last looked: a hand-off's stop check compares the screen the replay ended on, not the first one.
+    let lastPath = arrived.path;
     const holds = (screen: SemanticScreen) => {
+      if (screen.path !== undefined) lastPath = screen.path;
       if (trace.endPath !== undefined && screen.path !== undefined && !sameRoute(screen.path, trace.endPath)) return false;
       mismatch = deltaMismatch(trace, screen.nodes, beforeNodes);
       return mismatch === undefined;
@@ -550,7 +553,7 @@ export class StepTraceSession {
       initial: arrived,
       ...(trace.endWaitMs === undefined ? {} : { waitMs: trace.endWaitMs }),
     })) && this.host.traceEligible;
-    return matches ? { matches } : { matches, ...(mismatch === undefined ? {} : { failure: mismatch }), ...(arrived.path === undefined ? {} : { seen: arrived.path }) };
+    return matches ? { matches } : { matches, ...(mismatch === undefined ? {} : { failure: mismatch }), ...(lastPath === undefined ? {} : { seen: lastPath }) };
   }
 
   /**
