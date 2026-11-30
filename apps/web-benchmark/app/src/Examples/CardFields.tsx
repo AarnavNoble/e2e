@@ -73,14 +73,16 @@ const FRAME_SCRIPT = `
       ? { valid: true, complete: true, message: "" }
       : { valid: false, complete: false, message: "" };
   }
-  input.addEventListener("input", function () {
+  input.addEventListener("input", function (event) {
     // Assigning the formatted value sends the caret to the end, so an edit in
     // the middle would land its next key there: put the caret back after the
-    // same number of digits it stood behind.
+    // same number of digits it stood behind. A forward delete then steps over
+    // a separator, or it would delete the separator the mask puts back, forever.
     var before = digits(input.value.slice(0, input.selectionStart)).length;
     input.value = format(input.value);
     var caret = 0;
     for (var seen = 0; seen < before && caret < input.value.length; caret++) if (/\\d/.test(input.value[caret])) seen++;
+    if (event.inputType === "deleteContentForward") while (/\\D/.test(input.value[caret] || "0")) caret++;
     input.setSelectionRange(caret, caret);
     var result = check(input.value);
     hint.textContent = result.message;

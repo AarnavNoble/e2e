@@ -118,22 +118,21 @@ test.describe('card fields', () => {
       await held;
       await route.continue();
     });
-    await browser.goto('/e/card-fields', { waitUntil: 'domcontentloaded' });
-    const number = browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number');
-    const early = await number.fill('4242424242424242', { timeout: 1500 }).then(
-      () => true,
-      () => false,
-    );
-    release();
-    expect(early).toBe(false);
+    try {
+      await browser.goto('/e/card-fields', { waitUntil: 'domcontentloaded' });
+      await expect(browser.locator('iframe[title^="Secure"]')).toHaveCount(3);
+      await expect(browser.locator('iframe[srcdoc]')).toHaveCount(0);
+    } finally {
+      release();
+    }
 
-    await number.fill('4242424242424242');
+    await browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number').fill('4242424242424242');
     await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1234');
     await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('123');
     await expect(screen.getByRole('button', 'Pay $96.00')).toBeEnabled();
   });
 
-  test('an edit at the start of a field keeps the caret there', async ({ browser }) => {
+  test('an edit inside a field keeps the caret where it was', async ({ browser }) => {
     const expiry = browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)');
     await expiry.fill('1234');
     for (let step = 0; step < '12 / 34'.length; step += 1) await expiry.press('ArrowLeft');
@@ -141,6 +140,14 @@ test.describe('card fields', () => {
     await expect(expiry).toHaveValue('23 / 4');
     await expiry.press('1');
     await expect(expiry).toHaveValue('12 / 34');
+
+    // Deleting forward from in front of the year takes both of its digits.
+    for (let step = 0; step < '12 / 34'.length; step += 1) await expiry.press('ArrowLeft');
+    for (let step = 0; step < '12 / '.length; step += 1) await expiry.press('ArrowRight');
+    await expiry.press('Delete');
+    await expect(expiry).toHaveValue('12 / 4');
+    await expiry.press('Delete');
+    await expect(expiry).toHaveValue('12');
   });
 
   test('a number that fails the checksum keeps Pay disabled', async ({ screen, browser }) => {
