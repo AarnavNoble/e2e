@@ -260,11 +260,12 @@ function list(contents: CacheContents): number {
         (left.targetId ?? '').localeCompare(right.targetId ?? '') ||
         left.createdAt.localeCompare(right.createdAt),
     )
+    // An entry is a file anyone can commit: its text reaches the terminal with controls stripped, as in `show` and `check`.
     .map((entry) => [
       entry.keyHash.slice(0, DIGEST_PREFIX_CHARS),
-      entry.testId ?? '-',
-      entry.targetId ?? '-',
-      entry.instructionDigest?.slice(0, DIGEST_PREFIX_CHARS) ?? '-',
+      plain(entry.testId ?? '-'),
+      plain(entry.targetId ?? '-'),
+      plain(entry.instructionDigest?.slice(0, DIGEST_PREFIX_CHARS) ?? '-'),
       formatAge(entry.createdAt, now),
       `${entry.actions}${entry.truncated ? ' (truncated)' : ''}${detourMark(entry.detours)}`,
     ]);
