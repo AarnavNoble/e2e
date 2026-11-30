@@ -175,7 +175,7 @@ describe('videos of a test that drove a second session', () => {
 });
 
 describe('a step whose recording takes a detour', () => {
-  const DETOUR = 'actions 1-3 left /settings for /settings/notifications and came back with nothing typed, chosen, or set';
+  const DETOUR = 'actions 1-2 left /settings for /settings/notifications and came back with nothing typed, chosen, or set';
   /** The fixture's first test as its page renders it, its first step as `edit` makes it. */
   const page = (edit: (step: Step) => Step): string => {
     const [result] = REPORT.run.results;
