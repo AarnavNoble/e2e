@@ -17,6 +17,7 @@
     "@e2e-dev/e2b": "workspace:*",
     "@e2e-dev/electron": "workspace:*",
     "@e2e-dev/limrun": "workspace:*",
+    "@e2e-dev/maildev": "workspace:*",
     "@e2e-dev/mobile": "workspace:*",
     "@e2e-dev/moli": "workspace:*",
     "@e2e-dev/testmu": "workspace:*",

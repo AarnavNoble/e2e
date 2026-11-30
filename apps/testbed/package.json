@@ -25,6 +25,7 @@
     "@e2e-dev/browser-run": "workspace:*",
     "@e2e-dev/decision": "workspace:*",
     "@e2e-dev/lightpanda": "workspace:*",
+    "@e2e-dev/maildev": "workspace:*",
     "@e2e-dev/moli": "workspace:*",
     "@e2e-dev/notte": "workspace:*",
     "@e2e-dev/web": "workspace:*",

@@ -237,6 +237,17 @@ the way a user would.
   On-demand layout and screenshots (`--layout`) and optional resource fetching
   (`--resource`) are on by default, and `args` passes further `moli serve`
   flags. Worker scope only.
+- `packages/maildev` - the published `@e2e-dev/maildev` package: MailDev
+  as a service (`defineService`), not a provider: `maildev()` starts MailDev
+  in the runner process through its Node API, imported inside `start()` so a
+  worker that only loads the config never loads it, SMTP and web UI on free
+  `127.0.0.1` ports, with its mail directory in a temporary directory removed
+  at stop. It yields `url`, `smtp`, `createInbox()`, `messages(address)`, and
+  `waitForMessage(address, { subject, timeout })`; emails are matched by SMTP
+  recipient and read from MailDev's storage, not its REST API. There is no
+  delete-all, since every worker shares the one instance. It peers on `e2e`
+  only. The default testbed config runs it as `email` for
+  `tests/email.e2e.ts` and the playground's `/signup`.
 - `packages/eas` - the published `@e2e-dev/eas` package: Expo Simulators
   hosted iOS simulators and Android emulators for the mobile engine
   (`DeviceProvider`). Expo publishes no SDK for the sessions API, so it calls

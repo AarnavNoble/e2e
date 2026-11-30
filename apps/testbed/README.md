@@ -29,7 +29,9 @@ here.
   credentials and secrets, plus one file per surface added since: control
   states and the failure codes (`controls`), pointer coordinates and path
   swipes (`pointer`), viewport and node scrolling (`scroll`), the `browser`
-  fixture's own verbs (`browser`), and the per-action speed floor (`speed`).
+  fixture's own verbs (`browser`), the per-action speed floor (`speed`), and
+  the `@e2e-dev/maildev` service the config starts as `email`, which catches
+  the confirmation email of the unlisted `/signup` page (`email`).
   The files tagged `playwright` are Playwright's own `tests/page` specs (and
   `tests/library/download.spec.ts`) at v1.64.1, ported to the public API:
   each header names its source and the tests left out. `fail: 'reason'`

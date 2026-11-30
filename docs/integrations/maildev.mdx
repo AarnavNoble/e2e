@@ -1,0 +1,145 @@
+---
+title: MailDev
+sidebarTitle: MailDev
+description: "Start a local MailDev SMTP server with the maildev() service from @e2e-dev/maildev to catch emails your app sends in e2e tests."
+---
+
+[MailDev](https://maildev.github.io/maildev/) is an open-source SMTP server
+with a web UI that keeps every email it receives. The `maildev()` [service](/services) from `@e2e-dev/maildev`
+starts MailDev on free local ports before your app. Your app sends email to
+it over SMTP, and tests read the emails sent to their own inbox.
+
+## Set up
+
+Install the package:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev @e2e-dev/maildev
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/maildev
+```
+
+```bash bun
+bun add -d @e2e-dev/maildev
+```
+</CodeGroup>
+
+Add the service under `services` and pass its SMTP address to your app with
+an `env` function:
+
+```ts title="e2e.config.ts"
+import { defineConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { maildev } from '@e2e-dev/maildev';
+
+export default defineConfig({
+  projectId: 'dev.example.signup',
+  services: { email: maildev() },
+  targets: [
+    {
+      name: 'web',
+      engine: web(),
+      app: {
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: 'node',
+          args: ['app/server.mjs'],
+          env: ({ services }) => ({
+            PORT: '{port}',
+            SMTP_HOST: services.email.smtp.host,
+            SMTP_PORT: String(services.email.smtp.port),
+          }),
+        },
+      },
+    },
+  ],
+});
+```
+
+MailDev uses plain SMTP without TLS or login, and its `EHLO` reply omits
+`AUTH`. Pass the host and port to your app's mail library. A library like
+Nodemailer logs in only when the server offers it, so it still sends with a
+username and password. A library that requires login fails.
+
+## Read emails in a test
+
+Pass your config's type to `test.extend` to type the `services` fixture:
+
+```ts title="tests/fixtures.ts"
+import { test as base } from 'e2e';
+import type config from '../e2e.config.ts';
+
+export const test = base.extend<{}, {}, typeof config>({});
+```
+
+Create an inbox for each test with `createInbox()` and wait for the email
+sent to it:
+
+```ts title="tests/signup.e2e.ts"
+import { expect } from 'e2e';
+import { test } from './fixtures.ts';
+
+test('signing up emails a link that confirms the address', async ({ app, screen, services }) => {
+  const inbox = await services.email.createInbox();
+
+  await app.open('/signup');
+  await screen.getByRole('textbox', { name: 'Email' }).fill(inbox);
+  await screen.getByRole('button', { name: 'Sign up' }).click();
+
+  const email = await services.email.waitForMessage(inbox, { subject: 'Confirm your email' });
+  const link = email.links.find((url) => url.includes('/confirm'));
+
+  expect(link).toBeDefined();
+
+  await app.open(link ?? '/');
+  await expect(screen.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
+});
+```
+
+Every worker shares one MailDev instance. Unique inboxes keep each test's
+assertions separate from other workers, though access stays shared. Every
+test receives the same `url`, where MailDev's REST API can list or delete
+any email. Because that API accepts requests from any origin, a page in the
+browser under test can also read or delete mail if it finds the port. The
+service omits a delete-all method because clearing MailDev would remove
+emails for tests in other workers.
+
+## What tests can call
+
+| Member | What it does |
+| --- | --- |
+| `url` | URL of the MailDev web UI. Its REST API is under `/api`. |
+| `smtp` | `{ host, port }` address where the app sends email. |
+| `createInbox()` | Returns a unique address for a test, such as `<uuid>@maildev.test`. |
+| `messages(address)` | Returns emails sent to `address` as To, Cc, or Bcc, oldest first. |
+| `waitForMessage(address, { subject, timeout })` | Waits for and returns the first email to `address` whose subject contains `subject` (string) or matches it (regular expression). Throws if none arrives within `timeout` (default 10 seconds). |
+
+Each email has these fields:
+
+| Field | Value |
+| --- | --- |
+| `id` | MailDev's ID for the email. |
+| `from` | First address in the `From` header, or the SMTP sender. |
+| `to` | Addresses in the `To` header. |
+| `subject` | Email subject. |
+| `date` | `Date` header, or when MailDev received the email. |
+| `text` | Parsed text body from MailDev. For HTML-only emails, MailDev derives it from the HTML. |
+| `html` | Parsed HTML body with inline `cid:` images converted to `data:` URLs, or `''` when the email has no HTML. |
+| `links` | Unique `http` and `https` links. Extracts the `href` of every `<a>` element when the email has HTML, or URLs from the text otherwise. |
+
+Open `url` in a browser to inspect emails while tests run. The test run
+prints it as `MailDev API running at http://127.0.0.1:<port>`.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Services" icon="server" href="/services">
+    How services start, stop, and share data with tests.
+  </Card>
+  <Card title="Config reference" icon="code" href="/reference/config#services">
+    The `services` key and the `env` function.
+  </Card>
+</CardGroup>

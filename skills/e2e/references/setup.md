@@ -266,6 +266,11 @@ time, and stops it after the `yield`.
 - In `e2e run`, all workers share one instance, and each `openHost` host
   starts its own. Filter for data the test created, such as emails sent to a
   unique inbox.
+- For email, use the ready-made `maildev()` service from `@e2e-dev/maildev`.
+  It runs MailDev and provides `smtp` (`{ host, port }`), `url`,
+  `createInbox()`, `messages(address)`, and
+  `waitForMessage(address, { subject, timeout })`. Each email includes
+  `links`. See docs/integrations/maildev.mdx.
 
 Full reference: docs/services.mdx (online: https://e2e.com/docs/services).
 

@@ -12,3 +12,4 @@ Speed, About); map them when they matter to a change.
 | [Todos](todos.md) | `/todos` | `tests/todos.e2e.ts` | tested |
 | [Profile form](forms.md) | `/forms` | `tests/forms.e2e.ts` | tested |
 | [Sign in and dashboard](login.md) | `/login`, `/dashboard` | `tests/auth.setup.e2e.ts`, `tests/dashboard.e2e.ts` | tested |
+| [Sign up and email confirmation](signup.md) | `/signup`, `/signup/confirm` | `tests/email.e2e.ts` | tested |

@@ -1,14 +1,14 @@
 ---
-title: Hosted browsers and devices
+title: Integrations
 sidebarTitle: Overview
-description: "Run e2e tests on hosted browsers and devices with official integrations for Kernel, Cloudflare, Notte, Expo, Limrun, BrowserStack, TestMu AI, E2B, Revyl, and more."
-"og:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
-"twitter:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+description: "Run e2e tests on hosted browsers and devices with official integrations (Kernel, Cloudflare, Notte, Expo, Limrun, BrowserStack, TestMu AI, E2B, Revyl, and more) and catch your app's emails with MailDev."
 ---
 
-An official integration is one package that gives a target its `browser` or
-`device` from a hosted service, through the engine's provider interface.
-Only the target's `browser` or `device` in the config changes.
+Each official integration ships one package per service. Most supply a
+target's `browser` or `device` through the engine's provider interface, so
+you only change `browser` or `device` in the target config. A
+[service](/services) integration instead starts an app dependency for the
+run, and tests read from it.
 
 <CardGroup cols={2}>
   <Card title="Cloudflare Browser Run" icon="/images/integrations/cloudflare.svg" href="/integrations/browser-run">
@@ -49,11 +49,21 @@ Only the target's `browser` or `device` in the config changes.
   </Card>
 </CardGroup>
 
+## Services
+
+<CardGroup cols={2}>
+  <Card title="MailDev" icon="/images/integrations/maildev.svg" href="/integrations/maildev">
+    `@e2e-dev/maildev` runs a local SMTP server that keeps emails your app sends for tests to read.
+  </Card>
+</CardGroup>
+
 ## Use a service with no integration
 
-For any other service, write a small provider in your project: a
-[`BrowserProvider`](/reference/web#hosted-browsers) for the web engine, or a
-[`DeviceProvider`](/mobile#hosted-devices) for the mobile engine.
+For another browser or device service, write a small
+[`BrowserProvider`](/reference/web#hosted-browsers) for the web engine or
+[`DeviceProvider`](/mobile#hosted-devices) for the mobile engine in your
+project. For any other app dependency, write a service with
+[`defineService`](/services#define-a-service).
 
 To run e2e on a CI service such as GitHub Actions, Expo Workflows, or Norrix, see
 [Continuous integration](/ci).

@@ -5,13 +5,18 @@
  * Playwright (`playwright/`).
  */
 
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { layout } from './layout.mjs';
 import { pages } from './pages/index.mjs';
 import { playwrightRoutes } from './playwright/routes.mjs';
+import { sendMail } from './smtp.mjs';
 
 const PORT = Number(process.env.PORT ?? 4271);
 const playwright = playwrightRoutes(PORT);
+
+/** The tokens of the confirmation links `/signup` has sent. */
+const signupTokens = new Set();
 
 function parseCookies(request) {
   const header = request.headers.cookie ?? '';
@@ -62,6 +67,49 @@ const server = createServer(async (request, response) => {
     } else {
       html(render('/login', { failed: true }));
     }
+    return;
+  }
+  if (url.pathname === '/signup' && request.method === 'POST') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const email = new URLSearchParams(body).get('email') ?? '';
+
+    // A strict shape keeps the address safe to echo into the page and to
+    // write into the SMTP commands and headers.
+    if (!/^[\w.+-]+@[\w.-]+$/.test(email)) {
+      html(render('/signup', { error: 'Enter a valid email address' }));
+      return;
+    }
+    if (process.env.SMTP_HOST === undefined || process.env.SMTP_PORT === undefined) {
+      html(render('/signup', { error: 'Email is not set up: start the playground with SMTP_HOST and SMTP_PORT' }));
+      return;
+    }
+
+    const token = randomUUID();
+    const link = `http://127.0.0.1:${PORT}/signup/confirm?token=${token}`;
+    signupTokens.add(token);
+
+    try {
+      await sendMail({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT),
+        from: 'no-reply@playground.test',
+        to: email,
+        subject: 'Confirm your email',
+        text: `Confirm your email address: ${link}`,
+        html: `<p>Confirm your email address:</p><p><a href="${link}">Confirm email</a></p>`,
+      });
+    } catch (error) {
+      console.error('the confirmation email was not sent:', error);
+      html(render('/signup', { error: 'The confirmation email was not sent' }));
+      return;
+    }
+
+    html(render('/signup', { sent: email }));
+    return;
+  }
+  if (url.pathname === '/signup/confirm') {
+    html(render('/signup/confirm', { confirmed: signupTokens.has(url.searchParams.get('token')) }));
     return;
   }
   if (url.pathname === '/logout') {

@@ -6,10 +6,11 @@ import agentConfig from './e2e.agent.config.ts';
  * reporter interleave agent steps with plain tests. Needs the same
  * `AI_GATEWAY_API_KEY` as `test:agent`; never part of CI. Pass
  * `--exclude-tag playwright`: the tests ported from Playwright address the
- * playground on its own port, 4271.
+ * playground on its own port, 4271. The email test is left out, since the
+ * agent config starts no MailDev service.
  */
 export default {
   ...agentConfig,
   projectId: 'dev.e2e.testbed-mixed',
-  tests: ['tests/**/*.e2e.ts', 'tests-agent/**/*.e2e.ts'],
+  tests: ['tests/**/*.e2e.ts', '!tests/email.e2e.ts', 'tests-agent/**/*.e2e.ts'],
 } satisfies E2EConfig;

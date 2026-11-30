@@ -134,7 +134,7 @@
             ]
           },
           {
-            "group": "Hosted browsers and devices",
+            "group": "Integrations",
             "icon": "cloud",
             "pages": [
               "integrations/index",
@@ -163,6 +163,12 @@
                   "integrations/testmu",
                   "integrations/e2b",
                   "integrations/revyl"
+                ]
+              },
+              {
+                "group": "Services",
+                "pages": [
+                  "integrations/maildev"
                 ]
               }
             ]

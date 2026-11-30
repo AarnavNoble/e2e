@@ -93,8 +93,9 @@ generator produced and ran for the e2e playground app. Its entry point is
 so clients do not discover it as another installable skill, and its feature
 map is [features/README.md](references/example/verify-playground/features/README.md)
 with [todos.md](references/example/verify-playground/features/todos.md),
-[forms.md](references/example/verify-playground/features/forms.md), and
-[login.md](references/example/verify-playground/features/login.md). The
+[forms.md](references/example/verify-playground/features/forms.md),
+[login.md](references/example/verify-playground/features/login.md), and
+[signup.md](references/example/verify-playground/features/signup.md). The
 index is a table of feature, route, test file, and status (`tested` or
 `untested`). Each feature file has these H2s, from the user's point of
 view.

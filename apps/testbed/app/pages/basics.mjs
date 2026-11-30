@@ -2,7 +2,8 @@
  * The everyday pages: the landing page, a plans page of copy with inline
  * links and emphasis (unlisted in the nav), a todo list kept in localStorage, a
  * profile form, the cookie-session login and the dashboard behind it, a
- * three-step wizard, and a checkout with one planted bug. What queries,
+ * sign-up form that emails a confirmation link (unlisted too), a three-step
+ * wizard, and a checkout with one planted bug. What queries,
  * fills, sessions, polling assertions, and judgments are dogfooded against.
  */
 
@@ -192,6 +193,29 @@ const pages = {
     body: `<h1>Dashboard</h1>
        <p role="status" aria-label="Greeting">Welcome back, ${request.user}!</p>
        <a href="/logout">Sign out</a>`,
+  }),
+
+  // Unlisted in the nav. The server sends the confirmation email over SMTP
+  // to `SMTP_HOST` and `SMTP_PORT`, which the default config points at its
+  // MailDev service.
+  '/signup': (request) => ({
+    title: 'Sign up',
+    body:
+      request.sent === undefined
+        ? `<h1>Sign up</h1>
+       ${request.error === undefined ? '' : `<p role="alert">${request.error}</p>`}
+       <form method="post" action="/signup">
+         <label for="email">Email</label>
+         <input id="email" name="email" type="email" autocomplete="email" />
+         <button type="submit">Sign up</button>
+       </form>`
+        : `<h1>Check your inbox</h1>
+       <p>We sent a confirmation link to ${request.sent}.</p>`,
+  }),
+
+  '/signup/confirm': (request) => ({
+    title: 'Confirm your email',
+    body: request.confirmed === true ? '<h1>Email confirmed</h1>' : '<h1>This link is not valid</h1>',
   }),
 
   // Planted bug: the pay button keeps the total from page load, so after a

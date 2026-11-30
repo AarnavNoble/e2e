@@ -13,8 +13,12 @@ of this app. The config is `e2e.config.ts` (target `web`, tests
 
 The target's `app.command` runs `node app/server.mjs` with `PORT=4271`. The
 runner starts it, waits for `http://127.0.0.1:4271`, and stops it after the
-run. Nothing to start by hand. The app needs no env, seeds, or database;
-todos live in the browser's localStorage, the session in a cookie. To
+run. Before it, the runner starts the `email` service, MailDev from
+`@e2e-dev/maildev`, on free loopback ports, and the command's `env`
+function passes its `SMTP_HOST` and `SMTP_PORT`, where `/signup` sends its
+confirmation email. Nothing to start by hand. The app needs no env of
+yours, no seeds, and no database; todos live in the browser's
+localStorage, the session in a cookie. To
 watch the app by hand, `pnpm app` serves it on the same port, and a run
 then stops with `APP_ALREADY_RUNNING` until it is stopped. The port is
 fixed, not reused.
@@ -57,14 +61,16 @@ included, so a proof that must outlive it runs with `--output
 link or the route, the labelled control, the button, and captures the
 action and the state after it, not only the final screen. Side effects:
 todos are `localStorage.todos` (read with `browser.evaluate`), the session
-is the `session` cookie (`browser.cookies()`); the server keeps nothing.
+is the `session` cookie (`browser.cookies()`), and a sign-up's email is in
+MailDev (`services.email.messages(inbox)`); the server keeps only the
+tokens of the confirmation links it sent.
 
 ## Bug bash
 
 `e2e.bugbash.config.ts` (untracked) spreads `e2e.config.ts`, adds
 `tests/bugbash/**` to the glob, a model, and the `skeptic` and `fuzzer`
 personas; its `context` says what is not a bug here (seeded data, the
-admin account, no email). The charters are in [features/](features/), one
+admin account, the `@maildev.test` addresses of the email service). The charters are in [features/](features/), one
 H2 per feature, already in the `slug|target|agent|charter` line format the
 fan-out in topic `bug-bash` step 3 reads. `.e2e/bugbash/` is in
 `.gitignore`, with `.e2e/proof/`. One explorer at a time needs no isolation change; several

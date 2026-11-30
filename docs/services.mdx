@@ -9,6 +9,10 @@ service starts before the app commands and stops at the end of the run.
 Services also start in
 [`e2e mcp` and `openHost`](#services-in-e2e-mcp-and-openhost).
 
+To catch the emails your app sends, use
+[`@e2e-dev/maildev`](/integrations/maildev), a ready-made MailDev service,
+instead of writing your own.
+
 ## Define a service
 
 Call `defineService` with an object whose `start` property is an async
