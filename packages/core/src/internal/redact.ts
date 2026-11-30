@@ -33,6 +33,10 @@ interface Compiled {
   readonly redactFragments: (text: string) => string;
   /** Every occurrence of every value, leftmost first and never overlapping: the matches `redact` rewrites. Absent with no values. */
   readonly pattern: RegExp | undefined;
+  /** Every marker of a known name, global: the spans `redact` cuts the text at and leaves as they are. Absent with no values. */
+  readonly knownMarkers: RegExp | undefined;
+  /** The text of each known marker. */
+  readonly markers: readonly string[];
   /** The most text one occurrence can span; a piece shorter than this holds at most part of one. */
   readonly maxFormLength: number;
   /** The longest marker of a known name; a marker cut short at that length or beyond cannot complete into one. */
@@ -70,6 +74,8 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
       redactCut: (text) => text,
       redactFragments: (text) => text,
       pattern: undefined,
+      knownMarkers: undefined,
+      markers: [],
       maxFormLength: 0,
       maxMarkerLength: 0,
       spansLines: false,
@@ -138,6 +144,8 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
     redactCut,
     redactFragments,
     pattern,
+    knownMarkers: new RegExp(known.source, 'g'),
+    markers,
     maxFormLength: Math.max(...patterns.map(({ maxLength }) => maxLength)),
     maxMarkerLength: Math.max(...markers.map((marker) => marker.length)),
     spansLines: entries.some(([, value]) => value.includes('\n') || /\s/.test(value.trim())),
@@ -598,16 +606,31 @@ function literal(text: string): string {
 
 /**
  * `cut`, moved back to the `<` of a marker the text before it cuts short:
- * `<`, `<s`, ... `<secret:` and name characters with no `>` yet. A stretch
- * as long as the longest known marker or longer cannot complete into one and
- * is left where it is, so the move stays under `maxMarkerLength`.
+ * `<`, `<s`, ... `<secret:` and name characters with no `>` yet, or any
+ * start of a known marker, since a secret's name is not limited to those
+ * characters (`<secret:api key`). The leftmost such `<` wins, so a `<` inside
+ * a known name does not hide the marker's own. A stretch as long as the
+ * longest known marker or longer cannot complete into one and is left where
+ * it is, so the move stays under `maxMarkerLength` and never crosses
+ * `lineStart`.
  */
-function unfinishedMarkerBefore(text: string, cut: number, maxMarkerLength: number): number {
+function unfinishedMarkerBefore(text: string, cut: number, lineStart: number, markers: readonly string[], maxMarkerLength: number): number {
+  for (let open = text.indexOf('<', Math.max(lineStart, cut - maxMarkerLength + 1)); open !== -1 && open < cut; open = text.indexOf('<', open + 1)) {
+    if (startsKnownMarker(text.slice(open, cut), markers)) return open;
+  }
   const open = text.lastIndexOf('<', cut - 1);
   if (open === -1 || cut - open >= maxMarkerLength) return cut;
   const head = text.slice(open + 1, Math.min(cut, open + MARKER_OPEN.length));
   if (!MARKER_OPEN.startsWith(`<${head}`)) return cut;
   return MARKER_NAME.test(text.slice(open + MARKER_OPEN.length, cut)) ? open : cut;
+}
+
+/** Whether `head` is a known marker cut short: the start of one, without its end. */
+function startsKnownMarker(head: string, markers: readonly string[]): boolean {
+  for (const marker of markers) {
+    if (marker.length > head.length && marker.startsWith(head)) return true;
+  }
+  return false;
 }
 
 /** An append-only list of secret names and values. */
@@ -741,21 +764,40 @@ export class SecretLedger {
    * marker move comes first: the other way round it could land inside an
    * occurrence holding a `<`. Occurrences never overlap, so each move is
    * one and what is held stays under twice `maxFormLength` plus a marker.
-   * No occurrence holds a line break unless a value spans lines, so none
-   * runs across a cut that follows one, and the search for one starts at the
-   * cut's own line: a stream of finished lines is searched once, by `redact`.
+   * Like `redact`, the search reads only the text between known markers, so
+   * a match that runs into a marker (a value starting with `>`) never moves
+   * the cut inside one. No occurrence holds a line break unless a value
+   * spans lines, so none runs across a cut that follows one, and the search
+   * for one starts at the cut's own line: a stream of finished lines is
+   * searched once, by `redact`.
    */
   holdFrom(text: string): number {
-    const { pattern, spansLines, maxFormLength, maxMarkerLength } = this.compile();
-    if (pattern === undefined) return text.length;
+    const { pattern, knownMarkers, markers, spansLines, maxFormLength, maxMarkerLength } = this.compile();
+    if (pattern === undefined || knownMarkers === undefined) return text.length;
     const lineStart = spansLines ? 0 : text.lastIndexOf('\n') + 1;
     let cut = Math.max(lineStart, text.length - (maxFormLength - 1));
     // An unfinished marker holds no line break, so the cut stays on the line that starts at `lineStart`.
-    cut = unfinishedMarkerBefore(text, cut, maxMarkerLength);
+    cut = unfinishedMarkerBefore(text, cut, lineStart, markers, maxMarkerLength);
     if (cut === 0 || cut === text.length) return cut;
     if (!spansLines && text.charCodeAt(cut - 1) === 0x0a) return cut;
-    pattern.lastIndex = lineStart;
-    for (let match = pattern.exec(text); match !== null && match.index < cut; match = pattern.exec(text)) {
+    // The cut is never inside a known marker (the marker move sees to that), so it falls in one piece between them.
+    // Markers never overlap and hold no line break, so the ones from `lineStart` on are the ones `redact` cuts at.
+    let from = lineStart;
+    let to = text.length;
+    if (text.includes(MARKER_OPEN, lineStart)) {
+      knownMarkers.lastIndex = lineStart;
+      for (let marker = knownMarkers.exec(text); marker !== null; marker = knownMarkers.exec(text)) {
+        if (marker.index >= cut) {
+          to = marker.index;
+          break;
+        }
+        from = marker.index + marker[0].length;
+      }
+    }
+    // The pattern has no lookbehind or anchor, so starting at `from` reads the piece as `redact` reads it on its own.
+    const upToMarker = to === text.length ? text : text.slice(0, to);
+    pattern.lastIndex = from;
+    for (let match = pattern.exec(upToMarker); match !== null && match.index < cut; match = pattern.exec(upToMarker)) {
       if (match.index + match[0].length > cut) return match.index;
     }
     return cut;

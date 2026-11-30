@@ -607,4 +607,53 @@ describe('StreamRedactor', () => {
       expect(stream.flush()).toBe(name.slice(15));
     });
   });
+
+  describe('a known marker already in the stream', () => {
+    // `>Zab` matches `>zab` across the end of `<secret:a>` and the start of `b`, which `redact` never reads.
+    it('keeps the cut out of a marker a value starting with > runs into', () => {
+      const registered = new SecretLedger([['a', '>Zab'], ['b', 'zabcdefgh1']]);
+      const stream = new StreamRedactor(registered);
+      const text = '<secret:a>zabcdefgh1';
+      expect(stream.push(text) + stream.flush()).toBe('<secret:a><secret:b>');
+      expect(registered.redact(text)).toBe('<secret:a><secret:b>');
+    });
+
+    it('keeps the cut out of a marker whose name holds characters a marker name usually does not', () => {
+      const registered = new SecretLedger([['api key', '>Zab'], ['b', 'zabcdefgh1']]);
+      const stream = new StreamRedactor(registered);
+      const text = '<secret:api key>zabcdefgh1';
+      expect(stream.push(text) + stream.flush()).toBe('<secret:api key><secret:b>');
+    });
+
+    it.each([
+      ['a', 'b'],
+      ['api key', 'clé<1>'],
+    ])('redacts any chunking of text with markers named %j and %j in it to what the whole text redacts to', (a, b) => {
+      const registered = new SecretLedger([[a, '>Zab'], [b, 'zabcdefgh1']]);
+      const parts = [`<secret:${a}>`, `<secret:${b}>`, '>Zab', 'zabcdefgh1', '>', '<', 'z', 'ab', ' ', '\n', '<secret:'];
+      const random = seeded(1423);
+      for (let run = 0; run < 500; run += 1) {
+        const text = Array.from({ length: 1 + Math.floor(random() * 12) }, () => parts[Math.floor(random() * parts.length)]).join('');
+        const stream = new StreamRedactor(registered);
+        let out = '';
+        for (let at = 0; at < text.length;) {
+          const size = 1 + Math.floor(random() * 16);
+          out += stream.push(text.slice(at, at + size));
+          at += size;
+        }
+        expect(out + stream.flush(), JSON.stringify(text)).toBe(registered.redact(text));
+      }
+    });
+  });
 });
+
+/** A small seeded PRNG (mulberry32), so a failing chunking reproduces. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
