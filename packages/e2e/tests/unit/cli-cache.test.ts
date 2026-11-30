@@ -139,8 +139,10 @@ describe('e2e cache ls', () => {
   it('prints no terminal control sequence a recorded instruction holds', async () => {
     await seed([{ keyHash: 'b'.repeat(64), trace: trace(step('tests/a.e2e.ts::red', 'web', 'press \u001b[31mred\u001b[0m'), 1) }]);
     await invoke('cache', 'ls');
-    expect(written(stdoutSpy)).toContain('press red');
-    expect(written(stdoutSpy)).not.toContain('\u001b');
+    // The raw writes, since `written` strips the very sequences this checks for.
+    const raw = stdoutSpy.mock.calls.map((call: readonly unknown[]) => String(call[0])).join('');
+    expect(raw).toContain('press red');
+    expect(raw).not.toContain('\u001b');
   });
 
   it('names the file of an edited recording', async () => {
