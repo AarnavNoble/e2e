@@ -95,8 +95,9 @@ pub fn carries(pid: i32, marker: &str) -> Option<bool> {
     environment(pid).map(|entries| entries.iter().any(|entry| entry == marker))
 }
 
-/// Every process of this user that carries the launch `token`, in its environment or, where macOS hides that, in its
-/// arguments, and every live process those started; `None` when the processes cannot be listed. A helper the app starts
+/// Every process the worker may signal that carries the launch `token`, in its environment or, where macOS hides that,
+/// in its arguments, and every live process those started that it may signal; `None` when the processes cannot be
+/// listed. A helper the app starts
 /// keeps its environment, but macOS hides that of its own tools (`/bin/sh`), and only the launch itself has the
 /// argument: its parent is what shows it is the app's.
 pub fn carrying(token: &str) -> Option<Vec<i32>> {
@@ -117,13 +118,20 @@ pub fn carrying(token: &str) -> Option<Vec<i32>> {
         Some(carried) => carried,
         None => holds_argument(pid, &argument),
     };
-    let found: Vec<i32> = pids.iter().copied().filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
-    // Only this user's processes: a child that runs as another user (a setuid tool, `sudo`) cannot be signalled, and a
-    // kill that fails with EPERM would leave the quit waiting for a process that never exits.
-    let uid = unsafe { libc::geteuid() };
-    let parents: Vec<(i32, i32)> =
-        pids.iter().filter_map(|&pid| bsd_info(pid).filter(|info| info.pbi_uid == uid).map(|info| (pid, info.pbi_ppid as i32))).collect();
+    // Only processes this worker may signal: a kill of any other fails with EPERM, and the quit would wait for a
+    // process that never exits. A child that runs as another user (one `sudo` started) is one.
+    let (ruid, euid) = unsafe { (libc::getuid(), libc::geteuid()) };
+    let infos: Vec<(i32, libc::proc_bsdinfo)> =
+        pids.iter().filter_map(|&pid| bsd_info(pid).filter(|info| signallable(ruid, euid, info.pbi_ruid, info.pbi_svuid)).map(|info| (pid, info))).collect();
+    let found: Vec<i32> = infos.iter().map(|(pid, _)| *pid).filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
+    let parents: Vec<(i32, i32)> = infos.iter().map(|(pid, info)| (*pid, info.pbi_ppid as i32)).collect();
     Some(with_descendants(found, &parents, own))
+}
+
+/// Whether a process of this real and effective uid may signal one of `target`'s real and saved uid, as macOS
+/// decides it: root may signal any process, another uid one whose real or saved uid is its real or effective uid.
+fn signallable(ruid: libc::uid_t, euid: libc::uid_t, target_ruid: libc::uid_t, target_svuid: libc::uid_t) -> bool {
+    euid == 0 || [ruid, euid].iter().any(|uid| *uid == target_ruid || *uid == target_svuid)
 }
 
 /// `found` with every process whose parent is in it, transitively, from `(pid, parent)` pairs; never `own`.
@@ -144,6 +152,19 @@ fn with_descendants(mut found: Vec<i32>, parents: &[(i32, i32)], own: i32) -> Ve
 #[cfg(test)]
 mod tests {
     use super::parse_procargs;
+
+    #[test]
+    fn signals_only_a_process_macos_lets_this_user_signal() {
+        // The worker's own uid, and a setuid tool it started (real uid the user's, saved uid root).
+        assert!(super::signallable(501, 501, 501, 501));
+        assert!(super::signallable(501, 501, 501, 0));
+        // A child running wholly as root (one `sudo` started), or as another user.
+        assert!(!super::signallable(501, 501, 0, 0));
+        assert!(!super::signallable(501, 501, 502, 502));
+        // A worker running as root signals any process.
+        assert!(super::signallable(0, 0, 502, 502));
+        assert!(super::signallable(501, 0, 0, 0));
+    }
 
     #[test]
     fn takes_every_process_a_carrier_started_and_nothing_else() {
