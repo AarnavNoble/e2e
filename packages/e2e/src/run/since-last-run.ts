@@ -26,7 +26,7 @@ import { COMMIT_HASH, filesChanged, GitFailure, gitOutput, repositoryRoot, runGi
 import type { Report1Document } from '../report/build.ts';
 import { writeJsonReport } from '../report/write.ts';
 import type { TestFilterCandidate, TestFilterChanges } from '../run-types.ts';
-import { lastFailedIds } from './last-run.ts';
+import { isSuiteHookFailure, lastFailedIds } from './last-run.ts';
 
 /** The `schemaVersion` of a `since-last-run.json`; the shape is `schema/since-last-run-v1.schema.json`. */
 const SCHEMA_VERSION = 'since-last-run-1';
@@ -298,17 +298,24 @@ export function failedSkipIds(results: readonly ResultRecord[], serialGroups: re
 
 /**
  * The result ids of the tests a run owes another run: one that did not pass
- * on every repeat, that a failed hook covers, or that skipped itself after a
- * failure the run failed for; and every test that starts from the session
- * of a setup the run owes, as `--last-failed` selects them, since a setup
- * runs only for a test that needs it. Any other test that skipped itself is
- * owed none.
+ * on every repeat, that a failed hook covers, whose cleanup failed after it
+ * passed, or that skipped itself after a failure the run failed for; and
+ * every test that starts from the session of a setup the run owes, as
+ * `--last-failed` selects them, since a setup runs only for a test that needs
+ * it. A run error no result carries, such as a rejection nothing awaited,
+ * names no test, so the run owes every test it selected. Any other test that
+ * skipped itself is owed none.
  */
 function owedIds(document: Report1Document, owes: RunOwes): ReadonlySet<string> {
+  const { results, serialGroups, errors } = document.run;
   const owed = new Set([...lastFailedIds(document), ...owes.failedSkips]);
-  for (const result of document.run.results) {
-    if (result.kind !== 'test' || result.selected === false || result.status === 'passed' || result.status === 'flaky') continue;
-    if (result.status !== 'skipped' || !skippedItself(result.skip?.cause)) owed.add(resultId(result.testId, result.targetId, result.agent));
+  const unplaced = errors.some((error) => !isSuiteHookFailure(error));
+  const uncleaned = new Set(serialGroups.filter((group) => group.attempts.some((attempt) => attempt.cleanup === 'failed')).map((group) => group.id));
+  for (const result of results) {
+    if (result.kind !== 'test' || result.selected === false) continue;
+    const settles = result.status === 'passed' || result.status === 'flaky' || (result.status === 'skipped' && skippedItself(result.skip?.cause));
+    const cleaned = !result.attempts.some((attempt) => attempt.cleanup === 'failed') && !(result.serialGroupId !== undefined && uncleaned.has(result.serialGroupId));
+    if (unplaced || !settles || !cleaned) owed.add(resultId(result.testId, result.targetId, result.agent));
   }
   const owedSessions = new Set<string>();
   for (const { test, target, agent } of owes.pairs) {

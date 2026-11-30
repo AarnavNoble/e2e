@@ -379,6 +379,37 @@ describe('recordSinceLastRun', () => {
     expect(Object.values(read(recordPath).settled).map((entry) => entry.testId).toSorted()).toEqual(['other-session', 'plain', 'skipped']);
   });
 
+  it('settles no test of a run that ended with an error no result carries, and none whose cleanup failed after it passed', async () => {
+    const passed = [{ id: 'a', status: 'passed' }, { id: 'b', status: 'passed' }, { id: 'skipped', status: 'skipped', skip: { cause: 'explicit', reason: 'not here' } }];
+    const ids = passed.map((result) => result.id);
+    const before = settledOf(...ids.map((id) => [id, OLD] as const), ['unselected', OLD]);
+    // A rejection nothing awaited names no test: every test the run selected is owed a run, and one it did not select keeps its tree.
+    const stray = { code: 'UNHANDLED_REJECTION', phase: 'run' };
+    expect(await after(before, passed, [...ids, 'unselected'], [stray])).toEqual({ unselected: OLD.tree });
+    // A failed hook is placed by its scope, so it owes only the tests it covers.
+    const hook = { phase: 'afterAll', scope: { file: 'tests/b.e2e.ts', targetId: 'web', titlePath: [] } };
+    expect(await after(before, passed, [...ids, 'unselected'], [hook])).toEqual({ a: HEAD.tree, b: HEAD.tree, skipped: HEAD.tree, unselected: OLD.tree });
+
+    const cleanup = (state: string) => [{ cleanup: state }];
+    const results = [
+      { id: 'a', status: 'passed', attempts: cleanup('failed') },
+      { id: 'b', status: 'passed', attempts: cleanup('completed') },
+      { id: 'member', status: 'passed', serialGroupId: 'group' },
+      { id: 'other-member', status: 'passed', serialGroupId: 'clean-group' },
+    ];
+    const groups = [{ id: 'group', attempts: cleanup('failed') }, { id: 'clean-group', attempts: cleanup('completed') }];
+    const document = report(results);
+    const recordPath = path.join(tempDir(), 'since-last-run.json');
+    await recordSinceLastRun(recordPath, measured(), { ...document, run: { ...document.run, serialGroups: groups } } as unknown as Report1Document, new Set(results.map((result) => result.id)), NOTHING_MORE);
+    expect(Object.values(read(recordPath).settled).map((entry) => entry.testId).toSorted()).toEqual(['b', 'other-member']);
+
+    // A run without the flag takes the same tests out of a record.
+    const unflagged = path.join(tempDir(), 'since-last-run.json');
+    writeFileSync(unflagged, JSON.stringify({ schemaVersion: 'since-last-run-1', configDigest: DIGEST, settled: Object.fromEntries([...ids, 'unselected'].map((id) => [idOf(id), { testId: id, ...OLD }])) }));
+    await recordSinceLastRun(unflagged, undefined, report(passed, [stray]), new Set(), NOTHING_MORE);
+    expect(Object.values(read(unflagged).settled).map((entry) => entry.testId)).toEqual(['unselected']);
+  });
+
   it('writes what a run with the flag settled, sorted by result id, as the since-last-run-1 document the schema describes', async () => {
     const recordPath = path.join(tempDir(), 'out', 'since-last-run.json');
     await recordSinceLastRun(recordPath, measured(), report([{ id: 'b', status: 'passed' }, { id: 'a', status: 'passed' }]), new Set(['a', 'b']), NOTHING_MORE);

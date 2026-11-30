@@ -131,6 +131,25 @@ function edit(project: FixtureProject, file: string, content: string): void {
   writeFileSync(path.join(project.dir, file), content);
 }
 
+/** A file-backed config on the fake engine, one worker, for the built CLI. */
+const CLI_CONFIG = `import type { E2EConfig } from 'e2e';
+import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
+
+export default {
+  tests: 'tests/**/*.e2e.ts',
+  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
+  workers: 1,
+  cache: 'off',
+} satisfies E2EConfig;
+`;
+
+/** Runs the built CLI in `project`, outside CI and without color, with `env` over the process environment. */
+function cli(project: FixtureProject, args: readonly string[], env: NodeJS.ProcessEnv = {}) {
+  const result = spawnSync(process.execPath, [CLI, ...args], { cwd: project.dir, env: { ...LOCAL_ENV, NO_COLOR: '1', ...env }, encoding: 'utf8', timeout: 60_000 });
+  expect(result.error).toBeUndefined();
+  return { exitCode: result.status, output: result.stdout + result.stderr };
+}
+
 describe('--since-last-run', () => {
   it('runs every test and records the working tree first, then runs nothing until a file changes', async () => {
     const project = fixture();
@@ -415,12 +434,41 @@ describe('--since-last-run', () => {
       expect(again.outcome.exitCode).toBe(1);
       expect(again.report.run.results.find((result) => result.titlePath.at(-1) === 'gamma')).toMatchObject({ selected: true, status: 'skipped', skip: { cause: 'explicit' } });
     }
+    // Without failOnSkippedFailure the run passes, so the skip settles the test like any other.
+    const lenient = await run(project);
+    expect(lenient.outcome.exitCode).toBe(0);
+    expect(executed((await run(project)).report)).toEqual([]);
+
     // The control: a skip no failure came before is left out with the tests that passed.
     edit(project, 'tests/gamma.e2e.ts', skipping(false));
     expect((await run(project, { failOnSkippedFailure: true })).outcome.exitCode).toBe(0);
     const control = await run(project, { failOnSkippedFailure: true });
     expect(executed(control.report)).toEqual([]);
     expect(control.outcome.exitCode).toBe(0);
+  });
+
+  it('still fails once nothing changed, when the run failed for a rejection no test carries', () => {
+    // The leak is switched by the environment, so turning it on and off changes no file.
+    const leaking = "import { test } from 'e2e';\ntest('alpha', async () => {});\ntest.afterAll(() => { if (process.env['SINCE_LAST_RUN_LEAK'] === '1') void Promise.reject(new Error('late')); });\n";
+    const project = fixture({ 'tests/a-leaks.e2e.ts': leaking, 'tests/b-next.e2e.ts': testFile('beta'), 'e2e.config.ts': CLI_CONFIG });
+    const flagged = (leak: boolean) => cli(project, ['run', '--since-last-run', '--reporter', 'list'], { SINCE_LAST_RUN_LEAK: leak ? '1' : '0' });
+    for (const again of [flagged(true), flagged(true), flagged(true)]) {
+      expect(again.output).toContain('UNHANDLED_REJECTION');
+      expect(again.exitCode).toBe(1);
+      // Both tests passed, and the error names neither: the run owes both.
+      expect(again.output).toContain('2 passed');
+    }
+    // The control: without the leak both tests settle and are left out.
+    expect(flagged(false).exitCode).toBe(0);
+    const control = flagged(false);
+    expect(control.output).toContain('since-last-run left out all 2 tests');
+    expect(control.exitCode).toBe(0);
+
+    // A run without the flag that fails the same way takes both tests out of the record.
+    expect(cli(project, ['run', '--reporter', 'list'], { SINCE_LAST_RUN_LEAK: '1' }).exitCode).toBe(1);
+    const next = flagged(true);
+    expect(next.output).toContain('2 passed');
+    expect(next.exitCode).toBe(1);
   });
 
   it('does not call a filter that has not declared sinceLastRun, and runs the tests it would have judged', async () => {
@@ -546,40 +594,23 @@ describe('--since-last-run', () => {
   });
 
   it('runs through the CLI: e2e run --since-last-run twice, then e2e list', () => {
-    const project = fixture({
-      ...THREE_TESTS,
-      'e2e.config.ts': `import type { E2EConfig } from 'e2e';
-import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
-
-export default {
-  tests: 'tests/**/*.e2e.ts',
-  targets: [{ name: 'fake', platform: 'fake', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }],
-  workers: 1,
-  cache: 'off',
-} satisfies E2EConfig;
-`,
-    });
-    const cli = (...args: string[]) => {
-      const result = spawnSync(process.execPath, [CLI, ...args], { cwd: project.dir, env: { ...LOCAL_ENV, NO_COLOR: '1' }, encoding: 'utf8', timeout: 60_000 });
-      expect(result.error).toBeUndefined();
-      return { exitCode: result.status, output: result.stdout + result.stderr };
-    };
-    const first = cli('run', '--since-last-run', '--reporter', 'list');
+    const project = fixture({ ...THREE_TESTS, 'e2e.config.ts': CLI_CONFIG });
+    const first = cli(project, ['run', '--since-last-run', '--reporter', 'list']);
     expect(first.exitCode).toBe(0);
     expect(first.output).toContain('--since-last-run: no run has recorded the working tree yet, so every test runs');
     expect(first.output).toContain('3 passed');
 
-    const second = cli('run', '--since-last-run', '--reporter', 'list');
+    const second = cli(project, ['run', '--since-last-run', '--reporter', 'list']);
     expect(second.exitCode).toBe(0);
     expect(second.output).toContain('no files changed since the last run');
     expect(second.output).toContain('since-last-run left out all 3 tests');
 
     edit(project, 'src/app.ts', 'export const version = 2;\n');
-    const listed = cli('list', '--since-last-run');
+    const listed = cli(project, ['list', '--since-last-run']);
     expect(listed.exitCode).toBe(0);
     expect(listed.output).toContain('1 file changed since the last run and the config has no filters, so 3 tests run');
 
-    const both = cli('run', '--since-last-run', '--changed-since', 'main');
+    const both = cli(project, ['run', '--since-last-run', '--changed-since', 'main']);
     expect(both.exitCode).toBe(2);
     expect(both.output).toContain('--since-last-run and --changed-since each name what the change is measured from; pass one');
   });

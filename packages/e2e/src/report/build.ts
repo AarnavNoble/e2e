@@ -123,7 +123,7 @@ export type ReportChanges =
       since: 'last-run';
       /** How many files changed since then; 0 when no test was judged. */
       files: number;
-      /** Why no configured filter ran: `the config has no filters`; omitted when they ran or no test was judged. */
+      /** Why no configured filter ran: `the config has no filters`, `no filter declares sinceLastRun`, or that git no longer holds the working tree some tests last passed against; omitted when they ran or nothing changed. */
       skipped?: string | undefined;
       base?: undefined;
     }
