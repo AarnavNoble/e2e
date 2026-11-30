@@ -218,16 +218,28 @@ class TreeProjector {
       const hides = (facts: DomFacts): boolean => facts.attributes['aria-hidden']?.toLowerCase() === 'true' || facts.attributes['inert'] !== undefined;
       const hiding = new Set<number>();
       for (const [backend, facts] of this.snapshot.elements()) if (hides(facts)) hiding.add(backend);
-      // A modal dialog showModal() opened holds the rest of the page inert with no attribute: Chromium's tree has the
-      // elements it blocks, with none of their content, as ignored for the dialog.
+      // A modal dialog showModal() opened holds the rest of the page inert with no attribute: Chromium's tree keeps
+      // only the document's root, ignored for the dialog, and the dialog under it, and leaves out what the dialog
+      // blocks. The dialog's own content and the elements that hold it are not blocked, so they are not placed.
+      const blocking = new Set<number>();
+      const dialogs: number[] = [];
       for (const node of this.nodes.values()) {
-        if (node.backendDOMNodeId !== undefined && node.ignored && node.ignoredReasons?.some((reason) => reason.name === 'activeModalDialog') === true) hiding.add(node.backendDOMNodeId);
+        const backend = node.backendDOMNodeId;
+        if (backend === undefined) continue;
+        if (node.ignored && node.ignoredReasons?.some((reason) => reason.name === 'activeModalDialog') === true) blocking.add(backend);
+        const index = this.snapshot.element(backend)?.index;
+        if (!node.ignored && index !== undefined && node.properties?.some((entry) => entry.name === 'modal' && entry.value.value === true) === true) dialogs.push(index);
       }
+      const holdsDialog = new Set(dialogs.flatMap((index) => [...this.snapshot.ancestors(index)]));
+      const inDialog = new Set(dialogs.flatMap((index) => [...this.snapshot.subtree(index)]));
       /** Whether the element hides itself or sits under one that does; a page that hides nothing is not walked. */
       const hidden = (backend: number, index: number): boolean => {
-        if (hiding.size === 0) return false;
+        if (hiding.size === 0 && blocking.size === 0) return false;
         if (hiding.has(backend)) return true;
         for (const ancestor of this.snapshot.ancestors(index)) if (hiding.has(ancestor)) return true;
+        if (blocking.size === 0 || holdsDialog.has(backend) || inDialog.has(index)) return false;
+        if (blocking.has(backend)) return true;
+        for (const ancestor of this.snapshot.ancestors(index)) if (blocking.has(ancestor)) return true;
         return false;
       };
       for (const [backend, facts] of this.snapshot.elements()) {

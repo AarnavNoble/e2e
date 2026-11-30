@@ -813,7 +813,8 @@ describe('a checkbox its label draws', () => {
 
 describe('a modal dialog', () => {
   it('leaves the page behind it to a text query, with no role, as inert content is', async () => {
-    const page = `<body><button>Behind modal</button><dialog id="modal"><p>In modal</p></dialog><script>document.getElementById('modal').showModal()</script></body>`;
+    // The field's wrapper is one Chromium's tree leaves out; the script's source is text only the DOM holds.
+    const page = `<body><button>Behind modal</button><dialog id="modal"><p>In modal</p><div class="field"><input aria-label="Name"><span style="display:none">Required</span></div><button>Submit</button></dialog><script>document.getElementById('modal').showModal(); // only-in-script</script></body>`;
     const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
     await launch();
     const window = windows.require();
@@ -825,8 +826,12 @@ describe('a modal dialog', () => {
     };
     walk(projectRead(raw, 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
     expect(nodes.filter((node) => node.text === 'Behind modal').map((node) => node.role)).toEqual(['generic']);
-    expect(nodes.some((node) => node.role === 'button')).toBe(false);
+    expect(nodes.filter((node) => node.role === 'button').map((node) => node.name)).toEqual(['Submit']);
     expect(nodes.some((node) => node.role === 'dialog')).toBe(true);
+    // The dialog's content and the elements that hold the dialog are in the tree, so none of them reads the DOM's
+    // text: not the hidden message in the dialog, nor the script.
+    expect(nodes.filter((node) => node.text?.includes('Required') === true)).toEqual([]);
+    expect(nodes.filter((node) => node.text?.includes('only-in-script') === true)).toEqual([]);
   });
 });
 
