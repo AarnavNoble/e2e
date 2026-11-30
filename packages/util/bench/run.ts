@@ -33,13 +33,13 @@ const { values } = parseArgs({
   options: { runs: { type: 'string' }, case: { type: 'string' }, child: { type: 'string' }, side: { type: 'string' }, memory: { type: 'string' } },
 });
 const RUNS = Number(values.runs ?? 30);
+if (!Number.isSafeInteger(RUNS) || RUNS < 1) throw new Error(`--runs is a whole number of runs, 1 or more, not ${values.runs}`);
 const WARMUP = 3;
 const BURST = 8;
 const MEMORY_CALLS = 120;
 
 interface Measure {
   readonly median: number;
-  readonly p95: number;
   readonly thread: number;
   readonly stall: number;
   readonly burst: number;
@@ -73,7 +73,7 @@ async function measure(run: () => unknown): Promise<Measure> {
   await Promise.all(Array.from({ length: BURST }, () => run()));
   const burst = performance.now() - burstStart;
   times.sort((a, b) => a - b);
-  return { median: quantile(times, 0.5), p95: quantile(times, 0.95), thread: used.active / RUNS, stall: delay.max / 1e6, burst };
+  return { median: quantile(times, 0.5), thread: used.active / RUNS, stall: delay.max / 1e6, burst };
 }
 
 /** Peak RSS in MB after `MEMORY_CALLS` model downscales; `yields` lets finalizers run between calls. */
