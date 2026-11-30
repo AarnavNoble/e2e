@@ -160,7 +160,8 @@ describe('FileCacheStore', () => {
     const createdAt = async () => JSON.parse(await readFile(lockPath(directory), 'utf8')).entries[0].createdAt as string;
     await store.write(KEY, payload());
     const first = await createdAt();
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Until the clock has moved past the first write's millisecond, so a new time can show; a timer alone may fire early.
+    while (new Date().toISOString() <= first) await new Promise((resolve) => setTimeout(resolve, 1));
     // Its provenance completed under the same key: the same recording.
     await store.write(KEY, payload('web', { summary: 'upgraded the plan, confirmed' }));
     expect(await createdAt()).toBe(first);
