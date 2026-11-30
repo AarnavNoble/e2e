@@ -197,7 +197,7 @@ function resolveTestFilters(raw: E2EConfig['filters']): readonly TestFilter[] {
       throw new ConfigurationError('INVALID_CONFIG', `${label} is ${value.name ? `the function ${value.name}` : 'a function'}; call it, such as filters: [decisionFilter({ model })]`);
     }
     if (!isTestFilter(value)) {
-      throw new ConfigurationError('INVALID_CONFIG', `${label} must be a TestFilter: { name, filter(tests, context) }`);
+      throw new ConfigurationError('INVALID_CONFIG', `${label} must be a TestFilter: { name, filter(tests, context), sinceLastRun?: boolean }`);
     }
     const { name } = value;
     if (!TARGET_NAME_PATTERN.test(name)) {
@@ -223,8 +223,8 @@ function resolveTestFilters(raw: E2EConfig['filters']): readonly TestFilter[] {
 /** Structural test filter check: a string name and a `filter` function. */
 function isTestFilter(value: unknown): value is TestFilter {
   if (typeof value !== 'object' || value === null) return false;
-  const { name, filter } = value as { name?: unknown; filter?: unknown };
-  return typeof name === 'string' && typeof filter === 'function';
+  const { name, filter, sinceLastRun } = value as { name?: unknown; filter?: unknown; sinceLastRun?: unknown };
+  return typeof name === 'string' && typeof filter === 'function' && (sinceLastRun === undefined || typeof sinceLastRun === 'boolean');
 }
 
 /** Structural reporter check: a non-empty name, `interactive` a boolean when present, and at least one hook, each a function when present. */

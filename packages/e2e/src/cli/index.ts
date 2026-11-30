@@ -997,7 +997,7 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
     .command('list')
     .summary('print the tests a run would select, without running them')
     .description(
-      'Collect and select tests exactly as run does, print one line per test and target (file › title [target] #tag), and exit. Nothing starts: no app process, no engine, no worker. The same files and selection flags (--tag, --exclude-tag, --grep, --target) narrow the selection, and with --changed-since the configured test filters run as they would for run, which may call a model.',
+      'Collect and select tests exactly as run does, print one line per test and target (file › title [target] #tag), and exit. Nothing starts: no app process, no engine, no worker. The same files and selection flags (--tag, --exclude-tag, --grep, --target) narrow the selection, and with --changed-since or --since-last-run the configured test filters run as they would for run, which may call a model.',
     )
     .argument('[files...]', FILES_DESCRIPTION)
     .optionsGroup('Selection:')
@@ -1022,6 +1022,7 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
           'e2e list --shard 2/3',
           'e2e list --reporter json',
           'e2e list --changed-since origin/main',
+          'e2e list --since-last-run',
         ]),
         '',
         docsLine('/reference/cli#e2e-list'),

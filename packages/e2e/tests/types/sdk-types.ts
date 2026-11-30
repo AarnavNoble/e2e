@@ -505,6 +505,10 @@ filterCandidate.fn;
 // @ts-expect-error a candidate is read-only
 filterCandidate.tags.push('smoke');
 filterCandidate.setupFile satisfies string | undefined;
+// A filter says it judges a `--since-last-run` change with a boolean.
+({ name: 'areas', sinceLastRun: true, filter: () => ({ exclude: {} }) }) satisfies TestFilter;
+// @ts-expect-error sinceLastRun is a boolean
+({ name: 'areas', sinceLastRun: 'yes', filter: () => ({ exclude: {} }) }) satisfies TestFilter;
 declare const filterContext: TestFilterContext;
 // `head` is set only by `--since-last-run`.
 void (filterContext.changes.head satisfies string | undefined);

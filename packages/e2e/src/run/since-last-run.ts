@@ -19,7 +19,7 @@ import { resultId } from '@e2e-dev/core/lib/internal/ids';
 import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { isStrictlyInside, onDiskPath } from '@e2e-dev/core/lib/internal/paths';
 import { outputLayout } from '@e2e-dev/core/lib/run/output';
-import { skippedItself } from '@e2e-dev/core/lib/run/records';
+import { failureBeforeSkip, skippedItself, type ResultRecord, type SerialGroupRecord } from '@e2e-dev/core/lib/run/records';
 import type { TestTargetPair } from '../collect/select.ts';
 import type { ResolvedRunConfig } from '../config/resolve-run.ts';
 import { COMMIT_HASH, filesChanged, GitFailure, gitOutput, repositoryRoot, runGit, withGitBudget, type GitBudgetFailure } from '../internal/git.ts';
@@ -63,6 +63,8 @@ export type SettledTests = ReadonlyMap<string, Settled>;
 interface LastRunRecord {
   /** The digest of the config whose runs settled the tests: a pass under one config says nothing of another that shares its output. */
   readonly configDigest: string;
+  /** That config's file, project-relative and POSIX, since the digest leaves out what two files may differ by, such as an engine's options; undefined for a config object. */
+  readonly configFile: string | undefined;
   readonly settled: SettledTests;
 }
 
@@ -82,7 +84,7 @@ export interface SinceLastRun extends WorkingTree, LastRunRecord {
  * cannot record in `budgetMs` (2 minutes unless given) or at all, is
  * `SINCE_LAST_RUN_UNAVAILABLE`; an abort of `interrupt` is `INTERRUPTED`.
  */
-export function measureSinceLastRun(config: Pick<ResolvedRunConfig, 'projectRoot' | 'output' | 'cache' | 'configDigest'>, interrupt: AbortSignal, budgetMs = RECORD_BUDGET_MS): Promise<SinceLastRun> {
+export function measureSinceLastRun(config: Pick<ResolvedRunConfig, 'projectRoot' | 'output' | 'cache' | 'configDigest' | 'configPath'>, interrupt: AbortSignal, budgetMs = RECORD_BUDGET_MS): Promise<SinceLastRun> {
   return withGitBudget(
     interrupt,
     budgetMs,
@@ -90,10 +92,10 @@ export function measureSinceLastRun(config: Pick<ResolvedRunConfig, 'projectRoot
       const root = await repositoryRoot(onDiskPath(config.projectRoot), signal);
       // What one run wrote under the output and the cache is no change for the next to judge.
       const [trees, record] = await Promise.all([recordWorkingTree(root, [config.output, config.cache.dir], signal), readRecord(outputLayout(config.output).sinceLastRun)]);
-      const { configDigest } = config;
-      if ('missing' in record) return { root: onDiskPath(root), ...trees, configDigest, settled: new Map(), missing: record.missing };
-      const other = record.configDigest === configDigest ? undefined : "the last run's record is of another config";
-      return { root: onDiskPath(root), ...trees, configDigest, settled: other === undefined ? record.settled : new Map(), missing: other };
+      const own = { configDigest: config.configDigest, configFile: config.configPath === undefined ? undefined : path.relative(config.projectRoot, config.configPath).split(path.sep).join('/') };
+      if ('missing' in record) return { root: onDiskPath(root), ...trees, ...own, settled: new Map(), missing: record.missing };
+      const other = record.configDigest === own.configDigest && record.configFile === own.configFile ? undefined : "the last run's record is of another config";
+      return { root: onDiskPath(root), ...trees, ...own, settled: other === undefined ? record.settled : new Map(), missing: other };
     },
     unavailable('recording the working tree for --since-last-run', '--since-last-run could not record the working tree in a git repository'),
   );
@@ -177,9 +179,13 @@ async function readRecord(recordPath: string): Promise<LastRunRecord | { readonl
   }
   try {
     const document: unknown = JSON.parse(text);
-    if (isPlainObject(document) && Object.keys(document).length === 3 && document.schemaVersion === SCHEMA_VERSION && typeof document.configDigest === 'string' && CONFIG_DIGEST.test(document.configDigest) && isPlainObject(document.settled)) {
+    if (isPlainObject(document) && document.schemaVersion === SCHEMA_VERSION && typeof document.configDigest === 'string' && CONFIG_DIGEST.test(document.configDigest) && isPlainObject(document.settled)) {
+      const { configFile } = document;
+      const named = configFile === undefined || (typeof configFile === 'string' && configFile !== '');
       const settled = Object.entries(document.settled).filter((entry): entry is [string, Settled] => isSettled(entry[1]));
-      if (settled.length === Object.keys(document.settled).length) return { configDigest: document.configDigest, settled: new Map(settled) };
+      if (named && Object.keys(document).length === (configFile === undefined ? 3 : 4) && settled.length === Object.keys(document.settled).length) {
+        return { configDigest: document.configDigest, configFile, settled: new Map(settled) };
+      }
     }
   } catch {
     // Not JSON: no record, as below.
@@ -276,12 +282,40 @@ function changesSince(measured: SinceLastRun, base: WorkingTree, interrupt: Abor
   );
 }
 
-/** The result ids of the tests `document` ran that are owed another run: one that did not pass on every repeat, or that a failed hook covers. A test that skipped itself is owed none. */
-function owedIds(document: Report1Document): ReadonlySet<string> {
-  const owed = new Set(lastFailedIds(document));
+/** What a run's report does not say of the tests it owes another run. */
+export interface RunOwes {
+  /** The pairs the run selected, which say what session each test starts from and which setup saves it. */
+  readonly pairs: readonly TestTargetPair[];
+  /** The result ids of the tests that skipped themselves after a failure, in a run `failOnSkippedFailure` fails for it (`failedSkipIds`); none otherwise. */
+  readonly failedSkips: ReadonlySet<string>;
+}
+
+/** The result ids of the results that skipped themselves after a failure: what `failOnSkippedFailure` fails a run for. */
+export function failedSkipIds(results: readonly ResultRecord[], serialGroups: readonly SerialGroupRecord[]): ReadonlySet<string> {
+  const groups = new Map(serialGroups.map((group) => [group.id, group]));
+  return new Set(results.filter((result) => failureBeforeSkip(result, (id) => groups.get(id)) !== undefined).map((result) => resultId(result.test.id, result.target.name, result.agent)));
+}
+
+/**
+ * The result ids of the tests a run owes another run: one that did not pass
+ * on every repeat, that a failed hook covers, or that skipped itself after a
+ * failure the run failed for; and every test that starts from the session
+ * of a setup the run owes, as `--last-failed` selects them, since a setup
+ * runs only for a test that needs it. Any other test that skipped itself is
+ * owed none.
+ */
+function owedIds(document: Report1Document, owes: RunOwes): ReadonlySet<string> {
+  const owed = new Set([...lastFailedIds(document), ...owes.failedSkips]);
   for (const result of document.run.results) {
     if (result.kind !== 'test' || result.selected === false || result.status === 'passed' || result.status === 'flaky') continue;
     if (result.status !== 'skipped' || !skippedItself(result.skip?.cause)) owed.add(resultId(result.testId, result.targetId, result.agent));
+  }
+  const owedSessions = new Set<string>();
+  for (const { test, target, agent } of owes.pairs) {
+    if (test.kind === 'setup' && owed.has(resultId(test.id, target.name, agent))) for (const session of test.sessions) owedSessions.add(`${target.name}\0${session}`);
+  }
+  for (const { test, target, agent, options } of owes.pairs) {
+    if (test.kind === 'test' && options.session !== undefined && owedSessions.has(`${target.name}\0${options.session}`)) owed.add(resultId(test.id, target.name, agent));
   }
   return owed;
 }
@@ -296,7 +330,7 @@ function owedIds(document: Report1Document): ReadonlySet<string> {
  * owes a run, that no longer runs on its target's platform, or that
  * collection no longer finds (`collected`, by test id) is settled no more.
  */
-function settledAfter(measured: SinceLastRun, document: Report1Document, collected: ReadonlySet<string>): SettledTests {
+function settledAfter(measured: SinceLastRun, document: Report1Document, collected: ReadonlySet<string>, owes: RunOwes): SettledTests {
   const settled = new Map([...measured.settled].filter(([, { testId }]) => collected.has(testId)));
   const here = { tree: measured.tree, tracked: measured.tracked };
   for (const result of document.run.results) {
@@ -305,7 +339,7 @@ function settledAfter(measured: SinceLastRun, document: Report1Document, collect
     if (result.selected !== false || (result.skip?.filter !== undefined && settled.has(id))) settled.set(id, { testId: result.testId, ...here });
     else if (result.skip?.cause === 'platform-unavailable') settled.delete(id);
   }
-  for (const id of owedIds(document)) settled.delete(id);
+  for (const id of owedIds(document, owes)) settled.delete(id);
   return settled;
 }
 
@@ -314,15 +348,19 @@ function settledAfter(measured: SinceLastRun, document: Report1Document, collect
  * report. A run with the flag (`measured`) writes what `settledAfter` leaves.
  * A run without it only takes out of an existing record the tests it owes a
  * run, the ones it did not reach among them, so the next run with the flag
- * does not leave out a test this one saw fail. Like the timings history the record only narrows a later run, so a
- * failed write is said on stderr and fails nothing.
+ * does not leave out a test this one saw fail. Like the timings history the
+ * record only narrows a later run, so a failed write is said on stderr and
+ * fails nothing.
  */
-export async function recordSinceLastRun(recordPath: string, measured: SinceLastRun | undefined, document: Report1Document, collected: ReadonlySet<string>): Promise<void> {
+export async function recordSinceLastRun(recordPath: string, measured: SinceLastRun | undefined, document: Report1Document, collected: ReadonlySet<string>, owes: RunOwes): Promise<void> {
   try {
-    if (measured !== undefined) return await writeRecord(recordPath, { configDigest: measured.configDigest, settled: settledAfter(measured, document, collected) });
+    if (measured !== undefined) {
+      const { configDigest, configFile } = measured;
+      return await writeRecord(recordPath, { configDigest, configFile, settled: settledAfter(measured, document, collected, owes) });
+    }
     const record = await readRecord(recordPath);
     if ('missing' in record) return;
-    const owed = [...owedIds(document)].filter((id) => record.settled.has(id));
+    const owed = [...owedIds(document, owes)].filter((id) => record.settled.has(id));
     if (owed.length === 0) return;
     const settled = new Map(record.settled);
     for (const id of owed) settled.delete(id);
@@ -335,5 +373,6 @@ export async function recordSinceLastRun(recordPath: string, measured: SinceLast
 /** Writes `record` as a `since-last-run-1` document, its entries sorted by result id. */
 async function writeRecord(recordPath: string, record: LastRunRecord): Promise<void> {
   const entries = [...record.settled].toSorted(([a], [b]) => compareCodePoints(a, b));
-  await writeJsonReport(recordPath, { schemaVersion: SCHEMA_VERSION, configDigest: record.configDigest, settled: Object.fromEntries(entries) });
+  const { configDigest, configFile } = record;
+  await writeJsonReport(recordPath, { schemaVersion: SCHEMA_VERSION, configDigest, ...(configFile === undefined ? {} : { configFile }), settled: Object.fromEntries(entries) });
 }

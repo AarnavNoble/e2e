@@ -6,6 +6,7 @@ const decision = decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev'
 
 export const tuned = {
   name: 'decision',
+  sinceLastRun: true,
   filter(tests, context) {
     if (context.changes.files.some((file) => file.startsWith('infra/'))) return { exclude: {}, note: 'infra/ changed' };
     const judged = tests.filter((test) => !test.tags.includes('smoke'));

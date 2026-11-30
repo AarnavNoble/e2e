@@ -850,9 +850,9 @@ describe('resolveConfig', () => {
       );
     });
 
-    it('refuses an item without a string name or a filter function', () => {
-      const message = 'filters[0] must be a TestFilter: { name, filter(tests, context) }';
-      for (const value of [{ filter: decide }, { name: 3, filter: decide }, { name: 'areas' }, { name: 'areas', filter: 'git diff' }, 'areas', null, undefined]) {
+    it('refuses an item without a string name or a filter function, or with a sinceLastRun that is not a boolean', () => {
+      const message = 'filters[0] must be a TestFilter: { name, filter(tests, context), sinceLastRun?: boolean }';
+      for (const value of [{ filter: decide }, { name: 3, filter: decide }, { name: 'areas' }, { name: 'areas', filter: 'git diff' }, { name: 'areas', filter: decide, sinceLastRun: 'yes' }, 'areas', null, undefined]) {
         expect(() => resolve({ filters: [invalid<TestFilter>(value)] }), JSON.stringify(value)).toThrow(new ConfigurationError('INVALID_CONFIG', message));
       }
     });
@@ -862,7 +862,7 @@ describe('resolveConfig', () => {
       gap[0] = { name: 'areas', filter: decide };
       gap[2] = { name: 'jev', filter: decide };
       expect(() => resolve({ filters: gap })).toThrow(
-        new ConfigurationError('INVALID_CONFIG', 'filters[1] must be a TestFilter: { name, filter(tests, context) }'),
+        new ConfigurationError('INVALID_CONFIG', 'filters[1] must be a TestFilter: { name, filter(tests, context), sinceLastRun?: boolean }'),
       );
     });
 

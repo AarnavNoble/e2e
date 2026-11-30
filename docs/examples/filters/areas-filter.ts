@@ -11,6 +11,7 @@ const AREA_TAGS: ReadonlySet<string> = new Set(Object.values(AREAS).flat());
 
 export const areas = {
   name: 'areas',
+  sinceLastRun: true,
   filter(tests, { changes }) {
     const reached = new Set<string>();
     let unmapped: string | undefined;

@@ -847,7 +847,7 @@ passed against, whatever ref the checkout is on:
   prunes them: the contents of an untracked file that git does not ignore
   are among them.
 - Without a record, with a file that is not one, or with the record of
-  another config (another `--config`, or an edit to this one), every test
+  another config (another config file, or an edit to this one), every test
   runs.
 - A test whose tree is the working tree as it is, is left out, by a filter
   named `since-last-run`. A run left with no test passes.
@@ -857,17 +857,23 @@ passed against, whatever ref the checkout is on:
   alone, so a diff of the two shows no contents of an untracked file. When
   those tests passed against different trees, the filters judge the ones on
   the tree most of them share, and the rest run. With no filters configured,
-  they all run. A filter that diffs must diff `changes.base` to
-  `changes.head`, never to `HEAD`, as `@e2e-dev/decision` does from 0.3.5.
+  they all run.
+- Only a filter that declares [`sinceLastRun: true`](/reference/config#filters)
+  is called, since a filter that diffs to `HEAD` would miss the edits not
+  committed. A warning names any other, and the tests it would have judged
+  run. `@e2e-dev/decision` declares it from 0.3.5.
 - Every other selected test runs without asking: one that did not pass, was
   not reached, or is new; one whose targets passed against different trees;
   and one whose tree git has pruned, which `git gc` does two weeks after the
-  run by default.
+  run by default. The notice then says the change is not measured, and so
+  does `run.changes.skipped`.
 - A test enters the record, or moves to this run's tree, when it passes (a
   retry included, every `--repeat-each` repeat), skips itself, or is left
   out by a filter. It leaves the record when it does not pass, when a
-  `beforeAll` or `afterAll` over it fails, or when collection no longer
-  finds it. A run without the flag adds nothing to the record, and takes
+  `beforeAll` or `afterAll` over it fails, when the setup that saves its
+  session is owed a run, when it skips itself after a failure under
+  [`failOnSkippedFailure`](/reference/config#failonskippedfailure), or when
+  collection no longer finds it. A run without the flag adds nothing to the record, and takes
   out the tests it saw fail or did not reach.
 - A test the run does not select, as under `--grep`, a positional,
   `--target`, or `--last-failed`, keeps its tree, so a later run measures
@@ -1388,6 +1394,7 @@ npx e2e list --tag smoke --target web
 npx e2e list --grep checkout --exclude-tag slow
 npx e2e list --reporter json
 npx e2e list --changed-since origin/main
+npx e2e list --since-last-run
 ```
 
 ```bash pnpm
@@ -1397,6 +1404,7 @@ pnpm exec e2e list --tag smoke --target web
 pnpm exec e2e list --grep checkout --exclude-tag slow
 pnpm exec e2e list --reporter json
 pnpm exec e2e list --changed-since origin/main
+pnpm exec e2e list --since-last-run
 ```
 
 ```bash bun
@@ -1406,6 +1414,7 @@ bunx e2e list --tag smoke --target web
 bunx e2e list --grep checkout --exclude-tag slow
 bunx e2e list --reporter json
 bunx e2e list --changed-since origin/main
+bunx e2e list --since-last-run
 ```
 </CodeGroup>
 

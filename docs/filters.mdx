@@ -202,6 +202,7 @@ const decision = decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev'
 
 export const tuned = {
   name: 'decision',
+  sinceLastRun: true,
   filter(tests, context) {
     if (context.changes.files.some((file) => file.startsWith('infra/'))) return { exclude: {}, note: 'infra/ changed' };
     const judged = tests.filter((test) => !test.tags.includes('smoke'));
@@ -228,9 +229,10 @@ on:
 ## Write your own
 
 A filter is `{ name, filter }`: `filter` gets the tests and the change, and
-returns the tests to leave out with a reason for each. A filter that runs
-`git diff` must diff `changes.base` to `changes.head` when the run sets it,
-as [`--since-last-run`](/reference/cli#since-last-run) does. It can also score the
+returns the tests to leave out with a reason for each.
+[`--since-last-run`](/reference/cli#since-last-run) calls only a filter
+with `sinceLastRun: true`: set it when the filter reads `changes.files`, or
+diffs `changes.base` to `changes.head`, never to `HEAD`. It can also score the
 rest from 0 to 1 with `relevance`. This one maps changed paths to test tags,
 and starts the tests whose area the change reaches first:
 
@@ -248,6 +250,7 @@ const AREA_TAGS: ReadonlySet<string> = new Set(Object.values(AREAS).flat());
 
 export const areas = {
   name: 'areas',
+  sinceLastRun: true,
   filter(tests, { changes }) {
     const reached = new Set<string>();
     let unmapped: string | undefined;

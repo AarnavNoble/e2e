@@ -19,6 +19,11 @@
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
+    "configFile": {
+      "description": "That config's file, relative to the project root with / separators; absent for a config object. A run under another file reads no record.",
+      "type": "string",
+      "minLength": 1
+    },
     "settled": {
       "description": "The settled tests, keyed by result id: the digest of a test, a target, and an agent.",
       "type": "object",

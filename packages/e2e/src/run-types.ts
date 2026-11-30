@@ -157,6 +157,16 @@ export interface TestFilter {
   readonly name: string;
   /** Decides which of `tests` to leave out; every test the result does not name runs. */
   readonly filter: (tests: readonly TestFilterCandidate[], context: TestFilterContext) => TestFilterResult | Promise<TestFilterResult>;
+  /**
+   * `true` when the filter judges the change of a `--since-last-run` run as
+   * it is handed: from `changes.files`, and when it diffs, from
+   * `changes.base` to `changes.head`, never to `HEAD` or the working tree.
+   * Such a run does not call a filter without it, and runs the tests it
+   * would have judged: a diff to `HEAD` there misses the edits not
+   * committed, and the tests it left out would not be judged against them
+   * again.
+   */
+  readonly sinceLastRun?: boolean | undefined;
 }
 
 /** One test a filter may leave out: what names it, never its body. */
@@ -260,7 +270,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> extends
    * `<output>/summary.md`, and `ctrf` `<output>/ctrf.json`. `--reporter` replaces the built-ins only.
    */
   reporters?: readonly (BuiltinReporter | Reporter)[];
-  /** Test filters, in order, run with `--changed-since`: each judges the tests the one before it kept. */
+  /** Test filters, in order, run with `--changed-since` or `--since-last-run`: each judges the tests the one before it kept. */
   filters?: readonly TestFilter[];
   /**
    * Dependencies of the app under test, keyed by name and defined with

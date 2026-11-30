@@ -240,6 +240,11 @@ describe('decisionFilter', () => {
     expect(JSON.stringify(requests)).not.toContain(token);
   });
 
+  it('declares that it judges a --since-last-run change', () => {
+    const { model } = scriptedJudge(() => 0.9);
+    expect(decisionFilter({ model })).toMatchObject({ name: 'decision', sinceLastRun: true });
+  });
+
   it('reads the uncommitted edits to tracked files between the trees of a --since-last-run run, and no file that was untracked at either end', async () => {
     const token = 'sk-ci-8e1f0a9c3b';
     const repo = changedRepo({ 'src/cart.ts': 'export const total = 1;\n', 'src/old.ts': 'export const old = 1;\n', [CART]: "test('adds an item', async () => {});\n" }, {});

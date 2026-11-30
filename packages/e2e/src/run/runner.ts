@@ -58,7 +58,7 @@ import { refuseBun } from './public-ownership.ts';
 import { processSecrets, registerProviderKeys, registerStaticSecrets, staticOutputLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { warnOfNodeDebug } from './node-debug.ts';
 import { nextRerunDir, pruneArtifacts } from '@e2e-dev/core/lib/run/artifacts';
-import { recordSinceLastRun, type SinceLastRun } from './since-last-run.ts';
+import { failedSkipIds, recordSinceLastRun, type SinceLastRun } from './since-last-run.ts';
 import { carryForward, fileDurationKey, lastFailedIds, readLastRun, readWithReruns, reportArtifactPaths, retainCollectedHistory, type RerunCollection } from './last-run.ts';
 import { loadTimings, writeTimings } from './timings.ts';
 import { childProcessSpawner } from './worker/handle.ts';
@@ -689,6 +689,10 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   // once it has stopped, so the report, the events, and the outcome still
   // show every test the selection held.
   let pendingNonRun: readonly ResultRecord[] = [];
+  // The pairs the filters left selected, once they decided: what says which
+  // setup saves the session a test starts from, for the `--since-last-run`
+  // record.
+  let selectedPairs: readonly TestTargetPair[] = [];
   const buildRunReport = (exitCode: RunExitCode): Report1Document => {
     const document = buildReport({
       runId,
@@ -850,7 +854,8 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     if (written !== undefined) await writeTimingsHistory(written, document);
     // Whether or not a test started: a run the filters left empty has still judged the change.
     if (loaded.config !== undefined && (written !== undefined || sinceLastRun !== undefined)) {
-      await recordSinceLastRun(outputLayout(loaded.config.output).sinceLastRun, sinceLastRun, document, rerunCollection.testIds);
+      const failedSkips = loaded.config.failOnSkippedFailure ? failedSkipIds(results, serialGroups) : new Set<string>();
+      await recordSinceLastRun(outputLayout(loaded.config.output).sinceLastRun, sinceLastRun, document, rerunCollection.testIds, { pairs: selectedPairs, failedSkips });
     }
     const reportPath = written === undefined ? undefined : await writeCanonicalReport(written, document);
     if (written !== undefined && reportPath !== undefined) await writeWithReruns(written, document);
@@ -1050,6 +1055,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       }
     }
     selection = repeatEach(selection, options.repeatEach ?? 1);
+    selectedPairs = selection.pairs;
     pendingNonRun = selection.pairs.filter((pair) => pair.test.kind !== 'setup' && pair.disposition !== 'run').map(nonRunResult);
 
     // Pre-flight: grade every selected target from its engine declaration

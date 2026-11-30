@@ -97,6 +97,7 @@ export function decisionFilter(options: DecisionFilterOptions): TestFilter {
   const settings: DecisionFilterOptions = { model, ...(providerOptions === undefined ? {} : { providerOptions }) };
   return {
     name: 'decision',
+    sinceLastRun: true,
     filter: (tests, context) =>
       judge(tests, context, settings).catch((error: unknown) => {
         // An abort ends with its reason, not the AbortError of a git or file read it cut short.

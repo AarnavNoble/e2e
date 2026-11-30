@@ -2010,6 +2010,7 @@ export interface ModelInstance {
 interface TestFilter {
   readonly name: string;
   readonly filter: (tests: readonly TestFilterCandidate[], context: TestFilterContext) => TestFilterResult | Promise<TestFilterResult>;
+  readonly sinceLastRun?: boolean;
 }
 
 interface TestFilterCandidate {
@@ -2045,7 +2046,8 @@ interface TestFilterResult {
 
 | Field | Description |
 | --- | --- |
-| `TestFilter.name` | Names the filter in the report and in errors. |
+| `TestFilter.name` | Names the filter in the report and in errors. `since-last-run` is taken. |
+| `TestFilter.sinceLastRun` | `true` when the filter judges a [`--since-last-run`](/reference/cli#since-last-run) change as handed: from `changes.files`, and when it diffs, from `changes.base` to `changes.head`, never to `HEAD`. Such a run doesn't call a filter without it, and runs the tests it would have judged. |
 | `TestFilterCandidate.id` | The report's `testId`, and the key `exclude` and `relevance` take. |
 | `TestFilterCandidate.file` | Project-relative path of the test file. |
 | `TestFilterCandidate.titlePath` | The describe titles, then the test title. |
