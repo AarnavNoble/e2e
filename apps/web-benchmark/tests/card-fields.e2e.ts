@@ -133,6 +133,16 @@ test.describe('card fields', () => {
     await expect(screen.getByRole('button', 'Pay $96.00')).toBeEnabled();
   });
 
+  test('an edit at the start of a field keeps the caret there', async ({ browser }) => {
+    const expiry = browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)');
+    await expiry.fill('1234');
+    for (let step = 0; step < '12 / 34'.length; step += 1) await expiry.press('ArrowLeft');
+    await expiry.press('Delete');
+    await expect(expiry).toHaveValue('23 / 4');
+    await expiry.press('1');
+    await expect(expiry).toHaveValue('12 / 34');
+  });
+
   test('a number that fails the checksum keeps Pay disabled', async ({ screen, browser }) => {
     const frame = browser.frameLocator('iframe[title="Secure card number input"]');
     await frame.getByLabel('Card number').fill('4242424242424241');

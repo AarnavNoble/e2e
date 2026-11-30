@@ -74,7 +74,14 @@ const FRAME_SCRIPT = `
       : { valid: false, complete: false, message: "" };
   }
   input.addEventListener("input", function () {
+    // Assigning the formatted value sends the caret to the end, so an edit in
+    // the middle would land its next key there: put the caret back after the
+    // same number of digits it stood behind.
+    var before = digits(input.value.slice(0, input.selectionStart)).length;
     input.value = format(input.value);
+    var caret = 0;
+    for (var seen = 0; seen < before && caret < input.value.length; caret++) if (/\\d/.test(input.value[caret])) seen++;
+    input.setSelectionRange(caret, caret);
     var result = check(input.value);
     hint.textContent = result.message;
     input.setAttribute("aria-invalid", result.message ? "true" : "false");
