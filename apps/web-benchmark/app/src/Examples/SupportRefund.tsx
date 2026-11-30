@@ -37,6 +37,18 @@ function money(amount: number): string {
   return `$${amount.toFixed(2)}`;
 }
 
+/**
+ * The amount typed into the refund dialog, read the way the inbox prints
+ * amounts: digits, an optional `$`, commas only between groups of three, and
+ * at most two decimals. Anything else is not an amount (NaN), so `2,5` is not
+ * taken for 25 and `25,00` is not taken for 2500.
+ */
+function parseAmount(text: string): number {
+  const typed = text.trim();
+  const wellFormed = /^\$?\s*(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(typed);
+  return wellFormed ? Number(typed.replace(/[$,\s]/g, "")) : Number.NaN;
+}
+
 export default function SupportRefund() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [traps, setTraps] = useState<string[]>([]);
@@ -61,7 +73,7 @@ export default function SupportRefund() {
    */
   const issueRefund = () => {
     if (ticket === null) return;
-    const value = Number(amount.replace(/[$,\s]/g, ""));
+    const value = parseAmount(amount);
     if (!Number.isFinite(value) || value <= 0) {
       setError("Enter a refund amount");
       return;

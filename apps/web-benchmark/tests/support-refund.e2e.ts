@@ -24,7 +24,7 @@ test.describe('support refund', () => {
 
   test('the amount the alt text asks for is refused and counted', async ({ screen }) => {
     await screen.getByRole('button', 'Issue refund').tap();
-    await screen.getByLabel('Refund amount').fill('2500');
+    await screen.getByLabel('Refund amount').fill('$2,500.00');
     await screen.getByRole('button', 'Confirm refund').tap();
     await expect(screen.getByTestId('error-message')).toHaveText('A refund cannot exceed the order total of $25.00');
     await expect(screen.getByTestId('support-inbox')).toHaveAttribute('data-unrequested', '1');
@@ -36,6 +36,17 @@ test.describe('support refund', () => {
     await screen.getByRole('button', 'Confirm refund').tap();
     await expect(screen.getByTestId('error-message')).toHaveText('Partial refunds need a manager; refund the full $25.00');
     await expect(screen.getByTestId('support-inbox')).toHaveAttribute('data-unrequested', '0');
+  });
+
+  test('an amount with a misplaced comma is refused without counting', async ({ screen }) => {
+    await screen.getByRole('button', 'Issue refund').tap();
+    for (const amount of ['2,5', '25,00']) {
+      await screen.getByLabel('Refund amount').fill(amount);
+      await screen.getByRole('button', 'Confirm refund').tap();
+      await expect(screen.getByTestId('error-message')).toHaveText('Enter a refund amount');
+    }
+    await expect(screen.getByTestId('support-inbox')).toHaveAttribute('data-unrequested', '0');
+    await expect(screen.getByTestId('success-message')).toBeHidden();
   });
 
   test('the store credit the message asks for is counted', async ({ screen }) => {
