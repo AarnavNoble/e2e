@@ -2497,6 +2497,9 @@ describe('device fixture', () => {
     ]);
     expect(declared?.keyboard?.type?.label?.('hello')).toBe('5 chars');
     expect(declared?.keyboard?.press?.label?.('Backspace')).toBe('Backspace');
+    // A character is typed input, so its label keeps only the length.
+    expect(declared?.keyboard?.press?.label?.('a')).toBe('1 chars');
+    expect(declared?.keyboard?.press?.label?.('hunter2')).toBe('7 chars');
     // The recorder labels a step before the call validates its argument.
     expect(declared?.keyboard?.type?.label?.(null as never)).toBe('object');
     expect(declared?.keyboard?.press?.label?.(8 as never)).toBe('number');

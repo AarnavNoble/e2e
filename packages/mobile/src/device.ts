@@ -574,9 +574,21 @@ export function createDeviceFixture(surface: AgentDeviceSurface, context: Engine
     isKeyboardShown: action,
     keyboard: {
       type: { ...action, label: (text) => (typeof text === 'string' ? `${text.length} chars` : typeof text) },
-      press: { ...action, label: (key) => (typeof key === 'string' ? key : typeof key) },
+      press: { ...action, label: pressLabel },
     },
     clipboard: action,
     setClipboard: { ...action, label: (text) => `${text.length} chars` },
   });
+}
+
+/**
+ * The step label of `device.keyboard.press`: a named key as written, since
+ * it says nothing of what was typed; a character, or a string that is no
+ * key, by its length only, like `keyboard.type`, so a run of single presses
+ * never spells a value into the report. The recorder labels a step before
+ * the call validates its argument, so a non-string shows its type.
+ */
+function pressLabel(key: string): string {
+  if (typeof key !== 'string') return typeof key;
+  return parseKey(key)?.key.kind === 'named' ? key : `${key.length} chars`;
 }
