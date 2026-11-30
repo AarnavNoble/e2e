@@ -171,7 +171,7 @@ test.describe('electron.keyboard and a window\'s page', () => {
     await electron.mouse.move(440, 20);
     expect(await first.evaluate(() => (globalThis as { lastMove?: [number, boolean] }).lastMove)).toEqual([0, false]);
 
-    // Releases queued on a closing window reject without clearing input still held in the surviving window.
+    // Releases queued on a closing window reject and still release, as one keyboard and mouse would.
     const closingForUp = await electron.waitForWindow(() => screen.getByRole('button', 'Open settings').tap());
     await first.activate();
     await electron.keyboard.down('Shift');
@@ -186,9 +186,7 @@ test.describe('electron.keyboard and a window\'s page', () => {
     expect(await rejectedShiftUp).toBeDefined();
     expect(await rejectedMouseUp).toBeDefined();
     await electron.mouse.move(450, 20);
-    expect(await first.evaluate(() => (globalThis as { lastMove?: [number, boolean] }).lastMove)).toEqual([1, true]);
-    await electron.keyboard.up('Shift');
-    await electron.mouse.up();
+    expect(await first.evaluate(() => (globalThis as { lastMove?: [number, boolean] }).lastMove)).toEqual([0, false]);
 
     // If the window that held input also closes before a pending release on another window rejects, nothing revives.
     const holder = await electron.waitForWindow(() => screen.getByRole('button', 'Open settings').tap());

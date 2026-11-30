@@ -44,57 +44,26 @@ export function hasKey(key: string): boolean {
   return KEY_LAYOUT.has(platformKey(key));
 }
 
-/** Records `target` at its current reset generation in `map.get(key)`. */
-function addOwner<K>(map: Map<K, Map<InputTarget, number>>, key: K, target: InputTarget, generation: number): void {
+/** Records `target` as an owner of `key`. */
+function addOwner<K>(map: Map<K, Set<InputTarget>>, key: K, target: InputTarget): void {
   const existing = map.get(key);
-  if (existing !== undefined) existing.set(target, generation);
-  else map.set(key, new Map([[target, generation]]));
+  if (existing !== undefined) existing.add(target);
+  else map.set(key, new Set([target]));
 }
 
 /** Removes `target` from `map.get(key)`, deleting the key once no owner remains. */
-function removeOwner<K>(map: Map<K, Map<InputTarget, number>>, key: K, target: InputTarget): void {
+function removeOwner<K>(map: Map<K, Set<InputTarget>>, key: K, target: InputTarget): void {
   const owners = map.get(key);
   owners?.delete(target);
   if (owners?.size === 0) map.delete(key);
 }
 
-/** Restores owners that have not closed or crashed since they pressed `key`, unless a newer `up` ran. */
-function restoreOwners<K>(
-  map: Map<K, Map<InputTarget, number>>,
-  key: K,
-  owners: ReadonlyMap<InputTarget, number> | undefined,
-  failedTarget: InputTarget,
-  generations: WeakMap<InputTarget, number>,
-): void {
-  if (owners === undefined) return;
-  for (const [owner, generation] of owners) {
-    if (owner !== failedTarget && (generations.get(owner) ?? 0) === generation && map.get(key)?.has(owner) !== true) {
-      addOwner(map, key, owner, generation);
-    }
-  }
-}
-
 /** Keys and mouse buttons `electron.keyboard.down` and `electron.mouse.down` hold across an app's windows. */
 export class HeldInput {
-  epoch = 0;
-  readonly generations = new WeakMap<InputTarget, number>();
-  readonly modifierReleases = new Map<Modifier, number>();
-  readonly keyReleases = new Map<string, number>();
-  readonly buttonReleases = new Map<MouseButton, number>();
-  readonly modifiers = new Map<Modifier, Map<InputTarget, number>>();
-  readonly keys = new Map<string, Map<InputTarget, number>>();
-  readonly buttons = new Map<MouseButton, Map<InputTarget, number>>();
+  readonly modifiers = new Map<Modifier, Set<InputTarget>>();
+  readonly keys = new Map<string, Set<InputTarget>>();
+  readonly buttons = new Map<MouseButton, Set<InputTarget>>();
   lastButton: MouseButton | 'none' = 'none';
-
-  /** The current lifecycle generation of `target`, bumped when `target` closes or crashes. */
-  generation(target: InputTarget): number {
-    return this.generations.get(target) ?? 0;
-  }
-
-  /** Marks `target`'s earlier holds stale once `target` closes or crashes. */
-  bumpGeneration(target: InputTarget): void {
-    this.generations.set(target, this.generation(target) + 1);
-  }
 }
 
 export class Keyboard {
@@ -134,7 +103,6 @@ export class Keyboard {
     this.localModifiers.clear();
     this.localKeys.clear();
     this.pinnedModifiers.clear();
-    this.shared.bumpGeneration(this.target);
     for (const modifier of this.shared.modifiers.keys()) removeOwner(this.shared.modifiers, modifier, this.target);
     for (const code of this.shared.keys.keys()) removeOwner(this.shared.keys, code, this.target);
   }
@@ -149,13 +117,12 @@ export class Keyboard {
     const hadLocalMod = modifier !== undefined && this.localModifiers.has(modifier);
     const hadSharedKey = this.shared.keys.get(description.code)?.has(this.target) === true;
     const hadSharedMod = modifier !== undefined && this.shared.modifiers.get(modifier)?.has(this.target) === true;
-    const generation = this.shared.generation(this.target);
     if (local) {
       this.localKeys.add(description.code);
       if (modifier !== undefined) this.localModifiers.add(modifier);
     } else {
-      addOwner(this.shared.keys, description.code, this.target, generation);
-      if (modifier !== undefined) addOwner(this.shared.modifiers, modifier, this.target, generation);
+      addOwner(this.shared.keys, description.code, this.target);
+      if (modifier !== undefined) addOwner(this.shared.modifiers, modifier, this.target);
     }
     const modifiers = this.modifiers();
     try {
@@ -184,46 +151,30 @@ export class Keyboard {
     }
   }
 
-  /** Releases a key `down` pressed, preserving still-open owners when the protocol send fails. */
+  /**
+   * Releases a key `down` pressed. A shared release commits before its event
+   * is sent, as one keyboard's would: a send that fails on a closing window
+   * still releases the key everywhere, as a send that lands does.
+   */
   async up(key: string, options?: { readonly local?: boolean }): Promise<void> {
     const description = this.describe(key);
-    const local = options?.local === true;
     const modifier = isModifier(description.key) ? description.key : undefined;
-    const previousKeys = local ? undefined : this.shared.keys.get(description.code);
-    const previousMods = local || modifier === undefined ? undefined : this.shared.modifiers.get(modifier);
-    const releaseEpoch = local ? 0 : (this.shared.epoch += 1);
-    if (local) {
+    if (options?.local === true) {
       this.localKeys.delete(description.code);
       if (modifier !== undefined) this.localModifiers.delete(modifier);
     } else {
-      this.shared.keyReleases.set(description.code, releaseEpoch);
       this.shared.keys.delete(description.code);
-      if (modifier !== undefined) {
-        this.shared.modifierReleases.set(modifier, releaseEpoch);
-        this.shared.modifiers.delete(modifier);
-      }
+      if (modifier !== undefined) this.shared.modifiers.delete(modifier);
     }
-    try {
-      await this.target.session.send('Input.dispatchKeyEvent', {
-        type: 'keyUp',
-        modifiers: modifiersMask(this.modifiers()),
-        key: description.key,
-        windowsVirtualKeyCode: description.keyCodeWithoutLocation,
-        code: description.code,
-        location: description.location,
-        isKeypad: description.location === KEYPAD_LOCATION,
-      });
-    } catch (error) {
-      if (!local) {
-        if (this.shared.keyReleases.get(description.code) === releaseEpoch) {
-          restoreOwners(this.shared.keys, description.code, previousKeys, this.target, this.shared.generations);
-        }
-        if (modifier !== undefined && this.shared.modifierReleases.get(modifier) === releaseEpoch) {
-          restoreOwners(this.shared.modifiers, modifier, previousMods, this.target, this.shared.generations);
-        }
-      }
-      throw error;
-    }
+    await this.target.session.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      modifiers: modifiersMask(this.modifiers()),
+      key: description.key,
+      windowsVirtualKeyCode: description.keyCodeWithoutLocation,
+      code: description.code,
+      location: description.location,
+      isKeypad: description.location === KEYPAD_LOCATION,
+    });
   }
 
   /** Presses a key down and releases it on this page, releasing a shared hold on that key once the press answers. */
@@ -287,7 +238,6 @@ export class Mouse {
   reset(): void {
     this.localButtons.clear();
     this.localLastButton = 'none';
-    this.shared.bumpGeneration(this.target);
     for (const button of this.shared.buttons.keys()) removeOwner(this.shared.buttons, button, this.target);
     if (this.shared.lastButton !== 'none' && !this.shared.buttons.has(this.shared.lastButton)) this.shared.lastButton = 'none';
   }
@@ -317,12 +267,11 @@ export class Mouse {
     const previousLocalLast = this.localLastButton;
     const hadShared = this.shared.buttons.get(button)?.has(this.target) === true;
     const previousSharedLast = this.shared.lastButton;
-    const generation = this.shared.generation(this.target);
     if (local) {
       this.localButtons.add(button);
       this.localLastButton = button;
     } else {
-      addOwner(this.shared.buttons, button, this.target, generation);
+      addOwner(this.shared.buttons, button, this.target);
       this.shared.lastButton = button;
     }
     try {
@@ -350,38 +299,24 @@ export class Mouse {
     }
   }
 
-  /** Releases a button where the pointer is, preserving still-open owners when the protocol send fails. */
+  /** Releases a button where the pointer is; a shared release commits before its event is sent. */
   async up(button: MouseButton = 'left', clickCount = 1, options?: { readonly local?: boolean }): Promise<void> {
-    const local = options?.local === true;
-    const previousOwners = local ? undefined : this.shared.buttons.get(button);
-    const previousSharedLast = this.shared.lastButton;
-    const releaseEpoch = local ? 0 : (this.shared.epoch += 1);
-    if (local) {
+    if (options?.local === true) {
       this.localButtons.delete(button);
       this.localLastButton = 'none';
     } else {
-      this.shared.buttonReleases.set(button, releaseEpoch);
       this.shared.buttons.delete(button);
       this.shared.lastButton = 'none';
     }
-    try {
-      await this.target.session.send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        button,
-        buttons: buttonsMask(this.heldButtons()),
-        x: this.x,
-        y: this.y,
-        modifiers: modifiersMask(this.keyboard.modifiers()),
-        clickCount,
-      });
-    } catch (error) {
-      if (!local && this.shared.buttonReleases.get(button) === releaseEpoch) {
-        restoreOwners(this.shared.buttons, button, previousOwners, this.target, this.shared.generations);
-        // Only when nothing pressed since this release set it to none: a newer press in another window keeps its button.
-        if (this.shared.lastButton === 'none' && previousSharedLast !== 'none' && this.shared.buttons.has(previousSharedLast)) this.shared.lastButton = previousSharedLast;
-      }
-      throw error;
-    }
+    await this.target.session.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      button,
+      buttons: buttonsMask(this.heldButtons()),
+      x: this.x,
+      y: this.y,
+      modifiers: modifiersMask(this.keyboard.modifiers()),
+      clickCount,
+    });
   }
 
   /** Moves to a point and clicks `clickCount` times, the events sent back to back as one gesture. */

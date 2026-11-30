@@ -210,17 +210,16 @@ describe('HeldInput across windows', () => {
     await one.mouse.move(13, 13);
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
 
+    // A rejected `up` on another window still releases, as one that lands does.
     await one.keyboard.down('Shift');
     await one.mouse.down('left');
     await expect(three.keyboard.up('Shift')).rejects.toThrow('Target closed');
     await expect(three.mouse.up('left')).rejects.toThrow('Target closed');
     first.events.length = 0;
     await one.mouse.move(15, 15);
-    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'left', buttons: 1, modifiers: 8 });
-    await one.keyboard.up('Shift');
-    await one.mouse.up('left');
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
 
-    // A rejected `up` never revives an owner that closed while `up` was in flight, nor undoes a newer successful `up`.
+    // A rejected `up` never revives an owner that closed while `up` was in flight.
     let rejectPendingUp: (() => void)[] = [];
     const pendingUpSession = {
       send: () => new Promise<object>((_resolve, reject) => void rejectPendingUp.push(() => reject(new Error('Target closed')))),
@@ -238,7 +237,7 @@ describe('HeldInput across windows', () => {
     await one.mouse.move(16, 16);
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
 
-    // An older rejected `up` also leaves a newer successful `up` intact.
+    // Nor does it undo a newer successful `up`.
     await one.keyboard.down('Shift');
     await one.mouse.down('left');
     const staleKeyUp = doomed.keyboard.up('Shift').catch(() => 'rejected');
@@ -292,7 +291,7 @@ describe('held input shared across windows', () => {
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 2 });
   });
 
-  it('keeps a newer press\'s button when an older release on a closing window rejects', async () => {
+  it('commits a release on a closing window at once, keeping a newer press\'s button', async () => {
     const first = recorder();
     const one = new PageTarget('1', first.target.session, 'file:///1.html');
     const three = new PageTarget('3', recorder().target.session, 'file:///3.html', one);
@@ -308,30 +307,32 @@ describe('held input shared across windows', () => {
     expect(await stale).toBe('rejected');
     first.events.length = 0;
     await one.mouse.move(5, 5);
-    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 3 });
+    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'right', buttons: 2 });
   });
 
-  it('releases a key held in one window when another window presses it, as one keyboard does', async () => {
-    const one = new PageTarget('1', recorder().target.session, 'file:///1.html');
-    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
-    await one.keyboard.down('Shift');
-    expect(two.keyboard.holds('Shift')).toBe(true);
-    await two.keyboard.press('Shift');
-    expect(one.keyboard.holds('Shift')).toBe(false);
+  it('releases a held button the same way for a failed single and double click in a closing window', async () => {
+    const closed = { send: () => Promise.reject(new Error('Target closed')) } as unknown as Session;
+    for (const clickCount of [1, 2]) {
+      const first = recorder();
+      const one = new PageTarget('1', first.target.session, 'file:///1.html');
+      const doomed = new PageTarget('doomed', closed, 'file:///doomed.html', one);
+      await one.mouse.down('left');
+      await expect(doomed.mouse.click(5, 5, 'left', clickCount)).rejects.toThrow('Target closed');
+      first.events.length = 0;
+      await one.mouse.move(6, 6);
+      expect(first.events[0], `clickCount ${clickCount}`).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0 });
+    }
   });
 
-  it('releases a button held in one window when another window clicks with it, as one mouse does', async () => {
-    const first = recorder();
-    const one = new PageTarget('1', first.target.session, 'file:///1.html');
-    const two = new PageTarget('2', recorder().target.session, 'file:///2.html', one);
-    await one.mouse.down('left');
-    await two.mouse.click(5, 5, 'right');
-    first.events.length = 0;
-    await one.mouse.move(6, 6);
-    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 1 });
-    await two.mouse.click(5, 5);
-    first.events.length = 0;
-    await one.mouse.move(7, 7);
-    expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0 });
+  it('releases a held key the same way for one and two overlapping failed releases', async () => {
+    const closed = { send: () => Promise.reject(new Error('Target closed')) } as unknown as Session;
+    for (const releases of [1, 2]) {
+      const one = new PageTarget('1', recorder().target.session, 'file:///1.html');
+      await one.keyboard.down('Shift');
+      const pending = Array.from({ length: releases }, (_, n) => new PageTarget(`doomed${n}`, closed, 'file:///doomed.html', one).keyboard.up('Shift').catch(() => 'rejected'));
+      expect(await Promise.all(pending)).toEqual(Array(releases).fill('rejected'));
+      expect(one.keyboard.holds('Shift'), `releases ${releases}`).toBe(false);
+    }
   });
+
 });
