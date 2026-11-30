@@ -114,7 +114,8 @@ the way a user would.
   in `scripts/native/addons.ts`) builds `packages/util/util.<platform>.node`.
 - `packages/util` - `@e2e-dev/util`, the loader and TypeScript API over
   `e2e-util-napi`: PNG decode and encode, box resampling, crop, box
-  painting, and a bit-exact port of pixelmatch 8, every pixel call a
+  painting, and a port of pixelmatch 8 (bit-exact with it on Node 24 and
+  later; Node 22 rounds its sRGB table differently), every pixel call a
   Promise run on a native pool, a decoded image kept native as
   `NativeImage`. The addon loads on the first call. `@e2e-dev/core`'s
   `internal/image.ts` and `@e2e-dev/mobile`'s masking use it; its

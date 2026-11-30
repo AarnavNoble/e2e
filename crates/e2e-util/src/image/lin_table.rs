@@ -1,8 +1,10 @@
 //! `LIN` of pixelmatch 8: an sRGB byte to linear light, with a 257th entry for interpolation.
 //!
-//! Written by Node, from `((c + 0.055) / 1.055) ** 2.4` as pixelmatch computes it: V8's `**` is not the
+//! Written by Node 24, from `((c + 0.055) / 1.055) ** 2.4` as pixelmatch computes it: V8's `**` is not the
 //! platform `pow`, a table computed here could differ in the last bit, and a pixel pair on the threshold would then
-//! count differently.
+//! count differently. Node 24 and 26 compute this table; Node 22's V8 rounds 32 of the 256 entries one bit the other
+//! way, so pixelmatch run there can count a pixel pair whose distance lands within that rounding of the threshold
+//! differently from this port.
 
 /// The table as IEEE 754 bit patterns.
 pub(super) const LIN_BITS: [u64; 257] = [

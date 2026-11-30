@@ -3,8 +3,8 @@
 Native utilities for [e2e](https://github.com/e2e-inc/e2e): work that would
 block the JavaScript thread, done in Rust and run on a native worker pool.
 The first job is image processing: PNG decoding and encoding, box
-resampling, cropping, masking, and screenshot comparison (a bit-exact port
-of pixelmatch 8).
+resampling, cropping, masking, and screenshot comparison (a port of
+pixelmatch 8, bit-exact with pixelmatch on Node 24 and later).
 
 e2e depends on this package. You do not need to install it yourself.
 
