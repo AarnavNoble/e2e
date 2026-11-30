@@ -72,6 +72,7 @@ export interface Desktop {
   };
   /**
    * Ends the app at once, with the processes it started, as the end of every test does: its quit handlers do not run.
+   * An app it opened through LaunchServices (`NSWorkspace`, `open`) keeps running.
    * `app.open()` launches it again.
    */
   closeApp(): Promise<void>;

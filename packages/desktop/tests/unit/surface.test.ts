@@ -725,7 +725,7 @@ describe('DesktopSurface: reading', () => {
   it('takes a process whose start time changed as the app quit, as when another process took its id, and kills nothing', async () => {
     const { surface, fake } = await launched({}, { observe: false });
     const pid = fake.pid;
-    // Another process with the id: it started later, and carries no launch token of the engine's.
+    // Another process holds the id: its start time differs from the app's, and it carries no launch token of the engine's.
     fake.startTimes.set(pid, 42);
     fake.carriers.delete(pid);
     await expect(surface.locate(testId('nowhere'), operation())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/quit/) });
