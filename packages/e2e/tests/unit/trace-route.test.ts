@@ -129,6 +129,19 @@ describe('routeLocation', () => {
     expect(routeLocation('<secret:app> › Delete it?')).toBe('<secret:app> › Delete it?');
   });
 
+  it('reads a marker of any secret name the config takes, a credential\'s password handle included', () => {
+    // Config does not check secret names, and the ledger writes each name as given.
+    for (const name of ['oauth:cb', 'staging url', 'qa@acme.test.password', 'idp/url', 'a>b']) {
+      expect(routeLocation(`http://127.0.0.1:4393<secret:${name}>SplxlOBeZQQYbYSWxSbIAqrTuvXyz/`)).toBe(`<secret:${name.split('>')[0]}>`);
+      expect(routeLocation(`/orders/<secret:${name}>/SyntheticNonce?code=SplxlOBeZQQYbYSWxSbIAqrTuvXyz`)).toBe(`<secret:${name.split('>')[0]}>`);
+      expect(routeLocation(`<secret:${name}>/callback?code=SyntheticCallbackValue`)).toBe(`<secret:${name.split('>')[0]}>`);
+    }
+    // A URL parser percent-encodes the brackets and the name's own characters.
+    expect(routeLocation('/%3Csecret:staging%20url%3ESampleCallbackWord')).toBe('<secret:staging url>');
+    // A marker the patterns cannot close still keeps the rest of a web address out.
+    expect(routeLocation('/orders/<secret:<odd>SampleCallbackWord')).not.toContain('SampleCallbackWord');
+  });
+
 
   it('keeps the query values out of a file app\'s location, and spells its path as a route', () => {
     expect(routeLocation('file:///srv/app/about.html?tab=summary')).toBe('file:///srv/app/about.html?tab=:id');

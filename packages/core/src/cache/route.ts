@@ -246,23 +246,42 @@ export function addressKey(location: string): string {
  */
 export function routeLocation(location: string): string {
   // An address spelled through a URL parser holds a marker percent-encoded (`/%3Csecret:cb%3ESampleCode`).
-  const marked = location.replace(ENCODED_MARKER, (_encoded: string, name: string) => `<secret:${name}>`);
-  if (!SECRET_MARKER.test(marked)) return spelledLocation(location);
+  const marked = location.replace(ENCODED_MARKER, (_encoded: string, name: string) => `<secret:${decodedName(name)}>`);
+  // Any marker's start counts, so a name the patterns below cannot close still keeps the rest of the address out.
+  if (!marked.includes(MARKER_OPEN)) return spelledLocation(location);
   // A secret can hold part of an address's punctuation (`/about?code=`), so a marker in a web address leaves no boundary to
   // read the rest by, whatever stands beside it (`http://app.test<secret:cb>color=...`, `/<secret:cb>/nonce`): such a
   // location is stored as its markers alone. Any other location (a device screen title) is kept as it is.
   return webAddress(marked) ? (marked.match(SECRET_MARKERS) ?? []).join('') : marked;
 }
 
-/** A secret's marker as a URL parser spells it, its angle brackets percent-encoded. */
-const ENCODED_MARKER = /%3Csecret:([A-Za-z0-9_.-]*)%3E/gi;
+/** How every secret marker the ledger writes starts (`internal/redact.ts`). */
+const MARKER_OPEN = '<secret:';
 
-/** Every secret marker in a text. */
-const SECRET_MARKERS = /<secret:[A-Za-z0-9_.-]*>/g;
+/**
+ * A secret's marker as a URL parser spells it, its angle brackets and any
+ * character of its name a URL encodes percent-encoded. Config does not
+ * restrict secret names (`oauth:cb`, `staging url`, `qa@acme.test.password`
+ * are all names the ledger writes), so a marker's name is anything up to
+ * its closing bracket.
+ */
+const ENCODED_MARKER = /%3Csecret:([^<>]*?)%3E/gi;
+
+/** Every secret marker in a text, of any name the ledger writes. */
+const SECRET_MARKERS = /<secret:[^<>]*>/g;
+
+/** A marker's name as the ledger wrote it, when a URL parser percent-encoded part of it. */
+function decodedName(name: string): string {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
 
 /** Whether a location is a web address: one with a web scheme, a path, or a marker standing for its origin. */
 function webAddress(location: string): boolean {
-  return /^\s*(?:https?|file):/i.test(location) || location.startsWith('/') || /^\s*<secret:[A-Za-z0-9_.-]*>\S/.test(location);
+  return /^\s*(?:https?|file):/i.test(location) || location.startsWith('/') || /^\s*<secret:[^<>]*>\S/.test(location);
 }
 
 /** `routeLocation` of a location that holds no secret marker. */
@@ -303,7 +322,7 @@ function unparsedLocation(location: string): string {
 const FILE_ORIGIN = /^\s*file:(?:\/\/[^/?#\\]*)?/i;
 
 /** A secret's marker standing for a whole origin, with the port the URL names if any, then the path, query, or fragment. */
-const MARKER_ORIGIN = /^\s*<secret:[A-Za-z0-9_.-]*>(?::\d+)?(?=[/?#])/;
+const MARKER_ORIGIN = /^\s*<secret:[^<>]*>(?::\d+)?(?=[/?#])/;
 
 /**
  * An address the route rule reads as opaque that is still a web address:
@@ -326,7 +345,7 @@ function unparsedParts(location: string): { readonly authority: string; readonly
 }
 
 /** A secret's marker as the ledger writes it (`internal/redact.ts`). */
-const SECRET_MARKER = /(<secret:[A-Za-z0-9_.-]*>)/;
+const SECRET_MARKER = /(<secret:[^<>]*>)/;
 
 /** A UTF-16 surrogate with no partner: a unicode pattern reads a pair as one code point. */
 const LONE_SURROGATE = /\p{Cs}/gu;
