@@ -110,9 +110,25 @@ translation moves or goes with it in the same change.
 | pull request | pull request (keep in English, o pull request, PR) |
 | config, configuration | configuração |
 | screenshot | captura de tela |
+| match (a locator), exactly-one rule | correspondência, regra de correspondência única |
+| actionable, actionability | acionável, acionabilidade |
+| scroll (noun), scroll container | rolagem, contêiner de rolagem |
+| offset | deslocamento |
+| drag (noun) | arrasto |
+| modifier (a key) | modificador |
+| editing host | host de edição |
+| fold (reruns into a report) | incorporar, incorporação |
+| run header, summary rows | cabeçalho da execução, linhas de resumo |
+| trace page | página de trace |
 | semantic tree | árvore semântica |
 | flaky, flaky test | instável, teste instável |
 | harness | harness (keep in English, o harness) |
+| hosted attempt (`openHost`), one-shot attempt | tentativa hospedada, tentativa avulsa |
+| policy denial | negação de política |
+| transport, manifest (engine protocol) | transporte, manifesto |
+| signal (engine protocol) | sinal |
+| outbound connection | conexão de saída |
+| crash reporting | envio de relatórios de crash |
 | simulator, emulator | simulador, emulador (simulador iOS, emulador Android) |
 | real device | dispositivo real |
 | lease (a device or browser) | reserva, reservar (`DeviceLease` in code) |
@@ -129,8 +145,26 @@ translation moves or goes with it in the same change.
 | stop (a recording) | encerrar, encerramento |
 | shorthand (`request.get`) | atalho |
 | trace | trace (keep in English, o trace) |
+| engine protocol, engine server | protocolo de engine, servidor de engine |
+| contributed fixture | fixture contribuída (a engine fornece a fixture) |
+| crash report | relatório de travamento (crash report) |
+| stop reason (a replay) | motivo de interrupção |
+| fleet (telemetry) | frota |
+| main process (Electron) | processo principal |
+| packaged app, unsigned build | app empacotado, build sem assinatura |
+| file chooser | diálogo de escolha de arquivos |
+| splash screen | tela de abertura |
 | artifact | artefato |
 | matcher | matcher (keep in English, o matcher) |
+| soft assertion, soft failure | asserção suave, falha suave |
+| asymmetric matcher | matcher assimétrico |
+| poll (`expect.poll`) | fazer polling, polling |
+| try (one run of a `toPass` block) | rodada |
+| sample (a polled value) | amostra |
+| held test (paused at a step) | teste pausado |
+| attach, detach (an MCP session) | conectar, se desconectar |
+| plaintext | texto puro |
+| decimal and thousands separators | vírgula decimal, ponto de milhar (59,996; 8.192) |
 | timeout | tempo limite (`timeout` in code) |
 | headless, headed | headless, headed (keep in English; in a screen-reader `aria-label`, write "com interface visível" for headed) |
 | sign in, sign out | entrar (fazer login), sair (fazer logout) |
@@ -188,6 +222,14 @@ translation moves or goes with it in the same change.
 | persona | persona (a persona) |
 | pin (an agent) | fixar (agentes fixados) |
 | custom executor | executor personalizado |
+| step executor | executor de passos |
+| test filter, decision filter | filtro de testes, filtro de decisão |
+| setup file | arquivo de preparação |
+| priority band | faixa de prioridade |
+| merge base | base de merge |
+| key window (macOS) | key window (keep in English, a key window) |
+| device farm | fazenda de dispositivos |
+| macOS settings and menu labels | the pt-BR macOS names (Ajustes do Sistema, Privacidade e Segurança) |
 | budget (steps, model calls, time) | orçamento |
 | seeded data | dados pré-carregados (pré-carregar) |
 | signed in, start signed in | autenticado, com o login feito |

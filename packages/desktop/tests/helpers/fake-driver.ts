@@ -29,7 +29,7 @@ export interface Answer {
 export type Scripted = Answer | ((fake: FakeDriver, args: readonly unknown[]) => Answer);
 
 /** The async methods a scenario scripts. */
-type AsyncMethod = 'launch' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'focusWindow' | 'pointer' | 'screenshot';
+type AsyncMethod = 'launch' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot';
 
 export type Scenario = Partial<Record<AsyncMethod, readonly Scripted[]>>;
 
@@ -132,10 +132,9 @@ export class FakeDriver implements DesktopDriver {
     return this.startTimes.get(pid) ?? 1_000_000 + pid;
   }
 
-  processesCarrying(marker: string): Promise<readonly number[] | null> {
-    this.calls.push({ method: 'processesCarrying', args: [marker] });
+  processesCarrying(token: string): Promise<number[] | null> {
+    this.calls.push({ method: 'processesCarrying', args: [token] });
     if (this.lookupFails) return Promise.resolve(null);
-    const token = marker.slice(marker.indexOf('=') + 1);
     return Promise.resolve([...this.carriers].filter(([pid, carried]) => carried === token && alive(pid)).map(([pid]) => pid));
   }
 
@@ -184,20 +183,24 @@ export class FakeDriver implements DesktopDriver {
   /** The input id and budget of each `focusWindow` call, in order. */
   readonly focusOptions: { readonly inputId: number | undefined; readonly timeoutMs: number | undefined }[] = [];
 
-  focusWindow(pid: number, windowId: string, inputId?: number, timeoutMs?: number): Promise<Envelope<unknown>> {
-    this.focusOptions.push({ inputId, timeoutMs });
+  focusWindow(pid: number, windowId: string, inputId?: number | null, timeoutMs?: number | null): Promise<Envelope<unknown>> {
+    this.focusOptions.push({ inputId: inputId ?? undefined, timeoutMs: timeoutMs ?? undefined });
     return this.answer('focusWindow', [pid, windowId], ok({}));
+  }
+
+  closeWindow(pid: number, windowId: string, _inputId?: number | null, _timeoutMs?: number | null): Promise<Envelope<unknown>> {
+    return this.answer('closeWindow', [pid, windowId], ok({}));
   }
 
   /** The input id and budget of each `pointer` call, in order; its `args` keep the point and kind. */
   readonly pointerOptions: { readonly inputId: number | undefined; readonly timeoutMs: number | undefined; readonly target: PointerTarget | undefined }[] = [];
 
-  pointer(x: number, y: number, kind: string, inputId?: number, timeoutMs?: number, target?: PointerTarget): Promise<Envelope<unknown>> {
-    this.pointerOptions.push({ inputId, timeoutMs, target });
+  pointer(x: number, y: number, kind: string, inputId?: number | null, timeoutMs?: number | null, target?: PointerTarget | null): Promise<Envelope<unknown>> {
+    this.pointerOptions.push({ inputId: inputId ?? undefined, timeoutMs: timeoutMs ?? undefined, target: target ?? undefined });
     return this.answer('pointer', [x, y, kind], ok({}));
   }
 
-  screenshot(options: Parameters<DesktopDriver['screenshot']>[0]): Promise<Envelope<{ readonly scale_factor?: number }>> {
+  screenshot(options: Parameters<DesktopDriver['screenshot']>[0]): Promise<Envelope<{ readonly scale_factor: number }>> {
     return this.answer('screenshot', [options], ok({ scale_factor: 1 }));
   }
 
@@ -222,13 +225,14 @@ export function fakeDriver(scenario: Scenario = {}): FakeDriver {
 /**
  * A launch that starts a real process standing in for the app, carrying the
  * launch's token unless `token` is false, and reports it as the driver does.
+ * `runningBefore` are the copies the driver says ran before the launch.
  * `answer` replaces the success envelope: a failure the driver reports after
  * the process started.
  */
-export function spawnApp({ token = true, exits = false, sleepMs, answer }: { token?: boolean; exits?: boolean; sleepMs?: number; answer?: Answer } = {}): Scripted {
+export function spawnApp({ token = true, exits = false, sleepMs, answer, runningBefore = [] }: { token?: boolean; exits?: boolean; sleepMs?: number; answer?: Answer; runningBefore?: readonly number[] } = {}): Scripted {
   return (fake, args) => {
     const pid = fake.spawn({ token: token ? (args[0] as { token: string }).token : undefined, exits });
-    const reported = answer ?? { ok: true, data: { app: 'SpikeForm', pid, bundle_id: 'dev.e2e.spike.form', started: fake.processStarted(pid) ?? undefined } };
+    const reported = answer ?? { ok: true, data: { app: 'SpikeForm', pid, bundle_id: 'dev.e2e.spike.form', started: fake.processStarted(pid) ?? undefined, running_before: runningBefore } };
     return sleepMs === undefined ? reported : { ...reported, sleepMs };
   };
 }

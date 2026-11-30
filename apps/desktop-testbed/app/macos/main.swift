@@ -54,7 +54,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     password.widthAnchor.constraint(equalToConstant: 260).isActive = true
     status.widthAnchor.constraint(equalToConstant: 360).isActive = true
     window.contentView = stack
-    // No activation: the engine launches the app in the background unless the run is headed, and the suites drive it there.
+    // No activation: the engine launches the app in the background unless the run is headed or allows physical input, and the suites drive it there.
     window.makeKeyAndOrderFront(nil)
   }
 
@@ -120,6 +120,26 @@ final class DoubleClickButton: NSButton {
   }
 }
 
+/// A field that grows as it takes the keyboard, as a search field does: its box when focused is not the one it was read with.
+final class GrowingField: NSTextField {
+  lazy var width = widthAnchor.constraint(equalToConstant: 80)
+
+  override func becomeFirstResponder() -> Bool {
+    width.constant = 160
+    return super.becomeFirstResponder()
+  }
+}
+
+/// A field that gives the keyboard to another control as soon as it takes it: a key meant for it must not follow.
+final class HandoffField: NSTextField {
+  weak var heir: NSView?
+
+  override func becomeFirstResponder() -> Bool {
+    DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(self?.heir) }
+    return super.becomeFirstResponder()
+  }
+}
+
 /// The second window: one control per capability, and a status line.
 final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, NSTextFieldDelegate {
   var window: NSWindow?
@@ -127,7 +147,7 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
   let opener = NSTextField()
   let popupField = NSTextField()
   let status = NSTextField(labelWithString: "Nothing yet")
-  // The hover target reports to a label of its own: a pointer left over it (by the headed suite) enters it again when a
+  // The hover target reports to a label of its own: a pointer left over it (by the physical-input suite) enters it again when a
   // menu closes, and must not overwrite what another test reads from the status line.
   let hoverStatus = NSTextField(labelWithString: "Not hovered")
   let items = (1...40).map { "Item \($0)" }
@@ -142,7 +162,7 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
   func show() {
     if let window { window.makeKeyAndOrderFront(nil); return }
-    let window = NSWindow(contentRect: NSRect(x: 660, y: 200, width: 360, height: 870),
+    let window = NSWindow(contentRect: NSRect(x: 660, y: 200, width: 360, height: 960),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
     window.title = "Controls"
     window.isReleasedWhenClosed = false
@@ -191,6 +211,21 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
     opener.setAccessibilityIdentifier("opener")
     opener.delegate = self
     opener.widthAnchor.constraint(equalToConstant: 260).isActive = true
+
+    // Two fields no name or identifier tells apart, each growing as it takes the keyboard: a key for one must reach it.
+    let tags = NSStackView(views: (1...2).map { _ in
+      let tag = GrowingField()
+      tag.setAccessibilityLabel("Tag")
+      tag.target = self
+      tag.action = #selector(submit(_:))
+      tag.width.isActive = true
+      return tag
+    })
+
+    let handoff = HandoffField()
+    handoff.setAccessibilityLabel("Hands off")
+    handoff.heir = note
+    handoff.widthAnchor.constraint(equalToConstant: 260).isActive = true
 
     // An NSTabView's items are AXRadioButtons with the AXTabButton subrole: they read as tabs, the active one selected.
     let tabs = NSTabView()
@@ -255,7 +290,13 @@ final class ControlsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     let draft = NSHostingView(rootView: DraftAlert { [weak self] text in self?.status.stringValue = text })
 
-    let stack = NSStackView(views: [scroll, accountScroll, note, opener, tabs, options, volume, disabled, enableLater, size, agree, closeTab, draft, double, hover, hoverStatus, status])
+    // A value named by the label beside it, as a status bar's "Words: 5": a text query for the label must find the label alone.
+    let wordsLabel = NSTextField(labelWithString: "Words")
+    let wordCount = NSTextField(labelWithString: "5")
+    wordCount.setAccessibilityLabel("Words")
+    let words = NSStackView(views: [wordsLabel, wordCount])
+
+    let stack = NSStackView(views: [scroll, accountScroll, note, opener, tags, handoff, tabs, options, volume, disabled, enableLater, size, agree, closeTab, draft, double, hover, words, hoverStatus, status])
     stack.orientation = .vertical
     stack.alignment = .leading
     stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
