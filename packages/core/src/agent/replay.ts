@@ -458,14 +458,16 @@ async function relocate(
   const settled = await pollSettled(host, (screen): Relocated | undefined => {
     const result = relocateDescriptor(descriptor, screen.nodes);
     if (result.kind === 'failed') {
-      // A new look-alike cannot stand in for the unique control we saw without a usable box.
-      if (waitingForBox && result.failure === 'target-ambiguous') {
-        last = result;
-        return descriptor.position === undefined ? last : undefined;
-      }
       // Keep the refusal while looking for the recorded test id. Later looks
       // can show more twins or none, and neither justifies a fallback.
       refused ||= result.failure === 'target-ambiguous' && result.twinLeft === true;
+      // A new look-alike cannot stand in for the unique control we saw without
+      // a usable box. A twin refusal is no such look-alike: the recorded test
+      // id is gone from this look and may come back.
+      if (waitingForBox && !refused && result.failure === 'target-ambiguous') {
+        last = result;
+        return descriptor.position === undefined ? last : undefined;
+      }
       const failed = refused && result.failure === 'target-ambiguous' ? { ...result, twinLeft: true as const } : result;
       if (failed.failure === 'target-ambiguous') last = { ...failed, screen };
       else if (!refused) last = failed;
@@ -541,10 +543,11 @@ async function relocateEnds(
       if (node === undefined) return { relocated: { kind: 'failed', failure: 'target-not-found' }, wait: true };
       return { relocated: { ...result, node, screen }, wait: false };
     }
-    if (result.failure === 'target-ambiguous' && waitingForBox.has(descriptor)) {
+    if (result.failure === 'target-ambiguous' && result.twinLeft === true) refused.add(descriptor);
+    // A twin refusal keeps looking for the recorded test id, also for an end found without a usable box.
+    if (result.failure === 'target-ambiguous' && !refused.has(descriptor) && waitingForBox.has(descriptor)) {
       return { relocated: result, wait: descriptor.position !== undefined };
     }
-    if (result.failure === 'target-ambiguous' && result.twinLeft === true) refused.add(descriptor);
     const marked = refused.has(descriptor) && result.failure === 'target-ambiguous' ? { ...result, twinLeft: true as const } : result;
     return { relocated: marked.failure === 'target-ambiguous' ? { ...marked, screen } : marked, wait: retryable(marked, descriptor) };
   };
@@ -558,7 +561,7 @@ async function relocateEnds(
     if (source !== undefined && from === STILL_LOADING) waitingForBox.add(source);
     if (destination !== undefined && to === STILL_LOADING) waitingForBox.add(destination);
     const lostIdentity = (descriptor: TraceTargetDescriptor | undefined, judged: typeof from) =>
-      descriptor !== undefined && descriptor.position === undefined && waitingForBox.has(descriptor)
+      descriptor !== undefined && descriptor.position === undefined && waitingForBox.has(descriptor) && !refused.has(descriptor)
       && judged?.relocated.kind === 'failed' && judged.relocated.failure === 'target-ambiguous';
     const waitingForDestination = from?.relocated.kind === 'failed' && to?.wait === true
       && places?.source(from.relocated) === true && !places.destination(to.relocated);

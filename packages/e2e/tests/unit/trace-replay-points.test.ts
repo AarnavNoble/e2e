@@ -162,6 +162,27 @@ describe('replayTrace: bare-point taps', () => {
     expect(host.calls).not.toContain('tapAt');
   });
 
+  describe('a target recorded by test id beside a twin without one, found hidden', () => {
+    const main: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', testId: 'map-main', rect: { x: 200, y: 0, width: 200, height: 120 } };
+    const gone: SemanticNode = { ...main, states: { hidden: true } };
+    const twin: SemanticNode = { ref: { id: 'twin', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 500, y: 0, width: 200, height: 120 } };
+    const second: SemanticNode = { ...twin, ref: { id: 'second', revision: 'r1' }, rect: { x: 800, y: 0, width: 200, height: 120 } };
+    const within = { target: { role: 'img', name: 'Map', testId: 'map-main', twinsWithoutTestId: true as const }, fx: 0.5, fy: 0.5 };
+
+    it.each([
+      { verb: 'tapAt', label: 'after it leaves for a look', looks: [[gone, twin], [twin], [main, twin]] },
+      { verb: 'hoverAt', label: 'after it leaves for a look', looks: [[gone, twin], [twin], [main, twin]] },
+      { verb: 'tapAt', label: 'when a second twin shows before it is back', looks: [[gone, twin], [twin], [twin, second], [main, twin, second]] },
+    ] as const)('$verb keeps looking for it $label', async ({ verb, looks }) => {
+      const points: unknown[] = [];
+      const host = makeHost({ onAction: (name, detail) => void (name === verb && points.push(detail)) });
+      host.capture = async () => screen(looks[Math.min(host.looks.length, looks.length) - 1]!);
+      expect(await replayTrace(host, trace([{ ...pin, name: verb, within }]))).toMatchObject({ completed: true, executed: 1 });
+      expect(points).toEqual([{ x: 300, y: 60 }]);
+      expect(host.looks).toHaveLength(looks.length);
+    });
+  });
+
   it('never places the point from an earlier look once the node turns up hidden', async () => {
     // Recorded as the first of two maps. Three show at first, the point inside the first; then two are left and the first is hidden.
     const within = { target: { role: 'img', name: 'Map', position: { index: 0, of: 2 } }, fx: 0.5, fy: 0.5 };
@@ -422,7 +443,9 @@ describe('replayTrace: bare-point drags', () => {
     interface WaitCase {
       readonly label: string;
       /** What the recording kept of the source beside its role and name. */
-      readonly source?: Pick<TraceTargetDescriptor, 'position' | 'testId'>;
+      readonly source?: Pick<TraceTargetDescriptor, 'position' | 'testId' | 'twinsWithoutTestId'>;
+      /** What the recording kept of the drop target beside its role and name. */
+      readonly destination?: Pick<TraceTargetDescriptor, 'testId' | 'twinsWithoutTestId'>;
       /** What each look shows, in order. */
       readonly looks: readonly (readonly SemanticNode[])[];
       /** Where the drag starts when the replay sends one. */
@@ -631,12 +654,37 @@ describe('replayTrace: bare-point drags', () => {
         looks: [[card, twin], [{ ref: card.ref, role: 'button', name: 'Card' }, twinInPlace, lane]],
         stops: 'target-ambiguous',
       },
-    ])('$label', async ({ source, looks, dragsFrom, stops, waitsOut, laterLook }) => {
+      {
+        label: 'keeps looking for a hidden source recorded by test ID after it leaves beside a twin without one',
+        source: { ...primary, twinsWithoutTestId: true },
+        looks: [[hidden(withTestId(card, 'card-primary')), twin], [twin, lane], [withTestId(card, 'card-primary'), twin, lane]],
+        dragsFrom: { x: 100, y: 50 },
+      },
+      {
+        label: 'keeps that refusal when a second twin shows before the source is back',
+        source: { ...primary, twinsWithoutTestId: true },
+        looks: [[hidden(withTestId(card, 'card-primary')), twin], [twin, lane], [twin, third, lane], [withTestId(card, 'card-primary'), twin, third, lane]],
+        dragsFrom: { x: 100, y: 50 },
+      },
+      {
+        label: 'never drags from the twin under the point when that hidden source stays away',
+        source: { ...primary, twinsWithoutTestId: true },
+        looks: [[hidden(withTestId(card, 'card-primary')), twin], [twinInPlace, lane]],
+        stops: 'target-ambiguous',
+        waitsOut: true,
+      },
+      {
+        label: 'keeps looking for a hidden drop target recorded by test ID after it leaves beside a twin without one',
+        destination: { testId: 'lane-done', twinsWithoutTestId: true },
+        looks: [[card, hidden(withTestId(lane, 'lane-done')), at(as(lane, 'other'), 800)], [card, at(as(lane, 'other'), 800)], [card, withTestId(lane, 'lane-done'), at(as(lane, 'other'), 800)]],
+        dragsFrom: { x: 100, y: 50 },
+      },
+    ])('$label', async ({ source, destination, looks, dragsFrom, stops, waitsOut, laterLook }) => {
       const drag: RecordedAction = {
         name: 'dragAt',
         summary: 'drag Card to Done',
         from: { point: { x: 100, y: 50 }, within: { target: { role: 'button', name: 'Card', ...source }, fx: 0.5, fy: 0.5 } },
-        to: { point: { x: 550, y: 50 }, within: { target: { role: 'region', name: 'Done' }, fx: 0.5, fy: 0.5 } },
+        to: { point: { x: 550, y: 50 }, within: { target: { role: 'region', name: 'Done', ...destination }, fx: 0.5, fy: 0.5 } },
         viewport: VIEWPORT,
       };
       const drags: unknown[] = [];
