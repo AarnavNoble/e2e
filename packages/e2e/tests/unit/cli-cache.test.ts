@@ -139,10 +139,12 @@ describe('e2e cache ls', () => {
   it('prints no terminal control sequence a recorded instruction holds', async () => {
     await seed([{ keyHash: 'b'.repeat(64), trace: trace(step('tests/a.e2e.ts::red', 'web', 'press \u001b[31mred\u001b[0m'), 1) }]);
     await invoke('cache', 'ls');
-    // The raw writes, since `written` strips the very sequences this checks for.
+    // The raw writes, since `written` strips the very sequences this checks for. Only the recording's row:
+    // the header is the CLI's own, bold where the terminal takes color.
     const raw = stdoutSpy.mock.calls.map((call: readonly unknown[]) => String(call[0])).join('');
-    expect(raw).toContain('press red');
-    expect(raw).not.toContain('\u001b');
+    const row = raw.split('\n').find((line: string) => line.includes('press'));
+    expect(row).toContain('press red');
+    expect(row).not.toContain('\u001b');
   });
 
   it('names the file of an edited recording', async () => {
