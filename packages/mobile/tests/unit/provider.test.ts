@@ -332,6 +332,8 @@ describe('device provider', () => {
 
   it.each([
     ['android', 'browserstack', [] as unknown[][]],
+    ['android', 'testmu', [] as unknown[][]],
+    ['android', 'revyl', [] as unknown[][]],
     ['ios', 'browserstack', [['interactions.type', { text: '\b' }]]],
     ['android', 'limrun', [['interactions.type', { text: '\b' }]]],
   ] as const)('on %s, Backspace on a device %s leases through agent-device sends %j', async (platform, leaseProvider, sent) => {
@@ -352,7 +354,7 @@ describe('device provider', () => {
     // A WebDriver session types the \b as text, so Android refuses it there;
     // Limrun reaches its Android instances over adb, where \b deletes.
     if (sent.length === 0) {
-      await expect(pressed).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining('leased from browserstack') });
+      await expect(pressed).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining(`leased from ${leaseProvider}`) });
     } else {
       await pressed;
     }
