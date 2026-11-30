@@ -18,8 +18,6 @@ import path from 'node:path';
 import { formatPinnedRef, type CaptureSnapshotResult } from 'agent-device';
 import {
   EngineError,
-  KEY_NAMES,
-  parseKey,
   raceAbort,
   rejectUnknownKeys,
   stopProviderRecording,
@@ -68,7 +66,7 @@ import {
   type ProjectedNode,
   type ProjectedSnapshot,
 } from './nodes.ts';
-import { keyboardDragStart, keyboardShownIn, type KeyboardUnknown } from './keyboard.ts';
+import { describeField, keyboardDragStart, keyboardShownIn, sendSoftKey, softKey, typesIntoNode, type KeyboardUnknown, type SoftKey } from './keyboard.ts';
 import { DEVICE_PERMISSIONS, type AgentDeviceClient, type ClientFactory, type DevicePermission, type LaunchPermissions, type MobileOptions, type MobilePlatform, type PermissionState } from './options.ts';
 import { maskPng } from './png.ts';
 import { above, clipTo, dragToEdge, EDGE_DIRECTION, regionSignature } from './scroll-to.ts';
@@ -204,64 +202,6 @@ function measuredKeyboard(raw: RawSnapshot): boolean | undefined {
  */
 function keyboardShowing(raw: RawSnapshot): boolean {
   return keyboardShownIn(raw, isTruncated(raw)) === true;
-}
-
-/** What one pressed key sends: agent-device's keyboard Enter, text typed into the focused field, or the delete key typed as `\b`. */
-type SoftKey = { readonly kind: 'enter' } | { readonly kind: 'delete' } | { readonly kind: 'text'; readonly text: string };
-
-/**
- * One key of the contract grammar on a touch surface. `Enter` submits
- * through the soft keyboard. `Space`, a single character, and `Backspace`
- * are typed into the focused field: agent-device types a `\b` as the delete
- * key, through XCUITest on iOS and as `KEYCODE_DEL` on Android, the same
- * text its own Maestro `eraseText` sends. agent-device exposes no other key
- * event, so modifiers and the other named keys (`Escape`, `Tab`, `Delete`,
- * the arrows) have nothing to land on and are refused before anything is sent.
- */
-function softKey(key: string): SoftKey {
-  const parsed = parseKey(key);
-  if (parsed === undefined) {
-    throw unsupported(`"${key}" is not a key: press takes one key in the form [Modifier+]...Key, a named key (${KEY_NAMES.join(', ')}) or one character`);
-  }
-  if (parsed.modifiers.length > 0) {
-    throw unsupported(`agent-device cannot hold ${parsed.modifiers.join('+')} on a device surface; press the key alone`);
-  }
-  if (parsed.key.kind === 'char') return { kind: 'text', text: parsed.key.char };
-  switch (parsed.key.name) {
-    case 'Enter':
-      return { kind: 'enter' };
-    case 'Space':
-      return { kind: 'text', text: ' ' };
-    case 'Backspace':
-      return { kind: 'delete' };
-    default:
-      throw unsupported(
-        `agent-device cannot press ${parsed.key.name} on a device surface; only Enter, Space, Backspace, and single characters reach the soft keyboard`,
-      );
-  }
-}
-
-/**
- * Whether a press focuses this node before its key goes out: a text field
- * (`textbox`, `searchbox`, or a `combobox` the platform says takes text).
- * Anything else, a picker included, is pressed where focus already is.
- */
-function typesIntoNode(node: SemanticNode): boolean {
-  return node.role === 'textbox' || node.role === 'searchbox' || (node.role === 'combobox' && node.states?.readonly === false);
-}
-
-/** A node's role, with the state that kept a press from reaching its text. */
-function describeField(node: SemanticNode): string {
-  const role = node.role ?? 'unknown';
-  if (node.states?.disabled === true) return `a disabled ${role}`;
-  if (node.states?.readonly === true) return `a read-only ${role}`;
-  return role;
-}
-
-/** Sends a {@link softKey} to whatever holds focus. */
-function sendSoftKey(client: AgentDeviceClient, key: SoftKey): Promise<unknown> {
-  if (key.kind === 'enter') return client.command.keyboard({ action: 'enter' });
-  return client.interactions.type({ text: key.kind === 'delete' ? '\b' : key.text });
 }
 
 /**
