@@ -876,6 +876,21 @@ describe('a display: contents wrapper', () => {
     expect(found.map((node) => node.name)).toEqual(['Inside']);
   });
 
+  it('takes the controls it holds from beside it, so each is read once', async () => {
+    const page = `<body><span style="display:contents" data-testid="wrapper"><button>Inside</button></span><button>Outside</button></body>`;
+    const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
+    await launch();
+    const window = windows.require();
+    const nodes: SemanticNode[] = [];
+    const walk = (node: SemanticNode): void => {
+      nodes.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(projectRead(await readWindow(new DevTools(), window), 'node', { testIdAttribute: 'data-testid', open: [window] }).root);
+    expect(nodes.filter((node) => node.role === 'button').map((node) => node.name)).toEqual(['Inside', 'Outside']);
+    expect(nodes.find((node) => node.testId === 'wrapper')?.children?.map((child) => child.name)).toEqual(['Inside']);
+  });
+
   it('keeps the text of hidden content in it beside the controls it holds', async () => {
     const page = `<body><span style="display:contents" data-testid="wrapper"><button>Go</button><span aria-hidden="true">Note</span></span></body>`;
     const { windows, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,' + ${JSON.stringify(encodeURIComponent(page))}));`);
