@@ -2521,6 +2521,14 @@ describe('device fixture', () => {
     expect(h.fake.calls).toHaveLength(before);
   });
 
+  it('device.keyboard.press names a string that is no key by its length only, since it may be typed input', async () => {
+    const h = harness();
+    await openAttempt(h);
+    const refused = fixture(h).keyboard.press('hunter2');
+    await expect(refused).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('a string of 7 chars') });
+    await expect(refused).rejects.not.toMatchObject({ message: expect.stringContaining('hunter2') });
+  });
+
   it('device.keyboard.type refuses anything but a string, such as a Secret, before any device call', async () => {
     const h = harness();
     await openAttempt(h);

@@ -521,7 +521,7 @@ export function createDeviceFixture(surface: AgentDeviceSurface, context: Engine
         if (typeof key !== 'string' || parseKey(key) === undefined) {
           throw new TestError(
             'INVALID_ARGUMENT',
-            `device.keyboard.press(${typeof key === 'string' ? JSON.stringify(key) : typeof key}): not a key; press Enter, Space, Backspace, or one character`,
+            `device.keyboard.press(${typeof key === 'string' ? `a string of ${key.length} chars` : typeof key}): not a key; press Enter, Space, Backspace, or one character`,
           );
         }
         const operation = context.operation();
