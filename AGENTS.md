@@ -370,8 +370,9 @@ the way a user would.
   for the surfaces AppKit's form has none of (sheets, alerts, popovers, a
   stepper, a toolbar menu, a lazy 200-row list, tabs, a window with no
   focusable control). Its e2e suites on `@e2e-dev/desktop`: `tests/`
-  locators only, `tests-swiftui/` TaskBoard (`e2e.swiftui.config.ts`;
-  `pnpm test` runs both), `tests-physical/` the physical pointer and
+  locators only (`pnpm test`), `tests-swiftui/` TaskBoard
+  (`e2e.swiftui.config.ts`, `pnpm test:swiftui`; `pnpm test:all` runs both
+  whole, each into its own report), `tests-physical/` the physical pointer and
   keyboard (`pnpm test:physical`, which moves your pointer), and
   `tests-agent/` one `agent.act`. Hand-run on a Mac with Accessibility
   permission and the native driver built; no CI job runs it yet.
