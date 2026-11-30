@@ -310,8 +310,8 @@ export interface Device {
     /** Types plain text into the focused field through the device's text input, never a `Secret`. */
     type(text: string): Promise<void>;
     /**
-     * Presses one key on the focused field: `Enter` submits through the soft
-     * keyboard, `Backspace` deletes the character before the cursor, and
+     * Presses one key on the focused field: `Enter` presses the soft
+     * keyboard's return key, `Backspace` deletes the character before the cursor, and
      * `Space` or one character is typed. Any other named key and any
      * modifier is `UNSUPPORTED_CAPABILITY`, since agent-device sends no other
      * key event; a string outside the key grammar is `INVALID_ARGUMENT`.
