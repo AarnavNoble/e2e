@@ -414,7 +414,7 @@ agent takes the same wrong turn, name the destination in the instruction.
 ```bash npm
 npx e2e cache ls                  # one row per entry: entry, test, target, instruction digest, age, actions
 npx e2e cache show 4f1c0a9d3b62   # one entry, action by action
-npx e2e cache check               # every detour, to read before you commit
+npx e2e cache check               # the detours it finds, to read before you commit
 npx e2e cache stats               # entry count and size
 npx e2e cache clear               # delete every entry
 ```
@@ -422,7 +422,7 @@ npx e2e cache clear               # delete every entry
 ```bash pnpm
 pnpm exec e2e cache ls                  # one row per entry: entry, test, target, instruction digest, age, actions
 pnpm exec e2e cache show 4f1c0a9d3b62   # one entry, action by action
-pnpm exec e2e cache check               # every detour, to read before you commit
+pnpm exec e2e cache check               # the detours it finds, to read before you commit
 pnpm exec e2e cache stats               # entry count and size
 pnpm exec e2e cache clear               # delete every entry
 ```
@@ -430,7 +430,7 @@ pnpm exec e2e cache clear               # delete every entry
 ```bash bun
 bunx e2e cache ls                  # one row per entry: entry, test, target, instruction digest, age, actions
 bunx e2e cache show 4f1c0a9d3b62   # one entry, action by action
-bunx e2e cache check               # every detour, to read before you commit
+bunx e2e cache check               # the detours it finds, to read before you commit
 bunx e2e cache stats               # entry count and size
 bunx e2e cache clear               # delete every entry
 ```

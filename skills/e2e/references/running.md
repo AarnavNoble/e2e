@@ -67,7 +67,9 @@ Full reference: docs/reference/cli.mdx.
 
 Entries live under `.e2e/cache/` by default, one file per key. `e2e cache
 ls` lists them, `show <entry>` prints one action by action, `check` lists
-every detour to read before you commit (it exits 0), `stats` sums them,
+the detours it finds, to read before you commit (it exits 0; an entry
+recorded without locations is read by its actions alone, so only a
+return by `back` shows there), `stats` sums them,
 `clear` deletes them; with a custom `cache.store` these file-store commands
 refuse (exit 2), except `show` given a file path, which reads that file. `--no-cache` turns the cache
 off for one run; `--strict-cache` fails a step whose committed recording no
