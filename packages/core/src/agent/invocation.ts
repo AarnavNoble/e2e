@@ -270,9 +270,23 @@ export class Invocation {
     return observation;
   }
 
-  /** Records whether requested pixels actually became model input. */
+  /**
+   * Records whether requested pixels actually became model input. The resize
+   * runs off the JavaScript thread, so the wait for it ends at the attempt's
+   * cancellation or at this invocation's deadline, as an engine read does.
+   */
   private async recordPixels(observation: AgentObservation): Promise<void> {
-    const outcome = await pixelsForModel(observation, this.runtime.engine.signal);
+    // setTimeout's largest delay; a longer one fires at once.
+    const expiry = AbortSignal.timeout(Math.min(Math.max(1, this.deadline.remaining()), 2_147_483_647));
+    let outcome: Awaited<ReturnType<typeof pixelsForModel>>;
+    try {
+      outcome = await pixelsForModel(observation, AbortSignal.any([this.runtime.engine.signal, expiry]));
+    } catch (cause) {
+      if (expiry.aborted && !this.runtime.engine.signal.aborted) {
+        throw new AgentError('STEP_TIMEOUT', `${this.options.api} exceeded its ${this.options.timeoutMs} ms timeout`, { cause });
+      }
+      throw cause;
+    }
     if ('withheld' in outcome) {
       this.loseVision(outcome.withheld);
       return;
