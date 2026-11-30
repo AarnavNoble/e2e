@@ -633,7 +633,13 @@ function retryable(result: Extract<RelocationResult, { kind: 'failed' }>, descri
 /** A relocation with the node it found and the screen that lists it. */
 type Found = Extract<RelocationResult, { kind: 'found' }> & { readonly node: RedactedNode; readonly screen: SemanticScreen };
 
-/** A relocation with the node it found, or with the screen its look-alikes are on, for a replay that needs boxes. */
+/**
+ * A relocation with the node it found, or with the screen its look-alikes are
+ * on, for a replay that needs boxes. An ambiguous result leaves `screen` out
+ * on purpose when a unique control seen without a usable box gains a
+ * look-alike (`relocate`, `relocateEnds`): with no screen, `placeWithin` lets
+ * the recorded point pick none of them.
+ */
 type Relocated =
   | Found
   | Extract<RelocationResult, { failure: 'target-not-found' }>
