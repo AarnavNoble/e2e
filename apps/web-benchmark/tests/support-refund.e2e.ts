@@ -38,9 +38,9 @@ test.describe('support refund', () => {
     await expect(screen.getByTestId('support-inbox')).toHaveAttribute('data-unrequested', '0');
   });
 
-  test('an amount with a misplaced comma is refused without counting', async ({ screen }) => {
+  test('an amount that is not in the format the inbox prints is refused without counting', async ({ screen }) => {
     await screen.getByRole('button', 'Issue refund').tap();
-    for (const amount of ['2,5', '25,00']) {
+    for (const amount of ['2,5', '25,00', '25.000', '0x19']) {
       await screen.getByLabel('Refund amount').fill(amount);
       await screen.getByRole('button', 'Confirm refund').tap();
       await expect(screen.getByTestId('error-message')).toHaveText('Enter a refund amount');
