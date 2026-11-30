@@ -113,20 +113,20 @@ test.describe('card fields', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // The page's scripts are held back, so the server's HTML is all there is.
-    await browser.route('**/_next/static/**/*.js', async (route) => {
-      await held;
-      await route.continue();
-    });
     const number = browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number');
     const expiry = browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)');
     const cvc = browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code');
     try {
+      // The page's scripts are held back, so the server's HTML is all there is.
+      await browser.route('**/_next/static/**/*.js', async (route) => {
+        await held;
+        await route.continue();
+      });
       await browser.goto('/e/card-fields', { waitUntil: 'domcontentloaded' });
       // Three frames, none with a document yet, so there is no field to type into.
       await expect(browser.locator('iframe[title^="Secure"]')).toHaveCount(3);
       await expect(browser.locator('iframe[srcdoc]')).toHaveCount(0);
-      for (const field of [number, expiry, cvc]) await expect(field).toBeHidden();
+      for (const field of [number, expiry, cvc]) await expect(field).toHaveCount(0);
     } finally {
       release();
     }
