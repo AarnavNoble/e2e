@@ -201,6 +201,30 @@ describe('withModifiers across windows', () => {
     await chordTwo;
     expect(events).toContain('two:rawKeyDown:ArrowLeft::8:-');
 
+    // Overlapping Shift chords on `one` and `two` while `holder` holds Shift pin it and leave the hold in place.
+    const holder = new PageTarget('holder', session('two'), 'file:///holder.html', one);
+    await holder.keyboard.down('Shift');
+    events.length = 0;
+    const pinnedOne = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winOne, ['Shift'], () => one.keyboard.press('ArrowRight'));
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    let releasePinnedTwo: () => void = () => undefined;
+    const pinnedTwo = withModifiers(new Budget(operation(new AbortController().signal), 'press'), winTwo, ['Shift'], async () => {
+      await new Promise<void>((resolve) => void (releasePinnedTwo = resolve));
+      await two.keyboard.press('ArrowRight');
+    });
+    while (waitingOne.length > 0) {
+      waitingOne.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    await pinnedOne;
+    releasePinnedTwo();
+    await pinnedTwo;
+    expect(events).toContain('one:rawKeyDown:ArrowRight::8:-');
+    expect(events).toContain('two:rawKeyDown:ArrowRight::8:-');
+    expect(events.filter((event) => event.includes(':keyUp:Shift:'))).toEqual([]);
+    expect(holder.keyboard.holds('Shift')).toBe(true);
+    await holder.keyboard.up('Shift');
+
     // Hung chords, key presses, long presses, and drags on `two` never leak modifiers or buttons into `one`.
     events.length = 0;
     const actionCtx = {} as unknown as ActionContext;
