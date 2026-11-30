@@ -205,6 +205,21 @@ describe('replayTrace: bare-point taps', () => {
     expect(points).toEqual([{ x: 300, y: 100 }]);
   });
 
+  it('hands off on that look, without waiting, when the look-alike the point picks is too narrow for the dispatched pixel', async () => {
+    // 170 + 0.99 * 20 = 189.8, which the dispatcher rounds to 190, outside a box that ends at 190.
+    const narrow: SemanticNode = { ref: { id: 'a', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 170, y: 0, width: 20, height: 100 } };
+    const wide: SemanticNode = { ...narrow, rect: { x: 170, y: 0, width: 100, height: 100 } };
+    const other: SemanticNode = { ref: { id: 'b', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 400, y: 0, width: 200, height: 100 } };
+    const within = { target: { role: 'img', name: 'Map' }, fx: 0.99, fy: 0.5 };
+    const host = makeHost({});
+    // The control widens on the next look, where a tap would fit; a control the descriptor identifies would wait for it.
+    host.capture = async () => screen(host.looks.length > 1 ? [wide, other] : [narrow, other]);
+    const outcome = await replayTrace(host, trace([{ ...pin, point: { x: 185, y: 50 }, within }]));
+    expect(outcome).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
+    expect(host.looks).toHaveLength(1);
+    expect(host.calls).not.toContain('tapAt');
+  });
+
   it('ignores a hidden look-alike that keeps its box, as the hit test that recorded the point did', async () => {
     const shown: SemanticNode = { ref: { id: 'a', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 200, y: 0, width: 200, height: 200 } };
     const hidden: SemanticNode = { ...shown, ref: { id: 'h', revision: 'r1' }, states: { hidden: true } };
