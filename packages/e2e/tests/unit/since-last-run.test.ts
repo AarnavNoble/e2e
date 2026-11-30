@@ -384,7 +384,7 @@ describe('recordSinceLastRun', () => {
     const ids = passed.map((result) => result.id);
     const before = settledOf(...ids.map((id) => [id, OLD] as const), ['unselected', OLD]);
     // A rejection nothing awaited names no test: every test the run selected is owed a run, and one it did not select keeps its tree.
-    const stray = { code: 'UNHANDLED_REJECTION', phase: 'run' };
+    const stray = { code: 'UNHANDLED_REJECTION' };
     expect(await after(before, passed, [...ids, 'unselected'], [stray])).toEqual({ unselected: OLD.tree });
     // A failed hook is placed by its scope, so it owes only the test it covers: `b`, moved to the hook's file.
     const hook = { phase: 'afterAll', scope: { file: 'tests/b.e2e.ts', targetId: 'web', titlePath: [] } };
@@ -394,11 +394,11 @@ describe('recordSinceLastRun', () => {
     const cleanup = (state: string) => [{ cleanup: state }];
     const results = [
       { id: 'a', status: 'passed', attempts: cleanup('failed') },
-      { id: 'b', status: 'passed', attempts: cleanup('completed') },
+      { id: 'b', status: 'passed', attempts: cleanup('complete') },
       { id: 'member', status: 'passed', serialGroupId: 'group' },
       { id: 'other-member', status: 'passed', serialGroupId: 'clean-group' },
     ];
-    const groups = [{ id: 'group', attempts: cleanup('failed') }, { id: 'clean-group', attempts: cleanup('completed') }];
+    const groups = [{ id: 'group', attempts: cleanup('failed') }, { id: 'clean-group', attempts: cleanup('complete') }];
     const document = report(results);
     const recordPath = path.join(tempDir(), 'since-last-run.json');
     await recordSinceLastRun(recordPath, measured(), { ...document, run: { ...document.run, serialGroups: groups } } as unknown as Report1Document, new Set(results.map((result) => result.id)), NOTHING_MORE);
@@ -409,6 +409,37 @@ describe('recordSinceLastRun', () => {
     writeFileSync(unflagged, JSON.stringify({ schemaVersion: 'since-last-run-1', configDigest: DIGEST, settled: Object.fromEntries([...ids, 'unselected'].map((id) => [idOf(id), { testId: id, ...OLD }])) }));
     await recordSinceLastRun(unflagged, undefined, report(passed, [stray]), new Set(), NOTHING_MORE);
     expect(Object.values(read(unflagged).settled).map((entry) => entry.testId)).toEqual(['unselected']);
+  });
+
+  it('owes a run to the tests of a setup whose cleanup failed, to a selected test the run left no result for, and to none the time limit did not cut', async () => {
+    const selected = (id: string, kind: 'test' | 'setup', more: Record<string, unknown> = {}): TestTargetPair =>
+      ({ test: { id, kind, sessions: [] }, target: { name: 'web' }, agent: 'default', disposition: 'run', options: {}, ...more }) as unknown as TestTargetPair;
+    const pairs = [
+      { ...selected('seed', 'setup'), test: { id: 'seed', kind: 'setup', sessions: ['seeded'] } } as unknown as TestTargetPair,
+      selected('consumer', 'test', { options: { session: 'seeded' } }),
+      selected('plain', 'test'),
+      selected('unreported', 'test'),
+      selected('filtered', 'test', { disposition: 'filtered' }),
+    ];
+    // The setup saved its session and passed, then its cleanup failed.
+    const results = [
+      { id: 'seed', kind: 'setup', status: 'passed', attempts: [{ cleanup: 'failed' }] },
+      { id: 'consumer', status: 'passed' },
+      { id: 'plain', status: 'passed' },
+    ];
+    const ids = ['consumer', 'plain', 'unreported', 'filtered'];
+    const before = settledOf(...ids.map((id) => [id, OLD] as const));
+    expect(await after(before, results, ids, [], { pairs, failedSkips: new Set() })).toEqual({ plain: HEAD.tree, filtered: OLD.tree });
+
+    // An engine that failed to prepare left no result: a plain run still takes the tests it selected out of the record.
+    const recordPath = path.join(tempDir(), 'since-last-run.json');
+    writeFileSync(recordPath, JSON.stringify({ schemaVersion: 'since-last-run-1', configDigest: DIGEST, settled: Object.fromEntries(ids.map((id) => [idOf(id), { testId: id, ...OLD }])) }));
+    await recordSinceLastRun(recordPath, undefined, report([], [{ code: 'ENGINE_FAILURE' }]), new Set(), { pairs, failedSkips: new Set() });
+    expect(Object.values(read(recordPath).settled).map((entry) => entry.testId)).toEqual(['filtered']);
+
+    // The time limit is carried by the results it cut or never reached: the tests that passed before it stay settled.
+    const cut = [{ id: 'a', status: 'passed' }, { id: 'b', status: 'interrupted' }, { id: 'c', status: 'skipped', skip: { cause: 'time-limit', reason: 'stopped' } }];
+    expect(await after(undefined, cut, ['a', 'b', 'c'], [{ code: 'RUN_TIMEOUT' }])).toEqual({ a: HEAD.tree });
   });
 
   it('writes what a run with the flag settled, sorted by result id, as the since-last-run-1 document the schema describes', async () => {

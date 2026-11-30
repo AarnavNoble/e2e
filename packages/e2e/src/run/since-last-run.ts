@@ -125,7 +125,11 @@ async function recordWorkingTree(root: string, written: readonly string[], signa
     await copyIndex(index, env.GIT_INDEX_FILE);
     const repository = onDiskPath(root);
     const leftOut = written.map(onDiskPath).filter((directory) => isStrictlyInside(repository, directory)).map((directory) => path.relative(repository, directory).split(path.sep).join('/'));
-    const everything = ['--', '.', ...leftOut.map((directory) => `:(exclude,literal)${directory}`)];
+    // Git skips a directory it ignores by itself, and refuses one named in a pathspec, an excluding one too.
+    const excluded = await Promise.all(
+      leftOut.map(async (directory) => ((await runGit(root, ['check-ignore', '--quiet', '--', directory], { signal })).exitCode === 0 ? [] : [`:(exclude,literal)${directory}`])),
+    );
+    const everything = ['--', '.', ...excluded.flat()];
     const writeTree = async (): Promise<string> => {
       const tree = (await gitOutput(root, ['write-tree'], signal, env)).trim();
       if (!COMMIT_HASH.test(tree)) throw new GitFailure('git write-tree printed no tree');
@@ -300,29 +304,39 @@ export function failedSkipIds(results: readonly ResultRecord[], serialGroups: re
  * The result ids of the tests a run owes another run: one that did not pass
  * on every repeat, that a failed hook covers, whose cleanup failed after it
  * passed, or that skipped itself after a failure the run failed for; and
- * every test that starts from the session of a setup the run owes, as
- * `--last-failed` selects them, since a setup runs only for a test that needs
- * it. A run error no result carries, such as a rejection nothing awaited,
- * names no test, so the run owes every test it selected. Any other test that
- * skipped itself is owed none.
+ * every test that starts from the session of a setup the run owes, a setup
+ * whose cleanup failed among them, as `--last-failed` selects them, since a
+ * setup runs only for a test that needs it. A run error no result carries,
+ * such as a rejection nothing awaited or an engine that failed to prepare,
+ * names no test, so the run owes every test it selected, with a result or
+ * without one. `RUN_TIMEOUT` is carried: the results say which tests the
+ * time limit cut or never reached. Any other test that skipped itself is
+ * owed none.
  */
 function owedIds(document: Report1Document, owes: RunOwes): ReadonlySet<string> {
   const { results, serialGroups, errors } = document.run;
   const owed = new Set([...lastFailedIds(document), ...owes.failedSkips]);
-  const unplaced = errors.some((error) => !isSuiteHookFailure(error));
+  const unplaced = errors.some((error) => !isSuiteHookFailure(error) && error.code !== 'RUN_TIMEOUT');
   const uncleaned = new Set(serialGroups.filter((group) => group.attempts.some((attempt) => attempt.cleanup === 'failed')).map((group) => group.id));
+  const reported = new Set<string>();
   for (const result of results) {
-    if (result.kind !== 'test' || result.selected === false) continue;
+    if (result.selected === false) continue;
+    const id = resultId(result.testId, result.targetId, result.agent);
+    reported.add(id);
     const settles = result.status === 'passed' || result.status === 'flaky' || (result.status === 'skipped' && skippedItself(result.skip?.cause));
     const cleaned = !result.attempts.some((attempt) => attempt.cleanup === 'failed') && !(result.serialGroupId !== undefined && uncleaned.has(result.serialGroupId));
-    if (unplaced || !settles || !cleaned) owed.add(resultId(result.testId, result.targetId, result.agent));
+    // A setup is no test to settle: it is owed only so the tests that need its session are.
+    if (!cleaned || (result.kind === 'test' && (unplaced || !settles))) owed.add(id);
   }
   const owedSessions = new Set<string>();
   for (const { test, target, agent } of owes.pairs) {
     if (test.kind === 'setup' && owed.has(resultId(test.id, target.name, agent))) for (const session of test.sessions) owedSessions.add(`${target.name}\0${session}`);
   }
-  for (const { test, target, agent, options } of owes.pairs) {
-    if (test.kind === 'test' && options.session !== undefined && owedSessions.has(`${target.name}\0${options.session}`)) owed.add(resultId(test.id, target.name, agent));
+  for (const { test, target, agent, options, disposition } of owes.pairs) {
+    if (test.kind !== 'test') continue;
+    const id = resultId(test.id, target.name, agent);
+    const unreported = disposition === 'run' && (unplaced || !reported.has(id));
+    if (unreported || (options.session !== undefined && owedSessions.has(`${target.name}\0${options.session}`))) owed.add(id);
   }
   return owed;
 }

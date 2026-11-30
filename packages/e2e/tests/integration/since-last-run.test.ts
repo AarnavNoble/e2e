@@ -9,7 +9,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -469,6 +469,125 @@ describe('--since-last-run', () => {
     const next = flagged(true);
     expect(next.output).toContain('2 passed');
     expect(next.exitCode).toBe(1);
+  });
+
+  it('records the working tree on every run when git ignores the whole output directory', () => {
+    const project = fixture({ ...THREE_TESTS, 'e2e.config.ts': CLI_CONFIG, '.gitignore': '.e2e/\n' });
+    const flagged = () => cli(project, ['run', '--since-last-run', '--reporter', 'list']);
+    expect(flagged().output).toContain('3 passed');
+    // The output now exists and is ignored: naming it to git, even to leave it out, is refused.
+    const second = flagged();
+    expect(second.output).toContain('since-last-run left out all 3 tests');
+    expect(second.exitCode).toBe(0);
+    edit(project, 'src/app.ts', 'export const version = 2;\n');
+    const third = flagged();
+    expect(third.output).toContain('3 passed');
+    expect(third.exitCode).toBe(0);
+  });
+
+  it('still fails once nothing changed, when the run failed for the cleanup of a setup that passed', () => {
+    // The setup marks its own attempt, so the engine fails only that attempt's cleanup, while the fault is on.
+    const config = `import type { E2EConfig } from 'e2e';
+import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
+
+const marks = globalThis as { failNextCleanup?: boolean };
+const { engine } = createFakeEngine({
+  state: true,
+  onEndAttempt: () => {
+    if (marks.failNextCleanup !== true) return;
+    marks.failNextCleanup = false;
+    throw new Error('cleanup broke');
+  },
+});
+
+export default {
+  tests: 'tests/**/*.e2e.ts',
+  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  workers: 1,
+  cache: 'off',
+} satisfies E2EConfig;
+`;
+    const setup = "import { test } from 'e2e';\ntest.setup('seed', { sessions: ['seeded'] }, async ({ session }) => {\n  await session.save('seeded');\n  if (process.env['SINCE_LAST_RUN_CLEANUP'] === '1') (globalThis as { failNextCleanup?: boolean }).failNextCleanup = true;\n});\n";
+    const consumer = "import { test } from 'e2e';\ntest('consumer', { session: 'seeded' }, async () => {});\n";
+    const project = fixture({ 'tests/auth.setup.e2e.ts': setup, 'tests/consumer.e2e.ts': consumer, 'tests/alpha.e2e.ts': testFile('alpha'), 'e2e.config.ts': config });
+    const flagged = (fault: boolean) => cli(project, ['run', '--since-last-run', '--reporter', 'list'], { SINCE_LAST_RUN_CLEANUP: fault ? '1' : '0' });
+    const first = flagged(true);
+    expect(first.output).toContain('cleanup broke');
+    expect(first.exitCode).not.toBe(0);
+    for (const again of [flagged(true), flagged(true)]) {
+      // The consumer runs again with its setup, and the unrelated test stays left out.
+      expect(again.exitCode).not.toBe(0);
+      expect(again.output).toContain('consumer');
+      expect(again.output).toContain('since-last-run kept 1 of 2 tests, left out 1');
+    }
+    // The control: with the fault off the consumer settles and the next run starts nothing.
+    expect(flagged(false).exitCode).toBe(0);
+    expect(flagged(false).output).toContain('since-last-run left out all 2 tests');
+    // A run without the flag that fails the same way takes the consumer out of the record, and leaves the unrelated test in it.
+    expect(cli(project, ['run', '--reporter', 'list'], { SINCE_LAST_RUN_CLEANUP: '1' }).exitCode).not.toBe(0);
+    const next = flagged(true);
+    expect(next.exitCode).not.toBe(0);
+    expect(next.output).toContain('since-last-run kept 1 of 2 tests, left out 1');
+  });
+
+  it('owes a run to the tests a run without the flag selected and never started, since its engine failed to prepare', () => {
+    const config = `import type { E2EConfig } from 'e2e';
+import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
+
+const fake = createFakeEngine({ state: true }).engine;
+const engine = { ...fake, async prepare() { if (process.env['SINCE_LAST_RUN_PREPARE'] === '1') throw new Error('prepare broke'); return {}; } };
+
+export default {
+  tests: 'tests/**/*.e2e.ts',
+  targets: [{ name: 'fake', platform: 'fake', engine, app: FAKE_APP }],
+  workers: 1,
+  cache: 'off',
+} satisfies E2EConfig;
+`;
+    const project = fixture({ ...THREE_TESTS, 'e2e.config.ts': config });
+    expect(cli(project, ['run', '--since-last-run', '--reporter', 'list']).output).toContain('3 passed');
+    const report = readFileSync(path.join(project.dir, '.e2e', 'report.json'), 'utf8');
+
+    const broken = cli(project, ['run', '--grep', 'alpha', '--reporter', 'list'], { SINCE_LAST_RUN_PREPARE: '1' });
+    expect(broken.output).toContain('prepare broke');
+    expect(broken.exitCode).not.toBe(0);
+    // A run that stops before its tests leaves the last report as it was, and takes only the test it selected out of the record.
+    expect(readFileSync(path.join(project.dir, '.e2e', 'report.json'), 'utf8')).toBe(report);
+    expect(Object.values(readRecord(project).settled).map((entry) => entry.testId.split('::').at(-1)).toSorted()).toEqual(['beta', 'gamma']);
+
+    const next = cli(project, ['run', '--since-last-run', '--reporter', 'list'], { SINCE_LAST_RUN_PREPARE: '1' });
+    expect(next.output).toContain('prepare broke');
+    expect(next.exitCode).not.toBe(0);
+    const healed = cli(project, ['run', '--since-last-run', '--reporter', 'list']);
+    expect(healed.output).toContain('since-last-run kept 1 of 3 tests, left out 2');
+    expect(healed.exitCode).toBe(0);
+  });
+
+  it('settles no test of a run whose report could not be written, with the flag or without', () => {
+    const project = fixture({ ...THREE_TESTS, 'e2e.config.ts': CLI_CONFIG });
+    const reportPath = path.join(project.dir, '.e2e', 'report.json');
+    const flagged = () => cli(project, ['run', '--since-last-run', '--reporter', 'list']);
+    // A directory where the report goes: its parent stays writable, so the record can still be written.
+    const block = () => {
+      rmSync(reportPath, { recursive: true, force: true });
+      mkdirSync(path.join(reportPath, 'in-the-way'), { recursive: true });
+    };
+    mkdirSync(path.dirname(reportPath), { recursive: true });
+    block();
+    const first = flagged();
+    expect(first.output).toContain('REPORT_WRITE_FAILED');
+    expect(first.exitCode).not.toBe(0);
+    rmSync(reportPath, { recursive: true });
+    const repaired = flagged();
+    expect(repaired.output).toContain('3 passed');
+    expect(repaired.exitCode).toBe(0);
+    expect(flagged().output).toContain('since-last-run left out all 3 tests');
+
+    // The same failure in a run without the flag takes its tests out of the record.
+    block();
+    expect(cli(project, ['run', '--reporter', 'list']).output).toContain('REPORT_WRITE_FAILED');
+    rmSync(reportPath, { recursive: true });
+    expect(flagged().output).toContain('3 passed');
   });
 
   it('does not call a filter that has not declared sinceLastRun, and runs the tests it would have judged', async () => {

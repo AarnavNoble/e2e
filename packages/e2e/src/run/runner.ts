@@ -852,16 +852,18 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     const document = buildRunReport(currentExitCode());
     const recorded = runErrors.length;
     if (written !== undefined) await writeTimingsHistory(written, document);
-    // Whether or not a test started: a run the filters left empty has still judged the change.
-    if (loaded.config !== undefined && (written !== undefined || sinceLastRun !== undefined)) {
-      const failedSkips = loaded.config.failOnSkippedFailure ? failedSkipIds(results, serialGroups) : new Set<string>();
-      await recordSinceLastRun(outputLayout(loaded.config.output).sinceLastRun, sinceLastRun, document, rerunCollection.testIds, { pairs: selectedPairs, failedSkips });
-    }
     const reportPath = written === undefined ? undefined : await writeCanonicalReport(written, document);
     if (written !== undefined && reportPath !== undefined) await writeWithReruns(written, document);
     const traces = written === undefined ? new Map<string, string>() : await writeTraces(written, document);
     const exitCode = currentExitCode();
     const report = runErrors.length === recorded ? document : buildRunReport(exitCode);
+    // Whether or not a test started: a run the filters left empty has still
+    // judged the change, and one that stopped before its tests owes them a
+    // run. From the final report, so a write that just failed counts.
+    if (loaded.config !== undefined) {
+      const failedSkips = loaded.config.failOnSkippedFailure ? failedSkipIds(results, serialGroups) : new Set<string>();
+      await recordSinceLastRun(outputLayout(loaded.config.output).sinceLastRun, sinceLastRun, report, rerunCollection.testIds, { pairs: selectedPairs, failedSkips });
+    }
     // Read back from the report rather than recomputed: the report derives
     // `blocked` from the results, and the outcome and the event must agree
     // with the file a host reads afterwards.
