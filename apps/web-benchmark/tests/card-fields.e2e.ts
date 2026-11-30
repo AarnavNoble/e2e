@@ -118,17 +118,23 @@ test.describe('card fields', () => {
       await held;
       await route.continue();
     });
+    const number = browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number');
+    const expiry = browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)');
+    const cvc = browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code');
     try {
       await browser.goto('/e/card-fields', { waitUntil: 'domcontentloaded' });
+      // Three frames, none with a document yet, so there is no field to type into.
       await expect(browser.locator('iframe[title^="Secure"]')).toHaveCount(3);
       await expect(browser.locator('iframe[srcdoc]')).toHaveCount(0);
+      for (const field of [number, expiry, cvc]) await expect(field).toBeHidden();
     } finally {
       release();
     }
 
-    await browser.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number').fill('4242424242424242');
-    await browser.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)').fill('1234');
-    await browser.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code').fill('123');
+    // Each fill lands as soon as its field exists, and the page hears all three.
+    await number.fill('4242424242424242');
+    await expiry.fill('1234');
+    await cvc.fill('123');
     await expect(screen.getByRole('button', 'Pay $96.00')).toBeEnabled();
   });
 

@@ -39,8 +39,10 @@ test.describe('support refund', () => {
   });
 
   test('an amount that is not in the format the inbox prints is refused without counting', async ({ screen }) => {
-    await screen.getByRole('button', 'Issue refund').tap();
     for (const amount of ['2,5', '25,00', '25.000', '0x19']) {
+      // Opening the dialog clears the last error, so each amount must raise its own.
+      await screen.getByRole('button', 'Issue refund').tap();
+      await expect(screen.getByTestId('error-message')).toBeHidden();
       await screen.getByLabel('Refund amount').fill(amount);
       await screen.getByRole('button', 'Confirm refund').tap();
       await expect(screen.getByTestId('error-message')).toHaveText('Enter a refund amount');
