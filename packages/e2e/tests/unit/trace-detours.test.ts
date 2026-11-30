@@ -342,6 +342,15 @@ describe('findReplayedDetours', () => {
     expect(findReplayedDetours({ ...pages, detours: [{ from: 0, to: 2 }] }, 2, { stop: '/diverted', places: [] })).toEqual([]);
   });
 
+  it('confirms a return at the stop the same way for an entry that stored no spans', () => {
+    // An entry an earlier version recorded: no locations, no spans, read by its actions alone.
+    const unplaced = flow([tap('About', undefined, 'link'), back(), tap('Increment')], { endPath: '/' });
+    expect(findReplayedDetours(unplaced, 2)).toHaveLength(1);
+    expect(findReplayedDetours(unplaced, 2, { stop: '/', places: ['/'] })).toHaveLength(1);
+    // The replay saw that the screen it stopped on is not the one the trip left.
+    expect(findReplayedDetours(unplaced, 2, { stop: '/diverted', places: ['/'] })).toEqual([]);
+  });
+
   it('reads a span again inside when the replay saw that its return at the stop did not happen', () => {
     // Home, About, Echo, back to About, then Home: the way Home now leads to Storage, where the replay stopped.
     const stored = flow(

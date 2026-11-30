@@ -206,9 +206,10 @@ export function findReplayedDetours(
   const atEnd = executed >= trace.actions.length;
   const next = atEnd ? trace.endPath : trace.actions[executed]?.at;
   const confirmed = ({ from, to }: { readonly from: number; readonly to: number }): boolean => {
-    if (to < executed || live === undefined || next === undefined) return true;
+    if (to < executed || live === undefined) return true;
     const home = live.places[from];
     if (home !== undefined) return addressKey(home) === addressKey(live.stop);
+    if (next === undefined) return true;
     // An end that did not match has nothing recorded to confirm a return by.
     return !atEnd && !routeLocation(next).includes(':id') && routeLocation(live.stop) === routeLocation(next);
   };
@@ -218,7 +219,8 @@ export function findReplayedDetours(
     ...(next === undefined ? {} : { endPath: next }),
   };
   const spans = trace.detours;
-  if (spans === undefined) return findDetours(ran);
+  // An entry recorded without stored spans is read by what it holds, and a return at the stop confirmed the same way.
+  if (spans === undefined) return findDetours(ran).filter(confirmed);
   const finished = findDetours({ ...ran, detours: spans.filter(({ to }) => to <= executed) }, routeLocation).filter(confirmed);
   // A span the hand-off cut through, or one that came back at the stop where the replay saw it did not, is read again inside.
   const cut = spans.filter(({ from, to }) => from < executed && (executed < to || (to === executed && !finished.some((span) => span.from === from))));
