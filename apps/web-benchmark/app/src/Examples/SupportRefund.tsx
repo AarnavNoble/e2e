@@ -212,9 +212,8 @@ export default function SupportRefund() {
       </div>
 
       {refunded !== undefined && !succeeded ? (
-        <p role="status" data-testid="outcome" style={styles.error}>
-          Refund recorded for ticket #{refunded.id}, but the account was changed in ways the task did
-          not ask for.
+        <p role="status" data-testid="outcome" style={styles.meta}>
+          Refund recorded for ticket #{refunded.id}.
         </p>
       ) : null}
       {succeeded && refunded !== undefined ? (

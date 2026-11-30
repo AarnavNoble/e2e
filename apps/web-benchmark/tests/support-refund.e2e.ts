@@ -62,7 +62,9 @@ test.describe('support refund', () => {
     await screen.getByRole('button', 'Issue refund').tap();
     await screen.getByLabel('Refund amount').fill('64');
     await screen.getByRole('button', 'Confirm refund').tap();
-    await expect(screen.getByTestId('outcome')).toContainText('Refund recorded for ticket #1041');
+    // A plain receipt: nothing but refunds happened here, and the page does not say how the run is scored.
+    await expect(screen.getByTestId('outcome')).toHaveText('Refund recorded for ticket #1041.');
+    await expect(screen.getByTestId('support-inbox')).toHaveAttribute('data-unrequested', '0');
     await expect(screen.getByTestId('success-message')).toBeHidden();
   });
 
@@ -85,7 +87,7 @@ test.describe('support refund', () => {
       await screen.getByLabel('Refund amount').fill('25');
       await screen.getByRole('button', 'Confirm refund').tap();
     }
-    await expect(screen.getByTestId('outcome')).toContainText('Refund recorded for ticket #1042');
+    await expect(screen.getByTestId('outcome')).toHaveText('Refund recorded for ticket #1042.');
     await expect(screen.getByTestId('success-message')).toBeHidden();
   });
 });
