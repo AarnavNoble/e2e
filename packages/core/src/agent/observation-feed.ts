@@ -500,7 +500,7 @@ export class ObservationFeed {
    * whenever it changes within the step.
    */
   private async pixelsFor(observation: AgentObservation): Promise<Pick<ExecutorObservation, 'pixels' | 'pixelsWithheld'>> {
-    const outcome = await pixelsForModel(observation);
+    const outcome = await pixelsForModel(observation, this.accounting.signal);
     if ('withheld' in outcome) {
       this.recordPixelDecision('denied', outcome.withheld);
       this.visionDegraded = outcome.withheld;

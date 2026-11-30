@@ -78,7 +78,7 @@ export async function captureMatch(
         const box = visible === undefined ? undefined : clipBox(image, { x: visible.x * scale, y: visible.y * scale, width: visible.width * scale, height: visible.height * scale });
         if (box === undefined) {
           // A header alone does not make a PNG: bytes that do not decode are the engine's, not a missing locator.
-          await checkPng(bytes);
+          await withAbort(checkPng(bytes), engine.signal, cancelledError);
           missing = `locator is outside the screenshot the engine took, so it has no pixels to capture: ${shown}`;
           return false;
         }

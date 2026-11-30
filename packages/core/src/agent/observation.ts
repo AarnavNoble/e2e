@@ -7,7 +7,7 @@ import { CLOCK_TIME } from '../internal/dates.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import type { SecretLedger } from '../internal/redact.ts';
 import { collapseText } from '../internal/text.ts';
-import { sleep } from '../internal/time.ts';
+import { cancelledError, sleep, withAbort } from '../internal/time.ts';
 import type { VisionDegradation } from '../run/steps.ts';
 import type { ExecutorNode, ExecutorObservation, ExecutorPixels } from './executor.ts';
 import { sizeForModel } from './pixels.ts';
@@ -371,17 +371,19 @@ function clearPixels(observation: Extract<Observation, { kind: 'semantic' }>): {
 /**
  * Whether requested pixels become model input, decided once per observation
  * for every tier that asks: the capture's own reasons, then the pixels
- * themselves.
+ * themselves. The resize runs off the JavaScript thread and cannot be stopped,
+ * so `signal` ends the wait for it with `CANCELLED`.
  */
 export async function pixelsForModel(
   observation: AgentObservation,
+  signal: AbortSignal,
 ): Promise<{ readonly pixels: ExecutorPixels } | { readonly withheld: VisionDegradation }> {
   if (observation.pixels === undefined) {
     return { withheld: observation.kind === 'semantic' ? observation.pixelsWithheld ?? 'UNSUPPORTED_CAPABILITY' : 'UNSUPPORTED_CAPABILITY' };
   }
   // Sized here, once per observation a model receives, not per capture: the
   // settle loop captures several times per action and only digests the bytes.
-  return { pixels: await sizeForModel(observation.pixels) };
+  return { pixels: await withAbort(sizeForModel(observation.pixels), signal, cancelledError) };
 }
 
 /**

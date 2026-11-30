@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EngineError, resolveExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
-import { processPng } from '@e2e-dev/core/lib/internal/image';
+import { decodePng as checkedDecode, processPng } from '@e2e-dev/core/lib/internal/image';
 import { decodeRgbaPng as decodePng, encodeRgbaPng as encodePng, type RgbaImage } from '../helpers/rgba-png.ts';
 import type { Locator } from '@e2e-dev/core/lib/types';
 import { screenOver } from '../helpers/screen-over.ts';
@@ -303,6 +303,34 @@ describe('locator.screenshot', () => {
     }) as unknown as typeof processPng);
     await expect(screen.getByTestId('card').screenshot()).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(crop).toHaveBeenCalledOnce();
+    expect(readdirSync(path.join(artifactsDir, 'screenshots'))).toEqual([]);
+  });
+
+  it('keeps no file when the attempt is cancelled while a screenshot with no pixels of the match is checked', async () => {
+    // The screenshot states 1x1 for a 100-wide viewport, so the card's box rounds to nothing and only the check runs.
+    const box = { x: 10, y: 20, width: 30, height: 15 };
+    const controller = new AbortController();
+    const { screen } = screenOver({
+      locate: (expression) => resolveExpression(expression, [card(box)]),
+      observe: () => snapshot([card(box)], { viewport: VIEWPORT }),
+      perform: () => undefined,
+      screenshot: () => {
+        writeFileSync(path.join(artifactsDir, 'screenshots', 'shot.png'), encodePng({ width: 1, height: 1, data: new Uint8Array(4) }));
+        return 'screenshots/shot.png';
+      },
+      artifactsDir,
+      timeoutMs: 2_000,
+      signal: controller.signal,
+    });
+    const check = vi.mocked(checkedDecode);
+    check.mockClear();
+    // The decode runs on the addon's pool and never answers; the attempt is cancelled meanwhile.
+    check.mockImplementationOnce(() => {
+      setImmediate(() => controller.abort());
+      return new Promise(() => undefined);
+    });
+    await expect(screen.getByTestId('card').screenshot()).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(check).toHaveBeenCalledOnce();
     expect(readdirSync(path.join(artifactsDir, 'screenshots'))).toEqual([]);
   });
 

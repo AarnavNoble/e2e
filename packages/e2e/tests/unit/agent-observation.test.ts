@@ -152,9 +152,17 @@ describe('prepareObservation', () => {
     expect(prepared.pixels).toBeUndefined();
     expect(prepared.pixelsWithheld).toBe('MASKING_UNPROVEN');
     expect(prepared.text).toBe('#root');
-    expect(await pixelsForModel(prepared)).toEqual({ withheld: 'MASKING_UNPROVEN' });
+    expect(await pixelsForModel(prepared, new AbortController().signal)).toEqual({ withheld: 'MASKING_UNPROVEN' });
     const untaken = prepareObservation(observation(node('root')), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 });
-    expect(await pixelsForModel(untaken)).toEqual({ withheld: 'UNSUPPORTED_CAPABILITY' });
+    expect(await pixelsForModel(untaken, new AbortController().signal)).toEqual({ withheld: 'UNSUPPORTED_CAPABILITY' });
+  });
+
+  it('stops waiting for the model-sized pixels once the step is cancelled', async () => {
+    const pixels = { data: new Uint8Array(4), mediaType: 'image/png' as const, width: 2, height: 2, scale: 1 };
+    const prepared = prepareObservation(observation(node('root'), pixels), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true });
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(pixelsForModel(prepared, cancelled.signal)).rejects.toMatchObject({ code: 'CANCELLED' });
   });
 
   it('serializes the tree with node references and indentation', () => {

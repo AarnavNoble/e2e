@@ -272,7 +272,7 @@ export class Invocation {
 
   /** Records whether requested pixels actually became model input. */
   private async recordPixels(observation: AgentObservation): Promise<void> {
-    const outcome = await pixelsForModel(observation);
+    const outcome = await pixelsForModel(observation, this.runtime.engine.signal);
     if ('withheld' in outcome) {
       this.loseVision(outcome.withheld);
       return;
