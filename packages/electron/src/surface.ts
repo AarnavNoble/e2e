@@ -646,7 +646,9 @@ export class ElectronSurface {
       // as web()'s back waits for load. An entry only a frame inside the page made moves no part of the page's own
       // document, and is at the URL the window shows: a frame's navigation ends the step only while the window shows
       // the entry's URL, so a frame of the page being left that navigates on its own does not end a back to another
-      // URL. The history's current entry cannot tell: it names the pending entry as soon as the command answers.
+      // URL. The history's current entry cannot tell: it names the pending entry as soon as the command answers. Out of
+      // time, the window may already be on its way to the entry (a document that committed and is still loading): a
+      // timeout, which the budget reports as a back that may have happened, so the next step checks the window first.
       await pollCondition({
         deadline: budget.waits,
         signal: operation.signal,
@@ -656,7 +658,7 @@ export class ElectronSurface {
           if (page.sameDocumentNavigations !== before.withinDocument) return Promise.resolve(true);
           return Promise.resolve(page.childFrameNavigations !== before.inChildFrames && page.url() === previous.url);
         },
-        onTimeout: () => notActionable('the window did not show its previous page in time'),
+        onTimeout: () => new EngineError('OPERATION_TIMEOUT', 'the window did not show its previous page in time', { retryable: false }),
       });
     });
   }

@@ -526,6 +526,31 @@ describe('app.back()', () => {
     expect(await shown.evaluateInPage('() => document.readyState', undefined)).toBe('complete');
   });
 
+  it('says the back may have happened when the page before is still loading as the step runs out, and refuses one with no page before', async () => {
+    // The page before holds its load on an image the server answers well after the step's timeout.
+    const { app, windows, dialogs, launch } = appWith(`const server = require('node:http').createServer((request, response) => {
+      if (request.url === '/slow.svg') {
+        setTimeout(() => { response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'); }, 5000);
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      response.end(request.url === '/b' ? '<title>B</title><h1>B</h1>' : '<title>A</title><h1>A</h1><img src="/slow.svg">');
+    });
+    server.listen(0, '127.0.0.1', () => app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/a')));`);
+    await launch();
+    const shown = windows.require().page;
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 1500, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    // Nothing was sent: there is no page to go back to.
+    await expect(surface.back(operation)).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    await shown.evaluateInPage('() => { location.href = "/b"; }', undefined);
+    await expect.poll(() => shown.url()).toMatch(/\/b$/);
+    // The back was sent and the page before committed, but its load had not ended when the step ran out.
+    await expect(surface.back(operation)).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    expect(shown.url()).toMatch(/\/a$/);
+  });
+
   it('ends at the page before, not at a navigation a frame of the page it leaves makes on its own', async () => {
     // The page before answers late, and the page it leaves holds a frame that keeps going to another fragment in place.
     const { app, windows, dialogs, launch } = appWith(`const server = require('node:http').createServer((request, response) => {
