@@ -15,7 +15,9 @@ runner: &runner
   - 'packages/e2e/**'
   - 'packages/core/**'
   - 'packages/util/**'
-  - 'crates/**'
+  # The suites build @e2e-dev/util's addon only, never the desktop driver.
+  - 'crates/e2e-util/**'
+  - 'crates/e2e-util-napi/**'
   - 'Cargo.toml'
   - 'Cargo.lock'
   - 'rust-toolchain.toml'
