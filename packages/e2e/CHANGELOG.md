@@ -1,5 +1,12 @@
 # e2e
 
+## 0.26.1
+
+### Patch Changes
+
+- Updated dependencies [[`a071cfe`](https://github.com/e2e-inc/e2e/commit/a071cfe91816486021083d34a173f517a007c558)]:
+  - @e2e-dev/core@0.26.1
+
 ## 0.26.0
 
 ### Minor Changes

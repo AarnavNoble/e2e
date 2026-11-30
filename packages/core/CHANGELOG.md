@@ -1,5 +1,11 @@
 # @e2e-dev/core
 
+## 0.26.1
+
+### Patch Changes
+
+- [#2560](https://github.com/e2e-inc/e2e/pull/2560) [`a071cfe`](https://github.com/e2e-inc/e2e/commit/a071cfe91816486021083d34a173f517a007c558) Thanks [@okwasniewski](https://github.com/okwasniewski)! - `@e2e-dev/core/engine` exports `isE2EError`, which recognises a runner error from any copy of `@e2e-dev/core`, so an engine carries no copy of the check.
+
 ## 0.26.0
 
 ### Minor Changes
