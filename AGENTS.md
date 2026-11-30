@@ -957,9 +957,10 @@ trees, on both platforms, without a device.
 
 - CI: `.github/workflows/spec.yml` runs lint and typecheck on Node 26, the
   testbed there as parts that run side by side (on a pull request the tests
-  Jev picks and the Playwright ones, elsewhere three `--shard`s of every
-  test), `pnpm test` on the newest Node 22, 24, and 26 and on the
-  `engines.node` floors (22.22.3, 24.8.0), as twelve jobs per version (eight
+  Jev picks, or every test where the run has no model key, and the
+  Playwright ones; elsewhere three `--shard`s of every test), `pnpm test` on
+  the newest Node 22, 24, and 26 and on the `engines.node` floors (22.22.3,
+  24.8.0), as twelve jobs per version (eight
   `vitest --shard`s of e2e's own suite, then the packages in four groups,
   the last of them every package no other names), the CLI on Bun 1.4.3 and the
   latest Bun, `scripts/install-smoke.ts`, a fresh install of the packed

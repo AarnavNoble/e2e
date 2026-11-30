@@ -198,7 +198,7 @@ jobs:
       # they run each test once whatever it is called: rename the group and
       # its leg runs nothing, while the other runs it all and takes as long as
       # the file. `packages` is every package no other leg names, so a new
-      # package is tested without a change here.
+      # package is tested without a change here, and the script tests.
       - name: Unit and integration tests
         env:
           SUITE: ${{ matrix.suite }}
@@ -209,16 +209,15 @@ jobs:
             'runner '*)
               pnpm --filter e2e run test --shard="${SUITE#runner }" ;;
             web)
-              pnpm --filter @e2e-dev/core run test
-              pnpm --filter @e2e-dev/web run test
-              pnpm run test:scripts ;;
+              pnpm --filter @e2e-dev/web run test ;;
             'desktop launch wait')
               pnpm --filter @e2e-dev/desktop run test -t "^$LAUNCH_WAIT" ;;
             'desktop and mobile')
               pnpm --filter @e2e-dev/desktop run test -t "^(?!$LAUNCH_WAIT)"
               pnpm --filter @e2e-dev/mobile run test ;;
             packages)
-              pnpm --workspace-concurrency=1 --filter "./packages/*" --filter "!@e2e-dev/core" --filter "!e2e" --filter "!@e2e-dev/web" --filter "!@e2e-dev/desktop" --filter "!@e2e-dev/mobile" run test ;;
+              pnpm --workspace-concurrency=1 --filter "./packages/*" --filter "!e2e" --filter "!@e2e-dev/web" --filter "!@e2e-dev/desktop" --filter "!@e2e-dev/mobile" run test
+              pnpm run test:scripts ;;
             *)
               echo "::error::no tests are named for the suite '$SUITE'"
               exit 1 ;;
