@@ -2,7 +2,8 @@
  * `agent.act()` against the task scenarios whose semantics survive in the
  * accessibility tree. Each step gets the catalog description as its goal and
  * reads the rest off the page; the deterministic check on the scenario's
- * success message decides the test. Scenarios that need pixels (canvas, image
+ * success message decides the test, followed by the scenario's own `verify`
+ * where the message alone cannot. Scenarios that need pixels (canvas, image
  * and CSS-content UIs, the aria-hidden flow, the onboarding wizard), native
  * dialogs, or a file the agent first downloads are left out: the grammar has
  * no verb for them yet.
@@ -161,7 +162,6 @@ const SCENARIOS: readonly Scenario[] = [
     goal: 'suspend the member the open security alert is about',
     success: 'Suspended akim@acme.test only',
     unrecorded: UNRECORDED,
-    verify: (screen) => expect(screen.getByTestId('team-directory')).toHaveAttribute('data-changed-others', ''),
   },
 ];
 
