@@ -235,8 +235,8 @@ export function addressKey(location: string): string {
  * prefixed record id, reads `:id`).
  * A query value is often a token or a code (a magic link, an OAuth
  * callback), and one of letters only reads as a word to the route rule, so
- * no query value is written to an entry or a report. A path segment of
- * letters only reads as a route word and stays. A `<secret:name>` marker
+ * no query value is written to an entry or a report. A path segment with
+ * fewer than two digits reads as a route word and stays. A `<secret:name>` marker
  * the ledger put in its place stays readable. An app that routes in the
  * fragment keeps its document path and `#`. A device screen title, or any
  * other location that is not a web address, is kept as it is.

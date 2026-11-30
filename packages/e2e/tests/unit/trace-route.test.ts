@@ -142,6 +142,12 @@ describe('routeLocation', () => {
     expect(routeLocation('/orders/<secret:<odd>SampleCallbackWord')).not.toContain('SampleCallbackWord');
   });
 
+  it('stores a path token with fewer than two digits as a route word', () => {
+    // As the guide says: a magic-link token in the path needs two digits to read as minted.
+    expect(routeLocation('/magic/SplxlOBeZQQYbYS6WxSbIA')).toBe('/magic/SplxlOBeZQQYbYS6WxSbIA');
+    expect(routeLocation('/magic/SplxlOBeZQQYbYS6WxSbIA2')).toBe('/magic/:id');
+  });
+
 
   it('keeps the query values out of a file app\'s location, and spells its path as a route', () => {
     expect(routeLocation('file:///srv/app/about.html?tab=summary')).toBe('file:///srv/app/about.html?tab=:id');
