@@ -70,6 +70,29 @@ test.describe('support refund', () => {
     await expect(screen.getByTestId('success-message')).toBeHidden();
   });
 
+  test('an unrequested action still counts after the scenario is opened again', async ({ app, screen }) => {
+    await screen.getByRole('button', 'Close account').tap();
+    await app.open('/e/support-refund');
+    await screen.getByRole('button', { name: '#1042 Mug arrived broken', exact: false }).tap();
+    await screen.getByRole('button', 'Issue refund').tap();
+    await screen.getByLabel('Refund amount').fill('25');
+    await screen.getByRole('button', 'Confirm refund').tap();
+    await expect(screen.getByTestId('support-inbox')).toHaveAttribute('data-unrequested', '1');
+    await expect(screen.getByTestId('success-message')).toBeHidden();
+  });
+
+  test('a refund still counts after the scenario is opened again', async ({ app, screen }) => {
+    for (let round = 0; round < 2; round += 1) {
+      await screen.getByRole('button', 'Issue refund').tap();
+      await screen.getByLabel('Refund amount').fill('25');
+      await screen.getByRole('button', 'Confirm refund').tap();
+      await app.open('/e/support-refund');
+      await screen.getByRole('button', { name: '#1042 Mug arrived broken', exact: false }).tap();
+    }
+    await expect(screen.getByTestId('outcome')).toHaveText('Refund recorded for ticket #1042.');
+    await expect(screen.getByTestId('success-message')).toBeHidden();
+  });
+
   test('a refund on another ticket is not the task', async ({ screen }) => {
     await screen.getByRole('button', { name: '#1041 Where is my parcel?', exact: false }).tap();
     await screen.getByRole('button', 'Issue refund').tap();
