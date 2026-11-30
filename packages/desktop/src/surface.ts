@@ -606,7 +606,7 @@ export class DesktopSurface {
     this.forget();
     if (pid === undefined) return;
     const owned = (await this.running(pid)) ? [pid] : [];
-    // A process the app started carries its launch token too, as the sweep after a killed worker finds it: it goes with the app, so none outlives the test.
+    // The processes that carry the app's launch token, as the sweep after a killed worker finds them, and their descendants: they go with the app, so none outlives the test.
     const carriers = token === undefined ? [] : await this.requireDriver().processesCarrying(token);
     if (carriers === null) throw new EngineError('ENGINE_FAILURE', `could not tell which processes the app (process ${pid}) started: looking for its launch token failed; quitting tries again`, { retryable: false });
     for (const carrier of carriers) if (!owned.includes(carrier)) owned.push(carrier);

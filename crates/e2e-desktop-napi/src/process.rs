@@ -117,13 +117,17 @@ pub fn carrying(token: &str) -> Option<Vec<i32>> {
         Some(carried) => carried,
         None => holds_argument(pid, &argument),
     };
-    let mut found: Vec<i32> = pids.iter().copied().filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
-    let parents: Vec<(i32, i32)> = pids.iter().filter_map(|&pid| bsd_info(pid).map(|info| (pid, info.pbi_ppid as i32))).collect();
-    Some(with_descendants(&mut found, &parents, own))
+    let found: Vec<i32> = pids.iter().copied().filter(|pid| *pid > 0 && *pid != own && holds(*pid)).collect();
+    // Only this user's processes: a child that runs as another user (a setuid tool, `sudo`) cannot be signalled, and a
+    // kill that fails with EPERM would leave the quit waiting for a process that never exits.
+    let uid = unsafe { libc::geteuid() };
+    let parents: Vec<(i32, i32)> =
+        pids.iter().filter_map(|&pid| bsd_info(pid).filter(|info| info.pbi_uid == uid).map(|info| (pid, info.pbi_ppid as i32))).collect();
+    Some(with_descendants(found, &parents, own))
 }
 
 /// `found` with every process whose parent is in it, transitively, from `(pid, parent)` pairs; never `own`.
-fn with_descendants(found: &mut Vec<i32>, parents: &[(i32, i32)], own: i32) -> Vec<i32> {
+fn with_descendants(mut found: Vec<i32>, parents: &[(i32, i32)], own: i32) -> Vec<i32> {
     loop {
         let before = found.len();
         for &(pid, parent) in parents {
@@ -132,7 +136,7 @@ fn with_descendants(found: &mut Vec<i32>, parents: &[(i32, i32)], own: i32) -> V
             }
         }
         if found.len() == before {
-            return std::mem::take(found);
+            return found;
         }
     }
 }
@@ -145,12 +149,11 @@ mod tests {
     fn takes_every_process_a_carrier_started_and_nothing_else() {
         // 10 carries the token; 11 is its child, 12 its grandchild; 20 is another's; 1 is launchd, the parent of all.
         let parents = [(11, 10), (12, 11), (20, 1), (10, 1), (5, 20)];
-        let mut found = vec![10];
-        let mut all = super::with_descendants(&mut found, &parents, 99);
+        let mut all = super::with_descendants(vec![10], &parents, 99);
         all.sort_unstable();
         assert_eq!(all, vec![10, 11, 12]);
         // The worker itself is never one, even started by the app.
-        assert_eq!(super::with_descendants(&mut vec![10], &[(99, 10)], 99), vec![10]);
+        assert_eq!(super::with_descendants(vec![10], &[(99, 10)], 99), vec![10]);
     }
 
     /// A `KERN_PROCARGS2` buffer as the kernel lays it out.
