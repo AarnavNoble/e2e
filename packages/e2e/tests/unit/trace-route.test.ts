@@ -156,6 +156,16 @@ describe('routeLocation', () => {
     expect(routeLocation('file:///')).toBe('file:///');
   });
 
+  it('keeps the query values out of an address on another hierarchical scheme, as a desktop app\'s window loads', () => {
+    expect(routeLocation('app://bundle/index.html?token=Zx8aQ2pLmN4tR7vW')).toBe('app://bundle/index.html?token=:id');
+    expect(routeLocation('app://bundle/orders/123?code=SplxlOBeZQQYbYS6WxSbIA')).toBe('app://bundle/orders/:id?code=:id');
+    expect(routeLocation('app://bundle/index.html#/orders/123')).toBe('app://bundle/index.html#/orders/:id');
+    expect(routeLocation('app://bundle/<secret:cb>SampleCallbackWord')).toBe('<secret:cb>');
+    // An address with no authority, and a device title, are no such address.
+    expect(routeLocation('about:blank')).toBe('about:blank');
+    expect(routeLocation('Settings › General')).toBe('Settings › General');
+  });
+
   it('stores a path parameter\'s value as :id, as a query value', () => {
     expect(routeLocation('https://a.test:8080/x;jsessionid=ABCDEF/y')).toBe('https://a.test:8080/x;jsessionid=:id/y');
     expect(routeLocation('/cart;mode/items')).toBe('/cart;mode/items');

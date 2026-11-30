@@ -279,9 +279,9 @@ function decodedName(name: string): string {
   }
 }
 
-/** Whether a location is a web address: one with a web scheme, a path, or a marker standing for its origin. */
+/** Whether a location is a web address: one with a web or hierarchical scheme, a path, or a marker standing for its origin. */
 function webAddress(location: string): boolean {
-  return /^\s*(?:https?|file):/i.test(location) || location.startsWith('/') || /^\s*<secret:[^<>]*>\S/.test(location);
+  return /^\s*(?:https?|file):/i.test(location) || SCHEME_ORIGIN.test(location) || location.startsWith('/') || /^\s*<secret:[^<>]*>\S/.test(location);
 }
 
 /** `routeLocation` of a location that holds no secret marker. */
@@ -321,12 +321,16 @@ function unparsedLocation(location: string): string {
 /** A `file:` URL's scheme and host, empty for a local file: the path starts at the next slash, its first segment included. */
 const FILE_ORIGIN = /^\s*file:(?:\/\/[^/?#\\]*)?/i;
 
+/** The scheme and authority of an address on another hierarchical scheme (`app://bundle`, `chrome-extension://id`), as a desktop app's window loads from. */
+const SCHEME_ORIGIN = /^\s*[a-z][a-z\d+.-]*:\/\/[^/?#\\]*/i;
+
 /** A secret's marker standing for a whole origin, with the port the URL names if any, then the path, query, or fragment. */
 const MARKER_ORIGIN = /^\s*<secret:[^<>]*>(?::\d+)?(?=[/?#])/;
 
 /**
  * An address the route rule reads as opaque that is still a web address:
- * a `file:` URL (a file app), an address with a secret's marker the ledger
+ * a `file:` URL (a file app), an address on another hierarchical scheme
+ * (`app://bundle/index.html`), an address with a secret's marker the ledger
  * put in its host (`https://<secret:tenant>.example.org`), which is no host
  * a parser takes, or one whose whole origin is a secret's marker
  * (`<secret:gateway>/about?token=...`). Its scheme and authority, or the
@@ -338,7 +342,7 @@ function unparsedParts(location: string): { readonly authority: string; readonly
     ? (FILE_ORIGIN.exec(location)?.[0] ?? '')
     : /^\s*https?:/i.test(location)
       ? (URL_ORIGIN_PREFIX.exec(location)?.[0] ?? '')
-      : MARKER_ORIGIN.exec(location)?.[0];
+      : (SCHEME_ORIGIN.exec(location)?.[0] ?? MARKER_ORIGIN.exec(location)?.[0]);
   if (authority === undefined) return undefined;
   const rest = location.slice(authority.length);
   return { authority, path: rest.startsWith('/') ? rest : `/${rest}` };
