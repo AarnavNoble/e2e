@@ -646,6 +646,68 @@ describe('app.back()', () => {
     expect(await innerHash()).toBe('');
     expect(shown.url()).toMatch(/\/outer$/);
   });
+
+  it('ends once the window has gone back to the document a cross-origin frame in its own renderer showed before', async () => {
+    // The page is on 127.0.0.1 and its frame on localhost: another site, which Chromium puts in another renderer.
+    const { app, windows, dialogs, launch } = appWith(`const http = require('node:http');
+    const serve = (html) => http.createServer((request, response) => { response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); response.end(html(request)); });
+    const inner = serve((request) => '<title>' + request.url + '</title><h1>' + request.url + '</h1>');
+    inner.listen(0, '127.0.0.1', () => {
+      const outer = serve(() => '<title>Outer</title><iframe src="http://localhost:' + inner.address().port + '/inner"></iframe>');
+      outer.listen(0, '127.0.0.1', () => app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + outer.address().port + '/outer')));
+    });`);
+    await launch();
+    const shown = windows.require().page;
+    const { root } = (app as unknown as { readonly app: { readonly process: { readonly browser: Connection } } }).app.process.browser;
+    const frameUrl = async (): Promise<string> => (await root.send('Target.getTargets')).targetInfos.find((info) => info.type === 'iframe')?.url ?? '';
+    await expect.poll(frameUrl).toMatch(/^http:\/\/localhost:\d+\/inner$/);
+    // The frame goes to another document: an entry of the window's history that neither the page's document nor its renderer sees.
+    const frame = await shown.evaluateInPage('() => document.querySelector("iframe").src', undefined);
+    await shown.evaluateInPage('(url) => { document.querySelector("iframe").src = url + "2"; }', frame);
+    await expect.poll(frameUrl).toMatch(/\/inner2$/);
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    await surface.back(operation);
+    expect(await frameUrl()).toMatch(/\/inner$/);
+    expect(shown.url()).toMatch(/\/outer$/);
+  });
+
+  it('ends once the window has gone back to an entry a cross-origin frame inside a cross-origin frame made', async () => {
+    // The page and the innermost frame are on 127.0.0.1, the frame between them on localhost. The innermost frame's parent is in
+    // another renderer, so DevTools gives it a target of its own, which only the session of the frame between them is told about.
+    const { app, windows, dialogs, launch } = appWith(`const http = require('node:http');
+    const serve = (html) => http.createServer((request, response) => { response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); response.end(html(request)); });
+    const deep = serve(() => '<title>Deep</title><h1>Deep</h1>');
+    deep.listen(0, '127.0.0.1', () => {
+      const middle = serve(() => '<title>Middle</title><iframe src="http://127.0.0.1:' + deep.address().port + '/deep"></iframe>');
+      middle.listen(0, '127.0.0.1', () => {
+        const outer = serve(() => '<title>Outer</title><iframe src="http://localhost:' + middle.address().port + '/middle"></iframe>');
+        outer.listen(0, '127.0.0.1', () => app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + outer.address().port + '/outer')));
+      });
+    });`);
+    await launch();
+    const shown = windows.require().page;
+    const browser = (app as unknown as { readonly app: { readonly process: { readonly browser: Connection } } }).app.process.browser;
+    const { root } = browser;
+    const deepTarget = async (): Promise<Protocol.Target.TargetInfo | undefined> => (await root.send('Target.getTargets')).targetInfos.find((info) => info.type === 'iframe' && info.url.endsWith('/deep'));
+    await expect.poll(async () => (await deepTarget())?.url ?? '').toMatch(/^http:\/\/127\.0\.0\.1:\d+\/deep$/);
+    const frame = await deepTarget();
+    if (frame === undefined) throw new Error('the innermost frame is not in a renderer of its own');
+    const { sessionId } = await root.send('Target.attachToTarget', { targetId: frame.targetId, flatten: true });
+    const deep = browser.session(sessionId);
+    const deepHash = async (): Promise<unknown> => ((await deep.send('Runtime.evaluate', { expression: 'location.hash', returnByValue: true })).result.value);
+    await expect.poll(async () => (await deep.send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })).result.value).toBe('complete');
+    // A fragment the innermost frame goes to is an entry of the window's history that neither the page's session nor the middle frame's sees.
+    await deep.send('Runtime.evaluate', { expression: 'location.hash = "two"' });
+    await expect.poll(deepHash).toBe('#two');
+    const surface = new ElectronSurface(resolveOptions({}));
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    await surface.back(operation);
+    expect(await deepHash()).toBe('');
+    expect(shown.url()).toMatch(/\/outer$/);
+  });
 });
 
 describe('electron.evaluate', () => {
