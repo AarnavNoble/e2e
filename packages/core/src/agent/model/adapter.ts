@@ -89,7 +89,9 @@ export class ModelOutputInvalidError extends AgentError {
 }
 
 /**
- * Parses exactly one JSON object from response text, tolerating a code fence.
+ * Parses exactly one JSON object from response text, tolerating a code fence
+ * tagged `json` or `jsonc` in any case, or untagged. Any other tag stays in
+ * the body: in a one-line fence a bare word could be the value, such as `true`.
  * Model text is never evaluated as code, and is read in linear time: no
  * regular expression backtracks over it.
  */
@@ -97,7 +99,9 @@ function parseJsonObject(text: string): unknown {
   const trimmed = text.trim();
   const fenced = trimmed.length >= 6 && trimmed.startsWith('```') && trimmed.endsWith('```');
   const inner = fenced ? trimmed.slice(3, -3) : trimmed;
-  const body = (fenced && inner.startsWith('json') ? inner.slice(4) : inner).trim();
+  const head = inner.slice(0, 5).toLowerCase();
+  const tag = !fenced ? 0 : head === 'jsonc' ? 5 : head.startsWith('json') ? 4 : 0;
+  const body = inner.slice(tag).trim();
   try {
     return JSON.parse(body);
   } catch (cause) {
