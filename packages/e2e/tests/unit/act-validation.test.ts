@@ -4,6 +4,7 @@ import { redactParams, validateActOptions, validateParams } from '@e2e-dev/core/
 import { templateParams } from '@e2e-dev/core/lib/cache/template';
 import { unique } from '@e2e-dev/core/lib/params';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
+import { secretHandle } from '@e2e-dev/core/lib/secrets';
 
 describe('validateActOptions', () => {
   it('accepts the options bag and an absent one', () => {
@@ -41,6 +42,35 @@ describe('validateActOptions', () => {
       expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/takes no vision option/) }),
     );
     expect(() => validateActOptions({ vision: true } as never, 0)).toThrow(ConfigurationError);
+  });
+});
+
+describe('validateParams', () => {
+  it('accepts the same object under two keys and projects it under both', () => {
+    const password = secretHandle({ name: 'password', purpose: 'generic-secret' });
+    const address = { street: '1 Main St', ref: unique('E2E 42'), password };
+    const { projected, secrets, templates } = validateParams({ billing: address, shipping: address, seen: [address] }, 'agent.act');
+    const projectedAddress = { street: '1 Main St', ref: 'E2E 42', password: { kind: 'secret', name: 'password', purpose: 'generic-secret' } };
+    expect(projected).toEqual({ billing: projectedAddress, shipping: projectedAddress, seen: [projectedAddress] });
+    expect([...secrets.keys()]).toEqual(['password']);
+    expect(templates).toEqual([
+      { pointer: '/billing/ref', value: 'E2E 42' },
+      { pointer: '/shipping/ref', value: 'E2E 42' },
+      { pointer: '/seen/0/ref', value: 'E2E 42' },
+    ]);
+  });
+
+  it('refuses params that contain themselves', () => {
+    const self: Record<string, unknown> = { name: 'Ada' };
+    self['me'] = self;
+    expect(() => validateParams(self as never, 'agent.act')).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params contains a cycle' }),
+    );
+    const list: unknown[] = [];
+    list.push({ list });
+    expect(() => validateParams({ list } as never, 'agent.act')).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params contains a cycle' }),
+    );
   });
 });
 

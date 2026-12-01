@@ -200,8 +200,12 @@ interface FoundParams {
   readonly templates: ParamTemplate[];
 }
 
-/** Replaces every Secret leaf with its placeholder and every Unique leaf with its value, collecting both. */
-function projectParams(value: unknown, pointer: string, found: FoundParams, seen: Set<unknown>, api: string): unknown {
+/**
+ * Replaces every Secret leaf with its placeholder and every Unique leaf with its value, collecting both.
+ * `ancestors` holds the objects on the path to `value`: only an object that contains itself is a cycle,
+ * and one reached again by another key is projected again, as `validateJsonValue` allows.
+ */
+function projectParams(value: unknown, pointer: string, found: FoundParams, ancestors: Set<unknown>, api: string): unknown {
   if (isSecret(value)) {
     found.secrets.set(value.name, value);
     return { kind: 'secret', name: value.name, purpose: value.purpose };
@@ -211,16 +215,17 @@ function projectParams(value: unknown, pointer: string, found: FoundParams, seen
     return value.value;
   }
   if (typeof value !== 'object' || value === null) return value;
-  if (seen.has(value)) {
+  if (ancestors.has(value)) {
     throw new TestError('INVALID_ARGUMENT', `${api} params contains a cycle`);
   }
-  seen.add(value);
-  if (Array.isArray(value)) {
-    return value.map((entry, index) => projectParams(entry, paramPointer(pointer, index), found, seen, api));
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, projectParams(entry, paramPointer(pointer, key), found, seen, api)]),
-  );
+  ancestors.add(value);
+  const projected = Array.isArray(value)
+    ? value.map((entry, index) => projectParams(entry, paramPointer(pointer, index), found, ancestors, api))
+    : Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [key, projectParams(entry, paramPointer(pointer, key), found, ancestors, api)]),
+      );
+  ancestors.delete(value);
+  return projected;
 }
 
 /** Closes the verdict grammar: the executor cannot invent statuses or codes. The summary is redacted here, before it is cut to its limit. */
