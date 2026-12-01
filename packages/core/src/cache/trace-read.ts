@@ -10,6 +10,7 @@
 import { isKeyModifier, KEY_MODIFIERS, type KeyModifier } from '../engine/contract.ts';
 import type { ScrollDirection } from '../types.ts';
 import { VIEWPORT_LIMITS } from '../internal/geometry.ts';
+import { literalLength } from './template.ts';
 import { readBoundedText, readRecordedModel } from './trace-fields.ts';
 import {
   DESCRIPTOR_FIELDS,
@@ -170,7 +171,7 @@ function readModifiers(document: unknown): readonly KeyModifier[] | undefined {
 function readRecordedAction(document: unknown): RecordedAction | undefined {
   const raw = readObject(document);
   if (raw === undefined) return undefined;
-  const summary = readBoundedText(raw['summary'], MAX_TRACE_SUMMARY_CHARS);
+  const summary = readTemplatedText(raw['summary'], MAX_TRACE_SUMMARY_CHARS);
   if (summary === undefined) return undefined;
 
   const name = raw['name'];
@@ -357,6 +358,21 @@ function readObject(document: unknown): Record<string, unknown> | undefined {
   return document as Record<string, unknown>;
 }
 
+/**
+ * Whether a field the recorder cut to `maxChars` fits it as stored: a
+ * `unique()` placeholder can make the templated text longer than the cut
+ * (`literalLength`), never longer than a replay input.
+ */
+function fitsTemplated(text: string, maxChars: number): boolean {
+  return text.length <= maxChars || (text.length <= MAX_TRACE_INPUT_CHARS && literalLength(text) <= maxChars);
+}
+
+/** `readBoundedText` for a field the recorder cut to `maxChars` and staging templated (`fitsTemplated`). */
+function readTemplatedText(value: unknown, maxChars: number): string | undefined {
+  const text = readBoundedText(value, MAX_TRACE_INPUT_CHARS);
+  return text === undefined || !fitsTemplated(text, maxChars) ? undefined : text;
+}
+
 function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
   const raw = readObject(document);
   if (raw === undefined) return undefined;
@@ -364,7 +380,7 @@ function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
   for (const field of DESCRIPTOR_FIELDS) {
     const value = raw[field];
     if (value === undefined) continue;
-    if (typeof value !== 'string' || value.length > MAX_TRACE_DESCRIPTOR_CHARS) return undefined;
+    if (typeof value !== 'string' || !fitsTemplated(value, MAX_TRACE_DESCRIPTOR_CHARS)) return undefined;
     if (value !== '') descriptor[field] = value;
   }
   if (Object.keys(descriptor).length === 0) return undefined;

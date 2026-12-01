@@ -1,8 +1,13 @@
 /** `unique()` params: slots in the key and the recording, filled from each call. */
 
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { validateParams } from '@e2e-dev/core/lib/agent/act-validation';
+import { deltaMismatch, describeDelta } from '@e2e-dev/core/lib/cache/anchors';
 import { paramsDigest } from '@e2e-dev/core/lib/cache/identity';
+import { FileCacheStore, MAX_CACHE_WIRE_BYTES } from '@e2e-dev/core/lib/cache/store';
 import {
   expandText,
   expandTrace,
@@ -14,7 +19,10 @@ import {
   type ParamTemplate,
 } from '@e2e-dev/core/lib/cache/template';
 import type { ActionTrace } from '@e2e-dev/core/lib/cache/trace';
+import type { SemanticNode } from '@e2e-dev/core/lib/engine/surface';
+import { bound } from '@e2e-dev/core/lib/internal/text';
 import { unique } from '@e2e-dev/core/lib/params';
+import { redactedNodes } from '../helpers/redacted.ts';
 
 const admin = { kind: 'secret', name: 'admin', purpose: 'password' } as const;
 
@@ -358,5 +366,98 @@ describe('templateTrace and expandTrace', () => {
 
   it('refuses a placeholder whose encoding it does not know', () => {
     expect(expandText('/x/{{param:/name|base64}}', values(name('Acme')))).toBeUndefined();
+  });
+});
+
+describe('unique() values in text the recorder cut to its cap', () => {
+  const name = (value: string): ParamTemplate[] => [{ pointer: '/company/name', value }];
+  const row = (id: string, text: string): SemanticNode => ({ ref: { id, revision: 'r' }, role: 'row', name: text });
+  const heading: SemanticNode = { ref: { id: 'h', revision: 'r' }, role: 'heading', name: 'Companies' };
+
+  /** Records a step whose end anchor is `rowName`, as the recorder and staging would write it. */
+  function recordRow(value: string, rowName: string): ActionTrace | undefined {
+    const endAnchors = describeDelta(redactedNodes([heading]), redactedNodes([heading, row('r1', rowName)]), false).appeared;
+    const recorded: ActionTrace = {
+      actions: [
+        { name: 'type', summary: `type "${value}" into textbox "Name"`, target: { role: 'textbox', name: 'Name' }, value },
+        { name: 'tap', summary: bound(`tap row "${rowName}"`, 300), target: { role: 'row', name: bound(rowName, 300) } },
+      ],
+      executor: { name: 'test' },
+      summary: 'created it',
+      startPath: '/companies',
+      endPath: '/companies',
+      endAnchors,
+    };
+    return templateTrace(recorded, name(value));
+  }
+
+  /** The stored entry as the next run reads it back from the file store, filled with that run's value. */
+  async function replayed(stored: ActionTrace, value: string): Promise<ActionTrace | undefined> {
+    const directory = await mkdtemp(path.join(tmpdir(), 'e2e-trace-template-'));
+    try {
+      const store = new FileCacheStore({ directory, maxBytes: MAX_CACHE_WIRE_BYTES, writable: true });
+      expect(await store.write('a'.repeat(64), stored)).toBeDefined();
+      const read = await store.read('a'.repeat(64));
+      expect(read.status).toBe('hit');
+      return read.status === 'hit' ? expandTrace(read.entry.payload, name(value)) : undefined;
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+
+  it('reads back an anchor the placeholder made longer than the cap, and matches the next run\'s row', async () => {
+    const rowName = (value: string) => `${value} ${'Created by the onboarding import, plan Pro, 12 seats, region us-east, '.repeat(5).slice(0, 290)}`;
+    expect(rowName('Acme 1733')).toHaveLength(300);
+    const stored = recordRow('Acme 1733', rowName('Acme 1733'))!;
+    expect(stored.endAnchors?.[0]?.name?.startsWith('{{param:/company/name}} Created')).toBe(true);
+
+    const replay = (await replayed(stored, 'Acme 1734'))!;
+    expect(replay.endAnchors).toEqual([{ role: 'row', name: rowName('Acme 1734') }]);
+    const live = redactedNodes([heading, row('r2', rowName('Acme 1734'))]);
+    expect(deltaMismatch(replay, live, redactedNodes([heading]))).toBeUndefined();
+    // A longer value next run: the filled anchor is cut as the screen's text is.
+    const longer = (await replayed(stored, 'Acme 17345'))!;
+    expect(deltaMismatch(longer, redactedNodes([heading, row('r3', rowName('Acme 17345'))]), redactedNodes([heading]))).toBeUndefined();
+  });
+
+  it('templates a value the cap cut in two, so the next run\'s value matches', async () => {
+    const filler = 'Created by the onboarding import, plan Pro, 12 seats, region us-east. '.repeat(4).slice(0, 280).trimEnd();
+    const rowText = (value: string) => `${filler} ${value} more trailing text`;
+    const stored = recordRow('E2E Company 1733000000', rowText('E2E Company 1733000000'))!;
+    expect(stored.endAnchors?.[0]?.name).toBe(`${filler} {{param:/company/name}}…`);
+
+    const replay = (await replayed(stored, 'E2E Company 1734000000'))!;
+    const live = redactedNodes([heading, row('r2', rowText('E2E Company 1734000000'))]);
+    expect(deltaMismatch(replay, live, redactedNodes([heading]))).toBeUndefined();
+    // The recording run's partial value is gone: the old row does not stand in for the new one.
+    expect(deltaMismatch(replay, redactedNodes([heading, row('r1', rowText('E2E Company 1733000000'))]), redactedNodes([heading]))).toBeDefined();
+  });
+
+  it('cuts a container key at its own cap, and leaves text that was not cut alone', () => {
+    const within = (value: string) => `${'Imported row, plan Pro, region us-east, '.repeat(2).slice(0, 74)} ${value} trailing`;
+    const cutWithin = (value: string) => bound(within(value), 80);
+    const recorded: ActionTrace = {
+      actions: [{ name: 'tap', summary: 'tap button "Delete"', target: { role: 'button', name: 'Delete', within: cutWithin('E2E 1733') } }],
+      executor: { name: 'test' },
+      summary: 'deleted it',
+      startPath: '/companies',
+    };
+    const stored = templateTrace(recorded, name('E2E 1733'))!;
+    expect(stored.actions[0]).toMatchObject({ target: { within: `${within('').slice(0, 75)}{{param:/company/name}}…` } });
+    expect(expandTrace(stored, name('E2E 1734'))?.actions[0]).toMatchObject({ target: { within: cutWithin('E2E 1734') } });
+    // Text the recorder never cut keeps a literal ellipsis literal.
+    expect(templateText('Saving E…', name('E2E 1733'), 300)).toBe('Saving E…');
+  });
+
+  it('does not record a templated input longer than the store reads back', () => {
+    const value = 'v-1733';
+    const typed = `${value} ${'x'.repeat(4_080)}`;
+    const recorded: ActionTrace = {
+      actions: [{ name: 'type', summary: 'type into textbox "Notes"', target: { role: 'textbox', name: 'Notes' }, value: typed }],
+      executor: { name: 'test' },
+      summary: 'typed it',
+      startPath: '/notes',
+    };
+    expect(templateTrace(recorded, name(value))).toBeUndefined();
   });
 });

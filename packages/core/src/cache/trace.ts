@@ -32,6 +32,8 @@ export const MAX_TRACE_ACTIONS = 50;
 /** Prose caps keep an entry a receipt, not a transcript. */
 export const MAX_TRACE_SUMMARY_CHARS = 300;
 export const MAX_TRACE_DESCRIPTOR_CHARS = 300;
+/** Cap on a descriptor's container key (`within`), which names a row by its first text. */
+export const MAX_TRACE_WITHIN_CHARS = 80;
 
 /**
  * Cap on verbatim replay inputs (typed text, URLs, option labels). Inputs are
@@ -550,15 +552,20 @@ export const DESCRIPTOR_FIELDS = [
  */
 const DESCRIPTOR_TEXT_FIELDS = ['name', 'text', 'testId', 'placeholder', 'within', 'value'] as const;
 
-/** A string rewrite; `undefined` means the text cannot be rewritten and the whole trace is unusable. */
-export type TraceTextMap = (text: string) => string | undefined;
+/**
+ * A string rewrite; `undefined` means the text cannot be rewritten and the
+ * whole trace is unusable. `cap` is the length the recorder cut the field to
+ * (`bound`), for a field it cuts; replay compares such a field with the
+ * screen's text cut the same way.
+ */
+export type TraceTextMap = (text: string, cap?: number) => string | undefined;
 
 function mapDescriptorText(descriptor: TraceTargetDescriptor, map: TraceTextMap): TraceTargetDescriptor | undefined {
   const changes: Partial<Record<(typeof DESCRIPTOR_TEXT_FIELDS)[number], string>> = {};
   for (const field of DESCRIPTOR_TEXT_FIELDS) {
     const value = descriptor[field];
     if (value === undefined) continue;
-    const mapped = map(value);
+    const mapped = map(value, field === 'within' ? MAX_TRACE_WITHIN_CHARS : MAX_TRACE_DESCRIPTOR_CHARS);
     if (mapped === undefined) return undefined;
     if (mapped !== value) changes[field] = mapped;
   }
@@ -573,7 +580,7 @@ function mapPointEnd<E extends TracePointEnd>(end: E, map: TraceTextMap): E | un
 }
 
 function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedAction | undefined {
-  const summary = map(action.summary);
+  const summary = map(action.summary, MAX_TRACE_SUMMARY_CHARS);
   if (summary === undefined) return undefined;
   const withSummary = <A extends RecordedAction>(next: A): A => (summary === next.summary ? next : { ...next, summary });
   const target = (descriptor: TraceTargetDescriptor) => mapDescriptorText(descriptor, map);
@@ -660,7 +667,7 @@ function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedActio
 export function mapTraceText(trace: ActionTrace, map: TraceTextMap): ActionTrace | undefined {
   const actions = each(trace.actions, (action) => mapActionText(action, map));
   if (actions === undefined) return undefined;
-  const summary = map(trace.summary);
+  const summary = map(trace.summary, MAX_TRACE_SUMMARY_CHARS);
   const startPath = trace.startPath === undefined ? undefined : map(trace.startPath);
   const endPath = trace.endPath === undefined ? undefined : map(trace.endPath);
   if (summary === undefined || (trace.startPath !== undefined && startPath === undefined) || (trace.endPath !== undefined && endPath === undefined)) {

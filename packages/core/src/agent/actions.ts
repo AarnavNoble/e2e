@@ -15,6 +15,7 @@ import {
   isNodeAction,
   MAX_TRACE_DESCRIPTOR_CHARS,
   MAX_TRACE_SUMMARY_CHARS,
+  MAX_TRACE_WITHIN_CHARS,
   targetLabel,
   type NodeActionName,
   type PointActionName,
@@ -106,8 +107,6 @@ export interface PlacedPoint extends Placement {
 
 /** Roles whose first text names the thing a control belongs to: a row's key, a list item's title. */
 const CONTAINER_ROLES: ReadonlySet<string> = new Set(['row', 'listitem', 'article', 'group', 'region', 'dialog', 'tabpanel']);
-/** Longest container key kept. */
-const MAX_WITHIN_CHARS = 80;
 
 /**
  * The key of the nearest named container a node sits in, the first text of
@@ -136,7 +135,7 @@ export function containerKey(
     const container = nodes.get(cursor);
     if (container !== undefined && CONTAINER_ROLES.has(container.role ?? '')) {
       const key = (namedAfterTwinOf(container, nodes.get(came)) ? undefined : firstLeafText(container)) ?? ownLabel(container);
-      const clean = key === undefined ? '' : bound(collapseText(key), MAX_WITHIN_CHARS);
+      const clean = key === undefined ? '' : bound(collapseText(key), MAX_TRACE_WITHIN_CHARS);
       return clean === '' || squash(clean) === own ? undefined : clean;
     }
     came = cursor;
@@ -360,7 +359,7 @@ function describePlaced(
   if (described === undefined) return undefined;
   return {
     ...described,
-    ...(placement.within === undefined ? {} : { within: bound(redaction.redact(placement.within), MAX_WITHIN_CHARS) }),
+    ...(placement.within === undefined ? {} : { within: bound(redaction.redact(placement.within), MAX_TRACE_WITHIN_CHARS) }),
     ...(placement.position === undefined ? {} : { position: placement.position }),
     ...(placement.twinsWithoutTestId === undefined ? {} : { twinsWithoutTestId: placement.twinsWithoutTestId }),
     ...(placement.countedOnEarlierLook === undefined ? {} : { countedOnEarlierLook: placement.countedOnEarlierLook }),
