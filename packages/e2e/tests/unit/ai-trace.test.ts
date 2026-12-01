@@ -327,6 +327,16 @@ describe('stringify', () => {
       n: '1',
     });
   });
+
+  it('replaces a Node Buffer with the same note, though its toJSON runs before the replacer', () => {
+    const text = stringify({ data: Buffer.from('abc'), nested: [Buffer.alloc(5)], view: new DataView(new ArrayBuffer(4)) });
+    expect(JSON.parse(text)).toEqual({
+      data: '[binary 3 bytes omitted]',
+      nested: ['[binary 5 bytes omitted]'],
+      view: '[binary 4 bytes omitted]',
+    });
+    expect(stringify(Buffer.from('abc'))).toBe('"[binary 3 bytes omitted]"');
+  });
 });
 
 it('redacts serialized tool values in trace input and output with the live ledger', async () => {
@@ -370,4 +380,23 @@ it('redacts run names and scope metadata before label truncation', async () => {
   expect(runs[0]?.function_id).toContain('test <secret:key>');
   expect(runs[0]?.function_id).not.toContain(token.slice(0, 5));
   expect(runs[1]?.function_id).toBe('function <secret:key>');
+});
+
+it('omits a Buffer in a tool result instead of writing its bytes past redaction', async () => {
+  const token = 'synthetic-buffer-secret-161803';
+  const redact = (text: string): string => text.replaceAll(token, '<secret:key>');
+  const recorder = new AiTraceRecorder(redact);
+  const t = recorder.telemetry;
+  const bytes = Buffer.from(`key=${token}`);
+  await t.onStart?.({ callId: 'buffer', operationId: 'ai.generateText' } as never);
+  await t.onStepStart?.({ callId: 'buffer', stepNumber: 0, provider: 'fake', modelId: 'fake', messages: [] } as never);
+  await t.onStepEnd?.({ callId: 'buffer', stepNumber: 0, content: [{ type: 'tool-result', toolCallId: 'c1', toolName: 'download', output: bytes }], finishReason: 'stop', usage: {}, providerMetadata: { fake: { raw: bytes } }, response: { messages: [] } } as never);
+  await t.onEnd?.({ callId: 'buffer' } as never);
+  const output = recorder.drain().steps[0]!.output!;
+  expect(output).not.toContain('"Buffer"');
+  expect(output).not.toContain(JSON.stringify([...bytes]).slice(1, -1));
+  expect(JSON.parse(output)).toMatchObject({
+    content: [{ type: 'tool-result', output: `[binary ${bytes.byteLength} bytes omitted]` }],
+    providerMetadata: { fake: { raw: `[binary ${bytes.byteLength} bytes omitted]` } },
+  });
 });
