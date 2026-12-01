@@ -482,7 +482,7 @@ async function stop(app: RunningApp, graceMs: number): Promise<void> {
   await answerWithin(process.exited, EXIT_WAIT_MS);
 }
 
-/** The first of the app's open windows, in the order they opened, to have a parsed document: a window is read from then on. */
+/** The first of the app's open windows, in the order they were registered (see `Windows.open`), to have a parsed document: a window is read from then on. */
 async function loaded(pages: () => PageTarget[], deadline: Deadline, signal: AbortSignal): Promise<PageTarget> {
   let first: PageTarget | undefined;
   await pollCondition({
