@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { OperationContext } from '@e2e-dev/core/engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PageTarget } from '../../src/page.ts';
 import { inDocument } from '../../src/locate.ts';
 import { nodeId, Windows, type AppWindow } from '../../src/windows.ts';
@@ -98,14 +98,27 @@ describe('Windows', () => {
   });
 
   it('ends a title lookup by its own deadline though a window turns busy near the end', async () => {
-    const windows = new Windows();
-    const { page } = open(windows);
-    const started = Date.now();
-    // Answers at first, then never: the last read starts with less than the title floor left.
-    page.title = () => (Date.now() - started < 50 ? Promise.resolve('Sign In') : new Promise<string>(() => undefined));
-    const operation = { signal: new AbortController().signal, timeoutMs: 100, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
-    await expect(windows.find({ title: 'Settings' }, () => Promise.resolve(undefined), operation)).rejects.toThrow('no window matches title Settings');
-    expect(Date.now() - started).toBeLessThan(140);
+    // On a fake clock, so the end is measured exactly rather than against a loaded machine's wall time.
+    vi.useFakeTimers();
+    try {
+      const windows = new Windows();
+      const { page } = open(windows);
+      const started = Date.now();
+      // Answers at first, then never: the last read starts with less than the title floor left.
+      page.title = () => (Date.now() - started < 50 ? Promise.resolve('Sign In') : new Promise<string>(() => undefined));
+      const operation = { signal: new AbortController().signal, timeoutMs: 100, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+      let endedAt = Number.POSITIVE_INFINITY;
+      const lookup = windows.find({ title: 'Settings' }, () => Promise.resolve(undefined), operation).finally(() => {
+        endedAt = Date.now();
+      });
+      const missed = expect(lookup).rejects.toThrow('no window matches title Settings');
+      // Past every read's longest time, so a lookup that overruns its deadline still ends and the bound below fails.
+      await vi.advanceTimersByTimeAsync(5_000);
+      await missed;
+      expect(endedAt - started).toBeLessThanOrEqual(100);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('goes back to the window shown before when the shown one closes, else to the newest', () => {
