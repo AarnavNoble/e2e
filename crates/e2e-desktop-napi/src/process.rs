@@ -97,9 +97,8 @@ pub fn carries(pid: i32, marker: &str) -> Option<bool> {
 
 /// Every process the worker may signal that carries the launch `token`, in its environment or, where macOS hides that,
 /// in its arguments, and every live process those started that it may signal; `None` when the processes cannot be
-/// listed. A helper the app starts
-/// keeps its environment, but macOS hides that of its own tools (`/bin/sh`), and only the launch itself has the
-/// argument: its parent is what shows it is the app's.
+/// listed. A helper the app starts keeps its environment, but macOS hides that of its own tools (`/bin/sh`), and only
+/// the launch itself has the argument: its parent is what shows it is the app's.
 pub fn carrying(token: &str) -> Option<Vec<i32>> {
     let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
     if count <= 0 {
