@@ -118,7 +118,9 @@ the way a user would.
   later; Node 22 rounds its sRGB table differently), every pixel call a
   Promise run on a native pool, a decoded image kept native as
   `NativeImage`. The addon loads on the first call. `@e2e-dev/core`'s
-  `internal/image.ts` and `@e2e-dev/mobile`'s masking use it; its
+  `internal/image.ts` (every asynchronous call there takes, as a required
+  argument, the signal that ends the wait for it, since native work cannot
+  be stopped) and `@e2e-dev/mobile`'s masking use it; its
   `tests/` hold it to the JavaScript it replaced, byte for byte, and
   `bench/` times both. A release ships the addon for eight platforms in
   `@e2e-dev/util-<platform>` (`packages/util/npm/<platform>`: macOS arm64

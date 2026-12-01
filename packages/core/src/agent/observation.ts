@@ -7,7 +7,7 @@ import { CLOCK_TIME } from '../internal/dates.ts';
 import { sha256Hex } from '../internal/ids.ts';
 import type { SecretLedger } from '../internal/redact.ts';
 import { collapseText } from '../internal/text.ts';
-import { cancelledError, sleep, withAbort } from '../internal/time.ts';
+import { sleep } from '../internal/time.ts';
 import type { VisionDegradation } from '../run/steps.ts';
 import type { ExecutorNode, ExecutorObservation, ExecutorPixels } from './executor.ts';
 import { sizeForModel } from './pixels.ts';
@@ -383,7 +383,7 @@ export async function pixelsForModel(
   }
   // Sized here, once per observation a model receives, not per capture: the
   // settle loop captures several times per action and only digests the bytes.
-  return { pixels: await withAbort(sizeForModel(observation.pixels), signal, cancelledError) };
+  return { pixels: await sizeForModel(observation.pixels, signal) };
 }
 
 /**

@@ -698,6 +698,9 @@ importers:
       '@ai-sdk/xai':
         specifier: 5.0.52
         version: 5.0.52(zod@4.6.7)
+      '@e2e-dev/util':
+        specifier: workspace:*
+        version: link:../util
       '@e2e-dev/web':
         specifier: workspace:*
         version: link:../web

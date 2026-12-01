@@ -4,10 +4,17 @@
  * native worker pool. Every call that touches pixels returns a Promise and
  * leaves the JavaScript thread free; a decoded image stays on the native
  * side as an `Image`.
+ *
+ * Native work cannot be stopped once it starts, so every asynchronous call
+ * takes the signal that ends the caller's wait for it, and fails with the
+ * signal's error (`CANCELLED` for a bare abort) when it aborts first. The
+ * signal is required: a caller with nothing to stop it passes `NEVER_ABORTS`
+ * on purpose.
  */
 
 import * as util from '@e2e-dev/util';
 import { InfrastructureError } from './errors.ts';
+import { cancelledError, withAbort } from './time.ts';
 
 /** A decoded image, 8 bits per channel RGBA, held on the native side. */
 export type Image = util.NativeImage;
@@ -15,15 +22,16 @@ export type { ImageBox, ImageComparison, ImageTolerance } from '@e2e-dev/util';
 type ImageBox = util.ImageBox;
 
 /**
- * Runs a call into `@e2e-dev/util`, turning an addon that cannot load into
- * `IMAGE_CODEC_UNAVAILABLE`. The addon loads with the first call rather than
- * when e2e loads, so a command or a test that touches no screenshot
- * (`--version`, `--help`, `doctor`) runs without it. Any other error is the
- * image's: a caller decides what bytes that are not a PNG mean.
+ * Runs a call into `@e2e-dev/util` until `signal` aborts, turning an addon
+ * that cannot load into `IMAGE_CODEC_UNAVAILABLE`. The addon loads with the
+ * first call rather than when e2e loads, so a command or a test that touches
+ * no screenshot (`--version`, `--help`, `doctor`) runs without it. An abort
+ * is an `E2EError`; any other error is the image's: a caller decides what
+ * bytes that are not a PNG mean.
  */
-async function native<T>(call: () => Promise<T>): Promise<T> {
+async function native<T>(call: () => Promise<T>, signal: AbortSignal): Promise<T> {
   try {
-    return await call();
+    return await withAbort(call, signal, cancelledError);
   } catch (cause) {
     throw codecError(cause);
   }
@@ -56,13 +64,13 @@ export function pngSize(bytes: Uint8Array): { readonly width: number; readonly h
 }
 
 /** Decodes PNG bytes to 8-bit RGBA: any color type, at 1 to 16 bits or with a palette; rejects anything else. */
-export function decodePng(bytes: Uint8Array): Promise<Image> {
-  return native(() => util.decodePng(bytes));
+export function decodePng(bytes: Uint8Array, signal: AbortSignal): Promise<Image> {
+  return native(() => util.decodePng(bytes), signal);
 }
 
 /** Encodes an image as PNG bytes, each row adaptively filtered. */
-export function encodePng(image: Image): Promise<Uint8Array> {
-  return native(() => image.encode());
+export function encodePng(image: Image, signal: AbortSignal): Promise<Uint8Array> {
+  return native(() => image.encode(), signal);
 }
 
 /**
@@ -70,10 +78,10 @@ export function encodePng(image: Image): Promise<Uint8Array> {
  * to the image first), and paints boxes over it, in that order, in one call:
  * `output: 'png'` encodes the result, `output: 'image'` keeps it decoded.
  */
-export function processPng(bytes: Uint8Array, steps: util.ProcessSteps & { readonly output: 'png' }): Promise<Uint8Array>;
-export function processPng(bytes: Uint8Array, steps: util.ProcessSteps & { readonly output: 'image' }): Promise<Image>;
-export function processPng(bytes: Uint8Array, steps: util.ProcessSteps & { readonly output: 'png' | 'image' }): Promise<Uint8Array | Image> {
-  return native<Uint8Array | Image>(() => (steps.output === 'png' ? util.processPng(bytes, { ...steps, output: 'png' }) : util.processPng(bytes, { ...steps, output: 'image' })));
+export function processPng(bytes: Uint8Array, steps: util.ProcessSteps & { readonly output: 'png' }, signal: AbortSignal): Promise<Uint8Array>;
+export function processPng(bytes: Uint8Array, steps: util.ProcessSteps & { readonly output: 'image' }, signal: AbortSignal): Promise<Image>;
+export function processPng(bytes: Uint8Array, steps: util.ProcessSteps & { readonly output: 'png' | 'image' }, signal: AbortSignal): Promise<Uint8Array | Image> {
+  return native<Uint8Array | Image>(() => (steps.output === 'png' ? util.processPng(bytes, { ...steps, output: 'png' }) : util.processPng(bytes, { ...steps, output: 'image' })), signal);
 }
 
 /** The part of `box` inside the image, on whole pixels; undefined when none of it is. */
@@ -92,8 +100,8 @@ export function clipBox(image: { readonly width: number; readonly height: number
  * set, and none when neither is. It only counts: a caller polling for a match
  * compares many times and draws the difference once, with `diffImage`.
  */
-export function compareImages(expected: Image, actual: Image, tolerance: util.ImageTolerance): Promise<util.ImageComparison> {
-  return native(() => expected.compare(actual, tolerance));
+export function compareImages(expected: Image, actual: Image, tolerance: util.ImageTolerance, signal: AbortSignal): Promise<util.ImageComparison> {
+  return native(() => expected.compare(actual, tolerance), signal);
 }
 
 /**
@@ -101,6 +109,6 @@ export function compareImages(expected: Image, actual: Image, tolerance: util.Im
  * `expected` faded, with every pixel `compareImages` counts at `threshold`
  * painted over it.
  */
-export function diffImage(expected: Image, actual: Image, threshold: number): Promise<Image> {
-  return native(() => expected.diff(actual, threshold));
+export function diffImage(expected: Image, actual: Image, threshold: number, signal: AbortSignal): Promise<Image> {
+  return native(() => expected.diff(actual, threshold), signal);
 }

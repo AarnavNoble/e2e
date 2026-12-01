@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { downscalePixels } from '@e2e-dev/core/lib/agent/pixels';
 import { InfrastructureError } from '@e2e-dev/core/lib/internal/errors';
 import { clipBox, decodePng, pngSize, processPng } from '@e2e-dev/core/lib/internal/image';
+import { NEVER_ABORTS } from '@e2e-dev/core/lib/internal/time';
 
 /** What Node reports for a platform package npm left out. This file imports nothing that loads the addon, so no earlier test in the process has. */
 function notFound(): Error {
@@ -34,7 +35,7 @@ const PLATFORM_PACKAGE = /@e2e-dev\/util-(darwin|linux|win32)-/;
 
 describe('without the @e2e-dev/util addon', () => {
   it('fails a header read, a decode, and a pipeline as IMAGE_CODEC_UNAVAILABLE, naming the platform package and the way back', async () => {
-    for (const read of [() => pngSize(new Uint8Array(8)), () => decodePng(new Uint8Array(8)), () => processPng(new Uint8Array(8), { output: 'png' })]) {
+    for (const read of [() => pngSize(new Uint8Array(8)), () => decodePng(new Uint8Array(8), NEVER_ABORTS), () => processPng(new Uint8Array(8), { output: 'png' }, NEVER_ABORTS)]) {
       const error = await failure(read);
       expect(error.code).toBe('IMAGE_CODEC_UNAVAILABLE');
       expect(error.category).toBe('infrastructure');
@@ -46,7 +47,7 @@ describe('without the @e2e-dev/util addon', () => {
 
   it('gives the loader error for an addon that fails to load for another reason', async () => {
     loaderFailure = new Error('dlopen failed: bad ELF header\n    at Module._extensions');
-    const error = await failure(() => decodePng(new Uint8Array(8)));
+    const error = await failure(() => decodePng(new Uint8Array(8), NEVER_ABORTS));
     expect(error.message).toContain('it could not be loaded (dlopen failed: bad ELF header)');
     expect(error.message).not.toContain('--omit=optional');
     loaderFailure = notFound();
@@ -54,8 +55,8 @@ describe('without the @e2e-dev/util addon', () => {
 
   it('fails a model-sized screenshot instead of passing the capture on', async () => {
     const pixels = { data: new Uint8Array(8), mediaType: 'image/png', width: 2000, height: 1000, scale: 1 } as const;
-    expect((await failure(() => downscalePixels(pixels, 768))).code).toBe('IMAGE_CODEC_UNAVAILABLE');
-    expect(await downscalePixels(pixels, 2000)).toBe(pixels);
+    expect((await failure(() => downscalePixels(pixels, 768, NEVER_ABORTS))).code).toBe('IMAGE_CODEC_UNAVAILABLE');
+    expect(await downscalePixels(pixels, 2000, NEVER_ABORTS)).toBe(pixels);
   });
 
   it('still clips a box, which needs no addon', () => {

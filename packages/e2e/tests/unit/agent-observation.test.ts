@@ -158,7 +158,8 @@ describe('prepareObservation', () => {
   });
 
   it('stops waiting for the model-sized pixels once the step is cancelled', async () => {
-    const pixels = { data: new Uint8Array(4), mediaType: 'image/png' as const, width: 2, height: 2, scale: 1 };
+    // Too large for the model, so it is resized.
+    const pixels = { data: new Uint8Array(4), mediaType: 'image/png' as const, width: 2000, height: 1000, scale: 1 };
     const prepared = prepareObservation(observation(node('root'), pixels), { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096, pixelsAllowed: true });
     const cancelled = new AbortController();
     cancelled.abort();

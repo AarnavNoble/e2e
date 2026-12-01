@@ -2,10 +2,11 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { Invocation, type AgentContext } from '@e2e-dev/core/lib/agent/invocation';
-import { processPng } from '@e2e-dev/core/lib/internal/image';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
+import { processPng } from '@e2e-dev/util';
 
-vi.mock('@e2e-dev/core/lib/internal/image', { spy: true });
+// The addon's own call, under core's image module, so the module's wait is what the test holds to its deadline.
+vi.mock('@e2e-dev/util', { spy: true });
 
 /** The context `recordPixels` reads: the engine's signal and deadline, and redaction. */
 function runtime(signal: AbortSignal): AgentContext {

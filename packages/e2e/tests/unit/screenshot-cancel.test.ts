@@ -9,14 +9,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
-import { encodePng } from '@e2e-dev/core/lib/internal/image';
 import { WrittenScreenshots } from '@e2e-dev/core/lib/run/screenshots';
 import { expect as expectFixture } from '../../src/expect/index.ts';
 import { encodeRgbaPng } from '../helpers/rgba-png.ts';
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
-
-vi.mock('@e2e-dev/core/lib/internal/image', { spy: true });
+import { NativeImage } from '@e2e-dev/util';
 
 const VIEWPORT = { width: 2560, height: 1440 };
 const ROOT: SemanticNode = { ref: { id: 'root', revision: '' }, role: 'document' };
@@ -27,6 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
 });
 
 /** Every file under `root`, relative to it. */
@@ -43,8 +42,8 @@ describe('toHaveScreenshot cancelled while it encodes', () => {
   ])('%s', async (_title, ci) => {
     const png = encodeRgbaPng({ ...VIEWPORT, data: new Uint8Array(VIEWPORT.width * VIEWPORT.height * 4).fill(200) });
     const controller = new AbortController();
-    const encode = vi.mocked(encodePng);
-    encode.mockClear();
+    // The addon's own encode, under core's image module, so the module's wait is what cancellation has to end.
+    const encode = vi.spyOn(NativeImage.prototype, 'encode');
     encode.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => setImmediate(resolve));
       controller.abort();

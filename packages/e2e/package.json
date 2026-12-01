@@ -156,6 +156,7 @@
     "@ai-sdk/openai": "4.0.125",
     "@ai-sdk/openai-compatible": "3.0.96",
     "@ai-sdk/xai": "5.0.52",
+    "@e2e-dev/util": "workspace:*",
     "@e2e-dev/web": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@napi-rs/image": "1.16.0",

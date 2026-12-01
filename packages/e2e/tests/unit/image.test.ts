@@ -4,6 +4,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { Transformer } from '@napi-rs/image';
 import { describe, expect, it } from 'vitest';
 import { clipBox, compareImages, decodePng, diffImage, encodePng, processPng, type Image } from '@e2e-dev/core/lib/internal/image';
+import { NEVER_ABORTS } from '@e2e-dev/core/lib/internal/time';
 
 const exact = { threshold: 0, maxDiffPixels: undefined, maxDiffPixelRatio: undefined };
 
@@ -62,13 +63,13 @@ function grayPng(width: number, height: number, level: number): Uint8Array {
 
 /** A decoded width by height image of one gray level. */
 function gray(width: number, height: number, level: number): Promise<Image> {
-  return decodePng(grayPng(width, height, level));
+  return decodePng(grayPng(width, height, level), NEVER_ABORTS);
 }
 
 describe('image', () => {
   it('round-trips through PNG', async () => {
     const image = await gray(3, 2, 120);
-    const again = await decodePng(await encodePng(image));
+    const again = await decodePng(await encodePng(image, NEVER_ABORTS), NEVER_ABORTS);
     expect([again.width, again.height]).toEqual([3, 2]);
     expect(again.pixels()).toEqual(image.pixels());
   });
@@ -157,7 +158,7 @@ describe('image', () => {
       0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 255,
     ]],
   ] as const)('decodes %s to 8-bit RGBA', async (_label, bytes, rgba) => {
-    const decoded = await decodePng(bytes);
+    const decoded = await decodePng(bytes, NEVER_ABORTS);
     expect([decoded.width, decoded.height]).toEqual([3, 2]);
     expect([...decoded.pixels()]).toEqual(rgba);
   });
@@ -168,16 +169,16 @@ describe('image', () => {
     const samples = Array.from({ length: width * height * 3 }, (_, at) => (at * 2654435761) >>> 24);
     const rows = Array.from({ length: height }, (_, y) => samples.slice(y * width * 3, (y + 1) * width * 3));
     const expected = Array.from({ length: width * height }, (_, pixel) => [...samples.slice(pixel * 3, pixel * 3 + 3), 255]).flat();
-    const decoded = await decodePng(png({ width, height, depth: 8, colorType: 2, rows }));
+    const decoded = await decodePng(png({ width, height, depth: 8, colorType: 2, rows }), NEVER_ABORTS);
     expect([decoded.width, decoded.height]).toEqual([width, height]);
     expect([...decoded.pixels()]).toEqual(expected);
   });
 
   it('encodes 8-bit RGBA PNG, and paints a new image that leaves the decoded one alone', async () => {
-    const encoded = await encodePng(await gray(4, 4, 0));
+    const encoded = await encodePng(await gray(4, 4, 0), NEVER_ABORTS);
     expect([encoded[24], encoded[25]]).toEqual([8, 6]);
-    const decoded = await decodePng(encoded);
-    const painted = await processPng(encoded, { fill: { boxes: [{ x: 0, y: 0, width: 2, height: 2 }], color: [255, 0, 0] }, output: 'image' });
+    const decoded = await decodePng(encoded, NEVER_ABORTS);
+    const painted = await processPng(encoded, { fill: { boxes: [{ x: 0, y: 0, width: 2, height: 2 }], color: [255, 0, 0] }, output: 'image' }, NEVER_ABORTS);
     expect([...painted.pixels().subarray(0, 4)]).toEqual([255, 0, 0, 255]);
     expect([...decoded.pixels().subarray(0, 4)]).toEqual([0, 0, 0, 255]);
   });
@@ -188,9 +189,9 @@ describe('image', () => {
     corrupt[20] = 255;
     const jpeg = new Uint8Array(Transformer.fromRgbaPixels(new Uint8Array(16).fill(255), 2, 2).jpegSync());
     for (const bytes of [new Uint8Array(), new Uint8Array([1, 2, 3]), valid.subarray(0, valid.length - 10), valid.subarray(0, 40), corrupt, jpeg]) {
-      await expect(decodePng(bytes)).rejects.toThrow();
+      await expect(decodePng(bytes, NEVER_ABORTS)).rejects.toThrow();
     }
-    await expect(decodePng(jpeg)).rejects.toThrow('not a PNG');
+    await expect(decodePng(jpeg, NEVER_ABORTS)).rejects.toThrow('not a PNG');
   });
 
   it('clips a box to the image on whole pixels, and has none for a box outside it', () => {
@@ -199,7 +200,7 @@ describe('image', () => {
   });
 
   it('crops the pixels of a box, then paints boxes clipped to the crop', async () => {
-    const image = await processPng(grayPng(4, 4, 0), { crop: { x: 1, y: 1, width: 2, height: 2 }, fill: { boxes: [{ x: 1, y: 1, width: 10, height: 10 }], color: [255, 0, 0] }, output: 'image' });
+    const image = await processPng(grayPng(4, 4, 0), { crop: { x: 1, y: 1, width: 2, height: 2 }, fill: { boxes: [{ x: 1, y: 1, width: 10, height: 10 }], color: [255, 0, 0] }, output: 'image' }, NEVER_ABORTS);
     expect([...image.pixels()]).toEqual([
       0, 0, 0, 255, 0, 0, 0, 255,
       0, 0, 0, 255, 255, 0, 0, 255,
@@ -210,34 +211,34 @@ describe('image', () => {
     const bytes = grayPng(2, 2, 7);
     const shifted = Buffer.alloc(bytes.length + 1).subarray(1);
     shifted.set(bytes);
-    expect([...(await decodePng(shifted)).pixels().subarray(0, 4)]).toEqual([7, 7, 7, 255]);
+    expect([...(await decodePng(shifted, NEVER_ABORTS)).pixels().subarray(0, 4)]).toEqual([7, 7, 7, 255]);
   });
 
   it('averages the pixels each target pixel covers when it resamples', async () => {
     const bytes = png({ width: 2, height: 1, depth: 8, colorType: 6, rows: [[0, 0, 0, 255, 200, 200, 200, 255]] });
-    expect([...(await processPng(bytes, { resize: { width: 1, height: 1 }, output: 'image' })).pixels()]).toEqual([100, 100, 100, 255]);
-    expect([...(await processPng(bytes, { resize: { width: 2, height: 1 }, output: 'image' })).pixels()]).toEqual([0, 0, 0, 255, 200, 200, 200, 255]);
+    expect([...(await processPng(bytes, { resize: { width: 1, height: 1 }, output: 'image' }, NEVER_ABORTS)).pixels()]).toEqual([100, 100, 100, 255]);
+    expect([...(await processPng(bytes, { resize: { width: 2, height: 1 }, output: 'image' }, NEVER_ABORTS)).pixels()]).toEqual([0, 0, 0, 255, 200, 200, 200, 255]);
   });
 
   it('reports a size mismatch, and counts differing pixels against maxDiffPixels and maxDiffPixelRatio, the smaller one when both are set', async () => {
-    expect(await compareImages(await gray(2, 2, 0), await gray(2, 3, 0), exact)).toMatchObject({ kind: 'size' });
+    expect(await compareImages(await gray(2, 2, 0), await gray(2, 3, 0), exact, NEVER_ABORTS)).toMatchObject({ kind: 'size' });
     const expected = await gray(10, 10, 255);
-    const actual = await processPng(grayPng(10, 10, 255), { fill: { boxes: [{ x: 0, y: 0, width: 5, height: 1 }], color: [0, 0, 0] }, output: 'image' });
-    expect(await compareImages(expected, actual, exact)).toMatchObject({ kind: 'pixels', diffPixels: 5, ratio: 0.05 });
-    expect(await compareImages(expected, actual, { ...exact, maxDiffPixels: 5 })).toMatchObject({ kind: 'match' });
-    expect(await compareImages(expected, actual, { ...exact, maxDiffPixelRatio: 0.05 })).toMatchObject({ kind: 'match' });
-    expect(await compareImages(expected, actual, { ...exact, maxDiffPixels: 10, maxDiffPixelRatio: 0.04 })).toMatchObject({ kind: 'pixels' });
+    const actual = await processPng(grayPng(10, 10, 255), { fill: { boxes: [{ x: 0, y: 0, width: 5, height: 1 }], color: [0, 0, 0] }, output: 'image' }, NEVER_ABORTS);
+    expect(await compareImages(expected, actual, exact, NEVER_ABORTS)).toMatchObject({ kind: 'pixels', diffPixels: 5, ratio: 0.05 });
+    expect(await compareImages(expected, actual, { ...exact, maxDiffPixels: 5 }, NEVER_ABORTS)).toMatchObject({ kind: 'match' });
+    expect(await compareImages(expected, actual, { ...exact, maxDiffPixelRatio: 0.05 }, NEVER_ABORTS)).toMatchObject({ kind: 'match' });
+    expect(await compareImages(expected, actual, { ...exact, maxDiffPixels: 10, maxDiffPixelRatio: 0.04 }, NEVER_ABORTS)).toMatchObject({ kind: 'pixels' });
   });
 
   it('counts a pixel as the same when its color is within the threshold', async () => {
-    expect(await compareImages(await gray(4, 4, 200), await gray(4, 4, 204), { ...exact, threshold: 0.2 })).toMatchObject({ kind: 'match' });
-    expect(await compareImages(await gray(4, 4, 200), await gray(4, 4, 204), exact)).toMatchObject({ kind: 'pixels', diffPixels: 16 });
+    expect(await compareImages(await gray(4, 4, 200), await gray(4, 4, 204), { ...exact, threshold: 0.2 }, NEVER_ABORTS)).toMatchObject({ kind: 'match' });
+    expect(await compareImages(await gray(4, 4, 200), await gray(4, 4, 204), exact, NEVER_ABORTS)).toMatchObject({ kind: 'pixels', diffPixels: 16 });
   });
 
   it('draws the pixels a comparison counts in red over the expected image', async () => {
     const expected = await gray(4, 2, 255);
-    const actual = await processPng(grayPng(4, 2, 255), { fill: { boxes: [{ x: 1, y: 0, width: 2, height: 1 }], color: [0, 0, 0] }, output: 'image' });
-    const diff = await diffImage(expected, actual, 0);
+    const actual = await processPng(grayPng(4, 2, 255), { fill: { boxes: [{ x: 1, y: 0, width: 2, height: 1 }], color: [0, 0, 0] }, output: 'image' }, NEVER_ABORTS);
+    const diff = await diffImage(expected, actual, 0, NEVER_ABORTS);
     const data = diff.pixels();
     const red = Array.from({ length: 8 }, (_, pixel) => [...data.subarray(pixel * 4, pixel * 4 + 4)].join() === '255,0,0,255');
     expect(red).toEqual([false, true, true, false, false, false, false, false]);

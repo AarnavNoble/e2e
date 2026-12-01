@@ -9,13 +9,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EngineError, resolveExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
-import { decodePng as checkedDecode, processPng } from '@e2e-dev/core/lib/internal/image';
 import { decodeRgbaPng as decodePng, encodeRgbaPng as encodePng, type RgbaImage } from '../helpers/rgba-png.ts';
 import type { Locator } from '@e2e-dev/core/lib/types';
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
+import { decodePng as checkedDecode, processPng } from '@e2e-dev/util';
 
-vi.mock('@e2e-dev/core/lib/internal/image', { spy: true });
+// The addon's own calls, under core's image module, so the module's wait is what cancellation has to end.
+vi.mock('@e2e-dev/util', { spy: true });
 
 const VIEWPORT = { width: 100, height: 50 };
 const RED = [255, 0, 0, 255] as const;

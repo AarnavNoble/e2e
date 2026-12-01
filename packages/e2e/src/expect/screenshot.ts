@@ -10,9 +10,9 @@ import path from 'node:path';
 import { pollReadSignal } from '@e2e-dev/core/lib/expect/poll-scope';
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
 import { writeFileAtomic } from '@e2e-dev/core/lib/internal/atomic-write';
-import { InfrastructureError, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { isE2EError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { compareImages, decodePng, diffImage, encodePng, type Image, type ImageComparison } from '@e2e-dev/core/lib/internal/image';
-import { cancelledError, pollReads, withAbort, type Deadline, type ReadWindow } from '@e2e-dev/core/lib/internal/time';
+import { pollReads, type Deadline, type ReadWindow } from '@e2e-dev/core/lib/internal/time';
 import { describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import type { ScreenContext } from '@e2e-dev/core/lib/locator/screen';
 import type { ScreenshotContext } from '@e2e-dev/core/lib/run/screenshots';
@@ -37,6 +37,7 @@ interface Run {
   readonly stored: Stored;
   readonly reads: ReadWindow;
   readonly capture: () => Promise<Capture>;
+  /** Ends the wait for native image work: the attempt's cancellation, and an enclosing `expect.poll` read's. */
   readonly signal: AbortSignal;
 }
 
@@ -89,14 +90,14 @@ export async function expectScreenshot(
   await context.steps.run('assertion', api, label, async () => {
     const deadline = context.engine.deadline(call.timeout ?? context.engine.assertionTimeout);
     const reads = context.engine.reads(deadline);
-    const captureOnce = screenshotCapturer(context, { api, subject, masks: call.masks, maskColor: call.maskColor }, reads);
+    const pollSignal = pollReadSignal();
+    const signal = pollSignal === undefined ? context.engine.signal : AbortSignal.any([context.engine.signal, pollSignal]);
+    const captureOnce = screenshotCapturer(context, { api, subject, masks: call.masks, maskColor: call.maskColor }, reads, signal);
     const capture = (): Promise<Capture> => captureOnce().catch((error: unknown) => {
       throw labelAmbiguous(error, message);
     });
-    const pollSignal = pollReadSignal();
-    const signal = pollSignal === undefined ? context.engine.signal : AbortSignal.any([context.engine.signal, pollSignal]);
     const run: Run = { context, store, heading, call, stored, reads, capture, signal };
-    const expected = existsSync(file) ? await readStored(api, stored) : undefined;
+    const expected = existsSync(file) ? await readStored(api, stored, signal) : undefined;
     if (expected !== undefined && (negated || !store.update) && store.written.has(file)) {
       throw failure(heading, `${stored.shown} was written earlier in this run and is not reviewed yet: look at it, commit it, and run again`, stored, 'unreviewed stored screenshot');
     }
@@ -139,14 +140,14 @@ async function matchOrSettle(run: Run, expected: Image | undefined, deadline: De
       }
       captures += 1;
       const current = capture.image;
-      const comparison = expected === undefined ? undefined : await compareImages(expected, current, run.call.tolerance);
+      const comparison = expected === undefined ? undefined : await compareImages(expected, current, run.call.tolerance, run.signal);
       latest = { image: current, comparison };
       if (comparison?.kind === 'match') return true;
       if (!settles) return false;
       const before = previous;
       previous = current;
       if (before === undefined) return false;
-      if ((await compareImages(before, current, run.call.tolerance)).kind === 'match') {
+      if ((await compareImages(before, current, run.call.tolerance, run.signal)).kind === 'match') {
         settled = current;
         return true;
       }
@@ -160,8 +161,8 @@ async function matchOrSettle(run: Run, expected: Image | undefined, deadline: De
       }
       const images: string[] = [];
       if (unsettled !== undefined) {
-        const between = await compareImages(unsettled[0], unsettled[1], { threshold: 0, maxDiffPixels: undefined, maxDiffPixelRatio: undefined });
-        if (between.kind === 'pixels') images.push(`diff: ${await attach(run, `${run.call.stem}-diff`, await diffImage(unsettled[0], unsettled[1], 0))}`);
+        const between = await compareImages(unsettled[0], unsettled[1], { threshold: 0, maxDiffPixels: undefined, maxDiffPixelRatio: undefined }, run.signal);
+        if (between.kind === 'pixels') images.push(`diff: ${await attach(run, `${run.call.stem}-diff`, await diffImage(unsettled[0], unsettled[1], 0, run.signal))}`);
         images.push(`previous: ${await attach(run, `${run.call.stem}-previous`, unsettled[0])}`);
         images.push(`actual: ${await attach(run, `${run.call.stem}-actual`, unsettled[1])}`);
       }
@@ -186,7 +187,7 @@ async function keep(run: Run, expected: Image | undefined, settled: Image): Prom
     const kept = await attach(run, path.join('snapshots', ...stored.shown.split('/')), settled);
     throw failure(heading, `no stored screenshot at ${stored.shown}, and CI writes none without --update-snapshots; commit this run's there\nactual: ${kept}`, stored, 'no stored screenshot');
   }
-  const png = await withAbort(() => encodePng(settled), run.signal, cancelledError);
+  const png = await encodePng(settled, run.signal);
   mkdirSync(path.dirname(stored.file), { recursive: true });
   await writeFileAtomic(stored.file, png);
   store.written.add(stored.file);
@@ -214,7 +215,7 @@ async function expectDifferent(run: Run, expected: Image | undefined, deadline: 
         return undefined;
       }
       compared = true;
-      return (await compareImages(expected, capture.image, run.call.tolerance)).kind === 'match';
+      return (await compareImages(expected, capture.image, run.call.tolerance, run.signal)).kind === 'match';
     },
     onTimeout: (cause) =>
       compared
@@ -223,12 +224,15 @@ async function expectDifferent(run: Run, expected: Image | undefined, deadline: 
   });
 }
 
-/** Reads a stored screenshot; one that is not a PNG fails the call, and a codec that cannot load fails it as itself. */
-async function readStored(api: string, stored: Stored): Promise<Image> {
+/**
+ * Reads a stored screenshot; one that is not a PNG fails the call, and a
+ * codec that cannot load or `signal` aborting fails it as itself.
+ */
+async function readStored(api: string, stored: Stored, signal: AbortSignal): Promise<Image> {
   try {
-    return await decodePng(readFileSync(stored.file));
+    return await decodePng(readFileSync(stored.file), signal);
   } catch (cause) {
-    if (cause instanceof InfrastructureError) throw cause;
+    if (isE2EError(cause)) throw cause;
     throw new TestError('INVALID_ARGUMENT', `${api} could not read the stored screenshot ${stored.shown} as a PNG; delete it or run with --update-snapshots`, { cause });
   }
 }
@@ -243,7 +247,7 @@ async function mismatch(
 ): Promise<TestError> {
   const { stem } = run.call;
   const images = [
-    ...(comparison.kind === 'pixels' ? [`diff: ${await attach(run, `${stem}-diff`, await diffImage(expected, actual, run.call.tolerance.threshold))}`] : []),
+    ...(comparison.kind === 'pixels' ? [`diff: ${await attach(run, `${stem}-diff`, await diffImage(expected, actual, run.call.tolerance.threshold, run.signal))}`] : []),
     `actual: ${await attach(run, `${stem}-actual`, actual)}`,
     `expected: ${await attach(run, `${stem}-expected`, expected)}`,
   ];
@@ -273,7 +277,7 @@ function formatRatio(ratio: number): string {
  * step. Returns its path as a failure names it: relative to the project root.
  */
 async function attach(run: Run, name: string, image: Image): Promise<string> {
-  const png = await withAbort(() => encodePng(image), run.signal, cancelledError);
+  const png = await encodePng(image, run.signal);
   const { artifacts } = run.store;
   const wanted = name.endsWith('.png') ? name : path.join('screenshots', `${name}.png`);
   let relative = wanted;

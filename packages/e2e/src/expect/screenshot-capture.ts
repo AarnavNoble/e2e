@@ -30,15 +30,16 @@ export type Capture = { readonly image: Image } | { readonly missing: string };
  * time it is found; a subject that is not there yet is a capture still
  * missing, so the call's poll keeps waiting and fails as an assertion. A
  * capture the deadline cut short throws, and the poll judges it as it judges
- * any read it cut off.
+ * any read it cut off. `signal` ends the wait for the native decode and
+ * resample.
  */
-export function screenshotCapturer(context: ScreenContext, request: CaptureRequest, reads: ReadWindow): () => Promise<Capture> {
+export function screenshotCapturer(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, signal: AbortSignal): () => Promise<Capture> {
   const state = { scrolled: !context.engine.session.actions.has('scrollIntoView') };
-  return () => captureOnce(context, request, reads, state);
+  return () => captureOnce(context, request, reads, signal, state);
 }
 
 /** One capture; `state.scrolled` records that the subject was scrolled into view. */
-async function captureOnce(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, state: { scrolled: boolean }): Promise<Capture> {
+async function captureOnce(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, signal: AbortSignal, state: { scrolled: boolean }): Promise<Capture> {
   const { engine } = context;
   const shown = request.subject === undefined ? 'screen' : describeExpression(request.subject);
   let box: ImageBox | undefined;
@@ -66,14 +67,14 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   const scale = pixels.scale > 0 ? pixels.scale : 1;
   const raw = pngSize(pixels.data);
   // Bytes that are not a PNG fail as the decoder says so.
-  if (raw === undefined) return { image: await decodePng(pixels.data) };
+  if (raw === undefined) return { image: await decodePng(pixels.data, signal) };
   const size = { width: Math.max(1, Math.round(raw.width / scale)), height: Math.max(1, Math.round(raw.height / scale)) };
   let crop: ImageBox | undefined;
   if (box !== undefined) {
     crop = clipBox(size, box);
     if (crop === undefined) {
       // A header with a broken image after it fails as the decoder says so, not as a locator off screen.
-      await decodePng(pixels.data);
+      await decodePng(pixels.data, signal);
       return { missing: `${shown} is outside the viewport` };
     }
   }
@@ -90,6 +91,6 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
     ...(crop === undefined ? {} : { crop }),
     ...(boxes.length === 0 ? {} : { fill: { boxes, color: request.maskColor } }),
     output: 'image',
-  });
+  }, signal);
   return { image };
 }
