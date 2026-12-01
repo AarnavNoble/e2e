@@ -870,8 +870,11 @@ class LoopRun {
       );
       if (streak.kind === 'stop') {
         this.guardStop = streak.reason;
-      } else if (streak.kind === 'warn' && streak.reason !== this.noticedGuardReason) {
-        this.noticedGuardReason = streak.reason;
+      } else if (streak.kind === 'warn' && `${String(streak.key)}: ${streak.reason}` !== this.noticedGuardReason) {
+        // By where the streak began as well as its length: a streak that grows
+        // is warned again, and so is a new one after a success, whose reason
+        // can read the same as the last one's.
+        this.noticedGuardReason = `${String(streak.key)}: ${streak.reason}`;
         this.note(`loop guard warned before turn ${String(stepNumber + 1)}: ${streak.reason}`);
         prepared = appendNotice(
           prepared,

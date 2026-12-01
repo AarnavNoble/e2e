@@ -252,6 +252,16 @@ describe('failure streak', () => {
     expect(checkFailureStreak([...streak(4), success, ...streak(2)]).kind).toBe('clear');
   });
 
+  it('keys the failure warning by where the streak began, so a new streak after a success is told apart from the last', () => {
+    const streak = (count: number) => Array.from({ length: count }, () => failure);
+    const first = checkFailureStreak(streak(3));
+    const grown = checkFailureStreak(streak(4));
+    const second = checkFailureStreak([...streak(3), success, ...streak(3)]);
+    expect((first as { key?: string }).key).toBe((grown as { key?: string }).key);
+    expect((second as { reason: string }).reason).toBe((first as { reason: string }).reason);
+    expect((second as { key?: string }).key).not.toBe((first as { key?: string }).key);
+  });
+
   const result = (toolName: string, output: ToolResultPart['output']): ModelMessage => ({
     role: 'tool',
     content: [{ type: 'tool-result', toolCallId: toolName, toolName, output }],
@@ -295,7 +305,7 @@ describe('failure streak', () => {
     expect(results[0]!.failed).toBe(false);
     expect(results[1]!.text).toMatch(/^tap #n6 failed: /);
     expect(results[1]!.failed).toBe(true);
-    expect(checkFailureStreak(results)).toEqual({ kind: 'warn', reason: 'the last 3 actions failed in a row' });
+    expect(checkFailureStreak(results)).toEqual({ kind: 'warn', reason: 'the last 3 actions failed in a row', key: 'failures@1' });
     expect(checkFailureStreak(extractToolResults(streak(5), 'complete_step')).kind).toBe('stop');
   });
 
