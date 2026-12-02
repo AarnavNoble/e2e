@@ -110,8 +110,8 @@ export function validateParams(params: AgentParams | undefined, api: string): {
   if (typeof params !== 'object' || params === null || Array.isArray(params)) {
     throw new TestError('INVALID_ARGUMENT', `${api} params must be a plain object`);
   }
-  const found: FoundParams = { secrets: new Map(), templates: [] };
-  const projectedRaw = projectParams(params, '', found, new Set(), api);
+  const found: FoundParams = { secrets: new Map(), templates: [], nodes: 0 };
+  const projectedRaw = projectParams(params, '', found, new Set(), api, 0);
   validateJsonValue(projectedRaw, `${api} params`, { maxDepth: MAX_PARAMS_DEPTH });
   const canonical = JSON.stringify(projectedRaw);
   const bytes = new TextEncoder().encode(canonical).byteLength;
@@ -194,18 +194,39 @@ function redactJson(
   return out;
 }
 
-/** The marked leaves one walk of the params found. */
+/** The marked leaves one walk of the params found, and how many values it has projected so far. */
 interface FoundParams {
   readonly secrets: Map<string, Secret>;
   readonly templates: ParamTemplate[];
+  nodes: number;
 }
 
 /**
  * Replaces every Secret leaf with its placeholder and every Unique leaf with its value, collecting both.
  * `ancestors` holds the objects on the path to `value`: only an object that contains itself is a cycle,
  * and one reached again by another key is projected again, as `validateJsonValue` allows.
+ * Because a shared object is expanded under every key, the walk enforces the depth and size limits
+ * as it goes: every projected value is at least one canonical byte, so a walk past `MAX_PARAMS_BYTES`
+ * values is already over the size limit, and a small DAG cannot expand exponentially first.
  */
-function projectParams(value: unknown, pointer: string, found: FoundParams, ancestors: Set<unknown>, api: string): unknown {
+function projectParams(
+  value: unknown,
+  pointer: string,
+  found: FoundParams,
+  ancestors: Set<unknown>,
+  api: string,
+  depth: number,
+): unknown {
+  if (depth > MAX_PARAMS_DEPTH) {
+    throw new TestError('INVALID_ARGUMENT', `${api} params exceeds ${MAX_PARAMS_DEPTH} levels of nesting`);
+  }
+  found.nodes += 1;
+  if (found.nodes > MAX_PARAMS_BYTES) {
+    throw new TestError(
+      'INVALID_ARGUMENT',
+      `${api} params are more than ${MAX_PARAMS_BYTES} canonical bytes; the maximum is ${MAX_PARAMS_BYTES}`,
+    );
+  }
   if (isSecret(value)) {
     found.secrets.set(value.name, value);
     return { kind: 'secret', name: value.name, purpose: value.purpose };
@@ -220,9 +241,9 @@ function projectParams(value: unknown, pointer: string, found: FoundParams, ance
   }
   ancestors.add(value);
   const projected = Array.isArray(value)
-    ? value.map((entry, index) => projectParams(entry, paramPointer(pointer, index), found, ancestors, api))
+    ? value.map((entry, index) => projectParams(entry, paramPointer(pointer, index), found, ancestors, api, depth + 1))
     : Object.fromEntries(
-        Object.entries(value).map(([key, entry]) => [key, projectParams(entry, paramPointer(pointer, key), found, ancestors, api)]),
+        Object.entries(value).map(([key, entry]) => [key, projectParams(entry, paramPointer(pointer, key), found, ancestors, api, depth + 1)]),
       );
   ancestors.delete(value);
   return projected;

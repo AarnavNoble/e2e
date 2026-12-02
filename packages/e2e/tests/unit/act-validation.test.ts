@@ -72,6 +72,27 @@ describe('validateParams', () => {
       expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params contains a cycle' }),
     );
   });
+
+  it('refuses a shared object that would expand past the size limit before expanding it', () => {
+    let tree: Record<string, unknown> = { value: 'x' };
+    for (let level = 0; level < 30; level += 1) tree = { left: tree, right: tree };
+    const started = performance.now();
+    expect(() => validateParams({ tree } as never, 'agent.act')).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_ARGUMENT',
+        message: 'agent.act params are more than 65536 canonical bytes; the maximum is 65536',
+      }),
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it('refuses params nested past the depth limit while projecting them', () => {
+    let deep: Record<string, unknown> = { value: 'x' };
+    for (let level = 0; level < 40; level += 1) deep = { deep };
+    expect(() => validateParams(deep as never, 'agent.act')).toThrow(
+      expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params exceeds 32 levels of nesting' }),
+    );
+  });
 });
 
 describe('redactParams', () => {
