@@ -337,6 +337,14 @@ describe('stringify', () => {
     });
     expect(stringify(Buffer.from('abc'))).toBe('"[binary 3 bytes omitted]"');
   });
+
+  it('replaces binary that another object\'s toJSON returns', () => {
+    const text = stringify({
+      view: { toJSON: () => new Uint8Array([65, 66]) },
+      buffer: { toJSON: () => Buffer.from('sk-1') },
+    });
+    expect(JSON.parse(text)).toEqual({ view: '[binary 2 bytes omitted]', buffer: '[binary 4 bytes omitted]' });
+  });
 });
 
 it('redacts serialized tool values in trace input and output with the live ledger', async () => {

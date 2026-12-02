@@ -613,14 +613,15 @@ function binaryNote(bytes: number): string {
 
 /**
  * JSON with binary views omitted and text redacted after toJSON has exposed
- * its serialized value. Binary is checked on the holder's own property, the
- * value before toJSON: a Node `Buffer`'s toJSON would otherwise hand the
- * replacer `{ type: 'Buffer', data: [...] }`, written out byte by byte.
+ * its serialized value. Binary is checked both before and after toJSON: a
+ * Node `Buffer`'s toJSON hands the replacer `{ type: 'Buffer', data: [...] }`,
+ * and another object's toJSON can return a typed array.
  */
 export function stringify(value: unknown, redact: (text: string) => string = text => text): string {
   return JSON.stringify(value, function (this: Record<string, unknown>, holderKey: string, current: unknown) {
-    const raw = this[holderKey];
-    if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) return binaryNote(raw.byteLength);
+    for (const bytes of [this[holderKey], current]) {
+      if (bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) return binaryNote(bytes.byteLength);
+    }
     if (typeof current === 'string') return redact(current);
     if (typeof current === 'bigint') return redact(current.toString());
     if (current !== null && typeof current === 'object' && !Array.isArray(current)) {
