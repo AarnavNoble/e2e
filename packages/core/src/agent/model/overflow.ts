@@ -40,7 +40,7 @@ const OVERFLOW_PATTERNS: readonly RegExp[] = [
 
 /** Failures that mention tokens without being an overflow: throttling and its cousins. */
 const NON_OVERFLOW_PATTERNS: readonly RegExp[] = [
-  /throttl/i, // Amazon Bedrock: "ThrottlingException: Too many tokens, please wait…"
+  /throttl/i, // a status-less wrapper or streamed text that names a throttle; a 429 status is vetoed before these run
   /service unavailable/i,
   /rate limit/i,
   /too many requests/i,
