@@ -612,16 +612,33 @@ function binaryNote(bytes: number): string {
 }
 
 /**
+ * Whether a value is what `Buffer.prototype.toJSON` produces. The AI SDK keeps
+ * JSON-normalized copies of tool results (the step's response messages and the
+ * next request's prompt), where a Buffer is already this plain object.
+ */
+function serializedBufferBytes(value: unknown): number | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length !== 2 || record['type'] !== 'Buffer' || !Array.isArray(record['data'])) return undefined;
+  const data = record['data'] as unknown[];
+  return data.every(byte => Number.isInteger(byte) && (byte as number) >= 0 && (byte as number) <= 255) ? data.length : undefined;
+}
+
+/**
  * JSON with binary views omitted and text redacted after toJSON has exposed
  * its serialized value. Binary is checked both before and after toJSON: a
  * Node `Buffer`'s toJSON hands the replacer `{ type: 'Buffer', data: [...] }`,
- * and another object's toJSON can return a typed array.
+ * and another object's toJSON can return a typed array. That serialized
+ * Buffer shape is omitted too, wherever it appears.
  */
 export function stringify(value: unknown, redact: (text: string) => string = text => text): string {
   return JSON.stringify(value, function (this: Record<string, unknown>, holderKey: string, current: unknown) {
     for (const bytes of [this[holderKey], current]) {
       if (bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) return binaryNote(bytes.byteLength);
     }
+    const serialized = serializedBufferBytes(current);
+    if (serialized !== undefined) return binaryNote(serialized);
     if (typeof current === 'string') return redact(current);
     if (typeof current === 'bigint') return redact(current.toString());
     if (current !== null && typeof current === 'object' && !Array.isArray(current)) {
