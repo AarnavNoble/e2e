@@ -620,10 +620,11 @@ function serializedBufferBytes(value: unknown): number | undefined {
   if (value === null || typeof value !== 'object') return undefined;
   const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return undefined;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).length !== 2 || !Object.hasOwn(record, 'type') || !Object.hasOwn(record, 'data')) return undefined;
-  const data = record['data'];
-  if (record['type'] !== 'Buffer' || !Array.isArray(data)) return undefined;
+  if (Object.keys(value).length !== 2) return undefined;
+  // Read descriptors, not properties, so an accessor on an unrelated object is never run here.
+  const type = Object.getOwnPropertyDescriptor(value, 'type');
+  const data = Object.getOwnPropertyDescriptor(value, 'data')?.value as unknown;
+  if (type === undefined || !('value' in type) || type.value !== 'Buffer' || !Array.isArray(data)) return undefined;
   for (let index = 0; index < data.length; index += 1) {
     if (!(index in data)) return undefined;
     const byte: unknown = data[index];
