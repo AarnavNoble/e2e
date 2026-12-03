@@ -448,4 +448,7 @@ it('reads each value once, as JSON.stringify does without a replacer', () => {
   Object.defineProperty(list, 0, { enumerable: true, get: () => { reads += 1; if (reads > 1) throw new Error('read twice'); return 1; } });
   list.length = 1;
   expect(stringify(list)).toBe('[1]');
+  let dataReads = 0;
+  const record = { type: 'text', get data() { dataReads += 1; if (dataReads > 1) throw new Error('read twice'); return 'x'; } };
+  expect(JSON.parse(stringify({ record }))).toEqual({ record: { type: 'text', data: 'x' } });
 });
