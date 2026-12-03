@@ -408,3 +408,30 @@ it('omits a Buffer in a tool result instead of writing its bytes past redaction'
     providerMetadata: { fake: { raw: `[binary ${bytes.byteLength} bytes omitted]` } },
   });
 });
+
+it('omits the JSON copy of a Buffer tool result in response messages and the next prompt', async () => {
+  const token = 'synthetic-buffer-secret-271828';
+  const redact = (text: string): string => text.replaceAll(token, '<secret:key>');
+  const recorder = new AiTraceRecorder(redact);
+  const t = recorder.telemetry;
+  const bytes = Buffer.from(`key=${token}`);
+  // What the AI SDK keeps once it has normalized the tool result to JSON.
+  const copy = JSON.parse(JSON.stringify(bytes)) as unknown;
+  const toolMessage = { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'c1', toolName: 'download', output: { type: 'json', value: copy } }] };
+  await t.onStart?.({ callId: 'copy', operationId: 'ai.generateText' } as never);
+  await t.onStepStart?.({ callId: 'copy', stepNumber: 0, provider: 'fake', modelId: 'fake', messages: [] } as never);
+  await t.onStepEnd?.({ callId: 'copy', stepNumber: 0, content: [], finishReason: 'tool-calls', usage: {}, response: { messages: [toolMessage] } } as never);
+  await t.onStepStart?.({ callId: 'copy', stepNumber: 1, provider: 'fake', modelId: 'fake', messages: [toolMessage] } as never);
+  await t.onLanguageModelCallStart?.({ callId: 'copy', messages: [toolMessage] } as never);
+  await t.onStepEnd?.({ callId: 'copy', stepNumber: 1, content: [], finishReason: 'stop', usage: {}, response: { messages: [] } } as never);
+  await t.onEnd?.({ callId: 'copy' } as never);
+  const trace = JSON.stringify(recorder.drain());
+  expect(trace).not.toContain('\\"Buffer\\"');
+  expect(trace).not.toContain(JSON.stringify([...bytes]).slice(1, -1));
+  expect(trace).toContain(`[binary ${bytes.byteLength} bytes omitted]`);
+});
+
+it('keeps an object that only looks like a serialized Buffer when its data is not bytes', () => {
+  expect(JSON.parse(stringify({ v: { type: 'Buffer', data: ['a'] } }))).toEqual({ v: { type: 'Buffer', data: ['a'] } });
+  expect(JSON.parse(stringify({ v: { type: 'Buffer', data: [1], extra: true } }))).toEqual({ v: { type: 'Buffer', data: [1], extra: true } });
+});
