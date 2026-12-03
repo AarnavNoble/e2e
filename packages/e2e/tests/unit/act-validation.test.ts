@@ -86,9 +86,20 @@ describe('validateParams', () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
+  it('counts long keys and strings of a shared object against the size limit', () => {
+    const row = { ['x'.repeat(60_000)]: 1 };
+    expect(() => validateParams({ rows: Array.from({ length: 30_000 }, () => row) } as never, 'agent.act')).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_ARGUMENT',
+        message: 'agent.act params are more than 65536 canonical bytes; the maximum is 65536',
+      }),
+    );
+  });
+
   it('refuses params nested past the depth limit while projecting them', () => {
+    // Deep enough that projecting it whole would overflow the stack before the later depth check.
     let deep: Record<string, unknown> = { value: 'x' };
-    for (let level = 0; level < 40; level += 1) deep = { deep };
+    for (let level = 0; level < 20_000; level += 1) deep = { deep };
     expect(() => validateParams(deep as never, 'agent.act')).toThrow(
       expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'agent.act params exceeds 32 levels of nesting' }),
     );
