@@ -620,15 +620,15 @@ function serializedBufferBytes(value: unknown): number | undefined {
   if (value === null || typeof value !== 'object') return undefined;
   const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return undefined;
-  if (Object.keys(value).length !== 2) return undefined;
-  // Read descriptors, not properties, so an accessor on an unrelated object is never run here.
-  const type = Object.getOwnPropertyDescriptor(value, 'type');
-  const data = Object.getOwnPropertyDescriptor(value, 'data')?.value as unknown;
-  if (type === undefined || !('value' in type) || type.value !== 'Buffer' || !Array.isArray(data)) return undefined;
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== 2 || !keys.includes('type') || !keys.includes('data')) return undefined;
+  // Read descriptors, not properties, so no accessor runs here. A hole or an accessor element has no value.
+  const own = (holder: object, key: PropertyKey): unknown => Object.getOwnPropertyDescriptor(holder, key)?.value;
+  const data = own(value, 'data');
+  if (own(value, 'type') !== 'Buffer' || !Array.isArray(data)) return undefined;
   for (let index = 0; index < data.length; index += 1) {
-    if (!(index in data)) return undefined;
-    const byte: unknown = data[index];
-    if (!Number.isInteger(byte) || (byte as number) < 0 || (byte as number) > 255) return undefined;
+    const byte = own(data, index);
+    if (typeof byte !== 'number' || !Number.isInteger(byte) || byte < 0 || byte > 255) return undefined;
   }
   return data.length;
 }
