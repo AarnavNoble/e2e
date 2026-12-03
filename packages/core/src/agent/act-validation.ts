@@ -202,12 +202,24 @@ interface FoundParams {
 }
 
 /**
+ * The canonical bytes a value is sure to add beyond its own one: a string's or `unique()`'s length, a
+ * `Secret`'s name, and an array's length, since every element (a hole too) is written with a separator.
+ */
+function ownLength(value: unknown): number {
+  if (typeof value === 'string') return value.length;
+  if (isUnique(value)) return value.value.length;
+  if (isSecret(value)) return value.name.length;
+  if (Array.isArray(value)) return value.length;
+  return 0;
+}
+
+/**
  * Replaces every Secret leaf with its placeholder and every Unique leaf with its value, collecting both.
  * `ancestors` holds the objects on the path to `value`: only an object that contains itself is a cycle,
  * and one reached again by another key is projected again, as `validateJsonValue` allows.
  * Because a shared object is expanded under every key, the walk enforces the depth and size limits
- * as it goes. `found.bytes` is a lower bound on the canonical size: one byte per value plus the UTF-16
- * length of every string and key (UTF-8 is never shorter), so once it passes `MAX_PARAMS_BYTES` the
+ * as it goes. `found.bytes` is a lower bound on the canonical size: one byte per value plus `ownLength`
+ * and the UTF-16 length of every key (UTF-8 is never shorter), so once it passes `MAX_PARAMS_BYTES` the
  * params are already over the limit, and a small DAG cannot expand exponentially first.
  */
 function projectParams(
@@ -221,7 +233,7 @@ function projectParams(
   if (depth > MAX_PARAMS_DEPTH) {
     throw new TestError('INVALID_ARGUMENT', `${api} params exceeds ${MAX_PARAMS_DEPTH} levels of nesting`);
   }
-  found.bytes += 1 + (typeof value === 'string' ? value.length : 0);
+  found.bytes += 1 + ownLength(value);
   if (found.bytes > MAX_PARAMS_BYTES) {
     throw new TestError(
       'INVALID_ARGUMENT',

@@ -86,14 +86,24 @@ describe('validateParams', () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
-  it('counts long keys and strings of a shared object against the size limit', () => {
-    const row = { ['x'.repeat(60_000)]: 1 };
-    expect(() => validateParams({ rows: Array.from({ length: 30_000 }, () => row) } as never, 'agent.act')).toThrow(
+  it.each([
+    ['a long key', () => ({ ['x'.repeat(60_000)]: 1 })],
+    ['a long string', () => ({ note: 'x'.repeat(60_000) })],
+    ['a long unique() value', () => ({ ref: unique('z'.repeat(60_000)) })],
+    ['a sparse array', () => ({ list: Object.assign([], { length: 1_000_000 }) })],
+  ])('counts %s of a shared object against the size limit before expanding it', (_name, make) => {
+    const row = make();
+    expect(() => validateParams({ rows: Array.from({ length: 1_000 }, () => row) } as never, 'agent.act')).toThrow(
       expect.objectContaining({
         code: 'INVALID_ARGUMENT',
         message: 'agent.act params are more than 65536 canonical bytes; the maximum is 65536',
       }),
     );
+  });
+
+  it('still accepts params just under the size limit', () => {
+    expect(() => validateParams({ note: 'x'.repeat(65_520) }, 'agent.act')).not.toThrow();
+    expect(() => validateParams({ note: 'é'.repeat(30_000) }, 'agent.act')).not.toThrow();
   });
 
   it('refuses params nested past the depth limit while projecting them', () => {
