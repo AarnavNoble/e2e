@@ -85,7 +85,7 @@ function statusOf(error: object): unknown {
 
 /**
  * One error object, read on its own. HTTP 413 is an overflow whatever the
- * text says. A text field counts when it matches an overflow pattern and no
+ * text says, unless a 429 elsewhere in the chain has already ruled it out. A text field counts when it matches an overflow pattern and no
  * throttling pattern; the veto is per field, so a wrapper's "rate limit"
  * message cannot hide the provider's "prompt is too long" in the body.
  */
