@@ -91,6 +91,7 @@ describe('validateParams', () => {
     ['a long string', () => ({ note: 'x'.repeat(60_000) })],
     ['a long unique() value', () => ({ ref: unique('z'.repeat(60_000)) })],
     ['a sparse array', () => ({ list: Object.assign([], { length: 1_000_000 }) })],
+    ['a long Secret name', () => ({ token: secretHandle({ name: 's'.repeat(60_000), purpose: 'generic-secret' }) })],
   ])('counts %s of a shared object against the size limit before expanding it', (_name, make) => {
     const row = make();
     expect(() => validateParams({ rows: Array.from({ length: 1_000 }, () => row) } as never, 'agent.act')).toThrow(
