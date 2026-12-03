@@ -440,6 +440,13 @@ it('keeps an object that only looks like a serialized Buffer', () => {
     get type(): string { return 'Buffer'; }
   }
   expect(JSON.parse(stringify({ v: new Upload('report.csv', [97, 98, 99]) }))).toEqual({ v: { filename: 'report.csv', data: [97, 98, 99] } });
+  class Shaped {
+    readonly type = 'Buffer';
+    readonly data = [1, 2];
+  }
+  expect(JSON.parse(stringify({ v: new Shaped() }))).toEqual({ v: { type: 'Buffer', data: [1, 2] } });
+  const hidden = Object.defineProperty({ note: 'keep me', data: [1, 2] }, 'type', { value: 'Buffer', enumerable: false });
+  expect(JSON.parse(stringify({ v: hidden }))).toEqual({ v: { note: 'keep me', data: [1, 2] } });
 });
 
 it('reads each value once, as JSON.stringify does without a replacer', () => {
