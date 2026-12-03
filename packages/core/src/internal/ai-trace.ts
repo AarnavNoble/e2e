@@ -617,26 +617,32 @@ function binaryNote(bytes: number): string {
  * next request's prompt), where a Buffer is already this plain object.
  */
 function serializedBufferBytes(value: unknown): number | undefined {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  if (value === null || typeof value !== 'object') return undefined;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return undefined;
   const record = value as Record<string, unknown>;
-  const keys = Object.keys(record);
-  if (keys.length !== 2 || record['type'] !== 'Buffer' || !Array.isArray(record['data'])) return undefined;
-  const data = record['data'] as unknown[];
-  return data.every(byte => Number.isInteger(byte) && (byte as number) >= 0 && (byte as number) <= 255) ? data.length : undefined;
+  if (Object.keys(record).length !== 2 || !Object.hasOwn(record, 'type') || !Object.hasOwn(record, 'data')) return undefined;
+  const data = record['data'];
+  if (record['type'] !== 'Buffer' || !Array.isArray(data)) return undefined;
+  for (let index = 0; index < data.length; index += 1) {
+    if (!(index in data)) return undefined;
+    const byte: unknown = data[index];
+    if (!Number.isInteger(byte) || (byte as number) < 0 || (byte as number) > 255) return undefined;
+  }
+  return data.length;
 }
 
 /**
  * JSON with binary views omitted and text redacted after toJSON has exposed
- * its serialized value. Binary is checked both before and after toJSON: a
- * Node `Buffer`'s toJSON hands the replacer `{ type: 'Buffer', data: [...] }`,
- * and another object's toJSON can return a typed array. That serialized
- * Buffer shape is omitted too, wherever it appears.
+ * its serialized value. Binary is checked on that value: a typed array or
+ * `ArrayBuffer` (including one another object's toJSON returns), and the
+ * plain `{ type: 'Buffer', data: [...] }` that a Node `Buffer`'s toJSON
+ * produces and the AI SDK keeps in its JSON copies. The property is not read
+ * again, so an accessor runs once, as without a replacer.
  */
 export function stringify(value: unknown, redact: (text: string) => string = text => text): string {
-  return JSON.stringify(value, function (this: Record<string, unknown>, holderKey: string, current: unknown) {
-    for (const bytes of [this[holderKey], current]) {
-      if (bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) return binaryNote(bytes.byteLength);
-    }
+  return JSON.stringify(value, (_key: string, current: unknown) => {
+    if (current instanceof ArrayBuffer || ArrayBuffer.isView(current)) return binaryNote(current.byteLength);
     const serialized = serializedBufferBytes(current);
     if (serialized !== undefined) return binaryNote(serialized);
     if (typeof current === 'string') return redact(current);

@@ -431,7 +431,21 @@ it('omits the JSON copy of a Buffer tool result in response messages and the nex
   expect(trace).toContain(`[binary ${bytes.byteLength} bytes omitted]`);
 });
 
-it('keeps an object that only looks like a serialized Buffer when its data is not bytes', () => {
+it('keeps an object that only looks like a serialized Buffer', () => {
   expect(JSON.parse(stringify({ v: { type: 'Buffer', data: ['a'] } }))).toEqual({ v: { type: 'Buffer', data: ['a'] } });
   expect(JSON.parse(stringify({ v: { type: 'Buffer', data: [1], extra: true } }))).toEqual({ v: { type: 'Buffer', data: [1], extra: true } });
+  expect(JSON.parse(stringify({ v: { type: 'Buffer', data: Object.assign([65], { length: 3 }) } }))).toEqual({ v: { type: 'Buffer', data: [65, null, null] } });
+  class Upload {
+    constructor(readonly filename: string, readonly data: number[]) {}
+    get type(): string { return 'Buffer'; }
+  }
+  expect(JSON.parse(stringify({ v: new Upload('report.csv', [97, 98, 99]) }))).toEqual({ v: { filename: 'report.csv', data: [97, 98, 99] } });
+});
+
+it('reads each value once, as JSON.stringify does without a replacer', () => {
+  let reads = 0;
+  const list: number[] = [];
+  Object.defineProperty(list, 0, { enumerable: true, get: () => { reads += 1; if (reads > 1) throw new Error('read twice'); return 1; } });
+  list.length = 1;
+  expect(stringify(list)).toBe('[1]');
 });
