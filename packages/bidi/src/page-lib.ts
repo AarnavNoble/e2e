@@ -12,8 +12,7 @@
 
 import type { BidiConnection } from './protocol/connection.ts';
 import { activeUnder, nextFrame, nodeOp, type NodeOps } from './in-page/node-ops.ts';
-import { placeMasks, removeMasks, type MaskState } from './in-page/masks.ts';
-import { readSemanticsFunction, REGISTRY_KEY, type RawObservedNode, type SemanticMode } from '@e2e-dev/dom';
+import { placeMasks, readSemanticsFunction, REGISTRY_KEY, removeMasks, type MaskState, type RawObservedNode, type SemanticMode } from '@e2e-dev/dom';
 
 /** Where the preload script records closed shadow roots; the reader and the masks repeat the literal. */
 const CLOSED_SHADOW_ROOTS_KEY = 'e2e.closedShadowRoots';

@@ -50,6 +50,9 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run --project integration"
   },
+  "dependencies": {
+    "@e2e-dev/dom": "workspace:*"
+  },
   "peerDependencies": {
     "@e2e-dev/core": ">=0.25.1 <1",
     "e2e": ">=0.25.1 <1",
