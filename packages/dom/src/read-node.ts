@@ -21,6 +21,9 @@ import { readSemanticsFunction } from './in-page/read-semantics.ts';
  */
 export const SECURE_FIELD_SELECTOR = 'input[type="password" i]';
 
+/** The `Symbol.for` key an engine passes as a read's `registry`, and resolves node ids under. */
+export const REGISTRY_KEY = 'e2e.dom.refs';
+
 export interface RawNodeData {
   role: string | null;
   name: string | null;
@@ -68,15 +71,16 @@ export interface RawObservedNode extends RawNodeData {
   parent: number;
   /** Unique CSS selector of this `<iframe>` element; set only for iframes. */
   frameSelector?: string;
+  /** This iframe's index into the read's `frames`; set only for iframes of a registry read. */
+  frame?: number;
+  /** Where this iframe's content box sits inside its border box (`rect`); set only for iframes of a registry read. */
+  frameInset?: { x: number; y: number; width: number; height: number };
 }
 
-/** One walked document. */
-interface RawObservation {
+interface ObservedDocument {
   nodes: RawObservedNode[];
   /** True when the node budget stopped the walk before the document was read whole. */
   truncated: boolean;
-  /** Live element handles positionally aligned with `nodes`. */
-  elements: Element[];
   /**
    * Node ids positionally aligned with `nodes`. An id is stamped on the element
    * the first time an observation includes it and read back on every later
@@ -87,6 +91,20 @@ interface RawObservation {
    */
   ids: string[];
 }
+
+/** One walked document, for an engine that holds element handles. */
+export interface HandleObservation extends ObservedDocument {
+  /** Live element handles positionally aligned with `nodes`. */
+  elements: Element[];
+}
+
+/** One walked document, for an engine that addresses a node by its id: the read kept the elements in the registry. */
+export interface RegistryObservation extends ObservedDocument {
+  /** Each listed iframe's window, by `RawObservedNode.frame`. */
+  frames: (Window | null)[];
+}
+
+export type RawObservation = HandleObservation | RegistryObservation;
 
 export type SemanticMode =
   | { kind: 'node' }
@@ -105,14 +123,22 @@ export type SemanticMode =
       nameLimit: number;
       /** Cuts each node's text at this length; the caller owns the contract value. */
       textLimit: number;
+    }
+  /** Every element under the root, hidden ones too, each read as `node` reads it, for locator resolution. */
+  | {
+      kind: 'all';
+      maxNodes: number;
+      idSeed: number;
     };
 
-/** Result of one read, selected by the mode discriminant. */
-export type SemanticResult<Mode extends SemanticMode> = Mode extends { kind: 'node' }
+/** Result of one read, selected by the mode discriminant and by whether the read named a registry. */
+export type SemanticResult<Mode extends SemanticMode, Registry extends string | undefined = undefined> = Mode extends { kind: 'node' }
   ? RawNodeData
   : Mode extends { kind: 'hidden' }
     ? boolean
-    : RawObservation;
+    : Registry extends string
+      ? RegistryObservation
+      : HandleObservation;
 
 /** Options for one document's tree walk. */
 interface TreeReadOptions {
@@ -130,4 +156,4 @@ interface TreeReadOptions {
 export const readDocumentSemanticsFunction = new Function(
   'options',
   `return (${readSemanticsFunction.toString()})(document.documentElement, options);`,
-) as (options: TreeReadOptions) => RawObservation;
+) as (options: TreeReadOptions) => HandleObservation;

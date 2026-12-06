@@ -1,7 +1,7 @@
 /**
  * One tab of an attempt: a top-level browsing context with its keyboard and
  * mouse, and the node ids reads minted in it and in its frames. Ids live in
- * the page (`read-semantics.ts` stamps each element and keeps it in a
+ * the page (the reader in `@e2e-dev/dom` stamps each element and keeps it in a
  * registry); the tab only remembers which browsing context, the tab's own
  * document or a frame's, holds each one.
  */

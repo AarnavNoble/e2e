@@ -505,6 +505,9 @@ importers:
 
   packages/bidi:
     dependencies:
+      '@e2e-dev/dom':
+        specifier: workspace:*
+        version: link:../dom
       chromium-bidi:
         specifier: 159.0.8154-76
         version: 159.0.8154-76(devtools-protocol@0.0.1763548)

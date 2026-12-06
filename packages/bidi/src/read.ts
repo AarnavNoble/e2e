@@ -21,7 +21,7 @@ import {
   type ViewportPoint,
 } from '@e2e-dev/core/engine';
 import { frameGone, stale, unsupported } from './errors.ts';
-import { SECURE_FIELD_SELECTOR, type RawNodeData, type RawObservedNode } from './in-page/read-types.ts';
+import { SECURE_FIELD_SELECTOR, type RawNodeData, type RawObservedNode } from '@e2e-dev/dom';
 import { pageRead, type ReadAnswer, type ReadOptions } from './page-lib.ts';
 import { MAX_FRAME_DEPTH, ROOT_ID, type Tab } from './tab.ts';
 import { BidiClosedError, BidiError } from './protocol/connection.ts';

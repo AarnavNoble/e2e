@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { SECURE_FIELD_SELECTOR } from '../../src/in-page/read-types.ts';
+import { SECURE_FIELD_SELECTOR } from '@e2e-dev/dom';
 import { focusedFrame, pageCall, pageRead, type ReadOptions } from '../../src/page-lib.ts';
 import { BidiConnection, type BidiTransport } from '../../src/protocol/connection.ts';
 

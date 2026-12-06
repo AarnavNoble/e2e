@@ -6,7 +6,7 @@
  * That is why it has a file of its own.
  */
 
-import type { RawNodeData, RawObservedNode, SemanticMode, SemanticResult } from '../read-node.ts';
+import type { RawNodeData, RawObservation, RawObservedNode, SemanticMode, SemanticResult } from '../read-node.ts';
 
 /**
  * Serialized into the page by the engine. Must stay self-contained: no outer
@@ -17,14 +17,23 @@ import type { RawNodeData, RawObservedNode, SemanticMode, SemanticResult } from 
  * `label-selector.ts`), so the element is always in its document.
  * `mode.kind === 'hidden'` answers that one element's `states.hidden` alone.
  * `mode.kind === 'tree'` walks the subtree for one agent observation and
- * returns live element handles aligned with the flattened node list. The two
- * modes also project nodes differently; those differences are data (see
- * `projection` below), not scattered branches.
+ * returns live element handles aligned with the flattened node list.
+ * `mode.kind === 'all'` walks every element under it, hidden ones too, with
+ * the single-node projection, for locator resolution. The modes project
+ * nodes differently; those differences are data (see `projection` below),
+ * not scattered branches.
+ *
+ * `registry` is for an engine that holds no element handles and addresses a
+ * node by its id: it names the `Symbol.for` key of a registry on the page's
+ * global. The read then returns no elements: it keeps each one in that
+ * registry, where the engine's node operations resolve ids, and an iframe
+ * node carries its `contentWindow`, where its document's viewport sits, and
+ * a selector that reaches it through shadow roots.
  */
-export const readSemanticsFunction = <Mode extends SemanticMode>(
+export const readSemanticsFunction = <Mode extends SemanticMode, Registry extends string | undefined = undefined>(
   element: Element,
-  options: { testIdAttribute: string; secureFieldSelector: string; mode: Mode },
-): SemanticResult<Mode> => {
+  options: { testIdAttribute: string; secureFieldSelector: string; mode: Mode; registry?: Registry },
+): SemanticResult<Mode, Registry> => {
   const SKIP_TAGS = [
     'script',
     'style',
@@ -1634,8 +1643,29 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
    * observation, and never stored. This is the one place a selector is
    * derived: each `namedSelectorOf` probe is a document-wide query, and no
    * runner consumes a per-node selector, so neither read mode pays for one.
+   *
+   * A selector stops at a shadow root, so an iframe inside one is found
+   * through its host when the engine asked for a registry: the host's path in the document, then, for each shadow
+   * root on the way, the positions from that root down, joined by ` >>> `
+   * (the engine walks it back). Two components with the same
+   * inside keep their iframes apart.
    */
-  const frameSelectorOf = (el: Element): string => pathTo(el).selector;
+  const frameSelectorOf = (el: Element): string => {
+    if (options.registry === undefined) return pathTo(el).selector;
+    const segments: string[] = [];
+    let at = el;
+    for (let root = at.getRootNode(); root instanceof ShadowRoot; root = at.getRootNode()) {
+      const steps: string[] = [];
+      for (let current: Element | null = at; current !== null; current = current.parentElement) {
+        const siblings = current.parentElement?.children ?? root.children;
+        steps.unshift(`${current.tagName.toLowerCase()}:nth-child(${Array.prototype.indexOf.call(siblings, current) + 1})`);
+      }
+      segments.unshift(steps.join(' > '));
+      at = root.host;
+    }
+    segments.unshift(pathTo(at).selector);
+    return segments.join(' >>> ');
+  };
 
   /**
    * The role both read modes report for one element.
@@ -1896,18 +1926,38 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
 
   // The conditional return type resolves per call site; inside the body the
   // discriminant narrows the value but not the generic, hence the casts.
-  if (options.mode.kind === 'hidden') return isHidden(element) as SemanticResult<Mode>;
+  if (options.mode.kind === 'hidden') return isHidden(element) as SemanticResult<Mode, Registry>;
   if (options.mode.kind === 'node') {
-    return describe(element) as SemanticResult<Mode>;
+    return describe(element) as SemanticResult<Mode, Registry>;
   }
 
   const maxNodes = options.mode.maxNodes;
   const nodes: RawObservedNode[] = [];
   const elements: Element[] = [];
   const ids: string[] = [];
+  /** Each listed iframe's window, by the node's `frame` index: an engine's protocol answers a window as its frame. */
+  const frames: (Window | null)[] = [];
   let nextId = options.mode.idSeed;
   let truncated = false;
 
+  // The engine's node operations find an element again by its id, for as long as it lives in this document. An
+  // entry goes when the browser collects its element, so a page that re-renders for hours keeps none for the dead.
+  // What drops it rides on the map, so the two are published as one value and a later read finds both or neither.
+  type Refs = Map<string, WeakRef<Element>> & { collected: FinalizationRegistry<string> };
+  const registry = ((): Refs | undefined => {
+    if (options.registry === undefined) return undefined;
+    const REGISTRY_KEY = Symbol.for(options.registry);
+    const kept = Reflect.get(globalThis, REGISTRY_KEY) as Refs | undefined;
+    if (kept !== undefined) return kept;
+    const refs = new Map<string, WeakRef<Element>>();
+    const collected = new FinalizationRegistry<string>((id) => {
+      if (refs.get(id)?.deref() === undefined) refs.delete(id);
+    });
+    const made = Object.assign(refs, { collected });
+    Object.defineProperty(globalThis, REGISTRY_KEY, { value: made, enumerable: false, configurable: false, writable: false });
+    return made;
+  })();
+  const observation = (): RawObservation => (registry === undefined ? { nodes, ids, truncated, elements } : { nodes, ids, truncated, frames });
   // The id lives on the element itself under a registry symbol: invisible to
   // application code (no attribute, no enumerable property), gone with the
   // element, and readable by every later observation of the same document.
@@ -1920,16 +1970,78 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
       nextId += 1;
       carrier[REF_KEY] = id;
     }
+    if (registry !== undefined && registry.get(id)?.deref() !== el) {
+      // Registered before it is kept: an entry in the map always has what drops it.
+      registry.collected.register(el, id);
+      registry.set(id, new WeakRef(el));
+    }
     return id;
   };
 
   const include = (el: Element, parent: number, style = styleOf(el)): number => {
     const data = describe(el, style);
     nodes.push({ ...data, parent });
-    elements.push(el);
+    if (registry === undefined) elements.push(el);
     ids.push(stamp(el));
     return nodes.length - 1;
   };
+
+  /**
+   * Where an iframe's content box, the box its document's viewport fills,
+   * sits inside its border box: past the border and the padding. A node of
+   * that document is measured against its own viewport, and placed in this
+   * one's through it.
+   */
+  const frameInsetOf = (el: Element, style: CSSStyleDeclaration | undefined): { x: number; y: number; width: number; height: number } => {
+    const left = parseFloat(style?.paddingLeft ?? '') || 0;
+    const top = parseFloat(style?.paddingTop ?? '') || 0;
+    const right = parseFloat(style?.paddingRight ?? '') || 0;
+    const bottom = parseFloat(style?.paddingBottom ?? '') || 0;
+    return {
+      x: el.clientLeft + left,
+      y: el.clientTop + top,
+      width: Math.max(0, el.clientWidth - left - right),
+      height: Math.max(0, el.clientHeight - top - bottom),
+    };
+  };
+
+  const markFrame = (node: RawObservedNode, el: Element, style: CSSStyleDeclaration | undefined): void => {
+    node.frameSelector = frameSelectorOf(el);
+    if (registry === undefined) return;
+    node.frame = frames.length;
+    frames.push((el as HTMLIFrameElement).contentWindow);
+    node.frameInset = frameInsetOf(el, style);
+  };
+
+  if (options.mode.kind === 'all') {
+    // Every element, hidden ones too: a locator finds a hidden element (and `toBeHidden` asks about it); a role query
+    // leaves hidden ones out by their state, as the harness's resolver does.
+    const walkAll = (el: Element, parent: number): void => {
+      if (truncated) return;
+      const tag = el.tagName.toLowerCase();
+      if (SKIP_TAGS.indexOf(tag) !== -1) return;
+      if (nodes.length >= maxNodes) {
+        truncated = true;
+        return;
+      }
+      const style = styleOf(el);
+      const index = include(el, parent, style);
+      if (tag === 'iframe') {
+        markFrame(nodes[index]!, el, style);
+        return;
+      }
+      // A locator reaches into SVG and MathML (a focusable `<mi>`), whose parts the model's read leaves out.
+      if (OPAQUE_TAGS.indexOf(tag) !== -1 && tag !== 'svg' && tag !== 'math') return;
+      for (const child of Array.from(el.children)) walkAll(child, index);
+      const shadow = shadowRootOf(el);
+      if (shadow !== null) {
+        for (const child of Array.from(shadow.children)) walkAll(child, index);
+      }
+    };
+    const rootIndex = include(element, -1);
+    for (const child of Array.from(element.children)) walkAll(child, rootIndex);
+    return observation() as SemanticResult<Mode, Registry>;
+  }
 
   /** True when a node carries semantics worth sending to a model. */
   const isInteresting = (el: Element): boolean => {
@@ -1968,7 +2080,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
       }
       const index = include(el, parent, style);
       const node = nodes[index]!;
-      node.frameSelector = frameSelectorOf(el);
+      markFrame(node, el, style);
       if (node.name === null) {
         const title = el.getAttribute('title');
         if (title !== null && title.trim() !== '') node.name = title.trim();
@@ -2034,8 +2146,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
   // The root is the document the screen shows, listed whatever its own box: a
   // page of fixed controls leaves `<html>` with no height of its own.
   nodes[include(element, -1)]!.states.hidden = false;
-  if (isInert(element, styleOf(element))) return { nodes, elements, ids, truncated } as SemanticResult<Mode>;
+  if (isInert(element, styleOf(element))) return observation() as SemanticResult<Mode, Registry>;
   for (const child of Array.from(element.children)) walk(child, 0);
 
-  return { nodes, elements, ids, truncated } as SemanticResult<Mode>;
+  return observation() as SemanticResult<Mode, Registry>;
 };

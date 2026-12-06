@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { performAtPoint, performOnNode, typeText } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
+import { LIBRARY_CALL } from '../../src/page-lib.ts';
 import { BidiConnection, type BidiTransport } from '../../src/protocol/connection.ts';
 import { Tab } from '../../src/tab.ts';
 
@@ -36,14 +37,15 @@ function scriptedTab(answer: (name: string, args: unknown[]) => PageAnswer, scri
   const reply = (id: number, result: unknown): void => queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result })));
   const transport: BidiTransport = {
     send: (message) => {
-      const { id, method, params } = JSON.parse(message) as { id: number; method: string; params: { arguments?: { value: string }[] } };
+      const { id, method, params } = JSON.parse(message) as { id: number; method: string; params: { functionDeclaration?: string; arguments?: { value: string }[] } };
       if (method === 'input.performActions') {
         inputs.push(params);
         return reply(id, {});
       }
       // A library call sends its name and its arguments as JSON; a node op's are the page id, the op, and the op's.
       const [name, json] = params.arguments ?? [];
-      if (name === undefined || json === undefined) return reply(id, { type: 'success', result: script(), realm: 'r' });
+      const library = params.functionDeclaration === LIBRARY_CALL;
+      if (!library || name === undefined || json === undefined) return reply(id, { type: 'success', result: script(), realm: 'r' });
       const args = JSON.parse(json.value) as unknown[];
       const got = name.value === 'op' ? answer(String(args[1]), (args[2] as unknown[] | undefined) ?? []) : answer(name.value, args);
       if ('exception' in got) return reply(id, { type: 'exception', exceptionDetails: { text: got.exception }, realm: 'r' });
