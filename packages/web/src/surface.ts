@@ -74,7 +74,7 @@ import { scrollToEdge } from './scroll-to.ts';
 import { ConfiguredInitScripts, type WebInitScript } from './init-scripts.ts';
 import type { WebMedia } from './media.ts';
 import { applyClockCall, readClockNow, type ClockCall, type ClockHost } from './clock.ts';
-import { SECURE_FIELD_SELECTOR, type RawNodeData } from './read-node.ts';
+import { SECURE_FIELD_SELECTOR, type RawNodeData } from '@e2e-dev/dom';
 import { readSelector, takeReadsFunction } from './read-selector.ts';
 import { credentialOrigins, httpCredentials, installConfiguredHeaders, lowercaseNames, configuredHeadersFor } from './protected-app.ts';
 import { RefRegistry } from './refs.ts';

@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import type { Browser, Page } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OperationContext } from '@e2e-dev/core/engine';
-import type { RawObservedNode } from '../../src/read-node.ts';
+import type { RawObservedNode } from '@e2e-dev/dom';
 import { PlaywrightSurface } from '../../src/surface.ts';
 import { BrowserConnection } from '../../src/browser-connection.ts';
 import { ignoreTrace, noSecrets } from '../helpers/secrets.ts';

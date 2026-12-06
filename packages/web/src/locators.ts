@@ -4,7 +4,7 @@ import type { FrameLocator, Locator as PwLocator, Page } from 'playwright-core';
 import { EngineError, type LocatorExpression, type SemanticQuery, type TextPattern } from '@e2e-dev/core/engine';
 import { SEARCH_ROOTS_SELECTOR_ENGINE } from './closed-shadow.ts';
 import { exactLabelSelector } from './label-selector.ts';
-import { SECURE_FIELD_SELECTOR } from './read-node.ts';
+import { SECURE_FIELD_SELECTOR } from '@e2e-dev/dom';
 import { SHOWN_SELECTOR } from './shown-selector.ts';
 
 type PwScope = Page | FrameLocator | PwLocator;
@@ -95,7 +95,7 @@ const GLYPH_OR_SPACE = '[\\s\\p{Co}]';
 /**
  * A role query's string name as a pattern for the name the browser
  * computes, which keeps the private-use glyphs of an icon font the tree
- * drops (`in-page/read-semantics.ts`): "Login" matches the browser's
+ * drops (`@e2e-dev/dom`): "Login" matches the browser's
  * "\uf090 Login", the button a person reads as Login. A glyph may stand
  * wherever the name has a space or begins or ends. Exact is whole and
  * case-sensitive, else a case-insensitive substring, as Playwright matches a

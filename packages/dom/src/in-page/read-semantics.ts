@@ -1,5 +1,5 @@
 /**
- * The in-page semantic reader. Playwright serializes it with `toString()` and
+ * The in-page semantic reader. An engine serializes it with `toString()` and
  * runs it inside the page (`read-node.ts` assembles the three page functions
  * from its source), so it must stay one self-contained function: no imports
  * beyond types, no module-scope references, every constant inside the body.
@@ -9,7 +9,7 @@
 import type { RawNodeData, RawObservedNode, SemanticMode, SemanticResult } from '../read-node.ts';
 
 /**
- * Serialized into the page by Playwright. Must stay self-contained: no outer
+ * Serialized into the page by the engine. Must stay self-contained: no outer
  * captures beyond its two arguments.
  *
  * `mode.kind === 'node'` reads exactly one element for locator reads, in
@@ -1513,7 +1513,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
 
   /**
    * True when an element is an empty painted rectangle: no children, no text,
-   * no role, no name — and yet plainly visible, because it has a border, an
+   * no role, no name, and yet plainly visible, because it has a border, an
    * outline, or a background of its own.
    *
    * This is the one element class defined by being empty. A drop zone, a canvas,
@@ -1990,7 +1990,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode>(
       if (drawnByLabel) nodes[nextParent]!.states.hidden = false;
     }
     // A closed select paints none of its options, so the hidden test would
-    // drop every one of them — and a model shown `combobox "Category"` alone
+    // drop every one of them, and a model shown `combobox "Category"` alone
     // has to guess the labels it may pick. The options are what the control
     // offers, so they are listed under it, bounded like any long list.
     if (tag === 'select') {

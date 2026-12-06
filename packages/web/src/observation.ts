@@ -18,7 +18,7 @@ import {
   SECURE_FIELD_SELECTOR,
   type RawNodeData,
   type RawObservedNode,
-} from './read-node.ts';
+} from '@e2e-dev/dom';
 import { CaptureScope } from './capture-scope.ts';
 import { ElementList } from './element-list.ts';
 import { hasReadableDocument } from './frame-document.ts';

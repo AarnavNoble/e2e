@@ -3,8 +3,8 @@
  * assembled from its source for page.evaluate. The reader itself lives in
  * `in-page/read-semantics.ts`; it is serialized into the page, so the page
  * function here is built from its source with `new Function` and stays free
- * of module-scope captures. Locator reads run it inside the selector engines
- * (`read-selector.ts`, `label-selector.ts`).
+ * of module-scope captures. The web engine's locator reads run it inside its
+ * selector engines (`read-selector.ts`, `label-selector.ts`).
  */
 
 import { readSemanticsFunction } from './in-page/read-semantics.ts';

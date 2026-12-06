@@ -92,6 +92,7 @@ jobs:
         run: |
           pnpm --filter @e2e-dev/core pack --out "$RUNNER_TEMP/packed/core.tgz"
           pnpm --filter e2e pack --out "$RUNNER_TEMP/packed/e2e.tgz"
+          pnpm --filter @e2e-dev/dom pack --out "$RUNNER_TEMP/packed/dom.tgz"
           pnpm --filter @e2e-dev/web pack --out "$RUNNER_TEMP/packed/web.tgz"
           pnpm --filter @e2e-dev/mobile pack --out "$RUNNER_TEMP/packed/mobile.tgz"
           pnpm --filter @e2e-dev/electron pack --out "$RUNNER_TEMP/packed/electron.tgz"

@@ -1,6 +1,6 @@
 /**
  * The in-page semantic reader, a copy of `@e2e-dev/web`'s
- * (`packages/web/src/in-page/read-semantics.ts`) so this engine reads a page
+ * (`packages/dom/src/in-page/read-semantics.ts`) so this engine reads a page
  * the way the web engine does: the same roles, names, states, and the same
  * nodes an observation lists. The engine sends it into the page as source
  * text (`page-lib.ts`), so it must stay one self-contained function: no

@@ -2,7 +2,7 @@
 
 import { chromium, type Frame, type JSHandle } from 'playwright-core';
 import { captureDocument } from '../../../packages/web/src/observation.ts';
-import { readDocumentSemanticsFunction } from '../../../packages/web/src/read-node.ts';
+import { readDocumentSemanticsFunction } from '@e2e-dev/dom';
 import { installReaderScripts } from '../../../packages/web/src/document-scripts.ts';
 import { Published } from '../../../packages/web/tests/helpers/published.ts';
 import { NODE_BUDGET, READ_TIMEOUT_MS, TEST_ID_ATTRIBUTE, VIEWPORT, type Intake, type RawNode } from './intake.ts';

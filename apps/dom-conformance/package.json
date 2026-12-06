@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@e2e-dev/core": "workspace:*",
+    "@e2e-dev/dom": "workspace:*",
     "@types/node": "26.6.11",
     "playwright-core": "1.65.2",
     "typescript": "7.0.2",

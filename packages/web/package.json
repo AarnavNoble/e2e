@@ -59,6 +59,7 @@
     "test:unit": "vitest run tests/unit"
   },
   "dependencies": {
+    "@e2e-dev/dom": "workspace:*",
     "playwright-core": "1.65.2"
   },
   "peerDependencies": {
