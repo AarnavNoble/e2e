@@ -38,8 +38,18 @@ describe('plain call reply text', () => {
     ['jsonc fence', '```jsonc\n{"result":true}\n```'],
     ['JSON fence with CRLF', '```JSON\r\n{"result":true}\r\n```'],
     ['json fence on one line', '```json {"result":true}```'],
+    ['json fence on one line with no space', '```json{"result":true}```'],
+    ['jsonc fence on one line with no space', '```jsonc{"result":true}```'],
   ])('reads a %s', async (_name, text) => {
     await expect(valueOf(text)).resolves.toEqual({ result: true });
+  });
+
+  it.each([
+    ['jsontrue', '```jsontrue```'],
+    ['jsoncfalse', '```jsoncfalse```'],
+    ['json5', '```json5\n{"result":true}\n```'],
+  ])('keeps an unknown %s tag in the body', async (_name, text) => {
+    await expect(valueOf(text)).rejects.toMatchObject({ code: 'MODEL_OUTPUT_INVALID' });
   });
 
   it('refuses a reply that is not one JSON value', async () => {
