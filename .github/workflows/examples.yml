@@ -310,8 +310,18 @@ jobs:
         if: ${{ matrix.toolchain == 'dotnet' }}
         with:
           dotnet-version: 10.0.x
+      # The macOS image ships the .NET 11 SDK, the one `dotnet` picks by
+      # default, and its workload manifests conflict with the .NET 10
+      # workloads; Linux images will follow. A
+      # global.json written here, not committed, keeps the example's folder on
+      # SDK 10 without pinning it for users.
+      - name: Pin the .NET SDK
+        if: ${{ matrix.toolchain == 'dotnet' }}
+        working-directory: ${{ matrix.project }}
+        run: &pin-dotnet-sdk dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature --force
       - name: MAUI workload
         if: ${{ matrix.toolchain == 'dotnet' }}
+        working-directory: ${{ matrix.project }}
         run: dotnet workload install maui-android
       - name: Enable KVM for the emulator
         run: |
@@ -351,9 +361,19 @@ jobs:
         env:
           BUILD: ${{ matrix.build }}
           APP: ${{ matrix.app }}
+        # Maven Central sometimes answers Gradle with 429 Too Many Requests;
+        # a build that failed on it gets one more try once the limit passes.
+        # A Gradle cache would not help: entries written once a night are
+        # evicted from the repository's full Actions cache by the next one.
         run: &build-app |
           set -euo pipefail
-          eval "$BUILD"
+          LOG="$RUNNER_TEMP/build.log"
+          if ! eval "$BUILD" 2>&1 | tee "$LOG"; then
+            grep -q 'Too Many Requests' "$LOG" || exit 1
+            echo "::warning::rate limited by a package repository; building again in 2 minutes"
+            sleep 120
+            eval "$BUILD"
+          fi
           # A glob in APP names the one file the build wrote.
           set -- $APP
           if [ "$#" -ne 1 ] || [ ! -e "$1" ]; then
@@ -515,6 +535,10 @@ jobs:
         if: ${{ matrix.toolchain == 'dotnet' }}
         with:
           dotnet-version: 10.0.x
+      - name: Pin the .NET SDK
+        if: ${{ matrix.toolchain == 'dotnet' }}
+        working-directory: ${{ matrix.project }}
+        run: *pin-dotnet-sdk
       # Restore reads every target framework in the project, so an iOS build
       # still needs the Android workload on macOS (NETSDK1147 without it).
       # Workload set 10.0.402.1 binds iOS 27.1 and needs Xcode 27.1, which the
@@ -522,6 +546,7 @@ jobs:
       # default Xcode. Drop the pin once the image ships Xcode 27.1.
       - name: MAUI workload
         if: ${{ matrix.toolchain == 'dotnet' }}
+        working-directory: ${{ matrix.project }}
         run: dotnet workload install maui-ios maui-android --version 10.0.401
       - name: Install the packages
         id: setup
