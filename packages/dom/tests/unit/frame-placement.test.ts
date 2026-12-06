@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { placeBoxInFrame } from '../../src/observation.ts';
+import { locatedNode, placeBoxInFrame } from '../../src/project.ts';
+import type { RawNodeData } from '../../src/read-node.ts';
 
 const FRAME = { x: 40, y: 30, width: 300, height: 150 };
 
@@ -33,5 +34,29 @@ describe('placeBoxInFrame', () => {
 
   it('drops the box and origin of a node outside the frame', () => {
     expect(placeBoxInFrame({ x: 0, y: 400, width: 20, height: 20 }, { x: 1, y: 401 }, FRAME)).toEqual({});
+  });
+});
+
+describe('locatedNode', () => {
+  const raw: RawNodeData = {
+    role: 'button', name: 'Buy', labels: null, text: null, value: null, selection: null,
+    inputPurpose: 'none', attributes: {}, testId: null, level: null,
+    states: { checked: null, disabled: false, selected: null, expanded: null, pressed: null, focused: false, hidden: false, secure: false, readonly: null, empty: null },
+    rect: { x: 10, y: 20, width: 50, height: 40 },
+    origin: null,
+  };
+  const ref = { id: 'n1', revision: '' };
+
+  it('keeps the box of a node in the top-level document', () => {
+    expect(locatedNode(ref, raw, undefined).rect).toEqual(raw.rect);
+  });
+
+  it('places the box in the frame content box, past its border and padding', () => {
+    const frame = { border: { x: 30, y: 20, width: 320, height: 170 }, inset: { x: 10, y: 10, width: 300, height: 150 } };
+    expect(locatedNode(ref, raw, frame).rect).toEqual({ x: 50, y: 50, width: 50, height: 40 });
+  });
+
+  it('leaves a node of a frame with no box without one', () => {
+    expect(locatedNode(ref, raw, null).rect).toBeUndefined();
   });
 });

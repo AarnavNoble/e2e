@@ -6,7 +6,7 @@
  * That is why it has a file of its own.
  */
 
-import type { RawNodeData, RawObservation, RawObservedNode, SemanticMode, SemanticResult } from '../read-node.ts';
+import type { FrameInset, RawNodeData, RawObservation, RawObservedNode, SemanticMode, SemanticResult } from '../read-node.ts';
 
 /**
  * Serialized into the page by the engine. Must stay self-contained: no outer
@@ -1924,9 +1924,29 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     };
   };
 
+  /**
+   * Where an iframe's content box, the box its document's viewport fills,
+   * sits inside its border box: past the border and the padding. A node of
+   * that document is measured against its own viewport, and placed in this
+   * one's through it.
+   */
+  const frameInsetOf = (el: Element, style: CSSStyleDeclaration | undefined): FrameInset => {
+    const left = parseFloat(style?.paddingLeft ?? '') || 0;
+    const top = parseFloat(style?.paddingTop ?? '') || 0;
+    const right = parseFloat(style?.paddingRight ?? '') || 0;
+    const bottom = parseFloat(style?.paddingBottom ?? '') || 0;
+    return {
+      x: el.clientLeft + left,
+      y: el.clientTop + top,
+      width: Math.max(0, el.clientWidth - left - right),
+      height: Math.max(0, el.clientHeight - top - bottom),
+    };
+  };
+
   // The conditional return type resolves per call site; inside the body the
   // discriminant narrows the value but not the generic, hence the casts.
   if (options.mode.kind === 'hidden') return isHidden(element) as SemanticResult<Mode, Registry>;
+  if (options.mode.kind === 'frameInset') return frameInsetOf(element, styleOf(element)) as SemanticResult<Mode, Registry>;
   if (options.mode.kind === 'node') {
     return describe(element) as SemanticResult<Mode, Registry>;
   }
@@ -1986,31 +2006,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return nodes.length - 1;
   };
 
-  /**
-   * Where an iframe's content box, the box its document's viewport fills,
-   * sits inside its border box: past the border and the padding. A node of
-   * that document is measured against its own viewport, and placed in this
-   * one's through it.
-   */
-  const frameInsetOf = (el: Element, style: CSSStyleDeclaration | undefined): { x: number; y: number; width: number; height: number } => {
-    const left = parseFloat(style?.paddingLeft ?? '') || 0;
-    const top = parseFloat(style?.paddingTop ?? '') || 0;
-    const right = parseFloat(style?.paddingRight ?? '') || 0;
-    const bottom = parseFloat(style?.paddingBottom ?? '') || 0;
-    return {
-      x: el.clientLeft + left,
-      y: el.clientTop + top,
-      width: Math.max(0, el.clientWidth - left - right),
-      height: Math.max(0, el.clientHeight - top - bottom),
-    };
-  };
-
   const markFrame = (node: RawObservedNode, el: Element, style: CSSStyleDeclaration | undefined): void => {
     node.frameSelector = frameSelectorOf(el);
+    node.frameInset = frameInsetOf(el, style);
     if (registry === undefined) return;
     node.frame = frames.length;
     frames.push((el as HTMLIFrameElement).contentWindow);
-    node.frameInset = frameInsetOf(el, style);
   };
 
   if (options.mode.kind === 'all') {

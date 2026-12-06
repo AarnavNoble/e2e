@@ -65,6 +65,14 @@ export interface RawNodeData {
   origin: { x: number; y: number } | null;
 }
 
+/** Where an iframe's content box, the box its document's viewport fills, sits inside its border box. */
+export interface FrameInset {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** One observed node plus its position in the flattened depth-first tree. */
 export interface RawObservedNode extends RawNodeData {
   /** Index of the nearest included ancestor, or -1 for the root. */
@@ -73,8 +81,8 @@ export interface RawObservedNode extends RawNodeData {
   frameSelector?: string;
   /** This iframe's index into the read's `frames`; set only for iframes of a registry read. */
   frame?: number;
-  /** Where this iframe's content box sits inside its border box (`rect`); set only for iframes of a registry read. */
-  frameInset?: { x: number; y: number; width: number; height: number };
+  /** Where this iframe's content box sits inside its border box (`rect`); set only for iframes. */
+  frameInset?: FrameInset;
 }
 
 interface ObservedDocument {
@@ -110,6 +118,8 @@ export type SemanticMode =
   | { kind: 'node' }
   /** The element's `states.hidden` alone, for the `visible` narrowing a selector engine applies. */
   | { kind: 'hidden' }
+  /** An iframe element's `FrameInset` alone, for an engine that reached the frame without reading the document around it. */
+  | { kind: 'frameInset' }
   | {
       kind: 'tree';
       maxNodes: number;
@@ -136,9 +146,11 @@ export type SemanticResult<Mode extends SemanticMode, Registry extends string | 
   ? RawNodeData
   : Mode extends { kind: 'hidden' }
     ? boolean
-    : Registry extends string
-      ? RegistryObservation
-      : HandleObservation;
+    : Mode extends { kind: 'frameInset' }
+      ? FrameInset
+      : Registry extends string
+        ? RegistryObservation
+        : HandleObservation;
 
 /** Options for one document's tree walk. */
 interface TreeReadOptions {

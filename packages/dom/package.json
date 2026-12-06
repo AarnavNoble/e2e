@@ -34,7 +34,11 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit"
   },
+  "peerDependencies": {
+    "@e2e-dev/core": ">=0.25.1 <1"
+  },
   "devDependencies": {
+    "@e2e-dev/core": "workspace:*",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
