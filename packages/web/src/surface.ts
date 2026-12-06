@@ -68,9 +68,9 @@ import { clipOutsidePage, regionOptions } from './screenshot-region.ts';
 import { SHOWN_SELECTOR } from './shown-selector.ts';
 import { withHiddenCaret } from './screenshot-caret.ts';
 import { withOperationDeadline, type OperationBound } from './operation-budget.ts';
-import { CLOSED_SHADOW_ROOTS_INIT_SCRIPT, CLOSED_SHADOW_ROOTS_KEY } from './closed-shadow.ts';
+import { CLOSED_SHADOW_ROOTS_KEY } from './closed-shadow.ts';
+import { installReaderScripts } from './document-scripts.ts';
 import { scrollToEdge } from './scroll-to.ts';
-import { MODAL_ORDER_INIT_SCRIPT } from './modal-dialogs.ts';
 import { ConfiguredInitScripts, type WebInitScript } from './init-scripts.ts';
 import type { WebMedia } from './media.ts';
 import { applyClockCall, readClockNow, type ClockCall, type ClockHost } from './clock.ts';
@@ -623,8 +623,7 @@ export class PlaywrightSurface {
         ...(this.headers === undefined ? {} : { serviceWorkers: 'block' as const }),
       },
       configure: async (target) => {
-        await target.addInitScript(CLOSED_SHADOW_ROOTS_INIT_SCRIPT);
-        await target.addInitScript(MODAL_ORDER_INIT_SCRIPT);
+        await installReaderScripts(target);
         // A fresh context has no document yet, so a clock call only registers the clock's script and its log.
         for (const setup of documentSetup) {
           if ('script' in setup) await target.addInitScript(setup.script);

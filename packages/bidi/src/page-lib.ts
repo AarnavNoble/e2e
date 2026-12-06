@@ -24,7 +24,7 @@ const CLOSED_SHADOW_ROOTS_KEY = 'e2e.closedShadowRoots';
  * it keeps each closed shadow root reachable for the reader and the masks,
  * in a WeakMap keyed by host that the page cannot enumerate.
  */
-export const CLOSED_SHADOW_PRELOAD = `() => {
+const CLOSED_SHADOW_PRELOAD = `() => {
   const key = Symbol.for(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)});
   if (Object.prototype.hasOwnProperty.call(globalThis, key)) return;
   const roots = new WeakMap();
@@ -36,6 +36,15 @@ export const CLOSED_SHADOW_PRELOAD = `() => {
     return root;
   };
 }`;
+
+/**
+ * Registers the scripts every page of `userContext` runs before its own. The
+ * engine opens each attempt's user context through this, and so does anything
+ * that reads a page as the engine does, so a script added here reaches both.
+ */
+export async function installPreloadScripts(connection: BidiConnection, userContext: string): Promise<void> {
+  await connection.send('script.addPreloadScript', { functionDeclaration: CLOSED_SHADOW_PRELOAD, userContexts: [userContext] });
+}
 
 /** The library's entries, by name, with the arguments each takes and what it answers. */
 export interface PageLibrary {

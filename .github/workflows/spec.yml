@@ -185,6 +185,14 @@ jobs:
         uses: ./.github/actions/chromium
         with:
           only-shell: false
+      # The golden observations read every page on Firefox too, on the build
+      # the bidi engine pins and downloads into its cache directory.
+      - name: Restore the bidi engine's Firefox
+        if: ${{ matrix.suite == 'web' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/e2e-bidi
+          key: bidi-firefox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/bidi/src/install/builds.ts') }}
       # Each leg runs one or two of the root `test:*` scripts, which
       # `pnpm test` runs one after another, so the legs and `pnpm test` name
       # the same packages. `runner n/8` is a shard of e2e's suite: its integration
@@ -209,7 +217,8 @@ jobs:
             'runner '*)
               pnpm run test:runner --shard="${SUITE#runner }" ;;
             web)
-              pnpm run test:web ;;
+              pnpm run test:web
+              pnpm run test:dom ;;
             'desktop launch wait')
               pnpm run test:desktop -t "^$LAUNCH_WAIT" ;;
             'desktop and mobile')
