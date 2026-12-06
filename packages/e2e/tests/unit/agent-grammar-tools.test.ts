@@ -562,4 +562,27 @@ describe('the failure-streak warning', () => {
     const warned = loopCalls.filter((call, index) => index > 0 && call.userMessages > loopCalls[index - 1]!.userMessages && call.lastPrompt.includes(notice));
     expect(warned.map((call) => call.turn)).toEqual([4, 8]);
   });
+
+  it('warns a streak again as it grows, then stops it', async () => {
+    const { context } = fakeExecutorContext({ secrets: [] });
+    const boom = defineTool({ inputSchema: z.object({ attempt: z.number() }), execute: async () => { throw new Error('boom'); } }, { mutates: false });
+    const executor = createToolLoopExecutor({ name: 'custom', buildPrompt: () => 'go', tools: (ctx) => createProjectTools(ctx, { boom }) });
+    // Every call fails, each with a different input, so only the failure streak applies.
+    const model = installFakeLoopModel(({ turn }) =>
+      turn <= 5
+        ? [{ toolName: 'boom', input: { attempt: turn } }]
+        : [{ toolName: 'complete_step', input: { status: 'failed', summary: 'boom keeps failing' } }],
+    );
+    await executor.runStep({ ...context, model });
+    // A notice joins the history as a new user message: read the streak length each one names.
+    const notices = loopCalls
+      .filter((call, index) => index > 0 && call.userMessages > loopCalls[index - 1]!.userMessages)
+      .map((call) => [call.turn, /the last (\d+) actions failed in a row/.exec(call.lastPrompt)?.[1]]);
+    expect(notices).toEqual([
+      [4, '3'],
+      [5, '4'],
+      [6, '5'],
+    ]);
+    expect(loopCalls.at(-1)!.lastPrompt).toContain('Loop guard: the last 5 actions failed in a row');
+  });
 });
