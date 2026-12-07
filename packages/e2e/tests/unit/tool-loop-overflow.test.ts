@@ -122,6 +122,24 @@ describe('tool loop context overflow', () => {
     expect(loopCalls[1]!.userMessages).toBe(loopCalls[0]!.userMessages);
   });
 
+  it('sends a failure-streak notice once when the turn that carried it is shrunk and sent again', async () => {
+    const boom = defineTool({ inputSchema: z.object({ attempt: z.number() }), execute: async () => { throw new Error('boom'); } }, { mutates: false });
+    // One turn succeeds, then fails three times: the request after it carries the streak's notice.
+    const model = installFakeLoopModel(({ turn }) => {
+      if (turn === 1) return [{ toolName: 'peek', input: {} }, ...[1, 2, 3].map((attempt) => ({ toolName: 'boom', input: { attempt } }))];
+      if (turn === 2) throw new Error(OVERFLOW);
+      return [{ toolName: 'complete_step', input: { status: 'failed', summary: 'boom keeps failing' } }];
+    });
+    const { fixtures } = runtime(bigScreen(), { agents: { default: { tools: { peek, boom }, model } } });
+
+    await fixtures.agent.act('read the big output').catch(() => {});
+
+    expect(loopCalls).toHaveLength(3);
+    expect(loopCalls[1]!.lastPrompt).toContain('the last 3 actions failed in a row');
+    expect(loopCalls[2]!.lastPrompt).toContain('the last 3 actions failed in a row');
+    expect(loopCalls[2]!.userMessages).toBe(loopCalls[1]!.userMessages);
+  });
+
   it('shrinks a pixel-mode history, where every screen rides a result with its screenshot, and retries', async () => {
     let variant = 0;
     const model = installFakeLoopModel(({ turn }) => {

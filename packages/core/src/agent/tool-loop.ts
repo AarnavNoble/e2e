@@ -260,9 +260,12 @@ class LoopRun {
    * Failure streaks begun in this step, counted from each turn's new results
    * as they arrive: an executor's prepareMessages may drop older ones, so a
    * position in the history it sends cannot tell one streak from the next.
+   * Each result is counted once, by call id: a retried request reads the same
+   * newest turn again.
    */
   private failureStreaks = 0;
   private inFailureStreak = false;
+  private readonly streakCounted = new Set<string>();
   /** The waits already warned in this step, by key: other notices in between do not make a wait warned again. */
   private readonly noticedWaits = new Set<string>();
   /** Whether each look (by call id) showed a change, read when the result was new and kept past compaction. */
@@ -779,6 +782,26 @@ class LoopRun {
   }
 
   /**
+   * Counts the failure streaks in the newest turn's results, read before an
+   * executor's prepareMessages can drop or rewrite them. A result already
+   * counted, as a retried request carries, is skipped.
+   */
+  private countFailureStreaks(messages: readonly ModelMessage[]): void {
+    const newest = messages.findLastIndex((message) => message.role === 'assistant');
+    if (newest < 0) return;
+    const unseen = messages.slice(newest).map((message) => {
+      if (message.role !== 'tool' || !Array.isArray(message.content)) return message;
+      const content = message.content.filter((part) => part.type !== 'tool-result' || !this.streakCounted.has(part.toolCallId));
+      for (const part of content) if (part.type === 'tool-result') this.streakCounted.add(part.toolCallId);
+      return { ...message, content };
+    });
+    for (const result of extractToolResults(unseen, 'complete_step')) {
+      if (result.failed && !this.inFailureStreak) this.failureStreaks += 1;
+      this.inFailureStreak = result.failed;
+    }
+  }
+
+  /**
    * Per-turn policy, in order: the executor's history preparation, the loop guards,
    * inject the wind-down notice, and — near the budget or after a guard stop —
    * offer only the conclusion tool. Two forced turns, not one, so a rejected
@@ -797,6 +820,7 @@ class LoopRun {
     // turn's calls before it prepares the next.
     this.sentCalls = [];
     this.ranCalls.clear();
+    this.countFailureStreaks(messages);
     let prepared = messages;
     if (this.options.prepareMessages !== undefined) {
       const result = await this.options.prepareMessages(messages, {
@@ -868,12 +892,6 @@ class LoopRun {
         );
       }
     }
-    // The newest results follow the last model turn, which no trimming has dropped yet.
-    const newest = messages.findLastIndex((message) => message.role === 'assistant');
-    for (const result of newest < 0 ? [] : extractToolResults(messages.slice(newest), 'complete_step')) {
-      if (result.failed && !this.inFailureStreak) this.failureStreaks += 1;
-      this.inFailureStreak = result.failed;
-    }
     // A streak of failures with varied inputs is the same circle by another
     // route: the approach is not working, whatever id it tries next.
     if (this.guardStop === undefined) {
@@ -881,20 +899,22 @@ class LoopRun {
         extractToolResults(prepared, 'complete_step'),
         DEFAULT_LOOP_GUARD_THRESHOLDS,
       );
-      // By which streak it is as well as its length: a streak that grows is
-      // warned again, and so is a new one after a success, whose reason can
-      // read the same as the last one's.
-      const notice = `failure streak ${String(this.failureStreaks)}: ${streak.kind === 'clear' ? '' : streak.reason}`;
       if (streak.kind === 'stop') {
         this.guardStop = streak.reason;
-      } else if (streak.kind === 'warn' && notice !== this.noticedGuardReason) {
-        this.noticedGuardReason = notice;
-        this.note(`loop guard warned before turn ${String(stepNumber + 1)}: ${streak.reason}`);
-        prepared = appendNotice(
-          prepared,
-          `[SYSTEM NOTICE] ${streak.reason}. Read the failure text and the current screen and change approach; ` +
-            'if the step cannot be done, call complete_step with your best verdict.',
-        );
+      } else if (streak.kind === 'warn') {
+        // By which streak it is as well as its reason: a streak that grows is
+        // warned again, and so is a new one after a success, whose reason can
+        // read the same as the last one's.
+        const notice = `failure streak ${String(this.failureStreaks)}: ${streak.reason}`;
+        if (notice !== this.noticedGuardReason) {
+          this.noticedGuardReason = notice;
+          this.note(`loop guard warned before turn ${String(stepNumber + 1)}: ${streak.reason}`);
+          prepared = appendNotice(
+            prepared,
+            `[SYSTEM NOTICE] ${streak.reason}. Read the failure text and the current screen and change approach; ` +
+              'if the step cannot be done, call complete_step with your best verdict.',
+          );
+        }
       }
     }
     if (this.guardStop !== undefined && this.guardStop !== this.noticedGuardReason) {
