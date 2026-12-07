@@ -497,7 +497,7 @@ export class SessionHost {
         timeoutMs: ttlMs + CLOSE_GRACE_MS,
         processes: this.apps,
         services: copyServiceValues(services.wire, services.call),
-        notice: (scope, message) => this.log('info', `${scope}: ${message}`),
+        notice: (scope, message, level = 'info') => this.log(level, `${scope}: ${message}`),
         ...(test === undefined ? {} : { test, agent: test.pair.agent }),
       });
       attemptToClose = attempt;
