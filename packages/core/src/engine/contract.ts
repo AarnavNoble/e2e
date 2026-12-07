@@ -189,6 +189,12 @@ export interface SemanticNode {
   /**
    * Boolean states the platform reports. `pressed` is a toggle button's
    * pressed state; `secure` marks a field whose value is never observed.
+   * `expanded` is present only when the platform reports an expand state:
+   * absent means the node cannot expand or its platform does not say (the
+   * mobile engine reads it only from React Native's iOS accessibility
+   * value, so an Android spinner has none), never that it is collapsed, so
+   * a role query's `expanded: false` skips it, as Playwright's role
+   * selector does.
    * `readonly` is present only on a node that has a read-only state, as
    * Playwright's `getReadonly` decides on the web (an input, textarea, or
    * select by its `readonly` attribute, an element whose ARIA role takes

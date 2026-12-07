@@ -2285,6 +2285,7 @@ export interface SemanticNode {
 | `inputPurpose` | What a field takes, deciding which secrets may fill it. |
 | `states.pressed` | A toggle button's pressed state. |
 | `states.secure` | Marks a field whose value is never observed. |
+| `states.expanded` | Present only when the platform reports an expand state: absent means the node cannot expand or its platform does not say, never that it is collapsed, so a role query's `expanded: false` skips it, as Playwright's role selector does. The mobile engine reads it only from React Native's iOS accessibility value, so an Android spinner or a native iOS disclosure has none. |
 | `states.readonly` | Present only on a node that has a read-only state, and only where the platform knows, as Android does: absent means there is no read-only state to read, not `false`. On the web it is what Playwright's `getReadonly` decides: an input, textarea, or select by its `readonly` attribute, an element whose ARIA role takes `aria-readonly` by that attribute, any other editing host `false`. |
 | `states.empty` | Whether the node holds nothing. On the web it is what Playwright's `toBeEmpty` reads: an input or textarea by its raw value, any other element by its trimmed text content. On a device it is a text field by its value, any other node by the text and values in its subtree. Report it on the nodes `locate` returns, never in an observation, and never on a secure field: absent means the engine does not say. |
 | `level` | A heading node's level, `1` through `6` on a document platform. Absent elsewhere. |

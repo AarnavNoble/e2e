@@ -333,6 +333,17 @@ const STATE_KEYS = ['checked', 'disabled', 'selected', 'expanded', 'pressed'] as
 >)[];
 
 /**
+ * A node's value for a state a role query requires. A missing `expanded`
+ * stays missing: a node that cannot expand is neither expanded nor
+ * collapsed, as a browser's role query reads it, so `expanded: false`
+ * matches a collapsed node and not every plain button. The other states
+ * count a missing value as `false`.
+ */
+function roleState(node: SemanticNode, key: (typeof STATE_KEYS)[number]): boolean | undefined {
+  return key === 'expanded' ? node.states?.expanded : (node.states?.[key] ?? false);
+}
+
+/**
  * Compiles one semantic query to a test of one node, its text patterns
  * compiled once per pass over the candidates rather than once per node. Role queries skip hidden nodes, as a
  * browser's role query does; the other kinds answer with every node and
@@ -362,7 +373,7 @@ function compileKindMatcher(query: SemanticQuery, textQuery: NonNullable<Resolve
         if (node.states?.hidden === true) return false;
         for (const key of STATE_KEYS) {
           const expected = wanted[key];
-          if (expected !== undefined && (node.states?.[key] ?? false) !== expected) return false;
+          if (expected !== undefined && roleState(node, key) !== expected) return false;
         }
         // A tree without heading levels answers a level query with nothing rather than everything.
         return query.level === undefined || node.level === query.level;

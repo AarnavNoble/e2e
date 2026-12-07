@@ -68,6 +68,14 @@ options after it. The object form, `{ name: 'Save' }`, is the same query.
 The options are [`RoleOptions`](#types): `pressed` is the pressed state of
 a toggle button, and `level` is a heading level, 1 through 6, or the
 `aria-level` of a list item, row, or tree item.
+`expanded: false` matches a collapsed node, such as a closed menu button;
+a node with no reported expanded state, because it cannot expand or its
+platform does not say (an Android spinner on the mobile engine), matches
+neither `expanded: true` nor `expanded: false`, though
+[`.not.toBeExpanded()`](/reference/expect#tobechecked-tobeselected-and-tobeexpanded)
+passes on it. A missing `checked`, `disabled`, `selected`, or `pressed`
+state counts as `false` (on the web engine, Playwright rejects `checked`,
+`selected`, or `pressed` on roles that do not support them).
 For visible content inside an unlabelled list item or status, filter by
 text, for example `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`.
 
