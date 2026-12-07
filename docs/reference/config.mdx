@@ -1415,6 +1415,10 @@ maxInputTokens: 128_000, // default: 64000
 
 - 1 through 1000000.
 - A dense screen is cut to fit under it.
+- The step's instruction and `params` count against it and leave the screen
+  less room. An `agent.act` step, and an `agent.assert` that explores or runs
+  on a custom executor, count their `params` from `e2e` 0.27.0: earlier
+  releases count only their instruction.
 
 #### `maxContextBytes`
 
