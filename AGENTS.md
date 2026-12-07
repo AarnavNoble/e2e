@@ -507,9 +507,8 @@ the way a user would.
   in the package and not read by `e2e guide`.
 - `.dev/skills/` — the skills we use to work on this repo (`authoring-docs`,
   `babysit`, `merge-risk`, `pr-review`, `pr-walkthrough`, `ship-pr`, `verify`,
-  `writing-pr`). `pr-review` is written for the `e2e-oss-bot` too: its agent
-  writes `review.json`, and `scripts/bot/post.ts` checks and posts it. No
-  workflow runs the bot yet.
+  `writing-pr`). `pr-review` is what the `e2e-oss-bot` account follows on its
+  scheduled runs: to change how the bot reviews, change that file.
   `npx skills add e2e-inc/e2e` offers only `skills/*`: its default scan never looks in `.dev/`, and it skips
   `.claude/skills/<name>`, the relative symlink to each that agents load
   them through, because it does not follow symlinked directories. Its
