@@ -89,6 +89,7 @@
   "files": [
     "dist",
     "docs",
+    "providers.json",
     "schema/*.schema.json",
     "templates",
     "skills",

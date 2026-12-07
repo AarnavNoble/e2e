@@ -55,7 +55,7 @@ code 2. From an agent's shell, run `npx e2e init --yes` when its defaults fit
 (web engine, Vercel AI Gateway, the skill in `.agents/skills/` with a pointer
 line in `AGENTS.md` and `CLAUDE.md`, MCP registration, no dependency install),
 then install the dependencies. A flag per question overrides one default
-(`--engine web,mobile`, `--gateway`, `--endpoint`, `--skills`, `--mcp`,
+(`--engine web,mobile`, `--gateway`, `--endpoint`, `--model`, `--skills`, `--mcp`,
 `--ci`, `--install`); `npx e2e init --help` lists the values. When the client
 already has the e2e plugin, pass `--skills none --mcp none`, since the
 plugin gives both.
