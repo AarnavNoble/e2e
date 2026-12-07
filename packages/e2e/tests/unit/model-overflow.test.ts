@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { loadAiSdk } from '@e2e-dev/core/lib/agent/ai-sdk';
 import { isContextOverflow } from '@e2e-dev/core/lib/agent/model/overflow';
+
+const { APICallError, RetryError } = await loadAiSdk();
 
 describe('isContextOverflow', () => {
   it.each([
@@ -64,6 +67,35 @@ describe('isContextOverflow', () => {
         Object.assign(new Error('prompt is too long'), { responseBody: 'ThrottlingException: Too many tokens' }),
       ),
     ).toBe(true);
+  });
+
+  it('never reads a 429 as an overflow, as Bedrock Converse throttling arrives without the exception name', () => {
+    const throttled = new APICallError({
+      message: 'Too many tokens, please wait before trying again.',
+      url: 'https://bedrock-runtime.us-east-1.amazonaws.com/model/anthropic.claude/converse',
+      requestBodyValues: {},
+      statusCode: 429,
+      responseHeaders: { 'x-amzn-errortype': 'ThrottlingException:http://internal.amazon.com/coral/com.amazon.bedrock/' },
+      responseBody: '{"message":"Too many tokens, please wait before trying again."}',
+      isRetryable: true,
+    });
+    expect(isContextOverflow(throttled)).toBe(false);
+    expect(
+      isContextOverflow(
+        new RetryError({
+          message: 'Failed after 3 attempts. Last error: Too many tokens, please wait before trying again.',
+          reason: 'maxRetriesExceeded',
+          errors: [throttled, throttled, throttled],
+        }),
+      ),
+    ).toBe(false);
+    expect(isContextOverflow(Object.assign(new Error('Too many tokens'), { status: 429 }))).toBe(false);
+    // The 429 on the outer error rules out overflow text deeper in the chain too.
+    const outer429 = Object.assign(
+      new Error('rate limited', { cause: new Error('prompt is too long: 250000 tokens > 200000 maximum') }),
+      { statusCode: 429 },
+    );
+    expect(isContextOverflow(outer429)).toBe(false);
   });
 
   it('looks through wrappers: a cause chain and a spent retry chain', () => {
