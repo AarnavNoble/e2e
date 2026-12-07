@@ -117,6 +117,8 @@ expect(data.titles).toContain('Buy milk');
 - `assert` does not poll. False is `ASSERTION_FAILED` with the model's
   explanation; too little on screen is `ASSERTION_INCONCLUSIVE`, also a
   failure, so reach the right screen first and ask about what is visible.
+- An instruction that is not a string, or is empty or only whitespace, is
+  `INVALID_ARGUMENT` before any model call.
 - Judgments see the assertion, its params, the agent's context, the test
   title, and the current screen, never prior steps. `assert` and `waitFor`
   take `params` like `act`; the judge sees a `Secret` by name only, so check
