@@ -62,6 +62,7 @@
   "ignoreDependencies": [
     "@e2e-dev/desktop-darwin-arm64",
     "@e2e-dev/desktop-darwin-x64",
+    "@e2e-dev/desktop-win32-x64",
     "e2e",
     "@e2e-dev/web",
     "@openrouter/ai-sdk-provider",
