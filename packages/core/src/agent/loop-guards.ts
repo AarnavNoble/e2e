@@ -29,11 +29,7 @@ export type LoopGuardVerdict =
       readonly reason: string;
       /** True when the calls are looks of the waiting tools (the built-in observe and screenshot): a wait, not yet a circle. */
       readonly waiting?: boolean;
-      /**
-       * Names the wait or the failure streak a warning belongs to: each wait in
-       * a step is warned once, its reason staying the same, and a failure
-       * streak after a success is a new one, warned again.
-       */
+      /** Names the wait a warning belongs to, so each wait in a step is warned once; the reason stays the same. */
       readonly key?: string;
     };
 
@@ -354,8 +350,7 @@ export function checkFailureStreak(
     return { kind: 'stop', reason: `the last ${String(streak)} actions failed in a row` };
   }
   if (streak >= thresholds.failureWarn) {
-    // Keyed by where the streak began: its reason reads the same for every streak of that length.
-    return { kind: 'warn', reason: `the last ${String(streak)} actions failed in a row`, key: `failures@${String(results.length - streak)}` };
+    return { kind: 'warn', reason: `the last ${String(streak)} actions failed in a row` };
   }
   return { kind: 'clear' };
 }

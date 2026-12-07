@@ -585,4 +585,34 @@ describe('the failure-streak warning', () => {
     ]);
     expect(loopCalls.at(-1)!.lastPrompt).toContain('Loop guard: the last 5 actions failed in a row');
   });
+
+  // S succeeds, F fails, R is a blocked verdict without an errorCode, which the loop refuses.
+  it.each([
+    ['one streak, then a refused verdict', 'SSFFFR', [6]],
+    ['a new streak after a success', 'SSFFFSFFF', [6, 10]],
+  ])('warns %s once per streak when the executor keeps only the last 5 exchanges', async (_name, script, expected) => {
+    const { context } = fakeExecutorContext({ secrets: [] });
+    const boom = defineTool({ inputSchema: z.object({ attempt: z.number() }), execute: async () => { throw new Error('boom'); } }, { mutates: false });
+    const peek = defineTool({ inputSchema: z.object({ attempt: z.number() }), execute: async () => 'looked' }, { mutates: false });
+    const executor = createToolLoopExecutor({
+      name: 'custom',
+      buildPrompt: () => 'go',
+      tools: (ctx) => createProjectTools(ctx, { boom, peek }),
+      // Keeps the opening message and everything from the fifth-newest model turn on.
+      prepareMessages: (messages) => {
+        const turns = messages.flatMap((message, index) => (message.role === 'assistant' ? [index] : []));
+        return turns.length <= 5 ? messages : [messages[0]!, ...messages.slice(turns.at(-5))];
+      },
+    });
+    const model = installFakeLoopModel(({ turn }) => {
+      const move = script[turn - 1];
+      if (move === 'S') return [{ toolName: 'peek', input: { attempt: turn } }];
+      if (move === 'F') return [{ toolName: 'boom', input: { attempt: turn } }];
+      if (move === 'R') return [{ toolName: 'complete_step', input: { status: 'blocked', summary: 'stuck' } }];
+      return [{ toolName: 'complete_step', input: { status: 'failed', summary: 'boom keeps failing' } }];
+    });
+    await executor.runStep({ ...context, model });
+    const warned = loopCalls.filter((call) => call.endsOnUser && call.lastPrompt.includes('actions failed in a row'));
+    expect(warned.map((call) => call.turn)).toEqual(expected);
+  });
 });

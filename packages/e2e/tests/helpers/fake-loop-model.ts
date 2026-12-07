@@ -25,6 +25,8 @@ export interface LoopCall {
   readonly lastPrompt: string;
   /** Number of user messages in the request; more than one means carried history or a notice. */
   readonly userMessages: number;
+  /** Whether the request ends on a user message: a notice the loop appended this turn, after the first. */
+  readonly endsOnUser: boolean;
   /** Text outputs of every executed tool so far, oldest first. */
   readonly toolResults: readonly string[];
   /** The newest tool result, or '' on the first turn. */
@@ -100,6 +102,7 @@ export function installFakeLoopModel(respond: LoopResponder): ModelInstance {
       imageParts: countImages(options.prompt),
       lastPrompt: lastUserText(options.prompt),
       userMessages: options.prompt.filter((message) => message.role === 'user').length,
+      endsOnUser: options.prompt.at(-1)?.role === 'user',
       toolResults,
       lastToolResult: toolResults[toolResults.length - 1] ?? '',
       system: options.prompt

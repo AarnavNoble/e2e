@@ -256,6 +256,13 @@ class LoopRun {
   private hardStop: AgentError | undefined;
   private guardStop: string | undefined;
   private noticedGuardReason: string | undefined;
+  /**
+   * Failure streaks begun in this step, counted from each turn's new results
+   * as they arrive: an executor's prepareMessages may drop older ones, so a
+   * position in the history it sends cannot tell one streak from the next.
+   */
+  private failureStreaks = 0;
+  private inFailureStreak = false;
   /** The waits already warned in this step, by key: other notices in between do not make a wait warned again. */
   private readonly noticedWaits = new Set<string>();
   /** Whether each look (by call id) showed a change, read when the result was new and kept past compaction. */
@@ -861,6 +868,12 @@ class LoopRun {
         );
       }
     }
+    // The newest results follow the last model turn, which no trimming has dropped yet.
+    const newest = messages.findLastIndex((message) => message.role === 'assistant');
+    for (const result of newest < 0 ? [] : extractToolResults(messages.slice(newest), 'complete_step')) {
+      if (result.failed && !this.inFailureStreak) this.failureStreaks += 1;
+      this.inFailureStreak = result.failed;
+    }
     // A streak of failures with varied inputs is the same circle by another
     // route: the approach is not working, whatever id it tries next.
     if (this.guardStop === undefined) {
@@ -868,13 +881,14 @@ class LoopRun {
         extractToolResults(prepared, 'complete_step'),
         DEFAULT_LOOP_GUARD_THRESHOLDS,
       );
+      // By which streak it is as well as its length: a streak that grows is
+      // warned again, and so is a new one after a success, whose reason can
+      // read the same as the last one's.
+      const notice = `failure streak ${String(this.failureStreaks)}: ${streak.kind === 'clear' ? '' : streak.reason}`;
       if (streak.kind === 'stop') {
         this.guardStop = streak.reason;
-      } else if (streak.kind === 'warn' && `${String(streak.key)}: ${streak.reason}` !== this.noticedGuardReason) {
-        // By where the streak began as well as its length: a streak that grows
-        // is warned again, and so is a new one after a success, whose reason
-        // can read the same as the last one's.
-        this.noticedGuardReason = `${String(streak.key)}: ${streak.reason}`;
+      } else if (streak.kind === 'warn' && notice !== this.noticedGuardReason) {
+        this.noticedGuardReason = notice;
         this.note(`loop guard warned before turn ${String(stepNumber + 1)}: ${streak.reason}`);
         prepared = appendNotice(
           prepared,
