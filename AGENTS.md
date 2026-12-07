@@ -941,7 +941,16 @@ trees, on both platforms, without a device.
     is proven, and the sanitized prior-step records. Pixels mask secure
     fields only, before and after a secret fill: a value the app shows
     elsewhere is in the image, a documented limit (`docs/security.mdx`), not
-    a gap to close with taint or text-matching heuristics. Text downloads are
+    a gap to close with taint or text-matching heuristics. A tool's
+    definition goes out with every request of the tool loop: its description
+    and each `description`, `title` and `$comment` in its input schema are
+    masked there (`agent/tool-definitions.ts`), and the ACP executor masks a
+    tool's own description when its coding agent reads the list. The same
+    walk masks a judgment's response schema (`agent.extract`'s) in
+    `Invocation.ask`, before either the model or an executor's `answer`
+    sees it. A schema too deep for the walk is `POLICY_DENIED`, never
+    sent. The rest of a definition (a name, a field name, an allowed value,
+    an example) is sent as written, a documented limit. Text downloads are
     rewritten whenever the session's ledger holds a value
     (`redactsDownloads` in `run/secrecy.ts`), since a plain string reaches
     the app unseen. What an executor keeps in `attempt.memory` is its own;
@@ -976,9 +985,9 @@ trees, on both platforms, without a device.
     receives still sets `additionalProperties: false`. A project tool keeps
     the schema given to `defineTool`. A node id not on the current screen is
     `LOCATOR_NOT_FOUND`, an action failure the model reads and re-aims from.
-    `POLICY_DENIED` is for denied destinations, forbidden fills, and withheld
-    pixels. Model text is never evaluated as code, selectors, shell, or
-    config. The one exception is `e2e mcp`'s `run_code`, which runs a coding
+    `POLICY_DENIED` is for denied destinations, forbidden fills, withheld
+    pixels, and a schema too deep to mask. Model text is never evaluated
+    as code, selectors, shell, or config. The one exception is `e2e mcp`'s `run_code`, which runs a coding
     agent's JavaScript in the server's process with a test file's authority
     (`session-tools/run-code.ts`): that agent can already write a test and
     run it. The code can read every configured secret and credential (the

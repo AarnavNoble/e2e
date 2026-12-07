@@ -13,6 +13,8 @@
 
 import { executorRedactors, redactToolResult } from './redaction.ts';
 import { GRAMMAR_TOOL_NAMES } from './action-names.ts';
+import { redactStepText } from './provider-keys.ts';
+import { maskToolDescriptions } from './tool-definitions.ts';
 import { modelOutputEvidence, toolOutputSinks } from './tool-output.ts';
 import { processSecrets, redactProviderKeys } from '../run/secrecy.ts';
 import type { StepTurn } from '../run/steps.ts';
@@ -335,6 +337,8 @@ class LoopRun {
         },
         transformParams: async ({ params }) => ({
           ...params,
+          // The tools go out with every request, like the instructions, and their descriptions are read through the same redactor.
+          ...(params.tools === undefined ? {} : { tools: maskToolDescriptions(params.tools, (text) => redactStepText(context, text)) }),
           prompt: params.prompt.map(message => message.role === 'assistant' ? redactAssistantText(message, executorRedactors.get(context)) : message.role !== 'tool' ? message : {
             ...message,
             content: message.content.map(part => {
