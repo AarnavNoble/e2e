@@ -1,8 +1,8 @@
 /**
  * How to start each agent with e2e's step tools as its only tools. ACP lets
  * a client add tools but not take the agent's own away, so each preset turns
- * them off the way its agent allows. The adapter runs from the install found
- * from the working directory up, never fetched by name at run time.
+ * them off the way its agent allows. npm adapters run from the install found
+ * from the working directory up.
  */
 
 import { execFile } from 'node:child_process';
@@ -272,7 +272,7 @@ async function codexServers(adapter: string, env: Readonly<Record<string, string
   const disable = CODEX_FEATURES_OFF.flatMap((feature) => ['--disable', feature]);
   try {
     const { stdout } = await execFileAsync(command, [...args, 'mcp', 'list', '--json', ...disable], {
-      env: agentEnvironment({ ...process.env, ...env }),
+      env: agentEnvironment(process.env, env),
       timeout: 30_000,
     });
     return CodexServerList.parse(JSON.parse(stdout)).map((server) => server.name);

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { StepExecutor, StepExecutorContext } from 'e2e';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { redactSecrets, registerProviderKey } from 'e2e/agent';
-import { acp, claudeCode, codex } from '../src/index.ts';
+import { acp, antigravity, claudeCode, codex, devin } from '../src/index.ts';
 import { codexLaunch } from '../src/presets.ts';
 
 const AGENT = fileURLToPath(new URL('./fixtures/scripted-agent.ts', import.meta.url));
@@ -81,6 +81,23 @@ function stepContext(): StepExecutorContext {
   } as unknown as StepExecutorContext;
   return ctx;
 }
+
+describe('native ACP presets', () => {
+  it.skipIf(process.platform === 'win32').each([
+    { command: 'devin', create: devin, args: ['--config', 'devin.json'], model: 'swe', expected: '--config\ndevin.json\nacp\n--model\nswe\n' },
+    { command: 'agy', create: antigravity, args: [], model: 'fast', expected: 'acp\n' },
+  ])('launches $command with its CLI arguments', async ({ command, create, args, model, expected }) => {
+    const directory = project();
+    const log = join(directory, 'agent.jsonl');
+    const argv = join(directory, 'args.txt');
+    writeFileSync(join(directory, command), '#!/bin/sh\nprintf "%s\\n" "$@" > "$ACP_ARGS_LOG"\nexec "$ACP_NODE" "$ACP_FIXTURE"\n', { mode: 0o700 });
+    await runStep(create({ args, model, env: {
+      PATH: directory, ACP_ARGS_LOG: argv, ACP_NODE: process.execPath, ACP_FIXTURE: AGENT,
+      ACP_SCRIPT: JSON.stringify([[pass]]), ACP_LOG: log,
+    } }), log);
+    expect(readFileSync(argv, 'utf8')).toBe(expected);
+  });
+});
 
 describe('agent presets', () => {
   it('refuses a preset whose adapter the project has not installed', () => {
@@ -389,7 +406,8 @@ process.stdout.write(JSON.stringify(servers));
     const refused = await stepFailure(inProject(claude, () => claudeCode({ env: { ACP_AUTH_REQUIRED: '1' } })));
     expect(refused).toContain('the agent is not signed in: run `claude` and log in, or set ANTHROPIC_API_KEY\nAuthentication required');
     const generic = await stepFailure(acp({ command: process.execPath, args: [AGENT], env: { ACP_AUTH_REQUIRED: '1' } }));
-    expect(generic).toContain('the agent is not signed in\nAuthentication required');
+    expect(generic).toContain('the agent is not signed in: sign in with the agent CLI');
+    expect(generic).toContain('\nAuthentication required');
   });
 
   it('keeps the plain refusal for an agent with no saved-login hint', async () => {
