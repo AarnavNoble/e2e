@@ -1953,7 +1953,7 @@ returns before the next start.
 
 | Segment field | Description |
 | --- | --- |
-| `path` | A `VideoFile`'s path, relative to the attempt artifact directory. |
+| `path` | A `VideoFile`'s path, relative to the attempt artifact directory. A path that is absolute or leads out of it fails the stop with `ENGINE_FAILURE`. |
 | `url` | A `VideoLink`'s `http(s)` URL, for a recording a hosted service keeps. The report links to it and the runner never downloads it. |
 | `mediaType` | The media type of what the URL serves: `video/mp4`, or `text/html` for a player page. |
 | `startedAt` | When the segment started recording, as an ISO timestamp. Its first frame is at or just after it. |
@@ -2082,7 +2082,7 @@ The factory runs once per attempt with an `EngineFixtureContext`:
 | `timeouts` | The `test`, `action`, and `assertion` budgets. |
 | `signal` | The running phase's signal: the attempt's through `beforeEach` and the body, then a fresh one per `afterEach` hook, so teardown can still drive the app after a body timeout. Read it per call; a factory that captures it once keeps a signal that is dead by teardown. |
 | `operation(timeoutMs?)` | A per-call `OperationContext`: the action timeout, or the one passed, plus the attempt signal. |
-| `attachArtifact(kind, relativePath)` | Registers a file the current step produced under the attempt artifact directory. |
+| `attachArtifact(kind, relativePath)` | Registers a file the current step produced under the attempt artifact directory. A path that is absolute or leads out of it throws `ENGINE_FAILURE`. |
 | `attachViewport(viewport)` | Records the viewport the current step established. |
 | `locator(expression)` | Mints a public locator from a raw expression, such as a platform selector. |
 | `expressionOf(api, locator)` | Reads the expression behind a test's locator. Available from `e2e` 0.27.0. |
