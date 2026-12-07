@@ -333,9 +333,11 @@ if (order.total <= 39_000) {
 ```
 
 `createAgent` accepts the same options as an [`agents` entry](/reference/config#agents)
-(`model`, `judge`, `maxSteps`, `context`), plus `cache`. There's no default
-model, so always pass one. `agent.act` defaults to a 120s timeout (override
-per call with `timeout`).
+(`model`, `judge`, `maxSteps`, `context`), plus `cache`. Its `CreateAgentOptions`
+type takes `defineTool` values for `tools` only, since a program starts no
+services and tool factories work only in the config. There's no default model,
+so always pass one. `agent.act` defaults to a 120s timeout (override per call
+with `timeout`).
 
 ### Replay recorded steps
 
