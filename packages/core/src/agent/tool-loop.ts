@@ -265,6 +265,8 @@ class LoopRun {
   private noticedLowClock = false;
   /** A turn asked again (a refused forced choice, an overflow) resends the request that already carries the notice. */
   private noticedWindDown = false;
+  /** The first forced turn left out the reasoning made under the full tool list; a repair turn keeps its own. */
+  private narrowedTools = false;
   /** Every turn that ran, oldest first: the debug transcript is rendered from it, the report keeps the tail. */
   private readonly turns: LoopTurn[] = [];
   /** Loop notes from before the first turn. */
@@ -779,7 +781,8 @@ class LoopRun {
    * Per-turn policy, in order: the executor's history preparation, the loop guards,
    * inject the wind-down notice, and — near the budget or after a guard stop —
    * offer only the conclusion tool. Two forced turns, not one, so a rejected
-   * verdict (blocked without a code) can be repaired.
+   * verdict (blocked without a code) can be repaired. The switch to the
+   * conclusion tool drops earlier reasoning where the provider binds it.
    */
   private async prepareTurn(
     messages: ModelMessage[],
@@ -907,6 +910,14 @@ class LoopRun {
     }
 
     const forced = turnsLeft <= FORCED_CONCLUSION_TURNS || this.guardStop !== undefined || lowClock;
+    if (forced && !this.narrowedTools) {
+      const withoutReasoning = this.hints.afterEdit(prepared, 0);
+      if (withoutReasoning !== prepared) {
+        this.note(`before turn ${String(stepNumber + 1)}: only complete_step is offered, so the earlier reasoning is not sent again`);
+        prepared = withoutReasoning;
+      }
+      this.narrowedTools = true;
+    }
     // The cache breakpoint rides on the newest message, whatever the turn
     // added; the history the SDK carries forward keeps it there until the
     // next turn moves it again.
