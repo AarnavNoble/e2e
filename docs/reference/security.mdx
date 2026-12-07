@@ -334,13 +334,15 @@ Redaction matches strings. These pass through:
   are redacted before any provider runs,
 - console output of tests that run in the runner's own process, when an
   embedding host passes the config or tests in memory,
-- on the web engine, a password field that a page script hides from e2e, for
+- on the web and Electron engines, a password field that a page script hides from e2e, for
   example by replacing `Element.prototype.matches`. e2e reads it as a plain
   field: the observed screen and `inputValue` show its value, and a failed
   `toHaveValue` prints it. `getAttribute` and `toHaveAttribute` do the same
   when the HTML `value` attribute holds it. A configured secret's value is
-  still `<secret:name>`. Screenshots still mask the field, unless it is in a
-  closed shadow root and the page also replaces `querySelectorAll`,
+  still `<secret:name>`. Screenshots still mask the field. On the web engine
+  they miss one in a closed shadow root when the page also replaces
+  `querySelectorAll`; on Electron a field in a closed shadow root withholds
+  the screenshot,
 - a screenshot, including one sent to the model: it masks secure fields
   only, so a value the app shows elsewhere is in the image,
 - video: it masks nothing and is labeled `redaction: "incomplete"`. A

@@ -66,7 +66,8 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 The accessible name goes second, a string or a `RegExp`, with the other
 options after it. The object form, `{ name: 'Save' }`, is the same query.
 The options are [`RoleOptions`](#types): `pressed` is the pressed state of
-a toggle button, and `level` is a heading level, 1 through 6.
+a toggle button, and `level` is a heading level, 1 through 6, or the
+`aria-level` of a list item, row, or tree item.
 For visible content inside an unlabelled list item or status, filter by
 text, for example `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`.
 

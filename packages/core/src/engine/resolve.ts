@@ -36,6 +36,14 @@ export interface ResolveExpressionOptions {
    * `hasText` reads the name, the text, and the value either way.
    */
   readonly textQuery?: 'nameOrText' | 'text';
+  /**
+   * Whether a node is out of the accessibility tree though it may render, as
+   * one under `aria-hidden` is on the web. A role query leaves such a node
+   * out, as it leaves out a hidden one; every other kind still answers with
+   * it, and `visible` keeps it. Without it a role query reads
+   * `states.hidden` alone.
+   */
+  readonly offTree?: (node: SemanticNode) => boolean;
 }
 
 /**
@@ -172,7 +180,9 @@ function resolve(
       const textQuery = options.textQuery ?? 'nameOrText';
       const scope = expression.scope === undefined ? undefined : resolve(expression.scope, within, tree, options);
       const pool = scope === undefined ? [within] : descendantRanges(scope, within, tree);
-      const matchesQuery = compileQueryMatcher(expression.query, textQuery);
+      const matchesKind = compileQueryMatcher(expression.query, textQuery);
+      const { offTree } = options;
+      const matchesQuery = expression.query.kind === 'role' && offTree !== undefined ? (node: SemanticNode): boolean => matchesKind(node) && !offTree(node) : matchesKind;
       const inside: SemanticNode[] = [];
       for (const { start, end } of pool) {
         for (let index = start; index < end; index += 1) {

@@ -5,7 +5,7 @@ keywords: [desktop app, Chromium]
 ---
 
 `@e2e-dev/electron` is the engine for Electron apps. It starts the app, reads
-each window's accessibility tree, and drives it with trusted input. It
+each window's page the way the web engine reads one, and drives it with trusted input. It
 contributes the `electron` fixture.
 `agent`, `app`, `screen`, and `expect` work as they do everywhere; this page
 covers what is specific to an Electron target.
@@ -248,7 +248,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 
 | Contract member | On Electron |
 | --- | --- |
-| `observe` | The active window's accessibility tree. Nothing is observed in a window that shows a `file:` page outside the app's directory; see [Security](#security). |
+| `observe` | The active window's page, with the roles and names `web()` reads. Nothing is observed in a window that shows a `file:` page outside the app's directory; see [Security](#security). |
 | `perform` | `tap`, `doubleTap`, `multiTap`, `secondaryTap`, `longPress`, `fill`, `clear`, `press`, `check`, `uncheck`, `focus`, `blur`, `hover`, `scrollIntoView`, `selectOption`, `setInputFiles` with paths or in-memory files, `dragTo`, and `swipe`, with tap `modifiers`. `scrollTo` is `UNSUPPORTED_CAPABILITY`. `press` takes the named keys and the characters of a US keyboard; any other character is `UNSUPPORTED_CAPABILITY`. |
 | `performAt` | `tap`, `doubleTap`, `secondaryTap`, `longPress`, `hover`, `dragTo`, `swipe`, and `swipeTo` at a point of the window. |
 | `keyboard` | `type` and `press` into whatever has focus in the active window. |
@@ -575,7 +575,8 @@ await electron.locator('.toolbar [data-action="export"]').tap();
 ```
 
 - The selector matches in the window `screen` reads: in its document and in
-  each open shadow root, one root at a time. It never enters a frame.
+  each shadow root, one root at a time: an open one, or a closed one a script
+  attached. It never enters a frame.
 - Use it for an element no role, label, text, or test id names.
 
 | Throws | When |
@@ -774,8 +775,8 @@ These hold on an Electron target and differ from a web target.
 
 | Area | On Electron |
 | --- | --- |
-| Finding elements | An element inside an `inert` subtree, such as the page behind a modal, has no role or label: `getByRole` and `getByLabel` don't find it. `getByText`, `getByTestId`, and [`electron.locator()`](#locator) do, and input to it, such as `tap()` or `fill()`, fails with `it is inert`. |
-| `aria-owns` | An element `aria-owns` names reads under its owner, so query results, `.or()`, and `first()` order it there, not in document order. |
+| Finding elements | Every query finds an element inside an `inert` subtree, such as the page behind a modal. Input to it, such as `tap()` or `fill()`, fails with `it is inert`. |
+| Large windows | A locator fails in a window with more than 50,000 elements. |
 | Parallel workers | Each test gets its own user-data directory, so tests run in parallel. If your app overrides `app.setPath('userData', ...)`, set `workers: 1`. |
 | Clipboard | The app uses your OS clipboard, so a test's copy overwrites yours. Set `workers: 1` for clipboard tests. |
 | Theme and locale | `prefers-color-scheme` follows `nativeTheme` and the OS. Chromium UI strings follow the OS locale; add `--lang=en-US` to `app.launchArguments` to pin English. |
@@ -802,7 +803,10 @@ These hold on an Electron target and differ from a web target.
 - **Password fields:** password values can't be read and are painted black in
   screenshots, below the window's edge too in a `fullPage` one. If a password field sits inside a closed shadow root where
   masks can't reach, screenshots of that window are withheld with
-  `POLICY_DENIED`.
+  `POLICY_DENIED`. A page script that replaces a built-in the reader calls,
+  such as `Element.prototype.matches`, can hide a password field from e2e,
+  which then reads its value as a plain field's. See
+  [where redaction stops](/reference/security#where-redaction-stops).
 - **Local file boundary:** if a window navigates to a `file:` path outside
   your app's directory, the agent gets no observation and screenshots and
   video frames of it are refused. The app's directory is what the main

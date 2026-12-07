@@ -75,7 +75,7 @@ export interface SemanticQuery {
   readonly states?: Readonly<
     Partial<Record<'checked' | 'disabled' | 'selected' | 'expanded' | 'pressed', boolean>>
   >;
-  /** Heading level a role query requires; matches `SemanticNode.level` exactly. */
+  /** Level a role query requires; matches `SemanticNode.level` exactly. */
   readonly level?: number;
   /**
    * When true, an engine MUST exclude every match whose `states.hidden` would
@@ -219,7 +219,7 @@ export interface SemanticNode {
       >
     >
   >;
-  /** Heading level of a heading node (`1` through `6` on a document platform); absent elsewhere. */
+  /** Level of a heading node (`1` through `6` for a heading tag), or the one a list item, row, or tree item states; absent elsewhere. */
   readonly level?: number;
   /** Platform attributes, what `getAttribute` reads. */
   readonly attributes?: Readonly<Record<string, string>>;

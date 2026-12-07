@@ -8,9 +8,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MODAL_ORDER_INIT_SCRIPT } from '../../src/modal-dialogs.ts';
+import { MODAL_ORDER_INIT_SCRIPT } from '../../src/document-scripts.ts';
 
-/** The record's key as the in-page reader spells it (`@e2e-dev/dom`), so the two literals must agree. */
+/** The record's key as the in-page reader spells it, so the two literals must agree. */
 const KEY = Symbol.for('e2e.modalDialogOrder');
 
 type Listener = (event: { newState: string }) => void;
