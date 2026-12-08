@@ -9,9 +9,9 @@ import path from 'node:path';
 import { obj, type EngineDoctorCheck, type EngineDoctorInfo } from '@e2e-dev/core/engine';
 import { runCommand } from './errors.ts';
 import type { AgentDeviceClient, ClientFactory, MobileOptions } from './options.ts';
-import { deviceSelection } from './bindings.ts';
+import { deviceSelection, type SlotBinding } from './bindings.ts';
 import { parsePlistDict } from './plist.ts';
-import { isDeviceList } from './pool.ts';
+import { bindConfiguredDevices, isDeviceList, listDevices } from './pool.ts';
 import type { DeviceProvider } from './provider.ts';
 
 /** Checks that apply to the whole machine, reported once however many devices the target names. */
@@ -41,11 +41,12 @@ export async function mobileDoctor(options: MobileOptions, createClient: ClientF
   const build = await buildCheck(options, devices, client, session, info);
   const checks: EngineDoctorCheck[] = [...build];
   const reported = new Set<string>();
-  for (const name of devices) {
+  const bindings = await doctorBindings(devices, options, client, info.signal);
+  for (const [index, name] of devices.entries()) {
     info.log(`agent-device doctor${name === undefined ? '' : ` for "${name}"`}`);
     const result = await runCommand(
       'doctor',
-      () => client.command.doctor(obj({ ...deviceSelection(options.platform, name === undefined ? undefined : { device: name }), targetApp, signal: info.signal })),
+      () => client.command.doctor(obj({ ...deviceSelection(options.platform, bindings[index]), targetApp, signal: info.signal })),
       info.signal,
     );
     for (const check of result.checks) {
@@ -61,6 +62,31 @@ export async function mobileDoctor(options: MobileOptions, createClient: ClientF
     }
   }
   return checks;
+}
+
+/**
+ * The binding each configured device is checked under, resolved the way
+ * `prepare` resolves it, so a phone's UDID or adb serial reaches agent-device
+ * as an id and not as a name. A listing that fails leaves every entry a
+ * name: agent-device's doctor then reports the toolchain or device it could
+ * not reach, which is the finding, instead of the run ending on the error.
+ */
+async function doctorBindings(
+  devices: readonly (string | undefined)[],
+  options: MobileOptions,
+  client: AgentDeviceClient,
+  signal: AbortSignal,
+): Promise<readonly (SlotBinding | undefined)[]> {
+  const named = devices.filter((device): device is string => device !== undefined);
+  if (named.length === 0) return devices.map(() => undefined);
+  let bound: readonly SlotBinding[];
+  try {
+    bound = await bindConfiguredDevices(named, options.platform, () => listDevices(client, options.platform, signal));
+  } catch (cause) {
+    if (signal.aborted) throw cause;
+    bound = named.map((device) => ({ device }));
+  }
+  return bound;
 }
 
 /** agent-device's status as an e2e one; `info` is evidence, not a finding, so it reports nothing. */

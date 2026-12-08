@@ -87,6 +87,28 @@ describe('doctor', () => {
     expect(h.fake.lastArgs('command.doctor')).toMatchObject({ platform: 'ios', udid });
   });
 
+  it('checks a phone named by its UDID or adb serial under that id, as prepare binds it, and keeps a name when listing fails', async () => {
+    const iphone = doctorHarness({ device: '00008030-001a2b3c0e12802e' });
+    iphone.fake.respond('devices.list', () => [{ platform: 'ios', id: '00008030-001A2B3C0E12802E', name: 'iPhone', kind: 'device', booted: true }]);
+    await iphone.engine.doctor!(info(iphone));
+    expect(iphone.fake.lastArgs('command.doctor')).toMatchObject({ platform: 'ios', udid: '00008030-001A2B3C0E12802E' });
+    expect(iphone.fake.lastArgs('command.doctor')).not.toHaveProperty('device');
+
+    const phones = doctorHarness({ platform: 'android', device: ['R58M12ABCDE', 'Pixel 8'] });
+    phones.fake.respond('devices.list', () => [{ platform: 'android', id: 'R58M12ABCDE', name: 'Pixel 8', kind: 'device', booted: true }]);
+    await phones.engine.doctor!(info(phones));
+    expect(phones.fake.calls.filter((call) => call.method === 'command.doctor').map((call) => call.args)).toEqual([
+      expect.objectContaining({ platform: 'android', serial: 'R58M12ABCDE' }),
+      expect.objectContaining({ platform: 'android', device: 'Pixel 8' }),
+    ]);
+
+    // Without a listing, agent-device's doctor reports what it could not reach; the check runs under the name.
+    const offline = doctorHarness({ platform: 'android', device: 'R58M12ABCDE' });
+    offline.fake.respond('devices.list', () => { throw new Error('adb is missing'); });
+    await offline.engine.doctor!(info(offline));
+    expect(offline.fake.lastArgs('command.doctor')).toMatchObject({ platform: 'android', device: 'R58M12ABCDE' });
+  });
+
   it('checks the build appPath names instead of an installed app', async () => {
     dir = mkdtempSync(path.join(tmpdir(), 'e2e-mobile-doctor-'));
     writeFileSync(path.join(dir, 'App.app'), '');
