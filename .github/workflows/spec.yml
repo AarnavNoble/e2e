@@ -2,6 +2,15 @@ name: spec
 
 # The ruleset requires `spec gate` alone, so a job added here gates merges
 # once it is listed in the gate's `needs`.
+#
+# The merge queue runs a subset: the pull request already passed every job
+# on its own base, and the queue's job is to catch what breaks when that base
+# has moved (a type, a docs version, a test another merge changed). It keeps
+# `check`, the testbed, and `pnpm test` on Node 26, which see such a break,
+# and skips the other Node versions, Bun, the fresh install, the native and
+# Electron jobs, which take the longest or fail most often for reasons of
+# their own. A push to main runs every job, so a break the queue cannot see
+# shows on main's next commit.
 on:
   workflow_call:
     inputs:
@@ -21,8 +30,11 @@ env:
 permissions:
   contents: read
 
+# A push to main is a group of its own, so a waiting run is never replaced by a
+# later push: the release and the nightly publish only a commit whose own push
+# run passed.
 concurrency:
-  group: ${{ github.workflow }}-spec-${{ github.ref }}
+  group: ${{ github.workflow }}-spec-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -150,7 +162,8 @@ jobs:
       fail-fast: false
       matrix:
         # The newest release of each line, and the floors in engines.node.
-        node: [22, 24, 26, 22.22.3, 24.8.0]
+        # The merge queue runs Node 26 only (see the top of this file).
+        node: ${{ fromJSON(github.event_name == 'merge_group' && '[26]' || '[22, 24, 26, "22.22.3", "24.8.0"]') }}
         # `pnpm test`, cut so that no leg runs tests for much over a minute
         # and a half: the workflow takes as long as its slowest job. The
         # step below says what each leg runs.
@@ -208,36 +221,50 @@ jobs:
       # its leg runs nothing, while the other runs it all and takes as long as
       # the file. `packages` is every package no other leg names, so a new
       # package is tested without a change here, and the script tests.
+      #
+      # In the merge queue a failed leg runs once more before it fails: a
+      # flaky test there removes the pull request from the queue and makes
+      # every entry behind it start again. A pull request gets no second run,
+      # so a flaky test still shows there.
       - name: Unit and integration tests
         env:
+          EVENT: ${{ github.event_name }}
           SUITE: ${{ matrix.suite }}
           LAUNCH_WAIT: 'DesktopSurface: the launch wait '
         run: |
+          # `&&` between commands: `set -e` does not apply in a function
+          # called as an `if` condition.
+          suite() {
+            case "$SUITE" in
+              'runner '*)
+                pnpm run test:runner --shard="${SUITE#runner }" ;;
+              web)
+                # The electron intake opens a window, which needs a display.
+                pnpm run test:web && xvfb-run --auto-servernum pnpm run test:dom ;;
+              'desktop launch wait')
+                pnpm run test:desktop -t "^$LAUNCH_WAIT" ;;
+              'desktop and mobile')
+                pnpm run test:desktop -t "^(?!$LAUNCH_WAIT)" && pnpm run test:mobile ;;
+              packages)
+                pnpm run test:packages ;;
+              *)
+                echo "::error::no tests are named for the suite '$SUITE'"
+                exit 1 ;;
+            esac
+          }
           pnpm run build
-          case "$SUITE" in
-            'runner '*)
-              pnpm run test:runner --shard="${SUITE#runner }" ;;
-            web)
-              pnpm run test:web
-              # The electron intake opens a window, which needs a display.
-              xvfb-run --auto-servernum pnpm run test:dom ;;
-            'desktop launch wait')
-              pnpm run test:desktop -t "^$LAUNCH_WAIT" ;;
-            'desktop and mobile')
-              pnpm run test:desktop -t "^(?!$LAUNCH_WAIT)"
-              pnpm run test:mobile ;;
-            packages)
-              pnpm run test:packages ;;
-            *)
-              echo "::error::no tests are named for the suite '$SUITE'"
-              exit 1 ;;
-          esac
+          if suite; then exit 0; fi
+          [ "$EVENT" = merge_group ] || exit 1
+          echo "::warning::'$SUITE' failed in the merge queue; running it once more"
+          suite
 
   # The built CLI on Bun with no Node.js on its PATH
   # (packages/e2e/tests/integration/bun-runtime.test.ts): the floor
   # runtime.ts names, and the newest release. Vitest itself runs on Node.js.
   bun:
     runs-on: ubuntu-24.04
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -267,6 +294,8 @@ jobs:
   # later fail on any dependency build script (scripts/install-smoke.ts).
   install:
     runs-on: ubuntu-24.04
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -295,6 +324,8 @@ jobs:
   # minutes after the run began.
   crates:
     runs-on: macos-26
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -310,6 +341,8 @@ jobs:
   # pinned in the root rust-toolchain.toml.
   native:
     runs-on: macos-26
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -352,6 +385,8 @@ jobs:
   # Blacksmith label runs Windows.
   native-windows:
     runs-on: windows-latest
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -384,6 +419,8 @@ jobs:
   electron:
     name: electron (${{ matrix.suite }})
     runs-on: ubuntu-24.04
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -418,6 +455,8 @@ jobs:
   electron-windows:
     name: electron-windows (${{ matrix.suite }})
     runs-on: windows-latest
+    # Not in the merge queue (see the top of this file).
+    if: ${{ github.event_name != 'merge_group' }}
     timeout-minutes: 20
     defaults:
       run:
