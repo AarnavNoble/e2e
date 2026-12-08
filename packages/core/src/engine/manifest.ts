@@ -93,6 +93,16 @@ const FUNCTION_MEMBERS = [
   'sibling',
 ] as const;
 
+/** Flags an engine declares as booleans; the handle carries only the ones that are true. */
+const BOOLEAN_MEMBERS = [
+  'tapModifiers',
+  'selectsDevice',
+  'grantsAllPermissions',
+  'launchArgumentValues',
+  'fileApps',
+  'fullPageScreenshots',
+] as const;
+
 /** Universal fixture names a contribution may never shadow. */
 const RESERVED_FIXTURES = new Set(['agent', 'app', 'screen', 'context', 'platform', 'request', 'services', 'session']);
 
@@ -297,26 +307,17 @@ export function defineEngine<
   } else if (spec.pointerActions !== undefined) {
     throw invalid(name, 'declares pointerActions without performAt');
   }
-  if (spec.tapModifiers !== undefined) {
-    if (typeof spec.tapModifiers !== 'boolean') throw invalid(name, 'tapModifiers must be a boolean');
-    if (spec.tapModifiers && !capabilities.has('actions')) {
-      throw invalid(name, 'declares tapModifiers without perform: modifiers ride the tap actions perform receives');
-    }
+  for (const member of BOOLEAN_MEMBERS) {
+    if (spec[member] !== undefined && typeof spec[member] !== 'boolean') throw invalid(name, `${member} must be a boolean`);
   }
-  if (spec.selectsDevice !== undefined) {
-    if (typeof spec.selectsDevice !== 'boolean') throw invalid(name, 'selectsDevice must be a boolean');
-    if (spec.selectsDevice && spec.prepare === undefined) throw invalid(name, 'declares selectsDevice without prepare: prepare binds the device --device names');
+  if (spec.tapModifiers === true && !capabilities.has('actions')) {
+    throw invalid(name, 'declares tapModifiers without perform: modifiers ride the tap actions perform receives');
   }
-  if (spec.grantsAllPermissions !== undefined && typeof spec.grantsAllPermissions !== 'boolean') {
-    throw invalid(name, 'grantsAllPermissions must be a boolean');
+  if (spec.selectsDevice === true && spec.prepare === undefined) {
+    throw invalid(name, 'declares selectsDevice without prepare: prepare binds the device --device names');
   }
-  if (spec.launchArgumentValues !== undefined && typeof spec.launchArgumentValues !== 'boolean') throw invalid(name, 'launchArgumentValues must be a boolean');
-  if (spec.fileApps !== undefined && typeof spec.fileApps !== 'boolean') throw invalid(name, 'fileApps must be a boolean');
-  if (spec.fullPageScreenshots !== undefined) {
-    if (typeof spec.fullPageScreenshots !== 'boolean') throw invalid(name, 'fullPageScreenshots must be a boolean');
-    if (spec.fullPageScreenshots && spec.artifacts === undefined) {
-      throw invalid(name, 'declares fullPageScreenshots without artifacts: the full page is an artifacts.screenshot option');
-    }
+  if (spec.fullPageScreenshots === true && spec.artifacts === undefined) {
+    throw invalid(name, 'declares fullPageScreenshots without artifacts: the full page is an artifacts.screenshot option');
   }
   if (spec.isolation !== undefined && spec.isolation !== 'attempt' && spec.isolation !== 'worker') {
     throw invalid(name, `isolation must be 'attempt' or 'worker', got ${JSON.stringify(spec.isolation)}`);
@@ -337,12 +338,9 @@ export function defineEngine<
     if (fn !== undefined) handle[member] = fn.bind(spec);
   }
   if (spec.actions !== undefined) handle['actions'] = declaredKinds(name, 'actions', spec.actions, KNOWN_LOCATOR_ACTION_KINDS);
-  if (spec.tapModifiers === true) handle['tapModifiers'] = true;
-  if (spec.selectsDevice === true) handle['selectsDevice'] = true;
-  if (spec.grantsAllPermissions === true) handle['grantsAllPermissions'] = true;
-  if (spec.launchArgumentValues === true) handle['launchArgumentValues'] = true;
-  if (spec.fileApps === true) handle['fileApps'] = true;
-  if (spec.fullPageScreenshots === true) handle['fullPageScreenshots'] = true;
+  for (const member of BOOLEAN_MEMBERS) {
+    if (spec[member] === true) handle[member] = true;
+  }
   if (spec.isolation === 'worker') handle['isolation'] = 'worker';
   if (spec.pointerActions !== undefined) {
     handle['pointerActions'] = declaredKinds(name, 'pointerActions', spec.pointerActions, POINTER_ACTION_KINDS);
