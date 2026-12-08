@@ -104,6 +104,8 @@ export interface SchedulerEvents {
   onDebug?(snapshot: DebugSnapshot): void;
   /** Model calls a child-process worker drained after one unit. */
   onAiTrace?(snapshot: AiTraceSnapshot): void;
+  /** Count of workers currently executing a unit, fired whenever a worker starts or finishes one. */
+  onActiveWorkers?(active: number): void;
 }
 
 export interface RunUnitsOptions {
@@ -822,9 +824,15 @@ class Scheduler {
       }
       if (worker.state === 'idle') {
         worker.dispatch(unit, this.answersFailures);
+        this.reportActiveWorkers();
         this.updateHeldTime();
       } else worker.queued = unit;
     }
+  }
+
+  /** Reports how many workers are currently executing a unit. */
+  private reportActiveWorkers(): void {
+    this.options.events.onActiveWorkers?.(this.workers.filter((candidate) => candidate.unit !== undefined).length);
   }
 
   /** The first target that has a dispatchable unit and could accept a worker. */
@@ -1020,6 +1028,7 @@ class Scheduler {
         worker.queued = undefined;
         if (queued !== undefined) {
           worker.dispatch(queued, this.answersFailures);
+          this.reportActiveWorkers();
           this.updateHeldTime();
         }
         this.wakeUp();
@@ -1131,6 +1140,7 @@ class Scheduler {
         worker.unit = undefined;
         worker.inFlightPair = undefined;
         worker.endUnitGrace();
+        this.reportActiveWorkers();
         this.updateHeldTime();
         if (unit !== undefined && unit.id !== message.unitId) {
           this.options.events.onRunError({
@@ -1192,6 +1202,7 @@ class Scheduler {
     const state = this.targetState(worker);
     const unit = worker.unit;
     worker.unit = undefined;
+    if (unit !== undefined) this.reportActiveWorkers();
 
     // A queued unit never reached the worker. Requeue it before any handling
     // below, so that failing the target drains it along with the rest.
