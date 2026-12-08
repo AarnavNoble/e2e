@@ -8,6 +8,7 @@ import { INSTRUCTION_RESERVE, MIN_OBSERVATION_BYTES } from '../agent/observation
 import { isDefinedTool } from '../agent/tool.ts';
 import { boundedInt, timerMs } from './validate.ts';
 import { ConfigurationError, errorMessage, TestError } from '../internal/errors.ts';
+import { isRecord } from '../internal/objects.ts';
 import { didYouMean } from '../internal/suggest.ts';
 import type {
   AgentConfig,
@@ -267,7 +268,7 @@ function checkAgentShape(value: unknown, label: string): AgentConfig | undefined
       `${label} is a model instance (${named}); an agents entry is an options object, so write ${label}: { model: ... } with it`,
     );
   }
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     throw new ConfigurationError('INVALID_CONFIG', `${label} must be an options object: ${label}: ${AGENT_SHAPE}`);
   }
   for (const key of Object.keys(value)) {
@@ -354,7 +355,7 @@ export function resolveTools(
   allowFactories = false,
 ): Readonly<Record<string, AgentToolEntry>> {
   if (value === undefined) return NO_TOOLS;
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     throw invalid(`${label}.tools must be an object of tools by name, each from defineTool`);
   }
   const tools = definedEntries(value);
@@ -462,7 +463,7 @@ function callToolFactory(factory: AgentToolFactory, services: Readonly<Record<st
  */
 function resolveProviderOptions(value: unknown, label: string): ProviderOptions | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
       `${label}.providerOptions must be an object keyed by provider name`,
@@ -470,7 +471,7 @@ function resolveProviderOptions(value: unknown, label: string): ProviderOptions 
   }
   const providers = definedEntries(value);
   for (const [provider, options] of Object.entries(providers)) {
-    if (!isPlainObject(options)) {
+    if (!isRecord(options)) {
       throw new ConfigurationError(
         'INVALID_CONFIG',
         `${label}.providerOptions.${provider} must be an object of provider options`,
@@ -483,10 +484,6 @@ function resolveProviderOptions(value: unknown, label: string): ProviderOptions 
 /** `record` without its `undefined` entries, which a config writes for an entry it leaves out. */
 function definedEntries(record: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(record).filter(([, entry]) => entry !== undefined));
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** True for the closed judgment `vision` value set, wherever it is supplied. */

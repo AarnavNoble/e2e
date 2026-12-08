@@ -10,6 +10,7 @@
  * names the release that first has it in `since`.
  */
 
+import { isRecord } from '@e2e-dev/core/lib/internal/objects';
 import { isLoopbackHost } from '@e2e-dev/core/lib/internal/urls';
 import { packageVersion, readJson } from '@e2e-dev/core/lib/internal/package-version';
 import { PROVIDER_KEY_VARIABLES } from '@e2e-dev/core/lib/run/secrecy';
@@ -57,10 +58,6 @@ export interface GatewayPreset {
 export const LINE_BREAK = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 const IMPORT_LINE = /^import \{ \w+ \} from '[^']+';$/u;
 const RUNNER_VERSION = parseVersion(packageVersion(import.meta.url, '../../../package.json', '0.0.0'));
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');

@@ -7,7 +7,7 @@
 
 import { engineBrand } from '../internal/brands.ts';
 import { ConfigurationError } from '../internal/errors.ts';
-import { obj } from '../internal/objects.ts';
+import { isRecord, obj } from '../internal/objects.ts';
 import { isSecret } from '../secrets.ts';
 import { ENGINE_SPI_VERSION, KNOWN_LOCATOR_ACTION_KINDS, POINTER_ACTION_KINDS } from './contract.ts';
 import type { Secret } from '../types.ts';
@@ -118,10 +118,6 @@ const FIXTURE_NAME_PATTERN = /^[a-z][A-Za-z0-9]*$/;
 
 function invalid(name: string, detail: string): ConfigurationError {
   return new ConfigurationError('INVALID_CONFIG', `engine "${name}": ${detail}`);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

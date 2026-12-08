@@ -6,7 +6,7 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
-import { isRecord } from '@e2e-dev/core/lib/config/command';
+import { isRecord } from '@e2e-dev/core/lib/internal/objects';
 
 /** The GitHub events whose payload carries the pull request the run is for. */
 const PULL_REQUEST_EVENTS: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);

@@ -11,7 +11,8 @@
  */
 
 import { USER_AGENT } from '@e2e-dev/core/lib/internal/client-identity';
-import { GATEWAYS, isRecord, parseGateways, type GatewayPreset } from './gateways.ts';
+import { isRecord } from '@e2e-dev/core/lib/internal/objects';
+import { GATEWAYS, parseGateways, type GatewayPreset } from './gateways.ts';
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/e2e-inc/e2e/main/packages/e2e/providers.json';
 /** The provider list is a few kilobytes; a wizard question should not wait longer on a bad connection. */
