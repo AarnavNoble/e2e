@@ -260,13 +260,13 @@ class LoopRun {
    * Failure streaks begun in this step, counted from each turn's new results
    * as they arrive: an executor's prepareMessages may drop older ones, so a
    * position in the history it sends cannot tell one streak from the next.
-   * A request sent again rewinds them to where they stood before it was
-   * first prepared, so its results are not counted twice; call ids can't
-   * tell a resend apart, since some providers reuse them across turns.
+   * A request sent again counts nothing: its turn was counted when it was
+   * first prepared, maybe from results the executor has since trimmed away.
+   * Call ids can't tell a resend apart, since some providers reuse them.
    */
   private failureStreaks = 0;
   private inFailureStreak = false;
-  private streaksBeforeRequest = { count: 0, inStreak: false };
+  private resending = false;
   /** The waits already warned in this step, by key: other notices in between do not make a wait warned again. */
   private readonly noticedWaits = new Set<string>();
   /** Whether each look (by call id) showed a change, read when the result was new and kept past compaction. */
@@ -705,7 +705,7 @@ class LoopRun {
     this.toolChoice = 'auto';
     rememberAutoToolChoice(this.model, this.options.providerOptions ?? this.context.providerOptions, refusal);
     this.turnOffset = this.turnsUsed;
-    this.rewindFailureStreaks();
+    this.resending = true;
     return this.lastRequest;
   }
 
@@ -755,7 +755,7 @@ class LoopRun {
     }
     this.overflowNote = ' again after the history was shrunk once';
     this.turnOffset = this.turnsUsed;
-    this.rewindFailureStreaks();
+    this.resending = true;
     this.note(`context overflow before turn ${String(this.turnsUsed + 1)}: history shrunk from ${String(before)} to ${String(after)} chars, retrying once`);
     return shrunk;
   }
@@ -789,19 +789,16 @@ class LoopRun {
    * executor's prepareMessages can drop or rewrite them.
    */
   private countFailureStreaks(messages: readonly ModelMessage[]): void {
-    this.streaksBeforeRequest = { count: this.failureStreaks, inStreak: this.inFailureStreak };
+    if (this.resending) {
+      this.resending = false;
+      return;
+    }
     const newest = messages.findLastIndex((message) => message.role === 'assistant');
     if (newest < 0) return;
     for (const result of extractToolResults(messages.slice(newest), 'complete_step')) {
       if (result.failed && !this.inFailureStreak) this.failureStreaks += 1;
       this.inFailureStreak = result.failed;
     }
-  }
-
-  /** Before the last request is sent again, so the turn it follows is counted once. */
-  private rewindFailureStreaks(): void {
-    this.failureStreaks = this.streaksBeforeRequest.count;
-    this.inFailureStreak = this.streaksBeforeRequest.inStreak;
   }
 
   /**

@@ -578,6 +578,30 @@ describe('the failure-streak warning', () => {
     expect(warned.map((call) => call.turn)).toEqual([4, 8]);
   });
 
+  it('warns a new streak after a success the executor trimmed away before an overflow resend', async () => {
+    const { context } = fakeExecutorContext({ secrets: [] });
+    const boom = defineTool({ inputSchema: z.object({ attempt: z.number() }), execute: async () => { throw new Error('boom'); } }, { mutates: false });
+    const peek = defineTool({ inputSchema: z.object({}), execute: async () => 'looked' }, { mutates: false });
+    const executor = createToolLoopExecutor({
+      name: 'custom',
+      // Long enough that the overflow retry has something to shrink.
+      buildPrompt: () => `go\n${'row '.repeat(10_000)}`,
+      tools: (ctx) => createProjectTools(ctx, { boom, peek }),
+      // Drops every exchange before the fifth request, the success included.
+      prepareMessages: (messages, { stepNumber }) => (stepNumber === 4 ? [messages[0]!] : messages),
+    });
+    // Calls 1-3 fail, 4 succeeds, 5 overflows and is sent again as 6, 6-8 fail, 9 concludes.
+    const model = installFakeLoopModel(({ turn }) => {
+      if (turn === 4) return [{ toolName: 'peek', input: {} }];
+      if (turn === 5) throw new Error('prompt is too long: 300000 tokens > 200000 maximum');
+      if (turn <= 8) return [{ toolName: 'boom', input: { attempt: turn } }];
+      return [{ toolName: 'complete_step', input: { status: 'failed', summary: 'boom keeps failing' } }];
+    });
+    await executor.runStep({ ...context, model });
+    const warned = loopCalls.filter((call) => call.endsOnUser && call.lastPrompt.includes('actions failed in a row'));
+    expect(warned.map((call) => call.turn)).toEqual([4, 9]);
+  });
+
   it('warns a streak again as it grows, then stops it', async () => {
     const { context } = fakeExecutorContext({ secrets: [] });
     const boom = defineTool({ inputSchema: z.object({ attempt: z.number() }), execute: async () => { throw new Error('boom'); } }, { mutates: false });
