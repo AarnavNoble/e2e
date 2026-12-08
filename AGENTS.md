@@ -575,7 +575,8 @@ pnpm test:web-benchmark   # builds, then runs the real CLI against the benchmark
 Focused work:
 
 ```bash
-pnpm --filter @e2e-dev/core run build && pnpm --filter e2e run build
+pnpm exec turbo run build --filter=e2e                # e2e and what it builds against, cached
+pnpm exec turbo run test --filter=@e2e-dev/web        # builds what the tests need, then runs them
 pnpm --filter e2e run test:unit                       # unit only; needs @e2e-dev/core built
 pnpm --filter e2e exec vitest run tests/unit/scheduler.test.ts
 pnpm --filter e2e exec vitest run -t 'name fragment'
@@ -583,14 +584,41 @@ pnpm --filter @e2e-dev/web run test
 pnpm --filter @e2e-dev/testbed run test:headed
 ```
 
-- Package `test` scripts do **not** build. Root `build` and `test` order the
-  packages explicitly rather than relying on topological sort, because `e2e`
-  devDepends on the web engine for its browser-backed integration tests
-  while the engine optionally peer-depends on `e2e` — pnpm reports that cycle
-  on every install. `@e2e-dev/core` builds first: `e2e` and every engine compile
-  against its `dist`.
-- `pnpm typecheck` runs `build` first, then per-package `typecheck`. The
-  package `typecheck` covers `tests/**`, which is what makes
+- Package `test` scripts do **not** build; `turbo run test` does. Root
+  `build` and `typecheck` run through [Turborepo](https://turborepo.com)
+  (`turbo.json`), which orders the packages by their manifests and caches
+  each task's output in `.turbo/` (gitignored). `e2e` devDepends on the web
+  engine for its browser-backed integration tests while the engine
+  devDepends on `e2e`, a cycle turbo warns about on every run.
+  `packages/e2e/turbo.json` breaks it for `build`: `e2e` builds after
+  `@e2e-dev/core` only, since its `src/` imports no engine, and every engine
+  then builds after `e2e`. The same file lists what `e2e`'s build copies
+  from the repository root (README, `skills/e2e`, the English docs pages, the
+  sibling manifests behind `sibling-versions.json`), so a change there misses
+  the cache. A build step that reads a new file outside its package adds it
+  to the task's `inputs`, or turbo restores a stale `dist`. The same goes
+  for a `typecheck` that imports another package's sources by path:
+  `apps/dom-conformance` does, so its `turbo.json` turns its cache off.
+- `test` tasks are never cached (`cache: false`): they read Chromium,
+  devices, and model keys that no hash covers. `envMode` is `loose`, so every
+  task sees the whole environment.
+- CI shares builds through Turborepo's remote cache on Vercel: the
+  `TURBO_TEAM` variable in each workflow's `env`, the `TURBO_TOKEN` secret
+  only on the steps that run turbo, so installs and tests never see it. A new
+  step that runs `pnpm run build` or `pnpm typecheck` gets the token too;
+  one that also runs other checks, like `pnpm check`, does not.
+  `TURBO_CACHE` makes only a push to main write and every other run read.
+  That is a client setting: Vercel has no read-only token, so a same-repository
+  pull request's code can still write with the token it gets.
+  `release.yml` and `examples.yml` have no token, so what publishes is always
+  built from source.
+- A cache hit restores a task's outputs over what is on disk and deletes
+  nothing, so a file a newer build wrote stays beside the older build's. The
+  `release` and `canary` scripts build with `--force`, which runs every build
+  script and with it the cleanup each starts with; pass it yourself when a
+  stray file in `dist` matters.
+- `pnpm typecheck` runs each package's `typecheck` after the builds it
+  depends on. The package `typecheck` covers `tests/**`, which is what makes
   `tests/types/sdk-types.ts` a test.
 - Integration tests need Chromium: `pnpm --filter @e2e-dev/web exec
   playwright-core install chromium`. The web engine's `prepare` hook

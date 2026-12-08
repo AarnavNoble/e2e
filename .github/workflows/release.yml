@@ -16,6 +16,9 @@ concurrency:
 # The repository's own runs are not usage: the CLI sends no telemetry from CI here.
 env:
   E2E_TELEMETRY_DISABLED: '1'
+  # No Turborepo remote cache here: what publishes is built from source, never
+  # restored from a cache that any run holding the token could have written.
+  TURBO_TELEMETRY_DISABLED: '1'
 
 permissions:
   contents: read
