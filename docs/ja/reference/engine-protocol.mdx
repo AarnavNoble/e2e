@@ -54,6 +54,8 @@ export interface ConnectEngineOptions {
   readonly initializationOptions?: JsonValue;
   readonly secrets?: readonly Secret[];
   readonly fixtures?: Engine['fixtures'];
+  readonly members?: Engine['members'];
+  readonly sibling?: Engine['sibling'];
   readonly validateApp?: Engine['validateApp'];
   readonly resolveLocators?: boolean;
   readonly session?: EngineSession;
@@ -138,6 +140,8 @@ export function loopbackTransport(engine: EngineHandle): EngineTransport;
 | オプション | クライアントで実行される処理 |
 | --- | --- |
 | `fixtures` | `device` フィクスチャなどのフィクスチャファクトリー。エンジンのメンバーを通してサーバーへアクセスします。 |
+| `members` | エンジンが `context` と各 `screen` に追加するメンバー。[context と screen のメンバー](/reference/engine#context-and-screen-members)を参照してください。 |
+| `sibling` | `context.create()` のために同じエンジンの新しい接続を作成します。[`sibling`](/reference/engine#sibling) を参照してください。 |
 | `validateApp` | 設定読み込み時のアプリ検証。 |
 | `secrets` | サーバーが解決できる `secrets.get()` ハンドル。 |
 | `session` | `simctl` でアプリを再起動するなど、サーバー側の処理を置き換えるセッションフック。 |
@@ -282,6 +286,9 @@ export interface EngineManifest {
 | `keyboard/type` | `{ text, options: { replace }, operation }` | `null` |
 | `keyboard/press` | `{ key, operation }` | `null` |
 | `keyboard/dismiss` | `{ operation }` | `null` |
+| `screens/list` | `{ operation }` | `EngineScreen[]` |
+| `screens/activate`, `screens/close` | `{ id, operation }` | `null` |
+| `screens/open` | `{ operation }` | `EngineScreen` |
 | `state/capture` | `{ operation }` | `EngineState` |
 | `state/restore` | `{ state, operation }` | `null` |
 | `artifacts/screenshot` | `{ label?, operation, options? }` | `{ path }` または `{ data, mediaType }` |
@@ -302,6 +309,8 @@ export interface EngineManifest {
 | `lifecycle/dispose` | `{ signal, timeoutMs, reuseSignal? }` | `null` |
 
 デバイス上のサーバーなど、試行のアーティファクトディレクトリに書き込めない場合、`artifacts/screenshot` は画像を base64 にして `{ data, mediaType: 'image/png' }` を返します。クライアントが `screenshots/` 配下に書き込みます。要求した試行に対して `lifecycle/endAttempt` を送信した後に到着したバイトデータや、試行終了後に到着したバイトデータは破棄され、呼び出しは `INVALID_STATE` で失敗します。観測画像も同様で、`pixels.data` は base64 です。`engine/perform` のファイルペイロードのバッファーも base64 で転送され、エンジンには `Uint8Array` のバイト列として渡されます。
+
+サーバーが `artifacts/screenshot` や `artifacts/stopVideo` のセグメントで返す `path` は、要求した試行のアーティファクトディレクトリ配下のファイルを指す必要があります。絶対パス、`..` でそのディレクトリより上へ抜けるパス、シンボリックリンク経由で外へ出るパスは、呼び出しが `ENGINE_FAILURE` で失敗します。`stopVideo` の応答が `{ path, startedAt }` のファイルと `{ url, mediaType, startedAt }` のリンクからなる一覧でない場合も同様です。試行が開始されていない状態で `path` を返すと、`INVALID_STATE` で失敗します。
 
 `lifecycle/startAttempt` の `screens` は、試行がトレースを保持するかを示します。保持する場合にサーバーは `attempt/screen` を送れます。
 

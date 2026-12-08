@@ -599,9 +599,9 @@ afterAll(async () => {
 | [`video`](#video) | `RecordingMode` | 运行的设置 |
 | [`serial`](#serial) | `boolean` | - |
 | [`parallel`](#parallel) | `boolean` | - |
-| [`sessions`](#sessions) | `readonly string[]` | 必填 |
+| [`sessions`](#sessions) | `readonly string[]` | - |
 
-`test` 接受除 `serial`、`parallel` 和 `sessions` 外的所有选项。`describe` 接受除 `sessions` 外的所有选项。`test.setup` 要求提供 `sessions`，且不接受 `session`、`only`、`skip` 或 `fail`。
+`test` 接受除 `serial` 和 `parallel` 外的所有选项。`describe` 接受所有选项。`test.setup` 要求提供 `sessions`，用于列出要保存的会话，且不接受 `session`、`only`、`skip` 或 `fail`。
 
 解析顺序为：测试、最近的分组、外层分组、配置、内置默认值。在[串行分组](#serial)中，使用分组的 `retries`、`trace` 和 `video`。
 
@@ -674,6 +674,8 @@ test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
 ```
 
 #### `targets`
+
+自 `e2e` 0.27.0 起提供。
 
 测试运行的配置中[测试目标](/reference/config#targets)的名称。其他测试目标跳过该测试。最内层设置优先。当 `platforms` 无法区分两个测试目标时使用，例如两个浏览器或同一个应用的两个构建版本。
 
@@ -771,7 +773,7 @@ describe('checkout', { serial: true }, () => {
 
 | 抛出 | 条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | 成员设置了 `retries`、`trace`、`video`、`session`、`platforms`、`targets`、`skip`、`only` 或嵌套的 `serial`。 |
+| `COLLECTION_ERROR` | 成员设置了 `retries`、`trace`、`video`、`session`、`sessions`、`platforms`、`targets`、`skip`、`only` 或嵌套的 `serial`。 |
 | `COLLECTION_ERROR` | 分组内的 `describe` 设置了 `targets`。 |
 | `COLLECTION_ERROR` | 成员通过 `test.skip(title, fn)`、`test.todo(title)`、`test.skipIf`、`test.runIf` 或 `test.fixme(title, fn)` 注册。 |
 
@@ -804,23 +806,40 @@ describe('reports', { parallel: true }, () => {
 
 #### `sessions`
 
-仅用于 `test.setup`。准备测试必须保存的会话名称。
+同一个名称，两种用途：在 `test` 上用于列出测试从中启动上下文的会话，在 `test.setup` 上用于列出准备测试要保存的会话。
+
+在 `test` 和 `describe` 上使用 `sessions` 自 `e2e` 0.27.0 起提供：更早的版本仅在 `test.setup` 上支持该选项。
+
+在 `test` 和 `describe` 上：测试通过 [`context.create({ name, session })`](/reference/context#create) 从中启动更多上下文的已保存会话。对应的准备测试会先运行，与 [`session`](#session) 相同。最内层的列表优先。
+
+```ts
+test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ context }) => {
+  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+});
+```
+
+在 `test.setup` 上：准备测试必须保存的会话名称。必填且不能为空。
 
 ```ts
 test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }) => {});
 ```
 
-静态、非空且名称唯一的数组。每个名称匹配 `/^[A-Za-z0-9_.-]{1,128}$/`。参阅 [`test.setup`](#test-setup)。
+静态且名称唯一的数组。每个名称匹配 `/^[A-Za-z0-9_.-]{1,128}$/`。参阅 [`test.setup`](#test-setup)。
+
+| 抛出 | 条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | 值不是会话名称列表、包含重复名称，或指定了没有任何准备测试保存的名称。 |
 
 ### 测试夹具
 
-内置测试夹具是 `test` 不需要 `test.extend` 就有的测试夹具：所有引擎都有的六个，以及测试目标的引擎提供的测试夹具。每个内置测试夹具在每个引擎上都有一个作用域。
+内置测试夹具是 `test` 不需要 `test.extend` 就有的测试夹具：所有引擎都有的七个，以及测试目标的引擎提供的测试夹具。每个内置测试夹具在每个引擎上都有一个作用域。
 
 | 内置测试夹具 | 类型 | 网页端 | 移动端 |
 | --- | --- | --- | --- |
 | [`agent`](/reference/agent) | `Agent` | 测试 | 测试 |
 | [`app`](/reference/app) | `App` | 测试 | 工作进程 |
 | [`screen`](/reference/screen) | `Screen` | 测试 | 工作进程 |
+| [`context`](/reference/context) | `Context` | 测试 | 测试 |
 | `platform` | `string` | 工作进程 | 工作进程 |
 | [`request`](/reference/request) | `APIRequest` | 测试 | 测试 |
 | [`services`](#services) | `Record<string, unknown>` | 工作进程 | 工作进程 |
@@ -1112,6 +1131,7 @@ export interface TestOptions {
   platforms?: readonly string[];
   targets?: readonly string[];
   session?: string;
+  sessions?: readonly string[];
   agentContext?: string;
   agent?: string | readonly string[];
   trace?: RecordingMode;
@@ -1127,7 +1147,7 @@ export interface DescribeConfigureOptions {
   parallel?: boolean;
 }
 
-export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'skip' | 'fail' | 'agent'> {
+export interface SetupOptions extends Omit<TestOptions, 'session' | 'sessions' | 'only' | 'skip' | 'fail' | 'agent'> {
   sessions: readonly string[];
   agent?: string;
 }
@@ -1140,6 +1160,7 @@ export interface TestFixtures {
   readonly agent: Agent;
   readonly app: App;
   readonly screen: Screen;
+  readonly context: Context;
   readonly platform: string;
   readonly request: APIRequest;
   readonly services: Readonly<Record<string, unknown>>;
@@ -1163,7 +1184,8 @@ export type SuiteFixtures = WorkerFixtures;
 | --- | --- |
 | `agent` | 智能体步骤。在未配置模型的情况下获取内置智能体会抛出 `MODEL_UNAVAILABLE`。 |
 | `app` | 应用生命周期：打开、重启、清除状态、返回、截图、录制。 |
-| `screen` | 语义查询及对匹配结果的操作。 |
+| `screen` | 语义查询及对匹配结果的操作，在整个测试期间始终指向测试上下文的第一个屏幕。 |
+| `context` | 测试自身的[上下文](/reference/context)：包含其 `app`、`screen` 和 `agent`，以及在支持标签页或窗口的引擎上的其他屏幕。 |
 | `platform` | 测试目标的平台标签：`web`、`ios`、`android`，或引擎自己的字符串。 |
 | `request` | HTTP 调用，每次调用都是一个步骤。路径相对于应用 URL 解析。 |
 | `services` | 参阅 [`services`](#services)。同一个 `openHost` 宿主上的会话共享同一份副本。 |

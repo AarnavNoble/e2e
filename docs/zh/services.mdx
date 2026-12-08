@@ -142,6 +142,10 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 在 `e2e run` 和 `e2e explore` 中，所有工作进程共享同一个服务实例，因此一个测试可以看到其他测试发送的邮件。使用 `openHost` 时，每个宿主启动自己的实例。如果在测试之间重置共享服务，例如在 `afterEach` 中清空所有邮件，也会清除其他工作进程中并行测试的数据。请让服务为每个测试分配唯一 ID，并按 ID 隔离数据。在上面的测试中，`createInbox()` 返回地址唯一的收件箱，测试只读取发往该地址的邮件。
 
+## 在智能体工具中使用服务
+
+智能体工具也可以调用服务。将 `tools` 条目写成接收 `{ services }` 的函数（自 `e2e` 0.27.0 起可用），详见[在工具中使用服务](/tools#use-a-service-from-a-tool)。
+
 ## 服务可以产出哪些值
 
 产出任意结构的普通对象。内部数据通过 [`v8.serialize`](https://nodejs.org/api/v8.html#v8serializevalue) 复制，支持以下内容：

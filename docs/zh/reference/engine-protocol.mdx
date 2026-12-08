@@ -54,6 +54,8 @@ export interface ConnectEngineOptions {
   readonly initializationOptions?: JsonValue;
   readonly secrets?: readonly Secret[];
   readonly fixtures?: Engine['fixtures'];
+  readonly members?: Engine['members'];
+  readonly sibling?: Engine['sibling'];
   readonly validateApp?: Engine['validateApp'];
   readonly resolveLocators?: boolean;
   readonly session?: EngineSession;
@@ -138,6 +140,8 @@ export function loopbackTransport(engine: EngineHandle): EngineTransport;
 | 选项 | 在客户端运行的内容 |
 | --- | --- |
 | `fixtures` | 测试夹具工厂，例如 `device` 测试夹具。它们通过引擎成员与服务器通信。 |
+| `members` | 引擎向 `context` 和每个 `screen` 添加的成员。参阅[上下文与屏幕成员](/reference/engine#context-and-screen-members)。 |
+| `sibling` | 用于 `context.create()` 的同一引擎的新连接。参阅 [`sibling`](/reference/engine#sibling)。 |
 | `validateApp` | 加载配置时的应用检查。 |
 | `secrets` | 服务器可以解析的 `secrets.get()` 句柄。 |
 | `session` | 替换服务器同名方法的会话钩子，例如使用 `simctl` 重新启动应用。 |
@@ -282,6 +286,9 @@ export interface EngineManifest {
 | `keyboard/type` | `{ text, options: { replace }, operation }` | `null` |
 | `keyboard/press` | `{ key, operation }` | `null` |
 | `keyboard/dismiss` | `{ operation }` | `null` |
+| `screens/list` | `{ operation }` | `EngineScreen[]` |
+| `screens/activate`, `screens/close` | `{ id, operation }` | `null` |
+| `screens/open` | `{ operation }` | `EngineScreen` |
 | `state/capture` | `{ operation }` | `EngineState` |
 | `state/restore` | `{ state, operation }` | `null` |
 | `artifacts/screenshot` | `{ label?, operation, options? }` | `{ path }` 或 `{ data, mediaType }` |
@@ -302,6 +309,8 @@ export interface EngineManifest {
 | `lifecycle/dispose` | `{ signal, timeoutMs, reuseSignal? }` | `null` |
 
 当服务器无法写入本次尝试的产物目录时（例如服务器运行在设备上），`artifacts/screenshot` 返回 `{ data, mediaType: 'image/png' }`，图像以 base64 编码。客户端会将其写入 `screenshots/`。如果字节在对应尝试已发送 `lifecycle/endAttempt` 或该尝试结束后才到达，会被丢弃，调用以 `INVALID_STATE` 失败。观察所得的像素数据以同样方式传输：`pixels.data` 为 base64。文件载荷缓冲区在 `engine/perform` 中也以 base64 传输；引擎接收到的为 `Uint8Array` 字节。
+
+服务器从 `artifacts/screenshot` 或 `artifacts/stopVideo` 的片段中返回的 `path`，必须指向发起请求的该次尝试产物目录下的文件。绝对路径、使用 `..` 越出该目录的路径，或通过符号链接指向目录外的路径都会导致调用以 `ENGINE_FAILURE` 失败；如果 `stopVideo` 的返回值不是由 `{ path, startedAt }` 文件和 `{ url, mediaType, startedAt }` 链接组成的列表，同样会以 `ENGINE_FAILURE` 失败。在未开始任何尝试时返回路径会以 `INVALID_STATE` 失败。
 
 `lifecycle/startAttempt` 中的 `screens` 表示本次尝试是否保留追踪记录；保留时，服务器才可以发送 `attempt/screen`。
 

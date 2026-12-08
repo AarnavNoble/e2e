@@ -599,9 +599,9 @@ afterAll(async () => {
 | [`video`](#video) | `RecordingMode` | 実行全体の設定 |
 | [`serial`](#serial) | `boolean` | - |
 | [`parallel`](#parallel) | `boolean` | - |
-| [`sessions`](#sessions) | `readonly string[]` | 必須 |
+| [`sessions`](#sessions) | `readonly string[]` | - |
 
-`test` は `serial`、`parallel`、`sessions` 以外を受け付けます。`describe` は `sessions` 以外を受け付けます。`test.setup` では `sessions` が必須で、`session`、`only`、`skip`、`fail` は受け付けません。
+`test` は `serial` と `parallel` 以外を受け付けます。`describe` はすべてのオプションを受け付けます。`test.setup` では保存するセッションを列挙する `sessions` が必須で、`session`、`only`、`skip`、`fail` は受け付けません。
 
 優先順位は、テスト、最も近いグループ、外側のグループ、設定、組み込みのデフォルト値の順です。[直列実行グループ](#serial)内では、グループの `retries`、`trace`、`video` を適用します。
 
@@ -674,6 +674,8 @@ test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
 ```
 
 #### `targets`
+
+`e2e` 0.27.0 から利用できます。
 
 テストを実行する、設定内の[ターゲット](/reference/config#targets)の名前です。それ以外のターゲットではスキップします。最も内側の指定を優先します。2 つのブラウザや同じアプリの 2 つのビルドなど、`platforms` では区別できないターゲットを分けるときに使います。
 
@@ -771,7 +773,7 @@ describe('checkout', { serial: true }, () => {
 
 | エラー | 発生条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | メンバーが `retries`、`trace`、`video`、`session`、`platforms`、`targets`、`skip`、`only`、または入れ子の `serial` を指定した場合。 |
+| `COLLECTION_ERROR` | メンバーが `retries`、`trace`、`video`、`session`、`sessions`、`platforms`、`targets`、`skip`、`only`、または入れ子の `serial` を指定した場合。 |
 | `COLLECTION_ERROR` | グループ内の `describe` が `targets` を指定した場合。 |
 | `COLLECTION_ERROR` | メンバーが `test.skip(title, fn)`、`test.todo(title)`、`test.skipIf`、`test.runIf`、または `test.fixme(title, fn)` で登録された場合。 |
 
@@ -804,23 +806,40 @@ describe('reports', { parallel: true }, () => {
 
 #### `sessions`
 
-`test.setup` 専用です。セットアップテストが保存しなければならないセッション名を指定します。
+同じ名前で 2 つの用途があります。`test` ではテストが追加のコンテキストを開始するセッションを列挙し、`test.setup` ではセットアップが保存するセッションを列挙します。
+
+`test` と `describe` での `sessions` は `e2e` 0.27.0 から利用できます。それ以前のリリースでは `test.setup` 専用です。
+
+`test` と `describe` では、[`context.create({ name, session })`](/reference/context#create) で追加のコンテキストを開始するための保存済みセッションを指定します。[`session`](#session) と同様に、それらのセットアップテストが先に実行されます。最も内側の指定を優先します。
+
+```ts
+test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ context }) => {
+  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+});
+```
+
+`test.setup` では、セットアップテストが保存しなければならないセッション名を指定します。必須かつ空にできません。
 
 ```ts
 test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }) => {});
 ```
 
-静的な空でない配列で、名前は重複できません。各名前は `/^[A-Za-z0-9_.-]{1,128}$/` に一致する必要があります。[`test.setup`](#test-setup) を参照してください。
+静的な配列で、名前は重複できません。各名前は `/^[A-Za-z0-9_.-]{1,128}$/` に一致する必要があります。[`test.setup`](#test-setup) を参照してください。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | セッション名の配列でない値、重複した名前、またはどのセットアップテストも保存しない名前が指定された場合。 |
 
 ### フィクスチャ
 
-組み込みフィクスチャは、`test.extend` なしで `test` が持つフィクスチャです。すべてのエンジンに共通する 6 つと、ターゲットのエンジンが提供するものがあります。それぞれに、エンジンごとのスコープがあります。
+組み込みフィクスチャは、`test.extend` なしで `test` が持つフィクスチャです。すべてのエンジンに共通する 7 つと、ターゲットのエンジンが提供するものがあります。それぞれに、エンジンごとのスコープがあります。
 
 | 組み込みフィクスチャ | 型 | Web | モバイル |
 | --- | --- | --- | --- |
 | [`agent`](/reference/agent) | `Agent` | テスト | テスト |
 | [`app`](/reference/app) | `App` | テスト | ワーカー |
 | [`screen`](/reference/screen) | `Screen` | テスト | ワーカー |
+| [`context`](/reference/context) | `Context` | テスト | テスト |
 | `platform` | `string` | ワーカー | ワーカー |
 | [`request`](/reference/request) | `APIRequest` | テスト | テスト |
 | [`services`](#services) | `Record<string, unknown>` | ワーカー | ワーカー |
@@ -1112,6 +1131,7 @@ export interface TestOptions {
   platforms?: readonly string[];
   targets?: readonly string[];
   session?: string;
+  sessions?: readonly string[];
   agentContext?: string;
   agent?: string | readonly string[];
   trace?: RecordingMode;
@@ -1127,7 +1147,7 @@ export interface DescribeConfigureOptions {
   parallel?: boolean;
 }
 
-export interface SetupOptions extends Omit<TestOptions, 'session' | 'only' | 'skip' | 'fail' | 'agent'> {
+export interface SetupOptions extends Omit<TestOptions, 'session' | 'sessions' | 'only' | 'skip' | 'fail' | 'agent'> {
   sessions: readonly string[];
   agent?: string;
 }
@@ -1140,6 +1160,7 @@ export interface TestFixtures {
   readonly agent: Agent;
   readonly app: App;
   readonly screen: Screen;
+  readonly context: Context;
   readonly platform: string;
   readonly request: APIRequest;
   readonly services: Readonly<Record<string, unknown>>;
@@ -1163,7 +1184,8 @@ export type SuiteFixtures = WorkerFixtures;
 | --- | --- |
 | `agent` | エージェントのステップ。モデルを設定せずに組み込みエージェントを取得すると `MODEL_UNAVAILABLE` になります。 |
 | `app` | アプリのライフサイクル（open、restart、clearState、back、screenshot、録画）。 |
-| `screen` | セマンティッククエリと、一致した要素へのアクション。 |
+| `screen` | セマンティッククエリと、一致した要素へのアクション。テスト全体を通して、テストのコンテキストの最初の画面を対象にします。 |
+| `context` | テスト自身の[コンテキスト](/reference/context)。その `app`、`screen`、`agent` に加え、タブやウィンドウをサポートするエンジンではほかの画面も扱います。 |
 | `platform` | ターゲットのプラットフォームラベル（`web`、`ios`、`android`、またはエンジン独自の文字列）。 |
 | `request` | それぞれが 1 つのステップになる HTTP 呼び出し。パスはアプリの URL に対して解決されます。 |
 | `services` | [`services`](#services) を参照してください。1 つの `openHost` ホスト上のセッションは同じコピーを共有します。 |

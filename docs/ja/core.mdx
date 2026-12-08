@@ -44,7 +44,7 @@ bun add @e2e-dev/core @e2e-dev/web
 </CodeGroup>
 
 モバイルデバイスを操作するには `@e2e-dev/web` の代わりに（または一緒に）`@e2e-dev/mobile` を、
-Mac アプリを操作するには `@e2e-dev/desktop` をインストールします。`@e2e-dev/core` には `e2e`
+Mac や Windows アプリを操作するには `@e2e-dev/desktop` をインストールします。`@e2e-dev/core` には `e2e`
 テストランナーのインストールは不要で、Node.js 22.22.3 以上または 24.8 以上で動作します。
 
 <Note>
@@ -165,7 +165,7 @@ iOS シミュレーターでは、カスタムスキームのリンクを開く�
 
 ## デスクトップアプリを操作する
 
-`desktop()` と Mac アプリを渡します。ビルド済み `.app` バンドルには `appPath`、インストール済み
+`desktop()` と Mac または Windows アプリを渡します。ビルド済み `.app` バンドルまたは `.exe` には `appPath`、インストール済み
 アプリには `bundleId` を使います。セッションは `screen` と `app` に加えて `desktop` フィクスチャを
 持ちます。
 
@@ -183,7 +183,7 @@ console.log(await Promise.all(windows.map((window) => window.title())));
 ```
 
 <Note>
-デスクトップエンジンは [実験的機能](/desktop) であり、macOS 13 以降でのみ動作します。スクリプトを
+デスクトップエンジンは [実験的機能](/desktop) であり、macOS 13 以降および Windows 10 以降（x64）で動作します。macOS では、スクリプトを
 起動するプログラムにはアクセシビリティと画面収録の権限が必要です。[デスクトップ](/desktop#set-up) を
 参照してください。`@e2e-dev/core` に `e2e` パッケージは不要です（そのページにある `e2e doctor` の
 確認でのみ使います）。
@@ -314,7 +314,7 @@ if (order.total <= 39_000) {
 ```
 
 `createAgent` は [`agents` エントリー](/reference/config#agents) と同じオプション
-（`model`、`judge`、`maxSteps`、`context`）に加えて `cache` を受け取ります。デフォルトのモデルは
+（`model`、`judge`、`maxSteps`、`context`）に加えて `cache` を受け取ります。その `CreateAgentOptions` 型は、プログラムはサービスを起動せずツールファクトリーは設定ファイル内でのみ動作するため、`tools` には `defineTool` の値のみを受け取ります。デフォルトのモデルは
 ないため必ず指定してください。`agent.act` のデフォルトタイムアウトは 120 秒です（呼び出しごとに
 `timeout` で上書きできます）。
 
@@ -334,12 +334,12 @@ if (order.total <= 39_000) {
 | --- | --- | --- |
 | `dir` | `.e2e/cache` | キャッシュディレクトリ（`launch` の `cwd` からの相対パス）。 |
 | `mode` | `read-write` | 書き込みなしでリプレイするには `read-only` を設定します。 |
-| `strict` | `false` | モデルを呼び出す代わりに、古い記録や欠落した記録で失敗させます。 |
+| `strict` | `false` | モデルを呼び出す代わりに、古い記録や欠落した記録で失敗させます。記録が欠落している場合の失敗は `@e2e-dev/core` 0.27.0 からで、それ以前のリリースではライブ実行します。 |
 | `store` | - | ローカルファイルの代わりに使う独自の [`CacheStore`](/cache)。 |
 
 ## テスト内でホストを開く
 
-テストでは別のユーザーやデバイス用に 2 つ目のセッションを開けます。次のブラウザの例では、
+テストでは別のユーザーやデバイス用に 2 つ目のセッションを開けます。テスト自身の Web、BiDi、Electron ターゲットで 2 人目のユーザーを使う場合は [`context.create()`](/authentication#two-users-in-one-test) の方が簡潔で、Web と BiDi では保存済みセッションを名前で復元できます。次のブラウザの例では、
 [セットアップテスト](/authentication) が送信者のログインを `sender` として保存しています。
 受信者は同じアプリに向けた別のホストでサインインします。テスト用アカウントと、テスト専用の会話を
 使ってください。
