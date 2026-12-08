@@ -169,6 +169,9 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   }
 
   toHaveLength(expected: number): void {
+    if (!Number.isInteger(expected) || expected < 0) {
+      throw new TestError('INVALID_ARGUMENT', `toHaveLength expected must be a non-negative integer, got ${format(expected)}`);
+    }
     const actual = this.actual as unknown;
     const length = (actual as { length?: unknown } | null | undefined)?.length;
     if ((typeof actual !== 'object' && typeof actual !== 'string' && typeof actual !== 'function') || typeof length !== 'number') {
@@ -330,6 +333,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   }
 
   toBeCloseTo(expected: number, digits = 2): void {
+    requireNumber('toBeCloseTo', expected);
     const actual = this.actual as unknown;
     if (typeof actual !== 'number') fail(`toBeCloseTo requires a number, got ${format(actual)}`);
     if (!validDigits(digits)) fail(`toBeCloseTo digits must be a non-negative integer, got ${format(digits)}`);
@@ -383,6 +387,8 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
 
   /** The one body of the four ordering matchers: a number on the left, a phrase for the message. */
   private compareNumber(name: string, expected: number, holds: (actual: number) => boolean, phrase: string): void {
+    // A bigint compares with a number as JavaScript does, as it did before this check.
+    if (typeof expected !== 'bigint') requireNumber(name, expected);
     const actual = this.actual as unknown;
     if (typeof actual !== 'number') fail(`${name} requires a number, got ${format(actual)}`);
     this.check(
@@ -390,6 +396,17 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
       () => `expected ${actual} to be ${phrase} ${expected}`,
       () => `expected ${actual} not to be ${phrase} ${expected}`,
     );
+  }
+}
+
+/**
+ * An expected value that is not a number never compares true, so the negated
+ * form would pass. It is a fault in the test, not a failed check, so
+ * `expect.poll` does not retry it.
+ */
+function requireNumber(name: string, expected: unknown): void {
+  if (typeof expected !== 'number') {
+    throw new TestError('INVALID_ARGUMENT', `${name} expected must be a number, got ${format(expected)}`);
   }
 }
 

@@ -308,6 +308,8 @@ Waits for an exact match count.
 await expect(screen.getByTestId('todo')).toHaveCount(3);
 ```
 
+A count that is not a non-negative integer is `INVALID_ARGUMENT`.
+
 #### `toHaveAccessibleName`
 
 Waits for an accessible name.
@@ -594,6 +596,8 @@ anything array-like.
 expect(items).toHaveLength(3);
 ```
 
+An `expected` that is not a non-negative integer is `INVALID_ARGUMENT`.
+
 #### `toHaveProperty`
 
 Requires the property at `path` to exist; with `expected`, to equal it by
@@ -666,6 +670,8 @@ expect(count).toBeGreaterThan(1);
 expect(count).toBeLessThanOrEqual(10);
 ```
 
+A bound that is neither a number nor a bigint is `INVALID_ARGUMENT`, negated too.
+
 #### `toBeCloseTo`
 
 Requires a number within `10 ** -digits / 2` of `expected`.
@@ -675,7 +681,8 @@ expect(totals.lineTotal).toBeCloseTo(60); // digits default: 2
 ```
 
 `toBeCloseTo(60)` accepts 59.996 and rejects 59.99. Infinite values pass only
-when they are the same infinity.
+when they are the same infinity. An `expected` that is not a number is
+`INVALID_ARGUMENT`.
 
 #### `toBeInstanceOf`
 

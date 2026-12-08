@@ -587,6 +587,9 @@ class AsyncExpectationImpl implements AsyncExpectation {
 
   toHaveCount(expected: number, options?: { timeout?: number }): Promise<void> {
     this.readOptions('toHaveCount', options);
+    if (!Number.isInteger(expected) || expected < 0) {
+      throw new TestError('INVALID_ARGUMENT', `${this.api('toHaveCount')} count must be a non-negative integer`);
+    }
     return this.poll(
       {
         name: 'toHaveCount',
