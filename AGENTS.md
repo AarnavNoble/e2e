@@ -465,10 +465,10 @@ the way a user would.
   `npm`, `pnpm`, and `bun` blocks, which the site syncs site-wide, enforced
   by `scripts/check-docs-package-managers.ts`).
   `docs/ja/`, `docs/zh/`, `docs/cs/`, `docs/es/`, `docs/pt/`, `docs/hi/`,
-  `docs/fr/`, `docs/pl/`, `docs/id/`, and `docs/uk/` hold the Japanese,
+  `docs/fr/`, `docs/pl/`, `docs/id/`, `docs/uk/`, and `docs/ko/` hold the Japanese,
   Simplified Chinese, Czech, Spanish, Brazilian Portuguese, Hindi, French,
-  Polish, Indonesian, and Ukrainian translations, one page per English page at
-  the same path, with the tab and group labels in
+  Polish, Indonesian, Ukrainian, and Korean translations, one page per English
+  page at the same path, with the tab and group labels in
   `docs/<language>/navigation.json`. Translations are best
   effort: keep the English pages current in every change, and leave the
   translations to lag behind, since no contributor is expected to update a
