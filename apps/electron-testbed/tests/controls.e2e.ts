@@ -286,11 +286,12 @@ test.describe('a shown window that closes', () => {
   test('reads the window shown before it at once, though its close event comes later', async ({ app, screen, electron }) => {
     await app.open();
     await electron.waitForWindow(() => screen.getByRole('button', 'Open settings').tap());
-    await expect(screen.getByRole('switch', 'Dark mode')).toBeVisible();
+    // `electron.locator` reads the active window, which is what falls back; `screen` stays on the first window throughout.
+    await expect(electron.locator('#dark')).toBeVisible();
     await electron.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows().find((window) => window.getTitle() === 'Settings')?.destroy();
     });
-    await expect(screen.getByTestId('status')).toHaveText('Not signed in', { timeout: 2000 });
+    await expect(electron.locator('[data-testid="status"]')).toHaveText('Not signed in', { timeout: 2000 });
   });
 });
 

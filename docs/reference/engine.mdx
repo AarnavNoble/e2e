@@ -172,7 +172,10 @@ and `platform` is optional; the members an engine implements decide its
 | [`fileApps`](#capabilities) | `boolean` |
 | [`fullPageScreenshots`](#capabilities) | `boolean` |
 | [`keyboard`](#keyboard) | `EngineKeyboard` |
+| [`screens`](#screens) | `EngineScreens` |
 | [`fixtures`](#contributed-fixtures) | factories |
+| [`members`](#context-and-screen-members) | factories |
+| [`sibling`](#sibling) | method |
 | [`isolation`](#fixture-isolation) | `'attempt' \| 'worker'` |
 | [`state`](#state) | `EngineStateCapability` |
 | [`artifacts`](#artifacts) | `EngineArtifacts` |
@@ -206,7 +209,13 @@ export interface Engine {
   readonly fileApps?: boolean;
   readonly fullPageScreenshots?: boolean;
   readonly keyboard?: EngineKeyboard;
+  readonly screens?: EngineScreens;
   readonly fixtures?: Readonly<Record<string, EngineFixtureFactory>>;
+  readonly members?: {
+    readonly context?: EngineFixtureFactory;
+    readonly screen?: EngineFixtureFactory;
+  };
+  sibling?(): EngineHandle;
   readonly isolation?: EngineIsolation;
   readonly state?: EngineStateCapability;
   readonly artifacts?: EngineArtifacts;
@@ -247,11 +256,13 @@ export interface OperationContext {
   readonly runId: string;
   readonly attemptId: string;
   readonly origin: 'test' | 'agent';
+  readonly screen?: string;
 }
 ```
 
 | Field | Description |
 | --- | --- |
+| `screen` | The [screen](#screens) the call reads or acts on: an id `screens.list` gave, or `FIRST_SCREEN`. Omitted, the call goes to the active screen. Only an engine that declares `screens` receives one. |
 | `signal` | Aborts when the attempt, or the hook running the call, ends. It does not abort at `timeoutMs`: bound each call by that budget yourself. |
 | `timeoutMs` | The operation budget left when the call starts. A waiting call's last locate or read can get more than its deadline leaves: as long as the slowest one it has seen. |
 | `origin` | `'test'` for a test's own deterministic step, `'agent'` for the agent acting on a screen it observed. A deterministic step verifies its outcome with `expect`, so an engine may act as soon as the target holds still. An agent reads the screen right after acting, so an engine may wait for the transition to end first. |
@@ -283,6 +294,7 @@ member. Two gaps end differently:
 | `fullPageScreenshots: true` | - | `artifacts` | `app.screenshot({ fullPage })` and `expect(screen).toHaveScreenshot({ fullPage })`, with every secure field on the page masked. A `clip` of the viewport needs no flag: the harness cuts it. Available from `e2e` 0.27.0. |
 | `performAt` + `pointerActions` | `pointer` | `observe` | One pointer action at a viewport point, with no node behind it. |
 | `keyboard.{type,press,dismiss?}` | `keyboard` | `observe` | Input to whatever holds focus. |
+| `screens.{list,activate,close,open?}` | `screens` | `observe` | `context.screens()`, `context.waitForScreen()`, the window members of each screen, and with `open`, `context.newScreen()`. See [Screens](#screens). |
 | `fixtures.<name>` | `<name>` | - | A contributed fixture. |
 | `state` | `state` | - | `test.setup` sessions and the `session:` option. |
 | `artifacts` | `artifacts` | - | Screenshots and videos. |
@@ -1338,6 +1350,106 @@ export interface EngineSession {
 | --- | --- |
 | `ACTION_FAILED`, which the model reads | `switchTab` or `closeTab` with an index that has no open tab, or `closeTab` on the last open tab. |
 
+### Screens
+
+Available from `e2e` 0.27.0.
+
+An engine with tabs or windows declares `screens`, so a test can address
+each one through its [`context`](/reference/context). All of it is optional
+and additive: `spiVersion` stays `1`.
+
+```ts
+export const FIRST_SCREEN = 'first';
+
+export interface EngineScreen {
+  readonly id: string;
+  readonly title: string;
+  readonly location?: string;
+  readonly active: boolean;
+  readonly first: boolean;
+}
+
+export interface EngineScreens {
+  list(context: OperationContext): Promise<readonly EngineScreen[]>;
+  activate(id: string, context: OperationContext): Promise<void>;
+  close(id: string, context: OperationContext): Promise<void>;
+  open?(context: OperationContext): Promise<EngineScreen>;
+}
+```
+
+| Hook | Does |
+| --- | --- |
+| `list` | Returns the open screens in the order they opened. A session that has shown nothing yet has none. |
+| `activate(id)` | Makes a screen the active one, and brings it to the front where the platform has a front. |
+| `close(id)` | Closes a screen. The engine picks the next active one when it was active. |
+| `open` | Opens a blank screen, which becomes neither active nor first. Leave it out where only the app opens screens. |
+
+- An engine that declares `screens` honors `OperationContext.screen` on every
+  call that reads or acts on a screen, without making that screen active. A
+  call with no screen of its own, such as a restart or a state capture,
+  ignores it.
+- `FIRST_SCREEN` names the screen the app showed first since the last
+  launch, restart, or reset. A test's `screen` and `app` send it on every
+  call. Every `id` parameter takes it too.
+- An `id` is never reused within an attempt, and is never `FIRST_SCREEN`'s
+  value, `first`.
+- Once the first screen has closed it stays closed, until the session has no
+  open screen and a navigation, or `open` with none open, opens one. The
+  screen `open` returns is never the first.
+
+| Throws | When |
+| --- | --- |
+| `ACTION_FAILED` | A call names a screen that is not open. Never read another screen in its place. |
+| `ENGINE_FAILURE` | From the harness: `list` or `open` returned a screen whose `id` is `first`. |
+| `INVALID_CONFIG` | From `defineEngine`: `screens` without `observe`, or `members.screen` without `screens`. |
+
+#### Context and screen members
+
+`members` adds methods to the core `context` and to each `screen`, in place
+of a new fixture: `url` and `goto` on a browser's screens.
+`context.newScreen()` comes from [`screens.open`](#screens), not from a
+member.
+
+```ts title="src/index.ts"
+members: {
+  screen: (context) =>
+    context.fixture('screen', {
+      url: () => client.url(context.operation()),
+    }, { url: { kind: 'resource' } }),
+},
+```
+
+- Each factory declares its members through `context.fixture('context', ...)`
+  or `context.fixture('screen', ...)`, as a [fixture](#contributed-fixtures)
+  does.
+- `screen` runs once per screen, and `context.operation()` there names that
+  screen. It requires `screens`.
+- A member that has the name of a core one fails with `INVALID_CONFIG`.
+- Type them by adding `context` and `screen` to the fixtures type of
+  `defineEngine` and of the package's `test`.
+
+#### `sibling`
+
+`sibling()` returns a fresh handle of the same engine with the same options.
+A host on it shares no cookies, storage, or app data with this one, and both
+run at once. `context.create()` hosts the context it makes on one. Without
+`sibling`, `context.create()` fails with `UNSUPPORTED_CAPABILITY`. The
+handle may borrow what keeps the two apart, as the web engine's does: its
+sibling opens browser contexts on the first handle's browser.
+
+```ts title="src/index.ts"
+export function hyperdrive(options: HyperdriveOptions = {}) {
+  return defineEngine({
+    // ...
+    sibling: () => hyperdrive(options),
+  });
+}
+```
+
+It runs in the process that holds the handle, never over the
+[engine protocol](/reference/engine-protocol): pass it to `connectEngine`.
+A sibling of another engine name, version, or platform is `INVALID_CONFIG`.
+
 ### Errors
 
 An engine throws `EngineError` with one code of a closed set. The runner maps
@@ -2221,7 +2333,7 @@ return context.fixture('printer', printer, { print: { kind: 'resource' } });
 `NodeRef`, `SemanticNode`, `ViewportPoint`, `ViewportSize`,
 `ObservationPixels`, `LocatorAction`, `LocatorActionKind`, `PointerAction`,
 `PointerActionKind`, `ScrollDirection`, `ScrollEdge`, `Momentum`, `SelectOption`, `Key`,
-`KeyModifier`, `KeyName`, `ParsedKey`, `ENGINE_SPI_VERSION`,
+`KeyModifier`, `KeyName`, `ParsedKey`, `ENGINE_SPI_VERSION`, `FIRST_SCREEN`,
 `LOCATOR_ACTION_KINDS`, `KNOWN_LOCATOR_ACTION_KINDS`, `POINTER_ACTION_KINDS`, `KEY_MODIFIERS`,
 `KEY_NAMES`, `parseKey`, `ENGINE_ERROR_CODES`, `RETRYABLE_ENGINE_ERROR_CODES`,
 `Secret`, `isSecret`, `TextMatch`, `JsonValue`, `JsonValueRules`,

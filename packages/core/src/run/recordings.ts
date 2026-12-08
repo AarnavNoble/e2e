@@ -117,7 +117,7 @@ class SessionRecordings {
       const absolute = path.join(sink.dir, relative);
       mkdirSync(path.dirname(absolute), { recursive: true });
       renameSync(path.join(sink.dir, segment.path), absolute);
-      ids.push(sink.register('video', relative, { startedAt: segment.startedAt }));
+      ids.push(sink.register('video', relative, { startedAt: segment.startedAt, recording: true }));
       videos.push({ path: absolute, startedAt: segment.startedAt });
     }
     const [first, ...rest] = videos;

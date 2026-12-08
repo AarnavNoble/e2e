@@ -50,6 +50,8 @@ const EXAMPLES: Record<string, string> = {
   'docs/examples/nextjs/e2e.config.ts': 'docs/frameworks/nextjs.mdx',
   'docs/examples/quickstart/e2e.common.config.ts': 'docs/quickstart.mdx',
   'docs/examples/javascript/e2e.config.js': 'docs/reference/config.mdx',
+  'docs/examples/contexts/tests/popup.e2e.ts': 'docs/web.mdx',
+  'docs/examples/contexts/tests/two-users.e2e.ts': 'docs/authentication.mdx',
   'docs/examples/desktop/e2e.config.ts': 'docs/desktop.mdx',
   'docs/examples/desktop/tests/sign-in.e2e.ts': 'docs/desktop.mdx',
   'docs/examples/electron/e2e.config.ts': 'docs/electron.mdx',

@@ -219,7 +219,7 @@ export class AppProcess {
       // The window the launch ends on, which need not be the first registered: that one may be a splash or a blank page.
       this.directory = appDirectory({ reported, declared: appPath === undefined ? undefined : path.resolve(setup.projectRoot, appPath), firstDocument: first.url(), projectRoot: setup.projectRoot });
       // The window that loaded is the one read, not one still on its way.
-      this.windows.show(open().indexOf(first));
+      this.windows.startOn(this.windows.show(open().indexOf(first)));
     } catch (cause) {
       // Read before the engine's own quit, which ends the process too.
       const exited = app.process.ended;

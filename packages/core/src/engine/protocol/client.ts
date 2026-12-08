@@ -86,6 +86,10 @@ export interface ConnectEngineOptions {
    * their own.
    */
   readonly fixtures?: Engine['fixtures'];
+  /** What this process adds to `context` and each `screen`; see `Engine.members`. They run on the client, as fixtures do. */
+  readonly members?: Engine['members'];
+  /** A fresh handle of this engine for a second, isolated host; see `Engine.sibling`. Called on the client; a connection that names none cannot host a second context. */
+  readonly sibling?: Engine['sibling'];
   /** Checks the target's app at config load, on the client; see `Engine.validateApp`. */
   readonly validateApp?: Engine['validateApp'];
   /**
@@ -181,6 +185,8 @@ export function protocolEngine(engine: EngineHandle): EngineClientHandle {
         transport: loopbackTransport(engine),
         secrets: engine.secrets,
         fixtures: engine.fixtures,
+        members: engine.members,
+        sibling: engine.sibling,
         validateApp: engine.validateApp,
       }),
     );
@@ -251,6 +257,8 @@ class EngineClient {
         isolation: manifest.isolation,
         secrets: this.#options.secrets,
         fixtures: this.#options.fixtures,
+        members: this.#options.members,
+        sibling: this.#options.sibling,
         validateApp: this.#options.validateApp,
         prepare: runs ? (info: EnginePrepareInfo) => this.#prepare(info) : undefined,
         finish: runs ? (info: EngineFinishInfo) => this.#finish(info) : undefined,
@@ -637,6 +645,7 @@ function encodeOperation(link: Link, operation: OperationContext): WireOperation
     runId: operation.runId,
     attemptId: operation.attemptId,
     origin: operation.origin,
+    ...(operation.screen === undefined ? {} : { screen: operation.screen }),
   };
 }
 

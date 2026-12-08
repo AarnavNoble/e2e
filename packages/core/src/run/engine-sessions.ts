@@ -45,6 +45,13 @@ export interface EngineSessionsOptions {
   readonly events?: { onNotice?(message: string): void };
   /** Values of services started by the worker's entry point for the `services` fixture. Empty when omitted. */
   readonly services?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Takes what stops sharing an ended attempt's secrets, in place of running
+   * it at the attempt's end: a test that closed a session it opened can go on
+   * reading screens that show what the session knew, so its owner runs it
+   * when the test ends.
+   */
+  readonly holdSecrets?: ((release: () => void) => void) | undefined;
 }
 
 /**
@@ -339,7 +346,11 @@ export class EngineSessions {
       'CLEANUP_TIMEOUT',
       NEVER_ABORTS,
       (signal) => session.close(this.op(attemptId, this.config.cleanupTimeout, signal)),
-    ).finally(() => releaseSessionLedger(session));
+    ).finally(() => {
+      const release = (): void => releaseSessionLedger(session);
+      if (this.options.holdSecrets === undefined) release();
+      else this.options.holdSecrets(release);
+    });
   }
 
   /**

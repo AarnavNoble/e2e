@@ -13,7 +13,7 @@ import type { SecretLedger } from '../internal/redact.ts';
 import { withAbort } from '../internal/time.ts';
 import type { ArtifactStore, ArtifactStoreCallOptions, StoredArtifact } from '../types.ts';
 import type { ArtifactRegistration, ArtifactSink } from './fixtures.ts';
-import type { ArtifactRecord, SessionScreenshot } from './records.ts';
+import type { ArtifactRecord, SessionRecording, SessionScreenshot } from './records.ts';
 import { redactsDownloads } from './secrecy.ts';
 
 /**
@@ -93,6 +93,8 @@ export function createAttemptArtifacts(options: {
   ledger?: () => SecretLedger | undefined;
   /** Called when a screenshot artifact is registered on this sink, while its file is on disk. */
   onScreenshot?: (screenshot: SessionScreenshot) => void;
+  /** Called when a recording of `app.startRecording` is registered on this sink, while its file is on disk. */
+  onRecording?: (recording: SessionRecording) => void;
   /**
    * Report identity handed to the store with each artifact. `attemptId` is
    * the attempt the REPORT files the artifact under; a serial member's
@@ -130,6 +132,7 @@ export function createAttemptArtifacts(options: {
       };
       records.push(record);
       if (kind === 'screenshot') options.onScreenshot?.({ path: absolute, relativePath: canonical, ...(stepId === undefined ? {} : { stepId }) });
+      if (registration?.recording === true) options.onRecording?.({ path: absolute, relativePath: canonical, ...(stepId === undefined ? {} : { stepId }), ...(startedAt === undefined ? {} : { startedAt }) });
       const reportPath = path.posix.join(...options.segments, canonical);
       const ledger = kind === 'download' ? options.ledger?.() : undefined;
       pending.push(

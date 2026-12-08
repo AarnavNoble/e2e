@@ -1064,6 +1064,8 @@ await device.dismissKeyboard();
   control the tree leaves out, such as pressable text, can still be hit.
 - When it fails, the message names the alternatives: the app's own Done or
   close control, or pressing Enter on the field.
+- [`screen.keyboard.dismiss()`](/reference/screen#screen-keyboard-dismiss)
+  does the same.
 
 | Throws | When |
 | --- | --- |
@@ -1520,7 +1522,8 @@ export interface DeviceSelection {
 `PermissionState`, `DeviceClientConfig`, `DeviceConnection`, `DeviceDaemon`,
 `DeviceProvider`, `DeviceLease`, `DeviceReleaseContext`, `DeviceRequest`,
 `Device`, `DeviceSession`, `DeviceSessionClient`, `DeviceSelection`, `DeviceOrientation`, `BiometricSensor`, `ForegroundApp`,
-`FoldPose`, `InstallAppOptions`, `InstalledApp`, and `OpenAppOptions` are exported from
+`FoldPose`, `InstallAppOptions`, `InstalledApp`, `OpenAppOptions`, `MobileContext`,
+`MobileScreen`, and `MobileKeyboard` are exported from
 `@e2e-dev/mobile`. The runtime exports are `mobile`, and `test`, `describe`,
 `beforeEach`, `afterEach`, `beforeAll`, and `afterAll`, typed with the `device`
 fixture. A device keeps its state between tests, so `device`, `app`, and

@@ -70,7 +70,10 @@ test('signs in', async ({ app, screen }) => {
   `waitForDownload`, `onDialog`, `locator` (CSS), `keyboard`, `mouse`, and
   `waitForURL`. A window has `evaluate` (its page) and `reload`.
   `expect(electron)` asserts the active window's URL and title, and an
-  element's class.
+  element's class. Each window is also a screen of the test's `context`:
+  `screen` stays on the first window, `context.screens()` lists every
+  window, `context.waitForScreen()` returns one the app opens, and each has `url`, `locator`
+  (CSS), and `evaluate` (its page) for that window, active or not.
 - **Video.** The shown window's screencast, encoded to one `.webm` by ffmpeg,
   which the engine downloads on the first recording when the machine has none.
 - **Secrets.** Password fields report no value, and screenshots paint them

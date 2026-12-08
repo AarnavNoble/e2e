@@ -29,6 +29,17 @@ export type SelectOption =
 export const ENGINE_SPI_VERSION = 1;
 export type EngineSpiVersion = typeof ENGINE_SPI_VERSION;
 
+/**
+ * Names the first screen of a session wherever a screen id goes
+ * (`OperationContext.screen`, `EngineScreens`): the one the app showed first
+ * since the last launch, restart, or reset. A test's `screen` is pinned to
+ * it. Once it has closed it stays closed, and a call that names it fails,
+ * until the session has no open screen and opens one again. It shares the
+ * namespace of `EngineScreen.id` and is never one: no engine may give a
+ * screen this id.
+ */
+export const FIRST_SCREEN = 'first';
+
 /** What every engine call carries: budget, ids, and who is acting. */
 export interface OperationContext {
   /**
@@ -54,6 +65,15 @@ export interface OperationContext {
    * transition to end first.
    */
   readonly origin: 'test' | 'agent';
+  /**
+   * The screen the call reads or acts on: an id `EngineScreens.list` gave,
+   * or `FIRST_SCREEN`. Omitted, the call goes to the active screen. Only an
+   * engine that declares `screens` receives one. Naming a screen never makes
+   * it the active one. A screen that has closed is `ACTION_FAILED`, never a
+   * read of another screen in its place. A call with no screen of its own (a
+   * restart, a state capture) ignores it.
+   */
+  readonly screen?: string;
 }
 
 export type TextPattern =

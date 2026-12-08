@@ -766,6 +766,14 @@ describe('engine protocol', () => {
     expect(resolveConfig({ targets: [{ name: 'toy', engine }] }, { projectRoot: process.cwd(), env: {} as NodeJS.ProcessEnv }).targets[0]?.engine).toBe(served);
   });
 
+  it('keeps an in-process engine\'s sibling on its protocol client, and leaves a connection without one unable to make one', () => {
+    const made = defineEngine(toy());
+    const engine = defineEngine({ ...toy(), sibling: () => made });
+    expect(protocolEngine(engine).sibling?.()).toBe(made);
+    expect(protocolEngine(defineEngine(toy())).sibling).toBeUndefined();
+    expect(overLoopback(toy()).remote.sibling).toBeUndefined();
+  });
+
   it('rejects a malformed manifest at config load', () => {
     const transport = loopbackTransport(defineEngine(toy()));
     expect(() => connectEngine({ manifest: { name: 'x', version: '1', spiVersion: 1, platform: 'x', methods: ['engine/teleport' as never] }, transport })).toThrow(ConfigurationError);

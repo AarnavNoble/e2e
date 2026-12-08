@@ -168,6 +168,8 @@ describe('launch', () => {
     await launch(5000);
     expect(windows.open()).toHaveLength(2);
     expect(await windows.require().page.title()).toBe('Loaded');
+    // The window the launch ended on is the first one, the one a test's `screen` stays on, not the one registered first.
+    expect(windows.first()).toBe(windows.require());
   });
 
   it('quotes a last stderr line that has no newline', async () => {

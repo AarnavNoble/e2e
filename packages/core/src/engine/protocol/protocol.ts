@@ -61,6 +61,10 @@ export const METHODS = {
   'keyboard/type': operation('keyboard.type', ['text', 'options', 'operation']),
   'keyboard/press': operation('keyboard.press', ['key', 'operation']),
   'keyboard/dismiss': operation('keyboard.dismiss', ['operation']),
+  'screens/list': operation('screens.list', ['operation']),
+  'screens/activate': operation('screens.activate', ['id', 'operation']),
+  'screens/close': operation('screens.close', ['id', 'operation']),
+  'screens/open': operation('screens.open', ['operation']),
   'state/capture': operation('state.capture', ['operation']),
   'state/restore': operation('state.restore', ['state', 'operation']),
   'artifacts/screenshot': operation('artifacts.screenshot', ['label', 'operation', 'options'], 'screenshot'),
@@ -179,6 +183,7 @@ export interface WireOperation {
   readonly runId: string;
   readonly attemptId: string;
   readonly origin: 'test' | 'agent';
+  readonly screen?: string;
 }
 
 /** `EngineCleanupContext` on the wire. */

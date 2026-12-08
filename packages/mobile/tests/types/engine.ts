@@ -1,6 +1,6 @@
 /** Compile-time assertions for the handle `mobile()` returns: named by this package, accepted wherever an engine handle is. */
 import type { EngineHandle, ViewportSize as CoreViewportSize } from '@e2e-dev/core/engine';
-import { mobile, type Device, type MobileEngine, type MobileFixtures, type ViewportSize } from '../../src/index.ts';
+import { mobile, test, type Device, type MobileEngine, type MobileFixtures, type ViewportSize } from '../../src/index.ts';
 import type { Device as EntryDevice, MobileEngine as EntryMobileEngine, RemoteKey, ViewportSize as EntryViewportSize } from '../../src/engine-entry.ts';
 
 void (mobile({ platform: 'ios' }) satisfies MobileEngine);
@@ -59,3 +59,12 @@ void (true satisfies Exact<EntryDevice['unlock'], () => Promise<void>>);
 void (true satisfies Exact<MobileFixtures['device']['lock'], () => Promise<void>>);
 // @ts-expect-error lock takes no duration, unlike Appium's lock(seconds): wait between lock() and unlock().
 void device.lock(5);
+
+void (fixtures.context.screen satisfies MobileFixtures['screen']);
+// @ts-expect-error a mobile target hosts one context per test, so its context has no create().
+void fixtures.context.create({ name: 'second' });
+test('a mobile context has no create()', async ({ context }) => {
+  await context.close();
+  // @ts-expect-error the context a test gets is the engine's.
+  await context.create({ name: 'second' });
+});

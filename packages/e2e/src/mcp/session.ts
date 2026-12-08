@@ -551,7 +551,7 @@ export class SessionHost {
         fills: sessionFills(config),
         testRan: test === undefined ? undefined : testLocation(test.pair.test),
         hasAgent: config.agent.model !== undefined || config.agent.executor !== undefined,
-        locator: new LocatorEngine({
+        locator: LocatorEngine.create({
           session: attempt.session,
           budget: attempt.budget,
           runId: attempt.runId,
