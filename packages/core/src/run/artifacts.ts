@@ -437,14 +437,29 @@ export function resultSegment(result: { readonly id: string; readonly file: stri
   return [file, title, result.id.slice(0, RESULT_DIGEST_CHARS)].filter((part) => part !== '').join('-');
 }
 
+/**
+ * The media type of a registered artifact, from its extension alone. The
+ * comparison ignores case: the page names its own downloads, and a text
+ * export a page called `DUMP.TXT` is the text download the ledger must scan.
+ * A name that is only an extension, such as `.txt`, still counts as text.
+ */
 function mediaTypeFor(relativePath: string): string {
-  if (relativePath.endsWith('.png')) return 'image/png';
-  if (relativePath.endsWith('.zip')) return 'application/zip';
-  if (relativePath.endsWith('.webm')) return 'video/webm';
-  if (relativePath.endsWith('.mp4')) return 'video/mp4';
-  if (relativePath.endsWith('.txt')) return 'text/plain';
-  if (relativePath.endsWith('.csv')) return 'text/csv';
-  if (relativePath.endsWith('.json')) return 'application/json';
-  if (relativePath.endsWith('.html') || relativePath.endsWith('.htm')) return 'text/html';
+  const name = relativePath.toLowerCase();
+  for (const [extension, mediaType] of Object.entries(MEDIA_TYPES)) {
+    if (name.endsWith(extension)) return mediaType;
+  }
   return 'application/octet-stream';
 }
+
+/** Every extension the runner recognises, text-like ones included. */
+const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  '.png': 'image/png',
+  '.zip': 'application/zip',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
+  '.txt': 'text/plain',
+  '.csv': 'text/csv',
+  '.json': 'application/json',
+  '.html': 'text/html',
+  '.htm': 'text/html',
+};
