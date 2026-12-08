@@ -102,7 +102,7 @@ apenas a um servidor em que você confia, por um canal em que você confia:
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | O manifesto está malformado: um método desconhecido, um método listado duas vezes ou membros que `defineEngine` rejeita, como `keyboard/type` sem `keyboard/press`, `engine/perform` sem `actions` ou `engine/perform` sem `engine/observe`. |
+| `INVALID_CONFIG` | O manifesto está malformado: um método desconhecido, um método listado duas vezes ou membros que `defineEngine` rejeita, como um `platform` ausente, `keyboard/type` sem `keyboard/press`, `engine/perform` sem `actions` ou `engine/perform` sem `engine/observe`. |
 | `ENGINE_FAILURE` | O manifesto do servidor é diferente, ou a conexão fecha no meio de uma chamada. A mensagem traz os diagnósticos do transporte, como as últimas linhas de stderr do servidor. |
 
 ### `serveEngine`
@@ -322,6 +322,7 @@ export interface EngineManifest {
   readonly grantsAllPermissions?: boolean;
   readonly launchArgumentValues?: boolean;
   readonly fileApps?: boolean;
+  readonly fullPageScreenshots?: boolean;
   readonly isolation?: 'worker';
 }
 ```
@@ -356,7 +357,7 @@ Os parâmetros do método são os argumentos do membro por nome, com todo
 | `keyboard/dismiss` | `{ operation }` | `null` |
 | `state/capture` | `{ operation }` | `EngineState` |
 | `state/restore` | `{ state, operation }` | `null` |
-| `artifacts/screenshot` | `{ label?, operation }` | `{ path }` ou `{ data, mediaType }` |
+| `artifacts/screenshot` | `{ label?, operation, options? }` | `{ path }` ou `{ data, mediaType }` |
 | `artifacts/startVideo` | `{ operation }` | `null` |
 | `artifacts/stopVideo` | `{ operation }` | `VideoSegment[]` |
 | `session/open` | `{ url, operation }` | `null` |

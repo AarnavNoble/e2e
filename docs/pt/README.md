@@ -422,3 +422,7 @@ translation moves or goes with it in the same change.
 | tool pack | pacote de ferramentas |
 | end (an app, `closeApp`; no quit handlers run) | finalizar (`encerrar` stays for quit) |
 | variable group (Codemagic) | grupo de variáveis |
+| clip (a screenshot region) | recorte (recortar) |
+| fold (repeated `observe` lines) | agrupar (agrupamento) |
+| drop (drag and drop) | soltura (ponto de soltura) |
+| virtual desktop (Windows) | área de trabalho virtual |

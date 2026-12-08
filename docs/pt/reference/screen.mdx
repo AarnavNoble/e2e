@@ -193,6 +193,12 @@ getByPlaceholder(text: TextMatch, options?: TextMatchOptions): Locator;
 await screen.getByPlaceholder('Search memory...').fill('launch');
 ```
 
+<Note>
+Na engine web, uma `RegExp` testa o atributo `placeholder` bruto em vez do texto
+com espaços normalizados, e `{ exact: false }` ignora maiúsculas e minúsculas
+com as regras de `RegExp` Unicode (`iu`) em vez de `toLowerCase()`.
+</Note>
+
 #### `getByText`
 
 ```ts
@@ -540,7 +546,9 @@ scrollUntilVisible(
 
 ```ts
 await screen.scrollUntilVisible(screen.getByRole('button', 'Accept'));
-await screen.getByTestId('feed').scrollUntilVisible(row);
+
+const feed = screen.getByTestId('feed');
+await feed.scrollUntilVisible(feed.getByText('Design review'));
 ```
 
 | Opção | Tipo | Padrão |

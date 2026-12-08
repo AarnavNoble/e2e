@@ -70,7 +70,7 @@ converta antes um valor definido: uma string ali é `INVALID_CONFIG`.
 | --- | --- |
 | `INVALID_CONFIG` | As opções não são um objeto, ou nomeiam uma opção que `electron()` não aceita. |
 | `INVALID_CONFIG` | `executablePath` não é uma string não vazia. |
-| `INVALID_CONFIG` | `env` não é um objeto que associa nomes de variáveis a valores string, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`, com qualquer combinação de maiúsculas e minúsculas. |
+| `INVALID_CONFIG` | `env` não é um objeto que associa nomes de variáveis a valores string, tem um nome de variável vazio ou com `=`, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`, com qualquer combinação de maiúsculas e minúsculas. |
 | `INVALID_CONFIG` | `cwd` não é uma string não vazia ou, quando o worker inicia, indica um caminho que não é um diretório. |
 | `INVALID_CONFIG` | `testIdAttribute` não é um nome de atributo como `data-testid`. |
 | `INVALID_CONFIG` | `settle` não é um número inteiro não negativo de milissegundos nem `false`. |
@@ -224,8 +224,11 @@ aceitar essas flags.
 | `-ApplePersistenceIgnoreState YES` | Só no macOS, depois dos seus argumentos: o macOS não pergunta a um app que a engine encerrou à força, em um alerta modal, se ele deve reabrir as janelas. O macOS só lê essa configuração como dois argumentos, então o `process.argv` do app termina com os dois, `-ApplePersistenceIgnoreState` e depois `YES`, que não é uma flag. Um app que abre os argumentos que sobram como arquivos ou URLs precisa ignorar os dois. |
 
 `app.launchArguments` e `launch({ launchArguments })` não podem definir
-`--user-data-dir`, `--inspect`, `--inspect-brk`, `--remote-debugging-port` nem
-`--remote-debugging-pipe`: essas flags pertencem à engine.
+`--user-data-dir`, `--inspect`, `--inspect-brk`, `--inspect-brk-node`,
+`--inspect-port`, `--debug-port`, `--inspect-publish-uid`,
+`--remote-debugging-port` nem `--remote-debugging-pipe`, com `-` ou `--` (ou
+`/` no Windows) e com qualquer combinação de maiúsculas e minúsculas: essas
+flags pertencem à engine.
 
 #### Ambiente
 
@@ -255,7 +258,7 @@ Nenhuma das duas camadas pode definir `ELECTRON_RUN_AS_NODE` nem
 | `readStyle`, `viewportIntersection` | Declarados: valores CSS computados de um nó, e [`toBeInViewport`](/reference/expect#tobeinviewport). |
 | `validateApp` | Veja [O app em teste](#the-app-under-test). |
 | `session` | `back`, `restart`, `reset` e os verbos de aba do agente, que alternam entre janelas e fecham janelas. Sem `open`: `app.open()` é atendido com `restart`, uma nova inicialização. O agente não consegue fechar a única janela do app. |
-| `artifacts` | Capturas de tela, com os campos de senha pintados de preto, e vídeo como `video/video.webm`. Uma gravação que um teste inicia depois, na mesma tentativa, é `video/video-part<n>.webm`. |
+| `artifacts` | Capturas de tela da janela, ou, com `fullPage`, da página inteira, com os campos de senha pintados de preto, e vídeo como `video/video.webm`. Uma gravação que um teste inicia depois, na mesma tentativa, é `video/video-part<n>.webm`. |
 | `state` | Não declarado. `test.setup` e `session:` não estão disponíveis. |
 
 ### A fixture electron
@@ -366,7 +369,7 @@ await electron.launch({
 | `POLICY_DENIED` | Um segredo em qualquer parte das opções. |
 | `INVALID_ARGUMENT` | As opções não são um objeto, ou nomeiam uma opção além destas quatro. |
 | `INVALID_ARGUMENT` | `launchArguments` não é uma lista de strings, ou define uma flag que pertence à engine (veja [Argumentos de inicialização](#launch-arguments)). |
-| `INVALID_ARGUMENT` | `env` não é um objeto que associa nomes de variáveis a valores string, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`. |
+| `INVALID_ARGUMENT` | `env` não é um objeto que associa nomes de variáveis a valores string, tem um nome de variável vazio ou com `=`, ou define `ELECTRON_RUN_AS_NODE` ou `NODE_OPTIONS`, com qualquer combinação de maiúsculas e minúsculas. |
 | `INVALID_ARGUMENT` | `cwd` não é uma string não vazia, ou indica um caminho que não é um diretório. |
 
 Uma inicialização que falha lança o mesmo que `app.open()`; veja
@@ -615,7 +618,14 @@ await electron.keyboard.type('hello', { delay: 20 });
 - `press` aceita uma tecla com os modificadores dela. `down` segura uma tecla
   até `up` soltar essa tecla; cada um aceita uma tecla sem modificadores, e um
   modificador segurado vale para as teclas e os eventos de mouse que vêm
-  depois dele.
+  depois dele, inclusive em outras janelas. `up` envia o evento de soltar
+  a tecla para a janela ativa, e o fechamento ou a queda de todas as janelas
+  onde uma tecla foi pressionada solta essa tecla. Um único teclado atende todas as
+  janelas: pressionar uma tecla segurada solta essa tecla, em qualquer janela.
+  Soltar `ShiftLeft` mantém `Shift` segurado enquanto `ShiftRight` estiver
+  segurado, e soltar o `Shift` simples solta os dois. Um `Shift` segurado não
+  muda o caractere passado para `press` ou `type`: passe `'A'` ou `'!'`, e
+  não `'a'` ou `'1'`.
 - `type` digita texto simples tecla por tecla, com `delay` milissegundos
   entre elas (padrão `0`). `insertText` envia eventos de input e nenhum
   evento de tecla, como faz a confirmação de um método de entrada.
@@ -651,7 +661,13 @@ await electron.mouse.up();
 | `wheel(deltaX, deltaY)` | `Promise<void>` |
 
 - Os pontos são em pixels CSS do viewport. `down`, `up` e `wheel` agem onde
-  o ponteiro está.
+  o ponteiro está. Um botão segurado vale em todas as janelas até `up` enviar
+  o evento de soltar para a janela ativa, ou até todas as janelas onde o
+  botão foi pressionado fecharem ou caírem. Um `up` cuja janela fecha antes
+  do envio do evento solta o botão mesmo assim. Um único mouse atende todas
+  as janelas: um toque, um toque longo, um arrasto ou outra ação que clica
+  solta o botão que pressiona quando esse botão está segurado, em qualquer
+  janela.
 - `button` é `'left'`, `'right'` ou `'middle'`. Padrão: `'left'`.
 - [`ElectronMouse`](#types) traz a declaração.
 
@@ -746,7 +762,9 @@ await window.reload();
   do próprio app. O método segue as regras de
   [`electron.evaluate`](#evaluate): `fn` é enviada como texto, e `arg` e o
   resultado são JSON simples.
-- `reload()` resolve assim que o documento termina de carregar de novo.
+- `reload()` resolve assim que o documento termina de carregar de novo. Uma
+  proteção `beforeunload` que cancela o descarregamento não é contornada, e
+  `reload()` estoura o tempo limite com `ACTION_FAILED`.
 - `close()` fecha a janela passando por cima de qualquer proteção
   `beforeunload`, inclusive a última janela do app. Fechar uma janela que já
   fechou não faz nada.
@@ -776,7 +794,7 @@ Estes comportamentos valem em um alvo Electron e diferem dos de um alvo web.
 | Área de transferência | O app usa a área de transferência do seu sistema operacional, então o que um teste copia substitui o que você copiou. Defina `workers: 1` para testes de área de transferência. |
 | Tema e idioma | `prefers-color-scheme` segue `nativeTheme` e o sistema operacional. Os textos da UI do Chromium seguem o idioma do sistema operacional; adicione `--lang=en-US` a `app.launchArguments` para fixar o inglês. |
 | Toque longo | Segura por 800 ms por padrão, em vez dos 500 ms da web. |
-| Upload | `setInputFiles` anexa arquivos por caminho, resolvido a partir da raiz do projeto, ou direto da memória. Funciona em um `<input>` de arquivo e em um botão que abre um diálogo de escolha de arquivos, e `[]` limpa um campo. Um caminho que não indica nenhum arquivo é `INVALID_ARGUMENT`, assim como vários arquivos para um diálogo que aceita só um. |
+| Upload | `setInputFiles` anexa arquivos por caminho, resolvido a partir da raiz do projeto, ou direto da memória, onde um arquivo mantém o `name` e o `mimeType` que você passa. Um arquivo da memória não tem caminho em disco, então `webUtils.getPathForFile()` retorna uma string vazia para ele: use um caminho de arquivo quando o app Electron precisar de um arquivo em disco. Funciona em um `<input>` de arquivo e em um botão que abre um diálogo de escolha de arquivos, e `[]` limpa um campo. Um campo com `webkitdirectory` recebe um diretório, sozinho, e fica com os arquivos dentro dele. Um caminho que não indica nenhum arquivo, um diretório para qualquer outro campo ou ao lado de outros caminhos, arquivos para um campo com `webkitdirectory`, ou um caminho que o sistema de arquivos não consegue consultar (um nome longo demais, um loop de links) é `INVALID_ARGUMENT`, assim como vários arquivos para um diálogo que aceita só um. |
 | Renderers que caíram | Uma janela cujo renderer caiu faz as leituras falharem com `APP_NOT_OPEN` até você recarregar essa janela com `electron.evaluate()` ou reiniciar o app. |
 | Vídeo | A gravação acompanha a janela ativa, inclusive depois de `app.restart()`, e é salva como um único `.webm`. A codificação precisa do ffmpeg com VP9: o que `E2E_FFMPEG_PATH` indica; senão, o que a engine baixou antes e guarda no cache do e2e; senão, o que estiver no seu `PATH`; senão, um que a engine baixa na primeira gravação. Se o download falhar, a gravação falha com `ELECTRON_INSTALL_FAILED`. Em uma plataforma sem build para baixar, a gravação falha com `UNSUPPORTED_CAPABILITY` até você definir `E2E_FFMPEG_PATH`. |
 | Modo headless | O Electron sempre abre janelas, a menos que o seu app as esconda, e `--headed` não tem efeito. Na CI no Linux, rode com `xvfb-run`. |
@@ -797,7 +815,8 @@ Estes comportamentos valem em um alvo Electron e diferem dos de um alvo web.
   [Ambiente](#environment). Passe o que o seu app precisar com
   [`env`](#env).
 - **Campos de senha:** os valores de senha não podem ser lidos e aparecem
-  pintados de preto nas capturas de tela. Se um campo de senha fica dentro de
+  pintados de preto nas capturas de tela, inclusive abaixo da borda da janela
+  em uma captura `fullPage`. Se um campo de senha fica dentro de
   um shadow root fechado, onde as máscaras não chegam, as capturas de tela
   dessa janela são retidas com `POLICY_DENIED`.
 - **Fronteira de arquivos locais:** se uma janela navega para um caminho

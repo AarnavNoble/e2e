@@ -689,9 +689,40 @@ const conditions = browser.locator(
 - `locator` não atravessa um shadow root fechado, no qual as consultas de
   `screen` entram. Veja [Shadow DOM](#shadow-dom).
 
+Passe `within` para rodar o seletor dentro de outro localizador, como faz o
+`within.locator(selector)` do Playwright. Disponível a partir do `e2e` 0.27.0
+e do `@e2e-dev/web` 0.17.3:
+
+```ts
+const row = screen.getByRole('row', { name: /Ada Lovelace/ });
+await expect(browser.locator('td.price', { within: row })).toHaveText('$12');
+```
+
+- O seletor roda a partir de cada elemento que `within` encontra. O
+  localizador corresponde a todo elemento que o seletor alcança a partir de qualquer
+  um deles, cada um uma vez, na ordem do Playwright: as correspondências sob a
+  primeira correspondência de `within` e depois as novas sob a próxima. Com
+  correspondências de `within` aninhadas, essa nem sempre é a ordem do
+  documento.
+- Uma posição no seletor se aplica a essas correspondências combinadas, não a
+  cada correspondência de `within`:
+  `browser.locator('.price >> nth=0', { within: rows })` é o primeiro preço de
+  todas as linhas, um único elemento, como no Playwright.
+- Um `//` inicial, `:scope` e `xpath=..` começam nesse elemento, como no
+  Playwright.
+- `within` é qualquer localizador de `screen` ou `browser`, filtrado ou não.
+  Um localizador de `frameLocator` mantém o frame dele, então o resultado fica
+  dentro desse frame.
+- Sob um `within` dentro de um shadow root fechado, um combinador `:scope`
+  (`:scope > li`) no filho direto da raiz não corresponde a nada. Use `li` ou
+  `xpath=./li` ali.
+
 | Lança | Quando |
 | --- | --- |
 | `INVALID_LOCATOR` | Um seletor vazio, ou uma captura `*` antes da última parte (`*css=article >> text=Hello`). |
+| `INVALID_LOCATOR` | `within` não é um localizador do e2e vindo do `screen` ou do `browser` deste teste, ou as opções têm outra chave. |
+| `INVALID_LOCATOR` | O segundo argumento não é um objeto de opções, como em `selectors.map(browser.locator)`, que passa o índice. |
+| `UNSUPPORTED_CAPABILITY` | `within` é uma consulta `getByDisplayValue`, quando o localizador é resolvido. |
 
 #### `frameLocator`
 
@@ -703,9 +734,10 @@ await payment.getByLabel('Card number').fill('4242424242424242');
 ```
 
 Retorna um `FrameScreen`, um `Screen` cujas consultas respondem de dentro do
-frame. Em um frame, `locator` recebe um seletor CSS ou XPath, e
-`frameLocator` entra em um frame aninhado. Use o `locator` do frame só quando
-o controle não tem nome acessível, rótulo, placeholder nem test id.
+frame. Em um frame, `locator` recebe um seletor CSS ou XPath e nenhuma
+opção, e `frameLocator` entra em um frame aninhado. Para restringir um seletor
+a um localizador no frame, passe esse localizador para `browser.locator` como
+`within`. Use o `locator` do frame só quando o controle não tem nome acessível, rótulo, placeholder nem test id.
 
 ```ts
 const editor = browser.frameLocator('#result');
@@ -737,6 +769,7 @@ Os erros são os mesmos na página e dentro de um frame:
 | Lança | Quando |
 | --- | --- |
 | `INVALID_LOCATOR` | Um seletor vazio, aqui ou no `locator` do frame. |
+| `INVALID_LOCATOR` | O `locator` do frame recebe um segundo argumento. |
 | `LOCATOR_NOT_FOUND` | Nenhum frame corresponde. |
 | `LOCATOR_AMBIGUOUS` | Vários frames correspondem. |
 
@@ -1207,6 +1240,7 @@ const popup = await browser.waitForPopup(() =>
 );
 const code = await screen.getByText(/^TAB-/).textContent();
 await popup.close(); // the opener is active again
+if (code === null) throw new Error('Verification code not found in the popup');
 await screen.getByRole('textbox', 'Verification code').fill(code);
 ```
 
@@ -1907,7 +1941,7 @@ export interface Browser extends Expectable<BrowserExpectation> {
   url(): Promise<string>;
   title(): Promise<string>;
   waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
-  locator(selector: string): Locator;
+  locator(selector: string, options?: { within?: Locator }): Locator;
   frameLocator(selector: string): FrameScreen;
   evaluate<T extends JsonValue>(fn: string | (() => T | Promise<T>)): Promise<T>;
   evaluate<T extends JsonValue, Arg extends JsonValue>(

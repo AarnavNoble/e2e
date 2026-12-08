@@ -96,6 +96,7 @@ Estas chamadas falham com `POLICY_DENIED`.
 | Uma senha em um campo que não é de senha | A finalidade precisa corresponder. Um segredo genérico preenche qualquer campo editável. O código de `run_code` não está sujeito a essa regra. |
 | Uma ferramenta do projeto que faz alterações e pede uma observação | Observe em uma chamada separada. |
 | `vision: 'only'` quando os pixels são retidos | Não há nada a que recorrer. |
+| O schema de entrada de uma ferramenta, ou um schema de `agent.extract`, aninhado fundo demais para mascarar as descrições dele | Não dá para mostrar que um valor de segredo nele está mascarado, então nada é enviado. |
 | `browser.setCookies` com uma URL de cookie que não é `http:` nem `https:` | Só uma origem web guarda cookies. |
 | `toHaveScreenshot()` quando a engine não consegue provar que todo campo seguro está mascarado | A captura de tela não é mantida. |
 | Um `upload` do agente, de um executor ou do MCP de um arquivo fora da raiz do projeto, de um arquivo oculto ou de um arquivo sob um diretório oculto | Só os arquivos do projeto, e os arquivos de exemplo que o e2e traz (`sample:photo.png` e os demais), podem sair do computador por um formulário. |
@@ -245,7 +246,14 @@ export default {
 
 O runner substitui todo valor de segredo registrado por `<secret:name>`:
 
-- na entrada do modelo, incluindo resultados de ferramentas do projeto, campos de texto estruturados e mensagens de erro de ferramentas ou da engine,
+- na entrada do modelo, incluindo resultados de ferramentas do projeto, campos
+  de texto estruturados, mensagens de erro de ferramentas ou da engine, e a
+  descrição de uma ferramenta com os textos `description`, `title` e
+  `$comment` do schema de entrada dela (na lista de ferramentas do
+  [executor ACP](/subscriptions#use-your-coding-agent), só a descrição da
+  própria ferramenta), e os mesmos três textos em um schema de
+  `agent.extract`, como o modelo e o `answer` de um executor personalizado o
+  leem,
 - nos relatórios e nas páginas de trace, incluindo os motivos para pular testes e os resultados de ferramentas do trace de IA,
 - nos downloads de texto,
 - no que o seu código imprime durante `e2e run`: testes, o código de nível
@@ -261,7 +269,7 @@ instrução de `agent.act` ou `agent.assert`, as strings nos parâmetros de
 
 | Regra | Detalhe |
 | --- | --- |
-| Formas que correspondem | Como escrito, com escape de JSON, com escape de HTML e codificado em porcentagem, em qualquer combinação de maiúsculas e minúsculas (então o `text-transform` do CSS não esconde o valor), e com os espaços em branco colapsados. |
+| Formas que correspondem | Como escrito, com escape de JSON, com escape de HTML, codificado em porcentagem e como `console.log` imprime uma string dentro de um valor (incluindo uma string longa de várias linhas continuada em várias linhas), em qualquer combinação de maiúsculas e minúsculas (então o `text-transform` do CSS não esconde o valor), e com os espaços em branco colapsados. |
 | Texto cortado | Um texto cortado em um limite de tamanho é mascarado quando termina com pelo menos os 8 primeiros caracteres de um valor, ou com a metade de um valor de menos de 16 caracteres, como escrito ou com os espaços em branco colapsados. |
 | Tela observada | Toda string (nomes, texto, valores, test ids, atributos, seletores, caminhos de frame) é ocultada uma vez, antes que o modelo, a árvore de um executor, um descritor do cache de replay ou uma âncora final a leia. |
 | Títulos | Ocultados quando o runner coleta o arquivo de teste. O id do teste, `--grep`, os reporters e os nomes de arquivo de artefatos e de páginas de falha veem `<secret:name>`. Dois títulos que diferem apenas pelo valor de um segredo são um caminho de título duplicado. |
@@ -359,7 +367,30 @@ A ocultação compara strings. Passam sem ocultação:
 - em um briefing de `e2e explore --changed-since`, uma sequência de menos de
   8 caracteres de um valor, como uma última linha curta de uma chave de várias
   linhas que o git imprime em uma linha própria,
-- `command.log`: o runner captura a saída do seu app como foi escrita.
+- `command.log`: o runner captura a saída do seu app como foi escrita,
+- a definição de uma [ferramenta do projeto](/tools) fora das descrições: o
+  nome, os nomes de campos do schema de entrada, valores permitidos e valores
+  padrão, limites, expressões regulares, exemplos e chaves que o JSON Schema não define, os
+  exemplos de entrada, as opções de provedor, e o id e os argumentos de uma
+  ferramenta definida pelo provedor. O modelo os repete para chamar a
+  ferramenta, ou o provedor os lê, então mascará-los mudaria a ferramenta. O
+  [executor ACP](/subscriptions#use-your-coding-agent) monta a lista de
+  ferramentas ele mesmo: ele mascara a descrição própria de cada ferramenta
+  com os valores conhecidos quando o agente de código dele lê a lista, e não
+  as descrições dos campos,
+- uma descrição que não é uma string de texto, e uma dentro de uma parte do
+  schema de entrada de uma ferramenta que não é um dado simples: uma
+  instância de classe, um proxy, ou um objeto ou lista com um método `toJSON`
+  próprio ou com uma propriedade atrás de um getter ou setter. O e2e não roda
+  nenhum código de um schema e passa essa parte, com tudo dentro dela, ao
+  provedor sem alterações. Uma instância de uma classe que estende `null` e
+  não tem getter, setter nem `toJSON` é lida como dado simples.
+
+Um schema aninhado mais fundo do que a máscara consegue percorrer não é
+enviado: o passo falha com `POLICY_DENIED` antes da requisição, indicando a
+ferramenta, para um schema de entrada, ou o schema de resposta, para um
+schema de `agent.extract`. Essa profundidade depende da máquina e do
+processo.
 
 ### Downloads
 

@@ -287,15 +287,20 @@ export default {
   <Tab title="Codex">
 Instale o pacote e o adaptador do Codex e depois faça login com
 `codex login`, ou defina `OPENAI_API_KEY` ou `CODEX_API_KEY`. Quando o Codex
-não tem login, `codex()` faz o login dele com essa chave, e o Codex salva a
-chave como o login dele (em `CODEX_HOME/auth.json` com o armazenamento
-padrão) até você rodar `codex logout`. Quando `APP_SERVER_LOGS` está
-definida, `codex()` pula o login com chave de API para que o log do
-adaptador não escreva credenciais em texto puro (um login salvo continua
-funcionando). Passe `env: { OPENAI_API_KEY: '' }` para esconder do
-Codex uma chave que o seu app usa, e inicie a primeira sessão em um
-`CODEX_HOME` novo sem outras sessões ao mesmo tempo, para que o Codex
-inicialize o próprio estado local sem problemas.
+não tem login, `codex()` pode fazer o login dele com essa chave. O Codex
+mantém a chave como o login dele até você rodar `codex logout`. O
+armazenamento padrão salva a chave em `CODEX_HOME/auth.json`. Veja a
+[referência do ambiente](/reference/environment#model) para a precedência
+das chaves e as regras de login.
+
+Se `APP_SERVER_LOGS` tiver um valor não vazio, use um login salvo. `codex()`
+pula o login com chave de API porque o adaptador registraria as credenciais
+em texto puro no log.
+
+Para manter as duas chaves do ambiente fora do Codex, passe
+`env: { CODEX_API_KEY: '', OPENAI_API_KEY: '' }`. Isso mantém qualquer login
+salvo. Em um `CODEX_HOME` novo, rode a primeira sessão sozinha para que o
+Codex configure o próprio estado local sem problemas.
 
 <CodeGroup>
 ```bash npm
@@ -335,31 +340,27 @@ export default {
 
 ### O que o agente pode usar
 
-Como as ações feitas com as ferramentas próprias de um agente de código
-(shell, sistema de arquivos, busca na web) não são gravadas e não podem ser
-reproduzidas com segurança, o e2e restringe o agente estritamente às
-ferramentas de passo:
+O agente recebe só as ferramentas de passo. Uma ação feita com as
+ferramentas próprias dele (como comandos de shell ou buscas na web) não é
+gravada e não pode ser reproduzida.
 
-- As sessões abrem em um diretório temporário vazio, sem acesso ao sistema
-  de arquivos nem ao terminal.
-- Só os pedidos de permissão de ferramentas de passo são aprovados; todos os
-  outros são rejeitados.
-- Se o agente chamar mesmo assim uma das próprias ferramentas, o e2e faz o
-  passo falhar na hora e fecha a sessão, para que os passos seguintes
-  comecem do zero.
-
-Os dois presets também desativam, nessas sessões, as ferramentas próprias do
-agente, os servidores MCP do usuário e o acesso ao shell e à web.
+- Os dois presets desativam as ferramentas próprias do agente, os servidores
+  MCP do usuário, os comandos de shell e a busca na web. As sessões começam
+  em um diretório temporário vazio, e o cliente ACP do e2e não dá acesso ao
+  sistema de arquivos nem ao terminal.
+- O e2e aprova os pedidos de permissão de ferramentas de passo e rejeita
+  todos os outros.
+- Se o agente rodar mesmo assim uma das próprias ferramentas, o e2e faz o
+  passo falhar e fecha a sessão, para que os passos seguintes comecem do
+  zero.
 
 <Accordion title="Detalhes do isolamento por preset">
-- **Claude Code:** nenhuma ferramenta embutida, nenhuma configuração de
-  usuário, de projeto ou local, nenhum servidor MCP além das ferramentas de
-  passo, nenhuma sessão salva e nenhum desvio dos pedidos de permissão.
-- **Codex:** modo somente leitura, sem shell, busca na web, apps, plugins,
-  navegador, computer use ou snapshots do shell (que copiariam as chaves do
-  ambiente para o disco), e todos os servidores MCP do usuário no Codex
-  desativados nessas sessões. Se o Codex iniciar um subagente, o e2e faz o
-  passo falhar como com qualquer outra ferramenta não autorizada.
+- **Claude Code:** nenhuma configuração de usuário, de projeto ou local,
+  nenhuma sessão salva e nenhum desvio dos pedidos de permissão.
+- **Codex:** modo somente leitura, sem apps, plugins, navegador, computer use
+  ou snapshots do shell (que copiariam as chaves do ambiente para o disco).
+  Se o Codex iniciar um subagente, o e2e faz o passo falhar como com
+  qualquer outra ferramenta não autorizada.
 </Accordion>
 
 ### Segredos

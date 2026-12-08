@@ -287,7 +287,9 @@ aberto pelo último passo.
 
 `setInputFiles` anexa arquivos por caminho, relativo à raiz do projeto, ou
 direto da memória. Chame o método em um `<input>` de arquivo ou em um botão
-que abre um diálogo de escolha de arquivos, e passe `[]` para limpar um campo:
+que abre um diálogo de escolha de arquivos, e passe `[]` para limpar um campo.
+Um campo com `webkitdirectory` recebe um diretório, nunca arquivos, e fica com
+os arquivos dentro dele:
 
 ```ts
 await screen.getByTestId('attachment').setInputFiles('fixtures/report.csv');
@@ -298,6 +300,7 @@ await screen.getByTestId('attachment').setInputFiles({
   buffer: Buffer.from('written in the test'),
 });
 await screen.getByTestId('attachment').setInputFiles([]);
+await screen.getByTestId('folder').setInputFiles('fixtures/photos');
 ```
 
 ## Downloads
@@ -425,6 +428,9 @@ autenticação para `electron.evaluate()`. Veja
 - **Aceleradores de menu:** os eventos de teclado vão direto para a página,
   então os atalhos de menu e `before-input-event` não recebem esses eventos.
   Acione itens de menu com `electron.evaluate()`.
+- **Páginas muito longas:** uma captura de tela `fullPage` com mais de 16.384
+  pixels de imagem em um dos lados é recusada, porque o Chromium repete o topo
+  da página além desse tamanho. Em vez disso, capture um `clip` da página.
 
 ### Ainda não suportado
 

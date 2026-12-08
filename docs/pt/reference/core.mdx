@@ -264,6 +264,10 @@ const step = await agent.act('Add the item to the cart', { cacheKey: 'add-to-car
 | `model`, `judge`, `context` e as demais | uma [entrada de `agents`](/reference/config#agents) | - |
 | [`cache`](#cache) | `AgentCacheOptions` | sem cache |
 
+O tipo das opções é `CreateAgentOptions`. As `tools` dele aceitam somente
+valores de `defineTool`, já que um programa não inicia serviços e factories de
+ferramentas só funcionam na configuração.
+
 <a id="cache" />
 
 ##### `cache`
