@@ -123,9 +123,10 @@ jobs:
       # fork's pull request), every test runs.
       - name: Testbed, the tests the change can affect
         if: ${{ github.event_name == 'pull_request' && matrix.part == 1 }}
-        run: pnpm --filter @e2e-dev/testbed test --changed-since origin/${{ github.base_ref }} --exclude-tag playwright
         env:
+          BASE_REF: ${{ github.base_ref }}
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+        run: pnpm --filter @e2e-dev/testbed test --changed-since "origin/$BASE_REF" --exclude-tag playwright
       # The tests ported from Playwright pin the web engine's behavior, so a
       # pull request runs all of them, not only the ones Jev picks.
       - name: Testbed, Playwright tests
