@@ -63,7 +63,7 @@ export async function captureObservation(
         pixelCapture,
       ]);
       snapshot = {
-        location: page.url(),
+        location: captured.location,
         root: captured.tree,
         viewport: { width: viewport.width, height: viewport.height },
         ...(captured.truncated ? { truncated: true } : {}),

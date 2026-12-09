@@ -161,6 +161,11 @@ interface TreeReadOptions {
   readonly mode: Extract<SemanticMode, { kind: 'tree' }>;
 }
 
+/** One walked document and its `location.href`, taken in the same call as the walk. */
+interface DocumentObservation extends HandleObservation {
+  href: string;
+}
+
 /**
  * Walks a whole document from its root element in one in-page call. Built
  * from the reader's source, so the caller
@@ -169,5 +174,5 @@ interface TreeReadOptions {
  */
 export const readDocumentSemanticsFunction = new Function(
   'options',
-  `return (${readSemanticsFunction.toString()})(document.documentElement, options);`,
-) as (options: TreeReadOptions) => HandleObservation;
+  `return { ...(${readSemanticsFunction.toString()})(document.documentElement, options), href: location.href };`,
+) as (options: TreeReadOptions) => DocumentObservation;

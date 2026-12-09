@@ -938,7 +938,11 @@ export interface Engine {
    * every file navigation against that disk, so an engine whose surface
    * may read another one must not declare this, or must refuse such a
    * target in `validateApp` (`EngineAppCheckInfo.fileApp`). Without it the
-   * harness refuses a file `app.url` at config load.
+   * harness refuses a file `app.url` at config load. The harness checks
+   * only `EngineSnapshot.location`, so `observe` must report the location of
+   * the top-level document it read, and leave out a child document unless
+   * both the document read and the browser's URL for it after the read are
+   * the app's. A URL taken before the read decides nothing.
    */
   readonly fileApps?: boolean;
   /**
