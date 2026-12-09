@@ -6,7 +6,7 @@
  */
 
 import { existsSync } from 'node:fs';
-import { dirname, isAbsolute, normalize, resolve as resolvePath, sep } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import { Argument, Command, CommanderError, Help, InvalidArgumentError, Option } from 'commander';
 import picocolors from 'picocolors';
 import { detectPackageManager, execCommand, runScriptCommand } from '../internal/package-manager.ts';
@@ -192,21 +192,6 @@ function parseRecordingMode(flag: '--trace' | '--video'): (value: string) => Rec
     }
     return value;
   };
-}
-
-/**
- * The removed `--artifacts <dir>`, kept hidden so a script that still passes
- * it fails with the new spelling: the directory's parent held the report
- * beside it, and is what `--output` names now. A parent the output could not
- * be (the working directory, above it, or an absolute path this parser
- * cannot place in the project) is not suggested; `.e2e` is.
- */
-function removedArtifactsFlag(value: string): never {
-  const parent = normalize(dirname(value));
-  const suggestable = parent !== '.' && parent !== '..' && !parent.startsWith(`..${sep}`) && !isAbsolute(parent);
-  throw new InvalidArgumentError(
-    `--artifacts was removed: write --output ${suggestable ? parent : '.e2e'} instead. The report and the artifacts/ directory go under the output directory, which must be a directory inside the project, not its root (--artifacts out/artifacts is --output out)`,
-  );
 }
 
 /** The mode `--trace [mode]` or `--video [mode]` parsed to: `on` for the bare flag, undefined when it was not given. */
@@ -641,8 +626,8 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
     .option('--config <path>', 'config file (default: the nearest e2e.config.ts, .mts, .js, or .mjs)')
     .option('--target <name>', 'target every session opens on (default: the only target, or the one open_session names)')
     .option('--headed', 'show the UI in sessions whose open_session does not set headed, when the engine supports it')
-    // Sessions were headed by default before 0.18 and took --headless; a client config that still passes it
-    // asks for the default now, and a refused flag would surface as nothing but a failed connection.
+    // Sessions were headed by default before 0.18 and took --headless. A refused flag would surface in the
+    // MCP client as nothing but a failed connection, so it stays a warned no-op until the removal window.
     .addOption(new Option('--headless').hideHelp())
     .option(
       '--max-sessions <n>',
@@ -658,7 +643,10 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
         docsLine('/reference/mcp'),
       ].join('\n'),
     )
-    .action(async (options: { config?: string; target?: string; headed?: boolean; maxSessions?: number }) => {
+    .action(async ({ headless, ...options }: { config?: string; target?: string; headed?: boolean; headless?: boolean; maxSessions?: number }) => {
+      if (headless === true) {
+        process.stderr.write('e2e mcp: --headless is deprecated and does nothing, sessions are headless by default. Remove it; it goes away no earlier than April 1, 2027.\n');
+      }
       const { mcp } = await import('../mcp-command.ts');
       process.exitCode = await mcp(version, options, telemetry);
     });
@@ -705,7 +693,6 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
     .option('--output <dir>', 'results directory: report, artifacts, sessions (default: output in the config, else .e2e)')
     .option('--cache-dir <dir>', CACHE_DIR_DESCRIPTION)
     .option('--timings <file>', 'the timings history file a run updates when it ends, and with more than one worker starts files longest first by (default: <output>/timings.json)')
-    .addOption(new Option('--artifacts <dir>').hideHelp().argParser(removedArtifactsFlag))
     .option('--debug', 'print phase timings and the agent step table to stderr')
     .option('--ai-trace', 'record every model call to <output>/ai-trace.json (unbox-ai)')
     .option('--trace [mode]', `which attempts keep a trace page (<output>/results/<test>/trace.md): ${RECORDING_MODES.join(', ')} (bare: on), over the config and every target`, parseRecordingMode('--trace'))
@@ -924,7 +911,6 @@ function createProgram(version: string, telemetry: Telemetry, updateCheck: Updat
     .optionsGroup('Output:')
     .option('--reporter <ids>', `comma-separated reporters: ${BUILTIN_REPORTERS.join(', ')}`, parseReporters)
     .option('--output <dir>', 'results directory: report, artifacts, sessions (default: output in the config, else .e2e)')
-    .addOption(new Option('--artifacts <dir>').hideHelp().argParser(removedArtifactsFlag))
     .option('--debug', 'print phase timings and the agent step table to stderr')
     .option('--ai-trace', 'record every model call to <output>/ai-trace.json (unbox-ai)')
     .option('--trace [mode]', 'keep a trace page of the exploration (bare: on); one attempt, so retry modes keep none', parseRecordingMode('--trace'))

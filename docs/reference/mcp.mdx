@@ -64,6 +64,9 @@ The target a session opens on when `open_session` names none.
 Shows the browser or simulator, when the engine supports it, in every
 session whose `open_session` does not set `headed`.
 
+`--headless` is deprecated: it does nothing, since sessions are headless by
+default, and prints a warning. It is removed no earlier than April 1, 2027.
+
 #### `--max-sessions`
 
 How many sessions may be open at once, 1 through 16. On

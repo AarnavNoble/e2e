@@ -536,19 +536,6 @@ describe('e2e run argument parsing', () => {
     expect(written(stderrSpy)).toContain('write --trace=<mode>, or put test files before --trace');
   });
 
-  it('refuses the removed --artifacts, mapping it to --output of its parent', async () => {
-    for (const command of ['run', 'explore']) {
-      runMock.mockClear();
-      process.exitCode = undefined;
-      stderrSpy.mockClear();
-      await invoke(command, '--artifacts', 'out/artifacts');
-      expect(runMock).not.toHaveBeenCalled();
-      expect(process.exitCode).toBe(2);
-      expect(written(stderrSpy)).toContain('--artifacts was removed: write --output out instead');
-      expect(written(stderrSpy)).toContain('must be a directory inside the project, not its root');
-    }
-  });
-
   it('propagates the run outcome exit code', async () => {
     runMock.mockResolvedValue({ exitCode: 3, report: sampleReport() });
     await invoke('run');
