@@ -318,7 +318,7 @@ export class EngineSessions {
       );
     }
     const ledger = sessionLedger(session, this.config.allSecrets);
-    const plaintext = await resolveSecretValue(secret, this.config.allSecrets, ledger);
+    const plaintext = await resolveSecretValue(secret, this.config, ledger);
     registerDerivedSecrets(secret.name, (await options?.derived?.(plaintext)) ?? [], ledger);
     return plaintext;
   }

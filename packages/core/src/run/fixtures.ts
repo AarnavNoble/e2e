@@ -198,7 +198,7 @@ export function createScreenContext(wiring: ScreenWiring): ScreenContext {
 export function createFixtures(environment: AttemptEnvironment): AttemptFixtures {
   const ledger = sessionLedger(environment.session, environment.config.allSecrets);
   const secrets: SecretResolver = {
-    resolve: (secret) => resolveSecretValue(secret, environment.config.allSecrets, ledger),
+    resolve: (secret) => resolveSecretValue(secret, environment.config, ledger),
   };
 
   const screenContext = createScreenContext({
@@ -603,7 +603,7 @@ export function createEngineFixtures(environment: EngineFixtureEnvironment): Rea
     attemptId: environment.attemptId,
     config,
     steps: environment.steps,
-    secrets: { resolve: (secret) => resolveSecretValue(secret, config.allSecrets, ledger) },
+    secrets: { resolve: (secret) => resolveSecretValue(secret, config, ledger) },
     artifacts: environment.artifacts,
     redaction: ledger,
     appOrigin: target.app.base?.origin,

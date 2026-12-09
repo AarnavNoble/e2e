@@ -73,6 +73,7 @@ import { above, clipTo, dragToEdge, EDGE_DIRECTION, regionSignature } from './sc
 import { mobileDoctor } from './doctor.ts';
 import { deviceLabel, deviceSelection, pinnedApp, type DeviceSelection, type SlotBinding } from './bindings.ts';
 import { assertAppId } from './links.ts';
+import { previousLocale, requireLocale } from './locale.ts';
 import { bootRequest, DevicePool } from './pool.ts';
 import { recordLease, travelledLease, type DeviceLease, type RecordingDeviceProvider } from './provider.ts';
 import {
@@ -537,6 +538,15 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   /** How this worker's device records through its provider: set in init when the pool's provider records and the slot rides one of its leases. */
   private leaseRecorder: LeaseRecorder | undefined;
   /**
+   * The device locale to put back when the attempt ends, from the first
+   * `device.setLocale` that changed it: what agent-device reported the
+   * device held before, `null` for none. Kept until a restore succeeds, so
+   * a failed one is tried again before the next attempt starts.
+   */
+  private localeToRestore: { readonly locale: string | null } | undefined;
+  /** `settings locale` changes still pending, including one its caller abandoned past its budget. */
+  private readonly localeChanges = new Set<Promise<unknown>>();
+  /**
    * SDK requests still pending, including uncancelled commands abandoned
    * by their caller. Cancelled press promises can settle before native
    * work ends; agent-device owns its bounded drain and device-request ordering.
@@ -710,6 +720,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       throw invalidState('an attempt is already running on this agent-device engine');
     }
     await this.settleInflight(context.signal);
+    // A restore the last attempt's end could not make is made before this
+    // attempt runs: a failure here fails the launch, not a test that never
+    // asked for another locale.
+    await this.restoreLocale(context.signal);
     const recording = this.recording;
     if (recording?.kind === 'screen') {
       await this.command('reset video recording', (client) => client.sessions.close(), context.signal);
@@ -747,6 +761,54 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       await this.settleInflight(context.signal).catch(() => undefined);
       await this.stopScreenRecording(dangling, context.signal).catch(() => undefined);
     }
+    await this.restoreLocale(context.signal);
+  }
+
+  /**
+   * Sets the whole device's language and region through agent-device's
+   * `settings locale`. The locale it replaced is kept for `restoreLocale`
+   * the first time, inside the tracked request, so a change that lands
+   * after its caller gave up is still put back. It counts as an action:
+   * Android redraws a running app in the new language at once.
+   */
+  async setLocale(locale: unknown, signal: AbortSignal): Promise<void> {
+    const tag = requireLocale(locale);
+    await this.screenCommand(
+      'device.setLocale',
+      (client) => {
+        const change = client.settings.update({ ...this.selection(), setting: 'locale', state: tag }).then((result) => {
+          this.localeToRestore ??= { locale: previousLocale(result) };
+          return result;
+        });
+        this.localeChanges.add(change);
+        const settled = (): void => {
+          this.localeChanges.delete(change);
+        };
+        change.then(settled, settled);
+        return change;
+      },
+      signal,
+    );
+  }
+
+  /**
+   * Puts back the locale the device held before the first `device.setLocale`
+   * since the last restore; `reset` when agent-device reported none. A
+   * change still pending settles first, so it cannot land after the
+   * restore, and its locale is the one kept.
+   */
+  private async restoreLocale(signal: AbortSignal): Promise<void> {
+    if (this.localeChanges.size > 0) {
+      await raceAbort(Promise.allSettled(this.localeChanges), signal, 'settling a device locale change');
+    }
+    const restore = this.localeToRestore;
+    if (restore === undefined || this.client === undefined) return;
+    await this.command(
+      'restore the device locale',
+      (client) => client.settings.update({ ...this.selection(), setting: 'locale', state: restore.locale ?? 'reset' }),
+      signal,
+    );
+    if (this.localeToRestore === restore) this.localeToRestore = undefined;
   }
 
   // --- video ---
@@ -868,6 +930,18 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   async dispose(context: EngineCleanupContext & { readonly reuseSignal?: AbortSignal }): Promise<void> {
+    // The last chance to put back a locale a failed restore left set: the
+    // next worker on this slot would start in it. Half the budget, so the
+    // session still gets time to close. A replacement worker cannot take the
+    // restore over, so a failure keeps no session for one and is the
+    // worker's run error once the session is closed.
+    let restoreFailure: { readonly cause: unknown } | undefined;
+    if (this.localeToRestore !== undefined || this.localeChanges.size > 0) {
+      const half = AbortSignal.any([context.signal, AbortSignal.timeout(Math.max(0, Math.floor(context.timeoutMs / 2)))]);
+      await this.restoreLocale(half).catch((cause: unknown) => {
+        restoreFailure = { cause };
+      });
+    }
     const client = this.client;
     const recording = this.recording;
     this.client = undefined;
@@ -879,6 +953,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     this.appIdentity = undefined;
     this.installedApp = undefined;
     this.knownViewport = undefined;
+    // A restore that failed above is thrown below; the next init may bind another device.
+    this.localeToRestore = undefined;
     let closing: Promise<void> | undefined;
     const close = (): void => {
       if (client === undefined) return;
@@ -888,7 +964,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     };
     const reuse = context.reuseSignal;
     reuse?.addEventListener('abort', close, { once: true });
-    const canKeepSession = this.device?.leaseId !== undefined && recording?.kind !== 'screen' && reuse !== undefined && !reuse.aborted;
+    const canKeepSession = restoreFailure === undefined && this.device?.leaseId !== undefined && recording?.kind !== 'screen' && reuse !== undefined && !reuse.aborted;
     if (!canKeepSession) close();
     try {
       const stopping = recording?.kind === 'lease' ? this.stopLeaseRecording(recording, context.signal).catch(() => undefined) : undefined;
@@ -899,6 +975,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     } finally {
       reuse?.removeEventListener('abort', close);
     }
+    if (restoreFailure !== undefined) throw restoreFailure.cause;
   }
 
   /**
