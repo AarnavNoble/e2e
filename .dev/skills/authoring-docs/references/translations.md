@@ -3,8 +3,8 @@
 `docs/<language>/<path>.mdx` translates `docs/<path>.mdx`: `docs/ja/` is
 Japanese, `docs/zh/` Simplified Chinese, `docs/cs/` Czech, `docs/es/` Spanish,
 `docs/pt/` Brazilian Portuguese, `docs/hi/` Hindi, `docs/fr/` French,
-`docs/pl/` Polish, `docs/id/` Indonesian, `docs/uk/` Ukrainian, `docs/ko/` Korean, and
-`docs/tr/` Turkish. Each language's
+`docs/pl/` Polish, `docs/id/` Indonesian, `docs/uk/` Ukrainian, `docs/ko/` Korean,
+`docs/tr/` Turkish, and `docs/sw/` Swahili. Each language's
 README ([`docs/ja/README.md`](../../../../docs/ja/README.md),
 [`docs/zh/README.md`](../../../../docs/zh/README.md),
 [`docs/cs/README.md`](../../../../docs/cs/README.md),
@@ -16,7 +16,8 @@ README ([`docs/ja/README.md`](../../../../docs/ja/README.md),
 [`docs/id/README.md`](../../../../docs/id/README.md),
 [`docs/uk/README.md`](../../../../docs/uk/README.md),
 [`docs/ko/README.md`](../../../../docs/ko/README.md),
-[`docs/tr/README.md`](../../../../docs/tr/README.md)) has its rules, style,
+[`docs/tr/README.md`](../../../../docs/tr/README.md),
+[`docs/sw/README.md`](../../../../docs/sw/README.md)) has its rules, style,
 and glossary.
 
 Translations are best effort. English is the source of truth and every
