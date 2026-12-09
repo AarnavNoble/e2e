@@ -65,9 +65,9 @@
   },
   "devDependencies": {
     "@e2e-dev/core": "workspace:*",
-    "@swc/anyfiles-image": "0.2.2",
+    "@swc/anyfiles-image": "0.2.5",
     "@types/node": "26.6.11",
-    "devtools-protocol": "0.0.1763548",
+    "devtools-protocol": "0.0.1765323",
     "e2e": "workspace:*",
     "electron": "45.6.1",
     "typescript": "7.0.2",

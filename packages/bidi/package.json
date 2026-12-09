@@ -53,7 +53,7 @@
   },
   "dependencies": {
     "@e2e-dev/dom": "workspace:*",
-    "chromium-bidi": "159.0.8154-76",
+    "chromium-bidi": "159.0.8154-77",
     "ws": "8.23.1",
     "webdriver-bidi-protocol": "1.0.2"
   },
