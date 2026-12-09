@@ -21,7 +21,8 @@
  * of silently demoting itself to a lower tier.
  */
 
-import { engineBrand, engineFixtures } from '../internal/brands.ts';
+import { engineBrand } from '../internal/brands.ts';
+import type { engineFixtures } from '../internal/brands.ts';
 import type { ComputedStyleProperty, ComputedStyleValues } from './computed-style.ts';
 import type { EngineFinishInfo, EnginePrepareInfo, EnginePrepareResult } from './lifecycle.ts';
 

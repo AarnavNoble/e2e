@@ -86,10 +86,9 @@ export async function runActStep(
   runtime: AgentContext,
   instruction: string,
   options: ActOptions | undefined,
-  extraArguments = 0,
 ): Promise<ActResult> {
   const normalized = validateInstruction(instruction, 'agent.act');
-  validateActOptions(options, extraArguments);
+  validateActOptions(options);
   const { projected, secrets, templates } = validateParams(options?.params, 'agent.act', runtime.config);
   const tools = resolveTools(options?.tools, 'agent.act options', (message) => new TestError('INVALID_ARGUMENT', message));
   const agent = runtime.select(options?.agent);

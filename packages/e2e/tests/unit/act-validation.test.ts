@@ -9,14 +9,14 @@ import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 
 describe('validateActOptions', () => {
   it('accepts the options bag and an absent one', () => {
-    expect(() => validateActOptions(undefined, 0)).not.toThrow();
+    expect(() => validateActOptions(undefined)).not.toThrow();
     expect(() =>
-      validateActOptions({ params: { plan: 'pro' }, timeout: 1_000, maxSteps: 3, maxModelCalls: 4 }, 0),
+      validateActOptions({ params: { plan: 'pro' }, timeout: 1_000, maxSteps: 3, maxModelCalls: 4 }),
     ).not.toThrow();
   });
 
   it('names the move for the pre-0.8 act(instruction, params) call', () => {
-    expect(() => validateActOptions({ name: 'Ada', email: 'ada@example.test' } as never, 0)).toThrow(
+    expect(() => validateActOptions({ name: 'Ada', email: 'ada@example.test' } as never)).toThrow(
       expect.objectContaining({
         code: 'INVALID_ARGUMENT',
         message:
@@ -26,23 +26,23 @@ describe('validateActOptions', () => {
   });
 
   it('takes an onAction function and refuses any other value', () => {
-    expect(() => validateActOptions({ onAction: () => undefined }, 0)).not.toThrow();
-    expect(() => validateActOptions({ onAction: 'screenshot' } as never, 0)).toThrow('options.onAction must be a function');
+    expect(() => validateActOptions({ onAction: () => undefined })).not.toThrow();
+    expect(() => validateActOptions({ onAction: 'screenshot' } as never)).toThrow('options.onAction must be a function');
   });
 
   it('takes an onBeforeAction function and refuses any other value', () => {
-    expect(() => validateActOptions({ onBeforeAction: async () => undefined }, 0)).not.toThrow();
-    expect(() => validateActOptions({ onBeforeAction: 'screenshot' } as never, 0)).toThrow('options.onBeforeAction must be a function');
+    expect(() => validateActOptions({ onBeforeAction: async () => undefined })).not.toThrow();
+    expect(() => validateActOptions({ onBeforeAction: 'screenshot' } as never)).toThrow('options.onBeforeAction must be a function');
   });
 
   it('names schema and vision as capabilities act does not have', () => {
-    expect(() => validateActOptions({ schema: {} } as never, 0)).toThrow(
-      expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/options\.schema/) }),
+    expect(() => validateActOptions({ schema: {} } as never)).toThrow(
+      expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: 'agent.act takes no schema option: use agent.extract for structured output' }),
     );
-    expect(() => validateActOptions({ vision: false } as never, 0)).toThrow(
+    expect(() => validateActOptions({ vision: false } as never)).toThrow(
       expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/takes no vision option/) }),
     );
-    expect(() => validateActOptions({ vision: true } as never, 0)).toThrow(ConfigurationError);
+    expect(() => validateActOptions({ vision: true } as never)).toThrow(ConfigurationError);
   });
 });
 

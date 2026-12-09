@@ -48,17 +48,9 @@ const ACT_OPTION_KEYS: ReadonlySet<string> = new Set(['params', 'timeout', 'maxS
 /**
  * The `act` type has no `schema` and no `vision`, and no key outside
  * `ActOptions`; a caller outside the type checker who passes one still fails
- * loudly instead of being silently ignored. The pre-0.8 shapes land here too: `act(instruction,
- * params)` arrives as an options bag of the caller's own keys, and
- * `act(instruction, params, options)` as a third argument.
+ * loudly instead of being silently ignored.
  */
-export function validateActOptions(options: ActOptions | undefined, extraArguments: number): void {
-  if (extraArguments > 0) {
-    throw new TestError(
-      'INVALID_ARGUMENT',
-      'agent.act takes two arguments: act(instruction, { params, timeout, maxSteps, maxModelCalls })',
-    );
-  }
+export function validateActOptions(options: ActOptions | undefined): void {
   if (options === undefined) return;
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
     throw new TestError('INVALID_ARGUMENT', 'agent.act options must be a plain object');
@@ -67,7 +59,7 @@ export function validateActOptions(options: ActOptions | undefined, extraArgumen
   if (loose.schema !== undefined) {
     throw new ConfigurationError(
       'UNSUPPORTED_CAPABILITY',
-      'agent.act structured output (options.schema) is not part of this milestone',
+      'agent.act takes no schema option: use agent.extract for structured output',
     );
   }
   if (loose.vision !== undefined) {
