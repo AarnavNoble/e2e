@@ -164,6 +164,25 @@ test('waits', async ({ app, screen }) => {
     expect(second.events).toContain('dispose');
   });
 
+  it('selects with the list options: targets, tags, and grep', async () => {
+    const fixture = project({
+      'tests/shop.e2e.ts': `import { test } from 'e2e';
+test('checkout pays', { tags: ['smoke'] }, async () => {});
+test('checkout refunds', async () => { throw new Error('must not run'); });
+test('login', { tags: ['smoke'] }, async () => { throw new Error('must not run'); });`,
+    });
+    const outcome = await run({
+      cwd: fixture.dir,
+      config: { targets: [createFakeEngine(), createFakeEngine()].map((fake, index) => ({ name: `target-${index}`, engine: fake.engine, app: FAKE_APP })) },
+      targets: ['target-1'],
+      tags: ['smoke'],
+      grep: [/checkout/],
+    });
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.report.run.summary).toMatchObject({ executed: 1, passed: 1, failed: 0 });
+    expect(outcome.report.run.results.filter((result) => result.status === 'passed').map((result) => [result.targetId, result.titlePath.at(-1)])).toEqual([['target-1', 'checkout pays']]);
+  });
+
   it('returns configuration failures in the report and releases the run reservation', async () => {
     const fixture = project({ 'tests/empty.e2e.ts': `import { test } from 'e2e'; test('empty', async () => {});` });
     const fake = createFakeEngine({ platform: 'test' });

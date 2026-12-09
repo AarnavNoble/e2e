@@ -1527,11 +1527,20 @@ type SelectionRunOptions = Pick<
   | 'repeatEach'
 >;
 
-/** The public `list` bag as the options config loading and selection already take. */
-export function toSelectionRunOptions(options: ListOptions): SelectionRunOptions {
-  const { config, targets, ...rest } = options;
+/**
+ * The public `list` and `run` bag as the options config loading and
+ * selection already take. Copies only the selection keys, so an untyped
+ * caller's extra key never reaches the run; `unlisted` stops a new
+ * `ListOptions` key from type-checking until it is copied here too.
+ */
+export function toSelectionRunOptions(options: ListOptions): SelectionRunOptions & Pick<RunOptions, 'cwd' | 'env'> {
+  const {
+    config, targets, cwd, files, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun,
+    passWithNoTests, output, env, ...unlisted
+  } = options;
+  unlisted satisfies Record<string, never>;
   return {
-    ...rest,
+    cwd, files, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun, passWithNoTests, output, env,
     ...(typeof config === 'string' ? { configPath: config } : {}),
     ...(config !== undefined && typeof config !== 'string' ? { rawConfig: config } : {}),
     ...(targets !== undefined ? { targetIds: targets } : {}),

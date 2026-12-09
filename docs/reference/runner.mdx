@@ -65,11 +65,13 @@ process.exitCode = result.exitCode;
 | `cwd` | `'apps/web'` | `string` | the current working directory |
 | `config` | `'e2e.ci.config.ts'` | `string \| E2EConfig` | discovered `e2e.config.ts` |
 | `files` | `['tests/signup.e2e.ts:12']` | `readonly string[]` | the configured suite |
-| `changedSince` | `'origin/main'` | `string` | - |
-| `sinceLastRun` | `true` | `boolean` | - |
+| `targets`, `tags`, `grep`, and the other [`list` options](#list) | `{ grep: [/checkout/] }` | as in `list` | - |
 | `interruptSignal` | `controller.signal` | `AbortSignal` | - |
 | `onEvent` | `(event) => {}` | `RunEventSink` | - |
 
+- `run` selects tests with every [`list` option](#list), under the same
+  names and with the same meaning. The options past `files`,
+  `changedSince`, and `sinceLastRun` are available from `e2e` 0.27.0.
 - `files` takes paths, globs, bare names, or `file:line`.
 - `changedSince` works as [`--changed-since`](/filters).
 - `sinceLastRun` works as [`--since-last-run`](/reference/cli#since-last-run).

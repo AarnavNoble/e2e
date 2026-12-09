@@ -1997,7 +1997,7 @@ describe('async group', async () => {});
 beforeAll((fixtures) => void fixtures.screen);
 beforeAll((fixtures) => void (fixtures satisfies WorkerFixtures));
 
-// Suite execution accepts project selection, progress, and cancellation; execution settings live in config.
+// Suite execution accepts selection, progress, and cancellation; execution settings live in config.
 declare const runResult: RunResult;
 void (run() satisfies Promise<RunResult>);
 void run({
@@ -2022,8 +2022,14 @@ void (((event: RunEvent) => { event.type; }) satisfies RunEventSink);
 void run({ rawConfig: { targets } });
 // @ts-expect-error targetIds is an internal runner option
 void run({ targetIds: ['web'] });
-// @ts-expect-error public execution settings belong in the config
-void run({ targets: ['web'] });
+// Suite execution selects with every list option, under the same names.
+void run({
+  targets: ['web'], tags: ['smoke'], tagMode: 'all', excludeTags: ['slow'], grep: [/^plain$/], grepInvert: [/other/],
+  lastFailed: false, shard: { index: 1, total: 2 }, passWithNoTests: true, output: 'out', env: {},
+} satisfies RunOptions);
+({}) as ListOptions satisfies RunOptions;
+// @ts-expect-error grep is an array of RegExp, not strings
+void run({ grep: ['plain'] });
 // @ts-expect-error freshGraph is a CLI option, not an embedded execution option
 void run({ freshGraph: true });
 // @ts-expect-error debug terminal output is a CLI option
