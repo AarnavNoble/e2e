@@ -155,6 +155,9 @@ describe('tap modifiers in the grammar tools', () => {
     const host: ReplayHost = {
       traceEligible: true,
       observe: async () => shot(),
+      settle: async () => undefined,
+      callTool: async () => ({ status: 'failed', why: 'no project tools' }),
+      commitReplayedTool: () => undefined,
       actions: {
         ...fakeExecutorContext().context.actions,
         tap: async (target, options) => {
