@@ -28,7 +28,7 @@
  * stays `ENGINE_FAILURE` and keeps its message and hint.
  */
 
-import { isAgentDeviceError, normalizeAgentDeviceError } from 'agent-device';
+import { isAgentDeviceError, isUnreadableCaptureContentError, normalizeAgentDeviceError } from 'agent-device';
 import { defaultHintForCode } from 'agent-device/contracts';
 import { EngineError, ConfigurationError, InfrastructureError, TestError, raceAbort, type ViewportSize } from '@e2e-dev/core/engine';
 import { cancelled } from './support.ts';
@@ -198,20 +198,6 @@ const PRESENTATION = {
   firstMove: 'Rerun.',
 };
 
-/**
- * The `details.androidSnapshotHelperFailureReason` values agent-device gives
- * up on a capture with when the foreground holds too little to read: the
- * helper returned nothing, only a system window, or an app window with almost
- * no content. A cold-starting app on a slow emulator does this until it
- * renders. Mirrors agent-device's `isUnreadableCaptureContentError`, which
- * its root entry does not export (0.21.25).
- */
-const UNREADABLE_CAPTURE_REASONS: ReadonlySet<string> = new Set([
-  'empty-helper-output',
-  'system-window-only',
-  'content-poor-app-window',
-]);
-
 const RUNNER_RECOVERY =
   'If the next run meets it again, stop the daemon (`npx agent-device daemon stop`) and reboot the simulator (`xcrun simctl shutdown <udid>`, then `boot`).';
 
@@ -301,9 +287,7 @@ export function isSnapshotPresentationFailure(error: unknown): boolean {
  * caller that polls may read it as nothing there yet.
  */
 export function isUnreadableCapture(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const reason = details(error.cause).androidSnapshotHelperFailureReason;
-  return typeof reason === 'string' && UNREADABLE_CAPTURE_REASONS.has(reason);
+  return error instanceof Error && isUnreadableCaptureContentError(error.cause);
 }
 
 /**

@@ -1415,7 +1415,7 @@ describe('DesktopSurface: acting', () => {
   });
 
   it('scrolls the window on a root swipe right after a restart, by its momentum', async () => {
-    const scrollable = screen('w-mine', { name: 'List', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'scrollarea', ref_id: '@s9:e1', available_actions: ['Scroll'] }] });
+    const scrollable = screen('w-mine', { name: 'List', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'scrollarea', ref_id: '@s9:e1', available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] }] });
     const { surface, fake } = await launched({ snapshot: [scrollable] }, { observe: false });
     await surface.restart(operation());
     await surface.perform({ id: 'root', revision: '' }, { kind: 'swipe', direction: 'down' }, operation());
@@ -1443,7 +1443,7 @@ describe('DesktopSurface: acting', () => {
   });
 
   it('scrolls the window as it is now on a root swipe, not the container of an older observation', async () => {
-    const read = (id: string) => screen('w-mine', { name: 'List', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'scrollarea', name: id, ref_id: `@${id}:e1`, available_actions: ['Scroll'] }] });
+    const read = (id: string) => screen('w-mine', { name: 'List', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'scrollarea', name: id, ref_id: `@${id}:e1`, available_actions: ['Scroll'], scroll_axes: ['vertical'] }] });
     const { surface, fake } = await launched({ snapshot: [read('s1'), read('s1'), read('s2')] });
     await surface.perform({ id: 'root', revision: '' }, { kind: 'swipe', direction: 'down' }, operation());
     expect(last(fake, 'act')).toMatchObject({ ref: '@s2:e1', action: 'scroll' });

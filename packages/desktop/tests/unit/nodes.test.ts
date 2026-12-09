@@ -235,7 +235,7 @@ describe('projectSnapshot', () => {
   });
 
   it('reads everything under a hidden node as hidden, under a wrapper it leaves out too, and swipes none of it', () => {
-    const pane = (name: string, ref: string) => ({ role: 'scrollarea', name, ref_id: ref, available_actions: ['Scroll'], children: [{ role: 'button', name: `${name} item`, ref_id: `${ref}b` }] });
+    const pane = (name: string, ref: string) => ({ role: 'scrollarea', name, ref_id: ref, available_actions: ['Scroll'], scroll_axes: ['vertical'], children: [{ role: 'button', name: `${name} item`, ref_id: `${ref}b` }] });
     const screen = projectSnapshot(
       {
         snapshot_id: 's',
@@ -280,9 +280,9 @@ describe('projectSnapshot', () => {
           children: [
             { role: 'table', name: 'Filters', ref_id: '@s:e1', available_actions: ['Select'] },
             { role: 'list', name: 'Sidebar', ref_id: '@s:e2', available_actions: ['Select'] },
-            { role: 'scrollarea', name: 'Drawer', ref_id: '@s:e3', states: ['offscreen'], available_actions: ['Scroll'] },
-            { role: 'scrollarea', name: 'Archive', ref_id: '@s:e4', states: ['disabled'], available_actions: ['Scroll'] },
-            { role: 'group', name: 'Posts', ref_id: '@s:e5', available_actions: ['Scroll'] },
+            { role: 'scrollarea', name: 'Drawer', ref_id: '@s:e3', states: ['offscreen'], available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] },
+            { role: 'scrollarea', name: 'Archive', ref_id: '@s:e4', states: ['disabled'], available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] },
+            { role: 'group', name: 'Posts', ref_id: '@s:e5', available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] },
           ],
         },
       },

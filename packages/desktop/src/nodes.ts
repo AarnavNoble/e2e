@@ -31,7 +31,7 @@ export interface RawNode {
   readonly native_id?: { readonly kind: string; readonly value: string };
   readonly states?: readonly string[];
   readonly available_actions?: readonly string[];
-  /** The axes a node offered `Scroll` scrolls along; absent from an older driver, which scrolled any way. */
+  /** The axes a node offered `Scroll` scrolls along; the driver sends them whenever it offers `Scroll`. */
   readonly scroll_axes?: readonly string[];
   readonly bounds?: Rect;
   readonly subtree_truncated?: boolean;
@@ -370,7 +370,7 @@ export function projectSnapshot(
     if (node.native_id !== undefined) attributes['native-id-kind'] = node.native_id.kind;
     // A swipe on the window scrolls the first node the driver offers Scroll along the swipe's axis, which it scrolls only then and only while visible and enabled: a list with no scroll mechanism, a pane off screen, or a carousel for a swipe down would refuse it.
     if (node.ref_id !== undefined && node.available_actions?.includes('Scroll') === true && states.hidden !== true && states.disabled !== true) {
-      const axes = node.scroll_axes ?? ['vertical', 'horizontal'];
+      const axes = node.scroll_axes ?? [];
       if (scrollTargets.vertical === undefined && axes.includes('vertical')) scrollTargets.vertical = id;
       if (scrollTargets.horizontal === undefined && axes.includes('horizontal')) scrollTargets.horizontal = id;
     }

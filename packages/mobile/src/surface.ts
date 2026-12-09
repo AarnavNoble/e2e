@@ -494,7 +494,7 @@ function hideTouches(videoTouches: MobileOptions['videoTouches']): boolean {
   return videoTouches !== true;
 }
 
-/** Calls one of the harness's trace hooks; a hook that throws, or one an older harness lacks, never fails the device's work. */
+/** Calls one of the harness's trace hooks; a hook that throws never fails the device's work. */
 function tellHarness(call: () => void): void {
   try {
     call();
@@ -741,7 +741,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     this.located.clear();
     this.screenSink = context.screen;
     const device = deviceLabel(this.device);
-    tellHarness(() => context.environment?.({ platform: this.options.platform, ...(device === undefined ? {} : { device }) }));
+    tellHarness(() => context.environment({ platform: this.options.platform, ...(device === undefined ? {} : { device }) }));
   }
 
   async endAttempt(context: EngineCleanupContext): Promise<void> {
