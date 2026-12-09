@@ -436,7 +436,7 @@ await desktop.keyboard.type('hello');
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | `press`: the key is not in the press grammar, has no key on this OS (`Insert` on macOS, `+`, or a character such as `!` or `é`), needs the real keyboard on Windows while the app is in the background, or is a shortcut the engine refuses. |
 | `APP_NOT_OPEN` | `press` or `type`: the app is not running. Open it with `app.open()`. |
-| `ACTION_FAILED` | `press`: the app runs but has no window, or, without `physicalInput`, the active window is not the app's key window or (on macOS, from `@e2e-dev/desktop` 0.2.0) the shortcut's menu item is disabled while the app is in the background. Nothing was sent. |
+| `ACTION_FAILED` | `press`: the app runs but has no window, or, without `physicalInput`, the active window is not the app's key window or (on macOS, from `@e2e-dev/desktop` 0.2.0) the shortcut's menu item is disabled while the app is in the background, or (on Windows) a dialog keeps the window disabled past the timeout. Nothing was sent. |
 | `INVALID_ARGUMENT` | `type`: `text` is not a string. |
 | `ACTION_FAILED` | `type`: no field has keyboard focus, the focused control takes no text, or the text holds a NUL character. Nothing was sent. |
 
@@ -528,6 +528,9 @@ background, like document-based apps, need `--headed` or
   or `selectOption` on a disabled control waits within the action's timeout
   for the app to enable it, then fails with `ACTION_FAILED`. Nothing was
   sent.
+- On Windows, a control in a window that a Win32, Windows Forms, or WPF
+  modal dialog has disabled reads as disabled. Any action on it but a hover
+  or a scroll waits for the dialog to close the same way.
 - A box that already shows the state `check` or `uncheck` asks for is left
   alone.
 - A tap, secondary tap, `check`, or `uncheck` on a hidden node scrolls it

@@ -22,6 +22,10 @@ pub struct Entry {
     pub element: Element,
     pub pid: i32,
     pub window: u32,
+    /// The window the element is in: its own, or the nearest one above it. A control in a window that takes no input
+    /// takes none either.
+    #[cfg(windows)]
+    pub host: isize,
 }
 
 #[derive(Default)]

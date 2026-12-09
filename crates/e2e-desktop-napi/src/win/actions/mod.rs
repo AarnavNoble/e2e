@@ -12,6 +12,7 @@ use super::window_list::{self, Rect};
 use crate::failure::{Failure, Outcome, codes};
 use crate::refs::{self, Entry};
 use crate::runs::{self, TypingRun};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::sleep;
@@ -84,19 +85,47 @@ const POLL: Duration = Duration::from_millis(30);
 /// How long an app is given to answer a message sent to it.
 const IDLE_WAIT_MS: u32 = 1_000;
 
-/// One action's run: its cancel mark and deadline, which every input it sends checks first.
+/// One action's run: its cancel mark and deadline, which every input it sends checks first, and the window that must take
+/// input before the first one goes.
 struct Guard {
     run: TypingRun,
     deadline: Instant,
+    input: Cell<Option<(HWND, &'static str)>>,
 }
 
 impl Guard {
     fn new(input_id: Option<u32>, deadline: Instant) -> Self {
-        Guard { run: TypingRun::start(input_id), deadline }
+        Guard { run: TypingRun::start(input_id), deadline, input: Cell::new(None) }
+    }
+
+    /// Makes the first input of the run wait for `window` to take it (`window_list::takes_input`); `gone` is the code
+    /// for a window that closes while it waits.
+    fn needs_input(&self, window: HWND, gone: &'static str) {
+        self.input.set(Some((window, gone)));
+    }
+
+    /// Fails, sending nothing, as `live` does. Before the run's first input, it waits within the run's budget for the
+    /// window to take input, as an actionability wait does, and refuses the action if it never does: input posted to a
+    /// control in a window a dialog has disabled would still reach the app.
+    fn go(&self, what: &str) -> Outcome<()> {
+        if let Some((window, gone)) = self.input.take() {
+            let refuse_at = self.deadline.checked_sub(ANSWER_MARGIN).unwrap_or(self.deadline);
+            while !window_list::takes_input(window) {
+                if !unsafe { IsWindow(Some(window)) }.as_bool() {
+                    return Err(Failure::refused(gone, format!("{what}: the window closed")));
+                }
+                if Instant::now() + POLL >= refuse_at {
+                    return Err(Failure::refused(codes::ACTION_FAILED, format!("{what}: the window is disabled, as it is while a dialog is open over it")));
+                }
+                self.live(what)?;
+                sleep(POLL);
+            }
+        }
+        self.live(what)
     }
 
     /// Fails, sending nothing, once the caller cancelled or the deadline passed.
-    fn go(&self, what: &str) -> Outcome<()> {
+    fn live(&self, what: &str) -> Outcome<()> {
         if self.run.cancelled() {
             return Err(Failure::refused(codes::TIMEOUT, format!("{what}: the action was cancelled before its input was sent")));
         }
@@ -159,6 +188,10 @@ fn require_enabled(element: &Element, what: &str) -> Outcome<()> {
 pub fn act(reference: &str, action: Action, input_id: Option<u32>, deadline: Instant) -> Outcome<()> {
     let guard = Guard::new(input_id, deadline);
     let entry = resolve(reference)?;
+    // A hover or a scroll presses nothing, so it goes to a window that takes no input too, as on macOS.
+    if !matches!(action, Action::Hover | Action::ScrollTo | Action::Scroll { .. }) {
+        guard.needs_input(HWND(entry.host as _), codes::STALE_REF);
+    }
     let element = &entry.element;
     match action {
         Action::Click => click(&entry, &guard),
@@ -408,6 +441,10 @@ fn settled(window: HWND, deadline: Instant, what: &str, taken: &str) -> Outcome<
     }
 }
 
+/// How long before the deadline a wait that ends in a refusal gives up: the engine cuts the call off at that same
+/// deadline, and a refusal that came after it would read as input that may have reached the app.
+const ANSWER_MARGIN: Duration = Duration::from_millis(200);
+
 /// How long an app that took input is given to answer a message, to tell a modal dialog from a stuck handler.
 const ANSWER_WAIT_MS: u32 = 300;
 
@@ -590,6 +627,12 @@ fn check(element: &Element, on: bool, guard: &Guard) -> Outcome<()> {
             }
             if attempt == 0 {
                 guard.go("check")?;
+                // A dialog may have set the box while this waited, and pressing it then would undo that.
+                state = read().unwrap_or(state);
+                if state == wanted {
+                    return Ok(());
+                }
+                guard.live("check")?;
             } else if guard.run.cancelled() || Instant::now() >= guard.deadline {
                 return Err(Failure::unconfirmed(codes::TIMEOUT, "check: the action was cancelled or ran out of time before the box showed its state"));
             }
@@ -762,8 +805,8 @@ fn type_into(entry: &Entry, text: &str, physical: bool, guard: &Guard) -> Outcom
     let element = &entry.element;
     require_enabled(element, "type")?;
     let window = window_list::find(entry.pid, entry.window)?;
+    guard.go("type")?;
     if physical {
-        guard.go("type")?;
         bring_forward(window, guard)?;
     }
     let focused_now = !holds_focus(element);
@@ -800,6 +843,7 @@ pub fn press(pid: i32, window: u32, combo: &str, physical: bool, focused_ref: Op
     let guard = Guard::new(input_id, deadline);
     let combo: Combo = input::parse_combo(combo)?;
     let hwnd = window_list::find(pid, window)?;
+    guard.needs_input(hwnd, codes::WINDOW_NOT_FOUND);
     let focused = focused_ref.map(resolve).transpose()?;
     let lost_focus = || Failure::refused(codes::ACTION_FAILED, "press: the control no longer holds the keyboard focus");
     if focused.as_ref().is_some_and(|entry| !holds_focus(&entry.element)) {
@@ -828,6 +872,10 @@ pub fn press(pid: i32, window: u32, combo: &str, physical: bool, focused_ref: Op
         ));
     } else {
         guard.go("press")?;
+        if focused.as_ref().is_some_and(|entry| !holds_focus(&entry.element)) {
+            return Err(lost_focus());
+        }
+        guard.live("press")?;
         let target = window_list::focus_window(window_list::owner_thread(hwnd)).filter(|focus| window_list::root(*focus) == hwnd).unwrap_or(hwnd);
         input::post_key(target, &combo)?;
     }
