@@ -671,6 +671,11 @@ await electron.mouse.up();
   sent still releases. One mouse serves every window: a tap, a long press,
   a drag, or another action that clicks releases the button it presses when
   that button is held, in whichever window.
+- `wheel` waits for the window's next frame, so the page has received the
+  event when it resolves. On Linux, that frame can come up to a second
+  after a key edit in a window created with `show: false`. A window whose
+  page reports hidden (minimized, or hidden after it was shown) draws no
+  frame, and `wheel` resolves once the event is sent.
 - `button` is `'left'`, `'right'`, or `'middle'`. Default: `'left'`.
 - [`ElectronMouse`](#types) has the declaration.
 

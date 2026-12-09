@@ -8,7 +8,7 @@ import { types } from 'node:util';
 import { ConfigurationError, isSecret, stepTimeout, TestError, type EngineFixtureContext, type Expectable, type FixtureOperation } from '@e2e-dev/core/engine';
 import { EXPECTATION_OPERATIONS, WindowConditions } from './expectation.ts';
 import type { Electron, ElectronExpectation, ElectronMainModule, ElectronWindow } from './fixtures.ts';
-import { typeKeys } from './actions.ts';
+import { sendWheel, typeKeys } from './actions.ts';
 import { hasKey, type MouseButton } from './cdp/input.ts';
 import { unsupported } from './errors.ts';
 import { checkLaunchOptions } from './options.ts';
@@ -101,7 +101,7 @@ export function createElectronFixture(surface: ElectronSurface, context: EngineF
       },
       async wheel(deltaX, deltaY) {
         numbers('wheel(deltaX, deltaY)', deltaX, deltaY);
-        await surface.input('mouse.wheel', (window, budget) => budget.send(() => window.page.mouse.wheel(deltaX, deltaY)), context.operation());
+        await surface.input('mouse.wheel', (window, budget) => sendWheel(budget, window, deltaX, deltaY), context.operation());
       },
     },
     async evaluate<R, A>(fn: (electron: ElectronMainModule, arg: A) => R | Promise<R>, arg?: A): Promise<R> {
