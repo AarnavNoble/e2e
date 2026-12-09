@@ -809,22 +809,14 @@
   "documents": [
     [
       {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":38}},
-      {"node":"main \"\"","rect":{"x":8,"y":8,"width":1264,"height":22}},
-      {"node":"button \"Page button\"","rect":{"x":8,"y":8,"width":87.30000305175781,"height":22},"origin":{"x":10,"y":10}},
       {"node":"dialog \"First in the document\"","rect":{"x":558.5499877929688,"y":330,"width":162.89999389648438,"height":60},"origin":{"x":561.5499877929688,"y":333}},
-      {"node":"button \"First dialog button\"","rect":{"x":577.5499877929688,"y":349,"width":124.89999389648438,"height":22},"origin":{"x":579.5499877929688,"y":351}},
-      {"node":"dialog \"Second in the document\"","rect":{"x":548.7000122070312,"y":330,"width":182.58334350585938,"height":60},"origin":{"x":551.7000122070312,"y":333}},
-      {"node":"button \"Second dialog button\"","rect":{"x":567.7000122070312,"y":349,"width":144.58334350585938,"height":22},"origin":{"x":569.7000122070312,"y":351}}
+      {"node":"button \"First dialog button\"","rect":{"x":577.5499877929688,"y":349,"width":124.89999389648438,"height":22},"origin":{"x":579.5499877929688,"y":351}}
     ]
   ],
   "tree": [
     {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":38}},
-    {"node":"main \"\"","rect":{"x":8,"y":8,"width":1264,"height":22}},
-    {"node":"button \"Page button\"","rect":{"x":8,"y":8,"width":87.30000305175781,"height":22},"origin":{"x":10,"y":10}},
     {"node":"dialog \"First in the document\"","rect":{"x":558.5499877929688,"y":330,"width":162.89999389648438,"height":60},"origin":{"x":561.5499877929688,"y":333}},
-    {"node":"button \"First dialog button\"","rect":{"x":577.5499877929688,"y":349,"width":124.89999389648438,"height":22},"origin":{"x":579.5499877929688,"y":351}},
-    {"node":"dialog \"Second in the document\"","rect":{"x":548.7000122070312,"y":330,"width":182.58334350585938,"height":60},"origin":{"x":551.7000122070312,"y":333}},
-    {"node":"button \"Second dialog button\"","rect":{"x":567.7000122070312,"y":349,"width":144.58334350585938,"height":22},"origin":{"x":569.7000122070312,"y":351}}
+    {"node":"button \"First dialog button\"","rect":{"x":577.5499877929688,"y":349,"width":124.89999389648438,"height":22},"origin":{"x":579.5499877929688,"y":351}}
   ]
 },
 "modal dialog the show order never saw": {
@@ -853,22 +845,14 @@
   "documents": [
     [
       {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":38}},
-      {"node":"main \"\"","rect":{"x":8,"y":8,"width":1264,"height":22}},
-      {"node":"button \"Page button\"","rect":{"x":8,"y":8,"width":87.30000305175781,"height":22},"origin":{"x":10,"y":10}},
       {"node":"dialog \"Reopened by a command\"","rect":{"x":540.8499755859375,"y":330,"width":198.29998779296875,"height":60},"origin":{"x":543.8499755859375,"y":333}},
-      {"node":"button \"Reopened dialog button\"","rect":{"x":559.8499755859375,"y":349,"width":160.29998779296875,"height":22},"origin":{"x":561.8499755859375,"y":351}},
-      {"node":"dialog \"Shown while it was closed\"","rect":{"x":599.7833251953125,"y":330,"width":80.41665649414062,"height":60},"origin":{"x":602.7833251953125,"y":333}},
-      {"node":"button \"Back\"","rect":{"x":618.7833251953125,"y":349,"width":42.416656494140625,"height":22},"origin":{"x":620.7833251953125,"y":351}}
+      {"node":"button \"Reopened dialog button\"","rect":{"x":559.8499755859375,"y":349,"width":160.29998779296875,"height":22},"origin":{"x":561.8499755859375,"y":351}}
     ]
   ],
   "tree": [
     {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":38}},
-    {"node":"main \"\"","rect":{"x":8,"y":8,"width":1264,"height":22}},
-    {"node":"button \"Page button\"","rect":{"x":8,"y":8,"width":87.30000305175781,"height":22},"origin":{"x":10,"y":10}},
     {"node":"dialog \"Reopened by a command\"","rect":{"x":540.8499755859375,"y":330,"width":198.29998779296875,"height":60},"origin":{"x":543.8499755859375,"y":333}},
-    {"node":"button \"Reopened dialog button\"","rect":{"x":559.8499755859375,"y":349,"width":160.29998779296875,"height":22},"origin":{"x":561.8499755859375,"y":351}},
-    {"node":"dialog \"Shown while it was closed\"","rect":{"x":599.7833251953125,"y":330,"width":80.41665649414062,"height":60},"origin":{"x":602.7833251953125,"y":333}},
-    {"node":"button \"Back\"","rect":{"x":618.7833251953125,"y":349,"width":42.416656494140625,"height":22},"origin":{"x":620.7833251953125,"y":351}}
+    {"node":"button \"Reopened dialog button\"","rect":{"x":559.8499755859375,"y":349,"width":160.29998779296875,"height":22},"origin":{"x":561.8499755859375,"y":351}}
   ]
 },
 "modal dialog nested in a modal dialog": {
