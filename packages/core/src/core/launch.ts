@@ -12,7 +12,6 @@ import { isEngineHandle, type EngineHandle } from '../engine/index.ts';
 import { SESSION_CONTROLS } from '../engine/manifest.ts';
 import { classifyErrors, ConfigurationError, E2EError, InfrastructureError, TestError } from '../internal/errors.ts';
 import { rejectUnknownKeys, rejectUnknownOptions } from '../internal/options.ts';
-import { MAX_TIMER_MS } from '../internal/time.ts';
 import { builtInFixtures, CORE_FIXTURES } from '../run/fixtures.ts';
 import type { AttemptGuests, GuestHost, GuestSeat } from '../run/guest-steps.ts';
 import { closeGuestSession, closeHost, openWithOutput, throwClosingErrors, type HostOutput } from '../run/host-lifecycle.ts';
@@ -304,8 +303,6 @@ async function launchHost<Fixtures extends object>(engine: EngineHandle<Fixtures
     const failures = new FailureWatch();
     const attempt = await host.openAttempt({
       signal: anySignal(sessionOptions.signal, guest.signal),
-      // No session deadline: each operation keeps its own timeout.
-      timeoutMs: MAX_TIMER_MS,
       onProgress: failures.onProgress,
       mirror: guest.mirror,
       onScreenshot: guest.screenshot,

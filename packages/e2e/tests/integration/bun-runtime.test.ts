@@ -238,9 +238,9 @@ for (const title of ['one', 'two', 'three']) {
 const { loadConfigModule } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, 'dist', 'config', 'load.js')).href)});
 const name = async (graph) => (await loadConfigModule(${JSON.stringify(path.join(dir, 'e2e.config.ts'))}, { graph })).targets[0].name;
 ${helpers('a')}
-const seen = [await name(false), await name(true)];
+const seen = [await name(undefined), await name('g1')];
 ${helpers('b')}
-seen.push(await name(false), await name(true), await name('watch-1'));
+seen.push(await name(undefined), await name('g2'), await name('watch-1'));
 ${helpers('c')}
 seen.push(await name('watch-1'), await name('watch-2'));
 process.stdout.write(JSON.stringify(seen));
@@ -258,7 +258,7 @@ process.stdout.write(JSON.stringify(seen));
     writeFiles(dir, {
       'runner.mjs': `const runner = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, 'dist', 'runner.js')).href)});
 const outcomes = [];
-for (const call of [() => runner.run(), () => runner.list(), () => runner.explore(), () => runner.openHost()]) {
+for (const call of [() => runner.run(), () => runner.list(), () => runner.explore()]) {
   try {
     await call();
     outcomes.push('resolved');
@@ -271,7 +271,7 @@ process.stdout.write(JSON.stringify(outcomes));
     });
     const { code, stdout } = await runBun(['runner.mjs']);
     expect(code).toBe(0);
-    expect(JSON.parse(stdout)).toEqual(Array.from({ length: 4 }, () => 'NODE_UNSUPPORTED: e2e/runner needs Node.js: on Bun, run tests with the e2e CLI'));
+    expect(JSON.parse(stdout)).toEqual(Array.from({ length: 3 }, () => 'NODE_UNSUPPORTED: e2e/runner needs Node.js: on Bun, run tests with the e2e CLI'));
   });
 
   it('serves e2e mcp, one session at a time', async () => {

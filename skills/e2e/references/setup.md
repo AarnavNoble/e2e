@@ -253,8 +253,7 @@ time, and stops it after the `yield`.
 - `e2e run` and `e2e explore` start services in key order before the app
   commands and stop them in reverse order afterward. `e2e mcp` starts them
   with the first session on a config file and stops them when the last one
-  closes. `openHost` starts them when the host opens and stops them in
-  `host.close()`.
+  closes.
 - Pass the service's address to the app from an `env` function,
   `env: ({ services }) => ({ EMAIL_URL: services.email.url })`, so the service
   can listen on port 0. Write the config with `defineConfig` so `services` is
@@ -267,9 +266,8 @@ time, and stops it after the `yield`.
   becomes async and runs in the process that started the services
   (`await services.email.createInbox()`). Yielding a class instance fails
   with `INVALID_SERVICE_VALUE`.
-- In `e2e run`, all workers share one instance, and each `openHost` host
-  starts its own. Filter for data the test created, such as emails sent to a
-  unique inbox.
+- In `e2e run`, all workers share one instance. Filter for data the test
+  created, such as emails sent to a unique inbox.
 
 Full reference: docs/services.mdx (online: https://e2e.com/docs/services).
 

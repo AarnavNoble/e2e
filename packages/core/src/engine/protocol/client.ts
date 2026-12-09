@@ -205,9 +205,10 @@ class EngineClient {
   /** One run connection per target: a handle two targets share is prepared and finished once for each. */
   readonly #runs = new Map<string, Promise<Link>>();
   /**
-   * Worker connections, oldest first. A handle one process shares (an MCP
-   * session closing while the next opens) runs `init` again before the
-   * previous `dispose`: calls go to the newest, `dispose` ends the oldest.
+   * Worker connections, oldest first: calls go to the newest, `dispose`
+   * ends the oldest. A standalone host or `e2e mcp` session claims its
+   * engine until teardown settles (`run/standalone.ts`), so it never inits
+   * a second one; the order only keeps a late `dispose` on its own link.
    */
   readonly #workers: Promise<Link>[] = [];
   #attempt: EngineAttemptContext | undefined;

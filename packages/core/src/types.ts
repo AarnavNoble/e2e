@@ -1005,9 +1005,9 @@ export interface TestFixtures {
   /** HTTP calls, each one a step; a path resolves against the app URL. */
   readonly request: APIRequest;
   /**
-   * Values yielded by the config's `services`, keyed by name. Each worker, each
-   * `e2e mcp` session, and each `openHost` host receives a copy of the data
-   * (sessions on one host share the same copy). Each function becomes an async
+   * Values yielded by the config's `services`, keyed by name. Each worker and
+   * each `e2e mcp` session receives a copy of the data. Each function becomes
+   * an async
    * function called in the process that started the services.
    */
   readonly services: Readonly<Record<string, unknown>>;
@@ -1317,12 +1317,11 @@ export interface TestAPI<Fixtures = TestFixtures, Worker = WorkerFixtures> exten
    *     await screen.getByTestId('login_button').tap();
    *   });
    *
-   * In a `beforeAll` or `afterAll` hook, a worker fixture, or an
-   * `openHost()` session, `body` just runs, and no report gets a step for
-   * `title`. A call from work its phase left running, such as a body or
-   * hook past its timeout, is `CANCELLED`. Any other call outside a running
-   * test, hook, fixture, or `openHost()` session, such as one at collection,
-   * is `COLLECTION_ERROR`.
+   * In a `beforeAll` or `afterAll` hook or a worker fixture, `body` just
+   * runs, and no report gets a step for `title`. A call from work its phase
+   * left running, such as a body or hook past its timeout, is `CANCELLED`.
+   * Any other call outside a running test, hook, or fixture, such as one at
+   * collection, is `COLLECTION_ERROR`.
    */
   step<T>(title: string, body: () => T | Promise<T>): Promise<T>;
   /** Registers one focused local test. CI rejects focused tests. */
@@ -1679,7 +1678,7 @@ export type SoftValueExpectation<T> = Omit<ValueExpectation<T>, 'toMatchSchema' 
 };
 
 export interface PollOptions {
-  /** Deadline in milliseconds. Default `config.expect.timeout` in an e2e test, suite hook, or `openHost()` session, else 5000. */
+  /** Deadline in milliseconds. Default `config.expect.timeout` in an e2e test or suite hook, else 5000. */
   timeout?: number;
   /**
    * Pause between reads in milliseconds.
@@ -1694,15 +1693,15 @@ export interface PollOptions {
 
 export type PassOptions = {
   /**
-   * Timeout in milliseconds. In `config.expect.toPass` it defaults to 0: only the test, hook, or session deadline applies.
-   * On a call it defaults to the configured value when an e2e test, suite hook, or `openHost()` session
-   * supplies it, else 0. With none of them active, 0 is `INVALID_CONFIG`.
+   * Timeout in milliseconds. In `config.expect.toPass` it defaults to 0: only the test or hook deadline applies.
+   * On a call it defaults to the configured value when an e2e test or suite hook
+   * supplies it, else 0. With neither active, 0 is `INVALID_CONFIG`.
    */
   timeout?: number;
   /**
    * Pauses between tries in milliseconds. The last pause is repeated. In `config.expect.toPass` they default to
-   * [100, 250, 500, 1000]. On a call they default to the configured value when an e2e test, suite hook,
-   * or `openHost()` session supplies it, else [100, 250, 500, 1000].
+   * [100, 250, 500, 1000]. On a call they default to the configured value when an e2e test or suite hook
+   * supplies it, else [100, 250, 500, 1000].
    */
   intervals?: readonly number[];
 };
@@ -1836,8 +1835,8 @@ export interface CommandConfig<Services = Readonly<Record<string, unknown>>> {
   /**
    * Added to the inherited set, with `{port}` expanded in values. An `env`
    * function is called after services start and before any app commands start.
-   * The call happens one time per run in `e2e run` and `e2e explore`, one time
-   * per session in `e2e mcp`, and one time per host in `openHost`. The function
+   * The call happens one time per run in `e2e run` and `e2e explore`, and one
+   * time per session in `e2e mcp`. The function
    * still runs when `reuseExisting` is set and a process is already running.
    * The running process doesn't get the returned variables, and a notice is
    * printed. The function receives the same `services` object tests get. The

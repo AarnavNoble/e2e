@@ -6,7 +6,7 @@
  * On an engine that isolates each attempt the code sees `platform` and
  * nothing opens. On one whose state outlives an attempt it also sees the
  * engine's fixtures, `app`, and `screen`, from the attempt already open (a
- * serial group's or a hosted test's, since an engine runs one attempt at a
+ * serial group's or an `e2e mcp` test's, since an engine runs one attempt at a
  * time) or from a short attempt of its own. Its steps and artifacts are no
  * test's: a hook that fails is a run error naming its scope.
  */

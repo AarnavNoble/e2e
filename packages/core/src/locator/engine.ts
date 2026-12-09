@@ -27,7 +27,7 @@ import { requireKey } from '../internal/keys.ts';
 import { isPixelPoint, resolveScreenPoint } from '../internal/geometry.ts';
 import { describeExpression, expressionHints, filterSpine } from './expression.ts';
 import { pinnedScreenHint } from './pinned-hint.ts';
-import { abortError, cancelledError, Deadline, POLL_INTERVAL_MS, pollDelay, pollReads, ReadWindow, sleep, StepDeadline, stepTimeout } from '../internal/time.ts';
+import { abortError, cancelledError, Deadline, MAX_TIMER_MS, POLL_INTERVAL_MS, pollDelay, pollReads, ReadWindow, sleep, StepDeadline, stepTimeout } from '../internal/time.ts';
 import { timestamp } from '../internal/ids.ts';
 import { obj } from '../internal/objects.ts';
 import { targetLabel } from '../cache/trace.ts';
@@ -232,14 +232,19 @@ export class LocatorEngine {
     return this.readOperation(deadline.remaining());
   }
 
-  /** An operation context on `timeoutMs`, never under 1 ms: the budget a `ReadWindow` hands one read. */
+  /**
+   * An operation context on `timeoutMs`, never under 1 ms: the budget a
+   * `ReadWindow` hands one read. A session with no deadline leaves an
+   * infinite budget, which JSON sends as `null` and `setTimeout` fires at
+   * once, so the engine gets the longest timer Node keeps instead.
+   */
   readOperation(timeoutMs: number): OperationContext {
     // A phase that ended for a reason of its own (a closed session, a deadline) starts nothing more, and the reason is the error:
     // an engine handed the aborted signal would answer with a bare cancellation.
     if (this.signal.aborted && isE2EError(this.signal.reason)) throw this.signal.reason;
     return {
       signal: this.signal,
-      timeoutMs: Math.max(1, timeoutMs),
+      timeoutMs: Math.min(MAX_TIMER_MS, Math.max(1, timeoutMs)),
       runId: this.options.runId,
       attemptId: this.options.attemptId,
       origin: 'test',

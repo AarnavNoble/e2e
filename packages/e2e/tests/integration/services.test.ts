@@ -5,8 +5,8 @@
  * cancelled while it starts still stops, the yielded value is checked, tests
  * in worker processes and in the runner process call service functions and
  * get copies back, an `env` function reads the services once per run,
- * `e2e list` and the config digest start none, `e2e mcp` sessions on one
- * config file share one start, and `openHost` starts them for its host. An
+ * `e2e list` and the config digest start none, and `e2e mcp` sessions on one
+ * config file share one start. An
  * agent tool built from the services by a factory calls them the same ways,
  * a factory that fails stops the services before any app command starts, and
  * a read-only factory tool ends a cached replay where a static one does not.
@@ -24,12 +24,11 @@ import { z } from 'zod';
 import { defineTool } from '@e2e-dev/core/lib/agent/tool';
 import { defineEngine } from '@e2e-dev/core/lib/engine/index';
 import { InfrastructureError } from '@e2e-dev/core/lib/internal/errors';
-import { defineService } from '../../src/index.ts';
+import { credentials, defineService, secrets } from '../../src/index.ts';
 import type { AgentToolEntry, CommandConfig, E2EConfig, RunEvent, Service } from '../../src/index.ts';
 import { createFakeEngine, FAKE_APP } from '../helpers/fake-engine.ts';
-import { installFakeLoopModel, nodeIdFor, type LoopResponder } from '../helpers/fake-loop-model.ts';
+import { installFakeLoopModel, nodeIdFor } from '../helpers/fake-loop-model.ts';
 import { freePort } from '../helpers/free-port.ts';
-import { credentials, hostHarness, secrets } from '../helpers/open-host.ts';
 import { createProject, listProject, resultByTitle, runExisting, runExistingWithConfigFile, runProject, type FixtureProject, type RunOutcome } from '../helpers/run-project.ts';
 import type { ScriptedNode } from '../helpers/scripted-scene.ts';
 
@@ -217,12 +216,6 @@ const recordTool: AgentToolEntry = ({ services }) => {
     { mutates: false },
   );
 };
-
-/** A model that calls the `record` tool with `what`, then passes the step when the tool returned `expected`. */
-const recordsWith = (what: string, expected: string): LoopResponder => (call) =>
-  call.toolResults.length === 0
-    ? [{ toolName: 'record', input: { what } }]
-    : [{ toolName: 'complete_step', input: { status: call.lastToolResult === expected ? 'passed' : 'failed', summary: call.lastToolResult } }];
 
 /** A config file whose agent records through the `alpha` service of `./services.ts`, on the fake engine with no app command. */
 const AGENT_CONFIG = `import { defineConfig } from 'e2e';
@@ -1934,144 +1927,6 @@ for (const source of ['inbox', 'note']) {
     expect(actStep(replayed, 'note')?.cache).toMatchObject({ mode: 'self-finalized', replayedActions: 2, totalActions: 2 });
     expect(actStep(replayed, 'note')?.metrics?.modelCalls).toBe(0);
     expect([inboxReads, noteReads]).toEqual([2, 1]);
-  });
-
-  describe('openHost', () => {
-    const harness = hostHarness();
-
-    it("builds an agent tool from the host's services", async () => {
-      const port = await freePort();
-
-      writeFileSync(path.join(harness.dir(), 'server.cjs'), SERVER);
-
-      const model = installFakeLoopModel(recordsWith('from the host', 'http://alpha.test 13'));
-      const host = await harness.host(createFakeEngine().engine, { config: loggingConfig(harness.dir(), port, undefined, { default: { model, tools: { record: recordTool } } }) });
-      const session = await host.openSession({ name: 'records through the agent' });
-
-      expect((await session.fixtures.agent.act('record from the host')).summary).toBe('http://alpha.test 13');
-      expect(await session.close()).toEqual([]);
-      expect(await host.close()).toEqual([]);
-      expect(eventLines({ dir: harness.dir() })).toContain('alpha record from the host');
-    });
-
-    it('stops the services and starts no app command when a tool factory throws', async () => {
-      const port = await freePort();
-
-      writeFileSync(path.join(harness.dir(), 'server.cjs'), SERVER);
-
-      const agents = { default: { tools: { record: () => { throw new Error('alpha is not ready'); } } } };
-
-      const failure: unknown = await harness.host(createFakeEngine().engine, { config: loggingConfig(harness.dir(), port, undefined, agents) }).then(() => undefined, (cause: unknown) => cause);
-
-      expect(failure).toMatchObject({ code: 'INVALID_CONFIG' });
-      expect(String(failure)).toMatch(/agents\.default\.tools\.record .*alpha is not ready/);
-      expect(eventLines({ dir: harness.dir() })).toEqual(['start alpha', 'start beta', 'stop beta', 'stop alpha']);
-    });
-
-    it('starts services before the app command, hands them to a session, and stops the app and then the services at close', async () => {
-      const port = await freePort();
-
-      writeFileSync(path.join(harness.dir(), 'server.cjs'), SERVER);
-
-      const host = await harness.host(createFakeEngine().engine, { config: loggingConfig(harness.dir(), port) });
-      const appStart = `app start ${port} http://alpha.test`;
-
-      expect(eventLines({ dir: harness.dir() })).toEqual(['start alpha', 'start beta', 'env', appStart]);
-
-      const session = await host.openSession({ name: 'reads a service' });
-      const alpha = session.fixtures.services['alpha'] as { url: string; record(what: string): Promise<number> };
-
-      expect(alpha.url).toBe('http://alpha.test');
-      expect(await alpha.record('from the session')).toBe('from the session'.length);
-      expect(await session.close()).toEqual([]);
-
-      expect(await host.close()).toEqual([]);
-      expect(eventLines({ dir: harness.dir() })).toEqual([
-        'start alpha',
-        'start beta',
-        'env',
-        appStart,
-        'alpha record from the session',
-        'app stop',
-        'stop beta',
-        'stop alpha',
-      ]);
-    });
-
-    it('lets a service read credentials and secrets while it starts and while it stops', async () => {
-      const engine = createFakeEngine().engine;
-      const reads: string[] = [];
-
-      const host = await harness.host(engine, {
-        config: harness.config(engine, {
-          credentials: { admin: { username: 'ada', password: 'admin-password-1' } },
-          secrets: { apiKey: 'api-key-value-1' },
-          services: {
-            inbox: defineService({
-              async *start() {
-                reads.push(`start ${credentials.user('admin').username} ${secrets.get('apiKey').name}`);
-                yield {};
-                reads.push(`stop ${credentials.user('admin').username} ${secrets.get('apiKey').name}`);
-              },
-            }),
-          },
-        }),
-      });
-
-      expect(await host.close()).toEqual([]);
-      expect(reads).toEqual(['start ada apiKey', 'stop ada apiKey']);
-    });
-
-    it('returns the same result when close is called twice, and stops each service once', async () => {
-      const engine = createFakeEngine().engine;
-      const stops: string[] = [];
-
-      const host = await harness.host(engine, {
-        config: harness.config(engine, {
-          services: {
-            inbox: defineService({
-              async *start() {
-                yield {};
-                stops.push('stop inbox');
-                throw new Error('could not flush the inbox');
-              },
-            }),
-          },
-        }),
-      });
-
-      const first = await host.close();
-      const second = await host.close();
-
-      expect(first).toEqual([expect.objectContaining({ code: 'SERVICE_STOP_FAILED', message: 'service "inbox" failed to stop: could not flush the inbox', phase: 'cleanup' })]);
-      expect(second).toBe(first);
-      expect(stops).toEqual(['stop inbox']);
-    });
-
-    it.each([
-      {
-        failing: 'beta',
-        error: { code: 'SERVICE_START_FAILED', message: 'service "beta" failed to start: beta is down' },
-        events: ['start alpha', 'start beta', 'stop alpha'],
-      },
-      {
-        failing: 'env',
-        error: { code: 'INVALID_CONFIG', message: 'target "kiosk" app.command.env threw: env is down' },
-        events: ['start alpha', 'start beta', 'env', 'stop beta', 'stop alpha'],
-      },
-    ])('stops the services that started when the host fails to open because $error.message', async ({ failing, error, events }) => {
-      const port = await freePort();
-
-      writeFileSync(path.join(harness.dir(), 'server.cjs'), SERVER);
-
-      await expect(harness.host(createFakeEngine().engine, { config: loggingConfig(harness.dir(), port, failing) })).rejects.toMatchObject(error);
-
-      expect(eventLines({ dir: harness.dir() })).toEqual(events);
-
-      const reopened = await harness.host(createFakeEngine().engine, { config: harness.config(createFakeEngine().engine) });
-
-      expect(await reopened.close()).toEqual([]);
-    });
   });
 
   describe('e2e mcp', () => {

@@ -847,7 +847,7 @@ and passes its id to every `tools`, `call`, and `close_session`.
 | `NO_SESSION` | A `session` id that is not open. For a session that is closing or ended, the message says why. |
 | `SESSION_OPEN` | An `open_session` past the limit, or while the server shuts down. |
 | `CONFIG_IN_USE` | An `open_session` on another config while sessions are open, or on a config beside sessions opened with `engine`. |
-| `ENGINE_IN_USE` | A second session on an engine created inside a package. |
+| `ENGINE_IN_USE` | A second session on an engine created inside a package, or a session on an engine another owner in the same process drives, such as a `launch()` host. |
 | `CANCELLED` | An `open_session` the client cancelled or disconnected from, or the server shut down during, once what it started has stopped. |
 
 - A session holds its slot from `open_session` until its attempt has closed,

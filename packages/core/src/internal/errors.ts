@@ -540,8 +540,8 @@ const RECORDED_CONTROL_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-
 
 /**
  * `sanitizeText` that keeps `\r\n` line breaks, for text the run records:
- * serialized errors and skip reasons, which reach report files, reporter
- * events, and `openHost` callers. A lone `\r` still becomes U+FFFD, since on
+ * serialized errors and skip reasons, which reach report files and reporter
+ * events. A lone `\r` still becomes U+FFFD, since on
  * a terminal it rewinds the line and the text after it overwrites the text
  * before.
  */

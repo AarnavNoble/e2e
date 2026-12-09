@@ -943,9 +943,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
   capped by the test deadline in the body, or the hook's `cleanupTimeout`
   during `afterEach`. In `beforeAll`, `afterAll`, and worker fixture teardown,
   it is capped by the hook deadline. `0` polls until that cap, so outside a
-  test, hook, or hosted session it is `INVALID_CONFIG`. The maximum timeout
-  is 2147483647 ms. A hosted session (`openHost()`) defaults to
-  `config.expect.timeout` too.
+  test or hook it is `INVALID_CONFIG`. The maximum timeout is 2147483647 ms.
 - `interval` is the pause between reads in milliseconds, a finite number
   above 0. It is deprecated: pass `intervals: [<ms>]`. It will be removed no
   earlier than April 1, 2027.
@@ -962,9 +960,9 @@ Every value matcher is available, returning a promise.
   ends the poll and marks the test skipped.
 - `toMatchSchema` resolves to the schema's output for the passing read.
 - When the attempt is cancelled, the loop stops with `CANCELLED`. At the
-  attempt's deadline the test or hosted session fails with `TEST_TIMEOUT`.
+  attempt's deadline the test fails with `TEST_TIMEOUT`.
   If a sample failed, the last failure is recorded under `secondaryErrors`
-  for a test body or hosted session. For a suite hook or worker fixture
+  for a test body. For a suite hook or worker fixture
   teardown, the last failure is included in the timeout message.
   A `read` in flight is abandoned, not stopped: work it started can go on,
   except that running steps are cancelled and later step calls are refused.
@@ -1024,8 +1022,7 @@ await expect(async () => {
 
 - `timeout` is the deadline in milliseconds, from 0 through 2147483647. At
   `0` there is no timeout, and the block is retried until the test or hook
-  deadline. Outside a test, hook, or hosted session (`openHost()`), a
-  positive `timeout` is required.
+  deadline. Outside a test or hook, a positive `timeout` is required.
 - `intervals` is the list of pauses between tries, in milliseconds. Each
   entry must be a positive safe integer. The last entry repeats.
 
@@ -1069,7 +1066,7 @@ The last line is `last: no try completed` when no try finished, and
 With no `timeout`, a block that never passes runs until the test times out.
 The error is then `TEST_TIMEOUT`, or the hook's timeout error in a hook.
 If a try failed, the block's last error is recorded under `secondaryErrors`
-for a test body or hosted session. For a suite hook or worker fixture
+for a test body. For a suite hook or worker fixture
 teardown, the last error is included in the timeout message.
 
 | Throws | When |

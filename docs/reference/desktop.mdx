@@ -174,7 +174,7 @@ launching a fresh one.
   `bundleId` target, any copy with that bundle id counts.
 - A copy another e2e run or session launched never counts: that run quits it
   at its end.
-- A test run (`e2e run`, `openHost`, `open_session {test}`) refuses the
+- A test run (`e2e run`, `open_session {test}`) refuses the
   option: a test starts from a copy the engine launched, so no test reads or
   changes your own copy and its data.
 

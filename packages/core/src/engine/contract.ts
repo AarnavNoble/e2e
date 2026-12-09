@@ -50,7 +50,7 @@ export interface OperationContext {
   /**
    * Remaining operation budget when the call starts. A waiting call's last
    * locate or read can get more than its deadline leaves: as long as the
-   * slowest one it has seen.
+   * slowest one it has seen. Always finite, at most 2147483647 ms.
    */
   readonly timeoutMs: number;
   /** The run id. */

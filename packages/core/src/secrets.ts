@@ -50,26 +50,24 @@ export function setSecretRegistry(registry: SecretRegistry | undefined): void {
   else registrySlot.set(globalThis, registry);
 }
 
-/** The registries standalone attempts hold, oldest first; the newest is the one installed. */
-const holds: { readonly registry: SecretRegistry; readonly live: boolean }[] = [];
+/** The registries standalone workers hold, oldest first; the newest is the one installed. */
+const holds: { readonly registry: SecretRegistry }[] = [];
 
-/** The newest live hold's registry, else the newest hold's, else none. */
+/** Installs the newest outstanding hold's registry, or clears the slot when none remain. */
 function installHeld(): void {
-  const newest = holds.findLast((hold) => hold.live) ?? holds.at(-1);
+  const newest = holds.at(-1);
   if (newest === undefined) registrySlot.delete(globalThis);
   else registrySlot.set(globalThis, newest.registry);
 }
 
 /**
- * Installs `registry` for a standalone worker or attempt until the returned
- * release runs. Several may hold one at once, as live sessions do: releasing
+ * Installs `registry` for a standalone worker until the returned release runs.
+ * Several may hold one at once, as parallel `e2e mcp` sessions do: releasing
  * one installs the newest registry still held, and releasing the last clears
- * the slot, so closing one session never leaves another resolving against
- * none. A `live` hold is an attempt's: it outranks a worker that opens while
- * the attempt runs, whose config would otherwise capture the attempt's handles.
+ * the slot, so closing one session never leaves another resolving against none.
  */
-export function holdSecretRegistry(registry: SecretRegistry, options: { readonly live?: boolean } = {}): () => void {
-  const hold = { registry, live: options.live === true };
+export function holdSecretRegistry(registry: SecretRegistry): () => void {
+  const hold = { registry };
   holds.push(hold);
   installHeld();
   return () => {

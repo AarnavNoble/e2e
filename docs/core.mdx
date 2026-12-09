@@ -23,6 +23,7 @@ test runner: there is no config file, no report, and no `expect`.
 | Write tests and run them locally and in CI, with reports | `e2e`. See the [quickstart](/quickstart). |
 | Give a coding agent a live session on your app | The [MCP server](/coding-agents#let-the-agent-use-the-app) |
 | Drive an app from your own program: a script, a scraper, a bot, test data setup | `@e2e-dev/core` |
+| Drive e2e's engines and agent inside Playwright Test, Vitest, or another test runner | `@e2e-dev/core`. See [Use in another test runner](#use-in-another-test-runner). |
 | Open a second browser or device inside a test | `@e2e-dev/core`. See [Open a host inside a test](#open-a-host-inside-a-test). |
 
 ## Install
@@ -284,7 +285,7 @@ try {
 | `ACTION_FAILED` | The action did not finish. It may still have reached the app, so do not repeat a payment. |
 | `APP_UNREACHABLE` | Nothing answered at the app's URL. |
 | `CANCELLED` | A `signal` aborted the operation, or the session is closed. |
-| `WORKER_PROTOCOL` | A second session on a host, a second host on one engine instance, or a closed host. |
+| `WORKER_PROTOCOL` | A second session on a host, a second host on one engine instance or on one an `e2e mcp` session drives, or a closed host. |
 
 [Errors](/reference/errors) lists every code.
 
@@ -358,6 +359,129 @@ See [Caching](/cache) for how replay and self-healing work.
 | `mode` | `read-write` | Set `read-only` to replay without writing. |
 | `strict` | `false` | Fail on stale or missing recordings instead of calling the model. A missing one fails from `@e2e-dev/core` 0.27.0; earlier releases run it live. |
 | `store` | - | Custom [`CacheStore`](/cache) instead of local files. |
+
+## Use in another test runner
+
+Keep Playwright Test, Vitest, or another test runner for collection, retries, assertions, and
+reports, and drive e2e's engines and agent through `@e2e-dev/core`. Open one
+`launch()` host per worker or test file, and one `host.newSession()` per test.
+
+<Tabs>
+  <Tab title="Playwright Test">
+    Define a worker-scoped host fixture and a test-scoped session fixture.
+    Attach failure screenshots with `testInfo.attach()` while the host is
+    still open.
+
+    ```ts title="tests/fixtures.ts"
+    import { test as base } from '@playwright/test';
+    import { launch, type Host, type Session } from '@e2e-dev/core';
+    import { createAgent, type CachingAgent } from '@e2e-dev/core/agent';
+    import { mobile, type Device } from '@e2e-dev/mobile/engine';
+    import { gateway } from 'ai';
+
+    type MobileFixtures = { device: Device };
+
+    export const test = base.extend<
+      { session: Session<MobileFixtures>; agent: CachingAgent },
+      { e2eHost: Host<MobileFixtures> }
+    >({
+      e2eHost: [async ({}, use) => {
+        const host = await launch(mobile({ platform: 'android' }), {
+          app: { bundleId: 'com.example.shop' },
+          handleSignals: false,
+        });
+        try {
+          await use(host);
+        } finally {
+          await host.close();
+        }
+      }, { scope: 'worker' }],
+
+      session: async ({ e2eHost }, use, testInfo) => {
+        const session = await e2eHost.newSession();
+        try {
+          await use(session);
+          if (testInfo.status !== testInfo.expectedStatus) {
+            const shot = await session.app.screenshot('failure');
+            await testInfo.attach('e2e screenshot', { path: shot, contentType: 'image/png' });
+          }
+        } finally {
+          await session.close();
+        }
+      },
+
+      agent: async ({ session }, use) => {
+        await use(createAgent(session, {
+          model: gateway('anthropic/claude-sonnet-5-5'),
+          cache: { dir: '.e2e/cache' },
+        }));
+      },
+    });
+    ```
+
+    ```ts title="tests/settings.spec.ts"
+    import { test } from './fixtures.ts';
+
+    test('turns on dark mode', async ({ session, agent }, testInfo) => {
+      await session.app.open();
+      await agent.act('open settings and turn on dark mode', {
+        cacheKey: testInfo.titlePath.join(' > '),
+      });
+      await session.screen.getByRole('switch', 'Dark mode', { checked: true }).waitFor();
+    });
+    ```
+  </Tab>
+  <Tab title="Vitest">
+    Open one host per file with a file-scoped fixture, and open one session per
+    test with Vitest's `signal` so a test timeout cancels running actions.
+
+    ```ts title="tests/checkout.test.ts"
+    import { expect, test as base } from 'vitest';
+    import { launch, type Host } from '@e2e-dev/core';
+    import { createAgent } from '@e2e-dev/core/agent';
+    import { web, type Browser } from '@e2e-dev/web/engine';
+    import { gateway } from 'ai';
+
+    const test = base.extend<{ host: Host<{ browser: Browser }> }>({
+      host: [async ({}, use) => {
+        const host = await launch(web(), {
+          app: { url: 'http://127.0.0.1:3000' },
+          handleSignals: false,
+        });
+        try {
+          await use(host);
+        } finally {
+          await host.close();
+        }
+      }, { scope: 'file' }],
+    });
+
+    test('applies a coupon', async ({ host, signal, task }) => {
+      await using session = await host.newSession({ signal });
+      const agent = createAgent(session, {
+        model: gateway('anthropic/claude-sonnet-5-5'),
+        cache: { dir: '.e2e/cache' },
+      });
+
+      await session.app.open('/products/A-1001');
+      await agent.act('add the item to the cart and apply SAVE10', {
+        cacheKey: task.name,
+      });
+      await session.screen.getByRole('button', /pay now/i).waitFor();
+      const total = await session.screen.getByTestId('order-total').textContent();
+      expect(total).toContain('$90');
+    });
+    ```
+  </Tab>
+</Tabs>
+
+| Rule | Why |
+| --- | --- |
+| One host per worker or file | A host opens one session at a time. Close each test's session in teardown before the next test opens one, and run tests in parallel across workers rather than on one host. |
+| Pass `handleSignals: false` | Lets your runner own `SIGINT`/`SIGTERM` and run its own `afterAll` or fixture teardown. |
+| Cancellation and timeouts | Pass your runner's `AbortSignal` (such as Vitest's `signal`) to `newSession({ signal })`. In Playwright Test, omit `signal` so fixture teardown still has its own budget to capture failure screenshots before `session.close()`. `launch({ timeout })` sets the per-operation default. |
+| Confirm cached steps | With `cache`, pass a stable `cacheKey` to `agent.act()` and follow it with a check like `locator.waitFor()` or `agent.assert()` so the recording saves at `session.close()`. |
+| Keep artifacts | Pass `artifactsDir` to `launch()` to keep screenshots and recordings after `host.close()`, or attach them during test teardown while the host is still open. |
 
 ## Open a host inside a test
 

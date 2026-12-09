@@ -53,9 +53,9 @@ the way a user would.
   the replay cache (`src/cache/`), secrets, and the session half of a
   worker: `run/engine-sessions.ts` (engine init and dispose, each attempt's
   session from launch to close, which the runner's `TargetExecutor`
-  extends), `run/standalone.ts` (the worker an `@e2e-dev/core` host, a runner
-  host, or MCP keeps alive, with a `WorkerPolicy` per kind), and
-  `run/standalone-attempt.ts` (one attempt: reservation, launch, fixtures,
+  extends), `run/standalone.ts` (the worker an `@e2e-dev/core` host, a made
+  context, or MCP keeps alive, with a `WorkerPolicy` per kind), and
+  `run/standalone-attempt.ts` (one attempt: launch, fixtures, optional session
   deadline, close). `src/core/` is its own surface: `launch` opens a
   `core` attempt (no attempt published to `globalThis`, no trace, no session
   deadline), `SessionState` the `session-state-1` export, and `createAgent`
@@ -88,15 +88,7 @@ the way a user would.
   ranges they write. Each preset owns its prompt label, dependencies, config,
   example, and run command; interactive choices derive from this list. These
   presets never import engine implementations.
-  - `src/run/` runner core (scheduler, units, workers, retries, sessions;
-    `standalone-kinds.ts` the hosted and one-shot kinds of `@e2e-dev/core`'s
-    standalone worker, `host-trace.ts` a hosted attempt's `trace.md`, and
-    `select-target.ts` the target a session names, shared with MCP;
-    `open-session.ts` exposes `openHost` on `e2e/runner` for another test
-    runner: worker-lifetime provisioning, app processes, and engine init,
-    then `host.openSession({ name })` for each test's fixtures, deadline,
-    steps, artifacts, and trace at close. Only one hosted attempt may be
-    opening, live, or closing per process; close it before opening another),
+  - `src/run/` runner core (scheduler, units, workers, retries, sessions),
     `src/collect/` registration+selection, `src/session-tools/` the shared session tool catalog and handlers,
     `src/mcp/` the `e2e mcp` server (a live session that rides
     the `act` socket with a queue executor so every MCP call is a harness

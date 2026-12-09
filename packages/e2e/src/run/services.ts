@@ -109,9 +109,9 @@ export const NO_SERVICES: RunServices = {
  * When `force` aborts (a second Ctrl+C), the active service's stop signal
  * aborts along with the signals of any remaining services.
  *
- * `e2e mcp` and `openHost` start services before a session holds the
- * config's secrets, so they pass `registry`, which is held while the start
- * and stop code run. `e2e run` installs it for the whole run instead.
+ * `e2e mcp` starts services before a session holds the config's secrets, so
+ * it passes `registry`, which is held while the start and stop code run.
+ * `e2e run` installs it for the whole run instead.
  */
 export async function startServices(
   services: readonly (readonly [string, Service])[],

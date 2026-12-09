@@ -384,7 +384,7 @@ describe('what an attempt offers the hosts and sessions a test opens', () => {
     const { steps, guests } = attempt();
     const ended = new AbortController();
     publishAttempt(
-      { attemptId: 'a1', owner: 'suite', testKind: 'test', assertionTimeout: 1_000, budget: new AttemptBudget(ended.signal, new Deadline(1_000)), soft: new SoftFailures(), guests: guests.offer },
+      { attemptId: 'a1', testKind: 'test', assertionTimeout: 1_000, budget: new AttemptBudget(ended.signal, new Deadline(1_000)), soft: new SoftFailures(), guests: guests.offer },
       ended.signal,
     );
     try {

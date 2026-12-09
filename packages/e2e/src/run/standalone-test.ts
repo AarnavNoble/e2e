@@ -23,7 +23,7 @@ import { SoftFailures } from '@e2e-dev/core/lib/expect/soft';
 import {
   classifyError, ConfigurationError, E2EError, InfrastructureError, serializeError, TestError, TestTimeoutError, type ErrorPhase, type SerializedError,
 } from '@e2e-dev/core/lib/internal/errors';
-import type { ExpectedFailureInfo } from '@e2e-dev/core/lib/internal/expected-failure';
+import { lateExpectedFailureError, type ExpectedFailureInfo } from '@e2e-dev/core/lib/internal/expected-failure';
 import { attemptStep, isRuntimeSkip, type CaughtRuntimeSkip } from '../internal/skip.ts';
 import { settleExpectedFailure } from './expected-failure.ts';
 import { withAbort, withTimeout } from '@e2e-dev/core/lib/internal/time';
@@ -295,7 +295,6 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
       publishAttempt(
         {
           attemptId,
-          owner: 'host',
           testKind: 'test',
           assertionTimeout: config.assertionTimeout,
           toPass: config.toPass,
@@ -303,7 +302,6 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
           step: attemptStep(steps, budget),
           budget,
           soft,
-          polls,
           expectFailure: (reason) => (expectedFailure ??= reason),
           setTimeout: (update) => {
             if (phase !== 'beforeEach' && phase !== 'body') return 'teardown';
@@ -408,7 +406,7 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
       evidence = await captureFailureEvidence({
         session: env.session,
         error: failure,
-        // A hosted attempt takes in no session beside its own.
+        // An e2e mcp test attempt takes in no session beside its own.
         ownStep: true,
         ledger: sessionLedger(env.session, config.allSecrets),
         config,
@@ -487,8 +485,9 @@ export function createStandaloneTestRun(env: StandaloneTestEnvironment, test: St
         const leaveWorkerFixtures = started.fixtures?.enter();
         try {
           publishAttempt({
-            attemptId, owner: 'host', testKind: 'test', assertionTimeout: config.assertionTimeout, toPass: config.toPass,
-            budget, soft, polls: new PollScope('the test teardown'), setTimeout: () => 'teardown',
+            attemptId, testKind: 'test', assertionTimeout: config.assertionTimeout, toPass: config.toPass,
+            budget, soft, setTimeout: () => 'teardown',
+            expectFailure: () => { throw lateExpectedFailureError(); },
             step: attemptStep(steps, budget),
             recordSecondaryError: (error) => { retryErrors.push(serialize(error, 'afterEach')); },
           }, publication.signal);

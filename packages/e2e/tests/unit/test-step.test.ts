@@ -354,7 +354,6 @@ describe('test.step', () => {
     publishAttempt(
       {
         attemptId: 'a',
-        owner: 'suite',
         testKind: 'test',
         assertionTimeout: 1_000,
         budget: new AttemptBudget(live.signal, new Deadline(1_000)),

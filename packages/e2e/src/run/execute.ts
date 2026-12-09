@@ -835,7 +835,6 @@ export class TargetExecutor extends EngineSessions implements SerialHost {
         {
           attemptId,
           guests: guests.offer,
-          owner: 'suite',
           step: attemptStep(steps, budget),
           testKind: pair.test.kind,
           assertionTimeout: this.config.assertionTimeout,

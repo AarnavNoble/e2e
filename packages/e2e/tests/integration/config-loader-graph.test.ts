@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 const packageRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 it.each(['a', 'b'] as const)('reads config edits across physical installs when %s installs the loader first', (first) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-loader-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-loader-installs-'));
   try {
     for (const name of ['a', 'b']) {
       const install = path.join(dir, name, 'node_modules', 'e2e');
@@ -16,7 +16,7 @@ it.each(['a', 'b'] as const)('reads config edits across physical installs when %
       cpSync(path.join(packageRoot, 'dist'), path.join(install, 'dist'), { recursive: true });
       cpSync(path.join(packageRoot, 'package.json'), path.join(install, 'package.json'));
       symlinkSync(path.join(packageRoot, 'node_modules'), path.join(install, 'node_modules'), 'junction');
-      writeFileSync(path.join(dir, name, 'client.mjs'), "export { openHost } from 'e2e/runner';");
+      writeFileSync(path.join(dir, name, 'client.mjs'), "export { loadConfigModule } from './node_modules/e2e/dist/config/load.js';");
     }
     const engine = new URL('../helpers/fake-engine.ts', import.meta.url).href;
     for (const name of ['primer', 'consumer']) {
@@ -33,14 +33,15 @@ export default { targets: [{ name, engine: createFakeEngine({ state: true }).eng
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-async function target(openHost, name) {
-  const host = await openHost({ cwd: path.resolve(name), env: {} });
-  try { return host.target; } finally { await host.close(); }
+let seq = 0;
+async function target(loadConfigModule, name) {
+  const config = await loadConfigModule(path.resolve(name, 'e2e.config.mjs'), { graph: 'g-' + (++seq) });
+  return config.targets[0].name;
 }
 
-const { openHost: first } = await import('./${first}/client.mjs');
+const { loadConfigModule: first } = await import('./${first}/client.mjs');
 const results = [await target(first, 'primer')];
-const { openHost: second } = await import('./${second}/client.mjs');
+const { loadConfigModule: second } = await import('./${second}/client.mjs');
 results.push(await target(second, 'consumer'));
 writeFileSync('consumer/name.mjs', "export const name = 'two';");
 results.push(await target(second, 'consumer'));
@@ -63,9 +64,9 @@ it.each([
   ['parameter', 'before'],
   ['parameter', 'after'],
 ] as const)('reloads config dependencies and compiler options with a hook that adds a %s, registered %s the loader', (added, order) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-fragment-hook-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-loader-fragment-hook-'));
   try {
-    const runner = new URL('../../dist/runner.js', import.meta.url).href;
+    const loader = new URL('../../dist/config/load.js', import.meta.url).href;
     const engine = new URL('../helpers/fake-engine.ts', import.meta.url).href;
     for (const tag of ['config', 'child']) {
       writeFileSync(path.join(dir, tag + '-signal.mjs'), `
@@ -87,7 +88,8 @@ const signals = ['config', 'child'].filter(tag => existsSync(tag + '-touched'));
 export default { targets: [{ name: [name, ...signals].join('-'), engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] };
 `);
     writeFileSync(path.join(dir, 'probe.mjs'), `
-import { openHost } from ${JSON.stringify(runner)};
+import { loadConfigModule } from ${JSON.stringify(loader)};
+import path from 'node:path';
 import { registerHooks } from 'node:module';
 import { rmSync, writeFileSync } from 'node:fs';
 const order = ${JSON.stringify(order)};
@@ -107,12 +109,13 @@ function instrument() {
     return result;
   } });
 }
+let seq = 0;
 async function target(name, verbatimModuleSyntax) {
   writeFileSync('name.mjs', 'export const name = ' + JSON.stringify(name));
   writeFileSync('tsconfig.json', JSON.stringify({ compilerOptions: { verbatimModuleSyntax } }));
   for (const tag of ['config', 'child']) rmSync(tag + '-touched', { force: true });
-  const host = await openHost({ cwd: process.cwd(), env: {} });
-  try { return host.target; } finally { await host.close(); }
+  const config = await loadConfigModule(path.resolve('e2e.config.ts'), { graph: 'g-' + (++seq) });
+  return config.targets[0].name;
 }
 if (order === 'before') instrument();
 const first = await target('one', false);
@@ -127,15 +130,15 @@ console.log(JSON.stringify([first, await target('two', true), await target('thre
 }, 45_000);
 
 it('loads the config afresh after an older copy loaded it under keys ending in a number', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-older-keys-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-loader-older-keys-'));
   try {
-    const runner = new URL('../../dist/runner.js', import.meta.url).href;
+    const loader = new URL('../../dist/config/load.js', import.meta.url).href;
     const engine = new URL('../helpers/fake-engine.ts', import.meta.url).href;
     writeFileSync(path.join(dir, 'probe.mjs'), `
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { openHost } from ${JSON.stringify(runner)};
+import { loadConfigModule } from ${JSON.stringify(loader)};
 function config(name) {
   writeFileSync('e2e.config.mjs', \`
 import { createFakeEngine, FAKE_APP } from ${JSON.stringify(engine)};
@@ -147,8 +150,8 @@ config('one');
 // with a target's name (<target>-<realm>), so it can write any key that ends in a number.
 for (let n = 1; n <= 20; n++) await import(pathToFileURL(path.resolve('e2e.config.mjs')).href + \`?e2e=fresh-module-\${n}&e2e-graph=fresh-module-\${n}\`);
 config('two');
-const host = await openHost({ cwd: process.cwd(), env: {} });
-try { console.log(JSON.stringify(host.target)); } finally { await host.close(); }
+const loaded = await loadConfigModule(path.resolve('e2e.config.mjs'), { graph: 'fresh-after-legacy' });
+console.log(JSON.stringify(loaded.targets[0].name));
 `);
     const actual = execFileSync(process.execPath, ['probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
     expect(JSON.parse(actual)).toBe('two');
@@ -159,7 +162,7 @@ try { console.log(JSON.stringify(host.target)); } finally { await host.close(); 
 
 const legacyEntries = ['dist/config/load.js', 'src/config/load.ts'];
 it.each(legacyEntries)('keeps the loads an older copy starts from %s fresh while leaving unwritten user queries literal', (entry) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-host-legacy-loader-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'e2e-loader-legacy-'));
   try {
     // Match the old config/load entry without pinning a published package.
     const importConfig = `
@@ -201,7 +204,7 @@ import { search as child } from './child.mjs';
 export const searches = [new URL(import.meta.url).search, child];
 `);
     }
-    const runner = new URL('../../dist/runner.js', import.meta.url).href;
+    const loader = new URL('../../dist/config/load.js', import.meta.url).href;
     writeFileSync(path.join(dir, 'probe.mjs'), `
 import { writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -220,7 +223,7 @@ registerHooks({ resolve(specifier, context, next) {
   return result;
 } });
 
-const { openHost } = await import(${JSON.stringify(runner)});
+const { loadConfigModule } = await import(${JSON.stringify(loader)});
 let instrument = false;
 registerHooks({ resolve(specifier, context, next) {
   const result = next(specifier, context);
@@ -236,9 +239,7 @@ const { load: legacy } = await import('./legacy/${entry}');
 const { load: helper } = await import('./legacy/helper.mjs');
 const { load: user } = await import('./user/${entry}');
 
-const host = await openHost({ cwd: process.cwd(), env: {} });
-const first = host.target;
-await host.close();
+const first = (await loadConfigModule(path.resolve('e2e.config.mjs'), { graph: 'first-load' })).targets[0].name;
 await import('./name.mjs');
 writeFileSync('name.mjs', "export const name = 'two';");
 const updated = (await legacy(path.resolve('e2e.config.mjs'))).default.targets[0].name;

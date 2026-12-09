@@ -70,6 +70,8 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     readonly tools?: Record<string, ReturnType<typeof defineTool>>;
     /** Secrets the config declares beside the admin credential. */
     readonly secrets?: Record<string, string>;
+    /** The config's `services`. */
+    readonly services?: Record<string, unknown>;
     /** Told what each `engine` session asked for. */
     readonly onEngineSession?: (session: EngineSession) => void;
   }
@@ -90,6 +92,7 @@ describe('SessionHost', { timeout: 60_000 }, () => {
             targets: [{ name: 'kiosk', engine: engine().engine, app: options.app ?? FAKE_APP }],
             credentials: { admin: { username: 'admin', password: 'kiosk-pw' } },
             ...(options.secrets === undefined ? {} : { secrets: options.secrets }),
+            ...(options.services === undefined ? {} : { services: options.services }),
             ...(options.video === undefined ? {} : { video: options.video }),
             ...(options.tools === undefined ? {} : { agents: { default: { tools: options.tools } } }),
           } as never,
@@ -198,11 +201,11 @@ describe('SessionHost', { timeout: 60_000 }, () => {
   });
 
   it('keeps the credential registry of a session opened while the previous one closes', async () => {
-    const fake = createFakeEngine();
-    const first = host(() => fake);
+    const fakes = engines();
+    const first = host(fakes.next);
     await first.open({});
     const closing = first.close('done');
-    const second = host(() => fake);
+    const second = host(fakes.next);
     await second.open({});
     await closing;
     expect(credentials.user('admin').username).toBe('admin');
@@ -490,6 +493,38 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     expect(text).toContain('\n\nScreen: revision ');
     await flaky.close('done');
     expect(fake.stats()).toMatchObject({ attemptsStarted: 2, attemptsEnded: 2, disposes: 2 });
+  });
+
+  it('opens the next session on a shared engine whose last teardown failed', async () => {
+    let disposes = 0;
+    const fake = createFakeEngine({
+      onDispose: () => {
+        if (disposes++ === 0) throw new Error('dispose failed');
+      },
+    });
+    const shared = host(() => fake);
+    await shared.open({});
+    expect(await shared.close('done')).toContain('dispose failed');
+    expect(await shared.open({})).toContain('\n\nScreen: revision ');
+    await shared.close('done');
+    expect(fake.stats()).toMatchObject({ inits: 2, disposes: 2 });
+  });
+
+  it('refuses a session on an engine instance a launch() host in the process drives, as ENGINE_IN_USE, before starting services', async () => {
+    const fake = createFakeEngine();
+    const { launch } = await import('@e2e-dev/core');
+    const owner = await launch(fake.engine, { app: FAKE_APP, cwd: dir, env: {}, handleSignals: false });
+    let started = 0;
+    const services = { db: { async *start() { started += 1; yield {}; } } };
+    try {
+      await expect(host(() => fake, { services }).open({})).rejects.toMatchObject({
+        code: 'ENGINE_IN_USE',
+        message: 'the engine instance of target "kiosk" belongs to another e2e host or session in this process, such as a launch() host from @e2e-dev/core; close it first, or create the engine in the config or a file it imports by path',
+      });
+      expect(started).toBe(0);
+    } finally {
+      await owner.close();
+    }
   });
 
   it('redacts a secret an engine error carries from the cleanup line of close_session and the shutdown summary', async () => {

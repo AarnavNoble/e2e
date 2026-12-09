@@ -148,7 +148,7 @@ export const OWNER_MEMBERS = ['agent', 'create', 'close'] as const satisfies rea
 /** A context without the owner's members: what a session a `launch()` host opens holds, which `launch()` types as its `SessionContext`. */
 export type OwnerlessContext = Omit<Context, (typeof OWNER_MEMBERS)[number]>;
 
-/** Builds the `context` fixture of an attempt something owns: a test, a hook, an `e2e mcp` or `openHost` session. */
+/** Builds the `context` fixture of an attempt something owns: a test, a hook, or an `e2e mcp` session. */
 export function createContext(parts: ContextParts, owner: ContextOwnerParts): Context {
   const context: Context = {
     name: parts.name,

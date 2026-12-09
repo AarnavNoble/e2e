@@ -103,12 +103,11 @@ describe('expectedFailureOption', () => {
 });
 
 describe('markRunningTestExpectedToFail', () => {
-  const during = (attempt: { testKind?: 'test' | 'setup'; owner?: 'suite' | 'host'; mark?: (reason: string) => void }, body: () => void): void => {
+  const during = (attempt: { testKind?: 'test' | 'setup'; mark?: (reason: string) => void }, body: () => void): void => {
     const end = new AbortController();
     publishAttempt(
       {
         attemptId: 'a',
-        owner: attempt.owner ?? 'suite',
         testKind: attempt.testKind ?? 'test',
         assertionTimeout: 1000,
         budget: new AttemptBudget(end.signal, new Deadline(1000)),
@@ -134,10 +133,9 @@ describe('markRunningTestExpectedToFail', () => {
     expect(reasons).toEqual(['known gap', 'expected to fail']);
   });
 
-  it('refuses a setup test, a serial member, and a hosted teardown', () => {
+  it('refuses a setup test and a serial member', () => {
     expect(() => during({ testKind: 'setup' }, () => markRunningTestExpectedToFail(true, 'x'))).toThrow(/cannot mark a setup test/);
     expect(() => during({}, () => markRunningTestExpectedToFail(true, 'x'))).toThrow(/cannot mark a serial group member/);
-    expect(() => during({ owner: 'host' }, () => markRunningTestExpectedToFail(true, 'x'))).toThrow(/cannot mark a test from an afterEach hook or a fixture teardown/);
     expect(() => during({ testKind: 'setup' }, () => markRunningTestExpectedToFail(true, 'x'))).toThrow(TestError);
   });
 });

@@ -17,7 +17,6 @@ import { isEngineHandle } from '../engine/manifest.ts';
 import { protocolEngine, type EngineClientHandle } from '../engine/protocol/client.ts';
 import { ConfigurationError, E2EError, TestError, withHint } from '../internal/errors.ts';
 import { rejectUnknownOptions } from '../internal/options.ts';
-import { MAX_TIMER_MS } from '../internal/time.ts';
 import type { Context, ContextOptions } from '../types.ts';
 import type { ContextMaker } from './context.ts';
 import { EngineSessions, type RestoredState } from './engine-sessions.ts';
@@ -182,7 +181,7 @@ export class MadeContexts implements ContextMaker {
       const release = (): void => {
         for (const each of held.splice(0)) each();
       };
-      const host = await openWorker<EngineSessions, undefined>(
+      const host = await openWorker(
         {
           config, target, env: hosting.env, headed: hosting.headed, hostId: randomBytes(12).toString('hex'),
           signal: guest.signal,
@@ -192,8 +191,6 @@ export class MadeContexts implements ContextMaker {
           ...(notice === undefined ? {} : { notice: (_target: string, message: string) => notice(`context "${name}": ${message}`) }),
         },
         {
-          claimsEngine: true,
-          holdsRegistry: false,
           inheritsEnv: true,
           sessions: (options) => new EngineSessions(options),
           identity: () => ({ testId: environment.attempt.testId, segments: ['context', key] }),
@@ -205,7 +202,7 @@ export class MadeContexts implements ContextMaker {
   }
 
   /** Opens the context's one session on `host`, and hands both to the attempt. Closes the host itself when it fails. */
-  private async openSession(made: MadeGuest, host: StandaloneHost<undefined>, output: HostOutput, state: RestoredState | undefined, guest: OwnedGuest, release: () => void): Promise<Context> {
+  private async openSession(made: MadeGuest, host: StandaloneHost, output: HostOutput, state: RestoredState | undefined, guest: OwnedGuest, release: () => void): Promise<Context> {
     const { environment, hosting } = this;
     const { name, key } = made;
     let attempt: StandaloneAttempt | undefined;
@@ -229,8 +226,6 @@ export class MadeContexts implements ContextMaker {
       const { test } = environment;
       const opened = await host.openAttempt({
         signal: guest.signal,
-        // No deadline of its own: each operation keeps its timeout, and the context ends with the test.
-        timeoutMs: MAX_TIMER_MS,
         agent: environment.agent,
         mirror: (progress, record) => {
           guest.mirror(progress, record);

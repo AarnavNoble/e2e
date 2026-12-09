@@ -806,8 +806,8 @@ command: {
   [`services`](#services) values available in tests (like `env: ({ services })
   => ({ EMAIL_API_URL: services.email.url })`). It is called after services
   start and before any app command starts: once per run, once per `e2e mcp`
-  session, once per `openHost` host, and once for all the targets that share
-  it. Its returned values are treated like an `env` object's.
+  session, and once for all the targets that share it. Its returned values are
+  treated like an `env` object's.
 - With `reuseExisting` and a process already running, the function still
   runs, but that process doesn't get the returned variables, and a notice is
   printed. Give the services the app uses fixed ports and start the app with
@@ -1555,7 +1555,6 @@ Service lifecycle:
   commands and stop in reverse order after the app commands stop.
 - `e2e mcp`: services start with the first session on a config file and stop
   when the last session on that file closes.
-- `openHost`: services start when the host opens and stop in `host.close()`.
 
 If a service fails to start, any services already started are stopped. An
 entry set to `undefined` starts nothing, and its value in tests is
@@ -1800,9 +1799,9 @@ cache: { strict: true }, // default: false
 - With `mode: 'off'` it is `INVALID_CONFIG`. `--no-cache` still overrides a
   config that sets it.
 - `agent.assert`, `agent.waitFor`, and `agent.extract` still call their model.
-- It applies where the cache does: `e2e explore`, `e2e mcp` sessions (except
-  [`open_session {test}`](/reference/mcp#running-a-test)), and `openHost`
-  sessions don't use the cache, so they still run `agent.act` live.
+- It applies where the cache does: `e2e explore` and `e2e mcp` sessions
+  (except [`open_session {test}`](/reference/mcp#running-a-test)) don't use
+  the cache, so they still run `agent.act` live.
 - An [executor](/executors) with `cache: 'off'` fails its `act` steps with
   `REPLAY_MISSING`.
 

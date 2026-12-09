@@ -120,6 +120,19 @@ describe('withModifiers', () => {
     expect(ran).toBe(true);
   }, 5000);
 
+  it('keeps the turn of a gesture whose operation has the longest budget a timer takes', async () => {
+    const session = { send: () => new Promise<object>(() => undefined) } as unknown as Session;
+    const page = new PageTarget('target', session, 'about:blank');
+    void page.exclusive(() => page.keyboard.down('Shift'), new Deadline(2 ** 31 - 1));
+    let ran = false;
+    void page.exclusive(() => {
+      ran = true;
+      return Promise.resolve();
+    }, new Deadline(5000));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ran).toBe(false);
+  });
+
   it('lets no gesture past one still holding input, however soon a gesture queued behind it gives up', async () => {
     const session = { send: () => new Promise<object>(() => undefined) } as unknown as Session;
     const page = new PageTarget('target', session, 'about:blank');

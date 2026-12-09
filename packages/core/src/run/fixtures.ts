@@ -121,7 +121,7 @@ export interface AttemptEnvironment {
  *   (`made-contexts.ts`), and it closes with the test.
  * - `made`: a context `context.create()` made, with the key its files are
  *   named after (`MadeContexts`) and what closes it.
- * - `none`: a suite hook, an `e2e mcp` session, an `openHost` host. No test
+ * - `none`: a suite hook or an `e2e mcp` session. No test
  *   attempt could own a made context, so `create()` refuses.
  * - `session`: a session a `launch()` host opens. Its `context` is a
  *   `SessionContext`, without `agent`, `create`, and `close`: an agent there
@@ -377,8 +377,8 @@ type CoreFixture<Value> = {
   readonly scope: CoreFixtureScope;
   /**
    * Whether a session a `launch()` host opens holds it. Not what belongs to
-   * a test, or to what only `e2e run`, `e2e explore`, `e2e mcp`, and
-   * `openHost` start; `context` is test-scoped and held all the same, since
+   * a test, or to what only `e2e run`, `e2e explore`, and `e2e mcp` start;
+   * `context` is test-scoped and held all the same, since
    * `screen` stays on the first screen and the others are reached through
    * it, without its `agent`, `create`, and `close`.
    */

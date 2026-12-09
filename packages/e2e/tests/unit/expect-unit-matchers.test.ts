@@ -645,7 +645,7 @@ describe('resolves', () => {
       const end = new AbortController();
       const cut = new AbortController();
       publishAttempt(
-        { attemptId: 'attempt', owner: 'suite', testKind: 'test', assertionTimeout: 5000, budget: new AttemptBudget(cut.signal, new Deadline(10_000)), soft: new SoftFailures() },
+        { attemptId: 'attempt', testKind: 'test', assertionTimeout: 5000, budget: new AttemptBudget(cut.signal, new Deadline(10_000)), soft: new SoftFailures() },
         end.signal,
       );
       try {
@@ -678,7 +678,7 @@ describe('resolves', () => {
     const end = new AbortController();
     const cut = new AbortController();
     publishAttempt(
-      { attemptId: 'attempt', owner: 'suite', testKind: 'test', assertionTimeout: 5000, budget: new AttemptBudget(cut.signal, new Deadline(10_000)), soft: new SoftFailures() },
+      { attemptId: 'attempt', testKind: 'test', assertionTimeout: 5000, budget: new AttemptBudget(cut.signal, new Deadline(10_000)), soft: new SoftFailures() },
       end.signal,
     );
     try {
@@ -814,7 +814,6 @@ describe('resolves and rejects inside a test', () => {
     publishAttempt(
       {
         attemptId: 'attempt',
-        owner: 'suite',
         testKind: 'test',
         assertionTimeout: 5000,
         budget: new AttemptBudget(new AbortController().signal, new Deadline(10_000)),

@@ -337,13 +337,11 @@ test('imports a large file', async ({ app }) => {
   `timeout`, counted from the hook's start. The tests keep their own.
 - `afterEach` and `afterAll` hooks and fixture teardowns run on
   `cleanupTimeout`, so they cannot change it.
-- A session from [`host.openSession`](/reference/runner#host-opensession) runs
-  no e2e test, so it cannot either. Pass `timeout` to `host.openSession`.
 - There is no `0` for no timeout. Pass a large value instead.
 
 | Throws | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | A timeout that is not a positive safe integer of milliseconds, one above 2147483647, or a call from an `afterEach` or `afterAll` hook, a fixture teardown, or a hosted session; or from code a test or hook left running after it ended. |
+| `INVALID_ARGUMENT` | A timeout that is not a positive safe integer of milliseconds, one above 2147483647, or a call from an `afterEach` or `afterAll` hook or a fixture teardown; or from code a test or hook left running after it ended. |
 | `COLLECTION_ERROR` | A call outside a running test or hook. Use the `timeout` option there. |
 
 #### `test.slow`
@@ -376,7 +374,7 @@ test('renders the report', async ({ platform }) => {
 
 | Throws | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | A call from an `afterEach` or `afterAll` hook, a fixture teardown, or a hosted session; or from code a test or hook left running after it ended. |
+| `INVALID_ARGUMENT` | A call from an `afterEach` or `afterAll` hook or a fixture teardown; or from code a test or hook left running after it ended. |
 | `COLLECTION_ERROR` | A call outside a running test or hook, even with a false condition, or `test.slow(title, fn)`. Use the `timeout` option there. |
 
 #### `test.step`
@@ -399,8 +397,8 @@ test('buys a ticket', async ({ screen }) => {
 - When the function throws, the step is failed and the error goes on to the
   test. Catch it to continue.
 - Call it in a test body, a `beforeEach` or `afterEach` hook, or a fixture.
-  In a `beforeAll` or `afterAll` hook, a worker fixture, or an `openHost()`
-  session the function runs, but no report has the step.
+  In a `beforeAll` or `afterAll` hook or a worker fixture the function runs,
+  but no report has the step.
 - In a fixture, call it before or after `use()`. In a test-scoped fixture, a
   `test.step` around `use()` fails the test with `STEP_NOT_AWAITED`.
 - A failed [`expect.soft`](/reference/expect#soft-assertions) inside it does not
@@ -413,7 +411,7 @@ test('buys a ticket', async ({ screen }) => {
 | --- | --- |
 | `INVALID_ARGUMENT` | A title that is not a non-empty string, or no function. |
 | `CANCELLED` | A call from work its phase left running, such as a body or hook past its timeout. |
-| `COLLECTION_ERROR` | Any other call outside a running test, hook, fixture, or `openHost()` session, such as one at collection. |
+| `COLLECTION_ERROR` | Any other call outside a running test, hook, or fixture, such as one at collection. |
 
 #### `test.only`
 
@@ -1074,10 +1072,10 @@ fixtures](#your-own-fixtures) are set up before the first `beforeEach`.
 #### `services`
 
 Values yielded by the config's [`services`](/reference/config#services), keyed
-by name. Each worker, `e2e mcp` session, or `openHost` host receives a copy of
-the data. Each yielded function becomes an async function that calls the
-original in the process that started the services (the runner, the `e2e mcp`
-server, or the `openHost` host) and resolves to a copy of the result.
+by name. Each worker or `e2e mcp` session receives a copy of the data. Each
+yielded function becomes an async function that calls the original in the
+process that started the services (the runner or the `e2e mcp` server) and
+resolves to a copy of the result.
 
 ```ts
 import { expect, test as base } from 'e2e';
@@ -1495,7 +1493,7 @@ export type SuiteFixtures = WorkerFixtures;
 | `context` | The test's own [context](/reference/context): its `app`, `screen`, and `agent`, and on an engine with tabs or windows, its other screens. |
 | `platform` | The target's platform label: `web`, `ios`, `android`, or an engine's own string. |
 | `request` | HTTP calls, each one a step. A path resolves against the app URL. |
-| `services` | See [`services`](#services). Sessions on one `openHost` host share the same copy. |
+| `services` | See [`services`](#services). |
 
 `SuiteFixtures` is deprecated: use `WorkerFixtures`.
 

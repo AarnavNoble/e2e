@@ -737,9 +737,9 @@ Next: e2e run --step next to resume the test, or e2e run --step stop to end the 
   `n`, `a`, or `e2e run --step rest`.
 - Paused time doesn't count toward any timeout.
 - A test isn't paused in a session that an [MCP](/coding-agents#let-the-agent-use-the-app)
-  `open_session {test}` opens, in a program on `@e2e-dev/core` or
-  `openHost`, or in `run()` from `e2e/runner`. With `CI` set, the test still
-  fails with `PAUSE_UNAVAILABLE` in `run()`, as in `e2e run`.
+  `open_session {test}` opens, in a program on `@e2e-dev/core`, or in
+  `run()` from `e2e/runner`. With `CI` set, the test still fails with
+  `PAUSE_UNAVAILABLE` in `run()`, as in `e2e run`.
 - In `e2e run --watch`, only the current run is cancelled when `q` is pressed
   at a pause or `e2e run --step stop` is run.
 - A locator doesn't have it.

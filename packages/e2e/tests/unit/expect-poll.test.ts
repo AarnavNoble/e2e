@@ -22,7 +22,6 @@ function attempt(options: { assertionTimeout: number; deadlineMs: number }) {
   publishAttempt(
     {
       attemptId: 'attempt',
-      owner: 'suite',
       testKind: 'test',
       assertionTimeout: options.assertionTimeout,
       budget,
