@@ -48,7 +48,7 @@ export interface ToolServer {
 }
 
 /** Starts the tool server on an ephemeral 127.0.0.1 port. The MCP SDK loads here, with the first server, not with the config. */
-export async function serveTools(tools: readonly ServedTool[], name = 'e2e_step'): Promise<ToolServer> {
+export async function serveTools(tools: readonly ServedTool[], name: string): Promise<ToolServer> {
   const [{ createMcpHandler, McpServer }, { serveStdio, StdioServerTransport }] = await Promise.all([
     import('@modelcontextprotocol/server'),
     import('@modelcontextprotocol/server/stdio'),
