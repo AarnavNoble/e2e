@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AppError } from 'agent-device';
 import { ConfigurationError, type OperationContext, type ProviderRecordContext, type ProviderRecording, type ProviderRecordingResult, type ProviderRecordingStopContext } from '@e2e-dev/core/engine';
 import type { DeviceLease, DeviceProvider, DeviceReleaseContext, DeviceRequest } from '../../src/provider.ts';
 import { installedPackage } from '../../src/lease/package.ts';
@@ -213,6 +214,33 @@ describe('device provider', () => {
       { id: 'lease-0', device: 'sim-0', daemon: { baseUrl: 'https://0.example', authToken: 'token-0' } },
     ]);
     expect(cloud.releaseContexts.map((releaseContext) => releaseContext.timeoutMs)).toEqual([5_000]);
+  });
+
+  it('closes a leased session it was allowed to keep, and fails the dispose, when a device locale cannot be put back', async () => {
+    const cloud = provider();
+    const runner = harness({ device: cloud.impl });
+    const prepared = await runner.prepare(prepareInfo({}, 1));
+    const worker = harness({ device: cloud.impl });
+    worker.fake.respond('settings.update', (args) => {
+      const { state } = args as { state: string };
+      if (state === 'en-GB') throw new AppError('COMMAND_FAILED', 'simctl spawn failed');
+      return { locale: state, previousLocale: 'en-GB' };
+    });
+    await boot(worker, 'ios', 0, prepared?.env ?? {});
+    await worker.surface.setLocale('fr-FR', new AbortController().signal);
+    await expect(worker.engine.endAttempt!({ signal: new AbortController().signal, timeoutMs: 5_000 })).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    await expect(
+      worker.engine.dispose!({ signal: new AbortController().signal, timeoutMs: 5_000, reuseSignal: new AbortController().signal }),
+    ).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    // The replacement cannot take the restore over, so it gets no session that looks clean.
+    expect(worker.fake.calls.map((call) => [call.method, (call.args as { state?: string } | undefined)?.state])).toEqual([
+      ['devices.boot', undefined],
+      ['settings.update', 'fr-FR'],
+      ['settings.update', 'en-GB'],
+      ['settings.update', 'en-GB'],
+      ['sessions.close', undefined],
+    ]);
+    await runner.engine.finish!(finishInfo());
   });
 
   it.each(['missing', 'revoked'] as const)('closes a leased session when reuse permission is %s', async (permission) => {

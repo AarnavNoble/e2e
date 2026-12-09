@@ -2562,14 +2562,18 @@ describe('device fixture', () => {
   const minted: unknown[] = [];
   /** What the fixture declared to the harness recorder last, for the step labels. */
   let declared: FixtureOperations<Device> | undefined;
-  function fixture(h: Harness, operationForCall: () => OperationContext = () => ({ ...operation(), timeoutMs: 5_000, origin: 'test' })): Device {
+  function fixture(
+    h: Harness,
+    operationForCall: () => OperationContext = () => ({ ...operation(), timeoutMs: 5_000, origin: 'test' }),
+    signal = new AbortController().signal,
+  ): Device {
     const context = {
       targetName: 'ios-simulator',
       fixture: (_name: string, value: object, operations: FixtureOperations<Device>) => {
         declared = operations;
         return value;
       },
-      signal: new AbortController().signal,
+      signal,
       headed: false,
       timeouts: { test: 30_000, action: 5_000, assertion: 5_000 },
       operation: operationForCall,
@@ -3450,7 +3454,7 @@ describe('device fixture', () => {
     expect(h.fake.lastArgs('interactions.scroll')).toEqual({ direction: 'down', postGestureStabilization: false });
   });
 
-  it('counts a back, home, remote or hardware button press, shake, lock, unlock, alert, keyboard, rotation, or fold as an action, so a control that arrives with it waits out the transition budget', async () => {
+  it('counts a back, home, remote or hardware button press, shake, lock, unlock, alert, keyboard, rotation, fold, or locale change as an action, so a control that arrives with it waits out the transition budget', async () => {
     autoAdvanceTimers();
     const h = harness({ transition: 120 });
     await openAttempt(h);
@@ -3469,6 +3473,7 @@ describe('device fixture', () => {
       () => device.dismissKeyboard(),
       () => device.setOrientation('landscape-left'),
       () => device.fold('half-open'),
+      () => device.setLocale('fr-FR'),
     ]) {
       h.fake.respond('capture.snapshot', () => SETTINGS_SNAPSHOT);
       await observed(h, 'Back');
@@ -4105,6 +4110,118 @@ describe('device fixture', () => {
     const count = android.fake.calls.length;
     await expect(fixture(android).clearKeychain()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(android.fake.calls.length).toBe(count);
+  });
+
+  it('sets the device locale through agent-device and puts back the one it replaced when the attempt ends', async () => {
+    const h = harness({ platform: 'android', bundleId: 'com.example.app' });
+    const previous = ['de-DE', 'fr-FR'];
+    h.fake.respond('settings.update', (args) => {
+      const { setting, state } = args as { setting: string; state: string };
+      return setting === 'locale' ? { locale: state, previousLocale: previous.shift() ?? null } : {};
+    });
+    await openAttempt(h);
+    const before = h.fake.calls.length;
+    await fixture(h).setLocale('fr-fr');
+    await fixture(h).setLocale('zh-hans-cn');
+    await h.engine.endAttempt!(cleanup());
+    // A later attempt that changes nothing restores nothing.
+    await h.engine.startAttempt!({ attemptId: 'a2', artifactsDir, signal: new AbortController().signal, resolveSecret: noSecrets, ...ignoreTrace });
+    await h.engine.endAttempt!(cleanup());
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['settings.update', { platform: 'android', setting: 'locale', state: 'fr-FR' }],
+      ['settings.update', { platform: 'android', setting: 'locale', state: 'zh-Hans-CN' }],
+      // The locale before the attempt's first change, not the one before its last.
+      ['settings.update', { platform: 'android', setting: 'locale', state: 'de-DE' }],
+    ]);
+  });
+
+  it('resets the locale when agent-device reported none before, and retries a failed restore before the next attempt runs', async () => {
+    const h = harness();
+    let refuse = true;
+    h.fake.respond('settings.update', (args) => {
+      const { state } = args as { state: string };
+      if (state === 'reset' && refuse) {
+        refuse = false;
+        throw new AppError('COMMAND_FAILED', 'simctl spawn failed');
+      }
+      return { locale: state, previousLocale: null };
+    });
+    await openAttempt(h);
+    const before = h.fake.calls.length;
+    await fixture(h).setLocale('ja');
+    await expect(h.engine.endAttempt!(cleanup())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    await h.engine.startAttempt!({ attemptId: 'a2', artifactsDir, signal: new AbortController().signal, resolveSecret: noSecrets, ...ignoreTrace });
+    // The retry went out before the second attempt's test could run in Japanese.
+    const started = h.fake.calls.length;
+    await h.engine.endAttempt!(cleanup());
+    expect(h.fake.calls.length).toBe(started);
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['settings.update', { platform: 'ios', setting: 'locale', state: 'ja' }],
+      ['settings.update', { platform: 'ios', setting: 'locale', state: 'reset' }],
+      ['settings.update', { platform: 'ios', setting: 'locale', state: 'reset' }],
+    ]);
+  });
+
+  it('puts back a locale whose change landed after its caller gave up', async () => {
+    const h = harness({ platform: 'android', bundleId: 'com.example.app' });
+    let land: (() => void) | undefined;
+    h.fake.respond('settings.update', (args) => {
+      const { state } = args as { state: string };
+      if (state !== 'fr-FR') return { locale: state, previousLocale: 'de-DE' };
+      return new Promise((resolve) => {
+        land = () => resolve({ locale: state, previousLocale: 'de-DE' });
+      });
+    });
+    await openAttempt(h);
+    const before = h.fake.calls.length;
+    const abandon = new AbortController();
+    const change = fixture(h, undefined, abandon.signal).setLocale('fr-FR');
+    await vi.waitFor(() => expect(land).toBeDefined());
+    abandon.abort();
+    await expect(change).rejects.toBeDefined();
+    const ending = h.engine.endAttempt!(cleanup());
+    await sleep(10);
+    // Nothing is restored while the change is still on its way.
+    expect(h.fake.calls.length).toBe(before + 1);
+    land!();
+    await ending;
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['settings.update', { platform: 'android', setting: 'locale', state: 'fr-FR' }],
+      ['settings.update', { platform: 'android', setting: 'locale', state: 'de-DE' }],
+    ]);
+  });
+
+  it('tries a restore the attempt could not make once more when the worker is disposed, before the session closes', async () => {
+    const h = harness();
+    let refusals = 1;
+    h.fake.respond('settings.update', (args) => {
+      const { state } = args as { state: string };
+      if (state === 'en-GB' && refusals-- > 0) throw new AppError('COMMAND_FAILED', 'simctl spawn failed');
+      return { locale: state, previousLocale: 'en-GB' };
+    });
+    await openAttempt(h);
+    const before = h.fake.calls.length;
+    await fixture(h).setLocale('fr-FR');
+    await expect(h.engine.endAttempt!(cleanup())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    // An odd budget halves to a fraction, which AbortSignal.timeout refuses.
+    await h.engine.dispose!({ ...cleanup(), timeoutMs: 5_001 });
+    expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
+      ['settings.update', { platform: 'ios', setting: 'locale', state: 'fr-FR' }],
+      ['settings.update', { platform: 'ios', setting: 'locale', state: 'en-GB' }],
+      ['settings.update', { platform: 'ios', setting: 'locale', state: 'en-GB' }],
+      ['sessions.close', undefined],
+    ]);
+  });
+
+  it('refuses a locale that is not a language, script, and region tag before any device command', async () => {
+    const h = harness();
+    await openAttempt(h);
+    const before = h.fake.calls.length;
+    for (const locale of ['en_US', 'de-DE-u-co-phonebk', 'sl-rozaj', '', 'not a locale', 42, undefined]) {
+      await expect(fixture(h).setLocale(locale as string)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    await h.engine.endAttempt!(cleanup());
+    expect(h.fake.calls.length).toBe(before);
   });
 
   it('shakes the selected simulator or emulator, and maps agent-device\'s refusal of a physical device to UNSUPPORTED_CAPABILITY with its hint', async () => {
