@@ -2000,9 +2000,9 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
     toPass?: PassOptions;
     toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
   };
-  /** The older spelling of `expect.timeout`. */
+  /** @deprecated Use `expect.timeout`. */
   assertionTimeout?: number;
-  /** The older spelling of `expect.toPass`. */
+  /** @deprecated Use `expect.toPass`. */
   toPass?: PassOptions;
   cleanupTimeout?: number;
   retries?: number;

@@ -53,7 +53,7 @@ For a migration that spans several sessions, the [`migrate-to-e2e` skill](/migra
 | `appium:autoGrantPermissions` (Android) | `app.permissions: 'all'`, which grants every runtime permission the app declares |
 | `appium:noReset` | `true` is the default, so nothing clears the app's data. For `false`, call `app.clearState()` at the start of the test |
 | `appium:fullReset` | `device.installApp(path, { reinstall: true })` |
-| `appium:newCommandTimeout`, WebDriverAgent timeouts | Not needed. Actions use `actionTimeout`, assertions `assertionTimeout`, and tests `timeout` |
+| `appium:newCommandTimeout`, WebDriverAgent timeouts | Not needed. Actions use `actionTimeout`, assertions [`expect.timeout`](/reference/config#expect-timeout), and tests `timeout` |
 | `bstack:options`, `lt:options` | A device provider: [`browserstack()`](/integrations/browserstack) or [`testmu()`](/integrations/testmu) |
 | `appium:platformVersion`, `appium:language`, `appium:locale` on a hosted device | `osVersion`, `language`, and `locale` on `browserstack()` and `testmu()`; `android.osVersion` on [`limrun()`](/integrations/limrun) |
 | Several capabilities, `maxInstances` | One target per platform, `workers`, and a `device` list with one worker per device |

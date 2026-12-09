@@ -299,7 +299,7 @@ Every async member is a recorded step named `electron.<method>`. The
   [`actionTimeout`](/reference/config#actiontimeout), or their own `timeout`
   option.
 - `keyboard.type`: `actionTimeout` plus `delay` for each character.
-- `waitForURL`: [`assertionTimeout`](/reference/config#assertiontimeout), or
+- `waitForURL`: [`expect.timeout`](/reference/config#expect-timeout), or
   its own `timeout` option.
 - Every other async member: `actionTimeout`.
 - `userDataDir`, `windows`, `activeWindow`, and `locator` are not steps.
@@ -689,7 +689,7 @@ await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
 ```
 
 - Waits for the active window's URL, polling until `timeout` or else the
-  [`assertionTimeout`](/reference/config#assertiontimeout).
+  [`expect.timeout`](/reference/config#expect-timeout).
 - A string is an absolute URL, compared as one. An Electron app has no base
   URL, so a string with no scheme is refused. A string is never a glob: use a
   `RegExp` for a pattern.
@@ -720,7 +720,7 @@ await expect(electron).not.toHaveTitle('Sign in');
 | `not` | The same matchers, negated |
 
 - Each matcher is a recorded `expect.<matcher>` step that polls until the
-  `assertionTimeout`, or its own `timeout`.
+  `expect.timeout`, or its own `timeout`.
 - For `toHaveClass`, a string is the whole class list with its white space
   collapsed, and a `RegExp` is tested against that list. An element with no
   `class` attribute matches no string, `''` included.
