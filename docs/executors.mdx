@@ -206,8 +206,9 @@ text, plus the screenshot in `images` when the call asks for `vision`, and
 checks the JSON that comes back. Without `answer` they fail with `MODEL_UNAVAILABLE`.
 The JSON can be bare or in a code fence tagged `json` or untagged. From `e2e`
 0.27.0 the tag can also be `jsonc`, and either tag can be in any case, such as
-`JSON`. A `jsonc` tag doesn't allow comments: a reply with comments fails
-the check.
+`JSON`. Put the tag right after the three backticks, with no space: a reply
+that opens with ```` ``` json ```` fails the check, and so does a `jsonc` reply
+with comments.
 
 ```ts
 const own: StepExecutor = {
