@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveModuleURL } from 'exsolve';
 import { isEngineHandle, type EngineHandle } from '@e2e-dev/core/lib/engine/index';
 import { ConfigurationError, errorMessage, isE2EError } from '@e2e-dev/core/lib/internal/errors';
+import { packageVersion } from '@e2e-dev/core/lib/internal/package-version';
 
 const ENGINE_CONDITIONS = [
   'node',
@@ -27,6 +28,7 @@ const ENGINE_CONDITIONS = [
 const PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*(?:\/[A-Za-z0-9][A-Za-z0-9._~-]*)*$/;
 const EXPORT_NAME = /^[A-Za-z_$][\w$]*$/;
 const REF_KEYS: ReadonlySet<string> = new Set(['package', 'export', 'options']);
+const RUNNER_VERSION = packageVersion(import.meta.url, '../../package.json', '');
 
 /**
  * One factory call: `package`'s default export, or the export `export`
@@ -83,12 +85,13 @@ async function callFactory(ref: FactoryRef, lookup: EngineLookup, role: 'engine'
   if (!EXPORT_NAME.test(name)) {
     throw new ConfigurationError('INVALID_ARGUMENT', `open_session: export names one export of ${ref.package}, got ${JSON.stringify(name)}`);
   }
-  const entry = resolveEntry(ref.package, lookup, role);
+  const { entry, sharedPackage } = resolveEntry(ref.package, lookup, role);
   let exports: Record<string, unknown>;
   try {
     exports = (await import(entry)) as Record<string, unknown>;
   } catch (cause) {
-    throw new ConfigurationError('INVALID_CONFIG', `package ${ref.package} (${entry}) failed to load: ${errorMessage(cause)}`, { cause });
+    const refresh = sharedPackage === undefined ? '' : `\nRefresh the shared installation with \`${installCommand(lookup.enginesDir, sharedPackage)}\`. Then restart e2e mcp and call open_session again.`;
+    throw new ConfigurationError('INVALID_CONFIG', `package ${ref.package} (${entry}) failed to load: ${errorMessage(cause)}${refresh}`, { cause });
   }
   const factory = exports[name];
   if (typeof factory !== 'function') {
@@ -146,11 +149,10 @@ function describe(ref: FactoryRef): string {
 }
 
 /**
- * The package's entry URL, from the first place that has the package
- * installed. A package that is there but has no loadable entry is an error
- * of its own, never a reason to look further or to install it again.
+ * Resolve the entry from the first installation and identify shared packages.
+ * An entry resolution error ends the lookup.
  */
-function resolveEntry(name: string, lookup: EngineLookup, role: 'engine' | 'option'): string {
+function resolveEntry(name: string, lookup: EngineLookup, role: 'engine' | 'option'): { entry: string; sharedPackage: string | undefined } {
   const [first = '', second = ''] = name.split('/');
   const installable = name.startsWith('@') ? `${first}/${second}` : first;
   for (const root of [lookup.cwd, path.dirname(fileURLToPath(import.meta.url)), lookup.enginesDir]) {
@@ -158,7 +160,9 @@ function resolveEntry(name: string, lookup: EngineLookup, role: 'engine' | 'opti
     if (directory === undefined) continue;
     try {
       // The file need not exist: it only says which node_modules directories to walk.
-      return resolveModuleURL(name, { from: pathToFileURL(path.join(root, 'package.json')), conditions: ENGINE_CONDITIONS, cache: false });
+      const entry = resolveModuleURL(name, { from: pathToFileURL(path.join(root, 'package.json')), conditions: ENGINE_CONDITIONS, cache: false });
+      const sharedPackage = directory === path.join(lookup.enginesDir, 'node_modules', installable) ? installable : undefined;
+      return { entry, sharedPackage };
     } catch (cause) {
       throw new ConfigurationError(
         'INVALID_CONFIG',
@@ -171,8 +175,14 @@ function resolveEntry(name: string, lookup: EngineLookup, role: 'engine' | 'opti
   const read = role === 'engine' ? '' : `an option value with only package, export, and options keys is read as a factory call, and `;
   throw new ConfigurationError(
     'ENGINE_NOT_INSTALLED',
-    `${read}package ${name} is not installed in ${lookup.cwd}, beside e2e, or in ${lookup.enginesDir}. Install it once for every project with: npm install --prefix ${JSON.stringify(lookup.enginesDir)} ${installable}; then call open_session again. If you cannot run it, for example without network access, ask the user to run it`,
+    `${read}package ${name} is not installed in ${lookup.cwd}, beside e2e, or in ${lookup.enginesDir}. Install it once for every project with \`${installCommand(lookup.enginesDir, installable)}\`. Then call open_session again. If you cannot run it, for example without network access, ask the user to run it`,
   );
+}
+
+/** Keep npm from selecting newer e2e and core versions when it resolves the package's peers. */
+function installCommand(enginesDir: string, name: string): string {
+  const pins = RUNNER_VERSION ? ` e2e@${RUNNER_VERSION} @e2e-dev/core@${RUNNER_VERSION}` : '';
+  return `npm install --prefix ${JSON.stringify(enginesDir)} ${name}${pins}`;
 }
 
 /** The directory of `name` in the nearest `node_modules` from `root` upward, as Node.js looks a package up. */

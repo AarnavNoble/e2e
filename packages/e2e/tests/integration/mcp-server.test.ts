@@ -22,6 +22,7 @@ import { createProject, type FixtureProject } from '../helpers/run-project.ts';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
+const { version } = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as { version: string };
 
 // The engine lives in a file the config imports, as a config that spreads a
 // base config has it: each session must still get an engine of its own.
@@ -624,6 +625,7 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
       expect(absent.isError).toBe(true);
       expect(absent.text).toContain('ENGINE_NOT_INSTALLED');
       expect(absent.text).toMatch(/npm install --prefix ".*engines" @e2e-dev\/absent/);
+      expect(absent.text).toContain(`@e2e-dev/absent e2e@${version} @e2e-dev/core@${version}\``);
 
       const opened = await open({ engine: '@e2e-dev/web', app: { url: app.url } });
       expect(opened.isError, opened.text).toBe(false);

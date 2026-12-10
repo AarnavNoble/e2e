@@ -636,9 +636,14 @@ To pass options, or to name an export, write `engine` as an object:
   `mobile({ platform: 'ios', device: limrun({ region: 'eu' }) })`. The
   provider reads its API key from the server's environment.
 - **Lookup.** The server looks for each package in the project, then beside
-  the running `e2e`, then in `~/.e2e/engines`. When it is in none of them,
-  the error names the command that installs it for every project:
-  `npm install --prefix ~/.e2e/engines @e2e-dev/web`.
+  the running `e2e`, then in `~/.e2e/engines`. If the package is missing,
+  the error gives you the command to install it for every project.
+  From `e2e` 0.27.0, the command pins `e2e` and `@e2e-dev/core` to the
+  server's version, as in
+  `npm install --prefix ~/.e2e/engines @e2e-dev/web e2e@<version> @e2e-dev/core@<version>`.
+  Earlier versions let npm choose those dependencies. From the same release,
+  a failed import from `~/.e2e/engines` gives you the same command to refresh
+  the installation. Restart the server after running it.
 - **`app`** takes every key a target's
   [`app`](/reference/config#the-app-under-test) does, such as
   [`launchArguments`](/reference/config#launcharguments),

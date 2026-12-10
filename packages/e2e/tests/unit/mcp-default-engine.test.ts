@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadEngine } from '../../src/mcp/default-engine.ts';
+
+const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 /** A module whose default export returns what `defineEngine` brands, carrying the options it was called with. */
 const FACTORY = `export default (options) => ({ [Symbol.for('e2e.engine.v2')]: true, name: 'fake', options });\n`;
@@ -120,12 +122,21 @@ describe('loadEngine', () => {
   it('names the install command for a package that is nowhere, the engine or one of its options', async () => {
     await expect(loadEngine({ package: '@acme/absent/web' }, lookup)).rejects.toMatchObject({
       code: 'ENGINE_NOT_INSTALLED',
-      message: expect.stringContaining(`npm install --prefix ${JSON.stringify(lookup.enginesDir)} @acme/absent;`),
+      message: expect.stringContaining(`npm install --prefix ${JSON.stringify(lookup.enginesDir)} @acme/absent e2e@${version} @e2e-dev/core@${version}\``),
     });
     install(lookup.cwd, 'engine', FACTORY);
     await expect(loadEngine({ package: 'engine', options: { device: { package: 'absent-cloud' } } }, lookup)).rejects.toMatchObject({
       code: 'ENGINE_NOT_INSTALLED',
       message: expect.stringContaining('is read as a factory call, and package absent-cloud is not installed'),
+    });
+  });
+
+  it('names the pinned reinstall command when an import from the engines directory fails', async () => {
+    install(lookup.enginesDir, '@acme/stale', FACTORY, { web: `throw new Error('incompatible core');\n` });
+    await expect(loadEngine({ package: '@acme/stale/web' }, lookup)).rejects.toMatchObject({
+      code: 'INVALID_CONFIG',
+      cause: expect.objectContaining({ message: 'incompatible core' }),
+      message: expect.stringContaining(`npm install --prefix ${JSON.stringify(lookup.enginesDir)} @acme/stale e2e@${version} @e2e-dev/core@${version}\``),
     });
   });
 

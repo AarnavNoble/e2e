@@ -59,11 +59,13 @@ signed-in accounts), attach to it:
 `{engine: {package: "@e2e-dev/desktop", options: {attach: true}}, app: {bundleId: "com.apple.Notes"}}`.
 Closing the session leaves that copy open; with no copy running, the session
 launches one and quits it at the end. `e2e run` refuses `attach`.
-`ENGINE_NOT_INSTALLED` names the install command: run it, or ask the user to
-when the sandbox cannot, then open again. `e2e run` and
-`open_session {test}` still need a config, so set the project up before
-writing tests (topic `setup`). No model is needed for the deterministic
-tools.
+`ENGINE_NOT_INSTALLED` gives you an install command with `e2e` and
+`@e2e-dev/core` pinned to the server's version. Run it, or ask the user to
+run it if your sandbox blocks it. If an import from `~/.e2e/engines` fails,
+use the refresh command from the error and restart the server. Then call
+`open_session` again. `e2e run` and `open_session {test}` still need a config,
+so set the project up before writing tests (topic `setup`). No model is
+needed for the deterministic tools.
 
 Full reference: docs/coding-agents.mdx,
 docs/reference/mcp.mdx.
