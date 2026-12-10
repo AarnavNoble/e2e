@@ -654,6 +654,8 @@ clipboard.
   was saved. It goes back when the last session that copied ends. They copy
   one at a time: a Copy or Cut waits until another session's has its app's
   copy.
+- When a session ends, e2e spends at most half its cleanup timeout waiting
+  to restore the clipboard, so it still has time to quit the app it launched.
 - Only the shortcut is covered. A Copy menu item, a context menu, or a
   button in the app that copies still replaces your clipboard.
 - A clipboard manager can still record what the session copied. Putting
