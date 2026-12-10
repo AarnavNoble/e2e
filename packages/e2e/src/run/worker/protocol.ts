@@ -52,10 +52,11 @@ export interface WorkerBootstrap {
   readonly projectRoot: string;
   readonly configDigest: string;
   /**
-   * The runner's command-line overrides. A worker re-resolves the config from
-   * the same file, so without these it would silently disagree with the runner
-   * about anything a flag changed — `--retries` among them. The config digest covers only the file, so the mismatch check cannot
-   * catch it.
+   * The runner's project config overrides. A worker re-resolves the project
+   * config from the same file, so without these it would silently disagree
+   * with the runner about anything a flag changed, `--retries` among them.
+   * The config digest covers only the file, so the mismatch check cannot
+   * catch it. Runner-only flags such as `--reporter` never cross.
    */
   readonly cli: CliOverrides;
   /**

@@ -98,8 +98,6 @@ function resolveServices(raw: E2EConfig['services']): readonly (readonly [string
  * interactive reporter at most shows the run. A `list`, `dot`, or `line` id, or
  * its factory called without a `stream`, prints to stderr beside `json`,
  * leaving stdout to the report. An id named twice runs once.
- * Workers resolve this too and never call a reporter, which the factories
- * allow: constructing one has no side effects.
  */
 export function resolveReporters(raw: Pick<E2EConfig, 'reporters'>, cli: RunCliOverrides): readonly Reporter[] {
   const configured = raw.reporters ?? ['list'];

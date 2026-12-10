@@ -3,7 +3,7 @@
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { discoverConfig, loadConfigModule, missingConfigError } from '../config/load.ts';
-import { isCiMode, type ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
+import { isCiMode, type CliOverrides, type ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
 import { resolveConfig, type ResolvedRunConfig, type RunCliOverrides } from '../config/resolve-run.ts';
 import { collect, collectInMemory, collectSetups, type Collection } from '../collect/collect.ts';
 import type { ModuleRegistration } from '../collect/registry.ts';
@@ -507,15 +507,15 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   const engines = new PreparedEngines();
   const notice = (target: string, message: string): void => emit({ type: 'notice', target, message });
 
-  // Hoisted: workers re-resolve the same config file and need these overrides,
-  // or a flag would apply in the runner and be dropped in every worker.
-  const cli: RunCliOverrides = {};
+  // Hoisted: workers re-resolve the same project config and need these
+  // overrides, or a flag would apply in the runner and be dropped in every
+  // worker. `--reporter` is the runner's alone, so it joins only `runCli`.
+  const cli: CliOverrides = {};
   if (options.retries !== undefined) cli.retries = options.retries;
   if (options.workers !== undefined) cli.workers = options.workers;
   if (options.fullyParallel !== undefined) cli.fullyParallel = options.fullyParallel;
   if (options.actionTimeout !== undefined) cli.actionTimeout = options.actionTimeout;
   if (options.assertionTimeout !== undefined) cli.assertionTimeout = options.assertionTimeout;
-  if (options.reporters !== undefined) cli.reporters = options.reporters;
   if (options.ignoreSnapshots === true) cli.ignoreSnapshots = true;
   if (options.noCache === true) cli.cache = 'off';
   if (options.strictCache === true) cli.cacheStrict = true;
@@ -525,6 +525,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   if (options.trace !== undefined) cli.trace = options.trace;
   if (options.video !== undefined) cli.video = options.video;
   if (options.agent !== undefined) cli.agents = typeof options.agent === 'string' ? [options.agent] : options.agent;
+  const runCli: RunCliOverrides = options.reporters === undefined ? cli : { ...cli, reporters: options.reporters };
 
   // Config resolves before anything is emitted, and its failure is kept rather
   // than thrown: the reporter set is config truth (CLI overrides merge during
@@ -547,7 +548,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     if (reporters.some((reporter) => builtinId(reporter) === 'json')) processOutput?.reserveStdout();
   };
   const loadConfig = async (): Promise<ResolvedRunConfig> => {
-    const config = await loadRunConfig(options, cwd, env, cli, graph);
+    const config = await loadRunConfig(options, cwd, env, runCli, graph);
     // Before what the config printed while it loaded is released.
     reserveStdoutFor(config.reporters);
     registerStaticSecrets(config.allSecrets);

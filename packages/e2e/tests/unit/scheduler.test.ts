@@ -1235,6 +1235,34 @@ describe('scheduler gating and dispatch', () => {
     expect(collected.results[0]!.test.kind).toBe('setup');
   });
 
+  it('dispatches only the reportable identity of each test', async () => {
+    const target = makeTarget('web', 0);
+    const test = makeTest('tests/a.e2e.ts', 'a', {
+      titlePath: ['suite', 'a'],
+      names: ['suite'],
+      options: { retries: 2 },
+      tags: ['@smoke'],
+      source: { file: 'tests/a.e2e.ts', line: 3, column: 1 },
+      fixtures: [{ name: 'user', fn: async () => undefined, names: [], scope: 'test', auto: false, layer: 0 }],
+    });
+    const fleet = new FakeFleet();
+
+    await run(makeSelection([{ target, pairs: [makePair(test, target)] }]), makeCollection([test.file], [makePair(test, target)]), fleet);
+
+    expect(fleet.unitsByWorker.flat()[0]!.pairs[0]!.test).toStrictEqual({
+      kind: 'test',
+      title: 'a',
+      titlePath: ['suite', 'a'],
+      declarationIndex: 0,
+      sessions: [],
+      tags: ['@smoke'],
+      source: { file: 'tests/a.e2e.ts', line: 3, column: 1 },
+      file: 'tests/a.e2e.ts',
+      id: 'tests/a.e2e.ts::a',
+      serialId: undefined,
+    });
+  });
+
   it('runs units for several targets under a single worker cap', async () => {
     const web = makeTarget('web', 0);
     const firefox = makeTarget('firefox', 1);
