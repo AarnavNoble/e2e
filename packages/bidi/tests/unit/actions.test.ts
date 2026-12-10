@@ -203,3 +203,56 @@ describe('type with replace', () => {
     ]);
   });
 });
+
+/** A tab whose page library install is answered only once `release` runs; each library call after it is recorded by its op. */
+function heldInstall(): { tab: Tab; calls: string[]; release: () => void } {
+  let receive: (message: string) => void = () => undefined;
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const calls: string[] = [];
+  const transport: BidiTransport = {
+    send: (message) => {
+      const { id, params } = JSON.parse(message) as { id: number; params: { arguments?: { value: string }[] } };
+      const reply = (result: unknown): void => queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result: { type: 'success', realm: 'r', result } })));
+      if (params.arguments === undefined) return void held.then(() => reply({ type: 'object', handle: 'library' }));
+      calls.push(String((JSON.parse(params.arguments[1]!.value) as unknown[])[1]));
+      reply({ type: 'string', value: 'true' });
+    },
+    onMessage: (handler) => {
+      receive = handler;
+    },
+    onClose: () => undefined,
+    close: () => undefined,
+  };
+  return { tab: new Tab(new BidiConnection(transport), 'top'), calls, release };
+}
+
+/** Runs `scrollIntoView` on a node of `tab` within `timeoutMs`. */
+function scrollIntoViewOn(tab: Tab, timeoutMs: number): Promise<void> {
+  const budget = new Budget({ signal: new AbortController().signal, timeoutMs, runId: 'run', attemptId: 'attempt', origin: 'test' }, 'locator.scrollIntoView');
+  const home = { tab, context: 'top', pageId: 'n1' };
+  return budget.run(() => performOnNode({ projectRoot: '.', home: () => home }, home, { kind: 'scrollIntoView' }, budget));
+}
+
+describe('a wait whose page call waits for the library', () => {
+  // The first call into a document waits for the page library's install; a reply after the wait ended must send no scroll.
+  it('sends no scroll of scrollIntoView once its operation ended during the install', async () => {
+    const { tab, calls, release } = heldInstall();
+    await expect(scrollIntoViewOn(tab, 50)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual([]);
+  });
+
+  // A wait gives up a little before its operation does: an install answered in between ends the wait as its own timeout, not as an engine failure.
+  it('ends the wait as its own timeout when the install comes after the wait gave up but before the operation did', async () => {
+    const { tab, calls, release } = heldInstall();
+    // 400 ms: the wait gives up 40 ms before the operation.
+    const scrolled = scrollIntoViewOn(tab, 400);
+    setTimeout(release, 375);
+    await expect(scrolled).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+    expect(calls).toEqual([]);
+  });
+});

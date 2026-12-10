@@ -31,7 +31,9 @@ function withPages(fake: Fake): void {
   });
   fake.answers.set('script.callFunction', (params) => {
     const context = contextOf(params);
-    const args = params['arguments'] as { value?: unknown }[];
+    const args = params['arguments'] as { value?: unknown }[] | undefined;
+    // The library's install takes no arguments and answers the handle the library calls after it send.
+    if (args === undefined) return success({ type: 'object', handle: `library-${context}` });
     // Test code `evaluate` runs takes one argument; a library call takes its entry's name and its arguments as JSON.
     if (args.length === 1) return text(JSON.stringify({ ok: true, value: context }));
     const name = args[0]?.value;
@@ -483,6 +485,25 @@ describe('BidiSurface input on Firefox', () => {
     asked.resolve(text('hidden'));
     await settled();
     expect(activations(fake, from)).toEqual([]);
+  });
+
+  // A timer can fire a millisecond before `Date.now()` reaches the deadline it was set for: the step has ended once its timer fired, whatever the clock says.
+  it('moves no front for a step whose timer fired before the clock reached its deadline', async () => {
+    const { fake, surface, second, other } = await withTwoTabs('firefox');
+    const visibility = fake.answers.get('script.evaluate')!;
+    const asked = deferred<Answer>();
+    fake.answers.set('script.evaluate', (params) => (contextOf(params) === other && params['expression'] === 'document.visibilityState' ? asked.promise : visibility(params)));
+    const from = fake.sent.length;
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await expect(surface.pressKey('Enter', operation(50, second.id))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+      asked.resolve(text('hidden'));
+      await settled();
+      expect(activations(fake, from)).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('shows a tab in turn with a gesture on it, so the tab shown is the one in front', async () => {

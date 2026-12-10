@@ -25,6 +25,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { REGISTRY_KEY } from '@e2e-dev/dom';
 import type { Budget } from './budget.ts';
+import { closingWindow, WaitEnded, withInputWindow } from './input-window.ts';
 import { isGone, lostFocus, notActionable, stale, unsupported } from './errors.ts';
 import { parseChord, type MouseButton } from './input.ts';
 import type { NodeOps, Readiness } from './in-page/node-ops.ts';
@@ -76,6 +77,28 @@ type ReadinessCheck = { [K in keyof NodeOps]: ReturnType<NodeOps[K]> extends Rea
 function op<K extends keyof NodeOps>(target: Pick<WaitTarget, 'home'>, name: K, ...args: Parameters<NodeOps[K]>): Promise<ReturnType<NodeOps[K]>> {
   return target.home.tab.op(target.home, name, ...args);
 }
+
+/** What `whileWaiting` answers for a call its wait ended before. */
+const ENDED = Symbol('ended');
+
+/**
+ * Runs a wait's own page call, such as a scroll, only while the wait runs:
+ * until its deadline passes or its operation is cancelled. A call that
+ * waited for the page library's install past that is never sent, and
+ * answers `ended`, which the wait reads as its time running out.
+ */
+async function whileWaiting<T>(target: WaitTarget, call: () => Promise<T>): Promise<T | typeof ENDED> {
+  try {
+    return await withInputWindow(
+      closingWindow(() => !target.deadline.expired() && !target.operation.signal.aborted),
+      call,
+    );
+  } catch (cause) {
+    if (cause instanceof WaitEnded) return ENDED;
+    throw cause;
+  }
+}
+
 
 /** Performs a locator action on a node. */
 export function performOnNode(context: ActionContext, home: NodeHome, action: LocatorAction, budget: Budget): Promise<void> {
@@ -232,8 +255,9 @@ async function actionablePoint(target: WaitTarget, enabled: boolean): Promise<Vi
     if (!state.ok) return state.reason;
     // A reply that came after the wait gave up sends no scroll: the operation has ended, and nothing more may reach the app.
     if (target.deadline.expired() || target.operation.signal.aborted) return reason;
-    // After a read where something covered the element, it is scrolled to the centre, clear of sticky chrome at an edge.
-    await op(target, covered ? 'scrollIntoView' : 'scrollIntoViewIfNeeded');
+    // After a read where something covered the element, it is scrolled to the centre, clear of sticky chrome at an edge. The scroll
+    // may wait for the page library's install first, and goes out only while the wait still runs.
+    if ((await whileWaiting(target, () => op(target, covered ? 'scrollIntoView' : 'scrollIntoViewIfNeeded'))) === ENDED) return reason;
     const own = await op(target, 'box');
     const label = own === null ? await op(target, 'labelPoint') : null;
     const box: Box | undefined = own ?? (label === null ? undefined : { x: label.x - 0.5, y: label.y - 0.5, width: 1, height: 1 });
@@ -314,7 +338,8 @@ async function scrollIntoView(step: Step): Promise<void> {
     deadline: step.deadline,
     signal: step.operation.signal,
     negated: false,
-    evaluate: async () => await op(step, 'scrollIntoViewIfNeeded'),
+    // A poll's scroll may wait for the page library's install first, and goes out only while the wait still runs.
+    evaluate: async () => (await whileWaiting(step, () => op(step, 'scrollIntoViewIfNeeded'))) === true,
     onTimeout: () => notActionable('the element cannot be scrolled into view: it lays out no box (display: none, or not in the page)'),
   });
 }

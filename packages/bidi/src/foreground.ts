@@ -48,13 +48,18 @@ export class Foreground {
     const run = this.inTurn(async () => {
       // A gesture whose step ended while it waited its turn takes the front from no one.
       budget.check();
-      const sendable = (): boolean => !budget.deadline.expired() && !budget.operation.signal.aborted;
+      // A timer can fire a millisecond before the clock reaches the deadline: once the step's or this wait's fired, the step has ended.
+      let late = false;
+      const sendable = (): boolean => !late && budget.live();
       const forward = async (): Promise<void> => {
         if (!(await hidden(tab)) || !sendable()) return;
         fronting = toFront(tab, sendable);
         await fronting;
       };
-      await withTimeout(forward(), Math.max(1, budget.deadline.remaining()), () => new EngineError('OPERATION_TIMEOUT', `${budget.label} timed out before its tab came to the front`, { retryable: false }));
+      await withTimeout(forward(), Math.max(1, budget.deadline.remaining()), () => {
+        late = true;
+        return new EngineError('OPERATION_TIMEOUT', `${budget.label} timed out before its tab came to the front`, { retryable: false });
+      });
       budget.check();
       return await gesture();
     });
