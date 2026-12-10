@@ -379,7 +379,7 @@ importers:
         version: link:../../packages/e2e
       next:
         specifier: 16.5.1
-        version: 16.5.1(@babel/core@7.29.7(supports-color@8.1.1))(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.5.1(@babel/core@7.29.7(supports-color@8.1.1))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -479,7 +479,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -697,8 +697,8 @@ importers:
   packages/e2b:
     dependencies:
       agent-device:
-        specifier: 0.21.46
-        version: 0.21.46(ai@7.0.164(zod@4.6.7))
+        specifier: 0.21.48
+        version: 0.21.48(ai@7.0.164(zod@4.6.7))
     devDependencies:
       '@e2e-dev/mobile':
         specifier: workspace:*
@@ -970,8 +970,8 @@ importers:
   packages/limrun:
     dependencies:
       agent-device:
-        specifier: 0.21.46
-        version: 0.21.46(ai@7.0.134(zod@4.6.7))
+        specifier: 0.21.48
+        version: 0.21.48(ai@7.0.134(zod@4.6.7))
     devDependencies:
       '@e2e-dev/mobile':
         specifier: workspace:*
@@ -998,8 +998,8 @@ importers:
         specifier: 0.2.5
         version: 0.2.5
       agent-device:
-        specifier: 0.21.46
-        version: 0.21.46(ai@7.1.1(zod@4.6.7))
+        specifier: 0.21.48
+        version: 0.21.48(ai@7.1.1(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1065,8 +1065,8 @@ importers:
   packages/revyl:
     dependencies:
       '@agent-device/revyl':
-        specifier: 0.21.46
-        version: 0.21.46
+        specifier: 0.21.48
+        version: 0.21.48
     devDependencies:
       '@e2e-dev/mobile':
         specifier: workspace:*
@@ -1111,8 +1111,8 @@ importers:
   packages/testmu:
     dependencies:
       '@agent-device/testmu':
-        specifier: 0.21.46
-        version: 0.21.46
+        specifier: 0.21.48
+        version: 0.21.48
     devDependencies:
       '@e2e-dev/mobile':
         specifier: workspace:*
@@ -1163,11 +1163,11 @@ importers:
 
 packages:
 
-  '@agent-device/revyl@0.21.46':
-    resolution: {integrity: sha512-/Tg+tgTy+eH/n3c1zTzcScjUB+GdDJbyZSUQfO4jaQKjDR4XCMr5lfunY05Pic/2IwkVDOcm5Uqsl4yhfqlDJg==}
+  '@agent-device/revyl@0.21.48':
+    resolution: {integrity: sha512-7hTI6oY6/6Agn3Afi8h+PinVEWJ0qYZ+blITdl7FMYxoXljbfMtkeEjfcKnv0go/Q5ylb/xbRyQw4T1lorROag==}
 
-  '@agent-device/testmu@0.21.46':
-    resolution: {integrity: sha512-x3MxbZTKFQJGY0oSDVbeMF/lid+5UD/I19rao7LTKsSxbVsdBWEL6mSgXXbk1Al5GpOX/aKh45YbIr4OwiWzQA==}
+  '@agent-device/testmu@0.21.48':
+    resolution: {integrity: sha512-dNTKG08AfTZxqtIBwYO0WYzverpf/Wk5svh0gPeTUNSsJBHIITkyg3/QydpBT65eu93z/baLdcL0GwzObdXTQQ==}
 
   '@agentclientprotocol/sdk@2.13.2':
     resolution: {integrity: sha512-In+QiV+B2u5O4vC1TVTxRojsy+aFI8wdFJOUC7x9n2MdUzpRv6G2mR1O8kxAYhoIChVyTrrfTbi/cCcumWgqSQ==}
@@ -4161,8 +4161,8 @@ packages:
     engines: {node: '>=18.18'}
     hasBin: true
 
-  agent-device@0.21.46:
-    resolution: {integrity: sha512-smV9SO9btNoHIilCQmCd2i63ie01OeF6li87z8+pw4wzLMKdqGEpWphIKAtHLn3gTUHUocjgrHSrlgDu4vQOZQ==}
+  agent-device@0.21.48:
+    resolution: {integrity: sha512-hM0paIJT/IUSowk4NHlH7YuQsMqciwvMJn3oVw6UHxgP+vvyfEKHKh70emOmXmWPXssQvJotmG3/jxhe+LIAEQ==}
     engines: {node: '>=22.12'}
     hasBin: true
     peerDependencies:
@@ -6775,9 +6775,9 @@ packages:
 
 snapshots:
 
-  '@agent-device/revyl@0.21.46': {}
+  '@agent-device/revyl@0.21.48': {}
 
-  '@agent-device/testmu@0.21.46': {}
+  '@agent-device/testmu@0.21.48': {}
 
   '@agentclientprotocol/sdk@2.13.2(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
@@ -9458,7 +9458,7 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.0
 
-  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@26.6.11))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
@@ -9466,15 +9466,6 @@ snapshots:
       magic-string: 1.4.5
     optionalDependencies:
       vite: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1)
-
-  '@vitest/mocker@5.1.2(vite@8.4.1(@types/node@26.6.11))':
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      '@vitest/spy': 5.1.2
-      estree-walker: 3.0.3
-      magic-string: 1.4.5
-    optionalDependencies:
-      vite: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1)
 
   '@vitest/pretty-format@5.1.2':
     dependencies:
@@ -9518,15 +9509,15 @@ snapshots:
 
   agent-cli-detector@0.1.8: {}
 
-  agent-device@0.21.46(ai@7.0.134(zod@4.6.7)):
+  agent-device@0.21.48(ai@7.0.134(zod@4.6.7)):
     optionalDependencies:
       ai: 7.0.134(zod@4.6.7)
 
-  agent-device@0.21.46(ai@7.0.164(zod@4.6.7)):
+  agent-device@0.21.48(ai@7.0.164(zod@4.6.7)):
     optionalDependencies:
       ai: 7.0.164(zod@4.6.7)
 
-  agent-device@0.21.46(ai@7.1.1(zod@4.6.7)):
+  agent-device@0.21.48(ai@7.1.1(zod@4.6.7)):
     optionalDependencies:
       ai: 7.1.1(zod@4.6.7)
 
@@ -11569,7 +11560,7 @@ snapshots:
     dependencies:
       content-type: 2.1.0
 
-  next@16.5.1(@babel/core@7.29.7(supports-color@8.1.1))(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  next@16.5.1(@babel/core@7.29.7(supports-color@8.1.1))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.2)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@next/env': 16.5.1
       '@next/safe-image-optimization': 0.0.5
@@ -11590,6 +11581,7 @@ snapshots:
       '@next/swc-win32-arm64-msvc': 16.5.1
       '@next/swc-win32-x64-msvc': 16.5.1
       '@opentelemetry/api': 1.9.1
+      '@playwright/test': 1.65.2
       babel-plugin-react-compiler: 1.0.0
       sharp: 0.35.6(@types/node@26.6.11)
     transitivePeerDependencies:
@@ -12578,7 +12570,7 @@ snapshots:
   vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.11))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -12593,27 +12585,6 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
-      '@types/node': 26.6.11
-    transitivePeerDependencies:
-      - msw
-
-  vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.1(@types/node@26.6.11))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.4.5
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.4
-      tinyexec: 1.3.1
-      tinyglobby: 0.2.17
-      vite: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1)
-      why-is-node-running: 3.2.1
-    optionalDependencies:
       '@types/node': 26.6.11
     transitivePeerDependencies:
       - msw
