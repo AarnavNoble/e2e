@@ -167,6 +167,17 @@ describe('DesktopSurface: launching', () => {
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
+  it('says to attach when LaunchServices refused a second copy of an app that runs already, such as Finder', async () => {
+    const running = standIn();
+    const { surface } = await initialized({
+      launch: [failure('ACTION_FAILED', 'not_delivered', 'open could not start Finder.app: Launchd job spawn failed', { kind: 'not_started', running_before: [running] })],
+    });
+    await expect(surface.restart(operation())).rejects.toMatchObject({
+      code: 'ENGINE_FAILURE',
+      message: `launch dev.e2e.spike.form: open could not start Finder.app: Launchd job spawn failed; a copy of it is already running (process ${running}), and an app that always runs, such as Finder, starts no second copy. If this app does, work in the running copy from an e2e mcp session with desktop({ attach: true })`,
+    });
+  });
+
   it('reports a launch whose process could not be told apart as one that may have committed, and quits the copy carrying its token', async () => {
     const { surface, fake } = await initialized({ launch: [spawnApp({ answer: failure('TIMEOUT', 'delivered_unverified', 'no new process carries the token', { kind: 'unclaimed' }) })] });
     await expect(surface.restart(operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', message: expect.stringMatching(/looks for it again/) });
@@ -462,6 +473,8 @@ describe('DesktopSurface: attaching to a running copy', () => {
     fake.locked = true;
     const started = Date.now();
     await expect(surface.restart(operation())).rejects.toMatchObject(LOCKED);
+    // The open fails anyway, so the user's app is not sent the reopen event first.
+    expect(fake.of('reopen')).toEqual([]);
     expect(Date.now() - started).toBeLessThan(5_000);
     await expect(surface.observe(operation(), undefined)).rejects.toMatchObject(LOCKED);
     expect(alive(fake.pid)).toBe(true);
@@ -475,12 +488,59 @@ describe('DesktopSurface: attaching to a running copy', () => {
     });
   }, 30_000);
 
-  it('opens an attached copy with no window open on an empty screen, without waiting for one', async () => {
-    const { surface } = await initialized({ runningCopies: [runningCopy()], listWindows: [ok([])] }, attach);
+  it('opens an attached copy that opens no window on the reopen event on an empty screen, without waiting for one', async () => {
+    const { surface, fake, logs } = await initialized({ runningCopies: [runningCopy()], reopen: [ok({ sent: true, window: false })], listWindows: [ok([])] }, attach);
     const started = Date.now();
     await surface.restart(operation());
     expect(Date.now() - started).toBeLessThan(5_000);
+    expect(last(fake, 'reopen')).toBe(fake.pid);
+    const [, copyStarted, inputId] = fake.of('reopen').at(-1)?.args ?? [];
+    // The copy's start time goes along, so the driver refuses a later process given the same id.
+    expect(copyStarted).toBe(fake.processStarted(fake.pid));
+    expect(typeof inputId).toBe('number');
+    expect(logs.at(-1)).toBe('SpikeForm showed no window and opened none on the reopen event a click on its Dock icon sends; the session opens on an empty screen');
     expect((await surface.observe(operation(), undefined)).root.children ?? []).toEqual([]);
+  });
+
+  it('sends an attached copy with no window the reopen event, and opens on the window it shows', async () => {
+    const { surface, fake, logs } = await initialized({ runningCopies: [runningCopy()], reopen: [ok({ sent: true, window: true })] }, attach);
+    await surface.restart(operation());
+    expect(fake.of('reopen')).toHaveLength(1);
+    expect(logs.at(-1)).toBe('SpikeForm showed no window, so the session sent it the reopen event a click on its Dock icon sends, and it opened one in the background');
+    expect((await surface.observe(operation(), undefined)).root.children ?? []).not.toEqual([]);
+  });
+
+  it('opens on an empty screen and says why when the reopen event could not be sent', async () => {
+    const refused = failure('ACTION_NOT_SUPPORTED', 'not_delivered', '2 copies of dev.e2e.spike.form run, and the reopen event names the app by its bundle id, so it could reach another copy');
+    const { surface, logs } = await initialized({ runningCopies: [runningCopy()], reopen: [refused], listWindows: [ok([])] }, attach);
+    await surface.restart(operation());
+    expect(logs.at(-1)).toBe(
+      'SpikeForm shows no window, and the session could not send it the reopen event that opens one (2 copies of dev.e2e.spike.form run, and the reopen event names the app by its bundle id, so it could reach another copy); it opens on an empty screen',
+    );
+    expect((await surface.observe(operation(), undefined)).root.children ?? []).toEqual([]);
+  });
+
+  it('never says the reopen event was not sent when the driver cannot tell whether it went', async () => {
+    const unconfirmed = failure('TIMEOUT', 'delivered_unverified', 'reopening dev.e2e.spike.form did not finish in time');
+    const { surface, logs } = await initialized({ runningCopies: [runningCopy()], reopen: [unconfirmed], listWindows: [ok([])] }, attach);
+    await surface.restart(operation());
+    expect(logs.at(-1)).toBe(
+      'SpikeForm shows no window, and the reopen event the session sent may or may not have reached it (reopening dev.e2e.spike.form did not finish in time); it opens on the screen it shows now',
+    );
+  });
+
+  it('cancels a reopen the open gave up on, so the driver sends no event after the session moved on', async () => {
+    const { surface, fake } = await initialized({ runningCopies: [runningCopy()], reopen: [{ ...ok({ sent: true, window: true }), sleepMs: 2_000 }] }, attach);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 100);
+    await expect(surface.restart({ ...operation(), signal: controller.signal })).rejects.toMatchObject({ code: 'CANCELLED' });
+    const [, , inputId] = fake.of('reopen').at(-1)?.args ?? [];
+    expect(fake.of('cancelInput').map((entry) => entry.args)).toEqual([[inputId]]);
+  });
+
+  it('never sends the reopen event to a copy it launched', async () => {
+    const { fake } = await launched({}, attach);
+    expect(fake.of('reopen')).toEqual([]);
   });
 
   it('says which app is missing when the bundle id names none', async () => {

@@ -47,6 +47,10 @@ open_session {engine: {package: "@e2e-dev/desktop", options: {attach: true}}, ap
   launches one and quits it at the end.
 - With several copies running, it attaches to the one in front, and fails
   with `INVALID_STATE` when none is: ask the user to bring one forward.
+- A copy with no window open, such as Finder, gets the reopen event that a
+  Dock click sends, in the background, and the session opens on the window
+  it shows. It gets none while another copy of the app runs, and a menu bar
+  app may open none: the screen is then empty.
 
 ## Limits
 
@@ -96,3 +100,4 @@ open_session {engine: {package: "@e2e-dev/desktop", options: {attach: true}}, ap
   `ControlOrMeta+Shift+Backspace`.
 - An app that runs one copy at a time and is already open makes a fresh
   launch fail, naming that copy. Attach to it, or ask the user to quit it.
+- Finder always runs, so a fresh launch of it fails. Attach to it.

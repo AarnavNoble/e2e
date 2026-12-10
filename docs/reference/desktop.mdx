@@ -161,13 +161,17 @@ For an `e2e mcp` session on macOS only. `app.open()` attaches to the copy of
 the app you already run, with your documents and signed-in accounts, instead of
 launching a fresh one.
 
-- The copy stays as it is. It is not brought forward, and no launch argument
-  or environment variable reaches it.
+- The copy is not brought forward, and no launch argument or environment
+  variable reaches it.
 - Closing the session leaves the copy running. `desktop.closeApp()` refuses
   to quit it, and no later run's cleanup ends it.
 - When no copy runs, `app.open()` launches one as without `attach`, and the
   session quits that copy when it closes.
-- A copy with no window open opens on an empty screen.
+- A copy with no window open, such as Finder, gets the reopen event that a
+  click on its Dock icon sends, when it is the only copy of its app that runs.
+  The app stays in the background, and the session opens on the window it
+  shows. Otherwise, or for a copy that opens no window, such as a menu bar app,
+  the session opens on an empty screen.
 - When several copies run, it attaches to the one in front, and fails with
   `INVALID_STATE` when none is.
 - For an `appPath` target, only a copy started from that bundle counts. For a
@@ -246,7 +250,7 @@ export default {
 | `INVALID_CONFIG` | At config load: an `app.url`; neither `app.bundleId` nor `app.appPath`; an `app.appPath` that ends in neither `.app` nor `.exe`; or `app.permissions`. |
 | `UNSUPPORTED_CAPABILITY` | The run includes this target on any OS but macOS and Windows. Fails before any test starts. |
 | `ENGINE_FAILURE` | When the worker starts: the app that starts e2e has no Accessibility permission, the native driver could not be loaded, or the `appPath` build is not one the engine can launch: a build for the other OS, a bundle whose bundle id is not `bundleId`, one whose executable is missing from a build cut short or lost its execute permission in a copy, or an `.exe` that is not a file or whose name is not `bundleId`. |
-| `ENGINE_FAILURE` | `app.open()`: no app has the target's `bundleId` or is at its `appPath`, the app quit right after it launched, it listed no window within 10 s, the screen is locked, or its window cannot be read through accessibility. |
+| `ENGINE_FAILURE` | `app.open()`: no app has the target's `bundleId` or is at its `appPath`, macOS refused a second copy of an app that always runs, such as Finder (the message says to attach to the running copy), the app quit right after it launched, it listed no window within 10 s, the screen is locked, or its window cannot be read through accessibility. |
 
 #### Environment
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DriverFailure, type RawWindow } from '../../src/driver.ts';
-import { describeLastRead, handOffClause } from '../../src/launch-report.ts';
+import { describeLastRead, handOffClause, secondCopyClause } from '../../src/launch-report.ts';
 import { killSpawned, standIn } from '../helpers/fake-driver.ts';
 
 afterEach(killSpawned);
@@ -52,6 +52,26 @@ describe('handOffClause', () => {
       `; copies of it were already running (processes ${first}, ${second}), and an app that runs one copy at a time hands the launch to a running copy and exits. If this app does, quit the running copies first, or work in one from an e2e mcp session with desktop({ attach: true }): otherwise the engine drives only a copy it launched`,
     );
     expect(handOffClause(': ', [])).toBe('');
+  });
+});
+
+describe('secondCopyClause', () => {
+  it('names the copy that runs and says to attach to it, and nothing once none runs', () => {
+    const [first, second] = [standIn(), standIn()];
+    expect(secondCopyClause('; ', [first], false)).toBe(
+      `; a copy of it is already running (process ${first}), and an app that always runs, such as Finder, starts no second copy. If this app does, work in the running copy from an e2e mcp session with desktop({ attach: true })`,
+    );
+    expect(secondCopyClause('; ', [first, second], false)).toBe(
+      `; copies of it are already running (processes ${first}, ${second}), and an app that always runs, such as Finder, starts no second copy. If this app does, work in the running one from an e2e mcp session with desktop({ attach: true })`,
+    );
+    expect(secondCopyClause('; ', [], false)).toBe('');
+  });
+
+  it('tells a target with launch arguments to drop them, since attaching gives a running copy none', () => {
+    const first = standIn();
+    expect(secondCopyClause('; ', [first], true)).toBe(
+      `; a copy of it is already running (process ${first}), and an app that always runs, such as Finder, starts no second copy. If this app does, remove the target's launchArguments, which no running copy can be given, and work in the running copy from an e2e mcp session with desktop({ attach: true })`,
+    );
   });
 });
 

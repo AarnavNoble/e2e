@@ -107,6 +107,7 @@ const NATIVE_FUNCTIONS = [
   'forgetProcess',
   'launch',
   'runningCopies',
+  'reopen',
   'listWindows',
   'snapshot',
   'act',

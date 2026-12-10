@@ -317,6 +317,34 @@ describe('type_secret leaves the act tool set the same across steps', () => {
   });
 });
 
+describe('a press with no target names only what it pressed', () => {
+  it('claims no focused field when a key sent with no target goes through', async () => {
+    const { context } = fakeExecutorContext({ verbs: ['pressKey'] });
+    const pressKey = vi.fn(async () => {});
+    const observe = async () => ({ revision: '1', text: '', truncated: false, viewport: { width: 800, height: 600 } });
+    const tool = grammarTools({ ...context, observe, actions: { ...context.actions, pressKey } })['press'];
+    const once = await tool!.execute!({ key: 'Escape' }, { toolCallId: 'press', messages: [], context: undefined });
+    const twice = await tool!.execute!({ key: 'Tab', times: 2 }, { toolCallId: 'press-2', messages: [], context: undefined });
+    expect(typeof once === 'string' ? once : once.text).toMatch(/^Pressed Escape\./u);
+    expect(typeof twice === 'string' ? twice : twice.text).toMatch(/^Pressed Tab 2 times\./u);
+  });
+
+
+  it('claims no focused field for a key sent with no target, since focus may sit on no field or no window', async () => {
+    const { context } = fakeExecutorContext({ verbs: ['pressKey'] });
+    const pressKey = vi.fn(async () => {
+      throw new AgentError('APP_NOT_OPEN', 'the app shows no window');
+    });
+    const observe = async () => ({ revision: '1', text: '', truncated: false, viewport: { width: 800, height: 600 } });
+    const tool = grammarTools({ ...context, observe, actions: { ...context.actions, pressKey } })['press'];
+    const result = await tool!.execute!({ key: 'Enter' }, { toolCallId: 'press', messages: [], context: undefined });
+    const text = typeof result === 'string' ? result : result.text;
+    expect(pressKey).toHaveBeenCalledExactlyOnceWith('Enter');
+    expect(text).toMatch(/^press Enter failed: APP_NOT_OPEN: the app shows no window/u);
+    expect(isFailedResult('press', text)).toBe(true);
+  });
+});
+
 describe('observe matches the act rules on checking a commit', () => {
   it('allows observe to check any press that commits something, not only a save or submit', () => {
     const { context } = fakeExecutorContext();

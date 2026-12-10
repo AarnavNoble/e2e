@@ -413,7 +413,7 @@ describe('agent.act pixel verbs', () => {
     expect(actions[2]!.detail).toBe('press "Enter" on the focused field');
     const [, , third, fourth] = turnsOf('type hi into the drawn field');
     expect(third!.lastToolResult).toContain('Typed into the field at (120, 60) (tapped to focus it; nothing the screen lists is at (200, 100)).');
-    expect(fourth!.lastToolResult).toContain('Pressed Enter on the focused field.');
+    expect(fourth!.lastToolResult).toContain('Pressed Enter.');
   });
 
   it('offers type and press without a target, typing into the focused drawn field', () => {

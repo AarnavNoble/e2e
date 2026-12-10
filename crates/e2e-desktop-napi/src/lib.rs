@@ -189,6 +189,16 @@ pub async fn running_copies(options: RunningOptions) -> Value {
     blocking(move || data(launch::running(options.path.as_deref(), options.bundle_id.as_deref())?)).await
 }
 
+/// Sends a running app that shows no window the reopen event, as a click on its Dock icon does, without bringing it
+/// forward, and waits a moment for the window it opens. `started` is when the attached copy started (microseconds since
+/// the epoch): a later process given the same id is refused. `inputId` names the call, so `cancelInput` stops it before
+/// the event goes.
+#[napi(ts_return_type = "Promise<Envelope<Reopened>>")]
+pub async fn reopen(pid: i32, started: Option<f64>, input_id: Option<u32>, timeout_ms: f64) -> Value {
+    let deadline = deadline(timeout_ms);
+    blocking(move || data(launch::reopen(pid, started.map(|started| started as u64), input_id, deadline)?)).await
+}
+
 /// The windows of a process.
 #[napi(ts_return_type = "Promise<Envelope<readonly RawWindow[]>>")]
 pub async fn list_windows(pid: i32) -> Value {
@@ -275,14 +285,14 @@ pub async fn act(options: ActOptions) -> Value {
     .await
 }
 
-/// A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
+/// A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
 /// thread shares the addon, and with it the ids `cancelInput` reaches.
 #[napi]
 pub fn input_id() -> u32 {
     runs::next_input_id()
 }
 
-/// Stops the call (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent.
+/// Stops the call (`act`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent.
 #[napi]
 pub fn cancel_input(input_id: u32) {
     runs::cancel_input(input_id);

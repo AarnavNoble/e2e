@@ -99,6 +99,14 @@ export interface RunningCopy {
   readonly active: boolean;
 }
 
+/** What `reopen` came to. */
+export interface Reopened {
+  /** Whether the reopen event was sent: not when the app had a window already. */
+  readonly sent: boolean;
+  /** Whether the app shows a window now. */
+  readonly window: boolean;
+}
+
 /**
  * What the driver can do: one function per native call, as the Rust code declares them. `native.ts` is written from
  * the crate by `pnpm build:native`, and CI fails when it is behind, so a call or an option the crate no longer takes
