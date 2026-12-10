@@ -627,7 +627,8 @@ thread handled, and labeled `Ready for Human Review`. "It compiles" and
   the `e2e` MCP server (`.mcp.json`), a scratch project for `init`, the docs
   site. If you cannot verify something, say so; never imply you did.
 - The PR body is the source of truth for the change (`writing-pr` skill):
-  `## Why` first, in a newcomer's words, `## What` as a code sample and the
+  `## Why` first, in a newcomer's words, `## What` with user-facing
+  examples for any public API change (not implementation details) and the
   changes for existing users, `## Trade-offs` one line each when you
   weighed an alternative or took on a cost, `## How it works`, `## Issue`
   when there is one, then `## Verified`. The

@@ -35,8 +35,10 @@ findings.
    user or caller sees, not private helpers or call order. An agentic
    assertion needs a paired deterministic check.
 7. When the change already has a PR or a drafted body, read it as the claim
-   under review: a change a user or caller meets that `## What` does not
-   show, a claim the diff does not back, a `## Verified` bullet the diff
+   under review: a public API change in `## What` described via internal
+   types or implementation details instead of user-facing examples, a change
+   a user or caller meets that `## What` does not show, a claim the diff
+   does not back, a `## Verified` bullet the diff
    could not have produced, a cost or a dropped alternative missing from
    `## Trade-offs`, or a `## Why` a newcomer to this code could not follow
    is an `important` finding. So is a body over 180 visible words

@@ -87,9 +87,12 @@ them.
 
 ### `## What`
 
-1. The public surface as code. New API: a fenced block with the call or
-   config a user now writes, cut to the lines that are new, with `/* ... */`
-   for the rest. Changed API: a `diff` block of the signature or type.
+1. **Public API as user examples.** Show how a user writes, calls, or
+   configures the new or changed API, never internal types, signatures, or
+   implementation details. New API: a fenced block with the call or config
+   a user now writes, cut to the new lines with `/* ... */` for the rest.
+   Changed API: a short before-and-after example (`// Before` / `// After`
+   or a `diff` of user code) showing how user code changes.
 2. **Changes for existing users**: what behaves differently for someone who
    upgrades and changes nothing. The three that matter most, one line each,
    before and after in the same line. None: "Nothing changes for existing
