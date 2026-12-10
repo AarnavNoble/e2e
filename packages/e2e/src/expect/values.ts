@@ -68,8 +68,8 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     }, {
       api: label,
       label,
-      timeout: options.timeout ?? context?.toPass?.timeout ?? DEFAULT_PASS_OPTIONS.timeout,
-      intervals: options.intervals ?? context?.toPass?.intervals ?? DEFAULT_PASS_OPTIONS.intervals,
+      timeout: options.timeout ?? context?.toPass.timeout ?? DEFAULT_PASS_OPTIONS.timeout,
+      intervals: options.intervals ?? context?.toPass.intervals ?? DEFAULT_PASS_OPTIONS.intervals,
       message,
       noSample: 'no try completed',
     }, context);

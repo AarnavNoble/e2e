@@ -81,7 +81,7 @@ export function currentGuests(): AttemptGuests | undefined {
  * awaits must still reject as one nobody handled, which fails its test.
  */
 export function waitedOut<T>(seat: Pick<GuestSeat<never, unknown>, 'wait'> | undefined, opening: Promise<T>): Promise<T> {
-  if (seat?.wait === undefined) return opening;
+  if (seat === undefined) return opening;
   seat.wait(opening);
   return opening.then((opened) => opened);
 }
@@ -167,7 +167,7 @@ export function ownedGuest(opener: AttemptGuests, made?: MadeGuest): OwnedGuest 
     failed: (error) => {
       if (seat.signal.aborted) opener.gaveUp(error);
       // The caller meets this rejection, so nothing of the opening is left running in the test.
-      else seat.release?.();
+      else seat.release();
     },
     opening: (work) => waitedOut(seat, work),
     mirror: (progress, record) => steps?.progress(progress, record),
@@ -178,10 +178,10 @@ export function ownedGuest(opener: AttemptGuests, made?: MadeGuest): OwnedGuest 
     get attached() {
       return steps !== undefined;
     },
-    screenshot: (capture) => captures.track(steps?.screenshot?.(capture)),
-    recording: (capture) => captures.track(steps?.recording?.(capture)),
-    recordingLink: (link) => captures.track(steps?.recordingLink?.(link)),
-    download: (capture) => captures.track(steps?.download?.(capture)),
+    screenshot: (capture) => captures.track(steps?.screenshot(capture)),
+    recording: (capture) => captures.track(steps?.recording(capture)),
+    recordingLink: (link) => captures.track(steps?.recordingLink(link)),
+    download: (capture) => captures.track(steps?.download(capture)),
     settleScreenshots: captures.settle,
     videos: async (recordings) => {
       for (const recording of recordings) await steps?.video(recording);
@@ -212,10 +212,10 @@ function visitingGuest(): SessionGuest {
       session = opened;
       return true;
     },
-    screenshot: (capture) => captures.track(visited.steps?.screenshot?.(capture)),
-    recording: (capture) => captures.track(visited.steps?.recording?.(capture)),
-    recordingLink: (link) => captures.track(visited.steps?.recordingLink?.(link)),
-    download: (capture) => captures.track(visited.steps?.download?.(capture)),
+    screenshot: (capture) => captures.track(visited.steps?.screenshot(capture)),
+    recording: (capture) => captures.track(visited.steps?.recording(capture)),
+    recordingLink: (link) => captures.track(visited.steps?.recordingLink(link)),
+    download: (capture) => captures.track(visited.steps?.download(capture)),
     settleScreenshots: captures.settle,
     videos: () => Promise.resolve(),
   };

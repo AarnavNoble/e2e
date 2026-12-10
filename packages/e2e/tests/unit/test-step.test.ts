@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { projectPriorSteps } from '@e2e-dev/core/lib/agent/ledger';
 import { publishAttempt, type PublishedAttempt } from '@e2e-dev/core/lib/expect/attempt';
 import { SoftFailures } from '@e2e-dev/core/lib/expect/soft';
+import { DEFAULT_PASS_OPTIONS } from '@e2e-dev/core/lib/config/validate';
 import { TestError } from '@e2e-dev/core/lib/internal/errors';
 import { runTestStep } from '@e2e-dev/core/lib/internal/test-step';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
@@ -358,6 +359,7 @@ describe('test.step', () => {
         assertionTimeout: 1_000,
         budget: new AttemptBudget(live.signal, new Deadline(1_000)),
         soft: new SoftFailures(),
+        toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined,
         ...overrides,
       },
       live.signal,

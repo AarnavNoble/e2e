@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { publishAttempt } from '@e2e-dev/core/lib/expect/attempt';
 import { SoftFailures } from '@e2e-dev/core/lib/expect/soft';
+import { DEFAULT_PASS_OPTIONS } from '@e2e-dev/core/lib/config/validate';
 import { serializeError, TestError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { expectedFailureOption, markRunningTestExpectedToFail, type ExpectedFailureInfo } from '@e2e-dev/core/lib/internal/expected-failure';
 import { settleExpectedFailure } from '../../src/run/expected-failure.ts';
@@ -112,6 +113,7 @@ describe('markRunningTestExpectedToFail', () => {
         assertionTimeout: 1000,
         budget: new AttemptBudget(end.signal, new Deadline(1000)),
         soft: new SoftFailures(),
+        toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined,
         ...(attempt.mark === undefined ? {} : { expectFailure: attempt.mark }),
       },
       end.signal,

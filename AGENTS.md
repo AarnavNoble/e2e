@@ -63,9 +63,10 @@ the way a user would.
   the process while it is open (`run/secrecy.ts`), and inside a test the
   running attempt takes charge of the host and its sessions, records their
   steps, and keeps their screenshots and video (`run/guest-steps.ts`), both through
-  `globalThis`, so they hold between two installed copies of the package. It
-  imports
-  nothing of `e2e`:
+  `globalThis`, so they hold between two installed copies of the package.
+  Those copies are one version: `internal/realm-slot.ts` throws as a copy of
+  another version loads, so a shared shape needs no fallback for an older
+  copy. It imports nothing of `e2e`:
   `tests/unit/package-imports.test.ts` in `packages/e2e` fails on a
   dependency `@e2e-dev/core`'s manifest does not declare. `e2e` reaches its
   modules as `@e2e-dev/core/lib/<path>` (`./lib/*` in its exports), which is

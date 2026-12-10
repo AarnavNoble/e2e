@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { publishAttempt } from '@e2e-dev/core/lib/expect/attempt';
 import { SoftFailures } from '@e2e-dev/core/lib/expect/soft';
+import { DEFAULT_PASS_OPTIONS } from '@e2e-dev/core/lib/config/validate';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { InfrastructureError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
@@ -384,7 +385,7 @@ describe('what an attempt offers the hosts and sessions a test opens', () => {
     const { steps, guests } = attempt();
     const ended = new AbortController();
     publishAttempt(
-      { attemptId: 'a1', testKind: 'test', assertionTimeout: 1_000, budget: new AttemptBudget(ended.signal, new Deadline(1_000)), soft: new SoftFailures(), guests: guests.offer },
+      { attemptId: 'a1', testKind: 'test', assertionTimeout: 1_000, budget: new AttemptBudget(ended.signal, new Deadline(1_000)), soft: new SoftFailures(), toPass: DEFAULT_PASS_OPTIONS, recordSecondaryError: () => undefined, guests: guests.offer },
       ended.signal,
     );
     try {

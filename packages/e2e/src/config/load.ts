@@ -124,9 +124,7 @@ export interface FreshLoad {
 export function loadModule(absolutePath: string, cacheKey: string, graph?: string): FreshLoad {
   registerLoader();
   if (onBun) return { key: undefined, module: import('./bun-loader.ts').then((loader) => loader.importFreshOnBun(absolutePath, graph)) };
-  // An older copy of e2e in the process keys its own loads `<cacheKey>-<n>`, and its cache keys can
-  // start with a target's name, so it can write any key that ends in a number; this copy's never do.
-  const key = `${cacheKey}-${nextFreshLoadSequence()}-fresh`;
+  const key = `${cacheKey}-${nextFreshLoadSequence()}`;
   return { key, module: importFreshModule(absolutePath, key, graph) };
 }
 

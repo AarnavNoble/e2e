@@ -1233,15 +1233,7 @@ export const test = base.extend<{}, { database: Database }>({
   each test gets the client of its own account. Tests whose chains share
   every fixture it names share one instance.
 - On Node.js, imports of the same ES module with different URL queries or
-  fragments each get their own fixture instance. If an older version of e2e
-  in the same process registered the module loader first, worker fixtures go
-  by file path, and those imports can share one instance. The same holds for
-  a fixture declared with `test.extend` from an older version of e2e, 0.25.0
-  or later, whichever version registered the loader. If an older version of
-  e2e, 0.18.0 or later, loads the config while this version's loader is
-  registered, and a module `resolve` hook registered after it answers the
-  config file's import itself (`shortCircuit: true`), a later load of the
-  config keeps the files the config imports as they were at the first load.
+  fragments each get their own fixture instance.
 - On Node.js, another module `resolve` hook that changes a module's URL
   differently from one load to the next can set the fixture up again while
   the earlier instance is still active. Each worker fixture that names it is

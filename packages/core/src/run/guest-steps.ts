@@ -7,6 +7,8 @@
  *
  * The types here cross between two copies of this package, when a project
  * installs `@e2e-dev/core` beside `e2e`: plain data and functions only.
+ * Both copies are one version (`internal/realm-slot.ts`), so every member is
+ * there on both sides.
  */
 
 import path from 'node:path';
@@ -49,26 +51,19 @@ export interface GuestSteps {
   /**
    * Takes a screenshot the session captured. Resolves once the attempt holds
    * its own copy of the file: the session's host removes the original when it
-   * closes. Optional, since the attempt offering the seat may come from
-   * another installed copy of the package.
+   * closes.
    */
-  screenshot?(capture: SessionScreenshot): Promise<void>;
-  /** Takes a recording `app.startRecording` made in the session, as `screenshot` takes a screenshot; optional for the same reason. */
-  recording?(capture: SessionRecording): Promise<void>;
-  /** Takes a file the app downloaded in the session, as `screenshot` takes a screenshot; optional for the same reason. */
-  download?(capture: SessionDownload): Promise<void>;
-  /**
-   * Takes a recording `app.startRecording` made in the session that a hosted
-   * service keeps, whatever the test's `video` says. Optional, since the
-   * attempt offering the seat may come from a copy of the package that
-   * takes only files.
-   */
-  recordingLink?(link: SessionRecordingLink): Promise<void>;
+  screenshot(capture: SessionScreenshot): Promise<void>;
+  /** Takes a recording `app.startRecording` made in the session, as `screenshot` takes a screenshot. */
+  recording(capture: SessionRecording): Promise<void>;
+  /** Takes a file the app downloaded in the session, as `screenshot` takes a screenshot. */
+  download(capture: SessionDownload): Promise<void>;
+  /** Takes a recording `app.startRecording` made in the session that a hosted service keeps, whatever the test's `video` says. */
+  recordingLink(link: SessionRecordingLink): Promise<void>;
   /**
    * Says a check passed on the session: the step at `index` of the session's
    * own record confirms what every session of the test did before it. Read
-   * only for a context the attempt made itself (`made-contexts.ts`), with
-   * the attempt's own copy of the package, so it is always there.
+   * only for a context the attempt made itself (`made-contexts.ts`).
    */
   verified(index: number): void;
   /** Where the session's step at `index` of its own record stands in the test's record; undefined for one never told here. Read as `verified` is. */
@@ -92,17 +87,15 @@ export interface GuestSeat<Opened, Taken> {
   /**
    * Gives the seat back after the opening failed and its rejection reached
    * the caller: nothing was opened, so nothing of it is left running in the
-   * test. Optional, since the attempt offering the seat may come from
-   * another installed copy of the package.
+   * test.
    */
-  release?(): void;
+  release(): void;
   /**
    * Hands over the opening itself, which settles once everything it started
    * is ended: an opening the attempt cancels goes on closing what it had
-   * opened, and the attempt waits for that before it ends. Optional as
-   * `release` is.
+   * opened, and the attempt waits for that before it ends.
    */
-  wait?(opening: Promise<unknown>): void;
+  wait(opening: Promise<unknown>): void;
 }
 
 /** A context `context.create()` makes, as the attempt seats its session. */

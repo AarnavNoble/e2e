@@ -299,7 +299,7 @@ async function launchHost<Members extends object, Aliases extends object>(engine
     // The seat is settled whatever the opening failed with.
     if (seat?.signal.aborted === true) owner?.gaveUp(cause);
     // The caller meets this rejection, so nothing of the opening is left running in the test.
-    else seat?.release?.();
+    else seat?.release();
     throw cause;
   }
   const { config, target, host } = opened;

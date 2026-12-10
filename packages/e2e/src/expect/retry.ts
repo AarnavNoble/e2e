@@ -184,7 +184,7 @@ export function retry(
     } catch (error) {
       const deadline = currentDeadline();
       if (deadline !== own && deadline.expired() && phaseSignal?.aborted === true && last !== undefined) {
-        context?.recordSecondaryError?.(assertionFailure(deadline, end?.deadline === deadline ? end.at : Date.now()));
+        context?.recordSecondaryError(assertionFailure(deadline, end?.deadline === deadline ? end.at : Date.now()));
       }
       throw error;
     }

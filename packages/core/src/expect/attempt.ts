@@ -15,10 +15,10 @@ export interface PublishedAttempt {
   readonly testKind: 'test' | 'setup';
   /** The config default for a poll's `timeout`. */
   readonly assertionTimeout: number;
-  /** Config defaults for `toPass`. Absent in an older runner's slot. */
-  readonly toPass?: Readonly<Required<PassOptions>>;
+  /** Config defaults for `toPass`. */
+  readonly toPass: Readonly<Required<PassOptions>>;
   /** Callback for the last failed assertion when the phase timeout is the primary error. */
-  readonly recordSecondaryError?: (error: TestError) => void;
+  readonly recordSecondaryError: (error: TestError) => void;
   /** Read at call time: the running phase's signal and deadline. */
   readonly budget: AttemptBudget;
   /** Where `expect.soft` keeps its failures until the body settles. */

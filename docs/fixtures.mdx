@@ -205,11 +205,7 @@ runtime handles these reloads differently:
   the module's variables, so pass shared state to tests through the fixture
   value.
 - On Node.js, ES module imports with different URL queries or fragments each
-  get their own fixture instance. If an older version of e2e in the same
-  process registered the module loader first, worker fixtures go by file
-  path, and those imports can share one instance.
-  [Worker fixtures](/reference/test#worker-fixtures) lists the mixed-version
-  cases.
+  get their own fixture instance.
 - On Node.js, another module `resolve` hook that changes a module's URL
   differently from one load to the next can set the fixture up again while
   the earlier instance is still active.

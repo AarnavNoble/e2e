@@ -361,10 +361,7 @@ confirm the runner collects and executes the intended test.
   Await setup inside the fixture function. A Node.js reload keeps the
   fixture's value, not the module's variables, so pass shared state to tests
   through the value. ES module imports with different URL queries or
-  fragments get separate instances, unless an older e2e version in the same
-  process registered the loader first, or `test.extend` from an older
-  version, 0.25.0 or later, declares the fixture: then fixtures go by file
-  path and those imports can share one.
+  fragments get separate instances.
 - **Typing across targets:** `as const satisfies E2EConfig` on the config,
   then `base.extend<{}, {}, typeof config>()`. Passing `typeof config` also
   types the `services` fixture.
