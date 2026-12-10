@@ -21,17 +21,23 @@ export const secretReferenceBrand: unique symbol = Symbol.for('e2e.secret.refere
 export const credentialBrand = brand('e2e.credential');
 export const uniqueBrand = brand('e2e.unique');
 export const testCaseBrand = brand('e2e.testCase');
-export const engineBrand = brand('e2e.engine.v1');
+export const engineBrand = brand('e2e.engine.v2');
 /**
- * Type-only slot naming the fixtures an engine contributes; no handle carries
- * a value under it. Declared, not defined, so it has no runtime value: import
- * it with `import type`.
+ * Type-only slot naming what an engine's `extend` adds to `context`; no
+ * handle carries a value under it. Declared, not defined, so it has no runtime
+ * value: import it with `import type`.
  */
-export declare const engineFixtures: 'e2e.engine.fixtures.v1';
+export declare const engineExtension: 'e2e.engine.extension.v2';
+/**
+ * Type-only slot on an engine's extension naming what its screens add, how
+ * many screens it holds, and its app; no extension carries a value under
+ * it. Declared, not defined, like `engineExtension`.
+ */
+export declare const engineSurfaceTypes: 'e2e.engine.surface.v2';
 /**
  * Type-only slot that only the `Target` type declares, so a target typed by an
  * annotation is told apart from one the config wrote; no target carries a
- * value under it. Declared, not defined, like `engineFixtures`.
+ * value under it. Declared, not defined, like `engineExtension`.
  */
 export declare const targetAnnotation: 'e2e.target.annotated.v1';
 export const locatorBrand = brand('e2e.locator');

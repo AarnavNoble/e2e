@@ -422,12 +422,13 @@ class ActDispatch {
    * the artifact's report-relative path.
    */
   async captureEvidence(): Promise<string | undefined> {
-    if (this.spec.kind !== 'assert' || this.spec.screenshot === false || isFileApp(this.runtime.app)) return undefined;
+    const { screenshot } = this.runtime.engine.session.artifacts;
+    if (this.spec.kind !== 'assert' || this.spec.screenshot === false || isFileApp(this.runtime.app) || screenshot === undefined) return undefined;
     const { signal } = this.accounting;
     if (signal.aborted) return undefined;
     try {
       const operation = this.accounting.operation();
-      const capture = this.runtime.engine.session.artifacts.screenshot('assert', operation);
+      const capture = screenshot('assert', operation);
       void capture.catch(() => undefined);
       const relative = await withTimeout(
         withAbort(capture, signal, () => new Error('the step ended before its evidence was captured')),

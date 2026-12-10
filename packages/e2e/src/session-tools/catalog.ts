@@ -28,7 +28,7 @@ import type { ScreenPresenter } from '@e2e-dev/core/lib/agent/screen-update';
 import type { LocatorExpression, SemanticNode, TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { relativeToProjectRoot } from '@e2e-dev/core/lib/internal/paths';
-import { artifactFile } from '@e2e-dev/core/lib/run/artifacts';
+import { artifactFile, requireScreenshot } from '@e2e-dev/core/lib/run/artifacts';
 import { describeExpression, roleQuery, testIdQuery, textQuery } from '@e2e-dev/core/lib/locator/expression';
 import type { LocatorEngine } from '@e2e-dev/core/lib/locator/engine';
 import type { AgentTool, Role } from '@e2e-dev/core/lib/types';
@@ -107,7 +107,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
     },
     appBase: options.appBase,
     fills: options.fills,
-    engineFixtures: options.runCode?.engineFixtures,
+    engineNames: options.runCode === undefined ? undefined : ['context'],
     testRan: options.testRan,
     attached: options.attached,
     hasAgent: options.hasAgent,
@@ -166,7 +166,7 @@ async function saveScreenshot(
 
   const source = artifactFile(
     attemptDir,
-    await options.session.artifacts.screenshot(
+    await requireScreenshot(options.session.artifacts, 'the screenshot tool')(
       path.basename(destination, path.extname(destination)),
       options.locator.operation(),
     ),

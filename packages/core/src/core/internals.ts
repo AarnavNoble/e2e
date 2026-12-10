@@ -11,7 +11,7 @@ import { currentAttempt } from '../expect/attempt.ts';
 import { currentPollScope, outlivesTest } from '../expect/poll-scope.ts';
 import { TestError } from '../internal/errors.ts';
 import type { AttemptGuests, GuestSeat, GuestSession, GuestSteps, MadeGuest } from '../run/guest-steps.ts';
-import type { SessionRecording, SessionRecordingLink, SessionScreenshot, SessionVideo } from '../run/records.ts';
+import type { SessionDownload, SessionRecording, SessionRecordingLink, SessionScreenshot, SessionVideo } from '../run/records.ts';
 import type { StandaloneAttempt } from '../run/standalone-attempt.ts';
 import type { StepProgress, StepRecord, StepRecorder } from '../run/steps.ts';
 
@@ -110,7 +110,9 @@ export interface SessionGuest {
   readonly recording: (capture: SessionRecording) => void;
   /** Hands on a recording `app.startRecording` made in the session that a hosted service keeps. */
   readonly recordingLink: (link: SessionRecordingLink) => void;
-  /** Waits for in-flight screenshot and recording handoffs before the session's host removes its output directory. */
+  /** Hands on a file the app downloaded in the session while it is still on disk. */
+  readonly download: (capture: SessionDownload) => void;
+  /** Waits for in-flight screenshot, recording, and download handoffs before the session's host removes its output directory. */
   settleScreenshots(): Promise<void>;
   /** Hands on the videos the session recorded. */
   videos(recordings: readonly SessionVideo[]): Promise<void>;
@@ -139,7 +141,7 @@ export function sessionGuest(): SessionGuest {
   return opener === undefined ? visitingGuest() : ownedGuest(opener);
 }
 
-/** The screenshots and recordings a guest's steps are still saving, which a session waits out before it closes. */
+/** The screenshots, recordings, and downloads a guest's steps are still saving, which a session waits out before it closes. */
 function pendingCaptures(): { track(work: Promise<void> | undefined): void; settle(): Promise<void> } {
   const pending = new Set<Promise<void>>();
   return {
@@ -179,6 +181,7 @@ export function ownedGuest(opener: AttemptGuests, made?: MadeGuest): OwnedGuest 
     screenshot: (capture) => captures.track(steps?.screenshot?.(capture)),
     recording: (capture) => captures.track(steps?.recording?.(capture)),
     recordingLink: (link) => captures.track(steps?.recordingLink?.(link)),
+    download: (capture) => captures.track(steps?.download?.(capture)),
     settleScreenshots: captures.settle,
     videos: async (recordings) => {
       for (const recording of recordings) await steps?.video(recording);
@@ -212,6 +215,7 @@ function visitingGuest(): SessionGuest {
     screenshot: (capture) => captures.track(visited.steps?.screenshot?.(capture)),
     recording: (capture) => captures.track(visited.steps?.recording?.(capture)),
     recordingLink: (link) => captures.track(visited.steps?.recordingLink?.(link)),
+    download: (capture) => captures.track(visited.steps?.download?.(capture)),
     settleScreenshots: captures.settle,
     videos: () => Promise.resolve(),
   };
@@ -225,8 +229,8 @@ export function registerSession(session: object, internals: SessionInternals): v
 }
 
 /** The internals of a session `launch` created; anything else is `INVALID_ARGUMENT`. */
-export function sessionInternals(session: unknown, api: string): SessionInternals {
+export function sessionInternals(session: unknown): SessionInternals {
   const internals = typeof session === 'object' && session !== null ? sessions.get(session) : undefined;
-  if (internals === undefined) throw new TestError('INVALID_ARGUMENT', `${api} takes a session from host.newSession()`);
+  if (internals === undefined) throw new TestError('INVALID_ARGUMENT', 'createAgent takes a session from host.newSession()');
   return internals;
 }

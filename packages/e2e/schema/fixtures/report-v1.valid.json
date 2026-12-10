@@ -97,22 +97,8 @@
         "environment": "test",
         "engine": {
           "name": "playwright",
-          "version": "1.0.0",
-          "spiVersion": 1
-        },
-        "capabilities": [
-          "actions",
-          "artifacts",
-          "location",
-          "observation",
-          "state",
-          "web"
-        ],
-        "artifactCapabilities": [
-          "screenshot",
-          "video"
-        ],
-        "stateCapability": true
+          "version": "1.0.0"
+        }
       }
     ],
     "serialGroups": [

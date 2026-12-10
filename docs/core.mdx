@@ -59,7 +59,8 @@ the full `e2e` package.
 
 `launch` prepares an engine and returns a host. A session is one isolated
 browser context on that host, and it holds the built-in fixtures `screen`,
-`app`, and `platform`, and the one the engine contributes, here `browser`.
+`app`, `platform`, and `context`, with what the engine adds on `context`, here
+the browser's members, such as `session.context.cookies()`.
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
@@ -98,7 +99,7 @@ try {
 
 | Rule | Behavior |
 | --- | --- |
-| Ownership | Pass a fresh engine instance to each `launch(web())` call; reusing one fails. |
+| Engine instances | Hosts may share one engine instance: each `launch()` starts its own worker, such as its own browser. From `e2e` 0.27.0; earlier releases refused a second host on one instance. |
 | Sessions | One active session per host at a time. Close it before calling `newSession()`, or launch another host for parallel work. |
 | Devices | Each `mobile()` host claims its own device session. See [Several hosts on devices](#several-hosts-on-devices). |
 | Timeouts | Actions, waits, and reads default to 30s; `app.open()` and `app.restart()` default to 120s. Override with `launch({ timeout })` or `session.setDefaultTimeout(ms)`. |
@@ -111,9 +112,9 @@ The [reference](/reference/core) lists every option.
 ### Several hosts on devices
 
 Without a `session` option, each `mobile()` host drives its device under an
-agent-device session of its own, named after its target and a random token
-(`e2e-ios-<token>-0`). A host never takes over a device another session
-holds, whether that is another host or a worker of `e2e run`.
+agent-device session of its own, named after the host's own run id
+(`e2e-h<host>-p<pid>-<run id>-t<target>-0`). A host never takes over a device another
+session holds, whether that is another host or a worker of `e2e run`.
 
 - Boot one free device per host. Inside a test, the run's workers hold their
   devices first: by default a local run drives as many booted devices as it
@@ -126,14 +127,13 @@ holds, whether that is another host or a worker of `e2e run`.
 - A host holds its device from the moment its app opens. A target that names
   only `appPath` opens no app at launch, so a second host launched before the
   first one opens its app can pick the same device. Call
-  `device.installApp()` and then `app.open()` on each host's session before
+  `session.context.installApp()` and then `app.open()` on each host's session before
   you launch the next one, or name each host's device in its `device` option.
-- A program that ends without closing a host it opened an app on
-  (`process.exit()`, a kill) leaves its device held, and so does a host
-  whose session fails to close: its `close()` throws an error that names the
-  session. Later hosts and `e2e run` skip that device until you close the
-  session the error names.
-  Replace `SESSION` with that name:
+- If a program is killed, the next run automatically closes orphaned local
+  sessions whose owner pid is gone. A host in a still-running process whose
+  `close()` fails to close its session throws an error naming that session;
+  later runs skip that device until that process exits or you close the
+  session by hand. Replace `SESSION` with that name:
 
 <CodeGroup>
 ```bash npm
@@ -179,8 +179,8 @@ Tap its `Open` button when it shows:
 ## Drive a desktop app
 
 Pass `desktop()` and a Mac or Windows app: `appPath` for a built `.app`
-bundle or `.exe`, or `bundleId` for an installed app. The session holds a `desktop` fixture
-beside `screen` and `app`.
+bundle or `.exe`, or `bundleId` for an installed app. The desktop members on
+the session's `context`, such as `closeApp()`, sit beside `screen` and `app`.
 
 ```ts title="sign-in.ts"
 import { launch } from '@e2e-dev/core';
@@ -191,8 +191,7 @@ await using session = await myApp.newSession();
 await session.app.open();
 await session.screen.getByRole('textbox', 'Username').fill('ada');
 await session.screen.getByRole('button', 'Sign in').tap();
-const windows = await session.desktop.windows();
-console.log(await Promise.all(windows.map((window) => window.title())));
+await session.context.closeApp();
 ```
 
 <Note>
@@ -207,7 +206,7 @@ package; only the `e2e doctor` check on that page uses it.
 `headed: true` to `launch`. An app that opens no window in the background,
 like a document-based app, needs `headed: true` or
 `desktop({ physicalInput: true })`.
-[The desktop fixture](/desktop#the-desktop-fixture) covers windows and
+[`context`](/desktop#control-the-app) covers windows and
 keyboard input.
 
 ## Keep a signed-in state
@@ -285,7 +284,7 @@ try {
 | `ACTION_FAILED` | The action did not finish. It may still have reached the app, so do not repeat a payment. |
 | `APP_UNREACHABLE` | Nothing answered at the app's URL. |
 | `CANCELLED` | A `signal` aborted the operation, or the session is closed. |
-| `WORKER_PROTOCOL` | A second session on a host, a second host on one engine instance or on one an `e2e mcp` session drives, or a closed host. |
+| `WORKER_PROTOCOL` | A second session on a host, or a closed host. |
 
 [Errors](/reference/errors) lists every code.
 
@@ -379,11 +378,9 @@ reports, and drive e2e's engines and agent through `@e2e-dev/core`. Open one
     import { mobile, type Device } from '@e2e-dev/mobile/engine';
     import { gateway } from 'ai';
 
-    type MobileFixtures = { device: Device };
-
     export const test = base.extend<
-      { session: Session<MobileFixtures>; agent: CachingAgent },
-      { e2eHost: Host<MobileFixtures> }
+      { session: Session<Device>; agent: CachingAgent },
+      { e2eHost: Host<Device> }
     >({
       e2eHost: [async ({}, use) => {
         const host = await launch(mobile({ platform: 'android' }), {
@@ -439,10 +436,10 @@ reports, and drive e2e's engines and agent through `@e2e-dev/core`. Open one
     import { expect, test as base } from 'vitest';
     import { launch, type Host } from '@e2e-dev/core';
     import { createAgent } from '@e2e-dev/core/agent';
-    import { web, type Browser } from '@e2e-dev/web/engine';
+    import { web, type WebContextMembers } from '@e2e-dev/web/engine';
     import { gateway } from 'ai';
 
-    const test = base.extend<{ host: Host<{ browser: Browser }> }>({
+    const test = base.extend<{ host: Host<WebContextMembers> }>({
       host: [async ({}, use) => {
         const host = await launch(web(), {
           app: { url: 'http://127.0.0.1:3000' },

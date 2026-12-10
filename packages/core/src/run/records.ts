@@ -85,6 +85,13 @@ export interface SessionScreenshot {
   readonly stepId?: string | undefined;
 }
 
+/** A file the app downloaded in a session, as its owner hands it on while the file is on disk: where the session keeps it, and the step it came in. */
+export interface SessionDownload {
+  readonly path: string;
+  readonly relativePath: string;
+  readonly stepId?: string | undefined;
+}
+
 /** A recording `app.startRecording` made in a session, as its owner hands it on while the file is on disk. */
 export interface SessionRecording extends SessionScreenshot {
   readonly startedAt?: string | undefined;

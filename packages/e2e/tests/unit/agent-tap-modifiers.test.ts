@@ -76,7 +76,7 @@ describe('tap modifiers in the grammar tools', () => {
     }
   });
 
-  it('keeps modifiers out of the vocabulary when the engine does not declare tapModifiers', () => {
+  it('keeps modifiers out of the vocabulary when the engine does not declare actions.modifiers', () => {
     const plain = createGrammarTools(fakeExecutorContext().context);
     for (const name of TAP_FAMILY) {
       const schema = schemaOf(plain, name);

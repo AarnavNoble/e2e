@@ -5,7 +5,7 @@ import {
   type LocatorAction,
   type LocatorExpression,
   type NodeRef,
-  type OperationContext,
+  type EngineCall,
   type PointerAction,
   type ScrollEdge,
   type SemanticNode,
@@ -147,7 +147,7 @@ export class LocatorEngine {
 
   /**
    * This engine over the same session, budget, and timeouts, with every
-   * operation naming `screen` (`OperationContext.screen`). Only for a
+   * operation naming `screen` (`EngineCall.screenId`). Only for a
    * session whose engine addresses screens.
    */
   onScreen(screen: string): LocatorEngine {
@@ -196,7 +196,7 @@ export class LocatorEngine {
   }
 
   /** Builds an operation context on a plain budget, capped by the remaining test timeout: 0 is an expired one. */
-  operation(timeoutMs?: number): OperationContext {
+  operation(timeoutMs?: number): EngineCall {
     return this.operationWithin(this.capped(timeoutMs));
   }
 
@@ -228,7 +228,7 @@ export class LocatorEngine {
   }
 
   /** An operation context bounded by a deadline a caller shares across steps, such as the swipes of one scroll. */
-  operationWithin(deadline: Deadline): OperationContext {
+  operationWithin(deadline: Deadline): EngineCall {
     return this.readOperation(deadline.remaining());
   }
 
@@ -238,17 +238,15 @@ export class LocatorEngine {
    * infinite budget, which JSON sends as `null` and `setTimeout` fires at
    * once, so the engine gets the longest timer Node keeps instead.
    */
-  readOperation(timeoutMs: number): OperationContext {
+  readOperation(timeoutMs: number): EngineCall {
     // A phase that ended for a reason of its own (a closed session, a deadline) starts nothing more, and the reason is the error:
     // an engine handed the aborted signal would answer with a bare cancellation.
     if (this.signal.aborted && isE2EError(this.signal.reason)) throw this.signal.reason;
     return {
       signal: this.signal,
       timeoutMs: Math.min(MAX_TIMER_MS, Math.max(1, timeoutMs)),
-      runId: this.options.runId,
-      attemptId: this.options.attemptId,
       origin: 'test',
-      ...(this.screen === undefined ? {} : { screen: this.screen }),
+      ...(this.screen === undefined ? {} : { screenId: this.screen }),
     };
   }
 
@@ -279,7 +277,7 @@ export class LocatorEngine {
     if ('modifiers' in action && action.modifiers !== undefined && !this.session.tapModifiers) {
       throw new ConfigurationError(
         'UNSUPPORTED_CAPABILITY',
-        `modifiers on the "${action.kind}" action are not available on this target: its engine does not declare tapModifiers`,
+        `modifiers on the "${action.kind}" action are not available on this target: its engine does not declare actions.modifiers`,
       );
     }
     if (action.kind === 'press') requireKey(action.key);
@@ -514,7 +512,7 @@ if (sampled && reads.cutOff(cause)) throw await notFound(cause);
     if (!this.session.measuresViewport) {
       throw new ConfigurationError(
         'UNSUPPORTED_CAPABILITY',
-        'toBeInViewport is not available on this target: its engine does not implement viewportIntersection',
+        'toBeInViewport is not available on this target: its engine does not implement measureViewportIntersection',
       );
     }
     const { node, count, stale } = await this.readOne(expression, reads, 'empty');

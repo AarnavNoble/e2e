@@ -57,12 +57,9 @@ const isDerivedReason = oneOf(['pixels', 'whole-node', 'minted-token', 'date'] a
 function readKeyContext(document: unknown): TraceKeyContext | undefined {
   const raw = readObject(document);
   if (raw === undefined) return undefined;
-  const read: Record<string, string | number> = {};
+  const read: Record<string, string> = {};
   for (const field of KEY_CONTEXT_FIELDS) {
-    const value: string | number | undefined =
-      field === 'engineSpiVersion'
-        ? typeof raw[field] === 'number' && Number.isSafeInteger(raw[field]) ? raw[field] : undefined
-        : readBoundedText(raw[field], MAX_TRACE_DESCRIPTOR_CHARS);
+    const value = readBoundedText(raw[field], MAX_TRACE_DESCRIPTOR_CHARS);
     if (value === undefined) return undefined;
     read[field] = value;
   }

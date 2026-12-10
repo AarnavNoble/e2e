@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { createToolLoopExecutor } from '@e2e-dev/core/lib/agent/tool-loop';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { defineEngine, type EngineHandle } from '@e2e-dev/core/lib/engine/index';
-import { createEngineSession } from '@e2e-dev/core/lib/engine/session';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import { createFixtures } from '@e2e-dev/core/lib/run/fixtures';
@@ -23,14 +22,16 @@ import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { WorkerModels } from '@e2e-dev/core/lib/run/worker-models';
 import type { ModelInstance } from '@e2e-dev/core/lib/types';
 import type { E2EConfig } from '../../src/run-types.ts';
+import { openEngineSession } from '../helpers/engine-session.ts';
 import { runAgentStepsOnFakeTime } from '../helpers/agent-fake-time.ts';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
 import { snapshot } from '../helpers/snapshot.ts';
+import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
 
 /** A real fixture graph with an in-memory engine and no runner process. */
-function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
+async function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
   const config = resolveConfig(
     { targets: [{ name: 'fake', engine }], cache: 'off', ...overrides },
     { projectRoot: process.cwd(), env: {} },
@@ -40,7 +41,7 @@ function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}) {
   const { fixtures } = createFixtures({
     config,
     target: config.targets[0]!,
-    session: createEngineSession({ engine, targetName: 'fake' }),
+    session: await openEngineSession(engine),
     steps,
     budget: new AttemptBudget(signal, new Deadline(10_000)),
     runId: 'run',
@@ -68,16 +69,15 @@ function changingScreen(rows: number, variant: () => number): EngineHandle {
   return defineEngine({
     name: 'fake',
     version: '1',
-    spiVersion: 1,
     platform: 'custom',
-    observe: async () =>
+    start: startWith({ observe: async () =>
       snapshot(
         Array.from({ length: rows }, (_, i) => ({
           ref: { id: `n${String(i)}`, revision: '' },
           role: i === 0 ? 'button' : 'text',
           name: `v${String(variant())} row ${String(i)} ${rows > 100 ? 'x'.repeat(90) : ''}`,
         })),
-      ),
+      ) }),
   });
 }
 
@@ -188,7 +188,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
       variant = n + 1;
       return n <= 3 ? observe : conclude;
     });
-    const { fixtures, steps } = runtime(changingScreen(20, () => variant), {
+    const { fixtures, steps } = await runtime(changingScreen(20, () => variant), {
       agents: { default: { model: downgradingForcedToolChoice(model) } },
     });
 
@@ -208,7 +208,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
 
   it('leaves out earlier thinking when the model-call budget forces a conclusion', async () => {
     const { model, requests } = capturingModel((n) => (n <= 2 ? observe : conclude));
-    const { fixtures, steps } = runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
+    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
 
     await fixtures.agent.act('look around twice, then conclude', { maxModelCalls: 4 });
 
@@ -229,7 +229,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
           ? { name: 'complete_step', input: { status: 'blocked', summary: 'could not tell' } }
           : conclude,
     );
-    const { fixtures, steps } = runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
+    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
 
     await fixtures.agent.act('look around twice, then conclude', { maxModelCalls: 4 });
 
@@ -246,7 +246,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
       if (n === 1) variant = 2;
       return n <= 2 ? observe : conclude;
     });
-    const { fixtures, steps } = runtime(changingScreen(600, () => variant), { agents: { default: { model } } });
+    const { fixtures, steps } = await runtime(changingScreen(600, () => variant), { agents: { default: { model } } });
 
     await fixtures.agent.act('look around twice, then conclude');
 
@@ -280,7 +280,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
         return messages;
       },
     });
-    const { fixtures, steps } = runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
+    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
 
     await fixtures.agent.act('look twice, then conclude');
 
@@ -308,7 +308,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
         return messages;
       },
     });
-    const { fixtures, steps } = runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
+    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
 
     await fixtures.agent.act('look twice, then conclude');
 
@@ -337,7 +337,7 @@ describe('the request prefix of an agent step on Anthropic', () => {
       ],
       prepareMessages: (messages) => structuredClone(messages),
     });
-    const { fixtures, steps } = runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
+    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { executor, model } } });
 
     await fixtures.agent.act('look twice, then conclude');
 
@@ -359,7 +359,7 @@ describe('the request prefix of an agent step on other providers', () => {
         toolCalls: turn <= 2 ? [{ toolName: 'observe', input: {} }] : [{ toolName: 'complete_step', input: { status: 'passed', summary: 'done' } }],
       };
     });
-    const { fixtures, steps } = runtime(changingScreen(600, () => variant), { agents: { default: { model } } });
+    const { fixtures, steps } = await runtime(changingScreen(600, () => variant), { agents: { default: { model } } });
 
     await fixtures.agent.act('look around twice, then conclude');
 
@@ -374,7 +374,7 @@ describe('the request prefix of an agent step on other providers', () => {
       reasoning: `thought ${String(turn)}`,
       toolCalls: turn <= 2 ? [{ toolName: 'observe', input: {} }] : [{ toolName: 'complete_step', input: { status: 'passed', summary: 'done' } }],
     }));
-    const { fixtures, steps } = runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
+    const { fixtures, steps } = await runtime(changingScreen(20, () => 1), { agents: { default: { model } } });
 
     await fixtures.agent.act('look around twice, then conclude', { maxModelCalls: 4 });
 

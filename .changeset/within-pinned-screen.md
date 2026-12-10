@@ -4,4 +4,4 @@
 '@e2e-dev/web': patch
 ---
 
-A locator built from `browser`'s and one from `screen` or another screen you hold now reads that screen. `browser.locator('span', { within: screen.getByTestId('box') })`, `filter({ has })`, and `or()` used to read the scope on the first tab and the child on the active one, so an action could reach a control on another tab. Parts from two different screens throw `INVALID_LOCATOR`. [context](https://e2e.com/docs/reference/context)
+A locator built from an engine's own locator, such as `screen.locator()` on a web or Electron screen, and one from `screen` or another screen you hold now reads that screen. `filter({ has })` and `or()` used to read one part on the first screen and the other on the active one, so an action could reach a control on another screen. Parts from two different screens throw `INVALID_LOCATOR`. [context](https://e2e.com/docs/reference/context)

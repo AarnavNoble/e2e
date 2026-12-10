@@ -1,25 +1,27 @@
-import { assert, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import {
   defineEngine,
   isEngineHandle,
   LOCATOR_ACTION_KINDS,
   parseKey,
   type Engine,
-  type EngineCleanupContext,
+  type EngineApp,
+  type EngineCall,
+  type EngineDisposeOptions,
+  type EngineSessionHandle,
   type EngineSnapshot,
+  type EngineWorker,
+  type LocatorExpression,
+  type SemanticNode,
 } from '@e2e-dev/core/lib/engine/index';
-import { createEngineSession } from '@e2e-dev/core/lib/engine/session';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
-import { secrets } from '@e2e-dev/core/lib/secrets';
 import { snapshot } from '../helpers/snapshot.ts';
-import { stubEngine } from '../helpers/fake-engine.ts';
-import type { OperationContext, SemanticNode } from '@e2e-dev/core/lib/engine/surface';
+import { openEngineSession } from '../helpers/engine-session.ts';
+import { idleStart, startWith, stubEngine } from '../helpers/fake-engine.ts';
 
-const OP: OperationContext = {
+const OP: EngineCall = {
   signal: new AbortController().signal,
   timeoutMs: 1_000,
-  runId: 'run',
-  attemptId: 'attempt',
   origin: 'test',
 };
 
@@ -29,306 +31,117 @@ const node = (id: string, name: string): SemanticNode => ({
   name,
 });
 
-function observingEngine(extra: Partial<Engine> = {}): Engine {
-  return {
-    name: 'toy',
-    version: '1.0.0',
-    spiVersion: 1,
-    platform: 'toy',
-    observe: async () => snapshot([node('n1', 'Save'), node('n2', 'Cancel')]),
-    ...extra,
-  };
+/** The engine body these tests declare. */
+type ToyEngine = Engine<undefined, string, object>;
+
+/** What a toy handle declares beside its `dispose`. */
+type ToyHandle = Omit<EngineSessionHandle, 'dispose'>;
+
+/** An expression for `locate`; the toy engines ignore it. */
+const ROWS: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'row', exact: true } } };
+
+const APP: EngineApp = { declared: {} };
+
+/** An engine that starts a worker whose handles declare nothing. */
+function bareEngine(extra: Partial<ToyEngine> = {}): ToyEngine {
+  return { name: 'toy', version: '1.0.0', platform: 'toy', start: idleStart, ...extra };
+}
+
+/** A handle that observes two buttons, with `extra` beside it. */
+function observingHandle(extra: ToyHandle = {}): ToyHandle {
+  return { observe: async () => snapshot([node('n1', 'Save'), node('n2', 'Cancel')]), ...extra };
+}
+
+/** A session over a handle with `members`, its worker started for it alone. */
+function sessionOver(members: ToyHandle, engine: Partial<ToyEngine> = {}) {
+  return openEngineSession(defineEngine(bareEngine({ start: startWith(members), ...engine })), { targetName: 'toy-target' });
 }
 
 describe('defineEngine', () => {
-  it('computes the capability set from declared members: perform is the actions capability', () => {
-    const handle = defineEngine(observingEngine({ actions: ['tap', 'fill'], perform: async () => undefined }));
-    expect([...handle.capabilities].toSorted()).toEqual(['actions', 'observation']);
-    expect(handle.actions).toEqual(['tap', 'fill']);
-    expect(Object.isFrozen(handle.actions)).toBe(true);
-    expect(isEngineHandle(handle)).toBe(true);
+  it('brands and freezes the static engine', () => {
+    const engine = defineEngine(bareEngine());
+    expect(isEngineHandle(engine)).toBe(true);
+    expect(Object.isFrozen(engine)).toBe(true);
+    expect(engine).not.toHaveProperty('capabilities');
   });
 
-  it('rejects perform, locate, and performAt without observe: their refs are observation refs', () => {
-    const bare = { name: 'toy', version: '1', spiVersion: 1 as const, platform: 'toy' };
-    expect(() => defineEngine({ ...bare, actions: LOCATOR_ACTION_KINDS, perform: async () => undefined })).toThrow(/perform without observe/);
-    expect(() => defineEngine({ ...bare, locate: async () => [] })).toThrow(/locate without observe/);
-    expect(() => defineEngine({ ...bare, pointerActions: ['tap'], performAt: async () => undefined })).toThrow(/performAt without observe/);
+  it('opens handles that declare nothing but dispose when the engine has no start', async () => {
+    const session = await openEngineSession(defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' }));
+    await expect(session.observe(OP)).rejects.toThrow(/observation/);
+    expect(() => defineEngine(bareEngine({ start: 'yes' as never }))).toThrow(/start must be a function/);
   });
 
-  it('rejects viewportIntersection without locate: it measures located nodes', () => {
-    const viewportIntersection = async () => ({ intersects: true });
-    expect(() => defineEngine(observingEngine({ viewportIntersection }))).toThrow(/viewportIntersection without locate/);
-    const handle = defineEngine(observingEngine({ locate: async () => [], viewportIntersection }));
-    expect(handle.capabilities.has('viewport-intersection')).toBe(true);
-  });
-
-  it('requires the action list with perform, and perform with the action list', () => {
-    expect(() => defineEngine(observingEngine({ perform: async () => undefined }))).toThrow(
-      /perform without actions: list the action kinds/,
-    );
-    expect(() => defineEngine(observingEngine({ actions: ['tap'] }))).toThrow(/actions without perform/);
-  });
-
-  it('carries tapModifiers onto the handle only with perform, and only as a boolean', () => {
-    const perform = async () => undefined;
-    expect(defineEngine(observingEngine({ actions: ['tap'], perform, tapModifiers: true })).tapModifiers).toBe(true);
-    expect(defineEngine(observingEngine({ actions: ['tap'], perform, tapModifiers: false })).tapModifiers).toBeUndefined();
-    expect(() => defineEngine(observingEngine({ tapModifiers: true }))).toThrow(/tapModifiers without perform/);
-    expect(() => defineEngine(observingEngine({ actions: ['tap'], perform, tapModifiers: 'yes' as never }))).toThrow(
-      /tapModifiers must be a boolean/,
-    );
-  });
-
-  it('carries fullPageScreenshots onto the handle only with artifacts, and only as a boolean', () => {
-    const artifacts = { screenshot: async () => 'screenshots/page.png' };
-    expect(defineEngine(observingEngine({ artifacts, fullPageScreenshots: true })).fullPageScreenshots).toBe(true);
-    expect(defineEngine(observingEngine({ artifacts, fullPageScreenshots: false })).fullPageScreenshots).toBeUndefined();
-    expect(() => defineEngine(observingEngine({ fullPageScreenshots: true }))).toThrow(/fullPageScreenshots without artifacts/);
-    expect(() => defineEngine(observingEngine({ artifacts, fullPageScreenshots: 'yes' as never }))).toThrow(/fullPageScreenshots must be a boolean/);
-  });
-
-  it('requires list, activate, and close of screens, and observe beside them', () => {
-    const screens = { list: async () => [], activate: async () => undefined, close: async () => undefined };
-    const handle = defineEngine(observingEngine({ screens }));
-    expect(handle.capabilities.has('screens')).toBe(true);
-    expect(Object.keys(handle.screens ?? {}).toSorted()).toEqual(['activate', 'close', 'list']);
-    const opening = defineEngine(observingEngine({ screens: { ...screens, open: async () => ({ id: 's2', title: '', active: false, first: false }) } }));
-    expect(Object.keys(opening.screens ?? {}).toSorted()).toEqual(['activate', 'close', 'list', 'open']);
-    expect(defineEngine(observingEngine()).capabilities.has('screens')).toBe(false);
-
-    for (const member of ['list', 'activate', 'close'] as const) {
-      const { [member]: _dropped, ...rest } = screens;
-      expect(() => defineEngine(observingEngine({ screens: rest as never }))).toThrow(
-        expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining(`screens.${member} must be a function`) }),
-      );
-    }
-    expect(() => defineEngine(observingEngine({ screens: { ...screens, activate: 'yes' } as never }))).toThrow(/screens\.activate must be a function/);
-    expect(() => defineEngine(observingEngine({ screens: { ...screens, switchTo: async () => undefined } as never }))).toThrow(
-      /screens has unknown key "switchTo"; expected one of list, activate, close, open/,
-    );
-    expect(() => defineEngine(observingEngine({ screens: [] as never }))).toThrow(/screens must be an object/);
-    const { observe: _observe, ...blind } = observingEngine({ screens });
-    expect(() => defineEngine(blind)).toThrow(/declares screens without observe/);
-  });
-
-  it('takes context members on any engine, and screen members only beside screens', () => {
-    const screens = { list: async () => [], activate: async () => undefined, close: async () => undefined };
-    const member = () => ({});
-    expect(Object.keys(defineEngine(observingEngine({ members: { context: member } })).members ?? {})).toEqual(['context']);
-    expect(Object.keys(defineEngine(observingEngine({ screens, members: { context: member, screen: member } })).members ?? {})).toEqual(['context', 'screen']);
-    expect(defineEngine(observingEngine()).members).toBeUndefined();
-    expect(() => defineEngine(observingEngine({ members: { screen: member } }))).toThrow(
-      expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('declares members.screen without screens') }),
-    );
-    expect(() => defineEngine(observingEngine({ members: { context: 'yes' } as never }))).toThrow(/members\.context must be a function/);
-    expect(() => defineEngine(observingEngine({ members: { window: member } as never }))).toThrow(/members has unknown key "window"; expected one of context, screen/);
-    // `context` is a core fixture now: an engine adds to it through `members`, never by contributing a fixture of that name.
-    expect(() => defineEngine(observingEngine({ fixtures: { context: member } }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
-  });
-
-  it('keeps the SPI v1 list stable and accepts an explicitly declared upload action', () => {
-    const perform = async () => undefined;
-    const legacy = defineEngine(observingEngine({ actions: LOCATOR_ACTION_KINDS, perform }));
-    expect(legacy.actions).not.toContain('setInputFilePayloads');
-    const enabled = defineEngine(observingEngine({ actions: ['setInputFilePayloads'], perform }));
-    expect(enabled.actions).toEqual(['setInputFilePayloads']);
-  });
-
-  it.each([null, {}, 42, 'setInputFilePayloads'])('reports malformed action lists as INVALID_CONFIG: %j', (actions) => {
-    expect(() => defineEngine(observingEngine({
-      actions: actions as never, perform: async () => undefined,
-    }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }));
-  });
-
-  it('closes the action list: known kinds, each once, at least one', () => {
-    const withActions = (actions: unknown) =>
-      defineEngine(observingEngine({ actions: actions as never, perform: async () => undefined }));
-    expect(() => withActions(['tap', 'click'])).toThrow(/actions names unknown kind "click"; expected one of tap, doubleTap/);
-    expect(() => withActions(['tap', 'tap'])).toThrow(/actions lists "tap" twice/);
-    expect(() => withActions([])).toThrow(/actions must be a non-empty array/);
-    expect(() => withActions('tap')).toThrow(/actions must be a non-empty array/);
-    expect(() => withActions([1])).toThrow(/unknown kind 1/);
-  });
-
-  it('refuses an app declaration, which the target makes now, and closes the session manifest', () => {
-    expect(() => defineEngine(observingEngine({ app: { url: 'https://example.test' } } as never))).toThrow(
-      /engine "toy": unknown key "app"/,
-    );
-    expect(() =>
-      defineEngine(observingEngine({ session: { navigate: async () => undefined } as never })),
-    ).toThrow(/session has unknown key "navigate"; expected one of open, openLink, back, resize, switchTab, closeTab, restart, reset/);
-    expect(() =>
-      defineEngine(observingEngine({ session: { open: 'https://example.test/' } as never })),
-    ).toThrow(/session.open must be a function/);
-    expect(() => defineEngine(observingEngine({ session: [] as never }))).toThrow(/session must be an object/);
-  });
-
-  it('computes the pointer capability from performAt, which needs its pointerActions list', () => {
-    const performAt = async () => undefined;
-    const handle = defineEngine(observingEngine({ performAt, pointerActions: ['tap', 'longPress'] }));
-    expect([...handle.capabilities].toSorted()).toEqual(['observation', 'pointer']);
-    expect(handle.pointerActions).toEqual(['tap', 'longPress']);
-    expect(Object.isFrozen(handle.pointerActions)).toBe(true);
-    expect(() => defineEngine(observingEngine({ performAt }))).toThrow(/performAt without pointerActions/);
-    expect(() => defineEngine(observingEngine({ pointerActions: ['tap'] }))).toThrow(/pointerActions without performAt/);
-    expect(() => defineEngine(observingEngine({ performAt, pointerActions: ['fill' as never] }))).toThrow(
-      /pointerActions names unknown kind "fill"/,
-    );
-    expect(() => defineEngine(observingEngine({ performAt, pointerActions: [] }))).toThrow(/pointerActions must be a non-empty array/);
-  });
-
-  it('computes the keyboard capability from the keyboard hooks, which need observe and both type and press', () => {
-    const keyboard = { type: async () => undefined, press: async () => undefined };
-    const handle = defineEngine(observingEngine({ keyboard }));
-    expect([...handle.capabilities].toSorted()).toEqual(['keyboard', 'observation']);
-    expect(handle.keyboard?.dismiss).toBeUndefined();
-    const bare = { name: 'toy', version: '1', spiVersion: 1 as const, platform: 'toy' };
-    expect(() => defineEngine({ ...bare, keyboard })).toThrow(/keyboard without observe/);
-    expect(() => defineEngine(observingEngine({ keyboard: { type: keyboard.type } as never }))).toThrow(/keyboard\.press/);
-    expect(() => defineEngine(observingEngine({ keyboard: { ...keyboard, hide: keyboard.press } as never }))).toThrow(
-      /keyboard has unknown key "hide"/,
+  it.each([
+    ['app', { url: 'https://example.test' }],
+    ['session', { open: async () => undefined }],
+    ['state', { capture: async () => ({}), restore: async () => undefined }],
+    ['members', { context: () => ({}) }],
+    ['fixtures', { device: () => ({}) }],
+    ['secrets', []],
+    ['workers', 2],
+    ['sibling', () => undefined],
+    ['validateApp', () => undefined],
+    ['init', async () => undefined],
+    ['startAttempt', async () => undefined],
+    ['endAttempt', async () => undefined],
+    ['finish', async () => undefined],
+    ['tapModifiers', true],
+    ['fullPageScreenshots', true],
+    ['grantsAllPermissions', true],
+    ['launchArgumentValues', true],
+    ['fileApps', true],
+    ['tools', []],
+  ])('refuses %s, which a v2 engine does not declare', (key, value) => {
+    expect(() => defineEngine({ ...bareEngine(), [key]: value } as never)).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: `engine "toy": unknown key "${key}" - tools belong on the agent or in extend().agentTools, not the engine` }),
     );
   });
 
-  it('keeps the secrets its options hold as handles, each name once', () => {
-    const handle = defineEngine(observingEngine({ secrets: [secrets.get('key'), secrets.get('key'), secrets.get('other')] }));
-    expect(handle.secrets?.map((secret) => secret.name)).toEqual(['key', 'other']);
-    expect(Object.isFrozen(handle.secrets)).toBe(true);
-    expect(() => defineEngine(observingEngine({ secrets: secrets.get('key') as never }))).toThrow(/secrets must be an array/);
-    expect(() => defineEngine(observingEngine({ secrets: [{ name: 'key', purpose: 'generic-secret' }] as never }))).toThrow(
-      /not a secrets\.get\(\) handle/,
+  it.each(['observe', 'perform', 'actions', 'keyboard', 'storage', 'artifacts', 'extend', 'info'])('refuses %s on the engine: operations are members of the handle', (key) => {
+    expect(() => defineEngine({ ...bareEngine(), [key]: async () => undefined } as never)).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: `engine "toy": declares "${key}" on the engine; operations are members of the handle worker.open() returns` }),
     );
   });
 
-  it('rejects unknown keys, pointing tools at the agent', () => {
-    expect(() =>
-      defineEngine({ ...observingEngine(), tools: [] } as unknown as Engine),
-    ).toThrow(/tools belong on the agent/);
-  });
-
-  it('accepts the trace hooks an engine published before their removal declares, and never offers them', () => {
-    const startTrace = async (): Promise<void> => {
-      throw new Error('never called');
-    };
-    const engine = defineEngine(
-      observingEngine({ artifacts: { screenshot: async () => 'x', startTrace, stopTrace: async () => 'trace.zip' } as never }),
-    );
-    expect(Object.keys(engine.artifacts!)).toEqual(['screenshot']);
-    expect(() => defineEngine(observingEngine({ artifacts: { screenshot: async () => 'x', startTrace: 'on' } as never }))).toThrow(
-      /artifacts\.startTrace must be a function/,
-    );
-  });
-
-  it('rejects unknown keys inside nested manifests: the grammar is closed', () => {
-    expect(() =>
-      defineEngine(observingEngine({ session: { tap: async () => undefined } as never })),
-    ).toThrow(/session has unknown key "tap"/);
-    expect(() =>
-      defineEngine(observingEngine({ artifacts: { screenshot: async () => 'x', video: 1 } as never })),
-    ).toThrow(/artifacts has unknown key "video"/);
-    expect(() =>
-      defineEngine(observingEngine({ artifacts: { screenshot: async () => 'x', startVideo: async () => undefined } })),
-    ).toThrow(/artifacts.startVideo and stopVideo must be declared together/);
-    expect(() =>
-      defineEngine(observingEngine({ state: { capture: async () => ({}) } as never })),
-    ).toThrow(/state.restore must be a function/);
-  });
-
-  it('refuses a fixture named like a method of an @e2e-dev/core session', () => {
-    for (const fixture of ['close', 'saveState', 'setDefaultTimeout']) {
-      expect(() => defineEngine(observingEngine({ fixtures: { [fixture]: () => ({}) } as never })), fixture)
-        .toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('is a method of every @e2e-dev/core session') }));
-    }
-  });
-
-  it('binds validateApp, prepare, finish, and fixture factories to the spec', async () => {
+  it('binds validate, doctor, prepare, and start to the spec', async () => {
     const bound: string[] = [];
-    const spec: Engine = observingEngine({
-      validateApp(this: unknown) {
-        if (this === spec) bound.push('validateApp');
+    const spec: ToyEngine = bareEngine({
+      validate(this: unknown) {
+        if (this === spec) bound.push('validate');
+      },
+      async doctor(this: unknown) {
+        if (this === spec) bound.push('doctor');
+        return [];
       },
       async prepare(this: unknown) {
         if (this === spec) bound.push('prepare');
+        return {};
       },
-      async finish(this: unknown) {
-        if (this === spec) bound.push('finish');
-      },
-      fixtures: {
-        hello(this: unknown) {
-          if (this === spec) bound.push('fixture');
-        },
-      } as never,
-    });
-    const handle = defineEngine(spec);
-    handle.validateApp!({}, { targetName: 'toy' });
-    await handle.prepare!({
-      runId: 'run',
-      targetName: 'toy',
-      projectRoot: '/project',
-      app: {},
-      slots: 1,
-      env: {},
-      signal: new AbortController().signal,
-      headed: false,
-      log: () => {},
-    });
-    await handle.finish!({ runId: 'run', targetName: 'toy', env: {}, signal: new AbortController().signal, timeoutMs: 1000, log: () => {} });
-    (handle.fixtures!['hello'] as () => unknown)();
-    expect(bound).toEqual(['validateApp', 'prepare', 'finish', 'fixture']);
-    expect(Object.isFrozen(handle.fixtures)).toBe(true);
-    expect(() => defineEngine(observingEngine({ validateApp: true } as never))).toThrow('validateApp must be a function');
-  });
-
-  it('keeps a declared sibling, bound to the spec, and rejects one that is not a function', () => {
-    const spec = observingEngine({
-      sibling(this: unknown) {
-        return defineEngine(observingEngine({ version: this === spec ? '1.0.0-bound' : '1.0.0-unbound' }));
+      async start(this: unknown) {
+        if (this === spec) bound.push('start');
+        return idleStart();
       },
     });
-    const { sibling } = defineEngine(spec);
-    expect(sibling!().version).toBe('1.0.0-bound');
-    expect(defineEngine(observingEngine()).sibling).toBeUndefined();
-    expect(() => defineEngine(observingEngine({ sibling: true } as never))).toThrow('sibling must be a function');
-  });
-
-  it('copies a declared workers bound and rejects one that is not a positive integer', () => {
-    expect(defineEngine(observingEngine({ workers: 2 })).workers).toBe(2);
-    expect(defineEngine(observingEngine()).workers).toBeUndefined();
-    for (const workers of [0, -1, 1.5, Number.NaN, '2' as never]) {
-      expect(() => defineEngine(observingEngine({ workers }))).toThrow(/workers must be a positive safe integer/);
-    }
+    const engine = defineEngine(spec);
+    const signal = new AbortController().signal;
+    engine.validate!({}, {});
+    await engine.doctor!({ app: APP, projectRoot: '/project', headed: false, signal, onEvent: () => {} });
+    await engine.prepare!({ runId: 'run', targetName: 'toy', app: APP, projectRoot: '/project', headed: false, maxWorkers: 1, signal, onEvent: () => {} });
+    await engine.start({ app: APP, projectRoot: '/project', headed: false, signal, onEvent: () => {} });
+    expect(bound).toEqual(['validate', 'doctor', 'prepare', 'start']);
+    expect(() => defineEngine(bareEngine({ validate: true } as never))).toThrow('validate must be a function');
   });
 
   it('requires a version: provenance and the trace cache key depend on it', () => {
-    expect(() => defineEngine({ ...observingEngine(), version: '' })).toThrow(/version/);
-    expect(() =>
-      defineEngine({ name: 'toy', spiVersion: 1 } as unknown as Engine),
-    ).toThrow(/version must be a non-empty string/);
+    expect(() => defineEngine({ ...bareEngine(), version: '' })).toThrow(/version/);
+    expect(() => defineEngine({ name: 'toy' } as never)).toThrow(/version must be a non-empty string/);
   });
 
-  it('rejects unsupported spiVersion values', () => {
-    expect(() => defineEngine({ ...observingEngine(), spiVersion: 2 as never })).toThrow(
-      /spiVersion 2/,
-    );
-  });
-
-  it('accepts a class instance: prototype methods are found and bound to the body', async () => {
-    let boundToSession = false;
-    const session = {
-      async open(this: unknown) {
-        boundToSession = this === session;
-      },
-    };
-    class Toy implements Engine {
-      readonly name = 'class-toy';
-      readonly version = '2.0.0';
-      readonly spiVersion = 1 as const;
-      readonly platform = 'toy';
+  it('accepts class instances for the engine and its handles: prototype methods keep their this', async () => {
+    class ToyHandleBody implements EngineSessionHandle {
       /** Own state: a class body may carry fields a literal may not. */
       observed = 0;
-      readonly actions = ['tap'] as const;
-      readonly session = session;
+      readonly actions = { kinds: ['tap'] } as const;
       async observe(): Promise<EngineSnapshot> {
         this.observed += 1;
         return snapshot([]);
@@ -336,15 +149,31 @@ describe('defineEngine', () => {
       async perform(): Promise<void> {
         this.observed += 10;
       }
+      async navigate(): Promise<void> {
+        this.observed += 100;
+      }
+      async dispose(): Promise<void> {}
+    }
+    const body = new ToyHandleBody();
+    class Toy implements ToyEngine {
+      readonly name = 'class-toy';
+      readonly version = '2.0.0';
+      readonly platform = 'toy';
+      started = 0;
+      async start(): Promise<EngineWorker> {
+        this.started += 1;
+        return { open: async () => body, dispose: async () => undefined };
+      }
     }
     const toy = new Toy();
-    const handle = defineEngine(toy);
-    expect([...handle.capabilities].toSorted()).toEqual(['actions', 'observation']);
-    await handle.observe!(OP);
-    await handle.perform!({ id: 'n1', revision: 'b1' }, { kind: 'tap' }, OP);
-    await handle.session!.open!('https://example.test/', OP);
-    expect(toy.observed).toBe(11);
-    expect(boundToSession).toBe(true);
+    const engine = defineEngine(toy);
+    const session = await openEngineSession(engine);
+    expect(toy.started).toBe(1);
+    expect(session.actions).toEqual(new Set(['tap']));
+    await session.observe(OP);
+    await session.perform({ id: 'n1', revision: 'b1' }, { kind: 'tap' }, OP);
+    await session.app.open('https://example.test/', OP);
+    expect(body.observed).toBe(111);
   });
 });
 
@@ -379,12 +208,9 @@ describe('parseKey', () => {
   });
 });
 
-describe('createEngineSession', () => {
+describe('createHandleSession', () => {
   it('mints revisions and stamps them onto every ref', async () => {
-    const session = createEngineSession({
-      engine: defineEngine(observingEngine()),
-      targetName: 'toy-target',
-    });
+    const session = await sessionOver(observingHandle());
     const first = await session.observe(OP);
     const second = await session.observe(OP);
     expect(first.revision).not.toBe(second.revision);
@@ -395,39 +221,29 @@ describe('createEngineSession', () => {
 
   it('routes every node action through perform and fails loud on undeclared members', async () => {
     const calls: string[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(
-        observingEngine({
-          actions: LOCATOR_ACTION_KINDS,
+    const session = await sessionOver(observingHandle({
+          actions: { kinds: LOCATOR_ACTION_KINDS },
           perform: async (ref, action) => void calls.push(`${action.kind}:${ref.id}`),
-        }),
-      ),
-      targetName: 'toy-target',
-    });
+        }));
     await session.perform({ id: 'n1', revision: 'b1' }, { kind: 'tap' }, OP);
     await session.perform({ id: 'n1', revision: 'b1' }, { kind: 'press', key: 'Enter' }, OP);
     expect(calls).toEqual(['tap:n1', 'press:n1']);
     expect(session.actions).toEqual(new Set(LOCATOR_ACTION_KINDS));
     await expect(session.locate({ kind: 'query' } as never, OP)).rejects.toThrow(/locators/);
-    await expect(session.artifacts.screenshot(undefined, OP)).rejects.toThrow(/screenshots/);
+    expect(session.artifacts.screenshot).toBeUndefined();
     await expect(session.app.open('https://example.test/', OP)).rejects.toThrow(/navigation/);
   });
 
   it('refuses an undeclared action kind before it reaches the engine', async () => {
     const calls: string[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(
-        observingEngine({
-          actions: ['tap'],
+    const session = await sessionOver(observingHandle({
+          actions: { kinds: ['tap'] },
           perform: async (ref, action) => void calls.push(`${action.kind}:${ref.id}`),
-        }),
-      ),
-      targetName: 'toy-target',
-    });
+        }));
     expect(session.actions).toEqual(new Set(['tap']));
     await expect(session.perform({ id: 'n1', revision: 'b1' }, { kind: 'check' }, OP)).rejects.toMatchObject({
       code: 'UNSUPPORTED_CAPABILITY',
-      message: expect.stringMatching(/no engine capability for the "check" action: engine toy does not implement it/),
+      message: expect.stringMatching(/no engine capability for the "check" action: the handle engine toy opened does not implement it/),
     });
     await expect(session.swipe('down', undefined, OP)).rejects.toThrow(/no engine capability for swipe gestures/);
     expect(calls).toEqual([]);
@@ -435,42 +251,32 @@ describe('createEngineSession', () => {
 
   it('routes a point action through performAt only for a declared pointer kind', async () => {
     const performed: string[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(
-        observingEngine({
+    const session = await sessionOver(observingHandle({
           performAt: async (point, action) => void performed.push(`${action.kind}@${point.x},${point.y}`),
-          pointerActions: ['tap', 'longPress'],
-        }),
-      ),
-      targetName: 'toy-target',
-    });
+          pointerActions: { kinds: ['tap', 'longPress'] },
+        }));
     await session.performAt({ x: 3, y: 4 }, { kind: 'tap' }, OP);
     await session.performAt({ x: 5, y: 6 }, { kind: 'longPress', durationMs: 800 }, OP);
     await expect(session.performAt({ x: 1, y: 1 }, { kind: 'secondaryTap' }, OP)).rejects.toThrow(
       /the "secondaryTap" action at a point/,
     );
     expect(performed).toEqual(['tap@3,4', 'longPress@5,6']);
-    const none = createEngineSession({ engine: defineEngine(observingEngine()), targetName: 'toy-target' });
+    const none = await sessionOver(observingHandle());
     await expect(none.performAt({ x: 1, y: 1 }, { kind: 'tap' }, OP)).rejects.toThrow(/point/);
   });
 
   it('swipes the viewport as perform(root, swipe), observing first when nothing named the root yet', async () => {
     const performed: { id: string; revision: string; kind: string; direction?: string; momentum?: string }[] = [];
     let observes = 0;
-    const session = createEngineSession({
-      engine: defineEngine(
-        observingEngine({
+    const session = await sessionOver(observingHandle({
           observe: async () => {
             observes += 1;
             return { root: { ref: { id: 'screen', revision: '' }, role: 'root', children: [node('n1', 'Save')] }, viewport: { width: 10, height: 10 } };
           },
-          actions: ['swipe'],
+          actions: { kinds: ['swipe'] },
           perform: async (ref, action) =>
             void performed.push({ id: ref.id, revision: ref.revision, kind: action.kind, ...(action.kind === 'swipe' ? { direction: action.direction, ...(action.momentum === undefined ? {} : { momentum: action.momentum }) } : {}) }),
-        }),
-      ),
-      targetName: 'toy-target',
-    });
+        }));
     await session.swipe('down', undefined, OP);
     expect(observes).toBe(1);
     expect(performed).toEqual([{ id: 'screen', revision: 'b1', kind: 'swipe', direction: 'down' }]);
@@ -483,10 +289,7 @@ describe('createEngineSession', () => {
 
   it('gives a swipe on a root it already knows the whole budget, however the clock moves', async () => {
     const budgets: number[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(observingEngine({ actions: ['swipe'], perform: async (_ref, _action, operation) => void budgets.push(operation.timeoutMs) })),
-      targetName: 'toy-target',
-    });
+    const session = await sessionOver(observingHandle({ actions: { kinds: ['swipe'] }, perform: async (_ref, _action, call) => void budgets.push(call.timeoutMs) }));
     await session.observe(OP);
     // No observation runs, so no time comes out of the budget: each clock read is a second later.
     let now = Date.now();
@@ -499,22 +302,72 @@ describe('createEngineSession', () => {
     expect(budgets).toEqual([OP.timeoutMs]);
   });
 
+  it('gives the call after a read only what the read left of one budget: the tabs of an observation, and the focus or close of a tab', async () => {
+    const budgets: [string, number][] = [];
+    const tabs = [{ id: 's1', title: 'One', focused: true, first: true }, { id: 's2', title: 'Two', focused: false, first: false }] as const;
+    // Each clock read is 100 ms later, so every call after the first starts with less of the step's budget.
+    let now = Date.now();
+    const session = await sessionOver(observingHandle({
+        screens: {
+          list: async (call) => (budgets.push(['list', call.timeoutMs]), tabs),
+          focus: async (_target, call) => void budgets.push(['focus', call.timeoutMs]),
+          close: async (_target, call) => void budgets.push(['close', call.timeoutMs]),
+        },
+      }));
+    budgets.length = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 100));
+    try {
+      expect((await session.observe(OP)).tabs).toEqual({ count: 2, active: 0 });
+      await session.app.switchTab(1, OP);
+      await session.app.closeTab(1, OP);
+    } finally {
+      clock.mockRestore();
+    }
+    // A listing that opens a step has the whole budget; what follows it has only what the step left.
+    expect(budgets.map(([method, timeoutMs]) => [method, timeoutMs < OP.timeoutMs])).toEqual([
+      ['list', true],
+      ['list', false],
+      ['focus', true],
+      ['list', false],
+      ['close', true],
+    ]);
+  });
+
+  it('drops the tabs from an observation that spent its whole budget, rather than list them past it', async () => {
+    let listed = 0;
+    let now = Date.now();
+    const session = await sessionOver(observingHandle({
+        observe: async () => {
+          now += OP.timeoutMs;
+          return snapshot([node('n1', 'Save')]);
+        },
+        screens: { list: async () => (listed += 1, []), focus: async () => undefined, close: async () => undefined },
+      }));
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const observation = await session.observe(OP);
+      expect(observation.tabs).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
+    expect(listed).toBe(0);
+  });
+
   it('carries the engine location and viewport onto the observation', async () => {
-    const session = createEngineSession({
-      engine: defineEngine(observingEngine({ observe: async () => snapshot([], { location: 'app://device/Home' }) })),
-      targetName: 'toy-target',
-    });
+    const session = await sessionOver(observingHandle({ observe: async () => snapshot([], { location: 'app://device/Home' }) }));
     const observation = await session.observe(OP);
     expect(observation.location).toBe('app://device/Home');
     expect(observation.viewport).toEqual({ width: 1280, height: 720 });
   });
 
-  it('derives the grammar verbs from the declared action kinds and hooks', () => {
-    const verbs = (extra: Partial<Engine>) =>
-      [...createEngineSession({ engine: defineEngine(observingEngine(extra)), targetName: 't' }).verbs].toSorted();
+  it('derives the grammar verbs from the declared action kinds and hooks', async () => {
+    const verbs = async (extra: ToyHandle) =>
+      [...(await sessionOver(observingHandle(extra))).verbs].toSorted();
     const perform = async () => undefined;
-    expect(verbs({})).toEqual([]);
-    expect(verbs({ actions: LOCATOR_ACTION_KINDS, perform })).toEqual([
+    const performAt = async () => undefined;
+    const kinds = (...actions: Parameters<typeof LOCATOR_ACTION_KINDS.includes>[0][]) => ({ actions: { kinds: actions }, perform });
+    expect(await verbs({})).toEqual([]);
+    expect(await verbs({ actions: { kinds: LOCATOR_ACTION_KINDS }, perform })).toEqual([
       'check',
       'doubleTap',
       'drag',
@@ -531,47 +384,41 @@ describe('createEngineSession', () => {
       'typeSecret',
       'upload',
     ]);
-    expect(verbs({ actions: ['tap'], perform })).toEqual(['tap']);
-    expect(verbs({ actions: ['doubleTap', 'longPress', 'secondaryTap'], perform })).toEqual(['doubleTap', 'longPress', 'secondaryTap']);
-    expect(verbs({ actions: ['fill'], perform })).toEqual(['type', 'typeSecret']);
-    expect(verbs({ actions: ['press'], perform })).toEqual(['press']);
-    expect(verbs({ actions: ['selectOption'], perform })).toEqual(['select']);
-    expect(verbs({ actions: ['swipe'], perform })).toEqual(['scroll', 'scrollUntil']);
-    expect(verbs({ actions: ['hover', 'dragTo', 'scrollIntoView', 'setInputFiles'], perform })).toEqual(['drag', 'hover', 'scrollTo', 'upload']);
+    expect(await verbs(kinds('tap'))).toEqual(['tap']);
+    expect(await verbs(kinds('doubleTap', 'longPress', 'secondaryTap'))).toEqual(['doubleTap', 'longPress', 'secondaryTap']);
+    expect(await verbs(kinds('fill'))).toEqual(['type', 'typeSecret']);
+    expect(await verbs(kinds('press'))).toEqual(['press']);
+    expect(await verbs(kinds('selectOption'))).toEqual(['select']);
+    expect(await verbs(kinds('swipe'))).toEqual(['scroll', 'scrollUntil']);
+    expect(await verbs(kinds('hover', 'dragTo', 'scrollIntoView', 'setInputFiles'))).toEqual(['drag', 'hover', 'scrollTo', 'upload']);
     // `check` sets a state, so it needs both directions; `clear` and `focus` unlock nothing for the agent.
-    expect(verbs({ actions: ['check', 'uncheck'], perform })).toEqual(['check']);
-    expect(verbs({ actions: ['check', 'clear', 'focus'], perform })).toEqual([]);
+    expect(await verbs(kinds('check', 'uncheck'))).toEqual(['check']);
+    expect(await verbs(kinds('check', 'clear', 'focus'))).toEqual([]);
     // The point verbs need their own pointer kind; other pointer kinds alone offer nothing.
-    expect(verbs({ performAt: async () => undefined, pointerActions: ['tap', 'hover'] })).toEqual(['hoverAt', 'tapAt']);
-    expect(verbs({ performAt: async () => undefined, pointerActions: ['hover'] })).toEqual(['hoverAt']);
-    expect(verbs({ performAt: async () => undefined, pointerActions: ['dragTo'] })).toEqual(['dragAt']);
-    expect(verbs({ performAt: async () => undefined, pointerActions: ['swipeTo'] })).toEqual(['swipeAt']);
-    expect(verbs({ performAt: async () => undefined, pointerActions: ['longPress', 'doubleTap'] })).toEqual([]);
+    expect(await verbs({ performAt, pointerActions: { kinds: ['tap', 'hover'] } })).toEqual(['hoverAt', 'tapAt']);
+    expect(await verbs({ performAt, pointerActions: { kinds: ['hover'] } })).toEqual(['hoverAt']);
+    expect(await verbs({ performAt, pointerActions: { kinds: ['dragTo'] } })).toEqual(['dragAt']);
+    expect(await verbs({ performAt, pointerActions: { kinds: ['swipeTo'] } })).toEqual(['swipeAt']);
+    expect(await verbs({ performAt, pointerActions: { kinds: ['longPress', 'doubleTap'] } })).toEqual([]);
     const keyboard = { type: async () => undefined, press: async () => undefined };
-    expect(verbs({ keyboard })).toEqual(['pressKey', 'typeText']);
-    expect(verbs({ keyboard: { ...keyboard, dismiss: async () => undefined } })).toEqual(['dismissKeyboard', 'pressKey', 'typeText']);
-    expect(verbs({ session: { open: async () => undefined } })).toEqual(['navigate']);
-    expect(verbs({ session: { back: async () => undefined, restart: async () => undefined } })).toEqual(['back']);
-    expect(verbs({ session: { restart: async () => undefined } })).toEqual([]);
-    expect(verbs({ session: { resize: async () => undefined } })).toEqual(['resize']);
-    expect(verbs({ session: { switchTab: async () => undefined } })).toEqual(['switchTab']);
-    expect(verbs({ session: { closeTab: async () => undefined } })).toEqual(['closeTab']);
+    expect(await verbs({ keyboard })).toEqual(['pressKey', 'typeText']);
+    expect(await verbs({ keyboard: { ...keyboard, dismiss: async () => undefined } })).toEqual(['dismissKeyboard', 'pressKey', 'typeText']);
+    expect(await verbs({ navigate: async () => undefined })).toEqual(['navigate']);
+    expect(await verbs({ back: async () => undefined, restart: async () => undefined })).toEqual(['back']);
+    expect(await verbs({ restart: async () => undefined, reset: async () => undefined })).toEqual([]);
+    expect(await verbs({ resize: async () => undefined })).toEqual(['resize']);
+    expect(await verbs({ screens: { list: async () => [], focus: async () => undefined, close: async () => undefined } })).toEqual(['closeTab', 'switchTab']);
   });
 
   it('rejects a superseded located ref but lets observation refs through to the engine', async () => {
     const performed: string[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(
-        observingEngine({
+    const session = await sessionOver(observingHandle({
           locate: async () => [node('n1', 'Save')],
-          actions: ['tap'],
+          actions: { kinds: ['tap'] },
           perform: async (ref) => void performed.push(ref.revision),
-        }),
-      ),
-      targetName: 'toy-target',
-    });
-    const [first] = await session.locate({ kind: 'selector', selector: 'x' }, OP);
-    await session.locate({ kind: 'selector', selector: 'x' }, OP);
+        }));
+    const [first] = await session.locate(ROWS, OP);
+    await session.locate(ROWS, OP);
     await expect(session.perform(first!, { kind: 'tap' }, OP)).rejects.toMatchObject({ code: 'NODE_STALE' });
     // The same id from an observation is the engine's to check, not the adapter's.
     const observed = await session.observe(OP);
@@ -582,49 +429,65 @@ describe('createEngineSession', () => {
   it('reads back every ref of a locate with more matches than the located-ref bound', async () => {
     const many = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => node(`${prefix}${i}`, `Row ${i}`));
     let nodes = many('a', 2100);
-    const session = createEngineSession({
-      engine: defineEngine(observingEngine({ locate: async () => nodes })),
-      targetName: 'toy-target',
-    });
-    const refs = await session.locate({ kind: 'selector', selector: 'row' }, OP);
+    const session = await sessionOver(observingHandle({ locate: async () => nodes }));
+    const refs = await session.locate(ROWS, OP);
     expect(refs).toHaveLength(2100);
     const read = await Promise.all(refs.map((ref) => session.read(ref, OP)));
     expect(read.map((n) => n.name)).toEqual(nodes.map((n) => n.name));
     // A later, smaller locate still prunes the older refs back to the bound.
     nodes = many('b', 10);
-    const later = await session.locate({ kind: 'selector', selector: 'row' }, OP);
+    const later = await session.locate(ROWS, OP);
     await expect(Promise.all(later.map((ref) => session.read(ref, OP)))).resolves.toHaveLength(10);
     await expect(session.read(refs[0]!, OP)).rejects.toMatchObject({ code: 'NODE_STALE' });
     await expect(session.read(refs.at(-1)!, OP)).resolves.toMatchObject({ name: 'Row 2099' });
   });
 
-  it('ends the attempt exactly once, handing endAttempt the cleanup budget', async () => {
-    const contexts: EngineCleanupContext[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(
-        observingEngine({
-          endAttempt: async (context) => void contexts.push(context),
-        }),
-      ),
-      targetName: 'toy-target',
-    });
+  it('disposes the handle exactly once on close, under the close call\'s signal', async () => {
+    const disposals: EngineDisposeOptions[] = [];
+    const handle: EngineSessionHandle = { ...observingHandle(), dispose: async (options) => void disposals.push(options) };
+    const session = await openEngineSession(defineEngine(bareEngine({ start: async () => ({ open: async () => handle, dispose: async () => undefined }) })));
     await session.close({ ...OP, timeoutMs: 7_000 });
     await session.close({ ...OP, timeoutMs: 7_000 });
-    expect(contexts).toHaveLength(1);
-    expect(contexts[0]).toEqual({ signal: OP.signal, timeoutMs: 7_000 });
+    expect(disposals).toHaveLength(1);
+    expect(disposals[0]!.signal).toBeInstanceOf(AbortSignal);
+    expect(disposals[0]!.signal.aborted).toBe(false);
   });
 
   it('reports missing observation as an unsupported capability', async () => {
-    const session = createEngineSession({
-      engine: defineEngine({ name: 'bare', version: '1.0.0', spiVersion: 1, platform: 'bare' }),
-      targetName: 'bare',
-    });
+    const session = await sessionOver({}, { name: 'bare', platform: 'bare' });
     await expect(session.observe(OP)).rejects.toThrow(/no engine capability for observation/);
     expect(session.verbs.size).toBe(0);
   });
 });
 
-describe('createEngineSession pixels-only observation', () => {
+describe("a handle's facts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('give up on a handle whose info() ignores its budget, and the open still succeeds', async () => {
+    const budget = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === 5000 ? budget.signal : new AbortController().signal));
+    const opening = sessionOver({ info: () => new Promise<never>(() => undefined) });
+    await vi.waitFor(() => expect(timeout).toHaveBeenCalledWith(5000));
+    budget.abort();
+    const session = await opening;
+    expect(session.environment.read((text) => text)).toBeUndefined();
+    await session.close(OP);
+  });
+
+  it('are read again as the attempt settles, so what exists only once the page opened reaches the trace', async () => {
+    let page = false;
+    const session = await sessionOver({ info: async () => ({ browser: 'chromium 159', ...(page ? { 'user agent': 'Mozilla/5.0' } : {}) }) });
+    expect(session.environment.read((text) => text)).toEqual({ browser: 'chromium 159' });
+    page = true;
+    await session.settle(OP);
+    expect(session.environment.read((text) => text)).toEqual({ browser: 'chromium 159', 'user agent': 'Mozilla/5.0' });
+    await session.close(OP);
+  });
+});
+
+describe('createHandleSession pixels-only observation', () => {
   it('requires explicit fallback permission and discards stale semantic content', async () => {
     let raw: EngineSnapshot = {
       root: { ref: { id: 'root', revision: '' } },
@@ -633,10 +496,7 @@ describe('createEngineSession pixels-only observation', () => {
       pixels: { data: new Uint8Array(8), mediaType: 'image/png', width: 2, height: 2, scale: 1 },
     };
     const received: unknown[] = [];
-    const session = createEngineSession({
-      engine: defineEngine(observingEngine({ observe: async (_operation, options) => { received.push(options); return raw; } })),
-      targetName: 'toy',
-    });
+    const session = await sessionOver(observingHandle({ observe: async (options) => { received.push(options); return raw; } }));
     await expect(session.observe(OP)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     const captured = await session.observe(OP, { pixelFallback: true });
     expect(received.at(-1)).toEqual({ pixelFallback: true });
@@ -651,16 +511,7 @@ describe('createEngineSession pixels-only observation', () => {
 
   it('accepts a snapshot with no nodes and pixels: a vision-only body is observable', async () => {
     const pixels = { data: new Uint8Array(8), mediaType: 'image/png' as const, width: 4, height: 2, scale: 1 };
-    const session = createEngineSession({
-      engine: defineEngine({
-        name: 'vision',
-        version: '1.0.0',
-        spiVersion: 1,
-        platform: 'fake',
-        observe: async () => snapshot([], { pixels, maskedRegionCount: 0 }),
-      }),
-      targetName: 'desktop',
-    });
+    const session = await sessionOver({ observe: async () => snapshot([], { pixels, maskedRegionCount: 0 }) }, { name: 'vision', platform: 'fake' });
     const observation = await session.observe(OP, { pixels: true });
     assert(observation.kind === 'semantic');
     expect(observation.tree.role).toBe('root');
@@ -674,10 +525,7 @@ describe('createEngineSession pixels-only observation', () => {
     const pin: SemanticNode = { ref: { id: 'pin', revision: '' }, role: 'textbox', name: 'PIN', states: { secure: true } };
     const label: SemanticNode = { ref: { id: 'label', revision: '' }, role: 'text', text: 'Sign in' };
     let raw = snapshot([pin, label]);
-    const session = createEngineSession({
-      engine: defineEngine(observingEngine({ observe: async () => raw })),
-      targetName: 'toy',
-    });
+    const session = await sessionOver(observingHandle({ observe: async () => raw }));
     const look = async (next: EngineSnapshot) => {
       raw = next;
       const observation = await session.observe(OP, { pixels: true });
@@ -704,16 +552,16 @@ describe('engine targets in config', () => {
   const ROOT = '/tmp/e2e-engine-config';
 
   it('rejects an engine without a platform, or with an empty one, naming the engine', () => {
-    expect(() => defineEngine({ name: 'x', version: '1', spiVersion: 1, platform: ' ' })).toThrow(
+    expect(() => defineEngine(bareEngine({ name: 'x', platform: ' ' }))).toThrow(
       'engine "x": platform must be a non-empty string',
     );
-    expect(() => defineEngine({ name: 'x', version: '1', spiVersion: 1 } as never)).toThrow(
+    expect(() => defineEngine({ name: 'x', version: '1' } as never)).toThrow(
       expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('engine "x": platform must be a non-empty string') }),
     );
   });
 
   it('resolves an engine target on any platform without an app url', () => {
-    const engine = defineEngine(observingEngine({ platform: 'ios' }));
+    const engine = defineEngine(bareEngine({ platform: 'ios' }));
     const config = resolveConfig(
       { targets: [{ name: 'ios-simulator', engine }] },
       { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },

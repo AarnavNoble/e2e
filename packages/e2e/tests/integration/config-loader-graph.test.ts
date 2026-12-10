@@ -25,7 +25,7 @@ it.each(['a', 'b'] as const)('reads config edits across physical installs when %
       writeFileSync(path.join(dir, name, 'e2e.config.mjs'), `
 import { name } from './name.mjs';
 import { createFakeEngine, FAKE_APP } from ${JSON.stringify(engine)};
-export default { targets: [{ name, engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] };
+export default { targets: [{ name, engine: createFakeEngine({ storage: true }).engine, app: FAKE_APP }] };
 `);
     }
     const second = first === 'a' ? 'b' : 'a';
@@ -85,7 +85,7 @@ import { unused } from './config-signal.mjs';
 import { name } from './child.ts#user';
 import { createFakeEngine, FAKE_APP } from ${JSON.stringify(engine)};
 const signals = ['config', 'child'].filter(tag => existsSync(tag + '-touched'));
-export default { targets: [{ name: [name, ...signals].join('-'), engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] };
+export default { targets: [{ name: [name, ...signals].join('-'), engine: createFakeEngine({ storage: true }).engine, app: FAKE_APP }] };
 `);
     writeFileSync(path.join(dir, 'probe.mjs'), `
 import { loadConfigModule } from ${JSON.stringify(loader)};
@@ -142,7 +142,7 @@ import { loadConfigModule } from ${JSON.stringify(loader)};
 function config(name) {
   writeFileSync('e2e.config.mjs', \`
 import { createFakeEngine, FAKE_APP } from ${JSON.stringify(engine)};
-export default { targets: [{ name: '\${name}', engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] };
+export default { targets: [{ name: '\${name}', engine: createFakeEngine({ storage: true }).engine, app: FAKE_APP }] };
 \`);
 }
 config('one');
@@ -183,7 +183,7 @@ export function load(file, query = '?e2e=module-1&e2e-graph=module-1') {
     writeFileSync(path.join(dir, 'e2e.config.mjs'), `
 import { name } from './name.mjs';
 import { createFakeEngine, FAKE_APP } from ${JSON.stringify(engine)};
-export default { targets: [{ name, engine: createFakeEngine({ state: true }).engine, app: FAKE_APP }] };
+export default { targets: [{ name, engine: createFakeEngine({ storage: true }).engine, app: FAKE_APP }] };
 `);
     writeFileSync(path.join(dir, 'child.mjs'), 'export const search = new URL(import.meta.url).search;');
     // What an older copy's collection loads: a test file that imports a module registering tests.

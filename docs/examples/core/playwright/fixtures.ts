@@ -4,11 +4,9 @@ import { createAgent, type CachingAgent } from '@e2e-dev/core/agent';
 import { mobile, type Device } from '@e2e-dev/mobile/engine';
 import { gateway } from 'ai';
 
-type MobileFixtures = { device: Device };
-
 export const test = base.extend<
-  { session: Session<MobileFixtures>; agent: CachingAgent },
-  { e2eHost: Host<MobileFixtures> }
+  { session: Session<Device>; agent: CachingAgent },
+  { e2eHost: Host<Device> }
 >({
   e2eHost: [async ({}, use) => {
     const host = await launch(mobile({ platform: 'android' }), {

@@ -6,13 +6,13 @@
 
 import { createAgentCacheContext } from '@e2e-dev/core/lib/cache/context';
 import { storedRecordingsFor } from '@e2e-dev/core/lib/cache/rekeyed';
-import { ConfigurationError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
+import type { SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { Deadline } from '@e2e-dev/core/lib/internal/time';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import { createFixtures } from '@e2e-dev/core/lib/run/fixtures';
 import { WrittenScreenshots } from '@e2e-dev/core/lib/run/screenshots';
 import { targetIdentity } from '@e2e-dev/core/lib/run/sessions';
-import { openWorker, type StandaloneHost, type StandaloneHostOptions } from '@e2e-dev/core/lib/run/standalone';
+import { openSingleAttempt, type SingleAttempt, type StandaloneHostOptions } from '@e2e-dev/core/lib/run/standalone';
 import type { StandaloneAttempt, StandaloneSessionOptions } from '@e2e-dev/core/lib/run/standalone-attempt';
 import { holdSecretRegistry } from '@e2e-dev/core/lib/secrets';
 import { TargetExecutor } from '../run/execute.ts';
@@ -33,33 +33,17 @@ export interface OneShotAttempt extends StandaloneAttempt {
 }
 
 /**
- * The refusal of an engine instance another owner in this process holds,
- * such as a `launch()` host. `SessionHost` refuses an engine one of its own
- * open sessions drives first, naming that session.
- */
-export function engineInUse(target: string): ConfigurationError {
-  return new ConfigurationError(
-    'ENGINE_IN_USE',
-    `the engine instance of target "${target}" belongs to another e2e host or session in this process, such as a launch() host from @e2e-dev/core; close it first, or create the engine in the config or a file it imports by path`,
-  );
-}
-
-/**
  * MCP's one attempt on a worker of its own, closed together. The teardown of a
- * test the attempt ran drives the app, so it runs before the host's close
+ * test the attempt ran drives the app, so it runs before the worker's close
  * cancels the attempt's operations.
  */
 export async function openStandaloneAttempt(options: StandaloneAttemptOptions): Promise<OneShotAttempt> {
   const { config, target, test } = options;
   const releaseRegistry = holdSecretRegistry(config);
-  let host: StandaloneHost<TargetExecutor>;
+  let single: SingleAttempt<TargetExecutor>;
   try {
-    host = await openWorker(options, {
-      // A session that runs a collected test first is a test run: the test must not reach what only a live session may.
-      liveSession: test === undefined,
-      releasesEngineAfterFailedTeardown: true,
-      engineInUse: () => engineInUse(target.name),
-      sessions: (sessionOptions) => new TargetExecutor({ ...sessionOptions, isolated: false }),
+    single = await openSingleAttempt(options, options, {
+      engine: (engineOptions) => new TargetExecutor({ ...engineOptions, isolated: false }),
       identity: (attemptId) => ({
         testId: test?.pair.test.id ?? `session:${target.name}`,
         segments: ['mcp', `${target.name}-${attemptId}`],
@@ -70,7 +54,7 @@ export async function openStandaloneAttempt(options: StandaloneAttemptOptions): 
     throw cause;
   }
   try {
-    const attempt = await host.openAttempt(options);
+    const { attempt } = single;
     let testRun: StandaloneTestRun | undefined;
     if (test !== undefined) {
       // The test's fixtures have a budget of their own, so a body its timeout
@@ -93,7 +77,7 @@ export async function openStandaloneAttempt(options: StandaloneAttemptOptions): 
         test: { file: test.pair.test.file, titlePath: test.pair.test.titlePath, writtenScreenshots: new WrittenScreenshots(attempt.artifactsDir) },
       });
       testRun = createStandaloneTestRun({
-        config, target, executor: host.sessions, runId: attempt.runId, attemptId: attempt.attemptId,
+        config, target, executor: single.engine, runId: attempt.runId, attemptId: attempt.attemptId,
         session: attempt.session, steps: attempt.steps, budget: testBudget, fixtures,
         artifacts: attempt.artifacts.sink, cache, signal: attempt.signal, redact: attempt.redact,
       }, test);
@@ -104,7 +88,7 @@ export async function openStandaloneAttempt(options: StandaloneAttemptOptions): 
         try {
           const torn = (await testRun?.teardown()) ?? [];
           // A test's `beforeAll` failure is a run error too, and was its outcome when the session opened.
-          const closed = (await host.close()).filter((error) => testRun === undefined || error.phase !== 'beforeAll');
+          const closed = (await single.close()).filter((error) => testRun === undefined || error.phase !== 'beforeAll');
           return [...torn, ...closed];
         } finally {
           releaseRegistry();
@@ -115,7 +99,7 @@ export async function openStandaloneAttempt(options: StandaloneAttemptOptions): 
     return { ...attempt, test: testRun, close };
   } catch (cause) {
     try {
-      await host.close();
+      await single.close();
     } finally {
       releaseRegistry();
     }

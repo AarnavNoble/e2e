@@ -1,5 +1,5 @@
 /**
- * The locale `device.setLocale` takes, and the one agent-device reports the
+ * The locale `context.setLocale` takes, and the one agent-device reports the
  * device held before a change, which the engine puts back when the attempt
  * ends.
  */
@@ -15,7 +15,7 @@ import { TestError } from '@e2e-dev/core/engine';
 const LOCALE_SHAPE = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?$/;
 
 /**
- * The canonical BCP 47 form of a `device.setLocale` argument (`'fr-fr'` is
+ * The canonical BCP 47 form of a `context.setLocale` argument (`'fr-fr'` is
  * `'fr-FR'`), or `INVALID_ARGUMENT` before any device command.
  */
 export function requireLocale(locale: unknown): string {
@@ -31,7 +31,7 @@ export function requireLocale(locale: unknown): string {
   if (canonical === undefined || !LOCALE_SHAPE.test(canonical)) {
     throw new TestError(
       'INVALID_ARGUMENT',
-      `device.setLocale: locale must be a BCP 47 tag of a language, an optional script, and an optional region, such as 'fr-FR' or 'zh-Hans-CN', got ${shown}`,
+      `context.setLocale: locale must be a BCP 47 tag of a language, an optional script, and an optional region, such as 'fr-FR' or 'zh-Hans-CN', got ${shown}`,
     );
   }
   return canonical;

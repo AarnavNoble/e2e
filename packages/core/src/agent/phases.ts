@@ -5,7 +5,7 @@
  * and observation race-hardening cannot drift between the two paths.
  */
 
-import type { Observation, OperationContext } from '../engine/surface.ts';
+import type { Observation, EngineCall } from '../engine/surface.ts';
 import type { DebugTrace } from '../internal/debug.ts';
 import { asEngineError, isE2EError } from '../internal/errors.ts';
 import { timestamp } from '../internal/ids.ts';
@@ -24,7 +24,7 @@ export function boundedOperation(
   engine: LocatorEngine,
   actionTimeout: number,
   deadline: Deadline,
-): OperationContext {
+): EngineCall {
   return { ...engine.operation(Math.max(1, Math.min(actionTimeout, deadline.remaining()))), origin: 'agent' };
 }
 

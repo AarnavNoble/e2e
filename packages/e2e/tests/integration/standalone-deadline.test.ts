@@ -4,8 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EngineHandle } from '@e2e-dev/core/engine';
 import { resolveProjectConfig } from '@e2e-dev/core/lib/config/resolve';
-import { EngineSessions } from '@e2e-dev/core/lib/run/engine-sessions';
-import { openWorker, type StandaloneHost } from '@e2e-dev/core/lib/run/standalone';
+import { openCoreHost, type StandaloneHost } from '@e2e-dev/core/lib/run/standalone';
 import { createFakeEngine, FAKE_APP } from '../helpers/fake-engine.ts';
 
 const PROJECTS = path.join(import.meta.dirname, '..', 'tmp-projects');
@@ -26,10 +25,7 @@ describe('standalone session deadline', { timeout: 30_000 }, () => {
 
   async function openOn(engine: EngineHandle): Promise<StandaloneHost> {
     const config = resolveProjectConfig({ targets: [{ name: 'fake', engine, app: FAKE_APP }], actionTimeout: 30_000 }, { projectRoot: dir, env: {} });
-    const opened = await openWorker({ config, target: config.targets[0]!, headed: false, env: {}, signal: new AbortController().signal }, {
-      sessions: (options) => new EngineSessions(options),
-      identity: (attemptId) => ({ testId: `deadline:${attemptId}`, segments: ['deadline', attemptId] }),
-    });
+    const opened = await openCoreHost({ config, target: config.targets[0]!, headed: false, env: {}, signal: new AbortController().signal, hostId: 'deadline' });
     workers.push(opened);
     return opened;
   }

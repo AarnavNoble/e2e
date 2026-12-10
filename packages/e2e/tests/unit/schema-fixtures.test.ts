@@ -24,6 +24,10 @@ describe.each(schemas)('%s schema', (name) => {
   addFormats.default(ajv);
   const validate = ajv.compile(readJson(`${name}.schema.json`) as Record<string, unknown>);
 
+  it('names itself by its file', () => {
+    expect((readJson(`${name}.schema.json`) as { $id?: unknown }).$id).toBe(`https://e2e.dev/schema/${name}.schema.json`);
+  });
+
   it('accepts the valid fixture', () => {
     const ok = validate(readJson('fixtures', `${name}.valid.json`));
     expect(validate.errors ?? []).toEqual([]);
@@ -63,73 +67,6 @@ describe.each(schemas)('%s schema', (name) => {
           expect.objectContaining({ instancePath: '/checks/1/targets/0', keyword: 'required', params: { missingProperty: 'engine' } }),
         ]),
       );
-    });
-  }
-
-  if (name === 'engine-manifest-v1') {
-    it('accepts a web manifest declaring payload uploads', () => {
-      expect(validate({
-        name: 'web', version: '0.1.0', spiVersion: 1, platform: 'web',
-        methods: ['engine/observe', 'engine/perform'],
-        actions: ['setInputFiles', 'setInputFilePayloads'],
-      })).toBe(true);
-    });
-
-    it('rejects the duplicate payload action specifically', () => {
-      expect(validate({
-        name: 'web', version: '0.1.0', spiVersion: 1, platform: 'web',
-        methods: ['engine/observe', 'engine/perform'],
-        actions: ['setInputFiles', 'setInputFilePayloads', 'setInputFilePayloads'],
-      })).toBe(false);
-      expect(validate.errors).toEqual([expect.objectContaining({ instancePath: '/actions', keyword: 'uniqueItems' })]);
-    });
-
-    it('rejects the invalid fixture for a missing platform, viewportIntersection without engine/observe, a non-boolean fileApps or fullPageScreenshots, and an unknown action kind', () => {
-      expect(validate(readJson('fixtures', 'engine-manifest-v1.invalid.json'))).toBe(false);
-      expect(validate.errors).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ instancePath: '', keyword: 'required', params: { missingProperty: 'platform' } }),
-          expect.objectContaining({ instancePath: '/methods', keyword: 'contains' }),
-          // `screens/list` alone: `screens/activate` and `screens/close` are missing.
-          expect.objectContaining({ instancePath: '/methods', schemaPath: expect.stringMatching(/methods\/allOf\/1\/contains$/) }),
-          expect.objectContaining({ instancePath: '/methods', schemaPath: expect.stringMatching(/methods\/allOf\/2\/contains$/) }),
-          expect.objectContaining({ instancePath: '/fileApps', keyword: 'type' }),
-          expect.objectContaining({ instancePath: '/fullPageScreenshots', keyword: 'type' }),
-          expect.objectContaining({ instancePath: '/actions/1', keyword: 'enum' }),
-        ]),
-      );
-      // `scrollTo`, the newest kind, is in the enum; only the made-up kind beside it fails.
-      expect(validate.errors?.some((error) => error.instancePath === '/actions/0')).toBe(false);
-    });
-
-    it('rejects a method listed twice', () => {
-      const manifest = readJson('fixtures', 'engine-manifest-v1.valid.json') as { methods: string[] };
-      manifest.methods.push('lifecycle/doctor');
-      expect(validate(manifest)).toBe(false);
-    });
-
-    it('rejects selectsDevice without lifecycle/prepare', () => {
-      const manifest = readJson('fixtures', 'engine-manifest-v1.valid.json') as { methods: string[]; selectsDevice: boolean };
-      expect(manifest.selectsDevice).toBe(true);
-      manifest.methods = manifest.methods.filter((method) => method !== 'lifecycle/prepare');
-      expect(validate(manifest)).toBe(false);
-    });
-
-    it('takes screens only with observe, and list, activate, and close together', () => {
-      const manifest = (...screens: string[]) => ({ name: 'web', version: '0.1.0', spiVersion: 1, platform: 'web', methods: ['engine/observe', ...screens] });
-      expect(validate(manifest('screens/list', 'screens/activate', 'screens/close'))).toBe(true);
-      expect(validate(manifest('screens/list', 'screens/activate', 'screens/close', 'screens/open'))).toBe(true);
-      for (const partial of [['screens/list'], ['screens/open'], ['screens/list', 'screens/activate'], ['screens/activate', 'screens/close', 'screens/open']]) {
-        expect(validate(manifest(...partial)), partial.join(' ')).toBe(false);
-      }
-      expect(validate({ ...manifest(), methods: ['screens/list', 'screens/activate', 'screens/close'] })).toBe(false);
-    });
-
-    it('rejects fullPageScreenshots without artifacts/screenshot', () => {
-      const manifest = readJson('fixtures', 'engine-manifest-v1.valid.json') as { methods: string[]; fullPageScreenshots: boolean };
-      expect(manifest.fullPageScreenshots).toBe(true);
-      manifest.methods = manifest.methods.filter((method) => method !== 'artifacts/screenshot');
-      expect(validate(manifest)).toBe(false);
     });
   }
 

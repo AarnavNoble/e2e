@@ -179,7 +179,6 @@ describe('REPLAY_STALE advice', () => {
     targetId: 'web',
     platform: 'web',
     engineName: 'playwright',
-    spiVersion: 1,
     appIdentity: 'a'.repeat(64),
   } as const;
   const adviceFor = (raw: Partial<E2EConfig>, cli: Parameters<typeof resolveConfig>[1]['cli'] = {}) => {
@@ -232,7 +231,6 @@ describe('settleStagedTraces', () => {
         targetId: 'web',
         platform: 'web',
         engineName: 'playwright',
-        spiVersion: 1,
         appIdentity: 'a'.repeat(64),
       },
       attemptIndex: 0,

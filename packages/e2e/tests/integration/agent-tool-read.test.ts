@@ -1,4 +1,4 @@
-/** Project-tool reads cross the built runner's engine protocol and secret boundary. */
+/** Project-tool reads cross the built runner's worker and secret boundary. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineTool, getToolContext } from '@e2e-dev/core/lib/agent/tool';
@@ -28,9 +28,9 @@ describe('project tool computed style', () => {
     } }, { mutates: false }) };
     const { project, outcome } = await runProject({ 'tests/style.e2e.ts': `
       import { test, expect } from 'e2e';
-      test('measures an error style', async ({ app, browser, agent, screen }) => {
+      test('measures an error style', async ({ app, context, agent, screen }) => {
         await app.open();
-        await browser.evaluate(() => {
+        await context.evaluate(() => {
           document.body.innerHTML = '<button style="color: red; font-weight: 700; opacity: ${sentinel}">Error</button>';
         });
         await agent.act('measure the error style');

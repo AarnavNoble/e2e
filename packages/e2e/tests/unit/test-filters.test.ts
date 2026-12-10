@@ -34,7 +34,7 @@ import {
 } from '../../src/run/test-filters.ts';
 import type { E2EConfig, TestFilter, TestFilterCandidate, TestFilterContext, TestFilterResult } from '../../src/run-types.ts';
 import { invalid } from '../helpers/invalid.ts';
-import { stubEngine } from '../helpers/fake-engine.ts';
+import { startWith, stubEngine } from '../helpers/fake-engine.ts';
 
 /** What `leaveWorkBehind` was told: a timeout records the work it left behind, for the CLI to exit on. */
 const leaveWorkBehind = vi.hoisted(() => vi.fn());
@@ -51,7 +51,7 @@ const CHANGES = Object.freeze({ base: 'a'.repeat(40), root: ROOT, files: Object.
 const SECRET = 'sk-live-0123456789';
 const PASSWORD = 'correct-horse-battery';
 /** An engine that saves and restores state, so a test may use a session. */
-const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web', state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
+const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', platform: 'web', start: startWith({ storage: { get: async () => ({ data: new Blob() }), set: async () => undefined } }) });
 
 /** One collected file of `body`'s tests. */
 async function collection(body: () => void, file = 'tests/a.e2e.ts'): Promise<Collection> {

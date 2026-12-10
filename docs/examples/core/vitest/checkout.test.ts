@@ -1,10 +1,10 @@
 import { expect, test as base } from 'vitest';
 import { launch, type Host } from '@e2e-dev/core';
 import { createAgent } from '@e2e-dev/core/agent';
-import { web, type Browser } from '@e2e-dev/web/engine';
+import { web, type WebContextMembers } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 
-const test = base.extend<{ host: Host<{ browser: Browser }> }>({
+const test = base.extend<{ host: Host<WebContextMembers> }>({
   host: [async ({}, use) => {
     const host = await launch(web(), {
       app: { url: 'http://127.0.0.1:3000' },

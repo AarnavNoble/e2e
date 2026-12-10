@@ -62,13 +62,13 @@ function scriptedTab(answer: (name: string, args: unknown[]) => PageAnswer, scri
 
 /** A budget of one second for an action named `label`. */
 function budgetFor(label: string): Budget {
-  return new Budget({ signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' }, label);
+  return new Budget({ signal: new AbortController().signal, timeoutMs: 1000, origin: 'test' }, label);
 }
 
 /** Runs `setInputFiles` with `paths` relative to this package. */
 function setInputFiles(paths: readonly string[]): Promise<void> {
   const tab = offlineTab();
-  const budget = new Budget({ signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' }, 'setInputFiles');
+  const budget = new Budget({ signal: new AbortController().signal, timeoutMs: 1000, origin: 'test' }, 'setInputFiles');
   const context = { projectRoot: path.resolve(import.meta.dirname, '../..'), home: () => ({ tab, context: 'top', pageId: 'n1' }) };
   return performOnNode(context, { tab, context: 'top', pageId: 'n1' }, { kind: 'setInputFiles', paths: [...paths] }, budget);
 }
@@ -231,7 +231,7 @@ function heldInstall(): { tab: Tab; calls: string[]; release: () => void } {
 
 /** Runs `scrollIntoView` on a node of `tab` within `timeoutMs`. */
 function scrollIntoViewOn(tab: Tab, timeoutMs: number): Promise<void> {
-  const budget = new Budget({ signal: new AbortController().signal, timeoutMs, runId: 'run', attemptId: 'attempt', origin: 'test' }, 'locator.scrollIntoView');
+  const budget = new Budget({ signal: new AbortController().signal, timeoutMs, origin: 'test' }, 'locator.scrollIntoView');
   const home = { tab, context: 'top', pageId: 'n1' };
   return budget.run(() => performOnNode({ projectRoot: '.', home: () => home }, home, { kind: 'scrollIntoView' }, budget));
 }

@@ -81,7 +81,7 @@ export function createAgentFixture(runtime: AgentContext): Agent {
    * request was already degraded.
    */
   const visionHint = (): string | undefined => {
-    if (!runtime.engineCapabilities.has('artifacts')) return undefined;
+    if (runtime.engine.session.artifacts.screenshot === undefined) return undefined;
     const steps = runtime.steps.completed();
     if (steps.some((step) => step.visionDegraded !== undefined)) return undefined;
     return steps.some((step) => step.visionInput === true) ? VISION_HINT : VISION_HINT_UNPROVEN;
@@ -316,12 +316,10 @@ export function createAgentFixture(runtime: AgentContext): Agent {
   /** Captures redacted judgment evidence; best-effort, never fails the step. */
   async function captureEvidence(invocation: Invocation): Promise<string | undefined> {
     // Nothing checks where a second capture is taken, and a file app's page can leave its directory in between.
-    if (isFileApp(runtime.app)) return undefined;
+    const { screenshot } = invocation.session.artifacts;
+    if (isFileApp(runtime.app) || screenshot === undefined) return undefined;
     try {
-      const relative = await invocation.session.artifacts.screenshot(
-        'assert',
-        invocation.operation(),
-      );
+      const relative = await screenshot('assert', invocation.operation());
       runtime.steps.attachArtifact(runtime.artifacts.register('screenshot', relative));
       return relative;
     } catch {

@@ -51,7 +51,7 @@ export interface ActionContext {
   readonly devtools: DevTools;
   readonly windows: Windows;
   readonly projectRoot: string;
-  /** The window the operation names (`OperationContext.screen`), which a ref the action carries is bound in. */
+  /** The window the operation names (`EngineCall.screenId`), which a ref the action carries is bound in. */
   readonly screen: string | undefined;
 }
 
@@ -556,7 +556,7 @@ export async function withModifiers(budget: Budget, window: AppWindow, modifiers
   const pinned: string[] = [];
   try {
     for (const modifier of modifiers) {
-      // One the test already holds (`electron.keyboard.down('Shift')`) stays the test's to release, and is pinned here in case another window closes.
+      // One the test already holds (`context.keyboard.down('Shift')`) stays the test's to release, and is pinned here in case another window closes.
       if (keyboard.holds(modifier)) {
         keyboard.pinModifier(modifier);
         pinned.push(modifier);

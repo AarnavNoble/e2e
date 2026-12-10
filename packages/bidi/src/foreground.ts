@@ -21,6 +21,9 @@ const SANDBOX = 'e2e-foreground';
 export class Foreground {
   private turn: Promise<unknown> = Promise.resolve();
 
+  /** `frontTakesInput`: the browser sends a pointer action to the tab in front, as Firefox does. */
+  constructor(private readonly frontTakesInput = false) {}
+
   /**
    * Runs `work` once everything that took a turn before it has ended,
    * however it ended. A gesture that moves the front and a call that shows
@@ -33,21 +36,32 @@ export class Foreground {
   }
 
   /**
-   * Runs a gesture on `tab`. Where another tab can take its input (`shared`:
-   * Firefox, with more than one tab open) the gesture takes its turn after
-   * the gestures on every other tab, with its tab in front; else it runs as
-   * it is. A tab the gesture took the front for gives it back to the tab
-   * `shown` answers. The gesture's result is its caller's as the gesture
-   * ends: giving the front back is the turn's, not the step's, and the next
-   * turn starts once the browser answered it. A browser still moving one tab
-   * forward sends the next gesture's input there.
+   * Runs `work`, which may move the front, in turn where the front takes
+   * the input (Firefox), so it moves nothing under a gesture; else at once.
    */
-  hold<T>(tab: Tab, shared: boolean, budget: Budget, shown: () => Tab | undefined, gesture: () => Promise<T>): Promise<T> {
-    if (!shared) return gesture();
+  inInputTurn<T>(work: () => Promise<T>): Promise<T> {
+    return this.frontTakesInput ? this.inTurn(work) : work();
+  }
+
+  /**
+   * Runs a gesture on `tab`. Where the front takes the input (Firefox) the
+   * gesture takes its turn after every earlier one, and `shared` decides
+   * there, once the tabs opening before it have opened: with more than one
+   * tab open across the worker's handles, whose user contexts share the
+   * window, its tab comes to the front first. A tab the gesture took the
+   * front for gives it back to the tab `shown` answers. The gesture's result
+   * is its caller's as the gesture ends: giving the front back is the
+   * turn's, not the step's, and the next turn starts once the browser
+   * answered it. A browser still moving one tab forward sends the next
+   * gesture's input there. Elsewhere (Chromium) the gesture runs at once.
+   */
+  hold<T>(tab: Tab, shared: () => boolean, budget: Budget, shown: () => Tab | undefined, gesture: () => Promise<T>): Promise<T> {
+    if (!this.frontTakesInput) return gesture();
     let fronting: Promise<void> | undefined;
     const run = this.inTurn(async () => {
       // A gesture whose step ended while it waited its turn takes the front from no one.
       budget.check();
+      if (!shared()) return await gesture();
       // A timer can fire a millisecond before the clock reaches the deadline: once the step's or this wait's fired, the step has ended.
       let late = false;
       const sendable = (): boolean => !late && budget.live();

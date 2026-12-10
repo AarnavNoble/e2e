@@ -1,8 +1,7 @@
 /**
  * A step's `timeout: 0` sets no deadline of its own. In an `@e2e-dev/core`
  * session or a made context, which have no session deadline, the engine
- * still gets a finite budget: the engine protocol is JSON, which would send
- * an infinite one as `null`.
+ * still gets a finite budget, no longer than the longest timer Node holds.
  */
 
 import { mkdirSync, mkdtempSync } from 'node:fs';
@@ -84,11 +83,12 @@ describe('timeout: 0 on an engine with no session deadline', { timeout: 120_000 
   });
 
   it('sends the fake engine a finite budget from a context.create() context in e2e run', async () => {
-    const fake = createFakeEngine({ scene: counter, sibling: true });
+    const fake = createFakeEngine({ scene: counter });
     const { outcome, project } = await runProject({ 'tests/one.e2e.ts': MADE_CONTEXT }, { config: engineConfig(fake.engine) });
     try {
       expect(resultByTitle(outcome, 'taps with timeout 0 in a made context').status).toBe('passed');
-      expectFiniteBudgets(fake.siblings[0]!.operations);
+      // The made context is the attempt's second handle.
+      expectFiniteBudgets(fake.operations.filter((operation) => operation.handle === 1));
     } finally {
       project.cleanup();
     }

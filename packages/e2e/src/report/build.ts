@@ -16,8 +16,6 @@ import { machineInfo, runnerInfo, type RunnerInfo } from './run-context.ts';
 import { summarizeResults } from './summary.ts';
 import type { SkipInfo } from '@e2e-dev/core/lib/run/records';
 import { expectedFailureOf, someSkippedAfterFailure } from '@e2e-dev/core/lib/run/records';
-import { describeTarget, type TargetProvenance } from '@e2e-dev/core/lib/run/provision';
-import type { EngineSpiVersion } from '@e2e-dev/core/lib/engine/contract';
 import type {
   ArtifactRecord,
   AttemptRecord,
@@ -56,7 +54,6 @@ export interface BuildReportOptions {
   results: readonly ResultRecord[];
   serialGroups: readonly SerialGroupRecord[];
   runErrors: readonly RunError[];
-  targetProvenance: ReadonlyMap<string, TargetProvenance>;
   /** The exploration record of an `e2e explore` run; absent for a test run. */
   explore?: ReportExplore | undefined;
   /** The commit the code under test came from; absent outside git and CI. */
@@ -424,10 +421,7 @@ export interface ReportTarget {
   /** Origin of the target's declared app URL; absent for a surface without one. */
   baseOrigin?: string;
   environment: string;
-  engine: { name: string; version: string; spiVersion: EngineSpiVersion };
-  capabilities: readonly string[];
-  artifactCapabilities: readonly string[];
-  stateCapability: boolean;
+  engine: { name: string; version: string };
 }
 
 /**
@@ -718,13 +712,7 @@ function expectedFailureField(result: ResultRecord): Pick<ReportResult, 'expecte
   return mark === undefined ? {} : { expectedFailure: { reason: mark.reason } };
 }
 
-function serializeTarget(
-  config: ResolvedConfig,
-  target: ResolvedTarget,
-  provenance: TargetProvenance | undefined,
-): ReportTarget {
-  // Provenance exists for every selected target; an unselected one is
-  // described from its declaration the same way.
+function serializeTarget(target: ResolvedTarget): ReportTarget {
   return {
     ...obj({
       id: target.name,
@@ -734,7 +722,7 @@ function serializeTarget(
       baseOrigin: isFileApp(target.app) ? undefined : target.app.base?.origin,
       environment: target.app.environment,
     }),
-    ...(provenance ?? describeTarget(target)),
+    engine: { name: target.engine.name, version: target.engine.version },
   };
 }
 
@@ -870,12 +858,7 @@ function computeUsage(options: {
 /** Builds the complete report-1 document. */
 export function buildReport(options: BuildReportOptions): Report1Document {
   const { config } = options;
-  const targets =
-    config === undefined
-      ? []
-      : config.targets.map((target) =>
-          serializeTarget(config, target, options.targetProvenance.get(target.name)),
-        );
+  const targets = config?.targets.map((target) => serializeTarget(target)) ?? [];
 
   const results = options.results
     .toSorted(compareResults)

@@ -9,7 +9,7 @@ import type { Unique } from './params.ts';
 import type { RecordedAction } from './cache/trace.ts';
 import type { PROJECT_TOOL_EVENT_PREFIX } from './agent/action-names.ts';
 import type { StepCacheInfo } from './run/steps.ts';
-import type { EngineHandle } from './engine/index.ts';
+import type { EngineBasicAuth, EngineHandle } from './engine/index.ts';
 import type { KeyModifier, Momentum, ScrollDirection, ScrollEdge, SelectOption, ViewportPoint } from './engine/contract.ts';
 import type { CacheStore } from './cache/store.ts';
 import type { AgentConfigEntry } from './types/agent-config.ts';
@@ -653,12 +653,24 @@ export interface ScreenMatcher {
  * device. Its `app`, `screen`, and `agent` are the built-in ones, which a
  * test's `app`, `screen`, and `agent` fixtures are too unless `test.extend`
  * overrides them: an override replaces the fixture, never the context's.
+ * What only its engine does (cookies on a browser, a locale on a device) is
+ * a member of the context itself, `context.<fn>()`; on a config with
+ * targets of several engines, checking `platform` narrows to one engine's.
  */
-export interface Context {
+export interface Context<Platform extends string = string, Metadata = object> {
   /** `default` for the test's own context. */
   readonly name: string;
   /** The name of the config target the context runs on. */
   readonly target: string;
+  /** The target's platform label: `web`, `ios`, `android`, or an engine's own string. */
+  readonly platform: Platform;
+  /**
+   * Facts about what the context runs on, as its engine reports them: a
+   * browser's name and version, a device's id. Read when accessed, so a
+   * value the engine learns late is current. Empty on an engine that
+   * reports none.
+   */
+  readonly metadata: Metadata;
   /** App lifecycle of this context. */
   readonly app: App;
   /** Agent steps on this context. */
@@ -695,7 +707,7 @@ export interface ContextOptions {
 }
 
 /** The context of an engine with more than one screen: the web, Electron, and the desktop. `S` is the engine's screen. */
-export interface WindowContext<S extends WindowScreen = WindowScreen> extends Context {
+export interface WindowContext<S extends WindowScreen = WindowScreen, Platform extends string = string, Metadata = object> extends Context<Platform, Metadata> {
   readonly screen: S;
   /** The open screens: `screen` first while it is open, then the others in the order they opened; with `match`, only the ones it picks. */
   screens(match?: ScreenMatcher): Promise<readonly S[]>;
@@ -866,8 +878,8 @@ export interface ScreenshotClip {
 export interface AppScreenshotOptions {
   /**
    * The whole scrollable page rather than the viewport. Needs an engine that
-   * declares `fullPageScreenshots`, as the web and Electron engines do; any other fails
-   * with `UNSUPPORTED_CAPABILITY`.
+   * can capture beyond the viewport, as the web, BiDi, and Electron engines
+   * can; any other fails with `UNSUPPORTED_CAPABILITY`.
    */
   fullPage?: boolean;
   /**
@@ -954,12 +966,12 @@ export interface APIRequestFetchOptions extends APIRequestOptions {
 
 /**
  * An HTTP response: what `request` calls, the web engine's
- * `browser.waitForResponse`, and `route.fetch()` return.
+ * `context.waitForResponse`, and `route.fetch()` return.
  *
  * `request` reads the body before returning and rejects the call with
  * `ACTION_FAILED` if the body cannot be read. For `route.fetch()` and
- * `browser.waitForResponse()`, the returned response's body readers reject
- * with `ACTION_FAILED` if the body cannot be read. `browser.waitForResponse()`
+ * `context.waitForResponse()`, the returned response's body readers reject
+ * with `ACTION_FAILED` if the body cannot be read. `context.waitForResponse()`
  * can return before the body finishes, so its readers may wait for it.
  */
 export interface WebResponse {
@@ -971,17 +983,17 @@ export interface WebResponse {
   readonly headers: Readonly<Record<string, string>>;
   /**
    * Returns the body bytes. For responses from `route.fetch()` or
-   * `browser.waitForResponse()`, rejects with `ACTION_FAILED` if the body cannot be read.
+   * `context.waitForResponse()`, rejects with `ACTION_FAILED` if the body cannot be read.
    */
   body(): Promise<Buffer>;
   /**
    * Parses the body as JSON. Rejects with `SyntaxError` if the body is not valid JSON,
-   * or with `ACTION_FAILED` if a `route.fetch()` or `browser.waitForResponse()` body cannot be read.
+   * or with `ACTION_FAILED` if a `route.fetch()` or `context.waitForResponse()` body cannot be read.
    */
   json<T = unknown>(): Promise<T>;
   /**
    * Decodes the body as UTF-8 text. For responses from `route.fetch()` or
-   * `browser.waitForResponse()`, rejects with `ACTION_FAILED` if the body cannot be read.
+   * `context.waitForResponse()`, rejects with `ACTION_FAILED` if the body cannot be read.
    */
   text(): Promise<string>;
 }
@@ -1918,6 +1930,13 @@ export interface TargetApp<Services = Readonly<Record<string, unknown>>> {
    */
   url?: string | undefined;
   /**
+   * HTTP Basic credentials for the origin of `url`. The password is a plain
+   * string or `secrets.get(name)`; a plain string must be at least 6
+   * characters and is redacted as the secret `<target>.basicAuth.password`.
+   * The username takes no `:` (RFC 7617).
+   */
+  basicAuth?: EngineBasicAuth | undefined;
+  /**
    * The installed app a device target launches: a bundle id, an Android
    * package name, or a display name the device resolves (`Settings`).
    */
@@ -1926,9 +1945,9 @@ export interface TargetApp<Services = Readonly<Record<string, unknown>>> {
    * Where `app.open(path)` opens on a device target: the link base a path
    * joins, so `app.open('/orders/42')` opens `https://shop.example.com/orders/42`
    * (a universal or App Link) or, with `shopapp://`, `shopapp://orders/42`
-   * (a custom scheme), in the pinned app. Only a target whose engine opens
-   * links takes it; `file:`, `data:`, `javascript:`, `view-source:`, `blob:`,
-   * and `filesystem:` are refused.
+   * (a custom scheme), in the pinned app. The engine checks and joins it:
+   * `mobile()` takes it, and refuses `file:`, `data:`, `javascript:`,
+   * `view-source:`, `blob:`, and `filesystem:`; a browser target refuses it.
    */
   linkBase?: string | undefined;
   /**
@@ -1989,7 +2008,7 @@ export interface TargetApp<Services = Readonly<Record<string, unknown>>> {
 
 /**
  * One target: a named surface on the platform its engine drives.
- * What the target can do is graded from the engine's declared capabilities.
+ * What the target can do is what the handle its engine opens declares.
  * The app under test is the target's `app`; the engine only drives it.
  * `Services` is the type of `services` passed to an `app.command.env`
  * function.
@@ -2015,8 +2034,8 @@ export interface Target<Services = Readonly<Record<string, unknown>>> {
   /**
    * Which attempts on this target record a video, in place of the config's
    * `video`; `--video` and a test's own `video` win over it. A mode set here
-   * is required of the engine: one that cannot record fails the run with
-   * `UNSUPPORTED_ARTIFACT`.
+   * is required of the engine: one that cannot record fails the attempt with
+   * `UNSUPPORTED_CAPABILITY`.
    */
   video?: RecordingMode;
   /** Whether this target runs the tests of one file in parallel, in place of the config's `fullyParallel`; `--fully-parallel` wins over it. */

@@ -2,17 +2,18 @@
  * The agent-device surface: one simulator or emulator session, driven through
  * agent-device's typed client, exposed to the runner as the contract's
  * observe/locate/perform members. It owns the id space (one fresh generation
- * per observation), the attempt state (artifact directory, screenshot
- * counter), and every translation between the contract's vocabulary and
- * agent-device's commands. Its device and session come from the target's
- * `DevicePool`, by worker slot. The runner owns everything else.
+ * per observation), the open handle's state (trace sink, video), and every
+ * translation between the contract's vocabulary and agent-device's
+ * commands. Its device and session come from the worker data the target's
+ * `DevicePool` prepared. The runner owns everything else.
  *
  * Every observation is reported under one root of a stable id (`ROOT_ID`)
  * wrapping the device's top-level elements; a `swipe` performed on that root
  * scrolls the whole screen.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, openAsBlob, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { formatPinnedRef, type CaptureSnapshotResult } from 'agent-device';
@@ -21,22 +22,19 @@ import {
   raceAbort,
   rejectUnknownKeys,
   stopProviderRecording,
-  withinCleanupBudget,
-  type EngineAttemptContext,
-  type EngineCleanupContext,
-  type EngineDoctorCheck,
-  type EngineDoctorInfo,
-  type EngineInitInfo,
+  type EngineCall,
+  type EngineDisposeOptions,
+  type EngineEvent,
   type EngineObserveOptions,
+  type EngineScreenshotOptions,
+  type EngineOpenOptions,
   type EngineSnapshot,
-  type EngineAppInfo,
   type LaunchArguments,
   type ResolvedLaunchArguments,
   type LocatorAction,
   type LocatorExpression,
   type NodeRef,
   type ObservationPixels,
-  type OperationContext,
   type PointerAction,
   type ProviderRecording,
   type ScrollEdge,
@@ -49,6 +47,7 @@ import {
   readPngSize,
   TestError,
 } from '@e2e-dev/core/engine';
+import type { MobileApp } from './app.ts';
 import { isAppNotRunning, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
@@ -67,21 +66,20 @@ import {
   type ProjectedSnapshot,
 } from './nodes.ts';
 import { deletesFromNode, describeField, keyboardDragStart, keyboardShownIn, sendSoftKey, softKey, typesIntoNode, type KeyboardUnknown, type SoftKey } from './keyboard.ts';
-import { DEVICE_PERMISSIONS, type AgentDeviceClient, type ClientFactory, type DevicePermission, type LaunchPermissions, type MobileOptions, type MobilePlatform, type PermissionState } from './options.ts';
+import type { AgentDeviceClient, ClientFactory, DevicePermission, LaunchPermissions, MobileOptions, MobilePlatform, PermissionState } from './options.ts';
+import { assertPermission, assertPermissions } from './permissions.ts';
 import { maskPng } from './png.ts';
 import { above, clipTo, dragToEdge, EDGE_DIRECTION, regionSignature } from './scroll-to.ts';
-import { mobileDoctor } from './doctor.ts';
-import { deviceLabel, deviceSelection, pinnedApp, type DeviceSelection, type SlotBinding } from './bindings.ts';
+import { deviceKey, deviceLabel, deviceSelection, pinnedApp, type DeviceSelection, type MobileWorkerData, type SlotBinding } from './bindings.ts';
 import { assertAppId } from './links.ts';
 import { previousLocale, requireLocale } from './locale.ts';
-import { bootRequest, DevicePool } from './pool.ts';
+import { bootRequest, untilAborted, type DevicePool } from './pool.ts';
 import { recordLease, travelledLease, type DeviceLease, type RecordingDeviceProvider } from './provider.ts';
 import {
   installedIdentity,
   invalidState,
   notActionable,
   logicalScreenSize,
-  sanitizeFilename,
   screenLocation,
   type RawScreenshotResult,
   swipeWithin,
@@ -91,7 +89,7 @@ import {
   type InstallIdentity,
 } from './support.ts';
 
-/** Hinge poses `device.fold` accepts: `closed` lights the outer display, `half-open` and `open` the inner one. */
+/** Hinge poses `context.fold` accepts: `closed` lights the outer display, `half-open` and `open` the inner one. */
 export type FoldPose = 'closed' | 'half-open' | 'open';
 
 /** How `installApp` puts a build on the device. */
@@ -113,9 +111,9 @@ export interface InstalledApp {
 }
 
 /** Why nothing is pinned with `appPath` alone: the install is the suite's. */
-const UNINSTALLED_BUILD = "the build the target's `app.appPath` names installed first with `device.installApp()`";
+const UNINSTALLED_BUILD = "the build the target's `app.appPath` names installed first with `context.installApp()`";
 
-/** How `device.openApp` launches an app. */
+/** How `context.openApp` launches an app. */
 export interface OpenAppOptions {
   /** Terminate the app first, so it starts fresh; without it a running app is brought forward as it is. */
   readonly relaunch?: boolean;
@@ -289,21 +287,44 @@ function sameRect(a: Rect | undefined, b: Rect | undefined): boolean {
 
 const MAX_LOCATED_REFS = 2048;
 
-interface Attempt {
+/** What one open handle on the surface carries: the events it reports and where its video lands. */
+interface OpenHandle {
+  /** Names the handle to a device provider's recording, as an attempt id did. */
   readonly attemptId: string;
-  readonly artifactsDir: string;
-  screenshots: number;
+  /** The handle keeps a trace: a locate's capture is reported as a `snapshot` event. */
+  readonly traced: boolean;
+  readonly onEvent: ((event: EngineEvent) => void) | undefined;
+  /** Where this handle's recordings are written, made on the first one; it goes when the handle closes. */
+  videoDir: string | undefined;
+  /** Every recording started on the handle, whose stops the close waits for before it removes the directory. */
+  readonly recordings: Recording[];
 }
 
 /** One recording of the device: agent-device's screen recording, or the device provider's own. */
 type Recording = ScreenRecording | LeaseRecording;
 
+/**
+ * Removes a closed handle's video directory once every stop started on it
+ * has settled, so a stop every caller gave up on still lands its file there
+ * first. Never rejects: a close goes on to restore the locale.
+ */
+async function discardVideos(directory: string | undefined, recordings: readonly Recording[]): Promise<void> {
+  if (directory === undefined) return;
+  await Promise.allSettled(recordings.map((recording) => recording.stopping));
+  try {
+    rmSync(directory, { recursive: true, force: true });
+  } catch {
+    // Left for the system's temp cleanup.
+  }
+}
+
 /** agent-device's screen recording: where its file lands, and when the device confirmed it was on. */
 interface ScreenRecording {
   readonly kind: 'screen';
-  readonly relative: string;
   readonly absolute: string;
   startedAt: string;
+  /** The file the stop wrote, once it settled; set even when every caller gave up on it. */
+  written?: string;
   /** Shared finalization survives a caller's cancelled wait, including its successful result. */
   stopping?: Promise<{ readonly outPath?: unknown }> | undefined;
 }
@@ -311,7 +332,8 @@ interface ScreenRecording {
 /** The device provider's recording of the leased device, as its `record` is starting it or started it. */
 interface LeaseRecording {
   readonly kind: 'lease';
-  readonly artifactsDir: string;
+  /** The directory a recording the provider writes as a file goes into. */
+  readonly dir: string;
   readonly recorder: LeaseRecorder;
   readonly started: Promise<ProviderRecording>;
   /** The stop in flight, shared: a retry while a stop that ran out of budget is still running waits for it instead of stopping twice. */
@@ -324,7 +346,6 @@ interface LeaseRecorder {
   readonly lease: DeviceLease;
   readonly runId: string;
   readonly targetName: string;
-  readonly env: Readonly<Record<string, string | undefined>>;
 }
 
 /**
@@ -391,56 +412,6 @@ const MOBILE_OPTION_KEYS: readonly string[] = Object.keys({
 /** Every `snapshot` value, kept equal to `MobileOptions['snapshot']` by the compiler. */
 const SNAPSHOT_MODES: readonly string[] = Object.keys({ full: true, interactive: true } satisfies Record<NonNullable<MobileOptions['snapshot']>, true>);
 
-/** Every state a permission takes, kept equal to `PermissionState` by the compiler. */
-const PERMISSION_STATES: readonly string[] = Object.keys({ grant: true, deny: true, reset: true } satisfies Record<PermissionState, true>);
-
-/** The target's `app.permissions` as a launch takes them: `'all'` arrives from the harness as `allPermissions`. */
-function configuredPermissions(app: EngineAppInfo): LaunchPermissions | undefined {
-  return app.allPermissions === true ? 'all' : app.permissions;
-}
-
-/**
- * Refuses a permissions map before any device command: anything but `'all'`
- * or a plain object, a name agent-device
- * does not set, naming the nearest, or a state other than grant, deny, or
- * reset. `INVALID_CONFIG` for a target's `app.permissions`, `INVALID_ARGUMENT`
- * for a test's `device.openApp`. An `undefined` state is skipped, as the preset
- * skips it.
- */
-export function assertPermissions(label: string, permissions: unknown, code: 'INVALID_CONFIG' | 'INVALID_ARGUMENT'): void {
-  if (permissions === 'all') return;
-  // A Map or class instance carries no own keys to check, and the preset would apply none of it.
-  const prototype: unknown = typeof permissions === 'object' && permissions !== null ? Object.getPrototypeOf(permissions) : undefined;
-  if (prototype !== Object.prototype && prototype !== null) {
-    permissionError(code, `${label} must be 'all' or a plain object of permission names to ${PERMISSION_STATES.join(', ')}`);
-  }
-  rejectUnknownKeys(label, permissions as object, DEVICE_PERMISSIONS, code);
-  for (const [name, state] of Object.entries(permissions as Record<string, unknown>)) {
-    if (state !== undefined) assertPermission(label, name, state, code);
-  }
-}
-
-/**
- * Refuses one permission before any device command: a name that is not a
- * string or not one agent-device sets, naming the nearest, or a state other
- * than grant, deny, or reset, `undefined` included. The one owner of the
- * permission messages, for `assertPermissions` and `device.setPermission`.
- */
-function assertPermission(label: string, name: unknown, state: unknown, code: 'INVALID_CONFIG' | 'INVALID_ARGUMENT'): void {
-  if (typeof name !== 'string') {
-    permissionError(code, `${label} permission must be one of ${DEVICE_PERMISSIONS.join(', ')}, got type ${typeof name}`);
-  }
-  if (!(DEVICE_PERMISSIONS as readonly string[]).includes(name)) rejectUnknownKeys(label, { [name]: state }, DEVICE_PERMISSIONS, code);
-  if (!PERMISSION_STATES.includes(state as string)) {
-    permissionError(code, `${label}.${name} must be one of ${PERMISSION_STATES.join(', ')}, got ${typeof state === 'string' ? `"${state}"` : String(state)}`);
-  }
-}
-
-/** Throws a permission refusal as the error class its code belongs to. */
-function permissionError(code: 'INVALID_CONFIG' | 'INVALID_ARGUMENT', message: string): never {
-  throw code === 'INVALID_CONFIG' ? new ConfigurationError(code, message) : new TestError(code, message);
-}
-
 /** Resolves the `transition` option: the default budget or a custom one. */
 function transitionMs(transition: MobileOptions['transition']): number {
   const budget = transition ?? DEFAULT_TRANSITION_MS;
@@ -451,7 +422,7 @@ function transitionMs(transition: MobileOptions['transition']): number {
 }
 
 /** The stabilization wait a gesture carries: none for a test's own step, agent-device's default for the agent. */
-function gestureStabilization(operation: OperationContext): GestureStabilizationOptions {
+function gestureStabilization(operation: EngineCall): GestureStabilizationOptions {
   return operation.origin === 'test' ? { postGestureStabilization: false } : {};
 }
 
@@ -494,12 +465,12 @@ function hideTouches(videoTouches: MobileOptions['videoTouches']): boolean {
   return videoTouches !== true;
 }
 
-/** Calls one of the harness's trace hooks; a hook that throws never fails the device's work. */
+/** Calls the harness's event hook; a hook that throws never fails the device's work. */
 function tellHarness(call: () => void): void {
   try {
     call();
   } catch {
-    // The trace is a reader of the attempt, never a reason it fails.
+    // The trace is a reader of the test, never a reason it fails.
   }
 }
 
@@ -510,14 +481,45 @@ export interface BoundDevice {
   readonly deviceName: string;
 }
 
+/** The settings `mobile()` resolves from its options once, at config load: every surface of the engine shares them. */
+export interface SurfaceSettings {
+  /** The settle wait every action carries: quiet window from the `settle` option, or nothing when it is `false`. */
+  readonly settleOptions: SettleOptions;
+  /** Budget a control that came with the last action gets to finish arriving; see DEFAULT_TRANSITION_MS. */
+  readonly transitionMs: number;
+  /** Whether snapshots keep interactive nodes only, from the `snapshot` option. */
+  readonly interactiveSnapshots: boolean;
+  /** Whether recordings hide the touch overlay, from the `videoTouches` option. */
+  readonly hideTouches: boolean;
+}
+
+/** Checks `mobile()`'s options and resolves the settings its surfaces share; `INVALID_CONFIG` for a bad one. */
+export function surfaceSettings(options: MobileOptions): SurfaceSettings {
+  rejectUnknownKeys('mobile()', options, MOBILE_OPTION_KEYS);
+  return {
+    settleOptions: settleOptions(options.settle),
+    transitionMs: transitionMs(options.transition),
+    interactiveSnapshots: interactiveSnapshots(options.snapshot),
+    hideTouches: hideTouches(options.videoTouches),
+  };
+}
+
+/** What a surface starts on: the device and the session it drives. */
+export interface SurfaceStart {
+  readonly app: MobileApp;
+  readonly projectRoot: string;
+  /** The device and session, from `prepare` or from the pool's `acquire`. */
+  readonly worker: MobileWorkerData;
+  readonly signal: AbortSignal;
+}
+
 export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform> {
   private client: AgentDeviceClient | undefined;
-  private attempt: Attempt | undefined;
-  /** Retained across attempt cleanup until a stop or native session reset is confirmed. */
+  /** The handle open on this surface; undefined between handles. */
+  private handle: OpenHandle | undefined;
+  /** Retained across handle cleanup until a stop or native session reset is confirmed. */
   private recording: Recording | undefined;
-  /** The attempt's `EngineAttemptContext.screen`, which locate captures feed; undefined between attempts. */
-  private screenSink: ((snapshot: EngineSnapshot) => void) | undefined;
-  /** The device this worker drives, the pool's binding for its slot; undefined leaves the choice to agent-device. */
+  /** The device this surface drives, the pool's binding for it; undefined leaves the choice to agent-device. */
   private device: SlotBinding | undefined;
   private generation = new Map<string, NodeBinding>();
   private readonly located = new Map<string, NodeBinding>();
@@ -525,21 +527,23 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   private appIdentity: string | undefined;
   /** True from a launch until a snapshot succeeds: an app iOS reports not running in between is still starting, not gone. */
   private launching = false;
-  /** The app the build `appPath` installed, once `init` has, itself or through a lease. */
+  /** The app the build `appPath` installed, once `start` has, itself or through a lease. */
   private installedApp: string | undefined;
-  /** The target's app, as `init` received it. */
-  private app: EngineAppInfo = {};
-  /** Where relative build paths resolve; the run's project root once init has told us. */
+  /** The target's app, as `start` received it. */
+  private app: MobileApp = {};
+  /** Where relative build paths resolve; the run's project root once `start` has told us. */
   private projectRoot = process.cwd();
-  /** The session and device this worker drives, for the error messages whose recovery is per device; set in init. */
+  /** The session and device this surface drives, for the error messages whose recovery is per device; set in `start`. */
   private where: string | undefined;
-  /** The agent-device session this worker drives and the device `init` booted under it. */
+  /** The agent-device session this surface drives and the device `start` booted under it. */
   private bound: BoundDevice | undefined;
-  /** How this worker's device records through its provider: set in init when the pool's provider records and the slot rides one of its leases. */
+  /** The session `start` was handed and the device keys it drives: the binding's, then the id its boot reported. */
+  private driving: { readonly session: string; readonly devices: string[] } | undefined;
+  /** How this surface's device records through its provider: set in `start` when the pool's provider records and the device rides one of its leases. */
   private leaseRecorder: LeaseRecorder | undefined;
   /**
    * The device locale to put back when the attempt ends, from the first
-   * `device.setLocale` that changed it: what agent-device reported the
+   * `context.setLocale` that changed it: what agent-device reported the
    * device held before, `null` for none. Kept until a restore succeeds, so
    * a failed one is tried again before the next attempt starts.
    */
@@ -553,8 +557,6 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    */
   private readonly inflight = new Set<Promise<unknown>>();
 
-  /** The target's devices, one per worker slot; `init` takes this worker's from it. */
-  readonly pool: DevicePool;
   /** The settle wait every action carries: quiet window from the `settle` option, or nothing when it is `false`. */
   readonly settleOptions: SettleOptions;
   /** When this surface last acted on the device (an input or an app launch); the screen may be in transition for a while after. */
@@ -584,23 +586,19 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   constructor(
     readonly options: MobileOptions<Platform>,
     private readonly createClient: ClientFactory,
+    /** The target's devices; the worker's surface records through its provider. */
+    readonly pool: DevicePool,
+    settings: SurfaceSettings = surfaceSettings(options),
   ) {
-    rejectUnknownKeys('mobile()', options, MOBILE_OPTION_KEYS);
-    this.pool = new DevicePool(options, createClient);
-    this.settleOptions = settleOptions(options.settle);
-    this.transitionMs = transitionMs(options.transition);
-    this.interactiveSnapshots = interactiveSnapshots(options.snapshot);
-    this.hideTouches = hideTouches(options.videoTouches);
+    this.settleOptions = settings.settleOptions;
+    this.transitionMs = settings.transitionMs;
+    this.interactiveSnapshots = settings.interactiveSnapshots;
+    this.hideTouches = settings.hideTouches;
   }
 
   /** Whether the target pins an app for `app.open()`, `app.restart()`, and `app.clearState()` to launch. */
   private get managesApp(): boolean {
     return this.app.bundleId !== undefined || this.app.appPath !== undefined;
-  }
-
-  /** The checks of `e2e doctor`, under the session a run's first slot uses; see `mobileDoctor`. */
-  doctor(info: EngineDoctorInfo): Promise<readonly EngineDoctorCheck[]> {
-    return mobileDoctor(this.options, this.createClient, this.pool.session(info, 0), info);
   }
 
   /** The app `app.open()` launches: the target's `bundleId`, else the app its build `appPath` installed. */
@@ -613,27 +611,32 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return this.app.appPath;
   }
 
-  /** Whether an attempt is running on this surface right now. */
-  get attemptRunning(): boolean {
-    return this.attempt !== undefined;
+  /** The link base the target's `app.linkBase` names, which a path `navigate` opens joins. */
+  get linkBase(): string | undefined {
+    return this.app.linkBase;
   }
 
-  /** The agent-device session and the device it runs on; INVALID_STATE before init or after dispose. */
+  /** The agent-device session and the device it runs on; INVALID_STATE before `start` or after dispose. */
   get boundDevice(): BoundDevice {
-    if (this.bound === undefined) throw invalidState('the agent-device engine is not initialized');
+    if (this.bound === undefined) throw invalidState('the agent-device engine is not started');
     return this.bound;
   }
 
-  /** The live client; INVALID_STATE before init or after dispose. */
+  /** The session and devices this surface drives from the moment `start` began, until dispose; `undefined` otherwise. */
+  get drives(): { readonly session: string; readonly devices: readonly string[] } | undefined {
+    return this.driving;
+  }
+
+  /** The live client; INVALID_STATE before `start` or after dispose. */
   requireClient(): AgentDeviceClient {
-    if (this.client === undefined) throw invalidState('the agent-device engine is not initialized');
+    if (this.client === undefined) throw invalidState('the agent-device engine is not started');
     return this.client;
   }
 
   /**
    * Runs one agent-device command under an operation budget and translates
-   * its failure. Contributed-fixture methods route through here too, so the
-   * device fixture never carries its own error mapping.
+   * its failure. The device members on `context` route through here too, so the
+   * device never carries its own error mapping.
    */
   async command<T>(label: string, run: (client: AgentDeviceClient) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const client = this.requireClient();
@@ -641,11 +644,11 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /**
-   * Runs a fixture command that changes the screen (a back, the home screen,
+   * Runs a device command that changes the screen (a back, the home screen,
    * a dismissed alert or keyboard, a rotation) and records it as an action,
    * so a control that arrives with the change waits out the transition
    * budget before a test acts on it, as it does after a tap. Without this a
-   * `device.back()` followed by a tap lands where the returning screen has
+   * `context.back()` followed by a tap lands where the returning screen has
    * not yet arrived.
    */
   async screenCommand<T>(label: string, run: (client: AgentDeviceClient) => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -656,7 +659,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /** The budget and cancellation signal shared by one operation's inputs. */
-  inputBudget(label: string, operation: Pick<OperationContext, 'timeoutMs' | 'signal'>): InputBudget {
+  inputBudget(label: string, operation: Pick<EngineCall, 'timeoutMs' | 'signal'>): InputBudget {
     return new InputBudget(label, operation.timeoutMs, (pending) => this.track(pending), operation.signal);
   }
 
@@ -672,7 +675,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
 
   /**
    * Waits for every abandoned command to settle, within the caller's
-   * budget. A command that never settles fails the attempt launch instead of
+   * budget. A command that never settles fails the launch instead of
    * racing it: the launch timeout is the honest bound on a stuck device.
    */
   private async settleInflight(signal: AbortSignal): Promise<void> {
@@ -692,76 +695,95 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return deviceSelection(this.options.platform, this.device);
   }
 
-  async init(info: EngineInitInfo): Promise<void> {
-    this.projectRoot = info.projectRoot;
-    this.app = info.app;
-    const binding = this.pool.binding(info, info.workerSlot, info.env);
+  /**
+   * Binds the surface to its device and session and boots the device: the
+   * worker's own, which `prepare` warmed, or another the pool acquired.
+   * Nothing is installed here: a device provider that installed the build
+   * from `appPath` says so on the binding, and otherwise the suite installs
+   * it where it wants to, with `context.installApp()`.
+   */
+  async start({ app, projectRoot, worker, signal }: SurfaceStart): Promise<void> {
+    this.projectRoot = projectRoot;
+    this.app = app;
+    const { binding, session } = worker;
+    const key = deviceKey(binding);
+    this.driving = { session, devices: key === undefined ? [] : [key] };
     this.device = binding;
-    const session = this.pool.slotSession(info, info.workerSlot, binding);
     const label = deviceLabel(binding);
     this.where = `session ${session}${label === undefined ? '' : ` on ${label}`}`;
     this.client ??= this.createClient(session, binding);
     const provider = this.pool.recorder;
     const lease = travelledLease(binding);
-    this.leaseRecorder =
-      provider === undefined || lease === undefined
-        ? undefined
-        : { provider, lease, runId: info.runId, targetName: info.targetName, env: info.env };
-    const booted = await this.command('boot', (client) => client.devices.boot(bootRequest(this.selection())), info.signal);
+    this.leaseRecorder = provider === undefined || lease === undefined ? undefined : { provider, lease, runId: worker.runId, targetName: worker.targetName };
+    let boot: Promise<unknown> | undefined;
+    let booted: Awaited<ReturnType<AgentDeviceClient['devices']['boot']>>;
+    try {
+      booted = await this.command('boot', (client) => (boot = client.devices.boot(bootRequest(this.selection()))), signal);
+    } catch (cause) {
+      // A boot cancelled before it settled can claim the device for the session as it lands or fails late, under this
+      // live process, which no later run reclaims and the dispose that follows has already closed: it is closed again then.
+      const client = this.client;
+      if (signal.aborted && boot !== undefined && client !== undefined) {
+        const close = (): Promise<unknown> => client.sessions.close().catch(() => undefined);
+        void boot.then(close, close);
+      }
+      throw cause;
+    }
     this.bound = { session, deviceId: booted.id, deviceName: booted.device };
-    // Nothing is installed here: a device provider that installed the build
-    // from `appPath` says so on the binding, and otherwise the suite installs
-    // it where it wants to, with `device.installApp()`.
-    this.installedApp = binding?.installedApp;
+    if (typeof booted.id === 'string' && booted.id !== '') this.driving.devices.push(booted.id);
+    this.installedApp = binding.installedApp;
   }
 
-  async startAttempt(context: EngineAttemptContext): Promise<void> {
-    if (this.attempt !== undefined) {
-      throw invalidState('an attempt is already running on this agent-device engine');
-    }
-    await this.settleInflight(context.signal);
-    // A restore the last attempt's end could not make is made before this
-    // attempt runs: a failure here fails the launch, not a test that never
+  /**
+   * Opens a handle on the surface. Nothing is launched here: the app is
+   * where the last handle, or the run's `prepare`, left it, and a test that
+   * wants it fresh calls `app.open()`, which is `restart` below. The bindings
+   * are forgotten, the screen is not, so a control still in place is acted
+   * on at once. A recording a closed handle could not stop is reset first,
+   * so the device never records into this one.
+   */
+  async open(options: EngineOpenOptions): Promise<void> {
+    if (this.handle !== undefined) throw invalidState('a handle is already open on this agent-device session');
+    await this.settleInflight(options.signal);
+    // A restore the last handle's close could not make is made before this
+    // handle opens: a failure here fails the launch, not a test that never
     // asked for another locale.
-    await this.restoreLocale(context.signal);
+    await this.restoreLocale(options.signal);
     const recording = this.recording;
     if (recording?.kind === 'screen') {
-      await this.command('reset video recording', (client) => client.sessions.close(), context.signal);
+      await this.command('reset video recording', (client) => client.sessions.close(), options.signal);
       if (this.recording === recording) this.recording = undefined;
       this.screenReplaced();
     } else if (recording?.kind === 'lease') {
-      await this.stopLeaseRecording(recording, context.signal);
+      await this.stopLeaseRecording(recording, options.signal);
     }
-    // Nothing is launched here: the app is where the last test, or the
-    // worker's `prepare`, left it, and a test that wants it fresh calls
-    // `app.open()`, which is `restart` below. The bindings are forgotten, the
-    // screen is not, so a control still in place is acted on at once.
-    this.attempt = { attemptId: context.attemptId, artifactsDir: context.artifactsDir, screenshots: 0 };
+    this.handle = { attemptId: randomUUID(), traced: options.traced === true, onEvent: options.onEvent, videoDir: undefined, recordings: [] };
     this.generation = new Map();
     this.located.clear();
-    this.screenSink = context.screen;
-    const device = deviceLabel(this.device);
-    tellHarness(() => context.environment({ platform: this.options.platform, ...(device === undefined ? {} : { device }) }));
   }
 
-  async endAttempt(context: EngineCleanupContext): Promise<void> {
+  /**
+   * Closes the open handle. The harness stops the video before it disposes
+   * the handle; a recording still marked here belongs to a handle cut short,
+   * or to a stop that failed, and the device must not keep recording into
+   * the next one. A start that outlived its budget may still be landing: it
+   * settles first, so the stop cannot overtake it.
+   */
+  async close(signal: AbortSignal): Promise<void> {
     const dangling = this.recording;
-    this.attempt = undefined;
-    this.screenSink = undefined;
+    const videoDir = this.handle?.videoDir;
+    const recordings = this.handle?.recordings ?? [];
+    this.handle = undefined;
     this.generation = new Map();
     this.located.clear();
-    // The harness stops the video before it ends the attempt; a recording still
-    // marked here belongs to an attempt cut short, or to a stop that failed,
-    // and the device must not keep recording into the next one. A start that
-    // outlived its budget may still be landing: it settles first, so the stop
-    // cannot overtake it.
     if (dangling?.kind === 'lease') {
-      await this.stopLeaseRecording(dangling, context.signal).catch(() => undefined);
+      await this.stopLeaseRecording(dangling, signal).catch(() => undefined);
     } else if (dangling !== undefined) {
-      await this.settleInflight(context.signal).catch(() => undefined);
-      await this.stopScreenRecording(dangling, context.signal).catch(() => undefined);
+      await this.settleInflight(signal).catch(() => undefined);
+      await this.stopScreenRecording(dangling, signal).catch(() => undefined);
     }
-    await this.restoreLocale(context.signal);
+    await untilAborted(discardVideos(videoDir, recordings), signal);
+    await this.restoreLocale(signal);
   }
 
   /**
@@ -774,7 +796,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   async setLocale(locale: unknown, signal: AbortSignal): Promise<void> {
     const tag = requireLocale(locale);
     await this.screenCommand(
-      'device.setLocale',
+      'context.setLocale',
       (client) => {
         const change = client.settings.update({ ...this.selection(), setting: 'locale', state: tag }).then((result) => {
           this.localeToRestore ??= { locale: previousLocale(result) };
@@ -792,7 +814,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /**
-   * Puts back the locale the device held before the first `device.setLocale`
+   * Puts back the locale the device held before the first `context.setLocale`
    * since the last restore; `reset` when agent-device reported none. A
    * change still pending settles first, so it cannot land after the
    * restore, and its locale is the one kept.
@@ -811,31 +833,47 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     if (this.localeToRestore === restore) this.localeToRestore = undefined;
   }
 
+  /** What the trace page shows about the device a handle drives. */
+  info(): Readonly<Record<string, string>> {
+    const device = this.bound?.deviceName ?? deviceLabel(this.device);
+    return { platform: this.options.platform, ...(device === undefined ? {} : { device }) };
+  }
+
   // --- video ---
 
+  /** The open handle; INVALID_STATE outside one. */
+  private openHandle(what: string): OpenHandle {
+    if (this.handle === undefined) throw invalidState(`${what} outside an open handle`);
+    return this.handle;
+  }
+
+  /** The directory the open handle's recordings go into, made on the first one. */
+  private videoDir(handle: OpenHandle): string {
+    handle.videoDir ??= mkdtempSync(path.join(tmpdir(), 'e2e-agent-device-video-'));
+    return handle.videoDir;
+  }
+
   /**
-   * Asks the device to record its screen into the attempt directory. The
-   * recording is the plain screen unless `videoTouches` is `true`: agent-device
-   * draws its touch indicator while the recording stops, a pass that counts
-   * against the attempt's cleanup budget and is wasted on a video the run
+   * Asks the device to record its screen into a file of the handle's own.
+   * The recording is the plain screen unless `videoTouches` is `true`:
+   * agent-device draws its touch indicator while the recording stops, a pass
+   * that counts against the cleanup budget and is wasted on a video the run
    * then discards. A device provider that records its devices records the
-   * attempt instead, when the slot rides one of its leases.
+   * handle instead, when the device rides one of its leases.
    */
-  async startVideo(operation: OperationContext): Promise<void> {
-    const attempt = this.attempt;
-    if (attempt === undefined) throw invalidState('startVideo outside an attempt');
+  async startVideo(operation: EngineCall): Promise<void> {
+    const handle = this.openHandle('startVideo');
     if (this.recording !== undefined) throw invalidState('a video is already recording');
     if (this.leaseRecorder !== undefined) {
-      await this.startLeaseRecording(attempt, this.leaseRecorder, operation.signal);
+      await this.startLeaseRecording(handle, this.leaseRecorder, operation.signal);
       return;
     }
-    const relative = path.join('video', 'video.mp4');
-    const absolute = path.join(attempt.artifactsDir, relative);
-    mkdirSync(path.dirname(absolute), { recursive: true });
+    const absolute = path.join(this.videoDir(handle), `video-${randomUUID().slice(0, 8)}.mp4`);
     // Marked before the device is asked: a start that outlives its budget
-    // still records, and `endAttempt` must be able to stop it.
-    const recording: ScreenRecording = { kind: 'screen', relative, absolute, startedAt: new Date().toISOString() };
+    // still records, and `close` must be able to stop it.
+    const recording: ScreenRecording = { kind: 'screen', absolute, startedAt: new Date().toISOString() };
     this.recording = recording;
+    handle.recordings.push(recording);
     await this.command(
       'start video recording',
       // The whole screen: an app scope refuses to start while no app is open, before `app.open()` and after `closeApp()`.
@@ -854,22 +892,22 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     recording.startedAt = new Date().toISOString();
   }
 
-  /** Stops the recording and returns its one segment, or none when the device wrote nothing. */
-  async stopVideo(operation: OperationContext): Promise<readonly VideoSegment[]> {
-    const attempt = this.attempt;
-    if (attempt === undefined) throw invalidState('stopVideo outside an attempt');
+  /**
+   * Stops the recording and returns its one segment, or none when the device
+   * wrote nothing. The file stays in the handle's video directory until the
+   * handle closes, so core streams it out first.
+   */
+  async stopVideo(operation: EngineCall): Promise<readonly VideoSegment[]> {
+    this.openHandle('stopVideo');
     const video = this.recording;
     if (video === undefined) return [];
-    if (video.kind === 'lease') {
-      return [await this.stopLeaseRecording(video, operation.signal)];
-    }
-    const result = await this.stopScreenRecording(video, operation.signal);
+    if (video.kind === 'lease') return [await this.stopLeaseRecording(video, operation.signal)];
+    await this.stopScreenRecording(video, operation.signal);
     // The device may finalize the file under a path of its own choosing; the
-    // artifact must live where the attempt directory expects it.
-    const written = typeof result.outPath === 'string' ? result.outPath : video.absolute;
-    if (written !== video.absolute && existsSync(written)) renameSync(written, video.absolute);
+    // segment reads the file the recording was started for.
+    if (video.written !== undefined && video.written !== video.absolute && existsSync(video.written)) renameSync(video.written, video.absolute);
     if (!existsSync(video.absolute)) return [];
-    return [{ path: video.relative, startedAt: video.startedAt }];
+    return [{ data: await openAsBlob(video.absolute, { type: 'video/mp4' }), startedAt: video.startedAt }];
   }
 
   /**
@@ -882,6 +920,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return raceAbort(() => {
       // Cleanup must wait for this bookkeeping as well as the SDK request.
       video.stopping ??= this.track(this.command('stop video recording', (client) => client.recording.record({ ...this.selection(), action: 'stop' })).then((result) => {
+        video.written = typeof result.outPath === 'string' ? result.outPath : video.absolute;
         if (this.recording === video) this.recording = undefined;
         if (result.recordOnlySession === true) this.screenReplaced();
         return result;
@@ -897,20 +936,22 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * Starts the device provider's recording of the leased device. Marked
    * the moment `record` is called, before it settles, as the screen
    * recording is before its start command: a start that outlives its budget
-   * may still come up, and `endAttempt` then stops it.
+   * may still come up, and `close` then stops it.
    */
-  private async startLeaseRecording(attempt: Attempt, recorder: LeaseRecorder, signal: AbortSignal): Promise<void> {
-    const { provider, lease, runId, targetName, env } = recorder;
-    const started = recordLease(provider, lease, { runId, targetName, attemptId: attempt.attemptId, env, signal });
-    const video: LeaseRecording = { kind: 'lease', recorder, started, artifactsDir: attempt.artifactsDir };
+  private async startLeaseRecording(handle: OpenHandle, recorder: LeaseRecorder, signal: AbortSignal): Promise<void> {
+    const { provider, lease, runId, targetName } = recorder;
+    const started = recordLease(provider, lease, { runId, targetName, attemptId: handle.attemptId, env: process.env, signal });
+    // A directory of its own, removed with the handle: a later recording's file must not overwrite the one an earlier segment's Blob reads.
+    const video: LeaseRecording = { kind: 'lease', recorder, started, dir: path.join(this.videoDir(handle), randomUUID().slice(0, 8)) };
     this.recording = video;
+    handle.recordings.push(video);
     void started.catch(() => {
       if (this.recording === video) this.recording = undefined;
     });
     await raceAbort(started, signal, 'start video recording');
   }
 
-  /** Ends the provider's recording as the attempt's one segment, a file in its `video` directory or a link. */
+  /** Ends the provider's recording as the handle's one segment, a file read from the handle's video directory or a link. */
   private async stopLeaseRecording(video: LeaseRecording, signal: AbortSignal): Promise<VideoSegment> {
     const { provider, lease } = video.recorder;
     video.stopping ??= (async () => {
@@ -922,58 +963,59 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
           if (this.recording === video) this.recording = undefined;
           return result;
         },
-      }, { artifactsDir: video.artifactsDir, provider: `device provider "${provider.name}"`, leaseId: lease.id, signal });
+      }, { dir: video.dir, provider: `device provider "${provider.name}"`, leaseId: lease.id, signal });
     })().finally(() => {
       video.stopping = undefined;
     });
     return raceAbort(video.stopping, signal, 'stop video recording');
   }
 
-  async dispose(context: EngineCleanupContext & { readonly reuseSignal?: AbortSignal }): Promise<void> {
+  /**
+   * Ends the surface: closes its session, and removes the video directory of
+   * a handle still open on it. A leased device's session stays open when the worker is recycled for a
+   * replacement (a live `reuseSignal`) and no screen recording needs the
+   * session reset, so the replacement resumes it; the run's end closes it.
+   * A permission revoked before the dispose settles (a forced interrupt, the
+   * parent gone) closes the kept session after all.
+   */
+  async dispose({ signal, timeoutMs, reuseSignal }: EngineDisposeOptions): Promise<void> {
     // The last chance to put back a locale a failed restore left set: the
-    // next worker on this slot would start in it. Half the budget, so the
+    // next worker on this device would start in it. Half the budget, so the
     // session still gets time to close. A replacement worker cannot take the
     // restore over, so a failure keeps no session for one and is the
     // worker's run error once the session is closed.
     let restoreFailure: { readonly cause: unknown } | undefined;
     if (this.localeToRestore !== undefined || this.localeChanges.size > 0) {
-      const half = AbortSignal.any([context.signal, AbortSignal.timeout(Math.max(0, Math.floor(context.timeoutMs / 2)))]);
+      const half = timeoutMs === undefined ? signal : AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, Math.floor(timeoutMs / 2)))]);
       await this.restoreLocale(half).catch((cause: unknown) => {
         restoreFailure = { cause };
       });
     }
     const client = this.client;
     const recording = this.recording;
+    const handle = this.handle;
+    const keepSession = restoreFailure === undefined && reuseSignal !== undefined && !reuseSignal.aborted && this.device?.leaseId !== undefined && recording?.kind !== 'screen';
     this.client = undefined;
     this.bound = undefined;
-    this.attempt = undefined;
-    this.screenSink = undefined;
+    this.driving = undefined;
+    this.handle = undefined;
     this.generation = new Map();
     this.located.clear();
     this.appIdentity = undefined;
     this.installedApp = undefined;
     this.knownViewport = undefined;
-    // A restore that failed above is thrown below; the next init may bind another device.
+    // A restore that failed above is thrown below; the next start may bind another device.
     this.localeToRestore = undefined;
-    let closing: Promise<void> | undefined;
-    const close = (): void => {
-      if (client === undefined) return;
-      closing ??= client.sessions.close().then(() => {
+    const stopping = recording?.kind === 'lease' ? this.stopLeaseRecording(recording, signal).catch(() => undefined) : undefined;
+    const closing = client === undefined || keepSession
+      ? undefined
+      : client.sessions.close().then(() => {
         if (recording?.kind === 'screen' && this.recording === recording) this.recording = undefined;
       }).catch(() => undefined);
-    };
-    const reuse = context.reuseSignal;
-    reuse?.addEventListener('abort', close, { once: true });
-    const canKeepSession = restoreFailure === undefined && this.device?.leaseId !== undefined && recording?.kind !== 'screen' && reuse !== undefined && !reuse.aborted;
-    if (!canKeepSession) close();
-    try {
-      const stopping = recording?.kind === 'lease' ? this.stopLeaseRecording(recording, context.signal).catch(() => undefined) : undefined;
-      await withinCleanupBudget((async () => {
-        await stopping;
-        await closing;
-      })(), context);
-    } finally {
-      reuse?.removeEventListener('abort', close);
+    const videos = discardVideos(handle?.videoDir, handle?.recordings ?? []);
+    await untilAborted(Promise.all([stopping, closing, videos]), signal);
+    if (keepSession && client !== undefined && revoked(reuseSignal)) {
+      await untilAborted(client.sessions.close().catch(() => undefined), signal);
     }
     if (restoreFailure !== undefined) throw restoreFailure.cause;
   }
@@ -986,20 +1028,20 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    */
   async openApp(app: string, options: OpenAppOptions, signal: AbortSignal): Promise<void> {
     assertAppId(app);
-    if (options.permissions !== undefined) assertPermissions('device.openApp({ permissions })', options.permissions, 'INVALID_ARGUMENT');
+    if (options.permissions !== undefined) assertPermissions('context.openApp({ permissions })', options.permissions, 'INVALID_ARGUMENT');
     const relaunch = options.relaunch === true;
     // The engine's own launch options belong to a fresh launch of the pinned
     // app. A foreground-only open of a running app takes no arguments, and a
     // permission change there would terminate the app it means to keep.
     const configured = relaunch && app === this.pinnedApp;
-    const launchArguments = launchArgumentsForOpen(this.options.platform, options.launchArguments) ?? (configured ? (this.app.launchArgumentValues ?? this.app.launchArguments) : undefined);
-    const permissions = options.permissions ?? (configured ? configuredPermissions(this.app) : undefined);
+    const launchArguments = launchArgumentsForOpen(this.options.platform, options.launchArguments) ?? (configured ? this.app.launchArguments : undefined);
+    const permissions = options.permissions ?? (configured ? this.app.permissions : undefined);
     if (permissions !== undefined) await this.presetPermissions(app, permissions, signal);
-    await this.open(app, relaunch, launchArguments, signal);
+    await this.launchApp(app, relaunch, launchArguments, signal);
   }
 
   /** One `open` of an app, remembered as the session's app and as the screen's replacement. */
-  private async open(app: string, relaunch: boolean, launchArguments: ResolvedLaunchArguments | undefined, signal: AbortSignal): Promise<void> {
+  private async launchApp(app: string, relaunch: boolean, launchArguments: ResolvedLaunchArguments | undefined, signal: AbortSignal): Promise<void> {
     const launchArgs = launchArgumentList(this.options.platform, launchArguments);
     const result = await this.command(
       `open ${app}`,
@@ -1034,12 +1076,12 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /**
-   * One permission change for `device.setPermission`: on the pinned app, else
+   * One permission change for `context.setPermission`: on the pinned app, else
    * on the app agent-device's session is on. The name and state are checked
    * before any device command, a missing state refused rather than skipped.
    */
   async setPermission(permission: DevicePermission, state: PermissionState, signal: AbortSignal): Promise<void> {
-    assertPermission('device.setPermission', permission, state, 'INVALID_ARGUMENT');
+    assertPermission('context.setPermission', permission, state, 'INVALID_ARGUMENT');
     await this.permission(permission, state, this.pinnedApp, signal);
   }
 
@@ -1074,7 +1116,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       );
     }
     const result = await this.command(
-      'device.openLink',
+      'context.openLink',
       (client) => {
         const open = () => client.apps.open({
           ...this.selection(),
@@ -1121,7 +1163,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    */
   async closeApp(signal: AbortSignal): Promise<void> {
     const app = this.appIdentity ?? this.pinnedApp;
-    await this.command('device.closeApp', (client) => client.apps.close({ ...this.selection(), ...(app === undefined ? {} : { app }) }), signal);
+    await this.command('context.closeApp', (client) => client.apps.close({ ...this.selection(), ...(app === undefined ? {} : { app }) }), signal);
     this.screenReplaced();
   }
 
@@ -1140,7 +1182,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     // path to the leased daemon. Relative paths belong to the project root.
     const daemonCanResolve = this.device?.daemon !== undefined && path.isAbsolute(build);
     if (appPath !== undefined && (appPath.trim() === '' || (!daemonCanResolve && !existsSync(resolved)))) {
-      throw new TestError('INVALID_ARGUMENT', `device.installApp(${JSON.stringify(appPath)}): no build at ${resolved}; the path resolves against the project root`);
+      throw new TestError('INVALID_ARGUMENT', `context.installApp(${JSON.stringify(appPath)}): no build at ${resolved}; the path resolves against the project root`);
     }
     const selection = this.selection();
     const engineBuild = appPath === undefined || (this.app.appPath !== undefined && resolved === path.resolve(this.projectRoot, this.app.appPath));
@@ -1248,7 +1290,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * anything is open is an empty screen rather than a fault: the model's next
    * move is the open tool, and failing the step would take that move away.
    */
-  private async snapshotOrEmpty(operation: OperationContext, interactiveOnly: boolean, budget: InputBudget): Promise<RawSnapshot> {
+  private async snapshotOrEmpty(operation: EngineCall, interactiveOnly: boolean, budget: InputBudget): Promise<RawSnapshot> {
     try {
       return await this.snapshot(operation.signal, interactiveOnly, budget);
     } catch (cause) {
@@ -1267,7 +1309,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * an unreadable one never outlasts it, and the wait that ends on an
    * unreadable screen says so.
    */
-  private async locateSnapshot(operation: OperationContext, budget: InputBudget): Promise<RawSnapshot | undefined> {
+  private async locateSnapshot(operation: EngineCall, budget: InputBudget): Promise<RawSnapshot | undefined> {
     const startedMs = Date.now();
     try {
       return await this.snapshotOrEmpty(operation, false, budget);
@@ -1349,14 +1391,15 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /** Reads the screen size in the coordinate space of screen taps. */
-  async viewport(operation: OperationContext, budget: InputBudget): Promise<ViewportSize> {
+  async viewport(operation: EngineCall, budget: InputBudget): Promise<ViewportSize> {
     const raw = await this.snapshotOrEmpty(operation, this.interactiveSnapshots, budget);
     const projected = this.project(raw);
     const { width, height } = await this.viewportFor(projected.viewport, operation.signal, budget);
     return { width, height };
   }
 
-  async observe(operation: OperationContext, options: EngineObserveOptions | undefined, budget: InputBudget): Promise<EngineSnapshot> {
+  async observe(operation: EngineCall, options: EngineObserveOptions | undefined, budget: InputBudget): Promise<EngineSnapshot> {
+    if (options?.pixels === true && options.fullPage === true) throw unsupported('a device observation captures the screen; there is no page beyond it to capture');
     const raw = await this.snapshotOrEmpty(operation, this.interactiveSnapshots, budget);
     const projected = this.project(raw);
     this.generation = new Map(projected.index.map((entry) => [entry.id, this.bind(entry, projected)]));
@@ -1376,7 +1419,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /** Retains only action bindings for matches, independently of the observation generation. */
-  async locate(expression: LocatorExpression, operation: OperationContext, budget: InputBudget): Promise<readonly SemanticNode[]> {
+  async locate(expression: LocatorExpression, operation: EngineCall, budget: InputBudget): Promise<readonly SemanticNode[]> {
     const raw = await this.locateSnapshot(operation, budget);
     if (raw === undefined) return [];
     const projected = this.project(raw);
@@ -1391,23 +1434,24 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /**
-   * Hands the harness the capture a locate matched against, for the trace:
-   * the screen the step acted on, at no cost of another snapshot. A screen
-   * whose viewport is not known yet is skipped rather than probed.
+   * Hands a traced handle the capture a locate matched against, as a
+   * `snapshot` event: the screen the step acted on, at no cost of another
+   * snapshot. A screen whose viewport is not known yet is skipped rather
+   * than probed.
    */
   private traceScreen(raw: RawSnapshot, projected: ProjectedSnapshot): void {
-    const sink = this.screenSink;
+    const handle = this.handle;
     const viewport = this.knownViewport;
-    if (sink === undefined || viewport === undefined) return;
+    const onEvent = handle?.onEvent;
+    if (handle?.traced !== true || onEvent === undefined || viewport === undefined) return;
     const location = screenLocation(raw.appBundleId ?? raw.appName ?? this.appIdentity, screenTitle(projected));
-    tellHarness(() =>
-      sink({
-        root: screenRoot(projected.roots, viewport),
-        viewport,
-        ...(isTruncated(raw) ? { truncated: true } : {}),
-        ...(location === undefined ? {} : { location }),
-      }),
-    );
+    const snapshot: EngineSnapshot = {
+      root: screenRoot(projected.roots, viewport),
+      viewport,
+      ...(isTruncated(raw) ? { truncated: true } : {}),
+      ...(location === undefined ? {} : { location }),
+    };
+    tellHarness(() => onEvent({ type: 'snapshot', snapshot }));
   }
 
   /**
@@ -1422,7 +1466,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * A rect whose window could not be placed on the screen is refused rather
    * than guessed at.
    */
-  async viewportIntersection(ref: NodeRef, operation: OperationContext, budget: InputBudget): Promise<ViewportIntersection> {
+  async viewportIntersection(ref: NodeRef, operation: EngineCall, budget: InputBudget): Promise<ViewportIntersection> {
     const entry = this.resolveRef(ref);
     const rect = entry.node.rect;
     if (entry.originUnknown) {
@@ -1541,7 +1585,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /** Waits for the transition without exceeding the action's remaining budget. */
-  private async waitOutTransition(operation: OperationContext, budget: InputBudget): Promise<void> {
+  private async waitOutTransition(operation: EngineCall, budget: InputBudget): Promise<void> {
     await raceAbort(async () => {
       const remaining = this.transitionMs - (Date.now() - this.lastActionAt);
       if (remaining <= 0) return;
@@ -1561,7 +1605,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * place need no wait, unless keyboard state changed: a keyboard change can
    * precede the app's relayout.
    */
-  private async waitForTransition(entry: NodeBinding, operation: OperationContext, budget: InputBudget): Promise<boolean> {
+  private async waitForTransition(entry: NodeBinding, operation: EngineCall, budget: InputBudget): Promise<boolean> {
     const since = Date.now() - this.lastActionAt;
     const remaining = this.transitionMs - since;
     if (remaining <= 0) return false;
@@ -1572,7 +1616,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /** Records that a test's gesture skipped the stabilization wait, so the next action on a control checks it stopped moving. */
-  private noteGesture(operation: OperationContext): void {
+  private noteGesture(operation: EngineCall): void {
     if (operation.origin === 'test') this.skippedStabilizationAt = Date.now();
   }
 
@@ -1584,7 +1628,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * checks `relocated` makes on every read, and the poll never outlasts the
    * action's budget.
    */
-  private async steadied(entry: NodeBinding, operation: OperationContext, budget: InputBudget, input: boolean): Promise<NodeBinding> {
+  private async steadied(entry: NodeBinding, operation: EngineCall, budget: InputBudget, input: boolean): Promise<NodeBinding> {
     const deadline = this.skippedStabilizationAt + GESTURE_STEADY_MS;
     if (this.skippedStabilizationAt === 0 || Date.now() >= deadline) return entry;
     let current = entry;
@@ -1604,7 +1648,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /** Refreshes a control after a transition wait, keeping the binding when no wait was needed. */
-  private async settled(entry: NodeBinding, operation: OperationContext, budget: InputBudget): Promise<NodeBinding> {
+  private async settled(entry: NodeBinding, operation: EngineCall, budget: InputBudget): Promise<NodeBinding> {
     if (await this.waitForTransition(entry, operation, budget)) return this.relocated(entry, operation, budget);
     return entry;
   }
@@ -1614,7 +1658,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * is a retryable NODE_STALE, so the locator resolves again; input mutations
    * also refuse a truncated snapshot or changed security facts.
    */
-  private async relocated(entry: NodeBinding, operation: OperationContext, budget: InputBudget, input = false): Promise<NodeBinding> {
+  private async relocated(entry: NodeBinding, operation: EngineCall, budget: InputBudget, input = false): Promise<NodeBinding> {
     const raw = await this.snapshotOrEmpty(operation, false, budget);
     const projected = this.project(raw);
     const found = this.refind(entry, projected.index);
@@ -1641,7 +1685,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     this.lastActionAt = Date.now();
   }
 
-  async perform(ref: NodeRef, action: LocatorAction, operation: OperationContext, input: InputBudget): Promise<void> {
+  async perform(ref: NodeRef, action: LocatorAction, operation: EngineCall, input: InputBudget): Promise<void> {
     // A test's step verifies its outcome with `expect`, so it never waits for
     // the screen to settle afterwards; it only lets a control that came with
     // the last action finish arriving. The agent reads the screen right after
@@ -1805,7 +1849,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * stabilization, which holds the next read until the content rests, so a
    * list still coasting is never read as at its edge.
    */
-  private async scrollToEdge(entry: NodeBinding | undefined, edge: ScrollEdge, operation: OperationContext, input: InputBudget): Promise<void> {
+  private async scrollToEdge(entry: NodeBinding | undefined, edge: ScrollEdge, operation: EngineCall, input: InputBudget): Promise<void> {
     const client = this.requireClient();
     const capture = async (): Promise<{ raw: RawSnapshot; projected: ProjectedScreen }> => {
       const raw = await this.snapshotOrEmpty(operation, false, input);
@@ -1905,7 +1949,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * node's bounds are in, with no element resolved behind it. `settle` waits
    * for the UI to go quiet, as the node taps do.
    */
-  async performAt(point: ViewportPoint, action: PointerAction, operation: OperationContext, input: InputBudget): Promise<void> {
+  async performAt(point: ViewportPoint, action: PointerAction, operation: EngineCall, input: InputBudget): Promise<void> {
     const settle = operation.origin === 'test' ? {} : this.settleOptions;
     const before = this.latestScreen;
     const label = `${action.kind} at point`;
@@ -1923,7 +1967,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * device primitive without a target, so it is refused rather than faked:
    * the model clears a listed field by filling it by id.
    */
-  async typeText(text: string, options: { readonly replace: boolean }, operation: OperationContext, input: InputBudget): Promise<void> {
+  async typeText(text: string, options: { readonly replace: boolean }, operation: EngineCall, input: InputBudget): Promise<void> {
     if (options.replace) {
       throw unsupported('agent-device cannot clear the focused field without a node; type into a listed field by id to replace its value');
     }
@@ -1936,7 +1980,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * One key to the focused field, with the same reach as a node press: see
    * {@link softKey}.
    */
-  async pressFocusedKey(key: string, operation: OperationContext, input: InputBudget): Promise<void> {
+  async pressFocusedKey(key: string, operation: EngineCall, input: InputBudget): Promise<void> {
     const sent = this.softKey(key);
     const before = this.latestScreen;
     await this.command('keyboard.press', (client) => input.send(() => sendSoftKey(client, sent)), operation.signal);
@@ -2074,21 +2118,21 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return true;
   }
 
-  async back(operation: OperationContext, input: InputBudget): Promise<void> {
+  async back(operation: EngineCall, input: InputBudget): Promise<void> {
     const settle = operation.origin === 'test' ? {} : this.settleOptions;
     const before = this.latestScreen;
     await this.command('back', (client) => input.send(() => client.command.back({ ...settle })), operation.signal);
     this.markAction(before);
   }
 
-  async restart(operation: OperationContext): Promise<void> {
+  async restart(operation: EngineCall): Promise<void> {
     const app = this.pinnedApp;
     if (app === undefined) throw unsupported(`launching the app needs the target's \`app.bundleId\`, or ${UNINSTALLED_BUILD}`);
     await this.openApp(app, { relaunch: true }, operation.signal);
   }
 
   /** Clears the pinned app's persisted state and relaunches it: the device equivalent of a fresh context. */
-  async reset(operation: OperationContext): Promise<void> {
+  async reset(operation: EngineCall): Promise<void> {
     const app = this.pinnedApp;
     if (app === undefined) throw unsupported(`app.clearState needs the target's \`app.bundleId\`, or ${UNINSTALLED_BUILD}`);
     await this.command(
@@ -2107,7 +2151,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * without a hinge comes back from agent-device as `UNSUPPORTED_OPERATION`.
    */
   async fold(pose: FoldPose, signal: AbortSignal): Promise<void> {
-    await this.screenCommand('device.fold', (client) => client.command.fold({ ...this.selection(), pose }), signal);
+    await this.screenCommand('context.fold', (client) => client.command.fold({ ...this.selection(), pose }), signal);
   }
 
   /**
@@ -2117,34 +2161,32 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    */
   async clearKeychain(signal: AbortSignal): Promise<void> {
     if (this.options.platform !== 'ios') {
-      throw unsupported('device.clearKeychain resets an iOS simulator keychain; Android has none to reset');
+      throw unsupported('context.clearKeychain resets an iOS simulator keychain; Android has none to reset');
     }
     await this.command(
-      'device.clearKeychain',
+      'context.clearKeychain',
       (client) => client.settings.update({ ...this.selection(), setting: 'reset-keychain', state: 'clear' }),
       signal,
     );
   }
 
   /**
-   * A redacted screenshot artifact. The device paints secure fields as dots,
-   * but the last typed character shows in clear, so every secure node's
-   * bounds are painted over before the file is kept. A secure node without
-   * bounds cannot be masked, so the screenshot is refused with POLICY_DENIED,
-   * and an image that cannot be redacted is not written at all.
+   * A redacted screenshot, as PNG bytes. The device paints secure fields as
+   * dots, but the last typed character shows in clear, so every secure
+   * node's bounds are painted over first. A secure node without bounds
+   * cannot be masked, so the screenshot is refused with POLICY_DENIED, and
+   * an image that cannot be redacted is not returned at all. A device
+   * captures its screen only: a whole page or a clip of one is
+   * `UNSUPPORTED_CAPABILITY`.
    */
-  async screenshot(label: string | undefined, operation: OperationContext, budget: InputBudget): Promise<string> {
-    const attempt = this.attempt;
-    if (attempt === undefined) throw invalidState('screenshot outside an attempt');
+  async screenshot(options: EngineScreenshotOptions, operation: EngineCall, budget: InputBudget): Promise<Blob> {
+    if (options.fullPage === true) throw unsupported('a device screenshot captures the screen; there is no page beyond it to capture');
+    if (options.clip !== undefined) throw unsupported('a device screenshot captures the whole screen; it takes no clip');
     const masked = await this.maskedScreenshot(operation, budget);
-    // Masking runs off the event loop; a step cancelled meanwhile keeps no file.
+    // Masking runs off the event loop; a step cancelled meanwhile gets no image.
     if (operation.signal.aborted) throw new EngineError('CANCELLED', 'screenshot cancelled', { retryable: false });
-    attempt.screenshots += 1;
-    const name = `${String(attempt.screenshots).padStart(3, '0')}-${sanitizeFilename(label ?? 'screenshot')}.png`;
-    const relative = path.join('screenshots', name);
-    mkdirSync(path.join(attempt.artifactsDir, 'screenshots'), { recursive: true });
-    writeFileSync(path.join(attempt.artifactsDir, relative), masked.data);
-    return relative;
+    // A copy on a plain `ArrayBuffer`, the only backing a `Blob` takes.
+    return new Blob([masked.data.slice()], { type: 'image/png' });
   }
 
   /** Raw device pixels; cleanup follows the capture even when its caller abandons it. */
@@ -2182,7 +2224,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * throws when a secure field cannot be covered, because an image that may
    * hold a credential must not leave the engine.
    */
-  private async maskedScreenshot(operation: OperationContext, budget: InputBudget): Promise<{ data: Uint8Array; masked: number }> {
+  private async maskedScreenshot(operation: EngineCall, budget: InputBudget): Promise<{ data: Uint8Array; masked: number }> {
     const secure = secureBounds(this.project(await this.snapshotOrEmpty(operation, false, budget)));
     if (secure === undefined) {
       throw new ConfigurationError('POLICY_DENIED', 'a secure field on screen has no bounds to mask, so the screenshot is withheld');
@@ -2205,7 +2247,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * harness knows the pixels were withheld.
    */
   private async capturePixels(
-    operation: OperationContext,
+    operation: EngineCall,
     projected: ProjectedSnapshot,
     viewport: ViewportSize,
     capture: ScreenshotCapture,
@@ -2271,4 +2313,9 @@ async function redactSecure(
   } catch {
     return undefined;
   }
+}
+
+/** Whether a reuse permission was revoked; a function, so a check made earlier in the caller does not narrow it. */
+function revoked(reuseSignal: AbortSignal | undefined): boolean {
+  return reuseSignal?.aborted === true;
 }

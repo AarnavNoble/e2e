@@ -17,6 +17,7 @@ import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { installFakeLoopModel, loopCalls, type LoopCall } from '../helpers/fake-loop-model.ts';
 import { resultByTitle, runProject, type FixtureProject } from '../helpers/run-project.ts';
 import type { RunOutcome } from '../helpers/run-project.ts';
+import { startWith } from '../helpers/fake-engine.ts';
 
 const SUITE = `import { test, credentials, expect } from 'e2e';
 
@@ -554,10 +555,8 @@ describe('actions.tapAt on an engine that taps listed nodes only', () => {
   beforeAll(async () => {
     const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
     const engine = defineEngine({
-      name: 'node-taps-only', version: '1', spiVersion: 1, platform: 'fixture',
-      actions: ['tap'],
-      perform: async (ref: NodeRef) => { performed.push(ref.id); },
-      observe: async () => ({
+      name: 'node-taps-only', version: '1', platform: 'fixture',
+      start: startWith({ actions: { kinds: ['tap'] }, perform: async (ref: NodeRef) => { performed.push(ref.id); }, observe: async () => ({
         root: {
           ref: { id: 'root', revision: '' },
           rect: rect(0, 0, 1280, 720),
@@ -573,7 +572,7 @@ describe('actions.tapAt on an engine that taps listed nodes only', () => {
           ],
         },
         viewport: { width: 1280, height: 720 },
-      }),
+      }) }),
     });
     const executor: StepExecutor = {
       name: 'outside-tapper',
@@ -623,10 +622,8 @@ describe('actions.dragAt on an engine that drags listed nodes only', () => {
   beforeAll(async () => {
     const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
     const engine = defineEngine({
-      name: 'node-drags-only', version: '1', spiVersion: 1, platform: 'fixture',
-      actions: ['dragTo'],
-      perform: async (ref: NodeRef, action: LocatorAction) => { performed.push(action.kind === 'dragTo' ? `${ref.id} onto ${action.target.id}` : ref.id); },
-      observe: async () => ({
+      name: 'node-drags-only', version: '1', platform: 'fixture',
+      start: startWith({ actions: { kinds: ['dragTo'] }, perform: async (ref: NodeRef, action: LocatorAction) => { performed.push(action.kind === 'dragTo' ? `${ref.id} onto ${action.target.id}` : ref.id); }, observe: async () => ({
         root: {
           ref: { id: 'root', revision: '' },
           rect: rect(0, 0, 1280, 720),
@@ -636,7 +633,7 @@ describe('actions.dragAt on an engine that drags listed nodes only', () => {
           ],
         },
         viewport: { width: 1280, height: 720 },
-      }),
+      }) }),
     });
     const executor: StepExecutor = {
       name: 'card-dragger',

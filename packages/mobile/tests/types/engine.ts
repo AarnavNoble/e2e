@@ -1,16 +1,28 @@
 /** Compile-time assertions for the handle `mobile()` returns: named by this package, accepted wherever an engine handle is. */
-import type { EngineHandle, ViewportSize as CoreViewportSize } from '@e2e-dev/core/engine';
+import type { EngineHandle, EngineSessionHandle, ViewportSize as CoreViewportSize } from '@e2e-dev/core/engine';
 import { test as baseTest } from 'e2e';
 import { mobile, test, type Device, type MobileEngine, type MobileFixtures, type ViewportSize } from '../../src/index.ts';
-import type { Device as EntryDevice, MobileEngine as EntryMobileEngine, RemoteKey, ViewportSize as EntryViewportSize } from '../../src/engine-entry.ts';
+import type {
+  Device as EntryDevice,
+  MobileExtension,
+  MobileEngine as EntryMobileEngine,
+  MobileHandle,
+  MobileWorkerData,
+  RemoteKey,
+  ViewportSize as EntryViewportSize,
+} from '../../src/engine-entry.ts';
 
 void (mobile({ platform: 'ios' }) satisfies MobileEngine);
-void (mobile({ platform: 'ios' }) satisfies EngineHandle<MobileFixtures>);
-declare const handle: EngineHandle<MobileFixtures>;
+void (mobile({ platform: 'ios' }) satisfies EngineHandle<MobileWorkerData, string, MobileExtension>);
+// Accepted wherever any engine handle is, as `launch()` and a target's `engine` take one.
+void (mobile({ platform: 'ios' }) satisfies EngineHandle<MobileWorkerData>);
+declare const handle: EngineHandle<MobileWorkerData, string, MobileExtension>;
 void (handle satisfies MobileEngine);
 void (handle satisfies EntryMobileEngine);
+// What a worker opens is a session handle whose `extend` adds the device's members to `context`, flat.
+declare const opened: MobileHandle;
+void (opened satisfies EngineSessionHandle<MobileExtension>);
 void (mobile({ platform: 'ios' }).platform satisfies 'ios' | undefined);
-void (mobile({ platform: 'android' }).isolation satisfies 'worker' | undefined);
 // @ts-expect-error an iOS handle isn't an Android one
 void (mobile({ platform: 'ios' }).platform satisfies 'android' | undefined);
 
@@ -19,6 +31,10 @@ declare const entryDevice: EntryDevice;
 declare const fixtures: MobileFixtures;
 void (device.viewport() satisfies Promise<ViewportSize>);
 void (entryDevice.viewport() satisfies Promise<ViewportSize>);
+void (fixtures.context.viewport() satisfies Promise<ViewportSize>);
+void (fixtures.context.metadata.deviceId satisfies string);
+void (fixtures.context.platform satisfies 'ios' | 'android');
+// The deprecated `device` fixture has the same members.
 void (fixtures.device.viewport() satisfies Promise<ViewportSize>);
 
 type Exact<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -57,23 +73,31 @@ void (true satisfies Exact<Device['lock'], () => Promise<void>>);
 void (true satisfies Exact<Device['unlock'], () => Promise<void>>);
 void (true satisfies Exact<EntryDevice['lock'], () => Promise<void>>);
 void (true satisfies Exact<EntryDevice['unlock'], () => Promise<void>>);
-void (true satisfies Exact<MobileFixtures['device']['lock'], () => Promise<void>>);
+void (true satisfies Exact<MobileFixtures['context']['lock'], () => Promise<void>>);
 // @ts-expect-error lock takes no duration, unlike Appium's lock(seconds): wait between lock() and unlock().
 void device.lock(5);
 
 void (fixtures.context.screen satisfies MobileFixtures['screen']);
-// @ts-expect-error a mobile target hosts one context per test, so its context has no create().
-void fixtures.context.create({ name: 'second' });
-test('a mobile context has no create()', async ({ context }) => {
-  await context.close();
-  // @ts-expect-error the context a test gets is the engine's.
-  await context.create({ name: 'second' });
+// A second context drives another free device of the target's pool.
+void (fixtures.context.create({ name: 'second' }) satisfies Promise<MobileFixtures['context']>);
+test('a mobile context drives its device through its own members', async ({ context, screen, device: deprecated }) => {
+  void (context satisfies Device);
+  void (deprecated satisfies Device);
+  void (screen satisfies MobileFixtures['screen']);
+  await context.setLocale('pl-PL');
+  const second = await context.create({ name: 'second' });
+  void (second satisfies Device);
+  void (second.platform satisfies 'ios' | 'android');
+  await second.installApp();
+  await second.close();
 });
 
 // Inferred from a config, `context` stays a test fixture: the device outlives a test, the context does not.
 const mobileConfig = { targets: [{ engine: mobile({ platform: 'ios' }) }] } as const;
 const configTest = baseTest.extend<{}, {}, typeof mobileConfig>();
 configTest('reads the mobile context', async ({ context }) => { void (context.screen satisfies MobileFixtures['screen']); });
+configTest.beforeAll(async ({ platform }) => { void platform; });
+// @ts-expect-error the deprecated device alias is a test fixture too: a suite hook does not get it
 configTest.beforeAll(async ({ device: workerDevice }) => { await workerDevice.lock(); });
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 configTest.beforeAll(async ({ context }) => { void context.name; });

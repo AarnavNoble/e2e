@@ -12,11 +12,10 @@
 
 import { isKeyModifier, KEY_MODIFIERS, type KeyModifier } from '../engine/contract.ts';
 import type { LocatorAction, LocatorActionKind, SemanticNode, ViewportPoint, ViewportSize } from '../engine/surface.ts';
-import { asEngineError, TestError } from '../internal/errors.ts';
+import { asEngineError, ConfigurationError, TestError } from '../internal/errors.ts';
 import { requireKey } from '../internal/keys.ts';
 import { sleep } from '../internal/time.ts';
 import { clampToViewport, requireFinitePoint, requireViewportSize, viewportShare } from '../internal/geometry.ts';
-import { resolveNavigationUrl } from '../internal/urls.ts';
 import type { ActionEvent, ActionHook, BeforeActionHook, ClickOptions, JsonValue, Momentum, ScrollDirection, Secret } from '../types.ts';
 import { PROJECT_TOOL_EVENT_PREFIX, READ_ONLY_GRAMMAR, type GrammarActionName } from './action-names.ts';
 import { actionEvent, containerKey, describeAction, type PlacedPoint, type Placement, type RecordableAction } from './actions.ts';
@@ -61,6 +60,9 @@ export type ToolReplay = {
   readonly input: unknown;
   readonly replayable: (stored: JsonValue) => Promise<boolean>;
 };
+
+/** What `navigate` reads a URL against to find its credentials, never navigated to. */
+const CREDENTIAL_PROBE_BASE = 'http://navigate.invalid/';
 
 /** Bare integers in a tool's input below this are never this run's data; see `derivedInput`. */
 const SMALL_INPUT_NUMBER = 1000;
@@ -847,13 +849,21 @@ export class ActionDispatcher {
     if (typeof url !== 'string' || url.trim() === '') {
       throw new TestError('INVALID_ARGUMENT', 'navigate requires a URL');
     }
-    const resolved = resolveNavigationUrl(url, this.runtime.app.base).url;
-    // The argument is recorded without the app's origin, not the resolved URL:
-    // replay re-resolves it through the same base and scheme rule wherever the app runs then.
-    const recorded = appNavigation(url, this.runtime.app.base?.origin);
+    const trimmed = url.trim();
+    // A credential would land in the step log and the replay cache as typed.
+    // Read against an http base, so a scheme-relative `//user:pass@host` shows
+    // its credentials whatever the app's base is, a file's included.
+    if (URL.canParse(trimmed, CREDENTIAL_PROBE_BASE)) {
+      const parsed = new URL(trimmed, CREDENTIAL_PROBE_BASE);
+      if (parsed.username !== '' || parsed.password !== '') {
+        throw new ConfigurationError('POLICY_DENIED', 'navigate refuses a URL with credentials; configure app.basicAuth instead');
+      }
+    }
     await this.runAction('navigate', async () => {
-      await this.session.app.open(resolved, this.accounting.operation());
-      return { name: 'navigate', url: recorded };
+      // The engine's `navigate` resolves the URL and enforces its scheme policy.
+      await this.session.app.open(trimmed, this.accounting.operation());
+      // Recorded without the app's origin, so replay opens the same path wherever the app runs then.
+      return { name: 'navigate', url: appNavigation(trimmed, this.runtime.app.base?.origin) };
     });
   }
 

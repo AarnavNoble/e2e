@@ -519,17 +519,13 @@ export const KEY_CONTEXT_FIELDS = [
   'project',
   'platform',
   'engineName',
-  'engineSpiVersion',
   'appIdentity',
   'agentContextDigest',
 ] as const;
 
-/** The one numeric part; every other is text. */
-type KeyContextNumber = 'engineSpiVersion';
-
 /** The parts of a cache key outside the step's own identity (`KEY_CONTEXT_FIELDS`). */
 export type TraceKeyContext = {
-  readonly [Field in (typeof KEY_CONTEXT_FIELDS)[number]]: Field extends KeyContextNumber ? number : string;
+  readonly [Field in (typeof KEY_CONTEXT_FIELDS)[number]]: string;
 };
 
 export interface TraceEntry {

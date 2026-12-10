@@ -51,7 +51,6 @@ const exampleContext = {
   platform: 'web',
   engineName: 'web',
   engineVersion: '0.11',
-  engineSpiVersion: 1,
   appIdentity: 'a'.repeat(64),
   agentContextDigest: 'c'.repeat(64),
 } as const;

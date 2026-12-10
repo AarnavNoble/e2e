@@ -96,7 +96,6 @@ function build(overrides: Partial<BuildReportOptions>): ReturnType<typeof buildR
     results: [],
     serialGroups: [],
     runErrors: [],
-    targetProvenance: new Map(),
     ...overrides,
   });
   assertValidReport(document);

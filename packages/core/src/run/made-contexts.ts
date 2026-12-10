@@ -1,7 +1,7 @@
 /**
  * The contexts a test makes beside its own with `context.create()`: each a
- * second host of the test's target, on a fresh handle of its engine
- * (`Engine.sibling`), with one session on it. It joins the attempt the way a
+ * second host of the test's target, with one session on a handle the test's
+ * own engine worker opens beside the test's (`EngineWorker.open`). It joins the attempt the way a
  * `launch()` session does (`guest-steps.ts`): its steps are in the test's
  * record under its name, its video and screenshots among the test's
  * artifacts, and it closes with the test. Unlike one, it is built from the
@@ -9,22 +9,18 @@
  * cache keyed by the context's key (`MadeContexts.take`).
  */
 
-import { randomBytes } from 'node:crypto';
 import type { AgentCacheContext } from '../cache/context.ts';
 import type { ResolvedConfig, ResolvedTarget } from '../config/resolve.ts';
 import { ownedGuest, type OwnedGuest } from '../core/internals.ts';
-import { isEngineHandle } from '../engine/manifest.ts';
-import { protocolEngine, type EngineClientHandle } from '../engine/protocol/client.ts';
 import { ConfigurationError, E2EError, TestError, withHint } from '../internal/errors.ts';
 import { rejectUnknownOptions } from '../internal/options.ts';
 import type { Context, ContextOptions } from '../types.ts';
 import type { ContextMaker } from './context.ts';
-import { EngineSessions, type RestoredState } from './engine-sessions.ts';
+import { WorkerEngine, type RestoredState } from './worker-engine.ts';
 import { DEFAULT_CONTEXT, type AttemptEnvironment } from './fixtures.ts';
 import type { AttemptGuests, MadeGuest } from './guest-steps.ts';
 import { closeGuestSession, closeHost, openWithOutput, throwClosingErrors, type HostOutput } from './host-lifecycle.ts';
-import { openWorker, type StandaloneHost } from './standalone.ts';
-import type { StandaloneAttempt } from './standalone-attempt.ts';
+import { openSingleAttempt, type SingleAttempt, type StandaloneHostOptions } from './standalone.ts';
 
 /** What the attempt a test runs in gives the contexts the test makes. */
 export interface ContextHosting {
@@ -41,8 +37,8 @@ export interface ContextHosting {
    */
   cache(key: string, placed: (stepIndex: number) => number | undefined): AgentCacheContext | undefined;
   readonly headed: boolean;
-  /** The environment the test's engine was given, which the context's engine gets too. */
-  readonly env: NodeJS.ProcessEnv;
+  /** The test's engine worker: each context opens its handle there, beside the test's. */
+  readonly worker: WorkerEngine;
   /** Progress of a context's engine outside operations, such as a provider's session notice. */
   notice?(message: string): void;
 }
@@ -74,10 +70,8 @@ export class MadeContexts implements ContextMaker {
 
   create(options: ContextOptions): Promise<Context> {
     let name: string;
-    let handle: EngineClientHandle;
     try {
       name = this.checkOptions(options);
-      handle = this.siblingEngine();
     } catch (cause) {
       return Promise.reject(cause);
     }
@@ -87,7 +81,7 @@ export class MadeContexts implements ContextMaker {
     // One seat for the host and its session: the context is both, and its close ends both.
     const made = this.take(name);
     const guest = ownedGuest(this.hosting.guests, made);
-    return guest.opening(this.open(made, guest, options.session, handle).catch((cause: unknown) => {
+    return guest.opening(this.open(made, guest, options.session).catch((cause: unknown) => {
       this.names.delete(name.toLowerCase());
       // Nothing was recorded under the key of a context never seated, so the next of its name takes that key: a retry keeps its recordings' keys from run to run.
       if (!guest.attached) this.giveBack(name);
@@ -144,32 +138,12 @@ export class MadeContexts implements ContextMaker {
     return name;
   }
 
-  /** A fresh handle of the test's engine, as the harness drives one. */
-  private siblingEngine(): EngineClientHandle {
-    const { target } = this.environment;
-    const { engine } = target;
-    if (engine.sibling === undefined) {
-      throw new ConfigurationError(
-        'UNSUPPORTED_CAPABILITY',
-        `context.create() is not supported on target "${target.name}": its engine runs one context per test. Open a second host with launch() from @e2e-dev/core.`,
-      );
-    }
-    // What it throws is the engine's own account of why it has none here, and reaches the test as it is.
-    const sibling = engine.sibling();
-    if (!isEngineHandle(sibling)) throw new ConfigurationError('INVALID_CONFIG', `engine "${engine.name}": sibling must return an engine handle`);
-    // A saved session and a recording are keyed by these, and the test's `context` type is this engine's.
-    if (sibling.name !== engine.name || sibling.version !== engine.version || sibling.platform !== engine.platform) {
-      throw new ConfigurationError('INVALID_CONFIG', `engine "${engine.name}": sibling must return a handle of the same engine, version, and platform, got ${sibling.name} ${sibling.version} (${sibling.platform})`);
-    }
-    return protocolEngine(sibling);
-  }
-
-  private async open(made: MadeGuest, guest: OwnedGuest, session: string | undefined, engine: EngineClientHandle): Promise<Context> {
+  private async open(made: MadeGuest, guest: OwnedGuest, session: string | undefined): Promise<Context> {
     const { environment, hosting } = this;
-    const { name, key } = made;
+    const { name } = made;
     // The app's processes run for the test's own target already; this host only drives the app.
     const target: ResolvedTarget = {
-      ...environment.target, engine, trace: OFF, video: OFF,
+      ...environment.target, trace: OFF, video: OFF,
       app: { ...environment.target.app, command: undefined, readyUrl: undefined },
     };
     const state = session === undefined ? undefined : await hosting.restore(session);
@@ -181,38 +155,36 @@ export class MadeContexts implements ContextMaker {
       const release = (): void => {
         for (const each of held.splice(0)) each();
       };
-      const host = await openWorker(
-        {
-          config, target, env: hosting.env, headed: hosting.headed, hostId: randomBytes(12).toString('hex'),
-          signal: guest.signal,
-          services: environment.services,
-          holdSecrets: (each) => held.push(each),
-          ...(environment.debug === undefined ? {} : { debug: environment.debug }),
-          ...(notice === undefined ? {} : { notice: (_target: string, message: string) => notice(`context "${name}": ${message}`) }),
-        },
-        {
-          inheritsEnv: true,
-          sessions: (options) => new EngineSessions(options),
-          identity: () => ({ testId: environment.attempt.testId, segments: ['context', key] }),
-        },
-      );
-      return this.openSession(made, host, output, state, guest, release);
+      const hostOptions: StandaloneHostOptions = {
+        // It starts no app command, so no environment of one.
+        config, target, env: {}, headed: hosting.headed,
+        signal: guest.signal,
+        services: environment.services,
+        holdSecrets: (each) => held.push(each),
+        ...(environment.debug === undefined ? {} : { debug: environment.debug }),
+        ...(notice === undefined ? {} : { notice: (_target: string, message: string) => notice(`context "${name}": ${message}`) }),
+      };
+      return this.openSession(made, hostOptions, output, state, guest, release);
     });
     return opened;
   }
 
-  /** Opens the context's one session on `host`, and hands both to the attempt. Closes the host itself when it fails. */
-  private async openSession(made: MadeGuest, host: StandaloneHost, output: HostOutput, state: RestoredState | undefined, guest: OwnedGuest, release: () => void): Promise<Context> {
+  /** Opens the context's one session on a worker of its own, and hands both to the attempt. Closes them itself when it fails. */
+  private async openSession(made: MadeGuest, hostOptions: StandaloneHostOptions, output: HostOutput, state: RestoredState | undefined, guest: OwnedGuest, release: () => void): Promise<Context> {
     const { environment, hosting } = this;
     const { name, key } = made;
-    let attempt: StandaloneAttempt | undefined;
+    let single: SingleAttempt | undefined;
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> => {
       closing ??= (async () => {
-        const opened = attempt;
+        const opened = single;
         try {
           throwClosingErrors(
-            await closeHost({ session: async () => (opened === undefined ? [] : closeGuestSession(opened, guest)), host, output }),
+            await closeHost({
+              session: async () => (opened === undefined ? [] : closeGuestSession(opened.attempt, guest)),
+              host: { close: async () => (opened === undefined ? [] : opened.close()) },
+              output,
+            }),
             `closing context "${name}"`,
             `context "${name}": `,
           );
@@ -224,17 +196,18 @@ export class MadeContexts implements ContextMaker {
     };
     try {
       const { test } = environment;
-      const opened = await host.openAttempt({
+      single = await openSingleAttempt(hostOptions, {
         signal: guest.signal,
         agent: environment.agent,
         mirror: (progress, record) => {
           guest.mirror(progress, record);
           // A check that passed here confirms what the test's other contexts did before it, as one of the test's own does.
-          if (progress.phase === 'end' && attempt !== undefined) guest.verified(attempt.steps.lastVerifiedStepIndex);
+          if (progress.phase === 'end' && single !== undefined) guest.verified(single.attempt.steps.lastVerifiedStepIndex);
         },
         onScreenshot: guest.screenshot,
         onRecording: guest.recording,
         onRecordingLink: guest.recordingLink,
+        onDownload: guest.download,
         ...(guest.recordsVideo ? { video: { keep: 'always', policy: 'best-effort' } as const } : {}),
         cancelsOnClose: {
           closed: () => new E2EError('infrastructure', 'CANCELLED', `context "${name}" is closed`),
@@ -253,8 +226,12 @@ export class MadeContexts implements ContextMaker {
             contextOwner: { kind: 'made', contexts: this, name, key, close },
           };
         },
+      }, {
+        borrows: hosting.worker,
+        engine: (options) => new WorkerEngine(options),
+        identity: () => ({ testId: environment.attempt.testId, segments: ['context', key] }),
       });
-      attempt = opened;
+      const opened = single.attempt;
       if (!guest.attach({ root: environment.config.projectRoot, busy: () => opened.steps.busy, abandonRunning: () => opened.steps.abandonRunning(), close, release })) {
         throw new E2EError('infrastructure', 'CANCELLED', `the test that made context "${name}" ended before it was open`);
       }

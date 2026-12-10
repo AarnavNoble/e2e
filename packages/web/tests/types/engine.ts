@@ -1,16 +1,17 @@
 /** Compile-time assertions for the handle `web()` returns: named by this package, accepted wherever an engine handle is. */
 import type { EngineHandle } from '@e2e-dev/core/engine';
 import { test as baseTest } from 'e2e';
-import { test, web, type WebEngine, type WebFixtures } from '../../src/index.ts';
+import { test, web, type WebEngine, type WebExtension } from '../../src/index.ts';
 import type { WebEngine as EntryWebEngine } from '../../src/engine-entry.ts';
+import type { WebWorkerData } from '../../src/provider.ts';
 
 void (web() satisfies WebEngine);
-void (web() satisfies EngineHandle<WebFixtures>);
-declare const handle: EngineHandle<WebFixtures>;
+void (web() satisfies EngineHandle);
+void (web() satisfies EngineHandle<WebWorkerData, 'web', WebExtension>);
+declare const handle: EngineHandle<WebWorkerData, 'web', WebExtension>;
 void (handle satisfies WebEngine);
 void (handle satisfies EntryWebEngine);
-void (web().platform satisfies 'web' | undefined);
-void (web().isolation satisfies 'attempt' | undefined);
+void (web().platform satisfies 'web');
 
 // `context` is a test fixture, on the engine's own `test` and inferred from a config.
 test.beforeAll(({ platform }) => void platform);

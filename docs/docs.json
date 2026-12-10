@@ -257,8 +257,7 @@
               "engines",
               "bidi",
               "writing-an-engine",
-              "reference/engine",
-              "reference/engine-protocol"
+              "reference/engine"
             ]
           }
         ]
@@ -383,7 +382,11 @@
     },
     {
       "source": "/engine-servers",
-      "destination": "/reference/engine-protocol#engine-servers"
+      "destination": "/engines"
+    },
+    {
+      "source": "/reference/engine-protocol",
+      "destination": "/reference/engine"
     },
     {
       "source": "/agentic-vs-deterministic",

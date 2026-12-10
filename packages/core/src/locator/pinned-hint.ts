@@ -5,7 +5,8 @@
  * one once the app opens another.
  */
 
-import { FIRST_SCREEN, type OperationContext } from '../engine/contract.ts';
+import { FIRST_SCREEN } from '../engine/contract.ts';
+import type { EngineCall } from '../engine/surface.ts';
 import type { TargetSession } from '../engine/surface.ts';
 
 /** A title longer than this is left out of the hint's `screens({ title })`: the matcher would not fit a line. */
@@ -18,11 +19,11 @@ const MAX_QUOTED_TITLE = 80;
  * on the failure path; a listing that fails adds nothing, so the error it
  * would explain is still the one thrown.
  */
-export async function pinnedScreenHint(windows: TargetSession['windows'], screen: string | undefined, operation: () => OperationContext): Promise<string> {
+export async function pinnedScreenHint(windows: TargetSession['windows'], screen: string | undefined, operation: () => EngineCall): Promise<string> {
   if (screen !== FIRST_SCREEN || !windows.addressable) return '';
   let title: string;
   try {
-    const active = (await windows.list(operation())).find((each) => each.active);
+    const active = (await windows.list(operation())).find((each) => each.focused);
     if (active === undefined || active.first) return '';
     ({ title } = active);
   } catch {

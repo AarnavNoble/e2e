@@ -15,7 +15,6 @@ import { selectTargets } from '../collect/select.ts';
 import { discoverConfig, loadConfigModule, missingConfigError } from '../config/load.ts';
 import { type ResolvedConfig, type ResolvedCredential, type ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
 import { resolveConfig } from '../config/resolve-run.ts';
-import { launchesPinnedApp } from '@e2e-dev/core/lib/config/targets';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { builtinId } from '../report/builtin-id.ts';
 import type { ReportExplore } from '../report/build.ts';
@@ -175,7 +174,6 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
     tests: {
       file: EXPLORE_FILE,
       registration: exploreRegistration(state, {
-        openApp: target.app.base !== undefined || launchesPinnedApp(target),
         accounts,
         session: options.session,
         brief: change?.brief,
@@ -323,7 +321,6 @@ function credentialAccounts(credentials: ReadonlyMap<string, ResolvedCredential>
 function exploreRegistration(
   state: ExploreState,
   start: {
-    readonly openApp: boolean;
     readonly accounts: readonly PlanAccount[];
     readonly session: string | undefined;
     readonly brief: ChangeBrief | undefined;
@@ -331,13 +328,13 @@ function exploreRegistration(
   },
 ): ModuleRegistration {
   const title = state.goal;
-  const { openApp, accounts, session, brief, skippable } = start;
+  const { accounts, session, brief, skippable } = start;
   // The change rides in the trusted context, never in a step's label: the
   // planner reads it, the explorer judges against it, and the report and
   // the trace page never copy it; only the opt-in AI trace records prompts.
   const context = [...(session === undefined ? [] : [signedInContext(session)]), ...(brief === undefined ? [] : [changeContext(brief.text)])];
   // Registered by hand, so typed here the way `test()` types a body: it receives the attempt's fixtures.
-  const body = createExploreBody({ state, stepTimeoutMs: STEP_TIMEOUT_MS, openApp, accounts, session, change: brief === undefined ? undefined : { skippable } }) as TestBody;
+  const body = createExploreBody({ state, stepTimeoutMs: STEP_TIMEOUT_MS, accounts, session, change: brief === undefined ? undefined : { skippable } }) as TestBody;
   const test: RegisteredTest = {
     kind: 'test',
     title,

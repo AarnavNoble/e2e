@@ -12,10 +12,10 @@ import { pathToFileURL } from 'node:url';
 import { firefox } from 'playwright-core';
 import type { Browser, BrowserContext, Frame, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { OperationContext } from '@e2e-dev/core/engine';
 import { BrowserConnection, defaultChromiumSandbox } from '../../src/browser-connection.ts';
 import { captureObservation } from '../../src/observation-capture.ts';
 import { RefRegistry } from '../../src/refs.ts';
+import { call } from '../helpers/harness.ts';
 
 const SECRET = 'outside-the-app-directory';
 
@@ -43,13 +43,7 @@ let root: string;
 let context: BrowserContext;
 let opened: Page | undefined;
 
-const operation: OperationContext = {
-  signal: new AbortController().signal,
-  timeoutMs: 10_000,
-  runId: 'run',
-  attemptId: 'attempt',
-  origin: 'agent',
-};
+const operation = call({ origin: 'agent' });
 
 beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), 'e2e-file-app-frames-'));

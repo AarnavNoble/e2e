@@ -12,7 +12,7 @@
 import path from 'node:path';
 import { redactSerializedError } from '../internal/errors.ts';
 import { projectRelativePath, type SourceLocation } from '../internal/source.ts';
-import type { SessionRecording, SessionRecordingLink, SessionScreenshot, SessionVideo } from './records.ts';
+import type { SessionDownload, SessionRecording, SessionRecordingLink, SessionScreenshot, SessionVideo } from './records.ts';
 import type { StepProgress, StepProgressFact, StepRecord, StepRecorder } from './steps.ts';
 
 /** What a session offers the attempt it joins. */
@@ -36,7 +36,7 @@ export interface GuestHost {
   release(): void;
 }
 
-/** Where a joined session's steps, videos, and screenshots go. */
+/** Where a joined session's steps, videos, screenshots, and downloads go. */
 export interface GuestSteps {
   /** Takes one progress notification of the session's own recorder, with its record of the step. */
   progress(progress: StepProgress, record: StepRecord): void;
@@ -55,6 +55,8 @@ export interface GuestSteps {
   screenshot?(capture: SessionScreenshot): Promise<void>;
   /** Takes a recording `app.startRecording` made in the session, as `screenshot` takes a screenshot; optional for the same reason. */
   recording?(capture: SessionRecording): Promise<void>;
+  /** Takes a file the app downloaded in the session, as `screenshot` takes a screenshot; optional for the same reason. */
+  download?(capture: SessionDownload): Promise<void>;
   /**
    * Takes a recording `app.startRecording` made in the session that a hosted
    * service keeps, whatever the test's `video` says. Optional, since the
@@ -183,7 +185,7 @@ export interface GuestMirror {
   verified(index: number): void;
   /** See `GuestSteps.placed`. */
   placed(index: number): number | undefined;
-  /** The mirrored step currently running for the session's own step id, if any. */
+  /** The mirrored step for the session's own step id, if any: one that ended too, so a late artifact (a download) still attaches to it. */
   step(sessionStepId: string | undefined): GuestRecord | undefined;
   /** Ends the mirror: a step still running is told as cancelled, and what the session reports next is dropped. */
   cut(): void;
@@ -202,6 +204,8 @@ export function mirrorGuestSteps(steps: StepRecorder, actor: string, root: strin
   const running = new Map<string, { readonly filed: GuestRecord; readonly startedMs: number }>();
   /** The session's steps told here, by their index in its own record. */
   const filedAt = new Map<number, GuestRecord>();
+  /** Every mirrored step by its session step id, kept past end so late async artifacts (downloads) still attach. */
+  const filedById = new Map<string, GuestRecord>();
   const redact = (text: string): string => steps.redactText(text);
   /** A line of the session's, read against the test's project root; nothing when it lies outside it. */
   const relocated = (source: SourceLocation | undefined): SourceLocation | undefined => {
@@ -234,6 +238,7 @@ export function mirrorGuestSteps(steps: StepRecorder, actor: string, root: strin
         const filed = steps.guest({ kind: progress.kind, api: progress.api, label: progress.label, actor, source: relocated(record.source) });
         running.set(record.id, { filed, startedMs: Date.now() });
         filedAt.set(record.index, filed);
+        filedById.set(record.id, filed);
         return;
       }
       const step = running.get(record.id);
@@ -256,7 +261,7 @@ export function mirrorGuestSteps(steps: StepRecorder, actor: string, root: strin
       if (!cut) filedAt.get(index)?.verified();
     },
     placed: (index) => filedAt.get(index)?.index,
-    step: (sessionStepId) => (sessionStepId === undefined ? undefined : running.get(sessionStepId)?.filed),
+    step: (sessionStepId) => (sessionStepId === undefined ? undefined : filedById.get(sessionStepId)),
     cut: () => {
       cut = true;
       for (const { filed, startedMs } of running.values()) filed.end({ status: 'cancelled', durationMs: Date.now() - startedMs });

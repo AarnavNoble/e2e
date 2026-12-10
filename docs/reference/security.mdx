@@ -16,11 +16,11 @@ lists the rules behind it, as the code enforces them.
 | [Tool calls](#tool-calls) | Built-in and project tools, node ids |
 | [Policy denials](#policy-denials) | Calls that fail with `POLICY_DENIED` |
 | [Navigation](#navigation) | URL schemes per entry point |
-| [Request credentials](#request-credentials) | `headers`, `basicAuth` |
+| [Request credentials](#request-credentials) | `headers`, `app.basicAuth` |
 | [Site check](#site-check) | Child frames |
 | [Secret fills](#secret-fills) | `type_secret`, `fill(secret)` |
 | [Screenshots after a secret fill](#screenshots-after-a-secret-fill) | What masking covers |
-| [Secrets in engine options](#secrets-in-engine-options) | `basicAuth` and other engine options |
+| [Secrets in `app.basicAuth`](#secrets-in-app-basicauth) | The app's HTTP Basic password |
 | [Redaction](#redaction) | Model input, reports, downloads, output |
 | [Where redaction stops](#where-redaction-stops) | Transformed values, video, `command.log` |
 | [Downloads](#downloads) | Files the app served |
@@ -94,7 +94,7 @@ These calls fail with `POLICY_DENIED`.
 | A mutating project tool requesting an observation | Observe in a separate call. |
 | `vision: 'only'` when pixels are withheld | There is nothing to fall back to. |
 | A tool's input schema, or an `agent.extract` schema, nested too deep to mask its descriptions | A secret value in it can't be shown to be masked, so nothing is sent. |
-| `browser.setCookies` with a cookie URL that isn't `http:` or `https:` | Only a web origin holds cookies. |
+| `context.setCookies` with a cookie URL that isn't `http:` or `https:` | Only a web origin holds cookies. |
 | `toHaveScreenshot()` when the engine can't prove every secure field is masked | The screenshot isn't kept. |
 | An agent, executor, or MCP `upload` of a file outside the project root, a hidden file, or a file under a hidden directory | Only project files, and the sample files e2e ships (`sample:photo.png` and the rest), can leave the computer through a form. |
 | An MCP `screenshot` `path` outside the project root, hidden, or under a hidden directory | A session writes only project files, and never over `.git` or `.e2e`. |
@@ -103,15 +103,16 @@ These calls fail with `POLICY_DENIED`.
 
 | Entry point | Accepts | Refuses |
 | --- | --- | --- |
-| `app.open`, `browser.goto`, the agent's `navigate` verb | `http:`, `https:`, and the exact `about:blank` | Every other scheme |
+| `app.open`, `context.goto`, the agent's `navigate` verb on a browser target | `http:`, `https:`, and the exact `about:blank`; for the agent, with no credentials in the URL. The engine enforces it | Every other scheme |
 | The [`request`](/reference/request) fixture | `http:` and `https:`, with no credentials in the URL | Every other scheme, `about:blank` included |
-| `app.open(path)` on a device target with `app.linkBase` | The joined link, or an absolute link: an app's custom scheme, or `http:` and `https:` | `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:` |
-| `device.openLink` | Any absolute URL: an app's custom scheme, or `http:` and `https:` | `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:` |
-| `device.openApp`, the `open_app` tool | An app id | A link |
+| `app.open(path)` and the agent's `navigate` verb on a device target with `app.linkBase` | The joined link, or an absolute link on `http:`, `https:`, or the link base's own scheme; for the agent, with no credentials in it | Every other scheme (`tel:`, `sms:`, another app's scheme) |
+| `app.open(path)` and the agent's `navigate` verb on a device target without `app.linkBase` | `http:` and `https:`; for the agent, with no credentials in the URL | Every other scheme and a relative path; use `context.openLink` for a deep link |
+| `context.openLink` | Any absolute URL: an app's custom scheme, or `http:` and `https:` | `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:` |
+| `context.openApp`, the `open_app` tool | An app id | A link |
 | The browser `e2e login` opens | `http:` and `https:` | Every other scheme; the link is printed instead, for you to open yourself |
 
 - The runner doesn't re-check redirects or attach to popup pages. Register
-  `browser.onDialog` to handle browser dialogs.
+  `context.onDialog` to handle browser dialogs.
 - On a file target, a link or a script in the page can still take the
   browser to any file it can read. No model observation, trace screen, or
   failure screen text is taken there. Your test's own reads
@@ -139,7 +140,7 @@ lists.
 | Option | Goes to |
 | --- | --- |
 | `headers` | Every request that starts at an allowed origin |
-| `basicAuth` | The answer to a `401` challenge from an allowed origin |
+| `app.basicAuth` | The answer to a `401` challenge from an allowed origin |
 
 - Another port on the same host, a subdomain, and a sibling host under a
   shared domain such as `vercel.app` are other origins. A request that
@@ -206,10 +207,10 @@ as behind a show-password toggle. The model provider gets the image too. Use
 test credentials, and treat screenshots like [videos](#where-redaction-stops).
 </Warning>
 
-### Secrets in engine options
+### Secrets in `app.basicAuth`
 
-A secret in an engine option, such as
-`web({ basicAuth: { password: secrets.get(name) } })`, isn't a fill.
+The password in `app.basicAuth`, a `secrets.get(name)` handle or a plain
+string, isn't a fill. Before `e2e` 0.27.0 it was a `web()` option.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -219,19 +220,22 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-- The runner resolves it on the host when each attempt starts.
+- The runner resolves it on the host when each test's context opens and
+  hands the engine the value.
 - It registers the value for redaction, together with what the engine
-  derives from it. For basic auth, that is the base64 `user:password` in the
+  derives from it. A plain string is registered at config load as
+  `<target>.basicAuth.password`. For basic auth, that is the base64 `user:password` in the
   `Authorization` header.
 - It's redacted from reports, `screen-at-failure.txt`, trace pages, what the
   model and an `e2e mcp` session read, and text downloads.
@@ -391,8 +395,9 @@ is depends on the machine and the process.
 The runner scans UTF-8 text downloads (`.txt`, `.csv`, `.json`, `.html`, or
 `.htm`) when the session knows an app secret or a [provider key](#provider-keys).
 When only provider keys are known, it scans files up to 16 MiB. The scan
-runs after saving, so a read immediately after `waitForDownload` can see
-the original bytes. The scan replaces the following with `<secret:name>`:
+runs on the report's copy. The file `waitForDownload` returns is the test's
+own: it keeps the original bytes and is deleted when the test's browser
+context closes. The scan replaces the following with `<secret:name>`:
 
 - every whole occurrence of a value,
 - for a secret, any run of 8 or more of its characters, whitespace collapsed
@@ -511,14 +516,15 @@ plugins, and app can make more connections.
 
 Available from `@e2e-dev/desktop` 0.2.0 with `e2e` 0.27.0.
 
-[`desktop({ attach: true })`](/reference/desktop#attach) lets an `e2e mcp`
-session drive a copy of a macOS app that you started. A test run never does.
+[`desktop({ attach: true })`](/reference/desktop#attach) lets a session or
+a test drive a copy of a macOS app that you started. Before `@e2e-dev/desktop`
+0.2.0, only an `e2e mcp` session that ran no test could.
 
 | Rule | Detail |
 | --- | --- |
-| Who may attach | Only a worker on macOS that serves an `e2e mcp` session that runs no test. In a test run (`e2e run`, `open_session {test}`), the worker fails to start with `INVALID_CONFIG`, so a test always starts from a copy the engine launched. |
+| Who may attach | A worker on macOS whose target sets `attach: true`, in an `e2e mcp` session or a test run. On Windows the worker fails to start with `INVALID_CONFIG`. A test that attaches reads and changes the copy's data, so keep it out of CI. |
 | Which copy | Only one you started. A copy that another e2e run or session launched carries that run's launch token, and the engine never attaches to it, since that run quits it at its end. |
-| Quitting | The engine never quits an attached copy. Closing the session lets it go, `desktop.closeApp()` refuses with `UNSUPPORTED_CAPABILITY`, and no launch record names it, so no later run's cleanup ends it. |
+| Quitting | The engine never quits an attached copy. Closing the session lets it go, `context.closeApp()` refuses with `UNSUPPORTED_CAPABILITY`, and no launch record names it, so no later run's cleanup ends it. |
 | Environment | The copy keeps the environment you started it with. Nothing of the run's environment reaches it, so the [environment rule](/reference/desktop#environment) has nothing to cut. |
 | Launch arguments | A running copy cannot be given the target's `launchArguments`, so `app.open()` fails with `INVALID_STATE` rather than drive a copy set up otherwise. |
 | Model input | The same as for a launched app: the redacted tree, and screenshots with secure fields masked or withheld. What the copy shows outside a secure field, such as your messages and documents, reaches your model provider. |

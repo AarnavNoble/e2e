@@ -16,8 +16,8 @@ import { abortError, cancelledError, withAbort } from '../internal/time.ts';
 import { sourceLocation, type SourceLocation } from '../internal/source.ts';
 import type { PhaseTimeout } from './budget.ts';
 import type { GuestRecord } from './guest-steps.ts';
-import type { AppLogEntry, AppLogSource } from '../engine/index.ts';
-import { APP_LOG_LIMITS } from '../engine/session.ts';
+import type { AppLogEntry, AppLogSource } from '../engine/surface.ts';
+import { APP_LOG_LIMITS } from '../engine/session-routes.ts';
 import type { AppEvent } from '../engine/surface.ts';
 import { compareScreens, type ScreenText, type StepScreen } from './step-screens.ts';
 import { insidePollRead, pollReadSignal } from '../expect/poll-scope.ts';
@@ -1100,10 +1100,24 @@ export class StepRecorder {
    * step (a fixture call that clicked a link, say) still owns what it produced.
    */
   attachArtifact(artifactId: string): void {
+    this.captureAttachment().attach(artifactId);
+  }
+
+  /**
+   * Captures the step that owns an artifact right now, so an asynchronous
+   * write (such as a streamed download) still attaches to the step that
+   * triggered it after that step returns.
+   */
+  captureAttachment(): { readonly stepId: string | undefined; readonly attach: (artifactId: string) => void } {
     // Cleanup outside a scope may attach to the last step. Work inherited
     // from a closed scope must never attach to a newer step.
     const target = this.scope.getStore() === undefined ? this.lastOwn() : this.current();
-    if (target !== undefined) target.artifacts.push(artifactId);
+    return {
+      stepId: target?.id,
+      attach: (artifactId: string): void => {
+        if (target !== undefined) target.artifacts.push(artifactId);
+      },
+    };
   }
 
   /** Records one child event of the running step. */
