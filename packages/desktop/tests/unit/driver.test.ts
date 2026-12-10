@@ -114,6 +114,7 @@ const NATIVE_FUNCTIONS = [
   'cancelInput',
   'press',
   'checkCombo',
+  'releaseClipboard',
   'focusWindow',
   'closeWindow',
   'pointer',

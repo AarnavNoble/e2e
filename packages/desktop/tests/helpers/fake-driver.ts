@@ -29,7 +29,7 @@ export interface Answer {
 export type Scripted = Answer | ((fake: FakeDriver, args: readonly unknown[]) => Answer);
 
 /** The async methods a scenario scripts. */
-type AsyncMethod = 'launch' | 'runningCopies' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot';
+type AsyncMethod = 'launch' | 'runningCopies' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'releaseClipboard' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot';
 
 export type Scenario = Partial<Record<AsyncMethod, readonly Scripted[]>>;
 
@@ -183,6 +183,10 @@ export class FakeDriver implements DesktopDriver {
 
   press(options: Parameters<DesktopDriver['press']>[0]): Promise<Envelope<unknown>> {
     return this.answer('press', [options], ok({}));
+  }
+
+  releaseClipboard(holder: number): Promise<Envelope<{ readonly restored: boolean }>> {
+    return this.answer('releaseClipboard', [holder], ok({ restored: false }));
   }
 
   /** The input id and budget of each `focusWindow` call, in order. */

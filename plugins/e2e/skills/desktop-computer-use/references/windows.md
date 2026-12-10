@@ -43,6 +43,8 @@ session, not as a service.
   keyboard. Without `physicalInput` it fails with `UNSUPPORTED_CAPABILITY`
   and sends nothing. `Shift` with a letter types the capital letter.
 - `ControlOrMeta` is Control and `Meta` the Windows key.
+- A Copy or Cut replaces the user's clipboard, and `close_session` does not
+  put it back. Tell the user before you copy.
 - Refused shortcuts: every shortcut with `Meta`, `Alt+F4`, `Alt+Tab`,
   `Alt+Escape`, `Control+Alt+Delete`, and `Control+Shift+Escape`.
 - A long list is read item by item, off-screen rows too, and its line

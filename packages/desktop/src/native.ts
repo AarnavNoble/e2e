@@ -100,6 +100,11 @@ export interface PressOptions {
   focusedRef?: string
   /** Names this press, so `cancelInput` can stop it before it sends the key. */
   inputId?: number
+  /**
+   * Names the session pressing, an id from `inputId`: before a Copy or Cut the general pasteboard is saved, and
+   * `releaseClipboard` with the same id puts it back. macOS only; the Windows backend keeps no clipboard.
+   */
+  clipboardHolder?: number
   timeoutMs: number
 }
 
@@ -111,6 +116,13 @@ export declare function processesCarrying(token: string): Promise<Array<number> 
 
 /** When a process started, in microseconds since the epoch; `null` when it is not running. */
 export declare function processStarted(pid: number): number | null
+
+/**
+ * Ends the hold of `holder` (a `clipboardHolder` given to `press`) on the clipboard. Once no session holds it, the
+ * clipboard saved before the first Copy or Cut goes back, unless something other than a session's key wrote it since.
+ * Answers whether it went back. Never reports what the clipboard holds. The Windows backend keeps none.
+ */
+export declare function releaseClipboard(holder: number): Promise<Envelope<{ readonly restored: boolean }>>
 
 /** The copies of an app that run now, for a session that attaches to one rather than launching its own. */
 export declare function runningCopies(options: RunningOptions): Promise<Envelope<readonly RunningCopy[]>>

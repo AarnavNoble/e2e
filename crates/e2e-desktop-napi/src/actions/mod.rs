@@ -40,7 +40,7 @@ const MENU_SHOW_WAIT: Duration = Duration::from_millis(1_000);
 const POLL: Duration = Duration::from_millis(30);
 /// How long before the deadline a wait that ends in a refusal gives up: the engine cuts the call off at that same
 /// deadline, and a refusal that came after it would read as input that may have reached the app.
-const ANSWER_MARGIN: Duration = Duration::from_millis(200);
+pub(crate) const ANSWER_MARGIN: Duration = Duration::from_millis(200);
 
 /// What `act` does.
 pub enum Action {
@@ -555,7 +555,19 @@ fn run(reference: &str, action: Action, deadline: Instant) -> Outcome<()> {
 /// out once `input_id` was cancelled or `deadline` passed.
 /// With `focused`, the key goes only while the element that ref names holds the app's focus: a window that came forward
 /// can open a sheet that takes it, and a locator's key must reach its own control.
-pub fn press(pid: i32, window: u32, combo: &str, physical: bool, focused: Option<&str>, input_id: Option<u32>, deadline: Instant) -> Outcome<()> {
+/// `before_send` runs once the menu scan passed, before the last checks on the app, and again after them, before the key;
+/// either call can refuse the key.
+#[expect(clippy::too_many_arguments, reason = "the fields of the napi `PressOptions`, and the clipboard keeper's hook")]
+pub fn press(
+    pid: i32,
+    window: u32,
+    combo: &str,
+    physical: bool,
+    focused: Option<&str>,
+    input_id: Option<u32>,
+    deadline: Instant,
+    before_send: &mut dyn FnMut() -> Outcome<()>,
+) -> Outcome<()> {
     let combo = input::parse_combo(combo)?;
     guarded(input_id, deadline, || {
         let element = windows::find(pid, window)?;
@@ -574,6 +586,11 @@ pub fn press(pid: i32, window: u32, combo: &str, physical: bool, focused: Option
             }
             None => None,
         };
+        // After the menu scan, which can take a second, and before the window, focus, and frontmost reads, so the last
+        // check on the app still comes right before the key: the hook can take a while. It runs again after those reads.
+        // A press cancelled or out of time by now, as one that waited for another Copy's turn, reads no clipboard.
+        go("press")?;
+        before_send()?;
         // A key sent as physical input goes to whatever app is frontmost: the user may have switched apps since the raise,
         // while the app still names its own focused control. The window check waits on the app, so it comes first.
         if physical {
@@ -590,6 +607,9 @@ pub fn press(pid: i32, window: u32, combo: &str, physical: bool, focused: Option
         if physical && !frontmost(pid)? {
             return Err(Failure::refused(codes::ACTION_FAILED, "another app came forward before the key was sent, so nothing was sent"));
         }
+        // Again after the last reads, before the cancellation and deadline check: a read only, so nothing slow comes between
+        // the last check on the app and the key.
+        before_send()?;
         go("press")?;
         input::press(&combo, route).map_err(Failure::delivered)
     })

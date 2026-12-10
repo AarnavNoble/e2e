@@ -13,6 +13,8 @@
 mod actions;
 #[cfg(target_os = "macos")]
 mod ax;
+#[cfg(target_os = "macos")]
+mod clipboard;
 mod failure;
 #[cfg(target_os = "macos")]
 mod input;
@@ -297,6 +299,9 @@ pub struct PressOptions {
     pub focused_ref: Option<String>,
     /// Names this press, so `cancelInput` can stop it before it sends the key.
     pub input_id: Option<u32>,
+    /// Names the session pressing, an id from `inputId`: before a Copy or Cut the general pasteboard is saved, and
+    /// `releaseClipboard` with the same id puts it back. macOS only; the Windows backend keeps no clipboard.
+    pub clipboard_holder: Option<u32>,
     pub timeout_ms: f64,
 }
 
@@ -316,16 +321,38 @@ pub async fn check_combo(combo: String) -> Value {
 pub async fn press(options: PressOptions) -> Value {
     let deadline = deadline(options.timeout_ms);
     blocking(move || {
-        actions::press(
-            options.pid,
-            window_id(&options.window_id)?,
-            &options.combo,
-            options.physical,
-            options.focused_ref.as_deref(),
-            options.input_id,
-            deadline,
-        )?;
+        let window = window_id(&options.window_id)?;
+        #[cfg(target_os = "macos")]
+        {
+            let send = |before_send: &mut dyn FnMut() -> Outcome<()>| {
+                actions::press(options.pid, window, &options.combo, options.physical, options.focused_ref.as_deref(), options.input_id, deadline, before_send)
+            };
+            match options.clipboard_holder.filter(|_| input::parse_combo(&options.combo).is_ok_and(|combo| combo.writes_clipboard())) {
+                Some(holder) => clipboard::around_press(holder, deadline, send)?,
+                None => send(&mut || Ok(()))?,
+            }
+        }
+        #[cfg(windows)]
+        actions::press(options.pid, window, &options.combo, options.physical, options.focused_ref.as_deref(), options.input_id, deadline)?;
         Ok(serde_json::json!({}))
+    })
+    .await
+}
+
+/// Ends the hold of `holder` (a `clipboardHolder` given to `press`) on the clipboard. Once no session holds it, the
+/// clipboard saved before the first Copy or Cut goes back, unless something other than a session's key wrote it since.
+/// Answers whether it went back. Never reports what the clipboard holds. The Windows backend keeps none.
+#[napi(ts_return_type = "Promise<Envelope<{ readonly restored: boolean }>>")]
+pub async fn release_clipboard(holder: u32) -> Value {
+    blocking(move || {
+        #[cfg(target_os = "macos")]
+        let restored = clipboard::release(holder)? == clipboard::Released::Restored;
+        #[cfg(windows)]
+        let restored = {
+            let _ = holder;
+            false
+        };
+        Ok(serde_json::json!({ "restored": restored }))
     })
     .await
 }

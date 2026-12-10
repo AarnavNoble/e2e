@@ -618,6 +618,38 @@ is not the key window gets none.
   checked just before the shortcut goes, so a window that comes to the front
   in that moment can still get the whole shortcut.
 
+### Clipboard
+
+On macOS, a session's Copy or Cut shortcut leaves your clipboard as it was
+once the session ends. Before `press` sends `ControlOrMeta+c` or
+`ControlOrMeta+x`, e2e saves everything on the clipboard. What the shortcut
+copies can be pasted inside the test or `e2e mcp` session, and when the
+session ends, e2e puts back what you had. Whether the shortcut copies in a
+background app is up to the app: see [Keys](#keys). Available from
+`@e2e-dev/desktop` 0.2.0: earlier releases leave the session's copy on the
+clipboard.
+
+- If you copy something while the session runs, your copy stays: e2e puts
+  nothing back once something other than the session's shortcut wrote the
+  clipboard last.
+- e2e waits up to a second after the shortcut for the app to copy, and
+  takes the first copy in that second for the app's. A copy the app makes
+  later stays on the clipboard, and a copy you make within that second is
+  replaced at the end. A copy you make in the moment before the shortcut
+  goes, while e2e checks the app, fails the `press` with nothing sent.
+- Sessions in one process, like those of one `e2e mcp` server, share what
+  was saved. It goes back when the last session that copied ends. They copy
+  one at a time: a Copy or Cut waits until another session's has its app's
+  copy.
+- Only the shortcut is covered. A Copy menu item, a context menu, or a
+  button in the app that copies still replaces your clipboard.
+- A clipboard manager can still record what the session copied. Putting
+  your clipboard back is a new copy too, so a password manager that clears
+  a copied password after a delay may leave it there.
+- If the worker is killed, nothing is put back.
+- e2e keeps what it saved in memory only, and never logs or reports it.
+- On Windows, a Copy or Cut replaces your clipboard.
+
 ### Select
 
 `selectOption` matches by option label, not index.
