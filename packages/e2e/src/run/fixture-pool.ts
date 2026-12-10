@@ -13,6 +13,7 @@
 
 import { planAttempt, type FixtureInputs, type FixturePlan, type FixtureUser, type PlannedFixture } from '../collect/fixture-plan.ts';
 import type { FixtureDefinition, RegisteredTest, TestBody, TestHook } from '../collect/registry.ts';
+import { HELD_FIXTURES, withHeldOverrides, type HeldOverrides } from '@e2e-dev/core/lib/run/context';
 import { builtInFixtures, type BuiltInFixtures, type BuiltInTarget } from '@e2e-dev/core/lib/run/fixtures';
 import { pollLineage, type PollLineage } from '@e2e-dev/core/lib/expect/poll-scope';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
@@ -319,14 +320,37 @@ export function bindFixtures(options: BindOptions): BoundFixtures {
   const provided = new Map<FixtureDefinition, unknown>();
   /** The pool's instance of each worker fixture acquired, which keys the worker fixtures that name it. */
   const workerInstances = new Map<FixtureDefinition, Promise<unknown>>();
+  /** The test's own context with each set of overrides it was handed with, so every function given the same ones gets the same object. */
+  const contexts: { readonly held: readonly (FixtureDefinition | undefined)[]; readonly context: object }[] = [];
+  /**
+   * The built-in `context` for a function that receives `inputs`: holding
+   * the overrides of `app`, `screen`, and `agent` among them, as the plan
+   * resolved them for that function. One whose setup never handed a value
+   * over (an `afterEach` after a failed setup) leaves the built-in in place.
+   */
+  const ownContext = (inputs: FixtureInputs, builtIn: BuiltInReader): unknown => {
+    const held = HELD_FIXTURES.map((name) => {
+      const definition = inputs.get(name);
+      return definition !== undefined && provided.has(definition) ? definition : undefined;
+    });
+    const context = builtIn('context');
+    if (held.every((definition) => definition === undefined) || typeof context !== 'object' || context === null) return context;
+    const known = contexts.find((each) => each.held.every((definition, index) => definition === held[index]));
+    if (known !== undefined) return known.context;
+    const overrides: HeldOverrides = {};
+    HELD_FIXTURES.forEach((name, index) => {
+      const definition = held[index];
+      if (definition !== undefined) overrides[name] = provided.get(definition);
+    });
+    const made = withHeldOverrides(context, overrides);
+    contexts.push({ held, context: made });
+    return made;
+  };
   const receive = (inputs: FixtureInputs, builtIn: BuiltInReader): object => {
     const fixtures = {};
     for (const [name, definition] of inputs) {
-      Object.defineProperty(
-        fixtures,
-        name,
-        definition === undefined ? { enumerable: true, get: () => builtIn(name) } : { enumerable: true, value: provided.get(definition) },
-      );
+      const read = name === 'context' ? () => ownContext(inputs, builtIn) : () => builtIn(name);
+      Object.defineProperty(fixtures, name, definition === undefined ? { enumerable: true, get: read } : { enumerable: true, value: provided.get(definition) });
     }
     return fixtures;
   };
@@ -358,7 +382,9 @@ export function bindFixtures(options: BindOptions): BoundFixtures {
       // A worker fixture outlives this attempt, so a built-in reaches it through the pool, never as this attempt's object.
       const instance = pool.acquire(definition, chained, receive(inputs, (name) => pool.builtIn(name)), usesEngine);
       workerInstances.set(definition, instance);
-      provided.set(definition, await instance);
+      const value = await instance;
+      // The pool keeps a value that came after the attempt gave up; the attempt's cleanup, already under way, does not take it, as for a test fixture.
+      if (!abandoned) provided.set(definition, value);
       return;
     }
     await startFixture(definition, receive(inputs, builtIns), (value, teardown) => {
@@ -379,7 +405,14 @@ export function bindFixtures(options: BindOptions): BoundFixtures {
       }
     },
     call: (user) => user.fn(receive(inputsOf(user), builtIns)),
-    ready: (user) => [...inputsOf(user).values()].every((definition) => definition === undefined || provided.has(definition)),
+    ready: (user) => {
+      // Only what the function names: the overrides it gets only through `context` never make it skip.
+      const inputs = inputsOf(user);
+      return user.names.every((name) => {
+        const definition = inputs.get(name);
+        return definition === undefined || provided.has(definition);
+      });
+    },
     teardowns(): readonly FixtureTeardown[] {
       abandon();
       signal?.removeEventListener('abort', abandon);
