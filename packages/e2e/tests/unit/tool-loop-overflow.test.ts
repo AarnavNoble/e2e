@@ -130,7 +130,7 @@ describe('tool loop context overflow', () => {
       if (turn === 2) throw new Error(OVERFLOW);
       return [{ toolName: 'complete_step', input: { status: 'failed', summary: 'boom keeps failing' } }];
     });
-    const { fixtures } = runtime(bigScreen(), { agents: { default: { tools: { peek, boom }, model } } });
+    const { fixtures } = await runtime(bigScreen(), { agents: { default: { tools: { peek, boom }, model } } });
 
     await fixtures.agent.act('read the big output').catch(() => {});
 
