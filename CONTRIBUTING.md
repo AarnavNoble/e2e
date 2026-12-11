@@ -86,19 +86,16 @@ removes the label.
 The PR description is the source of truth for the change. Reviewers read it
 before the diff, so it follows the template:
 
-- `## Why`: the problem that led to it, in plain words, for someone who
-  has not seen this code.
+- `## Why`: the actual root cause, bug, or goal in 1-2 short sentences.
 - `## What`: new or changed API as a code sample, then what behaves
   differently for existing users, one line each.
-- `## How it works`: one sentence with a `file:line` for a small fix, a
-  `<details>` fold for more.
 - `## Verified`: what you saw when you ran it, in up to three bullets, with
   the commands and output in a fold; `main` beside your branch for a fix;
   the `pnpm bench:ab` output for a speedup or a runner, agent, or engine
   change; a `pnpm record:terminal`
   recording when the terminal output or UI changes.
 
-Keep it to at most 180 words outside code and folds, and do not list what the
+Keep it to at most 120 words outside code and folds, and do not list what the
 diff touches.
 
 Keep it true to the latest commit: when a push changes the behavior, the
