@@ -1632,6 +1632,7 @@ export interface ResolveExpressionOptions {
   ) => readonly SemanticNode[];
   readonly textQuery?: 'nameOrText' | 'text';
   readonly offTree?: (node: SemanticNode) => boolean;
+  readonly labels?: (node: SemanticNode) => readonly string[] | undefined;
 }
 ```
 
@@ -1654,6 +1655,13 @@ async locate(expression) {
 - With `offTree`, a `role` query leaves out each node the option answers
   `true` for: one out of the accessibility tree that still renders, as under
   `aria-hidden` on the web. Other query kinds and `visible` still keep it.
+  Available from `e2e` 0.27.0.
+- With `labels`, a `label` query matches the strings the callback returns for
+  a node instead of its `name`. On the web, that includes `aria-label`, each
+  `aria-labelledby` target, and each associated `<label>`, so a button named
+  by its own text doesn't match. It also keeps every match instead of only the
+  innermost one. Without `labels`, a `label` query matches `name`, which on a
+  device or desktop app is the accessibility label.
   Available from `e2e` 0.27.0.
 - An engine whose tree is the whole truth (a device, a desktop app) calls
   it. A browser engine answers with its own query engine, where `text` reads
