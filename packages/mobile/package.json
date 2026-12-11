@@ -68,7 +68,7 @@
   },
   "dependencies": {
     "@swc/anyfiles-image": "0.3.1",
-    "agent-device": "0.21.48",
+    "agent-device": "0.22.0",
     "zod": "4.6.7"
   },
   "peerDependencies": {
@@ -85,6 +85,7 @@
     }
   },
   "devDependencies": {
+    "@agent-device/browserstack": "0.22.0",
     "@e2e-dev/core": "workspace:*",
     "@types/node": "26.6.12",
     "ai": "7.1.4",
