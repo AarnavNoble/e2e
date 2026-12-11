@@ -5,7 +5,7 @@ import { ensureBrowser, type BrowserName } from '../../../packages/bidi/src/inst
 import { launchBrowser } from '../../../packages/bidi/src/launch/launch.ts';
 import { installPreloadScripts } from '../../../packages/bidi/src/page-lib.ts';
 import type { BidiConnection } from '../../../packages/bidi/src/protocol/connection.ts';
-import { observeTab } from '../../../packages/bidi/src/read.ts';
+import { locateInTab, observeTab, type ReadContext } from '../../../packages/bidi/src/read.ts';
 import { Tab } from '../../../packages/bidi/src/tab.ts';
 import { READ_TIMEOUT_MS, TEST_ID_ATTRIBUTE, VIEWPORT, type Intake, type RawNode } from './intake.ts';
 
@@ -76,24 +76,32 @@ export function bidiIntake(browser: BrowserName, executable?: () => Promise<stri
         throw cause;
       });
       let nextId = 1;
+      const readContext: ReadContext = {
+        testIdAttribute: TEST_ID_ATTRIBUTE,
+        site,
+        reserveIds: (count) => {
+          const first = nextId;
+          nextId += count;
+          return first;
+        },
+      };
       return {
         async read(url) {
           await connection.send('browsingContext.navigate', { context, url, wait: 'complete' });
           documents = [];
-          const snapshot = await observeTab(
-            tab,
-            {
-              testIdAttribute: TEST_ID_ATTRIBUTE,
-              site,
-              reserveIds: (count) => {
-                const first = nextId;
-                nextId += count;
-                return first;
-              },
-            },
-            Date.now() + READ_TIMEOUT_MS,
-          );
+          const snapshot = await observeTab(tab, readContext, Date.now() + READ_TIMEOUT_MS);
           return { documents, tree: snapshot.root };
+        },
+        async locate(url, expressions) {
+          await connection.send('browsingContext.navigate', { context, url, wait: 'complete' });
+          const located = [];
+          // Matches `BidiSurface.locate` without its dialog check or timeout budget.
+          for (const expression of expressions) {
+            located.push((await locateInTab(tab, readContext, expression, Date.now() + READ_TIMEOUT_MS)).nodes);
+            documents = [];
+          }
+
+          return located;
         },
         close: () => launched.close(),
       };

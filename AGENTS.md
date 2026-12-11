@@ -768,8 +768,8 @@ the fixture project (`tests/integration/agent-ai-trace.test.ts` shows how).
 
 ## Golden observations
 
-`apps/dom-conformance` reads the cross-check fixture pages, and three frame
-pages of its own (`src/fixtures.ts`), through each DOM engine's intake
+`apps/dom-conformance` reads the cross-check fixture pages, plus its own frame
+and locator pages (`src/fixtures.ts`), through each DOM engine's intake
 (`src/intakes.ts`: web on Playwright, bidi on the same Chromium build, bidi
 on Firefox, electron in a window of its pinned Electron) and keeps what the in-page reader answered, before any host
 projection, beside the tree the projection built. `pnpm test:dom` runs it,
@@ -780,18 +780,24 @@ window.
 - `expected/<intake>.txt` lists how another intake reads the pages
   differently from web, one line per difference with its reason. A new
   difference fails, and so does a listed one that stopped happening.
+- `expected/<intake>.locators.txt` lists the locator queries from
+  `src/queries.ts`, built from web's tree of each page, the reader's raw
+  labels, and labels the fixture page names (such as "Chart options"),
+  where another engine's `locate` returns different matches than web.
 - `boxes/<platform>/<intake>.json` holds every box, checked only on the
   platform it was written on: boxes follow the host's fonts, the browser,
   and the engine's launch (`src/normalize.ts` lists every normalization).
   Only macOS has recorded boxes, so CI checks none: after a browser pin
   changes, run `pnpm test:dom` on macOS and update them.
-- `E2E_DOM_GOLDENS_UPDATE=1 pnpm test:dom` rewrites all three, keeping the
+- `E2E_DOM_GOLDENS_UPDATE=1 pnpm test:dom` rewrites all four, keeping the
   reasons and marking new lines `TODO`, which fails until someone writes
   one. `E2E_DOM_INTAKES=web,bidi-chromium` runs only the intakes named;
   web always runs, as the reference.
-- A change to the reader (`packages/dom/src/in-page/read-semantics.ts`) or
-  projection (`packages/dom/src/project.ts`, and each engine's frame walk in
-  `observation.ts` and `read.ts`) runs it before the PR.
+- Run it before opening a PR after changing the reader
+  (`packages/dom/src/in-page/read-semantics.ts`), projection
+  (`packages/dom/src/project.ts` and each engine's frame walk in
+  `observation.ts` and `read.ts`), or locator resolution
+  (`packages/core/src/engine/resolve.ts` and each engine's `locate`).
 
 ## Cross-checking the web engine's tree
 
