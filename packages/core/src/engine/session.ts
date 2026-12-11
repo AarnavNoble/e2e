@@ -96,6 +96,8 @@ export type SessionEvent = Extract<
 
 /** What `HandleSession.open` hands `EngineWorker.open` besides the session's own callbacks. */
 export interface HandleSessionOpenOptions {
+  /** See `EngineOpenOptions.attemptId`. */
+  readonly attemptId?: string;
   readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly signal: AbortSignal;
 }
@@ -871,6 +873,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       let opened: unknown;
       try {
         opened = await worker.open({
+          ...(openOptions.attemptId === undefined ? {} : { attemptId: openOptions.attemptId }),
           ...(openOptions.basicAuth === undefined ? {} : { basicAuth: openOptions.basicAuth }),
           ...(traced ? { traced: true } : {}),
           onEvent: route,

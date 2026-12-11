@@ -703,6 +703,7 @@ open: async ({ basicAuth, onEvent, signal }) => {
 
 ```ts
 export interface EngineOpenOptions {
+  readonly attemptId?: string;
   readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly traced?: boolean;
   readonly onEvent?: (event: EngineEvent) => void;
@@ -712,6 +713,7 @@ export interface EngineOpenOptions {
 
 | Field | Description |
 | --- | --- |
+| `attemptId` | The id of the attempt the handle serves. Name what the handle leases or records outside the machine by it (a cloud browser, a provider recording). A test's or serial group's handle gets the attempt's `id` in `report.json`. A handle from `context.create()` or `launch()` gets a fresh id of its own; a made context's steps record under its parent attempt. Core always passes it; generate one when it is absent. |
 | `basicAuth` | Resolved HTTP Basic credentials for `app.origin`, when the target's app declares [`basicAuth`](/reference/config#the-app-under-test). The harness has already registered the password and the base64 forms of `username:password` for redaction, so a page echoing its request headers is redacted too. A page that shows the password outside a secure field is not masked in screenshots. |
 | `traced` | The handle keeps a trace: the engine may emit `snapshot` events. |
 | `onEvent` | Reports what the app did on its own, progress, and failures on a path no step awaited. See [Events](#events). |

@@ -493,6 +493,15 @@ export interface EngineWorker<Extension extends AnyEngineExtension = AnyEngineEx
 /** Handed to `EngineWorker.open`. */
 export interface EngineOpenOptions {
   /**
+   * The id of the attempt the handle serves. Name what the handle leases or
+   * records outside the machine by it. A test's or serial group's handle gets
+   * the attempt's `id` in `report.json`; a handle from `context.create()` or
+   * `launch()` gets a fresh id of its own (a made context's steps record
+   * under its parent attempt). Core passes it on every open; an engine opened
+   * another way generates its own when it is absent.
+   */
+  readonly attemptId?: string;
+  /**
    * Resolved HTTP Basic credentials for `app.origin`, when the target's app
    * declares `basicAuth`. The harness has already registered the password
    * and the base64 forms of `username:password` for redaction.
