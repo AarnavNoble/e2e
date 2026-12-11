@@ -574,7 +574,7 @@ describe('renderMarkdownReport', () => {
       title: 'known gap',
       file,
       status: 'passed',
-      attempts: [{ ...attempt({ status: 'passed' }), expectedFailure: { reason: 'tracked in @x|y', error: { code: 'CODE_@c|d', message: 'saw @m|n' } } }],
+      attempts: [{ ...attempt({ status: 'passed' }), expectedFailure: { reason: 'tracked in @x|y', error: reportError({ code: 'CODE_@c|d', message: 'saw @m|n' }) } }],
     });
     const body = renderMarkdownReport(page({ results: [skippedRow, expected] }));
     expect(body).toContain('**`tests/@a\\|b.e2e.ts`** · ');
