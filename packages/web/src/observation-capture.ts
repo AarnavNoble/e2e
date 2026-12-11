@@ -45,7 +45,7 @@ export async function captureObservation(
       : deadline;
     // The initial image is independent of the reader. A fallback always takes a fresh one.
     const pixelCapture = options?.pixels === true
-      ? capturePixels(page, { ...operation, timeoutMs: semanticDeadline - Date.now() }, viewport, capture).catch(() => undefined)
+      ? capturePixels(page, { ...operation, timeoutMs: semanticDeadline - Date.now() }, capture).catch(() => undefined)
       : Promise.resolve(undefined);
     let snapshot: EngineSnapshot;
     try {
@@ -78,7 +78,7 @@ export async function captureObservation(
       const fallbackViewport = await currentViewport(page);
       const pixels = await capturePixels(page, {
         ...operation, timeoutMs: deadline - Date.now(),
-      }, fallbackViewport, capture);
+      }, capture);
       if (!pixels.maskingProven) throw cause;
       snapshot = {
         location: page.url(),

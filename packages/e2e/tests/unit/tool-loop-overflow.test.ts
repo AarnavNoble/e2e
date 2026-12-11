@@ -14,7 +14,7 @@ import type { E2EConfig } from '../../src/run-types.ts';
 import { openEngineSession } from '../helpers/engine-session.ts';
 import { runAgentStepsOnFakeTime } from '../helpers/agent-fake-time.ts';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
-import { snapshot } from '../helpers/snapshot.ts';
+import { snapshot, TINY_PIXELS } from '../helpers/snapshot.ts';
 import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
@@ -72,7 +72,7 @@ const changingBigScreen = (variant: () => number) =>
           name: `v${String(variant())} row ${String(i)} ${'x'.repeat(40)}`,
         })),
         options?.pixels === true
-          ? { pixels: { data: new Uint8Array([1]), mediaType: 'image/png', width: 1, height: 1, scale: 1 }, maskedRegionCount: 0 }
+          ? { pixels: TINY_PIXELS, maskedRegionCount: 0 }
           : {},
       ) }),
   });

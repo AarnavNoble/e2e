@@ -17,7 +17,7 @@
  * matter whose brain runs the step.
  */
 
-import type { ObservationPixels, SemanticNode, ViewportPoint, ViewportSize } from '../engine/surface.ts';
+import type { ScreenPixels, SemanticNode, ViewportPoint, ViewportSize } from '../engine/surface.ts';
 import type { VisionDegradation, StepTurn } from '../run/steps.ts';
 import type { ComputedStyleProperty, ComputedStyleValues } from '../engine/computed-style.ts';
 import type {
@@ -146,7 +146,7 @@ export interface ExecutorNode {
 }
 
 /** Masked viewport pixels cleared for model input: the engine's capture plus its proven mask count. */
-export interface ExecutorPixels extends ObservationPixels {
+export interface ExecutorPixels extends ScreenPixels {
   readonly maskedRegionCount: number;
 }
 

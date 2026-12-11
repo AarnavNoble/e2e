@@ -1357,7 +1357,6 @@ if (isE2EError(error) && error.category === 'configuration') throw error;
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`obj`](#obj) | `WithoutUndefined<T>` |
 | [`raceAbort`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
-| [`readPngSize`](#readpngsize) | `{ width, height } \| undefined` |
 | [`isSecret`](#issecret) | `boolean` |
 | [`isProviderRecording`, `stopProviderRecording`](#provider-recordings) | `boolean`, `Promise<VideoSegment>` |
 
@@ -1613,14 +1612,6 @@ const operation = context.operation(stepTimeout(options?.timeout, 'kiosk.print')
 - `sleep` は `ms` ミリ秒待機し、`signal` が中断されると即座に reject します（中断理由がランナーのエラーならそのエラー、それ以外は `CANCELLED`）。条件の待機には `pollCondition` を使ってください。
 - `stepTimeout` は、呼び出し自身の `timeout` オプションを `context.operation` の制限時間に変換します。`0` はテストのタイムアウトまで、`afterEach` では `cleanupTimeout` まで待ちます。負数、`NaN`、無限大は `INVALID_ARGUMENT` です。
 - `withinCleanupBudget` は reject しません。失敗を含めて Promise が完了したとき、`signal` が中断したとき、`timeoutMs` を過ぎたときに resolve します。
-
-#### `readPngSize`
-
-```ts
-export function readPngSize(data: Uint8Array): { readonly width: number; readonly height: number } | undefined;
-```
-
-PNG のヘッダーからピクセルサイズを読み取ります（`ObservationPixels.width` と `height` 用）。モデルの座標はバイト列の寸法を基準にするため、サイズはそのバイト列と一致している必要があります。PNG でないバイト列には `undefined` を返します。
 
 #### `isSecret`
 

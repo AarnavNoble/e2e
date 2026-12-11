@@ -937,7 +937,8 @@ describe('web engine lifecycle', () => {
 
       const snapshot = await handle.observe({ pixels: true }, operation());
       expect(snapshot.viewport).toEqual({ width: 400, height: 300 });
-      expect(snapshot.pixels).toMatchObject({ width: 400, height: 300, scale: 1 });
+      expect(snapshot.pixels).toEqual({ data: expect.any(Uint8Array), mediaType: 'image/png' });
+      expect(decodePng(snapshot.pixels!.data)).toMatchObject({ width: 400, height: 300 });
     });
   });
 

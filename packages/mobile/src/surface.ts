@@ -44,7 +44,6 @@ import {
   type ViewportPoint,
   type ViewportSize,
   ConfigurationError,
-  readPngSize,
   TestError,
 } from '@e2e-dev/core/engine';
 import type { MobileApp } from './app.ts';
@@ -2246,10 +2245,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
 
   /**
    * Viewport pixels for an observation. Best-effort: a screenshot that cannot
-   * be produced or redacted costs the observation its image, not the step,
-   * unless the operation's budget ran out. A screen with a secure field that
-   * has no bounds to mask takes none and reports no regions masked, so the
-   * harness knows the pixels were withheld.
+   * be produced, or whose secure fields cannot be masked, costs the observation
+   * its image, not the step, unless the operation's budget ran out. A screen
+   * with a secure field that has no bounds to mask takes none and reports no
+   * regions masked, so the harness knows the pixels were withheld.
    */
   private async capturePixels(
     operation: EngineCall,
@@ -2271,11 +2270,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     // Masking runs off the event loop; a capture cancelled meanwhile is not returned.
     if (operation.signal.aborted) throw new EngineError('CANCELLED', 'screenshot cancelled', { retryable: false });
     if (redacted === undefined) return undefined;
-    const size = readPngSize(redacted.data);
-    if (size === undefined) return undefined;
-    const scale = viewport.width > 0 ? size.width / viewport.width : 1;
     return {
-      pixels: { data: redacted.data, mediaType: 'image/png', width: size.width, height: size.height, scale },
+      pixels: { data: redacted.data, mediaType: 'image/png' },
       masked: redacted.masked,
     };
   }
@@ -2300,8 +2296,7 @@ function secureBounds(projected: ProjectedSnapshot): readonly Rect[] | undefined
  * Returns the masked bytes and how many regions were covered, or undefined
  * when the image cannot be read or edited: the caller then withholds the
  * image rather than ship one it could not prove redacted. Bounds are in
- * logical points; the image may be at device scale, so they are scaled by
- * the image-to-viewport ratio.
+ * logical points; the image may be at device scale.
  */
 async function redactSecure(
   data: Uint8Array,
@@ -2309,12 +2304,8 @@ async function redactSecure(
   viewport: ViewportSize | undefined,
 ): Promise<{ data: Uint8Array; masked: number } | undefined> {
   if (secure.length === 0) return { data, masked: 0 };
-  const size = readPngSize(data);
-  if (size === undefined) return undefined;
-  const scale = viewport !== undefined && viewport.width > 0 ? size.width / viewport.width : 1;
-  const rects = secure.map((rect) => ({ x: rect.x * scale, y: rect.y * scale, width: rect.width * scale, height: rect.height * scale }));
   try {
-    return { data: await maskPng(data, rects), masked: rects.length };
+    return { data: await maskPng(data, secure, viewport?.width), masked: secure.length };
   } catch {
     return undefined;
   }

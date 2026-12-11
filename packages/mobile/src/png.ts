@@ -9,11 +9,18 @@ interface Rgba {
   readonly data: Uint8Array;
 }
 
-/** Paints each requested rectangle opaque black, rounding outward and clipping to the image. */
-export async function maskPng(bytes: Uint8Array, rects: readonly Rect[]): Promise<Uint8Array> {
+/**
+ * Paints each rectangle opaque black, rounding outward and clipping to the
+ * image. The rectangles are in logical points on a screen `pointWidth` wide;
+ * the image may be at device scale, so they are scaled by its width over
+ * that. Without a positive `pointWidth` they are in image pixels.
+ */
+export async function maskPng(bytes: Uint8Array, rects: readonly Rect[], pointWidth?: number): Promise<Uint8Array> {
   if (rects.length === 0) return bytes;
   const image = await decodeRgba(bytes);
-  for (const rect of rects) {
+  const scale = pointWidth !== undefined && Number.isFinite(pointWidth) && pointWidth > 0 ? image.width / pointWidth : 1;
+  for (const points of rects) {
+    const rect = { x: points.x * scale, y: points.y * scale, width: points.width * scale, height: points.height * scale };
     const x0 = Math.max(0, Math.floor(rect.x));
     const y0 = Math.max(0, Math.floor(rect.y));
     const x1 = Math.min(image.width, Math.ceil(rect.x + rect.width));

@@ -50,14 +50,14 @@ function screenPng(background: Rgb, button: Rgb, scale = 1): ObservationPixels {
       rgba[at + 3] = 255;
     }
   }
-  return { data: new Uint8Array(encodeSync({ width, height, data: rgba }, { format: 'png' })), mediaType: 'image/png', width, height, scale };
+  return { data: new Uint8Array(encodeSync({ width, height, data: rgba }, { format: 'png' })), mediaType: 'image/png', scale };
 }
 
 /** A white page `height` CSS pixels tall and as wide as the viewport, at one image pixel per CSS pixel, scrolled down by `scrollY`. */
 function pagePng(height: number, scrollY: number): ObservationPixels {
   const rgba = new Uint8Array(WIDTH * height * 4).fill(255);
   const data = new Uint8Array(encodeSync({ width: WIDTH, height, data: rgba }, { format: 'png' }));
-  return { data, mediaType: 'image/png', width: WIDTH, height, scale: 1, scroll: { x: 0, y: scrollY } };
+  return { data, mediaType: 'image/png', scale: 1, scroll: { x: 0, y: scrollY } };
 }
 
 /** The RGB of one pixel of an image the runner stored. */

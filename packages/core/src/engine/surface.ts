@@ -15,7 +15,6 @@ import type {
   LocatorExpression,
   Momentum,
   NodeRef,
-  ObservationPixels,
   PointerAction,
   PointerActionKind,
   ScrollDirection,
@@ -95,6 +94,26 @@ export type GrammarVerb =
   | 'pressKey'
   | 'dismissKeyboard';
 
+/**
+ * An engine's `ObservationPixels` with the image's size read off the PNG
+ * and the scale resolved (`screenPixels`).
+ *
+ * `width` and `height` are the true dimensions of `data`, because they are
+ * the space every coordinate read off the image refers to. `scale` relates
+ * that space to the CSS pixels of `SemanticNode.rect`, which is the space
+ * actions dispatch in: one image pixel is `1 / scale` CSS pixels.
+ */
+export interface ScreenPixels {
+  readonly data: Uint8Array;
+  readonly mediaType: 'image/png';
+  readonly width: number;
+  readonly height: number;
+  /** Image pixels per CSS pixel; 1 for a CSS-scale capture. */
+  readonly scale: number;
+  /** `ObservationPixels.scroll`: where the viewport's top-left corner sits in a capture of the whole page. */
+  readonly scroll?: { readonly x: number; readonly y: number };
+}
+
 /** Why pixels a caller asked for are not part of an observation. */
 export type PixelsWithheld = 'MASKING_UNPROVEN';
 
@@ -106,7 +125,7 @@ export type Observation = ObservationMetadata & (
       /** The engine's measured keyboard state (`EngineSnapshot.keyboardVisible`); `false` when it measured none, absent only when it did not measure. */
       readonly keyboardVisible?: boolean;
       /** The screenshot, only when its masked regions cover every secure node. */
-      readonly pixels?: ObservationPixels;
+      readonly pixels?: ScreenPixels;
       /**
        * Why pixels the engine answered with are not here: its masked regions
        * (`maskedRegionCount`) are fewer than the secure nodes, or it withheld
@@ -116,7 +135,7 @@ export type Observation = ObservationMetadata & (
     }
   | {
       readonly kind: 'pixels';
-      readonly pixels: ObservationPixels;
+      readonly pixels: ScreenPixels;
     }
 );
 

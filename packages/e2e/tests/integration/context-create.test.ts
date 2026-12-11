@@ -693,7 +693,7 @@ describe('toHaveScreenshot on a made context', { timeout: 60_000 }, () => {
   it('keeps its screenshots beside the test file, the unnamed ones under the context\'s name', async () => {
     const [width, height] = [1280, 720];
     const data = new Uint8Array(encodeSync({ width, height, data: new Uint8Array(width * height * 4).fill(255) }, { format: 'png' }));
-    const fake = createFakeEngine({ platform: 'web', scene, pixels: () => ({ pixels: { data, mediaType: 'image/png', width, height, scale: 1 } }) });
+    const fake = createFakeEngine({ platform: 'web', scene, pixels: () => ({ pixels: { data, mediaType: 'image/png', scale: 1 } }) });
     const { outcome, project } = await runProject(
       { 'tests/shots.e2e.ts': SCREENSHOTS },
       { appUrl: FAKE_APP_URL, config: { targets: [{ name: 'fake', engine: fake.engine, app: FAKE_APP }] }, runOptions: { updateSnapshots: true } },

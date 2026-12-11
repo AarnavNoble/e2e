@@ -1623,7 +1623,6 @@ daripada membawa salinan sendiri.
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`obj`](#obj) | `WithoutUndefined<T>` |
 | [`raceAbort`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
-| [`readPngSize`](#readpngsize) | `{ width, height } \| undefined` |
 | [`isSecret`](#issecret) | `boolean` |
 | [`isProviderRecording`, `stopProviderRecording`](#provider-recordings) | `boolean`, `Promise<VideoSegment>` |
 
@@ -1959,16 +1958,6 @@ const operation = context.operation(stepTimeout(options?.timeout, 'kiosk.print')
 - `withinCleanupBudget` tidak pernah ditolak. Ia selesai ketika promise
   selesai, termasuk yang gagal, ketika `signal` dibatalkan, atau ketika
   `timeoutMs` berlalu.
-
-#### `readPngSize`
-
-```ts
-export function readPngSize(data: Uint8Array): { readonly width: number; readonly height: number } | undefined;
-```
-
-Membaca ukuran piksel PNG dari header-nya, untuk `ObservationPixels.width` dan
-`height`: ukuran harus sesuai byte-nya, karena koordinat model relatif
-terhadapnya. Mengembalikan `undefined` untuk byte yang bukan PNG.
 
 #### `isSecret`
 

@@ -53,7 +53,6 @@ export type {
   ProviderRecordingTarget,
 } from './recording.ts';
 export { Deadline, pollCondition, ReadWindow, sleep, stepTimeout, withTimeout, withinCleanupBudget, type PollConditionOptions } from '../internal/time.ts';
-export { readPngSize } from './png.ts';
 export { isRefusedLinkScheme, resolveNavigationUrl, sameSite, siteOf, urlMatches, type NormalizedBaseUrl } from '../internal/urls.ts';
 export { obj, type WithoutUndefined } from '../internal/objects.ts';
 export { customLocator, expectable, scopeScreen, type CustomLocatorOptions } from './extend.ts';

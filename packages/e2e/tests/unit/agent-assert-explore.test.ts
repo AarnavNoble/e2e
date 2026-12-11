@@ -12,7 +12,7 @@ import type { E2EConfig } from '../../src/run-types.ts';
 import { openEngineSession } from '../helpers/engine-session.ts';
 import { runAgentStepsOnFakeTime } from '../helpers/agent-fake-time.ts';
 import { installFakeLoopModel, loopCalls } from '../helpers/fake-loop-model.ts';
-import { snapshot } from '../helpers/snapshot.ts';
+import { snapshot, TINY_PIXELS } from '../helpers/snapshot.ts';
 import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
@@ -66,7 +66,7 @@ it('drops an inconclusive code an act verdict sends, so the act fails with its o
 
 it('refuses fallback pixels when a built-in exploring assertion requests semantic evidence', async () => {
   const model = installFakeLoopModel(() => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'must not see pixels' } }]);
-  const pixelsOnly = defineEngine({ name: 'pixels-only', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([{ ref: { id: 'root', revision: '' } }], { treeUnavailable: true, pixels: { data: new Uint8Array([1]), mediaType: 'image/png', width: 1, height: 1, scale: 1 } }) }) });
+  const pixelsOnly = defineEngine({ name: 'pixels-only', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([{ ref: { id: 'root', revision: '' } }], { treeUnavailable: true, pixels: TINY_PIXELS }) }) });
   const { fixtures } = await runtime(pixelsOnly, { agents: { default: { model } } });
   await expect(fixtures.agent.assert('inspect the screen', { explore: true, screenshot: false })).rejects.toMatchObject({ code: 'POLICY_DENIED' });
   expect(loopCalls).toHaveLength(0);
@@ -85,7 +85,7 @@ it.each([
       snapshot(
         [{ ref: { id: 'n1', revision: '' }, role: 'text', name: 'Ready' }],
         options?.pixels === true && pixels
-          ? { pixels: { data: new Uint8Array([1]), mediaType: 'image/png', width: 1, height: 1, scale: 1 }, maskedRegionCount: 0 }
+          ? { pixels: TINY_PIXELS, maskedRegionCount: 0 }
           : {},
       ) }),
   });

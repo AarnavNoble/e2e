@@ -12,10 +12,11 @@ import {
   type EngineSnapshot,
   type EngineWorker,
   type LocatorExpression,
+  type ObservationPixels,
   type SemanticNode,
 } from '@e2e-dev/core/lib/engine/index';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
-import { snapshot } from '../helpers/snapshot.ts';
+import { PNG_1X1, snapshot, TINY_PIXELS } from '../helpers/snapshot.ts';
 import { openEngineSession } from '../helpers/engine-session.ts';
 import { idleStart, startWith, stubEngine } from '../helpers/fake-engine.ts';
 
@@ -549,7 +550,7 @@ describe('createHandleSession pixels-only observation', () => {
       root: { ref: { id: 'root', revision: '' } },
       viewport: { width: 2, height: 2 },
       treeUnavailable: true,
-      pixels: { data: new Uint8Array(8), mediaType: 'image/png', width: 2, height: 2, scale: 1 },
+      pixels: TINY_PIXELS,
     };
     const received: unknown[] = [];
     const session = await sessionOver(observingHandle({ observe: async (options) => { received.push(options); return raw; } }));
@@ -566,18 +567,49 @@ describe('createHandleSession pixels-only observation', () => {
   });
 
   it('accepts a snapshot with no nodes and pixels: a vision-only body is observable', async () => {
-    const pixels = { data: new Uint8Array(8), mediaType: 'image/png' as const, width: 4, height: 2, scale: 1 };
+    const pixels = TINY_PIXELS;
     const session = await sessionOver({ observe: async () => snapshot([], { pixels, maskedRegionCount: 0 }) }, { name: 'vision', platform: 'fake' });
     const observation = await session.observe(OP, { pixels: true });
     assert(observation.kind === 'semantic');
     expect(observation.tree.role).toBe('root');
     expect(observation.tree.children ?? []).toHaveLength(0);
-    expect(observation.pixels).toBe(pixels);
+    expect(observation.pixels).toEqual({ ...pixels, width: 1, height: 1 });
     expect(observation.redaction).toEqual({ secureNodeCount: 0, maskedRegionCount: 0 });
   });
 
+  it('reads the screenshot size off the PNG and resolves its scale, and fails on bytes that are not a PNG', async () => {
+    let viewport = { width: 4, height: 2 };
+    let pixels: ObservationPixels = { data: PNG_1X1, mediaType: 'image/png' };
+    const session = await sessionOver(observingHandle({ observe: async () => ({ root: { ref: { id: 'root', revision: '' } }, viewport, pixels, maskedRegionCount: 0 }) }));
+    const look = async () => {
+      const observation = await session.observe(OP, { pixels: true });
+      assert(observation.kind === 'semantic');
+      return observation.pixels;
+    };
+    // Measured against the viewport by default, against the logical width the engine names, or the engine's own ratio.
+    expect(await look()).toEqual({ data: PNG_1X1, mediaType: 'image/png', width: 1, height: 1, scale: 0.25 });
+    pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: 2, scroll: { x: 0, y: 5 } };
+    expect(await look()).toEqual({ data: PNG_1X1, mediaType: 'image/png', width: 1, height: 1, scale: 0.5, scroll: { x: 0, y: 5 } });
+    pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: 2, scale: 3 };
+    expect(await look()).toMatchObject({ width: 1, height: 1, scale: 3 });
+    // Non-finite or non-positive candidates fall through to the next valid one, or to 1.
+    pixels = { data: PNG_1X1, mediaType: 'image/png', scale: Number.POSITIVE_INFINITY, logicalWidth: 2 };
+    expect(await look()).toMatchObject({ width: 1, height: 1, scale: 0.5 });
+    pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: Number.POSITIVE_INFINITY };
+    expect(await look()).toMatchObject({ width: 1, height: 1, scale: 0.25 });
+    pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: 0 };
+    expect(await look()).toMatchObject({ width: 1, height: 1, scale: 0.25 });
+    pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: Number.MIN_VALUE };
+    expect(await look()).toMatchObject({ width: 1, height: 1, scale: 0.25 });
+    viewport = { width: 0, height: 0 };
+    pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: Number.NaN };
+    expect(await look()).toMatchObject({ width: 1, height: 1, scale: 1 });
+    pixels = { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' };
+    await expect(session.observe(OP, { pixels: true })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('not a PNG') });
+  });
+
   it('keeps pixels only when the masked regions cover every secure node, and marks a screenshot it cannot keep as withheld', async () => {
-    const pixels = { data: new Uint8Array(8), mediaType: 'image/png' as const, width: 4, height: 2, scale: 1 };
+    const pixels = TINY_PIXELS;
     const pin: SemanticNode = { ref: { id: 'pin', revision: '' }, role: 'textbox', name: 'PIN', states: { secure: true } };
     const label: SemanticNode = { ref: { id: 'label', revision: '' }, role: 'text', text: 'Sign in' };
     let raw = snapshot([pin, label]);
@@ -588,9 +620,10 @@ describe('createHandleSession pixels-only observation', () => {
       assert(observation.kind === 'semantic');
       return { pixels: observation.pixels, withheld: observation.pixelsWithheld };
     };
-    expect(await look(snapshot([pin, label], { pixels, maskedRegionCount: 1 }))).toEqual({ pixels, withheld: undefined });
-    // Sent without proof, or withheld by the engine: either way the session keeps no image.
+    expect(await look(snapshot([pin, label], { pixels, maskedRegionCount: 1 }))).toEqual({ pixels: { ...pixels, width: 1, height: 1 }, withheld: undefined });
+    // Sent without proof, or withheld by the engine: either way the session keeps no image (and skips PNG parsing on discarded bytes).
     expect(await look(snapshot([pin, label], { pixels }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
+    expect(await look(snapshot([pin, label], { pixels: { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' } }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
     expect(await look(snapshot([pin, label], { maskedRegionCount: 0 }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
     // No screenshot taken withholds nothing.
     expect(await look(snapshot([pin, label]))).toEqual({ pixels: undefined, withheld: undefined });

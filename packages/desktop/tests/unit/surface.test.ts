@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FIRST_SCREEN, readPngSize, type EngineCall, type EngineStepFactory, type EngineStepOptions, type SemanticNode } from '@e2e-dev/core/engine';
+import { decodeSync } from '@swc/anyfiles-image';
+import { FIRST_SCREEN, type EngineCall, type EngineStepFactory, type EngineStepOptions, type SemanticNode } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDesktop } from '../../src/desktop.ts';
 import type { RawSnapshot } from '../../src/nodes.ts';
@@ -2196,14 +2197,14 @@ describe('DesktopSurface: pixels', () => {
     const { surface, fake } = await launched({ snapshot: [shot], screenshot: [capture(shot)] });
     surface.open({});
     const bytes = await surface.screenshot({}, operation());
-    expect(readPngSize(bytes)).toEqual({ width: 420, height: 352 });
+    expect(decodeSync(Buffer.from(bytes))).toMatchObject({ width: 420, height: 352 });
     // The unmasked capture goes to the worker's private directory, and is removed.
     const file = last<{ path: string; windowId: string }>(fake, 'screenshot')!;
     expect(file.windowId).toBe('w-mine');
     expect(file.path.startsWith(workerHome(surface))).toBe(true);
     expect(existsSync(file.path)).toBe(false);
     const observed = await surface.observe(operation(), { pixels: true });
-    expect(observed.pixels).toMatchObject({ mediaType: 'image/png', width: 420, height: 352, scale: 1 });
+    expect(observed.pixels).toMatchObject({ mediaType: 'image/png', scale: 1 });
     expect(observed.maskedRegionCount).toBe(1);
   });
 
@@ -2371,7 +2372,7 @@ describe('DesktopSurface: pixels', () => {
     const shot = form();
     const { surface } = await launched({ snapshot: [shot], screenshot: [capture(shot)] });
     surface.open({});
-    expect(readPngSize(await surface.screenshot({ clip: { x: 10, y: 20, width: 100.5, height: 50 } }, operation()))).toEqual({ width: 101, height: 50 });
+    expect(decodeSync(Buffer.from(await surface.screenshot({ clip: { x: 10, y: 20, width: 100.5, height: 50 } }, operation())))).toMatchObject({ width: 101, height: 50 });
     await expect(surface.screenshot({ clip: { x: 1_000, y: 1_000, width: 10, height: 10 } }, operation())).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/outside the 420x352 window/) });
   });
 

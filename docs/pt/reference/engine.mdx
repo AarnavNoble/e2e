@@ -1609,7 +1609,6 @@ funções em vez de manter uma cópia própria.
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`obj`](#obj) | `WithoutUndefined<T>` |
 | [`raceAbort`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
-| [`readPngSize`](#readpngsize) | `{ width, height } \| undefined` |
 | [`isSecret`](#issecret) | `boolean` |
 | [`isProviderRecording`, `stopProviderRecording`](#provider-recordings) | `boolean`, `Promise<VideoSegment>` |
 
@@ -1940,17 +1939,6 @@ const operation = context.operation(stepTimeout(options?.timeout, 'kiosk.print')
   `NaN` ou infinito resulta em `INVALID_ARGUMENT`.
 - `withinCleanupBudget` nunca rejeita. Resolve quando a promise é concluída,
   inclusive com falha, quando `signal` aborta ou quando `timeoutMs` passa.
-
-#### `readPngSize`
-
-```ts
-export function readPngSize(data: Uint8Array): { readonly width: number; readonly height: number } | undefined;
-```
-
-Lê o tamanho em pixels de um PNG a partir do cabeçalho dele, para
-`ObservationPixels.width` e `height`: o tamanho precisa ser o dos bytes, já
-que as coordenadas do modelo são relativas a eles. Retorna `undefined` para
-bytes que não são um PNG.
 
 #### `isSecret`
 

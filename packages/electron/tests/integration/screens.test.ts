@@ -7,8 +7,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { decodeSync } from '@swc/anyfiles-image';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FIRST_SCREEN, readPngSize } from '@e2e-dev/core/engine';
+import { FIRST_SCREEN } from '@e2e-dev/core/engine';
 import type { EngineCall, EngineScreen, EngineSessionHandle, EngineSnapshot, LocatorExpression, Screen, SemanticNode } from '@e2e-dev/core/engine';
 import { AppProcess, type AppEvents } from '../../src/app-process.ts';
 import { DevTools } from '../../src/devtools.ts';
@@ -292,7 +293,7 @@ describe('screens', () => {
     expect(shot.type).toBe('image/png');
     // Match the window's content width (Windows subtracts frame chrome from BrowserWindow width).
     const contentWidth = await members(FIRST_SCREEN).evaluate(() => window.innerWidth);
-    expect(readPngSize(new Uint8Array(await shot.arrayBuffer()))?.width).toBe(contentWidth);
+    expect(decodeSync(Buffer.from(await shot.arrayBuffer())).width).toBe(contentWidth);
 
     await handle.artifacts!.startVideo!(call());
     await new Promise((resolve) => setTimeout(resolve, 500));

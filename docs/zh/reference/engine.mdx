@@ -1357,7 +1357,6 @@ if (isE2EError(error) && error.category === 'configuration') throw error;
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
 | [`obj`](#obj) | `WithoutUndefined<T>` |
 | [`raceAbort`、`withTimeout`、`sleep`、`withinCleanupBudget`](#timing-helpers) | `Promise<T>`、`Promise<T>`、`Promise<void>`、`Promise<void>` |
-| [`readPngSize`](#readpngsize) | `{ width, height } \| undefined` |
 | [`isSecret`](#issecret) | `boolean` |
 | [`isProviderRecording`、`stopProviderRecording`](#provider-recordings) | `boolean`、`Promise<VideoSegment>` |
 
@@ -1624,14 +1623,6 @@ const operation = context.operation(stepTimeout(options?.timeout, 'kiosk.print')
 - `sleep` 等待 `ms`，并在 `signal` 中止时立即拒绝：如果信号携带的中止原因是运行器错误则以该错误拒绝，否则以 `CANCELLED` 拒绝。等待某个条件时请改用 `pollCondition`。
 - `stepTimeout` 将调用自身的 `timeout` 选项转换为 `context.operation` 的预算：`0` 表示等待到测试超时，在 `afterEach` 中则等待到 `cleanupTimeout`；负值、`NaN` 或无限值会产生 `INVALID_ARGUMENT`。
 - `withinCleanupBudget` 永远不会拒绝。Promise 结束时（包括失败）、`signal` 中止时，或经过 `timeoutMs` 时，它都会完成。
-
-#### `readPngSize`
-
-```ts
-export function readPngSize(data: Uint8Array): { readonly width: number; readonly height: number } | undefined;
-```
-
-从 PNG 文件头读取像素尺寸，用于 `ObservationPixels.width` 和 `height`：该尺寸必须与字节数据一致，因为模型的坐标是相对于字节图像计算的。如果字节数据不是 PNG，返回 `undefined`。
 
 #### `isSecret`
 

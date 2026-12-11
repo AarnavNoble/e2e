@@ -3,7 +3,7 @@ import type { Page } from 'playwright-core';
 import { capturePixels } from '../../src/observe.ts';
 import { call } from '../helpers/harness.ts';
 
-/** A 2x2 PNG; only its IHDR header matters to these tests. */
+/** A 2x2 PNG. */
 const PNG_2X2 = Uint8Array.from(
   atob(
     'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4AWP4z8DAwMgABYNKAAAeAAHUL6H5AAAAAElFTkSuQmCC',
@@ -18,9 +18,9 @@ describe('capturePixels', () => {
     const screenshot = vi.fn(async (_options: Record<string, unknown>) => Buffer.from(PNG_2X2));
     const page = { frames: () => [], screenshot } as unknown as Page;
 
-    const capture = await capturePixels(page, operation, { width: 2, height: 2 });
+    const capture = await capturePixels(page, operation);
 
-    expect(capture.pixels).toMatchObject({ width: 2, height: 2, mediaType: 'image/png', scale: 1 });
+    expect(capture.pixels).toEqual({ data: PNG_2X2, mediaType: 'image/png' });
     const options = screenshot.mock.calls[0]?.[0];
     expect(options).toMatchObject({ type: 'png', scale: 'css', animations: 'disabled', caret: 'initial' });
     expect(options?.style).toBeUndefined();

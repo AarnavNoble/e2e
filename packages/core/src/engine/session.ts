@@ -26,6 +26,7 @@ import { baseMediaType, writeBlob } from '../internal/blob.ts';
 import { requireKey } from '../internal/keys.ts';
 import { MAX_TIMER_MS, pollDelay, sleep, withAbort } from '../internal/time.ts';
 import { pixelsProvenMasked } from '../run/secrecy.ts';
+import { screenPixels } from './screen-pixels.ts';
 import type {
   EngineDisposeOptions,
   EngineEvent,
@@ -721,13 +722,12 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         if (Object.keys(snapshot.root).some((key) => key !== 'ref')) {
           throw new EngineError('INVALID_STATE', 'an unavailable semantic tree must contain only the stable root reference', { retryable: false });
         }
+        const pixels = screenPixels(snapshot.pixels, snapshot.viewport);
         memory(operation).located.clear();
         revision += 1;
         memory(operation).root = metadata.root;
-        return { ...metadata, kind: 'pixels', pixels: snapshot.pixels };
+        return { ...metadata, kind: 'pixels', pixels };
       }
-      revision += 1;
-      memory(operation).root = metadata.root;
       // Pixels stay only when their masked regions cover every secure node.
       // Pixels or a count the engine answered a pixels request with, short of
       // that proof, are marked instead, so no reader of the observation checks
@@ -737,13 +737,16 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       // to count, so its fallback pixels rest on the engine's own proof.
       const captured = observeOptions?.pixels === true && (snapshot.pixels !== undefined || snapshot.maskedRegionCount !== undefined);
       const proven = snapshot.pixels !== undefined && pixelsProvenMasked(metadata.redaction);
+      const pixels = proven ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
+      revision += 1;
+      memory(operation).root = metadata.root;
       const observation: Observation = {
         ...metadata,
         kind: 'semantic',
         tree: stampRevision(snapshot.root, minted),
         truncated: snapshot.truncated === true,
         ...(snapshot.keyboardVisible === undefined ? {} : { keyboardVisible: snapshot.keyboardVisible }),
-        ...(snapshot.pixels === undefined || !proven ? {} : { pixels: snapshot.pixels }),
+        ...(pixels === undefined ? {} : { pixels }),
         ...(captured && !proven ? { pixelsWithheld: 'MASKING_UNPROVEN' as const } : {}),
       };
       showScreen(observation);

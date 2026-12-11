@@ -1486,7 +1486,7 @@ export class DesktopSurface {
       const data = await encodePng(kept);
       // Masking runs off the event loop; a capture cancelled meanwhile is not returned.
       if (operation.signal.aborted) throw abortError(operation.signal, 'screenshot');
-      return { pixels: { data, mediaType: 'image/png', width: kept.width, height: kept.height, scale }, masked: rects.length };
+      return { pixels: { data, mediaType: 'image/png', scale }, masked: rects.length };
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

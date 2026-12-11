@@ -187,10 +187,11 @@ describe('observation', () => {
     });
     await openHandle(h);
     const snapshot = await h.handle.observe!({ pixels: true }, operation());
-    expect(snapshot.pixels).toMatchObject({ mediaType: 'image/png', width: 195, height: 422, scale: 0.5 });
+    expect(snapshot.pixels).toEqual({ mediaType: 'image/png', data: expect.any(Uint8Array) });
     // One secure node on the Settings fixture: the Password field at y=270, 44 tall.
     expect(snapshot.maskedRegionCount).toBe(1);
     const decoded = decodePng(snapshot.pixels!.data);
+    expect([decoded.width, decoded.height]).toEqual([195, 422]);
     const at = (x: number, y: number) => [...decoded.pixels.subarray((y * 195 + x) * 4, (y * 195 + x) * 4 + 3)];
     expect(at(100, 290 / 2)).toEqual([0, 0, 0]);
     expect(at(100, 240 / 2)).toEqual([255, 255, 255]);

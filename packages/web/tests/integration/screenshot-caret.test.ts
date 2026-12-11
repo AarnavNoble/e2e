@@ -112,9 +112,10 @@ it('hides every caret while the capture runs and restores each root afterwards',
       during.push(one);
     });
 
-    const capture = await capturePixels(page, operation, { width: 320, height: 200 });
+    const capture = await capturePixels(page, operation);
 
-    expect(capture.pixels.width).toBe(320);
+    // The PNG's IHDR width: one image pixel per CSS pixel.
+    expect(new DataView(capture.pixels.data.buffer, capture.pixels.data.byteOffset).getUint32(16)).toBe(320);
     expect(capture.maskedRegionCount).toBeGreaterThan(0);
     expect(capture.maskingProven).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { styleMutations: string[] }).styleMutations)).toEqual([]);
@@ -143,7 +144,7 @@ it('restores every root when the screenshot fails', async () => {
       throw new Error('capture failed');
     });
 
-    await expect(capturePixels(page, operation, { width: 320, height: 200 })).rejects.toThrow('capture failed');
+    await expect(capturePixels(page, operation)).rejects.toThrow('capture failed');
 
     expect(await sample(page)).toEqual(before);
   } finally {
@@ -172,7 +173,7 @@ it('hides the caret on a page whose style-src policy blocks style elements', asy
       return raw(options);
     });
 
-    await capturePixels(page, operation, { width: 320, height: 200 });
+    await capturePixels(page, operation);
 
     expect(during).toEqual(['rgba(0, 0, 0, 0)']);
     expect(await caretColor()).toBe('rgb(0, 0, 0)');

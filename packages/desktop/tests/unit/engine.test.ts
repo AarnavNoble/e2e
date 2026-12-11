@@ -1,4 +1,5 @@
-import { EngineError, readPngSize, type EngineCall, type EngineEvent, type EngineStepFactory, type EngineStepOptions, type EngineWorker, type Screen } from '@e2e-dev/core/engine';
+import { decodeSync } from '@swc/anyfiles-image';
+import { EngineError, type EngineCall, type EngineEvent, type EngineStepFactory, type EngineStepOptions, type EngineWorker, type Screen } from '@e2e-dev/core/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppProcess } from '../../src/app-process.ts';
 import * as driver from '../../src/driver.ts';
@@ -205,7 +206,7 @@ describe('desktop(): worker and handles', () => {
     const shot = await handle.artifacts?.screenshot({ clip: { x: 0, y: 0, width: 100, height: 50 } }, call());
     expect(shot).toBeInstanceOf(Blob);
     expect(shot?.type).toBe('image/png');
-    expect(readPngSize(new Uint8Array(await shot!.arrayBuffer()))).toEqual({ width: 100, height: 50 });
+    expect(decodeSync(Buffer.from(await shot!.arrayBuffer()))).toMatchObject({ width: 100, height: 50 });
   });
 
   it('emits the screen a locate read as a snapshot event, and only when the handle is traced', async () => {
