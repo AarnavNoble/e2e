@@ -238,7 +238,7 @@ export class BidiSurface implements EngineDisposable {
   private adoptPopup(info: CreatedTab): void {
     if (info.userContext !== this.userContext || this.ownContexts.has(info.context)) return;
     if (this.tabs.open.some((tab) => tab.context === info.context)) return;
-    const tab = new Tab(this.connection(), info.context);
+    const tab = new Tab(this.connection(), info.context, (atOrigin) => this.worker.foreground.notePointer(atOrigin));
     this.tabs.add(tab, 'app');
     this.emit({ type: 'navigation', line: `the app opened a new tab${info.url === '' || info.url === 'about:blank' ? '' : ` at ${info.url}`}` });
   }
@@ -326,11 +326,11 @@ export class BidiSurface implements EngineDisposable {
     if (generation !== this.generation) throw superseded();
     const context = await this.createContext(background);
     if (generation !== this.generation) throw superseded();
-    const tab = new Tab(this.connection(), context);
+    const tab = new Tab(this.connection(), context, (atOrigin) => this.worker.foreground.notePointer(atOrigin));
     this.tabs.add(tab, background ? 'blank' : 'attempt');
     try {
-      // Firefox starts a new tab's pointer where the previous user of the window left it, so the first page it loads sees a hover there; a move puts it at the corner, where `Mouse` says it is. A tab behind the others gets it when it comes to the front (`Foreground`): until then Firefox would move the pointer of the tab in front.
-      if (!background) await tab.mouse.move(0, 0);
+      // Firefox shares one window pointer across tabs, so a tab opened after a pointer move sees a hover where the previous tab left it. Chromium isolates each tab's pointer, and Firefox needs no reset while the pointer is still at `(0, 0)`.
+      if (!background && this.worker.foreground.needsPointerReset()) await tab.mouse.move(0, 0);
     } catch (cause) {
       // A tab that could not be set up is no tab of the handle: left open it would be listed, and could be the first, with nothing shown.
       this.tabs.drop(tab);

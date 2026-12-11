@@ -594,22 +594,24 @@ describe('BidiSurface tabs that could not be set up', () => {
   };
 
   it('closes and forgets a tab whose setup failed', async () => {
-    const fake = fakeBrowser();
+    const fake = fakeBrowser('firefox');
     withPages(fake);
-    const surface = await started(fake);
-    const first = surface.openTabs()[0]!.context;
-    refuseSetup(fake, (context) => context !== first);
+    const surface = await started(fake, { browser: 'firefox' });
+    const first = surface.openTabs()[0]!;
+    await first.mouse.move(10, 10);
+    refuseSetup(fake, (context) => context !== first.context);
     await expect(surface.openTab(operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    expect(surface.openTabs().map((tab) => tab.context)).toEqual([first]);
+    expect(surface.openTabs().map((tab) => tab.context)).toEqual([first.context]);
     expect(fake.calls('browsingContext.close').map((each) => each.params['context'])).toEqual(['tab3']);
     expect((await surface.listScreens(operation())).map((screen) => screen.id)).toEqual(['tab-1']);
-    expect(surface.shownTab()!.context).toBe(first);
+    expect(surface.shownTab()!.context).toBe(first.context);
   });
 
   it('leaves no first tab behind a navigation whose tab could not be set up, so the next one opens it', async () => {
-    const fake = fakeBrowser();
+    const fake = fakeBrowser('firefox');
     withPages(fake);
-    const surface = await started(fake);
+    const surface = await started(fake, { browser: 'firefox' });
+    await surface.openTabs()[0]!.mouse.move(10, 10);
     await surface.closeScreen(FIRST_SCREEN, operation());
     refuseSetup(fake, () => true);
     await expect(surface.navigate('http://app/next', 'complete', named(FIRST_SCREEN), 'navigation')).rejects.toThrow(/navigation failed/);
