@@ -432,6 +432,14 @@ pub(crate) fn placement(element: &Element) -> Result<Placement, ax::AXError> {
     Ok(if outside_clip { Placement::ScrolledOut } else { Placement::Shown })
 }
 
+/// Whether a row is scrolled out of its list and the list draws none of it (`AXVisibleChildren` empty), so its content
+/// is not read. A SwiftUI `List` lists every row but builds an undrawn row's cells only when they are read, at tens of
+/// milliseconds each, which made one read of a 200-row list take seconds. A row that answers no `AXVisibleChildren`, or
+/// that stalls, is read whole.
+fn undrawn_row(ax_role: &str, offscreen: bool, visible_children: impl FnOnce() -> Result<usize, ax::AXError>) -> bool {
+    ax_role == "AXRow" && offscreen && visible_children() == Ok(0)
+}
+
 /// Whether `inner` lies wholly outside `outer`.
 fn outside(inner: Rect, outer: Rect) -> bool {
     // A node with no size has no place to judge: an open menu reports a zero frame while its items have real ones.
@@ -758,6 +766,11 @@ impl Walk {
         let content_from = self.content.len();
         if role == "scrollbar" {
             // A scroll bar's arrows and page areas are its parts, not controls of their own.
+        } else if undrawn_row(&read.ax_role, node.states.contains(&"offscreen"), || element.count("AXVisibleChildren")) {
+            // Its content is left out, as a list that adds rows as they scroll into view would show it: whole, not a
+            // hole in the read. The row itself stays, hidden, so a scroll can bring it into view; `unread` says its
+            // name, which a row takes from that content, is missing too, so it cannot stand for the row.
+            node.states.push("unread");
         } else if level >= self.max_depth {
             let count = match element.count("AXChildren") {
                 Ok(count) => count,
@@ -916,7 +929,7 @@ pub fn snapshot(request: Request) -> Outcome<RawSnapshot> {
 
 #[cfg(test)]
 mod tests {
-    use super::{content_name, expanded, inner_clip, level_of, missed, outside, selected, shown_value};
+    use super::{content_name, expanded, inner_clip, level_of, missed, outside, selected, shown_value, undrawn_row};
     use crate::ax;
     use crate::windows::Rect;
 
@@ -954,6 +967,20 @@ mod tests {
     fn reads_a_node_past_the_clip_as_outside() {
         assert!(outside(Rect { x: 0.0, y: 700.0, width: 100.0, height: 20.0 }, WINDOW));
         assert!(!outside(Rect { x: 10.0, y: 10.0, width: 100.0, height: 20.0 }, WINDOW));
+    }
+
+    #[test]
+    fn leaves_out_the_content_of_a_scrolled_out_row_its_list_draws_none_of() {
+        assert!(undrawn_row("AXRow", true, || Ok(0)));
+        // On screen, drawn, or a row that cannot say: read whole.
+        assert!(!undrawn_row("AXRow", false, || Ok(0)));
+        assert!(!undrawn_row("AXRow", true, || Ok(1)));
+        assert!(!undrawn_row("AXRow", true, || Err(ax::AX_ATTRIBUTE_UNSUPPORTED)));
+        assert!(!undrawn_row("AXRow", true, || Err(ax::AX_CANNOT_COMPLETE)));
+        // Only a row: a scrolled-out group keeps its content.
+        assert!(!undrawn_row("AXGroup", true, || Ok(0)));
+        // An on-screen row is never asked.
+        assert!(!undrawn_row("AXRow", false, || panic!("read AXVisibleChildren of a row on screen")));
     }
 
     #[test]

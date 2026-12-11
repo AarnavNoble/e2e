@@ -405,6 +405,10 @@ export function projectSnapshot(
       }
     };
     for (const child of node.children ?? []) collect(child, false);
+    // A row read without its content (`unread`) has lost the name its content gives it, so it could take the identity
+    // another row held while that one was the scrolled-out row: it gets none. It still counts toward its siblings'
+    // look-alikes, so a sibling it shares an identity with does not take that identity over while it is unread.
+    const unread = (child: RawNode): boolean => child.states?.includes('unread') === true;
     const tally = (named: boolean): Map<string, number> => {
       const counts = new Map<string, number>();
       for (const child of kept) counts.set(identityOf(child, named), (counts.get(identityOf(child, named)) ?? 0) + 1);
@@ -419,7 +423,7 @@ export function projectSnapshot(
     // A node whose children the read cut off lists only some of them: one that looks unique may have a twin the read did not reach, so none takes an id.
     const cut = childrenCut(node) || wrapperCut;
     const children = kept.map((child) => {
-      const seen = plain.get(identityOf(child)) === 1 ? identityOf(child) : named.get(identityOf(child, true)) === 1 ? identityOf(child, true) : undefined;
+      const seen = unread(child) ? undefined : plain.get(identityOf(child)) === 1 ? identityOf(child) : named.get(identityOf(child, true)) === 1 ? identityOf(child, true) : undefined;
       const identity = cut ? undefined : seen;
       // An identity two siblings share may pass on to neither, even where their names tell them apart now.
       if (prior !== undefined && (plain.get(identityOf(child)) ?? 0) > 1) onLookAlike?.(`${prior}/${identityOf(child)}`);

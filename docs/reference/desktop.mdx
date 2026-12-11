@@ -549,7 +549,8 @@ background, like document-based apps, need `--headed` or
 - A tap, secondary tap, `check`, or `uncheck` on a hidden node scrolls it
   into view first, or is refused. A failure after that scroll fails with
   `ACTION_FAILED` as an action that may have taken effect, and is never
-  retried.
+  retried. On macOS, a control in a row scrolled out of its list isn't
+  found at all ([Visibility](#visibility)).
 - `scrollTo(edge)` fails with `UNSUPPORTED_CAPABILITY`. Use
   `scrollUntilVisible` instead.
 - On Windows, the app's window stays inactive, with a grey title bar, and
@@ -785,6 +786,19 @@ On Windows the role comes from the UI Automation control type:
 Minimized windows and rows scrolled out of their list read as hidden, so
 `getByRole` skips them. `getByText` and `getByTestId` still match hidden
 nodes.
+
+On macOS, a row scrolled out of its list is read without its content when
+the list reports that it draws none of the row, as AppKit tables and SwiftUI
+lists do. Its text and controls aren't found until the row is on screen, so
+a locator for them waits, and `toBeHidden()` passes. Use
+`scrollUntilVisible` to bring one into view. This keeps reads fast on long
+lists, such as a SwiftUI `List`, which builds a row's content only when it
+is read. Available from `@e2e-dev/desktop` 0.2.0: earlier releases read the
+content of every row.
+
+A row's node id comes from its text, so two rows with the same text and no
+test id can pass one id between them as they scroll in and out of view.
+After a scroll, locate a row again rather than act on an id read before it.
 
 ### Not supported
 
