@@ -94,9 +94,9 @@ export default function ControlInventory() {
 
 /**
  * Text inputs: a labeled field with a placeholder and a default value, a
- * secure field, and a field echoing the last key. A button swaps them for two
- * fields whose first one autofocuses when it mounts, kept at the top so the
- * keyboard never covers the focus status.
+ * secure field, and a field echoing the last key. A button swaps them for a
+ * field that autofocuses when it mounts, a second field, and a disabled one,
+ * kept at the top so the keyboard never covers the focus status.
  */
 function FieldsSection() {
   const [name, setName] = useState("Ada Lovelace");
@@ -140,6 +140,13 @@ function FieldsSection() {
           style={styles.input}
           onFocus={() => setFocused("Second field")}
           onBlur={blurred("Second field")}
+        />
+        <TextInput
+          testID="locked-input"
+          accessibilityLabel="Locked field"
+          defaultValue="Locked"
+          editable={false}
+          style={styles.input}
         />
         <Text testID="focus-status" style={styles.status}>
           focus: {focused}
