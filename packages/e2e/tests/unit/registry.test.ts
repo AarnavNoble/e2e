@@ -82,7 +82,7 @@ describe('registration', () => {
       'test options has unknown key "timout"; did you mean "timeout"?',
     );
     await expect(register(() => test('x', { retry: 2 } as never, noop))).rejects.toThrow(
-      'test options has unknown key "retry"; expected one of timeout, retries, tags, skip, fail, only, platforms, targets, session, agentContext, agent, trace, video',
+      'test options has unknown key "retry"; expected one of timeout, retries, tags, skip, fail, only, platforms, targets, session, sessions, agentContext, agent, trace, video',
     );
     await expect(register(() => test('x', { requires: ['browser'] } as never, noop))).rejects.toThrow(
       "test options: requires was removed; scope the test to targets with platforms, e.g. platforms: ['web']",
@@ -880,15 +880,18 @@ describe('test.extend', () => {
   it('refuses a cycle and a worker fixture that names a test fixture, where they are declared', () => {
     const needs = (name: string) => new Function(`return async ({ ${name} }, use) => { await use(${name}); };`)() as typeof fixture;
     expect(() => test.extend({ a: needs('b'), b: needs('a') } as never)).toThrow(/fixtures depend on each other in a cycle: "a" -> "b" -> "a"/);
-    // A fixture that names itself extends one of its name, which may be an engine's: decided per target.
-    expect(() => test.extend({ a: needs('a') } as never)).not.toThrow();
+    // A fixture that names itself extends one of its name: a built-in, or one earlier in the chain.
+    expect(() => test.extend({ app: needs('app') } as never)).not.toThrow();
+    expect(() => test.extend({ a: fixture }).extend({ a: needs('a') } as never)).not.toThrow();
+    // A name neither the chain nor the built-ins have is a typo; a deprecated context alias is a built-in.
+    expect(() => test.extend({ a: needs('a') } as never)).toThrow(/fixture "a" names "a": no fixture is called "a"/);
+    expect(() => test.extend({ device: needs('device') } as never)).not.toThrow();
+    expect(() => test.extend({ cache: [needs('device'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "device", a test fixture/);
     const withPage = test.extend<{ page: string }>({ page: [fixture, { scope: 'test' }] });
     expect(() => withPage.extend({ cache: [needs('page'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "page", a test fixture/);
-    // A plain function is a test fixture, even if it extends an engine's worker fixture of its name.
+    // A plain function is a test fixture.
     expect(() => test.extend({ page: fixture }).extend({ cache: [needs('page'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "page", a test fixture/);
-    expect(() => test.extend({ cache: [needs('session'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "session", a test fixture/);
-    // A name the chain lacks may be an engine's: left for the target to decide.
-    expect(() => test.extend({ cache: [needs('device'), { scope: 'worker' }] } as never)).not.toThrow();
+    expect(() => test.extend({ cache: [needs('app'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "app", a test fixture/);
     // Siblings may name each other in any order.
     expect(() => test.extend({ member: needs('owner'), owner: fixture } as never)).not.toThrow();
   });

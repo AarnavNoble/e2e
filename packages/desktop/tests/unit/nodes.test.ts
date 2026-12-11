@@ -235,7 +235,7 @@ describe('projectSnapshot', () => {
   });
 
   it('reads everything under a hidden node as hidden, under a wrapper it leaves out too, and swipes none of it', () => {
-    const pane = (name: string, ref: string) => ({ role: 'scrollarea', name, ref_id: ref, available_actions: ['Scroll'], children: [{ role: 'button', name: `${name} item`, ref_id: `${ref}b` }] });
+    const pane = (name: string, ref: string) => ({ role: 'scrollarea', name, ref_id: ref, available_actions: ['Scroll'], scroll_axes: ['vertical'], children: [{ role: 'button', name: `${name} item`, ref_id: `${ref}b` }] });
     const screen = projectSnapshot(
       {
         snapshot_id: 's',
@@ -280,9 +280,9 @@ describe('projectSnapshot', () => {
           children: [
             { role: 'table', name: 'Filters', ref_id: '@s:e1', available_actions: ['Select'] },
             { role: 'list', name: 'Sidebar', ref_id: '@s:e2', available_actions: ['Select'] },
-            { role: 'scrollarea', name: 'Drawer', ref_id: '@s:e3', states: ['offscreen'], available_actions: ['Scroll'] },
-            { role: 'scrollarea', name: 'Archive', ref_id: '@s:e4', states: ['disabled'], available_actions: ['Scroll'] },
-            { role: 'group', name: 'Posts', ref_id: '@s:e5', available_actions: ['Scroll'] },
+            { role: 'scrollarea', name: 'Drawer', ref_id: '@s:e3', states: ['offscreen'], available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] },
+            { role: 'scrollarea', name: 'Archive', ref_id: '@s:e4', states: ['disabled'], available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] },
+            { role: 'group', name: 'Posts', ref_id: '@s:e5', available_actions: ['Scroll'], scroll_axes: ['vertical', 'horizontal'] },
           ],
         },
       },
@@ -544,5 +544,29 @@ describe('projectSnapshot', () => {
     expect(screen.secureRects).toEqual([{ x: 19, y: 110, width: 262, height: 26 }]);
     expect(screen.windowId).toBeDefined();
     expect(byTestId(screen.root, 'status')).toMatchObject({ role: 'text', name: 'Not signed in', text: 'Not signed in', rect: { x: 19, y: 230 } });
+  });
+
+  it('sets expanded on expandable treeitem rows and omits it on leaf rows', () => {
+    const screen = projectSnapshot(
+      {
+        snapshot_id: 's',
+        tree: {
+          role: 'window',
+          name: 'W',
+          children: [
+            { role: 'treeitem', name: 'Collapsed', available_actions: ['Expand', 'Collapse'], ref_id: '@s:e1' },
+            { role: 'treeitem', name: 'Expanded', states: ['expanded'], available_actions: ['Expand', 'Collapse'], ref_id: '@s:e2' },
+            { role: 'treeitem', name: 'Leaf', ref_id: '@s:e3' },
+          ],
+        },
+      },
+      minter(),
+    );
+    const items = all(screen.root).filter((node) => node.role === 'treeitem');
+    expect(items.map((node) => [node.name, node.states?.expanded])).toEqual([
+      ['Collapsed', false],
+      ['Expanded', true],
+      ['Leaf', undefined],
+    ]);
   });
 });

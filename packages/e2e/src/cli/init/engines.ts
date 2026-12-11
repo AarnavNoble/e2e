@@ -37,7 +37,7 @@ export function getEnginePresets() {
     {
       id: 'web',
       label: 'Web',
-      hint: 'Playwright',
+      hint: 'Chrome, Firefox, WebKit',
       dependencies: siblingDependency('@e2e-dev/web'),
       imports: ["import { web } from '@e2e-dev/web';"],
       target: `{
@@ -53,9 +53,9 @@ export function getEnginePresets() {
       example: (options: string) => `import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('app opens', ${options}async ({ app, browser }) => {
+test('app opens', ${options}async ({ app, screen }) => {
   await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+  await expect(screen.locator('body')).toBeVisible();
 });
 `,
       aiExample: (options: string) => `
@@ -71,8 +71,8 @@ test('app opens', ${options}async ({ app, browser }) => {
     },
     {
       id: 'mobile',
-      label: 'Mobile (iOS/Android)',
-      hint: 'agent-device',
+      label: 'Mobile',
+      hint: 'iOS, Android',
       dependencies: siblingDependency('@e2e-dev/mobile'),
       imports: ["import { mobile } from '@e2e-dev/mobile';"],
       targetComment: ios ? "Replace Settings with your app's bundle id." : "Replace com.android.settings with your app's package name.",
@@ -92,18 +92,18 @@ test('Settings opens', ${options}async ({ app, screen }) => {
       aiExample: (options: string) => ios
         ? `
 // With the model key in the environment, uncomment:
-// test('the agent opens General', ${options}async ({ agent, app, device }) => {
+// test('the agent opens General', ${options}async ({ agent, app, context }) => {
 //   await app.open();
 //   await agent.act('open General settings');
-//   await expect(device.locator('role=NavigationBar id=General')).toBeVisible();
+//   await expect(context.locator('role=NavigationBar id=General')).toBeVisible();
 // });
 `
         : `
 // With the model key in the environment, uncomment:
-// test('the agent opens Network settings', ${options}async ({ agent, app, device }) => {
+// test('the agent opens Network settings', ${options}async ({ agent, app, context }) => {
 //   await app.open();
 //   await agent.act('open Network & internet settings');
-//   await expect(device.locator('id=com.android.settings:id/collapsing_toolbar')).toHaveText('Network & internet');
+//   await expect(context.locator('id=com.android.settings:id/collapsing_toolbar')).toHaveText('Network & internet');
 // });
 `,
       needsAppUrl: false,
@@ -113,7 +113,7 @@ test('Settings opens', ${options}async ({ app, screen }) => {
     {
       id: 'electron',
       label: 'Electron',
-      hint: 'desktop app',
+      hint: 'macOS, Windows, Linux',
       dependencies: siblingDependency('@e2e-dev/electron'),
       imports: ["import { electron } from '@e2e-dev/electron';"],
       targetComment: "appPath is your app's directory or main script.",
@@ -123,9 +123,9 @@ test('Settings opens', ${options}async ({ app, screen }) => {
       example: (options: string) => `import { test } from '@e2e-dev/electron';
 import { expect } from 'e2e';
 
-test('app opens', ${options}async ({ app, electron }) => {
+test('app opens', ${options}async ({ app, context }) => {
   await app.open();
-  expect(electron.windows().length).toBeGreaterThan(0);
+  expect((await context.screens()).length).toBeGreaterThan(0);
 });
 `,
       aiExample: (options: string) => `
@@ -142,8 +142,8 @@ test('app opens', ${options}async ({ app, electron }) => {
     },
     {
       id: 'desktop',
-      label: 'Desktop (macOS)',
-      hint: 'native app',
+      label: 'Desktop',
+      hint: 'macOS',
       host: 'darwin',
       dependencies: siblingDependency('@e2e-dev/desktop'),
       imports: ["import { desktop } from '@e2e-dev/desktop';"],

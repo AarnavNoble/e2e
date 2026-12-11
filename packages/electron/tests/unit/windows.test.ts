@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events';
-import { stepTimeout, TestError, withTimeout, type EngineFixtureContext, type FixtureOperation, type OperationContext } from '@e2e-dev/core/engine';
+import { FIRST_SCREEN, type EngineCall, type Screen } from '@e2e-dev/core/engine';
 import { describe, expect, it, vi } from 'vitest';
-import { createElectronFixture } from '../../src/electron.ts';
+import { electronExtension } from '../../src/electron.ts';
 import type { PageTarget } from '../../src/page.ts';
 import { inDocument } from '../../src/locate.ts';
 import type { WindowMatcher } from '../../src/fixtures.ts';
 import type { ElectronSurface } from '../../src/surface.ts';
-import { nodeId, Windows, type AppWindow } from '../../src/windows.ts';
+import { closedScreen, nodeId, screenId, Windows, type AppWindow } from '../../src/windows.ts';
+import { testSteps } from './helpers/steps.ts';
 
 /** The part of a page target the registry reads: its URL, whether it closed, and its close event. */
 class FakePage extends EventEmitter {
@@ -47,6 +48,25 @@ function open(windows: Windows, address?: string): { readonly page: FakePage; re
 }
 
 describe('Windows', () => {
+  it('lists no window that closed while the titles were read, and says which is first after the wait', async () => {
+    const windows = new Windows();
+    const main = open(windows);
+    const popup = open(windows);
+    const listing = windows.screens(async (window) => {
+      // The popup closes while the main window's renderer is still answering.
+      if (window.serial === main.serial) popup.page.close();
+      return `window ${window.serial}`;
+    });
+    expect(await listing).toEqual([{ id: String(main.serial), title: `window ${main.serial}`, location: 'file:///app/index.html', focused: true, first: true }]);
+
+    const next = open(windows);
+    const closing = windows.screens(async (window) => {
+      if (window.serial === next.serial) main.page.close();
+      return '';
+    });
+    expect((await closing).map(({ id, focused, first }) => [id, focused, first])).toEqual([[String(next.serial), true, false]]);
+  });
+
   it('shows the first window the app opened, and one a later window does not take over', () => {
     const windows = new Windows();
     const first = open(windows);
@@ -68,7 +88,7 @@ describe('Windows', () => {
     const windows = new Windows();
     open(windows).page.titleAnswer = new Promise<string>(() => undefined);
     const settings = open(windows, 'file:///app/settings.html');
-    const operation = { signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const operation = { signal: new AbortController().signal, timeoutMs: 1000, origin: 'test' } satisfies EngineCall;
     const started = Date.now();
     const found = await windows.find({ url: /settings/ }, () => Promise.resolve(undefined), operation);
     expect(found.serial).toBe(settings.serial);
@@ -83,7 +103,7 @@ describe('Windows', () => {
     const first = open(windows);
     first.page.titleAnswer = Promise.resolve('Sign In');
     open(windows, 'file:///app/settings.html').page.titleAnswer = new Promise<string>(() => undefined);
-    const operation = { signal: new AbortController().signal, timeoutMs: 1000, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const operation = { signal: new AbortController().signal, timeoutMs: 1000, origin: 'test' } satisfies EngineCall;
     const started = Date.now();
     expect((await windows.find({ title: 'Sign In' }, () => Promise.resolve(undefined), operation)).serial).toBe(first.serial);
     expect(Date.now() - started).toBeLessThan(500);
@@ -94,7 +114,7 @@ describe('Windows', () => {
     open(windows).page.titleAnswer = new Promise<string>(() => undefined);
     const settings = open(windows, 'file:///app/settings.html');
     settings.page.titleAnswer = Promise.resolve('Settings');
-    const operation = { signal: new AbortController().signal, timeoutMs: 600, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const operation = { signal: new AbortController().signal, timeoutMs: 600, origin: 'test' } satisfies EngineCall;
     const started = Date.now();
     expect((await windows.find({ title: 'Settings' }, () => Promise.resolve(undefined), operation)).serial).toBe(settings.serial);
     expect(Date.now() - started).toBeLessThan(900);
@@ -109,7 +129,7 @@ describe('Windows', () => {
       const started = Date.now();
       // Answers at first, then never: the last read starts with less than the title floor left.
       page.title = () => (Date.now() - started < 50 ? Promise.resolve('Sign In') : new Promise<string>(() => undefined));
-      const operation = { signal: new AbortController().signal, timeoutMs: 100, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+      const operation = { signal: new AbortController().signal, timeoutMs: 100, origin: 'test' } satisfies EngineCall;
       let endedAt = Number.POSITIVE_INFINITY;
       const lookup = windows.find({ title: 'Settings' }, () => Promise.resolve(undefined), operation).finally(() => {
         endedAt = Date.now();
@@ -147,34 +167,100 @@ describe('Windows', () => {
     expect(windows.open()).toHaveLength(1);
   });
 
-  it('binds a ref to the shown window only, so a node of another window is stale', () => {
+  it('binds a ref to the shown window only when the call names none, so a node of another window is stale', () => {
     const windows = new Windows();
     const first = open(windows);
     const second = open(windows);
     const shown = windows.current()!;
-    expect(windows.bind({ id: nodeId(shown, 0, 42), revision: '' })).toEqual({ window: shown, backendNodeId: 42 });
-    expect(() => windows.bind({ id: `${second.serial}.0.42`, revision: '' })).toThrow(/not shown now/);
+    expect(windows.bind({ id: nodeId(shown, 0, 'n42'), revision: '' })).toEqual({ window: shown, node: 'n42' });
+    expect(() => windows.bind({ id: `${second.serial}.0.n42`, revision: '' })).toThrow(/not shown now/);
     expect(() => windows.bind({ id: 'window', revision: '' })).toThrow(/not a node of this app/);
     expect(first.serial).not.toBe(second.serial);
+  });
+
+  it('binds a ref to the window the call names, shown or not, and refuses a ref of another window', () => {
+    const windows = new Windows();
+    const first = open(windows);
+    const second = open(windows);
+    const [shown, background] = windows.open();
+    const inBackground = { id: nodeId(background!, 0, 'n42'), revision: '' };
+    expect(windows.bind(inBackground, screenId(background!))).toEqual({ window: background, node: 'n42' });
+    expect(windows.current()).toBe(shown);
+    expect(() => windows.bind(inBackground, screenId(shown!))).toThrow(expect.objectContaining({ code: 'NODE_STALE', message: expect.stringMatching(/another window than the one the call names/) }));
+    expect(() => windows.bind(inBackground, FIRST_SCREEN)).toThrow(/another window than the one the call names/);
+    expect(() => windows.bind({ id: nodeId(shown!, 0, 'n7'), revision: '' }, screenId(background!))).toThrow(/another window than the one the call names/);
+    // The first window stays the one FIRST_SCREEN binds in once another is shown.
+    windows.show(1);
+    expect(windows.bind({ id: nodeId(shown!, 0, 'n7'), revision: '' }, FIRST_SCREEN)).toEqual({ window: shown, node: 'n7' });
+    second.page.close();
+    expect(() => windows.bind(inBackground, String(second.serial))).toThrow(expect.objectContaining({ code: 'ACTION_FAILED' }));
+    expect(first.serial).not.toBe(second.serial);
+  });
+
+  it('resolves a call to the window its screen names for as long as it is open, and never another in its place', () => {
+    const windows = new Windows();
+    const first = open(windows);
+    const second = open(windows);
+    const id = String(second.serial);
+    expect(windows.resolve(id)).toMatchObject({ kind: 'window', window: { serial: second.serial } });
+    // Naming a window never shows it.
+    expect(windows.current()?.serial).toBe(first.serial);
+    second.page.close();
+    expect(windows.resolve(id)).toEqual({ kind: 'closed', screen: id });
+    expect(windows.resolve('99')).toEqual({ kind: 'closed', screen: '99' });
+    // A window opened later gets an id of its own, never the closed one's.
+    expect(open(windows).serial).not.toBe(second.serial);
+    expect(windows.resolve(undefined)).toMatchObject({ kind: 'window', window: { serial: first.serial } });
+  });
+
+  it('keeps the first window first whichever is shown, closed once it closes, until a window opens with none open', () => {
+    const windows = new Windows();
+    expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'none' });
+    expect(windows.resolve(undefined)).toEqual({ kind: 'none' });
+    // A window named by id was open once: with none open it has closed.
+    expect(windows.resolve('1')).toEqual({ kind: 'closed', screen: '1' });
+    const first = open(windows);
+    const second = open(windows);
+    windows.show(1);
+    expect(windows.current()?.serial).toBe(second.serial);
+    expect(windows.first()?.serial).toBe(first.serial);
+    expect(windows.resolve(FIRST_SCREEN)).toMatchObject({ kind: 'window', window: { serial: first.serial } });
+    first.page.close();
+    expect(windows.first()).toBeUndefined();
+    expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'closed', screen: FIRST_SCREEN });
+    expect(closedScreen(FIRST_SCREEN)).toMatchObject({ code: 'ACTION_FAILED', message: 'the first screen, the one `screen` stays on, has closed; context.screens() lists the open ones' });
+    // A window that opens beside another does not become first.
+    const third = open(windows);
+    expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'closed', screen: FIRST_SCREEN });
+    second.page.close();
+    third.page.close();
+    // No window is open: none has closed under the name, and the next to open takes it.
+    expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'none' });
+    const fourth = open(windows);
+    expect(windows.resolve(FIRST_SCREEN)).toMatchObject({ kind: 'window', window: { serial: fourth.serial } });
+  });
+
+  it('takes the window a launch ended on as the first, and forgets it when the app quits', () => {
+    const windows = new Windows();
+    open(windows);
+    const loaded = open(windows);
+    windows.startOn(windows.show(1));
+    expect(windows.first()?.serial).toBe(loaded.serial);
+    windows.clear();
+    expect(windows.first()).toBeUndefined();
+    expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'none' });
+    const next = open(windows);
+    expect(windows.first()?.serial).toBe(next.serial);
   });
 
   it('refuses a ref from a document the window has left, whose node numbers the next document reuses', () => {
     const windows = new Windows();
     const { page } = open(windows);
     const shown = windows.current()!;
-    const before = nodeId(shown, page.generation, 7);
+    const before = nodeId(shown, page.generation, 'n7');
     page.generation += 1;
     expect(() => windows.bind({ id: before, revision: '' })).toThrow(/a document the window no longer shows/);
-    expect(windows.bind({ id: nodeId(shown, page.generation, 7), revision: '' })).toEqual({ window: shown, backendNodeId: 7 });
-  });
-
-  it('refuses to close the only window, and a window that is not there', () => {
-    const windows = new Windows();
-    open(windows);
-    expect(() => windows.closable(0)).toThrow(/only window/);
-    expect(() => windows.closable(3)).toThrow(/has 1 window open/);
-    open(windows);
-    expect(windows.closable(1).serial).toBe(2);
+    expect(windows.bind({ id: nodeId(shown, page.generation, 'n7'), revision: '' })).toEqual({ window: shown, node: 'n7' });
   });
 
   it('keeps a crashed window marked until it loads again, and forgets everything when the app quits', () => {
@@ -191,56 +277,58 @@ describe('Windows', () => {
   });
 });
 
-/**
- * A fixture context that runs each declared method under the timeout it
- * declares, as the harness does (`FixtureOperation.timeout`): the action
- * timeout by default, the one a function returns, none of its own for false.
- * A copy of `FixtureRecorder.run` in core's `src/run/fixture-recording.ts`,
- * which an engine's tests cannot import: keep the two in step.
- */
-function timedContext(actionMs: number): EngineFixtureContext {
-  const signal = new AbortController().signal;
-  return {
-    timeouts: { test: 30_000, action: actionMs, assertion: actionMs },
-    signal,
-    operation: (timeoutMs?: number) => ({ signal, timeoutMs: timeoutMs ?? actionMs, runId: 'run', attemptId: 'attempt', origin: 'test' }) as OperationContext,
-    expectable: <T extends object>(target: T) => target,
-    fixture<T extends object>(name: string, surface: T, operations: Record<string, FixtureOperation>): T {
-      for (const [key, operation] of Object.entries(operations)) {
-        const method: unknown = Reflect.get(surface, key);
-        if (typeof method !== 'function' || operation.kind === undefined) continue;
-        Reflect.set(surface, key, (...args: unknown[]) => {
-          const declared = typeof operation.timeout === 'function' ? operation.timeout(...args) : operation.timeout;
-          const pending = method.apply(surface, args) as Promise<unknown>;
-          if (declared === false) return pending;
-          const ms = stepTimeout(declared, `${name}.${key}`) ?? actionMs;
-          return withTimeout(pending, ms, () => new TestError('ACTION_FAILED', `${name}.${key} exceeded its timeout of ${ms}ms`));
-        });
-      }
-      return surface;
-    },
-  } as unknown as EngineFixtureContext;
-}
-
 describe('electron.window', () => {
   it('names the open windows when a window turns busy as the lookup ends', async () => {
-    // On a fake clock, so the last title read ends exactly at the operation's end.
+    // On a fake clock, so the last title read runs into the margin before the step's own timeout.
     vi.useFakeTimers();
     try {
       const windows = new Windows();
       open(windows).page.titleAnswer = Promise.resolve('Sign In');
       const { page } = open(windows, 'file:///app/settings.html');
       const started = Date.now();
-      // Answers until the lookup's wait ends, then never: the last read starts there and runs to the operation's end.
+      // Answers until the lookup's wait ends, then never: the last read starts there and must end before the step times out.
       page.title = () => (Date.now() - started < 900 ? Promise.resolve('Preferences') : new Promise<string>(() => undefined));
-      const surface = { findWindow: (which: WindowMatcher, operation: OperationContext) => windows.find(which, () => Promise.resolve(undefined), operation) } as unknown as ElectronSurface;
-      const electron = createElectronFixture(surface, timedContext(5_000));
+      const surface = { findWindow: (which: WindowMatcher, operation: EngineCall) => windows.find(which, () => Promise.resolve(undefined), operation) } as unknown as ElectronSurface;
+      // `electron.window` reads no locator, so the focused screen is never read.
+      const electron = electronExtension(surface, testSteps(5_000), {} as Screen).aliases!.electron;
       const missed = expect(electron.window({ title: 'Settings' }, { timeout: 1000 })).rejects.toThrow('no window matches title Settings; open: "Sign In", ""');
       await vi.advanceTimersByTimeAsync(5_000);
       await missed;
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('electron windows', () => {
+  it('gives one window the same handle within one extend, and each extend handles that record its own steps', async () => {
+    const windows = new Windows();
+    open(windows, 'file:///app/index.html');
+    const surface = {
+      openWindows: () => windows.open(),
+      shownWindow: () => windows.current()!,
+      reloadWindow: () => Promise.resolve(),
+    } as unknown as ElectronSurface;
+    const recorded = (label: string, into: string[]) => {
+      const steps = testSteps(5_000);
+      return ((options, run) => {
+        const bound = steps(options, run);
+        return (...args) => {
+          into.push(`${label} ${options.name}`);
+          return bound(...args);
+        };
+      }) as typeof steps;
+    };
+    const names: string[] = [];
+    const first = electronExtension(surface, recorded('first', names), {} as Screen).aliases!.electron;
+    const second = electronExtension(surface, recorded('second', names), {} as Screen).aliases!.electron;
+    expect(first.windows()[0]).toBe(first.windows()[0]);
+    expect(first.activeWindow()).toBe(first.windows()[0]);
+    expect(second.windows()[0]).not.toBe(first.windows()[0]);
+    // A window the first context handed out records into the first context's steps, even once the second has the same window.
+    await second.windows()[0]!.reload();
+    await first.windows()[0]!.reload();
+    expect(names).toEqual(['second window.reload', 'first window.reload']);
   });
 });
 
@@ -263,3 +351,21 @@ describe('inDocument', () => {
     await expect(inDocument(windowAt(page), 4, navigate(() => Promise.reject(new Error('Cannot find context with specified id'))))).rejects.toMatchObject({ code: 'NODE_STALE' });
   });
 });
+
+describe('context.keyboard.type', () => {
+  it('takes the test timeout when it is paced, else the action timeout', async () => {
+    const budgets: number[] = [];
+    const surface = {
+      input: (_api: string, _act: unknown, call: EngineCall) => {
+        budgets.push(call.timeoutMs);
+        return Promise.resolve();
+      },
+    } as unknown as ElectronSurface;
+    const electron = electronExtension(surface, testSteps(5_000, { testMs: 60_000 }), {} as Screen).context!;
+    await electron.keyboard.type('héllo', { delay: 100 });
+    await electron.keyboard.type('héllo');
+    await electron.keyboard.type('héllo', { delay: 0 });
+    expect(budgets).toEqual([60_000, 5_000, 5_000]);
+  });
+});
+

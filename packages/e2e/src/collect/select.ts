@@ -10,7 +10,7 @@ import { attemptKeep, attemptVideo, pairRecording, type AttemptRecordings } from
 import type { RecordingMode, TestOptions } from '@e2e-dev/core/lib/types';
 import { excludingEntry, type Collection, type CollectedTest, type UncollectedFile } from './collect.ts';
 import { assertFixtureUse } from './fixture-use.ts';
-import { groupChain } from './registry.ts';
+import { groupChain, type ModuleRegistration } from './registry.ts';
 import { isOffTarget, type SkipInfo } from '@e2e-dev/core/lib/run/records';
 
 export interface ResolvedTestOptions {
@@ -20,6 +20,8 @@ export interface ResolvedTestOptions {
   /** The config's targets the test names (its or a group's `targets` option); undefined runs it on every target. */
   readonly targets: readonly string[] | undefined;
   readonly session: string | undefined;
+  /** The saved sessions the test starts more contexts from (`context.create({ session })`), innermost layer's list; `[]` when it names none. */
+  readonly sessions: readonly string[];
   readonly agentContext: string | undefined;
   /**
    * The configured agents the test runs as, one pair (and one result) each,
@@ -142,6 +144,7 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
   let platforms: readonly string[] | undefined;
   let targets: readonly string[] | undefined;
   let session: string | undefined;
+  let sessions: readonly string[] = [];
   let pin: readonly string[] | undefined;
   let skipReason: string | undefined;
   let fail: TestOptions['fail'];
@@ -157,6 +160,7 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     if (layer.platforms !== undefined) platforms = layer.platforms;
     if (layer.targets !== undefined) targets = layer.targets;
     if (layer.session !== undefined) session = layer.session;
+    if (layer.sessions !== undefined) sessions = layer.sessions;
     if (layer.agent !== undefined) pin = typeof layer.agent === 'string' ? [layer.agent] : layer.agent;
     if (layer.agentContext !== undefined) agentContextParts.push(layer.agentContext);
     if (layer.skip !== undefined && layer.skip !== false) {
@@ -210,6 +214,7 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     platforms,
     targets,
     session,
+    sessions,
     agents: effectiveAgents(test, pin, config.agentNames),
     agentContext: agentContextParts.length === 0 ? undefined : agentContextParts.join('\n'),
     skipReason: skipReason === undefined ? undefined : truncateUtf8(sanitizeRecordedText(staticSecretLedger(config.allSecrets).redact(skipReason)), 8192),
@@ -218,6 +223,22 @@ export function resolveOptions(test: CollectedTest, config: ResolvedConfig): Res
     trace,
     video,
   };
+}
+
+/** Every saved session a test starts a context from: its own (`session`), then the ones it makes more contexts from (`sessions`), each once. */
+export function consumedSessions(options: Pick<ResolvedTestOptions, 'session' | 'sessions'>): readonly string[] {
+  return [...new Set([...(options.session === undefined ? [] : [options.session]), ...options.sessions])];
+}
+
+/** Whether a test of the registration consumes a session a setup test produces, by its own options or the ones a group around it gives it. */
+export function consumesSession(registration: Pick<ModuleRegistration, 'tests'>): boolean {
+  return registration.tests.some((test) => {
+    const layers = [...groupChain(test.group).map((group) => group.options), test.options];
+    // The nearest layer that sets an option wins, as `resolveOptions` resolves it.
+    const session = layers.findLast((layer) => layer.session !== undefined)?.session;
+    const sessions = layers.findLast((layer) => layer.sessions !== undefined)?.sessions ?? [];
+    return session !== undefined || sessions.length > 0;
+  });
 }
 
 /** What an attempt of a pair at `attemptIndex` captures: one keep decision for the trace and the video alike. */
@@ -624,9 +645,10 @@ function withSetupConsumers(
   for (const target of targets) {
     for (const test of tests) {
       const options = optionsByTest.get(test.id)!;
-      const producer = options.session === undefined ? undefined : sessionProducers.get(options.session);
-      if (producer === undefined) continue;
-      const rerun = optionsByTest.get(producer.id)!.agents.some((agent) => lastFailed.has(resultId(producer.id, target.name, agent)));
+      const rerun = consumedSessions(options).some((session) => {
+        const producer = sessionProducers.get(session);
+        return producer !== undefined && optionsByTest.get(producer.id)!.agents.some((agent) => lastFailed.has(resultId(producer.id, target.name, agent)));
+      });
       if (rerun) for (const agent of options.agents) widened.add(resultId(test.id, target.name, agent));
     }
   }
@@ -842,11 +864,14 @@ function applySessionSelection(
   sessionProducers: ReadonlyMap<string, CollectedTest>,
   uncollected: readonly UncollectedFile[],
 ): TestTargetPair[] {
-  /** Each needed setup, by target and producer, with the sessions a selected test consumes from it. */
-  const neededSetups = new Map<string, Set<string>>();
+  /** Each setup a selected test consumes a session from, keyed by target and producer. */
+  const neededSetups = new Set<string>();
   for (const pair of pairs) {
-    if (pair.disposition !== 'run' || pair.options.session === undefined) continue;
-    const producer = sessionProducers.get(pair.options.session);
+    if (pair.disposition !== 'run') continue;
+    for (const session of consumedSessions(pair.options)) needs(pair, session);
+  }
+  function needs(pair: TestTargetPair, session: string): void {
+    const producer = sessionProducers.get(session);
     if (producer === undefined) {
       // The setup may be in a file a narrowed run could not collect; its error is then the cause.
       const cause =
@@ -857,21 +882,16 @@ function applySessionSelection(
       const known =
         declared.length === 0
           ? '; no collected setup test declares a session'
-          : `; setup tests declare ${declared.map((name) => `"${name}"`).join(', ')}${didYouMean(pair.options.session, declared)}`;
+          : `; setup tests declare ${declared.map((name) => `"${name}"`).join(', ')}${didYouMean(session, declared)}`;
       throw new CollectionError(
-        `test "${pair.test.titlePath.join(' > ')}" in ${pair.test.file} consumes session "${pair.options.session}" but no setup test produces it${known}${cause}`,
+        `test "${pair.test.titlePath.join(' > ')}" in ${pair.test.file} consumes session "${session}" but no setup test produces it${known}${cause}`,
       );
     }
-    const key = `${pair.target.name}::${producer.id}`;
-    const sessions = neededSetups.get(key) ?? new Set<string>();
-    sessions.add(pair.options.session);
-    neededSetups.set(key, sessions);
+    neededSetups.add(`${pair.target.name}::${producer.id}`);
   }
   return pairs.map((pair) => {
     if (pair.test.kind !== 'setup') return pair;
-    const key = `${pair.target.name}::${pair.test.id}`;
-    const sessions = neededSetups.get(key);
-    if (sessions === undefined) return pair;
+    if (!neededSetups.has(`${pair.target.name}::${pair.test.id}`)) return pair;
     // A producer its own platform or target list filters out of the target
     // cannot be promoted; a consumer that needs it is a configuration error,
     // not a silent run elsewhere.
@@ -880,14 +900,8 @@ function applySessionSelection(
         `setup test ${pair.test.id} is required by a session consumer but cannot run on target "${pair.target.name}": ${pair.skip?.reason ?? ''}`,
       );
     }
-    // Saving and restoring a session ride the engine's state capability;
-    // refused here, before the setup runs its login only to fail at save.
-    const engine = pair.target.engine;
-    if (!engine.capabilities.has('state')) {
-      throw new CollectionError(
-        `setup test ${pair.test.id} saves session ${[...sessions].map((name) => `"${name}"`).join(', ')} for a selected test, but target "${pair.target.name}" cannot save or restore a session: engine ${engine.name}, as configured, has no state capability`,
-      );
-    }
+    // Whether the target can save a session is its handle's to say: the
+    // setup's save fails if the handle it opens declares no storage.
     return { ...pair, disposition: 'run' as const, skip: undefined };
   });
 }

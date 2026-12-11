@@ -95,18 +95,18 @@ export function missingConfigError(cwd: string, alternative = 'pass --config <pa
 
 export interface ConfigLoadOptions {
   /**
-   * Evaluates every project file the config reaches by path or `#` import
-   * afresh too, not only the config file; packages stay shared. For a host
-   * that holds several instances of one config at once, each with its own
-   * engines, and sees an edited base config on the next load. Opt-in: in a
-   * run, a test file that imports a file the config imports gets the same
-   * instance, and a fresh graph would split them. Every graph keeps its
-   * own copy of the project's modules for the life of the process, so it
-   * is for loads a person or an agent asks for. A string names the graph:
-   * modules loaded under one name share their copies, which is how a
-   * `--watch` run pays one copy of the project per rerun, not one per file.
+   * Names a fresh module graph: every project file the config reaches by path
+   * or `#` import is evaluated under this name (packages stay shared), so
+   * modules loaded under one name share their copies while edits are seen on
+   * the next graph name. Used by `--watch` reruns and `e2e mcp` sessions.
    */
-  readonly graph?: boolean | string | undefined;
+  readonly graph?: string | undefined;
+}
+
+/** A fresh load: the module it evaluates, and the key `runInLoad` (`esm-hooks.ts`) knows it by; Bun keys no loads. */
+export interface FreshLoad {
+  readonly key: string | undefined;
+  readonly module: Promise<unknown>;
 }
 
 /**
@@ -122,26 +122,10 @@ export interface ConfigLoadOptions {
  * `bun-loader.ts` takes the module out of Bun's registry instead.
  */
 export function loadModule(absolutePath: string, cacheKey: string, graph?: string): FreshLoad {
-  return importFresh(absolutePath, cacheKey, graph ?? false);
-}
-
-/** A fresh load: the module it evaluates, and the key `runInLoad` (`esm-hooks.ts`) knows it by; Bun keys no loads. */
-export interface FreshLoad {
-  readonly key: string | undefined;
-  readonly module: Promise<unknown>;
-}
-
-/** How many fresh imports this copy of e2e made on Bun, where no loader counts them for every copy. */
-let bunImports = 0;
-
-function importFresh(absolutePath: string, cacheKey: string, graph: boolean | string): FreshLoad {
   registerLoader();
-  // An older copy of e2e in the process keys its own loads `<cacheKey>-<n>`, and its cache keys can
-  // start with a target's name, so it can write any key that ends in a number; this copy's never do.
-  const key = onBun ? `${cacheKey}-${++bunImports}` : `${cacheKey}-${nextFreshLoadSequence()}-fresh`;
-  const graphName = graph === true ? key : graph === false ? undefined : graph;
-  if (onBun) return { key: undefined, module: import('./bun-loader.ts').then((loader) => loader.importFreshOnBun(absolutePath, graphName)) };
-  return { key, module: importFreshModule(absolutePath, key, graphName) };
+  if (onBun) return { key: undefined, module: import('./bun-loader.ts').then((loader) => loader.importFreshOnBun(absolutePath, graph)) };
+  const key = `${cacheKey}-${nextFreshLoadSequence()}`;
+  return { key, module: importFreshModule(absolutePath, key, graph) };
 }
 
 /** Every listener `onConfigLoaded` registered, told each config this process loads. */
@@ -163,7 +147,7 @@ export async function loadConfigModule(configPath: string, options: ConfigLoadOp
   registerLoader();
   let moduleValue: unknown;
   try {
-    moduleValue = await withConfigSecretReferences(() => importFresh(configPath, 'module', options.graph ?? false).module);
+    moduleValue = await withConfigSecretReferences(() => loadModule(configPath, 'module', options.graph).module);
   } catch (cause) {
     // A factory the config calls (web(), mobile()) or
     // `secrets.get()` refusing its options at evaluation is a config error

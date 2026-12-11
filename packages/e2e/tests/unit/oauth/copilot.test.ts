@@ -1,6 +1,6 @@
 import { generateText, tool } from 'ai';
 import { z } from 'zod';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { USER_AGENT } from '@e2e-dev/core/lib/internal/client-identity';
 import { copilot } from '../../../src/oauth/copilot.ts';
 import { copilotBaseUrl, copilotProtocolFor, copilotRefusal, createCopilotProvider, enterpriseHost, sendCopilotRequest } from '../../../src/oauth/providers/github-copilot.ts';
@@ -8,6 +8,12 @@ import { unservedModelExplanation } from '@e2e-dev/core/lib/internal/unserved-mo
 import { json, useServers, type Received } from '../../helpers/recording-server.ts';
 import { echoUpstream, useVendor, type Echo } from './helpers/vendor.ts';
 import { onFakeTimeouts } from './helpers/time.ts';
+
+// Wraps the real lookup so a test can see whether a call started one.
+vi.mock('../../../src/oauth/providers/github-copilot.ts', async (original) => {
+  const actual = await original<typeof import('../../../src/oauth/providers/github-copilot.ts')>();
+  return { ...actual, copilotProtocolFor: vi.fn(actual.copilotProtocolFor) };
+});
 
 const serve = useServers(afterEach);
 const vendor = useVendor(afterEach);
@@ -141,7 +147,7 @@ describe('Copilot requests', () => {
   });
 
   it('lists past an entry it cannot read, and fails on a listing that is not one', async () => {
-    const list = (body: string) => createCopilotProvider().models!(async () => new Response(body));
+    const list = (body: string) => createCopilotProvider().models(async () => new Response(body));
     expect(await list(JSON.stringify({ data: [null, { id: 'gpt-4.1', vendor: 7, policy: 'enabled' }] }))).toEqual([{ id: 'gpt-4.1' }]);
     await expect(list('null')).rejects.toMatchObject({ code: 'FLOW_FAILED', message: 'the GitHub Copilot model list is malformed' });
     await expect(list('<html>')).rejects.toMatchObject({ code: 'FLOW_FAILED', message: 'the GitHub Copilot model list is not JSON' });
@@ -227,7 +233,7 @@ describe('Copilot requests', () => {
       });
     });
     const provider = createCopilotProvider();
-    const models = await provider.models!(async (input, init) => {
+    const models = await provider.models(async (input, init) => {
       const request = new Request(input, init);
       const rerouted = new Request(request.url.replace('https://api.githubcopilot.com', api.url), request);
       return sendCopilotRequest(rerouted, { access: 'gho_x', refresh: '', expires: 0 }, fetch);
@@ -299,6 +305,15 @@ describe('Copilot endpoint selection', () => {
     expect((await generateText({ model, prompt: 'x', maxRetries: 0 })).text).toBe('ok');
     expect((await generateText({ model, prompt: 'x', maxRetries: 0 })).text).toBe('ok');
     expect(api.requests.map((request) => request.url)).toEqual(['/models', '/chat/completions', '/models', '/responses', '/responses']);
+  });
+
+  it.each(['doGenerate', 'doStream'] as const)('starts no lookup for a %s call that was aborted before it started', async (method) => {
+    const api = await serve((_request, response) => json(response, 200, { data: [] }));
+    vendor(api, { 'github-copilot': { access: 'gho_x', refresh: '', expires: 0 } });
+    vi.mocked(copilotProtocolFor).mockClear();
+    const aborted = AbortSignal.abort(new Error('step cancelled'));
+    await expect(copilot('m')[method]({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'x' }] }], abortSignal: aborted })).rejects.toThrow('step cancelled');
+    expect(copilotProtocolFor).not.toHaveBeenCalled();
   });
 
   it('lets one caller give up on the listing without failing the others waiting on it', async () => {

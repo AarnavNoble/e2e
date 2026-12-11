@@ -18,13 +18,14 @@ import {
   type Deadline,
   type LocatorAction,
   type Momentum,
-  type OperationContext,
+  type EngineCall,
   type PointerAction,
   type ScrollDirection,
   type ViewportPoint,
 } from '@e2e-dev/core/engine';
 import { REGISTRY_KEY } from '@e2e-dev/dom';
 import type { Budget } from './budget.ts';
+import { closingWindow, WaitEnded, withInputWindow } from './input-window.ts';
 import { isGone, lostFocus, notActionable, stale, unsupported } from './errors.ts';
 import { parseChord, type MouseButton } from './input.ts';
 import type { NodeOps, Readiness } from './in-page/node-ops.ts';
@@ -51,7 +52,7 @@ export interface ActionContext {
 /** One node an action waits on: where it is, and the deadline the wait gives up at. */
 interface WaitTarget {
   readonly home: NodeHome;
-  readonly operation: OperationContext;
+  readonly call: EngineCall;
   readonly deadline: Deadline;
 }
 
@@ -77,9 +78,31 @@ function op<K extends keyof NodeOps>(target: Pick<WaitTarget, 'home'>, name: K, 
   return target.home.tab.op(target.home, name, ...args);
 }
 
+/** What `whileWaiting` answers for a call its wait ended before. */
+const ENDED = Symbol('ended');
+
+/**
+ * Runs a wait's own page call, such as a scroll, only while the wait runs:
+ * until its deadline passes or its call is cancelled. A page call that
+ * waited for the page library's install past that is never sent, and
+ * answers `ended`, which the wait reads as its time running out.
+ */
+async function whileWaiting<T>(target: WaitTarget, send: () => Promise<T>): Promise<T | typeof ENDED> {
+  try {
+    return await withInputWindow(
+      closingWindow(() => !target.deadline.expired() && !target.call.signal.aborted),
+      send,
+    );
+  } catch (cause) {
+    if (cause instanceof WaitEnded) return ENDED;
+    throw cause;
+  }
+}
+
+
 /** Performs a locator action on a node. */
 export function performOnNode(context: ActionContext, home: NodeHome, action: LocatorAction, budget: Budget): Promise<void> {
-  const step: Step = { context, home, operation: budget.operation, deadline: budget.waits, budget };
+  const step: Step = { context, home, call: budget.call, deadline: budget.waits, budget };
   const { tab } = home;
   switch (action.kind) {
     case 'tap':
@@ -185,7 +208,7 @@ async function typeKeys(tab: Tab, text: string, delayMs: number, budget: Budget)
   }
   let first = true;
   for (const character of text) {
-    if (!first) await sleep(delayMs, budget.operation.signal);
+    if (!first) await sleep(delayMs, budget.call.signal);
     first = false;
     await budget.send(() => tab.keyboard.type(character));
   }
@@ -204,7 +227,7 @@ async function waitReady<K extends ReadinessCheck>(target: WaitTarget, check: K,
   let reason = '';
   await pollCondition({
     deadline: target.deadline,
-    signal: target.operation.signal,
+    signal: target.call.signal,
     negated: false,
     evaluate: async () => {
       const state = (await op(target, check, ...args)) as Readiness;
@@ -231,9 +254,10 @@ async function actionablePoint(target: WaitTarget, enabled: boolean): Promise<Vi
     const state = await op(target, 'checkEnabled', enabled);
     if (!state.ok) return state.reason;
     // A reply that came after the wait gave up sends no scroll: the operation has ended, and nothing more may reach the app.
-    if (target.deadline.expired() || target.operation.signal.aborted) return reason;
-    // After a read where something covered the element, it is scrolled to the centre, clear of sticky chrome at an edge.
-    await op(target, covered ? 'scrollIntoView' : 'scrollIntoViewIfNeeded');
+    if (target.deadline.expired() || target.call.signal.aborted) return reason;
+    // After a read where something covered the element, it is scrolled to the centre, clear of sticky chrome at an edge. The scroll
+    // may wait for the page library's install first, and goes out only while the wait still runs.
+    if ((await whileWaiting(target, () => op(target, covered ? 'scrollIntoView' : 'scrollIntoViewIfNeeded'))) === ENDED) return reason;
     const own = await op(target, 'box');
     const label = own === null ? await op(target, 'labelPoint') : null;
     const box: Box | undefined = own ?? (label === null ? undefined : { x: label.x - 0.5, y: label.y - 0.5, width: 1, height: 1 });
@@ -256,7 +280,7 @@ async function actionablePoint(target: WaitTarget, enabled: boolean): Promise<Vi
   };
   await pollCondition({
     deadline: target.deadline,
-    signal: target.operation.signal,
+    signal: target.call.signal,
     negated: false,
     evaluate: async () => {
       const found = await probe();
@@ -312,9 +336,10 @@ async function focus(step: Step): Promise<void> {
 async function scrollIntoView(step: Step): Promise<void> {
   await pollCondition({
     deadline: step.deadline,
-    signal: step.operation.signal,
+    signal: step.call.signal,
     negated: false,
-    evaluate: async () => await op(step, 'scrollIntoViewIfNeeded'),
+    // A poll's scroll may wait for the page library's install first, and goes out only while the wait still runs.
+    evaluate: async () => (await whileWaiting(step, () => op(step, 'scrollIntoViewIfNeeded'))) === true,
     onTimeout: () => notActionable('the element cannot be scrolled into view: it lays out no box (display: none, or not in the page)'),
   });
 }
@@ -347,7 +372,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
   let read = false;
   await pollCondition({
     deadline: step.deadline,
-    signal: step.operation.signal,
+    signal: step.call.signal,
     negated: false,
     evaluate: async () => {
       let state: boolean | null;
@@ -524,7 +549,7 @@ async function scrollTo(step: Step, action: ActionOf<'scrollTo'>): Promise<void>
   await waitReady(step, 'checkConnected');
   await pollCondition({
     deadline: step.deadline,
-    signal: step.operation.signal,
+    signal: step.call.signal,
     negated: false,
     evaluate: async () => (await step.budget.send(() => op(step, 'scrollToEdge', action.edge))).atEdge,
     onTimeout: () => new EngineError('OPERATION_TIMEOUT', `the container did not stay at its ${action.edge} edge`, { retryable: false }),
@@ -548,7 +573,7 @@ async function longPress(budget: Budget, tab: Tab, at: ViewportPoint, durationMs
   await budget.send(() => tab.mouse.down());
   const held = Math.min(durationMs, Math.max(0, budget.deadline.remaining() - RELEASE_MARGIN_MS));
   try {
-    await sleep(held, budget.operation.signal);
+    await sleep(held, budget.call.signal);
   } finally {
     await tab.mouse.up();
   }
@@ -585,7 +610,7 @@ async function drag(budget: Budget, tab: Tab, from: ViewportPoint, target: () =>
     const steps = durationMs === undefined ? 2 : Math.max(2, Math.round(durationMs / FRAME_MS));
     for (let index = 1; index <= steps; index += 1) {
       await budget.send(() => mouse.move(from.x + ((to.x - from.x) * index) / steps, from.y + ((to.y - from.y) * index) / steps));
-      if (durationMs !== undefined) await sleep(durationMs / steps, budget.operation.signal);
+      if (durationMs !== undefined) await sleep(durationMs / steps, budget.call.signal);
     }
     await budget.send(() => mouse.move(to.x, to.y));
   } finally {

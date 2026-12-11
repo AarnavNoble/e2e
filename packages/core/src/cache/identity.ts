@@ -47,7 +47,6 @@ export interface TraceCacheKey {
   readonly targetId: string;
   readonly platform: string;
   readonly engineName: string;
-  readonly engineSpiVersion: number;
   readonly kind: TraceCacheKind;
   /** Zero-based occurrence of this signature within the attempt. */
   readonly callIndex: number;
@@ -59,6 +58,12 @@ export interface TraceCacheKey {
   /** SHA-256 of the agent's redacted context (its `context` then the test's `agentContext`), or of the empty string. */
   readonly agentContextDigest: string;
   readonly policyVersion: string;
+  /**
+   * The context the step ran on (`StepRecord.actor`), when it is one
+   * `context.create()` made. Absent for the test's own, so its keys are
+   * the ones they were before a test could make a context.
+   */
+  readonly actor?: string;
 }
 
 /** The agent a step runs with, as the key sees it. */
@@ -73,7 +78,6 @@ export interface CacheTargetIdentity {
   readonly targetId: string;
   readonly platform: string;
   readonly engineName: string;
-  readonly spiVersion: number;
   readonly appIdentity: string;
 }
 
@@ -170,6 +174,7 @@ export function buildTraceCacheKey(parts: {
   readonly callIndex: number;
   readonly agent: CacheAgentIdentity;
   readonly policyVersion: string;
+  readonly actor?: string | undefined;
 }): TraceCacheKey {
   return {
     specVersion: '0.1',
@@ -179,7 +184,6 @@ export function buildTraceCacheKey(parts: {
     targetId: parts.target.targetId,
     platform: parts.target.platform,
     engineName: parts.target.engineName,
-    engineSpiVersion: parts.target.spiVersion,
     kind: parts.signature.kind,
     callIndex: parts.callIndex,
     instructionDigest: parts.signature.instructionDigest,
@@ -188,6 +192,7 @@ export function buildTraceCacheKey(parts: {
     agent: parts.agent.name,
     agentContextDigest: sha256Hex(parts.agent.context ?? ''),
     policyVersion: parts.policyVersion,
+    ...(parts.actor === undefined ? {} : { actor: parts.actor }),
   };
 }
 
@@ -208,14 +213,13 @@ const KEY_CONTEXT_WORDS: Readonly<Record<keyof TraceKeyContext, { readonly name:
   project: { name: 'the projectId', shown: false },
   platform: { name: 'the platform', shown: true },
   engineName: { name: 'the engine', shown: true },
-  engineSpiVersion: { name: 'the engine contract', shown: true },
   appIdentity: { name: "the app's identity (app.identity, else its URL) or environment", shown: false },
   agentContextDigest: { name: "the agent's context (its context, or the test's agentContext)", shown: false },
 };
 
 /**
  * What differs between the context an entry was recorded under and this
- * run's: `the engine contract (1 -> 2)`, `the app's identity ...`. Empty
+ * run's: `the engine (web -> bidi)`, `the app's identity ...`. Empty
  * when nothing differs or the entry recorded no context.
  */
 export function keyContextChanges(recorded: TraceKeyContext | undefined, now: TraceKeyContext): string[] {

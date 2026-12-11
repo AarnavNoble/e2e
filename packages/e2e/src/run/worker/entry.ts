@@ -10,8 +10,7 @@ import { collectFile } from '../../collect/collect-file.ts';
 import type { ModuleRegistration } from '../../collect/registry.ts';
 import type { TestTargetPair } from '../../collect/select.ts';
 import { loadConfigModule } from '../../config/load.ts';
-import { assignPorts } from '@e2e-dev/core/lib/config/resolve';
-import { resolveConfig } from '../../config/resolve-run.ts';
+import { assignPorts, resolveProjectConfig } from '@e2e-dev/core/lib/config/resolve';
 import { setSecretRegistry } from '@e2e-dev/core/lib/secrets';
 import { loadAiSdk } from '@e2e-dev/core/lib/agent/ai-sdk';
 import { AiTraceRecorder, registerAiTraceRecorder } from '@e2e-dev/core/lib/internal/ai-trace';
@@ -158,8 +157,10 @@ function fatal(cause: unknown): void {
 }
 
 /**
- * Loads the config in this process and verifies it matches the runner's, then
- * assembles everything the worker core needs.
+ * Loads the project config in this process and verifies it matches the
+ * runner's, then assembles everything the worker core needs. Reporters,
+ * filters, services, and telemetry are the runner's: service values arrive
+ * in the bootstrap.
  */
 async function bootstrap(
   message: WorkerBootstrap,
@@ -176,7 +177,7 @@ async function bootstrap(
     async () => {
       const raw = await loadConfigModule(message.configPath);
       const resolved = assignPorts(
-        resolveConfig(raw, { projectRoot: message.projectRoot, configPath: message.configPath, env: process.env, cli: message.cli }),
+        resolveProjectConfig(raw, { projectRoot: message.projectRoot, configPath: message.configPath, env: process.env, cli: message.cli }),
         message.ports,
       );
       if (resolved.configDigest !== message.configDigest) {
@@ -236,8 +237,7 @@ async function bootstrap(
     artifactsRoot: message.artifactsRoot,
     rerunDir: message.rerunDir,
     headed: message.headed,
-    workerSlot: message.workerSlot,
-    env: process.env,
+    ...(message.worker === undefined ? {} : { worker: message.worker }),
     isolated: true,
     resolvePairs,
     debug,

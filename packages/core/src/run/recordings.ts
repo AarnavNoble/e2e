@@ -11,9 +11,10 @@
 import { mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { hostedVideoUrl } from '../engine/recording.ts';
-import { EngineError, type OperationContext, type TargetSession, type VideoSegment } from '../engine/surface.ts';
+import { EngineError, type EngineCall, type SessionVideoSegment, type TargetSession } from '../engine/surface.ts';
 import { ConfigurationError, TestError } from '../internal/errors.ts';
 import type { RecordedVideo } from '../types.ts';
+import { artifactFile } from './artifacts.ts';
 import type { ArtifactSink } from './fixtures.ts';
 
 /** A span `app.startRecording` started: its number in the attempt and its file name stem. */
@@ -42,15 +43,15 @@ class SessionRecordings {
    * on, even when the start fails: the engine may still be recording, and
    * the attempt's close stops it either way.
    */
-  async startAttemptVideo(operation: OperationContext): Promise<void> {
+  async startAttemptVideo(operation: EngineCall): Promise<void> {
     this.holder = 'attempt';
     await this.session.artifacts.startVideo!(operation);
   }
 
-  /** Stops the attempt's video and returns its segments. */
-  async stopAttemptVideo(operation: OperationContext): Promise<readonly VideoSegment[]> {
+  /** Stops the attempt's video and returns its segments; with `discard`, a recording handed over as data is never written. */
+  async stopAttemptVideo(operation: EngineCall, options?: { readonly discard?: boolean }): Promise<readonly SessionVideoSegment[]> {
     if (this.holder === 'attempt') this.holder = undefined;
-    return this.session.artifacts.stopVideo!(operation);
+    return this.session.artifacts.stopVideo!(operation, options);
   }
 
   /**
@@ -58,7 +59,7 @@ class SessionRecordings {
    * attempt's video records, and while another span records. A start that
    * fails is stopped, so the next one begins from nothing.
    */
-  async startSpan(name: string | undefined, operation: OperationContext): Promise<void> {
+  async startSpan(name: string | undefined, operation: EngineCall): Promise<void> {
     const { startVideo, stopVideo } = this.session.artifacts;
     if (startVideo === undefined || stopVideo === undefined) {
       throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `app.startRecording: target "${this.targetName}" has an engine that records no video`);
@@ -90,13 +91,15 @@ class SessionRecordings {
    * registers each file or link as a video artifact; returns their artifact
    * ids and what the test sees, absolute paths and links in play order.
    */
-  async stopSpan(operation: OperationContext, sink: ArtifactSink): Promise<{ readonly ids: readonly string[]; readonly videos: readonly [RecordedVideo, ...RecordedVideo[]] }> {
+  async stopSpan(operation: EngineCall, sink: ArtifactSink): Promise<{ readonly ids: readonly string[]; readonly videos: readonly [RecordedVideo, ...RecordedVideo[]] }> {
     const span = this.holder;
     if (span === undefined || span === 'attempt') {
       throw new TestError('INVALID_ARGUMENT', 'app.stopRecording: no recording is running; call app.startRecording() first');
     }
     this.holder = undefined;
     const segments = await this.session.artifacts.stopVideo!(operation);
+    // Every file is checked before the first one moves, so a refused path leaves none half-moved.
+    for (const segment of segments) if ('path' in segment) artifactFile(sink.dir, segment.path);
     const ids: string[] = [];
     const videos: RecordedVideo[] = [];
     for (const [position, segment] of segments.entries()) {
@@ -105,7 +108,7 @@ class SessionRecordings {
         if (url === undefined) {
           throw new EngineError('ENGINE_FAILURE', `the engine returned a video link that is not an http(s) URL: ${JSON.stringify(segment.url)}`, { retryable: false });
         }
-        ids.push(sink.link(url, { mediaType: segment.mediaType, startedAt: segment.startedAt }));
+        ids.push(sink.link(url, { mediaType: segment.mediaType, startedAt: segment.startedAt, recording: true }));
         videos.push({ url, mediaType: segment.mediaType, startedAt: segment.startedAt });
         continue;
       }
@@ -114,7 +117,7 @@ class SessionRecordings {
       const absolute = path.join(sink.dir, relative);
       mkdirSync(path.dirname(absolute), { recursive: true });
       renameSync(path.join(sink.dir, segment.path), absolute);
-      ids.push(sink.register('video', relative, { startedAt: segment.startedAt }));
+      ids.push(sink.register('video', relative, { startedAt: segment.startedAt, recording: true }));
       videos.push({ path: absolute, startedAt: segment.startedAt });
     }
     const [first, ...rest] = videos;

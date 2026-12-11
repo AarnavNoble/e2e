@@ -172,6 +172,12 @@ export interface TestFilterCandidate {
   readonly tags: readonly string[];
   /** Project-relative POSIX path of the setup test file that saves the test's session; absent when the test uses none. */
   readonly setupFile?: string;
+  /**
+   * Project-relative POSIX paths of the setup test files that save the
+   * sessions the test starts contexts from: the one of `session` first, then
+   * those of `sessions`. Absent when the test uses none.
+   */
+  readonly setupFiles?: readonly string[];
 }
 
 /** What a run's test filters judge: every file that differs from the base commit. */
@@ -252,9 +258,9 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> extends
    * Dependencies of the app under test, keyed by name and defined with
    * `defineService`. Services start in key order before the app commands and
    * stop in reverse order after the app commands. `e2e run` and `e2e explore`
-   * share one instance of each across all workers, `e2e mcp` shares one
-   * across sessions open on one config file, and each `openHost` host starts
-   * its own. Tests read their values through the `services` fixture, and an
+   * share one instance of each across all workers, and `e2e mcp` shares one
+   * across sessions open on one config file. Tests read their values through
+   * the `services` fixture, and an
    * `app.command.env` function receives them through its argument.
    */
   services?: ServiceMap;

@@ -1,23 +1,26 @@
 /**
- * The `electron` fixture an `electron()` target contributes, as types only:
- * what the package's public entries declare, apart from the engine's own
- * modules.
+ * What an `electron()` target adds to a test's `context` and to each of its
+ * screens, as types only: what the package's public entries declare, apart
+ * from the engine's own modules.
  */
 
-import type { Expectable, Locator, TextMatch } from '@e2e-dev/core/engine';
+import type { EngineExtension, Expectable, Locator, TextMatch } from '@e2e-dev/core/engine';
+import type { WindowContext, WindowScreen } from '@e2e-dev/core';
 import type { DialogHandler } from './dialogs.ts';
+import type { ElectronScreenMembers } from './screen-members.ts';
 
 /**
  * One window of the running app: a `BrowserWindow`, a `WebContentsView`, or a
  * `<webview>` guest. The same window is the same object for as long as the
  * app runs.
+ * @deprecated Use the window as a screen: `context.screens()` and `context.waitForScreen()` give an `ElectronScreen`. Removed no earlier than June 7, 2027.
  */
 export interface ElectronWindow {
   /** The document's current title, or the OS window's when the document has none. */
   title(): Promise<string>;
   /** The page's current URL. */
   url(): Promise<string>;
-  /** Whether this is the active window, the one `screen`, `expect`, and the agent act on. */
+  /** Whether this is the active window, the one `context`'s members and the agent act on. A test's `screen` stays on the first window. */
   isActive(): boolean;
   /** Whether the window has closed. */
   isClosed(): boolean;
@@ -25,8 +28,9 @@ export interface ElectronWindow {
   activate(): Promise<void>;
   /**
    * Runs `fn` in the window's page, with the app's own globals, and returns
-   * what it returns, which must be JSON. `fn` is sent as source text: it
-   * cannot close over the test's variables, so pass them as `arg`.
+   * what it returns as plain data: JSON, or `undefined` when it returns
+   * nothing. `fn` is sent as source text: it cannot close over the test's
+   * variables, so pass them as `arg`.
    */
   evaluate<R>(fn: () => R | Promise<R>): Promise<R>;
   /** Runs `fn` in the window's page with `arg`, which must be JSON. */
@@ -37,7 +41,10 @@ export interface ElectronWindow {
   close(): Promise<void>;
 }
 
-/** Which window `electron.window` finds: the first whose title (the document's or the OS window's) and URL match, a string exactly or a RegExp. */
+/**
+ * Which window `electron.window()` finds: the first whose title (the document's or the OS window's) and URL match, a string exactly or a RegExp.
+ * @deprecated Use `ScreenMatcher` from `e2e` with `context.waitForScreen()`. Removed no earlier than June 7, 2027.
+ */
 export interface WindowMatcher {
   readonly title?: string | RegExp;
   readonly url?: string | RegExp;
@@ -50,7 +57,7 @@ export interface WindowMatcher {
  */
 export type ElectronMainModule = typeof import('electron');
 
-/** What `electron.launch` adds to the target's own launch arguments and the engine's `env`. */
+/** What `context.launch` adds to the target's own launch arguments and the engine's `env`. */
 export interface ElectronLaunchOptions {
   /** Arguments after the target's `app.launchArguments`: the app's own switches and Chromium's. */
   readonly launchArguments?: readonly string[] | undefined;
@@ -88,7 +95,7 @@ export interface ElectronMouse {
   wheel(deltaX: number, deltaY: number): Promise<void>;
 }
 
-/** What `expect(electron)` asserts of the active window, each polled until the assertion timeout or `timeout`. */
+/** What `expect(context)` asserts of the active window, each polled until the assertion timeout or `timeout`. `expect(electron)` has them too. */
 export interface ElectronExpectation {
   /** The same matchers, negated. */
   readonly not: ElectronExpectation;
@@ -100,11 +107,11 @@ export interface ElectronExpectation {
   toHaveClass(target: Locator, expected: TextMatch, options?: { readonly timeout?: number }): Promise<void>;
 }
 
-/** Deterministic Electron app management exposed to tests as `electron`. */
+/** Deterministic Electron app management: flat on `context` (`context.launch()`), and the deprecated `electron` fixture. */
 export interface Electron extends Expectable<ElectronExpectation> {
   /**
-   * The directory the app keeps its data in for this test, empty until the
-   * app writes to it. It exists before the app is launched, so a test can
+   * The directory the app keeps its data in for this context, empty until
+   * the app writes to it. It exists before the app is launched, so a test can
    * put data in it first, or pass it on with `launch({ env })`.
    */
   readonly userDataDir: string;
@@ -116,7 +123,10 @@ export interface Electron extends Expectable<ElectronExpectation> {
    * to them.
    */
   launch(options?: ElectronLaunchOptions): Promise<void>;
-  /** The active window, the one `screen`, `expect`, and the agent act on. Throws `INVALID_STATE` when the app has no open window. */
+  /**
+   * The active window, the one `context`'s members and the agent act on. Throws `INVALID_STATE` when the app has no open window.
+   * @deprecated Use `isActive()` on the screens `context.screens()` gives. Removed no earlier than June 7, 2027.
+   */
   activeWindow(): ElectronWindow;
   /**
    * Waits for the active window's URL to match: a string is an absolute URL,
@@ -142,24 +152,29 @@ export interface Electron extends Expectable<ElectronExpectation> {
    * it has a renderer, after it started loading its first page. This is not
    * strictly load-start order: two windows that start loading at about the
    * same time can come in either order.
+   * @deprecated Use `context.screens()`. Removed no earlier than June 7, 2027.
    */
   windows(): readonly ElectronWindow[];
   /**
    * Runs a trigger and waits for the window it opens, then resolves with that
    * window once it is the active one. Rejects with `ACTION_FAILED` when no
    * window opens within `timeout` milliseconds, or else the action timeout.
+   * @deprecated Use `context.waitForScreen()`, and `activate()` on the screen it gives when the agent or `context` must act on it. Removed no earlier than June 7, 2027.
    */
   waitForWindow(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<ElectronWindow>;
   /**
    * The first open window whose title or URL matches, waiting for it to open
    * up to `timeout` milliseconds or else the action timeout: for a window
    * the app opens on its own. It does not become active; call `activate()`.
+   * @deprecated Use `context.waitForScreen({ title, url })`. Removed no earlier than June 7, 2027.
    */
   window(which: WindowMatcher, options?: { readonly timeout?: number }): Promise<ElectronWindow>;
   /**
    * Runs `trigger` and waits for the download it starts to finish, up to
-   * `timeout` milliseconds or else the action timeout. The file is copied
-   * into the attempt's artifacts: `path` is relative to them.
+   * `timeout` milliseconds or else the action timeout. `path` and
+   * `absolutePath` both name the file where the app saved it, in this
+   * context's user-data directory unless the app chose another place; the
+   * report keeps a copy as a `download` artifact.
    */
   waitForDownload(trigger: () => Promise<void>, options?: { readonly timeout?: number }): Promise<{ readonly path: string; readonly absolutePath: string; readonly suggestedFilename: string }>;
   /**
@@ -170,15 +185,86 @@ export interface Electron extends Expectable<ElectronExpectation> {
    */
   onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
   /**
-   * A locator for a CSS selector in the window `screen` reads, for an element
-   * no role, label, text, or test id names. It matches in the window's
-   * document and in each open shadow root, one root at a time, and never
-   * enters a frame.
+   * A locator for a CSS selector in the active window, for an element no
+   * role, label, text, or test id names. It matches in the window's
+   * document and in each shadow root (an open one, or a closed one a script
+   * attached), one root at a time, and never enters a frame.
    */
   locator(selector: string): Locator;
 }
 
-/** What a session on an `electron()` target holds beside `screen` and `app`: the `electron` fixture. */
+/**
+ * One window of the app as a screen of the test's `context`: everything
+ * `screen` has, on that window, whichever one is active.
+ */
+export interface ElectronScreen extends WindowScreen {
+  /** The window's page's current URL. Rejects with `ACTION_FAILED` once the window has closed, and on `screen` while the app has no open window or is not running, as `title()` does. */
+  url(): Promise<string>;
+  /**
+   * A locator for a CSS selector in this window, for an element no role,
+   * label, text, or test id names. It matches in the window's document and
+   * in each shadow root (an open one, or a closed one a script attached),
+   * one root at a time, and never enters a frame.
+   */
+  locator(selector: string): Locator;
+  /**
+   * Runs `fn` in the window's page, with the app's own globals, and returns
+   * what it returns as plain data: JSON, or `undefined` when it returns
+   * nothing. `fn` is sent as source text: it cannot close over the test's
+   * variables, so pass them as `arg`.
+   * Rejects with `ACTION_FAILED` in the states `url()` does.
+   */
+  evaluate<R>(fn: () => R | Promise<R>): Promise<R>;
+  /** Runs `fn` in the window's page with `arg`, which must be JSON. */
+  evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
+  /** Reloads the window's document and resolves once it has loaded again. Rejects with `ACTION_FAILED` in the states `url()` does. */
+  reload(): Promise<void>;
+}
+
+/**
+ * What an `electron()` target adds to the test's `context`, flat: the app
+ * itself, rather than a control in one of its windows. The window calls are
+ * left out, since `context.screens()` and `context.waitForScreen()` replace
+ * them, and so is `locator`: `screen.locator()` queries one window.
+ */
+export type ElectronContextMembers = Omit<Electron, 'activeWindow' | 'windows' | 'window' | 'waitForWindow' | 'locator'>;
+
+/** What `context.metadata` reads on an `electron()` target: the versions the app's last launch reported, else the installed binary's. */
+export interface ElectronMetadata {
+  /** The Electron version, such as `39.2.0`; undefined when it is not known yet. */
+  readonly version?: string | undefined;
+  /** The Chromium version the app runs; undefined before the app first launched. */
+  readonly chromium?: string | undefined;
+}
+
+/** What an Electron handle's `extend` returns, as the `electron()` engine's type carries it. */
+export type ElectronExtension = EngineExtension<
+  ElectronContextMembers,
+  ElectronMetadata,
+  {
+    /** @deprecated Use `context.<method>()` instead, such as `context.launch()` and `expect(context).toHaveURL()`. */
+    readonly electron: Electron;
+  },
+  ElectronScreenMembers,
+  true
+>;
+
+/**
+ * The test's `context` on an `electron()` target: the app, each of its
+ * windows as a screen, and what the app does, flat on it:
+ * `context.launch()`, `context.evaluate()`, `expect(context).toHaveURL()`.
+ */
+export interface ElectronContext extends WindowContext<ElectronScreen, 'electron', ElectronMetadata>, ElectronContextMembers {
+  readonly metadata: ElectronMetadata;
+}
+
+/** What a session on an `electron()` target holds beside `app`: `context` and `screen` with each window's own members. */
 export interface ElectronFixtures {
+  readonly context: ElectronContext;
+  readonly screen: ElectronScreen;
+  /**
+   * The app itself.
+   * @deprecated Use `context.<method>()` directly, such as `context.launch()` and `expect(context).toHaveURL()`.
+   */
   readonly electron: Electron;
 }

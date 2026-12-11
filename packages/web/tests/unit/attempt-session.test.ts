@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FIRST_SCREEN } from '@e2e-dev/core/engine';
 import { connectCdp } from '../../src/browser-connection.ts';
 import { AttemptSession } from '../../src/attempt-session.ts';
 import type { WebMedia } from '../../src/media.ts';
@@ -59,19 +60,32 @@ function target(id: string, response?: Promise<{ targetId: string }>) {
   return { page, send };
 }
 
+/** A page target that closes when told, as a tab the app or a test closes; `openerId` makes it one the app opened. */
+function closable(id: string, openerId?: string) {
+  const made = target(id, openerId === undefined ? undefined : Promise.resolve({ targetId: id, openerId }));
+  let closed = false;
+  const closing: Array<() => void> = [];
+  Object.assign(made.page, {
+    url: () => `http://app/${id}`,
+    isClosed: () => closed,
+    once: (event: string, listener: () => void) => { if (event === 'close') closing.push(listener); },
+  });
+  return { page: made.page, close: () => { closed = true; for (const listener of closing) listener(); } };
+}
+
 /** Creates a separate owner while the worker remembers already-used remote contexts. */
 function session(options: {
   provision?: (signal: AbortSignal) => string | Promise<string>;
   reconnect?: (signal: AbortSignal) => string | Promise<string>;
   used?: Set<string>;
   configure?: () => Promise<void>;
-  artifactsDir?: string;
+  videoDir?: string;
   viewport?: { width: number; height: number } | null;
   media?: WebMedia;
   clockUsed?: () => boolean;
 } = {}) {
   return new AttemptSession({
-    artifactsDir: options.artifactsDir ?? tmpdir(), viewport: options.viewport === undefined ? { width: 320, height: 200 } : options.viewport, contextOptions: {}, screencast: {},
+    videoDir: options.videoDir ?? tmpdir(), viewport: options.viewport === undefined ? { width: 320, height: 200 } : options.viewport, contextOptions: {}, screencast: {},
     media: options.media ?? {},
     acquire: async () => { throw new Error('persistent attempts never acquire the shared browser'); },
     configure: options.configure ?? (async () => undefined),
@@ -80,8 +94,8 @@ function session(options: {
   });
 }
 
-const cleanup = () => ({ timeoutMs: 1_000, signal: new AbortController().signal });
-const operation = (timeoutMs = 1_000, signal = new AbortController().signal) => ({ timeoutMs, signal, runId: 'run', attemptId: 'a1', origin: 'test' as const });
+const cleanup = () => new AbortController().signal;
+const operation = (timeoutMs = 1_000, signal = new AbortController().signal) => ({ timeoutMs, signal, origin: 'test' as const });
 
 describe('AttemptSession', () => {
   beforeEach(() => vi.mocked(connectCdp).mockReset());
@@ -143,13 +157,43 @@ describe('AttemptSession', () => {
     await owner.close(cleanup());
   });
 
+  it('never makes a tab the app opened the first one, whichever of its joining and the last tab closing came first', async () => {
+    for (const order of ['joined, then closed', 'closed, then joined'] as const) {
+      const current = remote('current');
+      const first = closable('first');
+      current.pages.push(first.page);
+      vi.mocked(connectCdp).mockResolvedValue(current.browser);
+      const owner = session();
+      await owner.start(new AbortController().signal);
+      await owner.ensurePage();
+      expect(owner.target(FIRST_SCREEN).page, order).toBe(first.page);
+      const popup = closable('popup', 'first');
+      if (order === 'joined, then closed') {
+        current.popup(popup.page);
+        await expect.poll(() => owner.openTabs().length).toBe(2);
+      }
+      first.close();
+      await owner.tabsSettled();
+      if (order === 'closed, then joined') {
+        expect(owner.openTabs(), order).toEqual([]);
+        current.popup(popup.page);
+        await expect.poll(() => owner.openTabs().length).toBe(1);
+      }
+      const [joined] = owner.openTabs();
+      expect(joined!.page, order).toBe(popup.page);
+      expect(owner.isFirst(joined!), order).toBe(false);
+      expect(() => owner.target(FIRST_SCREEN), order).toThrow(expect.objectContaining({ code: 'ACTION_FAILED', message: 'the first screen, the one `screen` stays on, has closed; context.screens() lists the open ones' }));
+      await owner.close(cleanup());
+    }
+  });
+
   it('opens a new tab in an ordinary context, whatever pages the browser already shows', async () => {
     const existing = target('existing').page;
     const opened = target('opened').page;
     const newPage = vi.fn(async () => opened);
     const context = { pages: () => [existing], newPage, on: () => undefined, close: async () => undefined };
     const owner = new AttemptSession({
-      artifactsDir: tmpdir(), viewport: { width: 320, height: 200 }, contextOptions: {}, screencast: {}, media: {},
+      videoDir: tmpdir(), viewport: { width: 320, height: 200 }, contextOptions: {}, screencast: {}, media: {},
       acquire: async () => ({ newContext: async () => context }) as unknown as Browser,
       configure: async () => undefined,
       clockUsed: () => false,
@@ -166,7 +210,7 @@ describe('AttemptSession', () => {
     const newPage = vi.fn(() => pending.promise);
     const context = { pages: () => [], newPage, on: () => undefined, close: async () => undefined };
     const owner = new AttemptSession({
-      artifactsDir: tmpdir(), viewport: { width: 320, height: 200 }, contextOptions: {}, screencast: {},
+      videoDir: tmpdir(), viewport: { width: 320, height: 200 }, contextOptions: {}, screencast: {},
       media: {},
       acquire: async () => ({ newContext: async () => context }) as unknown as Browser,
       configure: async () => undefined,
@@ -506,8 +550,8 @@ describe('AttemptSession', () => {
     old.pages.push(firstPage);
     current.pages.push(nextPage);
     vi.mocked(connectCdp).mockResolvedValueOnce(old.browser).mockResolvedValue(current.browser);
-    const first = session({ artifactsDir: path.join(directory, 'old') });
-    const next = session({ artifactsDir: path.join(directory, 'next') });
+    const first = session({ videoDir: path.join(directory, 'old') });
+    const next = session({ videoDir: path.join(directory, 'next') });
     try {
       await first.start(new AbortController().signal);
       const oldRecording = first.startVideo(new AbortController().signal);
@@ -519,7 +563,8 @@ describe('AttemptSession', () => {
       await oldRecording;
       await first.collectVideo(operation());
       expect(nextStop).not.toHaveBeenCalled();
-      expect((await next.collectVideo(operation())).map((segment) => ('path' in segment ? segment.path : segment.url))).toEqual(['video/video.webm']);
+      const segments = await next.collectVideo(operation());
+      expect(await Promise.all(segments.map((segment) => ('data' in segment ? segment.data.text() : segment.url)))).toEqual(['next']);
       expect(nextStop).toHaveBeenCalledTimes(1);
     } finally {
       resume.resolve();

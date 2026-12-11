@@ -104,7 +104,7 @@ and may change in any release.
 | `artifactsDir` | a temp directory | Where screenshots, downloads, and recordings go |
 | `cwd` | `process.cwd()` | What paths resolve from |
 | `env` | `process.env` | The environment the engine reads |
-| `onNotice` | - | Progress outside operations, such as a browser download |
+| `onEvent` | - | What happened outside operations: `notice` progress, such as a browser download, the app's `console`, `pageError`, `network`, `system`, and `navigation` events, and background `error`s |
 
 A host holds one session at a time. For parallel work, launch more hosts.
 Every failure is an error with a `code`: check it with `isE2EError(error)`.

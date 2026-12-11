@@ -6,8 +6,7 @@ description: "Inicie as dependências de que o seu app precisa, como uma API de 
 Um serviço inicia uma dependência de que o seu app precisa, como uma API de
 e-mail, um provedor de OAuth ou um banco de dados. Os serviços iniciam antes
 do seu app e são encerrados depois que o seu app é encerrado. Você pode usá-los
-no `e2e run` e no `e2e explore`, e também no
-[`e2e mcp` e no `openHost`](#services-in-e2e-mcp-and-openhost).
+no `e2e run`, no `e2e explore` e no [`e2e mcp`](#services-in-e2e-mcp).
 
 ## Defina um serviço
 
@@ -160,17 +159,24 @@ entregue pelo yield vira uma função assíncrona nos testes, então
 `services.email.createInbox()` retorna uma promise.
 Quando um teste chama essa função, o processo que iniciou os serviços roda a
 função real e devolve uma cópia do resultado. Esse processo é o do runner no
-`e2e run`, o servidor no `e2e mcp` e o processo do host no `openHost`.
+`e2e run` e o servidor no `e2e mcp`.
 
 No `e2e run` e no `e2e explore`, todos os workers compartilham a mesma
 instância do serviço, então um teste pode ver e-mails enviados por outros
-testes. Com `openHost`, cada host inicia a própria instância. Se, entre um
+testes. Se, entre um
 teste e outro, você zerar um serviço compartilhado (por exemplo, apagando
 todos os e-mails em `afterEach`), você também apaga os dados de testes que
 estão rodando em outros workers ao mesmo tempo. Em vez disso, faça o serviço
 dar a cada teste um ID único e separar os dados de cada teste por esse ID. No
 teste acima, `createInbox()` retorna uma caixa de entrada com um endereço
 único, e o teste lê só os e-mails enviados para esse endereço.
+
+## Use um serviço em ferramentas do agente
+
+Uma ferramenta do agente também pode chamar um serviço. Transforme a entrada
+de `tools` em uma função que recebe `{ services }` (disponível a partir do
+`e2e` 0.27.0), como mostra
+[Use um serviço a partir de uma ferramenta](/tools#use-a-service-from-a-tool).
 
 ## O que um serviço pode entregar pelo yield
 
@@ -220,7 +226,6 @@ A inicialização é cancelada quando:
 - Ctrl+C é pressionado no `e2e run`, no `e2e explore` ou no `e2e mcp`.
 - A chamada `open_session` é cancelada no `e2e mcp`, e nenhuma outra sessão
   está esperando os mesmos serviços.
-- A opção `signal` passada para `openHost` é abortada.
 
 Quando a inicialização é cancelada ou um tempo limite se esgota, o `signal`
 passado para `start` é abortado. Para a lista completa, veja
@@ -232,14 +237,13 @@ A [referência de erros](/reference/errors#runner-codes) lista os códigos de
 falha:
 
 - `SERVICE_START_FAILED`: o e2e encerra os serviços que já iniciaram. A
-  execução falha, o `e2e mcp` faz o `open_session` falhar, ou `openHost()`
-  rejeita.
+  execução falha, ou o `e2e mcp` faz o `open_session` falhar.
 - `INVALID_SERVICE_VALUE`: veja [o que um serviço pode entregar pelo yield](#what-a-service-can-yield).
 - `SERVICE_STOP_FAILED`: a execução falha com um erro de limpeza. No
   `e2e mcp`, o resumo de fechamento da última sessão inclui esse erro como
-  uma linha de limpeza. `host.close()` retorna esse erro.
+  uma linha de limpeza.
 
-## Serviços no e2e mcp e no openHost
+## Serviços no e2e mcp
 
 O `e2e mcp` inicia os serviços de um arquivo de configuração quando a primeira
 sessão nesse arquivo abre, e os encerra quando a última fecha. Todas as
@@ -248,114 +252,11 @@ enquanto há sessões abertas nela, os serviços em execução não mudam. Suas
 mudanças nos serviços passam a valer depois que a última sessão nesse arquivo
 fecha e uma nova abre.
 
-[`openHost`](/reference/runner#openhost) inicia os serviços quando o host
-abre. `host.close()` encerra os serviços depois que os processos do app
-terminam.
-
 ## Rode um emulador de API local
 
-Um serviço pode rodar qualquer pacote que emule uma API de terceiros. Uma
-opção é o [emulate](https://emulate.dev), que roda emuladores locais de APIs
-como GitHub, Resend e Stripe. O exemplo abaixo usa o emulador do Resend do
-emulate, então instale o emulate como dependência de desenvolvimento:
-
-<CodeGroup>
-```bash npm
-npm install --save-dev emulate
-```
-
-```bash pnpm
-pnpm add -D emulate
-```
-
-```bash bun
-bun add -d emulate
-```
-</CodeGroup>
-
-Inicie um emulador com `createEmulator` e não faça yield do objeto inteiro do
-emulador. Se fizer isso, qualquer teste pode chamar o `close()` dele e
-encerrar o emulador para todos os workers. Em vez disso, faça yield só do que
-os testes precisam (como a `url` do emulador):
-
-```ts title="services/resend.ts"
-import { createEmulator } from 'emulate';
-import { defineService } from 'e2e';
-
-export const resend = defineService({
-  async *start() {
-    const emulator = await createEmulator({ service: 'resend', port: 0 });
-
-    yield { url: emulator.url };
-
-    await emulator.close();
-  },
-});
-```
-
-<Accordion title="Configuração e teste do emulador do Resend">
-
-```ts title="e2e.config.ts"
-import { defineConfig } from 'e2e';
-import { web } from '@e2e-dev/web';
-import { resend } from './services/resend.ts';
-
-export default defineConfig({
-  projectId: 'dev.example.signup',
-  services: { resend },
-  targets: [
-    {
-      name: 'web',
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:0',
-        command: {
-          executable: 'node',
-          args: ['app/server.mjs'],
-          env: ({ services }) => ({
-            PORT: '{port}',
-            RESEND_API_KEY: 're_test',
-            RESEND_BASE_URL: services.resend.url,
-          }),
-        },
-      },
-    },
-  ],
-});
-```
-
-```ts title="tests/fixtures.ts"
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
-
-export const test = base.extend<{}, {}, typeof config>({});
-```
-
-O teste lê os e-mails enviados pela API do Resend do emulador:
-
-```ts title="tests/signup.e2e.ts"
-import { randomUUID } from 'node:crypto';
-import { expect } from 'e2e';
-import { test } from './fixtures.ts';
-
-test('signing up sends a welcome email through Resend', async ({ app, screen, services }) => {
-  const address = `ada+${randomUUID()}@example.com`;
-
-  await app.open('/');
-  await screen.getByRole('textbox', { name: 'Email' }).fill(address);
-  await screen.getByRole('button', { name: 'Sign up' }).click();
-  await expect(screen.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-
-  const response = await fetch(`${services.resend.url}/emails`);
-  const { data } = await response.json();
-
-  expect(data.filter((email: { to: string[] }) => email.to.includes(address))).toEqual([
-    expect.objectContaining({ to: [address], subject: 'Welcome' }),
-  ]);
-});
-```
-
-</Accordion>
+Você pode rodar como serviço qualquer pacote que emule uma API de terceiros.
+Veja o [emulate](/integrations/emulate) para exemplos com Resend, GitHub,
+Stripe, Google, Twilio, Slack e provedores de IA.
 
 ## Próximos passos
 

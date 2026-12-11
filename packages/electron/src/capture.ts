@@ -4,13 +4,11 @@
  * no mask reaches.
  */
 
-import { mkdirSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
 import { ConfigurationError, readPngSize, TestError, type EngineScreenshotOptions, type EngineSnapshot, type ObservationPixels } from '@e2e-dev/core/engine';
 import type { DevTools } from './devtools.ts';
 import { placeMasks, removeMasks, type MaskState } from '@e2e-dev/dom';
 import { pixelRatio, viewportSize } from './in-page/node-ops.ts';
-import { inDocument, type RawRead } from './locate.ts';
+import { inDocument, type WindowRead } from './locate.ts';
 import type { PageTarget } from './page.ts';
 import { MASKED_TAGS } from './snapshot.ts';
 import type { AppWindow } from './windows.ts';
@@ -24,7 +22,7 @@ const MASKED_SELECTOR = ['input[type=password i]', ...MASKED_TAGS.map((tag) => t
  * document could not be read: nothing is then known to be masked.
  */
 async function unmaskable(devtools: DevTools, window: AppWindow): Promise<number | undefined> {
-  return (await devtools.snapshot(window.page))?.dom.unmaskableCount();
+  return (await devtools.snapshot(window.page))?.unmaskableCount();
 }
 
 const UNREAD = 'the window\'s document could not be read to check what its masks cover, so the screenshot is withheld';
@@ -158,9 +156,9 @@ function overlap(
 }
 
 /** Adds the pixels of the viewport, or with `fullPage` of the whole page, to an observation of a read window, or leaves them out when they are withheld. */
-export async function withPixels(devtools: DevTools, raw: RawRead, snapshot: EngineSnapshot, { fullPage = false }: { readonly fullPage?: boolean } = {}): Promise<EngineSnapshot> {
+export async function withPixels(devtools: DevTools, raw: WindowRead, snapshot: EngineSnapshot, { fullPage = false }: { readonly fullPage?: boolean } = {}): Promise<EngineSnapshot> {
   // The pixels are of the document the snapshot describes, or the observation is taken again.
-  const capture = await inDocument(raw.window, raw.generation, () => maskedCapture(devtools, raw.window, raw.dom.unmaskableCount(), 'css', fullPage ? { fullPage: true } : undefined));
+  const capture = await inDocument(raw.window, raw.generation, async () => maskedCapture(devtools, raw.window, await unmaskable(devtools, raw.window), 'css', fullPage ? { fullPage: true } : undefined));
   if ('withheld' in capture) return { ...snapshot, maskedRegionCount: capture.masked };
   const data = new Uint8Array(capture.image);
   const size = readPngSize(data);
@@ -178,15 +176,14 @@ export async function withPixels(devtools: DevTools, raw: RawRead, snapshot: Eng
 }
 
 /**
- * `app.screenshot(label)`: the window's viewport, or the whole page the
- * region asks for, with its masks painted over, written under the attempt's
- * artifacts as `screenshots/<n>-<label>.png`. Refused with `POLICY_DENIED`
- * when the capture is withheld, when `refused` says why the window is not
- * one to capture, or when the window loaded another document while the
- * capture waited its turn: the pixels are of the document `refused`
- * approved, or none are kept.
+ * `artifacts.screenshot`: the window's viewport, or the whole page the
+ * region asks for, with its masks painted over, as PNG bytes. Refused with
+ * `POLICY_DENIED` when the capture is withheld, when `refused` says why the
+ * window is not one to capture, or when the window loaded another document
+ * while the capture waited its turn: the pixels are of the document
+ * `refused` approved, or none are kept.
  */
-export async function screenshotFile(devtools: DevTools, window: AppWindow, artifactsDir: string, name: string, refused: () => string | undefined, region?: Region): Promise<string> {
+export async function screenshotBytes(devtools: DevTools, window: AppWindow, refused: () => string | undefined, region?: Region): Promise<Uint8Array<ArrayBuffer>> {
   const before = refused();
   if (before !== undefined) throw new ConfigurationError('POLICY_DENIED', before);
   const generation = window.page.generation;
@@ -195,15 +192,5 @@ export async function screenshotFile(devtools: DevTools, window: AppWindow, arti
   if (window.page.generation !== generation) throw new ConfigurationError('POLICY_DENIED', 'the window loaded another document while the screenshot was taken, so the screenshot is withheld');
   const after = refused();
   if (after !== undefined) throw new ConfigurationError('POLICY_DENIED', after);
-  const relative = path.posix.join('screenshots', name);
-  const absolute = path.join(artifactsDir, relative);
-  mkdirSync(path.dirname(absolute), { recursive: true });
-  writeFileSync(absolute, capture.image);
-  return relative;
-}
-
-/** A screenshot's file name: its number in the attempt and a label that cannot turn into a path (letters, digits, dashes). */
-export function screenshotName(counter: number, label: string | undefined): string {
-  const safe = label === undefined ? '' : label.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60);
-  return `${String(counter).padStart(3, '0')}${safe === '' ? '' : `-${safe}`}.png`;
+  return new Uint8Array(capture.image);
 }

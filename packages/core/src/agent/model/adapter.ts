@@ -89,6 +89,24 @@ export class ModelOutputInvalidError extends AgentError {
 }
 
 /**
+ * Fence tags read as JSON, in any case. Their order doesn't matter:
+ * `fenceTagLength` requires the tag to end there, so `json` never matches the
+ * start of `jsonc`.
+ */
+const JSON_FENCE_TAGS = ['jsonc', 'json'];
+
+/**
+ * The length of the JSON tag that opens a fence's text, or 0. A tag must end
+ * there: `jsontrue` is an unknown tag, and stays in the body.
+ */
+function fenceTagLength(inner: string): number {
+  for (const tag of JSON_FENCE_TAGS) {
+    if (inner.slice(0, tag.length).toLowerCase() === tag && !/[\w-]/.test(inner.charAt(tag.length))) return tag.length;
+  }
+  return 0;
+}
+
+/**
  * Parses exactly one JSON object from response text, tolerating a code fence.
  * Model text is never evaluated as code, and is read in linear time: no
  * regular expression backtracks over it.
@@ -97,7 +115,7 @@ function parseJsonObject(text: string): unknown {
   const trimmed = text.trim();
   const fenced = trimmed.length >= 6 && trimmed.startsWith('```') && trimmed.endsWith('```');
   const inner = fenced ? trimmed.slice(3, -3) : trimmed;
-  const body = (fenced && inner.startsWith('json') ? inner.slice(4) : inner).trim();
+  const body = (fenced ? inner.slice(fenceTagLength(inner)) : inner).trim();
   try {
     return JSON.parse(body);
   } catch (cause) {

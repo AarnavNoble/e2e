@@ -20,11 +20,13 @@ const collectModule = '../../dist/collect/collect.js';
 const { collect } = await import(collectModule) as typeof import('../../src/collect/collect.ts');
 const scaffoldModule = '../../dist/cli/init/scaffold.js';
 const { createScaffold } = await import(scaffoldModule) as typeof import('../../src/cli/init/scaffold.ts');
+const gatewaysModule = '../../dist/cli/init/gateways.js';
+const { GATEWAYS } = await import(gatewaysModule) as typeof import('../../src/cli/init/gateways.ts');
 
 const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
-const CONFIG = "import { defineEngine } from 'e2e/engine';\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' }) }] };\n";
+const CONFIG = "import { defineEngine } from 'e2e/engine';\nexport default { targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', platform: 'test', start: async () => ({ open: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n";
 let dir: string;
 
 /** Links workspace packages into the fixture's node_modules, standing in for an install: the runner as `e2e`, everything else under `@e2e-dev`. */
@@ -183,7 +185,7 @@ describe('initializing standalone projects', () => {
     { host: 'linux', platform: 'android' },
   ] as const)('loads the $platform device scaffold generated on $host without a simulator', async ({ host, platform }) => {
     vi.spyOn(os, 'platform').mockReturnValue(host);
-    const scaffold = createScaffold(['mobile'], { gateway: 'vercel' });
+    const scaffold = createScaffold(['mobile'], { gateway: GATEWAYS.find((gateway) => gateway.id === 'vercel')! });
     writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', devDependencies: scaffold.dependencies }));
     writeFileSync(path.join(dir, 'e2e.config.ts'), scaffold.config);
     mkdirSync(path.join(dir, 'tests'));
@@ -263,7 +265,7 @@ describe('initializing standalone projects', () => {
       const coreVersion = (JSON.parse(readFileSync(path.resolve(PACKAGE_ROOT, '..', 'core', 'package.json'), 'utf8')) as { version: string }).version;
       expect(manifest.devDependencies['@e2e-dev/core']).toBe(dependencyRange(coreVersion));
       const recorded = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'dist', 'cli', 'init', 'sibling-versions.json'), 'utf8')) as Record<string, string>;
-      expect(Object.keys(recorded).toSorted()).toEqual(['@e2e-dev/core', '@e2e-dev/desktop', '@e2e-dev/electron', '@e2e-dev/mobile', '@e2e-dev/web']);
+      expect(Object.keys(recorded).toSorted()).toEqual(['@e2e-dev/acp', '@e2e-dev/core', '@e2e-dev/desktop', '@e2e-dev/electron', '@e2e-dev/mobile', '@e2e-dev/web']);
       expect(manifest.devDependencies).not.toHaveProperty('playwright');
       expect(manifest.devDependencies.ai).toBe('^7.0.0');
       expect(manifest.scripts).toEqual({ 'test:e2e': 'e2e run' });
@@ -370,7 +372,7 @@ describe('initializing standalone projects', () => {
     writeFileSync(path.join(dir, 'package.json'), '{}');
     writeFileSync(
       path.join(dir, config),
-      "import { defineEngine } from 'e2e/engine';\n/** @type {import('e2e').E2EConfig} */\nexport default { tests: 'tests/**/*.e2e.js', targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', spiVersion: 1, platform: 'test' }) }] };\n",
+      "import { defineEngine } from 'e2e/engine';\n/** @type {import('e2e').E2EConfig} */\nexport default { tests: 'tests/**/*.e2e.js', targets: [{ name: 'local', engine: defineEngine({ name: 'local', version: '1.0.0', platform: 'test', start: async () => ({ open: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n",
     );
     mkdirSync(path.join(dir, 'tests'));
     writeFileSync(path.join(dir, 'tests', 'example.e2e.js'), "import { expect, test } from 'e2e';\n\ntest('plain JavaScript', () => {\n  expect(1 + 1).toBe(2);\n});\n");

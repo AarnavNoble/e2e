@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OperationContext, VideoSegment } from '@e2e-dev/core/lib/engine/surface';
+import type { EngineCall, SessionVideoSegment } from '@e2e-dev/core/lib/engine/surface';
 import { describeRecording, SessionRecorder } from '../../src/session-tools/recording.ts';
 
 describe('SessionRecorder', () => {
@@ -13,11 +13,9 @@ describe('SessionRecorder', () => {
   /** What the next stopVideo writes, relative to the attempt directory, and returns; an https URL is a provider's link, written nowhere. */
   let written: string[];
 
-  const operation = (timeoutMs: number): OperationContext => ({
+  const operation = (timeoutMs: number): EngineCall => ({
     signal: AbortSignal.timeout(timeoutMs),
     timeoutMs,
-    runId: 'run',
-    attemptId: 'attempt',
     origin: 'test',
   });
 
@@ -33,7 +31,7 @@ describe('SessionRecorder', () => {
         await startGate;
         if (failing.has('start')) throw new Error('device refused to record');
       },
-      stopVideo: async (): Promise<readonly VideoSegment[]> => {
+      stopVideo: async (): Promise<readonly SessionVideoSegment[]> => {
         calls.push('stop');
         if (failing.has('stop')) throw new Error('device lost the recording');
         return written.map((relative, index) => {
@@ -110,6 +108,21 @@ describe('SessionRecorder', () => {
         `^Recording 1 "checkout" stopped after \\d+\\.\\d s\\.\\n2 files, one per page the surface showed; they play in this order:\\n- ${outDir.replaceAll(/[\\/.]/g, '\\$&')}/1-checkout\\.webm\\n- .*1-checkout-part2\\.webm$`,
       ),
     );
+  });
+
+  it('refuses a recording with a file outside the attempt directory before moving any of its files', async () => {
+    // Climbs out of the attempt directory and back in: the file is inside, the path is not.
+    written = ['video/video.webm', '../attempt/video/video-part2.webm'];
+    const recordings = recorder();
+    await recordings.start('escape');
+    await expect(recordings.stop()).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    expect(existsSync(path.join(attemptDir, 'video', 'video.webm'))).toBe(true);
+    expect(existsSync(outDir)).toBe(false);
+    // The refusal ends the recording, so the session can record again.
+    expect(recordings.isRecording).toBe(false);
+    written = ['video/video.webm'];
+    await recordings.start('again');
+    expect((await recordings.stop())?.files).toEqual([path.join(outDir, '2-again.webm')]);
   });
 
   it('says so when the engine wrote nothing', async () => {

@@ -50,34 +50,34 @@ describe('routeUrlMatches and routeMethodMatches', () => {
   });
 
   it('rejects a malformed method-narrowed pattern', () => {
-    expect(() => toRoutePattern('browser.route', { method: 'PO ST', url: '**/a' })).toThrow('must be an HTTP method');
-    expect(() => toRoutePattern('browser.route', { url: '**/a' })).toThrow('requires method');
-    expect(() => toRoutePattern('browser.route', { method: 'POST' })).toThrow('requires url');
-    expect(() => toRoutePattern('browser.route', { method: 'POST', url: '**/a', times: 1 })).toThrow('has unknown key "times"');
-    expect(() => toRoutePattern('browser.route', ['POST', '**/a'])).toThrow('must be a string, RegExp, or { method, url }');
-    expect(() => toRoutePattern('browser.route', () => true)).toThrow('must be a string, RegExp, or { method, url }; got function');
-    expect(() => toRoutePattern('browser.route', {})).toThrow('must be a string, RegExp, or { method, url }; got an object');
-    expect(() => toRoutePattern('browser.route', new URL('https://x.test/api'))).toThrow('must be a string, RegExp, or { method, url }; got an object');
-    expect(() => toRoutePattern('browser.route', { method: ['GET'], url: '**/a' })).toThrow('got an array');
-    expect(() => toRoutePattern('browser.route', null)).toThrow('got null');
-    expect(() => toRoutePattern('browser.route', { method: '*', url: '**/a' })).toThrow('one HTTP method');
-    expect(() => toRoutePattern('browser.route', { method: 'GET|POST', url: '**/a' })).toThrow('one HTTP method');
-    expect(() => toRoutePattern('browser.route', { method: 'M-SEARCH', url: '**/a' })).not.toThrow();
+    expect(() => toRoutePattern('context.route', { method: 'PO ST', url: '**/a' })).toThrow('must be an HTTP method');
+    expect(() => toRoutePattern('context.route', { url: '**/a' })).toThrow('requires method');
+    expect(() => toRoutePattern('context.route', { method: 'POST' })).toThrow('requires url');
+    expect(() => toRoutePattern('context.route', { method: 'POST', url: '**/a', times: 1 })).toThrow('has unknown key "times"');
+    expect(() => toRoutePattern('context.route', ['POST', '**/a'])).toThrow('must be a string, RegExp, or { method, url }');
+    expect(() => toRoutePattern('context.route', () => true)).toThrow('must be a string, RegExp, or { method, url }; got function');
+    expect(() => toRoutePattern('context.route', {})).toThrow('must be a string, RegExp, or { method, url }; got an object');
+    expect(() => toRoutePattern('context.route', new URL('https://x.test/api'))).toThrow('must be a string, RegExp, or { method, url }; got an object');
+    expect(() => toRoutePattern('context.route', { method: ['GET'], url: '**/a' })).toThrow('got an array');
+    expect(() => toRoutePattern('context.route', null)).toThrow('got null');
+    expect(() => toRoutePattern('context.route', { method: '*', url: '**/a' })).toThrow('one HTTP method');
+    expect(() => toRoutePattern('context.route', { method: 'GET|POST', url: '**/a' })).toThrow('one HTTP method');
+    expect(() => toRoutePattern('context.route', { method: 'M-SEARCH', url: '**/a' })).not.toThrow();
   });
 });
 
 describe('toWaitPattern', () => {
   it('returns a predicate as is and validates every other pattern as a route pattern', () => {
     const predicate = (response: { status: number }) => response.status === 201;
-    expect(toWaitPattern('browser.waitForResponse', predicate)).toBe(predicate);
-    expect(toWaitPattern('browser.waitForRequest', { method: 'post', url: '**/a' })).toEqual(
-      toRoutePattern('browser.route', { method: 'post', url: '**/a' }),
+    expect(toWaitPattern('context.waitForResponse', predicate)).toBe(predicate);
+    expect(toWaitPattern('context.waitForRequest', { method: 'post', url: '**/a' })).toEqual(
+      toRoutePattern('context.route', { method: 'post', url: '**/a' }),
     );
   });
 
   it('names the predicate among the shapes it takes', () => {
-    expect(() => toWaitPattern('browser.waitForRequest', 42 as unknown as string)).toThrow(
-      'browser.waitForRequest pattern must be a string, RegExp, { method, url }, or a predicate function; got 42',
+    expect(() => toWaitPattern('context.waitForRequest', 42 as unknown as string)).toThrow(
+      'context.waitForRequest pattern must be a string, RegExp, { method, url }, or a predicate function; got 42',
     );
   });
 });

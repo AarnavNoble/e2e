@@ -1,14 +1,13 @@
-import { tmpdir } from 'node:os';
 import type { Browser, Page } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OperationContext } from '@e2e-dev/core/engine';
+import type { EngineCall } from '@e2e-dev/core/engine';
 import type { RawObservedNode } from '@e2e-dev/dom';
-import { PlaywrightSurface } from '../../src/surface.ts';
 import { BrowserConnection } from '../../src/browser-connection.ts';
-import { ignoreTrace, noSecrets } from '../helpers/secrets.ts';
+import { call, openHandle, startWorker } from '../helpers/harness.ts';
+import type { WebWorker } from '../../src/worker.ts';
 
 type ReadStage = 'evaluation' | 'metadata' | 'elements' | 'element' | 'frame';
-const surfaces = new Set<PlaywrightSurface>();
+const workers = new Set<WebWorker>();
 
 /** One externally completed protocol reply. */
 function deferred() {
@@ -42,9 +41,10 @@ function document(stalled?: ReadStage) {
   };
   const captured = {
     dispose: vi.fn(async () => undefined),
-    evaluate: vi.fn(async () => {
+    // Runs the engine's page function on the read's result, as the page would.
+    evaluate: vi.fn(async (read: (observation: unknown) => unknown) => {
       await checkpoint('metadata');
-      return JSON.stringify({ nodes: [{ ...raw, ...(stalled === 'frame' || stalled === 'element' ? { frameSelector: '#child', frameInset: { x: 0, y: 0, width: 100, height: 80 } } : {}) }], ids: ['n1'], truncated: false });
+      return read({ nodes: [{ ...raw, ...(stalled === 'frame' || stalled === 'element' ? { frameSelector: '#child', frameInset: { x: 0, y: 0, width: 100, height: 80 } } : {}) }], ids: ['n1'], truncated: false, href: 'https://app.test' });
     }),
     getProperty: vi.fn(async () => { await checkpoint('elements'); return elements; }),
   };
@@ -52,7 +52,7 @@ function document(stalled?: ReadStage) {
   return { gate, captured, elements, element, evaluateHandle };
 }
 
-/** Opens an actual surface attempt through a scripted browser, retaining its real ref ownership. */
+/** Opens an actual handle through a scripted browser, retaining its real ref ownership. */
 async function setup(stalled?: ReadStage) {
   const doc = document(stalled);
   const screenshot = vi.fn(async () => Buffer.from([1, 2, 3]));
@@ -83,24 +83,18 @@ async function setup(stalled?: ReadStage) {
   } as unknown as Browser;
   vi.spyOn(BrowserConnection.prototype, 'acquire').mockResolvedValue(browser);
   const controller = new AbortController();
-  const operation: OperationContext = {
-    signal: controller.signal, timeoutMs: 80, runId: 'run', attemptId: 'attempt', origin: 'agent',
-  };
-  const surface = new PlaywrightSurface({});
-  surfaces.add(surface);
-  await surface.init({
-    runId: 'run', targetName: 'fixture', projectRoot: process.cwd(), app: {}, env: {},
-    headed: false, workerSlot: 0, signal: controller.signal, log: () => undefined,
-  });
-  await surface.startAttempt({ attemptId: 'attempt', artifactsDir: tmpdir(), signal: controller.signal, resolveSecret: noSecrets, ...ignoreTrace });
+  const operation: EngineCall = call({ signal: controller.signal, timeoutMs: 80, origin: 'agent' });
+  const { worker } = await startWorker();
+  workers.add(worker);
+  const { handle: surface } = await openHandle(worker);
   await surface.ensurePage();
   return { ...doc, surface, page, context, screenshot, count, operation, controller };
 }
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(async () => {
-  await Promise.all([...surfaces].map((surface) => surface.dispose({ signal: new AbortController().signal, timeoutMs: 1_000 })));
-  surfaces.clear();
+  await Promise.all([...workers].map((worker) => worker.dispose({ signal: new AbortController().signal })));
+  workers.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -108,7 +102,7 @@ afterEach(async () => {
 describe('whole observation capture ownership', () => {
   it.each<ReadStage>(['evaluation', 'metadata', 'elements', 'element', 'frame'])('recovers a stalled %s and disposes late handles', async (stage) => {
     const fixture = await setup(stage);
-    const result = fixture.surface.observe(fixture.operation, { pixelFallback: true });
+    const result = fixture.surface.observe({ pixelFallback: true }, fixture.operation);
     await vi.advanceTimersByTimeAsync(60);
     expect((await result).treeUnavailable).toBe(true);
     expect(fixture.screenshot).toHaveBeenCalledOnce();
@@ -124,7 +118,7 @@ describe('whole observation capture ownership', () => {
 
   it('times out stalled metadata within the operation budget when fallback is disabled', async () => {
     const fixture = await setup('metadata');
-    const failure = expect(fixture.surface.observe(fixture.operation)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    const failure = expect(fixture.surface.observe({}, fixture.operation)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
     await vi.advanceTimersByTimeAsync(80);
     await failure;
     expect(fixture.screenshot).not.toHaveBeenCalled();
@@ -138,7 +132,7 @@ describe('whole observation capture ownership', () => {
     const fixture = await setup();
     fixture.captured.dispose.mockImplementation(() => new Promise(() => undefined));
     fixture.elements.dispose.mockImplementation(() => new Promise(() => undefined));
-    expect((await fixture.surface.observe(fixture.operation)).treeUnavailable).toBeUndefined();
+    expect((await fixture.surface.observe({}, fixture.operation)).treeUnavailable).toBeUndefined();
     expect(fixture.captured.dispose).toHaveBeenCalledOnce();
     expect(fixture.elements.evaluateHandle).not.toHaveBeenCalled();
   });
@@ -148,7 +142,7 @@ describe('whole observation capture ownership', () => {
     const gate = deferred();
     if (stage === 'mask') fixture.count.mockImplementation(async () => { await gate.promise; return 0; });
     else fixture.screenshot.mockImplementation(async () => { await gate.promise; return Buffer.from([1]); });
-    const result = fixture.surface.observe(fixture.operation, { pixels: true });
+    const result = fixture.surface.observe({ pixels: true }, fixture.operation);
     await vi.advanceTimersByTimeAsync(80);
     const snapshot = await result;
     expect(snapshot.treeUnavailable).toBeUndefined();
@@ -163,7 +157,7 @@ describe('whole observation capture ownership', () => {
     const fixture = await setup();
     const gate = deferred();
     fixture.count.mockImplementation(async () => { await gate.promise; return 0; });
-    const failure = expect(fixture.surface.observe(fixture.operation, { pixels: true })).rejects.toMatchObject({ code: 'CANCELLED' });
+    const failure = expect(fixture.surface.observe({ pixels: true }, fixture.operation)).rejects.toMatchObject({ code: 'CANCELLED' });
     await vi.advanceTimersByTimeAsync(0);
     fixture.controller.abort();
     await failure;
@@ -178,9 +172,9 @@ describe('whole observation capture ownership', () => {
     const current = document();
     fixture.page.evaluateHandle.mockImplementationOnce(fixture.evaluateHandle.getMockImplementation()!)
       .mockImplementationOnce(current.evaluateHandle);
-    const older = fixture.surface.observe(fixture.operation);
+    const older = fixture.surface.observe({}, fixture.operation);
     await vi.advanceTimersByTimeAsync(0);
-    const newer = fixture.surface.observe(fixture.operation);
+    const newer = fixture.surface.observe({}, fixture.operation);
     await vi.advanceTimersByTimeAsync(0);
     expect(current.evaluateHandle).not.toHaveBeenCalled();
     fixture.gate.resolve();
@@ -192,7 +186,7 @@ describe('whole observation capture ownership', () => {
 
   it('cannot publish a capture after its page was replaced', async () => {
     const fixture = await setup('metadata');
-    const failure = expect(fixture.surface.observe(fixture.operation)).rejects.toMatchObject({ code: 'NODE_STALE' });
+    const failure = expect(fixture.surface.observe({}, fixture.operation)).rejects.toMatchObject({ code: 'NODE_STALE' });
     await vi.advanceTimersByTimeAsync(0);
     fixture.page.isClosed.mockReturnValue(true);
     fixture.context.newPage.mockResolvedValue({ ...fixture.page, isClosed: () => false } as unknown as Page);

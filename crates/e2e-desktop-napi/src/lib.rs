@@ -1,24 +1,47 @@
-//! `@e2e-dev/desktop`'s native driver: macOS accessibility, input, launch,
-//! and capture, called from the engine's JavaScript through NAPI-RS. Every
-//! call that talks to another process runs on a blocking thread and
-//! resolves with an envelope (`{ ok, data }` or `{ ok, error }`), never a
-//! rejection, so the engine maps each failure onto its error contract.
+//! `@e2e-dev/desktop`'s native driver: accessibility, input, launch, and
+//! capture, called from the engine's JavaScript through NAPI-RS. macOS is
+//! driven through its accessibility API (the modules at the crate root), and
+//! Windows through UI Automation (`win`); both answer the same calls in the
+//! same shapes. Every call that talks to another process runs on a blocking
+//! thread and resolves with an envelope (`{ ok, data }` or `{ ok, error }`),
+//! never a rejection, so the engine maps each failure onto its error
+//! contract.
 
-#![cfg(target_os = "macos")]
+#![cfg(any(target_os = "macos", windows))]
 
+#[cfg(target_os = "macos")]
 mod actions;
+#[cfg(target_os = "macos")]
 mod ax;
+#[cfg(target_os = "macos")]
+mod clipboard;
 mod failure;
+#[cfg(target_os = "macos")]
 mod input;
+#[cfg(target_os = "macos")]
 mod launch;
+#[cfg(target_os = "macos")]
 mod layout;
 mod refs;
 mod roles;
+mod runs;
+#[cfg(target_os = "macos")]
 mod snapshot;
+#[cfg(target_os = "macos")]
 mod system;
+#[cfg(target_os = "macos")]
 mod windows;
 
+#[cfg(target_os = "macos")]
 mod process;
+
+#[cfg(windows)]
+mod win;
+
+#[cfg(target_os = "macos")]
+use crate::windows as window_list;
+#[cfg(windows)]
+use win::{actions, input, launch, process, snapshot, system, window_list};
 
 use actions::Sheet;
 use failure::{Failure, Outcome, codes, envelope};
@@ -26,27 +49,40 @@ use napi::bindgen_prelude::spawn_blocking;
 use napi_derive::napi;
 use serde_json::Value;
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
 use std::sync::Once;
 use std::time::{Duration, Instant};
 
 /// How long one request to another app may take before it gives up, in seconds.
+#[cfg(target_os = "macos")]
 const MESSAGING_TIMEOUT_SECONDS: f32 = 1.0;
 
+#[cfg(target_os = "macos")]
 fn init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| ax::set_global_timeout(MESSAGING_TIMEOUT_SECONDS));
 }
 
+#[cfg(windows)]
+fn init() {}
+
 fn deadline(timeout_ms: f64) -> Instant {
     Instant::now() + Duration::from_millis(timeout_ms.max(0.0) as u64)
 }
 
-/// Runs `work` on a blocking thread and answers its envelope. The work runs in an autorelease pool: a blocking thread
-/// has none, and the AppKit and Foundation calls a launch makes would otherwise leak what they autorelease for as long
-/// as the worker lives.
+/// Runs `work` on a blocking thread and answers its envelope. On macOS the work runs in an autorelease pool: a blocking
+/// thread has none, and the AppKit and Foundation calls a launch makes would otherwise leak what they autorelease for as
+/// long as the worker lives. On Windows the thread joins COM's multithreaded apartment, which UI Automation needs.
 async fn blocking(work: impl FnOnce() -> Outcome<Value> + Send + 'static) -> Value {
     init();
-    match spawn_blocking(move || objc2::rc::autoreleasepool(|_| work())).await {
+    #[cfg(target_os = "macos")]
+    let run = move || objc2::rc::autoreleasepool(|_| work());
+    #[cfg(windows)]
+    let run = move || {
+        win::prepare_thread();
+        work()
+    };
+    match spawn_blocking(run).await {
         Ok(outcome) => envelope(outcome),
         Err(error) => envelope(Err(Failure::unconfirmed(codes::INTERNAL, format!("the native call failed: {error}")))),
     }
@@ -67,7 +103,11 @@ pub struct Status {
 #[napi]
 pub fn status() -> Status {
     init();
-    Status { accessibility: ax::trusted(), screen_recording: system::screen_recording() }
+    #[cfg(target_os = "macos")]
+    return Status { accessibility: ax::trusted(), screen_recording: system::screen_recording() };
+    // UI Automation and window capture need no permission on Windows.
+    #[cfg(windows)]
+    return Status { accessibility: true, screen_recording: true };
 }
 
 /// Whether the screen is locked; `null` when that cannot be told.
@@ -137,10 +177,32 @@ pub async fn launch(options: LaunchOptions) -> Value {
     .await
 }
 
+#[napi(object)]
+pub struct RunningOptions {
+    pub path: Option<String>,
+    pub bundle_id: Option<String>,
+}
+
+/// The copies of an app that run now, for a session that attaches to one rather than launching its own.
+#[napi(ts_return_type = "Promise<Envelope<readonly RunningCopy[]>>")]
+pub async fn running_copies(options: RunningOptions) -> Value {
+    blocking(move || data(launch::running(options.path.as_deref(), options.bundle_id.as_deref())?)).await
+}
+
+/// Sends a running app that shows no window the reopen event, as a click on its Dock icon does, without bringing it
+/// forward, and waits a moment for the window it opens. `started` is when the attached copy started (microseconds since
+/// the epoch): a later process given the same id is refused. `inputId` names the call, so `cancelInput` stops it before
+/// the event goes.
+#[napi(ts_return_type = "Promise<Envelope<Reopened>>")]
+pub async fn reopen(pid: i32, started: Option<f64>, input_id: Option<u32>, timeout_ms: f64) -> Value {
+    let deadline = deadline(timeout_ms);
+    blocking(move || data(launch::reopen(pid, started.map(|started| started as u64), input_id, deadline)?)).await
+}
+
 /// The windows of a process.
 #[napi(ts_return_type = "Promise<Envelope<readonly RawWindow[]>>")]
 pub async fn list_windows(pid: i32) -> Value {
-    blocking(move || data(windows::list(pid)?)).await
+    blocking(move || data(window_list::list(pid)?)).await
 }
 
 #[napi(object)]
@@ -149,6 +211,10 @@ pub struct SnapshotOptions {
     pub window_id: String,
     pub max_depth: u32,
     pub interactive: bool,
+    /// Read the items of a long list that are out of view too, after the rest of the window, as far as the node budget
+    /// and the deadline go; without it they are left out and counted (`elided`). The Windows backend reads every item
+    /// it reaches in order, either way.
+    pub offscreen_items: bool,
     pub timeout_ms: f64,
 }
 
@@ -166,6 +232,8 @@ pub async fn snapshot(options: SnapshotOptions) -> Value {
             window: window_id(&options.window_id)?,
             max_depth: options.max_depth as usize,
             interactive: options.interactive,
+            #[cfg(target_os = "macos")]
+            offscreen_items: options.offscreen_items,
             deadline,
         };
         data(snapshot::snapshot(request)?)
@@ -217,17 +285,17 @@ pub async fn act(options: ActOptions) -> Value {
     .await
 }
 
-/// A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
+/// A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
 /// thread shares the addon, and with it the ids `cancelInput` reaches.
 #[napi]
 pub fn input_id() -> u32 {
-    crate::input::next_input_id()
+    runs::next_input_id()
 }
 
-/// Stops the call (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent.
+/// Stops the call (`act`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent.
 #[napi]
 pub fn cancel_input(input_id: u32) {
-    crate::input::cancel_input(input_id);
+    runs::cancel_input(input_id);
 }
 
 #[napi(object)]
@@ -241,15 +309,18 @@ pub struct PressOptions {
     pub focused_ref: Option<String>,
     /// Names this press, so `cancelInput` can stop it before it sends the key.
     pub input_id: Option<u32>,
+    /// Names the session pressing, an id from `inputId`: before a Copy or Cut the general pasteboard is saved, and
+    /// `releaseClipboard` with the same id puts it back. macOS only; the Windows backend keeps no clipboard.
+    pub clipboard_holder: Option<u32>,
     pub timeout_ms: f64,
 }
 
-/// Checks that a key combo can be pressed on this Mac's keyboard layout, the way `press` reads it, and sends nothing: a
+/// Checks that a key combo can be pressed on this computer's keyboard layout, the way `press` reads it, and sends nothing: a
 /// caller that moves focus first can refuse a combo the layout cannot type before anything changed.
 #[napi(ts_return_type = "Promise<Envelope<unknown>>")]
 pub async fn check_combo(combo: String) -> Value {
     blocking(move || {
-        input::parse_combo(&combo)?;
+        input::check_combo(&combo)?;
         Ok(serde_json::json!({}))
     })
     .await
@@ -260,16 +331,38 @@ pub async fn check_combo(combo: String) -> Value {
 pub async fn press(options: PressOptions) -> Value {
     let deadline = deadline(options.timeout_ms);
     blocking(move || {
-        actions::press(
-            options.pid,
-            window_id(&options.window_id)?,
-            &options.combo,
-            options.physical,
-            options.focused_ref.as_deref(),
-            options.input_id,
-            deadline,
-        )?;
+        let window = window_id(&options.window_id)?;
+        #[cfg(target_os = "macos")]
+        {
+            let send = |before_send: &mut dyn FnMut() -> Outcome<()>| {
+                actions::press(options.pid, window, &options.combo, options.physical, options.focused_ref.as_deref(), options.input_id, deadline, before_send)
+            };
+            match options.clipboard_holder.filter(|_| input::parse_combo(&options.combo).is_ok_and(|combo| combo.writes_clipboard())) {
+                Some(holder) => clipboard::around_press(holder, deadline, send)?,
+                None => send(&mut || Ok(()))?,
+            }
+        }
+        #[cfg(windows)]
+        actions::press(options.pid, window, &options.combo, options.physical, options.focused_ref.as_deref(), options.input_id, deadline)?;
         Ok(serde_json::json!({}))
+    })
+    .await
+}
+
+/// Ends the hold of `holder` (a `clipboardHolder` given to `press`) on the clipboard. Once no session holds it, the
+/// clipboard saved before the first Copy or Cut goes back, unless something other than a session's key wrote it since.
+/// Answers whether it went back. Never reports what the clipboard holds. The Windows backend keeps none.
+#[napi(ts_return_type = "Promise<Envelope<{ readonly restored: boolean }>>")]
+pub async fn release_clipboard(holder: u32) -> Value {
+    blocking(move || {
+        #[cfg(target_os = "macos")]
+        let restored = clipboard::release(holder)? == clipboard::Released::Restored;
+        #[cfg(windows)]
+        let restored = {
+            let _ = holder;
+            false
+        };
+        Ok(serde_json::json!({ "restored": restored }))
     })
     .await
 }

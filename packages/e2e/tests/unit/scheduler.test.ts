@@ -4,7 +4,6 @@
  * without spawning processes or browsers.
  */
 
-import { protocolEngine } from '@e2e-dev/core/lib/engine/protocol/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CollectedFile, CollectedTest, Collection } from '../../src/collect/collect.ts';
 import type {
@@ -14,7 +13,7 @@ import type {
 } from '../../src/collect/select.ts';
 import type { SkipInfo } from '@e2e-dev/core/lib/run/records';
 import type { ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
-import { defineEngine, type EngineHandle } from '@e2e-dev/core/lib/engine/index';
+import type { EngineHandle } from '@e2e-dev/core/lib/engine/index';
 import { classifyError, serializeError } from '@e2e-dev/core/lib/internal/errors';
 import type { AttemptRecord, ResultRecord, RunError, SerialAttemptRecord, SerialGroupRecord, SerialMemberRecord } from '@e2e-dev/core/lib/run/records';
 import { runUnits, type RunUnitsOptions, type TargetFailure } from '../../src/run/scheduler.ts';
@@ -29,6 +28,7 @@ const defaultOptions: ResolvedTestOptions = {
   retries: 0,
   platforms: undefined, targets: undefined,
   session: undefined,
+  sessions: [],
   agents: ['default'],
   agentContext: undefined,
   skipReason: undefined,
@@ -44,45 +44,34 @@ const EMPTY_APP: ResolvedTarget['app'] = {
   site: undefined,
   environment: 'test',
   identity: undefined,
-  bundleId: undefined,
-  appPath: undefined,
-  linkBase: undefined,
-  launchArguments: undefined,
-  permissions: undefined,
+  basicAuth: undefined,
+  appIdentity: undefined,
+  declared: {},
   command: undefined,
   readyUrl: undefined,
 };
 const EMPTY_DECLARED: ResolvedTarget['declaredApp'] = {
   url: undefined,
-  bundleId: undefined,
-  appPath: undefined,
-  linkBase: undefined,
+  basicAuth: undefined,
   identity: undefined,
   environment: undefined,
-  launchArguments: undefined,
-  permissions: undefined,
   command: undefined,
   readyUrl: undefined,
+  appIdentity: undefined,
+  declared: {},
 };
 function makeTarget(name: string, index: number, engine: EngineHandle = stubEngine('web')): ResolvedTarget {
-  const client = protocolEngine(engine);
   return {
     name,
     index,
-    platform: client.platform,
-    engine: client,
+    platform: engine.platform,
+    engine,
     app: EMPTY_APP,
     declaredApp: EMPTY_DECLARED,
     trace: { mode: 'off', source: 'default' },
     video: { mode: 'off', source: 'default' },
     fullyParallel: false,
-    fixtureScopes: new Map(),
   };
-}
-
-/** An engine that serves at most `workers` workers per target, like a device pool of that size. */
-function boundedEngine(workers: number): EngineHandle {
-  return defineEngine({ name: 'pool', version: '1.0.0', spiVersion: 1, platform: 'web', workers });
 }
 
 function makeTest(file: string, title: string, overrides: Partial<CollectedTest> = {}): CollectedTest {
@@ -600,8 +589,8 @@ describe('app command failures', () => {
   });
 
   it('gracefully disposes an app-failed worker after unit-done while healthy work continues', async () => {
-    const target = makeTarget('a', 0, boundedEngine(1));
-    const healthy = makeTarget('healthy', 1, boundedEngine(1));
+    const target = makeTarget('a', 0);
+    const healthy = makeTarget('healthy', 1);
     const pairs = [makePair(makeTest('tests/a.e2e.ts', 'finishes'), target)];
     const healthyPairs = ['first', 'second'].map((title) => makePair(makeTest(`tests/${title}.e2e.ts`, title), healthy));
     const fleet = new FakeFleet({ overrun: Object.fromEntries([...pairs, ...healthyPairs].map((pair) => [pair.test.id, 'slow-teardown' as const])) });
@@ -612,6 +601,7 @@ describe('app command failures', () => {
       fleet,
       {
         workers: 2,
+        preparedWorkers: { a: 1, healthy: 1 },
         interruptGraceMs: 15000,
         subscribeTargetFailures(receive) {
           setTimeout(() => receive(failure), 10);
@@ -700,8 +690,8 @@ describe('app command failures', () => {
   });
 
   it.each([false, true])('keeps app interruption when the watchdog kills first, without stopping healthy work at maxFailures (serial: %s)', async (serial) => {
-    const target = makeTarget('a', 0, boundedEngine(1));
-    const healthy = makeTarget('healthy', 1, boundedEngine(1));
+    const target = makeTarget('a', 0);
+    const healthy = makeTarget('healthy', 1);
     const pairs = ['spins', 'queued'].map((title, index) => makePair(makeTest('tests/a.e2e.ts', title, {
       declarationIndex: index,
       serialId: serial ? 'tests/a.e2e.ts::group' : undefined,
@@ -718,6 +708,7 @@ describe('app command failures', () => {
       fleet,
       {
         workers: 2,
+        preparedWorkers: { a: 1, healthy: 1 },
         maxFailures: 1,
         interruptGraceMs: 10000,
         subscribeTargetFailures(receive) {
@@ -1111,8 +1102,8 @@ describe('scheduler capacity', () => {
     ]);
   });
 
-  it('caps a target at the workers its engine declares and hands the rest of the run cap to other targets', async () => {
-    const ios = makeTarget('ios', 0, boundedEngine(2));
+  it('caps a target at the workers its engine reported from prepare and hands the rest of the run cap to other targets', async () => {
+    const ios = makeTarget('ios', 0);
     const web = makeTarget('web', 1);
     const files = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `tests/${name}.e2e.ts`);
     const tests = files.map((file) => makeTest(file, 'case'));
@@ -1124,7 +1115,7 @@ describe('scheduler capacity', () => {
       makeSelection([{ target: ios, pairs: iosPairs }, { target: web, pairs: webPairs }]),
       makeCollection(files, iosPairs),
       fleet,
-      { workers: 4 },
+      { workers: 4, preparedWorkers: { ios: 2 } },
     );
 
     expect(collected.results).toHaveLength(12);
@@ -1137,13 +1128,13 @@ describe('scheduler capacity', () => {
   });
 
   it('replaces a discarded worker of a capped target only once its exit freed the slot', async () => {
-    const target = makeTarget('ios', 0, boundedEngine(1));
+    const target = makeTarget('ios', 0);
     const pairs = ['a', 'b', 'c', 'd'].map((name) => makePair(makeTest(`tests/${name}.e2e.ts`, name), target));
     const files = pairs.map((pair) => pair.test.file);
     const status = Object.fromEntries(pairs.map((pair) => [pair.test.id, 'failed' as const]));
     const fleet = new FakeFleet({ status });
 
-    const collected = await run(makeSelection([{ target, pairs }]), makeCollection(files, pairs), fleet, { workers: 3 });
+    const collected = await run(makeSelection([{ target, pairs }]), makeCollection(files, pairs), fleet, { workers: 3, preparedWorkers: { ios: 1 } });
 
     expect(collected.results).toHaveLength(4);
     expect(fleet.spawned.length).toBe(4);
@@ -1242,6 +1233,34 @@ describe('scheduler gating and dispatch', () => {
     const firstWorkerUnits = fleet.unitsByWorker[0]!;
     expect(firstWorkerUnits[0]!.kind).toBe('setup');
     expect(collected.results[0]!.test.kind).toBe('setup');
+  });
+
+  it('dispatches only the reportable identity of each test', async () => {
+    const target = makeTarget('web', 0);
+    const test = makeTest('tests/a.e2e.ts', 'a', {
+      titlePath: ['suite', 'a'],
+      names: ['suite'],
+      options: { retries: 2 },
+      tags: ['@smoke'],
+      source: { file: 'tests/a.e2e.ts', line: 3, column: 1 },
+      fixtures: [{ name: 'user', fn: async () => undefined, names: [], scope: 'test', auto: false, layer: 0 }],
+    });
+    const fleet = new FakeFleet();
+
+    await run(makeSelection([{ target, pairs: [makePair(test, target)] }]), makeCollection([test.file], [makePair(test, target)]), fleet);
+
+    expect(fleet.unitsByWorker.flat()[0]!.pairs[0]!.test).toStrictEqual({
+      kind: 'test',
+      title: 'a',
+      titlePath: ['suite', 'a'],
+      declarationIndex: 0,
+      sessions: [],
+      tags: ['@smoke'],
+      source: { file: 'tests/a.e2e.ts', line: 3, column: 1 },
+      file: 'tests/a.e2e.ts',
+      id: 'tests/a.e2e.ts::a',
+      serialId: undefined,
+    });
   });
 
   it('runs units for several targets under a single worker cap', async () => {

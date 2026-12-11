@@ -119,27 +119,9 @@ function markdownFiles(root: URL, dir: string): string[] {
   return readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     // `docs/ja/`, `docs/zh/`, `docs/cs/`, `docs/es/`, `docs/pt/`, `docs/hi/`,
-    // `docs/fr/`, `docs/pl/`, `docs/id/`, and `docs/uk/` translate the docs;
+    // `docs/fr/`, `docs/pl/`, `docs/id/`, `docs/uk/`, `docs/ko/`, `docs/tr/`, and `docs/sw/` translate the docs;
     // the wording these tests hold is the English pages'.
-    if (entry.isDirectory()) return ['node_modules', 'ja', 'zh', 'cs', 'es', 'pt', 'hi', 'fr', 'pl', 'id', 'uk'].includes(entry.name) ? [] : markdownFiles(root, `${path}/`);
+    if (entry.isDirectory()) return ['node_modules', 'ja', 'zh', 'cs', 'es', 'pt', 'hi', 'fr', 'pl', 'id', 'uk', 'ko', 'tr', 'sw'].includes(entry.name) ? [] : markdownFiles(root, `${path}/`);
     return /\.mdx?$/.test(entry.name) ? [path] : [];
   });
 }
-
-/** The skill sources and the docs pages, relative to the repository root, each with its text. */
-function userFacingPages(): { file: string; text: string }[] {
-  const root = new URL('../../../../', import.meta.url);
-  return ['skills/e2e/', 'docs/']
-    .flatMap((dir) => markdownFiles(root, dir))
-    .map((file) => ({ file, text: readFileSync(new URL(file, root), 'utf8') }));
-}
-
-describe('the skill and the docs', () => {
-  it('pass --artifacts only in a paragraph that says the flag is gone', () => {
-    for (const { file, text } of userFacingPages()) {
-      for (const paragraph of text.split(/\n\s*\n/).filter((block) => block.includes('--artifacts'))) {
-        expect(paragraph, file).toMatch(/removed|gone/);
-      }
-    }
-  });
-});

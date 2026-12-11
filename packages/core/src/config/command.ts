@@ -6,7 +6,7 @@
 
 import path from 'node:path';
 import { ConfigurationError } from '../internal/errors.ts';
-import { obj } from '../internal/objects.ts';
+import { isRecord, obj } from '../internal/objects.ts';
 import { rejectUnknownKeys } from '../internal/options.ts';
 import { insideProjectRoot } from '../internal/paths.ts';
 import { isSecret } from '../secrets.ts';
@@ -35,11 +35,6 @@ const COMMAND_KEYS: readonly string[] = Object.keys({
   reuseExisting: true,
 } satisfies Record<keyof CommandConfig, true>);
 
-/** True for an object that is not an array: the shape options and commands take. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * A config value that must be a string. A `secrets.get()` handle is named as
  * one: the process would receive `[object Object]`, and only an engine option
@@ -50,7 +45,7 @@ function commandString(value: unknown, label: string): string {
   if (isSecret(value)) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
-      `${label} must be a string, got secrets.get(${JSON.stringify(value.name)}): only an engine option that declares secrets accepts a handle, such as web({ basicAuth: { password } }); pass the value itself, read from process.env`,
+      `${label} must be a string, got secrets.get(${JSON.stringify(value.name)}): only a target's app.basicAuth.password accepts a handle; pass the value itself, read from process.env`,
     );
   }
   throw new ConfigurationError('INVALID_CONFIG', `${label} must be a string, got ${describeValue(value)}`);

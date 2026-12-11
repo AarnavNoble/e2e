@@ -354,6 +354,50 @@ describe('e2e explore', () => {
     expect(events).toEqual(['start inbox', 'plan', 'stop inbox']);
   }, 120_000);
 
+  it("gives a tool factory the config's services while it explores", async () => {
+    let plans = 0;
+
+    const model = installExploreModel({
+      plan: () => {
+        plans += 1;
+
+        return plans === 1 ? { decision: 'step', title: 'Inbox', instruction: 'Read the inbox' } : { decision: 'finish', summary: 'Read the inbox.' };
+      },
+      loop: (call) =>
+        call.toolResults.length === 0
+          ? [{ toolName: 'read_inbox', input: {} }]
+          : [{ toolName: 'complete_step', input: { status: 'passed', summary: 'read it' } }],
+    });
+
+    const outcome = await runExplore(project, app, model, {
+      rawConfig: {
+        targets: [{ name: 'web', engine: web(), app: { url: app.url } }] as never,
+        services: {
+          inbox: defineService({
+            async *start() {
+              yield { latest: (to: string) => `code for ${to}` };
+            },
+          }),
+        },
+        agents: {
+          default: {
+            model,
+            tools: {
+              read_inbox: ({ services }) => {
+                const inbox = services['inbox'] as { latest(to: string): Promise<string> };
+
+                return defineTool({ description: 'reads the inbox', inputSchema: z.object({}), execute: () => inbox.latest('ada') }, { mutates: false });
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(outcome.report.run.errors).toEqual([]);
+    expect(loopCalls.at(-1)!.toolResults).toContain('code for ada');
+  }, 120_000);
+
   it('redacts a registered secret value the goal spells out from the title, artifact names, report, and model input', async () => {
     const value = 'goal-Secret-5Tq8Wz';
     const goal = `Explore the home page with key ${value}`;
@@ -500,7 +544,7 @@ describe('e2e explore', () => {
     const fake = createFakeEngine({ device: true, scene: () => [{ id: 'greet', role: 'button', name: 'Greet' }], platform: 'ios' });
     const outcome = await explore({
       cwd: project.dir,
-      rawConfig: { targets: [{ name: 'device', engine: fake.engine, app: {} }] as never, agents: { default: { model } } },
+      rawConfig: { targets: [{ name: 'device', engine: fake.engine, app: { bundleId: 'com.example.greet' } }] as never, agents: { default: { model } } },
       goal: 'Look around',
       maxSteps: 1,
       timeoutMs: 180_000,
@@ -508,8 +552,8 @@ describe('e2e explore', () => {
     });
     expect(outcome.report.run.results[0]!.attempts[0]!.steps.map((step) => step.api)).toEqual(['app.open', 'agent.extract']);
     const methods = fake.operations.map((operation) => operation.method);
-    expect(methods.indexOf('session.restart')).toBeGreaterThan(-1);
-    expect(methods.indexOf('session.restart')).toBeLessThan(methods.indexOf('observe'));
+    expect(methods.indexOf('restart')).toBeGreaterThan(-1);
+    expect(methods.indexOf('restart')).toBeLessThan(methods.indexOf('observe'));
   }, 120_000);
 
   it('runs as the agent --agent names, built from it, keeps the other agents, and rejects an unknown name before anything starts', async () => {
@@ -1064,7 +1108,7 @@ try {
 const token = '${TOKEN}';
 console.log(\`config console.log: \${token}\`);
 export default {
-  targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', spiVersion: 1, platform: 'test' }) }],
+  targets: [{ name: 'headless', engine: defineEngine({ name: 'noop', version: '1', platform: 'test', start: async () => ({ open: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }],
   secrets: { apiToken: token },
   reporters: ['${reporter}'],
 };

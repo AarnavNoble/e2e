@@ -1,14 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright-core';
-import { withTimeout, type EngineFixtureContext } from '@e2e-dev/core/engine';
-import { PlaywrightSurface } from '../../src/surface.ts';
-import { createBrowserFixture, type Browser, type PageResponse, type WebRequest } from '../../src/browser.ts';
-import { ignoreTrace, noSecrets } from '../helpers/secrets.ts';
+import { withTimeout, type EngineStepFactory } from '@e2e-dev/core/engine';
+import type { PlaywrightSurface } from '../../src/surface.ts';
+import { createBrowser, type Browser, type PageResponse, type WebRequest } from '../../src/browser.ts';
+import { urlResolver } from '../../src/page-members.ts';
+import { appAt, openHandle, startWorker, type OpenedHandle } from '../helpers/harness.ts';
+import type { WebWorker } from '../../src/worker.ts';
 
 /**
  * One origin with a body for every outcome `waitForResponse` reports: a full
@@ -29,6 +28,14 @@ function startBodyServer(): Promise<{ server: Server; url: string }> {
       case '/':
         response.writeHead(200, { 'content-type': 'text/html' });
         response.end('<!doctype html><title>Bodies</title><h1>Bodies</h1>');
+        return;
+      case '/pwa':
+        response.writeHead(200, { 'content-type': 'text/html' });
+        response.end(PWA);
+        return;
+      case '/sw.js':
+        response.writeHead(200, { 'content-type': 'text/javascript' });
+        response.end(PASSTHROUGH_WORKER);
         return;
       case '/api/full':
         response.writeHead(200, { 'content-type': 'application/json' });
@@ -78,6 +85,33 @@ function startBodyServer(): Promise<{ server: Server; url: string }> {
   });
 }
 
+/** A page that resolves `controlled` once the passthrough worker controls it. */
+const PWA = `<!doctype html><title>PWA</title><h1>PWA</h1><script>
+  window.controlled = navigator.serviceWorker.register('/sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => navigator.serviceWorker.controller ?? new Promise((resolve) => {
+      navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+    }))
+    .then(() => true);
+</script>`;
+
+/**
+ * Answers every request of its page with the network's answer, under a
+ * header of its own: the response the page gets has `x-via`, and the one the
+ * worker fetched for it has not.
+ */
+const PASSTHROUGH_WORKER = `
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()); });
+self.addEventListener('fetch', (event) => {
+  event.respondWith(fetch(event.request).then((reply) => {
+    const headers = new Headers(reply.headers);
+    headers.set('x-via', 'worker');
+    return new Response(reply.body, { status: reply.status, headers });
+  }));
+});
+`;
+
 /** Requests to `/api/held`, whose response has not started. */
 const held: ServerResponse[] = [];
 
@@ -86,10 +120,11 @@ function releaseHeld(): void {
   for (const response of held.splice(0)) response.end('released');
 }
 
-describe('browser.waitForResponse and waitForRequest', () => {
-  const surface = new PlaywrightSurface({});
-  const artifactsDir = mkdtempSync(path.join(tmpdir(), 'e2e-wait-for-response-'));
+describe('context.waitForResponse and waitForRequest', () => {
   const signal = new AbortController().signal;
+  let worker: WebWorker;
+  let opened: OpenedHandle;
+  let surface: PlaywrightSurface;
   let server: Server;
   let origin: string;
   let page: Page;
@@ -100,32 +135,31 @@ describe('browser.waitForResponse and waitForRequest', () => {
 
   beforeAll(async () => {
     ({ server, url: origin } = await startBodyServer());
-    await surface.init({ runId: 'responses', targetName: 'web', projectRoot: process.cwd(),
-      app: {}, env: {}, headed: false, workerSlot: 0, signal, log: () => undefined });
+    ({ worker } = await startWorker({}, { app: appAt(`${origin}/`) }));
   });
 
   beforeEach(async () => {
-    await surface.startAttempt({ attemptId: 'responses', artifactsDir, signal, resolveSecret: noSecrets, ...ignoreTrace });
+    opened = await openHandle(worker);
+    surface = opened.handle;
     operationBudgetMs = 2_000;
     stepSignal = signal;
-    browser = createBrowserFixture(surface, {
-      app: { resolveUrl: (url: string) => new URL(url, `${origin}/`).href },
-      timeouts: { test: 5_000 },
-      operation: (timeoutMs = operationBudgetMs) => ({ signal: stepSignal, timeoutMs, runId: 'responses', attemptId: 'responses', origin: 'test' }),
-      expectable: (target: object) => target,
-      fixture: (_name: string, target: object) => target,
-    } as unknown as EngineFixtureContext);
+    // A step whose budget is the one a test names, else `operationBudgetMs`, and whose signal is `stepSignal`, which a test can abort.
+    const step: EngineStepFactory = (options, run) => (...args) => {
+      const declared = typeof options.timeout === 'function' ? options.timeout(...args) : options.timeout;
+      const timeoutMs = typeof declared === 'number' ? declared : operationBudgetMs;
+      return Promise.resolve().then(() => run({ signal: stepSignal, timeoutMs, origin: 'test' }, ...args));
+    };
+    browser = createBrowser(surface, step, urlResolver(surface.worker.app)).browser;
   });
 
   afterEach(async () => {
     releaseHeld();
-    await surface.endAttempt({ signal, timeoutMs: 5_000 });
+    await opened.close();
   });
 
   afterAll(async () => {
-    await surface.dispose({ signal, timeoutMs: 5_000 });
+    await worker.dispose({ signal: AbortSignal.timeout(5_000) });
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    rmSync(artifactsDir, { recursive: true, force: true });
   });
 
   /**
@@ -187,19 +221,20 @@ describe('browser.waitForResponse and waitForRequest', () => {
     await expect(response.json()).rejects.toMatchObject({ code: 'ACTION_FAILED' });
   });
 
-  it('matches on headers inside its timeout and lets text() wait for a slower body', async () => {
+  it('matches on headers before a slower body arrives and lets text() wait for it', async () => {
     const response = await observe('/api/slow', { timeout: 500 });
     expect(response.status).toBe(200);
     await expect(response.text()).resolves.toBe('slow-body');
   });
 
-  it('rejects reading a body that never finishes once the action budget runs out', async () => {
-    const response = await observe('/api/endless', { timeout: 500 });
+  it('rejects reading a body that never finishes once its own read step\'s budget runs out', async () => {
+    const response = await observe('/api/endless', { timeout: 2_000 });
     expect(response.status).toBe(200);
-    operationBudgetMs = 300;
+    // The read after the wait is a step on the action budget, a little short of it so the read names what it waited for.
+    operationBudgetMs = 500;
     await expect(response.text()).rejects.toMatchObject({
       code: 'ACTION_FAILED',
-      message: 'waitForResponse: response body did not finish within 300ms',
+      message: 'waitForResponse: response body did not finish within 450ms',
     });
   });
 
@@ -327,8 +362,8 @@ describe('browser.waitForResponse and waitForRequest', () => {
   it('stops listening once the step is aborted', async () => {
     page = await surface.ensurePage();
     await page.goto(`${origin}/`);
-    // Playwright's client `Page` is an event emitter at runtime; its types leave `listenerCount` out.
-    const emitter = page as unknown as { listenerCount(event: string): number };
+    // The waits listen on the context, for every tab. Playwright's client `BrowserContext` is an event emitter at runtime; its types leave `listenerCount` out.
+    const emitter = surface.requireContext() as unknown as { listenerCount(event: string): number };
     const listening = () => emitter.listenerCount('response') + emitter.listenerCount('request');
     const before = listening();
     const step = new AbortController();
@@ -362,8 +397,8 @@ describe('browser.waitForResponse and waitForRequest', () => {
 
   it('refuses an option it does not take', async () => {
     const options = { signal: new AbortController().signal } as unknown as { timeout: number };
-    expect(() => browser.waitForResponse('**/api/full', options)).toThrow('browser.waitForResponse options has no key "signal"');
-    expect(() => browser.waitForRequest('**/api/full', options)).toThrow('browser.waitForRequest options has no key "signal"');
+    await expect(browser.waitForResponse('**/api/full', options)).rejects.toThrow('context.waitForResponse options has no key "signal"');
+    await expect(browser.waitForRequest('**/api/full', options)).rejects.toThrow('context.waitForRequest options has no key "signal"');
   });
 
   it('resolves a request wait before the response starts', async () => {
@@ -393,6 +428,26 @@ describe('browser.waitForResponse and waitForRequest', () => {
     expect(byMethod).toMatchObject({ method: 'POST', postData: '{"sku":2}' });
     expect(byPredicate).toMatchObject({ url: `${origin}/api/orders`, method: 'POST' });
     expect(byPredicate.headers['content-type']).toBe('text/plain;charset=UTF-8');
+  });
+
+  it("sees the requests and responses of a page a service worker controls, and not the worker's own fetches", async () => {
+    page = await surface.ensurePage();
+    await page.goto(`${origin}/pwa`);
+    await page.evaluate('window.controlled');
+    const requests: string[] = [];
+    const responses: string[] = [];
+    const last = (candidate: { readonly url: string }): boolean => candidate.url === `${origin}/api/empty`;
+    const [byGlob] = await Promise.all([
+      browser.waitForResponse('**/api/full'),
+      browser.waitForRequest((request) => { requests.push(request.url); return last(request); }),
+      browser.waitForResponse((response) => { responses.push(response.url); return last(response); }),
+      fire(`await fetch('/api/full').then((r) => r.text()); await fetch('/api/empty');`),
+    ]);
+    // The page's response is the worker's; the one the worker got from the network came first and is not it.
+    expect(byGlob.headers['x-via']).toBe('worker');
+    await expect(byGlob.text()).resolves.toBe('{"ok":true}');
+    expect(requests).toEqual([`${origin}/api/full`, `${origin}/api/empty`]);
+    expect(responses).toEqual([`${origin}/api/full`, `${origin}/api/empty`]);
   });
 
   it('keeps the status of a redirect and rejects reading its body', async () => {

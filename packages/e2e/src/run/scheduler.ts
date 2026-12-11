@@ -8,7 +8,8 @@
  * execution.
  */
 
-import type { TestTargetPair } from '../collect/select.ts';
+import { testIdentity } from '../collect/collect.ts';
+import { consumedSessions, type TestTargetPair } from '../collect/select.ts';
 import type { SkipInfo } from '@e2e-dev/core/lib/run/records';
 import type { ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
 import type { AiTraceSnapshot } from '@e2e-dev/core/lib/internal/ai-trace';
@@ -104,6 +105,8 @@ export interface SchedulerEvents {
   onDebug?(snapshot: DebugSnapshot): void;
   /** Model calls a child-process worker drained after one unit. */
   onAiTrace?(snapshot: AiTraceSnapshot): void;
+  /** Count of workers currently executing a unit, fired whenever a worker starts or finishes one. */
+  onActiveWorkers?(active: number): void;
 }
 
 export interface RunUnitsOptions {
@@ -276,7 +279,7 @@ class SchedulerWorker {
     this.inFlightPair = undefined;
     this.sawFailure = false;
     const pairs: WirePair[] = unit.pairs.map((pair) => ({
-      test: pair.test,
+      test: testIdentity(pair.test),
       agent: pair.agent,
       repeat: pair.repeat,
       options: pair.options,
@@ -822,9 +825,15 @@ class Scheduler {
       }
       if (worker.state === 'idle') {
         worker.dispatch(unit, this.answersFailures);
+        this.reportActiveWorkers();
         this.updateHeldTime();
       } else worker.queued = unit;
     }
+  }
+
+  /** Reports how many workers are currently executing a unit. */
+  private reportActiveWorkers(): void {
+    this.options.events.onActiveWorkers?.(this.workers.filter((candidate) => candidate.unit !== undefined).length);
   }
 
   /** The first target that has a dispatchable unit and could accept a worker. */
@@ -895,11 +904,11 @@ class Scheduler {
     state: TargetState,
     pair: TestTargetPair,
   ): ReturnType<typeof setupFailedSkip> | undefined {
-    const session = pair.options.session;
-    if (session === undefined) return undefined;
-    const failedSetup = state.failedSessions.get(session);
-    if (failedSetup === undefined) return undefined;
-    return setupFailedSkip(session, failedSetup);
+    for (const session of consumedSessions(pair.options)) {
+      const failedSetup = state.failedSessions.get(session);
+      if (failedSetup !== undefined) return setupFailedSkip(session, failedSetup);
+    }
+    return undefined;
   }
 
   // --- workers ---
@@ -914,13 +923,14 @@ class Scheduler {
 
   /**
    * Whether the target may start another worker: fewer of its workers exist
-   * than its engine serves at once, the run cap when it declares no bound.
+   * than its engine's `prepare` handed entries for, the run cap when it
+   * handed none.
    * Derived from the live worker list, like setup gating: a retired worker
    * counts until its exit is observed, because its surface is in use until
    * it is gone.
    */
   private hasCapacity(state: TargetState): boolean {
-    const capacity = state.workers ?? state.target.engine.workers ?? this.options.workers;
+    const capacity = state.workers ?? this.options.workers;
     return this.workersOf(state.target.name).length < capacity;
   }
 
@@ -1020,6 +1030,7 @@ class Scheduler {
         worker.queued = undefined;
         if (queued !== undefined) {
           worker.dispatch(queued, this.answersFailures);
+          this.reportActiveWorkers();
           this.updateHeldTime();
         }
         this.wakeUp();
@@ -1131,6 +1142,7 @@ class Scheduler {
         worker.unit = undefined;
         worker.inFlightPair = undefined;
         worker.endUnitGrace();
+        this.reportActiveWorkers();
         this.updateHeldTime();
         if (unit !== undefined && unit.id !== message.unitId) {
           this.options.events.onRunError({
@@ -1192,6 +1204,7 @@ class Scheduler {
     const state = this.targetState(worker);
     const unit = worker.unit;
     worker.unit = undefined;
+    if (unit !== undefined) this.reportActiveWorkers();
 
     // A queued unit never reached the worker. Requeue it before any handling
     // below, so that failing the target drains it along with the rest.

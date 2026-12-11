@@ -48,9 +48,11 @@ export default {
   (exit 2) when the first test acquires `agent`. An unset key variable fails
   each model call with `MODEL_UNAVAILABLE`, a rejected key with
   `MODEL_PROVIDER_FAILED`.
-- `executor` replaces the built-in agent: `decisionExecutor()` from
-  `@e2e-dev/decision`, or `claudeCode()` / `codex()` from `@e2e-dev/acp`
-  for a coding agent the user is signed in to (no provider key).
+- `executor` replaces the built-in agent. Use `decisionExecutor()` from
+  `@e2e-dev/decision` or a coding agent preset from `@e2e-dev/acp`.
+  The presets are `claudeCode()`, `codex()`, `devin({ model: 'swe' })`, and
+  `antigravity()`. Install and sign in to the coding agent before running a test.
+  For another coding agent, pass its stdio ACP command to `acp({ command, args, env })`.
 - Pick an agent: `--agent <name>` on the CLI, `{ agent: '<name>' }` on a
   test, group, or one `agent.*` call; a list runs each test once per agent.
   Pair an agent with a `session` per persona.
@@ -117,6 +119,8 @@ expect(data.titles).toContain('Buy milk');
 - `assert` does not poll. False is `ASSERTION_FAILED` with the model's
   explanation; too little on screen is `ASSERTION_INCONCLUSIVE`, also a
   failure, so reach the right screen first and ask about what is visible.
+- An instruction that is not a string, or is empty or only whitespace, is
+  `INVALID_ARGUMENT` before any model call.
 - Judgments see the assertion, its params, the agent's context, the test
   title, and the current screen, never prior steps. `assert` and `waitFor`
   take `params` like `act`; the judge sees a `Secret` by name only, so check
@@ -130,7 +134,9 @@ expect(data.titles).toContain('Buy milk');
   then `STEP_TIMEOUT`. It needs a model even under a custom executor, is
   never cached, and spends judgments every run; raise `interval` for a
   screen that keeps changing.
-- `extract` takes any Standard Schema (zod). Data the screen does not show
+- `extract` takes any Standard Schema (zod). When its JSON Schema shape
+  is sent, secret values in plain-data `.describe()` texts are masked.
+  Data the screen does not show
   is `ASSERTION_INCONCLUSIVE`, never `""` or `0`; to accept absence, ask for
   it (`'the phone, or null when none is shown'` with `.nullable()`).
 - `explore: true` on `assert` lets it scroll the current screen and combine
@@ -205,7 +211,7 @@ when the screen lists no interactive node, and a screenshot when the browser
 engine's tree capture times out (a judgment gets that one only with `vision`
 on), with secure fields masked. A frame
 from another site (a hosted card field) shows as an empty `iframe` node:
-script steps there with `browser.frameLocator`, and judge it with
+script steps there with `screen.frameLocator`, and judge it with
 `vision`. Nothing the model returns runs as code or selectors.
 
 ## Budgets and cost
@@ -231,7 +237,7 @@ takes over from the current screen when the app no longer matches.
 - On by default (`read-write`), `read-only` in CI, off with `--no-cache`.
   Entries live in `.e2e/cache/`; deleting it only slows the next run.
 - Only a later verification records an entry: a locator or engine matcher,
-  `locator.waitFor`, `browser.waitForURL`, `agent.assert`, or
+  `locator.waitFor`, `context.waitForURL`, `agent.assert`, or
   `agent.waitFor`. A plain-value `expect`, `expect.poll`, `agent.extract`,
   another `act`, or the test passing confirms nothing.
 - The key holds the test file and title path, the target, the instruction
@@ -253,13 +259,19 @@ takes over from the current screen when the app no longer matches.
   rule out a stale replay (topic `debugging`, "Tools") and for one live run
   once the test passes.
 - With committed recordings, `--strict-cache` in CI means `agent.act` never
-  calls a model: a recording that no longer replays fails with
-  `REPLAY_STALE`, a step with none (or with a `gap` or `truncated` one) with
-  `REPLAY_MISSING`. Record with a `read-write` run without the flag and with
-  `cache.strict` off, then commit; a step with a `gap` or `truncated`
-  recording has to be rewritten instead. `--strict-cache` with `--no-cache`
-  is `INVALID_CONFIG`. Judgments (`assert`, `waitFor`, `extract`) still call
-  their model.
+  calls a model. A recording that no longer replays fails with
+  `REPLAY_STALE`, and a step with no recording (or a `gap` or `truncated`
+  one) fails with `REPLAY_MISSING`. Record a missing step with a `read-write`
+  run without the flag and with `cache.strict` off, then commit. A step whose
+  recording has a `gap` or is `truncated` usually needs to be rewritten.
+  `REPLAY_MISSING` at a recorded read-only project tool (`mutates: false`)
+  is different: replay ran the tool again, and it threw, returned different
+  data, or returned output that can't be cached. If it threw because its service was
+  briefly down, rerunning once the service is back can pass with the existing
+  recording. If the tool's output changed for good, run once in `read-write`
+  mode without `--strict-cache` and commit the updated entry. `--strict-cache`
+  with `--no-cache` is `INVALID_CONFIG`. Judgments (`assert`, `waitFor`,
+  `extract`) still call their model.
 
 Full reference: docs/cache.mdx.
 
@@ -285,7 +297,12 @@ flow. Full reference: docs/debugging.mdx.
 4. **Tools.** A test API the agent may call mid-flow (seed a cart) through
    `tools` with `defineTool(tool({ ... }), { mutates: true })` from
    `e2e/agent`, on the agent or for one step:
-   `agent.act(goal, { tools: { seedCart } })`.
+   `agent.act(goal, { tools: { seedCart } })`. Keep secret values out of a
+   tool's definition: only its description and the `description`, `title`
+   and `$comment` texts of a plain-data input schema are masked. To call a
+   configured service, make an agent's entry a function
+   `({ services }) => defineTool(...)` in `defineConfig`. In a separate file, type the parameter with
+   `ServiceValues<...>` from `e2e`.
 5. **The model.** `providerOptions` for reasoning effort, or another model
    for one persona.
 

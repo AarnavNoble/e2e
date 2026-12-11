@@ -485,21 +485,26 @@ export function activeUnder(root: Node): Element | null {
 }
 
 /**
- * The backend-resolvable elements a CSS selector matches in the document and
- * in each open shadow root, one root at a time as `querySelectorAll` does. It
- * never enters a frame. Sent as source text: self-contained.
+ * The elements a CSS selector matches in the document and in each shadow
+ * root, open or recorded by the reader's script as closed, in no order across
+ * roots: the caller orders them by the tree it read. It never enters a frame.
+ * Sent as source text: self-contained.
  */
 export function queryAll(selector: string): Element[] {
+  const closed = (globalThis as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[Symbol.for('e2e.closedShadowRoots')];
   const found: Element[] = [];
   const visit = (root: Document | ShadowRoot): void => {
     found.push(...root.querySelectorAll(selector));
-    for (const element of root.querySelectorAll('*')) if (element.shadowRoot !== null) visit(element.shadowRoot);
+    for (const element of root.querySelectorAll('*')) {
+      const shadow = element.shadowRoot ?? closed?.get(element) ?? null;
+      if (shadow !== null) visit(shadow);
+    }
   };
   visit(document);
   return found;
 }
 
-/** Resolves after the next frame renders, or at once in a hidden window, which renders none. Sent as source text: self-contained. */
+/** Resolves after the next frame renders, or at once when the document reports hidden, since it renders none then. Sent as source text: self-contained. */
 export function nextFrame(): Promise<void> {
   if (document.visibilityState === 'hidden') return Promise.resolve();
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));

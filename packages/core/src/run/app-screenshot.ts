@@ -1,13 +1,13 @@
 /** `app.screenshot()`: the engine's screenshot of the viewport or the whole page, cut to a clip when the call gives one. */
 
 import { rmSync } from 'node:fs';
-import path from 'node:path';
 import { describeValue } from '../config/validate.ts';
 import { TestError } from '../internal/errors.ts';
 import type { ImageBox } from '../internal/image.ts';
 import { isPlainObject, rejectUnknownOptions } from '../internal/options.ts';
 import { clipOutsideViewport, cutScreenshotFile, describeClip, parseScreenshotRegion, type ScreenshotRegion } from '../internal/screenshot-region.ts';
 import type { LocatorEngine } from '../locator/engine.ts';
+import { artifactFile, requireScreenshot } from './artifacts.ts';
 
 /** One checked `app.screenshot()` call. */
 export interface AppScreenshotCall {
@@ -53,14 +53,14 @@ export function describeAppScreenshot({ label, region }: AppScreenshotCall): str
  */
 export async function captureAppScreenshot(engine: LocatorEngine, artifactsDir: string, { label, region }: AppScreenshotCall): Promise<string> {
   const { fullPage, clip } = region;
-  const { artifacts } = engine.session;
-  if (fullPage) return artifacts.screenshot(label, engine.operation(), { fullPage: true, ...(clip === undefined ? {} : { clip }) });
-  if (clip === undefined) return artifacts.screenshot(label, engine.operation());
+  const screenshot = requireScreenshot(engine.session.artifacts, API);
+  if (fullPage) return screenshot(label, engine.operation(), { fullPage: true, ...(clip === undefined ? {} : { clip }) });
+  if (clip === undefined) return screenshot(label, engine.operation());
   // The viewport read and the capture each get the budget a plain screenshot has, so a slow read on a heavy page does not starve the capture.
   const viewport = await engine.viewport(engine.deadline());
   if (!overlapsViewport(clip, viewport)) throw clipOutsideViewport(API, clip, viewport);
-  const relative = await artifacts.screenshot(label, engine.operation());
-  const file = path.join(artifactsDir, relative);
+  const relative = await screenshot(label, engine.operation());
+  const file = artifactFile(artifactsDir, relative);
   let kept = false;
   try {
     if (!(await cutScreenshotFile(file, viewport.width, clip, `${API} with a clip`, engine.signal))) {

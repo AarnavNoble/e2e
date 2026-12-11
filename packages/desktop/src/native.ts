@@ -1,5 +1,5 @@
 // Written by `node scripts/native/build-native.ts desktop --types` from crates/e2e-desktop-napi. Do not edit.
-import type { Envelope, Launched, RawWindow } from './driver.ts';
+import type { Envelope, Launched, RawWindow, Reopened, RunningCopy } from './driver.ts';
 import type { RawSnapshot } from './nodes.ts';
 
 /** One action on the element a ref names. */
@@ -19,11 +19,11 @@ export interface ActOptions {
   timeoutMs: number
 }
 
-/** Stops the call (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
+/** Stops the call (`act`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`) that was given `inputId`: it sends no input from then on, though what it sent stays sent. */
 export declare function cancelInput(inputId: number): void
 
 /**
- * Checks that a key combo can be pressed on this Mac's keyboard layout, the way `press` reads it, and sends nothing: a
+ * Checks that a key combo can be pressed on this computer's keyboard layout, the way `press` reads it, and sends nothing: a
  * caller that moves focus first can refuse a combo the layout cannot type before anything changed.
  */
 export declare function checkCombo(combo: string): Promise<Envelope<unknown>>
@@ -38,7 +38,7 @@ export declare function focusWindow(pid: number, windowIdText: string, inputId?:
 export declare function forgetProcess(pid: number): void
 
 /**
- * A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
+ * A fresh id for one call's input (`act`, `press`, `pointer`, `launch`, `reopen`, `focusWindow`, `closeWindow`), unique in the process: every Node worker
  * thread shares the addon, and with it the ids `cancelInput` reaches.
  */
 export declare function inputId(): number
@@ -100,6 +100,11 @@ export interface PressOptions {
   focusedRef?: string
   /** Names this press, so `cancelInput` can stop it before it sends the key. */
   inputId?: number
+  /**
+   * Names the session pressing, an id from `inputId`: before a Copy or Cut the general pasteboard is saved, and
+   * `releaseClipboard` with the same id puts it back. macOS only; the Windows backend keeps no clipboard.
+   */
+  clipboardHolder?: number
   timeoutMs: number
 }
 
@@ -111,6 +116,29 @@ export declare function processesCarrying(token: string): Promise<Array<number> 
 
 /** When a process started, in microseconds since the epoch; `null` when it is not running. */
 export declare function processStarted(pid: number): number | null
+
+/**
+ * Ends the hold of `holder` (a `clipboardHolder` given to `press`) on the clipboard. Once no session holds it, the
+ * clipboard saved before the first Copy or Cut goes back, unless something other than a session's key wrote it since.
+ * Answers whether it went back. Never reports what the clipboard holds. The Windows backend keeps none.
+ */
+export declare function releaseClipboard(holder: number): Promise<Envelope<{ readonly restored: boolean }>>
+
+/**
+ * Sends a running app that shows no window the reopen event, as a click on its Dock icon does, without bringing it
+ * forward, and waits a moment for the window it opens. `started` is when the attached copy started (microseconds since
+ * the epoch): a later process given the same id is refused. `inputId` names the call, so `cancelInput` stops it before
+ * the event goes.
+ */
+export declare function reopen(pid: number, started: number | undefined | null, inputId: number | undefined | null, timeoutMs: number): Promise<Envelope<Reopened>>
+
+/** The copies of an app that run now, for a session that attaches to one rather than launching its own. */
+export declare function runningCopies(options: RunningOptions): Promise<Envelope<readonly RunningCopy[]>>
+
+export interface RunningOptions {
+  path?: string
+  bundleId?: string
+}
 
 /** Whether the screen is locked; `null` when that cannot be told. */
 export declare function screenLocked(): boolean | null
@@ -132,6 +160,12 @@ export interface SnapshotOptions {
   windowId: string
   maxDepth: number
   interactive: boolean
+  /**
+   * Read the items of a long list that are out of view too, after the rest of the window, as far as the node budget
+   * and the deadline go; without it they are left out and counted (`elided`). The Windows backend reads every item
+   * it reaches in order, either way.
+   */
+  offscreenItems: boolean
   timeoutMs: number
 }
 

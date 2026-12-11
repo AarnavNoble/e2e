@@ -6,12 +6,16 @@ import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/pr
 import path from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
+import { EngineError } from '../engine/contract.ts';
+import type { SessionArtifacts } from '../engine/surface.ts';
+import { ConfigurationError } from '../internal/errors.ts';
 import { writeFileAtomic } from '../internal/atomic-write.ts';
+import { joinInside } from '../internal/paths.ts';
 import type { SecretLedger } from '../internal/redact.ts';
 import { withAbort } from '../internal/time.ts';
 import type { ArtifactStore, ArtifactStoreCallOptions, StoredArtifact } from '../types.ts';
 import type { ArtifactRegistration, ArtifactSink } from './fixtures.ts';
-import type { ArtifactRecord, SessionScreenshot } from './records.ts';
+import type { ArtifactRecord, SessionDownload, SessionRecording, SessionRecordingLink, SessionScreenshot } from './records.ts';
 import { redactsDownloads } from './secrecy.ts';
 
 /**
@@ -29,6 +33,27 @@ const REDACTION_BY_KIND: Readonly<Record<ArtifactRecord['kind'], ArtifactRecord[
   download: 'incomplete',
   log: 'complete',
 };
+
+/** A session's screenshot capture for `what`; UNSUPPORTED_CAPABILITY when the open handle declares no `artifacts`. */
+export function requireScreenshot(artifacts: SessionArtifacts, what: string): NonNullable<SessionArtifacts['screenshot']> {
+  const { screenshot } = artifacts;
+  if (screenshot === undefined) throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `${what} needs screenshots, and the handle the engine opened declares no artifacts`);
+  return screenshot;
+}
+
+/**
+ * Where an artifact at `relativePath` under the attempt artifact directory
+ * `dir` lives. A path that is absolute or climbs out of `dir` is refused
+ * with `ENGINE_FAILURE` before anything reads, moves, or deletes it: the
+ * paths here are the ones an engine reported.
+ */
+export function artifactFile(dir: string, relativePath: string): string {
+  const absolute = joinInside(dir, relativePath);
+  if (absolute === undefined) {
+    throw new EngineError('ENGINE_FAILURE', `artifact path is outside the attempt's artifact directory: ${JSON.stringify(relativePath)}`, { retryable: false });
+  }
+  return absolute;
+}
 
 /** Media types whose bytes are text the secret redactor can rewrite. */
 function isTextLike(mediaType: string): boolean {
@@ -77,6 +102,12 @@ export function createAttemptArtifacts(options: {
   ledger?: () => SecretLedger | undefined;
   /** Called when a screenshot artifact is registered on this sink, while its file is on disk. */
   onScreenshot?: (screenshot: SessionScreenshot) => void;
+  /** Called when a recording of `app.startRecording` is registered on this sink, while its file is on disk. */
+  onRecording?: (recording: SessionRecording) => void;
+  /** Called when a download the app made is registered on this sink, while its file is on disk. */
+  onDownload?: (download: SessionDownload) => void;
+  /** Called when a recording of `app.startRecording` that a hosted service keeps is linked on this sink. */
+  onRecordingLink?: (recording: SessionRecordingLink) => void;
   /**
    * Report identity handed to the store with each artifact. `attemptId` is
    * the attempt the REPORT files the artifact under; a serial member's
@@ -97,8 +128,10 @@ export function createAttemptArtifacts(options: {
   const sink: ArtifactSink = {
     dir,
     register: (kind, relativePath, registration?: ArtifactRegistration) => {
+      const absolute = artifactFile(dir, relativePath);
+      // Normalized, with `/`: the report and the store take no other spelling.
+      const canonical = path.relative(dir, absolute).split(path.sep).join('/');
       const id = `${options.attemptId}:artifact:${records.length}`;
-      const absolute = path.join(dir, relativePath);
       const stepId = registration?.stepId ?? (registration?.actor === undefined ? options.currentStepId?.() : undefined);
       const startedAt = registration?.startedAt;
       const record: ArtifactRecord = {
@@ -111,13 +144,16 @@ export function createAttemptArtifacts(options: {
         producer: stepId === undefined ? { kind: 'attempt' } : { kind: 'step', stepId },
       };
       records.push(record);
-      if (kind === 'screenshot') options.onScreenshot?.({ path: absolute, relativePath, ...(stepId === undefined ? {} : { stepId }) });
-      const reportPath = path.posix.join(...options.segments, relativePath);
+      if (kind === 'screenshot') options.onScreenshot?.({ path: absolute, relativePath: canonical, ...(stepId === undefined ? {} : { stepId }) });
+      if (registration?.recording === true) options.onRecording?.({ path: absolute, relativePath: canonical, ...(stepId === undefined ? {} : { stepId }), ...(startedAt === undefined ? {} : { startedAt }) });
+      if (registration?.missing === true) return id;
+      if (kind === 'download') options.onDownload?.({ path: absolute, relativePath: canonical, ...(stepId === undefined ? {} : { stepId }) });
+      const reportPath = path.posix.join(...options.segments, canonical);
       const ledger = kind === 'download' ? options.ledger?.() : undefined;
       pending.push(
         (async () => {
-          let redaction = REDACTION_BY_KIND[kind];
-          if (ledger !== undefined && isTextLike(record.mediaType) && redactsDownloads(ledger)) {
+          let redaction = registration?.redaction ?? REDACTION_BY_KIND[kind];
+          if (registration?.redaction === undefined && ledger !== undefined && isTextLike(record.mediaType) && redactsDownloads(ledger)) {
             redaction = await redactDownload(absolute, ledger);
           }
           // The file is streamed for its size and digest, and a store reads
@@ -158,7 +194,7 @@ export function createAttemptArtifacts(options: {
     },
     link: (url, link) => {
       const id = `${options.attemptId}:artifact:${records.length}`;
-      const stepId = options.currentStepId?.();
+      const stepId = link.stepId ?? (link.actor === undefined ? options.currentStepId?.() : undefined);
       const record: ArtifactRecord = {
         id,
         kind: 'video',
@@ -170,6 +206,7 @@ export function createAttemptArtifacts(options: {
         producer: stepId === undefined ? { kind: 'attempt' } : { kind: 'step', stepId },
       };
       records.push(record);
+      if (link.recording === true) options.onRecordingLink?.({ url, mediaType: link.mediaType, startedAt: link.startedAt, ...(stepId === undefined ? {} : { stepId }) });
       const { store } = options;
       const putLink = store?.putLink;
       if (putLink !== undefined) {
@@ -302,6 +339,29 @@ export function attemptSegments(rerunDir: string | undefined, owner: string, att
   return [owner, ...(rerunDir === undefined ? [] : [rerunDir]), `attempt-${attemptIndex + 1}`];
 }
 
+/**
+ * A download named `relativePath` with every secret `ledger` knows
+ * rewritten, when its name says text and its bytes are UTF-8; else `data`
+ * as it is, unread. `redaction` is the label the scan earned, as
+ * `redactDownload` would give the written file, so the sink need not scan it
+ * again; undefined when nothing was scanned, which leaves the label to the
+ * sink.
+ */
+export async function redactDownloadBlob(relativePath: string, data: Blob, ledger: SecretLedger | undefined): Promise<{ readonly data: Blob; readonly redaction?: 'complete' | 'incomplete' }> {
+  if (ledger === undefined || !isTextLike(mediaTypeFor(relativePath)) || !redactsDownloads(ledger)) return { data };
+  if (!ledger.hasAppSecrets && data.size > MAX_PROVIDER_KEY_DOWNLOAD_BYTES) return { data, redaction: 'incomplete' };
+  const bytes = await data.arrayBuffer();
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { data, redaction: 'incomplete' };
+  }
+  const hasAppSecrets = ledger.hasAppSecrets;
+  const redacted = ledger.redactFragments(text);
+  return { data: redacted === text ? data : new Blob([redacted], { type: data.type }), redaction: hasAppSecrets ? 'complete' : 'incomplete' };
+}
+
 /** Cap the extra scan enabled by provider keys alone. */
 const MAX_PROVIDER_KEY_DOWNLOAD_BYTES = 16 * 1024 * 1024;
 
@@ -416,14 +476,29 @@ export function resultSegment(result: { readonly id: string; readonly file: stri
   return [file, title, result.id.slice(0, RESULT_DIGEST_CHARS)].filter((part) => part !== '').join('-');
 }
 
+/**
+ * The media type of a registered artifact, from its extension alone. The
+ * comparison ignores case: the page names its own downloads, and a text
+ * export a page called `DUMP.TXT` is the text download the ledger must scan.
+ * A name that is only an extension, such as `.txt`, still counts as text.
+ */
 function mediaTypeFor(relativePath: string): string {
-  if (relativePath.endsWith('.png')) return 'image/png';
-  if (relativePath.endsWith('.zip')) return 'application/zip';
-  if (relativePath.endsWith('.webm')) return 'video/webm';
-  if (relativePath.endsWith('.mp4')) return 'video/mp4';
-  if (relativePath.endsWith('.txt')) return 'text/plain';
-  if (relativePath.endsWith('.csv')) return 'text/csv';
-  if (relativePath.endsWith('.json')) return 'application/json';
-  if (relativePath.endsWith('.html') || relativePath.endsWith('.htm')) return 'text/html';
+  const name = relativePath.toLowerCase();
+  for (const [extension, mediaType] of Object.entries(MEDIA_TYPES)) {
+    if (name.endsWith(extension)) return mediaType;
+  }
   return 'application/octet-stream';
 }
+
+/** Every extension the runner recognises, text-like ones included. */
+const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  '.png': 'image/png',
+  '.zip': 'application/zip',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
+  '.txt': 'text/plain',
+  '.csv': 'text/csv',
+  '.json': 'application/json',
+  '.html': 'text/html',
+  '.htm': 'text/html',
+};

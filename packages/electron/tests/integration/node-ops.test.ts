@@ -4,7 +4,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Deadline, type OperationContext } from '@e2e-dev/core/engine';
+import { Deadline, type EngineCall } from '@e2e-dev/core/engine';
 import { waitReady } from '../../src/actionability.ts';
 import { DevTools } from '../../src/devtools.ts';
 import { placeMasks, removeMasks } from '@e2e-dev/dom';
@@ -343,7 +343,7 @@ describe('queryAll', () => {
       document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'closed' }).innerHTML = '<p class="hit">hidden</p>';
     });
     const texts = await window.inPage((source: string) => (new Function(`return (${source})`)() as typeof queryAll)('.hit').map((found) => found.textContent), queryAll.toString());
-    expect(texts).toEqual(['1', '2', '3']);
+    expect(texts.toSorted()).toEqual(['1', '2', '3']);
     // A selector that crosses a root matches nothing: each root is matched on its own.
     const crossing = await window.inPage((source: string) => (new Function(`return (${source})`)() as typeof queryAll)('#host .hit').length, queryAll.toString());
     expect(crossing).toBe(0);
@@ -375,7 +375,7 @@ describe('waitReady', () => {
   const SELECT = (id: string): string => `<select id="${id}"><option>A</option><option>B</option></select>`;
   /** `'ready'`, or the error `waitReady` gave up with. */
   const ready = async (selector: string, ...[check, ...args]: Parameters<typeof waitReady> extends [unknown, ...infer Rest] ? Rest : never): Promise<unknown> => {
-    const operation = { signal: new AbortController().signal, timeoutMs: 300, runId: 'run', attemptId: 'attempt', origin: 'test' } as OperationContext;
+    const operation = { signal: new AbortController().signal, timeoutMs: 300, origin: 'test' } satisfies EngineCall;
     const target = { devtools, window: { page: window.page } as AppWindow, backendNodeId: await element(selector), operation, deadline: new Deadline(300) };
     return await waitReady(target, check, ...args).then(() => 'ready', (error: unknown) => error);
   };

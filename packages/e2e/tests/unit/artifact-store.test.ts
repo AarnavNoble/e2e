@@ -6,7 +6,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -208,6 +208,35 @@ describe('createAttemptArtifacts with an ArtifactStore', () => {
     expect(artifacts.records[1]!.ref).toBeUndefined();
   });
 
+  it('refuses a path outside the attempt directory before reading it or handing it to the store', async () => {
+    const store = capturing();
+    const artifactsRoot = root();
+    const artifacts = createAttemptArtifacts({ artifactsRoot, segments: ['web', 'test-1', 'attempt-0'], attemptId: 'att-1', store });
+    const outside = path.join(artifactsRoot, 'outside.webm');
+    writeFileSync(outside, 'not the attempt\'s');
+    symlinkSync(outside, path.join(artifacts.dir, 'linked.webm'));
+    // `../attempt-0/video.webm` climbs out and back: the file is inside, but the report path would not be.
+    mkdirSync(path.join(artifacts.dir, 'video'));
+    writeFileSync(path.join(artifacts.dir, 'video', 'one.webm'), 'inside');
+    for (const escaping of ['../../../outside.webm', outside, 'linked.webm', '../attempt-0/video/one.webm', '', '.', 'video/one.webm\0']) {
+      expect(() => artifacts.sink.register('video', escaping), escaping).toThrow(expect.objectContaining({ code: 'ENGINE_FAILURE' }));
+    }
+    await artifacts.settle();
+    expect(artifacts.records).toEqual([]);
+    expect(store.puts).toEqual([]);
+  });
+
+  it('reports an artifact under its normalized path', async () => {
+    const store = capturing();
+    const artifacts = createAttemptArtifacts({ artifactsRoot: root(), segments: ['web', 'test-1', 'attempt-0'], attemptId: 'att-1', store });
+    mkdirSync(path.join(artifacts.dir, 'video'));
+    writeFileSync(path.join(artifacts.dir, 'video', 'one.webm'), 'inside');
+    artifacts.sink.register('video', './video/../video/one.webm');
+    await artifacts.settle();
+    expect(artifacts.records[0]?.path).toBe('web/test-1/attempt-0/video/one.webm');
+    expect(store.puts[0]?.path).toBe('web/test-1/attempt-0/video/one.webm');
+  });
+
   it('without a store measures by streaming and records no ref', async () => {
     const artifacts = createAttemptArtifacts({
       artifactsRoot: root(),
@@ -310,7 +339,6 @@ describe('artifact redaction labels', () => {
       }],
       serialGroups: [],
       runErrors: [],
-      targetProvenance: new Map(),
     });
     assertValidReport(report);
   });
@@ -387,6 +415,23 @@ describe('download redaction', () => {
     await artifacts.settle();
     expect(artifacts.records[0]).toMatchObject({ redaction: 'complete' });
     expect(readFileSync(path.join(artifacts.dir, 'downloads', 'headers.txt'), 'utf8')).toBe('authorization: <secret:api-key>\n');
+  });
+
+  it('scans a text download whatever case the page named its extension in', async () => {
+    const artifacts = downloads(true);
+    writeFileSync(path.join(artifacts.dir, 'downloads', 'EXPORT.TXT'), `authorization: ${SECRET}\n`);
+    artifacts.sink.register('download', 'downloads/EXPORT.TXT');
+    await artifacts.settle();
+    expect(artifacts.records[0]).toMatchObject({ mediaType: 'text/plain', redaction: 'complete' });
+    expect(readFileSync(path.join(artifacts.dir, 'downloads', 'EXPORT.TXT'), 'utf8')).toBe('authorization: <secret:api-key>\n');
+  });
+
+  it('keeps an extension-only basename text, as the suffix match did before', async () => {
+    const artifacts = downloads(true);
+    writeFileSync(path.join(artifacts.dir, 'downloads', '.TXT'), `authorization: ${SECRET}\n`);
+    artifacts.sink.register('download', 'downloads/.TXT');
+    await artifacts.settle();
+    expect(artifacts.records[0]).toMatchObject({ mediaType: 'text/plain', redaction: 'complete' });
   });
 
   it('rewrites a provider key in a download whole, beside a secret of the run or alone', async () => {

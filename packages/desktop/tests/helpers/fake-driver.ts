@@ -9,7 +9,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
-import type { DesktopDriver, DriverError, Envelope, Launched, PointerTarget, RawWindow } from '../../src/driver.ts';
+import type { DesktopDriver, DriverError, Envelope, Launched, PointerTarget, RawWindow, Reopened, RunningCopy } from '../../src/driver.ts';
 import type { RawSnapshot } from '../../src/nodes.ts';
 
 /** One scripted answer: an envelope, with what the fake does before it answers. */
@@ -29,7 +29,7 @@ export interface Answer {
 export type Scripted = Answer | ((fake: FakeDriver, args: readonly unknown[]) => Answer);
 
 /** The async methods a scenario scripts. */
-type AsyncMethod = 'launch' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot';
+type AsyncMethod = 'launch' | 'runningCopies' | 'reopen' | 'listWindows' | 'snapshot' | 'act' | 'press' | 'releaseClipboard' | 'focusWindow' | 'closeWindow' | 'pointer' | 'screenshot';
 
 export type Scenario = Partial<Record<AsyncMethod, readonly Scripted[]>>;
 
@@ -146,6 +146,16 @@ export class FakeDriver implements DesktopDriver {
     return this.answer('launch', [options], spawnApp());
   }
 
+  /** No copy runs unless the scenario says so. */
+  runningCopies(options: Parameters<DesktopDriver['runningCopies']>[0]): Promise<Envelope<readonly RunningCopy[]>> {
+    return this.answer('runningCopies', [options], ok([]));
+  }
+
+  /** An app with a window already, so no event is sent, unless the scenario says otherwise. */
+  reopen(pid: number, started: number | null | undefined, inputId: number | null | undefined, timeoutMs: number): Promise<Envelope<Reopened>> {
+    return this.answer('reopen', [pid, started, inputId, timeoutMs], ok({ sent: false, window: true }));
+  }
+
   listWindows(pid: number): Promise<Envelope<readonly RawWindow[]>> {
     return this.answer('listWindows', [pid], (fake) => ok([{ id: 'w-mine', title: 'Spike Form', pid: fake.pid, is_focused: true }]));
   }
@@ -178,6 +188,10 @@ export class FakeDriver implements DesktopDriver {
 
   press(options: Parameters<DesktopDriver['press']>[0]): Promise<Envelope<unknown>> {
     return this.answer('press', [options], ok({}));
+  }
+
+  releaseClipboard(holder: number): Promise<Envelope<{ readonly restored: boolean }>> {
+    return this.answer('releaseClipboard', [holder], ok({ restored: false }));
   }
 
   /** The input id and budget of each `focusWindow` call, in order. */
@@ -235,6 +249,28 @@ export function spawnApp({ token = true, exits = false, sleepMs, answer, running
     const reported = answer ?? { ok: true, data: { app: 'SpikeForm', pid, bundle_id: 'dev.e2e.spike.form', started: fake.processStarted(pid) ?? undefined, running_before: runningBefore } };
     return sleepMs === undefined ? reported : { ...reported, sleepMs };
   };
+}
+
+/**
+ * A copy of the app the user started, before the engine came: a real process
+ * that carries no launch token, which `runningCopies` answers with. Each
+ * `active` flag starts one more copy; the newest is `fake.pid`.
+ */
+export function runningCopy(...active: readonly boolean[]): Scripted {
+  let copies: RunningCopy[] | undefined;
+  return (fake) => {
+    copies ??= (active.length === 0 ? [true] : active).map((front) => {
+      const pid = fake.spawn();
+      const started = fake.processStarted(pid);
+      return { pid, app: 'SpikeForm', bundle_id: 'dev.e2e.spike.form', ...(started === null ? {} : { started }), active: front };
+    });
+    return ok(copies);
+  };
+}
+
+/** `scripted`, answered after `sleepMs`. */
+export function slowly(scripted: Scripted, sleepMs: number): Scripted {
+  return (fake, args) => ({ ...(typeof scripted === 'function' ? scripted(fake, args) : scripted), sleepMs });
 }
 
 /** A snapshot fixture's `data`, as an answer. */

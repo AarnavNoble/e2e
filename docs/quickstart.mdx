@@ -66,7 +66,7 @@ need Xcode with an iOS simulator runtime, or the Android SDK with an emulator.
   ```
   </CodeGroup>
 
-  Choose **Web (Playwright)** or **Mobile (iOS/Android)**, then a
+  Choose **Web** or **Mobile**, then a
   subscription, a model provider, or **Skip for now** for tests without AI. The
   wizard writes a config and an example test, adds dependencies, and offers
   to set up your coding agent. It keeps existing files.
@@ -94,9 +94,9 @@ export default {
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('app opens', async ({ app, browser }) => {
+test('app opens', async ({ app, screen }) => {
   await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -188,8 +188,9 @@ test('Settings opens', async ({ app, screen }) => {
 
   <ModelProvider show="env" />
 
-  The wizard writes the config for Vercel AI Gateway, OpenRouter, and
-  OpenAI-compatible endpoints. For another provider, replace the model import
+  The wizard writes the config for Vercel AI Gateway, OpenRouter,
+  OpenAI-compatible endpoints, and from `e2e` 0.27.0 for
+  [Claude Code and Codex](/subscriptions#use-your-coding-agent). For another provider, replace the model import
   and `model` value in `e2e.config.ts`, and use `agent` as `agents.default`:
 
   <ModelProvider show="model" />
@@ -226,18 +227,18 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ agent, app, context }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(context.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
   `app.open()` launches the app fresh so each test starts cleanly instead of
-  picking up where the previous one left off. `device.locator` accepts
-  [agent-device selectors](/mobile#the-device-fixture).
+  picking up where the previous one left off. `context.locator` accepts
+  [agent-device selectors](/mobile#control-the-device).
   </Tab>
 </Tabs>
 

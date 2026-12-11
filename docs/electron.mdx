@@ -84,7 +84,7 @@ the same data, or `app.clearState()` to relaunch on empty data.
 import { test } from '@e2e-dev/electron';
 import { credentials, expect } from 'e2e';
 
-test('signs in and opens settings', async ({ app, screen, electron }) => {
+test('signs in and opens settings', async ({ app, screen, context }) => {
   const ada = credentials.user('ada');
   await app.open();
   await screen.getByRole('textbox', 'Username').fill(ada.username);
@@ -92,94 +92,99 @@ test('signs in and opens settings', async ({ app, screen, electron }) => {
   await screen.getByRole('button', 'Sign in').tap();
   await expect(screen.getByTestId('status')).toContainText('Signed in as ada');
 
-  await electron.waitForWindow(() => screen.getByRole('button', 'Open settings').tap());
-  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
+  const settings = await context.waitForScreen(() => screen.getByRole('button', 'Open settings').tap());
+  await expect(settings.getByRole('heading', 'Settings')).toBeVisible();
 
-  const userData = await electron.evaluate(({ app: main }) => main.getPath('userData'));
+  const userData = await context.evaluate(({ app: main }) => main.getPath('userData'));
   expect(userData).toContain('e2e-electron-');
 });
 ```
 
-## The electron fixture
+## Control the app
 
-The `electron` fixture controls the app itself: its launch, windows, main
-process, keys, dialogs, and downloads. The sections below show each one. The
-[Electron engine reference](/reference/electron#the-electron-fixture) lists
-every member with its parameters, defaults, and errors.
+`context` on an Electron target controls the app itself: its launch,
+windows, main process, keys, dialogs, and downloads. The sections below show
+each one. The [Electron engine reference](/reference/electron#context-members)
+lists every member with its parameters, defaults, and errors.
 
 ## Launch with per-test arguments
 
-`electron.launch()` launches the app as `app.open()` does, and adds arguments
+`context.launch()` launches the app as `app.open()` does, and adds arguments
 and environment variables for this test to the target's. `cwd` sets the
 directory the process starts in. `app.open()`, `app.restart()`, and
 `app.clearState()` keep them until the test ends. Another `launch()` replaces
 them.
 
-`electron.userDataDir` exists before the app is launched, so a test can put
+`context.userDataDir` exists before the app is launched, so a test can put
 data in it first:
 
 ```ts
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-test('opens on saved settings', async ({ electron, screen }) => {
-  writeFileSync(path.join(electron.userDataDir, 'settings.json'), '{"theme":"dark"}');
-  await electron.launch({
+test('opens on saved settings', async ({ screen, context }) => {
+  writeFileSync(path.join(context.userDataDir, 'settings.json'), '{"theme":"dark"}');
+  await context.launch({
     launchArguments: ['--skip-onboarding'],
-    env: { APP_DATA_PATH: electron.userDataDir },
+    env: { APP_DATA_PATH: context.userDataDir },
   });
   await expect(screen.getByRole('heading', 'Projects')).toBeVisible();
 });
 ```
 
-To launch this way in every test, call `electron.launch()` from a
+To launch this way in every test, call `context.launch()` from a
 [fixture](/fixtures).
 
 ## Work with several windows
 
-Windows work like [tabs in a browser test](/reference/web#tabs). `screen` reads one
-active window, starting with the first that loads. A window the app opens
-doesn't become active on its own: `electron.waitForWindow()` runs the step
-that opens it and makes it active. When the active window closes, the window
-that opened it is active again, or else the one active before it.
+Available from `e2e` 0.27.0 with `@e2e-dev/electron` 0.2.0: earlier
+releases read the active window through `screen`.
+
+Each window is a screen of the test's [`context`](/reference/context).
+`screen` is the first window for the whole test.
+`context.waitForScreen()` runs the step that opens another window and
+returns it as a screen of its own:
 
 ```ts
-const settings = await electron.waitForWindow(() =>
+const settings = await context.waitForScreen(() =>
   screen.getByRole('button', 'Open settings').tap(),
 );
-await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
-
-const [main] = electron.windows();
-await main.activate();
+await expect(settings.getByRole('heading', 'Settings')).toBeVisible();
 await settings.close();
+await expect(screen.getByRole('button', 'Open settings')).toBeVisible();
 ```
 
-For a window the app opens by itself, such as the main window after a splash
-screen, find it with `electron.window()`:
+A screen has everything `screen` has, and `title()`, `url()`, `locator()`,
+`evaluate()`, `reload()`, `isClosed()`, `isActive()`, `activate()`, and
+`close()`. It's driven in the background, whichever window is active. For a
+window the app opens by itself, wait for it by title or URL:
 
 ```ts
-const main = await electron.window({ title: 'My App' });
-await main.activate();
+const updates = await context.waitForScreen({ title: 'Updates' });
 ```
 
-`title` and `url` take an exact string or a `RegExp`. The agent sees windows
-as tabs and switches between them on its own. See
+The app members on `context`, `expect(context)`, and the agent act on one active
+window instead, starting with the first that loads. A window the app opens
+doesn't become active on its own: `activate()` on its screen or the agent
+makes it active. The agent sees
+windows as tabs and switches between them on its own. See
 [Windows and the active window](/reference/electron#windows-and-the-active-window)
-for every window method, including [`evaluate()`](#run-code-in-a-window).
+for the `electron` window methods, including
+[`evaluate()`](#run-code-in-a-window).
 
 ## Run code in the main process
 
-Use `electron.evaluate()` for main-process APIs that aren't reachable from a
+Use `context.evaluate()` for main-process APIs that aren't reachable from a
 window, such as triggering a menu item or stubbing a native dialog:
 
 ```ts
 // Trigger a menu item
-await electron.evaluate(({ Menu }) => {
+await context.evaluate(({ Menu }) => {
   Menu.getApplicationMenu()?.getMenuItemById('open-settings')?.click();
 });
 
 // Stub a native file dialog
-await electron.evaluate(({ dialog }, filePath) => {
+await context.evaluate(({ dialog }, filePath) => {
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
 }, '/tmp/report.csv');
 ```
@@ -191,26 +196,25 @@ values as `arg` (plain JSON only; secrets are refused) and return plain data.
 
 ## Run code in a window
 
-`window.evaluate()` runs a function in the window's page, where the app's own
-globals are. It follows the same rules as `electron.evaluate()`: `fn` is sent
-as text, and `arg` and the result are plain JSON.
+A screen's `evaluate()` runs a function in its window's page, where the
+app's own globals are. It follows the same rules as `context.evaluate()`:
+`fn` is sent as text, and `arg` and the result are plain JSON.
 
 ```ts
-const window = electron.activeWindow();
-const theme = await window.evaluate((key) => localStorage.getItem(key), 'theme');
-await window.reload();
+const theme = await screen.evaluate((key) => localStorage.getItem(key), 'theme');
+await screen.reload();
 ```
 
 ## Wait and assert on the window
 
-`expect(electron)` asserts on the active window and retries until the
-assertion timeout, as [`expect(browser)`](/reference/expect) does on the web:
+`expect(context)` asserts on the active window and retries until the
+assertion timeout, as [`expect(context)`](/reference/expect) does on the web:
 
 ```ts
-await expect(electron).toHaveURL(/\/settings$/);
-await expect(electron).toHaveTitle('Settings');
-await expect(electron).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
-await expect(electron).not.toHaveTitle('Sign in');
+await expect(context).toHaveURL(/\/settings$/);
+await expect(context).toHaveTitle('Settings');
+await expect(context).toHaveClass(screen.getByRole('row', 'Draft'), /selected/);
+await expect(context).not.toHaveTitle('Sign in');
 ```
 
 - `toHaveURL` and `waitForURL` take an absolute URL or a `RegExp`. An Electron
@@ -221,10 +225,10 @@ await expect(electron).not.toHaveTitle('Sign in');
   element with no `class` attribute matches no string, `''` included.
 - Every matcher takes `{ timeout }`, and `toHaveURL` also `{ ignoreCase }`.
 
-`electron.waitForURL()` runs the same wait as a step of its own:
+`context.waitForURL()` runs the same wait as a step of its own:
 
 ```ts
-await electron.waitForURL(/\/workspace\/[^/]+\/debug$/);
+await context.waitForURL(/\/workspace\/[^/]+\/debug$/);
 ```
 
 For any other condition of the page, such as a computed style, poll
@@ -233,15 +237,15 @@ For any other condition of the page, such as a computed style, poll
 
 ## Keyboard and mouse
 
-`electron.keyboard` and `electron.mouse` send input to the active window,
+`context.keyboard` and `context.mouse` send input to the active window,
 wherever its focus and pointer are. Prefer `locator.press()` and
 `locator.fill()` when there is an element to name.
 
 ```ts
-await electron.keyboard.press('Escape');
-await electron.keyboard.press('ControlOrMeta+P');
-await electron.keyboard.type('hello', { delay: 20 });
-await electron.mouse.move(0, 0);
+await context.keyboard.press('Escape');
+await context.keyboard.press('ControlOrMeta+P');
+await context.keyboard.type('hello', { delay: 20 });
+await context.mouse.move(0, 0);
 ```
 
 - `keyboard` has `press`, `down`, `up`, `type`, and `insertText`. `mouse` has
@@ -254,16 +258,16 @@ await electron.mouse.move(0, 0);
 
 ## Handle alert and confirm dialogs
 
-`electron.onDialog()` answers the dialogs the app opens from then on, the
-same way [`browser.onDialog()`](/reference/web#ondialog) does on the web. Pass
+`context.onDialog()` answers the dialogs the app opens from then on, the
+same way it [does on the web](/reference/web#ondialog). Pass
 `'accept'`, `'dismiss'`, or a function, and call what it returns to stop:
 
 ```ts
-const off = await electron.onDialog('accept');
+const off = await context.onDialog('accept');
 await screen.getByRole('button', 'Delete').tap();
 await off();
 
-await electron.onDialog(async (dialog) => {
+await context.onDialog(async (dialog) => {
   expect(dialog.message).toBe('Discard changes?');
   await dialog.dismiss();
 });
@@ -294,11 +298,11 @@ await screen.getByTestId('folder').setInputFiles('fixtures/photos');
 
 ## Downloads
 
-`electron.waitForDownload()` runs the step that starts a download and waits
+`context.waitForDownload()` runs the step that starts a download and waits
 for the file. It is copied into the test's artifacts:
 
 ```ts
-const file = await electron.waitForDownload(() => screen.getByRole('link', 'Export').tap());
+const file = await context.waitForDownload(() => screen.getByRole('link', 'Export').tap());
 expect(file.suggestedFilename).toBe('report.csv');
 // file.absolutePath is the saved file
 ```
@@ -348,9 +352,9 @@ Forge's default) keeps a launcher of the same name beside its `app-<version>`
 folders. Name the `.exe` inside the version folder.
 
 - If the build disables the `EnableNodeCliInspectArguments` fuse, `screen`,
-  `expect`, and the agent still work, but `electron.evaluate()` and
-  `electron.waitForDownload()` fail and `electron.window({ title })` matches
-  document titles only. On Windows and
+  `expect`, and the agent still work, but `context.evaluate()` and
+  `context.waitForDownload()` fail and a screen's `title()` is the
+  document's only. On Windows and
   Linux, a screenshot of a window the app hid with `hide()` also times out,
   and a recording of one has no frames.
 - On macOS, an unsigned build that reads the keychain (`safeStorage`) can
@@ -381,14 +385,15 @@ The engine adds `--no-sandbox` on Linux automatically.
 
 | Area | On Electron |
 | --- | --- |
-| Finding elements | An element inside an `inert` subtree, such as the page behind a modal, has no role or label: `getByRole` and `getByLabel` don't find it. `getByText`, `getByTestId`, and `electron.locator()` do, and input to it, such as `tap()` or `fill()`, fails with `it is inert` |
+| Finding elements | Every query finds an element inside an `inert` subtree, such as the page behind a modal. Input to it, such as `tap()` or `fill()`, fails with `it is inert` |
 | Launch arguments | The engine adds [switches of its own](/reference/electron#launch-arguments), such as `--inspect=0` and `--user-data-dir=...`. Strict argument parsers must allow them |
 | Parallel workers | Each test gets its own user-data directory, so tests run in parallel. If your app overrides `app.setPath('userData', ...)`, set `workers: 1` |
 | Clipboard | The app uses your OS clipboard, so a test's copy overwrites yours. Set `workers: 1` for clipboard tests |
 | Theme and locale | `prefers-color-scheme` follows `nativeTheme` and the OS. Chromium UI strings follow the OS locale; add `--lang=en-US` to `app.launchArguments` to pin English |
 | Long press | Holds for 800 ms by default, compared to 500 ms on the web |
-| CSS selectors | `electron.locator()` searches the window document and open shadow roots one root at a time, and never enters frames |
-| Crashed renderers | A crashed window fails reads until you reload it with `electron.evaluate()` or restart the app |
+| CSS selectors | `screen.locator()` searches the window document and its shadow roots one root at a time, and never enters frames. A closed root is searched when a script attaches it; a declarative one (`shadowrootmode="closed"`) is not, and one attached while the app starts can be missed |
+| Large windows | A locator fails in a window with more than 50,000 elements |
+| Crashed renderers | A crashed window fails reads until you reload it with `context.evaluate()` or restart the app |
 
 [Behavior on Electron](/reference/electron#behavior-on-electron) has the full
 list.
@@ -399,7 +404,7 @@ The app runs in an isolated environment, password fields are never read and
 are painted black in screenshots, and a window that leaves your app's
 directory for another local file is not observed or captured. During each
 test the main process listens on an unauthenticated loopback port for
-`electron.evaluate()`. See [Security](/reference/electron#security) for the
+`context.evaluate()`. See [Security](/reference/electron#security) for the
 details.
 
 ## Limits
@@ -412,15 +417,15 @@ details.
   them, and `--headed` has no effect. Use `xvfb-run` on Linux CI.
 - **Menu accelerators:** keyboard events go straight to the page, so menu
   shortcuts and `before-input-event` don't receive them. Trigger menu items
-  with `electron.evaluate()`.
+  with `context.evaluate()`.
 - **Very long pages:** a `fullPage` screenshot more than 16384 image pixels
   on a side is refused, since Chromium repeats the top of the page past that
   size. Capture a `clip` of the page instead.
 
 ### Not supported yet
 
-- Content inside an `iframe` or `webview` (a `webview` guest is listed as a window, so `electron.window()` reaches it)
-- Routes and cookies (use `session.defaultSession` in `electron.evaluate()` instead)
+- Content inside an `iframe` or `webview` (a `webview` guest is listed as a window, so `context.screens()` reaches it)
+- Routes and cookies (use `session.defaultSession` in `context.evaluate()` instead)
 - Session save and restore
 - Reading the app's console from a test
 
@@ -428,7 +433,7 @@ details.
 
 <CardGroup cols={2}>
   <Card title="Electron engine reference" icon="book" href="/reference/electron">
-    Every option and `electron` fixture member, with defaults and errors.
+    Every option and app member of `context`, with defaults and errors.
   </Card>
   <Card title="Agent steps" icon="robot" href="/agent-steps">
     Let the agent fill a form or check the screen.

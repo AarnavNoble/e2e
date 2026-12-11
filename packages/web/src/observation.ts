@@ -42,13 +42,17 @@ const DOCUMENT_CAPTURE_TIMEOUT_MS = 15_000;
  */
 const FRAME_CAPTURE_TIMEOUT_MS = 3_000;
 
-/** A page or frame: anything one document's reader can be evaluated on. */
-export type DocumentHost = Pick<Frame, 'evaluateHandle'>;
+/** A page or frame: anything one document's reader can be evaluated on, with the URL the browser shows for it. */
+export type DocumentHost = Pick<Frame, 'evaluateHandle' | 'url'>;
 
 /** What one capture needs from the surface that owns the generation. */
 export interface CaptureDeps {
   readonly testIdAttribute: string;
-  /** The app's site; a child frame off it stays a boundary node. Undefined admits no child frame. */
+  /**
+   * The app's site; a child frame off it stays a boundary node. Undefined (a
+   * file app, or a target with no `app.url`) admits only frames the browser
+   * shows blank or `srcdoc`.
+   */
   readonly site: string | undefined;
   /** Reserves a disjoint range before the reader can stamp any element, including on timeout. */
   reserveIds(count: number): number;
@@ -59,6 +63,12 @@ export interface CaptureDeps {
 export interface CaptureOptions {
   /** Enclosing frame selectors, outermost first; empty for the main document. */
   readonly framePath: readonly string[];
+  /**
+   * The document the main document's location names (`documentOf`); unset
+   * when reading the main document itself. A frame the page filled with
+   * `document.open()` has this URL, and its content is the page's own.
+   */
+  readonly mainDocument?: string;
   /** Remaining node budget shared across every document of the observation. */
   readonly budget: number;
   /**
@@ -83,10 +93,22 @@ export interface CapturedDocument {
    * count.
    */
   readonly truncated: boolean;
+  /**
+   * Where the main document was when it was read (see `observedLocation`); a
+   * frame's own `location.href`.
+   */
+  readonly location: string;
 }
 
 /** One observed node awaiting publication once its document captured successfully. */
 type StagedRef = readonly [id: string, target: ListedTarget];
+
+/**
+ * A child frame's read found a document off the app's site: the frame
+ * navigated after its URL was checked. Thrown before any of the document's
+ * nodes are staged, so nothing of it is published or stitched in.
+ */
+class OffSiteDocument extends Error {}
 
 /**
  * Captures one document's semantic tree, then descends into each observed
@@ -100,7 +122,7 @@ export async function captureDocument(
   host: DocumentHost,
   options: CaptureOptions,
 ): Promise<CapturedDocument> {
-  const { framePath, budget, signal } = options;
+  const { framePath, signal } = options;
   const cap = framePath.length === 0 ? DOCUMENT_CAPTURE_TIMEOUT_MS : FRAME_CAPTURE_TIMEOUT_MS;
   const deadline = Math.min(options.deadline, Date.now() + cap);
   const scope = new CaptureScope(deadline, signal);
@@ -117,7 +139,7 @@ export async function captureDocument(
     if (owned) staged.push([id, target]);
   };
   return scope.run(async () => {
-    const captured = await captureInto(deps, scope, stage, host, framePath, budget, signal);
+    const captured = await captureInto(deps, scope, stage, host, options);
     scope.check();
     for (const [id, target] of staged) {
       deps.commit(id, target);
@@ -133,9 +155,7 @@ async function captureInto(
   scope: CaptureScope,
   stage: (id: string, target: ListedTarget) => void,
   host: DocumentHost,
-  framePath: readonly string[],
-  budget: number,
-  signal: AbortSignal,
+  { framePath, mainDocument, budget, signal }: CaptureOptions,
 ): Promise<CapturedDocument> {
   const captured = await scope.read(() => host.evaluateHandle(readDocumentSemanticsFunction, {
     testIdAttribute: deps.testIdAttribute,
@@ -152,7 +172,7 @@ async function captureInto(
   // The metadata is JSON data. Sending one string avoids Playwright recursively
   // encoding every field of every node across the protocol.
   const metadata = await scope.read(() => captured.evaluate((observation) => {
-    const data = { nodes: observation.nodes, ids: observation.ids, truncated: observation.truncated };
+    const data = { nodes: observation.nodes, ids: observation.ids, truncated: observation.truncated, href: observation.href };
     // Application serializers may transform valid metadata as well as throw.
     // Keep Playwright's structured transfer when the page changes JSON behavior.
     try {
@@ -171,7 +191,17 @@ async function captureInto(
     // oxlint-disable-next-line e2e/no-unchecked-json -- page-reported metadata, as unchecked as the structured branch; only the ids and nodes alignment below is checked
     ? JSON.parse(metadata) as Omit<ReturnType<typeof readDocumentSemanticsFunction>, 'elements'>
     : metadata;
-  const { nodes, ids, truncated: walkTruncated } = decoded;
+  const { nodes, ids, truncated: walkTruncated, href } = decoded;
+  if (typeof href !== 'string') throw new EngineError('ENGINE_FAILURE', 'observation names no document', { retryable: false });
+  // Decided before anything else is read, while the browser still shows the document read.
+  const location = framePath.length === 0 ? observedLocation(href, host.url(), deps.site) : href;
+  const main = mainDocument ?? documentOf(location);
+  // A frame can navigate between the check on its URL and its read: it stays
+  // in only if the document read is the app's and the browser still shows it
+  // on the site, blank, or `srcdoc`.
+  if (framePath.length > 0 && !(admitsFrame(href, deps.site, main) && isOnSiteFrame(host.url(), deps.site))) {
+    throw new OffSiteDocument();
+  }
   if (!Array.isArray(ids) || ids.length !== nodes.length) {
     throw new EngineError('ENGINE_FAILURE', 'observation ids do not align with its nodes', {
       retryable: false,
@@ -201,6 +231,7 @@ async function captureInto(
     // frames (ads, trackers, embeds) are not the agent's to read or act
     // on - and a stalled ad frame must not tax the capture. They stay
     // boundary nodes by design, so leaving them out is not truncation.
+    // The read checks the document it found again (`OffSiteDocument`).
     if (!isOnSiteFrame(frame.url(), deps.site)) continue;
     // A frame whose navigation has not committed shows nothing yet.
     if (!(await scope.read(() => hasReadableDocument(frame, element)))) continue;
@@ -218,10 +249,13 @@ async function captureInto(
     }
     const child = await scope.read(() => captureDocument({ ...deps, commit: stage }, frame, {
       framePath: [...framePath, selector],
+      mainDocument: main,
       budget: remaining,
       deadline: scope.deadline,
       signal,
-    }).catch(() => undefined));
+    }).catch((cause: unknown) => (cause instanceof OffSiteDocument ? 'off-site' as const : undefined)));
+    // Off the site by the time it was read: a boundary like any off-site frame.
+    if (child === 'off-site') continue;
     if (child === undefined) {
       truncated = true;
       continue;
@@ -235,7 +269,40 @@ async function captureInto(
     // always has nodes, so the capture is worth repeating.
     throw new EngineError('NODE_STALE', 'observation produced no nodes', { retryable: true });
   }
-  return { tree: assembleTree(nodes, ids, framePath, frameChildren), nodeCount, truncated };
+  return { tree: assembleTree(nodes, ids, framePath, frameChildren), nodeCount, truncated, location };
+}
+
+/**
+ * Where the main document was when it was read: the browser's URL `shown`,
+ * unless a file app's read walked a local file the browser no longer shows.
+ * Then it names that file, so the app's directory bound judges what was read;
+ * a page on a site never reads a file. When the browser shows another file,
+ * the read cannot say which one it walked.
+ */
+function observedLocation(href: string, shown: string, site: string | undefined): string {
+  if (site !== undefined || !href.startsWith('file:') || documentOf(href) === documentOf(shown)) return shown;
+  if (shown.startsWith('file:')) throw new EngineError('NODE_STALE', 'the page moved to another file while it was read', { retryable: true });
+  return href;
+}
+
+/**
+ * True when the document a frame's read walked is the app's own: on its site,
+ * or the main document again, as a blank frame the page wrote into is (see
+ * `CaptureOptions.mainDocument`). The browser's URL for the frame is held to
+ * `isOnSiteFrame` alone, so a frame showing a file is never admitted by it.
+ */
+function admitsFrame(url: string, site: string | undefined, mainDocument: string): boolean {
+  return isOnSiteFrame(url, site) || documentOf(url) === mainDocument;
+}
+
+/**
+ * The part of a URL that names its document: without the fragment, and for a
+ * local file without the query too, since a file app's bound judges the
+ * file's path alone and the page can change its query without a navigation.
+ */
+function documentOf(url: string): string {
+  const end = url.search(url.startsWith('file:') ? /[?#]/ : /#/);
+  return end === -1 ? url : url.slice(0, end);
 }
 
 /**

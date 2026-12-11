@@ -250,7 +250,7 @@ describe('vision details', () => {
     const text = scriptedOutputs(Array.from({ length: 25 }, () => ({ target: 'the Add key' })));
     const fixture = context({ tree: BUTTONS, observation: { pixels: whitePixels() }, model: text.model });
     await decisionExecutor({ model, textModel: text.model, vision: true, minProbability: 0.9 }).runStep(fixture.ctx);
-    expect(fixture.actions.tapAt).toHaveBeenCalled();
+    expect(fixture.actions.tapAt).toHaveBeenNthCalledWith(1, { x: 165, y: 150 });
     const { model: spread } = scriptedDecision((id, keys) => {
       if (id === 'operation') return { choice: 'tap_at' };
       // Mass split far apart: the weighted mean is 4, with nothing near it.

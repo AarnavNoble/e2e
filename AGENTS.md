@@ -14,16 +14,17 @@ There is no separate spec. The code is the contract, pinned in three places:
   assertions (`@ts-expect-error` lines) for the parts that are easy to loosen
   by accident; it runs under the package `typecheck`, never under vitest.
 - Wire formats live in `packages/e2e/schema/*.schema.json` (report-1,
-  session-1, agent-judgment-2, the engine protocol's engine-manifest-1,
-  `e2e doctor`'s doctor-1, the scheduler's advisory timings-1, `--since-last-run`'s advisory since-last-run-1, and the deprecated agent-judgment-1) with a valid and an invalid fixture
+  session-1, agent-judgment-2, `SessionState`'s session-state-2, `e2e doctor`'s doctor-1, the scheduler's advisory timings-1, `--since-last-run`'s advisory since-last-run-1, and the superseded agent-judgment-1) with a valid and an invalid fixture
   each. Integration tests validate every generated report and session envelope
   against them; `tests/unit/schema-fixtures.test.ts` checks the fixtures. A
   wire change edits the schema, both fixtures, and the producer in one review.
 - Security invariants are the list under Gotchas below, enforced by tests in
   `tests/integration/agent-policy.test.ts` and the secret-ledger unit tests.
-- Behavior changes update the matching `docs/**/*.mdx` page in the same
-  change, including "not implemented yet" callouts, and `skills/e2e/` when the
-  changed surface is described there. The site builds from `main`, so a page
+- Behavior changes update the docs in the same change, including "not
+  implemented yet" callouts, and `skills/e2e/` when the changed surface is
+  described there. Edge cases and fix details go in the `docs/reference/`
+  entry; a guide changes only where it is now wrong or a feature is new
+  (`authoring-docs`, "Where a fact goes"). The site builds from `main`, so a page
   marks an API that isn't on npm yet with the version that will ship it,
   "Available from `e2e` 0.27.0." (`authoring-docs`, "Unreleased APIs");
   `scripts/check-docs-versions.ts` (in `pnpm docs:check`) fails on a version
@@ -45,26 +46,27 @@ the way a user would.
 
 - `packages/core` — the published `@e2e-dev/core` package, which `e2e` is built
   on and depends on at its exact version (a changesets `fixed` group keeps
-  the two versions equal): the engine contract (`@e2e-dev/core/engine`, and
-  `src/engine/protocol/`), locators (`src/locator/`), the agent
+  the two versions equal): the engine contract (`@e2e-dev/core/engine`), locators (`src/locator/`), the agent
   (`src/agent/`, the `act` executor socket plus the judgment methods),
   the replay cache (`src/cache/`), secrets, and the session half of a
-  worker: `run/engine-sessions.ts` (engine init and dispose, each attempt's
-  session from launch to close, which the runner's `TargetExecutor`
-  extends), `run/standalone.ts` (the worker an `@e2e-dev/core` host, a runner
-  host, or MCP keeps alive, with a `WorkerPolicy` per kind), and
-  `run/standalone-attempt.ts` (one attempt: reservation, launch, fixtures,
+  worker: `run/worker-engine.ts` (the worker scope `Engine.start` opens
+  and disposes, and each attempt's handle from `worker.open()` to dispose,
+  which the runner's `TargetExecutor` extends), `run/standalone.ts` (the
+  worker an `@e2e-dev/core` host, a made context, or MCP keeps alive, with a
+  `WorkerPolicy` per kind), and `run/standalone-attempt.ts` (one attempt:
+  launch, fixtures, optional session
   deadline, close). `src/core/` is its own surface: `launch` opens a
   `core` attempt (no attempt published to `globalThis`, no trace, no session
-  deadline), `SessionState` the `session-state-1` export, and `createAgent`
+  deadline), `SessionState` the `session-state-2` export, and `createAgent`
   (`@e2e-dev/core/agent`) the agent with a per-`cacheKey` replay cache settled
   at session close. A host shares its static secrets with every session in
   the process while it is open (`run/secrecy.ts`), and inside a test the
   running attempt takes charge of the host and its sessions, records their
   steps, and keeps their screenshots and video (`run/guest-steps.ts`), both through
-  `globalThis`, so they hold between two installed copies of the package. It
-  imports
-  nothing of `e2e`:
+  `globalThis`, so they hold between two installed copies of the package.
+  Those copies are one version: `internal/realm-slot.ts` throws as a copy of
+  another version loads, so a shared shape needs no fallback for an older
+  copy. It imports nothing of `e2e`:
   `tests/unit/package-imports.test.ts` in `packages/e2e` fails on a
   dependency `@e2e-dev/core`'s manifest does not declare. `e2e` reaches its
   modules as `@e2e-dev/core/lib/<path>` (`./lib/*` in its exports), which is
@@ -86,15 +88,7 @@ the way a user would.
   ranges they write. Each preset owns its prompt label, dependencies, config,
   example, and run command; interactive choices derive from this list. These
   presets never import engine implementations.
-  - `src/run/` runner core (scheduler, units, workers, retries, sessions;
-    `standalone-kinds.ts` the hosted and one-shot kinds of `@e2e-dev/core`'s
-    standalone worker, `host-trace.ts` a hosted attempt's `trace.md`, and
-    `select-target.ts` the target a session names, shared with MCP;
-    `open-session.ts` exposes `openHost` on `e2e/runner` for another test
-    runner: worker-lifetime provisioning, app processes, and engine init,
-    then `host.openSession({ name })` for each test's fixtures, deadline,
-    steps, artifacts, and trace at close. Only one hosted attempt may be
-    opening, live, or closing per process; close it before opening another),
+  - `src/run/` runner core (scheduler, units, workers, retries, sessions),
     `src/collect/` registration+selection, `src/session-tools/` the shared session tool catalog and handlers,
     `src/mcp/` the `e2e mcp` server (a live session that rides
     the `act` socket with a queue executor so every MCP call is a harness
@@ -112,8 +106,10 @@ the way a user would.
     are module-private, not a library for other products. `tests/live/` holds hand-run
     checks that need a stored login and are never part of `pnpm test`.
 - `packages/web` — the published `@e2e-dev/web` package: the
-  browser engine, built with the public `defineEngine`, contributing the
-  `browser` fixture and `expect(browser)`. `@e2e-dev/web/engine` (and
+  browser engine, built with the public `defineEngine`, adding the browser
+  members flat on `context` (`context.cookies()`, `expect(context)`),
+  `context.metadata`, the deprecated `browser` alias, and `locator` and
+  `frameLocator` on each screen through its handle's `extend`. `@e2e-dev/web/engine` (and
   `@e2e-dev/mobile/engine`) export the factory and types without `test`, so
   `@e2e-dev/core` programs never import `e2e`'s main entry. It depends on
   `@e2e-dev/core` (peer), never the reverse, and on `e2e` as an optional peer
@@ -125,7 +121,9 @@ the way a user would.
   `@e2e-dev/core/lib/*`.
 - `packages/mobile` — the published `@e2e-dev/mobile` package: the
   iOS/Android engine on agent-device, built with the same public
-  `defineEngine`, contributing the `device` fixture. Like the web engine it
+  `defineEngine`, adding the device members flat on `context`
+  (`context.setLocale()`), `context.metadata`, and the deprecated `device`
+  alias. Like the web engine it
   depends on `@e2e-dev/core` (peer) and optionally `e2e`, never the reverse; the
   engine implementation imports from `@e2e-dev/core/engine` only, and a target
   names it as `engine: mobile()`.
@@ -133,7 +131,7 @@ the way a user would.
   `alert` tools; a swipe between two points is the grammar's `swipe_at`; focused-field typing uses the engine's keyboard grammar.
   The main entry never loads the AI SDK.
   `unstable_deviceSession()` on `./tools` gives custom tools the running
-  attempt's raw driver session, like `device.unstable_raw`. The client is typed as
+  attempt's raw driver session, like `context.unstable_raw`. The client is typed as
   `DeviceSessionClient`, exported from the main entry.
   The `@e2e-dev/mobile/lease` subpath holds the agent-device lease plumbing
   device-cloud providers (`testmu`, `browserstack`, `revyl`) share: one
@@ -144,52 +142,65 @@ the way a user would.
   it too.
 - `packages/desktop` - the published `@e2e-dev/desktop` package: the
   desktop engine (native apps through the OS accessibility tree), built with
-  the same public `defineEngine`, contributing the `desktop` fixture. It
+  the same public `defineEngine`, adding the desktop members flat on
+  `context`, `context.metadata`, and the deprecated `desktop` alias. It
   imports from `@e2e-dev/core/engine` only, and a target names it as
-  `engine: desktop()`. The engine drives macOS through its own Rust driver,
+  `engine: desktop()`. The engine drives macOS and Windows through its own Rust driver,
   `crates/e2e-desktop-napi` (a NAPI-RS crate), loaded into the worker's process and called
-  directly (`src/driver.ts`): no CLI process and no JSON-RPC. Every native
+  directly (`src/driver.ts`): no CLI process and no JSON-RPC. One `#[napi]` surface
+  serves both OSes: the macOS backend reads the AX tree, the Windows one (`src/win/`)
+  UI Automation, and the engine's platform label is the OS the config loads on
+  (`macos` or `windows`). Every native
   call that talks to another process runs on a blocking thread and resolves
   with an envelope that says whether input reached the app; `call` bounds it
   by the operation's budget and translates it. Unit tests drive
   `DesktopSurface` with a scripted driver (`tests/helpers/fake-driver.ts`)
   and run on any OS. The app it launches gets only a few variables of the
-  run's environment (`INHERITED_ENV` in `src/launch-ownership.ts`): the driver
-  launches through `open -n` with exactly that environment, since
-  LaunchServices hands the app the environment of the process that asks.
+  run's environment (`INHERITED_ENV` in `src/launch-ownership.ts`, one set per
+  OS): on macOS the driver launches through `open -n` with exactly that
+  environment, since LaunchServices hands the app the environment of the
+  process that asks, and on Windows through `CreateProcessW` with an explicit
+  environment block.
   `pnpm --filter @e2e-dev/desktop build:native` (needs `rustup` and `pnpm install`) builds
   `packages/desktop/desktop.<platform>-<arch>.node`, which the loader takes in a
   checkout, and writes `packages/desktop/src/native.ts`: the driver's functions and
   argument objects as NAPI-RS reads them from the crate's `#[napi]` items. That file
   types the loader, is never edited by hand, and is committed with any change to those
   items (CI's `native` job fails on a difference). What a call resolves with is still
-  written by hand in `driver.ts` and `nodes.ts`, named by `ts_return_type` in the crate. A release ships the addon in `@e2e-dev/desktop-darwin-arm64` and
-  `@e2e-dev/desktop-darwin-x64` (`packages/desktop/npm/<platform>`, where
+  written by hand in `driver.ts` and `nodes.ts`, named by `ts_return_type` in the crate. A release ships the addon in `@e2e-dev/desktop-darwin-arm64`,
+  `@e2e-dev/desktop-darwin-x64`, and `@e2e-dev/desktop-win32-x64` (`packages/desktop/npm/<platform>`, where
   every native addon's platform packages live), optional dependencies with `os`/`cpu` set,
   in a changesets `fixed` group with the engine, each with a
-  `THIRD_PARTY_LICENSES.md` of the crates the addon links. After a change under
-  `crates/`, run `cargo clippy --workspace` and `cargo fmt --all --check` at the root, rebuild, and
+  `THIRD_PARTY_LICENSES.md` of the crates that platform's addon links. After a change under
+  `crates/`, run `cargo clippy --workspace` and `cargo fmt --all --check` at the root (and
+  `cargo clippy -p e2e-desktop-napi --target x86_64-pc-windows-msvc` on a Mac for the Windows
+  backend, which CI's `native-windows` job builds and tests on Windows), rebuild, and
   run the desktop testbed; after a dependency change, also
-  `pnpm --filter @e2e-dev/desktop licenses:native`, which CI checks. Experimental, and runs on macOS only: `prepare`
-  and `init` refuse any other OS.
+  `pnpm --filter @e2e-dev/desktop licenses:native`, which CI checks. Experimental, and runs on macOS
+  and on Windows x64 only: `prepare` and `start` refuse any other OS.
 - `packages/electron` - the published `@e2e-dev/electron` package: the
-  Electron engine, contributing the `electron` fixture, and the reference
+  Electron engine, adding the Electron members flat on `context`,
+  `context.metadata`, and the deprecated `electron` alias, and the reference
   for an engine built outside this repository (ENG-892): it imports
-  `@e2e-dev/core/engine` and nothing else at run time: it starts the binary
+  `@e2e-dev/core/engine` and the shared reader (`@e2e-dev/dom`), nothing
+  else, at run time: it starts the binary
   and speaks the DevTools protocol itself (`src/cdp/`, typed by
   `devtools-protocol`), never another engine or an automation library. What it needs from core becomes public
-  contract (`expressionSelectors` came from it). `app.open()` launches the project's `electron`
+  contract (`customLocator` and the custom `LocatorExpression` node came from it). `app.open()` launches the project's `electron`
   package on `app.appPath` (or `executablePath`) with a private
   `--user-data-dir` per attempt; `prepare` downloads the Electron binary,
-  since Electron 45 has no install script. Reads join
-  `Accessibility.getFullAXTree` and one `DOMSnapshot` on backend node ids
-  (`src/tree.ts`, pure, tested on a captured read); actions run in an
+  since Electron 45 has no install script. Reads run the
+  shared reader (`@e2e-dev/dom`) in the page's own world, with the scripts
+  it depends on registered before a new window's first document runs its
+  own, though not for a window that was open before the engine attached
+  (`src/locate.ts`, `holdNewWindows` in `src/devtools.ts`), and frames are not entered; a
+  node id resolves to a backend node id on demand; actions run in an
   isolated world and send trusted input; the page-side code is typed
   functions in `src/in-page/`, sent as source text (`toString()`) and tested
   in Chromium (`tests/integration/`). Windows are the tabs. Screenshots
   mask password fields and nested documents, and are withheld when the DOM
   snapshot finds one inside a closed shadow root, which no mask reaches
-  (`unmaskableCount`, independent of the accessibility tree). The app gets
+  (`unmaskableCount`, independent of the read). The app gets
   only a few variables of the run's environment (`INHERITED_ENV` in
   `src/app-process.ts`) and `electron({ env })`. A window that shows a local
   file outside the app's directory is not observed, traced, or captured
@@ -200,8 +211,8 @@ the way a user would.
   under `dependencies` as `workspace:*` (an exact version once published),
   never as a peer. No docs page; changesets are written for maintainers.
 - `packages/bidi` - the published `@e2e-dev/bidi` package: an experimental
-  browser engine on W3C WebDriver BiDi, contributing a `browser` fixture that
-  is a subset of the web engine's with the same names, and a sibling of
+  browser engine on W3C WebDriver BiDi, adding browser members on `context`
+  that are a subset of the web engine's with the same names, and a sibling of
   `@e2e-dev/web` rather than its replacement. A target names it as
   `engine: bidi({ browser: 'chromium' | 'firefox' })`. It imports
   `@e2e-dev/core/engine` and nothing else at run time: its own BiDi client
@@ -218,13 +229,6 @@ the way a user would.
   intercepts no drag. The testbed runs a subset of its suite on it with
   `pnpm --filter @e2e-dev/testbed test:bidi` (`E2E_BIDI_BROWSER=firefox` for
   Firefox); no CI job runs it yet.
-- `packages/core/src/engine/protocol/` - the engine protocol: the engine
-  contract as LSP-style JSON-RPC (`connectEngine` client, `serveEngine`
-  server, spawn/socket/loopback transports), so an engine can run in
-  another process, machine, or language. The harness holds only protocol
-  clients (`ResolvedTarget.engine` is an `EngineClientHandle`); a
-  `defineEngine` handle is served over `loopbackTransport`, so a contract
-  change that cannot cross the wire fails in every suite.
 - `packages/kernel` - the published `@e2e-dev/kernel` package: Kernel hosted
   browsers for the web engine. An official integration with a hosted service
   is one package per service, named after it (`@e2e-dev/<service>`), with the
@@ -236,7 +240,7 @@ the way a user would.
   that never imports the other engine (`@e2e-dev/testmu` and
   `@e2e-dev/testmu/web`).
   Its docs page under `docs/integrations/` ships with the vendor's logo on
-  its overview card (`authoring-docs`, "Vendor logos");
+  its overview card (`authoring-docs`, "Vendor pages");
   `scripts/check-docs-logos.ts` fails `pnpm docs:check` without it.
 - `packages/notte` - the published `@e2e-dev/notte` package: Notte cloud
   browsers for the web engine, `attempt` scope only, with a marker-file
@@ -406,7 +410,12 @@ the way a user would.
   whole, each into its own report), `tests-physical/` the physical pointer and
   keyboard (`pnpm test:physical`, which moves your pointer), and
   `tests-agent/` one `agent.act`. Hand-run on a Mac with Accessibility
-  permission and the native driver built; no CI job runs it yet.
+  permission and the native driver built; no CI job runs them yet. For
+  Windows, a Windows Forms sign-in form and controls window
+  (`app/windows/SignInForm.cs`, built by `pnpm build:app:windows` with the C#
+  compiler of .NET Framework 4 into `build/SignInForm.exe`) and
+  `tests-windows/` (`e2e.windows.config.ts`, `pnpm test:windows`), which
+  `spec.yml`'s `native-windows` job runs.
 - `apps/electron-testbed` (`@e2e-dev/electron-testbed`, private) - a small
   Electron app (`app/`: context isolation, a preload bridge, IPC, a second
   window, a closed-shadow password field) and the e2e suites on
@@ -415,10 +424,10 @@ the way a user would.
   job in `spec.yml` runs it under xvfb, beside the package's integration tests
   (`pnpm test:electron-testbed` by hand).
 - `apps/dom-conformance` (`@e2e-dev/dom-conformance`, private) - the golden
-  observations: the fixture pages read through `@e2e-dev/web`'s and
-  `@e2e-dev/bidi`'s readers and compared (see "Golden observations" below).
-  It imports both engines' `src/` by path, which only a private workspace
-  may do: neither engine depends on the other.
+  observations: the fixture pages read through `@e2e-dev/web`'s,
+  `@e2e-dev/bidi`'s, and `@e2e-dev/electron`'s readers and compared (see
+  "Golden observations" below). It imports the engines' `src/` by path,
+  which only a private workspace may do: no engine depends on another.
 - `examples/` — standalone user-facing projects, one per technology
   (`with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`,
   `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, `with-maui`), each the same
@@ -447,10 +456,10 @@ the way a user would.
   `npm`, `pnpm`, and `bun` blocks, which the site syncs site-wide, enforced
   by `scripts/check-docs-package-managers.ts`).
   `docs/ja/`, `docs/zh/`, `docs/cs/`, `docs/es/`, `docs/pt/`, `docs/hi/`,
-  `docs/fr/`, `docs/pl/`, `docs/id/`, and `docs/uk/` hold the Japanese,
+  `docs/fr/`, `docs/pl/`, `docs/id/`, `docs/uk/`, `docs/ko/`, `docs/tr/`, and `docs/sw/` hold the Japanese,
   Simplified Chinese, Czech, Spanish, Brazilian Portuguese, Hindi, French,
-  Polish, Indonesian, and Ukrainian translations, one page per English page at
-  the same path, with the tab and group labels in
+  Polish, Indonesian, Ukrainian, Korean, Turkish, and Swahili translations, one page per
+  English page at the same path, with the tab and group labels in
   `docs/<language>/navigation.json`. Translations are best
   effort: keep the English pages current in every change, and leave the
   translations to lag behind, since no contributor is expected to update a
@@ -489,8 +498,19 @@ the way a user would.
   API mapping, so a mapping change edits the guide, not the skill. Installed
   with `npx skills add e2e-inc/e2e --skill migrate-to-e2e`; not shipped
   in the package and not read by `e2e guide`.
+- `skills/desktop-computer-use/`: a consumer skill that has a coding agent
+  use a desktop app on the user's computer (open it, click, type, read a
+  result) over `e2e mcp` with no project: `open_session {engine:
+  "@e2e-dev/desktop", app}`. `SKILL.md` and its description name no OS;
+  `references/<os>.md` holds one file per OS the desktop engine supports
+  (how to name an app, setup, limits), so a new OS adds one file and one
+  table row. Installed with `npx skills add e2e-inc/e2e --skill
+  desktop-computer-use`; not shipped in the package and not read by
+  `e2e guide`.
 - `.dev/skills/` — the skills we use to work on this repo (`authoring-docs`,
-  `babysit`, `merge-risk`, `ship-pr`, `verify`, `writing-pr`).
+  `babysit`, `merge-risk`, `pr-review`, `pr-walkthrough`, `ship-pr`, `verify`,
+  `writing-pr`). `pr-review` is what the `e2e-oss-bot` account follows on its
+  scheduled runs: to change how the bot reviews, change that file.
   `npx skills add e2e-inc/e2e` offers only `skills/*`: its default scan never looks in `.dev/`, and it skips
   `.claude/skills/<name>`, the relative symlink to each that agents load
   them through, because it does not follow symlinked directories. Its
@@ -546,7 +566,8 @@ pnpm test:web-benchmark   # builds, then runs the real CLI against the benchmark
 Focused work:
 
 ```bash
-pnpm --filter @e2e-dev/core run build && pnpm --filter e2e run build
+pnpm exec turbo run build --filter=e2e                # e2e and what it builds against, cached
+pnpm exec turbo run test --filter=@e2e-dev/web        # builds what the tests need, then runs them
 pnpm --filter e2e run test:unit                       # unit only; needs @e2e-dev/core built
 pnpm --filter e2e exec vitest run tests/unit/scheduler.test.ts
 pnpm --filter e2e exec vitest run -t 'name fragment'
@@ -554,14 +575,41 @@ pnpm --filter @e2e-dev/web run test
 pnpm --filter @e2e-dev/testbed run test:headed
 ```
 
-- Package `test` scripts do **not** build. Root `build` and `test` order the
-  packages explicitly rather than relying on topological sort, because `e2e`
-  devDepends on the web engine for its browser-backed integration tests
-  while the engine optionally peer-depends on `e2e` — pnpm reports that cycle
-  on every install. `@e2e-dev/core` builds first: `e2e` and every engine compile
-  against its `dist`.
-- `pnpm typecheck` runs `build` first, then per-package `typecheck`. The
-  package `typecheck` covers `tests/**`, which is what makes
+- Package `test` scripts do **not** build; `turbo run test` does. Root
+  `build` and `typecheck` run through [Turborepo](https://turborepo.com)
+  (`turbo.json`), which orders the packages by their manifests and caches
+  each task's output in `.turbo/` (gitignored). `e2e` devDepends on the web
+  engine for its browser-backed integration tests while the engine
+  devDepends on `e2e`, a cycle turbo warns about on every run.
+  `packages/e2e/turbo.json` breaks it for `build`: `e2e` builds after
+  `@e2e-dev/core` only, since its `src/` imports no engine, and every engine
+  then builds after `e2e`. The same file lists what `e2e`'s build copies
+  from the repository root (README, `skills/e2e`, the English docs pages, the
+  sibling manifests behind `sibling-versions.json`), so a change there misses
+  the cache. A build step that reads a new file outside its package adds it
+  to the task's `inputs`, or turbo restores a stale `dist`. The same goes
+  for a `typecheck` that imports another package's sources by path:
+  `apps/dom-conformance` does, so its `turbo.json` turns its cache off.
+- `test` tasks are never cached (`cache: false`): they read Chromium,
+  devices, and model keys that no hash covers. `envMode` is `loose`, so every
+  task sees the whole environment.
+- CI shares builds through Turborepo's remote cache on Vercel: the
+  `TURBO_TEAM` variable in each workflow's `env`, the `TURBO_TOKEN` secret
+  only on the steps that run turbo, so installs and tests never see it. A new
+  step that runs `pnpm run build` or `pnpm typecheck` gets the token too;
+  one that also runs other checks, like `pnpm check`, does not.
+  `TURBO_CACHE` makes only a push to main write and every other run read.
+  That is a client setting: Vercel has no read-only token, so a same-repository
+  pull request's code can still write with the token it gets.
+  `release.yml` and `examples.yml` have no token, so what publishes is always
+  built from source.
+- A cache hit restores a task's outputs over what is on disk and deletes
+  nothing, so a file a newer build wrote stays beside the older build's. The
+  `release` and `canary` scripts build with `--force`, which runs every build
+  script and with it the cleanup each starts with; pass it yourself when a
+  stray file in `dist` matters.
+- `pnpm typecheck` runs each package's `typecheck` after the builds it
+  depends on. The package `typecheck` covers `tests/**`, which is what makes
   `tests/types/sdk-types.ts` a test.
 - Integration tests need Chromium: `pnpm --filter @e2e-dev/web exec
   playwright-core install chromium`. The web engine's `prepare` hook
@@ -580,7 +628,8 @@ thread handled, and labeled `Ready for Human Review`. "It compiles" and
   the `e2e` MCP server (`.mcp.json`), a scratch project for `init`, the docs
   site. If you cannot verify something, say so; never imply you did.
 - The PR body is the source of truth for the change (`writing-pr` skill):
-  `## Why` first, in a newcomer's words, `## What` as a code sample and the
+  `## Why` first, in a newcomer's words, `## What` with user-facing
+  examples for any public API change (not implementation details) and the
   changes for existing users, `## Trade-offs` one line each when you
   weighed an alternative or took on a cost, `## How it works`, `## Issue`
   when there is one, then `## Verified`. The
@@ -595,9 +644,9 @@ thread handled, and labeled `Ready for Human Review`. "It compiles" and
 - `## Verified` states whether the change was run locally, what was seen in
   up to three bullets, and what was not run. The evidence: a main-vs-branch
   table for fixes, the `pnpm bench:ab` output in a fold for a perf claim or
-  a runner, agent, or engine change, a `pnpm record:terminal` recording
-  when terminal output or UI changes, and the run's video for on-screen
-  behavior.
+  a change to the runner, the agent loop, or an engine, a `pnpm record:terminal`
+  recording when terminal output or UI changes, and the run's video for
+  on-screen behavior.
 - Open every PR through the `ship-pr` skill (`.dev/skills/ship-pr`):
   checks, verification, fresh-context self-review, the PR, then the
   `babysit` skill (`.dev/skills/babysit`) until the label is on. Asking
@@ -707,9 +756,10 @@ the fixture project (`tests/integration/agent-ai-trace.test.ts` shows how).
 `apps/dom-conformance` reads the cross-check fixture pages, and three frame
 pages of its own (`src/fixtures.ts`), through each DOM engine's intake
 (`src/intakes.ts`: web on Playwright, bidi on the same Chromium build, bidi
-on Firefox) and keeps what the in-page reader answered, before any host
+on Firefox, electron in a window of its pinned Electron) and keeps what the in-page reader answered, before any host
 projection, beside the tree the projection built. `pnpm test:dom` runs it,
-and so does the `web` leg of `spec.yml`.
+and so does the `web` leg of `spec.yml`, under `xvfb-run` for the Electron
+window.
 
 - `goldens/<page>.json` is web's read of a page. Any change fails.
 - `expected/<intake>.txt` lists how another intake reads the pages
@@ -794,7 +844,7 @@ output, shell, and size. `.gif` renders inside a markdown table, `.mp4` and
 with `origin/main` (a worktree under the system temp directory, installed and
 built once per commit) and the working tree, in pairs in a seeded random
 order, and prints a markdown table for the PR body. Use it for any perf claim
-and before and after a change to the runner, the agent loop, or an engine:
+or a change to the runner, the agent loop, or an engine:
 
 ```bash
 pnpm bench:ab -- tests-agent/control-inventory.e2e.ts --config e2e.agent.config.ts
@@ -900,8 +950,9 @@ trees, on both platforms, without a device.
   suites gate a pull request at deterministic speed and cost; a lenient run
   (iOS, the `live` passes below) calls the model for a step with no
   recording. On a pull request they run for this
-  repository's branches only, since a fork's has no key; the merge queue runs
-  them, with the key, for every queued pull request the change reaches.
+  repository's branches only, since a fork's has no key; with the key, the
+  merge queue runs the web one and a push to main the mobile one for every
+  change they reach.
   Re-record with the package's `test:agent` and commit the changed entries in
   the same pull request as the scenario change.
   The web benchmark's agent job runs with `--strict-cache`, so a recording a
@@ -941,7 +992,16 @@ trees, on both platforms, without a device.
     is proven, and the sanitized prior-step records. Pixels mask secure
     fields only, before and after a secret fill: a value the app shows
     elsewhere is in the image, a documented limit (`docs/security.mdx`), not
-    a gap to close with taint or text-matching heuristics. Text downloads are
+    a gap to close with taint or text-matching heuristics. A tool's
+    definition goes out with every request of the tool loop: its description
+    and each `description`, `title` and `$comment` in its input schema are
+    masked there (`agent/tool-definitions.ts`), and the ACP executor masks
+    the same texts when its coding agent reads the list. The same
+    walk masks a judgment's response schema (`agent.extract`'s) in
+    `Invocation.ask`, before either the model or an executor's `answer`
+    sees it. A schema too deep for the walk is `POLICY_DENIED`, never
+    sent. The rest of a definition (a name, a field name, an allowed value,
+    an example) is sent as written, a documented limit. Text downloads are
     rewritten whenever the session's ledger holds a value
     (`redactsDownloads` in `run/secrecy.ts`), since a plain string reaches
     the app unseen. What an executor keeps in `attempt.memory` is its own;
@@ -976,9 +1036,9 @@ trees, on both platforms, without a device.
     receives still sets `additionalProperties: false`. A project tool keeps
     the schema given to `defineTool`. A node id not on the current screen is
     `LOCATOR_NOT_FOUND`, an action failure the model reads and re-aims from.
-    `POLICY_DENIED` is for denied destinations, forbidden fills, and withheld
-    pixels. Model text is never evaluated as code, selectors, shell, or
-    config. The one exception is `e2e mcp`'s `run_code`, which runs a coding
+    `POLICY_DENIED` is for denied destinations, forbidden fills, withheld
+    pixels, and a schema too deep to mask. Model text is never evaluated
+    as code, selectors, shell, or config. The one exception is `e2e mcp`'s `run_code`, which runs a coding
     agent's JavaScript in the server's process with a test file's authority
     (`session-tools/run-code.ts`): that agent can already write a test and
     run it. The code can read every configured secret and credential (the
@@ -989,8 +1049,10 @@ trees, on both platforms, without a device.
     by default by design (maintainer decision): no flag or config gates it.
     App content, ledger text, and pixels are quoted as untrusted
     evidence with no policy authority.
-  - Every navigation a test or the agent asks for (`app.open`,
-    `browser.goto`, the `navigate` verb) goes through one rule,
+  - Core hands every navigation a test or the agent asks for (`app.open`,
+    the `navigate` verb) to the engine's `navigate({ url })` as written, and
+    the engine owns the scheme rule. A browser engine (`web`, `bidi`)
+    resolves every navigation (`navigate`, `browser.goto`) through one rule,
     `resolveNavigationUrl`: only `http:`, `https:`, and the exact
     `about:blank` pass; every other scheme (`view-source:file:` included) and
     a malformed URL is `POLICY_DENIED` (a relative URL on a target with no
@@ -1002,7 +1064,13 @@ trees, on both platforms, without a device.
     whose listing links to its parent; a path that cannot be resolved is
     outside. The agent names navigation URLs and a page can tell it to, so
     anything wider would let a local page read any file the user can and
-    carry it to an http(s) address. A link or a script in the local page
+    carry it to an http(s) address. `mobile()`'s `navigate` joins a path on
+    `app.linkBase` and takes http(s) and the link base's own scheme only
+    (`navigationLink` in `packages/mobile/src/links.ts`), so a screen cannot
+    have the agent dial, text, or open another app's scheme. Core's
+    `navigate` verb refuses a URL with credentials on every target, which
+    would otherwise land in the step log and the replay cache. A link or a
+    script in the local page
     can still take the browser anywhere a file page may go, which an
     http(s) page cannot, so `leftFileApp` holds the same bound over every
     sink that keeps or sends a screen on its own: an observation taken for
@@ -1015,11 +1083,11 @@ trees, on both platforms, without a device.
     show a frame of another local file that no tree lists. For the same
     reason no automatic screenshot of a file app is kept: the two
     `captureEvidence` of `agent.assert` and the failure screenshot are
-    second captures nothing places. A video the user turns on is not gated. A test's own reads are trusted and not gated. An engine opens a
-    file app only when it declares `fileApps`, and the harness tells its
-    `validateApp` with `fileApp: true`; the scheme is read once, in core
-    (`namesFile`). The web engine refuses a provider and `connect` there,
-    since the bound is checked against the runner's disk. `device.openLink` takes custom app
+    second captures nothing places. A video the user turns on is not gated. A test's own reads are trusted and not gated. Core accepts a file
+    app for any engine and calls its `validate` with `fileApp: true`, where
+    an engine that cannot read the runner's disk refuses it; the scheme is
+    read once, in core (`namesFile`). The web engine refuses a provider and `connect` there,
+    since the bound is checked against the runner's disk. `context.openLink` on mobile takes custom app
     schemes, so it refuses a list instead (`packages/mobile/src/links.ts`):
     `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:`.
     There is no origin or host allowlist; PR #290 removed them on purpose, since a
@@ -1058,8 +1126,12 @@ trees, on both platforms, without a device.
   iOS simulator and an Android emulator (KVM on x64 Linux); `docs.yml`
   checks the docs. All four run on pull requests and in the merge queue
   (`merge_group`), which is the merge gate: auto-merge enqueues, and the
-  queue merges only when every check is green on the queued tree. Each
-  of the four ends in a `<workflow> gate` job, the only checks the `Main`
+  queue merges only when every check is green on the queued tree. The
+  queue catches what breaks when a pull request's base has moved, so it
+  runs a fast subset: `spec` keeps `check`, the testbed, and `pnpm test` on
+  Node 26 only, and runs a failed `test` leg once more before it fails;
+  `mobile` runs no suite. A push to main runs every `spec` job, and the
+  mobile suites when the push reaches them. Each of the four ends in a `<workflow> gate` job, the only checks the `Main`
   ruleset requires (`spec gate`, `benchmark gate`, `mobile gate`, `docs
   gate`); it fails when any job it needs failed or was cancelled and passes
   over a skipped one, so a new job gates merges once it is in its gate's
@@ -1070,9 +1142,9 @@ trees, on both platforms, without a device.
   merge would wait forever. A suite that cannot run (the agentic ones on a
   fork's or Dependabot's pull request, which get no model key) is skipped at
   the job level, never at the step level, so it boots no device for nothing.
-  A push to main runs `spec` and the web benchmark; `mobile` only rebuilds
-  the Expo app on a cache miss, since main's caches are the ones every pull
-  request restores. A new build input or benchmark dependency goes into
+  A push to main runs `spec`, the web benchmark, and the mobile suites, which
+  also save the Expo app on a cache miss, since main's caches are the ones
+  every pull request restores. A new build input or benchmark dependency goes into
   `filters.yml` in the same change. Every workflow
   pins actions by SHA; keep new actions SHA-pinned. Jobs run on
   GitHub's standard hosted runners, which are free for a public repository.
@@ -1166,11 +1238,19 @@ trees, on both platforms, without a device.
   committed to main as `chore: release`. A `changeset publish` typed by hand
   needs `node scripts/restore-peer-ranges.ts` after it, or `pnpm check` fails
   on the pin.
-  The canary build also builds the desktop driver into both platform
-  packages (`build:desktop-native`), so it runs on a Mac with rustup. In
-  `release.yml`, a macOS `native` job builds the driver and loads both
-  builds the same way before it uploads them, and the release
-  and nightly jobs place it into the platform packages (`scripts/native/place-native.ts`)
+  The canary build also builds the desktop driver into both Mac platform
+  packages (`build:desktop-native`), so it runs on a Mac with rustup. It
+  cannot build the Windows one: copy a `desktop.win32-x64.node` built on
+  Windows (`node scripts/native/build-native.ts desktop --target
+  x86_64-pc-windows-msvc --out packages/desktop/npm/win32-x64`, after the
+  version step) into `packages/desktop/npm/win32-x64` with its `.build.json`
+  before `canary:publish`, which checks every platform package's addon
+  (`check-native.ts desktop --all`) and publishes nothing when one is
+  missing or stale. In
+  `release.yml`, a macOS `native` job builds the Mac drivers and loads both
+  builds the same way, and a `native-windows` job builds and loads the
+  Windows one, before they upload them; the release
+  and nightly jobs place them into the platform packages (`scripts/native/place-native.ts`)
   before they publish.
 - The runner publishes as the unscoped `e2e` (entry points `e2e`, `e2e/agent`,
   `e2e/engine`, `e2e/runner`, `e2e/reporters`, `e2e/oauth/chatgpt`, `e2e/oauth/copilot`, `e2e/oauth/grok`, `e2e/oauth/opencode-console`; the bin is `e2e` too); engines, reporters, and integrations publish public

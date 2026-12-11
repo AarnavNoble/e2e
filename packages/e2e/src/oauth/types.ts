@@ -55,10 +55,9 @@ export interface OAuthProvider<Credentials extends OAuthCredentials = OAuthCrede
   send?(request: Request, credentials: Credentials, upstream: FetchFunction): Promise<Response>;
   /**
    * The models the subscription serves, asked of the vendor with `fetch`,
-   * which carries the login the way `send` does. Absent when the vendor
-   * publishes no list.
+   * which carries the login the way `send` does.
    */
-  models?(fetch: FetchFunction): Promise<SubscriptionModel[]>;
+  models(fetch: FetchFunction): Promise<SubscriptionModel[]>;
   /** The variable whose API key the provider's calls and model list read in place of the stored login. */
   readonly apiKeyEnv?: string;
 }
@@ -77,6 +76,12 @@ export interface SubscriptionModel {
  * shape.
  */
 export interface CredentialStore {
+  /**
+   * Names the credentials source, so every store over it in the process
+   * shares one refresh and what it renewed; absent, the store object is its
+   * own source.
+   */
+  readonly sharedKey?: string;
   get(providerId: string): Promise<OAuthCredentials | undefined>;
   set(providerId: string, credentials: OAuthCredentials): Promise<void>;
   remove(providerId: string): Promise<void>;

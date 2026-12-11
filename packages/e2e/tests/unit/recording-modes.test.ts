@@ -20,7 +20,7 @@ describe('attemptKeep', () => {
 
 describe('attemptVideo', () => {
   it('records under the same keep rule, best-effort for a default mode and required for one somebody set', () => {
-    expect(attemptVideo({ mode: 'retain-on-failure', ...set }, 0)).toEqual({ keep: 'on-failure', policy: 'required' });
+    expect(attemptVideo({ mode: 'retain-on-failure', ...set }, 0)).toEqual({ keep: 'on-failure', policy: 'required', source: 'run' });
     expect(attemptVideo({ mode: 'off', ...set }, 0)).toBeUndefined();
     expect(attemptVideo({ mode: 'on', source: 'default' }, 0)?.policy).toBe('best-effort');
     for (const source of ['run', 'target', 'test'] as const) {

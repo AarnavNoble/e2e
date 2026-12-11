@@ -34,7 +34,7 @@ import {
 } from '../../src/run/test-filters.ts';
 import type { E2EConfig, TestFilter, TestFilterCandidate, TestFilterContext, TestFilterResult } from '../../src/run-types.ts';
 import { invalid } from '../helpers/invalid.ts';
-import { stubEngine } from '../helpers/fake-engine.ts';
+import { startWith, stubEngine } from '../helpers/fake-engine.ts';
 
 /** What `leaveWorkBehind` was told: a timeout records the work it left behind, for the CLI to exit on. */
 const leaveWorkBehind = vi.hoisted(() => vi.fn());
@@ -51,7 +51,7 @@ const CHANGES = Object.freeze({ base: 'a'.repeat(40), root: ROOT, files: Object.
 const SECRET = 'sk-live-0123456789';
 const PASSWORD = 'correct-horse-battery';
 /** An engine that saves and restores state, so a test may use a session. */
-const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', spiVersion: 1, platform: 'web', state: { capture: async () => ({ format: 'toy', version: 1, data: {} }), restore: async () => undefined } });
+const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', platform: 'web', start: startWith({ storage: { get: async () => ({ data: new Blob() }), set: async () => undefined } }) });
 
 /** One collected file of `body`'s tests. */
 async function collection(body: () => void, file = 'tests/a.e2e.ts'): Promise<Collection> {
@@ -271,12 +271,20 @@ describe('filterCandidates', () => {
       test('member page', { session: 'member' }, noop);
       test('admin page', { session: 'admin', tags: ['slow'] }, noop);
       test('guest page', noop);
+      test('two users', { session: 'member', sessions: ['reviewer', 'admin'] }, noop);
+      test('second user only', { sessions: ['reviewer'] }, noop);
     }, 'tests/pages.e2e.ts');
-    const col: Collection = { ...setups, files: [...setups.files, ...pages.files], tests: [...setups.tests, ...pages.tests] };
+    const reviews = await collection(() => {
+      test.setup('sign the reviewer in', { sessions: ['reviewer'] }, noop);
+    }, 'tests/review.setup.e2e.ts');
+    const col: Collection = { ...setups, files: [...setups.files, ...reviews.files, ...pages.files], tests: [...setups.tests, ...reviews.tests, ...pages.tests] };
     const selection = select(col, config({ targets: [{ name: 'web', engine: ENGINE }] }), { excludeTags: ['slow'] });
-    expect(filterCandidates(selection).map(({ titlePath, setupFile }) => [titlePath.at(-1), setupFile])).toEqual([
-      ['member page', 'tests/auth.setup.e2e.ts'],
-      ['guest page', undefined],
+    expect(filterCandidates(selection).map(({ titlePath, setupFile, setupFiles }) => [titlePath.at(-1), setupFile, setupFiles])).toEqual([
+      ['member page', 'tests/auth.setup.e2e.ts', ['tests/auth.setup.e2e.ts']],
+      ['guest page', undefined, undefined],
+      // Every session a test starts a context from counts, the one of `session` first, each file once.
+      ['two users', 'tests/auth.setup.e2e.ts', ['tests/auth.setup.e2e.ts', 'tests/review.setup.e2e.ts']],
+      ['second user only', undefined, ['tests/review.setup.e2e.ts']],
     ]);
   });
 });

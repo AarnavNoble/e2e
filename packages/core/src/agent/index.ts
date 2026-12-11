@@ -17,7 +17,7 @@ import { describeIssue, requireStandardSchema } from '../internal/standard-schem
 import { sleep } from '../internal/time.ts';
 import type { StepRunOptions } from '../run/steps.ts';
 import type { Agent, AgentParams, JsonValue, StandardSchemaV1, VisionMode } from '../types.ts';
-import { redactParams, validateParams } from './act-validation.ts';
+import { redactParams, requireInstruction, validateParams } from './act-validation.ts';
 import { AgentError, isAgentError, toAgentError } from './error.ts';
 import { isUnservedModelError, unservedModelError } from './model/sdk.ts';
 import { resolveBoundedBudget, resolveTimeout } from './call-options.ts';
@@ -81,7 +81,7 @@ export function createAgentFixture(runtime: AgentContext): Agent {
    * request was already degraded.
    */
   const visionHint = (): string | undefined => {
-    if (!runtime.engineCapabilities.has('artifacts')) return undefined;
+    if (runtime.engine.session.artifacts.screenshot === undefined) return undefined;
     const steps = runtime.steps.completed();
     if (steps.some((step) => step.visionDegraded !== undefined)) return undefined;
     return steps.some((step) => step.visionInput === true) ? VISION_HINT : VISION_HINT_UNPROVEN;
@@ -97,15 +97,18 @@ export function createAgentFixture(runtime: AgentContext): Agent {
   /**
    * Runs one agent method as a top-level step carrying agent metrics. A
    * judgment (`assert`, `waitFor`) is a verification step: its passing is what
-   * confirms the action traces staged before it (cache/context.ts).
+   * confirms the action traces staged before it (cache/context.ts). An
+   * instruction that is not a string or holds only whitespace rejects before
+   * the step opens, as `agent.act` does, since a judge asked nothing still answers.
    */
   const step = async <Value>(
     options: InvocationOptions,
     label: string,
     body: (invocation: Invocation) => Promise<Value>,
     stepOptions: StepRunOptions = {},
-  ): Promise<Value> =>
-    runtime.steps.run(
+  ): Promise<Value> => {
+    requireInstruction(label, options.api);
+    return runtime.steps.run(
       'agent',
       options.api,
       label,
@@ -124,6 +127,7 @@ export function createAgentFixture(runtime: AgentContext): Agent {
       // Resolved before the step opens: an unknown name fails the call, and the step names its agent.
       { ...stepOptions, agent: runtime.select(options.agent).name },
     );
+  };
 
   /**
    * One judgment call against a fresh observation. The judge is shown the
@@ -148,14 +152,12 @@ export function createAgentFixture(runtime: AgentContext): Agent {
     params: AgentParams | undefined,
     api: string,
   ): Readonly<Record<string, JsonValue>> | undefined => {
-    const { projected, templates } = validateParams(params, api);
+    const { projected, templates } = validateParams(params, api, runtime.config);
     return projected === undefined ? undefined : redactParams(projected, templates, runtime.redact, api).params;
   };
 
   const agent: Agent = {
-    // The rest parameter exists only to catch the pre-0.8 three-argument call.
-    act: (instruction, options, ...legacy: readonly unknown[]) =>
-      runActStep(runtime, instruction, options, legacy.length),
+    act: (instruction, options) => runActStep(runtime, instruction, options),
     waitFor(condition, options) {
       rejectUnknownOptions('agent.waitFor', options, WAIT_FOR_KEYS);
       const params = judgmentParams(options?.params, 'agent.waitFor');
@@ -314,12 +316,10 @@ export function createAgentFixture(runtime: AgentContext): Agent {
   /** Captures redacted judgment evidence; best-effort, never fails the step. */
   async function captureEvidence(invocation: Invocation): Promise<string | undefined> {
     // Nothing checks where a second capture is taken, and a file app's page can leave its directory in between.
-    if (isFileApp(runtime.app)) return undefined;
+    const { screenshot } = invocation.session.artifacts;
+    if (isFileApp(runtime.app) || screenshot === undefined) return undefined;
     try {
-      const relative = await invocation.session.artifacts.screenshot(
-        'assert',
-        invocation.operation(),
-      );
+      const relative = await screenshot('assert', invocation.operation());
       runtime.steps.attachArtifact(runtime.artifacts.register('screenshot', relative));
       return relative;
     } catch {

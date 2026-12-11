@@ -123,6 +123,11 @@ function hostPortOf(ports: unknown): number {
 }
 
 describe('smol()', () => {
+  it('rejects an attempt without an ID before starting a machine', async () => {
+    await expect(smol().acquire(request())).rejects.toThrow('smol attempt scope requires an attemptId');
+    expect(sdk.state.created).toHaveLength(0);
+  });
+
   it('boots one warm browser per slot, prepares it once, and branches it for every attempt', async () => {
     const prepared: string[] = [];
     const provider = smol({ cpus: 4, memoryMb: 4096, prepare: async (endpoint) => void prepared.push(endpoint) });

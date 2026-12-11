@@ -16,8 +16,8 @@ import { abortError, cancelledError, withAbort } from '../internal/time.ts';
 import { sourceLocation, type SourceLocation } from '../internal/source.ts';
 import type { PhaseTimeout } from './budget.ts';
 import type { GuestRecord } from './guest-steps.ts';
-import type { AppLogEntry, AppLogSource } from '../engine/index.ts';
-import { APP_LOG_LIMITS } from '../engine/session.ts';
+import type { AppLogEntry, AppLogSource } from '../engine/surface.ts';
+import { APP_LOG_LIMITS } from '../engine/session-routes.ts';
 import type { AppEvent } from '../engine/surface.ts';
 import { compareScreens, type ScreenText, type StepScreen } from './step-screens.ts';
 import { insidePollRead, pollReadSignal } from '../expect/poll-scope.ts';
@@ -1100,10 +1100,24 @@ export class StepRecorder {
    * step (a fixture call that clicked a link, say) still owns what it produced.
    */
   attachArtifact(artifactId: string): void {
+    this.captureAttachment().attach(artifactId);
+  }
+
+  /**
+   * Captures the step that owns an artifact right now, so an asynchronous
+   * write (such as a streamed download) still attaches to the step that
+   * triggered it after that step returns.
+   */
+  captureAttachment(): { readonly stepId: string | undefined; readonly attach: (artifactId: string) => void } {
     // Cleanup outside a scope may attach to the last step. Work inherited
     // from a closed scope must never attach to a newer step.
     const target = this.scope.getStore() === undefined ? this.lastOwn() : this.current();
-    if (target !== undefined) target.artifacts.push(artifactId);
+    return {
+      stepId: target?.id,
+      attach: (artifactId: string): void => {
+        if (target !== undefined) target.artifacts.push(artifactId);
+      },
+    };
   }
 
   /** Records one child event of the running step. */
@@ -1249,17 +1263,24 @@ export class StepRecorder {
    * Files a step another session runs (`run/guest-steps.ts`) and tells
    * reporters it started. The step takes the next index, so the report tells
    * both sessions' steps in the order they began. It is the other session's
-   * in every other way: never the running step here, so it is not held and
-   * it verifies nothing.
+   * in every other way: never the running step here, so it is not held, and
+   * it verifies nothing unless the session says it did (`GuestRecord.verified`).
    */
   guest(step: Pick<StepRecord, 'kind' | 'api' | 'label' | 'actor'> & { readonly source: SourceLocation | undefined }): GuestRecord {
     const group = this.enclosingGroup();
+    // The test's own call the session's step began inside, such as an `agent.act` whose `onAction` drives the session.
+    const enclosing = this.current();
     const record = this.file({ ...step, label: this.redactText(step.label), parent: group?.record.index });
     let ended = (): void => undefined;
     this.runsInside(group, new Promise<void>((resolve) => { ended = resolve; }));
     this.publishStart(record);
     return {
       id: record.id,
+      index: record.index,
+      verified: () => {
+        // As a check nested in one of the test's own calls: it confirms what came before that call, never the call.
+        this.lastVerified = Math.max(this.lastVerified, enclosing !== undefined && enclosing.kind !== 'step' ? enclosing.index : record.index);
+      },
       attachArtifact: (artifactId) => {
         record.artifacts.push(artifactId);
       },

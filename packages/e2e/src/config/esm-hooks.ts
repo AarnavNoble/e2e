@@ -117,10 +117,6 @@ const freshness = freshnessSlot.get(globalThis) ?? {
 };
 freshnessSlot.set(globalThis, freshness);
 const { atWork, keys, graphs } = freshness;
-/** Where `collectModule` (`collect/registry.ts`, 0.18.0+) holds the collector running now. */
-const activeCollectorSlot = realmSlot<object>('e2e.activeCollector.v1');
-/** The fresh-load key of an older copy's active collection, dropped when its collector ends. */
-const legacyCollectorLoads = new WeakMap<object, string>();
 
 /** A sequence shared by every copy using the process loader. */
 export function nextFreshLoadSequence(): number {
@@ -155,22 +151,11 @@ function inFreshLoad(parentURL: string | undefined, resolution: Resolution, key:
   if (known === undefined) importers.set(childFile, (known = new Set()));
   known.add(parentFile);
   if (registrars.has(childFile)) addRegistrar(parentFile);
-  const load = key ?? legacyLoad();
-  if (load === undefined) return resolution;
-  if (!firstLoads.has(childFile)) firstLoads.set(childFile, load);
+  if (key === undefined) return resolution;
+  if (!firstLoads.has(childFile)) firstLoads.set(childFile, key);
   // An existing query parameter is user data. Preserve it in the resolved URL.
-  if (!registrars.has(childFile) || firstLoads.get(childFile) === load || child.searchParams.has(FRESH_PARAM)) return resolution;
-  return { ...resolution, url: appendQuery(child, FRESH_PARAM, load) };
-}
-
-/**
- * The load an older copy of e2e is collecting tests for now. That copy keeps
- * `atWork` in storage of its own, which this loader cannot read, and holds
- * one active collector on `globalThis` until `collectModule` ends.
- */
-function legacyLoad(): string | undefined {
-  const collector = activeCollectorSlot.get(globalThis);
-  return collector === undefined ? undefined : legacyCollectorLoads.get(collector);
+  if (!registrars.has(childFile) || firstLoads.get(childFile) === key || child.searchParams.has(FRESH_PARAM)) return resolution;
+  return { ...resolution, url: appendQuery(child, FRESH_PARAM, key) };
 }
 
 /** Adds a loader query parameter without re-encoding any user query or fragment. */
@@ -356,68 +341,6 @@ function resolveExport(request: string, context: ResolveHookContext, nextResolve
   return file === undefined ? resolution : nextResolve(requires(context) ? fileURLToPath(file) : file, context);
 }
 
-/** Whether each importer path is an older copy's config loader: `isConfigLoader` reads a package.json once per path. */
-const legacyConfigParents = new Map<string, boolean>();
-
-/**
- * Whether `parentURL` is the module an older copy of e2e imports every fresh
- * entry from: `config/load` of a package named `e2e`, built or run from
- * source, even when another resolver added a query or fragment to `parentURL`.
- */
-function isConfigLoader(parentURL: string | undefined): boolean {
-  if (parentURL?.startsWith('file:') !== true) return false;
-  let importerPath: string;
-  try {
-    importerPath = fileURLToPath(parentURL);
-  } catch {
-    return false;
-  }
-  if (!/[\\/](?:dist[\\/]config[\\/]load\.js|src[\\/]config[\\/]load\.ts)$/.test(importerPath)) return false;
-  const known = legacyConfigParents.get(importerPath);
-  if (known !== undefined) return known;
-  let isE2E = false;
-  try {
-    const manifestPath = path.resolve(importerPath, '../../../package.json');
-    const manifest: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    isE2E = typeof manifest === 'object' && manifest !== null && 'name' in manifest && manifest.name === 'e2e';
-  } catch {
-    // An unidentifiable importer cannot start a legacy load.
-  }
-  legacyConfigParents.set(importerPath, isE2E);
-  return isE2E;
-}
-
-/** The query an older copy of e2e writes on a fresh entry: the load's key, then its graph when it starts one, and nothing else. */
-const LEGACY_ENTRY_QUERY = new RegExp(`^\\?${FRESH_PARAM}=[^&#]+(?:&${GRAPH_PARAM}=[^&#]*)?$`);
-
-/**
- * Takes the entry of a load an older copy of e2e starts for one of the
- * loader's own. That copy (0.18.0 or later, released before this loader)
- * writes the load's key and graph into the entry's query itself and imports
- * the entry from its own `config/load` module: a config, a test file, a
- * named graph of a watch run or an MCP session. Its parameters become the
- * loader's only there, and only when the written query holds nothing else:
- * the same text from another importer, or with a parameter written beside
- * it, stays the user's.
- */
-function legacyEntry(specifier: string, parentURL: string | undefined): void {
-  if (!specifier.startsWith('file:')) return;
-  const hashAt = specifier.indexOf('#');
-  const end = hashAt === -1 ? specifier.length : hashAt;
-  const queryAt = specifier.indexOf('?');
-  if (queryAt === -1 || queryAt > end) return;
-  const query = specifier.slice(queryAt, end);
-  if (!LEGACY_ENTRY_QUERY.test(query) || !isConfigLoader(parentURL)) return;
-  const parameters = new URLSearchParams(query);
-  const key = parameters.get(FRESH_PARAM);
-  if (key === null) return;
-  keys.add(key);
-  const graph = parameters.get(GRAPH_PARAM);
-  if (graph !== null) graphs.add(graph);
-  const collector = activeCollectorSlot.get(globalThis);
-  if (collector !== undefined) legacyCollectorLoads.set(collector, key);
-}
-
 /** What the loader wrote into a module's URL. */
 interface Written {
   /** The key of the fresh load the module is evaluated for. */
@@ -495,7 +418,6 @@ export const resolve: ResolveHookSync = (specifier, context, nextResolve) => {
   );
   // CommonJS caches modules by file, with no query to make one fresh.
   if (requires(context)) return resolution;
-  if (resolution.url.startsWith('file:')) legacyEntry(specifier, context.parentURL);
   return inFreshLoad(context.parentURL, inGraph(how, graph, resolution), parent?.key ?? atWork.getStore());
 };
 

@@ -7,17 +7,20 @@
  */
 
 import type { ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
+import type { TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import { launchesPinnedApp } from '@e2e-dev/core/lib/config/targets';
 import { printableUrl } from '@e2e-dev/core/lib/internal/urls';
 import type { CommandConfig } from '@e2e-dev/core/lib/types';
 
 /**
  * Returns the `App:`, `Services:`, and `Process:` lines for a session on
- * `target`. `ranTest` is true when the session ran a test first and that
+ * `target`, over the handle `session` opened. `ranTest` is true when the session ran a test first and that
  * test launched the pinned app. `services` lists the config's services the
- * session holds.
+ * session holds. `opened` holds what the engine logged while the session
+ * opened the pinned app, which then says how it opened in place of
+ * "launched fresh": an engine that attached to a copy the user runs says so.
  */
-export function appLines(target: ResolvedTarget, ranTest: boolean, services: readonly string[]): string[] {
+export function appLines(target: ResolvedTarget, session: Pick<TargetSession, 'app' | 'verbs'>, ranTest: boolean, services: readonly string[], opened: readonly string[] = []): string[] {
   const { app } = target;
   const lines: string[] = [];
 
@@ -25,10 +28,10 @@ export function appLines(target: ResolvedTarget, ranTest: boolean, services: rea
     const assigned = app.portRequest?.port;
 
     lines.push(`App: ${app.base.href}${assigned === undefined ? '' : ` (port ${assigned}, assigned for the declared port 0)`}.`);
-  } else if (launchesPinnedApp(target)) {
-    const pinned = app.bundleId ?? app.appPath;
+  } else if (launchesPinnedApp(target, session)) {
+    const pinned = app.appIdentity ?? `the app engine ${target.engine.name} launches`;
 
-    lines.push(ranTest ? `App: ${pinned}.` : `App: ${pinned}, launched fresh.`);
+    lines.push(ranTest ? `App: ${pinned}.` : `App: ${pinned}${howOpened(opened)}`);
   }
 
   if (services.length > 0) {
@@ -44,6 +47,17 @@ export function appLines(target: ResolvedTarget, ranTest: boolean, services: rea
   }
 
   return lines;
+}
+
+/** How the pinned app opened: the engine's own lines, each a sentence, or "launched fresh" when it logged none. */
+function howOpened(opened: readonly string[]): string {
+  if (opened.length === 0) return ', launched fresh.';
+  return `; ${opened.map(sentence).join(' ')}`;
+}
+
+/** A line that ends a sentence, with a period added when it ends without one. */
+function sentence(line: string): string {
+  return /[.!?]$/.test(line) ? line : `${line}.`;
 }
 
 /** One app command as the session ran it: its executable, where it answers, and what it was given. */

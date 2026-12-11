@@ -7,7 +7,7 @@
  * `VideoSegment` the same way.
  */
 
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, openAsBlob, statSync } from 'node:fs';
 import path from 'node:path';
 import { EngineError } from './contract.ts';
 import type { VideoSegment } from './index.ts';
@@ -50,8 +50,12 @@ export interface ProviderRecording {
 
 /** Where the attempt's recording lands and who made it, for `stopProviderRecording`. */
 export interface ProviderRecordingTarget {
-  /** Absolute attempt artifact directory; a file recording goes into its `video` directory. */
-  readonly artifactsDir: string;
+  /**
+   * Absolute directory, the engine's own, that the provider's recording is
+   * saved into. Core streams the file from there into the attempt's folder;
+   * the engine keeps it until the handle is disposed.
+   */
+  readonly dir: string;
   /** The provider as error messages name it: `browser provider "kernel"`. */
   readonly provider: string;
   /** The lease the recording covers, named in error messages. */
@@ -73,7 +77,7 @@ export function isProviderRecording(value: unknown): value is ProviderRecording 
 
 /**
  * Ends a provider's recording and returns it as the attempt's segment: a file
- * in the attempt's `video` directory, or a link. What the provider handed back
+ * in `target.dir`, as a `Blob` read from disk, or a link. What the provider handed back
  * is checked, since the engine trusts nothing it did not write: a file must be
  * a plain name that exists in the directory, a link an `http(s)` URL with a
  * media type. The URL is kept in its parsed form and the start time as an
@@ -81,7 +85,7 @@ export function isProviderRecording(value: unknown): value is ProviderRecording 
  * the provider and the lease.
  */
 export async function stopProviderRecording(recording: ProviderRecording, target: ProviderRecordingTarget): Promise<VideoSegment> {
-  const dir = path.join(target.artifactsDir, 'video');
+  const { dir } = target;
   const what = `${target.provider} recording lease ${target.leaseId}`;
   try {
     mkdirSync(dir, { recursive: true });
@@ -95,7 +99,10 @@ export async function stopProviderRecording(recording: ProviderRecording, target
     throw new EngineError('ENGINE_FAILURE', `${what} could not finish: ${cause instanceof Error ? cause.message : String(cause)}`, { retryable: false, cause });
   }
   const startedAt = new Date(recording.startedAt).toISOString();
-  if (isWrittenFile(result, dir)) return { path: path.posix.join('video', result.file), startedAt };
+  if (isWrittenFile(result, dir)) {
+    const type = path.extname(result.file).toLowerCase() === '.mp4' ? 'video/mp4' : 'video/webm';
+    return { data: await openAsBlob(path.join(dir, result.file), { type }), startedAt };
+  }
   if (isLink(result)) return { url: hostedVideoUrl(result.url)!, mediaType: result.mediaType.trim(), startedAt };
   throw new EngineError('ENGINE_FAILURE', `${what} finished without naming a file it wrote into ${dir} or an http(s) URL with a media type`, { retryable: false });
 }

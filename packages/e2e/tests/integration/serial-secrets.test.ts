@@ -23,18 +23,27 @@ describe('serial session secrecy', () => {
     let pixelCaptures = 0;
     const engine = defineEngine({
       platform: 'custom',
-      name: 'fake', version: '1', spiVersion: 1,
-      startAttempt: async () => { echo = ''; launches += 1; },
-      observe: async (_operation, options) => {
-        if (options?.pixels) pixelCaptures += 1;
-        return snapshot(
-          [{ ref: { id: 'echo', revision: '' }, role: 'status', text: echo }],
-          options?.pixels ? { pixels: { data: new Uint8Array([1]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1 }, maskedRegionCount: 0 } : {},
-        );
-      },
-      locate: async () => [{ ref: { id: 'field', revision: '' }, role: 'textbox' }],
-      actions: LOCATOR_ACTION_KINDS,
-      perform: async (_ref, action) => { if (action.kind === 'fill') echo = action.value; },
+      name: 'fake', version: '1',
+      start: async () => ({
+        open: async () => {
+          echo = '';
+          launches += 1;
+          return {
+            observe: async (options) => {
+              if (options?.pixels) pixelCaptures += 1;
+              return snapshot(
+                [{ ref: { id: 'echo', revision: '' }, role: 'status', text: echo }],
+                options?.pixels ? { pixels: { data: new Uint8Array([1]), mediaType: 'image/png' as const, width: 1, height: 1, scale: 1 }, maskedRegionCount: 0 } : {},
+              );
+            },
+            locate: async () => [{ ref: { id: 'field', revision: '' }, role: 'textbox' }],
+            actions: { kinds: LOCATOR_ACTION_KINDS },
+            perform: async (_ref, action) => { if (action.kind === 'fill') echo = action.value; },
+            dispose: async () => undefined,
+          };
+        },
+        dispose: async () => undefined,
+      }),
     });
     const project = createProject({ 'tests/serial.e2e.ts': suite });
     try {

@@ -87,9 +87,12 @@ them.
 
 ### `## What`
 
-1. The public surface as code. New API: a fenced block with the call or
-   config a user now writes, cut to the lines that are new, with `/* ... */`
-   for the rest. Changed API: a `diff` block of the signature or type.
+1. **Public API as user examples.** Show how a user writes, calls, or
+   configures the new or changed API, never internal types, signatures, or
+   implementation details. New API: a fenced block with the call or config
+   a user now writes, cut to the new lines with `/* ... */` for the rest.
+   Changed API: a short before-and-after example (`// Before` / `// After`
+   or a `diff` of user code) showing how user code changes.
 2. **Changes for existing users**: what behaves differently for someone who
    upgrades and changes nothing. The three that matter most, one line each,
    before and after in the same line. None: "Nothing changes for existing
@@ -108,9 +111,11 @@ moved.
 The decisions you made, so the reviewer does not have to rediscover them or
 ask. Each is one line: `**Chose X, not Y.** The reason, or what it costs.`
 Only real alternatives you considered. Something a reader would expect and
-will not find gets a last line: `Not in this PR: ...`.
+will not find goes in a `<details><summary>Not in this PR</summary>` fold
+so scope boundaries stay clear without eating the 180-word budget.
 
-Drop the section when there was only one way to do it.
+Drop the section when there was only one way to do it and nothing needs to
+be explicitly fenced out.
 
 ### `## How it works`
 
@@ -167,7 +172,7 @@ Required on every PR.
 | The PR | Evidence | How |
 | --- | --- | --- |
 | Fixes a bug | `\| main \| this PR \|` table, visible | Same command in both checkouts ([verify, Evidence](../verify/SKILL.md#evidence)) |
-| Claims a speedup, or touches the runner, the agent loop, or an engine | One bullet with the verdict. The printed output whole in the fold, never retyped | `pnpm bench:ab` (`AGENTS.md`, "Measuring a change against main") |
+| Claims a speedup, or changes the runner, the agent loop, or an engine | One bullet with the verdict. The printed output whole in the fold, never retyped | `pnpm bench:ab` (`AGENTS.md`, "Measuring a change against main") |
 | Changes what the terminal shows | A recording, `main` beside `this PR` when existing output changed | `pnpm record:terminal` ([verify, Evidence](../verify/SKILL.md#evidence)) |
 | Changes what an engine, locator, or agent does on screen | The run's video | `e2e run --video` |
 | Changes a docs page | A screenshot of the rendered page, before and after | The docs site |
@@ -245,7 +250,11 @@ e2e run --watch --debounce 200
   a half-printed summary.
 - **On by default at 50 ms.** Format-on-save hits everyone.
 
-Not in this PR: a debounce per project.
+<details><summary>Not in this PR</summary>
+
+- A debounce per project.
+
+</details>
 
 ## How it works
 

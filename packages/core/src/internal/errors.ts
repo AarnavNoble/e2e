@@ -1,6 +1,7 @@
 /** Runner-owned error taxonomy and exit-code mapping. */
 
 import { stripVTControlCharacters } from 'node:util';
+import { ConfigurationError, E2E_ERROR_MARKER, E2EError, type E2EErrorOptions, type ErrorCategory, type ErrorDetails } from './error-classes.ts';
 import { realmSlot } from './realm-slot.ts';
 import { sourceLocation, type SourceLocation } from './source.ts';
 import {
@@ -9,6 +10,8 @@ import {
   RETRYABLE_ENGINE_ERROR_CODES,
   type EngineErrorCode,
 } from '../engine/contract.ts';
+
+export { ConfigurationError, E2EError, type E2EErrorOptions, type ErrorCategory, type ErrorDetails } from './error-classes.ts';
 
 /** Message of an arbitrary thrown value, for diagnostics that must not throw. */
 export function errorMessage(cause: unknown): string {
@@ -27,6 +30,11 @@ const redactorSlot = realmSlot<(text: string) => string>('e2e.error-redactor.v1'
 export function setErrorRedactor(redact: ((text: string) => string) | undefined): void {
   if (redact === undefined) redactorSlot.delete(globalThis);
   else redactorSlot.set(globalThis, redact);
+}
+
+/** The process-wide redactor, or text unchanged when none is installed: for diagnostics built with no session at hand. */
+export function redactDiagnostic(text: string): string {
+  return redactorSlot.get(globalThis)?.(text) ?? text;
 }
 
 /** Installs `redact` as that redactor unless one is installed already. */
@@ -140,13 +148,6 @@ function describeCause(cause: unknown): string {
   return String(cause);
 }
 
-export type ErrorCategory =
-  | 'test'
-  | 'configuration'
-  | 'infrastructure'
-  | 'internal'
-  | 'interrupted';
-
 export type ErrorPhase =
   | 'config'
   | 'collection'
@@ -159,23 +160,6 @@ export type ErrorPhase =
   | 'afterAll'
   | 'cleanup'
   | 'report';
-
-/**
- * Structured facts of one failure, beside its prose message. An assertion
- * carries what it expected and observed and how many nodes matched; a
- * locator failure carries the locator as written, what it asked for, and
- * how long it waited. Text fields are bounded when serialized.
- */
-export interface ErrorDetails {
-  readonly locator?: string;
-  readonly expected?: string;
-  readonly observed?: string;
-  readonly matches?: number;
-  readonly role?: string;
-  readonly name?: string;
-  readonly testId?: string;
-  readonly waitedMs?: number;
-}
 
 /** Where a suite hook ran, in the terms its tests' results use. */
 export interface HookScope {
@@ -200,9 +184,6 @@ export interface SerializedError {
   source?: SourceLocation;
   stack?: string;
 }
-
-/** Marks classified errors so instances survive isolated module realms. */
-const E2E_ERROR_MARKER = Symbol.for('e2e.error.v1');
 
 /**
  * Normalizes an engine failure, including one thrown by another copy of the
@@ -231,32 +212,6 @@ export function asEngineError(
 
 function isEngineErrorCode(value: unknown): value is EngineErrorCode {
   return typeof value === 'string' && (ENGINE_ERROR_CODES as readonly string[]).includes(value);
-}
-
-/** Base class for every runner-classified error. */
-/** Options every runner error accepts. */
-export interface E2EErrorOptions {
-  retryable?: boolean;
-  cause?: unknown;
-  /** Structured facts of the failure; see `ErrorDetails`. */
-  details?: ErrorDetails;
-}
-
-export class E2EError extends Error {
-  readonly category: ErrorCategory;
-  readonly code: string;
-  readonly retryable: boolean;
-  readonly details: ErrorDetails | undefined;
-  readonly [E2E_ERROR_MARKER] = true;
-
-  constructor(category: ErrorCategory, code: string, message: string, options: E2EErrorOptions = {}) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
-    this.name = 'E2EError';
-    this.category = category;
-    this.code = code;
-    this.retryable = options.retryable ?? false;
-    this.details = options.details;
-  }
 }
 
 /** Every error category, for checking one read off the wire. */
@@ -289,13 +244,6 @@ export function isE2EError(value: unknown): value is Error & {
     'code' in value &&
     typeof value.code === 'string'
   );
-}
-
-export class ConfigurationError extends E2EError {
-  constructor(code: string, message: string, options: Omit<E2EErrorOptions, 'retryable'> = {}) {
-    super('configuration', code, message, options);
-    this.name = 'ConfigurationError';
-  }
 }
 
 export class CollectionError extends ConfigurationError {
@@ -421,6 +369,11 @@ export function classifyError(value: unknown): E2EError {
   return new TestError('ERROR', String(value));
 }
 
+/** Every error a rejection carries: each one of an `AggregateError`, as closing a host or a session throws, else the one. */
+export function classifyErrors(value: unknown): E2EError[] {
+  return value instanceof AggregateError ? value.errors.map(classifyError) : [classifyError(value)];
+}
+
 const MAX_MESSAGE_BYTES = 8192;
 
 /** Serializes an error into the bounded report-1 error shape. */
@@ -535,8 +488,8 @@ const RECORDED_CONTROL_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-
 
 /**
  * `sanitizeText` that keeps `\r\n` line breaks, for text the run records:
- * serialized errors and skip reasons, which reach report files, reporter
- * events, and `openHost` callers. A lone `\r` still becomes U+FFFD, since on
+ * serialized errors and skip reasons, which reach report files and reporter
+ * events. A lone `\r` still becomes U+FFFD, since on
  * a terminal it rewinds the line and the text after it overwrites the text
  * before.
  */

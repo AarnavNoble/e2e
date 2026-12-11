@@ -8,11 +8,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { OperationContext, TargetSession, VideoSegment } from '@e2e-dev/core/lib/engine/surface';
+import type { EngineCall, SessionVideoSegment, TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import { sessionRecordings } from '@e2e-dev/core/lib/run/recordings';
 import type { ArtifactSink } from '@e2e-dev/core/lib/run/fixtures';
 
-const operation: OperationContext = { signal: new AbortController().signal, timeoutMs: 1_000, runId: 'run', attemptId: 'attempt', origin: 'test' };
+const operation: EngineCall = { signal: new AbortController().signal, timeoutMs: 1_000, origin: 'test' };
 
 describe('app recordings', () => {
   let dir: string;
@@ -33,7 +33,7 @@ describe('app recordings', () => {
                 calls.push('start');
                 if (failStart) throw new Error('device refused to record');
               },
-              stopVideo: async (): Promise<readonly VideoSegment[]> => {
+              stopVideo: async (): Promise<readonly SessionVideoSegment[]> => {
                 calls.push('stop');
                 return written.map((relative) => {
                   if (relative.startsWith('https://')) return { url: relative, mediaType: 'video/mp4', startedAt: '2026-10-27T10:00:00.000Z' };
@@ -101,6 +101,17 @@ describe('app recordings', () => {
     const { videos, ids } = await recordings.stopSpan(operation, sink());
     expect(videos).toEqual([{ url: 'https://videos.example.com/lease/1.mp4', mediaType: 'video/mp4', startedAt: '2026-10-27T10:00:00.000Z' }]);
     expect(ids).toEqual(['link-1']);
+    expect(registered).toEqual([]);
+  });
+
+  it('refuses a span with a file outside the attempt directory before moving any of its files', async () => {
+    // Climbs out of the attempt directory and back in: the file is inside, the path is not.
+    written = ['video/video.webm', `../${path.basename(dir)}/video/video-part2.webm`];
+    const recordings = sessionRecordings(session(), 'web');
+    await recordings.startSpan('escape', operation);
+    await expect(recordings.stopSpan(operation, sink())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    expect(existsSync(path.join(dir, 'video', 'video.webm'))).toBe(true);
+    expect(existsSync(path.join(dir, 'recordings'))).toBe(false);
     expect(registered).toEqual([]);
   });
 

@@ -40,7 +40,6 @@ import type { OperationQueue } from './operation-queue.ts';
 import { instrumentPhase, recordPolicyEvent, retryingObserve } from './phases.ts';
 import { HELD_STILL_MS, type SettleMode } from './settle-policy.ts';
 import type { StepAccounting } from './step-accounting.ts';
-import { toolOutputTexts } from './tool-output.ts';
 
 /**
  * Observations kept for resolving an id the newest one no longer carries.
@@ -57,13 +56,6 @@ const MAX_RECENT_OBSERVATIONS = 8;
  */
 const MAX_SHOWN_TEXTS = 4_096;
 
-
-/**
- * Strings the tools of a step returned, kept apart from the screens' so
- * neither pushes the other out. Past this many the step's tool evidence is
- * incomplete, and every typed value that is not literal counts as derived.
- */
-const MAX_TOOL_OUTPUT_TEXTS = 1_024;
 
 /** A target resolved to a node of the observation it was found in. */
 export interface Resolved {
@@ -85,7 +77,7 @@ export interface ObservationFeedOptions {
   readonly maxObservationBytes: number;
   /** The agent's per-request input token ceiling. */
   readonly maxInputTokens: number;
-  /** Bytes of the step's instruction, which opens the history every turn resends. */
+  /** Bytes of the step's instruction and params, which open the history every turn resends. */
   readonly instructionBytes: number;
 }
 
@@ -96,10 +88,6 @@ export class ObservationFeed {
   private semanticHistory = true;
   /** What the step's screens have shown, one string per node, oldest first; see MAX_SHOWN_TEXTS. */
   private readonly shown = new Set<string>();
-  /** What the step's tools returned; see MAX_TOOL_OUTPUT_TEXTS. */
-  private readonly toolTexts = new Set<string>();
-  /** True once `toolTexts` is known to miss part of what a tool returned. */
-  private toolTextsCut = false;
   /** The newest observations of the step, oldest first; see MAX_RECENT_OBSERVATIONS. */
   private readonly recent: SemanticAgentObservation[] = [];
   /**
@@ -145,9 +133,9 @@ export class ObservationFeed {
     return this.shown;
   }
 
-  /** What a typed value is judged against (`derived.ts`): the step's screens, its tools' results, and whether pixels were shown. */
-  evidence(): Pick<StepEvidence, 'shown' | 'pixels' | 'toolOutput' | 'toolOutputTruncated'> {
-    return { shown: this.shown, pixels: this.pixelsSent, toolOutput: this.toolTexts, toolOutputTruncated: this.toolTextsCut };
+  /** What a typed value is judged against (`derived.ts`): the step's screens, and whether pixels were shown. */
+  evidence(): Pick<StepEvidence, 'shown' | 'pixels'> {
+    return { shown: this.shown, pixels: this.pixelsSent };
   }
 
   /** True once a screenshot went to the model in this step; text drawn in it is not in `shownText`. */
@@ -472,25 +460,6 @@ export class ObservationFeed {
     }
   }
 
-  /**
-   * Remembers what a tool returned to the model, or the message it failed
-   * with: a value read off a tool result is this run's data as much as one
-   * read off a node, so typing it must not replay.
-   */
-  noteToolOutput(output: unknown): void {
-    const { texts, truncated } = toolOutputTexts(output, MAX_TOOL_OUTPUT_TEXTS);
-    if (truncated) this.toolTextsCut = true;
-    // A result can be noted twice (by `budgets.runTool` and by the loop), so only a text not yet kept counts against the cap.
-    for (const text of texts) {
-      if (this.toolTexts.has(text)) continue;
-      if (this.toolTexts.size >= MAX_TOOL_OUTPUT_TEXTS) {
-        this.toolTextsCut = true;
-        break;
-      }
-      this.toolTexts.add(text);
-    }
-  }
-
   /** One raw observation capture: retried at the engine, then redacted and bounded. */
   private async capture(pixels: boolean): Promise<AgentObservation> {
     this.opening = undefined;
@@ -519,7 +488,7 @@ export class ObservationFeed {
    * Bytes one act observation may contribute to a model turn, clamped like a
    * judgment's. The loop's history grows past what any one observation costs,
    * so the fixed part counted here is what every turn resends: the project
-   * context, the prior-step ledger, and the step's instruction.
+   * context, the prior-step ledger, and the step's instruction and params.
    */
   private byteBudget(pixels: boolean): number {
     const metrics = this.accounting.metrics;

@@ -13,20 +13,21 @@ import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import type { ToolSet } from 'ai';
 import { z } from 'zod';
-import type { OperationContext, VideoSegment } from '@e2e-dev/core/lib/engine/surface';
+import type { EngineCall, SessionVideoSegment } from '@e2e-dev/core/lib/engine/surface';
+import { artifactFile } from '@e2e-dev/core/lib/run/artifacts';
 
 export interface SessionRecorderOptions {
   /** Checks whether this session may use the engine's recorder. */
   readonly beforeStart?: () => void;
   /** The engine's video hooks. */
-  readonly startVideo: (operation: OperationContext) => Promise<void>;
-  readonly stopVideo: (operation: OperationContext) => Promise<readonly VideoSegment[]>;
+  readonly startVideo: (operation: EngineCall) => Promise<void>;
+  readonly stopVideo: (operation: EngineCall) => Promise<readonly SessionVideoSegment[]>;
   /** The attempt's artifact directory, where the engine writes each segment. */
   readonly attemptDir: string;
   /** Where finished recordings land. */
   readonly outDir: string;
   /** An operation context for one engine call, bounded by `timeoutMs`. */
-  readonly operation: (timeoutMs: number) => OperationContext;
+  readonly operation: (timeoutMs: number) => EngineCall;
   /** How long starting or stopping a recording may take. */
   readonly timeoutMs: number;
 }
@@ -46,7 +47,7 @@ interface ActiveRecording {
   readonly name: string | undefined;
   readonly startedAt: Date;
   /** Set once the engine stopped it: what it wrote, still to be moved. */
-  stopped?: { readonly segments: readonly VideoSegment[]; readonly at: number };
+  stopped?: { readonly segments: readonly SessionVideoSegment[]; readonly at: number };
 }
 
 /**
@@ -96,7 +97,9 @@ export class SessionRecorder {
    * directory; `undefined` when nothing records. A stop or a move that fails
    * leaves the recording in place, so stop_recording or close_session can
    * try again: the engine is asked to stop only once, and a file already
-   * moved stays where it went.
+   * moved stays where it went. A file the engine reported outside the
+   * attempt directory ends the recording instead, since a retry would be
+   * refused the same way.
    */
   stop(): Promise<FinishedRecording | undefined> {
     return this.serial(async () => {
@@ -108,6 +111,14 @@ export class SessionRecorder {
         active.stopped = { segments: await this.options.stopVideo(this.options.operation(this.options.timeoutMs)), at };
       }
       const { segments, at } = active.stopped;
+      // Every file is checked before the first one moves, so a refused path leaves none half-moved. A
+      // refusal does not change on a retry, so it ends the recording and the next one can start.
+      try {
+        for (const segment of segments) if ('path' in segment) artifactFile(this.options.attemptDir, segment.path);
+      } catch (refused) {
+        this.active = undefined;
+        throw refused;
+      }
       const files = segments.map((segment, position) => this.keep(active, segment, position));
       this.active = undefined;
       const startedAt = segments[0]?.startedAt ?? active.startedAt.toISOString();
@@ -147,13 +158,13 @@ export class SessionRecorder {
    * an earlier try did, and returns where it landed; a provider's link stays
    * where the provider keeps it.
    */
-  private keep(recording: ActiveRecording, segment: VideoSegment, position: number): string {
+  private keep(recording: ActiveRecording, segment: SessionVideoSegment, position: number): string {
     if (!('path' in segment)) return segment.url;
     const stem = [String(recording.index), recording.name, position === 0 ? undefined : `part${String(position + 1)}`]
       .filter((part) => part !== undefined)
       .join('-');
     const destination = path.join(this.options.outDir, `${stem}${path.extname(segment.path)}`);
-    const source = path.join(this.options.attemptDir, segment.path);
+    const source = artifactFile(this.options.attemptDir, segment.path);
     if (!existsSync(source) && existsSync(destination)) return destination;
     mkdirSync(this.options.outDir, { recursive: true });
     renameSync(source, destination);

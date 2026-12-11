@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { generateText, tool } from 'ai';
 import { z } from 'zod';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -32,6 +34,17 @@ async function browserReturns(authorizeUrl: string, query: Record<string, string
   const redirect = new URL(url.searchParams.get('redirect_uri')!);
   for (const [key, value] of Object.entries(query)) redirect.searchParams.set(key, value === '$state' ? url.searchParams.get('state')! : value);
   return fetch(redirect);
+}
+
+/** Sends `GET <target>` as written and resolves with the raw reply. */
+function rawGet(port: number, target: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => socket.end(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`));
+    let reply = '';
+    socket.on('data', (chunk) => (reply += String(chunk)));
+    socket.on('end', () => resolve(reply));
+    socket.on('error', reject);
+  });
 }
 
 describe('Codex login', () => {
@@ -123,6 +136,35 @@ describe('Codex login', () => {
     await browser;
     expect(statuses).toEqual([400, 400, 400]);
     expect(issuer.requests).toHaveLength(0);
+  });
+
+  it('answers a request target the URL parser refuses with 400 and keeps waiting for the browser', async () => {
+    const issuer = await serve((_request, response) => json(response, 200, tokenReply));
+    const port = await freePort();
+    const provider = createCodexProvider({ issuer: issuer.url, callbackPort: port });
+    const replies: string[] = [];
+    const credentials = await provider.login({
+      onAuth(info) {
+        void (async () => {
+          // fetch normalizes the target, so these go out over a raw socket.
+          for (const target of ['//', '//[', '//%zz']) replies.push(await rawGet(port, target));
+          await browserReturns(info.url, { code: 'the-code', state: '$state' });
+        })();
+      },
+      onPrompt: async () => '',
+    });
+    expect(replies.map((reply) => reply.split('\r\n')[0])).toEqual(['HTTP/1.1 400 Bad Request', 'HTTP/1.1 400 Bad Request', 'HTTP/1.1 400 Bad Request']);
+    expect(credentials.access).toBe(accessToken);
+  });
+
+  it('closes the callback server when the terminal fails to show the sign-in link', async () => {
+    const issuer = await serve((_request, response) => json(response, 200, tokenReply));
+    const port = await freePort();
+    const provider = createCodexProvider({ issuer: issuer.url, callbackPort: port });
+    await expect(provider.login({ onAuth: () => { throw new Error('no terminal'); }, onPrompt: async () => '' })).rejects.toThrow('no terminal');
+    const reuse = createServer();
+    await new Promise<void>((resolve, reject) => reuse.once('error', reject).listen(port, '127.0.0.1', resolve));
+    await new Promise((resolve) => reuse.close(resolve));
   });
 
   it('asks for the pasted code when the callback port is taken or the browser never returns', async () => {
@@ -353,7 +395,7 @@ describe('Codex requests', () => {
     });
     const store = new MemoryCredentialStore({ openai: { access: 'tok', refresh: 'r', expires: 0, accountId: 'acct_9' } as CodexCredentials });
     const provider = createCodexProvider({ apiUrl: `${backend.url}/codex/responses` });
-    const models = await provider.models!(async (input, init) => {
+    const models = await provider.models(async (input, init) => {
       const request = new Request(input, init);
       return sendCodexRequest(request, (await store.get('openai')) as CodexCredentials, fetch, { originator: 'e2e', apiUrl: `${backend.url}/codex/responses` });
     });
@@ -370,7 +412,7 @@ describe('Codex requests', () => {
 
   it('lists past an entry it cannot read, and fails on a list that is not one', async () => {
     const provider = createCodexProvider({ apiUrl: 'https://chatgpt.com/backend-api/codex/responses' });
-    const list = (body: string) => provider.models!(async () => new Response(body));
+    const list = (body: string) => provider.models(async () => new Response(body));
     const models = [null, { slug: 'gpt-6-astra', display_name: 7, supported_reasoning_levels: [7, { effort: 'low' }, 'high'] }];
     expect(await list(JSON.stringify({ models }))).toEqual([{ id: 'gpt-6-astra', detail: 'reasoning low/high' }]);
     await expect(list(JSON.stringify({ models: 'gpt-6-astra' }))).rejects.toMatchObject({ code: 'FLOW_FAILED', message: 'the ChatGPT model list is malformed' });
