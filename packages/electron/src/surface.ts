@@ -220,6 +220,8 @@ export class ElectronSurface {
       await this.app.quit(operation, DISCARD_CLOSE_MS);
       // A quit that took the rest of the time leaves the app's data as it was.
       budget.check();
+      // A disposed handle already deleted it: emptying it again would bring it back.
+      this.checkOpen();
       rmSync(this.userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       // As private as mkdtemp made it: the app's data is no other local user's to list.
       mkdirSync(this.userDataDir, { recursive: true, mode: 0o700 });
@@ -250,8 +252,12 @@ export class ElectronSurface {
     return this.setup.projectRoot;
   }
 
-  private async launch(operation: EngineCall, budget: Budget): Promise<void> {
+  private checkOpen(): void {
     if (this.disposed !== undefined) throw invalidState('the context has closed');
+  }
+
+  private async launch(operation: EngineCall, budget: Budget): Promise<void> {
+    this.checkOpen();
     const { executable, projectRoot, app, env } = this.setup;
     await this.app.launch({ executable, projectRoot, app, env, userDataDir: this.userDataDir, events: this.events, extra: this.launchExtra }, operation, budget);
     await this.recorder?.snap();
