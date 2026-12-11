@@ -21,7 +21,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { DeviceBootOptions } from 'agent-device';
-import { ConfigurationError, EngineError, obj, type EnginePrepareResult } from '@e2e-dev/core/engine';
+import { ConfigurationError, EngineError, obj, withinCleanupBudget, type EnginePrepareResult } from '@e2e-dev/core/engine';
 import {
   deviceKey,
   deviceLabel,
@@ -266,6 +266,21 @@ class TakenDevice extends Error {
   }
 }
 
+interface SessionClose {
+  readonly session: string;
+  /** Null while pending, undefined on success, or the daemon's refusal. */
+  reason: string | undefined | null;
+  readonly done: Promise<void>;
+}
+
+async function closeWarmed(client: AgentDeviceClient): Promise<string | undefined> {
+  try {
+    await client.sessions.close();
+  } catch (cause) {
+    if (!isNoSession(cause)) return message(cause);
+  }
+}
+
 /**
  * What one run's `prepare` holds until its result is disposed: the sessions
  * it warmed, and how to give back what its source acquired.
@@ -275,10 +290,13 @@ class PreparedRun implements PreparedRunLedger {
   readonly warmed = new Map<string, AgentDeviceClient>();
   /** What the source registered to give back, in order. */
   private readonly finishes: ((info: PoolFinishInfo) => Promise<void>)[] = [];
-  /** The closes of abandoned slots still running, which the dispose waits for too. */
-  private readonly abandoning = new Set<Promise<void>>();
+  /** One final close outcome per warm-up, including an abandoned slot whose name was reused. */
+  private readonly closes: SessionClose[] = [];
 
-  constructor(private readonly info: PoolFinishInfo) {}
+  constructor(
+    private readonly info: PoolFinishInfo,
+    private readonly reportHeldDevices: boolean,
+  ) {}
 
   onFinish(release: (info: PoolFinishInfo) => Promise<void>): void {
     this.finishes.push(release);
@@ -289,32 +307,32 @@ class PreparedRun implements PreparedRunLedger {
     const client = this.warmed.get(session);
     this.warmed.delete(session);
     if (client === undefined) return;
-    const closing = this.track(this.closeWarmed(client));
+    const closing = this.track(session, closeWarmed(client));
     await untilAborted(closing, signal);
   }
 
   /**
-   * Closes `client`'s session again once a boot the run stopped waiting for
-   * settles: agent-device opens the session when the boot lands, after any
-   * close before it, which would leave the device claimed under a live pid.
+   * Abandons a cancelled boot immediately. The boot can still claim the
+   * device, so only the close on this client after the boot settles counts.
    */
-  closeAfter(boot: Promise<unknown>, client: AgentDeviceClient): void {
-    const close = (): Promise<void> => this.closeWarmed(client);
-    this.track(boot.then(close, close));
+  abandonBoot(boot: Promise<unknown>, client: AgentDeviceClient, session: string): void {
+    this.warmed.delete(session);
+    const close = () => closeWarmed(client);
+    void close();
+    this.track(session, boot.then(close, close));
   }
 
-  private track(closing: Promise<void>): Promise<void> {
-    this.abandoning.add(closing);
-    void closing.then(() => this.abandoning.delete(closing));
-    return closing;
-  }
-
-  private async closeWarmed(client: AgentDeviceClient): Promise<void> {
-    try {
-      await client.sessions.close();
-    } catch (cause) {
-      if (!isNoSession(cause)) this.info.log(`a warmed session did not close: ${message(cause)}`);
-    }
+  private track(session: string, closing: Promise<string | undefined>): Promise<void> {
+    const close: SessionClose = {
+      session,
+      reason: null,
+      done: closing.then((reason) => {
+        close.reason = reason;
+        if (reason !== undefined) this.info.log(`a warmed session did not close: ${reason}`);
+      }),
+    };
+    this.closes.push(close);
+    return close.done;
   }
 
   /**
@@ -323,12 +341,43 @@ class PreparedRun implements PreparedRunLedger {
    * A session that is gone was closed by its worker first.
    */
   async dispose(signal: AbortSignal, timeoutMs: number | undefined): Promise<void> {
-    const sessions = [...this.warmed];
+    for (const [session, client] of this.warmed) this.track(session, closeWarmed(client));
     this.warmed.clear();
-    const closed = Promise.all([...sessions.map(([, client]) => this.closeWarmed(client)), ...this.abandoning]);
+    const closes = this.closes.splice(0);
+    const closed = waitForCloses(Promise.all(closes.map((close) => close.done)), signal, timeoutMs);
     const finishes = this.finishes.splice(0);
-    await Promise.all([untilAborted(closed, signal), ...finishes.map((finish) => finish({ ...this.info, signal, timeoutMs }))]);
+    const outcomes = await Promise.allSettled([closed, ...finishes.map(async (finish) => finish({ ...this.info, signal, timeoutMs }))]);
+    const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+    if (failed === undefined && !this.reportHeldDevices) {
+      for (const { session, reason } of closes) {
+        if (reason === null) this.info.log(`agent-device close timed out for session "${session}"`);
+      }
+      return;
+    }
+    const open = closes.filter((close) => close.reason !== undefined)
+      .map(({ session, reason }) => `"${session}" (${reason ?? 'the close did not finish in time'})`).join(', ');
+    if (open === '') {
+      if (failed !== undefined) throw failed.reason;
+      return;
+    }
+    const detail = `agent-device could not close session ${open}`;
+    const recovery = this.reportHeldDevices ? '. Release each held device with `npx agent-device close --session <name>`' : '';
+    if (failed !== undefined) {
+      const cause: unknown = failed.reason;
+      const summary = `${message(cause)}. ${detail}${recovery}`;
+      if (cause instanceof ConfigurationError) throw new ConfigurationError(cause.code, summary, { cause });
+      throw new EngineError('ENGINE_FAILURE', summary, { retryable: false, cause });
+    }
+    throw new EngineError('ENGINE_FAILURE', detail + recovery, { retryable: false });
   }
+}
+
+/** Leave time to report unconfirmed closes before the runner's cleanup timer fires. */
+function waitForCloses(closes: Promise<unknown>, signal: AbortSignal, timeoutMs: number | undefined): Promise<void> {
+  if (timeoutMs === undefined || !Number.isFinite(timeoutMs)) return untilAborted(closes, signal);
+  if (timeoutMs <= 1) return Promise.resolve();
+  const reserveMs = Math.min(250, Math.ceil(timeoutMs / 4));
+  return withinCleanupBudget(closes, { signal, timeoutMs: timeoutMs - reserveMs });
 }
 
 /** Resolves when `promise` settles or `signal` aborts, whichever is first; never rejects. */
@@ -473,12 +522,14 @@ export class DevicePool {
     const source = this.runSource();
     const slots = Math.min(info.slots, source.size ?? info.slots);
     if (slots <= 0) return {};
-    const run = new PreparedRun(info);
+    const run = new PreparedRun(info, isLocalSource(source) && this.options.session === undefined);
     try {
       const workers = await this.placeAll(run, source, { ...info, slots });
       return { workers, dispose: ({ signal, timeoutMs }) => run.dispose(signal, timeoutMs) };
     } catch (cause) {
-      await run.dispose(AbortSignal.timeout(FAILED_PREPARE_RELEASE_MS), FAILED_PREPARE_RELEASE_MS).catch(() => undefined);
+      await run.dispose(AbortSignal.timeout(FAILED_PREPARE_RELEASE_MS), FAILED_PREPARE_RELEASE_MS).catch((failure: unknown) => {
+        info.log(`cleanup after failed prepare: ${message(failure)}`);
+      });
       throw cause;
     }
   }
@@ -665,7 +716,7 @@ export class DevicePool {
       booted = true;
       if (this.options.platform === 'ios') await timed(took, 'iOS runner', () => prepareRunner(client, where, info, at, movable));
     } catch (cause) {
-      if (!booted && boot !== undefined && info.signal.aborted) run.closeAfter(boot, client);
+      if (!booted && boot !== undefined && info.signal.aborted) run.abandonBoot(boot, client, session);
       const holder = movable ? deviceHolder(cause) : undefined;
       if (holder === undefined || binding.deviceId === undefined || !(cause instanceof Error)) throw cause;
       // A short-lived command's claim after the boot ends with that command, so the worker's start may try the device again.

@@ -577,6 +577,43 @@ describe('device provider', () => {
     expect(cloud.released.map((lease) => lease.id)).toEqual(['lease-0', 'lease-1']);
   });
 
+  it('accepts a session close refused after the provider releases its daemon', async () => {
+    const cloud = provider();
+    const h = harness({ device: cloud.impl });
+    const prepared = await prepare(h, 1);
+    const released = deferred();
+    h.fake.respond('sessions.close', async () => {
+      await released.promise;
+      throw new Error('daemon stopped');
+    });
+    const disposing = release(prepared);
+    await vi.waitFor(() => expect(cloud.released.map((lease) => lease.id)).toEqual(['lease-0']));
+    released.resolve();
+    await expect(disposing).resolves.toBeUndefined();
+  });
+
+  it('preserves both the failed release and the session whose close was refused', async () => {
+    const cloud = provider({ failRelease: true });
+    const h = harness({ device: cloud.impl });
+    const prepared = await prepare(h, 1);
+    const released = deferred();
+    h.fake.respond('sessions.close', async () => {
+      await released.promise;
+      throw new Error('close refused');
+    });
+    const disposing = release(prepared).catch((cause: unknown) => cause);
+    await vi.waitFor(() => expect(cloud.released).toHaveLength(1));
+    released.resolve();
+    const error = await disposing;
+    expect(error).toMatchObject({
+      code: 'ENGINE_FAILURE',
+      message: expect.stringContaining(`"${workerData(prepared, 0).session}" (close refused)`),
+      cause: expect.objectContaining({ message: expect.stringContaining('stop failed') }),
+    });
+    expect(error).toHaveProperty('message', expect.stringContaining('could not release a device: stop failed'));
+    expect(error).toHaveProperty('message', expect.not.stringContaining('npx agent-device'));
+  });
+
   it('reports a release failure once every lease was tried', async () => {
     const cloud = provider({ failRelease: true });
     const h = harness({ device: cloud.impl });
