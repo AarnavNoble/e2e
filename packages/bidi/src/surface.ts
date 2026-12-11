@@ -48,7 +48,6 @@ import { DialogRouter, type DialogHandler, type OpenedDialog } from './dialogs.t
 import type { LocalValue } from './evaluation.ts';
 import { closedTab, invalidState, isGone, notActionable, stale, superseded, unreachable } from './errors.ts';
 import { traverseHistory } from './history.ts';
-import { installPreloadScripts } from './page-lib.ts';
 import type { BidiConnection } from './protocol/connection.ts';
 import { locateInTab, observeTab, type ReadContext } from './read.ts';
 import { captureState, readState, restoreState } from './state.ts';
@@ -261,9 +260,9 @@ export class BidiSurface implements EngineDisposable {
   }
 
   /**
-   * Makes the handle's user context, with the preload script, and its first
-   * tab, for `generation`: once a newer one took over (the handle closed, or
-   * its state was cleared again), it removes what it made and changes nothing.
+   * Makes the handle's user context and its first tab, for `generation`: once
+   * a newer one took over (the handle closed, or its state was cleared again),
+   * it removes what it made and changes nothing.
    */
   private async openUserContext(generation: number): Promise<void> {
     if (generation !== this.generation || this.closed) throw superseded();
@@ -274,7 +273,6 @@ export class BidiSurface implements EngineDisposable {
     }
     // From here the context is the surface's: whoever takes over removes it.
     this.userContext = userContext;
-    await installPreloadScripts(this.connection(), userContext);
     const tab = await this.newTab(generation);
     if (generation !== this.generation) throw superseded();
     this.tabs.startOver(tab);
