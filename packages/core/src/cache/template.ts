@@ -258,21 +258,30 @@ const MIN_CUT_CHARS = 4;
 
 /**
  * The spelling `body` ends partway through (or right at its end), with the
- * text before it: the longest start of any spelling wins, so the slot takes
- * as much of the cut text as the value can account for. A start two
- * spellings share at that length says nothing about which value was cut, so
- * there is no slot.
+ * text before it, when only one parameter can account for the cut: a cut
+ * that starts two parameters' values could be either, so there is no slot.
+ * Among that parameter's spellings the longest start wins, so the slot takes
+ * as much of the cut text as the value can; encodings that agree that far
+ * are the same text, and the plain value stands for them.
  */
 function cutSpelling(body: string, templates: readonly ParamTemplate[]): { readonly head: string; readonly placeholder: string } | undefined {
-  let best: { readonly length: number; readonly placeholder: string | undefined } | undefined;
+  let best: { readonly length: number; readonly spelling: Spelling } | undefined;
   for (const spelling of spellings(templates)) {
-    for (let length = spelling.text.length; length >= Math.max(best?.length ?? 0, MIN_CUT_CHARS); length -= 1) {
-      if (!body.endsWith(spelling.text.slice(0, length))) continue;
-      best = best?.length === length ? { length, placeholder: undefined } : { length, placeholder: spelling.placeholder };
-      break;
-    }
+    const length = cutLength(body, spelling.text);
+    if (length === undefined) continue;
+    if (best !== undefined && best.spelling.pointer !== spelling.pointer) return undefined;
+    const plain = spelling.placeholder === placeholder(spelling.pointer);
+    if (best === undefined || length > best.length || (length === best.length && plain)) best = { length, spelling };
   }
-  return best?.placeholder === undefined ? undefined : { head: body.slice(0, body.length - best.length), placeholder: best.placeholder };
+  return best === undefined ? undefined : { head: body.slice(0, body.length - best.length), placeholder: best.spelling.placeholder };
+}
+
+/** How much of the start of `text` ends `body`, at least `MIN_CUT_CHARS`, or undefined. */
+function cutLength(body: string, text: string): number | undefined {
+  for (let length = text.length; length >= MIN_CUT_CHARS; length -= 1) {
+    if (body.endsWith(text.slice(0, length))) return length;
+  }
+  return undefined;
 }
 
 /**

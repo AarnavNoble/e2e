@@ -471,6 +471,23 @@ describe('unique() values in text the recorder cut to its cap', () => {
     expect(templateText(text, templates, 300)).toBe(text);
   });
 
+  it('gives no slot to a cut whose end starts two values, even when one matches more of it', () => {
+    const templates: ParamTemplate[] = [
+      { pointer: '/a', value: 'xAcme1733' },
+      { pointer: '/b', value: 'Acme2733' },
+    ];
+    const text = bound(`${'y'.repeat(294)}xAcme2733 trailing`, 300);
+    expect(text.endsWith('xAcme…')).toBe(true);
+    expect(templateText(text, templates, 300)).toBe(text);
+  });
+
+  it('slots a cut that two encodings of one value share as the plain value', () => {
+    const templates: ParamTemplate[] = [{ pointer: '/email', value: 'user-1733000@example.com' }];
+    const text = bound(`${'y'.repeat(288)} user-1733000@example.com trailing`, 300);
+    expect(text.endsWith(' user-17330…')).toBe(true);
+    expect(templateText(text, templates, 300)).toBe(`${'y'.repeat(288)} {{param:/email}}…`);
+  });
+
   it('does not refuse a recording over a verdict summary it keeps as recorded', () => {
     const recorded: ActionTrace = {
       actions: [{ name: 'tap', summary: 'tap button "Save"', target: { role: 'button', name: 'Save' } }],
