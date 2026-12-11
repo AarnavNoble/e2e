@@ -303,7 +303,7 @@ describe('createHandleSession', () => {
     expect(budgets).toEqual([OP.timeoutMs]);
   });
 
-  it('gives the call after a read only what the read left of one budget: the tabs of an observation, and the focus or close of a tab', async () => {
+  it('gives the call after a read only what the read left of one budget: the focus or close of a tab', async () => {
     const budgets: [string, number][] = [];
     const tabs = [{ id: 's1', title: 'One', focused: true, first: true }, { id: 's2', title: 'Two', focused: false, first: false }] as const;
     // Each clock read is 100 ms later, so every call after the first starts with less of the step's budget.
@@ -318,7 +318,6 @@ describe('createHandleSession', () => {
     budgets.length = 0;
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 100));
     try {
-      expect((await session.observe(OP)).tabs).toEqual({ count: 2, active: 0 });
       await session.app.switchTab(1, OP);
       await session.app.closeTab(1, OP);
     } finally {
@@ -326,7 +325,6 @@ describe('createHandleSession', () => {
     }
     // A listing that opens a step has the whole budget; what follows it, a close's wait for its turn included, has only what the step left.
     expect(budgets.map(([method, timeoutMs]) => [method, timeoutMs < OP.timeoutMs])).toEqual([
-      ['list', true],
       ['list', false],
       ['focus', true],
       ['list', true],
@@ -390,23 +388,25 @@ describe('createHandleSession', () => {
     expect(calls).toEqual(['list', 'close s3', 'list', 'close s2']);
   });
 
-  it('drops the tabs from an observation that spent its whole budget, rather than list them past it', async () => {
+  it('takes the tabs of an observation from the screens its snapshot reports, two or more, and never lists the screens', async () => {
     let listed = 0;
-    let now = Date.now();
+    let screens: EngineSnapshot['screens'] = { count: 3, active: 2 };
     const session = await sessionOver(observingHandle({
-        observe: async () => {
-          now += OP.timeoutMs;
-          return snapshot([node('n1', 'Save')]);
-        },
-        screens: { list: async () => (listed += 1, []), focus: async () => undefined, close: async () => undefined },
-      }));
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
-    try {
-      const observation = await session.observe(OP);
-      expect(observation.tabs).toBeUndefined();
-    } finally {
-      clock.mockRestore();
+      observe: async () => snapshot([node('n1', 'Save')], screens === undefined ? {} : { screens }),
+      screens: { list: async () => (listed += 1, []), focus: async () => undefined, close: async () => undefined },
+    }));
+    expect((await session.observe(OP)).tabs).toEqual({ count: 3, active: 2 });
+    for (const omitted of [undefined, { count: 1, active: 0 }, { count: 0, active: 0 }]) {
+      screens = omitted;
+      expect((await session.observe(OP)).tabs).toBeUndefined();
     }
+    for (const malformed of [{ count: 2, active: 2 }, { count: 2, active: -1 }, { count: 2, active: 0.5 }, { count: 2.5, active: 0 }, { count: Number.NaN, active: 0 }, { count: 2, active: Number.NaN }]) {
+      screens = malformed;
+      expect((await session.observe(OP)).tabs).toBeUndefined();
+    }
+    // A JavaScript engine can send null, which the type does not allow.
+    screens = null as unknown as EngineSnapshot['screens'];
+    expect((await session.observe(OP)).tabs).toBeUndefined();
     expect(listed).toBe(0);
   });
 

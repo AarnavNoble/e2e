@@ -187,13 +187,15 @@ export async function inDocument<T>(window: AppWindow, generation: number, read:
   return result;
 }
 
-/** A read as the snapshot the harness receives. */
-export function snapshotOf(read: WindowRead): EngineSnapshot {
+/** A read as the snapshot the harness receives, with the place of its window among the `open` ones when two or more are. */
+export function snapshotOf(read: WindowRead, open: readonly AppWindow[]): EngineSnapshot {
+  const active = open.indexOf(read.window);
   return {
     location: read.url,
     root: read.root,
     viewport: read.viewport,
     ...(read.truncated ? { truncated: true } : {}),
+    ...(open.length >= 2 && active >= 0 ? { screens: { count: open.length, active } } : {}),
   };
 }
 

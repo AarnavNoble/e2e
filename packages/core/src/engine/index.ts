@@ -653,6 +653,12 @@ export interface EngineSnapshot {
   /** Whether an on-screen keyboard is showing, measured apart from `root`; omit only when not measured. */
   readonly keyboardVisible?: boolean;
   /**
+   * The open screens when two or more are open: `count`, and `active`, the
+   * zero-based place of the screen `root` reads in the order `screens.list`
+   * gives them. Omit it with one screen open, and on a single-screen engine.
+   */
+  readonly screens?: { readonly count: number; readonly active: number };
+  /**
    * Semantic capture timed out: only the stable root ref, and fresh pixels
    * whose masking was proven independently. Requires `pixelFallback`.
    */

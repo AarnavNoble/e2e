@@ -286,10 +286,11 @@ function declaredVerbs(engine: EngineSessionHandle): ReadonlySet<GrammarVerb> {
   return verbs;
 }
 
-/** The tab count of a screen listing: two or more screens, the focused one among them; undefined otherwise. */
-function observedTabs(listed: readonly EngineScreen[]): { readonly count: number; readonly active: number } | undefined {
-  const active = listed.findIndex((screen) => screen.focused);
-  return listed.length >= 2 && active >= 0 ? { count: listed.length, active } : undefined;
+/** The tabs an observation reports: two or more screens, the observed one among them; undefined otherwise. */
+function observedTabs(screens: EngineSnapshot['screens']): { readonly count: number; readonly active: number } | undefined {
+  if (typeof screens !== 'object' || screens === null) return undefined;
+  const { count, active } = screens;
+  return Number.isSafeInteger(count) && count >= 2 && Number.isSafeInteger(active) && active >= 0 && active < count ? { count, active } : undefined;
 }
 
 /** A label as a file name: the filename alphabet only, at most 64 characters. */
@@ -641,20 +642,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     return first <= 0 ? listed : [listed[first]!, ...listed.slice(0, first), ...listed.slice(first + 1)];
   };
 
-  /**
-   * The tabs an observation reports, read off the screens in what is left
-   * of the observation's budget since `startedMs`; undefined without screens,
-   * when reading them fails, or when the observation spent the budget.
-   */
-  const tabsOf = async (operation: EngineCall, startedMs: number): Promise<{ readonly count: number; readonly active: number } | undefined> => {
-    if (handle?.screens === undefined) return undefined;
-    try {
-      return observedTabs(await listScreensRaw(leftSince(operation, startedMs)));
-    } catch {
-      return undefined;
-    }
-  };
-
   const captureState = (operation: EngineCall): Promise<EngineStorageData> => storageGetRaw(operation);
   const restoreState = (state: EngineStorageData, operation: EngineCall): Promise<void> => storageSetRaw(operation, state);
 
@@ -694,14 +681,13 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       return handle?.storage === undefined ? undefined : restoreState;
     },
     async observe(operation, observeOptions) {
-      const startedMs = Date.now();
       const snapshot = await observeRaw(operation, {
         ...(observeOptions?.pixels === true ? { pixels: true } : {}),
         ...(observeOptions?.pixelFallback === true ? { pixelFallback: true } : {}),
         ...(observeOptions?.comparable === true ? { comparable: true } : {}),
         ...(observeOptions?.fullPage === true ? { fullPage: true } : {}),
       });
-      const tabs = await tabsOf(operation, startedMs);
+      const tabs = observedTabs(snapshot.screens);
       const minted = `${OBSERVE_REVISION_PREFIX}${revision + 1}`;
       const metadata = {
         root: { ...snapshot.root.ref, revision: minted },
