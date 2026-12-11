@@ -391,18 +391,80 @@ describe('BidiSurface budgets', () => {
     expect(surface.openTabs().map((tab) => tab.context)).toEqual([shown]);
   });
 
-  it('sizes no more tabs once the step timed out', async () => {
+  it('sizes the user context in one command and reports ACTION_MAY_HAVE_COMMITTED on timeout', async () => {
     const fake = fakeBrowser();
     const surface = await started(fake);
     await surface.openTab(operation());
     const before = fake.calls('browsingContext.setViewport').length;
+    expect(before).toBe(1);
+    expect(fake.calls('browsingContext.setViewport')[0]!.params['userContexts']).toEqual(['uc1']);
     const stalled = deferred<Answer>();
     fake.answers.set('browsingContext.setViewport', () => stalled.promise);
     await expect(surface.resize({ width: 800, height: 600 }, operation(BUDGET_MS))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
     fake.answers.delete('browsingContext.setViewport');
     stalled.resolve({ result: {} });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Promise.resolve();
     expect(fake.calls('browsingContext.setViewport')).toHaveLength(before + 1);
+    expect(fake.calls('browsingContext.setViewport')[before]!.params['userContexts']).toEqual(['uc1']);
+  });
+
+  it('keeps the previous viewport when resize fails or expires before sending', async () => {
+    const fake = fakeBrowser();
+    const surface = await started(fake);
+    fake.answers.set('browsingContext.setViewport', () => ({ error: 'unknown error' }));
+    await expect(surface.resize({ width: 800, height: 600 }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    fake.answers.delete('browsingContext.setViewport');
+    const aborted = new AbortController();
+    aborted.abort(new Error('expired'));
+    await expect(surface.resize({ width: 640, height: 480 }, { signal: aborted.signal, timeoutMs: 5_000, origin: 'test' })).rejects.toMatchObject({ code: 'CANCELLED' });
+    await surface.reset(operation());
+    const last = fake.calls('browsingContext.setViewport').at(-1)!;
+    expect(last.params['viewport']).toEqual({ width: 1280, height: 720 });
+  });
+
+  it('waits for an in-flight user context replacement before applying resize', async () => {
+    const fake = fakeBrowser();
+    const surface = await started(fake);
+    const removed = deferred<Answer>();
+    fake.answers.set('browser.removeUserContext', () => removed.promise);
+    const resetting = surface.reset(operation());
+    await vi.waitFor(() => expect(fake.calls('browser.removeUserContext')).toHaveLength(1));
+    const resizing = surface.resize({ width: 900, height: 700 }, operation());
+    fake.answers.delete('browser.removeUserContext');
+    removed.resolve({ result: {} });
+    await Promise.all([resetting, resizing]);
+    const last = fake.calls('browsingContext.setViewport').at(-1)!;
+    expect(last.params['userContexts']).toEqual(['uc3']);
+    expect(last.params['viewport']).toEqual({ width: 900, height: 700 });
+  });
+
+  it('discards the user context when initial viewport sizing fails during reset', async () => {
+    const fake = fakeBrowser();
+    const surface = await started(fake);
+    fake.answers.set('browsingContext.setViewport', () => ({ error: 'unknown error' }));
+    await expect(surface.reset(operation())).rejects.toThrow();
+    fake.answers.delete('browsingContext.setViewport');
+    expect(fake.calls('browser.removeUserContext').map((each) => each.params['userContext'])).toEqual(['uc1', 'uc3']);
+    // Subsequent tab creation cannot reuse the unsized context.
+    await expect(surface.openTab(operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
+  });
+
+  it('removes the created user context if open is cancelled while setViewport is still pending', async () => {
+    const fake = fakeBrowser();
+    const worker = await startedWorker(fake);
+    const stalled = deferred<Answer>();
+    fake.answers.set('browsingContext.setViewport', () => stalled.promise);
+    const controller = new AbortController();
+    const opening = worker.openSurface(listening(undefined, { signal: controller.signal }));
+    await vi.waitFor(() => expect(fake.calls('browsingContext.setViewport')).toHaveLength(1));
+    controller.abort(new Error('cancelled'));
+    await expect(opening).rejects.toMatchObject({ code: 'CANCELLED' });
+    // Even while `setViewport` never resolves, teardown removes the created user context.
+    expect(fake.calls('browser.removeUserContext').map((each) => each.params['userContext'])).toEqual(['uc1']);
+    // Resolving the stale `setViewport` later does not double-remove the context.
+    stalled.resolve({ result: {} });
+    await Promise.resolve();
+    expect(fake.calls('browser.removeUserContext')).toHaveLength(1);
   });
 });
 
