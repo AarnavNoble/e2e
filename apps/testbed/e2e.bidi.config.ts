@@ -44,6 +44,7 @@ export default {
     'tests/select-option.e2e.ts',
     'tests/keyboard.e2e.ts',
     'tests/click.e2e.ts',
+    'tests/moving-target.e2e.ts',
     'tests/locator-frame.e2e.ts',
     'tests/selectors-frame.e2e.ts',
     'tests/frame-hierarchy.e2e.ts',

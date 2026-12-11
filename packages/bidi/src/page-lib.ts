@@ -376,11 +376,11 @@ export async function pageCall<K extends Exclude<keyof PageLibrary, 'read' | 'fo
   context: string,
   name: K,
   ...args: Parameters<PageLibrary[K]>
-): Promise<ReturnType<PageLibrary[K]>> {
+): Promise<Awaited<ReturnType<PageLibrary[K]>>> {
   const result = await callFunction(connection, context, name, args);
-  if (result.type !== 'string' || typeof result.value !== 'string') return null as ReturnType<PageLibrary[K]>;
+  if (result.type !== 'string' || typeof result.value !== 'string') return null as Awaited<ReturnType<PageLibrary[K]>>;
   // oxlint-disable-next-line e2e/no-unchecked-json -- the library's own JSON answer
-  return JSON.parse(result.value) as ReturnType<PageLibrary[K]>;
+  return JSON.parse(result.value) as Awaited<ReturnType<PageLibrary[K]>>;
 }
 
 /** The browsing context of the iframe that holds a document's focus; null when focus is in the document itself. */
