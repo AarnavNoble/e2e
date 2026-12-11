@@ -713,9 +713,18 @@ await context.reload();
 await context.back({ timeout: 10_000 });
 ```
 
+When the tab has no page in that direction, `back`, `forward`, `app.back()`,
+and the agent's `back` fail and stay on the current URL. Available from
+`@e2e-dev/web` 0.18.0. Earlier releases resolve without moving.
+
+In Chromium and WebKit, a new tab keeps `about:blank` in its history, so
+`back` from the first loaded page goes there instead of failing. Firefox
+doesn't, and neither does a tab opened to a URL with `target="_blank"` or
+`window.open(url)`.
+
 | Throws | When |
 | --- | --- |
-| `ACTION_FAILED` | The navigation failed. |
+| `ACTION_FAILED` | The navigation failed, or `back` or `forward` has no page to go to. |
 
 #### `url`, `title`
 

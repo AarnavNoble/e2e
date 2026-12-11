@@ -541,6 +541,13 @@ describe('BidiSurface history', () => {
     fake.answers.set('browsingContext.traverseHistory', () => ({ error: 'no such history entry' }));
     await expect(surface.back(operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/no page to go back to/) });
   });
+
+  it('says there is no page to go forward to', async () => {
+    const fake = fakeBrowser();
+    const surface = await started(fake);
+    fake.answers.set('browsingContext.traverseHistory', () => ({ error: 'no such history entry' }));
+    await expect(surface.traverse(surface.shownTab()!, 1, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/no page to go forward to/) });
+  });
 });
 
 describe('bidi().doctor', () => {

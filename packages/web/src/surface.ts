@@ -98,6 +98,7 @@ import {
   pageScriptFailure,
   staleOr,
   translatePwError,
+  traverseHistory,
 } from './support.ts';
 
 /** Default budget Playwright applies to context operations that carry no explicit timeout. */
@@ -560,7 +561,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
 
   back(operation: EngineCall): Promise<void> {
     return this.acted(operation, this.guard(operation, 'navigation', (currentOperation) =>
-      this.navigating(currentOperation, (page) => page.goBack({ waitUntil: 'load', timeout: currentOperation.timeoutMs })),
+      this.navigating(currentOperation, (page) => traverseHistory(page, 'back', this.browserName, currentOperation)),
     ));
   }
 

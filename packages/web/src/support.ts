@@ -2,9 +2,10 @@
 
 import { statSync, type Stats } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
-import type { ElementHandle, FrameLocator, Locator as PwLocator, Mouse, Page } from 'playwright-core';
+import type { ElementHandle, Frame, FrameLocator, Locator as PwLocator, Mouse, Page } from 'playwright-core';
 import { EngineError, withinCleanupBudget, type EngineCall, type Momentum, type ScrollDirection, type ViewportPoint, type ViewportSize } from '@e2e-dev/core/engine';
 import { ConfigurationError, InfrastructureError, TestError } from '@e2e-dev/core/engine';
+import type { BrowserName } from './browser-connection.ts';
 import type { ClockHost } from './clock.ts';
 
 export const DEFAULT_VIEWPORT = { width: 1280, height: 720 } as const;
@@ -18,6 +19,63 @@ export async function currentViewport(page: Page): Promise<ViewportSize> {
   const emulated = page.viewportSize();
   if (emulated !== null) return emulated;
   return page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+}
+
+/**
+ * Moves `page` one entry back or forward through its history and waits for
+ * the entry to load, within `operation`'s budget. With no entry to go to,
+ * it throws `NOT_ACTIONABLE` and the tab stays.
+ *
+ * Chromium's history is read over CDP before the move. Playwright then
+ * answers `null` both when there is no entry and when the entry brought no
+ * response (an entry of the same document, `about:blank`), and only the
+ * second navigates the main frame. A page that navigates itself during the
+ * call, such as a router's `pushState` or `replaceState`, makes a call with
+ * no entry resolve on Firefox and WebKit; on Chromium only a navigation by
+ * the page that removes the forward entry between the read and the move,
+ * such as `pushState`, does.
+ */
+export async function traverseHistory(page: Page, direction: 'back' | 'forward', browser: BrowserName, operation: EngineCall): Promise<void> {
+  const noEntry = () => new EngineError('NOT_ACTIONABLE', `the tab has no page to go ${direction} to`, { retryable: false });
+  let timeout = operation.timeoutMs;
+
+  if (browser === 'chromium') {
+    const deadline = Date.now() + operation.timeoutMs;
+    const cdp = await page.context().newCDPSession(page);
+
+    try {
+      const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+      if (entries[currentIndex + (direction === 'back' ? -1 : 1)] === undefined) throw noEntry();
+    } finally {
+      // FIXME: detaching waits until a pending cross-document navigation
+      // commits, which would hold the move behind it and change its outcome.
+      // Nothing awaits it, so the catch stops an unhandled rejection when
+      // the tab closes first.
+      void cdp.detach().catch(() => undefined);
+    }
+
+    // The read can outlast the step: a step that ended moves nothing.
+    operation.signal.throwIfAborted();
+    timeout = deadline - Date.now();
+    if (timeout <= 0) throw new EngineError('OPERATION_TIMEOUT', 'navigation timed out', { retryable: false });
+  }
+
+  let navigated = false;
+  const onNavigated = (frame: Frame): void => {
+    if (frame === page.mainFrame()) navigated = true;
+  };
+
+  page.on('framenavigated', onNavigated);
+
+  try {
+    const response = direction === 'back'
+      ? await page.goBack({ waitUntil: 'load', timeout })
+      : await page.goForward({ waitUntil: 'load', timeout });
+
+    if (response === null && !navigated) throw noEntry();
+  } finally {
+    page.off('framenavigated', onNavigated);
+  }
 }
 
 interface Point {
