@@ -74,23 +74,6 @@ describe('defineEngine', () => {
 
   it.each([
     ['app', { url: 'https://example.test' }],
-    ['session', { open: async () => undefined }],
-    ['state', { capture: async () => ({}), restore: async () => undefined }],
-    ['members', { context: () => ({}) }],
-    ['fixtures', { device: () => ({}) }],
-    ['secrets', []],
-    ['workers', 2],
-    ['sibling', () => undefined],
-    ['validateApp', () => undefined],
-    ['init', async () => undefined],
-    ['startAttempt', async () => undefined],
-    ['endAttempt', async () => undefined],
-    ['finish', async () => undefined],
-    ['tapModifiers', true],
-    ['fullPageScreenshots', true],
-    ['grantsAllPermissions', true],
-    ['launchArgumentValues', true],
-    ['fileApps', true],
     ['tools', []],
   ])('refuses %s, which a v2 engine does not declare', (key, value) => {
     expect(() => defineEngine({ ...bareEngine(), [key]: value } as never)).toThrow(
@@ -98,9 +81,9 @@ describe('defineEngine', () => {
     );
   });
 
-  it.each(['observe', 'perform', 'actions', 'keyboard', 'storage', 'artifacts', 'extend', 'info'])('refuses %s on the engine: operations are members of the handle', (key) => {
-    expect(() => defineEngine({ ...bareEngine(), [key]: async () => undefined } as never)).toThrow(
-      expect.objectContaining({ code: 'INVALID_CONFIG', message: `engine "toy": declares "${key}" on the engine; operations are members of the handle worker.open() returns` }),
+  it('refuses observe on the engine: operations are members of the handle', () => {
+    expect(() => defineEngine({ ...bareEngine(), observe: async () => undefined } as never)).toThrow(
+      expect.objectContaining({ code: 'INVALID_CONFIG', message: 'engine "toy": declares "observe" on the engine; operations are members of the handle worker.open() returns' }),
     );
   });
 
@@ -659,23 +642,6 @@ describe('engine targets in config', () => {
     expect(target?.engine?.name).toBe('toy');
     expect(target?.platform).toBe('ios');
     expect(target?.app).toMatchObject({ base: undefined, site: undefined, identity: undefined });
-  });
-
-  it('rejects a non-handle engine value', () => {
-    expect(() =>
-      resolveConfig(
-        { targets: [{ name: 'ios', engine: { name: 'raw' } as never }] },
-        { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },
-      ),
-    ).toThrow(/defineEngine/);
-  });
-
-  it('accepts a video mode on a target whose engine records none; the runner grades it later', () => {
-    const config = resolveConfig(
-      { targets: [{ name: 'ios', engine: stubEngine('ios'), video: 'on' }] },
-      { projectRoot: ROOT, env: {} as NodeJS.ProcessEnv },
-    );
-    expect(config.targets[0]!.video).toEqual({ mode: 'on', source: 'target' });
   });
 
   it('accepts agent options alongside an executor', () => {

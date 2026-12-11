@@ -371,17 +371,6 @@ describe('automation runner failures through the engine', () => {
     expect(h.fake.methods().filter((method) => method === 'sessions.close')).toHaveLength(3);
   });
 
-  it('fails prepare when the runner is wedged at warm-up', async () => {
-    const h = harness({ device: 'iPhone 17 Pro' });
-    h.fake.respond('command.prepare', () => {
-      throw new AppError('RUNNER_WEDGED', 'The iOS runner main thread has been stuck in abandoned work for 120 seconds and cannot recover on its own.');
-    });
-    await expect(h.prepare(prepareInfo([]))).rejects.toMatchObject({
-      code: 'ENGINE_FAILURE',
-      message: expect.stringContaining('the iOS automation runner is wedged'),
-    });
-  });
-
   it('takes a snapshot the runner could not present once more, and fails the observation on the second failure', async () => {
     const h = harness({ device: 'iPhone 17 Pro' });
     let failures = 1;

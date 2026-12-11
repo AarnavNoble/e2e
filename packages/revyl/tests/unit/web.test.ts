@@ -73,14 +73,6 @@ const paths = () => calls.map((call) => `${call.method} ${new URL(call.url).path
 const stops = () => calls.filter((call) => call.url.endsWith('/stop'));
 
 describe('revylBrowsers()', () => {
-  it('leases per attempt, since a Revyl session has one browser context', () => {
-    const provider = revylBrowsers(options);
-
-    expect(provider.name).toBe('revyl');
-    expect(provider.scope).toBe('attempt');
-    expect(provider.downloads).toBeUndefined();
-  });
-
   it.each<[string, unknown]>([
     ['a missing app', { url: 'https://staging.example.com' }],
     ['a blank app', { app: ' ', url: 'https://staging.example.com' }],
@@ -100,7 +92,9 @@ describe('revylBrowsers()', () => {
     let polls = 0;
     routes['GET /api/v1/execution/device-sessions/'] = () => json(++polls < 2 ? { status: 'starting' } : { status: 'running', workflow_run_id: 'run-1', viewer_kind: 'whep' });
     const lines: string[] = [];
-    const lease = await revylBrowsers({ ...options, viewport: { width: 1440, height: 900 }, idleTimeoutSeconds: 300 }).acquire(request({ log: (line) => lines.push(line) }));
+    const provider = revylBrowsers({ ...options, viewport: { width: 1440, height: 900 }, idleTimeoutSeconds: 300 });
+    expect(provider.scope).toBe('attempt');
+    const lease = await provider.acquire(request({ log: (line) => lines.push(line) }));
 
     expect(lease.cdpEndpoint).toBe(CDP_URL);
     expect(lease.reconnectEndpoint).toBeUndefined();

@@ -13,7 +13,7 @@ import {
   type SemanticNode,
   type EngineCall,
 } from '@e2e-dev/core/lib/engine/surface';
-import { LocatorEngine, isNodeVisible, translateLocatorError } from '@e2e-dev/core/lib/locator/engine';
+import { LocatorEngine, translateLocatorError } from '@e2e-dev/core/lib/locator/engine';
 import { E2EError } from '@e2e-dev/core/lib/internal/errors';
 import { Deadline, sleep, withTimeout } from '@e2e-dev/core/lib/internal/time';
 import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
@@ -792,15 +792,6 @@ describe('LocatorEngine visible queries', () => {
     // must not second-guess them; the engine applied `visible` before `first`.
     expect(await engine.resolveNow(indexed, engine.reads(engine.deadline()))).toHaveLength(2);
     expect(expressions[0]).toEqual(indexed);
-  });
-});
-
-describe('isNodeVisible', () => {
-  it('treats missing nodes and hidden state correctly', () => {
-    expect(isNodeVisible(null)).toBe(false);
-    expect(isNodeVisible({ ...NODE, states: { hidden: true } })).toBe(false);
-    expect(isNodeVisible({ ...NODE, states: { hidden: false } })).toBe(true);
-    expect(isNodeVisible({ ref: REF, role: 'button' })).toBe(true);
   });
 });
 

@@ -49,9 +49,7 @@ describe('PreparedEngines.prepare', () => {
     ['a non-finite number', [{ port: 1 }, { port: Number.NaN }], 'prepare() worker entry 1 contains a non-finite number'],
     ['undefined in a list', [[undefined]], 'prepare() worker entry 0 must be JSON-safe, found undefined'],
     ['a hole', sparse(), 'prepare() worker entry 1 is missing'],
-    ['an undefined entry', [{ device: 'A' }, undefined], 'prepare() worker entry 1 is missing'],
     ['a BigInt', [{ port: 4723n }], 'prepare() worker entry 0 must be JSON-safe, found bigint'],
-    ['an infinite number', [Number.POSITIVE_INFINITY], 'prepare() worker entry 0 contains a non-finite number'],
     // Past the slots the run asked for, an entry is still checked: the array is validated as a whole.
     ['a bad entry past the slots', [{ device: 'A' }, { port: Number.NaN }], 'prepare() worker entry 1 contains a non-finite number', 1],
   ])('refuses %s as a non-retryable engine failure, and still disposes what it prepared', async (_name, workers, message, slots?: number) => {

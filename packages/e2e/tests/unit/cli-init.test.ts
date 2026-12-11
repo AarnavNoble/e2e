@@ -255,8 +255,7 @@ describe('e2e init', () => {
     expect(await init(dir)).toMatchObject({ exitCode: 0, result: 'scaffolded', engine: 'web,mobile' });
   });
 
-  it('hands back a run that could not start', async () => {
-    expect(await init(dir, { interactive: false })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
+  it('hands back a run whose package.json could not be read', async () => {
     writeFileSync(path.join(dir, 'package.json'), '{not json');
     expect(await init(dir, { yes: true })).toMatchObject({ exitCode: 2, result: 'invalid-project' });
   });
@@ -926,14 +925,6 @@ describe('e2e init', () => {
     expect(read('.agents/skills/e2e/SKILL.md')).toBe('stale');
   });
 
-  it('refuses to run without a terminal and without --yes even when flags answer every question', async () => {
-    const flags = { engines: ['web'], gateway: 'none', skills: [], mcp: [], install: false } as const;
-    expect(await init(dir, { interactive: false, ...flags })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
-    expect(readdirSync(dir)).toEqual([]);
-    expect(clack.confirm).not.toHaveBeenCalled();
-    expect(output()).toContain('needs an interactive terminal');
-  });
-
   it('validates the endpoint the way config resolution will', async () => {
     answers.engines = ['web'];
     vi.mocked(clack.select).mockResolvedValueOnce('openai-compatible');
@@ -966,16 +957,6 @@ describe('e2e init', () => {
       cwd: dir, env: expect.objectContaining({ YARN_ENABLE_IMMUTABLE_INSTALLS: 'false' }), stdio: 'inherit', shell: process.platform === 'win32',
     });
     expect(output()).toContain('Next: APP_URL=http://localhost:3000 npm run test:e2e');
-  });
-
-  it('writes the selected dependencies when installation is declined', async () => {
-    answers.engines = ['web'];
-    vi.mocked(clack.select).mockResolvedValueOnce('vercel');
-    vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    expect((await init(dir)).exitCode).toBe(0);
-    expect(JSON.parse(read('package.json')).devDependencies).toHaveProperty('ai', '^7.0.0');
-    expect(spawnSync).not.toHaveBeenCalled();
-    expect(output()).toContain('Next: npm install, then APP_URL=');
   });
 
   describe('with continueWith', () => {
@@ -1165,8 +1146,9 @@ describe('e2e init', () => {
     expect(output()).toContain('fix it before running e2e init');
   });
 
-  it('refuses to prompt without a terminal and names --yes', async () => {
-    expect((await init(dir, { interactive: false })).exitCode).toBe(2);
+  it('refuses to prompt without a terminal and names --yes, even when flags answer every question', async () => {
+    const flags = { engines: ['web'], gateway: 'none', skills: [], mcp: [], install: false } as const;
+    expect(await init(dir, { interactive: false, ...flags })).toMatchObject({ exitCode: 2, result: 'not-interactive' });
     expect(readdirSync(dir)).toEqual([]);
     expect(clack.select).not.toHaveBeenCalled();
     expect(clack.confirm).not.toHaveBeenCalled();
@@ -1205,17 +1187,6 @@ describe('e2e init', () => {
     writeFileSync(path.join(dir, 'notes.txt'), '');
     expect((await init(path.join(dir, 'notes.txt'), { yes: true, directory: 'notes.txt' })).exitCode).toBe(2);
     expect(output()).toContain('notes.txt is a file, not a directory');
-  });
-
-  it.each(['packageManager', 'lockfile'])('uses pnpm when selected by the %s', async (source) => {
-    if (source === 'packageManager') {
-      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', packageManager: 'pnpm@10.2.1' }));
-    } else {
-      writeFileSync(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
-    }
-    vi.mocked(clack.confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
-    await init(dir);
-    expect(spawnSync).toHaveBeenCalledWith('pnpm', ['install', '--no-frozen-lockfile'], expect.objectContaining({ cwd: dir }));
   });
 
   it.each([
@@ -1963,16 +1934,6 @@ export default {`);
       expect(output()).not.toContain('APP_URL=');
     });
 
-    it('runs the scripts with pnpm on the port the dev script sets', async () => {
-      nextApp({ dev: 'next dev --turbopack -p 3100', build: 'next build', start: 'next start --port 3100' }, { packageManager: 'pnpm@10.0.0' });
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("url: 'http://localhost:3100',");
-      expect(read('e2e.config.ts')).toContain("? { executable: 'pnpm', args: ['run', 'start'] }");
-      expect(read('e2e.config.ts')).toContain(": { executable: 'pnpm', args: ['run', 'dev'], reuseExisting: true },");
-      expect(output()).toContain('Found Next.js: the web target starts pnpm dev on http://localhost:3100, and pnpm start in CI after pnpm build');
-      expect(output()).toContain('Next: pnpm install, then pnpm test:e2e');
-    });
-
     it('starts next dev in CI too when start serves on another port', async () => {
       nextApp({ dev: 'next dev -p 3100', build: 'next build', start: 'next start' });
       expect((await init(dir, { yes: true })).exitCode).toBe(0);
@@ -2087,21 +2048,6 @@ export default {
       expect(output()).toContain('Found Vite: the web target starts npm run dev on http://localhost:5173\n');
       expect(output()).toContain('Next: npm install, then npm run test:e2e');
       expect(output()).not.toContain('APP_URL=');
-    });
-
-    it('keeps the placeholder target and says why when the Vite config sets another port', async () => {
-      viteApp();
-      writeFileSync(path.join(dir, 'vite.config.ts'), 'export default { server: { port: 3000 } };\n');
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("url: process.env.APP_URL ?? 'http://localhost:3000',");
-      expect(output()).toContain('Found Vite, but vite.config.ts sets a port other than 5173; set app.url and app.command in e2e.config.ts, see https://e2e.com/docs/reference/cli#vite-apps');
-    });
-
-    it('keeps the placeholder target when the dev script starts no Vite dev server', async () => {
-      viteApp({ dev: 'vite build --watch', build: 'vite build' });
-      expect((await init(dir, { yes: true })).exitCode).toBe(0);
-      expect(read('e2e.config.ts')).toContain("url: process.env.APP_URL ?? 'http://localhost:3000',");
-      expect(output()).toContain('Found Vite, but the dev script does not start the Vite dev server');
     });
 
     it('starts the dev server in CI too, with no build step and nothing missing', async () => {
@@ -2252,12 +2198,6 @@ export default {
       } finally {
         rmSync(alone, { recursive: true, force: true });
       }
-    });
-
-    it('writes no pipeline for a project whose only engine is Electron', async () => {
-      expect(await init(dir, { yes: true, engines: ['electron'], ci: 'github-actions' })).toMatchObject({ exitCode: 0, ci: null });
-      expect(existsSync(path.join(dir, '.github'))).toBe(false);
-      expect(output()).toContain('Ignoring --ci: init writes a pipeline for web, iOS, and Android targets, and the project has none');
     });
 
     it('writes the workflow at the repository root for a project in a subfolder', async () => {

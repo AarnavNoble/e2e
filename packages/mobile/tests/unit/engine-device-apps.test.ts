@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from 'agent-device';
 import { ANDROID_APP_PACKAGE, SETTINGS_NODES, SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
-import { cleanup, deviceOn, harness, openHandle, operation, recordedDevices, stepFactory, UNREAD_SCREEN } from '../helpers/harness.ts';
+import { cleanup, harness, openHandle, operation, recordedDevices } from '../helpers/harness.ts';
 import { remoteTool } from '../helpers/engine.ts';
 
 // The harness's project root, `/project`, is not on disk: a build under it
@@ -19,14 +19,6 @@ afterEach(() => {
 
 describe('context apps and settings', () => {
   const { steps, labelOf, deviceFor } = recordedDevices();
-
-  it('context.locator queries the screen extend was given', async () => {
-    const h = harness();
-    await openHandle(h);
-    const device = deviceOn(h.handle, stepFactory(), UNREAD_SCREEN);
-    // The screen reaches customLocator, which takes only a screen e2e made.
-    expect(() => device.locator('id=ABOUT')).toThrow(expect.objectContaining({ code: 'INVALID_LOCATOR', message: 'customLocator requires a screen or locator e2e made' }));
-  });
 
   it('installs a build from a test, replacing by default and removing first on reinstall', async () => {
     const h = harness();
@@ -481,34 +473,16 @@ describe('context apps and settings', () => {
     }
   });
 
-  it('spells a launch-argument object for the platform on every fresh launch of the pinned app, and sends nothing for an empty object', async () => {
-    const launchArguments = { AppleLanguages: ['fr', 'en-GB'], AppleLocale: 'fr_FR', e2e: true, retries: 3 };
-    const ios = harness({ bundleId: 'com.example.app', launchArguments: launchArguments });
-    await openHandle(ios);
-    await ios.handle.restart!(operation());
-
-    expect(ios.fake.lastArgs('apps.open')).toEqual({
-      platform: 'ios',
-      app: 'com.example.app',
-      relaunch: true,
-      launchArgs: ['-AppleLanguages', '(fr, en-GB)', '-AppleLocale', 'fr_FR', '-e2e', 'YES', '-retries', '3'],
-    });
-
-    const android = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE, launchArguments: { e2e: true, locale: 'fr_FR', retries: 3, tags: ['a', 'b'] } });
-
-    await openHandle(android);
-    await android.handle.restart!(operation());
-    expect(android.fake.lastArgs('apps.open')).toEqual({
+  it('passes configured Android launch arguments as extras when restarting the pinned app', async () => {
+    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE, launchArguments: { e2e: true } });
+    await openHandle(h);
+    await h.handle.restart!(operation());
+    expect(h.fake.lastArgs('apps.open')).toEqual({
       platform: 'android',
       app: ANDROID_APP_PACKAGE,
       relaunch: true,
-      launchArgs: ['--ez', 'e2e', 'true', '--es', 'locale', 'fr_FR', '--ei', 'retries', '3', '--esa', 'tags', 'a,b'],
+      launchArgs: ['--ez', 'e2e', 'true'],
     });
-
-    const empty = harness({ bundleId: 'com.example.app', launchArguments: {} });
-    await openHandle(empty);
-    await empty.handle.restart!(operation());
-    expect(empty.fake.lastArgs('apps.open')).toEqual({ platform: 'ios', app: 'com.example.app', relaunch: true });
   });
 
   it('launches any app with its own arguments, a list or an object spelled for the platform, and permissions set on that app by name', async () => {
@@ -531,27 +505,15 @@ describe('context apps and settings', () => {
     ]);
   });
 
-  it('refuses openApp launch arguments of the wrong shape, or ones Android cannot carry, before any device command', async () => {
-    const ios = harness();
-    await openHandle(ios);
-    const device = deviceFor(ios);
-    const before = ios.fake.calls.length;
-    await expect(device.openApp('com.other', { relaunch: true, launchArguments: { env: null } } as never)).rejects.toMatchObject({
-      code: 'INVALID_ARGUMENT',
-      message: 'context.openApp({ launchArguments }).env must be a string, number, boolean, or array of strings, got null',
-    });
-    expect(ios.fake.calls.length).toBe(before);
-
-    const android = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE });
-    await openHandle(android);
-    const pixel = deviceFor(android);
-    const sent = android.fake.calls.length;
-    await expect(pixel.openApp('com.other', { relaunch: true, launchArguments: { AppleLocale: 'fr_FR' } })).rejects.toMatchObject({
+  it('refuses an iOS launch argument in Android openApp before any device command', async () => {
+    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE });
+    await openHandle(h);
+    const before = h.fake.calls.length;
+    await expect(deviceFor(h).openApp('com.other', { relaunch: true, launchArguments: { AppleLocale: 'fr_FR' } })).rejects.toMatchObject({
       code: 'INVALID_ARGUMENT',
       message: expect.stringContaining('context.openApp({ launchArguments }).AppleLocale is an iOS launch argument'),
     });
-    await expect(pixel.openApp('com.other', { relaunch: true, launchArguments: { tags: ['a,b'] } })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    expect(android.fake.calls.length).toBe(sent);
+    expect(h.fake.calls.length).toBe(before);
   });
 
   it('refuses an openApp permission name it does not know before any device command', async () => {

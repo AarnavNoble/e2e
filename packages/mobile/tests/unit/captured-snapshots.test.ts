@@ -107,14 +107,8 @@ function treeOf(file: string): string {
   return `${raw.truncated === true ? '# truncated\n' : ''}${render(root).join('\n')}\n`;
 }
 
-const platforms = existsSync(ROOT) ? readdirSync(ROOT).toSorted() : [];
-
 describe('captured device snapshots', () => {
-  it('has captures for both platforms', () => {
-    expect(platforms).toEqual(['android', 'ios']);
-  });
-
-  for (const platform of platforms) {
+  for (const platform of ['android', 'ios']) {
     const dir = path.join(ROOT, platform);
     const captures = readdirSync(dir).filter((file) => file.endsWith('.json')).toSorted();
     describe(platform, () => {

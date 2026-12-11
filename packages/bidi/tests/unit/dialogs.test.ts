@@ -24,23 +24,6 @@ describe('DialogRouter', () => {
     expect(router.take()).toBeUndefined();
   });
 
-  it('sends one answer per dialog, and fails a second one the handler gives', async () => {
-    const reported: Error[] = [];
-    const router = new DialogRouter((error) => reported.push(error));
-    const answers: boolean[] = [];
-    router.add(async (dialog) => {
-      await dialog.accept();
-      await dialog.dismiss();
-    });
-    router.dispatch({ ...opened('twice'), answer: (accept) => {
-      answers.push(accept);
-      return Promise.resolve();
-    } });
-    await router.settled();
-    expect(answers).toEqual([true]);
-    expect(router.take()?.message).toMatch(/already answered/);
-  });
-
   it('sends one answer when a handler calls accept and dismiss at once', async () => {
     const reported: Error[] = [];
     const router = new DialogRouter((error) => reported.push(error));

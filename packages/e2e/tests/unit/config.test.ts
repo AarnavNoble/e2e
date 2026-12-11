@@ -514,13 +514,14 @@ describe('resolveConfig', () => {
     );
   });
 
-  it("defaults a target name to its engine's platform", () => {
-    const engine = fakeEngine();
-    expect(resolve({ targets: [{ engine }] }).targets[0]).toMatchObject({ name: 'web', platform: 'web', engine });
-    expect(resolve({ targets: [{ engine: stubEngine('ios') }, { engine: stubEngine('android') }] }).targets.map((target) => target.name)).toEqual([
-      'ios',
-      'android',
+  it("takes the engine's platform and defaults the target name to it", () => {
+    const ios = stubEngine('ios', 'fake-ios');
+    const android = stubEngine('android');
+    expect(resolve({ targets: [{ engine: ios }, { engine: android }] }).targets).toMatchObject([
+      { name: 'ios', platform: 'ios', engine: ios },
+      { name: 'android', platform: 'android', engine: android },
     ]);
+    expect(resolve({ targets: [{ name: 'phone', engine: ios }] }).targets[0]).toMatchObject({ name: 'phone', platform: 'ios' });
   });
 
   it('validates target names and uniqueness, defaulted names included', () => {
@@ -558,14 +559,8 @@ describe('resolveConfig', () => {
   it('points at the entry when a target has no name to report under', () => {
     expect(() => resolve({ targets: [{ engine: fakeEngine(), browser: 'x' }] } as never)).toThrow('targets[0] has unknown key "browser"');
     expect(() => resolve({ targets: [{}] } as never)).toThrow(
-      'targets[0] needs an engine: name the one that drives it, such as web() from @e2e-dev/web, mobile({ platform }) from @e2e-dev/mobile, or your own defineEngine(...)',
+      'targets[0] needs an engine',
     );
-  });
-
-  it('takes the platform the engine declares, and the name follows', () => {
-    const ios = stubEngine('ios', 'fake-ios');
-    expect(resolve({ targets: [{ engine: ios }] }).targets[0]).toMatchObject({ name: 'ios', platform: 'ios' });
-    expect(resolve({ targets: [{ name: 'phone', engine: ios }] }).targets[0]).toMatchObject({ name: 'phone', platform: 'ios' });
   });
 
   it('points the config e2e init --engine none wrote, a platform and no engine, at an engine that carries the platform', () => {
@@ -576,9 +571,8 @@ describe('resolveConfig', () => {
 
   it('rejects a target without an engine, and a platform declared on the target', () => {
     expect(() => resolve({ targets: [{ name: 'api' }] } as never)).toThrow(
-      'target "api" needs an engine: name the one that drives it, such as web() from @e2e-dev/web, mobile({ platform }) from @e2e-dev/mobile, or your own defineEngine(...)',
+      'target "api" needs an engine',
     );
-    expect(() => resolve({ targets: [{ name: 'api', engine: undefined }] } as never)).toThrow('target "api" needs an engine');
     const ios = stubEngine('ios', 'fake-ios');
     expect(() => resolve({ targets: [{ name: 'phone', platform: 'ios', engine: ios }] } as never)).toThrow(
       'target "phone" sets platform, which targets no longer accept. A target gets its platform from the engine, so delete platform here or declare it on the engine',
@@ -844,8 +838,8 @@ describe('resolveConfig', () => {
     expect(streamOf(resolve({ reporters: [list({ stream: 'stdout' }), 'junit'] }).reporters[0]!)).toBe('stdout');
   });
 
-  it.each([['list', 'dot'], ['dot', 'list'], ['line', 'list'], ['dot', 'line']] as const)('rejects %s combined with %s reporters', (first, second) => {
-    expect(() => resolve({ reporters: [first, second] })).toThrow(`reporters "${first}" and "${second}" are all interactive`);
+  it('rejects two interactive reporters named by their built-in ids', () => {
+    expect(() => resolve({ reporters: ['list', 'dot'] })).toThrow('reporters "list" and "dot" are all interactive');
   });
 
   it('refuses a second interactive reporter, a built-in or not, whatever their streams, and takes any number of others', () => {

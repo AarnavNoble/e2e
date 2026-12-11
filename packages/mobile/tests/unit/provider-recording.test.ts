@@ -221,18 +221,6 @@ describe('device provider recording', () => {
     expect(worker.fake.calls).toEqual([{ method: 'devices.boot', args: { platform: 'ios', device: 'sim-0' } }]);
   });
 
-  it('keeps a reusable leased session when the provider recording still cannot stop during disposal', async () => {
-    const cloud = recordingProvider({ stop: async () => { throw new Error('stop unavailable'); } });
-    const worker = await leasedWorker(cloud.impl);
-    await worker.handle.artifacts!.startVideo!(testCall());
-    await expect(worker.handle.artifacts!.stopVideo!(testCall())).rejects.toThrow('stop unavailable');
-    await worker.handle.dispose(cleanup());
-    await worker.worker.dispose(cleanup(true));
-    expect(cloud.stopped).toHaveLength(3);
-    expect(new Set(stopDirs(cloud.stopped)).size).toBe(1);
-    expect(worker.fake.methods()).toEqual(['devices.boot']);
-  });
-
   it('keeps a recording whose stop failed, so closing the handle stops it once more', async () => {
     let failures = 1;
     const cloud = recordingProvider({
@@ -464,10 +452,13 @@ describe('device provider recording', () => {
     expect(worker.fake.methods()).toEqual(['devices.boot']);
   });
 
-  it('retries an unconfirmed provider stop during disposal after the handle closed', async () => {
+  it.each([
+    ['succeeds', 2],
+    ['fails again', 3],
+  ] as const)('keeps the reusable session when the disposal retry %s', async (_outcome, failedStops) => {
     let stops = 0;
     const cloud = recordingProvider({ stop: async () => {
-      if (++stops < 3) throw new Error('stop unavailable');
+      if (++stops <= failedStops) throw new Error('stop unavailable');
       return { url: 'https://toy.example/replay.mp4', mediaType: 'video/mp4' };
     } });
     const worker = await leasedWorker(cloud.impl);

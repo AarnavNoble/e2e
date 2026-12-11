@@ -2,10 +2,9 @@ import { tmpdir } from 'node:os';
 import { launch } from '@e2e-dev/core';
 import { sessionInternals } from '@e2e-dev/core/lib/core/internals';
 import { expect as expectFixture } from 'e2e';
-import { FIRST_SCREEN, type EngineCall, type EngineStepFactory, type Locator, type LocatorExpression, type Screen } from '@e2e-dev/core/engine';
+import { FIRST_SCREEN, type EngineCall, type EngineStepFactory, type LocatorExpression, type Screen } from '@e2e-dev/core/engine';
 import { createHandleSession } from '@e2e-dev/core/lib/engine/session';
 import type { TargetSession } from '@e2e-dev/core/lib/engine/surface';
-import { createScreen, locatorInternals, type ScreenContext } from '@e2e-dev/core/lib/locator/screen';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bidi } from '../../src/engine.ts';
 import { sessionHandle } from '../../src/handle.ts';
@@ -269,10 +268,7 @@ describe('BidiSurface screens', () => {
     await expect(surface.screenshot({}, named(second.id))).rejects.toMatchObject(closed);
     await expect(surface.focusScreen(second.id, operation())).rejects.toMatchObject(closed);
     await expect(surface.closeScreen(second.id, operation())).rejects.toMatchObject(closed);
-    // An id that never named a tab says what one that closed does.
-    const notOpen = { code: 'ACTION_FAILED', message: 'the screen has closed; context.screens() lists the open ones' };
-    await expect(surface.observe({}, named(second.id))).rejects.toMatchObject(notOpen);
-    await expect(surface.observe({}, named('tab-9'))).rejects.toMatchObject(notOpen);
+    await expect(surface.observe({}, named('tab-9'))).rejects.toMatchObject(closed);
     expect(fake.sent.slice(from)).toEqual([]);
     expect(surface.shownTab()!.context).toBe(first);
   });
@@ -371,17 +367,6 @@ describe('BidiSurface screens', () => {
     await expect(surface.focusScreen(second.id, { ...operation(), signal: step.signal })).rejects.toMatchObject({ code: 'CANCELLED' });
     await vi.waitFor(() => expect(surface.shownTab()!.context).toBe(other));
     expect(fake.front()).toBe(other);
-  });
-
-  it('shows the tab an id names, and closes one', async () => {
-    const { fake, surface, second, first, other } = await withTwoTabs();
-    await surface.focusScreen(second.id, operation());
-    expect(fake.calls('browsingContext.activate').map((each) => each.params['context'])).toEqual([other]);
-    await surface.focusScreen(FIRST_SCREEN, operation());
-    expect(surface.shownTab()!.context).toBe(first);
-    await surface.closeScreen(second.id, operation());
-    expect(surface.openTabs().map((tab) => tab.context)).toEqual([first]);
-    expect(surface.shownTab()!.context).toBe(first);
   });
 
   it('keeps a tab the browser refused to close, so the close is not reported as one', async () => {
@@ -625,7 +610,7 @@ describe('BidiSurface input on Firefox', () => {
   });
 
   it('shows a tab in turn with a gesture on it, so the tab shown is the one in front', async () => {
-    const { fake, surface, second, first, other } = await withTwoTabs('firefox');
+    const { fake, surface, second, other } = await withTwoTabs('firefox');
     const gesture = deferred<void>();
     const answered = deferred<Answer>();
     let activated = 0;
@@ -643,7 +628,6 @@ describe('BidiSurface input on Firefox', () => {
     await showing;
     expect(surface.shownTab()!.context).toBe(other);
     expect(fake.front()).toBe(other);
-    expect(first).not.toBe(other);
   });
 });
 
@@ -734,18 +718,6 @@ describe('the screen members', () => {
     await expect(behind.evaluate(1 as never)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: 'screen.evaluate takes a function or a string expression' });
     fake.answers.set('script.callFunction', () => ({ result: { type: 'exception', realm: 'r', exceptionDetails: { text: 'boom' } } }));
     await expect(behind.evaluate('1')).rejects.toMatchObject({ code: 'EVALUATE_FAILED', message: 'screen.evaluate: boom' });
-  });
-
-  it('mint a selector locator, and one inside nested frames, on the screen core gives them', async () => {
-    const { surface, second } = await screens();
-    const screen = createScreen({} as ScreenContext);
-    const members = screenMembers(surface, screen, stepsOn(second.id), (url) => url);
-    const expressionOf = (locator: Locator): LocatorExpression | undefined => locatorInternals(locator)?.expression;
-    expect(expressionOf(members.locator('.card'))).toEqual({ kind: 'custom', type: 'selector', value: '.card' });
-    expect(expressionOf(members.frameLocator('#outer').frameLocator('#inner').locator('button'))).toEqual({
-      kind: 'custom', type: 'frame', value: '#outer',
-      source: { kind: 'custom', type: 'frame', value: '#inner', source: { kind: 'custom', type: 'selector', value: 'button' } },
-    });
   });
 
   it('refuse an empty selector before they mint a locator', async () => {

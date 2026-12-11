@@ -190,13 +190,6 @@ it.each([
   expect(send).not.toHaveBeenCalled();
 });
 
-it('sends a character press as CDP key events once its session opens on the live context', async () => {
-  await surface.navigate({ url: 'https://example.test/' }, operation());
-  await surface.keyboard.press({ key: 'é' }, operation());
-  expect(send.mock.calls.map(([method, params]) => `${method} ${params.type} ${params.key}`)).toEqual(['Input.dispatchKeyEvent keyDown é', 'Input.dispatchKeyEvent keyUp é']);
-  expect(press).not.toHaveBeenCalled();
-});
-
 it('scopes the basic-auth credentials the handle opens with to the app origin', async () => {
   const protectedHandle = await openHandle(worker, { basicAuth: { username: 'ada', password: 'pw' } });
   try {

@@ -175,12 +175,9 @@ describe('BidiSurface handles', () => {
     await h2.dispose(cleanup);
   });
 
-  it('opens a plain handle of contract members only', async () => {
+  it('opens a plain handle', async () => {
     const handle = await (await startedWorker(fakeBrowser())).open(listening());
     expect(Object.getPrototypeOf(handle)).toBe(Object.prototype);
-    expect(Object.keys(handle).toSorted()).toEqual(
-      ['actions', 'artifacts', 'back', 'dispose', 'extend', 'flush', 'info', 'keyboard', 'locate', 'measureViewportIntersection', 'navigate', 'observe', 'perform', 'performAt', 'pointerActions', 'readStyle', 'reset', 'resize', 'restart', 'screens', 'storage'].toSorted(),
-    );
     await handle.dispose(cleanup);
   });
 

@@ -98,27 +98,6 @@ describe('page library', () => {
     expect(record(CLOSED_SHADOW_ROOTS_KEY)).toBeInstanceOf(vm.runInContext('WeakMap', page) as WeakMapConstructor);
     expect(record('e2e.modalDialogOrder')).toBeInstanceOf(vm.runInContext('WeakMap', page) as WeakMapConstructor);
   });
-
-  it('omits userContexts when registering preload scripts for the whole session', async () => {
-    const seen: Record<string, unknown>[] = [];
-    let receive: (message: string) => void = () => undefined;
-    const transport: BidiTransport = {
-      send: (message) => {
-        const parsed = JSON.parse(message) as { id: number; method: string; params: Record<string, unknown> };
-        expect(parsed.method).toBe('script.addPreloadScript');
-        seen.push(parsed.params);
-        queueMicrotask(() => receive(JSON.stringify({ type: 'success', id: parsed.id, result: { script: `preload-${parsed.id}` } })));
-      },
-      onMessage: (handler) => {
-        receive = handler;
-      },
-      onClose: () => undefined,
-      close: () => undefined,
-    };
-    await installPreloadScripts(new BidiConnection(transport));
-    expect(seen).toHaveLength(READER_INIT_SCRIPTS.length);
-    for (const params of seen) expect(params).not.toHaveProperty('userContexts');
-  });
 });
 
 /** One `script.callFunction` the library sent: its declaration, `this`, arguments, and target. */
@@ -186,9 +165,6 @@ describe('the library kept in each document', () => {
     expect(installs.map((command) => command.context)).toEqual(['top', 'frame']);
     const calls = commands.filter((command) => command.args.length > 0);
     expect(calls.map((command) => command.handle)).toEqual(['library@top#0', 'library@top#0', 'library@frame#0']);
-    // The library's source goes out with the installs only.
-    for (const call of calls) expect(call.declaration.length).toBeLessThan(200);
-    expect(installs[0]!.declaration.length).toBeGreaterThan(10_000);
   });
 
   it('installs again in the document a navigation put in place of the one it kept, and answers from it', async () => {

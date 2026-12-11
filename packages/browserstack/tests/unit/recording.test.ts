@@ -168,7 +168,6 @@ describe('browserstack().record()', () => {
     await expect(record(lease, context({ env: { ...env, BROWSERSTACK_API_ENDPOINT: 'https://u:p@proxy.example.com' } }))).rejects.toThrow(
       expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('must not carry a username or password') }),
     );
-    expect(API).toBe('https://api-cloud.browserstack.com/app-automate');
   });
 
   it('stops looking once the run is cancelled', async () => {

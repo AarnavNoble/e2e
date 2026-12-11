@@ -346,22 +346,6 @@ describe('prepareObservation', () => {
     expect(again.get('n3')?.children).toBeUndefined();
   });
 
-  it('truncates at the byte limit while keeping the root and flagging truncation', () => {
-    const children = Array.from({ length: 200 }, (_, index) =>
-      node(`c${index}`, { role: 'button', name: `Button number ${index}` }),
-    );
-    const prepared = prepareObservation(observation(node('n1', { role: 'document', children })), {
-      redact: NO_REDACT,
-      redactCut: NO_REDACT,
-      maxBytes: 256,
-    });
-    assert(prepared.kind === 'semantic');
-    expect(prepared.truncated).toBe(true);
-    expect(prepared.text.startsWith('#n1 document')).toBe(true);
-    expect(prepared.text).toContain('[observation truncated');
-    expect(prepared.nodes.size).toBe(201);
-  });
-
   it('carries an engine-reported cut through as truncated, with its own marker', () => {
     const tree = node('n1', { role: 'document', children: [node('n2', { role: 'button', name: 'One' })] });
     const prepared = prepareObservation(
@@ -584,7 +568,7 @@ describe('disambiguating attributes', () => {
 });
 
 describe('observation byte budget', () => {
-  it('never exceeds the budget, including the truncation marker', () => {
+  it('never exceeds the budget, including the truncation marker, and keeps the root and every node', () => {
     // The budget is what keeps a request under the per-call token ceiling, so
     // overshooting it by the marker length can tip a large page over.
     const children = Array.from({ length: 400 }, (_, index) =>
@@ -597,8 +581,10 @@ describe('observation byte budget', () => {
       );
       expect(prepared.bytes).toBeLessThanOrEqual(maxBytes);
       assert(prepared.kind === 'semantic');
-    expect(prepared.truncated).toBe(true);
+      expect(prepared.truncated).toBe(true);
+      expect(prepared.text.startsWith('#n1 document')).toBe(true);
       expect(prepared.text).toContain('[observation truncated');
+      expect(prepared.nodes.size).toBe(401);
     }
   });
 });

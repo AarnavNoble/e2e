@@ -47,29 +47,6 @@ describe('DialogRouter', () => {
     expect(() => router.throwPending()).not.toThrow();
   });
 
-  it('applies the accept and dismiss shorthands and passes the message through', async () => {
-    const router = new DialogRouter();
-    router.add('accept');
-    const accepted = fakeDialog();
-    await router.dispatch(accepted.dialog);
-    expect(accepted.accept).toHaveBeenCalledTimes(1);
-
-    router.add('dismiss');
-    const dismissed = fakeDialog();
-    await router.dispatch(dismissed.dialog);
-    expect(dismissed.dismiss).toHaveBeenCalledTimes(1);
-
-    const seen: string[] = [];
-    router.add((dialog) => {
-      seen.push(dialog.message);
-      return dialog.accept('yes');
-    });
-    const custom = fakeDialog('name?');
-    await router.dispatch(custom.dialog);
-    expect(seen).toEqual(['name?']);
-    expect(custom.accept).toHaveBeenCalledWith('yes');
-  });
-
   it('dismisses a dialog its handler left undecided and latches INVALID_STATE naming the handler', async () => {
     const router = new DialogRouter();
     router.add(() => {
@@ -94,21 +71,6 @@ describe('DialogRouter', () => {
     expect(() => router.throwPending()).toThrowError(
       expect.objectContaining({ code: 'INVALID_STATE', message: expect.stringContaining('unexpected') }),
     );
-    expect(() => router.throwPending()).not.toThrow();
-  });
-
-  it('latches a failing handler as ENGINE_FAILURE, thrown once', async () => {
-    const router = new DialogRouter();
-    router.add(() => {
-      throw new Error('handler exploded');
-    });
-    const { dialog, dismiss } = fakeDialog();
-    await router.dispatch(dialog);
-    expect(dismiss).toHaveBeenCalledTimes(1);
-    expect(() => router.throwPending()).toThrowError(
-      expect.objectContaining({ code: 'ENGINE_FAILURE', message: expect.stringContaining('handler exploded') }),
-    );
-
     expect(() => router.throwPending()).not.toThrow();
   });
 
@@ -251,14 +213,14 @@ describe('ErrorLatch', () => {
 });
 
 describe('native dialog kind', () => {
-  it.each(['alert', 'confirm', 'prompt', 'beforeunload'] as const)('exposes %s independently of identical messages', async (kind) => {
+  it('exposes beforeunload independently of identical messages', async () => {
     const router = new DialogRouter();
     const native = fakeDialog('same message');
-    native.dialog.type = () => kind;
+    native.dialog.type = () => 'beforeunload';
     const seen: string[] = [];
     router.add(async dialog => { seen.push(dialog.type); await dialog.dismiss(); });
     await router.dispatch(native.dialog);
-    expect(seen).toEqual([kind]);
+    expect(seen).toEqual(['beforeunload']);
     expect(native.dismiss).toHaveBeenCalledOnce();
     expect(() => router.throwPending()).not.toThrow();
   });

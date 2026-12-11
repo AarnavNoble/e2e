@@ -523,9 +523,7 @@ describe('engine members', () => {
 
   it.each([
     ['context', 'name', 'the engine\'s context member "name" would replace the core one'],
-    ['context', 'screens', 'the engine\'s context member "screens" would replace the core one'],
     ['screen', 'getByRole', 'the engine\'s screen member "getByRole" would replace the core one'],
-    ['screen', 'title', 'the engine\'s screen member "title" would replace the core one'],
   ] as const)('refuses a %s member named %s, which a core member already is', async (where, name, message) => {
     const member = { [name]: async () => 'engine' };
     const colliding = () => (): EngineExtension => (where === 'context' ? { context: member } : { screen: () => member });

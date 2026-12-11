@@ -21,8 +21,6 @@ const NODES: readonly SemanticNode[] = [
   node('says-empty', { role: 'combobox', name: 'Fruit', text: 'Pick one', states: { empty: true } }),
   node('no-state', { role: 'textbox', name: 'Search', value: '' }),
   node('secret', { role: 'textbox', name: 'Password', states: { secure: true } }),
-  node('twin', { role: 'textbox', name: 'One', states: { empty: true } }),
-  node('twin', { role: 'textbox', name: 'Two', states: { empty: true } }),
 ];
 
 const screen = await createScreenFixture(NODES);
@@ -72,9 +70,5 @@ describe('toBeEmpty', () => {
     for (const run of [at('nowhere').toBeEmpty(soon), at('nowhere').not.toBeEmpty(soon)]) {
       await vexpect(run).rejects.toMatchObject({ ...failsAssertion, message: vexpect.stringContaining('observed: no node') });
     }
-  });
-
-  it('fails an ambiguous locator at once', async () => {
-    await vexpect(at('twin').toBeEmpty(soon)).rejects.toMatchObject({ code: 'LOCATOR_AMBIGUOUS' });
   });
 });

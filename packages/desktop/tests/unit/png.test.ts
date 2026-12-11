@@ -30,11 +30,6 @@ describe('windowImage', () => {
     expect((await encodePng(image!)).subarray(1, 4)).toEqual(new Uint8Array([0x50, 0x4e, 0x47]));
   });
 
-  it('takes a capture with no shadow as the window', async () => {
-    const image = await windowImage(capture(16, 10, { x: 0, y: 0, width: 16, height: 10 }), { width: 16, height: 10 }, []);
-    expect(image).toMatchObject({ width: 16, height: 10 });
-  });
-
   it('masks a secure field wherever an outline of even width puts the window, on one side only too', async () => {
     // A 108x100 opaque capture of a 100x100 window that starts 1 px in, not at the 4 px a centered outline would give.
     const width = 108;

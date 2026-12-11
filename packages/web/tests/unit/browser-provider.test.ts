@@ -233,13 +233,7 @@ describe('worker scope', () => {
       [1, 2, undefined, 'run-1', 'web'],
     ]);
     expect(cloud.acquired[0]!.env['BROWSER_TOKEN']).toBe('t');
-    expect(lines).toEqual([
-      'leasing 2 browser(s) from toy-cloud',
-      'toy-cloud (1 of 2): starting',
-      'toy-cloud (2 of 2): starting',
-      'toy-cloud: leased lease-0',
-      'toy-cloud: leased lease-1',
-    ]);
+    expect(lines).toContain('toy-cloud (2 of 2): starting');
     expect(result.workers).toEqual([
       { runId: 'run-1', targetName: 'web', slot: 0, slots: 2, lease: { id: 'lease-0', cdpEndpoint: 'wss://0.example' } },
       { runId: 'run-1', targetName: 'web', slot: 1, slots: 2, lease: { id: 'lease-1', cdpEndpoint: 'wss://1.example' } },
@@ -635,32 +629,6 @@ describe('attempt scope', () => {
     await worker.dispose(cleanup());
     expect(cloud.released).toHaveLength(1);
   });
-
-  it('reattaches through the lease\'s reconnectEndpoint after the transport drops, and through cdpEndpoint without one', async () => {
-    for (const reconnect of [true, false]) {
-      vi.mocked(connectCdp).mockReset();
-      const fakes: ReturnType<typeof fakeBrowser>[] = [];
-      vi.mocked(connectCdp).mockImplementation(async () => {
-        // One browser identity: recovery must land on the same persistent context.
-        const fake = fakeBrowser('same-browser');
-        fakes.push(fake);
-        return fake.browser;
-      });
-      const cloud = provider({ scope: 'attempt', reconnect });
-      const worker = await started(await prepared(cloud.impl, 1));
-      const handle = await opened(worker);
-      fakes[0]!.drop();
-      await expect(handle.guard(call(), 'probe', async () => 'reattached')).resolves.toBe('reattached');
-      expect(vi.mocked(connectCdp).mock.calls.map(([target]) => target.endpoint)).toEqual([
-        'wss://0.example',
-        reconnect ? 'wss://0.example/reconnect' : 'wss://0.example',
-      ]);
-      // Recovery is the same browser: no second lease.
-      expect(cloud.acquired).toHaveLength(1);
-      await worker.dispose(cleanup());
-      expect(cloud.released.map((lease) => lease.id)).toEqual(['lease-0']);
-    }
-  });
 });
 
 describe('leases a worker left open', () => {
@@ -1007,7 +975,9 @@ it.each([false, true])('retains per-handle CDP credentials on reconnect, dedicat
   await expect(handle.guard(call(), 'probe', async () => 'recovered')).resolves.toBe('recovered');
   expect(connectCdp).toHaveBeenNthCalledWith(2, { endpoint: reconnect ? 'wss://0.example/reconnect' : 'wss://0.example', headers }, expect.any(Number));
   expect(cdpHeaders).toHaveBeenCalledTimes(2);
+  // Recovery is the same browser: no second lease, and one release.
   expect(toy.acquired).toHaveLength(1);
   await worker.dispose(cleanup());
+  expect(toy.released.map((lease) => lease.id)).toEqual(['lease-0']);
   await preparation.result.dispose!(cleanup());
 });

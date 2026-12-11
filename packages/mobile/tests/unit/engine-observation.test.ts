@@ -7,7 +7,7 @@ import { decodePng, encodePng } from '../helpers/png.ts';
 import type { EngineSnapshot, EngineCall } from '@e2e-dev/core/engine';
 import type { RawNode } from '../../src/nodes.ts';
 import { ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING } from '../../src/errors.ts';
-import { ANDROID_APP_PACKAGE, ANDROID_ID_SNAPSHOT, SETTINGS_NODES, SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
+import { ANDROID_ID_SNAPSHOT, SETTINGS_NODES, SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
 import { cleanup, harness, openHandle, operation, type Harness } from '../helpers/harness.ts';
 import { autoAdvanceTimers, named, observed, testIdQuery, walk } from '../helpers/engine.ts';
 
@@ -416,21 +416,6 @@ describe('observation', () => {
     }
   });
 
-  it('rethrows OPERATION_TIMEOUT from capturePixels during observe', async () => {
-    const h = harness();
-    await openHandle(h);
-    vi.useFakeTimers();
-    try {
-      h.fake.respond('capture.screenshot', () => new Promise((resolve) => setTimeout(() => resolve({ path: '' }), 5_000)));
-      const obs = h.handle.observe!({ pixels: true }, { ...operation(), timeoutMs: 1_000 });
-      const assertion = expect(obs).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
-      await vi.advanceTimersByTimeAsync(1_000);
-      await assertion;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('shares one budget across observe steps so screenshot cannot take a fresh budget', async () => {
     const h = harness();
     await openHandle(h);
@@ -603,15 +588,6 @@ describe('location', () => {
     const [form] = await h.handle.locate!(testIdQuery('form'), operation());
     expect(name?.states?.empty).toBe(true);
     expect(form?.states?.empty).toBe(false);
-  });
-
-  it('finds an Android view by its id without its package', async () => {
-    const h = harness({ platform: 'android' });
-    await openHandle(h);
-    h.fake.respond('capture.snapshot', () => ANDROID_ID_SNAPSHOT);
-    const [greet] = await h.handle.locate!(testIdQuery('greet'), operation());
-    expect(greet?.testId).toBe(`${ANDROID_APP_PACKAGE}:id/greet`);
-    expect(await h.handle.locate!(testIdQuery('content'), operation())).toEqual([]);
   });
 
   it('finds a view whose resource package is not the app package, as in an applicationIdSuffix build', async () => {

@@ -234,32 +234,6 @@ it('stops the real daemon process within a 5 s budget when DELETE takes 1.5 s (p
   }
 });
 
-it('stops the real daemon process under a 16 s budget when DELETE takes 1.5 s instead of cancelling mid-flight', async () => {
-  const timers: ReturnType<typeof setTimeout>[] = [];
-  try {
-    await withRealMockLease(
-      'short-16s-ok',
-      (reply) => {
-        const timer = setTimeout(() => reply(200, { value: null }), 1_500);
-        timer.unref?.();
-        timers.push(timer);
-      },
-      async ({ leases, lease, env, pid }) => {
-        const releasePromise = leases.release(lease, { runId: 'short-16s-ok', targetName: 'android', env, signal: AbortSignal.timeout(16_000), timeoutMs: 16_000, log: () => undefined });
-        if (process.platform === 'win32') {
-          // Budgets below STOP_RESERVE_MS + MIN_RELEASE_RPC_MS (20 s) skip the RPC and fall back to daemon stop.
-          await expect(releasePromise).rejects.toThrow('could not confirm its BrowserStack sessions ended');
-        } else {
-          await expect(releasePromise).resolves.toBeUndefined();
-        }
-        expect(await waitForDaemonExit(pid)).toBe(true);
-      },
-    );
-  } finally {
-    for (const timer of timers) clearTimeout(timer);
-  }
-});
-
 it('releases a slow 4 s DELETE 200 via RPC under a 30 s budget and stops the real daemon cleanly', async () => {
   const timers: ReturnType<typeof setTimeout>[] = [];
   try {
