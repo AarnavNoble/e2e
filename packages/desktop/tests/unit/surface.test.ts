@@ -3,13 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { decodeSync } from '@swc/anyfiles-image';
 import { FIRST_SCREEN, type EngineCall, type EngineStepFactory, type EngineStepOptions, type SemanticNode } from '@e2e-dev/core/engine';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDesktop } from '../../src/desktop.ts';
 import type { RawSnapshot } from '../../src/nodes.ts';
 import { resolveOptions } from '../../src/options.ts';
 import { DesktopSurface } from '../../src/surface.ts';
 import { alive, failure, fakeDriver, runningCopy, slowly, snapshotAnswer, spawnApp, standIn, type Answer, type FakeDriver, type Scenario, type Scripted } from '../helpers/fake-driver.ts';
-import { cleanUp, last, launched, operation, scratchDir, signal, startedSurface } from '../helpers/surface.ts';
+import { cleanUp, last, launched, onFakeClock, operation, scratchDir, signal, startedSurface, useFakeClock } from '../helpers/surface.ts';
 
 afterEach(cleanUp);
 
@@ -396,6 +396,10 @@ describe('DesktopSurface: launching', () => {
 describe('DesktopSurface: attaching to a running copy', () => {
   const attach = { options: { attach: true } } as const;
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('attaches to the copy the user runs, drives it, and leaves it running when the session ends', async () => {
     const { surface, fake, logs } = await launched({ runningCopies: [runningCopy()] }, attach);
     const copy = fake.pid;
@@ -480,11 +484,12 @@ describe('DesktopSurface: attaching to a running copy', () => {
 
   it("waits for the attached copy's window to become readable, and fails as a launch does when it never does", async () => {
     const { surface } = await startedSurface({ runningCopies: [runningCopy()], listWindows: [windows(() => [{ id: 'w-mine', is_focused: true, accessible: false }])] }, attach);
-    await expect(surface.restart({ ...operation(), timeoutMs: 15_000 })).rejects.toMatchObject({
+    useFakeClock();
+    await expect(onFakeClock(() => surface.restart({ ...operation(), timeoutMs: 15_000 }))).rejects.toMatchObject({
       code: 'ENGINE_FAILURE',
       message: 'SpikeForm runs, but its window cannot be read through accessibility: the last read listed 1 window, 1 unreadable. The window may be off screen',
     });
-  }, 30_000);
+  });
 
   it('opens an attached copy that opens no window on the reopen event with no window, without waiting for one', async () => {
     const { surface, fake, logs } = await startedSurface({ runningCopies: [runningCopy()], reopen: [ok({ sent: true, window: false })], listWindows: [ok([])] }, attach);
@@ -548,21 +553,27 @@ describe('DesktopSurface: attaching to a running copy', () => {
 });
 
 describe('DesktopSurface: the launch wait', () => {
+  // The wait reads for 10 s: on the fake clock that is milliseconds.
+  beforeEach(useFakeClock);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('fails the open when the window never becomes readable, saying what the reads listed', async () => {
-    await expect(launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true, accessible: false }])] }, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true, accessible: false }])] }, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'SpikeForm launched, but its window cannot be read through accessibility: the last read listed 1 window, 1 unreadable. The window may be off screen',
     );
-  }, 30_000);
+  });
 
   it('names the failure the last read of an unreadable window answered with', async () => {
     const scenario = { listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }, { id: 'w-panel', accessible: false }])], snapshot: [failure('WINDOW_NOT_FOUND', 'not_delivered', 'window w-mine has no accessibility element.')] };
-    await expect(launched(scenario, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched(scenario, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'SpikeForm launched, but its window cannot be read through accessibility: the last read listed 2 windows, 2 unreadable; the last read failed with WINDOW_NOT_FOUND (window w-mine has no accessibility element). The window may be off screen',
     );
-  }, 30_000);
+  });
 
   it('reports a launch whose window reads ran out of time as unreadable, not as an app that opened no window', async () => {
-    await expect(launched({ listWindows: [failure('TIMEOUT', 'not_delivered')] }, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched({ listWindows: [failure('TIMEOUT', 'not_delivered')] }, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'cannot be read through accessibility (a read ran out of time): the last read failed with TIMEOUT (TIMEOUT from the fake). The window may be off screen',
     );
   });
@@ -570,55 +581,55 @@ describe('DesktopSurface: the launch wait', () => {
   it('names no failure a later read of the launch wait got past, and counts a window whose root never answers', async () => {
     const listed = windows(() => [{ id: 'w-mine', is_focused: true }]);
     const scenario = { listWindows: [failure('APP_NOT_FOUND', 'not_delivered'), listed], snapshot: [screen('w-mine', {}, { root_unread: true })] };
-    await expect(launched(scenario, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched(scenario, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'SpikeForm launched, but its window cannot be read through accessibility: the last read listed 1 window, 0 unreadable, 1 whose root element did not answer. The window may be off screen',
     );
-  }, 30_000);
+  });
 
   it('reports a last read that listed nothing by its failure, not by the list of the read before it', async () => {
     const scenario = { listWindows: [windows(() => [{ id: 'w-mine', is_focused: true, accessible: false }]), failure('APP_NOT_FOUND', 'not_delivered', 'no app has that process id.')] };
-    await expect(launched(scenario, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched(scenario, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'SpikeForm launched, but its window cannot be read through accessibility: the last read failed with APP_NOT_FOUND (no app has that process id). The window may be off screen',
     );
-  }, 30_000);
+  });
 
   it('reports the newest read that finished when the deadline cuts off the read after it', async () => {
     const unreadable = (): readonly Record<string, unknown>[] => [{ id: 'w-mine', is_focused: true, accessible: false }];
-    await expect(launched({ listWindows: [windows(unreadable), windows(unreadable, 11_000)] }, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched({ listWindows: [windows(unreadable), windows(unreadable, 11_000)] }, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'SpikeForm launched, but its window cannot be read through accessibility (a read ran out of time): the last read that finished listed 1 window, 1 unreadable. The window may be off screen',
     );
-  }, 30_000);
+  });
 
   it('says no read finished when the only read of the launch wait is cut off', async () => {
     const scenario = { listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }])], snapshot: [{ ...screen('w-mine', {}), sleepMs: 11_000 }] };
-    await expect(launched(scenario, { openTimeoutMs: 15_000 })).rejects.toThrow(
+    await expect(onFakeClock(() => launched(scenario, { openTimeoutMs: 15_000 }))).rejects.toThrow(
       'SpikeForm launched, but its window cannot be read through accessibility (a read ran out of time): no read of its windows finished. The window may be off screen',
     );
-  }, 30_000);
+  });
 
   it('says a background app that opens no window needs to come forward, however the wait ends against a slow window list', async () => {
-    await expect(launched({ listWindows: [{ ok: true, data: [], sleepMs: 700 }] }, { openTimeoutMs: 15_000 })).rejects.toThrow(/opened no window.*desktop\(\{ physicalInput: true \}\)/);
-  }, 30_000);
+    await expect(onFakeClock(() => launched({ listWindows: [{ ok: true, data: [], sleepMs: 700 }] }, { openTimeoutMs: 15_000 }))).rejects.toThrow(/opened no window.*desktop\(\{ physicalInput: true \}\)/);
+  });
 
   it('says a foreground launch listed no window, rather than that its window cannot be read', async () => {
-    await expect(launched({ listWindows: [ok([])] }, { runHeaded: true, openTimeoutMs: 15_000 })).rejects.toThrow(/listed no window within 10 s/);
-  }, 30_000);
+    await expect(onFakeClock(() => launched({ listWindows: [ok([])] }, { runHeaded: true, openTimeoutMs: 15_000 }))).rejects.toThrow(/listed no window within 10 s/);
+  });
 
   it('reads until the end of the launch wait, so a window that shows up late still opens', async () => {
-    await launched({ listWindows: [{ ok: true, data: [], sleepMs: 9_100 }, windows(() => [{ id: 'w-mine', is_focused: true }])] }, { openTimeoutMs: 15_000, observe: false });
-  }, 30_000);
+    await onFakeClock(() => launched({ listWindows: [{ ok: true, data: [], sleepMs: 9_100 }, windows(() => [{ id: 'w-mine', is_focused: true }])] }, { openTimeoutMs: 15_000, observe: false }));
+  });
 
   it('says the screen is locked when macOS reports it so, at once rather than that the app opened no window', async () => {
     const fake = fakeDriver({ listWindows: [ok([])] });
     fake.locked = true;
     const started = Date.now();
-    await expect(launched(fake, { openTimeoutMs: 15_000 })).rejects.toMatchObject(LOCKED);
+    await expect(onFakeClock(() => launched(fake, { openTimeoutMs: 15_000 }))).rejects.toMatchObject(LOCKED);
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it('reads again when the driver says a read of the window may be retried', async () => {
     const busy = failure('APP_UNRESPONSIVE', 'not_delivered', 'the app did not answer in time', { retryable: true });
-    const { fake } = await launched({ snapshot: [busy, snapshotAnswer('macos/appkit-form')] }, { observe: false });
+    const { fake } = await onFakeClock(() => launched({ snapshot: [busy, snapshotAnswer('macos/appkit-form')] }, { observe: false }));
     expect(fake.of('snapshot').length).toBeGreaterThanOrEqual(2);
     expect(fake.spawned).toHaveLength(1);
   });
@@ -627,33 +638,33 @@ describe('DesktopSurface: the launch wait', () => {
     const form = snapshotAnswer('macos/appkit-form') as { ok: true; data: Record<string, unknown> & { tree: Record<string, unknown> } };
     // The root's attributes stalled: a bare window with no size, and the read marked incomplete.
     const unread = { ...form, data: { ...form.data, complete: false, root_unread: true, tree: { role: 'window' } } };
-    const { fake } = await launched({ snapshot: [unread, form] }, { observe: false });
+    const { fake } = await onFakeClock(() => launched({ snapshot: [unread, form] }, { observe: false }));
     expect(fake.of('snapshot').length).toBeGreaterThanOrEqual(2);
     expect(fake.spawned).toHaveLength(1);
   });
 
   it('reads again when the window was replaced while the open read it, and launches once', async () => {
-    const { fake } = await launched({ snapshot: [failure('STALE_REF', 'not_delivered'), snapshotAnswer('macos/appkit-form')] }, { observe: false });
+    const { fake } = await onFakeClock(() => launched({ snapshot: [failure('STALE_REF', 'not_delivered'), snapshotAnswer('macos/appkit-form')] }, { observe: false }));
     expect(fake.of('snapshot').length).toBeGreaterThanOrEqual(2);
     expect(fake.spawned).toHaveLength(1);
   });
 
   it('reports an open that ran out of its own budget as a timeout, not a locked screen', async () => {
-    await expect(launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true, accessible: false }])] }, { openTimeoutMs: 1_500 })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    await expect(onFakeClock(() => launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true, accessible: false }])] }, { openTimeoutMs: 1_500 }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
   });
 
   it('reports a read that fails for another reason as it is', async () => {
-    await expect(launched({ snapshot: [failure('PERM_DENIED', 'not_delivered')] }, { openTimeoutMs: 1_500 })).rejects.toThrow(/Grant Accessibility/);
+    await expect(onFakeClock(() => launched({ snapshot: [failure('PERM_DENIED', 'not_delivered')] }, { openTimeoutMs: 1_500 }))).rejects.toThrow(/Grant Accessibility/);
   });
 
   it('keeps the launch wait within its time when each read of it is slow', async () => {
     const started = Date.now();
-    await expect(launched({ listWindows: [{ ok: true, data: [], sleepMs: 2_000 }] }, { openTimeoutMs: 3_000, observe: false })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    await expect(onFakeClock(() => launched({ listWindows: [{ ok: true, data: [], sleepMs: 2_000 }] }, { openTimeoutMs: 3_000, observe: false }))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
     expect(Date.now() - started).toBeLessThan(4_500);
   });
 
   it("gives the launch wait's reads the wait's time, not the whole open's", async () => {
-    const { fake } = await launched({}, { openTimeoutMs: 60_000, observe: false });
+    const { fake } = await onFakeClock(() => launched({}, { openTimeoutMs: 60_000, observe: false }));
     expect(last<{ timeoutMs: number }>(fake, 'snapshot')!.timeoutMs).toBeLessThanOrEqual(10_000);
   });
 });

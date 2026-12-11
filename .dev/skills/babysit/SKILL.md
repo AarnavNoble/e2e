@@ -150,8 +150,8 @@ owner answers.
 
 Then stop. A later push, a merge conflict, a change request, a move back
 to draft, or the `needs:maintainer-decision` label removes the label
-(`.github/workflows/review-label.yml`), so babysit again whenever it is
-gone.
+(`.github/workflows/pr-triage.yml` and `.github/workflows/review-label.yml`),
+so babysit again whenever it is gone.
 
 ## From a fork
 

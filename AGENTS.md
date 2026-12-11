@@ -667,8 +667,9 @@ thread handled, and labeled `Ready for Human Review`. "It compiles" and
   `babysit` skill (`.dev/skills/babysit`) until the label is on. Asking
   for a PR means asking for all of that. A push, a merge conflict, a change
   request, or a move back to draft removes the label
-  (`.github/workflows/review-label.yml`), so a labeled PR is always labeled
-  for its current head.
+  (`.github/workflows/pr-triage.yml` on push or draft,
+  `.github/workflows/review-label.yml` on review verdicts and `main` sweeps),
+  so a labeled PR is always labeled for its current head.
 - On a PR from a fork you cannot add the label. Comment exactly `/ready` as
   the PR's author once the gates in
   [CONTRIBUTING.md](./CONTRIBUTING.md#ready-for-human-review) hold: green,
@@ -715,9 +716,9 @@ thread handled, and labeled `Ready for Human Review`. "It compiles" and
   (`apps/testbed/e2e.config.ts`, with `--changed-since` from `spec.yml`), so a
   PR's testbed check runs only the tests Jev rates the change can affect;
   without the key, every test runs, and when a call fails, the tests no call
-  judged run. The merge queue and `main` pass no `--changed-since` and run
-  every test, so the merge gate stays deterministic. Locally, every test runs
-  unless you pass `--changed-since origin/main`.
+  judged run. Pushes to `main` pass no `--changed-since` and run every test
+  on the merged tree. Locally, every test runs unless you pass
+  `--changed-since origin/main`.
 - Agentic assertions must be model-portable: assert on meaning (`toContain`)
   and pair each agentic step with a deterministic locator check.
 
@@ -970,10 +971,9 @@ trees, on both platforms, without a device.
   worth nothing to anyone). CI replays the entries read-only, so those
   suites gate a pull request at deterministic speed and cost; a lenient run
   (iOS, the `live` passes below) calls the model for a step with no
-  recording. On a pull request they run for this
-  repository's branches only, since a fork's has no key; with the key, the
-  merge queue runs the web one and a push to main the mobile one for every
-  change they reach.
+  recording. On a pull request they run for this repository's branches only,
+  since a fork's has no key; a push to main has the key and runs both suites
+  on the merged tree for every change they reach.
   Re-record with the package's `test:agent` and commit the changed entries in
   the same pull request as the scenario change.
   The web benchmark's agent job runs with `--strict-cache`, so a recording a
@@ -1119,64 +1119,73 @@ trees, on both platforms, without a device.
     names, and never let a label become a path component.
   - Test, config, and engine code run with the runner's full OS authority;
     nothing here sandboxes them. Untrusted PR code belongs in an external
-    sandbox with no secrets or write tokens. The merge queue runs a queued
-    pull request's code with the repository's secrets, fork or not, so
-    enqueueing (auto-merge included) is the trust decision: review a fork's
-    test, config, and engine changes before you enqueue it.
+    sandbox with no secrets or write tokens. Merging runs a pull request's
+    code on `main` with the repository's secrets, fork or not, so merging
+    (auto-merge included) is the trust decision: review a fork's test,
+    config, and engine changes before you merge it.
 
-- CI: `.github/workflows/spec.yml` runs lint and typecheck on Node 26, the
-  testbed there as parts that run side by side (on a pull request the tests
-  Jev picks, or every test where the run has no model key, and the
-  Playwright ones; elsewhere three `--shard`s of every test), `pnpm test` on
-  the newest Node 22, 24, and 26 and on the `engines.node` floors (22.22.3,
-  24.8.0), as twelve jobs per version (eight
-  `vitest --shard`s of e2e's own suite, then the packages in four groups,
-  the last of them every package no other names; each job runs one or two of
-  the root `test:*` scripts that `pnpm test` runs in turn), the CLI on Bun 1.4.3 and the
-  latest Bun, `scripts/install-smoke.ts`, a fresh install of the packed
-  packages with pnpm 11 and 12, and `crates` and `native` on `macos-26`
-  (the desktop driver's `cargo fmt --check`, clippy, and `cargo test`, then a
-  build for both Mac architectures with each one's architecture checked by
-  `lipo`, a load of the arm64 build, also
-  through the engine's loader test, and a load of the x64 build in the
-  official darwin-x64 Node under Rosetta; rustup, when the image has none,
-  comes from the rustup-init release and SHA-256 that
-  `.github/actions/rust-toolchain` pins), which
-  `spec gate` needs; `benchmark.yml` runs the
-  web benchmark's two suites; `mobile.yml` runs the mobile benchmark's on an
-  iOS simulator and an Android emulator (KVM on x64 Linux); `docs.yml`
-  checks the docs. All four run on pull requests and in the merge queue
-  (`merge_group`), which is the merge gate: auto-merge enqueues, and the
-  queue merges only when every check is green on the queued tree. The
-  queue catches what breaks when a pull request's base has moved, so it
-  runs a fast subset: `spec` keeps `check`, the testbed, and `pnpm test` on
-  Node 26 only, and runs a failed `test` leg once more before it fails;
-  `mobile` runs no suite. A push to main runs every `spec` job, and the
-  mobile suites when the push reaches them. Each of the four ends in a `<workflow> gate` job, the only checks the `Main`
-  ruleset requires (`spec gate`, `benchmark gate`, `mobile gate`, `docs
-  gate`); it fails when any job it needs failed or was cancelled and passes
-  over a skipped one, so a new job gates merges once it is in its gate's
-  `needs`. The benchmark and docs workflows gate on paths: a `changes` job
-  (dorny/paths-filter over `.github/filters.yml`) skips the suites when the
-  change cannot reach them, and a manual dispatch always runs them. Never
-  use a workflow-level `paths:` filter: the gate would never report and the
-  merge would wait forever. A suite that cannot run (the agentic ones on a
-  fork's or Dependabot's pull request, which get no model key) is skipped at
-  the job level, never at the step level, so it boots no device for nothing.
-  A push to main runs `spec`, the web benchmark, and the mobile suites, which
-  also save the Expo app on a cache miss, since main's caches are the ones
-  every pull request restores. A new build input or benchmark dependency goes into
-  `filters.yml` in the same change. Every workflow
-  pins actions by SHA; keep new actions SHA-pinned. Jobs run on
-  GitHub's standard hosted runners, which are free for a public repository.
-  Linux jobs use `ubuntu-24.04` and macOS jobs `macos-26`; keep new jobs on
-  those labels (the two publishing jobs in `release.yml` are on
-  `ubuntu-latest`). Never use a larger runner (`*-large`, `*-xlarge`) or a
-  third-party runner service: both are billed, and npm Trusted Publishing
-  rejects the OIDC token of a self-hosted runner, which is what a
-  third-party service registers as. The one exception is the iOS jobs in
-  `mobile.yml`, on Blacksmith's `blacksmith-6vcpu-macos-26`: the standard
-  Mac's 3 vCPUs and 7 GB are too slow for the simulator suites.
+- CI: `.github/workflows/spec.yml` opens with a `changes` job
+  (`scripts/ci-plan/spec.ts`) that plans each pull request from changed files
+  and the workspace dependency graph so untouched areas are skipped (meta,
+  script, or changeset-only PRs run `check` only; single leaf packages run
+  only affected packages in `packages`), failing closed to the full PR set on
+  unknown or root paths; pushes to `main` and `workflow_call` run everything.
+  On Node 26 it runs `check` (lint, dead-code, typecheck, docs/error/peer/changeset/examples/benchmark/install/plugin/MCP checks, and `pnpm test:scripts`) and the
+  testbed side by side (on a pull request the tests Jev picks, or every test
+  where the run has no model key, and the Playwright ones; on `main` and
+  `workflow_call`, three `--shard`s of every test). `test` runs Node 26 on
+  pull requests and the newest Node 22, 24, and 26 on pushes to `main` and
+  `workflow_call`, split into 7 legs per version: four `vitest --shard`s of
+  `e2e` (`runner 1/4..4/4`), `web`, `desktop and mobile`, and `packages`
+  (filtered to affected leaf packages on narrow PRs; PRs whose changes only
+  reach `e2e`'s unit tests run a single no-browser `runner unit` leg instead
+  of the four shards). It also runs the CLI on the latest Bun (`bun`),
+  `scripts/install-smoke.ts` for a fresh install of the packed packages with
+  pnpm 11 and 12 (`install`), and, gated by `changes` on pull requests and
+  always on `main`, `crates` and `native` (`macos-26`: the desktop driver's
+  `cargo fmt --check`, clippy, and `cargo test`, then a build for both Mac
+  architectures checked by `lipo`, an arm64 load including the engine's
+  loader test, and an x64 load in darwin-x64 Node under Rosetta; rustup, when
+  the image has none, comes from the rustup-init release and SHA-256
+  `.github/actions/rust-toolchain` pins), `native-windows` (`windows-latest`),
+  `electron` (`ubuntu-24.04`), and `electron-windows` (`windows-latest`).
+  Rust jobs use `Swatinem/rust-cache` (saved on `main`), and
+  `.github/actions/chromium` caches both apt `.deb`s and
+  `~/.cache/ms-playwright`, taking `deps-only: true` for `electron`.
+  `benchmark.yml` runs the web benchmark's two suites; `mobile.yml` runs the
+  mobile benchmark's on an iOS simulator and an Android emulator (KVM on x64
+  Linux, with Android's deterministic suite split into two `--shard`s);
+  `docs.yml` checks the docs on pull requests and manual dispatches.
+  The first three run on pull requests and pushes to `main` (the merge queue
+  is off and no workflow carries `merge_group`). Each of the four ends in a
+  `<workflow> gate` job, the only checks the
+  `Main` ruleset requires (`spec gate`, `benchmark gate`, `mobile gate`,
+  `docs gate`); it fails when any job it needs failed or was cancelled and
+  passes over a skipped one, so a new job gates merges once it is in its
+  gate's `needs`. The benchmark and docs workflows gate on paths: a `changes`
+  job (dorny/paths-filter over `.github/filters.yml`, where `web` includes
+  `packages/dom/**` and `&runner` narrows `scripts/**` to
+  `scripts/stamp-dist.ts`) skips the suites when the change cannot reach
+  them, and a manual dispatch always runs them. Never use a workflow-level
+  `paths:` filter: the gate would never report and the merge would wait
+  forever. A suite that cannot run (the agentic ones on a fork's or
+  Dependabot's pull request, which get no model key) is skipped at the job
+  level, never at the step level, so it boots no device for nothing. A push
+  to `main` runs the full `spec` matrix and the web and mobile suites on the
+  merged tree, saving the caches (Expo app on a miss, `Swatinem/rust-cache`)
+  that pull requests restore. A new build input or benchmark dependency goes
+  into `filters.yml` in the same change. Every workflow pins actions by SHA;
+  keep new actions SHA-pinned. Jobs run on GitHub's standard hosted runners,
+  which are free for a public repository: trivial `changes`, `gate`, and PR
+  marker/triage jobs (`pr-triage.yml`) run on `ubuntu-slim`, other Linux jobs
+  on `ubuntu-24.04`, macOS on `macos-26`, and Windows on `windows-latest`
+  (the two publishing jobs in `release.yml` are on `ubuntu-latest`). Never
+  use a larger runner (`*-large`, `*-xlarge`) or a third-party runner
+  service: both are billed, and npm Trusted Publishing rejects the OIDC token
+  of a self-hosted runner, which is what a third-party service registers as.
+  The one exception is the iOS jobs in `mobile.yml`, on Blacksmith's
+  `blacksmith-6vcpu-macos-26`: the standard Mac's 3 vCPUs and 7 GB are too
+  slow for the simulator suites.
 - Commits follow Conventional Commits; PRs are squash-merged with the number in
   the subject.
 - PR titles and bodies follow the `writing-pr` skill
