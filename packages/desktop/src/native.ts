@@ -1,5 +1,5 @@
 // Written by `node scripts/native/build-native.ts desktop --types` from crates/e2e-desktop-napi. Do not edit.
-import type { Envelope, Launched, RawWindow, Reopened, RunningCopy } from './driver.ts';
+import type { Envelope, Launched, RawMenuItem, RawMenuLevelItem, RawWindow, Reopened, RunningCopy } from './driver.ts';
 import type { RawSnapshot } from './nodes.ts';
 
 /** One action on the element a ref names. */
@@ -64,6 +64,36 @@ export interface LaunchOptions {
 
 /** The windows of a process. */
 export declare function listWindows(pid: number): Promise<Envelope<readonly RawWindow[]>>
+
+/** Every item of an app's menu bar, with their submenus, read with the menus closed. */
+export declare function menuBar(pid: number, timeoutMs: number): Promise<Envelope<readonly RawMenuItem[]>>
+
+/** Presses the menu item a path of titles names, as choosing it from the open menu does, with the menus closed. */
+export declare function menuClick(options: MenuClickOptions): Promise<Envelope<unknown>>
+
+export interface MenuClickOptions {
+  pid: number
+  /** One title per level from the menu bar down, each matched exactly: `["File", "Save"]`. */
+  path: Array<string>
+  /** Per level of `path`, the titles of every item the caller read there; a level that reads otherwise now is refused. */
+  titles: Array<Array<string>>
+  /** Names this press, so `cancelInput` can stop it before the item is pressed. */
+  inputId?: number
+  timeoutMs: number
+}
+
+/**
+ * The items of one menu of an app's menu bar, the one a path of titles opens, read with the menus closed and without
+ * reading any other menu.
+ */
+export declare function menuLevel(options: MenuLevelOptions): Promise<Envelope<readonly RawMenuLevelItem[]>>
+
+export interface MenuLevelOptions {
+  pid: number
+  /** One title per level from the menu bar down, each matched exactly; empty for the menu bar's own items. */
+  path: Array<string>
+  timeoutMs: number
+}
 
 /**
  * Physical pointer input at a point on screen: `tap`, `doubleTap`, `secondaryTap`, or `hover`. `inputId` names it, so

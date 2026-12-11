@@ -22,6 +22,8 @@ mod input;
 mod launch;
 #[cfg(target_os = "macos")]
 mod layout;
+#[cfg(target_os = "macos")]
+mod menu;
 mod refs;
 mod roles;
 mod runs;
@@ -426,6 +428,67 @@ pub async fn pointer(x: f64, y: f64, kind: String, input_id: Option<u32>, timeou
         Ok(serde_json::json!({}))
     })
     .await
+}
+
+/// Every item of an app's menu bar, with their submenus, read with the menus closed.
+#[napi(ts_return_type = "Promise<Envelope<readonly RawMenuItem[]>>")]
+pub async fn menu_bar(pid: i32, timeout_ms: f64) -> Value {
+    let deadline = deadline(timeout_ms);
+    #[cfg(target_os = "macos")]
+    return blocking(move || data(menu::read(pid, deadline)?)).await;
+    #[cfg(windows)]
+    return no_menu_bar(pid, deadline);
+}
+
+#[napi(object)]
+pub struct MenuLevelOptions {
+    pub pid: i32,
+    /// One title per level from the menu bar down, each matched exactly; empty for the menu bar's own items.
+    pub path: Vec<String>,
+    pub timeout_ms: f64,
+}
+
+/// The items of one menu of an app's menu bar, the one a path of titles opens, read with the menus closed and without
+/// reading any other menu.
+#[napi(ts_return_type = "Promise<Envelope<readonly RawMenuLevelItem[]>>")]
+pub async fn menu_level(options: MenuLevelOptions) -> Value {
+    let deadline = deadline(options.timeout_ms);
+    #[cfg(target_os = "macos")]
+    return blocking(move || data(menu::level(options.pid, &options.path, deadline)?)).await;
+    #[cfg(windows)]
+    return no_menu_bar(options.pid, deadline);
+}
+
+#[napi(object)]
+pub struct MenuClickOptions {
+    pub pid: i32,
+    /// One title per level from the menu bar down, each matched exactly: `["File", "Save"]`.
+    pub path: Vec<String>,
+    /// Per level of `path`, the titles of every item the caller read there; a level that reads otherwise now is refused.
+    pub titles: Vec<Vec<String>>,
+    /// Names this press, so `cancelInput` can stop it before the item is pressed.
+    pub input_id: Option<u32>,
+    pub timeout_ms: f64,
+}
+
+/// Presses the menu item a path of titles names, as choosing it from the open menu does, with the menus closed.
+#[napi(ts_return_type = "Promise<Envelope<unknown>>")]
+pub async fn menu_click(options: MenuClickOptions) -> Value {
+    let deadline = deadline(options.timeout_ms);
+    #[cfg(target_os = "macos")]
+    return blocking(move || {
+        menu::click(options.pid, &options.path, &options.titles, options.input_id, deadline)?;
+        Ok(serde_json::json!({}))
+    })
+    .await;
+    #[cfg(windows)]
+    return no_menu_bar(options.pid, deadline);
+}
+
+/// A Windows app has no menu bar of the system's: each window draws its own menu, if any.
+#[cfg(windows)]
+fn no_menu_bar(_pid: i32, _deadline: Instant) -> Value {
+    envelope(Err(Failure::refused(codes::ACTION_NOT_SUPPORTED, "the menu bar is read and clicked on macOS only")))
 }
 
 #[napi(object)]

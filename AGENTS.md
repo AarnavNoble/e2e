@@ -169,7 +169,10 @@ the way a user would.
   items (CI's `native` job fails on a difference). What a call resolves with is still
   written by hand in `driver.ts` and `nodes.ts`, named by `ts_return_type` in the crate. A release ships the addon in `@e2e-dev/desktop-darwin-arm64`,
   `@e2e-dev/desktop-darwin-x64`, and `@e2e-dev/desktop-win32-x64` (`packages/desktop/npm/<platform>`, where
-  every native addon's platform packages live), optional dependencies with `os`/`cpu` set,
+  every native addon's platform packages live), optional dependencies with `os`/`cpu` set
+  of the engine and, for the two Mac packages, of `@e2e-dev/electron`, which reads an app's menu bar
+  and presses native keys through the same addon (`menuBar`, `menuLevel`,
+  and `menuClick`, which the desktop engine does not call, and `press`),
   in a changesets `fixed` group with the engine, each with a
   `THIRD_PARTY_LICENSES.md` of the crates that platform's addon links. After a change under
   `crates/`, run `cargo clippy --workspace` and `cargo fmt --all --check` at the root (and
@@ -186,7 +189,14 @@ the way a user would.
   else, at run time: it starts the binary
   and speaks the DevTools protocol itself (`src/cdp/`, typed by
   `devtools-protocol`), never another engine or an automation library. What it needs from core becomes public
-  contract (`customLocator` and the custom `LocatorExpression` node came from it). `app.open()` launches the project's `electron`
+  contract (`customLocator` and the custom `LocatorExpression` node came from it). The one native exception:
+  on macOS, `context.menu` and `keyboard.press(key, { native: true })` load
+  the desktop engine's NAPI addon from its platform packages through the
+  loader in `src/desktop-driver.ts`, which passes over an addon that lacks
+  one of the calls. The packages are optional dependencies here, and the
+  desktop engine's JavaScript is never loaded. `DesktopDriver` there names the calls it makes, and
+  `tests/types/desktop-driver.ts` checks the generated
+  `packages/desktop/src/native.ts` against it. `app.open()` launches the project's `electron`
   package on `app.appPath` (or `executablePath`) with a private
   `--user-data-dir` per attempt; `prepare` downloads the Electron binary,
   since Electron 45 has no install script. Reads run the
@@ -422,7 +432,10 @@ the way a user would.
   `@e2e-dev/electron` (`tests/` deterministic, `tests-agent/` with a model).
   Its windows stay hidden unless `E2E_ELECTRON_HEADED=1`. The `electron`
   job in `spec.yml` runs it under xvfb, beside the package's integration tests
-  (`pnpm test:electron-testbed` by hand).
+  (`pnpm test:electron-testbed` by hand). On a Mac, `tests/menu.e2e.ts`
+  drives the desktop engine's native driver, which that command does not
+  build: run `pnpm --filter @e2e-dev/desktop build:native` first, and grant
+  Accessibility to the terminal.
 - `apps/dom-conformance` (`@e2e-dev/dom-conformance`, private) - the golden
   observations: the fixture pages read through `@e2e-dev/web`'s,
   `@e2e-dev/bidi`'s, and `@e2e-dev/electron`'s readers and compared (see

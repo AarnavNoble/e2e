@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, openAsBlob, rmSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ConfigurationError, Deadline, EngineError, isTimeoutReason, pollCondition, sleep, TestError, validateComputedStyleProperties, withTimeout } from '@e2e-dev/core/engine';
+import { ConfigurationError, Deadline, EngineError, isTimeoutReason, parseKey, pollCondition, sleep, TestError, validateComputedStyleProperties, withTimeout } from '@e2e-dev/core/engine';
 import type {
   ComputedStyleProperty,
   ComputedStyleValues,
@@ -41,13 +41,16 @@ import { performAtPoint, performOnNode, pressKey, swipeWindow, typeText, type Ac
 import { AppProcess, DISCARD_CLOSE_MS, RESTART_CLOSE_MS, type AppDownload, type AppEvents, type LaunchExtra } from './app-process.ts';
 import { answerWithin, Budget, waitDeadline, withBudget } from './budget.ts';
 import { screenshotBytes, withPixels } from './capture.ts';
+import { desktopDriver, driverCall, requireAccessibility, type DesktopDriver } from './desktop-driver.ts';
 import { DevTools } from './devtools.ts';
 import { DialogRouter, type DialogHandler } from './dialogs.ts';
-import type { ElectronMainModule } from './fixtures.ts';
+import type { ElectronMainModule, ElectronMenuItem } from './fixtures.ts';
 import { aborted, closedWindow, invalidState, notActionable, raceCall } from './errors.ts';
 import { checkJsonArgument, EvaluateError, functionSource } from './evaluate.ts';
 import { ensureFfmpeg } from './ffmpeg.ts';
 import { outsideApp } from './file-bound.ts';
+import { menuItems, pressMenuPath } from './menu.ts';
+import { nativeCombo } from './native-keys.ts';
 import { locateIn, readWindow, snapshotOf, type ReadContext, type WindowRead } from './locate.ts';
 import type { ElectronApp, ResolvedElectronOptions } from './options.ts';
 import type { WindowMatcher } from './fixtures.ts';
@@ -64,6 +67,13 @@ const TRACE_READ_MS = 1_000;
 const TITLE_MS = 1_000;
 
 const NO_EXTRA: LaunchExtra = { args: [], env: {} };
+
+/** The desktop engine's native driver, with the permission it needs to read and drive another app. */
+function nativeDriver(what: string): DesktopDriver {
+  const driver = desktopDriver(what);
+  requireAccessibility(driver, what);
+  return driver;
+}
 
 function crashed(): Error {
   return invalidState('the window\'s renderer crashed: reload it from the main process with electron.evaluate, or restart the app');
@@ -446,6 +456,52 @@ export class ElectronSurface {
   async pressKey(key: string, operation: EngineCall): Promise<void> {
     const window = this.requireWindow(operation);
     await this.act(operation, 'keyboard.press', window, (budget) => pressKey(window, key, budget));
+  }
+
+  /**
+   * `context.keyboard.press(key, { native: true })`: the key goes through
+   * the operating system to the active window's OS window, as a keyboard's
+   * would, so the app's menu takes its accelerators and `before-input-event`
+   * sees it. macOS only; the window must be shown and be the app's key window.
+   */
+  async pressNativeKey(key: string, operation: EngineCall): Promise<void> {
+    const window = this.requireWindow(operation);
+    // Refused before it waits its turn; the modifiers held when the turn comes are added then.
+    nativeCombo(key);
+    const driver = nativeDriver('a native key press');
+    await this.act(operation, 'keyboard.press', window, async (budget) => {
+      const combo = nativeCombo(key, window.page.keyboard.modifiers());
+      const windowId = await this.app.osWindowId(window.page);
+      if (windowId === undefined) throw notActionable('a native key goes to an OS window, and the active window is a view inside one: activate the window that holds it');
+      const pid = this.app.pid();
+      await driverCall(driver, budget, true, (call) => driver.press({ pid, windowId, combo, physical: false, ...call }));
+      // The key went down and up through the OS: a hold of it by `keyboard.down` ended, as a page press ends it.
+      const pressed = parseKey(key)?.key;
+      if (pressed !== undefined) window.page.keyboard.forget(pressed.kind === 'named' ? pressed.name : pressed.char);
+    });
+  }
+
+  // --- the app's menu bar ---
+
+  /** `context.menu.items()`: the app's menu bar, read through macOS accessibility with the menus closed. */
+  async menuItems(operation: EngineCall): Promise<readonly ElectronMenuItem[]> {
+    this.failOnDialog();
+    const driver = nativeDriver('context.menu');
+    const pid = this.app.pid();
+    return await withBudget(operation, 'context.menu.items', async (budget) => menuItems(await driverCall(driver, budget, false, ({ timeoutMs }) => driver.menuBar(pid, timeoutMs))));
+  }
+
+  /**
+   * `context.menu.click(path)`: waits for the item the path names to be
+   * there and enabled, then presses it as choosing it from the open menu
+   * does, with the menus closed and the app where it is (`pressMenuPath`).
+   */
+  async clickMenu(menuPath: readonly (string | RegExp)[], operation: EngineCall): Promise<void> {
+    this.failOnDialog();
+    const driver = nativeDriver('context.menu');
+    const pid = this.app.pid();
+    await withBudget(operation, 'context.menu.click', (budget) => pressMenuPath(driver, budget, pid, menuPath));
+    await this.traceScreen(operation.screenId);
   }
 
   // --- the fixture's keyboard and mouse ---
