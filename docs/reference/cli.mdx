@@ -855,7 +855,7 @@ Test files, directories, or globs relative to the project root:
 | `--debug` | Phase timings and an agent step table on stderr after the run; see [Debug output](#debug-output). |
 | `--ai-trace` | Records every model call to `<output>/ai-trace.json`; see [Output](#output). |
 | `--trace [mode]` | Which tests keep a trace page (`<output>/results/<test>/trace.md`): `off`, `on`, `retain-on-failure`, `on-first-retry`, or `on-all-retries`. Default: the config. `--trace off` writes none for a test without its own `trace`. See [trace](/reference/config#trace). |
-| `--video [mode]` | Which attempts record a video (WebM on a browser engine, MP4 on a device engine), with the modes of `--trace`. Default: the config. Only targets whose engine can record get one; the run names the others in one notice. See [video](/reference/config#video). |
+| `--video [mode]` | Which attempts record a video (WebM on a browser engine, MP4 on a device engine), with the modes of `--trace`. Default: the config. Only targets whose engine can record get one; the run prints one notice for each other target. See [video](/reference/config#video). |
 
 `--trace` and `--video` apply over the config's and every target's value; a
 test's own `trace` or `video` still wins. A bare flag is `on`: bare `--trace`

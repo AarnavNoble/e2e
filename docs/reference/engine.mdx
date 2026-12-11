@@ -672,7 +672,7 @@ export interface EngineWorker<Extension extends AnyEngineExtension = AnyEngineEx
 | `worker` | This worker's entry of `prepare`'s `workers`. A replacement worker gets the same one. Absent when `prepare` returned none. |
 | `headed` | Whether the run asked for a visible surface (`--headed`). |
 | `signal` | Aborts on interrupt and when `start` exceeds the launch timeout; `start` must stop promptly. |
-| `onEvent` | Reports one line of progress as `{ type: 'notice', message }`. The runner streams it as a `notice` run event, prefixed with the target, to the reporter and every host sink. Use it for a fact that only exists once the worker is up, such as the URL a hosted browser can be watched at. The line is shown as is, so keep tokens and other secrets out of it. |
+| `onEvent` | Reports one line of progress as `{ type: 'notice', message }`. The runner streams it as a `notice` run event that names the target, to the reporter and every host sink. In `e2e run` the line starts with the worker's slot, as in `worker 1: booted`. Use it for a fact that only exists once the worker is up, such as the URL a hosted browser can be watched at. The line is shown as is, so keep tokens and other secrets out of it. |
 
 #### `open`
 
@@ -748,7 +748,7 @@ export type EngineEvent =
 
 | Event | Reports |
 | --- | --- |
-| `notice` | One line of progress, such as a device lease. It goes where `start`'s notices go, prefixed with the target, and is redacted with the session's secrets first. |
+| `notice` | One line of progress, such as a device lease. It goes where `start`'s notices go, with the same worker prefix in `e2e run`, and is redacted with the session's secrets first. |
 | `console` | A line of the app's console. |
 | `pageError` | An error nothing in the app caught. |
 | `network` | A request that failed (`error`) or received an error status. The app log shows the method, URL, and error or status, including the HTTP reason phrase (`statusText`) when present. Statuses from 400 are warnings. Statuses from 500 and failed requests are errors. |
