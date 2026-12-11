@@ -249,21 +249,30 @@ export function templateText(text: string, templates: readonly ParamTemplate[], 
 }
 
 /**
+ * Fewest characters of a value a cut must keep to count as that value. The
+ * recorder cuts before staging sees the text, so a cut that ends with a
+ * value's first letter could as well be literal text that starts the same
+ * way; a short tail stays literal, as it would without a slot.
+ */
+const MIN_CUT_CHARS = 4;
+
+/**
  * The spelling `body` ends partway through (or right at its end), with the
  * text before it: the longest start of any spelling wins, so the slot takes
- * as much of the cut text as the value can account for.
+ * as much of the cut text as the value can account for. A start two
+ * spellings share at that length says nothing about which value was cut, so
+ * there is no slot.
  */
 function cutSpelling(body: string, templates: readonly ParamTemplate[]): { readonly head: string; readonly placeholder: string } | undefined {
-  let best: { readonly length: number; readonly placeholder: string } | undefined;
+  let best: { readonly length: number; readonly placeholder: string | undefined } | undefined;
   for (const spelling of spellings(templates)) {
-    for (let length = spelling.text.length; length > (best?.length ?? 0); length -= 1) {
-      if (body.endsWith(spelling.text.slice(0, length))) {
-        best = { length, placeholder: spelling.placeholder };
-        break;
-      }
+    for (let length = spelling.text.length; length >= Math.max(best?.length ?? 0, MIN_CUT_CHARS); length -= 1) {
+      if (!body.endsWith(spelling.text.slice(0, length))) continue;
+      best = best?.length === length ? { length, placeholder: undefined } : { length, placeholder: spelling.placeholder };
+      break;
     }
   }
-  return best === undefined ? undefined : { head: body.slice(0, body.length - best.length), placeholder: best.placeholder };
+  return best?.placeholder === undefined ? undefined : { head: body.slice(0, body.length - best.length), placeholder: best.placeholder };
 }
 
 /**
@@ -315,8 +324,10 @@ export function expandText(text: string, values: ReadonlyMap<string, string>): s
  */
 export function templateTrace(trace: ActionTrace, templates: readonly ParamTemplate[]): ActionTrace | undefined {
   if (!spellingsDistinct(templates)) return undefined;
-  let literalPlaceholder = false;
-  const templated = mapTraceText(trace, (text, cap) => {
+  // The summary isn't templated (see above), so the size check skips it; a
+  // placeholder it already spells still makes it unreadable at replay.
+  let literalPlaceholder = trace.summary.includes(PLACEHOLDER_PREFIX);
+  const templated = mapTraceText({ ...trace, summary: '' }, (text, cap) => {
     if (text.includes(PLACEHOLDER_PREFIX)) literalPlaceholder = true;
     const out = templateText(text, templates, cap);
     // `readTraceEntry` takes no text field longer than this.

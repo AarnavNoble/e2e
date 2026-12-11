@@ -449,6 +449,58 @@ describe('unique() values in text the recorder cut to its cap', () => {
     expect(templateText('Saving E…', name('E2E 1733'), 300)).toBe('Saving E…');
   });
 
+  it('keeps a short tail that starts like the value literal, so the next run\'s row still matches', async () => {
+    // The row spells the value whole at its start; the cut falls on a literal "A" later on.
+    const rowText = (value: string) => `${value} ${'x'.repeat(279)} A trailing`;
+    expect(bound(rowText('Acme Company 1733'), 300).endsWith(' A…')).toBe(true);
+    const stored = recordRow('Acme Company 1733', rowText('Acme Company 1733'))!;
+    expect(stored.endAnchors?.[0]?.name?.endsWith(' A…')).toBe(true);
+
+    const replay = (await replayed(stored, 'Beta Company 1734'))!;
+    const live = redactedNodes([heading, row('r2', rowText('Beta Company 1734'))]);
+    expect(deltaMismatch(replay, live, redactedNodes([heading]))).toBeUndefined();
+  });
+
+  it('gives no slot to a cut two values start the same way', () => {
+    const templates: ParamTemplate[] = [
+      { pointer: '/a', value: 'Acme1733' },
+      { pointer: '/b', value: 'Acme2733' },
+    ];
+    const text = bound(`${'x'.repeat(295)}Acme2733 trailing`, 300);
+    expect(text.endsWith('Acme…')).toBe(true);
+    expect(templateText(text, templates, 300)).toBe(text);
+  });
+
+  it('does not refuse a recording over a verdict summary it keeps as recorded', () => {
+    const recorded: ActionTrace = {
+      actions: [{ name: 'tap', summary: 'tap button "Save"', target: { role: 'button', name: 'Save' } }],
+      executor: { name: 'test' },
+      // Templated, every letter would be a placeholder, far past what the store reads back.
+      summary: 'a'.repeat(300),
+      startPath: '/notes',
+    };
+    expect(templateTrace(recorded, name('a'))?.summary).toBe('a'.repeat(300));
+  });
+
+  it('keeps the recorder\'s cap on descriptor fields that never hold a slot', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'e2e-trace-template-'));
+    try {
+      const store = new FileCacheStore({ directory, maxBytes: MAX_CACHE_WIRE_BYTES, writable: true });
+      const entry = (field: 'name' | 'selector'): ActionTrace => ({
+        actions: [{ name: 'tap', summary: 'tap button', target: { role: 'button', [field]: '{{param:/company/name}}'.repeat(20) } }],
+        executor: { name: 'test' },
+        summary: 'tapped it',
+        startPath: '/companies',
+      });
+      expect(await store.write('a'.repeat(64), entry('name'))).toBeDefined();
+      expect((await store.read('a'.repeat(64))).status).toBe('hit');
+      expect(await store.write('b'.repeat(64), entry('selector'))).toBeDefined();
+      expect((await store.read('b'.repeat(64))).status).toBe('invalid');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('does not record a templated input longer than the store reads back', () => {
     const value = 'v-1733';
     const typed = `${value} ${'x'.repeat(4_080)}`;

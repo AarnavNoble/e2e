@@ -14,6 +14,7 @@ import { literalLength } from './template.ts';
 import { readBoundedText, readRecordedModel } from './trace-fields.ts';
 import {
   DESCRIPTOR_FIELDS,
+  DESCRIPTOR_TEXT_FIELDS,
   each,
   isNodeActionName,
   isTapActionName,
@@ -373,6 +374,8 @@ function readTemplatedText(value: unknown, maxChars: number): string | undefined
   return text === undefined || !fitsTemplated(text, maxChars) ? undefined : text;
 }
 
+const TEMPLATED_DESCRIPTOR_FIELDS: ReadonlySet<string> = new Set(DESCRIPTOR_TEXT_FIELDS);
+
 function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
   const raw = readObject(document);
   if (raw === undefined) return undefined;
@@ -380,7 +383,10 @@ function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
   for (const field of DESCRIPTOR_FIELDS) {
     const value = raw[field];
     if (value === undefined) continue;
-    if (typeof value !== 'string' || !fitsTemplated(value, MAX_TRACE_DESCRIPTOR_CHARS)) return undefined;
+    if (typeof value !== 'string') return undefined;
+    // Only the text fields hold slots; the rest keep the recorder's cap.
+    const fits = TEMPLATED_DESCRIPTOR_FIELDS.has(field) ? fitsTemplated(value, MAX_TRACE_DESCRIPTOR_CHARS) : value.length <= MAX_TRACE_DESCRIPTOR_CHARS;
+    if (!fits) return undefined;
     if (value !== '') descriptor[field] = value;
   }
   if (Object.keys(descriptor).length === 0) return undefined;

@@ -550,7 +550,7 @@ export const DESCRIPTOR_FIELDS = [
  * a test supplied can reappear. `role`, `selector`, and `inputPurpose` are
  * vocabulary, never screen text.
  */
-const DESCRIPTOR_TEXT_FIELDS = ['name', 'text', 'testId', 'placeholder', 'within', 'value'] as const;
+export const DESCRIPTOR_TEXT_FIELDS = ['name', 'text', 'testId', 'placeholder', 'within', 'value'] as const;
 
 /**
  * A string rewrite; `undefined` means the text cannot be rewritten and the
