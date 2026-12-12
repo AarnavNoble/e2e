@@ -164,15 +164,9 @@ declare const renamedStore: import('../../src/index.ts').TraceCacheStore;
 renamedStore;
 declare const artifactStore: ArtifactStore;
 const toolContext = getToolContext({});
-void toolContext.read({ id: 'n1' }, { style: ['color', 'font-weight', 'visibility', 'opacity'] });
-// @ts-expect-error arbitrary CSS properties, URLs and generated content are not readable
-void toolContext.read({ id: 'n1' }, { style: ['content'] });
-// @ts-expect-error custom properties are not readable
-void toolContext.read({ id: 'n1' }, { style: ['--token'] });
-// @ts-expect-error reads address listed nodes, never selectors
-void toolContext.read('body', { style: ['color'] });
-// @ts-expect-error reads cannot evaluate code
-void toolContext.read({ id: 'n1' }, { style: ['color'], evaluate: 'document.cookie' });
+void toolContext.observe({ tree: true });
+// @ts-expect-error project tools have no computed-style reader
+void toolContext.read;
 declare const asyncExpectation: AsyncExpectation;
 declare const screen: Screen;
 declare const engine: EngineHandle;
@@ -223,6 +217,8 @@ disposeOptions.timeoutMs satisfies number | undefined;
 ({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart, async endAttempt() {} }) satisfies ToyEngine;
 // Every operation is a member of the handle open returns, and takes its call last.
 ({ back: async (call: EngineCall) => void call.timeoutMs, dispose: async () => {} }) satisfies EngineSessionHandle;
+// @ts-expect-error CSS inspection is outside the engine contract
+'readStyle' satisfies keyof EngineSessionHandle;
 // @ts-expect-error an operation is the handle's, never the engine's
 ({ name: 'toy', version: '1.0.0', platform: 'web', start: toyStart, back: async (call: EngineCall) => void call.timeoutMs }) satisfies ToyEngine;
 ({
@@ -618,7 +614,8 @@ runFinished.systemLoad satisfies Report['run']['systemLoad'];
 // @ts-expect-error the exit codes are the closed set a run ends with
 5 satisfies RunExitCode;
 declare const executorContext: StepExecutorContext;
-void executorContext.read({ id: 'n1' }, { style: ['color'] });
+// @ts-expect-error executors have no computed-style reader
+void executorContext.read;
 executorContext.target.verbs satisfies ReadonlySet<ExecutorVerb>;
 executorContext.attempt.titlePath satisfies readonly string[];
 'tapAt' satisfies ExecutorVerb;

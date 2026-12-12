@@ -97,9 +97,9 @@ export interface EngineHandle<
 | `spiVersion` | 不是 `1`。 |
 | `platform` | 缺失或为空。 |
 | `workers` | 不是正的安全整数。 |
-| `observe`、`readStyle`、`viewportIntersection`、`locate`、`perform`、`performAt`、`prepare`、`finish`、`doctor`、`init`、`startAttempt`、`settleAttempt`、`endAttempt`、`dispose`、`validateApp` | 不是函数。 |
+| `observe`、`viewportIntersection`、`locate`、`perform`、`performAt`、`prepare`、`finish`、`doctor`、`init`、`startAttempt`、`settleAttempt`、`endAttempt`、`dispose`、`validateApp` | 不是函数。 |
 | 任何其他顶层键 | 对象字面量中出现此类键，包括 `app`：应在测试目标上声明应用，并在 `validateApp` 中检查。不会检查类实例的自有字段。 |
-| `readStyle`、`perform`、`locate`、`performAt`、`keyboard` | 已声明，但未声明 `observe`。 |
+| `perform`、`locate`、`performAt`、`keyboard` | 已声明，但未声明 `observe`。 |
 | `viewportIntersection` | 已声明，但未声明 `locate`。 |
 | `perform`、`actions` | 只声明了其中一个。`actions` 列表为空、包含重复的种类，或指定了 `KNOWN_LOCATOR_ACTION_KINDS` 之外的种类。 |
 | `performAt`、`pointerActions` | 只声明了其中一个。`pointerActions` 列表为空、包含重复的种类，或指定了 `POINTER_ACTION_KINDS` 之外的种类。 |
@@ -130,7 +130,6 @@ export interface EngineHandle<
 | `platform` | `string` |
 | `workers` | `number` |
 | [`observe`](#observation) | 方法 |
-| [`readStyle`](#rendered-node-properties) | 方法 |
 | [`viewportIntersection`](#viewport-intersection) | 方法 |
 | [`perform`、`actions`](#actions) | 方法、种类 |
 | [`locate`](#capabilities) | 方法 |
@@ -162,7 +161,6 @@ export interface Engine {
   readonly platform: string;
   readonly workers?: number;
   observe?(context: OperationContext, options?: EngineObserveOptions): Promise<EngineSnapshot>;
-  readStyle?(ref: NodeRef, properties: readonly ComputedStyleProperty[], context: OperationContext): Promise<ComputedStyleValues>;
   viewportIntersection?(ref: NodeRef, context: OperationContext): Promise<ViewportIntersection>;
   perform?(ref: NodeRef, action: LocatorAction, context: OperationContext): Promise<void>;
   readonly actions?: readonly LocatorActionKind[];
@@ -246,7 +244,6 @@ export interface OperationContext {
 | 成员 | 能力 | 依赖 | 启用的功能 |
 | --- | --- | --- | --- |
 | `observe` | `observation` | - | 判定层、提示词快照、追踪记录回放、视口滑动使用的根节点。 |
-| `readStyle` | `computed-style` | `observe` | 供只读项目工具使用的允许列表中的渲染属性。 |
 | `perform` + `actions` | `actions` | `observe` | 已声明种类的节点操作，带有平台可操作性检查。 |
 | `locate` | `location` | `observe` | `screen`、`Locator`、`expect(locator)`。 |
 | `viewportIntersection` | `viewport-intersection` | `locate` | `expect(locator).toBeInViewport()`。 |
@@ -264,20 +261,6 @@ export interface OperationContext {
 | `artifacts` | `artifacts` | - | 截图和视频。 |
 | `validateApp` | - | - | 在加载配置时检查测试目标的 `app`。 |
 | `session` | - | - | `app` 的操控方法，以及智能体的 `navigate`、`back`、`resize_viewport`、`switch_tab` 和 `close_tab` 动作。 |
-
-#### 节点的渲染属性
-
-`readStyle(ref, properties, context)` 返回请求属性的计算后 CSS 字符串，不改变应用状态。`ref` 来自最新的观察结果。为每个请求的属性返回一个字符串。如果节点不再绑定，抛出可重试的 `NODE_STALE`。测试执行框架会先对值进行脱敏，再将其返回给工具。
-
-```ts
-export type ComputedStyleProperty =
-  | 'color' | 'background-color' | 'font-size' | 'font-weight' | 'font-style'
-  | 'text-align' | 'text-decoration-line' | 'display' | 'visibility' | 'opacity';
-
-export type ComputedStyleValues = Readonly<Partial<Record<ComputedStyleProperty, string>>>;
-```
-
-`COMPUTED_STYLE_PROPERTIES` 以冻结数组的形式导出允许列表。`validateComputedStyleProperties(properties)` 返回去重后的副本，如果列表为空或包含允许列表之外的属性，则抛出 `INVALID_ARGUMENT`。请在访问页面前调用它。关于 `ToolContext.read`，请参阅[项目工具](/tools#read-a-nodes-computed-style)。
 
 #### 视口相交
 
@@ -370,7 +353,6 @@ engine.capabilities.has('location'); // true: the engine implements locate
 ```ts
 export type EngineCapability =
   | 'observation'
-  | 'computed-style'
   | 'viewport-intersection'
   | 'actions'
   | 'location'

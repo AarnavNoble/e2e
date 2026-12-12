@@ -26,11 +26,6 @@
 
 import { engineBrand } from '../internal/brands.ts';
 import type { engineExtension, engineSurfaceTypes } from '../internal/brands.ts';
-import type { ComputedStyleProperty, ComputedStyleValues } from './computed-style.ts';
-
-export { validateComputedStyleProperties } from './computed-style.ts';
-export type { ComputedStyleProperty, ComputedStyleValues } from './computed-style.ts';
-
 // Semantics the spec requires every engine to reproduce exactly, exported so
 // an engine never carries its own copy: the runner error taxonomy,
 // text-pattern matching, locator resolution over a semantic tree, URL
@@ -212,12 +207,6 @@ export interface EngineSessionHandle<Extension extends AnyEngineExtension = AnyE
   performAt?(point: ViewportPoint, action: PointerAction, call: EngineCall): Promise<void>;
   /** What `performAt` honors. Required with it. */
   readonly pointerActions?: EnginePointerActions;
-  /**
-   * Requires `observe`. Reads only requested, allow-listed rendered
-   * properties of a node this engine minted, without changing app state.
-   * Throw `NODE_STALE` if the node no longer binds.
-   */
-  readStyle?(ref: NodeRef, properties: readonly ComputedStyleProperty[], call: EngineCall): Promise<ComputedStyleValues>;
   /**
    * Requires `locate`. How much of a node `locate` returned is inside the
    * viewport, for `toBeInViewport`, without scrolling. Throw `NODE_STALE` if

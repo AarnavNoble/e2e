@@ -42,8 +42,6 @@ export type {
   ExecutorObserveOptions,
   ExecutorPixels,
   ExecutorQuestion,
-  ExecutorReadOptions,
-  ExecutorReadResult,
   ExecutorStep,
   ExecutorTarget,
   ExecutorVerb,

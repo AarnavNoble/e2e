@@ -93,23 +93,6 @@ describe('HandleSession operations', () => {
     expect(reset).toEqual(['reset']);
     await expect(session.app.back(OP)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
   });
-
-  it('holds a style read to the allowlist before the engine sees it', async () => {
-    const asked: unknown[] = [];
-    const session = await openOver({
-      locate: async () => [],
-      readStyle: async (_ref, properties) => {
-        asked.push(properties);
-        return { color: 'red' };
-      },
-    });
-    const ref = { id: 'n1', revision: 'l1' };
-    await expect(session.readStyle(ref, ['content'] as never, OP)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    await expect(session.readStyle(ref, [], OP)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    expect(asked).toEqual([]);
-    await expect(session.readStyle(ref, ['color', 'color'], OP)).resolves.toEqual({ color: 'red' });
-    expect(asked).toEqual([['color']]);
-  });
 });
 
 describe('HandleSession.close', () => {

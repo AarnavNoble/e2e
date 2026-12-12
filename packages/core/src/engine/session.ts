@@ -46,7 +46,6 @@ import type {
   EngineWorker,
   VideoSegment,
 } from './index.ts';
-import { validateComputedStyleProperties, type ComputedStyleProperty } from './computed-style.ts';
 import {
   FIRST_SCREEN,
   type EngineCall,
@@ -416,7 +415,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   const openScreenRaw = guard('opening a screen', (h) => h.screens?.open, (h, call) => h.screens?.open?.(call));
   const locateRaw = guard('locators (screen)', (h) => h.locate, (h, call, expression: LocatorExpression) => h.locate?.(expression, call));
   const observeRaw = guard('observation', (h) => h.observe, (h, call, observeOptions: EngineObserveOptions) => h.observe?.(observeOptions, call));
-  const readStyleRaw = guard('computed styles', (h) => h.readStyle, (h, call, ref: NodeRef, properties: readonly ComputedStyleProperty[]) => h.readStyle?.(ref, properties, call));
   const viewportIntersectionRaw = guard('viewport geometry (toBeInViewport)', (h) => h.measureViewportIntersection, (h, call, ref: NodeRef) => h.measureViewportIntersection?.(ref, call));
   const performRaw = guard('actions', (h) => h.perform, (h, call, ref: NodeRef, action: LocatorAction) => h.perform?.(ref, action, call));
   const performAtRaw = guard('point actions', (h) => h.performAt, (h, call, point: ViewportPoint, action: PointerAction) => h.performAt?.(point, action, call));
@@ -795,10 +793,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       const node = memory(operation).located.get(ref.id);
       if (node === undefined || node.ref.revision !== ref.revision) throw stale(ref);
       return node;
-    },
-    async readStyle(ref, properties, operation) {
-      // Held to the allowlist here, so no caller can ask an engine for a URL-bearing or generated value.
-      return readStyleRaw(operation, ref, validateComputedStyleProperties(properties));
     },
     async viewportIntersection(ref, operation) {
       rejectSupersededLocate(ref, operation);

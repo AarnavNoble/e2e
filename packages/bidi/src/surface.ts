@@ -17,9 +17,6 @@ import {
   pollCondition,
   sleep,
   TestError,
-  validateComputedStyleProperties,
-  type ComputedStyleProperty,
-  type ComputedStyleValues,
   type EngineApp,
   type EngineCall,
   type EngineDisposable,
@@ -645,13 +642,6 @@ export class BidiSurface implements EngineDisposable {
   }
 
   // --- reads of one node ---
-
-  /** Reads computed style properties of a node. */
-  async readStyle(ref: NodeRef, properties: readonly ComputedStyleProperty[], call: EngineCall): Promise<ComputedStyleValues> {
-    const requested = validateComputedStyleProperties(properties);
-    const home = this.home(ref, call);
-    return await withBudget(call, 'read computed style', () => home.tab.op(home, 'readStyle', requested) as Promise<ComputedStyleValues>);
-  }
 
   /** Measures how much of a node is inside its tab's viewport. */
   async measureViewportIntersection(ref: NodeRef, call: EngineCall): Promise<ViewportIntersection> {

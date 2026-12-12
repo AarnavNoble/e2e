@@ -24,7 +24,6 @@ import type {
   ViewportSize,
 } from './contract.ts';
 import type { EngineExtension, EngineObserveOptions, EngineScreen, EngineScreenshotOptions, EngineSnapshot, EngineStepFactory, EngineStorageData } from './index.ts';
-import type { ComputedStyleProperty, ComputedStyleValues } from './computed-style.ts';
 import type { Screen } from '../types.ts';
 
 export type * from './contract.ts';
@@ -317,8 +316,6 @@ export interface TargetSession {
   locateNodes(expression: LocatorExpression, operation: SessionCall): Promise<readonly SemanticNode[]>;
   /** Reads one node from the resolution that minted its ref. */
   read(ref: NodeRef, operation: EngineCall): Promise<SemanticNode>;
-  /** Reads requested rendered properties without changing app state. */
-  readStyle(ref: NodeRef, properties: readonly ComputedStyleProperty[], operation: EngineCall): Promise<ComputedStyleValues>;
   /** Measures how much of a located node is inside the viewport, checked against the contract's shape. */
   viewportIntersection(ref: NodeRef, operation: EngineCall): Promise<ViewportIntersection>;
   /** Performs exactly one action on a located or observed node. */

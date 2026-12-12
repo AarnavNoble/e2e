@@ -19,9 +19,6 @@ import {
   LOCATOR_ACTION_KINDS,
   POINTER_ACTION_KINDS,
   TestError,
-  validateComputedStyleProperties,
-  type ComputedStyleProperty,
-  type ComputedStyleValues,
   type EngineActions,
   type EngineArtifacts,
   type EngineCall,
@@ -711,33 +708,13 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     });
   }
 
-  /** Reads computed styles from the element an observation ref names, without input or actionability waits. */
-  async readStyle(ref: NodeRef, properties: readonly ComputedStyleProperty[], operation: EngineCall): Promise<ComputedStyleValues> {
-    const requested = validateComputedStyleProperties(properties);
-    return this.guard(operation, 'read computed style', (currentOperation) => this.onTab(currentOperation, async ({ refs }) => {
-      const target = await refs.lookup(ref);
-      if (target.kind !== 'element') {
-        throw new EngineError('NODE_STALE', `node reference ${ref.id} is not from an observation`, { retryable: false });
-      }
-      currentOperation.signal.throwIfAborted();
-      const style = await target.element.evaluate((element, names) => {
-        const view = element.ownerDocument.defaultView;
-        if (!element.isConnected || view === null) return null;
-        const computed = view.getComputedStyle(element);
-        return Object.fromEntries(names.map((name) => [name, computed.getPropertyValue(name)]));
-      }, requested);
-      if (style === null) throw new EngineError('NODE_STALE', 'node is detached; observe again before reading', { retryable: true });
-      return style;
-    }), navigationStaleOr);
-  }
-
   /**
    * Measures how much of a located or observed element is inside the
    * viewport with the page's `IntersectionObserver`, the check Playwright's
    * `toBeInViewport` makes, so scrolling and overflow ancestors and frames
    * clip it. An element with no box, or an empty one, is outside. It runs
-   * in the page's own world, as `readStyle` does, so an app that replaces
-   * `IntersectionObserver` changes what it reads.
+   * in the page's own world, so an app that replaces `IntersectionObserver`
+   * changes what it reads.
    */
   measureViewportIntersection(ref: NodeRef, operation: EngineCall): Promise<ViewportIntersection> {
     return this.guard(operation, 'measure viewport intersection', (currentOperation) => this.readingTab(currentOperation, async (tab) => {
