@@ -1,15 +1,18 @@
 /**
  * What the handle session holds an opened handle to at its seam: a
- * half-declared capability fails at open, storage outlives the handle, and a
- * program's `onEvent` hears every event redacted and never fails the engine.
+ * half-declared capability fails at open, storage outlives the handle, a
+ * pending `error` event fails the next step, and a program's `onEvent` hears
+ * every event redacted and never fails the engine.
  */
 
 import { mkdtempSync, openAsBlob, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { defineEngine, type EngineCall, type EngineEvent, type EngineSessionHandle } from '@e2e-dev/core/lib/engine/index';
+import { defineEngine, EngineError, sleep, TestError, type EngineCall, type EngineEvent, type EngineSessionHandle, type EngineStepFactory } from '@e2e-dev/core/lib/engine/index';
+import type { Screen } from '@e2e-dev/core/lib/types';
 import { createHandleSession, type SessionEvent } from '@e2e-dev/core/lib/engine/session';
+import { diagnosticCall } from '@e2e-dev/core/lib/engine/surface';
 import { openEngineSession } from '../helpers/engine-session.ts';
 
 const OP: EngineCall = { signal: new AbortController().signal, timeoutMs: 1_000, origin: 'test' };
@@ -203,6 +206,326 @@ describe('HandleSession.close', () => {
     await closing;
     await expect(opening).rejects.toMatchObject({ code: 'INVALID_STATE', retryable: false });
     expect(disposed).toBe(1);
+  });
+});
+
+describe('HandleSession pending error events', () => {
+  /** A session over a handle with `members`, and what reports an `error` event on it, as a route or dialog handler would. */
+  async function failing(members: Omit<EngineSessionHandle, 'dispose'>) {
+    let report: ((event: EngineEvent) => void) | undefined;
+    const engine = defineEngine({
+      name: 'toy',
+      version: '1.0.0',
+      platform: 'toy',
+      start: async () => ({
+        open: async (options) => {
+          report = options.onEvent;
+          return { ...members, dispose: noop };
+        },
+        dispose: noop,
+      }),
+    });
+    const session = await openEngineSession(engine, { targetName: 'toy' });
+    return { session, fail: (error: unknown) => report?.({ type: 'error', error }) };
+  }
+
+  it('fails the next step with it, once, before the engine sees the step', async () => {
+    const reset: string[] = [];
+    const { session, fail } = await failing({ reset: async () => void reset.push('reset') });
+    const unhandled = new EngineError('INVALID_STATE', 'unhandled alert dialog: hello', { retryable: false });
+    fail(unhandled);
+    await expect(session.app.reset(OP)).rejects.toBe(unhandled);
+    expect(reset).toEqual([]);
+    await expect(session.app.reset(OP)).resolves.toBeUndefined();
+    expect(reset).toEqual(['reset']);
+    await expect(session.settle(OP)).resolves.toBeUndefined();
+  });
+
+  it('fails a step whose call failed with the error reported while it ran, its cause', async () => {
+    const refused = new TestError('INVALID_ARGUMENT', 'route.fulfill has an invalid header name');
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      navigate: async () => {
+        fail(refused);
+        throw new Error('page.goto: net::ERR_FAILED');
+      },
+    });
+    fail = opened.fail;
+    await expect(opened.session.app.open('/', OP)).rejects.toBe(refused);
+    await expect(opened.session.settle(OP)).resolves.toBeUndefined();
+  });
+
+  it('leaves one reported while a step succeeded to the next step', async () => {
+    const late = new TestError('ASSERTION_FAILED', 'dialog handler expected another message');
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({ reset: async () => fail(late) });
+    fail = opened.fail;
+    await expect(opened.session.app.reset(OP)).resolves.toBeUndefined();
+    await expect(opened.session.app.reset(OP)).rejects.toBe(late);
+  });
+
+  it('delivers a retryable error never retryable, so a retry loop cannot swallow it', async () => {
+    const stale = new EngineError('NODE_STALE', 'node n1 is stale; re-resolve', { retryable: true });
+    const listed: string[] = [];
+    const { session, fail } = await failing({
+      observe: async () => ({ root: { ref: { id: 'root', revision: '' }, role: 'document' }, viewport: { width: 800, height: 600 } }),
+      screens: { list: async () => (listed.push('list'), [{ id: 'tab-1', title: '', focused: true, first: true }]), focus: noop, close: noop },
+    });
+    fail(stale);
+    await expect(session.windows.list(OP)).rejects.toMatchObject({ name: 'EngineError', code: 'NODE_STALE', message: stale.message, retryable: false, cause: stale });
+    expect(listed).toEqual([]);
+    await expect(session.settle(OP)).resolves.toBeUndefined();
+  });
+
+  it('leaves it to the settle when no step follows, which throws the first and drops its cascade', async () => {
+    const flushed: string[] = [];
+    const { session, fail } = await failing({ flush: async () => void flushed.push('flush'), info: async () => ({ browser: 'toy' }), reset: noop });
+    fail(new Error('first'));
+    fail(new Error('second'));
+    // The harness's own reads leave them, and the flush is skipped: the failure is the verdict already.
+    await expect(session.settle(OP)).rejects.toThrow('first');
+    expect(flushed).toEqual([]);
+    // Nothing of the cascade is left to fail what runs after the settle, such as an afterEach.
+    await expect(session.app.reset(OP)).resolves.toBeUndefined();
+    await expect(session.settle(OP)).resolves.toBeUndefined();
+    expect(flushed).toEqual(['flush']);
+  });
+
+  it('flushes again once a step threw the failure, so a handler still running is waited for', async () => {
+    const flushed: string[] = [];
+    const { session, fail } = await failing({ flush: async () => void flushed.push('flush'), reset: noop });
+    fail(new Error('route handler broke'));
+    // The test caught it.
+    await expect(session.app.reset(OP)).rejects.toThrow('route handler broke');
+    await expect(session.settle(OP)).resolves.toBeUndefined();
+    expect(flushed).toEqual(['flush']);
+  });
+
+  it('settles with a failure handed to a wait that ignores its signal and never ends', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      extend: (step: EngineStepFactory) => ({
+        context: { waitForURL: step({ name: 'context.waitForURL', verifies: true }, () => new Promise<void>(() => undefined)) },
+      }),
+    });
+    fail = opened.fail;
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const { waitForURL } = opened.session.extend(steps, {} as Screen)!.context as { waitForURL: () => Promise<void> };
+    void waitForURL();
+    const broke = new Error('unhandled confirm dialog: Leave?');
+    fail(broke);
+    await expect(opened.session.settle(OP)).rejects.toBe(broke);
+  });
+
+  it('keeps ACTION_MAY_HAVE_COMMITTED from a step that verifies, and leaves the failure handed to it queued', async () => {
+    const committed = new EngineError('ACTION_MAY_HAVE_COMMITTED', 'submit timed out; its input may have reached the app', { retryable: false });
+    const broke = new Error('route handler broke');
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      extend: (step: EngineStepFactory) => ({
+        context: {
+          submitAndWait: step({ name: 'context.submitAndWait', verifies: true }, async () => {
+            fail(broke);
+            throw committed;
+          }),
+        },
+      }),
+    });
+    fail = opened.fail;
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const { submitAndWait } = opened.session.extend(steps, {} as Screen)!.context as { submitAndWait: () => Promise<void> };
+    await expect(submitAndWait()).rejects.toBe(committed);
+    await expect(opened.session.settle(OP)).rejects.toBe(broke);
+  });
+
+  it('leaves it pending through the harness\'s diagnostic reads, which still answer', async () => {
+    const screen = { id: 'tab-1', title: 'Home', focused: true, first: true };
+    const { session, fail } = await failing({
+      observe: async () => ({ root: { ref: { id: 'root', revision: '' }, role: 'document' }, viewport: { width: 800, height: 600 } }),
+      screens: { list: async () => [screen], focus: noop, close: noop },
+      artifacts: { screenshot: async () => new Blob(['png'], { type: 'image/png' }), startVideo: noop, stopVideo: async () => [] },
+    });
+    const broke = new Error('dialog handler broke');
+    fail(broke);
+    const diagnostic = diagnosticCall(OP);
+    await expect(session.observe(diagnostic)).resolves.toMatchObject({ kind: 'semantic' });
+    await expect(session.artifacts.screenshot!('failure', diagnostic)).resolves.toMatch(/failure\.png$/);
+    await expect(session.windows.list(diagnostic)).resolves.toEqual([screen]);
+    await expect(session.artifacts.startVideo!(diagnostic)).resolves.toBeUndefined();
+    await expect(session.settle(OP)).rejects.toBe(broke);
+  });
+
+  it('never puts a retryable error in place of ACTION_MAY_HAVE_COMMITTED, so the locator never repeats the input', async () => {
+    const stale = new EngineError('NODE_STALE', 'node n1 is stale; re-resolve', { retryable: true });
+    const committed = new EngineError('ACTION_MAY_HAVE_COMMITTED', 'tap timed out; its input may have reached the app', { retryable: false });
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      reset: async () => {
+        fail(stale);
+        throw committed;
+      },
+    });
+    fail = opened.fail;
+    await expect(opened.session.app.reset(OP)).rejects.toBe(committed);
+    await expect(opened.session.settle(OP)).rejects.toBe(stale);
+  });
+
+  it('leaves it pending when the step was given up on, so no ignored rejection takes it', async () => {
+    const broke = new Error('route handler broke');
+    const caller = new AbortController();
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      reset: async () => {
+        fail(broke);
+        caller.abort();
+        throw new Error('page closed');
+      },
+      extend: (step: EngineStepFactory) => ({
+        context: {
+          cookies: step({ name: 'context.cookies' }, async () => {
+            fail(broke);
+            throw new Error('page closed');
+          }),
+        },
+      }),
+    });
+    fail = opened.fail;
+    await expect(opened.session.app.reset({ ...OP, signal: caller.signal })).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    await expect(opened.session.settle(OP)).rejects.toBe(broke);
+    const abandoned: EngineCall = { ...OP, signal: AbortSignal.abort() };
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(abandoned, ...args);
+    const { cookies } = opened.session.extend(steps, {} as Screen)!.context as { cookies: () => Promise<void> };
+    await expect(cookies()).rejects.toThrow('page closed');
+    await expect(opened.session.settle(OP)).rejects.toBe(broke);
+  });
+
+  it('keeps a class-based extension\'s prototype getters when it wraps the screen members', async () => {
+    class Extension {
+      readonly #cookies = { cookies: async () => 'cookies' };
+      get context(): { readonly cookies: () => Promise<string> } {
+        return this.#cookies;
+      }
+      screen(): Record<string, unknown> {
+        return { cookies: this.#cookies.cookies };
+      }
+    }
+    const { session } = await failing({ extend: () => new Extension() });
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const extension = session.extend(steps, {} as Screen)!;
+    await expect((extension.context as Extension['context']).cookies()).resolves.toBe('cookies');
+    expect(Object.keys(extension.screen!({} as Screen, { id: 'first', title: '', focused: true, first: true }, steps))).toEqual(['cookies']);
+  });
+
+  it('never costs a video: a stop leaves the failure, which throwPending throws once the recording is saved', async () => {
+    const stopped: string[] = [];
+    const { session, fail } = await failing({
+      artifacts: { screenshot: async () => new Blob(['png'], { type: 'image/png' }), startVideo: noop, stopVideo: async () => (stopped.push('stop'), []) },
+    });
+    fail(new Error('handler broke'));
+    await expect(session.artifacts.stopVideo!(OP)).resolves.toEqual([]);
+    expect(stopped).toEqual(['stop']);
+    expect(() => session.throwPending()).toThrow('handler broke');
+    expect(() => session.throwPending()).not.toThrow();
+    await expect(session.artifacts.screenshot!('after', OP)).resolves.toMatch(/after\.png$/);
+  });
+
+  it('ends an engine step\'s wait at once with an error reported under it, and fails a read that matched as it arrived', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      extend: (step: EngineStepFactory) => ({
+        context: {
+          waitForURL: step({ name: 'context.waitForURL', verifies: true }, (call) => sleep(60_000, call.signal)),
+          toHaveTitle: step({ name: 'context.toHaveTitle', kind: 'assertion' }, async () => {
+            fail(new Error('unhandled confirm dialog: During title read?'));
+            return 'Sign In';
+          }),
+        },
+      }),
+    });
+    fail = opened.fail;
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const context = opened.session.extend(steps, {} as Screen)!.context as { waitForURL: () => Promise<void>; toHaveTitle: () => Promise<string> };
+    const started = Date.now();
+    const waiting = context.waitForURL();
+    setTimeout(() => fail(new Error('unhandled confirm dialog: Later?')), 10);
+    await expect(waiting).rejects.toThrow('unhandled confirm dialog: Later?');
+    expect(Date.now() - started).toBeLessThan(1_000);
+    await expect(context.toHaveTitle()).rejects.toThrow('During title read?');
+    // Each went to its step alone.
+    await expect(opened.session.settle(OP)).resolves.toBeUndefined();
+  });
+
+  it('leaves one reported while an engine action ran to the next step, so the action still answers', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    const opened = await failing({
+      extend: (step: EngineStepFactory) => ({
+        context: {
+          evaluate: step({ name: 'context.evaluate' }, async (call) => {
+            fail(new Error('unhandled confirm dialog: Really?'));
+            await sleep(10, call.signal);
+            return false;
+          }),
+        },
+      }),
+    });
+    fail = opened.fail;
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const { evaluate } = opened.session.extend(steps, {} as Screen)!.context as { evaluate: () => Promise<boolean> };
+    await expect(evaluate()).resolves.toBe(false);
+    fail = () => undefined;
+    await expect(evaluate()).rejects.toThrow('unhandled confirm dialog: Really?');
+  });
+
+  it('fails the oldest wait running with an error reported under it, never an action beside it', async () => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const opened = await failing({
+      extend: (step: EngineStepFactory) => ({
+        context: {
+          waitForURL: step({ name: 'context.waitForURL', verifies: true }, (call) => sleep(60_000, call.signal)),
+          evaluate: step({ name: 'context.evaluate' }, async () => {
+            await released;
+            return 'done';
+          }),
+        },
+      }),
+    });
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const context = opened.session.extend(steps, {} as Screen)!.context as { waitForURL: () => Promise<void>; evaluate: () => Promise<string> };
+    const first = context.waitForURL();
+    const second = context.waitForURL();
+    const evaluating = context.evaluate();
+    opened.fail(new Error('route handler broke'));
+    await expect(first).rejects.toThrow('route handler broke');
+    opened.fail(new Error('dialog handler broke'));
+    await expect(second).rejects.toThrow('dialog handler broke');
+    release();
+    await expect(evaluating).resolves.toBe('done');
+    await expect(opened.session.settle(OP)).resolves.toBeUndefined();
+  });
+
+  it('fails an engine\'s own steps too, the context\'s and each screen\'s, before their body runs', async () => {
+    const ran: string[] = [];
+    const { session, fail } = await failing({
+      extend: (step: EngineStepFactory) => ({
+        context: { cookies: step({ name: 'context.cookies' }, async () => void ran.push('cookies')) },
+        screen: (_screen, _info, screenStep) => ({ evaluate: screenStep({ name: 'screen.evaluate' }, async () => void ran.push('evaluate')) }),
+      }),
+    });
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(OP, ...args);
+    const extension = session.extend(steps, {} as Screen)!;
+    const cookies = (extension.context as { cookies: () => Promise<void> }).cookies;
+    const evaluate = (extension.screen!({} as Screen, { id: 'first', title: '', focused: true, first: true }, steps) as { evaluate: () => Promise<void> }).evaluate;
+    fail(new Error('route handler broke'));
+    await expect(cookies()).rejects.toThrow('route handler broke');
+    fail(new Error('dialog handler broke'));
+    await expect(evaluate()).rejects.toThrow('dialog handler broke');
+    expect(ran).toEqual([]);
+    await cookies();
+    await evaluate();
+    expect(ran).toEqual(['cookies', 'evaluate']);
   });
 });
 

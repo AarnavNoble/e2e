@@ -8,7 +8,7 @@
  * the engine; the dispatcher and the pixel tier ask the feed.
  */
 
-import { EngineError, type SemanticNode } from '../engine/surface.ts';
+import { diagnosticCall, EngineError, type SemanticNode } from '../engine/surface.ts';
 import { validateComputedStyleProperties, type ComputedStyleProperty } from '../engine/computed-style.ts';
 import { relocateDescriptor } from '../cache/relocate.ts';
 import { asEngineError, TestError } from '../internal/errors.ts';
@@ -168,7 +168,8 @@ export class ObservationFeed {
    */
   probe(mode: SettleMode): Promise<AgentObservation> {
     return this.queue.run(async () => {
-      const observation = await this.observeNow(mode, false);
+      // Cache probes swallow non-hard-stop errors as cache misses, so preserve pending session errors for the step itself.
+      const observation = await this.observeNow(mode, false, true);
       if (this.accounting.metrics.actionSteps === 0) this.opening = observation;
       return observation;
     });
@@ -196,6 +197,7 @@ export class ObservationFeed {
       this.opening = undefined;
       const reusable = opening !== undefined && opening === this.newest && this.accounting.metrics.actionSteps === 0 &&
         (!pixels || opening.pixels !== undefined);
+      if (reusable) this.runtime.engine.session.throwPending();
       return await this.view(reusable ? opening : await this.observeNow('held-still', pixels), options);
     });
   }
@@ -375,13 +377,13 @@ export class ObservationFeed {
   }
 
   /** One recorded observation, settled as far as `mode` asks. */
-  private async observeNow(mode: SettleMode, pixels: boolean): Promise<AgentObservation> {
+  private async observeNow(mode: SettleMode, pixels: boolean, diagnostic = false): Promise<AgentObservation> {
     this.opening = undefined;
     this.accounting.checkpoint();
     const observation = await instrumentPhase(
       this.runtime,
       { api: this.accounting.api, kind: 'observation', phase: 'agent.observe' },
-      () => this.captureSettled(mode, pixels),
+      () => this.captureSettled(mode, pixels, undefined, diagnostic),
       observationDetail,
     );
     this.publish(observation);
@@ -401,12 +403,13 @@ export class ObservationFeed {
     mode: SettleMode,
     pixels: boolean,
     settledWhen?: (observation: AgentObservation) => boolean,
+    diagnostic = false,
   ): Promise<AgentObservation> {
-    if (mode === 'raw') return this.capture(pixels);
+    if (mode === 'raw') return this.capture(pixels, diagnostic);
     const changedFrom = this.pendingChange;
     this.pendingChange = undefined;
     return settleObservation(
-      () => this.capture(pixels),
+      () => this.capture(pixels, diagnostic),
       observationShape,
       {
         remainingMs: () => this.accounting.remainingMs(),
@@ -461,10 +464,13 @@ export class ObservationFeed {
   }
 
   /** One raw observation capture: retried at the engine, then redacted and bounded. */
-  private async capture(pixels: boolean): Promise<AgentObservation> {
+  private async capture(pixels: boolean, diagnostic = false): Promise<AgentObservation> {
     this.opening = undefined;
     const raw = await retryingObserve({
-      capture: () => this.runtime.engine.session.observe(this.accounting.operation(), { pixels, pixelFallback: this.options.pixelsAllowed }),
+      capture: () => {
+        const operation = this.accounting.operation();
+        return this.runtime.engine.session.observe(diagnostic ? diagnosticCall(operation) : operation, { pixels, pixelFallback: this.options.pixelsAllowed });
+      },
       guard: (cause) => this.accounting.checkpoint(cause),
       signal: this.runtime.engine.signal,
     });

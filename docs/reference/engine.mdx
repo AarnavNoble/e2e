@@ -766,15 +766,28 @@ export type EngineEvent =
 #### `flush`
 
 An `error` event reports a failure on a path no step awaited, such as a throwing
-request interceptor, a dialog handler, or an unhandled native dialog. The
-attempt fails with the first one the way a step would, and an error already
-classified keeps its code. Report each failure once.
+request interceptor, a dialog handler, or an unhandled native dialog. Report
+each failure once, as it happens. Core holds it for the test: the next step
+that reaches the handle fails with it before the engine sees the step, and so
+does a step whose call fails while the event arrives, since the event is its
+cause. That covers the handle's operations and the steps an engine builds
+with [`step`](#steps). A step built with `step` that verifies (an assertion,
+or `verifies: true`) fails with an event that arrives while it runs, even
+when its read matched: core aborts its `call.signal`, so a wait in it ends at
+once. Don't check for failures inside your own poll loops. Core's own reads
+(`info`, `flush`, the attempt's video, the failure evidence) leave it alone,
+and so does a call that failed with `ACTION_MAY_HAVE_COMMITTED`. With no step
+left, the attempt fails with the first one as it settles, and the rest are
+dropped. An error already classified keeps its code, but a retryable one
+reaches the step as not retryable, so no retry loop drops it. Don't hold
+failures in the engine to throw from a later call: core already does that.
 
 `flush(call)` waits for handlers still running, so the failure they
 report lands before core captures failure evidence and fixes the verdict.
 Core calls it after the body has settled and again after teardown, within
-the cleanup budget. Report failures as `error` events, never by throwing from
-`flush`.
+the cleanup budget, but not while a reported failure waits, since that
+failure is the verdict already. Report failures as `error` events, never by
+throwing from `flush`.
 
 ```ts
 async flush() {
@@ -1588,7 +1601,8 @@ carrying a copy.
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
 | [`rejectUnknownKeys`](#rejectunknownkeys) | `void` |
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
-| [`raceAbort`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
+| [`raceAbort`, `callAborted`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `EngineError`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
+| [`CallBudget`, `waitDeadline`, `translateCallFailure`](#callbudget) | `CallBudget`, `Deadline`, `Error` |
 | [`isSecret`](#issecret) | `boolean` |
 
 #### Text patterns
@@ -1841,6 +1855,7 @@ rejectUnknownOptions('kiosk.print', options, ['copies']);
 
 ```ts
 export function raceAbort<T>(work: Promise<T> | (() => Promise<T>), signal: AbortSignal, label: string): Promise<T>;
+export function callAborted(signal: AbortSignal, label: string): EngineError;
 export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => Error): Promise<T>;
 export function sleep(ms: number, signal?: AbortSignal): Promise<void>;
 export function withinCleanupBudget(
@@ -1853,8 +1868,14 @@ export function withinCleanupBudget(
 await raceAbort(() => session.tap(ref.id), call.signal, 'kiosk tap');
 ```
 
-- `raceAbort` abandons the wait when `signal` aborts. Pass a thunk to check
-  cancellation before dispatch.
+- `raceAbort` abandons the wait when `signal` aborts, and throws what
+  `callAborted` makes of the abort, also when the work rejects first with
+  `CANCELLED` of its own, such as a `sleep` on the same signal. Pass a thunk
+  to check cancellation before dispatch.
+- `callAborted` is the error for a call whose signal aborted:
+  `OPERATION_TIMEOUT` when its budget ran out (an `OPERATION_TIMEOUT` reason
+  from any copy of the contract, as itself when it's this copy's, or the
+  `TimeoutError` of `AbortSignal.timeout`), and `CANCELLED` otherwise.
 - `withTimeout` races a promise against a timeout and throws what
   `onTimeout` builds.
 - `sleep` waits `ms`, and rejects as soon as `signal` aborts, with the
@@ -1862,6 +1883,56 @@ await raceAbort(() => session.tap(ref.id), call.signal, 'kiosk tap');
   `CANCELLED`. A wait for a condition uses `pollCondition` instead.
 - `withinCleanupBudget` never rejects. It resolves when the promise settles,
   failures included, when `signal` aborts, or when `timeoutMs` passes.
+
+#### `CallBudget`
+
+One call's budget: its deadline, the check each input passes, and whether
+any input went out, which decides how a failure is reported.
+
+```ts
+export class CallBudget {
+  constructor(call: EngineCall, label: string, translate?: CallFailureTranslation);
+  readonly call: EngineCall;
+  readonly label: string;
+  readonly deadline: Deadline;
+  readonly waits: Deadline;
+  readonly sent: boolean;
+  live(): boolean;
+  check(): void;
+  send<T>(input: () => Promise<T>): Promise<T>;
+  withdraw(): () => void;
+  run<T>(work: () => Promise<T>): Promise<T>;
+}
+export type CallFailureTranslation = (cause: unknown, label: string, committed: boolean) => Error;
+export function translateCallFailure(cause: unknown, label: string, committed: boolean): Error;
+export function waitDeadline(timeoutMs: number): Deadline;
+```
+
+```ts
+async tap(ref: NodeRef, call: EngineCall) {
+  const budget = new CallBudget(call, 'kiosk tap', kioskTranslate);
+  return budget.run(async () => {
+    const node = await session.find(ref.id); // nothing sent yet: a timeout here is OPERATION_TIMEOUT
+    await budget.send(() => session.tap(node));
+  });
+}
+```
+
+| Member | Description |
+| --- | --- |
+| `deadline` | When the call ends. |
+| `waits` | A little before `deadline` (`waitDeadline`), for a wait inside the call, so it reports what it waited for rather than a bare timeout. |
+| `check()` | Throws `CANCELLED` once the call is cancelled, and `OPERATION_TIMEOUT` once its budget ran out. `live()` asks the same without throwing. |
+| `send(input)` | Checks, then runs one input. From here on `sent` is `true`, and a timeout, a cancellation, or a retryable failure is `ACTION_MAY_HAVE_COMMITTED`, which the runner never retries. |
+| `withdraw()` | Takes back what `send` marked, for an input that reached nothing after all, such as a refusal; returns what marks it sent again. Only for the call's first input. |
+| `run(work)` | Checks, then runs `work` within the deadline and the call's signal, and passes a failure to `translate` with `sent`. |
+
+`translate` defaults to `translateCallFailure`, which keeps a runner error and
+an `EngineError` from any copy of the contract as they are, applies the rule
+`send` describes, and makes
+anything else `ENGINE_FAILURE`, or `ACTION_MAY_HAVE_COMMITTED` once input went
+out. An engine with its own failures, such as a protocol's "node is gone",
+maps those first and hands the rest to `translateCallFailure`.
 
 #### `isSecret`
 
@@ -2270,9 +2341,9 @@ extend() {
 `POINTER_ACTION_KINDS`, `KEY_NAMES`, `parseKey`, `EngineErrorCode`,
 `Expectable`, `Locator`, `Screen`, `Secret`, `isSecret`, `TextMatch`,
 `JsonValue`, `JsonValueRules`, `ResolveExpressionOptions`,
-`PollConditionOptions`, `Deadline`, `OBSERVED_NAME_LIMIT`, and
-`OBSERVED_TEXT_LIMIT` are exported from `e2e/engine`, beside every interface
-on this page.
+`PollConditionOptions`, `Deadline`, `CallFailureTranslation`,
+`OBSERVED_NAME_LIMIT`, and `OBSERVED_TEXT_LIMIT` are exported from
+`e2e/engine`, beside every interface on this page.
 
 ### `SemanticNode`
 
