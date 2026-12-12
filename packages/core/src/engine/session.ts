@@ -32,29 +32,16 @@ import type {
   EngineEvent,
   EngineOpenOptions,
   EngineHandle,
-  EngineNavigateOptions,
-  EngineObserveOptions,
-  EnginePressOptions,
   EngineScreen,
   EngineScreenshotOptions,
-  EngineScreenTarget,
   EngineSessionHandle,
   EngineSnapshot,
   EngineStepFactory,
   EngineStorageData,
-  EngineTypeOptions,
   EngineWorker,
   VideoSegment,
 } from './index.ts';
-import {
-  FIRST_SCREEN,
-  type EngineCall,
-  type LocatorAction,
-  type LocatorExpression,
-  type PointerAction,
-  type ViewportPoint,
-  type ViewportSize,
-} from './contract.ts';
+import { FIRST_SCREEN, type EngineCall, type LocatorAction } from './contract.ts';
 import { MAX_UNSETTLED, PendingErrors } from './pending-errors.ts';
 import { checkExtension, checkIntersection, checkStorage, handleShapeProblem, withScreen } from './results.ts';
 import { appLogEntry, createAppLogRoute, createDownloadRoute, createEnvironmentFacts, redactHeardEvent, tell } from './session-routes.ts';
@@ -343,31 +330,29 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   };
 
   /**
-   * One operation of the handle: `member` reads the handle's member, whose
-   * absence is `UNSUPPORTED_CAPABILITY`, and `invoke` calls it on the open
-   * handle, so a class-based handle keeps its `this`. Read apart, so a
-   * member that answers `undefined` is never taken for a missing one. The
-   * call's signal is bounded by the operation's budget and its failure
-   * normalized. A step's operation (`steps`, the default) throws a pending
-   * `error` event first; the harness's own reads and cleanup, and a
-   * diagnostic call (`SessionCall.diagnostic`), leave it.
+   * Read each operation once and call it on its original receiver. A getter
+   * may return a different method on a second read, or none at all.
+   * Bound the signal to the operation budget and normalize engine failures.
+   * Steps throw a pending error first. Diagnostic calls and cleanup leave it.
    */
   const guard =
-    <A extends unknown[], R>(
+    <Owner, A extends unknown[], R>(
       what: string,
-      member: (current: EngineSessionHandle) => unknown,
-      invoke: (current: EngineSessionHandle, call: EngineCall, ...args: A) => Promise<R> | undefined,
-      steps = true,
+      receiver: (current: EngineSessionHandle) => Owner | undefined,
+      member: (owner: Owner) => ((...args: [...A, EngineCall]) => Promise<R>) | undefined,
+      { steps = true, read }: { steps?: boolean; read?: (result: R) => Promise<R> } = {},
     ) =>
     async (operation: SessionCall, ...args: A): Promise<R> => {
-      const current = requireHandle();
-      if (member(current) === undefined) return unsupported(what);
+      const owner = receiver(requireHandle());
+      if (owner === undefined) return unsupported(what);
+      const invoke = member(owner);
+      if (invoke === undefined) return unsupported(what);
       const step = steps && operation.diagnostic !== true;
       if (step) pending.throwFirst();
       const { call, done } = engineCall(operation);
       try {
-        // The member is there, so what it answered is its own, undefined included.
-        return (await invoke(current, call, ...args)) as R;
+        const result = await Reflect.apply(invoke, owner, [...args, call]);
+        return read === undefined ? result : await read(result);
       } catch (cause) {
         if (step) pending.throwOver(cause, operation.signal);
         return normalize(cause, what);
@@ -405,28 +390,31 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     if (known !== undefined && known !== ref.revision) throw stale(ref);
   };
 
-  const listScreensRaw = guard('screens', (h) => h.screens?.list, (h, call) => h.screens?.list(call));
-  const focusScreenRaw = guard('screens', (h) => h.screens?.focus, (h, call, target: EngineScreenTarget) => h.screens?.focus(target, call));
-  const closeScreenRaw = guard('screens', (h) => h.screens?.close, (h, call, target: EngineScreenTarget) => h.screens?.close(target, call));
-  const openScreenRaw = guard('opening a screen', (h) => h.screens?.open, (h, call) => h.screens?.open?.(call));
-  const locateRaw = guard('locators (screen)', (h) => h.locate, (h, call, expression: LocatorExpression) => h.locate?.(expression, call));
-  const observeRaw = guard('observation', (h) => h.observe, (h, call, observeOptions: EngineObserveOptions) => h.observe?.(observeOptions, call));
-  const viewportIntersectionRaw = guard('viewport geometry (toBeInViewport)', (h) => h.measureViewportIntersection, (h, call, ref: NodeRef) => h.measureViewportIntersection?.(ref, call));
-  const performRaw = guard('actions', (h) => h.perform, (h, call, ref: NodeRef, action: LocatorAction) => h.perform?.(ref, action, call));
-  const performAtRaw = guard('point actions', (h) => h.performAt, (h, call, point: ViewportPoint, action: PointerAction) => h.performAt?.(point, action, call));
-  const screenshotRaw = guard('screenshots', (h) => h.artifacts?.screenshot, (h, call, screenshotOptions: EngineScreenshotOptions) => h.artifacts?.screenshot(screenshotOptions, call));
-  const navigateRaw = guard('navigation', (h) => h.navigate, (h, call, navigateOptions: EngineNavigateOptions) => h.navigate?.(navigateOptions, call));
+  const onHandle = (current: EngineSessionHandle) => current;
+  const listScreensRaw = guard('screens', (h) => h.screens, (screens) => screens.list);
+  const focusScreenRaw = guard('screens', (h) => h.screens, (screens) => screens.focus);
+  const closeScreenRaw = guard('screens', (h) => h.screens, (screens) => screens.close);
+  const openScreenRaw = guard('opening a screen', (h) => h.screens, (screens) => screens.open);
+  const locateRaw = guard('locators (screen)', onHandle, (h) => h.locate);
+  const observeRaw = guard('observation', onHandle, (h) => h.observe);
+  const viewportIntersectionRaw = guard('viewport geometry (toBeInViewport)', onHandle, (h) => h.measureViewportIntersection);
+  const performRaw = guard('actions', onHandle, (h) => h.perform);
+  const performAtRaw = guard('point actions', onHandle, (h) => h.performAt);
+  const screenshotRaw = guard('screenshots', (h) => h.artifacts, (artifacts) => artifacts.screenshot);
+  const navigateRaw = guard('navigation', onHandle, (h) => h.navigate);
   // Read into memory inside the call: a Blob backed by the engine's file would fail to read once the handle is disposed.
-  const storageGetRaw = guard('storage read', (h) => h.storage?.get, (h, call) => h.storage?.get(call).then((state) => inMemory(checkStorage(state, engine.name))));
-  const storageSetRaw = guard('storage restore', (h) => h.storage?.set, (h, call, state: EngineStorageData) => h.storage?.set(state, call));
-  const typeRaw = guard('keyboard input', (h) => h.keyboard?.type, (h, call, typeOptions: EngineTypeOptions) => h.keyboard?.type(typeOptions, call));
-  const pressRaw = guard('keyboard input', (h) => h.keyboard?.press, (h, call, pressOptions: EnginePressOptions) => h.keyboard?.press(pressOptions, call));
-  const startVideoRaw = guard('video recording', (h) => h.artifacts?.startVideo, (h, call) => h.artifacts?.startVideo?.(call));
+  const storageGetRaw = guard('storage read', (h) => h.storage, (storage) => storage.get, {
+    read: (state) => inMemory(checkStorage(state, engine.name)),
+  });
+  const storageSetRaw = guard('storage restore', (h) => h.storage, (storage) => storage.set);
+  const typeRaw = guard('keyboard input', (h) => h.keyboard, (keyboard) => keyboard.type);
+  const pressRaw = guard('keyboard input', (h) => h.keyboard, (keyboard) => keyboard.press);
+  const startVideoRaw = guard('video recording', (h) => h.artifacts, (artifacts) => artifacts.startVideo);
   // Never a step: a pending failure never costs the recording (`throwPending`).
-  const stopVideoRaw = guard('video recording', (h) => h.artifacts?.stopVideo, (h, call) => h.artifacts?.stopVideo?.(call), false);
-  const flushRaw = guard('flushing background handlers', (h) => h.flush, (h, call) => h.flush?.(call), false);
-  const infoRaw = guard('handle facts', (h) => h.info, (h, call) => h.info?.(call), false);
-  const resizeRaw = guard('viewport resizing', (h) => h.resize, (h, call, size: ViewportSize) => h.resize?.(size, call));
+  const stopVideoRaw = guard('video recording', (h) => h.artifacts, (artifacts) => artifacts.stopVideo, { steps: false });
+  const flushRaw = guard('flushing background handlers', onHandle, (h) => h.flush, { steps: false });
+  const infoRaw = guard('handle facts', onHandle, (h) => h.info, { steps: false });
+  const resizeRaw = guard('viewport resizing', onHandle, (h) => h.resize);
 
   /**
    * Merges what the handle's `info` reports into `environment`, best effort.
@@ -477,10 +465,10 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     await turn;
   };
 
-  const restart = guard('app restart', (h) => h.restart, (h, call) => h.restart?.(call));
+  const restart = guard('app restart', onHandle, (h) => h.restart);
   const app: SessionApp = {
     open: (url, operation) => navigateRaw(operation, { url }),
-    back: guard('back navigation', (h) => h.back, (h, call) => h.back?.(call)),
+    back: guard('back navigation', onHandle, (h) => h.back),
     resize: (size, operation) => resizeRaw(operation, size),
     async switchTab(index, operation) {
       const startedMs = Date.now();
@@ -492,7 +480,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     get restart() {
       return handle?.restart === undefined ? undefined : restart;
     },
-    reset: guard('app state reset', (h) => h.reset, (h, call) => h.reset?.(call)),
+    reset: guard('app state reset', onHandle, (h) => h.reset),
   };
 
   let screenshots = 0;
@@ -841,7 +829,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         requireKey(key);
         return pressRaw(operation, { key });
       },
-      dismiss: guard('keyboard dismissal', (h) => h.keyboard?.dismiss, (h, call) => h.keyboard?.dismiss?.(call)),
+      dismiss: guard('keyboard dismissal', (h) => h.keyboard, (keyboard) => keyboard.dismiss),
     },
     async settle(operation) {
       // Again here, not only at open: some facts exist once the attempt ran, such as a page's user agent or a launched app's versions.

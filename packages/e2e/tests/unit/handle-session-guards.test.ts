@@ -86,6 +86,48 @@ describe('HandleSession.open refuses a half-declared handle', () => {
 });
 
 describe('HandleSession operations', () => {
+  it('calls the navigation method it checked even when a second read would lose it', async () => {
+    let sent = 0;
+    const handle = { dispose: noop, navigate: noop };
+    const engine = defineEngine({ name: 'toy', version: '1.0.0', platform: 'toy', start: async () => ({ open: async () => handle, dispose: noop }) });
+    const session = await openEngineSession(engine, { targetName: 'toy' });
+    let available = true;
+    Object.defineProperty(handle, 'navigate', {
+      get() {
+        if (!available) return undefined;
+        available = false;
+        return async () => { sent += 1; };
+      },
+    });
+    await session.app.open('/example', OP);
+    expect(sent).toBe(1);
+    await expect(session.app.open('/again', OP)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+  });
+
+  it('reads a grouped operation once and keeps its class receiver', async () => {
+    class Keyboard {
+      #calls = 0;
+      reads = 0;
+      type = noop;
+      press = noop;
+      get dismiss() {
+        this.reads += 1;
+        return this.hide;
+      }
+      /** Accessing a private field requires the keyboard as receiver. */
+      async hide(): Promise<void> {
+        this.#calls += 1;
+      }
+      get calls() { return this.#calls; }
+    }
+    const keyboard = new Keyboard();
+    const session = await openOver({ keyboard });
+    keyboard.reads = 0;
+    await session.keyboard.dismiss(OP);
+    expect(keyboard.reads).toBe(1);
+    expect(keyboard.calls).toBe(1);
+  });
+
   it('runs a member that answers undefined rather than a promise, and refuses only a member the handle lacks', async () => {
     const reset: string[] = [];
     const session = await openOver({ reset: ((): undefined => void reset.push('reset')) as never });
