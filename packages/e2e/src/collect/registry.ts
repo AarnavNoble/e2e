@@ -23,6 +23,8 @@ import { checkDeclaredFixtures, describeFixture, describeUser } from './fixture-
 import { evaluatingModule } from './evaluating-module.ts';
 import { fixtureIdentities } from './fixture-identity.ts';
 import { checkParallel, checkParallelNesting, configuredParallel } from './parallel.ts';
+import type { FixtureScope } from '@e2e-dev/core/lib/types';
+import type { FixtureFn } from '../types/fixtures.ts';
 import type {
   DescribeAPI,
   DescribeConfigureOptions,
@@ -30,15 +32,13 @@ import type {
   DescribeRegistrar,
   EachFn,
   EachRegistrar,
-  FixtureFn,
-  FixtureScope,
   SetupOptions,
   TestAPI,
   TestCase,
   TestHookFn,
   TestOptions,
   TestRegistrar,
-} from '@e2e-dev/core/lib/types';
+} from '../types/test.ts';
 
 export interface GroupNode {
   readonly title: string;

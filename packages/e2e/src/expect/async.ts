@@ -19,14 +19,8 @@ import { SampleHistory } from '@e2e-dev/core/lib/expect/samples';
 import { attributeOf, denySecureRead, isNodeVisible } from '@e2e-dev/core/lib/locator/engine';
 import { canonicalRole, describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import type { LocatorInternals } from '@e2e-dev/core/lib/locator/screen';
-import type {
-  AsyncExpectation,
-  Role,
-  RoleAlias,
-  ScreenshotOptions,
-  TextMatch,
-  TextMatcherOptions,
-} from '@e2e-dev/core/lib/types';
+import type { Role, RoleAlias, ScreenshotOptions, TextMatch } from '@e2e-dev/core/lib/types';
+import type { AsyncExpectation, TextMatcherOptions } from '../types/expect.ts';
 import { labelAmbiguous, withMessage } from './heading.ts';
 import { expectScreenshot } from './screenshot.ts';
 

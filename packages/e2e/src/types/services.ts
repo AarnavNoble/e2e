@@ -1,7 +1,7 @@
 /**
  * Types for configured services, including the input to `defineService` and
- * the values tests and `env` functions receive.
- * Re-exported from `types.ts`.
+ * the values tests and `env` functions receive. Re-exported from the
+ * package entry.
  */
 
 /** Context passed to a service's `start` function. */
