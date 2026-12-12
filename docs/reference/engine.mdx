@@ -1669,8 +1669,12 @@ async locate(expression) {
   synchronously with the nodes it addresses among `candidates`, in document
   order. `candidates` are the descendants of what the node's `scope`
   matches, in one call, or the whole range without one. `resolve` resolves
-  another expression, such as the node's `source`, over the same range.
-  Without the option, a custom node is `UNSUPPORTED_CAPABILITY`.
+  another expression, such as the node's `source`, within each scope match
+  on its own, merged in document order (or over the whole range without a
+  scope). When no scope matches or all scope matches are leaves, `resolve`
+  still evaluates the inner expression once against an empty range so an
+  unsupported selector that evaluation reaches still throws. Without the
+  option, a custom node is `UNSUPPORTED_CAPABILITY`.
 - A `union` expression matches either branch in document order, without duplicate nodes.
 
 #### `urlMatches`

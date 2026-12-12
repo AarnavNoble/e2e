@@ -354,4 +354,41 @@ describe('resolveExpression', () => {
     const malformed: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'regexp', source: 'list', flags: '' } } };
     expect(() => ids(scoped(malformed), lists)).toThrowError(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY' }));
   });
+
+  it('lets the hook of a scoped custom node resolve its source inside the scope only, in document order', () => {
+    const viaSource = (expression: CustomLocatorExpression, _candidates: readonly SemanticNode[], resolve: (inner: LocatorExpression) => readonly SemanticNode[]) =>
+      expression.source === undefined ? [] : resolve(expression.source);
+    const page = [
+      node('outside-before', { role: 'button' }),
+      node('form-1', { role: 'form', children: [node('a', { role: 'button' }), node('b', { role: 'button' })] }),
+      node('outside-between', { role: 'button' }),
+      node('form-2', { role: 'form', children: [node('c', { role: 'button' })] }),
+      node('outside-after', { role: 'button' }),
+    ];
+    const framed = (scope: LocatorExpression, source: LocatorExpression): LocatorExpression => ({ kind: 'custom', type: 'frame', value: 'iframe', source, scope });
+    expect(resolveExpression(framed(query('role', 'form'), query('role', 'button')), page, { custom: viaSource }).map((m) => m.ref.id)).toEqual(['a', 'b', 'c']);
+    // An index the source carries picks within each scope match on its own, including nested scopes.
+    const first: LocatorExpression = { kind: 'index', source: query('role', 'button'), index: 'first' };
+    expect(resolveExpression(framed(query('role', 'form'), first), page, { custom: viaSource }).map((m) => m.ref.id)).toEqual(['a', 'c']);
+    const nested = [
+      node('outer', {
+        role: 'form',
+        children: [
+          node('a', { role: 'button' }),
+          node('inner', { role: 'form', children: [node('b', { role: 'button' }), node('c', { role: 'button' })] }),
+        ],
+      }),
+    ];
+    expect(resolveExpression(framed(query('role', 'form'), first), nested, { custom: viaSource }).map((m) => m.ref.id)).toEqual(['a', 'b']);
+    expect(resolveExpression(framed(query('role', 'table'), query('role', 'button')), page, { custom: viaSource })).toEqual([]);
+    // An unsupported nested selector still fails even when the scope matches nothing or only leaves.
+    const unsupportedNested: CustomLocatorExpression = { kind: 'custom', type: 'unknown', value: 'x' };
+    const onlyFrame = (expression: CustomLocatorExpression, _candidates: readonly SemanticNode[], resolve: (inner: LocatorExpression) => readonly SemanticNode[]) => {
+      if (expression.type !== 'frame') throw new Error('UNSUPPORTED');
+      return expression.source === undefined ? [] : resolve(expression.source);
+    };
+    expect(() => resolveExpression(framed(query('role', 'table'), unsupportedNested), page, { custom: onlyFrame })).toThrow('UNSUPPORTED');
+    const leafOnly = [node('empty-form', { role: 'form' })];
+    expect(() => resolveExpression(framed(query('role', 'form'), unsupportedNested), leafOnly, { custom: onlyFrame })).toThrow('UNSUPPORTED');
+  });
 });

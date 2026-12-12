@@ -297,8 +297,8 @@ export interface TargetSession {
   readonly measuresViewport: boolean;
   /** Captures one atomic agent observation; the harness redacts it downstream. */
   observe(operation: EngineCall, options?: EngineObserveOptions): Promise<Observation>;
-  /** Resolves immediately; the runner owns query polling and strictness. */
-  locate(expression: LocatorExpression, operation: EngineCall): Promise<readonly NodeRef[]>;
+  /** Resolves immediately, answering the matched nodes under the refs it minted; the runner owns query polling and strictness. */
+  locateNodes(expression: LocatorExpression, operation: EngineCall): Promise<readonly SemanticNode[]>;
   /** Reads one node from the resolution that minted its ref. */
   read(ref: NodeRef, operation: EngineCall): Promise<SemanticNode>;
   /** Reads requested rendered properties without changing app state. */
