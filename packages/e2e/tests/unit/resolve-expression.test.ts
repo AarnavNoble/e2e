@@ -72,6 +72,18 @@ function ids(expression: LocatorExpression, nodes: readonly SemanticNode[] = SET
 }
 
 describe('resolveExpression', () => {
+  it('keeps matching parents before their children across roots and respects the accessibility tree', () => {
+    const nodes = [
+      node('outer', { role: 'group', children: [node('inner', { role: 'group' })] }),
+      node('excluded', { role: 'group', children: [node('last', { role: 'group' })] }),
+    ];
+    const groups = query('role', 'group');
+    const offTree = (item: SemanticNode) => item.ref.id === 'excluded';
+    const matches = resolveExpression(groups, nodes, { offTree });
+    expect(matches.map((match) => match.ref.id)).toEqual(['outer', 'inner', 'last']);
+    expect(resolveExpression({ kind: 'index', source: groups, index: 'last' }, nodes, { offTree })).toEqual(matches.slice(-1));
+  });
+
   it('answers role queries with name filters and skips hidden nodes', () => {
     expect(ids(query('role', 'button'))).toEqual(['back']);
     expect(ids(query('role', 'button', { name: exact('Back') }))).toEqual(['back']);

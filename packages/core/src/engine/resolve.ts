@@ -100,8 +100,27 @@ export function resolveExpression(
   nodes: readonly SemanticNode[],
   options: ResolveExpressionOptions = {},
 ): SemanticNode[] {
+  if (expression.kind === 'query' && expression.scope === undefined) {
+    return queryTree(expression.query, nodes, options);
+  }
   const tree = indexTree(nodes);
   return resolve(expression, { start: 0, end: tree.all.length }, tree, options);
+}
+
+/** A single query needs only one walk, without indexing every subtree for later lookups. */
+function queryTree(query: SemanticQuery, roots: readonly SemanticNode[], options: ResolveExpressionOptions): SemanticNode[] {
+  const { matchesQuery, innermost } = compileQueryMatcher(query, options);
+  const matches: SemanticNode[] = [];
+  const walk = (node: SemanticNode): void => {
+    const matched = matchesQuery(node);
+    const before = matches.length;
+    if (matched && !innermost) matches.push(node);
+    for (const child of node.children ?? []) walk(child);
+    // As in innermostOnly, drop a container when a descendant also matched.
+    if (matched && innermost && matches.length === before) matches.push(node);
+  };
+  for (const root of roots) walk(root);
+  return matches;
 }
 
 /**
@@ -157,9 +176,7 @@ function resolve(
       const textQuery = options.textQuery ?? 'nameOrText';
       const scope = expression.scope === undefined ? undefined : resolve(expression.scope, within, tree, options);
       const pool = scope === undefined ? [within] : descendantRanges(scope, within, tree);
-      const matchesKind = compileQueryMatcher(expression.query, textQuery, options.labels);
-      const { offTree } = options;
-      const matchesQuery = expression.query.kind === 'role' && offTree !== undefined ? (node: SemanticNode): boolean => matchesKind(node) && !offTree(node) : matchesKind;
+      const { matchesQuery, innermost } = compileQueryMatcher(expression.query, options);
       const inside: SemanticNode[] = [];
       for (const { start, end } of pool) {
         for (let index = start; index < end; index += 1) {
@@ -170,7 +187,6 @@ function resolve(
       // An element whose text is its own content is what a browser's scoped text query answers with.
       const own = textQuery === 'text' && expression.query.kind === 'text' ? (scope ?? []).filter(matchesQuery) : [];
       const matches = own.length === 0 ? inside : inDocumentOrder([...own, ...inside], within, tree);
-      const innermost = INNERMOST_KINDS.has(expression.query.kind) && !(expression.query.kind === 'label' && options.labels !== undefined);
       return innermost ? innermostOnly(matches, tree) : matches;
     }
     case 'filter': {
@@ -258,6 +274,7 @@ const INNERMOST_KINDS: ReadonlySet<SemanticQuery['kind']> = new Set(['text', 'la
  * with the same label, and a container view inherits its descendants' labels,
  * so without this rule every `getByText` on such a screen is ambiguous.
  *
+ * The single-query walk in queryTree applies the same rule as it visits children.
  * `matches` is in document order with no repeats, so a match contains another
  * exactly when it contains the next one: every later match it contains comes
  * after the next one and before its subtree ends.
@@ -353,11 +370,14 @@ function roleState(node: SemanticNode, key: (typeof STATE_KEYS)[number]): boolea
  */
 function compileQueryMatcher(
   query: SemanticQuery,
-  textQuery: NonNullable<ResolveExpressionOptions['textQuery']>,
-  labels: ResolveExpressionOptions['labels'],
-): (node: SemanticNode) => boolean {
+  { textQuery = 'nameOrText', labels, offTree }: ResolveExpressionOptions,
+): { matchesQuery: (node: SemanticNode) => boolean; innermost: boolean } {
   const matches = compileKindMatcher(query, textQuery, labels);
-  return query.visible === true ? (node) => node.states?.hidden !== true && matches(node) : matches;
+  const visible = query.visible === true ? (node: SemanticNode) => node.states?.hidden !== true && matches(node) : matches;
+  return {
+    matchesQuery: query.kind === 'role' && offTree !== undefined ? (node) => visible(node) && !offTree(node) : visible,
+    innermost: INNERMOST_KINDS.has(query.kind) && !(query.kind === 'label' && labels !== undefined),
+  };
 }
 
 function compileKindMatcher(
