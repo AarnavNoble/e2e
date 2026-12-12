@@ -3,7 +3,7 @@
  * stitching, and element-handle bookkeeping the surface keeps per generation.
  */
 
-import type { Frame } from 'playwright-core';
+import type { Frame, Page } from 'playwright-core';
 import {
   EngineError,
   sameSite,
@@ -14,12 +14,12 @@ import {
 import {
   assembleTree,
   decodeJsonTransfer,
-  readDocumentSemanticsFunction,
   SECURE_FIELD_SELECTOR,
   transferDocumentMetadataFunction,
   type FrameChild,
 } from '@e2e-dev/dom';
 import { CaptureScope } from './capture-scope.ts';
+import { checkReaderPage, readDocument } from './document-reader.ts';
 import { ElementList } from './element-list.ts';
 import { hasReadableDocument } from './frame-document.ts';
 import type { ListedTarget } from './refs.ts';
@@ -43,9 +43,6 @@ const DOCUMENT_CAPTURE_TIMEOUT_MS = 15_000;
  * must cost an observation a moment, not the context default timeout.
  */
 const FRAME_CAPTURE_TIMEOUT_MS = 3_000;
-
-/** A page or frame: anything one document's reader can be evaluated on, with the URL the browser shows for it. */
-export type DocumentHost = Pick<Frame, 'evaluateHandle' | 'url'>;
 
 /** What one capture needs from the surface that owns the generation. */
 export interface CaptureDeps {
@@ -123,7 +120,7 @@ class OffSiteDocument extends Error {}
  */
 export async function captureDocument(
   deps: CaptureDeps,
-  host: DocumentHost,
+  host: Page | Frame,
   options: CaptureOptions,
 ): Promise<CapturedDocument> {
   const { framePath, signal } = options;
@@ -158,10 +155,10 @@ async function captureInto(
   deps: CaptureDeps,
   scope: CaptureScope,
   stage: (id: string, target: ListedTarget) => void,
-  host: DocumentHost,
+  host: Page | Frame,
   { framePath, mainDocument, budget, signal }: CaptureOptions,
 ): Promise<CapturedDocument> {
-  const captured = await scope.read(() => host.evaluateHandle(readDocumentSemanticsFunction, {
+  const captured = await scope.read(() => readDocument(scope, host, {
     testIdAttribute: deps.testIdAttribute,
     secureFieldSelector: SECURE_FIELD_SELECTOR,
     mode: {
@@ -236,7 +233,10 @@ async function captureInto(
       budget: remaining,
       deadline: scope.deadline,
       signal,
-    }).catch((cause: unknown) => (cause instanceof OffSiteDocument ? 'off-site' as const : undefined)));
+    }).catch((cause: unknown) => {
+      checkReaderPage(frame.page(), cause);
+      return cause instanceof OffSiteDocument ? 'off-site' as const : undefined;
+    }));
     // Off the site by the time it was read: a boundary like any off-site frame.
     if (child === 'off-site') continue;
     if (child === undefined) {

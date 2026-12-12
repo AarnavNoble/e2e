@@ -3,7 +3,8 @@ import { prefersBase64Transfer } from '@e2e-dev/dom';
 import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BrowserName } from '../../src/browser-connection.ts';
-import { captureDocument, type DocumentHost } from '../../src/observation.ts';
+import { captureDocument } from '../../src/observation.ts';
+import { interceptDocumentReads } from '../helpers/document-reads.ts';
 import { Published } from '../helpers/published.ts';
 
 let browser: Browser;
@@ -13,21 +14,18 @@ afterAll(async () => { await browser.close(); });
 
 const NAME = 'Zażółć "gęślą" jaźń \\ 🙂 日本語';
 
-/** The page itself, recording what each document's metadata read answered across the protocol. */
-function recordingHost(page: Page, answers: unknown[]): DocumentHost {
-  return {
-    url: () => page.url(),
-    evaluateHandle: (async (...args: Parameters<DocumentHost['evaluateHandle']>) => {
-      const handle = await page.evaluateHandle(...args);
-      const evaluate = handle.evaluate.bind(handle);
-      handle.evaluate = (async (...call: Parameters<typeof evaluate>) => {
-        const answer = await evaluate(...call);
-        answers.push(answer);
-        return answer;
-      }) as typeof evaluate;
-      return handle;
-    }) as DocumentHost['evaluateHandle'],
-  };
+/** Records what each document's metadata read answers across the protocol on `page`. */
+function recordMetadataAnswers(page: Page, answers: unknown[]): () => void {
+  return interceptDocumentReads(page, async (read) => {
+    const handle = await read();
+    const evaluate = handle.evaluate.bind(handle);
+    handle.evaluate = (async (...call: Parameters<typeof evaluate>) => {
+      const answer = await evaluate(...call);
+      answers.push(answer);
+      return answer;
+    }) as typeof evaluate;
+    return handle;
+  });
 }
 
 it.each([
@@ -75,10 +73,16 @@ it.each([
         Object.defineProperty(Uint8Array.prototype, 'toBase64', { get() { throw new Error('disabled'); }, configurable: true });
       }
     }, override);
-    const captured = await captureDocument({
-      testIdAttribute: 'data-testid', base64Transfer: true, site: undefined, reserveIds: () => 1,
-      commit: published.commit,
-    }, recordingHost(page, answers), { framePath: [], budget: 100, deadline: Date.now() + 10_000, signal: new AbortController().signal });
+    const restore = recordMetadataAnswers(page, answers);
+    let captured;
+    try {
+      captured = await captureDocument({
+        testIdAttribute: 'data-testid', base64Transfer: true, site: undefined, reserveIds: () => 1,
+        commit: published.commit,
+      }, page, { framePath: [], budget: 100, deadline: Date.now() + 10_000, signal: new AbortController().signal });
+    } finally {
+      restore();
+    }
 
     expect(answers).toHaveLength(1);
     const answer = answers[0];
@@ -102,15 +106,17 @@ it.each([
 async function sentFor(page: Page, html: string, base64Transfer: boolean): Promise<unknown> {
   const published = new Published();
   const answers: unknown[] = [];
+  const restore = recordMetadataAnswers(page, answers);
   try {
     await page.setContent(html);
     await captureDocument({
       testIdAttribute: 'data-testid', base64Transfer, site: undefined, reserveIds: () => 1,
       commit: published.commit,
-    }, recordingHost(page, answers), { framePath: [], budget: 100, deadline: Date.now() + 10_000, signal: new AbortController().signal });
+    }, page, { framePath: [], budget: 100, deadline: Date.now() + 10_000, signal: new AbortController().signal });
     expect(answers).toHaveLength(1);
     return answers[0];
   } finally {
+    restore();
     published.dispose();
   }
 }
