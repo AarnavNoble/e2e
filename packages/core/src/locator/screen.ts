@@ -768,8 +768,7 @@ class LocatorImpl extends ScreenImpl implements Locator {
   }
 
   async count(): Promise<number> {
-    const refs = await this.context.engine.resolveNow(this.expression);
-    return refs.length;
+    return (await this.context.engine.readAllNow(this.expression)).length;
   }
 
   async all(): Promise<Locator[]> {

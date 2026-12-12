@@ -427,20 +427,6 @@ if (sampled && reads.cutOff(cause)) throw await notFound(cause);
   }
 
   /**
-   * Resolves every current match at once, without waiting for one. A frame
-   * the engine reports missing is zero matches, since nothing under it is in
-   * the document. A stale resolve is still retried within the deadline, as
-   * every resolve does: that repairs a race with a navigation, it does not
-   * wait for a match.
-   */
-  async resolveNow(
-    expression: LocatorExpression,
-    reads: ReadWindow = new ReadWindow(this.deadline(this.options.actionTimeout)),
-  ): Promise<readonly NodeRef[]> {
-    return (await this.resolveOnce(expression, reads, 'empty')).map((node) => node.ref);
-  }
-
-  /**
    * Reads one node snapshot. Zero matches poll until the action timeout, as
    * an action's resolve does, so a read of a node the app is still
    * rendering answers once it is there.
@@ -449,7 +435,7 @@ if (sampled && reads.cutOff(cause)) throw await notFound(cause);
     return (await this.resolveCounted(expression, this.reads(this.deadline(this.options.actionTimeout)))).node;
   }
 
-  /** Reads every current match at once, in document order: a missing frame reads as no matches. */
+  /** Reads every current match in order. Retries stale resolutions and treats a missing frame as empty. */
   async readAllNow(
     expression: LocatorExpression,
     reads: ReadWindow = new ReadWindow(this.deadline(this.options.actionTimeout)),

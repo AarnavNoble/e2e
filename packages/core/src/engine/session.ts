@@ -295,12 +295,8 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   interface ScreenMemory {
     /** The root ref of the newest observation, the address of a viewport swipe; unset until the first observation. */
     root: NodeRef | undefined;
-    /**
-     * Located nodes, cached by id so `read(ref)` answers from the resolution
-     * that minted the ref. A read against an older resolution is NODE_STALE,
-     * which the locator engine treats as retryable: it re-resolves and reads again.
-     */
-    readonly located: Map<string, SemanticNode>;
+    /** Only the newest revision per id is needed to reject superseded actions. */
+    readonly located: Map<string, string>;
   }
   const memories = new Map<string, ScreenMemory>();
   const memory = (operation: EngineCall): ScreenMemory => {
@@ -406,7 +402,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   const rejectSupersededLocate = (ref: NodeRef, operation: EngineCall): void => {
     if (!ref.revision.startsWith(LOCATE_REVISION_PREFIX)) return;
     const known = memory(operation).located.get(ref.id);
-    if (known !== undefined && known.ref.revision !== ref.revision) throw stale(ref);
+    if (known !== undefined && known !== ref.revision) throw stale(ref);
   };
 
   const listScreensRaw = guard('screens', (h) => h.screens?.list, (h, call) => h.screens?.list(call));
@@ -766,33 +762,28 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       // An engine answers `visible` inside scopes, filters, and indices, where
       // only it can; the harness holds a top-level query to the same predicate
       // so a direct query never resolves to a node its own state calls hidden.
-      const nodes = (await locateRaw(operation, expression)).filter(
-        (node) =>
-          !(expression.kind === 'query' && expression.query.visible === true) ||
-          node.states?.hidden !== true,
-      );
+      const nodes = await locateRaw(operation, expression);
+      const visible = expression.kind === 'query' && expression.query.visible === true;
       locateRevision += 1;
       const locateRev = `${LOCATE_REVISION_PREFIX}${locateRevision}`;
-      const stamped = nodes.map((node) => stampRevision(node, locateRev));
+      const stamped: SemanticNode[] = [];
       const { located } = memory(operation);
-      for (const node of stamped) {
+      for (const node of nodes) {
+        if (visible && node.states?.hidden === true) continue;
+        // Only observations need a tree. A locator can match a parent and its descendants together.
+        const { children: _children, ...match } = node;
+        match.ref = { id: node.ref.id, revision: locateRev };
+        stamped.push(match);
         located.delete(node.ref.id);
-        located.set(node.ref.id, node);
+        located.set(node.ref.id, locateRev);
       }
-      // The refs just added are the newest, so pruning oldest-first down to
-      // this locate's size never evicts them; reading them back as a set works.
+      // Keep every id from this resolution even when a single query exceeds the bound.
       const keep = Math.max(MAX_LOCATED_REFS, stamped.length);
       for (const oldest of located.keys()) {
         if (located.size <= keep) break;
         located.delete(oldest);
       }
       return stamped;
-    },
-    async read(ref, operation) {
-      if (requireHandle().locate === undefined) unsupported('locators (screen)');
-      const node = memory(operation).located.get(ref.id);
-      if (node === undefined || node.ref.revision !== ref.revision) throw stale(ref);
-      return node;
     },
     async viewportIntersection(ref, operation) {
       rejectSupersededLocate(ref, operation);

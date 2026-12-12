@@ -466,20 +466,31 @@ describe('createHandleSession', () => {
     expect(performed).toEqual([observed.revision]);
   });
 
-  it('reads back every ref of a locate with more matches than the located-ref bound', async () => {
-    const many = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => node(`${prefix}${i}`, `Row ${i}`));
-    let nodes = many('a', 2100);
-    const session = await sessionOver(observingHandle({ locate: async () => nodes }));
-    const refs = (await session.locateNodes(ROWS, OP)).map((found) => found.ref);
-    expect(refs).toHaveLength(2100);
-    const read = await Promise.all(refs.map((ref) => session.read(ref, OP)));
-    expect(read.map((n) => n.name)).toEqual(nodes.map((n) => n.name));
-    // A later, smaller locate still prunes the older refs back to the bound.
-    nodes = many('b', 10);
-    const later = (await session.locateNodes(ROWS, OP)).map((found) => found.ref);
-    await expect(Promise.all(later.map((ref) => session.read(ref, OP)))).resolves.toHaveLength(10);
-    await expect(session.read(refs[0]!, OP)).rejects.toMatchObject({ code: 'NODE_STALE' });
-    await expect(session.read(refs.at(-1)!, OP)).resolves.toMatchObject({ name: 'Row 2099' });
+  it('returns each match once and keeps the original tree for observations', async () => {
+    const child = node('child', 'Save');
+    const parent = { ...node('parent', 'Form'), children: [child] };
+    const session = await sessionOver({ locate: async () => [parent, child], observe: async () => snapshot([parent]) });
+    const matches = await session.locateNodes(ROWS, OP);
+    expect(matches.map((match) => match.name)).toEqual(['Form', 'Save']);
+    expect(matches[0]).not.toHaveProperty('children');
+    const observed = await session.observe(OP);
+    assert(observed.kind === 'semantic');
+    expect(observed.tree.children?.[0]?.ref).toEqual({ id: 'child', revision: observed.revision });
+    expect(child.ref.revision).toBe('');
+  });
+
+  it('guards even the first match when a single lookup exceeds the revision bound', async () => {
+    const nodes = Array.from({ length: 2100 }, (_, i) => node(`a${i}`, `Row ${i}`));
+    const session = await sessionOver(observingHandle({
+      locate: async () => nodes,
+      actions: { kinds: ['tap'] },
+      perform: async () => undefined,
+    }));
+    const [first] = await session.locateNodes(ROWS, OP);
+    const matches = await session.locateNodes(ROWS, OP);
+    expect(matches.map((match) => match.name)).toEqual(nodes.map((match) => match.name));
+    await expect(session.perform(first!.ref, { kind: 'tap' }, OP)).rejects.toMatchObject({ code: 'NODE_STALE' });
+    await session.perform(matches[0]!.ref, { kind: 'tap' }, OP);
   });
 
   it('disposes the handle exactly once on close, under the close call\'s signal', async () => {

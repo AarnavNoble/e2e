@@ -312,10 +312,8 @@ export interface TargetSession {
   readonly measuresViewport: boolean;
   /** Captures one atomic agent observation; the harness redacts it downstream. */
   observe(operation: SessionCall, options?: EngineObserveOptions): Promise<Observation>;
-  /** Resolves immediately, answering the matched nodes under the refs it minted; the runner owns query polling and strictness. */
+  /** Returns each match with a fresh ref and its own fields. Only observations include children. */
   locateNodes(expression: LocatorExpression, operation: SessionCall): Promise<readonly SemanticNode[]>;
-  /** Reads one node from the resolution that minted its ref. */
-  read(ref: NodeRef, operation: EngineCall): Promise<SemanticNode>;
   /** Measures how much of a located node is inside the viewport, checked against the contract's shape. */
   viewportIntersection(ref: NodeRef, operation: EngineCall): Promise<ViewportIntersection>;
   /** Performs exactly one action on a located or observed node. */

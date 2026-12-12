@@ -59,8 +59,8 @@ export interface SessionCatalog {
 export interface CatalogOptions {
   readonly context: StepExecutorContext;
   readonly screen: ScreenPresenter;
-  readonly locator: Pick<LocatorEngine, 'resolveNow' | 'operation'>;
-  readonly session: Pick<TargetSession, 'read'> & {
+  readonly locator: Pick<LocatorEngine, 'readAllNow' | 'operation'>;
+  readonly session: {
     readonly artifacts: Pick<TargetSession['artifacts'], 'screenshot'>;
   };
   /** The agent's project tools (`agents.<name>.tools`), served beside the built-in ones. */
@@ -97,8 +97,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
   const { screen, locator, attemptDir } = options;
   const lines = new SessionTestLines({
     query: locateQuery,
-    resolve: (expression) => locator.resolveNow(expression),
-    read: (ref) => options.session.read(ref, locator.operation()),
+    resolve: (expression) => locator.readAllNow(expression),
     redact: options.redaction.redact,
     // The point tools read their points off the screenshot the presenter last sent.
     pointOf: (x, y) => {
@@ -124,7 +123,7 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
   const builtIn: ToolSet = {
     observe: fullObserveTool(context, screen),
     ...lines.wrap(verbs),
-    locate: locateTool(locator, options.session, options.redaction),
+    locate: locateTool(locator, options.redaction),
     ...(options.runCode === undefined ? {} : { run_code: runCodeTool({ ...options.runCode, context, screen, record: (passed) => lines.ran(passed), onFailed: options.onRunCodeFailed }) }),
     test_lines: lines.tool(),
     ...recording,
@@ -198,7 +197,7 @@ function fullObserveTool(context: Pick<StepExecutorContext, 'observe'>, screen: 
 }
 
 /** The session's `locate`: a semantic locator tried against the live screen, with the verdict a test would get. */
-function locateTool(locator: CatalogOptions['locator'], session: Pick<TargetSession, 'read'>, redaction: NodeRedaction): ToolSet[string] {
+function locateTool(locator: CatalogOptions['locator'], redaction: NodeRedaction): ToolSet[string] {
   return {
     description:
       'Try a semantic locator against the live screen before writing it into a test. It runs screen.getByRole(role, name), getByText, getByLabel, getByPlaceholder, or getByTestId, and returns how many nodes match and which, plus the test code to use. Exactly one of role, text, label, placeholder, or testId; name narrows a role query. Matching is exact unless exact is false.',
@@ -213,12 +212,8 @@ function locateTool(locator: CatalogOptions['locator'], session: Pick<TargetSess
     }).strict(),
     execute: async (args: LocateArgs) => {
       const query = locateQuery(args);
-      const refs = await locator.resolveNow(query.expression);
-      const read: SemanticNode[] = [];
-      for (const ref of refs.slice(0, MAX_LOCATE_NODES)) {
-        read.push(await session.read(ref, locator.operation()));
-      }
-      return describeLocate(query, refs.length, read, redaction);
+      const nodes = await locator.readAllNow(query.expression);
+      return describeLocate(query, nodes.length, nodes.slice(0, MAX_LOCATE_NODES), redaction);
     },
   };
 }

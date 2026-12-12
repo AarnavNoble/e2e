@@ -100,9 +100,6 @@ function makeEngine(script: ScreenScript, options: { actionTimeout?: number; bud
           throw new EngineError('FRAME_NOT_FOUND', 'frame missing', { retryable: true });
         throw new EngineError('ENGINE_FAILURE', 'engine died', { retryable: false });
       },
-      async read() {
-        throw new Error('unexpected read: a resolve answers its nodes');
-      },
       async perform(_ref: unknown, action: unknown, operation: { origin?: string }) {
         origins.push(operation.origin);
         performed.push(action);
@@ -235,7 +232,7 @@ describe('LocatorEngine resolve retry contract', () => {
 
   it('translates a non-retryable resolve failure immediately without retrying', async () => {
     const { engine, calls } = makeEngine({ resolve: ['failure'] });
-    await expect(engine.resolveNow(EXPRESSION, engine.reads(engine.deadline()))).rejects.toMatchObject({
+    await expect(engine.readAllNow(EXPRESSION, engine.reads(engine.deadline()))).rejects.toMatchObject({
       category: 'infrastructure',
       code: 'ENGINE_FAILURE',
     });
@@ -247,7 +244,7 @@ describe('LocatorEngine resolve retry contract', () => {
       { resolve: Array.from({ length: 50 }, () => 'stale' as const) },
       { actionTimeout: 350 },
     );
-    await expect(engine.resolveNow(EXPRESSION, engine.reads(engine.deadline()))).rejects.toMatchObject({
+    await expect(engine.readAllNow(EXPRESSION, engine.reads(engine.deadline()))).rejects.toMatchObject({
       category: 'test',
       code: 'LOCATOR_NOT_FOUND',
     });
@@ -315,7 +312,7 @@ describe('LocatorEngine resolve retry contract', () => {
 
   it('gives each retry of a resolve what is left of its budget, not the whole budget again', async () => {
     const { engine, resolveTimeouts } = makeEngine({ resolve: ['stale', 'stale', () => [REF]] }, { actionTimeout: 1_000 });
-    await engine.resolveNow(EXPRESSION, engine.reads(engine.deadline()));
+    await engine.readAllNow(EXPRESSION, engine.reads(engine.deadline()));
     // Retries read at 20 and 50 ms.
     expect(resolveTimeouts).toEqual([1_000, 980, 950]);
   });
@@ -582,23 +579,23 @@ describe('LocatorEngine readAllNow contract', () => {
 describe('LocatorEngine reads that do not wait', () => {
   const missingFrame = { resolve: ['frame' as const] };
 
-  it('resolveNow answers a missing frame with zero matches at once', async () => {
+  it('readAllNow answers a missing frame with zero matches at once', async () => {
     const { engine, calls } = makeEngine({ resolve: ['frame', () => [REF]] }, { actionTimeout: 5_000 });
     const started = Date.now();
-    expect(await engine.resolveNow(EXPRESSION)).toEqual([]);
+    expect(await engine.readAllNow(EXPRESSION)).toEqual([]);
     expect(calls.resolve).toBe(1);
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
-  it('resolveNow still re-resolves after a stale resolve: a race, not a wait', async () => {
+  it('readAllNow still re-resolves after a stale resolve: a race, not a wait', async () => {
     const { engine, calls } = makeEngine({ resolve: ['stale', () => [REF]] });
-    expect(await engine.resolveNow(EXPRESSION)).toEqual([REF]);
+    expect(await engine.readAllNow(EXPRESSION)).toEqual([NODE]);
     expect(calls.resolve).toBe(2);
   });
 
-  it('resolveNow translates a non-retryable failure without retrying', async () => {
+  it('readAllNow translates a non-retryable failure without retrying', async () => {
     const { engine, calls } = makeEngine({ resolve: ['failure'] });
-    await expect(engine.resolveNow(EXPRESSION)).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+    await expect(engine.readAllNow(EXPRESSION)).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
     expect(calls.resolve).toBe(1);
   });
 
@@ -630,12 +627,6 @@ describe('LocatorEngine reads that do not wait', () => {
     expect(await makeEngine({}).engine.readNow(EXPRESSION)).toEqual(NODE);
     const { engine } = makeEngine({ resolve: [() => [REF, { id: 'node-2', revision: 'rev-1' }]] });
     await expect(engine.readNow(EXPRESSION)).rejects.toMatchObject({ code: 'LOCATOR_AMBIGUOUS' });
-  });
-
-  it('readAllNow answers a missing frame with no nodes without reading', async () => {
-    const { engine, calls } = makeEngine(missingFrame, { actionTimeout: 5_000 });
-    expect(await engine.readAllNow(EXPRESSION)).toEqual([]);
-    expect(calls).toMatchObject({ resolve: 1, nodes: 0 });
   });
 });
 
@@ -735,7 +726,7 @@ describe('LocatorEngine visible queries', () => {
     const { engine } = await makeLocatorEngineOverEngine();
     const ref = await engine.resolveExactlyOne(build(true), new Deadline(5_000));
     expect(ref.id).toBe('shown');
-    expect(await engine.resolveNow(build(true), engine.reads(engine.deadline()))).toHaveLength(1);
+    expect(await engine.readAllNow(build(true), engine.reads(engine.deadline()))).toHaveLength(1);
   });
 
   it.each(kinds)('%s without visible keeps the hidden twin, so the pair is LOCATOR_AMBIGUOUS', async (_kind, build) => {
@@ -746,7 +737,7 @@ describe('LocatorEngine visible queries', () => {
     await expect(engine.resolveExactlyOne(build(false), new Deadline(5_000))).rejects.toMatchObject({
       code: 'LOCATOR_AMBIGUOUS',
     });
-    expect(await engine.resolveNow(build(undefined), engine.reads(engine.deadline()))).toHaveLength(2);
+    expect(await engine.readAllNow(build(undefined), engine.reads(engine.deadline()))).toHaveLength(2);
   });
 
   it('names the predicate in the ambiguity message when two visible nodes remain', async () => {
@@ -771,7 +762,7 @@ describe('LocatorEngine visible queries', () => {
     const indexed: LocatorExpression = { kind: 'index', source: kinds[1]![1](true), index: 'first' };
     // The adapter cannot know which of the engine's answers came first, so it
     // must not second-guess them; the engine applied `visible` before `first`.
-    expect(await engine.resolveNow(indexed, engine.reads(engine.deadline()))).toHaveLength(2);
+    expect(await engine.readAllNow(indexed, engine.reads(engine.deadline()))).toHaveLength(2);
     expect(expressions[0]).toEqual(indexed);
   });
 });
@@ -823,9 +814,6 @@ describe('locator failure candidate counts', () => {
         if (answer === undefined) throw new Error(`unexpected locate: ${key}`);
         if (answer instanceof Error) throw answer;
         return answer.map((ref): SemanticNode => ({ ref, role: 'listitem' }));
-      },
-      async read() {
-        throw new Error('unexpected read');
       },
       async perform() {
         throw new Error('unexpected perform');
@@ -968,9 +956,6 @@ describe('locator failure candidate counts', () => {
         await new Promise((resolve) => setTimeout(resolve, 300));
         return [];
       },
-      async read() {
-        throw new Error('unexpected read');
-      },
       async perform() {
         throw new Error('unexpected perform');
       },
@@ -1016,9 +1001,6 @@ describe('locator failure candidate counts', () => {
           throw new Error('boom');
         }
         return [];
-      },
-      async read() {
-        throw new Error('unexpected read');
       },
       async perform() {
         throw new Error('unexpected perform');
