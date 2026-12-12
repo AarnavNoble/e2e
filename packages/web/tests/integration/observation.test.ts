@@ -32,7 +32,7 @@ it('collects captured metadata while published element handles stay actionable',
       published = new Published();
       const snapshot = await captureDocument(
         {
-          testIdAttribute: 'data-testid',
+          testIdAttribute: 'data-testid', base64Transfer: true,
           site: undefined,
           reserveIds: (count) => { const first = nextId; nextId += count; return first; },
           commit: published.commit,

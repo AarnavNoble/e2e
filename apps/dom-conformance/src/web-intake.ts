@@ -76,6 +76,7 @@ export const webIntake: Intake = {
           const { tree } = await captureDocument(
             {
               testIdAttribute: TEST_ID_ATTRIBUTE,
+              base64Transfer: true,
               site,
               reserveIds: (count) => {
                 const first = nextId;

@@ -13,8 +13,10 @@ import {
 } from '@e2e-dev/core/engine';
 import {
   assembleTree,
+  decodeJsonTransfer,
   readDocumentSemanticsFunction,
   SECURE_FIELD_SELECTOR,
+  transferDocumentMetadataFunction,
   type FrameChild,
 } from '@e2e-dev/dom';
 import { CaptureScope } from './capture-scope.ts';
@@ -54,6 +56,8 @@ export interface CaptureDeps {
    * shows blank or `srcdoc`.
    */
   readonly site: string | undefined;
+  /** Whether a read with non-ASCII text crosses the protocol as base64 (`prefersBase64Transfer`). */
+  readonly base64Transfer: boolean;
   /** Reserves a disjoint range before the reader can stamp any element, including on timeout. */
   reserveIds(count: number): number;
   /** Publishes one observed node under its id in the generation being built. */
@@ -169,29 +173,8 @@ async function captureInto(
     },
   }), (handle) => scope.own(handle));
   // Property handles would keep earlier captures alive after their parent is disposed.
-  // The metadata is JSON data. Sending one string avoids Playwright recursively
-  // encoding every field of every node across the protocol.
-  const metadata = await scope.read(() => captured.evaluate((observation) => {
-    const data = { nodes: observation.nodes, ids: observation.ids, truncated: observation.truncated, href: observation.href };
-    // Application serializers may transform valid metadata as well as throw.
-    // Keep Playwright's structured transfer when the page changes JSON behavior.
-    try {
-      if (
-        typeof JSON.stringify === 'function' &&
-        /^function stringify\(\)\s*\{\s*\[native code\]\s*\}$/.test(Function.prototype.toString.call(JSON.stringify)) &&
-        !('toJSON' in Object.prototype) &&
-        !('toJSON' in Array.prototype)
-      ) return JSON.stringify(data);
-    } catch {
-      // A page can also replace the intrinsics used to detect its serializer.
-    }
-    return data;
-  }));
-  const decoded = typeof metadata === 'string'
-    // oxlint-disable-next-line e2e/no-unchecked-json -- page-reported metadata, as unchecked as the structured branch; only the ids and nodes alignment below is checked
-    ? JSON.parse(metadata) as Omit<ReturnType<typeof readDocumentSemanticsFunction>, 'elements'>
-    : metadata;
-  const { nodes, ids, truncated: walkTruncated, href } = decoded;
+  const metadata = await scope.read(() => captured.evaluate(transferDocumentMetadataFunction, deps.base64Transfer));
+  const { nodes, ids, truncated: walkTruncated, href } = decodeJsonTransfer(metadata);
   if (typeof href !== 'string') throw new EngineError('ENGINE_FAILURE', 'observation names no document', { retryable: false });
   // Decided before anything else is read, while the browser still shows the document read.
   const location = framePath.length === 0 ? observedLocation(href, host.url(), deps.site) : href;

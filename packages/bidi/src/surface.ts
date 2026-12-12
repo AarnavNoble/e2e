@@ -40,6 +40,7 @@ import {
   type ViewportPoint,
   type ViewportSize,
 } from '@e2e-dev/core/engine';
+import { prefersBase64Transfer } from '@e2e-dev/dom';
 import { performAtPoint, performOnNode, pressKey, scrollTabTo, swipeTab, typeText, type ActionContext } from './actions.ts';
 import { Budget, answerOr, answerWithin, withBudget } from './budget.ts';
 import { screenshotPng, withPixels } from './capture.ts';
@@ -504,6 +505,7 @@ export class BidiSurface implements EngineDisposable {
     return {
       testIdAttribute: this.worker.options.testIdAttribute,
       site: this.worker.app.site,
+      base64Transfer: prefersBase64Transfer(this.worker.options.browser),
       reserveIds: (count) => {
         const first = this.nextId;
         this.nextId += count;
