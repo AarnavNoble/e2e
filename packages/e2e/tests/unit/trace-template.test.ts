@@ -499,6 +499,13 @@ describe('unique() values in text the recorder cut to its cap', () => {
     expect(templateText(text, templates, 300)).toBe(text);
   });
 
+  it('gives no slot to a cut of a value that is its own slug, since next run\'s value may not be', () => {
+    const templates: ParamTemplate[] = [{ pointer: '/user', value: 'user-1733000' }];
+    const text = bound(`${'y'.repeat(289)} user-1733000 trailing`, 300);
+    expect(text.endsWith(' user-1733…')).toBe(true);
+    expect(templateText(text, templates, 300)).toBe(text);
+  });
+
   it('does not refuse a recording over a verdict summary it keeps as recorded', () => {
     const recorded: ActionTrace = {
       actions: [{ name: 'tap', summary: 'tap button "Save"', target: { role: 'button', name: 'Save' } }],

@@ -263,14 +263,31 @@ const MIN_CUT_CHARS = 4;
  * that starts two spellings could be either: two parameters' values, or two
  * encodings of one value that agree this far but may not next run (a slug
  * stays lowercase when the value's case changes). Then there is no slot.
+ *
+ * Each encoding counts on its own even when it spells the value exactly as
+ * given (`user-1733` is its own slug), since the next run's value may not
+ * agree; `spellings` merges those. The value on one line (`flat`) counts as
+ * the value itself: the recorder collapses whitespace before it cuts.
  */
 function cutSpelling(body: string, templates: readonly ParamTemplate[]): { readonly head: string; readonly placeholder: string } | undefined {
   let only: { readonly length: number; readonly placeholder: string } | undefined;
-  for (const spelling of spellings(templates)) {
-    const length = cutLength(body, spelling.text);
-    if (length === undefined) continue;
-    if (only !== undefined) return undefined;
-    only = { length, placeholder: spelling.placeholder };
+  for (const template of templates) {
+    const groups: readonly (readonly (readonly [string | undefined, string])[])[] = [
+      [
+        [template.value, placeholder(template.pointer)],
+        [encode('flat', template.value), placeholder(template.pointer, 'flat')],
+      ],
+      ...(['uri', 'form', 'slug'] as const).map((encoding) => [[encode(encoding, template.value), placeholder(template.pointer, encoding)] as const]),
+    ];
+    for (const group of groups) {
+      const match = group.flatMap(([text, slot]) => {
+        const length = text === undefined || text === '' ? undefined : cutLength(body, text);
+        return length === undefined ? [] : [{ length, placeholder: slot }];
+      })[0];
+      if (match === undefined) continue;
+      if (only !== undefined) return undefined;
+      only = match;
+    }
   }
   return only === undefined ? undefined : { head: body.slice(0, body.length - only.length), placeholder: only.placeholder };
 }
