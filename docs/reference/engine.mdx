@@ -810,7 +810,8 @@ export interface EngineDisposeOptions {
 - Each runs within `cleanupTimeout`; the `prepare` results of every target
   share one. `signal` aborts when the budget is spent or on a second Ctrl+C.
   A dispose that ignores its signal is abandoned at the deadline with
-  `CLEANUP_TIMEOUT`.
+  `CLEANUP_TIMEOUT`. A `prepare` result's dispose first gets a brief grace
+  after its signal aborts to reject with its own failure.
 - `timeoutMs` is the budget left when the dispose starts, so a dispose can
   split it, such as keeping time for a lease release after a slow step.
   Core always gives it.

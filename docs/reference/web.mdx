@@ -1725,7 +1725,10 @@ until the service ends them.
 
 <Accordion title="Worker scope: when leases start and end">
 - All worker slots lease their browsers in parallel at startup; if any slot
-  fails, the run aborts before tests begin and releases the rest.
+  fails, the run aborts before tests begin and releases the rest. That
+  release gets 30 seconds, and the error names each lease it could not
+  release. (Available from `@e2e-dev/web` 0.18.0; earlier releases left
+  release failures out of the error.)
 - Leases are released after the last worker exits (within `cleanupTimeout`),
   even on failures or Ctrl-C.
 - If a worker's browser drops mid-run, the worker leases a replacement on

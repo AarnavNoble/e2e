@@ -70,7 +70,8 @@ import { above, clipTo, dragToEdge, EDGE_DIRECTION, regionSignature } from './sc
 import { deviceKey, deviceLabel, deviceSelection, pinnedApp, type DeviceSelection, type MobileWorkerData, type SlotBinding } from './bindings.ts';
 import { assertAppId } from './links.ts';
 import { previousLocale, requireLocale } from './locale.ts';
-import { bootRequest, untilAborted, type DevicePool } from './pool.ts';
+import type { DevicePool } from './pool.ts';
+import { bootRequest, untilAborted } from './warm.ts';
 import { recordLease, travelledLease, type DeviceLease, type RecordingDeviceProvider } from './provider.ts';
 import {
   installedIdentity,

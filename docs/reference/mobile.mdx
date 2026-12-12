@@ -141,7 +141,13 @@ mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
   newest OS, then name order. A stopped Android emulator reports no OS
   version, so the name decides.
 - A `DeviceProvider` leases hosted devices instead, one per worker slot at
-  `prepare`, and holds each lease until the run ends.
+  `prepare`, and holds each lease until the run ends. If `prepare` fails
+  part-way, it closes the sessions it warmed and releases every lease
+  within 30 seconds. The error names each lease it could not release and
+  each session whose close did not finish; a session whose close was
+  refused is named only when `DeviceProvider.release()` failed too.
+  (Available from `@e2e-dev/mobile` 0.14.0; earlier releases
+  only logged them.)
 - `context.closeApp()` ends the agent-device session, so another session can
   take the device.
 - Two workers never drive the same device, as long as each `device` entry

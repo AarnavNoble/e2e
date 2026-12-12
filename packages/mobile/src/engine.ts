@@ -16,6 +16,7 @@ import type { MobileWorkerData } from './bindings.ts';
 import type { Device, MobileMetadata } from './device.ts';
 import type { MobileKeyboard } from './fixtures.ts';
 import { mobileDoctor } from './doctor.ts';
+import { prepareLeased } from './leased.ts';
 import type { ClientFactory, MobileOptions, MobilePlatform } from './options.ts';
 import { ambientDaemonIsLocal, DevicePool } from './pool.ts';
 import { surfaceSettings } from './surface.ts';
@@ -64,9 +65,7 @@ export function buildEngine<Platform extends MobilePlatform>(runtime: MobileRunt
       });
     },
     prepare: async (options) => {
-      // A target with no runnable unit gets no workers, and needs no daemon.
-      if (options.maxWorkers > 0 && runtime.pool.drivesLocalDevices) await runtime.ensureDaemon(options.signal);
-      return runtime.pool.prepare({
+      const info = {
         runId: options.runId,
         targetName: options.targetName,
         app: mobileApp(options.app.declared),
@@ -74,8 +73,14 @@ export function buildEngine<Platform extends MobilePlatform>(runtime: MobileRunt
         slots: options.maxWorkers,
         env: process.env,
         signal: options.signal,
-        log: (message) => options.onEvent({ type: 'notice', message }),
-      });
+        log: (message: string) => options.onEvent({ type: 'notice', message }),
+      };
+      const { provider } = runtime.pool;
+      // A provider's lease brings its own daemon.
+      if (provider !== undefined) return prepareLeased(runtime, provider, info);
+      // A target with no runnable unit gets no workers, and needs no daemon.
+      if (options.maxWorkers > 0) await runtime.ensureDaemon(options.signal);
+      return runtime.pool.prepareLocal(info);
     },
     start: (options) => startWorker(runtime, options),
   });

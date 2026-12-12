@@ -240,6 +240,20 @@ describe('a device another agent-device session holds', () => {
     }
   });
 
+  it('names a session the rollback could not close once, beside the boot refusal, with the recovery', async () => {
+    const h = harness({ device: undefined });
+    h.fake.respond('devices.list', () => [device('A')]);
+    h.fake.respond('devices.boot', refuse(claimed, ['A']));
+    h.fake.respond('sessions.close', () => { throw new AppError('COMMAND_FAILED', 'close refused'); });
+    const session = `e2e-${OWNER}-run_1-${IOS_TARGET}-0`;
+    const failure = await h.prepare().catch((cause: unknown) => cause);
+    expect(failure).toMatchObject({ code: 'ENGINE_FAILURE' });
+    const text = (failure as Error).message;
+    expect(text).toMatch(/^boot failed: ios device A is owned by session/);
+    expect(text).toContain(`\nagent-device could not close session "${session}" (close refused). Release each held device with \`npx agent-device close --session <name>\``);
+    expect(text.split(session)).toHaveLength(2);
+  });
+
   it('opens a second context on the next device another session does not hold', async () => {
     const h = harness({ device: ['A', 'B', 'C'] });
     h.fake.respond('devices.list', () => free);
