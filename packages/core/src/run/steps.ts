@@ -19,9 +19,12 @@ import type { GuestRecord } from './guest-steps.ts';
 import type { AppLogEntry, AppLogSource } from '../engine/surface.ts';
 import { APP_LOG_LIMITS } from '../engine/session-routes.ts';
 import type { AppEvent } from '../engine/surface.ts';
+import { MAX_EVENT_DETAIL_CHARS, type StepEvent } from './step-event.ts';
 import { compareScreens, type ScreenText, type StepScreen } from './step-screens.ts';
 import { insidePollRead, pollReadSignal } from '../expect/poll-scope.ts';
 import { processSecrets, registerProviderKeys } from './secrecy.ts';
+
+export { MAX_EVENT_DETAIL_CHARS, type StepEvent };
 
 /** The closed step kind set; the type is derived from it, so the two cannot drift. */
 export const STEP_KINDS = ['agent', 'locator', 'assertion', 'screen', 'app', 'session', 'resource', 'step'] as const;
@@ -30,51 +33,6 @@ export const STEP_KINDS = ['agent', 'locator', 'assertion', 'screen', 'app', 'se
 export const TEST_STEP_API = 'test.step';
 
 export type StepKind = (typeof STEP_KINDS)[number];
-
-/**
- * Child event of one public step: polls, model calls, policy decisions.
- * `tool-proposal` (report-1) belongs to the planning tier and is not emitted
- * by this milestone.
- */
-export interface StepEvent {
-  /** `navigation` is where the app went on its own (a navigation the engine did not start, a tab, a frame), in `detail`. */
-  kind: 'poll' | 'observation' | 'model' | 'policy' | 'engine' | 'schema' | 'navigation';
-  /**
-   * When the event began, not when it was recorded. A `model` event carries
-   * the moment the request went out even when the executor reports the turn
-   * after the tool calls it made, so events sorted by `startedAt` are in
-   * causal order while `events` itself is in recording order.
-   */
-  startedAt: string;
-  durationMs: number;
-  status: 'passed' | 'failed' | 'cancelled';
-  name?: string;
-  count?: number;
-  /**
-   * Prompt and completion tokens of one model call, when the provider
-   * reported both; `count` is their sum. Lets a live reporter show the split.
-   */
-  inputTokens?: number;
-  outputTokens?: number;
-  bytes?: number;
-  decision?: 'allowed' | 'denied';
-  code?: string;
-  /**
-   * Redacted human prose for what the event did — `tap button "Approve"`,
-   * `fill secret "password" into textbox "Password"`. Driver action events
-   * carry one so a live reporter can render the act without a side lookup;
-   * secret values never appear (the name stands in), and the text is bounded.
-   */
-  detail?: string;
-  /**
-   * Bounded, redacted excerpt of the reasoning a model turn produced, when
-   * the provider returns one. Lets a live reporter show why the model acted,
-   * not just that it did. Secrets never reach model input, and the attempt
-   * redactor runs over the excerpt regardless; the full text lives in the AI
-   * trace, never here.
-   */
-  reasoning?: string;
-}
 
 /** Required accounting for every agent step. */
 export interface StepMetrics {
@@ -509,8 +467,6 @@ export interface AppLogRecord {
   readonly at: string;
   readonly step?: number;
 }
-/** Characters of an event's detail the report admits. */
-export const MAX_EVENT_DETAIL_CHARS = 300;
 
 /** Characters of a step label an error message quotes before clipping it. */
 const MAX_QUOTED_LABEL_CHARS = 80;
