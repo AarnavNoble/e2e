@@ -51,6 +51,13 @@ it('enforces tree-only observation requests, projection, and unavailable-tree fa
   const view = await feed.observe({ pixels: true });
   expect(capture).toHaveBeenCalledWith(expect.anything(), { pixels: false, pixelFallback: false });
   expect(view.pixels).toBeUndefined();
+  raw = observation(node('next'));
+  await feed.settleNow('raw');
+  const previous = feed.lastSeen('root');
+  expect(previous?.node.ref.id).toBe('root');
+  expect(previous?.observation.viewport).toEqual({ width: 1280, height: 720 });
+  expect(previous?.observation).not.toHaveProperty('pixels');
+  expect(previous?.observation).not.toHaveProperty('text');
   raw = {
     kind: 'pixels', root: node('root').ref, revision: 'r2', capturedAt: '',
     viewport: { width: 2, height: 2 }, pixels,
