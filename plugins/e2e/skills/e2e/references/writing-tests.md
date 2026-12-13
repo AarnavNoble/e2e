@@ -437,6 +437,9 @@ is synchronous. `toHaveText` compares the whole normalized text,
 `toContainText(['Alpha', 'Beta'])` needs each entry in a distinct match, in
 order, extra matches allowed.
 
+In `toMatchObject`, use `expect.stringMatching(/^paid$/)` to test a string.
+A bare `/^paid$/` expects a RegExp with the same source and flags.
+
 ```ts
 await expect(screen.getByRole('dialog')).not.toBeVisible({ timeout: 10_000 });
 await expect(context).toHaveURL('/dashboard');   // relative to the base URL, or a RegExp

@@ -347,6 +347,17 @@ describe('value matchers', () => {
     failsWith(() => e2eExpect({}).toMatchObject(null as unknown as object), /takes an object/);
   });
 
+  it('toMatchObject compares a RegExp by source and flags', () => {
+    const route = { path: /cart/i, method: 'GET' };
+    e2eExpect(route).toMatchObject({ path: /cart/i });
+    e2eExpect(route).not.toMatchObject({ path: /checkout/i });
+    e2eExpect(route).not.toMatchObject({ path: /cart/ });
+    e2eExpect({ rules: [{ path: null }] }).not.toMatchObject({ rules: [{ path: /cart/i }] });
+    failsWith(() => e2eExpect({ status: 'failed' }).toMatchObject({ status: /^paid$/ }), /to match object/);
+    e2eExpect({ status: 'paid' }).not.toMatchObject({ status: /^paid$/ });
+    e2eExpect({ status: 'paid' }).toMatchObject({ status: e2eExpect.stringMatching(/^paid$/) });
+  });
+
   it('toHaveLength reads a length', () => {
     e2eExpect('abc').toHaveLength(3);
     e2eExpect([1, 2]).toHaveLength(2);
