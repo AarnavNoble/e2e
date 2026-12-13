@@ -559,12 +559,27 @@ interface ActiveGroup extends ActiveStep {
   readonly inside: Set<Promise<unknown>>;
 }
 
+/** What one recorder's calls run inside in an async context. */
+interface StepScope {
+  /** The step whose body this code was started in, running or not. */
+  readonly record?: StepRecord;
+  /** The `test.step` this code runs inside, with the ones around it. Apart from `record`: a step called in a `test.step` is still a top-level step, held and verified as one. */
+  readonly group?: ActiveGroup;
+}
+
+/**
+ * Every recorder's scope, by its `scopeKey`. One store for all of them: Node
+ * 22 copies each AsyncLocalStorage that has run into every new promise until
+ * the process exits, so a store per recorder slowed a worker down with every
+ * test it had run.
+ */
+const scopes = new AsyncLocalStorage<ReadonlyMap<symbol, StepScope>>();
+
 export class StepRecorder {
   private readonly attempt: { readonly id: string; readonly index: number };
   private readonly steps: StepRecord[] = [];
-  private readonly scope = new AsyncLocalStorage<StepRecord>();
-  /** The `test.step` this code runs inside, with the ones around it. Apart from `scope`: a step called in a `test.step` is still a top-level step, held and verified as one. */
-  private readonly groups = new AsyncLocalStorage<ActiveGroup>();
+  /** Not the recorder itself: work an attempt left behind keeps its scope, and must not keep the attempt's records with it. */
+  private readonly scopeKey = Symbol('StepRecorder');
   /** The hook steps run in from now on; undefined while the test body runs. */
   phase: StepPhase | undefined = undefined;
   /**
@@ -726,7 +741,7 @@ export class StepRecorder {
     const reading = pollReadSignal();
     const cut = this.cutAfterCallsInside(step, this.cutSignal(reading, options.signal));
     try {
-      const work = this.groups.run(step, async () => body());
+      const work = this.inside({ group: step }, async () => body());
       // A body waiting on something that is no step would never end it.
       return await (cut === undefined ? work : withAbort(work, cut.signal, () => cut.signal.reason));
     } catch (thrown) {
@@ -950,7 +965,7 @@ export class StepRecorder {
     const signal = this.cutSignal(reading);
     try {
       // Model calls made inside the body are attributed to this step.
-      const work = this.scope.run(record, () => withAiTraceStep(record.api, record.label, body));
+      const work = this.inside({ record }, () => withAiTraceStep(record.api, record.label, body));
       const result = await (signal === undefined ? work : withAbort(work, signal, () => new TestError('CANCELLED', `${record.api} cancelled`)));
       if (step.abandoned) return result;
       record.durationMs = Date.now() - startedMs;
@@ -1110,7 +1125,7 @@ export class StepRecorder {
   captureAttachment(): { readonly stepId: string | undefined; readonly attach: (artifactId: string) => void } {
     // Cleanup outside a scope may attach to the last step. Work inherited
     // from a closed scope must never attach to a newer step.
-    const target = this.scope.getStore() === undefined ? this.lastOwn() : this.current();
+    const target = this.scope()?.record === undefined ? this.lastOwn() : this.current();
     return {
       stepId: target?.id,
       attach: (artifactId: string): void => {
@@ -1311,9 +1326,19 @@ export class StepRecorder {
     return this.steps.findLast((step) => isOwnStep(step) && step.kind !== 'step');
   }
 
+  /** This recorder's scope in the running async context. */
+  private scope(): StepScope | undefined {
+    return scopes.getStore()?.get(this.scopeKey);
+  }
+
+  /** Runs `body` with `scope` laid over this recorder's own, and every other recorder's as it is here. */
+  private inside<T>(scope: StepScope, body: () => T): T {
+    return scopes.run(new Map(scopes.getStore()).set(this.scopeKey, { ...this.scope(), ...scope }), body);
+  }
+
   /** The step whose body this call runs inside, unless it ended or was abandoned. */
   private currentStep(): ActiveStep | undefined {
-    const record = this.scope.getStore();
+    const record = this.scope()?.record;
     const step = record === undefined ? undefined : this.active.get(record.id);
     return step?.abandoned === undefined ? step : undefined;
   }
@@ -1324,7 +1349,7 @@ export class StepRecorder {
 
   /** The innermost `test.step` still running that this call is inside; one that ended is no parent to work it left behind. */
   private enclosingGroup(): ActiveGroup | undefined {
-    for (let group = this.groups.getStore(); group !== undefined; group = group.group) {
+    for (let group = this.scope()?.group; group !== undefined; group = group.group) {
       if (this.active.has(group.record.id) && group.abandoned === undefined) return group;
     }
     return undefined;
