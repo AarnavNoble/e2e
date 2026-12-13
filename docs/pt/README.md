@@ -434,3 +434,9 @@ translation moves or goes with it in the same change.
 | sibling (an engine's `sibling()`), members | sibling (keep in English), membros |
 | digital twin (an API emulator) | gêmeo digital |
 | deprecated from X, removed no earlier than | obsoleto a partir do X, será removido não antes de |
+| locale (`device.setLocale`) | localidade |
+| frame (a window's next frame) | quadro |
+| system load | carga do sistema |
+| outline (macOS list control) | lista hierárquica (outline) |
+| cached run (a step replayed with its read-only tool calls) | execução em cache |
+| read-only (a tool) | somente leitura |
