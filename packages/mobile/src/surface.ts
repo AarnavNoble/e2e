@@ -1851,13 +1851,25 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         case 'swipe': {
           const rect = target.node.rect;
           if (rect === undefined) throw notActionable(`node ${target.id} has no bounds to swipe within`);
-          if (target.originUnknown) {
+          const refuseUnknownOrigin = (): never => {
             throw notActionable(
               `${label} failed: the ${ORIGIN_UNKNOWN_BOUNDS} Nothing was sent. Swipe the screen with screen.swipe({ direction }), or between screen points with screen.swipe({ from, to }) not taken from those bounds.`,
             );
-          }
+          };
+          if (target.originUnknown) refuseUnknownOrigin();
+          // The gesture runs inside the node's box cut off above the soft
+          // keyboard, as scrollTo does: agent-device cuts its swipe viewport
+          // at the keyboard's top edge on iOS, so a gesture built from the
+          // full rect ends under the keyboard and fails there. The fresh
+          // capture is the one scrollRegion reads the keyboard from, and a
+          // capture that lost the window origin is refused with this swipe's
+          // message, not scrollTo's.
+          const raw = await this.snapshotOrEmpty(operation, false, input);
+          const projected = this.project(raw);
+          if (projected.originUnknown) refuseUnknownOrigin();
+          const region = this.scrollRegion(target, raw, projected);
           const stabilization = gestureStabilization(operation);
-          const sent = await input.swipe(() => client.interactions.swipe({ ...swipeWithin(rect, action.direction, action.momentum), ...stabilization }));
+          const sent = await input.swipe(() => client.interactions.swipe({ ...swipeWithin(region, action.direction, action.momentum), ...stabilization }));
           this.noteGesture(operation);
           return sent;
         }
