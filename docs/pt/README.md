@@ -282,6 +282,8 @@ translation moves or goes with it in the same change.
 | engine spec (`defineEngine`) | especificação (da engine) |
 | handle (`EngineHandle`), factory | handle, factory (keep in English, o handle, a factory) |
 | capability (an engine's) | capability (keep in English, a capability) |
+| capability group (a handle's members that come as a set) | grupo de capabilities |
+| narrow (a type, on `context.platform`) | restringir (o tipo) |
 | retryable (an error code) | que permite nova tentativa |
 | drive (an app or device) | controlar |
 | steering (hooks, methods) | de controle (hooks de controle) |
