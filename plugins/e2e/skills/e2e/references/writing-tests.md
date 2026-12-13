@@ -453,6 +453,8 @@ await expect(loadOrder(-1)).rejects.toThrow(NotFoundError); // resolves/rejects:
 - `expect.poll(read)` re-reads a computed value until a value matcher
   passes. `expect(fn).toPass()` retries a block of assertions that must
   pass together. `expect.soft(x)` keeps a failure and lets the body run on.
+- You can reuse `expect.stringMatching` across fields and poll reads.
+  Even with `g` or `y`, each comparison starts at index 0.
 - Screenshots: `await expect(screen).toHaveScreenshot('home.png')`. The
   first run writes the file and fails: look at it, commit it, rerun.
   Files are per target and OS, so write CI's from a CI job with `-u`

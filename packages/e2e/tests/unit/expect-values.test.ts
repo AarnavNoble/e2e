@@ -448,6 +448,16 @@ describe('asymmetric matchers', () => {
     failsWith(() => e2eExpect(42).toEqual(e2eExpect.stringMatching(/42/)), /StringMatching/);
   });
 
+  it('reuses expect.stringMatching across fields with a global or sticky pattern', () => {
+    for (const pattern of [/paid/g, /paid/y]) {
+      pattern.lastIndex = 2;
+      const paid = e2eExpect.stringMatching(pattern);
+      e2eExpect({ before: 'paid', after: 'paid' }).toEqual({ before: paid, after: paid });
+      vexpect(pattern.lastIndex).toBe(2);
+    }
+    e2eExpect('unpaid').not.toEqual(e2eExpect.stringMatching(/paid/y));
+  });
+
   it('are honoured inside every structural matcher', () => {
     const payload = { id: 'usr_1', createdAt: new Date(), tags: ['a', 'b'], profile: { name: 'Ada', age: 36 } };
     e2eExpect(payload).toEqual({
