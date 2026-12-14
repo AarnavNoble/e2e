@@ -691,6 +691,39 @@ describe('Firefox client window sizing', () => {
     // Only the initial open (1280x720) and `first` (1400x850) should have resized the window; `queuedExpired` must not.
     expect(fake.calls('browser.setClientWindowState')).toHaveLength(2);
   });
+
+  it('starts Firefox window sizing during worker startup without blocking launch, and awaits it on first open', async () => {
+    const fake = fakeBrowser();
+    let releaseResize!: () => void;
+    const blockResize = new Promise<void>((resolve) => {
+      releaseResize = resolve;
+    });
+    fake.answers.set('browser.getClientWindows', () => ({
+      result: { clientWindows: [{ active: true, clientWindow: 'win-1', state: 'normal', x: 0, y: 0, width: 1366, height: 768 }] },
+    }));
+    fake.answers.set('browser.setClientWindowState', async (params) => {
+      await blockResize;
+      const req = params as { width: number; height: number };
+      return { result: { clientWindow: 'win-1', state: 'normal', x: 0, y: 0, width: req.width, height: req.height, active: true } };
+    });
+    const worker = await startedWorker(fake, { browser: 'firefox' });
+    // Worker launch completed while initial window sizing is still in flight.
+    await vi.waitFor(() => expect(fake.calls('browser.setClientWindowState')).toHaveLength(1));
+
+    let opened = false;
+    const opening = worker.openSurface(listening()).then((handle) => {
+      opened = true;
+      return handle;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(opened).toBe(false);
+
+    releaseResize();
+    const handle = await opening;
+    expect(fake.calls('browser.setClientWindowState')).toHaveLength(1);
+    await handle.dispose(cleanup);
+    await worker.dispose(cleanup);
+  });
 });
 
 describe('bidi().doctor', () => {

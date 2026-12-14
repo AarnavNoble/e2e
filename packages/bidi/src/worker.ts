@@ -188,16 +188,18 @@ export class BidiWorker implements EngineWorker<BidiExtension> {
     const run = this.windowResize.then(async () => {
       if (budget !== undefined && !budget.live()) return;
       if (this.windowSize !== undefined && this.windowSize.width >= needWidth && this.windowSize.height >= needHeight) return;
-      const connection = this.connection();
+      const browser = this.browser;
+      if (browser === undefined || !browser.running) return;
+      const { connection } = browser;
       const clientWindows = (await connection.send('browser.getClientWindows', {}).catch(() => undefined))?.clientWindows ?? [];
-      if (budget !== undefined && !budget.live()) return;
+      if (this.browser !== browser || (budget !== undefined && !budget.live())) return;
       const win = clientWindows.find((each) => each.active) ?? clientWindows[0];
       if (win === undefined) return;
       const width = Math.max(win.width, this.windowSize?.width ?? 0, needWidth);
       const height = Math.max(win.height, this.windowSize?.height ?? 0, needHeight);
       if (width > win.width || height > win.height) {
         const state = await connection.send('browser.setClientWindowState', { clientWindow: win.clientWindow, state: 'normal', width, height }).catch(() => undefined);
-        if (state === undefined) return;
+        if (state === undefined || this.browser !== browser) return;
         this.windowSize = {
           width: typeof state.width === 'number' ? state.width : width,
           height: typeof state.height === 'number' ? state.height : height,
@@ -306,6 +308,9 @@ export class BidiWorker implements EngineWorker<BidiExtension> {
   /** Subscribes to the events the worker follows and routes each to the handle it concerns. */
   private async follow(browser: LaunchedBrowser): Promise<void> {
     const { connection } = browser;
+    // Start Firefox client window growth alongside session setup without blocking the worker launch budget;
+    // the first handle's open() awaits this queued resize within its own budget via `this.windowResize`.
+    void this.ensureWindowFits(this.options.viewport).catch(() => undefined);
     await Promise.all([
       connection.send('session.subscribe', { events: EVENTS }),
       ...OPTIONAL_EVENTS.map((events) => connection.send('session.subscribe', { events: [...events] }).catch(() => undefined)),
