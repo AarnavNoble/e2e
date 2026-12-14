@@ -2,7 +2,7 @@
 '@e2e-dev/core': minor
 ---
 
-**Breaking:** Change `launch()` to return the first `Context<Engine>` directly. Closing it closes every context `create()` made, then the engine.
+**Breaking:** Change `launch()` to return the first `Context<Engine>` directly. Close each context independently, including those you open with `create()`. The last close releases the worker and removes the temporary artifacts directory.
 
 Import `Context` from `@e2e-dev/core` for launched contexts with `storage`. The test fixture uses `Context` from `e2e` (also exported as `TestContext`) and accepts an optional name and saved session in `create()`.
 

@@ -676,9 +676,13 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 - `UNSUPPORTED_CAPABILITY` on desktop, on mobile with no other free device
   or a leased pool, and on a web target on `connect.reconnectEndpoint`. An
   attempt-scoped provider leases a fresh browser for each context.
-- `launch()` runs independently even inside a test. Close the context with
-  `await using` or `await context.close()`. Use the test's `context.create()`
-  to include steps and video in the report.
+- `launch()` runs independently even inside a test. Close each context from
+  `launch()` and its `create()` calls with `await using` or `await context.close()`.
+  For parallel `create()` calls, use `Promise.allSettled` and close every context
+  that opened, even if one failed or the launch signal aborted.
+  Other contexts can still call `create()`. The last close releases the worker
+  and removes temporary artifacts. Use the test's `context.create()` to include
+  steps and video in the report.
 - Import `Context` from `e2e` for the test fixture and from `@e2e-dev/core`
   for `launch()`. Both expose `storage`. After `set()` or `clear()`,
   call `app.open()` or `screen.navigate()` to reopen the app.

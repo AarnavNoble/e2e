@@ -27,7 +27,7 @@ test runner: there is no config file, no report, and no `expect`.
 | Include a second user's steps and video in an `e2e` test report | [`context.create()`](/reference/context#create). The test closes the context automatically. |
 
 From `@e2e-dev/core` 0.27.0, `launch()` runs independently even inside an
-`e2e` test. Its steps and videos stay out of the test report. Close the
+`e2e` test. Its steps and videos stay out of the test report. Close each
 context with `await using` or `await context.close()`.
 
 ## Install
@@ -89,16 +89,17 @@ From `@e2e-dev/core` 0.27.0, `launch` returns a context. Earlier releases
 returned a host whose `newSession()` opened one.
 
 `screen` is the same API as in a test: see [screen](/reference/screen).
-`await using` disposes of the context, with its browser, at the end of the
-block. It needs Node.js 24 or Bun. On Node.js 22, call `close()` in a
-`finally`:
+Use `await using` for each context. It closes that context at the end of
+the block. The shared worker stays open until the last context closes.
+`await using` needs Node.js 24 or Bun. On Node.js 22, call `close()` in a
+`finally` block.
 
 ```ts
 const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 try {
   await context.screen.navigate('/products/A-1001');
 } finally {
-  await context.close(); // closes every context create() made too
+  await context.close();
 }
 ```
 
@@ -110,17 +111,18 @@ try {
 | App launch | Nothing opens until `context.app.open()` or `screen.navigate()`. A `screen` read or action before that fails with `APP_NOT_OPEN`. |
 | Timeouts | Actions, waits, and reads default to 30s; `screen.navigate()` and `app.open()` default to 120s. Override with `launch({ timeout })`. |
 | Cancellation | Pass an `AbortSignal` to `launch({ signal })` or `create({ signal })`. |
-| Ctrl-C | `launch` installs no signal handlers. Abort its `signal` from your own `SIGINT` handler so browsers and devices don't linger (see below). |
-| Files | Screenshots and downloads go to a temp folder that's deleted on `close()`. Pass `artifactsDir` to keep them. |
+| Ctrl-C | `launch` installs no signal handlers. Abort the signal from your own `SIGINT` handler to cancel work. Close each context with `await using` or in `finally`. |
+| Files | Screenshots and downloads go to a temp folder that's deleted when the last context closes. Pass `artifactsDir` to keep them. |
 
-In a script, wire Ctrl-C to the signal. The aborted calls throw `CANCELLED`,
-and `await using` still closes the context:
+On Ctrl-C, the interrupted call throws `CANCELLED` and `await using` closes
+the context as the script leaves the block.
 
 ```ts
 const stop = new AbortController();
 process.once('SIGINT', () => stop.abort());
 process.once('SIGTERM', () => stop.abort());
 await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await context.app.open();
 ```
 
 The [reference](/reference/core) lists every option.

@@ -45,9 +45,9 @@ node prices.ts
 `launch` prepares an engine and returns the first context: one isolated
 client of the app, with `screen`, `agent`, `storage`, and the engine's
 members flat on it (`context.cookies()` on a browser). `context.create()`
-opens another beside it, a second user. `await using` closes the
-context, its siblings, and the engine at the end of the block. On Node.js
-22, call `close()` in a `finally` instead.
+opens another beside it, a second user. Use `await using` for each context
+to close it at the end of its block. On Node.js 22, call `close()` in a
+`finally` block.
 
 TypeScript infers the engine from `launch(web())`. For a helper that uses
 browser methods, import `Context` from `@e2e-dev/core` and `WebEngine` from
@@ -131,14 +131,18 @@ and may change in any release.
 | `cache` | `'off'` | The replay cache of `agent.act` |
 | `headed` | `false` | Show the browser window |
 | `timeout` | 30000 ms per action, 120000 ms per navigation or restart | One timeout for every operation |
-| `signal` | - | Cancels the launch and every context and operation |
+| `signal` | - | Cancels opening and operations on every context. Close each open context even after aborting. |
 | `artifactsDir` | a temp directory | Where screenshots, downloads, and recordings go |
 | `cwd` | `process.cwd()` | What paths resolve from |
 | `onEvent` | - | What happened outside operations: `notice` progress, such as a browser download, the app's `console`, `pageError`, `network`, `system`, and `navigation` events, and background `error`s |
 
-Closing the context `launch` returned closes every context
-`create()` made, then the engine. Every failure is an error with a `code`:
-check it with `isE2EError(error)`.
+After you close a context, the others stay open and can call `create()`.
+For parallel `create()` calls, use `Promise.allSettled` so you can close every
+context that opened even if another failed.
+The last close releases the worker and removes the temporary directory.
+Pass `artifactsDir` to keep your files.
+
+Check errors with `isE2EError(error)` to read their `code`.
 
 ## Docs
 
