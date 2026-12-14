@@ -92,7 +92,7 @@ export function createPageLibrary(deps: PageLibraryDeps) {
     }
     return found;
   };
-  const packNode = (node: RawObservedNode): Record<string, unknown> => {
+  const packNode = (node: RawObservedNode, all: readonly RawObservedNode[]): Record<string, unknown> => {
     const states = node.states;
     let bits = (states.disabled ? 1 : 0) | (states.focused ? 2 : 0) | (states.hidden ? 4 : 0) | (states.secure ? 8 : 0) | (node.ariaHidden === true ? 16 : 0);
     if (states.checked !== null) bits |= (states.checked ? 2 : 1) << 5;
@@ -104,8 +104,12 @@ export function createPageLibrary(deps: PageLibraryDeps) {
     const packed: Record<string, unknown> = bits === 0 ? { p: node.parent } : { p: node.parent, b: bits };
     if (node.role !== null) packed['r'] = node.role;
     if (node.name !== null) packed['n'] = node.name;
-    if (node.labels !== null) packed['la'] = node.labels;
-    if (node.text !== null) packed['t'] = node.text;
+    if (node.labels !== null) packed['la'] = node.labels.length === 1 && node.name !== null && node.labels[0] === node.name ? 1 : node.labels;
+    if (node.text !== null) {
+      if (node.name !== null && node.text === node.name) packed['t'] = 2;
+      else if (node.parent >= 0 && all[node.parent]?.text === node.text) packed['t'] = 1;
+      else packed['t'] = node.text;
+    }
     if (node.value !== null) packed['v'] = node.value;
     if (node.selection !== null) packed['se'] = node.selection;
     if (node.inputPurpose !== 'none') packed['ip'] = node.inputPurpose;
@@ -145,9 +149,23 @@ export function createPageLibrary(deps: PageLibraryDeps) {
       for (const selector in matched) {
         selected[selector] = matched[selector]!.map((el) => Reflect.get(el, REF_KEY) as string).filter((id) => listed.has(id));
       }
+      let idBase: number | undefined;
+      if (read.ids.length > 0 && /^n\d+$/.test(read.ids[0]!)) {
+        const base = Number(read.ids[0]!.slice(1));
+        let sequential = true;
+        for (let index = 1; index < read.ids.length; index += 1) {
+          if (read.ids[index] !== `n${base + index}`) {
+            sequential = false;
+            break;
+          }
+        }
+        if (sequential) idBase = base;
+      }
+      const packedNodes: Record<string, unknown>[] = [];
+      for (let index = 0; index < read.nodes.length; index += 1) packedNodes.push(packNode(read.nodes[index]!, read.nodes));
       const meta = {
-        packed: read.nodes.map(packNode),
-        ids: read.ids,
+        packed: packedNodes,
+        ...(idBase === undefined ? { ids: read.ids } : { idBase }),
         truncated: read.truncated,
         href: location.href,
         title: document.title,
