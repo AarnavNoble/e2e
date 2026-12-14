@@ -6,10 +6,10 @@
 
 import path from 'node:path';
 import { addMembers } from './context.ts';
-import { asEngineError, classifyError, ConfigurationError, E2EError, InfrastructureError, isE2EError, TestError } from '../internal/errors.ts';
+import { asEngineError, classifyError, ConfigurationError, E2EError, errorMessage, InfrastructureError, isE2EError, TestError } from '../internal/errors.ts';
 import { isPlainObject, rejectUnknownOptions } from '../internal/options.ts';
 import { stepTimeout } from '../internal/time.ts';
-import { navigationLabel, printableUrl } from '../internal/urls.ts';
+import { containsSensitiveUrl, hasResidualSensitiveUrl, navigationLabel, printableUrl, redactUrlsInText } from '../internal/urls.ts';
 import type { LocatorEngine } from '../locator/engine.ts';
 import type { ResolvedTarget } from '../config/resolve.ts';
 import type { ActionOptions, App, AppScreenshotOptions, CommandConfig, RecordedVideo, RecordingOptions } from '../types.ts';
@@ -76,7 +76,31 @@ function labelBaseOf(app: ResolvedTarget['app']): string | undefined {
   return typeof linkBase === 'string' && linkBase.trim() !== '' ? linkBase : undefined;
 }
 
-/** Preserve the error category without carrying a credential-bearing driver log, stack or nested cause into the report. */
+/** Strips only the `file://...:line:col` module location on JS stack-frame lines so loader query params do not look like navigation URLs. */
+function stackWithoutModuleFrames(stack: string): string {
+  return stack
+    .split('\n')
+    .map((line) => (/^\s+at\s/.test(line) ? line.replace(/file:\/\/[^\s)]+:\d+:\d+/g, '') : line))
+    .join('\n');
+}
+
+/** True when an error message, stack text, or nested cause quotes a URL carrying credentials, query parameters, or a fragment. */
+function causeHasSensitiveUrl(cause: unknown, seen = new WeakSet<object>()): boolean {
+  if (cause === null || cause === undefined) return false;
+  if (typeof cause === 'object') {
+    if (seen.has(cause)) return false;
+    seen.add(cause);
+  }
+  if (containsSensitiveUrl(errorMessage(cause))) return true;
+  if (cause instanceof Error) {
+    if (cause.stack !== undefined && containsSensitiveUrl(stackWithoutModuleFrames(cause.stack))) return true;
+    if ('cause' in cause && cause.cause !== undefined && causeHasSensitiveUrl(cause.cause, seen)) return true;
+    if (cause instanceof AggregateError && cause.errors.some((each) => causeHasSensitiveUrl(each, seen))) return true;
+  }
+  return false;
+}
+
+/** Preserve the error category and scrubbed diagnostic without carrying a credential-bearing driver stack or nested cause into the report. */
 function failedOpen(target: Pick<ResolvedTarget, 'app'>, url: string, cause: unknown): unknown {
   const { base } = target.app;
   const resolved = URL.parse(url, base?.href);
@@ -86,19 +110,28 @@ function failedOpen(target: Pick<ResolvedTarget, 'app'>, url: string, cause: unk
   }
   const label = navigationLabel(url, labelBaseOf(target.app));
   const trimmed = url.trim();
-  if (label === trimmed) return cause;
+  const resolvedSensitive =
+    resolved !== null && (resolved.username !== '' || resolved.password !== '' || resolved.search !== '' || resolved.hash !== '');
+  if (label === trimmed && !resolvedSensitive && !causeHasSensitiveUrl(cause)) return cause;
   // Keep URL-free configuration/setup diagnostics (e.g. APP_URL_REQUIRED, TEST_SETUP_FAILED) when they never echo the raw input.
   if (
     isE2EError(cause) &&
     (cause.code === 'APP_URL_REQUIRED' || cause.code === 'TEST_SETUP_FAILED' || cause.code === 'POLICY_DENIED' || cause.code === 'INVALID_ARGUMENT') &&
     !cause.message.includes(trimmed) &&
+    !causeHasSensitiveUrl(cause) &&
     (trimmed.indexOf('?') === -1 || !cause.message.includes(trimmed.slice(trimmed.indexOf('?')))) &&
     (trimmed.indexOf('#') === -1 || !cause.message.includes(trimmed.slice(trimmed.indexOf('#'))))
   ) {
     return cause;
   }
   const { category, code, retryable } = classifyError(cause);
-  return new E2EError(category, code, label === '' ? 'navigation failed' : `navigation to ${label} failed`, { retryable });
+  const fallback = label === '' ? 'navigation failed' : `navigation to ${label} failed`;
+  // When the caller's own input or base URL carried sensitive parts, never echo driver text (prevents partial-match leaks on malformed/spaced inputs).
+  if (label !== trimmed || resolvedSensitive) return new E2EError(category, code, fallback, { retryable });
+  // For clean inputs whose driver error quoted a sensitive redirect URL, keep the scrubbed diagnostic if no residual query/fragment/userinfo remains; otherwise fail closed.
+  const scrubbed = redactUrlsInText(errorMessage(cause));
+  const safe = scrubbed.trim() === '' || hasResidualSensitiveUrl(scrubbed) ? fallback : scrubbed;
+  return new E2EError(category, code, safe, { retryable });
 }
 
 /** What the app lifecycle of a session is built from. */

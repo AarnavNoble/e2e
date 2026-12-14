@@ -18,10 +18,11 @@ import { openInteractiveStep, type InteractiveStep } from '../agent/interactive-
 import type { ScreenPresenter } from '@e2e-dev/core/lib/agent/screen-update';
 import type { ResolvedConfig, ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
 import { isAgentError } from '@e2e-dev/core/lib/agent/error';
-import { classifyError, ConfigurationError, errorMessage, InfrastructureError, serializeError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
+import { classifyError, ConfigurationError, E2EError, errorMessage, InfrastructureError, serializeError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import { openInitialApp } from '@e2e-dev/core/lib/run/app';
 import { checkAgentTools, resolveAgentTools } from '@e2e-dev/core/lib/config/agent';
 import { NEVER_ABORTS, abortError, cancelledError } from '@e2e-dev/core/lib/internal/time';
+import { hasResidualSensitiveUrl, navigationLabel, redactUrlsInText } from '@e2e-dev/core/lib/internal/urls';
 import { LocatorEngine } from '@e2e-dev/core/lib/locator/engine';
 import { allocateTargetPorts } from '../run/app-ports.ts';
 import { NO_HELD_TEST, type HeldTestAttachment } from '../run/step-attachment-wire.ts';
@@ -696,9 +697,40 @@ export class SessionHost {
       } catch (cause) {
         // With no app.url a path the engine cannot resolve (no app.linkBase on a device) is the call's mistake, APP_URL_REQUIRED: no later navigate fixes it.
         // The action reports the engine's refusal as its own failure, with what the engine threw as its cause.
+        const rawLabel = navigationLabel(path, base);
+        const shown = rawLabel || 'the app';
+        const trimmedUrl = path.trim();
+        const replaceUrlSpan = (text: string, needle: string, replacement: string): string => {
+          let out = '';
+          let cursor = 0;
+          while (cursor < text.length) {
+            const idx = text.indexOf(needle, cursor);
+            if (idx === -1) break;
+            // Consume any trailing URL-continuation characters (e.g. `;session=SECRET`, `&session=SECRET`) while leaving enclosing quotes/brackets/punctuation.
+            let end = idx + needle.length;
+            while (end < text.length && !/[\s"<>]/.test(text[end]!)) end += 1;
+            while (end > idx + needle.length && /[),.;:!?'`\]}]/.test(text[end - 1]!)) end -= 1;
+            out += text.slice(cursor, idx) + replacement;
+            cursor = end;
+          }
+          return cursor === 0 ? text : out + text.slice(cursor);
+        };
+        const scrub = (text: string, fallback: string): string => {
+          let cleaned = text;
+          if (trimmedUrl.length > 1 && rawLabel !== trimmedUrl) cleaned = replaceUrlSpan(cleaned, trimmedUrl, shown);
+          if (path.length > 1 && path !== trimmedUrl && rawLabel !== path) cleaned = replaceUrlSpan(cleaned, path, shown);
+          cleaned = redactUrlsInText(cleaned);
+          return hasResidualSensitiveUrl(cleaned) ? fallback : cleaned;
+        };
         const refusal = isAgentError(cause) && cause.cause !== undefined ? cause.cause : cause;
-        if (base === undefined && classifyError(refusal).category === 'configuration') throw refusal;
-        return `Opening ${path} failed: ${errorMessage(cause)}\nUse navigate once the app is reachable.`;
+        if (base === undefined && classifyError(refusal).category === 'configuration') {
+          const rawMessage = errorMessage(refusal);
+          const cleanMessage = scrub(rawMessage, `navigation to ${shown} failed`);
+          if (cleanMessage === rawMessage) throw refusal;
+          const { category, code, retryable } = classifyError(refusal);
+          throw new E2EError(category, code, cleanMessage, { retryable });
+        }
+        return `Opening ${shown} failed: ${scrub(errorMessage(cause), 'navigation failed')}\nUse navigate once the app is reachable.`;
       }
       live.catalog.lines.opened(path);
     } else {
@@ -709,7 +741,10 @@ export class SessionHost {
         opened = await openInitialApp(live.attempt.fixtures.app);
       } catch (cause) {
         if (base === undefined || !canNavigate) throw cause;
-        return `Opening ${base} failed: ${errorMessage(cause)}\nUse navigate once the app is reachable.`;
+        const shownBase = navigationLabel(base, base) || 'the app';
+        const scrubbedBase = redactUrlsInText(errorMessage(cause));
+        const reason = hasResidualSensitiveUrl(scrubbedBase) ? 'navigation failed' : scrubbedBase;
+        return `Opening ${shownBase} failed: ${reason}\nUse navigate once the app is reachable.`;
       } finally {
         setOpening(false);
       }
