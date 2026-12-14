@@ -55,11 +55,17 @@ export function isNodeVisible(node: SemanticNode | null): node is SemanticNode {
  * name. Only own entries count: the map arrives as a plain object, so a
  * lookup by name alone would answer `Object.prototype` members like
  * `constructor` or `toString` for an attribute the element never had.
+ *
+ * The name is tried as written, then with its ASCII letters in lower case:
+ * a platform that reads attribute names in any case reports them in lower
+ * case, so `tabIndex` finds `tabindex`, while a name it reports in mixed
+ * case answers to that spelling only.
  */
 export function attributeOf(node: SemanticNode, name: string): string | null {
   const attributes = node.attributes;
-  if (attributes === undefined || !Object.hasOwn(attributes, name)) return null;
-  return attributes[name] ?? null;
+  if (attributes === undefined) return null;
+  const key = Object.hasOwn(attributes, name) ? name : name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  return Object.hasOwn(attributes, key) ? (attributes[key] ?? null) : null;
 }
 
 /**

@@ -1255,6 +1255,12 @@ getAttribute(name: string): Promise<string | null>;
 const href = await screen.getByRole('link', 'Docs').getAttribute('href');
 ```
 
+The name matches in any letter case, as an HTML attribute name does in a
+page: `getAttribute('tabIndex')` reads `tabindex`. A name the document keeps
+in mixed case, such as an SVG `viewBox`, has to be written that way.
+Available from `e2e` 0.27.0; earlier releases returned `null` for an HTML
+attribute unless the name was in lower case.
+
 On a device, a node carries up to five attributes:
 
 - `label`: the accessibility label. On iOS, that is the device's own label, so

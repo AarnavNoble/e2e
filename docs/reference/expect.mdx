@@ -301,6 +301,9 @@ await expect(screen.getByRole('link', 'Help')).toHaveAttribute('target');
 await expect(screen.getByRole('link', 'Help')).toHaveAttribute('href', '/help');
 ```
 
+The name matches in any letter case, as
+[`getAttribute`](/reference/screen#getattribute) reads it.
+
 #### `toHaveCount`
 
 Waits for an exact match count.
