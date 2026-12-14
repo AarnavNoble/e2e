@@ -5,7 +5,7 @@
  * build compacts it with `@swc-next/transformer`.
  */
 
-import type { MaskState, RegistryObservation, SemanticMode } from '@e2e-dev/dom';
+import type { MaskState, RawObservedNode, RegistryObservation, SemanticMode } from '@e2e-dev/dom';
 import type { NodeOps } from './node-ops.ts';
 
 /** Inputs injected into the page library when `page-lib.ts` builds it in a document. */
@@ -92,6 +92,36 @@ export function createPageLibrary(deps: PageLibraryDeps) {
     }
     return found;
   };
+  const packNode = (node: RawObservedNode): Record<string, unknown> => {
+    const states = node.states;
+    let bits = (states.disabled ? 1 : 0) | (states.focused ? 2 : 0) | (states.hidden ? 4 : 0) | (states.secure ? 8 : 0) | (node.ariaHidden === true ? 16 : 0);
+    if (states.checked !== null) bits |= (states.checked ? 2 : 1) << 5;
+    if (states.selected !== null) bits |= (states.selected ? 2 : 1) << 7;
+    if (states.expanded !== null) bits |= (states.expanded ? 2 : 1) << 9;
+    if (states.pressed !== null) bits |= (states.pressed ? 2 : 1) << 11;
+    if (states.readonly !== null) bits |= (states.readonly ? 2 : 1) << 13;
+    if (states.empty !== null) bits |= (states.empty ? 2 : 1) << 15;
+    const packed: Record<string, unknown> = bits === 0 ? { p: node.parent } : { p: node.parent, b: bits };
+    if (node.role !== null) packed['r'] = node.role;
+    if (node.name !== null) packed['n'] = node.name;
+    if (node.labels !== null) packed['la'] = node.labels;
+    if (node.text !== null) packed['t'] = node.text;
+    if (node.value !== null) packed['v'] = node.value;
+    if (node.selection !== null) packed['se'] = node.selection;
+    if (node.inputPurpose !== 'none') packed['ip'] = node.inputPurpose;
+    if (node.level !== null) packed['lv'] = node.level;
+    if (node.testId !== null) packed['ti'] = node.testId;
+    if (node.rect !== null) packed['rc'] = [node.rect.x, node.rect.y, node.rect.width, node.rect.height];
+    if (node.origin !== null) packed['or'] = [node.origin.x, node.origin.y];
+    if (node.frame !== undefined) packed['f'] = node.frame;
+    if (node.frameSelector !== undefined) packed['fs'] = node.frameSelector;
+    if (node.frameInset !== undefined) packed['fi'] = [node.frameInset.x, node.frameInset.y, node.frameInset.width, node.frameInset.height];
+    for (const _ in node.attributes) {
+      packed['a'] = node.attributes;
+      break;
+    }
+    return packed;
+  };
   const REF_KEY = Symbol.for('e2e.observation.ref');
   return {
     read(options: { testIdAttribute: string; secureFieldSelector: string; mode: Extract<SemanticMode, { kind: 'tree' | 'all' }> }, selectors: readonly string[], base64: boolean) {
@@ -116,7 +146,7 @@ export function createPageLibrary(deps: PageLibraryDeps) {
         selected[selector] = matched[selector]!.map((el) => Reflect.get(el, REF_KEY) as string).filter((id) => listed.has(id));
       }
       const meta = {
-        nodes: read.nodes,
+        packed: read.nodes.map(packNode),
         ids: read.ids,
         truncated: read.truncated,
         href: location.href,

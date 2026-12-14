@@ -223,6 +223,73 @@ export async function focusedFrame(connection: BidiConnection, context: string):
   return result.type === 'window' && typeof value?.context === 'string' ? value.context : null;
 }
 
+/** Compact wire encoding of one `RawObservedNode` sent from the page (`packNode` in `in-page/library.ts`). */
+interface PackedObservedNode {
+  readonly p: number;
+  readonly b?: number;
+  readonly r?: string;
+  readonly n?: string;
+  readonly la?: string[];
+  readonly t?: string;
+  readonly v?: string;
+  readonly se?: string;
+  readonly ip?: RawObservedNode['inputPurpose'];
+  readonly lv?: number;
+  readonly ti?: string;
+  readonly a?: Record<string, string>;
+  readonly rc?: readonly [number, number, number, number];
+  readonly or?: readonly [number, number];
+  readonly f?: number;
+  readonly fs?: string;
+  readonly fi?: readonly [number, number, number, number];
+}
+
+function tristate(bits: number, shift: number): boolean | null {
+  const encoded = (bits >> shift) & 3;
+  return encoded === 0 ? null : encoded === 2;
+}
+
+function unpackNode(packed: PackedObservedNode): RawObservedNode {
+  const bits = packed.b ?? 0;
+  const node: RawObservedNode = {
+    parent: packed.p,
+    role: packed.r ?? null,
+    name: packed.n ?? null,
+    labels: packed.la ?? null,
+    text: packed.t ?? null,
+    value: packed.v ?? null,
+    selection: packed.se ?? null,
+    inputPurpose: packed.ip ?? 'none',
+    states: {
+      checked: tristate(bits, 5),
+      disabled: (bits & 1) !== 0,
+      selected: tristate(bits, 7),
+      expanded: tristate(bits, 9),
+      pressed: tristate(bits, 11),
+      focused: (bits & 2) !== 0,
+      hidden: (bits & 4) !== 0,
+      secure: (bits & 8) !== 0,
+      readonly: tristate(bits, 13),
+      empty: tristate(bits, 15),
+    },
+    level: packed.lv ?? null,
+    attributes: packed.a ?? {},
+    testId: packed.ti ?? null,
+    rect: packed.rc === undefined ? null : { x: packed.rc[0], y: packed.rc[1], width: packed.rc[2], height: packed.rc[3] },
+    origin: packed.or === undefined ? null : { x: packed.or[0], y: packed.or[1] },
+  };
+  if (packed.f !== undefined) node.frame = packed.f;
+  if (packed.fs !== undefined) node.frameSelector = packed.fs;
+  if (packed.fi !== undefined) node.frameInset = { x: packed.fi[0], y: packed.fi[1], width: packed.fi[2], height: packed.fi[3] };
+  if ((bits & 16) !== 0) node.ariaHidden = true;
+  return node;
+}
+
+/** Decodes the `nodes` list of a `read` payload, unpacking compact wire nodes when present. */
+export function decodeReadNodes(meta: { readonly nodes?: RawObservedNode[]; readonly packed?: PackedObservedNode[] }): RawObservedNode[] {
+  return meta.packed !== undefined ? meta.packed.map(unpackNode) : (meta.nodes ?? []);
+}
+
 /** Reads one document of a browsing context. */
 export async function pageRead(connection: BidiConnection, context: string, options: ReadOptions, selectors: readonly string[], base64: boolean): Promise<ReadAnswer> {
   const result = await callFunction(connection, context, 'read', [options, selectors, base64]);
@@ -230,12 +297,24 @@ export async function pageRead(connection: BidiConnection, context: string, opti
   const first = items[0];
   if (first?.type !== 'string' || typeof first.value !== 'string') throw new PageCallError('the page answered the read with no data');
   // The reader's own answer; the ids and nodes alignment is checked by the caller.
-  const meta = decodeJsonTransfer<Omit<ReadAnswer, 'frames'>>(first.value);
+  const meta = decodeJsonTransfer<Omit<ReadAnswer, 'frames' | 'nodes'> & { readonly nodes?: RawObservedNode[]; readonly packed?: PackedObservedNode[] }>(first.value);
+  const nodes = decodeReadNodes(meta);
   const frames = items.slice(1).map((item) => {
     const value = item.value as { context?: unknown } | undefined;
     return item.type === 'window' && typeof value?.context === 'string' ? value.context : null;
   });
-  return { ...meta, frames };
+  return {
+    nodes,
+    ids: meta.ids,
+    truncated: meta.truncated,
+    href: meta.href,
+    title: meta.title,
+    baseURI: meta.baseURI,
+    viewport: meta.viewport,
+    selected: meta.selected,
+    invalid: meta.invalid,
+    frames,
+  };
 }
 
 /**

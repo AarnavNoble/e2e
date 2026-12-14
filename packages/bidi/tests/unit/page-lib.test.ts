@@ -1,7 +1,8 @@
 import vm from 'node:vm';
 import { sleep } from '@e2e-dev/core/engine';
 import { describe, expect, it } from 'vitest';
-import { CLOSED_SHADOW_ROOTS_KEY, READER_INIT_SCRIPTS, SECURE_FIELD_SELECTOR } from '@e2e-dev/dom';
+import { CLOSED_SHADOW_ROOTS_KEY, encodeJsonTransfer, READER_INIT_SCRIPTS, REGISTRY_KEY, SECURE_FIELD_SELECTOR, type RawObservedNode } from '@e2e-dev/dom';
+import { createPageLibrary } from '../../src/in-page/library.ts';
 import { focusedFrame, installPreloadScripts, LIBRARY_CALL, pageCall, pageRead, type ReadOptions } from '../../src/page-lib.ts';
 import { Budget } from '../../src/budget.ts';
 import { BidiConnection, type BidiTransport } from '../../src/protocol/connection.ts';
@@ -320,5 +321,93 @@ describe('shadow root selector queries', () => {
     const call = vm.runInContext(`(${LIBRARY_CALL})`, page) as (name: string, json: string) => Promise<unknown>;
     await call('read', JSON.stringify([{ testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'all', maxNodes: 10, idSeed: 1 } }, ['span'], false])).catch(() => undefined);
     expect(queried).toEqual(['*', 'span']);
+  });
+});
+
+describe('compact read payload', () => {
+  it('round-trips every observed node field and tristate through createPageLibrary().read() and pageRead', async () => {
+    const rawNodes: RawObservedNode[] = [
+      {
+        parent: -1,
+        role: 'document',
+        name: 'Home',
+        labels: null,
+        text: null,
+        value: null,
+        selection: null,
+        inputPurpose: 'none',
+        states: { checked: null, disabled: false, selected: null, expanded: null, pressed: null, focused: false, hidden: false, secure: false, readonly: null, empty: null },
+        level: null,
+        attributes: {},
+        testId: null,
+        rect: { x: 0, y: 0, width: 1280, height: 720 },
+        origin: null,
+      },
+      {
+        parent: 0,
+        role: 'textbox',
+        name: 'Password',
+        labels: ['Password', 'Secret'],
+        text: '',
+        value: '',
+        selection: 'sel',
+        inputPurpose: 'password',
+        states: { checked: true, disabled: true, selected: false, expanded: true, pressed: false, focused: true, hidden: true, secure: true, readonly: true, empty: false },
+        level: 2,
+        attributes: { type: 'password' },
+        testId: 'pw',
+        rect: { x: 10, y: 20, width: 200, height: 30 },
+        origin: { x: 12, y: 22 },
+        frame: 0,
+        frameSelector: 'iframe#auth',
+        frameInset: { x: 1, y: 1, width: 198, height: 28 },
+        ariaHidden: true,
+      },
+    ];
+    const options: ReadOptions = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'all', maxNodes: 100, idSeed: 1 } };
+    const page = vm.createContext({
+      Symbol,
+      Reflect,
+      document: { documentElement: {}, title: 'Home', baseURI: 'http://app/' },
+      location: { href: 'http://app/' },
+      innerWidth: 1280,
+      innerHeight: 720,
+    });
+    const build = vm.runInContext(`(${createPageLibrary.toString()})`, page) as typeof createPageLibrary;
+    const lib = build({
+      readSemantics: () => ({ nodes: rawNodes, ids: ['n1', 'n2'], truncated: false, frames: [{} as Window] }),
+      encodeJsonTransfer: (value, base64) => encodeJsonTransfer(value as object, base64) as never,
+      nodeOp: (() => null) as never,
+      activeUnder: () => null,
+      placeMasks: () => ({ count: 0, boxes: '', placed: true }),
+      removeMasks: () => ({ count: 0, boxes: '', placed: true }),
+      nextFrame: () => Promise.resolve(),
+      closedShadowRootsKey: CLOSED_SHADOW_ROOTS_KEY,
+      registryKey: REGISTRY_KEY,
+    });
+    const wire = lib.read(options, [], false);
+    const encoded = wire[0] as string;
+    expect(JSON.parse(encoded)).toHaveProperty('packed');
+    expect(JSON.parse(encoded)).not.toHaveProperty('nodes');
+
+    let receive: (message: string) => void = () => undefined;
+    const transport: BidiTransport = {
+      send: (message) => {
+        const { id, params } = JSON.parse(message) as { id: number; params: { arguments?: unknown[] } };
+        const result =
+          params.arguments === undefined
+            ? { type: 'object', handle: 'lib' }
+            : { type: 'array', value: [{ type: 'string', value: encoded }, { type: 'window', value: { context: 'child-1' } }] };
+        queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result: { type: 'success', realm: 'r', result } })));
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: () => undefined,
+      close: () => undefined,
+    };
+    const answer = await pageRead(new BidiConnection(transport), 'top', options, [], false);
+    expect(answer.frames).toEqual(['child-1']);
+    expect(answer.nodes).toEqual(rawNodes);
   });
 });
