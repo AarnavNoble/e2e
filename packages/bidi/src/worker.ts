@@ -258,9 +258,11 @@ export class BidiWorker implements EngineWorker<BidiExtension> {
   /** Subscribes to the events the worker follows and routes each to the handle it concerns. */
   private async follow(browser: LaunchedBrowser): Promise<void> {
     const { connection } = browser;
-    await connection.send('session.subscribe', { events: EVENTS });
-    for (const events of OPTIONAL_EVENTS) await connection.send('session.subscribe', { events: [...events] }).catch(() => undefined);
-    await installPreloadScripts(connection);
+    await Promise.all([
+      connection.send('session.subscribe', { events: EVENTS }),
+      ...OPTIONAL_EVENTS.map((events) => connection.send('session.subscribe', { events: [...events] }).catch(() => undefined)),
+      installPreloadScripts(connection),
+    ]);
     this.stopListening.push(
       connection.on('browsingContext.contextCreated', (info) => {
         if (info.parent !== null && info.parent !== undefined) {

@@ -68,6 +68,8 @@ interface Walk {
   readonly mode: 'tree' | 'all';
   /** Whether a frame is entered: in an observation, frames on the site; in a locate, only when the expression has a frame. */
   readonly enterFrames: boolean;
+  /** In a locate, the `frame` selectors named by the expression: iframes matching none of them are skipped. */
+  readonly frameSelectors?: readonly string[];
   readonly selectors: readonly string[];
   readonly deadline: number;
 }
@@ -106,6 +108,7 @@ async function capture(walk: Walk, browsingContext: string, framePath: readonly 
   let nodeCount = nodes.length;
   let truncated = answer.truncated;
   const children = new Map<number, FrameChild>();
+  const candidates: { readonly index: number; readonly child: string; readonly selector: string; readonly inset: NonNullable<(typeof nodes)[number]['frameInset']>; readonly ariaHidden: boolean }[] = [];
   for (let index = 0; index < nodes.length; index += 1) {
     const raw = nodes[index]!;
     if (raw.frameSelector === undefined || raw.frame === undefined || raw.frameInset === undefined) continue;
@@ -113,12 +116,24 @@ async function capture(walk: Walk, browsingContext: string, framePath: readonly 
     if (child === null || child === undefined) continue;
     walk.tab.linkFrame(child, browsingContext, raw.frameSelector);
     if (!walk.enterFrames) continue;
-    if (walk.mode === 'tree') {
-      // Only a frame that is gone leaves the tree incomplete; a dead connection or another protocol failure fails the read.
-      const url = await frameUrl(walk.tab, child).catch((cause: unknown) => {
-        if (cause instanceof BidiError && cause.error === 'no such frame') return undefined;
-        throw cause;
-      });
+    if (walk.frameSelectors !== undefined && !walk.frameSelectors.some((selector) => selected.get(selector)?.has(ids[index]!) === true)) continue;
+    candidates.push({ index, child, selector: raw.frameSelector, inset: raw.frameInset, ariaHidden: raw.ariaHidden === true });
+  }
+  const urls =
+    walk.mode === 'tree' && candidates.length > 0
+      ? await Promise.all(
+          candidates.map((candidate) =>
+            frameUrl(walk.tab, candidate.child).catch((cause: unknown) => {
+              if (cause instanceof BidiError && cause.error === 'no such frame') return undefined;
+              throw cause;
+            }),
+          ),
+        )
+      : undefined;
+  for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
+    const { index, child, selector, inset, ariaHidden: frameAriaHidden } = candidates[candidateIndex]!;
+    if (urls !== undefined) {
+      const url = urls[candidateIndex];
       if (url === undefined) {
         // As below: a frame that closed under the read leaves the tree incomplete.
         truncated = true;
@@ -132,7 +147,7 @@ async function capture(walk: Walk, browsingContext: string, framePath: readonly 
     }
     let read: Captured;
     try {
-      read = await capture(walk, child, [...framePath, raw.frameSelector], budget - nodeCount);
+      read = await capture(walk, child, [...framePath, selector], budget - nodeCount);
     } catch (cause) {
       // Only a frame that navigated or closed under the read leaves the tree incomplete, not wrong; a lost connection or any other failure fails the read at any depth.
       if (cause instanceof BidiClosedError || !frameGone(cause)) throw cause;
@@ -141,19 +156,19 @@ async function capture(walk: Walk, browsingContext: string, framePath: readonly 
     }
     // The frame can navigate between the URL check and the read, and a read answers for the document it found: an off-site one stays a boundary.
     if (walk.mode === 'tree' && !isOnSiteFrame(read.answer.href, walk.context.site)) continue;
-    children.set(index, { tree: read.tree, inset: raw.frameInset });
+    children.set(index, { tree: read.tree, inset });
     frameContexts.set(ids[index]!, child);
     for (const [id, document] of read.documentOf) documentOf.set(id, document);
     for (const [id, document] of read.frameContexts) frameContexts.set(id, document);
     nodeCount += read.nodeCount;
     truncated ||= read.truncated;
     // A frame under aria-hidden is out of the accessibility tree with everything in it.
-    for (const id of raw.ariaHidden === true ? read.documentOf.keys() : read.ariaHidden) ariaHidden.add(id);
+    for (const id of frameAriaHidden ? read.documentOf.keys() : read.ariaHidden) ariaHidden.add(id);
     for (const [id, found] of read.labels) labels.set(id, found);
-    for (const [selector, matched] of read.selected) {
-      const into = selected.get(selector) ?? new Set();
+    for (const [matchedSelector, matched] of read.selected) {
+      const into = selected.get(matchedSelector) ?? new Set();
       for (const id of matched) into.add(id);
-      selected.set(selector, into);
+      selected.set(matchedSelector, into);
     }
   }
   return { tree: assembleTree(nodes, ids, framePath, children), nodeCount, truncated, answer, selected, ariaHidden, labels, documentOf, frameContexts };
@@ -231,34 +246,35 @@ function hasFrame(expression: LocatorExpression): boolean {
  * Every selector the expression names, a `frame` part's own and those of the
  * parts inside it: a locate queries them all in one read of each document.
  */
-function selectorsOf(expression: LocatorExpression, into: Set<string>): Set<string> {
+function selectorsOf(expression: LocatorExpression, into: Set<string>, frameInto?: Set<string>): Set<string> {
   switch (expression.kind) {
     case 'custom': {
       const node = bidiNode(expression);
       if (node.kind === 'frame') {
         into.add(node.selector);
-        selectorsOf(node.source, into);
+        frameInto?.add(node.selector);
+        selectorsOf(node.source, into, frameInto);
         break;
       }
       // The scope resolves before the selector is asked for.
-      if (node.scope !== undefined) selectorsOf(node.scope, into);
+      if (node.scope !== undefined) selectorsOf(node.scope, into, frameInto);
       into.add(node.selector);
       break;
     }
     case 'query':
-      if (expression.scope !== undefined) selectorsOf(expression.scope, into);
+      if (expression.scope !== undefined) selectorsOf(expression.scope, into, frameInto);
       break;
     case 'filter':
-      selectorsOf(expression.source, into);
-      if (expression.has !== undefined) selectorsOf(expression.has, into);
-      if (expression.hasNot !== undefined) selectorsOf(expression.hasNot, into);
+      selectorsOf(expression.source, into, frameInto);
+      if (expression.has !== undefined) selectorsOf(expression.has, into, frameInto);
+      if (expression.hasNot !== undefined) selectorsOf(expression.hasNot, into, frameInto);
       break;
     case 'index':
-      selectorsOf(expression.source, into);
+      selectorsOf(expression.source, into, frameInto);
       break;
     case 'union':
-      selectorsOf(expression.left, into);
-      selectorsOf(expression.right, into);
+      selectorsOf(expression.left, into, frameInto);
+      selectorsOf(expression.right, into, frameInto);
       break;
   }
   return into;
@@ -302,8 +318,9 @@ const FRAME_MARK = '\u0000frame:';
 export async function locateInTab(tab: Tab, context: ReadContext, expression: LocatorExpression, deadline: number): Promise<{ readonly nodes: readonly SemanticNode[]; readonly screen: EngineSnapshot }> {
   const framed = hasFrame(expression);
   if (framed) framesAlong(expression);
-  const selectors = [...selectorsOf(expression, new Set())];
-  const read = await capture({ tab, context, mode: 'all', enterFrames: framed, selectors, deadline }, tab.context, [], MAX_LOCATE_NODES);
+  const frameSelectors = framed ? new Set<string>() : undefined;
+  const selectors = [...selectorsOf(expression, new Set(), frameSelectors)];
+  const read = await capture({ tab, context, mode: 'all', enterFrames: framed, ...(frameSelectors === undefined ? {} : { frameSelectors: [...frameSelectors] }), selectors, deadline }, tab.context, [], MAX_LOCATE_NODES);
   const order = new Map<string, number>();
   const byId = new Map<string, SemanticNode>();
   const index = (node: SemanticNode): void => {
