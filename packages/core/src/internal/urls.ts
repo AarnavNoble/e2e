@@ -249,21 +249,28 @@ export function printableUrl(url: string): string {
 // Keep the URL itself unchanged so origin serialization remains WHATWG-based.
 const withoutRootDot = (hostname: string): string => hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
 
-/** Keep relative paths as written unless the URL parser found credentials in the authority. */
+/**
+ * Shared redaction rule for HTTP(S) URLs and custom-scheme deep links:
+ * strips credentials, query strings, and fragments; keeps relative paths as
+ * written unless joined to a bare custom-scheme base or carrying userinfo.
+ */
 export function navigationLabel(input: unknown, base?: string): string {
   if (typeof input !== 'string') return '';
+  const trimmed = input.trim();
   // A device without an HTTP base may join the first segment onto a bare scheme as userinfo.
-  if (base === undefined && /^\/[^/?#]*:[^/?#]*@/.test(input)) return '';
-  const parsed = URL.parse(input, base ?? 'https://example.invalid/');
+  if (base === undefined && /^\/[^/?#]*:[^/?#]*@/.test(trimmed)) return '';
+  const bareSchemeBase = base !== undefined && base.endsWith('://');
+  const joined = bareSchemeBase && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(trimmed) ? `${base}${trimmed.replace(/^\/+/, '')}` : trimmed;
+  const parsed = URL.parse(joined, base !== undefined && !bareSchemeBase ? base : 'https://example.invalid/');
   if (parsed === null) return '';
-  if (parsed.username !== '' || parsed.password !== '') {
+  if (parsed.username !== '' || parsed.password !== '' || bareSchemeBase) {
     parsed.username = '';
     parsed.password = '';
     parsed.search = '';
     parsed.hash = '';
     return parsed.href;
   }
-  return input.split(/[?#]/, 1)[0] ?? '';
+  return joined.split(/[?#]/, 1)[0] ?? '';
 }
 
 /** True for loopback hosts where plain HTTP is allowed. */

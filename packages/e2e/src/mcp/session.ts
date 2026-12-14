@@ -17,9 +17,9 @@ import { loadAiSdkIfInstalled } from '@e2e-dev/core/lib/agent/ai-sdk';
 import { openInteractiveStep, type InteractiveStep } from '../agent/interactive-step.ts';
 import type { ScreenPresenter } from '@e2e-dev/core/lib/agent/screen-update';
 import type { ResolvedConfig, ResolvedTarget } from '@e2e-dev/core/lib/config/resolve';
-import { launchesPinnedApp } from '@e2e-dev/core/lib/config/targets';
 import { isAgentError } from '@e2e-dev/core/lib/agent/error';
 import { classifyError, ConfigurationError, errorMessage, InfrastructureError, serializeError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
+import { openInitialApp } from '@e2e-dev/core/lib/run/app';
 import { checkAgentTools, resolveAgentTools } from '@e2e-dev/core/lib/config/agent';
 import { NEVER_ABORTS, abortError, cancelledError } from '@e2e-dev/core/lib/internal/time';
 import { LocatorEngine } from '@e2e-dev/core/lib/locator/engine';
@@ -73,6 +73,8 @@ interface LiveSession {
   readonly recorder: SessionRecorder | undefined;
   /** What the engine logged while the session opened its pinned app, such as that it attached to a copy already running. */
   readonly opened: readonly string[];
+  /** Whether the session opened a pinned app via app.open() on startup. */
+  openedApp: boolean;
   /** Cancels the attempt wherever it is. */
   readonly abort: AbortController;
   /** The session's hold on its config's services, released after the attempt closes. */
@@ -508,12 +510,15 @@ export class SessionHost {
         ...(test === undefined ? {} : { test, agent: test.pair.agent }),
       });
       attemptToClose = attempt;
-      // An engine without navigate owns the initial open even with app.url configured.
-      // A supplied test opens the app itself.
-      if (test === undefined && launchesPinnedApp(target, attempt.session)) {
+      // When opening a path on a target without app.url (e.g. a mobile deep link), launch any pinned app first.
+      let openedApp = false;
+      if (test === undefined && target.app.base === undefined && options.path !== undefined) {
+        if (!attempt.session.verbs.has('navigate')) {
+          throw new ConfigurationError('INVALID_ARGUMENT', `open_session: path opens a page by navigating, and target "${target.name}"'s engine has no navigate`);
+        }
         openingApp = true;
         try {
-          await attempt.fixtures.app.open();
+          openedApp = await openInitialApp(attempt.fixtures.app);
         } finally {
           openingApp = false;
         }
@@ -572,6 +577,7 @@ export class SessionHost {
         catalog,
         recorder,
         opened,
+        openedApp,
         abort,
         services,
         idleTimer: undefined,
@@ -580,8 +586,11 @@ export class SessionHost {
       };
       // The code frame reads the test file as it is on disk, so the text passes the session's ledger like a tool result.
       const outcome = test === undefined || ran === undefined ? undefined : attempt.agentRuntime.redact(describeTestOutcome(test, ran, config.projectRoot));
-      // The screen a test stopped on is the one to show; only a fresh session opens the app URL.
-      const text = this.openingText(live, config, await this.firstScreen(live, outcome === undefined, options.path), outcome);
+      // The screen a test stopped on is the one to show; only a fresh session opens the app.
+      const screenLine = await this.firstScreen(live, outcome === undefined, options.path, (active) => {
+        openingApp = active;
+      });
+      const text = this.openingText(live, config, screenLine, outcome);
       // A first screen that came back despite the cancel must not become a live session nobody asked for.
       if (abort.signal.aborted) throw new InfrastructureError('CANCELLED', `opening session ${id} was cancelled`);
       opening.removeEventListener('abort', cancel);
@@ -663,7 +672,12 @@ export class SessionHost {
    * page is most of an opening's size, and an agent that navigates or runs
    * code first never reads it.
    */
-  private async firstScreen(live: LiveSession, open: boolean, path: string | undefined): Promise<string> {
+  private async firstScreen(
+    live: LiveSession,
+    open: boolean,
+    path: string | undefined,
+    setOpening: (opening: boolean) => void,
+  ): Promise<string> {
     if (!open) {
       try {
         return firstScreenLine(live.screen, await live.step.run(() => live.catalog.context.observe()));
@@ -672,27 +686,38 @@ export class SessionHost {
       }
     }
     const base = live.target.app.base?.href;
-    if (path !== undefined && !live.step.context.target.verbs.has('navigate')) {
-      throw new ConfigurationError('INVALID_ARGUMENT', `open_session: path opens a page by navigating, and target "${live.target.name}"'s engine has no navigate`);
-    }
-    const url = path ?? base;
-    if (url !== undefined && live.step.context.target.verbs.has('navigate')) {
+    if (path !== undefined) {
+      if (!live.step.context.target.verbs.has('navigate')) {
+        throw new ConfigurationError('INVALID_ARGUMENT', `open_session: path opens a page by navigating, and target "${live.target.name}"'s engine has no navigate`);
+      }
       try {
         // The engine's navigate resolves a path against app.url, or a device's app.linkBase.
-        await live.step.run((context) => context.actions.navigate(url));
+        await live.step.run((context) => context.actions.navigate(path));
       } catch (cause) {
         // With no app.url a path the engine cannot resolve (no app.linkBase on a device) is the call's mistake, APP_URL_REQUIRED: no later navigate fixes it.
         // The action reports the engine's refusal as its own failure, with what the engine threw as its cause.
         const refusal = isAgentError(cause) && cause.cause !== undefined ? cause.cause : cause;
         if (base === undefined && classifyError(refusal).category === 'configuration') throw refusal;
-        return `Opening ${url} failed: ${errorMessage(cause)}\nUse navigate once the app is reachable.`;
+        return `Opening ${path} failed: ${errorMessage(cause)}\nUse navigate once the app is reachable.`;
       }
-      // The base URL takes a line too: a test's browser opens on a blank page, not at the app.
-      live.catalog.lines.opened(url);
-    } else if (launchesPinnedApp(live.target, live.attempt.session)) {
-      live.catalog.lines.opened();
+      live.catalog.lines.opened(path);
     } else {
-      return `No screen to show: target "${live.target.name}" has no app.url and its engine launches no pinned app, so nothing is open yet.`;
+      let opened: boolean;
+      setOpening(true);
+      const canNavigate = live.step.context.target.verbs.has('navigate');
+      try {
+        opened = await openInitialApp(live.attempt.fixtures.app);
+      } catch (cause) {
+        if (base === undefined || !canNavigate) throw cause;
+        return `Opening ${base} failed: ${errorMessage(cause)}\nUse navigate once the app is reachable.`;
+      } finally {
+        setOpening(false);
+      }
+      if (!opened) {
+        return `No screen to show: target "${live.target.name}" has no app.url and its engine launches no pinned app, so nothing is open yet.`;
+      }
+      live.openedApp = true;
+      live.catalog.lines.opened(canNavigate ? base : undefined);
     }
     const observation = await live.step.run(() => live.catalog.context.observe());
     return firstScreenLine(live.screen, observation);
@@ -705,7 +730,7 @@ export class SessionHost {
       ...(outcome === undefined ? [] : [outcome, '']),
       `Session ${live.id} open on target "${live.target.name}" (platform ${live.target.platform}, engine ${engine.name} ${engine.version}), ${live.headed ? 'headed' : 'headless'}; ${live.origin}`,
     ];
-    lines.push(...appLines(live.target, live.attempt.session, outcome !== undefined, Object.keys(live.attempt.fixtures.services), live.opened));
+    lines.push(...appLines(live.target, live.attempt.session, outcome !== undefined, Object.keys(live.attempt.fixtures.services), live.opened, live.openedApp));
     lines.push(...sessionSecretLines(config));
     lines.push(
       `Pass session "${live.id}" to tools, call, and close_session.`,

@@ -730,7 +730,11 @@ describe('app steering hooks', () => {
   });
 
   it('keeps URL credentials out of navigation steps, unreachable errors and their causes', async () => {
-    const engine = engineOf({ navigate: async ({ url }) => { throw new Error(`ECONNREFUSED ${url}`, { cause: new Error(url) }); } });
+    const engine = engineOf({
+      navigate: async ({ url }) => {
+        throw new EngineError('APP_UNREACHABLE', 'ECONNREFUSED', { retryable: false, cause: new Error(url) });
+      },
+    });
     const { fixtures, steps } = await runtime(engine, {}, { url: 'https://example.test' });
     const link = 'https://user:pw@example.test/verify?token=private#test';
     const error = await fixtures.screen.navigate(link).catch((cause: unknown) => cause);

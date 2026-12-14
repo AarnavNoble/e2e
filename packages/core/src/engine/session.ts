@@ -472,7 +472,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     },
     open: guard('opening the app', onHandle, (h) => h.openApp, { bound: true }),
     close: guard('closing the app', onHandle, (h) => h.closeApp),
-    navigate: (url, operation) => navigateRaw(operation, { url }),
+    navigate: (url, operation, extra) => navigateRaw(operation, extra === undefined ? { url } : { url, options: extra }),
     back: guard('back navigation', onHandle, (h) => h.back),
     resize: (size, operation) => resizeRaw(operation, size),
     async switchTab(index, operation) {

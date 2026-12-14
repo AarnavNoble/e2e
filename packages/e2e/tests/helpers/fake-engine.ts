@@ -36,7 +36,7 @@ import type {
   ViewportPoint,
 } from '@e2e-dev/core/lib/engine/index';
 import type { Locator, Screen } from '@e2e-dev/core/lib/types';
-import { ConfigurationError, customLocator, defineEngine, engineFailure, expectable, LOCATOR_ACTION_KINDS, resolveNavigationUrl, scopeScreen } from './engine-runtime.ts';
+import { ConfigurationError, customLocator, defineEngine, engineFailure, expectable, LOCATOR_ACTION_KINDS, resolveNavigationUrl, scopeScreen, TestError } from './engine-runtime.ts';
 import { createFakeScreens, type FakeScreens } from './fake-screens.ts';
 import { createScene, type Scene, type ScriptedNode, type Stage } from './scripted-scene.ts';
 
@@ -472,7 +472,10 @@ export function createFakeEngine(behavior: FakeEngineBehavior = {}): FakeEngineH
               const base = starts.at(-1)?.app.base;
               await this.navigate!({ url: base?.href ?? '' }, call);
             },
-            async navigate({ url }: { readonly url: string }, call: EngineCall) {
+            async navigate({ url, options }: { readonly url: string; readonly options?: unknown }, call: EngineCall) {
+              if (options !== undefined && Object.keys(options as Record<string, unknown>).length > 0) {
+                throw new TestError('INVALID_ARGUMENT', `screen.navigate() has unknown option "${Object.keys(options as Record<string, unknown>)[0]}"`);
+              }
               const resolved = resolveNavigationUrl(url, starts.at(-1)?.app.base).url;
               record(`navigate(${resolved})`, handle, call);
               // With every screen closed, opening the app opens one, which is the first from then on.

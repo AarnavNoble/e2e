@@ -1388,12 +1388,13 @@ async closeApp(call) {
 ```ts
 export interface EngineNavigateOptions {
   readonly url: string;
+  readonly options?: unknown;
 }
 ```
 
 | Hook | Description |
 | --- | --- |
-| `navigate` | Opens `url` as the test or the agent wrote it: a path, an absolute URL, or a link into the app under test. The engine resolves it and enforces its own scheme policy: a browser engine with [`resolveNavigationUrl`](#resolvenavigationurl), a device engine against its link base. Throw `APP_URL_REQUIRED` for a path with nothing to resolve against and `POLICY_DENIED` for a refused scheme. Leave it out on a surface without addressable locations. |
+| `navigate` | Opens `url` as the test or the agent wrote it: a path, an absolute URL, or a link into the app under test. Core strips `timeout` from `screen.navigate(url, options)` and forwards any remaining engine-specific keys in `options`; validate them there (reject unknown options when the engine takes none). The engine resolves `url` and enforces its own scheme policy: a browser engine with [`resolveNavigationUrl`](#resolvenavigationurl), a device engine against its link base. Throw `APP_URL_REQUIRED` for a path with nothing to resolve against, `POLICY_DENIED` for a refused scheme, and `EngineError('APP_UNREACHABLE', reason, { retryable: false })` when nothing answers at the target so core attaches its recovery hint. Leave it out on a surface without addressable locations. |
 | `back` | Navigates back once in the surface's history. |
 | `resize` | Sets the viewport to `size` in CSS pixels, for this screen and every one opened after it. |
 | `openApp` | Launches the app or brings it to the foreground. With `{ restart: true }`, relaunch it with the same storage. A browser replaces its tabs and opens the configured URL. Available from `e2e` 0.27.0. |
@@ -1484,6 +1485,7 @@ each code to the error a test sees.
 | `CANCELLED` | infrastructure `CANCELLED` | no |
 | `UNSUPPORTED_CAPABILITY` | configuration `UNSUPPORTED_CAPABILITY` | no |
 | `INVALID_STATE` | `APP_NOT_OPEN` | no |
+| `APP_UNREACHABLE` | infrastructure `APP_UNREACHABLE` (core attaches the `app.url` / `app.command` hint) | no |
 | `ENGINE_FAILURE`, any non-`EngineError` | infrastructure `ENGINE_FAILURE` | no |
 
 #### `EngineError`
@@ -1509,6 +1511,7 @@ export type EngineErrorCode =
   | 'CANCELLED'
   | 'UNSUPPORTED_CAPABILITY'
   | 'INVALID_STATE'
+  | 'APP_UNREACHABLE'
   | 'ENGINE_FAILURE';
 ```
 

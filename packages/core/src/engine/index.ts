@@ -593,6 +593,8 @@ export type EngineEvent =
 
 export interface EngineNavigateOptions {
   readonly url: string;
+  /** Engine-specific options passed to `screen.navigate(url, options)` after core strips `timeout`. */
+  readonly options?: unknown;
 }
 
 /** What `perform` honors. */
