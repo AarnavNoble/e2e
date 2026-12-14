@@ -119,17 +119,7 @@ async function capture(walk: Walk, browsingContext: string, framePath: readonly 
     if (walk.frameSelectors !== undefined && !walk.frameSelectors.some((selector) => selected.get(selector)?.has(ids[index]!) === true)) continue;
     candidates.push({ index, child, selector: raw.frameSelector, inset: raw.frameInset, ariaHidden: raw.ariaHidden === true });
   }
-  const urls =
-    walk.mode === 'tree' && candidates.length > 0
-      ? await Promise.all(
-          candidates.map((candidate) =>
-            frameUrl(walk.tab, candidate.child).catch((cause: unknown) => {
-              if (cause instanceof BidiError && cause.error === 'no such frame') return undefined;
-              throw cause;
-            }),
-          ),
-        )
-      : undefined;
+  const urls = walk.mode === 'tree' && candidates.length > 0 ? await frameUrls(walk.tab, browsingContext, candidates.map((candidate) => candidate.child)) : undefined;
   for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
     const { index, child, selector, inset, ariaHidden: frameAriaHidden } = candidates[candidateIndex]!;
     if (urls !== undefined) {
@@ -175,9 +165,35 @@ async function capture(walk: Walk, browsingContext: string, framePath: readonly 
 }
 
 /** The URL a frame's browsing context shows, as the browser reports it. */
-async function frameUrl(tab: Tab, context: string): Promise<string> {
-  const { contexts } = await tab.connection.send('browsingContext.getTree', { root: context, maxDepth: 0 });
-  return contexts[0]?.url ?? '';
+async function frameUrl(tab: Tab, context: string): Promise<string | undefined> {
+  try {
+    const { contexts } = await tab.connection.send('browsingContext.getTree', { root: context, maxDepth: 0 });
+    return contexts[0]?.url ?? '';
+  } catch (cause) {
+    if (cause instanceof BidiError && cause.error === 'no such frame') return undefined;
+    throw cause;
+  }
+}
+
+/**
+ * The URLs of sibling child frames under `parentContext`. Queries `parentContext`
+ * once with `maxDepth: 1` when there are multiple candidates, avoiding one
+ * `browsingContext.getTree` RPC per iframe.
+ */
+async function frameUrls(tab: Tab, parentContext: string, children: readonly string[]): Promise<(string | undefined)[]> {
+  if (children.length === 1) return [await frameUrl(tab, children[0]!)];
+  let tree: readonly { readonly context: string; readonly url: string; readonly children?: readonly { readonly context: string; readonly url: string }[] | null }[];
+  try {
+    ({ contexts: tree } = await tab.connection.send('browsingContext.getTree', { root: parentContext, maxDepth: 1 }));
+  } catch (cause) {
+    if (cause instanceof BidiError && cause.error === 'no such frame') return children.map(() => undefined);
+    throw cause;
+  }
+  const direct = tree[0]?.children;
+  if (!Array.isArray(direct)) return await Promise.all(children.map((child) => frameUrl(tab, child)));
+  const byContext = new Map<string, string>();
+  for (const child of direct) byContext.set(child.context, child.url);
+  return children.map((child) => byContext.get(child));
 }
 
 /**

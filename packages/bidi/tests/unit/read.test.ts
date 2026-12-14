@@ -72,6 +72,72 @@ describe('observeTab', () => {
     expect(snapshot.truncated).toBe(true);
     expect(snapshot.root.children?.[0]?.role).toBe('iframe');
   });
+
+  it('fetches multiple sibling frame URLs with one maxDepth:1 getTree call', async () => {
+    const getTrees: unknown[] = [];
+    let receive: (message: string) => void = () => undefined;
+    const docs: Record<string, FakeDocument> = {
+      top: {
+        nodes: [
+          node({ parent: -1, role: 'document' }),
+          node({ parent: 0, role: 'iframe', frameSelector: '#a', frame: 0, frameInset: { x: 0, y: 0, width: 300, height: 150 } }),
+          node({ parent: 0, role: 'iframe', frameSelector: '#b', frame: 1, frameInset: { x: 0, y: 160, width: 300, height: 150 } }),
+        ],
+        ids: ['1', '2', '3'],
+        frames: ['frame-a', 'frame-b'],
+      },
+      'frame-a': { nodes: [node({ parent: -1, role: 'document' }), node({ parent: 0, role: 'button', name: 'A' })], ids: ['4', '5'], href: 'http://localhost/a' },
+      'frame-b': { nodes: [node({ parent: -1, role: 'document' }), node({ parent: 0, role: 'button', name: 'B' })], ids: ['6', '7'], href: 'http://localhost/b' },
+    };
+    const transport: BidiTransport = {
+      send: (message) => {
+        const { id, method, params } = JSON.parse(message) as { id: number; method: string; params: { target?: { context: string }; root?: string; maxDepth?: number } };
+        if (method === 'browsingContext.getTree') {
+          getTrees.push(params);
+          const result = {
+            contexts: [
+              {
+                context: 'top',
+                url: 'http://localhost/',
+                children: [
+                  { context: 'frame-a', url: 'http://localhost/a', children: null },
+                  { context: 'frame-b', url: 'https://offsite.example/b', children: null },
+                ],
+              },
+            ],
+          };
+          queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result })));
+          return;
+        }
+        const doc = docs[params.target!.context]!;
+        const meta = {
+          nodes: doc.nodes,
+          ids: doc.ids,
+          truncated: false,
+          href: doc.href ?? 'http://localhost/',
+          title: '',
+          baseURI: doc.href ?? 'http://localhost/',
+          viewport: { width: 800, height: 600 },
+          selected: {},
+          invalid: {},
+        };
+        const windows = (doc.frames ?? []).map((context) => ({ type: 'window', value: { context } }));
+        queueMicrotask(() =>
+          receive(JSON.stringify({ type: 'success', id, result: { type: 'success', realm: 'r', result: { type: 'array', value: [{ type: 'string', value: JSON.stringify(meta) }, ...windows] } } })),
+        );
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: () => undefined,
+      close: () => undefined,
+    };
+    const snapshot = await observeTab(new Tab(new BidiConnection(transport), 'top'), readContext(), Date.now() + 5_000);
+    expect(getTrees).toEqual([{ root: 'top', maxDepth: 1 }]);
+    // frame-a was entered, frame-b was skipped as off-site.
+    expect(snapshot.root.children?.[0]?.children?.[0]?.children?.[0]?.name).toBe('A');
+    expect(snapshot.root.children?.[1]?.children).toBeUndefined();
+  });
 });
 
 /** One document a fake page answers a read of: its nodes, their ids, and what each selector matched. */
