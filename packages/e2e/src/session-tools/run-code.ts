@@ -216,7 +216,7 @@ async function runCode(options: RunCodeOptions, args: RunCodeArgs, signal: Abort
   clearTimeout(deadline);
   end();
   const notes = unawaited === 0 ? [] : [`Note: ${String(unawaited)} call(s) on the app were not awaited when the code ended. Lines without await start together and do not run in order; await each one.`];
-  const softFailure = soft.close();
+  const softFailure = soft.close(redact);
   // What the code threw first; then a failure it never waited on, which reached nothing in it.
   const failure = thrown ?? lost ?? stray[0] ?? (softFailure === undefined ? undefined : { cause: softFailure });
   const ended: Ended = { value: failure === undefined ? plain(value) : undefined, error: failure === undefined ? undefined : describe(failure.cause, Object.keys(own)), logs, notes };
@@ -449,7 +449,10 @@ function render(result: Ended, outcomes: readonly Outcome[], screen: string, red
   } else {
     lines.push(result.value === undefined ? 'Ran; the code returned nothing.' : `Returned: ${show(result.value)}`);
   }
-  if (result.logs.length > 0) lines.push('console:', ...result.logs.map((log) => indent(log)));
+  // Indented text no longer holds a value that spans lines as written, so the text is redacted before it is indented:
+  // the console as a whole, since a value logged a line at a time spans several logs.
+  const quoted = (text: string): string => indent(redact(text));
+  if (result.logs.length > 0) lines.push('console:', quoted(result.logs.join('\n')));
   lines.push(...result.notes);
   const spoke = result.value !== undefined || result.logs.length > 0;
   const listed = spoke ? outcomes.filter((outcome) => 'error' in outcome || !outcome.read) : outcomes;
@@ -466,10 +469,11 @@ function render(result: Ended, outcomes: readonly Outcome[], screen: string, red
       previous = index;
       const number = `${String(index + 1)}.`;
       if ('error' in outcome) {
-        lines.push(`${number} failed: ${outcome.source}`, indent(`${outcome.error.code}: ${outcome.error.message}`));
+        lines.push(`${number} failed: ${outcome.source}`, quoted(`${outcome.error.code}: ${outcome.error.message}`));
       } else {
         const value = redacted(outcome.value, redact);
-        lines.push(`${number} ${outcome.source}${value === undefined ? '' : ` -> ${shortened(show(value))}`}`);
+        // Redacted again as written before it is cut: an object `redacted` leaves whole, such as a URL, writes its own JSON.
+        lines.push(`${number} ${outcome.source}${value === undefined ? '' : ` -> ${shortened(redact(show(value)))}`}`);
       }
     }
   }

@@ -862,13 +862,15 @@ command: {
 - `log` receives the process's stdout and stderr, appended, resolved from the
   project root. It must stay inside the project root.
 - With a `log`, startup timeouts and command exits quote the lines appended
-  since the command started. A log of up to 40 lines inside 8 KiB is quoted
-  whole. Otherwise the quote keeps up to 20 lines from each end, with
-  `[startup output omitted]` between them, and for a log past 8 KiB those
-  lines come from its first and last 4 KiB.
+  since the command started. Blank lines are left out, and sizes count the
+  quoted text. Up to 40 lines inside 8 KiB are quoted whole. Otherwise the
+  quote keeps up to 20 lines from each end, with `[startup output omitted]`
+  between them, and past 8 KiB each end also keeps within 4 KiB. A log past
+  2 MiB is read only at its first and last 1 MiB.
   An empty or unreadable log produces `no output in <log>`.
   A shared log can include lines from other processes.
-  The quote replaces `command.env` and `inheritEnv` values of at least 4 characters with `<secret:NAME>` markers.
+  The quote replaces `command.env` and `inheritEnv` values of at least 4 characters, and the configured secrets resolved by then, with `<secret:NAME>` markers, including a value that spans lines.
+  Terminal colors and other control sequences are stripped first. A log holding one that can't be stripped, such as an OSC sequence with more than 1 KiB of payload, is reported as `[startup output withheld: it holds a terminal sequence that could not be stripped]`, since what such a sequence hides could reveal a value.
   A command that fails to spawn reports the spawn error instead.
 - `reuseExisting`: when the readiness URL already answers before the command
   starts, the runner uses that process. It starts nothing and stops nothing.

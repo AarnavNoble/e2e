@@ -238,8 +238,10 @@ bunx e2e run --no-cache
 ### Limits and gaps
 
 A recording is marked `truncated` if a step took more than 50 actions, typed
-a string longer than 4,096 characters (or a registered secret directly), or
-interacted with a control that had no usable description.
+a string longer than 4,096 characters (or a registered secret directly),
+interacted with a control that had no usable description, or acted inside a
+container whose name holds, in the 80 characters replay compares, a secret the
+run learned after it read the screen.
 
 Some actions can't be replayed safely and are marked as a `gap`. Recording stops
 at the first gap. e2e stores nothing after it, and replay hands the step to the

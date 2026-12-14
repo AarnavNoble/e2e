@@ -110,10 +110,13 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
     const key = valueKeys[index] ?? '';
     return secretLength(value.trim()) >= MIN_SECRET_LENGTH && key.trimStart() !== key ? [key, key.trimStart()] : [key];
   });
+  const continuesStrings = entries.some(([, value]) => value.includes('\n'));
   const redactCut = (text: string): string => {
     // Only what follows the last marker can end in a value cut short.
     const tail = text.includes(MARKER_OPEN) ? (text.split(known).at(-1) ?? '') : text;
-    const tailKey = readingKey(tail);
+    // A value util.inspect continued across lines reads as the line feeds the breaks stand for, a break the text stops inside too.
+    const read = continuesStrings ? continuationsJoined(tail) : { text: tail, at: (index: number) => index };
+    const tailKey = readingKey(read.text);
     let cut = 0;
     let marker = '';
     leadingForms.forEach((forms, index) => {
@@ -127,7 +130,7 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
     });
     if (cut === 0) return redact(text);
     // An occurrence the whole-value pass would rewrite across the fragment's start joins the fragment.
-    let start = tailKey.at(tailKey.key.length - cut);
+    let start = read.at(tailKey.at(tailKey.key.length - cut));
     pattern.lastIndex = 0;
     for (let match = pattern.exec(tail); match !== null && match.index < start; match = pattern.exec(tail)) {
       if (match.index + match[0].length > start) {
@@ -155,7 +158,7 @@ function compile(values: readonly (readonly [string, string])[], wholeOnly: Read
     maxFormLength: Math.max(...patterns.map(({ maxLength }) => maxLength)),
     maxMarkerLength: Math.max(...markers.map((marker) => marker.length)),
     spansLines: entries.some(([, value]) => value.includes('\n') || /\s/.test(value.trim())),
-    continuesStrings: entries.some(([, value]) => value.includes('\n')),
+    continuesStrings,
     namesSpanLines: entries.some(([name]) => name.includes('\n')),
   };
 }
@@ -241,6 +244,36 @@ function inspectLineBreak(inJson: boolean): Pattern {
 }
 
 /**
+ * `text` with each continued-string break util.inspect writes, or the start
+ * of one it ends inside, read as the line feed it stands for, and where an
+ * index of that text falls in `text`.
+ */
+function continuationsJoined(text: string): { readonly text: string; readonly at: (index: number) => number } {
+  const pieces: string[] = [];
+  // Pairs of where a stretch after a break starts, in the joined text and in `text`.
+  const breaks: number[] = [];
+  let from = 0;
+  let length = 0;
+  for (const match of text.matchAll(CONTINUATION)) {
+    pieces.push(text.slice(from, match.index), '\n');
+    length += match.index - from + 1;
+    from = match.index + match[0].length;
+    breaks.push(length, from);
+  }
+  if (breaks.length === 0) return { text, at: (index) => index };
+  pieces.push(text.slice(from));
+  return {
+    text: pieces.join(''),
+    at: (index) => {
+      for (let pair = breaks.length - 2; pair >= 0; pair -= 2) {
+        if (breaks[pair]! <= index) return breaks[pair + 1]! + index - breaks[pair]!;
+      }
+      return index;
+    },
+  };
+}
+
+/**
  * A line feed as `util.inspect` writes it in a long string inside a value
  * (`console.log` of an object that holds a PEM key): the string is cut after
  * each one and continued on the next line, `'first\n' +` then `'second'`
@@ -250,6 +283,13 @@ function inspectLineBreak(inJson: boolean): Pattern {
  * a stream the same way.
  */
 const INSPECT_LINE_BREAK: Pattern = alternation([inspectLineBreak(false), inspectLineBreak(true)]);
+
+/**
+ * A continued-string break (`INSPECT_LINE_BREAK`), or the start of one a
+ * text stops inside: the escaped line feed, or its backslash alone, and what
+ * of the quote, ` +`, the line break, and the indentation follows.
+ */
+const CONTINUATION = new RegExp(`${INSPECT_LINE_BREAK.source}|${String.raw`\\(?:n(?:['"` + '`' + String.raw`](?: \+?(?:\n *)?)?)?)?$`}`, 'g');
 
 /** The end of a string `util.inspect` continues on the next line: its escaped line feed, the closing quote, ` +`, and the line break, as written or inside a JSON string. */
 const CONTINUED_STRING = /(?:\\n['"`] \+\n|\\\\n(?:'|\\"|`) \+\\n)$/;
@@ -841,6 +881,43 @@ export class SecretLedger {
     return this.compile().maxFormLength;
   }
 
+  /** Whether an occurrence of a value can run across a line break; when none can, no value is split by cutting text at one. */
+  get spansLines(): boolean {
+    return this.compile().spansLines;
+  }
+
+  /**
+   * Where text read from partway into a stream stops being in reach of an
+   * occurrence that began before it: `budget` characters in, read forward
+   * the way `holdFrom` reads back. With a value that holds a line feed, the
+   * indentation of a string `util.inspect` continued costs at most
+   * `INSPECT_INDENT_HELD` as `maxFormLength` counts it, so a deeper run moves
+   * the point on, and spaces the text opens with cost nothing, since how
+   * deep their run began is unseen. Past the end of `text`, what budget is
+   * left still counts.
+   */
+  reachFrom(text: string, budget: number): number {
+    if (!this.compile().continuesStrings) return budget;
+    let index = 0;
+    let left = budget;
+    while (index < text.length && left > 0) {
+      if (text[index] !== ' ') {
+        index += 1;
+        left -= 1;
+        continue;
+      }
+      let end = index + 1;
+      while (end < text.length && text[end] === ' ') end += 1;
+      // A run that starts within an opener's length of the read's start may follow an opener the read cut off.
+      const continues = index < CONTINUED_STRING_LENGTH || CONTINUED_STRING.test(text.slice(Math.max(0, index - CONTINUED_STRING_LENGTH), index));
+      const cost = index === 0 ? 0 : continues ? Math.min(end - index, INSPECT_INDENT_HELD) : end - index;
+      if (cost > left) return index + left;
+      index = end;
+      left -= cost;
+    }
+    return index + left;
+  }
+
   /**
    * Where `text` must be held back while more may follow: the index from
    * which a later piece could complete an occurrence or a marker, chosen so
@@ -963,5 +1040,16 @@ export class StreamRedactor {
     const text = this.held + this.decoder.end();
     this.held = '';
     return this.ledger.redact(text);
+  }
+
+  /**
+   * `flush` for a stream cut short where it stops, when what would have
+   * followed is never read: what is held passes through `redactCut`, so a
+   * value the stop fell inside is masked by the part of it the text shows.
+   */
+  flushCut(): string {
+    const text = this.held + this.decoder.end();
+    this.held = '';
+    return this.ledger.redactCut(text);
   }
 }
