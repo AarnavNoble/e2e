@@ -49,3 +49,7 @@ To override targets with `--target` or `E2E_BIDI_BROWSER` (`chromium`, `firefox`
 | `/tabs` | `context.screens()`, `newScreen()`, `waitForScreen()`, popup lifecycle, background-tab actions, `window.opener` & `localStorage` sync |
 | `/dialogs` | `onDialog` (`accept`, `dismiss`, custom), `alert`, `confirm`, `prompt`, chained & delayed dialogs, `beforeunload` |
 | `/visual` | `setViewport` breakpoints, viewport/full-page/clipped/locator screenshots, password masking (main document & iframe), console error & 500 fetch triggers |
+| `/app-patterns` | Sticky header occlusion, async skeletons, mid-action stale-node re-renders, optimistic & rejected detached checkboxes, animated drawer, ARIA combobox, dropdown menus, SVG targets, transforms, wrapped links |
+| `/forms` | Special HTML5 inputs (`number`, `date`, `time`, `datetime-local`, `color`, `range`), multiline textarea, rich `contenteditable`, Unicode/emoji, `display:none` & wrapped `.sr-only` checkboxes, optgroups, async select, disabled fieldset, validation, label/button/Shadow DOM file uploads |
+| `/components` | Closed & Nested Shadow DOM, `delegatesFocus`, Shadow `contenteditable`, `srcdoc`/dynamic/shadow-hosted/shadow-containing iframes, below-the-fold cross-origin iframe |
+| `/spa-and-session` | SPA `pushState`/`replaceState`/`hashchange` back & forward, immediate `scrollTo`, iframe/popup/onload dialogs, auth failure & logout, `app.restart`/`app.clearState`, cookie attributes, Open & Closed Shadow DOM password masking |
