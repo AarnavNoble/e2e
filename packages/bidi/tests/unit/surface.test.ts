@@ -21,6 +21,30 @@ afterEach(() => {
 /** A top-level context the browser reports created or destroyed. */
 const topLevel = (context: string, userContext: string, url = 'about:blank') => ({ context, parent: null, url, userContext, children: null, clientWindow: 'w', originalOpener: null });
 
+/** Chromium's DevTools telling the mapper an execution context of `frame` was created in `session`. */
+const createdIn = (fake: ReturnType<typeof fakeBrowser>, session: string, id: number, frame: string): void =>
+  fake.emit('goog:cdp.Runtime.executionContextCreated', { event: 'Runtime.executionContextCreated', session, params: { context: { id, origin: 'http://app', name: '', uniqueId: `${session}.${String(id)}`, auxData: { isDefault: true, type: 'default', frameId: frame } } } });
+
+/** A console call with one string argument in execution context `id` of `session`, as the mapper forwards it from Chromium's DevTools. */
+const logIn = (fake: ReturnType<typeof fakeBrowser>, session: string, id: number, type: string, text: string): void =>
+  fake.emit('goog:cdp.Runtime.consoleAPICalled', { event: 'Runtime.consoleAPICalled', session, params: { type, args: [{ type: 'string', value: text }], executionContextId: id, timestamp: 0 } });
+
+/** A worker of `type` attached under `parent` with the DevTools session `session`, started by `frame` when it is a dedicated worker. */
+const attachedIn = (fake: ReturnType<typeof fakeBrowser>, parent: string, session: string, type: string, frame?: string): void =>
+  fake.emit('goog:cdp.Target.attachedToTarget', {
+    event: 'Target.attachedToTarget',
+    session: parent,
+    params: { sessionId: session, waitingForDebugger: false, targetInfo: { targetId: `${session}-target`, type, title: '', url: 'http://app/worker.js', attached: true, canAccessOpener: false, ...(frame === undefined ? {} : { parentFrameId: frame }) } },
+  });
+
+/** An error nothing caught in execution context `id` of `session`, with `stack` as its description. */
+const throwIn = (fake: ReturnType<typeof fakeBrowser>, session: string, id: number, stack: string): void =>
+  fake.emit('goog:cdp.Runtime.exceptionThrown', {
+    event: 'Runtime.exceptionThrown',
+    session,
+    params: { timestamp: 0, exceptionDetails: { exceptionId: 1, text: 'Uncaught', lineNumber: 0, columnNumber: 0, executionContextId: id, exception: { type: 'object', subtype: 'error', className: 'Error', description: stack } } },
+  });
+
 describe('BidiSurface handles', () => {
   it('changes nothing once its handle closed under a new tab, a restart, or a clear', async () => {
     const fake = fakeBrowser();
@@ -304,17 +328,107 @@ describe('BidiSurface handles', () => {
     expect(heardFirst.events).toEqual([]);
 
     // Console lines and page errors go to the handle whose tab logged them.
-    fake.emit('log.entryAdded', { type: 'console', level: 'warn', text: 'careful', source: { realm: 'r', context: 'tab2' }, timestamp: 0, method: 'warn', args: [] });
-    fake.emit('log.entryAdded', { type: 'javascript', level: 'error', text: 'TypeError: x is undefined', source: { realm: 'r', context: 'popup' }, timestamp: 0 });
+    createdIn(fake, 'session-tab2', 1, 'tab2');
+    createdIn(fake, 'session-popup', 1, 'popup');
+    createdIn(fake, 'session-tab4', 1, 'tab4');
+    logIn(fake, 'session-tab2', 1, 'warning', 'careful');
+    throwIn(fake, 'session-popup', 1, 'TypeError: x is undefined\n    at http://app/help:1:1');
     expect(heardFirst.events).toEqual([{ type: 'console', level: 'warning', text: 'careful' }]);
-    expect(heardSecond.events).toContainEqual({ type: 'pageError', text: 'TypeError: x is undefined' });
+    expect(heardSecond.events).toContainEqual({ type: 'pageError', text: 'TypeError: x is undefined at http://app/help:1:1' });
 
     // Closing one leaves the other running.
     await first.dispose(cleanup);
     expect(fake.calls('browser.removeUserContext').map((each) => each.params['userContext'])).toEqual(['uc1']);
     expect(second.openTabs().map((tab) => tab.context)).toEqual(['tab4', 'popup']);
-    fake.emit('log.entryAdded', { type: 'console', level: 'info', text: 'still here', source: { realm: 'r', context: 'tab4' }, timestamp: 0, method: 'log', args: [] });
+    logIn(fake, 'session-tab4', 1, 'log', 'still here');
     expect(heardSecond.events).toContainEqual({ type: 'console', level: 'info', text: 'still here' });
+  });
+
+  it('reports what a frame in another process and a worker logged to the handle whose tab holds them, on Chromium', async () => {
+    const fake = fakeBrowser();
+    const worker = await startedWorker(fake);
+    const heard: Heard = { events: [], errors: [] };
+    await withTab(worker, listening(heard));
+    fake.emit('browsingContext.contextCreated', { ...topLevel('frame', 'uc1'), parent: 'tab2' });
+    createdIn(fake, 'session-tab2', 1, 'tab2');
+    createdIn(fake, 'session-frame', 1, 'frame');
+    attachedIn(fake, 'session-tab2', 'session-worker', 'worker', 'tab2');
+    // A service worker is attached under the page it serves, and again under a session of no page.
+    attachedIn(fake, 'session-tab2', 'session-service', 'service_worker');
+    attachedIn(fake, 'session-elsewhere', 'session-service-again', 'service_worker');
+    logIn(fake, 'session-frame', 1, 'error', 'from the frame');
+    logIn(fake, 'session-worker', 1, 'log', 'from the worker');
+    throwIn(fake, 'session-worker', 1, 'Error: worker boom\n    at blob:1:1');
+    logIn(fake, 'session-service', 1, 'log', 'from the service worker');
+    // web() reports no uncaught error of a service worker.
+    throwIn(fake, 'session-service', 1, 'Error: service boom\n    at sw:1:1');
+    logIn(fake, 'session-service-again', 1, 'log', 'from the same service worker');
+    // A context the worker never saw created belongs to no frame.
+    logIn(fake, 'session-tab2', 7, 'log', 'from nowhere');
+    expect(heard.events).toEqual([
+      { type: 'console', level: 'error', text: 'from the frame' },
+      { type: 'console', level: 'info', text: 'from the worker' },
+      { type: 'pageError', text: 'Error: worker boom at blob:1:1' },
+      { type: 'console', level: 'info', text: 'from the service worker' },
+    ]);
+    const subscribed = fake.calls('session.subscribe').flatMap((each) => each.params['events']);
+    expect(subscribed).not.toContain('log.entryAdded');
+    expect(subscribed).not.toContain('log');
+  });
+
+  it('stops reporting for a context, a session, or a frame once it is gone, on Chromium', async () => {
+    const fake = fakeBrowser();
+    const worker = await startedWorker(fake);
+    const heard: Heard = { events: [], errors: [] };
+    await withTab(worker, listening(heard));
+    fake.emit('browsingContext.contextCreated', { ...topLevel('frame', 'uc1'), parent: 'tab2' });
+    createdIn(fake, 'session-tab2', 1, 'tab2');
+    createdIn(fake, 'session-tab2', 2, 'tab2');
+    createdIn(fake, 'session-tab2', 3, 'frame');
+    attachedIn(fake, 'session-tab2', 'session-worker', 'worker', 'tab2');
+    fake.emit('goog:cdp.Runtime.executionContextDestroyed', { event: 'Runtime.executionContextDestroyed', session: 'session-tab2', params: { executionContextId: 2, executionContextUniqueId: 'u2' } });
+    fake.emit('goog:cdp.Target.detachedFromTarget', { event: 'Target.detachedFromTarget', session: 'session-tab2', params: { sessionId: 'session-worker' } });
+    fake.emit('browsingContext.contextDestroyed', { ...topLevel('frame', 'uc1'), parent: 'tab2' });
+    logIn(fake, 'session-tab2', 1, 'log', 'still here');
+    logIn(fake, 'session-tab2', 2, 'log', 'from a destroyed context');
+    logIn(fake, 'session-tab2', 3, 'log', 'from a removed frame');
+    logIn(fake, 'session-worker', 1, 'log', 'from a finished worker');
+    // A reload clears every context of the tab's session.
+    fake.emit('goog:cdp.Runtime.executionContextsCleared', { event: 'Runtime.executionContextsCleared', session: 'session-tab2' });
+    logIn(fake, 'session-tab2', 1, 'log', 'from before the reload');
+    expect(heard.events).toEqual([{ type: 'console', level: 'info', text: 'still here' }]);
+  });
+
+  it('stops reporting for the frames and workers of a closed tab, which go with it unannounced, on Chromium', async () => {
+    const fake = fakeBrowser();
+    const worker = await startedWorker(fake);
+    const heard: Heard = { events: [], errors: [] };
+    await withTab(worker, listening(heard));
+    fake.emit('browsingContext.contextCreated', { ...topLevel('frame', 'uc1'), parent: 'tab2' });
+    fake.emit('browsingContext.contextCreated', { ...topLevel('nested', 'uc1'), parent: 'frame' });
+    createdIn(fake, 'session-tab2', 1, 'tab2');
+    createdIn(fake, 'session-tab2', 2, 'frame');
+    createdIn(fake, 'session-nested', 1, 'nested');
+    attachedIn(fake, 'session-nested', 'session-worker', 'worker', 'nested');
+    fake.emit('browsingContext.contextDestroyed', topLevel('tab2', 'uc1'));
+    logIn(fake, 'session-tab2', 2, 'log', 'from a frame of the closed tab');
+    logIn(fake, 'session-nested', 1, 'log', 'from a frame in another process');
+    logIn(fake, 'session-worker', 1, 'log', 'from a worker of that frame');
+    expect(heard.events).toEqual([]);
+  });
+
+  it('reports what a page logged from log.entryAdded on Firefox', async () => {
+    const fake = fakeBrowser('firefox');
+    const worker = await startedWorker(fake, { browser: 'firefox' });
+    const heard: Heard = { events: [], errors: [] };
+    await withTab(worker, listening(heard));
+    fake.emit('log.entryAdded', { type: 'console', level: 'warn', text: 'careful', source: { realm: 'r', context: 'tab2' }, timestamp: 0, method: 'warn', args: [] });
+    fake.emit('log.entryAdded', { type: 'javascript', level: 'error', text: 'TypeError: x is undefined', source: { realm: 'r', context: 'tab2' }, timestamp: 0 });
+    expect(heard.events).toEqual([
+      { type: 'console', level: 'warning', text: 'careful' },
+      { type: 'pageError', text: 'TypeError: x is undefined' },
+    ]);
+    expect(fake.calls('session.subscribe').flatMap((each) => each.params['events'])).toContain('log.entryAdded');
   });
 
   it('reports a failed request and an error status to the handle whose tab sent it', async () => {

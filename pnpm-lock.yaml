@@ -561,6 +561,9 @@ importers:
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2
+      devtools-protocol:
+        specifier: 0.0.1768055
+        version: 0.0.1768055
       e2e:
         specifier: workspace:*
         version: link:../e2e
