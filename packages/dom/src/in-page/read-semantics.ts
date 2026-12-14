@@ -491,9 +491,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     readonly fromContent: boolean;
   }
 
-  /** Computed style of any element, SVG included, or undefined in a document with no view. */
-  const styleOf = (el: Element): CSSStyleDeclaration | undefined =>
-    el.ownerDocument.defaultView?.getComputedStyle(el);
+  /** Computed style of any element, SVG included, or undefined in a document with no view, memoized for the duration of this read. */
+  const styleOf = memoized((el: Element): CSSStyleDeclaration | undefined =>
+    el.ownerDocument.defaultView?.getComputedStyle(el));
+
+  /** Bounding client rect of any element, memoized for the duration of this read. */
+  const rectOf = memoized((el: Element): DOMRect => el.getBoundingClientRect());
 
   /** `display` values on which `content-visibility: hidden` skips nothing (checked against `checkVisibility()` in Chromium). */
   const BOXES_THAT_SKIP_NOTHING = new Set(['contents', 'inline', 'inline list-item', 'table', 'inline-table', 'table-row', 'table-row-group', 'table-header-group', 'table-footer-group', 'ruby', 'ruby-text']);
@@ -1310,7 +1313,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
     if (style.display === 'none' || style.visibility !== 'visible') return true;
     if (isInClosedDetails(el)) return true;
-    const rect = el.getBoundingClientRect();
+    const rect = rectOf(el);
     return !(rect.width > 0 && rect.height > 0);
   };
 
@@ -1563,7 +1566,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const explicit = (el.getAttribute('role') ?? '').trim();
     if (explicit !== '') return false;
     if (directTextOf(el) !== '') return false;
-    const rect = el.getBoundingClientRect();
+    const rect = rectOf(el);
     if (rect.width < MIN_BOX_SIDE || rect.height < MIN_BOX_SIDE) return false;
     return hasPaint(style);
   });
@@ -1899,7 +1902,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     // No layout box at all (`display: none`, an empty `display: contents`) is
     // no rect, as Playwright's `boundingBox()` answers null; a box with no
     // size, or one `visibility: hidden` keeps, is still a rect.
-    const rect = el.getClientRects().length === 0 ? null : el.getBoundingClientRect();
+    const rawRect = rectOf(el);
+    const rect = rawRect.width > 0 || rawRect.height > 0 || el.getClientRects().length > 0 ? rawRect : null;
     const borderLeft = Number.parseFloat(style?.borderLeftWidth ?? '') || 0;
     const borderTop = Number.parseFloat(style?.borderTopWidth ?? '') || 0;
     const role = isDocumentRoot ? 'document' : roleOf(el, tag);
