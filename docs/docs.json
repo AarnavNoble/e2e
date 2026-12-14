@@ -257,7 +257,6 @@
             "icon": "gears",
             "pages": [
               "engines",
-              "bidi",
               "writing-an-engine",
               "reference/engine"
             ]
@@ -274,6 +273,10 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/bidi",
+      "destination": "/web"
+    },
     {
       "source": "/acp",
       "destination": "/subscriptions#use-your-coding-agent"
