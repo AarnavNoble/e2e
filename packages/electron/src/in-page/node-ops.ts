@@ -304,7 +304,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (!SET_VALUE_TYPES.has(type)) return null;
       // As Playwright's fill: the value trimmed, a color in the lower case the input keeps, a range clamped by the input.
       const set = type === 'color' ? value.trim().toLowerCase() : value.trim();
-      if (type !== 'range') {
+      if (type === 'range') {
+        if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(set) || !Number.isFinite(Number(set))) return refused;
+      } else {
         // Tried on a detached input of the same type first: the field would sanitize a malformed value to "" and lose what it held.
         const probe = element.ownerDocument.createElement('input');
         probe.type = type;
