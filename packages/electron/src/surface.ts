@@ -54,6 +54,9 @@ import { checkLaunchOptions, type ElectronAppDeclaration, type ResolvedElectronO
 import { Recorder } from './video.ts';
 import { closedScreen, ROOT_ID, Windows, type AppWindow } from './windows.ts';
 
+/** Input that waits for a move or wheel event to reach the page on a frame. A click sends its press and release alongside the move. */
+const FRAME_INPUT = new Set(['mouse.move', 'mouse.wheel', 'hover', 'longPress', 'dragTo', 'swipe', 'swipeTo']);
+
 /** How long a read waits for a crashed window to load again. */
 const CRASH_RELOAD_WAIT_MS = 2_000;
 
@@ -401,7 +404,21 @@ export class ElectronSurface {
    * it left for the trace.
    */
   private async act(operation: EngineCall, label: string, window: AppWindow, input: (budget: Budget) => Promise<void>): Promise<void> {
-    await withBudget(operation, label, (budget) => window.page.exclusive(() => input(budget), budget.deadline));
+    const { page } = window;
+    let release: (() => void) | undefined;
+    try {
+      await withBudget(operation, label, (budget) => page.exclusive(async () => {
+        // Hidden X11 windows can go a second between frames. Wake only this window for the gesture.
+        if (process.platform === 'linux' && FRAME_INPUT.has(label) && !(await this.app.windowVisible(page))) {
+          budget.check();
+          release = page.keepDrawing();
+        }
+        await input(budget);
+      }, budget.deadline));
+    } finally {
+      // A renderer that never answers must not keep drawing after the call times out.
+      release?.();
+    }
     if (operation.origin === 'agent') await this.settle(operation);
     await this.traceScreen(operation.screenId);
   }

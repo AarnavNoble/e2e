@@ -105,6 +105,12 @@ describe('processArguments', () => {
     expect(processArguments(['--force-color-profile=display-p3-d65', '--disable-features=Other'], 'win32')).toEqual(['--inspect=0', '--remote-debugging-pipe', ...drawing, '--force-color-profile=display-p3-d65', '--disable-features=Other']);
   });
 
+  it('treats switches after -- as positional arguments', () => {
+    const args = processArguments(['/app', '--', '--no-sandbox'], 'linux');
+    expect(args.slice(0, args.indexOf('--'))).toContain('--no-sandbox');
+    expect(args.slice(-3)).toEqual(['/app', '--', '--no-sandbox']);
+  });
+
   it('turns Chromium\'s sandbox off on Linux, once', () => {
     expect(processArguments([], 'linux')).toContain('--no-sandbox');
     expect(processArguments(['--no-sandbox'], 'linux').filter((argument) => argument === '--no-sandbox')).toHaveLength(1);

@@ -38,8 +38,9 @@ export interface ProcessExit {
 
 /** The command line an app starts with: the engine's switches, the caller's own (the app path first), then the engine's for the OS. */
 export function processArguments(args: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+  const separator = args.indexOf('--');
   return [
-    ...engineArguments(args, platform),
+    ...engineArguments(separator === -1 ? args : args.slice(0, separator), platform),
     ...args,
     // macOS asks, in a modal alert before the app is ready, whether to reopen the windows of an app that quit uncleanly,
     // as the engine's kills leave it: the launch would wait out its timeout. After the app's own arguments, since Electron

@@ -152,6 +152,8 @@ export type SemanticMode =
   /** Every element under the root, hidden ones too, each read as `node` reads it, for locator resolution. */
   | {
       kind: 'all';
+      /** Count eligible elements skipped by the filter toward maxNodes as well as emitted nodes. */
+      countSkipped?: boolean;
       maxNodes: number;
       idSeed: number;
       /** Restricts emitted nodes to candidates for one locator query when set. */

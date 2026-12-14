@@ -8,7 +8,7 @@ import { decodeSync } from '@swc/anyfiles-image';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EngineCall, SemanticNode } from '@e2e-dev/core/engine';
 import type { Protocol } from 'devtools-protocol';
 import { pressKey, sendWheel } from '../../src/actions.ts';
@@ -332,7 +332,8 @@ describe('quit', () => {
   it('closes one window past its beforeunload guard', async () => {
     const { app, windows, launch } = appWith(`app.whenReady().then(() => { ${LOADED}; new BrowserWindow({ show: false }).loadURL('data:text/html,<title>Guarded</title><script>onbeforeunload = (event) => event.preventDefault()</script>'); });`);
     await launch();
-    await expect.poll(() => windows.open().length).toBe(2);
+    // Launch can finish when the first window loads, before the second installs its guard.
+    await expect.poll(() => windows.open().filter(({ page }) => page.hasLoaded)).toHaveLength(2);
     const guarded = windows.open().find((window) => window.page.url().includes('Guarded'))!;
     // Chromium honours the guard only in a page its user has acted in; then an ordinary close is held back.
     await guarded.page.mouse.click(10, 10);
@@ -877,6 +878,17 @@ describe('downloads', () => {
   });
 });
 
+/** Simulate a packaged binary with the EnableNodeCliInspectArguments fuse off. */
+async function launchWithoutInspector(launched: Launched): Promise<void> {
+  const wrapper = path.join(launched.directory, 'no-inspector');
+  writeFileSync(wrapper, `#!/bin/sh\nshift\nexec "${electronBinary()}" "$@"\n`, { mode: 0o755 });
+  const events = appEvents(launched.logs);
+  const data = path.join(launched.directory, 'data');
+  const setup: LaunchSetup = { executable: wrapper, projectRoot: launched.directory, app: { appPath: '.' }, env: process.env, userDataDir: data, events };
+  await launched.app.launch(setup, { signal: new AbortController().signal, timeoutMs: 20_000, origin: 'test' } satisfies EngineCall);
+  expect(launched.logs.join('\n')).toMatch(/opened no inspector/);
+}
+
 describe('an app with no inspector', () => {
   it.skipIf(process.platform === 'win32')('opens and saves a download inside the attempt', async () => {
     const launched = appWith(`app.whenReady().then(() => {
@@ -887,14 +899,8 @@ describe('an app with no inspector', () => {
       });
       server.listen(0, '127.0.0.1', () => new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/'));
     });`);
-    // Drops the engine's first switch, --inspect=0, as a binary with the EnableNodeCliInspectArguments fuse off ignores it.
-    const wrapper = path.join(launched.directory, 'no-inspector');
-    writeFileSync(wrapper, `#!/bin/sh\nshift\nexec "${electronBinary()}" "$@"\n`, { mode: 0o755 });
-    const events = appEvents(launched.logs);
+    await launchWithoutInspector(launched);
     const data = path.join(launched.directory, 'data');
-    const setup: LaunchSetup = { executable: wrapper, projectRoot: launched.directory, app: { appPath: '.' }, env: process.env, userDataDir: data, events };
-    await launched.app.launch(setup, { signal: new AbortController().signal, timeoutMs: 20_000, origin: 'test' } satisfies EngineCall);
-    expect(launched.logs.join('\n')).toMatch(/opened no inspector/);
     expect(await launched.app.evaluate(() => 1, undefined).then(() => undefined, (error: unknown) => error)).toMatchObject({ message: expect.stringMatching(/opened no inspector/) });
     await launched.windows.require().page.evaluate(() => document.querySelector('a')?.click());
     await expect.poll(() => (existsSync(path.join(data, 'Downloads')) ? readdirSync(path.join(data, 'Downloads')) : [])).toContain('saved.txt');
@@ -1235,6 +1241,21 @@ async function surfaceOn(page: string): Promise<{ surface: ElectronSurface; wind
   const named = async (role: string, name: string): Promise<SemanticNode> => (await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: role, exact: true }, name: { kind: 'string', value: name, exact: true } } }, operation))[0]!;
   return { surface, windows, operation, named };
 }
+
+it('reads and acts on the document a javascript: link returns', async () => {
+  const replacement = '<title>Replacement</title><label><input type=checkbox>After</label>';
+  const { surface, windows, operation, named } = await surfaceOn(`<a href="javascript:'${replacement}'">Replace</a>`);
+  const { page } = windows.require();
+  const link = await named('link', 'Replace');
+  await surface.perform(link.ref, { kind: 'tap' }, operation);
+  await expect.poll(() => page.title()).toBe('Replacement');
+
+  const checkbox = await named('checkbox', 'After');
+  expect((await surface.observe({}, operation)).root.name).toBe('Replacement');
+  await expect(surface.perform(link.ref, { kind: 'tap' }, operation)).rejects.toMatchObject({ code: 'NODE_STALE' });
+  await surface.perform(checkbox.ref, { kind: 'check' }, operation);
+  expect((await named('checkbox', 'After')).states?.checked).toBe(true);
+});
 
 describe('check()', () => {
   it('checks a switch Chromium knows by ElementInternals, a role list, or an upper-case aria-checked', async () => {
@@ -1760,6 +1781,58 @@ describe('video', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await none.stop()).toEqual([]);
     expect(existsSync(path.join(directory, 'video', 'none.webm'))).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('frame-aligned input', () => {
+  it('keeps pointer gestures drawing without a main-process inspector', async () => {
+    const launched = appWith(`app.whenReady().then(() => { ${LOADED}; });`);
+    await launchWithoutInspector(launched);
+    const { app, windows, dialogs } = launched;
+    const surface = surfaceOver();
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const { page } = windows.require();
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, origin: 'test' } satisfies EngineCall;
+    const drawing = vi.spyOn(page, 'keepDrawing');
+    const from = { x: 20, y: 40 };
+    const target = { x: 80, y: 60 };
+    await surface.input('mouse.move', (_, budget) => budget.send(() => page.mouse.move(from.x, from.y)), operation);
+    expect(drawing).toHaveBeenCalledOnce();
+    for (const action of [
+      { kind: 'hover' }, { kind: 'longPress', durationMs: 10 }, { kind: 'dragTo', target },
+      { kind: 'swipe', direction: 'down' }, { kind: 'swipeTo', target, durationMs: 20 },
+    ] as const) {
+      drawing.mockClear();
+      await surface.performAt(from, action, operation);
+      expect(drawing, action.kind).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('keeps a hidden window drawing during a wheel turn and leaves it alone once shown', async () => {
+    const html = `<title>Scroll</title><body style="height: 5000px"><script>addEventListener('wheel', () => document.title = 'Scrolled')</script>`;
+    const { app, windows, dialogs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL(${dataUrl(html)}));`);
+    await launch();
+    const surface = surfaceOver();
+    Object.assign(surface, { app, windowList: windows, dialogs });
+    const { page } = windows.require();
+    const operation = { signal: new AbortController().signal, timeoutMs: 5000, origin: 'test' } satisfies EngineCall;
+    expect(await app.evaluate(({ app: electronApp }) => electronApp.commandLine.hasSwitch('disable-frame-rate-limit'), undefined)).toBe(false);
+    let starts = 0;
+    const off = page.session.on('Page.screencastVisibilityChanged', () => starts++);
+    const wheel = () => surface.input('mouse.wheel', (window, budget) => sendWheel(budget, window, 0, 100), operation);
+    await wheel();
+    expect(await page.title()).toBe('Scrolled');
+    expect(starts).toBe(1);
+
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.show(), undefined);
+    await wheel();
+    expect(starts).toBe(1);
+
+    // A busy inspector cannot confirm the window is still visible.
+    vi.spyOn(app, 'evaluate').mockImplementationOnce(() => new Promise(() => {}));
+    await wheel();
+    expect(starts).toBe(2);
+    off();
   });
 });
 

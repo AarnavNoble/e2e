@@ -219,7 +219,7 @@ describe('nodeOp', () => {
     // followLabel reads the label's control once; the text it returned stays the node the checks and writes act on.
     await window.setContent(`<label><span id="text">Name</span></label>`);
     const text = await element('#text');
-    expect(await run(text, 'followLabel')).toBeDefined();
+    expect(await devtools.followLabel(window.page, text)).toBe(text);
     await window.inPage(() => {
       document.querySelector('label')!.append(Object.assign(document.createElement('input'), { id: 'late' }));
     });
