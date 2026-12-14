@@ -357,6 +357,14 @@ workers: 4, // default: 1 in CI, else half the cores
   the [likeliest files start first](/filters#start-the-likeliest-first).
 - From `e2e` 0.27.0, e2e warns when the machine is too loaded for the
   workers it runs. See [System load](/reference/reporters#system-load).
+- From `e2e` 0.27.0, Node.js worker processes use `--max-semi-space-size=8`
+  when both host memory and any container limit exceed 1 GiB. Earlier
+  versions used Node's default. To override the limit, set
+  `--max-semi-space-size` in `NODE_OPTIONS` before starting e2e.
+  For example, `NODE_OPTIONS=--max-semi-space-size=16` sets the limit to
+  16 MiB per semi-space. On Node.js versions that accept
+  `--max-heap-size` in `NODE_OPTIONS`, setting it also prevents e2e from
+  applying the 8 MiB limit.
 
 #### `fullyParallel`
 
