@@ -90,16 +90,12 @@ function replacedCheckbox(): (name: string) => PageAnswer {
   let clicked = false;
   return (name) => {
     if (clicked && name === 'readChecked') return { exception: 'Node is detached: it is no longer in the document' };
-    if (name === 'readChecked') {
+    if (name === 'checkState') {
       clicked = true;
-      return { value: false };
+      return { value: { kind: 'toggle' } };
     }
     const answers: Record<string, unknown> = {
-      isNativeRadio: false,
-      checkEnabled: { ok: true },
-      stableBox: { box: { x: 10, y: 10, width: 20, height: 20 }, moving: false },
-      metrics: { width: 800, height: 600 },
-      hitTest: { ok: true },
+      probeActionable: { ok: true, point: { x: 20, y: 20 }, ownBox: { x: 10, y: 10, width: 20, height: 20 } },
     };
     return { value: answers[name] ?? null };
   };
@@ -129,16 +125,16 @@ const pointer = (inputs: unknown[]): string[] =>
     .filter((each) => each.type.startsWith('pointer'))
     .map((each) => (each.type === 'pointerMove' ? `move ${each.x},${each.y}` : each.type));
 
-/** The answers of a page whose node is ready for a click, with the box that `stableBox` reads each time it is asked. */
+/** The answers of a page whose node is ready for a click, with the box that `probeActionable` reads each time it is asked. */
 function boxes(next: () => { x: number; y: number; moving: boolean }, enabled: () => boolean = () => true): (name: string) => PageAnswer {
   return (name) => {
-    if (name === 'stableBox') {
+    if (name === 'probeActionable') {
+      if (!enabled()) return { value: { ok: false, reason: 'it is disabled' } };
       const { x, y, moving } = next();
-      return { value: { box: { x, y, width: 20, height: 20 }, moving } };
+      if (moving) return { value: { ok: false, reason: 'it is still moving' } };
+      return { value: { ok: true, point: { x: x + 10, y: y + 10 }, ownBox: { x, y, width: 20, height: 20 } } };
     }
-    if (name === 'checkEnabled') return { value: enabled() ? { ok: true } : { ok: false, reason: 'it is disabled' } };
-    const answers: Record<string, unknown> = { metrics: { width: 800, height: 600 }, hitTest: { ok: true } };
-    return { value: answers[name] ?? null };
+    return { value: null };
   };
 }
 
@@ -173,7 +169,7 @@ describe('tap on a moving element', () => {
   it('still says the element is moving when slow reads run past the timeout', async () => {
     const answer = boxes(() => ({ x: 10, y: 10, moving: true }));
     const { tab, inputs } = scriptedTab(
-      (name) => (name === 'stableBox' ? new Promise((resolve) => setTimeout(() => resolve(answer(name)), 250)) : answer(name)),
+      (name) => (name === 'probeActionable' ? new Promise((resolve) => setTimeout(() => resolve(answer(name)), 250)) : answer(name)),
       () => ({ type: 'null' }),
     );
     vi.useFakeTimers();
@@ -198,31 +194,19 @@ describe('tap on a moving element', () => {
     expect(inputs).toEqual([]);
   });
 
-  it('does not scroll to a disabled element', async () => {
-    const calls: string[] = [];
-    const { tab } = scriptedTab(
-      (name) => {
-        calls.push(name);
-        return boxes(() => ({ x: 10, y: 10, moving: false }), () => false)(name);
-      },
-      () => ({ type: 'null' }),
-    );
-    await expect(tap(tab, budgetFor('tap'))).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
-    expect(calls.filter((name) => name.startsWith('scroll'))).toEqual([]);
-  });
-
   it('waits to click until an element disabled during scroll is enabled again', async () => {
     let disabled = false;
     let inputsWhenEnabled: number | undefined;
     const page = scriptedTab(
       (name) => {
-        // The app disables the element as it scrolls in, and enables it again 150 ms later.
-        if (name === 'scrollIntoViewIfNeeded' && inputsWhenEnabled === undefined) {
+        // The app disables the element on the first probe (as it scrolls in), and enables it again 150 ms later.
+        if (name === 'probeActionable' && inputsWhenEnabled === undefined && !disabled) {
           disabled = true;
           setTimeout(() => {
             disabled = false;
             inputsWhenEnabled = page.inputs.length;
           }, 150);
+          return { value: { ok: false, reason: 'it is disabled' } };
         }
         return boxes(() => ({ x: 10, y: 10, moving: false }), () => !disabled)(name);
       },
@@ -260,9 +244,10 @@ describe('dragTo', () => {
     expect(buttons(inputs)).toEqual([]);
   });
 
-  it('clips an oversized iframe element box to the iframe viewport before hit-testing', async () => {
+  it('translates an iframe element probe point through its frame offset before clicking', async () => {
     let receive: (message: string) => void = () => undefined;
-    const hitPoints: unknown[] = [];
+    const frameChecks: unknown[] = [];
+    const inputs: unknown[] = [];
     const transport: BidiTransport = {
       send: (message) => {
         const { id, method, params } = JSON.parse(message) as {
@@ -271,7 +256,10 @@ describe('dragTo', () => {
           params: { target?: { context: string }; arguments?: { value: string }[]; functionDeclaration?: string };
         };
         const reply = (result: unknown): void => queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result })));
-        if (method === 'input.performActions') return reply({});
+        if (method === 'input.performActions') {
+          inputs.push(params);
+          return reply({});
+        }
         const [name, json] = params.arguments ?? [];
         if (params.functionDeclaration !== LIBRARY_CALL || name === undefined || json === undefined) {
           return reply({ type: 'success', result: { type: 'null' }, realm: 'r' });
@@ -279,15 +267,13 @@ describe('dragTo', () => {
         const context = params.target?.context ?? '';
         const args = JSON.parse(json.value) as unknown[];
         const opName = name.value === 'op' ? String(args[1]) : name.value;
-        const opArgs = name.value === 'op' ? ((args[2] as unknown[] | undefined) ?? []) : args;
         let value: unknown = null;
-        if (opName === 'checkEnabled') value = { ok: true };
-        else if (opName === 'stableBox') value = { box: { x: 0, y: 0, width: 200, height: 420 }, moving: false };
-        else if (opName === 'metrics') value = context === 'iframe-1' ? { width: 200, height: 100 } : { width: 800, height: 600 };
-        else if (opName === 'hitTest') {
-          hitPoints.push(opArgs);
-          value = { ok: true };
-        } else if (opName === 'frameBox') value = { x: 10, y: 20, hit: true };
+        if (opName === 'probeActionable' && context === 'iframe-1') {
+          value = { ok: true, point: { x: 100, y: 50 }, ownBox: { x: 0, y: 0, width: 200, height: 420 } };
+        } else if (opName === 'frameBox') {
+          frameChecks.push(args);
+          value = { x: 10, y: 20, hit: true };
+        }
         reply({ type: 'success', result: { type: 'string', value: JSON.stringify(value) }, realm: 'r' });
       },
       onMessage: (handler) => {
@@ -300,7 +286,21 @@ describe('dragTo', () => {
     tab.linkFrame('iframe-1', 'top', '#tall');
     const home = { tab, context: 'iframe-1', pageId: 'n1' };
     await performOnNode({ projectRoot: '.', home: () => home }, home, { kind: 'tap' }, budgetFor('tap'));
-    expect(hitPoints).toEqual([[100, 50]]);
+    expect(frameChecks).toEqual([['#tall', 100, 50]]);
+    expect(pointer(inputs)).toEqual(['move 110,70', 'pointerDown', 'pointerUp']);
+  });
+
+  it('rejects swipe on a boxless control drawn only by its label', async () => {
+    const { tab, inputs } = scriptedTab(
+      (name) => ({ value: name === 'probeActionable' ? { ok: true, point: { x: 120, y: 60 }, ownBox: null } : null }),
+      () => ({ type: 'null' }),
+    );
+    const home = { tab, context: 'top', pageId: 'n1' };
+    await expect(performOnNode({ projectRoot: '.', home: () => home }, home, { kind: 'swipe', direction: 'down' }, budgetFor('swipe'))).rejects.toMatchObject({
+      code: 'NOT_ACTIONABLE',
+      message: expect.stringMatching(/no box on screen to swipe/),
+    });
+    expect(inputs).toEqual([]);
   });
 });
 

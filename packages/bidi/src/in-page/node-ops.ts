@@ -19,6 +19,32 @@ export interface WantedOption {
   readonly index?: number;
 }
 
+/** Result of `probeActionable`: the viewport point and the element's own box (null when drawn only by a label), or why it cannot be acted on yet. */
+type ActionableProbe =
+  | {
+      readonly ok: true;
+      readonly point: { readonly x: number; readonly y: number };
+      readonly ownBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+    }
+  | { readonly ok: false; readonly reason: string; readonly covered?: true };
+
+/** Outcome of a combined `fillValue` operation on an editable element. */
+type FillOutcome =
+  | { readonly kind: 'set'; readonly result: Readiness }
+  | { readonly kind: 'inserted' }
+  | { readonly kind: 'type' }
+  | { readonly kind: 'lostFocus' };
+
+/** Outcome of checking a control before toggling its checked state. */
+type CheckState = { readonly kind: 'none' | 'already' | 'radio' | 'toggle' };
+
+/** Outcome of checking a node for `setInputFiles`. */
+type FileInputState =
+  | { readonly kind: 'chooser' }
+  | { readonly kind: 'notReady'; readonly reason: string }
+  | { readonly kind: 'invalid'; readonly reason: string }
+  | { readonly kind: 'ready' };
+
 /** Every operation `nodeOp` runs, by name. A text node acts through its element. */
 export interface NodeOps {
   /** In the document. */
@@ -52,16 +78,10 @@ export interface NodeOps {
   /** A `<select>` that is enabled and holds the option, enabled. */
   checkSelect(wanted: WantedOption): Readiness;
   selectOption(wanted: WantedOption): Readiness;
-  /** An enabled file input. */
-  checkFileInput(): Readiness;
-  /** Whether the file input takes `count` files: more than one needs `multiple`. */
-  takesFiles(count: number): Readiness;
   /** Empties a file input, with its input and change events. */
   clearFiles(): void;
   /** A native radio: one a click never clears. A custom one clears if its app says so. */
   isNativeRadio(): boolean;
-  /** Whether the node is a file input, which takes files itself. */
-  isFileInput(): boolean;
   /** Whether the node, the focused element, takes typed text, typed keys as a widget's typeahead, or keys the app handles itself. */
   takesText(): boolean;
   /** How much of the element's box is inside the window, past what its scrolling ancestors clip. */
@@ -97,6 +117,14 @@ export interface NodeOps {
   scrollBy(dx: number, dy: number): { readonly moved: boolean };
   /** Scrolls the element's container to an edge, as far as it goes; whether it is there now. */
   scrollToEdge(edge: 'top' | 'bottom' | 'left' | 'right'): { readonly atEdge: boolean };
+  /** Checks enabled/visible, scrolls into view, waits for a stable box, re-checks enabled, clips to the document viewport, and hit-tests in one call. */
+  probeActionable(enabled: boolean, center: boolean): Promise<ActionableProbe>;
+  /** Runs `setValue`, else `selectContents` + `insertText`, in one call. */
+  fillValue(value: string): FillOutcome;
+  /** Reads checked state and native-radio refusal for `check`/`uncheck` in one call. */
+  checkState(want: boolean): CheckState;
+  /** Checks whether a node is a file chooser trigger, a busy file input, an invalid file input, or ready for `count` files. */
+  fileInputState(count: number): FileInputState;
 }
 
 /** Runs one of `NodeOps` on `node`. */
@@ -500,18 +528,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       fire(element);
       return { ok: true };
     },
-    checkFileInput() {
-      const element = live();
-      if (!(element instanceof HTMLInputElement) || element.type !== 'file') return { ok: false, reason: 'it is not a file input' };
-      if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
-      if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
-      return { ok: true };
-    },
-    takesFiles(count) {
-      const input = live();
-      if (count > 1 && input instanceof HTMLInputElement && !input.multiple) return { ok: false, reason: `the file input takes one file, not ${count}: it has no multiple attribute` };
-      return { ok: true };
-    },
     clearFiles() {
       const input = live();
       if (!(input instanceof HTMLInputElement) || input.files === null || input.files.length === 0) return;
@@ -521,10 +537,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     isNativeRadio() {
       const target = live();
       return target instanceof HTMLInputElement && target.type === 'radio';
-    },
-    isFileInput() {
-      const target = live();
-      return target instanceof HTMLInputElement && target.type === 'file';
     },
     // Measured from the boxes rather than with an IntersectionObserver, which answers at the page's next frame: a
     // window the app keeps hidden draws none.
@@ -684,6 +696,49 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       // focusable (a canvas, a widget with a tabindex and key handlers of its own) opted into keys, as on the web.
       if (active === active.ownerDocument.body || active === active.ownerDocument.documentElement) return false;
       return !(active instanceof HTMLSelectElement || active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement || active instanceof SVGAElement);
+    },
+    async probeActionable(enabled, center) {
+      const ready = ops.checkEnabled(enabled);
+      if (!ready.ok) return { ok: false, reason: ready.reason };
+      if (center) ops.scrollIntoView();
+      else ops.scrollIntoViewIfNeeded(true);
+      const { box, moving } = await ops.stableBox();
+      if (box === null) return { ok: false, reason: 'it has no box on screen (hidden, or empty)' };
+      if (moving) return { ok: false, reason: 'it is still moving' };
+      // Checked again once the box holds still: an app can disable or block the element as it scrolls in or settles.
+      const settledState = ops.checkEnabled(enabled);
+      if (!settledState.ok) return { ok: false, reason: settledState.reason };
+      // Clip against the element's own document viewport so oversized or partially scrolled elements inside an iframe hit-test their visible area.
+      const left = Math.max(0, box.x);
+      const top = Math.max(0, box.y);
+      const right = Math.min(innerWidth, box.x + box.width);
+      const bottom = Math.min(innerHeight, box.y + box.height);
+      if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport' };
+      const centre = { x: Math.round(left + (right - left) / 2), y: Math.round(top + (bottom - top) / 2) };
+      const hit = ops.hitTest(centre.x, centre.y);
+      if (!hit.ok) return { ok: false, reason: hit.reason, covered: true };
+      return { ok: true, point: centre, ownBox: ops.box() };
+    },
+    fillValue(value) {
+      const set = ops.setValue(value);
+      if (set !== null) return { kind: 'set', result: set };
+      if (!ops.selectContents()) return { kind: 'lostFocus' };
+      return ops.insertText(value) ? { kind: 'inserted' } : { kind: 'type' };
+    },
+    checkState(want) {
+      const now = ops.readChecked();
+      if (now === null) return { kind: 'none' };
+      if (now === want) return { kind: 'already' };
+      if (!want && ops.isNativeRadio()) return { kind: 'radio' };
+      return { kind: 'toggle' };
+    },
+    fileInputState(count) {
+      const element = live();
+      if (!(element instanceof HTMLInputElement) || element.type !== 'file') return { kind: 'chooser' };
+      if (isDisabled(element)) return { kind: 'notReady', reason: 'it is disabled' };
+      if (isInert(element)) return { kind: 'notReady', reason: 'it is inert (a modal or the app blocks it)' };
+      if (count > 1 && !element.multiple) return { kind: 'invalid', reason: `the file input takes one file, not ${count}: it has no multiple attribute` };
+      return { kind: 'ready' };
     },
   };
   // TypeScript cannot tie `args` to the method `name` picks; `NodeOps` holds the two together for callers.
