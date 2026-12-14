@@ -2,8 +2,8 @@ import { test } from '@e2e-dev/bidi';
 import { expect } from 'e2e';
 
 test.describe('Shadow DOM, slots, and advanced iframe edge cases', () => {
-  test.beforeEach(async ({ app }) => {
-    await app.open('/components');
+  test.beforeEach(async ({ screen }) => {
+    await screen.navigate('/components');
   });
 
   test('interacts with Closed Shadow DOM, nested Shadow DOM, delegatesFocus, and Shadow contenteditable', async ({ screen }) => {

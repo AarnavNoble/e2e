@@ -37,7 +37,7 @@ import {
 import type { AgentContext } from './invocation.ts';
 import type { ObservationFeed, Resolved } from './observation-feed.ts';
 import { resolveScrollTarget } from './scroll-target.ts';
-import type { OperationQueue } from './operation-queue.ts';
+import type { OperationQueue } from '../internal/operation-queue.ts';
 import { instrumentPhase, recordPolicyEvent } from './phases.ts';
 import { describePointAction, describePointDrag, describePointHit, hitTest, POINT_VERBS, type PointProse } from './point-tap.ts';
 import { nodeReading, normalizeReading, pageLanded, pageMoved, readPage, type PageReading } from './reading.ts';
@@ -861,7 +861,7 @@ export class ActionDispatcher {
     }
     await this.runAction('navigate', async () => {
       // The engine's `navigate` resolves the URL and enforces its scheme policy.
-      await this.session.app.open(trimmed, this.accounting.operation());
+      await this.session.app.navigate(trimmed, this.accounting.operation());
       // Recorded without the app's origin, so replay opens the same path wherever the app runs then.
       return { name: 'navigate', url: appNavigation(trimmed, this.runtime.app.base?.origin) };
     });

@@ -8,7 +8,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
-import { Deadline, EngineError, pollCondition, raceAbort, TestError, type EngineCall, type EngineEvent } from '@e2e-dev/core/engine';
+import { Deadline, EngineError, OperationQueue, pollCondition, raceAbort, TestError, type EngineCall, type EngineEvent } from '@e2e-dev/core/engine';
 import { holdNewWindows, startWithReaderScripts } from './devtools.ts';
 import { answerWithin, Budget } from './budget.ts';
 import type { Connection, Session } from './cdp/connection.ts';
@@ -21,14 +21,14 @@ import { appDirectory } from './file-bound.ts';
 import { ElectronProcess, type ProcessExit } from './launcher.ts';
 import { EvaluateError } from './evaluate.ts';
 import { MainProcess } from './main-process.ts';
-import { REFUSED_ENV, type ElectronApp, type ResolvedElectronOptions } from './options.ts';
+import { REFUSED_ENV, type ElectronAppDeclaration, type ResolvedElectronOptions } from './options.ts';
 import { PageTarget } from './page.ts';
 import type { Windows } from './windows.ts';
 
 /** How long the app gets to close itself when its data is thrown away anyway: a `beforeunload` handler would otherwise hold every test end for the full budget. */
 export const DISCARD_CLOSE_MS = 1_000;
 
-/** How long it gets when `app.restart()` keeps its data: time to flush it. */
+/** How long it gets when `app.open({ restart: true })` keeps its data: time to flush it. */
 export const RESTART_CLOSE_MS = 5_000;
 
 /** What the app did on its own, as `onEvent` hears it: a log line, an error nothing caught, a note of the system's. */
@@ -47,12 +47,12 @@ export interface AppEvents {
 export interface LaunchSetup {
   readonly executable: string;
   readonly projectRoot: string;
-  readonly app: ElectronApp;
+  readonly app: ElectronAppDeclaration;
   /** The run's environment, of which the app gets only a few variables (`launchEnv`). */
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly userDataDir: string;
   readonly events: AppEvents;
-  /** What `context.launch()` added for this handle, over the target's arguments and the engine's `env`. */
+  /** What `app.open(options)` added for this handle, over the target's arguments and the engine's `env`. */
   readonly extra?: LaunchExtra;
 }
 
@@ -134,7 +134,7 @@ export class AppProcess {
   /** The exit of an app a failed launch killed, which the next quit waits for. */
   private exiting: Promise<unknown> | undefined;
   private directory: string | undefined;
-  private queue: Promise<void> = Promise.resolve();
+  readonly lifecycle = new OperationQueue();
 
   constructor(
     private readonly options: ResolvedElectronOptions,
@@ -147,6 +147,30 @@ export class AppProcess {
     return this.app !== undefined;
   }
 
+  /** A quit initiated in app.evaluate can return before the child process exits. */
+  async waitForPendingExit(budget: Budget): Promise<void> {
+    const app = this.app;
+    if (app === undefined) return;
+    const main = await app.main;
+    if (main === undefined) return;
+    // A veto can arrive after before-quit. A disconnected inspector can no longer confirm it, so wait for exit.
+    let observedQuit = false;
+    while (this.app === app) {
+      budget.check();
+      const probe = main.evaluate(() => Reflect.get(globalThis, Symbol.for('e2e.quitting')) === true, undefined).catch(async (cause: unknown) => {
+        // The inspector can disconnect before the first probe, while the process is still exiting.
+        if (!closedWindow(cause)) throw cause;
+        await app.process.exited;
+        return false;
+      });
+      const quitting = await answerWithin(probe, Math.min(ANSWER_MS, budget.deadline.remaining()));
+      if (quitting === false || (quitting === undefined && !observedQuit)) break;
+      observedQuit = true;
+      if (await answerWithin(app.process.exited, Math.min(100, budget.deadline.remaining())) !== undefined) break;
+    }
+    budget.check();
+  }
+
   /** The directory the running app's own pages are in, once it launched; see `appDirectory`. */
   get appDirectory(): string | undefined {
     return this.directory;
@@ -155,18 +179,7 @@ export class AppProcess {
   /** Why nothing can be read or run: the app quit on its own during the test, or was never opened. */
   notRunning(): Error {
     const { exit } = this;
-    return invalidState(exit === undefined ? 'the app is not running: open it with app.open()' : `the app quit on its own${exit === '' ? '' : ` ${exit}`}: open it again with app.open() or app.restart()`);
-  }
-
-  /**
-   * Runs a launch or a quit after the ones before it: `app.open()` and
-   * `app.restart()` that overlap would each start a main process, and only
-   * one is tracked.
-   */
-  serialized<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(work, work);
-    this.queue = run.then(() => undefined, () => undefined);
-    return run;
+    return invalidState(exit === undefined ? 'the app is not running: open it with app.open()' : `the app quit on its own${exit === '' ? '' : ` ${exit}`}: open it again with app.open()`);
   }
 
   /** Quits the running app, if any: a graceful quit within `graceMs` and the budget, then its process tree killed. */
@@ -267,6 +280,7 @@ export class AppProcess {
       await answerWithin(app.process.browser.root.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads }), Math.min(left(), DOWNLOADS_SETUP_MS));
     } else {
       await placeDownloads(main, downloads, Math.min(left(), DOWNLOADS_SETUP_MS));
+      await watchQuit(main, Math.min(left(), ANSWER_MS));
       await keepWindowsDrawing(main, Math.min(left(), ANSWER_MS));
     }
     const versions = await answerWithin(readVersions(app, main), left());
@@ -445,10 +459,10 @@ export class AppProcess {
       // the function's own error is reported at once.
       const exiting = this.app === app && (closedWindow(cause) || /Execution context was destroyed/.test(String(cause)));
       if (exiting) await answerWithin(app.process.exited, ANSWER_MS);
-      if (this.app !== app) throw new EngineError('INVALID_STATE', 'the app quit while electron.evaluate ran', { retryable: false, cause });
+      if (this.app !== app) throw new EngineError('INVALID_STATE', 'the app quit while app.evaluate ran', { retryable: false, cause });
       if (!(cause instanceof EvaluateError)) throw cause;
       // Its message is the test's, never read for a pattern.
-      throw new TestError('EVALUATE_FAILED', `context.evaluate: ${cause.message}`, { cause });
+      throw new TestError('EVALUATE_FAILED', `app.evaluate: ${cause.message}`, { cause });
     }
   }
 
@@ -534,7 +548,7 @@ function quotedLine(line: string): string {
 }
 
 const NO_INSPECTOR =
-  'the app\'s main process opened no inspector, so electron.evaluate and electron.waitForDownload cannot run in it and windows are known by their document titles only: a packaged app built with the EnableNodeCliInspectArguments fuse off ignores --inspect';
+  'the app\'s main process opened no inspector, so app.evaluate and context.waitForDownload cannot run in it and windows are known by their document titles only: a packaged app built with the EnableNodeCliInspectArguments fuse off ignores --inspect';
 
 /** Ends an app: a graceful quit within `graceMs`, then its process tree killed and waited for. */
 async function stop(app: RunningApp, graceMs: number, exitWaitMs: number): Promise<void> {
@@ -729,6 +743,32 @@ async function placeDownloads(main: MainProcess, directory: string, withinMs: nu
     }, { downloads: directory, saved }),
     withinMs,
   );
+}
+
+/** Track a quit until exit, or until the app or one of its windows vetoes it. */
+async function watchQuit(main: MainProcess, withinMs: number): Promise<void> {
+  await answerWithin(main.evaluate(({ app, BrowserWindow }) => {
+    const quitting = Symbol.for('e2e.quitting');
+    const state = globalThis as { [quitting]?: boolean };
+    const veto = (event: { readonly defaultPrevented: boolean }): void => {
+      // Later listeners can prevent the same event.
+      queueMicrotask(() => { if (event.defaultPrevented) state[quitting] = false; });
+    };
+    app.on('before-quit', (event) => {
+      state[quitting] = true;
+      veto(event);
+    });
+    app.on('will-quit', veto);
+    const watch = (window: Electron.BrowserWindow): void => {
+      window.on('close', veto);
+      window.webContents.on('will-prevent-unload', (event) => {
+        // For beforeunload, preventing the event lets the window close.
+        queueMicrotask(() => { if (!event.defaultPrevented) state[quitting] = false; });
+      });
+    };
+    for (const window of BrowserWindow.getAllWindows()) watch(window);
+    app.on('browser-window-created', (_event, window) => watch(window));
+  }, undefined), withinMs);
 }
 
 /**
