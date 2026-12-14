@@ -242,6 +242,7 @@ test('runs every job for the lockfile, root config, the workflow, its actions, t
     '.github/actions/chromium/action.yml',
     '.github/scripts/agent-device.cjs',
     'scripts/stamp-dist.ts',
+    'scripts/compact-in-page.ts',
     'scripts/ci-plan/plan.ts',
   ]) {
     assertFull(plan('AGENTS.md', file));

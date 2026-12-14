@@ -118,6 +118,8 @@ function browserWithDocuments(install?: (context: string) => unknown, holdInstal
   connection: BidiConnection;
   commands: LibraryCommand[];
   navigate(context: string): void;
+  startNavigation(context: string): void;
+  load(context: string): void;
   destroy(context: string): void;
 } {
   const commands: LibraryCommand[] = [];
@@ -151,6 +153,13 @@ function browserWithDocuments(install?: (context: string) => unknown, holdInstal
     connection: new BidiConnection(transport),
     commands,
     navigate: (context) => documents.set(context, (documents.get(context) ?? 0) + 1),
+    startNavigation: (context) => {
+      documents.set(context, (documents.get(context) ?? 0) + 1);
+      receive(JSON.stringify({ type: 'event', method: 'browsingContext.navigationStarted', params: { context, navigation: 'nav-1', timestamp: 0, url: 'http://app/' } }));
+    },
+    load: (context) => {
+      receive(JSON.stringify({ type: 'event', method: 'browsingContext.load', params: { context, navigation: 'nav-1', timestamp: 0, url: 'http://app/' } }));
+    },
     destroy: (context) => receive(JSON.stringify({ type: 'event', method: 'browsingContext.contextDestroyed', params: { context, children: [], url: 'about:blank', userContext: 'default', clientWindow: 'w', originalOpener: null, parent: null } })),
   };
 }
@@ -205,6 +214,23 @@ describe('the library kept in each document', () => {
     destroy('top');
     await pageCall(connection, 'top', 'readyState');
     expect(commands.filter((command) => command.args.length === 0)).toHaveLength(2);
+  });
+
+  it('drops the cached handle on browsingContext.navigationStarted and keeps a handle installed before load', async () => {
+    const { connection, commands, startNavigation, load } = browserWithDocuments();
+    await expect(pageCall(connection, 'top', 'readyState')).resolves.toBe('top#0');
+    startNavigation('top');
+    // Installed between DOMContentLoaded and load: must survive the load event for the same document.
+    await expect(pageCall(connection, 'top', 'readyState')).resolves.toBe('top#1');
+    load('top');
+    await expect(pageCall(connection, 'top', 'readyState')).resolves.toBe('top#1');
+    expect(commands.map((command) => command.handle ?? (command.args.length === 0 ? 'install' : 'whole'))).toEqual([
+      'install',
+      'library@top#0',
+      'install',
+      'library@top#1',
+      'library@top#1',
+    ]);
   });
 
   // The dispatcher is a function the call runs directly: nothing a page can replace takes it, and nothing set on it changes what it runs.
@@ -263,5 +289,36 @@ describe('the library kept in each document', () => {
     });
     await expect(drag).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
     release();
+  });
+});
+
+describe('shadow root selector queries', () => {
+  it('collects nested shadow roots when ShadowRoot lacks getElementsByTagName', async () => {
+    const queried: string[] = [];
+    const inner = { tagName: 'SPAN', shadowRoot: null };
+    const innerShadow = {
+      querySelectorAll: (css: string) => {
+        queried.push(css);
+        return css === '*' ? [inner] : css === 'span' ? [inner] : [];
+      },
+    };
+    const host = { tagName: 'DIV', shadowRoot: innerShadow };
+    const page = vm.createContext({
+      Symbol,
+      Node: { DOCUMENT_POSITION_FOLLOWING: 4 },
+      document: {
+        documentElement: host,
+        title: '',
+        baseURI: 'http://app/',
+        getElementsByTagName: () => [host],
+        querySelectorAll: () => [],
+      },
+      location: { href: 'http://app/' },
+      innerWidth: 800,
+      innerHeight: 600,
+    });
+    const call = vm.runInContext(`(${LIBRARY_CALL})`, page) as (name: string, json: string) => Promise<unknown>;
+    await call('read', JSON.stringify([{ testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'all', maxNodes: 10, idSeed: 1 } }, ['span'], false])).catch(() => undefined);
+    expect(queried).toEqual(['*', 'span']);
   });
 });

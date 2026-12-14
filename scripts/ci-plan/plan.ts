@@ -117,7 +117,7 @@ const RULES: readonly Rule[] = [
   // What every job runs on: the workflow, its actions, the driver pin the
   // install step reads, the stamp every package build writes, and this plan.
   {
-    paths: ['.github/workflows/spec.yml', '.github/actions/**', '.github/scripts/agent-device.cjs', 'scripts/stamp-dist.ts', 'scripts/ci-plan/**'],
+    paths: ['.github/workflows/spec.yml', '.github/actions/**', '.github/scripts/agent-device.cjs', 'scripts/stamp-dist.ts', 'scripts/compact-in-page.ts', 'scripts/ci-plan/**'],
     full: true,
   },
   { paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'rustfmt.toml'], jobs: ['crates', 'native', 'native-windows'] },

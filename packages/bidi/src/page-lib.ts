@@ -15,6 +15,7 @@
 
 import { BidiError, type BidiConnection, type BidiEventParams } from './protocol/connection.ts';
 import { checkInputWindow, holdInput } from './input-window.ts';
+import { createPageLibrary } from './in-page/library.ts';
 import { activeUnder, nextFrame, nodeOp, type NodeOps } from './in-page/node-ops.ts';
 import {
   CLOSED_SHADOW_ROOTS_KEY,
@@ -111,179 +112,8 @@ export interface ReadAnswer {
   readonly frames: (string | null)[];
 }
 
-/** The library as one expression. */
-const LIBRARY = `(() => {
-  const readSemantics = ${readSemanticsFunction.toString()};
-  const encodeJsonTransfer = ${encodeJsonTransfer.toString()};
-  const nodeOp = ${nodeOp.toString()};
-  const activeUnder = ${activeUnder.toString()};
-  const placeMasks = ${placeMasks.toString()};
-  const removeMasks = ${removeMasks.toString()};
-  const nextFrame = ${nextFrame.toString()};
-  const closedRoots = globalThis[Symbol.for(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)})];
-  const element = (id) => {
-    const registry = globalThis[Symbol.for(${JSON.stringify(REGISTRY_KEY)})];
-    const found = registry === undefined ? undefined : registry.get(id)?.deref();
-    if (found === undefined || !found.isConnected) throw new Error('Node is detached: it is no longer in the document');
-    return found;
-  };
-  const shadowOf = (el) => el.shadowRoot ?? closedRoots?.get(el) ?? null;
-  const queryAll = (selector) => {
-    const xpath = selector.startsWith('xpath=') ? selector.slice(6) : selector.startsWith('/') || selector.startsWith('(') ? selector : undefined;
-    if (xpath !== undefined) {
-      const result = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-      const found = [];
-      for (let index = 0; index < result.snapshotLength; index += 1) {
-        const node = result.snapshotItem(index);
-        if (node instanceof Element) found.push(node);
-      }
-      return found;
-    }
-    const css = selector.startsWith('css=') ? selector.slice(4) : selector;
-    const found = [];
-    const visit = (root) => {
-      found.push(...root.querySelectorAll(css));
-      for (const el of root.querySelectorAll('*')) {
-        const shadow = shadowOf(el);
-        if (shadow !== null) visit(shadow);
-      }
-    };
-    visit(document);
-    if (found.length < 2) return found;
-    const ordered = new Set(found);
-    return [...ordered].sort((a, b) => (a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-  };
-  // An iframe the reader listed, by its selector: the path in the document, then the positions inside each shadow root
-  // on the way, joined by ' >>> '. A separator inside an attribute value has a quote after it; the positions have none.
-  const frameAt = (selector) => {
-    const [outer, ...inner] = selector.split(/ >>> (?=[^"]*$)/);
-    let found = document.querySelector(outer);
-    for (const segment of inner) {
-      let at = found === null ? null : shadowOf(found);
-      for (const step of segment.split(' > ')) {
-        const match = /^(.+):nth-child\\((\\d+)\\)$/.exec(step);
-        const child = at === null || match === null ? undefined : at.children[Number(match[2]) - 1];
-        at = child !== undefined && child.tagName.toLowerCase() === match[1] ? child : null;
-      }
-      found = at;
-    }
-    return found;
-  };
-  const REF_KEY = Symbol.for('e2e.observation.ref');
-  return {
-    read(options, selectors, base64) {
-      // No prototype: __proto__ is a selector too, and an entry like any other.
-      const matched = Object.create(null);
-      const invalid = Object.create(null);
-      const keep = new Set();
-      for (const selector of selectors) {
-        try {
-          matched[selector] = queryAll(selector);
-          for (const el of matched[selector]) keep.add(el);
-        } catch (error) {
-          invalid[selector] = error instanceof Error ? error.message : String(error);
-        }
-      }
-      const read = readSemantics(document.documentElement, { ...options, registry: ${JSON.stringify(REGISTRY_KEY)}, keep });
-      const listed = new Set(read.ids);
-      const selected = Object.create(null);
-      for (const selector in matched) selected[selector] = matched[selector].map((el) => el[REF_KEY]).filter((id) => listed.has(id));
-      const meta = {
-        nodes: read.nodes,
-        ids: read.ids,
-        truncated: read.truncated,
-        href: location.href,
-        title: document.title,
-        baseURI: document.baseURI,
-        viewport: { width: innerWidth, height: innerHeight },
-        selected,
-        invalid,
-      };
-      const sent = encodeJsonTransfer(meta, base64);
-      // The engine takes no structured read here: a page that replaced the serializer answers through its own.
-      return [typeof sent === 'string' ? sent : JSON.stringify(meta), ...read.frames];
-    },
-    op(id, name, args) {
-      return nodeOp(element(id), name, args);
-    },
-    focused(name, args) {
-      const active = activeUnder(document, closedRoots);
-      return active === null ? null : nodeOp(active, name, args);
-    },
-    focusedFrame() {
-      const active = activeUnder(document, closedRoots);
-      return active !== null && (active.localName === 'iframe' || active.localName === 'frame') ? active.contentWindow : null;
-    },
-    frameBox(selector, x, y) {
-      const frame = frameAt(selector);
-      if (frame === null) return null;
-      const box = frame.getBoundingClientRect();
-      const style = getComputedStyle(frame);
-      const left = box.left + frame.clientLeft + (parseFloat(style.paddingLeft) || 0);
-      const top = box.top + frame.clientTop + (parseFloat(style.paddingTop) || 0);
-      if (typeof x !== 'number' || typeof y !== 'number') return { x: left, y: top, hit: true };
-      if (!frame.checkVisibility({ visibilityProperty: true })) return { x: left, y: top, hit: false };
-      let at = document.elementFromPoint(left + x, top + y);
-      // Into open and closed shadow roots, where an iframe can sit inside a component.
-      const closed = globalThis[Symbol.for('e2e.closedShadowRoots')];
-      for (let depth = 0; at !== null && depth < 32; depth += 1) {
-        const shadow = at.shadowRoot ?? closed?.get(at);
-        const inner = shadow?.elementFromPoint(left + x, top + y) ?? null;
-        if (inner === null || inner === at) break;
-        at = inner;
-      }
-      return { x: left, y: top, hit: at === frame };
-    },
-    placeMasks,
-    removeMasks,
-    metrics() {
-      const root = document.scrollingElement ?? document.documentElement;
-      return { width: innerWidth, height: innerHeight, scrollX, scrollY, pageWidth: Math.max(root.scrollWidth, innerWidth), pageHeight: Math.max(root.scrollHeight, innerHeight), devicePixelRatio };
-    },
-    nextFrame,
-    readyState() {
-      return document.readyState;
-    },
-    htmlDrag(fromX, fromY, toX, toY) {
-      const closed = globalThis[Symbol.for('e2e.closedShadowRoots')];
-      const deepAt = (x, y) => {
-        let at = document.elementFromPoint(x, y);
-        for (let depth = 0; at !== null && depth < 32; depth += 1) {
-          const shadow = at.shadowRoot ?? closed?.get(at);
-          const inner = shadow?.elementFromPoint(x, y) ?? null;
-          if (inner === null || inner === at) break;
-          at = inner;
-        }
-        return at;
-      };
-      let source = deepAt(fromX, fromY);
-      // An iframe's document gets its own drag; the pointer drags into it.
-      if (source?.localName === 'iframe') return 'none';
-      while (source !== null && source.draggable !== true) {
-        const root = source.getRootNode();
-        source = source.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-      }
-      if (source === null) return 'none';
-      const data = new DataTransfer();
-      const fire = (target, type, x, y) =>
-        target.dispatchEvent(new DragEvent(type, { bubbles: true, composed: true, cancelable: type !== 'dragleave' && type !== 'dragend', clientX: x, clientY: y, screenX: x, screenY: y, dataTransfer: data }));
-      if (!fire(source, 'dragstart', fromX, fromY)) return 'cancelled';
-      fire(source, 'drag', toX, toY);
-      const target = deepAt(toX, toY);
-      let result = 'refused';
-      if (target !== null) {
-        fire(target, 'dragenter', toX, toY);
-        // A drop target accepts by cancelling dragover.
-        if (!fire(target, 'dragover', toX, toY)) {
-          fire(target, 'drop', toX, toY);
-          result = 'dropped';
-        } else fire(target, 'dragleave', toX, toY);
-      }
-      fire(source, 'dragend', toX, toY);
-      return result;
-    },
-  };
-})()`;
+/** The library as one expression, built from the self-contained functions under `in-page/`. */
+const LIBRARY = `(${createPageLibrary.toString()})({readSemantics:${readSemanticsFunction.toString()},encodeJsonTransfer:${encodeJsonTransfer.toString()},nodeOp:${nodeOp.toString()},activeUnder:${activeUnder.toString()},placeMasks:${placeMasks.toString()},removeMasks:${removeMasks.toString()},nextFrame:${nextFrame.toString()},closedShadowRootsKey:${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)},registryKey:${JSON.stringify(REGISTRY_KEY)}})`;
 
 /**
  * Builds the library in the realm it is called in and answers its
@@ -293,13 +123,7 @@ const LIBRARY = `(() => {
  * A function's behavior cannot be changed from outside it, so even a page
  * that gets hold of the dispatcher holds only what it could build itself.
  */
-const LIBRARY_INSTALL = `function () {
-  const lib = ${LIBRARY};
-  return async (name, json) => {
-    const value = await lib[name](...JSON.parse(json));
-    return name === 'read' || name === 'focusedFrame' ? value : JSON.stringify(value === undefined ? null : value);
-  };
-}`;
+const LIBRARY_INSTALL = `function () {const lib = ${LIBRARY};return async (name, json) => {const value = await lib[name](...JSON.parse(json));return name === 'read' || name === 'focusedFrame' ? value : JSON.stringify(value === undefined ? null : value);};}`;
 
 /**
  * The function a call sends to a document whose library the engine holds a
@@ -328,7 +152,7 @@ export const LIBRARY_CALL = `async function (name, json) {
  */
 const libraries = new WeakMap<BidiConnection, Map<string, Promise<string | undefined>>>();
 
-/** The handles kept for `connection`'s contexts; a context the browser destroyed drops its own. */
+/** The handles kept for `connection`'s contexts; a context the browser destroyed or started navigating drops its own. */
 function librariesOf(connection: BidiConnection): Map<string, Promise<string | undefined>> {
   let kept = libraries.get(connection);
   if (kept === undefined) {
@@ -338,6 +162,10 @@ function librariesOf(connection: BidiConnection): Map<string, Promise<string | u
       for (const child of info.children ?? []) forget(child);
     };
     connection.on('browsingContext.contextDestroyed', forget);
+    // Evict on navigationStarted rather than load so a handle installed between DOMContentLoaded and load stays cached.
+    connection.on('browsingContext.navigationStarted', (info) => {
+      map.delete(info.context);
+    });
     libraries.set(connection, map);
     kept = map;
   }
