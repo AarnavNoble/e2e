@@ -651,7 +651,8 @@ mobile({
   it runs. Keep `workers` at what the suite can fill.
 - The replay cache keys on `app.bundleId`, so recordings made locally
   replay on hosted devices.
-- Leased devices warm up like local ones, before test timing starts.
+- Leased devices warm up in parallel before test timing starts.
+  Available from `@e2e-dev/mobile` 0.14.0. Earlier releases warmed one device at a time.
 
 <Accordion title="The DeviceProvider contract">
 ```ts
