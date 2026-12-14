@@ -259,6 +259,49 @@ describe('dragTo', () => {
     await performAtPoint(tab, { x: 10, y: 10 }, { kind: 'dragTo', target: { x: 50, y: 50 } }, budgetFor('dragTo'));
     expect(buttons(inputs)).toEqual([]);
   });
+
+  it('clips an oversized iframe element box to the iframe viewport before hit-testing', async () => {
+    let receive: (message: string) => void = () => undefined;
+    const hitPoints: unknown[] = [];
+    const transport: BidiTransport = {
+      send: (message) => {
+        const { id, method, params } = JSON.parse(message) as {
+          id: number;
+          method: string;
+          params: { target?: { context: string }; arguments?: { value: string }[]; functionDeclaration?: string };
+        };
+        const reply = (result: unknown): void => queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result })));
+        if (method === 'input.performActions') return reply({});
+        const [name, json] = params.arguments ?? [];
+        if (params.functionDeclaration !== LIBRARY_CALL || name === undefined || json === undefined) {
+          return reply({ type: 'success', result: { type: 'null' }, realm: 'r' });
+        }
+        const context = params.target?.context ?? '';
+        const args = JSON.parse(json.value) as unknown[];
+        const opName = name.value === 'op' ? String(args[1]) : name.value;
+        const opArgs = name.value === 'op' ? ((args[2] as unknown[] | undefined) ?? []) : args;
+        let value: unknown = null;
+        if (opName === 'checkEnabled') value = { ok: true };
+        else if (opName === 'stableBox') value = { box: { x: 0, y: 0, width: 200, height: 420 }, moving: false };
+        else if (opName === 'metrics') value = context === 'iframe-1' ? { width: 200, height: 100 } : { width: 800, height: 600 };
+        else if (opName === 'hitTest') {
+          hitPoints.push(opArgs);
+          value = { ok: true };
+        } else if (opName === 'frameBox') value = { x: 10, y: 20, hit: true };
+        reply({ type: 'success', result: { type: 'string', value: JSON.stringify(value) }, realm: 'r' });
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: () => undefined,
+      close: () => undefined,
+    };
+    const tab = new Tab(new BidiConnection(transport), 'top');
+    tab.linkFrame('iframe-1', 'top', '#tall');
+    const home = { tab, context: 'iframe-1', pageId: 'n1' };
+    await performOnNode({ projectRoot: '.', home: () => home }, home, { kind: 'tap' }, budgetFor('tap'));
+    expect(hitPoints).toEqual([[100, 50]]);
+  });
 });
 
 describe('type', () => {

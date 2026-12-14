@@ -29,6 +29,7 @@ import { closingWindow, WaitEnded, withInputWindow } from './input-window.ts';
 import { isGone, lostFocus, notActionable, stale, unsupported } from './errors.ts';
 import { parseChord, type MouseButton } from './input.ts';
 import type { NodeOps, Readiness } from './in-page/node-ops.ts';
+import { pageCall } from './page-lib.ts';
 import type { NodeHome, Tab } from './tab.ts';
 
 /** How long a long press holds by default. */
@@ -274,9 +275,9 @@ async function actionablePoint(target: WaitTarget, enabled: boolean): Promise<Vi
     // Checked again once the box holds still: an app can disable or block the element as it scrolls in or settles.
     const settledState = await op(target, 'checkEnabled', enabled);
     if (!settledState.ok) return settledState.reason;
-    const metrics = await target.home.tab.call('metrics');
-    // The box is in its own document's viewport, which the read of that document measures; a frame's is the frame's.
-    const shown = target.home.context === target.home.tab.context ? clip(box, metrics.width, metrics.height) : box;
+    // Measure the element's own document viewport so oversized or partially scrolled elements inside an iframe clip to the frame's visible area.
+    const metrics = await pageCall(target.home.tab.connection, target.home.context, 'metrics');
+    const shown = clip(box, metrics.width, metrics.height);
     if (shown === undefined) return 'it is outside the viewport';
     const centre = whole({ x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 });
     const hit = await op(target, 'hitTest', centre.x, centre.y);
