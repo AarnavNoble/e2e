@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { ConfigurationError, customLocator, defineEngine, EngineError, expectable, LOCATOR_ACTION_KINDS, TestError, type EngineHandle, type EngineSessionHandle, type EngineStepFactory } from '@e2e-dev/core/lib/engine/index';
+import { ConfigurationError, customLocator, defineEngine, EngineError, expectable, LOCATOR_ACTION_KINDS, TestError, type Engine, type EngineSessionHandle, type EngineStepFactory } from '@e2e-dev/core/lib/engine/index';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
 import { credentials, secrets, setSecretRegistry } from '@e2e-dev/core/lib/secrets';
 import { expect as expectFixture } from '../../src/expect/index.ts';
@@ -33,12 +33,12 @@ afterAll(() => rmSync(ARTIFACTS, { recursive: true, force: true }));
 const PNG = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' });
 
 /** An engine on platform `custom` whose worker opens handles with `members`. */
-function engineOf(members: Omit<EngineSessionHandle, 'dispose'>, name = 'fake'): EngineHandle {
+function engineOf(members: Omit<EngineSessionHandle, 'dispose'>, name = 'fake'): Engine {
   return defineEngine({ name, version: '1', platform: 'custom', start: startWith(members) });
 }
 
 /** A real fixture graph with an in-memory engine and no runner process or model provider. */
-async function runtime(engine: EngineHandle, overrides: Partial<E2EConfig> = {}, app?: TargetApp) {
+async function runtime(engine: Engine, overrides: Partial<E2EConfig> = {}, app?: TargetApp) {
   const config = resolveConfig({ targets: [{ name: 'fake', engine, ...(app === undefined ? {} : { app }) }], cache: 'off', ...overrides }, {
     projectRoot: process.cwd(), env: {},
   });

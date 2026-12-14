@@ -499,7 +499,7 @@ targets: [
 | Option | Type | Default |
 | --- | --- | --- |
 | [`name`](#name) | `string` | the platform |
-| [`engine`](#engine) | `EngineHandle` | required |
+| [`engine`](#engine) | `Engine` | required |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
 | [`trace`](#trace) | `RecordingMode` | the config's `trace` |
 | [`video`](#video) | `RecordingMode` | the config's `video` |
@@ -528,7 +528,7 @@ name: 'chromium', // default: the platform
 #### `engine`
 
 The engine driving the surface: `web(...)`, `mobile(...)`, or any
-`defineEngine` handle.
+`Engine` (such as one built with `defineEngine`).
 
 ```ts
 engine: web({ browser: 'firefox' }),
@@ -2088,7 +2088,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
 ```ts
 export interface Target<Services = Readonly<Record<string, unknown>>> {
   name?: string;
-  engine: EngineHandle;
+  engine: Engine;
   app?: TargetApp<Services>;
   trace?: RecordingMode;
   video?: RecordingMode;

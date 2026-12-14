@@ -28,10 +28,10 @@ import { pollDelay, sleep, withAbort } from '../internal/time.ts';
 import { pixelsProvenMasked } from '../run/secrecy.ts';
 import { screenPixels } from './screen-pixels.ts';
 import type {
+  Engine,
   EngineDisposeOptions,
   EngineEvent,
   EngineOpenOptions,
-  EngineHandle,
   EngineScreen,
   EngineScreenshotOptions,
   EngineSessionHandle,
@@ -62,7 +62,7 @@ import {
 } from './surface.ts';
 
 export interface HandleSessionOptions {
-  readonly engine: EngineHandle;
+  readonly engine: Engine;
   readonly targetName: string;
   /** Absolute directory of the attempt's artifacts: screenshots and videos are written under it. */
   readonly artifactsDir: string;

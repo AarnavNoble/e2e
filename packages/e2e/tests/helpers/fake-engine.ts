@@ -10,12 +10,12 @@
 
 import type {
   AnyEngineExtension,
+  Engine,
   EngineAppDeclaration,
   EngineCall,
   EngineDisposeOptions,
   EngineEvent,
   EngineExtension,
-  EngineHandle,
   EngineObserveOptions,
   EngineOpenOptions,
   EngineScreen,
@@ -71,7 +71,7 @@ export function startWith(members: Omit<EngineSessionHandle, 'dispose'> | (() =>
  * scope every engine has: the engine a target needs in a test that never
  * opens an attempt on it, such as one of config resolution or test selection.
  */
-export function stubEngine<Platform extends string>(platform: Platform, name = 'stub'): EngineHandle<undefined, Platform> {
+export function stubEngine<Platform extends string>(platform: Platform, name = 'stub'): Engine<undefined, Platform> {
   return defineEngine<undefined, Platform>({ name, version: '1.0.0', platform, start: idleStart });
 }
 
@@ -251,7 +251,7 @@ export interface FakeScreenMembers {
 export type FakeExtension = EngineExtension<{}, {}, {}, FakeScreenMembers, EngineWindowing>;
 
 export interface FakeEngineHandle {
-  readonly engine: EngineHandle<FakeWorkerData, string, FakeExtension>;
+  readonly engine: Engine<FakeWorkerData, string, FakeExtension>;
   /** Ordered event names: `prepare`, `start`, `open:0`, `flush:0`, `close:0`, `dispose`, `prepare.dispose`. */
   readonly events: string[];
   /** What each `start` received, in order. */

@@ -194,7 +194,7 @@ export function harness(options: HarnessOptions = {}, pinned = true): Harness {
     start: async ({ worker: data, signal = new AbortController().signal, onEvent = () => undefined } = {}) => {
       const binding = firstBinding(engineOptions.device);
       const own = data === null ? undefined : (data ?? { binding, session: runtime.pool.sessionFor('run-1', 0, 'ios'), runId: 'run-1', targetName: 'ios' });
-      worker = track(await engine.start({ app, projectRoot: PROJECT_ROOT, headed: false, signal, onEvent, ...(own === undefined ? {} : { worker: own }) }));
+      worker = track(await engine.start!({ app, projectRoot: PROJECT_ROOT, headed: false, signal, onEvent, ...(own === undefined ? {} : { worker: own }) }));
       return worker;
     },
     open: async (overrides = {}) => {
