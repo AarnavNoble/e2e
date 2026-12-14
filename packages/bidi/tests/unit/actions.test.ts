@@ -31,7 +31,7 @@ type PageAnswer = { readonly value: unknown } | { readonly exception: string };
  * name and arguments (a node op as `op` with the op's name first), and every
  * other script with `script`. Input goes through and is recorded in `inputs`.
  */
-function scriptedTab(answer: (name: string, args: unknown[]) => PageAnswer | Promise<PageAnswer>, script: () => unknown): { tab: Tab; inputs: unknown[] } {
+function scriptedTab(answer: (name: string, args: unknown[]) => PageAnswer | Promise<PageAnswer>, script: () => unknown, syncFrameBeforeWheel = false): { tab: Tab; inputs: unknown[] } {
   let receive: (message: string) => void = () => undefined;
   const inputs: unknown[] = [];
   const reply = (id: number, result: unknown): void => queueMicrotask(() => receive(JSON.stringify({ type: 'success', id, result })));
@@ -59,7 +59,7 @@ function scriptedTab(answer: (name: string, args: unknown[]) => PageAnswer | Pro
     onClose: () => undefined,
     close: () => undefined,
   };
-  return { tab: new Tab(new BidiConnection(transport), 'top'), inputs };
+  return { tab: new Tab(new BidiConnection(transport), 'top', undefined, syncFrameBeforeWheel), inputs };
 }
 
 /** A budget of one second for an action named `label`. */
@@ -405,5 +405,56 @@ describe('a wait whose page call waits for the library', () => {
     setTimeout(release, 375);
     await expect(scrolled).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     expect(calls).toEqual([]);
+  });
+});
+
+describe('wheel swipe', () => {
+  it('skips pre-wheel frame sync on Chromium and runs sandboxed frame sync before wheel on Firefox', async () => {
+    const record = async (syncFrameBeforeWheel: boolean): Promise<string[]> => {
+      const events: string[] = [];
+      const { tab } = scriptedTab(
+        (name) => {
+          events.push(`page:${name}`);
+          if (name === 'metrics') return { value: { width: 800, height: 600 } };
+          return { value: null };
+        },
+        () => ({ type: 'null' }),
+        syncFrameBeforeWheel,
+      );
+      const originalSend = tab.connection.send.bind(tab.connection);
+      vi.spyOn(tab.connection, 'send').mockImplementation((method, params) => {
+        if (method === 'script.callFunction') {
+          const sandbox = (params as { target?: { sandbox?: string } }).target?.sandbox;
+          if (sandbox !== undefined) events.push(`sandbox:${sandbox}`);
+        } else if (method === 'input.performActions') {
+          const actions = (params as { actions: { type: string }[] }).actions;
+          events.push(`input:${actions.map((action) => action.type).join(',')}`);
+        }
+        return originalSend(method, params);
+      });
+      await performAtPoint(tab, { x: 100, y: 120 }, { kind: 'swipe', direction: 'down' }, budgetFor('swipe'));
+      return events;
+    };
+
+    expect(await record(false)).toEqual(['page:metrics', 'input:pointer,wheel', 'page:nextFrame']);
+    expect(await record(true)).toEqual(['page:metrics', 'sandbox:e2e-frame', 'input:pointer,wheel', 'page:nextFrame']);
+  });
+
+  it('caps a stalled pre-wheel frame sync below the call budget so wheel still dispatches', async () => {
+    const { tab, inputs } = scriptedTab(
+      (name) => (name === 'metrics' ? { value: { width: 800, height: 600 } } : { value: null }),
+      () => ({ type: 'null' }),
+      true,
+    );
+    const originalSend = tab.connection.send.bind(tab.connection);
+    vi.spyOn(tab.connection, 'send').mockImplementation((method, params) => {
+      if (method === 'script.callFunction' && (params as { target?: { sandbox?: string } }).target?.sandbox === 'e2e-frame') {
+        return new Promise(() => undefined);
+      }
+      return originalSend(method, params);
+    });
+    const budget = new Budget({ signal: new AbortController().signal, timeoutMs: 120, origin: 'test' }, 'swipe');
+    await budget.run(() => performAtPoint(tab, { x: 100, y: 120 }, { kind: 'swipe', direction: 'down' }, budget));
+    expect(inputs).toHaveLength(1);
   });
 });

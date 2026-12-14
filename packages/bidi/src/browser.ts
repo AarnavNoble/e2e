@@ -305,9 +305,10 @@ export function createBrowser(surface: BidiSurface, step: EngineStepFactory, res
         numbers('move(x, y)', x, y);
         return budget.send(() => tab.mouse.move(x, y));
       }),
-      wheel: input('mouse.wheel', undefined, (tab, budget, deltaX: number, deltaY: number) => {
+      wheel: input('mouse.wheel', undefined, async (tab, budget, deltaX: number, deltaY: number) => {
         numbers('wheel(deltaX, deltaY)', deltaX, deltaY);
-        return budget.send(() => tab.mouse.wheel(deltaX, deltaY));
+        await tab.syncWheelFrame(budget);
+        await budget.send(() => tab.mouse.wheel(deltaX, deltaY));
       }),
       down: input('mouse.down', undefined, (tab, budget) => budget.send(() => tab.mouse.down())),
       up: input('mouse.up', undefined, (tab, budget) => budget.send(() => tab.mouse.up())),

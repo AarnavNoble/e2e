@@ -633,6 +633,7 @@ async function swipe(budget: Budget, tab: Tab, at: ViewportPoint, box: { readonl
   const extent = direction === 'up' || direction === 'down' ? box.height : box.width;
   const distance = Math.max(1, Math.round(extent * WHEEL_SHARE[action.momentum ?? 'none']));
   const [deltaX, deltaY] = direction === 'down' ? [0, distance] : direction === 'up' ? [0, -distance] : direction === 'right' ? [distance, 0] : [-distance, 0];
+  await tab.syncWheelFrame(budget);
   await budget.send(() => tab.mouse.wheelAt(at.x, at.y, deltaX, deltaY));
   await tab.call('nextFrame').catch(() => undefined);
 }

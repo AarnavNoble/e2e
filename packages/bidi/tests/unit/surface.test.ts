@@ -200,6 +200,58 @@ describe('BidiSurface handles', () => {
     await surface.dispose(cleanup);
   });
 
+  it('syncs a painted frame in an isolated sandbox before context.mouse.wheel on Firefox only, and caps stalled waits below the budget', async () => {
+    const chromiumFake = fakeBrowser();
+    const chromiumSurface = await started(chromiumFake, { browser: 'chromium' });
+    const steps: EngineStepFactory = (_options, run) => (...args) => run(operation(), ...args);
+    const { members: chromium } = createBrowser(chromiumSurface, steps, (url) => url);
+    const beforeChromium = chromiumFake.sent.length;
+    await chromium.mouse.wheel(0, 240);
+    const chromiumSent = chromiumFake.sent.slice(beforeChromium);
+    expect(chromiumSent.some((call) => call.method === 'script.callFunction')).toBe(false);
+    expect(
+      chromiumSent.some(
+        (call) => call.method === 'input.performActions' && (call.params['actions'] as { type?: string }[] | undefined)?.some((action) => action.type === 'wheel'),
+      ),
+    ).toBe(true);
+    await chromiumSurface.dispose(cleanup);
+
+    const firefoxFake = fakeBrowser();
+    const firefoxSurface = await started(firefoxFake, { browser: 'firefox' });
+    const { members: firefox } = createBrowser(firefoxSurface, steps, (url) => url);
+    const beforeFirefox = firefoxFake.sent.length;
+    await firefox.mouse.wheel(0, 240);
+    const firefoxSent = firefoxFake.sent.slice(beforeFirefox);
+    const frameIndex = firefoxSent.findIndex(
+      (call) => call.method === 'script.callFunction' && (call.params['target'] as { sandbox?: string } | undefined)?.sandbox === 'e2e-frame',
+    );
+    const wheelIndex = firefoxSent.findIndex(
+      (call) => call.method === 'input.performActions' && (call.params['actions'] as { type?: string }[] | undefined)?.some((action) => action.type === 'wheel'),
+    );
+    expect(frameIndex).toBeGreaterThanOrEqual(0);
+    expect(wheelIndex).toBeGreaterThan(frameIndex);
+
+    // A stalled frame sync (e.g. paused/frozen timers) must cap below the step budget so wheel still dispatches.
+    const stalled = deferred<Answer>();
+    firefoxFake.answers.set('script.callFunction', (params) => {
+      if ((params['target'] as { sandbox?: string } | undefined)?.sandbox === 'e2e-frame') return stalled.promise;
+      return { result: { type: 'success', result: { type: 'null' }, realm: 'r' } };
+    });
+    const shortSteps: EngineStepFactory = (_options, run) => (...args) => run(operation(120), ...args);
+    const { members: shortFirefox } = createBrowser(firefoxSurface, shortSteps, (url) => url);
+    const beforeStalled = firefoxFake.sent.length;
+    await shortFirefox.mouse.wheel(0, 120);
+    const stalledSent = firefoxFake.sent.slice(beforeStalled);
+    expect(
+      stalledSent.some(
+        (call) => call.method === 'input.performActions' && (call.params['actions'] as { type?: string }[] | undefined)?.some((action) => action.type === 'wheel'),
+      ),
+    ).toBe(true);
+    stalled.resolve({ result: { type: 'success', result: { type: 'undefined' }, realm: 'r' } });
+    firefoxFake.answers.delete('script.callFunction');
+    await firefoxSurface.dispose(cleanup);
+  });
+
   it('forgets the tabs it opened once they closed or the handle closed', async () => {
     const fake = fakeBrowser();
     const surface = await started(fake);

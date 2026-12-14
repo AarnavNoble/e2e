@@ -105,4 +105,17 @@ test.describe('pointer gestures, drag-and-drop, and scrolling', () => {
     await screen.scrollTo('bottom');
     await expect(footnote).toBeInViewport({ ratio: 1 });
   });
+
+  test('dispatches mouse.wheel even when the page pauses requestAnimationFrame and setTimeout', async ({ screen, context }) => {
+    const pane = screen.getByRole('list', 'Scrollable list');
+    await pane.scrollIntoView();
+    const paneBox = await context.evaluate<{ x: number; y: number }>(() => {
+      const rect = document.getElementById('scroll-pane')!.getBoundingClientRect();
+      Object.assign(window, { requestAnimationFrame: () => 0, setTimeout: () => 0 });
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    });
+    await context.mouse.move(paneBox.x, paneBox.y);
+    await context.mouse.wheel(0, 240);
+    await expect.poll(async () => Number(await screen.getByRole('status', 'Scroll position').textContent())).toBeGreaterThan(0);
+  });
 });
