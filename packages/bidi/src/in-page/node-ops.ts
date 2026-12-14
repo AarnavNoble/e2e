@@ -195,18 +195,141 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     target.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     target.dispatchEvent(new Event('change', { bubbles: true }));
   };
-
-  /** The label that draws a checkbox or radio with no box of its own: the first of its labels shown with a box. */
-  const drawingLabel = (element: Element): Element | null => {
-    if (!(element instanceof HTMLInputElement) || (element.type !== 'checkbox' && element.type !== 'radio')) return null;
+  const closedRoots = (globalThis as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[Symbol.for('e2e.closedShadowRoots')];
+  /** An element's parent in the flat tree: its slot (open or tracked closed shadow root), parentElement, or shadow host. */
+  const flatParent = (at: Element): Element | null => {
+    if (at.assignedSlot != null) return at.assignedSlot;
+    if (at.parentElement !== null) {
+      const closed = closedRoots?.get(at.parentElement);
+      if (closed !== undefined && typeof closed.querySelectorAll === 'function') {
+        const wanted = at.getAttribute('slot') ?? '';
+        for (const slot of closed.querySelectorAll('slot')) {
+          if (!(slot instanceof HTMLSlotElement)) continue;
+          if (closed.slotAssignment === 'manual') {
+            if (slot.assignedElements().includes(at)) return slot;
+          } else if ((slot.getAttribute('name') ?? '') === wanted) {
+            return slot;
+          }
+        }
+      }
+      return at.parentElement;
+    }
+    const root = at.getRootNode();
+    return root instanceof ShadowRoot ? root.host : null;
+  };
+  /** Hit-test `element` at `(x, y)` from the document down through open and closed shadow roots. */
+  const hitTestFor = (element: Element, x: number, y: number): Readiness => {
+    if (typeof element.ownerDocument.elementFromPoint !== 'function') return { ok: false, reason: 'its centre is outside the window' };
+    let hit = element.ownerDocument.elementFromPoint(x, y);
+    const visited = new Set<Element>();
+    while (hit !== null && !visited.has(hit)) {
+      visited.add(hit);
+      const shadow = hit.shadowRoot ?? closedRoots?.get(hit) ?? null;
+      if (shadow === null || typeof shadow.elementFromPoint !== 'function') break;
+      const inner = shadow.elementFromPoint(x, y);
+      if (inner === null || inner === hit) break;
+      hit = inner;
+    }
+    if (hit === null) return { ok: false, reason: 'its centre is outside the window' };
+    // A part of a button or link is pressed through it, as Playwright retargets one: a hit on the control (its
+    // part may have pointer-events: none) reaches the part too. A field is never retargeted.
+    const control = element.matches('input, textarea, select') ? element : (element.closest('button, [role=button], a, [role=link]') ?? element);
+    // Walk up from the hit through slots, parents, and shadow hosts: Node.contains stops at a slot and a shadow root.
+    for (let at: Element | null = hit; at !== null; at = flatParent(at)) {
+      if (at === element || at === control) return { ok: true };
+    }
+    // A click inside the label of the element reaches it, unless it presses another control the label holds, including
+    // interactive controls inside shadow roots within the label.
+    for (let at: Element | null = hit; at !== null; at = flatParent(at)) {
+      if (at instanceof HTMLLabelElement) {
+        if (at.control === element) return { ok: true };
+        break;
+      }
+      if (at.matches(INTERACTIVE)) break;
+    }
+    return { ok: false, reason: `another element (${hit.tagName.toLowerCase()}${hit.id === '' ? '' : `#${hit.id}`}) would receive the click` };
+  };
+  /** Whether `element` is a checkbox or radio hidden or visually clipped away (such as `display: none` or `.sr-only`). */
+  const isClippedHiddenCheckbox = (element: Element): element is HTMLInputElement => {
+    if (!(element instanceof HTMLInputElement) || (element.type !== 'checkbox' && element.type !== 'radio')) return false;
     const own = element.getBoundingClientRect();
-    if (own.width > 0 && own.height > 0) return null;
+    if (own.width <= 0 || own.height <= 0) return true;
+    const style = getComputedStyle(element);
+    return (
+      style.clip === 'rect(0px, 0px, 0px, 0px)' ||
+      style.clip === 'rect(0px 0px 0px 0px)' ||
+      /^inset\(\s*(?:50%|100%)\s*\)$/.test(style.clipPath ?? '') ||
+      (own.width <= 1 && own.height <= 1 && (style.overflow === 'hidden' || style.overflow === 'clip' || style.overflowX === 'hidden' || style.overflowX === 'clip'))
+    );
+  };
+  const visibleLabels = (element: HTMLInputElement): HTMLLabelElement[] => {
+    const found: HTMLLabelElement[] = [];
     for (const label of element.labels ?? []) {
       if (!label.checkVisibility({ visibilityProperty: true })) continue;
       const box = label.getBoundingClientRect();
-      if (box.width > 0 && box.height > 0) return label;
+      if (box.width > 0 && box.height > 0) found.push(label);
+    }
+    return found;
+  };
+  /** Picks a whole-pixel viewport point inside `label` whose deep hit-test activates `element` without hitting an interactive descendant. */
+  const verifiedLabelPoint = (element: HTMLInputElement, label: HTMLLabelElement): { readonly x: number; readonly y: number } | null => {
+    if (typeof element.ownerDocument.elementFromPoint !== 'function') return null;
+    const rect = label.getBoundingClientRect();
+    const left = Math.max(0, rect.left);
+    const top = Math.max(0, rect.top);
+    const right = Math.min(innerWidth, rect.right);
+    const bottom = Math.min(innerHeight, rect.bottom);
+    if (right <= left || bottom <= top) return null;
+    const width = right - left;
+    const height = bottom - top;
+    const clampX = (value: number): number => Math.min(Math.floor(right - 0.001), Math.max(Math.ceil(left), Math.round(value)));
+    const clampY = (value: number): number => Math.min(Math.floor(bottom - 0.001), Math.max(Math.ceil(top), Math.round(value)));
+    const cx = clampX(left + width / 2);
+    const cy = clampY(top + height / 2);
+    const candidates: readonly (readonly [number, number])[] = [
+      [cx, cy],
+      [clampX(left + width * 0.25), cy],
+      [clampX(left + width * 0.75), cy],
+      [clampX(left + 2), cy],
+      [clampX(right - 2), cy],
+      [cx, clampY(top + 2)],
+      [cx, clampY(bottom - 2)],
+    ];
+    const seen = new Set<string>();
+    for (const [x, y] of candidates) {
+      const key = `${x},${y}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (hitTestFor(element, x, y).ok) return { x, y };
     }
     return null;
+  };
+  /** Whether the element's own viewport-clipped center already activates `element` or its label. */
+  const ownPointReachable = (element: HTMLInputElement, own: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): boolean => {
+    if (typeof element.ownerDocument.elementFromPoint !== 'function') return false;
+    const left = Math.max(0, own.x);
+    const top = Math.max(0, own.y);
+    const right = Math.min(innerWidth, own.x + own.width);
+    const bottom = Math.min(innerHeight, own.y + own.height);
+    if (right <= left || bottom <= top) return false;
+    return hitTestFor(element, Math.round(left + (right - left) / 2), Math.round(top + (bottom - top) / 2)).ok;
+  };
+  /** Finds a visible associated label for a clipped/hidden checkbox or radio, preferring one with a verified reachable activation point. */
+  const labelFallback = (element: HTMLInputElement): { readonly label: HTMLLabelElement; readonly point: { readonly x: number; readonly y: number } | null } | null => {
+    const labels = visibleLabels(element);
+    if (labels.length === 0) return null;
+    for (const label of labels) {
+      const point = verifiedLabelPoint(element, label);
+      if (point !== null) return { label, point };
+    }
+    return { label: labels[0]!, point: null };
+  };
+  /** The label to scroll into view when a hidden or clipped checkbox/radio cannot be reached at its own box. */
+  const drawingLabel = (element: Element): Element | null => {
+    if (!isClippedHiddenCheckbox(element)) return null;
+    const own = ops.box();
+    if (own !== null && ownPointReachable(element, own)) return null;
+    return labelFallback(element)?.label ?? null;
   };
   /** How much of `target`'s box is inside the window, past what its scrolling ancestors clip. */
   const intersection = (target: Element): { readonly intersects: boolean; readonly ratio: number } => {
@@ -246,22 +369,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return { ok: true };
     },
     hitTest(x, y) {
-      const element = live();
-      const root = element.getRootNode();
-      const hit = (root instanceof ShadowRoot ? root : document).elementFromPoint(x, y);
-      if (hit === null) return { ok: false, reason: 'its centre is outside the window' };
-      // A part of a button or link is pressed through it, as Playwright retargets one: a hit on the control (its
-      // part may have pointer-events: none) reaches the part too. A field is never retargeted.
-      const control = element.matches('input, textarea, select') ? element : (element.closest('button, [role=button], a, [role=link]') ?? element);
-      // Walk up from the hit through slots, parents, and shadow hosts: Node.contains stops at a slot and a shadow root.
-      for (let at: Node | null = hit; at !== null; at = at instanceof Element && at.assignedSlot !== null ? at.assignedSlot : (at.parentNode ?? (at instanceof ShadowRoot ? at.host : null))) {
-        if (at === element || at === control) return { ok: true };
-      }
-      // A click inside the label of the element reaches it, unless it presses another control the label holds. Only
-      // the control the label activates: a link in the same label, covered, is not what the click would press.
-      const label = hit.closest('label');
-      if (label !== null && label.control === element && !label.contains(hit.closest(INTERACTIVE))) return { ok: true };
-      return { ok: false, reason: `another element (${hit.tagName.toLowerCase()}${hit.id === '' ? '' : `#${hit.id}`}) would receive the click` };
+      return hitTestFor(live(), x, y);
     },
     scrollIntoView() {
       const element = live();
@@ -434,11 +542,25 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const element = live();
       // Picked again in each frame: a checkbox can lay out a box of its own as it scrolls in, and its label can hide or leave.
       const read = () => {
-        const own = ops.box();
-        const drawn = own === null ? drawingLabel(element) : element;
-        if (drawn === null) return null;
-        const { left, top, width, height } = drawn.getBoundingClientRect();
-        return { own, left, top, width, height };
+        const ownBox = ops.box();
+        if (!isClippedHiddenCheckbox(element)) {
+          if (ownBox === null) return null;
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { own: ownBox, point: null, left, top, width, height };
+        }
+        // Keep the input's own box when a hit at its center already activates the input or its wrapping label.
+        if (ownBox !== null && ownPointReachable(element, ownBox)) {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { own: ownBox, point: null, left, top, width, height };
+        }
+        const fallback = labelFallback(element);
+        if (fallback !== null) {
+          const { left, top, width, height } = fallback.label.getBoundingClientRect();
+          return { own: null, point: fallback.point, left, top, width, height };
+        }
+        if (ownBox === null) return null;
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return { own: ownBox, point: null, left, top, width, height };
       };
       if (read() === null) return { box: null, moving: false };
       // Read in two consecutive frames, as Playwright's stable check does: a transition started since the last frame has its
@@ -473,9 +595,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         before.own?.x !== after.own?.x ||
         before.own?.y !== after.own?.y ||
         before.own?.width !== after.own?.width ||
-        before.own?.height !== after.own?.height;
+        before.own?.height !== after.own?.height ||
+        before.point?.x !== after.point?.x ||
+        before.point?.y !== after.point?.y;
       if (after.own !== null) return { box: after.own, moving };
-      return { box: { x: Math.round(after.left + after.width / 2) - 0.5, y: Math.round(after.top + after.height / 2) - 0.5, width: 1, height: 1 }, moving };
+      const aimX = after.point?.x ?? Math.round(after.left + after.width / 2);
+      const aimY = after.point?.y ?? Math.round(after.top + after.height / 2);
+      return { box: { x: aimX - 0.5, y: aimY - 0.5, width: 1, height: 1 }, moving };
     },
     scrollIntoViewIfNeeded(label = false) {
       const element = live();
