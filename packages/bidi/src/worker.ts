@@ -16,7 +16,9 @@ import {
   type EngineSessionHandle,
   type EngineStartOptions,
   type EngineWorker,
+  type ViewportSize,
 } from '@e2e-dev/core/engine';
+import type { Budget } from './budget.ts';
 import { invalidState, unsupported } from './errors.ts';
 import type { BidiExtension } from './fixtures.ts';
 import { sessionHandle } from './handle.ts';
@@ -30,6 +32,9 @@ import { BidiSurface } from './surface.ts';
 
 /** How long launching the browser and opening its session may take. */
 const LAUNCH_TIMEOUT_MS = 60_000;
+/** Extra width and height reserved for Firefox's window chrome so a viewport fits inside the client window without clipping cross-origin iframe input. */
+const FIREFOX_CHROME_WIDTH = 40;
+const FIREFOX_CHROME_HEIGHT = 160;
 
 /** The events the worker follows, for every user context. */
 const EVENTS: [string, ...string[]] = [
@@ -65,6 +70,10 @@ export class BidiWorker implements EngineWorker<BidiExtension> {
    * that shows another's take turns across handles.
    */
   readonly foreground: Foreground;
+  /** Largest Firefox client-window size confirmed so far; reset on relaunch. */
+  private windowSize: { width: number; height: number } | undefined;
+  /** Serializes Firefox client-window queries and resizes so concurrent handles never undo a larger enlargement. */
+  private windowResize: Promise<void> = Promise.resolve();
 
   private constructor(
     readonly options: ResolvedBidiOptions,
@@ -163,6 +172,44 @@ export class BidiWorker implements EngineWorker<BidiExtension> {
     return false;
   }
 
+  /**
+   * Ensures Firefox's client window is large enough to hold `viewport` plus its
+   * browser chrome. Firefox headless opens a 1366x768 window whose chrome leaves
+   * ~683px of content height; `browsingContext.setViewport` does not grow the
+   * window, so Fission drops pointer events in cross-origin iframes below the
+   * window's bottom edge. Only grows, so concurrent handles never lose room.
+   */
+  async ensureWindowFits(viewport: ViewportSize, budget?: Budget): Promise<void> {
+    if (this.options.browser !== 'firefox') return;
+    if (budget !== undefined && !budget.live()) return;
+    const needWidth = viewport.width + FIREFOX_CHROME_WIDTH;
+    const needHeight = viewport.height + FIREFOX_CHROME_HEIGHT;
+    if (this.windowSize !== undefined && this.windowSize.width >= needWidth && this.windowSize.height >= needHeight) return;
+    const run = this.windowResize.then(async () => {
+      if (budget !== undefined && !budget.live()) return;
+      if (this.windowSize !== undefined && this.windowSize.width >= needWidth && this.windowSize.height >= needHeight) return;
+      const connection = this.connection();
+      const clientWindows = (await connection.send('browser.getClientWindows', {}).catch(() => undefined))?.clientWindows ?? [];
+      if (budget !== undefined && !budget.live()) return;
+      const win = clientWindows.find((each) => each.active) ?? clientWindows[0];
+      if (win === undefined) return;
+      const width = Math.max(win.width, this.windowSize?.width ?? 0, needWidth);
+      const height = Math.max(win.height, this.windowSize?.height ?? 0, needHeight);
+      if (width > win.width || height > win.height) {
+        const state = await connection.send('browser.setClientWindowState', { clientWindow: win.clientWindow, state: 'normal', width, height }).catch(() => undefined);
+        if (state === undefined) return;
+        this.windowSize = {
+          width: typeof state.width === 'number' ? state.width : width,
+          height: typeof state.height === 'number' ? state.height : height,
+        };
+        return;
+      }
+      this.windowSize = { width: win.width, height: win.height };
+    });
+    this.windowResize = run.catch(() => undefined);
+    await run;
+  }
+
   /** Forgets a handle that closed. */
   release(handle: BidiSurface): void {
     this.handles.delete(handle);
@@ -207,6 +254,7 @@ export class BidiWorker implements EngineWorker<BidiExtension> {
     }
     this.browser = browser;
     this.foreground.resetPointer();
+    this.windowSize = undefined;
     try {
       await raceAbort(() => this.follow(browser), signal, 'initializing the browser session');
       if (this.disposed) throw invalidState('the worker has closed');

@@ -333,8 +333,10 @@ export class BidiSurface implements EngineDisposable {
     return tab;
   }
 
-  private async sizeUserContext(userContext: string, viewport: ViewportSize): Promise<void> {
-    await this.connection().send('browsingContext.setViewport', { userContexts: [userContext], viewport: { width: viewport.width, height: viewport.height } });
+  private async sizeUserContext(userContext: string, viewport: ViewportSize, budget?: Budget): Promise<void> {
+    await this.worker.ensureWindowFits(viewport, budget);
+    const send = () => this.connection().send('browsingContext.setViewport', { userContexts: [userContext], viewport: { width: viewport.width, height: viewport.height } });
+    await (budget !== undefined ? budget.send(send) : send());
   }
 
   /** Closes a tab, which stays one of the handle's when the browser refused: a close that did not happen is not reported as one. */
@@ -420,7 +422,8 @@ export class BidiSurface implements EngineDisposable {
         budget.check();
       }
       const userContext = this.requireUserContext();
-      await budget.send(() => this.sizeUserContext(userContext, size));
+      await this.sizeUserContext(userContext, size, budget);
+      budget.check();
       this.viewport = size;
     });
   }
