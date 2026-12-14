@@ -2058,6 +2058,132 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   if (options.mode.kind === 'all') {
     const keep = options.keep;
+    const filter = options.mode.filter;
+    if (filter !== undefined) {
+      // Candidate-filtered locator read: skips getComputedStyle, describe, and
+      // serialization for elements that cannot match the query.
+      const slotAriaHiddenOf = (el: Element): boolean => {
+        const host = el.parentElement;
+        for (let at = slotOf(el); at !== null && at !== host; at = flatParentOf(at)) {
+          if ((at.getAttribute('aria-hidden') ?? '').toLowerCase() === 'true') return true;
+        }
+        return false;
+      };
+      const isDropped = memoized((el: Element): boolean => {
+        if (hidesSubtree(el, styleOf(el))) return true;
+        if (slotPathOf(el).dropped) return true;
+        const parent = parentOrHostOf(el);
+        return parent !== null && isDropped(parent);
+      });
+      const matchesCandidate = (el: Element, tag: string, listed: boolean): boolean => {
+        switch (filter.kind) {
+          case 'role': {
+            if (!listed) return false;
+            const implicit = implicitRole(el);
+            if (implicit !== null) return implicit === filter.role;
+            if (tag === 'iframe') return filter.role === 'iframe';
+            return filter.role === 'box' && isVisibleEmptyBox(el);
+          }
+          case 'label':
+            if (!listed) return false;
+            return (
+              el.hasAttribute('aria-label') ||
+              el.hasAttribute('aria-labelledby') ||
+              ((el as Element & { labels?: NodeListOf<HTMLLabelElement> | null }).labels?.length ?? 0) > 0
+            );
+          case 'testId':
+            return el.hasAttribute(options.testIdAttribute);
+          case 'placeholder':
+            return listed && el.hasAttribute('placeholder');
+          case 'keep':
+            return keep?.has(el) === true;
+        }
+      };
+      const includeCandidate = (el: Element, parent: number, tag: string, ariaHidden: boolean): number | undefined => {
+        const style = styleOf(el);
+        if (filter.kind === 'role') {
+          if (isHidden(el, style)) {
+            if (!(el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio'))) return undefined;
+            if (isDropped(el) || !isDrawnByLabel(el, style)) return undefined;
+          }
+        }
+        if (nodes.length >= maxNodes) {
+          truncated = true;
+          return undefined;
+        }
+        const index = include(el, parent, style);
+        const node = nodes[index]!;
+        if (ariaHidden) node.ariaHidden = true;
+        if (node.states.hidden && !isDropped(el) && isDrawnByLabel(el, style)) node.states.hidden = false;
+        if (tag === 'iframe') markFrame(node, el, style);
+        return index;
+      };
+      const rootTag = element.tagName.toLowerCase();
+      const rootAriaHidden = (element.getAttribute('aria-hidden') ?? '').toLowerCase() === 'true';
+      let rootIncluded = false;
+      if (!(filter.kind === 'role' && rootAriaHidden) && matchesCandidate(element, rootTag, true)) {
+        rootIncluded = includeCandidate(element, -1, rootTag, rootAriaHidden) !== undefined;
+      }
+      if (!rootIncluded) {
+        // Placeholder root avoids calling documentElement.innerText on every filtered locate.
+        const placeholder: RawObservedNode = {
+          parent: -1,
+          role: null,
+          name: null,
+          labels: null,
+          text: null,
+          value: null,
+          selection: null,
+          inputPurpose: 'none',
+          states: { checked: null, disabled: false, selected: null, expanded: null, pressed: null, focused: false, hidden: true, secure: false, readonly: null, empty: null },
+          level: null,
+          attributes: Object.create(null) as Record<string, string>,
+          testId: null,
+          rect: null,
+          origin: null,
+        };
+        if (rootAriaHidden) placeholder.ariaHidden = true;
+        nodes.push(placeholder);
+        if (registry === undefined) elements.push(element);
+        ids.push(stamp(element));
+      }
+      if (filter.kind === 'role' && rootAriaHidden) return observation() as SemanticResult<Mode, Registry>;
+      let remaining = -1;
+      if (filter.kind === 'keep') {
+        if (keep === undefined || keep.size === 0) return observation() as SemanticResult<Mode, Registry>;
+        remaining = keep.size - (keep.has(element) ? 1 : 0);
+      }
+      if (remaining === 0) return observation() as SemanticResult<Mode, Registry>;
+      const walkFiltered = (el: Element, parent: number, aboveUnread: boolean, aboveAriaHidden: boolean): void => {
+        if (truncated || remaining === 0) return;
+        const tag = el.tagName.toLowerCase();
+        const unread = aboveUnread || SKIP_TAGS.indexOf(tag) !== -1;
+        const ariaHidden = aboveAriaHidden || (el.getAttribute('aria-hidden') ?? '').toLowerCase() === 'true' || slotAriaHiddenOf(el);
+        if (filter.kind === 'role' && ariaHidden) return;
+        const listed = !unread || keep?.has(el) === true || el.hasAttribute(options.testIdAttribute);
+        let index = parent;
+        if (matchesCandidate(el, tag, listed)) {
+          const added = includeCandidate(el, parent, tag, ariaHidden);
+          if (added !== undefined) {
+            index = added;
+            if (remaining > 0) remaining -= 1;
+          }
+        }
+        if (tag === 'iframe' && listed) return;
+        if (truncated || remaining === 0) return;
+        const innerUnread = unread || (OPAQUE_TAGS.indexOf(tag) !== -1 && tag !== 'svg' && tag !== 'math');
+        const kids = childrenOf(el);
+        for (let i = 0; i < kids.length; i += 1) walkFiltered(kids[i]!, index, innerUnread, ariaHidden);
+        const shadow = shadowRootOf(el);
+        if (shadow !== null) {
+          const skids = childrenOf(shadow);
+          for (let i = 0; i < skids.length; i += 1) walkFiltered(skids[i]!, index, innerUnread, ariaHidden);
+        }
+      };
+      const rootKids = childrenOf(element);
+      for (let i = 0; i < rootKids.length; i += 1) walkFiltered(rootKids[i]!, 0, false, rootAriaHidden);
+      return observation() as SemanticResult<Mode, Registry>;
+    }
     /** What an element inherits from the elements above it. */
     interface Above {
       /** Under an element the walk does not read: only an element a locator asks for is listed. */

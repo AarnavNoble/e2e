@@ -531,7 +531,7 @@ export class BidiSurface implements EngineDisposable {
       const tab = this.readTab(call);
       if (tab === undefined) return [];
       const { nodes, screen } = await locateInTab(tab, this.readContext(), expression, Date.now() + budget.deadline.remaining());
-      if (this.listeners.traced === true) this.emit({ type: 'snapshot', snapshot: screen });
+      if (this.listeners.traced === true && screen !== undefined) this.emit({ type: 'snapshot', snapshot: screen });
       return nodes;
     });
   }

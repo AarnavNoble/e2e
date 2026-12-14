@@ -117,6 +117,18 @@ export interface RegistryObservation extends ObservedDocument {
 
 export type RawObservation = HandleObservation | RegistryObservation;
 
+/**
+ * Optional candidate filter for an `all` read: restricts `describe` and wire
+ * output to elements that could match a locator query, skipping style and
+ * layout reads on non-candidates.
+ */
+export type AllCandidateFilter =
+  | { readonly kind: 'role'; readonly role: string }
+  | { readonly kind: 'label' }
+  | { readonly kind: 'testId' }
+  | { readonly kind: 'placeholder' }
+  | { readonly kind: 'keep' };
+
 export type SemanticMode =
   | { kind: 'node' }
   /** The element's `states.hidden` alone, for the `visible` narrowing a selector engine applies. */
@@ -142,6 +154,8 @@ export type SemanticMode =
       kind: 'all';
       maxNodes: number;
       idSeed: number;
+      /** Restricts emitted nodes to candidates for one locator query when set. */
+      filter?: AllCandidateFilter;
     };
 
 /** Result of one read, selected by the mode discriminant and by whether the read named a registry. */
