@@ -107,7 +107,8 @@ await app.open(); // a fresh start, storage kept
 
 ### `logs`
 
-Available from `e2e` 0.27.0 and `@e2e-dev/web` 0.18.0.
+Available from `e2e` 0.27.0, with `@e2e-dev/web` 0.18.0 or
+`@e2e-dev/electron` 0.2.0.
 
 Collects console output from the app during the attempt, across every tab or
 window, oldest first.
@@ -158,11 +159,15 @@ Behavior:
   [`expect.poll`](/reference/expect#polling-a-value), before calling
   `snapshot()`.
 - See [Console logs and errors](/reference/web#console-logs-and-errors) for
-  browser-specific behavior.
+  browser-specific behavior. On Electron, `app.logs` also includes
+  main-process console output prefixed with `[main] `, and `app.errors`
+  includes renderer crashes. See
+  [Electron console logs and errors](/reference/electron#console-logs-and-errors).
 
 ### `errors`
 
-Available from `e2e` 0.27.0 and `@e2e-dev/web` 0.18.0.
+Available from `e2e` 0.27.0, with `@e2e-dev/web` 0.18.0 or
+`@e2e-dev/electron` 0.2.0.
 
 Collects uncaught errors and unhandled promise rejections from the app
 during the attempt, across every tab or window, oldest first.
