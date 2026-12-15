@@ -571,8 +571,9 @@ writes your package manager's command: `npx e2e mcp`, `pnpm exec e2e mcp`,
 </Tabs>
 
 - **The plugin.** The [e2e plugin](/coding-agents#install-the-skill)
-  includes the server as `npx -y e2e@<version> mcp`, which runs the
-  plugin's e2e release even when the project has another version installed.
+  pins the CLI version that runs the server independently of the plugin
+  version and your project's dependencies. Claude Code runs the cached CLI.
+  Codex and Cursor run `npx -y e2e@<version> mcp`.
   Without the plugin, register the server in the project. With both, the
   agent sees every tool twice, so remove one.
 - **`Connection closed`.** When the client reports it and the command fails

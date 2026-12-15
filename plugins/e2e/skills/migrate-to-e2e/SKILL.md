@@ -5,6 +5,9 @@ description: Moves an existing Playwright, Cypress, Selenium, Appium, Detox, Esp
 
 # Migrate a suite to e2e
 
+**Before any install or write**, list exact packages, paths and effects (including caches, reports and app data), explain why and wait for an explicit yes. Refusal or silence means read-only. Ask again for new changes.
+Use the project's installed e2e version when available. With the plugin, pass `--skills none --mcp none` to init. Never add hooks, plugins, marketplaces, global settings or MCP registrations.
+
 A migration is never one change. Each session ports one slice, proves it,
 and leaves both suites green: the old runner keeps every test it had, and
 the new e2e tests pass beside it. A progress file, `MIGRATION.md`, records

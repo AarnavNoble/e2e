@@ -24,8 +24,9 @@ screen where it failed.
 ## Setup
 
 The server ships with the project's `e2e` dependency. The e2e plugin for
-Claude Code, Codex, and Cursor registers it; a project registration beside
-the plugin's gives the agent every tool twice, so keep one. Without the
+Claude Code, Codex, and Cursor registers its own server. Its pinned CLI
+version can differ from both the plugin version and the project's e2e version.
+Keep one registration to avoid duplicate tools. Without the
 plugin, `e2e init` offers to register it for Claude Code, Cursor, and Codex. Reuse
 an existing registration, and start the MCP client in the project so the
 command uses the installed e2e version. Use the project's package manager: `pnpm

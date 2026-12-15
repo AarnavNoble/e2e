@@ -47,10 +47,13 @@ Do not use it for:
 ## Set up
 
 1. **The server.** Look for `open_session` among your tools
-   (`mcp__e2e__open_session` in Claude Code). The e2e plugin for Claude
-   Code, Codex, and Cursor registers the server. Without it, ask the user
-   before you change their config, then register it for every directory,
-   since there is no project:
+   (including plugin-prefixed names). With the e2e plugin, if the tool is
+   missing, report that the server is unavailable. For Grok Build, point the
+   user to the plugin README's **MCP server** section to register the pinned
+   command from `mcp.json` manually. Stop without registering it yourself.
+
+   Only for the standalone skill without the plugin, ask the user before
+   changing their config to register the server for every directory:
 
    ```bash
    claude mcp add --scope user e2e -- npx -y e2e mcp
