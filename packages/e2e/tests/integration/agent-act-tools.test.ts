@@ -1,5 +1,5 @@
 /** Tools passed to one `agent.act` call reach that call's model, and no other. */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, aroundAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
 import { createGrammarTools } from '@e2e-dev/core/lib/agent/primitives';
@@ -8,12 +8,15 @@ import { createToolLoopExecutor } from '@e2e-dev/core/lib/agent/tool-loop';
 import { installFakeLoopModel, loopCalls, nodeIdFor } from '../helpers/fake-loop-model.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { createProject, resultByTitle, runExisting, runProject } from '../helpers/run-project.ts';
+import { withAcceleratedClock } from '../helpers/accelerated-clock.ts';
 
 const TOOLS_SOURCE = `
   import { defineTool } from 'e2e/agent';
   import { z } from 'zod';
   const text = (value: string) => defineTool({ inputSchema: z.object({}), execute: async () => value }, { mutates: false });
 `;
+
+aroundAll(withAcceleratedClock);
 
 describe('agent.act tools', () => {
   let app: FixtureApp;

@@ -651,12 +651,12 @@ test.describe('wizard', { serial: true }, () => {
       const file = `import { test } from 'e2e';
 
 test('blocks the event loop at once', { timeout: 1000 }, () => {
-  while (true) {}
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 });
 
 test('blocks the event loop after a step', { timeout: 1000 }, async ({ app }) => {
   await app.open();
-  while (true) {}
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 });
 
 test('runs after the blocked tests', async ({ app }) => {
@@ -695,7 +695,7 @@ test('fails, then blocks on retry', { retries: 1, timeout: 1000 }, () => {
     writeFileSync(${JSON.stringify(marker)}, '');
     throw new Error('first attempt fails');
   }
-  while (true) {}
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 });
 
 test('runs after the blocked retry', async () => {});
@@ -762,7 +762,7 @@ test('times out and tears down slowly', { timeout: 1000 }, async ({ app }) => {
 test.describe('group', { serial: true }, () => {
   test('first member', async () => {});
   test('second member blocks', { timeout: 1000 }, () => {
-    while (true) {}
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
   });
   test('third member', async () => {});
 });
@@ -1029,7 +1029,7 @@ import { test } from 'e2e';
 test('is running when it surfaces', async ({ app }) => {
   await app.open();
   writeFileSync(new URL('./running', import.meta.url), '');
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  await new Promise(() => {});
 });
 `;
       const { outcome, project } = await runProjectWithConfigFile(
@@ -1130,7 +1130,7 @@ test('throws off the stack', async ({ app }) => {
   setTimeout(() => {
     throw new Error('boom-uncaught');
   });
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await new Promise(() => {});
 });
 
 test('never starts', async ({ app }) => {
@@ -1164,7 +1164,7 @@ test('never starts', async ({ app }) => {
 
 test.beforeAll(async () => {
   void Promise.reject(new Error('early'));
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await new Promise(() => {});
 });
 
 test('is on its way when it surfaces', async ({ app }) => {
