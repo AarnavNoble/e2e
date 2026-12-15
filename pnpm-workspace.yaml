@@ -13,6 +13,8 @@ minimumReleaseAge: 0
 # otherwise refuse to run recursive scripts across that cycle.
 ignoreWorkspaceCycles: true
 
+embedReadme: true
+
 allowBuilds:
   esbuild: true
   '@scarf/scarf': false
