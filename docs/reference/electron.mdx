@@ -263,7 +263,7 @@ Neither layer can set `ELECTRON_RUN_AS_NODE` or `NODE_OPTIONS`.
 
 ### App
 
-Available from `@e2e-dev/electron` 0.2.0. Use `app` to launch and close the
+Use `app` to launch and close the
 app, access its data directory and menu, and run code in the main process.
 When migrating from `e2e` 0.26.1, replace the removed `electron` fixture with
 `app` for the process, `context` for shared events, and `screen` for a window.
@@ -426,8 +426,6 @@ await app.evaluate(({ dialog }, filePath) => {
 
 #### `menu`
 
-Available from `@e2e-dev/electron` 0.2.0.
-
 ```ts
 readonly menu: ElectronMenu;
 ```
@@ -575,8 +573,7 @@ The other errors surface on the next step, not on `onDialog`:
 
 Each screen of an Electron target, `screen` and every window from
 [`context.screens()`](/reference/context#screens), has these beside the
-[`screen` API](/reference/screen), on its own window. Available from
-`@e2e-dev/electron` 0.2.0.
+[`screen` API](/reference/screen), on its own window.
 
 | Member | Returns |
 | --- | --- |
@@ -645,7 +642,7 @@ await screen.keyboard.type('hello');
 - `type` types plain text key by key, `delay` milliseconds apart
   (default: 0). `insertText` sends input events and no key events, as an
   input method's commit does.
-- From `e2e` 0.27.0, `press` and `type` are this keyboard's own, in place of
+- `press` and `type` are this keyboard's own, in place of
   the [core keyboard's](/reference/screen#keyboard), and each call launches
   the app first when the test has not.
 - A shortcut the page handles works. A menu accelerator does not, and
@@ -659,7 +656,6 @@ await screen.keyboard.type('hello');
   permission for the app that starts e2e, through the desktop engine's
   native driver (`@e2e-dev/desktop-darwin-arm64` or `-x64`, installed with
   this package). The window must be on screen and be the app's key window.
-  Available from `@e2e-dev/electron` 0.2.0.
 - Each call is a `screen.keyboard.<method>` step bounded by
   `actionTimeout`, or its own `timeout`. `type` with a `delay` is bounded by
   the test's timeout.
@@ -712,8 +708,6 @@ await screen.mouse.up();
   drags, and scrolling. If the main-process inspector is unavailable or
   slow to confirm visibility, the engine keeps the window drawing for
   that gesture too. Chromium's frame rate limit stays in effect.
-  Available from `@e2e-dev/electron` 0.2.0. In earlier releases, each
-  move or wheel event could take a second in a `show: false` window.
 - `button` is `'left'`, `'right'`, or `'middle'`. Default: `'left'`.
 - [`ElectronMouse`](#types) has the declaration.
 
@@ -784,7 +778,7 @@ await expect(screen).not.toHaveTitle('Sign in');
 
 #### Windows and the active window
 
-From `@e2e-dev/electron` 0.2.0 with `e2e` 0.27.0, `screen` stays on the first
+`screen` stays on the first
 window. [`context.screens()`](/reference/context#screens) lists open
 windows. Use [`context.waitForScreen()`](/reference/context#waitforscreen)
 to wait for a new window or find one by title or URL. Call `activate()` on
@@ -858,8 +852,6 @@ These hold on an Electron target and differ from a web target.
 - Session save and restore.
 
 ### Console logs and errors
-
-Available from `@e2e-dev/electron` 0.2.0.
 
 Your tests can read console messages and uncaught errors from every window
 through [`app.logs`](/reference/app#logs) and

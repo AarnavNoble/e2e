@@ -24,7 +24,7 @@ test('settings open', async ({ app, screen }) => {
 });
 ```
 
-Available from `e2e` 0.27.0. The `app` fixture and `context.app` are the same object.
+The `app` fixture and `context.app` are the same object.
 See [Migrating from 0.26](#migration) for the removed methods.
 
 ## Reference
@@ -107,9 +107,6 @@ await app.open(); // a fresh start, storage kept
 
 ### `logs`
 
-Available from `e2e` 0.27.0, with `@e2e-dev/web` 0.18.0 or
-`@e2e-dev/electron` 0.2.0.
-
 Collects console output from the app during the attempt, across every tab or
 window, oldest first.
 
@@ -138,8 +135,7 @@ A `LogStream<T>` has three methods:
   entry. Every listener receives entries in the order the stream holds them,
   even when a listener logs. Call `watch().subscribe(...)` to receive only new
   entries. e2e ignores anything `listener` throws or rejects with, so a
-  failing listener won't block later entries or fail the attempt. Available
-  from `e2e` 0.27.0.
+  failing listener won't block later entries or fail the attempt.
 
 ```ts
 const warnings: string[] = [];
@@ -187,9 +183,6 @@ Behavior:
   [Electron console logs and errors](/reference/electron#console-logs-and-errors).
 
 ### `errors`
-
-Available from `e2e` 0.27.0, with `@e2e-dev/web` 0.18.0 or
-`@e2e-dev/electron` 0.2.0.
 
 Collects uncaught errors and unhandled promise rejections from the app
 during the attempt, across every tab or window, oldest first.
