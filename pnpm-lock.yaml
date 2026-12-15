@@ -534,8 +534,8 @@ importers:
   packages/acp:
     dependencies:
       '@agentclientprotocol/sdk':
-        specifier: 2.14.0
-        version: 2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+        specifier: 2.15.0
+        version: 2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
@@ -1271,8 +1271,8 @@ packages:
     resolution: {integrity: sha512-POFEChiuvXd7eM47Cp8kdbQn5ci/tzuSSNXHwnwPLp3NWoSPx5TugDrJN91v/jUX+uf+jIHZdPbDjvYK+se4Gg==}
     engines: {node: '>=22.12'}
 
-  '@agentclientprotocol/sdk@2.14.0':
-    resolution: {integrity: sha512-gIfxCVWL2utf8I84YBmQZN69QodUSrgAyaU2rWyd2eNQ+ZXQbue/hPGIAPye4x3zJ4RwAjJpe9qdaRg59xhjyg==}
+  '@agentclientprotocol/sdk@2.15.0':
+    resolution: {integrity: sha512-mB6TH8bRutv8sIO6/nfUzPbTGU+8wYgrK/YCl77CZppBw+LJngYIWVqho5W5ZdkUc7gApjw973HrRIAwfu6Cbg==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       zod: ^3.25.76 || ^4.0.0
@@ -7006,7 +7006,7 @@ snapshots:
 
   '@agent-device/testmu@0.22.0': {}
 
-  '@agentclientprotocol/sdk@2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@agentclientprotocol/sdk@2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
     optionalDependencies:
