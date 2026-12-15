@@ -590,8 +590,8 @@ importers:
         specifier: workspace:*
         version: link:../dom
       chromium-bidi:
-        specifier: 159.0.8154-102
-        version: 159.0.8154-102(devtools-protocol@0.0.1768055)
+        specifier: 159.0.8154-103
+        version: 159.0.8154-103(devtools-protocol@0.0.1768055)
       webdriver-bidi-protocol:
         specifier: 1.0.2
         version: 1.0.2
@@ -4666,8 +4666,8 @@ packages:
     engines: {node: '>=12.13.0'}
     hasBin: true
 
-  chromium-bidi@159.0.8154-102:
-    resolution: {integrity: sha512-vvGjIGYPOSD/irWcSdTUXl4a40fLOpCKUcxqIGTU7RfzHr74OTzp+WYAubS16wYWQZwlX7f2DOPArTtHl4CQcg==}
+  chromium-bidi@159.0.8154-103:
+    resolution: {integrity: sha512-p80yUdePjvsveeNxhn3Hbs5Z/LFJmeNwellJPsytdaE36IIQX+hFofVWlF/9DeHNVe2HVFbYPrnc1DF4R7gM5w==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0'}
     peerDependencies:
       devtools-protocol: '*'
@@ -10117,7 +10117,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  chromium-bidi@159.0.8154-102(devtools-protocol@0.0.1768055):
+  chromium-bidi@159.0.8154-103(devtools-protocol@0.0.1768055):
     dependencies:
       devtools-protocol: 0.0.1768055
       mitt: 3.0.1
