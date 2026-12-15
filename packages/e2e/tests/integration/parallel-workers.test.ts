@@ -335,7 +335,7 @@ test.describe('wizard', { serial: true }, () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/serial-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const group = outcome.report.run.serialGroups[0]!;
       expect(group.status).toBe('failed');
@@ -376,7 +376,7 @@ test('fails, then crashes on retry', { retries: 1 }, async () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/retry-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const result = resultByTitle(outcome, 'fails, then crashes on retry');
       expect(result.status).toBe('failed');
@@ -413,7 +413,7 @@ test.describe('wizard', { serial: true, retries: 1 }, () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/serial-retry-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const group = outcome.report.run.serialGroups[0]!;
       expect(group.status).toBe('failed');
@@ -452,7 +452,7 @@ test('always fails', { retries: 1 }, async () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/teardown-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const result = resultByTitle(outcome, 'always fails');
       expect(result.status).toBe('failed');
@@ -489,7 +489,7 @@ test('starts with the seeded state', { session: 'seeded' }, async ({ screen }) =
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/auth.setup.e2e.ts': setupFile, 'tests/consumer.e2e.ts': consumerFile },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const setup = resultByTitle(outcome, 'seed storage');
       expect(setup.status).toBe('passed');
@@ -527,7 +527,7 @@ test('starts with the seeded state', { session: 'seeded' }, async ({ screen }) =
 });
 `,
         },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const setup = resultByTitle(outcome, 'never saves');
       expect(setup.status).toBe('failed');
@@ -559,7 +559,7 @@ test('fails once', { retries: 1 }, async () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/retry-hook-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const result = resultByTitle(outcome, 'fails once');
       expect(result.status).toBe('failed');
@@ -594,7 +594,7 @@ test.describe('wizard', { serial: true, retries: 1 }, () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/serial-retry-hook-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const group = outcome.report.run.serialGroups[0]!;
       expect(group.status).toBe('failed');
@@ -629,7 +629,7 @@ test.describe('wizard', { serial: true }, () => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/serial-teardown-crash.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1) },
+        { configSource: workerFakeConfigSource(1) },
       );
       const group = outcome.report.run.serialGroups[0]!;
       expect(group.status).toBe('failed');
@@ -665,7 +665,7 @@ test('runs after the blocked tests', async ({ app }) => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/busy.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1, '\n  cleanupTimeout: 1000,') },
+        { configSource: workerFakeConfigSource(1, '\n  cleanupTimeout: 1000,') },
       );
       for (const title of ['blocks the event loop at once', 'blocks the event loop after a step']) {
         const blocked = resultByTitle(outcome, title);
@@ -702,7 +702,7 @@ test('runs after the blocked retry', async () => {});
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/retry-hang.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1, '\n  cleanupTimeout: 1000,') },
+        { configSource: workerFakeConfigSource(1, '\n  cleanupTimeout: 1000,') },
       );
       const result = resultByTitle(outcome, 'fails, then blocks on retry');
       expect(result.status).toBe('timed-out');
@@ -740,7 +740,7 @@ test('times out and tears down slowly', { timeout: 1000 }, async ({ app }) => {
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/slow-teardown.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1, '\n  cleanupTimeout: 1000,') },
+        { configSource: workerFakeConfigSource(1, '\n  cleanupTimeout: 1000,') },
       );
       const result = resultByTitle(outcome, 'times out and tears down slowly');
       expect(result.status).toBe('timed-out');
@@ -771,7 +771,7 @@ test('outside the group', async () => {});
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/serial-busy.e2e.ts': file },
-        { appUrl: app.url, configSource: workerConfigSource(1, '\n  cleanupTimeout: 1000,') },
+        { configSource: workerFakeConfigSource(1, '\n  cleanupTimeout: 1000,') },
       );
       const group = outcome.report.run.serialGroups[0]!;
       expect(group.status).toBe('timed-out');
