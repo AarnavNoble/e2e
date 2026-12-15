@@ -754,10 +754,14 @@ ${CONFIG.replace('  video: true,', `  video: true,
 
   it("keeps what attached run_code leaves behind out of the held test's verdict", async () => {
     const dir = project(`await screen.pause(); ${STEP}`);
-    const held = await pause(dir);
+    const held = await pause(dir, '--update-snapshots');
     const { client } = await mcp(dir);
     await openSession(client, { attach: held.id });
     const run = (code: string) => invoke(client, 'call', { tool: 'run_code', args: { code } });
+
+    const snapshot = await run('await expect(screen).toHaveScreenshot("probe.png");');
+    expect(snapshot.text).toContain('UNSUPPORTED_CAPABILITY');
+    expect(existsSync(path.join(dir, 'tests/checkout.e2e.ts-snapshots'))).toBe(false);
 
     // A soft failure is the call's, not the test's.
     const soft = await run('expect.soft(1).toBe(2);');

@@ -3,8 +3,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ImageTolerance } from '../internal/image.ts';
-import type { ArtifactSink } from './client.ts';
+import type { TestTargetPair } from '../collect/select.ts';
+import type { ResolvedConfig } from '../config/project.ts';
+import type { ArtifactSink } from '@e2e-dev/core/lib/run/client';
 import { renderSnapshotPath } from '../config/snapshot-path.ts';
 
 /** Where one attempt keeps its screenshots, and how it names them. */
@@ -29,28 +30,8 @@ export interface ScreenshotContext {
   readonly written: WrittenScreenshots;
   /** `ignoreSnapshots`: every call passes without reading the screen or a stored screenshot. */
   readonly ignore: boolean;
-  readonly artifacts: ArtifactSink;
   /** The tolerance a call starts from; each of its own options wins. */
-  readonly tolerance: ImageTolerance;
-}
-
-/** What `createScreenshotContext` reads about the attempt. */
-export interface ScreenshotContextOptions {
-  readonly projectRoot: string;
-  readonly ci: boolean;
-  readonly update: boolean;
-  readonly targetName: string;
-  /** The config's `snapshotPathTemplate`. */
-  readonly pathTemplate: string;
-  /** The test file, project-relative with `/` separators. */
-  readonly file: string;
-  readonly titlePath: readonly string[];
-  /** See `ScreenshotContext.context`. */
-  readonly context?: string | undefined;
-  readonly written: WrittenScreenshots;
-  readonly ignore: boolean;
-  readonly artifacts: ArtifactSink;
-  readonly tolerance: ImageTolerance;
+  readonly tolerance: ResolvedConfig['toHaveScreenshot'];
 }
 
 /**
@@ -83,19 +64,26 @@ export class WrittenScreenshots {
   }
 }
 
-/** The screenshot context of one attempt. */
-export function createScreenshotContext(options: ScreenshotContextOptions): ScreenshotContext {
+export interface TestArtifacts extends ArtifactSink {
+  readonly screenshots?: ScreenshotContext;
+}
+
+/** Only the test's client gets baselines. An MCP inspector may share its session and artifact directory. */
+export function testArtifacts(config: ResolvedConfig, pair: TestTargetPair, written: WrittenScreenshots, sink: ArtifactSink): TestArtifacts {
+  const file = (arg: string) => renderSnapshotPath(config.snapshotPathTemplate, {
+    testFile: pair.test.file, arg, target: pair.target.name,
+  });
   return {
-    projectRoot: options.projectRoot,
-    file: (stem) =>
-      path.join(options.projectRoot, ...renderSnapshotPath(options.pathTemplate, { testFile: options.file, arg: stem, target: options.targetName }).split('/')),
-    titlePath: options.titlePath,
-    ...(options.context === undefined ? {} : { context: options.context }),
-    update: options.update,
-    ci: options.ci,
-    written: options.written,
-    ignore: options.ignore,
-    artifacts: options.artifacts,
-    tolerance: options.tolerance,
+    ...sink,
+    screenshots: {
+      projectRoot: config.projectRoot,
+      file: (stem) => path.join(config.projectRoot, ...file(stem).split('/')),
+      titlePath: pair.test.titlePath,
+      update: config.updateSnapshots,
+      ci: config.ci,
+      written,
+      ignore: config.ignoreSnapshots,
+      tolerance: config.toHaveScreenshot,
+    },
   };
 }

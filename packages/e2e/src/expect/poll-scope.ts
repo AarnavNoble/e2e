@@ -1,10 +1,9 @@
 /** Which phase of a test owns an `expect.poll` or `toPass` call, so one left running fails that phase and nothing later. */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { markAbandonedRejection, relocateStack } from '../internal/abandoned.ts';
-import { pollScopesBrand } from '../internal/brands.ts';
-import { TestError, withHint } from '../internal/errors.ts';
-import { realmSlot } from '../internal/realm-slot.ts';
+import { markAbandonedRejection, relocateStack } from '@e2e-dev/core/lib/internal/abandoned';
+import { operationSlot, type OperationScope } from '@e2e-dev/core/lib/run/operation-scope';
+import { TestError, withHint } from '@e2e-dev/core/lib/internal/errors';
 
 interface RunningPoll {
   readonly label: string;
@@ -90,42 +89,19 @@ export class PollScope {
 }
 
 /** Which scope the polls of one async lineage go to; a fixture's lineage moves to its teardown's scope. */
-interface PollOwner {
+interface PollOwner extends OperationScope {
   scope: PollScope | undefined;
-  /** Set inside one `expect.poll` read or `toPass` block: the steps it calls are part of the poll or block, which `e2e run --step` never holds. */
-  readonly reading?: true;
-  /** Signal for cancelling steps when a poll read or `toPass` try is cut short. */
-  readonly readSignal?: AbortSignal;
-  /** Set for work that outlives the test it started in, a worker fixture: what it opens is its own to end. */
-  readonly outlives?: true;
 }
 
-/** The runner's async context, shared through `globalThis` so a test module's copy of `expect` reads it. */
-interface PollScopes {
-  current(): PollScope | undefined;
-  read<T>(run: () => T, signal: AbortSignal): T;
-  reading(): boolean;
-  readSignal(): AbortSignal | undefined;
-  outlives(): boolean;
-}
+const slot = operationSlot<PollOwner>();
 
-const storage = new AsyncLocalStorage<PollOwner>();
-const scopes: PollScopes = {
-  current: () => storage.getStore()?.scope,
-  read: (run, signal) => {
-    const owner = storage.getStore();
-    return enter({ ...owner, scope: owner?.scope, reading: true, readSignal: signal }, run);
-  },
-  reading: () => storage.getStore()?.reading === true,
-  readSignal: () => storage.getStore()?.readSignal,
-  outlives: () => storage.getStore()?.outlives === true,
-};
-const slot = realmSlot<PollScopes>(pollScopesBrand);
-
-/** Runs `run` in the lineage `owner` names, publishing the runner's context for a test module's `expect`. */
-function enter<T>(owner: PollOwner, run: () => T): T {
-  if (slot.get(globalThis) !== scopes) slot.set(globalThis, scopes);
-  return storage.run(owner, run);
+/** The runner and modules loaded by a test can have separate copies of this package. */
+function storage(): AsyncLocalStorage<PollOwner> {
+  const shared = slot.get(globalThis);
+  if (shared) return shared;
+  const local = new AsyncLocalStorage<PollOwner>();
+  slot.set(globalThis, local);
+  return local;
 }
 
 /**
@@ -134,7 +110,7 @@ function enter<T>(owner: PollOwner, run: () => T): T {
  * to the phase that started it, never to the one running when it is called.
  */
 export function runInPollScope<T>(scope: PollScope, run: () => T): T {
-  return enter({ scope }, run);
+  return storage().run({ scope }, run);
 }
 
 /** One lineage of async work whose polls go to the scope current where it started, until `handOver`. */
@@ -150,48 +126,28 @@ export interface PollLineage {
  * `outlivesTest` marks a worker fixture's, which no test owns.
  */
 export function pollLineage(options: { readonly outlivesTest?: boolean } = {}): PollLineage {
-  const owner: PollOwner = { scope: scopes.current(), ...(options.outlivesTest === true ? { outlives: true } : {}) };
+  const owner: PollOwner = { scope: currentPollScope(), ...(options.outlivesTest === true ? { outlives: true } : {}) };
   return {
-    run: (run) => enter(owner, run),
+    run: (run) => storage().run(owner, run),
     handOver: () => {
-      owner.scope = scopes.current();
+      owner.scope = currentPollScope();
     },
   };
 }
 
 /** The scope a poll started here belongs to, or undefined outside any phase (a standalone script). */
 export function currentPollScope(): PollScope | undefined {
-  return slot.get(globalThis)?.current();
+  return slot.get(globalThis)?.getStore()?.scope;
 }
 
-/** Runs one `expect.poll` read or `toPass` block, marked so `insidePollRead` sees it in every step the read or block calls. */
+/** Steps started during a poll inherit its cancellation and run without a separate pause. */
 export function pollRead<T>(run: () => T, signal: AbortSignal): T {
-  return (slot.get(globalThis) ?? scopes).read(run, signal);
+  const active = storage();
+  const owner = active.getStore();
+  return active.run({ ...owner, scope: owner?.scope, readSignal: signal }, run);
 }
 
-/**
- * Whether this async context is work that outlives the test it started in,
- * such as a worker fixture set up by the first test that names it.
- */
+/** Worker fixtures can outlive the test that started them. */
 export function outlivesTest(): boolean {
-  return slot.get(globalThis)?.outlives() === true;
-}
-
-/**
- * Whether this async context is work its phase left running: a body past its
- * timeout, a promise nobody awaited. A worker fixture's never is; it belongs
- * to no phase.
- */
-export function leftRunning(): boolean {
-  return currentPollScope()?.over === true && !outlivesTest();
-}
-
-/** Whether this async context is inside an `expect.poll` read or a `toPass` block. */
-export function insidePollRead(): boolean {
-  return slot.get(globalThis)?.reading() === true;
-}
-
-/** Returns the signal for the poll read or `toPass` try in the current async context. */
-export function pollReadSignal(): AbortSignal | undefined {
-  return slot.get(globalThis)?.readSignal();
+  return slot.get(globalThis)?.getStore()?.outlives === true;
 }

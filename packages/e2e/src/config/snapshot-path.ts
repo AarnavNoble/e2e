@@ -1,12 +1,12 @@
 /** The `snapshotPathTemplate` config key: where `toHaveScreenshot` keeps each stored screenshot. */
 
 import path from 'node:path';
-import { ConfigurationError } from '../internal/errors.ts';
-import { didYouMean } from '../internal/suggest.ts';
-import { describeValue } from './validate.ts';
+import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
+import { didYouMean } from '@e2e-dev/core/lib/internal/suggest';
+import { describeValue } from '@e2e-dev/core/lib/config/validate';
 
 /** Beside the test file, one file per target and operating system. */
-export const DEFAULT_SNAPSHOT_PATH_TEMPLATE = '{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}';
+const DEFAULT_SNAPSHOT_PATH_TEMPLATE = '{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}';
 
 /** What a template's tokens stand for in one `toHaveScreenshot` call. */
 export interface SnapshotPathValues {
