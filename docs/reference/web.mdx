@@ -265,8 +265,10 @@ What survives:
   before acting.
 - Code that uses [`surfaceOf(engine)`](#surfaceof) must read its accessors
   again after recovery.
-- [`app.logs`](/reference/app#logs) and [`app.errors`](/reference/app#errors)
-  keep entries collected before the reconnect without duplicating messages.
+- [`app.logs`](/reference/app#logs), [`app.errors`](/reference/app#errors),
+  and each screen's `logs` and `errors` keep entries recorded before the
+  reconnect without duplicating them. New entries from a tab continue to
+  appear on that same screen.
 
 A `browser` provider with `scope: 'attempt'` rides the same persistent
 context, with the same limits. The lease's `cdpEndpoint` provisions the
@@ -1335,7 +1337,10 @@ await screen.getByRole('textbox', 'Verification code').fill(code ?? '');
 
 A screen has the whole [`screen` API](/reference/screen), the
 [screen members](#screen-members), and `title()`, `url()`, `evaluate()`,
-`isClosed()`, `activate()`, and `close()`. Every call but `activate()` runs in the background and leaves
+`isClosed()`, `activate()`, `close()`,
+[`logs`](/reference/context#screen-logs-and-screen-errors), and
+[`errors`](/reference/context#screen-logs-and-screen-errors).
+Every call except `activate()` runs in the background and leaves
 the active tab as it is, unless it closes that tab.
 [`context.screens()`](/reference/context#screens) lists the open tabs, and
 [`context.newScreen(url?)`](/reference/context#newscreen) opens one, blank
@@ -1920,8 +1925,11 @@ Available from `@e2e-dev/web` 0.18.0.
 
 `@e2e-dev/web` collects console messages and uncaught errors from every tab,
 frame, and worker in the context, and exposes them through
-[`app.logs`](/reference/app#logs) and [`app.errors`](/reference/app#errors).
-A service worker's uncaught errors aren't collected.
+[`app.logs`](/reference/app#logs) and [`app.errors`](/reference/app#errors),
+as well as that tab's
+[`screen.logs` and `screen.errors`](/reference/context#screen-logs-and-screen-errors).
+A service worker runs outside any single tab, so its console messages appear
+only in `app.logs`. Its uncaught errors aren't collected.
 
 - Console methods map to log levels: `console.error()` and
   `console.assert()` produce `error`, `console.warn()` produces `warning`,

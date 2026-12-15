@@ -11,6 +11,8 @@ on a device, Electron, or the desktop. Nothing opens it on its own: a test
 calls `app.open()`, or `screen.navigate()`, before it reads or acts on a
 screen. `app.logs` and `app.errors` collect console output and uncaught
 errors across all of the app's screens.
+For a single tab or window, use
+[`screen.logs` and `screen.errors`](/reference/context#screen-logs-and-screen-errors).
 
 ```ts title="tests/settings.e2e.ts"
 import { expect, test } from 'e2e';
@@ -132,7 +134,8 @@ Behavior:
 
 - Collects entries from every tab and window in the current context,
   including closed ones, across navigations, `app.open({ restart: true })`,
-  `app.close()`, and `context.storage.clear()`.
+  `app.close()`, and `context.storage.clear()`. For a single tab or window,
+  use [`screen.logs`](/reference/context#screen-logs-and-screen-errors).
 - Before `app.open()`, `snapshot()` returns `[]` instead of throwing
   `APP_NOT_OPEN`.
 - Keeps up to 500 `error` and `warning` entries and 500 `info` and `debug`
