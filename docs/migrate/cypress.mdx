@@ -11,7 +11,7 @@ export const migrationPrompt = `Migrate this project's Cypress tests to e2e, one
 
 1. Read the migration guide above. It maps Cypress config, commands, and assertions to e2e, and lists what e2e doesn't have yet.
 2. If the project has no e2e config (\`e2e.config.ts\`, \`.mts\`, \`.js\`, or \`.mjs\`), run \`npx e2e init --yes\` (or the pnpm or bun equivalent). It writes a config and an example test, and installs nothing yet.
-3. Read the e2e skill (\`npx e2e guide\` prints it, \`npx e2e guide <topic>\` prints a topic) and follow it for every step below.
+3. Read the e2e skill (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, or \`node_modules/e2e/skills/e2e/SKILL.md\`; if none exist yet, run \`npx skills add e2e-inc/e2e\` or install dependencies first) and follow it for every step below.
 4. If you ran init, ask me which model to use for agent steps: a ChatGPT, GitHub Copilot, OpenCode Console, or SuperGrok subscription, an API key, or a local model. Configure it with its provider package. If it needs a sign-in, give me the \`npx e2e login\` command and wait until I confirm.
 5. Port \`cypress.config.*\` into the e2e config: \`baseUrl\` and the dev server command become the target's \`app\`, and if the specs select by \`data-cy\`, set \`web({ testIdAttribute: 'data-cy' })\` so \`screen.getByTestId\` reads it. Keep Cypress installed while both suites run.
 6. Install dependencies.
@@ -30,7 +30,7 @@ Node. Both suites can stay in the project while you move one spec at a time.
 
 </SetupPrompt>
 
-For a migration that spans several sessions, the [`migrate-to-e2e` skill](/migrate#let-an-agent-migrate-the-suite) records what moved in a progress file and keeps the old suite running until you retire each test.
+For a migration that spans several sessions, install the [`e2e` skill](/migrate#let-an-agent-migrate-the-suite) so your agent keeps porting one slice at a time while the old suite stays green.
 
 ## Port the config
 

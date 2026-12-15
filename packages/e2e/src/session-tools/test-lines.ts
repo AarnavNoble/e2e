@@ -251,7 +251,7 @@ export class SessionTestLines {
       description:
         "The test lines this session's actions printed so far, in order, as a draft test body. They are the screen.* and app.* calls that repeat each action, with a comment where an action has none, and the lines run_code passed. " +
         guidance +
-        ' See topic writing-tests, Structure.',
+        ' See e2e://guide.',
       inputSchema: z.object({}).strict(),
       execute: async () => this.draft(),
     };
@@ -275,16 +275,16 @@ export class SessionTestLines {
       testRan !== undefined
         ? [
             `Test lines from this session's actions after test ${testRan} stopped, ${count}:`,
-            "Put them in that test where it stopped, in place of the line that failed or after its last step. Keep the test's checks together at its end, with one that checks its outcome. See topic writing-tests, Structure.",
+            "Put them in that test where it stopped, in place of the line that failed or after its last step. Keep the test's checks together at its end, with one that checks its outcome. See e2e://guide.",
           ]
         : attached === true
           ? [
               `Test lines from this session's actions while the test was held, ${count}:`,
-              "Put them in the held test at the pause point. Keep the test's checks together at its end, with one that checks its outcome. See topic writing-tests, Structure.",
+              "Put them in the held test at the pause point. Keep the test's checks together at its end, with one that checks its outcome. See e2e://guide.",
             ]
           : [
               `Draft test body from this session's actions, ${count}:`,
-              `Split these lines into tests, one behavior each: its arrange lines, the act under test, then its checks together at the end. Each test body is async ({ ${fixturesIn(body, this.options.engineNames ?? []).join(', ')} }) => { ... }. Every test needs a check of its outcome; add one where none is here. A check of a screen the flow later leaves belongs to its own test. Name a locator a test uses twice.${agentGuidance} See topic writing-tests, Structure.`,
+              `Split these lines into tests, one behavior each: its arrange lines, the act under test, then its checks together at the end. Each test body is async ({ ${fixturesIn(body, this.options.engineNames ?? []).join(', ')} }) => { ... }. Every test needs a check of its outcome; add one where none is here. A check of a screen the flow later leaves belongs to its own test. Name a locator a test uses twice.${agentGuidance} See e2e://guide.`,
             ];
     return [
       lead,

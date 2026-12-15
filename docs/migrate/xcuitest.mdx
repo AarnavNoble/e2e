@@ -10,7 +10,7 @@ export const migrationPrompt = `Migrate this project's XCUITest suite to e2e, on
 1. Read the migration guide above. It maps Xcode test setup, \`XCUIApplication\`, element queries, gestures, and \`XCTAssert\` calls to e2e, and lists what e2e doesn't have yet. The mobile guide covers simulators, physical iPhones, and app builds.
 2. e2e tests run in Node, in TypeScript. If the project has no \`package.json\`, create the test project in an \`e2e/\` folder beside the \`.xcodeproj\` or \`.xcworkspace\`.
 3. If the test project has no e2e config (\`e2e.config.ts\`, \`.mts\`, \`.js\`, or \`.mjs\`), run \`npx e2e init --yes --engine mobile\` (or the pnpm or bun equivalent) there. It writes a mobile config with one iOS target and an example test against the Settings app, and installs nothing yet. Rewrite \`tests/example.e2e.ts\` for your app or delete it.
-4. Read the e2e skill (\`npx e2e guide\` prints it, \`npx e2e guide <topic>\` prints a topic) and follow it for every step below.
+4. Read the e2e skill (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, or \`node_modules/e2e/skills/e2e/SKILL.md\`; if none exist yet, run \`npx skills add e2e-inc/e2e\` or install dependencies first) and follow it for every step below.
 5. If you ran init, ask me which model to use for agent steps: a ChatGPT, GitHub Copilot, OpenCode Console, or SuperGrok subscription, an API key, or a local model. Configure it with its provider package. If it needs a sign-in, give me the \`npx e2e login\` command and wait until I confirm.
 6. Port the Xcode scheme and test plan into \`e2e.config.ts\`: \`mobile({ platform: 'ios', device })\`, \`app: { bundleId, appPath, launchArguments, permissions }\` from \`PRODUCT_BUNDLE_IDENTIFIER\` and the test setup. Move passwords and tokens into \`credentials\` or \`secrets\`.
 7. Install dependencies, then run \`npx e2e doctor\` (e2e 0.23.0 or newer) and fix what it reports.
@@ -32,7 +32,7 @@ a time.
 
 </SetupPrompt>
 
-For a migration that spans several sessions, the [`migrate-to-e2e` skill](/migrate#let-an-agent-migrate-the-suite) records what moved in a progress file and keeps the XCUITest target running until you retire each test.
+For a migration that spans several sessions, install the [`e2e` skill](/migrate#let-an-agent-migrate-the-suite) so your agent keeps porting one slice at a time while the old suite stays green.
 
 ## Port the setup
 

@@ -11,7 +11,7 @@ export const migrationPrompt = `Migrate this project's TesterArmy saved tests to
 2. If you have no \`testerarmy\` MCP tools, add the server with \`npx add-mcp --global --name testerarmy https://tester.army/mcp\`. If Claude Code uses a custom \`CLAUDE_CONFIG_DIR\`, run \`claude mcp add --transport http testerarmy https://tester.army/mcp\` instead. Ask me to sign in and restart the session, then wait until I confirm.
 3. Call \`list_projects\` and ask me which project to migrate. Read it with \`get_project\`, \`list_project_environments\`, \`list_project_credentials\`, \`list_project_memories\`, \`list_project_files\`, \`list_groups\`, and \`list_tests\`. Use only read tools. Never create, update, delete, or run anything in TesterArmy.
 4. If the project has no e2e config (\`e2e.config.ts\`, \`.mts\`, \`.js\`, or \`.mjs\`), run \`npx e2e init --yes\` (or the pnpm or bun equivalent), with \`--engine mobile\` for a mobile project. Rewrite \`tests/example.e2e.ts\` for the app or delete it.
-5. Read the e2e skill (\`npx e2e guide\` prints it, \`npx e2e guide <topic>\` prints a topic) and follow it for every step below.
+5. Read the e2e skill (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, or \`node_modules/e2e/skills/e2e/SKILL.md\`; if none exist yet, run \`npx skills add e2e-inc/e2e\` or install dependencies first) and follow it for every step below.
 6. If you ran init, ask me which model to use for agent steps: a ChatGPT, GitHub Copilot, OpenCode Console, or SuperGrok subscription, an API key, or a local model. Configure it with its provider package. If it needs a sign-in, give me the \`npx e2e login\` command and wait until I confirm.
 7. Port the project into the e2e config with the guide's "Port the project" table. TesterArmy never returns passwords. Name each credential in \`credentials\`, read its password from an environment variable, and ask me to set it.
 8. List the groups and their tests, and ask me which group to move first. Suggest a small one, or the one with the preparation test the others need.
@@ -33,7 +33,7 @@ and writes the e2e tests.
 
 </SetupPrompt>
 
-For a migration that spans several sessions, the [`migrate-to-e2e` skill](/migrate#let-an-agent-migrate-the-suite) records what moved in a progress file and keeps the TesterArmy tests until you retire each one.
+For a migration that spans several sessions, install the [`e2e` skill](/migrate#let-an-agent-migrate-the-suite) so your agent keeps porting one slice at a time while the old suite stays green.
 
 ## Connect the TesterArmy MCP server
 

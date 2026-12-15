@@ -7,19 +7,13 @@ Android emulator, or phone.
 
 ## Skills
 
-- **e2e**: set up e2e in a project, write and fix tests, run them, debug a
-  failed run, drive the running app over the e2e MCP server, explore an app
-  toward a goal, and bug bash a branch with each bug proven by a repro test.
+- **e2e**: set up e2e in a project, migrate an existing suite, write and fix
+  tests, run them, debug a failed run, drive the running app over the e2e MCP
+  server, and explore an app toward a goal.
 - **create-verification-skill**: generate a project-local `verify-<app>`
   skill and feature map on top of e2e. Invoke it with
   `/e2e:create-verification-skill` in Claude Code or
   `$e2e:create-verification-skill` in Codex. It loads only when invoked.
-- **migrate-to-e2e**: port a Playwright, Cypress, Selenium, Appium, Detox, Espresso, Maestro,
-  XCUITest, or TesterArmy suite to e2e one slice at a time, with the old suite running beside the
-  new one and a `MIGRATION.md` file the next session resumes from.
-- **desktop-computer-use**: use a desktop app on this computer for the user
-  (open it, click, type, read a result) through the e2e MCP server, with no
-  e2e project.
 
 ## What this plugin changes on your machine
 

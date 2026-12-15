@@ -205,6 +205,7 @@ describe('SessionTestLines', () => {
     const draft = await session.run('test_lines', {});
     expect(draft).toContain('\nawait screen.getByRole("button", "Save").tap();\n');
     expect(draft).toContain('(1 lines)');
+    expect(draft).toContain('See e2e://guide.');
   });
 
   it('prints no line for an action on another tab than the first, where a test\'s screen is not', async () => {
