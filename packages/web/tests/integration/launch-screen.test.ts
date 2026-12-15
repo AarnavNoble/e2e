@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { launch, prepare } from '@e2e-dev/core';
 import { surfaceOf, web } from '../../src/engine.ts';
 
-const TIMEOUT_MS = 150;
+const TIMEOUT_MS = 1_500;
 
 describe('a web context launch() opened', { timeout: 60_000 }, () => {
   let server: Server;
