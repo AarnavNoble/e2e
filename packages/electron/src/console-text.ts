@@ -20,6 +20,17 @@ function argumentText(arg: Protocol.Runtime.RemoteObject): string {
 
 function previewText(preview: Protocol.Runtime.ObjectPreview): string {
   const more = preview.overflow ? ', …' : '';
-  if (preview.subtype === 'array') return `[${preview.properties.map((property) => property.value ?? property.type).join(', ')}${more}]`;
-  return `{${preview.properties.map((property) => `${property.name}: ${property.value ?? property.type}`).join(', ')}${more}}`;
+  if (preview.subtype === 'array') return `[${preview.properties.map(propertyText).join(', ')}${more}]`;
+  return `{${preview.properties.map((property) => `${property.name}: ${propertyText(property)}`).join(', ')}${more}}`;
+}
+
+/**
+ * A preview's value, or `…` where V8 shortened it: past 100 characters it
+ * keeps a string's first 50 and last 49 around `…`, and a description's
+ * first 99 and `…`. A secret is redacted only where its whole value
+ * appears, so a part of one never reaches the log.
+ */
+function propertyText({ value, type }: Protocol.Runtime.PropertyPreview): string {
+  if (value === undefined) return type;
+  return value.length === 100 && (value[50] === '…' || value[99] === '…') ? '…' : value;
 }

@@ -387,6 +387,18 @@ describe('windows', () => {
   });
 });
 
+describe('console', () => {
+  it('logs a string V8 shortened in an object as …, so no part of a secret in it reaches the log', async () => {
+    const token = `tok_${'a1b2c3d4e5'.repeat(14)}`;
+    const page = `<title>Logged</title><script>console.log({ token: '${token}' }); console.log('done');</script>`;
+    const { logs, launch } = appWith(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL(${dataUrl(page)}));`);
+    await launch();
+    await expect.poll(() => logs).toContain('done');
+    expect(logs).toContain('{token: …}');
+    expect(logs.join('\n')).not.toContain(token.slice(0, 50));
+  });
+});
+
 describe('dialogs', () => {
   const ASKING = `new BrowserWindow({ show: false }).loadURL('data:text/html,<title>Asking</title><script>setTimeout(() => { alert("Heads up"); document.title = String(confirm("Sure?")); }, 50)</script>')`;
 
