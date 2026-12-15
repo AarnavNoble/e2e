@@ -59,7 +59,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     });
     expect(await alice.screen.evaluate(profile)).toEqual(options);
     expect(() => surfaceOf(engine)).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('surfaceOf(context)') }));
-    expect(surfaceOf({ ...engine, name: 'bidi' })).toBeUndefined();
+    expect(surfaceOf({ ...engine, name: 'mobile' })).toBeUndefined();
     expect(surfaceOf(prepared)).toBeUndefined();
     const aliceSurface = surfaceOf(alice)!;
     const browser = aliceSurface.context().browser();
