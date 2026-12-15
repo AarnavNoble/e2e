@@ -579,6 +579,9 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
   and flags. To test a string, use `expect.stringMatching(/^paid$/)`.
   Available from `e2e` 0.27.0; earlier releases could accept any value
   for a `RegExp` property.
+- A `URL` in `expected` matches another `URL` with the same `href`.
+  Available from `e2e` 0.27.0; earlier releases could accept any value
+  for a `URL` property.
 - Both sides must be objects; a primitive on either side is refused.
 
 #### `toBeTruthy` and `toBeFalsy`
