@@ -101,7 +101,7 @@ test('runs the ACP package, whose CLI tests run the web engine, for the web engi
 
 test("runs e2e's unit tests for limrun and argent, whose sources e2e's package-imports test reads", () => {
   assert.deepEqual(jobs(plan('packages/limrun/src/index.ts')), { suites: [RUNNER_UNIT, 'packages'], packages: ['@e2e-dev/limrun'], ...NOTHING });
-  assert.deepEqual(jobs(plan('packages/argent/src/index.ts')), { suites: [RUNNER_UNIT, 'packages'], packages: ['@e2e-dev/argent-cloud'], ...NOTHING });
+  assert.deepEqual(jobs(plan('packages/argent-cloud/src/index.ts')), { suites: [RUNNER_UNIT, 'packages'], packages: ['@e2e-dev/argent-cloud'], ...NOTHING });
 });
 
 test('installs a browser for the packages leg only when it tests a package that launches one', () => {

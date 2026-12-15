@@ -14,12 +14,12 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/e2e-inc/e2e.git",
-    "directory": "packages/argent"
+    "directory": "packages/argent-cloud"
   },
   "bugs": {
     "url": "https://github.com/e2e-inc/e2e/issues"
   },
-  "homepage": "https://github.com/e2e-inc/e2e/tree/main/packages/argent#readme",
+  "homepage": "https://github.com/e2e-inc/e2e/tree/main/packages/argent-cloud#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "access": "public",

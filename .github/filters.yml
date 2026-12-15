@@ -51,7 +51,7 @@ mobile:
   - '.github/scripts/prepare-android-emulator.mjs'
   - 'packages/mobile/**'
   - 'packages/limrun/**'
-  - 'packages/argent/**'
+  - 'packages/argent-cloud/**'
   - 'packages/github/**'
   - 'apps/mobile-benchmark/**'
   - '.github/workflows/mobile.yml'

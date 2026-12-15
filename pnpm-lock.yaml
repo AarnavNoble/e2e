@@ -177,7 +177,7 @@ importers:
     dependencies:
       '@e2e-dev/argent-cloud':
         specifier: workspace:*
-        version: link:../../packages/argent
+        version: link:../../packages/argent-cloud
       '@e2e-dev/mobile':
         specifier: workspace:*
         version: link:../../packages/mobile
@@ -457,7 +457,7 @@ importers:
         version: 3.0.50(zod@4.6.7)
       '@e2e-dev/argent-cloud':
         specifier: workspace:*
-        version: link:../packages/argent
+        version: link:../packages/argent-cloud
       '@e2e-dev/browser-run':
         specifier: workspace:*
         version: link:../packages/browser-run
@@ -559,7 +559,7 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(terser@5.51.4)(yaml@2.9.1))
 
-  packages/argent:
+  packages/argent-cloud:
     dependencies:
       agent-device:
         specifier: 0.22.0

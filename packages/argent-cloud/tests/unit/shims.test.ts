@@ -25,6 +25,8 @@ it.runIf(process.platform === 'linux')('tells agent-device and the lease driver 
   const platform = (entry: string) => execFileSync(process.execPath, ['--require', path.join(shims, 'agent-device-host.cjs'), '--require', printer, entry], { encoding: 'utf8' }).trim();
   expect(platform(agentDevice().bin)).toBe('darwin');
   expect(platform(fileURLToPath(new URL('../../src/driver.ts', import.meta.url)))).toBe('darwin');
+  // Installed from npm, the driver runs from the package's own directory, not the workspace's.
+  expect(platform(path.join(root, 'node_modules', '@e2e-dev', 'argent-cloud', 'dist', 'driver.js'))).toBe('darwin');
   expect(platform(printer)).toBe('linux');
 });
 

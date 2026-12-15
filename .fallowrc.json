@@ -26,7 +26,7 @@
     "apps/electron-testbed/app/*.{cjs,js}",
     "apps/argent-testbed/e2e.config.ts",
     "apps/argent-testbed/tests*/**/*.ts",
-    "packages/argent/shims/*.cjs",
+    "packages/argent-cloud/shims/*.cjs",
     "apps/bidi-testbed/e2e.config.ts",
     "apps/bidi-testbed/e2e.*.config.ts",
     "apps/bidi-testbed/tests*/**/*.ts",

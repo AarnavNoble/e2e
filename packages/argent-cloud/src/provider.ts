@@ -356,7 +356,7 @@ async function releaseRunner(version: string, cache: string): Promise<string> {
   // Info.plist: a directory left half there is no runner.
   if (await stat(path.join(app, 'Info.plist')).then((found) => found.isFile(), () => false)) return app;
   const sha256 = RUNNER_SHA256[version];
-  if (sha256 === undefined) throw new Error(`@e2e-dev/argent-cloud pins no runner sha256 for agent-device ${version}; add it to RUNNER_SHA256 in packages/argent/src/provider.ts`);
+  if (sha256 === undefined) throw new Error(`@e2e-dev/argent-cloud pins no runner sha256 for agent-device ${version}; add it to RUNNER_SHA256 in packages/argent-cloud/src/provider.ts`);
   const url = `https://github.com/callstack/agent-device/releases/download/v${version}/agent-device-ios-runner-${version}.app.tar.gz`;
   const archive = Buffer.from(await (await download(url, cache)).arrayBuffer());
   if (createHash('sha256').update(archive).digest('hex') !== sha256) throw new Error(`${url} does not match the runner sha256 pinned for agent-device ${version}`);
