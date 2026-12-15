@@ -103,7 +103,7 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
       const apiKey = request.env['ARGENT_CLOUD_API_KEY']?.trim();
       if (!apiKey) throw new ConfigurationError('INVALID_CONFIG', 'argent() requires ARGENT_CLOUD_API_KEY in the run environment');
       const installed = agentDevice().version;
-      if (installed !== request.agentDeviceVersion) throw new ConfigurationError('INVALID_CONFIG', `@e2e-dev/argent uses agent-device ${installed}, but @e2e-dev/mobile uses ${request.agentDeviceVersion}. Install matching versions.`);
+      if (installed !== request.agentDeviceVersion) throw new ConfigurationError('INVALID_CONFIG', `@e2e-dev/argent-cloud uses agent-device ${installed}, but @e2e-dev/mobile uses ${request.agentDeviceVersion}. Install matching versions.`);
       if (request.appPath !== undefined && !await stat(request.appPath).then(() => true, () => false)) {
         throw new ConfigurationError('INVALID_CONFIG', `argent(): the app at appPath ${request.appPath} does not exist; build it first`);
       }
@@ -127,7 +127,7 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
       // A path is relative to the project, not to this process's directory; every later process gets it absolute.
       const bin = configured ? path.resolve(request.projectRoot, configured) : packagedClient();
       if (!await stat(bin).then((found) => found.isFile(), () => false) || !await access(bin, constants.X_OK).then(() => true, () => false)) {
-        throw new ConfigurationError('INVALID_CONFIG', `argent() cannot run argent-cloud: ${bin} is not an executable${configured?.includes('/') === false ? ' (a bare name is a file in the project root; PATH is not searched)' : ''}. Fix ARGENT_CLOUD_BIN or the argentCloud option, or unset both to use the client installed with @e2e-dev/argent`);
+        throw new ConfigurationError('INVALID_CONFIG', `argent() cannot run argent-cloud: ${bin} is not an executable${configured?.includes('/') === false ? ' (a bare name is a file in the project root; PATH is not searched)' : ''}. Fix ARGENT_CLOUD_BIN or the argentCloud option, or unset both to use the client installed with @e2e-dev/argent-cloud`);
       }
       // Before leasing: a machine that can't reach GitHub holds no cloud machine.
       const runnerApp = await sharedRunner(installed, cache, request.signal);
@@ -356,7 +356,7 @@ async function releaseRunner(version: string, cache: string): Promise<string> {
   // Info.plist: a directory left half there is no runner.
   if (await stat(path.join(app, 'Info.plist')).then((found) => found.isFile(), () => false)) return app;
   const sha256 = RUNNER_SHA256[version];
-  if (sha256 === undefined) throw new Error(`@e2e-dev/argent pins no runner sha256 for agent-device ${version}; add it to RUNNER_SHA256 in packages/argent/src/provider.ts`);
+  if (sha256 === undefined) throw new Error(`@e2e-dev/argent-cloud pins no runner sha256 for agent-device ${version}; add it to RUNNER_SHA256 in packages/argent/src/provider.ts`);
   const url = `https://github.com/callstack/agent-device/releases/download/v${version}/agent-device-ios-runner-${version}.app.tar.gz`;
   const archive = Buffer.from(await (await download(url, cache)).arrayBuffer());
   if (createHash('sha256').update(archive).digest('hex') !== sha256) throw new Error(`${url} does not match the runner sha256 pinned for agent-device ${version}`);

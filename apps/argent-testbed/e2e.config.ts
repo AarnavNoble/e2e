@@ -1,8 +1,8 @@
 import type { E2EConfig } from 'e2e';
-import { argent } from '@e2e-dev/argent';
+import { argent } from '@e2e-dev/argent-cloud';
 import { mobile } from '@e2e-dev/mobile';
 
-// Needs ARGENT_CLOUD_API_KEY and the app built with `pnpm run build:app`; the client comes with @e2e-dev/argent.
+// Needs ARGENT_CLOUD_API_KEY and the app built with `pnpm run build:app`; the client comes with @e2e-dev/argent-cloud.
 export default {
   targets: [
     {

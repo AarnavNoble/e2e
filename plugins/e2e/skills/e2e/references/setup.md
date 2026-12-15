@@ -324,7 +324,7 @@ export default {
   target per device, each naming its `device`.
 - `device` can also be a hosted `DeviceProvider` (`@e2e-dev/eas`,
   `@e2e-dev/browserstack`, `@e2e-dev/testmu`, `@e2e-dev/revyl`,
-  `@e2e-dev/limrun`, `@e2e-dev/e2b`, `@e2e-dev/argent`). Leased devices warm up in parallel before tests start.
+  `@e2e-dev/limrun`, `@e2e-dev/e2b`, `@e2e-dev/argent-cloud`). Leased devices warm up in parallel before tests start.
   Some providers install the app from their own
   `app` or `buildId` option (omit `app.appPath`), others install
   `app.appPath`: see each provider's page.

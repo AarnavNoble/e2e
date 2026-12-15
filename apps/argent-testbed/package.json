@@ -10,7 +10,7 @@
     "test": "node node_modules/e2e/dist/cli/bin.js run"
   },
   "dependencies": {
-    "@e2e-dev/argent": "workspace:*",
+    "@e2e-dev/argent-cloud": "workspace:*",
     "@e2e-dev/mobile": "workspace:*",
     "e2e": "workspace:*"
   },

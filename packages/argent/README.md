@@ -1,11 +1,11 @@
-# @e2e-dev/argent
+# @e2e-dev/argent-cloud
 
 Run `@e2e-dev/mobile` tests on [Argent Cloud](https://argent.swmansion.com) iOS simulators.
 Each worker gets its own cloud machine and simulator, its build installed, and automatic cleanup.
 
 ```ts
 import { mobile } from '@e2e-dev/mobile';
-import { argent } from '@e2e-dev/argent';
+import { argent } from '@e2e-dev/argent-cloud';
 
 const engine = mobile({ platform: 'ios', device: argent() });
 ```

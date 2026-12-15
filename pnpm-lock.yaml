@@ -175,7 +175,7 @@ importers:
 
   apps/argent-testbed:
     dependencies:
-      '@e2e-dev/argent':
+      '@e2e-dev/argent-cloud':
         specifier: workspace:*
         version: link:../../packages/argent
       '@e2e-dev/mobile':
@@ -455,7 +455,7 @@ importers:
       '@ai-sdk/typesafe-ai':
         specifier: 3.0.50
         version: 3.0.50(zod@4.6.7)
-      '@e2e-dev/argent':
+      '@e2e-dev/argent-cloud':
         specifier: workspace:*
         version: link:../packages/argent
       '@e2e-dev/browser-run':

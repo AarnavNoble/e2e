@@ -94,7 +94,7 @@ const SOURCE_READS: Readonly<Record<string, readonly string[]>> = {
  * limrun's, and argent's sources (and mobile's, which SOURCE_READS already names), and
  * init-gateways.test.ts acp's.
  */
-const RUNNER_UNIT_READS: readonly string[] = ['@e2e-dev/github', '@e2e-dev/acp', '@e2e-dev/limrun', '@e2e-dev/argent'];
+const RUNNER_UNIT_READS: readonly string[] = ['@e2e-dev/github', '@e2e-dev/acp', '@e2e-dev/limrun', '@e2e-dev/argent-cloud'];
 
 interface Rule {
   readonly paths: readonly string[];
