@@ -40,7 +40,7 @@ export { Deadline, pollCondition, sleep, withTimeout, withinCleanupBudget, type 
 export { navigationLabel, resolveNavigationUrl, sameSite, urlMatches, type NormalizedBaseUrl } from '../internal/urls.ts';
 export { assertScreenLocator, customLocator, expectable, scopeScreen, type CustomLocatorOptions } from './extend.ts';
 import type { NormalizedBaseUrl } from '../internal/urls.ts';
-import type { AgentTool, App, JsonPrimitive, JsonValue, Keyboard, Screen, ScreenScope, Secret } from '../types.ts';
+import type { AgentTool, App, JsonPrimitive, JsonValue, Keyboard, LogLevel, LogLocation, Screen, ScreenScope, Secret } from '../types.ts';
 import type { DeprecatedContextAlias } from '../types/fixtures.ts';
 import type {
   EngineCall,
@@ -96,7 +96,7 @@ export {
   isTimeoutReason,
   parseKey,
 } from './contract.ts';
-export type { AppPermissionState, Expectable, JsonValue, Locator, Screen, ScreenScope, Secret, WebResponse } from '../types.ts';
+export type { AppPermissionState, Expectable, JsonValue, Locator, LogLevel, LogLocation, Screen, ScreenScope, Secret, WebResponse } from '../types.ts';
 export { isSecret } from '../secrets.ts';
 export { guardKeyboard, keyLabel } from '../internal/keys.ts';
 
@@ -266,6 +266,21 @@ export interface EngineSessionHandle<Extension extends AnyEngineExtension = AnyE
   readonly storage?: EngineStorage;
   /** Screenshots and videos. */
   readonly artifacts?: EngineArtifacts;
+
+  // ---- what the handle reports on its own ----
+
+  /**
+   * The handle reports what the app writes to its console as `console`
+   * events, for `app.logs`. Without it `app.logs` fails with
+   * `UNSUPPORTED_CAPABILITY`.
+   */
+  readonly logs?: boolean;
+  /**
+   * The handle reports each error the app did not catch as a `pageError`
+   * event with its `error` parts, for `app.errors`. Without it
+   * `app.errors` fails with `UNSUPPORTED_CAPABILITY`.
+   */
+  readonly errors?: boolean;
 
   // ---- in-process JS extensions ----
 
@@ -528,15 +543,37 @@ export interface EngineNoticeEvent {
 export type EngineEvent =
   | EngineNoticeEvent
   | {
-      /** A line of the app's console. */
+      /**
+       * A line of the app's console. It is what `app.logs` reads on a
+       * handle that declares `logs`, unless it is `traceOnly`. A malformed
+       * one is dropped whole.
+       */
       readonly type: 'console';
-      readonly level: 'error' | 'warning' | 'info';
+      /** `debug` reaches `app.logs` only: the trace page leaves it out. */
+      readonly level: LogLevel;
+      /** The whole line, such as `TypeError: x is undefined`. The trace clips it; `app.logs` cuts it past 65,536 characters. */
       readonly text: string;
+      /** Where in the app's code it came from. */
+      readonly location?: LogLocation;
+      /** It is for the trace page alone, such as a notice of the engine's own: `app.logs` never holds it. */
+      readonly traceOnly?: boolean;
     }
   | {
-      /** An error nothing in the app caught. */
+      /**
+       * An error nothing in the app caught. It is what `app.errors` reads
+       * on a handle that declares `errors`, unless it is `traceOnly`. A
+       * malformed one is dropped whole.
+       */
       readonly type: 'pageError';
-      readonly text: string;
+      /**
+       * One line for the trace. With `error`, it may be left out: the trace
+       * then shows the error's `name: message` and the top frame of its stack.
+       */
+      readonly text?: string;
+      /** The error's parts, which `app.errors` returns; without them its message is `text`, and its name and stack are empty. */
+      readonly error?: { readonly name: string; readonly message: string; readonly stack: string };
+      /** It is for the trace page alone: `app.errors` never holds it. */
+      readonly traceOnly?: boolean;
     }
   | {
       /** A request: failed, or answered with an error status. */
