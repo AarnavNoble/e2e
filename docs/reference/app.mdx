@@ -124,12 +124,34 @@ const errors = (await afterOpen.snapshot()).filter((entry) => entry.level === 'e
 expect(errors).toEqual([]);
 ```
 
-A `LogStream<T>` has two methods:
+A `LogStream<T>` has three methods:
 
 - `snapshot()` returns a new array of all entries in the stream so far,
   oldest first. Each call records an `app.logs.snapshot` step.
 - `watch()` returns a new stream that collects only entries arriving after
   the call.
+- `subscribe(listener, { signal }?)` calls `listener` with every entry in
+  the stream, oldest first, and then with each new entry as it arrives. It
+  stops when you call the returned function, when `signal` aborts, or when
+  the attempt ends. The existing entries arrive just after `subscribe()`
+  returns, so the listener can call the returned function from its first
+  entry. Every listener receives entries in the order the stream holds them,
+  even when a listener logs. Call `watch().subscribe(...)` to receive only new
+  entries. e2e ignores anything `listener` throws or rejects with, so a
+  failing listener won't block later entries or fail the attempt. Available
+  from `e2e` 0.27.0.
+
+```ts
+const warnings: string[] = [];
+const stop = app.logs.subscribe((entry) => {
+  if (entry.level === 'warning') warnings.push(entry.text);
+});
+
+await screen.getByRole('button', 'Sync').tap();
+await expect(screen.getByText('Synced')).toBeVisible();
+stop();
+expect(warnings).toEqual([]);
+```
 
 Behavior:
 
@@ -146,8 +168,8 @@ Behavior:
   holds the source `url` (a URL, file path, or runtime name like `node:...`)
   and 1-based `line` and `column` numbers when available.
 - e2e redacts `text` and `location.url` with the attempt's secrets on
-  arrival and again on each `snapshot()` call, covering secrets the test
-  learns later.
+  arrival, on each `snapshot()` call, and before passing an entry to a
+  `subscribe()` listener, covering secrets the test learns later.
 - e2e cuts any `text` or `location.url` longer than 65,536 characters on
   arrival, after the first redaction, so that it ends in
   `…[cut: <n> more characters]` and is 65,536 characters long at most.
@@ -179,8 +201,8 @@ await expect(screen.getByText('Order placed')).toBeVisible();
 expect(await app.errors.snapshot()).toEqual([]);
 ```
 
-- Shares the same `snapshot()` and `watch()` behavior, secret redaction, and
-  empty start per attempt as [`logs`](#logs).
+- Shares the same `snapshot()`, `watch()`, and `subscribe()` behavior,
+  secret redaction, and empty start per attempt as [`logs`](#logs).
 - Keeps up to 500 errors and drops the oldest past that limit.
 - e2e redacts `name`, `message`, and `stack`, and truncates each field at
   65,536 characters the same way as a log entry's `text`. Missing `name` or
@@ -194,7 +216,7 @@ expect(await app.errors.snapshot()).toEqual([]);
 | Throws | When |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | The target's engine doesn't support `app.logs` or `app.errors` (such as `@e2e-dev/mobile` and `@e2e-dev/desktop`). |
-| `INVALID_ARGUMENT` | You pass an argument to `snapshot()` or `watch()`. |
+| `INVALID_ARGUMENT` | You pass an argument to `snapshot()` or `watch()`, or pass `subscribe()` a listener that isn't a function, an unknown option, or a `signal` that isn't an `AbortSignal`. |
 
 <a id="baseurl" />
 
@@ -298,6 +320,7 @@ export interface AppError {
 export interface LogStream<T> {
   snapshot(): Promise<readonly T[]>;
   watch(): LogStream<T>;
+  subscribe(listener: (entry: T) => void, options?: { readonly signal?: AbortSignal }): () => void;
 }
 ```
 
