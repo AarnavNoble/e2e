@@ -1129,6 +1129,12 @@ export interface AppConfig {
    */
   identity?: string | undefined;
   /**
+   * Separates replay recordings and sessions for the same app. Defaults to
+   * `test` for loopback, `.localhost` and `.test` hosts, a file URL or no URL,
+   * and `production` otherwise. The runner also shows it in the report.
+   */
+  environment?: 'test' | 'staging' | 'production' | undefined;
+  /**
    * Arguments a device app is launched with on every fresh launch
    * (`app.open()`, `app.open({ restart: true })`). Arguments that
    * select a build mode change what the app is: give each mode its own

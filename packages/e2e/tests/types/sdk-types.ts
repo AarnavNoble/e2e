@@ -3048,8 +3048,10 @@ declare const coreAppConfig: import('@e2e-dev/core').AppConfig;
 void (coreAppConfig satisfies import('../../src/index.ts').TargetApp);
 // @ts-expect-error launch has no session registry
 await launch(gadgets, { name: 'guest', session: 'saved' });
-// @ts-expect-error only a runner target labels its environment
 void launch(gadgetEngine, { app: { environment: 'test' } });
+void prepare(gadgetEngine, { app: { environment: 'staging' } });
+// @ts-expect-error app.environment takes the same values as a config target
+void launch(gadgetEngine, { app: { environment: 'preview' } });
 
 // An agent's tool may be a factory that builds it from the services, typed from the config's own services.
 const lookupTool = defineTool({ inputSchema: z.object({}), execute: async () => 'found' }, { mutates: false });

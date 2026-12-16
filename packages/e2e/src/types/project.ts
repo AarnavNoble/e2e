@@ -64,14 +64,8 @@ export interface CommandConfig<Services = Readonly<Record<string, unknown>>> {
   reuseExisting?: boolean;
 }
 
-/** A test target can label the app and start its server with the project's services. */
+/** A test target can start the app's server with the project's services. */
 export interface TargetApp<Services = Readonly<Record<string, unknown>>> extends AppConfig {
-  /**
-   * Labels the target in the report and joins the cache and session identity
-   * digest; never gates a run. Defaults to `test` for loopback, `.localhost`,
-   * and `.test` hosts and for an app without a URL, `production` otherwise.
-   */
-  environment?: 'test' | 'staging' | 'production' | undefined;
   /**
    * Process the runner starts before the first test and stops at the end of
    * the run (a dev server, Metro for a debug build). Structured, never
