@@ -419,6 +419,9 @@ translation moves or goes with it in the same change.
 | JSON-safe | seguro para JSON |
 | mutating (a tool or call) | que altera o estado |
 | file store (replay cache) | armazenamento em arquivos |
+| storage (`context.storage`) | armazenamento |
+| clipboard | área de transferência |
+| status item (macOS menu bar) | item de status |
 | failure recap | resumo da falha |
 | best-effort | com o melhor esforço |
 | tool pack | pacote de ferramentas |
