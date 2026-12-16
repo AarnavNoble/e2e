@@ -443,3 +443,5 @@ translation moves or goes with it in the same change.
 | outline (macOS list control) | lista hierárquica (outline) |
 | cached run (a step replayed with its read-only tool calls) | execução em cache |
 | read-only (a tool) | somente leitura |
+| UI testing target (Xcode) | target de testes de UI (o alvo do e2e continua “alvo”) |
+| menu bar | barra de menus |
