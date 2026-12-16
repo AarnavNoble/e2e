@@ -24,7 +24,7 @@ import { VideoCard } from '../snippets/video-card.jsx';
 | किसी कोडिंग एजेंट को अपने ऐप पर लाइव सेशन देना | [MCP सर्वर](/coding-agents#let-the-agent-use-the-app) |
 | अपने खुद के प्रोग्राम से ऐप चलाना: स्क्रिप्ट, स्क्रैपर, बॉट, टेस्ट डेटा सेटअप | `@e2e-dev/core` |
 | Playwright Test, Vitest या किसी दूसरे टेस्ट रनर के अंदर e2e के इंजन और एजेंट चलाना | `@e2e-dev/core`। [दूसरे टेस्ट रनर में इस्तेमाल करें](#use-in-another-test-runner) देखें। |
-| किसी टेस्ट के अंदर दूसरा ब्राउज़र या डिवाइस खोलना | `@e2e-dev/core`। [टेस्ट के अंदर होस्ट खोलें](#open-a-host-inside-a-test) देखें। |
+| किसी टेस्ट के अंदर दूसरा ब्राउज़र या डिवाइस खोलना | `@e2e-dev/core`। [टेस्ट के अंदर होस्ट खोलें](/reference/context#launch) देखें। |
 
 ## इंस्टॉल करें
 
@@ -203,7 +203,7 @@ console.log(await Promise.all(windows.map((window) => window.title())));
 `app.open()` ऐप को बैकग्राउंड में लॉन्च करता है, सिवाय तब के जब आप `launch` को
 `headed: true` पास करें। जो ऐप बैकग्राउंड में कोई विंडो नहीं खोलता, जैसे कोई
 डॉक्युमेंट-बेस्ड ऐप, उसे `headed: true` या `desktop({ physicalInput: true })`
-चाहिए। [डेस्कटॉप फ़िक्स्चर](/desktop#the-desktop-fixture) में विंडो और कीबोर्ड
+चाहिए। [डेस्कटॉप फ़िक्स्चर](/desktop#control-the-app) में विंडो और कीबोर्ड
 इनपुट की जानकारी है।
 
 ## साइन-इन स्टेट बनाए रखें

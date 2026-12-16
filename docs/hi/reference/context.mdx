@@ -40,7 +40,7 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 | [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
 | [`newScreen`](#newscreen) | `Promise<WebScreen>`, bidi पर `Promise<BidiScreen>` |
 | [`create`](#create) | `Promise<this>` |
-| [`close`](#close) | `Promise<void>` |
+| [`close`](#dispose) | `Promise<void>` |
 
 `screens`, `waitForScreen`, और `newScreen` सिर्फ़ उन्हीं इंजन पर मिलते हैं
 [जिनमें ये होते हैं](#what-each-engine-has)।
@@ -174,7 +174,7 @@ test('two users', { sessions: ['reviewer'] }, async ({ context }) => {
   हैं।
 - अगर कोई कॉन्टेक्स्ट बंद होने के बाद वही नाम दोबारा इस्तेमाल किया जाए, तो उसकी फ़ाइलें
   अलग रखी जाती हैं: पहले `<name>~2` के नीचे, फिर `<name>~3` के नीचे।
-- यह टेस्ट खत्म होने पर बंद होता है, या उससे पहले [`close`](#close) कॉल करने पर।
+- यह टेस्ट खत्म होने पर बंद होता है, या उससे पहले [`close`](#dispose) कॉल करने पर।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -210,7 +210,7 @@ await reviewer.close();
 | [`activate`](#screen-activate) | `Promise<void>` |
 | [`close`](#screen-close) | `Promise<void>` |
 | [`url`](#screen-url) | `Promise<string>` |
-| [`goto`](#screen-goto) | `Promise<void>` |
+| [`goto`](/reference/screen#screen-navigate) | `Promise<void>` |
 | [`locator`](#screen-locator) | `Locator` |
 | [`evaluate`](#screen-evaluate) | `Promise<T>` |
 | [`reload`](#screen-reload) | `Promise<void>` |

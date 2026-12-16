@@ -12,7 +12,7 @@ UI प्लेटफ़ॉर्म से जोड़ता है। कि�
 
 इस पेज पर हम TypeScript में एक इंजन बनाएँगे जो रनर की प्रोसेस में सर्व होता है।
 किसी इंजन को दूसरी प्रोसेस या भाषा में चलाने के लिए
-[इंजन सर्वर](/reference/engine-protocol#engine-servers) देखें।
+[इंजन सर्वर](/reference/engine) देखें।
 [इंजन](/engines) इन दोनों रास्तों की तुलना करता है।
 
 इंजन सिर्फ़ यूज़र इंटरफ़ेस चलाते हैं। इनबॉक्स, डेटाबेस या टेस्ट API के लिए
@@ -120,7 +120,7 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 | `observe(context, options?)` | एजेंट ऑब्ज़र्वेशन और रीप्ले कैश |
 | `perform(ref, action, context)` + `actions` | डिक्लेयर किए गए काइंड के नोड एक्शन, जिसमें `swipe` के ज़रिए व्यूपोर्ट स्क्रोलिंग भी शामिल है |
 | `locate(expression, context)` | `screen`, `Locator` और `expect(locator)` |
-| `validateApp(app, info)` | कॉन्फ़िग लोड पर टारगेट के `app` की जाँच। जो फ़ील्ड प्लेटफ़ॉर्म को चाहिए या जिसे वह चला नहीं सकता, उसके लिए `info.targetName` का नाम देते हुए `INVALID_CONFIG` थ्रो करें। [`validateApp`](/reference/engine#validateapp) देखें |
+| `validateApp(app, info)` | कॉन्फ़िग लोड पर टारगेट के `app` की जाँच। जो फ़ील्ड प्लेटफ़ॉर्म को चाहिए या जिसे वह चला नहीं सकता, उसके लिए `info.targetName` का नाम देते हुए `INVALID_CONFIG` थ्रो करें। [`validateApp`](/reference/engine#validate) देखें |
 | `session.{open?,back?,resize?,switchTab?,closeTab?,restart?,reset?}` | `app.open()`, `app.back()`, `app.restart()`, `app.clearState()`, और एजेंट के `navigate`, `back`, `resize_viewport`, `switch_tab` और `close_tab` वर्ब |
 
 पॉइंटर एक्शन, कीबोर्ड, सेव किया गया स्टेट, आर्टिफ़ैक्ट और कंट्रीब्यूटेड फ़िक्स्चर
@@ -262,7 +262,7 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 `context.fixture` से रैप करें, ताकि हर कॉल अपने आर्टिफ़ैक्ट और फ़ेलियर के साथ
 `<fixture>.<method>` स्टेप के रूप में रिकॉर्ड हो। फ़िक्स्चर टेस्ट के बगल में, रनर
 की प्रोसेस में चलते हैं। इंजन सर्वर को ये `connectEngine` से मिलते हैं;
-[होस्ट का काम क्लाइंट पर रखें](/reference/engine-protocol#keep-host-work-on-the-client)
+[होस्ट का काम क्लाइंट पर रखें](/reference/engine)
 देखें।
 
 ```ts
@@ -287,7 +287,7 @@ export const test = base.extend<{ device: Device }>();
 फ़िक्स्चर कॉन्टेक्स्ट URL पॉलिसी चेक, टाइमआउट, बजट, आर्टिफ़ैक्ट, साथ ही लोकेटर
 और असर्शन फ़ैक्ट्रियाँ भी देता है, जैसे `expect(fixture)` के लिए
 `expectable(target, factory)`।
-[`e2e/engine` में कंट्रीब्यूटेड फ़िक्स्चर](/reference/engine#contributed-fixtures)
+[`e2e/engine` में कंट्रीब्यूटेड फ़िक्स्चर](/reference/engine#extensions)
 देखें।
 
 ## टैब, विंडो और दूसरा यूज़र
@@ -356,7 +356,7 @@ open_session {engine: {package: "kiosk-engine", options: {lane: 2}}}
   <Card title="मोबाइल इंजन रेफ़रेंस" icon="mobile-screen" href="/reference/mobile">
     साथ में पढ़ने के लिए एक पूरा डिवाइस इंजन।
   </Card>
-  <Card title="इंजन सर्वर" icon="network-wired" href="/reference/engine-protocol#engine-servers">
+  <Card title="इंजन सर्वर" icon="network-wired" href="/reference/engine">
     इंजन को दूसरी प्रोसेस, मशीन या भाषा में चलाएँ।
   </Card>
 </CardGroup>
