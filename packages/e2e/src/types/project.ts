@@ -109,11 +109,11 @@ export interface ExpectConfig {
   /** Default timeout and pauses for `expect(fn).toPass()`. */
   toPass?: PassOptions;
   /**
-   * Default tolerance of every `toHaveScreenshot` call. A call's `threshold`
-   * replaces the config's, and a call that sets `maxDiffPixels` or
-   * `maxDiffPixelRatio` uses neither of the config's.
+   * Default tolerance and scale of every `toHaveScreenshot` call. A call's
+   * `threshold` and `scale` replace the config's, and a call that sets
+   * `maxDiffPixels` or `maxDiffPixelRatio` uses neither of the config's.
    */
-  toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
+  toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio' | 'scale'>;
 }
 
 /**

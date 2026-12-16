@@ -45,6 +45,7 @@ import {
   type RunExitCode,
   type RunStatus,
   type Screen,
+  type ScreenshotScale,
   type Secret,
   type Service,
   type SetupOptions,
@@ -262,7 +263,7 @@ disposeOptions.timeoutMs satisfies number | undefined;
   dispose: async () => {},
 }) satisfies EngineSessionHandle;
 
-({ pixels: false, pixelFallback: true }) satisfies EngineObserveOptions;
+({ pixels: false, pixelFallback: true, scale: 'device' }) satisfies EngineObserveOptions;
 interface CustomSnapshot extends EngineSnapshot { readonly projectMetadata?: string }
 interface CustomExecutorObservation extends ExecutorObservation { readonly projectMetadata?: string }
 declare const customSnapshot: CustomSnapshot;
@@ -296,8 +297,12 @@ customExecutorObservation.keyboardVisible satisfies boolean | undefined;
 ({ targets, expect: { timeout: 250, toPass: { timeout: 200, intervals: [10, 20] } } }) satisfies E2EConfig;
 // @ts-expect-error The deadline under expect is timeout.
 ({ targets, expect: { assertionTimeout: 250 } }) satisfies E2EConfig;
-({ targets, expect: { toHaveScreenshot: { threshold: 0.1, maxDiffPixels: 10, maxDiffPixelRatio: 0.01 } } }) satisfies E2EConfig;
-// @ts-expect-error Only the tolerance options are valid in expect.toHaveScreenshot config.
+({ targets, expect: { toHaveScreenshot: { threshold: 0.1, maxDiffPixels: 10, maxDiffPixelRatio: 0.01, scale: 'device' } } }) satisfies E2EConfig;
+'css' satisfies ScreenshotScale;
+'device' satisfies ScreenshotScale;
+// @ts-expect-error scale is a closed union of css and device.
+({ targets, expect: { toHaveScreenshot: { scale: 'native' } } }) satisfies E2EConfig;
+// @ts-expect-error Only the tolerance and scale options are valid in expect.toHaveScreenshot config.
 ({ targets, expect: { toHaveScreenshot: { mask: [] } } }) satisfies E2EConfig;
 ({ targets, cache: { mode: 'read-only', store: remoteStore, dir: 'shared-cache' } }) satisfies E2EConfig;
 // @ts-expect-error ignoreSnapshots is a boolean.
@@ -769,8 +774,12 @@ void expect.poll('x').toBe('x');
 expect('x').toBe('x', { timeout: 1000 });
 // expect(screen) and expect(locator) compare screenshots; screen gets no locator matcher.
 void (expect(screen).toHaveScreenshot('home.png') satisfies Promise<void>);
-void (expect(screen).not.toHaveScreenshot({ maxDiffPixelRatio: 0.01, mask: [screen.getByTestId('clock')] }) satisfies Promise<void>);
-void (expect(screen.getByRole('button')).toHaveScreenshot({ threshold: 0.1, maxDiffPixels: 10, maskColor: '#000000', timeout: 1000 }) satisfies Promise<void>);
+void (expect(screen).not.toHaveScreenshot({ maxDiffPixelRatio: 0.01, scale: 'device', mask: [screen.getByTestId('clock')] }) satisfies Promise<void>);
+void (expect(screen.getByRole('button')).toHaveScreenshot({ threshold: 0.1, maxDiffPixels: 10, scale: 'css', maskColor: '#000000', timeout: 1000 }) satisfies Promise<void>);
+// @ts-expect-error scale is 'css' or 'device'
+void expect(screen).toHaveScreenshot({ scale: 'native' });
+// @ts-expect-error scale is 'css' or 'device' on locators too
+void expect(screen.getByRole('button')).toHaveScreenshot({ scale: 'native' });
 void (expect.soft(screen).toHaveScreenshot() satisfies Promise<void>);
 // The screen compares the whole page or a part of it; a locator compares its match's box only.
 void (expect(screen).toHaveScreenshot('page', { fullPage: true, clip: { x: 0, y: 0, width: 200, height: 100 } }) satisfies Promise<void>);

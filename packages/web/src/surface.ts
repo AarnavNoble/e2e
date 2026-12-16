@@ -203,6 +203,8 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
   private readonly routes: StoredRoute[] = [];
   /** Reports one event to the harness; a listener that throws is ignored. */
   readonly emit: (event: EngineEvent) => void;
+  /** Effective context DPR for full-page `scale: 'device'` capture, or `undefined` when the launch viewport is `null`. */
+  private captureDeviceScaleFactor: number | undefined;
 
   /** `dir` is the handle's own directory for its video segments and downloads, removed when it closes. */
   private constructor(readonly worker: WebWorker, options: EngineLaunchOptions<WebLaunchOptions>, readonly dir: string) {
@@ -246,6 +248,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     const { worker } = this;
     const { app } = worker;
     const settings = contextSettings(worker.settings, options.overrides);
+    this.captureDeviceScaleFactor = settings.viewport === null ? undefined : (settings.deviceScaleFactor ?? 1);
     if (settings.dedicatedProcess) this.dedicated = new BrowserConnection();
     const credentials = options.basicAuth === undefined ? undefined : httpCredentials(options.basicAuth, worker.credentialScope, this.browserName);
     const persistent = await worker.persistentBinding(this.attemptId, options.signal, this.leaseLog);
@@ -1134,7 +1137,10 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     const { refs, page } = tab;
     const capture = refs.beginCapture();
     const captured = await captureObservation(page, refs, {
-      testIdAttribute: this.testIdAttribute, site: this.worker.app.site, base64Transfer: prefersBase64Transfer(this.browserName),
+      testIdAttribute: this.testIdAttribute,
+      site: this.worker.app.site,
+      base64Transfer: prefersBase64Transfer(this.browserName),
+      deviceScaleFactor: this.captureDeviceScaleFactor,
     }, operation, options);
     const { snapshot, generation } = captured;
     try {

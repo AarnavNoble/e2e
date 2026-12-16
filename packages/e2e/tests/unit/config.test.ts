@@ -195,13 +195,14 @@ describe('resolveConfig', () => {
     expect(() => resolve(invalid({ toPass: value }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message }));
   });
 
-  it('defaults each expect.toHaveScreenshot tolerance independently, and keeps it out of the config digest', () => {
-    const defaults = { threshold: 0.2, maxDiffPixels: undefined, maxDiffPixelRatio: undefined };
+  it('defaults each expect.toHaveScreenshot option independently, and keeps it out of the config digest', () => {
+    const defaults = { threshold: 0.2, maxDiffPixels: undefined, maxDiffPixelRatio: undefined, scale: 'css' };
     expect(resolve({}).toHaveScreenshot).toEqual(defaults);
     expect(resolve({ expect: { toHaveScreenshot: {} } }).toHaveScreenshot).toEqual(defaults);
     expect(resolve({ expect: { toHaveScreenshot: { maxDiffPixels: 0 } } }).toHaveScreenshot).toEqual({ ...defaults, maxDiffPixels: 0 });
-    const loose = resolve({ expect: { toHaveScreenshot: { threshold: 0, maxDiffPixels: 50, maxDiffPixelRatio: 1 } } });
-    expect(loose.toHaveScreenshot).toEqual({ threshold: 0, maxDiffPixels: 50, maxDiffPixelRatio: 1 });
+    expect(resolve({ expect: { toHaveScreenshot: { scale: 'device' } } }).toHaveScreenshot).toEqual({ ...defaults, scale: 'device' });
+    const loose = resolve({ expect: { toHaveScreenshot: { threshold: 0, maxDiffPixels: 50, maxDiffPixelRatio: 1, scale: 'device' } } });
+    expect(loose.toHaveScreenshot).toEqual({ threshold: 0, maxDiffPixels: 50, maxDiffPixelRatio: 1, scale: 'device' });
     expect(loose.configDigest).toBe(resolve({}).configDigest);
   });
 
@@ -209,7 +210,7 @@ describe('resolveConfig', () => {
     { value: null, message: 'expect.toHaveScreenshot must be an object, got null' },
     { value: 0.1, message: 'expect.toHaveScreenshot must be an object, got 0.1' },
     { value: { treshold: 0.1 }, message: 'expect.toHaveScreenshot has unknown key "treshold"; did you mean "threshold"?' },
-    { value: { mask: [] }, message: 'expect.toHaveScreenshot has unknown key "mask"; expected one of threshold, maxDiffPixels, maxDiffPixelRatio' },
+    { value: { mask: [] }, message: 'expect.toHaveScreenshot has unknown key "mask"; expected one of threshold, maxDiffPixels, maxDiffPixelRatio, scale' },
     { value: { threshold: 1.5 }, message: 'expect.toHaveScreenshot.threshold must be a number from 0 to 1, got 1.5' },
     { value: { threshold: '0.1' }, message: 'expect.toHaveScreenshot.threshold must be a number from 0 to 1, got "0.1"' },
     { value: { maxDiffPixelRatio: -0.1 }, message: 'expect.toHaveScreenshot.maxDiffPixelRatio must be a number from 0 to 1, got -0.1' },
@@ -217,6 +218,9 @@ describe('resolveConfig', () => {
     { value: { maxDiffPixelRatio: Number.NaN }, message: 'expect.toHaveScreenshot.maxDiffPixelRatio must be a number from 0 to 1, got NaN' },
     { value: { maxDiffPixels: 1.5 }, message: 'expect.toHaveScreenshot.maxDiffPixels must be a whole number of pixels, 0 or more, got 1.5' },
     { value: { maxDiffPixels: -1 }, message: 'expect.toHaveScreenshot.maxDiffPixels must be a whole number of pixels, 0 or more, got -1' },
+    { value: { scale: 'native' }, message: 'expect.toHaveScreenshot.scale must be "css" or "device", got "native"' },
+    { value: { scale: 2 }, message: 'expect.toHaveScreenshot.scale must be "css" or "device", got 2' },
+    { value: { scale: null }, message: 'expect.toHaveScreenshot.scale must be "css" or "device", got null' },
   ])('refuses invalid expect.toHaveScreenshot config with "$message"', ({ value, message }) => {
     expect(() => resolve(invalid({ expect: { toHaveScreenshot: value } }))).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message }));
   });

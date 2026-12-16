@@ -243,7 +243,7 @@ hook deadline.
 
 #### `expect.toHaveScreenshot`
 
-The default tolerance of every [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
+The default tolerance and pixel scale of every [`toHaveScreenshot`](/reference/expect#screenshot-matchers)
 call.
 
 | Option | Type | Default |
@@ -251,13 +251,17 @@ call.
 | `threshold` | `number` | `0.2` |
 | `maxDiffPixels` | `number` | unset |
 | `maxDiffPixelRatio` | `number` | unset |
+| `scale` | `'css' \| 'device'` | `'css'` |
 
 - With neither budget set, no pixel may differ. With both, the smaller one
   applies.
 - `threshold` and `maxDiffPixelRatio` are numbers from 0 to 1.
 - `maxDiffPixels` is a whole number, 0 or more.
-- A call's `threshold` replaces the config's. A call that sets `maxDiffPixels`
-  or `maxDiffPixelRatio` uses neither of the config's.
+- `scale` is `'css'` or `'device'`. `'css'` captures one image pixel per CSS
+  pixel or logical point; `'device'` keeps native device pixels without
+  downscaling.
+- A call's `threshold` and `scale` replace the config's. A call that sets
+  `maxDiffPixels` or `maxDiffPixelRatio` uses neither of the config's.
 
 #### `assertionTimeout`
 
@@ -2076,7 +2080,7 @@ export interface E2EConfig<Services = Readonly<Record<string, unknown>>> {
   expect?: {
     timeout?: number;
     toPass?: PassOptions;
-    toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio'>;
+    toHaveScreenshot?: Pick<ScreenshotOptions, 'threshold' | 'maxDiffPixels' | 'maxDiffPixelRatio' | 'scale'>;
   };
   /** @deprecated Use `expect.timeout`. */
   assertionTimeout?: number;

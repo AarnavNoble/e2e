@@ -970,6 +970,7 @@ export interface EngineObserveOptions {
   readonly pixelFallback?: boolean;
   readonly comparable?: boolean;
   readonly fullPage?: boolean;
+  readonly scale?: 'css' | 'device';
 }
 ```
 
@@ -987,6 +988,7 @@ export interface EngineObserveOptions {
 | `options.pixelFallback` | Permits the [pixel fallback](#pixel-fallback). |
 | `options.comparable` | The pixels are compared against a stored screenshot: hold system chrome, such as a status bar's clock and battery, in a fixed state where the platform can. |
 | `options.fullPage` | With `pixels`, the whole scrollable page rather than the viewport. Mask every secure field on the page and count them all in `maskedRegionCount`: the harness checks the count against the tree's secure nodes, so a tree read only to the viewport proves nothing below it. Throw `UNSUPPORTED_CAPABILITY` when the surface cannot capture beyond the viewport. |
+| `options.scale` | With `pixels`, the preferred pixel density to capture at: `'css'` (default) for one image pixel per logical pixel, or `'device'` for native device pixels. Engines that always capture at native density may ignore this preference and report the actual ratio through `pixels.scale` or `pixels.logicalWidth`; `toHaveScreenshot` still downscales to CSS pixels when `'css'` is requested. |
 
 Full-page pixels set `ObservationPixels.scroll` to how far the page is
 scrolled, in logical units, and `logicalWidth` to the page's width, or `scale`

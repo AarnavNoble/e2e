@@ -199,8 +199,9 @@ web({ deviceScaleFactor: 2 }); // default: 1
 - Saved screenshots are in device pixels:
   [`screen.screenshot()`](/reference/screen), a failure's, and an
   `agent.assert`'s. At 2, a 1280 by 720 viewport makes a 2560 by 1440 file.
-- The factor does not change the image the model reads or the one
-  [`toHaveScreenshot`](/reference/expect#tohavescreenshot) compares.
+- The factor does not change the image the model reads or the default `'css'`
+  image [`toHaveScreenshot`](/reference/expect#tohavescreenshot) compares; pass
+  `scale: 'device'` to `toHaveScreenshot` to compare native device pixels.
 
 | Throws | When |
 | --- | --- |
