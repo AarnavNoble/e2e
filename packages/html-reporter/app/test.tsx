@@ -16,7 +16,7 @@ import {
   type Step,
   type TimedVideo,
 } from './data.ts';
-import { CodeFrame, ErrorBlock, hasFrame } from './failure.tsx';
+import { CodeFrame, ErrorBlock, errorNote, hasFrame } from './failure.tsx';
 import { failurePrompt } from './prompt.ts';
 import { routeHref } from './route.ts';
 import { isPortrait, VideoPlayer, type VideoShape } from './player.tsx';
@@ -115,7 +115,7 @@ function AttemptPanel({ attempt, model, prompt, platform }: { attempt: AttemptVi
     });
   };
 
-  // The error points at the statement; the failed step at the call in it, where the caret belongs.
+  // The error points at the statement; the failed step at the call in it, which is the one the frame marks.
   const failedStep = attempt.steps.findLast((step) => step.status === 'failed');
   const depthOf = stepDepths(attempt.steps);
   const thrownAt = attempt.error?.source;
@@ -324,7 +324,14 @@ function StepRow({
       {open && hasDetail ? (
         <div className="flex flex-col gap-e2e-2 pr-e2e-1 pb-e2e-2 pl-e2e-6">
           {error === undefined ? null : <ErrorBlock error={error} model={model} />}
-          {hasFrame(step.source, model) ? <CodeFrame source={step.source} model={model} failed={step.status !== 'passed' && step.status !== 'cancelled'} /> : null}
+          {hasFrame(step.source, model) ? (
+            <CodeFrame
+              source={step.source}
+              model={model}
+              failed={step.status !== 'passed' && step.status !== 'cancelled'}
+              note={step.error === undefined ? undefined : errorNote(step.error)}
+            />
+          ) : null}
           {step.explanation === undefined ? null : (
             <Detail label="explanation">
               <p className="type-body-s text-shade-200">{step.explanation}</p>

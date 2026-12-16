@@ -348,3 +348,19 @@ describe('sandboxed iframe routing', () => {
     }
   });
 });
+
+describe("a failed step's code frame", () => {
+  const result = REPORT.run.results.find((candidate) => candidate.attempts.some((attempt) => attempt.error?.details?.observed !== undefined))!;
+  const attempt = result.attempts[0]!;
+  const render = (steps: typeof attempt.steps) => {
+    const shown = { ...result, attempts: [{ ...attempt, steps }] };
+    const sources = { 'tests/example.e2e.ts': { '3': "await expect(screen.getByRole('status')).toHaveText('2 remaining');" } };
+    const model = buildModel({ report: { ...REPORT, run: { ...REPORT.run, results: [shown] } }, media: { mode: 'none' }, resultsDir: '.e2e/results', traces: {}, sources });
+    return renderToStaticMarkup(createElement(TestView, { model, result: shown, attemptParam: null }));
+  };
+
+  it('says under the line what the app showed, and the first line of an error that observed nothing', () => {
+    expect(render(attempt.steps)).toContain('╰─ semantic capture timed out<');
+    expect(render(attempt.steps.map((step) => (step.error === undefined ? step : { ...step, error: attempt.error! })))).toContain('╰─ received text &quot;1 remaining&quot;<');
+  });
+});
