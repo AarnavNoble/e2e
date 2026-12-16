@@ -2331,7 +2331,7 @@ export interface EngineStepOptions<Args extends unknown[]> {
 | `kind` | `'resource'` or `'assertion'` | `'resource'` |
 | `label` | `(...args) => string` | none |
 | `viewport` | A function of the arguments that returns the viewport to record after success, or `undefined` | none |
-| `timeout` | `'action'`, `'assertion'`, `'lifecycle'` (`launch(engine, { timeout })` or the config timeout, capped by the test), `'navigation'` (defaults to lifecycle), `'test'`, milliseconds, `false`, or a function of the arguments returning one, such as `(url, options) => options?.timeout ?? 'navigation'` | `'action'` |
+| `timeout` | `'action'`, `'assertion'`, `'lifecycle'` (`launch(engine, { timeout })` or the config timeout, capped by the test), `'navigation'` (defaults to lifecycle), `'test'` (the time left in the test, or the action timeout in a session with no deadline, such as one from `launch(engine)`), milliseconds, `false`, or a function of the arguments returning one, such as `(url, options) => options?.timeout ?? 'navigation'` | `'action'` |
 | `verifies` | `boolean` | `true` for assertions |
 
 - When the caller invokes the step, core reads `viewport` and copies only

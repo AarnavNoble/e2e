@@ -996,7 +996,8 @@ export interface EngineStepOptions<Args extends unknown[]> {
    * of the arguments returning one of those (undefined: the action timeout),
    * such as `(url, options) => options?.timeout ?? 'navigation'`. A step whose
    * arguments ask for time on top of the action (a paced `keyboard.type`)
-   * returns `'test'` for them.
+   * returns `'test'` for them. `'test'` is the time left in the test, or the
+   * action timeout in a session with no deadline, such as one from `launch()`.
    */
   readonly timeout?: EngineStepBudget | ((...args: Args) => EngineStepBudget | undefined);
   /** The step verifies something; assertions do by default. */

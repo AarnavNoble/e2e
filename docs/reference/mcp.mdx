@@ -341,8 +341,9 @@ Test lines: 2, 1 failed.
   [`expect.timeout`](/reference/config#expect-timeout), or (for a
   navigation) [`timeout`](/reference/config#timeout) when that is
   shorter. Engine members with an `action`, `assertion`, or `navigation` budget
-  follow the same rule. Members with a `lifecycle` or `test` budget keep
-  their test timeouts, as do `app.open()`, `app.close()`, and `context.storage`.
+  follow the same rule. Members with a `lifecycle` budget keep their test
+  timeouts, as do `app.open()`, `app.close()`, and `context.storage`. Members
+  with a `test` budget share the call's 5-minute limit.
 - `await import()` takes a Node built-in or a file's absolute path. A
   relative path resolves from e2e's own install, not the project.
 - The whole call may run 5 minutes, the lines it left running included. Code that never yields, such as

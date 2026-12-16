@@ -710,8 +710,8 @@ const url = await screen.url();
 
 #### `waitForURL`
 
-Waits for the tab's URL to match, within
-[`expect.timeout`](/reference/config#expect-timeout) or its own `timeout`.
+Waits for the tab's URL to match, within the test's timeout or its own
+`timeout`.
 
 ```ts
 await screen.waitForURL('**/checkout');
