@@ -429,10 +429,10 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `upload` | `setInputFiles(files)` outside frames |
 | `scroll_to` a node | `scrollIntoView()` |
 | `navigate`, `back` | `screen.navigate(url)`, with a URL on the app's origin as its path. The draft includes `screen.back()` when the engine supports it in tests. |
-| `tap_at` where the engine takes a bare point | `screen.tapAt({ x, y })` in the viewport's CSS pixels, with a comment that a point holds only while the layout does |
+| `tap_at` where the engine takes a bare point | `screen.tapAt({ x, y })` in the viewport's logical unit (CSS pixels on web, points on iOS and macOS, [dp](/reference/mobile#coordinates) by default on Android), with a comment that a point holds only while the layout does |
 | `tap_at`, `hover_at`, `type_at`, `press_at`, `select_at` on the listed control under the point | The control's line, as for `tap`, `hover`, `type`, `press`, and `select` by id |
 | `drag_at` between two listed controls | `dragTo(locator)` |
-| `swipe_at` | `screen.swipe({ from, to })` in the viewport's pixels, with the same comment |
+| `swipe_at` | `screen.swipe({ from, to })` in the same logical unit, with the same comment |
 
 No line: `type` or `press` with no target, `press` with `times` over 1,
 `scroll`, `scroll_to` a text, `dismiss_keyboard`, `resize_viewport` (set the
