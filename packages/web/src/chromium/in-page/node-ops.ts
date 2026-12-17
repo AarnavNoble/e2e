@@ -555,36 +555,39 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     return labelFallback(element)?.label ?? null;
   };
   /** How much of `target`'s box is inside the window, past what its scrolling ancestors clip. */
-  const intersection = (target: Element): { readonly intersects: boolean; readonly ratio: number } => {
-    const box = target.getBoundingClientRect();
+  const intersection = (target: Element, box = target.getBoundingClientRect()): { readonly intersects: boolean; readonly ratio: number } => {
     if (box.width <= 0 || box.height <= 0) return { intersects: false, ratio: 0 };
-    let { left, top, right, bottom } = box;
-    const clip = (by: { left: number; top: number; right: number; bottom: number }, x: boolean, y: boolean): void => {
-      if (x) [left, right] = [Math.max(left, by.left), Math.min(right, by.right)];
-      if (y) [top, bottom] = [Math.max(top, by.top), Math.min(bottom, by.bottom)];
+    let left = Math.max(0, box.left);
+    let top = Math.max(0, box.top);
+    let right = Math.min(viewWidth(), box.right);
+    let bottom = Math.min(viewHeight(), box.bottom);
+    /** Intersect the visible area with the axes clipped by this ancestor's scaled client box. */
+    const clip = (parent: Element, style: CSSStyleDeclaration): void => {
+      if (parent === document.documentElement || parent === document.body || style.overflow === 'visible') return;
+      const inner = parent.getBoundingClientRect();
+      const { offsetWidth, offsetHeight } = parent instanceof HTMLElement ? parent : { offsetWidth: 0, offsetHeight: 0 };
+      if (style.overflowX !== 'visible') {
+        const scale = offsetWidth > 0 ? inner.width / offsetWidth : 1;
+        const start = inner.left + parent.clientLeft * scale;
+        left = Math.max(left, start);
+        right = Math.min(right, start + parent.clientWidth * scale);
+      }
+      if (style.overflowY !== 'visible') {
+        const scale = offsetHeight > 0 ? inner.height / offsetHeight : 1;
+        const start = inner.top + parent.clientTop * scale;
+        top = Math.max(top, start);
+        bottom = Math.min(bottom, start + parent.clientHeight * scale);
+      }
     };
     // A fixed box is clipped by the window alone; an absolute one by the scrollers that position it.
     let position = getComputedStyle(target).position;
     for (let parent = flatParent(target); parent !== null && position !== 'fixed'; parent = flatParent(parent)) {
       const style = getComputedStyle(parent);
-      if (style.display === 'contents') continue;
-      if (position !== 'absolute' || style.position !== 'static') {
-        const inner = parent.getBoundingClientRect();
-        const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? inner.width / parent.offsetWidth : 1;
-        const scaleY = parent instanceof HTMLElement && parent.offsetHeight > 0 ? inner.height / parent.offsetHeight : 1;
-        const leftPad = parent.clientLeft * scaleX;
-        const topPad = parent.clientTop * scaleY;
-        const edge = {
-          left: inner.left + leftPad,
-          top: inner.top + topPad,
-          right: inner.left + leftPad + parent.clientWidth * scaleX,
-          bottom: inner.top + topPad + parent.clientHeight * scaleY,
-        };
-        if (parent !== document.documentElement && parent !== document.body) clip(edge, style.overflowX !== 'visible', style.overflowY !== 'visible');
-        position = style.position;
-      }
+      if (style.display === 'contents' || (position === 'absolute' && style.position === 'static')) continue;
+      // Even a non-clipping wrapper can establish the next positioning context.
+      position = style.position;
+      clip(parent, style);
     }
-    clip({ left: 0, top: 0, right: viewWidth(), bottom: viewHeight() }, true, true);
     const inside = Math.max(0, right - left) * Math.max(0, bottom - top);
     const ratio = Math.min(1, inside / (box.width * box.height));
     return { intersects: inside > 0, ratio };
@@ -1011,8 +1014,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const rect = target.getBoundingClientRect();
       const inside = rect.top >= 0 && rect.left >= 0 && rect.bottom <= viewHeight() && rect.right <= viewWidth();
       // A box the window holds whole can still sit past the visible part of a scrolling ancestor.
-      const clipped = rect.width > 0 && rect.height > 0 && intersection(target).ratio < 1;
-      if (!inside || clipped) scroll(target, 'center', rect);
+      if (!inside || (rect.width > 0 && rect.height > 0 && intersection(target, rect).ratio < 1)) scroll(target, 'center', rect);
       return true;
     },
     selectAll() {
