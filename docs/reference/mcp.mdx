@@ -847,8 +847,9 @@ On screen, closest to what the locator asked for:
   passes. A failure evicts the entries no check confirmed. The cache settles
   when the body ends, so an `afterEach` check confirms nothing.
   [`cache.strict`](/reference/config#cache) holds as in a run.
-- **Not part of it.** No test result, report, or trace page. Retries, and the
-  test's `trace` and `video` modes, don't apply. The failure screenshot and
+- **Not part of it.** No test result, report, trace page, or
+  [app log file](/reference/config#app-log-files). Retries, and the test's
+  `trace` and `video` modes, don't apply. The failure screenshot and
   `screen-at-failure.txt` land in the session's artifacts directory.
 - **Screenshots.** Each session counts as a run of its own for
   `toHaveScreenshot`: a baseline one session writes is compared against in
