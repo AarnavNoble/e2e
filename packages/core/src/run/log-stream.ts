@@ -27,6 +27,9 @@ import type { StepRecorder } from './steps.ts';
  */
 const LOG_STREAM_LIMIT = 500;
 
+/** Uncaught errors kept from the first, whatever the cap drops: the ones a `failOnAppError` failure quotes. */
+export const FIRST_UNCAUGHT = 3;
+
 /** Every view `streams` made, so a caller can tell a log read from a call that looks like one. */
 const logStreams = new WeakSet<object>();
 
@@ -104,6 +107,9 @@ export class AppLogStore {
   /** Calls to listeners not made yet, in the order the entries came, and whether they are being made now. */
   private readonly deliveries: (() => void)[] = [];
   private delivering = false;
+  /** How many errors nothing caught arrived, the ones the cap dropped among them. */
+  private uncaughtCount = 0;
+  private readonly firstUncaught: Pick<Kept<AppError>, 'value' | 'cut'>[] = [];
 
   /**
    * `redact` replaces the secrets the attempt knows: when an entry arrives,
@@ -152,7 +158,20 @@ export class AppLogStore {
     }
 
     const redacted = this.errors.redact({ at, name, message, stack }, cut);
-    this.keep(this.errors, this.uncaught, { index: this.last, ...origin, value: { ...redacted, name: cutText('name', redacted.name), message: cutText('message', redacted.message), stack: cutText('stack', redacted.stack) } });
+    const error = { ...redacted, name: cutText('name', redacted.name), message: cutText('message', redacted.message), stack: cutText('stack', redacted.stack) };
+    this.uncaughtCount += 1;
+    if (this.firstUncaught.length < FIRST_UNCAUGHT) {
+      this.firstUncaught.push({ value: error, cut });
+    }
+
+    this.keep(this.errors, this.uncaught, { index: this.last, ...origin, value: error });
+  }
+
+  /** How many errors nothing caught arrived before `close`, and the first few, redacted with what the attempt knows now. */
+  uncaughtErrors(): { readonly count: number; readonly first: readonly AppError[] } {
+    // A test may set a provider key after the error arrived, as before a step.
+    registerProviderKeys(process.env);
+    return { count: this.uncaughtCount, first: this.firstUncaught.map(({ value, cut }) => this.errors.redact(value, cut)) };
   }
 
   /** Ends the attempt's entries: nothing more is kept, and every subscription ends. What is kept stays readable. */
