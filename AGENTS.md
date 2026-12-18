@@ -27,10 +27,10 @@ pnpm --filter e2e exec vitest run <file>      # single test file against built d
 
 ## Workflow and skills
 
-Work is done when verified against built packages, reviewed in a fresh context, green, threads handled, and labeled `Ready for Human Review` (never merge or approve; from a fork, comment `/ready`).
+Work is done when verified against built packages, reviewed in a fresh context, green, threads handled, and `e2e-oss-bot` has applied `Ready for Human Review` (never stop after opening a PR to ask whether to babysit, never add `Ready for Human Review` yourself, and never merge or approve).
 
 - `.dev/skills/ship-pr/SKILL.md` - checks, real-CLI verification, fresh-context self-review, open PR, then babysit.
-- `.dev/skills/writing-pr/SKILL.md` - PR title (Conventional Commits, Linear id for team) and body (<=120 visible words, edit in place after pushes).
+- `.dev/skills/writing-pr/SKILL.md` - PR title (Conventional Commits, Linear id for team) and body (<=120 visible words, edit in place after pushes). Always link Linear tickets as `[ENG-123](https://linear.app/e2e-inc/issue/ENG-123)` wherever Markdown renders (PR bodies, comments, chat).
 - `.dev/skills/writing-changesets/SKILL.md` - changeset bump rules and format.
 - `.dev/skills/babysit/SKILL.md` - conflicts, CI, review triage, `Ready for Human Review`.
 - `.dev/skills/authoring-docs/SKILL.md` - where facts go (guides, reference, `skills/`), shortening pass, reference shape, `docs-live` flow.
