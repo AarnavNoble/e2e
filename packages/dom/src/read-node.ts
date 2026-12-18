@@ -148,8 +148,6 @@ export type SemanticMode =
   | { kind: 'node' }
   /** The element's `states.hidden` alone, for the `visible` narrowing a selector engine applies. */
   | { kind: 'hidden' }
-  /** An iframe element's `FrameInset` alone, for an engine that reached the frame without reading the document around it. */
-  | { kind: 'frameInset' }
   | {
       kind: 'tree';
       maxNodes: number;
@@ -180,11 +178,9 @@ export type SemanticResult<Mode extends SemanticMode, Registry extends string | 
   ? RawNodeData
   : Mode extends { kind: 'hidden' }
     ? boolean
-    : Mode extends { kind: 'frameInset' }
-      ? FrameInset
-      : Registry extends string
-        ? RegistryObservation
-        : HandleObservation;
+    : Registry extends string
+      ? RegistryObservation
+      : HandleObservation;
 
 /** Options for one document's tree walk. */
 interface TreeReadOptions {

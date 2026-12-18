@@ -34,11 +34,11 @@ import {
   SECURE_FIELD_SELECTOR,
   type AllCandidateFilter,
   type FrameChild,
-  type FrameInset,
   type JsonTransfer,
   type RawObservedNode,
   type SemanticMode,
 } from '@e2e-dev/dom';
+import { scaledChild, withFrameBox, withoutBoxes, type FrameRead } from '../frame-transform.ts';
 import { RefIds } from '../refs.ts';
 import { invalidState } from '../support.ts';
 import { measureViewportIntersection as measureInPage } from '../viewport-measure.ts';
@@ -789,7 +789,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
   const children = new Map<number, FrameChild>();
   for (let index = 0; index < nodes.length; index += 1) {
     const raw = nodes[index]!;
-    if (raw.frame === undefined || raw.frameSelector === undefined || raw.frameInset === undefined) continue;
+    if (raw.frame === undefined || raw.frameSelector === undefined) continue;
     const child = read.frameIds[raw.frame];
     if (child === null || child === undefined || !enterFrames) continue;
     if (frameSelectors !== undefined && !frameSelectors.some((selector) => selected.get(selector)?.has(ids[index]!) === true)) continue;
@@ -810,8 +810,11 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
       if (budget - nodeCount <= 0) truncatedByLimit = true;
       continue;
     }
+    let geometry: FrameRead;
     let inner: Walked;
     try {
+      // A frame a transform scales draws its document's boxes scaled; one it turns or mirrors draws them where no box says: none is given.
+      geometry = await withinBudget(page.frameGeometry(child), Math.min(walk.deadline, Date.now() + FRAME_READ_TIMEOUT_MS) - Date.now(), walk.signal, () => new FrameTimeout());
       const chain = walk.mode === 'tree'
         ? [...(documents ?? []), { frameId: child, loaderId: childFrame.loaderId, mainWorldId: childFrame.mainWorldId }]
         : undefined;
@@ -825,7 +828,9 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
       }
       throw cause;
     }
-    children.set(index, { tree: inner.tree, inset: raw.frameInset as FrameInset });
+    nodes[index] = withFrameBox(raw, geometry.box);
+    const { inset, scale } = geometry;
+    children.set(index, scale === null ? { tree: withoutBoxes(inner.tree), inset } : scaledChild({ tree: inner.tree, inset }, scale));
     frameDocuments.set(ids[index]!, child);
     for (const [id, document] of inner.documentOf) documentOfId.set(id, document);
     for (const [id, document] of inner.frameDocuments) frameDocuments.set(id, document);

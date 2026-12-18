@@ -75,6 +75,7 @@ import { captureObservation } from './observation-capture.ts';
 import { maskOptions, secureFieldMasks } from './observe.ts';
 import { clipOutsidePage, regionOptions } from './screenshot-region.ts';
 import { SHOWN_SELECTOR } from './shown-selector.ts';
+import { readFrame, scaleRect, type FrameRead, type FrameScale } from './frame-transform.ts';
 import { withHiddenCaret } from './screenshot-caret.ts';
 import { readThroughNavigation } from './navigation-reads.ts';
 import { measureViewportIntersection } from './viewport-measure.ts';
@@ -84,7 +85,7 @@ import { installReaderScripts } from './document-scripts.ts';
 import { scrollToEdge } from './scroll-to.ts';
 import type { WebMedia } from './media.ts';
 import { applyClockCall, readClockNow, type ClockCall } from './clock.ts';
-import { locatedNode, prefersBase64Transfer, readSemanticsFunction, SECURE_FIELD_SELECTOR, type FrameInset, type LocatedFrame, type RawNodeData } from '@e2e-dev/dom';
+import { locatedNode, prefersBase64Transfer, readSemanticsFunction, SECURE_FIELD_SELECTOR, type LocatedFrame, type RawNodeData } from '@e2e-dev/dom';
 import { readSelector, takeReadsFunction } from './read-selector.ts';
 import { httpCredentials, installConfiguredHeaders, configuredHeadersFor } from './protected-app.ts';
 import { RefRegistry } from './refs.ts';
@@ -122,16 +123,12 @@ interface NavigationWatch {
 type RoutePredicate = (url: URL) => boolean;
 type RouteHandler = (route: Route) => Promise<void>;
 
-type FrameInsetOptions = {
-  testIdAttribute: string;
-  secureFieldSelector: string;
-  mode: { kind: 'frameInset' };
-};
+/** A frame element's border box in the top-level viewport, and where its content box sits inside it. */
+type FrameBox = NonNullable<LocatedFrame>['ancestors'][number];
 
-/** The two reads common to a live frame locator and a pinned frame element. */
+/** The read common to a live frame locator and a pinned frame element. */
 interface MeasurableFrame {
-  boundingBox(): ReturnType<Locator['boundingBox']>;
-  evaluate(read: (element: Element, options: FrameInsetOptions) => FrameInset, options: FrameInsetOptions): Promise<FrameInset>;
+  evaluate(read: (element: Element) => FrameRead): Promise<FrameRead>;
 }
 
 interface StoredRoute {
@@ -836,7 +833,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     tab: TabTarget,
     expression: LocatorExpression,
     currentOperation: EngineCall,
-    observed?: { target: ElementHandle<Element>; box: LocatedFrame; hidden: boolean },
+    observed?: { target: ElementHandle<Element>; box: LocatedFrame; scale?: FrameScale; hidden: boolean },
   ): Promise<readonly SemanticNode[]> {
     const { refs, page } = tab;
     const frame = observed ?? await this.frameOf(page, expression);
@@ -942,7 +939,9 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
       const id = refs.storeLocated(
         pinned === undefined ? { kind: 'locator', locator } : { kind: 'element', element: pinned },
       );
-      return locatedNode({ id, revision: '' }, raw, frame.box);
+      const { scale } = frame;
+      const drawn = scale === undefined ? raw : { ...raw, rect: raw.rect === null ? null : scaleRect(raw.rect, scale), origin: raw.origin === null ? null : { x: raw.origin.x * scale.x, y: raw.origin.y * scale.y } };
+      return locatedNode({ id, revision: '' }, drawn, frame.box);
     });
   }
 
@@ -1090,12 +1089,14 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
    * the innermost frame's content box in the top-level viewport, where its
    * document's viewport starts, with the box of every frame around it, each
    * of which clips what shows of the ones inside (undefined for an expression
-   * in the main document, null for a frame with no box), and
+   * in the main document, null for a frame with no box, or one a transform on
+   * a frame of the chain turns or mirrors, which draws it elsewhere), the
+   * scale the frames of the chain draw its document at, and
    * whether a frame along the chain is hidden: a frame element's own `hidden`
    * state, read in the document around it, so a cross-origin frame reads too.
    * Every node in a hidden frame is hidden, and so are the frames under it.
    */
-  private async frameOf(page: Page, expression: LocatorExpression): Promise<{ box: LocatedFrame; hidden: boolean }> {
+  private async frameOf(page: Page, expression: LocatorExpression): Promise<{ box: LocatedFrame; scale?: FrameScale; hidden: boolean }> {
     let scope: Page | FrameLocator = page;
     const elements: Locator[] = [];
     let hidden = false;
@@ -1123,25 +1124,41 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     return this.frameGeometry(elements, hidden);
   }
 
-  /** Clip the inner viewport to each enclosing frame, including pinned probe frames. */
-  private async frameGeometry(elements: readonly MeasurableFrame[], hidden: boolean): Promise<{ box: LocatedFrame; hidden: boolean }> {
-    if (elements.length === 0) return { box: undefined, hidden };
+  /**
+   * Clip the inner viewport to each enclosing frame, including pinned probe
+   * frames. Each frame is read in its own document and carried into the
+   * top-level viewport by the frames around it: its border box, which its own
+   * transform already draws, is scaled by the product of their scales and
+   * shifted to the content box of the frame around it, and its content box's
+   * inset is scaled by that product and its own scale. Playwright adds an
+   * out-of-process frame's position to the boxes in it unscaled, so a frame a
+   * scaled frame of another site holds would land as if that frame were
+   * drawn at its laid-out size.
+   */
+  private async frameGeometry(elements: readonly MeasurableFrame[], hidden: boolean): Promise<{ box: LocatedFrame; scale?: FrameScale; hidden: boolean }> {
     try {
-      const boxes = await Promise.all(elements.map(async (element) => {
-        const border = await element.boundingBox();
-        if (border === null) return null;
-        const inset = await element.evaluate(readSemanticsFunction<{ kind: 'frameInset' }>, {
-          testIdAttribute: this.testIdAttribute,
-          secureFieldSelector: SECURE_FIELD_SELECTOR,
-          mode: { kind: 'frameInset' as const },
-        });
-        return { border, inset };
-      }));
-      const boxed = boxes.filter((box) => box !== null);
-      const innermost = boxed.at(-1);
-      // A frame with no box shows nothing of the frames inside it.
-      if (innermost === undefined || boxed.length !== boxes.length) return { box: null, hidden };
-      return { box: { ...innermost, ancestors: boxed.slice(0, -1) }, hidden };
+      const frames = await Promise.all(elements.map((element) => element.evaluate(readFrame)));
+      let scale: FrameScale = { x: 1, y: 1 };
+      let origin = { x: 0, y: 0 };
+      const boxes: FrameBox[] = [];
+      for (const frame of frames) {
+        // A frame with no box shows nothing of the frames inside it, and one only the browser's drawing places shows them where no box says.
+        if (frame.box === null || frame.scale === null) return { box: null, hidden };
+        const border = {
+          x: origin.x + frame.box.x * scale.x,
+          y: origin.y + frame.box.y * scale.y,
+          width: frame.box.width * scale.x,
+          height: frame.box.height * scale.y,
+        };
+        scale = { x: scale.x * frame.scale.x, y: scale.y * frame.scale.y };
+        const inset = scaleRect(frame.inset, scale);
+        origin = { x: border.x + inset.x, y: border.y + inset.y };
+        boxes.push({ border, inset });
+      }
+      const innermost = boxes.at(-1);
+      // An expression in the main document has no frame around it.
+      if (innermost === undefined) return { box: undefined, hidden };
+      return { box: { ...innermost, ancestors: boxes.slice(0, -1) }, scale, hidden };
     } catch (cause) {
       throw translatePwError(cause, 'frame resolution');
     }

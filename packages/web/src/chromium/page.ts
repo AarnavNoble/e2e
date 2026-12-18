@@ -10,6 +10,7 @@ import type { Protocol } from 'devtools-protocol';
 import { callAborted, EngineError, raceAbort, sleep, TestError, withTimeout } from '@e2e-dev/core/engine';
 import { READER_INIT_SCRIPTS, REGISTRY_KEY, unreachableReason } from '@e2e-dev/dom';
 import type { ClockCall } from '../clock.ts';
+import { drawnRatio, readFrame, type FrameRead } from '../frame-transform.ts';
 import type { WebMedia } from '../media.ts';
 import { invalidState } from '../support.ts';
 import { ProtocolError, type Connection, type Session } from './cdp/connection.ts';
@@ -232,6 +233,9 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
   const { point, box, animated } = measured;
   return { ...point, hit: hitTest ? checkHit(point) : true, box, animated };
 }`;
+
+/** Page-side: `readFrame` on the iframe a handle names. */
+const READ_FRAME = `function () { return (${readFrame.toString()})(this); }`;
 
 /** One frame of the page, in its own document or an out-of-process one. */
 export interface CdpFrame {
@@ -1190,6 +1194,53 @@ export class CdpPage {
     }
     if (frame.frameId !== this.mainFrameId) return undefined;
     return { x: at.x - start.x, y: at.y - start.y, hit, boxes, animated, ancestorFrameIds };
+  }
+
+  /**
+   * The iframe holding `frameId` as `readFrame` reads it in the document
+   * around it, in one read, with how much it draws its document enlarged or
+   * shrunk along each axis in that document's viewport; null scale when it
+   * draws it turned, mirrored, skewed, or tilted, so no scale of the
+   * document's boxes says where it shows. CSS says it for a frame that only
+   * plain scales and moves place. For any other, the session that draws the
+   * document around the frame is asked whether it draws the frame's border
+   * box as one upright rectangle, which its bounding box then is.
+   */
+  async frameGeometry(frameId: string): Promise<FrameRead> {
+    const frame = this.live(frameId);
+    if (frame.parentId === undefined) throw invalidState(`frame ${frameId} has no frame element`);
+    const parent = this.live(frame.parentId);
+    const { session } = parent;
+    const objectGroup = newObjectGroup();
+    try {
+      const { backendNodeId } = await session.send('DOM.getFrameOwner', { frameId: frame.frameId });
+      const owner = await this.resolveBackendNode(parent.frameId, backendNodeId, objectGroup);
+      const laid = await this.callOn<FrameRead>(parent.frameId, owner, READ_FRAME);
+      if (laid.scale !== null || laid.box === null) return laid;
+      if (!(await this.isDrawnUpright(parent, backendNodeId))) return laid;
+      // Drawn upright, the frame's bounding box in its document is its drawn border box, read with its inset in one go.
+      return { ...laid, scale: { x: drawnRatio(laid.box.width, laid.width), y: drawnRatio(laid.box.height, laid.height) } };
+    } finally {
+      // The session captured up front: the frame can detach mid-read, and its group still holds handles in the session.
+      void session.send('Runtime.releaseObjectGroup', { objectGroup }).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Whether `holder`'s session draws the border box of the element
+   * `backendNodeId` names as one upright rectangle; false when the browser
+   * draws no box for it, or draws it turned, mirrored, skewed, or tilted.
+   */
+  private async isDrawnUpright(holder: FrameState, backendNodeId: number): Promise<boolean> {
+    const answer = await holder.session.send('DOM.getBoxModel', { backendNodeId }).catch((cause: unknown) => {
+      if (cause instanceof ProtocolError && /Could not compute box model/i.test(cause.message)) return null;
+      throw cause;
+    });
+    if (answer === null) return false;
+    // The corners start at the element's own top left and go clockwise as laid out, so a turn or a mirror moves them.
+    const [x1 = Number.NaN, y1 = Number.NaN, x2 = Number.NaN, y2 = Number.NaN, x3 = Number.NaN, y3 = Number.NaN, x4 = Number.NaN, y4 = Number.NaN] = answer.model.border;
+    const near = (value: number): boolean => Math.abs(value) < 0.01;
+    return near(y2 - y1) && near(x4 - x1) && near(x3 - x2 - x4 + x1) && near(y3 - y2 - y4 + y1) && x2 > x1 && y4 > y1;
   }
 
   // --- navigation ---

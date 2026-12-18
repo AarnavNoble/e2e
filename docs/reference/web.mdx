@@ -672,6 +672,14 @@ for its steps:
 - An `agent.act` whose only change is in that frame never records a
   [replay](/cache#when-a-recording-is-written).
 
+Inside iframes moved or scaled by CSS transforms, `boundingBox()`,
+`tap({ position })`, `click({ position })`, and `locator.screenshot()` match
+where elements appear on screen. For other transforms, `boundingBox()` returns
+`null`, and positioned actions and `locator.screenshot()` fail with
+`LOCATOR_NOT_FOUND`. Chromium supports any transform that keeps the frame
+upright and unmirrored, while Firefox and WebKit support 2D moves and positive
+scales.
+
 ```ts
 export interface FrameScreen extends ScreenQueries {
   locator(selector: string): Locator;

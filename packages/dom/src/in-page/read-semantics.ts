@@ -2246,7 +2246,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
    * Where an iframe's content box, the box its document's viewport fills,
    * sits inside its border box: past the border and the padding. A node of
    * that document is measured against its own viewport, and placed in this
-   * one's through it.
+   * one's through it. `@e2e-dev/web`'s `readFrame` reads the same inset:
+   * keep the two in step.
    */
   const frameInsetOf = (el: Element, style: CSSStyleDeclaration | undefined): FrameInset => {
     const left = parseFloat(style?.paddingLeft ?? '') || 0;
@@ -2264,7 +2265,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   // The conditional return type resolves per call site; inside the body the
   // discriminant narrows the value but not the generic, hence the casts.
   if (options.mode.kind === 'hidden') return isHidden(element) as SemanticResult<Mode, Registry>;
-  if (options.mode.kind === 'frameInset') return frameInsetOf(element, styleOf(element)) as SemanticResult<Mode, Registry>;
   if (options.mode.kind === 'node') {
     return describe(element) as SemanticResult<Mode, Registry>;
   }
