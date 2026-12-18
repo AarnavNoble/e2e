@@ -450,6 +450,87 @@ describe('browser route and waitForResponse decisions', () => {
     }
   });
 
+  it('finishes an action when the page opens a dialog right after it and the handler answers later', async () => {
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const seen: string[] = [];
+    const off = await browser.onDialog(async (dialog) => {
+      seen.push(dialog.message);
+      await answered;
+      await dialog.accept();
+    });
+    const tab = chromiumOf(surface).target(undefined).page;
+    let gateReached = (): void => undefined;
+    const gated = new Promise<void>((resolve) => {
+      gateReached = resolve;
+    });
+    using send = vi.spyOn(tab.session, 'send');
+    // The page blocks in a synchronous request until the engine has sent its check for a navigation,
+    // then opens the alert in the same task, so the page cannot answer the check before the alert opens.
+    // A real tap cannot hold the page in the request until the check is sent, so the test drives `afterAction` directly.
+    await browser.route('**/gate', async (route) => {
+      const sentBefore = send.mock.calls.length;
+      gateReached();
+      await expect.poll(() => send.mock.calls.slice(sentBefore).some(([method]) => method === 'Page.enable'), { timeout: 5_000 }).toBe(true);
+      await route.fulfill({ body: 'saved' });
+    });
+    try {
+      await tab.afterAction(async () => {
+        await page.evaluate(() => {
+          setTimeout(() => {
+            const request = new XMLHttpRequest();
+            request.open('GET', '/gate', false);
+            request.send();
+            alert(request.responseText);
+          }, 0);
+        });
+        await gated;
+      }, 2_000, new AbortController().signal);
+      expect(seen).toEqual(['saved']);
+      expect(tab.hasOpenDialog()).toBe(true);
+    } finally {
+      answer();
+      await off();
+    }
+    await expect.poll(() => tab.hasOpenDialog(), { timeout: 5_000 }).toBe(false);
+  });
+
+  it('finishes an action on the new page when the handler accepts a dialog at once and the page navigates', async () => {
+    const off = await browser.onDialog('accept');
+    const tab = chromiumOf(surface).target(undefined).page;
+    let gateReached = (): void => undefined;
+    const gated = new Promise<void>((resolve) => {
+      gateReached = resolve;
+    });
+    using send = vi.spyOn(tab.session, 'send');
+    // The page opens the confirm right after the engine sent its check for a navigation, as in the test above.
+    await browser.route('**/gate', async (route) => {
+      const sentBefore = send.mock.calls.length;
+      gateReached();
+      await expect.poll(() => send.mock.calls.slice(sentBefore).some(([method]) => method === 'Page.enable'), { timeout: 5_000 }).toBe(true);
+      await route.fulfill({ body: 'go?' });
+    });
+    try {
+      await tab.afterAction(async () => {
+        await page.evaluate(() => {
+          setTimeout(() => {
+            const request = new XMLHttpRequest();
+            request.open('GET', '/gate', false);
+            request.send();
+            if (confirm(request.responseText)) location.href = '/next';
+          }, 0);
+        });
+        await gated;
+      }, 2_000, new AbortController().signal);
+      expect(tab.hasOpenDialog()).toBe(false);
+      expect(await browser.shown.url()).toBe(`${origin}/next`);
+    } finally {
+      await off();
+    }
+  });
+
   it('answers with the route registered last when two fulfill', async () => {
     await browser.route('**/api/**', (route) => route.fulfill({ body: 'earlier' }));
     await browser.route('**/api/quote', (route) => route.fulfill({ body: 'later' }));

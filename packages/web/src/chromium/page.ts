@@ -556,8 +556,8 @@ export class CdpPage {
   private readonly runInitScriptsNow: boolean;
   private emulation: PageEmulation;
   private readonly onDialog: ((dialog: CdpDialog) => void) | undefined;
-  /** Dialogs open now, by the session that opened them, oldest first. */
-  private readonly openDialogs: { readonly session: Session; open: boolean }[] = [];
+  /** Dialogs open now, by the session that opened them, oldest first, and whether their handler decided yet. */
+  private readonly openDialogs: { readonly session: Session; open: boolean; decided: boolean }[] = [];
   private closed = false;
   private crashedFlag = false;
   /** True between a main-frame navigation starting and its commit or stop, when Chromium stalls `Runtime.evaluate`. */
@@ -1266,6 +1266,7 @@ export class CdpPage {
     let started = false;
     let stopped = false;
     let beforeUnload = false;
+    let endFlush = (): void => undefined;
     const offStarted = this.session.on('Page.frameStartedLoading', ({ frameId }) => {
       if (frameId === this.mainFrameId) started = true;
     });
@@ -1280,6 +1281,9 @@ export class CdpPage {
     });
     const offDialogOpened = this.session.on('Page.javascriptDialogOpening', ({ type }) => {
       beforeUnload = type === 'beforeunload';
+      // The engine's dialog listener ran first and called the handler. If the handler decided at once,
+      // the dialog closes, the page then answers the flush, and the engine sees any navigation the dialog allowed.
+      if (this.openDialogs.at(-1)?.decided === false) endFlush();
     });
     const offDialogClosed = this.session.on('Page.javascriptDialogClosed', ({ result }) => {
       if (!beforeUnload) return;
@@ -1293,7 +1297,13 @@ export class CdpPage {
       const epilogueLeft = deadline - Date.now();
       if (!started && !stopped && !this.hasOpenDialog() && !this.closed && epilogueLeft > 0) {
         // Flush pending browser-side Page events so a navigation initiated by the input is observed before returning.
-        await this.raceWait(this.session.send('Page.enable').catch(() => undefined), epilogueLeft, signal, 'action epilogue');
+        // The page answers nothing while a dialog is open. If one is already open when the input finishes,
+        // the engine skips the flush. If a dialog opens before the flush reaches the page and its handler
+        // has not decided yet, the engine ends the flush so a late handler cannot make the step time out.
+        const dialogOpened = new Promise<void>((resolve) => {
+          endFlush = resolve;
+        });
+        await this.raceWait(Promise.race([this.session.send('Page.enable').catch(() => undefined), dialogOpened]), epilogueLeft, signal, 'action epilogue');
       }
       const frame = this.frameStates.get(this.mainFrameId);
       const changedLoader = frame !== undefined && beforeLoader !== undefined && frame.loaderId !== beforeLoader;
@@ -2086,7 +2096,7 @@ export class CdpPage {
   }
 
   /** A dialog closed, answered or not: it blocks the page no longer. */
-  private dialogDone(record: { readonly session: Session; open: boolean }): void {
+  private dialogDone(record: { readonly session: Session; open: boolean; decided: boolean }): void {
     if (!record.open) return;
     record.open = false;
     this.openDialogs.splice(this.openDialogs.indexOf(record), 1);
@@ -2095,12 +2105,11 @@ export class CdpPage {
 
   /** Hands a dialog to the caller, or dismisses it when nobody listens. */
   private dialogOpened(session: Session, event: Protocol.Page.JavascriptDialogOpeningEvent): void {
-    const record = { session, open: true };
+    const record = { session, open: true, decided: false };
     this.openDialogs.push(record);
-    let handled = false;
     const answer = async (accept: boolean, promptText?: string): Promise<void> => {
-      if (handled) throw new Error('the dialog was already accepted or dismissed');
-      handled = true;
+      if (record.decided) throw new Error('the dialog was already accepted or dismissed');
+      record.decided = true;
       try {
         await session.send('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) });
       } finally {
