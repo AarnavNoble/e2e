@@ -342,7 +342,9 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
   // that says the document went away waits for that report, or for the window to go to another document, which tears
   // its document down too. Undefined when the window did not close, or the caller stopped waiting.
   const closedAfter = async (cause: unknown): Promise<boolean | undefined> => {
-    if (step.budget.call.signal.aborted || cause instanceof EngineError || (!window.page.isClosed() && !closedWindow(cause) && !tornDown(cause))) return undefined;
+    if (step.budget.call.signal.aborted || cause instanceof EngineError) return undefined;
+    const mayHaveClosed = window.page.isClosed() || closedWindow(cause) || tornDown(cause);
+    if (!mayHaveClosed) return undefined;
     if (await closedAlone(window.page, step.budget, navigations)) {
       if (watch.reported() && !read) return true;
       throw notActionable(`clicking the element did not ${kind} it before its window closed`);
@@ -594,7 +596,9 @@ async function closingOwnWindow(budget: Budget, window: AppWindow, input: () => 
     await input();
   } catch (cause) {
     // A call the caller stopped waiting for, or one the budget refused before its input went out, is not done.
-    if (!budget.call.signal.aborted && !(cause instanceof EngineError) && (page.isClosed() || closedWindow(cause)) && (await closedAlone(page, budget, navigations))) return;
+    if (budget.call.signal.aborted || cause instanceof EngineError) throw cause;
+    const closed = page.isClosed() || closedWindow(cause);
+    if (closed && (await closedAlone(page, budget, navigations))) return;
     throw cause;
   }
 }
