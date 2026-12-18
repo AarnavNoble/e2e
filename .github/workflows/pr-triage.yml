@@ -1,6 +1,6 @@
 name: pr-triage
 
-# Applies size, area, and team labels, checks community PR policy, and drops
+# Applies size and team labels, checks community PR policy, and drops
 # stale review labels. The markers run with no permissions. This workflow reads
 # the PR from GitHub and checks out only the default branch.
 on:
@@ -41,7 +41,6 @@ jobs:
           # Cone mode includes .github/team.txt and scripts/docs-languages.ts.
           sparse-checkout: |
             scripts/github
-            scripts/pr-area
             scripts/pr-policy
             scripts/pr-size
             scripts/workflow-run
@@ -61,12 +60,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TRIAGE_PULL_REQUEST: ${{ steps.pr.outputs.snapshot }}
         run: node scripts/pr-size/label.ts
-      - name: Label the PR areas
-        if: ${{ !cancelled() && steps.pr.outputs.number && github.event.workflow_run.name == 'pr-pushed' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TRIAGE_PULL_REQUEST: ${{ steps.pr.outputs.snapshot }}
-        run: node scripts/pr-area/label.ts
       - name: Label team PRs
         if: ${{ !cancelled() && steps.pr.outputs.number && github.event.workflow_run.name == 'pr-pushed' }}
         env:

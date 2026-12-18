@@ -111,7 +111,7 @@ describe('GitHub client', () => {
   });
 
   it('ensureLabel creates a missing label, patches an existing one, and rethrows other errors', async () => {
-    const spec = { name: 'area:web', color: '1d76db', description: 'Web engine' };
+    const spec = { name: 'size:M', color: 'fbca04', description: 'Medium PR' };
     const created = stubFetch(() => ({ status: 201, json: spec }));
     await ensureLabel(spec);
     assert.deepEqual(requests(created), [['POST', '/repos/e2e-inc/e2e/labels']]);
@@ -120,7 +120,7 @@ describe('GitHub client', () => {
     await ensureLabel(spec);
     assert.deepEqual(requests(updated), [
       ['POST', '/repos/e2e-inc/e2e/labels'],
-      ['PATCH', '/repos/e2e-inc/e2e/labels/area%3Aweb'],
+      ['PATCH', '/repos/e2e-inc/e2e/labels/size%3AM'],
     ]);
 
     stubFetch(() => ({ status: 500, json: { message: 'boom' } }));

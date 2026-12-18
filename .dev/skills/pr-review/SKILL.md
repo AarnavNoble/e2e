@@ -34,10 +34,10 @@ Don't rerun or restate CI checks. Note any skipped CI suite that covers touched 
 
 ## 4. Merge risk
 
-Rate the PR `risk:low`, `risk:medium`, or `risk:high` (never raise risk just because `## Verified` cites an older commit SHA; do not add extra tier labels):
-- **`risk:low`** (Fast Track): `Public API: none` and only docs, tests, or isolated low-risk fixes. **Never `risk:low`** when any of these changed: public API, `packages/core/src/`, `packages/e2e/src/engine/`, `SECURITY.md` or security invariants, CI/release workflows, or new dependencies.
-- **`risk:medium`** (Verified): `Public API: none` and bug/perf fixes in `web`, `mobile`, `desktop`, `electron`, `runner`, `cache`, `dom`, or CLI internals (or non-high CI/workflow edits).
-- **`risk:high`** (Owner Gate): always `risk:high` when any of these holds: `Public API: changed`, breaking `!`, `packages/core/src/` (non-trivial), `packages/e2e/src/engine/`, `SECURITY.md` or security invariants, new dependencies, unagreed community `feat`, or high impact with weak verification / risk of turning a failing test into a pass (watch for skipped CI suites or swallowed errors).
+Rate the PR `risk:low`, `risk:medium`, or `risk:high` based on actual merge risk - blast radius, regression risk, security, verification strength, and rollback cost (never raise risk just because `## Verified` cites an older commit SHA; do not add extra tier labels). Public API changes already have their own `📦 Public API:` line, `### Public API` section, and `public-api` label for human review, so do **not** bump a PR to `risk:high` solely because it adds a small, clean public API:
+- **`risk:low`** (Fast Track): `Public API: none` and only docs, tests, or isolated low-risk fixes. **Never `risk:low`** when any of these changed: public API, `packages/core/src/` (non-trivial), `packages/e2e/src/engine/`, `SECURITY.md` or security invariants, CI/release workflows, or new dependencies.
+- **`risk:medium`** (Verified): well-tested bug/perf fixes or scoped features in `web`, `mobile`, `desktop`, `electron`, `runner`, `cache`, `dom`, or CLI internals (or non-high CI/workflow edits), including **small, clean, additive/opt-in public API additions** (e.g. a single well-scoped option, field, or method that fits existing conventions without breaking existing behavior).
+- **`risk:high`** (Owner Gate): breaking `!`, **large, cross-cutting, or questionable public API changes** (wide new surface, new packages/subpaths/commands, wire schema or existing-semantics changes, or leaky/unreasonable additions that are hard to walk back), `packages/core/src/` (non-trivial), `packages/e2e/src/engine/`, `SECURITY.md` or security invariants, new dependencies, unagreed community `feat`, or high impact with weak verification / risk of turning a failing test into a pass (watch for skipped CI suites or swallowed errors).
 
 ## 5. Findings
 
@@ -88,8 +88,8 @@ Update **one** summary comment on the PR per head commit (plus when the author r
 </details>
 ```
 
-- Icons: Ship it `🟢 yes`, `🟡 after fixes`, `🔴 no` (append `- <counts>` when findings open); Merge risk `🟩 low`, `🟨 medium`, `🟥 high`.
-- Set `📦 **Public API:** changed (<packages/entry points>)` when public surfaces change.
+- Icons: Ship it `🟢 yes`, `🟡 after fixes`, `🔴 no` (append `- <counts>` when findings open); Merge risk `🟩 low`, `🟨 medium`, `🟥 high` (state the actual merge risk in the phrase; don't cite a small additive public API as the reason for `high`).
+- Set `📦 **Public API:** <additive|changed|breaking> (<packages/entry points>) - human API check` when public surfaces change (use `additive` for purely opt-in/backwards-compatible additions, `changed` for signature/behavior changes to existing APIs, `breaking` for breaking changes).
 - Omit `[!WARNING]` unless `packages/core/src/` or `packages/e2e/src/engine/` changed (max 3 paths + `+N more`).
 - Sync risk label (`risk:low`, `risk:medium`, or `risk:high`, removing the other two).
 - **Re-review**: reply `fixed`, `open`, or `withdrawn` in your earlier threads, resolve fixed/withdrawn ones, re-check earlier summary findings, and flag only lines changed since. After 3 reviews with a must-fix still open, ask a maintainer to take over or close.
