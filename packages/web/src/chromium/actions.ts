@@ -20,6 +20,7 @@ import {
   pollCondition,
   sleep,
   TestError,
+  type CallFailureTranslation,
   type Deadline,
   type EngineActions,
   type EngineCall,
@@ -34,11 +35,12 @@ import {
   type ViewportPoint,
 } from '@e2e-dev/core/engine';
 import { actionableTarget, confirmUnderPointer, op, requireEditableFocus, waitReady, whole, type ActionableTarget, type Box, type NodeTarget } from './actionability.ts';
+import type { Session } from './cdp/connection.ts';
 import type { MouseButton } from './cdp/input.ts';
-import { classifyCdpActionError, classifyCdpInputError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
-import { nextFrame, type NodeOps } from './in-page/node-ops.ts';
+import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isPreMutationDetached, isStaleProtocolError, lostFocus, notActionable, stale } from './errors.ts';
+import { nextFrame, reportChecked, type NodeOps } from './in-page/node-ops.ts';
 import { locate } from './locate.ts';
-import { newObjectGroup, type CdpPage } from './page.ts';
+import { newObjectGroup, WORLD_NAME, type CdpPage } from './page.ts';
 import { ROOT_NODE_ID, type CdpRefRegistry, type RefHome } from './read.ts';
 
 /** The locator actions this engine performs: the base kinds and the later ones it lists, with held modifiers on a tap. */
@@ -75,6 +77,35 @@ function gesture(budget: CallBudget): { readonly signal: AbortSignal; readonly c
   return { signal: budget.call.signal, check: () => budget.check() };
 }
 
+/**
+ * A budget for input to one tab. The tab can close while the call awaits a
+ * read: the pipe hands over a reply and the tab's detach in one chunk, so the
+ * call resumes on a closed tab and its first input is refused before it goes
+ * out. Marked sent, that refusal would read as an input that closed its own
+ * tab, which a caller counts as done. The first input on a closed tab fails
+ * as a closed tab instead. A later one still counts as sent, since an
+ * earlier input can have closed the tab.
+ */
+class TabBudget extends CallBudget {
+  constructor(
+    private readonly page: CdpPage,
+    call: EngineCall,
+    label: string,
+    translate: CallFailureTranslation,
+  ) {
+    super(call, label, translate);
+  }
+
+  override send<T>(input: () => Promise<T>): Promise<T> {
+    if (!this.sent && this.page.isClosed()) {
+      this.check();
+      throw new EngineError('INVALID_STATE', `${this.label}: the tab closed before the input went out`, { retryable: false });
+    }
+
+    return super.send(input);
+  }
+}
+
 /** Confirms a single-match located ref still uniquely names the same element before acting on it. */
 async function verifyUnique(page: CdpPage, registry: CdpRefRegistry, home: RefHome, deadline: Deadline, signal: AbortSignal): Promise<void> {
   const { unique } = home;
@@ -101,7 +132,7 @@ async function verifyUnique(page: CdpPage, registry: CdpRefRegistry, home: RefHo
  * paths.
  */
 export function performOnNode(page: CdpPage, registry: CdpRefRegistry, ref: NodeRef, action: LocatorAction, call: EngineCall, options?: { readonly remote?: boolean }): Promise<void> {
-  const budget = new CallBudget(call, action.kind, (cause, _label, committed) => classifyCdpActionError(cause, action, committed));
+  const budget = new TabBudget(page, call, action.kind, (cause, _label, committed) => classifyCdpActionError(cause, action, committed));
   return budget.run(async () => {
     if (action.kind === 'swipe' && ref.id === ROOT_NODE_ID) return swipeViewport(page, budget, action);
     const home = registry.lookup(ref);
@@ -203,7 +234,7 @@ function act(step: Step, action: LocatorAction): Promise<void> {
 /** One pointer action at a point in the page's viewport, with nothing resolved behind it: the page decides what the gesture lands on, as it does for a person. */
 export function performAtPoint(page: CdpPage, point: ViewportPoint, action: PointerAction, call: EngineCall): Promise<void> {
   const label = `${action.kind} at point`;
-  const budget = new CallBudget(call, label, classifyCdpInputError);
+  const budget = new TabBudget(page, call, label, classifyCdpInputError);
   return budget.run(async () => {
     const at = whole(point);
     switch (action.kind) {
@@ -233,7 +264,7 @@ export function performAtPoint(page: CdpPage, point: ViewportPoint, action: Poin
  * the page and deletes it first.
  */
 export function dispatchTypeText(page: CdpPage, { text, replace }: EngineTypeOptions, call: EngineCall): Promise<void> {
-  const budget = new CallBudget(call, 'keyboard.type', classifyCdpInputError);
+  const budget = new TabBudget(page, call, 'keyboard.type', classifyCdpInputError);
   return budget.run(async () => {
     const objectGroup = newObjectGroup();
     const focused = await requireEditableFocus(page, objectGroup);
@@ -252,7 +283,7 @@ export function dispatchTypeText(page: CdpPage, { text, replace }: EngineTypeOpt
 
 /** Sends one key, its modifiers held, to whatever holds focus. */
 export function pressKey(page: CdpPage, { key, modifiers = [] }: EnginePressOptions, call: EngineCall): Promise<void> {
-  const budget = new CallBudget(call, 'keyboard.press', classifyCdpInputError);
+  const budget = new TabBudget(page, call, 'keyboard.press', classifyCdpInputError);
   return budget.run(() => budget.send(() => page.keyboard.press(chord(key, modifiers), gesture(budget))));
 }
 
@@ -335,14 +366,106 @@ async function fill(step: Step, value: string): Promise<void> {
   else await budget.send(() => page.keyboard.insertText(value));
 }
 
+/** The binding every check reports through, with the id of its own watch: a binding stays in its world once added. */
+const CHECKED_BINDING = '__e2e_checked';
+
+/** Sessions that already registered `CHECKED_BINDING` for `WORLD_NAME`: one registration covers reloads and future isolated worlds on that session. */
+const checkedBindings = new WeakMap<Session, Promise<void>>();
+
+/** Registers `CHECKED_BINDING` once per CDP session, deduplicating concurrent callers and clearing failed attempts. */
+function ensureCheckedBinding(session: Session): Promise<void> {
+  let pending = checkedBindings.get(session);
+  if (pending === undefined) {
+    pending = session.send('Runtime.addBinding', { name: CHECKED_BINDING, executionContextName: WORLD_NAME }).catch((cause: unknown) => {
+      if (checkedBindings.get(session) === pending) checkedBindings.delete(session);
+      throw cause;
+    });
+    checkedBindings.set(session, pending);
+  }
+  return pending;
+}
+
+/** How many checks this process watched: each reports with an id of its own. */
+let watches = 0;
+
+/**
+ * Watches the native box `control` for its first change until `stop`: the
+ * page reports the box's checked state through a binding only the engine's
+ * isolated world has. A report sent before the change closes the tab arrives
+ * before the browser detaches the tab's session. `reported` is undefined
+ * until a report arrives. Calling `stop` unsubscribes on Node and removes the
+ * page-side listener and timer immediately when the page is still open.
+ */
+async function watchChecked(control: Step): Promise<{ readonly reported: () => boolean | undefined; readonly stop: () => void }> {
+  const { page, frameId } = control;
+  const frame = page.frame(frameId);
+  if (frame === undefined) throw stale('the frame the element is in went away');
+  const { session } = frame;
+  const id = String(++watches);
+  let reported: boolean | undefined;
+  let cleanupId: string | undefined;
+  let stopped = false;
+  const unsubscribe = session.on('Runtime.bindingCalled', (event) => {
+    if (event.name !== CHECKED_BINDING) return;
+    if (event.payload === `${id}:1`) reported = true;
+    else if (event.payload === `${id}:0`) reported = false;
+  });
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    unsubscribe();
+    if (cleanupId === undefined) return;
+    const handle = cleanupId;
+    cleanupId = undefined;
+    if (page.isClosed()) return;
+    if (reported !== undefined) {
+      page.releaseObject(session, handle);
+      return;
+    }
+    void session.send('Runtime.callFunctionOn', {
+      objectId: handle,
+      functionDeclaration: 'function() { this(); }',
+      returnByValue: true,
+    }).catch(() => undefined).finally(() => page.releaseObject(session, handle));
+  };
+  const objectGroup = newObjectGroup();
+  try {
+    await ensureCheckedBinding(session);
+    const executionContextId = await page.ensureIsolatedWorld(frameId);
+    const backendNodeId = await page.backendNodeOf(frameId, await page.resolveRegistryId(frameId, control.registryId, objectGroup));
+    const { object } = await session.send('DOM.resolveNode', { backendNodeId, executionContextId, objectGroup });
+    if (object.objectId === undefined) throw stale(`node ${control.registryId} is no longer in the page`);
+    const cleanup = await page.callFunction(
+      frameId,
+      reportChecked.toString(),
+      [{ objectId: object.objectId }, { value: CHECKED_BINDING }, { value: id }, { value: Math.max(1, control.budget.deadline.remaining()) }],
+      { world: 'isolated', returnByValue: false },
+    );
+    cleanupId = cleanup.objectId;
+  } catch (cause) {
+    stop();
+    throw cause;
+  } finally {
+    page.releaseGroup(frameId, objectGroup);
+  }
+  return { reported: () => reported, stop };
+}
+
 /**
  * Sets a checkbox, switch, or radio with one click, then polls its state
  * until the deadline, so a control that commits after an await passes and
  * one that never changes fails. A control gone by the first read took the
  * click (an app that swaps a picked radio for its selected view); one that
- * goes later, still in its old state, fails.
+ * goes later, still in its old state, fails. A tab that closes once the
+ * click went out, as a popup whose Done checkbox closes it does, cannot be
+ * read: the click counts as done only when the page reported the native box
+ * in the wanted state on its change (`reportChecked`). A box that cancelled
+ * the click, one whose change handler set it back or stopped the change, a
+ * control that is no native box, and a tab that closes after a read found
+ * the control unchanged, fail the action.
  */
 async function setChecked(step: Step, want: boolean): Promise<void> {
+  const { page, budget } = step;
   const verb = want ? 'check' : 'uncheck';
   const control = await followLabel(step);
   const initial = await op(control, 'checkState', want);
@@ -350,26 +473,57 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
   if (initial.kind === 'already') return;
   if (initial.kind === 'radio') throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
   if (control !== step) await waitReady(control, 'checkControlEnabled');
-  await clickNode(step, await actionableTarget(step, true), {});
   const unchanged = (detail = ''): EngineError => notActionable(`${verb} clicked the control but its checked state did not change${detail}`);
-  let first = true;
-  await pollCondition({
-    deadline: step.deadline,
-    signal: step.call.signal,
-    negated: false,
-    evaluate: async () => {
-      const firstRead = first;
-      first = false;
-      try {
-        return (await op(control, 'readChecked')) === want;
-      } catch (cause) {
-        if (!isStaleProtocolError(cause) && !isDetached(cause)) throw cause;
-        if (firstRead) return true;
-        throw unchanged(' before the control was replaced');
-      }
-    },
-    onTimeout: () => unchanged(),
-  });
+  const watch = initial.native ? await watchChecked(control) : undefined;
+  // A browser that went away closed every tab with it, and says nothing of the box.
+  const tabClosed = (): boolean => page.isClosed() && !page.connection.isClosed();
+  // The failure of a click whose tab closed with no report of the wanted state: a click that went out can have
+  // changed nothing, as one a handler cancels.
+  const closedFailure = (): EngineError => watch?.reported() === undefined
+    ? notActionable(`${verb} clicked the control, but its tab closed before its checked state could be read`)
+    : unchanged(' before its tab closed');
+  try {
+    try {
+      await clickNode(step, await actionableTarget(step, true), {});
+    } catch (cause) {
+      // A tab that closed before the click went out, as while its box was still disabled, says nothing of a change:
+      // the click's own failure says why it never went out.
+      if (!tabClosed() || !budget.sent) throw cause;
+      if (watch?.reported() === want) return;
+      throw closedFailure();
+    }
+    let first = true;
+    await pollCondition({
+      deadline: step.deadline,
+      signal: step.call.signal,
+      negated: false,
+      evaluate: async () => {
+        const firstRead = first;
+        first = false;
+        try {
+          return (await op(control, 'readChecked')) === want;
+        } catch (cause) {
+          // An iframe's session can detach just before its tab's own: one round trip on the tab's session lets a
+          // detach already on its way arrive, so a closing tab is not taken for an iframe that went away.
+          if (control.frameId !== page.mainFrame && !page.isClosed() && (isStaleProtocolError(cause) || isDisconnectedError(cause))) {
+            await page.session.send('Runtime.evaluate', { expression: '0', returnByValue: true }).catch(() => undefined);
+          }
+          if (tabClosed()) {
+            // A read that found the box unchanged came first: the tab closing later does not change it back.
+            if (!firstRead) throw unchanged(' before its tab closed');
+            if (watch?.reported() === want) return true;
+            throw closedFailure();
+          }
+          if (!isStaleProtocolError(cause) && !isDetached(cause)) throw cause;
+          if (firstRead) return true;
+          throw unchanged(' before the control was replaced');
+        }
+      },
+      onTimeout: () => unchanged(),
+    });
+  } finally {
+    watch?.stop();
+  }
 }
 
 /** Whether a node op refused a node that left its document. */
@@ -583,7 +737,7 @@ async function attach(budget: CallBudget, input: { page: CdpPage; frameId: strin
       }`,
       returnByValue: true,
     });
-    await budget.send(() => armed);
+    await armed;
     try {
       await budget.send(() => frame.session.send('DOM.setFileInputFiles', { files: [...upload.paths], objectId: input.objectId }));
       await budget.send(() => frame.session.send('Runtime.callFunctionOn', {

@@ -542,7 +542,8 @@ export function staleOr(cause: unknown, operation: string): Error {
 /**
  * Sends a wheel event at `point` for `distance` of the nearest element under
  * `point` that scrolls in `direction`, or the viewport if none does. Sends no
- * further input once `signal` aborts.
+ * further input once `signal` aborts. `onInputSent` runs as the wheel goes
+ * out.
  */
 export async function performPointSwipe(
   page: Page,
@@ -550,6 +551,7 @@ export async function performPointSwipe(
   direction: ScrollDirection,
   distance: number,
   signal?: AbortSignal,
+  onInputSent?: () => void,
 ): Promise<void> {
   signal?.throwIfAborted();
   await page.mouse.move(point.x, point.y);
@@ -557,6 +559,7 @@ export async function performPointSwipe(
   const extent = await page.evaluate(scrollExtent, { direction, at: point, closedRootsKey: CLOSED_SHADOW_ROOTS_KEY });
   signal?.throwIfAborted();
   const [deltaX, deltaY] = wheelDelta(direction, Math.max(1, Math.round(extent * distance)));
+  onInputSent?.();
   await wheelRendered(page, deltaX, deltaY);
 }
 

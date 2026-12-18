@@ -1247,6 +1247,12 @@ On the web engine, a checkbox or radio hidden under its own label (as in
 Element Plus) is clicked through that label. Anything else on top of the
 point the click lands on still fails `ACTION_FAILED`.
 
+When checking or unchecking closes its own popup tab, `check()` and `uncheck()`
+succeed on Chromium and WebKit for a native checkbox or radio that ends in the
+wanted state. They fail with `ACTION_FAILED` when closing a popup tab on Firefox
+or on custom ARIA `checkbox`, `switch`, and `radio` controls in every browser,
+so use `click()` instead.
+
 #### `uncheck`
 
 ```ts
