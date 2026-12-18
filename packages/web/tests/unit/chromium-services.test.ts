@@ -21,12 +21,14 @@ import { attachPersistentChromium } from '../../src/chromium/recovery.ts';
 import { exportStorageState, importStorageState } from '../../src/chromium/storage.ts';
 import { TargetRouter } from '../../src/chromium/targets.ts';
 import { VideoRecorder } from '../../src/chromium/video.ts';
+import { web } from '../../src/index.ts';
 import * as install from '../../src/install.ts';
 import { selectorNode } from '../../src/locators.ts';
 import { parseStorageState, restoreStorage, serializeStorageState } from '../../src/storage-state.ts';
 import { BackgroundHandlers } from '../../src/support.ts';
 import { appAt, chromiumOf, driverOf, openHandle, startWorker, testPage } from '../helpers/harness.ts';
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
+import { blobBytes, decodePng } from '../helpers/png.ts';
 
 /** A second port on the same host must never receive a challenge response. */
 async function listen() {
@@ -271,6 +273,145 @@ describe('direct Chromium services', () => {
       vi.spyOn(surface.network(), 'detachSession').mockReturnValueOnce(new Promise(() => {}));
       await opened.close();
       await vi.waitFor(() => expect(tab.isClosed()).toBe(true));
+    } finally {
+      await worker.dispose({ signal: AbortSignal.timeout(10_000) });
+    }
+  });
+
+  it('waits on in-flight dispose without rethrowing prior cleanup failures on a second caller', async () => {
+    const ownChrome = await launchRemoteChrome();
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    const release = vi.fn(async () => {
+      await gate;
+      throw new Error('lease release failed');
+    });
+    const engine = web({
+      browser: {
+        name: 'test-provider',
+        scope: 'attempt',
+        acquire: async () => ({ id: 'lease-1', cdpEndpoint: ownChrome.endpoint }),
+        release,
+      },
+    });
+    const prepared = await engine.provision!({
+      runId: 'run-1',
+      targetName: 'web',
+      app: appAt(app.origin),
+      projectRoot: process.cwd(),
+      headed: false,
+      demand: 1,
+      signal: new AbortController().signal,
+      onEvent() {},
+    });
+    const resource = prepared.resources?.[0];
+    const { worker } = await startWorker(engine, {
+      app: appAt(app.origin),
+      ...(resource === undefined ? {} : { resource }),
+    });
+    try {
+      const opened = await openHandle(worker);
+      const surface = chromiumOf(opened.handle);
+      const first = surface.dispose({ signal: AbortSignal.timeout(5_000) });
+      const second = surface.dispose({ signal: AbortSignal.timeout(5_000) });
+      let secondDone = false;
+      void second.then(() => { secondDone = true; });
+      await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+      expect(secondDone).toBe(false);
+      releaseGate();
+      await expect(first).rejects.toThrow('lease release failed');
+      await expect(second).resolves.toBeUndefined();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      await worker.dispose({ signal: AbortSignal.timeout(10_000) });
+      await prepared.dispose?.({ signal: AbortSignal.timeout(10_000) });
+      await closeRemoteChrome(ownChrome);
+    }
+  });
+
+  it('retries screenshot capture with fresh masks when a child iframe navigates inside the capture window, without retrying invalid clips', async () => {
+    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    try {
+      const opened = await openHandle(worker);
+      const surface = chromiumOf(opened.handle);
+      const tab = await testPage(surface);
+      await tab.setContent('<style>body{margin:0;background:white}</style><iframe id="sub" style="display:block;width:300px;height:120px;border:0" srcdoc="<p>v1</p>"></iframe>');
+      const cdpPage = surface.target(undefined).page;
+      await vi.waitFor(() => expect(cdpPage.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2));
+      const childBefore = cdpPage.frames().find((frame) => frame.frameId !== cdpPage.mainFrame)!;
+      const beforeWorldId = childBefore.mainWorldId;
+      const origSend = cdpPage.session.send.bind(cdpPage.session) as (method: string, params?: unknown) => Promise<unknown>;
+      let captureCount = 0;
+      using sendSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
+        if (method === 'Page.captureScreenshot') {
+          captureCount += 1;
+          if (captureCount === 1) {
+            await tab.evaluate(
+              `document.getElementById('sub').srcdoc = '<body style="margin:0;background:white"><input type="password" value="topsecret" style="position:fixed;inset:0;width:100vw;height:100vh;border:0;margin:0;background:white"></body>'`,
+            );
+            await vi.waitFor(() => {
+              const now = cdpPage.frame(childBefore.frameId);
+              expect(now?.mainWorldId).toBeDefined();
+              expect(now?.mainWorldId).not.toBe(beforeWorldId);
+            });
+          }
+        }
+        return origSend(method, params);
+      }) as typeof cdpPage.session.send);
+      const image = await opened.handle.artifacts!.screenshot!({}, call());
+      expect(captureCount).toBe(2);
+      const png = decodePng(await blobBytes(image));
+      const [r, g, b] = png.pixelAt(150, 60);
+      expect([r, g, b]).toEqual([0, 0, 0]);
+      sendSpy.mockRestore();
+
+      // A real invalid-clip error must fail on the first attempt with INVALID_ARGUMENT even when a child iframe changes mid-attempt.
+      let layoutMetricsCount = 0;
+      const worldBeforeClip = cdpPage.frame(childBefore.frameId)?.mainWorldId;
+      using clipSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
+        if (method === 'Page.getLayoutMetrics') {
+          layoutMetricsCount += 1;
+          if (layoutMetricsCount === 1) {
+            await tab.evaluate(`document.getElementById('sub').srcdoc = '<p>clip-nav</p>'`);
+            await vi.waitFor(() => {
+              const now = cdpPage.frame(childBefore.frameId);
+              expect(now?.mainWorldId).toBeDefined();
+              expect(now?.mainWorldId).not.toBe(worldBeforeClip);
+            });
+          }
+        }
+        return origSend(method, params);
+      }) as typeof cdpPage.session.send);
+      await expect(
+        opened.handle.artifacts!.screenshot!({ clip: { x: 99_999, y: 99_999, width: 10, height: 10 } }, call(2_000)),
+      ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      expect(layoutMetricsCount).toBe(1);
+      clipSpy.mockRestore();
+
+      // If a first capture is withheld by a child-frame change and the retry's captureScreenshot times out, preserve the withhold reason.
+      let timeoutAttempts = 0;
+      const worldBeforeTimeout = cdpPage.frame(childBefore.frameId)?.mainWorldId;
+      using timeoutSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
+        if (method === 'Page.captureScreenshot') {
+          timeoutAttempts += 1;
+          if (timeoutAttempts === 1) {
+            await tab.evaluate(`document.getElementById('sub').srcdoc = '<p>nav-before-timeout</p>'`);
+            await vi.waitFor(() => {
+              const now = cdpPage.frame(childBefore.frameId);
+              expect(now?.mainWorldId).toBeDefined();
+              expect(now?.mainWorldId).not.toBe(worldBeforeTimeout);
+            });
+          } else {
+            return new Promise(() => {});
+          }
+        }
+        return origSend(method, params);
+      }) as typeof cdpPage.session.send);
+      await expect(
+        opened.handle.artifacts!.screenshot!({}, call(350)),
+      ).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT', message: expect.stringContaining('withheld') });
+      expect(timeoutAttempts).toBe(2);
+      timeoutSpy.mockRestore();
     } finally {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }
@@ -1261,6 +1402,87 @@ echo libvpx-vp9
     await writeFile(path.join(dir, 'video.webm'), 'partial');
     await recorder.arm(session);
     await expect(recorder.stop()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('could not be finalized') });
+  });
+
+  it.skipIf(process.platform === 'win32')('feeds repeat frames before stop() while idle and gates idle ticks under stdin backpressure', async () => {
+    const binaries = new Ffmpeg();
+    const liveFile = path.join(dir, 'live-bytes.txt');
+    const fakeFast = path.join(dir, 'fake-fast.mjs');
+    await writeFile(fakeFast, `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+const out = process.argv.at(-1);
+let total = 0;
+process.stdin.on('data', (chunk) => {
+  total += chunk.length;
+  writeFileSync(${JSON.stringify(liveFile)}, String(total));
+});
+process.stdin.on('end', () => {
+  writeFileSync(out, Buffer.from('webm-data'));
+  process.exit(0);
+});
+`, { mode: 0o755 });
+    const ensureSpy = vi.spyOn(binaries, 'ensure').mockResolvedValue(fakeFast);
+    const recorder = new VideoRecorder(dir, binaries);
+    await navigate(session);
+    // Draw a complex canvas so every JPEG frame is large enough to measure and trigger pipe backpressure.
+    await evaluate(`(() => {
+      const c = document.createElement('canvas');
+      c.width = 640; c.height = 480;
+      document.body.innerHTML = '';
+      document.body.appendChild(c);
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(640, 480);
+      for (let i = 0; i < img.data.length; i += 4) {
+        img.data[i] = (i * 37) & 255;
+        img.data[i + 1] = (i * 73) & 255;
+        img.data[i + 2] = (i * 19) & 255;
+        img.data[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    })()`);
+    await recorder.arm(session);
+    await vi.waitFor(async () => expect(Number(await readFile(liveFile, 'utf8').catch(() => '0'))).toBeGreaterThan(0));
+    const initialBytes = Number(await readFile(liveFile, 'utf8'));
+    // Wait past the 1s idle repeat ticker and confirm repeat frames reached ffmpeg BEFORE stop() is called.
+    await new Promise((resolve) => setTimeout(resolve, 1_250));
+    const beforeStopBytes = Number(await readFile(liveFile, 'utf8'));
+    expect(beforeStopBytes).toBeGreaterThan(initialBytes * 5);
+    const segments = await recorder.stop();
+    expect(segments.length).toBe(1);
+
+    // Backpressure: stall stdin for >2 idle ticks (2.3s) and verify pending === 0 prevented multi-tick queueing.
+    const stalledFile = path.join(dir, 'stalled-bytes.txt');
+    const fakeStalled = path.join(dir, 'fake-stalled.mjs');
+    await writeFile(fakeStalled, `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+let total = 0;
+let paused = false;
+process.stdin.on('data', (chunk) => {
+  total += chunk.length;
+  writeFileSync(${JSON.stringify(stalledFile)}, String(total));
+  if (!paused) {
+    paused = true;
+    process.stdin.pause();
+    setTimeout(() => process.stdin.resume(), 2_300);
+  }
+});
+`, { mode: 0o755 });
+    ensureSpy.mockResolvedValue(fakeStalled);
+    const stalledDir = await mkdtemp(path.join(tmpdir(), 'e2e-video-stall-'));
+    try {
+      const stalledRecorder = new VideoRecorder(stalledDir, binaries);
+      await stalledRecorder.arm(session);
+      await vi.waitFor(async () => expect(Number(await readFile(stalledFile, 'utf8').catch(() => '0'))).toBeGreaterThan(0));
+      // Hold through 2+ ticks while stdin stays paused, then let resume flush ONLY what tick 1 queued before aborting.
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      const flushedAfterResume = Number(await readFile(stalledFile, 'utf8'));
+      await stalledRecorder.abandon();
+      // Tick 1 queued ~1s of frames (~25 frames), whereas without the pending === 0 gate ticks 2+ would have queued ~2x more.
+      expect(flushedAfterResume).toBeGreaterThan(initialBytes * 5);
+      expect(flushedAfterResume).toBeLessThan(beforeStopBytes * 1.6);
+    } finally {
+      await rm(stalledDir, { recursive: true, force: true });
+    }
   });
 
   it('sends upload bytes to a connected browser without exposing the local path', async () => {

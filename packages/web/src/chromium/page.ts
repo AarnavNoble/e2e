@@ -528,6 +528,11 @@ function buildUserAgentMetadata(userAgent: string): Protocol.Emulation.UserAgent
   return { mobile: /\bMobile\b/i.test(userAgent), model: '', architecture, platform, platformVersion };
 }
 
+/** Whether a frame with no world yet has a document that would paint: one that committed anything but an empty `about:blank`. */
+export function paintsWithoutWorld(frame: Pick<CdpFrame, 'mainWorldId' | 'url'>): boolean {
+  return frame.mainWorldId === undefined && frame.url !== '' && frame.url !== 'about:blank';
+}
+
 export class CdpPage {
   readonly connection: Connection;
   readonly targetId: string;
@@ -1225,6 +1230,23 @@ export class CdpPage {
     } finally {
       if (idleTimer !== undefined) clearTimeout(idleTimer);
     }
+  }
+
+  /** Whether any live frame that did not fail setup has committed a non-blank URL without a main execution context yet. */
+  hasPendingFrameWorld(): boolean {
+    for (const frame of this.frameStates.values()) {
+      if (!this.setupFailed(frame.frameId) && paintsWithoutWorld(frame)) return true;
+    }
+    return false;
+  }
+
+  /** Waits until every non-failed non-blank frame has a live main execution context (or detaches). */
+  waitForFrameWorlds(timeoutMs: number, signal?: AbortSignal): Promise<void> {
+    if (!this.hasPendingFrameWorld()) return Promise.resolve();
+    return this.waitFor(() => {
+      if (this.crashedFlag) throw new EngineError('ENGINE_FAILURE', 'screenshot waiting for frames to settle: the page crashed', { retryable: false });
+      return this.hasPendingFrameWorld() ? undefined : true;
+    }, timeoutMs, 'screenshot waiting for frames to settle', signal).then(() => undefined);
   }
 
   /** Waits for the main frame's current document (or one newer than `beforeLoaderId`) to reach `waitUntil`. */
@@ -1971,8 +1993,10 @@ export class CdpPage {
         const frame = this.frameOfContext(session, executionContextId);
         if (frame === undefined) return;
         if (frame.mainWorldId === executionContextId) {
+          this.frameChangeCount += 1;
           frame.mainWorldId = undefined;
           frame.functions.clear();
+          this.changed();
         }
         if (frame.isolatedWorldId === executionContextId) {
           frame.isolatedWorldId = undefined;
@@ -1980,7 +2004,16 @@ export class CdpPage {
         }
       }),
       session.on('Runtime.executionContextsCleared', () => {
-        for (const frame of this.frameStates.values()) if (frame.session === session) this.dropContexts(frame);
+        let droppedMain = false;
+        for (const frame of this.frameStates.values()) {
+          if (frame.session !== session) continue;
+          if (frame.mainWorldId !== undefined) droppedMain = true;
+          this.dropContexts(frame);
+        }
+        if (droppedMain) {
+          this.frameChangeCount += 1;
+          this.changed();
+        }
       }),
       session.on('Network.requestWillBeSent', (event) => {
         // A redirect reuses the request id: the request is still the same one in flight.
