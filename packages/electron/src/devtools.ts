@@ -145,6 +145,22 @@ export class DevTools {
     });
   }
 
+  /** Tears down the in-page checked-state watch `id` keeps in the map at `Symbol.for(watches)` when its document is still open, best-effort. */
+  unwatchChecked(page: PageTarget, watches: string, id: string, generation: number): void {
+    if (page.isClosed() || page.generation !== generation) return;
+    const world = page.currentWorld();
+    if (world === undefined) return;
+    void world
+      .then((contextId) => {
+        if (page.isClosed() || page.generation !== generation) return;
+        return page.session.send('Runtime.evaluate', {
+          expression: `globalThis[Symbol.for(${JSON.stringify(watches)})]?.get(${JSON.stringify(id)})?.()`,
+          contextId,
+        });
+      })
+      .catch(() => undefined);
+  }
+
   /**
    * The backend id of the element a field action on the node works on: the
    * node's own, or, for the text of a label, the control the label names

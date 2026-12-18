@@ -60,7 +60,7 @@ export async function retryWhileCommitting<T>(
   }
 }
 
-type PageEvent = 'close' | 'crash' | 'load' | 'document';
+type PageEvent = 'close' | 'crash' | 'load' | 'document' | 'navigate';
 
 /** What a page function threw, as the protocol reports it. */
 export function thrown(details: { readonly text: string; readonly exception?: { readonly description?: string } }): string {
@@ -73,9 +73,12 @@ export class PageTarget implements InputTarget {
   readonly held: HeldInput;
   private address: string;
   private closed = false;
+  private staysOpen: (() => Promise<boolean>) | undefined;
   private isolated: Promise<number> | undefined;
+  private readonly bindings = new Map<string, Promise<void>>();
   private readonly scripts = new Map<string, { contextId: number | undefined; handle: Promise<string> }>();
   private documents = 0;
+  private toDocument = 0;
   private withinDocument = 0;
   private inChildFrames = 0;
   /** Whether the current document fired its load event. */
@@ -107,6 +110,22 @@ export class PageTarget implements InputTarget {
 
   isClosed(): boolean {
     return this.closed;
+  }
+
+  /**
+   * The browser destroyed the page's own target, as it does when the window
+   * closes and when the app quits: `staysOpen` tells the two apart. A
+   * connection that drops closes the page without this.
+   */
+  destroyed(staysOpen: () => Promise<boolean>): void {
+    if (this.closed) return;
+    this.staysOpen = staysOpen;
+    this.emit('close');
+  }
+
+  /** Whether the window closed while its app stays open: the browser destroyed the page's own target, and the app is not quitting. */
+  async closedAlone(): Promise<boolean> {
+    return this.staysOpen !== undefined && (await this.staysOpen());
   }
 
   on(event: PageEvent, handler: () => void): () => void {
@@ -166,6 +185,17 @@ export class PageTarget implements InputTarget {
     return first;
   }
 
+  /** How many times the page's main frame went to another document: a window that closes tears its document down without one. */
+  get documentNavigations(): number {
+    return this.toDocument;
+  }
+
+  /** The page's main frame went to another document. */
+  navigatedToDocument(): void {
+    this.toDocument += 1;
+    this.emit('navigate');
+  }
+
   /** How many times the page went to another history entry of the same document (a fragment, pushState, back to one). */
   get sameDocumentNavigations(): number {
     return this.withinDocument;
@@ -213,6 +243,7 @@ export class PageTarget implements InputTarget {
    */
   crashed(): void {
     this.documentChanged();
+    this.bindings.clear();
     this.gestures = Promise.resolve();
     this.keyboard.reset();
     this.mouse.reset();
@@ -301,6 +332,24 @@ export class PageTarget implements InputTarget {
       });
     }
     return this.isolated;
+  }
+
+  /** The execution context of the current document's isolated world if it has already been created. */
+  currentWorld(): Promise<number> | undefined {
+    return this.isolated;
+  }
+
+  /** Registers a DevTools runtime binding in the engine's isolated world once per session. */
+  ensureBinding(name: string): Promise<void> {
+    let pending = this.bindings.get(name);
+    if (pending === undefined) {
+      pending = this.session.send('Runtime.addBinding', { name, executionContextName: WORLD_NAME }).then(() => undefined);
+      this.bindings.set(name, pending);
+      pending.catch(() => {
+        if (this.bindings.get(name) === pending) this.bindings.delete(name);
+      });
+    }
+    return pending;
   }
 
   /**
