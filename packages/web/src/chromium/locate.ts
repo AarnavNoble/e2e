@@ -236,13 +236,16 @@ function needsCandidateScope(selector: string): boolean {
       if (char === quote) quote = '';
       continue;
     }
-    if (char === '"' || char === "'") quote = char;
-    else if (char === '[') bracketDepth += 1;
-    else if (char === ']') bracketDepth -= 1;
-    else if (char === '(') parenDepth += 1;
-    else if (char === ')') parenDepth -= 1;
-    else if (bracketDepth === 0 && (char === '>' || char === '+' || char === '~' || (parenDepth === 0 && /\s/.test(char)))) return true;
-    else if (bracketDepth === 0 && parenDepth > 0 && /\s/.test(char) && /:(?:is|where|not|has)\(/i.test(selector)) return true;
+    if (char === '"' || char === "'") {quote = char;}
+    else if (char === '[') {bracketDepth += 1;}
+    else if (char === ']') {bracketDepth -= 1;}
+    else if (char === '(') {parenDepth += 1;}
+    else if (char === ')') {parenDepth -= 1;}
+    else if (bracketDepth === 0) {
+      const isCombinator = char === '>' || char === '+' || char === '~' || (parenDepth === 0 && /\s/.test(char));
+      if (isCombinator) return true;
+      if (parenDepth > 0 && /\s/.test(char) && /:(?:is|where|not|has)\(/i.test(selector)) return true;
+    }
   }
   return false;
 }

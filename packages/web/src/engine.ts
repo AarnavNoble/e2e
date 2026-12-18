@@ -41,8 +41,15 @@ export interface PlaywrightLiveSurface {
 export function surfaceOf(context: unknown): PlaywrightLiveSurface | undefined {
   const surface = boundSurface(context);
   if (surface) return { page: () => surface.requirePage(), context: () => surface.requireContext() };
-  if (isPlainObject(context) && 'name' in context && context.name === 'web'
-    && 'platform' in context && context.platform === 'web' && 'start' in context && typeof context.start === 'function') {
+  const isWebEngine =
+    isPlainObject(context) &&
+    'name' in context &&
+    context.name === 'web' &&
+    'platform' in context &&
+    context.platform === 'web' &&
+    'start' in context &&
+    typeof context.start === 'function';
+  if (isWebEngine) {
     throw new ConfigurationError('INVALID_CONFIG', 'Use surfaceOf(context) instead of surfaceOf(engine). One web() engine can serve multiple contexts.');
   }
   return undefined;

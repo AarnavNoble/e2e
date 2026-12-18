@@ -625,7 +625,8 @@ export class SessionTestLines {
         match = probe.matches[probe.index];
         matchCertain = probe.certain;
       }
-      if (probe.count > 1 && probe.index >= 0 && (twins === undefined || (probe.certain && !twins.probe.certain))) twins = { located, probe };
+      const replacesTwins = twins === undefined || (probe.certain && !twins.probe.certain);
+      if (probe.count > 1 && probe.index >= 0 && replacesTwins) twins = { located, probe };
     }
     // The tree an observation hands over carries no test id; the node the
     // locator engine read does, found among the matches of its role.

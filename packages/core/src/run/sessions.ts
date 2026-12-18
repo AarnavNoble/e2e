@@ -157,17 +157,15 @@ function parseSessionPayload(text: string, invalidMessage: string): SessionPaylo
     // No cause: a JSON syntax error quotes the text it failed on, here the decrypted payload.
     throw new ConfigurationError('SESSION_INVALID', invalidMessage);
   }
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !('data' in parsed) ||
-    typeof parsed.data !== 'string' ||
-    !('secrets' in parsed) ||
-    !Array.isArray(parsed.secrets) ||
-    !parsed.secrets.every(
-      (entry) => Array.isArray(entry) && entry.length === 2 && entry.every((part) => typeof part === 'string'),
-    )
-  ) {
+  if (typeof parsed !== 'object' || parsed === null) {
+    throw new ConfigurationError('SESSION_INVALID', invalidMessage);
+  }
+  const hasValidData = 'data' in parsed && typeof parsed.data === 'string';
+  const hasValidSecrets =
+    'secrets' in parsed &&
+    Array.isArray(parsed.secrets) &&
+    parsed.secrets.every((entry) => Array.isArray(entry) && entry.length === 2 && entry.every((part) => typeof part === 'string'));
+  if (!hasValidData || !hasValidSecrets) {
     throw new ConfigurationError('SESSION_INVALID', invalidMessage);
   }
   return parsed as SessionPayload;

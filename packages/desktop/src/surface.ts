@@ -355,14 +355,14 @@ export class DesktopSurface {
       const status = driver.status();
       checks.push({ id: 'desktop-driver', status: 'pass', message: `desktop driver ${driver.version}` });
       // Windows asks for neither permission: UI Automation and window capture need none.
-      if (this.platform === 'macos') checks.push(
+      if (this.platform === 'macos') {checks.push(
         status.accessibility
           ? { id: 'accessibility', status: 'pass', message: 'Accessibility permission granted' }
           : { id: 'accessibility', status: 'fail', message: 'Allow the app that starts e2e in System Settings > Privacy & Security > Accessibility' },
         status.screenRecording
           ? { id: 'screen-recording', status: 'pass', message: 'Screen Recording permission granted' }
           : { id: 'screen-recording', status: 'warn', message: 'Screenshots need Screen Recording: allow the app that starts e2e in System Settings > Privacy & Security > Screen Recording' },
-      );
+      );}
     }
     const app = desktopApp(info.app.declared);
     if (app.appPath !== undefined) {
@@ -1275,7 +1275,7 @@ export class DesktopSurface {
       // delete, and then types, only while the field's own element still holds the app's focus, and never focuses it back.
       await afterChange('delete the selection', () => this.sendKey('backspace', window, 'delete the selection', operation, owner, focused.ref));
       await afterChange('type', type);
-    } else await type().catch((cause: unknown) => Promise.reject(translate(cause, 'type', true)));
+    } else {await type().catch((cause: unknown) => Promise.reject(translate(cause, 'type', true)));}
     await this.settle(operation);
   }
 
@@ -1436,7 +1436,11 @@ export class DesktopSurface {
       });
       if (after === undefined || after.windowId !== windowId || after.truncated || !sameRects(after.secureRects, secure) || after.viewport.width !== screen.viewport.width || after.viewport.height !== screen.viewport.height) {
         // Only a secure field, seen in either read or possibly below the depth a read stops at, makes this a matter of masking; a read that ran out of time is tried again.
-        if (secure.length > 0 || (after !== undefined && ((after.truncated && !after.cutShort) || after.secureRects?.length !== 0))) throw unmasked('the window changed while it was captured, so its secure fields cannot be placed');
+        const afterHasUnmaskedRisk =
+          after !== undefined && ((after.truncated && !after.cutShort) || after.secureRects?.length !== 0);
+        if (secure.length > 0 || afterHasUnmaskedRisk) {
+          throw unmasked('the window changed while it was captured, so its secure fields cannot be placed');
+        }
         throw new EngineError('ENGINE_FAILURE', 'the window closed or changed size while it was captured', { retryable: false });
       }
       const scale = typeof shot.scale_factor === 'number' && shot.scale_factor > 0 ? shot.scale_factor : 1;

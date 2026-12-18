@@ -204,7 +204,7 @@ export class AttemptHolds {
       await this.options.ask(step, cancel);
     } finally {
       this.pending -= 1;
-      if (this.pending > 0) this.options.timeout.refill();
+      if (this.pending > 0) {this.options.timeout.refill();}
       else {
         this.options.timeout.start();
         this.options.onResume();

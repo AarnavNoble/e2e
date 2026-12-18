@@ -102,15 +102,15 @@ function failedOpen(target: Pick<ResolvedTarget, 'app'>, url: string, cause: unk
     resolved !== null && (resolved.username !== '' || resolved.password !== '' || resolved.search !== '' || resolved.hash !== '');
   if (label === trimmed && !resolvedSensitive && !causeHasSensitiveUrl(cause)) return cause;
   // Keep URL-free configuration/setup diagnostics (e.g. APP_URL_REQUIRED, TEST_SETUP_FAILED) when they never echo the raw input.
-  if (
-    isE2EError(cause) &&
-    (cause.code === 'APP_URL_REQUIRED' || cause.code === 'TEST_SETUP_FAILED' || cause.code === 'POLICY_DENIED' || cause.code === 'INVALID_ARGUMENT') &&
-    !cause.message.includes(trimmed) &&
-    !causeHasSensitiveUrl(cause) &&
-    (trimmed.indexOf('?') === -1 || !cause.message.includes(trimmed.slice(trimmed.indexOf('?')))) &&
-    (trimmed.indexOf('#') === -1 || !cause.message.includes(trimmed.slice(trimmed.indexOf('#'))))
-  ) {
-    return cause;
+  const queryStart = trimmed.indexOf('?');
+  const hashStart = trimmed.indexOf('#');
+  const setupDiagnosticCodes = new Set(['APP_URL_REQUIRED', 'TEST_SETUP_FAILED', 'POLICY_DENIED', 'INVALID_ARGUMENT']);
+  if (isE2EError(cause) && setupDiagnosticCodes.has(cause.code)) {
+    const echoesQuery = queryStart !== -1 && cause.message.includes(trimmed.slice(queryStart));
+    const echoesHash = hashStart !== -1 && cause.message.includes(trimmed.slice(hashStart));
+    if (!cause.message.includes(trimmed) && !causeHasSensitiveUrl(cause) && !echoesQuery && !echoesHash) {
+      return cause;
+    }
   }
   const { category, code, retryable } = classifyError(cause);
   const fallback = label === '' ? 'navigation failed' : `navigation to ${label} failed`;
@@ -157,12 +157,11 @@ export function appLifecycle(environment: LifecycleEnvironment, engine: LocatorE
           return true;
         } catch (cause) {
           // An engine with no configured app.url and no pinned app has nothing to open yet (APP_URL_REQUIRED on browsers, UNSUPPORTED_CAPABILITY on unpinned devices).
-          if (
-            base === undefined &&
-            isE2EError(cause) &&
-            (cause.code === 'APP_URL_REQUIRED' || (target.app.appIdentity === undefined && cause.code === 'UNSUPPORTED_CAPABILITY'))
-          ) {
-            return false;
+          if (base === undefined && isE2EError(cause)) {
+            const unpinnedUnsupported = target.app.appIdentity === undefined && cause.code === 'UNSUPPORTED_CAPABILITY';
+            if (cause.code === 'APP_URL_REQUIRED' || unpinnedUnsupported) {
+              return false;
+            }
           }
           throw cause;
         }

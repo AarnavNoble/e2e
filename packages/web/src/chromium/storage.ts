@@ -183,12 +183,16 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
           if (!(ab instanceof ArrayBuffer)) throw new Error('invalid typed array buffer');
           const offset = tag.ta.o === undefined ? 0 : tag.ta.o;
           const byteLength = tag.ta.l === undefined ? ab.byteLength - (typeof offset === 'number' ? offset : 0) : tag.ta.l;
-          if (
-            typeof offset !== 'number' || typeof byteLength !== 'number'
-            || !Number.isInteger(offset) || !Number.isInteger(byteLength)
-            || offset < 0 || byteLength < 0 || offset + byteLength > ab.byteLength
-            || offset % bpe !== 0 || byteLength % bpe !== 0
-          ) {
+          const validIntegers =
+            typeof offset === 'number' && typeof byteLength === 'number' && Number.isInteger(offset) && Number.isInteger(byteLength);
+          const validBounds =
+            validIntegers &&
+            offset >= 0 &&
+            byteLength >= 0 &&
+            offset + byteLength <= ab.byteLength &&
+            offset % bpe === 0 &&
+            byteLength % bpe === 0;
+          if (!validBounds) {
             throw new Error('invalid typed array bounds');
           }
           view = new ArrayType(ab, offset, ArrayType.BYTES_PER_ELEMENT === undefined ? byteLength : byteLength / bpe);

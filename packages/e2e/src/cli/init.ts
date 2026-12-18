@@ -477,10 +477,15 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
     ...newTests.map((test) => ({ ...test, existing: false })),
   ];
 
-  if (
-    example === undefined && files.length === 0 && skillInstalls.length === 0 && mcpRegistrations.length === 0 && gitignore.missing.length === 0
-    && instructions.writes.length === 0 && !writesCi
-  ) {
+  const nothingToWrite =
+    example === undefined &&
+    files.length === 0 &&
+    skillInstalls.length === 0 &&
+    mcpRegistrations.length === 0 &&
+    gitignore.missing.length === 0 &&
+    instructions.writes.length === 0 &&
+    !writesCi;
+  if (nothingToWrite) {
     clack.outro('Nothing to create; project already initialized');
     return done('already-initialized', 0);
   }

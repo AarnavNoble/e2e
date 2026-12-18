@@ -201,10 +201,12 @@ export function asBrowserProvider(browser: object): BrowserProvider {
     }
   }
   const downloads = candidate.downloads as Partial<Record<keyof BrowserProviderDownloads, unknown>> | null | undefined;
-  if (
-    downloads !== undefined &&
-    (typeof downloads !== 'object' || downloads === null || !isNonEmptyString(downloads.dir) || typeof downloads.read !== 'function')
-  ) {
+  const isInvalidDownloads =
+    typeof downloads !== 'object' ||
+    downloads === null ||
+    !isNonEmptyString(downloads.dir) ||
+    typeof downloads.read !== 'function';
+  if (downloads !== undefined && isInvalidDownloads) {
     throw new ConfigurationError('INVALID_CONFIG', `web: browser provider "${candidate.name}" has downloads that are not { dir, read() }`);
   }
   // The browser's own machine may be POSIX or Windows, whatever the runner's is.

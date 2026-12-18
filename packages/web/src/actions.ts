@@ -582,14 +582,14 @@ export async function dispatchLocatorAction(
       else await target.element.focus();
       return;
     case 'blur':
-      if (target.kind === 'locator') await target.locator.blur({ timeout });
+      if (target.kind === 'locator') {await target.locator.blur({ timeout });}
       else {
         const attached = await target.element.evaluate((node) => {
           const view = node.ownerDocument.defaultView;
           if (!node.isConnected || view === null) return false;
           // Bypass instance overrides. Prototype overrides still apply in the page world.
-          if (node instanceof view.HTMLElement) view.HTMLElement.prototype.blur.call(node);
-          else if (node instanceof view.SVGElement) view.SVGElement.prototype.blur.call(node);
+          if (node instanceof view.HTMLElement) {view.HTMLElement.prototype.blur.call(node);}
+          else if (node instanceof view.SVGElement) {view.SVGElement.prototype.blur.call(node);}
           else if (typeof view.MathMLElement === 'function' && node instanceof view.MathMLElement) {
             view.MathMLElement.prototype.blur.call(node);
           }

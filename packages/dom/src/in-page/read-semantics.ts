@@ -695,11 +695,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     let text = '';
     for (const part of tokens.slice(tokens.lastIndexOf('/') + 1)) {
       const attribute = /^attr\(\s*([-\w]+)\s*\)$/.exec(part);
-      if (attribute !== null) text += el.getAttribute(attribute[1]!) ?? '';
+      if (attribute !== null) {text += el.getAttribute(attribute[1]!) ?? '';}
       else if (part.startsWith('"') || part.startsWith("'")) {
         text += part.slice(1, -1).replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_all, hex: string | undefined, char: string | undefined) =>
           hex === undefined ? char! : String.fromCodePoint(Number.parseInt(hex, 16)));
-      } else return null;
+      } else {return null;}
     }
     return text;
   };
@@ -932,7 +932,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
     const alternative = altOf(el) ?? svgTitleOf(el);
     if (alternative !== null) return alternative;
-    if (el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset') && !elMatches(el, options.secureFieldSelector)) {
+    const isButtonInput =
+      el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset');
+    if (isButtonInput && !elMatches(el, options.secureFieldSelector)) {
       if (el.value.trim() !== '') return el.value.trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
@@ -1276,7 +1278,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const ariaLabel = el.getAttribute('aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
     // Playwright / HTML-AAM: native submit, reset, and button inputs read their value / default name before associated `<label>`.
-    if (accnameOnly && el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset')) {
+    const isButtonInput =
+      el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit' || el.type === 'reset');
+    if (accnameOnly && isButtonInput) {
       if (el.value.trim() !== '') return el.value.trim();
       if (el.type === 'submit') return 'Submit';
       if (el.type === 'reset') return 'Reset';
@@ -2162,11 +2166,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
 
     let inputPurpose: RawNodeData['inputPurpose'] = 'none';
-    if (secure) inputPurpose = 'password';
-    else if (autocomplete === 'username') inputPurpose = 'username';
+    if (secure) {inputPurpose = 'password';}
+    else if (autocomplete === 'username') {inputPurpose = 'username';}
     else if (autocomplete === 'current-password' || autocomplete === 'new-password') {
       inputPurpose = 'password';
-    } else if (autocomplete === 'one-time-code') inputPurpose = 'one-time-code';
+    } else if (autocomplete === 'one-time-code') {inputPurpose = 'one-time-code';}
 
     const attributes: Record<string, string> = Object.create(null);
     for (const attribute of Array.from(el.attributes)) {
@@ -2396,15 +2400,23 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         || hasAttribute.call(target, 'aria-labelledby')
         || hasAttribute.call(target, 'title')
         || (((target as Element & { ariaLabelledByElements?: readonly Element[] | null }).ariaLabelledByElements?.length ?? 0) > 0);
-      if (
-        prohibitsName(node.role)
-        || (isPlaceholderNamed(el, node.role) && (hasAttribute.call(el, 'aria-placeholder') || (isEditingHost(el) && editorPlaceholderOf(el) !== null)))
-        || (NAME_FROM_CONTENT_ROLES.has(node.role) && !ACCNAME_CONTENT_ROLES.has(node.role))
-        || associatedLabels(el).some(needsAccname)
-        || (caption !== undefined && needsAccname(caption))
-        || (el instanceof HTMLInputElement && (el.type === 'file' || el.type === 'button' || el.type === 'submit' || el.type === 'reset'))
-        || styleOf(el)?.display === 'contents'
-      ) {
+      const needsStrictAccname = (role: string): boolean => {
+        if (prohibitsName(role)) return true;
+        if (
+          isPlaceholderNamed(el, role) &&
+          (hasAttribute.call(el, 'aria-placeholder') || (isEditingHost(el) && editorPlaceholderOf(el) !== null))
+        ) {
+          return true;
+        }
+        if (NAME_FROM_CONTENT_ROLES.has(role) && !ACCNAME_CONTENT_ROLES.has(role)) return true;
+        if (associatedLabels(el).some(needsAccname)) return true;
+        if (caption !== undefined && needsAccname(caption)) return true;
+        if (el instanceof HTMLInputElement) {
+          if (el.type === 'file' || el.type === 'button' || el.type === 'submit' || el.type === 'reset') return true;
+        }
+        return styleOf(el)?.display === 'contents';
+      };
+      if (needsStrictAccname(node.role)) {
         const raw = nameAs(el, node.role, true);
         const name = reportedName(el, raw);
         if (name !== node.name || raw !== name) {
@@ -2687,15 +2699,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       let index = parent;
       // An element the walk does not read (a `<title>`, a `<col>`, a canvas's fallback content) is still one a CSS
       // selector or a test id names, as a browser's own locator finds it: it is listed when a locator asks for it.
-      if (
-        !unread ||
-        keep?.has(el) === true ||
+      const hasLocatorLabel = (): boolean =>
         hasAttribute.call(el, options.testIdAttribute) ||
         hasAttribute.call(el, 'placeholder') ||
         hasAttribute.call(el, 'aria-label') ||
         hasAttribute.call(el, 'aria-labelledby') ||
-        ((el as Element & { labels?: NodeListOf<HTMLLabelElement> | null }).labels?.length ?? 0) > 0
-      ) {
+        ((el as Element & { labels?: NodeListOf<HTMLLabelElement> | null }).labels?.length ?? 0) > 0;
+      if (!unread || keep?.has(el) === true || hasLocatorLabel()) {
         if (nodes.length >= maxNodes) {
           truncated = true;
           return;
@@ -2776,14 +2786,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const drawnByLabel = hidden && isDrawnByLabel(el, style);
     // An empty painted rectangle carries no semantics to be "interesting" by and
     // is still something a person sees and aims at; `roleOf` names it `box`.
-    if (place !== 'ancestor' && (!hidden || drawnByLabel) && (isInteresting(el) || isVisibleEmptyBox(el))) {
-      if (nodes.length >= maxNodes) {
-        truncated = true;
-        return;
+    const isVisible = !hidden || drawnByLabel;
+    if (place !== 'ancestor' && isVisible) {
+      if (isInteresting(el) || isVisibleEmptyBox(el)) {
+        if (nodes.length >= maxNodes) {
+          truncated = true;
+          return;
+        }
+        nextParent = include(el, parent, style);
+        // Listed on purpose, so not "hidden", as a select's options are below.
+        if (drawnByLabel) nodes[nextParent]!.states.hidden = false;
       }
-      nextParent = include(el, parent, style);
-      // Listed on purpose, so not "hidden", as a select's options are below.
-      if (drawnByLabel) nodes[nextParent]!.states.hidden = false;
     }
     // A closed select paints none of its options, so the hidden test would
     // drop every one of them, and a model shown `combobox "Category"` alone

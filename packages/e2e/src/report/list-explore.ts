@@ -419,8 +419,8 @@ function wrap(text: string, width: number): string[] {
   for (const paragraph of text.split('\n')) {
     let line = '';
     for (const word of paragraph.split(/\s+/).filter((part) => part !== '')) {
-      if (line === '') line = word;
-      else if (visibleWidth(line) + 1 + visibleWidth(word) <= width) line = `${line} ${word}`;
+      if (line === '') {line = word;}
+      else if (visibleWidth(line) + 1 + visibleWidth(word) <= width) {line = `${line} ${word}`;}
       else {
         lines.push(line);
         line = word;

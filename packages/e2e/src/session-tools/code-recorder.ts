@@ -238,7 +238,7 @@ export class Recorder {
         if (value instanceof KeptFailure) {
           this.slots[slot] = { source, error: classifyError(value.cause) };
           resolve(undefined);
-        } else resolve(this.resolved(value, slot, source, note, text, args, logRead));
+        } else {resolve(this.resolved(value, slot, source, note, text, args, logRead));}
       }, reject);
     });
     const sent: Sent = { line, failed: undefined, settled: Promise.resolve() };
@@ -473,7 +473,15 @@ function isData(value: unknown, depth: number): boolean {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return true;
   if (typeof value !== 'object' || depth > MAX_DEPTH) return false;
   // Values with internal slots, which only their own object can answer for: wrapped, a buffer's bytes or a map's entries are out of reach.
-  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof Map || value instanceof Set || value instanceof Date || value instanceof RegExp || value instanceof URL) return true;
+  const isStructuredBuiltin =
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    value instanceof Map ||
+    value instanceof Set ||
+    value instanceof Date ||
+    value instanceof RegExp ||
+    value instanceof URL;
+  if (isStructuredBuiltin) return true;
   if (Array.isArray(value)) return value.every((item) => isData(item, depth + 1));
   if (!isPlainObject(value)) return false;
   return Object.values(value).every((item) => isData(item, depth + 1));

@@ -1107,7 +1107,7 @@ export class TargetExecutor implements SerialHost {
         // A body cut short may have been awaiting its polls; they end with it.
         bodyPolls.close();
         // `skipRunningTest` has already refused the cases that may not skip.
-        if (isRuntimeSkip(cause)) skipped = cause;
+        if (isRuntimeSkip(cause)) {skipped = cause;}
         else {
           recordFailure(cause, phase);
           await captureEvidence();

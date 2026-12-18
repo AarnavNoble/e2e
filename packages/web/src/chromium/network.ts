@@ -429,7 +429,8 @@ function parseSetCookie(header: string, url: URL): Protocol.Network.CookieParam 
   if (domain !== undefined && host !== domain && !host.endsWith(`.${domain}`)) return undefined;
   if (secure && !secureOrigin) return undefined;
   if (name.startsWith('__Secure-') && (!secure || !secureOrigin)) return undefined;
-  if (name.startsWith('__Host-') && (!secure || !secureOrigin || domain !== undefined || cookiePath !== '/')) return undefined;
+  const validHostCookie = secure && secureOrigin && domain === undefined && cookiePath === '/';
+  if (name.startsWith('__Host-') && !validHostCookie) return undefined;
   const lastSlash = url.pathname.lastIndexOf('/');
   const defaultPath = url.pathname.startsWith('/') && lastSlash > 0 ? url.pathname.slice(0, lastSlash) : '/';
   const finalExpires = maxAge !== undefined ? (maxAge <= 0 ? 1 : Math.floor(Date.now() / 1000) + maxAge) : expires !== undefined ? Math.max(1, expires) : undefined;

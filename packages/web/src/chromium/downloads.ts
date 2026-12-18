@@ -130,7 +130,7 @@ export class CdpDownloadManager {
             if (state === 'canceled') {
               const hint = this.settings.unserved;
               reject(new EngineError('ENGINE_FAILURE', `download failed: canceled${hint === undefined ? '' : `; ${hint}`}`, { retryable: false }));
-            } else if (started.size === count && !pending.size) resolve();
+            } else if (started.size === count && !pending.size) {resolve();}
           }),
         );
       });

@@ -1303,7 +1303,7 @@ export class StepRecorder {
         // A step takes no more events than this, so no more wait for one.
         if (this.earlyNavigations.length < this.maxEventsPerStep) this.earlyNavigations.push({ line: event.line, at });
       }
-      else this.fileNavigation(target, event.line, at);
+      else {this.fileNavigation(target, event.line, at);}
       return;
     }
     const { entry } = event;

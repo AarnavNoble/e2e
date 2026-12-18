@@ -834,13 +834,12 @@ function validateFixtureDefinitions(
   definitions: unknown,
   chain: readonly FixtureDefinition[],
 ): FixtureDefinition[] {
-  if (
-    typeof definitions !== 'object' ||
-    definitions === null ||
-    Array.isArray(definitions) ||
-    (Object.getPrototypeOf(definitions) !== Object.prototype &&
-      Object.getPrototypeOf(definitions) !== null)
-  ) {
+  const isPlainRecord =
+    typeof definitions === 'object' &&
+    definitions !== null &&
+    !Array.isArray(definitions) &&
+    (Object.getPrototypeOf(definitions) === Object.prototype || Object.getPrototypeOf(definitions) === null);
+  if (!isPlainRecord) {
     throw new CollectionError(
       'test.extend() takes a plain object of fixture definitions, one function per fixture name',
     );

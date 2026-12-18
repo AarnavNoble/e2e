@@ -95,7 +95,9 @@ export function keyboardDragStart(
       rows.push(grow(rect, CONTROL_CLEARANCE));
       continue;
     }
-    if ((role !== undefined && CONTROL_ROLES.has(role)) || (children === undefined && !STATIC_ROLES.has(role ?? '') && !oversized)) {
+    const isControlRole = role !== undefined && CONTROL_ROLES.has(role);
+    const isInteractiveLeaf = children === undefined && !STATIC_ROLES.has(role ?? '') && !oversized;
+    if (isControlRole || isInteractiveLeaf) {
       controls.push(grow(rect, CONTROL_CLEARANCE));
     }
   }

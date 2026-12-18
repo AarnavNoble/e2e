@@ -444,7 +444,7 @@ export class StepTraceSession {
         if (this.consumedReplay && this.toolStop?.kind !== 'threw') await this.evict();
         return;
       case 'passed':
-        if (this.repairedAfterEndMismatch()) await this.evict();
+        if (this.repairedAfterEndMismatch()) {await this.evict();}
         else if (this.replayedWhole || this.keepsEntryAfterThrow()) {
           this.cache.staged.push({
             kind: 'keep',

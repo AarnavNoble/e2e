@@ -835,7 +835,7 @@ class Scheduler {
         worker.dispatch(unit, this.answersFailures);
         this.reportActiveWorkers();
         this.updateHeldTime();
-      } else worker.queued = unit;
+      } else {worker.queued = unit;}
     }
   }
 

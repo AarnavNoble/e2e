@@ -2181,12 +2181,16 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const raw = await this.snapshotOrEmpty(operation, false, budget);
     const projected = this.project(raw);
     const found = this.refind(entry, projected.index);
-    if (input && (isTruncated(raw) || found === undefined ||
-      entry.node.inputPurpose !== found.node.inputPurpose ||
-      entry.node.states?.disabled !== found.node.states?.disabled ||
-      entry.node.states?.secure !== found.node.states?.secure ||
-      entry.node.states?.hidden !== found.node.states?.hidden)) {
-      throw new EngineError('NODE_STALE', `input node ${entry.id} changed before mutation; observe and authorize it again`, { retryable: true });
+    if (input) {
+      const inputChanged =
+        found === undefined ||
+        entry.node.inputPurpose !== found.node.inputPurpose ||
+        entry.node.states?.disabled !== found.node.states?.disabled ||
+        entry.node.states?.secure !== found.node.states?.secure ||
+        entry.node.states?.hidden !== found.node.states?.hidden;
+      if (isTruncated(raw) || inputChanged) {
+        throw new EngineError('NODE_STALE', `input node ${entry.id} changed before mutation; observe and authorize it again`, { retryable: true });
+      }
     }
     if (found === undefined) {
       throw new EngineError('NODE_STALE', `node ${entry.id} changed during transition; re-resolve`, { retryable: true });

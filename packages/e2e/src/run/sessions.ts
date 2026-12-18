@@ -196,15 +196,12 @@ export class SessionStore {
       });
     }
     const envelope = parseEnvelope(rawText, name);
-    if (
-      envelope.schemaVersion !== 'session-1' ||
-      envelope.runId !== this.runId ||
-      envelope.targetId !== identity.targetId ||
-      envelope.engine.name !== identity.engineName ||
-      envelope.engine.version !== identity.engineVersion ||
-      envelope.platform !== identity.platform ||
-      envelope.appIdentity !== identity.appIdentity
-    ) {
+    const sameEngine =
+      envelope.engine.name === identity.engineName &&
+      envelope.engine.version === identity.engineVersion &&
+      envelope.platform === identity.platform &&
+      envelope.appIdentity === identity.appIdentity;
+    if (envelope.schemaVersion !== 'session-1' || envelope.runId !== this.runId || envelope.targetId !== identity.targetId || !sameEngine) {
       throw new ConfigurationError(
         'SESSION_MISMATCH',
         `session "${name}" does not match the current run/target/engine identity`,

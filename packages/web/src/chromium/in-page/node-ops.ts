@@ -1440,9 +1440,9 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         index = end === -1 ? text.length - 1 : end + 1;
         continue;
       }
-      if (char === '"' || char === "'") quote = char;
-      else if (char === '(' || char === '[') depth += 1;
-      else if (char === ')' || char === ']') depth -= 1;
+      if (char === '"' || char === "'") {quote = char;}
+      else if (char === '(' || char === '[') {depth += 1;}
+      else if (char === ')' || char === ']') {depth -= 1;}
       else if (depth === 0) {
         const length = at(index);
         if (length > 0) {
@@ -1496,9 +1496,9 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       current += char;
       if (quote !== '') {
         if (char === quote) quote = '';
-      } else if (char === '"' || char === "'") quote = char;
-      else if (char === '(' || char === '[') depth += 1;
-      else if (char === ')' || char === ']') depth -= 1;
+      } else if (char === '"' || char === "'") {quote = char;}
+      else if (char === '(' || char === '[') {depth += 1;}
+      else if (char === ')' || char === ']') {depth -= 1;}
     }
     if (current !== '') compounds.push(current);
     else if (between !== undefined && between !== ' ') throw new Error(`Invalid selector ${JSON.stringify(item)}`);
@@ -2187,7 +2187,9 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           // Allow optional whitespace before an i/s flag (`[name="Save" i]` or `[name="Save"i]`).
           const afterQuote = cursor;
           while (cursor < trimmed.length && /\s/.test(trimmed[cursor]!)) cursor += 1;
-          if (cursor < trimmed.length && (trimmed[cursor] === 'i' || trimmed[cursor] === 's' || trimmed[cursor] === 'I' || trimmed[cursor] === 'S')) {
+          const flag = trimmed[cursor];
+          const isCaseFlag = flag === 'i' || flag === 's' || flag === 'I' || flag === 'S';
+          if (cursor < trimmed.length && isCaseFlag) {
             cursor += 1;
           } else {
             cursor = afterQuote;
@@ -2337,7 +2339,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         case 'input': {
           const input = el as HTMLInputElement;
           const t = (input.type || 'text').toLowerCase();
-          if (input.list !== null && (t === 'text' || t === 'search' || t === 'tel' || t === 'url' || t === 'email')) return 'combobox';
+          const isListTextType = t === 'text' || t === 'search' || t === 'tel' || t === 'url' || t === 'email';
+          if (input.list !== null && isListTextType) return 'combobox';
           if (t === 'button' || t === 'submit' || t === 'reset' || t === 'image') return 'button';
           if (t === 'checkbox') return 'checkbox';
           if (t === 'radio') return 'radio';
@@ -2982,7 +2985,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           index = bodyStart + 1;
           let inClass = false;
           while (index < len && (raw[index] !== '/' || inClass)) {
-            if (raw[index] === '\\') index += 2;
+            if (raw[index] === '\\') {index += 2;}
             else {
               if (raw[index] === '[') inClass = true;
               else if (raw[index] === ']') inClass = false;

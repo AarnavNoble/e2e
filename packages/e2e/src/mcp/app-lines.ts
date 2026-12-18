@@ -34,10 +34,13 @@ export function appLines(
     const assigned = app.portRequest?.port;
 
     lines.push(`App: ${app.base.href}${assigned === undefined ? '' : ` (port ${assigned}, assigned for the declared port 0)`}.`);
-  } else if (openedApp || (ranTest && (app.appIdentity !== undefined || (session.app.hasOpen && !session.verbs.has('navigate'))))) {
-    const pinned = app.appIdentity ?? `the app engine ${target.engine.name} launches`;
+  } else {
+    const canLaunchApp = app.appIdentity !== undefined || (session.app.hasOpen && !session.verbs.has('navigate'));
+    if (openedApp || (ranTest && canLaunchApp)) {
+      const pinned = app.appIdentity ?? `the app engine ${target.engine.name} launches`;
 
-    lines.push(ranTest ? `App: ${pinned}.` : `App: ${pinned}${howOpened(opened)}`);
+      lines.push(ranTest ? `App: ${pinned}.` : `App: ${pinned}${howOpened(opened)}`);
+    }
   }
 
   if (services.length > 0) {

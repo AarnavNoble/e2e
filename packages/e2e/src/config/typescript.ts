@@ -429,14 +429,12 @@ function inlineSourceMap(base64: string): EncodedSourceMap | undefined {
   const sourceRoot = parsed['sourceRoot'] ?? undefined;
   const sourcesContent = parsed['sourcesContent'] ?? undefined;
   const ignoreList = parsed['ignoreList'] ?? parsed['x_google_ignoreList'] ?? undefined;
-  if (
-    typeof mappings !== 'string' ||
-    !isArrayOf(sources, isStringOrNull) ||
-    !isArrayOf(names, isString) ||
-    (sourceRoot !== undefined && typeof sourceRoot !== 'string') ||
-    (sourcesContent !== undefined && !isArrayOf(sourcesContent, isStringOrNull)) ||
-    (ignoreList !== undefined && !isArrayOf(ignoreList, isInteger))
-  ) {
+  const validCore = typeof mappings === 'string' && isArrayOf(sources, isStringOrNull) && isArrayOf(names, isString);
+  const validOptional =
+    (sourceRoot === undefined || typeof sourceRoot === 'string') &&
+    (sourcesContent === undefined || isArrayOf(sourcesContent, isStringOrNull)) &&
+    (ignoreList === undefined || isArrayOf(ignoreList, isInteger));
+  if (!validCore || !validOptional) {
     return undefined;
   }
   return { version: 3, mappings, sources, names, ...obj({ sourceRoot, sourcesContent, ignoreList }) };

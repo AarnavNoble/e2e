@@ -387,7 +387,10 @@ async function scrollUntilVisible(context: ScreenContext, scope: LocatorExpressi
       } catch (cause) {
         // If a confirmation read times out before the search deadline, the
         // read itself hung, so surface its timeout instead of notVisible.
-        if (sampled && (window.cutOff(cause) || (gaveUp !== undefined && deadline.expired() && isOperationTimeout(cause)))) throw notVisible(gaveUp?.cause ?? cause);
+        if (sampled) {
+          const timedOutAfterGiveUp = gaveUp !== undefined && deadline.expired() && isOperationTimeout(cause);
+          if (window.cutOff(cause) || timedOutAfterGiveUp) throw notVisible(gaveUp?.cause ?? cause);
+        }
         throw cause;
       }
       if (isNodeVisible(node)) {

@@ -160,12 +160,16 @@ function normalizeEncodedForPlaywright(root: unknown): unknown {
         const full = resolveBackingBuffer(node.ta.buf);
         const offset = node.ta.o === undefined ? 0 : node.ta.o;
         const length = node.ta.l === undefined ? full.byteLength - (typeof offset === 'number' ? offset : 0) : node.ta.l;
-        if (
-          typeof offset !== 'number' || typeof length !== 'number'
-          || !Number.isInteger(offset) || !Number.isInteger(length)
-          || offset < 0 || length < 0 || offset + length > full.byteLength
-          || offset % bpe !== 0 || length % bpe !== 0
-        ) {
+        const validIntegers =
+          typeof offset === 'number' && typeof length === 'number' && Number.isInteger(offset) && Number.isInteger(length);
+        const validBounds =
+          validIntegers &&
+          offset >= 0 &&
+          length >= 0 &&
+          offset + length <= full.byteLength &&
+          offset % bpe === 0 &&
+          length % bpe === 0;
+        if (!validBounds) {
           throw new ConfigurationError('SESSION_INVALID', 'malformed IndexedDB typed array bounds');
         }
         const b = full.subarray(offset, offset + length).toString('base64');
