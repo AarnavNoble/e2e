@@ -429,8 +429,11 @@ describe('provision on an attached session', () => {
     expect(idle.fake.methods()).toEqual([]);
 
     const android = attached([open('mine', { platform: 'android', id: 'emulator-5554', name: 'Pixel 9' })], { platform: 'android' });
-    expect((await android.prepare()).resources?.[0]?.binding).toEqual({ deviceId: 'emulator-5554', device: 'Pixel 9', session: 'mine', attached: true });
+    const resource = (await android.prepare()).resources![0]!;
+    expect(resource.binding).toEqual({ deviceId: 'emulator-5554', device: 'Pixel 9', session: 'mine', attached: true });
     expect(android.fake.methods()).toEqual(['sessions.list']);
+    await android.start({ resource });
+    expect((await android.open()).storage).toBeUndefined();
   });
 });
 
