@@ -254,6 +254,13 @@ export function isNoSession(cause: unknown): boolean {
   return normalizeAgentDeviceError(cause).code === 'SESSION_NOT_FOUND' || details(cause).reason === NO_SESSION_REASON;
 }
 
+/** Whether agent-device refused a command because no compatible daemon is running to attach to. */
+export function isDaemonUnavailable(error: unknown): boolean {
+  const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
+  const reason = details(cause).reason;
+  return reason === 'daemon-not-running' || reason === 'daemon-incompatible';
+}
+
 /**
  * The `UNSUPPORTED_CAPABILITY` of an Android device with no display density
  * under dp, told apart by its class from the others a screenshot can fail

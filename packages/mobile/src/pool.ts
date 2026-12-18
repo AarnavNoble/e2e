@@ -39,6 +39,9 @@ import { bootRequest, rollback, unclosedSessions, warmSession, WarmedSessions } 
 
 /** The environment variable `e2e run --device` sets: the one local device a run drives. */
 const DEVICE_VARIABLE = 'E2E_DEVICE';
+/** How the held-device errors point at attaching, for a device a session the user opened holds. */
+const ATTACH_HINT = 'run inside a holding session with `AGENT_DEVICE_SESSION=<name>`';
+
 /** A device as agent-device's inventory lists it, with the agent-device session that holds it, when one does. */
 interface ListedDevice {
   readonly id: string;
@@ -211,9 +214,11 @@ class BootedDevices implements LocalSource {
     const free = booted.filter((device) => !held.includes(device));
     const heldBy = held.map((device) => `${formatListedDevice(device)} by session "${device.claimedBy}"`).join(', ');
     if (free.length === 0 && held.length > 0) {
+      const ways = ['boot another one', 'close a holding session', 'name the device in the target\'s `device` option'];
+      if (held.some((device) => isUserSession(device.claimedBy!))) ways.push(ATTACH_HINT);
       throw new EngineError(
         'ENGINE_FAILURE',
-        `every booted ${this.platform} device is held by another agent-device session (${heldBy}); boot another one, close a holding session, or name the device in the target's \`device\` option`,
+        `every booted ${this.platform} device is held by another agent-device session (${heldBy}); ${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)!}`,
         { retryable: false },
       );
     }
@@ -272,6 +277,8 @@ class TakenDevice extends Error {
     readonly refusal: Error,
     /** Refused at the runner start or the open by a short-lived command: the slot may keep its device when none is free. */
     readonly passing: boolean,
+    /** The agent-device session that holds the device, when another session does. */
+    readonly holderSession?: string,
   ) {
     super(`device ${deviceId} is held by ${holder}`, { cause: refusal });
   }
@@ -398,16 +405,19 @@ export class DevicePool {
    * The session a context opened beside worker session `session` drives:
    * the worker's name with a `-ctx-<id>` suffix, owned by this process, so a
    * worker that dies while the run's process lives (`--watch`, `e2e mcp`)
-   * leaves a session the next run reclaims.
+   * leaves a session the next run reclaims. Beside a session e2e did not
+   * name (an attached one), it is `<prefix>-h<host>-p<pid>-ctx-<id>`: still
+   * this process's, never the user's.
    */
   contextSessionFor(session: string): string {
     const owned = ownedSession(session, this.prefix);
     const context = `-ctx-${randomUUID().slice(0, 8)}`;
-    return owned === undefined ? `${session}${context}` : `${this.prefix}-${OWNER}${owned.tail}${context}`;
+    return `${this.prefix}-${OWNER}${owned?.tail ?? ''}${context}`;
   }
 
   private get prefix(): string {
-    return this.options.session ?? 'e2e';
+    const trimmed = this.options.session?.trim();
+    return trimmed === undefined || trimmed === '' ? 'e2e' : trimmed;
   }
 
   /**
@@ -512,9 +522,10 @@ export class DevicePool {
           info.log(`no other device is free for slot ${slot}; the run goes on with ${bindings.length} worker(s)`);
         } else {
           if (cause.refusal instanceof ConfigurationError) throw cause.refusal;
+          const ways = cause.holderSession !== undefined && isUserSession(cause.holderSession) ? `boot another one, name a free device, or ${ATTACH_HINT}` : 'boot another one, or name a free device';
           throw new EngineError(
             'ENGINE_FAILURE',
-            `${cause.refusal.message.replace(/\.$/, '')}; no other ${this.options.platform} device in the pool is free for worker slot ${slot}: boot another one, or name a free device`,
+            `${cause.refusal.message.replace(/\.$/, '')}; no other ${this.options.platform} device in the pool is free for worker slot ${slot}: ${ways}`,
             { retryable: false, cause: cause.refusal },
           );
         }
@@ -648,7 +659,7 @@ export class DevicePool {
       const holder = movable ? deviceHolder(cause) : undefined;
       if (holder === undefined || binding.deviceId === undefined || !(cause instanceof Error)) throw cause;
       // A short-lived command's claim after the boot ends with that command, so the worker's start may try the device again.
-      throw new TakenDevice(binding.deviceId, `agent-device session "${holder}"`, cause, progress.booted && isShortLivedClaim(cause));
+      throw new TakenDevice(binding.deviceId, `agent-device session "${holder}"`, cause, progress.booted && isShortLivedClaim(cause), holder);
     }
   }
 }
@@ -685,16 +696,33 @@ function ownedSession(session: string, prefix: string): (SessionOwner & { readon
   return match === null ? undefined : { host: match[1]!, pid: Number(match[2]), tail: match[3]! };
 }
 
-/** `-h<host>-p<pid>-boot-<id>`: the session `identify` boots a device under to learn its id. */
-const BOOT_TAIL = /^-h([0-9a-f]{6})-p([1-9]\d*)-boot-[0-9a-f]{8}$/;
+/**
+ * `-h<host>-p<pid>-boot-<id>`: the session `identify` boots a device under to
+ * learn its id; `-ctx-<id>` in place of `-boot-<id>`: a context opened beside
+ * a session e2e did not name.
+ */
+const SCRATCH_TAIL = /^-h([0-9a-f]{6})-p([1-9]\d*)-(?:boot|ctx)-[0-9a-f]{8}$/;
 
 /** The owner of a session `sessionFor`, `contextSessionFor`, or `identify` named under `prefix`. */
 function sessionOwner(session: string, prefix: string): SessionOwner | undefined {
   const owned = ownedSession(session, prefix);
   if (owned !== undefined) return owned;
   if (!session.startsWith(`${prefix}-h`)) return undefined;
-  const boot = BOOT_TAIL.exec(session.slice(prefix.length));
-  return boot === null ? undefined : { host: boot[1]!, pid: Number(boot[2]) };
+  const scratch = SCRATCH_TAIL.exec(session.slice(prefix.length));
+  return scratch === null ? undefined : { host: scratch[1]!, pid: Number(scratch[2]) };
+}
+
+/** Any session named in the shape an e2e run uses, under any non-empty prefix. */
+const ANY_OWNED = /^.+-h[0-9a-f]{6}-p[1-9]\d*(?:-[A-Za-z0-9._]+-t[0-9a-f]{8}-\d+(?:-ctx-[0-9a-f]{8})?|-(?:boot|ctx)-[0-9a-f]{8})$/;
+
+/** Whether `session` is named the way an e2e run names its own sessions, under any prefix. */
+export function isOwnedShape(session: string): boolean {
+  return ANY_OWNED.test(session);
+}
+
+/** Whether a session holding a device is one a user opened, which a run could attach to: neither e2e's own nor a short-lived command's claim. */
+function isUserSession(session: string): boolean {
+  return !isOwnedShape(session) && !session.startsWith('transient:');
 }
 
 /** Whether a client without a connection of its own reaches this machine's daemon: agent-device takes a remote one from `AGENT_DEVICE_DAEMON_BASE_URL`. */
