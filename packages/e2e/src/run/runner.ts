@@ -6,6 +6,7 @@ import { discoverConfig, loadConfigModule, missingConfigError } from '../config/
 import { isCiMode, type CliOverrides, type ResolvedTarget } from '../config/project.ts';
 import { resolveConfig, type ResolvedRunConfig, type RunCliOverrides } from '../config/resolve-run.ts';
 import { collect, collectInMemory, collectSetups, type Collection } from '../collect/collect.ts';
+import type { FileSelection } from '../collect/selection.ts';
 import type { ModuleRegistration } from '../collect/registry.ts';
 import {
   consumesSession,
@@ -117,6 +118,8 @@ export interface RunOptions {
   cwd?: string | undefined;
   configPath?: string | undefined;
   files?: readonly string[] | undefined;
+  /** Exact project-relative test files, or a path to that JSON document. Intersects with `files`. */
+  selection?: FileSelection | undefined;
   tags?: readonly string[] | undefined;
   tagMode?: TagMode | undefined;
   /** Tests carrying any of these tags are left out, whatever else selects them (`--exclude-tag`). */
@@ -339,6 +342,7 @@ export interface ListOptions
     RunOptions,
     | 'cwd'
     | 'files'
+    | 'selection'
     | 'tags'
     | 'tagMode'
     | 'excludeTags'
@@ -442,7 +446,7 @@ export async function listSelection(options: ListOptions, notice: (message: stri
     return loaded;
   };
   const config = await (processOutput === undefined ? loadConfig() : processOutput.withholdDuring(loadConfig));
-  const collection = await collect(config, runOptions.files);
+  const collection = await collect(config, runOptions.files, undefined, runOptions.selection);
   const inputs = await selectionInputs(runOptions, config);
   const first = select(collection, config, inputs.filters, runOptions.passWithNoTests !== undefined ? { passWithNoTests: runOptions.passWithNoTests } : {});
   // With `sinceLastRun`, `list` reads the last run's record and writes none: only a run settles a test.
@@ -1015,7 +1019,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         debug.time('collect', async () => {
           const collection =
             options.tests === undefined
-              ? await collect(config, options.files, graph)
+              ? await collect(config, options.files, graph, options.selection)
               : collectInMemory(
                   config.projectRoot,
                   options.tests.file,
@@ -1047,7 +1051,12 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     let selection = planned.selection;
     if (!interrupted.aborted) {
       for (const skipped of collection.uncollected) {
-        const why = options.tests === undefined ? 'which no positional selected' : 'collected only for its setup tests';
+        const why =
+          options.tests !== undefined
+            ? 'collected only for its setup tests'
+            : collection.includedFiles?.has(skipped.file) === false
+              ? 'which selection.include left out'
+              : 'which no positional selected';
         notice('collect', `skipped ${skipped.file}, ${why} and which failed to collect: ${skipped.reason}`);
       }
     }
@@ -1512,6 +1521,7 @@ type SelectionRunOptions = Pick<
   | 'configPath'
   | 'rawConfig'
   | 'files'
+  | 'selection'
   | 'tags'
   | 'tagMode'
   | 'excludeTags'
@@ -1538,12 +1548,12 @@ type SelectionRunOptions = Pick<
  */
 export function toSelectionRunOptions(options: ListOptions): SelectionRunOptions & Pick<RunOptions, 'cwd' | 'env'> {
   const {
-    config, targets, cwd, files, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun,
+    config, targets, cwd, files, selection, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun,
     passWithNoTests, output, env, ...unlisted
   } = options;
   unlisted satisfies Record<string, never>;
   return {
-    cwd, files, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun, passWithNoTests, output, env,
+    cwd, files, selection, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun, passWithNoTests, output, env,
     ...(typeof config === 'string' ? { configPath: config } : {}),
     ...(config !== undefined && typeof config !== 'string' ? { rawConfig: config } : {}),
     ...(targets !== undefined ? { targetIds: targets } : {}),

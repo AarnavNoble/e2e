@@ -768,6 +768,7 @@ Test files, directories, or globs relative to the project root:
 | --- | --- |
 | `--config <path>` | Explicit config path. Default: the nearest `e2e.config.ts`, `.mts`, `.js`, or `.mjs` (see [Loading](/reference/config#loading)). A missing file is `CONFIG_NOT_FOUND`. |
 | `--target <ids>` | Targets by name, comma-separated or repeated. Default: every configured target. Only selected targets' app commands start. An unknown ID is `UNKNOWN_TARGET`. |
+| `--selection <file>` | Narrows the run to a [UTF-8 JSON selection](/filters#use-a-selection-from-ci) described by `schema/selection-v1.schema.json` in the package. The document path and its `include` entries resolve from the project root. Each entry must match a discovered `file` exactly, including case and forward slashes. A missing or invalid document, extra key, or unknown file is `INVALID_CONFIG`. An empty array selects no tests. File arguments and other filters narrow the selection further. Required setup tests still run. |
 | `--tag <tags>` | Only tests with the tags, comma-separated or repeated: any of them, or every one with `--tag-mode all`. |
 | `--tag-mode <mode>` | How several tags combine: `any` or `all`. Default: `any`. |
 | `--exclude-tag <tags>` | Leaves out tests with any of the tags, comma-separated or repeated, whatever `--tag` or a positional selected. A serial group still runs whole when any member is selected; tag the serial `describe` to exclude the flow. |
@@ -918,9 +919,10 @@ with no reporters. A numeric flag (`--retries`, `--workers`,
 (`--retries "$RETRIES"` with the variable unset), `0x1`, or `1e3` is the same
 usage error, never read as some other number.
 
-Filters only narrow, and each applies after the one before: positionals, then
-`.only`, `--tag`, `--exclude-tag`, `--grep`, `--grep-invert`, `--last-failed`,
-then the platform and capability rules, then `--shard`. When they leave
+File arguments and `--selection` narrow the files and lines before e2e checks
+`.only`. CI rejects focused tests only within that set. Next, e2e applies
+`--tag`, `--exclude-tag`, `--grep`, `--grep-invert`, `--last-failed`,
+the platform and capability rules, then `--shard`. When they leave
 nothing to run, `NO_TESTS` counts the tests each filter removed and names the
 tags and patterns. It marks each tag no test declares and names the nearest
 declared one. With `--changed-since`, the configured [test filters](/filters)
@@ -1092,7 +1094,7 @@ On a terminal, keys drive it as in vitest:
 | --- | --- |
 | `a`, `enter` | every test the command line selected, with the `p` and `t` filters cleared |
 | `r` | the selection again, under the `p` and `t` filters |
-| `f` | the tests the last run did not pass, read from its report as `--last-failed` does, wherever they are; the positionals and the `p` filter do not narrow it |
+| `f` | retries failures from the last report as `--last-failed` does. It ignores file arguments and the `p` filter. If the current `--selection` excludes every failure, the retry runs no tests |
 | `u` | the current selection with `--update-snapshots` |
 | `p` | prompts for a positional (a file, a bare name, a glob) the next runs select with; empty clears it |
 | `t` | prompts for a title pattern, read as `--grep` reads one (`/refund/i` adds flags); empty clears it |
@@ -1417,7 +1419,7 @@ bunx e2e list --since-last-run
 | Option | Description |
 | --- | --- |
 | `[files...]` | As for [`run`](#positional-arguments). |
-| `--config`, `--target`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--since-last-run`, `--last-failed`, `--shard`, `--pass-with-no-tests` | As for [`run`](#flags). `--last-failed` reads `report.json` under the config's [`output`](/reference/config#output). With `--changed-since`, [test filters](/filters) run as for `run`, and their lines go to stderr. [`--since-last-run`](#since-last-run) calls no configured filter. |
+| `--config`, `--target`, `--selection`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--since-last-run`, `--last-failed`, `--shard`, `--pass-with-no-tests` | As for [`run`](#flags). `--last-failed` reads `report.json` under the config's [`output`](/reference/config#output). With `--changed-since`, [test filters](/filters) run as for `run`, and their lines go to stderr. [`--since-last-run`](#since-last-run) calls no configured filter. |
 | `--reporter <id>` | `list` or `json`. Default: `list`. |
 
 | Reporter | Writes |

@@ -65,6 +65,7 @@ process.exitCode = result.exitCode;
 | `cwd` | `'apps/web'` | `string` | the current working directory |
 | `config` | `'e2e.ci.config.ts'` | `string \| E2EConfig` | discovered `e2e.config.ts` |
 | `files` | `['tests/signup.e2e.ts:12']` | `readonly string[]` | the configured suite |
+| `selection` | `{ include: ['tests/signup.e2e.ts'] }` | `{ include: readonly string[] } \| string` | - |
 | `targets`, `tags`, `grep`, and the other [`list` options](#list) | `{ grep: [/checkout/] }` | as in `list` | - |
 | `interruptSignal` | `controller.signal` | `AbortSignal` | - |
 | `onEvent` | `(event) => {}` | `RunEventSink` | - |
@@ -227,6 +228,7 @@ process sees an edit.
 | `targets` | `['web']` | `readonly string[]` | - |
 | `cwd` | `'apps/web'` | `string` | the current working directory |
 | `files` | `['tests/', 'signup.e2e.ts:12']` | `readonly string[]` | the configured suite |
+| `selection` | `'selection.json'` | `{ include: readonly string[] } \| string` | - |
 | `tags`, `tagMode`, `excludeTags` | `{ tags: ['smoke'], tagMode: 'all' }` | `readonly string[]`, `'any' \| 'all'` | - |
 | `grep`, `grepInvert` | `[/checkout/]` | `readonly RegExp[]` | - |
 | `lastFailed` | `true` | `boolean` | - |
@@ -242,6 +244,10 @@ process sees an edit.
   `--shard index/total` flags.
 - `files` is the positional file selection: paths, globs, bare names, and
   `file:line`.
+- `selection` takes a [JSON selection](/filters#use-a-selection-from-ci)
+  or its path relative to the project root. Both `list({ selection })` and
+  `run({ selection })` intersect the exact `include` paths with `files`.
+  An unknown file is `INVALID_CONFIG` even with `passWithNoTests`.
 - `grep` and `grepInvert`: a test's describe titles and title, joined by
   spaces, must match one `grep` pattern and no `grepInvert` pattern.
 - `lastFailed` keeps only tests the previous run did not pass, read from

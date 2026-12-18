@@ -3244,6 +3244,10 @@ void run({
   onEvent: (event) => { event satisfies RunEvent; },
 } satisfies RunOptions);
 void run({ config: 'e2e.config.ts' });
+const selection = { include: ['tests/a.e2e.ts'] } as const;
+void run({ selection } satisfies RunOptions);
+// @ts-expect-error selection names files in an array
+void run({ selection: { include: 'tests/a.e2e.ts' } });
 void run({ sinceLastRun: true } satisfies RunOptions);
 // @ts-expect-error sinceLastRun is a boolean
 void run({ sinceLastRun: 'origin/main' });
@@ -3317,6 +3321,8 @@ void list({
   output: 'out', env: {}, targets: ['web'], changedSince: 'origin/main',
 } satisfies ListOptions);
 void list({ config: { targets } });
+void list({ selection } satisfies ListOptions);
+void list({ selection: 'selection.json' } satisfies ListOptions);
 void list({ sinceLastRun: true } satisfies ListOptions);
 void isE2EError(new ConfigurationError('NO_TESTS', 'none'));
 // @ts-expect-error grep is an array of RegExp, not strings

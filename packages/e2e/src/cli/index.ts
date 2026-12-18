@@ -203,6 +203,7 @@ const TAG_MODES = ['any', 'all'] as const satisfies readonly TagMode[];
 /** The selection flags `run` and `list` share, after `--config` and `--target`. */
 function selectionOptions(command: Command): Command {
   return command
+    .option('--selection <file>', 'only test files named in a JSON document {"include":["tests/login.e2e.ts"]}, with paths relative to the project root')
     .option(
       '--tag <tags>',
       'only tests carrying these tags, comma-separated or repeated: any of them, or every one with --tag-mode all',
@@ -221,6 +222,7 @@ function selectionOptions(command: Command): Command {
 
 /** The values the shared selection flags parse to. */
 interface SelectionFlagValues {
+  selection?: string;
   tag?: string[];
   tagMode: TagMode;
   excludeTag?: string[];
@@ -236,8 +238,9 @@ interface SelectionFlagValues {
 /** The shared selection flags as the runner's options. */
 function selectionRunOptions(
   options: SelectionFlagValues,
-): Pick<RunOptions, 'tags' | 'tagMode' | 'excludeTags' | 'grep' | 'grepInvert' | 'changedSince' | 'sinceLastRun' | 'lastFailed' | 'shard' | 'passWithNoTests'> {
+): Pick<RunOptions, 'selection' | 'tags' | 'tagMode' | 'excludeTags' | 'grep' | 'grepInvert' | 'changedSince' | 'sinceLastRun' | 'lastFailed' | 'shard' | 'passWithNoTests'> {
   return {
+    selection: options.selection,
     tags: options.tag,
     tagMode: options.tagMode,
     excludeTags: options.excludeTag,
@@ -713,6 +716,7 @@ async function createProgram(version: string, telemetry: Telemetry, updateCheck:
           'e2e run --tag smoke --exclude-tag slow',
           "e2e run --grep checkout --grep-invert '/refund/i'",
           'e2e run --last-failed',
+          'e2e run --selection selection.json',
           'e2e run --changed-since origin/main',
           'e2e run --since-last-run',
           'e2e run --shard 2/3',
@@ -1020,6 +1024,7 @@ async function createProgram(version: string, telemetry: Telemetry, updateCheck:
           'e2e list --grep checkout',
           'e2e list --shard 2/3',
           'e2e list --reporter json',
+          'e2e list --selection selection.json --reporter json',
           'e2e list --changed-since origin/main',
           'e2e list --since-last-run',
         ]),

@@ -426,8 +426,9 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-Other tests are reported as `filtered`. A CI run with a focused test fails
-with `ONLY_IN_CI`. To focus every test in a group, use
+Other tests are reported as `filtered`. File arguments and `--selection`
+limit which tests can take focus. In CI, a focused test within that set
+fails the run with `ONLY_IN_CI`. To focus every test in a group, use
 [`describe.only`](#describe-only).
 
 #### `test.setup`
@@ -619,7 +620,7 @@ describe('checkout', { only: true }, () => {}); // the same, by option
   group, as in Playwright: of its tests, only the inner focused ones run.
 - A skipped test in a focused group stays focused and is reported with its
   own skip cause, `explicit`, `fixme`, or `todo`.
-- A CI run with a focused group fails with `ONLY_IN_CI`.
+- CI checks focused groups in the same scope as [`test.only`](#test-only).
 - A serial group can be focused whole.
 
 | Throws | When |

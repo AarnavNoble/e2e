@@ -41,7 +41,15 @@ function fakeWatch(listeners: Map<string, (event: string, filename: string | nul
 }
 
 describe('planRun', () => {
-  const base: RunOptions = { files: ['tests/signup.e2e.ts:12'], lastFailed: true, changedSince: 'origin/main', sinceLastRun: true, grep: [/checkout/], tags: ['smoke'] };
+  const base: RunOptions = {
+    files: ['tests/signup.e2e.ts:12'],
+    selection: 'selection.json',
+    lastFailed: true,
+    changedSince: 'origin/main',
+    sinceLastRun: true,
+    grep: [/checkout/],
+    tags: ['smoke'],
+  };
   const rerun = { ...base, freshGraph: true, lastFailed: false, changedSince: undefined, sinceLastRun: undefined, passWithNoTests: true };
 
   it('keeps the command line for the first run, --last-failed and --changed-since included, with the project files read afresh', () => {
@@ -60,7 +68,7 @@ describe('planRun', () => {
     expect(planRun(base, filters, { kind: 'config' })).toEqual({ ...rerun, files: ['login'], grep: [/signs in/] });
   });
 
-  it('a runs everything the command line selected; u updates the current pattern; f reruns the last report', () => {
+  it('a runs the full selection, u updates the current pattern and f drops file arguments but keeps the JSON selection', () => {
     const filters = { file: 'login', title: /signs in/ };
     expect(planRun(base, filters, { kind: 'key', key: 'a' })).toEqual(rerun);
     expect(planRun(base, filters, { kind: 'key', key: 'u' })).toEqual({ ...rerun, updateSnapshots: true, files: ['login'], grep: [/signs in/] });
