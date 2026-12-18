@@ -105,6 +105,7 @@ export function matchesThrown(thrown: unknown, expected: ThrowExpectation | unde
   // A global or sticky RegExp keeps `lastIndex`, which `testPattern` resets: the same error matches the same way every time.
   if (types.isRegExp(expected)) return testPattern(expected.source, expected.flags, messageOf(thrown));
   if (typeof expected === 'function') return isInstance('toThrow', thrown, expected);
-  if (vitestExpect().isAsymmetric(expected)) return expected.asymmetricMatch(thrown);
+  const { isAsymmetric, iterableEquality } = vitestExpect();
+  if (isAsymmetric(expected)) return expected.asymmetricMatch(thrown, [iterableEquality]);
   return hasMessage(expected) && sameError(expected, hasMessage(thrown) ? thrown : { message: messageOf(thrown) });
 }
