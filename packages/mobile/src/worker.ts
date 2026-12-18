@@ -39,6 +39,7 @@ interface FreeDeviceStart {
   readonly session: string;
   readonly runId: string;
   readonly targetName: string;
+  readonly receiptDir?: string | undefined;
   /** Whether this is the worker's own device, which follows `E2E_DEVICE`; see `DevicePool.acquire`. */
   readonly primary: boolean;
   readonly device?: string | undefined;
@@ -69,7 +70,8 @@ async function startOnFreeDevice(
     if (binding === undefined) return undefined;
     const surface = new AgentDeviceSurface(runtime.options, runtime.createClient, runtime.pool, runtime.settings);
     try {
-      await surface.start({ app: start.app, projectRoot: start.projectRoot, resource: { binding, session: start.session, runId: start.runId, targetName: start.targetName }, signal });
+      const { session, runId, targetName, receiptDir } = start;
+      await surface.start({ app: start.app, projectRoot: start.projectRoot, resource: { binding, session, runId, targetName, receiptDir }, signal });
       return surface;
     } catch (cause) {
       await surface.dispose({ signal: AbortSignal.timeout(CLEANUP_MS), timeoutMs: CLEANUP_MS }).catch(() => undefined);
@@ -206,7 +208,7 @@ export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
       await this.primary.open(options);
       // A dispose that ran while this opened ends the worker's device: nothing to hand out.
       if (this.disposed) {
-        await this.primary.close(AbortSignal.timeout(CLEANUP_MS)).catch(() => undefined);
+        await this.primary.close({ signal: AbortSignal.timeout(CLEANUP_MS), timeoutMs: CLEANUP_MS }).catch(() => undefined);
         throw disposedWorker();
       }
     } catch (cause) {
@@ -215,10 +217,10 @@ export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
     }
     this.runtime.open.add(this.primary);
     return sessionHandle(
-      revocableHandle(this.primary, async ({ signal }) => {
+      revocableHandle(this.primary, async (closeOptions) => {
         this.runtime.open.delete(this.primary);
         try {
-          await this.primary.close(signal);
+          await this.primary.close(closeOptions);
         } finally {
           this.primaryTaken = false;
         }
@@ -239,6 +241,7 @@ export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
       session: this.runtime.pool.contextSessionFor(this.own.session),
       runId: this.own.runId,
       targetName: this.own.targetName,
+      receiptDir: this.own.receiptDir,
       primary: false,
       getReservedResources: this.getReservedResources,
       device,
@@ -279,13 +282,13 @@ export class MobileWorkerScope implements EngineRuntime<MobileExtension> {
     }
     this.runtime.open.add(surface);
     return sessionHandle(
-      revocableHandle(surface, async ({ signal }) => {
+      revocableHandle(surface, async (closeOptions) => {
         this.runtime.open.delete(surface);
         this.extra.delete(surface);
         try {
-          await surface.close(signal);
+          await surface.close(closeOptions);
         } finally {
-          await surface.dispose({ signal });
+          await surface.dispose(closeOptions);
         }
       }, 'mobile handle'),
     );

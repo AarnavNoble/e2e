@@ -138,6 +138,7 @@ describe('resolving the session', () => {
       session: 'cwd:abc:default',
       runId: 'run-1',
       targetName: 'ios',
+      receiptDir: expect.any(String),
     });
     await disposeHarnesses();
 
@@ -403,7 +404,7 @@ describe('provision on an attached session', () => {
     const lines: string[] = [];
     const prepared = await h.prepare({ demand: 3, onEvent: (event) => lines.push(event.message) });
     expect(prepared).toEqual({
-      resources: [{ binding: { deviceId: UDID, device: 'iPhone 17', session: 'mine', attached: true }, session: 'mine', runId: 'run-1', targetName: 'ios' }],
+      resources: [{ binding: { deviceId: UDID, device: 'iPhone 17', session: 'mine', attached: true }, session: 'mine', runId: 'run-1', targetName: 'ios', receiptDir: expect.any(String) }],
       reservedResources: [UDID],
       limit: 1,
       dispose: expect.any(Function),
