@@ -72,6 +72,17 @@ export default {
 } satisfies E2EConfig;
 ```
 
+To repeat onboarding without reinstalling the APK, clear the installed app's
+data before the first launch. `context.storage.clear()` leaves the app
+closed, so the first launch can use the test's Intent extras. The test's
+Intent extras replace the target's `launchArguments`, so include any extras
+you still need.
+
+```ts
+await context.storage.clear();
+await app.open({ launchArguments: { e2e: true, deviceId: 'test-device' } });
+```
+
 ## Rewrite one test
 
 Start with an end-to-end flow that relies on `IdlingResource` or fragile

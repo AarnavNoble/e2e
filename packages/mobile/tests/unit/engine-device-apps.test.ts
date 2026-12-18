@@ -555,6 +555,22 @@ describe('context apps and settings', () => {
     }
   });
 
+  it('leaves the first Android launch after a storage clear to the test, with its own extras', async () => {
+    const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE, launchArguments: { deviceId: 'default' } });
+    await h.start();
+    const handle = await h.open();
+    const before = h.fake.calls.length;
+    await handle.reset!(operation());
+    expect(h.fake.calls.slice(before)).toMatchObject([
+      { method: 'settings.update', args: { platform: 'android', app: ANDROID_APP_PACKAGE, setting: 'clear-app-state', state: 'clear' } },
+    ]);
+    await handle.openApp!({ launchArguments: { e2e: true, deviceId: 'test-device' } }, operation());
+    const launches = h.fake.calls.filter((call) => call.method === 'apps.open');
+    expect(launches).toMatchObject([
+      { args: { platform: 'android', app: ANDROID_APP_PACKAGE, relaunch: true, launchArgs: ['--ez', 'e2e', 'true', '--es', 'deviceId', 'test-device'] } },
+    ]);
+  });
+
   it('passes configured Android launch arguments as extras and refuses iOS launch arguments in Android openApp', async () => {
     const h = harness({ platform: 'android', bundleId: ANDROID_APP_PACKAGE, launchArguments: { e2e: true } });
     await openHandle(h);
