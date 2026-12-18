@@ -308,6 +308,14 @@ interface ScreenshotCapture {
   readonly normalizeStatusBar?: boolean;
 }
 
+/** A changed field needs fresh authorization before the engine sends text. */
+function sameInputPolicy(before: SemanticNode, after: SemanticNode): boolean {
+  return before.inputPurpose === after.inputPurpose &&
+    before.states?.disabled === after.states?.disabled &&
+    before.states?.secure === after.states?.secure &&
+    before.states?.hidden === after.states?.hidden;
+}
+
 /** Whether two viewports are one screen, in the same orientation or rotated; rects from the tree carry fractions. */
 function sameScreen(a: ViewportSize, b: ViewportSize): boolean {
   const near = (x: number, y: number): boolean => Math.abs(x - y) < 1;
@@ -2183,16 +2191,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const raw = await this.snapshotOrEmpty(operation, false, budget);
     const projected = this.project(raw);
     const found = this.refind(entry, projected.index);
-    if (input) {
-      const inputChanged =
-        found === undefined ||
-        entry.node.inputPurpose !== found.node.inputPurpose ||
-        entry.node.states?.disabled !== found.node.states?.disabled ||
-        entry.node.states?.secure !== found.node.states?.secure ||
-        entry.node.states?.hidden !== found.node.states?.hidden;
-      if (isTruncated(raw) || inputChanged) {
-        throw new EngineError('NODE_STALE', `input node ${entry.id} changed before mutation; observe and authorize it again`, { retryable: true });
-      }
+    if (input && (isTruncated(raw) || found === undefined || !sameInputPolicy(entry.node, found.node))) {
+      throw new EngineError('NODE_STALE', `input node ${entry.id} changed before mutation; observe and authorize it again`, { retryable: true });
     }
     if (found === undefined) {
       throw new EngineError('NODE_STALE', `node ${entry.id} changed during transition; re-resolve`, { retryable: true });
@@ -2380,7 +2380,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
             hiddenAbove: container.hiddenAbove || region.y > container.y + 1,
             hiddenBelow: container.hiddenBelow || region.y + region.height < container.y + container.height - 1,
           };
-          const drags = centringDrags(rect, visible, this.options.platform === 'ios' ? 'points' : this.inDp() ? 'dp' : 'px');
+          const androidUnit = this.inDp() ? 'dp' : 'px';
+          const drags = centringDrags(rect, visible, this.options.platform === 'ios' ? 'points' : androidUnit);
           if (drags.length === 0) return undefined;
           // Settle even in deterministic tests because a follow-up positioned
           // tap reads the node's box once and taps a bare coordinate, skipping

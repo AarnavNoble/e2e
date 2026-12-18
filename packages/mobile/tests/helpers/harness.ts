@@ -55,10 +55,11 @@ export function testCall(signal = new AbortController().signal, timeoutMs = 30_0
 
 /** The options a `dispose` takes, under a signal nothing aborts. */
 export function cleanup(reuse?: boolean | AbortSignal): { readonly signal: AbortSignal; readonly reuseSignal?: AbortSignal } {
-  if (reuse === undefined) return { signal: new AbortController().signal };
+  const signal = new AbortController().signal;
+  if (reuse === undefined) return { signal };
+  if (typeof reuse !== 'boolean') return { signal, reuseSignal: reuse };
   // `true` is a live permission, `false` one already revoked.
-  const reuseSignal = typeof reuse === 'boolean' ? (reuse ? new AbortController().signal : AbortSignal.abort()) : reuse;
-  return { signal: new AbortController().signal, reuseSignal };
+  return { signal, reuseSignal: reuse ? new AbortController().signal : AbortSignal.abort() };
 }
 
 export interface StartOptions {
