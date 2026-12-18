@@ -35,6 +35,7 @@
     "react-native-webview": "13.16.1"
   },
   "devDependencies": {
+    "@ai-sdk/openai-compatible": "3.0.108",
     "@e2e-dev/github": "workspace:*",
     "@e2e-dev/html-reporter": "workspace:*",
     "@e2e-dev/mobile": "workspace:*",
