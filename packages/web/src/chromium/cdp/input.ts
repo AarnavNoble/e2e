@@ -546,9 +546,10 @@ export class Mouse {
  * carries the modifiers the keyboard holds when it goes out, as the mouse's
  * do. A finger that is down is lifted with `end`, or `cancel` when the
  * gesture fails, so the app never reads the failed gesture as a tap. Each
- * touch names itself with the `id` it starts with: a lift or cancel for a
- * touch that is no longer the active one sends nothing, so a late failed
- * lift never cancels the touch of a later gesture.
+ * touch names itself with the `id` it starts with: a move, lift, or cancel
+ * for a touch that is no longer the active one sends nothing, so a late
+ * failed lift never cancels the touch of a later gesture, and a late move
+ * never moves it.
  */
 export class Touchscreen {
   /** The touch whose finger is down. */
@@ -568,6 +569,12 @@ export class Touchscreen {
     await this.send('touchStart', [{ x, y }]);
   }
 
+  /** Moves the finger of the touch `id` to a point. */
+  async move(x: number, y: number, id: symbol): Promise<void> {
+    if (this.active !== id) return;
+    await this.send('touchMove', [{ x, y }]);
+  }
+
   /** Lifts the finger of the touch `id`. */
   async end(id: symbol): Promise<void> {
     if (this.active !== id) return;
@@ -582,7 +589,7 @@ export class Touchscreen {
     await this.send('touchCancel', []);
   }
 
-  private async send(type: 'touchStart' | 'touchEnd' | 'touchCancel', touchPoints: Protocol.Input.TouchPoint[]): Promise<void> {
+  private async send(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', touchPoints: Protocol.Input.TouchPoint[]): Promise<void> {
     await this.session.send('Input.dispatchTouchEvent', { type, touchPoints, modifiers: this.keyboard.mask() });
   }
 }

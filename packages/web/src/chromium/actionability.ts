@@ -50,14 +50,14 @@ export function op<K extends keyof NodeOps>(
 }
 
 /** What a page read answers once the wait it ran for ended. */
-const ENDED = Symbol('ended');
+export const ENDED = Symbol('ended');
 
 /**
  * A page read raced against the wait's deadline: one that would end past it
  * (a stability check that waits for frames a background tab never renders)
  * leaves the wait to report what it waited for.
  */
-async function beforeDeadline<T>(target: NodeTarget, read: Promise<T>): Promise<T | typeof ENDED> {
+export async function beforeDeadline<T>(target: NodeTarget, read: Promise<T>): Promise<T | typeof ENDED> {
   read.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -91,7 +91,7 @@ export async function waitReady<K extends ReadinessCheck>(target: NodeTarget, ch
 }
 
 /** Where a pointer action scrolls a covered element on each retry, in turn. */
-const RETRY_ALIGNS: readonly ScrollAlign[] = ['end', 'center', 'start'];
+export const RETRY_ALIGNS: readonly ScrollAlign[] = ['end', 'center', 'start'];
 
 /** Rounds a point to whole CSS pixels: Chromium truncates fractional pointer coordinates. */
 export function whole(point: ViewportPoint): ViewportPoint {
@@ -112,7 +112,7 @@ interface PlacedPoint {
  * there reaches through every iframe on the way. Stale when a frame on the
  * way went away.
  */
-async function toPage(page: CdpPage, frameId: string, point: ViewportPoint, scrollAlign?: ScrollAlign): Promise<PlacedPoint> {
+export async function toPage(page: CdpPage, frameId: string, point: ViewportPoint, scrollAlign?: ScrollAlign): Promise<PlacedPoint> {
   if (frameId === page.mainFrame) return { point, hit: true, boxes: [], animated: false, ancestorFrameIds: [] };
   const offset = await page.frameOffset(frameId, point, scrollAlign);
   if (offset === undefined) throw stale('the frame the element is in went away');
@@ -150,9 +150,11 @@ export async function waitFrames(page: CdpPage, frameIds: readonly string[]): Pr
  * for it), through every frame around it. After each read where something
  * covered it, it is scrolled to the end, the centre, then the start of the
  * view in turn, as Playwright retries, to clear sticky chrome at an edge.
- * A swipe uses the current box without waiting for stability.
+ * A swipe uses the current box without waiting for stability. With
+ * `scroll` false nothing is scrolled, a covered element included: a finger
+ * that holds a drag's source cannot scroll to its target.
  */
-export async function actionableTarget(target: NodeTarget, enabled: boolean | 'swipe'): Promise<ActionableTarget> {
+export async function actionableTarget(target: NodeTarget, enabled: boolean | 'swipe', { scroll = true }: { readonly scroll?: boolean } = {}): Promise<ActionableTarget> {
   let reason = 'it never became actionable';
   let found: ActionableTarget | undefined;
   let covered = false;
@@ -160,10 +162,10 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | 's
   let frameRetries = 0;
   let frameScrolled = false;
   const probe = async (): Promise<ActionableTarget | string> => {
-    const align = covered ? RETRY_ALIGNS[retries++ % RETRY_ALIGNS.length] : undefined;
+    const align = covered && scroll ? RETRY_ALIGNS[retries++ % RETRY_ALIGNS.length] : undefined;
     covered = false;
     const alignment = align === undefined ? [] as const : [align] as const;
-    const check = enabled === 'swipe' ? op(target, 'swipeBox', ...alignment) : op(target, 'probeActionable', enabled, ...alignment);
+    const check = enabled === 'swipe' ? op(target, 'swipeBox', ...alignment) : op(target, 'probeActionable', enabled, scroll, ...alignment);
     const checked = await beforeDeadline(target, check);
     if (checked === ENDED || target.call.signal.aborted) return reason;
     if (!checked.ok) {
@@ -175,6 +177,7 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | 's
       return { point: whole(checked.point), local: checked.point, ownBox: checked.ownBox };
     }
     const scrollUncoveredFrame = async (): Promise<string> => {
+      if (!scroll) return 'the frame it is in is hidden, or something covers the frame there';
       const frameAlign: ScrollAlign = frameRetries === 0 ? 'center' : RETRY_ALIGNS[(frameRetries - 1) % RETRY_ALIGNS.length]!;
       frameRetries += 1;
       await beforeDeadline(target, toPage(target.page, target.frameId, checked.point, frameAlign));

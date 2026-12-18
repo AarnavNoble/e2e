@@ -134,10 +134,11 @@ export interface WebOptions {
   /**
    * Emulates a touchscreen in every attempt's context. Defaults to `false`.
    *
-   * Taps (`tap()`, `doubleTap()`, `screen.tapAt()`, and
-   * `screen.doubleTapAt()`) dispatch touch input. `click()`, `dblclick()`,
-   * `hover()`, `secondaryTap()`, the other gestures, and `screen.mouse` stay
-   * mouse input.
+   * Touch operations (`tap()`, `doubleTap()`, `check()`, `uncheck()`,
+   * `longPress()`, `dragTo()`, `swipe()`, `screen.tapAt()`,
+   * `screen.doubleTapAt()`, `screen.swipe()`, and file-chooser taps)
+   * dispatch touch input. `click()`, `dblclick()`,
+   * `hover()`, `secondaryTap()`, and `screen.mouse` stay mouse input.
    *
    * Chromium only: on Firefox or WebKit the config fails to load with
    * `UNSUPPORTED_CAPABILITY`. `touchscreen: true` throws `INVALID_CONFIG` on a
