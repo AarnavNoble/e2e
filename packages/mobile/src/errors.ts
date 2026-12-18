@@ -340,6 +340,20 @@ export function isSnapshotPresentationFailure(error: unknown): boolean {
 }
 
 /**
+ * The Android helper can fail before it captures a hierarchy at startup.
+ * Only launch readiness may retry this. Treating it as an empty screen in
+ * a locator could let an assertion about a missing element pass.
+ */
+export function isIncompleteAndroidCapture(error: Error): boolean {
+  const cause = error.cause;
+  if (!isAgentDeviceError(cause) || cause.code !== 'COMMAND_FAILED') return false;
+  // Instrumentation reports the exception directly. Persistent sessions nest it under helper.
+  const { errorType, helper } = cause.details ?? {};
+  const type = errorType ?? (typeof helper === 'object' && helper !== null && 'errorType' in helper ? helper.errorType : undefined);
+  return type === 'com.callstack.agentdevice.snapshothelper.AccessibilityCaptureStabilizer$IncompleteCaptureException';
+}
+
+/**
  * True for a translated snapshot agent-device took on Android but found too
  * little foreground content in to read. The screen is still arriving, so a
  * caller that polls may read it as nothing there yet.

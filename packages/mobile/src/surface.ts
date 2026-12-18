@@ -50,7 +50,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { obj } from './objects.ts';
 import type { MobileAppDeclaration } from './app.ts';
-import { appNotInstalled, densityUnknown, isAppNotRunning, isDensityUnknown, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
+import { appNotInstalled, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
@@ -413,7 +413,9 @@ const LAUNCH_READ_RETRY_CAP_MS = 10_000;
 
 /** Whether a launch readiness snapshot error is a transient startup state that may clear once the app finishes rendering. */
 function isTransientLaunchRead(error: unknown): error is Error {
-  return error instanceof Error && (isAppNotRunning(error) || isUnreadableCapture(error) || isSnapshotPresentationFailure(error));
+  return error instanceof Error && (
+    isAppNotRunning(error) || isUnreadableCapture(error) || isIncompleteAndroidCapture(error) || isSnapshotPresentationFailure(error)
+  );
 }
 
 /**

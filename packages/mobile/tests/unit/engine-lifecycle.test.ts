@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
 import { cleanup, contextOn, harness, openHandle, operation, testCall, IOS_TARGET, OWNER, HOST_TAG } from '../helpers/harness.ts';
 import { surfaceOf } from '../../src/handle.ts';
-import { observed, screenRootOf } from '../helpers/engine.ts';
+import { autoAdvanceTimers, observed, screenRootOf, testIdQuery } from '../helpers/engine.ts';
 
 // The harness's project root, `/project`, is not on disk: a build under it
 // counts as present, so `installApp` reaches the fake client.
@@ -634,6 +634,30 @@ describe('lifecycle', () => {
       message: expect.stringContaining('The app is fine'),
     });
     expect(h.fake.methods()).toEqual(['devices.boot', 'apps.open', 'capture.snapshot']);
+  });
+
+  it('retries an incomplete Android capture only while opening, without launching the app twice', async () => {
+    autoAdvanceTimers();
+    const errorType = 'com.callstack.agentdevice.snapshothelper.AccessibilityCaptureStabilizer$IncompleteCaptureException';
+    // Instrumentation reports the exception directly. The helper session nests it.
+    for (const details of [{ errorType }, { helper: { errorType } }]) {
+      const h = harness({ platform: 'android' });
+      const incomplete = new AppError('COMMAND_FAILED', 'Android accessibility capture remained incomplete after 500 ms', details);
+      let reads = 0;
+      h.fake.respond('capture.snapshot', () => {
+        if (++reads === 2) return SETTINGS_SNAPSHOT;
+        throw incomplete;
+      });
+      await h.start();
+      await h.open();
+      await expect(h.handle.openApp!(undefined, operation())).resolves.toBeUndefined();
+      expect(h.fake.methods().filter(method => method === 'apps.open')).toHaveLength(1);
+
+      // A failed capture must never count as an empty screen for a negative assertion.
+      await expect(h.handle.locate!(testIdQuery('ABOUT'), operation()))
+        .rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+      await h.worker.dispose(cleanup());
+    }
   });
 
   it('app.open() retries transient startup snapshot failures (iOS APP_NOT_RUNNING, Android unreadable, presentation) and clears launching', async () => {
