@@ -332,6 +332,9 @@ moved. Raise it for slower transitions.
 
 - An unmoved control is acted on at once only when keyboard visibility is
   unchanged. Opening or closing the keyboard also uses the remaining budget.
+- On iOS, `focus()` and `pressSequentially()` can wait for the remaining
+  transition time while focus settles, including on the same text field when
+  it has not moved.
 - A screen swipe in a test waits out the remaining budget. Inside
   `screen.scrollUntilVisible()`, repeat swipes cap that wait at 500 ms. Later
   taps still use `transition`.
