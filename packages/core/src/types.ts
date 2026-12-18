@@ -756,11 +756,11 @@ export interface ScreenMatcher {
 export interface Locator extends ScreenQueries {
   /** Taps exactly one matching actionable node, `count` times in a row; with `position`, taps that point of its box once it is in view, with no other actionability check. */
   tap(options?: TapOptions): Promise<void>;
-  /** Alias of tap. */
+  /** Clicks exactly one matching actionable node: sends a mouse click even on a touchscreen target; otherwise the same as `tap`. */
   click(options?: TapOptions): Promise<void>;
   /** Double-taps exactly one matching actionable node. */
   doubleTap(options?: ClickOptions): Promise<void>;
-  /** Alias of doubleTap. */
+  /** Double-clicks exactly one matching actionable node: sends a mouse double-click even on a touchscreen target; otherwise the same as `doubleTap`. */
   dblclick(options?: ClickOptions): Promise<void>;
   /** Secondary-taps exactly one matching actionable node: a right click, a two-finger tap. */
   secondaryTap(options?: ClickOptions): Promise<void>;

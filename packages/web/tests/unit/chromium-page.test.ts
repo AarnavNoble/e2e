@@ -641,6 +641,24 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('cancels a touch tap whose lift the browser refuses, and fails the tap', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      await own.evaluateMainWorld<void>(own.mainFrame, `globalThis.touches = []; for (const type of ['touchstart', 'touchend', 'touchcancel']) addEventListener(type, () => touches.push(type), true)`);
+      const refused = new Error('Input.dispatchTouchEvent: the lift was refused');
+      const send = own.session.send.bind(own.session) as (method: string, params?: unknown) => Promise<unknown>;
+      own.session.send = ((method: string, params?: { type?: string }) => {
+        if (method === 'Input.dispatchTouchEvent' && params?.type === 'touchEnd') return Promise.reject(refused);
+        return send(method, params);
+      }) as typeof own.session.send;
+      await expect(performAtPoint(own, { x: 20, y: 20 }, { kind: 'tap' }, call(), true)).rejects.toMatchObject({ cause: refused });
+      await expect.poll(() => own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.touches')).toEqual(['touchstart', 'touchcancel']);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('sends no move for a drag once its call ended while drag interception was set up', async () => {
     const own = await tab('/plain');
     try {
