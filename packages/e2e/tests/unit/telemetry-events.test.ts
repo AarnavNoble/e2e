@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
-import type { McpSessionSummary } from '../../src/mcp/usage.ts';
+import type { McpSessionSummary } from '../../src/session/usage.ts';
 import type { ReportExplore } from '../../src/report/build.ts';
 import {
   cliSessionEvent,
   EVENT_CLI_SESSION,
+  EVENT_LIVE_SESSION,
   EVENT_MCP_SESSION,
   EVENT_RUN_COMPLETED,
   EVENT_UPGRADE_COMPLETED,
+  liveSessionEvent,
   mcpSessionEvent,
   runCompletedEvent,
   upgradeCompletedEvent,
@@ -543,5 +545,20 @@ describe('the MCP session event', () => {
     });
     expect(JSON.stringify(event)).not.toContain('acme');
     expect(mcpSessionEvent(summary(), undefined).properties).toMatchObject({ client: null, client_version: null });
+  });
+
+  it('emits e2e_session for CLI sessions with the same summary and no MCP client fields', () => {
+    const event = liveSessionEvent(summary());
+    expect(event.name).toBe(EVENT_LIVE_SESSION);
+    expect(event.properties).not.toHaveProperty('client');
+    expect(event.properties).not.toHaveProperty('client_version');
+    expect(event.properties).toMatchObject({
+      outcome: 'closed',
+      ended_by: 'agent',
+      platform: 'web',
+      engine: 'web@0.11.1',
+      calls_total: 8,
+      calls_failed: 2,
+    });
   });
 });

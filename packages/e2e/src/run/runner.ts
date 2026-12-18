@@ -1350,7 +1350,16 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         ...(options.maxFailures === undefined ? {} : { maxFailures: options.maxFailures }),
         ...(timeLimit === undefined ? {} : { timeLimit }),
         spawn,
-        ...(hold === undefined ? {} : { beforeStep: (step, context) => hold.ask(step, { ...context, show: pauses.show }) }),
+        ...(hold === undefined ? {} : {
+          beforeStep: (step, context) => hold.ask(step, {
+            ...context,
+            attach: async (attachId, sessionId, gateway, openingSignal) => {
+              const attached = await context.attach(attachId, sessionId, gateway, openingSignal);
+              return { ...attached, opening: { ...attached.opening, telemetryEnabled: config.telemetry !== false } };
+            },
+            show: pauses.show,
+          }),
+        }),
         interruptGraceMs: config.timeout + config.cleanupTimeout,
         interruptSignal: interrupted,
         externalInterruptSignal: externalInterruptController.signal,

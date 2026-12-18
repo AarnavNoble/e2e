@@ -1,10 +1,10 @@
 /**
- * What the `e2e mcp` process prints besides the protocol. User code runs in
- * this process (the config's top-level code, project tools, engines), and
- * what it writes to stdout or stderr reaches the operator's stderr redacted
- * with every secret value the process knows, as a test's output leaves an
- * `e2e run` worker. The server's own diagnostics are redacted where they are
- * written and pass as they are.
+ * What the `e2e mcp` / `e2e session` process prints besides the protocol. User
+ * code runs in this process (the config's top-level code, project tools,
+ * engines), and what it writes to stdout or stderr reaches the operator's
+ * stderr redacted with every secret value the process knows, as a test's output
+ * leaves an `e2e run` worker. The server's own diagnostics are redacted where
+ * they are written and pass as they are.
  */
 
 import { StringDecoder } from 'node:string_decoder';
@@ -15,7 +15,7 @@ export type OutputStream = 'stdout' | 'stderr';
 /** Writes text to the operator's stderr; the callback fires once the stream took it. Answers false while the stream is backed up, like `Writable.write`. */
 export type OutputSink = (text: string, callback?: () => void) => boolean;
 
-export class McpOutput {
+export class SessionOutput {
   /** Each stream's bytes decoded on their own, so a character split across writes stays whole. */
   private readonly decoders: Readonly<Record<OutputStream, StringDecoder>> = {
     stdout: new StringDecoder('utf8'),
@@ -27,7 +27,7 @@ export class McpOutput {
   private loading = 0;
   /** Whether a load in flight failed, so its secrets are unknown and what is held cannot be redacted. */
   private loadFailed = false;
-  /** Tool calls in flight: a held tail is released only once none is, since any of them may be partway through a value. */
+  /** Tool calls (and draining background commands) in flight: a held tail is released only once none is. */
   private calls = 0;
   private held: string[] = [];
   /** Whether the last text passed on ended its line. */
@@ -36,6 +36,7 @@ export class McpOutput {
   constructor(
     private readonly sink: OutputSink,
     ledger: SecretLedger,
+    private readonly prefix = 'e2e mcp',
   ) {
     this.redactor = new StreamRedactor(ledger);
   }
@@ -86,19 +87,28 @@ export class McpOutput {
     }
   }
 
-  /**
-   * Runs one tool call. Once no call is in flight, the tail held for a later
-   * write is released, redacted: user code that printed without a newline is
-   * seen when its call ends, not when the server exits.
-   */
+  /** Keeps the stream tail held until background work (such as a cancelled tool command draining) settles. */
+  trackWork(work: Promise<unknown>): void {
+    this.calls += 1;
+    void work.then(
+      () => this.finishCall(),
+      () => this.finishCall(),
+    );
+  }
+
+  /** Runs one tool call. Once no call or draining command is in flight, releases the held tail with `flushCut()`. */
   async duringCall<T>(call: () => Promise<T>): Promise<T> {
     this.calls += 1;
     try {
       return await call();
     } finally {
-      this.calls -= 1;
-      if (this.calls === 0 && this.loading === 0) this.emit(this.redactor.flush());
+      this.finishCall();
     }
+  }
+
+  private finishCall(): void {
+    this.calls -= 1;
+    if (this.calls === 0 && this.loading === 0) this.emit(this.redactor.flushCut());
   }
 
   /** Releases what is still held, redacted; nothing more will follow. Output held for a load still in flight is withheld. */
@@ -123,7 +133,7 @@ export class McpOutput {
     const bytes = this.held.reduce((total, text) => total + Buffer.byteLength(text), 0);
     this.held = [];
     this.loadFailed = false;
-    if (bytes > 0) this.log(`e2e mcp: [warning] withheld ${bytes} bytes of output printed while a config failed to load: its secrets are unknown, so the output cannot be redacted`);
+    if (bytes > 0) this.log(`${this.prefix}: [warning] withheld ${bytes} bytes of output printed while a config failed to load: its secrets are unknown, so the output cannot be redacted`);
   }
 
   private emit(text: string, callback?: () => void): boolean {
@@ -134,4 +144,46 @@ export class McpOutput {
     this.atLineStart = text.endsWith('\n');
     return this.sink(text, callback);
   }
+}
+
+/**
+ * Redirects `process.stdout` and `process.stderr` through `output` so stray
+ * user writes (config loads, project tools, engines) are held and redacted.
+ * Returns a function that restores the original stream writers.
+ */
+export function redirectProcessOutput(
+  output: SessionOutput,
+  options: { readonly forwardDrain?: boolean } = {},
+): () => void {
+  const stdout = process.stdout;
+  const stderr = process.stderr;
+  const origStdout = stdout.write;
+  const origStderr = stderr.write;
+  // One forwarder at a time, however many writes stderr refuses before it drains.
+  let drainPending = false;
+  const forwardDrain = (): void => {
+    drainPending = false;
+    stdout.emit('drain');
+  };
+  for (const [stream, name] of [
+    [stdout, 'stdout'],
+    [stderr, 'stderr'],
+  ] as const) {
+    stream.write = ((chunk: string | Uint8Array, encoding?: BufferEncoding | (() => void), callback?: () => void): boolean => {
+      const done = typeof encoding === 'function' ? encoding : callback;
+      const text = typeof chunk === 'string' && typeof encoding === 'string' ? Buffer.from(chunk, encoding) : chunk;
+      const accepted = output.write(name, text, done);
+      if (options.forwardDrain === true && !accepted && stream === stdout && !drainPending) {
+        drainPending = true;
+        stderr.once('drain', forwardDrain);
+      }
+      return accepted;
+    }) as typeof stream.write;
+  }
+  return () => {
+    stdout.write = origStdout;
+    stderr.write = origStderr;
+    if (drainPending) stderr.off('drain', forwardDrain);
+    drainPending = false;
+  };
 }
