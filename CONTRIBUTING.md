@@ -365,9 +365,11 @@ rerun `pnpm check:peer-ranges` before retrying the release.
   `@next`.
 - `nightly`: a snapshot of `main` published by the release workflow every
   night at 03:00 UTC, and on demand by running the workflow by hand from the
-  Actions tab. A night with nothing new on `main` publishes nothing, and a
-  commit whose `spec gate` is not green fails the run instead of shipping.
-  Install with `@nightly`.
+  Actions tab. It ships the newest commit on `main` whose `spec.yml` push run
+  passed (waiting briefly if `HEAD` is still running, and falling back to an
+  earlier passing commit when `HEAD` failed). A night with nothing new on
+  `main` publishes nothing, and a night where no commit since the last nightly
+  passed fails the run instead of shipping. Install with `@nightly`.
 - `canary`: a build of `main` cut by hand ahead of the next versioned release.
   Install with `@canary`. The quickstart installs `latest`.
 
