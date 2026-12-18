@@ -861,9 +861,13 @@ async function swipeViewport(page: CdpPage, budget: CallBudget, action: ActionOf
  * Sends a wheel event at `point` for `action.distance` of the scroll container
  * under it. Moves the pointer before measuring because a `:hover` rule can
  * reveal or swap the element at `point` and change which container scrolls.
+ * Follow-up steps of `screen.scrollUntilVisible` (`continuation: true`) skip
+ * that move when the pointer already rests at `point` with no button held.
  */
-async function swipeAt(page: CdpPage, budget: CallBudget, point: ViewportPoint, action: { readonly direction: ScrollDirection; readonly distance: number }): Promise<void> {
-  await budget.send(() => page.mouse.move(point.x, point.y));
+async function swipeAt(page: CdpPage, budget: CallBudget, point: ViewportPoint, action: { readonly direction: ScrollDirection; readonly distance: number; readonly continuation?: boolean }): Promise<void> {
+  if (!(action.continuation === true && page.mouse.isAt(point.x, point.y) && page.mouse.pressed().length === 0)) {
+    await budget.send(() => page.mouse.move(point.x, point.y));
+  }
   const extent = await page.evaluateMainWorld<number>(page.mainFrame, scrollExtent, [{ direction: action.direction, at: point, closedRootsKey: CLOSED_SHADOW_ROOTS_KEY }]);
   budget.check();
   await wheel(page, budget, extent, action, point);

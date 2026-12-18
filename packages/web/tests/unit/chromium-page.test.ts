@@ -1124,4 +1124,51 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.close();
     }
   });
+
+  it('skips redundant mousemove only on unpressed continuation viewport swipes at the same point', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `document.body.innerHTML = '<div id="tall" style="height:6000px"></div>';
+        globalThis.moves = 0;
+        window.addEventListener('mousemove', () => { globalThis.moves += 1; });`,
+      );
+      const rootRef = { id: 'root', revision: 'obs:1' } as const;
+      await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300 }, call(5_000));
+      const afterFirst = await own.evaluateMainWorld<{ moves: number; scrollY: number }>(own.mainFrame, '({ moves: globalThis.moves, scrollY: window.scrollY })');
+      expect(afterFirst.moves).toBe(1);
+      expect(afterFirst.scrollY).toBeGreaterThan(0);
+
+      // Continuation step of screen.scrollUntilVisible keeps scrolling without another mousemove.
+      await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300, continuation: true }, call(5_000));
+      const afterContinuation = await own.evaluateMainWorld<{ moves: number; scrollY: number }>(own.mainFrame, '({ moves: globalThis.moves, scrollY: window.scrollY })');
+      expect(afterContinuation.moves).toBe(1);
+      expect(afterContinuation.scrollY).toBeGreaterThan(afterFirst.scrollY);
+
+      // A standalone swipe still moves the pointer before measuring.
+      await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300 }, call(5_000));
+      const afterStandalone = await own.evaluateMainWorld<{ moves: number; scrollY: number }>(own.mainFrame, '({ moves: globalThis.moves, scrollY: window.scrollY })');
+      expect(afterStandalone.moves).toBe(2);
+      expect(afterStandalone.scrollY).toBeGreaterThan(afterContinuation.scrollY);
+
+      // While a mouse button is held, even a continuation swipe keeps dispatching move events.
+      await own.mouse.down();
+      try {
+        await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300, continuation: true }, call(5_000));
+      } finally {
+        await own.mouse.up();
+      }
+      const afterPressed = await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.moves');
+      expect(afterPressed).toBe(3);
+
+      // If the pointer moved away from the viewport center, a continuation swipe still moves it back first.
+      await own.mouse.move(10, 10);
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.moves')).toBe(4);
+      await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300, continuation: true }, call(5_000));
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.moves')).toBe(5);
+    } finally {
+      await own.close();
+    }
+  });
 });
