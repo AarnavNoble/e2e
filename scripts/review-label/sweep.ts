@@ -19,16 +19,20 @@ const MERGEABLE_WAIT_MS = 10_000;
 const dryRun = process.argv.includes('--dry-run');
 
 interface CheckSuiteNode {
-  databaseId: number;
   status: string;
   conclusion: string | null;
-  app: { name: string } | null;
   workflowRun: { databaseId: number; workflow: { name: string } } | null;
 }
 
-interface StatusContextNode {
+/** A legacy status (`context`, `state`) or a check run (the rest). */
+interface RollupNode {
   context?: string;
   state?: string;
+  databaseId?: number;
+  name?: string;
+  status?: string;
+  conclusion?: string | null;
+  checkSuite?: { workflowRun: { databaseId: number } | null };
 }
 
 interface Page {
@@ -45,7 +49,7 @@ interface Page {
           nodes: {
             commit: {
               checkSuites: { nodes: CheckSuiteNode[] };
-              statusCheckRollup: { contexts: { nodes: StatusContextNode[] } } | null;
+              statusCheckRollup: { contexts: { nodes: RollupNode[] } } | null;
             };
           }[];
         };
@@ -73,8 +77,7 @@ async function labeled(): Promise<LabeledPullRequest[]> {
                   commit {
                     checkSuites(first: 100) {
                       nodes {
-                        databaseId status conclusion
-                        app { name }
+                        status conclusion
                         workflowRun { databaseId workflow { name } }
                       }
                     }
@@ -82,6 +85,7 @@ async function labeled(): Promise<LabeledPullRequest[]> {
                       contexts(first: 100) {
                         nodes {
                           ... on StatusContext { context state }
+                          ... on CheckRun { databaseId name status conclusion checkSuite { workflowRun { databaseId } } }
                         }
                       }
                     }
@@ -106,19 +110,17 @@ async function labeled(): Promise<LabeledPullRequest[]> {
             status: suite.status,
             conclusion: suite.conclusion,
           });
-        } else if (suite.app !== null && suite.status === 'COMPLETED' && suite.conclusion !== null) {
-          runs.push({
-            workflow: suite.app.name,
-            id: suite.databaseId,
-            status: suite.status,
-            conclusion: suite.conclusion,
-          });
         }
       }
       const statuses: HeadStatus[] = [];
       for (const context of commit?.statusCheckRollup?.contexts.nodes ?? []) {
         if (context.context !== undefined && context.state !== undefined) {
           statuses.push({ name: context.context, state: context.state });
+        } else if (context.name !== undefined && context.databaseId !== undefined && context.status !== undefined && context.checkSuite?.workflowRun === null) {
+          // A third-party app's check is named by its check run, never by the
+          // suite's `app`: an app owned by an organization with an IP allow
+          // list fails the whole query from an Actions runner.
+          runs.push({ workflow: context.name, id: context.databaseId, status: context.status, conclusion: context.conclusion ?? null });
         }
       }
       all.push({
