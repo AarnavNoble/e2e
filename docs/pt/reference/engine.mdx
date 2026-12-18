@@ -1762,6 +1762,8 @@ export interface ResolveExpressionOptions {
   ) => readonly SemanticNode[];
   readonly textQuery?: 'nameOrText' | 'text';
   readonly offTree?: (node: SemanticNode) => boolean;
+  readonly roleHidden?: (node: SemanticNode) => boolean;
+  readonly mixed?: (node: SemanticNode) => boolean;
   readonly labels?: (node: SemanticNode) => readonly string[] | undefined;
 }
 ```
@@ -1784,9 +1786,18 @@ async locate(expression) {
   consulta de texto com escopo então também responde com o elemento do escopo
   quando o texto é do próprio elemento.
 - Com `offTree`, uma consulta `role` deixa de fora cada nó para o qual a opção
-  responde `true`: um nó fora da árvore de acessibilidade que ainda é
-  renderizado, como sob `aria-hidden` na web. Outros tipos de consulta e
-  `visible` mesmo assim o mantêm.
+  responde `true`, além dos nós com `states.hidden === true`. Outros tipos de
+  consulta mantêm esse nó.
+- Com `roleHidden`, uma consulta `role` lê se um nó está oculto pela opção, em
+  vez de por `states.hidden` (`offTree` continua se somando quando as duas são
+  passadas): na web, é um nó fora da árvore de acessibilidade, sob `aria-hidden`
+  ou oculto por estilo, enquanto um nó sem caixa continua incluído. Outros tipos
+  de consulta mantêm esse nó, e `visible` lê `states.hidden`.
+- Com `mixed`, uma consulta `role` que pede `checked` ou `pressed` pula cada
+  nó para o qual a opção responde `true`, seja qual for o valor pedido. Na
+  web, é um checkbox indeterminado, ou `aria-checked` ou `aria-pressed`
+  definido como `mixed`, que o seletor de papel do Playwright também trata
+  como nem marcado nem desmarcado.
 - Com `labels`, uma consulta `label` corresponde às strings que o callback
   retorna para um nó, em vez do `name` dele. Na web, isso inclui
   `aria-label`, cada alvo de `aria-labelledby` e cada `<label>` associado,
