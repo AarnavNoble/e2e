@@ -38,6 +38,8 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 ```
 </CodeGroup>
 
+<Fold>
+
 | Flag | Default |
 | --- | --- |
 | [`--config <path>`](#config) | discovered like `e2e run` |
@@ -76,7 +78,14 @@ How many sessions may be open at once, 1 through 16. On
 e2e mcp --max-sessions 8 # default: 4
 ```
 
+</Fold>
+
 ### Tools
+
+`session` may be left out while exactly one session is open. See
+[Several sessions](#several-sessions).
+
+<Fold>
 
 | Tool | Description |
 | --- | --- |
@@ -84,9 +93,6 @@ e2e mcp --max-sessions 8 # default: 4
 | [`tools`](#tools-2) | Lists the catalog or one tool |
 | [`call`](#call) | Runs one catalog tool |
 | [`close_session`](#close_session) | Ends the session and its engine |
-
-`session` may be left out while exactly one session is open. See
-[Several sessions](#several-sessions).
 
 #### `open_session`
 
@@ -180,9 +186,13 @@ close_session {session: "<id>"}
 | --- | --- | --- | --- |
 | `session` | string | while several are open | The session id. |
 
+</Fold>
+
 ### The catalog
 
 What `call` can run depends on the session's target.
+
+<Fold>
 
 | Catalog tool | Description |
 | --- | --- |
@@ -529,6 +539,8 @@ passes `foldTools(...)` gets `fold` for a foldable device.
 | --- | --- |
 | `INVALID_CONFIG` | A project tool named like a built-in, at config load. |
 | `UNKNOWN_TOOL` | A name not in the catalog. The message lists the names. |
+
+</Fold>
 
 ## Setup
 

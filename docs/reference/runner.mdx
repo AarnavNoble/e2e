@@ -41,6 +41,8 @@ console.log(result.status, result.report.run.summary);
 
 ### Functions
 
+<Fold>
+
 | Function | Returns |
 | --- | --- |
 | [`run`](#run) | `Promise<RunResult>` |
@@ -316,15 +318,4 @@ if (isE2EError(error) && error.code === 'NO_TESTS') process.exitCode = 0;
 `isE2EError`. `ConfigurationError` and `isE2EError` are both exported
 from `e2e/runner`.
 
-## Types
-
-`e2e/runner` exports these types beside the functions.
-
-| Type | Describes |
-| --- | --- |
-| `RunOptions`, `RunResult` | [`run`](#run)'s options and result |
-| `ExploreOptions`, `ExploreResult` | [`explore`](#explore)'s options and result |
-| `RunEventSink` | The `onEvent` callback |
-| `ListOptions`, `ListResult`, `ListedPair` | [`list`](#list)'s options, result, and one pair |
-| `StepProgress` | One step progress payload delivered through `onEvent` |
-| `SerializedError` | One serialized error payload delivered through `onEvent` or a report |
+</Fold>

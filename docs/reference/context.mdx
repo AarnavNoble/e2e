@@ -29,6 +29,11 @@ with what that engine adds.
 
 ### Context
 
+`screens`, `waitForScreen`, and `newScreen` exist only where
+[the engine has them](#what-each-engine-has).
+
+<Fold>
+
 | Member | Returns |
 | --- | --- |
 | [`name`, `target`](#name-target) | `string` |
@@ -41,9 +46,6 @@ with what that engine adds.
 | [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
 | [`newScreen`](#newscreen) | `Promise<WebScreen>` |
 | [`dispose`](#dispose) | `Promise<void>` |
-
-`screens`, `waitForScreen`, and `newScreen` exist only where
-[the engine has them](#what-each-engine-has).
 
 #### `storage`
 
@@ -262,6 +264,10 @@ await reviewer.dispose(); // or let await using do it
 | --- | --- |
 | `INVALID_ARGUMENT` | Called on the test's own context, which ends with the test. |
 
+</Fold>
+
+<Fold>
+
 <a id="create" />
 
 ### `launch`
@@ -362,6 +368,8 @@ recordings in place.
 | `CANCELLED` | The signal aborted or the test phase ended during launch. |
 | `SESSION_MISMATCH`, `SESSION_EXPIRED`, `SESSION_INVALID` | The [storage Blob](/reference/core#storage) belongs to a different app or engine, has expired or holds invalid data. |
 
+</Fold>
+
 ### Screens
 
 A screen is a tab on the web, a window on Electron and the desktop, and the
@@ -369,6 +377,18 @@ app on a device. Each screen of a context has the whole
 [`screen` API](/reference/screen), and on an engine with tabs or windows
 these members too, each on the engines
 [that have it](#what-each-engine-has):
+
+Every call goes to that screen, in the background. Only `activate()` makes it
+the active one. The `screen` fixture has these members as well.
+
+```ts
+const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
+expect(await popup.title()).toBe('Receipt');
+await popup.getByRole('button', 'Print').tap();
+await popup.close();
+```
+
+<Fold>
 
 | Member | Returns |
 | --- | --- |
@@ -385,16 +405,6 @@ these members too, each on the engines
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
 | [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
-
-Every call goes to that screen, in the background. Only `activate()` makes it
-the active one. The `screen` fixture has these members as well.
-
-```ts
-const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
-expect(await popup.title()).toBe('Receipt');
-await popup.getByRole('button', 'Print').tap();
-await popup.close();
-```
 
 #### `screen.title`
 
@@ -506,6 +516,8 @@ await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
 
+</Fold>
+
 ## Which screen a call goes to
 
 - `screen` stays on the first screen for the whole test: the first tab or
@@ -578,75 +590,6 @@ A dash usually means a type error with the engine's `test` or
 
 A mobile target has one screen. Electron and the desktop engine save no
 sessions.
-
-## Types
-
-Import `Context`, `LaunchFixture` and `TestLaunchOptions` from `e2e` for
-tests. For a context returned by [standalone `launch()`](/reference/core#context),
-import `Context` from `@e2e-dev/core`.
-
-```ts
-export interface Context<Platform extends string = string, Metadata = object> {
-  readonly name: string;
-  readonly target: string;
-  readonly platform: Platform;
-  readonly metadata: Metadata;
-  readonly app: App;
-  readonly agent: Agent;
-  readonly screen: Screen;
-  readonly storage: ContextStorage;
-  dispose(): Promise<void>;
-  [Symbol.asyncDispose](): Promise<void>;
-}
-
-export interface ContextStorage {
-  get(): Promise<Blob>;
-  set(storage: Blob): Promise<void>;
-  clear(): Promise<void>;
-}
-
-export type TestLaunchOptions<Overrides extends object = object> = {
-  readonly name: string;
-  readonly target?: string;
-  readonly overrides?: Overrides | undefined;
-  readonly signal?: AbortSignal | undefined;
-} & ({ readonly session?: string; readonly storage?: never } | { readonly storage?: Blob; readonly session?: never });
-
-export interface WindowContext<
-  S extends WindowScreen = WindowScreen,
-  Platform extends string = string,
-  Metadata = object,
-> extends Context<Platform, Metadata> {
-  readonly screen: S;
-  screens(match?: ScreenMatcher): Promise<readonly S[]>;
-  waitForScreen(trigger: () => Promise<void>, options?: ActionOptions): Promise<S>;
-  waitForScreen(match: ScreenMatcher, options?: ActionOptions): Promise<S>;
-}
-
-export interface WindowScreen extends Screen {
-  title(): Promise<string>;
-  isClosed(): Promise<boolean>;
-  isActive(): Promise<boolean>;
-  activate(): Promise<void>;
-  close(): Promise<void>;
-  readonly logs: LogStream<LogEntry>;
-  readonly errors: LogStream<AppError>;
-}
-
-export interface ScreenMatcher {
-  title?: string | RegExp;
-  url?: string | RegExp;
-}
-```
-
-`@e2e-dev/web` exports `WebContext` and `WebScreen`, and `@e2e-dev/electron` exports
-`ElectronContext` and `ElectronScreen`. `@e2e-dev/desktop` exports `DesktopContext`.
-`@e2e-dev/mobile` exports `MobileContext`, `MobileScreen`, and `MobileKeyboard`.
-These types extend `ContextBase` with the platform, metadata and engine
-members. The runner adds `name` and `target` to each context. For the test
-fixture type, use
-`WebFixtures['context']` from `@e2e-dev/web` or the corresponding fixture
-type from your engine's main package entry.
 
 ## Related
 

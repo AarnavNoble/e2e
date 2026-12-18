@@ -189,51 +189,6 @@ if ('path' in video) console.log(video.path);
 | `INVALID_ARGUMENT` | 録画が実行されていない場合。 |
 | `ENGINE_FAILURE` | エンジンが動画を書き出さなかった場合。 |
 
-## 型
-
-```ts
-export interface App {
-  readonly baseUrl: string | undefined;
-  open(path?: string): Promise<void>;
-  restart(): Promise<void>;
-  clearState(): Promise<void>;
-  back(): Promise<void>;
-  screenshot(label?: string, options?: AppScreenshotOptions): Promise<string>;
-  screenshot(options: AppScreenshotOptions): Promise<string>;
-  startRecording(options?: RecordingOptions): Promise<void>;
-  stopRecording(): Promise<readonly [RecordedVideo, ...RecordedVideo[]]>;
-}
-
-export interface ScreenshotClip {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface AppScreenshotOptions {
-  fullPage?: boolean;
-  clip?: ScreenshotClip;
-}
-
-export interface RecordingOptions {
-  readonly name?: string;
-}
-
-export type RecordedVideo = RecordedVideoFile | RecordedVideoLink;
-
-export interface RecordedVideoFile {
-  readonly path: string;
-  readonly startedAt: string;
-}
-
-export interface RecordedVideoLink {
-  readonly url: string;
-  readonly mediaType: string;
-  readonly startedAt: string;
-}
-```
-
 ## 関連項目
 
 ブラウザ専用の操作は [`browser`](/reference/web) フィクスチャに、デバイスの操作は [`device`](/reference/mobile) にあります。

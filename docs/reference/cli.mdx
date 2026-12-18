@@ -62,6 +62,10 @@ $ npx e2e --version
 
 ### Commands
 
+An option with no default listed is off unless given.
+
+<Fold>
+
 | Command | Description |
 | --- | --- |
 | [`e2e init`](#e2e-init) | Scaffolds a project |
@@ -79,8 +83,6 @@ $ npx e2e --version
 | [`e2e upgrade`](#e2e-upgrade) | Upgrades e2e and its packages |
 | [`e2e feedback`](#e2e-feedback) | Sends feedback to the e2e team |
 | [`e2e telemetry`](#e2e-telemetry) | Shows or switches usage telemetry |
-
-An option with no default listed is off unless given.
 
 #### `e2e init`
 
@@ -1857,6 +1859,8 @@ bunx e2e report --output out
 | `--output <dir>` | Results directory containing `report.html` (default: `output` in the config, or `.e2e`) |
 
 - If [`htmlReporter({ outputFile })`](/reference/reporters#htmlreporter) writes the page elsewhere, pass that path as `[path]`: `e2e report` checks `<output>/report.html` only.
+
+</Fold>
 
 ## Exit codes
 

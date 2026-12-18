@@ -49,7 +49,7 @@ For a migration that spans several sessions, install the [`e2e` skill](/migrate#
 | `appium:app` | `app: { appPath }`. Install the build yourself, see [Point at your app](/mobile#point-at-your-app) |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, the app `app.open()` launches |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, a list of strings or an object of argument name to value |
-| `appium:permissions` | `app.permissions: { camera: 'grant' }`. Each [`DevicePermission`](/reference/mobile#device-fixture) name takes `grant`, `deny`, or `reset` |
+| `appium:permissions` | `app.permissions: { camera: 'grant' }`. Each [`DevicePermission`](/reference/mobile#launch-arguments-and-permissions) name takes `grant`, `deny`, or `reset` |
 | `appium:autoGrantPermissions` (Android) | `app.permissions: 'all'`, which grants every runtime permission the app declares |
 | `appium:noReset` | `true` is the default, so nothing clears the app's data. For `false`, call `context.storage.clear()` at the start of the test, then `app.open()`. On a physical iPhone, which has no data reset, reinstall with `app.install(path, { reinstall: true })` |
 | `appium:fullReset` | `app.install(path, { reinstall: true })` |

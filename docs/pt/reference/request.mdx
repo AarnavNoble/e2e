@@ -219,47 +219,6 @@ mostra [Requisições autenticadas](/api-testing#signed-in-requests).
 `request` é uma fixture de teste. Corpos de teste, `beforeEach` e `afterEach`
 a recebem. `beforeAll`, `afterAll` e fixtures de worker, não.
 
-## Tipos
-
-```ts
-export interface APIRequest {
-  fetch(url: string, options?: APIRequestFetchOptions): Promise<WebResponse>;
-  get(url: string, options?: APIRequestOptions): Promise<WebResponse>;
-  post(url: string, options?: APIRequestOptions): Promise<WebResponse>;
-  put(url: string, options?: APIRequestOptions): Promise<WebResponse>;
-  patch(url: string, options?: APIRequestOptions): Promise<WebResponse>;
-  delete(url: string, options?: APIRequestOptions): Promise<WebResponse>;
-  head(url: string, options?: APIRequestOptions): Promise<WebResponse>;
-}
-
-type RequestHeaderValue = string | number | boolean | bigint | null | undefined;
-
-export interface APIRequestOptions {
-  readonly headers?: Readonly<Record<string, RequestHeaderValue>> | Headers | Iterable<readonly [string, RequestHeaderValue]>;
-  readonly params?: Readonly<Record<string, string | number | boolean>> | URLSearchParams | string;
-  readonly json?: unknown;
-  readonly body?: string | URLSearchParams | FormData | Blob | ArrayBuffer | ArrayBufferView;
-  readonly timeout?: number;
-  readonly redirect?: 'follow' | 'manual' | 'error';
-  readonly signal?: AbortSignal;
-}
-
-export interface APIRequestFetchOptions extends APIRequestOptions {
-  readonly method?: string;
-}
-
-export interface WebResponse {
-  readonly url: string;
-  readonly status: number;
-  readonly ok?: boolean;
-  readonly statusText?: string;
-  readonly headers: Readonly<Record<string, string>>;
-  body(): Promise<Buffer>;
-  json<T = unknown>(): Promise<T>;
-  text(): Promise<string>;
-}
-```
-
 ## Relacionados
 
 <CardGroup cols={2}>

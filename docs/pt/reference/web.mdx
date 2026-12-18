@@ -71,7 +71,6 @@ web({ viewport: { width: 390, height: 844 }, locale: 'de-DE' });
   (`bundleId`, `appPath`, `launchArguments`). O `app.permissions` dele aceita
   apenas `'grant'`, para nomes que o navegador do alvo concede, ou `'all'` para
   todos; veja [`permissions`](/reference/config#permissions).
-- A declaração completa é [`WebOptions`](#weboptions) em Tipos.
 
 | Lança | Quando |
 | --- | --- |
@@ -116,8 +115,8 @@ web({ browser: 'firefox' }); // default: 'chromium'
 
 - `'chromium'`, `'firefox'` ou `'webkit'`.
 - Um `BrowserProvider` reserva navegadores hospedados em vez disso: um por
-  slot de worker durante a execução, ou um por tentativa
-  ([`WebOptions`](#weboptions)). A engine controla cada um como chromium por
+  slot de worker durante a execução, ou um por tentativa. A engine controla
+  cada um como chromium por
   CDP, seja ele o Chromium ou outro servidor CDP, como o
   [Lightpanda](/integrations/lightpanda) ou o [Moli](/integrations/moli).
 - Um provedor com `scope: 'attempt'` usa um contexto persistente, com os
@@ -185,8 +184,7 @@ O viewport inicial da página de cada tentativa.
 web({ viewport: { width: 390, height: 844 } }); // default: { width: 1280, height: 720 }
 ```
 
-`null` não emula nenhum tamanho, então a página preenche a janela do navegador
-([`WebOptions`](#weboptions)). [`context.setViewport`](#setviewport) mesmo
+`null` não emula nenhum tamanho, então a página preenche a janela do navegador. [`context.setViewport`](#setviewport) mesmo
 assim define um tamanho. [Viewports](/web#viewports) mostra uma suíte em
 vários tamanhos.
 
@@ -542,8 +540,7 @@ await screen.navigate('/raffle');
 - Um script adicionado depois que a página abriu roda a partir da próxima
   navegação ou recarga.
 - `context.addInitScript` aceita as mesmas três formas, ou uma função com o
-  próprio `arg` JSON. As sobrecargas estão em
-  [`BrowserMembers`](#browser-interface).
+  próprio `arg` JSON.
 
 ```ts
 export type WebInitScript = string | { readonly path: string } | (() => unknown);
@@ -815,7 +812,7 @@ const title = await screen.evaluate<string>('document.title');
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | `arg` ou o valor de retorno não é um [`JsonValue`](#jsonvalue). Uma instância de classe, como um `DOMRect` ou um elemento, não é: retorne `rect.toJSON()` ou os campos de que você precisa. |
+| `INVALID_ARGUMENT` | `arg` ou o valor de retorno não é um `JsonValue`. Uma instância de classe, como um `DOMRect` ou um elemento, não é: retorne `rect.toJSON()` ou os campos de que você precisa. |
 | `EVALUATE_FAILED` | O código avaliado lançou um erro, ou a página substituiu um objeto nativo do JavaScript, como `Map`, de que a engine precisa. O erro traz a mensagem. |
 | `ACTION_FAILED` | A avaliação atingiu o tempo limite. |
 | `ENGINE_FAILURE` | A página fechou ou o contexto foi perdido. |
@@ -2096,121 +2093,6 @@ live!.context();                   // its BrowserContext
 | --- | --- |
 | `INVALID_CONFIG` | Você passou uma engine `web()`. Passe o contexto em vez disso. Uma engine pode atender vários clientes ao mesmo tempo. |
 | `INVALID_STATE` | Um acessor chamado depois que o contexto fechou, ou `page()` antes de uma página estar aberta. |
-
-## Tipos
-
-O pacote exporta estes tipos para tipar funções auxiliares de configuração e
-fixtures: `WebEngine`, `WebOptions`, `WebLaunchOptions`, `WebMedia`,
-`WebScreencastOptions`, `WebConnectOptions`, `WebInitScript`, `BrowserName`,
-`BrowserProvider`, `BrowserProviderScope`, `BrowserRequest`, `BrowserLease`,
-`BrowserReleaseContext`, `BrowserProviderDownloads`, `BrowserDownloadContext`,
-`ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`,
-`ProviderRecordingStopContext`, `PlaywrightLiveSurface`, `BrowserMembers`,
-`NavigationEvent`, `FrameScreen`, `BrowserClock`, `ClockTime`, `ClockTicks`,
-`WebRoute`, `RouteFulfillResponse`, `RouteContinueOverrides`, `RouteMatcher`,
-`WebRequest`, `WebResponse`, `PageResponse`, `Cookie`, `CookieFields`,
-`CookieFilter`, `Dialog`, `DialogHandler`, `WebContext`, `WebContextMembers`,
-`WebKeyboard`, `WebMouse`, `WebMcp`, `WebMcpTool`, `WebTypeOptions`,
-`WebMetadata`, `WebScreen` e `WebScreenMembers`.
-
-As exportações de runtime são `web`, [`surfaceOf`](#surfaceof) e `test`,
-`describe`, `beforeEach`, `afterEach`, `beforeAll` e `afterAll`, tipados com
-`context` e `screen` como
-[`WebContext` e `WebScreen`](/reference/context#types).
-
-### `WebOptions`
-
-```ts
-export type WebLaunchOptions = Pick<WebOptions, 'dedicatedProcess' | 'viewport' | 'locale' | 'timezoneId'>;
-
-export interface WebOptions {
-  readonly dedicatedProcess?: boolean;
-  readonly browser?: BrowserName | BrowserProvider;
-  readonly chromiumSandbox?: boolean;
-  readonly viewport?: ViewportSize | null;
-  readonly deviceScaleFactor?: number;
-  readonly screencast?: WebScreencastOptions;
-  readonly connect?: WebConnectOptions;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly credentialOrigins?: readonly string[];
-  readonly testIdAttribute?: string;
-  readonly userAgent?: string;
-  readonly locale?: string;
-  readonly timezoneId?: string;
-  readonly colorScheme?: WebMedia['colorScheme'];
-  readonly reducedMotion?: WebMedia['reducedMotion'];
-  readonly initScripts?: readonly WebInitScript[];
-  readonly webMcp?: boolean;
-}
-```
-
-<a id="browser-interface" />
-
-### Tipos do contexto web
-
-`WebContextMembers` lista os métodos e as propriedades que a engine web adiciona
-a `context`. Leia a identidade do navegador em `context.metadata`. As operações
-de página e as entradas de teclado e mouse pertencem a cada
-[tela](#screen-members).
-
-```ts
-export type WebContextMembers = BrowserMembers;
-
-export interface WebApp extends App {
-  readonly baseUrl: string;
-}
-
-export interface WebMetadata {
-  readonly browser: BrowserName;
-  readonly version: string;
-}
-
-export interface BrowserMembers {
-  addInitScript(script: string | { path: string } | (() => unknown)): Promise<void>;
-  addInitScript<Arg extends JsonValue>(script: (arg: Arg) => unknown, arg: Arg): Promise<void>;
-  route(
-    pattern: string | RegExp | RouteMatcher,
-    handler: (route: WebRoute) => void | Promise<void>,
-  ): Promise<void>;
-  unroute(pattern: string | RegExp | RouteMatcher): Promise<void>;
-  unrouteAll(): Promise<void>;
-  waitForResponse(
-    pattern: string | RegExp | RouteMatcher | ((response: PageResponse) => boolean | Promise<boolean>),
-    options?: { timeout?: number },
-  ): Promise<PageResponse>;
-  waitForRequest(
-    pattern: string | RegExp | RouteMatcher | ((request: WebRequest) => boolean | Promise<boolean>),
-    options?: { timeout?: number },
-  ): Promise<WebRequest>;
-  cookies(urls?: string | readonly string[]): Promise<Cookie[]>;
-  setCookies(cookies: readonly Cookie[]): Promise<void>;
-  clearCookies(options?: CookieFilter): Promise<void>;
-  setViewport(size: { width: number; height: number }): Promise<void>;
-  emulateMedia(media: WebMedia): Promise<void>;
-  setNetwork(state: 'online' | 'offline'): Promise<void>;
-  onDialog(handler: DialogHandler): Promise<() => Promise<void>>;
-  waitForDownload(
-    trigger: () => Promise<void>,
-    options?: { timeout?: number },
-  ): Promise<{ path: string; suggestedFilename: string }>;
-  waitForDownloads(
-    trigger: () => Promise<void>,
-    options: { count: number; timeout?: number },
-  ): Promise<readonly { path: string; suggestedFilename: string }[]>;
-  readonly clock: BrowserClock;
-}
-```
-
-### JsonValue
-
-```ts
-export type JsonPrimitive = string | number | boolean | null;
-
-export type JsonValue =
-  | JsonPrimitive
-  | { readonly [key: string]: JsonValue }
-  | readonly JsonValue[];
-```
 
 ## Relacionados
 

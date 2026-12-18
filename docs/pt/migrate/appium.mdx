@@ -50,7 +50,7 @@ Para uma migração que se estende por várias sessões, instale a [skill `e2e`]
 | `appium:app` | `app: { appPath }`. Instale o build você mesmo, veja [Aponte para o seu app](/mobile#point-at-your-app) |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, o app que `app.open()` inicia |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, uma lista de strings ou um objeto que mapeia o nome de cada argumento para o valor dele |
-| `appium:permissions` | `app.permissions: { camera: 'grant' }`. Cada nome de [`DevicePermission`](/reference/mobile#device-fixture) aceita `grant`, `deny` ou `reset` |
+| `appium:permissions` | `app.permissions: { camera: 'grant' }`. Cada nome de [`DevicePermission`](/reference/mobile#launch-arguments-and-permissions) aceita `grant`, `deny` ou `reset` |
 | `appium:autoGrantPermissions` (Android) | `app.permissions: 'all'`, que concede todas as permissões de tempo de execução que o app declara |
 | `appium:noReset` | `true` é o padrão, então nada apaga os dados do app. Para `false`, chame `context.storage.clear()` no início do teste e depois `app.open()`. Em um iPhone físico, que não tem como apagar os dados, reinstale com `app.install(path, { reinstall: true })` |
 | `appium:fullReset` | `app.install(path, { reinstall: true })` |

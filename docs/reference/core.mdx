@@ -34,6 +34,8 @@ console.log(await context.screen.getByTestId('sale-price').textContent());
 
 ### Launching
 
+<Fold>
+
 | Function | Returns |
 | --- | --- |
 | [`launch`](#launch) | `Promise<Context>` |
@@ -247,6 +249,8 @@ import { secrets } from '@e2e-dev/core';
 await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
+</Fold>
+
 ### Context
 
 `launch()` returns a `Context<Engine>`. TypeScript infers
@@ -255,7 +259,7 @@ the engine, so `launch(web())` gives you `context.cookies()` and
 from `@e2e-dev/core` for a helper that works with every engine, or use
 `Context<WebEngine>` for one that needs browser methods.
 
-The [test fixture](/reference/context#types) uses `Context` from `e2e`.
+The [test fixture](/reference/context) uses `Context` from `e2e`.
 It adds `name` and `target` to each context.
 
 | Member | Returns |
@@ -280,6 +284,8 @@ It adds `name` and `target` to each context.
   Await every call. One that nothing awaits rejects unhandled when its
   context is closed, and Node.js ends the program there.
 </Note>
+
+<Fold>
 
 #### `agent`
 
@@ -367,6 +373,8 @@ disable replay. Every context uses the launch settings.
 
 [Replay recorded steps](/core#replay-recorded-steps) says how a recording is
 keyed and when it is saved.
+
+</Fold>
 
 ## Related
 

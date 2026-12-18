@@ -80,17 +80,6 @@ export default {
 The app under test is the target's `app`, not an engine option; see
 [The app under test](#the-app-under-test).
 
-| Option | Type | Default |
-| --- | --- | --- |
-| [`platform`](#platform) | `'ios' \| 'android'` | required |
-| [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | every booted device |
-| [`session`](#session) | `string` | `'e2e'` |
-| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
-| [`coordinates`](#coordinates) | `'dp' \| 'px'` | `'dp'` on Android |
-| [`settle`](#settle) | `number \| false` | `150` |
-| [`transition`](#transition) | `number` | `500` |
-| [`videoTouches`](#videotouches) | `boolean` | `false` |
-
 Every optional value also accepts `undefined`, so values read straight from
 `process.env` need no conditional spread.
 
@@ -103,6 +92,19 @@ Every optional value also accepts `undefined`, so values read straight from
 | `INVALID_CONFIG` | A provided `coordinates` value is set on `platform: 'ios'`, or is not `'dp'` or `'px'` on Android. |
 | `INVALID_CONFIG` | An option `mobile()` does not take, such as `mobile({ app })` and the other old app options. The message names the nearest known option for a likely typo, or lists every option. |
 | `INVALID_CONFIG` | `settle` or `transition` is not a non-negative integer of milliseconds (`settle` may also be `false`). |
+
+<Fold>
+
+| Option | Type | Default |
+| --- | --- | --- |
+| [`platform`](#platform) | `'ios' \| 'android'` | required |
+| [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | every booted device |
+| [`session`](#session) | `string` | `'e2e'` |
+| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`coordinates`](#coordinates) | `'dp' \| 'px'` | `'dp'` on Android |
+| [`settle`](#settle) | `number \| false` | `150` |
+| [`transition`](#transition) | `number` | `500` |
+| [`videoTouches`](#videotouches) | `boolean` | `false` |
 
 #### `platform`
 
@@ -452,6 +454,9 @@ export default {
 | `-1` | `-name "-1"` | `--ei name -1` |
 | `['fr', 'de']` | `-name (fr, de)` | `--esa name fr,de` |
 
+- A permission is `camera`, `microphone`, `photos`, `contacts`,
+  `notifications`, `calendar`, `location`, `reminders`, `motion`, `siri`, or
+  `media-library`.
 - Each permission is `grant`, `deny`, or `reset`. `reset` puts it back to not
   asked for yet, so the OS asks again. `deny` is a recorded
   refusal on iOS, where the app is told no without a prompt, and a revocation
@@ -521,10 +526,14 @@ timeout; the next attempt waits for them to finish.
 | `location` | `<bundle id> / <screen title>`, the replay cache's anchor. The title is the navigation bar's on iOS and the toolbar's on Android. |
 | `storage` | Not declared. `test.setup` and `session:` are unavailable. |
 
+</Fold>
+
 ### App
 
 Use `app.open()` and `app.close()` to launch and quit the pinned app.
 Manage builds with `app.install()`, `app.uninstall()`, and `app.isInstalled()`.
+
+<Fold>
 
 | Member | Returns |
 | --- | --- |
@@ -685,9 +694,16 @@ expect(await app.isInstalled('com.example.companion')).toBe(true);
 | --- | --- |
 | `APP_NOT_OPEN` | No `app` was passed and none is pinned. |
 
+</Fold>
+
 ### Screen
 
 Use `screen` for links, navigation, agent-device selectors, and the soft keyboard.
+
+The methods are bounded by `config.actionTimeout` and fail as the
+[device methods](#device) do.
+
+<Fold>
 
 | Member | Returns |
 | --- | --- |
@@ -698,9 +714,6 @@ Use `screen` for links, navigation, agent-device selectors, and the soft keyboar
 | [`keyboard`](#keyboard) | `MobileKeyboard` |
 | [`keyboard.dismiss`](#keyboard-dismiss) | `Promise<void>` |
 | [`keyboard.isShown`](#keyboard-isshown) | `Promise<boolean>` |
-
-The methods are bounded by `config.actionTimeout` and fail as the
-[device methods](#device) do.
 
 <a id="openlink" />
 
@@ -900,6 +913,8 @@ await screen.tapAt({ x: width / 2, y: height / 2 });
 | --- | --- |
 | `ENGINE_FAILURE` | The device's screen size cannot be determined. |
 
+</Fold>
+
 ### Device
 
 Use `context` to read or change device state. `context.metadata` gives you
@@ -914,6 +929,19 @@ test('offline banner', { platforms: ['android'] }, async ({ app, screen, context
   await context.setNetwork('online');
 });
 ```
+
+Every async method is a recorded step named `context.<method>`, bounded by
+`config.actionTimeout`. The methods that change the screen count as actions
+for the [`transition`](#transition) budget; that entry lists them.
+
+| Throws | When |
+| --- | --- |
+| `APP_NOT_OPEN` | The session is lost. |
+| `ACTION_FAILED` | `actionTimeout` expires. |
+| `UNSUPPORTED_CAPABILITY` | The platform cannot run the command. |
+| `ENGINE_FAILURE` | Anything else, with agent-device's message. A timeout the device itself reports (a boot, the runner connecting) keeps its text and hint there. A busy or wedged iOS automation runner names itself and the recovery (see [Troubleshooting](/mobile#troubleshooting)). |
+
+<Fold>
 
 | Member | Returns |
 | --- | --- |
@@ -942,18 +970,6 @@ test('offline banner', { platforms: ['android'] }, async ({ app, screen, context
 | [`clipboard`](#clipboard) | `Promise<string>` |
 | [`setClipboard`](#setclipboard) | `Promise<void>` |
 
-Every async method is a recorded step named `context.<method>`, bounded by
-`config.actionTimeout`. The methods that change the screen count as actions
-for the [`transition`](#transition) budget; that entry lists them. The types
-the entries use are under [Types](#mobile-context).
-
-| Throws | When |
-| --- | --- |
-| `APP_NOT_OPEN` | The session is lost. |
-| `ACTION_FAILED` | `actionTimeout` expires. |
-| `UNSUPPORTED_CAPABILITY` | The platform cannot run the command. |
-| `ENGINE_FAILURE` | Anything else, with agent-device's message. A timeout the device itself reports (a boot, the runner connecting) keeps its text and hint there. A busy or wedged iOS automation runner names itself and the recovery (see [Troubleshooting](/mobile#troubleshooting)). |
-
 #### `unstable_raw`
 
 ```ts
@@ -970,6 +986,16 @@ On Android, it uses the target's [`coordinates`](#coordinates) unit. After
 the worker disposes the session, reading `unstable_raw` or `client` throws
 `INVALID_STATE`.
 
+- It holds `platform`, `deviceId` (a simulator UDID or an Android serial),
+  `deviceName`, `session`, `selection`, and `client`. For a worker session,
+  `session` is `e2e-h<host>-p<pid>-<run id>-t<target>-<worker slot>`, or
+  `<session>-h<host>-p<pid>-<run id>-t<target>-<worker slot>` with the
+  [`session`](#session) option; a secondary context opened on another device
+  appends `-ctx-<id>`. Use the returned `session` value rather than
+  reconstructing it. `selection` holds `platform` and, when the resolved
+  device binding includes one, `device` (a name), `udid` (a simulator UDID),
+  or `serial` (an Android serial). Spread it into a call that can run before
+  the app launches.
 - Use it for what the methods here do not cover.
 - Calls through `client` bypass e2e. They are not steps, so the report and
   trace leave them out and the agent's cache does not replay them. Their
@@ -1027,6 +1053,8 @@ await screen.getByText('Find stores').tap(); // the app launches here
 ```
 
 - It sets one permission for the pinned app, which need not be running.
+- `permission` takes the names under
+  [Launch arguments and permissions](#launch-arguments-and-permissions).
 - A change terminates a running app on iOS, and a revoke one on Android, so
   call it before the test's first screen operation, which launches the app.
 
@@ -1247,8 +1275,9 @@ await context.pressRemote('play-pause');
 Most Android TV remotes carry one Play button that toggles: that is
 `play-pause`. `play` is the dedicated Play key.
 
-[`RemoteKey`](#mobile-context) lists the buttons. On an Apple TV, `back` and
-`menu` are the same Siri Remote button.
+`key` is `up`, `down`, `left`, `right`, `select`, `back`, `menu`, `home`,
+`play`, `pause`, `play-pause`, `stop`, `rewind`, `fast-forward`, `next`, or
+`previous`. On an Apple TV, `back` and `menu` are the same Siri Remote button.
 
 | Throws | When |
 | --- | --- |
@@ -1266,8 +1295,9 @@ await context.pressButton('volume-up');
 await expect(screen.getByRole('slider', { name: 'Media' })).toBeVisible();
 ```
 
-It resolves once the press is sent, with no volume level or screen state, so
-assert on what the screen shows next. An Android emulator or phone takes all
+`button` is `volume-up`, `volume-down`, or `power`. It resolves once the
+press is sent, with no volume level or screen state, so assert on what the
+screen shows next. An Android emulator or phone takes all
 three buttons, and a physical iPhone or iPad the volume buttons.
 
 On Android a volume press opens the system volume panel over the app, so
@@ -1434,6 +1464,8 @@ await context.setClipboard('SAVE20');
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | The Android build has no shell command for the clipboard service. |
 
+</Fold>
+
 ### Agent tools
 
 `mobileTools(...engines)` from `@e2e-dev/mobile/tools` adds device tools to
@@ -1539,6 +1571,8 @@ Pixels whose masking the engine cannot prove are withheld as `MASKING_UNPROVEN`.
 capture failure still stops the observation.
 </Note>
 
+<Fold>
+
 #### `unstable_deviceSession`
 
 `unstable_deviceSession(...engines)` from `@e2e-dev/mobile/tools` gives a custom tool
@@ -1581,6 +1615,8 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
   fill, nothing waits for the screen to settle after a call, and a tool
   whose calls change the device must declare `mutates: true`.
 - Like `unstable_raw`, it can change in any release.
+
+</Fold>
 
 ## Roles
 
@@ -1715,143 +1751,6 @@ await agent.act('Open About and read the iOS version');
 - Switch apps between steps.
 - A step recorded after [`screen.navigate(url)`](#navigate) replays when the link
   lands on the same screen again.
-
-## Types
-
-### Engine options
-
-Each `MobileOptions` member is declared in its
-[Engine](#engine) entry.
-
-```ts
-export type PermissionState = 'grant' | 'deny' | 'reset';
-
-export type LaunchPermissions = Readonly<Partial<Record<DevicePermission, PermissionState>>> | 'all';
-```
-
-<a id="device-fixture" />
-
-### Mobile context
-
-`MobileContext` includes the [device methods](#device) in `MobileContextMembers`.
-Its `metadata`, `app`, and `screen` fields have types `MobileMetadata`, `MobileApp`,
-and `MobileScreen`.
-
-```ts
-export interface MobileMetadata {
-  readonly deviceId: string;
-  readonly deviceName: string;
-  readonly session: string;
-}
-
-export interface MobileAppOpenOptions extends AppOpenOptions {
-  readonly app?: string;
-  readonly launchArguments?: LaunchArguments;
-  readonly permissions?: LaunchPermissions;
-}
-
-export interface MobileApp extends App<MobileAppOpenOptions> {
-  install(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
-  uninstall(app?: string): Promise<boolean>;
-  isInstalled(app?: string): Promise<boolean>;
-}
-
-export interface MobileNavigateOptions extends ActionOptions {
-  readonly app?: string;
-}
-
-export type DevicePermission =
-  | 'camera'
-  | 'microphone'
-  | 'photos'
-  | 'contacts'
-  | 'notifications'
-  | 'calendar'
-  | 'location'
-  | 'reminders'
-  | 'motion'
-  | 'siri'
-  | 'media-library';
-
-export type RemoteKey =
-  | 'up'
-  | 'down'
-  | 'left'
-  | 'right'
-  | 'select'
-  | 'back'
-  | 'menu'
-  | 'home'
-  | 'play'
-  | 'pause'
-  | 'play-pause'
-  | 'stop'
-  | 'rewind'
-  | 'fast-forward'
-  | 'next'
-  | 'previous';
-
-export type HardwareButton = 'volume-up' | 'volume-down' | 'power';
-
-export type DeviceOrientation = 'portrait' | 'portrait-upside-down' | 'landscape-left' | 'landscape-right';
-
-export type FoldPose = 'closed' | 'half-open' | 'open';
-
-export interface InstallAppOptions {
-  readonly app?: string;
-  readonly reinstall?: boolean;
-}
-
-export interface InstalledApp {
-  readonly app: string;
-  readonly bundleId?: string;
-}
-
-export interface ForegroundApp {
-  readonly name: string;
-  readonly bundleId?: string;
-}
-
-export type BiometricSensor = 'faceid' | 'touchid' | 'fingerprint';
-
-export interface DeviceSession {
-  readonly platform: MobilePlatform;
-  readonly session: string;
-  readonly deviceId: string;
-  readonly deviceName: string;
-  readonly selection: DeviceSelection;
-  readonly client: DeviceSessionClient;
-}
-
-export interface DeviceSelection {
-  readonly platform: MobilePlatform;
-  readonly device?: string;
-  readonly udid?: string;
-  readonly serial?: string;
-}
-```
-
-| Field | Description |
-| --- | --- |
-| `DeviceSession.session` | `e2e-h<host>-p<pid>-<run id>-t<target>-<worker slot>`, or `<session>-h<host>-p<pid>-<run id>-t<target>-<worker slot>` with the [`session`](#session) option. |
-| `DeviceSession.deviceId` | A simulator UDID or an Android serial. |
-| `DeviceSession.selection` | Spread it into a call that can run before the app launches. |
-| `DeviceSelection` | The platform, then one of `device` (a name), `udid` (a simulator UDID), or `serial` (an Android serial). |
-
-### Exported types
-
-`MobileEngine`, `MobileOptions`, `MobileLaunchOptions`, `MobilePlatform`, `DevicePermission`, `LaunchPermissions`,
-`PermissionState`, `DeviceClientConfig`, `DeviceConnection`, `DeviceDaemon`,
-`DeviceProvider`, `DeviceLease`, `DeviceReleaseContext`, `DeviceRequest`,
-`ProviderRecordContext`, `ProviderRecording`, `ProviderRecordingResult`, `ProviderRecordingStopContext`,
-`MobileContextMembers`, `DeviceSession`, `DeviceSessionClient`, `DeviceSelection`, `DeviceOrientation`, `BiometricSensor`, `ForegroundApp`,
-`FoldPose`, `InstallAppOptions`, `InstalledApp`, `MobileApp`, `MobileAppOpenOptions`,
-`MobileNavigateOptions`, `MobileContext`, `MobileFixtures`, `MobileMetadata`, `MobileScreen`, and `MobileKeyboard` are exported from
-`@e2e-dev/mobile`. The runtime exports are `mobile`, and `test`, `describe`,
-`beforeEach`, `afterEach`, `beforeAll`, and `afterAll`. `test`, `beforeEach`,
-and `afterEach` are typed with the device methods on `context`; `beforeAll` and `afterAll`
-get no `context`, so set the device up in `beforeEach`. `mobileTools`, `tvTools`, and `foldTools`
-come from `@e2e-dev/mobile/tools`.
 
 ## Related
 
