@@ -489,19 +489,22 @@ describe('context device members', () => {
         message: expect.stringContaining('without a frame or any keyboard element on screen'),
       });
 
-      const covered = {
-        ...KEYBOARD_UP,
-        nodes: [
-          FORM_NODES[0],
-          { ref: '@e2', index: 1, parentIndex: 0, depth: 1, type: 'button', label: 'Canvas', rect: { x: 0, y: 0, width: 390, height: 583 } },
-        ],
-      };
-      captures(h, [covered]);
-      await expect(keys.dismiss()).rejects.toMatchObject({
-        code: 'UNSUPPORTED_CAPABILITY',
-        message: expect.stringMatching(/every point above the keyboard .*is on a control.*Done or close control/s),
-      });
-      expect(h.fake.calls.filter((call) => call.method === 'interactions.swipe')).toHaveLength(0);
+      for (const type of ['button', 'cell']) {
+        const covered = {
+          ...KEYBOARD_UP,
+          nodes: [
+            FORM_NODES[0],
+            { ref: '@e2', index: 1, parentIndex: 0, depth: 1, type, rect: { x: 0, y: 0, width: 390, height: 583 } },
+          ],
+        };
+        captures(h, [covered]);
+        await expect(keys.dismiss()).rejects.toMatchObject({
+          code: 'UNSUPPORTED_CAPABILITY',
+          message: expect.stringMatching(/every point above the keyboard .*is on a control.*Done or close control/s),
+        });
+      }
+      expect(h.fake.methods()).not.toContain('interactions.swipe');
+      expect(h.fake.methods()).not.toContain('interactions.pan');
     });
 
     it('tries a vertical drag when the horizontal one left the keyboard up', async () => {
@@ -517,6 +520,68 @@ describe('context device members', () => {
         { from: { x: 195, y: 383 }, to: { x: expect.closeTo(183.3, 2), y: 383 } },
         { from: { x: 195, y: 383 }, to: { x: 195, y: expect.closeTo(357.68, 2) } },
       ]);
+    });
+
+    it('drags down across the keyboard in a scroll view behind a full-screen toolbar', async () => {
+      const h = harness();
+      await openHandle(h);
+      await observed(h, 'Back');
+      h.fake.respond('command.keyboard', NO_DISMISS_KEY);
+      const screen = {
+        ...KEYBOARD_UP,
+        nodes: [
+          ...FORM_NODES.slice(0, 3),
+          { index: 3, parentIndex: 0, type: 'Toolbar', rect: { x: 0, y: 0, width: 390, height: 844 } },
+        ],
+      };
+      const moved = {
+        ...screen,
+        nodes: [...screen.nodes, { index: 4, parentIndex: 3, type: 'Button', rect: { x: 20, y: 400, width: 350, height: 44 } }],
+      };
+      captures(h, [screen, screen, moved, KEYBOARD_GONE]);
+      await keyboardOn(h.handle).dismiss();
+      // The last capture puts a toolbar button over the centre. Start above it and end halfway down the keyboard.
+      expect(h.fake.lastArgs('interactions.pan')).toEqual({ x: 195, y: 383, dx: 0, dy: 330.5, durationMs: 300 });
+    });
+
+    it('avoids a regular toolbar and skips the downward pan outside scroll views', async () => {
+      const h = harness();
+      await openHandle(h);
+      await observed(h, 'Back');
+      h.fake.respond('command.keyboard', NO_DISMISS_KEY);
+      const bar = { index: 1, parentIndex: 0, type: 'Toolbar', rect: { x: 0, y: 400, width: 390, height: 44 } };
+      captures(h, [{ ...KEYBOARD_UP, nodes: [FORM_NODES[0], bar] }]);
+      await expect(keyboardOn(h.handle).dismiss()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+      expect(h.fake.lastArgs('interactions.swipe')).toMatchObject({ from: { x: 195, y: 383 } });
+      expect(h.fake.methods()).not.toContain('interactions.pan');
+    });
+
+    it('uses only a downward pan between fields in a dense SwiftUI form', async () => {
+      const h = harness();
+      await openHandle(h);
+      await observed(h, 'Back');
+      h.fake.respond('command.keyboard', NO_DISMISS_KEY);
+      const rows = Array.from({ length: 10 }, (_, i) => {
+        const index = 2 + i * 2;
+        const y = 100 + i * 52;
+        return [
+          { index, parentIndex: 1, type: 'Cell', rect: { x: 16, y, width: 358, height: 52 } },
+          { index: index + 1, parentIndex: index, type: 'TextField', rect: { x: 36, y: y + 15, width: 318, height: 22 } },
+        ];
+      }).flat();
+      const form = {
+        ...KEYBOARD_UP,
+        nodes: [
+          FORM_NODES[0],
+          { ...FORM_NODES[1], type: 'CollectionView' },
+          ...rows,
+          { index: 22, parentIndex: 0, type: 'NavigationBar', rect: { x: 0, y: 0, width: 390, height: 844 } },
+        ],
+      };
+      captures(h, [form, KEYBOARD_GONE]);
+      await keyboardOn(h.handle).dismiss();
+      expect(h.fake.methods()).not.toContain('interactions.swipe');
+      expect(h.fake.lastArgs('interactions.pan')).toEqual({ x: 195, y: 412.25, dx: 0, dy: 301.25, durationMs: 300 });
     });
 
     it('starts only inside a scroll view when the screen has one', async () => {
@@ -568,7 +633,8 @@ describe('context device members', () => {
       expect(h.fake.calls.filter((call) => call.method === 'interactions.swipe')).toHaveLength(1);
     });
 
-    it('fails naming the alternatives when both drags leave the keyboard up', async () => {
+    it('distinguishes a visible keyboard from one that never settles after the downward pan', async () => {
+      autoAdvanceTimers();
       const h = harness();
       await openHandle(h);
       await observed(h, 'Back');
@@ -577,9 +643,14 @@ describe('context device members', () => {
       captures(h, [KEYBOARD_UP]);
       await expect(keys.dismiss()).rejects.toMatchObject({
         code: 'UNSUPPORTED_CAPABILITY',
-        message: expect.stringMatching(/stayed up through a horizontal and a vertical drag.*Done or close control.*Enter/s),
+        message: expect.stringMatching(/stayed up after dragging.*Done or close control.*Enter/s),
       });
       expect(h.fake.calls.filter((call) => call.method === 'interactions.swipe')).toHaveLength(2);
+      expect(h.fake.calls.filter((call) => call.method === 'interactions.pan')).toHaveLength(1);
+
+      const moving = { ...KEYBOARD_UP, keyboard: { kind: 'tree-rejected', derivation: 'docked-tree' } };
+      captures(h, [KEYBOARD_UP, KEYBOARD_UP, KEYBOARD_UP, moving]);
+      await expect(keys.dismiss()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('Read it again') });
     });
 
     it('reads the keyboard off Keyboard or XCUIElementTypeKeyboard elements when the capture carries no keyboard fact', async () => {
