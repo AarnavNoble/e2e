@@ -127,6 +127,7 @@ on the engine:
 | Engine | Measures | `ratio` |
 | --- | --- | --- |
 | `@e2e-dev/web` | The viewport, scrolling or `overflow` ancestors, and frames clip the box, as in Playwright | Supported |
+| `@e2e-dev/electron` | The viewport and scrolling or `overflow` ancestors clip the box, though scrollers inside closed shadow roots don't clip slotted elements | Supported |
 | `@e2e-dev/mobile` | Scroll containers clip the device-reported bounds, and offscreen nodes leave the tree | `ratio > 0` fails with `UNSUPPORTED_CAPABILITY` once the node is on screen |
 
 It fails at once with `UNSUPPORTED_CAPABILITY`, `.not` included, if the target's
