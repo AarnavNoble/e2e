@@ -1353,6 +1353,9 @@ alert(action: 'accept' | 'dismiss'): Promise<void>;
 await context.alert('accept');
 ```
 
+On iOS it picks the button by its English label, so an alert in another language,
+or one whose buttons it does not recognize, can fail.
+
 #### `clipboard`
 
 ```ts
