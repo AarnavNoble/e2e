@@ -533,10 +533,11 @@ class LocatorImpl extends QueriesImpl implements Locator {
     rejectUnknownOptions(api, options, ['timeout', 'position', 'modifiers', 'count']);
     const modifiers = requireModifiers(options?.modifiers, api);
     const count = requireTapCount(options?.count, api);
+    const pointer: { readonly pointer?: 'mouse' } = api === 'click' ? { pointer: 'mouse' } : {};
     if (options?.position === undefined) {
-      if (count === 1) return this.dispatchTap(api, { kind: 'tap', ...modifiers }, options?.timeout);
-      if (count === 2) return this.dispatchTap(api, { kind: 'doubleTap', ...modifiers }, options?.timeout, count);
-      return this.dispatchTap(api, { kind: 'multiTap', count, ...modifiers }, options?.timeout, count);
+      if (count === 1) return this.dispatchTap(api, { kind: 'tap', ...pointer, ...modifiers }, options?.timeout);
+      if (count === 2) return this.dispatchTap(api, { kind: 'doubleTap', ...pointer, ...modifiers }, options?.timeout, count);
+      return this.dispatchTap(api, { kind: 'multiTap', count, ...pointer, ...modifiers }, options?.timeout, count);
     }
     if (count !== 1) {
       throw new TestError('INVALID_ARGUMENT', `${api}() does not take count with a position yet; drop one of them`);
@@ -549,30 +550,34 @@ class LocatorImpl extends QueriesImpl implements Locator {
       'locator',
       `locator.${api}`,
       `${this.label} at ${describePoint(position)}`,
-      () => this.context.engine.performWithin(this.expression, position, { kind: 'tap' }, options.timeout),
+      () => this.context.engine.performWithin(this.expression, position, { kind: 'tap', ...pointer }, options.timeout),
     );
   }
 
   doubleTap(options?: ClickOptions): Promise<void> {
-    return this.clickWith('doubleTap', 'doubleTap', options);
+    return this.clickWith('doubleTap', options);
   }
 
   dblclick(options?: ClickOptions): Promise<void> {
-    return this.clickWith('dblclick', 'doubleTap', options);
+    return this.clickWith('dblclick', options);
   }
 
   secondaryTap(options?: ClickOptions): Promise<void> {
-    return this.clickWith('secondaryTap', 'secondaryTap', options);
+    return this.clickWith('secondaryTap', options);
   }
 
   /** A double or secondary tap, with the keys `modifiers` holds for it. */
   private clickWith(
     api: 'doubleTap' | 'dblclick' | 'secondaryTap',
-    kind: 'doubleTap' | 'secondaryTap',
     options: ClickOptions | undefined,
   ): Promise<void> {
     rejectUnknownOptions(api, options, ['timeout', 'modifiers']);
-    return this.dispatchTap(api, { kind, ...requireModifiers(options?.modifiers, api) }, options?.timeout);
+    const modifiers = requireModifiers(options?.modifiers, api);
+    const action: TapAction =
+      api === 'dblclick'
+        ? { kind: 'doubleTap', pointer: 'mouse', ...modifiers }
+        : { kind: api, ...modifiers };
+    return this.dispatchTap(api, action, options?.timeout);
   }
 
   /**

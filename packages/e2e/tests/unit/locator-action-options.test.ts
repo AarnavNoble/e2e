@@ -13,6 +13,7 @@ import {
   type LocatorAction,
   type LocatorActionKind,
   type LocatorExpression,
+  type PointerAction,
   LOCATOR_ACTION_KINDS,
 } from '@e2e-dev/core/lib/engine/index';
 import type { ActionOptions, Locator, ScreenScope, TapOptions } from '@e2e-dev/core/lib/types';
@@ -99,13 +100,13 @@ describe('locator action options', () => {
     }
 
     it.each([
-      ['tap', (locator: Locator) => locator.tap({ modifiers: ['Shift'] })],
-      ['dblclick', (locator: Locator) => locator.dblclick({ modifiers: ['Shift'] })],
-      ['secondaryTap', (locator: Locator) => locator.secondaryTap({ modifiers: ['Shift'] })],
-    ] as const)('%s hands the held keys to an engine that declares actions.modifiers', async (verb, call) => {
+      ['tap', (locator: Locator) => locator.tap({ modifiers: ['Shift'] }), { kind: 'tap', modifiers: ['Shift'] }],
+      ['dblclick', (locator: Locator) => locator.dblclick({ modifiers: ['Shift'] }), { kind: 'doubleTap', pointer: 'mouse', modifiers: ['Shift'] }],
+      ['secondaryTap', (locator: Locator) => locator.secondaryTap({ modifiers: ['Shift'] }), { kind: 'secondaryTap', modifiers: ['Shift'] }],
+    ] as const)('%s hands the held keys to an engine that declares actions.modifiers', async (verb, call, expected) => {
       const { screen, steps, received } = await modifierScreen(true);
       await call(screen.getByLabel('Agree'));
-      expect(received).toEqual([{ kind: verb === 'dblclick' ? 'doubleTap' : verb, modifiers: ['Shift'] }]);
+      expect(received).toEqual([expected]);
       expect(steps.all()).toEqual([
         expect.objectContaining({ api: `locator.${verb}`, label: 'getByLabel("Agree") with Shift', status: 'passed' }),
       ]);
@@ -261,6 +262,47 @@ describe('locator action options', () => {
         expect.objectContaining({ api: 'locator.tap', label: 'getByLabel("Agree") at (1, 1)', status: 'passed' }),
       ]);
     });
+  });
+
+  it('sets pointer: "mouse" on click() and dblclick() forms while tap() and doubleTap() omit it', async () => {
+    const box = { ...BOX, rect: { x: 10, y: 20, width: 100, height: 40 } };
+    const received: LocatorAction[] = [];
+    const at: PointerAction[] = [];
+    const { screen } = await screenOver({
+      locate: async (expression) => resolveExpression(expression, [box]),
+      observe: () => snapshot([box]),
+      perform: (_ref, action) => {
+        received.push(action);
+      },
+      performAt: (_point, action) => {
+        at.push(action);
+      },
+      timeoutMs: 1_000,
+    });
+
+    const locator = screen.getByLabel('Agree');
+    await locator.click();
+    await locator.dblclick();
+    await locator.click({ count: 2 });
+    await locator.click({ count: 3 });
+    await locator.tap();
+    await locator.doubleTap();
+    await locator.tap({ count: 3 });
+
+    expect(received).toStrictEqual([
+      { kind: 'tap', pointer: 'mouse' },
+      { kind: 'doubleTap', pointer: 'mouse' },
+      { kind: 'doubleTap', pointer: 'mouse' },
+      { kind: 'multiTap', count: 3, pointer: 'mouse' },
+      { kind: 'tap' },
+      { kind: 'doubleTap' },
+      { kind: 'multiTap', count: 3 },
+    ]);
+
+    await locator.tap({ position: { x: 1, y: 1 } });
+    await locator.click({ position: { x: 1, y: 1 } });
+
+    expect(at).toStrictEqual([{ kind: 'tap' }, { kind: 'tap', pointer: 'mouse' }]);
   });
 
   it('longPress sends a duration from 100 through 10000 and none when unset, so the engine default holds', async () => {
