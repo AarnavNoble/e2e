@@ -19,6 +19,7 @@ import { withMessage } from './heading.ts';
 import { anySignal, checkOptions, retry, track } from './retry.ts';
 import { describeExpected, isInstance, matchesThrown } from './thrown.ts';
 import { isOkStatus } from '../run/http-status.ts';
+import { collectionEquality } from './collection-equality.ts';
 import { vitestExpect } from './vitest-expect.ts';
 
 function fail(message: string): never {
@@ -106,7 +107,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toEqual(expected: unknown): void {
     const { equals, iterableEquality } = vitestExpect();
     this.check(
-      equals(this.actual, expected, [iterableEquality]),
+      equals(this.actual, expected, [collectionEquality, iterableEquality]),
       () => `expected ${format(this.actual)} to equal ${format(expected)}`,
       () => `expected ${format(this.actual)} not to equal ${format(expected)}`,
     );
@@ -116,7 +117,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
   toStrictEqual(expected: unknown): void {
     const { arrayBufferEquality, equals, iterableEquality, sparseArrayEquality, typeEquality } = vitestExpect();
     this.check(
-      equals(this.actual, expected, [iterableEquality, typeEquality, sparseArrayEquality, arrayBufferEquality], true),
+      equals(this.actual, expected, [collectionEquality, iterableEquality, typeEquality, sparseArrayEquality, arrayBufferEquality], true),
       () => `expected ${formatStrict(this.actual)} to strictly equal ${formatStrict(expected)}`,
       () => `expected ${formatStrict(this.actual)} not to strictly equal ${formatStrict(expected)}`,
     );
@@ -132,7 +133,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     }
     const { equals, iterableEquality, subsetEquality } = vitestExpect();
     this.check(
-      equals(actual, expected, [iterableEquality, keylessEquality, subsetEquality]),
+      equals(actual, expected, [collectionEquality, iterableEquality, keylessEquality, subsetEquality]),
       () => `expected ${format(actual)} to match object ${format(expected)}`,
       () => `expected ${format(actual)} not to match object ${format(expected)}`,
     );
@@ -212,7 +213,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     const [value] = expected;
     const { equals, iterableEquality } = vitestExpect();
     this.check(
-      found.present && equals(found.value, value, [iterableEquality]),
+      found.present && equals(found.value, value, [collectionEquality, iterableEquality]),
       () =>
         found.present
           ? `expected property "${label}" of ${format(this.actual)} to equal ${format(value)}, got ${format(found.value)}`
@@ -477,7 +478,7 @@ function hasEqualItem(collection: Iterable<unknown>, expected: unknown): boolean
   const { equals, iterableEquality } = vitestExpect();
   // Stops at the first match: a generator may never end.
   for (const item of collection) {
-    if (equals(item, expected, [iterableEquality])) return true;
+    if (equals(item, expected, [collectionEquality, iterableEquality])) return true;
   }
   return false;
 }

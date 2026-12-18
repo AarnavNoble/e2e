@@ -5,6 +5,7 @@ import { TestError } from '@e2e-dev/core/lib/internal/errors';
 import { testPattern } from '@e2e-dev/core/lib/internal/regexp';
 import type { ThrowExpectation } from '../types/expect.ts';
 import { format, isError } from './format.ts';
+import { collectionEquality } from './collection-equality.ts';
 import { vitestExpect } from './vitest-expect.ts';
 
 /** A thrown value's message as Jest reads it: its `message` when that is a string, else the value as text. */
@@ -35,7 +36,7 @@ function sameError(wanted: Messaged, got: Messaged): boolean {
     if (wantedCause == null || gotCause == null) return wantedCause == null && gotCause == null;
     if (!isError(wantedCause) || !isError(gotCause)) {
       const { equals, iterableEquality } = vitestExpect();
-      return equals(wantedCause, gotCause, [iterableEquality]);
+      return equals(wantedCause, gotCause, [collectionEquality, iterableEquality]);
     }
     // Two chains that came back to a pair already compared are the same loop.
     const against = compared.get(wantedCause) ?? new Set();
@@ -106,6 +107,6 @@ export function matchesThrown(thrown: unknown, expected: ThrowExpectation | unde
   if (types.isRegExp(expected)) return testPattern(expected.source, expected.flags, messageOf(thrown));
   if (typeof expected === 'function') return isInstance('toThrow', thrown, expected);
   const { isAsymmetric, iterableEquality } = vitestExpect();
-  if (isAsymmetric(expected)) return expected.asymmetricMatch(thrown, [iterableEquality]);
+  if (isAsymmetric(expected)) return expected.asymmetricMatch(thrown, [collectionEquality, iterableEquality]);
   return hasMessage(expected) && sameError(expected, hasMessage(thrown) ? thrown : { message: messageOf(thrown) });
 }
