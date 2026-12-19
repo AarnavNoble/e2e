@@ -970,8 +970,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
    * `<button><img alt="Search"></button>` is the button "Search", an icon
    * whose only child is
    * `<svg aria-labelledby="t"><title id="t">Close</title></svg>` is "Close",
-   * and a hidden `<span>` a button references still names it. Any other form
-   * control's content is its value, not label text, so it contributes nothing.
+   * and a hidden `<span>` a button references still names it. Any other
+   * native form control adds its labels, not its content
+   * (`nativeControlNameOf`), and nothing at all to label text.
    * The title is the fallback only for empty content, untrimmed as Playwright
    * reads it: the spaces a block-level child adds count, so a flex container's
    * blockified icon keeps the container's `title` out of the name, the name
@@ -997,12 +998,49 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const title = getAttr(el, 'title');
       return title === null ? '' : title.trim();
     }
+    const native = walk.accessible ? nativeControlNameOf(el, walk) : null;
+    if (native !== null) return native;
     if (NAME_OPAQUE_TAGS.has(tagOf(el))) return '';
     if (walk.fromContent && !addsContentToName(el)) return excludedDescendantNameOf(el, walk);
     const content = childrenNameOf(el, walk);
     if (content !== '') return content;
     const title = getAttr(el, 'title');
     return title === null ? '' : title.trim();
+  };
+
+  /** Native form controls Playwright names by their labels, never their content (`nativeControlNameOf`). */
+  const NATIVE_CONTROL_TAGS = ['INPUT', 'TEXTAREA', 'SELECT', 'METER', 'PROGRESS'];
+
+  /**
+   * What a native form control adds to a name computed through another
+   * element when it adds no value (`embeddedControlNameOf`), as Playwright's
+   * role selector reads it: its associated labels, else a file input's
+   * "Choose File", else its `title`, or a text field's placeholder. So a row
+   * holding a checkbox that `<label for="c">Done</label>` names and the cell
+   * "Audit" is the row "Done Audit". Null for any other element.
+   */
+  const nativeControlNameOf = (el: Element, walk: NameWalk): string | null => {
+    if (NATIVE_CONTROL_TAGS.indexOf(tagOf(el)) === -1 || isPresentational(el)) return null;
+    const labels = associatedLabels(el);
+    if (labels.length > 0) {
+      return labels
+        .map((label) =>
+          contentNameOf(label, styleOf(label), {
+            inReference: false,
+            hiddenAllowed: isReferenceHidden(label),
+            visited: walk.visited,
+            accessible: true,
+            fromContent: false,
+          })
+            .replace(/\s+/g, ' ')
+            .trim())
+        .filter((text) => text !== '')
+        .join(' ');
+    }
+    if (el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
+    const title = (el.getAttribute('title') ?? '').trim();
+    if (title !== '' || !isPlaceholderNamed(el, null)) return title;
+    return (el.getAttribute('placeholder') ?? '').trim();
   };
 
   /**

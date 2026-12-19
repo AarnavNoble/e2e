@@ -208,10 +208,15 @@ describe('names from content and precedence', () => {
       <span id="count">Count <input value="2"> rows</span><button aria-labelledby="count" data-testid="referenced">z</button>
       <label for="qty">Qty <input value="5"> items</label><input id="qty" data-testid="label-for">
       <label>Inside <input value="9" data-testid="own-label"></label>
+      <table>
+        <tr data-testid="labelled-checkbox"><td><input type="checkbox" id="done"></td><td>Audit</td></tr>
+        <tr data-testid="file"><td>Report</td><td><input type="file"></td></tr>
+      </table>
+      <label for="done">Done</label>
     `);
     const { tree } = await capture();
     const byTestId = new Map(flatten(tree).map((node) => [node.testId, node]));
-    const cases: readonly [testId: string, role: 'button' | 'textbox', name: string][] = [
+    const cases: readonly [testId: string, role: 'button' | 'textbox' | 'row', name: string][] = [
       ['textbox', 'button', 'Flash the screen 3 times'],
       ['search', 'button', 'Find q now'],
       ['textarea', 'button', 'Note hi end'],
@@ -234,6 +239,9 @@ describe('names from content and precedence', () => {
       ['label-for', 'textbox', 'Qty 5 items'],
       // A control inside its own label is the name's subject, never part of it.
       ['own-label', 'textbox', 'Inside'],
+      // A control that adds no value adds its label, or a file input its button's text.
+      ['labelled-checkbox', 'row', 'Done Audit'],
+      ['file', 'row', 'Report Choose File'],
     ];
     for (const [testId, role, name] of cases) {
       expect(byTestId.get(testId), testId).toMatchObject({ role, name });
