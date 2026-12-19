@@ -2322,10 +2322,13 @@ export class CdpPage {
     const info: ChildSessionInfo = { targetId: targetInfo.targetId, type: targetInfo.type, url: targetInfo.url };
     if (targetInfo.type !== 'iframe') {
       // A worker has no frames: the hooks and user-agent/locale overrides run before it starts.
+      // The worker's script request starts on the page's session and finishes on the worker's.
       const offs = targetInfo.type === 'worker'
         ? [
           child.on('Target.attachedToTarget', (event) => this.trackChildAttached(event)),
           child.on('Target.detachedFromTarget', ({ sessionId: detached }) => this.childDetached(detached)),
+          child.on('Network.loadingFinished', ({ requestId }) => this.requestEnded(child, requestId)),
+          child.on('Network.loadingFailed', ({ requestId, errorText }) => this.requestEnded(child, requestId, errorText)),
         ]
         : [];
       this.sessions.set(sessionId, { session: child, info, offs });
@@ -2334,6 +2337,7 @@ export class CdpPage {
       if (targetInfo.type === 'worker') {
         setup.push(...this.workerEmulationCommands(child));
         setup.push(child.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }).catch(() => undefined));
+        setup.push(child.send('Network.enable').catch(() => undefined));
       }
       await Promise.all([...setup, child.send('Runtime.runIfWaitingForDebugger').catch(() => undefined)]);
       return;

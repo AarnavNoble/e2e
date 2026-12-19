@@ -54,6 +54,10 @@ const PAGES: Readonly<Record<string, string>> = {
     new MutationObserver(() => scrollBy(0, 40)).observe(document.documentElement, { childList: true });
   </script></body>`,
   '/plain': '<!doctype html><body><p>Plain</p></body>',
+  // The worker's script request starts on the page's session and finishes on the worker's.
+  '/worker': `<!doctype html><body><p>Worker</p><script>
+    new Worker(URL.createObjectURL(new Blob(["postMessage('ready')"], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
+  </script></body>`,
   '/check-watch': `<!doctype html><body><label><input id="ok" type="checkbox">OK</label><label><input id="refuse" type="checkbox" onclick="event.preventDefault()">Refuse</label></body>`,
   '/typing': '<!doctype html><body><input id="t" autofocus></body>',
   // The page hides its password field from its own DOM queries.
@@ -827,6 +831,16 @@ describe('CdpPage regressions on real Chromium', () => {
       const started = performance.now();
       await own.navigate(`${origin}/plain?again`, { timeoutMs: 10_000, waitUntil: 'networkidle' });
       expect(performance.now() - started).toBeGreaterThanOrEqual(490);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('settles networkidle on a page that starts a dedicated worker', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.navigate(`${origin}/worker`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'globalThis.worker')).toBe('ready');
     } finally {
       await own.close();
     }
