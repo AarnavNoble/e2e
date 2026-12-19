@@ -981,6 +981,7 @@ const message = await screen.getByRole('alert').textContent();
 
 - Web では、DOM の `textContent` ではなく `innerText` と同じ内容を読みます。CSS の `text-transform` が適用され、`display: none` の子孫は除外し、`<br>` はスペースになります。
 - `display: none` など、ノード自身が描画されていない場合は、`innerText` と同じく DOM のテキストを読みます。
+- オープンな Shadow Root が描画するテキストも、Playwright の `toHaveText` と同じく、ホスト自身の子要素の後に含まれます。クローズドな Shadow Root のテキストは含まれません。
 
 #### `inputValue`
 

@@ -981,6 +981,7 @@ const message = await screen.getByRole('alert').textContent();
 
 - 在网页端，读取的是 `innerText` 的内容，而非 DOM 的 `textContent`：会应用 CSS `text-transform`，忽略 `display: none` 后代，并将 `<br>` 读取为空格。
 - 本身未渲染的节点（例如 `display: none` 节点）会读取其 DOM 文本，与 `innerText` 一样。
+- 开放的 Shadow Root 渲染的文本也包含在内，位于宿主自身子节点之后，与 Playwright 的 `toHaveText` 一致。封闭的 Shadow Root 中的文本不包含在内。
 
 #### `inputValue`
 
