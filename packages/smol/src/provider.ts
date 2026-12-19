@@ -291,22 +291,26 @@ export function smol(options: SmolOptions = {}): BrowserProvider {
       if (prepare !== undefined) await prepare(endpoint);
       return { machine, endpoint };
     } catch (cause) {
+      // An abort during cleanup must not turn a startup failure into a retry for other waiters.
+      const failure: unknown = request.signal.aborted ? request.signal.reason : cause;
       await machines.delete(name).catch(() => false);
-      throw cause;
+      throw failure;
     }
   };
 
   /** Each slot's warm browser in this process, booted by the first attempt that needs it. */
-  const warm = new Map<string, Promise<Browser>>();
-  const warmFor = (request: BrowserRequest): Promise<Browser> => {
+  const warm = new Map<string, { readonly browser: Promise<Browser>; readonly signal: AbortSignal }>();
+  const warmFor = async (request: BrowserRequest): Promise<Browser> => {
     const slot = `${prefixFor(request.runId, request.targetName)}-w${request.slot}`;
-    let browser = warm.get(slot);
-    if (browser === undefined) {
+    let booting = warm.get(slot);
+    if (booting === undefined) {
       // Use a new name even when a failed boot left an undeletable machine.
-      browser = boot(request, `${slot}-${randomBytes(6).toString('hex')}`);
-      warm.set(slot, browser);
+      const browser = boot(request, `${slot}-${randomBytes(6).toString('hex')}`);
+      const started = { browser, signal: request.signal };
+      booting = started;
+      warm.set(slot, started);
       // A timed-out attempt must not lend its still-running boot to a replacement worker.
-      const discard = () => { if (warm.get(slot) === browser) warm.delete(slot); };
+      const discard = () => { if (warm.get(slot) === started) warm.delete(slot); };
       request.signal.addEventListener('abort', discard, { once: true });
       if (request.signal.aborted) discard();
       void browser.then(
@@ -314,7 +318,13 @@ export function smol(options: SmolOptions = {}): BrowserProvider {
         () => { request.signal.removeEventListener('abort', discard); discard(); },
       );
     }
-    return browser;
+    try {
+      return await booting.browser;
+    } catch (cause) {
+      // The boot stops with the signal of the attempt that started it; an attempt that only waited on it boots again.
+      if (booting.signal.aborted && cause === booting.signal.reason && !request.signal.aborted) return warmFor(request);
+      throw cause;
+    }
   };
 
   return {

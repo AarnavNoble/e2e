@@ -22,6 +22,7 @@ const sdk = vi.hoisted(() => {
     machines: [] as string[],
     exitCode: 0,
     deleteFailures: new Map<string, Error>(),
+    onDelete: undefined as (() => void) | undefined,
     branchFailure: undefined as Error | undefined,
     createLockFailures: 0,
     blockAppShell: false,
@@ -68,6 +69,7 @@ const sdk = vi.hoisted(() => {
       return machine;
     }
     async delete(): Promise<void> {
+      state.onDelete?.();
       const failure = state.deleteFailures.get(this.name);
       if (failure !== undefined) throw failure;
       state.deleted.push(this.name);
@@ -86,7 +88,7 @@ vi.mock('smolmachines', () => ({ Machine: sdk.Machine }));
 const fetched: string[] = [];
 
 beforeEach(() => {
-  Object.assign(sdk.state, { created: [], scripts: [], branches: [], deleted: [], connected: [], connectedOptions: [], files: [], machines: [], exitCode: 0, deleteFailures: new Map(), branchFailure: undefined, createLockFailures: 0, blockAppShell: false, appShellEntered: undefined });
+  Object.assign(sdk.state, { created: [], scripts: [], branches: [], deleted: [], connected: [], connectedOptions: [], files: [], machines: [], exitCode: 0, deleteFailures: new Map(), onDelete: undefined, branchFailure: undefined, createLockFailures: 0, blockAppShell: false, appShellEntered: undefined });
   fetched.length = 0;
   vi.stubGlobal('fetch', async (url: string) => {
     fetched.push(url);
@@ -296,7 +298,11 @@ describe('smol()', () => {
   it('deletes a machine whose browser does not start, and boots again on the next attempt', async () => {
     const provider = smol();
     sdk.state.exitCode = 1;
-    await expect(provider.acquire(request({ attemptId: 'a1' }))).rejects.toThrow(/command exited 1: chromium did not start:; no display/);
+    const starter = new AbortController();
+    sdk.state.onDelete = () => starter.abort();
+    const first = provider.acquire(request({ attemptId: 'a1', signal: starter.signal }));
+    const waiting = provider.acquire(request({ attemptId: 'waiting' }));
+    await Promise.all([first, waiting].map((lease) => expect(lease).rejects.toThrow(/command exited 1: chromium did not start:; no display/)));
     expect(sdk.state.deleted).toEqual([sdk.state.created[0]!.config.name]);
     sdk.state.exitCode = 0;
     await provider.acquire(request({ attemptId: 'a2' }));
@@ -304,12 +310,13 @@ describe('smol()', () => {
     expect(sdk.state.created[1]!.config.name).not.toBe(sdk.state.created[0]!.config.name);
   });
 
-  it('aborts an in-VM app launch, deletes the machine, and boots a fresh one on retry', async () => {
+  it('aborts an in-VM app launch, deletes the machine, and boots a fresh one for a retry and a live attempt that waited on it', async () => {
     const provider = smol({ app: { source: process.cwd(), start: 'node server.mjs', port: 3000 } });
     const controller = new AbortController();
     sdk.state.blockAppShell = true;
     const appStarted = new Promise<void>((resolve) => { sdk.state.appShellEntered = resolve; });
     const first = provider.acquire(request({ attemptId: 'a1', signal: controller.signal }));
+    const waiting = provider.acquire(request({ attemptId: 'a3' }));
     await appStarted;
     controller.abort(new Error('launch timed out'));
     sdk.state.blockAppShell = false;
@@ -317,8 +324,11 @@ describe('smol()', () => {
     await expect(first).rejects.toThrow('launch timed out');
     expect(sdk.state.deleted).toEqual([sdk.state.created[0]!.config.name]);
     await replacement;
+    await waiting;
     expect(sdk.state.created).toHaveLength(2);
-    expect(sdk.state.created[1]!.config.name).not.toBe(sdk.state.created[0]!.config.name);
+    const fresh = sdk.state.created[1]!.config.name;
+    expect(fresh).not.toBe(sdk.state.created[0]!.config.name);
+    expect(sdk.state.branches.map(({ source }) => source)).toEqual([fresh, fresh]);
   });
 
   it('sweeps the run and target’s machines, branches before their source, and names what it could not delete', async () => {
