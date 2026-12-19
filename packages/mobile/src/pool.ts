@@ -551,7 +551,7 @@ export class DevicePool {
   private async place(sessions: WarmedSessions, slot: number, bindings: SlotBinding[], info: PoolPrepareInfo): Promise<MobileResource> {
     let binding = bindings[slot]!;
     if (binding.deviceId === undefined) {
-      binding = await this.identify(binding, info.signal, info.log);
+      binding = await this.identify(binding, info.signal, info.log, sessions);
       bindings[slot] = binding;
     }
     const key = deviceKey(binding);
@@ -589,8 +589,10 @@ export class DevicePool {
    * agent-device boots for the selection (a shut-down simulator, an AVD by
    * name, or the newest when nothing is named) under a session of its own,
    * closed right after, so the device's own session can be named after it.
+   * A boot cancelled before it landed is closed once it does, and with
+   * `sessions` that close is one `provision` waits for and reports.
    */
-  private async identify(binding: SlotBinding, signal: AbortSignal, log: (line: string) => void): Promise<SlotBinding> {
+  private async identify(binding: SlotBinding, signal: AbortSignal, log: (line: string) => void, sessions?: WarmedSessions): Promise<SlotBinding> {
     if (binding.device !== undefined && readsAsDeviceId(binding.device)) return byId(binding, binding.device);
     if (binding.device !== undefined) {
       const name = binding.device.toLowerCase();
@@ -598,7 +600,8 @@ export class DevicePool {
       if (booted.length === 1) return byId(binding, booted[0]!.id);
     }
     // Owned by this process, so a run after one killed mid-boot reclaims the device it claimed.
-    const client = this.createClient(`${this.prefix}-${OWNER}-boot-${randomUUID().slice(0, 8)}`, binding);
+    const session = `${this.prefix}-${OWNER}-boot-${randomUUID().slice(0, 8)}`;
+    const client = this.createClient(session, binding);
     const label = deviceLabel(binding) ?? `a ${this.options.platform} device`;
     log(`booting ${label} to learn its id`);
     let boot: Promise<{ readonly id?: unknown }> | undefined;
@@ -610,9 +613,13 @@ export class DevicePool {
       // A daemon that names no id leaves the device as configured.
       return typeof booted.id === 'string' && booted.id !== '' ? byId(binding, booted.id) : binding;
     } finally {
-      await close();
       // A boot cancelled before it landed opens its session when it does; that session is closed then.
-      if (signal.aborted && boot !== undefined) void boot.then(close, close);
+      if (signal.aborted && boot !== undefined && sessions !== undefined) {
+        sessions.abandonBoot(boot, client, session);
+      } else {
+        await close();
+        if (signal.aborted && boot !== undefined) void boot.then(close, close);
+      }
     }
   }
 

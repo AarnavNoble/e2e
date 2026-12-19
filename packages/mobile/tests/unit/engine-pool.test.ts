@@ -572,11 +572,13 @@ describe('prepare', () => {
   });
 
   it.each([
-    [true, 'closed'],
-    [false, 'refused'],
-  ] as const)('uses the post-boot close when prepare was cancelled (early refusal: %s, post-boot: %s)', async (earlyRefusal, postBoot) => {
-    const h = harness({ device: undefined });
-    h.fake.respond('devices.list', () => [booted('A')]);
+    [true, 'closed', 'warm'],
+    [false, 'refused', 'warm'],
+    // A configured name with no booted match boots first to learn its id; that session reports alike.
+    [false, 'refused', 'cold'],
+  ] as const)('uses the post-boot close when prepare was cancelled (early refusal: %s, post-boot: %s, %s)', async (earlyRefusal, postBoot, start) => {
+    const h = harness({ device: start === 'warm' ? undefined : 'iPhone 16e' });
+    if (start === 'warm') h.fake.respond('devices.list', () => [booted('A')]);
     const boot = deferred<object>();
     let landed = false;
     h.fake.respond('devices.boot', () => boot.promise.then((value) => {
@@ -601,7 +603,8 @@ describe('prepare', () => {
     expect(closedAfterBoot).toEqual([false, true]);
     expect(lines).not.toContain('a warmed session did not close: early close refused');
     const rollback = lines.filter((line) => line.startsWith('cleanup after failed prepare:'));
-    expect(rollback).toEqual(postBoot === 'refused' ? [expect.stringContaining(`"e2e-${OWNER}-run_1-${IOS_TARGET}-0" (late close refused)`)] : []);
+    const session = start === 'warm' ? `e2e-${OWNER}-run_1-${IOS_TARGET}-0` : `e2e-${OWNER}-boot-[0-9a-f]{8}`;
+    expect(rollback).toEqual(postBoot === 'refused' ? [expect.stringMatching(new RegExp(`"${session}" \\(late close refused\\)`))] : []);
   });
 
   it('closes the session of a boot that resolves or rejects after its start was cancelled', async () => {
