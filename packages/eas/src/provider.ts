@@ -194,12 +194,20 @@ export function expoSimulators(options: ExpoSimulatorsOptions = {}): DeviceProvi
         held?.delete(created.id);
         if (held?.size === 0) idleDeadlines.delete(request.runId);
         leaseClients.delete(created.id);
-        const outcome = await client.stop(created.id, AbortSignal.timeout(10_000)).then(
-          () => 'stopped it',
+        // A cancelled slot stops its session here instead of getting the mobile engine's 30s rollback window.
+        const stopTimeout = request.signal.aborted ? 30_000 : 10_000;
+        const cancelled = request.signal.aborted && (cause === request.signal.reason || (cause instanceof Error && cause.name === 'AbortError'));
+        const stopFailure = await client.stop(created.id, AbortSignal.timeout(stopTimeout)).then(
+          () => undefined,
           (stopCause: unknown) => `stopping it failed, so Expo stops it at its idle or duration limit (${messageOf(stopCause)})`,
         );
-        const reason = request.signal.aborted ? 'cancelled' : messageOf(cause);
-        throw new Error(`simulator session ${created.id} ${what}: ${reason}; ${outcome}, ${created.url}`, { cause });
+        const reason = cancelled ? 'cancelled' : messageOf(cause);
+        const error = new Error(`simulator session ${created.id} ${what}: ${reason}; ${stopFailure ?? 'stopped it'}, ${created.url}`, { cause });
+        if (cancelled && stopFailure === undefined) {
+          error.name = 'AbortError';
+          error.cause = request.signal.reason;
+        }
+        throw error;
       };
       const session = await ready(client, created.id, request).catch((cause: unknown) => abandon('did not become ready', cause));
       if (session.openPreviewUrl !== undefined) request.log(`watch at ${session.openPreviewUrl}`);

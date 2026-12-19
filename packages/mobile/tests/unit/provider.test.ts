@@ -6,6 +6,7 @@
  */
 
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from 'agent-device';
 import { ConfigurationError, type EngineCall, type EngineProvisionResult } from '@e2e-dev/core/engine';
@@ -489,6 +490,51 @@ describe('device provider', () => {
       message: expect.stringContaining('could not lease a device: token missing'),
     });
     expect(released.map((lease) => lease.id)).toEqual(['l-0']);
+
+    // Slots still queued are cancelled: the run fails with the real failure, and a lease granted after the cancel is released.
+    const late: DeviceLease[] = [];
+    const queued: DeviceProvider = {
+      name: 'queued',
+      async acquire(request) {
+        if (request.slot === 1) throw new Error('no capacity');
+        if (request.slot === 3) await delay(5_000, undefined, { signal: request.signal });
+        await new Promise((resolve) => request.signal.addEventListener('abort', resolve, { once: true }));
+        if (request.slot === 0) throw new Error('could not stop queued session');
+        return { id: `q-${request.slot}`, daemon: { baseUrl: 'https://d.example' } };
+      },
+      async release(lease) {
+        late.push(lease);
+      },
+    };
+    const log = vi.fn();
+    const preparing = prepare(harness({ device: queued }), 4, log);
+    await expect(preparing).rejects.toThrow('could not lease a device: no capacity');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('could not stop queued session'));
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('slot 4'));
+    await expect(preparing).rejects.toThrow('could not stop queued session');
+    await expect(preparing).rejects.not.toThrow('slot 4');
+    expect(late.map((lease) => lease.id)).toEqual(['q-2']);
+  });
+
+  it('cancels a pending acquire on run interruption and releases its late lease without booting', async () => {
+    const cloud = provider();
+    const queued = deferred();
+    const device: DeviceProvider = {
+      ...cloud.impl,
+      async acquire(request) {
+        queued.resolve();
+        await new Promise((resolve) => request.signal.addEventListener('abort', resolve, { once: true }));
+        return cloud.impl.acquire(request);
+      },
+    };
+    const h = harness({ device });
+    const abort = new AbortController();
+    const preparing = h.prepare({ demand: 1, signal: abort.signal });
+    await queued.promise;
+    abort.abort();
+    await expect(preparing).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(cloud.released.map((lease) => lease.id)).toEqual(['lease-0']);
+    expect(h.fake.methods()).toEqual([]);
   });
 
   it('keeps the first failure while cancelling a stalled sibling and closing its late boot', async () => {

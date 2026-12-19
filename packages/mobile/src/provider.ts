@@ -49,7 +49,7 @@ export interface DeviceRequest {
   readonly projectRoot: string;
   /** The run's environment: where a provider reads its token from, never `process.env`. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** Aborts on interrupt only; acquiring has no budget of its own. */
+  /** Aborts on interrupt, or once another slot's `acquire` failed; acquiring has no budget of its own. */
   readonly signal: AbortSignal;
   /** Reports one line of progress to the run's reporter (a session URL to watch). */
   readonly log: (line: string) => void;

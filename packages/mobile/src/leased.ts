@@ -32,32 +32,46 @@ export async function prepareLeased(runtime: MobileRuntime, provider: DeviceProv
   const appPath = info.app.appPath === undefined ? undefined : path.resolve(info.projectRoot, info.app.appPath);
   info.log(`leasing ${slots} ${platform} device(s) from ${provider.name}`);
   const held: DeviceLease[] = [];
-  const settled = await Promise.allSettled(
-    // `async` so an acquire that throws before its first await is a rejection like any other.
-    Array.from({ length: slots }, async (_, slot) => {
-      const lease: unknown = await provider.acquire({
-        platform,
-        runId,
-        targetName,
-        slot,
-        slots,
-        agentDeviceVersion: agentDeviceVersion(),
-        app: info.app.bundleId,
-        appPath,
-        projectRoot: info.projectRoot,
-        env,
-        signal: info.signal,
-        log: (line) => info.log(`${provider.name} (${slot + 1} of ${slots}): ${line}`),
-      });
-      if (!isGrantedLease(lease)) throw new Error(REJECTED_LEASE);
-      // Held from here on whatever its fields: the provider bills for what it granted, and `release` is owed this same object.
-      held.push(lease as DeviceLease);
-      return lease as DeviceLease;
-    }),
-  );
+  // The first slot to fail cancels the others: a request still queued at the provider must not keep the granted leases billed.
+  const failed = new AbortController();
+  const acquireSignal = AbortSignal.any([info.signal, failed.signal]);
+  let first: { cause: unknown } | undefined;
+  const siblingErrors: string[] = [];
+  // `async` so an acquire that throws before its first await is a rejection like any other.
+  const requests = Array.from({ length: slots }, async (_, slot) => {
+    const lease: unknown = await provider.acquire({
+      platform,
+      runId,
+      targetName,
+      slot,
+      slots,
+      agentDeviceVersion: agentDeviceVersion(),
+      app: info.app.bundleId,
+      appPath,
+      projectRoot: info.projectRoot,
+      env,
+      signal: acquireSignal,
+      log: (line) => info.log(`${provider.name} (${slot + 1} of ${slots}): ${line}`),
+    });
+    if (!isGrantedLease(lease)) throw new Error(REJECTED_LEASE);
+    // Held from here on whatever its fields: the provider bills for what it granted, and `release` is owed this same object.
+    held.push(lease as DeviceLease);
+    return lease as DeviceLease;
+  });
+  // Wait for late grants too. A sibling may reject with a failed cleanup instead of the cancellation itself.
+  const settled = await Promise.allSettled(requests.map((request, slot) => request.catch((cause: unknown) => {
+    if (first === undefined) {
+      first = { cause };
+      failed.abort();
+    } else if (!acquireCancelled(cause, acquireSignal.reason)) {
+      const detail = `slot ${slot + 1}: ${message(cause)}`;
+      siblingErrors.push(detail);
+      log(detail);
+    }
+    throw cause;
+  })));
   const release = ({ signal, timeoutMs }: EngineDisposeOptions): Promise<void> => releaseAll(provider, held.splice(0), { runId, targetName, env, signal, timeoutMs, log });
-  const failed = settled.find((result) => result.status === 'rejected');
-  if (failed !== undefined) throw await rollback(acquireFailure(provider, failed.reason), release, info.log);
+  if (first !== undefined) throw await rollback(acquireFailure(provider, first.cause, siblingErrors), release, info.log);
   const leases = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
 
   const sessions = new WarmedSessions(info.log);
@@ -120,9 +134,14 @@ export async function prepareLeased(runtime: MobileRuntime, provider: DeviceProv
   }
 }
 
+/** Node's promise timers wrap the signal reason in an AbortError. A failed cleanup may also carry that reason. */
+function acquireCancelled(cause: unknown, reason: unknown): boolean {
+  return cause === reason || (cause instanceof Error && cause.name === 'AbortError' && cause.cause === reason);
+}
+
 /** A failed acquire named after the provider; a configuration error (a missing key, an unknown device) stays one, so the run exits with its code. */
-function acquireFailure(provider: DeviceProvider, cause: unknown): Error {
-  const text = `device provider "${provider.name}" could not lease a device: ${message(cause)}`;
+function acquireFailure(provider: DeviceProvider, cause: unknown, siblingErrors: readonly string[]): Error {
+  const text = [`device provider "${provider.name}" could not lease a device: ${message(cause)}`, ...siblingErrors].join('\n');
   if (cause instanceof EngineError) return new EngineError(cause.code, text, { retryable: cause.retryable, cause });
   // `isE2EError`, not `instanceof`: a provider package with its own copy of `@e2e-dev/core` throws another class.
   if (isE2EError(cause) && cause.category === 'configuration') return new ConfigurationError(cause.code, text, { cause });

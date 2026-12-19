@@ -419,7 +419,9 @@ describe('expoSimulators()', () => {
   it('stops a session Expo created while the request was cancelled', async () => {
     const controller = new AbortController();
     eas.onCreate = () => controller.abort();
-    await expect(expoSimulators({ projectId: 'p1' }).acquire(request({ signal: controller.signal }))).rejects.toThrow('simulator session s1 did not become ready: cancelled; stopped it');
+    const acquiring = expoSimulators({ projectId: 'p1' }).acquire(request({ signal: controller.signal }));
+    await expect(acquiring).rejects.toThrow('simulator session s1 did not become ready: cancelled; stopped it');
+    await expect(acquiring).rejects.toMatchObject({ name: 'AbortError', cause: controller.signal.reason });
     expect(eas.calls.map((call) => call.operation)).toEqual(['create', 'state', 'stop']);
   });
 
