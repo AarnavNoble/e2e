@@ -46,7 +46,7 @@ async function focusShadow(shadowMode: ShadowRootMode, markup: string): Promise<
 }
 
 describe.each(['open', 'closed'] as const)('%s shadow focus', (mode) => {
-  it.each(['<button>Stop</button>', '<input readonly value="kept">'])('refuses a noneditable focused leaf: %s', async (html) => {
+  it.each(['<button>Stop</button>', '<input readonly value="kept">', '<input role="combobox" readonly value="kept">'])('refuses a noneditable focused leaf: %s', async (html) => {
     await focusShadow(mode, html);
     await expect(surface.keyboard.type({ text: 'lost', replace: true }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     expect(await page.evaluate(() => document.body.getAttribute('data-keys'))).toBeNull();

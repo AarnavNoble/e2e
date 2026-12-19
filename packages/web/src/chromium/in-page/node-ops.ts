@@ -1389,9 +1389,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (activeTag === 'IFRAME' || activeTag === 'WEBVIEW') return true;
       if (active instanceof HTMLElement && active.isContentEditable) return true;
       if (active instanceof HTMLTextAreaElement) return !active.readOnly && !active.disabled;
+      // A read-only input drops typed text whatever role it claims, as a select-like picker built on one does.
+      if (active instanceof HTMLInputElement && (active.readOnly || active.disabled)) return false;
       if (TYPEAHEAD_ROLES.has(elGetAttr(active, 'role') ?? '')) return true;
       // A date or time input takes typed digits; a range or color picker takes none.
-      if (active instanceof HTMLInputElement) return (TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active))) && !active.readOnly && !active.disabled;
+      if (active instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
       // Keys to the page itself, a select, a button, or a link (HTML or SVG) are lost or click. Any other element the app made
       // focusable (a canvas, a widget with a tabindex and key handlers of its own) opted into keys, as on the web.
       const activeDoc = ownerDocOf(active);
