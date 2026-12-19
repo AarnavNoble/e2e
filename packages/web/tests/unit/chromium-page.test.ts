@@ -22,7 +22,7 @@ const MAIN = `<!doctype html><html><head><title>Chromium page</title></head><bod
 <label>Name <input id="name"></label>
 <label>Password <input id="secret" type="password" value="hunter2"></label>
 <label><input id="agree" type="checkbox"> Agree</label>
-<select id="size"><option>Small</option><option>Large</option></select>
+<select id="size"><option>Small</option><option>Large</option><option value="air">Next&nbsp;day</option></select>
 <input id="upload" type="file">
 <input id="hidden-upload" type="file" style="display:none"><button id="pick" onclick="document.querySelector('#hidden-upload').click()">Pick file</button>
 <div id="src" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','x')" style="width:60px;height:30px;background:#ccc">Drag me</div>
@@ -277,6 +277,9 @@ describe('CdpPage on real Chromium', () => {
     expect(await evaluate<boolean>('document.querySelector("#agree").checked')).toBe(true);
     await performOnNode(page, registry, (await one(selectorNode('#size'))).ref, { kind: 'selectOption', value: 'Large' }, call());
     expect(await evaluate<string>('document.querySelector("#size").value')).toBe('Large');
+    // A label that keeps its words together with a nonbreaking space matches the words as typed.
+    await performOnNode(page, registry, (await one(selectorNode('#size'))).ref, { kind: 'selectOption', value: 'Next day' }, call());
+    expect(await evaluate<string>('document.querySelector("#size").value')).toBe('air');
   });
 
   it('types into the focused field and refuses when nothing takes keys', async () => {

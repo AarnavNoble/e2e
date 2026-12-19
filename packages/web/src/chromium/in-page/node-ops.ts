@@ -614,13 +614,21 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const root = rootNodeOf(target);
     return (root instanceof Document || root instanceof ShadowRoot) && root.activeElement === target;
   };
-  /** Prefer an explicit index or value. A label match wins over a trimmed text match. */
+  /**
+   * Prefer an explicit index or value. An exact label match wins over one with
+   * whitespace normalized on both sides, as Playwright matches labels: a
+   * nonbreaking space in `Next&nbsp;day` matches the space in `Next day`.
+   */
   const optionIndex = (options: readonly HTMLOptionElement[], wanted: WantedOption): number => {
     if (wanted.index !== undefined) return wanted.index >= 0 && wanted.index < options.length ? wanted.index : -1;
     if (wanted.value !== undefined) return options.findIndex((option) => option.value === wanted.value);
-    const byLabel = options.findIndex((option) => option.label === wanted.label);
+    const { label } = wanted;
+    if (label === undefined) return -1;
+    const byLabel = options.findIndex((option) => option.label === label);
     if (byLabel >= 0) return byLabel;
-    return options.findIndex((option) => !option.hasAttribute('label') && option.text.trim() === wanted.label);
+    const normalize = (text: string): string => text.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
+    const needle = normalize(label);
+    return options.findIndex((option) => normalize(option.label) === needle);
   };
 
   /**
