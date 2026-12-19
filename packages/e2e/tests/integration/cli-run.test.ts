@@ -347,6 +347,33 @@ test('x', async () => { if (!existsSync(new URL('../x-ready', import.meta.url)))
     expect(folded.run.results.map((row) => [row.titlePath.at(-1), row.status, row.attempts.length])).toEqual([['x', 'flaky', 3]]);
   });
 
+  it('keeps a filtered target in rerun history until the config removes it', () => {
+    const project = fixture({
+      'e2e.config.ts': `import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
+export default {
+  tests: 'tests/**/*.e2e.ts',
+  targets: ['fake', 'retired'].map(name => ({ name, engine: createFakeEngine().engine, app: FAKE_APP })),
+  workers: 1,
+  cache: 'off',
+};
+`,
+      'tests/x.e2e.ts': `import { existsSync } from 'node:fs';
+import { test } from 'e2e';
+test('x', async () => { if (!existsSync('x-ready')) throw new Error('x failed'); });
+`,
+    });
+    expect(rerun(project, ['run']).exitCode).toBe(1);
+    expect(rerun(project, ['run', '--last-failed', '--target', 'fake']).exitCode).toBe(1);
+    expect(historyOf(project).run.results.find((row) => row.targetId === 'retired')?.status).toBe('failed');
+
+    writeFileSync(path.join(project.dir, 'e2e.config.ts'), fakeConfig());
+    writeFileSync(path.join(project.dir, 'x-ready'), '');
+    expect(rerun(project, ['run', '--last-failed']).exitCode).toBe(0);
+    const { run } = historyOf(project);
+    expect(run).toMatchObject({ status: 'passed', exitCode: 0, summary: { failed: 0 } });
+    expect(run.results.map((row) => [row.targetId, row.status, row.attempts.length])).toEqual([['fake', 'flaky', 3]]);
+  });
+
   it('names the CI run on a report the config failed to load, without a provider key it quotes', () => {
     const key = 'gw-ci-name-key-5f3a9c';
     const ran = cli({ 'e2e.config.ts': 'export default { targets: [] };\n' }, ['run', '--reporter', 'json'], {

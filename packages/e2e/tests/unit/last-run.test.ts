@@ -204,6 +204,7 @@ describe('carryForward', () => {
     carryForward(lastRun, current, {
       testIds: new Set([...current.run.results.map((result) => result.testId), ...collected]),
       uncollectedFiles: new Set(uncollected),
+      targetIds: new Set(current.run.targets.map((target) => target.id)),
     });
   const failed = (id: string, extra: Row = {}): Row => ({ id, status: 'failed', attempts: [{ artifacts: [{ path: `web/${id}/attempt-0/failure.png` }] }], ...extra });
   const passed = (id: string, extra: Row = {}): Row => ({ id, status: 'passed', attempts: [{ artifacts: [] }], ...extra });

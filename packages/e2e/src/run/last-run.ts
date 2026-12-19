@@ -197,17 +197,19 @@ function sameHook(a: ReportError, b: ReportError): boolean {
   );
 }
 
-/** What a rerun's collection found: the tests it collected by id, and the files it discovered but could not collect. */
+/** Tests, uncollected files and configured targets before the rerun applies its filters. */
 export interface RerunCollection {
   readonly testIds: ReadonlySet<string>;
   readonly uncollectedFiles: ReadonlySet<string>;
+  readonly targetIds: ReadonlySet<string>;
 }
 
+/** A filter can leave a result out for one run. A deleted test or target cannot run again. */
 function stillCollected(result: ReportResult, collection: RerunCollection): boolean {
-  return collection.testIds.has(result.testId) || collection.uncollectedFiles.has(result.file);
+  return collection.targetIds.has(result.targetId) && (collection.testIds.has(result.testId) || collection.uncollectedFiles.has(result.file));
 }
 
-/** Retire deleted tests from history before the next fold can carry their old verdicts. */
+/** Retire deleted tests and targets before the next fold can carry their old verdicts. */
 export function retainCollectedHistory(report: Report1Document, collection: RerunCollection): Report1Document {
   const { results, serialGroups, carried, ...run } = report.run;
   const retained = results.filter((result) => stillCollected(result, collection));
@@ -258,8 +260,7 @@ export function retainCollectedHistory(report: Report1Document, collection: Reru
  */
 export function carryForward(lastRun: Report1Document, current: Report1Document, collected: RerunCollection): ReportCarried | undefined {
   const selected = new Set(current.run.results.filter((result) => result.selected !== false).map(rerunId));
-  const targets = new Set(current.run.targets.map((target) => target.id));
-  const notRun = (result: ReportResult): boolean => !selected.has(rerunId(result)) && stillCollected(result, collected) && targets.has(result.targetId);
+  const notRun = (result: ReportResult): boolean => !selected.has(rerunId(result)) && stillCollected(result, collected);
 
   const failedAgain = current.run.errors.filter(isSuiteHookFailure);
   const hooks = [...lastRun.run.errors.filter(isSuiteHookFailure), ...(lastRun.run.carried?.errors ?? [])];

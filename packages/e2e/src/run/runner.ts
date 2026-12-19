@@ -687,7 +687,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   // The ids of every test collection found, a setup no selected test needed
   // among them, and the files it could not collect: what a rerun can still
   // carry when the report lists no row.
-  let rerunCollection: RerunCollection = { testIds: new Set(), uncollectedFiles: new Set() };
+  let rerunCollection: RerunCollection = { testIds: new Set(), uncollectedFiles: new Set(), targetIds: new Set() };
   // What `--since-last-run` measured, once it selected: the
   // run's results then settle the record the next such run measures from.
   let sinceLastRun: SinceLastRun | undefined;
@@ -1028,6 +1028,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
           rerunCollection = {
             testIds: new Set(collection.tests.map((test) => test.id)),
             uncollectedFiles: new Set(collection.uncollected.map((skipped) => skipped.file)),
+            targetIds: new Set(config.targets.map((target) => target.name)),
           };
           if (lastRun !== undefined) {
             const history = (await readWithReruns(outputLayout(config.output).withReruns, lastRun)) ?? lastRun;
