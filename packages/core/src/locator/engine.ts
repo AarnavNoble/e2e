@@ -643,7 +643,8 @@ export class LocatorEngine {
 
   /**
    * The screen's `scrollTo`: on the observation root, observing first when
-   * none has named it, recorded as an engine event like a node action.
+   * none has named it and again when the one named went stale, recorded as
+   * an engine event like a node action.
    */
   private async scrollScreenTo(
     action: Extract<LocatorAction, { kind: 'scrollTo' }>,
@@ -670,11 +671,23 @@ export class LocatorEngine {
     } catch (cause) {
       return fail(translateLocatorError(cause));
     }
-    if (deadline.expired()) return fail(this.lateAction(action.kind, 'the screen'));
-    try {
-      await this.session.perform(root, action, this.operationWithin(deadline));
-    } catch (cause) {
-      return fail(notReached(cause) ?? translateLocatorError(cause));
+    for (;;) {
+      if (deadline.expired()) return fail(this.lateAction(action.kind, 'the screen'));
+      try {
+        await this.session.perform(root, action, this.operationWithin(deadline));
+        break;
+      } catch (cause) {
+        const engineError = asEngineError(cause);
+        if (engineError?.code !== 'NODE_STALE' || !engineError.retryable || deadline.expired()) {
+          return fail(notReached(cause) ?? translateLocatorError(cause));
+        }
+      }
+      // The remembered root no longer binds, as after a navigation, a reload, or a reconnect: observe to name the current one.
+      try {
+        root = (await this.session.observe(this.operationWithin(deadline))).root;
+      } catch (cause) {
+        return fail(translateLocatorError(cause));
+      }
     }
     this.recordEvent({
       kind: 'engine',

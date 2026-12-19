@@ -70,6 +70,16 @@ test.describe('scrolling', { platforms: ['web'], tags: ['scroll'] }, () => {
     await expect(position).toHaveText('0');
   });
 
+  test('scrollTo scrolls a page opened after an earlier scrollTo', async ({ screen }) => {
+    const position = screen.getByRole('status', 'Scroll position');
+    await screen.scrollTo('bottom');
+    // No read in between: a read of the new page would name its root before the scroll does. A new URL, so the
+    // browser restores no scroll position.
+    await screen.navigate('/scroll?again');
+    await screen.scrollTo('bottom');
+    await expect(position).not.toHaveText('0');
+  });
+
   test('scrollTo on a node scrolls that node to its end and leaves the page where it was', async ({ screen }) => {
     await screen.getByRole('list', 'Pane').scrollTo('bottom');
     await expect(screen.getByRole('status', 'Pane position')).not.toHaveText('0');
