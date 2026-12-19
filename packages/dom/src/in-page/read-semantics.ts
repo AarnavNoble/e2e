@@ -1603,8 +1603,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
    * (`hidesSubtree`, a role query) while the node still paints, as a spinner
    * marked decorative does. `display: contents` generates no box of its own
    * while every child still paints (Shopify's one-page checkout form is one),
-   * so such an element is shown when some child element or text is, and
-   * hidden when nothing under it is. Its text paints in its own `visibility`,
+   * so such an element is shown when some element or text it renders is (a
+   * slot's assigned nodes, a shadow host's shadow tree), and hidden when
+   * nothing it renders is. Its text paints in its own `visibility`,
    * which a range's box does not reflect, so text under a hidden one is
    * hidden, where Playwright calls it visible.
    */
@@ -1612,18 +1613,30 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const style = styleOf(el);
     if (style === undefined) return true;
     if (isSkippedContent(el)) return true;
-    if (style.display === 'contents') {
-      for (let child = firstChildOf(el); child !== null; child = nextSiblingOf(child)) {
-        if (child instanceof Element && !isHidden(child)) return false;
-        if (child.nodeType === 3 && style.visibility === 'visible' && isVisibleText(child as Text)) return false;
-      }
-      return true;
-    }
+    // A slot's own children are fallback content, which shows only while nothing is assigned to it.
+    if (style.display === 'contents') return !showsAny(el instanceof HTMLSlotElement ? Array.from(childNodesOf(el)) : renderedChildrenOf(el), style);
     if (style.display === 'none' || style.visibility !== 'visible') return true;
     if (isInClosedDetails(el)) return true;
     const rect = rectOf(el);
     return !(rect.width > 0 && rect.height > 0);
   });
+
+  /**
+   * True when one of these nodes, rendered in place of a `display: contents`
+   * element with `style`, shows. A `display: contents` slot among them shows
+   * what it renders: the nodes assigned to it, else its fallback children.
+   */
+  const showsAny = (nodes: readonly Node[], style: CSSStyleDeclaration): boolean => {
+    for (const child of nodes) {
+      if (child instanceof Element) {
+        const slotStyle = child instanceof HTMLSlotElement ? styleOf(child) : undefined;
+        if (slotStyle?.display === 'contents' ? showsAny(renderedChildrenOf(child), slotStyle) : !isHidden(child)) return true;
+      } else if (child.nodeType === 3 && style.visibility === 'visible' && isVisibleText(child as Text)) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   /**
    * Whether a role query leaves the element out as hidden, as Playwright's
