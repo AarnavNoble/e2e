@@ -10,6 +10,7 @@ import {
   onTarget,
   repeatSuffix,
   statusTabs,
+  verdictAttempt,
   type ReportModel,
   type Result,
   type StatusFilter,
@@ -240,7 +241,7 @@ function SuiteItems({ suite, model, showTarget }: { suite: Suite; model: ReportM
 /** One test's line; `tags` are the ones worth showing on it. */
 function TestRow({ result, model, tags, showTarget }: { result: Result; model: ReportModel; tags: readonly string[]; showTarget: boolean }) {
   const attempts = model.attempts(result);
-  const final = attempts.at(-1);
+  const verdict = verdictAttempt(result, attempts);
   const retries = attempts.length - 1;
   // Passed and failed say themselves by icon; any other status gets a tag too.
   const tagged = result.status !== 'passed' && result.status !== 'failed';
@@ -254,7 +255,7 @@ function TestRow({ result, model, tags, showTarget }: { result: Result; model: R
         <span className="type-body-s block truncate text-shade-100">{result.titlePath.at(-1)}
           {repeatSuffix(result)}
         </span>
-        {final?.error === undefined ? null : <span className="type-code-s block truncate text-shade-500">{final.error.message.split('\n')[0]}</span>}
+        {verdict?.error === undefined ? null : <span className="type-code-s block truncate text-shade-500">{verdict.error.message.split('\n')[0]}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-e2e-1">
         {/* A phone keeps the width for the title; the test's page still shows its tags and target. */}
@@ -266,11 +267,11 @@ function TestRow({ result, model, tags, showTarget }: { result: Result; model: R
         </span>
         {tagged ? <StatusTag status={result.status} /> : null}
         {retries > 0 ? (
-          <Tag tone="flaky" hint="Ran again after a failed attempt; the last attempt decides the result.">
+          <Tag tone="flaky" hint="Ran again after a failed attempt.">
             {retries === 1 ? '1 retry' : `${retries} retries`}
           </Tag>
         ) : null}
-        <span className="type-caption w-16 text-right text-shade-500">{final === undefined ? '' : formatDuration(final.durationMs)}</span>
+        <span className="type-caption w-16 text-right text-shade-500">{verdict === undefined ? '' : formatDuration(verdict.durationMs)}</span>
         <span className="text-shade-600">
           <Icon name="chevron-right" />
         </span>

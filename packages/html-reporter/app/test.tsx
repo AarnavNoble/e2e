@@ -8,6 +8,7 @@ import {
   stepDepths,
   testTitle,
   timedVideos,
+  verdictAttempt,
   videoPosition,
   type Artifact,
   type AttemptView,
@@ -25,8 +26,8 @@ import { Icon, StatusTag, StepStatusIcon, Tag } from './ui.tsx';
 /** One test: its attempts as tabs, the error, the steps, and the video that plays along with them. */
 export function TestView({ model, result, attemptParam }: { model: ReportModel; result: Result; attemptParam: string | null }) {
   const attempts = model.attempts(result);
-  const chosen = attemptParam === null ? attempts.length - 1 : Number(attemptParam) - 1;
-  const attempt = attempts[chosen] ?? attempts.at(-1);
+  const decided = verdictAttempt(result, attempts);
+  const attempt = attemptParam === null ? decided : (attempts[Number(attemptParam) - 1] ?? decided);
 
   return (
     <article className="flex flex-col gap-e2e-4">

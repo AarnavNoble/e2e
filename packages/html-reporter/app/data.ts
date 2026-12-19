@@ -19,6 +19,7 @@ type SerialGroup = Run['serialGroups'][number];
 /** One attempt as the page shows it, whether the result keeps it or its serial group does. */
 export interface AttemptView {
   readonly index: number;
+  readonly cutRetry?: boolean;
   readonly status: Attempt['status'] | 'skipped';
   readonly durationMs: number;
   readonly startedAt: string;
@@ -90,6 +91,7 @@ function attemptViews(result: Result, groups: ReadonlyMap<string, SerialGroup>):
     const member = attempt.members.find((candidate) => candidate.testId === result.testId);
     return {
       index: attempt.index,
+      cutRetry: attempt.cutRetry ?? (attempt.index > 0 && attempt.status === 'interrupted'),
       status: member?.status ?? attempt.status,
       durationMs: member?.durationMs ?? 0,
       startedAt: member?.startedAt ?? attempt.startedAt,
@@ -103,6 +105,16 @@ function attemptViews(result: Result, groups: ReadonlyMap<string, SerialGroup>):
       environment: attempt.environment,
     };
   });
+}
+
+/**
+ * The attempt that decided the result: the last one that reached its verdict,
+ * so a retry the run interrupted does not stand for a failure. Otherwise the final one.
+ */
+export function verdictAttempt(result: Result, attempts: readonly AttemptView[]): AttemptView | undefined {
+  const failed = result.status === 'failed' || result.status === 'timed-out';
+  const reached = (status: AttemptView['status']) => (failed ? status === 'failed' || status === 'timed-out' : status === result.status);
+  return attempts.findLast((attempt) => !attempt.cutRetry && reached(attempt.status)) ?? attempts.at(-1);
 }
 
 /** The statuses the page filters by, in tab order, each with the results it covers. */
