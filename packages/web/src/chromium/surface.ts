@@ -247,6 +247,19 @@ function waitForPaint(): Promise<void> | undefined {
   });
 }
 
+/**
+ * Closes the connection of `browser` once `signal` aborts, at once if it
+ * already has, until the returned function is called. A new connection has
+ * no owner until its binding is published, and a caller that gave up while
+ * setup stalled must not leave it open.
+ */
+function closeOnAbort(browser: LaunchedChromium, signal: AbortSignal): () => void {
+  const close = () => browser.connection.close();
+  if (signal.aborted) close();
+  else signal.addEventListener('abort', close, { once: true });
+  return () => signal.removeEventListener('abort', close);
+}
+
 /** Why recovery cannot carry the handle over. */
 function recoveryFailed(detail: string): EngineError {
   return new EngineError('ENGINE_FAILURE', `CDP recovery failed: ${detail}`, { retryable: false });
@@ -463,31 +476,37 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
         this.accept(binding, remaining);
         return;
       }
+      const { signal: connecting } = remaining();
       const attached = await attachPersistentChromium(persistent.provision, remaining()).catch((cause: unknown) => {
         throw translateCdpError(cause, 'browser connect');
       });
-      const { usedContexts } = persistent;
-      if (usedContexts !== undefined) {
-        if (usedContexts.has(attached.contextId)) {
-          await attached.browser.close().catch(() => undefined);
-          throw recoveryFailed('cdpEndpoint reused a browser from a previous attempt; provision a fresh browser');
+      const disown = closeOnAbort(attached.browser, connecting);
+      try {
+        const { usedContexts } = persistent;
+        if (usedContexts !== undefined) {
+          if (usedContexts.has(attached.contextId)) {
+            await attached.browser.close().catch(() => undefined);
+            throw recoveryFailed('cdpEndpoint reused a browser from a previous attempt; provision a fresh browser');
+          }
+          usedContexts.add(attached.contextId);
         }
-        usedContexts.add(attached.contextId);
+        const binding = await this.bindPersistent(attached.browser, attached.contextId, attached.identity);
+        // The browser's own tabs: the first is the attempt's first page once it opens one, the others are never the attempt's.
+        const [first, ...others] = binding.opening ?? [];
+        binding.opening = undefined;
+        for (const event of others) {
+          this.pageLogs.markForeign(event.targetInfo.targetId);
+          releaseTarget(binding.browser.connection, event.sessionId);
+        }
+        if (first !== undefined) {
+          this.pageLogs.markEarlier(first.targetInfo.targetId);
+          this.initial = { targetId: first.targetInfo.targetId, sessionId: first.sessionId };
+          void binding.browser.connection.session(first.sessionId).send('Runtime.runIfWaitingForDebugger').catch(() => undefined);
+        }
+        this.accept(binding, remaining);
+      } finally {
+        disown();
       }
-      const binding = await this.bindPersistent(attached.browser, attached.contextId, attached.identity);
-      // The browser's own tabs: the first is the attempt's first page once it opens one, the others are never the attempt's.
-      const [first, ...others] = binding.opening ?? [];
-      binding.opening = undefined;
-      for (const event of others) {
-        this.pageLogs.markForeign(event.targetInfo.targetId);
-        releaseTarget(binding.browser.connection, event.sessionId);
-      }
-      if (first !== undefined) {
-        this.pageLogs.markEarlier(first.targetInfo.targetId);
-        this.initial = { targetId: first.targetInfo.targetId, sessionId: first.sessionId };
-        void binding.browser.connection.session(first.sessionId).send('Runtime.runIfWaitingForDebugger').catch(() => undefined);
-      }
-      this.accept(binding, remaining);
     });
   }
 
@@ -1008,35 +1027,41 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     };
     for (const off of previous.offs) off();
     const attached = await attachPersistentChromium(persistent.reconnect, budget, identity);
-    const binding = await this.bindPersistent(attached.browser, attached.contextId, attached.identity);
+    const disown = closeOnAbort(attached.browser, budget.signal);
+    let binding: Binding;
     try {
-      const opening = binding.opening ?? [];
-      binding.opening = undefined;
-      const found = new Map(opening.map((event) => [event.targetInfo.targetId, event.sessionId]));
-      const childSettleDeadline = Date.now() + Math.min(2_000, Math.floor(Math.max(0, recoverEndsAt - Date.now()) / 2));
-      // Reattach the shown tab first so a slow OOPIF in a background tab cannot exhaust the shared settle budget ahead of it.
-      const ordered = this.shown !== undefined && this.tabs.has(this.shown)
-        ? [this.shown, ...this.tabs.open.filter((tab) => tab !== this.shown)]
-        : Array.from(this.tabs.open);
-      for (const tab of ordered) {
-        budget.signal.throwIfAborted();
-        const sessionId = found.get(tab.page.targetId);
-        if (sessionId === undefined) {
-          this.tabs.drop(tab);
-          continue;
+      binding = await this.bindPersistent(attached.browser, attached.contextId, attached.identity);
+      try {
+        const opening = binding.opening ?? [];
+        binding.opening = undefined;
+        const found = new Map(opening.map((event) => [event.targetInfo.targetId, event.sessionId]));
+        const childSettleDeadline = Date.now() + Math.min(2_000, Math.floor(Math.max(0, recoverEndsAt - Date.now()) / 2));
+        // Reattach the shown tab first so a slow OOPIF in a background tab cannot exhaust the shared settle budget ahead of it.
+        const ordered = this.shown !== undefined && this.tabs.has(this.shown)
+          ? [this.shown, ...this.tabs.open.filter((tab) => tab !== this.shown)]
+          : Array.from(this.tabs.open);
+        for (const tab of ordered) {
+          budget.signal.throwIfAborted();
+          const sessionId = found.get(tab.page.targetId);
+          if (sessionId === undefined) {
+            this.tabs.drop(tab);
+            continue;
+          }
+          found.delete(tab.page.targetId);
+          tab.page = await this.setUpPage(binding, tab.page.targetId, sessionId, { childSettleDeadline, childSettleSignal: budget.signal });
         }
-        found.delete(tab.page.targetId);
-        tab.page = await this.setUpPage(binding, tab.page.targetId, sessionId, { childSettleDeadline, childSettleSignal: budget.signal });
+        for (const [targetId, sessionId] of found) {
+          this.pageLogs.markForeign(targetId);
+          releaseTarget(binding.browser.connection, sessionId);
+        }
+        if (this.shown !== undefined && !this.tabs.has(this.shown)) this.shown = this.returnTo(this.shown);
+        budget.signal.throwIfAborted();
+      } catch (cause) {
+        await this.release(binding).catch(() => undefined);
+        throw cause;
       }
-      for (const [targetId, sessionId] of found) {
-        this.pageLogs.markForeign(targetId);
-        releaseTarget(binding.browser.connection, sessionId);
-      }
-      if (this.shown !== undefined && !this.tabs.has(this.shown)) this.shown = this.returnTo(this.shown);
-      budget.signal.throwIfAborted();
-    } catch (cause) {
-      await this.release(binding).catch(() => undefined);
-      throw cause;
+    } finally {
+      disown();
     }
     this.binding = binding;
     this.invalidate();
