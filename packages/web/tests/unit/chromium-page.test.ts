@@ -15,6 +15,7 @@ import { locate } from '../../src/chromium/locate.ts';
 import { CdpPage } from '../../src/chromium/page.ts';
 import { CdpRefRegistry, measureCdpViewportIntersection as measureViewportIntersection, observePage, ROOT_NODE_ID, walkFrames, type ReadSettings } from '../../src/chromium/read.ts';
 import { frameNode, selectorNode } from '../../src/locators.ts';
+import { blobBytes, decodePng } from '../helpers/png.ts';
 
 const MAIN = `<!doctype html><html><head><title>Chromium page</title></head><body>
 <h1>Orders</h1>
@@ -53,6 +54,10 @@ const PAGES: Readonly<Record<string, string>> = {
   '/scrolls': `<!doctype html><body><div style="height:3000px">Tall</div><script>
     new MutationObserver(() => scrollBy(0, 40)).observe(document.documentElement, { childList: true });
   </script></body>`,
+  // The app's own rules for popovers: a dimming backdrop, and a page painted red while one is open.
+  '/popover-styles': `<!doctype html><style>body { margin: 0; background: rgb(0, 255, 0) } [popover]::backdrop { background: rgba(0, 0, 0, 0.5) !important } html:has(:popover-open) body { background: red }</style><body>
+    <button popovertarget="menu">Options</button><div popover id="menu">CSV</div>
+  </body>`,
   '/plain': '<!doctype html><body><p>Plain</p></body>',
   // The worker's script request starts on the page's session and finishes on the worker's.
   '/worker': `<!doctype html><body><p>Worker</p><script>
@@ -941,6 +946,19 @@ describe('CdpPage regressions on real Chromium', () => {
         expect(elapsed).toBeGreaterThanOrEqual(390);
         expect(elapsed).toBeLessThan(700);
       }
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('leaves the page\'s popover rules out of a capture, with nothing to mask and with a field masked', async () => {
+    const own = await tab('/popover-styles');
+    try {
+      expect(decodePng(await blobBytes(captureScreenshot(own, {}, call()))).pixelAt(400, 300)).toEqual([0, 255, 0, 255]);
+      // Over a field the masks are in the top layer, where the page's backdrop rule still must not dim it.
+      await own.evaluateMainWorld<void>(own.mainFrame, `document.styleSheets[0].deleteRule(2); document.body.insertAdjacentHTML('beforeend', '<input type="password" value="hunter2" style="position:absolute;left:0;top:100px;width:100px;height:40px">')`);
+      const image = decodePng(await blobBytes(captureScreenshot(own, {}, call())));
+      expect([image.pixelAt(50, 120), image.pixelAt(400, 300)]).toEqual([[0, 0, 0, 255], [0, 255, 0, 255]]);
     } finally {
       await own.close();
     }
