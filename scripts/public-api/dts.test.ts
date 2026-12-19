@@ -239,3 +239,138 @@ test('extractPublicSurface distinguishes type-only vs value exports, preserves l
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   }
 });
+
+/** Packages whose surface differs between two versions of one package's entry declarations. */
+function changedBetween(base: string, head: string, shared: Record<string, string> = {}): string[] {
+  const manifest = JSON.stringify({ name: '@e2e-dev/mobile', exports: { '.': { types: './dist/index.d.ts' } } });
+  const roots = [base, head].map((index) =>
+    writeWorkspace({ ...shared, 'packages/mobile/package.json': manifest, 'packages/mobile/dist/index.d.ts': index }),
+  );
+  try {
+    const [before, after] = roots.map(extractPublicSurface);
+    return diffPublicSurfaces(before!, after!);
+  } finally {
+    for (const root of roots) rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const SESSION = 'export interface Session { readonly client: DeviceSessionClient; }';
+
+// The declarations and the local name stay the same. Only what the name stands for moves.
+for (const [title, base, head] of [
+  [
+    'another type is imported under the same local name',
+    `import type { AgentDeviceClient as DeviceSessionClient } from 'agent-device';\n${SESSION}`,
+    `import type { DeviceBootOptions as DeviceSessionClient } from 'agent-device';\n${SESSION}`,
+  ],
+  [
+    'the same name is imported from another module',
+    `import type { DeviceSessionClient } from 'agent-device';\n${SESSION}`,
+    `import type { DeviceSessionClient } from 'agent-device/next';\n${SESSION}`,
+  ],
+  [
+    'a default import moves to another module',
+    `import DeviceSessionClient from 'agent-device';\n${SESSION}`,
+    `import DeviceSessionClient from 'other-device';\n${SESSION}`,
+  ],
+  [
+    'a namespace import moves to another module',
+    `import type * as device from 'agent-device';\nexport interface Session { readonly client: device.Client; }`,
+    `import type * as device from 'other-device';\nexport interface Session { readonly client: device.Client; }`,
+  ],
+  [
+    'a combined default and namespace import moves to another module',
+    `import DefaultClient, * as device from 'agent-device';\nexport interface Session { readonly a: DefaultClient; readonly b: device.Client; }`,
+    `import DefaultClient, * as device from 'other-device';\nexport interface Session { readonly a: DefaultClient; readonly b: device.Client; }`,
+  ],
+  [
+    'an import exported under its local name stands for another value',
+    `import { ensureDaemon as DeviceSession } from 'agent-device';\nexport { DeviceSession };`,
+    `import { stopDaemon as DeviceSession } from 'agent-device';\nexport { DeviceSession };`,
+  ],
+  [
+    'an import exported as a type stands for another type',
+    `import type { AgentDeviceClient as DeviceSessionClient } from 'agent-device';\nexport type { DeviceSessionClient };`,
+    `import type { DeviceBootOptions as DeviceSessionClient } from 'agent-device';\nexport type { DeviceSessionClient };`,
+  ],
+  [
+    'a dependency named like a workspace package with a suffix stands for another type',
+    `import type { AgentDeviceClient as DeviceSessionClient } from '@e2e-dev/mobile-kit';\n${SESSION}`,
+    `import type { DeviceBootOptions as DeviceSessionClient } from '@e2e-dev/mobile-kit';\n${SESSION}`,
+  ],
+  [
+    'the first of two imports stands for another type',
+    `import type { AgentDeviceClient as First, DeviceInfo as Second } from 'agent-device';\nexport interface Session { readonly a: First; readonly b: Second; }`,
+    `import type { DeviceBootOptions as First, DeviceInfo as Second } from 'agent-device';\nexport interface Session { readonly a: First; readonly b: Second; }`,
+  ],
+] as const) {
+  test(`extractPublicSurface reports a change when ${title}`, () => {
+    assert.deepEqual(changedBetween(base, head), ['mobile']);
+  });
+}
+
+/**
+ * A type the package declares itself, reachable through a barrel file and
+ * directly, and a second workspace package with two entry points and a lib path.
+ */
+const INTERNAL = {
+  'packages/mobile/dist/barrel.d.ts': `export type { Client } from './types.ts';`,
+  'packages/mobile/dist/types.d.ts': 'export interface Client { readonly id: string; }',
+  'packages/core/package.json': JSON.stringify({
+    name: '@e2e-dev/core',
+    exports: { '.': { types: './dist/index.d.ts' }, './engine': { types: './dist/engine.d.ts' }, './lib/*': { types: './dist/*.d.ts' } },
+  }),
+  'packages/core/dist/index.d.ts': `export type { DeviceSessionClient } from './types.ts';`,
+  'packages/core/dist/engine.d.ts': `export type { DeviceSessionClient } from './types.ts';`,
+  'packages/core/dist/types.d.ts': 'export interface DeviceSessionClient { readonly id: string; }',
+};
+
+// Guards: what the detector already answers, and must keep answering once imports are recorded.
+for (const [title, expected, base, head] of [
+  [
+    'reports no change when an import moves between entry points of another workspace package',
+    [],
+    `import type { DeviceSessionClient } from '@e2e-dev/core';\n${SESSION}`,
+    `import type { DeviceSessionClient } from '@e2e-dev/core/engine';\n${SESSION}`,
+  ],
+  [
+    'reports no change when an import moves from a workspace lib path to an entry point',
+    [],
+    `import type { DeviceSessionClient } from '@e2e-dev/core/lib/types';\n${SESSION}`,
+    `import type { DeviceSessionClient } from '@e2e-dev/core/engine';\n${SESSION}`,
+  ],
+  [
+    'reports no change when an import is re-pointed from a barrel to the declaring file and the barrel stays reachable',
+    [],
+    `import type { Client } from './barrel.ts';\nexport type { Client as PublicClient } from './barrel.ts';\nexport interface Session { readonly client: Client; }`,
+    `import type { Client } from './types.ts';\nexport type { Client as PublicClient } from './barrel.ts';\nexport interface Session { readonly client: Client; }`,
+  ],
+  [
+    'reports no change when no public declaration reaches the changed import',
+    [],
+    `import type { AgentDeviceClient as Internal } from 'agent-device';\ninterface Hidden { readonly client: Internal; }\nexport type Mode = 'Internal';`,
+    `import type { DeviceBootOptions as Internal } from 'agent-device';\ninterface Hidden { readonly client: Internal; }\nexport type Mode = 'Internal';`,
+  ],
+  [
+    'reports no change when separate default and namespace imports are combined',
+    [],
+    `import DefaultClient from 'agent-device';\nimport * as device from 'agent-device';\nexport interface Session { readonly a: DefaultClient; readonly b: device.Client; }`,
+    `import DefaultClient, * as device from 'agent-device';\nexport interface Session { readonly a: DefaultClient; readonly b: device.Client; }`,
+  ],
+  [
+    'reports no change when only the type modifier of an import statement changes',
+    [],
+    `import type { DeviceSessionClient } from 'agent-device';\n${SESSION}`,
+    `import { DeviceSessionClient } from 'agent-device';\n${SESSION}`,
+  ],
+  [
+    'still reports a type-only export of an import that becomes a value export',
+    ['mobile'],
+    `import { DeviceSessionClient } from 'agent-device';\nexport type { DeviceSessionClient };`,
+    `import { DeviceSessionClient } from 'agent-device';\nexport { DeviceSessionClient };`,
+  ],
+] as const) {
+  test(`extractPublicSurface ${title} (guard)`, () => {
+    assert.deepEqual(changedBetween(base, head, INTERNAL), [...expected]);
+  });
+}

@@ -298,9 +298,10 @@ export function parseDts(source: string): ParsedDts {
     if (importMatch !== null) {
       const clause = importMatch[1]!.trim();
       const spec = importMatch[2]!;
-      const nsMatch = /^\*\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/u.exec(clause);
+      const nsMatch = /^(?:([A-Za-z_$][A-Za-z0-9_$]*)\s*,\s*)?\*\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/u.exec(clause);
       if (nsMatch !== null) {
-        imports.set(nsMatch[1]!, { spec, imported: '*' });
+        if (nsMatch[1] !== undefined) imports.set(nsMatch[1], { spec, imported: 'default' });
+        imports.set(nsMatch[2]!, { spec, imported: '*' });
         continue;
       }
       const braceStart = clause.indexOf('{');
@@ -444,7 +445,8 @@ function publicWorkspacePackages(rootDir: string): PublicPackageInfo[] {
 /**
  * Extracts the deterministic public `.d.ts` surface across every publishable
  * package in `rootDir`. Keys are `<relPath>::<symbol>` and values are
- * normalized declaration strings.
+ * normalized declaration strings. An import from a dependency is kept under
+ * `<relPath>::import <local>`.
  */
 export function extractPublicSurface(rootDir: string): Map<string, string> {
   const surface = new Map<string, string>();
@@ -469,7 +471,25 @@ export function extractPublicSurface(rootDir: string): Map<string, string> {
     queue.push({ file, symbol });
   };
 
-  for (const pkg of publicWorkspacePackages(rootDir)) {
+  const packages = publicWorkspacePackages(rootDir);
+
+  /** Whether `spec` names one of the repository's published packages, by any of its entry points. */
+  const inWorkspace = (spec: string): boolean => packages.some(({ name }) => spec === name || spec.startsWith(`${name}/`));
+
+  /**
+   * Follows an import into the repository's own declarations. One from a
+   * dependency is kept by module and imported name, so another type behind the
+   * same local name is a change. One from another workspace package is left
+   * alone, as before: which of that package's entry points a type comes
+   * through is not a change of this package.
+   */
+  const followImport = (file: string, local: string, binding: ImportBinding): void => {
+    const target = resolveDtsSpecifier(rootDir, file, binding.spec);
+    if (target !== undefined) enqueue(target, binding.imported);
+    else if (!inWorkspace(binding.spec)) surface.set(`${file}::import ${local}`, `${binding.imported} from ${binding.spec}`);
+  };
+
+  for (const pkg of packages) {
     for (const [subpath, target] of Object.entries(pkg.manifest.exports ?? {})) {
       if (subpath.includes('*')) continue;
       const types = typeof target === 'string' ? target : target.types;
@@ -530,10 +550,7 @@ export function extractPublicSurface(rootDir: string): Map<string, string> {
           continue;
         }
         const imp = parsed.imports.get(id);
-        if (imp !== undefined) {
-          const target = resolveDtsSpecifier(rootDir, file, imp.spec);
-          if (target !== undefined) enqueue(target, imp.imported);
-        }
+        if (imp !== undefined) followImport(file, id, imp);
       }
       for (const match of combined.matchAll(INLINE_IMPORT)) {
         const target = resolveDtsSpecifier(rootDir, file, match[1]!);
@@ -544,8 +561,7 @@ export function extractPublicSurface(rootDir: string): Map<string, string> {
 
     const imp = parsed.imports.get(symbol);
     if (imp !== undefined) {
-      const target = resolveDtsSpecifier(rootDir, file, imp.spec);
-      if (target !== undefined) enqueue(target, imp.imported);
+      followImport(file, symbol, imp);
       continue;
     }
 

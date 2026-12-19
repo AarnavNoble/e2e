@@ -114,20 +114,24 @@ jobs:
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       - name: Detect public API changes
+        id: public-api
         if: ${{ github.event_name == 'pull_request' && inputs.agent-device-version == '' }}
-        # Advisory labeling must not fail the required `spec gate`.
+        # Non-blocking for `spec gate`, fail-closed for low-risk self-merge.
         continue-on-error: true
         run: node scripts/public-api/detect.ts --base HEAD^1 --out "$RUNNER_TEMP/public-api.json"
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       - name: Upload public API result
-        if: ${{ github.event_name == 'pull_request' && inputs.agent-device-version == '' }}
+        if: ${{ github.event_name == 'pull_request' && inputs.agent-device-version == '' && steps.public-api.outcome == 'success' }}
+        # Non-blocking for `spec gate`; without the artifact, self-merge stays off
+        # and `pr-public-api.yml` leaves the label as it is.
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-api
           path: ${{ runner.temp }}/public-api.json
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7
       - name: Error code reference
         if: ${{ inputs.agent-device-version == '' }}
         run: pnpm docs:check-errors

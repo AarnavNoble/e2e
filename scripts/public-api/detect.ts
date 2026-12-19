@@ -26,7 +26,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 const WIRE_SCHEMA = /^packages\/e2e\/schema\/[^/]+\.schema\.json$/u;
 const PACKAGE_MANIFEST = /^packages\/([^/]+)\/package\.json$/u;
-const TS_BUILD_INPUT = /^(?:tsconfig\.base\.json|packages\/[^/]+\/(?:tsconfig[^/]*\.json|package\.json|src\/.*))$/u;
+const TS_BUILD_INPUT = /^(?:pnpm-lock\.yaml|tsconfig\.base\.json|packages\/[^/]+\/(?:tsconfig[^/]*\.json|package\.json|src\/.*))$/u;
 const TEST_FILE = /\.(?:test|spec|e2e)\.[^/]+$/u;
 
 export interface PublicApiResult {
@@ -68,7 +68,9 @@ function detectBaseDts(base: string, lockfileChanged: boolean): Map<string, stri
   try {
     git(ROOT, 'worktree', 'add', '--detach', worktree, base);
     const installArgs = ['install', '--frozen-lockfile', '--ignore-scripts', lockfileChanged ? '--prefer-offline' : '--offline'];
-    execFileSync('pnpm', installArgs, { cwd: worktree, stdio: 'inherit' });
+    const installEnv = { ...process.env };
+    delete installEnv['TURBO_TOKEN'];
+    execFileSync('pnpm', installArgs, { cwd: worktree, env: installEnv, stdio: 'inherit' });
     execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=./packages/*'], { cwd: worktree, stdio: 'inherit' });
     return extractPublicSurface(worktree);
   } finally {
