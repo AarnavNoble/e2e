@@ -263,6 +263,25 @@ exists, so `not.toContainText(['Deleted'])` fails while any match contains
 `Deleted`.
 </Note>
 
+Both list forms check order. To check a complete list of exact, normalized
+strings in any order, read every row in the intended list with
+[`allTextContents()`](/reference/screen#alltextcontents) and compare sorted
+copies with [`toEqual`](#toequal). Each string must appear the expected
+number of times. This comparison rejects extra rows and does not match
+substrings or regular expressions.
+
+`allTextContents()` does not wait. Wait for the page to confirm that the
+current list finished loading. Polling the rows alone can pass before the
+final batch arrives. In the example below, `Items loaded` appears only after
+that batch. A single read can miss rows in a paginated or virtualized list.
+
+```ts
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
+expect([...actual].sort()).toEqual(['Beta', 'Alpha'].sort());
+```
+
 #### `toHaveValue`
 
 Waits for a control's value, compared as it is.

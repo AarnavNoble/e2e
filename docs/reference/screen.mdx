@@ -1772,15 +1772,23 @@ allTextContents(): Promise<string[]>;
 ```
 
 ```ts
-expect(await screen.getByRole('listitem').allTextContents()).toEqual(['Alpha', 'Beta']);
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
 ```
 
 - Text reads as in [`textContent`](#textcontent).
 - It neither waits nor enforces exactly-one: zero matches is an empty array,
   as for [`all`](#all).
-- To check the texts, use
-  [`toHaveText([...])`](/reference/expect#locator-matchers) instead of a
-  loop.
+- Scope the read to the list or table you are checking. A single read covers
+  the whole list only if all rows are present at once.
+- Wait for the page to confirm that loading finished. In the example above,
+  `Items loaded` appears only after the final batch.
+- Use [`toHaveText([...])`](/reference/expect#tohavetext-and-tocontaintext)
+  when order matters. For a complete list of exact, normalized strings in
+  any order,
+  [compare sorted copies](/reference/expect#tohavetext-and-tocontaintext)
+  so every occurrence counts.
 
 #### `waitFor`
 
