@@ -11,6 +11,8 @@ import { TestError, type TextPattern } from '@e2e-dev/core/engine';
 
 /** Schemes whose URLs Playwright never resolves against a base, so a glob that starts with one stays as written. */
 const UNRESOLVED_GLOB_SCHEMES = ['about:', 'data:', 'chrome:', 'edge:', 'file:'];
+const SCHEME_AND_PORT = /^((?:[a-z0-9+.*-]|\{[a-z0-9+.*,-]*\})+:)(\/\/[^/?#]*?):(\d+)(?=[/?#]|$)/i;
+const DEFAULT_PORTS = { 'http:': 80, 'ws:': 80, 'https:': 443, 'wss:': 443, 'ftp:': 21 };
 
 /** A URL pattern compiled once against the base URL. */
 interface UrlPattern {
@@ -45,9 +47,37 @@ export function urlPattern(expected: TextPattern, base: () => string): UrlPatter
     const exact = URL.canParse(expected.value, baseHref) ? new URL(expected.value, baseHref).href : expected.value;
     return { matches: (url) => serialized(url) === exact, label: exact };
   }
-  const glob = resolveUrlGlob(expected.value, base);
-  const pattern = new RegExp(urlGlobSource(glob));
+  const { glob, pattern } = resolveUrlPattern(expected.value, base);
+  const authority = SCHEME_AND_PORT.exec(expected.value);
+  const scheme = authority?.[1];
+  if (authority && scheme && isSchemePattern(scheme)) {
+    const schemes = new RegExp(urlGlobSource(scheme.toLowerCase()));
+    const defaults = new Map<string, RegExp>();
+    for (const [protocol, port] of Object.entries(DEFAULT_PORTS)) {
+      if (Number(authority[3]) === port && schemes.test(protocol)) {
+        const concrete = protocol + authority[2] + expected.value.slice(authority[0].length);
+        defaults.set(protocol, resolveUrlPattern(concrete, base).pattern);
+      }
+    }
+    return { label: glob, matches: (url) => {
+      const href = serialized(url);
+      const protocol = href.slice(0, href.indexOf(':') + 1);
+      return (defaults.get(protocol) ?? pattern).test(href);
+    } };
+  }
   return { matches: (url) => pattern.test(serialized(url)), label: glob };
+}
+
+/** Keeps valid alternatives when URL normalization splits a brace group. */
+function resolveUrlPattern(input: string, base: () => string): { glob: string; pattern: RegExp } {
+  const glob = resolveUrlGlob(input, base);
+  try {
+    return { glob, pattern: new RegExp(urlGlobSource(glob)) };
+  } catch (error) {
+    if (!(error instanceof TestError)) throw error;
+    const preserved = resolveUrlGlob(input, base, true);
+    return { glob: preserved, pattern: new RegExp(urlGlobSource(preserved)) };
+  }
 }
 
 /**
@@ -161,20 +191,25 @@ function authoritySegment(segments: readonly string[], baseHref: string | undefi
  * `resolveGlobBase` does: each path segment that holds a glob character is
  * swapped for a placeholder the URL parser leaves alone, the rest resolves,
  * and the segments go back, lowercased where they landed in the origin (the
- * scheme and host match in any case). Unlike Playwright, which hides a `#`
- * in a placeholder and so lets a `..` after it eat a path segment, a fragment
- * is held behind its `#` like a query. A glob that starts with `*` matches any
+ * scheme and host match in any case). Unlike Playwright, we keep literal
+ * prefixes visible before `?` and `#` so the parser resolves dot segments
+ * before the query or fragment. A glob that starts with `*` matches any
  * origin and stays as written; so does one that starts with an unresolved
  * scheme, or does not parse against the base.
  */
-function resolveUrlGlob(glob: string, base: () => string): string {
+function resolveUrlGlob(glob: string, base: () => string, preserveDotSegments = false): string {
   if (glob.startsWith('*')) return glob;
   const baseHref = baseFor(glob, base);
   if (UNRESOLVED_GLOB_SCHEMES.some((scheme) => glob.startsWith(scheme))) return glob;
-  const segments = glob.split('/');
+  // Match the URL parser's input preprocessing before placeholders hide literal whitespace.
+  // oxlint-disable-next-line no-control-regex
+  const segments = glob.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/[\t\n\r]/g, '').split('/');
   const first = segments[0]!;
   const schemeGlob = inSchemePlace(first) && isSchemePattern(first) ? first.toLowerCase() : undefined;
-  if (schemeGlob !== undefined) segments[0] = 'http:';
+  if (schemeGlob !== undefined) {
+    // The placeholder scheme must keep the explicit port for non-default matches.
+    segments[0] = Number(SCHEME_AND_PORT.exec(glob)?.[3]) === DEFAULT_PORTS['http:'] ? 'https:' : 'http:';
+  }
   // The URL parser can create marker text, for example by decoding a hostname.
   const normalizedGlob = URL.parse(segments.join('/'), baseHref)?.href;
   const normalizedBase = baseHref === undefined ? undefined : URL.parse(baseHref)?.href;
@@ -190,24 +225,25 @@ function resolveUrlGlob(glob: string, base: () => string): string {
     return placeholder;
   };
   const relative = segments.map((segment, index) => {
-    if (segment === '.' || segment === '..' || segment === '') return segment;
     if (index === 0 && inSchemePlace(segment)) return segment;
-    if (!/[*?{}\\]/.test(segment)) {
-      if (index === authority) return segment;
-      // A delimiter in an earlier alternative does not determine the actual
-      // component of a literal in this segment. Preserve its spelling.
-      return segment.replace(COMPONENT_PUNCTUATION, hold);
-    }
-    // The query or fragment is held behind its own `?` or `#`, so the URL parser still sees where the path ends
-    // and a later `..` stays in the query or fragment instead of eating a path segment.
+    // Leave a literal host or dot segment visible to the URL parser even
+    // when the query or fragment that follows it contains a wildcard.
     const end = segment.search(/[?#]/);
-    if (end === -1) return hold(segment);
-    const delimiter = segment[end]!;
-    return hold(segment.slice(0, end)) + delimiter + hold(segment.slice(end + 1));
+    const prefix = end === -1 ? segment : segment.slice(0, end);
+    const suffix = end === -1 ? '' : segment[end]! + hold(segment.slice(end + 1));
+    if (/[*{}\\]/.test(prefix)) return hold(prefix) + suffix;
+    if (preserveDotSegments && /^(?:\.|%2e){1,2}$/i.test(prefix)) return hold(prefix) + suffix;
+    if (index === authority) return prefix + suffix;
+    // A delimiter in an earlier alternative does not determine the actual
+    // component of a literal in this segment. Preserve its spelling.
+    return prefix.replace(COMPONENT_PUNCTUATION, hold) + suffix;
   }).join('/');
   const url = URL.parse(relative, baseHref);
   if (url === null) return glob;
-  const resolved = url.href.replace(new RegExp(`\\${tag}[0-9]+z`, 'g'), (placeholder) => {
+  // Glob syntax from the input is held in markers. Escape syntax introduced by host normalization.
+  const href = url.href.replace(/^(\w[\w+.-]*:\/\/)([^/?#]*)/i, (_match, scheme: string, host: string) =>
+    scheme + host.replace(/[*{}]/g, '\\$&'));
+  const resolved = href.replace(new RegExp(`\\${tag}[0-9]+z`, 'g'), (placeholder) => {
     const original = originals.get(placeholder);
     if (original === undefined) return placeholder;
     return url.origin.includes(placeholder) ? original.toLowerCase() : original;

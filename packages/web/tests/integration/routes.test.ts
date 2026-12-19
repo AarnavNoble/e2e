@@ -741,6 +741,7 @@ describe('browser route and waitForResponse decisions', () => {
     ['**/api/{quote,flags}', '/api/flags', true],
     ['**/api/{quote,flags}', '/api/other', false],
     ['**/api/quote?id=*', '/api/quote?id=7', true],
+    ['/api/archive/..?page=*', '/api/?page=2', true],
     ['**/api/quote?id=?', '/api/quote?id=7', false],
     ['**/api/q?ote', '/api/quote', false],
     ['**/api/my file*', '/api/my%20file.txt', true],
