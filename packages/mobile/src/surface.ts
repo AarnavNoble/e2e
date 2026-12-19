@@ -427,6 +427,12 @@ type Recording = ScreenRecording | LeaseRecording;
 async function discardVideos(directory: string | undefined, recordings: readonly Recording[]): Promise<void> {
   if (directory === undefined) return;
   await Promise.allSettled(recordings.map((recording) => recording.stopping));
+  for (const recording of recordings) if (recording.kind === 'lease') recording.discarded = true;
+  removeDirectory(directory);
+}
+
+/** Removes a video directory. One that will not go is left for the system's temp cleanup. */
+function removeDirectory(directory: string): void {
   try {
     rmSync(directory, { recursive: true, force: true });
   } catch {
@@ -467,6 +473,8 @@ interface LeaseRecording {
   readonly started: Promise<ProviderRecording>;
   /** The stop in flight, shared: a retry while a stop that ran out of budget is still running waits for it instead of stopping twice. */
   stopping?: Promise<VideoSegment> | undefined;
+  /** Set once its handle closed and removed the directory: a later stop writes it again, so removes it once settled. */
+  discarded?: boolean;
 }
 
 /** What a worker records its device through when its provider records: the provider, and the lease the slot rides. */
@@ -1313,14 +1321,18 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const { provider, lease } = video.recorder;
     video.stopping ??= (async () => {
       const recording = await video.started;
-      return stopProviderRecording({
-        startedAt: recording.startedAt,
-        stop: async (context) => {
-          const result = await recording.stop(context);
-          if (this.recording === video) this.recording = undefined;
-          return result;
-        },
-      }, { dir: video.dir, provider: `device provider "${provider.name}"`, leaseId: lease.id, signal });
+      try {
+        return await stopProviderRecording({
+          startedAt: recording.startedAt,
+          stop: async (context) => {
+            const result = await recording.stop(context);
+            if (this.recording === video) this.recording = undefined;
+            return result;
+          },
+        }, { dir: video.dir, provider: `device provider "${provider.name}"`, leaseId: lease.id, signal });
+      } finally {
+        if (video.discarded === true) removeDirectory(path.dirname(video.dir));
+      }
     })().finally(() => {
       video.stopping = undefined;
     });

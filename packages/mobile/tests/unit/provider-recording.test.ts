@@ -225,6 +225,26 @@ describe('device provider recording', () => {
     expect(cloud.stopped).toHaveLength(2);
   });
 
+  it('removes the file a retained recording writes when worker disposal finally stops it after its handle closed', async () => {
+    let failures = 2;
+    const cloud = recordingProvider({
+      stop: async (context) => {
+        if (failures-- > 0) throw new Error('replay not ready');
+        writeFileSync(path.join(context.dir, 'replay.mp4'), 'mp4 bytes');
+        return { file: 'replay.mp4' };
+      },
+    });
+    const worker = await leasedWorker(cloud.impl);
+    await worker.handle.artifacts!.startVideo!(testCall());
+    await expect(worker.handle.artifacts!.stopVideo!(testCall())).rejects.toThrow('replay not ready');
+    await worker.handle.dispose(cleanup());
+    const dir = path.dirname(cloud.stopped[0]!.dir);
+    expect(existsSync(dir)).toBe(false);
+    await worker.worker.dispose(cleanup());
+    expect(cloud.stopped).toHaveLength(3);
+    expect(existsSync(dir)).toBe(false);
+  });
+
   it('finishes a retained provider recording before the next handle records in the same worker', async () => {
     const stopped = deferred<ProviderRecordingResult>();
     const events: string[] = [];
@@ -277,6 +297,7 @@ describe('device provider recording', () => {
     await worker.open();
     expect(cloud.stopped).toHaveLength(4);
     expect(new Set(stopDirs(cloud.stopped)).size).toBe(1);
+    expect(existsSync(path.dirname(cloud.stopped[0]!.dir))).toBe(false);
     await worker.handle.artifacts!.startVideo!(testCall());
     expect(cloud.recorded).toHaveLength(2);
   });
