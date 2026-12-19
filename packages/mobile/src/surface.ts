@@ -361,6 +361,8 @@ interface OpenHandle {
   readonly recordings: Recording[];
   /** Each name and id the driver reported maps to the same running app. */
   readonly launched: Map<string, string>;
+  /** The id the pinned app's own launch resolved to. Another app sharing its display name moves the alias, not this. */
+  pinnedId: string | undefined;
   /** Closing the driver session need not terminate every process we launched. */
   session: { readonly id: string | undefined } | undefined;
 }
@@ -998,6 +1000,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       videoDir: undefined,
       recordings: [],
       launched: new Map(),
+      pinnedId: undefined,
       session: undefined,
     };
     this.generation = new Map();
@@ -1593,6 +1596,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const id = bundle ?? (target === undefined ? undefined : launched.get(target) ?? target);
     handle.session = { id };
     if (id === undefined || target === undefined) return;
+    if (target === this.pinnedApp) handle.pinnedId = id;
     launched.set(id, id);
     launched.set(target, id);
     if (name !== undefined) launched.set(name, id);
@@ -1728,7 +1732,12 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const installed: InstalledApp = installedIdentity(result, app, resolved, "the target's `app.bundleId` or installApp's `app` option");
     if (options.reinstall === true && app !== undefined) this.forgetRemovedApp(app, installed.app);
     // The engine's own build, installed: without `app`, this is what `app.open()` launches from here on.
-    if (engineBuild) this.installedApp = installed.app;
+    if (engineBuild) {
+      const pinned = this.pinnedApp;
+      this.installedApp = installed.app;
+      // A build under another id is now the pinned app, so the old launch no longer says which app that is.
+      if (this.handle !== undefined && this.pinnedApp !== pinned) this.handle.pinnedId = undefined;
+    }
     return installed;
   }
 
@@ -1740,6 +1749,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const canonical = (name: string | undefined) => name === undefined ? undefined : launched.get(name) ?? name;
     const ids = new Set([canonical(target), canonical(removed)]);
     if (closed || ids.has(handle.session?.id)) handle.session = undefined;
+    if (ids.has(handle.pinnedId)) handle.pinnedId = undefined;
     // A snapshot may know only a display name, so invalidate the old screen even without an id match.
     this.appIdentity = undefined;
     this.launching = false;
@@ -2025,7 +2035,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const projected = this.project(raw);
     this.generation = new Map(projected.index.map((entry) => [entry.id, this.bind(entry, projected)]));
     const viewport = await this.viewportFor(projected.screen, operation.signal, budget);
-    const location = screenLocation(raw.appBundleId ?? raw.appName ?? this.appIdentity, screenTitle(projected));
+    const location = screenLocation(this.locationApp(raw), screenTitle(projected));
     const capture = options?.pixels === true ? await this.capturePixels(operation, projected, viewport, { normalizeStatusBar: options.comparable === true }, budget) : undefined;
     const keyboardVisible = measuredKeyboard(raw);
     const shown = this.shownViewport(viewport);
@@ -2057,6 +2067,34 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /**
+   * The app a capture's location names. The pinned app goes by the target's
+   * declared `app.identity`: a recording anchors on the location, and the
+   * bundle id of a build flavor (`com.example.app.pr123`) would keep it from
+   * replaying on any other build the cache key already matched. Any other
+   * app in the foreground keeps its own id, so a step never replays there.
+   * The identity loses its colons, which would let the location parse as a URL.
+   */
+  private locationApp(raw: RawSnapshot): string | undefined {
+    const foreground = raw.appBundleId ?? raw.appName ?? this.appIdentity;
+    const { identity } = this.app;
+    const pinned = this.pinnedApp;
+    if (identity === undefined || foreground === undefined || pinned === undefined) return foreground;
+    const launched = this.handle?.launched;
+    const canonical = (app: string): string => launched?.get(app) ?? app;
+    // Squashed as the location will be, so a foreign app cannot differ from the identity by spacing alone.
+    const squash = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
+    const named = squash(identity.replaceAll(':', ' '));
+    // An identity of colons alone names nothing; the app keeps its own id.
+    if (named === '') return foreground;
+    const pinnedId = this.handle?.pinnedId ?? canonical(pinned);
+    // A reported bundle id is already an id: read through the aliases, another app whose id is the target's display name would pass.
+    const isPinned = raw.appBundleId === undefined ? canonical(foreground) === pinnedId : raw.appBundleId === pinnedId;
+    if (isPinned) return named;
+    // Another app whose own id is the declared identity (the store build next to a `.pr123` flavor) must not read as the target.
+    return squash(foreground) === named ? `${foreground} (another app)` : foreground;
+  }
+
+  /**
    * Hands a traced handle the capture a locate matched against, as a
    * `snapshot` event: the screen the step acted on, at no cost of another
    * snapshot. A screen whose viewport is not known yet is skipped rather
@@ -2068,7 +2106,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const onEvent = handle?.onEvent;
     if (handle?.traced !== true || onEvent === undefined || known === undefined) return;
     const viewport = this.shownViewport(known);
-    const location = screenLocation(raw.appBundleId ?? raw.appName ?? this.appIdentity, screenTitle(projected));
+    const location = screenLocation(this.locationApp(raw), screenTitle(projected));
     const snapshot: EngineSnapshot = {
       root: screenRoot(projected.roots, viewport),
       viewport,

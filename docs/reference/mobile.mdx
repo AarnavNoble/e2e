@@ -406,8 +406,9 @@ export default {
   the suite says so. A device provider installs it on the device it leases.
 - Without `bundleId`, the installed bundle id or package becomes the app
   the test launches.
-- Declare an `identity` when the build path changes per run (a version in
-  it), so recordings survive the rename.
+- Declare an `identity` when the build path or the bundle id changes per
+  build (a version in the path, a per-branch bundle id suffix), so
+  recordings survive the rename.
 
 | Throws | When |
 | --- | --- |
@@ -1808,6 +1809,10 @@ await agent.act('Open About and read the iOS version');
 - Switch apps between steps.
 - A step recorded after [`screen.navigate(url)`](#navigate) replays when the link
   lands on the same screen again.
+- With an [`app.identity`](/reference/config#identity), the location names
+  the app under test by that identity instead of its bundle id, so a
+  recording replays on a build with another bundle id, such as
+  `com.example.app.pr123`. Any other app keeps its own bundle id.
 
 ## Related
 
