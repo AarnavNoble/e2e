@@ -133,6 +133,38 @@ describe('compareSamples', () => {
     assert.deepEqual(changes, [{ kind: 'unstable', key: 'tests/a.e2e.ts › one (web)', side: 'base', variants: 2 }]);
   });
 
+  it('leaves a serial group out of the timings when a member that ran on base is skipped on head', () => {
+    const group = (searchStatus: string, durationMs: number): ReportDocument => ({
+      run: {
+        exitCode: 0,
+        results: [],
+        usage: { modelTokens: 0 },
+        serialGroups: [{
+          file: 'tests/a.e2e.ts',
+          titlePath: ['catalog'],
+          targetId: 'web',
+          agent: 'default',
+          repeat: 0,
+          status: 'passed',
+          attempts: [{
+            status: 'passed',
+            durationMs,
+            members: [
+              { status: searchStatus, ...(searchStatus === 'skipped' ? { skip: { cause: 'explicit' } } : {}), steps: [] },
+              { status: 'passed', steps: [] },
+            ],
+          }],
+        }],
+      },
+    });
+    const base = Array.from({ length: 6 }, (_, index) => sampleFromReport(group('passed', 1000 + index), 1200));
+    const head = Array.from({ length: 6 }, (_, index) => sampleFromReport(group('skipped', 100 + index), 300));
+    const comparison = compareSamples(base, head, limits);
+    assert.deepEqual(comparison.changes.map((change) => change.kind), ['changed']);
+    assert.equal(comparison.casesCompared, 0);
+    assert.match(renderMarkdown(header, comparison), /\+ member 1 skipped \(explicit\)/);
+  });
+
   it('flags a test whose steps vary between runs of one build, and tests that only one side has', () => {
     const base = [
       sampleFromReport(report({ one: [{ api: 'app.open', durationMs: 10 }], gone: [{ api: 'app.open', durationMs: 10 }] }), 100),

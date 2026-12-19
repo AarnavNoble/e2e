@@ -30,7 +30,7 @@ interface ReportAttempt {
   readonly durationMs: number;
   readonly error?: { readonly code?: string };
   readonly steps?: readonly ReportStep[];
-  readonly members?: readonly { readonly steps: readonly ReportStep[] }[];
+  readonly members?: readonly { readonly status: string; readonly skip?: { readonly cause?: string }; readonly steps: readonly ReportStep[] }[];
 }
 
 interface ReportCase {
@@ -59,7 +59,7 @@ export interface ReportDocument {
 export interface CaseSample {
   /** Its attempts' time; zero for a test skipped before it started. */
   readonly durationMs: number;
-  /** Status, skip cause, attempts, and every step's kind, api, label, status, error code, and cache mode. */
+  /** Status, skip cause, attempts, each serial member's status, and every step's kind, api, label, status, error code, and cache mode. */
   readonly signature: string;
   /** The event phases and each step api, summed over the case, so a run total can leave out a case whose behavior changed. */
   readonly timings: Readonly<Record<string, number>>;
@@ -113,6 +113,9 @@ export function sampleFromReport(report: ReportDocument, wallMs: number): Sample
     entry.attempts.forEach((attempt, index) => {
       durationMs += attempt.durationMs;
       lines.push(`attempt ${index + 1} ${attempt.status}${attempt.error?.code === undefined ? '' : ` ${attempt.error.code}`}`);
+      // A skipped member can leave the group's status and steps unchanged while its time drops.
+      attempt.members?.forEach((member, memberIndex) =>
+        lines.push(`  member ${memberIndex + 1} ${member.status}${member.skip?.cause === undefined ? '' : ` (${member.skip.cause})`}`));
       for (const step of stepsOf(attempt)) {
         lines.push(`  ${stepLine(step)}`);
         add(counters, 'steps', 1);
