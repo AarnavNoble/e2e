@@ -133,10 +133,15 @@ class TabBudget extends CallBudget {
   }
 }
 
-/** Confirms a single-match located ref still uniquely names the same element before acting on it. */
-async function verifyUnique(page: CdpPage, registry: CdpRefRegistry, home: RefHome, deadline: Deadline, signal: AbortSignal): Promise<void> {
+/**
+ * The element a ref names now: for a single-match located ref, the one
+ * element its locator matches, which a re-render can have replaced; for any
+ * other ref, the element it was given for. Stale when the locator matches
+ * none or several.
+ */
+async function currentMatch(page: CdpPage, registry: CdpRefRegistry, home: RefHome, deadline: Deadline, signal: AbortSignal): Promise<Pick<RefHome, 'frameId' | 'registryId'>> {
   const { unique } = home;
-  if (unique === undefined) return;
+  if (unique === undefined) return home;
   const { homes = [] } = await locate(page, unique.expression, {
     registry,
     settings: unique.settings,
@@ -144,9 +149,17 @@ async function verifyUnique(page: CdpPage, registry: CdpRefRegistry, home: RefHo
     signal,
     store: false,
   });
-  if (homes.length !== 1 || homes[0]?.frameId !== home.frameId || homes[0].registryId !== home.registryId) {
+  const [match] = homes;
+  if (homes.length !== 1 || match === undefined) {
     throw stale(homes.length > 1 ? 'the locator now matches more than one element' : 'the located element changed before the action ran');
   }
+  return match;
+}
+
+/** Confirms a single-match located ref still uniquely names the same element before acting on it. */
+async function verifyUnique(page: CdpPage, registry: CdpRefRegistry, home: RefHome, deadline: Deadline, signal: AbortSignal): Promise<void> {
+  const match = await currentMatch(page, registry, home, deadline, signal);
+  if (match.frameId !== home.frameId || match.registryId !== home.registryId) throw stale('the located element changed before the action ran');
 }
 
 /**
@@ -814,17 +827,26 @@ async function attach(budget: CallBudget, input: { page: CdpPage; frameId: strin
   await budget.send(() => frame.session.send('DOM.setFileInputFiles', { files: [...upload.paths], objectId: input.objectId }));
 }
 
+/** A drag's drop target as last found: the element, and where the drop goes. */
+interface DropTarget {
+  readonly node: NodeTarget;
+  readonly found: ActionableTarget;
+}
+
 /**
- * Waits for a drag's drop target to be the one element its ref names and
- * actionable, scrolled into view unless `scroll` is false. A target that
- * cannot take the action fails as not actionable, naming the drop target.
- * Once the source was pressed, a target that cannot take it or went away
- * fails as input that may have reached the app.
+ * Waits for a drag's drop target to be actionable, scrolled into view unless
+ * `scroll` is false: the one element its locator matches now, since an app
+ * can re-render the drop zone as the source is pressed or its drag starts
+ * (`currentMatch`). A target that cannot take the action fails as not
+ * actionable, naming the drop target. Once the source was pressed, a target
+ * that cannot take it, went away, or turned ambiguous fails as input that
+ * may have reached the app.
  */
-async function dropTarget(step: Step, home: RefHome, target: NodeTarget, scroll = true): Promise<ActionableTarget> {
+async function dropTarget(step: Step, home: RefHome, scroll = true): Promise<DropTarget> {
   try {
-    await verifyUnique(step.page, step.registry, home, step.deadline, step.call.signal);
-    return await actionableTarget(target, false, { scroll });
+    const { frameId, registryId } = await currentMatch(step.page, step.registry, home, step.deadline, step.call.signal);
+    const node: NodeTarget = { page: step.page, frameId, registryId, call: step.call, deadline: step.deadline };
+    return { node, found: await actionableTarget(node, false, { scroll }) };
   } catch (cause) {
     if (!(cause instanceof EngineError)) throw cause;
     const reason = `the drop target ${cause.message.replace(/^the element /, '')}`;
@@ -843,22 +865,24 @@ async function dropTarget(step: Step, home: RefHome, target: NodeTarget, scroll 
  * draggable elements, and regular pointer events otherwise. The target is
  * waited for with the pointer over the source before the source is
  * pressed, measured again once it is, and re-checked after the first move
- * in case `dragstart` shifted or hid the drop zone.
+ * in case `dragstart` shifted, hid, or replaced the drop zone.
  */
 async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const { page, budget, registry } = step;
   const otherHome = registry.lookup(action.target);
-  const other: NodeTarget = { page, frameId: otherHome.frameId, registryId: otherHome.registryId, call: step.call, deadline: step.deadline };
-  const target = (): Promise<ActionableTarget> => dropTarget(step, otherHome, other);
   let source = await actionableTarget(step, true);
   await moveOverNode(step, source);
   // A drag given up with the source pressed is released where it was pressed, which clicks the source: wait for the
   // target first, with the pointer over the source, since a drop zone can show only while the source is hovered.
-  await target();
+  await dropTarget(step, otherHome);
   // Scrolling the target into view can take the source from under the pointer.
   source = await actionableTarget(step, true);
   await moveOverNode(step, source);
-  let before: ActionableTarget | undefined;
+  let before: DropTarget | undefined;
+  const target = async (): Promise<ViewportPoint> => {
+    before = await dropTarget(step, otherHome);
+    return before.found.point;
+  };
   await pointerDrag(
     page,
     budget,
@@ -868,8 +892,10 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
       // the source away before any pointer move runs, preventing Chromium from starting an HTML5 drag.
       // Check that the destination is still live before nudging so a missing target fails without firing dragstart.
       let preview: Awaited<ReturnType<NodeOps['dragTargetPreview']>>;
+      let other: NodeTarget;
       try {
-        await verifyUnique(page, registry, otherHome, step.deadline, step.call.signal);
+        const { frameId, registryId } = await currentMatch(page, registry, otherHome, step.deadline, step.call.signal);
+        other = { page, frameId, registryId, call: step.call, deadline: step.deadline };
         preview = await op(other, 'dragTargetPreview');
       } catch (cause) {
         if (budget.sent && cause instanceof EngineError && (cause.code === 'NOT_ACTIONABLE' || cause.code === 'NODE_STALE')) {
@@ -907,15 +933,15 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
         }
         await budget.send(() => page.mouse.move(start.x, start.y, gesture(budget)));
       }
-      before = await target();
-      return before.point;
+      return target();
     },
     undefined,
     async () => {
-      if (before === undefined) return (await target()).point;
-      // `dragstart` can move or hide the drop zone: re-measure when it no longer sits at the earlier point.
-      const still = await op(other, 'hitTest', before.local.x, before.local.y).catch(() => undefined);
-      return still?.ok === true ? before.point : (await target()).point;
+      if (before === undefined) return target();
+      // `dragstart` can move, hide, or replace the drop zone: find it again when it no longer sits at the earlier point.
+      const { node, found } = before;
+      const still = await op(node, 'hitTest', found.local.x, found.local.y).catch(() => undefined);
+      return still?.ok === true ? found.point : target();
     },
   );
 }
@@ -1385,9 +1411,8 @@ async function touchDrag(
 async function touchDragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const { page, registry } = step;
   const otherHome = registry.lookup(action.target);
-  const other: NodeTarget = { page, frameId: otherHome.frameId, registryId: otherHome.registryId, call: step.call, deadline: step.deadline };
   const from = await actionableTarget(step, true);
-  const to = await dropTarget(step, otherHome, other, false);
+  const { found: to } = await dropTarget(step, otherHome, false);
   // The target's wait can outlast a layout that moved or covered the source: the finger must land where the source was checked.
   const again = await actionableTarget(step, true, { scroll: false });
   if (again.point.x !== from.point.x || again.point.y !== from.point.y) throw stale('the dragTo source moved while its target was waited on');
@@ -1395,7 +1420,7 @@ async function touchDragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void
     holdMs: DRAG_HOLD_MS,
     frameId: step.frameId,
     // A page can rearrange itself as the finger goes down, so the target is found again once the hold ends.
-    target: () => dropTarget(step, otherHome, other, false).then(({ point }) => point, (cause: unknown) => {
+    target: () => dropTarget(step, otherHome, false).then(({ found }) => found.point, (cause: unknown) => {
       // A tab the touch closed has no target to find: the move that follows reports the tab closing as the drag's doing.
       if (page.isClosed()) return to.point;
       throw cause;

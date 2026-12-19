@@ -137,6 +137,9 @@ const PAGES: Readonly<Record<string, string>> = {
     globalThis.sourceEvents = [];
     for (const type of ['mousedown', 'mouseup', 'click']) document.querySelector('#card').addEventListener(type, () => globalThis.sourceEvents.push(type));
   </script></body>`,
+  // The board renders its drop lane anew as the card is pressed, or as its drag starts.
+  '/lane-remounts-on-press': remountsLane('mousedown'),
+  '/lane-remounts-on-dragstart': remountsLane('dragstart'),
   // `dragstart` takes the source out of the document and the drop zone off the screen.
   '/drag-loses-both': `<!doctype html><body><div id="src" draggable="true" style="width:60px;height:30px;background:#ccc">Drag</div><div id="dst" ondragover="event.preventDefault()" style="width:60px;height:30px;background:#eee">Drop</div><script>
     globalThis.ended = 0;
@@ -145,6 +148,22 @@ const PAGES: Readonly<Record<string, string>> = {
     src.addEventListener('dragstart', () => { src.remove(); document.querySelector('#dst').style.display = 'none'; });
   </script></body>`,
 };
+
+/** A card and a drop lane that `trigger` on the card replaces with a copy, as a framework re-render does. */
+function remountsLane(trigger: 'mousedown' | 'dragstart'): string {
+  return `<!doctype html><body><style>#card, #lane { position: absolute; top: 60px; width: 120px; height: 60px; background: #ccc } #lane { left: 300px }</style>
+    <div id="card" draggable="true">Dispatch</div><div id="lane">Assigned</div><script>
+    const card = document.querySelector('#card');
+    card.addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Assigned dispatch'));
+    card.addEventListener('${trigger}', () => {
+      const lane = document.querySelector('#lane');
+      const fresh = lane.cloneNode(true);
+      fresh.addEventListener('dragover', (event) => event.preventDefault());
+      fresh.addEventListener('drop', (event) => { event.preventDefault(); fresh.textContent = event.dataTransfer.getData('text/plain'); });
+      lane.replaceWith(fresh);
+    });
+  </script></body>`;
+}
 
 /** A script for a frame's `srcdoc`: sizes the frame once the watch's probe and both worlds' masks are in its document, and puts it back after that layout was rendered. */
 function resizes(width: string, height: string): string {
@@ -610,6 +629,18 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect(performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(900))).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
       expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.sourceEvents')).toEqual([]);
       expect(own.mouse.pressed()).toEqual([]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each(['/lane-remounts-on-press', '/lane-remounts-on-dragstart'])('drops on the one element the target locator names after %s replaced it', async (pathname) => {
+    const own = await tab(pathname);
+    try {
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#lane');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#lane').textContent`)).toBe('Assigned dispatch');
     } finally {
       await own.close();
     }
