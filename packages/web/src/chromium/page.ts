@@ -17,7 +17,7 @@ import { ProtocolError, type Connection, type Session } from './cdp/connection.t
 import { HeldInput, Keyboard, Mouse, Touchscreen, type DragProbe } from './cdp/input.ts';
 import { isDisconnectedError, isNavigationRaceError, PageScriptError, PRE_MUTATION_DETACHED, stale } from './errors.ts';
 import { CLOCK_INIT_SCRIPT, clockControl } from './in-page/clock.ts';
-import { nodeOp, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
+import { mayAffectGeometry, nodeOp, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
 
 /** The isolated world the engine's own reads run in, apart from the app's globals. */
 export const WORLD_NAME = '__e2e_web__';
@@ -89,7 +89,7 @@ function settleScripts(): Promise<void> | undefined {
 /** The function a cached page function is called through: the function itself is the receiver. */
 const CALL_SELF = 'function (...args) { return this(...args); }';
 
-const NODE_OP_SOURCE = nodeOp.toString();
+const NODE_OP_SOURCE = `((mayAffectGeometry) => (${nodeOp.toString()}))(${mayAffectGeometry.toString()})`;
 const CALL_REGISTRY_OP = `function (id, op, args) {
   const element = globalThis[Symbol.for(${JSON.stringify(REGISTRY_KEY)})]?.get(id)?.deref();
   if (!element?.isConnected) throw new Error(${JSON.stringify(PRE_MUTATION_DETACHED)});
@@ -137,6 +137,7 @@ const CALL_FOLLOW_LABEL = `function (id) {
  * properties count as `transform` does.
  */
 const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
+  const mayAffectGeometry = ${mayAffectGeometry.toString()};
   const matrixOf = (style) => {
     if (typeof DOMMatrix !== 'function') return undefined;
     const parts = [];
@@ -165,9 +166,10 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
     let zoom = zoomOf(style);
     // The transforms around the iframe, outermost last: [a, b, c, d] maps (px, py) to (a * px + c * py, b * px + d * py).
     let around = [1, 0, 0, 1];
-    let animated = this.getAnimations?.().some((animation) => animation.pending || animation.playState === 'running') ?? false;
+    const hasGeoAnim = (el) => el.getAnimations?.().some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation)) ?? false;
+    let animated = hasGeoAnim(this);
     for (let at = above(this); at !== null; at = above(at)) {
-      if (!animated && (at.getAnimations?.().some((animation) => animation.pending || animation.playState === 'running') ?? false)) animated = true;
+      if (!animated && hasGeoAnim(at)) animated = true;
       const atStyle = getComputedStyle(at);
       zoom *= zoomOf(atStyle);
       const outer = matrixOf(atStyle);

@@ -1010,7 +1010,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       // A transition can show its starting position twice while waiting for its first rendered frame.
       const animated = (): boolean => {
         for (let at: Element | null = element; at !== null; at = flatParent(at)) {
-          if (at.getAnimations?.().some((animation) => animation.pending || animation.playState === 'running')) return true;
+          if (at.getAnimations?.().some((animation) => (animation.pending || animation.playState === 'running') && mayAffectGeometry(animation))) return true;
         }
         return false;
       };
@@ -1019,7 +1019,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const pendingAnimation = (): boolean => {
         if (document.visibilityState === 'hidden') return false;
         for (let at: Element | null = element; at !== null; at = flatParent(at)) {
-          if (at.getAnimations?.().some((animation) => animation.playState === 'running' && animation.pending && animation.timeline !== null && animation.timeline.currentTime !== null)) return true;
+          if (at.getAnimations?.().some((animation) => animation.playState === 'running' && animation.pending && animation.timeline !== null && animation.timeline.currentTime !== null && mayAffectGeometry(animation))) return true;
         }
         return false;
       };
@@ -1231,6 +1231,58 @@ export function activeUnder(root: Node = document): Element | null {
     active = inner;
   }
   return active;
+}
+
+/**
+ * Whether `animation` may alter layout geometry, containing blocks, stacking
+ * contexts, or hit-test regions. Returns `false` only when every keyframe
+ * property belongs to a strict paint-only allowlist. Fails safe (`true`) when
+ * keyframes are missing, empty, or throw. Sent as source text: self-contained.
+ */
+export function mayAffectGeometry(animation: Animation): boolean {
+  try {
+    const effect = animation.effect;
+    if (effect === null || effect === undefined || typeof (effect as KeyframeEffect).getKeyframes !== 'function') return true;
+    const keyframes = (effect as KeyframeEffect).getKeyframes();
+    if (!Array.isArray(keyframes) || keyframes.length === 0) return true;
+    const paintOnly: Record<string, 1> = Object.assign(Object.create(null) as Record<string, 1>, {
+      color: 1,
+      backgroundColor: 1, 'background-color': 1,
+      backgroundPosition: 1, 'background-position': 1,
+      backgroundPositionX: 1, 'background-position-x': 1,
+      backgroundPositionY: 1, 'background-position-y': 1,
+      backgroundSize: 1, 'background-size': 1,
+      borderColor: 1, 'border-color': 1,
+      borderTopColor: 1, 'border-top-color': 1,
+      borderRightColor: 1, 'border-right-color': 1,
+      borderBottomColor: 1, 'border-bottom-color': 1,
+      borderLeftColor: 1, 'border-left-color': 1,
+      borderBlockColor: 1, 'border-block-color': 1,
+      borderInlineColor: 1, 'border-inline-color': 1,
+      outlineColor: 1, 'outline-color': 1,
+      boxShadow: 1, 'box-shadow': 1,
+      textShadow: 1, 'text-shadow': 1,
+      textDecorationColor: 1, 'text-decoration-color': 1,
+      caretColor: 1, 'caret-color': 1,
+      accentColor: 1, 'accent-color': 1,
+      fillOpacity: 1, 'fill-opacity': 1,
+      strokeOpacity: 1, 'stroke-opacity': 1,
+      stopColor: 1, 'stop-color': 1,
+      stopOpacity: 1, 'stop-opacity': 1,
+    });
+    let sawProp = false;
+    for (const frame of keyframes) {
+      if (frame === null || typeof frame !== 'object') return true;
+      for (const prop of Object.getOwnPropertyNames(frame)) {
+        if (prop === 'offset' || prop === 'computedOffset' || prop === 'easing' || prop === 'composite') continue;
+        sawProp = true;
+        if (!Object.prototype.hasOwnProperty.call(paintOnly, prop)) return true;
+      }
+    }
+    return !sawProp;
+  } catch {
+    return true;
+  }
 }
 
 /** Resolves after the next frame renders, or at once in a hidden window, which renders none. Sent as source text: self-contained. */

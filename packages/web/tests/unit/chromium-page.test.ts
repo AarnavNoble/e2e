@@ -1240,4 +1240,93 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.close();
     }
   });
+
+  it('waits one frame in stableBox for paint-only CSS animations while keeping two frames for geometric, opacity, filter, SVG hit-region, and throwing animations', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `const style = document.createElement('style');
+        style.textContent = \`
+          @keyframes glow { 0%, 100% { color: #111; background-color: #eef; box-shadow: 0 0 2px #000; border-color: #333; } 50% { color: #004; background-color: #cce; box-shadow: 0 0 8px #00f; border-color: #00f; } }
+          @keyframes fade { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+          @keyframes blurAnim { 0%, 100% { filter: blur(0px); } 50% { filter: blur(1px); } }
+          @keyframes backdropAnim { 0%, 100% { backdrop-filter: blur(0px); } 50% { backdrop-filter: blur(1px); } }
+          @keyframes customProp { from { --shift: 0px; } to { --shift: 0px; } }
+          @keyframes staticTransform { from { transform: translateX(0px); } to { transform: translateX(0px); } }
+          @keyframes svgFill { from { fill: #000; } to { fill: #00f; } }
+          @keyframes svgDash { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 4; } }
+          .glow { animation: glow 2s linear infinite; }
+          .fade { animation: fade 2s linear infinite; }
+          .blur { animation: blurAnim 2s linear infinite; }
+          .backdrop { animation: backdropAnim 2s linear infinite; }
+          .custom { animation: customProp 2s linear infinite; }
+          .geo { animation: staticTransform 2s linear infinite; }
+          .svg-fill { animation: svgFill 2s linear infinite; }
+          .svg-dash { animation: svgDash 2s linear infinite; stroke: #000; stroke-width: 4; stroke-dasharray: 4; }
+          button { width: 100px; height: 36px; }
+        \`;
+        document.head.append(style);
+        document.body.innerHTML = \`
+          <div class="glow"><button id="glow-ancestor">Glow Ancestor</button></div>
+          <button id="glow-btn" class="glow">Glow</button>
+          <div class="fade"><button id="fade-btn">Fade</button></div>
+          <div class="blur" style="position:relative;height:44px"><button id="blur-btn" style="position:fixed;left:4px;top:4px;z-index:10">Blur</button></div>
+          <div class="backdrop"><button id="backdrop-btn">Backdrop</button></div>
+          <button id="custom-btn" class="custom">Custom</button>
+          <button id="geo-btn" class="geo">Geo</button>
+          <svg width="60" height="40"><rect id="svg-fill-btn" class="svg-fill" role="button" width="40" height="30" /></svg>
+          <svg width="60" height="40"><rect id="svg-dash-btn" class="svg-dash" role="button" width="40" height="30" fill="#fff" /></svg>
+          <div class="glow"><iframe id="glow-frame" srcdoc="<button>In Glow</button>" width="120" height="50"></iframe></div>
+          <div class="blur"><iframe id="blur-frame" srcdoc="<button>In Blur</button>" width="120" height="50"></iframe></div>
+        \`;`,
+      );
+      await own.evaluateMainWorld(own.mainFrame, `Promise.all(document.getAnimations().map((a) => a.ready))`);
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `const origRaf = window.requestAnimationFrame.bind(window);
+        globalThis.rafCalls = 0;
+        window.requestAnimationFrame = (cb) => {
+          globalThis.rafCalls += 1;
+          return origRaf(cb);
+        };`,
+      );
+
+      const framesFor = async (selector: string, remote = false): Promise<number> => {
+        const node = await onlyNode(own, selector);
+        await own.evaluateMainWorld(own.mainFrame, 'globalThis.rafCalls = 0');
+        await performOnNode(own, registry, node.ref, { kind: 'tap' }, call(5_000), { remote });
+        return own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.rafCalls');
+      };
+
+      expect(await framesFor('#glow-ancestor')).toBe(1);
+      expect(await framesFor('#glow-btn')).toBe(1);
+      expect(await framesFor('#glow-btn', true)).toBe(1);
+      expect(await framesFor('#fade-btn')).toBe(2);
+      expect(await framesFor('#blur-btn')).toBe(2);
+      expect(await framesFor('#backdrop-btn')).toBe(2);
+      expect(await framesFor('#custom-btn')).toBe(2);
+      expect(await framesFor('#geo-btn')).toBe(2);
+      expect(await framesFor('#svg-fill-btn')).toBe(2);
+      expect(await framesFor('#svg-dash-btn')).toBe(2);
+
+      // Verify iframe ancestor animation classification in FRAME_BOX.
+      const childIds = own.childFrames(own.mainFrame).map((frame) => frame.frameId);
+      expect(childIds).toHaveLength(2);
+      const offsets = await Promise.all(childIds.map((id) => own.frameOffset(id, { x: 10, y: 10 })));
+      expect(offsets.map((offset) => offset?.animated)).toEqual([false, true]);
+
+      // A throwing getKeyframes() override fails safe to 2 frames without breaking actions.
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `KeyframeEffect.prototype.getKeyframes = () => { throw new Error('broken page override'); };`,
+      );
+      expect(await framesFor('#glow-btn')).toBe(2);
+      expect(await framesFor('#geo-btn')).toBe(2);
+      const offsetsAfterThrow = await Promise.all(childIds.map((id) => own.frameOffset(id, { x: 10, y: 10 })));
+      expect(offsetsAfterThrow.map((offset) => offset?.animated)).toEqual([true, true]);
+    } finally {
+      await own.close();
+    }
+  });
 });
