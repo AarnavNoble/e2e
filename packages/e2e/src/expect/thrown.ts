@@ -1,7 +1,7 @@
 /** What `toThrow` compares: a thrown value or a rejection against the caller's expectation. */
 
 import { types } from 'node:util';
-import { TestError } from '@e2e-dev/core/lib/internal/errors';
+import { reportedCause, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { testPattern } from '@e2e-dev/core/lib/internal/regexp';
 import type { ThrowExpectation } from '../types/expect.ts';
 import { format, isError } from './format.ts';
@@ -86,7 +86,8 @@ export function describeExpected(expected: ThrowExpectation | undefined): string
   }
   if (vitestExpect().isAsymmetric(expected)) return ` a value matching ${format(expected)}`;
   if (hasMessage(expected)) {
-    const cause = expected.cause == null ? '' : ` and the cause ${format(expected.cause)}`;
+    const reason = reportedCause(expected);
+    const cause = reason == null ? '' : ` and the cause ${format(reason)}`;
     return ` an error with the message ${format(expected.message)}${cause}`;
   }
   throw new TestError(

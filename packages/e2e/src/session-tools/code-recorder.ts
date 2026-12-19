@@ -282,6 +282,15 @@ export class Recorder {
     return value;
   }
 
+  /** Narrow nullable response bodies once, whether a line calls a method or forwards the stream. */
+  private checkBody(stream: object): void {
+    if (this.checked.has(stream)) return;
+    const body = this.bodies.get(stream);
+    if (body === undefined) return;
+    this.checked.add(stream);
+    this.reserve({ source: `if (${body} === null) throw new Error('the response has no body');`, read: false, value: undefined });
+  }
+
   private call(method: object, receiver: object | undefined, text: string, args: unknown[]): unknown {
     if (this.turn === 'cut') return PARKED;
     const requestOptions = (index: number): boolean => index === 1 && text.startsWith('request.');
@@ -292,11 +301,13 @@ export class Recorder {
     const alongside = this.pending.size > this.cancelling;
     // What the app logged is read on a root that also acts, such as `app` or a screen the code was given: told by the stream itself, not by how the line reads.
     const logRead = receiver !== undefined && isLogStream(receiver);
-    // A response types its body as possibly null, so strict TypeScript refuses a call on it. The draft checks it once, in a line a JavaScript test can run too.
-    const body = receiver === undefined || this.checked.has(receiver) ? undefined : this.bodies.get(receiver);
-    if (recording && receiver !== undefined && body !== undefined) {
-      this.checked.add(receiver);
-      this.reserve({ source: `if (${body} === null) throw new Error('the response has no body');`, read: false, value: undefined });
+    // Inspect a data property only. A getter belongs to the real request.
+    const options = args[1];
+    const body: unknown = requestOptions(1) && isPlainObject(options) ? Object.getOwnPropertyDescriptor(options, 'body')?.value : undefined;
+    const upload = body instanceof ReadableStream ? this.reals.get(body) : undefined;
+    if (recording) {
+      if (receiver instanceof ReadableStream) this.checkBody(receiver);
+      if (upload !== undefined) this.checkBody(upload);
     }
     // A step of a reader or an iterator answers with data, so it is a read the draft leaves out, and each one is a chunk of whatever size arrived: no line repeats it.
     const reader = receiver === undefined ? undefined : this.readers.get(receiver);
@@ -351,10 +362,11 @@ export class Recorder {
     const stream = receiver instanceof ReadableStream && !receiver.locked ? receiver : reader?.stream;
     // A rejected read of an already used or locked body never drained a branch.
     const consumed = unread && receiver.bodyUsed ? receiver : undefined;
-    const branch = cancellation === undefined ? consumed : stream;
+    if (upload !== undefined) this.consuming(upload);
+    const branch = cancellation === undefined ? consumed ?? upload : stream;
     const split = branch === undefined ? undefined : this.splits.get(branch);
     const target = cancellation !== undefined && reader !== undefined ? this.readerCancel(reader, text, cancellation) : text;
-    return this.line(spelled(true, target), returned, text, args, alongside ? ALONGSIDE : '', logRead, bodyRead, split, cancellation);
+    return this.line(spelled(true, target), returned, text, args, alongside ? ALONGSIDE : '', logRead, bodyRead, split, cancellation, this.textOf(body));
   }
 
   /** A pending cancellation must start before this read and wait until the sibling has had a chance to drain. */
@@ -399,7 +411,7 @@ export class Recorder {
   }
 
   /** Give each call its own outcome until we know which cancellations succeeded. */
-  private line(called: string, returned: PromiseLike<unknown>, text: string, args: readonly unknown[], note: string, logRead: boolean, bodyRead: BodyRead, split: Split | undefined, cancellation: Cancellation | undefined): Promise<unknown> {
+  private line(called: string, returned: PromiseLike<unknown>, text: string, args: readonly unknown[], note: string, logRead: boolean, bodyRead: BodyRead, split: Split | undefined, cancellation: Cancellation | undefined, upload: string | undefined): Promise<unknown> {
     const slot = this.reserve();
     const source = `await ${called};`;
     if (split !== undefined) {
@@ -425,7 +437,10 @@ export class Recorder {
     });
     return this.track(line, (cause) => {
       this.slots.set(slot, { source, error: classifyError(cause) });
-      if (split !== undefined && cancellation === undefined) split.failedReads.push(`${text.slice(0, text.lastIndexOf('.'))}.body?.cancel()`);
+      if (split !== undefined && cancellation === undefined) {
+        const branch = upload ?? `${text.slice(0, text.lastIndexOf('.'))}.body`;
+        split.failedReads.push(`${branch}?.cancel()`);
+      }
     }, split, cancellation !== undefined);
   }
 
@@ -533,9 +548,12 @@ export class Recorder {
       return items.every((item, index) => item === value[index]) ? value : items;
     }
     if (!isPlainObject(value)) return value;
-    if (requestOptions && hasHeaderGetter(value)) return value;
-    // Rebuilding headers from enumerable properties would lose a custom iterator or conversion hook.
-    const entries = Object.entries(value).map(([key, item]) => [key, requestOptions && key === 'headers' ? item : this.real(item, depth + 1)] as const);
+    if (requestOptions && (hasGetter(value, 'headers') || hasGetter(value, 'body'))) return value;
+    // Rebuilding headers or a streamed body from enumerable properties would lose a custom iterator.
+    const entries = Object.entries(value).map(([key, item]) => {
+      const keep = requestOptions && (key === 'headers' || (key === 'body' && streamedBody(item) && this.textOf(item) === undefined));
+      return [key, keep ? item : this.real(item, depth + 1)] as const;
+    });
     return entries.every(([key, item]) => item === Reflect.get(value, key)) ? value : Object.fromEntries(entries);
   }
 
@@ -597,7 +615,8 @@ export class Recorder {
     }
     // An object only its maker can write, such as a FormData or bytes. Written as `undefined`, the line would run in a test and act without it, so it throws there instead.
     if (!isPlainObject(value)) return `(() => { throw new Error('run_code passed ${describeClass(value)} here: build it in the test'); })()`;
-    if (kind === 'request' && hasHeaderGetter(value)) return REBUILD_HEADERS;
+    if (kind === 'request' && hasGetter(value, 'headers')) return REBUILD_HEADERS;
+    if (kind === 'request' && hasGetter(value, 'body')) return REBUILD_BODY;
     // Unlike an omitted option, an undefined header sends the literal text "undefined".
     const entries = Object.entries(value).filter(([, item]) => kind === 'headers' || item !== undefined);
     // `__proto__: x`, quoted or not, sets the prototype of a literal; only a computed key makes it an own property.
@@ -608,6 +627,11 @@ export class Recorder {
     const fields = entries.map(([key, item]) => {
       // Only request options give pairs this meaning. A JSON payload can have its own headers array.
       if (kind === 'request' && key === 'headers') return `headers: ${this.spellHeaders(item, depth + 1, byName)}`;
+      if (kind === 'request' && key === 'body' && streamedBody(item)) {
+        // A response body has a recorded source. Only a stream the caller made needs rebuilding.
+        const source = this.textOf(item);
+        return `body: ${source ?? REBUILD_BODY}`;
+      }
       return `${keyOf(key)}: ${this.spell(item, depth + 1, byName)}`;
     });
     return `{ ${fields.join(', ')} }`;
@@ -644,9 +668,16 @@ function splitBody(receiver: object | undefined, returned: unknown, text: string
 
 const REBUILD_HEADERS = `(() => { throw new Error('run_code passed custom headers here: build them in the test'); })()`;
 
+const REBUILD_BODY = `(() => { throw new Error('run_code passed a custom body here: build it in the test'); })()`;
+
 /** Leave the options getter for the request itself. */
-function hasHeaderGetter(options: object): boolean {
-  return Object.getOwnPropertyDescriptor(options, 'headers')?.get !== undefined;
+function hasGetter(options: object, key: string): boolean {
+  return Object.getOwnPropertyDescriptor(options, key)?.get !== undefined;
+}
+
+/** A one-shot body must reach the request untouched, even when it looks like a plain object. */
+function streamedBody(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && Symbol.asyncIterator in value;
 }
 
 /** A plain literal cannot preserve an object's string conversion. */

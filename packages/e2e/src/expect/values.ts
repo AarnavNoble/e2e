@@ -3,7 +3,7 @@
 import { types } from 'node:util';
 import { DEFAULT_PASS_OPTIONS } from '@e2e-dev/core/lib/config/validate';
 import { currentAttempt } from './attempt.ts';
-import { errorMessage, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { errorMessage, hasCallerCause, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { abortError, cancelledError, withAbort } from '@e2e-dev/core/lib/internal/time';
 import { testPattern } from '@e2e-dev/core/lib/internal/regexp';
 import { describeIssue, requireStandardSchema } from '@e2e-dev/core/lib/internal/standard-schema';
@@ -212,8 +212,17 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     }
     const [value] = expected;
     const { equals, iterableEquality } = vitestExpect();
+    const matches = found.present && equals(found.value, value, [collectionEquality, iterableEquality]);
+    if (found.privateCause) {
+      this.check(
+        matches,
+        () => `expected private property "${label}" to match`,
+        () => `expected private property "${label}" not to match`,
+      );
+      return;
+    }
     this.check(
-      found.present && equals(found.value, value, [collectionEquality, iterableEquality]),
+      matches,
       () =>
         found.present
           ? `expected property "${label}" of ${format(this.actual)} to equal ${format(value)}, got ${format(found.value)}`
@@ -454,15 +463,17 @@ function responseSource(url: string): string {
  * so a string has its `length` and indices; `null` and `undefined` have no
  * properties.
  */
-function lookup(value: unknown, keys: readonly (string | number)[]): { present: boolean; value: unknown } {
+function lookup(value: unknown, keys: readonly (string | number)[]): { present: boolean; value: unknown; privateCause: boolean } {
   let current: unknown = value;
+  let privateCause = false;
   for (const key of keys) {
-    if (current === null || current === undefined) return { present: false, value: undefined };
+    if (current === null || current === undefined) return { present: false, value: undefined, privateCause };
     const holder: object = Object(current);
-    if (!(key in holder)) return { present: false, value: undefined };
+    if (!(key in holder)) return { present: false, value: undefined, privateCause };
+    if (key === 'cause' && hasCallerCause(holder)) privateCause = true;
     current = (holder as Record<string | number, unknown>)[key];
   }
-  return { present: true, value: current };
+  return { present: true, value: current, privateCause };
 }
 
 /** `value` as an iterable when it is a collection. Its iterator method is read once: a getter may answer differently the second time. */

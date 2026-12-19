@@ -1,8 +1,10 @@
 /** The `request` fixture: HTTP calls from a test, each one a step bounded by the test's budget. */
 
 import { validateHeaderName, validateHeaderValue } from 'node:http';
-import { isArrayBuffer } from 'node:util/types';
-import { ConfigurationError, errorMessage, messageWithCauses, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { Readable } from 'node:stream';
+import { ReadableStream, type ReadableStreamDefaultReader } from 'node:stream/web';
+import { isArrayBuffer, isUint8Array } from 'node:util/types';
+import { ConfigurationError, errorMessage, messageWithCauses, TestError, withCallerCause } from '@e2e-dev/core/lib/internal/errors';
 import { validateJsonValue } from '@e2e-dev/core/lib/internal/json-value';
 import { isPlainObject, rejectUnknownOptions } from '@e2e-dev/core/lib/internal/options';
 import { MAX_TIMER_MS, stepTimeout, withAbort, withScopedBudget } from '@e2e-dev/core/lib/internal/time';
@@ -42,7 +44,7 @@ type Prepared = { readonly label: string } & (
 );
 
 /**
- * Sends one request inside a `resource` step that ends at response headers.
+ * Sends one request inside a `resource` step that ends when Fetch resolves.
  * A refused call still opens the step and rejects inside it. Its
  * label is `METHOD /path` once the method and URL passed, else empty, so
  * nothing a refused URL holds is shown.
@@ -56,7 +58,7 @@ function send(
 ): Promise<Response> {
   const { environment } = wiring;
   const prepared = prepare(api, readMethod, input, options, environment.target.app.base);
-  return environment.steps.run('resource', api, prepared.label, () => {
+  const step = environment.steps.run('resource', api, prepared.label, () => {
     if ('refused' in prepared) return Promise.reject(prepared.refused);
     const { url, init, label, signal: caller } = prepared;
     const timeoutMs = prepared.timeoutMs ?? wiring.actionTimeout();
@@ -72,6 +74,15 @@ function send(
       () => new TestError('CANCELLED', `${label} cancelled`),
     );
   });
+  // The step can be refused before exchange starts, for example during teardown.
+  if ('init' in prepared && prepared.init.body instanceof GuardedUpload) {
+    const upload = prepared.init.body;
+    return step.catch((cause: unknown) => {
+      upload.cancel();
+      throw cause;
+    });
+  }
+  return step;
 }
 
 /** Checks the method and URL of one call, then its options. The label is the URL as written: `params` never reach it. */
@@ -82,17 +93,16 @@ function prepare(
   options: APIRequestOptions | undefined,
   base: NormalizedBaseUrl | undefined,
 ): Prepared {
-  let method: string;
-  let url: URL;
+  let label = '';
+  let upload: GuardedUpload | undefined;
   try {
-    method = readMethod();
-    url = requestUrl(input, base);
-  } catch (refused) {
-    return { label: '', refused };
-  }
-  const label = `${method} ${shownUrl(url, base)}`;
-  try {
-    const init = requestInit(api, method, options);
+    const raw = options?.body;
+    if (isUploadStream(raw)) upload = new GuardedUpload(raw);
+    const method = readMethod();
+    const url = requestUrl(input, base);
+    label = `${method} ${shownUrl(url, base)}`;
+    upload?.claim();
+    const init = requestInit(api, method, url, options, upload ?? raw);
     return {
       label,
       url: withParams(url, options?.params),
@@ -101,6 +111,7 @@ function prepare(
       signal: requestSignal(options?.signal),
     };
   } catch (refused) {
+    upload?.cancel();
     return { label, refused };
   }
 }
@@ -143,7 +154,7 @@ function bodySignal(caller: AbortSignal): AbortSignal {
 }
 
 /**
- * The action deadline ends at headers. A body can still be read in a later
+ * The action deadline ends when Fetch resolves. A body can still be read in a later
  * hook, so only the caller and the lifetime of the attempt keep controlling it.
  */
 async function exchange(
@@ -163,12 +174,17 @@ async function exchange(
     if (caller !== undefined) signals.push(bodySignal(caller));
     const signal = AbortSignal.any(signals);
     signal.throwIfAborted();
+    if (init.body instanceof GuardedUpload) init.body.watch(signal);
     const sent = init.body instanceof FormData ? await encodedForm(init, init.body, signal) : init;
     const response = await fetch(url, { ...sent, signal });
     return safeResponse(response, label);
   } catch (cause) {
     if (scoped.aborted) throw cause;
     if (caller?.aborted === true) throw new TestError('ACTION_FAILED', `${label} was aborted by its signal`);
+    if (init.body instanceof GuardedUpload && init.body.failure !== undefined) {
+      const message = init.body.invalidChunk ? `${label} failed: ${INVALID_UPLOAD_CHUNK}` : `${label} failed during a streamed upload`;
+      throw withCallerCause(new TestError('ACTION_FAILED', message), init.body.failure.cause);
+    }
     throw new TestError('ACTION_FAILED', `${label} failed: ${networkReason(cause)}`, { cause });
   } finally {
     scoped.removeEventListener('abort', cancel);
@@ -196,7 +212,10 @@ function networkReason(cause: unknown): string {
   return cause instanceof Error ? messageWithCauses(cause) : errorMessage(cause);
 }
 
-/** The method `request.fetch` sends: `options.method` upper-cased, GET when absent. */
+/** Fetch normalizes only these six methods. Even `patch` is case-sensitive. */
+const NORMALIZED_METHODS = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT']);
+
+/** The HTTP token sent on the wire and used in the step label. */
 function methodOf(options: APIRequestFetchOptions | undefined): string {
   const method = options?.method;
   if (method === undefined) return 'GET';
@@ -207,7 +226,7 @@ function methodOf(options: APIRequestFetchOptions | undefined): string {
   if (UNSENDABLE_METHODS.has(upper)) {
     throw new TestError('INVALID_ARGUMENT', `request.fetch: ${upper} is not supported; CONNECT, TRACE, and TRACK cannot be sent`);
   }
-  return upper;
+  return NORMALIZED_METHODS.has(upper) ? upper : method;
 }
 
 /** The methods Node's fetch refuses to send. */
@@ -302,8 +321,9 @@ function encodedParams(params: unknown): string {
   return added.toString();
 }
 
-/** The options every method takes; `request.fetch` takes `method` too. */
-const OPTION_KEYS = ['headers', 'params', 'json', 'body', 'timeout', 'redirect', 'signal'] as const;
+const FETCH_OPTIONS = ['duplex', 'referrer', 'referrerPolicy', 'cache', 'integrity', 'keepalive', 'priority'] as const;
+/** The options every method takes. `request.fetch` takes `method` too. */
+const OPTION_KEYS = ['headers', 'params', 'json', 'body', 'timeout', 'redirect', 'signal', ...FETCH_OPTIONS] as const;
 
 const HEADERS_SHAPE = 'request: headers must be a plain object, a Headers, or an iterable of [name, value] entries';
 
@@ -357,7 +377,7 @@ function appendHeader(headers: Headers, name: string, value: unknown): void {
 }
 
 /** The fetch init for one call: its method, headers, body, and redirect mode. An option it does not know is refused, never dropped. */
-function requestInit(api: string, method: string, options: APIRequestOptions | undefined): RequestInit {
+function requestInit(api: string, method: string, url: URL, options: APIRequestOptions | undefined, raw: unknown): RequestInit {
   rejectUnknownOptions(api, options, api === 'request.fetch' ? [...OPTION_KEYS, 'method'] : OPTION_KEYS);
   const headers = new Headers();
   let acceptEncodingName: string | undefined;
@@ -384,17 +404,76 @@ function requestInit(api: string, method: string, options: APIRequestOptions | u
       `request: header "${acceptEncodingName}" cannot be combined with "range"; fetch appends identity to accept-encoding on range requests`,
     );
   }
-  const body = requestBody(options, headers);
+  const body = requestBody(options?.json, raw, headers);
   if (body !== undefined && (method === 'GET' || method === 'HEAD')) {
     throw new TestError('INVALID_ARGUMENT', `request: a ${method} request takes no body`);
   }
   const redirect = requestRedirect(options?.redirect);
-  return {
-    method,
-    headers,
-    ...(body === undefined ? {} : { body }),
-    ...(redirect === undefined ? {} : { redirect }),
-  };
+  const init: RequestInit & { duplex?: 'half' } = { method, headers, ...fetchOptions(url, method, options) };
+  if (redirect !== undefined) init.redirect = redirect;
+  if (body instanceof GuardedUpload) {
+    if (init.duplex !== 'half') throw new TestError('INVALID_ARGUMENT', 'request: a streamed body requires duplex: "half"');
+    if (init.keepalive) throw new TestError('INVALID_ARGUMENT', 'request: keepalive cannot be used with a streamed body');
+  }
+  // Node and Bun accept async iterables, which the DOM's BodyInit omits.
+  if (body !== undefined) init.body = body as BodyInit;
+  return init;
+}
+
+/**
+ * Check that Fetch can send the method and options as requested. Passing the
+ * constructed Request to fetch would lose the referrer on Node, and validating
+ * a body can consume it.
+ */
+function fetchOptions(url: URL, method: string, options: APIRequestOptions | undefined): RequestInit & { duplex?: 'half' } {
+  const init: RequestInit & { duplex?: 'half' } = {};
+  for (const key of FETCH_OPTIONS) {
+    const value = options?.[key];
+    if (value === undefined) continue;
+    if (key === 'duplex' && value !== 'half') throw new TestError('INVALID_ARGUMENT', 'request: duplex must be "half"');
+    // Node 22 ignores priority, including invalid values.
+    if (key === 'priority' && value !== 'auto' && value !== 'high' && value !== 'low') {
+      throw new TestError('INVALID_ARGUMENT', 'request: priority must be "auto", "high", or "low"');
+    }
+    if (key === 'integrity') init.integrity = integrityMetadata(value);
+    else Object.assign(init, { [key]: value });
+  }
+  if (Object.keys(init).length === 0 && NORMALIZED_METHODS.has(method)) return init;
+  let checked: Request;
+  try {
+    checked = new Request(url, { ...init, method });
+  } catch {
+    // Fetch's TypeError can quote credentials in a referrer.
+    throw new TestError('INVALID_ARGUMENT', 'request: invalid Fetch options');
+  }
+  // Bun can turn a custom verb into GET and silently discard integrity and referrer settings.
+  if (checked.method !== method) throw new TestError('INVALID_ARGUMENT', 'request: this runtime cannot send the method as written');
+  if (init.integrity && !checked.integrity) throw new TestError('INVALID_ARGUMENT', 'request: this runtime does not support integrity checks');
+  const droppedReferrer = init.referrer && init.referrer !== 'about:client' && !checked.referrer;
+  if (droppedReferrer || (init.referrerPolicy && !checked.referrerPolicy)) {
+    throw new TestError('INVALID_ARGUMENT', 'request: this runtime does not support the referrer settings');
+  }
+  if (checked.cache === 'only-if-cached') throw new TestError('INVALID_ARGUMENT', 'request: only-if-cached requires same-origin mode');
+  return init;
+}
+
+/** Fetch can silently ignore unknown hashes. Send only supported digests in canonical base64. */
+function integrityMetadata(value: unknown): string {
+  if (value === '') return '';
+  const hashes: string[] = [];
+  if (typeof value === 'string') {
+    for (const token of value.split(/[\t\n\f\r ]+/)) {
+      const match = /^sha(256|384|512)-([a-z0-9+/_-]+={0,2})(?:\?[!-~]*)?$/i.exec(token);
+      if (!match) continue;
+      const digest = match[2]!.replaceAll('-', '+').replaceAll('_', '/');
+      const bytes = Buffer.from(digest, 'base64');
+      if (bytes.length * 8 !== Number(match[1])) continue;
+      const canonical = bytes.toString('base64');
+      if (digest === canonical || digest === canonical.replace(/=+$/, '')) hashes.push(`sha${match[1]}-${canonical}`);
+    }
+  }
+  if (hashes.length === 0) throw new TestError('INVALID_ARGUMENT', 'request: integrity requires a base64 sha256, sha384, or sha512 digest');
+  return hashes.join(' ');
 }
 
 /** How redirects are handled: `'follow'` by default, or `'manual'` / `'error'`. */
@@ -406,13 +485,124 @@ function requestRedirect(redirect: unknown): RequestRedirect | undefined {
   return redirect as RequestRedirect;
 }
 
-/** What one call sends as its body: text, a multipart form, or bytes. */
-type SentBody = string | FormData | Blob | Uint8Array<ArrayBuffer>;
+type UploadStream = ReadableStream<Uint8Array | string> | AsyncIterable<Uint8Array | string>;
+type SentBody = string | FormData | Blob | Uint8Array<ArrayBuffer> | GuardedUpload;
+const INVALID_UPLOAD_CHUNK = 'upload chunks must be strings or Uint8Arrays';
+// A Node stream stays undisturbed until the first read, even after an upload claims it.
+const claimedReadables = new WeakSet<Readable>();
+
+/**
+ * Fetch can reject a response read if the upload fails after headers arrive.
+ * Give Fetch a safe error and keep the original for the caller of the request.
+ */
+class GuardedUpload {
+  readonly #source: UploadStream;
+  readonly #ownedReadable: Readable | undefined;
+  #reader: ReadableStreamDefaultReader<Uint8Array | string> | undefined;
+  #iterator: AsyncIterator<Uint8Array | string> | undefined;
+  #signal: AbortSignal | undefined;
+  #done = false;
+  failure?: Error;
+  invalidChunk = false;
+
+  constructor(body: UploadStream) {
+    this.#source = body;
+    // A file can fail to open before validation ends. Leave an active upload to its owner.
+    if (body instanceof Readable && !Readable.isDisturbed(body) && !claimedReadables.has(body)) {
+      claimedReadables.add(body);
+      this.#ownedReadable = body;
+      body.once('error', () => undefined);
+    }
+  }
+
+  /** Check availability and lock the stream once the request has a step label. */
+  claim(): void {
+    const body = this.#source;
+    if (body instanceof ReadableStream) {
+      if (body.locked || Readable.isDisturbed(body)) throw new TestError('INVALID_ARGUMENT', 'request: a body stream must be unlocked and unread');
+      this.#reader = body.getReader();
+    } else {
+      if (body instanceof Readable && !this.#ownedReadable) throw new TestError('INVALID_ARGUMENT', 'request: a body stream must be unlocked and unread');
+      let open;
+      try {
+        open = body[Symbol.asyncIterator];
+        if (typeof open !== 'function') throw new TypeError();
+      } catch {
+        throw new TestError('INVALID_ARGUMENT', 'request: cannot read the body iterator');
+      }
+      try {
+        this.#iterator = open.call(body);
+      } catch (cause) {
+        // Opening the iterator can fail like next(). Keep the cause private on the same upload error path.
+        this.#iterator = { next: () => Promise.reject(cause) };
+      }
+    }
+  }
+
+  /** A server can respond before the upload ends. Keep listening past headers. */
+  watch(signal: AbortSignal): void {
+    this.#signal = signal;
+    signal.addEventListener('abort', this.cancel, { once: true });
+  }
+
+  /** Stop a pending read even when Fetch never asks the generator for another chunk. */
+  readonly cancel = (): void => this.#finish(false);
+
+  /** An iterator may never leave next(), and a tee cancellation can wait on its sibling. */
+  #finish(completed: boolean): void {
+    if (this.#done) return;
+    this.#done = true;
+    this.#signal?.removeEventListener('abort', this.cancel);
+    try {
+      if (completed) return;
+      this.#ownedReadable?.destroy();
+      if (this.#reader) {
+        void this.#reader.cancel().catch(() => undefined);
+      } else if (this.#source instanceof ReadableStream && !this.#source.locked && !Readable.isDisturbed(this.#source)) {
+        void this.#source.cancel().catch(() => undefined);
+      }
+      void this.#iterator?.return?.().catch(() => undefined);
+    } catch {
+      // A custom iterator can throw synchronously during cleanup.
+    } finally {
+      if (this.#ownedReadable) claimedReadables.delete(this.#ownedReadable);
+      this.#reader?.releaseLock();
+    }
+  }
+
+  /** Check chunks here because Fetch can quote an invalid value in an error. */
+  async *[Symbol.asyncIterator]() {
+    if (this.#done) return;
+    try {
+      while (!this.#done) {
+        const result = this.#reader ? await this.#reader.read() : await this.#iterator!.next();
+        if (this.#done) return;
+        if (result.done) return this.#finish(true);
+        const chunk: unknown = result.value;
+        if (typeof chunk !== 'string' && !isUint8Array(chunk)) {
+          this.invalidChunk = true;
+          throw new TypeError(INVALID_UPLOAD_CHUNK);
+        }
+        yield chunk;
+      }
+    } catch (cause) {
+      if (this.#done) return;
+      this.failure = withCallerCause(new Error('upload stream failed'), cause);
+      throw this.failure;
+    } finally {
+      this.cancel();
+    }
+  }
+}
+
+/** Detect a streaming source without opening the iterator or locking the stream. */
+function isUploadStream(body: unknown): body is UploadStream {
+  return body instanceof ReadableStream ||
+    (typeof body === 'object' && body !== null && Symbol.asyncIterator in body);
+}
 
 /** The body of one call: `json` serialized, else `body` as given; content-type defaults to JSON for `json`. */
-function requestBody(options: APIRequestOptions | undefined, headers: Headers): SentBody | undefined {
-  const json: unknown = options?.json;
-  const raw: unknown = options?.body;
+function requestBody(json: unknown, raw: unknown, headers: Headers): SentBody | undefined {
   if (json !== undefined && raw !== undefined) throw new TestError('INVALID_ARGUMENT', 'request: pass json or body, not both');
   if (raw !== undefined) return rawBody(raw, headers);
   if (json === undefined) return undefined;
@@ -427,7 +617,7 @@ function requestBody(options: APIRequestOptions | undefined, headers: Headers): 
  * starts a turn later, so a form or bytes the test changes meanwhile would go
  * out changed. A `Blob` cannot change. Fetch names the content type of a
  * form, a multipart form, and a `Blob` with a type; text is `text/plain` and
- * bytes have none.
+ * bytes have none. A streamed body stays live and can only be sent once.
  */
 function rawBody(raw: unknown, headers: Headers): SentBody {
   if (typeof raw === 'string') {
@@ -457,7 +647,8 @@ function rawBody(raw: unknown, headers: Headers): SentBody {
   } catch {
     throw new TestError('INVALID_ARGUMENT', 'request: body bytes cannot be read; their buffer was detached');
   }
-  throw new TestError('INVALID_ARGUMENT', 'request: body must be a string, a URLSearchParams, a FormData, a Blob, an ArrayBuffer, a typed array, or a DataView');
+  if (raw instanceof GuardedUpload) return raw;
+  throw new TestError('INVALID_ARGUMENT', 'request: body must be a string, URLSearchParams, FormData, Blob, ArrayBuffer, typed array, DataView, ReadableStream, or async iterable');
 }
 
 /**
