@@ -51,7 +51,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { obj } from './objects.ts';
 import type { MobileAppDeclaration } from './app.ts';
-import { appNotInstalled, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
+import { appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
@@ -392,6 +392,13 @@ interface ScreenRecording {
   written?: string;
   /** Whether the start made a session of its own, which the stop ends: a stop after an Android reboot does not say so. */
   recordOnlySession?: boolean;
+  /**
+   * Set when the daemon answered the start with a failure, not when the start
+   * was abandoned or its reply was lost. The device may have begun recording
+   * before the step that failed, so the recording stays marked; a stop the
+   * device then answers with `no active recording` confirms it refused.
+   */
+  startFailed?: boolean;
   /** Set once the device confirms recording started, so attached sessions never stop someone else's recording. */
   confirmed?: boolean;
   /** The start request once dispatched on an attached session, settled either way. */
@@ -1152,7 +1159,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
             },
             (cause: unknown) => {
               // On an attached session, a refused start (e.g. the owner is already recording) clears the mark
-              // so cleanup cannot stop someone else's recording. Non-attached runs keep the mark for self-healing.
+              // so cleanup cannot stop someone else's recording. A non-attached run keeps the mark here: the
+              // catch below clears it only when the request never left, and a stop settles the rest.
               if (attached && this.recording === recording) this.recording = undefined;
               throw cause;
             },
@@ -1163,7 +1171,20 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         operation.signal,
       );
     } catch (cause) {
-      if (!dispatched && this.recording === recording) this.recording = undefined;
+      const sent = daemonRequestSent(cause);
+      if (!dispatched || sent === false) {
+        // Nothing reached the device, so there is no recording to stop.
+        if (this.recording === recording) this.recording = undefined;
+        const index = handle.recordings.indexOf(recording);
+        if (index !== -1) handle.recordings.splice(index, 1);
+      } else if (!operation.signal.aborted && sent === undefined) {
+        // The daemon answered the start with a failure, which is not proof
+        // the device refused: it adopts the native recording before steps
+        // that can still fail. A stop settles which it was.
+        recording.startFailed = true;
+      }
+      // A dispatched start stays marked for `close` and a later stop: one
+      // abandoned to a timeout, a cancellation or an unread reply may yet land.
       throw cause;
     }
   }
@@ -1204,6 +1225,11 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         if (this.recording === video) this.recording = undefined;
         if (video.recordOnlySession === true || exported?.recordOnlySession === true) this.screenReplaced();
       }, (cause: unknown) => {
+        // A failed start with nothing to stop was a refusal: forgotten, so the next start is not refused for it.
+        if (video.startFailed === true && isNoActiveRecording(cause)) {
+          if (this.recording === video) this.recording = undefined;
+          return;
+        }
         video.stopping = undefined;
         throw cause;
       }));
