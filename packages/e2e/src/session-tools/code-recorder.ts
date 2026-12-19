@@ -11,6 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ReadableStreamIteratorOptions } from 'node:stream/web';
 import { classifyError, type E2EError } from '@e2e-dev/core/lib/internal/errors';
 import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
+import { isPromiseLike } from '../internal/promise-like.ts';
 import { isLogStream } from '@e2e-dev/core/lib/run/log-stream';
 
 /** `kept` marks a read the draft keeps: a response body read is what shows the whole body arrived, since the request line ends at headers. */
@@ -270,7 +271,7 @@ export class Recorder {
    * the same way; and a promise is the code's own to await.
    */
   private given(value: unknown, text: string, depth = 0): unknown {
-    if ((typeof value !== 'object' && typeof value !== 'function') || value === null || isThenable(value)) return value;
+    if ((typeof value !== 'object' && typeof value !== 'function') || value === null || isPromiseLike(value)) return value;
     if (Array.isArray(value) && !isData(value, 0) && depth < MAX_DEPTH) {
       const items = value.map((item, index) => this.given(item, `${text}[${String(index)}]`, depth + 1));
       this.sources.set(items, text);
@@ -348,7 +349,7 @@ export class Recorder {
       for (const branch of branches) if (branch !== null) this.splits.set(branch, split);
       return this.resolved(returned, this.reserve(), `${called};`, '', text, args, logRead, undefined);
     }
-    if (!isThenable(returned)) return this.given(returned, called);
+    if (!isPromiseLike(returned)) return this.given(returned, called);
     if (!recording) return Promise.resolve(returned).then((value) => this.given(value, called));
     if (chunk) return this.chunk(reader.stream, returned, `await ${called};`);
 
@@ -741,10 +742,6 @@ function memberText(text: string, key: string): string {
 function isCallback(value: object): boolean {
   const source = Function.prototype.toString.call(value);
   return !source.startsWith('class') && !/\{\s*\[native code\]\s*\}$/.test(source);
-}
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (typeof value === 'object' || typeof value === 'function') && value !== null && typeof Reflect.get(value, 'then') === 'function';
 }
 
 /** Whether a value is plain data all the way down, with no members of its own to call. */
