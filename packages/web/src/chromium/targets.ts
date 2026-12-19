@@ -17,8 +17,9 @@ const routers = new WeakMap<Connection, TargetRouter>();
 
 /** Lets a held target run and detaches from it; never throws. */
 export function releaseTarget(connection: Connection, sessionId: string): void {
-  void connection.session(sessionId).send('Runtime.runIfWaitingForDebugger').catch(() => undefined);
-  void connection.root.send('Target.detachFromTarget', { sessionId }).catch(() => undefined);
+  // A detach sent with the resume can drop it, and a worker held on start then never runs.
+  void connection.session(sessionId).send('Runtime.runIfWaitingForDebugger').catch(() => undefined)
+    .then(() => connection.root.send('Target.detachFromTarget', { sessionId })).catch(() => undefined);
 }
 
 export class TargetRouter {

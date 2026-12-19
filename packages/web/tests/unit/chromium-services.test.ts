@@ -89,6 +89,9 @@ async function listen() {
       res.end(`onmessage = () => fetch('/offline').then(() => postMessage('online'), () => postMessage('offline'));
         Promise.all([fetch('/worker-data').then(r => r.text()), fetch('/echo').then(r => r.json())])
           .then(([body, echo]) => postMessage([body, echo.headers['x-gate']]))`);
+    } else if (req.url === '/shared.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript' });
+      res.end("onconnect = (event) => event.ports[0].postMessage('synced')");
     } else if (req.url === '/worker.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end("console.log('worker started')");
@@ -1534,6 +1537,22 @@ process.stdin.on('data', (chunk) => {
       await tab.goto(app.origin);
       await tab.evaluate(async () => { await navigator.serviceWorker.register('/worker.js'); });
       await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: 'console', text: 'worker started' })));
+    } finally {
+      await worker.dispose({ signal: AbortSignal.timeout(10_000) });
+    }
+  });
+
+  it('starts a shared worker that no handle sets up', async () => {
+    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    try {
+      const tab = await testPage((await openHandle(worker)).handle);
+      await tab.goto(app.origin);
+      expect(await tab.evaluate(() => new Promise((resolve) => {
+        const { port } = new SharedWorker('/shared.js');
+        port.addEventListener('message', (event) => resolve(event.data), { once: true });
+        port.start();
+        setTimeout(() => resolve('paused'), 3_000);
+      }))).toBe('synced');
     } finally {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }
