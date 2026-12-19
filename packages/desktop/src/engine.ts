@@ -92,20 +92,17 @@ export function defineDesktop(
         throw cause;
       }
       // Block new opens before teardown starts waiting for the app to quit.
-      let disposed = false;
+      let disposal: Promise<void> | undefined;
       return {
         launch: async (openOptions) => {
           rejectUnknownOptions('desktop launch', openOptions.overrides, []);
-          if (disposed) throw new EngineError('INVALID_STATE', 'cannot open a context on a disposed desktop runtime', { retryable: false });
+          if (disposal !== undefined) throw new EngineError('INVALID_STATE', 'cannot open a context on a disposed desktop runtime', { retryable: false });
           // Before the surface is taken: a cancelled open leaves it free for the next context.
           if (openOptions.signal.aborted) throw new EngineError('CANCELLED', 'opening the desktop handle was cancelled', { retryable: false });
           surface.open(openOptions);
           return openHandle(surface, resolved.physicalInput);
         },
-        dispose: ({ signal, timeoutMs }) => {
-          disposed = true;
-          return surface.dispose(signal, timeoutMs);
-        },
+        dispose: ({ signal, timeoutMs }) => disposal ??= surface.dispose(signal, timeoutMs),
       };
     },
   });

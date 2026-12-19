@@ -476,7 +476,7 @@ export class DesktopSurface {
       exited: async () => {
         if (this.appProcess.pid === undefined || (await this.appProcess.running(this.appProcess.pid))) return false;
         this.forget();
-        this.appProcess.drop();
+        this.appProcess.exited();
         return true;
       },
       screenLocked: () => this.requireDriver().screenLocked(),

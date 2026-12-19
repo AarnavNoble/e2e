@@ -252,10 +252,25 @@ describe('DesktopSurface: launching', () => {
     for (const pid of fake.spawned) expect(await gone(pid)).toBe(true);
   });
 
-  it('fails the open of an app that quit right after it launched', async () => {
+  it('fails the open of an app that quit right after it launched, and still quits the helper it started', async () => {
+    let helper: number | undefined;
+    const { surface } = await startedSurface({
+      launch: [
+        (driver, args) => {
+          const { token } = args[0] as { token: string };
+          helper = driver.spawn({ token });
+          const pid = driver.spawn({ token, exits: true });
+          return { ok: true, data: { app: 'SpikeForm', pid, started: driver.processStarted(pid) ?? undefined } };
+        },
+      ],
+      listWindows: [ok([])],
+    });
     const started = Date.now();
-    await expect(launched({ launch: [spawnApp({ exits: true })], listWindows: [ok([])] }, { observe: false })).rejects.toThrow(/quit right after it launched/);
+    await expect(surface.openApp(operation(), true)).rejects.toThrow(/quit right after it launched/);
     expect(Date.now() - started).toBeLessThan(3_000);
+    expect(alive(helper!)).toBe(true);
+    await surface.close(signal, 5_000);
+    expect(await gone(helper!)).toBe(true);
   });
 
   it('says a copy that was already running took the launch, when the launched process quit beside one', async () => {

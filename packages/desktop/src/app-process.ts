@@ -136,7 +136,7 @@ export class AppProcess {
    * in the launch record, which the next run's sweep quits.
    */
   async close(quit: boolean): Promise<void> {
-    const leftRunning = !quit && (this.pid !== undefined || this.pending !== undefined);
+    const leftRunning = !quit && (this.pid !== undefined || this.token !== undefined || this.pending !== undefined);
     if (this.home !== undefined) await (leftRunning ? abandon(this.home) : rm(this.home, { recursive: true, force: true })).catch(() => undefined);
     this.home = undefined;
   }
@@ -330,20 +330,22 @@ export class AppProcess {
     }
     const { pid, token } = this;
     this.host.onGone();
-    if (pid === undefined) return;
+    // An app that exited on its own leaves only its token, which the processes it started still carry.
+    if (pid === undefined && token === undefined) return;
     // A copy the user started is theirs: the session lets it go and leaves it running.
-    if (this.attached) {
+    if (this.attached && pid !== undefined) {
       this.host.driver()?.forgetProcess(pid);
       this.drop();
       return;
     }
-    const owned = (await this.running(pid)) ? [pid] : [];
+    const app = pid === undefined ? 'the app' : `the app (process ${pid})`;
+    const owned = pid !== undefined && (await this.running(pid)) ? [pid] : [];
     // The processes that carry the app's launch token, as the sweep after a killed worker finds them, and their descendants: they go with the app, so none outlives the test.
     const carriers = token === undefined ? [] : await this.host.requireDriver().processesCarrying(token);
-    if (carriers === null) throw new EngineError('ENGINE_FAILURE', `could not tell which processes the app (process ${pid}) started: looking for its launch token failed; quitting tries again`, { retryable: false });
+    if (carriers === null) throw new EngineError('ENGINE_FAILURE', `could not tell which processes ${app} started: looking for its launch token failed; quitting tries again`, { retryable: false });
     for (const carrier of carriers) if (!owned.includes(carrier)) owned.push(carrier);
-    if (!(await killed(owned, deadline, signal))) throw new EngineError('ENGINE_FAILURE', `the app (process ${pid}) or a process it started did not exit`, { retryable: false });
-    this.host.driver()?.forgetProcess(pid);
+    if (!(await killed(owned, deadline, signal))) throw new EngineError('ENGINE_FAILURE', `${app} or a process it started did not exit`, { retryable: false });
+    if (pid !== undefined) this.host.driver()?.forgetProcess(pid);
     this.drop();
     if (this.home !== undefined) await rm(path.join(this.home, APP_FILE), { force: true }).catch(() => undefined);
   }
@@ -388,6 +390,16 @@ export class AppProcess {
     const carriers = this.token === undefined ? null : await driver.processesCarrying(this.token);
     if (carriers === null) throw new EngineError('ENGINE_FAILURE', `could not tell whether process ${pid} is still the app the engine launched; quitting tries again`, { retryable: false });
     return carriers.includes(pid);
+  }
+
+  /**
+   * Forgets the process, which exited on its own, but keeps its launch token:
+   * a process it started may still run, and the next quit ends it.
+   */
+  exited(): void {
+    const { token } = this;
+    this.drop();
+    this.token = token;
   }
 
   /** Forgets the launched or attached process, once it is gone or let go. */
