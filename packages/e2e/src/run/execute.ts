@@ -514,6 +514,10 @@ export class TargetExecutor implements SerialHost {
   /** Runs one setup pair to completion, persisting staged sessions on success. */
   async runSetupUnit(pair: TestTargetPair, freshRegistration?: ModuleRegistration): Promise<void> {
     await preloadVitestExpectIfNeeded();
+    if (this.interruptSignal.aborted) {
+      this.emit(unstartedResult(pair, interruptedSkip(this.interruptSignal)));
+      return;
+    }
     this.pairStarted(pair);
     const file: FileRef = { file: pair.test.file, absolutePath: path.resolve(this.config.projectRoot, pair.test.file) };
     const attempts: AttemptRecord[] = [];

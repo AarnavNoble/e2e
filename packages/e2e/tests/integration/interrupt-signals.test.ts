@@ -311,6 +311,43 @@ test.afterAll(() => log('afterAll.end'));
     });
   }, 60_000);
 
+  it('one Ctrl-C while the worker imports a setup file reports the setup test unstarted, not failed', () =>
+    withRunningCli({
+      files: {
+        'e2e.config.ts': config(),
+        // Only the worker's import waits, and it ends once the runner's interrupt has reached the worker.
+        'tests/auth.e2e.ts': `import { appendFileSync } from 'node:fs';
+import { test } from 'e2e';
+
+${LOG_HELPER}
+
+if (process.send) {
+  log('import.start');
+  await new Promise((resolve) => process.on('message', (message) => {
+    if (message?.type === 'interrupt') resolve(undefined);
+  }));
+}
+
+test.setup('sign in', { sessions: ['account'] }, async () => {
+  log('setup.start');
+});
+
+test('profile', { session: 'account' }, async () => {});
+`,
+      },
+      until: 'import.start',
+    }, async (run) => {
+      run.signalGroup('SIGINT');
+      expect(await run.exit, run.output()).toBe(130);
+      const report = JSON.parse(readFileSync(path.join(run.projectDir, '.e2e', 'report.json'), 'utf8')) as Report1Document;
+      const unstarted = { cause: 'infrastructure-unavailable', reason: 'run interrupted before execution' };
+      expect(report.run.results.map((result) => [result.titlePath.at(-1), result.status, result.attempts.length, result.skip])).toEqual([
+        ['sign in', 'skipped', 0, unstarted],
+        ['profile', 'skipped', 0, unstarted],
+      ]);
+      expect(run.events()).not.toContain('setup.start');
+    }), 60_000);
+
   it(
     'one Ctrl-C still runs afterEach when timeout plus cleanupTimeout is longer than a timer can wait',
     () =>
