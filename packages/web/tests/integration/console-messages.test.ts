@@ -137,6 +137,23 @@ describe('console messages and uncaught errors', () => {
     ]);
   });
 
+  it('lets the page collect an object it logged once Chromium\'s console history drops it', async () => {
+    const started = await start();
+    await screen.navigate('/console');
+    const { page } = chromiumOf(started).target(undefined);
+    await page.evaluateMainWorld(page.mainFrame, () => {
+      const record = { id: 1 };
+      console.debug('record', record);
+      Reflect.set(window, 'logged', new WeakRef(record));
+      // Chromium keeps the last 1000 console calls and their arguments; push the record out of them.
+      for (let line = 0; line < 1000; line += 1) console.debug('filler');
+    });
+    await expect.poll(() => texts(entries()).filter((text) => text === 'filler')).toHaveLength(1000);
+
+    await page.session.send('HeapProfiler.collectGarbage');
+    expect(await page.evaluateMainWorld(page.mainFrame, () => (Reflect.get(window, 'logged') as WeakRef<object>).deref() === undefined)).toBe(true);
+  });
+
   it('reports thrown errors and unhandled rejections with their name, message, and stack', async () => {
     const started = await start();
     await screen.navigate('/page-errors');
