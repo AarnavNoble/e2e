@@ -106,6 +106,26 @@ function executor(name: string, options: AcpAgentOptions, agent: Agent): StepExe
   registerLogin();
   // Where an attempt's session lives in `attempt.memory`: one key per executor, so two ACP agents never share a session.
   const memoryKey = `@e2e-dev/acp.session.${randomUUID()}`;
+  /** The attempt's open session and the step's unsent message for it, read from the screen. */
+  async function opened(ctx: StepExecutorContext): Promise<{ held: Held; session: AcpSession; active: ActiveStep; text: string }> {
+    // The login the agent's start wrote is registered by now, before any of the step's text is built.
+    const { held, session } = await ready(ctx, agent, memoryKey);
+    ctx.signal.throwIfAborted();
+    const active = activeStep(ctx, offeredBy(ctx, extra));
+    // With the step's own redactor, and only now: `system` is the config's text, which core never saw, and a key the agent's start or its saved login made known may be in step text core built before it knew the key.
+    const rules = held.agent.introduced ? undefined : [
+      RULES,
+      `Use the tools on the ${session.serverName} MCP server. If they are not listed directly, use your MCP discovery and call tools with that server name.`,
+      options.system,
+      ctx.agentContext,
+    ];
+    const text = redactStepText(ctx, await untilAborted(stepMessage(active, held.tools, rules), ctx.signal));
+    // A step that ended while its screen was read sends no prompt, which no cancel would reach.
+    ctx.signal.throwIfAborted();
+    // A tool of the agent's own that the last turn reported late, while the screen was read, closed the session: the message goes to a fresh one.
+    if (held.agent.closed) return opened(ctx);
+    return { held, session, active, text };
+  }
   return {
     name,
     version: '1',
@@ -114,20 +134,7 @@ function executor(name: string, options: AcpAgentOptions, agent: Agent): StepExe
     async runStep(ctx) {
       // Before `ready`, which closes a session that does not list the step's tools.
       checkStepTools(ctx);
-      // The login the agent's start wrote is registered by now, before any of the step's text is built.
-      const { held, session } = await ready(ctx, agent, memoryKey);
-      ctx.signal.throwIfAborted();
-      const active = activeStep(ctx, offeredBy(ctx, extra));
-      // With the step's own redactor, and only now: `system` is the config's text, which core never saw, and a key the agent's start or its saved login made known may be in step text core built before it knew the key.
-      const rules = held.agent.introduced ? undefined : [
-        RULES,
-        `Use the tools on the ${session.serverName} MCP server. If they are not listed directly, use your MCP discovery and call tools with that server name.`,
-        options.system,
-        ctx.agentContext,
-      ];
-      const text = redactStepText(ctx, await untilAborted(stepMessage(active, held.tools, rules), ctx.signal));
-      // A step that ended while its screen was read sends no prompt, which no cancel would reach.
-      ctx.signal.throwIfAborted();
+      const { held, session, active, text } = await opened(ctx);
       held.agent.introduced = true;
       held.slot.active = active;
       const cancel = () => session.cancel();

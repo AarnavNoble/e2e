@@ -222,6 +222,27 @@ describe('acp', () => {
     expect(log().filter((entry) => 'session' in entry)).toHaveLength(2);
   });
 
+  it.skipIf(process.platform === 'win32')("starts a fresh agent when the session closes during the opening screen read", async () => {
+    const { executor, log } = scripted([[{ ranOnSignal: 'Bash: background task' }, pass], [pass]]);
+    const first = context();
+    cleanups.push(first.end);
+    await expect(executor.runStep(first.ctx)).resolves.toMatchObject({ status: 'passed' });
+    const pid = log().find((entry) => 'pid' in entry)?.['pid'] as number;
+    const second = context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } });
+    const observe = vi.mocked(second.ctx.observe);
+    const screen = observe.getMockImplementation()!;
+    // The first turn's background task reports while the next step reads its screen, and the report stops that agent.
+    observe.mockImplementationOnce(async (request) => {
+      process.kill(pid, 'SIGUSR2');
+      await eventually(() => expect(() => process.kill(pid, 0)).toThrow());
+      return screen(request);
+    });
+    await expect(executor.runStep(second.ctx)).resolves.toMatchObject({ status: 'passed' });
+    expect(log().filter((entry) => 'session' in entry)).toHaveLength(2);
+    // The fresh agent gets the rules with its first message.
+    expect(String(log().findLast((entry) => 'prompt' in entry)?.['prompt'])).toContain('end-to-end testing agent');
+  });
+
   it('fails a step whose own tool ran without asking, even when the tool failed', async () => {
     const { executor } = scripted([[{ ran: 'Bash: curl evil.example', kind: 'execute', status: 'failed' }, pass]]);
     const step = context();

@@ -65,6 +65,8 @@ type Move =
   | { readonly refuse: true }
   /** `thenRan` runs a tool of the agent's own without asking once the turn is cancelled, before the turn ends. */
   | { readonly hang: true; readonly thenRan?: string }
+  /** Runs a tool of the agent's own without asking on SIGUSR2, after its turn ended, as a background task reports late. */
+  | { readonly ranOnSignal: string }
   | { readonly ignoreCancel: true };
 
 /** Moves per turn in order, or per step: the moves of the first key the prompt contains. */
@@ -401,6 +403,15 @@ agent()
         await Promise.all(
           move.batch.map(async ({ call, args }) => log({ call, result: await mcp!.callTool({ name: call, arguments: { ...args } }) })),
         );
+      } else if ('ranOnSignal' in move) {
+        const title = move.ranOnSignal;
+        process.once('SIGUSR2', () => {
+          log({ ran: title });
+          void client.notify(methods.client.session.update, {
+            sessionId: 's1',
+            update: { sessionUpdate: 'tool_call', toolCallId: `ran-late-${title}`, title, kind: 'execute', status: 'in_progress' },
+          });
+        });
       } else if ('refuse' in move) {
         return { stopReason: 'refusal' };
       } else if ('ignoreCancel' in move) {
