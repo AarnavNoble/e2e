@@ -272,14 +272,15 @@ export function failureScreenshot(told: AttemptView): ReportArtifact | undefined
   return id === undefined ? undefined : told.artifacts.find((artifact) => artifact.id === id);
 }
 
-/** Artifacts of the told attempt by id, the failure's own first, one per kind. */
+/** Artifacts that belong to the told test, the failure's own first, one per kind; a serial member's never include a sibling's. */
 export function evidenceOf(told: AttemptView): ReportArtifact[] {
-  const byId = new Map(told.artifacts.map((artifact) => [artifact.id, artifact]));
+  const owned = told.owned.map(({ artifact }) => artifact);
+  const byId = new Map(owned.map((artifact) => [artifact.id, artifact]));
   const own = [told.failure?.screenshot, told.failure?.screen].flatMap((id) => (id === undefined ? [] : (byId.get(id) ?? [])));
   const seen = new Set(own.map((artifact) => artifact.id));
   const rest: ReportArtifact[] = [];
   const kinds = new Set<string>();
-  for (const artifact of told.artifacts) {
+  for (const artifact of owned) {
     if (seen.has(artifact.id) || kinds.has(artifact.kind) || artifact.kind === 'log') continue;
     kinds.add(artifact.kind);
     rest.push(artifact);

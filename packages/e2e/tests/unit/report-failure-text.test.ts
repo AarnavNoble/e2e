@@ -10,7 +10,7 @@ import type { ReportAttempt, ReportResult, ReportStep } from '../../src/report/b
 import type { ReportSerialGroup } from '../../src/report/build.ts';
 import { attemptsLine, detailLines, evidenceOf, failedStepOf, failureSource, lastTurnLines, renderTracePage, screenLines, toldAttempt } from '../../src/report/failure-text.ts';
 import { outcome } from '../../src/report/outcome.ts';
-import { reportAttempt, reportDocument, reportError, reportResult, reportStep, reportTarget } from '../helpers/report.ts';
+import { REPORT_AT, reportAttempt, reportDocument, reportError, reportResult, reportStep, reportTarget } from '../helpers/report.ts';
 
 const UNKNOWN = { file: 'unknown', line: 1, column: 1 };
 const NO_GROUPS = new Map<string, ReportSerialGroup>();
@@ -137,6 +137,49 @@ describe('evidenceOf', () => {
     ];
     const told = toldAttempt(result(), outcome(result({ attempts: [failed({ artifacts, failure: { screenshot: 'a:3', screen: 'a:4' } })] }), NO_GROUPS));
     expect(evidenceOf(told).map((artifact) => artifact.id)).toEqual(['a:3', 'a:4', 'a:0', 'a:2']);
+  });
+
+  it("never lists a serial sibling's screenshot as a member's evidence, though it keeps the group's own video", () => {
+    const artifacts: ReportAttempt['artifacts'] = [
+      { id: 'g:0', kind: 'screenshot', mediaType: 'image/png', path: 't/001-login-only.png', redaction: 'complete', producer: { kind: 'step', stepId: 'login-step' } },
+      { id: 'g:1', kind: 'screenshot', mediaType: 'image/png', path: 't/002-failure.png', redaction: 'complete', producer: { kind: 'attempt' } },
+      { id: 'g:2', kind: 'log', mediaType: 'text/plain', path: 't/screen-at-failure.txt', redaction: 'complete', producer: { kind: 'attempt' } },
+      { id: 'g:3', kind: 'video', mediaType: 'video/webm', path: 't/video.webm', redaction: 'incomplete', producer: { kind: 'attempt' } },
+    ];
+    const error = reportError({ message: 'card declined' });
+    const group: ReportSerialGroup = {
+      id: 'g',
+      serialId: 'order',
+      declarationIndex: 0,
+      file: 'tests/job.e2e.ts',
+      source: UNKNOWN,
+      titlePath: ['order'],
+      targetId: 'web',
+      platform: 'web',
+      agent: 'default',
+      repeat: 0,
+      memberTestIds: ['login', 'pay'],
+      status: 'failed',
+      attempts: [
+        {
+          id: 'g-attempt',
+          index: 0,
+          status: 'failed',
+          startedAt: REPORT_AT,
+          durationMs: 2,
+          artifacts,
+          secondaryErrors: [],
+          cleanup: 'complete',
+          members: [
+            { id: 'login-member', index: 0, testId: 'login', status: 'passed', startedAt: REPORT_AT, durationMs: 1, steps: [step({ index: 0, id: 'login-step' })], secondaryErrors: [] },
+            { id: 'pay-member', index: 1, testId: 'pay', status: 'failed', startedAt: REPORT_AT, durationMs: 1, error, failure: { screenshot: 'g:1', screen: 'g:2' }, steps: [], secondaryErrors: [] },
+          ],
+        },
+      ],
+    };
+    const pay = reportResult({ testId: 'pay', serialGroupId: 'g', status: 'failed', attempts: [] });
+    const told = toldAttempt(pay, outcome(pay, new Map([['g', group]])));
+    expect(evidenceOf(told).map((artifact) => artifact.id)).toEqual(['g:1', 'g:2', 'g:3']);
   });
 });
 
