@@ -841,7 +841,8 @@ async function dropTarget(step: Step, home: RefHome, target: NodeTarget, scroll 
  * interception (`Input.setInterceptDrags`) delivers trusted `pointerdown`,
  * `dragstart`, `dragenter`, `dragover`, `drop`, and `dragend` events for
  * draggable elements, and regular pointer events otherwise. The target is
- * measured once the source is pressed and re-checked after the first move
+ * waited for with the pointer over the source before the source is
+ * pressed, measured again once it is, and re-checked after the first move
  * in case `dragstart` shifted or hid the drop zone.
  */
 async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
@@ -849,7 +850,13 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const otherHome = registry.lookup(action.target);
   const other: NodeTarget = { page, frameId: otherHome.frameId, registryId: otherHome.registryId, call: step.call, deadline: step.deadline };
   const target = (): Promise<ActionableTarget> => dropTarget(step, otherHome, other);
-  const source = await actionableTarget(step, true);
+  let source = await actionableTarget(step, true);
+  await moveOverNode(step, source);
+  // A drag given up with the source pressed is released where it was pressed, which clicks the source: wait for the
+  // target first, with the pointer over the source, since a drop zone can show only while the source is hovered.
+  await target();
+  // Scrolling the target into view can take the source from under the pointer.
+  source = await actionableTarget(step, true);
   await moveOverNode(step, source);
   let before: ActionableTarget | undefined;
   await pointerDrag(
