@@ -25,7 +25,8 @@ interface Span {
 
 /** Who holds the session's recorder, and how many spans it recorded. */
 class SessionRecordings {
-  private holder: 'attempt' | Span | undefined;
+  /** `stopping` while a span's stop is still in the engine, so no start overlaps it. */
+  private holder: 'attempt' | 'stopping' | Span | undefined;
   private spans = 0;
 
   constructor(
@@ -35,7 +36,7 @@ class SessionRecordings {
 
   /** True while a span records, so the attempt's end can stop it. */
   get spanRunning(): boolean {
-    return this.holder !== undefined && this.holder !== 'attempt';
+    return typeof this.holder === 'object';
   }
 
   /**
@@ -57,7 +58,7 @@ class SessionRecordings {
 
   /**
    * Starts a span. Refused when the engine records no video, while the
-   * attempt's video records, and while another span records. A start that
+   * attempt's video records, and while another span records or stops. A start that
    * fails is stopped, so the next one begins from nothing.
    */
   async startSpan(name: string | undefined, operation: EngineCall): Promise<void> {
@@ -94,11 +95,16 @@ class SessionRecordings {
    */
   async stopSpan(operation: EngineCall, sink: ArtifactSink): Promise<{ readonly ids: readonly string[]; readonly videos: readonly [RecordedVideo, ...RecordedVideo[]] }> {
     const span = this.holder;
-    if (span === undefined || span === 'attempt') {
+    if (typeof span !== 'object') {
       throw new TestError('INVALID_ARGUMENT', 'screen.stopRecording(): no recording is running; call screen.startRecording() first');
     }
-    this.holder = undefined;
-    const segments = await this.session.artifacts.stopVideo!(operation);
+    this.holder = 'stopping';
+    let segments: readonly SessionVideoSegment[];
+    try {
+      segments = await this.session.artifacts.stopVideo!(operation);
+    } finally {
+      if (this.holder === 'stopping') this.holder = undefined;
+    }
     // Every file is checked before the first one moves, so a refused path leaves none half-moved.
     for (const segment of segments) if ('path' in segment) artifactFile(sink.dir, segment.path);
     const ids: string[] = [];

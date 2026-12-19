@@ -131,12 +131,15 @@ describe('screen recordings', () => {
     expect(calls).toEqual(['start', 'stop', 'start']);
   });
 
-  it('refuses a second span and a stop with nothing running', async () => {
+  it('refuses a second span, also while the first one stops, and a stop with nothing running', async () => {
     const recordings = sessionRecordings(session(), 'web');
     await expect(recordings.stopSpan(operation, sink())).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('screen.startRecording()') });
     await recordings.startSpan('one', operation);
     await expect(recordings.startSpan('two', operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('already running') });
-    expect(calls).toEqual(['start']);
+    const stopping = recordings.stopSpan(operation, sink());
+    await expect(recordings.startSpan('three', operation)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('already running') });
+    await stopping;
+    expect(calls).toEqual(['start', 'stop']);
   });
 
   it('refuses on an engine without video', async () => {
