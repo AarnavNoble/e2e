@@ -12,7 +12,7 @@ import { TestError, type TextPattern } from '@e2e-dev/core/engine';
 /** Schemes whose URLs Playwright never resolves against a base, so a glob that starts with one stays as written. */
 const UNRESOLVED_GLOB_SCHEMES = ['about:', 'data:', 'chrome:', 'edge:', 'file:'];
 const SCHEME_AND_PORT = /^((?:[a-z0-9+.*-]|\{[a-z0-9+.*,-]*\})+:)(\/\/[^/?#]*?):(\d+)(?=[/?#]|$)/i;
-const DEFAULT_PORTS = { 'http:': 80, 'ws:': 80, 'https:': 443, 'wss:': 443, 'ftp:': 21 };
+const DEFAULT_PORT_SCHEMES = new Map([[80, '(?:http|ws)'], [443, '(?:https|wss)'], [21, 'ftp']]);
 
 /** A URL pattern compiled once against the base URL. */
 interface UrlPattern {
@@ -48,23 +48,6 @@ export function urlPattern(expected: TextPattern, base: () => string): UrlPatter
     return { matches: (url) => serialized(url) === exact, label: exact };
   }
   const { glob, pattern } = resolveUrlPattern(expected.value, base);
-  const authority = SCHEME_AND_PORT.exec(expected.value);
-  const scheme = authority?.[1];
-  if (authority && scheme && isSchemePattern(scheme)) {
-    const schemes = new RegExp(urlGlobSource(scheme.toLowerCase()));
-    const defaults = new Map<string, RegExp>();
-    for (const [protocol, port] of Object.entries(DEFAULT_PORTS)) {
-      if (Number(authority[3]) === port && schemes.test(protocol)) {
-        const concrete = protocol + authority[2] + expected.value.slice(authority[0].length);
-        defaults.set(protocol, resolveUrlPattern(concrete, base).pattern);
-      }
-    }
-    return { label: glob, matches: (url) => {
-      const href = serialized(url);
-      const protocol = href.slice(0, href.indexOf(':') + 1);
-      return (defaults.get(protocol) ?? pattern).test(href);
-    } };
-  }
   return { matches: (url) => pattern.test(serialized(url)), label: glob };
 }
 
@@ -208,7 +191,7 @@ function resolveUrlGlob(glob: string, base: () => string, preserveDotSegments = 
   const schemeGlob = inSchemePlace(first) && isSchemePattern(first) ? first.toLowerCase() : undefined;
   if (schemeGlob !== undefined) {
     // The placeholder scheme must keep the explicit port for non-default matches.
-    segments[0] = Number(SCHEME_AND_PORT.exec(glob)?.[3]) === DEFAULT_PORTS['http:'] ? 'https:' : 'http:';
+    segments[0] = Number(SCHEME_AND_PORT.exec(glob)?.[3]) === 80 ? 'https:' : 'http:';
   }
   // The URL parser can create marker text, for example by decoding a hostname.
   const normalizedGlob = URL.parse(segments.join('/'), baseHref)?.href;
@@ -251,6 +234,13 @@ function resolveUrlGlob(glob: string, base: () => string, preserveDotSegments = 
   return schemeGlob === undefined ? resolved : schemeGlob + resolved.slice(url.protocol.length);
 }
 
+/** A written port can also match the end of a portless authority under its own scheme. */
+function portSource(port: string): string {
+  const scheme = DEFAULT_PORT_SCHEMES.get(Number(port));
+  // A host wildcard can consume a non-default port. Check the URL on both sides of the omitted port.
+  return scheme === undefined ? `:${port}` : `:${port}|(?=/)(?<!:\\d+)(?<=^${scheme}://[^/?#]+)`;
+}
+
 /**
  * Compiles a URL glob to a regexp source matching the whole URL, in
  * Playwright's grammar: `*` matches within one path segment, `**` across `/`
@@ -273,6 +263,15 @@ function urlGlobSource(glob: string): string {
       source += literalSource(next);
       i += next.length;
       continue;
+    }
+    if (ch === ':') {
+      // Keep omission local to this alternative. Restoring the port on the URL lets a sibling's wildcard consume it.
+      const port = /^:(?:\d+|\{\d+(?:,\d+)*\})(?=[/?#,}]|$)/.exec(glob.slice(i))?.[0];
+      if (port !== undefined && !(inGroup && port.startsWith(':{'))) {
+        source += `(?:${port.match(/\d+/g)!.map(portSource).join('|')})`;
+        i += port.length - 1;
+        continue;
+      }
     }
     if (ch === '*') {
       const before = glob[i - 1];
