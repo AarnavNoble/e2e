@@ -410,17 +410,28 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
   let labelMatches;
   if (Array.isArray(labelPatterns) && labelPatterns.length > 0) {
     const normalizeLabel = (text) => text.replace(/[\\u200b\\u00ad]/g, '').trim().replace(/\\s+/g, ' ');
-    // The built-in getter of a labelable element only: a page may keep its own data in a \`labels\` property of another.
-    const labelableTypes = { BUTTON: HTMLButtonElement, INPUT: HTMLInputElement, METER: HTMLMeterElement, OUTPUT: HTMLOutputElement, PROGRESS: HTMLProgressElement, SELECT: HTMLSelectElement, TEXTAREA: HTMLTextAreaElement };
-    // A custom element's own \`labels\` counts only as a NodeList, as a form-associated one exposes its ElementInternals.labels
-    // (as in Playwright); a <form> is neither, so its named \`labels\` input never labels it.
+    // Each tree's controls with their labels, read once from the labels' built-in \`control\` getter: reading \`labels\`
+    // element by element walks the whole document for each one, and the browser gives only a labelable control a label.
+    const labelsByRoot = new Map();
+    const controlOf = Object.getOwnPropertyDescriptor(HTMLLabelElement.prototype, 'control')?.get;
     const labelsOf = (element) => {
-      if (namespaceOf(element) !== 'http://www.w3.org/1999/xhtml') return [];
-      const local = localNameOf(element);
-      const type = labelableTypes[local.toUpperCase()];
-      const read = type === undefined ? undefined : Object.getOwnPropertyDescriptor(type.prototype, 'labels')?.get;
-      const labels = read !== undefined ? read.call(element) : local.includes('-') ? element.labels : undefined;
-      return Object.prototype.toString.call(labels) === '[object NodeList]' ? Array.from(labels) : [];
+      const root = rootNodeOf(element);
+      let byControl = labelsByRoot.get(root);
+      if (byControl === undefined) {
+        byControl = new Map();
+        labelsByRoot.set(root, byControl);
+        if (controlOf !== undefined && typeof root.querySelectorAll === 'function') {
+          for (const label of root.querySelectorAll('label')) {
+            if (label.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+            const control = controlOf.call(label);
+            if (control === null) continue;
+            const labels = byControl.get(control);
+            if (labels === undefined) byControl.set(control, [label]);
+            else labels.push(label);
+          }
+        }
+      }
+      return byControl.get(element) ?? [];
     };
     const primaryLabelsOf = (element) => {
       const labelledByElements = element.ariaLabelledByElements;

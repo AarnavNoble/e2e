@@ -1208,41 +1208,40 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return captionTag === undefined ? undefined : Array.from(el.children).find((child) => tagOf(child).toLowerCase() === captionTag);
   };
 
-  /** The interface of a labelable HTML element, whose built-in `labels` getter lists its `<label>` elements; undefined for any other element. */
-  const labelableTypeOf = (el: Element): { readonly prototype: object } | undefined => {
-    if (!isHtml(el)) return undefined;
-    switch (localOf(el)) {
-      case 'button': return HTMLButtonElement;
-      case 'input': return HTMLInputElement;
-      case 'meter': return HTMLMeterElement;
-      case 'output': return HTMLOutputElement;
-      case 'progress': return HTMLProgressElement;
-      case 'select': return HTMLSelectElement;
-      case 'textarea': return HTMLTextAreaElement;
-      default: return undefined;
+  /** Each tree's controls with their `<label>` elements, by tree root (`labelsByControlIn`). */
+  const labelsByRoot = new Map<Node, Map<Element, HTMLLabelElement[]>>();
+
+  /**
+   * The `<label>` elements of every control in one tree (a document or a
+   * shadow root), in tree order, read once per read from each label's
+   * built-in `control` getter. A label names a control in its own tree only,
+   * so this is each control's `labels` list. Reading `labels` element by
+   * element instead walks the whole document for each one in Chromium,
+   * which on a page of many controls takes seconds. The browser gives a
+   * label a labelable control only, so an element that keeps app data in a
+   * `labels` property (`card.labels = ['urgent']`) has none.
+   */
+  const labelsByControlIn = (root: Node): Map<Element, HTMLLabelElement[]> => {
+    const cached = labelsByRoot.get(root);
+    if (cached !== undefined) return cached;
+    const byControl = new Map<Element, HTMLLabelElement[]>();
+    labelsByRoot.set(root, byControl);
+    if (!(root instanceof Document || root instanceof DocumentFragment)) return byControl;
+    const controlOf = Object.getOwnPropertyDescriptor(HTMLLabelElement.prototype, 'control')?.get;
+    if (controlOf === undefined) return byControl;
+    for (const label of Array.from(root.querySelectorAll('label'))) {
+      if (!isHtml(label)) continue;
+      const control = controlOf.call(label) as Element | null;
+      if (control === null) continue;
+      const labels = byControl.get(control);
+      if (labels === undefined) byControl.set(control, [label as HTMLLabelElement]);
+      else labels.push(label as HTMLLabelElement);
     }
+    return byControl;
   };
 
-  /**
-   * A form-associated custom element's labels, which it exposes as its own
-   * `labels` (its ElementInternals.labels), as in Playwright: only a NodeList
-   * counts, so a page's own data there is no label.
-   */
-  const customLabelsOf = (el: Element): unknown => (isHtml(el) && localOf(el).includes('-') ? (el as Element & { labels?: unknown }).labels : undefined);
-
-  /**
-   * The `<label>` elements associated with a labelable element (button,
-   * input, meter, output, progress, select, textarea), read through the
-   * built-in getter, or with a form-associated custom element
-   * (`customLabelsOf`): any other element has none, though a page may keep
-   * its own data in a `labels` property of it (`card.labels = ['urgent']`).
-   */
-  const associatedLabels = (el: Element): readonly HTMLLabelElement[] => {
-    const type = labelableTypeOf(el);
-    const read = type === undefined ? undefined : Object.getOwnPropertyDescriptor(type.prototype, 'labels')?.get;
-    const labels: unknown = read === undefined ? customLabelsOf(el) : read.call(el);
-    return Object.prototype.toString.call(labels) === '[object NodeList]' ? Array.from(labels as NodeListOf<HTMLLabelElement>) : [];
-  };
+  /** The `<label>` elements associated with a labelable element (button, input, meter, output, progress, select, textarea, a form-associated custom element). */
+  const associatedLabels = (el: Element): readonly HTMLLabelElement[] => labelsByControlIn(rootNodeOf(el)).get(el) ?? [];
 
   /** The label sources an exact label query may match; see `RawNodeData.labels`. */
   const labelsOf = (el: Element): string[] | null => {

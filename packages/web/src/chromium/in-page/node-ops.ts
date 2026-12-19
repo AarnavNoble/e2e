@@ -3188,25 +3188,31 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       const title = getAttr(el, 'title');
       return title === null ? '' : title.trim();
     };
-    const LABELABLE_TYPES: Readonly<Record<string, { readonly prototype: object } | undefined>> = {
-      BUTTON: HTMLButtonElement, INPUT: HTMLInputElement, METER: HTMLMeterElement, OUTPUT: HTMLOutputElement,
-      PROGRESS: HTMLProgressElement, SELECT: HTMLSelectElement, TEXTAREA: HTMLTextAreaElement,
-    };
+    /** Each tree's controls with their `<label>` elements, read once per query from the labels' built-in `control` getter. */
+    const labelsByRoot = new Map<Node, Map<Element, HTMLLabelElement[]>>();
     /**
-     * A labelable element's `<label>` elements, through the built-in getter: a page may keep its own data in a `labels`
-     * property of any other. A custom element's own `labels` counts only as a NodeList, as a form-associated one exposes
-     * its ElementInternals.labels (as in Playwright); a <form> is neither, so its named `labels` input never names it.
+     * A control's `<label>` elements. Reading `labels` element by element walks the whole document for each one, and
+     * the browser gives only a labelable control a label, so a page's own `labels` property on another element is no label.
      */
-    const rawLabelsOf = (el: Element, local: string): unknown => {
-      const type = LABELABLE_TYPES[local.toUpperCase()];
-      const read = type === undefined ? undefined : Object.getOwnPropertyDescriptor(type.prototype, 'labels')?.get;
-      if (read !== undefined) return read.call(el);
-      return local.includes('-') ? (el as Element & { labels?: unknown }).labels : undefined;
-    };
-    const labelsOf = (el: Element): HTMLLabelElement[] => {
-      if (namespaceOf(el) !== 'http://www.w3.org/1999/xhtml') return [];
-      const labels = rawLabelsOf(el, localNameOf(el));
-      return Object.prototype.toString.call(labels) === '[object NodeList]' ? Array.from(labels as NodeListOf<HTMLLabelElement>) : [];
+    const labelsOf = (el: Element): readonly HTMLLabelElement[] => {
+      const root = rootNodeOf(el) as Document | ShadowRoot;
+      let byControl = labelsByRoot.get(root);
+      if (byControl === undefined) {
+        byControl = new Map();
+        labelsByRoot.set(root, byControl);
+        const controlOf = Object.getOwnPropertyDescriptor(HTMLLabelElement.prototype, 'control')?.get;
+        if (controlOf !== undefined && typeof root.querySelectorAll === 'function') {
+          for (const label of Array.from(root.querySelectorAll('label'))) {
+            if (label.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+            const control = controlOf.call(label) as Element | null;
+            if (control === null) continue;
+            const labels = byControl.get(control);
+            if (labels === undefined) byControl.set(control, [label]);
+            else labels.push(label);
+          }
+        }
+      }
+      return byControl.get(el) ?? [];
     };
     const NAME_PROHIBITED_ROLES = new Set([
       'caption', 'code', 'definition', 'deletion', 'emphasis', 'generic', 'insertion', 'mark', 'none', 'paragraph', 'presentation', 'strong', 'subscript', 'superscript', 'term', 'time',

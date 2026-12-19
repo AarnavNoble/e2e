@@ -487,3 +487,40 @@ describe('names from content and precedence', () => {
     expect(byTestId.get('closed-slotted-button')).toMatchObject({ role: 'button', name: '[ Save ]' });
   });
 });
+
+describe('label associations', () => {
+  it('reads every label once per read, never each control\'s labels, which Chromium finds by walking the whole document', async () => {
+    const rows = Array.from({ length: 300 }, (_, index) => `<p><input type="checkbox" aria-label="Select ${String(index)}"><button>Details</button></p>`).join('');
+    await page.setContent(`
+      <label>Filter <input data-testid="filter"></label>
+      <labelled-field id="host"></labelled-field>
+      ${rows}
+      <script>
+        document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<label for="code">Code</label><input id="code" data-testid="code">';
+      </script>
+    `);
+    await page.evaluate(() => {
+      const counter = { reads: 0 };
+      (globalThis as unknown as { counter: typeof counter }).counter = counter;
+      for (const type of [HTMLInputElement, HTMLButtonElement]) {
+        const property = Object.getOwnPropertyDescriptor(type.prototype, 'labels')!;
+        Object.defineProperty(type.prototype, 'labels', {
+          configurable: true,
+          get(this: HTMLElement) {
+            counter.reads += 1;
+            return property.get!.call(this) as unknown;
+          },
+        });
+      }
+    });
+    const read = (filter: { kind: 'label' } | { kind: 'role'; role: string }) => page.locator('html').evaluate(readSemanticsFunction<{ kind: 'all'; maxNodes: number; idSeed: number; filter: typeof filter }>, {
+      testIdAttribute: 'data-testid',
+      secureFieldSelector: SECURE_FIELD_SELECTOR,
+      mode: { kind: 'all' as const, maxNodes: 10_000, idSeed: 1, filter },
+    });
+    const labelled = (await read({ kind: 'label' })).nodes.filter((node) => node.testId !== null);
+    expect(labelled.map((node) => [node.testId, node.name])).toEqual([['filter', 'Filter'], ['code', 'Code']]);
+    expect((await read({ kind: 'role', role: 'checkbox' })).nodes.filter((node) => node.role === 'checkbox')).toHaveLength(300);
+    expect(await page.evaluate(() => (globalThis as unknown as { counter: { reads: number } }).counter.reads)).toBe(0);
+  });
+});
