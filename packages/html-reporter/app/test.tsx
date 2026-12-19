@@ -45,7 +45,9 @@ export function TestView({ model, result, attemptParam }: { model: ReportModel; 
           {result.tags.map((tag) => (
             <Tag key={tag}>{tag}</Tag>
           ))}
-          {result.skip === undefined ? null : <span className="type-caption text-shade-400">skipped: {result.skip.reason}</span>}
+          {result.skip === undefined || result.skip.reason === attempt?.error?.message ? null : (
+            <span className="type-caption text-shade-400">skipped: {result.skip.reason}</span>
+          )}
         </div>
       </header>
       {attempts.length > 1 ? (
@@ -134,7 +136,9 @@ function AttemptPanel({ attempt, model, prompt, platform }: { attempt: AttemptVi
 
   return (
     <div className="flex min-w-0 flex-col gap-e2e-4">
-      {attempt.error === undefined ? null : <ErrorBlock error={attempt.error} model={model} source={failingCall} prompt={prompt} />}
+      {attempt.error === undefined ? null : (
+        <ErrorBlock error={attempt.error} model={model} source={failingCall} {...(attempt.status === 'skipped' ? {} : { prompt })} />
+      )}
       {attempt.secondaryErrors.map((error) => (
         <ErrorBlock key={`${error.code}:${error.message}`} error={error} model={model} secondary />
       ))}

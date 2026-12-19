@@ -480,7 +480,8 @@ function testNote(result: ReportResult, final: Outcome): string {
   if (expected?.error !== undefined) {
     return `failed as expected: ${cell(expected.reason, MAX_CELL_CHARS, IN_TABLE)}, ${cell(expected.error.code, MAX_CELL_CHARS, IN_TABLE)}: ${cell(expected.error.message, MAX_CELL_CHARS, IN_TABLE)}`;
   }
-  return result.status === 'flaky' ? `${plural(final.failedAttempts, 'failed attempt')} first` : '';
+  if (result.status !== 'flaky') return '';
+  return final.failedAttempts === 0 ? 'its serial group passed on a retry' : `${plural(final.failedAttempts, 'failed attempt')} first`;
 }
 
 /** `⚠️ | title (1 failed attempt first) | 1 step · 4 calls | 3.4s`: one test's row, how it ended noted when it did not simply pass or failed as `test.fail` expected. The file's row above names the target. */

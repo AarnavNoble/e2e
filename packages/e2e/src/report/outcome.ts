@@ -8,7 +8,7 @@
 
 import type { SkipInfo } from '../run/records.ts';
 import type { FailureEvidence } from '../run/records.ts';
-import { memberRan } from '../run/records.ts';
+import { isFailedStatus, memberRan } from '../run/records.ts';
 import type { AppLogRecord } from '@e2e-dev/core/lib/run/steps';
 import { isCutSerialRetry } from '../run/retry.ts';
 import type { ReportError, ReportResult, ReportSerialGroup, ReportStep } from './build.ts';
@@ -77,11 +77,11 @@ export interface Outcome {
   readonly final: AttemptView;
   /** The last attempt that reached the result's verdict, so a retry the run interrupted does not stand for it; otherwise the final one. */
   readonly verdict: AttemptView;
-  /** The last attempt that did not pass before the final one, when there was one: what a flaky test hit. */
+  /** The last failure of this test before its final attempt, if any. */
   readonly lastFailed: AttemptView | undefined;
   /** Every attempt in order, so a reporter can say whether they failed alike. */
   readonly attempts: readonly AttemptView[];
-  /** Attempts that did not pass before the final one; what a flaky pass cost. */
+  /** Failures of this test before its final attempt. A sibling's failure can trigger a retry without one. */
   readonly failedAttempts: number;
 }
 
@@ -99,16 +99,16 @@ const NO_ATTEMPT: AttemptView = { id: undefined, startedAt: undefined, ran: fals
 
 export function outcome(result: ReportResult, groups: ReadonlyMap<string, ReportSerialGroup>): Outcome {
   const views = attemptViews(result, groups);
-  const earlier = views.slice(0, -1);
+  const failures = views.slice(0, -1).filter((view) => view.ran && isFailedStatus(view.status));
   const final = views.at(-1) ?? NO_ATTEMPT;
   const verdict = views.findLast((view) => !view.cut && reachedVerdict(result.status, view.status)) ?? final;
   return {
     durationMs: verdict.durationMs,
     final,
     verdict,
-    lastFailed: earlier.toReversed().find((attempt) => attempt.status !== 'passed'),
+    lastFailed: failures.at(-1),
     attempts: views,
-    failedAttempts: earlier.filter((attempt) => attempt.status !== 'passed').length,
+    failedAttempts: failures.length,
   };
 }
 
@@ -138,6 +138,8 @@ function attemptViews(result: ReportResult, groups: ReadonlyMap<string, ReportSe
   const attempts = groups.get(result.serialGroupId)?.attempts ?? [];
   return attempts.map((attempt, index) => {
     const member = attempt.members.find((candidate) => candidate.testId === result.testId);
+    // A hook can explain a skip. A sibling's failure belongs only to that sibling.
+    const hideGroupError = member?.status === 'passed' || (member?.status === 'skipped' && member.skip?.cause !== 'hook-failed');
     const ran = member !== undefined && memberRan(member);
     return {
       id: member?.id,
@@ -151,7 +153,7 @@ function attemptViews(result: ReportResult, groups: ReadonlyMap<string, ReportSe
       durationMs: member?.durationMs ?? 0,
       // Older reports lack `cutRetry`; infer it from the attempt's status.
       cut: attempt.cutRetry ?? isCutSerialRetry(attempt.status, index, true),
-      error: member?.error ?? attempt.error,
+      error: member?.error ?? (hideGroupError ? undefined : attempt.error),
       steps: member?.steps ?? [],
       appLog: member?.appLog ?? [],
       failure: member?.failure,

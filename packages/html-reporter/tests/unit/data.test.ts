@@ -79,7 +79,22 @@ describe('serial members', () => {
     expect(attempts.at(-1)?.durationMs).toBe(0);
   });
 
-  it('show their own error, never the group\'s once they passed, and the group\'s when they have none', () => {
+  it('shows the hook that blocked a rerun without offering a failure prompt for the skipped member', () => {
+    const report = structuredClone(REPORT);
+    const group = report.run.serialGroups[0]!;
+    const retry = group.attempts[1]!;
+    retry.error = { category: 'test', code: 'HOOK_FAILED', message: 'beforeAll failed: setup exploded', retryable: false };
+    const member = retry.members[0]!;
+    member.status = 'skipped';
+    member.skip = { cause: 'hook-failed', reason: retry.error.message };
+    const result = report.run.results.find((each) => each.serialGroupId === group.id)!;
+    const model = buildModel({ report, media: { mode: 'none' }, resultsDir: '.e2e/results', traces: {}, sources: {} });
+    const page = renderToStaticMarkup(createElement(TestView, { model, result, attemptParam: '2' }));
+    expect(page).toContain(retry.error.message);
+    expect(page).not.toContain('copy prompt');
+  });
+
+  it('keeps a sibling\'s error off passed and skipped members and falls back to the group error for failures', () => {
     const [group] = REPORT.run.serialGroups;
     const [attempt] = group!.attempts;
     const [member] = attempt!.members;
@@ -108,7 +123,7 @@ describe('serial members', () => {
     expect(model.results.map((each) => [each.testId, model.attempts(each)[0]?.error?.message])).toEqual([
       ['failed', failure.message],
       ['passed', undefined],
-      ['skipped', failure.message],
+      ['skipped', undefined],
       ['failed in afterAll', failure.message],
     ]);
   });

@@ -166,7 +166,7 @@ function renderResult(result: ReportResult, groups: ReadonlyMap<string, ReportSe
     }
     case 'flaky': {
       const count = final.failedAttempts;
-      const note = `flaky: ${count} failed attempt${count === 1 ? '' : 's'} before passing`;
+      const note = count === 0 ? 'flaky: its serial group passed on a retry' : `flaky: ${count} failed attempt${count === 1 ? '' : 's'} before passing`;
       const attachment = screenshotAttachment(toldAttempt(result, final), options);
       const lines = [note, ...(expected === undefined ? [] : [expected]), ...(attachment === undefined ? [] : [`[[ATTACHMENT|${attachment}]]`])];
       return {

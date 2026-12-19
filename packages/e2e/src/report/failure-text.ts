@@ -124,6 +124,12 @@ export function toldAttempt(result: ReportResult, final: Outcome): AttemptView {
   return final.verdict;
 }
 
+/** How a flaky test passed: after its own failed attempts, or, for a serial member that failed none, on its group's retry. */
+function flakyLine(final: Outcome): string {
+  if (final.failedAttempts === 0) return 'Its serial group passed on a retry; this test failed in none of its own attempts.  ';
+  return `Passed after ${plural(final.failedAttempts, 'failed attempt')}; this page tells the last failure.  `;
+}
+
 /** A step that did not pass. */
 export type FailedStep = ReportStep & { readonly status: Exclude<ReportStep['status'], 'passed'> };
 
@@ -594,7 +600,7 @@ export function renderTracePage(report: Report1Document, result: ReportResult, f
   if (told.status !== 'skipped' && told.skip !== undefined) lines.push(`Also skipped: ${cell(told.skip.reason)}  `);
   const attempts = attemptsLine(result, final);
   if (attempts !== undefined) lines.push(`${attempts}  `);
-  if (result.status === 'flaky') lines.push(`Passed after ${plural(final.failedAttempts, 'failed attempt')}; this page tells the last failure.  `);
+  if (result.status === 'flaky') lines.push(flakyLine(final));
   if (lines.at(-1) !== '') lines.push('');
 
   const at = failedStepOf(told);
