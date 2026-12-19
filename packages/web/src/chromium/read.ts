@@ -340,7 +340,8 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
   }
   if (document.documentElement === null) {
     const empty = encodeJsonTransfer({ nodes: [], ids: [], truncated: false, href: location.href, title: '', viewport: { width: innerWidth, height: innerHeight }, scroll: { x: scrollX, y: scrollY }, selected: {}, invalid }, base64);
-    return enterFrames ? [empty] : empty;
+    if (!enterFrames) return empty;
+    return typeof empty === 'string' ? empty : JSON.stringify(empty);
   }
   const read = readSemantics(document.documentElement, { ...options, registry: registryKey, keep });
   const listed = new Set(read.ids);
@@ -578,7 +579,8 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
     const at = read.nodes[index].frame;
     if (at !== undefined) frames[at] = registry?.get(read.ids[index])?.deref() ?? null;
   }
-  return [typeof sent === 'string' ? sent : JSON.stringify(data), ...frames];
+  const payload = typeof sent === 'string' ? sent : JSON.stringify(data);
+  return frames.length === 0 ? payload : [payload, ...frames];
 }`;
 
 /** Reads one frame's document in its page's own world, where the reader's document scripts keep closed shadow roots and modal order. */
@@ -605,8 +607,13 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     return { ...decodeJsonTransfer(value as JsonTransfer<Omit<DocumentRead, 'frameIds'>>), frameIds: [] };
   }
   const objectGroup = newObjectGroup();
+  let releaseGroup = true;
   try {
     const answer = await page.callFunction(frameId, PAGE_READ, args, { returnByValue: false, objectGroup });
+    if (typeof answer.value === 'string') {
+      releaseGroup = false;
+      return { ...decodeJsonTransfer(answer.value as JsonTransfer<Omit<DocumentRead, 'frameIds'>>), frameIds: [] };
+    }
     if (answer.objectId === undefined) throw stale('the page answered the read with no data');
     const { result: properties } = await session.send('Runtime.getProperties', { objectId: answer.objectId, ownProperties: true });
     const items = new Map<number, { readonly value?: unknown; readonly objectId?: string | undefined }>();
@@ -631,7 +638,7 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     );
     return { ...data, frameIds };
   } finally {
-    page.releaseGroup(frameId, objectGroup);
+    if (releaseGroup) page.releaseGroup(frameId, objectGroup);
   }
 }
 
