@@ -1312,6 +1312,15 @@ wanted state. They fail with `ACTION_FAILED` when closing a popup tab on Firefox
 or on custom ARIA `checkbox`, `switch`, and `radio` controls in every browser,
 so use `click()` instead.
 
+On a device, give a toggle whose label or bounds change with its state a unique
+test id so its new state can be confirmed, and `tap()` a toggle that asks for
+confirmation before it changes.
+
+| Throws | When |
+| --- | --- |
+| `ACTION_FAILED` | The control's checked state did not change after the click or tap before the timeout. A device control that stood among lookalikes, or that the read after the tap cannot find, passes unconfirmed; only one found still in its old state fails, which includes a lookalike or a control with its test id that takes its place. |
+| `UNSUPPORTED_CAPABILITY` | On a device, the matched toggle exposes no checked state, so the tap would flip it blind. Thrown before the tap. |
+
 #### `uncheck`
 
 ```ts
@@ -1324,7 +1333,8 @@ await screen.getByRole('checkbox', 'Remember me').uncheck();
 
 | Throws | When |
 | --- | --- |
-| `ACTION_FAILED` | A checked native radio button, which only another radio in its group clears. |
+| `ACTION_FAILED` | A checked radio button (on the web, a native one; on a device, any radio), which only another radio in its group clears, or a control whose checked state did not change after the click or tap before the timeout. A device control that stood among lookalikes, or that the read after the tap cannot find, passes unconfirmed; only one found still in its old state fails, which includes a lookalike or a control with its test id that takes its place. |
+| `UNSUPPORTED_CAPABILITY` | On a device, the matched toggle exposes no checked state, so the tap would flip it blind. Thrown before the tap. |
 
 #### `selectOption`
 

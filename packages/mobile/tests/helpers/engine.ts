@@ -5,6 +5,7 @@
 
 import { vi } from 'vitest';
 import type { LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
+import type { RawNode } from '../../src/nodes.ts';
 import { tvTools } from '../../src/tools.ts';
 import { operation, type Harness } from './harness.ts';
 
@@ -39,6 +40,23 @@ export function named(root: SemanticNode, name: string): SemanticNode {
   const found = [...walk(root)].find((node) => node.name === name);
   if (found === undefined) throw new Error(`no node named ${name}`);
   return found;
+}
+
+/**
+ * A screen whose toggles flip when pressed, as a device's do, so a check or
+ * uncheck reads its new state back. `flips` maps a pressed ref to the indexes
+ * of the nodes whose `0`/`1` value it flips.
+ */
+export function toggling(base: readonly RawNode[], flips: Readonly<Record<string, readonly number[]>>): { nodes: () => readonly RawNode[]; press: (args: unknown) => void } {
+  const flipped = new Set<number>();
+  return {
+    nodes: () => base.map((node) => (node.index !== undefined && flipped.has(node.index) ? { ...node, value: node.value === '1' ? '0' : '1' } : node)),
+    press: (args) => {
+      for (const index of flips[(args as { ref: string }).ref.replace(/-s\d+$/, '')] ?? []) {
+        if (!flipped.delete(index)) flipped.add(index);
+      }
+    },
+  };
 }
 
 /** A whole-id test-id query, as `screen.getByTestId(value)` builds it. */

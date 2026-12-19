@@ -9,7 +9,7 @@ import type { EngineCall, SemanticNode } from '@e2e-dev/core/engine';
 import type { RawNode } from '../../src/nodes.ts';
 import { SETTINGS_NODES, SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
 import { cleanup, harness, openHandle, operation, type Harness } from '../helpers/harness.ts';
-import { autoAdvanceTimers, named, observed, testIdQuery } from '../helpers/engine.ts';
+import { autoAdvanceTimers, named, observed, testIdQuery, toggling } from '../helpers/engine.ts';
 
 let elsewhereDir: string;
 
@@ -65,7 +65,7 @@ describe('snapshot generations', () => {
    * a pinned ref is refused unless it names the newest capture. The installed
    * SDK owns the pin grammar; the fake must not accept an adapter's old spelling.
    */
-  function generations(h: Harness, nodes: () => readonly RawNode[] = () => SETTINGS_NODES): void {
+  function generations(h: Harness, nodes: () => readonly RawNode[] = () => SETTINGS_NODES, pressed: (args: unknown) => void = () => {}): void {
     let generation = 6;
     h.fake.respond('capture.snapshot', () => {
       generation += 1;
@@ -77,7 +77,10 @@ describe('snapshot generations', () => {
         throw new AppError('COMMAND_FAILED', `Ref ${ref} was minted from a superseded snapshot generation`, { reason: 'ref_generation_mismatch', dispatched: 'no' });
       }
     };
-    h.fake.respond('interactions.press', (args) => admit((args as { ref: string }).ref));
+    h.fake.respond('interactions.press', (args) => {
+      admit((args as { ref: string }).ref);
+      pressed(args);
+    });
     h.fake.respond('interactions.fill', (args) => admit((args as { ref: string }).ref));
     h.fake.respond('interactions.drag', (args) => {
       const { source, destination } = args as { source: string; destination: string };
@@ -89,7 +92,8 @@ describe('snapshot generations', () => {
   it('pins every ref action to the capture that issued its ref', async () => {
     const h = harness();
     await openHandle(h);
-    generations(h);
+    const airplane = toggling(SETTINGS_NODES, { '@e6': [6] });
+    generations(h, airplane.nodes, airplane.press);
     const op = operation();
     const { root } = await h.handle.observe!({}, op);
     const [about, toggle, back] = ['About', 'Airplane Mode', 'Back'].map((name) => named(root, name));
@@ -100,7 +104,10 @@ describe('snapshot generations', () => {
     expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
       ['interactions.press', { ref: formatPinnedRef('@e4', 7), settle: true, settleQuietMs: 150 }],
       ['interactions.press', { ref: formatPinnedRef('@e6', 7), settle: true, settleQuietMs: 150 }],
-      ['interactions.drag', { source: formatPinnedRef('@e4', 7), destination: formatPinnedRef('@e3', 7) }],
+      // The read that confirms the check is a capture of its own, so the
+      // drag's nodes are found again in it and pinned to its generation.
+      ['capture.snapshot', { interactiveOnly: false }],
+      ['interactions.drag', { source: formatPinnedRef('@e4', 8), destination: formatPinnedRef('@e3', 8) }],
     ]);
   });
 
