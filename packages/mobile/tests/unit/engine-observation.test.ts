@@ -298,6 +298,38 @@ describe('observation', () => {
     expect(h.fake.methods().filter((method) => method === 'capture.screenshot')).toHaveLength(screenshots);
   });
 
+  it('masks a secure field on a screenshot that came back turned 90 degrees from the screen', async () => {
+    const h = harness();
+    // An iOS simulator in landscape can capture in portrait: a third of 390x844 for an 844x390 screen.
+    h.fake.respond('capture.screenshot', (args) => {
+      writeFileSync((args as { path: string }).path, encodePng({ width: 130, height: 282, channels: 3, pixels: new Uint8Array(130 * 282 * 3).fill(200) }));
+      return { path: (args as { path: string }).path };
+    });
+    h.fake.respond('capture.snapshot', () => ({
+      viewport: { width: 844, height: 390 },
+      nodes: [
+        { ref: 'e1', index: 0, depth: 0, type: 'application', label: 'Bank', rect: { x: 0, y: 0, width: 844, height: 390 } },
+        { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'SecureTextField', label: 'Password', rect: { x: 100, y: 210, width: 300, height: 45 } },
+      ],
+    }));
+    await openHandle(h);
+
+    const capture = await h.handle.observe!({ pixels: true }, operation());
+    expect(capture.maskedRegionCount).toBe(1);
+    const shots = [capture.pixels!.data, new Uint8Array(await (await h.handle.artifacts!.screenshot({}, operation())).arrayBuffer())];
+    for (const shot of shots) {
+      const image = decodePng(shot);
+      const at = (x: number, y: number) => [...image.pixels.subarray((y * image.width + x) * image.channels, (y * image.width + x) * image.channels + 3)];
+      // The field turned clockwise, then counterclockwise: nothing says which way the image is turned.
+      expect(at(50, 80)).toEqual([0, 0, 0]);
+      expect(at(75, 200)).toEqual([0, 0, 0]);
+      expect(at(50, 200)).toEqual([200, 200, 200]);
+      expect(at(75, 80)).toEqual([200, 200, 200]);
+      // Where the field would sit on an upright image is left alone.
+      expect(at(20, 77)).toEqual([200, 200, 200]);
+    }
+  });
+
   // Representative input paths under their budget: press, swipe, and navigate's lifecycle queue bridge.
   const INPUTS: ReadonlyArray<readonly [string, string, (h: Harness, op: EngineCall) => Promise<unknown>]> = [
     ['tap', 'interactions.press', async (h, op) => h.handle.perform!((await observed(h, 'About')).ref, { kind: 'tap' }, op)],

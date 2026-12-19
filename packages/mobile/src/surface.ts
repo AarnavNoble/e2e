@@ -3319,7 +3319,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   /**
    * How `redactSecure` places secure bounds on a screenshot: as they are on
    * Android under `coordinates: 'px'`, at the capture's density under dp,
-   * and by the image's width over `viewport`'s otherwise. Under
+   * and by the image's width over `viewport`'s otherwise, where an image
+   * turned 90 degrees from `viewport` is masked at both turns. Under
    * `coordinates: 'px'` the image is checked against the capture's screen,
    * reported or read off its nodes. Under dp it is checked against the
    * screen only when agent-device reported it, and withheld otherwise (see
@@ -3328,7 +3329,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   private maskScale(projected: ProjectedScreen, viewport: ViewportSize | undefined): PointScale {
     if (this.options.coordinates === 'px') return { physical: projected.screen };
     const screen = projected.screenReported ? projected.screen : undefined;
-    if (projected.density === undefined) return { pointWidth: viewport?.width };
+    if (projected.density === undefined) return { pointWidth: viewport?.width, pointHeight: viewport?.height };
     return { density: projected.density, screen };
   }
 }
