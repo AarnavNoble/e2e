@@ -168,17 +168,27 @@ export class ElectronSurface {
   }
 
   private async end(): Promise<void> {
+    let failure: { error: unknown } | undefined;
     try {
       const uncollected = this.recorder;
       this.recorder = undefined;
       await uncollected?.abandon().catch(() => undefined);
       await this.app.lifecycle.run(() => this.app.quit({ timeoutMs: DISCARD_CLOSE_MS }, DISCARD_CLOSE_MS));
-    } finally {
-      // Retried: Chromium's helper processes can still be closing their files in it.
-      rmSync(this.userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-      if (this.scratchDir !== undefined) rmSync(this.scratchDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-      this.setup.released?.();
+    } catch (error) {
+      failure = { error };
     }
+    // Each directory is removed even when an earlier step failed; the first failure is the one reported.
+    for (const directory of [this.userDataDir, this.scratchDir]) {
+      if (directory === undefined) continue;
+      try {
+        // Retried: Chromium's helper processes can still be closing their files in it.
+        rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+    this.setup.released?.();
+    if (failure !== undefined) throw failure.error;
   }
 
   /** Waits for the dialog handlers running now, within the call's budget: what they fail with goes out as `error` events. Never throws. */
