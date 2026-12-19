@@ -59,9 +59,10 @@ const PAGES: Readonly<Record<string, string>> = {
     <button popovertarget="menu">Options</button><div popover id="menu">CSV</div>
   </body>`,
   '/plain': '<!doctype html><body><p>Plain</p></body>',
-  // The worker's script request starts on the page's session and finishes on the worker's.
+  // The worker's script request starts on the page's session and finishes on the worker's; its own fetch stays on the worker's.
   '/worker': `<!doctype html><body><p>Worker</p><script>
-    new Worker(URL.createObjectURL(new Blob(["postMessage('ready')"], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
+    const source = "fetch('" + location.origin + "/slow').then((response) => response.text()).then(postMessage)";
+    new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
   </script></body>`,
   '/check-watch': `<!doctype html><body><label><input id="ok" type="checkbox">OK</label><label><input id="refuse" type="checkbox" onclick="event.preventDefault()">Refuse</label></body>`,
   '/typing': '<!doctype html><body><input id="t" autofocus></body>',
@@ -224,6 +225,22 @@ function evaluate<T>(expression: string): Promise<T> {
 
 beforeAll(async () => {
   server = createServer((request, response) => {
+    if (request.url === '/outer.js' || request.url === '/inner.js') {
+      response.setHeader('content-type', 'text/javascript');
+      response.end(request.url === '/outer.js'
+        ? "new Worker('/inner.js').onmessage = () => postMessage('started')"
+        : "fetch('/stream').then(response => { postMessage('started'); return response.text(); })");
+      return;
+    }
+    if (request.url === '/stream') {
+      // The nested worker can signal receipt of the headers while the body stays open.
+      response.write('pending');
+      return;
+    }
+    if (request.url === '/slow') {
+      setTimeout(() => response.end('ready'), 1_000);
+      return;
+    }
     const { port } = server.address() as AddressInfo;
     response.setHeader('content-type', request.url?.endsWith('.xhtml') === true ? 'application/xhtml+xml' : 'text/html');
     // The same server under another host name is another site, so its frames run out of process.
@@ -931,6 +948,17 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       await own.navigate(`${origin}/worker`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
       expect(await own.evaluateMainWorld<string>(own.mainFrame, 'globalThis.worker')).toBe('ready');
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('waits for a nested worker request only until its document goes away', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, 'new Promise(resolve => { new Worker("/outer.js").onmessage = () => resolve(); })');
+      await expect(own.waitForLoadState('networkidle', 1_000)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+      await own.navigate(`${origin}/plain`, { timeoutMs: 5_000, waitUntil: 'networkidle' });
     } finally {
       await own.close();
     }
