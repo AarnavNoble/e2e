@@ -637,8 +637,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   /** True when an element or one in its light tree hosts an open shadow root. */
   const holdsOpenShadow = memoized((el: Element): boolean => {
-    if (el.shadowRoot !== null) return true;
-    for (let child = el.firstElementChild; child !== null; child = child.nextElementSibling) {
+    if (openShadowOf(el) !== null) return true;
+    for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
       if (holdsOpenShadow(child)) return true;
     }
     return false;
@@ -648,7 +648,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const isUndisplayed = memoized((el: Element): boolean => {
     const style = styleOf(el);
     if (style === undefined || style.display === 'none') return true;
-    const parent = el.parentElement;
+    const parent = parentElOf(el);
     if (parent !== null && shadowRootOf(parent) !== null && slotOf(el) === null) return true;
     const above = flatParentOf(el);
     return above !== null && isUndisplayed(above);
@@ -725,7 +725,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const read = (node: Node): void => {
       if (node.nodeType === 3) {
         // Text takes its place and its style from its parent in the flat tree: its slot, or the element read.
-        const slot = node.parentNode === el && el.shadowRoot !== null ? (node as Text).assignedSlot : el;
+        const slot = node.parentNode === el && openShadowOf(el) !== null ? (node as Text).assignedSlot : el;
         if (slot === null || (slot !== el && isUnrendered(slot))) return;
         const style = styleOf(slot);
         if (style?.visibility !== 'visible' || skipsContents(slot, style)) return;
@@ -749,9 +749,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       shadow ||= inner.shadow;
       text += isInlineLevel(style) ? inner.text : `\n${inner.text}\n`;
     };
-    el.childNodes.forEach(read);
+    childNodesOf(el).forEach(read);
     const light = text.length;
-    el.shadowRoot?.childNodes.forEach(read);
+    const root = openShadowOf(el);
+    if (root !== null) childNodesOf(root).forEach(read);
     shadow ||= text.slice(light).trim() !== '';
     return shadow ? { text, shadow } : { text: textOf(el), shadow };
   });
