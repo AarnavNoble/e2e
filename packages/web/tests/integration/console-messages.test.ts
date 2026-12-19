@@ -182,6 +182,32 @@ describe('console messages and uncaught errors', () => {
     ]));
   });
 
+  it('reports a plain object or array by its properties and any other object as the browser describes it', async () => {
+    await start();
+    await screen.navigate('/');
+    const date = await screen.evaluate(() => {
+      const at = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
+      console.log('plain', { id: 7 }, [1, 'two']);
+      console.log('at', at);
+      console.log('pattern', /^\d+$/g);
+      console.log('cache', new Map([['user', 1]]), new Set(['a', 'b']));
+      console.log('request', new URL('https://api.example.test/v1/orders?id=7'));
+      console.log('clicked', document.body);
+      console.log('pending', Promise.resolve(1));
+      return String(at);
+    });
+
+    await expect.poll(() => texts(entries())).toEqual([
+      `at ${date}`,
+      'cache Map(1) Set(2)',
+      'clicked body',
+      'pattern /^\\d+$/g',
+      'pending Promise',
+      'plain {id: 7} [1, two]',
+      'request URL',
+    ]);
+  });
+
   it('reports an Error with no stack frames in Chromium at once', async () => {
     await start();
     await screen.navigate('/');
