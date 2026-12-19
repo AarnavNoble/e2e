@@ -846,6 +846,49 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
     budget,
     source.point,
     async () => {
+      // If the drop target is clipped by a scroll container or offscreen, resolving it will scroll
+      // the source away before any pointer move runs, preventing Chromium from starting an HTML5 drag.
+      // Check that the destination is still live before nudging so a missing target fails without firing dragstart.
+      let preview: Awaited<ReturnType<NodeOps['dragTargetPreview']>>;
+      try {
+        await verifyUnique(page, registry, otherHome, step.deadline, step.call.signal);
+        preview = await op(other, 'dragTargetPreview');
+      } catch (cause) {
+        if (budget.sent && cause instanceof EngineError && (cause.code === 'NOT_ACTIONABLE' || cause.code === 'NODE_STALE')) {
+          throw new EngineError('ACTION_MAY_HAVE_COMMITTED', `the drop target ${cause.message.replace(/^the element /, '')}, and the source was already pressed`, { retryable: false, cause });
+        }
+        throw cause;
+      }
+      const view = preview.view;
+      const destBox = preview.box;
+      const localCenter = destBox === null ? undefined : { x: destBox.x + destBox.width / 2, y: destBox.y + destBox.height / 2 };
+      const inMainFrame = other.frameId === page.mainFrame;
+      let offset: { readonly x: number; readonly y: number; readonly hit: boolean } | undefined;
+      if (localCenter !== undefined) offset = inMainFrame ? { x: 0, y: 0, hit: true } : await page.frameOffset(other.frameId, localCenter);
+      if (!inMainFrame && localCenter !== undefined && offset === undefined) {
+        throw new EngineError('ACTION_MAY_HAVE_COMMITTED', 'the frame the drop target is in went away, and the source was already pressed', { retryable: false });
+      }
+      const visibleWithoutScroll = view.ratio >= 1 && (inMainFrame || offset?.hit === true);
+      if (!visibleWithoutScroll) {
+        const viewport = await page.viewportSize();
+        const stepToward = (origin: number, delta: number, limit: number): number => {
+          const away = origin >= 10 ? -1 : 1;
+          const dir = delta === 0 ? away : Math.sign(delta);
+          const candidate = origin + dir * 10;
+          return candidate >= 0 && candidate < limit ? candidate : origin - dir * 10;
+        };
+        let start: ViewportPoint;
+        if (localCenter !== undefined && offset !== undefined) {
+          const dx = localCenter.x + offset.x - source.point.x;
+          const dy = localCenter.y + offset.y - source.point.y;
+          start = Math.abs(dx) >= Math.abs(dy)
+            ? whole({ x: stepToward(source.point.x, dx, viewport.width), y: source.point.y })
+            : whole({ x: source.point.x, y: stepToward(source.point.y, dy, viewport.height) });
+        } else {
+          start = whole({ x: stepToward(source.point.x, 1, viewport.width), y: source.point.y });
+        }
+        await budget.send(() => page.mouse.move(start.x, start.y, gesture(budget)));
+      }
       before = await target();
       return before.point;
     },
@@ -874,22 +917,43 @@ async function swipeNode(step: Step, action: ActionOf<'swipe'>): Promise<void> {
  */
 async function scrollTo(step: Step, action: ActionOf<'scrollTo'>, page: boolean): Promise<void> {
   const { edge } = action;
-  if (!page) await waitReady(step, 'checkEnabled', false);
+  if (!page) await waitReady(step, 'checkVisible');
   let jumps = 0;
   let firstExtent: number | undefined;
   let grew = false;
-  const frame = (): Promise<void> => step.page.evaluateMainWorld<void>(step.frameId, nextFrame).catch(() => undefined);
   const outOfBudget = (): EngineError => scrollTimeout(edge, jumps, grew);
-  for (;;) {
-    if (step.budget.deadline.remaining() < MIN_JUMP_MS) throw outOfBudget();
-    step.call.signal.throwIfAborted();
-    const { atEdge, moved, extent } = await op(step, 'scrollToEdge', edge, page);
-    // At the edge with nothing to move: nothing loaded there since the last jump's frame.
-    if (atEdge && !moved) return;
-    jumps += 1;
-    firstExtent ??= extent;
-    if (extent > firstExtent) grew = true;
-    await frame();
+  let group: string | undefined;
+  let containerId: string | undefined;
+  const release = (): void => {
+    if (group !== undefined) step.page.releaseGroup(step.frameId, group);
+    group = undefined;
+    containerId = undefined;
+  };
+  try {
+    for (;;) {
+      if (containerId === undefined) {
+        step.call.signal.throwIfAborted();
+        if (step.budget.deadline.remaining() < MIN_JUMP_MS) throw outOfBudget();
+        group = newObjectGroup();
+        const startId = await step.page.resolveRegistryId(step.frameId, step.registryId, group);
+        const found = await step.page.callNodeOpForObject(step.frameId, startId, 'findScrollContainer', group, [edge, page]);
+        if (found === null) return;
+        containerId = found;
+      }
+      if (step.budget.deadline.remaining() < MIN_JUMP_MS) throw outOfBudget();
+      step.call.signal.throwIfAborted();
+      const result = await op({ page: step.page, frameId: step.frameId, objectId: containerId }, 'scrollToEdge', edge);
+      if (result.state === 'settled') return;
+      if (result.state === 'detached') {
+        release();
+        continue;
+      }
+      jumps += 1;
+      firstExtent ??= result.from;
+      if (result.extent > firstExtent) grew = true;
+    }
+  } finally {
+    release();
   }
 }
 

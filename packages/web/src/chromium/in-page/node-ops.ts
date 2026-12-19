@@ -61,6 +61,8 @@ export interface NodeOps {
   readCheckedAsLeft(): boolean | null;
   takesDirectory(): boolean;
   setFiles(files: readonly { readonly name: string; readonly mimeType: string; readonly base64: string; readonly lastModified?: number; readonly relativePath?: string }[], inDocument?: boolean): void;
+  /** Checks that the node is still in the document, not inert, and rendered visible. */
+  checkVisible(): Readiness;
   /** In the document. */
   checkConnected(): Readiness;
   /** In the document, visible, and enabled when `enabled` asks. */
@@ -100,6 +102,11 @@ export interface NodeOps {
   takesText(): boolean;
   /** How much of the element's box is inside the window, past what its scrolling ancestors clip. */
   viewportIntersection(): { readonly intersects: boolean; readonly ratio: number };
+  /** Box and viewport intersection of a drop target, falling back to `contentsBox` for `display: contents`. */
+  dragTargetPreview(): {
+    readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+    readonly view: { readonly intersects: boolean; readonly ratio: number };
+  };
   /** The element's first box with an area, in its document's viewport; null when it lays out none. */
   box(): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
   /**
@@ -126,8 +133,10 @@ export interface NodeOps {
    * the document. Whether anything moved.
    */
   scrollBy(dx: number, dy: number): { readonly moved: boolean };
-  /** Scrolls the element's container to an edge, as far as it goes: whether it is there now, whether this jump moved it, and the container's scroll extent along the axis. */
-  scrollToEdge(edge: 'top' | 'bottom' | 'left' | 'right', fromCenter?: boolean): { readonly atEdge: boolean; readonly moved: boolean; readonly extent: number };
+  /** Finds the scroll container along `edge`'s axis for `scrollTo`. */
+  findScrollContainer(edge: 'top' | 'bottom' | 'left' | 'right', fromCenter?: boolean): Element | null;
+  /** Scrolls this scroll container to `edge` and waits one frame to confirm whether the edge settled or kept growing. */
+  scrollToEdge(edge: 'top' | 'bottom' | 'left' | 'right'): Promise<{ readonly state: 'settled' | 'moved' | 'detached'; readonly from: number; readonly extent: number }>;
   /**
    * Checks enabled/visible, scrolls into view (only if needed, or to `align`
    * after something covered it), waits for a stable box, re-checks enabled,
@@ -284,13 +293,117 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   /** Where an element with display: contents shows: the first box its content lays out; null for any other element. */
   const contentsBox = (element: Element): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null => {
     if (element.getClientRects().length > 0 || getComputedStyle(element).display !== 'contents') return null;
-    const range = element.ownerDocument.createRange();
-    range.selectNodeContents(element);
-    return firstArea(Array.from(range.getClientRects()));
+    if (shadowOf(element) === null) {
+      const range = element.ownerDocument.createRange();
+      range.selectNodeContents(element);
+      const direct = firstArea(Array.from(range.getClientRects()));
+      if (direct !== null) return direct;
+    }
+    const rendered = firstRenderedContent(element);
+    if (rendered === null) return null;
+    return rendered.kind === 'text' ? rendered.box : firstArea(Array.from(rendered.element.getClientRects()));
   };
-  /** The element a scroll moves into view for `target`: itself, or for one with display: contents (no box of its own), its nearest ancestor that lays one out. */
+  /** First rendered positive-area content of a `display: contents` node in document order, matching `contentsBox`. */
+  const firstRenderedContent = (
+    root: Element,
+  ): { readonly kind: 'element'; readonly element: Element } | { readonly kind: 'text'; readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } } | null => {
+    const doc = root.ownerDocument;
+    const visit = (
+      container: Element | ShadowRoot,
+      inheritedVisibility: string,
+    ): { readonly kind: 'element'; readonly element: Element } | { readonly kind: 'text'; readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } } | null => {
+      const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
+      const nodes: readonly Node[] = assigned.length > 0 ? assigned : Array.from(container.childNodes);
+      for (const child of nodes) {
+        if (child.nodeType === 3) {
+          if (inheritedVisibility !== 'visible') continue;
+          const range = doc.createRange();
+          range.selectNode(child);
+          const box = firstArea(Array.from(range.getClientRects()));
+          if (box !== null) return { kind: 'text', box };
+          continue;
+        }
+        if (!(child instanceof Element)) continue;
+        const style = getComputedStyle(child);
+        if (style.display === 'none') continue;
+        const hasArea = firstArea(Array.from(child.getClientRects())) !== null;
+        if (style.visibility === 'visible' && hasArea) return { kind: 'element', element: child };
+        const clipsContent = style.overflowX === 'hidden' || style.overflowY === 'hidden' || style.overflowX === 'clip' || style.overflowY === 'clip';
+        if (style.display === 'contents' || !clipsContent || hasArea) {
+          const nested = visit(child, style.visibility);
+          if (nested !== null) return nested;
+        }
+        const shadow = shadowOf(child);
+        if (shadow !== null) {
+          const inShadow = visit(shadow, style.visibility);
+          if (inShadow !== null) return inShadow;
+        }
+      }
+      return null;
+    };
+    const rootVisibility = getComputedStyle(root).visibility;
+    const shadow = shadowOf(root);
+    return shadow !== null ? visit(shadow, rootVisibility) : visit(root, rootVisibility);
+  };
+  /** Scrolls scrollable ancestors of `anchor` so a text-only `display: contents` box lands in view (or at `block` when `force` is true). */
+  const scrollBoxIntoView = (
+    anchor: Element,
+    initial: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    block: ScrollAlign,
+    force = false,
+  ): void => {
+    let current = initial;
+    const doc = anchor.ownerDocument;
+    const scrolling = doc.scrollingElement ?? doc.documentElement;
+    const alignDelta = (pos: number, size: number, low: number, high: number): number => {
+      if (block === 'start') return pos - low;
+      if (block === 'end') return pos + size - high;
+      return pos + size / 2 - (low + (high - low) / 2);
+    };
+    const isViewportFixed = (el: Element): boolean => !(el instanceof HTMLElement) || el.offsetParent === null;
+    const anchorStyle = getComputedStyle(anchor);
+    if (anchorStyle.display !== 'contents' && anchorStyle.position === 'fixed' && isViewportFixed(anchor)) return;
+    for (let at = flatParent(anchor); at !== null; at = flatParent(at)) {
+      const isRoot = at === scrolling;
+      const style = getComputedStyle(at);
+      const stopsAtFixed = style.display !== 'contents' && style.position === 'fixed' && isViewportFixed(at);
+      const canY = (isRoot || (style.overflowY !== 'visible' && style.overflowY !== 'clip')) && at.scrollHeight > at.clientHeight;
+      const canX = (isRoot || (style.overflowX !== 'visible' && style.overflowX !== 'clip')) && at.scrollWidth > at.clientWidth;
+      if (!canX && !canY) {
+        if (isRoot || stopsAtFixed) break;
+        continue;
+      }
+      const bounds = isRoot ? { left: 0, top: 0, right: viewWidth(), bottom: viewHeight() } : at.getBoundingClientRect();
+      const needY = canY && (force || current.y < bounds.top || current.y + current.height > bounds.bottom);
+      const needX = canX && (force || current.x < bounds.left || current.x + current.width > bounds.right);
+      if (needX || needY) {
+        const rawZoom = (at as Element & { readonly currentCSSZoom?: number }).currentCSSZoom;
+        const zoom = typeof rawZoom === 'number' && Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+        const scaleX = !isRoot && at instanceof HTMLElement && at.offsetWidth > 0 ? (bounds.right - bounds.left) / at.offsetWidth : zoom;
+        const scaleY = !isRoot && at instanceof HTMLElement && at.offsetHeight > 0 ? (bounds.bottom - bounds.top) / at.offsetHeight : zoom;
+        const divX = scaleX > 0 ? scaleX : 1;
+        const divY = scaleY > 0 ? scaleY : 1;
+        const beforeX = at.scrollLeft;
+        const beforeY = at.scrollTop;
+        at.scrollBy({
+          left: needX ? alignDelta(current.x, current.width, bounds.left, bounds.right) / divX : 0,
+          top: needY ? alignDelta(current.y, current.height, bounds.top, bounds.bottom) / divY : 0,
+          behavior: 'instant',
+        });
+        if (at.scrollLeft !== beforeX || at.scrollTop !== beforeY) {
+          scrolled = true;
+          const updated = contentsBox(anchor);
+          if (updated !== null) current = updated;
+        }
+      }
+      if (isRoot || stopsAtFixed) break;
+    }
+  };
+  /** The element a scroll moves into view for `target`: itself, or for one with display: contents (no box of its own), its first rendered element child, else its nearest boxed ancestor. */
   const laidOut = (target: Element): Element => {
     if (target.getClientRects().length > 0 || getComputedStyle(target).display !== 'contents') return target;
+    const first = firstRenderedContent(target);
+    if (first?.kind === 'element') return first.element;
     for (let at = flatParent(target); at !== null; at = flatParent(at)) if (at.getClientRects().length > 0) return at;
     return target;
   };
@@ -323,12 +436,21 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (typeof doc.elementFromPoint !== 'function') return null;
     let hit = doc.elementFromPoint(x, y);
     const visited = new Set<Element>();
+    const nodeProto: unknown = Object.getPrototypeOf(Element.prototype);
+    const rawGetRootNode = nodeProto !== null && typeof nodeProto === 'object'
+      ? (Object.getOwnPropertyDescriptor(nodeProto, 'getRootNode')?.value as ((this: Node) => Node) | undefined)
+      : undefined;
     while (hit !== null && !visited.has(hit)) {
       visited.add(hit);
       const shadow = shadowOf(hit);
-      if (shadow === null || typeof shadow.elementFromPoint !== 'function') break;
-      const inner = shadow.elementFromPoint(x, y);
+      if (shadow === null) break;
+      // Check `shadow.elementFromPoint` first (preserves direct text inside `display: contents` shadow elements);
+      // fall back to `elementsFromPoint()[0]` only when Blink retargets a slotted light-DOM text node back to `hit`.
+      let inner = typeof shadow.elementFromPoint === 'function' ? shadow.elementFromPoint(x, y) : null;
+      if ((inner === null || inner === hit) && typeof shadow.elementsFromPoint === 'function') inner = shadow.elementsFromPoint(x, y)[0] ?? null;
       if (inner === null || inner === hit) break;
+      const innerRoot = typeof rawGetRootNode === 'function' ? rawGetRootNode.call(inner) : inner.getRootNode();
+      if (innerRoot !== shadow) break;
       hit = inner;
     }
     return hit;
@@ -590,6 +712,15 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     return null;
   };
+  // A whole pixel inside the visible part, nearest its centre: Chromium hit-tests input at whole pixels, so the centre
+  // of a box one pixel wide (8.5 for [8, 9)) rounded up would land beside it.
+  const pixel = (low: number, high: number): number => {
+    const middle = low + (high - low) / 2;
+    const rounded = Math.round(middle);
+    if (rounded >= low && rounded < high) return rounded;
+    const floored = Math.floor(middle);
+    return floored >= low ? floored : rounded;
+  };
   /** Whether the element's own viewport-clipped center already activates `element` or its label. */
   const ownPointReachable = (element: HTMLInputElement, own: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): boolean => {
     if (typeof element.ownerDocument.elementFromPoint !== 'function') return false;
@@ -598,7 +729,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const right = Math.min(viewWidth(), own.x + own.width);
     const bottom = Math.min(viewHeight(), own.y + own.height);
     if (right <= left || bottom <= top) return false;
-    return hitTestFor(element, Math.round(left + (right - left) / 2), Math.round(top + (bottom - top) / 2)).ok;
+    return hitTestFor(element, pixel(left, right), pixel(top, bottom)).ok;
   };
   /** Finds a visible associated label for a clipped/hidden checkbox or radio, preferring one with a verified reachable activation point. */
   const labelFallback = (element: HTMLInputElement): { readonly label: HTMLLabelElement; readonly point: { readonly x: number; readonly y: number } | null } | null => {
@@ -617,8 +748,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (own !== null && ownPointReachable(element, own)) return null;
     return labelFallback(element)?.label ?? null;
   };
-  /** How much of `target`'s box is inside the window, past what its scrolling ancestors clip. */
-  const intersection = (target: Element, box = target.getBoundingClientRect()): { readonly intersects: boolean; readonly ratio: number } => {
+  /** How much of `box` anchored at `target` is inside the window, past what its scrolling ancestors clip. */
+  const intersection = (
+    target: Element,
+    box: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly width: number; readonly height: number } = target.getBoundingClientRect(),
+  ): { readonly intersects: boolean; readonly ratio: number } => {
     if (box.width <= 0 || box.height <= 0) return { intersects: false, ratio: 0 };
     let left = Math.max(0, box.left);
     let top = Math.max(0, box.top);
@@ -655,19 +789,26 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const ratio = Math.min(1, inside / (box.width * box.height));
     return { intersects: inside > 0, ratio };
   };
-  /** A display:contents element is visible through the text or children it paints. */
+  /** A display:contents element is visible through the text or children it paints, including shadow and slotted content. */
   const visible = (element: Element): boolean => {
     const style = getComputedStyle(element);
     if (style.display === 'contents') {
-      for (const child of element.childNodes) {
-        if (child instanceof Element && visible(child)) return true;
-        if (child.nodeType !== 3 || style.visibility !== 'visible') continue;
-        const range = element.ownerDocument.createRange();
-        range.selectNode(child);
-        const box = range.getBoundingClientRect();
-        if (box.width > 0 && box.height > 0) return true;
-      }
-      return false;
+      const doc = element.ownerDocument;
+      const hasVisibleIn = (container: Element | ShadowRoot, inheritedVisibility: string): boolean => {
+        const assigned = container instanceof HTMLSlotElement ? container.assignedNodes() : [];
+        const nodes: readonly Node[] = assigned.length > 0 ? assigned : Array.from(container.childNodes);
+        for (const child of nodes) {
+          if (child instanceof Element && visible(child)) return true;
+          if (child.nodeType !== 3 || inheritedVisibility !== 'visible') continue;
+          const range = doc.createRange();
+          range.selectNode(child);
+          const box = range.getBoundingClientRect();
+          if (box.width > 0 && box.height > 0) return true;
+        }
+        return false;
+      };
+      const shadow = shadowOf(element);
+      return shadow !== null ? hasVisibleIn(shadow, style.visibility) : hasVisibleIn(element, style.visibility);
     }
     if (!element.checkVisibility({ visibilityProperty: true })) return false;
     const box = element.getBoundingClientRect();
@@ -730,15 +871,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const right = Math.min(viewWidth(), box.x + box.width);
     const bottom = Math.min(viewHeight(), box.y + box.height);
     if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport' };
-    // A whole pixel inside the visible part, nearest its centre: Chromium hit-tests input at whole pixels, so the centre
-    // of a box one pixel wide (8.5 for [8, 9)) rounded up would land beside it.
-    const pixel = (low: number, high: number): number => {
-      const middle = low + (high - low) / 2;
-      const rounded = Math.round(middle);
-      if (rounded >= low && rounded < high) return rounded;
-      const floored = Math.floor(middle);
-      return floored >= low ? floored : rounded;
-    };
     const centre = { x: pixel(left, right), y: pixel(top, bottom) };
     const hit = ops.hitTest(centre.x, centre.y);
     if (!hit.ok) return { ok: false, reason: hit.reason, covered: true };
@@ -777,6 +909,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return owner instanceof HTMLInputElement && (owner.type === 'checkbox' || owner.type === 'radio') ? owner.checked : null;
     },
 
+    checkVisible() {
+      const element = live();
+      if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
+      if (!visible(element)) return { ok: false, reason: 'it is not visible' };
+      return { ok: true };
+    },
     checkConnected() {
       live();
       return { ok: true };
@@ -793,7 +931,15 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     scrollIntoView(block = 'center') {
       const element = live();
-      const target = laidOut(drawingLabel(element) ?? element);
+      const subject = drawingLabel(element) ?? element;
+      if (subject.getClientRects().length === 0 && getComputedStyle(subject).display === 'contents') {
+        const first = firstRenderedContent(subject);
+        if (first?.kind === 'text') {
+          scrollBoxIntoView(subject, first.box, block, true);
+          return;
+        }
+      }
+      const target = laidOut(subject);
       scroll(target, block);
     },
     focus(resetSelection = false) {
@@ -980,6 +1126,26 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     box() {
       return firstArea(Array.from(live().getClientRects()));
     },
+    dragTargetPreview() {
+      const element = live();
+      const own = ops.box();
+      if (own !== null) return { box: own, view: intersection(element) };
+      const content = contentsBox(element);
+      if (content === null) return { box: null, view: { intersects: false, ratio: 0 } };
+      const rendered = firstRenderedContent(element);
+      const anchor = rendered !== null && rendered.kind === 'element' ? rendered.element : element;
+      return {
+        box: content,
+        view: intersection(anchor, {
+          left: content.x,
+          top: content.y,
+          right: content.x + content.width,
+          bottom: content.y + content.height,
+          width: content.width,
+          height: content.height,
+        }),
+      };
+    },
     async stableBox() {
       const element = live();
       // Picked again in each frame: a checkbox can lay out a box of its own as it scrolls in, and its label can hide or leave.
@@ -1071,7 +1237,15 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     scrollIntoViewIfNeeded(label = false) {
       const element = live();
-      const target = laidOut((label ? drawingLabel(element) : null) ?? element);
+      const subject = (label ? drawingLabel(element) : null) ?? element;
+      if (subject.getClientRects().length === 0 && getComputedStyle(subject).display === 'contents') {
+        const first = firstRenderedContent(subject);
+        if (first?.kind === 'text') {
+          scrollBoxIntoView(subject, first.box, 'center');
+          return true;
+        }
+      }
+      const target = laidOut(subject);
       if (target.getClientRects().length === 0) return false;
       const rect = target.getBoundingClientRect();
       const inside = rect.top >= 0 && rect.left >= 0 && rect.bottom <= viewHeight() && rect.right <= viewWidth();
@@ -1105,21 +1279,50 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       target.scrollBy({ left: dx, top: dy, behavior: 'instant' });
       return { moved: target.scrollLeft !== before[0] || target.scrollTop !== before[1] };
     },
-    scrollToEdge(edge, fromCenter = node instanceof Document) {
+    findScrollContainer(edge, fromCenter = node instanceof Document) {
       const horizontal = edge === 'left' || edge === 'right';
-      const container = scrollContainer(live(), !horizontal, fromCenter);
-      if (container === null) return { atEdge: true, moved: false, extent: 0 };
-      const max = horizontal ? container.scrollWidth - container.clientWidth : container.scrollHeight - container.clientHeight;
+      return scrollContainer(live(), !horizontal, fromCenter);
+    },
+    scrollToEdge(edge) {
+      if (owner === null || !owner.isConnected) return Promise.resolve({ state: 'detached', from: 0, extent: 0 });
+      const container = owner;
+      const horizontal = edge === 'left' || edge === 'right';
+      const containerDoc = container.ownerDocument;
+      const view = containerDoc.defaultView ?? window;
+      const extentOf = (): number => (horizontal ? container.scrollWidth : container.scrollHeight);
+      const clientSizeOf = (): number => (horizontal ? container.clientWidth : container.clientHeight);
+      const offsetOf = (): number => (horizontal ? container.scrollLeft : container.scrollTop);
+      const start = offsetOf();
       // Content that overflows leftward or upward (right-to-left text, a reversed flex column) scrolls over [-max, 0], not
-      // [0, max]. The scroll asks for a point past either range, the browser stops it at the edge, and where it stopped
-      // says which range it is. Instant, so a smooth-scrolling container is at the edge when it is read.
+      // [0, max]. Asking for a point past either range lets the browser clamp it, including mandatory scroll-snap offsets.
+      const far = extentOf();
       const toward = edge === 'top' || edge === 'left' ? -1 : 1;
-      const past = toward * 2 * (max + 1);
-      const before = horizontal ? container.scrollLeft : container.scrollTop;
+      const past = toward * 2 * (far + 1);
       container.scrollTo(horizontal ? { left: past, behavior: 'instant' } : { top: past, behavior: 'instant' });
-      const now = horizontal ? container.scrollLeft : container.scrollTop;
-      const goal = toward * now > 1 ? toward * max : 0;
-      return { atEdge: Math.abs(now - goal) <= 1, moved: Math.abs(now - before) > 1, extent: horizontal ? container.scrollWidth : container.scrollHeight };
+      const extent = extentOf();
+      const clientSize = clientSizeOf();
+      const landed = offsetOf();
+      const read = (): { readonly state: 'settled' | 'moved' | 'detached'; readonly from: number; readonly extent: number } => {
+        if (!container.isConnected) return { state: 'detached', from: far, extent: 0 };
+        const afterExtent = extentOf();
+        const afterClientSize = clientSizeOf();
+        const afterOffset = offsetOf();
+        const settled = Math.abs(landed - start) <= 1 && afterExtent === extent && afterClientSize === clientSize && Math.abs(afterOffset - landed) <= 1;
+        return { state: settled ? 'settled' : 'moved', from: far, extent: afterExtent };
+      };
+      if (containerDoc.visibilityState === 'hidden') return Promise.resolve(read());
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = (): void => {
+          if (done) return;
+          done = true;
+          resolve(read());
+        };
+        const clock: { builtins: Pick<Window, 'setTimeout' | 'requestAnimationFrame'> } | undefined = Reflect.get(view, '__pwClock');
+        const timers = clock?.builtins ?? view;
+        timers.requestAnimationFrame(() => timers.setTimeout(finish, 0));
+        timers.setTimeout(finish, 100);
+      });
     },
     takesText() {
       const active = live();
