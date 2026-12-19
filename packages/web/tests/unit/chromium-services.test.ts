@@ -1277,6 +1277,25 @@ describe('direct Chromium services', () => {
     expect(both.origins).toMatchObject([{ origin, localStorage: [{ name: 'token', value: 'first-party' }] }]);
   });
 
+  it('reads an origin in the background when its tab moves to another origin during the read', async () => {
+    await navigate(session);
+    await evaluate("localStorage.setItem('token', 'saved')");
+    // The tab leaves after the export picked it for its origin, before the read reaches its document, as a redirect or a silent-renew frame does.
+    let left = false;
+    const leaving = Object.assign(Object.create(Object.getPrototypeOf(session)), session, {
+      send: async (method: string, params?: unknown) => {
+        if (method === 'Page.createIsolatedWorld' && !left) {
+          left = true;
+          await navigate(session, other.origin.replace('127.0.0.1', 'localhost'));
+        }
+        return (session.send as (m: string, p?: unknown) => Promise<unknown>)(method, params);
+      },
+    }) as typeof session;
+    const { origins } = await exportStorageState(connection, contextId, [leaving]);
+    expect(left).toBe(true);
+    expect(origins).toMatchObject([{ origin: app.origin, localStorage: [{ name: 'token', value: 'saved' }] }]);
+  });
+
   it('exports local storage and IndexedDB after closing the last tab and before reopening a restored origin', async () => {
     const { worker } = await startWorker({}, { app: appAt(app.origin) });
     try {
