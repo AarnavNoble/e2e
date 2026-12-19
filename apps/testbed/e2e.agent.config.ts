@@ -3,13 +3,9 @@ import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
 /**
- * Live trace view: `E2E_DEVTOOLS=1` registers the AI SDK devtools recorder,
- * which streams every model call into `.devtools/generations.json` and pings
- * a running `npx unbox-ai devtools` (or `npx @ai-sdk/devtools`) viewer. The
- * config loads in every worker, so each worker's calls are captured; that
- * recorder keeps one database per process and rewrites it whole, so keep
- * `workers: 1` while it is on. For a file to inspect after the run, prefer
- * `e2e run --ai-trace`, which needs no setup.
+ * Use one worker with E2E_DEVTOOLS=1 because each process rewrites the
+ * live viewer's database. For a single OTLP file across workers, run
+ * `e2e run --ai-trace`. The testbed already installs @e2e-dev/otel and ai.
  */
 if (process.env.E2E_DEVTOOLS !== undefined && process.env.E2E_DEVTOOLS !== '') {
   const { registerTelemetry } = await import('ai');

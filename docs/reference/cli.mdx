@@ -1075,30 +1075,64 @@ too.
   the attempt failed on it, as at launch. A member that a failed hook, a
   failed predecessor, or the run's interrupt kept from starting did not.
 
-With `--ai-trace`, the run also writes `<output>/ai-trace.json`, an AI SDK
-devtools database. It holds one run per agent step and one entry per model
-round trip: the exact prompt, tool definitions, response, usage, and provider
-metadata. Observations in it are already redacted, and inline image and file
-bytes become byte counts. Read it with
-[unbox-ai](https://github.com/e2e-inc/unbox-ai) to see prompts, tool calls,
-and token usage:
+With `--ai-trace`, the run writes [OpenTelemetry](https://opentelemetry.io)
+traces to `<output>/ai-trace.json` as one line of OTLP JSON. Model calls use the
+[GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai).
+
+Install `@e2e-dev/otel` and `ai@^7.1.4` to use `--ai-trace`. The runner
+loads the recorder only when you enable AI tracing. If the package is missing,
+the command exits with code 2 before the tests start. In-process runs exclude
+unrelated calls made by the host.
 
 <CodeGroup>
 ```bash npm
-npx unbox-ai runs .e2e/ai-trace.json
-npx unbox-ai summary .e2e/ai-trace.json --run 0
+npm install -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash pnpm
-pnpm dlx unbox-ai runs .e2e/ai-trace.json
-pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
+pnpm add -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash bun
-bunx unbox-ai runs .e2e/ai-trace.json
-bunx unbox-ai summary .e2e/ai-trace.json --run 0
+bun add -d @e2e-dev/otel ai@^7.1.4
 ```
 </CodeGroup>
+
+Each test attempt that calls the model gets one trace.
+
+| Span | Holds |
+| --- | --- |
+| `<test title>` | The attempt. Named agents add ` · as <agent>`. Retries add ` · attempt <n>`, starting at 2. |
+| `agent.act "<label>"` and other agent steps | One step. |
+| `invoke_agent <functionId>` or `invoke_agent <model>` | One generation, with its first prompt, final output, and total token usage. The name uses `telemetry.functionId` when set and the model ID otherwise. |
+| `step <n>` | One round of a generation: a model call and the tools it asked for. |
+| `chat <model>` | One model call with system instructions, input and output messages, tool definitions, token usage, finish reason, and provider metadata. Citations appear in `ai.response.sources`. |
+| `execute_tool <tool>` | One tool the agent ran, with its arguments and result. |
+
+To list spans in order and read one model response, set `SPAN_ID` to the ID of a `chat` span from the first command.
+
+```bash
+jq -r '[.resourceSpans[].scopeSpans[].spans[]] | sort_by(.startTimeUnixNano | tonumber)[] | [.spanId, .name, (.status.code // 0)] | @tsv' .e2e/ai-trace.json
+jq -r --arg id "$SPAN_ID" '.resourceSpans[].scopeSpans[].spans[] | select(.spanId == $id) | .attributes[] | select(.key == "gen_ai.output.messages") | .value.stringValue' .e2e/ai-trace.json
+```
+
+Every span of a test carries `e2e.test.title`, `e2e.test.id`, `e2e.test.attempt`
+(zero-based), and `e2e.target`. Spans of a step add `e2e.step.api` and
+`e2e.step.label`. Inline image and file bytes become byte counts.
+
+e2e redacts secrets in attribute names, JSON keys, and text. If two names
+become identical, e2e adds ` (2)` to the second so both values survive.
+It skips numeric attributes the OTLP exporter can't encode safely and
+replaces unreadable structured values with `[content omitted]`.
+If the trace can't be written, the run reports
+`REPORT_WRITE_FAILED` and still writes the test report.
+
+To load the trace into a viewer, post the file to its OTLP/HTTP JSON receiver.
+
+```bash
+curl -X POST -H 'Content-Type: application/json' \
+  --data-binary @.e2e/ai-trace.json http://localhost:4318/v1/traces
+```
 
 - A replayed step makes no model call and leaves no AI trace. Add
   `--no-cache` to trace the whole flow or rule out a stale

@@ -41,6 +41,7 @@ const SCOPES: readonly Scope[] = [
     dir: 'e2e',
     optionalPeerHomes: {
       ai: [],
+      '@e2e-dev/otel': ['run/ai-trace.ts'],
       '@ai-sdk/anthropic': ['oauth/opencode-console.ts'],
       '@ai-sdk/google': ['oauth/opencode-console.ts'],
       '@ai-sdk/openai': ['oauth/chatgpt.ts', 'oauth/copilot.ts', 'oauth/opencode-console.ts'],
@@ -52,6 +53,7 @@ const SCOPES: readonly Scope[] = [
   { dir: 'web', optionalPeerHomes: { e2e: ['runner-test.ts'] } },
   { dir: 'mobile', optionalPeerHomes: { ai: [], e2e: ['runner-test.ts'] } },
   { dir: 'github', optionalPeerHomes: {} },
+  { dir: 'otel', optionalPeerHomes: {} },
   { dir: 'core', optionalPeerHomes: { ai: ['agent/ai-sdk.ts'] } },
 ];
 

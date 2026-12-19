@@ -1,9 +1,7 @@
 /**
- * The CLI starts without the optional `ai` peer dependency. `e2e init` is the
- * first command a project runs, before its dependencies exist, and `npx e2e`
- * installs the package with no peers at all. The built CLI is spawned under a
- * resolve hook that fails `ai` the way a missing package does; a static import
- * anywhere on the CLI's module graph fails this before argv is parsed.
+ * The CLI starts without its optional peers. `e2e init` runs before a
+ * project has dependencies. A resolve hook hides each peer from the built
+ * CLI so an eager import fails the test before argv is parsed.
  */
 
 import { execFile } from 'node:child_process';
@@ -11,27 +9,29 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { createProject, workerFakeConfigSource } from '../helpers/run-project.ts';
 
 const execFileAsync = promisify(execFile);
 const CLI = fileURLToPath(new URL('../../dist/cli/bin.js', import.meta.url));
 const VERSION = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
-/** Registers a synchronous resolve hook (Node 22.15+) that fails `ai` the way a missing package does. */
-const HOOK = [
-  "import { registerHooks } from 'node:module';",
-  'registerHooks({',
-  '  resolve(specifier, context, next) {',
-  "    if (specifier === 'ai' || specifier.startsWith('ai/')) {",
-  "      const error = new Error(`Cannot find package 'ai' imported from ${context.parentURL}`);",
-  "      error.code = 'ERR_MODULE_NOT_FOUND';",
-  '      throw error;',
-  '    }',
-  '    return next(specifier, context);',
-  '  },',
-  '});',
-].join('\n');
-/** `--import` this and `ai` is unresolvable for the rest of the process. */
-const WITHOUT_AI = ['--import', `data:text/javascript,${encodeURIComponent(HOOK)}`];
+/** Hide an optional peer and its subpaths from the built CLI. */
+function withoutPeer(peer: string): string[] {
+  const hook = `import { registerHooks } from 'node:module';
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '${peer}' || specifier.startsWith('${peer}/')) {
+      const error = new Error("Cannot find package '${peer}' imported from " + context.parentURL);
+      error.code = 'ERR_MODULE_NOT_FOUND';
+      throw error;
+    }
+    return next(specifier, context);
+  },
+});`;
+  return ['--import', `data:text/javascript,${encodeURIComponent(hook)}`];
+}
+
+const WITHOUT_AI = withoutPeer('ai');
 
 describe('CLI version flags', () => {
   const hook = [
@@ -77,6 +77,34 @@ describe('the CLI without the ai package', () => {
     const help = await execFileAsync(process.execPath, [...WITHOUT_AI, CLI, '--help']);
     expect(help.stdout).toContain('init');
   });
+});
+
+it('loads the recorder without resolving a second copy of core', async () => {
+  await execFileAsync(process.execPath, [
+    ...withoutPeer('@e2e-dev/core'), '--input-type=module', '-e', "await import('@e2e-dev/otel')",
+  ]);
+});
+
+it('distinguishes a missing recorder from a missing dependency when tracing is requested', async () => {
+  const project = createProject({
+    'e2e.config.ts': workerFakeConfigSource(1),
+    'tests/ok.e2e.ts': "import { test } from 'e2e'; test('ok', async () => {});",
+  });
+  try {
+    const args = [...withoutPeer('@e2e-dev/otel'), CLI, 'run'];
+    const options = { cwd: project.dir, env: { ...process.env, CI: '', NO_COLOR: '1' } };
+    await execFileAsync(process.execPath, args, options);
+    await expect(execFileAsync(process.execPath, [...args, '--ai-trace'], options)).rejects.toMatchObject({
+      code: 2,
+      stdout: expect.stringContaining('npm install -D @e2e-dev/otel ai@^7.1.4'),
+    });
+    await expect(execFileAsync(process.execPath, [...WITHOUT_AI, CLI, 'run', '--ai-trace'], options)).rejects.toMatchObject({
+      code: 2,
+      stdout: expect.stringContaining('Install ai@^7.1.4, which @e2e-dev/otel needs.'),
+    });
+  } finally {
+    project.cleanup();
+  }
 });
 
 const DEFERRED_STARTUP_MODULES = [
