@@ -436,6 +436,17 @@ describe('CDP session recovery', () => {
     expect((await handle.screens.list(operation())).activeId).toBe(before.primaryId);
   }, 60_000);
 
+  it('keeps the first tab where it was when app.open is the first call after a drop', async () => {
+    const remote = await host();
+    const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
+    await (await testPage(handle)).evaluate(() => { (document.querySelector('input[name=user]') as HTMLInputElement).value = 'unsaved'; });
+    connectionOf(handle).close();
+    await handle.openApp(undefined, operation());
+    const recovered = await testPage(handle);
+    expect(recovered.url()).toBe(`${app.url}/login`);
+    expect(await recovered.evaluate(() => document.querySelector<HTMLInputElement>('input[name=user]')!.value)).toBe('unsaved');
+  }, 60_000);
+
   it('bounds a hung reconnect resolver and propagates cancellation to it', async () => {
     const remote = await host();
     let signal: AbortSignal | undefined;

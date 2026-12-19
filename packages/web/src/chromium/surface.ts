@@ -1625,13 +1625,14 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   openApp(options: AppOpenOptions | undefined, call: EngineCall): Promise<void> {
     return this.mutate(call, 'app.open', async (current) => {
       rejectUnknownOptions('app.open', options, ['restart']);
-      const first = this.tabs.open.find((tab) => this.tabs.isFirst(tab) && this.isOpen(tab));
+      const deadline = new Deadline(current.timeoutMs);
+      // A dropped persistent connection leaves every tab's page closed until it recovers, so recover before choosing the first tab.
+      const first = await this.guard(current, 'app.open', async () => this.tabs.open.find((tab) => this.tabs.isFirst(tab) && this.isOpen(tab)));
       if (!options?.restart && first !== undefined && !first.needsNavigation) {
         if (first !== this.shownTab()) await this.guard(current, 'tab', (focus) => this.showTab(first, focus.signal));
         return;
       }
       const url = this.worker.app.base?.href ?? urlResolver(this.worker.app)('');
-      const deadline = new Deadline(current.timeoutMs);
       if (options?.restart) await this.guard(current, 'close', () => this.closeAllTabs(), translateCdpError, 'mutation');
       else if (first?.needsNavigation) await this.guard(current, 'tab', () => this.closeTab(first));
       await this.navigateTab({ url }, { ...current, screenId: FIRST_SCREEN, timeoutMs: deadline.remaining() });
