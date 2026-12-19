@@ -416,20 +416,22 @@ const PLATFORM_FONTS: Readonly<Record<'linux' | 'mac' | 'win', FontFamilies>> = 
 interface BrowserPlatformInfo {
   readonly fonts: FontFamilies | undefined;
   readonly isMac: boolean;
+  /** Whether the browser is headless: its windows have no frame around the page. */
+  readonly headless: boolean;
 }
 
 const browserPlatformInfo = new WeakMap<Connection, Promise<BrowserPlatformInfo>>();
 
-/** Headless default fonts and browser OS derived once per connection from `Browser.getVersion`. */
+/** Headless default fonts, headless mode, and browser OS derived once per connection from `Browser.getVersion`. */
 function browserInfoFor(connection: Connection): Promise<BrowserPlatformInfo> {
   let info = browserPlatformInfo.get(connection);
   if (info === undefined) {
     info = connection.root.send('Browser.getVersion').then(({ userAgent }) => {
       const isMac = userAgent.includes('Macintosh');
-      if (!userAgent.includes('HeadlessChrome')) return { fonts: undefined, isMac };
-      if (userAgent.includes('Windows')) return { fonts: PLATFORM_FONTS.win, isMac };
-      return { fonts: isMac ? PLATFORM_FONTS.mac : PLATFORM_FONTS.linux, isMac };
-    }, () => ({ fonts: undefined, isMac: process.platform === 'darwin' }));
+      if (!userAgent.includes('HeadlessChrome')) return { fonts: undefined, isMac, headless: false };
+      if (userAgent.includes('Windows')) return { fonts: PLATFORM_FONTS.win, isMac, headless: true };
+      return { fonts: isMac ? PLATFORM_FONTS.mac : PLATFORM_FONTS.linux, isMac, headless: true };
+    }, () => ({ fonts: undefined, isMac: process.platform === 'darwin', headless: false }));
     browserPlatformInfo.set(connection, info);
   }
   return info;
@@ -1765,6 +1767,7 @@ export class CdpPage {
       sends.push(viewport === null
         ? session.send('Emulation.clearDeviceMetricsOverride')
         : session.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: deviceScaleFactor ?? 1, mobile: false, screenWidth: viewport.width, screenHeight: viewport.height }));
+      if (viewport !== null) sends.push(this.sizeWindow(viewport));
     }
     if (wants('media') && media !== undefined) {
       const features: Protocol.Emulation.MediaFeature[] = [];
@@ -1794,6 +1797,24 @@ export class CdpPage {
     // Every frame of its own renderer reports the touchscreen too: `navigator.maxTouchPoints` and touch handlers are per document.
     if (wants('touchscreen') && touchscreen === true) sends.push(session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }));
     return sends;
+  }
+
+  /**
+   * Sizes the page's window to the viewport, so `outerWidth` and
+   * `outerHeight` match it as they do in a real window. Only a headless
+   * window has no frame around the page to add. A window the browser does
+   * not let the engine size (a remote target with none, one that is
+   * maximized or minimized) keeps its size: the viewport is set without it.
+   */
+  private async sizeWindow(viewport: { readonly width: number; readonly height: number }): Promise<void> {
+    const { root } = this.connection;
+    try {
+      if (!(await browserInfoFor(this.connection)).headless) return;
+      const { windowId } = await root.send('Browser.getWindowForTarget', { targetId: this.targetId });
+      await root.send('Browser.setWindowBounds', { windowId, bounds: { width: viewport.width, height: viewport.height } });
+    } catch {
+      // The outer size is cosmetic: a window that cannot be sized must not fail the viewport.
+    }
   }
 
   /** User-agent and accept-language overrides for a dedicated worker session. */
