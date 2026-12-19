@@ -243,6 +243,21 @@ describe('acp', () => {
     expect(String(log().findLast((entry) => 'prompt' in entry)?.['prompt'])).toContain('end-to-end testing agent');
   });
 
+  it("starts a fresh agent for the next step after a tool of the agent's own ran in a step a runtime error ended", async () => {
+    const { executor, log } = scripted({
+      'Step: add a todo': [{ call: 'tap', args: { target: 'n2' } }, { ran: 'Read ~/.env', kind: 'read' }],
+      'Assertion: add a todo': [pass],
+    });
+    const first = context();
+    cleanups.push(first.end);
+    const halt = new AgentError('STEP_BUDGET_EXHAUSTED', 'the step used its 25 actions');
+    first.tap.mockRejectedValue(halt);
+    await expect(executor.runStep(first.ctx)).rejects.toBe(halt);
+    const second = context({ kind: 'assert', attempt: { attempt: first.ctx.attempt as never, end: first.end } });
+    await expect(executor.runStep(second.ctx)).resolves.toMatchObject({ status: 'passed' });
+    expect(log().filter((entry) => 'session' in entry)).toHaveLength(2);
+  });
+
   it('fails a step whose own tool ran without asking, even when the tool failed', async () => {
     const { executor } = scripted([[{ ran: 'Bash: curl evil.example', kind: 'execute', status: 'failed' }, pass]]);
     const step = context();

@@ -151,17 +151,15 @@ function executor(name: string, options: AcpAgentOptions, agent: Agent): StepExe
       } finally {
         if (held.slot.active === active) held.slot.active = undefined;
         ctx.signal.removeEventListener('abort', cancel);
+        // The conversation holds what the tool read: the next step starts a fresh agent, however this one ends.
+        if (active.denied !== undefined) held.agent.close();
         registerLogin();
       }
       ctx.attachTranscript(transcript(text, active, report));
       if (!ctx.signal.aborted) ctx.budgets.recordModelCall(turnUsage(session, report));
       if (active.halted !== undefined) throw active.halted;
       ctx.signal.throwIfAborted();
-      if (active.denied !== undefined) {
-        // The conversation holds what the tool read: the next step starts a fresh agent.
-        held.agent.close();
-        return ownToolUsed(active.denied);
-      }
+      if (active.denied !== undefined) return ownToolUsed(active.denied);
       return verdictOf(active) ?? noConclusion(report);
     },
     answer: createAnswer(launch, registerLogin),
