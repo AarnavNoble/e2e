@@ -589,6 +589,8 @@ export class CdpPage {
   private readonly openDialogs: { readonly session: Session; open: boolean; decided: boolean }[] = [];
   private closed = false;
   private crashedFlag = false;
+  /** How many times the renderer crashed, so a call fails only on a crash that happened while it ran. */
+  private crashes = 0;
   /** True between a main-frame navigation starting and its commit or stop, when Chromium stalls `Runtime.evaluate`. */
   private mainFrameNavigating = false;
   /** Every loader id seen on the main frame, so `navigate()` never settles on an older navigation's document. */
@@ -1345,7 +1347,12 @@ export class CdpPage {
 
   // --- navigation ---
 
-  /** Waits for the main frame's current document to reach `waitUntil`, once a document other than `before` (and at least `expectedLoaderId`, when given) committed. */
+  /**
+   * Waits for the main frame's current document to reach `waitUntil`, once a
+   * document other than `before` (and at least `expectedLoaderId`, when given)
+   * committed. With `crashesBefore`, only a crash after that count fails the
+   * wait: a navigation that recovers a crashed tab commits a new document.
+   */
   private async settle(
     before: string | undefined,
     waitUntil: WaitUntil,
@@ -1354,12 +1361,15 @@ export class CdpPage {
     what: string,
     expectedLoaderId?: string,
     beforeCommit?: number,
+    crashesBefore?: number,
   ): Promise<void> {
     const event = waitUntil === 'domcontentloaded' ? 'DOMContentLoaded' : 'load';
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       await this.waitFor(() => {
-        if (this.crashedFlag) throw new EngineError('ENGINE_FAILURE', `${what}: the page crashed`, { retryable: false });
+        if (this.crashedFlag && (crashesBefore === undefined || this.crashes !== crashesBefore)) {
+          throw new EngineError('ENGINE_FAILURE', `${what}: the page crashed`, { retryable: false });
+        }
         const frame = this.frameStates.get(this.mainFrameId);
         if (frame === undefined) return undefined;
         if (expectedLoaderId !== undefined && !this.seenMainLoaders.has(expectedLoaderId) && frame.loaderId !== expectedLoaderId) return undefined;
@@ -1511,6 +1521,7 @@ export class CdpPage {
     const before = frame.loaderId;
     const beforeCommit = this.documents;
     const beforeWithin = this.withinDocument;
+    const crashesBefore = this.crashes;
     options.signal?.throwIfAborted();
     const sent = frame.session.send('Page.navigate', { url, frameId: this.mainFrameId, ...(options.referrer === undefined ? {} : { referrer: options.referrer }) });
     const answer = await this.raceWait(sent, Math.max(1, deadline - Date.now()), options.signal, 'navigation');
@@ -1530,7 +1541,7 @@ export class CdpPage {
       }
       return;
     }
-    await this.settle(before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), options.signal, 'navigation', answer.loaderId, beforeCommit);
+    await this.settle(before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), options.signal, 'navigation', answer.loaderId, beforeCommit, crashesBefore);
     if (options.settleScripts && this.scriptLoader === answer.loaderId) {
       const allowance = Math.min(200, (deadline - Date.now()) / 2);
       if (allowance > 0) {
@@ -1598,6 +1609,7 @@ export class CdpPage {
   /** Reloads the main frame's document and waits for the new one to reach `waitUntil`. */
   async reload(options: Omit<NavigateOptions, 'checkRouteAbort' | 'appUnreachable' | 'referrer'>): Promise<void> {
     const deadline = Date.now() + options.timeoutMs;
+    const crashesBefore = this.crashes;
     options.signal?.throwIfAborted();
     const pendingError = this.pendingErrorNavigation;
     this.pendingErrorNavigation = undefined;
@@ -1637,7 +1649,7 @@ export class CdpPage {
           signal,
           'reload',
         );
-        await this.settle(before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'reload', undefined, beforeCommit);
+        await this.settle(before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'reload', undefined, beforeCommit, crashesBefore);
       },
       options.signal,
     );
@@ -1668,6 +1680,7 @@ export class CdpPage {
   private async traverse(delta: -1 | 1, options: Omit<NavigateOptions, 'checkRouteAbort' | 'appUnreachable' | 'referrer'>): Promise<void> {
     const direction = delta < 0 ? 'back' : 'forward';
     const deadline = Date.now() + options.timeoutMs;
+    const crashesBefore = this.crashes;
     let targetUrl = this.live(this.mainFrameId).url;
     let before = this.live(this.mainFrameId).loaderId;
     let documents = this.documents;
@@ -1715,7 +1728,7 @@ export class CdpPage {
           }
           return;
         }
-        await this.settle(snapshot.before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'navigation', undefined, snapshot.documents);
+        await this.settle(snapshot.before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'navigation', undefined, snapshot.documents, crashesBefore);
       },
       options.signal,
       false,
@@ -2031,6 +2044,7 @@ export class CdpPage {
   private markCrashed(): void {
     if (this.crashedFlag) return;
     this.crashedFlag = true;
+    this.crashes += 1;
     this.keyboard.reset();
     this.mouse.reset();
     for (const frame of this.frameStates.values()) this.dropContexts(frame);
