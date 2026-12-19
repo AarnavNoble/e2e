@@ -730,15 +730,18 @@ On the web, the swipe moves the pointer to the screen's center, sends one wheel
 event for `distance` of the container, and ignores `duration`. Moving the
 pointer can trigger hover states. Inside an iframe, `distance` uses the
 viewport size, so call [`locator.swipe()`](#swipe) on the pane to scroll by its
-own size. With [touchscreen emulation](/reference/web#touchscreen) on, it sends touch drags instead of
-a wheel event without moving the pointer, following the device rules above
-(inside an iframe on the web, `distance` still uses the viewport size).
+own size. With touchscreen emulation on
+([web](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)),
+it sends touch drags instead of a wheel event without moving the pointer,
+following the device rules above (inside an iframe on the web, `distance` still
+uses the viewport size).
 
 Pass `{ from, to, duration? }` to swipe between two viewport points, for
 example to reveal row actions or dismiss a sheet. It runs as a touch swipe on a
-device and a pointer drag elsewhere. With [touchscreen emulation](/reference/web#touchscreen) on, it
-sends a touch swipe in a browser, and a path too short to pan fails with
-`ACTION_FAILED`.
+device and a pointer drag elsewhere. With touchscreen emulation on
+([web](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)),
+it sends a touch swipe pacing over `duration` (300 ms by default), and a path
+too short to pan fails with `ACTION_FAILED`.
 
 - `from` and `to` take numbers or percentages in the same unit as
   [`tapAt`](#screen-tapat).
@@ -778,8 +781,9 @@ await feed.scrollUntilVisible(feed.getByText('Design review'));
   [`screen.swipe`](#screen-swipe). Keep steps small enough that a virtualized
   list doesn't scroll the target past the screen unseen.
 - `duration` sets how long each touch drag takes on a device, or in a browser
-  with [touchscreen emulation](/reference/web#touchscreen) on. A slower drag
-  limits coasting so short rows aren't skipped.
+  or Electron with touchscreen emulation on ([web](/reference/web#touchscreen),
+  [Electron](/reference/electron#touchscreen)). A slower drag limits coasting so
+  short rows aren't skipped.
 - `timeout` ignores `config.actionTimeout` and covers the whole search,
   including every swipe.
 - On `screen`, each step swipes the container under the screen's center, or the
@@ -1423,8 +1427,9 @@ dragTo(target: Locator, options?: ActionOptions): Promise<void>;
 await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'));
 ```
 
-With [touchscreen emulation](/reference/web#touchscreen) on, `dragTo` sends touch events and doesn't
-start HTML drag and drop (`draggable="true"`).
+With touchscreen emulation on ([web](/reference/web#touchscreen),
+[Electron](/reference/electron#touchscreen)), `dragTo` sends touch events and
+doesn't start HTML drag and drop (`draggable="true"`).
 
 | Throws | When |
 | --- | --- |
@@ -1457,8 +1462,9 @@ await screen.getByTestId('feed').swipe({ direction: 'down', distance: 0.25 });
 Takes the directional options from [`screen.swipe`](#screen-swipe) plus
 `timeout`, without the `{ from, to }` form. `distance` is a fraction of the
 element's size along the swipe axis. On a device, the drag runs across the
-element. On the web, it sends a wheel event over the element, or touch drags
-across it with [touchscreen emulation](/reference/web#touchscreen) on.
+element. On the web and Electron, it sends a wheel event over the element, or
+touch drags across it with touchscreen emulation on
+([web](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)).
 
 #### `scrollTo`
 
