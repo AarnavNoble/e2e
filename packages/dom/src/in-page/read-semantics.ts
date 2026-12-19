@@ -989,7 +989,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (embedded !== null) return embedded;
     const ariaLabel = getAttr(el, 'aria-label');
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
-    const alternative = altOf(el) ?? svgTitleOf(el);
+    // A `presentation` or `none` element has no text alternative of its own: an icon's `alt` or `title` never names the button around it.
+    const presentational = isPresentational(el);
+    const alternative = (presentational ? null : altOf(el)) ?? svgTitleOf(el);
     if (alternative !== null) return alternative;
     if (isButtonInput(el) && !elMatches(el, options.secureFieldSelector)) {
       if (el.value.trim() !== '') return el.value.trim();
@@ -1003,7 +1005,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (NAME_OPAQUE_TAGS.has(tagOf(el))) return '';
     if (walk.fromContent && !addsContentToName(el)) return excludedDescendantNameOf(el, walk);
     const content = childrenNameOf(el, walk);
-    if (content !== '') return content;
+    if (content !== '' || presentational) return content;
     const title = getAttr(el, 'title');
     return title === null ? '' : title.trim();
   };

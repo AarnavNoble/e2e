@@ -164,6 +164,8 @@ describe('names from content and precedence', () => {
       <button data-testid="hidden"><img src="${PIXEL}" alt="Hidden" style="display:none"><span aria-hidden="true">x</span><img src="${PIXEL}" alt="Kept"></button>
       <a href="#" data-testid="link"><img src="${PIXEL}" alt="Home"></a>
       <input type="image" src="${PIXEL}" alt="Go" data-testid="image-input">
+      <button data-testid="presentational-alt"><img src="${PIXEL}" role="presentation" alt="icon">Dismiss</button>
+      <button data-testid="presentational-title"><span role="none" title="Tip"></span>Open</button>
     `);
     const { tree } = await capture();
     const byTestId = new Map(flatten(tree).map((node) => [node.testId, node]));
@@ -179,6 +181,9 @@ describe('names from content and precedence', () => {
       ['hidden', 'button', 'Kept'],
       ['link', 'link', 'Home'],
       ['image-input', 'button', 'Go'],
+      // A presentational icon has no alt or title of its own to add.
+      ['presentational-alt', 'button', 'Dismiss'],
+      ['presentational-title', 'button', 'Open'],
     ];
     for (const [testId, role, name] of cases) {
       expect(byTestId.get(testId), testId).toMatchObject({ role, name });
