@@ -227,7 +227,9 @@ async function unreachedFields(page: CdpPage): Promise<string | undefined> {
   const bounded = <T>(work: Promise<T>): Promise<T> => withTimeout(work, FRAME_MASK_TIMEOUT_MS, () => new Error('the document did not answer in time'));
   let fields: ClosedField[];
   try {
-    fields = (await Promise.all(page.allSessions().map((session) => bounded(closedFields(session))))).flat();
+    // A crashed frame's renderer never answers, and paints no field.
+    const live = page.allSessions().filter((session) => !page.sessionCrashed(session));
+    fields = (await Promise.all(live.map((session) => bounded(closedFields(session))))).flat();
   } catch (cause) {
     if (page.isClosed()) throw cause;
     return UNCHECKED;
@@ -370,7 +372,8 @@ function heldFailure(before: FrameMasks, now: FrameMasks | undefined): string | 
 async function captureUnderMasks(page: CdpPage, region: Region, scale: 'css' | 'device', selector: string, budget: CallBudget): Promise<MaskedCapture> {
   const changes = page.frameChanges;
   const generation = page.generation;
-  const all = page.frames();
+  // A frame whose renderer crashed paints only the placeholder of a crashed frame: nothing in it is shown to mask.
+  const all = page.frames().filter((frame) => !page.sessionCrashed(frame.session));
   if (all.some((frame) => page.setupFailed(frame.frameId) || paintsWithoutWorld(frame))) {
     return { masked: 0, withheld: 'a frame on the page could not be masked, so the screenshot is withheld' };
   }

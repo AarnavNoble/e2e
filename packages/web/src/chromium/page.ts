@@ -615,6 +615,8 @@ export class CdpPage {
   private readonly failedSessions = new WeakSet<Session>();
   /** In-flight child target setups so `CdpPage.attach` waits for existing OOPIFs before returning. */
   private readonly pendingChildren = new Set<Promise<void>>();
+  /** Out-of-process iframe sessions whose renderer crashed while the page's own kept running. */
+  private readonly crashedSessions = new WeakSet<Session>();
   private frameChangeCount = 0;
 
   private constructor(options: CdpPageOptions, session: Session, browserIsMac: boolean) {
@@ -785,6 +787,15 @@ export class CdpPage {
   setupFailed(frameId: string): boolean {
     const frame = this.frameStates.get(frameId);
     return frame !== undefined && this.failedSessions.has(frame.session);
+  }
+
+  /**
+   * Whether `session` is an out-of-process iframe's whose renderer crashed:
+   * its frames paint only the placeholder of a crashed frame, and never
+   * answer a script.
+   */
+  sessionCrashed(session: Session): boolean {
+    return this.crashedSessions.has(session);
   }
 
   /** The frames directly inside `frameId`. */
@@ -1375,7 +1386,8 @@ export class CdpPage {
   /** Whether any live frame that did not fail setup has committed a non-blank URL without a main execution context yet. */
   hasPendingFrameWorld(): boolean {
     for (const frame of this.frameStates.values()) {
-      if (!this.setupFailed(frame.frameId) && paintsWithoutWorld(frame)) return true;
+      // A crashed out-of-process frame never gets a world back until it reloads.
+      if (!this.setupFailed(frame.frameId) && !this.sessionCrashed(frame.session) && paintsWithoutWorld(frame)) return true;
     }
     return false;
   }
@@ -2137,6 +2149,8 @@ export class CdpPage {
       }
     }
     if (navigated) {
+      // A new document runs in a new renderer, so a crash before it is over: its frames are masked as any other's.
+      this.crashedSessions.delete(session);
       // The frames of the document it replaced went with it. Chromium reports each of them detached, but one whose report
       // never arrived reads as a frame that paints with no document to mask, which would withhold every screenshot after.
       for (const child of this.childFrames(frame.id)) this.removeFrame(child.frameId);
@@ -2323,6 +2337,13 @@ export class CdpPage {
       }),
       session.on('Target.attachedToTarget', (event) => this.trackChildAttached(event, session)),
       session.on('Target.detachedFromTarget', ({ sessionId }) => this.childDetached(sessionId)),
+      // An out-of-process iframe's renderer can crash alone, with the page still running; the page's own crash is handled below.
+      session.on('Inspector.targetCrashed', () => {
+        if (session === this.session || this.crashedSessions.has(session)) return;
+        this.crashedSessions.add(session);
+        this.frameChangeCount += 1;
+        this.changed();
+      }),
     ];
     if (session === this.session) {
       offs.push(session.on('Inspector.targetCrashed', () => this.markCrashed()), session.on('Inspector.detached', () => this.markClosed()));

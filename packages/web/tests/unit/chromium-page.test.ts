@@ -71,6 +71,9 @@ const PAGES: Readonly<Record<string, string>> = {
     Element.prototype.querySelectorAll = () => [];
     DocumentFragment.prototype.querySelectorAll = () => [];
   </script></body>`,
+  // A frame of another site, so its own renderer, that holds a red password field in its top-left corner.
+  '/crashing-frame': '<!doctype html><body style="margin:0"><iframe src="OTHER_SITE/frame-secret" style="display:block;width:300px;height:100px;border:0"></iframe></body>',
+  '/frame-secret': '<!doctype html><body style="margin:0"><input type="password" value="hunter2" style="position:absolute;left:0;top:0;width:200px;height:50px;border:0;padding:0;background:red;color:red"></body>',
   '/zoomed': '<!doctype html><html style="zoom: 1.25"><body><div style="height:2000px">Zoomed</div></body></html>',
   // The first frame names its field as active whatever holds focus: Chromium clears a frame's focused element when
   // focus moves on in every way a test can drive, so this stands in for a document that kept one.
@@ -979,6 +982,31 @@ describe('CdpPage regressions on real Chromium', () => {
         return [...context.getImageData(Math.round(100 * scale), Math.round(50 * scale), 1, 1).data];
       }`, [base64]);
       expect(pixel).toEqual([0, 0, 0, 255]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('captures a page whose out-of-process frame crashed, and masks that frame again once it reloads', async () => {
+    const own = await tab('/crashing-frame');
+    const shot = async (options: { fullPage?: boolean } = {}) => decodePng(await blobBytes(captureScreenshot(own, options, call(5_000))));
+    try {
+      await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
+      const remote = own.frames().find((frame) => frame.session !== own.session)!;
+      const crashed = new Promise<void>((resolve) => remote.session.on('Inspector.targetCrashed', () => resolve()));
+      // The renderer goes before it can answer.
+      void remote.session.send('Page.crash').catch(() => undefined);
+      await crashed;
+      // It paints only the placeholder of a crashed frame: there is nothing in it to mask.
+      expect((await shot()).pixelAt(100, 25)).not.toEqual([255, 0, 0, 255]);
+      expect((await shot({ fullPage: true })).width).toBeGreaterThan(0);
+      await own.evaluateMainWorld<void>(own.mainFrame, `new Promise((resolve) => {
+        const frame = document.querySelector('iframe');
+        frame.addEventListener('load', () => resolve(), { once: true });
+        frame.src = frame.src;
+      })`);
+      await expect.poll(() => own.frames().find((frame) => frame.frameId === remote.frameId)?.mainWorldId).toBeDefined();
+      expect((await shot()).pixelAt(100, 25)).toEqual([0, 0, 0, 255]);
     } finally {
       await own.close();
     }
