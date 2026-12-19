@@ -179,7 +179,27 @@ interface Binding {
   readonly pages: Map<string, CdpPage>;
   /** Pages that attached while the binding opened (a persistent browser's own tabs), in attach order; undefined once it opened. */
   opening: Protocol.Target.AttachedToTargetEvent[] | undefined;
+  /**
+   * The window size the latest `window.open` call or `target="_blank"` link
+   * of each page asked for, by the opener's target id: undefined for one
+   * that named none. The popup it opens attaches right after, and takes it.
+   */
+  readonly windowOpens: Map<string, ViewportSize | undefined>;
   readonly offs: (() => void)[];
+}
+
+/** The largest width or height `Emulation.setDeviceMetricsOverride` accepts: a larger request must not fail the popup's setup. */
+const MAX_REQUESTED_SIDE = 10_000_000;
+
+/** The window size a `window.open` call's features ask for (`width=480`, `height=640`), when they name both. */
+function requestedWindowSize(features: readonly string[]): ViewportSize | undefined {
+  const side = (name: string): number => {
+    const feature = features.find((entry) => entry.startsWith(`${name}=`));
+    return feature === undefined ? Number.NaN : Number(feature.slice(name.length + 1));
+  };
+  const width = side('width');
+  const height = side('height');
+  return [width, height].every((length) => Number.isInteger(length) && length > 0 && length <= MAX_REQUESTED_SIDE) ? { width, height } : undefined;
 }
 
 /** One navigation the engine has in flight: the tab it navigates, and the document request a test route aborted during it. */
@@ -557,6 +577,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       waiters: new Map(),
       pages,
       opening: identity === undefined ? undefined : [],
+      windowOpens: new Map(),
       offs: [],
     };
     const router = TargetRouter.of(connection);
@@ -646,9 +667,13 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       waiter(sessionId);
       return;
     }
+    // Taken now, in event order: `window.open` waits for the browser to create the popup, so the opener's latest
+    // `Page.windowOpen` is this popup's. One the popup blocker stopped reported the event and opened nothing.
+    const requested = targetInfo.openerId === undefined ? undefined : binding.windowOpens.get(targetInfo.openerId);
+    if (targetInfo.openerId !== undefined) binding.windowOpens.delete(targetInfo.openerId);
     // Decided once the engine's own creations in flight answered, so a page it created is never taken for the app's.
     void Promise.allSettled(this.creating).then(() => {
-      setImmediate(() => void this.appTarget(binding, targetInfo, sessionId).catch(() => undefined));
+      setImmediate(() => void this.appTarget(binding, targetInfo, sessionId, requested).catch(() => undefined));
     });
   }
 
@@ -674,7 +699,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
    * opened it. On a persistent browser a page no tab of the handle opened is
    * another client's, and is let go.
    */
-  private async appTarget(binding: Binding, targetInfo: Protocol.Target.TargetInfo, sessionId: string): Promise<void> {
+  private async appTarget(binding: Binding, targetInfo: Protocol.Target.TargetInfo, sessionId: string, requested: ViewportSize | undefined): Promise<void> {
     const { targetId, openerId } = targetInfo;
     if (this.ownTargets.has(targetId) || binding.pages.has(targetId)) return;
     const opener = openerId === undefined ? undefined : this.tabs.open.find((tab) => tab.page.targetId === openerId);
@@ -685,7 +710,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     }
     let page: CdpPage;
     try {
-      page = await this.setUpPage(binding, targetId, sessionId, { popupUrl: targetInfo.url });
+      page = await this.setUpPage(binding, targetId, sessionId, { popupUrl: targetInfo.url, ...(requested === undefined ? {} : { viewport: requested }) });
     } catch {
       this.pageLogs.release(targetId);
       await binding.browser.connection.root.send('Target.closeTarget', { targetId }).catch(() => undefined);
@@ -718,15 +743,18 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   /**
    * Sets up one page of the binding's context on its session, before its
    * target runs: the document scripts, emulation, dialogs, and on each of
-   * its sessions the app log and the network.
+   * its sessions the app log and the network. `viewport` is the size a
+   * popup asked for, in place of the context's, unless the context fills
+   * the window.
    */
   private async setUpPage(
     binding: Binding,
     targetId: string,
     sessionId: string,
-    options: { popupUrl?: string; runInitScriptsNow?: boolean; childSettleDeadline?: number; childSettleSignal?: AbortSignal } = {},
+    options: { popupUrl?: string; runInitScriptsNow?: boolean; viewport?: ViewportSize; childSettleDeadline?: number; childSettleSignal?: AbortSignal } = {},
   ): Promise<CdpPage> {
     const { settings } = this;
+    const viewport = this.viewport === null ? null : (options.viewport ?? this.viewport);
     const page = await CdpPage.attach({
       connection: binding.browser.connection,
       targetId,
@@ -737,7 +765,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       ...(options.childSettleDeadline === undefined ? {} : { childSettleDeadline: options.childSettleDeadline }),
       ...(options.childSettleSignal === undefined ? {} : { childSettleSignal: options.childSettleSignal }),
       ...(binding.commandContextId === undefined ? {} : { browserContextId: binding.commandContextId }),
-      ...(this.viewport === null && this.persistent ? {} : { viewport: this.viewport }),
+      ...(viewport === null && this.persistent ? {} : { viewport }),
       ...(settings.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: settings.deviceScaleFactor }),
       ...(Object.keys(this.media).length === 0 ? {} : { media: this.media }),
       ...(settings.userAgent === undefined ? {} : { userAgent: settings.userAgent }),
@@ -774,6 +802,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       if (url && (url.protocol === 'http:' || url.protocol === 'https:')) binding.origins.add(url.origin);
     };
     remember(popupUrl || info.url);
+    session.on('Page.windowOpen', ({ windowFeatures }) => void binding.windowOpens.set(targetId, requestedWindowSize(windowFeatures)));
     session.on('Page.frameNavigated', ({ frame }) => {
       if (frame.securityOrigin !== '://') remember(frame.url);
     });
@@ -1231,7 +1260,10 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
    * connection closed is no tab closing: recovery keeps the tab.
    */
   private pageClosed(binding: Binding, page: CdpPage): void {
-    if (binding.pages.get(page.targetId) === page) binding.pages.delete(page.targetId);
+    if (binding.pages.get(page.targetId) === page) {
+      binding.pages.delete(page.targetId);
+      binding.windowOpens.delete(page.targetId);
+    }
     void this.inTurn(async () => {
       // Let a transport disconnect surface before treating its detached pages as closed tabs.
       await new Promise<void>((resolve) => setImmediate(resolve));
