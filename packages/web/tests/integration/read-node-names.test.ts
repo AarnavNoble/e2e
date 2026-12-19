@@ -528,4 +528,18 @@ describe('label associations', () => {
     expect((await read({ kind: 'role', role: 'checkbox' })).nodes.filter((node) => node.role === 'checkbox')).toHaveLength(300);
     expect(await page.evaluate(() => (globalThis as unknown as { counter: { reads: number } }).counter.reads)).toBe(0);
   });
+
+  it('reads labels on a page that replaced the global Document, as MooTools does', async () => {
+    await page.setContent(`
+      <label>Name <input data-testid="name"></label>
+      <label for="email">Email</label><input id="email" data-testid="email">
+      <script>window.Document = function Document() {};</script>
+    `);
+    const { nodes } = await page.locator('html').evaluate(readSemanticsFunction<{ kind: 'all'; maxNodes: number; idSeed: number; filter: { kind: 'label' } }>, {
+      testIdAttribute: 'data-testid',
+      secureFieldSelector: SECURE_FIELD_SELECTOR,
+      mode: { kind: 'all' as const, maxNodes: 1_000, idSeed: 1, filter: { kind: 'label' as const } },
+    });
+    expect(nodes.filter((node) => node.testId !== null).map((node) => [node.testId, node.name])).toEqual([['name', 'Name'], ['email', 'Email']]);
+  });
 });

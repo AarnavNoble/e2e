@@ -88,6 +88,14 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const localOf = (el: Element): string => (rawLocalName !== undefined ? rawLocalName.call(el) : el.localName);
   const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
   const nodeNameOf = (node: Node): string => (rawNodeName !== undefined ? rawNodeName.call(node) : node.nodeName);
+  /**
+   * Whether `node` is a document (9), or a fragment or shadow root (11), by the native node type getter: a page may
+   * replace `window.Document` (MooTools does), so no `instanceof` on its globals.
+   */
+  const isTreeRoot = (node: Node): node is Document | DocumentFragment => {
+    const type = (nodeGetter('nodeType')?.call(node) as number | undefined) ?? node.nodeType;
+    return type === 9 || type === 11;
+  };
   const parentElOf = (node: Node): HTMLElement | null => (rawParentElement !== undefined ? rawParentElement.call(node) : node.parentElement);
   const assignedSlotOf = (el: Element): HTMLSlotElement | null => (rawAssignedSlot !== undefined ? rawAssignedSlot.call(el) : el.assignedSlot);
   const firstElChild = (el: Element): Element | null => (rawFirstElementChild !== undefined ? rawFirstElementChild.call(el) : el.firstElementChild);
@@ -1352,7 +1360,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (cached !== undefined) return cached;
     const byControl = new Map<Element, HTMLLabelElement[]>();
     labelsByRoot.set(root, byControl);
-    if (!(root instanceof Document || root instanceof DocumentFragment)) return byControl;
+    if (!isTreeRoot(root)) return byControl;
     const controlOf = Object.getOwnPropertyDescriptor(HTMLLabelElement.prototype, 'control')?.get;
     if (controlOf === undefined) return byControl;
     for (const label of Array.from(root.querySelectorAll('label'))) {
