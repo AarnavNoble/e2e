@@ -213,6 +213,7 @@ function network(protectedApp = false) {
     resolveUrl, projectPath: (file) => path.join(dir, file), credentialScope: new Set([app.origin]),
     ...(protectedApp ? { headers: { 'X-Gate': 'open' }, basicAuth: { username: 'a', password: 'b' } } : {}),
     step: (_options, run) => (...args) => run(call(), ...args),
+    onDisconnect: (handler) => connection.onClose(handler),
   });
   return { manager, errors };
 }
@@ -731,6 +732,7 @@ describe('direct Chromium services', () => {
       credentialScope: new Set([app.origin, other.origin]),
       handlers: new BackgroundHandlers((cause) => errors.push(cause)),
       step: (_options, run) => (...args) => run(call(), ...args),
+      onDisconnect: (handler) => connection.onClose(handler),
     });
     await scoped.attachSession(session);
     other.preflights.length = 0;

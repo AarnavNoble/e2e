@@ -534,6 +534,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       headers: this.settings.headers,
       basicAuth: this.basicAuth,
       step: (options, run) => (...args) => (this.step === undefined ? run(unboundCall(), ...args) : this.step(options, run)(...args)),
+      onDisconnect: (handler) => connection.onClose(handler),
     });
     const pages = new Map<string, CdpPage>();
     const downloads = new CdpDownloadManager(connection, commandContextId, {

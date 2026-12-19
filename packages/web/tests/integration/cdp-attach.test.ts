@@ -121,13 +121,18 @@ describe('web engine over CDP', () => {
     try {
       const first = await openHandle(worker);
       await first.handle.navigate({ url: `${app.url}/` }, operation());
-      await first.close();
+      const browser = driverOf(first.handle, [], { action: 10_000, test: 10_000 });
+      const settled = (wait: Promise<unknown>) => wait.then(() => 'resolved', (cause: unknown) => (cause as { code?: unknown }).code);
+      const waits = [settled(browser.waitForRequest('**/never')), settled(browser.waitForResponse('**/never'))];
       expect(resolved).toBe(1);
 
       // The host's session goes away: kill the remote and stand up a fresh one
       // at a new endpoint, the way a per-run cloud session is re-provisioned.
       await closeRemoteChrome(chrome);
       expect(existsSync(chrome.userDataDir)).toBe(false);
+      // A wait pending on the dead browser fails with it instead of at its timeout.
+      expect(await Promise.all(waits)).toEqual(['ENGINE_FAILURE', 'ENGINE_FAILURE']);
+      await first.close();
       const replacement = await launchRemoteChrome();
       current = replacement;
       chrome = replacement;

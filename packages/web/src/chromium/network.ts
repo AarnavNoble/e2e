@@ -25,6 +25,8 @@ interface Settings {
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly basicAuth?: { readonly username: string; readonly password: string } | undefined;
   readonly step: EngineStepFactory;
+  /** Runs `handler` once the connection to the browser closes, at once if it has; returns the unsubscribe. */
+  readonly onDisconnect: (handler: () => void) => () => void;
 }
 
 type RouteArgs = Parameters<BrowserMembers['route']>;
@@ -261,7 +263,11 @@ function responseCandidate(
   return { view, settle: () => { settled = true; void start(); } };
 }
 
-/** Predicates run concurrently, so a streaming response cannot obstruct a later match. */
+/**
+ * Predicates run concurrently, so a streaming response cannot obstruct a
+ * later match. A closed connection delivers no more requests, so the wait
+ * fails then instead of at its timeout.
+ */
 async function waitFor<T>(
   api: 'waitForRequest' | 'waitForResponse',
   listeners: Set<Listener<T>>,
@@ -269,6 +275,7 @@ async function waitFor<T>(
   options: WaitOptions,
   call: EngineCall,
   base: () => string,
+  onDisconnect: Settings['onDisconnect'],
 ): Promise<T> {
   rejectUnknownOptions(`context.${api}`, options, ['timeout']);
   const timeout = timeoutOption(options);
@@ -277,7 +284,9 @@ async function waitFor<T>(
   const scope = new AbortController();
   const signal = AbortSignal.any([scope.signal, call.signal]);
   let listener!: Listener<T>;
+  let offDisconnect: () => void = () => undefined;
   const match = new Promise<Candidate<T>>((resolve, reject) => {
+    offDisconnect = onDisconnect(() => reject(new EngineError('ENGINE_FAILURE', `${api} failed: connection closed`, { retryable: false })));
     listener = (request, make) => {
       if (typeof wanted !== 'function' && (!url?.matches(request.url) || !routeMethodMatches(wanted, request.method))) return;
       const candidate = make(signal);
@@ -298,6 +307,7 @@ async function waitFor<T>(
     return accepted.view;
   } finally {
     listeners.delete(listener);
+    offDisconnect();
     scope.abort();
   }
 }
@@ -654,12 +664,12 @@ export class CdpNetworkManager {
 
   /** Waits for the first matching page request across this context. */
   waitForRequest(pattern: Parameters<BrowserMembers['waitForRequest']>[0], options: WaitOptions, call: EngineCall): Promise<WebRequest> {
-    return waitFor('waitForRequest', this.requests, pattern, options, call, () => this.settings.resolveUrl(''));
+    return waitFor('waitForRequest', this.requests, pattern, options, call, () => this.settings.resolveUrl(''), this.settings.onDisconnect);
   }
 
   /** Matches at headers and defers the body read until completion. */
   waitForResponse(pattern: Parameters<BrowserMembers['waitForResponse']>[0], options: WaitOptions, call: EngineCall): Promise<PageResponse> {
-    return waitFor('waitForResponse', this.responses, pattern, options, call, () => this.settings.resolveUrl(''));
+    return waitFor('waitForResponse', this.responses, pattern, options, call, () => this.settings.resolveUrl(''), this.settings.onDisconnect);
   }
 
   /** Delivers a response to current waits, sharing the protocol read between them. */
