@@ -9,6 +9,7 @@
 
 import type { CaptureSnapshotResult, SnapshotNode } from 'agent-device';
 import type { ScrollDirection, SemanticNode, ViewportSize } from '@e2e-dev/core/engine';
+import type { MobilePlatform } from './options.ts';
 import { contains, type Point, type Rect, type ScrollBox } from './support.ts';
 
 /**
@@ -923,17 +924,22 @@ export function screenRoot(roots: readonly SemanticNode[], viewport: ViewportSiz
  * the bar's label is the back button on a pushed screen and an untitled
  * screen's identifier is a class name with no such text. On Android, the
  * toolbar's own label, else the first text inside it. A toolbar's resource id
- * is never a title. Undefined when the screen has no title bar, which is the
+ * is never a title. An iOS tree read through the accessibility service (IDB,
+ * as Revyl's simulators report it) has no navigation bar: there the title is
+ * its first heading ({@link titleHeading}), an element XCTest never reports.
+ * The snapshot's viewport is the screen its frames are measured against; a
+ * caller passes none when the frames are not screen positions, and then no
+ * heading is read. Undefined when the screen has no title, which is the
  * honest answer for a launch screen, a full-screen sheet, or Android's
  * Settings home.
  */
-export function screenTitle(snapshot: ProjectedSnapshot): string | undefined {
+export function screenTitle(snapshot: ProjectedSnapshot, platform: MobilePlatform): string | undefined {
+  // Whitespace is not a title. Trimming stays here: nonEmpty feeds every node's name.
+  const textOf = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' ? undefined : value);
   const bar =
     snapshot.index.find((entry) => entry.kind === 'navigation-bar') ??
     snapshot.index.find((entry) => ANDROID_TITLE_IDS.some((suffix) => entry.raw.identifier?.endsWith(suffix) === true));
-  if (bar === undefined) return undefined;
-  // Whitespace is not a title. Trimming stays here: nonEmpty feeds every node's name.
-  const textOf = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' ? undefined : value);
+  if (bar === undefined) return platform === 'ios' ? titleHeading(snapshot)?.raw.label : undefined;
   if (bar.kind === 'navigation-bar') {
     const identifier = textOf(bar.raw.identifier);
     const shown =
@@ -945,6 +951,47 @@ export function screenTitle(snapshot: ProjectedSnapshot): string | undefined {
   if (label !== undefined) return label;
   const text = snapshot.index.find((entry) => entry.node.role === 'text' && textOf(entry.raw.label) !== undefined && isWithin(entry, bar));
   return text?.raw.label;
+}
+
+/**
+ * The heading that titles an iOS screen with no navigation bar: the first
+ * drawn heading in tree order, when it starts in the top third of the
+ * screen. The first, not the first in that band: once a scroll moves the
+ * title above the screen, the subtitle heading under it is no title, so the
+ * screen is untitled until the title comes back. A heading hidden from the
+ * user, without a frame, or beside the screen (a carousel's other page) is
+ * not drawn on it, a web page's headings are its content, and an Android
+ * node whose class happens to end in `Heading` is not one at all.
+ */
+function titleHeading(snapshot: ProjectedSnapshot): ProjectedNode | undefined {
+  const { viewport } = snapshot;
+  if (viewport === undefined) return undefined;
+  const first = snapshot.index.find((entry) => {
+    const { rect, label } = entry.raw;
+    return (
+      entry.kind === 'heading' &&
+      !isAndroidClass(entry.raw.type) &&
+      label !== undefined &&
+      label.trim() !== '' &&
+      entry.node.states?.hidden !== true &&
+      rect !== undefined &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.x < viewport.width &&
+      rect.x + rect.width > 0 &&
+      !insideWebView(entry)
+    );
+  });
+  const top = first?.raw.rect?.y;
+  return top !== undefined && top >= 0 && top < viewport.height / 3 ? first : undefined;
+}
+
+/** True when `entry` sits inside a web view, whose headings belong to the page. */
+function insideWebView(entry: ProjectedNode): boolean {
+  for (let current = entry.parent; current !== undefined; current = current.parent) {
+    if (current.kind === 'web-view') return true;
+  }
+  return false;
 }
 
 /** True when `entry` is a strict descendant of `ancestor`. */

@@ -2020,6 +2020,12 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return logicalScreenSize(result);
   }
 
+  /** Observations and traces use the same title rules, even when the capture lacks screen coordinates. */
+  private locationFor(raw: RawSnapshot, projected: ProjectedScreen, viewport: ViewportSize): string | undefined {
+    const title = screenTitle({ ...projected, viewport: projected.originUnknown ? undefined : viewport }, this.options.platform);
+    return screenLocation(this.locationApp(raw), title);
+  }
+
   /** Reads the screen size in the coordinate space of screen taps. */
   async viewport(operation: EngineCall, budget: InputBudget): Promise<ViewportSize> {
     const raw = await this.snapshotOrEmpty(operation, this.interactiveSnapshots, budget);
@@ -2035,7 +2041,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const projected = this.project(raw);
     this.generation = new Map(projected.index.map((entry) => [entry.id, this.bind(entry, projected)]));
     const viewport = await this.viewportFor(projected.screen, operation.signal, budget);
-    const location = screenLocation(this.locationApp(raw), screenTitle(projected));
+    const location = this.locationFor(raw, projected, viewport);
     const capture = options?.pixels === true ? await this.capturePixels(operation, projected, viewport, { normalizeStatusBar: options.comparable === true }, budget) : undefined;
     const keyboardVisible = measuredKeyboard(raw);
     const shown = this.shownViewport(viewport);
@@ -2100,13 +2106,13 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * snapshot. A screen whose viewport is not known yet is skipped rather
    * than probed.
    */
-  private traceScreen(raw: RawSnapshot, projected: ProjectedSnapshot): void {
+  private traceScreen(raw: RawSnapshot, projected: ProjectedScreen): void {
     const handle = this.handle;
     const known = this.knownViewport;
     const onEvent = handle?.onEvent;
     if (handle?.traced !== true || onEvent === undefined || known === undefined) return;
     const viewport = this.shownViewport(known);
-    const location = screenLocation(this.locationApp(raw), screenTitle(projected));
+    const location = this.locationFor(raw, projected, viewport);
     const snapshot: EngineSnapshot = {
       root: screenRoot(projected.roots, viewport),
       viewport,
