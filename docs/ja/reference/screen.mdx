@@ -740,6 +740,8 @@ await screen.getByLabel('Password').fill(credentials.user('member').password);
 
 `Secret` はログ、レポート、モデルには一切送りません。
 
+Web では、チェックボックスで `fill()` や `clear()` を呼び出したり、数値欄に数値以外の文字列を入力したりすると、`ACTION_FAILED` になります。
+
 <Note>
 `fill` は値を直接設定し、キーイベントは発生させません。`keydown` や `keyup` で動くオートコンプリート、入力に合わせて検索するボックス、入力マスク付きのフィールドは、`fill` に反応しません。それらには [`pressSequentially`](#presssequentially) を使ってください。
 </Note>
@@ -889,7 +891,7 @@ Web 専用です。パスはプロジェクトルートから解決します。`
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 空白または存在しないパス、ランナーが検索できないディレクトリ配下のパス、無効なペイロード、パスとペイロードの混在、または合計 50 MiB 以上のペイロード。 |
+| `INVALID_ARGUMENT` | 空白または存在しないパス、ランナーが検索できないディレクトリ配下のパス、無効なペイロード、パスとペイロードの混在、または合計 50 MiB 以上のペイロード。`multiple` のないファイル入力に複数のファイルを渡した場合も同じです。 |
 | `UNSUPPORTED_CAPABILITY` | デバイスでの呼び出し、または `setInputFilePayloads` を宣言していないエンジンでのペイロード指定。 |
 | `ACTION_FAILED` | ボタンがファイル選択画面を開かない場合。 |
 

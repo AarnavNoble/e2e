@@ -740,6 +740,8 @@ await screen.getByLabel('Password').fill(credentials.user('member').password);
 
 `Secret` 绝不会写入日志、报告或发送给模型。
 
+在网页端，对复选框调用 `fill()` 或 `clear()`，或向数字输入框填入非数字文本时，会报 `ACTION_FAILED`。
+
 <Note>
 `fill` 直接设置值，不触发按键事件。绑定到 `keydown` 或 `keyup` 的自动补全、即时搜索框或输入掩码控件不会对它作出响应。这些情况请使用 [`pressSequentially`](#presssequentially)。
 </Note>
@@ -889,7 +891,7 @@ await screen.getByLabel('Receipt').setInputFiles([]);
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 路径为空或缺失、路径位于运行器无法搜索的目录下、无效的 payload、混用路径和 payload，或 payload 总大小达到或超过 50 MiB。 |
+| `INVALID_ARGUMENT` | 路径为空或缺失、路径位于运行器无法搜索的目录下、无效的 payload、混用路径和 payload，或 payload 总大小达到或超过 50 MiB。向没有 `multiple` 属性的文件输入框传入多个文件时也会报此错误。 |
 | `UNSUPPORTED_CAPABILITY` | 在设备上调用，或在未声明 `setInputFilePayloads` 的引擎上使用 payload。 |
 | `ACTION_FAILED` | 按钮没有打开文件选择器。 |
 

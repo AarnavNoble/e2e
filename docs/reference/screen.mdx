@@ -1226,6 +1226,8 @@ await expect(phone).toHaveValue('(555) 123-4567');
 If the formatter needs more time, use `clear()` followed by
 [`pressSequentially`](#presssequentially) with a longer `delay`.
 
+On the web, calling `fill()` or `clear()` on a checkbox or entering nonnumeric text in a number input fails with `ACTION_FAILED`.
+
 <Note>
 On the web, `fill` sets the value directly and fires no key events. An autocomplete, a
 search-as-you-type box, or a masked input wired to `keydown` or `keyup`
@@ -1394,7 +1396,7 @@ Web only. A path resolves from the project root. Pass a plain object with only t
 
 | Throws | When |
 | --- | --- |
-| `INVALID_ARGUMENT` | A blank or missing path, a path under a directory the runner cannot search, an invalid payload, mixed paths and payloads, or payloads totaling 50 MiB or more. |
+| `INVALID_ARGUMENT` | A blank or missing path, a path under a directory the runner cannot search, an invalid payload, mixed paths and payloads, or payloads totaling 50 MiB or more. Passing several files to an input without `multiple` also fails with this code. |
 | `UNSUPPORTED_CAPABILITY` | On a device, or for payloads on an engine that does not declare `setInputFilePayloads`. |
 | `ACTION_FAILED` | A button that opens no file chooser. |
 

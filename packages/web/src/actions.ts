@@ -842,7 +842,11 @@ export function classifyActionError(rawCause: unknown, action: LocatorAction): E
     const shown = isPwTimeout(rawCause) ? roundTimeoutHeadline(text) : text;
     return new EngineError('NOT_ACTIONABLE', actionabilitySummary(shown, action), { retryable: false, cause });
   }
-  if (/not an? <?(input|checkbox|radio|select)|not editable|not checkable/i.test(text)) {
+  if ((action.kind === 'setInputFiles' || action.kind === 'setInputFilePayloads') && text.includes('Non-multiple file input can only accept single file')) {
+    return new TestError('INVALID_ARGUMENT', text, { cause });
+  }
+  if (/not an? <?(input|checkbox|radio|select)|not editable|not checkable/i.test(text)
+    || ((action.kind === 'fill' || action.kind === 'clear') && /Input of type "[^"]+" cannot be filled|Cannot type text into input\[type=number\]/.test(message(rawCause)))) {
     return new EngineError('NOT_ACTIONABLE', text, { retryable: false, cause });
   }
   return new EngineError('ENGINE_FAILURE', text, { retryable: false, cause });
