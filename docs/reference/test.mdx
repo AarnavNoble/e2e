@@ -999,7 +999,7 @@ describe('checkout', { serial: true }, () => {
 | Throws | When |
 | --- | --- |
 | `COLLECTION_ERROR` | A member sets `retries`, `trace`, `video`, `session`, `sessions`, `platforms`, `targets`, `skip`, `only`, or a nested `serial`. |
-| `COLLECTION_ERROR` | A `describe` inside the group sets `targets`. |
+| `COLLECTION_ERROR` | A `describe` inside the group sets `trace`, `video`, `session`, `sessions`, `platforms`, `targets`, `skip`, `only`, or `fail`. |
 | `COLLECTION_ERROR` | A member registers through `test.skip(title, fn)`, `test.todo(title)`, `test.skipIf`, `test.runIf`, or `test.fixme(title, fn)`. |
 
 #### `parallel`

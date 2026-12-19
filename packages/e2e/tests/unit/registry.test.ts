@@ -652,7 +652,7 @@ describe('setup tests', () => {
 });
 
 describe('serial groups', () => {
-  it('rejects nested serial groups and nested describe recording overrides', async () => {
+  it('rejects nested serial groups and nested describe overrides of unit-owned options', async () => {
     await expect(
       collectModule(async () => {
         test.describe('outer', { serial: true }, () => {
@@ -662,17 +662,36 @@ describe('serial groups', () => {
         });
       }),
     ).rejects.toThrow(/nested serial/);
-    for (const kind of ['trace', 'video'] as const) {
+    const forbidden = [
+      ['trace', 'off'],
+      ['video', 'off'],
+      ['skip', true],
+      ['platforms', ['web']],
+      ['session', 'author'],
+    ] as const;
+    for (const [key, value] of forbidden) {
       await expect(
         collectModule(async () => {
           test.describe('unit', { serial: true }, () => {
-            test.describe('inner', { [kind]: 'off' }, () => {
+            test.describe('inner', { [key]: value }, () => {
               test('x', noop);
             });
           });
         }),
-      ).rejects.toThrow(`describe option "${kind}" cannot be set inside a serial group`);
+      ).rejects.toThrow(`describe option "${key}" cannot be set inside a serial group`);
     }
+    // A falsy value below a plain describe fails a check that only reads the immediate parent or truthy values.
+    await expect(
+      collectModule(async () => {
+        test.describe('unit', { serial: true }, () => {
+          test.describe('plain', () => {
+            test.describe('inner', { skip: false }, () => {
+              test('x', noop);
+            });
+          });
+        });
+      }),
+    ).rejects.toThrow('describe option "skip" cannot be set inside a serial group');
   });
 
   it('rejects member overrides of unit-owned options inside a serial group', async () => {
