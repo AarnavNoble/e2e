@@ -1,6 +1,6 @@
 ---
 name: writing-tests
-description: Gate whether a unit or integration test in e2e-inc/e2e earns its place, avoid low-value edge-case slop, and audit or prune unnecessary tests. Use whenever adding, modifying, reviewing, or auditing tests under packages/*/tests/.
+description: Gate whether a unit or integration test in e2e-inc/e2e earns its place and stays deterministic under load, avoid low-value edge-case slop, and audit or prune unnecessary tests. Use whenever adding, modifying, reviewing, auditing, or fixing flaky tests under packages/*/tests/.
 metadata:
   internal: true
 ---
@@ -21,7 +21,24 @@ Answer all four questions before writing a new test, adding a case, or keeping a
    - Never spawn a new file for a 1-2 test utility check when a neighboring test file owns the module.
 4. **Real boundary and proof it fails:** Does it test through the public or owning interface without test-only exports/hooks, derive expected values independently (literals, not recomputed production logic), and fail if the guarded behavior breaks?
 
-## 2. Do NOT test (low-value catalog)
+## 2. Determinism gate
+
+Every new or edited test must pass on a loaded CI runner, not only on a quiet laptop. When a test fails only under load, find out whether the test or the product races before changing either.
+
+- **Wait on the effect itself, never sleep.** `await new Promise((r) => setTimeout(r, 200))` and `await sleep(200)` from `node:timers/promises` hope the work finished. Wait on the effect you assert with `vi.waitFor`, `expect.poll`, a promise the code resolves, or the signal that proves it happened (`Network.setCookie` or `cookieStore.set` resolving, `waitForRequest`, `Target.targetDestroyed`, `before-quit`). A navigation finishing does not mean a cookie write, a request, or a teardown landed. Read state such as `navigator.userActivation` only after that barrier, as a precondition check.
+- **Use fake timers for time-driven logic.** `vi.useFakeTimers()` replaces real delays. `setTimeout(r, 0)` is a macrotask yield, not a sleep, and stays allowed.
+- **Do not assert wall-clock throughput or byte ratios.** "At least N frames in 1 s" or "output under 2x input" swings with runner speed. Count events and ticks instead.
+- **Size real-browser timeouts for CI load.** A budget that only just fits locally fails on a busy runner. Size it so only the deliberate stall in the test can exhaust it.
+- **Attach diagnostics to status assertions.** `expect(res.status).toBe(200)` fails with `expected 500 to be 200` and nothing else; write `expect(res.status, JSON.stringify(res.error)).toBe(200)`.
+- **Stress timing-sensitive tests before shipping.** Run a new or edited test that waits, races, or times out 20 times in a row, ideally alongside the full package suite for CPU load, and fix any failure at the root:
+
+  ```bash
+  for i in $(seq 1 20); do pnpm --filter <pkg> exec vitest run <file> || exit 1; done
+  ```
+
+`e2e/no-test-sleep` enforces the sleep rule in `packages/*/tests/**`: it flags a `new Promise` that only resolves from a non-zero `setTimeout`, and non-zero `setTimeout` or `scheduler.wait` from `node:timers/promises`. A timer that caps an event wait (the executor also passes `resolve` to a listener) is allowed. For a deliberate negative wait, a timer-contract test, a fake-timer-driven delay, or a fake modeling a slow dependency, add `// oxlint-disable-next-line e2e/no-test-sleep -- <reason>`. The legacy baseline in `.oxlintrc.json` only shrinks; never add a file to it.
+
+## 3. Do NOT test (low-value catalog)
 
 Skip these when writing tests, and delete or collapse them when reviewing or auditing:
 
@@ -34,7 +51,7 @@ Skip these when writing tests, and delete or collapse them when reviewing or aud
 - **Caller replays of shared logic:** Re-testing a core helper's edge cases through every engine or CLI wrapper that delegates to it. Test the helper's matrix once at its owner, and keep one wiring check at the caller if wiring can break.
 - **Non-contract wording and trivial formatters:** Exact error message prose (unless the message/hint is a documented user contract), or micro-tests for trivial best-effort formatting/telemetry helpers unless guarding a real bug.
 
-## 3. Retention bar (never delete these)
+## 4. Retention bar (never delete these)
 
 Never prune or weaken tests that uniquely protect:
 
@@ -49,7 +66,7 @@ Never prune or weaken tests that uniquely protect:
   - Cross-platform path/tool boundaries and rerun/repeat/serial-group accounting
 - **Unique reachable branches:** Keep at least one clear test per distinct reachable branch. When pruning, collapse duplicates rather than removing the only guard for a real failure mode.
 
-## 4. Before / after examples
+## 5. Before / after examples
 
 **Runtime type check on a TypeScript-only internal seam -> Delete:**
 
@@ -90,15 +107,15 @@ expect(pool.calls).toEqual(['enable', 'read', 'reset', 'read', 'disable']);
 // and one for a throwing listener not breaking sibling listeners. Drop synthetic 4-fault piles.
 ```
 
-## 5. Auditing and pruning existing tests
+## 6. Auditing and pruning existing tests
 
 When asked to audit or prune tests in a package or file:
 
 1. **Read the implementation and the test file together.** Never judge a test from its title alone - inspect the branch it exercises in `src/`.
 2. **Check overlap with nearby tests and integration tests.** If a lower-level test duplicates an integration/contract test (or vice versa) without adding a faster distinct failure mode, keep the stronger single guard.
 3. **Classify every test in the file:**
-   - **Delete:** Matches Section 2 (low-value catalog) and fails Section 1 (pre-write gate).
+   - **Delete:** Matches Section 3 (low-value catalog) and fails Section 1 (pre-write gate).
    - **Collapse:** Multiple `it()` blocks hitting the same branch or sharing identical setup -> merge into one cohesive test or compact `it.each` without losing any distinct reachable branch.
-   - **Keep:** Satisfies Section 3 (retention bar) or uniquely guards a realistic, reachable regression.
+   - **Keep:** Satisfies Section 4 (retention bar) or uniquely guards a realistic, reachable regression.
 4. **Clean up test helpers and imports** made unused by deletions so `oxlint` and `fallow` stay clean. Never modify production code during a test-only pruning pass.
 5. **Verify:** Run the package's unit tests (`pnpm --filter <pkg> exec vitest run <file>`) and confirm every remaining test passes. Report counts (`tests before -> after`, `lines before -> after`) and a short summary of what was removed or collapsed and why.

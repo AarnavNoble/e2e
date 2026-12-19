@@ -4,6 +4,7 @@ import { noChainedTypeAssertions } from './no-chained-type-assertions.ts';
 import { noComplexCondition } from './no-complex-condition.ts';
 import { noIndirectTernary } from './no-indirect-ternary.ts';
 import { noPlatformInCore } from './no-platform-in-core.ts';
+import { noTestSleep } from './no-test-sleep.ts';
 import { noUncheckedJson } from './no-unchecked-json.ts';
 
 export default definePlugin({
@@ -14,6 +15,7 @@ export default definePlugin({
     'no-complex-condition': noComplexCondition,
     'no-indirect-ternary': noIndirectTernary,
     'no-platform-in-core': noPlatformInCore,
+    'no-test-sleep': noTestSleep,
     'no-unchecked-json': noUncheckedJson,
   },
 });
