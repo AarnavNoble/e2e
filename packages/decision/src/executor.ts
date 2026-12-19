@@ -212,14 +212,16 @@ class Step {
    * a point tap landed.
    */
   private async settle({ space, screenshot }: Acting): Promise<void> {
+    const first = this.previousFingerprint === undefined;
     const changed = space.fingerprint !== this.previousFingerprint;
     this.previousFingerprint = space.fingerprint;
     if (this.pendingTurn !== undefined) {
       this.pendingTurn.outcome += changed ? ', page changed' : ', page unchanged';
       this.pendingTurn = undefined;
     }
+    // The first look has no earlier screen to compare, so a replayed action's effect stays unknown.
     const previous = this.history.at(-1);
-    if (previous !== undefined) this.history[this.history.length - 1] = { ...previous, pageChanged: changed };
+    if (previous !== undefined && !first) this.history[this.history.length - 1] = { ...previous, pageChanged: changed };
     await this.locator.settle(screenshot);
   }
   /**

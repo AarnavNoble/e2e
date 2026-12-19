@@ -566,6 +566,7 @@ describe('context', () => {
     if (history === undefined) throw new Error('expected recent actions in the first request');
     expect(history[0]).toMatchObject({ action: 'tap button Save', replayed: true });
     expect(history[1]).toMatchObject({ action: 'type Name', uncertain: true });
+    expect(history[1]).not.toHaveProperty('pageChanged');
   });
   it('keeps secret handles out of replayed summaries', async () => {
     const { model, requests } = scriptedDecision(choose('done'));
