@@ -53,7 +53,7 @@ export interface ResolvedAgentConfig {
    * process boundary: workers re-resolve the config module.
    */
   readonly executor: StepExecutor | undefined;
-  /** Undefined until a model is configured; acquiring `agent` then fails. */
+  /** The built-in agent needs an explicit model for live calls. */
   readonly model: ResolvedModel | undefined;
   /**
    * The judgment tier's model: `judge`, or the executor's own judge, when one

@@ -9,7 +9,8 @@ import { isFileApp } from '../config/app.ts';
 import type { StepExecutorContext } from './executor.ts';
 import type { JSONSchema7 } from 'ai';
 import type { AgentCacheContext } from '../cache/context.ts';
-import type { ResolvedAgentConfig } from '../config/agent.ts';
+import { markUnservedModel } from '../internal/unserved-model.ts';
+import { missingModelError, type ResolvedAgentConfig } from '../config/agent.ts';
 import type { ResolvedApp, ResolvedConfig } from '../config/resolve.ts';
 import type { TargetSession } from '../engine/surface.ts';
 import type { DebugTrace } from '../internal/debug.ts';
@@ -79,6 +80,13 @@ export interface AgentSelection {
   readonly agentContext: string | undefined;
   /** Resolved project tools for the built-in agent, used by trace replay; absent for custom executors. */
   readonly tools?: () => Readonly<Record<string, AgentTool>>;
+}
+
+/** A replay can defer the built-in agent's model check until the first live call. */
+export function requireLiveModel(agent: AgentSelection, api: string): void {
+  if (agent.customExecutor || agent.config.model !== undefined) return;
+  const error = missingModelError(agent.name, `${api} requires a live model`);
+  throw markUnservedModel(error, error.message);
 }
 
 /** Attempt-scoped services one agent fixture needs. */
@@ -334,6 +342,7 @@ export class Invocation {
     validate: (value: unknown) => ProtocolValidation<Value>;
     prompt: PromptInput;
   }): Promise<Value> {
+    requireLiveModel(this.agent, this.options.api);
     let repair: PromptInput['repair'] = request.prompt.repair;
     this.metrics.contextBytes = tokenUpperBound(this.agent.agentContext ?? '');
     for (;;) {

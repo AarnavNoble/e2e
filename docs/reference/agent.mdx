@@ -21,8 +21,9 @@ test('invite a teammate', async ({ app, agent }) => {
 });
 ```
 
-The built-in agent needs a configured model. Without one, the first use of
-the `agent` fixture stops the run with `MODEL_UNAVAILABLE` (exit 2).
+The built-in agent can replay recorded `act` steps without a model. The first
+call that needs a live model stops the run with `MODEL_UNAVAILABLE` (exit 2)
+if none is configured. With caching off, the check runs at agent selection.
 [Custom executors](/executors) can run `act` and
 `assert` without a model; `waitFor` and `extract` still need one unless
 the executor [answers them itself](/executors#what-the-executor-handles).

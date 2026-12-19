@@ -2105,13 +2105,14 @@ secret, and `CI` switches the defaults below.
 | Setting | Order |
 | --- | --- |
 | Base URL | the target's `app.url`, required at config load for `web()` (`INVALID_CONFIG` if missing); [`app.linkBase`](#linkbase) for `screen.navigate(path)` on a device without `app.url`; a pinned mobile, Electron, or desktop app launches without a URL before the first screen operation |
-| Built-in agent model | `agents.<name>.model`, then `MODEL_UNAVAILABLE` at `agent` acquisition |
+| Built-in agent model | `agents.<name>.model`, required for live calls |
 | Custom executor model | `agents.<name>.model`, or the model the executor brought; two different values is `INVALID_CONFIG` |
 | Model credential | the provider package's own variable or the key passed at construction, read by the provider on the first model call |
 | Credential username and password | the `E2E_USER_*` variable, then the config value |
 
-The built-in agent checks for a missing model once per run, when the `agent`
-fixture is first acquired, and stops the run with exit 2. A custom
+Without a model, the built-in agent can replay recordings. The first live
+call stops the run with `MODEL_UNAVAILABLE` (exit 2). With caching off,
+the check runs at agent selection. A custom
 [executor](#executor) can implement `act` and `assert` without a model.
 `waitFor` and `extract` still require one, unless the executor
 [answers judgments itself](/executors#what-the-executor-handles).

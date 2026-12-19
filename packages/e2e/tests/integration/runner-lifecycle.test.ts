@@ -1435,6 +1435,7 @@ test('queued behind it too', async () => {});
       });
       expect(aborted.exitCode).toBe(2);
       expect(aborted.report.run.errors.map((error) => error.code)).toEqual(['MODEL_UNAVAILABLE']);
+      expect(aborted.report.run.errors[0]?.message).toContain('agent.assert');
       expect(aborted.report.run.summary.discovered).toBe(3);
       expect(['MODEL_UNAVAILABLE', 'INTERRUPTED']).toContain(resultByTitle(aborted, 'needs the model').attempts.at(-1)!.error!.code);
       for (const title of ['queued behind it', 'queued behind it too']) {

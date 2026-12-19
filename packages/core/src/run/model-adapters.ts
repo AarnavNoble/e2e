@@ -23,33 +23,26 @@ export class ModelAdapters {
   /**
    * Builds an agent's adapter on its first use and rethrows a failure on
    * every later one; `name` is the agent's key, which a missing model names.
-   * A custom executor with no model configured is exempt: its `act` steps
-   * need none, and judgment methods run on it when it answers questions,
-   * else fail on first use.
+   * Replay and custom executors can run without a model. Leave those
+   * agents unchecked in case a later session has caching disabled.
    */
-  readonly preflight = (agent: ResolvedAgentConfig, name: string): void => {
-    if (!this.checked.has(agent)) {
-      this.checked.add(agent);
-      if (agent.executor === undefined || agent.model !== undefined) {
-        try {
-          // Same instance, same adapter: a judge that is the model costs nothing.
-          this.build(agent.model, name);
-          this.build(agent.judge, name);
-        } catch (cause) {
-          const failure = classifyError(cause);
-          if (this.onFailure === undefined) {
-            this.checked.delete(agent);
-            throw failure;
-          }
-          this.failure = failure;
-          this.onFailure(failure);
-        }
-      }
-    }
+  readonly preflight = (agent: ResolvedAgentConfig, name: string, canReplay = false): void => {
     if (this.failure !== undefined) throw this.failure;
+    if (this.checked.has(agent)) return;
+    if (agent.model === undefined && (canReplay || agent.executor !== undefined)) return;
+    try {
+      // Same instance, same adapter: a judge that is the model costs nothing.
+      this.build(agent.model, name);
+      this.build(agent.judge, name);
+      this.checked.add(agent);
+    } catch (cause) {
+      const failure = classifyError(cause);
+      this.unservedModel(failure);
+      throw failure;
+    }
   };
 
-  /** A model the provider refused, met by a step's call: reported to the run once, and every later preflight rethrows it; a program's is not remembered. */
+  /** A missing or refused model: reported to the run once, and every later preflight rethrows it; a program's is not remembered. */
   readonly unservedModel = (error: E2EError): void => {
     if (this.failure !== undefined || this.onFailure === undefined) return;
     this.failure = error;
