@@ -250,19 +250,7 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
   }
   const errors = [...current.run.errors, ...(carried?.errors ?? []), ...otherShardFailures];
   const summary = summarizeResults(results, serialGroups);
-  let status = current.run.status;
-  if (status === 'passed' && (errors.length > 0 || summary.failed > 0 || [...carriedById.values()].some((row) => row.status !== 'interrupted'))) {
-    status = 'failed';
-  } else if (status === 'blocked') {
-    const groups = new Map(serialGroups.map((group) => [group.id, group]));
-    const hasNonBlockableFailure = results.some((row) => {
-      if (row.selected === false || !FAILED_STATUSES.has(row.status)) return false;
-      const code = outcome(row, groups).verdict.error?.code;
-      return code === undefined || !BLOCKABLE_CODES.has(code as AgentErrorCode);
-    });
-    const hasUndeliveredSkip = carried?.results.some((row) => row.status === 'skipped' && isUnreached(row));
-    if (errors.length > 0 || hasNonBlockableFailure || hasUndeliveredSkip) status = 'failed';
-  }
+  const status = foldedRunStatus(current.run, results, serialGroups, errors.length > 0, summary.failed > 0, [...carriedById.values()]);
   // The run that chose the tests decides the shard and merge provenance, so the rerun's own are dropped.
   const { shard: _rerunShard, merge: _rerunMerge, systemLoad: _rerunSystemLoad, ...currentRun } = current.run;
   // A quiet rerun does not hide the load that may have caused the first pass's failures.
@@ -288,6 +276,25 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
       ...(systemLoad === undefined ? {} : { systemLoad }),
     },
   };
+}
+
+/**
+ * The status of the fold. A passed rerun fails on any failure or on a
+ * carried row that reached a verdict. A blocked rerun fails on a run error,
+ * a failure that is not blockable, or a carried skip for a test the run
+ * still owed, and stays blocked otherwise.
+ */
+function foldedRunStatus(run: ReportRun, results: readonly ReportResult[], serialGroups: readonly ReportSerialGroup[], hasErrors: boolean, hasFailed: boolean, carriedRows: readonly ReportResult[]): ReportRun['status'] {
+  if (run.status === 'passed') return hasErrors || hasFailed || carriedRows.some((row) => row.status !== 'interrupted') ? 'failed' : 'passed';
+  if (run.status !== 'blocked') return run.status;
+  const groups = new Map(serialGroups.map((group) => [group.id, group]));
+  const hasNonBlockableFailure = results.some((row) => {
+    if (row.selected === false || !FAILED_STATUSES.has(row.status)) return false;
+    const code = outcome(row, groups).verdict.error?.code;
+    return code === undefined || !BLOCKABLE_CODES.has(code as AgentErrorCode);
+  });
+  const hasUndeliveredSkip = run.carried?.results.some((row) => row.status === 'skipped' && isUnreached(row)) === true;
+  return hasErrors || hasNonBlockableFailure || hasUndeliveredSkip ? 'failed' : 'blocked';
 }
 
 /** Show a failure that affected the rerun without adding the test to this shard's totals. */
