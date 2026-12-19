@@ -135,7 +135,7 @@ function startFixture(
 /** One instance of a worker fixture, and the instances of the chain fixtures it was set up with. */
 interface WorkerInstance {
   readonly inputs: readonly Promise<unknown>[];
-  readonly instance: Promise<unknown>;
+  readonly instance: Promise<{ readonly value: unknown }>;
 }
 
 /**
@@ -172,9 +172,10 @@ export class WorkerFixturePool {
    * hands over the very object it extends still gets instances of its own.
    * A setup that fails is forgotten, so the next test to need the fixture
    * tries again; one still running is shared by everyone who asks
-   * meanwhile.
+   * meanwhile. The value comes boxed, so a fixture that hands over a
+   * promise hands over the promise, not what it settles to.
    */
-  acquire(definition: FixtureDefinition, inputs: readonly Promise<unknown>[], fixtures: object): Promise<unknown> {
+  acquire(definition: FixtureDefinition, inputs: readonly Promise<unknown>[], fixtures: object): Promise<{ readonly value: unknown }> {
     const key = definition.identity ?? definition;
     const known = this.instances.get(key) ?? [];
     const same = known.find((entry) => entry.inputs.length === inputs.length && entry.inputs.every((input, index) => input === inputs[index]));
@@ -185,7 +186,7 @@ export class WorkerFixturePool {
       value = provided;
       this.active.push(teardown);
       return true;
-    }, true).then(() => value);
+    }, true).then(() => ({ value }));
     const entry: WorkerInstance = { inputs, instance };
     this.instances.set(key, [...known, entry]);
     instance.catch(() => {
@@ -325,7 +326,7 @@ export function bindFixtures(options: BindOptions): BoundFixtures {
       });
       const instance = pool.acquire(definition, chained, receive(inputs, (name) => pool.builtIn(name)));
       workerInstances.set(definition, instance);
-      const value = await instance;
+      const { value } = await instance;
       // The pool keeps a value that came after the attempt gave up; the attempt's cleanup, already under way, does not take it, as for a test fixture.
       if (!abandoned) provided.set(definition, value);
       return;

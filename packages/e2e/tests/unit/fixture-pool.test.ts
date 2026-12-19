@@ -665,6 +665,19 @@ describe('worker fixtures', () => {
     expect(await second.body()).toEqual({ flaky: 2 });
   });
 
+  it('hands over a promise a worker fixture provides as is, so a body that settles it can start', async () => {
+    let settle!: (value: string) => void;
+    const job = new Promise<string>((resolve) => {
+      settle = resolve;
+    });
+    const bound = attempt([fixture('job', async (_fixtures, use) => use(job), { scope: 'worker' })], ['job']);
+    await bound.setUp();
+    const { job: handed } = await bound.body();
+    expect(handed).toBe(job);
+    settle('done');
+    await expect(handed).resolves.toBe('done');
+  });
+
   it('hands a worker fixture the worker fixtures it names', async () => {
     const target = toyTarget();
     const seen: string[] = [];
