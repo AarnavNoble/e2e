@@ -185,7 +185,7 @@ any context sharing the engine. Import the type from `@e2e-dev/core`.
 | `network` | `method`, `url`, `status?`, `error?` | A request that failed or was answered with an error status. |
 | `system` | `level`, `text` | A line from the system the app runs on, such as a crash. |
 | `navigation` | `line` | Where the app went on its own. |
-| `error` | `error` | A failure on a path no call awaited, such as a throwing route handler. The context's `dispose()` fails with it too, not the next call. |
+| `error` | `error` | A failure on a path no call awaited, such as a throwing route handler. The error can fail a call already in progress. Otherwise, the next call into that context fails before it reaches the engine. If the error is still pending at `dispose()`, disposal fails. |
 
 Every event arrives with the secrets redacted, the `app.basicAuth` password
 among them. An `error` arrives as a copy of the error with its message and
