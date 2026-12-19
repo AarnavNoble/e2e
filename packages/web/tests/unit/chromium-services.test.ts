@@ -95,6 +95,12 @@ async function listen() {
     } else if (req.url === '/worker.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end("console.log('worker started')");
+    } else if (req.url === '/identity.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript' });
+      res.end(`addEventListener('message', async (event) => {
+        const { headers } = await fetch('/echo').then((response) => response.json());
+        event.source.postMessage([navigator.language, headers['user-agent'], headers['accept-language']]);
+      });`);
     } else if (req.url === '/cross') {
       const dest = req.headers.host === new URL(app.origin).host ? other : app;
       res.writeHead(302, { Location: dest.origin + '/echo' });
@@ -1524,6 +1530,26 @@ process.stdin.on('data', (chunk) => {
         child.onmessage = event => resolve(event.data);
         child.postMessage('check');
       })`)).toBe('offline');
+    } finally {
+      await worker.dispose({ signal: AbortSignal.timeout(10_000) });
+    }
+  });
+
+  // Its navigator.userAgent stays the browser's own: a service worker takes it as it starts, before any session can override it.
+  it('gives a service worker the configured user agent and locale', async () => {
+    const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE' }, { app: appAt(app.origin) });
+    try {
+      const tab = await testPage((await openHandle(worker)).handle);
+      await tab.goto(app.origin);
+      expect(await tab.evaluate(async () => {
+        const container = navigator.serviceWorker;
+        await container.register('/identity.js');
+        const { active } = await container.ready;
+        return new Promise((resolve) => {
+          container.addEventListener('message', (event) => resolve(event.data), { once: true });
+          active?.postMessage('identify', []);
+        });
+      })).toEqual(['de-DE', 'Dispatch/23', 'de-DE']);
     } finally {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }

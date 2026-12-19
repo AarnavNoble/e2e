@@ -543,6 +543,17 @@ function buildUserAgentMetadata(userAgent: string): Protocol.Emulation.UserAgent
   return { mobile: /\bMobile\b/i.test(userAgent), model: '', architecture, platform, platformVersion };
 }
 
+/** The `Emulation.setUserAgentOverride` that reports `userAgent` and `locale`, for a page or a worker; undefined when neither is set. */
+export function userAgentOverride(userAgent: string | undefined, locale: string | undefined): Protocol.Emulation.SetUserAgentOverrideRequest | undefined {
+  if (userAgent === undefined && locale === undefined) return undefined;
+  // An empty userAgent keeps Chromium's own User-Agent and Client Hints when only locale is set.
+  return {
+    userAgent: userAgent ?? '',
+    ...(locale === undefined ? {} : { acceptLanguage: locale }),
+    ...(userAgent === undefined ? {} : { userAgentMetadata: buildUserAgentMetadata(userAgent) }),
+  };
+}
+
 /** Whether a frame with no world yet has a document that would paint: one that committed anything but an empty `about:blank`. */
 export function paintsWithoutWorld(frame: Pick<CdpFrame, 'mainWorldId' | 'url'>): boolean {
   return frame.mainWorldId === undefined && frame.url !== '' && frame.url !== 'about:blank';
@@ -1775,15 +1786,8 @@ export class CdpPage {
       if (media.reducedMotion !== undefined) features.push({ name: 'prefers-reduced-motion', value: media.reducedMotion });
       sends.push(session.send('Emulation.setEmulatedMedia', { features }));
     }
-    if ((wants('userAgent') || wants('locale')) && (userAgent !== undefined || locale !== undefined)) {
-      // An empty userAgent keeps Chromium's own User-Agent and Client Hints when only locale is set.
-      const userAgentMetadata = userAgent === undefined ? undefined : buildUserAgentMetadata(userAgent);
-      sends.push(session.send('Emulation.setUserAgentOverride', {
-        userAgent: userAgent ?? '',
-        ...(locale === undefined ? {} : { acceptLanguage: locale }),
-        ...(userAgentMetadata === undefined ? {} : { userAgentMetadata }),
-      }));
-    }
+    const override = userAgentOverride(userAgent, locale);
+    if ((wants('userAgent') || wants('locale')) && override !== undefined) sends.push(session.send('Emulation.setUserAgentOverride', override));
     if (wants('locale') && locale !== undefined) {
       sends.push(
         session.send('Emulation.setLocaleOverride', { locale }).catch((cause: unknown) => {
@@ -1820,16 +1824,8 @@ export class CdpPage {
   /** User-agent and accept-language overrides for a dedicated worker session. */
   private workerEmulationCommands(session: Session, only?: keyof PageEmulation): Promise<unknown>[] {
     if (only !== undefined && only !== 'userAgent' && only !== 'locale') return [];
-    const { userAgent, locale } = this.emulation;
-    if (userAgent === undefined && locale === undefined) return [];
-    const userAgentMetadata = userAgent === undefined ? undefined : buildUserAgentMetadata(userAgent);
-    return [
-      session.send('Emulation.setUserAgentOverride', {
-        userAgent: userAgent ?? '',
-        ...(locale === undefined ? {} : { acceptLanguage: locale }),
-        ...(userAgentMetadata === undefined ? {} : { userAgentMetadata }),
-      }).catch(() => undefined),
-    ];
+    const override = userAgentOverride(this.emulation.userAgent, this.emulation.locale);
+    return override === undefined ? [] : [session.send('Emulation.setUserAgentOverride', override).catch(() => undefined)];
   }
 
   /** Applies one emulation setting on every session of the page and keeps it for the ones that attach later. */
