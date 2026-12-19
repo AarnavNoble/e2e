@@ -9,6 +9,8 @@
  * rerun's reporters as `FinishedRun.lastRun`.
  */
 
+import { BLOCKABLE_CODES } from '@e2e-dev/core/lib/agent/executor';
+import type { AgentErrorCode } from '@e2e-dev/core/lib/types';
 import { E2EError, serializeError } from '@e2e-dev/core/lib/internal/errors';
 import { isUnreached } from '../run/last-run.ts';
 import type { Report1Document as Report, ReportError } from './build.ts';
@@ -150,8 +152,10 @@ export function runDuration(run: ReportRun): number {
  * test another filter kept out of the rerun can have, or the rerun carries
  * a test it owed and never ran, a failure limit's skip among them, or a
  * suite hook failure whose scope it did not run again (`run.carried`). Then
- * the fold fails, since the suite is not known to pass. A carried test the
- * first pass interrupted reached no verdict: it leaves the outcome alone, and
+ * the fold fails, except that a blocked rerun stays blocked if every failure
+ * is blockable and there are no run errors or carried skips for tests the
+ * run still owes. A test interrupted on the first pass reached no verdict,
+ * so carrying it leaves the outcome alone, and
  * the fold does not read as a pass. The first run's start time and shard
  * (or that it had none) are kept, and so is each row that run gave another
  * shard. A failure of one of those tests appears as a run error. The duration
@@ -244,11 +248,21 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
       otherShardFailures.push(otherShardFailure(row, carriedGroupMap));
     }
   }
-  const carriedErrors = carried?.errors ?? [];
-  const carriedFailure =
-    carriedErrors.length > 0 ||
-    [...carriedById.values()].some((result) => result.status !== 'interrupted') ||
-    results.some((result) => result.selected !== false && FAILED_STATUSES.has(result.status));
+  const errors = [...current.run.errors, ...(carried?.errors ?? []), ...otherShardFailures];
+  const summary = summarizeResults(results, serialGroups);
+  let status = current.run.status;
+  if (status === 'passed' && (errors.length > 0 || summary.failed > 0 || [...carriedById.values()].some((row) => row.status !== 'interrupted'))) {
+    status = 'failed';
+  } else if (status === 'blocked') {
+    const groups = new Map(serialGroups.map((group) => [group.id, group]));
+    const hasNonBlockableFailure = results.some((row) => {
+      if (row.selected === false || !FAILED_STATUSES.has(row.status)) return false;
+      const code = outcome(row, groups).verdict.error?.code;
+      return code === undefined || !BLOCKABLE_CODES.has(code as AgentErrorCode);
+    });
+    const hasUndeliveredSkip = carried?.results.some((row) => row.status === 'skipped' && isUnreached(row));
+    if (errors.length > 0 || hasNonBlockableFailure || hasUndeliveredSkip) status = 'failed';
+  }
   // The run that chose the tests decides the shard and merge provenance, so the rerun's own are dropped.
   const { shard: _rerunShard, merge: _rerunMerge, systemLoad: _rerunSystemLoad, ...currentRun } = current.run;
   // A quiet rerun does not hide the load that may have caused the first pass's failures.
@@ -258,14 +272,14 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
     ...current,
     run: {
       ...currentRun,
-      status: carriedFailure && current.run.status === 'passed' ? 'failed' : current.run.status,
-      exitCode: carriedFailure && current.run.exitCode === 0 ? 1 : current.run.exitCode,
+      status,
+      exitCode: status === 'failed' && current.run.exitCode === 0 ? 1 : current.run.exitCode,
       startedAt: lastRun.run.startedAt,
       durationMs: runDuration(lastRun.run) + runDuration(current.run),
       serialGroups,
       results,
-      errors: [...current.run.errors, ...carriedErrors, ...otherShardFailures],
-      summary: summarizeResults(results, serialGroups),
+      errors,
+      summary,
       usage: combineReportUsage(lastRun.run.usage, current.run.usage, results.length),
       filters: lastRun.run.filters,
       changes: lastRun.run.changes,
