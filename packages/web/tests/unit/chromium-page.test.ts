@@ -71,6 +71,12 @@ const PAGES: Readonly<Record<string, string>> = {
   // A frame with a frame of its own, which leaves with its document when the outer one loads another.
   '/nests': '<!doctype html><body><iframe id="outer" src="/nested" style="width:300px;height:120px"></iframe></body>',
   '/nested': '<!doctype html><body><p>Nested</p><iframe srcdoc="<p>Deep</p>" style="width:100px;height:40px"></iframe></body>',
+  // A frame of another site whose renderer is stuck in a script for a while once the page asks.
+  '/busy-frame': '<!doctype html><body><iframe id="busy" src="OTHER_SITE/busy-inner"></iframe></body>',
+  '/busy-inner': `<!doctype html><body><p>Status: pending</p><script>addEventListener('message', () => {
+    const end = Date.now() + 3000;
+    while (Date.now() < end);
+  });</script></body>`,
   // The button is mounted anew the first time the pointer arrives over it, as a component that renders its hover state does.
   '/remounts': `<!doctype html><body><button id="b" onclick="globalThis.taps += 1">Save</button><script>
     globalThis.taps = 0;
@@ -489,6 +495,21 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(own.frames()).toHaveLength(2);
       const blob = await captureScreenshot(own, {}, call());
       expect(blob.size).toBeGreaterThan(0);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('times out a frame chain whose frame the deadline left unread, never calling the frame missing', async () => {
+    const own = await tab('/busy-frame');
+    try {
+      await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
+      await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#busy').contentWindow.postMessage('spin', '*')`);
+      // The frame cannot say it started while it spins; it starts within a task of the message.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
+      await expect(locate(own, frameNode('#busy', selectorNode('p')), { registry, settings, deadline: Date.now() + 500, signal: new AbortController().signal }))
+        .rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
     } finally {
       await own.close();
     }
