@@ -50,8 +50,8 @@ export function markRunningTestExpectedToFail(condition: unknown, reason: string
   attempt.expectFailure(expectedFailureReason(reason));
 }
 
-/** Why a test cannot be marked from its teardown. */
-const LATE = 'a test from an afterEach hook or a fixture teardown: its verdict is already reached';
+/** Why a mark or skip made from an afterEach hook or a fixture teardown comes too late; `test.skip()`'s refusal shares it. */
+export const LATE_VERDICT = 'a test from an afterEach hook or a fixture teardown: its verdict is already reached';
 
 /** Why the running attempt cannot be marked. */
 function unmarkable(attempt: { readonly testKind: 'test' | 'setup' }): string {
@@ -61,5 +61,5 @@ function unmarkable(attempt: { readonly testKind: 'test' | 'setup' }): string {
 
 /** The error for a mark made once the verdict is reached, from an afterEach hook or a fixture teardown. */
 export function lateExpectedFailureError(): TestError {
-  return new TestError('INVALID_ARGUMENT', `test.fail() cannot mark ${LATE}`);
+  return new TestError('INVALID_ARGUMENT', `test.fail() cannot mark ${LATE_VERDICT}`);
 }

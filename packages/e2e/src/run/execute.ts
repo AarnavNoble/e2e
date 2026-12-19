@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { TargetSession } from '@e2e-dev/core/lib/engine/surface';
 import type { ResolvedConfig, ResolvedTarget } from '../config/project.ts';
 import { classifyError, ConfigurationError, E2EError, recordedText, serializeError, TestError, TestTimeoutError, withHint, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
-import { attemptStep, isRuntimeSkip, type CaughtRuntimeSkip } from '../internal/skip.ts';
+import { attemptStep, isRuntimeSkip, recordTeardownThrow, type CaughtRuntimeSkip } from '../internal/skip.ts';
 import { lateExpectedFailureError } from '../internal/expected-failure.ts';
 import { settleExpectedFailure } from './expected-failure.ts';
 import type { ExecutorAttempt } from '@e2e-dev/core/lib/agent/executor';
@@ -1225,7 +1225,9 @@ export class TargetExecutor implements SerialHost {
             hookAbort.abort(),
           );
         } catch (cause) {
-          recordFailure(cause, 'afterEach');
+          // A skip agrees with a verdict that is already a skip; after any other verdict, a failure
+          // that outranks the body's skip included, it comes too late.
+          recordTeardownThrow(cause, skipped !== undefined && failure === undefined, (late) => recordFailure(late, 'afterEach'));
         }
       }
       // Flush callbacks twice even with no teardown. Only user code between the flushes calls for another environment read.

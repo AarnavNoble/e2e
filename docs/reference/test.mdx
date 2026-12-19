@@ -137,6 +137,7 @@ runtime condition is truthy.
 | --- | --- |
 | `INVALID_ARGUMENT` | Called in a setup test with a truthy condition, or none. A setup test cannot skip because other tests depend on its sessions. |
 | `INVALID_ARGUMENT` | A Promise or function condition inside a running test, its hooks, or its fixtures. |
+| `INVALID_ARGUMENT` | A truthy condition, or none, in an `afterEach` hook or a test-scoped fixture teardown after a test that did not skip, where its verdict is already reached. Playwright instead marks a passed test skipped. After a failure, Playwright keeps the failure but still changes the expected status to skipped, so a failure that `test.fail()` expected becomes unexpected. After a skipped test with no earlier error, such as a failed soft assertion or teardown, the call records no error, and the rest of that hook or teardown does not run. |
 | `COLLECTION_ERROR` | The conditional form, outside a test body. |
 | `COLLECTION_ERROR` | The registration form, inside a serial group. Set [`skip`](#skip) on the serial `describe` instead. |
 
@@ -182,6 +183,7 @@ test.fixme(); // inside a body, always
 | --- | --- |
 | `INVALID_ARGUMENT` | Called in a setup test with a truthy condition, or none. A setup test cannot skip because other tests depend on its sessions. |
 | `INVALID_ARGUMENT` | A Promise or function condition inside a running test, its hooks, or its fixtures. |
+| `INVALID_ARGUMENT` | A truthy condition, or none, in an `afterEach` hook or a test-scoped fixture teardown after a test that did not skip, as for `test.skip`. |
 | `COLLECTION_ERROR` | The conditional form, outside a test body. Use `test.fixme(title, fn)` at collection. |
 | `COLLECTION_ERROR` | The registration form, inside a serial group. Set [`skip`](#skip) on the serial `describe` instead. |
 
@@ -420,8 +422,9 @@ test('buys a ticket', async ({ app, screen }) => {
 - In a fixture, call it before or after `use()`. In a test-scoped fixture, a
   `test.step` around `use()` fails the test with `STEP_NOT_AWAITED`.
 - A failed [`expect.soft`](/reference/expect#soft-assertions) inside it does not
-  fail the step. A `test.skip()` inside it skips the test and the step
-  passes.
+  fail the step. A `test.skip()` inside a step ends the step without failing
+  it. The test or hook still follows the [`test.skip()` rules](#test-skip),
+  including the refusal of a skip in teardown after a verdict other than skipped.
 - [`e2e run --step`](/reference/cli#e2e-run) stops before each call inside
   it, not before the `test.step` itself.
 

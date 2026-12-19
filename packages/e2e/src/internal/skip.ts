@@ -12,6 +12,7 @@ import { currentAttempt, type PublishedAttempt } from '../expect/attempt.ts';
 import type { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import type { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { CollectionError, TestError } from '@e2e-dev/core/lib/internal/errors';
+import { LATE_VERDICT } from './expected-failure.ts';
 import type { SelfSkipCause } from '../run/records.ts';
 import { readRunningCondition } from './condition.ts';
 
@@ -129,4 +130,18 @@ export function skipRunningTest(
     throw new TestError('INVALID_ARGUMENT', `${api}() cannot skip a setup test: the sessions it declares are owed to their consumers`);
   }
   throw new RuntimeSkip(reason, RUNTIME_SKIP_APIS[api].cause);
+}
+
+/**
+ * Records what an afterEach hook or a fixture teardown threw. A skip thrown
+ * after a test that did not skip comes too late: the attempt's verdict is
+ * already reached there, as for a late `test.fail()`, so it is recorded as an
+ * error. After a skipped test (`agrees`) the skip matches the verdict and
+ * nothing is recorded.
+ */
+export function recordTeardownThrow(cause: unknown, agrees: boolean, record: (failure: unknown) => void): void {
+  if (!isRuntimeSkip(cause)) return record(cause);
+  if (agrees) return;
+  const call = cause.cause === 'fixme' ? 'test.fixme()' : 'test.skip()';
+  record(new TestError('INVALID_ARGUMENT', `${call} cannot skip ${LATE_VERDICT}; call it in the test body or a beforeEach hook`));
 }

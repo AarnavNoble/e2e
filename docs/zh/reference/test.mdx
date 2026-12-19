@@ -108,6 +108,7 @@ test.skip('not on this tenant'); // inside a body, always
 | 抛出 | 条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 在准备测试中调用，且条件为真或未给出条件。准备测试不能跳过，因为其他测试依赖它的会话。 |
+| `INVALID_ARGUMENT` | 在未跳过的测试之后，于 `afterEach` 钩子或测试作用域的测试夹具清理中使用真条件或未给出条件，此时测试结果已经确定。Playwright 则会把通过的测试标记为跳过；失败后会保留该失败，但仍把预期状态改为跳过，因此 `test.fail()` 预期的失败会变成意外失败。在已跳过且此前没有错误（例如失败的软断言或清理）的测试之后，该调用不记录错误，但该钩子或清理中其后的代码不会运行。 |
 | `COLLECTION_ERROR` | 在测试主体之外使用条件形式。 |
 | `COLLECTION_ERROR` | 在串行分组内使用注册形式。请改为在串行 `describe` 上设置 [`skip`](#skip)。 |
 
@@ -146,6 +147,7 @@ test.fixme(); // inside a body, always
 | 抛出 | 条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 在准备测试中调用，且条件为真或未给出条件。准备测试不能跳过，因为其他测试依赖它的会话。 |
+| `INVALID_ARGUMENT` | 在未跳过的测试之后，于 `afterEach` 钩子或测试作用域的测试夹具清理中调用，且条件为真或未给出条件，与 `test.skip` 相同。 |
 | `COLLECTION_ERROR` | 在测试主体之外使用条件形式。在收集阶段请使用 `test.fixme(title, fn)`。 |
 | `COLLECTION_ERROR` | 在串行分组内使用注册形式。请改为在串行 `describe` 上设置 [`skip`](#skip)。 |
 
