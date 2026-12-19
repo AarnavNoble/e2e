@@ -26,7 +26,7 @@ import { timestamp, uuidv7 } from '@e2e-dev/core/lib/internal/ids';
 import { MAX_TIMER_MS } from '@e2e-dev/core/lib/internal/time';
 import type { AttemptRecord, ResultRecord, RunError, SerialGroupRecord } from './records.ts';
 import { retryVerdict } from './retry.ts';
-import { SerialGroupProgress, serialGroupId } from './serial.ts';
+import { memberResults, SerialGroupProgress, serialGroupId } from './serial.ts';
 import type { HeldStep, HoldReads, StepHold, StepHoldContext } from './step-hold.ts';
 import { StepAttachmentRelay } from './step-attachment-relay.ts';
 import type { StepProgress } from './records.ts';
@@ -243,6 +243,8 @@ class SchedulerWorker {
   readonly attempts = new Map<string, PairAttempts>();
   /** What was heard of `unit`'s serial groups still running, by group report id: what a crash keeps. */
   readonly serialGroups = new Map<string, SerialGroupProgress>();
+  /** `unit`'s serial groups already reported, by group report id: a crash before their members' results settles those from them. */
+  readonly deliveredGroups = new Map<string, SerialGroupRecord>();
   sawFailure = false;
   becameReady = false;
   /** Told to tear down at once by a forced interrupt; its exit is then the one asked for. */
@@ -283,6 +285,7 @@ class SchedulerWorker {
     this.reported.clear();
     this.attempts.clear();
     this.serialGroups.clear();
+    this.deliveredGroups.clear();
     this.inFlightPair = undefined;
     this.sawFailure = false;
     const pairs: WirePair[] = unit.pairs.map((pair) => ({
@@ -1124,6 +1127,7 @@ class Scheduler {
       }
       case 'serial-group': {
         worker.serialGroups.delete(message.group.id);
+        worker.deliveredGroups.set(message.group.id, message.group);
         this.options.events.onSerialGroup(message.group);
         break;
       }
@@ -1282,7 +1286,9 @@ class Scheduler {
    * `WORKER_CRASH` attempt after them when the crash landed during an
    * attempt; one between attempts (an `afterAll` after the last) is recorded
    * on the last attempt instead, whose cleanup it forced. A serial group in
-   * flight gets a failed group attempt after its finished ones. A worker the
+   * flight gets a failed group attempt after its finished ones, and one the
+   * worker already reported gives its members the results that record says
+   * (the crash stays a `WORKER_EXIT` run error). A worker the
    * run's interrupt stopped charges no crash: a test keeps the attempts it
    * finished and the verdict they reach, as a retry the interrupt cut short
    * does, and a serial group's attempt in flight is recorded interrupted.
@@ -1329,6 +1335,14 @@ class Scheduler {
         const members = unit.pairs.filter(
           (member) => member.test.serialId === serialId && member.agent === pair.agent && member.repeat === pair.repeat,
         );
+        const delivered = worker.deliveredGroups.get(groupId);
+        if (delivered !== undefined) {
+          settledGroups.add(groupId);
+          for (const result of memberResults(delivered, members)) {
+            if (!worker.reported.has(pairKey(result.test.id, result.agent, result.repeat))) this.report(result);
+          }
+          continue;
+        }
         const settled = settleGroup(groupId, members);
         if (settled !== undefined) {
           settledGroups.add(groupId);

@@ -173,6 +173,8 @@ interface FakeBehaviour {
   readonly startAttemptBeforeHang?: boolean;
   /** Serial group attempts the unit's pairs (one group) finish before the worker hangs. */
   readonly serialRunsBeforeHang?: readonly SerialAttemptRecord[];
+  /** The worker reports the group passed with `serialRunsBeforeHang` before any member result goes out. */
+  readonly serialGroupBeforeHang?: boolean;
   /** Members the group's next attempt finishes before the worker hangs. */
   readonly serialMembersBeforeHang?: readonly SerialMemberRecord[];
   /** Instead of hanging, the worker exits on its own once it sent what came before. */
@@ -361,6 +363,25 @@ class FakeRunner implements UnitRunner {
           this.events.onMessage({ type: 'serial-member', groupId, attempt: finishedRun, member });
         }
         this.events.onMessage({ type: 'serial-attempt', groupId, attempt: finishedRun });
+      }
+      if (this.behaviour.serialGroupBeforeHang === true) {
+        this.events.onMessage({
+          type: 'serial-group',
+          group: {
+            id: serialGroupId(first!.test.serialId!, this.targetName, first!.agent, first!.repeat),
+            serialId: first!.test.serialId!,
+            declarationIndex: first!.test.declarationIndex,
+            file: first!.test.file,
+            titlePath: [],
+            targetId: this.targetName,
+            platform: 'web',
+            agent: first!.agent,
+            repeat: first!.repeat,
+            memberTestIds: message.pairs.map((pair) => pair.test.id),
+            status: 'passed',
+            attempts: [...(this.behaviour.serialRunsBeforeHang ?? [])],
+          },
+        });
       }
       const partial = this.behaviour.serialMembersBeforeHang ?? [];
       if (partial.length > 0) {
@@ -1658,6 +1679,21 @@ describe('scheduler fault handling', () => {
     expect(group.attempts[0]!.cleanup).toBe('forced');
     expect(group.attempts[0]!.secondaryErrors.map((error) => error.code)).toEqual(['WORKER_CRASH']);
     expect(collected.results.map((result) => result.status)).toEqual(['passed', 'passed']);
+    expect(collected.runErrors.map((runError) => runError.error.code)).toEqual(['WORKER_EXIT']);
+  });
+
+  it('settles members from the group record when the worker dies before their results', async () => {
+    const target = makeTarget('web', 0);
+    const pairs = serialPairs(target);
+    const passed = groupRun(pairs, 0, ['passed', 'passed']);
+    const fleet = new FakeFleet({ hangOn: ['file::web::tests/a.e2e.ts'], serialRunsBeforeHang: [passed], serialGroupBeforeHang: true, exitInsteadOfHang: true });
+    const collected = await run(makeSelection([{ target, pairs }]), makeCollection(['tests/a.e2e.ts'], pairs), fleet, { workers: 1 });
+
+    expect(collected.serialGroups.map((group) => group.status)).toEqual(['passed']);
+    expect(collected.results.map((result) => [result.status, result.serialGroupId])).toEqual([
+      ['passed', collected.serialGroups[0]!.id],
+      ['passed', collected.serialGroups[0]!.id],
+    ]);
     expect(collected.runErrors.map((runError) => runError.error.code)).toEqual(['WORKER_EXIT']);
   });
 
