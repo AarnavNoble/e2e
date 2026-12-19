@@ -350,10 +350,16 @@ async function tap(step: Step, action: ActionOf<'tap' | 'doubleTap' | 'secondary
   await clickNode(step, await actionableTarget(step, true), { clickCount, button: action.kind === 'secondaryTap' ? 'right' : 'left', modifiers });
 }
 
-/** The tap a check or a file chooser makes on the step's node: a finger's on a touchscreen, else a left click. */
-async function primaryTap(step: Step): Promise<void> {
-  if (step.touchscreen) return touchTapNode(step, 1, []);
-  await clickNode(step, await actionableTarget(step, true), {});
+/**
+ * The tap a check or a file chooser makes on the step's node: a finger's on a
+ * touchscreen, else a left click. `skip`, read once the node is actionable,
+ * just before the tap, answers true to make no tap.
+ */
+async function primaryTap(step: Step, skip?: () => Promise<boolean>): Promise<void> {
+  if (step.touchscreen) return touchTapNode(step, 1, [], skip);
+  const target = await actionableTarget(step, true);
+  if (skip !== undefined && (await skip())) return;
+  await clickNode(step, target, {});
 }
 
 async function focus(step: Step): Promise<void> {
@@ -549,7 +555,9 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
     : unchanged(' before its tab closed');
   try {
     try {
-      await primaryTap(step);
+      // The app can set the state while the control waits to become actionable, as a settings page that enables a box
+      // once it loaded the saved value does: a click then would reverse it. The poll below reads it as done.
+      await primaryTap(step, async () => (await op(control, 'checkState', want)).kind === 'already');
     } catch (cause) {
       // A tab that closed before the click went out, as while its box was still disabled, says nothing of a change:
       // the click's own failure says why it never went out.
@@ -1343,11 +1351,12 @@ async function touchTap(page: CdpPage, budget: CallBudget, at: ViewportPoint, co
   }, Math.max(1, budget.waits.remaining()), budget.call.signal));
 }
 
-/** `count` taps of one finger on the node, at the point its actionability check finds once `modifiers` are held, and the navigation they start. */
-async function touchTapNode(step: Step, count: number, modifiers: readonly KeyModifier[]): Promise<void> {
+/** `count` taps of one finger on the node, at the point its actionability check finds once `modifiers` are held, and the navigation they start; none when `skip`, read once the node is actionable, answers true. */
+async function touchTapNode(step: Step, count: number, modifiers: readonly KeyModifier[], skip?: () => Promise<boolean>): Promise<void> {
   const { page, budget } = step;
   await touchGesture(page, budget, modifiers, async (touch) => {
     const { point } = await actionableTarget(step, true);
+    if (skip !== undefined && (await skip())) return;
     await page.afterAction(async () => {
       for (let sent = 0; sent < count; sent += 1) await touch(point);
     }, Math.max(1, budget.waits.remaining()), budget.call.signal);

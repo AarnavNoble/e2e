@@ -201,6 +201,10 @@ async function setChecked(target: ActionTarget, checked: boolean, operation: Con
       });
     };
     try {
+      // The app can set the state while the control waits to become actionable, as a settings page that enables a box
+      // once it loaded the saved value does: a click then would reverse it. A trial click waits as the click does.
+      await clickControl({ kind: 'element', element }, verb, { timeout: remaining(), signal: operation.signal, trial: true });
+      if ((await read()).checked === checked) return;
       await clickControl({ kind: 'element', element }, verb, { timeout: remaining(), signal: operation.signal });
     } catch (cause) {
       // A page that closed before the click went out, as while its box was still disabled, says nothing of a
@@ -429,12 +433,12 @@ function controlPoint(label: HTMLLabelElement): { x: number; y: number } | null 
  * label when `pickStandIn` names one. The checks then run on the label, so
  * anything else on top, such as a modal, still fails NOT_ACTIONABLE. The
  * choice is read again until the control or a label renders, within the
- * deadline.
+ * deadline. With `trial`, it waits for the checks alone and clicks nothing.
  */
 async function clickControl(
   target: ActionTarget,
   verb: 'tap' | 'check' | 'uncheck',
-  options: { timeout: number; signal: AbortSignal; modifiers?: KeyModifier[] },
+  options: { timeout: number; signal: AbortSignal; modifiers?: KeyModifier[]; trial?: boolean },
 ): Promise<void> {
   const { signal, ...click } = options;
   const deadline = new Deadline(options.timeout);
