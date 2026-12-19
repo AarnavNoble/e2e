@@ -52,8 +52,8 @@ describe('CDP session recovery', () => {
   });
 
   /** Registers the host before the context opens, so a failed setup cannot leak Chrome. */
-  async function host(): Promise<RemoteChrome> {
-    const remote = await launchRemoteChrome();
+  async function host(extraArgs: readonly string[] = []): Promise<RemoteChrome> {
+    const remote = await launchRemoteChrome(extraArgs);
     activeHosts.add(remote);
     return remote;
   }
@@ -757,6 +757,86 @@ describe('CDP session recovery', () => {
       await hostControl.close();
     }
     await expect(handle.observe({ pixels: true }, operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+  });
+
+  it('reports a transport drop racing an in-flight call as ENGINE_FAILURE rather than a closed tab', async () => {
+    const remote = await host();
+    const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
+    const conn = connectionOf(handle);
+    const send = conn.send.bind(conn);
+    vi.spyOn(conn, 'send').mockImplementationOnce(async (method, params, sessionId) => {
+      const pending = send(method, params, sessionId);
+      conn.close();
+      return pending;
+    });
+    await expect(handle.locate(heading, operation())).rejects.toMatchObject({
+      code: 'ENGINE_FAILURE',
+      message: expect.stringContaining('CDP transport disconnected'),
+    });
+    const recovered = await handle.locate(heading, operation());
+    expect(recovered.length).toBeGreaterThan(0);
+  });
+
+  it('screenshots a page with an out-of-process iframe after each reconnect', async () => {
+    const remote = await host(['--site-per-process']);
+    const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
+    const crossOrigin = app.url.replace('127.0.0.1', 'localhost');
+    const page = await testPage(handle);
+    await page.setContent(`<main><h1>Frame host</h1><iframe src="${crossOrigin}/form" style="width:200px;height:120px"></iframe></main>`);
+    await expect.poll(() => {
+      const cdpPage = chromiumOf(handle).target(undefined).page;
+      return cdpPage.frames().find((frame) => frame.url.endsWith('/form') && frame.mainWorldId !== undefined && frame.session.sessionId !== cdpPage.session.sessionId) !== undefined;
+    }).toBe(true);
+    for (let round = 0; round < 3; round += 1) {
+      connectionOf(handle).close();
+      const shot = await handle.artifacts.screenshot({}, operation());
+      expect(shot.size).toBeGreaterThan(0);
+    }
+  });
+
+  it('reports a transport drop racing a screenshot as ENGINE_FAILURE rather than POLICY_DENIED', async () => {
+    const remote = await host();
+    const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
+    const conn = connectionOf(handle);
+    const send = conn.send.bind(conn);
+    let dropped = false;
+    const spy = vi.spyOn(conn, 'send').mockImplementation(async (method, params, sessionId) => {
+      const pending = send(method, params, sessionId);
+      if (!dropped && method === 'DOMSnapshot.captureSnapshot') {
+        dropped = true;
+        conn.close();
+      }
+      return pending;
+    });
+    try {
+      await expect(handle.artifacts.screenshot({}, operation())).rejects.toMatchObject({
+        code: 'ENGINE_FAILURE',
+        message: expect.stringContaining('CDP transport disconnected'),
+      });
+      expect(dropped).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    const recovered = await handle.artifacts.screenshot({}, operation());
+    expect(recovered.size).toBeGreaterThan(0);
+  });
+
+  it('reports a transport drop racing a WebMCP call as ENGINE_FAILURE rather than a closed tab', async () => {
+    const remote = await host();
+    const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
+    const browser = driverOf(handle);
+    const conn = connectionOf(handle);
+    const send = conn.send.bind(conn);
+    vi.spyOn(conn, 'send').mockImplementationOnce(async (method, params, sessionId) => {
+      const pending = send(method, params, sessionId);
+      conn.close();
+      return pending;
+    });
+    await expect(browser.shown.webMcp.listTools()).rejects.toMatchObject({
+      code: 'ENGINE_FAILURE',
+      message: expect.stringContaining('CDP transport disconnected'),
+    });
+    expect(await browser.shown.url()).toContain('/login');
   });
 
 });
