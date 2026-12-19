@@ -1208,10 +1208,40 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return captionTag === undefined ? undefined : Array.from(el.children).find((child) => tagOf(child).toLowerCase() === captionTag);
   };
 
-  /** The `<label>` elements associated with a labelable element (button, input, meter, output, progress, select, textarea). */
+  /** The interface of a labelable HTML element, whose built-in `labels` getter lists its `<label>` elements; undefined for any other element. */
+  const labelableTypeOf = (el: Element): { readonly prototype: object } | undefined => {
+    if (!isHtml(el)) return undefined;
+    switch (localOf(el)) {
+      case 'button': return HTMLButtonElement;
+      case 'input': return HTMLInputElement;
+      case 'meter': return HTMLMeterElement;
+      case 'output': return HTMLOutputElement;
+      case 'progress': return HTMLProgressElement;
+      case 'select': return HTMLSelectElement;
+      case 'textarea': return HTMLTextAreaElement;
+      default: return undefined;
+    }
+  };
+
+  /**
+   * A form-associated custom element's labels, which it exposes as its own
+   * `labels` (its ElementInternals.labels), as in Playwright: only a NodeList
+   * counts, so a page's own data there is no label.
+   */
+  const customLabelsOf = (el: Element): unknown => (isHtml(el) && localOf(el).includes('-') ? (el as Element & { labels?: unknown }).labels : undefined);
+
+  /**
+   * The `<label>` elements associated with a labelable element (button,
+   * input, meter, output, progress, select, textarea), read through the
+   * built-in getter, or with a form-associated custom element
+   * (`customLabelsOf`): any other element has none, though a page may keep
+   * its own data in a `labels` property of it (`card.labels = ['urgent']`).
+   */
   const associatedLabels = (el: Element): readonly HTMLLabelElement[] => {
-    const labels = (el as Element & { labels?: NodeListOf<HTMLLabelElement> | null }).labels;
-    return labels === undefined || labels === null ? [] : Array.from(labels);
+    const type = labelableTypeOf(el);
+    const read = type === undefined ? undefined : Object.getOwnPropertyDescriptor(type.prototype, 'labels')?.get;
+    const labels: unknown = read === undefined ? customLabelsOf(el) : read.call(el);
+    return Object.prototype.toString.call(labels) === '[object NodeList]' ? Array.from(labels as NodeListOf<HTMLLabelElement>) : [];
   };
 
   /** The label sources an exact label query may match; see `RawNodeData.labels`. */
@@ -2772,7 +2802,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
               hasAttribute.call(el, 'aria-label') ||
               hasAttribute.call(el, 'aria-labelledby') ||
               labelledByElementsOf(el) !== null ||
-              ((el as Element & { labels?: NodeListOf<HTMLLabelElement> | null }).labels?.length ?? 0) > 0
+              associatedLabels(el).length > 0
             );
           case 'testId': {
             const raw = getAttr(el, options.testIdAttribute);
@@ -2908,7 +2938,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const requestedByLocator = (el: Element): boolean => {
       if (keep?.has(el) === true || hasAttribute.call(el, options.testIdAttribute) || hasAttribute.call(el, 'placeholder')) return true;
       if (hasAttribute.call(el, 'aria-label') || hasAttribute.call(el, 'aria-labelledby')) return true;
-      return ((el as Element & { labels?: NodeListOf<HTMLLabelElement> | null }).labels?.length ?? 0) > 0;
+      return associatedLabels(el).length > 0;
     };
     // Every element, hidden ones too: a locator finds a hidden element (and `toBeHidden` asks about it); a role query
     // leaves hidden ones out by their state, as the harness's resolver does.

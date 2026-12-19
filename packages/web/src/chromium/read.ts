@@ -410,7 +410,18 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
   let labelMatches;
   if (Array.isArray(labelPatterns) && labelPatterns.length > 0) {
     const normalizeLabel = (text) => text.replace(/[\\u200b\\u00ad]/g, '').trim().replace(/\\s+/g, ' ');
-    const LABELABLE_TAGS = new Set(['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea']);
+    // The built-in getter of a labelable element only: a page may keep its own data in a \`labels\` property of another.
+    const labelableTypes = { BUTTON: HTMLButtonElement, INPUT: HTMLInputElement, METER: HTMLMeterElement, OUTPUT: HTMLOutputElement, PROGRESS: HTMLProgressElement, SELECT: HTMLSelectElement, TEXTAREA: HTMLTextAreaElement };
+    // A custom element's own \`labels\` counts only as a NodeList, as a form-associated one exposes its ElementInternals.labels
+    // (as in Playwright); a <form> is neither, so its named \`labels\` input never labels it.
+    const labelsOf = (element) => {
+      if (namespaceOf(element) !== 'http://www.w3.org/1999/xhtml') return [];
+      const local = localNameOf(element);
+      const type = labelableTypes[local.toUpperCase()];
+      const read = type === undefined ? undefined : Object.getOwnPropertyDescriptor(type.prototype, 'labels')?.get;
+      const labels = read !== undefined ? read.call(element) : local.includes('-') ? element.labels : undefined;
+      return Object.prototype.toString.call(labels) === '[object NodeList]' ? Array.from(labels) : [];
+    };
     const primaryLabelsOf = (element) => {
       const labelledByElements = element.ariaLabelledByElements;
       if (labelledByElements && labelledByElements.length > 0) {
@@ -429,11 +440,8 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
       }
       const ariaLabel = getAttr(element, 'aria-label');
       if (ariaLabel !== null && ariaLabel.trim() !== '') return [ariaLabel];
-      // Built-in labelable controls and custom elements take labels, as in Playwright (a form-associated custom element
-      // exposes ElementInternals.labels); a <form> is neither, so its named \`labels\` input never labels it.
-      const labelableTag = namespaceOf(element) === 'http://www.w3.org/1999/xhtml' ? localNameOf(element) : '';
-      const associated = LABELABLE_TAGS.has(labelableTag) || labelableTag.includes('-') ? element.labels : null;
-      if (associated && associated.length > 0) {
+      const associated = labelsOf(element);
+      if (associated.length > 0) {
         const out = [];
         for (const label of associated) out.push(domTextOf(label));
         return out;
