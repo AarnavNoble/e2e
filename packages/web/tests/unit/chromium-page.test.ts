@@ -81,6 +81,10 @@ const PAGES: Readonly<Record<string, string>> = {
     const end = Date.now() + 3000;
     while (Date.now() < end);
   });</script></body>`,
+  // A frame from another site with a frame from the page's own site, each out of process from its parent, as a 3-D Secure flow nests them.
+  '/pays': '<!doctype html><body><iframe id="bank" src="OTHER_SITE/bank" style="width:300px;height:120px"></iframe></body>',
+  '/bank': '<!doctype html><body><p>Bank</p><iframe src="TOP_SITE/paid" style="width:200px;height:60px"></iframe></body>',
+  '/paid': '<!doctype html><body><p>Paid</p></body>',
   // The button is mounted anew the first time the pointer arrives over it, as a component that renders its hover state does.
   '/remounts': `<!doctype html><body><button id="b" onclick="globalThis.taps += 1">Save</button><script>
     globalThis.taps = 0;
@@ -187,7 +191,7 @@ beforeAll(async () => {
     const { port } = server.address() as AddressInfo;
     response.setHeader('content-type', request.url?.endsWith('.xhtml') === true ? 'application/xhtml+xml' : 'text/html');
     // The same server under another host name is another site, so its frames run out of process.
-    const own = PAGES[request.url ?? '']?.replaceAll('OTHER_SITE', `http://localhost:${port}`);
+    const own = PAGES[request.url ?? '']?.replaceAll('OTHER_SITE', `http://localhost:${port}`).replaceAll('TOP_SITE', `http://127.0.0.1:${port}`);
     response.end(own ?? (request.url === '/remote' ? REMOTE : MAIN.replace('REMOTE', `http://localhost:${port}/remote`)));
   });
   server.listen(0, '127.0.0.1');
@@ -514,6 +518,28 @@ describe('CdpPage regressions on real Chromium', () => {
       const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
       await expect(locate(own, frameNode('#busy', selectorNode('p')), { registry, settings, deadline: Date.now() + 500, signal: new AbortController().signal }))
         .rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('forgets the session of a frame inside an out-of-process frame that came back to the page\'s own site', async () => {
+    const own = await tab('/pays');
+    try {
+      await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(3);
+      const children = own.allSessions().filter((session) => session !== own.session);
+      expect(children).toHaveLength(2);
+      // What tracks a session per context, such as network settings, lets it go when it reports its detach.
+      let detached = 0;
+      for (const child of children) child.onDetach(() => { detached += 1; });
+      // The outer frame's session detaches; Chromium sends no word for the session attached under it.
+      await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#bank').src = '/plain'`);
+      await expect.poll(() => own.frames().find((frame) => frame.frameId !== own.mainFrame && frame.url === `${origin}/plain`)?.mainWorldId).toBeDefined();
+      expect(own.frames()).toHaveLength(2);
+      expect(own.allSessions()).toEqual([own.session]);
+      expect(detached).toBe(2);
+      const blob = await captureScreenshot(own, {}, call());
+      expect(blob.size).toBeGreaterThan(0);
     } finally {
       await own.close();
     }

@@ -571,6 +571,8 @@ export class CdpPage {
   private mainFrameId: string;
   private readonly frameStates = new Map<string, FrameState>();
   private readonly sessions = new Map<string, { readonly session: Session; readonly info: ChildSessionInfo; readonly offs: (() => void)[] }>();
+  /** The session each child session attached under, by child session id. */
+  private readonly childParents = new Map<string, string>();
   private readonly hooks = new Set<ChildSessionHook>();
   private readonly listeners = new Set<() => void>();
   private readonly closeHandlers = new Set<() => void>();
@@ -2319,7 +2321,7 @@ export class CdpPage {
         // One wait per chooser, the oldest: two waits never share one.
         this.chooserWaits.shift()?.({ session, frameId, mode, backendNodeId });
       }),
-      session.on('Target.attachedToTarget', (event) => this.trackChildAttached(event)),
+      session.on('Target.attachedToTarget', (event) => this.trackChildAttached(event, session)),
       session.on('Target.detachedFromTarget', ({ sessionId }) => this.childDetached(sessionId)),
     ];
     if (session === this.session) {
@@ -2329,23 +2331,24 @@ export class CdpPage {
   }
 
   /** Tracks an async iframe-session setup so initial `attach()` settles existing OOPIFs before returning. */
-  private trackChildAttached(event: Protocol.Target.AttachedToTargetEvent): void {
-    const work = this.childAttached(event).catch(() => undefined);
+  private trackChildAttached(event: Protocol.Target.AttachedToTargetEvent, parent: Session): void {
+    const work = this.childAttached(event, parent).catch(() => undefined);
     if (event.targetInfo.type !== 'iframe') return;
     this.pendingChildren.add(work);
     void work.finally(() => this.pendingChildren.delete(work));
   }
 
   /** An out-of-process iframe or a worker attached, held until it is set up. */
-  private async childAttached({ sessionId, targetInfo }: Protocol.Target.AttachedToTargetEvent): Promise<void> {
+  private async childAttached({ sessionId, targetInfo }: Protocol.Target.AttachedToTargetEvent, parent: Session): Promise<void> {
     const child = this.connection.session(sessionId);
+    this.childParents.set(sessionId, parent.sessionId);
     const info: ChildSessionInfo = { targetId: targetInfo.targetId, type: targetInfo.type, url: targetInfo.url };
     if (targetInfo.type !== 'iframe') {
       // A worker has no frames: the hooks and user-agent/locale overrides run before it starts.
       // The worker's script request starts on the page's session and finishes on the worker's.
       const offs = targetInfo.type === 'worker'
         ? [
-          child.on('Target.attachedToTarget', (event) => this.trackChildAttached(event)),
+          child.on('Target.attachedToTarget', (event) => this.trackChildAttached(event, child)),
           child.on('Target.detachedFromTarget', ({ sessionId: detached }) => this.childDetached(detached)),
           child.on('Network.loadingFinished', ({ requestId }) => this.requestEnded(child, requestId)),
           child.on('Network.loadingFailed', ({ requestId, errorText }) => this.requestEnded(child, requestId, errorText)),
@@ -2373,8 +2376,14 @@ export class CdpPage {
     });
   }
 
-  /** A child session went away: the frames it still held go with it, unless a parent session claimed them back. */
+  /**
+   * A child session went away: the frames it still held go with it, unless a
+   * parent session claimed them back, and so do the sessions attached under
+   * it, which Chromium does not report detached on their own.
+   */
   private childDetached(sessionId: string): void {
+    this.childParents.delete(sessionId);
+    for (const [child, parent] of Array.from(this.childParents)) if (parent === sessionId) this.childDetached(child);
     const entry = this.sessions.get(sessionId);
     if (entry === undefined) return;
     this.sessions.delete(sessionId);

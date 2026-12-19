@@ -113,6 +113,8 @@ export class Connection {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly sessions = new Map<string, Session>();
+  /** The session each auto-attached child session attached under, by child session id. */
+  private readonly parents = new Map<string, string>();
   private closed = false;
   private readonly closeListeners = new Set<() => void>();
 
@@ -193,6 +195,10 @@ export class Connection {
     }
     if (message.method === undefined) return;
     const session = message.sessionId === undefined ? this.root : this.sessions.get(message.sessionId);
+    if (message.method === 'Target.attachedToTarget' && message.sessionId !== undefined) {
+      const id = (message.params as { sessionId?: unknown } | undefined)?.sessionId;
+      if (typeof id === 'string') this.parents.set(id, message.sessionId);
+    }
     if (message.method === 'Target.detachedFromTarget') {
       const id = (message.params as { sessionId?: unknown } | undefined)?.sessionId;
       if (typeof id === 'string') this.detachSession(id);
@@ -200,9 +206,15 @@ export class Connection {
     session?.emit(message.method, message.params ?? {});
   }
 
-  /** Drops a detached session. The browser never answers its pending commands, so they fail here rather than hang. */
+  /**
+   * Drops a detached session and every session attached under it, which
+   * Chromium does not report detached on their own. The browser never
+   * answers their pending commands, so they fail here rather than hang.
+   */
   detachSession(sessionId: string): void {
     if (sessionId === '') return;
+    this.parents.delete(sessionId);
+    for (const [child, parent] of Array.from(this.parents)) if (parent === sessionId) this.detachSession(child);
     const session = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
     for (const [id, pending] of this.pending) {
@@ -221,6 +233,7 @@ export class Connection {
     this.pending.clear();
     for (const session of this.sessions.values()) session.markDetached();
     this.sessions.clear();
+    this.parents.clear();
     this.root.markDetached();
     for (const handler of this.closeListeners) handler();
     this.closeListeners.clear();
