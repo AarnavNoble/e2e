@@ -289,6 +289,8 @@ export function smol(options: SmolOptions = {}): BrowserProvider {
       if (app !== undefined) await machine.shell(appScript(app), request.signal);
       await waitForCdp(endpoint, request.signal);
       if (prepare !== undefined) await prepare(endpoint);
+      // prepare gets no signal, and a boot its attempt gave up on is no longer the slot's warm browser, so nothing else would delete it.
+      request.signal.throwIfAborted();
       return { machine, endpoint };
     } catch (cause) {
       // An abort during cleanup must not turn a startup failure into a retry for other waiters.

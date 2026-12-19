@@ -331,6 +331,18 @@ describe('smol()', () => {
     expect(sdk.state.branches.map(({ source }) => source)).toEqual([fresh, fresh]);
   });
 
+  it('deletes a warm machine whose prepare finished after its attempt was cancelled', async () => {
+    let finishPrepare!: () => void;
+    const provider = smol({ prepare: () => new Promise<void>((resolve) => { finishPrepare = resolve; }) });
+    const controller = new AbortController();
+    const first = provider.acquire(request({ attemptId: 'a1', signal: controller.signal }));
+    await vi.waitFor(() => expect(finishPrepare).toBeDefined());
+    controller.abort(new Error('attempt timed out'));
+    finishPrepare();
+    await expect(first).rejects.toThrow('attempt timed out');
+    expect(sdk.state.machines).toEqual([]);
+  });
+
   it('sweeps the run and target’s machines, branches before their source, and names what it could not delete', async () => {
     const provider = smol();
     const lease = await provider.acquire(request({ attemptId: 'a1' }));
