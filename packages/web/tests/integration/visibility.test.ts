@@ -262,6 +262,38 @@ describe('an open modal dialog', () => {
     `);
     expect(await buttonNames()).toEqual(['Page button', 'Plain dialog']);
   });
+
+  it('shows a dialog rendered inside an inert ancestor, which a modal dialog escapes as Chrome lets it take focus', async () => {
+    await page.setContent(`
+      <main inert><h2>Behind</h2><dialog id="inside"><button>Confirm</button></dialog></main>
+      <script>document.getElementById('inside').showModal();</script>
+    `);
+    const names = (await captureTree()).map((node) => node.name).filter((name) => name !== undefined);
+    expect(names).toContain('Confirm');
+    expect(names).not.toContain('Behind');
+    await page.setContent('<!doctype html><html inert><body><dialog id="root"><button>Whole page</button></dialog><script>document.getElementById("root").showModal();</script></body></html>');
+    expect(await buttonNames()).toEqual(['Whole page']);
+  });
+
+  it('shows a dialog slotted through an inert shadow wrapper, and light controls slotted into a dialog under one', async () => {
+    await page.setContent(`
+      <slot-wrapper id="wrapper"><button>Behind</button><dialog id="slotted"><button>Confirm</button></dialog></slot-wrapper>
+      <script>
+        document.getElementById('wrapper').attachShadow({ mode: 'open' }).innerHTML = '<div inert><slot></slot></div>';
+        document.getElementById('slotted').showModal();
+      </script>
+    `);
+    expect(await buttonNames()).toEqual(['Confirm']);
+    await page.setContent(`
+      <dialog-host id="host"><button>Light</button></dialog-host>
+      <script>
+        const root = document.getElementById('host').attachShadow({ mode: 'open' });
+        root.innerHTML = '<div inert><dialog id="shadow"><button>Shadow</button><slot></slot></dialog></div>';
+        root.getElementById('shadow').showModal();
+      </script>
+    `);
+    expect((await buttonNames()).toSorted()).toEqual(['Light', 'Shadow']);
+  });
 });
 
 describe('the tree walk through hidden content', () => {
