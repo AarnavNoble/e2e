@@ -114,6 +114,7 @@ function decodeBase64(encoded: string): Buffer {
 function normalizeEncodedForPlaywright(root: unknown): unknown {
   const buffers = new Map<number, { readonly b: string; readonly bytes: Buffer }>();
   const views = new Map<number, { readonly k: string; readonly b: string }>();
+  const dates = new Map<number, { readonly d: unknown }>();
   const resolveBackingBuffer = (bufNode: unknown): Buffer => {
     if (!isRecord(bufNode)) {
       throw new ConfigurationError('SESSION_INVALID', 'malformed IndexedDB typed array buffer reference');
@@ -139,10 +140,17 @@ function normalizeEncodedForPlaywright(root: unknown): unknown {
       if (ab !== undefined) return { ab: { b: ab.b } };
       const view = views.get(node.ref);
       if (view !== undefined) return { ta: view };
+      // Playwright resolves refs only to arrays, objects, maps and sets, so a shared Date is restored as a copy.
+      const date = dates.get(node.ref);
+      if (date !== undefined) return date;
       return node;
     }
     if (node.v === 'hole') return { v: 'undefined' };
-    if (node.d === null) return { d: 'Invalid Date' };
+    if (node.d !== undefined) {
+      const date = { d: node.d === null ? 'Invalid Date' : node.d };
+      if (typeof node.id === 'number') dates.set(node.id, date);
+      return date;
+    }
     if (node.ab !== undefined) {
       if (!isRecord(node.ab) || typeof node.ab.b !== 'string') {
         throw new ConfigurationError('SESSION_INVALID', 'malformed IndexedDB binary payload');

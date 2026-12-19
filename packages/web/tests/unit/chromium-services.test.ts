@@ -1052,7 +1052,8 @@ describe('direct Chromium services', () => {
         const sparse = new Array(3);
         sparse[0] = undefined;
         sparse[2] = 1;
-        open.result.createObjectStore('items').add({ invalid: new Date(NaN), sparse }, 'key');
+        const when = new Date(1700000000000);
+        open.result.createObjectStore('items').add({ invalid: new Date(NaN), sparse, when, byDate: new Map([[when, 'meeting']]) }, 'key');
       };
       open.onsuccess = () => { open.result.close(); resolve(true); };
       open.onerror = () => reject(open.error);
@@ -1075,11 +1076,12 @@ describe('direct Chromium services', () => {
           has1: 1 in read.result.sparse,
           has2: 2 in read.result.sparse,
           v2: read.result.sparse[2],
+          sharedDate: read.result.byDate.get(read.result.when),
         });
         read.onerror = () => reject(read.error);
       };
       open.onerror = () => reject(open.error);
-    })`, tab.session)).toEqual({ isDate: true, isNaN: true, length: 3, has0: true, v0: true, has1: false, has2: true, v2: 1 });
+    })`, tab.session)).toEqual({ isDate: true, isNaN: true, length: 3, has0: true, v0: true, has1: false, has2: true, v2: 1, sharedDate: 'meeting' });
   });
 
   it('preserves shared ArrayBuffer references and view offsets across IndexedDB snapshots', async () => {
@@ -1150,8 +1152,9 @@ describe('direct Chromium services', () => {
         const sparse = new Array(3);
         sparse[0] = 'a';
         sparse[2] = 'c';
+        const when = new Date(1700000000000);
         open.result.createObjectStore('views').add(
-          { ab, slice, same: slice, badDate: new Date(Number.NaN), status: 'hole', map: new Map([['kind', 'hole']]), sparse },
+          { ab, slice, same: slice, badDate: new Date(Number.NaN), status: 'hole', map: new Map([['kind', 'hole']]), sparse, when, byDate: new Map([[when, 'meeting']]) },
           'key',
         );
       };
@@ -1186,6 +1189,7 @@ describe('direct Chromium services', () => {
                 mapKind: v.map.get('kind'),
                 sparse: [v.sparse[0], v.sparse[1], v.sparse[2]],
                 sparseLen: v.sparse.length,
+                dateKey: [...v.byDate.keys()].map((key) => key instanceof Date && key.getTime() === v.when.getTime()),
               });
             });
             req.addEventListener('error', () => reject(req.error));
@@ -1201,6 +1205,7 @@ describe('direct Chromium services', () => {
           mapKind: 'hole',
           sparse: ['a', undefined, 'c'],
           sparseLen: 3,
+          dateKey: [true],
         });
       } finally {
         await pwBrowser.close();
