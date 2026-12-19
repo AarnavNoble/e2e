@@ -283,11 +283,26 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
         await browser.shown.navigate('/');
         await browser.shown.navigate('/form');
         await browser.shown.back();
-        await inPage(browser, "location.href = '/slow'");
-        // Playwright reports the superseded navigation as an error even when the history move succeeds.
-        if (name === 'chromium') await browser.shown.forward();
-        else await expect(browser.shown.forward()).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-        await expect.poll(() => browser.shown.url()).toBe(`${app.url}/form`);
+        let arrived!: () => void;
+        const requested = new Promise<void>((resolve) => { arrived = resolve; });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        await browser.route('**/slow', async (route) => {
+          arrived();
+          await released;
+          await route.continue().catch(() => undefined);
+        });
+        try {
+          await inPage(browser, "location.href = '/slow'");
+          // The page only asks for the navigation: a move sent before the browser starts it is the one superseded.
+          await requested;
+          // Playwright reports the superseded navigation as an error even when the history move succeeds.
+          if (name === 'chromium') await browser.shown.forward();
+          else await expect(browser.shown.forward()).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+          await expect.poll(() => browser.shown.url()).toBe(`${app.url}/form`);
+        } finally {
+          release();
+        }
       });
     });
 

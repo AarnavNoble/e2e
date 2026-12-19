@@ -49,11 +49,21 @@ async function frameUrls(context: Context<ElectronEngine>): Promise<string[]> {
   return await context.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.mainFrame.framesInSubtree.slice(1).map((frame) => frame.url) ?? []);
 }
 
-/** Runs `script` in the frame of the app's first window whose URL ends with `suffix`. */
-async function inFrame(context: Context<ElectronEngine>, suffix: string, script: string): Promise<void> {
-  await context.app.evaluate(async ({ BrowserWindow }, arg) => {
-    await BrowserWindow.getAllWindows()[0]?.webContents.mainFrame.framesInSubtree.find((frame) => frame.url.endsWith(arg.suffix))?.executeJavaScript(arg.script);
+/** Runs `script` in the frame of the app's first window whose URL ends with `suffix`, and returns its value. */
+async function inFrame(context: Context<ElectronEngine>, suffix: string, script: string): Promise<unknown> {
+  return await context.app.evaluate(async ({ BrowserWindow }, arg) => {
+    return await BrowserWindow.getAllWindows()[0]?.webContents.mainFrame.framesInSubtree.find((frame) => frame.url.endsWith(arg.suffix))?.executeJavaScript(arg.script);
   }, { suffix, script });
+}
+
+/**
+ * Waits until the window's frames read as `urls` and the frame whose URL ends with `suffix` loaded its document: until then, a navigation
+ * of the frame replaces its history entry instead of adding one. A cross-site frame starts a renderer of its own, which a busy Windows
+ * runner can take seconds to start.
+ */
+async function frameLoaded(context: Context<ElectronEngine>, urls: RegExp, suffix: string): Promise<void> {
+  await expect.poll(async () => ({ urls: (await frameUrls(context)).join(' '), state: await inFrame(context, suffix, 'document.readyState') }), { timeout: 15_000 })
+    .toEqual({ urls: expect.stringMatching(urls), state: 'complete' });
 }
 
 describe('screen.back()', () => {
@@ -153,7 +163,7 @@ describe('screen.back()', () => {
       files: { 'outer.html': '<title>Outer</title><iframe src="inner.html"></iframe>', 'inner.html': '<title>Inner</title><h1>Inner</h1>' },
     });
     await context.app.open();
-    await expect.poll(async () => (await frameUrls(context)).join()).toMatch(/inner\.html$/);
+    await frameLoaded(context, /inner\.html$/, 'inner.html');
 
     // A fragment the frame goes to is an entry of the window's history the page's own document never sees.
     await inFrame(context, 'inner.html', 'location.hash = "two"');
@@ -168,7 +178,7 @@ describe('screen.back()', () => {
   it('goes back through a history entry that a cross-site frame made', async () => {
     await using context = await launchApp(servers(['<title>Outer</title><iframe src="http://localhost:{port}/inner"></iframe>', '<title>Inner</title><h1>Inner</h1>']));
     await context.app.open();
-    await expect.poll(async () => (await frameUrls(context)).join()).toMatch(/^http:\/\/localhost:\d+\/inner$/);
+    await frameLoaded(context, /^http:\/\/localhost:\d+\/inner$/, '/inner');
 
     await inFrame(context, '/inner', 'location.hash = "two"');
     await expect.poll(async () => (await frameUrls(context)).join()).toMatch(/\/inner#two$/);
@@ -182,7 +192,7 @@ describe('screen.back()', () => {
   it('goes back to the document a cross-site frame showed before', async () => {
     await using context = await launchApp(servers(['<title>Outer</title><iframe src="http://localhost:{port}/inner"></iframe>', '<title>{path}</title><h1>{path}</h1>']));
     await context.app.open();
-    await expect.poll(async () => (await frameUrls(context)).join()).toMatch(/^http:\/\/localhost:\d+\/inner$/);
+    await frameLoaded(context, /^http:\/\/localhost:\d+\/inner$/, '/inner');
 
     await context.screen.evaluate(() => {
       const frame = document.querySelector('iframe');
@@ -207,7 +217,7 @@ describe('screen.back()', () => {
       '<title>Deep</title><h1>Deep</h1>',
     ]));
     await context.app.open();
-    await expect.poll(async () => (await frameUrls(context)).join(' ')).toMatch(/\/deep$/);
+    await frameLoaded(context, /\/deep$/, '/deep');
 
     await inFrame(context, '/deep', 'location.hash = "two"');
     await expect.poll(async () => (await frameUrls(context)).join(' ')).toMatch(/\/deep#two$/);

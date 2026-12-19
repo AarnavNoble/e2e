@@ -418,8 +418,10 @@ describe('direct Chromium services', () => {
         }
         return origSend(method, params);
       }) as typeof cdpPage.session.send);
+      // The retry's capture never answers, so the call always runs out its budget; the budget only has to outlast the
+      // real iframe navigation and re-masking of the first attempt, or the loop times out before it retries at all.
       await expect(
-        opened.handle.artifacts!.screenshot!({}, call(350)),
+        opened.handle.artifacts!.screenshot!({}, call(2_000)),
       ).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT', message: expect.stringContaining('withheld') });
       expect(timeoutAttempts).toBe(2);
       timeoutSpy.mockRestore();
@@ -767,7 +769,8 @@ describe('direct Chromium services', () => {
     await navigate(session);
     await evaluate("document.cookie = 'version=old'");
     await manager.addRoute('/rewrite', async (route) => {
-      await evaluate("document.cookie = 'version=new'");
+      // The document.cookie setter commits to the cookie store asynchronously; cookieStore.set resolves once it has.
+      await evaluate("cookieStore.set('version', 'new')");
       await route.continue({ url: '/echo', headers: { ...route.request.headers, Host: 'invalid', Cookie: 'forged' } });
     }, call());
     const response = manager.waitForResponse('/echo', undefined, call());
@@ -1383,108 +1386,76 @@ echo libvpx-vp9
 
   it.skipIf(process.platform === 'win32')('feeds repeat frames before stop() while idle and gates idle ticks under stdin backpressure', async () => {
     const binaries = new Ffmpeg();
-    const liveFile = path.join(dir, 'live-bytes.txt');
-    const fakeFast = path.join(dir, 'fake-fast.mjs');
-    await writeFile(fakeFast, `#!/usr/bin/env node
+    const fake = path.join(dir, 'fake-ffmpeg.mjs');
+    await writeFile(fake, `#!/usr/bin/env node
 import { renameSync, writeFileSync } from 'node:fs';
 const out = process.argv.at(-1);
+writeFileSync(out + '.pid', String(process.pid));
 let total = 0;
 process.stdin.on('data', (chunk) => {
   total += chunk.length;
   // A rename replaces the count in one step, so a concurrent read never sees the file emptied by a rewrite.
-  writeFileSync(${JSON.stringify(liveFile + '.tmp')}, String(total));
-  renameSync(${JSON.stringify(liveFile + '.tmp')}, ${JSON.stringify(liveFile)});
+  writeFileSync(out + '.tmp', String(total));
+  renameSync(out + '.tmp', out + '.bytes');
 });
 process.stdin.on('end', () => {
-  writeFileSync(out, Buffer.from('webm-data'));
+  writeFileSync(out, 'webm-data');
   process.exit(0);
 });
 `, { mode: 0o755 });
-    const ensureSpy = vi.spyOn(binaries, 'ensure').mockResolvedValue(fakeFast);
-    const recorder = new VideoRecorder(dir, binaries);
-    await navigate(session);
-    // Draw a complex canvas so every JPEG frame is large enough to measure and trigger pipe backpressure.
-    await evaluate(`(() => {
-      const c = document.createElement('canvas');
-      c.width = 640; c.height = 480;
-      document.body.innerHTML = '';
-      document.body.appendChild(c);
-      const ctx = c.getContext('2d');
-      const img = ctx.createImageData(640, 480);
-      for (let i = 0; i < img.data.length; i += 4) {
-        img.data[i] = (i * 37) & 255;
-        img.data[i + 1] = (i * 73) & 255;
-        img.data[i + 2] = (i * 19) & 255;
-        img.data[i + 3] = 255;
+    // Large enough that one tick of frames overflows the pipe while the encoder is stopped.
+    const frame = 100_000;
+    const data = Buffer.alloc(frame, 7).toString('base64');
+    const received = async (output: string) => Number(await readFile(output + '.bytes', 'utf8').catch(() => '0'));
+    // vi.waitFor advances fake timers on every poll, which would move the frame timeline this test freezes.
+    const until = async (output: string, bytes: number) => {
+      const deadline = Date.now() + 10_000;
+      while (await received(output) < bytes) {
+        if (Date.now() > deadline) throw new Error(`${output} got ${String(await received(output))} bytes, expected ${String(bytes)}`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      ctx.putImageData(img, 0, 0);
-    })()`);
-    await recorder.arm(session);
-    await vi.waitFor(async () => expect(Number(await readFile(liveFile, 'utf8').catch(() => '0'))).toBeGreaterThan(0));
-    const initialBytes = Number(await readFile(liveFile, 'utf8'));
-    // Wait past the 1s idle repeat ticker and confirm repeat frames reached ffmpeg BEFORE stop() is called.
-    await new Promise((resolve) => setTimeout(resolve, 1_250));
-    const beforeStopBytes = Number(await readFile(liveFile, 'utf8'));
-    expect(beforeStopBytes).toBeGreaterThan(initialBytes * 5);
-    const segments = await recorder.stop();
-    expect(segments.length).toBe(1);
-
-    // Backpressure: stall stdin for >2 idle ticks (2.3s) and verify pending === 0 prevented multi-tick queueing.
-    const stalledFile = path.join(dir, 'stalled-bytes.txt');
-    const fakeStalled = path.join(dir, 'fake-stalled.mjs');
-    // The fake pauses only once the first frames went quiet, since pausing on the first chunk could leave the
-    // first frame stuck in the pipe, so tick 1 saw pending > 0 and queued nothing. The encoder spawns the fake
-    // as it starts its ticker, so the fake's uptime tracks the ticks: it resumes between ticks 2 and 3, and
-    // measures the flush on its own clock, before tick 3 queues the frames the gate deferred.
-    await writeFile(fakeStalled, `#!/usr/bin/env node
-import { renameSync, writeFileSync } from 'node:fs';
-let total = 0;
-let stalled = false;
-let measured = false;
-let quiet;
-const report = (value) => {
-  measured = true;
-  writeFileSync(${JSON.stringify(stalledFile + '.tmp')}, String(value));
-  renameSync(${JSON.stringify(stalledFile + '.tmp')}, ${JSON.stringify(stalledFile)});
-};
-const settled = () => {
-  if (stalled) {
-    report(total);
-    return;
-  }
-
-  // The stall must start before tick 1, or tick 1 flows unpaused and the flush measures tick 2 instead.
-  if (performance.now() > 900) {
-    report(-1);
-    return;
-  }
-
-  stalled = true;
-  process.stdin.pause();
-  setTimeout(() => process.stdin.resume(), 2_500 - performance.now());
-};
-process.stdin.on('data', (chunk) => {
-  if (measured) {
-    return;
-  }
-
-  total += chunk.length;
-  clearTimeout(quiet);
-  quiet = setTimeout(settled, 150);
-});
-`, { mode: 0o755 });
-    ensureSpy.mockResolvedValue(fakeStalled);
+    };
     const stalledDir = await mkdtemp(path.join(tmpdir(), 'e2e-video-stall-'));
+    const recorder = new VideoRecorder(dir, binaries, { size: { width: 640, height: 480 } });
+    const stalled = new VideoRecorder(stalledDir, binaries, { size: { width: 640, height: 480 } });
+    const spies: { mockRestore(): void }[] = [];
     try {
-      const stalledRecorder = new VideoRecorder(stalledDir, binaries);
-      await stalledRecorder.arm(session);
-      // Hold through 2+ ticks while stdin stays paused, then let resume flush ONLY what tick 1 queued before aborting.
-      const flushedAfterResume = await vi.waitFor(async () => Number(await readFile(stalledFile, 'utf8')), { timeout: 10_000, interval: 100 });
-      await stalledRecorder.abandon();
-      // Tick 1 queued ~1s of frames (~25 frames), whereas without the pending === 0 gate ticks 2+ would have queued ~2x more.
-      expect(flushedAfterResume).toBeGreaterThan(initialBytes * 5);
-      expect(flushedAfterResume).toBeLessThan(beforeStopBytes * 1.6);
+      spies.push(vi.spyOn(binaries, 'ensure').mockResolvedValue(fake));
+      // No screencast starts, so the only frames are the snapshot and the ticker's repeats of it.
+      spies.push(vi.spyOn(session, 'send').mockImplementation(((method: string) => Promise.resolve(method === 'Page.captureScreenshot' ? { data } : {})) as Session['send']));
+      // The ticker and the frame timeline move only when the test advances the clock.
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+      const output = path.join(dir, 'video.webm');
+      await recorder.arm(session);
+      await until(output, frame);
+      vi.advanceTimersByTime(1_000);
+      // The idle tick repeats the last frame up to 1s of the 25 fps timeline before stop() runs.
+      await until(output, 25 * frame);
+      expect(await received(output)).toBe(25 * frame);
+      expect(await recorder.stop()).toHaveLength(1);
+
+      const stalledOutput = path.join(stalledDir, 'video.webm');
+      await stalled.arm(session);
+      await until(stalledOutput, frame);
+      const pid = Number(await readFile(stalledOutput + '.pid', 'utf8'));
+      process.kill(pid, 'SIGSTOP');
+      try {
+        // Tick 1 queues 24 repeats behind the stopped encoder; after yielding, the full pipe keeps them pending so tick 2 queues none.
+        vi.advanceTimersByTime(1_000);
+        await new Promise((resolve) => setImmediate(resolve));
+        vi.advanceTimersByTime(1_000);
+      } finally {
+        process.kill(pid, 'SIGCONT');
+      }
+      await until(stalledOutput, 25 * frame);
+      // The clock is frozen, so only frames a skipped tick wrongly queued could still arrive.
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(await received(stalledOutput)).toBe(25 * frame);
     } finally {
+      vi.useRealTimers();
+      await recorder.abandon();
+      await stalled.abandon();
+      for (const spy of spies) spy.mockRestore();
       await rm(stalledDir, { recursive: true, force: true });
     }
   });
@@ -1855,6 +1826,11 @@ process.stdin.on('data', (chunk) => {
     await recovered.browser.close();
     await root.send('Target.closeTarget', { targetId: background.targetId });
     await root.send('Target.closeTarget', { targetId: tab.targetId });
+    // closeTarget answers before the page is gone; a closing page is still listed, and attaching to it detaches mid-check.
+    await vi.waitFor(async () => {
+      const { targetInfos } = await root.send('Target.getTargets');
+      expect(targetInfos.map((info) => info.targetId)).not.toContain(tab.targetId);
+    });
     await expect(attachPersistentChromium(endpoint, call(), identity)).rejects.toThrow('original page no longer exists');
     await expect(attachPersistentChromium(endpoint, call(), { contextId: 'different' })).rejects.toThrow('different browser');
     await expect(attachPersistentChromium(endpoint, { ...call(), signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'CANCELLED' });

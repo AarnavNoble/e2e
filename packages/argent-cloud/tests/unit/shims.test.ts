@@ -254,10 +254,11 @@ test.concurrent('launches the runner once its log stream has started, on another
 
 test.concurrent('fails at once when the runner\'s log stream exits after its banner, not after the runner\'s startup time, and logs its output without the key', async ({ root, onTestFinished }) => {
   const { exited, calls, lease } = await startRunner(root, onTestFinished, { FAKE_STREAM_EXITS: '1', ARGENT_CLOUD_API_KEY: 'sk-sentinel-key' }, false);
-  const code = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 10_000, 'still waiting'))]);
-  expect(code).toBe(1);
+  // The test's timeout, far under the runner's startup time, bounds the wait: the log says why the shim failed.
+  expect(await exited).toBe(1);
   expect(calls().some((call) => call.startsWith('forward start'))).toBe(false);
   const logged = readFileSync(path.join(lease, '..', 'shims.log'), 'utf8');
+  expect(logged).toContain('the runner\'s log stream exited');
   expect(logged).toContain('authenticated with [ARGENT_CLOUD_API_KEY]');
   expect(logged).not.toContain('sk-sentinel-key');
 });
@@ -278,8 +279,9 @@ test.concurrent('tears the tunnel, the runner and the log stream down after the 
   const { shim, exited, calls, work } = await startRunner(root, onTestFinished, {});
   shim.kill('SIGKILL');
   await exited;
-  await until('the janitor\'s teardown', () => work().length === 0);
-  expect(calls()).toEqual(expect.arrayContaining(['forward stop 41234', 'simctl terminate U1 dev.runner', 'stream stopped']));
+  const teardown = ['forward stop 41234', 'simctl terminate U1 dev.runner', 'stream stopped'];
+  // The janitor signals the log stream without waiting for it, so the stream records its stop after the work directory may be gone.
+  await until('the janitor\'s teardown', () => work().length === 0 && teardown.every((call) => calls().includes(call)));
 });
 
 test.concurrent('stops the tunnel after the runner shim\'s group is SIGKILLed while the forward starts', async ({ root, onTestFinished }) => {

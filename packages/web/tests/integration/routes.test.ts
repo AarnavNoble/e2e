@@ -688,8 +688,9 @@ describe('browser route and waitForResponse decisions', () => {
     await browser.shown.navigate('/reload-commit-then-beforeunload');
     const seen: string[] = [];
     const off = await browser.onDialog(async (dialog) => {
-      seen.push(dialog.type);
       await dialog.dismiss();
+      // Recorded once dismissed: while the dialog is open the page answers no reads, so its title reads empty.
+      seen.push(dialog.type);
     });
     try {
       const reloading = browser.shown.reload();

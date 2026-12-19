@@ -464,14 +464,16 @@ let watches = 0;
  * page reports the box's checked state through a binding only the engine's
  * isolated world has. A report sent before the change closes the tab arrives
  * before the browser detaches the tab's session. `reported` is undefined
- * until a report arrives. Calling `stop` unsubscribes on Node and removes the
- * page-side listener and timer immediately when the page is still open.
+ * until a report arrives. Calling `stop`, or cancelling the call, unsubscribes
+ * on Node and removes the page-side listener and timer immediately when the
+ * page is still open.
  */
 async function watchChecked(control: Step): Promise<{ readonly reported: () => boolean | undefined; readonly stop: () => void }> {
   const { page, frameId } = control;
   const frame = page.frame(frameId);
   if (frame === undefined) throw stale('the frame the element is in went away');
   const { session } = frame;
+  control.budget.check();
   const id = String(++watches);
   let reported: boolean | undefined;
   let cleanupId: string | undefined;
@@ -481,13 +483,8 @@ async function watchChecked(control: Step): Promise<{ readonly reported: () => b
     if (event.payload === `${id}:1`) reported = true;
     else if (event.payload === `${id}:0`) reported = false;
   });
-  const stop = (): void => {
-    if (stopped) return;
-    stopped = true;
-    unsubscribe();
-    if (cleanupId === undefined) return;
-    const handle = cleanupId;
-    cleanupId = undefined;
+  const { signal } = control.call;
+  const tearDown = (handle: string): void => {
     if (page.isClosed()) return;
     if (reported !== undefined) {
       page.releaseObject(session, handle);
@@ -499,6 +496,18 @@ async function watchChecked(control: Step): Promise<{ readonly reported: () => b
       returnByValue: true,
     }).catch(() => undefined).finally(() => page.releaseObject(session, handle));
   };
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    signal.removeEventListener('abort', stop);
+    unsubscribe();
+    if (cleanupId === undefined) return;
+    const handle = cleanupId;
+    cleanupId = undefined;
+    tearDown(handle);
+  };
+  // A cancelled call rejects at once, while the action can still await a reply: the listener goes with the abort.
+  signal.addEventListener('abort', stop, { once: true });
   const objectGroup = newObjectGroup();
   try {
     await ensureCheckedBinding(session);
@@ -506,13 +515,17 @@ async function watchChecked(control: Step): Promise<{ readonly reported: () => b
     const backendNodeId = await page.backendNodeOf(frameId, await page.resolveRegistryId(frameId, control.registryId, objectGroup));
     const { object } = await session.send('DOM.resolveNode', { backendNodeId, executionContextId, objectGroup });
     if (object.objectId === undefined) throw stale(`node ${control.registryId} is no longer in the page`);
+    // A call cancelled during setup adds no listener at all.
+    control.budget.check();
     const cleanup = await page.callFunction(
       frameId,
       reportChecked.toString(),
       [{ objectId: object.objectId }, { value: CHECKED_BINDING }, { value: id }, { value: Math.max(1, control.budget.deadline.remaining()) }],
       { world: 'isolated', returnByValue: false },
     );
-    cleanupId = cleanup.objectId;
+    // Cancelled while the listener was added: it goes as soon as it can be named.
+    if (stopped && cleanup.objectId !== undefined) tearDown(cleanup.objectId);
+    else cleanupId = cleanup.objectId;
   } catch (cause) {
     stop();
     throw cause;
