@@ -4,9 +4,12 @@ name: spec
 # once it is listed in the gate's `needs`.
 #
 # A pull request runs `check` and the jobs its files can reach, on Node 26
-# (the `changes` job plans them, scripts/ci-plan/plan.ts says how). A push to
-# main and a compatibility run run every job on each Node line, so the
-# release and the nightly publish only a commit that passed all of them.
+# (the `changes` job plans them, scripts/ci-plan/plan.ts says how). The merge
+# queue trims that plan to `check`, `testbed`, and `test` on Node 26 (with one
+# retry per `test` leg), skipping the slower or platform-specific legs that
+# already ran on the pull request. A push to main and a compatibility run run
+# every job on each Node line, so the release and the nightly publish only a
+# commit that passed all of them.
 on:
   workflow_call:
     inputs:
@@ -15,6 +18,7 @@ on:
         type: string
         default: ''
   pull_request:
+  merge_group:
   push:
     branches: [main]
 
@@ -73,7 +77,8 @@ jobs:
         id: plan
         env:
           EVENT: ${{ inputs.agent-device-version != '' && 'compatibility' || github.event_name }}
-        run: node scripts/ci-plan/spec.ts --event "$EVENT"
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: node scripts/ci-plan/spec.ts --event "$EVENT" --base-sha "$BASE_SHA"
 
   check:
     runs-on: ubuntu-24.04
@@ -230,8 +235,8 @@ jobs:
       fail-fast: false
       matrix:
         # The newest release of each line on a push to main, the newest
-        # line alone on a pull request.
-        node: ${{ fromJSON(github.event_name == 'pull_request' && inputs.agent-device-version == '' && '[26]' || '[22, 24, 26]') }}
+        # line alone on a pull request or merge queue entry.
+        node: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.agent-device-version == '' && '[26]' || '[22, 24, 26]') }}
         # `pnpm test`, cut so that no leg runs tests for much over two
         # minutes: the workflow takes as long as its slowest job. The plan
         # names the legs (SUITES in scripts/ci-plan/plan.ts), every one on a
@@ -273,36 +278,50 @@ jobs:
       # a new package is tested without a change here. A pull request that
       # reaches only some of them tests those alone. The script tests run in
       # `check`.
+      # In the merge queue a failed leg runs once more before it fails: a
+      # flaky test there removes the entry from the queue and restarts every
+      # entry behind it. A pull request gets no second run, so flakes still
+      # show there.
       - name: Unit and integration tests
         env:
+          EVENT: ${{ github.event_name }}
           SUITE: ${{ matrix.suite }}
           PACKAGES: ${{ needs.changes.outputs.packages }}
         run: |
-          case "$SUITE" in
-            'runner unit')
-              pnpm --filter e2e run test:unit ;;
-            'runner '*)
-              pnpm run test:runner --shard="${SUITE#runner }" ;;
-            web)
-              # The electron intake opens a window, which needs a display.
-              pnpm run test:web && xvfb-run --auto-servernum pnpm run test:dom ;;
-            'desktop and mobile')
-              pnpm run test:desktop && pnpm run test:mobile ;;
-            packages)
-              if [ "$PACKAGES" = all ]; then
-                pnpm run test:packages
-              else
-                read -ra names <<< "$PACKAGES"
-                # No filter would run the root package's own `test`.
-                [ ${#names[@]} -gt 0 ] || exit 1
-                filters=()
-                for name in "${names[@]}"; do filters+=(--filter "$name"); done
-                pnpm --workspace-concurrency=4 "${filters[@]}" run test
-              fi ;;
-            *)
-              echo "::error::no tests are named for the suite '$SUITE'"
-              exit 1 ;;
-          esac
+          # `&&` between commands: `set -e` does not apply in a function
+          # called as an `if` condition.
+          run_suite() {
+            case "$SUITE" in
+              'runner unit')
+                pnpm --filter e2e run test:unit ;;
+              'runner '*)
+                pnpm run test:runner --shard="${SUITE#runner }" ;;
+              web)
+                # The electron intake opens a window, which needs a display.
+                pnpm run test:web && xvfb-run --auto-servernum pnpm run test:dom ;;
+              'desktop and mobile')
+                pnpm run test:desktop && pnpm run test:mobile ;;
+              packages)
+                if [ "$PACKAGES" = all ]; then
+                  pnpm run test:packages
+                else
+                  read -ra names <<< "$PACKAGES"
+                  # No filter would run the root package's own `test`.
+                  [ ${#names[@]} -gt 0 ] || return 1
+                  filters=()
+                  for name in "${names[@]}"; do filters+=(--filter "$name"); done
+                  pnpm --workspace-concurrency=4 "${filters[@]}" run test
+                fi ;;
+              *)
+                echo "::error::no tests are named for the suite '$SUITE'"
+                exit 1 ;;
+            esac
+          }
+          if ! run_suite; then
+            [ "$EVENT" = merge_group ] || exit 1
+            echo "::warning::$SUITE failed on the first try in the merge queue; retrying once"
+            run_suite
+          fi
 
   # The built CLI on Bun's newest release with no Node.js on its PATH
   # (packages/e2e/tests/integration/bun-runtime.test.ts). Vitest itself runs

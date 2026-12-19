@@ -1,28 +1,37 @@
 /**
  * Plans a run of `.github/workflows/spec.yml` (its `changes` job): a pull
- * request runs the jobs its files reach (`plan.ts`), anything else runs
+ * request runs the jobs its files reach (`plan.ts`), a merge queue entry trims
+ * that plan to its fast subset (`planMergeQueue`), and anything else runs
  * every job. Writes the plan to `GITHUB_OUTPUT` and the job summary, or
  * prints it when run outside Actions.
  *
- * Usage: `node scripts/ci-plan/spec.ts [--event <name>] [--base <rev>]`.
+ * Usage: `node scripts/ci-plan/spec.ts [--event <name>] [--base <rev>] [--base-sha <sha>]`.
  * The event defaults to `GITHUB_EVENT_NAME`; the workflow passes
  * `compatibility` for a nightly run, whatever event called it. A pull
  * request's files are its merge commit's diff against the base branch,
  * `HEAD^1`, which the checkout fetches with `fetch-depth: 2`; a `HEAD` that
- * is no merge commit runs every job. `--base` diffs `<rev>...HEAD` instead,
- * to try a branch locally.
+ * is no merge commit runs every job. A merge queue entry diffs
+ * `--base-sha` (`merge_group.base_sha`, fetched on demand if missing) against
+ * `HEAD`. `--base` diffs `<rev>...HEAD` instead, to try a branch locally.
  */
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { packagesNeedBrowser, planEverything, planPullRequest, type Plan } from './plan.ts';
+import { packagesNeedBrowser, planEverything, planMergeQueue, planPullRequest, type Plan } from './plan.ts';
 import { readWorkspace } from './workspace.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const FULL_SHA = /^[0-9a-f]{40}$/u;
 
-const { values } = parseArgs({ options: { event: { type: 'string' }, base: { type: 'string' } } });
+const { values } = parseArgs({
+  options: {
+    event: { type: 'string' },
+    base: { type: 'string' },
+    'base-sha': { type: 'string' },
+  },
+});
 const event = values.event ?? process.env['GITHUB_EVENT_NAME'];
 if (event === undefined) throw new Error('pass --event or set GITHUB_EVENT_NAME');
 
@@ -38,15 +47,44 @@ function isMergeCommit(): boolean {
   }
 }
 
+function hasCommit(sha: string): boolean {
+  try {
+    git('rev-parse', '--verify', '--quiet', `${sha}^{commit}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function diffFiles(...range: string[]): string[] {
+  return git('diff', '--name-only', '--no-renames', '-z', ...range)
+    .split('\0')
+    .filter((file) => file !== '');
+}
+
 let plan: Plan;
-if (event !== 'pull_request') {
+if (event === 'merge_group') {
+  const baseSha = values['base-sha'];
+  if (values.base !== undefined) {
+    plan = planMergeQueue(planPullRequest(diffFiles(`${values.base}...HEAD`), workspace));
+  } else if (baseSha !== undefined && FULL_SHA.test(baseSha)) {
+    try {
+      if (!hasCommit(baseSha)) git('fetch', '--no-tags', '--depth=1', 'origin', baseSha);
+      plan = planMergeQueue(planPullRequest(diffFiles(baseSha, 'HEAD'), workspace));
+    } catch (error) {
+      process.stderr.write(`warning: failed to diff merge_group base ${baseSha}: ${String(error)}\n`);
+      plan = planMergeQueue(planEverything('merge_group base diff unavailable', workspace));
+    }
+  } else {
+    plan = planMergeQueue(planEverything('merge_group base SHA missing', workspace));
+  }
+} else if (event !== 'pull_request') {
   plan = planEverything(`a ${event} run tests everything`, workspace);
 } else if (values.base === undefined && !isMergeCommit()) {
   plan = planEverything('HEAD is no merge commit, so its diff is not what the pull request changes', workspace);
 } else {
   const range = values.base === undefined ? ['HEAD^1', 'HEAD'] : [`${values.base}...HEAD`];
-  const diff = git('diff', '--name-only', '--no-renames', '-z', ...range);
-  plan = planPullRequest(diff.split('\0').filter((file) => file !== ''), workspace);
+  plan = planPullRequest(diffFiles(...range), workspace);
 }
 
 const outputs: Record<string, string> = {
@@ -66,7 +104,9 @@ const yes = (run: boolean): string => (run ? 'runs' : 'skipped');
 const summary = [
   '### spec plan',
   '',
-  plan.full === undefined ? `Tests reached: ${plan.affected.join(', ') || 'none'}` : `Every job: ${plan.full}.`,
+  plan.full === undefined
+    ? `Tests reached: ${plan.affected.join(', ') || 'none'}`
+    : `${event === 'merge_group' ? 'Merge queue subset' : 'Every job'}: ${plan.full}.`,
   '',
   '| Job | Plan |',
   '| --- | --- |',

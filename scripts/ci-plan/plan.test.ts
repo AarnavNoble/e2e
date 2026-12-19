@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { INSTALL_SMOKE, OWN_LEGS, packagesNeedBrowser, RUNNER_UNIT, planEverything, planPullRequest, ruleFor, SUITES, type Plan, type WorkspacePackage } from './plan.ts';
+import { INSTALL_SMOKE, OWN_LEGS, packagesNeedBrowser, RUNNER_UNIT, planEverything, planMergeQueue, planPullRequest, ruleFor, SUITES, type Plan, type WorkspacePackage } from './plan.ts';
 import { readWorkspace, workspaceGlobs } from './workspace.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -260,6 +260,26 @@ test('runs every job for a path in no known area, or in no workspace package', (
 
 test('runs every job on every other event', () => {
   assertFull(planEverything('a push run tests everything', WORKSPACE));
+});
+
+test('trims merge queue plans to check, testbed, and affected Node 26 suites', () => {
+  assert.deepEqual(jobs(planMergeQueue(plan('docs/guides/ci.mdx'))), {
+    suites: [RUNNER_UNIT],
+    packages: [],
+    ...NOTHING,
+  });
+  assert.deepEqual(jobs(planMergeQueue(planEverything('fallback', WORKSPACE))), {
+    suites: SUITES,
+    packages: 'all',
+    ...NOTHING,
+    testbed: true,
+    full: 'fallback',
+  });
+  assert.deepEqual(jobs(planMergeQueue(plan('packages/electron/src/page.ts', 'crates/e2e-desktop-napi/src/lib.rs'))), {
+    suites: ['web', 'packages'],
+    packages: ['@e2e-dev/electron'],
+    ...NOTHING,
+  });
 });
 
 test('reads the workspace globs pnpm reads', () => {

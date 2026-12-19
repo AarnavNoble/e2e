@@ -308,3 +308,22 @@ export function planPullRequest(files: readonly string[], workspace: readonly Wo
 export function planEverything(why: string, workspace: readonly WorkspacePackage[]): Plan {
   return fullPlan(why, workspace);
 }
+
+/**
+ * Trims a plan for GitHub's merge queue: keeps `check`, `testbed`, and `test`
+ * on Node 26 for the files the merge group changes, and drops the slower or
+ * platform-specific legs (`bun`, `install`, `crates`, `native`,
+ * `native-windows`, `electron`, `electron-windows`) that already ran on the
+ * pull request and run again on `push` to `main`.
+ */
+export function planMergeQueue(plan: Plan): Plan {
+  return {
+    ...plan,
+    bun: false,
+    install: false,
+    crates: false,
+    native: false,
+    nativeWindows: false,
+    electron: false,
+  };
+}

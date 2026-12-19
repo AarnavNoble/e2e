@@ -1,10 +1,11 @@
 name: docs
 
-# The check for pull requests that touch the docs (the `changes` job says
-# which); a manual dispatch always runs it. The ruleset requires `docs gate`
-# alone.
+# The check for pull requests and merge queue entries that touch the docs (the
+# `changes` job says which); a manual dispatch always runs it. The ruleset
+# requires `docs gate` alone.
 on:
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:

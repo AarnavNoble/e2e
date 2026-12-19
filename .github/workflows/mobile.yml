@@ -3,8 +3,10 @@ name: mobile
 # The mobile benchmark on an iOS simulator and an Android emulator, on pull
 # requests that change the mobile engine, mobile providers, or benchmark app
 # (`mobile` in `.github/filters.yml`). Draft PRs are skipped until marked ready
-# for review, and pushes to `main` are skipped (the daily `nightly-agent-device`
-# workflow runs the full suite on `main` and refreshes `main`'s Expo app cache).
+# for review, merge queue entries run no suite (the pull request already ran
+# them, and device suites are the slowest and flakiest check), and pushes to
+# `main` are skipped (the daily `nightly-agent-device` workflow runs the full
+# suite on `main` and refreshes `main`'s Expo app cache).
 #
 # The Expo app is the expensive part (about twenty minutes of native build on
 # iOS). .github/actions/expo-app builds it once per native fingerprint and
@@ -56,6 +58,7 @@ on:
         default: all
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
   workflow_dispatch:
     inputs:
       platform:
@@ -98,7 +101,8 @@ jobs:
   # Plans the run. A non-draft pull request gets the suites only when the
   # change touches mobile-specific files (`mobile` in `.github/filters.yml`,
   # which excludes `*runner` so non-mobile PRs skip in seconds); a manual
-  # dispatch or compatibility call always gets them.
+  # dispatch or compatibility call always gets them; a merge queue entry gets
+  # none so `mobile gate` passes immediately.
   changes:
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -120,7 +124,7 @@ jobs:
       - name: Plan
         id: plan
         env:
-          EVENT: ${{ (github.event_name == 'pull_request' && inputs.agent-device-version == '') && 'pull_request' || 'workflow_dispatch' }}
+          EVENT: ${{ github.event_name == 'merge_group' && 'merge_group' || (github.event_name == 'pull_request' && inputs.agent-device-version == '') && 'pull_request' || 'workflow_dispatch' }}
           PLATFORM: ${{ inputs.platform || 'all' }}
           DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft || false }}
           MOBILE: ${{ steps.filter.outputs.mobile }}

@@ -1,8 +1,8 @@
 name: benchmark
 
 # The web benchmark is where the runner meets deliberately hard surfaces, so
-# its suites gate every pull request that can reach them (the `changes` job
-# says which). The ruleset requires `benchmark gate` alone.
+# its suites gate every pull request and merge queue entry that can reach them
+# (the `changes` job says which). The ruleset requires `benchmark gate` alone.
 # Each suite posts one comment through @e2e-dev/github (hence
 # pull-requests: write) and edits it on rerun. The mobile benchmark has its
 # own workflow, mobile.yml.
@@ -23,6 +23,7 @@ on:
         type: string
         default: ''
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -59,8 +60,9 @@ jobs:
       web: ${{ inputs.agent-device-version != '' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.web == 'true' || steps.filter.outputs.web-crosscheck == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A pull request's files come from the API, and a push to main is
-      # diffed against the commit before it, which the action fetches itself.
+      # A pull request's files come from the API; a merge queue entry is
+      # diffed against its base, and a push to main against the commit before
+      # it, which the action fetches itself.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: ${{ github.event_name != 'workflow_dispatch' && inputs.agent-device-version == '' }}
