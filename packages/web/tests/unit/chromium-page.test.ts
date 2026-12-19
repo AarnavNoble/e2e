@@ -1012,6 +1012,19 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('waits out a long task in the page within the call instead of withholding the capture', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld<void>(own.mainFrame, 'setTimeout(() => { const end = Date.now() + 2_500; while (Date.now() < end); }, 0)');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Busy is not unmaskable: the masks go in once the page answers.
+      expect((await captureScreenshot(own, {}, call(10_000))).size).toBeGreaterThan(0);
+      expect(await own.evaluateMainWorld<unknown>(own.mainFrame, 'typeof globalThis.e2eRemoveMasks')).toBe('undefined');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('captures the whole of a page with a zoomed root', async () => {
     const own = await tab('/zoomed');
     try {
