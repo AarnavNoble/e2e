@@ -117,7 +117,7 @@ describe('step labels', () => {
   });
 
   it('cuts a longer label to 8192 code points, the last an ellipsis', () => {
-    const cut = reportedLabel(`${'😀'.repeat(8193)}`);
+    const cut = reportedLabel('😀'.repeat(8193));
     expect([...cut]).toHaveLength(8192);
     expect(cut.endsWith('😀…')).toBe(true);
   });

@@ -18,7 +18,7 @@ import { pauseEvents, type HeldStep, type NumberedStep, type StepPrompt } from '
 import type { ResultStatus, AttemptRecord, SerialGroupRecord, SerialMemberRecord, SkipInfo } from '../../src/run/records.ts';
 import type { ReportSystemLoad } from '../../src/report/build.ts';
 
-// eslint-disable-next-line no-control-regex
+// oxlint-disable-next-line no-control-regex -- terminal escape sequences contain control characters
 const ANSI_PATTERN = /\u001b\[[0-9;?]*[a-zA-Z]/g;
 
 function capture() {
@@ -1936,7 +1936,7 @@ describe('ListReporter', () => {
       expect(lines).toContain('ℹ Downloading missing Playwright browsers (first run): chromium...');
       // The window is erased before the notice prints and repainted after it,
       // so a first-run download narrates in scrollback instead of under the block.
-      // eslint-disable-next-line no-control-regex
+      // oxlint-disable-next-line no-control-regex -- terminal escape sequences contain control characters
       const eraseIndex = chunks.findIndex((chunk) => /\u001b\[\d+A\u001b\[0J$/.test(chunk));
       const noticeIndex = chunks.findIndex((chunk) => chunk.includes('Downloading'));
       expect(eraseIndex).toBeGreaterThan(-1);
@@ -2119,7 +2119,7 @@ describe('ListReporter', () => {
         }
         const rowsPainted = chunks.map((chunk) => chunk.split('\n').length - 1);
         expect(Math.max(...rowsPainted)).toBeLessThanOrEqual(7);
-        // eslint-disable-next-line no-control-regex
+        // oxlint-disable-next-line no-control-regex -- terminal escape sequences contain control characters
         const rowsErased = chunks.map((chunk) => Number(/\u001b\[(\d+)A/.exec(chunk)?.[1] ?? 0));
         expect(Math.max(...rowsErased)).toBeLessThanOrEqual(7);
         expect(chunks.at(-1)).toContain('more running');
@@ -2184,7 +2184,7 @@ describe('ListReporter', () => {
     });
     reporter.handle(runFinished({ status: 'failed', exitCode: 1, reportPath: `/project/${esc}/report.json`, aiTracePath: `${esc}t.json` }));
     expect(raw.length).toBeGreaterThan(10);
-    // eslint-disable-next-line no-control-regex
+    // oxlint-disable-next-line no-control-regex -- terminal escape sequences contain control characters
     expect(raw.some((line) => /[\u0000-\u001f\u007f]/.test(line))).toBe(false);
   });
 

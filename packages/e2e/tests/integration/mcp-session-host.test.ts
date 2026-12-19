@@ -904,7 +904,7 @@ describe('SessionHost', { timeout: 60_000 }, () => {
       for (let step = 0; outcome === undefined && step < 40; step++) {
         await vi.advanceTimersByTimeAsync(10_000);
         // A call that has finished wins the race with a value that is already there.
-        outcome = await Promise.race([finished, undefined]);
+        outcome = await Promise.race([finished, Promise.resolve(undefined)]);
       }
 
       if (outcome === undefined) {

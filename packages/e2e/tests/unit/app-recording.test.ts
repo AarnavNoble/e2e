@@ -40,7 +40,7 @@ describe('screen recordings', () => {
                 return written.map((relative) => {
                   if (relative.startsWith('https://')) return { url: relative, mediaType: 'video/mp4', startedAt: '2026-10-27T10:00:00.000Z' };
                   mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
-                  writeFileSync(path.join(dir, relative), `${String(calls.length)}`);
+                  writeFileSync(path.join(dir, relative), String(calls.length));
                   return { path: relative, startedAt: '2026-10-27T10:00:00.000Z' };
                 });
               },

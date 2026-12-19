@@ -85,7 +85,7 @@ describe('translatePwError', () => {
     ]) {
       const error = translatePwError(new Error(text), 'evaluate');
       expect(error).toBeInstanceOf(EngineError);
-      expect((error as EngineError).code).toBe('ENGINE_FAILURE');
+      expect(error).toMatchObject({ code: 'ENGINE_FAILURE' });
     }
   });
 });

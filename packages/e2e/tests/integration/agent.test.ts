@@ -244,7 +244,7 @@ describe('agent judgment tier', () => {
   let app: FixtureApp;
   let outcome: RunOutcome;
   let project: FixtureProject;
-  let report: Parameters<typeof assertValidReport>[0] & {
+  let report: {
     run: { results: { attempts: { steps: import('../../src/report/build.ts').ReportStep[] }[] }[] };
   };
 

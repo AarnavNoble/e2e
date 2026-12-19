@@ -182,6 +182,7 @@ describe('lightpanda()', () => {
     const provider = lightpanda({ binary, args: ['--delay', '60000', '--started', started] });
     const pending = provider.acquire(request({ signal: controller.signal }));
     try {
+      // oxlint-disable-next-line vitest/require-awaited-expect-poll -- the awaited race also watches for startup to fail before the marker appears
       await Promise.race([expect.poll(() => existsSync(started), { timeout: 5_000 }).toBe(true), pending]);
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(Date.now() + 10_001);

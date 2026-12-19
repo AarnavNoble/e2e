@@ -302,8 +302,7 @@ class ActDispatch {
 
   /** Builds the executor-facing context. */
   context(): StepExecutorContext {
-    // The `model` getter below runs with the context object as `this`.
-    // oxlint-disable-next-line typescript/no-this-alias
+    // oxlint-disable-next-line typescript/no-this-alias -- the model getter receives the context object as this
     const dispatch = this;
     const ledger = serializeLedger(
       projectPriorSteps(this.runtime.priorSteps()),

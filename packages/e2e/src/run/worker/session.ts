@@ -34,9 +34,12 @@ export interface TargetWorkerDeps extends Pick<TargetExecutorOptions,
   readonly holdSteps: boolean;
 }
 
+type CleanupErrorMessage = Extract<WorkerToMain, { type: 'cleanup-error' }>;
+
 /** Transport callbacks a target worker needs. */
 export interface TargetWorkerHost {
-  emit(message: WorkerToMain): void | Promise<void>;
+  emit(message: Exclude<WorkerToMain, CleanupErrorMessage>): void;
+  emitCleanupError(message: CleanupErrorMessage): void | Promise<void>;
   /** Unrecoverable failure: the worker must be treated as dead afterwards. */
   fatal(cause: unknown): void;
   /** Graceful end of life, after engine disposal. */
@@ -156,7 +159,7 @@ export class TargetWorker {
           onAttemptEnd: () => this.host.emit({ type: 'attempt-end' }),
           onProgress: (pair, progress) =>
             this.host.emit({ type: 'progress', testId: pair.test.id, agent: pair.agent, repeat: pair.repeat, progress }),
-          onWorkerFixtureError: (runError) => this.host.emit({ type: 'cleanup-error', runError }),
+          onWorkerFixtureError: (runError) => this.host.emitCleanupError({ type: 'cleanup-error', runError }),
           onRunAbort: (runError) => {
             this.interruptController.abort();
             this.host.emit({ type: 'run-abort', error: runError.error });
@@ -282,7 +285,7 @@ export class TargetWorker {
       const settle = (reason: Error): void => {
         this.holds.delete(holdId);
         signal.removeEventListener('abort', cancel);
-        tools.end(reason);
+        void tools.end(reason);
       };
 
       const cancel = (): void => {

@@ -160,7 +160,7 @@ export class SharedProcesses<Held extends AppProcesses = AppProcesses> implement
     this.forget(key, entry);
 
     const stopping = processes.stop(onFailure);
-    this.drain(key, stopping);
+    void this.drain(key, stopping);
     await stopping;
   }
 

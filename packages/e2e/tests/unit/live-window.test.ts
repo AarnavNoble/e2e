@@ -13,7 +13,7 @@ import type { ShownEvent } from '../../src/report/list-model.ts';
 import { eventLine, quotedLabel } from '../../src/report/list-steps.ts';
 import { LiveWindow } from '../../src/report/live-window.ts';
 
-// eslint-disable-next-line no-control-regex
+// oxlint-disable-next-line no-control-regex -- terminal escape sequences contain control characters
 const ANSI_PATTERN = /\u001b\[[0-9;?]*[a-zA-Z]/g;
 const FAMILY = '\u{1F468}‍\u{1F469}‍\u{1F467}‍\u{1F466}';
 const HEART = '❤️';

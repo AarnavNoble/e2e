@@ -426,7 +426,11 @@ function templateCommand(manager: PackageManager, template: string, targets?: re
 
 /** The map in `items` whose `key` holds `value`, which the template guarantees. */
 function findItem(items: readonly unknown[], key: string, matches: (value: string) => boolean): YAMLMap {
-  const found = items.find((item): item is YAMLMap => isMap(item) && matches(String(item.get(key) ?? '')));
+  const found = items.find((item): item is YAMLMap => {
+    if (!isMap(item)) return false;
+    const value = item.get(key);
+    return typeof value === 'string' && matches(value);
+  });
   if (found === undefined) throw new Error(`the CI template has no step with ${key} ${matches.toString()}`);
   return found;
 }

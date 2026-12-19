@@ -117,17 +117,17 @@ function forInspect(value: unknown, seen: Map<object, unknown>): unknown {
   if (isError(value)) return inspectsAs(() => format(value));
   const known = seen.get(value);
   if (known !== undefined) return known;
-  const prototype: unknown = Object.getPrototypeOf(value);
+  const prototype: object | null = Object.getPrototypeOf(value);
   // A subclass or a map of another realm too, under its own prototype, so it reads by its class.
   if (types.isMap(value)) {
-    const copy = Object.setPrototypeOf(new Map<unknown, unknown>(), prototype as object | null) as Map<unknown, unknown>;
+    const copy = Object.setPrototypeOf(new Map<unknown, unknown>(), prototype) as Map<unknown, unknown>;
     seen.set(value, copy);
     // The built-in walk: an iterator the value overrides may throw, and the failure to report is the matcher's.
     Map.prototype.forEach.call(value, (nested: unknown, key: unknown) => Map.prototype.set.call(copy, forInspect(key, seen), forInspect(nested, seen)));
     return copy;
   }
   if (types.isSet(value)) {
-    const copy = Object.setPrototypeOf(new Set<unknown>(), prototype as object | null) as Set<unknown>;
+    const copy = Object.setPrototypeOf(new Set<unknown>(), prototype) as Set<unknown>;
     seen.set(value, copy);
     Set.prototype.forEach.call(value, (nested: unknown) => Set.prototype.add.call(copy, forInspect(nested, seen)));
     return copy;
@@ -137,7 +137,7 @@ function forInspect(value: unknown, seen: Map<object, unknown>): unknown {
     Array.isArray(value) ||
     (Object.prototype.toString.call(value) === '[object Object]' && !types.isProxy(value) && !(inspect.custom in value));
   if (!copyable) return value;
-  const copy: object = Object.setPrototypeOf(Array.isArray(value) ? [] : {}, prototype as object | null) as object;
+  const copy: object = Object.setPrototypeOf(Array.isArray(value) ? [] : {}, prototype) as object;
   seen.set(value, copy);
   for (const key of Reflect.ownKeys(value)) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);

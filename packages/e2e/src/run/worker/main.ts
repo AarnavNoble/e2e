@@ -168,7 +168,7 @@ const reserveHost: ReserveHost = (engine, target) => {
 };
 
 function fatal(cause: unknown): void {
-  send({ type: 'fatal', error: serializeError(classifyError(cause)) });
+  void send({ type: 'fatal', error: serializeError(classifyError(cause)) });
   exitAfterFlush(1);
 }
 
@@ -298,9 +298,7 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
       // shutdown-done) ships the entries accumulated since the previous one.
       const debug = new DebugTrace(message.bootstrap.debug);
       let aiTrace: AiTraceRecorder | undefined;
-      const emit = (outbound: WorkerToMain): void | Promise<void> => {
-        // Once the runner is gone, a missing send callback must not hold up engine disposal.
-        if (outbound.type === 'cleanup-error') return Promise.race([send(outbound), disconnected]);
+      const emit = (outbound: Exclude<WorkerToMain, { type: 'cleanup-error' }>): void => {
         // Output written without a final newline is still held; it leaves
         // before the message that starts the next pair (a serial member's
         // line must not land on the member after it), ends the test, the
@@ -314,10 +312,10 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
           flushOutput();
         }
         if (outbound.type !== 'unit-done' && outbound.type !== 'shutdown-done') {
-          send(outbound);
+          void send(outbound);
           return;
         }
-        send({
+        void send({
           ...outbound,
           ...(debug.enabled ? { debug: debug.drain() } : {}),
           ...(aiTrace === undefined
@@ -326,7 +324,13 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
         });
       };
       worker = new TargetWorker(
-        { emit, fatal, finished: () => exitAfterFlush(0) },
+        {
+          emit,
+          // Once the runner is gone, a missing send callback must not hold up engine disposal.
+          emitCleanupError: (outbound) => Promise.race([send(outbound), disconnected]),
+          fatal,
+          finished: () => exitAfterFlush(0),
+        },
         async () => {
           // Config code can make model calls through its own copy of the AI SDK.
           if (message.bootstrap.aiTrace) {

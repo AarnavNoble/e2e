@@ -323,7 +323,6 @@ describe('visibility across shadow boundaries, in the flat tree', () => {
         if (selectors === 'slot') counts.lists += 1;
         return list.call(this, selectors);
       } as typeof list;
-      // eslint-disable-next-line no-new-func
       const engine = (new Function(`return (${engineSource})()`) as () => { queryAll: (root: Element, selector: string) => Element[] })();
       // The `visible: true` engine, called once per candidate the way a locator reads its matches.
       for (const button of Array.from(document.querySelectorAll('many-host > button'))) counts.shown += engine.queryAll(button, '').length;

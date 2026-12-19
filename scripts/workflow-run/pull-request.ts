@@ -61,7 +61,7 @@ export async function triggeringPullRequest(): Promise<PullRequest | undefined> 
   const run = (JSON.parse(readFileSync(eventPath, 'utf8')) as { workflow_run: WorkflowRun }).workflow_run;
   if (run.head_repository === null || run.head_branch === null) return undefined;
   const query = new URLSearchParams({ state: 'open', head: `${run.head_repository.owner.login}:${run.head_branch}`, per_page: '100' });
-  const pr = matchPullRequest(run, (await rest(`/pulls?${query}`)) as PullRequest[]);
+  const pr = matchPullRequest(run, (await rest(`/pulls?${query.toString()}`)) as PullRequest[]);
   if (pr === undefined) console.log(`no open pull request from ${run.head_repository.full_name}:${run.head_branch} is at ${run.head_sha}`);
   return pr;
 }

@@ -265,7 +265,6 @@ export function createProjectTools(
       // JSON, so it is serialized first, class instances and `toJSON` hooks
       // included: an executor that sends it on as JSON (ACP's) redacts nothing after this.
       const json = tool.toModelOutput !== undefined || typeof result === 'string' ? undefined : JSON.stringify(result);
-      // oxlint-disable-next-line e2e/no-unchecked-json -- round-trips this process's own JSON.stringify of a tool result to honor toJSON before redacting
       const serialized = json === undefined ? result : (JSON.parse(json) as unknown);
       const redacted = redactToolResult(context, serialized, { numbers: tool.toModelOutput === undefined });
       if (typeof redacted !== 'string' && tool.toModelOutput !== undefined) return redacted;

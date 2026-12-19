@@ -1081,7 +1081,7 @@ export class TargetExecutor implements SerialHost {
        * didn't await fails the attempt right away.
        * Returns their errors, steps first.
        */
-      const abandonNotAwaited = async (): Promise<TestError[]> => {
+      const abandonNotAwaited = async (): Promise<E2EError[]> => {
         if (attemptEnd.signal.aborted) return [];
         const pollsNotAwaited = bodyPolls.close();
         // Both fail their steps now; the sessions' close is waited for below, after the test's own steps are cut.
@@ -1158,7 +1158,7 @@ export class TargetExecutor implements SerialHost {
         const bodyWork = this.engine.debug.time('test.body', () => timeout.race(body, onTimeout));
 
         await bodyWork.finally(() => {
-          heldTools?.end(new ConfigurationError(
+          void heldTools?.end(new ConfigurationError(
             'NO_SESSION',
             this.interruptSignal.aborted ? 'the run was interrupted' : 'the test attempt ended',
           ));

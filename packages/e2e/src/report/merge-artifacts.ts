@@ -42,8 +42,8 @@ export async function copyMergedArtifacts(report: Report1Document, inputs: reado
       const relative = merged.slice(prefix.length);
       let bytes = copied.get(merged);
       if (bytes === undefined) {
-        const from = await realpath(path.join(root, relative)).catch((cause: NodeJS.ErrnoException) => {
-          if (cause.code !== 'ENOENT') throw cause;
+        const from = await realpath(path.join(root, relative)).catch((cause: unknown) => {
+          if (!(cause instanceof Error) || !('code' in cause) || cause.code !== 'ENOENT') throw cause;
           throw new Error(`artifact "${relative}" is missing from shard ${shard}; download the entire shard output`, { cause });
         });
         if (!isStrictlyInside(root, from) || !(await stat(from)).isFile()) {

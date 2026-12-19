@@ -1,5 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "vitest"],
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -33,8 +38,43 @@
   ],
   "rules": {
     "eslint/no-nested-ternary": "error",
+    "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description", "ts-ignore": true, "ts-nocheck": true }],
+    "typescript/no-confusing-non-null-assertion": "error",
+    "typescript/switch-exhaustiveness-check": ["error", { "allowDefaultCaseForExhaustiveSwitch": true, "considerDefaultExhaustiveForUnions": true }],
+    "unicorn/no-abusive-eslint-disable": "error",
+    "vitest/require-awaited-expect-poll": "error",
+    "vitest/no-commented-out-tests": "error",
+    "vitest/valid-expect-in-promise": "error",
+    // Burn down promise executor returns separately (594 diagnostics).
+    "eslint/no-promise-executor-return": "off",
+    // Burn down Vitest rules after teaching them about the runner's test helpers and fixtures.
+    "vitest/expect-expect": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/no-conditional-tests": "off",
+    "vitest/no-standalone-expect": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/valid-expect": "off",
+    "vitest/valid-title": "off",
+    // Burn down one type-aware rule per PR.
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/unbound-method": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    // Burn down outside package source separately. The source override enables these now.
+    "typescript/no-floating-promises": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/no-unnecessary-type-arguments": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
     "e2e/no-indirect-ternary": "error",
     "e2e/no-branch-initialization": "error",
+    "e2e/require-disable-reason": "error",
     // Sequential execution is the contract of a test runner, not a perf bug.
     "eslint/no-await-in-loop": "off",
     // Helpers inside page.evaluate callbacks must stay inline to serialize.
@@ -47,13 +87,31 @@
   "jsPlugins": [{ "name": "e2e", "specifier": "./scripts/oxlint-plugin/index.ts" }],
   "overrides": [
     {
+      "files": ["packages/desktop/src/native.ts"],
+      "rules": {
+        // napi-rs emits both `?` and `| undefined` for optional native parameters.
+        "typescript/no-duplicate-type-constituents": "off"
+      }
+    },
+    {
       "files": ["packages/*/src/**"],
       "rules": {
+        "typescript/no-floating-promises": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/use-unknown-in-catch-callback-variable": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/no-base-to-string": "error",
+        "typescript/require-array-sort-compare": "error",
+        "typescript/no-implied-eval": "error",
+        "typescript/no-unnecessary-type-arguments": "error",
+        "typescript/no-unnecessary-type-parameters": "error",
+        "typescript/no-meaningless-void-operator": "error",
         "eslint/curly": ["error", "multi-line", "consistent"],
         "oxc/no-accumulating-spread": "error",
         "eslint/max-depth": ["error", 5],
         "eslint/complexity": ["error", 65],
         "e2e/no-chained-type-assertions": "error",
+        "e2e/no-widen-then-assert": "error",
         "e2e/no-complex-condition": "error",
         "e2e/no-unchecked-json": "error"
       }

@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build --filter=\"./packages/*\"",
-    "check": "pnpm run lint && pnpm run check:dead-code && pnpm run typecheck && pnpm run docs:check-errors && pnpm run check:peer-ranges && pnpm run check:changeset-bumps && pnpm run check:examples && pnpm run check:benchmark-coverage && pnpm run check:install-scripts && pnpm run plugins:check && pnpm run mcp-server:check && pnpm run docs:check",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run check:dead-code && pnpm run docs:check-errors && pnpm run check:peer-ranges && pnpm run check:changeset-bumps && pnpm run check:examples && pnpm run check:benchmark-coverage && pnpm run check:install-scripts && pnpm run plugins:check && pnpm run mcp-server:check && pnpm run docs:check",
     "check:dead-code": "fallow dead-code",
     "check:peer-ranges": "node scripts/check-peer-ranges.ts",
     "check:install-scripts": "node scripts/check-install-scripts.ts",
@@ -74,6 +74,7 @@
     "fallow": "3.48.0",
     "oxlint": "1.98.0",
     "remark-gfm": "4.0.1",
+    "tsrs": "7.1.0",
     "turbo": "2.11.17",
     "typescript": "7.0.2"
   },

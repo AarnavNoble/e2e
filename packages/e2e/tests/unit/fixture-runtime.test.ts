@@ -687,7 +687,7 @@ describe('app steering hooks', () => {
       async type() { expect(this).toBe(frozen); },
     });
     const { fixtures: frozenFixtures } = await runtime(engineOf({ extend: () => ({ keyboard: () => frozen }) }));
-    expect(`${frozenFixtures.screen.keyboard}`).toBe('[object Object]');
+    expect(String(frozenFixtures.screen.keyboard)).toBe('[object Object]');
     await frozenFixtures.screen.keyboard.press('Enter');
     await frozenFixtures.screen.keyboard.type('text');
     await expect(frozenFixtures.screen.keyboard.type(secrets.get('token') as never)).rejects.toMatchObject({ code: 'POLICY_DENIED' });

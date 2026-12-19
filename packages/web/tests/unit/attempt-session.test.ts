@@ -601,7 +601,7 @@ describe('AttemptSession', () => {
       await first.collectVideo(operation());
       expect(nextStop).not.toHaveBeenCalled();
       const segments = await next.collectVideo(operation());
-      expect(await Promise.all(segments.map((segment) => ('data' in segment ? segment.data.text() : segment.url)))).toEqual(['next']);
+      expect(await Promise.all(segments.map(async (segment) => 'data' in segment ? segment.data.text() : segment.url))).toEqual(['next']);
       expect(nextStop).toHaveBeenCalledTimes(1);
     } finally {
       resume.resolve();

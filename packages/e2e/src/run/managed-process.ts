@@ -640,7 +640,6 @@ const OSC_LONGEST = CUT_SEQUENCE_SLACK + 4;
  * text for each `ESC ]` no terminator follows. This one reads the same on
  * every Node, in time linear in the text.
  */
-// oxlint-disable-next-line no-control-regex -- the control characters are the point
 const TERMINAL_CONTROL = new RegExp(
   `\\u001B\\][\\s\\S]{0,${String(CUT_SEQUENCE_SLACK)}}?(?:\\u0007|\\u001B\\\\|\\u009C)|[\\u001B\\u009B][[\\]()#;?]*(?:\\d{1,4}(?:[;:]\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]`,
   'g',

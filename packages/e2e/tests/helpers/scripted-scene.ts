@@ -208,7 +208,11 @@ export function createScene(build: (stage: Stage) => ScriptedNode[], initialLoca
       case 'longPress':
       case 'hover':
       case 'scrollIntoView':
+      case 'scrollTo':
       case 'setInputFiles':
+      case 'setInputFilePayloads':
+      case 'blur':
+      case 'multiTap':
       case 'dragTo':
       case 'swipe':
         return;

@@ -9,7 +9,7 @@ import { jsonAttribute, spansOf } from '../helpers/otlp.ts';
 type Content = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>['content'];
 
 /** Records one model call over `messages` that answers with `content`, and the tool call in it if any. */
-async function record(messages: ModelMessage[], content: Content = [{ type: 'text', text: 'ok' }], rawOutput: unknown = undefined) {
+async function record(messages: ModelMessage[], content: Content = [{ type: 'text', text: 'ok' }], rawOutput?: unknown) {
   const recorder = new AiTraceRecorder(aiTraceOptions);
   const model = new MockLanguageModelV4({
     provider: 'test',

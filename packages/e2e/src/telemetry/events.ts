@@ -13,6 +13,7 @@
  */
 
 import { GRAMMAR_ACTION_NAMES, GRAMMAR_TOOL_NAMES, HARNESS_TOOL_NAMES, MCP_SESSION_SURFACE, PROJECT_TOOL_EVENT_PREFIX } from '@e2e-dev/core/lib/agent/action-names';
+import { compareStrings } from '@e2e-dev/core/lib/internal/ids';
 import { modelLabel } from '@e2e-dev/core/lib/config/agent';
 import { processSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import type { ResolvedRunConfig } from '../config/resolve-run.ts';
@@ -194,7 +195,7 @@ function unique(values: readonly string[]): string[] {
 
 /** Counts keyed in sorted order, so equal counts serialize equally. */
 function sortedCounts(counts: ReadonlyMap<string, number>): Record<string, number> {
-  return Object.fromEntries([...counts].toSorted());
+  return Object.fromEntries([...counts].toSorted(([a], [b]) => compareStrings(a, b)));
 }
 
 /** What carries steps and errors: a plain attempt, a serial attempt, or one of its members. */
@@ -542,6 +543,6 @@ function sessionProperties(summary: McpSessionSummary): Record<string, JsonValue
     calls_total: [...calls.values()].reduce((total, count) => total + count, 0),
     calls_failed: summary.failedCalls,
     calls: sortedCounts(calls),
-    error_codes: sortedCounts(new Map([...codes].toSorted().slice(0, MAX_ERROR_CODES))),
+    error_codes: sortedCounts(new Map([...codes].toSorted(([a], [b]) => compareStrings(a, b)).slice(0, MAX_ERROR_CODES))),
   };
 }

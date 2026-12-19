@@ -182,7 +182,7 @@ describe('readExploreChange', () => {
   });
 
   it('leaves a patch its counts only when its share would hold leading context and none of its changes', async () => {
-    const context = Array.from({ length: 3 }, (_, line) => `${String(line).repeat(140)}`).join('\n');
+    const context = Array.from({ length: 3 }, (_, line) => String(line).repeat(140)).join('\n');
     const file = (index: number, word: string): string => `${context}\n${word} ${index}\n${context}\n`;
     const count = 20;
     const name = (index: number): string => `f${String(index).padStart(2, '0')}.txt`;

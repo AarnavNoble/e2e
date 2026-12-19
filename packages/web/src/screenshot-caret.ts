@@ -98,7 +98,13 @@ export async function withHiddenCaret<T>(page: Page, capture: () => Promise<T>):
     await Promise.all(
       undos.map(async (undo) => {
         if (undo === undefined) return;
-        await inFrame(undo.evaluate((show) => show()).finally(() => undo.dispose()));
+        await inFrame((async () => {
+          try {
+            await undo.evaluate((show) => show());
+          } finally {
+            await undo.dispose();
+          }
+        })());
       }),
     );
   }

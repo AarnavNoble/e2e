@@ -220,7 +220,7 @@ export class Recorder {
     })();
     const aborted = new Promise<void>((resolve) => {
       if (cut.aborted) resolve();
-      else cut.addEventListener('abort', () => void resolve(), { once: true });
+      else cut.addEventListener('abort', () => resolve(), { once: true });
     });
     await Promise.race([settled, aborted]);
     if (this.pending.size > 0) {
@@ -595,8 +595,9 @@ export class Recorder {
     }
     if (typeof value === 'string') return `'${this.redact(value).replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n').replaceAll('\r', '\\r')}'`;
     if (typeof value === 'bigint') return `${String(value)}n`;
-    if (typeof value !== 'object' && typeof value !== 'function') return String(value);
     if (value === null) return 'null';
+    if (value === undefined) return 'undefined';
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'symbol') return String(value);
     const known = this.sources.get(value);
     if (known !== undefined) return known;
     if (typeof value === 'function' && !isCallback(value)) return String(Reflect.get(value, 'name'));

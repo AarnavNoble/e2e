@@ -256,6 +256,7 @@ export async function focusOpened(handle: AnySurface, trigger: () => Promise<voi
 export function drive(handle: AnySurface, step: EngineStepFactory, resolveUrl = urlResolver(handle.worker.app)) {
   const { members, metadata } = handle instanceof ChromiumSurface ? createChromiumBrowser(handle, step, resolveUrl) : createBrowser(handle, step, resolveUrl);
   const hooks = handle instanceof ChromiumSurface ? chromiumScreenHooks(handle, resolveUrl) : screenHooks(handle, resolveUrl);
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- this harness tests the web extensions without a core locator engine
   const core = createScreen({ engine: {} } as ScreenContext);
   const extension = hooks.screen(core, step);
   const shown = Object.assign(extension, {

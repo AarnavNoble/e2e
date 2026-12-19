@@ -200,6 +200,7 @@ interface DocumentObservation extends HandleObservation {
  * evaluates it directly on a page or frame instead of first resolving a
  * `:root` locator - one fewer protocol round trip per document per capture.
  */
+// oxlint-disable-next-line typescript/no-implied-eval -- Playwright needs a self-contained function containing the reader source
 export const readDocumentSemanticsFunction = new Function(
   'options',
   `return { ...(${readSemanticsFunction.toString()})(document.documentElement, options), href: location.href };`,
@@ -214,6 +215,7 @@ export type DocumentMetadata = Omit<DocumentObservation, 'elements'>;
  * with `base64` as its own): one string instead of every field of every
  * node encoded on its own across the protocol.
  */
+// oxlint-disable-next-line typescript/no-implied-eval -- Playwright needs a self-contained function containing the encoder source
 export const transferDocumentMetadataFunction = new Function(
   'observation',
   'base64',

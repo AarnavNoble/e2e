@@ -38,7 +38,7 @@ export function roleQuery(
 }
 
 /** The `visible` predicate is only meaningful when set; false is the default and is dropped. */
-function visibility(options: { visible?: boolean } | undefined): { visible: true } | Record<never, never> {
+function visibility(options: { visible?: boolean } | undefined): { visible?: true } {
   return options?.visible === true ? { visible: true } : {};
 }
 

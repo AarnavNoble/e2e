@@ -92,6 +92,7 @@ export type EngineContextOf<E> = E extends unknown
   : never;
 
 /** An engine with or without typed extensions. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-arguments -- keeps the emitted public LaunchEngine declaration unchanged for downstream callers
 export type LaunchEngine = Engine<unknown, string>;
 
 /**

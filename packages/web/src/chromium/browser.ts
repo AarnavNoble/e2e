@@ -40,8 +40,10 @@ type Pattern = string | RegExp | RouteMatcher;
  * translators never misclassify it by message and the caller receives the
  * exact thrown value.
  */
-class UserCallbackError {
-  constructor(readonly value: unknown) {}
+class UserCallbackError extends Error {
+  constructor(readonly value: unknown) {
+    super('Browser callback threw');
+  }
 }
 
 /** Wraps a user callback so its sync throws and async rejections cross `surface.guard` as `UserCallbackError`. */

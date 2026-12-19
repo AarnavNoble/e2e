@@ -56,7 +56,7 @@ function requireClass(matcher: string, expected: unknown): asserts expected is a
     if (hook != null && typeof hook !== 'function') throw new TestError('INVALID_ARGUMENT', `${matcher} takes a class, got ${format(expected)}`);
     try {
       // A primitive on the left is false before the right side is looked at, so an object asks.
-      void ({} instanceof expected);
+      Function.prototype[Symbol.hasInstance].call(expected, {});
       return;
     } catch {
       // an arrow function or a method has no prototype to test against

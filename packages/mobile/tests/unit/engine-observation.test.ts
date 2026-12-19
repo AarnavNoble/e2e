@@ -563,7 +563,11 @@ describe('location', () => {
       const [node] = await h.handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: label, exact: true } } }, operation());
       const issued = h.fake.calls.length;
       // Read off the capture the locate took: no second snapshot, no device command.
-      return h.handle.measureViewportIntersection!(node!.ref, operation()).finally(() => expect(h.fake.calls).toHaveLength(issued));
+      try {
+        return await h.handle.measureViewportIntersection!(node!.ref, operation());
+      } finally {
+        expect(h.fake.calls).toHaveLength(issued);
+      }
     };
     expect(await measure('About')).toEqual({ intersects: true });
     // Below y 390 on the 390x844 screen: the height is measured against the height, not the width.

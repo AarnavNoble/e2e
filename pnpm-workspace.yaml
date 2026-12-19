@@ -22,6 +22,12 @@ allowBuilds:
   puppeteer: false
   sharp: false
 
+packageExtensions:
+  # The provider's declarations import json-schema, which ships without types.
+  '@ai-sdk/provider@4':
+    dependencies:
+      '@types/json-schema': 7.0.15
+
 overrides:
   '@hono/node-server@>=1.19.10 <2.1.9': 2.1.9
   'glob@>=9.0.0 <14.0.2': 14.0.4

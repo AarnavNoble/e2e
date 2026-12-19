@@ -599,8 +599,7 @@ function serializeStep(step: StepRecord): ReportStep {
 
 /** SerializedError minus the stack, which never enters the report. */
 function serializeErrorRecord(error: SerializedError): ReportError {
-  const { stack, ...report } = error;
-  void stack;
+  const { stack: _stack, ...report } = error;
   return report;
 }
 

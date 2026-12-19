@@ -184,8 +184,7 @@ function resolveUrlGlob(glob: string, base: () => string, preserveDotSegments = 
   if (glob.startsWith('*')) return glob;
   const baseHref = baseFor(glob, base);
   if (UNRESOLVED_GLOB_SCHEMES.some((scheme) => glob.startsWith(scheme))) return glob;
-  // Match the URL parser's input preprocessing before placeholders hide literal whitespace.
-  // oxlint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex -- the URL parser strips control characters before glob placeholders can hide them
   const segments = glob.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/[\t\n\r]/g, '').split('/');
   const first = segments[0]!;
   const schemeGlob = inSchemePlace(first) && isSchemePattern(first) ? first.toLowerCase() : undefined;

@@ -8,7 +8,7 @@ import { isNavigationRace, message } from './support.ts';
 
 type Reader = typeof readDocumentSemanticsFunction;
 
-const readerSource = `(${readDocumentSemanticsFunction})`;
+const readerSource = `(${readDocumentSemanticsFunction.toString()})`;
 
 interface PageReaders {
   readonly handles: Map<Frame, JSHandle<Reader>>;

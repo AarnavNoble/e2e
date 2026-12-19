@@ -24,12 +24,7 @@ function stubFetch(respond: (call: Call) => Reply): Call[] {
     calls.push(call);
     const reply = respond(call);
     const status = reply.status ?? 200;
-    return {
-      ok: status >= 200 && status < 300,
-      status,
-      json: async () => reply.json,
-      text: async () => JSON.stringify(reply.json ?? {}),
-    } as Response;
+    return status === 204 ? new Response(null, { status }) : Response.json(reply.json ?? {}, { status });
   });
   return calls;
 }

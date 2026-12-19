@@ -319,9 +319,15 @@ export class BackgroundHandlers {
     if (this.abandoned || this.running.size === 0) return;
     const waited = [...this.running.keys()];
     await withinCleanupBudget(Promise.all(waited), call);
-    const outlived = waited.filter((path) => this.running.has(path));
+    const outlived = waited.flatMap((task) => {
+      const kind = this.running.get(task);
+      return kind === undefined ? [] : [kind];
+    });
     if (outlived.length === 0) return;
-    const kinds = [...new Set(outlived.map((path) => this.running.get(path)))].toSorted().join(' and ');
+    const kinds = [...new Set(outlived)].toSorted((a, b) => {
+      if (a === b) return 0;
+      return a < b ? -1 : 1;
+    }).join(' and ');
     this.running.clear();
     this.send(new InfrastructureError('CLEANUP_TIMEOUT', `a ${kinds} handler was still running when the cleanup budget ended; anything it throws now is dropped`));
     this.abandoned = true;

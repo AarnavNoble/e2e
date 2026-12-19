@@ -26,6 +26,7 @@ export interface SecretStore<Entry extends RegisteredSecret = RegisteredSecret> 
   readonly allSecrets: ReadonlyMap<string, Entry>;
 }
 
+// oxlint-disable-next-line typescript/no-unnecessary-type-arguments -- keeps the emitted public SecretRegistry declaration unchanged for downstream callers
 export type SecretRegistry = SecretStore<RegisteredSecret>;
 
 /** Global slot so test modules in an isolated realm reach the runner's registry. */

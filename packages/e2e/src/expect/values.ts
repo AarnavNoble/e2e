@@ -202,9 +202,12 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
     if (!Number.isInteger(expected) || expected < 0) {
       throw new TestError('INVALID_ARGUMENT', `toHaveLength expected must be a non-negative integer, got ${format(expected)}`);
     }
-    const actual = this.actual as unknown;
-    const length = (actual as { length?: unknown } | null | undefined)?.length;
-    if ((typeof actual !== 'object' && typeof actual !== 'string' && typeof actual !== 'function') || typeof length !== 'number') {
+    const actual: unknown = this.actual;
+    if (actual === null || (typeof actual !== 'object' && typeof actual !== 'string' && typeof actual !== 'function')) {
+      fail(`toHaveLength requires a value with a numeric length, got ${format(actual)}`);
+    }
+    const length = (actual as { length?: unknown }).length;
+    if (typeof length !== 'number') {
       fail(`toHaveLength requires a value with a numeric length, got ${format(actual)}`);
     }
     this.check(
@@ -560,7 +563,7 @@ async function settled(
     // The caller handed the promise over, so its rejection is observed here too; only a native promise, whose `then` starts nothing.
     if (types.isPromise(actual)) {
       try {
-        Promise.prototype.then.call(actual, undefined, () => undefined);
+        void Promise.prototype.then.call(actual, undefined, () => undefined);
       } catch {
         // a subclass whose constructor throws: the cancellation is still what this call reports
       }
@@ -579,6 +582,7 @@ async function settled(
   );
   const outcome = await (signal === undefined ? settling : withAbort(settling, signal, cancelledError));
   // A promise that rejected with `test.skip()` skips the test, as the call would.
+  // oxlint-disable-next-line typescript/only-throw-error -- the attempt runner must receive the original skip verdict
   if ('error' in outcome && isRuntimeSkip(outcome.error)) throw outcome.error;
   if (kind === 'resolves') {
     if ('value' in outcome) return { settledWith: outcome.value };

@@ -102,12 +102,6 @@ jobs:
       - name: Full nightly check
         if: ${{ inputs.agent-device-version != '' }}
         run: pnpm check
-      - name: Lint
-        if: ${{ inputs.agent-device-version == '' }}
-        run: pnpm lint
-      - name: Dead code (fallow)
-        if: ${{ inputs.agent-device-version == '' }}
-        run: pnpm check:dead-code
       - name: Typecheck packages
         if: ${{ inputs.agent-device-version == '' }}
         run: pnpm typecheck
@@ -132,6 +126,13 @@ jobs:
           path: ${{ runner.temp }}/public-api.json
           if-no-files-found: ignore
           retention-days: 7
+      # Runs after `Typecheck packages`, which builds workspace `dist/*.d.ts` for type-aware Oxlint (`tsrs`).
+      - name: Lint
+        if: ${{ inputs.agent-device-version == '' }}
+        run: pnpm lint
+      - name: Dead code (fallow)
+        if: ${{ inputs.agent-device-version == '' }}
+        run: pnpm check:dead-code
       - name: Error code reference
         if: ${{ inputs.agent-device-version == '' }}
         run: pnpm docs:check-errors

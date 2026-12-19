@@ -1075,6 +1075,9 @@ export class DesktopSurface {
       case 'swipe':
         await this.scroll(binding, action, operation);
         break;
+      case 'blur':
+      case 'multiTap':
+      case 'scrollTo':
       case 'longPress':
       case 'setInputFiles':
       case 'setInputFilePayloads':

@@ -534,7 +534,7 @@ class LoopRun {
     const execute = tool.execute!.bind(tool);
     return {
       ...tool,
-      description: `${tool.description ?? ''}${SAME_TURN_VERDICT_HINT}`,
+      description: (tool.description ?? '') + SAME_TURN_VERDICT_HINT,
       execute: async (input: never, options: ToolExecutionOptions<unknown>) => {
         const earlier = this.callsBefore(options.toolCallId).filter((call) => call.toolName !== 'complete_step');
         if (earlier.length === 0 || this.conclusion.concluded()) return execute(input, options);
@@ -1064,7 +1064,7 @@ async function* relayOutputs(
   name: string,
   source: AsyncIterable<unknown>,
   settle: (problem: string | undefined) => void,
-): AsyncGenerator<unknown> {
+): AsyncGenerator {
   let last: unknown;
   try {
     for await (const value of source) {

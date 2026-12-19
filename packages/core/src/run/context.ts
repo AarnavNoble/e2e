@@ -202,6 +202,7 @@ const OWNER_MEMBERS = ['agent', 'dispose'] as const satisfies readonly (keyof Co
 export type OwnerlessContext = Omit<Context, (typeof OWNER_MEMBERS)[number] | typeof Symbol.asyncDispose>;
 
 /** One object with the properties of each of `parts`, getters kept as getters. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- callers supply the type of the composed descriptors
 export function compose<T extends object>(...parts: readonly object[]): T {
   const built = {};
   for (const part of parts) Object.defineProperties(built, Object.getOwnPropertyDescriptors(part));

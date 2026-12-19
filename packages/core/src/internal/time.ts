@@ -1,6 +1,6 @@
 /** Deadline and cancellation helpers. */
 
-import { asEngineError, E2EError, isE2EError, TestError } from './errors.ts';
+import { asEngineError, E2EError, errorMessage, isE2EError, TestError } from './errors.ts';
 
 export class Deadline {
   readonly endsAt: number;
@@ -52,7 +52,7 @@ export class StepDeadline extends Deadline {
  */
 export function checkStepTimeout(timeout: unknown, api: string): asserts timeout is number | undefined {
   if (timeout === undefined || (typeof timeout === 'number' && Number.isFinite(timeout) && timeout >= 0)) return;
-  throw new TestError('INVALID_ARGUMENT', `${api} timeout must be a finite number of milliseconds, 0 or more; got ${String(timeout)}`);
+  throw new TestError('INVALID_ARGUMENT', `${api} timeout must be a finite number of milliseconds, 0 or more; got ${errorMessage(timeout)}`);
 }
 
 /**

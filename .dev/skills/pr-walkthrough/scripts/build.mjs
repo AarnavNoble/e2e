@@ -223,8 +223,7 @@ function renderLog(tag) {
     return '';
   }
   const all = readFileSync(path, 'utf8')
-    // Real escapes, and the caret form `gh run view --log` writes them in.
-    // oxlint-disable-next-line no-control-regex
+    // oxlint-disable-next-line no-control-regex -- strips real ESC bytes and caret-form escapes from gh run logs
     .replace(/(?:\x1b|\^\[)\[[0-9;?]*[A-Za-z]/g, '')
     .replace(/\r/g, '')
     // `gh run view --log` prefixes every line with job, step and timestamp.

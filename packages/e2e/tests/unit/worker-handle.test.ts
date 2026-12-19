@@ -139,7 +139,7 @@ const BOOT_TEST: CollectedTest = {
  * A target worker on `engine` that ran one test, so its engine worker is
  * started: disposal reaches only a worker an attempt started.
  */
-async function bootedWorker(engine: Engine, host: Omit<TargetWorkerHost, 'emit'> & { onShutdownDone?: () => void }): Promise<TargetWorker> {
+async function bootedWorker(engine: Engine, host: Pick<TargetWorkerHost, 'fatal' | 'finished'> & { onShutdownDone?: () => void }): Promise<TargetWorker> {
   const ready = deferred<void>();
   const unitDone = deferred<void>();
   const config = resolveConfig({ targets: [{ name: 'fake', engine }], cache: 'off' }, { projectRoot: PACKAGE_ROOT, env: {} });
@@ -159,6 +159,7 @@ async function bootedWorker(engine: Engine, host: Omit<TargetWorkerHost, 'emit'>
       else if (message.type === 'unit-done') unitDone.resolve();
       else if (message.type === 'shutdown-done') host.onShutdownDone?.();
     },
+    emitCleanupError: () => undefined,
   }, async () => ({
     config, target, sessionStore: SessionStore.create('run', tmpdir()),
     runId: 'run', artifactsRoot: ARTIFACTS_ROOT, rerunDir: undefined, headed: false, workerSlot: 0,

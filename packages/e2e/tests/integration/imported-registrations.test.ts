@@ -410,10 +410,12 @@ for (const title of ['one', 'two']) test(title, async () => { expect(state.hookR
     async () => {
       // Every line of the compiled helper maps to the same line of `helper-source.ts`, which is not on disk.
       const map = { version: 3, sources: ['helper-source.ts'], names: [], mappings: 'AAAA;AACA;AACA;AACA' };
+      // Vite would read a literal directive here as this test file's source map.
+      const directive = 'sourceMappingURL';
       const compiled = `import { test } from 'e2e';
 test('first from the helper', async () => {});
 test('second from the helper', async () => {});
-//# ${'sourceMappingURL'}=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}
+//# ${directive}=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}
 `;
       const { outcome, project } = await runProjectWithConfigFile(
         { 'tests/helper.mjs': compiled, 'tests/file.e2e.ts': `import './helper.mjs';\n` },

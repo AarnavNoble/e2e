@@ -8,7 +8,7 @@
  * it, so steps replay from the cache as the built-in agent's do.
  */
 
-import type { ExecutorExtension, StepExecutorContext, StepVerdict } from 'e2e';
+import type { AgentError, ExecutorExtension, StepExecutorContext, StepVerdict } from 'e2e';
 import { createGrammarTools, createProjectTools, createVerdictTool, isRuntimeHardStop, redactSecrets, redactStepText, type ScreenOutput, type VerdictTool } from 'e2e/agent';
 import { ConfigurationError } from 'e2e/engine';
 import type { StandardSchemaWithJSON } from '@modelcontextprotocol/server';
@@ -34,7 +34,7 @@ export interface ActiveStep {
   /** The step's `complete_step`, which holds its verdict once the agent concludes. */
   readonly conclusion: VerdictTool;
   /** A runtime error a tool hit; the turn is cancelled and `runStep` rethrows it. */
-  halted: unknown;
+  halted: AgentError | undefined;
   /** A tool of the agent's own that ran without asking; the turn is cancelled and the step fails. */
   denied: string | undefined;
   /** Tool names in call order, for the transcript. */

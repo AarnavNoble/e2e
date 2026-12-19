@@ -60,6 +60,7 @@ export function defineConfig<
  */
 export function defineConfig<
   const Config extends Omit<E2EConfig, 'agents' | 'services' | 'targets'> & object,
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- infers the names in needs across alternative target arrays
   NeededName extends string,
   Services extends ServiceMap = {},
   ServiceName extends string = Extract<keyof Services, string>,

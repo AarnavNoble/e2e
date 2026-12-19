@@ -537,7 +537,8 @@ describe('web({ touchscreen })', () => {
     await session.screen.getByRole('button', 'Go').longPress({ duration: 250 });
     const times = await session.screen.evaluate<[string, number][]>('window.touchTimes');
     expect(times.map(([type]) => type)).toEqual(['touchstart', 'touchend']);
-    const [[, down = 0] = [], [, up = 0] = []] = times;
+    const down = times[0]![1];
+    const up = times[1]![1];
     expect(up - down).toBeGreaterThanOrEqual(220);
     const events = await session.screen.evaluate<string[]>('window.events');
     expect(events.slice(0, 2)).toEqual(['touchstart', 'touchend']);

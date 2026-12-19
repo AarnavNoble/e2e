@@ -521,6 +521,10 @@ export class ListReporter {
       case 'run-finished':
         this.runFinished(event);
         break;
+      case 'attempt-finished':
+      case 'attempt-started':
+      case 'plan':
+        break;
     }
   };
 

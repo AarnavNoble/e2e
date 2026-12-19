@@ -253,7 +253,7 @@ describe('e2e explore', () => {
       commitFiles(changed.dir, {}, 'project');
       runGit(changed.dir, 'branch', '--quiet', 'base');
       // Past the report's 8192-character step label: the change must never become one.
-      const large = Array.from({ length: 20 }, (_, index) => [`src/page-${index}.tsx`, `${'<p>row</p>\n'.repeat(60)}`]);
+      const large = Array.from({ length: 20 }, (_, index) => [`src/page-${index}.tsx`, '<p>row</p>\n'.repeat(60)]);
       commitFiles(changed.dir, { 'src/counter.tsx': '<output>{count}</output>\n', ...Object.fromEntries(large) }, 'Show the counter value');
       const planCalls: FakeCall[] = [];
       const model = installExploreModel({

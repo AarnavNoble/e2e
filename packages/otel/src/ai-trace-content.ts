@@ -62,7 +62,7 @@ export function readableFile<T>(part: T): T | { type: 'text'; text: string } {
   const data = traceObject(file['data']);
   if (data?.['type'] === 'text' && typeof data['text'] === 'string') return { type: 'text', text: data['text'] };
   if (data?.['type'] === 'reference' && isRecord(data['reference'])) {
-    return { type: 'text', text: Object.entries(data['reference']).map(([provider, id]) => `${provider}: ${id}`).join(', ') };
+    return { type: 'text', text: Object.entries(data['reference']).map(([provider, id]) => `${provider}: ${String(id)}`).join(', ') };
   }
   return part;
 }

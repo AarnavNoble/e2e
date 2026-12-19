@@ -129,6 +129,7 @@ export function skipRunningTest(
   if (attempt.testKind === 'setup') {
     throw new TestError('INVALID_ARGUMENT', `${api}() cannot skip a setup test: the sessions it declares are owed to their consumers`);
   }
+  // oxlint-disable-next-line typescript/only-throw-error -- skip is a branded verdict that the attempt runner handles before error classification
   throw new RuntimeSkip(reason, RUNTIME_SKIP_APIS[api].cause);
 }
 

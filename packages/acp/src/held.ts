@@ -47,7 +47,7 @@ export function holdSession(spec: HoldSpec): HeldSession {
   starting.catch(() => undefined);
   const held: HeldSession = {
     introduced: false,
-    cancel: () => void session?.cancel(),
+    cancel: () => session?.cancel(),
     get closed() {
       return closed;
     },

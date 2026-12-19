@@ -437,7 +437,7 @@ type ModelOutput = Awaited<ReturnType<NonNullable<Tool['toModelOutput']>>>;
  * text, and a `toModelOutput` that yields file parts as images. Anything
  * else is JSON, so a structured output is never lost.
  */
-export async function resultFromOutput(tool: ToolSet[string], output: unknown, input: unknown = undefined, toolCallId = 'mcp'): Promise<McpToolResult> {
+export async function resultFromOutput(tool: ToolSet[string], output: unknown, input?: unknown, toolCallId = 'mcp'): Promise<McpToolResult> {
   if (tool.toModelOutput !== undefined) {
     const rendered = await tool.toModelOutput({ toolCallId, input, output });
     const content = contentFromModelOutput(rendered);

@@ -282,7 +282,6 @@ describe('context.waitForResponse and waitForRequest', () => {
     expect(failure).toBe(thrown);
     expect(thrown.message).toBe('not this one');
     const [value] = await Promise.all([
-      // oxlint-disable-next-line no-throw-literal -- a thrown non-Error is what the test checks
       browser.waitForRequest(async () => { throw 'a string'; }).catch((caught: unknown) => caught),
       fire(`await fetch('/api/full');`),
     ]);

@@ -62,6 +62,7 @@ export namespace StandardSchemaV1 {
     readonly vendor: string;
     readonly validate: (
       value: unknown,
+      // oxlint-disable-next-line typescript/no-duplicate-type-constituents -- Standard Schema v1 spec keeps `| undefined` explicit for exactOptionalPropertyTypes consumers
       options?: Options | undefined,
     ) => Result<Output> | Promise<Result<Output>>;
     readonly types?: Types<Input, Output> | undefined;

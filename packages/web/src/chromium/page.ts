@@ -1835,7 +1835,6 @@ export class CdpPage {
 
   /** The latest time a page clock reads across the frames, or undefined before any has one. */
   async clockNow(): Promise<number | undefined> {
-    // oxlint-disable-next-line no-underscore-dangle -- Playwright's name for its page clock, which the clock keeps
     const read = 'globalThis.__pwClock?.controller.now()';
     const times = await Promise.all(this.frames().map(({ frameId }) => this.evaluateMainWorld<number | undefined>(frameId, read).catch(() => undefined)));
     const known = times.filter((time) => typeof time === 'number');

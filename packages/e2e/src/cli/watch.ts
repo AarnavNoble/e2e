@@ -531,6 +531,8 @@ export async function watchSession(options: WatchSessionOptions): Promise<number
       return;
     }
     switch (key) {
+      case 'cancel':
+        return;
       case 'q':
         wake?.('quit');
         return;

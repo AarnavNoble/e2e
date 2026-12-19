@@ -147,15 +147,17 @@ export function followOtherRenderers(
     followOtherRenderers(page, frame, browser, touchscreen, touchFailed, false);
     frame.send('Page.enable').catch(() => undefined);
     if (touchscreen) {
-      emulateTouch(frame)
-        .catch((cause: unknown) => {
+      void (async () => {
+        try {
+          await emulateTouch(frame);
+        } catch (cause) {
           if (!closedWindow(cause)) touchFailed(cause, 'frame');
-        })
-        .finally(() =>
-          frame.send('Runtime.runIfWaitingForDebugger').catch((cause: unknown) => {
+        } finally {
+          await frame.send('Runtime.runIfWaitingForDebugger').catch((cause: unknown) => {
             if (!closedWindow(cause)) touchFailed(cause, 'frame');
-          }),
-        );
+          });
+        }
+      })();
     }
   });
   parent.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: touchscreen, flatten: true, filter: [{ type: 'iframe' }] }).catch((cause: unknown) => {

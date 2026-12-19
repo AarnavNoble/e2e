@@ -84,7 +84,10 @@ while (true) {
     unverified = error;
   }
   if (!unverified && state.secure === 'false') break;
-  if (Date.now() >= readinessDeadline) throw unverified ?? new Error('Emulator keyguard did not report non-secure state');
+  if (Date.now() >= readinessDeadline) {
+    if (unverified !== undefined) throw unverified;
+    throw new Error('Emulator keyguard did not report non-secure state');
+  }
   wait();
 }
 if (suite === 'deterministic') {

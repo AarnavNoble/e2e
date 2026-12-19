@@ -54,7 +54,7 @@ describe('ProviderVideo', () => {
     await expect(first).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(stopped).toEqual(['first']);
     const segments = await video.stop(new AbortController().signal);
-    expect(await Promise.all(segments.map((segment) => ('data' in segment ? segment.data.text() : segment.url)))).toEqual(['second.mp4']);
+    expect(await Promise.all(segments.map(async (segment) => 'data' in segment ? segment.data.text() : segment.url))).toEqual(['second.mp4']);
   });
 
   it('leaves no file of a start that outlived its budget', async () => {
@@ -114,7 +114,7 @@ describe('ProviderVideo', () => {
     const [first] = await video.stop(new AbortController().signal);
     await video.arm(PAGE, new AbortController().signal);
     const [second] = await video.stop(new AbortController().signal);
-    const texts = await Promise.all([first, second].map((segment) => (segment !== undefined && 'data' in segment ? segment.data.text() : undefined)));
+    const texts = await Promise.all([first, second].map(async (segment) => segment !== undefined && 'data' in segment ? segment.data.text() : undefined));
     expect(texts).toEqual(['take 1', 'take 2']);
   });
 });

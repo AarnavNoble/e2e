@@ -4,6 +4,7 @@
  * what it returns brought back as plain data.
  */
 
+import { compileFunction } from 'node:vm';
 import type { Protocol } from 'devtools-protocol';
 import { TestError, validateJsonValue } from '@e2e-dev/core/engine';
 import type { Session } from './cdp/connection.ts';
@@ -58,8 +59,7 @@ export function functionSource(fn: (...args: never[]) => unknown, caller: string
 
 function compiles(source: string): boolean {
   try {
-    // oxlint-disable-next-line no-new-func -- compiled to check its syntax, never called
-    void new Function(`(${source})`);
+    compileFunction(`(${source})`);
     return true;
   } catch {
     return false;

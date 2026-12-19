@@ -191,7 +191,6 @@ export async function connectCdp({ endpoint, headers }: CdpTarget, timeoutMs: nu
   } catch (cause) {
     if (headers === undefined) throw cause;
     // Connection errors can echo credentials in altered forms, so retain only their type.
-    // oxlint-disable-next-line preserve-caught-error -- the original message, stack, and cause may contain CDP credentials
     const error = new Error('CDP connection failed; check the endpoint, handshake headers, and connection timeout');
     if (cause instanceof Error) error.name = cause.name;
     throw error;
@@ -214,6 +213,7 @@ function registerSelectorEngines(): Promise<void> {
     .then(({ selectors }) =>
       Promise.all(
         SELECTOR_ENGINES.map(({ name, source }) =>
+          // oxlint-disable-next-line typescript/no-implied-eval -- the source is a built-in selector factory Playwright serializes into the page
           selectors.register(name, new Function(`return ${source};`)() as () => unknown),
         ),
       ),

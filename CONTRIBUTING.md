@@ -190,7 +190,7 @@ pnpm build
 Before sending a pull request, make sure the full gate passes:
 
 ```sh
-pnpm check   # lint -> check:dead-code -> typecheck -> docs:check
+pnpm check   # typecheck -> lint -> check:dead-code -> docs:check
 pnpm test    # unit + integration
 ```
 

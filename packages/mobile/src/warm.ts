@@ -94,7 +94,7 @@ export class WarmedSessions {
     this.open.delete(session);
     const close = () => closeSession(client);
     void close();
-    this.track(session, boot.then(close, close));
+    void this.track(session, boot.then(close, close));
   }
 
   /**
@@ -103,7 +103,7 @@ export class WarmedSessions {
    * report in) ran out. A session that is gone was closed by its worker first.
    */
   async close(signal: AbortSignal, timeoutMs: number | undefined): Promise<readonly SessionClose[]> {
-    for (const [session, client] of this.open) this.track(session, closeSession(client));
+    for (const [session, client] of this.open) void this.track(session, closeSession(client));
     this.open.clear();
     const closes = this.closes.splice(0);
     await waitForCloses(Promise.all(closes.map((close) => close.done)), signal, timeoutMs);

@@ -9,6 +9,7 @@ export const KEEP_NAMES_HELPER = "const __name = ((define) => (target, value) =>
 /** A function expression for page code, including ordinary and async method shorthand. Never runs it here. */
 export function pageFunctionSource(fn: (...args: never[]) => unknown): string {
   const source = fn.toString().trim();
+  // oxlint-disable-next-line typescript/no-implied-eval -- checks whether the function source parses without executing it
   const parse = (text: string) => new Function(`return (${text}\n);`);
   try {
     parse(source);
@@ -41,11 +42,6 @@ type EvaluationReport =
   | { ok: false; message: string }
   | { ok: false; invalid: string };
 
-/** Thrown by a `pageValueEncoder` encoder for a value that is not JSON; the reason completes `evaluate result ...`. */
-interface InvalidPageValue {
-  readonly invalid: string;
-}
-
 /**
  * Builds, in the page, the encoder of an evaluation result into JSON text.
  * Called before the caller's code runs, it takes the intrinsics it needs from
@@ -61,7 +57,10 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
   const { isArray } = ([] as unknown[]).constructor as ArrayConstructor;
   const charCodeAt = ''.charCodeAt;
   const hex = '0123456789abcdef';
-  const invalid = (reason: string): InvalidPageValue => ({ invalid: reason });
+  const invalid = (reason: string): never => {
+    // oxlint-disable-next-line typescript/only-throw-error -- the in-page encoder signals invalid values without relying on page globals
+    throw { invalid: reason };
+  };
   const quote = (text: string): string => {
     let out = '"';
     for (let i = 0; i < text.length; i++) {
@@ -80,18 +79,18 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
       case 'boolean':
         return value ? 'true' : 'false';
       case 'number':
-        if (value !== value || value === Infinity || value === -Infinity) throw invalid('contains a non-finite number');
+        if (value !== value || value === Infinity || value === -Infinity) return invalid('contains a non-finite number');
         return `${value}`;
       case 'object':
         break;
       default:
-        throw invalid(`must be JSON-safe, found ${typeof value}`);
+        return invalid(`must be JSON-safe, found ${typeof value}`);
     }
     const array = isArray(value);
     const prototype: unknown = getPrototypeOf(value);
-    if (!array && prototype !== objectPrototype && prototype !== null) throw invalid('must be JSON-safe');
+    if (!array && prototype !== objectPrototype && prototype !== null) return invalid('must be JSON-safe');
     for (let i = 0; i < ancestors.length; i++) {
-      if (ancestors[i] === value) throw invalid('contains a cycle');
+      if (ancestors[i] === value) return invalid('contains a cycle');
     }
     ancestors[ancestors.length] = value;
     let text = '';
@@ -125,6 +124,7 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
  */
 export function compileEvaluation(source: string, hasArgument: boolean): (arg: unknown) => Promise<string> {
   try {
+    // oxlint-disable-next-line typescript/no-implied-eval -- makes the boundary self-contained for execution inside the page
     return new Function('arg', `
       ${KEEP_NAMES_HELPER}
       return (async (encode, run) => {

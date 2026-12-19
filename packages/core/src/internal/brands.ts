@@ -11,7 +11,7 @@
  */
 function brand<const Name extends string>(name: Name): Name {
   const key: unknown = Symbol.for(name);
-  // The one place the key's type parts from its value; see above.
+  // oxlint-disable-next-line e2e/no-widen-then-assert -- runtime registered symbol typed as its string-literal phantom brand across package copies
   return key as Name;
 }
 

@@ -106,8 +106,7 @@ export async function serveMcp(options: ServeOptions): Promise<number> {
 
   const transport = new StdioServerTransport(options.stdin, options.stdout);
   const closed = new Promise<string>((resolve) => {
-    // The SDK's Server exposes a plain callback property, not an event target.
-    // oxlint-disable-next-line unicorn/prefer-add-event-listener
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- the SDK exposes onclose as a callback property
     server.server.onclose = () => resolve('server shutdown');
     options.signal?.addEventListener('abort', () => resolve('server shutdown'), { once: true });
     // The stdio transport never closes on its own: a client that ends stdin,

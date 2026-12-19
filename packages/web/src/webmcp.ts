@@ -274,8 +274,8 @@ function resultOf(text: string): JsonValue {
   // A tool that resolves with nothing has no JSON form; `null` is the one JSON value that says so.
   if (text === 'undefined') return null;
   try {
-    const parsed: unknown = JSON.parse(text);
-    return parsed as JsonValue;
+    // oxlint-disable-next-line e2e/no-unchecked-json -- JSON.parse returns a JsonValue by definition when it does not throw
+    return JSON.parse(text) as JsonValue;
   } catch {
     return text;
   }

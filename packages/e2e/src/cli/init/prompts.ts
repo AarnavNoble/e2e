@@ -5,6 +5,6 @@ import * as clack from '@clack/prompts';
  * prompts still resolve to `Value | symbol`, so the guard alone no longer
  * removes `symbol` from a prompt result. This one does.
  */
-export function isCancelled<Value>(value: Value | symbol): value is symbol {
+export function isCancelled(value: unknown): value is symbol {
   return clack.isCancel(value);
 }

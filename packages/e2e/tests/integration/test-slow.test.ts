@@ -248,7 +248,7 @@ describe('test.slow', () => {
           message: expect.stringContaining('test timed out after 300 ms'),
         });
 
-        // test.slow() after setTimeout(200) in the same attempt does nothing: 200 ms, not 600.
+        // Calling test.slow() after setTimeout(200) keeps the 200 ms timeout.
         expect(error('is replaced by a later setTimeout')).toMatchObject({ code: 'TEST_TIMEOUT', message: expect.stringContaining('test timed out after 200 ms') });
 
         expect(result('runs after a beforeAll that outlasted the config timeout').status).toBe('passed');

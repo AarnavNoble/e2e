@@ -462,7 +462,7 @@ function DeviceSection() {
     report("location: reading");
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== "granted") {
+      if (permission.status !== Location.PermissionStatus.GRANTED) {
         report("location: permission denied");
         return;
       }

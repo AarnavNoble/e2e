@@ -155,7 +155,10 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
         return { id, o: entries };
       }
       plain = false;
-      return typeof item === 'bigint' ? { bi: String(item) } : { v: Object.is(item, -0) ? '-0' : String(item) };
+      if (typeof item === 'bigint') return { bi: String(item) };
+      if (typeof item === 'number') return { v: Object.is(item, -0) ? '-0' : String(item) };
+      if (typeof item === 'function' || typeof item === 'symbol') return { v: String(item) };
+      return { v: 'undefined' };
     };
     const encoded = encode(data);
     return plain ? { [name]: data } : { [`${name}Encoded`]: encoded };

@@ -472,6 +472,7 @@ async function captureUnderMasks(page: CdpPage, region: Region, scale: 'css' | '
       removeError = cause;
     }
   }
+  // oxlint-disable-next-line typescript/only-throw-error -- rethrow the original mask removal failure without overriding a capture failure
   if (removeError !== undefined) throw removeError;
   if (refused !== undefined || shot === undefined) return { masked, withheld: refused ?? 'the screenshot could not be taken' };
   if (page.frameChanges !== changes) return { masked, withheld: 'a frame attached, went away, or loaded another document while the screenshot was taken, so it is withheld' };

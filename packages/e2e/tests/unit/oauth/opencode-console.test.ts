@@ -48,7 +48,7 @@ const config = {
 const chatCompletion = { id: 'c1', object: 'chat.completion', created: 1, model: 'm', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'hello' } }], usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 } };
 
 /** A local Console and inference: the config at its path, and one canned answer per protocol. */
-function workspace(answer: Partial<typeof config.config.provider> | undefined = undefined) {
+function workspace(answer?: Partial<typeof config.config.provider>) {
   const providers = answer === undefined ? config : { config: { provider: answer } };
   return serve((request, response) => {
     if (request.url === '/console/api/config') return json(response, 200, providers);
