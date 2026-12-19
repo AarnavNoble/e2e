@@ -113,7 +113,10 @@ properties set to `undefined` and rejects `undefined` entries in arrays.
   handle to close. Each wait has its own cleanup timeout. Other contexts stay
   open. Close any context you already received.
 - `artifactsDir` holds screenshots, downloads and recordings. Closing the engine
-  removes its temporary directory. A directory you specify is kept.
+  removes its temporary directory. If removal fails, `dispose()` reports the
+  path and reason through `onEvent` as a `notice` or, without a listener,
+  through `process.emitWarning()`. Only other cleanup failures cause rejection.
+  A directory you specify is kept.
 - `cwd` sets the base for upload paths, `artifactsDir` and the cache directory.
 - [`onEvent`](#onevent) receives events from every context on the engine.
 

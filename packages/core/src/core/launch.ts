@@ -284,7 +284,11 @@ async function startFamily(
   const cleanup = 'errors' in owner ? owner.errors : [];
   let output: HostOutput | undefined;
   try {
-    output = await hostOutput(artifactsDir === undefined ? undefined : path.resolve(config.projectRoot, artifactsDir));
+    const dir = artifactsDir === undefined ? undefined : path.resolve(config.projectRoot, artifactsDir);
+    output = await hostOutput(dir, (message) => {
+      if (listener) tell(listener, { type: 'notice', message });
+      else process.emitWarning(message);
+    });
     const recordings = storedRecordingsFor(config.cache);
     const onEvent = listener === undefined ? undefined : (event: SessionEvent) => tell(listener, event);
     const hostId = randomBytes(12).toString('hex');

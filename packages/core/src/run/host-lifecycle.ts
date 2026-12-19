@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { classifyError, E2EError, serializeError, type SerializedError } from '../internal/errors.ts';
+import { classifyError, E2EError, errorMessage, serializeError, type SerializedError } from '../internal/errors.ts';
 import { processSecrets } from './secrecy.ts';
 
 /** One failure closing found, as an `AggregateError` of them is thrown from. */
@@ -20,12 +20,17 @@ export function cleanupFailure(cause: unknown): ClosingFailure {
   return serializeError(classifyError(cause), { phase: 'cleanup', redact: processSecrets.redact });
 }
 
-export async function hostOutput(given?: string): Promise<HostOutput> {
+export async function hostOutput(given: string | undefined, warn: (message: string) => void): Promise<HostOutput> {
   const dir = given ?? await mkdtemp(path.join(os.tmpdir(), 'e2e-core-'));
   return {
     dir,
     remove: async () => {
-      if (given === undefined) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      if (given !== undefined) return;
+      try {
+        await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+      } catch (cause) {
+        warn(processSecrets.redact(`Could not remove temporary artifacts directory "${dir}" (${errorMessage(cause)})`));
+      }
     },
   };
 }

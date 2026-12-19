@@ -1,7 +1,9 @@
 /** `@e2e-dev/core` contexts as they open: secrets a storage Blob carries, opening failures, and a dispose that races an opening. */
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launch, prepare, type Context, type Engine } from '@e2e-dev/core';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { createFakeEngine, FAKE_APP } from '../helpers/fake-engine.ts';
@@ -148,6 +150,46 @@ describe('@e2e-dev/core context opening', { timeout: 30_000 }, () => {
     await pending;
     await ending;
     expect(fake.stats()).toMatchObject({ closes: 2, disposes: 1 });
+  });
+
+  it.each([
+    { channel: 'onEvent', engineFails: false },
+    { channel: 'process', engineFails: false },
+    { channel: 'onEvent', engineFails: true },
+  ])('warns via $channel when removal fails and preserves the disposal result (engineFails=$engineFails)', async ({ channel, engineFails }) => {
+    const onEvent = vi.fn();
+    const fake = createFakeEngine({
+      onDispose: () => { if (engineFails) throw new Error('runtime cleanup failed'); },
+    });
+    const context = await host(fake.engine, { app: FAKE_APP, onEvent: channel === 'onEvent' ? onEvent : undefined });
+    const warning = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const remove = vi.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('EPERM'));
+    syncBuiltinESMExports();
+    try {
+      if (engineFails) {
+        await expect(context.dispose()).rejects.toMatchObject({
+          name: 'AggregateError',
+          errors: [{ message: expect.stringContaining('runtime cleanup failed') }],
+        });
+      } else {
+        await context.dispose();
+      }
+      const directory = String(remove.mock.calls[0]![0]);
+      if (channel === 'onEvent') {
+        expect(onEvent).toHaveBeenCalledWith({ type: 'notice', message: expect.stringContaining(directory) });
+        expect(onEvent).toHaveBeenCalledWith({ type: 'notice', message: expect.stringContaining('EPERM') });
+        expect(warning).not.toHaveBeenCalled();
+      } else {
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining(directory));
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining('EPERM'));
+      }
+    } finally {
+      const directory = remove.mock.calls[0]?.[0];
+      remove.mockRestore();
+      warning.mockRestore();
+      syncBuiltinESMExports();
+      if (directory !== undefined) await fs.rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('keeps temporary artifacts until the prepared runtime closes', async () => {
