@@ -858,13 +858,33 @@ test('fails then cannot retry', { retries: 1 }, async ({ app }) => {
   throw new Error('first attempt fails');
 });
 `;
+      const serialFile = `import { existsSync, writeFileSync } from 'node:fs';
+import { test } from 'e2e';
+
+test.describe('checkout', { serial: true, retries: 1 }, () => {
+  test.beforeAll(() => {
+    if (existsSync(process.env.SERIAL_RETRY_MARKER!)) throw new Error('retry setup unavailable');
+  });
+  test('basket', async () => {});
+  test('pay', async () => {
+    writeFileSync(process.env.SERIAL_RETRY_MARKER!, 'attempted');
+    throw new Error('payment declined');
+  });
+});
+`;
       const marker = path.join('/tmp', `e2e-retryhook-${Date.now()}`);
       process.env['RETRY_MARKER'] = marker;
-      const { outcome, project } = await runProject({ 'tests/retryhook.e2e.ts': file }, {});
+      process.env['SERIAL_RETRY_MARKER'] = `${marker}-serial`;
+      const { outcome, project } = await runProject({ 'tests/retryhook.e2e.ts': file, 'tests/serialretryhook.e2e.ts': serialFile }, {});
       const result = resultByTitle(outcome, 'fails then cannot retry');
       expect(result.status).toBe('failed');
       expect(result.attempts).toHaveLength(1);
       expect(result.attempts[0]!.error?.message).toContain('first attempt fails');
+      // The serial retry's beforeAll ran no member, so the first attempt's verdicts stand.
+      expect(resultByTitle(outcome, 'basket').status).toBe('passed');
+      expect(resultByTitle(outcome, 'pay').status).toBe('failed');
+      expect(outcome.report.run.serialGroups[0]!.attempts.map((attempt) => attempt.error?.code)).toEqual(['ERROR', 'HOOK_FAILED']);
+      expect(outcome.report.run.summary).toMatchObject({ passed: 1, failed: 2 });
       expect(outcome.exitCode).toBe(1);
       project.cleanup();
     },

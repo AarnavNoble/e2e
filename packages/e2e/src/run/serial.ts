@@ -22,7 +22,7 @@ import type { EngineHost } from '@e2e-dev/core/lib/run/engine-host';
 import { isOwnStep, type StepRecord } from '@e2e-dev/core/lib/run/steps';
 import { findRegistered, type FileRef, type Realm, RealmManager } from './realm.ts';
 import type { AttemptRecord, ResultRecord, ResultStatus, SerialAttemptRecord, SerialGroupRecord, SerialMemberRecord, FailedStatus } from './records.ts';
-import { isFailedStatus } from './records.ts';
+import { isFailedStatus, memberRan } from './records.ts';
 import { isCutSerialRetry, isRetryEligible, retryVerdict, runWithRetries } from './retry.ts';
 import { interruptedSkip, pairResult } from './units.ts';
 
@@ -522,7 +522,8 @@ async function runSerialAttempt(
   });
   await artifacts.settle();
   record.durationMs = Date.now() - startedMs;
-  return finishedSerialAttempt(record, true);
+  // A beforeAll that fails before the first member skips them all: the retry never reached its members.
+  return finishedSerialAttempt(record, memberRecords.some(memberRan));
 }
 
 /**
