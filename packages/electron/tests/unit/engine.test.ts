@@ -108,6 +108,11 @@ describe('electron()', () => {
     refused({ appPath: 3 }, /app\.appPath must be a path/);
   });
 
+  it('includes touchscreen in replayProfile only when enabled', () => {
+    expect(electron().replayProfile?.({})).toBeUndefined();
+    expect(electron({ touchscreen: true }).replayProfile?.({})).toEqual({ touchscreen: true });
+  });
+
   it('refuses an app key it does not know, naming the nearest one', () => {
     expect(() => electron().validate?.({ appPth: '.' }, {})).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/app has unknown key "appPth".*appPath/) }));
     expect(() => electron().validate?.({ appPath: '.', deviceName: 'iPhone' }, {})).toThrow(/app has unknown key "deviceName"/);
@@ -154,8 +159,9 @@ describe('electron()', () => {
 
 describe('resolveOptions', () => {
   it('applies the defaults', () => {
-    expect(resolveOptions(undefined)).toEqual({ env: {}, testIdAttribute: 'data-testid', settleMs: 100 });
+    expect(resolveOptions(undefined)).toEqual({ env: {}, testIdAttribute: 'data-testid', settleMs: 100, touchscreen: false });
     expect(resolveOptions({ settle: false }).settleMs).toBe(0);
+    expect(resolveOptions({ touchscreen: true }).touchscreen).toBe(true);
   });
 
   it('refuses unknown keys and values of the wrong shape at config load', () => {
@@ -173,6 +179,7 @@ describe('resolveOptions', () => {
     expect(() => resolveOptions(null as never)).toThrow(/must be an object/);
     expect(() => resolveOptions({ cwd: '' })).toThrow(/electron\(\{ cwd \}\) must be a path/);
     expect(resolveOptions({ cwd: 'app' }).cwd).toBe('app');
+    expect(() => resolveOptions({ touchscreen: 'yes' } as never)).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringMatching(/electron\(\{ touchscreen \}\) must be true or false/) }));
   });
 
   it('refuses empty variable names and variable names holding =', () => {
