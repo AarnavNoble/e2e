@@ -978,6 +978,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
         const target = await this.targetOf({ ...operation, ...left() });
         return { tab: target, remaining: left() };
       });
+      tab.page.throwIfCrashed();
       await work(tab, { ...operation, ...remaining });
     } catch (cause) {
       throw this.classifyFailure(cause, label, translateCdpError);

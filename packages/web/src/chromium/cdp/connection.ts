@@ -217,12 +217,17 @@ export class Connection {
     for (const [child, parent] of Array.from(this.parents)) if (parent === sessionId) this.detachSession(child);
     const session = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
+    this.failPending(sessionId, (method) => new ProtocolError(method, 'session detached'));
+    session?.markDetached();
+  }
+
+  /** Fails every command pending in a session with the error `reason` makes for its method, for a target that will never answer them. */
+  failPending(sessionId: string, reason: (method: string) => Error): void {
     for (const [id, pending] of this.pending) {
       if (pending.sessionId !== sessionId) continue;
       this.pending.delete(id);
-      pending.reject(new ProtocolError(pending.method, 'session detached'));
+      pending.reject(reason(pending.method));
     }
-    session?.markDetached();
   }
 
   /** Rejects outstanding work before reporting the disconnect. */
@@ -257,6 +262,11 @@ export class Session {
     if (this.connection.isClosed()) return Promise.reject(new ProtocolError(method, 'connection closed'));
     if (this.detached) return Promise.reject(new ProtocolError(method, 'session detached'));
     return this.connection.send(method, params[0], this.sessionId) as Promise<Commands[M]['returnType']>;
+  }
+
+  /** Fails the commands pending in this session with the error `reason` makes for each method; the session stays usable. */
+  failPending(reason: (method: string) => Error): void {
+    this.connection.failPending(this.sessionId, reason);
   }
 
   /** Listens for a protocol event of this session; returns the unsubscribe. */

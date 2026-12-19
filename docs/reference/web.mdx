@@ -884,6 +884,11 @@ In Chromium and WebKit, a new tab keeps `about:blank` in its history, so
 doesn't, and neither does a tab opened to a URL with `target="_blank"` or
 `window.open(url)`.
 
+In Chromium, when a tab's renderer crashes, calls on the tab fail at once
+with `ENGINE_FAILURE` until `screen.reload()` or `screen.navigate()` loads a
+new page in it. An action whose input already went out fails with
+`ACTION_FAILED`, since the input may have reached the app.
+
 | Throws | When |
 | --- | --- |
 | `ACTION_FAILED` | The navigation failed, or `forward` has no page to go to. |

@@ -70,12 +70,30 @@ export function isDisconnectedError(cause: unknown): boolean {
   return !(cause instanceof EngineError) && !isE2EError(cause) && CLOSED.test(textOf(cause));
 }
 
+/** Crash failures of calls whose input may already have reached the app before the renderer died. */
+const CRASHED_AFTER_SEND = new WeakSet<Error>();
+
+/**
+ * The failure of a call on a page whose renderer crashed. `afterSend` marks
+ * a call that was in flight or had sent its input, which `translateCdpError`
+ * reports as `ACTION_MAY_HAVE_COMMITTED` once input went out.
+ */
+export function pageCrashed(afterSend: boolean): EngineError {
+  const error = new EngineError('ENGINE_FAILURE', 'the page crashed', { retryable: false });
+  if (afterSend) CRASHED_AFTER_SEND.add(error);
+  return error;
+}
+
 /**
  * Translates a failure into the engine error taxonomy. `committed` says
  * input may already have reached the app: then a timeout or a vanished node
  * is `ACTION_MAY_HAVE_COMMITTED`, never something the harness retries.
  */
 export function translateCdpError(cause: unknown, label: string, committed = false): Error {
+  // Input that went out before the renderer died may have reached the app, as with a tab that closes.
+  if (committed && cause instanceof Error && CRASHED_AFTER_SEND.has(cause)) {
+    return new EngineError('ACTION_MAY_HAVE_COMMITTED', `${label}: the page crashed while the input was sent`, { retryable: false, cause });
+  }
   if (cause instanceof EngineError || isE2EError(cause)) return translateCallFailure(cause, label, committed);
   if (isDisconnectedError(cause)) {
     // A tab that closes because of the input (a "Close" button) is a committed action, as a node that goes away is.

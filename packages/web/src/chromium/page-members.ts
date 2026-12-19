@@ -103,7 +103,11 @@ function tabInput(surface: ChromiumSurface, step: EngineStepFactory) {
   return <Args extends unknown[]>(name: string, { label, timeout, check, send }: TabInput<Args>) =>
     step<Args, void>({ name: `screen.${name}`, ...(label === undefined ? {} : { label }), ...(timeout === undefined ? {} : { timeout }) }, async (call, ...args) => {
       check?.(...args);
-      await surface.acted(call, surface.guard(call, name, (operation) => surface.onTab(operation, (tab) => send(tab, operation.signal, ...args)), (cause, failed) => classifyCdpInputError(cause, failed, true)));
+      await surface.acted(call, surface.guard(call, name, (operation) => surface.onTab(operation, (tab) => {
+        // A crashed renderer never answers input: the input fails before any goes out.
+        tab.page.throwIfCrashed();
+        return send(tab, operation.signal, ...args);
+      }), (cause, failed) => classifyCdpInputError(cause, failed, true)));
     });
 }
 
