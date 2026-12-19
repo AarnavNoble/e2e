@@ -19,6 +19,7 @@ interface KernelBrowser {
 }
 
 export interface KernelBrowsers {
+  /** Cancellation prevents new requests, including retries, but a dispatched create must return its id for cleanup. */
   create(params: KernelBrowserParams, signal: AbortSignal): Promise<KernelBrowser>;
   /** Deletes the browser; one Kernel no longer knows counts as deleted. Resolves to whether Kernel still knew it. */
   delete(sessionId: string, signal: AbortSignal): Promise<boolean>;
@@ -55,7 +56,24 @@ export function kernelBrowsers(apiKey: string): KernelBrowsers {
     create: (params, signal) =>
       request(async () => {
         const { client } = await sdk;
-        const created = await client.browsers.create({ ...params, tags: { ...params.tags } }, { signal });
+        signal.throwIfAborted();
+        // Let an accepted create return its id for deletion. Only abort the SDK on a failed or unsent request, before it backs off and retries.
+        const retries = new AbortController();
+        const creating = client.withOptions({
+          fetch: async (url, init) => {
+            try {
+              signal.throwIfAborted();
+              const response = await fetch(url, init);
+              if (response.ok || !signal.aborted) return response;
+              void response.body?.cancel().catch(() => undefined);
+              throw signal.reason;
+            } catch (cause) {
+              if (signal.aborted) retries.abort(signal.reason);
+              throw cause;
+            }
+          },
+        });
+        const created = await creating.browsers.create({ ...params, tags: { ...params.tags } }, { signal: retries.signal });
         return { sessionId: created.session_id, cdpWsUrl: created.cdp_ws_url };
       }),
     delete: (sessionId, signal) =>
