@@ -1558,6 +1558,40 @@ process.stdin.on('data', (chunk) => {
     }
   });
 
+  it("leaves the resume of another connection's target to that connection", async () => {
+    const owner = await launch.connectChromium({ endpoint: chrome.endpoint }, call());
+    const foreign = await launch.connectChromium({ endpoint: chrome.endpoint }, call());
+    try {
+      const { root: ownerRoot } = owner.connection;
+      const { browserContextId } = await ownerRoot.send('Target.createBrowserContext', { disposeOnDetach: true });
+      // The owner lets its page run and holds the shared worker, as if still setting it up.
+      let tab: Session | undefined;
+      const worker = new Promise<Session>((resolve) => ownerRoot.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
+        const attached = owner.connection.session(sessionId);
+        if (targetInfo.type === 'shared_worker') resolve(attached);
+        else if (targetInfo.browserContextId === browserContextId) tab ??= attached;
+        if (targetInfo.type !== 'shared_worker') void attached.send('Runtime.runIfWaitingForDebugger').catch(() => undefined);
+      }));
+      await ownerRoot.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+      await TargetRouter.of(foreign.connection).enable();
+      await ownerRoot.send('Target.createTarget', { url: 'about:blank', browserContextId });
+      await vi.waitFor(() => expect(tab).toBeDefined());
+      await tab!.send('Page.enable');
+      await navigate(tab!);
+      await evaluate(`window.reply = new Promise(resolve => {
+        const { port } = new SharedWorker('/shared.js');
+        port.addEventListener('message', event => resolve(event.data), { once: true });
+        port.start();
+      }); true`, tab);
+      const held = await worker;
+      expect(await evaluate("Promise.race([reply, new Promise(resolve => setTimeout(() => resolve('held'), 1000))])", tab)).toBe('held');
+      await held.send('Runtime.runIfWaitingForDebugger');
+      expect(await evaluate('reply', tab)).toBe('synced');
+    } finally {
+      await Promise.all([owner.close(), foreign.close()]);
+    }
+  });
+
   it('claims the storage seed page while the browser is auto-attaching to new targets', async () => {
     const browser = await launch.connectChromium({ endpoint: chrome.endpoint }, call());
     const router = TargetRouter.of(browser.connection);
