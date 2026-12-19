@@ -170,11 +170,15 @@ record(args[0] === 'spawn' ? 'spawn log stream' : args.join(' '));
 if (args[0] === 'spawn') {
   process.on('SIGTERM', () => { record('stream stopped'); process.exit(0); });
   console.log('getpwuid_r did not find a match for uid 603');
-  setTimeout(() => {
-    console.log('Filtering the log data using "process == \\\\"Runner\\\\""');
-    record('stream started');
-    if (process.env.FAKE_STREAM_EXITS) setTimeout(() => { console.log('authenticated with ' + process.env.ARGENT_CLOUD_API_KEY); process.exit(0); }, 100);
+  setTimeout(async () => {
     let seen = launches().length;
+    record('stream started');
+    console.log('Filtering the log data using "process == \\\\"Runner\\\\""');
+    if (process.env.FAKE_STREAM_EXITS) {
+      while (launches().length === seen) await new Promise((resolve) => setTimeout(resolve, 50));
+      console.log('authenticated with ' + process.env.ARGENT_CLOUD_API_KEY);
+      return;
+    }
     let reported = 0;
     setInterval(() => {
       for (const port of launches().slice(seen)) {
@@ -298,10 +302,8 @@ test.concurrent('makes no argent-cloud call in the teardown of a released lease,
   await writeFile(path.join(lease, 'released'), '');
   shim.kill('SIGKILL');
   await exited;
-  await until('the janitor\'s teardown', () => work().length === 0);
-  const made = calls();
-  expect(made).toContain('stream stopped');
-  expect(made.filter((call) => call.startsWith('forward stop') || call.startsWith('simctl terminate'))).toEqual([]);
+  await until('the janitor\'s teardown', () => work().length === 0 && calls().includes('stream stopped'));
+  expect(calls().filter((call) => call.startsWith('forward stop') || call.startsWith('simctl terminate'))).toEqual([]);
 });
 
 test.concurrent('lays the release runner out where agent-device looks for its build-for-testing products', async ({ root }) => {

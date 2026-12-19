@@ -296,10 +296,10 @@ async function main() {
     // `log stream` prints this banner once it streams. A runner launched before then would log its
     // listener to no one, and the lease would wait out STARTUP_SECONDS.
     const streamStart = Date.now();
-    for (const deadline = streamStart + STREAM_START_MS; !/^Filtering the log data/m.test(readFileSync(streamLog, 'utf8'));) {
-      if (state.stream === undefined) throw new Error(`the runner's log stream exited before it started:\n${readFileSync(streamLog, 'utf8').trim()}`);
+    for (const deadline = streamStart + STREAM_START_MS; ; await sleep(100)) {
+      if (state.stream === undefined) throw new Error(`the runner's log stream exited before launch:\n${readFileSync(streamLog, 'utf8').trim()}`);
+      if (/^Filtering the log data/m.test(readFileSync(streamLog, 'utf8'))) break;
       if (Date.now() >= deadline) { log(`the runner's log stream printed no banner within ${STREAM_START_MS / 1000}s; launching the runner anyway`); break; }
-      await sleep(100);
     }
     log(`waited ${Date.now() - streamStart} ms for the runner's log stream`);
 
