@@ -1106,7 +1106,9 @@ export class CdpPage {
       objectId,
       functionDeclaration: node.objectId === undefined ? CALL_REGISTRY_OP : CALL_SELF,
       arguments: [node, { value: op }, { value: args }],
-      userGesture: CHOICE_OPS.has(op) || (frameId !== this.mainFrameId && (op === 'fillValue' || op === 'focus')),
+      // A direct value write stands in for a person's pick in a date or color picker: its change handler may open a
+      // picker or popup, which Chromium allows only with activation.
+      userGesture: op === 'commitSetValue' || CHOICE_OPS.has(op) || (frameId !== this.mainFrameId && (op === 'fillValue' || op === 'focus')),
       returnByValue: true,
       awaitPromise: true,
     }));
