@@ -688,9 +688,9 @@ describe('browser route and waitForResponse decisions', () => {
     await browser.shown.navigate('/reload-commit-then-beforeunload');
     const seen: string[] = [];
     const off = await browser.onDialog(async (dialog) => {
+      // The page answers no reads while its dialog waits on this handler: the title reads empty rather than wait for itself.
+      seen.push(`${dialog.type}:${await browser.shown.title()}`);
       await dialog.dismiss();
-      // Recorded once dismissed: while the dialog is open the page answers no reads, so its title reads empty.
-      seen.push(dialog.type);
     });
     try {
       const reloading = browser.shown.reload();
@@ -699,7 +699,7 @@ describe('browser route and waitForResponse decisions', () => {
       const [input] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'textbox', exact: true } } }, call({ timeoutMs: 5_000 }));
       await surface.perform(input!.ref, { kind: 'fill', value: 'dirty', sensitive: false }, call({ timeoutMs: 5_000 }));
       await page.evaluate(() => { setTimeout(() => { location.href = '/other'; }, 0); });
-      await vi.waitFor(() => expect(seen).toEqual(['beforeunload']));
+      await vi.waitFor(() => expect(seen).toEqual(['beforeunload:']));
       releaseImage();
       await reloading;
       expect(await browser.shown.title()).toBe('Reload Committed');

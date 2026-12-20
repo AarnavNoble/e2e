@@ -787,6 +787,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       ...(settings.timezoneId === undefined ? {} : { timezoneId: settings.timezoneId }),
       ...(settings.touchscreen ? { touchscreen: true } : {}),
       onDialog: (dialog) => void this.dialogs.dispatch(dialog),
+      routes: binding.network,
       onSession: (session, info) => this.sessionStarted(binding, targetId, session, info, options.popupUrl),
     });
     binding.pages.set(targetId, page);

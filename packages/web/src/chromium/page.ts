@@ -35,6 +35,9 @@ const CONTEXT_WAIT_MS = 10_000;
 /** How long `title()` waits on a page that does not answer before it reports no title. */
 const TITLE_TIMEOUT_MS = 1_000;
 
+/** What a direct title read answers when the page stalled under it: it reads again once the stall ends. */
+const STALLED = Symbol('stalled');
+
 /** Chromium rejects top-level Page commands with -32000 during the few ms after renderer commit before the browser marks the new RenderFrameHost active. */
 const COMMITTING_PAGE = /Not attached to an active page/;
 const COMMIT_RETRY_MS = 10;
@@ -342,6 +345,8 @@ export interface CdpPageOptions extends PageEmulation {
   readonly runInitScriptsNow?: boolean;
   /** Each native dialog the page opens; without it a dialog is dismissed. */
   readonly onDialog?: (dialog: CdpDialog) => void;
+  /** The context's routes, which say when a route handler is deciding a frame's document request. */
+  readonly routes?: { holdsDocument(frameId: string): boolean };
   /** A hook on every session of the page, the page's own included, run before its target starts (`onChildSession`). */
   readonly onSession?: ChildSessionHook;
   /** Optional deadline (epoch ms) for draining existing OOPIF setups during `attach()`. Defaults to `Date.now() + 2_000`. */
@@ -588,6 +593,7 @@ export class CdpPage {
   private readonly runInitScriptsNow: boolean;
   private emulation: PageEmulation;
   private readonly onDialog: ((dialog: CdpDialog) => void) | undefined;
+  private readonly routes: { holdsDocument(frameId: string): boolean } | undefined;
   /** Dialogs open now, by the session that opened them, oldest first, and whether their handler decided yet. */
   private readonly openDialogs: { readonly session: Session; open: boolean; decided: boolean }[] = [];
   private closed = false;
@@ -646,6 +652,7 @@ export class CdpPage {
       ...(options.touchscreen === true ? { touchscreen: true } : {}),
     };
     this.onDialog = options.onDialog;
+    this.routes = options.routes;
     if (options.onSession !== undefined) this.hooks.add(options.onSession);
   }
 
@@ -833,6 +840,17 @@ export class CdpPage {
     return this.mainFrameNavigating || this.hasOpenDialog();
   }
 
+  /**
+   * Whether a test's handler holds the stall: a route handler that has not
+   * decided the main frame's document request, or a dialog handler that has
+   * not answered. A read made from that handler, or one it waits on, would
+   * wait for itself.
+   */
+  private stallHeld(): boolean {
+    if (this.openDialogs.some((dialog) => dialog.open && !dialog.decided)) return true;
+    return this.mainFrameNavigating && this.routes?.holdsDocument(this.mainFrameId) === true;
+  }
+
   /** Resolves once `evaluationStalled()` becomes true; `cancel` removes the listener when the call ends first. */
   private waitForStall(): { readonly promise: Promise<''>; readonly cancel: () => void } {
     let cancel = (): void => undefined;
@@ -851,12 +869,17 @@ export class CdpPage {
     return { promise, cancel };
   }
 
-  /** The document's title. Direct reads use `options` and propagate timeouts; background listing omits `options` and falls back to empty after a second. */
+  /**
+   * The document's title. Direct reads pass `options`: they wait within it
+   * for a main-frame navigation to commit and for an open dialog to close,
+   * and propagate timeouts, but read empty at once while a test's handler
+   * holds the stall. Background listing omits `options` and falls back to
+   * empty at once while the page is stalled, or after a second.
+   */
   async title(options?: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<string> {
-    if (this.evaluationStalled()) return '';
     if (options === undefined) {
       // A tab listing still lists a crashed tab, with no title.
-      if (this.crashedFlag) return '';
+      if (this.evaluationStalled() || this.crashedFlag) return '';
       for (let tries = 0; tries < 3; tries += 1) {
         const stall = this.waitForStall();
         try {
@@ -875,21 +898,27 @@ export class CdpPage {
       return '';
     }
     const deadline = Date.now() + options.timeoutMs;
-    for (let tries = 0; tries < 3; tries += 1) {
+    for (let raceRetries = 0; ;) {
+      if (this.evaluationStalled()) {
+        if (this.stallHeld()) return '';
+        await this.waitFor(() => (!this.evaluationStalled() || this.stallHeld() ? true : undefined), Math.max(1, deadline - Date.now()), 'page title', options.signal);
+        continue;
+      }
       const stall = this.waitForStall();
       try {
         const read = this.evaluateIsolated<string>(this.mainFrameId, 'document.title');
         read.catch(() => undefined);
-        const title = await this.raceWait(Promise.race([read, stall.promise]), Math.max(1, deadline - Date.now()), options.signal, 'page title');
+        const title = await this.raceWait(Promise.race([read, stall.promise.then(() => STALLED)]), Math.max(1, deadline - Date.now()), options.signal, 'page title');
+        if (title === STALLED) continue;
         return typeof title === 'string' ? title : '';
       } catch (cause) {
-        if (this.evaluationStalled()) return '';
-        if (this.closed || !isNavigationRaceError(cause) || Date.now() >= deadline || options.signal.aborted) throw cause;
+        if (this.closed || options.signal.aborted || Date.now() >= deadline) throw cause;
+        if (this.evaluationStalled()) continue;
+        if (!isNavigationRaceError(cause) || ++raceRetries >= 3) throw cause;
       } finally {
         stall.cancel();
       }
     }
-    return '';
   }
 
   // --- worlds and calls ---
