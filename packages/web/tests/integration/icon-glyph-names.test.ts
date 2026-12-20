@@ -27,6 +27,7 @@ const PAGE = `
   <button>Log<i class="glyph"></i>out</button>
   <a href="/de" lang="de">Straße ändern</a>
   <a href="/tr" lang="tr">ışık ayarları</a>
+  <button>비밀&#x200b;번호</button>
   <label class="next">Email <input></label>
   <label><i class="glyph"></i> Phone <input></label>
   <h2 data-testid="don't">Don't "quote" a &gt;&gt; b</h2>
@@ -90,6 +91,7 @@ describe('names with CSS generated content', () => {
       ['button', 'Log out'],
       ['link', 'Straße ändern'],
       ['link', 'ışık ayarları'],
+      ['button', '비밀\u200b번호'],
     ]);
   });
 
@@ -107,6 +109,12 @@ describe('names with CSS generated content', () => {
     expect(await names(byRole('link', 'new', false))).toEqual(['Inbox3 new']);
     expect(await names(byRole('link', 'STRASSE', false))).toEqual(['Straße ändern']);
     expect(await names(byRole('link', 'IŞIK', false))).toEqual(['ışık ayarları']);
+  });
+
+  it('drops a zero-width space or soft hyphen from the query name, as from the name it matches', async () => {
+    expect(await names(byRole('button', '비밀\u200b번호'))).toEqual(['비밀\u200b번호']);
+    expect(await names(byRole('button', '비밀\u200b번', false))).toEqual(['비밀\u200b번호']);
+    expect(await names(byRole('button', '비\u00ad밀번호'))).toEqual(['비밀\u200b번호']);
   });
 
   it('matches a name with quotes and >> however the query is chained', async () => {
