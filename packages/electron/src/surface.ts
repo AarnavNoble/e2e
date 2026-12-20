@@ -13,8 +13,8 @@
  * and `Windows`).
  */
 
-import { mkdirSync, mkdtempSync, openAsBlob, rmSync } from 'node:fs';
-import { copyFile } from 'node:fs/promises';
+import { mkdirSync, mkdtempSync, openAsBlob } from 'node:fs';
+import { copyFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { callAborted, ConfigurationError, Deadline, EngineError, isTimeoutReason, parseKey, pollCondition, raceAbort, sleep, TestError, waitDeadline, withTimeout } from '@e2e-dev/core/engine';
@@ -72,6 +72,11 @@ const TITLE_MS = 1_000;
 /** Give the last listing of a screen wait time to name the open windows in its diagnostic. */
 const TITLE_FLOOR_MS = 100;
 
+// On Windows, Chromium's helpers can hold the app's files open for seconds after it exits.
+const UNLOCK_MS = 5_000;
+const UNLOCK_RETRY_MS = 100;
+const LOCKED = new Set(['EPERM', 'EBUSY', 'ENOTEMPTY']);
+
 const NO_EXTRA: LaunchExtra = { args: [], env: {} };
 
 /** The desktop engine's native driver, with the permission it needs to read and drive another app. */
@@ -83,6 +88,21 @@ function nativeDriver(what: string): DesktopDriver {
 
 function crashed(): Error {
   return invalidState('the window\'s renderer crashed: reload it from the main process with app.evaluate, or restart the app');
+}
+
+async function removeDirectory(directory: string, withinMs: number, check?: () => void): Promise<void> {
+  // Elsewhere the app's whole process group is killed with it, so only a short retry is needed.
+  if (process.platform !== 'win32') return await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const deadline = new Deadline(withinMs);
+  for (;;) {
+    try {
+      return await rm(directory, { recursive: true, force: true });
+    } catch (error) {
+      if (!LOCKED.has((error as NodeJS.ErrnoException).code ?? '') || deadline.expired()) throw error;
+    }
+    await sleep(Math.min(UNLOCK_RETRY_MS, deadline.remaining()));
+    check?.();
+  }
 }
 
 /** What one handle is opened with: the app, binary and event listeners. */
@@ -181,8 +201,7 @@ export class ElectronSurface {
     for (const directory of [this.userDataDir, this.scratchDir]) {
       if (directory === undefined) continue;
       try {
-        // Retried: Chromium's helper processes can still be closing their files in it.
-        rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        await removeDirectory(directory, UNLOCK_MS);
       } catch (error) {
         failure ??= { error };
       }
@@ -241,7 +260,8 @@ export class ElectronSurface {
       budget.check();
       // A disposed handle already deleted it: emptying it again would bring it back.
       this.checkOpen();
-      rmSync(this.userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await removeDirectory(this.userDataDir, Math.min(UNLOCK_MS, budget.deadline.remaining()), () => budget.check());
+      // No budget check before it is recreated: the next launch needs the directory.
       // As private as mkdtemp made it: the app's data is no other local user's to list.
       mkdirSync(this.userDataDir, { recursive: true, mode: 0o700 });
     }, operation.signal);

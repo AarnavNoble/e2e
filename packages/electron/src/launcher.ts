@@ -119,7 +119,8 @@ export class ElectronProcess {
       const done = (exit: ProcessExit): void => {
         if (this.exit !== undefined) return;
         // A helper the app started can outlive it, holding the pipes open: the whole group goes, and the pipes with it.
-        this.killGroup();
+        // Windows: taskkill cannot walk the tree of a process that already exited. The helpers exit once the pipes close.
+        if (process.platform !== 'win32') this.killGroup();
         this.exit = exit;
         running.delete(this);
         this.browser.close();
