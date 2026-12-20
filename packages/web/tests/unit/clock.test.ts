@@ -80,6 +80,7 @@ describe('clock replay script', () => {
   function replayInAdvancingClock(steps: readonly { readonly call: Parameters<typeof clockScript>[0][number]; readonly at: number }[]): {
     readonly readNow: () => number;
     readonly runFor: (ms: number) => Promise<void>;
+    readonly evaluate: (code: string) => unknown;
   } {
     let perfMs = 100;
     const context: Record<string, unknown> = {
@@ -103,6 +104,7 @@ describe('clock replay script', () => {
     return {
       readNow: () => vm.runInContext('Date.now()', context) as number,
       runFor: (ms: number) => vm.runInContext(`globalThis.__pwClock.controller.runFor(${ms})`, context) as Promise<void>,
+      evaluate: (code: string) => vm.runInContext(code, context),
     };
   }
 
@@ -130,5 +132,18 @@ describe('clock replay script', () => {
     expect(readNow()).toBe(T0 + HOUR);
     await runFor(250);
     expect(readNow()).toBe(T0 + HOUR + 250);
+  });
+
+  it('leaves a timeout past the 32-bit delay limit pending at tick zero and fires it 1 ms later, as Playwright does', async () => {
+    const T0 = Date.parse('2024-02-02T08:00:00Z');
+    const { evaluate, runFor } = replayInAdvancingClock([
+      { call: { method: 'install', ms: T0 }, at: 1_000 },
+      { call: { method: 'pauseAt', ms: T0 }, at: 1_010 },
+    ]);
+    evaluate(`globalThis.reminder = 'scheduled'; setTimeout(() => { reminder = 'due'; }, 50 * 86_400_000);`);
+    await runFor(0);
+    expect(evaluate('reminder')).toBe('scheduled');
+    await runFor(1);
+    expect(evaluate('reminder')).toBe('due');
   });
 });
