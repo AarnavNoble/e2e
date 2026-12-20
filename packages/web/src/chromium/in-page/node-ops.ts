@@ -1536,8 +1536,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const host = editingHost(target);
       if (!holdsFocus(host)) return { kind: 'lostFocus' };
       const isField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+      // A number field reads "" while it shows text it cannot parse, such as a lone minus sign.
       const empty = isField
-        ? target.value === ''
+        ? target.value === '' && !(target instanceof HTMLInputElement && target.validity.badInput)
         : firstElChild(target) === null && textContentOf(target) === '';
       if (value === '' && empty) return { kind: 'inserted' };
       return { kind: 'insert' };

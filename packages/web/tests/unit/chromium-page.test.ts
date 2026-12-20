@@ -2208,7 +2208,7 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('honors beforeinput vetoes, numeric masks, and DOM/focus mutations on clear', async () => {
+  it('honors beforeinput vetoes, numeric masks, partly typed numbers, and DOM/focus mutations on clear', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
@@ -2218,6 +2218,7 @@ describe('CdpPage regressions on real Chromium', () => {
             <div id="deco" contenteditable="true"><p>old</p></div>
             <div id="veto" contenteditable="true" style="min-height:20px"><p><!--marker--></p></div>
             <input id="digits" value="123">
+            <input id="partial" type="number">
             <div id="unmount" contenteditable="true"><p>Gone</p></div>
             <div id="transfer" contenteditable="true"><p>Old</p></div>
             <input id="title" type="text">\`;
@@ -2247,6 +2248,14 @@ describe('CdpPage regressions on real Chromium', () => {
 
       await performOnNode(own, reg, await findRef('#digits'), { kind: 'clear' }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#digits').value`)).toBe('');
+
+      // A lone minus sign: the number field's value reads "" while it holds text.
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#partial').focus()`);
+      await own.keyboard.type('-');
+      const partial = `[document.querySelector('#partial').value, document.querySelector('#partial').validity.badInput]`;
+      expect(await own.evaluateMainWorld(own.mainFrame, partial)).toEqual(['', true]);
+      await performOnNode(own, reg, await findRef('#partial'), { kind: 'clear' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, partial)).toEqual(['', false]);
 
       await performOnNode(own, reg, await findRef('#unmount'), { kind: 'clear' }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#unmount') === null`)).toBe(true);
