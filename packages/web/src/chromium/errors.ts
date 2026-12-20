@@ -61,6 +61,8 @@ export function isStaleProtocolError(cause: unknown): boolean {
 
 /** Whether a page call failed because its document went away under it, as a navigation does. */
 export function isNavigationRaceError(cause: unknown): boolean {
+  // A page script's own throw can quote any text ("frame was detached") and still be the page's failure.
+  if (cause instanceof PageScriptError) return false;
   return !(cause instanceof EngineError) && !isE2EError(cause) && NAVIGATION_RACE.test(textOf(cause));
 }
 

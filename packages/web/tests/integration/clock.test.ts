@@ -230,6 +230,9 @@ describe('context.clock', () => {
       const page = await testPage(handle);
       await page.evaluate(() => { setTimeout(() => { throw new Error('boom'); }, 10); });
       await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: Error: boom' }));
+      // A page error whose text reads like a protocol navigation race is still the page's.
+      await page.evaluate(() => { setTimeout(() => { throw new Error('Calendar frame was detached'); }, 10); });
+      await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: Error: Calendar frame was detached' }));
 
       await page.evaluate(() => { setInterval(() => undefined, 1); });
       await expect(clock.runFor(10 * HOUR)).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
