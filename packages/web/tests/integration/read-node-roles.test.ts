@@ -537,6 +537,20 @@ describe('contenteditable editing hosts', () => {
     expect(nodes.get('section')).toMatchObject({ name: 'Notes', value: '' });
   });
 
+  it('reads an editor adopted from another frame, which keeps that frame\'s prototypes, as a textbox with its value', async () => {
+    await page.setContent(`
+      <iframe></iframe>
+      <script>
+        const source = document.querySelector('iframe').contentDocument;
+        source.body.innerHTML = '<article contenteditable aria-label="Draft" data-testid="adopted"><p>Ship the</p><p>handoff.</p></article>';
+        document.body.append(source.body.firstChild);
+      </script>
+    `);
+    expect(await page.getByTestId('adopted').evaluate((el) => el instanceof HTMLElement)).toBe(false);
+    const adopted = (await rolesByTestId()).get('adopted');
+    expect(adopted).toMatchObject({ role: 'textbox', name: 'Draft', value: 'Ship the\n\nhandoff.', states: { readonly: false } });
+  });
+
   it('never makes a drawn or embedded surface a textbox, whatever its contenteditable says', async () => {
     await page.setContent(`
       <canvas contenteditable tabindex="0" width="120" height="60" data-testid="canvas"></canvas>

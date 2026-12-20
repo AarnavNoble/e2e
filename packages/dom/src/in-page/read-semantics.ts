@@ -311,7 +311,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
    * field the keyboard reaches, not a textbox; see `NON_HOST_TAGS`.
    */
   const isEditingHost = (el: Element): boolean =>
-    el instanceof HTMLElement &&
+    isHtml(el) &&
     el.isContentEditable &&
     NON_HOST_TAGS.indexOf(tagOf(el).toLowerCase()) === -1 &&
     !((parentElOf(el)?.isContentEditable) === true);
@@ -667,7 +667,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   /** Rendered text as a person sees it: innerText, aria-hidden glyphs included. */
   const textOf = (el: Element): string => {
-    if (el instanceof HTMLElement) return el.innerText;
+    if (isHtml(el)) return el.innerText;
     return textContentOf(el);
   };
 
@@ -1907,8 +1907,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return found;
   };
 
-  /** Whether `node` is an HTML element; an SVG `slot` or a foreign `summary` does nothing. */
-  const isHtml = (node: Element): boolean => node.namespaceURI === 'http://www.w3.org/1999/xhtml';
+  /**
+   * Whether `node` is an HTML element; an SVG `slot` or a foreign `summary` does nothing. Known by namespace, not
+   * `instanceof`: an element adopted from another frame or window keeps that realm's prototype.
+   */
+  const isHtml = (node: Element): node is HTMLElement => namespaceOf(node) === 'http://www.w3.org/1999/xhtml';
 
   /**
    * A tracked closed root's HTML slots, read once per root in a read: by
@@ -2455,7 +2458,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (ariaRole !== null && ARIA_READONLY_ROLES.indexOf(ariaRole) !== -1) {
       return (getAttr(el, 'aria-readonly') ?? '').toLowerCase() === 'true';
     }
-    if (el instanceof HTMLElement && el.isContentEditable) return false;
+    if (isHtml(el) && el.isContentEditable) return false;
     return null;
   };
 
