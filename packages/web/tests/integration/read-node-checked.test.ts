@@ -253,3 +253,24 @@ describe('a checkable control\'s value', () => {
     expect(testIds.map((testId) => nodes.get(testId)?.value)).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 });
+
+describe('a control adopted from another frame', () => {
+  it('reads its value and checked or selected state, though it keeps that frame\'s prototypes', async () => {
+    await page.setContent(`
+      <iframe></iframe><form></form>
+      <script>
+        const source = document.querySelector('iframe').contentDocument;
+        source.body.innerHTML = '<input data-testid="driver" value="Sam"><input type="checkbox" data-testid="agree" checked>'
+          + '<select data-testid="plan"><option>Solo</option><option data-testid="team" selected>Team</option></select>';
+        document.querySelector('form').append(...source.body.children);
+      </script>
+    `);
+    expect(await page.getByTestId('driver').evaluate((el) => el instanceof HTMLInputElement)).toBe(false);
+    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
+    const read = (testId: string) => page.getByTestId(testId).evaluate(readSemanticsFunction<typeof options.mode>, options);
+    expect((await read('driver')).value).toBe('Sam');
+    expect((await read('agree')).states.checked).toBe(true);
+    expect((await read('plan')).value).toBe('Team');
+    expect((await read('team')).states.selected).toBe(true);
+  });
+});

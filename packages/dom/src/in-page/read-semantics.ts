@@ -2556,20 +2556,21 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     let value: string | null = null;
     let checked: boolean | null = null;
     let selectedState: boolean | null = null;
-    if (el instanceof HTMLInputElement) {
+    // Known by tag, not `instanceof`: a control adopted from another frame keeps that frame's prototypes.
+    const control = isHtml(el) ? tag : '';
+    if (control === 'input') {
+      const input = el as HTMLInputElement;
       // A checkbox or radio submits its value attribute (`on` by default)
       // whatever its checked state, so a locator read reports both; the tree
       // drops that token as it drops an option's.
-      const checkable = el.type === 'checkbox' || el.type === 'radio';
-      if (checkable) checked = el.checked;
-      if (!checkable || projection.checkableValue) value = el.value;
-    } else if (el instanceof HTMLTextAreaElement) {
-      value = el.value;
-    } else if (el instanceof HTMLSelectElement) {
-      value = el.value;
-    } else if (el instanceof HTMLOptionElement) {
-      selectedState = el.selected;
-      value = el.value;
+      const checkable = input.type === 'checkbox' || input.type === 'radio';
+      if (checkable) checked = input.checked;
+      if (!checkable || projection.checkableValue) value = input.value;
+    } else if (control === 'textarea' || control === 'select') {
+      value = (el as HTMLTextAreaElement | HTMLSelectElement).value;
+    } else if (control === 'option') {
+      selectedState = (el as HTMLOptionElement).selected;
+      value = (el as HTMLOptionElement).value;
     } else if (isEditingHost(el)) {
       // An editor's document is its value, as a textarea's text is: kept as
       // rendered, spaces and newlines included. An empty editor renders
@@ -2584,11 +2585,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const text = textContentOf(el).replace(/﻿/g, '');
       value = text.trim() === '' && (rendered === '' || rendered === '\n') ? '' : rendered;
       if (projection.textLimit !== null) value = value.slice(0, projection.textLimit);
-    } else if (
-      projection.rangeValue && RANGE_ROLES.indexOf(implicitRole(el) ?? '') !== -1 &&
-      // A form control adopted from another frame fails the `instanceof` checks above; it is not a range widget.
-      ['input', 'textarea', 'select', 'option'].indexOf(tag) === -1
-    ) {
+    } else if (projection.rangeValue && RANGE_ROLES.indexOf(implicitRole(el) ?? '') !== -1) {
       value = rangeValueOf(el);
     }
     // A native control's state is the control's, as Playwright reads it: a
