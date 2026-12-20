@@ -753,6 +753,18 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
     return parent !== null && parent.nodeType === 11 && 'host' in parent ? (parent as ShadowRoot).host : null;
   };
 
+  // A container whose content starts at its far edge scrolls from 0 at that edge to negative values, and at 0 the offset
+  // alone cannot tell it from a container at its start. `direction` and `row` flex directions act on the inline axis,
+  // `-rl` writing modes and `column` flex directions on the block axis; the writing mode maps each to a physical axis.
+  const reversed = (node: Element, style: CSSStyleDeclaration): boolean => {
+    const position = vertical ? node.scrollTop : node.scrollLeft;
+    if (position !== 0) return position < 0;
+    const inline = vertical !== style.writingMode.startsWith('horizontal');
+    const startsAtFarEdge = inline ? (style.direction === 'rtl') !== (style.writingMode === 'sideways-lr') : style.writingMode.endsWith('-rl');
+    const flexDirection = style.display.includes('flex') ? style.flexDirection : '';
+    return startsAtFarEdge !== (flexDirection === (inline ? 'row-reverse' : 'column-reverse'));
+  };
+
   const containerOf = (start: Element | null): Element | null => {
     for (let node = start; node !== null && node !== document.documentElement; node = parentOf(node)) {
       const clientExtent = vertical ? node.clientHeight : node.clientWidth;
@@ -760,10 +772,8 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
       const style = getComputedStyle(node);
       const scrolls = !(node === document.body && bodyScrollsViewport) && /auto|scroll|overlay/.test(style[axis]);
       if (scrollSize > clientExtent && scrolls && clientExtent > 0) {
-        // A right-to-left container's `scrollLeft` runs from 0 at its right
-        // edge to negative values, so its end is to the left.
         const offset = Math.abs(vertical ? node.scrollTop : node.scrollLeft);
-        const towardEnd = (direction === 'down' || direction === 'right') !== (!vertical && style.direction === 'rtl');
+        const towardEnd = (direction === 'down' || direction === 'right') !== reversed(node, style);
         const room = towardEnd ? scrollSize - clientExtent - offset : offset;
         if (room > 1 || style[vertical ? 'overscrollBehaviorY' : 'overscrollBehaviorX'] !== 'auto') return node;
       }
