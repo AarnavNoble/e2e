@@ -1440,15 +1440,17 @@ export class CdpPage {
 
   /**
    * Runs `action` and, if it started a main-frame navigation during dispatch,
-   * waits for that navigation to reach `DOMContentLoaded` (or stop loading, as
-   * on a download or 204) within `timeoutMs`. Non-navigating actions return
-   * immediately without waiting.
+   * waits for that navigation to commit its document (or stop loading, as on
+   * a download or 204) within `timeoutMs`, as Playwright does: a streamed page
+   * is usable before its HTML finishes, and the next step waits for what it
+   * needs. Non-navigating actions return immediately without waiting.
    */
   async afterAction<T>(action: () => Promise<T>, timeoutMs: number, signal: AbortSignal): Promise<T> {
     // A crashed renderer never answers input: the action fails before any goes out.
     this.throwIfCrashed();
     const deadline = Date.now() + timeoutMs;
     const beforeLoader = this.frameStates.get(this.mainFrameId)?.loaderId;
+    const beforeDocuments = this.documents;
     let started = false;
     let stopped = false;
     let beforeUnload = false;
@@ -1513,7 +1515,7 @@ export class CdpPage {
         const now = this.frameStates.get(this.mainFrameId);
         if (now === undefined) return true;
         if (beforeLoader !== undefined && now.loaderId === beforeLoader) return undefined;
-        return now.lifecycle.has('DOMContentLoaded') ? true : undefined;
+        return this.documents !== beforeDocuments ? true : undefined;
       }, left, 'navigation after action', waitSignal);
       return result;
     } finally {

@@ -48,6 +48,7 @@ const PAGES: Readonly<Record<string, string>> = {
     cancel.addEventListener('input', () => { globalThis.events.push('input'); });
   </script></body>`,
   '/number': '<!doctype html><body><input id="n" type="number"></body>',
+  '/to-streamed': '<!doctype html><body><a href="/streamed">Zip Hoodie</a></body>',
   // The frame's own mask placement throws, and takes the frame away as it does.
   '/mask-fails': `<!doctype html><body><input type="password" value="hunter2"><iframe srcdoc="<input type=password value=hunter2><script>globalThis.e2eRemoveMasks = () => { frameElement.remove(); throw new Error('no masks here'); };</script>"></iframe></body>`,
   // The page scrolls as soon as the masks' layer goes in.
@@ -243,6 +244,12 @@ beforeAll(async () => {
     if (request.url === '/stream') {
       // The nested worker can signal receipt of the headers while the body stays open.
       response.write('pending');
+      return;
+    }
+    if (request.url === '/streamed') {
+      // A streamed render: the shell with its button arrives, and the rest of the page is still on its way.
+      response.setHeader('content-type', 'text/html');
+      response.write(`<!doctype html><body><button id="buy" onclick="this.textContent = 'Added'">Add to bag</button>${' '.repeat(2048)}`);
       return;
     }
     if (request.url === '/slow') {
@@ -467,6 +474,18 @@ describe('CdpPage regressions on real Chromium', () => {
     expect(scrubbed.message).not.toContain(secret);
     expect(scrubbed.message).not.toContain(JSON.stringify(secret).slice(1, -1));
     expect(scrubbed.message).toContain('[redacted]');
+  });
+
+  it('ends a tap that starts a navigation once the new page commits, before its streamed HTML finishes', async () => {
+    const own = await tab('/to-streamed');
+    try {
+      await performOnNode(own, registry, (await onlyNode(own, 'a')).ref, { kind: 'tap' }, call());
+      expect(own.url()).toBe(`${origin}/streamed`);
+      await performOnNode(own, registry, (await onlyNode(own, '#buy')).ref, { kind: 'tap' }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("#buy").textContent')).toBe('Added');
+    } finally {
+      await own.close();
+    }
   });
 
   it('withholds a capture when a frame could not be masked, even once that frame went away', async () => {
