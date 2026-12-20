@@ -126,3 +126,28 @@ it('types into a focused listbox or dropdown, which picks the option the text st
   }
   expect(await page.evaluate(() => [...document.querySelectorAll('select')].map((select) => select.value))).toEqual(['Support', 'Support']);
 });
+
+it('types into a field the app replaced between reading focus and checking the focused field', async () => {
+  await page.evaluate(() => {
+    document.body.innerHTML = '<input>';
+    const first = document.querySelector('input')!;
+    let rendered = false;
+    // The engine reads the focused element's tag; the app re-renders the field just after that read, as a live form does on a timer.
+    Object.defineProperty(first, 'tagName', {
+      get() {
+        if (!rendered) {
+          rendered = true;
+          queueMicrotask(() => {
+            const next = document.createElement('input');
+            first.replaceWith(next);
+            next.focus();
+          });
+        }
+        return 'INPUT';
+      },
+    });
+    first.focus();
+  });
+  await surface.keyboard.type({ text: '12', replace: false }, operation());
+  expect(await page.evaluate(() => document.querySelector('input')!.value)).toBe('12');
+});
