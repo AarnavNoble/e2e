@@ -153,6 +153,18 @@ describe('nested frame locators', () => {
     });
   });
 
+  it('reads a has or hasNot locator from the same frame chain inside each match, and refuses one through other frames', async () => {
+    const notes = '<ul><li><strong>Call recap</strong></li><li>Draft</li></ul>';
+    await page.setContent(`<iframe id="outer" srcdoc="${attribute(`<iframe id="notes" srcdoc="${attribute(notes)}"></iframe>`)}"></iframe>`);
+    const listitem: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'listitem', exact: true } } };
+    const recap: LocatorExpression = { kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Call recap', exact: true } } };
+    const items = withinFrames(['#outer', '#notes'], listitem);
+    const names = async (expression: LocatorExpression) => (await handle.locate(expression, operation)).map((node) => node.name);
+    expect(await names({ kind: 'filter', source: items, has: withinFrames(['#outer', '#notes'], recap) })).toEqual(['Call recap']);
+    expect(await names({ kind: 'filter', source: items, hasNot: withinFrames(['#outer', '#notes'], recap) })).toEqual(['Draft']);
+    await expect(handle.locate({ kind: 'filter', source: items, has: withinFrames(['#outer'], recap) }, operation)).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
+  });
+
   it('rejects a positional path taken by an inserted sibling and an ambiguous path', async () => {
     await page.setContent('<iframe srcdoc="<button>Save</button>"></iframe>');
     const save = nodeNamed((await handle.observe({}, operation)).root, 'Save')!;
