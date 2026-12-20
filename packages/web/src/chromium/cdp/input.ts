@@ -493,8 +493,10 @@ export class Mouse {
 
   /**
    * Releases a button at the current position: the drop of an HTML drag in
-   * progress. The button stays held until the browser took the release, so
-   * `HeldInput.release` sends it again after a failure.
+   * progress. With `cancel`, for a gesture given up, the release drops
+   * nothing and activates nothing that was pressed. The button stays held
+   * until the browser took the release, so `HeldInput.release` sends it
+   * again after a failure.
    */
   async up({ button = 'left', clickCount = 1, cancel = false }: ButtonOptions & { readonly cancel?: boolean } = {}): Promise<void> {
     const data = button === 'left' ? this.dragData : undefined;
@@ -502,6 +504,11 @@ export class Mouse {
     if (data !== undefined) {
       this.dragData = undefined;
       await this.session.send('Input.dispatchDragEvent', { type: cancel ? 'dragCancel' : 'drop', x: state.x, y: state.y, data, modifiers: state.modifiers });
+    } else if (cancel) {
+      // Released off the page, as a user drags off a control to abort a press: the release and its click go to the
+      // document element instead of what was pressed. The pointer is no longer where it was moved.
+      await this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state, x: -1, y: -1 });
+      this.clearPlaced();
     } else {
       await this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state });
     }

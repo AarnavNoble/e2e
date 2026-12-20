@@ -1166,13 +1166,13 @@ async function longPressNode(step: Step, durationMs: number | undefined): Promis
 async function longPress(page: CdpPage, budget: CallBudget, at: ViewportPoint, durationMs = DEFAULT_LONG_PRESS_MS): Promise<void> {
   const { mouse } = page;
   const down = () => (mouse.isAt(at.x, at.y) ? mouse.down() : mouse.downAt(at.x, at.y));
-  const held = await holding(page, budget, down, async () => {
+  await holding(page, budget, down, async () => {
     const time = Math.min(durationMs, Math.max(0, budget.deadline.remaining() - RELEASE_MARGIN_MS));
     await sleep(time, budget.call.signal);
-    return time;
+    // Thrown with the button still down so `holding` releases it cancelled: a press cut short must not click.
+    if (time < durationMs) throw new EngineError('OPERATION_TIMEOUT', `the press was released after ${Math.round(time)}ms of ${durationMs}ms: the step's timeout ran out`, { retryable: false });
   });
   budget.check();
-  if (held < durationMs) throw new EngineError('OPERATION_TIMEOUT', `the press was released after ${Math.round(held)}ms of ${durationMs}ms: the step's timeout ran out`, { retryable: false });
 }
 
 /**

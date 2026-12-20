@@ -175,6 +175,14 @@ const PAGES: Readonly<Record<string, string>> = {
     globalThis.sourceEvents = [];
     for (const type of ['mousedown', 'mouseup', 'click']) document.querySelector('#card').addEventListener(type, () => globalThis.sourceEvents.push(type));
   </script></body>`,
+  // The drop zone is free until the card is pressed, which locks it; a click opens the card.
+  '/drop-locks-on-press': `<!doctype html><body><style>#card, #lane, #lock { position: absolute; top: 60px; width: 120px; height: 60px } #lane, #lock { left: 300px } #lock { background: #ffed96 }</style>
+    <button id="card" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', 'dispatch')">Open dispatch</button><div id="lane">Assigned</div><div id="lock" hidden>Lane locked</div><script>
+    globalThis.sourceEvents = [];
+    const card = document.querySelector('#card');
+    card.addEventListener('pointerdown', () => { document.querySelector('#lock').hidden = false; });
+    for (const type of ['mousedown', 'mouseup', 'click']) card.addEventListener(type, () => globalThis.sourceEvents.push(type));
+  </script></body>`,
   // The board renders its drop lane anew as the card is pressed, or as its drag starts.
   '/lane-remounts-on-press': remountsLane('mousedown'),
   '/lane-remounts-on-dragstart': remountsLane('dragstart'),
@@ -778,6 +786,24 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect(performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(900))).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
       expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.sourceEvents')).toEqual([]);
       expect(own.mouse.pressed()).toEqual([]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('releases a given-up press without a click: a drag whose press covers the drop target, or a long press cut short', async () => {
+    const own = await tab('/drop-locks-on-press');
+    try {
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#lane');
+      await expect(performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(900))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+      await expect.poll(() => own.mouse.pressed()).toEqual([]);
+      expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.sourceEvents')).toEqual(['mousedown']);
+
+      await own.evaluateMainWorld(own.mainFrame, 'globalThis.sourceEvents = []');
+      await expect(performOnNode(own, registry, source.ref, { kind: 'longPress', durationMs: 5_000 }, call(900))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+      expect(own.mouse.pressed()).toEqual([]);
+      expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.sourceEvents')).toEqual(['mousedown']);
     } finally {
       await own.close();
     }
