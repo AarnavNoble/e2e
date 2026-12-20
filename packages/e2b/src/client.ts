@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import type { Sandbox } from 'e2b';
+import type { CommandExitError as CommandExit, Sandbox } from 'e2b';
 import { ConfigurationError } from 'e2e/engine';
 
 interface E2BConnection {
@@ -85,7 +85,10 @@ function e2bSandboxes(connection: E2BConnection): E2BSandboxes {
           return result.stdout;
         } catch (cause) {
           if (signal.aborted) throw signal.reason;
-          if (cause instanceof CommandExitError) throw new Error(`exited ${cause.exitCode}: ${tail(cause.stderr) || tail(cause.stdout)}`, { cause });
+          if (cause instanceof CommandExitError) {
+            const { exitCode, stderr, stdout } = cause as CommandExit<string | undefined>;
+            throw new Error(`exited ${exitCode}: ${tail(stderr) || tail(stdout)}`, { cause });
+          }
           throw cause;
         }
       },

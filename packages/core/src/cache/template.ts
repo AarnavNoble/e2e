@@ -1,4 +1,5 @@
 import { canonicalDigest } from '../internal/ids.ts';
+import { isReadonlyArray } from '../internal/objects.ts';
 import { normalizeText } from '../internal/text.ts';
 import type { JsonValue } from '../types.ts';
 import { mapJsonText, mapTraceText, type ActionTrace } from './trace.ts';
@@ -76,10 +77,6 @@ function spellings(templates: readonly ParamTemplate[]): readonly Spelling[] {
   return out.toSorted((a, b) => b.text.length - a.text.length || a.pointer.localeCompare(b.pointer) || a.placeholder.localeCompare(b.placeholder));
 }
 
-function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
-  return Array.isArray(value);
-}
-
 export function templateParams(
   params: Readonly<Record<string, JsonValue>> | undefined,
   templates: readonly ParamTemplate[],
@@ -88,7 +85,7 @@ export function templateParams(
   const walk = (value: JsonValue, pointer: string): JsonValue => {
     if (pointers.has(pointer)) return placeholder(pointer);
     if (value === null || typeof value !== 'object') return value;
-    if (isJsonArray(value)) return value.map((item, index) => walk(item, paramPointer(pointer, index)));
+    if (isReadonlyArray(value)) return value.map((item, index) => walk(item, paramPointer(pointer, index)));
     return walkObject(value, pointer);
   };
   const walkObject = (value: Readonly<Record<string, JsonValue>>, pointer: string): Readonly<Record<string, JsonValue>> =>
@@ -114,7 +111,7 @@ function literalLeaves(params: Readonly<Record<string, JsonValue>> | undefined, 
     if (value === null) return;
     if (typeof value !== 'object') {
       out.push({ pointer, value: String(value) });
-    } else if (isJsonArray(value)) {
+    } else if (isReadonlyArray(value)) {
       value.forEach((item, index) => walk(item, paramPointer(pointer, index)));
     } else {
       for (const [key, item] of Object.entries(value)) walk(item, paramPointer(pointer, key));

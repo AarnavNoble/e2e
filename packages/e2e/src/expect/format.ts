@@ -85,7 +85,7 @@ function forInspect(value: unknown, seen: Map<object, unknown>): unknown {
   if (isError(value)) return inspectsAs(() => format(value));
   const known = seen.get(value);
   if (known !== undefined) return known;
-  const prototype: object | null = Object.getPrototypeOf(value);
+  const prototype = Reflect.getPrototypeOf(value);
   if (types.isMap(value)) {
     const copy = Object.setPrototypeOf(new Map<unknown, unknown>(), prototype) as Map<unknown, unknown>;
     seen.set(value, copy);

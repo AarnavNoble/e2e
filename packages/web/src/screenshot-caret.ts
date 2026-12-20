@@ -4,7 +4,7 @@ import type { Frame, JSHandle, Page } from 'playwright-core';
 const FRAME_BUDGET_MS = 1_000;
 
 function hideCaret(): () => void {
-  const closed: WeakMap<Element, ShadowRoot> | undefined = Reflect.get(globalThis, Symbol.for('e2e.closedShadowRoots'));
+  const closed = (globalThis as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[Symbol.for('e2e.closedShadowRoots')];
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(':focus, :focus [contenteditable] { caret-color: transparent !important; }');
   const roots = new Set<Document | ShadowRoot>();

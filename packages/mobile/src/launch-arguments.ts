@@ -6,6 +6,10 @@ type Code = 'INVALID_CONFIG' | 'INVALID_ARGUMENT';
 
 export type ResolvedLaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumentValue>>;
 
+function isArgumentList(launchArguments: ResolvedLaunchArguments): launchArguments is readonly string[] {
+  return Array.isArray(launchArguments);
+}
+
 const IOS_ONLY_ARGUMENTS: ReadonlySet<string> = new Set([
   'AppleLanguages',
   'AppleLocale',
@@ -58,7 +62,7 @@ export function launchArgumentList(platform: MobilePlatform, launchArguments: Re
 }
 
 function androidArguments(launchArguments: ResolvedLaunchArguments): readonly string[] {
-  if (Array.isArray(launchArguments)) return launchArguments;
+  if (isArgumentList(launchArguments)) return launchArguments;
   return Object.entries(launchArguments).flatMap(([name, value]) => androidExtra(name, value));
 }
 
@@ -124,7 +128,7 @@ export function checkLaunchArguments(label: string, declared: unknown, code: Cod
 }
 
 function appleUserDefaults(launchArguments: ResolvedLaunchArguments): readonly string[] {
-  if (Array.isArray(launchArguments)) return launchArguments;
+  if (isArgumentList(launchArguments)) return launchArguments;
   return Object.entries(launchArguments).flatMap(([name, value]) => [`-${name}`, appleUserDefault(value)]);
 }
 
@@ -145,7 +149,7 @@ function isLaunchArgumentScalar(value: unknown): value is string | number | bool
 
 function holdsNul(value: LaunchArgumentValue): boolean {
   if (typeof value === 'string') return value.includes('\u0000');
-  return Array.isArray(value) && value.some((item) => item.includes('\u0000'));
+  return typeof value === 'object' && value.some((item) => item.includes('\u0000'));
 }
 
 function describe(value: unknown): string {

@@ -573,7 +573,7 @@ export class StepRecorder {
     const cut = this.cutAfterCallsInside(step, this.cutSignal(reading, options.signal));
     try {
       const work = this.inside({ group: step }, async () => body());
-      return await (cut === undefined ? work : withAbort(work, cut.signal, () => cut.signal.reason));
+      return await (cut === undefined ? work : withAbort(work, cut.signal, () => cut.signal.reason as Error));
     } catch (thrown) {
       registerProviderKeys(process.env);
       if (step.abandoned || reading?.aborted === true) markAbandonedRejection(thrown);

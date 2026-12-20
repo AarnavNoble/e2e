@@ -179,8 +179,8 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   Reflect.set(globalThis, '__pwClock', { builtins, controller });
   window.Date = new Proxy(NativeDate, {
     apply: () => new NativeDate(now()).toString(),
-    construct: (target, args, constructor) => Reflect.construct(target, args.length === 0 ? [now()] : args, constructor),
-    get: (target, key, receiver) => key === 'now' ? now : Reflect.get(target, key, receiver),
+    construct: (target, args, constructor): object => Reflect.construct(target, args.length === 0 ? [now()] : args, constructor) as Date,
+    get: (target, key, receiver): unknown => key === 'now' ? now : Reflect.get(target, key, receiver),
   });
   Object.defineProperties(performance, {
     now: { value: elapsed, configurable: true },
@@ -201,12 +201,12 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     });
   }
   if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
-    const proto = Intl.DateTimeFormat.prototype;
-    const nativeFormat = Object.getOwnPropertyDescriptor(proto, 'format')?.get;
+    const proto = Intl.DateTimeFormat.prototype as Intl.DateTimeFormat;
+    const nativeFormat: ((this: Intl.DateTimeFormat) => Intl.DateTimeFormat['format']) | undefined = Object.getOwnPropertyDescriptor(proto, 'format')?.get;
     const nativeFormatToParts = proto.formatToParts;
     if (nativeFormat !== undefined) {
       Object.defineProperty(proto, 'format', {
-        get() {
+        get(this: Intl.DateTimeFormat) {
           const fmt = nativeFormat.call(this);
           return (date?: Date | number) => fmt(date === undefined ? now() : date);
         },
@@ -215,7 +215,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     }
     if (typeof nativeFormatToParts === 'function') {
       Object.defineProperty(proto, 'formatToParts', {
-        value(date?: Date | number) {
+        value(this: Intl.DateTimeFormat, date?: Date | number) {
           return nativeFormatToParts.call(this, date === undefined ? now() : date);
         },
         writable: true,
@@ -271,7 +271,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     }
   }
   const callbackOf = (handler: unknown, args: unknown[]): (() => void) =>
-    typeof handler === 'function' ? () => Reflect.apply(handler, window, args) : () => window.eval(String(handler));
+    typeof handler === 'function' ? () => { Reflect.apply(handler, window, args); } : () => { window.eval(String(handler)); };
   const page: Window = window;
   page.setTimeout = (handler, delay: unknown = 0, ...args) => schedule(callbackOf(handler, args), Number(delay));
   page.setInterval = (handler, delay: unknown = 0, ...args) => schedule(callbackOf(handler, args), Number(delay), true);

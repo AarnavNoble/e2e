@@ -704,7 +704,7 @@ async function watchQuit(app: RunningApp, main: MainProcess, withinMs: number): 
         const veto = (event: { readonly defaultPrevented: boolean }): void => {
           queueMicrotask(() => { if (event.defaultPrevented) set(false); });
         };
-        electronApp.prependListener('before-quit', (event) => {
+        electronApp.prependListener('before-quit', (event: Electron.Event) => {
           set(true);
           veto(event);
         });

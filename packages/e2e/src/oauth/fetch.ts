@@ -151,7 +151,7 @@ export function createOAuthFetch<Credentials extends OAuthCredentials>(
       }
       await response.body?.cancel();
       return attempt(await refresh(credentials));
-    }, base.signal, () => base.signal.reason);
+    }, base.signal, () => base.signal.reason as Error);
   };
 }
 

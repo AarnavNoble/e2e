@@ -9,7 +9,7 @@ export function nonSecretParams(params: Readonly<Record<string, JsonValue>> | un
   return kept;
 }
 function withoutSecret(value: JsonValue): JsonValue | undefined {
-  if (Array.isArray(value)) return value.map((item) => withoutSecret(item) ?? null);
+  if (isJsonArray(value)) return value.map((item) => withoutSecret(item) ?? null);
   if (typeof value === 'object' && value !== null) {
     const record = value as Record<string, JsonValue>;
     if (record['kind'] === 'secret') return undefined;
@@ -22,6 +22,9 @@ function withoutSecret(value: JsonValue): JsonValue | undefined {
     return kept;
   }
   return value;
+}
+function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+  return Array.isArray(value);
 }
 function setKey(record: Record<string, JsonValue>, key: string, value: JsonValue): void {
   if (key === '__proto__') {

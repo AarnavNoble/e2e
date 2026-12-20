@@ -279,7 +279,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const report: unknown = Reflect.get(globalThis, binding);
       if (typeof report !== 'function') throw new Error(`this world has no ${binding} binding to report through`);
       const registry = Symbol.for(watches);
-      const stops: Map<string, () => void> = Reflect.get(globalThis, registry) ?? new Map();
+      const stops = (globalThis as Record<symbol, Map<string, () => void> | undefined>)[registry] ?? new Map<string, () => void>();
       Reflect.set(globalThis, registry, stops);
       const root = target.getRootNode();
       const last = root instanceof Document ? (root.defaultView ?? root) : root;
@@ -289,7 +289,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       };
       const changed = (event: Event): void => {
         if (!landedOpen || !event.isTrusted || event.target !== target || target.checked !== want) return;
-        report(id);
+        Reflect.apply(report, undefined, [id]);
         stop();
       };
       const arriving = (event: Event): void => {

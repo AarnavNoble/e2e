@@ -90,7 +90,7 @@ export function pickServices(services: Pick<RunServices, 'wire' | 'call'>, names
     return services;
   }
 
-  const values: Record<string, unknown> = Object.create(null);
+  const values = Object.create(null) as Record<string, unknown>;
 
   for (const name of names) {
     if (Object.hasOwn(data, name)) {
@@ -107,7 +107,7 @@ export function pickServices(services: Pick<RunServices, 'wire' | 'call'>, names
 }
 
 export function mergeServices(parts: readonly RunServices[]): RunServices {
-  const values: Record<string, unknown> = Object.create(null);
+  const values = Object.create(null) as Record<string, unknown>;
 
   for (const part of parts) {
     const data = decode(part.wire.data);
@@ -157,7 +157,7 @@ export async function startServices(
 ): Promise<RunServices> {
   const hold = (): (() => void) => (registry === undefined ? () => undefined : holdSecretRegistry(registry));
   const started: StartedService[] = [];
-  const values: Record<string, unknown> = Object.create(null);
+  const values = Object.create(null) as Record<string, unknown>;
   const functions: { readonly path: ValuePath; readonly call: ServiceFunction }[] = [];
 
   const wire = (): ServiceWire => ({ data: encode(values), functions: functions.map(({ path }) => path) });
@@ -238,7 +238,7 @@ export async function startServices(
 
       const startedAt = Date.now();
       const available = needs.length === 0 ? NO_SERVICES : pickServices(needed ?? { wire: wire(), call }, needs);
-      const received: Record<string, unknown> = Object.assign(Object.create(null), copyServiceValues(available.wire, available.call));
+      const received = Object.assign(Object.create(null) as Record<string, unknown>, copyServiceValues(available.wire, available.call));
       const value = await startService(name, service, received, signal, started);
 
       if (value === ABORTED) {
@@ -486,7 +486,7 @@ function copyValue(value: unknown, path: ValuePath, check: CopyCheck, inside?: '
     }
 
     if (isPlainObject(value)) {
-      const copy: Record<string, unknown> = Object.create(null);
+      const copy = Object.create(null) as Record<string, unknown>;
 
       check.copies.set(value, copy);
 
@@ -596,7 +596,7 @@ function describe(value: unknown): string {
     return `a ${typeof value}`;
   }
 
-  const name: unknown = Object.getPrototypeOf(value)?.constructor?.name;
+  const name: unknown = Reflect.getPrototypeOf(value)?.constructor?.name;
 
   return typeof name === 'string' && name !== '' ? `an instance of ${name}` : 'an object with a prototype';
 }
@@ -611,10 +611,12 @@ function decode(data: string): unknown {
 
 function errorReply(thrown: unknown): ServiceReply {
   try {
-    const properties =
+    const properties: Record<string, unknown> =
       thrown instanceof Error
         ? Object.fromEntries(
-            [...Object.entries(thrown), ['name', thrown.name], ['message', thrown.message], ['stack', thrown.stack]].filter(([, value]) => {
+            (
+              [...Object.entries(thrown), ['name', thrown.name], ['message', thrown.message], ['stack', thrown.stack]] as [string, unknown][]
+            ).filter(([, value]) => {
               try {
                 serialize(value);
                 return true;
@@ -646,7 +648,10 @@ export function copyServiceValues(wire: ServiceWire, caller: ServiceCaller): Rea
   }
 
   for (const [index, path] of wire.functions.entries()) {
-    const parent = path.slice(0, -1).reduce<unknown>((value, key) => (Object.hasOwn(Object(value), key) ? Reflect.get(Object(value), key) : undefined), values);
+    const parent = path.slice(0, -1).reduce<unknown>((value, key) => {
+      const holder = Object(value) as object;
+      return Object.hasOwn(holder, key) ? Reflect.get(holder, key) : undefined;
+    }, values);
 
     Reflect.set(Object(parent), String(path.at(-1)), serviceFunction(index, `services.${pathLabel(path)}()`, caller));
   }

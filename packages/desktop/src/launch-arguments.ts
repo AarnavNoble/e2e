@@ -3,6 +3,10 @@ import { ConfigurationError } from '@e2e-dev/core/engine';
 
 export type ResolvedLaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumentValue>>;
 
+export function isArgumentList(launchArguments: ResolvedLaunchArguments): launchArguments is readonly string[] {
+  return Array.isArray(launchArguments);
+}
+
 const PLIST_UNQUOTED = /^[A-Za-z0-9_$/:.][A-Za-z0-9_$/:.-]*$/;
 
 const CONTROL_OR_NON_SPACE_WHITESPACE = /[^\S ]|\p{Cc}/u;
@@ -50,7 +54,7 @@ export function checkLaunchArguments(label: string, declared: unknown): Resolved
 }
 
 export function appleUserDefaults(launchArguments: ResolvedLaunchArguments): readonly string[] {
-  if (Array.isArray(launchArguments)) return launchArguments;
+  if (isArgumentList(launchArguments)) return launchArguments;
   return Object.entries(launchArguments).flatMap(([name, value]) => [`-${name}`, appleUserDefault(value)]);
 }
 
@@ -71,7 +75,7 @@ function isLaunchArgumentScalar(value: unknown): value is string | number | bool
 
 function holdsNul(value: LaunchArgumentValue): boolean {
   if (typeof value === 'string') return value.includes('\u0000');
-  return Array.isArray(value) && value.some((item) => item.includes('\u0000'));
+  return typeof value === 'object' && value.some((item) => item.includes('\u0000'));
 }
 
 function describe(value: unknown): string {
