@@ -688,6 +688,8 @@ export interface Walked {
   readonly truncated: boolean;
   /** True specifically when the read hit its node-count budget (retrying will not help). */
   readonly truncatedByLimit: boolean;
+  /** True when the walk's own deadline left a frame unread: the read timed out. */
+  readonly truncatedByDeadline: boolean;
   /** The main document's read, for its location, title, viewport, and scroll. */
   readonly main: DocumentRead;
   /** Where the main document was when it was read. */
@@ -718,8 +720,12 @@ export interface Walked {
   readonly valued: Set<string>;
 }
 
-/** A child frame read past its budget. */
-class FrameTimeout extends Error {}
+/** A child frame read past its budget, which was the walk's own deadline when `byDeadline`. */
+class FrameTimeout extends Error {
+  constructor(readonly byDeadline = false) {
+    super();
+  }
+}
 
 /** A frame's document turned out to be off the app's site by the time it was read. */
 class OffSiteDocument extends Error {}
@@ -778,7 +784,7 @@ async function readFrame(walk: Walk, frameId: string, depth: number, budget: num
     }),
     until - Date.now(),
     walk.signal,
-    () => (depth === 0 ? new EngineError('OPERATION_TIMEOUT', 'reading the page timed out', { retryable: false }) : new FrameTimeout()),
+    () => (depth === 0 ? new EngineError('OPERATION_TIMEOUT', 'reading the page timed out', { retryable: false }) : new FrameTimeout(until >= walk.deadline)),
   );
   const invalid = Object.entries(read.invalid)[0];
   if (invalid !== undefined) {
@@ -850,6 +856,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
   let nodeCount = nodes.length;
   let truncated = read.truncated;
   let truncatedByLimit = read.truncated;
+  let truncatedByDeadline = false;
   const children = new Map<number, FrameChild>();
   for (let index = 0; index < nodes.length; index += 1) {
     const raw = nodes[index]!;
@@ -872,13 +879,15 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     if (framePath.length >= depthLimit || budget - nodeCount <= 0 || Date.now() >= walk.deadline) {
       truncated = true;
       if (budget - nodeCount <= 0) truncatedByLimit = true;
+      if (Date.now() >= walk.deadline) truncatedByDeadline = true;
       continue;
     }
     let geometry: FrameRead;
     let inner: Walked;
     try {
       // A frame a transform scales draws its document's boxes scaled; one it turns or mirrors draws them where no box says: none is given.
-      geometry = await withinBudget(page.frameGeometry(child), Math.min(walk.deadline, Date.now() + FRAME_READ_TIMEOUT_MS) - Date.now(), walk.signal, () => new FrameTimeout());
+      const until = Math.min(walk.deadline, Date.now() + FRAME_READ_TIMEOUT_MS);
+      geometry = await withinBudget(page.frameGeometry(child), until - Date.now(), walk.signal, () => new FrameTimeout(until >= walk.deadline));
       const chain = walk.mode === 'tree'
         ? [...(documents ?? []), { frameId: child, loaderId: childFrame.loaderId, mainWorldId: childFrame.mainWorldId }]
         : undefined;
@@ -888,6 +897,8 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
       if (page.isClosed() || isDisconnectedError(cause) || walk.signal.aborted) throw cause;
       if (cause instanceof FrameTimeout || isStaleProtocolError(cause) || page.frame(child) === undefined) {
         truncated = true;
+        // A timer can fire a millisecond before the clock reads its deadline, so the timeout says which budget ran out.
+        if (cause instanceof FrameTimeout && cause.byDeadline) truncatedByDeadline = true;
         continue;
       }
       throw cause;
@@ -903,6 +914,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     nodeCount += inner.nodeCount;
     truncated ||= inner.truncated;
     truncatedByLimit ||= inner.truncatedByLimit;
+    truncatedByDeadline ||= inner.truncatedByDeadline;
     // A hidden frame or a frame under aria-hidden is out of the accessibility tree with everything in it.
     for (const id of raw.ariaHidden === true || raw.states.hidden ? inner.documentOf.keys() : inner.ariaHidden) ariaHidden.add(id);
     for (const id of inner.mixed) mixed.add(id);
@@ -928,6 +940,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     nodeCount,
     truncated,
     truncatedByLimit,
+    truncatedByDeadline,
     main: read,
     location,
     selected,
