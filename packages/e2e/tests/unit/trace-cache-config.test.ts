@@ -408,7 +408,7 @@ describe('recorded provenance', () => {
       const first = record(field, 'hunter2');
       const second = record(field, 'swordfish');
       expect(first[field]).not.toContain('hunter2');
-      if (field !== 'testId') expect(first[field]).toContain('<secret:password>');
+      expect((first[field] ?? '').includes('<secret:password>')).toBe(field !== 'testId');
       expect(first.identityDigest).toMatch(/^[a-f0-9]{64}$/u);
       expect(first.identityDigest).toBe(second.identityDigest);
     }

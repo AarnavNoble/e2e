@@ -354,12 +354,9 @@ describe('AiTraceRecorder', () => {
     await streamText({ model, prompt: 'go', maxRetries: 1, telemetry: { ...telemetry, ...options } }).consumeStream();
     const spans = spansOf(recorder.drain());
     const [failed, succeeded] = chats(spans);
-    if ('recordInputs' in options || 'recordOutputs' in options) {
-      expect(failed!.status).toEqual({ code: 2 });
-      expect(JSON.stringify(spans)).not.toContain('private response');
-    } else {
-      expect(failed!.status).toEqual({ code: 2, message: 'private response [secret]' });
-    }
+    const withholdsError = 'recordInputs' in options || 'recordOutputs' in options;
+    expect(failed!.status).toEqual(withholdsError ? { code: 2 } : { code: 2, message: 'private response [secret]' });
+    expect(JSON.stringify(spans).includes('private response')).toBe(!withholdsError);
     expect(attributesOf(failed!)).toMatchObject({ 'http.response.status_code': 429, 'error.type': '429' });
     expect(succeeded!.status).toEqual({});
     expect(attributesOf(succeeded!)).not.toHaveProperty(['http.response.status_code']);

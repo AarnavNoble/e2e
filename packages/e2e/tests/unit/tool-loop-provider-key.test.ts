@@ -106,6 +106,6 @@ describe('a provider key the model repeats', () => {
     const reported = JSON.stringify(steps.all());
     expect(reported).toContain('assistant: xxxxxxxx');
     expect(reported).not.toContain(key.slice(0, 10));
-    if (padding === 579) expect(reported).toContain(`${'x'.repeat(579)}<secret:lo…[truncated]`);
+    expect(reported.includes(`${'x'.repeat(579)}<secret:lo…[truncated]`)).toBe(padding === 579);
   });
 });

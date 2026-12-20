@@ -98,9 +98,7 @@ describe('the grammar tools have closed schemas', () => {
         continue;
       }
       expect(schema.safeParse(accepted).success, `${name} accepts ${JSON.stringify(accepted)}`).toBe(true);
-      const padded = schema.safeParse({ force: true, selector: '#x' });
-      expect(padded.success, `${name} drops undeclared fields`).toBe(true);
-      if (padded.success) expect(padded.data).toEqual({});
+      expect(schema.safeParse({ force: true, selector: '#x' }), `${name} drops undeclared fields`).toEqual({ success: true, data: {} });
     }
   });
 

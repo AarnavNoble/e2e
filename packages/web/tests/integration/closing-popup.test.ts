@@ -147,9 +147,9 @@ describe.each(BROWSERS)('a popup tab a checkbox closes, in $name', ({ name, inst
     await session.screen.navigate('/opener');
     for (const [label, change] of CLOSING_CHANGES) {
       const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
-      const changed = change(popup);
-      if (reportsClose) await expect(changed, label).resolves.toBeUndefined();
-      else await expect(changed, label).rejects.toMatchObject({ code: 'ACTION_FAILED' });
+      const [result] = await Promise.allSettled([change(popup)]);
+      const failed = expect.objectContaining({ code: 'ACTION_FAILED' });
+      expect(result, label).toMatchObject(reportsClose ? { status: 'fulfilled', value: undefined } : { status: 'rejected', reason: failed });
       expect(await session.screens(), label).toHaveLength(1);
     }
   });

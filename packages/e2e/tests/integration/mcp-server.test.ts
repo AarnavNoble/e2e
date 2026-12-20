@@ -396,13 +396,14 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     const e2eShort = process.platform === 'win32' && existsSync(path.join(project.dir, '.e2e'))
       ? path.basename(execFileSync('cmd.exe', ['/d', '/c', 'for %I in (.e2e) do @echo %~sI'], { cwd: project.dir, encoding: 'utf8' }).trim())
       : '';
-    if (e2eShort !== '' && !e2eShort.startsWith('.')) {
-      const refused = await call('screenshot', { path: `${e2eShort}/shot.png` });
+    const shortPaths = e2eShort !== '' && !e2eShort.startsWith('.') ? [`${e2eShort}/shot.png`] : [];
+    for (const shortPath of shortPaths) {
+      const refused = await call('screenshot', { path: shortPath });
       expect(refused.isError, refused.text).toBe(true);
       expect(refused.text).toContain('POLICY_DENIED');
       expect(refused.text).toContain('hidden');
-      expect(existsSync(path.join(project.dir, '.e2e', 'shot.png'))).toBe(false);
     }
+    expect(existsSync(path.join(project.dir, '.e2e', 'shot.png'))).toBe(false);
 
     for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'view-source:file:///etc/passwd', 'VIEW-SOURCE:http://example.test/', 'about:srcdoc']) {
       const denied = await call('navigate', { url });

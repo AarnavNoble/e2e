@@ -591,7 +591,7 @@ describe('e2e session CLI gateway', { timeout: 60_000 }, () => {
     expect(closed.status, closed.stderr).toBe(0);
   });
 
-  it('refuses invalid CLI usage, conflicting flags, empty args, and unwritable session dir before starting a daemon', async () => {
+  it('refuses invalid CLI usage, conflicting flags, and empty args before starting a daemon', async () => {
     const sessionDir = makeSessionDir();
     const env = baseEnv(sessionDir);
 
@@ -632,21 +632,20 @@ describe('e2e session CLI gateway', { timeout: 60_000 }, () => {
     expect(leaked.stdout).not.toContain(fakeKey);
     expect(JSON.parse(leaked.stdout)).toMatchObject({ ok: false, code: 'INVALID_ARGUMENT' });
 
-    // An unwritable E2E_SESSION_DIR (mode 0500) fails as infrastructure SESSION_DAEMON_FAILED (exit 3).
-    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
-      const roDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-ro-'));
-      fs.chmodSync(roDir, 0o500);
-      try {
-        const ro = await runCli(['session', 'open', '--json'], { cwd: project.dir, env: { ...env, E2E_SESSION_DIR: roDir } });
-        expect(ro.status).toBe(3);
-        expect(JSON.parse(ro.stdout)).toMatchObject({ ok: false, code: 'SESSION_DAEMON_FAILED', category: 'infrastructure' });
-      } finally {
-        fs.chmodSync(roDir, 0o700);
-        fs.rmSync(roDir, { recursive: true, force: true });
-      }
-    }
-
     expect(fs.readdirSync(sessionDir)).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('reports an unwritable session directory as an infrastructure error', async () => {
+    const roDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-cli-ro-'));
+    try {
+      fs.chmodSync(roDir, 0o500);
+      const ro = await runCli(['session', 'open', '--json'], { cwd: project.dir, env: baseEnv(roDir) });
+      expect(ro.status).toBe(3);
+      expect(JSON.parse(ro.stdout)).toMatchObject({ ok: false, code: 'SESSION_DAEMON_FAILED', category: 'infrastructure' });
+    } finally {
+      fs.chmodSync(roDir, 0o700);
+      fs.rmSync(roDir, { recursive: true, force: true });
+    }
   });
 
   // On Windows child.kill('SIGINT') terminates the process without running its signal handlers.

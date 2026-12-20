@@ -6,7 +6,7 @@ import { withAcceleratedClock } from '../helpers/accelerated-clock.ts';
 import { startFixtureApp } from '../helpers/fixture-app.ts';
 import { nodeIdFor } from '../helpers/fake-loop-model.ts';
 import { createProject, runExisting } from '../helpers/run-project.ts';
-import { expectReplayed, onlyActStep, readEntries } from '../helpers/trace-cache.ts';
+import { onlyActStep, readEntries } from '../helpers/trace-cache.ts';
 
 const TITLE = 'opens Library';
 const SUITE = `import { test, expect } from 'e2e';
@@ -56,14 +56,17 @@ it.each([
     const replayed = await (passes ? replay() : withAcceleratedClock(replay));
     expect(calls).toBe(0);
     const step = onlyActStep(replayed, TITLE);
-    if (passes) {
-      expect(replayed.exitCode).toBe(0);
-      expectReplayed(step, 1);
-    } else {
-      expect(replayed.exitCode).toBe(2);
-      expect(step.error?.code).toBe('REPLAY_STALE');
-      expect(step.cache?.reason).toBe('end-mismatch');
-    }
+    expect(replayed.exitCode).toBe(passes ? 0 : 2);
+    const success = {
+      status: 'passed',
+      cache: { mode: 'self-finalized', replayedActions: 1, totalActions: 1 },
+      metrics: { modelCalls: 0 },
+      explanation: expect.stringContaining('zero-turn'),
+    };
+    expect(step).toMatchObject(passes ? success : {
+      error: { code: 'REPLAY_STALE' },
+      cache: { reason: 'end-mismatch' },
+    });
     expect(entry!.payload.endAnchors?.filter((anchor) => anchor.role === 'alert')).toEqual([]);
   } finally {
     project.cleanup();

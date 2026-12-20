@@ -130,21 +130,25 @@ for (const intake of INTAKES) {
         const again = normalize(await observe(), server.origin);
         expect(again, 'the page read differently the second time it loaded').toEqual(first);
         read.set(page.name, first);
-        if (intake === REFERENCE) {
-          reference.set(page.name, first);
-          const text = serialize(first.semantics);
-          if (UPDATE) write(goldenFile(page.name), text);
-          else expect(text, `${HINT} of goldens/${slug(page.name)}.json`).toBe(existsSync(goldenFile(page.name)) ? readFileSync(goldenFile(page.name), 'utf8') : '');
+        if (intake !== REFERENCE) {
+          const counts = new Map<string, number>();
+          const golden = reference.get(page.name);
+          if (golden === undefined) throw new Error(`${REFERENCE.name} has no read of this page to compare with: its own test of the page failed or did not run`);
+          const differences = compare(golden.semantics, first.semantics);
+          const sameNode = (difference: Difference): string => keyOf(page.name, intake.name, difference, 1);
+          for (const difference of differences) counts.set(sameNode(difference), (counts.get(sameNode(difference)) ?? 0) + 1);
+          for (const difference of differences) seen.add(keyOf(page.name, intake.name, difference, counts.get(sameNode(difference))!));
+          pages.add(page.name);
           return;
         }
-        const counts = new Map<string, number>();
-        const golden = reference.get(page.name);
-        if (golden === undefined) throw new Error(`${REFERENCE.name} has no read of this page to compare with: its own test of the page failed or did not run`);
-        const differences = compare(golden.semantics, first.semantics);
-        const sameNode = (difference: Difference): string => keyOf(page.name, intake.name, difference, 1);
-        for (const difference of differences) counts.set(sameNode(difference), (counts.get(sameNode(difference)) ?? 0) + 1);
-        for (const difference of differences) seen.add(keyOf(page.name, intake.name, difference, counts.get(sameNode(difference))!));
-        pages.add(page.name);
+        reference.set(page.name, first);
+        const text = serialize(first.semantics);
+        const file = goldenFile(page.name);
+        if (UPDATE) {
+          write(file, text);
+          return;
+        }
+        expect(text, `${HINT} of goldens/${slug(page.name)}.json`).toBe(existsSync(file) ? readFileSync(file, 'utf8') : '');
       });
     }
 
@@ -200,10 +204,13 @@ for (const intake of INTAKES) {
     it(`reads the boxes of boxes/${process.platform}/${intake.name}.json`, (context) => {
       const text = serializePages(new Map([...read].map(([page, normalized]) => [page, normalized.boxes])));
       const file = boxesFile(intake.name);
-      if (UPDATE) write(file, text);
+      if (UPDATE) {
+        write(file, text);
+        return;
+      }
       // Boxes follow the host's fonts: a platform nobody recorded has none to compare with.
-      else if (!existsSync(file)) context.skip();
-      else expect(text, `${HINT} of boxes/${process.platform}/${intake.name}.json`).toBe(readFileSync(file, 'utf8'));
+      if (!existsSync(file)) context.skip();
+      expect(text, `${HINT} of boxes/${process.platform}/${intake.name}.json`).toBe(readFileSync(file, 'utf8'));
     });
   });
 }

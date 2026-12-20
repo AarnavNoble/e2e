@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm';
-import { describe, expect as vexpect, it } from 'vitest';
+import { assert, describe, expect as vexpect, it } from 'vitest';
 import { z } from 'zod';
 import { publishAttempt } from '../../src/expect/attempt.ts';
 import { PollScope, runInPollScope } from '../../src/expect/poll-scope.ts';
@@ -11,13 +11,14 @@ import { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import { expect as e2eExpect } from '../../src/expect/index.ts';
 
 function thrownBy(run: () => unknown): TestError {
+  let error: unknown;
   try {
     run();
-  } catch (error) {
-    vexpect(error).toBeInstanceOf(TestError);
-    return error as TestError;
+  } catch (cause) {
+    error = cause;
   }
-  return vexpect.fail('expected the matcher to throw');
+  assert(error instanceof TestError, 'expected the matcher to throw a TestError');
+  return error;
 }
 
 function failsWith(run: () => unknown, message: string): void {

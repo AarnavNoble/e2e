@@ -367,9 +367,8 @@ describe('direct Chromium services', () => {
               `document.getElementById('sub').srcdoc = '<body style="margin:0;background:white"><input type="password" value="topsecret" style="position:fixed;inset:0;width:100vw;height:100vh;border:0;margin:0;background:white"></body>'`,
             );
             await vi.waitFor(() => {
-              const now = cdpPage.frame(childBefore.frameId);
-              expect(now?.mainWorldId).toBeDefined();
-              expect(now?.mainWorldId).not.toBe(beforeWorldId);
+              const world = cdpPage.frame(childBefore.frameId)?.mainWorldId;
+              if (world === undefined || world === beforeWorldId) throw new Error('the child frame has not entered a new main world');
             });
           }
         }
@@ -391,9 +390,8 @@ describe('direct Chromium services', () => {
           if (layoutMetricsCount === 1) {
             await tab.evaluate(`document.getElementById('sub').srcdoc = '<p>clip-nav</p>'`);
             await vi.waitFor(() => {
-              const now = cdpPage.frame(childBefore.frameId);
-              expect(now?.mainWorldId).toBeDefined();
-              expect(now?.mainWorldId).not.toBe(worldBeforeClip);
+              const world = cdpPage.frame(childBefore.frameId)?.mainWorldId;
+              if (world === undefined || world === worldBeforeClip) throw new Error('the child frame has not entered a new main world');
             });
           }
         }
@@ -414,9 +412,8 @@ describe('direct Chromium services', () => {
           if (timeoutAttempts === 1) {
             await tab.evaluate(`document.getElementById('sub').srcdoc = '<p>nav-before-timeout</p>'`);
             await vi.waitFor(() => {
-              const now = cdpPage.frame(childBefore.frameId);
-              expect(now?.mainWorldId).toBeDefined();
-              expect(now?.mainWorldId).not.toBe(worldBeforeTimeout);
+              const world = cdpPage.frame(childBefore.frameId)?.mainWorldId;
+              if (world === undefined || world === worldBeforeTimeout) throw new Error('the child frame has not entered a new main world');
             });
           } else {
             return new Promise(() => {});
@@ -1666,14 +1663,17 @@ process.stdin.on('end', () => {
     await rm(files[0]!.path);
     expect(await files[0]!.text()).toBe('contents');
     expect(events).toMatchObject([{ type: 'download', suggestedFilename: 'my file.txt' }]);
-    expect(read).toHaveBeenCalledTimes(remote ? 1 : 0);
-    if (remote) {
-      expect(read).toHaveBeenCalledWith(expect.stringContaining(dir), expect.any(AbortSignal), 'my file.txt');
-    } else {
-      const failure = new Error('trigger');
-      await expect(downloads.collectDownloads(async () => { throw failure; }, 1, 'context.waitForDownload', call())).rejects.toBe(failure);
-      await expect(downloads.collectDownloads(async () => {}, 2, 'context.waitForDownloads', call(50))).rejects.toThrow('0 of 2 downloads');
-    }
+    const providerCall = [expect.stringContaining(dir), expect.any(AbortSignal), 'my file.txt'];
+    expect(read.mock.calls).toEqual(remote ? [providerCall] : []);
+  });
+
+  it('reports trigger failures and deadlines while collecting local downloads', async () => {
+    const downloads = new CdpDownloadManager(connection, contextId, {
+      dir, emit: () => {}, ownsFrame: (frame) => frame === targetId,
+    });
+    const failure = new Error('trigger');
+    await expect(downloads.collectDownloads(async () => { throw failure; }, 1, 'context.waitForDownload', call())).rejects.toBe(failure);
+    await expect(downloads.collectDownloads(async () => {}, 2, 'context.waitForDownloads', call(50))).rejects.toThrow('0 of 2 downloads');
   });
 
   it('gives concurrent waits distinct downloads from the same tab', async () => {

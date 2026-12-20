@@ -69,8 +69,8 @@ test.beforeEach(() => { appendFileSync('hooks.txt', import.meta.url + '\\n'); })
       expect(hooks).toHaveLength(imports.length);
       for (const [index, [, search]] of imports.entries()) {
         const query = new URLSearchParams(hooks[index]);
-        const expected = [...new URLSearchParams(search)];
-        if (index > 0) expected.push(['e2e', expect.any(String)]);
+        const reload: [string, unknown] = ['e2e', expect.any(String)];
+        const expected = [...new URLSearchParams(search), ...(index > 0 ? [reload] : [])];
         expect([...query]).toEqual(expected);
       }
       expect(readFileSync(path.join(project.dir, 'setups.txt'), 'utf8').trim().split('\n')).toEqual([hooks[0], hooks[2]]);

@@ -125,9 +125,10 @@ describe('authorizeUploadPaths', () => {
   });
 
   it('reports a missing file or a directory as a wrong argument, not a policy refusal, recording nothing', () => {
-    expect(authorize(['fixtures/missing.txt'])).toEqual({ code: 'INVALID_ARGUMENT', recorded: [] });
-    if (symlinks) expect(authorize(['fixtures/dangling-inside.txt'])).toEqual({ code: 'INVALID_ARGUMENT', recorded: [] });
-    expect(authorize(['fixtures'])).toEqual({ code: 'INVALID_ARGUMENT', recorded: [] });
+    const cases = ['fixtures/missing.txt', 'fixtures', ...(symlinks ? ['fixtures/dangling-inside.txt'] : [])];
+    for (const given of cases) {
+      expect(authorize([given])).toEqual({ code: 'INVALID_ARGUMENT', recorded: [] });
+    }
   });
 
   it('reports a name the filesystem cannot resolve as a wrong argument, recording no policy refusal', () => {

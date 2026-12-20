@@ -241,14 +241,11 @@ describe('tabs', () => {
       await focusOpened(handle, () => tap(handle, 'Open briefly'));
       await screenAt(handle, '/popup');
       // A retryable stale read is the runner's to repeat, as the locator engine does.
-      const repeated = async <T>(read: () => Promise<T>): Promise<T | undefined> => {
-        try {
-          return await read();
-        } catch (cause) {
-          expect(cause).toMatchObject({ code: 'NODE_STALE', retryable: true, message: 'the tab closed while it was read' });
-          return undefined;
-        }
-      };
+      const failures: unknown[] = [];
+      const repeated = <T>(read: () => Promise<T>): Promise<T | undefined> => read().catch((cause: unknown) => {
+        failures.push(cause);
+        return undefined;
+      });
       const until = Date.now() + 5_000;
       const locations = new Set<string>();
       while (!locations.has(`${url}/opener`) && Date.now() < until) {
@@ -257,6 +254,9 @@ describe('tabs', () => {
           repeated(() => handle.locate(HEADING, shown())),
         ]);
         if (snapshot !== undefined) locations.add(snapshot.location ?? '');
+      }
+      for (const cause of failures) {
+        expect(cause).toMatchObject({ code: 'NODE_STALE', retryable: true, message: 'the tab closed while it was read' });
       }
       expect([...locations]).toEqual([`${url}/popup`, `${url}/opener`]);
     });

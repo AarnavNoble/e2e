@@ -161,10 +161,12 @@ describe('a device another agent-device session holds', () => {
       expect(await bound(prepared), label).toBe(expected);
       // The worker starts on the device its slot kept or moved to.
       const resources = await prepared.then((result) => result.resources ?? [], () => []);
-      if (resources.length === 1) {
-        await h.start({ resource: resources[0]! });
-        expect(h.fake.lastArgs('devices.boot'), label).toMatchObject({ udid: resources[0]!.binding.deviceId });
-      }
+      const singleSlot = expected === ids('A') || expected === ids('B');
+      expect(resources.length === 1, label).toBe(singleSlot);
+      const [resource] = resources;
+      if (singleSlot) await h.start({ resource: resource! });
+      const lastBoot = h.fake.lastArgs('devices.boot') as { udid: string } | undefined;
+      expect(singleSlot ? lastBoot?.udid : undefined, label).toBe(singleSlot ? resource?.binding.deviceId : undefined);
       await disposeHarnesses();
     }
 

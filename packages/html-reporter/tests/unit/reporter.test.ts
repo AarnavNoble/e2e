@@ -188,29 +188,21 @@ describe('renderReport', () => {
 
     expect(await htmlReport()({ ...finishedRun(root), reportPath: undefined })).toBeUndefined();
 
-    // Verify against the built dist template when present; skip template read test only if dist has not been built.
-    const distTemplate = new URL('../../dist/app/index.html', import.meta.url);
-    const hasDist = await readFile(distTemplate, 'utf8').then(
-      () => true,
-      () => false,
-    );
-    if (hasDist) {
-      const builtHtml = await readFile(distTemplate, 'utf8');
-      // GitHub's embedded_html sandbox injects HTML via innerHTML (leaving <script> inert),
-      // so the built page uses one classic <script id="e2e-app"> plus an onload bootstrapper.
-      expect(builtHtml.match(/<\/script>/gu)).toHaveLength(1);
-      expect(builtHtml).toContain('<script id="e2e-app">');
-      expect(builtHtml).toContain("document.getElementById('e2e-app')");
-      expect(builtHtml).not.toMatch(/<script\b[^>]*\btype=/u);
-      expect(builtHtml.match(/<style\b[^>]*>/gu)).toEqual(['<style>']);
-      const { htmlReport: distHtmlReport } = (await import('../../dist/index.js')) as { htmlReport: typeof htmlReport };
-      const doc = await distHtmlReport({ name: 'Checkout E2E' })({ ...finishedRun(root), report });
-      expect(doc).toMatchObject({ format: 'html', name: 'Checkout E2E' });
-      expect(parsePayload(doc!.body).media).toEqual({
-        mode: 'embed',
-        files: { 'a/shot.png': `data:image/png;base64,${Buffer.from('png bytes').toString('base64')}` },
-      });
-    }
+    const builtHtml = await readFile(new URL('../../dist/app/index.html', import.meta.url), 'utf8');
+    // GitHub's embedded_html sandbox injects HTML via innerHTML (leaving <script> inert),
+    // so the built page uses one classic <script id="e2e-app"> plus an onload bootstrapper.
+    expect(builtHtml.match(/<\/script>/gu)).toHaveLength(1);
+    expect(builtHtml).toContain('<script id="e2e-app">');
+    expect(builtHtml).toContain("document.getElementById('e2e-app')");
+    expect(builtHtml).not.toMatch(/<script\b[^>]*\btype=/u);
+    expect(builtHtml.match(/<style\b[^>]*>/gu)).toEqual(['<style>']);
+    const { htmlReport: distHtmlReport } = (await import('../../dist/index.js')) as { htmlReport: typeof htmlReport };
+    const doc = await distHtmlReport({ name: 'Checkout E2E' })({ ...finishedRun(root), report });
+    expect(doc).toMatchObject({ format: 'html', name: 'Checkout E2E' });
+    expect(parsePayload(doc!.body).media).toEqual({
+      mode: 'embed',
+      files: { 'a/shot.png': `data:image/png;base64,${Buffer.from('png bytes').toString('base64')}` },
+    });
   });
 
   it('leaves media out for text only', async () => {

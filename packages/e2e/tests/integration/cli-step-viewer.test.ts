@@ -166,11 +166,7 @@ function terminalRun(
     /** Waits for new output, even if the same text was shown before the key was pressed. */
     async shows(text: string | RegExp, from = 0): Promise<void> {
       const printed = () => stripVTControlCharacters(stdout.slice(from));
-      if (typeof text === 'string') {
-        await expect.poll(printed, POLL).toContain(text);
-      } else {
-        await expect.poll(printed, POLL).toMatch(text);
-      }
+      await expect.poll(printed, POLL).toMatch(text);
     },
     /** Returns the text from a new viewer frame after the given range is shown. */
     async frame(range: string, from: number): Promise<string> {

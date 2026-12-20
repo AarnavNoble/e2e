@@ -304,7 +304,8 @@ describe('storage target lifecycle', () => {
     if (reason === 'abort') controller.abort();
     else connection.close();
     await expect(importing).rejects.toMatchObject({ code: reason === 'abort' ? 'CANCELLED' : 'SESSION_INVALID' });
-    if (reason === 'abort') expect(commands.at(-1)).toMatchObject({ method: 'Target.closeTarget', params: { targetId: 'seed' } });
+    const close = expect.objectContaining({ method: 'Target.closeTarget', params: { targetId: 'seed' } });
+    expect(commands.slice(-1).filter(({ method }) => method === 'Target.closeTarget')).toEqual(reason === 'abort' ? [close] : []);
     connection.close();
   });
 });

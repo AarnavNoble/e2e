@@ -712,14 +712,15 @@ describe('lifecycle', () => {
       expect(snapshots).toBe(3);
       expect(h.fake.lastArgs('capture.snapshot')).toEqual({ interactiveOnly: true });
       // Once app.open() confirmed readability, a later APP_NOT_RUNNING is a real exit, not startup.
+      let exit: unknown;
       if (one.platform === 'ios') {
         h.fake.respond('capture.snapshot', () => {
           throw new AppError('COMMAND_FAILED', "app 'com.apple.Preferences' is not running", { runnerErrorCode: 'APP_NOT_RUNNING' });
         });
-        await expect(h.handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'About', exact: false } } }, operation())).rejects.toMatchObject({
-          code: 'ENGINE_FAILURE',
-        });
+        exit = await h.handle.locate!({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'About', exact: false } } }, operation()).catch((cause: unknown) => cause);
       }
+      const appExited = expect.objectContaining({ code: 'ENGINE_FAILURE' });
+      expect(exit).toEqual(one.platform === 'ios' ? appExited : undefined);
       await h.worker.dispose(cleanup());
     }
   });

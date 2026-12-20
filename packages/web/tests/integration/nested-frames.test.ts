@@ -301,7 +301,8 @@ describe('nested frame locators', () => {
     await page.setContent('<iframe srcdoc="<button>Save</button>"></iframe>');
     const save = nodeNamed((await handle.observe({}, operation)).root, 'Save')!;
     const probe = forObservedTarget(save, buttonNamed('Save'));
-    if (cached) expect(await handle.locate(probe, operation)).toHaveLength(1);
+    const previous = cached ? await handle.locate(probe, operation) : [];
+    expect(previous).toHaveLength(cached ? 1 : 0);
     await page.evaluate((kind) => new Promise<void>((resolve) => {
       const frame = document.querySelector('iframe')!;
       const html = `<button>Save</button><script>

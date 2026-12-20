@@ -217,16 +217,14 @@ describe('web({ browser: provider })', () => {
       const worker = await started(preparation);
       const handle = await opened(worker);
       expect(handle.openApp).toBeTypeOf('function');
-      if (scope === 'worker') {
-        expect(handle.storage).toBeDefined();
-      } else {
-        expect(handle.storage).toBeUndefined();
-        await expect(handle.reset(call())).rejects.toMatchObject({
-          code: 'UNSUPPORTED_CAPABILITY',
-          message:
-            'context.storage.clear() is unavailable with browser provider "toy-cloud" with scope "attempt": it replaces the browser context, and the context rides one persistent context; every context already starts on a fresh browser, and scope "worker" can clear one mid-test',
-        });
-      }
+      expect(handle.storage !== undefined).toBe(scope === 'worker');
+      const unsupported = expect.objectContaining({
+        code: 'UNSUPPORTED_CAPABILITY',
+        message:
+          'context.storage.clear() is unavailable with browser provider "toy-cloud" with scope "attempt": it replaces the browser context, and the context rides one persistent context; every context already starts on a fresh browser, and scope "worker" can clear one mid-test',
+      });
+      const resets = await Promise.allSettled(scope === 'attempt' ? [handle.reset(call())] : []);
+      expect(resets).toMatchObject(scope === 'attempt' ? [{ status: 'rejected', reason: unsupported }] : []);
       await worker.dispose(cleanup());
       await preparation.result.dispose?.(cleanup());
     }
@@ -797,10 +795,11 @@ describe('attempt scope', () => {
       if (how === 'aborted') {
         // The next handle starts clean and leases its own browser.
         await opened(worker);
-        expect(cloud.acquired.at(-1)?.attemptId).toEqual(expect.any(String));
         await worker.dispose(cleanup());
-        expect(cloud.released.map((lease) => lease.id)).toEqual(['lease-0', 'lease-1']);
       }
+      expect(cloud.released.map((lease) => lease.id)).toEqual(how === 'aborted' ? ['lease-0', 'lease-1'] : ['lease-0']);
+      const nextLease = expect.objectContaining({ attemptId: expect.any(String) });
+      expect(cloud.acquired.slice(1)).toEqual(how === 'aborted' ? [nextLease] : []);
       vi.mocked(connectChromium).mockClear();
     }
   });

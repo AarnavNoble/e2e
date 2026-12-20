@@ -516,9 +516,8 @@ describe('expect.poll not awaited, in a run', () => {
     const result = resultByTitle(outcome, title);
     expect(result.status).toBe('skipped');
     expect(result.skip).toEqual({ cause, reason });
-    if (title === 'skips from toPass') {
-      expect(result.attempts[0]?.steps).toMatchObject([{ status: 'cancelled' }]);
-    }
+    const statuses = result.attempts[0]?.steps.map((step) => step.status) ?? [];
+    expect(statuses).toEqual(title === 'skips from toPass' ? ['cancelled'] : []);
   });
 
   it('passes when toPass continues past the original test deadline', () => {

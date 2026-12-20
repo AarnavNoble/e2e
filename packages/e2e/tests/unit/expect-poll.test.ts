@@ -1,4 +1,4 @@
-import { describe, expect as vexpect, it, vi } from 'vitest';
+import { assert, describe, expect as vexpect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { currentAttempt, publishAttempt } from '../../src/expect/attempt.ts';
 import { expect as e2eExpect } from '../../src/expect/index.ts';
@@ -36,15 +36,11 @@ function attempt(options: { assertionTimeout: number; deadlineMs: number }) {
 }
 
 async function failsWith(run: () => Promise<void>, ...patterns: RegExp[]): Promise<string> {
-  try {
-    await run();
-  } catch (error) {
-    vexpect(error).toBeInstanceOf(TestError);
-    vexpect((error as TestError).code).toBe('ASSERTION_FAILED');
-    for (const pattern of patterns) vexpect((error as TestError).message).toMatch(pattern);
-    return (error as TestError).message;
-  }
-  throw new Error('expected the poll to time out');
+  const error = await run().catch((cause: unknown) => cause);
+  assert(error instanceof TestError, 'expected the poll to fail with a TestError');
+  vexpect(error.code).toBe('ASSERTION_FAILED');
+  for (const pattern of patterns) vexpect(error.message).toMatch(pattern);
+  return error.message;
 }
 
 /** A read whose value settles after `settleAfter` samples. */

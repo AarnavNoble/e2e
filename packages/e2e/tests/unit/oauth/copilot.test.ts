@@ -23,14 +23,13 @@ describe('Copilot login', () => {
   it('runs GitHub\'s device flow with the caller\'s OAuth App and stores a non-expiring token', async () => {
     let polls = 0;
     const github = await serve((request, response) => {
+      const form = new URLSearchParams(request.body);
+      expect(form.get('client_id')).toBe('Iv23_my_app');
       if (request.url === '/login/device/code') {
-        expect(new URLSearchParams(request.body).get('client_id')).toBe('Iv23_my_app');
         return json(response, 200, { device_code: 'dc', user_code: 'WXYZ-1234', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 0.001 });
       }
       expect(request.url).toBe('/login/oauth/access_token');
-      const form = new URLSearchParams(request.body);
       expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:device_code');
-      expect(form.get('client_id')).toBe('Iv23_my_app');
       expect(form.get('device_code')).toBe('dc');
       polls += 1;
       // GitHub answers pending with 200 and an error field.

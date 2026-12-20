@@ -221,12 +221,10 @@ it('stops the real daemon process within a 5 s budget when DELETE takes 1.5 s (p
       },
       async ({ leases, lease, env, pid }) => {
         const releasePromise = leases.release(lease, { runId: 'short-ok', targetName: 'android', env, signal: AbortSignal.timeout(5_000), timeoutMs: 5_000, log: () => undefined });
-        if (process.platform === 'win32') {
-          // Budgets below STOP_RESERVE_MS + MIN_RELEASE_RPC_MS (20 s) skip the RPC and fall back to daemon stop, whose Win32 SIGTERM leaves no shutdown report in agent-device@0.21.38.
-          await expect(releasePromise).rejects.toThrow('could not confirm its BrowserStack sessions ended');
-        } else {
-          await expect(releasePromise).resolves.toBeUndefined();
-        }
+        // Budgets below STOP_RESERVE_MS + MIN_RELEASE_RPC_MS (20 s) skip the RPC and fall back to daemon stop, whose Win32 SIGTERM leaves no shutdown report in agent-device@0.21.38.
+        const [result] = await Promise.allSettled([releasePromise]);
+        const unconfirmed = expect.objectContaining({ message: expect.stringContaining('could not confirm its BrowserStack sessions ended') });
+        expect(result).toMatchObject(process.platform === 'win32' ? { status: 'rejected', reason: unconfirmed } : { status: 'fulfilled', value: undefined });
         expect(await waitForDaemonExit(pid)).toBe(true);
       },
     );

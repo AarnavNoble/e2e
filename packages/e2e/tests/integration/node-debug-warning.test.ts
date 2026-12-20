@@ -74,8 +74,8 @@ describe('NODE_DEBUG outside e2e run', () => {
   // The server reads MCP messages from stdin and stops when it closes.
   it.each([['child_process', 1], [undefined, 0]] as const)('e2e mcp warns %s: %i time(s)', (value, count) => {
     const warnings = warningsOf([CLI, 'mcp'], value);
-    expect(warnings).toHaveLength(count);
-    if (count > 0) expect(warnings[0]).toContain(`NODE_DEBUG=${String(value)}`);
+    const warning = expect.stringContaining(`NODE_DEBUG=${String(value)}`);
+    expect(warnings).toEqual(count > 0 ? [warning] : []);
   });
 
   it('redacts a known provider key in the warning e2e mcp writes to stderr', () => {

@@ -799,7 +799,7 @@ await Promise.all([a.cancel(), request.put(url, { body: b, duplex: 'half' })]);`
       const expected = [['GET', ''], ...methods.map((method) => [method, payload])];
       expect(received()).toEqual(expected);
       const draft = await requestDraft(url);
-      if (kind === 'tee') expect(draft).toContain('.cancel()');
+      expect(draft.includes('.cancel()')).toBe(kind === 'tee');
       const replay = await runCode(draft, 3000);
       expect(replay.isError, draft + replay.text).toBe(false);
       expect(received()).toEqual([...expected, ...expected]);

@@ -743,14 +743,9 @@ describe('app command failures', () => {
     expect(fleet.controls.filter(({ worker, message }) => fleet.spawned[worker]?.targetName === 'healthy' && message.type === 'interrupt')).toEqual([]);
     expect(fleet.controlMessages).toContain('ping');
     expect(fleet.killed).toEqual([0]);
-    if (serial) {
-      expect(collected.serialGroups.map((group) => group.status)).toEqual(['interrupted']);
-      expect(collected.serialGroups[0]?.attempts[0]?.error).toBeUndefined();
-    } else {
-      const active = collected.results.find((result) => result.test.title === 'spins');
-      expect(active?.status).toBe('interrupted');
-      expect(active?.attempts[0]?.error).toBeUndefined();
-    }
+    const interrupted = serial ? collected.serialGroups : collected.results.filter((result) => result.test.title === 'spins');
+    expect(interrupted.map(({ status }) => status)).toEqual(['interrupted']);
+    expect(interrupted[0]?.attempts[0]?.error).toBeUndefined();
   });
 });
 

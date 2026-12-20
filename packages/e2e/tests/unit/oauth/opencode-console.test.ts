@@ -91,7 +91,6 @@ describe('OpenCode Console login', () => {
       const form = new URLSearchParams(request.body);
       expect(form.get('client_id')).toBe('e2e');
       if (request.url === '/console/auth/device/code') {
-        expect(form.get('supports_org_scope')).toBe('true');
         return json(response, 200, { device_code: 'dc', user_code: 'ABCD-EFGH', verification_uri: '/console/device', verification_uri_complete: '/console/device?user_code=ABCD-EFGH&client_id=e2e', expires_in: 600, interval: 0.001 });
       }
       expect(request.url).toBe('/console/auth/device/token');
@@ -110,6 +109,8 @@ describe('OpenCode Console login', () => {
     expect(shown?.instructions).toContain(`Open ${consoleServer.url}/console/device?user_code=ABCD-EFGH&client_id=e2e`);
     expect(credentials).toMatchObject({ access: 'st_1', refresh: 'rt_1', orgId: 'org_1' });
     expect(credentials.expires).toBeGreaterThanOrEqual(before + 2_592_000_000);
+    const deviceCode = consoleServer.requests.find(({ url }) => url === '/console/auth/device/code');
+    expect(new URLSearchParams(deviceCode?.body).get('supports_org_scope')).toBe('true');
     expect(new Set(consoleServer.requests.map((request) => request.headers['user-agent']))).toEqual(new Set([USER_AGENT]));
   });
 

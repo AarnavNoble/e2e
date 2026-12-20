@@ -1061,14 +1061,13 @@ describe('web({ touchscreen })', () => {
         `({ maxTouchPoints: navigator.maxTouchPoints > 0, onTouchStart: 'ontouchstart' in window, coarse: matchMedia('(pointer: coarse)').matches, noHover: matchMedia('(hover: none)').matches })`,
       );
       expect(await read()).toEqual({ maxTouchPoints: expected, onTouchStart: expected, coarse: expected, noHover: expected });
-      if (expected) {
-        // Taller than the 720 px viewport, so the screenshot captures beyond it.
-        await session.screen.evaluate(`document.body.style.height = '2000px'`);
-        await session.screen.screenshot({ fullPage: true });
-        expect(await read()).toEqual({ maxTouchPoints: true, onTouchStart: true, coarse: true, noHover: true });
-        await session.screen.getByRole('button', 'Go').tap();
-        expect(await session.screen.evaluate<string[]>('window.events')).toEqual(['touchstart', 'touchend', 'click']);
-      }
+      // Taller than the 720 px viewport, so the screenshot captures beyond it.
+      await session.screen.evaluate(`document.body.style.height = '2000px'`);
+      await session.screen.screenshot({ fullPage: true });
+      expect(await read()).toEqual({ maxTouchPoints: expected, onTouchStart: expected, coarse: expected, noHover: expected });
+      await session.screen.getByRole('button', 'Go').tap();
+      const events = await session.screen.evaluate<string[]>('window.events');
+      expect(events).toEqual(expected ? ['touchstart', 'touchend', 'click'] : ['click']);
     }
   });
 });

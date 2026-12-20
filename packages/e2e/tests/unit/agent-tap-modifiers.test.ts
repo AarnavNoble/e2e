@@ -82,10 +82,7 @@ describe('tap modifiers in the grammar tools', () => {
       const schema = schemaOf(plain, name);
       expect(schema.safeParse({ target: 'n1' }).success, `${name} still takes a bare tap`).toBe(true);
       const decorated = schema.safeParse({ target: 'n1', modifiers: ['Shift'] });
-      expect(decorated.success, `${name} refuses the undeclared field`).toBe(false);
-      if (!decorated.success) {
-        expect(decorated.error.issues.map((issue) => issue.code)).toEqual(['unrecognized_keys']);
-      }
+      expect(decorated, `${name} refuses the undeclared field`).toMatchObject({ success: false, error: { issues: [{ code: 'unrecognized_keys' }] } });
     }
   });
 

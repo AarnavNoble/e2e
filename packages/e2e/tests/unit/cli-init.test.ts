@@ -309,10 +309,11 @@ export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
     const example = read('tests/example.e2e.ts');
     expect(example.includes('uncomment this example to use OpenRouter')).toBe(ai);
     expect(example.includes('agent.act(')).toBe(ai);
-    if (ai && engine === 'electron') {
-      expect(example).toContain("// test('the agent opens settings', async ({ agent, app, screen }) => {");
-      expect(example).toContain("//   await expect(screen.getByRole('heading', 'Settings')).toBeVisible();");
-    }
+    const electronExample = [
+      "// test('the agent opens settings', async ({ agent, app, screen }) => {",
+      "//   await expect(screen.getByRole('heading', 'Settings')).toBeVisible();",
+    ];
+    expect(electronExample.every((line) => example.includes(line))).toBe(ai && engine === 'electron');
     expect(read('e2e.config.ts').includes("{ name: 'macos', engine: desktop(), app: { bundleId: 'com.apple.calculator' } }")).toBe(engine === 'desktop');
     expect(read('tests/e2e-fixtures.ts')).toContain('export const test = createTest(config);');
     expect(read('tests/example.e2e.ts')).toContain("import { expect } from 'e2e';");
@@ -1371,7 +1372,7 @@ export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
     expect(read(config)).toBe('// custom config\n');
     expect(Object.keys(JSON.parse(read('package.json')).devDependencies)).toEqual(['e2e']);
     expect(JSON.parse(read('package.json')).scripts).toEqual({ 'test:e2e': 'e2e run' });
-    if (config !== 'e2e.config.ts') expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(false);
+    expect(existsSync(path.join(dir, 'e2e.config.ts'))).toBe(config === 'e2e.config.ts');
     expect(existsSync(path.join(dir, 'tests'))).toBe(false);
     expect(output().includes('No tsconfig.json')).toBe(!config.endsWith('js'));
   });

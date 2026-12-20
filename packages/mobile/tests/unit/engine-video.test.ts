@@ -238,9 +238,9 @@ describe('video', () => {
     const about = await observed(h, 'About');
     await h.handle.artifacts!.startVideo!(operation());
     expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([]);
-    const tap = h.handle.perform!(about.ref, { kind: 'tap' }, operation());
-    if (code === undefined) await expect(tap).resolves.toBeUndefined();
-    else await expect(tap).rejects.toMatchObject({ code });
+    const [result] = await Promise.allSettled([h.handle.perform!(about.ref, { kind: 'tap' }, operation())]);
+    const failure = expect.objectContaining({ code });
+    expect(result).toMatchObject(code === undefined ? { status: 'fulfilled', value: undefined } : { status: 'rejected', reason: failure });
   });
 
   it('records again on the same handle into a file of its own', async () => {

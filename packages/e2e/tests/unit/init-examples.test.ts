@@ -138,7 +138,7 @@ describe('extractFolder', () => {
     const top: string[] = [];
     expect(await extractFolder(chunks(archive), 'examples/with-x/', dir, (entry) => top.push(entry))).toBe(3);
     expect(readFileSync(path.join(dir, 'gradlew'), 'utf8')).toBe('#!/bin/sh\n');
-    if (process.platform !== 'win32') expect(statSync(path.join(dir, 'gradlew')).mode & 0o111).not.toBe(0);
+    expect(statSync(path.join(dir, 'gradlew')).mode & 0o100).toBe(process.platform === 'win32' ? 0 : 0o100);
     expect(readFileSync(path.join(dir, ...'deep/'.repeat(30).split('/').filter(Boolean), 'file.txt'), 'utf8')).toBe('from pax');
     expect(readFileSync(path.join(dir, 'gnu-long.txt'), 'utf8')).toBe('from gnu');
     expect(existsSync(path.join(dir, 'link'))).toBe(false);

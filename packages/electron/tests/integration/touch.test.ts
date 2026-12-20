@@ -622,9 +622,9 @@ describe('electron({ touchscreen: true })', () => {
       await mainProcessOf(handle).evaluate(({ BrowserWindow }, page) => void new BrowserWindow({ show: false, width: 500, height: 400, useContentSize: true }).loadURL('data:text/html,' + encodeURIComponent(page)), CHECKING_PAGE);
       const checking = await windowId(2, 1);
       const [node] = await handle.locate(role('checkbox', name), callOf(checking));
-      const checked = handle.perform(defined(node).ref, { kind: 'check' }, callOf(checking));
-      if (closes) await checked;
-      else await expect(checked, name).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+      const [checked] = await Promise.allSettled([handle.perform(defined(node).ref, { kind: 'check' }, callOf(checking))]);
+      const notActionable = expect.objectContaining({ code: 'NOT_ACTIONABLE' });
+      expect(checked, name).toMatchObject(closes ? { status: 'fulfilled' } : { status: 'rejected', reason: notActionable });
       await screens(1);
     }
   });

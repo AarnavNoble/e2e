@@ -179,11 +179,10 @@ it('redacts and bounds static and runtime skip reasons before reporters see them
   expect(report.run.results[3]?.skip?.reason).toBeDefined();
   expect(report.run.results[3]?.attempts[0]?.skip?.reason).toBeDefined();
   for (const result of report.run.results) {
-    for (const reason of [result.skip?.reason, ...result.attempts.map(attempt => attempt.skip?.reason)]) {
-      if (reason !== undefined) {
-        expect(Buffer.byteLength(reason)).toBeLessThanOrEqual(8192);
-        expect(reason).not.toContain(token);
-      }
+    const reasons = [result.skip?.reason, ...result.attempts.map(attempt => attempt.skip?.reason)];
+    for (const reason of reasons.filter((value) => value !== undefined)) {
+      expect(Buffer.byteLength(reason)).toBeLessThanOrEqual(8192);
+      expect(reason).not.toContain(token);
     }
   }
   expect(report.run.results[0]?.skip?.reason).toBe('blocked <secret:key>');

@@ -66,8 +66,8 @@ it.each([
   await expect(fixtures.agent.assert('the screen says Ready', { explore: true, vision: 'only' })).rejects.toMatchObject({ code });
   expect(loopCalls).toHaveLength(modelCalls);
   // A later look goes back to the model as the tool's error, without the tree.
-  if (look === 'later') {
-    expect(loopCalls[1]!.lastToolResult).toContain("vision: 'only' requires available pixel evidence");
-    expect(loopCalls[1]!.lastToolResult).not.toContain('Ready');
-  }
+  const laterResult = loopCalls[1]?.lastToolResult;
+  const missingPixels = expect.stringContaining("vision: 'only' requires available pixel evidence");
+  expect(laterResult).toEqual(look === 'later' ? missingPixels : undefined);
+  expect(laterResult ?? '').not.toContain('Ready');
 });

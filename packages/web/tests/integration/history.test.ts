@@ -297,8 +297,9 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
           // The page only asks for the navigation: a move sent before the browser starts it is the one superseded.
           await requested;
           // Playwright reports the superseded navigation as an error even when the history move succeeds.
-          if (name === 'chromium') await browser.shown.forward();
-          else await expect(browser.shown.forward()).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
+          const [result] = await Promise.allSettled([browser.shown.forward()]);
+          const superseded = expect.objectContaining({ code: 'ENGINE_FAILURE' });
+          expect(result).toMatchObject(name === 'chromium' ? { status: 'fulfilled' } : { status: 'rejected', reason: superseded });
           await expect.poll(() => browser.shown.url()).toBe(`${app.url}/form`);
         } finally {
           release();

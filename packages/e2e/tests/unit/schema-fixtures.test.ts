@@ -36,33 +36,30 @@ describe.each(schemas)('%s schema', (name) => {
 
   it('rejects the invalid fixture', () => {
     expect(validate(readJson('fixtures', `${name}.invalid.json`))).toBe(false);
-    if (name === 'report-v1') {
-      expect(validate.errors).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ instancePath: '/run/durationMs', keyword: 'minimum' }),
-          expect.objectContaining({ instancePath: '/run/shard/index', keyword: 'minimum' }),
-          expect.objectContaining({ instancePath: '/run/ci/provider', keyword: 'minLength' }),
-          expect.objectContaining({ instancePath: '/run/ci', keyword: 'dependentRequired' }),
-          expect.objectContaining({ instancePath: '/run/ci/attempt', keyword: 'minimum' }),
-          expect.objectContaining({ instancePath: '/run/merge/shardDurationMs', keyword: 'minimum' }),
-          expect.objectContaining({ instancePath: '/run/merge/shards/0/index', keyword: 'minimum' }),
-          expect.objectContaining({ instancePath: '/run/systemLoad/workers', keyword: 'minimum' }),
-          expect.objectContaining({ instancePath: '/run/systemLoad/saturatedPercent', keyword: 'maximum' }),
-          expect.objectContaining({ instancePath: '/run/systemLoad/warning', keyword: 'minLength' }),
-          expect.objectContaining({ instancePath: '/run/results/0/skip/otherShard', keyword: 'const' }),
-          expect.objectContaining({ keyword: 'minimum', instancePath: expect.stringMatching(/\/steps\/\d+\/parent$/) }),
-          // A tool's output no longer makes a typed value this run's data: a changed output ends the replay instead.
-          expect.objectContaining({ instancePath: '/run/results/0/attempts/0/steps/1/cache/derived', keyword: 'enum', params: { allowedValues: ['pixels', 'whole-node', 'minted-token', 'date'] } }),
-        ]),
-      );
-    } else if (name === 'doctor-v1') {
-      expect(validate.errors).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ instancePath: '/checks/0/status', keyword: 'enum' }),
-          expect.objectContaining({ instancePath: '/checks/1/targets/0', keyword: 'required', params: { missingProperty: 'engine' } }),
-        ]),
-      );
-    }
+    const expectedIssues = {
+      'report-v1': [
+        expect.objectContaining({ instancePath: '/run/durationMs', keyword: 'minimum' }),
+        expect.objectContaining({ instancePath: '/run/shard/index', keyword: 'minimum' }),
+        expect.objectContaining({ instancePath: '/run/ci/provider', keyword: 'minLength' }),
+        expect.objectContaining({ instancePath: '/run/ci', keyword: 'dependentRequired' }),
+        expect.objectContaining({ instancePath: '/run/ci/attempt', keyword: 'minimum' }),
+        expect.objectContaining({ instancePath: '/run/merge/shardDurationMs', keyword: 'minimum' }),
+        expect.objectContaining({ instancePath: '/run/merge/shards/0/index', keyword: 'minimum' }),
+        expect.objectContaining({ instancePath: '/run/systemLoad/workers', keyword: 'minimum' }),
+        expect.objectContaining({ instancePath: '/run/systemLoad/saturatedPercent', keyword: 'maximum' }),
+        expect.objectContaining({ instancePath: '/run/systemLoad/warning', keyword: 'minLength' }),
+        expect.objectContaining({ instancePath: '/run/results/0/skip/otherShard', keyword: 'const' }),
+        expect.objectContaining({ keyword: 'minimum', instancePath: expect.stringMatching(/\/steps\/\d+\/parent$/) }),
+        // A tool's output no longer makes a typed value this run's data: a changed output ends the replay instead.
+        expect.objectContaining({ instancePath: '/run/results/0/attempts/0/steps/1/cache/derived', keyword: 'enum', params: { allowedValues: ['pixels', 'whole-node', 'minted-token', 'date'] } }),
+      ],
+      'doctor-v1': [
+        expect.objectContaining({ instancePath: '/checks/0/status', keyword: 'enum' }),
+        expect.objectContaining({ instancePath: '/checks/1/targets/0', keyword: 'required', params: { missingProperty: 'engine' } }),
+      ],
+    };
+    const issues = Object.entries(expectedIssues).find(([schema]) => schema === name)?.[1] ?? [];
+    expect(validate.errors).toEqual(expect.arrayContaining(issues));
   });
 
   if (name === 'report-v1') {

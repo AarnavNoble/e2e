@@ -604,7 +604,8 @@ describe('prepare', () => {
     expect(lines).not.toContain('a warmed session did not close: early close refused');
     const rollback = lines.filter((line) => line.startsWith('cleanup after failed prepare:'));
     const session = start === 'warm' ? `e2e-${OWNER}-run_1-${IOS_TARGET}-0` : `e2e-${OWNER}-boot-[0-9a-f]{8}`;
-    expect(rollback).toEqual(postBoot === 'refused' ? [expect.stringMatching(new RegExp(`"${session}" \\(late close refused\\)`))] : []);
+    const refusal = expect.stringMatching(new RegExp(`"${session}" \\(late close refused\\)`));
+    expect(rollback).toEqual(postBoot === 'refused' ? [refusal] : []);
   });
 
   it('closes the session of a boot that resolves or rejects after its start was cancelled', async () => {

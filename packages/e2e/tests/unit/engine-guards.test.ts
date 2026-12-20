@@ -58,7 +58,7 @@ describe('raceAbort', () => {
     controller.abort(timeout);
     const failure = await raced.catch((error: unknown) => error);
     expect(failure).toMatchObject({ name: 'EngineError', code: 'OPERATION_TIMEOUT', retryable: false });
-    if (timeout instanceof EngineError) expect(failure).toBe(timeout);
+    expect(failure === timeout).toBe(timeout instanceof EngineError);
   });
 
   it('reads AbortSignal.timeout as a timeout, before and after dispatch', async () => {

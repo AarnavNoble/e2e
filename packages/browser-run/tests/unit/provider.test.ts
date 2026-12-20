@@ -185,12 +185,13 @@ it.each([204, 503])('releases a browser after journal failure and preserves both
   const failure = await browserRun().acquire(context()).catch((cause: unknown) => cause);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls[1]).toEqual([expect.stringContaining(`/${id}`), expect.objectContaining({ method: 'DELETE' })]);
-  if (status === 204) {
-    expect(failure).toMatchObject({ message: expect.stringContaining('session released'), cause: journalError });
-  } else {
-    expect(failure).toBeInstanceOf(AggregateError);
-    expect(failure).toMatchObject({ message: expect.stringContaining(id), errors: [journalError, expect.objectContaining({ message: expect.stringContaining('HTTP 503') })] });
-  }
+  const released = { message: expect.stringContaining('session released'), cause: journalError };
+  const releaseFailed = {
+    message: expect.stringContaining(id),
+    errors: [journalError, expect.objectContaining({ message: expect.stringContaining('HTTP 503') })],
+  };
+  expect(failure).toMatchObject(status === 204 ? released : releaseFailed);
+  expect(failure instanceof AggregateError).toBe(status === 503);
 });
 
 it('sweeps every session concurrently and identifies failures while retaining their receipts', async () => {

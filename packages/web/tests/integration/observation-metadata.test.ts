@@ -85,8 +85,7 @@ it.each([
 
     expect(answers).toHaveLength(1);
     const answer = answers[0];
-    if (sent === 'structured') expect(typeof answer).toBe('object');
-    else expect(typeof answer === 'string' && answer.slice(0, 2)).toBe(sent === 'base64' ? 'b:' : '{"');
+    expect(typeof answer === 'string' ? answer.slice(0, 2) : typeof answer).toBe({ structured: 'object', base64: 'b:', json: '{"' }[sent]);
     expect(captured.nodeCount).toBe(3);
     expect(captured.truncated).toBe(false);
     const button = captured.tree.children?.[0];

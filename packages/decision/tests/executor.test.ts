@@ -433,7 +433,7 @@ describe('assert', () => {
       const fixture = context({ kind: 'assert', tree: BUTTONS });
       const verdict = await decisionExecutor({ model }).runStep(fixture.ctx);
       expect(verdict.status).toBe(status);
-      if (code !== undefined) expect(verdict).toMatchObject({ errorCode: code });
+      expect('errorCode' in verdict ? verdict.errorCode : undefined).toBe(code);
       expect(Object.keys(requests[0]?.questions ?? {})).toEqual(['verdict']);
     }
   });

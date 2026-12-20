@@ -128,10 +128,8 @@ describe('role mapping', () => {
     expect(nodes.get('card-footer')?.role).toBeUndefined();
     expect(nodes.get('page-header')?.role).toBe('banner');
     expect(nodes.get('page-footer')?.role).toBe('contentinfo');
-    if (mode === 'open') {
-      expect(await page.getByRole('banner').count()).toBe(1);
-      expect(await page.getByRole('contentinfo').count()).toBe(1);
-    }
+    expect(await page.getByRole('banner').count()).toBe(mode === 'open' ? 1 : 0);
+    expect(await page.getByRole('contentinfo').count()).toBe(mode === 'open' ? 1 : 0);
   });
 
   it('reports ARIA img as image, alongside the img element', async () => {

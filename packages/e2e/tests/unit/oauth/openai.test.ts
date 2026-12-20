@@ -189,13 +189,7 @@ describe('Codex login', () => {
         polls += 1;
         return polls < 3 ? json(response, 403, {}) : json(response, 200, { authorization_code: 'granted-code', code_verifier: 'verifier' });
       }
-      if (request.url === '/oauth/token') {
-        const form = new URLSearchParams(request.body);
-        expect(form.get('code')).toBe('granted-code');
-        expect(form.get('code_verifier')).toBe('verifier');
-        expect(form.get('redirect_uri')).toBe(`${issuer.url}/deviceauth/callback`);
-        return json(response, 200, tokenReply);
-      }
+      if (request.url === '/oauth/token') return json(response, 200, tokenReply);
       json(response, 404, {});
     });
     const provider = createCodexProvider({ issuer: issuer.url });
@@ -204,6 +198,11 @@ describe('Codex login', () => {
     expect(shown).toMatchObject({ url: `${issuer.url}/codex/device`, userCode: 'ABCD-EFGH' });
     expect(credentials.accountId).toBe('acct_123');
     expect(issuer.requests).toHaveLength(5);
+    const exchange = issuer.requests.find(({ url }) => url === '/oauth/token');
+    const form = new URLSearchParams(exchange?.body);
+    expect(form.get('code')).toBe('granted-code');
+    expect(form.get('code_verifier')).toBe('verifier');
+    expect(form.get('redirect_uri')).toBe(`${issuer.url}/deviceauth/callback`);
     expect(new Set(issuer.requests.map((request) => request.headers['user-agent']))).toEqual(new Set([USER_AGENT]));
   });
 

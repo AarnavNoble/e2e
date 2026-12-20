@@ -2346,8 +2346,8 @@ describe('recording model mismatch', () => {
       delete cached.model;
       reporter.handle(finished(result({ status: 'passed', agent, attempts: [attempt({ steps: [cached] })] })));
       const replays = lines.filter((line) => line.includes('recorded with'));
-      expect(replays).toHaveLength(expected ? 1 : 0);
-      if (expected) expect(replays[0]).toContain('replayed · recorded with example/A');
+      const replayLine = expect.stringContaining('replayed · recorded with example/A');
+      expect(replays).toEqual(expected ? [replayLine] : []);
       expect(lines.join('\n')).not.toContain('configured model');
     }
   });

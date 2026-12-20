@@ -78,11 +78,12 @@ it.each(['slow', 'stuck'])('gives each %s cross-target cleanup phase its own tim
     mode === 'stuck' ? "await expect(launch({ name: 'another', target: 'phone' })).rejects.toMatchObject({ code: 'ENGINE_FAILURE', retryable: true });" : '');
   expect(first.error).toBeUndefined();
   expect(first.cleanup).toBe(mode === 'slow' ? 'complete' : 'failed');
-  expect(first.secondaryErrors).toMatchObject(mode === 'slow' ? [] : [
+  const timeouts = [
     { code: 'CLEANUP_TIMEOUT', message: expect.stringContaining('context "buyer": disposing the handle') },
     { code: 'CLEANUP_TIMEOUT', message: expect.stringContaining('context "buyer": disposing the engine runtime') },
     { code: 'CLEANUP_TIMEOUT', message: expect.stringContaining('context "buyer": releasing what engine fake prepared') },
-  ]);
+  ];
+  expect(first.secondaryErrors).toMatchObject(mode === 'slow' ? [] : timeouts);
 });
 
 it('keeps the primary runtime when provisioning a guest ignores cancellation', async () => {

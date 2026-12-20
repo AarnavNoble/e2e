@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, it } from 'vitest';
+import { assert, expect, it } from 'vitest';
 import { connectCdp } from '../../src/browser-connection.ts';
 import { closeRemoteChrome, launchRemoteChrome } from '../helpers/cdp-host.ts';
 
@@ -75,15 +75,11 @@ it.each([
   try {
     const endpoint = (await listen(server)).replace('http:', 'ws:');
 
-    try {
-      await connectCdp({ endpoint, headers: { Authorization: 'Bearer synthetic-token' } }, 5_000);
-      expect.unreachable('the server rejected the WebSocket upgrade');
-    } catch (cause) {
-      if (!(cause instanceof Error)) throw cause;
-      expect(cause.message).toBe('CDP connection failed; check the endpoint, handshake headers, and connection timeout');
-      expect(cause.stack).not.toContain('synthetic-token');
-      expect(cause.cause).toBeUndefined();
-    }
+    const cause = await connectCdp({ endpoint, headers: { Authorization: 'Bearer synthetic-token' } }, 5_000).catch((error: unknown) => error);
+    assert(cause instanceof Error, 'the server rejected the WebSocket upgrade');
+    expect(cause.message).toBe('CDP connection failed; check the endpoint, handshake headers, and connection timeout');
+    expect(cause.stack).not.toContain('synthetic-token');
+    expect(cause.cause).toBeUndefined();
   } finally {
     await close(server);
   }

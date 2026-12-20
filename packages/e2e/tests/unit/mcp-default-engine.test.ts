@@ -226,13 +226,10 @@ describe('loadEngine nested export conditions', () => {
     const child = spawnSync(process.execPath, ['--input-type=module', '-e', PROGRAM, '--', loader, spec], { cwd: lookup.cwd, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } });
     expect(child.status, child.stderr).toBe(0);
     const { native, loaded } = JSON.parse(child.stdout.trim()) as { native: unknown; loaded: unknown };
-    if (expected !== null) {
-      expect(native).toBe(expected);
-      expect(loaded).toBe(expected);
-      return;
-    }
-    expect(native).toMatchObject({ code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
-    expect(loaded).toMatchObject({ code: 'INVALID_CONFIG', message: expect.stringContaining('package ' + spec + ' is installed at ' + dir + ' but its entry cannot be resolved') });
+    const nativeError = expect.objectContaining({ code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+    const loadError = expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining('package ' + spec + ' is installed at ' + dir + ' but its entry cannot be resolved') });
+    expect(native).toEqual(expected ?? nativeError);
+    expect(loaded).toEqual(expected ?? loadError);
   });
 
   it('reports the first installed copy whose conditions block the entry, and looks no further for it', async () => {

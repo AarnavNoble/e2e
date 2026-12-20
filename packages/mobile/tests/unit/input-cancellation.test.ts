@@ -69,8 +69,8 @@ it.each(['caller abort', 'input deadline', 'keyboard dismiss abort'] as const)('
       pressing = handle.keyboard!.dismiss!(operation);
     } else {
       const [target] = await handle.locate!({ kind: 'query', query: { kind: 'testId', value: { kind: 'string', value: 'ABOUT', exact: true } } }, operation);
-      expect(target).toBeDefined();
-      pressing = handle.perform!(target!.ref, { kind: 'tap' }, operation);
+      if (target === undefined) throw new Error('ABOUT was not found');
+      pressing = handle.perform!(target.ref, { kind: 'tap' }, operation);
     }
     const rejected = expect(pressing).rejects.toMatchObject({ code: reason === 'input deadline' ? 'ACTION_MAY_HAVE_COMMITTED' : 'CANCELLED' });
     await started;

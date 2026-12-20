@@ -134,7 +134,8 @@ describe('AI trace inline media', () => {
     ]);
     expect(JSON.stringify(messages)).toBe(before);
     expect(Buffer.byteLength(JSON.stringify(recorded.chat))).toBeLessThan(4_000);
-    if (size > 3) expect(JSON.stringify(recorded.chat)).not.toContain(encoded);
+    const leaked = size > 3 && JSON.stringify(recorded.chat).includes(encoded);
+    expect(leaked).toBe(false);
   });
 
   it('keeps citations separate from the model text and omits inline source bytes', async () => {

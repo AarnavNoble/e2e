@@ -181,11 +181,11 @@ describe('support helpers', () => {
     });
     const budget = new InputBudget(command, 100, (pending) => pending, new AbortController().signal);
     try {
-      if (command === 'press') {
-        await expect(budget.press(client, { x: 20, y: 20 })).resolves.toBeDefined();
-      } else {
-        await expect(budget.send((signal) => client.interactions.type({ text: 'hello', signal }))).rejects.toMatchObject({ code: 'UNSUPPORTED_OPERATION', message: 'Typing is unavailable' });
-      }
+      const pending = command === 'press' ? budget.press(client, { x: 20, y: 20 })
+        : budget.send((signal) => client.interactions.type({ text: 'hello', signal }));
+      const [result] = await Promise.allSettled([pending]);
+      const unsupported = expect.objectContaining({ code: 'UNSUPPORTED_OPERATION', message: 'Typing is unavailable' });
+      expect(result).toMatchObject(command === 'press' ? { status: 'fulfilled', value: {} } : { status: 'rejected', reason: unsupported });
       expect(delivered).toBe(1);
     } finally {
       rmSync(stateDir, { recursive: true, force: true });

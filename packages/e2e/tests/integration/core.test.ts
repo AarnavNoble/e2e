@@ -796,7 +796,7 @@ test('needs db', async () => {});
         expect(results.map((result) => result.cache)).toMatchObject(caches);
         expect(ran).toEqual(calls);
         expect(stored[1] === stored[0]).toBe(keeps);
-        if (results[2]?.cache?.mode === 'self-finalized') expect(results[2].modelCalls).toBe(0);
+        expect(results[2]?.modelCalls === 0).toBe(caches[2]?.mode === 'self-finalized');
       });
 
       it('hands a mutating tool to the model, which the replay never runs', async () => {
@@ -988,7 +988,7 @@ test('needs db', async () => {});
         expect(results[1]?.cache).toMatchObject(cache);
         expect(brain.calls).toBe(executorCalls);
         // A replay that ran the call's tool ran it on the recorded input.
-        if (executorCalls === 1) expect(seen).toEqual(['book', 'book']);
+        expect(seen).toEqual(executorCalls === 1 ? ['book', 'book'] : []);
       });
 
       it('hands the next run to a custom executor that passed before a read-only check it started had ended', async () => {

@@ -60,14 +60,12 @@ describe('secret fill stale retry', () => {
         },
       };
       try {
-        if (replay) {
-          const recorded = await runExisting(project, options);
-          const recording = resultByTitle(recorded, 'fills the account password');
-          expect(recording.status).toBe('passed');
-          expect(recording.attempts[0]?.steps.find((entry) => entry.api === 'agent.act')?.cache).toMatchObject({ write: 'saved' });
-          dispatched = 0;
-          origins.length = 0;
-        }
+        const recorded = replay ? await runExisting(project, options) : undefined;
+        const recording = recorded && resultByTitle(recorded, 'fills the account password');
+        expect(recording?.status).toBe(replay ? 'passed' : undefined);
+        expect(recording?.attempts[0]?.steps.find((entry) => entry.api === 'agent.act')?.cache?.write).toBe(replay ? 'saved' : undefined);
+        dispatched = 0;
+        origins.length = 0;
         stale = true;
         const outcome = await runExisting(project, options);
         const result = resultByTitle(outcome, 'fills the account password');
@@ -79,8 +77,9 @@ describe('secret fill stale retry', () => {
         expect(step.metrics?.actionSteps).toBe(replay && disabled ? 2 : 1);
         expect(step.events.filter((event) => event.kind === 'observation' && event.name === 'relocate')).toHaveLength(1);
         expect(step.events.filter((event) => event.kind === 'policy' && event.name === 'secret.fill' && event.status === 'passed')).toHaveLength(disabled ? 1 : 2);
-        if (disabled) expect(JSON.stringify(step)).toContain('POLICY_DENIED');
-        if (replay && !disabled) expect(step.cache).toMatchObject({ mode: 'self-finalized', replayedActions: 1 });
+        expect(JSON.stringify(step).includes('POLICY_DENIED')).toBe(disabled);
+        expect(step.cache?.mode === 'self-finalized').toBe(replay && !disabled);
+        expect(step.cache?.replayedActions ?? 0).toBe(replay && !disabled ? 1 : 0);
         expect(JSON.stringify(outcome)).not.toContain('private-fixture-value');
       } finally {
         project.cleanup();

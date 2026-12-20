@@ -526,11 +526,8 @@ describe('e2e explore', () => {
     expect(outcome.explore.findings).toEqual([]);
     const attempt = outcome.report.run.results[0]!.attempts[0]!;
     expect(attempt.steps.filter((step) => step.api === 'agent.act').map((step) => step.status)).toEqual([firstStatus, 'blocked']);
-    if (expectedStatus === 'blocked') {
-      expect(attempt.error).toMatchObject({ code: 'ENVIRONMENT_UNAVAILABLE', message: expect.stringContaining('Required service is unavailable') });
-    } else {
-      expect(attempt.error).toBeUndefined();
-    }
+    const unavailable = expect.objectContaining({ code: 'ENVIRONMENT_UNAVAILABLE', message: expect.stringContaining('Required service is unavailable') });
+    expect(attempt.error).toEqual(expectedStatus === 'blocked' ? unavailable : undefined);
     assertValidReport(outcome.report);
   }, 120_000);
 

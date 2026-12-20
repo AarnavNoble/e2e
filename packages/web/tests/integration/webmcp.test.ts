@@ -415,17 +415,17 @@ describe('screen.webMcp', () => {
       await screens.close({ id: tab.id }, operation());
       await expect(secondScreen.webMcp.listTools()).rejects.toMatchObject({ code: 'ACTION_FAILED' });
       expect((await firstScreen.webMcp.listTools()).length).toBeGreaterThan(0);
+    });
 
-      if (name === 'chromium') {
-        // Closing a tab while a WebMCP call is in flight reports ACTION_FAILED, not INVALID_STATE/APP_NOT_OPEN.
-        const third = await screens.open!(operation());
-        const thirdScreen = fixtureOf(engine, 30_000, third.id).shown;
-        await thirdScreen.navigate(`${origin}/acting`);
-        const pending = thirdScreen.webMcp.callTool('stall', {}).catch((cause: unknown) => cause);
-        await expect.poll(() => thirdScreen.title()).toBe('stalled');
-        await screens.close({ id: third.id }, operation());
-        expect(await pending).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('the tab closed') });
-      }
+    it.skipIf(!installed || name !== 'chromium')('rejects an in-flight tool call when its tab closes', async () => {
+      const { screens } = engine.opened.handle;
+      const tab = await screens.open!(operation());
+      const screen = fixtureOf(engine, 30_000, tab.id).shown;
+      await screen.navigate(`${origin}/acting`);
+      const pending = screen.webMcp.callTool('stall', {}).catch((cause: unknown) => cause);
+      await expect.poll(() => screen.title()).toBe('stalled');
+      await screens.close({ id: tab.id }, operation());
+      expect(await pending).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('the tab closed') });
     });
 
     it.skipIf(!installed)('says the page is not a secure context when it is served over plain http', async () => {

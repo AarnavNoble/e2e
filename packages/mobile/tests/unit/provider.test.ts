@@ -390,13 +390,11 @@ describe('device provider', () => {
     await h.handle.openApp!(undefined, operation);
     const before = h.fake.calls.length;
     const pressed = h.handle.keyboard!.press({ key: 'Backspace' }, operation);
+    const [result] = await Promise.allSettled([pressed]);
     // A WebDriver session types the \b as text, so Android refuses it there;
     // Limrun reaches its Android instances over adb, where \b deletes.
-    if (sent.length === 0) {
-      await expect(pressed).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining(`leased from ${leaseProvider}`) });
-    } else {
-      await pressed;
-    }
+    const unsupported = expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining(`leased from ${leaseProvider}`) });
+    expect(result).toMatchObject(sent.length === 0 ? { status: 'rejected', reason: unsupported } : { status: 'fulfilled' });
     expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual(sent);
   });
 

@@ -725,15 +725,11 @@ describe('SessionHost', { timeout: 60_000 }, () => {
       const first = hold();
       await started.promise;
       const waiting = hold();
-      if (end === 'close') {
-        const closed = live.close('done');
-        release.open();
-        expect((await first).result.isError).not.toBe(true);
-        await closed;
-      } else {
-        await expect.poll(() => live.isOpen, { timeout: 5_000 }).toBe(false);
-        expect((await first).result.isError).toBe(true);
-      }
+      const closed = end === 'close' ? live.close('done') : undefined;
+      if (end === 'close') release.open();
+      await expect.poll(() => live.isOpen, { timeout: 5_000 }).toBe(false);
+      expect((await first).result.isError === true).toBe(end !== 'close');
+      await closed;
       expect((await waiting).result.isError).toBe(true);
       expect(calls).toBe(1);
       await expect.poll(() => fakes.made[0]!.stats()).toMatchObject({ closes: 1, disposes: 1 });

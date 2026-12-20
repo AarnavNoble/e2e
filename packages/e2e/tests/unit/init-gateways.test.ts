@@ -42,7 +42,8 @@ describe('init gateway scaffolds', () => {
         { projectRoot: '/tmp/e2e-init-gateways', env: {} },
       );
       expect(config.agent.model).toMatchObject({ provider: expect.any(String), id: expect.any(String) });
-      if (!specifier!.startsWith('e2e/') && specifier !== 'ai') expect(Object.keys(gateway.dependencies)).toContain(specifier);
+      const bundled = specifier!.startsWith('e2e/') || specifier === 'ai';
+      expect(Object.keys(gateway.dependencies).includes(specifier!)).toBe(!bundled);
     },
   );
 

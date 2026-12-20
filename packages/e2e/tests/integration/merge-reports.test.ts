@@ -99,9 +99,8 @@ it('merges real shard runs and uses the merged report for a whole-run rerun', ()
   expect(merged.status, merged.stderr).toBe(1);
   expect(merged.stdout).toContain('finished report: 5');
   expect(existsSync(path.join(fixture.dir, 'merged/junit.xml'))).toBe(true);
-  if (process.platform !== 'win32') {
-    expect(statSync(path.join(fixture.dir, 'merged')).mode).toBe(statSync(path.join(fixture.dir, 'shard-1')).mode);
-  }
+  const modeMask = process.platform === 'win32' ? 0o170000 : 0o177777;
+  expect(statSync(path.join(fixture.dir, 'merged')).mode & modeMask).toBe(statSync(path.join(fixture.dir, 'shard-1')).mode & modeMask);
   expect(existsSync(path.join(fixture.dir, 'merged/summary.md'))).toBe(false);
   const run = report(fixture, 'merged');
   expect(run.shard).toBeUndefined();

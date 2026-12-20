@@ -85,12 +85,14 @@ describe('session CLI argument parsing', () => {
       options: { platform: 'ios' },
     });
     expect(() => parseEngineOption('')).toThrow(ConfigurationError);
-    expect(() => parseEngineOption('{bad-secret-excerpt')).toThrow(/must be a valid JSON object/);
+    let invalid: unknown;
     try {
       parseEngineOption('{bad-secret-excerpt');
     } catch (cause) {
-      expect(String(cause)).not.toContain('bad-secret-excerpt');
+      invalid = cause;
     }
+    expect(String(invalid)).toContain('must be a valid JSON object');
+    expect(String(invalid)).not.toContain('bad-secret-excerpt');
   });
 
   it('merges --app and --url, resolves relative appPath, and refuses duplicates', () => {
@@ -135,7 +137,8 @@ describe('session CLI argument parsing', () => {
       { out: outPath, index: 0, total: 1, sessionId: 's1', fallbackDir: dir, cwd: dir },
     );
     expect(saved).toEqual({ path: outPath, mimeType: 'image/png', bytes: 8 });
-    if (process.platform !== 'win32') expect(fs.statSync(outPath).mode & 0o777).toBe(0o600);
+    const modeMask = process.platform === 'win32' ? 0o600 : 0o777;
+    expect(fs.statSync(outPath).mode & modeMask).toBe(0o600);
     expect(formatSavedImageLine(saved)).toContain(outPath);
 
     const now = Date.parse('2026-01-01T00:05:00.000Z');
@@ -201,8 +204,8 @@ describe('daemon IPC, security, and redaction', () => {
       }, telemetry);
       await telemetry.flush();
       vi.restoreAllMocks();
-      if (policy === 'enabled') expect(debug.join('')).toContain('e2e_session');
-      else expect(debug).toEqual([]);
+      const trace = expect.stringContaining('e2e_session');
+      expect(policy === 'enabled' ? debug.join('') : debug).toEqual(policy === 'enabled' ? trace : []);
     }
   });
 
@@ -240,13 +243,12 @@ describe('daemon IPC, security, and redaction', () => {
     pruneStaleMeta(address.meta, address.lock, second);
     expect(readDaemonMeta(address.meta)).toBeUndefined();
     expect(fs.existsSync(second.log)).toBe(false);
+  });
 
-    if (process.platform !== 'win32') {
-      const insecure = path.join(base, 'insecure');
-      fs.mkdirSync(insecure, { mode: 0o755 });
-      fs.chmodSync(insecure, 0o755);
-      expect(() => ensureSessionDir({ E2E_SESSION_DIR: insecure })).toThrow(/mode 0700/);
-    }
+  it.skipIf(process.platform === 'win32')('rejects a session directory with public permissions', () => {
+    const insecure = makeTemp('e2e-insecure-');
+    fs.chmodSync(insecure, 0o755);
+    expect(() => ensureSessionDir({ E2E_SESSION_DIR: insecure })).toThrow(/mode 0700/);
   });
 
   it('refuses a session directory path a file stands in, as a policy error', () => {

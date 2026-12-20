@@ -741,13 +741,12 @@ describe('StepTraceSession', () => {
         },
       };
       const session = makeSession(fakeContext(async () => ({ status: 'miss' })), host);
-      if (when === 'baseline') {
-        await expect(session.begin()).rejects.toMatchObject({ code: 'CANCELLED' });
-      } else {
+      if (when !== 'baseline') {
         await session.begin();
         session.record({ name: 'navigate', url: '/billing' });
-        await expect(session.conclude('passed', 'done')).rejects.toMatchObject({ code: 'CANCELLED' });
       }
+      const pending = when === 'baseline' ? session.begin() : session.conclude('passed', 'done');
+      await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
     }
   });
 

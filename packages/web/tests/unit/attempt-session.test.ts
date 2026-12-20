@@ -243,17 +243,14 @@ describe('AttemptSession', () => {
       await owner.ensurePage();
       expect(owner.target(FIRST_SCREEN).page, order).toBe(first.page);
       const popup = closable('popup', 'first');
-      if (order === 'joined, then closed') {
-        current.popup(popup.page);
-        await expect.poll(() => owner.openTabs().length).toBe(2);
-      }
+      const joinsFirst = order === 'joined, then closed';
+      if (joinsFirst) current.popup(popup.page);
+      await expect.poll(() => owner.openTabs().length).toBe(joinsFirst ? 2 : 1);
       first.close();
       await owner.tabsSettled();
-      if (order === 'closed, then joined') {
-        expect(owner.openTabs(), order).toEqual([]);
-        current.popup(popup.page);
-        await expect.poll(() => owner.openTabs().length).toBe(1);
-      }
+      expect(owner.openTabs().length, order).toBe(joinsFirst ? 1 : 0);
+      if (!joinsFirst) current.popup(popup.page);
+      await expect.poll(() => owner.openTabs().length).toBe(1);
       const [joined] = owner.openTabs();
       expect(joined!.page, order).toBe(popup.page);
       expect(owner.isFirst(joined!), order).toBe(false);

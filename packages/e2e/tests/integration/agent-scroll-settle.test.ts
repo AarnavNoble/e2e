@@ -21,7 +21,7 @@ describe('the look after scrolling to text', () => {
     let observations = 0;
     let afterScroll = 0;
     let executorCalls = 0;
-    let observationsAtLastSwipe = 0;
+    let observationsAtLastSwipe: number | undefined;
     const beforeTap: number[] = [];
     const fake = createFakeEngine({
       platform: 'ios',
@@ -29,7 +29,7 @@ describe('the look after scrolling to text', () => {
       observe: () => { observations += 1; },
       perform: (_ref, action) => {
         if (action.kind === 'swipe') observationsAtLastSwipe = observations;
-        if (action.kind === 'tap') beforeTap.push(observations - observationsAtLastSwipe);
+        if (action.kind === 'tap' && observationsAtLastSwipe !== undefined) beforeTap.push(observations - observationsAtLastSwipe);
       },
       scene: () => {
         const result: ScriptedNode = { id: 'result', role: 'status', name: 'Result', text: 'waiting' };
@@ -67,7 +67,7 @@ describe('the look after scrolling to text', () => {
       const replay = resultByTitle(replayed, 'reaches and taps the row').attempts[0]!.steps.find((step) => step.api === 'agent.act');
       expect(replay?.cache).toMatchObject({ mode: 'self-finalized', replayedActions: 2 });
       expect(afterScroll).toBe(2);
-      if (pages > 0) expect(beforeTap).toEqual([4, 4]);
+      expect(beforeTap).toEqual(pages > 0 ? [4, 4] : []);
     } finally {
       project.cleanup();
     }

@@ -90,7 +90,7 @@ test('without a session starts clean', async ({ screen }) => {
       expect(resultByTitle(outcome, 'without a session starts clean').status).toBe('passed');
       expect(outcome.exitCode).toBe(0);
       const sessionsRoot = path.join(project.dir, '.e2e', 'sessions');
-      if (existsSync(sessionsRoot)) expect(readdirSync(sessionsRoot)).toEqual([]);
+      expect(existsSync(sessionsRoot) ? readdirSync(sessionsRoot) : []).toEqual([]);
       project.cleanup();
     },
     120_000,

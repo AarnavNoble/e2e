@@ -91,17 +91,19 @@ describe('context apps and settings', () => {
     h.fake.respond('apps.open', () => launch.promise);
     h.fake.respond('apps.uninstall', () => ({ wasInstalled: true }));
     const controller = new AbortController();
-    const opening = h.handle.openApp!(undefined, operation(controller.signal));
+    const opening = Promise.allSettled([h.handle.openApp!(undefined, operation(controller.signal))]);
     await vi.waitFor(() => expect(h.fake.methods()).toContain('apps.open'));
     if (action === 'close') {
       controller.abort({ name: 'EngineError', code: 'OPERATION_TIMEOUT' });
-      await expect(opening).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+      await opening;
     }
     const ending = action === 'close' ? h.handle.closeApp!(operation()) : appFor(h).uninstall();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(h.fake.methods()).not.toContain(`apps.${action}`);
     launch.resolve({ appName: 'Settings', appBundleId: 'com.apple.Preferences' });
-    if (action === 'uninstall') await opening;
+    const mayHaveCommitted = expect.objectContaining({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    const [opened] = await opening;
+    expect(opened).toMatchObject(action === 'close' ? { status: 'rejected', reason: mayHaveCommitted } : { status: 'fulfilled' });
     await ending;
     expect(h.fake.lastArgs(`apps.${action}`)).toMatchObject({ app: 'Settings' });
     await expect(h.handle.observe!({}, operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });

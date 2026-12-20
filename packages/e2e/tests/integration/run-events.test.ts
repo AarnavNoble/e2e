@@ -295,11 +295,12 @@ test.describe('group', { serial: true, retries: 1 }, () => {
         expect(event.progress.identity).toEqual({
           attemptId: attempt.id, attemptIndex: attempt.index, stepId: step.id, stepIndex: step.index,
         });
-        if (event.progress.phase === 'end') {
-          expect(event.progress.status).toBe(step.status);
-          expect(event.progress.error?.message).toBe(step.error?.message);
-          expect(event.progress.explanation).toBe(step.explanation);
-        }
+      }
+      for (const event of stepEvents.map(({ progress }) => progress).filter((progress) => progress.phase === 'end')) {
+        const record = records.find(({ step }) => step.id === event.identity?.stepId)!;
+        expect(event.status).toBe(record.step.status);
+        expect(event.error?.message).toBe(record.step.error?.message);
+        expect(event.explanation).toBe(record.step.explanation);
       }
     } finally {
       project?.cleanup();

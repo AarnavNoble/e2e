@@ -45,7 +45,7 @@ describe('input freshness', () => {
     expect(h.fake.methods().filter((method) => method === 'capture.snapshot')).toHaveLength(captures + 1);
     expect(h.fake.lastArgs('capture.snapshot')).toEqual({ interactiveOnly: false });
     expect(h.fake.methods()).not.toContain('capture.screenshot');
-    if (origin === 'test') expect(Date.now() - startedAt).toBeGreaterThanOrEqual(500);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(origin === 'test' ? 500 : 0);
   });
 
   it('rejects an originally non-input target before waiting or capturing', async () => {

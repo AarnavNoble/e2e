@@ -117,8 +117,9 @@ describe('planMcpRegistration', () => {
     const after = getStaticTOMLValue(parseTOML(plan!.content));
     const servers = before.mcp_servers as Record<string, object> | undefined;
     expect(after).toEqual({ ...before, mcp_servers: { ...servers, e2e: { ...servers?.e2e, ...ENTRY } } });
-    for (const setting of ['APP_ENV = "staging"', 'command = "other"', 'enabled = false', '# My settings', '# server', '# launch']) {
-      if (original.includes(setting)) expect(plan!.content).toContain(setting);
+    const preserved = ['APP_ENV = "staging"', 'command = "other"', 'enabled = false', '# My settings', '# server', '# launch'].filter((setting) => original.includes(setting));
+    for (const setting of preserved) {
+      expect(plan!.content).toContain(setting);
     }
     expect(plan!.existing).toBe(true);
     writeFileSync(path.join(dir, '.codex/config.toml'), plan!.content);

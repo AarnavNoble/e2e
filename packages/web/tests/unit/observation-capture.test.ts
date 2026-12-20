@@ -200,11 +200,16 @@ describe('whole observation capture ownership', () => {
     fixture.gate.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(fixture.captured.dispose).toHaveBeenCalledOnce();
-    if (stage === 'evaluation') expect(fixture.captured.evaluate).not.toHaveBeenCalled();
-    if (stage === 'metadata') expect(fixture.captured.getProperty).not.toHaveBeenCalled();
-    if (stage === 'elements') expect(fixture.elements.evaluateHandle).not.toHaveBeenCalled();
-    if (stage === 'elements' || stage === 'element' || stage === 'frame') expect(fixture.elements.dispose).toHaveBeenCalledOnce();
-    if (stage === 'element' || stage === 'frame') expect(fixture.element.dispose).toHaveBeenCalledOnce();
+    const late = {
+      evaluation: [fixture.captured.evaluate],
+      metadata: [fixture.captured.getProperty],
+      elements: [fixture.elements.evaluateHandle],
+      element: [],
+      frame: [],
+    };
+    for (const read of late[stage]) expect(read).not.toHaveBeenCalled();
+    expect(fixture.elements.dispose).toHaveBeenCalledTimes(['elements', 'element', 'frame'].includes(stage) ? 1 : 0);
+    expect(fixture.element.dispose).toHaveBeenCalledTimes(['element', 'frame'].includes(stage) ? 1 : 0);
   });
 
   it('times out stalled metadata within the operation budget when fallback is disabled', async () => {
@@ -241,7 +246,7 @@ describe('whole observation capture ownership', () => {
     expect(fixture.elements.dispose).not.toHaveBeenCalled();
     gate.resolve();
     await vi.advanceTimersByTimeAsync(0);
-    if (stage === 'mask') expect(fixture.screenshot).not.toHaveBeenCalled();
+    expect(fixture.screenshot).toHaveBeenCalledTimes(stage === 'mask' ? 0 : 1);
   });
 
   it('does not start a screenshot when cancelled mask probes eventually finish', async () => {

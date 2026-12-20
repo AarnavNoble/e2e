@@ -651,15 +651,12 @@ describe('replayTrace: bare-point drags', () => {
       host.capture = async () => screen(host.looks.length > looks.length && laterLook !== undefined ? laterLook : looks[Math.min(host.looks.length, looks.length) - 1]!);
 
       const outcome = await replayTrace(host, trace([drag]));
-      if (stops === undefined) {
-        expect(outcome).toMatchObject({ completed: true, executed: 1 });
-        expect(drags).toEqual([{ from: dragsFrom, to: { x: 550, y: 50 } }]);
-      } else {
-        expect(outcome).toMatchObject({ completed: false, executed: 0, stopReason: stops });
-        expect(drags).toEqual([]);
-      }
-      if (waitsOut === true) expect(host.looks.length).toBeGreaterThan(looks.length + 1);
-      else expect(host.looks).toEqual(['held-still', ...looks.slice(1).map(() => 'raw')]);
+      expect(outcome).toMatchObject(stops === undefined
+        ? { completed: true, executed: 1 } : { completed: false, executed: 0, stopReason: stops });
+      expect(drags).toEqual(stops === undefined ? [{ from: dragsFrom, to: { x: 550, y: 50 } }] : []);
+      const reads = ['held-still', ...looks.slice(1).map(() => 'raw')];
+      expect(host.looks.length).toBeGreaterThanOrEqual(waitsOut === true ? looks.length + 2 : looks.length);
+      expect(host.looks.slice(0, waitsOut === true ? 0 : undefined)).toEqual(waitsOut === true ? [] : reads);
     });
   });
 });

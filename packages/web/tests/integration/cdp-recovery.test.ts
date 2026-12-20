@@ -584,9 +584,9 @@ describe('CDP session recovery', () => {
     await page.evaluate(() => { document.body.style.background = 'blue'; });
     await handle.artifacts.screenshot({}, operation());
     // The first segment may be lost during disconnect; the new segment must finalize.
-    await handle.artifacts.stopVideo!(operation()).catch((cause: unknown) => {
-      expect(cause).toMatchObject({ code: 'ENGINE_FAILURE' });
-    });
+    const stopped = await Promise.allSettled([handle.artifacts.stopVideo!(operation())]);
+    const failures = stopped.filter((result) => result.status === 'rejected');
+    for (const failure of failures) expect(failure.reason).toMatchObject({ code: 'ENGINE_FAILURE' });
     const video = path.join(handle.dir, 'video-part2.webm');
     expect(existsSync(video)).toBe(true);
     expect(statSync(video).size).toBeGreaterThan(0);
