@@ -101,7 +101,8 @@ export function exceptionEvent(details: Protocol.Runtime.ExceptionDetails): Extr
   // the preview, of which V8 keeps the last 49 characters when it shortens
   // it. Where the preview has no message, the first such line starts them.
   const message = exception?.preview?.properties.find((property) => property.name === 'message' && property.type === 'string')?.value;
-  const previewEnd = message?.length === 100 && message[50] === '…' ? message.slice(51) : (message ?? '');
+  const shortened = message?.length === 100 && message[50] === '…';
+  const previewEnd = shortened ? message.slice(51) : (message ?? '');
   const end = exception === undefined ? printed : previewEnd;
   const frames = error ? lines.findIndex((line, index) => line.startsWith('    at ') && lines.slice(0, index).join('\n').endsWith(end)) : -1;
   const head = frames === -1 ? described : lines.slice(0, frames).join('\n');
@@ -110,12 +111,20 @@ export function exceptionEvent(details: Protocol.Runtime.ExceptionDetails): Extr
   // A name of its own, such as `HTTP Error`, comes whole in the preview, where V8 has not shortened it, and the first line starts with it.
   const own = exception?.preview?.properties.find((property) => property.name === 'name')?.value;
   const ownName = own !== undefined && own !== '' && (head === own || head.startsWith(`${own}: `)) ? own : undefined;
+  // One its prototype gives, such as a subclass's `name` getter, is not in the preview: it is what the first line has before the message, of which a shortened preview keeps the first 50 characters.
+  const messageAt = message === undefined ? -1 : messageStart(head, message, shortened);
+  const inheritedName = messageAt > 0 ? head.slice(0, messageAt) : undefined;
   const bareName = bare ? head : undefined;
-  const name = error ? (ownName ?? ERROR_NAME.exec(head)?.[1] ?? bareName) : undefined;
+  const name = error ? (ownName ?? ERROR_NAME.exec(head)?.[1] ?? inheritedName ?? bareName) : undefined;
   return {
     type: 'pageError',
     error: { name: name ?? '', message: name === undefined ? head : head.slice(name.length + 2), stack: frames === -1 ? '' : described },
   };
+}
+
+function messageStart(head: string, message: string, shortened: boolean): number {
+  if (shortened) return head.endsWith(message.slice(51)) ? head.indexOf(`: ${message.slice(0, 50)}`) : -1;
+  return head.endsWith(`: ${message}`) ? head.length - message.length - 2 : -1;
 }
 
 /** One frame as a V8 stack prints it, counting from 1: `    at load (file:///app/index.js:12:5)`, without a position the protocol did not give. */

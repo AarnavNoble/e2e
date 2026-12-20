@@ -222,6 +222,22 @@ describe('console messages and uncaught errors', () => {
     await expect.poll(() => errorsOf(entries()).map((entry) => entry.error), { timeout: 500 }).toEqual([{ name: 'SyntaxError', message: 'no frames', stack: '' }]);
   });
 
+  it('reports the name an Error inherits from its class apart from its message', async () => {
+    await start();
+    await screen.navigate('/');
+    // A script of the page's own: what a function screen.evaluate ran throws arrives with no exception object.
+    await screen.evaluate((source) => {
+      document.body.append(Object.assign(document.createElement('script'), { textContent: source }));
+      return null;
+    }, "class DeviceError extends Error { get name() { return 'Media Error'; } }\nsetTimeout(() => { throw new DeviceError('Audio disconnected'); });\nsetTimeout(() => { throw new DeviceError('Audio disconnected: '.repeat(6)); });");
+
+    // V8 shortens a message of more than 100 characters in the preview.
+    await expect.poll(() => errorsOf(entries()).map((entry) => [entry.error?.name, entry.error?.message])).toEqual([
+      ['Media Error', 'Audio disconnected'],
+      ['Media Error', 'Audio disconnected: '.repeat(6)],
+    ]);
+  });
+
   it('reports the values a worker throws and rejects with in Chromium at once', async () => {
     await start();
     await screen.navigate('/worker-throws');
