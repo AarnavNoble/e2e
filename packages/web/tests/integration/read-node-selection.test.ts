@@ -79,4 +79,20 @@ describe('selection', () => {
     expect(nodes.get('secret')?.value).toBeUndefined();
     expect(nodes.get('secret')?.selection).toBeUndefined();
   });
+
+  it('reports the text selected in a focused editing host inside a shadow root, and nothing for its caret', async () => {
+    await page.setContent(`
+      <token-editor></token-editor>
+      <script>
+        document.querySelector('token-editor').attachShadow({ mode: 'open' }).innerHTML = '<div data-testid="editor" contenteditable>Ocean blue</div>';
+      </script>
+    `);
+
+    await page.getByTestId('editor').click();
+    await page.keyboard.press('End');
+    expect((await captureByTestId()).get('editor')?.selection).toBeUndefined();
+
+    await page.keyboard.press('ControlOrMeta+a');
+    expect((await captureByTestId()).get('editor')).toMatchObject({ value: 'Ocean blue', selection: 'Ocean blue', states: { focused: true } });
+  });
 });

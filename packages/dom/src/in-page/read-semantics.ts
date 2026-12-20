@@ -1677,8 +1677,23 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
     if (!isEditingHost(el)) return null;
     const selection = ownerDocOf(el).getSelection();
-    if (selection === null || selection.rangeCount === 0 || selection.isCollapsed) return null;
-    if (!el.contains(selection.getRangeAt(0).commonAncestorContainer)) return null;
+    if (selection === null || selection.rangeCount === 0) return null;
+    const roots: ShadowRoot[] = [];
+    for (let root = rootNodeOf(el); root instanceof ShadowRoot; root = rootNodeOf(root.host)) roots.push(root);
+    if (roots.length === 0) {
+      if (selection.isCollapsed || !el.contains(selection.getRangeAt(0).commonAncestorContainer)) return null;
+    } else {
+      // The document's range is retargeted to the outermost host, where it reads collapsed; a composed range given
+      // the shadow roots on the way keeps its ends inside the editor.
+      let range: StaticRange | undefined;
+      try {
+        range = selection.getComposedRanges({ shadowRoots: roots })[0];
+      } catch {
+        // A browser without `getComposedRanges`, or with its older form that takes the roots as arguments.
+        return null;
+      }
+      if (range === undefined || !el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+    }
     const text = selection.toString();
     return text === '' ? null : text;
   };
