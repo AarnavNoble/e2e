@@ -508,6 +508,7 @@ describe('a key only the agent is given', () => {
   });
 
   it('names a Codex executor codex, or as the config names it, and looks for its saved login with no env of its own', async () => {
+    vi.stubEnv('CODEX_PATH', undefined);
     const directory = project(['@agentclientprotocol/codex-acp']);
     expect(inProject(directory, () => codex({ name: 'reviewer' })).name).toBe('reviewer');
     const executor = inProject(directory, () => codex());
