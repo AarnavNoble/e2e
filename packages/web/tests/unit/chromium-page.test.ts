@@ -545,6 +545,39 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('waits for an editor the app disables and makes uneditable while it loads', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `document.body.innerHTML = '<div id="note" role="textbox" contenteditable="false" aria-disabled="true">Loading</div>'`,
+      );
+      const note = (await onlyNode(own, '#note')).ref;
+      const callRegistryOp = own.callRegistryOp.bind(own);
+      let checked: (state: unknown) => void = () => undefined;
+      const firstCheck = new Promise<unknown>((resolve) => {
+        checked = resolve;
+      });
+      own.callRegistryOp = (async (frameId, registryId, opName, args, dispatch) => {
+        const result = await callRegistryOp(frameId, registryId, opName, args, dispatch);
+        if (opName === 'checkEditable') checked(result);
+        return result;
+      }) as typeof own.callRegistryOp;
+      const filled = performOnNode(own, registry, note, { kind: 'fill', value: 'Draft', sensitive: false }, call());
+      // The editor unlocks only after fill() found it locked and kept polling, so the fill can pass only by waiting.
+      expect(await firstCheck).toEqual({ ok: false, reason: 'it is disabled' });
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        const note = document.querySelector('#note');
+        note.removeAttribute('aria-disabled');
+        note.contentEditable = 'true';
+      })()`);
+      await filled;
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#note').textContent`)).toBe('Draft');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('withholds a capture when a frame could not be masked, even once that frame went away', async () => {
     const own = await tab('/mask-fails');
     try {
