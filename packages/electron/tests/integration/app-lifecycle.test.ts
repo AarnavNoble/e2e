@@ -110,15 +110,18 @@ describe('opening the app', () => {
     await using context = await launchApp(`app.whenReady().then(() => {
       const server = ${UNFINISHED_SERVER};
       server.listen(0, '127.0.0.1', () => {
-        new BrowserWindow({ show: false }).loadURL('http://127.0.0.1:' + server.address().port + '/').catch(() => undefined);
-        setTimeout(() => { ${LOADED}; }, 500);
+        const splash = new BrowserWindow({ show: false });
+        // A window is listed only once its first page commits, which a slow machine can delay past any fixed wait.
+        splash.webContents.once('did-navigate', () => { ${LOADED}; });
+        splash.loadURL('http://127.0.0.1:' + server.address().port + '/').catch(() => undefined);
       });
     });`);
     await context.app.open();
 
-    expect(await context.screens()).toHaveLength(2);
     expect(await context.screen.title()).toBe('Loaded');
     expect(await context.screen.isActive()).toBe(true);
+    await context.waitForScreen({ title: 'Splash' });
+    expect(await context.screens()).toHaveLength(2);
   });
 
   it('fails and reports that the app quit before opening a window, with its exit code and stderr including a last line without a newline, and leaves no running process', async () => {

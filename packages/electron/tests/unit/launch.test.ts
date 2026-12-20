@@ -19,7 +19,7 @@ vi.mock('../../src/launcher.ts', async (original) => ({ ...(await original<typeo
  * Launches an app from its path on a stand-in for the Electron binary: it
  * runs the `--require` module it is given against a stand-in `app`, as
  * Electron's default app does before the app's own code, and answers the
- * browser's `Target.setAutoAttach` with `attach`. It never opens a window.
+ * browser's `Target.setAutoAttach` with `attach`.
  */
 function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
   const app = Object.assign(new EventEmitter(), { whenReady: () => started, isReady: () => ready });
@@ -29,6 +29,7 @@ function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
     start = resolve;
   });
   const uncaught: unknown[] = [];
+  let browser!: Connection;
   let ended: object | undefined;
   let exit!: (value: object) => void;
   const exited = new Promise<object>((resolve) => {
@@ -52,7 +53,7 @@ function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
       new Function('require', '__filename', 'process', readFileSync(file, 'utf8'))((name: string) => (name === 'electron' ? { app } : own(name)), file, fakeProcess);
     }
     let deliver: (message: string) => void = () => undefined;
-    const browser = new Connection({
+    browser = new Connection({
       send(raw) {
         const { id, method } = JSON.parse(raw) as { id: number; method: string };
         if (method !== 'Target.setAutoAttach') return;
@@ -70,7 +71,7 @@ function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
     return {
       browser,
       exited,
-      inspector: new Promise<never>(() => undefined),
+      inspector: Promise.reject(new Error('no inspector')),
       onWaitingForInspector: () => undefined,
       get ended() {
         return ended;
@@ -95,7 +96,7 @@ function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
     start();
     app.emit('ready');
   };
-  return { app, becomeReady, uncaught, launching, stop: () => controller.abort() };
+  return { app, browser, becomeReady, uncaught, launching, stop: () => controller.abort() };
 }
 
 describe('starting an app launched from its path', () => {
@@ -107,20 +108,49 @@ describe('starting an app launched from its path', () => {
     const seen: string[] = [];
     standIn.app.on('ready', () => {
       seen.push('ready');
+      void standIn.app.whenReady().then(() => seen.push('inside ready'));
       throw new Error('listener broke');
     });
     standIn.becomeReady();
     void standIn.app.whenReady().then(() => seen.push('whenReady'));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(seen).toEqual([]);
     expect(standIn.app.isReady()).toBe(false);
 
     attach();
-    await vi.waitFor(() => expect(seen).toEqual(['ready', 'whenReady']));
+    await vi.waitFor(() => expect(seen).toEqual(['ready', 'whenReady', 'inside ready']));
     expect(standIn.app.isReady()).toBe(true);
     expect(standIn.uncaught).toMatchObject([{ message: 'listener broke' }]);
     standIn.stop();
     await expect(standIn.launching).rejects.toThrow();
+  });
+
+  it('waits for the target to confirm about:blank and opens as soon as its URL changes', async () => {
+    const standIn = launchOnStandIn(async () => {}, 10_000);
+    standIn.becomeReady();
+    await standIn.app.whenReady();
+    const targetInfo = { type: 'page', targetId: 'T1', url: '' };
+    vi.spyOn(standIn.browser, 'send').mockImplementation(async (method) => {
+      if (method === 'Runtime.evaluate') return { result: { value: ['complete', 'about:blank'] } };
+      if (method === 'Target.getTargetInfo') return { targetInfo };
+      if (method === 'Browser.getVersion') return { product: 'Chrome/1', userAgent: 'Electron/1' };
+      return {};
+    });
+    const opened = vi.fn();
+    void standIn.launching.then(opened);
+    vi.useFakeTimers();
+    try {
+      standIn.browser.root.emit('Target.attachedToTarget', { sessionId: 'S1', targetInfo });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opened).not.toHaveBeenCalled();
+
+      targetInfo.url = 'about:blank';
+      standIn.browser.root.emit('Target.targetInfoChanged', { targetInfo });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opened).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('fails at once with the reason when it cannot attach to the windows', async () => {

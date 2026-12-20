@@ -122,11 +122,11 @@ export function holdFirstWindows(directory: string): FirstWindowsHold {
     let released = false;
     const opened = Promise.all([original.whenReady.call(app), attached]).then(([event]) => {
       released = true;
+      // As with Electron's own ready event, a listener that throws is uncaught and whenReady() still resolves.
+      try { notify?.(); } catch (error) { process.nextTick(() => { throw error; }); }
       for (const name of Object.keys(held)) {
         if (app[name] === held[name]) app[name] = original[name];
       }
-      // As with Electron's own ready event, a listener that throws is uncaught and whenReady() still resolves.
-      try { notify?.(); } catch (error) { process.nextTick(() => { throw error; }); }
       return event;
     });
     const held = {

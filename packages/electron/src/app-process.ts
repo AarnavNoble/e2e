@@ -453,7 +453,10 @@ export class AppProcess {
       }
     };
     root.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => void adopt(targetInfo, sessionId).catch(() => undefined));
-    root.on('Target.targetInfoChanged', ({ targetInfo }) => app.pages.get(targetInfo.targetId)?.navigated(targetInfo.url));
+    root.on('Target.targetInfoChanged', ({ targetInfo }) => {
+      app.pages.get(targetInfo.targetId)?.navigated(targetInfo.url);
+      if (targetInfo.url !== '') app.wakeLaunch?.();
+    });
     root.on('Target.targetDestroyed', ({ targetId }) => {
       app.pages.get(targetId)?.destroyed(() => staysOpen(app));
       app.pages.delete(targetId);
@@ -764,7 +767,7 @@ async function parsed(page: PageTarget, root: Session, deadline: Deadline): Prom
     const info = await answerWithin(root.send('Target.getTargetInfo', { targetId: page.targetId }), deadline.remaining());
     if (info === undefined) return false;
     const { url } = info.targetInfo;
-    if (url !== address && url !== '') return false;
+    if (url !== address) return false;
   }
   return state === 'interactive' || state === 'complete';
 }

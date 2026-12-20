@@ -638,7 +638,7 @@ The other errors surface on the next step, not on `onDialog`:
 | --- | --- |
 | `APP_NOT_OPEN` | No handler took the dialog, or a function handler answered neither way. |
 | `ASSERTION_FAILED` | The handler's `expect` failed. |
-| `ENGINE_FAILURE` | The handler threw an unclassified error. |
+| `ENGINE_FAILURE` | Electron refused the `'accept'` or `'dismiss'` response, or the handler threw an unclassified error. |
 
 </Fold>
 
