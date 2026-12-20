@@ -133,6 +133,26 @@ describe('DesktopSurface: reading', () => {
     expect(await surface.locate(testId('start'), operation())).toHaveLength(1);
   });
 
+  it('keeps the window on observe and reports non-retryable OPERATION_TIMEOUT on locate when statusItems times out', async () => {
+    const timedOut: RawSnapshot = {
+      snapshot_id: 'sto',
+      complete: false,
+      timed_out: true,
+      tree: { role: 'application', children: [{ role: 'menubar', children: [], subtree_truncated: true }] },
+    };
+    const { surface } = await launched(
+      { statusItems: [ok(null), ok(timedOut), ok(timedOut)] },
+      { observe: false },
+    );
+    const observed = await surface.observe(operation(), undefined);
+    expect(observed.root.role).toBe('window');
+    expect(observed.truncated).toBe(true);
+    await expect(surface.locate(testId('username'), operation())).rejects.toMatchObject({
+      code: 'OPERATION_TIMEOUT',
+      retryable: false,
+    });
+  });
+
   it('reads the status items beside the window, as its last child, in no window of their own', async () => {
     const minimized = windows(() => [{ id: 'w-mine', visible: false, minimized: true }]);
     const { surface, fake } = await launched({ statusItems: [ok(statusItems(false))], listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }, { id: 'w-panel' }]), windows(() => [{ id: 'w-mine', is_focused: true }, { id: 'w-panel' }]), minimized] }, { observe: false });
