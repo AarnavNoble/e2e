@@ -26,6 +26,7 @@ pub use pointer::{PointTarget, Sheet, pointer_at};
 pub use scroll::scroll_bar;
 use scroll::*;
 use select::*;
+pub use typing::type_window;
 use typing::*;
 use values::*;
 
