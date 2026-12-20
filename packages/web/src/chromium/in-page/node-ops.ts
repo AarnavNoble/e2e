@@ -176,10 +176,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
    * Whether `target` is a document, by the native node type getter: the page may have replaced its `Document` global
    * (MooTools does), and a custom element may define its own `nodeType`.
    */
-  const isDocument = (target: Node): target is Document => (rawNodeType !== undefined ? (rawNodeType.call(target) as number) : target.nodeType) === 9;
+  const nodeTypeOf = (target: Node): number => (rawNodeType !== undefined ? (rawNodeType.call(target) as number) : target.nodeType);
+  const isDocument = (target: Node): target is Document => nodeTypeOf(target) === 9;
+  // By node type: a shadow root whose host the app moved in from another frame is no `instanceof ShadowRoot` of this one.
+  const isShadowRoot = (target: Node): target is ShadowRoot => nodeTypeOf(target) === 11 && 'host' in target;
   const elementOf = (target: Node): Element | null => {
     if (isDocument(target)) return target.documentElement;
-    return target instanceof Element ? target : target.parentElement;
+    // By node type too: an element the app moved in from another frame is no `instanceof Element` of this one.
+    return nodeTypeOf(target) === 1 ? (target as Element) : target.parentElement;
   };
   const owner = elementOf(node);
   /**
@@ -260,6 +264,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rawCheckVisibility = typeof Element.prototype.checkVisibility === 'function' ? Element.prototype.checkVisibility : undefined;
   const rawGetAnimations = typeof Element.prototype.getAnimations === 'function' ? Element.prototype.getAnimations : undefined;
   const rawTagName = Object.getOwnPropertyDescriptor(Element.prototype, 'tagName')?.get;
+  const rawNamespaceURI = Object.getOwnPropertyDescriptor(Element.prototype, 'namespaceURI')?.get;
   const rawId = Object.getOwnPropertyDescriptor(Element.prototype, 'id')?.get;
   const rawShadowRoot = Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRoot')?.get;
   const rawAssignedSlot = Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get;
@@ -294,8 +299,15 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     return value === undefined ? doc.execCommand(command, false) : doc.execCommand(command, false, value);
   };
+  // Known by name, not `instanceof`: an element the app moved in from another frame keeps that frame's prototypes.
+  const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
+  const isHtmlEl = (el: Element): el is HTMLElement => namespaceOf(el) === 'http://www.w3.org/1999/xhtml';
+  const isSvgEl = (el: Element): el is SVGElement => namespaceOf(el) === 'http://www.w3.org/2000/svg';
+  const isInput = (el: Element): el is HTMLInputElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'input';
+  const isTextArea = (el: Element): el is HTMLTextAreaElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'textarea';
+  const isEditableEl = (el: Element): el is HTMLElement => isHtmlEl(el) && el.isContentEditable;
   /** An input's type as the browser reads it (an unknown type is `text`); another element's type attribute. */
-  const typeOf = (target: Element): string => (target instanceof HTMLInputElement ? target.type : (elGetAttr(target, 'type') ?? '').toLowerCase());
+  const typeOf = (target: Element): string => (isInput(target) ? target.type : (elGetAttr(target, 'type') ?? '').toLowerCase());
   /**
    * The nearest element matching `selector`, from `target` up the tree it is
    * drawn in, as Chromium's tree reads it: a slotted element's slot, and the
@@ -344,7 +356,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return parent;
     }
     const root = rootNodeOf(at);
-    return root instanceof ShadowRoot ? root.host : null;
+    return isShadowRoot(root) ? root.host : null;
   };  /** The first rect with an area, as a box. */
   const firstArea = (rects: readonly DOMRect[]): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null => {
     for (const rect of rects) if (rect.width > 0 && rect.height > 0) return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
@@ -625,7 +637,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   };
   const holdsFocus = (target: Element): boolean => {
     const root = rootNodeOf(target);
-    return (isDocument(root) || root instanceof ShadowRoot) && root.activeElement === target;
+    return (isDocument(root) || isShadowRoot(root)) && root.activeElement === target;
   };
   /**
    * Prefer an explicit index or value. An exact label match wins over one with
@@ -671,8 +683,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
    */
   const labelled = (): Element => {
     let element = live();
-    const editable = (target: Element): boolean => target instanceof HTMLElement && target.isContentEditable;
-    if (!elMatches(element, 'input, textarea, select') && !editable(element)) {
+    if (!elMatches(element, 'input, textarea, select') && !isEditableEl(element)) {
       for (let at: Element | null = element; at !== null; at = parentElOf(at)) {
         if (elMatches(at, 'button') || ['button', 'checkbox', 'switch', 'radio'].includes(explicitRole(at))) {
           element = at;
@@ -680,14 +691,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         }
       }
     }
-    if (elMatches(element, FOLLOW_LABEL_STOPS) || FOLLOW_LABEL_ROLES.has(explicitRole(element)) || editable(element)) return element;
+    if (elMatches(element, FOLLOW_LABEL_STOPS) || FOLLOW_LABEL_ROLES.has(explicitRole(element)) || isEditableEl(element)) return element;
     const label = elClosest(element, 'label');
-    return label instanceof HTMLLabelElement ? (label.control ?? element) : element;
+    return label !== null && isHtmlEl(label) ? ((label as HTMLLabelElement).control ?? element) : element;
   };
   /** The editing host an element in a contenteditable sits in, which takes focus for it: the element itself otherwise. */
   const editingHost = (target: Element): Element => {
     let host = target;
-    if (target instanceof HTMLElement && target.isContentEditable) {
+    if (isEditableEl(target)) {
       // The document element of a designMode (or editable) document is editable too, but a selection in the body
       // moves focus to the body: it is the host that holds focus.
       const root = ownerDocOf(target).documentElement;
@@ -997,7 +1008,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return owner?.isConnected === true && ops.checkEditable().ok;
     },
     activeUnder() {
-      let active = isDocument(node) || node instanceof ShadowRoot ? node.activeElement : shadowOf(live())?.activeElement ?? null;
+      let active = isDocument(node) || isShadowRoot(node) ? node.activeElement : shadowOf(live())?.activeElement ?? null;
       while (active !== null) {
         const inner = shadowOf(active)?.activeElement ?? null;
         if (inner === null) break;
@@ -1066,8 +1077,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const wasFocused = holdsFocus(target);
       // Match Playwright's focusNode: blur any unrelated active element before focusing a contenteditable target or descendant.
       const prevRoot = rootNodeOf(target);
-      const prevActive = isDocument(prevRoot) || prevRoot instanceof ShadowRoot ? prevRoot.activeElement : ownerDocOf(target).activeElement;
-      if (target instanceof HTMLElement && target.isContentEditable && !wasFocused && prevActive instanceof HTMLElement) {
+      const prevActive = isDocument(prevRoot) || isShadowRoot(prevRoot) ? prevRoot.activeElement : ownerDocOf(target).activeElement;
+      if (isEditableEl(target) && !wasFocused && prevActive !== null && isHtmlEl(prevActive)) {
         prevActive.blur();
       }
       // Whether the element took focus at all, even for a moment: an app's focus handler can send it on at once.
@@ -1076,10 +1087,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         took = true;
       };
       target.addEventListener('focus', onFocus, { once: true });
-      if (target instanceof HTMLElement || target instanceof SVGElement) target.focus();
+      if (isHtmlEl(target) || isSvgEl(target)) target.focus();
       target.removeEventListener('focus', onFocus);
       if (holdsFocus(target)) {
-        if (resetSelection && !wasFocused && target instanceof HTMLInputElement) {
+        if (resetSelection && !wasFocused && isInput(target)) {
           try {
             target.setSelectionRange(0, 0);
           } catch {
@@ -1091,7 +1102,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       // A composite widget hands focus to a part of itself (a grid row to its editor): the element holds it through
       // that part, and what is typed next goes where a person who tabbed here would type.
       const root = rootNodeOf(target);
-      const active = isDocument(root) || root instanceof ShadowRoot ? root.activeElement : null;
+      const active = isDocument(root) || isShadowRoot(root) ? root.activeElement : null;
       if (took && active !== null && target.contains(active)) return 'held';
       if (took && !target.isConnected) return 'replaced';
       return took ? 'moved' : 'none';
@@ -1099,20 +1110,20 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     blur() {
       const target = live();
       // The prototype's blur, so an override on the element (or a missing method on MathML) cannot skip it.
-      if (target instanceof HTMLElement) HTMLElement.prototype.blur.call(target);
-      else if (target instanceof SVGElement) SVGElement.prototype.blur.call(target);
-      else if (typeof MathMLElement === 'function' && target instanceof MathMLElement) MathMLElement.prototype.blur.call(target);
+      if (isHtmlEl(target)) HTMLElement.prototype.blur.call(target);
+      else if (isSvgEl(target)) SVGElement.prototype.blur.call(target);
+      else if (typeof MathMLElement === 'function' && namespaceOf(target) === 'http://www.w3.org/1998/Math/MathML') MathMLElement.prototype.blur.call(target);
     },
     checkEditable() {
       const element = live();
       const type = typeOf(element);
-      const field = element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && (TEXT_INPUT_TYPES.has(type) || SET_VALUE_TYPES.has(type))) ? element : undefined;
+      const field = isTextArea(element) || (isInput(element) && (TEXT_INPUT_TYPES.has(type) || SET_VALUE_TYPES.has(type))) ? element : undefined;
       // Playwright's wording, which tests written against it match on.
-      if (element instanceof HTMLInputElement && field === undefined) return { ok: false, reason: `Input of type ${JSON.stringify(type)} cannot be filled`, final: true };
+      if (isInput(element) && field === undefined) return { ok: false, reason: `Input of type ${JSON.stringify(type)} cannot be filled`, final: true };
       // Disabled is checked first, as Playwright waits for enabled before editable: an editor the app disables while it
       // loads often turns contenteditable off until then too.
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
-      if (field === undefined && !(element instanceof HTMLElement && element.isContentEditable)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
+      if (field === undefined && !isEditableEl(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
       // An editing host says so itself: it has no readOnly of its own. An element inside one is as read-only as its host.
       const readOnly = (at: Element): boolean => elGetAttr(at, 'aria-readonly')?.toLowerCase() === 'true';
@@ -1125,10 +1136,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = live();
       // An element inside an editing host takes no focus of its own: the host does, and the target's contents are selected in it.
       const host = editingHost(target);
-      if (host instanceof HTMLElement) host.focus();
+      if (isHtmlEl(host)) host.focus();
       live(false);
       if (!holdsFocus(host)) return false;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      if (isInput(target) || isTextArea(target)) {
         target.select();
         return true;
       }
@@ -1144,7 +1155,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = live();
       if (!holdsFocus(editingHost(target))) return false;
       const doc = ownerDocOf(target);
-      const empty = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+      const empty = isInput(target) || isTextArea(target)
         ? target.value === ''
         : firstElChild(target) === null && textContentOf(target) === '';
       // An empty value deletes the selection; deleting nothing from an empty field changes nothing, which is the fill asked for.
@@ -1352,7 +1363,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = live();
       // A frame takes the keys, but its content is another document's to select: a selection here would leave the Delete nothing to remove there.
       if (!ops.takesText() || ['IFRAME', 'FRAME', 'WEBVIEW'].includes(tagOf(target))) return false;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      if (isInput(target) || isTextArea(target)) {
         try {
           target.select();
         } catch {
@@ -1424,13 +1435,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const active = live();
       const activeTag = tagOf(active);
       if (activeTag === 'IFRAME' || activeTag === 'WEBVIEW') return true;
-      if (active instanceof HTMLElement && active.isContentEditable) return true;
-      if (active instanceof HTMLTextAreaElement) return !active.readOnly && !active.disabled;
+      if (isEditableEl(active)) return true;
+      if (isTextArea(active)) return !active.readOnly && !active.disabled;
       // A read-only input drops typed text whatever role it claims, as a select-like picker built on one does.
-      if (active instanceof HTMLInputElement && (active.readOnly || active.disabled)) return false;
+      if (isInput(active) && (active.readOnly || active.disabled)) return false;
       if (TYPEAHEAD_ROLES.has(elGetAttr(active, 'role') ?? '')) return true;
       // A date or time input takes typed digits; a range or color picker takes none.
-      if (active instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
+      if (isInput(active)) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
       // Keys to the page itself, a button, or a link (HTML or SVG) are lost or click. A select picks the option whose label
       // starts with the typed text. Any other element the app made focusable (a canvas, a widget with a tabindex and key
       // handlers of its own) opted into keys, as on the web.
@@ -1495,7 +1506,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     commitSetValue(value) {
       const element = live(false);
-      if (!(element instanceof HTMLInputElement)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
+      if (!isInput(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
       const ready = ops.checkEditable();
       if (!ready.ok) return ready;
       const checked = validateDirectValue(element, value);
@@ -1526,7 +1537,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           (clock?.builtins ?? view).setTimeout(resolve, 0);
         });
       const initial = live();
-      if (initial instanceof HTMLInputElement) {
+      if (isInput(initial)) {
         const type = typeOf(initial);
         if (type === 'number' && value.trim() !== '' && Number.isNaN(Number(value))) {
           return { kind: 'set', result: { ok: false, reason: 'Cannot type text into input[type=number]' } };
@@ -1549,10 +1560,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = live(false);
       const host = editingHost(target);
       if (!holdsFocus(host)) return { kind: 'lostFocus' };
-      const isField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+      const isField = isInput(target) || isTextArea(target);
       // A number field reads "" while it shows text it cannot parse, such as a lone minus sign.
       const empty = isField
-        ? target.value === '' && !(target instanceof HTMLInputElement && target.validity.badInput)
+        ? target.value === '' && !(isInput(target) && target.validity.badInput)
         : firstElChild(target) === null && textContentOf(target) === '';
       if (value === '' && empty) return { kind: 'inserted' };
       return { kind: 'insert' };
