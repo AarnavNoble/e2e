@@ -159,7 +159,8 @@ function tabMouse(surface: ChromiumSurface, step: EngineStepFactory): WebMouse {
 
 /** Asks the page's main frame for its WebMCP tools, and calls one given `call`. */
 async function ask(page: CdpPage, label: string, call: PageCall | null): Promise<ReadyAnswer> {
-  return webMcpAnswer(await page.evaluateMainWorld(page.mainFrame, askModelContext, [call]), label);
+  // A tool runs with the activation Playwright's evaluate gives, so it can open a tab or go fullscreen.
+  return webMcpAnswer(await page.evaluateMainWorld(page.mainFrame, askModelContext, [call], call !== null), label);
 }
 
 /** The tools of `page`, read again once a document the page loaded on its own has loaded. */

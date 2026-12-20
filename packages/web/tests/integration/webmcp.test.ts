@@ -90,6 +90,17 @@ const ODD_PAGE = `<!doctype html>
   }
 </script>`;
 
+/** A page whose tool says whether it runs with the transient user activation a person's input gives. */
+const ACTIVATION_PAGE = `<!doctype html>
+<title>activation</title>
+<script>
+  const context = document.modelContext ?? navigator.modelContext;
+  context?.registerTool({
+    name: 'activation', description: 'Says whether the page has user activation', inputSchema: { type: 'object' },
+    execute: async () => ({ content: [{ type: 'text', text: String(navigator.userActivation.isActive) }] }),
+  });
+</script>`;
+
 const PLAIN_PAGE = '<!doctype html><title>plain</title><p>no tools here</p>';
 
 /** A second tab's page with its own distinct tool, for verifying background-tab routing. */
@@ -182,6 +193,7 @@ describe('screen.webMcp', () => {
       ['/second', SECOND_TAB_PAGE],
       ['/acting', ACTING_PAGE],
       ['/odd', ODD_PAGE],
+      ['/activation', ACTIVATION_PAGE],
     ]);
     server = createServer((request, response) => {
       if (request.url === '/reloading.js') {
@@ -276,6 +288,13 @@ describe('screen.webMcp', () => {
       await browser.shown.evaluate('window.registerLate()');
       expect((await browser.shown.webMcp.listTools()).map((tool) => tool.name)).toContain('late');
       expect(await browser.shown.webMcp.callTool('late')).toEqual({ content: [{ type: 'text', text: 'late' }] });
+    });
+
+    // A tool that opens a tab or goes fullscreen needs activation; a hosted browser blocks such popups without it.
+    it.skipIf(!installed || name !== 'chromium')('runs a tool with user activation, as a person\'s input would', async () => {
+      await open(engine, `${origin}/activation`);
+      expect(await browser.shown.webMcp.callTool('activation')).toEqual({ content: [{ type: 'text', text: 'true' }] });
+      await open(engine, `${origin}/`);
     });
 
     it.skipIf(!installed)('fails a call to a tool the page does not register, naming the ones it does', async () => {
