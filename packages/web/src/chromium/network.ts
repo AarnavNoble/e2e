@@ -968,8 +968,8 @@ export class CdpNetworkManager {
           return Promise.reject(cause);
         }
         decision = decision.catch(async (cause: unknown) => {
-          // The page can cancel the request while its route handler is awaiting something else.
-          if (cause instanceof ProtocolError && cause.message.endsWith('Invalid InterceptionId.')) return;
+          // The page can cancel the request, or its tab can close, while its route handler is awaiting something else.
+          if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause))) return;
           await abort().catch(() => undefined);
           throw cause;
         });

@@ -1173,6 +1173,30 @@ describe('browser route and waitForResponse decisions', () => {
     await expect(browser.shown.url()).resolves.toBe(`${origin}/`);
   });
 
+  it('reports nothing when the tab that sent a routed request closes before the handler decides', async () => {
+    let requested!: () => void;
+    const reached = new Promise<void>((resolve) => { requested = resolve; });
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let decided!: (outcome: string) => void;
+    const outcome = new Promise<string>((resolve) => { decided = resolve; });
+    await browser.route('**/popup', (route) => route.fulfill({ contentType: 'text/html', body: '<script>fetch("/api/held")</script>' }));
+    await browser.route('**/api/held', async (route) => {
+      requested();
+      await released;
+      await route.fulfill({ body: 'late' }).then(() => decided('fulfilled'), (cause: unknown) => decided(String(cause)));
+    });
+    await page.evaluate(() => { window.open('/popup', '_blank'); });
+    await reached;
+    const popup = (await surface.screens.list(call())).screens[1];
+    expect(popup).toBeDefined();
+    await surface.screens.close({ id: popup!.id }, call());
+    release();
+    expect(await outcome).toBe('fulfilled');
+    await surface.flush(call());
+    expect(opened.errors).toEqual([]);
+  });
+
   it('sets a cookie with a relative url on the base URL', async () => {
     await browser.setCookies([{ name: 'flavor', value: 'oatmeal', url: '/' }]);
     const cookies = await browser.cookies();
