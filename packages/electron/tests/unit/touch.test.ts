@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EngineCall, PointerAction, ViewportPoint } from '@e2e-dev/core/engine';
 import { performAtPoint, performOnNode, swipeWindow, type ActionContext } from '../../src/actions.ts';
 import type { Box } from '../../src/actionability.ts';
@@ -145,7 +145,7 @@ function windowOf(options: WindowOptions = {}): { readonly window: AppWindow; re
     },
   };
   return {
-    window: { page } as unknown as AppWindow,
+    window: { page, serial: 1 } as unknown as AppWindow,
     sent,
     /** Closes the window; `alone` when the browser destroyed its target while the app stays open. */
     close: (alone = false) => {
@@ -780,10 +780,13 @@ describe('a touchscreen', () => {
     expect(touchesOf(sent).filter((event) => event.type === 'touchStart')).toHaveLength(1);
   });
 
-  it('fails a tap whose window closed before the finger went down, and sends nothing', async () => {
+  it.each([
+    ['while its app stays open', true, { code: 'ACTION_FAILED', message: expect.stringMatching(/has closed/) }],
+    ['as its app quit', false, { code: 'INVALID_STATE' }],
+  ])('fails a tap whose window closed %s before the finger went down, and sends nothing', async (_name, alone, failure) => {
     const { window, sent, close } = windowOf();
-    close();
-    await expect(at(window, { kind: 'doubleTap' })).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    close(alone);
+    await expect(at(window, { kind: 'doubleTap' })).rejects.toMatchObject(failure);
     expect(sent).toEqual([]);
   });
 
@@ -888,6 +891,64 @@ describe('a touchscreen', () => {
     const cancelIndex = afterCancel.indexOf('TouchEvent touchCancel');
     expect(cancelIndex).toBeGreaterThanOrEqual(1);
     expect(afterCancel.slice(cancelIndex + 1)).toEqual([]);
+  });
+});
+
+describe('a mouse click', () => {
+  it('succeeds at a click whose window closed under it when the browser reports the close only after a second', async () => {
+    vi.useFakeTimers();
+    try {
+      let gone = false;
+      const closing = windowOf({
+        onOpenCheck: () => {
+          if (gone) throw new Error('Target closed');
+        },
+        onSend: (event) => {
+          if (event.type !== 'mousePressed') return;
+          gone = true;
+          setTimeout(() => closing.close(true), 1_200);
+          throw new Error('Target closed');
+        },
+      });
+      const clicked = expect(at(closing.window, { kind: 'tap' }, false)).resolves.toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_200);
+      await clicked;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['a frame of its still open window goes away', false],
+    ['its renderer crashes', true],
+  ])('fails at once, not at the end of its budget, a click whose send fails as %s', async (_name, crashes) => {
+    vi.useFakeTimers();
+    try {
+      let crashed = false;
+      const { window, crash } = windowOf({
+        // A crashed renderer never answers whether its window is open.
+        onOpenCheck: () => {
+          if (crashed) throw new Error('Target crashed');
+        },
+        onSend: (event) => {
+          if (event.type !== 'mousePressed') return;
+          if (crashes) {
+            crashed = true;
+            crash();
+          }
+          throw new Error('Target closed');
+        },
+      });
+      let failure: unknown;
+      const clicked = at(window, { kind: 'tap' }, false, call(60_000)).catch((error: unknown) => {
+        failure = error;
+      });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(failure).toBeDefined();
+      await clicked;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

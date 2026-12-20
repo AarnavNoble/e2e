@@ -5,6 +5,7 @@
  */
 
 import type { LogLocation } from '@e2e-dev/core/engine';
+import { answerWithin } from './budget.ts';
 import { Connection, webSocketTransport } from './cdp/connection.ts';
 import { consoleText, locationOf } from './console-text.ts';
 import { callForPlainData, checkJsonArgument, describeException, functionSource } from './evaluate.ts';
@@ -59,8 +60,30 @@ export class MainProcess {
     return (await callForPlainData(this.connection.root, { objectId, source, leading: [{ objectId }], arg })) as R;
   }
 
+  /**
+   * Makes `globalThis[name]` a function the main process calls to tell the engine something at once, with no question
+   * asked: `handler` gets each string passed to it, in order, even while the main process is then too busy to answer.
+   */
+  async bind(name: string, handler: (payload: string) => void): Promise<void> {
+    const { root } = this.connection;
+    root.on('Runtime.bindingCalled', (event) => {
+      if (event.name === name) handler(event.payload);
+    });
+    await root.send('Runtime.addBinding', { name });
+  }
+
   /** Disconnects. Node waits for its inspector's clients before it exits, so a quitting app is let go of here. */
   close(): void {
     this.connection.close();
+  }
+
+  /**
+   * Disconnects once every answer the main process already sent has arrived, or after `withinMs`. Node says on stderr
+   * that it waits for the client, and stderr can arrive before the inspector's last answers: an `app.evaluate` whose
+   * function returned as the app quit would lose its result. Node answers in order, so one more answer comes after them.
+   */
+  async release(withinMs: number): Promise<void> {
+    await answerWithin(this.connection.root.send('Runtime.getIsolateId'), withinMs);
+    this.close();
   }
 }

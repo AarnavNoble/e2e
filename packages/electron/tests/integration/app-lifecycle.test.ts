@@ -261,4 +261,25 @@ describe('closing the app', () => {
     expect(await context.screen.title()).toBe('Loaded');
     expect(await context.app.evaluate(() => process.pid)).toBe(pid);
   });
+
+  it('opens the app again when its main process is too busy quitting to answer', async () => {
+    await using context = await launchApp(`app.whenReady().then(() => { ${LOADED}; });`);
+    await context.app.open();
+    const pid = await context.app.evaluate(() => process.pid);
+
+    await context.app.evaluate(({ app: main }) => new Promise<void>((resolve) => {
+      main.once('before-quit', () => {
+        resolve();
+        // As an app saving its state synchronously as it quits: the main process answers nothing for two seconds.
+        setImmediate(() => {
+          const end = Date.now() + 2_000;
+          while (Date.now() < end);
+        });
+      });
+      setImmediate(() => main.quit());
+    }));
+    await context.app.open();
+
+    expect(await context.app.evaluate(() => process.pid)).not.toBe(pid);
+  });
 });
