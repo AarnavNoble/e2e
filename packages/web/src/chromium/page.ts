@@ -1684,6 +1684,11 @@ export class CdpPage {
     }
   }
 
+  /** Whether the main frame shows the browser's own error page (`chrome-error://`) in place of a document that failed to load. */
+  showsErrorPage(): boolean {
+    return this.frameStates.get(this.mainFrameId)?.unreachableUrl !== undefined;
+  }
+
   /** Fails a navigation that ended on the browser's own error page (`chrome-error://`), as one the browser refused up front does. */
   private throwIfErrorPage(): void {
     const frame = this.frameStates.get(this.mainFrameId);

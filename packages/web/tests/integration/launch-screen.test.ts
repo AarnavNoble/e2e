@@ -175,6 +175,13 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await expect(failure).rejects.not.toHaveProperty('cause');
   });
 
+  it('keeps the page of a first screen.navigate() whose load wait timed out after the document committed', async () => {
+    await using context = await open();
+    await expect(context.screen.navigate('/stalled', { waitUntil: 'load', timeout: 2_000 })).rejects.toMatchObject({ category: 'test' });
+    expect(await context.screen.title()).toBe('Ready');
+    expect(await context.screen.url()).toBe(`${url}/stalled`);
+  });
+
   it('keeps the original screen extension pointed at the new first tab after restart', async () => {
     await using context = await open();
     const { screen } = context;

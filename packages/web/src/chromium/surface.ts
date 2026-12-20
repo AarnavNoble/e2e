@@ -1613,6 +1613,11 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
         await work(page, () => watch.url);
       } finally {
         off?.();
+        // A document that committed is the app's page even when the wait for its load state then failed: the tab stays.
+        if (uncommitted !== undefined && page.generation !== before && !page.showsErrorPage()) {
+          uncommitted.needsNavigation = false;
+          uncommitted = undefined;
+        }
       }
       if (uncommitted !== undefined) {
         operation.signal.throwIfAborted();
@@ -1639,7 +1644,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     } finally {
       this.navigations.delete(watch);
       offAbort();
-      // Chromium leaves its error document in a tab whose first navigation failed.
+      // Chromium leaves its error document, or the blank page it opened on, in a tab whose first navigation committed no app document.
       if (uncommitted !== undefined) {
         const tab = uncommitted;
         await tab.page.close().catch(() => undefined);
