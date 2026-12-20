@@ -266,10 +266,10 @@ async function callFilter(filter: TestFilter, input: readonly TestFilterCandidat
     changes: scope.changes,
     configFile: scope.configFile,
     signal,
-    log: (line: string) => {
+    log: (line: unknown) => {
       if (live) scope.notice(`${name}: ${cut(redact(String(line)))}`);
     },
-    redact: (text: string) => redactFragments(String(text)),
+    redact: (text: unknown) => redactFragments(String(text)),
   });
   const failed = (problem: string, detail: unknown, thrown?: ThrownScores): FilterCall => {
     const ignored = thrown?.dropped === undefined ? '' : `, ignoring its relevance (${ellipsize(collapseText(redact(thrown.dropped)), MAX_DROPPED)})`;

@@ -128,7 +128,7 @@ export function executeProjectTool(
 ): unknown {
   const { mutates } = defined.annotations;
   const tool = defined.tool as Tool;
-  return tool.execute!(input as never, withToolContext(options, {
+  return tool.execute!(input, withToolContext(options, {
     observe: (observeOptions) => {
       if (mutates) {
         throw new AgentError('POLICY_DENIED', 'only read-only tools may request observations; observe in a separate tool call');

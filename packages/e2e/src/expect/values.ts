@@ -374,7 +374,7 @@ class ValueExpectationImpl<T> implements ValueExpectation<T>, NegatedValueExpect
       () => `expected ${format(this.actual)} to match the schema:\n${(result.issues ?? []).map((issue) => `- ${describeIssue(issue)}`).join('\n')}`,
       () => `expected ${format(this.actual)} not to match the schema`,
     );
-    return (this.negated || result.issues !== undefined ? undefined : result.value) as StandardSchemaV1.InferOutput<Schema>;
+    return this.negated || result.issues !== undefined ? undefined : result.value;
   }
 
   toBeOK(): void {

@@ -168,6 +168,6 @@ function waitingWord(current: Pick<CurrentStep, 'replaying' | 'activity'>): stri
 
 export function waitingRow(pc: Colors, now: number, word: string): string {
   const frame = Math.floor(now / REPAINT_INTERVAL_MS);
-  const spinner = pc.cyan(SPINNER_FRAMES[Math.floor(frame / SPINNER_HOLD_FRAMES) % SPINNER_FRAMES.length]!);
+  const spinner = pc.cyan(SPINNER_FRAMES[Math.floor(frame / SPINNER_HOLD_FRAMES) % SPINNER_FRAMES.length]);
   return `${spinner} ${shimmer(pc, word, frame)}`;
 }

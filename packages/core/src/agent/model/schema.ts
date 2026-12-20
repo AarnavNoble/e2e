@@ -8,7 +8,7 @@ export async function deriveJsonSchema(
   try {
     const { asSchema } = await loadAiSdk();
     const projected = await asSchema(schema as never).jsonSchema;
-    return isUsable(projected) ? shapeOf(projected as JSONSchema7) : undefined;
+    return isUsable(projected) ? shapeOf(projected) : undefined;
   } catch {
     return undefined;
   }
@@ -48,7 +48,7 @@ function shapeOf(schema: JSONSchema7): JSONSchema7 {
       );
     }
   }
-  return shape as JSONSchema7;
+  return shape;
 }
 
 function refinesOnly(member: JSONSchema7, type: JSONSchema7['type']): boolean {

@@ -64,7 +64,7 @@ function schemaTool<Schema extends z.ZodObject, Output = string>(definition: {
   const inputSchema = Object.keys(definition.inputSchema.shape).length === 0
     ? z.preprocess((value) => (isPlainObject(value) ? {} : value), strict)
     : strict;
-  return { ...definition, inputSchema } as Tool;
+  return { ...definition, inputSchema };
 }
 
 type ModelOutput =
@@ -143,7 +143,7 @@ export function createVerdictTool(kind?: 'act' | 'assert'): VerdictTool {
       if (
         input.status === 'blocked' &&
         (input.errorCode === undefined ||
-          !MODEL_BLOCKABLE_CODES.includes(input.errorCode as (typeof MODEL_BLOCKABLE_CODES)[number]))
+          !MODEL_BLOCKABLE_CODES.includes(input.errorCode))
       ) {
         return (
           'Rejected: a blocked verdict requires errorCode naming what blocked you ' +

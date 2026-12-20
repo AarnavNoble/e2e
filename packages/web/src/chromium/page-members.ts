@@ -50,7 +50,7 @@ function evaluation(surface: ChromiumSurface, step: EngineStepFactory): WebScree
     }), evaluationFailure);
     return decodeEvaluation(report) as JsonValue;
   });
-  return evaluate as WebScreenMembers['evaluate'];
+  return evaluate;
 }
 
 function historyStep(surface: ChromiumSurface, step: EngineStepFactory, name: string, run: (page: CdpPage, call: EngineCall) => Promise<unknown>) {

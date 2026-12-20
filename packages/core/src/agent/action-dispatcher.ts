@@ -86,6 +86,13 @@ function requireClickModifiers(value: readonly KeyModifier[], verb: NodeActionNa
   return modifiers.length === 0 ? undefined : modifiers;
 }
 
+function requireScrollDirection(direction: unknown): asserts direction is ScrollDirection {
+  if (direction !== 'up' && direction !== 'down' && direction !== 'left' && direction !== 'right') {
+    const received = typeof direction === 'string' ? `"${direction}"` : typeof direction;
+    throw new TestError('INVALID_ARGUMENT', `invalid scroll direction ${received}`);
+  }
+}
+
 export interface ActionDispatcherOptions {
   readonly readOnly?: boolean;
   readonly instruction: string;
@@ -492,10 +499,8 @@ export class ActionDispatcher {
     });
   }
 
-  private async scroll(direction: ScrollDirection, target: ExecutorTarget | undefined): Promise<void> {
-    if (!['up', 'down', 'left', 'right'].includes(direction)) {
-      throw new TestError('INVALID_ARGUMENT', `invalid scroll direction "${String(direction)}"`);
-    }
+  private async scroll(direction: unknown, target: ExecutorTarget | undefined): Promise<void> {
+    requireScrollDirection(direction);
     const viewport = async (): Promise<RecordableAction> => {
       await this.session.swipe({ kind: 'swipe', direction, ...SWIPE }, this.accounting.actionOperation());
       return { name: 'scroll', direction };
@@ -520,13 +525,11 @@ export class ActionDispatcher {
     });
   }
 
-  private async scrollUntil(text: string, direction: ScrollDirection, list: ExecutorTarget | undefined): Promise<void> {
+  private async scrollUntil(text: string, direction: unknown, list: ExecutorTarget | undefined): Promise<void> {
     if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_SCROLL_UNTIL_TEXT_CHARS) {
       throw new TestError('INVALID_ARGUMENT', `scroll to a text requires the text to reach, up to ${String(MAX_SCROLL_UNTIL_TEXT_CHARS)} characters`);
     }
-    if (!['up', 'down', 'left', 'right'].includes(direction)) {
-      throw new TestError('INVALID_ARGUMENT', `invalid scroll direction "${String(direction)}"`);
-    }
+    requireScrollDirection(direction);
     const needle = normalizeReading(text);
     const notFound = (why: string) => new TestError('LOCATOR_NOT_FOUND', `nothing reading ${JSON.stringify(text)} came into view ${why}`);
     await this.runAction('scrollUntil', async () => {

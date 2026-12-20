@@ -40,8 +40,8 @@ export async function prepareLeased(runtime: MobileRuntime, provider: DeviceProv
       log: (line) => info.log(`${provider.name} (${slot + 1} of ${slots}): ${line}`),
     });
     if (!isGrantedLease(lease)) throw new Error(REJECTED_LEASE);
-    held.push(lease as DeviceLease);
-    return lease as DeviceLease;
+    held.push(lease);
+    return lease;
   });
   const settled = await Promise.allSettled(requests.map((request, slot) => request.catch((cause: unknown) => {
     if (first === undefined) {

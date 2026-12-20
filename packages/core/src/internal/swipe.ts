@@ -4,7 +4,7 @@ import { isInputBudgetTimeout, isOperationTimeout } from './time.ts';
 
 export const SWIPE = { distance: 0.5, durationMs: 400 } as const;
 
-const DIRECTIONS: ReadonlySet<string> = new Set(['up', 'down', 'left', 'right']);
+const DIRECTIONS: ReadonlySet<unknown> = new Set<ScrollDirection>(['up', 'down', 'left', 'right']);
 
 export function swipeAction(
   api: string,
@@ -12,8 +12,9 @@ export function swipeAction(
   options: { readonly distance?: number; readonly duration?: number } | undefined,
   defaults: { readonly distance: number; readonly durationMs: number },
 ): SwipeAction {
-  if (typeof direction !== 'string' || !DIRECTIONS.has(direction)) {
-    throw new TestError('INVALID_ARGUMENT', `${api} direction must be 'up', 'down', 'left', or 'right', got ${String(direction)}`);
+  const receivedDirection: unknown = direction;
+  if (!DIRECTIONS.has(receivedDirection)) {
+    throw new TestError('INVALID_ARGUMENT', `${api} direction must be 'up', 'down', 'left', or 'right', got ${String(receivedDirection)}`);
   }
 
   const distance = options?.distance === undefined ? defaults.distance : options.distance;

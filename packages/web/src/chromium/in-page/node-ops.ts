@@ -2270,7 +2270,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     });
     const scoped = items.some((item) => item.scoped);
     const isElementScope = nodeTypeOf(scope) === 1;
-    const scopeRootNode = isElementScope ? rootNodeOf(scope as Element) : scope;
+    const scopeRootNode = isElementScope ? rootNodeOf(scope) : scope;
     const from = isElementScope ? (scope as Element) : ((scope as Partial<Document>).documentElement ?? null);
     if (scoped && from !== null && nodeTypeOf(rootNodeOf(from)) === 11 && (rootNodeOf(from) as ShadowRoot).mode === 'closed') return [];
     const limit = isElementScope ? (scope as Element) : null;

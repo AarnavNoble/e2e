@@ -614,7 +614,7 @@ function errorReply(thrown: unknown): ServiceReply {
     const properties =
       thrown instanceof Error
         ? Object.fromEntries(
-            Object.entries({ ...thrown, name: thrown.name, message: thrown.message, stack: thrown.stack }).filter(([, value]) => {
+            [...Object.entries(thrown), ['name', thrown.name], ['message', thrown.message], ['stack', thrown.stack]].filter(([, value]) => {
               try {
                 serialize(value);
                 return true;

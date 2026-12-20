@@ -98,7 +98,7 @@ export async function askModelContext(call: PageCall | null): Promise<PageAnswer
   const holders: readonly object[] = [document, navigator];
   let modelContext: PageModelContext | undefined;
   for (const holder of holders) {
-    if (modelContext === undefined && 'modelContext' in holder && holder.modelContext != null) modelContext = holder.modelContext as PageModelContext;
+    if (modelContext === undefined && 'modelContext' in holder && holder.modelContext != null) modelContext = holder.modelContext;
   }
   const context = modelContext;
   if (context?.getTools === undefined || (context.invokeTool === undefined && context.executeTool === undefined)) {
@@ -227,7 +227,7 @@ export function webMcpOf(step: EngineStepFactory, host: WebMcpHost): WebMcp {
       const answer = await host.run(operationCall, label, (tab) => tab.list(label), host.translate);
       return answer.tools;
     }),
-    callTool: step({ name: 'screen.webMcp.callTool', label: (name) => String(name) }, async (operationCall, name: string, input?: { readonly [key: string]: JsonValue } | null) => {
+    callTool: step({ name: 'screen.webMcp.callTool', label: (name) => String(name as unknown) }, async (operationCall, name: string, input?: { readonly [key: string]: JsonValue } | null) => {
       const label = 'screen.webMcp.callTool';
       if (typeof name !== 'string' || name === '') {
         throw new TestError('INVALID_ARGUMENT', `${label}: name must be a non-empty string`);

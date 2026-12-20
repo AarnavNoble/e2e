@@ -221,12 +221,12 @@ function collectBoundNames(pattern: ESTree.Node): string[] {
 }
 
 function exportedSpecifierName(specifier: ESTree.ExportSpecifier): string {
-  return specifier.exported.type === 'Identifier' ? specifier.exported.name : String(specifier.exported.value);
+  return specifier.exported.type === 'Identifier' ? specifier.exported.name : specifier.exported.value;
 }
 
 function moduleDeclarationName(id: ESTree.TSModuleDeclaration['id']): string | undefined {
   if (id.type === 'Identifier') return id.name;
-  if (id.type === 'Literal') return String(id.value);
+  if (id.type === 'Literal') return id.value;
   return undefined;
 }
 

@@ -1398,9 +1398,9 @@ function verdictExitCodes(results: readonly ResultRecord[], serialGroups: readon
 }
 
 function redactStaticSecrets(secrets: ResolvedRunConfig['allSecrets'] | undefined): (text: string) => string {
-  if (secrets === undefined) return (text) => redactProviderKeys(String(text));
+  if (secrets === undefined) return (text: unknown) => redactProviderKeys(String(text));
   const { redactFragments } = staticOutputLedger(secrets);
-  return (text) => redactFragments(String(text));
+  return (text: unknown) => redactFragments(String(text));
 }
 
 function collectedTests(projectRoot: string, selection: Selection): CollectedTestInfo[] {

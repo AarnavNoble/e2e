@@ -13,7 +13,8 @@ export { ConfigurationError, E2EError, type E2EErrorOptions, type ErrorCategory,
 
 export function errorMessage(cause: unknown): string {
   try {
-    return cause instanceof Error ? String(cause.message) : String(cause);
+    const message: unknown = cause instanceof Error ? cause.message : cause;
+    return String(message);
   } catch {
     return 'a value that cannot be shown as text';
   }
@@ -75,7 +76,7 @@ export function hasCause(
 ): boolean {
   let current: unknown = cause;
   for (let depth = 0; depth < MAX_CAUSE_CHAIN && typeof current === 'object' && current !== null; depth += 1) {
-    if (test(current as { code?: unknown; message?: unknown })) return true;
+    if (test(current)) return true;
     current = reportedCause(current);
   }
   return false;

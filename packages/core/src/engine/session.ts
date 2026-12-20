@@ -498,9 +498,11 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   const route = (event: EngineEvent): void => {
     if (typeof event !== 'object' || event === null) return;
     switch (event.type) {
-      case 'notice':
-        hear({ type: 'notice', message: String(event.message) });
+      case 'notice': {
+        const message: unknown = event.message;
+        hear({ type: 'notice', message: String(message) });
         return;
+      }
       case 'error':
         pending.report(event.error);
         hear({ type: 'error', error: event.error });

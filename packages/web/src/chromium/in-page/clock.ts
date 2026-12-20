@@ -87,9 +87,10 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     arm();
     return id;
   };
-  const clear = (id?: number): void => {
-    if (id === undefined) return;
-    if (timers.delete(Number(id))) arm();
+  const clear = (handle?: unknown): void => {
+    if (handle === undefined) return;
+    const id = Number(handle);
+    if (timers.delete(id)) arm();
     else if (id < 1_000_000_000) builtins.clearTimeout(id);
   };
 
@@ -224,7 +225,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   }
   if (typeof AbortSignal === 'function' && typeof AbortController === 'function') {
     Object.defineProperty(AbortSignal, 'timeout', {
-      value(ms: number) {
+      value(ms: unknown) {
         const timeoutController = new AbortController();
         schedule(() => timeoutController.abort(new DOMException('signal timed out', 'TimeoutError')), Number(ms));
         return timeoutController.signal;
@@ -269,11 +270,11 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       Object.defineProperty(nativeNow, key, { value, writable: true, enumerable: false, configurable: true });
     }
   }
-  const callbackOf = (handler: TimerHandler, args: unknown[]): (() => void) =>
+  const callbackOf = (handler: unknown, args: unknown[]): (() => void) =>
     typeof handler === 'function' ? () => Reflect.apply(handler, window, args) : () => window.eval(String(handler));
   const page: Window = window;
-  page.setTimeout = (handler, delay = 0, ...args) => schedule(callbackOf(handler, args), Number(delay));
-  page.setInterval = (handler, delay = 0, ...args) => schedule(callbackOf(handler, args), Number(delay), true);
+  page.setTimeout = (handler, delay: unknown = 0, ...args) => schedule(callbackOf(handler, args), Number(delay));
+  page.setInterval = (handler, delay: unknown = 0, ...args) => schedule(callbackOf(handler, args), Number(delay), true);
   page.clearTimeout = clear;
   page.clearInterval = clear;
   window.requestAnimationFrame = (callback) => schedule(() => callback(elapsed()), 16 - elapsed() % 16);

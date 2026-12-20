@@ -133,8 +133,8 @@ describe('VideoRecorder', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(EngineError);
-    expect(String((caught as Error).message)).toContain('video.webm');
-    expect(String((caught as Error).message)).toContain('screencast stop failed');
+    expect((caught as Error).message).toContain('video.webm');
+    expect((caught as Error).message).toContain('screencast stop failed');
     expect(await video.stop()).toEqual([]);
     expect(existsSync(path.join(dir, 'video.webm'))).toBe(false);
   });

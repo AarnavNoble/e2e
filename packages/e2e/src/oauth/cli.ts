@@ -137,7 +137,7 @@ async function pickProvider(io: CliIo, message: string, stored: Map<ProviderId, 
     options: ids.map((id) => ({ value: id, label: getProvider(id).name, hint: stored.has(id) ? `${stored.get(id)}; ${PROVIDER_HINTS[id]}` : PROVIDER_HINTS[id] })),
   });
   if (clack.isCancel(choice)) throw new OAuthError('CANCELLED', 'the login was cancelled');
-  return choice as ProviderId;
+  return choice;
 }
 
 function say(io: CliIo, kind: 'success' | 'info' | 'error', text: string): void {
@@ -182,7 +182,7 @@ function toLoginOptions<Id extends ProviderId>(id: Id, flags: LoginFlags): Login
         ...(flags.enterpriseUrl === undefined ? {} : { enterpriseUrl: flags.enterpriseUrl }),
       } as LoginOptionsById[Id];
     default:
-      return {} as LoginOptionsById[Id];
+      return {};
   }
 }
 
@@ -227,7 +227,7 @@ function terminalCallbacks(providerName: string, io: CliIo, signal: AbortSignal)
       const answer = await clack.text({ message: prompt.message, ...(prompt.placeholder === undefined ? {} : { placeholder: prompt.placeholder }) });
       if (clack.isCancel(answer)) throw new OAuthError('CANCELLED', 'the login was cancelled');
       spinner?.start('Finishing the sign-in');
-      return answer as string;
+      return answer;
     },
   };
   return {

@@ -790,7 +790,7 @@ function isInstalled(manager: PackageManager, workspaceRoot: string): boolean {
 
 function localPnpmMajor(): string {
   const result = spawnSync('pnpm', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' });
-  const major = /^(\d+)\./u.exec(String(result.stdout ?? '').trim())?.[1];
+  const major = /^(\d+)\./u.exec((result.stdout ?? '').trim())?.[1];
   return major ?? 'latest';
 }
 

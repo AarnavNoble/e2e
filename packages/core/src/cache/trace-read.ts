@@ -357,7 +357,7 @@ function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
     if (states === undefined) return undefined;
     descriptor['states'] = states;
   }
-  return descriptor as TraceTargetDescriptor;
+  return descriptor;
 }
 
 function readStates(document: unknown): readonly TraceAnchorState[] | undefined {
