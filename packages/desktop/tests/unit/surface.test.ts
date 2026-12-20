@@ -507,6 +507,222 @@ describe('DesktopSurface: reading', () => {
     // The button went while the list left items out, a read whole for everything else: it never passes its id on.
     expect(idOf(final.root, 'Send')).not.toBe(idOf(first.root, 'Send'));
   });
+
+  it('retires old count-keyed look-alike ids when the sibling count changes, even across a partial read (growth, shrink to 1, and shrink to 0)', async () => {
+    const marker = (ref: string, index: number) => ({
+      role: 'unknown',
+      ref_id: ref,
+      available_actions: ['ScrollTo'],
+      bounds: { x: 20 * (index + 1), y: 10, width: 8, height: 10 },
+    });
+    const read = (count: number, complete = true) =>
+      screen('w-mine', { name: 'Ruler', bounds: { x: 0, y: 0, width: 300, height: 300 }, children: Array.from({ length: count }, (_, index) => marker(`@s:e${index}`, index)) }, { complete });
+    const markerIds = (root: SemanticNode) => (root.children ?? []).map((node) => node.ref.id);
+    for (const middleCount of [3, 1, 0]) {
+      const { surface } = await launched({ snapshot: [read(2), read(2), read(middleCount, false), read(2)] }, { observe: false });
+      const first = markerIds((await surface.observe(operation(), undefined)).root);
+      await surface.observe(operation(), undefined);
+      const back = markerIds((await surface.observe(operation(), undefined)).root);
+      expect(back.some((id) => first.includes(id))).toBe(false);
+    }
+  });
+
+  it('keeps unchanged count-keyed leaves across a partial read that truncated an ancestor', async () => {
+    const marker = (snap: string, index: number) => ({
+      role: 'unknown',
+      ref_id: `@${snap}:m${index}`,
+      available_actions: ['ScrollTo'],
+      bounds: { x: 20 * (index + 1), y: 10, width: 8, height: 10 },
+    });
+    const read = (snap: string, rootCut: boolean) =>
+      screen(
+        'w-mine',
+        {
+          name: 'Doc',
+          bounds: { x: 0, y: 0, width: 300, height: 300 },
+          ...(rootCut ? { subtree_truncated: true } : {}),
+          children: [{ role: 'group', name: 'Ruler', children: [marker(snap, 0), marker(snap, 1), marker(snap, 2)] }],
+        },
+        rootCut ? { complete: false, truncated: true } : {},
+      );
+    const { surface } = await launched({ snapshot: [read('s0', false), read('s1', false), read('s2', true), read('s3', false)] }, { observe: false });
+    const markerIds = (root: SemanticNode) => (root.children?.[0]?.children ?? []).map((node) => node.ref.id);
+    const first = markerIds((await surface.observe(operation(), undefined)).root);
+    await surface.observe(operation(), undefined);
+    const after = markerIds((await surface.observe(operation(), undefined)).root);
+    expect(after).toEqual(first);
+  });
+
+  it('retires absent disambiguated card ids on partial reads and keeps DesktopSurface.ids bounded as titles rotate', async () => {
+    const card = (snap: string, title: string, ref: string) => ({
+      role: 'group',
+      name: 'Card',
+      ref_id: `@${snap}:c-${ref}`,
+      bounds: { x: 10, y: 10, width: 200, height: 40 },
+      children: [
+        { role: 'statictext', value: title },
+        { role: 'button', name: 'Open', ref_id: `@${snap}:b-${ref}`, available_actions: ['Click'], bounds: { x: 120, y: 15, width: 50, height: 24 } },
+      ],
+    });
+    const read = (snap: string, a: string, b: string, complete: boolean, truncatedSibling = false) =>
+      screen(
+        'w-mine',
+        {
+          name: 'Cards',
+          bounds: { x: 0, y: 0, width: 300, height: 300 },
+          children: [
+            card(snap, a, '1'),
+            card(snap, b, '2'),
+            ...(truncatedSibling ? [{ role: 'list', name: 'Other', subtree_truncated: true, children: [] }] : []),
+          ],
+        },
+        { complete },
+      );
+    // [A, B] -> [C, B] (partial, complete parent) -> [new A, B]: old A's Open id must retire rather than resurrect for new A.
+    const { surface: lifecycle } = await launched(
+      { snapshot: [read('s0', 'A', 'B', true), read('s1', 'A', 'B', true), read('s2', 'C', 'B', false), read('s3', 'A', 'B', true)] },
+      { observe: false },
+    );
+    const openId = (root: SemanticNode, title: string) =>
+      root.children?.find((node) => node.children?.[0]?.text === title)?.children?.find((node) => node.name === 'Open')?.ref.id;
+    const before = await lifecycle.observe(operation(), undefined);
+    await lifecycle.observe(operation(), undefined);
+    const after = await lifecycle.observe(operation(), undefined);
+    expect(openId(after.root, 'B')).toBe(openId(before.root, 'B'));
+    expect(openId(after.root, 'A')).not.toBe(openId(before.root, 'A'));
+    // Rotating card titles across 40 partial reads beside an unrelated truncated list keeps ids bounded.
+    const snapshots = [read('r0', 'Item 0', 'Fixed', false, true)];
+    for (let index = 1; index <= 40; index += 1) snapshots.push(read(`r${index}`, `Item ${index}`, 'Fixed', false, true));
+    const { surface: bounded } = await launched({ snapshot: snapshots }, { observe: false });
+    const ids = (bounded as unknown as { ids: Map<string, string> }).ids;
+    for (let index = 0; index < 40; index += 1) await bounded.observe(operation(), undefined);
+    expect(ids.size).toBeLessThanOrEqual(8);
+  });
+
+  it('retires absent intrinsic descendants inside complete disambiguated subtrees on partial reads', async () => {
+    const view = (snap: string, itemName: string, complete: boolean) =>
+      screen(
+        'w-mine',
+        {
+          name: 'Split',
+          bounds: { x: 0, y: 0, width: 600, height: 400 },
+          children: [
+            {
+              role: 'scrollarea',
+              ref_id: `@${snap}:s1`,
+              available_actions: ['Scroll'],
+              scroll_axes: ['vertical'],
+              children: [{ role: 'outline', ref_id: `@${snap}:out`, children: [{ role: 'treeitem', name: 'Nav', ref_id: `@${snap}:nav` }] }],
+            },
+            {
+              role: 'scrollarea',
+              ref_id: `@${snap}:s2`,
+              available_actions: ['Scroll'],
+              scroll_axes: ['vertical'],
+              children: [
+                {
+                  role: 'list',
+                  name: 'Actions',
+                  ref_id: `@${snap}:actions`,
+                  children: [{ role: 'button', name: itemName, ref_id: `@${snap}:item`, available_actions: ['Click'], bounds: { x: 20, y: 20, width: 80, height: 24 } }],
+                },
+              ],
+            },
+            { role: 'list', name: 'Slow', subtree_truncated: !complete, children: [] },
+          ],
+        },
+        { complete },
+      );
+    // Complete -> partial with Item 2 -> complete with Item 1 again: Item 1 must get a fresh id rather than resurrecting.
+    const { surface: lifecycle } = await launched(
+      { snapshot: [view('s0', 'Item 1', true), view('s1', 'Item 1', true), view('s2', 'Item 2', false), view('s3', 'Item 1', true)] },
+      { observe: false },
+    );
+    const buttonId = (root: SemanticNode) => root.children?.[1]?.children?.[0]?.children?.[0]?.ref.id;
+    const first = buttonId((await lifecycle.observe(operation(), undefined)).root);
+    await lifecycle.observe(operation(), undefined);
+    const back = buttonId((await lifecycle.observe(operation(), undefined)).root);
+    expect(back).not.toBe(first);
+    // Rotating button names across 30 partial reads keeps ids bounded.
+    const rotating = [view('r0', 'Item 0', false)];
+    for (let index = 1; index <= 30; index += 1) rotating.push(view(`r${index}`, `Item ${index}`, false));
+    const { surface: bounded } = await launched({ snapshot: rotating }, { observe: false });
+    const ids = (bounded as unknown as { ids: Map<string, string> }).ids;
+    for (let index = 0; index < 30; index += 1) await bounded.observe(operation(), undefined);
+    expect(ids.size).toBeLessThanOrEqual(8);
+  });
+
+  it('routes actions to the right interactive card after reorder and never redirects after same-count replacement', async () => {
+    const card = (snap: string, title: string, ref: string) => ({
+      role: 'group',
+      name: 'Card',
+      ref_id: `@${snap}:card-${title}`,
+      bounds: { x: 10, y: 10, width: 200, height: 40 },
+      children: [
+        { role: 'statictext', value: title },
+        { role: 'button', name: 'Delete', ref_id: ref, available_actions: ['Click'], bounds: { x: 140, y: 15, width: 50, height: 24 } },
+      ],
+    });
+    const cards = (snap: string, items: readonly [string, string][]) =>
+      screen('w-mine', { name: 'Cards', bounds: { x: 0, y: 0, width: 300, height: 300 }, children: items.map(([title, ref]) => card(snap, title, ref)) });
+    const { surface, fake } = await launched(
+      {
+        snapshot: [
+          cards('s0', [['A', '@s0:A'], ['B', '@s0:B']]),
+          cards('s1', [['A', '@s1:A'], ['B', '@s1:B']]),
+          cards('s2', [['B', '@s2:B'], ['A', '@s2:A']]),
+          cards('s3', [['B', '@s3:B'], ['C', '@s3:C']]),
+        ],
+      },
+      { observe: false },
+    );
+    const first = await surface.observe(operation(), undefined);
+    const deleteOf = (root: SemanticNode, title: string) =>
+      root.children?.find((node) => node.children?.[0]?.text === title)?.children?.find((node) => node.name === 'Delete')?.ref;
+    const deleteA = deleteOf(first.root, 'A')!;
+    // Reorder [A, B] -> [B, A] with an intervening locate: tapping A's id still targets A's newest ref, never B's.
+    await surface.locate(
+      { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true }, name: { kind: 'string', value: 'Delete', exact: true } } },
+      operation(),
+    );
+    await surface.perform(deleteA, { kind: 'tap' }, operation());
+    expect(last(fake, 'act')).toMatchObject({ ref: '@s2:A', action: 'click' });
+    // Replace [B, A] -> [B, C] at the same count: A's old id is not reassigned to B or C, so it keeps A's stale ref rather than clicking B or C.
+    const replaced = await surface.observe(operation(), undefined);
+    expect(deleteOf(replaced.root, 'B')?.id).not.toBe(deleteA.id);
+    expect(deleteOf(replaced.root, 'C')?.id).not.toBe(deleteA.id);
+    await surface.perform(deleteA, { kind: 'tap' }, operation());
+    expect(last(fake, 'act')).toMatchObject({ ref: '@s2:A', action: 'click' });
+  });
+
+  it('keeps sibling unnamed scrollarea and marker ids stable across DesktopSurface observations', async () => {
+    const doc = (snap: string, value: string) =>
+      screen('w-mine', {
+        name: 'Editor',
+        bounds: { x: 0, y: 0, width: 600, height: 400 },
+        children: [
+          { role: 'scrollarea', ref_id: `@${snap}:s1`, available_actions: ['Scroll'], scroll_axes: ['vertical'], children: [{ role: 'statictext', value: 'Sidebar' }] },
+          {
+            role: 'scrollarea',
+            ref_id: `@${snap}:s2`,
+            available_actions: ['Scroll'],
+            scroll_axes: ['vertical'],
+            children: [
+              ...Array.from({ length: 15 }, (_, index) => ({ role: 'unknown', ref_id: `@${snap}:m${index}`, available_actions: ['ScrollTo'] })),
+              { role: 'textfield', name: 'Body', ref_id: `@${snap}:body`, value, available_actions: ['SetValue', 'TypeText'] },
+            ],
+          },
+        ],
+      });
+    const { surface } = await launched({ snapshot: [doc('s0', ''), doc('s1', ''), doc('s2', ''), doc('s3', 'abc')] }, { observe: false });
+    const allNodes = (node: SemanticNode): SemanticNode[] => [node, ...(node.children ?? []).flatMap(allNodes)];
+    const first = await surface.observe(operation(), undefined);
+    const second = await surface.observe(operation(), undefined);
+    const typed = await surface.observe(operation(), undefined);
+    expect(allNodes(second.root).map((node) => node.ref.id)).toEqual(allNodes(first.root).map((node) => node.ref.id));
+    expect(allNodes(typed.root).map((node) => node.ref.id)).toEqual(allNodes(first.root).map((node) => node.ref.id));
+    expect(allNodes(typed.root).find((node) => node.name === 'Body')?.value).toBe('abc');
+  });
 });
 
 describe('DesktopSurface: windows', () => {

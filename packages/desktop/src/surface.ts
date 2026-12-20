@@ -159,6 +159,28 @@ function optionLabel(option: SelectOption): string {
   throw unsupported('a desktop list selects an option by its label; select by { index } is not supported');
 }
 
+/** Extracts the `namedKey` of a count-keyed (`["nth", namedKey, total, index]`) identity suffix, or `undefined` if not one. */
+function nthNamedKey(childKey: string): string | undefined {
+  if (!childKey.startsWith('["nth",')) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(childKey);
+    return Array.isArray(parsed) && parsed[0] === 'nth' && typeof parsed[1] === 'string' ? parsed[1] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a child identity suffix was synthesized by look-alike disambiguation. */
+function isDisambiguatedKey(childKey: string): boolean {
+  return (
+    childKey.startsWith('["nth",') ||
+    childKey.startsWith('["content",') ||
+    childKey.startsWith('["text",') ||
+    childKey.startsWith('["landmarks",') ||
+    childKey.startsWith('["content-sig",')
+  );
+}
+
 export class DesktopSurface {
   private driver: DesktopDriver | undefined;
   private app: DesktopApp = {};
@@ -603,7 +625,9 @@ export class DesktopSurface {
    * read, or the status items. An identity of that scope a complete snapshot
    * no longer has is retired: a control that went, or now has a look-alike
    * sibling, never passes its id on to another. A snapshot cut short retires
-   * only the identities it saw a look-alike take. Another scope's identities
+   * the identities it saw a look-alike take, absent disambiguated identities
+   * under completely enumerated parents, and unreachable descendants of
+   * retired parents. Another scope's identities
    * stay, so its controls keep their ids when it is read again. A snapshot
    * that left out items of a long list out of view retires as a complete one
    * does: it cannot tell an item that went from one out of view, and an
@@ -614,20 +638,86 @@ export class DesktopSurface {
     // An interactive read prunes the tree, a whole one does not: each keeps its own identities, so one never retires the other's ids.
     const prefix = `${scope}|${options.interactive ? 'i' : 'w'}|`;
     const used = new Set<string>();
+    const present = new Set<string>();
     const shared = new Set<string>();
+    const sharedNthGroups = new Set<string>();
+    const completeParents = new Set<string>();
+    const completeDisambiguatedParents = new Set<string>();
     const screen = projectSnapshot(
       raw,
       (identity) => {
         if (identity === undefined) return this.idFor(undefined);
         const scoped = `${prefix}${identity}`;
         used.add(scoped);
+        present.add(scoped);
         return this.idFor(scoped);
       },
-      { ...options, onLookAlike: (identity) => shared.add(`${prefix}${identity}`), priorIdOf: (identity) => this.ids.get(`${prefix}${identity}`) },
+      {
+        ...options,
+        onLookAlike: (identity, nthGroup) => {
+          shared.add(`${prefix}${identity}`);
+          if (nthGroup !== undefined) sharedNthGroups.add(nthGroup);
+        },
+        onCompleteParent: (prior, disambiguated) => {
+          completeParents.add(prior);
+          if (disambiguated) completeDisambiguatedParents.add(prior);
+        },
+        onPriorSeen: (identity) => {
+          present.add(`${prefix}${identity}`);
+        },
+        priorIdOf: (identity) => this.ids.get(`${prefix}${identity}`),
+      },
     );
-    // A read that ran out of time saw only part of the window: what it did not reach may still be there, so only an identity it saw a twin take retires.
+    // A read that ran out of time saw only part of the window: what it did not reach may still be there, so only
+    // identities it saw a twin take, absent disambiguated identities under completely enumerated parents (and any
+    // absent children under completely enumerated parents inside disambiguated subtrees), and unreachable descendants
+    // of retired parents retire.
     const partial = raw.complete === false || raw.truncated === true;
-    for (const identity of this.ids.keys()) if (identity.startsWith(prefix) && !used.has(identity) && (!partial || shared.has(identity))) this.ids.delete(identity);
+    const retired = (identity: string): boolean => {
+      if (shared.has(identity)) return true;
+      const slash = identity.indexOf('/', prefix.length);
+      if (slash === -1) return false;
+      const parentId = identity.slice(prefix.length, slash);
+      if (completeDisambiguatedParents.has(parentId)) return true;
+      const childKey = identity.slice(slash + 1);
+      if (!isDisambiguatedKey(childKey)) return false;
+      if (completeParents.has(parentId)) return true;
+      if (sharedNthGroups.size === 0 || !childKey.startsWith('["nth",')) return false;
+      const groupKey = nthNamedKey(childKey);
+      return groupKey !== undefined && sharedNthGroups.has(`${parentId}/${groupKey}`);
+    };
+    const retiredIds: string[] = [];
+    for (const [identity, mintedId] of this.ids) {
+      if (!identity.startsWith(prefix)) continue;
+      if (partial ? !present.has(identity) && retired(identity) : !used.has(identity)) {
+        this.ids.delete(identity);
+        if (partial) retiredIds.push(mintedId);
+      }
+    }
+    if (partial && retiredIds.length > 0) {
+      // Sweep unreachable descendant identities whose parent id retired so repeated partial reads keep `this.ids` bounded.
+      const byParent = new Map<string, string[]>();
+      for (const identity of this.ids.keys()) {
+        if (!identity.startsWith(prefix)) continue;
+        const slash = identity.indexOf('/', prefix.length);
+        if (slash === -1) continue;
+        const parent = identity.slice(prefix.length, slash);
+        const list = byParent.get(parent);
+        if (list === undefined) byParent.set(parent, [identity]);
+        else list.push(identity);
+      }
+      while (retiredIds.length > 0) {
+        const gone = retiredIds.pop()!;
+        const orphans = byParent.get(gone);
+        if (orphans === undefined) continue;
+        byParent.delete(gone);
+        for (const orphan of orphans) {
+          const orphanId = this.ids.get(orphan);
+          this.ids.delete(orphan);
+          if (orphanId !== undefined) retiredIds.push(orphanId);
+        }
+      }
+    }
     return screen;
   }
 
