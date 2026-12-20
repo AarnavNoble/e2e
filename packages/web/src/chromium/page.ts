@@ -2452,15 +2452,19 @@ export class CdpPage {
     if (targetInfo.type !== 'iframe') {
       // A worker has no frames: the hooks and user-agent/locale overrides run before it starts.
       // The worker's script request starts on the page's session and finishes on the worker's.
-      const offs = targetInfo.type === 'worker'
-        ? [
-          child.on('Target.attachedToTarget', (event) => this.trackChildAttached(event, child)),
-          child.on('Target.detachedFromTarget', ({ sessionId: detached }) => this.childDetached(detached)),
-          child.on('Network.requestWillBeSent', (event) => this.requestStarted(child, event)),
-          child.on('Network.loadingFinished', ({ requestId }) => this.requestEnded(child, requestId)),
-          child.on('Network.loadingFailed', ({ requestId, errorText }) => this.requestEnded(child, requestId, errorText)),
-        ]
-        : [];
+      const offs = [
+        // Chromium holds a worker it restarts after a crash, as a service worker's update does, until it is resumed again.
+        child.on('Inspector.targetReloadedAfterCrash', () => void child.send('Runtime.runIfWaitingForDebugger').catch(() => undefined)),
+        ...targetInfo.type === 'worker'
+          ? [
+            child.on('Target.attachedToTarget', (event) => this.trackChildAttached(event, child)),
+            child.on('Target.detachedFromTarget', ({ sessionId: detached }) => this.childDetached(detached)),
+            child.on('Network.requestWillBeSent', (event) => this.requestStarted(child, event)),
+            child.on('Network.loadingFinished', ({ requestId }) => this.requestEnded(child, requestId)),
+            child.on('Network.loadingFailed', ({ requestId, errorText }) => this.requestEnded(child, requestId, errorText)),
+          ]
+          : [],
+      ];
       this.sessions.set(sessionId, { session: child, info, offs });
       // A worker has no frame to mark and nothing to report to: it runs whatever its hooks did.
       const setup: Promise<unknown>[] = [this.runHooks(child, info).catch(() => undefined)];

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { EngineError, TestError, type EngineCall, type EngineEvent } from '@e2e-dev/core/engine';
+import { EngineError, TestError, withTimeout, type EngineCall, type EngineEvent } from '@e2e-dev/core/engine';
 import { CLOSED_SHADOW_ROOTS_KEY, REGISTRY_KEY } from '@e2e-dev/dom';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,6 +95,12 @@ async function listen() {
     } else if (req.url === '/worker.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end("console.log('worker started')");
+    } else if (req.url === '/versioned.js') {
+      // New bytes on every fetch, so each update installs a new version, which waits until its page tells it to take over.
+      const version = hits.filter((hit) => hit === req.url).length;
+      res.writeHead(200, { 'Content-Type': 'application/javascript' });
+      res.end(`addEventListener('message', (event) => { if (event.data === 'skip') skipWaiting(); });
+        addEventListener('fetch', (event) => { if (event.request.url.endsWith('/version')) event.respondWith(new Response('v${version}')); });`);
     } else if (req.url === '/identity.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end(`addEventListener('message', async (event) => {
@@ -1541,6 +1547,33 @@ process.stdin.on('end', () => {
       await tab.goto(app.origin);
       await tab.evaluate(async () => { await navigator.serviceWorker.register('/worker.js'); });
       await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: 'console', text: 'worker started' })));
+    } finally {
+      await worker.dispose({ signal: AbortSignal.timeout(10_000) });
+    }
+  });
+
+  it('keeps a page fetching through its service worker after an update restarts the old version', async () => {
+    const { worker } = await startWorker({}, { app: appAt(app.origin) });
+    try {
+      const tab = await testPage((await openHandle(worker)).handle);
+      await tab.goto(app.origin);
+      await tab.evaluate(async () => {
+        await navigator.serviceWorker.register('/versioned.js');
+        await navigator.serviceWorker.ready;
+      });
+      await tab.goto(app.origin);
+      // Activating the waiting version has Chromium restart the old one, held until a debugger client resumes it again.
+      const fetched = tab.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration!.update();
+        const next = (registration!.installing ?? registration!.waiting)!;
+        if (next.state !== 'installed') {
+          await new Promise<void>((resolve) => next.addEventListener('statechange', () => { if (next.state === 'installed') resolve(); }));
+        }
+        next.postMessage('skip', []);
+        return (await fetch('/version')).text();
+      });
+      expect(await withTimeout(fetched, 10_000, () => new Error('the fetch never settled'))).toMatch(/^v\d+$/);
     } finally {
       await worker.dispose({ signal: AbortSignal.timeout(10_000) });
     }

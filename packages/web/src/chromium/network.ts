@@ -633,6 +633,8 @@ export class CdpNetworkManager {
   async attachServiceWorker(session: Session): Promise<void> {
     const enabled = Promise.all([session.send('Network.enable'), session.send('Runtime.enable')]);
     await Promise.all([enabled, this.attachSession(session, 'service_worker')]);
+    // Chromium holds a worker it restarts after a crash, as an update does to the old version, until it is resumed again.
+    session.on('Inspector.targetReloadedAfterCrash', () => void session.send('Runtime.runIfWaitingForDebugger').catch(() => undefined));
     await session.send('Runtime.runIfWaitingForDebugger');
   }
 
