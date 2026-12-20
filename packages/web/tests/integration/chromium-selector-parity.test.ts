@@ -94,10 +94,12 @@ describe('Chromium CDP selector and role-query parity', () => {
       <button data-testid="pres-alt"><img role="presentation" alt="icon">Dismiss</button>
       <button data-testid="pres-title"><span role="none" title="Tip"></span>Open</button>
       <button data-testid="pres-global"><img role="none" aria-hidden="false" alt="icon">Close</button>
+      <button data-testid="pres-svg"><svg role="presentation" width="10" height="10"><title>Star</title></svg>Save</button>
     `);
     await expectSameAsPlaywright('role=button[name="Dismiss"]', ['pres-alt']);
     await expectSameAsPlaywright('role=button[name="Open"]', ['pres-title']);
     await expectSameAsPlaywright('role=button[name="iconClose"]', ['pres-global']);
+    await expectSameAsPlaywright('role=button[name="Save"]', ['pres-svg']);
   });
 
   it('aligns raw role= shadow-host accname in default and include-hidden modes', async () => {

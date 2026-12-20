@@ -190,7 +190,9 @@ describe('role mapping', () => {
     expect(nodes.get('titled')).toMatchObject({ role: 'image', name: 'Close' });
     expect(nodes.get('labelled')).toMatchObject({ role: 'image', name: 'Labelled' });
     expect(nodes.has('decorative')).toBe(false);
-    expect(nodes.get('home')).toMatchObject({ role: 'link', name: 'Home' });
+    // A presentational svg's title names nothing, not even the link around it.
+    expect(nodes.get('home')).toMatchObject({ role: 'link' });
+    expect(nodes.get('home')?.name).toBeUndefined();
     const { tree } = await capture();
     expect(flatten(tree).filter((node) => node.role === 'presentation' || node.role === 'none')).toEqual([]);
     expect(await page.getByRole('img').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid'))))

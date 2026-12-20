@@ -931,8 +931,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   /**
    * The `<title>` child an SVG element is named by (SVG-AAM), as Playwright
    * reads it: `<svg><title>Close</title></svg>` is the image "Close". An svg
-   * marked `presentation` or `none` takes no name of its own from it, though
-   * the title still names a link or button around it.
+   * marked `presentation` or `none` takes no name from it, and adds none to a
+   * link or button around it.
    */
   const svgTitleOf = (el: Element): string | null => {
     if (!(el instanceof SVGElement)) return null;
@@ -1129,7 +1129,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (ariaLabel !== null && ariaLabel.trim() !== '') return ariaLabel.trim();
     // A `presentation` or `none` element has no text alternative of its own: an icon's `alt` or `title` never names the button around it.
     const presentational = isPresentational(el);
-    const alternative = (presentational ? null : altOf(el)) ?? svgTitleOf(el);
+    const alternative = presentational ? null : (altOf(el) ?? svgTitleOf(el));
     if (alternative !== null) return alternative;
     const optionLabel = optionLabelOf(el);
     if (optionLabel !== null) return optionLabel;
@@ -1238,7 +1238,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         out += child.nodeValue ?? '';
         continue;
       }
-      if (!(child instanceof Element)) continue;
+      // An SVG `<title>` or `<desc>` never renders: it names its parent, not what holds it.
+      if (!(child instanceof Element) || child instanceof SVGTitleElement || child instanceof SVGDescElement) continue;
       const style = styleOf(child);
       const token = contentNameOf(child, style, walk);
       const block = tagOf(child) === 'BR' || (style?.display ?? 'inline') !== 'inline';
