@@ -72,6 +72,18 @@ export function isDisconnectedError(cause: unknown): boolean {
   return !(cause instanceof EngineError) && !isE2EError(cause) && CLOSED.test(textOf(cause));
 }
 
+const CLOSED_WHILE_ATTACHING = 'the page closed while attaching';
+
+/** A tab that closed before its setup finished. */
+export function closedWhileAttaching(): EngineError {
+  return new EngineError('ENGINE_FAILURE', CLOSED_WHILE_ATTACHING, { retryable: false });
+}
+
+/** Whether a tab's setup failed because the tab, or its own session, went away. */
+export function isTabClosedError(cause: unknown): boolean {
+  return isDisconnectedError(cause) || (cause instanceof EngineError && cause.message === CLOSED_WHILE_ATTACHING);
+}
+
 /** Crash failures of calls whose input may already have reached the app before the renderer died. */
 const CRASHED_AFTER_SEND = new WeakSet<Error>();
 

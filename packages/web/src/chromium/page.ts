@@ -16,7 +16,7 @@ import { invalidState } from '../support.ts';
 import { ProtocolError, type Connection, type Session } from './cdp/connection.ts';
 import { HeldInput, Keyboard, Mouse, Touchscreen, type DragProbe } from './cdp/input.ts';
 import { downloadCancelSignal } from './downloads.ts';
-import { isDisconnectedError, isNavigationRaceError, pageCrashed, PageScriptError, PRE_MUTATION_DETACHED, stale } from './errors.ts';
+import { closedWhileAttaching, isDisconnectedError, isNavigationRaceError, pageCrashed, PageScriptError, PRE_MUTATION_DETACHED, stale } from './errors.ts';
 import { CLOCK_INIT_SCRIPT, clockControl } from './in-page/clock.ts';
 import { mayAffectGeometry, nodeOp, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
 
@@ -691,7 +691,7 @@ export class CdpPage {
         if (!settled) break;
       }
       if (page.isClosed()) {
-        throw new EngineError('ENGINE_FAILURE', 'the page closed while attaching', { retryable: false });
+        throw closedWhileAttaching();
       }
     } catch (cause) {
       page.markClosed();
