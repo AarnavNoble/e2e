@@ -342,7 +342,7 @@ test('${name} second', async () => { expect(ran).toBe(1); });`;
       );
       project.cleanup();
       expect(outcome.report.run.errors).toEqual([]);
-      expect(outcome.results.map((result) => [result.test.title, result.status]).toSorted()).toEqual([
+      expect(outcome.results.map((result) => [result.test.title, result.status]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? ''))).toEqual([
         ['a first', 'passed'],
         ['a second', 'passed'],
         ['b first', 'passed'],

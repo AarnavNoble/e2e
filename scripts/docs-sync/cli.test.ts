@@ -108,8 +108,8 @@ function runCli(
   };
 }
 
-describe('docs-sync cli', () => {
-  it('plans unpicked docs commits, uses matching checkpoints, and rescans when a release moves docs-live', () => {
+void describe('docs-sync cli', () => {
+  void it('plans unpicked docs commits, uses matching checkpoints, and rescans when a release moves docs-live', () => {
     const repo = makeRepo();
 
     const codeOnlySha = repo.commitFile('packages/core/index.ts', 'export const v = 2;\n', 'feat(core): bump');
@@ -162,7 +162,7 @@ describe('docs-sync cli', () => {
     assert.match(rescanned.output, new RegExp(docsSha2));
   });
 
-  it('supports single-commit COMMIT_SHA planning and skips commits already on origin/docs-live', () => {
+  void it('supports single-commit COMMIT_SHA planning and skips commits already on origin/docs-live', () => {
     const repo = makeRepo();
     const docsSha = repo.commitFile('docs/index.mdx', '# Updated\n', 'docs: update');
     repo.runGit('push', 'origin', 'main');
@@ -179,7 +179,7 @@ describe('docs-sync cli', () => {
     assert.match(alreadyReleased.output, /^has-candidates=false$/m);
   });
 
-  it('caps candidates per run and resumes remaining backlog from the evaluated checkpoint', () => {
+  void it('caps candidates per run and resumes remaining backlog from the evaluated checkpoint', () => {
     const repo = makeRepo();
     const docs1 = repo.commitFile('docs/one.mdx', '# One\n', 'docs: add one');
     const docs2 = repo.commitFile('docs/two.mdx', '# Two\n', 'docs: add two');
@@ -221,7 +221,7 @@ describe('docs-sync cli', () => {
     assert.match(batch2.output, new RegExp(docs3));
   });
 
-  it('deterministically applies selected commits, strips non-docs paths, and routes conflicts to a branch', () => {
+  void it('deterministically applies selected commits, strips non-docs paths, and routes conflicts to a branch', () => {
     const repo = makeRepo();
     // Unreleased commit modifies docs/index.mdx line 1.
     repo.commitFile('docs/index.mdx', '# Unreleased API\n', 'feat: unreleased docs change');
@@ -293,7 +293,7 @@ describe('docs-sync cli', () => {
     assert.doesNotMatch(replan.output, new RegExp(conflictSha));
   });
 
-  it('handles deletions alongside conflicts, modify/delete conflicts, and inherited cherry-pick trailers', () => {
+  void it('handles deletions alongside conflicts, modify/delete conflicts, and inherited cherry-pick trailers', () => {
     const repo = makeRepo();
     const pageToDelete = repo.commitFile('docs/old.mdx', '# Old v1\n', 'docs: add old page');
     const modifyDeleteTarget = repo.commitFile('docs/stale.mdx', '# Stale v1\n', 'docs: add stale page');
@@ -369,7 +369,7 @@ describe('docs-sync cli', () => {
     assert.ok(modifyDeleteTarget.length === 40);
   });
 
-  it('rejects arbitrary unreviewed edits, missing provenance, disallowed paths, and dirty trees', () => {
+  void it('rejects arbitrary unreviewed edits, missing provenance, disallowed paths, and dirty trees', () => {
     const repo = makeRepo();
     const goodSha = repo.commitFile('docs/typo.mdx', 'fixed\n', 'docs: fix typo');
     const badSha = repo.commitFile('packages/core/index.ts', 'export const v = 99;\n', 'feat: bad');
@@ -426,7 +426,7 @@ describe('docs-sync cli', () => {
     assert.match(revertedDisallowed.stderr, /packages\/core\/index\.ts/);
   });
 
-  it('distinguishes genuine empty cherry-picks from git errors and surfaces failed docs checks', () => {
+  void it('distinguishes genuine empty cherry-picks from git errors and surfaces failed docs checks', () => {
     const repo = makeRepo();
     const alreadyThereSha = repo.commitFile('docs/already.mdx', '# Same\n', 'docs: add already');
     const checkFailSha = repo.commitFile('docs/broken.mdx', '# Broken\n', 'docs: add broken');

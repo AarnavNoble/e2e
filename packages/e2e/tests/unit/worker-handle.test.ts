@@ -140,8 +140,8 @@ const BOOT_TEST: CollectedTest = {
  * started: disposal reaches only a worker an attempt started.
  */
 async function bootedWorker(engine: Engine, host: Pick<TargetWorkerHost, 'fatal' | 'finished'> & { onShutdownDone?: () => void }): Promise<TargetWorker> {
-  const ready = deferred<void>();
-  const unitDone = deferred<void>();
+  const ready = deferred();
+  const unitDone = deferred();
   const config = resolveConfig({ targets: [{ name: 'fake', engine }], cache: 'off' }, { projectRoot: PACKAGE_ROOT, env: {} });
   const target = config.targets[0]!;
   const pair = {
@@ -191,9 +191,9 @@ describe('TargetWorker disposal', () => {
   });
 
   it.each(['terminate', 'shutdown'] as const)('keeps a started reusable disposal on %s and disposes once', async (escalation) => {
-    const disposing = deferred<void>();
-    const finishDisposal = deferred<void>();
-    const finished = deferred<void>();
+    const disposing = deferred();
+    const finishDisposal = deferred();
+    const finished = deferred();
     const events: string[] = [];
     const engine = disposingEngine(async (options) => {
       events.push(options.reuseSignal !== undefined && !options.reuseSignal.aborted ? 'dispose-reusable' : 'dispose-final');
@@ -223,7 +223,7 @@ describe('TargetWorker disposal', () => {
     { messages: [{ type: 'shutdown' }] as const },
     { messages: [{ type: 'shutdown', preserveResources: true }, { type: 'shutdown' }] as const },
   ])('defaults to final cleanup and revokes reuse before queued disposal starts %#', async ({ messages }) => {
-    const finished = deferred<void>();
+    const finished = deferred();
     const events: string[] = [];
     const engine = disposingEngine(async (options) => {
       events.push(options.reuseSignal !== undefined && !options.reuseSignal.aborted ? 'reusable' : 'final');

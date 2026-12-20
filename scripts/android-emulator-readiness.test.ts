@@ -102,7 +102,7 @@ require('node:module').syncBuiltinESMExports();
   return { result, state: JSON.parse(readFileSync(state, 'utf8')), calls: readFileSync(calls, 'utf8'), dismissedAt, timed };
 }
 
-test('workflow locks with Swipe enabled, then dismisses that keyguard before starting the suite', (t) => {
+void test('workflow locks with Swipe enabled, then dismisses that keyguard before starting the suite', (t) => {
   const { result, state, calls } = run(t);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(state.swipe, true, 'the lock test still needs Swipe');
@@ -142,7 +142,7 @@ const refusals: Record<string, { error: RegExp; dismissals: number | 'repeated';
 };
 
 for (const [mode, expected] of Object.entries(refusals)) {
-  test(`workflow refuses to start the suite when keyguard is ${mode}`, (t) => {
+  void test(`workflow refuses to start the suite when keyguard is ${mode}`, (t) => {
     const { result, dismissedAt, timed } = run(t, mode, 'deterministic', expected.costs);
     assert.equal(result.status, 1, 'the script itself must refuse, not the test timeout');
     assert.doesNotMatch(result.stdout, /suite-started/);
@@ -166,7 +166,7 @@ for (const [mode, expected] of Object.entries(refusals)) {
   });
 }
 
-test('preparation asks again when the emulator drops its first dismissal', (t) => {
+void test('preparation asks again when the emulator drops its first dismissal', (t) => {
   const { result, state, dismissedAt } = run(t, 'dropped');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(state.showing, false, 'the suite must not start behind keyguard');
@@ -179,7 +179,7 @@ test('preparation asks again when the emulator drops its first dismissal', (t) =
 // short ones: the first non-secure read comes about 7.8 seconds in.
 const lateSettle = [2500, 2500, 2500];
 
-test('preparation asks as often as needed after a late settle', (t) => {
+void test('preparation asks as often as needed after a late settle', (t) => {
   // Reads of 400 ms after the settle keep three requests to about seven polls.
   const { result, state, dismissedAt } = run(t, 'slow-dropped', 'deterministic', { 'dumpsys window policy': [...lateSettle, 400] });
   assert.equal(result.status, 0, result.stderr);
@@ -189,7 +189,7 @@ test('preparation asks as often as needed after a late settle', (t) => {
   assert.match(result.stdout, /suite-started/);
 });
 
-test('preparation gives each setup call fifteen seconds', (t) => {
+void test('preparation gives each setup call fifteen seconds', (t) => {
   const { result, timed } = run(t);
   assert.equal(result.status, 0, result.stderr);
   const setup = timed.filter((call) => !['dumpsys window policy', 'wm dismiss-keyguard'].includes(call.command));
@@ -197,7 +197,7 @@ test('preparation gives each setup call fifteen seconds', (t) => {
   assert.ok(setup.every((call) => call.timeout === 15000), JSON.stringify(setup));
 });
 
-test('preparation waits for the screen without asking again once the keyguard is hidden', (t) => {
+void test('preparation waits for the screen without asking again once the keyguard is hidden', (t) => {
   const { result, state, dismissedAt } = run(t, 'waking');
   assert.equal(result.status, 0, result.stderr);
   assert.ok(state.readsAfterDismissal > 15, 'the suite must not start before the screen is on');
@@ -205,7 +205,7 @@ test('preparation waits for the screen without asking again once the keyguard is
   assert.match(result.stdout, /suite-started/);
 });
 
-test('preparation gives the dismissal its own budget when non-secure state arrives late', (t) => {
+void test('preparation gives the dismissal its own budget when non-secure state arrives late', (t) => {
   // Non-secure state arrives 100 ms before the settle budget ends, and the request takes 300 ms.
   const { result, dismissedAt, timed } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [29900, 50], 'wm dismiss-keyguard': [300] });
   assert.equal(result.status, 0, result.stderr);
@@ -218,20 +218,20 @@ test('preparation gives the dismissal its own budget when non-secure state arriv
   assert.match(result.stdout, /suite-started/);
 });
 
-test('preparation does not start the suite on a ready read that returns after the dismissal budget', (t) => {
+void test('preparation does not start the suite on a ready read that returns after the dismissal budget', (t) => {
   const { result } = run(t, 'normal', 'deterministic', { 'dumpsys window policy': [50, 50, 10001] });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /readiness exceeded its budget/);
   assert.doesNotMatch(result.stdout, /suite-started/);
 });
 
-test('agentic preparation does not enable Swipe', (t) => {
+void test('agentic preparation does not enable Swipe', (t) => {
   const { result, state } = run(t, 'normal', 'agentic');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(state.swipe, false);
 });
 
-test('preparation observes non-secure state before the lock and its single dismissal', (t) => {
+void test('preparation observes non-secure state before the lock and its single dismissal', (t) => {
   const { result, calls } = run(t, 'settling');
   assert.equal(result.status, 0, result.stderr);
   const beforeLock = calls.slice(0, calls.indexOf('set-disabled false'));
@@ -239,7 +239,7 @@ test('preparation observes non-secure state before the lock and its single dismi
   assert.equal(calls.split('wm dismiss-keyguard').length - 1, 1);
 });
 
-test('preparation keeps waiting when one keyguard read cannot be verified', (t) => {
+void test('preparation keeps waiting when one keyguard read cannot be verified', (t) => {
   const { result, calls, dismissedAt } = run(t, 'restarting');
   assert.equal(result.status, 0, result.stderr);
   const beforeLock = calls.slice(0, calls.indexOf('set-disabled false'));
@@ -248,7 +248,7 @@ test('preparation keeps waiting when one keyguard read cannot be verified', (t) 
   assert.match(result.stdout, /suite-started/);
 });
 
-test('preparation waits past five seconds for a keyguard service that connects late', (t) => {
+void test('preparation waits past five seconds for a keyguard service that connects late', (t) => {
   const { result, dismissedAt } = run(t, 'slow-settling', 'deterministic', { 'dumpsys window policy': [...lateSettle, 50] });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(dismissedAt[0]! > 5000, `requests at ${dismissedAt.join(', ')}`);
@@ -256,14 +256,14 @@ test('preparation waits past five seconds for a keyguard service that connects l
   assert.match(result.stdout, /suite-started/);
 });
 
-test('preparation rejects a physical serial before any adb side effect', (t) => {
+void test('preparation rejects a physical serial before any adb side effect', (t) => {
   const { result, calls } = run(t, 'physical');
   assert.equal(result.status, 1);
   assert.equal(calls, '');
   assert.doesNotMatch(result.stdout, /suite-started/);
 });
 
-test('preparation does not dismiss when a non-secure read returns after the budget', (t) => {
+void test('preparation does not dismiss when a non-secure read returns after the budget', (t) => {
   const { result, calls } = run(t, 'budget-expired', 'deterministic', { 'dumpsys window policy': [30001] });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /readiness exceeded its budget/);

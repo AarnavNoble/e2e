@@ -35,37 +35,37 @@ function verify(cwd: string) {
   });
 }
 
-test('web-only npm examples verify zero driver entries', (t) => {
+void test('web-only npm examples verify zero driver entries', (t) => {
   const result = verify(project(t));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /verified 0 dependency graph entries/);
 });
 
-test('mobile npm examples require an installed driver', (t) => {
+void test('mobile npm examples require an installed driver', (t) => {
   const result = verify(project(t, true));
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /No installed agent-device found/);
 });
 
-test('mobile npm examples verify the transitive driver version', (t) => {
+void test('mobile npm examples verify the transitive driver version', (t) => {
   const result = verify(project(t, true, version));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /verified 1 dependency graph entries/);
 });
 
-test('mobile npm examples reject a different driver version', (t) => {
+void test('mobile npm examples reject a different driver version', (t) => {
   const result = verify(project(t, true, '0.21.37'));
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /resolved to 0.21.37, expected/);
 });
 
-test('invalid installed npm graphs still fail verification', (t) => {
+void test('invalid installed npm graphs still fail verification', (t) => {
   const cwd = project(t);
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'example', dependencies: { missing: '1.0.0' } }));
   assert.notEqual(verify(cwd).status, 0);
 });
 
-test('the nightly summary lists failed, cancelled and timed-out matrix jobs', () => {
+void test('the nightly summary lists failed, cancelled and timed-out matrix jobs', () => {
   const workflow = readFileSync(new URL('../.github/workflows/nightly-agent-device.yml', import.meta.url), 'utf8');
   const filter = workflow.match(/--jq '([^']+)'/)?.[1];
   assert.ok(filter, 'workflow must query matrix job results');

@@ -4,8 +4,8 @@ import type { WebContext, BrowserName } from '../../src/index.ts';
 declare const context: WebContext;
 const name: BrowserName = context.metadata.browser;
 const version: string = context.metadata.version;
-void name;
-void version;
+name satisfies unknown;
+version satisfies unknown;
 if (context.metadata.browser === 'firefox') void context.metadata.version.split('.');
 
 // @ts-expect-error a brand is not an engine name.

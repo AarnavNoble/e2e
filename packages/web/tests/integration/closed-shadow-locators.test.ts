@@ -146,7 +146,7 @@ describe('locators inside closed shadow roots', () => {
 
   it('applies the visible flag and the hidden exclusion of a role query inside the root', async () => {
     const hints = await locate(byText(exact('Access code hint: SHADOW-42')));
-    expect(hints.map((node) => node.testId).toSorted()).toEqual(['hint', 'hint-ghost']);
+    expect(hints.map((node) => node.testId).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['hint', 'hint-ghost']);
     const shown = await locate(byText(exact('Access code hint: SHADOW-42'), true));
     expect(shown.map((node) => node.testId)).toEqual(['hint']);
     // A role query never matches a hidden node, as outside a closed root.

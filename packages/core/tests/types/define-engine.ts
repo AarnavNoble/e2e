@@ -61,12 +61,12 @@ const dispose = async () => undefined;
 defineEngine<undefined, 'win', EngineExtensionOf<Tabs>>({ name: 'win', version: '1', platform: 'win' });
 // @ts-expect-error Listing windows alone cannot implement newScreen.
 const noOpen: EngineSessionHandle<EngineExtensionOf<Tabs>> = { observe: observed, screens: listed, dispose };
-void noOpen;
+noOpen satisfies unknown;
 type WithUrl = EngineExtensionOf<ContextBase & { screen: WindowScreen & { url(): Promise<string> } }>;
 // @ts-expect-error A context declaring screen.url() needs screens.url on every handle.
 const noUrl: EngineSessionHandle<WithUrl> = { observe: observed, screens: listed, dispose };
 const withUrl: EngineSessionHandle<WithUrl> = { observe: observed, screens: { ...listed, url: async () => 'about:blank' }, dispose };
-void [noUrl, withUrl];
+[noUrl, withUrl] satisfies unknown;
 const listOnly = defineEngine({
   name: 'windows', version: '1', platform: 'win',
   start: async () => ({ launch: async () => ({ observe: observed, screens: listed, dispose }), dispose }),
@@ -111,7 +111,7 @@ const missingTitle: EngineExtensionOf<ContextBase & { screen: ContextBase['scree
 // A context with no extra members needs no runtime.
 defineEngine<undefined, 'plain', EngineExtensionOf<ContextBase>>({ name: 'plain', version: '1', platform: 'plain' });
 
-void [missingMetadata, missingContext, windowedExtension, customWindowHooks, missingTitle, incomplete, missing, missingScreen, wrongScreen, missingKeys];
+[missingMetadata, missingContext, windowedExtension, customWindowHooks, missingTitle, incomplete, missing, missingScreen, wrongScreen, missingKeys] satisfies unknown;
 
 // @ts-expect-error A declared context extension needs a runtime.
 defineEngine<undefined, 'printer', PrintExtension>({ name: 'printer', version: '1', platform: 'printer' });
@@ -145,7 +145,7 @@ const prepared = defineEngine({
     };
   },
 });
-void (prepared satisfies Engine<Lease, 'web', { context: { pageName: () => string } }>);
+prepared satisfies Engine<Lease, 'web', { context: { pageName: () => string } }>;
 declare const preparedContext: Context<typeof prepared>;
 assertType<Equal<typeof preparedContext.pageName, () => string>>();
 
@@ -159,11 +159,11 @@ const bare = defineEngine({
     return { launch: async () => ({ openApp: async () => undefined, dispose: async () => undefined }), dispose: async () => undefined };
   },
 });
-void (bare satisfies Engine<undefined, 'ios'>);
+bare satisfies Engine<undefined, 'ios'>;
 
 // Any engine is an erased `Engine`, as a target's `engine` holds it.
 const erased: readonly Engine[] = [prepared, bare];
-void erased;
+erased satisfies unknown;
 
 const browserEngine = defineEngine({
   name: 'webContext',
@@ -188,7 +188,7 @@ export async function launched(): Promise<void> {
   // @ts-expect-error a program has no saved test session
   await launch(prepared, { name: 'reviewer', session: 'signed-in' });
   // @ts-expect-error a program runs without a target
-  void plain.target;
+  plain.target satisfies unknown;
   assertType<Equal<ReturnType<typeof context.pageName>, string>>();
   assertType<Equal<typeof context.platform, 'web'>>();
   // @ts-expect-error: the engine adds no such member
@@ -200,9 +200,9 @@ export async function launched(): Promise<void> {
   assertType<Equal<ReturnType<typeof webContext.title>, string>>();
   assertType<Equal<typeof webContext.metadata.browser, string>>();
   // @ts-expect-error: browser is a metadata field
-  void webContext.browser;
+  webContext.browser satisfies unknown;
   // @ts-expect-error: a launched context has no test-only name
-  void webContext.name;
+  webContext.name satisfies unknown;
   await webContext.app.open();
   // @ts-expect-error: restart is an option on app.open()
   await webContext.app.restart();

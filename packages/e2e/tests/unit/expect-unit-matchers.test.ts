@@ -105,7 +105,7 @@ describe('unordered collection equality', () => {
 
   it('reads an iterator entry to its end once, own properties and a self-reference included, and refuses an endless one', () => {
     let closed = 0;
-    const rows = function* (first: unknown): Generator<unknown> {
+    const rows = function* (first: unknown): Generator {
       try {
         yield first;
         yield 2;

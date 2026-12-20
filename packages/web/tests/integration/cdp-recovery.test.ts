@@ -274,7 +274,7 @@ describe('CDP session recovery', () => {
     // Chrome's own notices about `/login`'s form are `verbose` console messages, which the engine reports as `debug`.
     const reported = () =>
       events.filter((event): event is Extract<EngineEvent, { type: 'console' | 'pageError' }> => (event.type === 'console' && event.level !== 'debug') || event.type === 'pageError');
-    const texts = () => reported().map((event) => (event.type === 'pageError' ? event.error?.message : event.text)).toSorted();
+    const texts = () => reported().map((event) => (event.type === 'pageError' ? event.error?.message : event.text)).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''));
     try {
       const fixture = fixtureOf(handle);
       await handle.navigate({ url: `${app.url}/page-errors` }, operation());

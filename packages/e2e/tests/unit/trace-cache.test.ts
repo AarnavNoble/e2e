@@ -242,8 +242,7 @@ describe('decideTraceReplay', () => {
   });
 
   it('requires a recorded start path for a non-navigating trace', () => {
-    const { startPath, ...rest } = trace();
-    void startPath;
+    const { startPath: _startPath, ...rest } = trace();
     expect(decideTraceReplay(entryOf(rest), '/settings')).toEqual({
       action: 'miss',
       reason: 'wrong-context',

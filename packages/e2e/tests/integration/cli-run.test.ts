@@ -529,7 +529,7 @@ test('other', async () => { throw new Error('not selected'); });`,
     const ran = rerun(sharded, ['run', '--shard', '2/2']);
     expect(ran.exitCode).toBe(0);
     const executed = reportOf(sharded).run.results.filter((result) => result.attempts.length > 0);
-    expect(executed.map((result) => result.titlePath.at(-1)).toSorted()).toEqual(['sign in', ...tests(second)].toSorted());
+    expect(executed.map((result) => result.titlePath.at(-1)).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['sign in', ...tests(second)].toSorted());
   });
 
   it('records which shard a report is, and marks every row another shard runs or reports, a skipped test included', async () => {

@@ -932,7 +932,7 @@ test('${name} next', async ({ app }) => {
         { configSource: workerFakeConfigSource(2), runOptions: { maxFailures: 3 } },
       );
       expect(outcome.exitCode).toBe(1);
-      expect(outcome.results.map((result) => [result.test.title, result.status]).toSorted()).toEqual([
+      expect(outcome.results.map((result) => [result.test.title, result.status]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? ''))).toEqual([
         ['a fails', 'failed'],
         ['a next', 'passed'],
         ['b fails', 'failed'],

@@ -3,16 +3,16 @@ import { expect, type Locator } from 'e2e';
 import { surfaceOf, test, type PlaywrightLiveSurface, type WebContext, type WebScreen } from '../../src/index.ts';
 
 test('a web test reads its tabs as screens', async ({ app, context, screen }) => {
-  void (screen satisfies WebScreen);
-  void (context satisfies WebContext);
-  void (context.screen satisfies WebScreen);
-  void ((await screen.url()) satisfies string);
+  screen satisfies WebScreen;
+  context satisfies WebContext;
+  context.screen satisfies WebScreen;
+  await screen.url() satisfies string;
   await screen.navigate('/settings', { timeout: 5_000 });
   await screen.navigate('/settings', { waitUntil: 'domcontentloaded', timeout: 5_000 });
   // @ts-expect-error unsupported navigation event
   await screen.navigate('/settings', { waitUntil: 'commit' });
   // @ts-expect-error use screen.navigate
-  void screen.goto;
+  screen.goto satisfies unknown;
   await screen.back();
   await screen.forward({ timeout: 1_000 });
   await screen.reload();
@@ -20,12 +20,12 @@ test('a web test reads its tabs as screens', async ({ app, context, screen }) =>
   await screen.keyboard.down('Shift');
   await screen.keyboard.up('Shift');
   await screen.mouse.move(1, 2);
-  void ((await screen.screenshot('home')) satisfies string);
-  void (app.baseUrl satisfies string);
-  void (context.app.baseUrl satisfies string);
+  await screen.screenshot('home') satisfies string;
+  app.baseUrl satisfies string;
+  context.app.baseUrl satisfies string;
   // @ts-expect-error the base URL is the app's
-  void context.baseUrl;
-  void ((await context.storage.get()) satisfies Blob);
+  context.baseUrl satisfies unknown;
+  await context.storage.get() satisfies Blob;
   await app.close();
   await app.open({ timeout: 1_000 });
   await app.open({ restart: true });
@@ -54,40 +54,40 @@ test('a web test reads its tabs as screens', async ({ app, context, screen }) =>
   // @ts-expect-error waitForURL is on the screen
   void context.waitForURL('/');
   await screen.waitForURL('/done', { timeout: 1_000 });
-  void ((await screen.title()) satisfies string);
+  await screen.title() satisfies string;
   // @ts-expect-error navigation is on the screen
   void context.goto('/');
   // @ts-expect-error the keyboard is on the screen
-  void context.keyboard;
+  context.keyboard satisfies unknown;
   // @ts-expect-error the mouse is on the screen
-  void context.mouse;
+  context.mouse satisfies unknown;
   void (screen.locator('#save', { within: screen.getByRole('form') }) satisfies Locator);
-  void ((await screen.evaluate(() => document.title)) satisfies string);
-  void ((await screen.evaluate((suffix: string) => document.title + suffix, '!')) satisfies string);
+  await screen.evaluate(() => document.title) satisfies string;
+  await screen.evaluate((suffix: string) => document.title + suffix, '!') satisfies string;
 
   const popup = await context.waitForScreen(() => screen.getByRole('link', 'Help').tap());
-  void (popup satisfies WebScreen);
+  popup satisfies WebScreen;
   void (surfaceOf(context) satisfies PlaywrightLiveSurface | undefined);
-  void (await popup.webMcp.listTools());
-  void ((await context.waitForScreen({ title: 'Receipt', url: /\/receipt/ })) satisfies WebScreen);
+  await popup.webMcp.listTools();
+  await context.waitForScreen({ title: 'Receipt', url: /\/receipt/ }) satisfies WebScreen;
   void (popup.isActive() satisfies Promise<boolean>);
   await popup.reload();
-  void ((await popup.title()) satisfies string);
+  await popup.title() satisfies string;
   await popup.close();
   const [first] = await context.screens({ title: /Help/ });
-  void (first satisfies WebScreen | undefined);
+  first satisfies WebScreen | undefined;
   const blank = await context.newScreen();
   await blank.navigate('/');
-  void ((await context.newScreen('/help')) satisfies WebScreen);
+  await context.newScreen('/help') satisfies WebScreen;
   await blank.activate();
 });
 
 test('a context a web test makes is a web context', { session: 'author', sessions: ['reviewer'] }, async ({ launch }) => {
   const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
-  void (reviewer satisfies WebContext);
+  reviewer satisfies WebContext;
   void (surfaceOf(reviewer) satisfies PlaywrightLiveSurface | undefined);
-  void (reviewer.screen satisfies WebScreen);
-  void ((await reviewer.newScreen()) satisfies WebScreen);
+  reviewer.screen satisfies WebScreen;
+  await reviewer.newScreen() satisfies WebScreen;
   // @ts-expect-error only the launch fixture can open another context
   await reviewer.create({ name: 'third' });
   await reviewer.dispose();

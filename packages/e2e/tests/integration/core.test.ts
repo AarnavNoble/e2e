@@ -726,7 +726,7 @@ test('needs db', async () => {});
       });
 
       const items = z.object({ items: z.array(z.string()) });
-      it.each<[string, z.ZodType<unknown>, (input: unknown) => string, Turn]>([
+      it.each<[string, z.ZodType, (input: unknown) => string, Turn]>([
         ['something no cache can store', z.object({ item: z.string() }).transform(({ item }) => ({ item, label: () => item.toUpperCase() })), (input) => (input as { label: () => string }).label(), lookupBook],
         ['an input with a property set to undefined', z.object({ item: z.string() }).transform(({ item }) => ({ item, note: undefined })), (input) => JSON.stringify(input), lookupBook],
         // A schema that throws is a schema that rejects: the call still runs.

@@ -38,11 +38,11 @@ const listener: NonNullable<LaunchOptions['onEvent']> = (event: SessionEvent) =>
       event satisfies never;
   }
 };
-void listener;
+listener;
 
 // @ts-expect-error launch() never hands a download to onEvent
 const download: SessionEvent = { type: 'download', data: new Blob() };
-void download;
+download;
 
 // @ts-expect-error launch() takes one onEvent, no onNotice of its own
 await launch(engine, { onNotice: () => undefined });
@@ -50,5 +50,5 @@ await launch(engine, { onNotice: () => undefined });
 await launch(engine, { onError: () => undefined });
 
 // What an engine reports is the wider type, and a listener of it takes what onEvent hears.
-const everything = (event: EngineEvent): void => void event;
+const everything = (event: EngineEvent): void => { event; };
 await launch(engine, { onEvent: everything });

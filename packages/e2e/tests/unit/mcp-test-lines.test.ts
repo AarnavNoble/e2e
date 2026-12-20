@@ -803,7 +803,7 @@ describe('SessionTestLines', () => {
     expect(await watched.observe()).not.toHaveProperty('tree');
     expect(await watched.observe({ tree: true })).toHaveProperty('tree', { id: 'root' });
     expect(resolutions).toBe(0);
-    void watched.model;
+    watched.model satisfies unknown;
     expect(resolutions).toBe(1);
   });
 

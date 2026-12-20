@@ -319,7 +319,7 @@ describe('an open modal dialog', () => {
         root.getElementById('shadow').showModal();
       </script>
     `);
-    expect((await buttonNames()).toSorted()).toEqual(['Light', 'Shadow']);
+    expect((await buttonNames()).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['Light', 'Shadow']);
   });
 });
 

@@ -1402,7 +1402,7 @@ describe('scheduler fault handling', () => {
 
     expect(collected.runErrors.map((runError) => runError.error.code)).toEqual(['WORKER_INIT_FAILED']);
     expect(
-      collected.results.map((result) => [result.test.title, result.status, result.skip?.reason]).toSorted(),
+      collected.results.map((result) => [result.test.title, result.status, result.skip?.reason]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? '')),
     ).toEqual([
       ['next', 'skipped', 'worker process failed to start'],
       ['other', 'skipped', 'worker process failed to start'],
@@ -1824,7 +1824,7 @@ describe('scheduler fault handling', () => {
 
     expect(fleet.spawned).toHaveLength(2);
     expect(fleet.unitsByWorker.flat()).toHaveLength(0);
-    expect(collected.results.map((result) => [result.test.title, result.status, result.skip?.reason]).toSorted()).toEqual([
+    expect(collected.results.map((result) => [result.test.title, result.status, result.skip?.reason]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? ''))).toEqual([
       ['a', 'skipped', 'run interrupted before execution'],
       ['b', 'skipped', 'run interrupted before execution'],
     ]);
@@ -1853,7 +1853,7 @@ describe('scheduler fault handling', () => {
     clearTimeout(timer);
 
     expect(collected.runErrors).toEqual([]);
-    expect(collected.results.map((result) => [result.test.title, result.status, result.skip?.reason]).toSorted()).toEqual([
+    expect(collected.results.map((result) => [result.test.title, result.status, result.skip?.reason]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? ''))).toEqual([
       ['a', 'skipped', 'run interrupted before execution'],
       ['b', 'skipped', 'run interrupted before execution'],
     ]);

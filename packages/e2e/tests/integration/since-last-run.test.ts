@@ -504,7 +504,7 @@ describe('--since-last-run', () => {
     expect(plain.outcome.exitCode).not.toBe(0);
     // A run that stops before its tests leaves the last report as it was, and takes only the test it selected out of the record.
     expect(readFileSync(path.join(project.dir, '.e2e', 'report.json'), 'utf8')).toBe(report);
-    expect(Object.values(readRecord(project).settled).map((entry) => entry.testId.split('::').at(-1)).toSorted()).toEqual(['beta', 'gamma']);
+    expect(Object.values(readRecord(project).settled).map((entry) => entry.testId.split('::').at(-1)).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['beta', 'gamma']);
 
     const next = await run(project, config);
     expect(JSON.stringify(next.report.run.errors)).toContain('prepare broke');

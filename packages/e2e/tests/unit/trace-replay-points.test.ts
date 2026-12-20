@@ -24,7 +24,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
 
   it('replays a bare point on a matching viewport (tapAt and hoverAt) and hands off viewport-changed on resize', async () => {
     const points: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void ((name === 'tapAt' || name === 'hoverAt') && points.push([name, detail])) });
+    const host = makeHost({ onAction: (name, detail) => { if ((name === 'tapAt' || name === 'hoverAt')) points.push([name, detail]); } });
     expect(await replayTrace(host, trace([pin, { ...pin, name: 'hoverAt', summary: 'hover (300, 60)' }]))).toMatchObject({ completed: true, executed: 2 });
     expect(points).toEqual([['tapAt', { x: 300, y: 60 }], ['hoverAt', { x: 300, y: 60 }]]);
 
@@ -36,7 +36,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
   it('follows the node the point was placed in, and hands off when it is gone or has no box', async () => {
     const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 100, y: 200, width: 400, height: 200 } };
     const points: unknown[] = [];
-    const host = makeHost({ nodes: [map, email], onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const host = makeHost({ nodes: [map, email], onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     const within = { target: { role: 'img', name: 'Map' }, fx: 0.75, fy: 0.3 };
     expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 400, y: 260 }]);
@@ -54,7 +54,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const shown: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x: 200, y: 0, width: 200, height: 200 } };
     const covered: SemanticNode = { ...shown, rect: { x: 600, y: 0, width: 200, height: 200 }, states: { hidden: true } };
     const points: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     host.capture = async () => screen(host.looks.length < 3 ? [covered] : [shown]);
     expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 300, y: 100 }]);
@@ -69,12 +69,12 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const within = { target: { role: 'img', name: 'Map' }, fx: 0.5, fy: 0.5 };
     const map = (x: number, y = 0): SemanticNode => ({ ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map', rect: { x, y, width: 200, height: 200 } });
     const points: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     host.capture = async () => screen([map(host.looks.length < 3 ? 1300 : 200)]);
     expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 300, y: 100 }]);
 
-    const straddling = makeHost({ nodes: [map(1150)], onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const straddling = makeHost({ nodes: [map(1150)], onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     expect(await replayTrace(straddling, trace([{ ...pin, within: { ...within, fx: 0.9 } }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 300, y: 100 }, { x: 1330, y: 100 }]);
 
@@ -95,7 +95,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const within = { target: { role: 'img', name: 'Map' }, fx: 0.99, fy: 0.5 };
     const map: SemanticNode = { ref: { id: 'm', revision: 'r1' }, role: 'img', name: 'Map' };
     const points: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     host.capture = async () => screen([{ ...map, rect: { x: 200, y: 0, width: host.looks.length === 1 ? 20 : 100, height: 100 } }]);
     expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 299, y: 50 }]);
@@ -132,7 +132,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const within = { target: { role: 'img', name: 'Map', testId: 'map-main', twinsWithoutTestId: true as const }, fx: 0.5, fy: 0.5 };
     const looks = [[gone, twin], [twin], [twin, second], [main, twin, second]];
     const points: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     host.capture = async () => screen(looks[Math.min(host.looks.length, looks.length) - 1]!);
     expect(await replayTrace(host, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 300, y: 60 }]);
@@ -147,7 +147,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const within = { target: { role: 'img', name: 'Map', testId: 'map-main' }, fx: 0.5, fy: 0.5 };
     const play = async (looks: readonly (readonly SemanticNode[])[]) => {
       const points: unknown[] = [];
-      const host = makeHost({ onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+      const host = makeHost({ onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
       host.capture = async () => screen(looks[Math.min(host.looks.length, looks.length) - 1]!);
       return { outcome: await replayTrace(host, trace([{ ...pin, within }])), points, host };
     };
@@ -192,13 +192,13 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const hiddenTwin: SemanticNode = { ...right, ref: { id: 'h', revision: 'r1' }, states: { hidden: true } };
     const within = { target: { role: 'img', name: 'Map' }, fx: 0.5, fy: 0.5 };
     const points: unknown[] = [];
-    const pickHost = makeHost({ nodes: [left, right, hiddenTwin], onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const pickHost = makeHost({ nodes: [left, right, hiddenTwin], onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     expect(await replayTrace(pickHost, trace([{ ...pin, within }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 300, y: 100 }]);
 
     const outer: SemanticNode = { ref: { id: 'h', revision: 'r1' }, role: 'group', name: 'Form', rect: { x: 0, y: 0, width: 400, height: 200 } };
     const inner: SemanticNode = { ref: { id: 'i', revision: 'r1' }, role: 'group', name: 'Form', rect: { x: 10, y: 10, width: 380, height: 180 } };
-    const nestedHost = makeHost({ nodes: [outer, inner], onAction: (name, detail) => void (name === 'tapAt' && points.push(detail)) });
+    const nestedHost = makeHost({ nodes: [outer, inner], onAction: (name, detail) => { if (name === 'tapAt') points.push(detail); } });
     expect(await replayTrace(nestedHost, trace([{ ...pin, within: { target: { role: 'group', name: 'Form' }, fx: 0.75, fy: 0.3 } }]))).toMatchObject({ completed: true, executed: 1 });
     expect(points).toEqual([{ x: 300, y: 100 }, { x: 300, y: 60 }]);
   });
@@ -233,7 +233,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
   it('pages scrollUntil on viewport, re-found list, or lost full-screen list, and hands off for a lost small list', async () => {
     const calls: unknown[] = [];
     const list: SemanticNode = { ref: { id: 'l', revision: 'r1' }, role: 'list', name: 'Ledger', rect: { x: 0, y: 0, width: 1280, height: 200 } };
-    const host = makeHost({ nodes: [list], onAction: (name, detail) => void (name === 'scrollUntil' && calls.push(detail)) });
+    const host = makeHost({ nodes: [list], onAction: (name, detail) => { if (name === 'scrollUntil') calls.push(detail); } });
     expect(await replayTrace(host, trace([{ name: 'scrollUntil', summary: 's', text: 'Row 333', direction: 'down' }]))).toMatchObject({ completed: true, executed: 1 });
     expect(await replayTrace(host, trace([{ name: 'scrollUntil', summary: 's', text: 'Row 333', direction: 'down', target: { role: 'list', name: 'Ledger' }, spans: 0.3 }]))).toMatchObject({ completed: true, executed: 1 });
     expect(calls).toEqual([
@@ -251,7 +251,7 @@ describe('replayTrace: bare-point taps and hovers', () => {
     expect(viewportHost.looks).toEqual(['held-still', 'held-still', 'held-still']);
 
     const targets: unknown[] = [];
-    const fallbackHost = makeHost({ nodes: [email], onAction: (name, detail) => void (name === 'scroll' && targets.push(detail)) });
+    const fallbackHost = makeHost({ nodes: [email], onAction: (name, detail) => { if (name === 'scroll') targets.push(detail); } });
     const startedMs = Date.now();
     expect(
       await replayTrace(
@@ -297,7 +297,7 @@ describe('replayTrace: bare-point drags', () => {
       viewport: VIEWPORT,
     };
     const drags: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'dragAt' && drags.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => { if (name === 'dragAt') drags.push(detail); } });
     expect(await replayTrace(host, trace([shape]))).toMatchObject({ completed: true, executed: 1 });
     expect(drags).toEqual([{ from: { x: 100, y: 100 }, to: { x: 300, y: 100 } }]);
     const resized = makeHost({ viewport: { width: 390, height: 844 } });
@@ -315,7 +315,7 @@ describe('replayTrace: bare-point drags', () => {
       viewport: VIEWPORT,
     };
     const drags: unknown[] = [];
-    const host = makeHost({ nodes: [board, email], onAction: (name, detail) => void (name === 'dragAt' && drags.push(detail)) });
+    const host = makeHost({ nodes: [board, email], onAction: (name, detail) => { if (name === 'dragAt') drags.push(detail); } });
     expect(await replayTrace(host, trace([moved]))).toMatchObject({ completed: true, executed: 1 });
     expect(drags).toEqual([{ from: { x: 200, y: 250 }, to: { x: 400, y: 350 } }]);
 
@@ -334,7 +334,7 @@ describe('replayTrace: bare-point drags', () => {
       viewport: VIEWPORT,
     };
     const swipes: unknown[] = [];
-    const host = makeHost({ nodes: [row, email], onAction: (name, detail) => void (name === 'swipeAt' && swipes.push(detail)) });
+    const host = makeHost({ nodes: [row, email], onAction: (name, detail) => { if (name === 'swipeAt') swipes.push(detail); } });
     expect(await replayTrace(host, trace([swipe]))).toMatchObject({ completed: true, executed: 1 });
     expect(swipes).toEqual([{ from: { x: 300, y: 350 }, to: { x: 100, y: 350 } }]);
     expect(host.calls).not.toContain('dragAt');
@@ -356,7 +356,7 @@ describe('replayTrace: bare-point drags', () => {
     };
     for (const waits of ['destination', 'source'] as const) {
       const drags: unknown[] = [];
-      const host = makeHost({ onAction: (name, detail) => void (name === 'dragAt' && drags.push(detail)) });
+      const host = makeHost({ onAction: (name, detail) => { if (name === 'dragAt') drags.push(detail); } });
       let captures = 0;
       host.capture = async () => {
         captures += 1;
@@ -380,7 +380,7 @@ describe('replayTrace: bare-point drags', () => {
       viewport: VIEWPORT,
     };
     const drags: unknown[] = [];
-    const host = makeHost({ onAction: (name, detail) => void (name === 'dragAt' && drags.push(detail)) });
+    const host = makeHost({ onAction: (name, detail) => { if (name === 'dragAt') drags.push(detail); } });
     const card = node('card', 'button', 'Card', 25);
     const twin = node('twin', 'button', 'Card', 225);
     const lane = node('lane', 'region', 'Done', 425);
@@ -647,7 +647,7 @@ describe('replayTrace: bare-point drags', () => {
         viewport: VIEWPORT,
       };
       const drags: unknown[] = [];
-      const host = makeHost({ onAction: (name, detail) => void (name === 'dragAt' && drags.push(detail)) });
+      const host = makeHost({ onAction: (name, detail) => { if (name === 'dragAt') drags.push(detail); } });
       host.capture = async () => screen(host.looks.length > looks.length && laterLook !== undefined ? laterLook : looks[Math.min(host.looks.length, looks.length) - 1]!);
 
       const outcome = await replayTrace(host, trace([drag]));

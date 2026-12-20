@@ -516,7 +516,7 @@ test.describe('fails from beforeAll', () => {
       const { outcome, project } = await runProject({ 'tests/before-all-promise.e2e.ts': file }, {});
       // A beforeAll has no running test, so the location error wins over the condition.
       const hookErrors = outcome.report.run.errors.filter((error) => error.code === 'HOOK_FAILED');
-      expect(hookErrors.map((error) => error.scopeId).toSorted()).toEqual(['fails from beforeAll', 'skips from beforeAll']);
+      expect(hookErrors.map((error) => error.scopeId).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['fails from beforeAll', 'skips from beforeAll']);
       for (const error of hookErrors) {
         expect(error.message).toContain('must be called inside a test body');
         expect(error.message).not.toContain('Promise');

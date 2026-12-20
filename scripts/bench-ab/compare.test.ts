@@ -58,8 +58,8 @@ const header = {
   suiteDiffers: false,
 };
 
-describe('compareSamples', () => {
-  it('times a faster head and reports no behavior change', () => {
+void describe('compareSamples', () => {
+  void it('times a faster head and reports no behavior change', () => {
     const base = Array.from({ length: 6 }, (_, index) =>
       sampleFromReport(report({ one: [{ api: 'agent.act', durationMs: 1000 + index, cache: 'self-finalized', nodes: 5 }] }), 2000));
     const head = Array.from({ length: 6 }, (_, index) =>
@@ -75,7 +75,7 @@ describe('compareSamples', () => {
     assert.match(markdown, /\| suite \(sum of attempts\) \| 1\.00 s .* \| faster \|/);
   });
 
-  it('reads a doubled millisecond step as the same under the floor', () => {
+  void it('reads a doubled millisecond step as the same under the floor', () => {
     const base = Array.from({ length: 6 }, () => sampleFromReport(report({ one: [{ api: 'browser.keyboard.press', durationMs: 1 }] }), 100));
     const head = Array.from({ length: 6 }, () => sampleFromReport(report({ one: [{ api: 'browser.keyboard.press', durationMs: 2 }] }), 100));
     const step = compareSamples(base, head, limits).timings.find((row) => row.name === 'step browser.keyboard.press')!;
@@ -84,7 +84,7 @@ describe('compareSamples', () => {
     assert.equal(step.belowFloor, true);
   });
 
-  it('lists a changed step sequence and a moved counter, and leaves the test out of the timing rows', () => {
+  void it('lists a changed step sequence and a moved counter, and leaves the test out of the timing rows', () => {
     const base = [0, 1].map(() => sampleFromReport(report({ one: [{ api: 'agent.act', durationMs: 900, cache: 'self-finalized', nodes: 5 }] }), 1000));
     const head = [0, 1].map(() => sampleFromReport(report({ one: [{ api: 'agent.act', durationMs: 900, cache: 'missed', nodes: 7 }] }), 1000));
     const comparison = compareSamples(base, head, limits);
@@ -97,7 +97,7 @@ describe('compareSamples', () => {
     assert.match(markdown, /\+ agent agent\.act "one" passed cache:missed/);
   });
 
-  it('leaves a test whose behavior changed out of the suite and phase totals', () => {
+  void it('leaves a test whose behavior changed out of the suite and phase totals', () => {
     const base = Array.from({ length: 6 }, (_, index) => sampleFromReport(report({
       stable: [{ api: 'agent.act', durationMs: 1000 + index, cache: 'self-finalized', nodes: 5 }],
       moved: [{ api: 'agent.act', durationMs: 4000 + index, cache: 'missed', nodes: 5 }],
@@ -116,7 +116,7 @@ describe('compareSamples', () => {
     assert.match(renderMarkdown(header, comparison), /covers the 1 tests whose behavior matched/);
   });
 
-  it('keeps a test skipped before it started, and calls a test missing from some runs of one build unstable', () => {
+  void it('keeps a test skipped before it started, and calls a test missing from some runs of one build unstable', () => {
     const skipped: ReportDocument = {
       run: {
         exitCode: 0,
@@ -133,7 +133,7 @@ describe('compareSamples', () => {
     assert.deepEqual(changes, [{ kind: 'unstable', key: 'tests/a.e2e.ts › one (web)', side: 'base', variants: 2 }]);
   });
 
-  it('leaves a serial group out of the timings when a member that ran on base is skipped on head', () => {
+  void it('leaves a serial group out of the timings when a member that ran on base is skipped on head', () => {
     const group = (searchStatus: string, durationMs: number): ReportDocument => ({
       run: {
         exitCode: 0,
@@ -165,7 +165,7 @@ describe('compareSamples', () => {
     assert.match(renderMarkdown(header, comparison), /\+ member 1 skipped \(explicit\)/);
   });
 
-  it('flags a test whose steps vary between runs of one build, and tests that only one side has', () => {
+  void it('flags a test whose steps vary between runs of one build, and tests that only one side has', () => {
     const base = [
       sampleFromReport(report({ one: [{ api: 'app.open', durationMs: 10 }], gone: [{ api: 'app.open', durationMs: 10 }] }), 100),
       sampleFromReport(report({ one: [{ api: 'app.open', durationMs: 10, status: 'failed' }], gone: [{ api: 'app.open', durationMs: 10 }] }), 100),
@@ -179,7 +179,7 @@ describe('compareSamples', () => {
     ]);
   });
 
-  it('reports both builds when both have unstable step sequences', () => {
+  void it('reports both builds when both have unstable step sequences', () => {
     const make = (api: string) => sampleFromReport(report({ one: [{ api, durationMs: 100 }] }), 200);
     const comparison = compareSamples([make('agent.act'), make('app.open')], [make('agent.act'), make('app.close')], limits);
     assert.deepEqual(comparison.changes, [
@@ -193,8 +193,8 @@ describe('compareSamples', () => {
   });
 });
 
-describe('run outcomes', () => {
-  it('reports a failed run even when all test attempts match the passing baseline', () => {
+void describe('run outcomes', () => {
+  void it('reports a failed run even when all test attempts match the passing baseline', () => {
     const document = report({ one: [{ api: 'agent.act', durationMs: 100 }] });
     const base = [0, 1].map(() => sampleFromReport(document, 200));
     // An afterAll or reporter failure can fail the run after every test passed.
@@ -205,7 +205,7 @@ describe('run outcomes', () => {
     assert.match(renderMarkdown(header, comparison), /run exit code/);
   });
 
-  it('reports exit statuses that vary within one side', () => {
+  void it('reports exit statuses that vary within one side', () => {
     const document = report({ one: [{ api: 'agent.act', durationMs: 100 }] });
     const passed = sampleFromReport(document, 200);
     const failed = sampleFromReport({ run: { ...document.run, exitCode: 1 } }, 200);

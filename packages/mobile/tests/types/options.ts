@@ -68,8 +68,8 @@ interface FarmOptions extends MobileOptions {
 ({ launchArguments: { languages: [1] } }) satisfies MobileAppOpenOptions;
 
 const raw = {} as DeviceSession;
-raw.client.settings.update({ ...raw.selection, setting: 'mobile-data', state: 'on' });
+void raw.client.settings.update({ ...raw.selection, setting: 'mobile-data', state: 'on' });
 // @ts-expect-error a setting state must be supported by the client.
-raw.client.settings.update({ setting: 'mobile-data', state: 'invalid' });
+void raw.client.settings.update({ setting: 'mobile-data', state: 'invalid' });
 // @ts-expect-error the client has no such operation.
 raw.client.missingOperation();

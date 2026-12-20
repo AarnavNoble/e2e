@@ -451,7 +451,7 @@ describe('AiTraceRecorder', () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(spansOf(recorder.drain())).toEqual([]);
     const spans = spansOf(recorder.drain({ all: true }));
-    expect(spans.map((span) => [span.name, attributesOf(span)['error.type']]).toSorted()).toEqual([
+    expect(spans.toSorted((a, b) => a.name.localeCompare(b.name)).map((span) => [span.name, attributesOf(span)['error.type']])).toEqual([
       ['agent.act "cut"', 'aborted'],
       ['chat [secret]', 'aborted'],
       ['invoke_agent [secret]', 'aborted'],

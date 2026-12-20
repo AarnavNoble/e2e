@@ -535,7 +535,7 @@ describe.each(extraBrowsers)('console messages and uncaught errors in $name', ({
       ['debug', 'details'],
     ]));
     expect(consoleOf(entries()).find((entry) => entry.text === 'ready')?.location).toMatchObject({ url: `${app.url}/console`, line: 5 });
-    expect(errorsOf(entries()).map((entry) => [entry.error?.name, entry.error?.message]).toSorted()).toEqual(name === 'webkit'
+    expect(errorsOf(entries()).map((entry) => [entry.error?.name, entry.error?.message]).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? ''))).toEqual(name === 'webkit'
       ? [['TypeError', 'thrown'], ['Unhandled Promise Rejection', 'Error: rejected']]
       : [['Error', 'rejected'], ['TypeError', 'thrown']]);
     expect(entries().every((entry) => entry.screenId === primaryId && entry.firstScreen === true)).toBe(true);

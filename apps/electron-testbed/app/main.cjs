@@ -80,7 +80,7 @@ app.on('will-quit', () => {
   require('node:fs').writeFileSync(path.join(app.getPath('userData'), 'quit-handled'), '1');
 });
 
-app.whenReady().then(() => {
+void app.whenReady().then(() => {
   Menu.setApplicationMenu(buildMenu());
   createWindow('index.html', { title: 'Sign In' });
 });

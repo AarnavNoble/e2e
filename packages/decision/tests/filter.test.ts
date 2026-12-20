@@ -87,7 +87,7 @@ describe('decisionFilter', () => {
     );
     const { model, requests } = scriptedJudge(() => 0.9);
     await decisionFilter({ model }).filter([ADDS, SIGNS_IN, FINDS], filterContext(repo).context);
-    expect(requests.map((request) => Object.keys(sent(request))).toSorted()).toEqual([[CART], [LOGIN, SEARCH]]);
+    expect(requests.map((request) => Object.keys(sent(request))).toSorted(([a], [b]) => (a ?? '').localeCompare(b ?? ''))).toEqual([[CART], [LOGIN, SEARCH]]);
     for (const request of requests) {
       const { diff, testFiles } = request.state as { diff: string; testFiles: Record<string, string> };
       expect(diff).toContain('+export const total = 2;');
@@ -99,14 +99,14 @@ describe('decisionFilter', () => {
     const many = (file: string) => Array.from({ length: 100 }, (_, i) => candidate(file, `test ${i}`));
     const { model, requests } = scriptedJudge(() => 0.9);
     await decisionFilter({ model }).filter([...many(CART), ...many(LOGIN), ...many(SEARCH)], filterContext(cartRepo()).context);
-    expect(requests.map((request) => Object.keys(request.instructions).length).toSorted()).toEqual([100, 200]);
+    expect(requests.map((request) => Object.keys(request.instructions).length).toSorted((a, b) => a - b)).toEqual([100, 200]);
   });
 
   it('splits a file with more than 200 tests across calls, each sending the file', async () => {
     const tests = Array.from({ length: 450 }, (_, i) => candidate(CART, `test ${i}`));
     const { model, requests } = scriptedJudge((text) => (text.includes('"test 449"') ? 0 : 0.9));
     const result = await decisionFilter({ model }).filter(tests, filterContext(cartRepo()).context);
-    expect(requests.map((request) => Object.keys(request.instructions).length).toSorted()).toEqual([200, 200, 50]);
+    expect(requests.map((request) => Object.keys(request.instructions).length).toSorted((a, b) => a - b)).toEqual([50, 200, 200]);
     expect(requests.map((request) => Object.keys(sent(request)))).toEqual([[CART], [CART], [CART]]);
     expect(result.exclude).toEqual({ [tests[449]!.id]: '0% likely affected' });
     expect(result.relevance).toEqual({ ...scored(tests, 0.9), [tests[449]!.id]: 0 });
@@ -193,7 +193,7 @@ describe('decisionFilter', () => {
       ...context,
       redact: (text) => text.replaceAll(/alpha|beta/gu, '[redacted]'),
     });
-    expect(requests.map((request) => sent(request)['tests/[redacted].e2e.ts']).toSorted()).toEqual([
+    expect(requests.map((request) => sent(request)['tests/[redacted].e2e.ts']).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual([
       "test('runs a', async () => {});\n",
       "test('runs b', async () => {});\n",
     ]);

@@ -35,7 +35,7 @@ const comment = (id: number, login: string, body: string): Comment => ({ id, bod
 const filler = (from: number): Comment[] => Array.from({ length: 100 }, (_, index) => comment(from + index, 'someone', 'filler'));
 const requests = (calls: Call[]): string[][] => calls.map(({ method, url }) => [method, `${url.pathname}${url.search}`]);
 
-describe('GitHub client', () => {
+void describe('GitHub client', () => {
   const saved = { GITHUB_TOKEN: process.env.GITHUB_TOKEN, GH_TOKEN: process.env.GH_TOKEN, GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY };
 
   beforeEach(() => {
@@ -52,7 +52,7 @@ describe('GitHub client', () => {
     }
   });
 
-  it('rest sends an authenticated request under the repository and returns the JSON', async () => {
+  void it('rest sends an authenticated request under the repository and returns the JSON', async () => {
     const calls = stubFetch(() => ({ json: { ok: 1 } }));
     assert.deepEqual(await rest('/issues/9/comments', { method: 'POST', body: { body: 'hi' } }), { ok: 1 });
     const [call] = calls;
@@ -69,7 +69,7 @@ describe('GitHub client', () => {
     });
   });
 
-  it('rest falls back to GH_TOKEN, sends no content type without a body, and returns nothing on 204', async () => {
+  void it('rest falls back to GH_TOKEN, sends no content type without a body, and returns nothing on 204', async () => {
     delete process.env.GITHUB_TOKEN;
     process.env.GH_TOKEN = 'gh-token';
     const calls = stubFetch(() => ({ status: 204 }));
@@ -78,26 +78,26 @@ describe('GitHub client', () => {
     assert.equal(calls[0]?.headers['content-type'], undefined);
   });
 
-  it('rest throws with the method, path, and status on a non-2xx response', async () => {
+  void it('rest throws with the method, path, and status on a non-2xx response', async () => {
     stubFetch(() => ({ status: 422, json: { message: 'exists' } }));
     await assert.rejects(rest('/labels', { method: 'POST', body: {} }), /^Error: POST \/repos\/e2e-inc\/e2e\/labels: 422 \{"message":"exists"\}$/);
   });
 
-  it('graphql binds owner and name, and unwraps data', async () => {
+  void it('graphql binds owner and name, and unwraps data', async () => {
     const calls = stubFetch(() => ({ json: { data: { viewer: 'x' } } }));
     assert.deepEqual(await graphql('query {}', { number: 7 }), { viewer: 'x' });
     assert.equal(calls[0]?.url.pathname, '/graphql');
     assert.deepEqual(calls[0]?.body, { query: 'query {}', variables: { owner: 'e2e-inc', name: 'e2e', number: 7 } });
   });
 
-  it('graphql joins the messages of a GraphQL error and refuses a response without data', async () => {
+  void it('graphql joins the messages of a GraphQL error and refuses a response without data', async () => {
     stubFetch(() => ({ json: { errors: [{ message: 'bad' }, { message: 'worse' }] } }));
     await assert.rejects(graphql('query {}'), /bad; worse/);
     stubFetch(() => ({ json: {} }));
     await assert.rejects(graphql('query {}'), /without data/);
   });
 
-  it('removeLabel tolerates a missing label and rethrows any other error', async () => {
+  void it('removeLabel tolerates a missing label and rethrows any other error', async () => {
     const calls = stubFetch(() => ({ status: 404, json: { message: 'Not Found' } }));
     await removeLabel(9, 'Ready for Human Review');
     assert.deepEqual(requests(calls), [['DELETE', '/repos/e2e-inc/e2e/issues/9/labels/Ready%20for%20Human%20Review']]);
@@ -105,7 +105,7 @@ describe('GitHub client', () => {
     await assert.rejects(removeLabel(9, 'x'), /500/);
   });
 
-  it('ensureLabel creates a missing label, patches an existing one, and rethrows other errors', async () => {
+  void it('ensureLabel creates a missing label, patches an existing one, and rethrows other errors', async () => {
     const spec = { name: 'size:M', color: 'fbca04', description: 'Medium PR' };
     const created = stubFetch(() => ({ status: 201, json: spec }));
     await ensureLabel(spec);
@@ -122,7 +122,7 @@ describe('GitHub client', () => {
     await assert.rejects(ensureLabel(spec), /500/);
   });
 
-  it('issueLabels and pullRequestFiles paginate until a short page', async () => {
+  void it('issueLabels and pullRequestFiles paginate until a short page', async () => {
     const full = Array.from({ length: 100 }, (_, index) => ({ name: `l${index}`, filename: `f${index}.ts`, additions: 1, deletions: 0 }));
     const labelsCalls = stubFetch((call) => ({ json: call.url.searchParams.get('page') === '1' ? full : [{ name: 'last' }] }));
     const labels = await issueLabels(9);
@@ -137,7 +137,7 @@ describe('GitHub client', () => {
     assert.equal(filesCalls.length, 2);
   });
 
-  it('markerComment pages past full pages without a match and ignores markers from others', async () => {
+  void it('markerComment pages past full pages without a match and ignores markers from others', async () => {
     const calls = stubFetch((call) => ({
       json: call.url.searchParams.get('page') === '1' ? filler(0) : [comment(201, 'someone', MARKER), comment(202, BOT, `text\n${MARKER}`)],
     }));
@@ -148,7 +148,7 @@ describe('GitHub client', () => {
     ]);
   });
 
-  it('markerComment stops at the first page with a match and returns the earliest one', async () => {
+  void it('markerComment stops at the first page with a match and returns the earliest one', async () => {
     const page = filler(0);
     page[10] = comment(10, BOT, MARKER);
     page[20] = comment(20, BOT, MARKER);
@@ -157,13 +157,13 @@ describe('GitHub client', () => {
     assert.equal(calls.length, 1);
   });
 
-  it('markerComment returns nothing after the last short page', async () => {
+  void it('markerComment returns nothing after the last short page', async () => {
     const calls = stubFetch(() => ({ json: [comment(1, 'someone', MARKER)] }));
     assert.equal(await markerComment(9, MARKER), undefined);
     assert.equal(calls.length, 1);
   });
 
-  it('setMarkerComment posts, rewrites, keeps, and deletes the one marker comment', async () => {
+  void it('setMarkerComment posts, rewrites, keeps, and deletes the one marker comment', async () => {
     const reply = (existing: Comment[]) => (call: Call) => (call.method === 'GET' ? { json: existing } : { json: {} });
     const posted = stubFetch(reply([comment(1, 'someone', MARKER)]));
     await setMarkerComment(9, MARKER, `new ${MARKER}`);

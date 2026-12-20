@@ -277,7 +277,7 @@ describe('SessionHost', { timeout: 60_000 }, () => {
 
   it('closes every session at shutdown when one close fails, and waits for the others', async () => {
     // The second session takes a while to close, so it is still closing when the first one fails.
-    const fakes = engines({}, { onClose: async () => void (await sleep(300)) });
+    const fakes = engines({}, { onClose: async () => { await sleep(300); } });
     let ends = 0;
     const failing = host(fakes.next, {
       maxSessions: 2,

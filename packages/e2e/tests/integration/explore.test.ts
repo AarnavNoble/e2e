@@ -162,7 +162,7 @@ describe('e2e explore', () => {
     const paths = record.findings.map((finding) => artifacts.find((artifact) => artifact.id === finding.artifactId)?.path);
     expect(paths.every((entry) => entry !== undefined)).toBe(true);
     expect(new Set(paths).size).toBe(2);
-    expect(paths.map((entry) => entry!.split('/').at(-1)).toSorted()).toEqual(['finding-1.png', 'finding-2.png']);
+    expect(paths.map((entry) => entry!.split('/').at(-1)).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['finding-1.png', 'finding-2.png']);
   });
 
   it('keeps its own timeout and ignores the config\'s maxDuration', async () => {
@@ -853,7 +853,7 @@ test('never runs under explore', async () => {
     outcome.report.run.results
       .filter((result) => result.status !== 'skipped')
       .map((result) => result.titlePath.at(-1))
-      .toSorted();
+      .toSorted((a, b) => (a ?? '').localeCompare(b ?? ''));
 
   it('runs only the setup that saves the session, then explores from it, signed in, with screenshots when no secret was filled', async () => {
     const planPrompts: string[] = [];

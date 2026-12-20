@@ -108,7 +108,7 @@ it('merges real shard runs and uses the merged report for a whole-run rerun', ()
   expect(run.results.filter((row) => row.kind === 'setup')).toHaveLength(1);
   const rerun = cli(fixture, ['run', '--last-failed', '--output', 'merged']);
   expect(rerun.status, rerun.stderr).toBe(0);
-  expect(report(fixture, 'merged').results.filter((row) => row.selected).map((row) => row.titlePath.at(-1)).toSorted()).toEqual(['checkout', 'sign in']);
+  expect(report(fixture, 'merged').results.filter((row) => row.selected).map((row) => row.titlePath.at(-1)).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['checkout', 'sign in']);
   const history = report(fixture, 'merged', 'report-with-reruns.json');
   expect(run.merge).toMatchObject({
     shards: [

@@ -17,8 +17,8 @@ function pkg(dir: string, manifest: Record<string, unknown>, files: Record<strin
   return path;
 }
 
-describe('findInstallScripts', () => {
-  it('finds install scripts and native builds anywhere in the tree, by the chain that brings them in', () => {
+void describe('findInstallScripts', () => {
+  void it('finds install scripts and native builds anywhere in the tree, by the chain that brings them in', () => {
     const app = pkg('app', {
       name: 'app',
       scripts: { build: 'tsc', prepublishOnly: 'check' },
@@ -41,12 +41,12 @@ describe('findInstallScripts', () => {
     ]);
   });
 
-  it('finds an install script of the package itself', () => {
+  void it('finds an install script of the package itself', () => {
     const own = pkg('own', { name: 'own', scripts: { postinstall: 'node setup.js' } });
     assert.deepEqual(findInstallScripts(own), [{ chain: 'own', runs: 'postinstall: node setup.js' }]);
   });
 
-  it('refuses a tree with a required dependency missing', () => {
+  void it('refuses a tree with a required dependency missing', () => {
     const lonely = pkg('lonely', { name: 'lonely', dependencies: { absent: '1' } });
     assert.throws(() => findInstallScripts(lonely), /lonely > absent is not installed/);
   });

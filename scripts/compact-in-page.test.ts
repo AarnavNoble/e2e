@@ -6,8 +6,8 @@ import { describe, it } from 'node:test';
 import vm from 'node:vm';
 import { compactJavaScript, compactPaths } from './compact-in-page.ts';
 
-describe('compact-in-page', () => {
-  it('strips comments and whitespace while preserving strings, templates, regexes, and division', () => {
+void describe('compact-in-page', () => {
+  void it('strips comments and whitespace while preserving strings, templates, regexes, and division', () => {
     const source = [
       '/* block comment */',
       'export function run(x) {',
@@ -28,7 +28,7 @@ describe('compact-in-page', () => {
     assert.equal(fn('abc'), true);
   });
 
-  it('compacts .js files in a directory and leaves .d.ts files untouched', () => {
+  void it('compacts .js files in a directory and leaves .d.ts files untouched', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-compact-in-page-'));
     try {
       const jsFile = path.join(dir, 'mod.js');

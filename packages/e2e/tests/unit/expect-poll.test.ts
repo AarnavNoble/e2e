@@ -571,7 +571,7 @@ describe('expect(fn).toPass()', () => {
     { options: { intervals: [10, '20'] }, message: 'expect(...).toPass() intervals[1] must be a positive safe integer of milliseconds, got "20"' },
   ])('refuses malformed toPass options $options before calling the block', async ({ options, message }) => {
     let tries = 0;
-    const assertion = e2eExpect(() => void ++tries);
+    const assertion = e2eExpect(() => { tries += 1; });
     await vexpect(Reflect.apply(assertion.toPass, assertion, [options])).rejects.toMatchObject({ code: 'INVALID_CONFIG', message });
     vexpect(tries).toBe(0);
   });

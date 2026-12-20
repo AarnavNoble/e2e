@@ -397,7 +397,8 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
       main.removeAllListeners('window-all-closed');
       BrowserWindow.getAllWindows()[0]?.close();
       setTimeout(() => {
-        void new BrowserWindow({ show: false });
+        // oxlint-disable-next-line eslint/no-new -- Electron tracks open BrowserWindows, and testbedOpen loads the first one.
+        new BrowserWindow({ show: false });
         void (globalThis as unknown as { testbedOpen(page: string): Promise<void> }).testbedOpen('controls.html');
       }, 300);
     });

@@ -175,7 +175,7 @@ describe('trace cache: every flow records on the first run and replays without a
 
   it('keeps the two entries of the mixed test apart and re-stages both after the replay', () => {
     const entries = entriesFor(project, 'mixes deterministic and agent steps');
-    const anchors = entries.map((entry) => entry.payload.endAnchors?.find((anchor) => anchor.name === 'Counter')?.text).toSorted();
+    const anchors = entries.map((entry) => entry.payload.endAnchors?.find((anchor) => anchor.name === 'Counter')?.text).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''));
     expect(anchors).toEqual(['1', '3']);
   });
 });
@@ -368,7 +368,7 @@ describe('trace cache: two targets keep separate entries', () => {
     expectPassed(outcome);
     expect(outcome.results.map((result) => result.target.name).toSorted()).toEqual(['web', 'web-b']);
     const entries = readEntries(project);
-    expect(entries.map(({ entry }) => entry.payload.recordedFor?.targetId).toSorted()).toEqual(['web', 'web-b']);
+    expect(entries.map(({ entry }) => entry.payload.recordedFor?.targetId).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['web', 'web-b']);
     const listing = await cacheCli(project, 'ls');
     expect(listing).toMatch(/increments%20the%20counter\s+web\s+/u);
     expect(listing).toMatch(/increments%20the%20counter\s+web-b\s+/u);

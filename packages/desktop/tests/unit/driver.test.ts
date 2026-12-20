@@ -141,7 +141,7 @@ const NATIVE_FUNCTIONS = [
   'screenshot',
 ] as const satisfies readonly Exclude<keyof DesktopDriver, 'version'>[];
 type Missing = Exclude<Exclude<keyof DesktopDriver, 'version'>, (typeof NATIVE_FUNCTIONS)[number]>;
-void (true satisfies [Missing] extends [never] ? true : Missing);
+true satisfies ([Missing] extends [never] ? true : Missing);
 
 describe('loadNativeDriver', () => {
   // Skipped wherever no addon was built, but never in CI's `native` job, which sets REQUIRE_DESKTOP_NATIVE once it built one.

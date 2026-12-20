@@ -54,8 +54,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe('sibling peer floors', () => {
-  it('requires a breaking minor on the dependent when dropping a published minor', async () => {
+void describe('sibling peer floors', () => {
+  void it('requires a breaking minor on the dependent when dropping a published minor', async () => {
     assert.match((await check('0.23.0')).join(), /drops a supported minor/);
     for (const [type, summary] of [['patch', 'Fix'], ['minor', '**Release:** Launch']]) {
       write('.changeset/engine.md', `---\nengine: ${type}\n---\n\n${summary}\n`);
@@ -65,14 +65,14 @@ describe('sibling peer floors', () => {
     assert.deepEqual(await check('0.23.0'), []);
   });
 
-  it('accepts only stable releases or the exact version Changesets plans for a fixed group', async () => {
+  void it('accepts only stable releases or the exact version Changesets plans for a fixed group', async () => {
     write('.changeset/core.md', '---\ncore: minor\nengine: minor\n---\n\n**Breaking:** Update core.\n');
     assert.deepEqual(await check('0.25.0'), []);
     assert.deepEqual(await check('0.22.0'), []);
     for (const floor of ['0.22.1', '0.24.1']) assert.match((await check(floor)).join(), /no local release record.*0\.25\.0/);
   });
 
-  it('accepts a patch that Changesets schedules through a pinned dependency', async () => {
+  void it('accepts a patch that Changesets schedules through a pinned dependency', async () => {
     mkdirSync(join(root, 'packages/shared'));
     write('packages/shared/package.json', '{"name":"shared","version":"0.1.0"}');
     write('.changeset/shared.md', '---\nshared: patch\nengine: minor\n---\n\n**Breaking:** Update runner.\n');
@@ -81,7 +81,7 @@ describe('sibling peer floors', () => {
     assert.deepEqual((await peerFloors(packages, git, root)).problems, []);
   });
 
-  it('allows a same-minor patch or a correction that drops no published version', async () => {
+  void it('allows a same-minor patch or a correction that drops no published version', async () => {
     git('tag', 'runner@0.22.2');
     assert.deepEqual(await check('0.22.2'), []);
     workspace('0.22.3', '0.10.1');
@@ -90,7 +90,7 @@ describe('sibling peer floors', () => {
     assert.deepEqual(await check('0.23.0', '0.10.1'), []);
   });
 
-  it('still checks version existence in a checkout without tags', async () => {
+  void it('still checks version existence in a checkout without tags', async () => {
     git('tag', '-d', ...git('tag').trim().split('\n'));
     write('packages/runner/CHANGELOG.md', '## 0.24.0\n\n## 0.22.0\n');
     const result = await peerFloors(workspace('0.22.0'), git, root);
@@ -99,7 +99,7 @@ describe('sibling peer floors', () => {
     assert.match((await check('0.22.1')).join(), /no local release record/);
   });
 
-  it('checks a subsequent patch against the version commit while its tag is pending', async () => {
+  void it('checks a subsequent patch against the version commit while its tag is pending', async () => {
     workspace('0.23.0', '0.11.0');
     write('packages/engine/CHANGELOG.md', '## 0.11.0\n\n### Minor Changes\n\n- **Breaking:** Update runner.\n');
     commit('version packages');

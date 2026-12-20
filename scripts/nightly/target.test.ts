@@ -21,7 +21,7 @@ const specRun = (head_sha: string, conclusion: string | null, status = 'complete
   conclusion,
 });
 
-test('selectNightlyTarget publishes HEAD when its spec push run passed', () => {
+void test('selectNightlyTarget publishes HEAD when its spec push run passed', () => {
   const decision = selectNightlyTarget({
     event: 'schedule',
     commits: [SHA_3, SHA_2, SHA_1],
@@ -32,7 +32,7 @@ test('selectNightlyTarget publishes HEAD when its spec push run passed', () => {
   assert.equal(decision.sha, SHA_3);
 });
 
-test('selectNightlyTarget falls back to the newest passing commit when HEAD failed or is still running', () => {
+void test('selectNightlyTarget falls back to the newest passing commit when HEAD failed or is still running', () => {
   for (const headRun of [specRun(SHA_3, 'failure'), specRun(SHA_3, null, 'in_progress')]) {
     const decision = selectNightlyTarget({
       event: 'schedule',
@@ -45,7 +45,7 @@ test('selectNightlyTarget falls back to the newest passing commit when HEAD fail
   }
 });
 
-test('selectNightlyTarget uses only the newest spec run for each commit', () => {
+void test('selectNightlyTarget uses only the newest spec run for each commit', () => {
   const decision = selectNightlyTarget({
     event: 'schedule',
     commits: [SHA_2, SHA_1],
@@ -56,7 +56,7 @@ test('selectNightlyTarget uses only the newest spec run for each commit', () => 
   assert.equal(decision.sha, SHA_1);
 });
 
-test('selectNightlyTarget skips a scheduled run when HEAD was already shipped, but still publishes on manual dispatch', () => {
+void test('selectNightlyTarget skips a scheduled run when HEAD was already shipped, but still publishes on manual dispatch', () => {
   const scheduled = selectNightlyTarget({
     event: 'schedule',
     commits: [SHA_2, SHA_1],
@@ -75,7 +75,7 @@ test('selectNightlyTarget skips a scheduled run when HEAD was already shipped, b
   assert.equal(dispatched.sha, SHA_2);
 });
 
-test('selectNightlyTarget fails a scheduled run instead of re-shipping lastShippedSha when every newer commit failed', () => {
+void test('selectNightlyTarget fails a scheduled run instead of re-shipping lastShippedSha when every newer commit failed', () => {
   const decision = selectNightlyTarget({
     event: 'schedule',
     commits: [SHA_3, SHA_2, SHA_1],
@@ -85,7 +85,7 @@ test('selectNightlyTarget fails a scheduled run instead of re-shipping lastShipp
   assert.equal(decision.action, 'fail');
 });
 
-test('publishedShaFromJobs reads the shipped SHA from the nightly publish step and ignores skipped runs', () => {
+void test('publishedShaFromJobs reads the shipped SHA from the nightly publish step and ignores skipped runs', () => {
   const skipped: RunJob[] = [{ name: 'nightly', conclusion: 'skipped', steps: [] }];
   assert.equal(publishedShaFromJobs(skipped, SHA_3), undefined);
 
@@ -105,7 +105,7 @@ test('publishedShaFromJobs reads the shipped SHA from the nightly publish step a
   assert.equal(publishedShaFromJobs(legacy, SHA_3), SHA_3);
 });
 
-test('findLastShippedSha paginates past skipped runs and prefers the latest updated_at publication', async () => {
+void test('findLastShippedSha paginates past skipped runs and prefers the latest updated_at publication', async () => {
   const scheduledPages: Record<number, ReleaseRun[]> = {
     1: [
       { id: 10, event: 'schedule', head_sha: SHA_3, created_at: '2026-12-18T03:00:00Z', updated_at: '2026-12-18T03:01:00Z' },
@@ -136,7 +136,7 @@ test('findLastShippedSha paginates past skipped runs and prefers the latest upda
   assert.equal(sha, SHA_2);
 });
 
-test('release.yml guards nightly runs to main and records the resolved SHA in the publish step name', () => {
+void test('release.yml guards nightly runs to main and records the resolved SHA in the publish step name', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.match(workflow, /if: \$\{\{ github\.event_name != 'push' && github\.ref != 'refs\/heads\/main' \}\}/);
   assert.match(workflow, /name: Publish \$\{\{ needs\.nightly-due\.outputs\.sha \}\} to the nightly tag/);

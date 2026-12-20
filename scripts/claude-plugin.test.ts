@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import manifest from '../plugins/e2e/.claude-plugin/plugin.json' with { type: 'json' };
 
-test('Claude MCP telemetry requires an explicit opt-in and preserves opt-outs', (t) => {
+void test('Claude MCP telemetry requires an explicit opt-in and preserves opt-outs', (t) => {
   const option = manifest.userConfig.telemetryOptIn;
   const server = manifest.mcpServers.e2e;
   assert.equal(option.type, 'boolean');

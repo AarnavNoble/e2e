@@ -23,7 +23,7 @@ const SHA_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const SHA_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const SHA_C = 'cccccccccccccccccccccccccccccccccccccccc';
 
-test('parseCherryPickedCommits extracts all 40-char cherry-pick trailers', () => {
+void test('parseCherryPickedCommits extracts all 40-char cherry-pick trailers', () => {
   const log = [
     'docs: fix typo (#123)',
     '',
@@ -46,7 +46,7 @@ test('parseCherryPickedCommits extracts all 40-char cherry-pick trailers', () =>
   );
 });
 
-test('selectCandidates skips already-picked commits while keeping order', () => {
+void test('selectCandidates skips already-picked commits while keeping order', () => {
   const commits: CandidateCommit[] = [
     { sha: SHA_A, subject: 'first', docFiles: ['docs/index.mdx'], otherFiles: [] },
     { sha: SHA_B, subject: 'second', docFiles: ['docs/web.mdx'], otherFiles: [] },
@@ -60,7 +60,7 @@ test('selectCandidates skips already-picked commits while keeping order', () => 
   );
 });
 
-test('isAllowedDocsPath permits docs, examples registry, icons, and the examples check map only', () => {
+void test('isAllowedDocsPath permits docs, examples registry, icons, and the examples check map only', () => {
   for (const path of [
     'docs/quickstart.mdx',
     'docs/ja/index.mdx',
@@ -86,7 +86,7 @@ test('isAllowedDocsPath permits docs, examples registry, icons, and the examples
   }
 });
 
-test('allowedPathsForCommit keeps check-docs-examples.ts only when docs/examples/ also changed', () => {
+void test('allowedPathsForCommit keeps check-docs-examples.ts only when docs/examples/ also changed', () => {
   assert.deepEqual(
     allowedPathsForCommit(['docs/quickstart.mdx', 'scripts/check-docs-examples.ts']),
     ['docs/quickstart.mdx'],
@@ -106,7 +106,7 @@ test('allowedPathsForCommit keeps check-docs-examples.ts only when docs/examples
   );
 });
 
-test('disallowedPaths returns only forbidden paths', () => {
+void test('disallowedPaths returns only forbidden paths', () => {
   assert.deepEqual(
     disallowedPaths([
       'docs/index.mdx',
@@ -118,14 +118,14 @@ test('disallowedPaths returns only forbidden paths', () => {
   );
 });
 
-test('formatGithubOutput wraps multiline values with the nonce delimiter', () => {
+void test('formatGithubOutput wraps multiline values with the nonce delimiter', () => {
   assert.equal(
     formatGithubOutput('prompt', 'line 1\nline 2', 'deadbeef'),
     'prompt<<__DOCS_SYNC_deadbeef__\nline 1\nline 2\n__DOCS_SYNC_deadbeef__\n',
   );
 });
 
-test('formatPrompt describes read-only classification with candidates and unreleased context', () => {
+void test('formatPrompt describes read-only classification with candidates and unreleased context', () => {
   const prompt = formatPrompt({
     candidates: [
       {
@@ -155,7 +155,7 @@ test('formatPrompt describes read-only classification with candidates and unrele
   assert.match(prompt, /read-only classifier/);
 });
 
-test('parseDecisions and selectApprovedShas enforce schema and candidate membership', () => {
+void test('parseDecisions and selectApprovedShas enforce schema and candidate membership', () => {
   const raw = JSON.stringify({
     decisions: [
       { sha: SHA_C, action: 'pick', reason: 'typo fix' },
@@ -196,12 +196,12 @@ test('parseDecisions and selectApprovedShas enforce schema and candidate members
   );
 });
 
-test('conflictBranchName and failedCheckBranchName format stable per-commit branch names', () => {
+void test('conflictBranchName and failedCheckBranchName format stable per-commit branch names', () => {
   assert.equal(conflictBranchName(SHA_A), 'docs-sync/conflict-aaaaaaaaaaaa');
   assert.equal(failedCheckBranchName(SHA_A), 'docs-sync/check-failed-aaaaaaaaaaaa');
 });
 
-test('parseCheckpoint accepts valid 40-char SHAs and rejects malformed payloads', () => {
+void test('parseCheckpoint accepts valid 40-char SHAs and rejects malformed payloads', () => {
   const valid = JSON.stringify({ mergeBase: SHA_A, docsHead: SHA_B, targetSha: SHA_C });
   assert.deepEqual(parseCheckpoint(valid), { mergeBase: SHA_A, docsHead: SHA_B, targetSha: SHA_C });
   assert.equal(parseCheckpoint('not-json'), undefined);
@@ -209,7 +209,7 @@ test('parseCheckpoint accepts valid 40-char SHAs and rejects malformed payloads'
   assert.equal(parseCheckpoint(JSON.stringify({ mergeBase: SHA_A, docsHead: SHA_B })), undefined);
 });
 
-test('resolveBaseSha advances only when the docs-live baseline matches', () => {
+void test('resolveBaseSha advances only when the docs-live baseline matches', () => {
   const checkpoint = { mergeBase: SHA_A, docsHead: SHA_B, targetSha: SHA_C };
 
   assert.equal(
@@ -230,7 +230,7 @@ test('resolveBaseSha advances only when the docs-live baseline matches', () => {
   );
 });
 
-test('sliceCandidateBatch caps oversized backlogs and checkpoints at the last evaluated commit', () => {
+void test('sliceCandidateBatch caps oversized backlogs and checkpoints at the last evaluated commit', () => {
   const commits: CandidateCommit[] = [
     { sha: SHA_A, subject: 'first', docFiles: ['docs/a.mdx'], otherFiles: [] },
     { sha: SHA_B, subject: 'second', docFiles: ['docs/b.mdx'], otherFiles: [] },

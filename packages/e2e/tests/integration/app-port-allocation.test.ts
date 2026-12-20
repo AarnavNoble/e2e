@@ -89,7 +89,7 @@ function expectAllocatedRun(outcome: RunOutcome, urlsPath: string, names: readon
     return port;
   });
   expect(new Set(ports).size).toBe(names.length);
-  expect(outcome.report.run.targets.map((target) => target.baseOrigin).toSorted()).toEqual(
+  expect(outcome.report.run.targets.map((target) => target.baseOrigin).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(
     ports.map((port) => `http://127.0.0.1:${port}`).toSorted(),
   );
   assertValidReport(outcome.report);

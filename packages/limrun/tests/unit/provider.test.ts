@@ -76,7 +76,10 @@ it('isolates concurrent slots and targets, uses run credentials, and never mutat
     expect(calls[0]![1].AGENT_DEVICE_STATE_DIR).toBeUndefined();
     // Each daemon loads the Limrun plugin from a home of its own, never the user's.
     expect(calls[0]![1].AGENT_DEVICE_HOME).not.toBe(calls[1]![1].AGENT_DEVICE_HOME);
-    expect(mocks.home.mock.calls.map(([home]) => home).toSorted()).toEqual([calls[0]![1].AGENT_DEVICE_HOME, calls[1]![1].AGENT_DEVICE_HOME].toSorted());
+    const compareHomes = (a: string | undefined, b: string | undefined) => (a ?? '').localeCompare(b ?? '');
+    expect(mocks.home.mock.calls.map(([home]) => home).toSorted(compareHomes)).toEqual(
+      [calls[0]![1].AGENT_DEVICE_HOME, calls[1]![1].AGENT_DEVICE_HOME].toSorted(compareHomes),
+    );
     expect(calls[0]![1].AGENT_DEVICE_DAEMON_POLICY).toBe('/policy.json');
     expect(process.env).toEqual(before);
   } finally {

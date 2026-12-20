@@ -287,18 +287,9 @@ describe('registration', () => {
 
   it('reads a test.each body\'s fixtures from the parameter after the row', async () => {
     const registration = await collectModule(async () => {
-      test.each([[1, 2]])('spread %#', async (_a: number, _b: number, { app, screen }: { app: unknown; screen: unknown }) => {
-        void app;
-        void screen;
-      });
-      test.each([{ user: 'Ada' }])('object %#', async ({ user }: { user: string }, { app }: { app: unknown }) => {
-        void user;
-        void app;
-      });
-      test.for([[1, 2]])('for %#', async ([a]: number[], { screen }: { screen: unknown }) => {
-        void a;
-        void screen;
-      });
+      test.each([[1, 2]])('spread %#', async (_a: number, _b: number, { app: _app, screen: _screen }: { app: unknown; screen: unknown }) => {});
+      test.each([{ user: 'Ada' }])('object %#', async ({ user: _user }: { user: string }, { app: _app }: { app: unknown }) => {});
+      test.for([[1, 2]])('for %#', async ([_a]: number[], { screen: _screen }: { screen: unknown }) => {});
       test.each([1])('no fixtures %#', async (_n: number) => {});
     });
     expect(registration.tests.map((item) => [item.title, item.names])).toEqual([
@@ -308,18 +299,14 @@ describe('registration', () => {
       ['no fixtures 0', []],
     ]);
     await expect(collectModule(async () => {
-      test.each([[1, 2]])('whole %#', async (_a: number, _b: number, fixtures: unknown) => {
-        void fixtures;
-      });
+      test.each([[1, 2]])('whole %#', async (_a: number, _b: number, fixtures: unknown) => { fixtures satisfies unknown; });
     })).rejects.toThrow(/test "whole 0" must destructure parameter 3, where it takes the fixtures, as in \(\{ app, screen \}\) => \{\}; it takes "fixtures"/);
     await expect(collectModule(async () => {
-      test.each([[1, 2]])('rest %#', async (...args: unknown[]) => {
-        void args;
-      });
+      test.each([[1, 2]])('rest %#', async (...args: unknown[]) => { args satisfies unknown; });
     })).rejects.toThrow(/test "rest 0" must destructure parameter 3, where it takes the fixtures.*it takes "\.\.\.args"/);
     // Each row is spread on its own, so a row with fewer items puts the fixtures in a parameter that names an item.
     await expect(collectModule(async () => {
-      test.each([[1, 2], [3]] as number[][])('short %#', (async (a: number, b: number, { app }: { app: unknown }) => void [a, b, app]) as never);
+      test.each([[1, 2], [3]] as number[][])('short %#', (async (_a: number, b: number, { app: _app }: { app: unknown }) => { b satisfies number; }) as never);
     })).rejects.toThrow(/test "short 1" must destructure parameter 2, where it takes the fixtures.*it takes "b"/);
   });
 
@@ -577,7 +564,7 @@ describe('registration', () => {
 });
 
 describe('the fixtures a registration names', () => {
-  const whole = (async (fixtures: object) => void fixtures) as never;
+  const whole = (async (_fixtures: object) => {}) as never;
 
   it('refuses a test body or a hook that takes the whole fixture object, and records hook source locations', async () => {
     const thisFile = fileURLToPath(import.meta.url);
@@ -599,11 +586,11 @@ describe('the fixtures a registration names', () => {
       expect(hook.message).toContain(`${kind} hook must destructure its first parameter`);
       expect(hook.declaredAt?.file).toBe(thisFile);
     }
-    const rest = await failure(() => test('rest', (async ({ ...all }: object) => void all) as never));
+    const rest = await failure(() => test('rest', (async ({ ...all }: object) => { all satisfies object; }) as never));
     expect(rest.message).toContain('test "rest" takes the rest property "...all"');
 
     const registration = await collectModule(async () => {
-      test.beforeEach(async ({ app }) => void app);
+      test.beforeEach(async ({ app: _app }) => {});
     }, thisFile);
     expect(registration.hooks[0]!.source?.file).toBe(thisFile);
   });

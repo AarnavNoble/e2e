@@ -11,20 +11,20 @@ const pr = (overrides: Partial<LabeledPullRequest> = {}): LabeledPullRequest => 
   ...overrides,
 });
 
-test('keeps the label on a mergeable PR, approved or not reviewed', () => {
+void test('keeps the label on a mergeable PR, approved or not reviewed', () => {
   assert.deepEqual(staleReasons(pr()), []);
   assert.deepEqual(staleReasons(pr({ verdicts: [{ state: 'APPROVED', author: 'ada' }] })), []);
 });
 
-test('keeps the label while mergeability is still unknown', () => {
+void test('keeps the label while mergeability is still unknown', () => {
   assert.deepEqual(staleReasons(pr({ mergeable: 'UNKNOWN' })), []);
 });
 
-test('keeps the label once a change request is dismissed', () => {
+void test('keeps the label once a change request is dismissed', () => {
   assert.deepEqual(staleReasons(pr({ verdicts: [{ state: 'DISMISSED', author: 'ada' }] })), []);
 });
 
-test('drops the label on a conflict, a draft, compliance, a pending decision, failing CI, or a standing change request', () => {
+void test('drops the label on a conflict, a draft, compliance, a pending decision, failing CI, or a standing change request', () => {
   assert.deepEqual(staleReasons(pr({ mergeable: 'CONFLICTING' })), ['merge conflict']);
   assert.deepEqual(staleReasons(pr({ isDraft: true })), ['draft']);
   assert.deepEqual(staleReasons(pr({ labels: ['needs:compliance'] })), ['the `needs:compliance` label is still on']);
@@ -46,7 +46,7 @@ test('drops the label on a conflict, a draft, compliance, a pending decision, fa
   );
 });
 
-test('failingHeadChecks uses the latest run per workflow and flags definite failures', () => {
+void test('failingHeadChecks uses the latest run per workflow and flags definite failures', () => {
   // Superseded failed/cancelled run followed by a newer passing or in-progress run is not failing.
   assert.deepEqual(
     failingHeadChecks(
@@ -79,7 +79,7 @@ test('failingHeadChecks uses the latest run per workflow and flags definite fail
   );
 });
 
-test('lists every cause at once', () => {
+void test('lists every cause at once', () => {
   assert.deepEqual(staleReasons(pr({ mergeable: 'CONFLICTING', isDraft: true, verdicts: [{ state: 'CHANGES_REQUESTED', author: 'ada' }] })), [
     'merge conflict',
     'draft',

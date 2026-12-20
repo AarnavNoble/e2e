@@ -87,7 +87,7 @@ describe('fixtureNames', () => {
   });
 
   it('reads what this file compiles to, type annotations included', () => {
-    const typed = async ({ app, screen: renamed }: { app: string; screen: string }): Promise<void> => void [app, renamed];
+    const typed = async ({ app: _app, screen: _renamed }: { app: string; screen: string }): Promise<void> => {};
     expect(names(typed as FixtureUserFn)).toEqual(['app', 'screen']);
   });
 

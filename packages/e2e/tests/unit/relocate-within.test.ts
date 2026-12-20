@@ -69,8 +69,7 @@ describe('container keys', () => {
   });
 
   it('relocates a same-named control by its row instead of diverging as ambiguous', () => {
-    const { nodes, parents } = table();
-    void parents;
+    const { nodes } = table();
     expect(relocateDescriptor({ role: 'button', name: 'Delete', within: 'Vendor list' }, nodes)).toEqual({ kind: 'found', id: 'd2' });
     expect(relocateDescriptor({ role: 'button', name: 'Delete' }, nodes)).toMatchObject({ kind: 'failed', failure: 'target-ambiguous' });
     // The row is gone: not found, never the other row's button.

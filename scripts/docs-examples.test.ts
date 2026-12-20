@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { exampleFiles, unmappedExamples } from './docs-examples.ts';
 
-describe('exampleFiles', () => {
-  it('names the example files the docs and skill show, so the check has files to cover', () => {
+void describe('exampleFiles', () => {
+  void it('names the example files the docs and skill show, so the check has files to cover', () => {
     const files = exampleFiles();
     // Regression: these are the files a page shows; the map in
     // check-docs-examples.ts must cover them.
@@ -13,8 +13,8 @@ describe('exampleFiles', () => {
   });
 });
 
-describe('unmappedExamples', () => {
-  it('reports a new example the map was not updated for', () => {
+void describe('unmappedExamples', () => {
+  void it('reports a new example the map was not updated for', () => {
     // The failure the hand-kept map let slip: an example added without a page.
     const map = exampleFiles().filter((file) => file !== 'docs/examples/web/browser-provider.ts');
     assert.deepEqual(unmappedExamples(map), ['docs/examples/web/browser-provider.ts']);

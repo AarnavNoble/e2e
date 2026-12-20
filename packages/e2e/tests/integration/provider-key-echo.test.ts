@@ -400,8 +400,8 @@ describe('a key only the environment handed to a run or a host holds', () => {
     const previous = process.env['XAI_API_KEY'];
     process.env['XAI_API_KEY'] = key;
     try {
+      // oxlint-disable-next-line eslint/no-unused-vars -- The resource lives until after the process secret ledger is checked.
       await using launched = await launch(createFakeEngine().engine, { app: FAKE_APP });
-      void launched;
       expect(processSecrets.redact(key)).toBe('<secret:XAI_API_KEY>');
     } finally {
       if (previous === undefined) delete process.env['XAI_API_KEY'];

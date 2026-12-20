@@ -39,8 +39,8 @@ void (context.waitForResponse({ method: 'POST', url: '**/api/orders' }) satisfie
 // The web engine's response type is core's, the one the request fixture returns.
 declare const fromWeb: WebResponse;
 declare const fromCore: CoreWebResponse;
-void (fromWeb satisfies CoreWebResponse);
-void (fromCore satisfies WebResponse);
+fromWeb satisfies CoreWebResponse;
+fromCore satisfies WebResponse;
 // A wait takes a predicate over what it returns, sync or async, Playwright's `(response) => boolean | Promise<boolean>`.
 void (context.waitForResponse((response) => response.request.method === 'POST' && response.status === 201) satisfies Promise<PageResponse>);
 void (context.waitForResponse(async (response) => (await response.json<{ ready: boolean }>()).ready, { timeout: 0 }) satisfies Promise<PageResponse>);
@@ -49,9 +49,9 @@ void (context.waitForRequest({ method: 'POST', url: '**/api/orders' }) satisfies
 void (context.waitForRequest((request) => request.postData?.includes('sku') === true) satisfies Promise<WebRequest>);
 // What `waitForResponse` returns is still a `WebResponse`, so `toBeOK` and helpers typed with it take it.
 declare const pageResponse: PageResponse;
-void (pageResponse satisfies CoreWebResponse);
+pageResponse satisfies CoreWebResponse;
 // A route handler reads the same request type `waitForRequest` returns.
-void (({} as WebRoute['request']) satisfies WebRequest);
+({} as WebRoute['request']) satisfies WebRequest;
 // @ts-expect-error a predicate returns a boolean, not the response
 void context.waitForResponse((response) => response);
 // @ts-expect-error the response's request is a property, not Playwright's `request()`
@@ -79,9 +79,9 @@ void route.fallback({ url: '/api/other' });
 
 /** Dialog handlers expose only native context kinds. */
 declare const dialog: Dialog;
-void (dialog.type satisfies 'alert' | 'confirm' | 'prompt' | 'beforeunload');
+dialog.type satisfies 'alert' | 'confirm' | 'prompt' | 'beforeunload';
 // @ts-expect-error the kind is read-only
 dialog.type = 'alert';
 // @ts-expect-error unsupported native kinds are outside the contract
 const futureKind: Dialog['type'] = 'future';
-void futureKind;
+futureKind satisfies unknown;

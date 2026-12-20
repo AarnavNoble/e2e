@@ -14,7 +14,7 @@ function stepThat(operation: RegExp): string {
 // Neither step behind the `public-api` artifact may fail the required `spec gate`,
 // and the upload step must only run after a successful detection with enough
 // retention for idle PRs waiting on self-merge.
-test('public-api steps of spec.yml stay non-blocking, guarded, and retained', () => {
+void test('public-api steps of spec.yml stay non-blocking, guarded, and retained', () => {
   const detect = stepThat(/^ +run: node scripts\/public-api\/detect\.ts /mu);
   const upload = stepThat(/^ +name: public-api$/mu);
   for (const [what, step] of [

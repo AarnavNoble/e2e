@@ -391,7 +391,7 @@ describe('device provider recording', () => {
 
   it('keeps an unconfirmed native recording after its stop wait was cancelled', async () => {
     const worker = await leasedWorker(plainProvider);
-    const stopping = deferred<void>();
+    const stopping = deferred();
     const stopped = deferred<object>();
     worker.fake.respond('recording.record', (args) => {
       if ((args as { action: string }).action !== 'stop') return {};
@@ -470,7 +470,7 @@ describe('device provider recording', () => {
   });
 
   it('closes a revoked session while the provider stop is pending and waits for the close', async () => {
-    const stopping = deferred<void>();
+    const stopping = deferred();
     const stopped = deferred<ProviderRecordingResult>();
     const cloud = recordingProvider({ stop: () => { stopping.resolve(); return stopped.promise; } });
     const worker = await leasedWorker(cloud.impl);
@@ -481,7 +481,7 @@ describe('device provider recording', () => {
     budget.abort();
     await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
     await worker.handle.dispose({ signal: budget.signal });
-    const closed = deferred<void>();
+    const closed = deferred();
     worker.fake.respond('sessions.close', () => closed.promise);
     const reuse = new AbortController();
     const disposing = worker.worker.dispose(cleanup(reuse.signal));

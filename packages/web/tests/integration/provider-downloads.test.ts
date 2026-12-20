@@ -113,7 +113,7 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
       expect(await event.data.text()).toBe(`report body ${index}`);
     }
     expect(reads).toHaveLength(count);
-    expect(reads.map(read => read.suggestedFilename).toSorted()).toEqual(Array.from({ length: count }, (_, index) => `report-${index}.txt`).toSorted());
+    expect(reads.map(read => read.suggestedFilename).toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(Array.from({ length: count }, (_, index) => `report-${index}.txt`).toSorted());
     expect(reads.every(read => read.lease === 'lease-1')).toBe(true);
     expect(reads.every(read => path.dirname(read.file) === path.join(remoteDisk!, 'downloads'))).toBe(true);
     expect(readdirSync(path.join(remoteDisk, 'downloads')).toSorted()).toEqual(reads.map(read => path.basename(read.file)).toSorted());

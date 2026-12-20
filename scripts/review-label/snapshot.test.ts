@@ -61,7 +61,7 @@ function stubGraphql(pages: unknown[]): Record<string, unknown>[] {
   return sent;
 }
 
-test('merges every page of threads and checks, each list from its own cursor', async () => {
+void test('merges every page of threads and checks, each list from its own cursor', async () => {
   const sent = stubGraphql([
     page({ head: 'h1', threads: ['t1'], checks: ['spec'], more: { threads: 'T1', checks: 'C1' } }),
     page({ head: 'h1', threads: ['t2'], checks: ['status:deploy'], more: { checks: 'C2' } }),
@@ -78,7 +78,7 @@ test('merges every page of threads and checks, each list from its own cursor', a
   );
 });
 
-test('stops and says so when a push lands between pages', async () => {
+void test('stops and says so when a push lands between pages', async () => {
   const sent = stubGraphql([page({ head: 'h1', checks: ['spec'], more: { checks: 'C1' } }), page({ head: 'h2', checks: ['spec'], more: { checks: 'C2' } })]);
   const pr = await snapshot(7);
   assert.equal(pr.moved, true);

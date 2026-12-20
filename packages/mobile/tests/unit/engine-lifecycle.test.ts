@@ -271,7 +271,7 @@ describe('lifecycle', () => {
     // A name is reserved before its boot, so the second open moves on to the next one instead of booting the same simulator.
     expect(h.sessions.slice(sessions).filter((session) => /-boot-[0-9a-f]{8}$/.test(session))).toHaveLength(2);
     const booted = h.fake.calls.slice(calls).filter((call) => call.method === 'devices.boot').map((call) => (call.args as { device?: string }).device);
-    expect(booted.toSorted()).toEqual(['iPhone 17 Pro', 'iPhone 17 Pro', 'iPhone Air', 'iPhone Air']);
+    expect(booted.toSorted((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual(['iPhone 17 Pro', 'iPhone 17 Pro', 'iPhone Air', 'iPhone Air']);
     const [secondDevices, thirdDevices] = [second, third].map((handle) => surfaceOf(handle)!.drives!.devices);
     expect(secondDevices!.some((device) => thirdDevices!.includes(device))).toBe(false);
     await second.dispose(cleanup());
