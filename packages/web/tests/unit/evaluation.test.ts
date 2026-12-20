@@ -30,7 +30,9 @@ describe('compileEvaluation', () => {
   it('leaves a page global of any name visible to the source', async () => {
     vi.stubGlobal('result', 'page value');
     vi.stubGlobal('value', 'page value');
-    await expect(run('[result, value]', false)).resolves.toEqual(['page value', 'page value']);
+    vi.stubGlobal('arg', 'page value');
+    await expect(run('[result, value, arg]', false)).resolves.toEqual(['page value', 'page value', 'page value']);
+    await expect(run('(input) => [arg, input]', true, 'test value')).resolves.toEqual(['page value', 'test value']);
   });
 
   it('reports a result that is not JSON by why', async () => {

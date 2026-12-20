@@ -124,8 +124,9 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
  */
 export function compileEvaluation(source: string, hasArgument: boolean): (arg: unknown) => Promise<string> {
   try {
+    // The argument is read through `arguments`, not a named parameter, so that no name of the page's is hidden from the source.
     // oxlint-disable-next-line typescript/no-implied-eval -- makes the boundary self-contained for execution inside the page
-    return new Function('arg', `
+    return new Function(`
       ${KEEP_NAMES_HELPER}
       return (async (encode, run) => {
         const report = (ok, key, text) => \`{"ok":\${ok}\${text === undefined ? '' : \`,"\${key}":\${text}\`}}\`;
@@ -149,7 +150,7 @@ export function compileEvaluation(source: string, hasArgument: boolean): (arg: u
           }
           return '{"ok":false,"message":"evaluate result cannot be read"}';
         }
-      })((${pageValueEncoder.toString()})(), async () => ((result) => typeof result === 'function' ? result(${hasArgument ? 'arg' : ''}) : result)((${source}\n)));
+      })((${pageValueEncoder.toString()})(), async () => ((result) => typeof result === 'function' ? result(${hasArgument ? 'arguments[0]' : ''}) : result)((${source}\n)));
     `) as (arg: unknown) => Promise<string>;
   } catch (cause) {
     throw new TestError('EVALUATE_FAILED', message(cause), { cause });
