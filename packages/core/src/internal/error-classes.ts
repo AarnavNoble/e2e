@@ -35,6 +35,21 @@ export interface E2EErrorOptions {
   details?: ErrorDetails;
 }
 
+const DEFAULT_STACK_TRACE_LIMIT = 10;
+const FAILURE_STACK_FRAMES = 20;
+
+// Runner awaits and Node's timer frames can push the test line past the default limit.
+export function captureFailureStack(error: Error, constructor: new (...args: never[]) => Error): void {
+  const limit = Error.stackTraceLimit;
+  if (limit !== DEFAULT_STACK_TRACE_LIMIT) return;
+  Error.stackTraceLimit = FAILURE_STACK_FRAMES;
+  try {
+    Error.captureStackTrace(error, constructor);
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
+}
+
 /** Base class for every runner-classified error. */
 export class E2EError extends Error {
   readonly category: ErrorCategory;
@@ -45,6 +60,7 @@ export class E2EError extends Error {
 
   constructor(category: ErrorCategory, code: string, message: string, options: E2EErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    captureFailureStack(this, new.target);
     this.name = 'E2EError';
     this.category = category;
     this.code = code;
