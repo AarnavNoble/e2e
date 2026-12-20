@@ -198,6 +198,7 @@ describe('names from content and precedence', () => {
       <button data-testid="textarea">Note <textarea>hi</textarea> end</button>
       <button data-testid="aria-label-ignored">Name <input aria-label="ignored" value="v"> end</button>
       <button data-testid="select">Pick <select><option>A</option><option selected>B</option></select> now</button>
+      <button data-testid="option-label">Pick <select><option label="Large">L</option></select> now</button>
       <div role="button" data-testid="no-selection">Choose <select><option>A</option><option>B</option></select> now</div>
       <div role="button" data-testid="multiple">Pick <select multiple><option selected>A</option><option selected>B</option></select> now</div>
       <div role="button" data-testid="aria-listbox">Pick <div role="listbox"><div role="option" aria-selected="true">X</div><div role="option">Y</div></div> now</div>
@@ -228,6 +229,7 @@ describe('names from content and precedence', () => {
       // An embedded control's value comes before its aria-label.
       ['aria-label-ignored', 'button', 'Name v end'],
       ['select', 'button', 'Pick B now'],
+      ['option-label', 'button', 'Pick Large now'],
       ['no-selection', 'button', 'Choose A now'],
       ['multiple', 'button', 'Pick A B now'],
       ['aria-listbox', 'button', 'Pick X now'],

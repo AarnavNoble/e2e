@@ -922,6 +922,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return alt !== null && alt.trim() !== '' ? alt.trim() : null;
   };
 
+  // HTML-AAM: a native option's `label` names it in place of its content.
+  const optionLabelOf = (el: Element): string | null => {
+    const label = el instanceof HTMLOptionElement ? getAttr(el, 'label') : null;
+    return label !== null && label.trim() !== '' ? label.trim() : null;
+  };
+
   /**
    * The `<title>` child an SVG element is named by (SVG-AAM), as Playwright
    * reads it: `<svg><title>Close</title></svg>` is the image "Close". An svg
@@ -1125,6 +1131,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const presentational = isPresentational(el);
     const alternative = (presentational ? null : altOf(el)) ?? svgTitleOf(el);
     if (alternative !== null) return alternative;
+    const optionLabel = optionLabelOf(el);
+    if (optionLabel !== null) return optionLabel;
     if (isButtonInput(el) && !elMatches(el, options.secureFieldSelector)) {
       if (el.value.trim() !== '') return el.value.trim();
       if (el.type === 'submit') return 'Submit';
@@ -1562,7 +1570,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (joined !== '') return joined;
     }
     if (accnameOnly && el instanceof HTMLInputElement && el.type === 'file') return 'Choose File';
-    const alternative = altOf(el) ?? (isPresentational(el) ? null : svgTitleOf(el));
+    const alternative = altOf(el) ?? (isPresentational(el) ? null : svgTitleOf(el)) ?? optionLabelOf(el);
     if (alternative !== null) return alternative;
     const caption = namingChildOf(el);
     if (caption !== undefined) {

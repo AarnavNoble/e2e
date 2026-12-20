@@ -123,7 +123,9 @@ describe('Chromium CDP selector and role-query parity', () => {
         <optgroup hidden label="Hidden"><option data-testid="opt-hidden">One</option></optgroup>
         <optgroup hidden class="show-og" label="Shown"><option data-testid="opt-shown-override">Override</option></optgroup>
         <option data-testid="opt-vis">Two</option>
+        <option data-testid="opt-label" label="Compact layout">Compact</option>
       </select>
+      <button data-testid="opt-label-btn">Pick <select><option label="Large" data-testid="opt-label-inner">L</option></select></button>
       <div role="button" data-testid="status-btn">Inbox <span role="status" aria-labelledby="counter">3</span></div><span id="counter">Unread</span>
       <div role="button" data-testid="empty-block">Alpha<div></div>Beta</div>
       <input type="text" placeholder="Hello" data-testid="ph-text">
@@ -143,7 +145,9 @@ describe('Chromium CDP selector and role-query parity', () => {
       <div role="button" data-testid="fig-aria-btn">Open <figure aria-label="Photo"><figcaption>Caption</figcaption></figure></div>
       <div role="button" aria-owns="owned-fig" data-testid="fig-owns-btn">Open <figure id="owned-fig" aria-label="Snap"></figure></div>
     `);
-    await expectSameAsPlaywright('role=option', ['opt-shown-override', 'opt-vis']);
+    await expectSameAsPlaywright('role=option', ['opt-shown-override', 'opt-vis', 'opt-label', 'opt-label-inner']);
+    await expectSameAsPlaywright('role=option[name="Compact layout"]', ['opt-label']);
+    await expectSameAsPlaywright('role=button[name="Pick Large"]', ['opt-label-btn']);
     await expectSameAsPlaywright('role=button[name="Inbox Unread"]', ['status-btn']);
     await expectSameAsPlaywright('role=button[name="Alpha Beta"]', ['empty-block']);
     await expectSameAsPlaywright('role=button[name="AlphaBeta"]', []);

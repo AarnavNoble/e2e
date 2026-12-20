@@ -50,6 +50,7 @@ describe('checked and selected', () => {
       <select aria-label="Plan">
         <option data-testid="visible" selected value="internal-token">Visible</option>
         <option data-testid="disabled" disabled>Disabled</option>
+        <option data-testid="labelled" label="Compact layout">Compact</option>
         <option data-testid="hidden" hidden>Hidden</option>
         <option data-testid="display" style="display:none">No display</option>
         <option data-testid="visibility" style="visibility:hidden">No visibility</option>
@@ -63,10 +64,13 @@ describe('checked and selected', () => {
     expect(nodes.get('visible')?.value).toBeUndefined();
     expect(nodes.get('visible')?.states?.hidden).toBeUndefined();
     expect(nodes.get('disabled')).toMatchObject({ name: 'Disabled', states: { disabled: true } });
+    // Its label attribute names an option in place of its text.
+    expect(nodes.get('labelled')).toMatchObject({ role: 'option', name: 'Compact layout' });
+    expect(await page.getByRole('option', { name: 'Compact layout', exact: true }).getAttribute('data-testid')).toBe('labelled');
     expect(nodes.has('restored')).toBe(true);
     expect(nodes.has('visibility')).toBe(true);
     for (const id of ['hidden', 'display', 'aria', 'group']) expect(nodes.has(id)).toBe(false);
-    expect(await page.getByRole('option').allTextContents()).toEqual(['Visible', 'Disabled', 'No visibility', 'Restored']);
+    expect(await page.getByRole('option').allTextContents()).toEqual(['Visible', 'Disabled', 'Compact', 'No visibility', 'Restored']);
   });
 
   it('lists a checkbox or radio its own label draws over no box as shown, with its checked state', async () => {

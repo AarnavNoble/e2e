@@ -3083,6 +3083,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           if (tagOf(child).toLowerCase() === 'title') return textContentOf(child);
         }
       }
+      if (el instanceof HTMLOptionElement) {
+        const optionLabel = getAttr(el, 'label');
+        if (optionLabel !== null && optionLabel.trim() !== '') return optionLabel;
+      }
       const parts: string[] = [];
       const before = pseudoContentOf(el, '::before');
       if (before !== '') parts.push(before);
@@ -3284,6 +3288,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
             if (svgTitle !== '') return svgTitle;
           }
         }
+      }
+      if (el instanceof HTMLOptionElement) {
+        const optionLabel = getAttr(el, 'label');
+        if (optionLabel !== null && optionLabel.trim() !== '') return normalizeText(optionLabel);
       }
       if (contentRoles.has(role)) {
         const text = accTextOf(el, false, true);
