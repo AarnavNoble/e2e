@@ -728,6 +728,18 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('fails a fill as stale when the app took away the frame the field was in, so the field is located again', async () => {
+    const own = await tab('/two-frames');
+    try {
+      const [field] = await nodesOn(own, frameNode('#b', selectorNode('#f')));
+      // A widget that re-mounts its iframe takes the old one out before the new one is in.
+      await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#b').remove()`);
+      await expect(performOnNode(own, registry, field!.ref, { kind: 'fill', value: 'hello', sensitive: false }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
+    } finally {
+      await own.close();
+    }
+  });
+
   it('fails a tap as stale when the pointer\'s arrival remounts the button, and taps the new one', async () => {
     const own = await tab('/remounts');
     const taps = (): Promise<number> => own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps');

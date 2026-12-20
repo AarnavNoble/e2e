@@ -148,6 +148,10 @@ async function currentMatch(page: CdpPage, registry: CdpRefRegistry, home: RefHo
     deadline: Date.now() + Math.max(1, deadline.remaining()),
     signal,
     store: false,
+  }).catch((cause: unknown) => {
+    // An app can replace the iframe the element was in (a widget that re-mounts): core locates it again and waits for the new frame.
+    if (cause instanceof EngineError && cause.code === 'FRAME_NOT_FOUND') throw stale('the frame the element was in changed before the action ran', cause);
+    throw cause;
   });
   const [match] = homes;
   if (homes.length !== 1 || match === undefined) {
