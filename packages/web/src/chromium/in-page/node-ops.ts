@@ -1417,11 +1417,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (TYPEAHEAD_ROLES.has(elGetAttr(active, 'role') ?? '')) return true;
       // A date or time input takes typed digits; a range or color picker takes none.
       if (active instanceof HTMLInputElement) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
-      // Keys to the page itself, a select, a button, or a link (HTML or SVG) are lost or click. Any other element the app made
-      // focusable (a canvas, a widget with a tabindex and key handlers of its own) opted into keys, as on the web.
+      // Keys to the page itself, a button, or a link (HTML or SVG) are lost or click. A select picks the option whose label
+      // starts with the typed text. Any other element the app made focusable (a canvas, a widget with a tabindex and key
+      // handlers of its own) opted into keys, as on the web.
       const activeDoc = ownerDocOf(active);
       if (active === activeDoc.body || active === activeDoc.documentElement) return false;
-      return !(active instanceof HTMLSelectElement || active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement || active instanceof SVGAElement);
+      return !(active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement || active instanceof SVGAElement);
     },
     async probeActionable(enabled, scrolls, align) {
       const ready = ops.checkEnabled(enabled);

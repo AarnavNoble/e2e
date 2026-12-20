@@ -115,3 +115,14 @@ describe.each(ENGINES)('an iframe editor in $name', ({ options, installed }) => 
     expect(await shown.evaluate(() => document.querySelector('iframe')!.contentDocument!.body.textContent)).toBe('');
   });
 });
+
+it('types into a focused listbox or dropdown, which picks the option the text starts', async () => {
+  await page.evaluate(() => {
+    document.body.innerHTML = '<select size="3"><option>Design</option><option>Engineering</option><option>Support</option></select><select><option>Design</option><option>Support</option></select>';
+  });
+  for (const index of [0, 1]) {
+    await page.evaluate((at) => document.querySelectorAll('select')[at]!.focus(), index);
+    await surface.keyboard.type({ text: 'su', replace: false }, operation());
+  }
+  expect(await page.evaluate(() => [...document.querySelectorAll('select')].map((select) => select.value))).toEqual(['Support', 'Support']);
+});
