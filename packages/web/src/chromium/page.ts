@@ -578,6 +578,7 @@ export class CdpPage {
   private readonly listeners = new Set<() => void>();
   private readonly closeHandlers = new Set<() => void>();
   private readonly crashHandlers = new Set<() => void>();
+  private readonly urlHandlers = new Set<(url: string) => void>();
   /** The waits for a file chooser, oldest first: each chooser the page opens answers one. */
   private readonly chooserWaits: ((chooser: FileChooser) => void)[] = [];
   /** The page's chooser-opened upload in progress, which the next one waits for. */
@@ -730,6 +731,12 @@ export class CdpPage {
   onCrash(handler: () => void): () => void {
     this.crashHandlers.add(handler);
     return () => void this.crashHandlers.delete(handler);
+  }
+
+  /** Runs `handler` with the main frame's URL at each commit and each move within its document; returns the unsubscribe. */
+  onUrl(handler: (url: string) => void): () => void {
+    this.urlHandlers.add(handler);
+    return () => void this.urlHandlers.delete(handler);
   }
 
   /**
@@ -2286,6 +2293,7 @@ export class CdpPage {
           if (frame.loaderId !== '') this.seenMainLoaders.add(frame.loaderId);
         }
         this.committed(frame, session, true);
+        if (frame.id === this.mainFrameId) for (const handler of this.urlHandlers) handler(this.url());
         this.changed();
       }),
       session.on('Page.navigatedWithinDocument', ({ frameId, url, navigationType }) => {
@@ -2295,6 +2303,7 @@ export class CdpPage {
           this.mainFrameNavigating = false;
           this.withinDocument += 1;
           if (navigationType !== 'historyApi') this.movedWithinDocument += 1;
+          for (const handler of this.urlHandlers) handler(url);
         }
         this.changed();
       }),

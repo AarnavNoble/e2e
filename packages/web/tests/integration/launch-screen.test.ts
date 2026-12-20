@@ -240,6 +240,20 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     expect(elapsed).toBeLessThan(TIMEOUT_MS + 2_000);
   });
 
+  it('matches in screen.waitForURL() a URL the tab shows for less than one read', async () => {
+    await using context = await open();
+    await context.screen.navigate('/');
+    await Promise.all([
+      context.screen.waitForURL(/\?step=review$/, { timeout: 5_000 }),
+      context.screen.evaluate(() => {
+        history.pushState({}, '', '?step=review');
+        history.replaceState({}, '', '?step=pay');
+        return null;
+      }),
+    ]);
+    expect(await context.screen.url()).toBe(`${url}/?step=pay`);
+  });
+
   it('presses Playwright key names and a character off the US layout on screen.keyboard', async () => {
     const context = await open();
     try {

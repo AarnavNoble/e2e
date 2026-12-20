@@ -60,8 +60,16 @@ export function readTab(surface: PlaywrightSurface, call: EngineCall, field: 'ti
   }, field === 'title' ? navigationStaleOr : undefined);
 }
 
-/** Wait for the URL of the named tab to match, read by `readUrl` (`screens.url` of the handle). */
-export function waitForUrlStep(readUrl: (call: EngineCall) => Promise<string>, step: EngineStepFactory, resolveUrl: (url: string) => string): WebScreen['waitForURL'] {
+/**
+ * Wait for the URL of the named tab to match, read by `readUrl` (`screens.url` of the handle).
+ * `watchUrl`, when the engine has it, reports each URL the tab moves to from the start of the wait on, until its unsubscribe.
+ */
+export function waitForUrlStep(
+  readUrl: (call: EngineCall) => Promise<string>,
+  step: EngineStepFactory,
+  resolveUrl: (url: string) => string,
+  watchUrl?: (call: EngineCall, seen: (url: string) => void) => () => void,
+): WebScreen['waitForURL'] {
   const name = 'screen.waitForURL';
   return step<[url: string | RegExp, options?: Options], void>(
     { name, label: (pattern) => patternLabel(pattern), verifies: true, timeout: (_url, options) => timeoutOption(options) ?? 'test' },
@@ -69,10 +77,28 @@ export function waitForUrlStep(readUrl: (call: EngineCall) => Promise<string>, s
       rejectUnknownOptions(name, options, ['timeout']);
       // A string is a URL glob (`url-glob.ts`), printed resolved against the base URL when the wait fails.
       const { matches, label } = urlPattern(toTextPattern(url), () => resolveUrl(''));
-      await poll(call, name, `URL ${label}`, async (read) => {
+      const polled = (pollCall: EngineCall): Promise<void> => poll(pollCall, name, `URL ${label}`, async (read) => {
         const current = await readUrl(read);
         return { matches: matches(current), observed: `URL ${current}` };
       });
+      if (watchUrl === undefined) return polled(call);
+      // A URL the tab shows for less than one poll (an immediate redirect, a pushState the app replaces at once) is matched as the tab reports it.
+      let matched!: () => void;
+      const seen = new Promise<void>((resolve) => {
+        matched = resolve;
+      });
+      const unwatch = watchUrl(call, (current) => {
+        if (matches(current)) matched();
+      });
+      const stopPolling = new AbortController();
+      const polling = polled({ ...call, signal: AbortSignal.any([call.signal, stopPolling.signal]) });
+      try {
+        await Promise.race([polling, seen]);
+      } finally {
+        unwatch();
+        stopPolling.abort();
+        polling.catch(() => undefined);
+      }
     },
   );
 }

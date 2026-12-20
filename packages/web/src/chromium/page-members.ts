@@ -223,7 +223,14 @@ export function chromiumScreenHooks(surface: ChromiumSurface, resolveUrl: (url: 
         isNavigationRace: isNavigationRaceError,
       }),
       ...selectorQueries(screen),
-      waitForURL: waitForUrlStep((call) => surface.screens.url(call), step, resolveUrl),
+      waitForURL: waitForUrlStep((call) => surface.screens.url(call), step, resolveUrl, (call, seen) => {
+        try {
+          return surface.target(call.screenId).page.onUrl(seen);
+        } catch {
+          // A tab the call cannot reach has nothing to watch: the wait's first read fails with the reason.
+          return () => undefined;
+        }
+      }),
     }),
     keyboard: (_core, step) => tabKeyboard(surface, step),
   } satisfies Pick<WebExtension, 'screen' | 'keyboard'>;
