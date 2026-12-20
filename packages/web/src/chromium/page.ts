@@ -2342,8 +2342,8 @@ export class CdpPage {
         this.changed();
       }),
       session.on('Page.lifecycleEvent', ({ frameId, loaderId, name }) => {
-        const frame = this.frameStates.get(frameId);
-        if (frame === undefined) return;
+        // Chrome replays a loaded document's lifecycle as lifecycle events are enabled, before the frame tree claims its frames.
+        const frame = this.frameStates.get(frameId) ?? this.upsertFrame(frameId, undefined, session);
         if (name === 'init') {
           if (frame.loaderId !== loaderId) this.frameChangeCount += 1;
           if (frameId === this.mainFrameId && loaderId !== '') this.seenMainLoaders.add(loaderId);

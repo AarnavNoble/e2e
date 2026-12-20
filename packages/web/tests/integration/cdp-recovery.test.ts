@@ -437,6 +437,15 @@ describe('CDP session recovery', () => {
     expect((await handle.screens.list(operation())).activeId).toBe(before.primaryId);
   }, 60_000);
 
+  it('observes a recovered page that loaded before the drop without waiting for its load again', async () => {
+    const remote = await host();
+    const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
+    connectionOf(handle).close();
+    expect((await handle.locate(heading, operation()))[0]?.name).toBe('Login');
+    // Less than the 5 s an observation gives a document to reach DOMContentLoaded, which the recovered one already has.
+    expect((await handle.observe({}, operation(4_000))).location).toBe(`${app.url}/login`);
+  }, 60_000);
+
   it('keeps the first tab where it was when app.open is the first call after a drop', async () => {
     const remote = await host();
     const { handle } = await start({ cdpEndpoint: () => remote.endpoint, reconnectEndpoint: () => remote.endpoint });
