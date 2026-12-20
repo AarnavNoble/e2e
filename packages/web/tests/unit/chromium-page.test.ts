@@ -115,6 +115,8 @@ const PAGES: Readonly<Record<string, string>> = {
     <iframe id="z" style="zoom:2;display:block;width:200px;height:150px;border:0" srcdoc="<body style='margin:0'><button id='wrong' style='position:absolute;left:25px;top:25px;width:40px;height:30px' onclick=&quot;this.dataset.hit='wrong'&quot;>Wrong</button><button id='right' style='position:absolute;left:80px;top:70px;width:40px;height:30px' onclick=&quot;this.dataset.hit='right'&quot;>Right</button></body>"></iframe>
   </body>`,
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
+  // The importer keeps its change to itself, as an app with a second upload handler does.
+  '/directory-upload': `<!doctype html><body><input id="d" type="file" webkitdirectory onchange="event.stopImmediatePropagation(); globalThis.imported = this.files[0].name"></body>`,
   // A closed shadow root the parser made: no script attached it, so nothing recorded it.
   '/declared-closed': '<!doctype html><body><div><template shadowrootmode="closed"><input type="password" value="hunter2"></template></div></body>',
   '/attached-closed': `<!doctype html><body><div id="host"></div><script>
@@ -864,6 +866,19 @@ describe('CdpPage regressions on real Chromium', () => {
       // A path means nothing to a browser that does not share this machine's files.
       expect(methods).not.toContain('DOM.setFileInputFiles');
       await expect(performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'setInputFiles', paths: ['/no/such/file'] }, call(), { remote: true })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      await own.close();
+    }
+  });
+
+  it('uploads a directory to an input whose change handler stops the event', async () => {
+    const own = await tab('/directory-upload');
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'e2e-upload-'));
+    try {
+      writeFileSync(path.join(directory, 'team.csv'), 'ID');
+      await performOnNode(own, registry, (await onlyNode(own, '#d')).ref, { kind: 'setInputFiles', paths: [directory] }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'globalThis.imported')).toBe('team.csv');
     } finally {
       rmSync(directory, { recursive: true, force: true });
       await own.close();

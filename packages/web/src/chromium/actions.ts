@@ -806,18 +806,18 @@ async function attach(budget: CallBudget, input: { page: CdpPage; frameId: strin
   const frame = input.page.frame(input.frameId);
   if (frame === undefined) throw new EngineError('NODE_STALE', 'the frame the file input is in went away', { retryable: true });
   if (upload.directory) {
-    // Chromium enumerates `webkitdirectory` files asynchronously after `DOM.setFileInputFiles` resolves; wait for its `change` event.
+    // Chromium enumerates `webkitdirectory` files asynchronously after `DOM.setFileInputFiles` resolves; wait for the
+    // events it then fires. Capture listeners on the input run before the app's own, which may stop the event.
     const armed = frame.session.send('Runtime.callFunctionOn', {
       objectId: input.objectId,
       functionDeclaration: `function () {
+        const events = ['input', 'change', 'cancel'];
         this.__e2eDirDone = new Promise((resolve) => {
           const onDone = () => { cleanup(); resolve(true); };
           const cleanup = () => {
-            this.removeEventListener('change', onDone);
-            this.removeEventListener('cancel', onDone);
+            for (const type of events) this.removeEventListener(type, onDone, true);
           };
-          this.addEventListener('change', onDone, { once: true });
-          this.addEventListener('cancel', onDone, { once: true });
+          for (const type of events) this.addEventListener(type, onDone, true);
           this.__e2eDirCleanup = cleanup;
         });
       }`,
