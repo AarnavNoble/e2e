@@ -1,14 +1,3 @@
-/**
- * Built-in local mobile session storage coordinator and `.tar.gz` manifest
- * validator.
- *
- * Dispatches local iOS simulator and local Android emulator/device read,
- * replace, and cleanup while validating the `mobile-app-state@1` `.tar.gz`
- * `EngineStorageData` Blob. Hosted `DeviceProvider` implementations plug into
- * `DeviceProvider.storage` directly rather than calling these local host-tool
- * backends.
- */
-
 import type { EngineStorageData } from '@e2e-dev/core/engine';
 import { z } from 'zod';
 import type { MobilePlatform } from '../options.ts';
@@ -37,7 +26,6 @@ const manifestSchema = z.strictObject({
   appId: appIdSchema,
 });
 
-/** Wraps the built-in local iOS/Android backends into the unified `StorageBackend` seam used by `MobileStateLifecycle`. */
 export function createLocalStorageBackend(options: {
   readonly platform: MobilePlatform;
   readonly deviceId: string;
@@ -59,7 +47,6 @@ export function createLocalStorageBackend(options: {
   };
 }
 
-/** Captures the persisted app state of a local iOS simulator or Android device. */
 async function captureMobileState(context: MobileStateContext, signal: AbortSignal): Promise<EngineStorageData> {
   const runner = context.runner ?? defaultStateCommandRunner;
   assertSafeAppId(context.appId);
@@ -68,7 +55,6 @@ async function captureMobileState(context: MobileStateContext, signal: AbortSign
     : captureAndroidState(context, runner, signal);
 }
 
-/** Replaces the persisted app state of a local iOS simulator or Android device from `storage`. */
 async function restoreMobileState(storage: EngineStorageData, context: MobileStateContext, signal: AbortSignal): Promise<void> {
   const runner = context.runner ?? defaultStateCommandRunner;
   assertSafeAppId(context.appId);
@@ -78,11 +64,6 @@ async function restoreMobileState(storage: EngineStorageData, context: MobileSta
     : restoreAndroidState(data, context, runner, signal);
 }
 
-/**
- * Clears persisted app state (and simulator keychain on iOS) after a handle
- * that read or replaced storage, so credentials cannot leak into a subsequent
- * sessionless attempt on the same worker.
- */
 async function clearMobileState(context: MobileStateContext, signal: AbortSignal): Promise<void> {
   const runner = context.runner ?? defaultStateCommandRunner;
   assertSafeAppId(context.appId);
@@ -91,7 +72,6 @@ async function clearMobileState(context: MobileStateContext, signal: AbortSignal
     : clearAndroidState(context, runner, signal);
 }
 
-/** Validates a `.tar.gz` `EngineStorageData` Blob and extracts platform-typed raw binary payloads. */
 export async function parseMobileAppState(
   storage: EngineStorageData,
   expectedPlatform: MobilePlatform,

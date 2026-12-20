@@ -5,11 +5,6 @@ import { Deadline } from '@e2e-dev/core/lib/internal/time';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 
-/**
- * An `EngineError` the way an engine loaded from a config file throws it:
- * the right name, code, and retryability, but not an instance of the
- * harness's class, because the config module has its own registry.
- */
 function foreignEngineError(code: string, retryable: boolean): Error {
   const error = new Error(`observe: ${code}`);
   error.name = 'EngineError';

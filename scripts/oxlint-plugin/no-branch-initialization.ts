@@ -1,6 +1,5 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 
-/** Only a single assignment counts. A branch doing other work has its own control flow. */
 function assigns(statement: ESTree.Statement, name: string): boolean {
   if (statement.type === 'BlockStatement') {
     const [only] = statement.body;
@@ -12,7 +11,6 @@ function assigns(statement: ESTree.Statement, name: string): boolean {
   return expression.left.type === 'Identifier' && expression.left.name === name;
 }
 
-/** All branches select an alternative for one variable, possibly keeping its initial value. */
 function selectsValue(branch: ESTree.IfStatement, name: string): boolean {
   if (!assigns(branch.consequent, name)) return false;
   if (branch.alternate === null) return true;
@@ -37,7 +35,6 @@ export const noBranchInitialization = defineRule({
         const id = previous.declarations[0]?.id;
         if (id?.type !== 'Identifier' || !selectsValue(node, id.name)) return;
 
-        // A branch reading the previous value or a later write means the variable holds changing state.
         const [variable] = context.sourceCode.getDeclaredVariables(previous);
         if (!variable) return;
         for (const reference of variable.references) {

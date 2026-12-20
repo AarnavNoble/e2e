@@ -1,15 +1,3 @@
-/**
- * The built CLI on Bun, the way a project without Node.js meets it: config
- * and tests in TypeScript across worker processes, redacted console output,
- * failure locations, error messages, a config reloaded after an edit,
- * `e2e doctor`, the `node` shebang `bun run` follows, `e2e mcp` running
- * tests, and `e2e/runner` refusing Bun. Every process runs on the Bun binary
- * `E2E_BUN` names (else `bun` on PATH) with a PATH that holds no Node.js, so
- * neither the CLI nor anything it spawns can reach one. Without Bun the suite
- * skips. `E2E_BUN`, which CI's Bun job sets, runs it on any Bun, so a floor
- * that moved past CI's fails here.
- */
-
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { execFile, spawnSync } from 'node:child_process';
@@ -27,7 +15,6 @@ import { createTypeScriptProject, FILES, LOCAL_ENGINE, PACKAGE_ROOT, writeFiles 
 
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
 
-/** The Bun binary under test and its version; undefined when none runs and `E2E_BUN` does not ask for one. */
 function findBun(): { readonly path: string; readonly version: string } | undefined {
   const required = process.env['E2E_BUN'];
   const found = spawnSync(required || 'bun', ['-e', 'process.stdout.write(`${process.execPath}\\n${Bun.version}`)'], { encoding: 'utf8' });
@@ -42,13 +29,11 @@ function findBun(): { readonly path: string; readonly version: string } | undefi
 const bun = process.platform === 'win32' ? undefined : findBun();
 const supported = bun !== undefined && unsupportedRuntimeMessage({ node: '0.0.0', bun: bun.version }) === undefined;
 
-/** Replaces `from` with `to` in `text`, failing when the shared fixture no longer holds `from`. */
 function edit(text: string, from: string, to: string): string {
   if (!text.includes(from)) throw new Error(`the TypeScript fixture no longer holds ${from}`);
   return text.replace(from, to);
 }
 
-/** Proves the test process runs on Bun, and that the only `node` on its PATH is Bun's own stand-in. It awaits a timer at its top level. */
 const RUNTIME_TEST = `import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'e2e';
@@ -62,14 +47,6 @@ test('runs on Bun with no Node.js on PATH', () => {
 });
 `;
 
-/**
- * The loader fixture as Bun runs it, less what Bun does not load: a `#`
- * import of a directory (`#legacy/enums`, which e2e's Node.js loader
- * resolves to its index) and a legacy decorator in a `.cts` file (Bun's
- * transpiler writes an ES import of its helper into the CommonJS output).
- * JavaScriptCore puts a thrown error's column at the callee rather than at
- * `new`, so a stack is checked to the line.
- */
 const BUN_FILES: Readonly<Record<string, string>> = {
   ...FILES,
   'tests/features.e2e.ts': [
@@ -80,7 +57,6 @@ const BUN_FILES: Readonly<Record<string, string>> = {
   ].reduce((text, [from, to]) => edit(text, from!, to!), FILES['tests/features.e2e.ts']!),
   'lib/cjs-helper.cts': edit(FILES['lib/cjs-helper.cts']!, '@track\nclass Decorated {}\n', 'class Decorated {}\ntrack(Decorated);\n'),
   'tests/runtime.e2e.ts': RUNTIME_TEST,
-  // A CommonJS file requiring an ES module its graph also imports, under top-level await: Bun before 1.4.3 throws `require() async module`.
   'lib/race/a.ts': 'export const value = 1;\n',
   'lib/race/b.cjs': "module.exports = require('./a.ts');\n",
   'lib/race/graph.ts': "import b from './b.cjs';\nimport { value } from './a.ts';\n\nawait Promise.resolve();\nexport const got = value + b.value;\n",
@@ -91,7 +67,6 @@ let dir: string;
 let bin: string;
 let env: NodeJS.ProcessEnv;
 
-/** Runs `args` under Bun in the project, with `extra` added to the environment; resolves with the output, colors stripped, whatever the exit code. */
 function runBun(args: readonly string[], extra: NodeJS.ProcessEnv = {}): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     execFile(path.join(bin, 'bun'), [...args], { cwd: dir, env: { ...env, ...extra }, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
@@ -114,9 +89,7 @@ describe.runIf(bun !== undefined && (supported || Boolean(process.env['E2E_BUN']
   const serve = useServers(afterEach);
 
   beforeEach(() => {
-    // Outside the repository, which would lend the fixture its ESM package and tsconfig.json.
     dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-bun-runtime-'));
-    // Bun, and git for the run's commit, first on a PATH that keeps no directory holding a `node`.
     bin = path.join(dir, '.bin');
     mkdirSync(bin);
     symlinkSync(bun!.path, path.join(bin, 'bun'));
@@ -322,13 +295,11 @@ for (const title of ['one', 'two', 'three']) {
     expect(code).toBe(0);
     expect(`${stdout}${stderr}`).not.toContain(value);
     expect(stderr).toContain('body ');
-    // User output moves to stderr, so stdout is the report alone.
     expect((JSON.parse(stdout) as { schemaVersion: string }).schemaVersion).toBe('report-1');
   });
 
   it('runs the CLI through its node shebang, as bun run and bunx do', async () => {
     createTypeScriptProject(dir, { type: 'module' }, BUN_FILES);
-    // An installed bin, executable as a package manager leaves it, behind the shebang the CLI ships with.
     const shebang = readFileSync(CLI, 'utf8').split('\n')[0]!;
     expect(shebang).toBe('#!/usr/bin/env node');
     writeFiles(dir, { 'node_modules/.bin/e2e': `${shebang}\nimport ${JSON.stringify(pathToFileURL(CLI).href)};\n` });
@@ -353,7 +324,6 @@ for (const title of ['one', 'two', 'three']) {
   });
 
   it('points a wrapped test.each at the line its call opens on, and a skipIf or runIf registrar at each call', async () => {
-    // JavaScriptCore places the second call of `test.each(rows)(title, fn)` at the `)` before it, one column before V8.
     const wrapped = `import { test } from 'e2e';
 
 test.each([
@@ -402,7 +372,6 @@ test.runIf(
   it('reloads an edited config graph on a graph load, and only the config file otherwise', async () => {
     createTypeScriptProject(dir, { type: 'module' }, {
       ...BUN_FILES,
-      // A dotted alias, an import with a query, which Bun keeps in the module's identity, an import in a .js file holding JSX, and a data file.
       'e2e.config.ts':
         `${LOCAL_ENGINE}import { first } from '@lib/value.config';\nimport { second } from './lib/queried.ts?v=1';\nimport { third } from './lib/view.js';\nimport data from './lib/data.toml';\nexport default { targets: [{ name: \`\${first}-\${second}-\${third}-\${data.fourth}\`, engine }] };\n`,
       'lib/view.js': "/** @jsxRuntime classic */\n/** @jsx h */\nexport { third } from './third.ts';\nconst h = (tag) => tag;\nexport const view = () => <b />;\n",
@@ -432,7 +401,6 @@ process.stdout.write(JSON.stringify(seen));
     const { code, stdout, stderr } = await runBun(['reload.mjs']);
     expect(stderr).toBe('');
     expect(code).toBe(0);
-    // A graph shares its copy of a helper across loads under one name; a new name evaluates it afresh.
     expect(JSON.parse(stdout)).toEqual(['a', 'a', 'a', 'b', 'b', 'b', 'c'].map((value) => Array(4).fill(value).join('-')));
   });
 
@@ -460,7 +428,6 @@ process.stdout.write(JSON.stringify(outcomes));
   it('serves e2e mcp, one session at a time', async () => {
     createTypeScriptProject(dir, { type: 'module' }, {
       ...BUN_FILES,
-      // A target with an engine, which a session needs.
       'kiosk.config.ts': `import { createFakeEngine } from ${JSON.stringify(path.join(PACKAGE_ROOT, 'tests', 'helpers', 'fake-engine.ts'))};\n\nexport default { targets: [{ name: 'kiosk', engine: createFakeEngine({ platform: 'kiosk' }).engine }] };\n`,
     });
     const transport = new StdioClientTransport({ command: path.join(bin, 'bun'), args: [CLI, 'mcp', '--max-sessions', '3'], cwd: dir, env: env as Record<string, string>, stderr: 'pipe' });
@@ -471,7 +438,6 @@ process.stdout.write(JSON.stringify(outcomes));
     const client = new Client({ name: 'e2e-bun-runtime', version: '0.0.0' });
     await client.connect(transport);
     try {
-      // Sessions would share Bun's one instance of each project module.
       expect(stderr).toContain('--max-sessions 3 ignored: on Bun, one session is open at a time');
       const open = async (): Promise<{ content: { text?: string }[]; isError?: boolean }> =>
         (await client.callTool({ name: 'open_session', arguments: { config: 'kiosk.config.ts' } }, { timeout: 60_000 })) as { content: { text?: string }[]; isError?: boolean };

@@ -1,5 +1,3 @@
-/** Collection realm: imports test modules and derives stable identities. */
-
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { compareCodePoints, compileGlob, compileGlobList, discoverFiles, GLOB_SYNTAX, literalPrefix, matchesGlob } from '@e2e-dev/core/lib/internal/globs';
@@ -27,23 +25,12 @@ import type { TestIdentity } from '../run/records.ts';
 import type { TestOptions } from '../types/test.ts';
 
 export interface CollectedTest extends RegisteredTest, TestIdentity {
-  /** Outermost serial group, when the test is a serial-group member. */
   readonly serialRoot: GroupNode | undefined;
-  /** Where the test sits among its file's parallel scopes; the planner reads it and no record carries it. */
   readonly parallel: ParallelPlacement;
-  /**
-   * Whether the file selection and positionals selected this test, including
-   * its declaration line when the file was named as `file:line`.
-   * An unselected ordinary test is reported as unselected; an unselected
-   * setup test still runs when a selected test consumes its session, which
-   * is why the file was collected at all.
-   */
   readonly selected: boolean;
-  /** Whether `.only` focuses this test (`focusedTests`); a focused test in the run filters every unfocused one. */
   readonly focused: boolean;
 }
 
-/** Narrows a collected test to its reportable, serializable identity. */
 export function testIdentity(test: CollectedTest): TestIdentity {
   return {
     kind: test.kind,
@@ -64,60 +51,25 @@ export interface CollectedFile {
   readonly absolutePath: string;
   readonly registration: ModuleRegistration;
   readonly tests: readonly CollectedTest[];
-  /** Whether this file was selected. A test in it is selected too unless `lines` leaves it out. */
   readonly selected: boolean;
-  /**
-   * The declaration lines `file:line` positionals named, when every
-   * positional that selected the file named one: only the tests declared at
-   * those lines are selected. Absent when the file was selected whole.
-   */
   readonly lines?: readonly number[];
-  /**
-   * With `lines`, the lines at which this file itself declares tests, for the
-   * `NO_TESTS` message. A test the file registers from a module it imports
-   * is declared there, not here, and no line of this file names it.
-   */
   readonly declaredLines?: readonly number[];
 }
 
 export interface Collection {
-  /**
-   * Every file the config globs discovered, collected. File filters mark
-   * files `selected` rather than dropping the rest: a setup test that
-   * produces a session a selected test consumes runs wherever it lives, so
-   * `e2e run login.e2e.ts` works without also naming `auth.setup.e2e.ts`.
-   */
   readonly files: readonly CollectedFile[];
-  /** Exact paths from the selection document, before positional arguments narrow them. */
   readonly includedFiles?: ReadonlySet<string>;
   readonly tests: readonly CollectedTest[];
-  /**
-   * Files that look like tests but match no config glob, gathered only when
-   * the globs matched nothing: a `login.test.ts` beside an empty `tests/**`
-   * is almost always the file the author meant.
-   */
   readonly nearMisses: readonly string[];
-  /**
-   * Positional arguments, as written, that selected no discovered file. They
-   * are not an error on their own: a positional narrows the selection, and
-   * the `NO_TESTS` message names them when nothing is left to run.
-   */
   readonly unmatchedPositionals: readonly string[];
-  /**
-   * Unselected files that failed to collect. Only a narrowed
-   * run keeps going past one. A selected test whose session has no setup test
-   * gets these files named in its error, since the setup may be in one.
-   */
   readonly uncollected: readonly UncollectedFile[];
 }
 
-/** A discovered file a narrowed run could not collect, and why. */
 export interface UncollectedFile {
   readonly file: string;
   readonly reason: string;
 }
 
-/** Suffixes other runners use, and ours with the wrong extension. */
 const NEAR_MISS_SUFFIXES = [
   '*.test.ts',
   '*.spec.ts',
@@ -133,19 +85,11 @@ const NEAR_MISS_SUFFIXES = [
   '*.e2e.spec.ts',
 ];
 
-/**
- * Test-looking files under the directories the config globs name that no
- * glob matches. The scan stays inside each including glob's literal prefix
- * (`tests/` for `tests/**\/*.e2e.ts`), so a repository's unit tests elsewhere
- * are not offered as candidates, and a file a `!` exclusion names is left out
- * on purpose, so it is never offered either.
- */
 function findNearMissTestFiles(projectRoot: string, patterns: readonly string[]): string[] {
   const { include, exclude } = compileGlobList(patterns);
   const prefixes = new Set(
     include.map((glob) => {
       const literal = literalPrefix(glob);
-      // A glob with no wildcard names one file; look beside it.
       if (literal.length === glob.segments.length) literal.pop();
       return literal.join('/');
     }),
@@ -158,16 +102,11 @@ function findNearMissTestFiles(projectRoot: string, patterns: readonly string[])
   );
 }
 
-/** A test or serial group's effective `platforms` and `targets` filters. */
 interface TargetScope {
   readonly platforms: readonly string[] | undefined;
   readonly targets: readonly string[] | undefined;
 }
 
-/**
- * Resolves effective `platforms` and `targets` across option layers, outermost
- * first, using the same nearest-layer-wins rule as `resolveOptions`.
- */
 function resolveTargetScope(layers: readonly Pick<TestOptions, 'platforms' | 'targets'>[]): TargetScope {
   let platforms: readonly string[] | undefined;
   let targets: readonly string[] | undefined;
@@ -178,18 +117,15 @@ function resolveTargetScope(layers: readonly Pick<TestOptions, 'platforms' | 'ta
   return { platforms, targets };
 }
 
-/** Whether two non-empty lists share no entry. */
 function disjointLists(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
   if (a === undefined || b === undefined || a.length === 0 || b.length === 0) return false;
   return !a.some((entry) => b.includes(entry));
 }
 
-/** Whether two scopes can never match the same target. */
 function scopesDisjoint(a: TargetScope, b: TargetScope): boolean {
   return disjointLists(a.platforms, b.platforms) || disjointLists(a.targets, b.targets);
 }
 
-/** Canonical, order-independent representation of a target scope with exact string preservation. */
 function canonicalScope(scope: TargetScope): {
   readonly platforms?: readonly string[];
   readonly targets?: readonly string[];
@@ -200,28 +136,16 @@ function canonicalScope(scope: TargetScope): {
   };
 }
 
-/**
- * Canonical, opaque, order-independent digest for one target scope or a
- * connected component of overlapping scopes. Hashing avoids Unicode
- * normalization collisions and keeps raw scope strings out of reported IDs.
- */
 function scopeDisambiguator(scopes: readonly TargetScope[]): string {
   const unique = [...new Set(scopes.map((scope) => canonicalDigest(canonicalScope(scope))))].toSorted(compareCodePoints);
   const digest = unique.length === 1 ? unique[0]! : canonicalDigest(unique);
   return digest.slice(0, 12);
 }
 
-/** Derives the serial unit source ID. */
 function serialSourceId(file: string, group: GroupNode): string {
   return `serial::${testId(file, groupTitles(group))}`;
 }
 
-/**
- * Derives each registered test's stable ID in `file` and rejects duplicate
- * title paths whose effective `platforms` and `targets` can overlap on a target.
- * A unique title path keeps its plain ID unchanged; pairwise-disjoint tests
- * sharing a title path get deterministic scope-suffixed IDs.
- */
 export function deriveTestIds(file: string, tests: readonly RegisteredTest[]): string[] {
   const entries = tests.map((registered) => {
     const layers = [...groupChain(registered.group).map((group) => group.options), registered.options];
@@ -257,14 +181,6 @@ export function deriveTestIds(file: string, tests: readonly RegisteredTest[]): s
   });
 }
 
-/**
- * Derives each outermost serial group's stable source ID in `file`. A serial
- * title path used by a single group — or by sibling groups whose member tests
- * have overlapping effective scopes, which share one serial unit — keeps its
- * plain ID. Distinct outermost serial groups with the same title path whose
- * member tests all have disjoint `platforms` or `targets` get deterministic
- * scope-suffixed serial IDs.
- */
 function deriveSerialIds(
   file: string,
   tests: readonly RegisteredTest[],
@@ -301,9 +217,6 @@ function deriveSerialIds(
       resolved.set(bucket[0]!.group, baseId);
       continue;
     }
-    // Partition sibling serial groups by overlap-connected components so any
-    // transitively overlapping groups keep one shared serial unit while fully
-    // disjoint components get distinct, deterministic serial IDs.
     const visited = new Set<number>();
     const components: (typeof bucket)[] = [];
     for (let start = 0; start < bucket.length; start += 1) {
@@ -337,11 +250,6 @@ function deriveSerialIds(
   return resolved;
 }
 
-/**
- * Whether a test's recorded declaration is in the collected module itself,
- * rather than in a module it imports. `captureSource` records the module's
- * own frame when there is one, so the paths agree except for symlinks.
- */
 function declaredIn(absolutePath: string, source: SourceLocation | undefined): boolean {
   if (source === undefined) return false;
   return source.file === absolutePath || realPath(source.file) === realPath(absolutePath);
@@ -379,21 +287,11 @@ function toCollectedTests(
   });
 }
 
-/**
- * Which of a file's tests `.only` focuses, by Playwright's rule: a test
- * marked `only` is focused, and so is a test inside a focused group unless
- * something inside that group (its innermost focused one) is marked `only`
- * too, which narrows the focus to it. A skipped test stays focused, so it
- * reports its own skip and CI still rejects the `.only`. Like Playwright,
- * focus is decided after line selection: a test the lines left out neither
- * is focused nor narrows a group around it.
- */
 function focusedTests(tests: readonly RegisteredTest[], isSelected: readonly boolean[]): boolean[] {
   const markers = tests.map((test, index) => isSelected[index] ? [
     ...groupChain(test.group).filter((group) => group.options.only === true),
     ...(test.options.only === true ? [test] : []),
   ] : []);
-  // A focused group with a marker below it on some test's path keeps only that marker's tests.
   const narrowed = new Set(markers.flatMap((onPath) => onPath.slice(0, -1)));
   return tests.map((test, index) => {
     const innermost = markers[index]!.at(-1);
@@ -401,12 +299,6 @@ function focusedTests(tests: readonly RegisteredTest[], isSelected: readonly boo
   });
 }
 
-/**
- * Normalizes an absolute or relative path to the project-root-relative wire
- * form: `/` separators, no `./` prefix or trailing `/`. The project root
- * itself normalizes to `.`. `platformPath` is the host's `path` module; tests
- * pass `path.win32` to exercise drive and UNC semantics on any host.
- */
 export function relativeToRoot(
   projectRoot: string,
   filePath: string,
@@ -415,8 +307,6 @@ export function relativeToRoot(
   const relative = platformPath.isAbsolute(filePath)
     ? platformPath.relative(projectRoot, filePath)
     : filePath;
-  // On Windows `path.relative` returns the target unchanged when it sits on
-  // another drive or UNC share; a result that is still absolute is outside.
   if (platformPath.isAbsolute(relative)) {
     throw new CollectionError(`test file is outside the project root: ${filePath}`);
   }
@@ -427,14 +317,6 @@ export function relativeToRoot(
   return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
 }
 
-/**
- * The root-relative path of an existing entry as the filesystem spells it.
- * Discovery reports directory-listing casing, so on a case-insensitive
- * filesystem (Windows, default macOS) a positional typed in another case
- * must be compared in on-disk casing or it silently matches nothing.
- * Returns undefined when the real path leaves the root (a symlink out of the
- * project), which discovery does not follow either.
- */
 function onDiskRelativePath(projectRoot: string, absolutePath: string): string | undefined {
   try {
     const real = realpathSync.native(absolutePath);
@@ -445,26 +327,14 @@ function onDiskRelativePath(projectRoot: string, absolutePath: string): string |
   }
 }
 
-/** Discovered files narrowed by positional arguments, plus the positionals that selected none. */
 export interface PositionalSelection {
   readonly files: readonly string[];
   readonly unmatched: readonly string[];
-  /**
-   * For each selected file that only `file:line` positionals named, the
-   * lines they named, in the order given. A file one positional named whole
-   * is not here: its tests are all selected.
-   */
   readonly lines: ReadonlyMap<string, readonly number[]>;
 }
 
-/** `path:line`, the line a positive integer; the path is any positional form. */
 const LINE_SUFFIX = /^(.+):([1-9]\d*)$/u;
 
-/**
- * Splits a `file:line` positional. A positional that exists on disk as
- * written is a path even when it ends like one, so a file named `a:1` is
- * still selectable by name.
- */
 function splitLine(projectRoot: string, positional: string): { readonly path: string; readonly line: number | undefined } {
   const match = LINE_SUFFIX.exec(positional);
   if (match === null || statSync(path.resolve(projectRoot, positional), { throwIfNoEntry: false }) !== undefined) {
@@ -473,22 +343,6 @@ function splitLine(projectRoot: string, positional: string): { readonly path: st
   return { path: match[1]!, line: Number(match[2]) };
 }
 
-/**
- * Narrows the files the config globs discovered by positional arguments. Each
- * positional resolves from the project root and is one of: an existing
- * directory selecting every discovered file beneath it, an existing file
- * matched exactly (whatever its name is spelled with), a glob (any wildcard
- * of the test glob grammar, or a form it rejects with a hint) matched against
- * the discovered files, or a name: a positional that exists nowhere selects
- * the discovered files whose root-relative path equals it or ends with it at a
- * segment boundary (`saved-tests.e2e.ts`, `regression/saved-tests.e2e.ts`),
- * and one with no `/` and no `.` selects the files whose base name up to the
- * first `.` equals it (`saved-tests`). Names are exact and case-sensitive,
- * like globs. Any form may end in `:line` (`tests/signup.e2e.ts:12`) to
- * select only the test declared at that line of each file it names.
- * Positionals only narrow: a file the config globs did not discover is never
- * selected. Discovery order is preserved.
- */
 export function selectPositionals(
   projectRoot: string,
   discovered: readonly string[],
@@ -516,16 +370,6 @@ export function selectPositionals(
   return { files: discovered.filter((file) => selected.has(file)), unmatched, lines };
 }
 
-/**
- * The `!` entry of `tests` that takes out a file the positional names: an
- * including glob matches the file and this exclusion does too. An existing
- * path is the file, in its on-disk casing as `positionalMatcher` compares
- * it; any other name is the path as written or a file it names the way
- * `nameMatcher` matches it, among those the including globs find with the
- * exclusions left out, a walk only a `NO_TESTS` message pays for. Undefined for a glob and for a
- * positional no exclusion explains, so the message says why the file is not
- * selected instead of offering a look-alike.
- */
 export function excludingEntry(projectRoot: string, tests: readonly string[], positional: string): string | undefined {
   const typed = relativeToRoot(projectRoot, splitLine(projectRoot, positional).path);
   if (GLOB_SYNTAX.test(typed)) return undefined;
@@ -547,8 +391,6 @@ export function excludingEntry(projectRoot: string, tests: readonly string[], po
 function positionalMatcher(projectRoot: string, positional: string): (file: string) => boolean {
   const normalized = relativeToRoot(projectRoot, positional);
   if (normalized === '.') return () => true;
-  // An existing entry is a path, whatever its name is spelled with, and
-  // follows the filesystem's own case rules.
   const absolutePath = path.resolve(projectRoot, normalized);
   const stats = statSync(absolutePath, { throwIfNoEntry: false });
   if (stats !== undefined) {
@@ -560,19 +402,12 @@ function positionalMatcher(projectRoot: string, positional: string): (file: stri
     return (file) => file === onDisk;
   }
   if (GLOB_SYNTAX.test(normalized)) {
-    // Globs keep the test glob grammar: case-sensitive on every OS.
     const glob = compileGlob(normalized);
     return (file) => matchesGlob(glob, file);
   }
   return nameMatcher(normalized);
 }
 
-/**
- * Matches a positional that names no existing entry the way people type file
- * names: the whole root-relative path, a trailing run of its segments, or the
- * base name with every extension dropped when the positional could be one.
- * Mid-segment substrings never match, so `ests/a.e2e.ts` selects nothing.
- */
 function nameMatcher(name: string): (file: string) => boolean {
   const suffix = `/${name}`;
   const bareName = !name.includes('/') && !name.includes('.');
@@ -585,7 +420,6 @@ function nameMatcher(name: string): (file: string) => boolean {
   };
 }
 
-/** Builds one CollectedFile from an already-produced registration. */
 export function collectFromRegistration(
   projectRoot: string,
   filePath: string,
@@ -609,15 +443,6 @@ export function collectFromRegistration(
   };
 }
 
-/**
- * A collection made of one registration supplied in memory instead of
- * discovered files: what `e2e explore` runs, whose one test has no file. The
- * virtual file name is what the report and the reporters show for it. With
- * `setups` (from `collectSetups`), the project's files come first, none of
- * them selected, so the setup test producing a session the registration
- * consumes runs as it would for `e2e run`. No positional is involved, so no
- * near miss or unmatched positional can exist.
- */
 export function collectInMemory(
   projectRoot: string,
   file: string,
@@ -635,25 +460,12 @@ export function collectInMemory(
   };
 }
 
-/**
- * Collects every file the config globs discover for its setup tests alone:
- * no file is selected, so none of its ordinary tests runs, and a file that
- * fails to collect is kept in `uncollected` rather than failing the run, as
- * a file positionals left out is.
- */
 export async function collectSetups(config: ResolvedConfig): Promise<Collection> {
   const discovered = discoverFiles(config.projectRoot, config.tests);
   const { files, uncollected } = await collectFiles(config, discovered, () => false, true, new Map(), undefined);
   return { files, tests: files.flatMap((entry) => entry.tests), nearMisses: [], unmatchedPositionals: [], uncollected };
 }
 
-/**
- * Runs collection: resolves globs, sorts matched files by code point, imports
- * each module once in the collection realm, and intersects any selection
- * document with positional arguments. An unselected file can still hold a
- * setup test a selected test needs. Its collection errors go in `uncollected`
- * so a half-written file elsewhere does not stop a narrowed run.
- */
 export async function collect(
   config: ResolvedConfig,
   positionals: readonly string[] = [],
@@ -676,18 +488,10 @@ export async function collect(
   };
 }
 
-/** A `CollectionError` from this module copy or the one a test file's imports loaded. */
 function isCollectionError(cause: unknown): cause is Error {
   return isE2EError(cause) && cause.code === 'COLLECTION_ERROR';
 }
 
-/**
- * Imports each discovered file once in the collection realm, with the
- * project files it imports evaluated afresh in `graph` when one is named,
- * shared by every file of the run. A collection error in a selected file,
- * or in any file of a run nothing narrowed, throws; one in a file a
- * narrowed run left unselected is kept in `uncollected`.
- */
 async function collectFiles(
   config: ResolvedConfig,
   discovered: readonly string[],
@@ -713,9 +517,7 @@ async function collectFiles(
         uncollected.push({ file, reason: isCollectionError(cause) ? cause.message : explainModuleError(cause, absolutePath) });
         continue;
       }
-      // A test can be the first file to need the native parser, even after a TypeScript config loaded.
       if (isE2EError(cause) && cause.code === 'TYPESCRIPT_COMPILER_UNAVAILABLE') throw cause;
-      // A registration error names the option but not the module it came from.
       if (isCollectionError(cause)) throw new CollectionError(`${declarationSite(cause, config.projectRoot, file)}: ${cause.message}`, { cause });
       throw new CollectionError(
         `failed to collect ${file}: ${explainModuleError(cause, absolutePath)}`,

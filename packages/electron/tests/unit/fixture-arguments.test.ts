@@ -5,7 +5,6 @@ import type { ElectronApp, ElectronKeyboard } from '../../src/fixtures.ts';
 import type { ElectronSurface } from '../../src/surface.ts';
 import { testSteps } from './helpers/steps.ts';
 
-/** `context` and a screen's keyboard over a surface that records the native and menu calls it is asked for, which the checks run before on every OS. */
 function members() {
   const surface = { pressKey: vi.fn((_key: string) => Promise.resolve()), pressNativeKey: vi.fn((_key: string) => Promise.resolve()), clickMenu: vi.fn(() => Promise.resolve()) };
   const extension = electronExtension(surface as unknown as ElectronSurface, testSteps(5_000));
@@ -33,7 +32,6 @@ describe('app.menu.click(path)', () => {
     const { surface, app } = members();
     await app.menu.click(['File', /^Save/]);
     expect(surface.clickMenu).toHaveBeenCalledTimes(1);
-    // A hole reads as undefined, which `every` alone would skip.
     const holed: string[] = [];
     holed[1] = 'Save';
     for (const path of [[], 'File', ['File', 1], holed, [undefined]] as unknown as string[][]) {

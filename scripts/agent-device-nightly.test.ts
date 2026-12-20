@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../.github/scripts/agent-device.cjs', import.meta.url));
 const version = '0.21.38-nightly.20261113.167';
 
-/** Creates an isolated installed dependency graph without registry access. */
 function project(t: TestContext, mobile = false, installed?: string) {
   const cwd = mkdtempSync(join(tmpdir(), 'nightly-driver-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -28,7 +27,6 @@ function project(t: TestContext, mobile = false, installed?: string) {
   return cwd;
 }
 
-/** Runs the same verifier invoked by the example-packages composite action. */
 function verify(cwd: string) {
   return spawnSync(process.execPath, [script, 'verify', 'npm'], {
     cwd, encoding: 'utf8', env: { ...process.env, AGENT_DEVICE_VERSION: version, GITHUB_STEP_SUMMARY: '' },

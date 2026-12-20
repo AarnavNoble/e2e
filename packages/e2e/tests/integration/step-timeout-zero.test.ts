@@ -1,5 +1,3 @@
-/** A step with timeout: 0 still respects the test phase and Node's longest timer. */
-
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,7 +20,6 @@ function counter(): ScriptedNode[] {
   ];
 }
 
-/** Every budget the engine got is finite, and the `timeout: 0` tap's locate got the longest timer Node keeps. */
 function expectFiniteBudgets(operations: readonly RecordedOperation[]): void {
   const budgets = operations.filter((operation) => operation.method === 'locate').map((operation) => operation.timeoutMs);
   for (const budget of budgets) {

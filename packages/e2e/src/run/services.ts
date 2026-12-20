@@ -1,49 +1,23 @@
-/**
- * Starts, stops, and proxies calls for configured services. Each service's
- * generator runs up to `yield` before app commands start and resumes after
- * they stop.
- *
- * Workers and sessions receive a copy of the yielded values. Each yielded
- * function becomes an async function that sends calls to the process that
- * started the service, where the real function runs and returns the result.
- */
-
 import { deserialize, serialize } from 'node:v8';
 import { errorMessage, InfrastructureError, ConfigurationError, TestError } from '@e2e-dev/core/lib/internal/errors';
 import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { holdSecretRegistry, type SecretRegistry } from '@e2e-dev/core/lib/secrets';
 import type { Service } from '../types/services.ts';
 
-/** Marker returned when a wait ends because the runner stopped waiting. */
 const ABORTED = Symbol('aborted');
 
-/** A path into a value: object keys and array indexes. */
 type ValuePath = readonly (string | number)[];
 
-/** A yielded service function, called with arguments from a test. */
 type ServiceFunction = (args: readonly unknown[]) => unknown;
 
-/**
- * Serialized service values sent to a worker. `data` holds the base64-encoded
- * values keyed by service name, with `null` in place of each function.
- * `functions` lists the path to each replaced function so calls can reference
- * them by index. `hiddenNames` lists the configured services the target
- * doesn't see.
- */
 export type ServiceWire = {
   readonly data: string;
   readonly functions: readonly ValuePath[];
   readonly hiddenNames?: readonly string[];
 };
 
-/**
- * Base64-encoded reply for a service function call, containing either the
- * return value or the thrown error. `properties` carries extra error fields
- * that `v8.serialize` drops, like `name` and `code`.
- */
 export type ServiceReply = { readonly result: string } | { readonly error: string; readonly properties: string };
 
-/** Sends a call for function index `call` with serialized `args` to the runner process. */
 export type ServiceCaller = (call: number, args: string) => Promise<ServiceReply>;
 
 /** A configured service, with the names of the services it needs. */
@@ -53,80 +27,47 @@ export type ResolvedService = {
   readonly needs: readonly string[];
 };
 
-/** Tracks a service generator that has been created so it can be resumed on stop. */
 type StartedService = {
   readonly name: string;
   readonly generator: AsyncGenerator<object, void, undefined>;
   readonly controller: AbortController;
-  /** Result of the generator's first `next()` call. Stays pending if startup was cancelled before yielding. */
   readonly first: Promise<IteratorResult<object, void>>;
-  /** Flips to `true` once `first` settles. */
   settled: boolean;
-  /** Milliseconds the stop code gets before the runner stops waiting. */
   readonly shutdownTimeout: number;
 };
 
-/**
- * Options for validating and copying a value across process boundaries. Walks
- * plain objects, arrays, maps, and sets, and rejects any value that can't be
- * copied faithfully.
- */
 type CopyCheck = {
-  /** Destination label used in error messages, like `tests`. */
   readonly to: string;
-  /** Builds the error for a value that can't be copied. `problem` describes the value, its path, and the reason. */
   readonly refuse: (problem: string) => Error;
-  /** Returns the placeholder value for a function in a plain object or array. Omit to reject functions. */
   readonly onFunction?: (call: ServiceFunction, path: ValuePath) => unknown;
-  /** Maps original objects to their copies so shared and circular references stay intact. */
   readonly copies: Map<object, unknown>;
 };
 
-/** Lifecycle callbacks fired while starting services. */
 export type ServiceHooks = {
   starting(name: string): void;
   ready(name: string, durationMs: number): void;
-  /** Called when stopping an already-started service fails after another service failed to start. */
   stopFailed(cause: unknown): void;
 };
 
-/** Started services for an active run. */
 export type RunServices = {
-  /** Serialized service values ready to send to workers. */
   readonly wire: ServiceWire;
-  /** Runs a service function with serialized arguments and resolves to its serialized result or error. */
   readonly call: ServiceCaller;
-  /**
-   * Stops all started services in reverse order. Any failure is passed to
-   * `onFailure` without preventing the remaining services from stopping.
-   */
   stop(onFailure: (cause: unknown) => void): Promise<void>;
 };
 
-/** Empty `RunServices` used when no services were started. */
 export const NO_SERVICES: RunServices = {
   wire: { data: encode({}), functions: [] },
   call: async () => errorReply(new Error("this run doesn't have any services")),
   stop: async () => undefined,
 };
 
-/**
- * The services a target that lists `needs` sees, in startup order: every
- * service that starts on its own, and each one `needs` lists.
- */
 export function seenServices(services: readonly ResolvedService[], needs: readonly string[]): readonly ResolvedService[] {
   return services.filter(({ name, service }) => service.autoStart !== false || needs.includes(name));
 }
 
-/**
- * The services to start for targets that list `needs`, in startup order:
- * the ones they see, and every service those need, directly or not.
- */
 export function servicesToStart(services: readonly ResolvedService[], needs: readonly string[]): readonly ResolvedService[] {
   const starting = new Set(seenServices(services, needs).map(({ name }) => name));
 
-  // A service comes after the ones it needs, so walking back from the last
-  // reaches each needed service after the services that need it.
   for (const { name, needs: own } of services.toReversed()) {
     if (starting.has(name)) {
       for (const need of own) {
@@ -138,10 +79,6 @@ export function servicesToStart(services: readonly ResolvedService[], needs: rea
   return services.filter(({ name }) => starting.has(name));
 }
 
-/**
- * The values of `services` named in `names`, for a target that sees only
- * those. Each function call goes to the same function in `services`.
- */
 export function pickServices(services: Pick<RunServices, 'wire' | 'call'>, names: readonly string[]): Pick<RunServices, 'wire' | 'call'> {
   if (names.length === 0) {
     return NO_SERVICES;
@@ -153,7 +90,6 @@ export function pickServices(services: Pick<RunServices, 'wire' | 'call'>, names
     return services;
   }
 
-  // A null prototype keeps a service named `__proto__` as a plain key.
   const values: Record<string, unknown> = Object.create(null);
 
   for (const name of names) {
@@ -170,13 +106,7 @@ export function pickServices(services: Pick<RunServices, 'wire' | 'call'>, names
   };
 }
 
-/**
- * The values of `parts`, services started one at a time, as one set. Each
- * function call goes to the part that started the function, and `stop`
- * stops the parts in reverse order, once.
- */
 export function mergeServices(parts: readonly RunServices[]): RunServices {
-  // A null prototype keeps a service named `__proto__` as a plain key.
   const values: Record<string, unknown> = Object.create(null);
 
   for (const part of parts) {
@@ -205,7 +135,6 @@ export function mergeServices(parts: readonly RunServices[]): RunServices {
   };
 }
 
-/** Sends each call to the function at the same position in `functions`, by its index in its own set of services. */
 function forwardCalls(functions: readonly { readonly call: ServiceCaller; readonly index: number }[]): ServiceCaller {
   return async (call, args) => {
     const entry = functions[call];
@@ -218,21 +147,6 @@ function forwardCalls(functions: readonly { readonly call: ServiceCaller; readon
   };
 }
 
-/**
- * Starts `services` in order and validates each yielded value. Each
- * service's `start` gets copies of the values of the services it needs,
- * started before it, or held in `needed` when they were started elsewhere,
- * as `e2e mcp` does. If `signal` aborts, remaining services don't start. If
- * a service fails to start, any services already created are stopped before
- * the error is rethrown.
- *
- * When `force` aborts (a second Ctrl+C), the active service's stop signal
- * aborts along with the signals of any remaining services.
- *
- * `e2e mcp` starts services before a session holds the config's secrets, so
- * it passes `registry`, which is held while the start and stop code run.
- * `e2e run` installs it for the whole run instead.
- */
 export async function startServices(
   services: readonly ResolvedService[],
   signal: AbortSignal,
@@ -243,7 +157,6 @@ export async function startServices(
 ): Promise<RunServices> {
   const hold = (): (() => void) => (registry === undefined ? () => undefined : holdSecretRegistry(registry));
   const started: StartedService[] = [];
-  // A null prototype keeps a service named `__proto__` as a plain key.
   const values: Record<string, unknown> = Object.create(null);
   const functions: { readonly path: ValuePath; readonly call: ServiceFunction }[] = [];
 
@@ -283,8 +196,6 @@ export async function startServices(
     const stopping = started.splice(0).toReversed();
     const release = hold();
 
-    // A forced stop aborts every service's signal right away, since one
-    // service's stop code can wait on another that stops after it.
     const abortAll = (): void => {
       for (const service of stopping) {
         service.controller.abort();
@@ -321,15 +232,12 @@ export async function startServices(
 
       hooks.starting(name);
 
-      // A handler of the starting event can cancel the run.
       if (signal.aborted) {
         break;
       }
 
       const startedAt = Date.now();
       const available = needs.length === 0 ? NO_SERVICES : pickServices(needed ?? { wire: wire(), call }, needs);
-      // A null prototype makes a service left out of `needs`, named like a
-      // member of `Object.prototype` such as `constructor`, read as `undefined`.
       const received: Record<string, unknown> = Object.assign(Object.create(null), copyServiceValues(available.wire, available.call));
       const value = await startService(name, service, received, signal, started);
 
@@ -349,8 +257,6 @@ export async function startServices(
 
           return null;
         },
-        // Each service gets its own copies, so an object two services yield
-        // is copied into each, and picking one service keeps its functions.
         copies: new Map(),
       });
 
@@ -371,16 +277,6 @@ export async function startServices(
   }
 }
 
-/**
- * Runs one service's generator up to its `yield`, passing `needed`, the
- * values of the services it needs, to `start`. The service is added to
- * `started` as soon as the generator is created, so cleanup still resumes it
- * if it yields after the runner stops waiting.
- *
- * Returns the yielded value, or `ABORTED` if `signal` aborts first (the run
- * was cancelled). The service's signal aborts when the run is cancelled or
- * when startup doesn't yield within the service's `startupTimeout`.
- */
 async function startService(
   name: string,
   service: Service<object, boolean>,
@@ -403,13 +299,11 @@ async function startService(
   const returned: unknown = generator;
 
   if (typeof returned !== 'object' || returned === null || !(Symbol.asyncIterator in returned)) {
-    // An async `start` that isn't a generator returns a promise, and its rejection would go unhandled.
     void Promise.resolve(returned).catch(() => undefined);
 
     throw new InfrastructureError('SERVICE_START_FAILED', `service "${name}" needs an async generator for start, like async *start() { ... }`);
   }
 
-  // Run inside `then()` so a synchronous throw from `next()` is handled the same way as a rejection.
   const first = Promise.resolve()
     .then(() => generator.next())
     .catch((cause: unknown) => {
@@ -467,19 +361,6 @@ async function startService(
   }
 }
 
-/**
- * Resumes a service's generator past `yield` to run its stop code. If the
- * service was cancelled during startup, it's resumed once it yields. Services
- * that failed or finished without yielding don't need to be stopped.
- *
- * When `force` aborts, the service's signal aborts so its stop code can exit
- * early. If the service hasn't yielded yet at that point, the runner stops
- * waiting and skips its stop code. The signal also aborts if shutdown passes
- * the service's `shutdownTimeout`, after which the runner stops waiting. A second `yield` fails
- * shutdown, and `return()` closes the generator so its `finally` blocks run.
- * A service that still hasn't yielded when `shutdownTimeout` passes isn't a
- * stop failure, since its stop code hasn't started.
- */
 async function stopService({ name, generator, controller, first, settled, shutdownTimeout: limitMs }: StartedService, force: AbortSignal): Promise<void> {
   let resumed = false;
 
@@ -526,11 +407,6 @@ async function stopService({ name, generator, controller, first, settled, shutdo
   try {
     const outcome = first.then((result) => result.done !== true, () => false);
 
-    // Skip the race once `first` has settled. If `forced` is already settled
-    // too, `Promise.race` could pick it and skip stop code for a service that
-    // already yielded after a second Ctrl+C. A service that hasn't yielded
-    // has no stop code to run yet, so running out of time here isn't a stop
-    // failure: the code in `finally` still runs it if the service yields later.
     const yielded = settled ? await untilStopped(outcome) : await Promise.race([outcome, forced, expired.then(() => false)]);
 
     if (!yielded) {
@@ -553,8 +429,6 @@ async function stopService({ name, generator, controller, first, settled, shutdo
     clearTimeout(timer);
     force.removeEventListener('abort', abort);
 
-    // The runner stopped waiting before the service yielded. If it yields
-    // later, its stop code still runs, so whatever it started is released.
     if (!resumed) {
       void first
         .then(async (result) => {
@@ -567,21 +441,10 @@ async function stopService({ name, generator, controller, first, settled, shutdo
   }
 }
 
-/** Wraps a service startup error with the service name. */
 function startFailure(name: string, cause: unknown): InfrastructureError {
   return new InfrastructureError('SERVICE_START_FAILED', `service "${name}" failed to start: ${errorMessage(cause)}`, { cause });
 }
 
-/**
- * Copies `value` and verifies that `v8.serialize` preserves its type. Walks
- * plain objects, arrays, maps, and sets, and keeps other values unchanged
- * unless copying would strip their prototype.
- *
- * Functions inside plain objects and arrays are passed to `check.onFunction`,
- * while functions inside maps or sets are rejected. When walking inside a map
- * or set, `inside` records the container type and `path` stays on that
- * container.
- */
 function copyValue(value: unknown, path: ValuePath, check: CopyCheck, inside?: 'a Map' | 'a Set'): unknown {
   const container = inside === undefined ? '' : ` inside ${inside}`;
   const location = path.length === 0 ? '' : ` at ${pathLabel(path)}`;
@@ -623,7 +486,6 @@ function copyValue(value: unknown, path: ValuePath, check: CopyCheck, inside?: '
     }
 
     if (isPlainObject(value)) {
-      // Use a null prototype so a `__proto__` key stays a plain property. This copy is only used for serialization.
       const copy: Record<string, unknown> = Object.create(null);
 
       check.copies.set(value, copy);
@@ -665,8 +527,6 @@ function copyValue(value: unknown, path: ValuePath, check: CopyCheck, inside?: '
   try {
     clone = deserialize(serialize(value));
   } catch (cause) {
-    // For an object, v8's message names the part it couldn't clone, like the
-    // source of a function property, so name the object's class instead.
     if (typeof value === 'object' && value !== null) {
       throw check.refuse(`${describe(value)}${where}, which can't be copied to ${check.to}. Put its data in a plain object`);
     }
@@ -685,11 +545,6 @@ function copyValue(value: unknown, path: ValuePath, check: CopyCheck, inside?: '
   return value;
 }
 
-/**
- * Whether `value` reaches a function through plain objects, arrays, maps, and
- * sets. A map or a set that reaches an object already copied checks it this
- * way, so the result doesn't depend on the order the walk visited it in.
- */
 function reachesFunction(value: unknown, seen: Set<object>): boolean {
   if (typeof value === 'function') {
     return true;
@@ -716,7 +571,6 @@ function reachesFunction(value: unknown, seen: Set<object>): boolean {
   return isPlainObject(value) && Object.values(value).some((item) => reachesFunction(item, seen));
 }
 
-/** Formats a value path like property access: `email.sent`, `email.inboxes[0].read`. */
 function pathLabel(path: ValuePath): string {
   return path
     .map((key, index) => {
@@ -729,7 +583,6 @@ function pathLabel(path: ValuePath): string {
     .join('');
 }
 
-/** Describes a value for error messages, like `a string`, `an array`, or `an instance of Inbox`. */
 function describe(value: unknown): string {
   if (value === null || value === undefined) {
     return String(value);
@@ -748,24 +601,16 @@ function describe(value: unknown): string {
   return typeof name === 'string' && name !== '' ? `an instance of ${name}` : 'an object with a prototype';
 }
 
-/** Serializes a value with `v8.serialize`, in base64 for the worker channel. */
 function encode(value: unknown): string {
   return serialize(value).toString('base64');
 }
 
-/** Deserializes a base64 value produced by `encode`. */
 function decode(data: string): unknown {
   return deserialize(Buffer.from(data, 'base64'));
 }
 
-/**
- * Encodes a thrown value into a `ServiceReply`. `v8.serialize` preserves a
- * built-in error's class, message, stack, and `cause`, while `properties` carries
- * `name` and any copyable own enumerable properties.
- */
 function errorReply(thrown: unknown): ServiceReply {
   try {
-    // `message` is copied too, since a `DOMException` keeps it in a getter that `v8.serialize` skips.
     const properties =
       thrown instanceof Error
         ? Object.fromEntries(
@@ -783,38 +628,24 @@ function errorReply(thrown: unknown): ServiceReply {
     try {
       return { error: encode(thrown), properties: encode(properties) };
     } catch {
-      // Fall back to a plain Error if the thrown value or its `cause` can't be serialized.
       return { error: encode(new Error(errorMessage(thrown))), properties: encode(properties) };
     }
   } catch {
-    // Reading the error threw (like a getter that throws), so the caller still gets a reply instead of waiting forever.
     return { error: encode(new Error("the service function threw an error that can't be read")), properties: encode({}) };
   }
 }
 
-/**
- * Reconstructs service values for tests from `wire`. Every replaced function
- * becomes an async wrapper that sends calls through `caller` and resolves to
- * a copy of the result. Thrown errors come back as copies prefixed with the
- * service and function name.
- */
 export function copyServiceValues(wire: ServiceWire, caller: ServiceCaller): Readonly<Record<string, unknown>> {
   const data = decode(wire.data);
   const values = isPlainObject(data) ? data : {};
 
-  // A service the target doesn't see, named like a member of
-  // `Object.prototype` such as `toString`, must read as `undefined`, not as
-  // the inherited member. Only those names are shadowed, so `values` keeps
-  // the members of `Object.prototype` for every other name.
   for (const name of wire.hiddenNames ?? []) {
     if (name in Object.prototype) {
       Object.defineProperty(values, name, { value: undefined, enumerable: false, configurable: true });
     }
   }
 
-  // Patch in place so objects referenced by multiple paths stay shared.
   for (const [index, path] of wire.functions.entries()) {
-    // Read own properties only, so a `__proto__` key never reaches a prototype.
     const parent = path.slice(0, -1).reduce<unknown>((value, key) => (Object.hasOwn(Object(value), key) ? Reflect.get(Object(value), key) : undefined), values);
 
     Reflect.set(Object(parent), String(path.at(-1)), serviceFunction(index, `services.${pathLabel(path)}()`, caller));
@@ -823,10 +654,8 @@ export function copyServiceValues(wire: ServiceWire, caller: ServiceCaller): Rea
   return values;
 }
 
-/** Creates the async test wrapper for one service function. `label` names it in errors (`services.email.sent()`). */
 function serviceFunction(index: number, label: string, caller: ServiceCaller): (...args: unknown[]) => Promise<unknown> {
   return async (...args) => {
-    // Capture the stack before sending the call so errors point to the test line that called it.
     const callSite = new Error();
 
     const copy = copyValue(args, ['arguments'], {

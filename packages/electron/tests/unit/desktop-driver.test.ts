@@ -7,7 +7,6 @@ function operation(signal: AbortSignal = new AbortController().signal): EngineCa
   return { signal, timeoutMs: 5_000, origin: 'test' } satisfies EngineCall;
 }
 
-/** A driver whose calls this test answers, recording the input ids it cancels. */
 function fakeDriver(accessibility = true): DesktopDriver & { readonly cancelled: number[] } {
   const cancelled: number[] = [];
   let next = 0;

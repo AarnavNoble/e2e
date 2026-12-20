@@ -1,10 +1,3 @@
-/**
- * `locator.waitFor` waits for each of Playwright's four states against a
- * screen whose nodes arrive and leave on a clock, and refuses a state or an
- * option key it does not know before resolving anything: a typo or an
- * unimplemented state read as `hidden` would pass at once on an absent node.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 import { EngineError, resolveExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import { expect as expectFixture } from '../../src/expect/index.ts';
@@ -27,7 +20,6 @@ afterEach(() => {
   for (const timer of timers.splice(0)) clearTimeout(timer);
 });
 
-/** A screen whose node list starts as `initial` and becomes `later` after 1200 ms, counting every lookup. */
 async function changingScreen(initial: readonly SemanticNode[], later: readonly SemanticNode[]) {
   let nodes = initial;
   let lookups = 0;
@@ -43,7 +35,6 @@ async function changingScreen(initial: readonly SemanticNode[], later: readonly 
   return { banner: screen.getByTestId('banner'), screen, steps, lookups: () => lookups };
 }
 
-/** Milliseconds `locator.waitFor(options)` took to resolve. */
 async function timed(locator: Locator, options: Parameters<Locator['waitFor']>[0]): Promise<number> {
   const started = performance.now();
   await locator.waitFor(options);
@@ -121,7 +112,6 @@ describe('locator.waitFor validation', () => {
 });
 
 describe('a slow last read', () => {
-  /** A screen whose every read takes 300 ms, bounded by its operation's budget, and whose banner shows up at 1050 ms. */
   async function slowScreen() {
     let nodes: readonly SemanticNode[] = [];
     timers.push(setTimeout(() => (nodes = [banner]), 1_050));

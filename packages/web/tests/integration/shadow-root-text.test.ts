@@ -1,11 +1,3 @@
-/**
- * A locator's text, which `toHaveText`, `toContainText`, and `textContent()`
- * read, includes what an open shadow root renders, as Playwright's text
- * matching and `filter({ hasText })` do: light children first, then the root.
- * A closed root stays out of both, and so do a root's style sheet, a light
- * child no slot takes, and an element the root does not display.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineCall, LocatorExpression } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';

@@ -1,11 +1,3 @@
-/**
- * `context.metadata.browser` and `context.metadata.version` against real browsers: the name is
- * the engine the target drives, and the version is the one the running
- * browser reports, checked against what its own page says, for a launched
- * browser and for one attached over CDP. Firefox and WebKit run where
- * Playwright's builds are installed.
- */
-
 import { existsSync } from 'node:fs';
 import { firefox, webkit } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,7 +6,6 @@ import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
 import { appAt, driverOf, call, openHandle, startWorker, testStep, type OpenedHandle, type Driver, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
-/** What the page itself knows of its browser's version: the full one on Chromium, the user agent's elsewhere. */
 function pageVersion(browser: Driver): Promise<string> {
   return browser.shown.evaluate(async () => {
     const data = (navigator as Navigator & {
@@ -36,19 +27,16 @@ afterAll(async () => {
   await app.close();
 });
 
-/** One worker of an engine built from some options, and the handle a test runs on. */
 interface Running {
   readonly engine: WebEngine;
   readonly worker: AnyWorker;
   readonly opened: OpenedHandle;
 }
 
-/** The web operations and metadata for `handle`. */
 function fixtureOf(handle: AnySurface): Driver {
   return driverOf(handle, [], { action: 30_000, test: 30_000 });
 }
 
-/** Runs `body` on one handle of a worker of an engine built from `options`, then disposes the worker. */
 async function withBrowser(options: WebOptions, body: (browser: Driver, running: Running) => Promise<void>): Promise<void> {
   const { engine, worker } = await startWorker(options, { app: appAt(`${app.url}/`) });
   try {
@@ -72,7 +60,6 @@ const browsers: readonly { name: BrowserName; installed: boolean; inPage: (versi
 describe.each(browsers)('browser identity in $name', ({ name, installed, inPage }) => {
   it.skipIf(!installed)('names the engine and reports the version the page itself reports', async () => {
     await withBrowser({ browser: name }, async (browser) => {
-      // Before any page opens: a test skips on the browser first.
       expect(browser.metadata.browser).toBe(name);
       expect(browser.metadata.version).toMatch(/^\d+(\.\d+)+$/);
       await browser.shown.navigate('/');

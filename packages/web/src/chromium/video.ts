@@ -20,12 +20,10 @@ interface Segment {
   readonly off: () => void;
 }
 
-/** A closed or hung page must not prevent the encoder from finalizing its segment. */
 function bounded<T>(answer: Promise<T>): Promise<T> {
   return withTimeout(answer, CDP_TIMEOUT_MS, () => new Error('Chromium did not answer a screencast command'));
 }
 
-/** Records one VP9 segment per active tab, including tabs revisited after a switch. */
 export class VideoRecorder {
   private ffmpeg: string | undefined;
   private current: Segment | undefined;
@@ -36,14 +34,12 @@ export class VideoRecorder {
 
   constructor(private readonly dir: string, private readonly binaries: Ffmpeg, private readonly options: WebScreencastOptions = {}) {}
 
-  /** Serializes tab events, including a close that races the previous start. */
   private enqueue(work: () => Promise<void>): Promise<void> {
     const pending = this.switching.then(work);
     this.switching = pending.catch(() => undefined);
     return pending;
   }
 
-  /** Arms recording before the first page or on an existing page. */
   arm(session: Session | null, signal: AbortSignal = new AbortController().signal): Promise<void> {
     return this.enqueue(async () => {
       signal.throwIfAborted();
@@ -53,17 +49,14 @@ export class VideoRecorder {
     });
   }
 
-  /** Switches recording to the active tab. */
   pageOpened(session: Session): Promise<void> {
     return this.enqueue(() => this.begin(session));
   }
 
-  /** Flushes while the renderer can still supply a final screenshot. */
   pageClosing(): Promise<void> {
     return this.enqueue(() => this.end(false));
   }
 
-  /** Keeps frames already received from a tab that closed itself. */
   pageClosed(next?: Session): Promise<void> {
     return this.enqueue(async () => {
       await this.end(true);
@@ -71,13 +64,11 @@ export class VideoRecorder {
     });
   }
 
-  /** Captures a still tab, which may never repaint after a switch. */
   private async snap(segment: Segment): Promise<void> {
     const screen = await bounded(segment.session.send('Page.captureScreenshot', { format: 'jpeg', quality: this.options.quality ?? 90 })).catch(() => undefined);
     if (screen !== undefined) void segment.encoder.frame(Buffer.from(screen.data, 'base64'));
   }
 
-  /** Starts the active tab at the requested size or its current viewport. */
   private async begin(session: Session): Promise<void> {
     if (this.ffmpeg === undefined || this.current?.session === session) return;
     await this.end(false);
@@ -86,14 +77,12 @@ export class VideoRecorder {
       const { cssVisualViewport } = await bounded(session.send('Page.getLayoutMetrics'));
       size = { width: cssVisualViewport.clientWidth, height: cssVisualViewport.clientHeight };
     }
-    // YUV 4:2:0 needs even dimensions.
     const width = Math.max(2, Math.floor(size.width / 2) * 2);
     const height = Math.max(2, Math.floor(size.height / 2) * 2);
     mkdirSync(this.dir, { recursive: true });
     const absolute = path.join(this.dir, this.count === 0 ? 'video.webm' : `video-part${this.count + 1}.webm`);
     const encoder = new FrameEncoder(this.ffmpeg, { width, height }, absolute);
     const off = session.on('Page.screencastFrame', (frame) => {
-      // Waiting for drain before acknowledging bounds the queue when ffmpeg falls behind.
       void encoder.frame(Buffer.from(frame.data, 'base64'))
         .then(() => session.send('Page.screencastFrameAck', { sessionId: frame.sessionId }))
         .catch(() => undefined);
@@ -112,7 +101,6 @@ export class VideoRecorder {
     await this.snap(segment);
   }
 
-  /** Retains the first failure for stop so a failed segment does not block later tabs. */
   private async end(closed: boolean, discard = false): Promise<void> {
     const segment = this.current;
     this.current = undefined;
@@ -132,7 +120,6 @@ export class VideoRecorder {
     if ((statSync(absolute, { throwIfNoEntry: false })?.size ?? 0) > 0) this.finished.push({ absolute, startedAt });
   }
 
-  /** Returns file-backed blobs. The attempt owns their directory until collection completes. */
   async stop(signal?: AbortSignal): Promise<VideoSegment[]> {
     await this.enqueue(async () => {
       this.ffmpeg = undefined;
@@ -143,7 +130,6 @@ export class VideoRecorder {
     return Promise.all(this.finished.splice(0).map(async ({ absolute, startedAt }) => ({ data: await openAsBlob(absolute, { type: 'video/webm' }), startedAt })));
   }
 
-  /** Discards a recording the attempt never collected. */
   abandon(_signal?: AbortSignal): Promise<void> {
     return this.enqueue(async () => {
       this.ffmpeg = undefined;
@@ -153,14 +139,6 @@ export class VideoRecorder {
   }
 }
 
-/**
- * Encodes screencast frames to a constant-rate VP9 webm with ffmpeg. The
- * output is a timeline of `FPS` ticks from the encoder's start: a frame
- * takes the tick it arrives in, a tick a frame already took leaves the newer
- * one for the next, and a tick with no new frame repeats the last. A frame
- * of another size (a second window, a dense display) is scaled down to fit
- * and padded. Writes are serialized through ffmpeg's drain cycle.
- */
 class FrameEncoder {
   private readonly process: ChildProcess;
   private last: Buffer | undefined;
@@ -171,7 +149,6 @@ class FrameEncoder {
   private stderr = '';
   private failure: Error | undefined;
   private readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
-  /** Repeats the last frame while the page paints nothing so a long still stretch encodes as it happens instead of piling up at close. */
   private readonly ticker: ReturnType<typeof setInterval>;
 
   constructor(
@@ -210,7 +187,6 @@ class FrameEncoder {
     void this.exited.then(() => clearInterval(this.ticker));
   }
 
-  /** Takes the next frame; resolves once the encoder took every frame up to it. */
   frame(jpeg: Buffer): Promise<void> {
     const due = this.due(0);
     this.fill(due);
@@ -219,11 +195,6 @@ class FrameEncoder {
     return this.writing;
   }
 
-  /**
-   * Holds the last frame until now and a moment past it, then closes the
-   * input and resolves once ffmpeg wrote the file. A recording that never
-   * got a frame writes none.
-   */
   async close(): Promise<void> {
     clearInterval(this.ticker);
     if (this.last === undefined) {
@@ -239,15 +210,12 @@ class FrameEncoder {
     if (code !== 0) throw new Error(`ffmpeg ${signal === null ? `exited with ${String(code)}` : `was killed (${signal})`}${this.stderr === '' ? '' : `: ${this.stderr.trim()}`}`);
   }
 
-  /** Kills the encoder: the frames it holds are dropped, and a write waiting on it returns. */
   kill(): void {
     clearInterval(this.ticker);
     this.process.kill('SIGKILL');
-    // Its input closes on this side too, so a write waiting for room in it returns whatever still holds the pipe.
     this.process.stdin?.destroy();
   }
 
-  /** Kills the encoder and removes what it wrote. */
   async abort(): Promise<void> {
     clearInterval(this.ticker);
     this.process.kill('SIGKILL');
@@ -255,18 +223,15 @@ class FrameEncoder {
     rmSync(this.output, { force: true });
   }
 
-  /** The tick the timeline is at, `aheadMs` from now. */
   private due(aheadMs: number): number {
     return Math.floor(((performance.now() + aheadMs - this.startedAt) / 1000) * FPS);
   }
 
-  /** Repeats the last frame for every tick before `due` with none. */
   private fill(due: number): void {
     if (this.last === undefined) return;
     while (this.written < due) this.write(this.last);
   }
 
-  /** Queues a single frame behind prior writes. */
   private write(jpeg: Buffer): void {
     this.written += 1;
     this.pending += 1;
@@ -275,7 +240,6 @@ class FrameEncoder {
     });
   }
 
-  /** Hands one frame to ffmpeg, waiting for its input to drain when full. */
   private push(jpeg: Buffer): Promise<void> | undefined {
     const stdin = this.process.stdin;
     if (stdin === null || !stdin.writable || this.failure !== undefined) return undefined;

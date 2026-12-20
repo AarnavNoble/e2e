@@ -1,17 +1,3 @@
-/**
- * A step still waiting on the engine when its phase's deadline arrives. The
- * engine call gets what is left of the phase as its budget, so it ends on its
- * own timer at the same instant as the phase's timeout. Whichever fires
- * first, the phase timed out and the step was cut: in a test body, in an
- * `afterEach` hook, and in a test an `e2e mcp` session runs.
- *
- * The two timers are real, so without the fix a case here fails on most runs,
- * not on every one; `tests/unit/phase-timeout.test.ts` holds the exact case
- * on a clock that stands still. An engine that gives up ahead of its budget,
- * as Playwright does for an action it can explain, fails the step before the
- * deadline, and that failure stays the verdict.
- */
-
 import path from 'node:path';
 import { EngineError, isTimeoutReason, type EngineCall } from '@e2e-dev/core/lib/engine/index';
 import { describe, expect, it } from 'vitest';
@@ -25,11 +11,6 @@ const { SessionHost } = (await import(sessionModule)) as typeof import('../../sr
 const resolveModule = new URL('../../dist/config/resolve-run.js', import.meta.url).href;
 const { resolveConfig } = (await import(resolveModule)) as typeof import('../../src/config/resolve-run.ts');
 
-/**
- * A locate the app never answers: it ends when its call's signal aborts,
- * with the timeout the signal carries when its budget ran out, else as
- * cancelled.
- */
 function unanswered(_expression: unknown, call: EngineCall): Promise<never> {
   return new Promise<never>((_resolve, reject) => {
     call.signal.addEventListener(
@@ -42,7 +23,6 @@ function unanswered(_expression: unknown, call: EngineCall): Promise<never> {
 
 const hungEngine = (): FakeEngineHandle => createFakeEngine({ locate: unanswered });
 
-/** The budgets the engine's locate calls were handed. */
 const locateBudgets = (fake: FakeEngineHandle): number[] => fake.operations.filter((operation) => operation.method === 'locate').map((operation) => operation.timeoutMs);
 
 const ROUNDS = 5;
@@ -79,7 +59,6 @@ describe('a step waiting on the engine at its deadline', () => {
     const fake = hungEngine();
     const { outcome, project } = await runProject({ 'tests/body.e2e.ts': BODY }, { config: engineConfig(fake.engine, { retries: 0 }) });
     try {
-      // The premise: the call ran on what was left of the test, not on the step's own 60 s.
       expect(locateBudgets(fake).length).toBeGreaterThanOrEqual(ROUNDS);
       for (const budget of locateBudgets(fake)) expect(budget).toBeLessThanOrEqual(300);
       for (let round = 1; round <= ROUNDS; round++) {

@@ -1,10 +1,3 @@
-/**
- * `toHaveScreenshot` in a process where `@swc/anyfiles-image` cannot load, as after
- * `npm install --omit=optional`: the call fails as the codec's absence, with a
- * screenshot stored or not, not as an unreadable baseline or a screen that
- * never settled, and nothing is written.
- */
-
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
@@ -14,7 +7,6 @@ import { createFakeEngine, FAKE_APP, FAKE_APP_URL } from '../helpers/fake-engine
 import { runProject, type RunOutcome } from '../helpers/run-project.ts';
 import { PNG_1X1 } from '../helpers/snapshot.ts';
 
-// This file imports nothing that loads the addon, so no earlier test in the process has.
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@swc/anyfiles-image') throw new Error('Cannot find native binding. npm has a bug related to optional dependencies');
@@ -34,7 +26,6 @@ test('home', async ({ screen }) => {
 const SNAPSHOTS = 'tests/home.e2e.ts-snapshots';
 const STORED = `${SNAPSHOTS}/home-fake-${process.platform}.png`;
 
-/** A screen of a PNG header with no image behind it: its size reads, and a decode that got as far as reading it would fail differently. */
 function config(): E2EConfig {
   const pixels = { data: PNG_1X1.subarray(0, 33), mediaType: 'image/png', scale: 1 } as const;
   const fake = createFakeEngine({ pixels: () => ({ pixels }), platform: 'web' });

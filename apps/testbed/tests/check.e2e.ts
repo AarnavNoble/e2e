@@ -4,14 +4,6 @@
  * Rewritten against the e2e public API: `page.check(selector)` is a locator check.
  */
 
-/*
- * Not ported:
- * - should check the label with position: `check` takes no `position`.
- * - trial run should not check: no `trial` option.
- * - trial run should not uncheck: no `trial` option.
- * - should check the box using setChecked: no `setChecked`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';

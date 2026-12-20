@@ -1,8 +1,3 @@
-/**
- * What a serial group attempt records about its retry: the decision to cut it
- * is on the record before it streams, and the report reads it back.
- */
-
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -86,7 +81,6 @@ function makeTarget(name: string, index: number): ResolvedTarget {
   };
 }
 
-/** Two members of one serial group in `tests/a.e2e.ts`. */
 function serialPairs(target: ResolvedTarget): TestTargetPair[] {
   return ['step 1', 'step 2'].map((title, declarationIndex) => {
     const file = 'tests/a.e2e.ts';

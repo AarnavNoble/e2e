@@ -4,14 +4,6 @@
  * Rewritten against the e2e public API.
  */
 
-/*
- * Not ported:
- * - should work with both domcontentloaded and load: needs `waitForURL({ waitUntil })`.
- * - should work with commit: needs `waitForURL({ waitUntil })`.
- * - should work with commit and about:blank: needs `waitForURL({ waitUntil })`.
- * - should work on frame: needs `frame.waitForURL`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, PREFIX } from './helpers.ts';
@@ -26,7 +18,6 @@ test.describe('page wait for url', { platforms: ['web'], tags: ['playwright'] },
   });
 
   test('should respect timeout', async ({ screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate(EMPTY_PAGE);
     const promise = screen.waitForURL('**/frame.html', { timeout: 2500 }).catch((caught: Error) => caught);
     await screen.navigate(EMPTY_PAGE);

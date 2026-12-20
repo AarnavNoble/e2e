@@ -5,9 +5,7 @@ const leases = { acquire: vi.fn(), release: vi.fn() };
 const agentDeviceLeases = vi.fn(() => leases);
 const plugin = { assertVersion: vi.fn(), prepareHome: vi.fn() };
 const agentDevicePlugin = vi.fn((_entry: string) => plugin);
-// Docs and mobile resolve the same built @e2e-dev/mobile through the workspace link.
 vi.doMock('../../../../docs/node_modules/@e2e-dev/mobile/dist/lease/index.js', () => ({ agentDeviceLeases, agentDevicePlugin }));
-// Load the executable docs without including them in the mobile package's rootDir.
 const exampleModule = new URL('../../../../docs/examples/mobile/device-cloud-provider.ts', import.meta.url).href;
 const { cloudDevices } = (await import(exampleModule)) as {
   cloudDevices: (options: { provider: string; plugin: string; device: string; osVersion: string; app: string }) => DeviceProvider;

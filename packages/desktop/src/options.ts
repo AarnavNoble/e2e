@@ -1,9 +1,3 @@
-/**
- * What the desktop engine is given: its options, and the platform it runs on.
- * The app under test is the target's `app` (`bundleId`, `appPath`,
- * `launchArguments`); these options only say how the engine drives it.
- */
-
 import { ConfigurationError, rejectUnknownKeys } from '@e2e-dev/core/engine';
 
 /** The desktop operating system the engine drives, as its platform label. */
@@ -55,7 +49,6 @@ export interface DesktopOptions {
 
 const OPTION_KEYS = Object.keys({ snapshot: true, physicalInput: true, settle: true, maxDepth: true, attach: true } satisfies Record<keyof DesktopOptions, true>);
 
-/** The options with defaults applied, checked once at config load. */
 export interface ResolvedDesktopOptions {
   readonly interactiveOnly: boolean;
   readonly physicalInput: boolean;
@@ -66,15 +59,11 @@ export interface ResolvedDesktopOptions {
 
 const DEFAULT_SETTLE_MS = 150;
 
-/** How deep a read goes by default: deeper than the controls of the apps tried, and quick to read. */
 const DEFAULT_MAX_DEPTH = 24;
 
-/** The deepest read the engine takes. */
 const MAX_DEPTH_LIMIT = 50;
 
-/** Checks the option bag the way every config option is checked: unknown keys and wrong types fail the config load. */
 export function resolveOptions(options: DesktopOptions | undefined): ResolvedDesktopOptions {
-  // Only a missing bag defaults: a null one (from JSON an agent wrote for e2e mcp) is a config error, not the defaults.
   const bag: DesktopOptions = options === undefined ? {} : options;
   if (typeof bag !== 'object' || bag === null) throw new ConfigurationError('INVALID_CONFIG', 'desktop() options must be an object');
   rejectUnknownKeys('desktop() options', bag, OPTION_KEYS);
@@ -103,19 +92,16 @@ export function resolveOptions(options: DesktopOptions | undefined): ResolvedDes
   };
 }
 
-/** The OS the engine drives on this machine, or `undefined` on one the native driver is not built for. */
 export function hostPlatform(nodePlatform: NodeJS.Platform = process.platform): DesktopPlatform | undefined {
   if (nodePlatform === 'darwin') return 'macos';
   if (nodePlatform === 'win32') return 'windows';
   return undefined;
 }
 
-/** Why the engine refuses this machine: the native driver is built for macOS and Windows only. */
 export function unsupportedPlatform(): string {
   return `desktop() is not supported on ${process.platform}: it drives macOS and Windows apps only`;
 }
 
-/** Fails with `UNSUPPORTED_CAPABILITY` on any OS but macOS and Windows, the ones the native driver is built for. */
 export function requireSupportedOS(): void {
   if (hostPlatform() === undefined) throw new ConfigurationError('UNSUPPORTED_CAPABILITY', unsupportedPlatform());
 }

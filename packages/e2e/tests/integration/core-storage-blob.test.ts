@@ -1,4 +1,3 @@
-/** A storage Blob carries its expiry and whose engine and app read it, in-process: a restore past either is refused. */
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -48,7 +47,6 @@ describe('storage Blob facts', { timeout: 60_000 }, () => {
     await expect(launch(fake.engine, { cwd: dir, app: FAKE_APP, storage })).rejects.toMatchObject(mismatch);
     await expect(launch(runtime, { storage })).rejects.toMatchObject(mismatch);
     expect(fake.restoredStates).toEqual([]);
-    // The same app's own read restores, and bytes reloaded into a new Blob carry no facts to refuse.
     await context.storage.set(await context.storage.get());
     await context.storage.set(new Blob([await storage.arrayBuffer()]));
     expect(fake.restoredStates).toHaveLength(2);

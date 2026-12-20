@@ -1,9 +1,3 @@
-/**
- * Shared `.tar.gz` `EngineStorageData` Blob packing/unpacking, identifier
- * guards, and SQLite header validation for local iOS and Android session
- * storage backends.
- */
-
 import { promisify } from 'node:util';
 import { createGzip, gunzip as gunzipCb } from 'node:zlib';
 import { codecStream, create, entries as tarEntries, WriteEntry, zlibCodecs } from 'tar';
@@ -14,49 +8,38 @@ import { invalidState } from '../support.ts';
 const gunzipAsync = promisify(gunzipCb);
 const codecs = zlibCodecs();
 
-/** Reject compression before tar's automatic codec detection can bypass the byte budget. */
 export function assertRawTar(bytes: Buffer): void {
   if (codecs.some((codec) => codec.detect(bytes))) {
     throw invalidState('expected an uncompressed tar archive inside mobile session state');
   }
 }
 
-/** Format identifier in `manifest.json` inside `@e2e-dev/mobile`'s `.tar.gz` `EngineStorageData` Blob. */
 export const MOBILE_STATE_FORMAT = 'mobile-app-state';
-/** Current format version in `manifest.json` inside `@e2e-dev/mobile`'s `.tar.gz` `EngineStorageData` Blob. */
 export const MOBILE_STATE_VERSION = 1;
 
-/** Maximum cumulative uncompressed payload bytes in one mobile storage snapshot. */
 export const MAX_STATE_UNCOMPRESSED_BYTES = 128 * 1024 * 1024;
-/** Maximum compressed `.tar.gz` bytes in one mobile storage snapshot. */
 const MAX_STATE_COMPRESSED_BYTES = 64 * 1024 * 1024;
-/** Allowance above payload bytes for outer tar 512-byte headers and `manifest.json`. */
 const OUTER_TAR_OVERHEAD_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 16 * 1024;
 
-/** 16-byte header at offset 0 of every SQLite 3 database file. */
 export const SQLITE_HEADER = Buffer.from('SQLite format 3\0', 'ascii');
 
 const SAFE_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** One raw binary file packed inside the outer mobile storage `.tar.gz` archive. */
 export interface SnapshotFile {
   readonly path: string;
   readonly data: Buffer;
 }
 
-/** Optional cumulative payload and compressed Blob byte limits. */
 export interface SnapshotLimits {
   readonly maxUncompressedBytes?: number;
   readonly maxCompressedBytes?: number;
 }
 
-/** True when `value` is a safe iOS App Group identifier without path traversal segments. */
 export function isValidGroupId(value: string): boolean {
   return SAFE_IDENTIFIER.test(value) && !value.includes('..');
 }
 
-/** True when `value` is one safe `.plist` filename within component limits. */
 export function isValidPlistName(value: string): boolean {
   return value.endsWith('.plist') && value.length > '.plist'.length && !value.includes('/') && isCleanSnapshotPath(value) && Buffer.byteLength(value) <= 255;
 }
@@ -81,11 +64,6 @@ async function readStreamBounded(stream: ReadableStream<Uint8Array>, maxBytes: n
   return Buffer.concat(chunks);
 }
 
-/**
- * Packs `manifest` and raw binary `files` into a single gzipped POSIX tar
- * `EngineStorageData` `Blob` (`application/gzip`), enforcing uncompressed and
- * compressed byte caps.
- */
 export async function packMobileStateBlob(
   { platform, appId }: { readonly platform: MobilePlatform; readonly appId: string },
   files: readonly SnapshotFile[],
@@ -134,11 +112,6 @@ export async function packMobileStateBlob(
   return { data: new Blob([new Uint8Array(gz)], { type: 'application/gzip' }) };
 }
 
-/**
- * Decompresses and extracts `manifest.json` and raw binary files from a
- * `.tar.gz` `EngineStorageData` `Blob`, enforcing zip-bomb, cumulative byte,
- * and strict entry-type bounds without echoing credential bytes on error.
- */
 export async function unpackMobileStateBlob(
   state: EngineStorageData,
   limits?: SnapshotLimits,
@@ -215,7 +188,6 @@ export async function unpackMobileStateBlob(
   return { manifest, files };
 }
 
-/** Validates that `data` has a structurally valid SQLite 3 database header and page-aligned length. */
 export function isValidSqliteDatabase(data: Buffer): boolean {
   if (data.length < 100 || !data.subarray(0, SQLITE_HEADER.length).equals(SQLITE_HEADER)) {
     return false;
@@ -231,7 +203,6 @@ export function isValidSqliteDatabase(data: Buffer): boolean {
   return data.length >= pageSize && data.length % pageSize === 0;
 }
 
-/** True when `cause` is a Node filesystem `ENOENT` error. */
 export function isEnoent(cause: unknown): boolean {
   return typeof cause === 'object' && cause !== null && (cause as { code?: unknown }).code === 'ENOENT';
 }

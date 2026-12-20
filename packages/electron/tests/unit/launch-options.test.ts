@@ -8,7 +8,6 @@ import type { ElectronSurface } from '../../src/surface.ts';
 import { testSurface } from './helpers/surface.ts';
 import { testSteps } from './helpers/steps.ts';
 
-/** A surface whose app launches nothing, recording what each launch was given on top of the target's, and running from a launch until a quit. */
 function launching(): { readonly surface: ElectronSurface; readonly extras: (LaunchExtra | undefined)[] } {
   const surface = testSurface();
   const app = Reflect.get(surface, 'app') as AppProcess;

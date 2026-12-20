@@ -11,7 +11,6 @@ interface Lookup {
   preload?: boolean;
 }
 
-/** Use a fresh registry for each case. Pretend the executable exists so even the package-local cache stays untouched. */
 function lookup({ name = 'chromium', arch = 'x64', env = {}, runEnv = {}, installed = true, preload = false }: Lookup) {
   const probe = `
     import fs from 'node:fs';

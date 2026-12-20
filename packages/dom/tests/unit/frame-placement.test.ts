@@ -62,24 +62,19 @@ describe('locatedNode', () => {
   });
 
   describe('in a frame that overflows the frame around it', () => {
-    // The outer frame's content box starts at (105, 55) and is 100 wide. The
-    // inner frame sits 90 into the outer document, so only its first 10px show.
     const outer = { border: { x: 100, y: 50, width: 110, height: 90 }, inset: { x: 5, y: 5, width: 100, height: 80 } };
     const innerInOuter = { x: 90, y: 10, width: 60, height: 60 };
     const inset = { x: 0, y: 0, width: 60, height: 60 };
     const inner = { border: { x: 195, y: 65, width: 60, height: 60 }, inset, ancestors: [outer] };
 
-    /** The node as `observe` reports it: read in the inner document, then placed through both frames. */
     function observed(rect: NonNullable<RawNodeData['rect']>): SemanticNode {
       const root: RawObservedNode = { ...raw, role: null, name: null, rect: null, parent: -1 };
-      /** A document holding one node, with a child document under it when it is a frame. */
       const documentOf = (node: RawNodeData, child?: FrameChild): SemanticNode =>
         assembleTree([root, { ...node, parent: 0 }], ['root', 'node'], [], new Map(child === undefined ? [] : [[1, child]]));
       const frame = { ...root, role: 'iframe' };
       const innerDocument = documentOf({ ...raw, rect });
       const outerDocument = documentOf({ ...frame, rect: innerInOuter }, { tree: innerDocument, inset });
       const host = documentOf({ ...frame, rect: outer.border }, { tree: outerDocument, inset: outer.inset });
-      // Host root, outer frame, outer root, inner frame, inner root, then the node.
       return [0, 0, 0, 0, 0].reduce((node) => node.children![0]!, host);
     }
 

@@ -4,7 +4,6 @@ import { engineApp } from '@e2e-dev/core/lib/config/app';
 import { checkTargetApp, resolveTargetApp } from '../../src/config/app.ts';
 import { idleStart, startWith } from '../helpers/fake-engine.ts';
 
-/** An engine that navigates and records what its `validate` saw. */
 function recordingEngine(seen: EngineAppDeclaration[]) {
   return defineEngine({
     name: 'recording',
@@ -101,7 +100,6 @@ describe('app.basicAuth in validate', () => {
   });
 
   it('never echoes the password in the config error an engine throws from what validate saw', () => {
-    // An engine that puts the whole declaration in its error, as a careless one might.
     const echoing = defineEngine({
       name: 'echoing',
       version: '1.0.0',

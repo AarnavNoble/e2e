@@ -1,10 +1,3 @@
-/**
- * The timings history (`<output>/timings.json`): a run that executes its tests
- * writes it, `--timings` moves it, a seeded file is read and smoothed into the
- * next one, a file a run only ran part of keeps its entry, and a run that stops
- * before its tests writes nothing.
- */
-
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,7 +48,6 @@ describe('timings history', () => {
     seed(custom, { [A]: 60_000, 'gone::tests/a.e2e.ts': 5, 'fake::tests/deleted.e2e.ts': 5 });
     await runExistingWithConfigFile(dir, { runOptions: { timings: 'ci/timings.json' } });
     const history = read(custom);
-    // A third of the way from 60 s toward the few hundred ms the run took.
     expect(history.files[A]).toBeGreaterThan(30_000);
     expect(history.files[A]).toBeLessThan(45_000);
     expect(Object.keys(history.files).toSorted()).toEqual([A, B]);

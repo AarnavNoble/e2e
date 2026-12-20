@@ -1,5 +1,3 @@
-/** Mobile app, screen, and context types. */
-
 import type { ActionOptions, App, AppOpenOptions, Keyboard, LaunchArguments, Locator, Screen } from '@e2e-dev/core';
 import type { ContextBase, ViewportSize } from '@e2e-dev/core/engine';
 import type { MobileContextMembers, MobileMetadata } from './device.ts';

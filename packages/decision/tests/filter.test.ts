@@ -12,7 +12,6 @@ const CART = 'tests/cart.e2e.ts';
 const LOGIN = 'tests/login.e2e.ts';
 const SEARCH = 'tests/search.e2e.ts';
 
-/** A repository whose change edits the cart, with three test files committed at the base. */
 function cartRepo(change: Readonly<Record<string, string>> = { 'src/cart.ts': 'export const total = 2;\n' }) {
   return changedRepo(
     {
@@ -30,30 +29,24 @@ const REMOVES = candidate(CART, 'cart', 'removes an item');
 const SIGNS_IN = candidate(LOGIN, 'signs in');
 const FINDS = candidate(SEARCH, 'finds a product');
 
-/** The provider options that turn on Jev's long context. */
 const LONG_CONTEXT = { typesafe: { longContext: true } };
 
-/** The question the filter asks about the test at `titlePath` in `file`. */
 function asked(file: string, ...titlePath: string[]): string {
   return `Can the diff change what the e2e test "${titlePath.join(' > ')}" in ${file} checks? testFiles["${file}"] is its file, hooks included.`;
 }
 
-/** The test files a call sent, by path. */
 function sent(request: DecideRequest | undefined): Record<string, string> {
   return (request?.state as { testFiles: Record<string, string> } | undefined)?.testFiles ?? {};
 }
 
-/** `score` for each of `tests`, by id: what a result's `relevance` holds when the model gave them all one answer. */
 function scored(tests: readonly TestFilterCandidate[], score: number): Record<string, number> {
   return Object.fromEntries(tests.map((test) => [test.id, score]));
 }
 
-/** A test file of about `size` characters with one test titled `title`. */
 function sized(title: string, size: number): string {
   return `test('${title}', async () => {});\n// ${'x'.repeat(size)}\n`;
 }
 
-/** What `work`, a promise or the value a filter may return in place of one, rejected with. */
 async function rejection(work: unknown): Promise<unknown> {
   try {
     await work;
@@ -232,7 +225,6 @@ describe('decisionFilter', () => {
   });
 
   it('sends an untracked file by its name alone, never reading it', async () => {
-    // A token redact does not know, as CI may write one into the checkout: only leaving the file unread keeps it out.
     const token = 'sk-ci-8e1f0a9c3b';
     const repo = changedRepo({ 'src/cart.ts': 'export const total = 1;\n', [CART]: "test('adds an item', async () => {});\n" }, {});
     writeFileSync(path.join(repo.root, 'src/coupon.ts'), `export const code = '${token}';\n`);
@@ -271,7 +263,6 @@ describe('decisionFilter', () => {
   });
 
   it('diffs only what the commits since the base change, and names a file no commit changes, staged or not, without reading it', async () => {
-    // A token redact does not know, as CI may write one into a tracked file: only leaving the change unread keeps it out.
     const token = 'sk-ci-3c7d9e2a10';
     const repo = changedRepo(
       { 'src/cart.ts': 'export const total = 1;\n', 'src/coupon.ts': 'export const code = 1;\n', 'src/fee.ts': 'export const fee = 1;\n', [CART]: "test('adds an item', async () => {});\n" },
@@ -338,7 +329,6 @@ describe('decisionFilter', () => {
   });
 
   it('keeps the tests whose test file, setup file, or stored screenshots changed without asking, and asks about the rest', async () => {
-    // macOS keeps the bytes a file was created with, while git names it in NFC: committed composed, handed over decomposed.
     const setup = 'tests/caf\u00E9.setup.e2e.ts';
     const repo = changedRepo(
       {
@@ -362,7 +352,6 @@ describe('decisionFilter', () => {
 
   it('keeps a test when the change touched the setup file of a session it lists in `sessions`', async () => {
     const { model, requests } = scriptedJudge(() => 0);
-    // SEARCH stands for the setup file of a second session; the first's, CART, did not change.
     const twoUsers = { ...SIGNS_IN, setupFile: CART, setupFiles: [CART, SEARCH] };
     const result = await decisionFilter({ model }).filter([twoUsers], filterContext(cartRepo({ [SEARCH]: "test('finds a product', async () => { /* edited */ });\n" })).context);
     expect(result).toEqual({ exclude: {}, relevance: { [SIGNS_IN.id]: 1 }, note: '1 test ran without asking: the test file, setup file, or stored screenshots changed' });
@@ -385,7 +374,6 @@ describe('decisionFilter', () => {
         [`${project}/${LOGIN}`]: "test('signs in', async () => {});\n",
         [`${project}/${SEARCH}`]: "test('finds a product', async () => {});\n",
         [`${project}/tests/auth.setup.e2e.ts`]: "test.setup('sign in', async () => {});\n",
-        // The same paths outside the project are another project's files.
         [CART]: "test('elsewhere', async () => {});\n",
       },
       {
@@ -434,7 +422,6 @@ describe('decisionFilter', () => {
       expect(result, file).toEqual({ exclude: {}, relevance: { [SIGNS_IN.id]: 0.5 }, note: `${file} changed, so the decision filter left nothing out` });
       expect(requests, file).toEqual([]);
     }
-    // Another config of the project, one an e2e without `configFile` loaded, goes to the model unless it is named like an e2e config.
     for (const configFile of [`${project}/e2e.config.ts`, undefined]) {
       const { model, requests } = scriptedJudge(() => 0);
       const result = await decisionFilter({ model }).filter([SIGNS_IN], filterContext(changedRepo(base, { [loaded]: 'changed\n' }, { project }), configFile).context);
@@ -486,7 +473,6 @@ describe('decisionFilter', () => {
     const { model, requests } = scriptedJudge((text) => (text === setupAsked ? 0.6 : 0.1));
     expect(await decisionFilter({ model }).filter(tests, filterContext(repo).context)).toEqual({
       exclude: { [FINDS.id]: '10% likely affected' },
-      // A test is as likely to fail as the likelier of itself and its setup.
       relevance: { [ADDS.id]: 0.6, [REMOVES.id]: 0.6, [FINDS.id]: 0.1 },
       note: '1 call, 10 tokens',
     });
@@ -512,7 +498,6 @@ describe('decisionFilter', () => {
     ],
   ])('keeps a test whose setup the model did not judge, as when the setup %s', async (_name, size, before, why) => {
     const SETUP = 'tests/auth.setup.e2e.ts';
-    // A test file this large goes to a call of its own, so only the setup goes unanswered.
     const repo = changedRepo({ 'src/login.ts': 'export const ok = 1;\n', [CART]: sized('adds an item', 45_000), [SETUP]: sized('signs in', size) }, { 'src/login.ts': 'export const ok = 2;\n' });
     const { model } = scriptedJudge(() => 0, (_call, request) => before(request));
     const result = await decisionFilter({ model }).filter([withSetup(ADDS, SETUP)], filterContext(repo).context);
@@ -674,7 +659,6 @@ describe('decisionFilter', () => {
     const error = await rejection(decisionFilter({ model }).filter([ADDS, SIGNS_IN], filterContext(repo).context));
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({ message: 'Unauthorized: no AI Gateway key', relevance: { [ADDS.id]: 0.5, [SIGNS_IN.id]: 1 } });
-    // Logging or serializing the error must not list every test the run has.
     expect(Object.keys(error as object)).not.toContain('relevance');
     expect(JSON.stringify(error)).toBe('{}');
     expect(requests).toHaveLength(1);
@@ -685,7 +669,6 @@ describe('decisionFilter', () => {
     const { model, requests } = scriptedJudge(() => 0);
     const error = await rejection(decisionFilter({ model }).filter([ADDS, SIGNS_IN], filterContext(repo).context));
     expect((error as Error).message).toMatch(/^Command failed: git diff --name-only /);
-    // `cmd` is git's own error, not a wrapper of it.
     expect(error).toMatchObject({ cmd: expect.stringMatching(/^git diff --name-only /), relevance: { [ADDS.id]: 0.5, [SIGNS_IN.id]: 1 } });
     expect(requests).toEqual([]);
   });
@@ -722,7 +705,6 @@ describe('decisionFilter', () => {
     );
     const { context } = filterContext(cartRepo());
     await expect(decisionFilter({ model }).filter([ADDS, SIGNS_IN], { ...context, signal: run.signal })).rejects.toBe(reason);
-    // The reason is the run's own, not an error of the filter's to carry scores on.
     expect(reason).not.toHaveProperty('relevance');
   });
 

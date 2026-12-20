@@ -54,7 +54,6 @@ describe('argentCloud', () => {
     await expect(argentCloud({ bin: '/nonexistent/argent-cloud', env: {} }, ['login'])).rejects.toThrow(/argent-cloud login failed: .*ENOENT/);
   });
 
-  /** A client that takes 500 ms to exit on SIGTERM, and notes when it has. */
   async function slowClient(): Promise<{ bin: string; ready: string; done: string }> {
     const root = await mkdtemp(path.join(tmpdir(), 'argent-cloud-'));
     onTestFinished(() => rm(root, { recursive: true, force: true }));
@@ -98,8 +97,6 @@ describe('argentCloud', () => {
     let settled = false;
     void call.then(() => { settled = true; }, () => { settled = true; });
     try {
-      // expect.poll advances fake timers while it waits, which would time the call out before the client traps TERM.
-      // Date is not faked, so the deadline runs on real time.
       const deadline = Date.now() + 5_000;
       while (!existsSync(ready)) {
         if (settled) {
@@ -114,8 +111,6 @@ describe('argentCloud', () => {
       }
     } finally {
       vi.advanceTimersByTime(300);
-      // The stop scheduled its SIGKILL on the fake clock, which nothing else advances: a client
-      // still running after 5 s of real time gets it here, so one that ignores SIGTERM cannot hang the test.
       await Promise.race([Promise.allSettled([call]), sleep(5_000)]);
       vi.advanceTimersByTime(5_000);
       vi.useRealTimers();

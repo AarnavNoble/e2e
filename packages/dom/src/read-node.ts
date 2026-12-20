@@ -1,12 +1,3 @@
-/**
- * The wire types of the in-page semantic reader and the document walk
- * assembled from its source for page.evaluate. The reader itself lives in
- * `in-page/read-semantics.ts`; it is serialized into the page, so the page
- * function here is built from its source with `new Function` and stays free
- * of module-scope captures. The web engine's locator reads run it inside its
- * selector engines (`read-selector.ts`, `label-selector.ts`).
- */
-
 import { readSemanticsFunction } from './in-page/read-semantics.ts';
 import { encodeJsonTransfer, type JsonTransfer } from './transfer.ts';
 
@@ -146,7 +137,6 @@ export type AllCandidateFilter =
 
 export type SemanticMode =
   | { kind: 'node' }
-  /** The element's `states.hidden` alone, for the `visible` narrowing a selector engine applies. */
   | { kind: 'hidden' }
   | {
       kind: 'tree';
@@ -162,7 +152,6 @@ export type SemanticMode =
       /** Cuts each node's text at this length; the caller owns the contract value. */
       textLimit: number;
     }
-  /** Every element under the root, hidden ones too, each read as `node` reads it, for locator resolution. */
   | {
       kind: 'all';
       /** Count eligible elements skipped by the filter toward maxNodes as well as emitted nodes. */

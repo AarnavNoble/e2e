@@ -4,14 +4,6 @@
  * Rewritten against the e2e public API: what the server received is what `/cors-echo` answers with.
  */
 
-/*
- * Not ported:
- * - should amend binary post data: `route.continue` takes a string `postData`.
- * - should work with Cross-Origin-Opener-Policy: needs `page.on('request' | 'response' | 'requestfinished' | 'requestfailed')`.
- * - redirected requests should report overridden headers: needs `route.fallback({ headers })` and `response.request()`.
- * - postData should return empty string when overriding body with empty string: needs `page.waitForRequest`.
- */
-
 import { test, type WebContext } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, CROSS, PREFIX } from './helpers.ts';
@@ -20,19 +12,16 @@ const EMPTY_PAGE = `${PREFIX}/empty.html`;
 
 type Served = { method: string; headers: Record<string, string | undefined>; body: string; url: string };
 
-/** A promise with its resolver, for a route handler the test holds open. */
 function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
   return { promise, resolve };
 }
 
-/** The request the server received for the page now open, which `/cors-echo` printed as its text. */
 async function served(context: WebContext): Promise<Served> {
   return JSON.parse(await context.screen.evaluate<string>('document.body.textContent')) as Served;
 }
 
-/** The request the server received for a page `fetch` to `url` with `init`, which `/cors-echo` answered with. */
 async function fetched(context: WebContext, url: string, init = '{}'): Promise<Served> {
   return JSON.parse(await context.screen.evaluate<string, string>(`(url) => fetch(url, ${init}).then((response) => response.text())`, url)) as Served;
 }
@@ -207,7 +196,6 @@ test.describe('page request continue', { platforms: ['web'], tags: ['playwright'
     await screen.navigate('/preload.html');
     await screen.evaluate('() => new Promise((resolve) => { const check = () => window.preloadedStyles ? resolve(true) : setTimeout(check, 20); check(); })');
     expect(intercepted).toBe(true);
-    // preload.html sets the flag before switching the link to a stylesheet, which applies a task later.
     await expect.poll(() => screen.evaluate('() => window.getComputedStyle(document.body).backgroundColor')).toBe('rgb(255, 192, 203)');
   });
 

@@ -1,18 +1,7 @@
-/**
- * Removes `Ready for Human Review` from every open pull request it no longer
- * describes: one with a merge conflict, failing CI on its head commit, a
- * standing change request, back in draft, or waiting on compliance / a
- * maintainer decision (`.github/workflows/review-label.yml`).
- *
- * Reads the labeled PRs live. Never checks out or runs a PR's code. `--dry-run`
- * lists what it would remove and changes nothing.
- */
-
 import { setTimeout as delay } from 'node:timers/promises';
 import { graphql, removeLabel } from '../github/client.ts';
 import { READY_LABEL, failingHeadChecks, staleReasons, type HeadRun, type HeadStatus, type LabeledPullRequest } from './stale.ts';
 
-// GitHub computes mergeability lazily after the base moves; asking starts it.
 const MERGEABLE_ATTEMPTS = 6;
 const MERGEABLE_WAIT_MS = 10_000;
 
@@ -24,7 +13,6 @@ interface CheckSuiteNode {
   workflowRun: { databaseId: number; workflow: { name: string } } | null;
 }
 
-/** A legacy status (`context`, `state`) or a check run (the rest). */
 interface RollupNode {
   context?: string;
   state?: string;
@@ -58,7 +46,6 @@ interface Page {
   };
 }
 
-/** Every open pull request that carries the label. */
 async function labeled(): Promise<LabeledPullRequest[]> {
   const all: LabeledPullRequest[] = [];
   let after: string | null = null;
@@ -117,9 +104,6 @@ async function labeled(): Promise<LabeledPullRequest[]> {
         if (context.context !== undefined && context.state !== undefined) {
           statuses.push({ name: context.context, state: context.state });
         } else if (context.name !== undefined && context.databaseId !== undefined && context.status !== undefined && context.checkSuite?.workflowRun === null) {
-          // A third-party app's check is named by its check run, never by the
-          // suite's `app`: an app owned by an organization with an IP allow
-          // list fails the whole query from an Actions runner.
           runs.push({ workflow: context.name, id: context.databaseId, status: context.status, conclusion: context.conclusion ?? null });
         }
       }
@@ -137,7 +121,6 @@ async function labeled(): Promise<LabeledPullRequest[]> {
   return all;
 }
 
-/** The labeled PRs, asked again while GitHub still owes a mergeability. */
 async function settled(): Promise<LabeledPullRequest[]> {
   let prs = await labeled();
   for (let attempt = 1; attempt < MERGEABLE_ATTEMPTS && prs.some(({ mergeable }) => mergeable === 'UNKNOWN'); attempt++) {

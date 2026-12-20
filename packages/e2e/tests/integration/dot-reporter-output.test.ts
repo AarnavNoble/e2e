@@ -1,5 +1,3 @@
-/** Dot progress and user output keep their own formatting through the built CLI. */
-
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
@@ -15,7 +13,6 @@ afterEach(() => {
   for (const project of projects.splice(0)) project.cleanup();
 });
 
-/** Runs the built CLI, or the public SDK for a quiet run, in a separate process. */
 function runReporters(reporters: readonly BuiltinReporter[], outputAtEnd = '', options: {
   readonly source?: string;
   readonly args?: readonly string[];

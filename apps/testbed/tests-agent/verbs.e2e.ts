@@ -1,11 +1,3 @@
-/**
- * The grammar verbs beyond tap and type against a real model: hover, the tap
- * variants, drag, check, upload, scroll into view, and back, each on the
- * playground control built for its deterministic twin. Every step is pinned
- * by a locator check, so a model that reached the goal another way still
- * passes and one that only claimed to does not.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 

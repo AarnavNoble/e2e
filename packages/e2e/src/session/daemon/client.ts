@@ -1,9 +1,3 @@
-/**
- * Local IPC client for `e2e session`: locates or spawns the detached session
- * daemon for a scope, sends one authenticated request per socket, streams
- * progress notices, and cancels on `signal` by closing the socket.
- */
-
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -35,11 +29,9 @@ import {
 
 const CONNECT_POLL_MS = 50;
 const BOOT_TIMEOUT_MS = 30_000;
-/** How long a daemon may take to accept a request; a tool call after `accepted` is never bounded by this. */
 const ACCEPT_TIMEOUT_MS = 5_000;
 const LIST_REQUEST_TIMEOUT_MS = 5_000;
 
-/** Failures from a daemon that went away before it accepted the request, so asking another daemon cannot run anything twice. */
 const unreached = new WeakSet<Error>();
 
 function unreachedDaemon<T extends Error>(error: T): T {
@@ -60,15 +52,9 @@ export interface EnsureDaemonOptions {
 export interface RequestOptions {
   readonly onNotice?: ((level: 'info' | 'warning' | 'error', message: string) => void) | undefined;
   readonly signal?: AbortSignal | undefined;
-  /** Optional reply deadline after acceptance, distinct from caller cancellation (used for `close --all` and `list --all`). */
   readonly replyTimeoutMs?: number | undefined;
 }
 
-/**
- * Returns the live daemon for `options.scope`, spawning one if none is running.
- * Safe under concurrent `e2e session open` calls: if a racing starter wins the
- * lock, this client waits for the winning daemon to finish listening and reuses it.
- */
 async function ensureDaemon(options: EnsureDaemonOptions, address: SessionAddress, deadline: number): Promise<{ readonly meta: DaemonMeta; readonly reused: boolean }> {
   const existing = readDaemonMeta(address.meta);
   if (existing !== undefined) return { meta: existing, reused: true };
@@ -83,7 +69,6 @@ async function ensureDaemon(options: EnsureDaemonOptions, address: SessionAddres
     ...(options.configPath === undefined ? [] : ['--config', options.configPath]),
   ];
 
-  // Verify the log path is writable upfront, then spawn with stdio ignored so raw child descriptors never bypass SessionOutput redaction.
   try {
     const fd = fs.openSync(address.log, 'a', 0o600);
     fs.closeSync(fd);
@@ -119,7 +104,6 @@ async function ensureDaemon(options: EnsureDaemonOptions, address: SessionAddres
         try {
           child.kill('SIGTERM');
         } catch {
-          // Process already exited.
         }
         await Promise.race([exited, sleep(200)]);
         if (readDaemonMeta(address.meta) === undefined) fs.rmSync(address.log, { force: true });
@@ -159,7 +143,6 @@ async function ensureDaemon(options: EnsureDaemonOptions, address: SessionAddres
       try {
         child.kill('SIGTERM');
       } catch {
-        // Ignore.
       }
       const log = readAndRemoveLog(address.log).trim();
       throw new InfrastructureError(
@@ -182,7 +165,6 @@ function readAndRemoveLog(logPath: string): string {
   }
 }
 
-/** Finds the live daemon hosting `session` by querying live daemons in the session directory. */
 async function findDaemonHostingSession(
   session: string,
   version: string,
@@ -206,11 +188,6 @@ async function findDaemonHostingSession(
   return undefined;
 }
 
-/**
- * Finds the live daemon for a command (`tools`, `call`, `close`, `list`).
- * Explicit `--config` is authoritative. Without `--config`, checks the current
- * scope first and falls back to querying live daemons when `--session` is given.
- */
 export async function resolveLiveDaemon(options: {
   readonly cwd: string;
   readonly version: string;
@@ -242,7 +219,6 @@ export async function resolveLiveDaemon(options: {
   return undefined;
 }
 
-/** Requires a running daemon for `options`, throwing `NO_SESSION` when none is open. */
 export async function requireLiveDaemon(options: {
   readonly cwd: string;
   readonly version: string;
@@ -263,7 +239,6 @@ export async function requireLiveDaemon(options: {
   return meta;
 }
 
-/** Sends one authenticated request to `meta`, streams notices, and returns its typed reply. */
 export async function sendDaemonRequest<K extends RequestKind>(
   meta: DaemonMeta,
   version: string,
@@ -271,7 +246,6 @@ export async function sendDaemonRequest<K extends RequestKind>(
   options: RequestOptions = {},
 ): Promise<DaemonReplyMap[K]> {
   if (options.signal?.aborted === true) throw cancelledError();
-  // Allow `list` and `close` across CLI upgrades on the same protocol so users are never locked out.
   if (meta.version !== version && request.type !== 'list' && request.type !== 'close') {
     throw new ConfigurationError(
       'SESSION_DAEMON_MISMATCH',
@@ -381,15 +355,10 @@ export async function sendDaemonRequest<K extends RequestKind>(
 }
 
 export interface OpenOnDaemonOptions extends EnsureDaemonOptions {
-  /** Told when the open goes to a daemon that was already running. */
   readonly onReused?: ((meta: DaemonMeta) => void) | undefined;
   readonly onNotice?: RequestOptions['onNotice'];
 }
 
-/**
- * Boots or reuses the scope's daemon and opens a session on it. Retries when a
- * daemon stopped before accepting the open (e.g. a peer's failed open emptied it).
- */
 export async function openOnDaemon(daemon: OpenOnDaemonOptions, options: OpenSessionOptions): Promise<DaemonReplyMap['open']> {
   const deadline = Date.now() + BOOT_TIMEOUT_MS;
   const address = sessionAddress(daemon.scope, daemon.env);
@@ -415,25 +384,21 @@ export async function openOnDaemon(daemon: OpenOnDaemonOptions, options: OpenSes
   }
 }
 
-/** Listed session entry with its owning daemon's scope: the config file, or the working directory without one. */
 export interface ListedSession extends SessionInfo {
   readonly scope: string;
 }
 
-/** A live daemon that could not be queried during `list --all`. */
 export interface SkippedDaemon {
   readonly version: string;
   readonly scope: string;
   readonly reason: string;
 }
 
-/** Queries one live daemon for its open sessions. */
 export async function listDaemonSessions(meta: DaemonMeta, version: string, signal?: AbortSignal): Promise<readonly ListedSession[]> {
   const reply = await sendDaemonRequest(meta, version, { type: 'list' }, { signal, replyTimeoutMs: LIST_REQUEST_TIMEOUT_MS });
   return reply.sessions.map((session) => ({ ...session, scope: reply.scope }));
 }
 
-/** Queries every live daemon in the session directory (pruning dead ones) and returns all live sessions plus any skipped daemons. */
 export async function listAllSessions(
   version: string,
   env: NodeJS.ProcessEnv,

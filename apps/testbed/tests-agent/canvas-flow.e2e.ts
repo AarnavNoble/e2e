@@ -1,10 +1,3 @@
-/**
- * A long pixels-only flow: ten digits and a confirm on a keypad that exists
- * only as canvas pixels, feedback included. Nothing in the tree names a key or
- * shows what was entered, so every action has to be placed and verified from
- * the screenshot; the DOM learns the result only when the drawn OK is pressed.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 

@@ -1,8 +1,3 @@
-/**
- * What a screenshot leaves of the page it captures: animations and caret
- * colours as the app set them, in a real app with one window.
- */
-
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
 import { launchApp, oneWindow, SHOWN } from './app.ts';

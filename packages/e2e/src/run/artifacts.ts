@@ -1,5 +1,3 @@
-/** Attempt artifact records, file measurements and store uploads belong to the runner. */
-
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, readFileSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
@@ -14,15 +12,6 @@ import type { AppLogLine } from '@e2e-dev/core/lib/run/log-stream';
 import type { ArtifactStore, ArtifactStoreCallOptions, StoredArtifact } from '../types/artifacts.ts';
 import type { ArtifactRecord } from './records.ts';
 
-/**
- * How much of each kind the runner masked. A
- * screenshot masks secure fields at the source; a log passes through the
- * secret redactor. A recording masks nothing: a secure field renders its own
- * dots, but anything else the screen showed is in the frames. A download
- * is whatever the app served. It is `incomplete` unless the sink scanned
- * it for app secrets (see `scanDownload`), so a store exporting only
- * vouched-for artifacts holds it back.
- */
 const REDACTION_BY_KIND: Readonly<Record<ArtifactRecord['kind'], ArtifactRecord['redaction']>> = {
   screenshot: 'complete',
   video: 'incomplete',
@@ -31,69 +20,28 @@ const REDACTION_BY_KIND: Readonly<Record<ArtifactRecord['kind'], ArtifactRecord[
 };
 
 export interface AttemptArtifacts {
-  /** Absolute attempt artifact directory, created eagerly. */
   readonly dir: string;
-  /** Report-order artifact records; the sink appends to this array. */
   readonly records: ArtifactRecord[];
   readonly sink: ArtifactSink;
-  /**
-   * Resolves once every registered file has been measured and hashed.
-   * Registration itself is synchronous and cheap; the size and digest of a
-   * file (a video can be tens of megabytes) are filled in off the event
-   * loop, so awaiting this before the record is read is what makes them
-   * complete.
-   */
   settle(): Promise<void>;
-  /**
-   * The same record, as another context of the attempt files into it: one a
-   * test made with `launch()`. Its files go under `segments` of this
-   * directory, a place of its own, and each is registered, measured, and
-   * stored once, here, under `actor` and the context's own running step.
-   */
   forContext(context: ContextArtifacts): ArtifactSink;
 }
 
-/** What tells one context's artifacts from the attempt's own. */
 export interface ContextArtifacts {
   readonly actor: string;
-  /** Directory segments under the attempt's artifact directory. */
   readonly segments: readonly string[];
   readonly currentStepId: () => string | undefined;
-  /** The ledger of the context's session; see `createAttemptArtifacts`. */
   readonly ledger: () => SecretLedger | undefined;
 }
 
-/**
- * Creates the artifact directory for one attempt and a sink that registers
- * produced files under report-relative paths, measuring and hashing them
- * asynchronously. The store receives each completed artifact immediately
- * and its reference goes on the record as `ref`. Hosted links use `putLink` when available.
- */
 export function createAttemptArtifacts(options: {
   artifactsRoot: string;
-  /** Report path segments, e.g. [resultSegment(result), attempt-N]. */
   segments: readonly string[];
   attemptId: string;
-  /** When provided, artifacts are attributed to the currently running step. */
   currentStepId?: () => string | undefined;
-  /** Host store every artifact is handed to once complete; undefined keeps files local only. */
   store?: ArtifactStore;
-  /**
-   * The ledger of the session the attempt runs on, read when a download is
-   * registered; undefined (no session open yet) leaves every download as
-   * served. If the ledger knows any values, eligible text downloads are
-   * scanned before being hashed or stored.
-   */
   ledger?: () => SecretLedger | undefined;
-  /**
-   * Report identity handed to the store with each artifact. `attemptId` is
-   * the attempt the REPORT files the artifact under; a serial member's
-   * artifacts land on the group attempt's record, so its store identity is the
-   * group's id while its own ids (`<attemptId>:artifact:N`) still mint from
-   * the member. Defaults to `attemptId`.
-   */
   identity?: { readonly runId: string; readonly testId: string; readonly attemptId?: string };
-  /** How long each store call may take; only tests shorten it. */
   storeTimeoutMs?: number;
 }): AttemptArtifacts {
   const storeTimeoutMs = options.storeTimeoutMs ?? STORE_CALL_TIMEOUT_MS;
@@ -102,13 +50,10 @@ export function createAttemptArtifacts(options: {
   const downloads = new AbortController();
 
   const settle = async (): Promise<void> => {
-    // A session that exceeded its cleanup budget can still have a Blob read in flight.
     downloads.abort();
-    // Registrations may land while earlier ones are still hashing.
     while (pending.length > 0) await Promise.all(pending.splice(0));
   };
 
-  /** The record as one context files into it: the attempt's own without `context`. */
   const filing = (context?: ContextArtifacts): ArtifactSink => {
     const segments = [...options.segments, ...(context?.segments ?? [])];
     const dir = path.join(options.artifactsRoot, ...segments);
@@ -119,7 +64,6 @@ export function createAttemptArtifacts(options: {
       downloadSignal: downloads.signal,
       register: (kind, relativePath, registration?: ArtifactRegistration) => {
         const absolute = artifactFile(dir, relativePath);
-        // Normalized, with `/`: the report and the store take no other spelling.
         const canonical = path.relative(dir, absolute).split(path.sep).join('/');
         const id = `${options.attemptId}:artifact:${records.length}`;
         const actor = registration?.actor ?? context?.actor;
@@ -142,10 +86,6 @@ export function createAttemptArtifacts(options: {
           (async () => {
             const scan = registration?.redaction === undefined && ledger ? scanDownload(absolute, ledger) : undefined;
             const redaction = scan ? await scan : registration?.redaction ?? REDACTION_BY_KIND[kind];
-            // The file is streamed for its size and digest, and a store reads
-            // it from its path, so no artifact is held in memory whole. A file
-            // that never appeared stays without path, size, or digest, and
-            // keeps its incomplete redaction.
             const measured = await measure(absolute);
             if (measured === undefined) return;
             record.path = reportPath;
@@ -198,7 +138,6 @@ export function createAttemptArtifacts(options: {
         if (putLink !== undefined) {
           pending.push(
             (async () => {
-              // Best-effort like `put`: the record keeps its URL either way.
               const ref = await storeRef(storeTimeoutMs, (call) => putLink.call(store, {
                 kind: 'video',
                 url,
@@ -223,15 +162,6 @@ export function createAttemptArtifacts(options: {
   return { dir: sink.dir, records, sink, settle, forContext: filing };
 }
 
-/**
- * Writes `lines`, redacted already, as `logs/<name>.jsonl` under the
- * sink's directory, one JSON object per line, and registers it with
- * `registration`. The name is claimed exclusively, so a file already there,
- * one a test wrote say, is never replaced: the first free
- * `<name>~copy2.jsonl`, `<name>~copy3.jsonl`, ... is taken instead.
- * `~copy<n>` never matches a context's file name, which has `~` only first
- * or last. No lines write no file.
- */
 export async function writeAppLogFile(sink: ArtifactSink, name: string, lines: readonly AppLogLine[], registration?: ArtifactRegistration): Promise<void> {
   if (lines.length === 0) {
     return;
@@ -255,12 +185,6 @@ export async function writeAppLogFile(sink: ArtifactSink, name: string, lines: r
   }
 }
 
-/**
- * Each of `lines` as one line of JSON, made only as the file takes it: a
- * context keeps up to 1,500 entries of up to three 65,536-character fields,
- * and escaping can make a field six times longer, too much to hold whole
- * beside the entries.
- */
 function* jsonLines(lines: readonly AppLogLine[]): Generator<Uint8Array> {
   const encoder = new TextEncoder();
   for (const line of lines) {
@@ -268,18 +192,9 @@ function* jsonLines(lines: readonly AppLogLine[]): Generator<Uint8Array> {
   }
 }
 
-/** How long the attempt waits for one store call before it records no `ref` and moves on. */
 const STORE_CALL_TIMEOUT_MS = 5 * 60_000;
 
-/**
- * The reference one store call returns, or undefined when it failed, ran
- * past `timeoutMs`, or returned no reference. The store's failure is its
- * own: the record keeps its local path, and evidence that did not upload
- * never fails the run. A call past its time is abandoned with its signal
- * aborted.
- */
 async function storeRef(timeoutMs: number, call: (options: ArtifactStoreCallOptions) => Promise<{ readonly ref: string }>): Promise<string | undefined> {
-  // A held timer, unlike `AbortSignal.timeout`: a store that hangs with nothing else open must not let the process exit before the deadline.
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), timeoutMs);
   try {
@@ -292,7 +207,6 @@ async function storeRef(timeoutMs: number, call: (options: ArtifactStoreCallOpti
   }
 }
 
-/** Size and SHA-256 of one file, streamed; undefined when it cannot be read. */
 async function measure(absolute: string): Promise<{ size: number; sha256: string } | undefined> {
   try {
     const { size } = await stat(absolute);

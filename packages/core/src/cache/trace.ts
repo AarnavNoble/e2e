@@ -1,21 +1,3 @@
-/**
- * `trace-1` entry format.
- *
- * A trace is the ordered list of grammar actions one passing `agent.act()`
- * step performed, each with a durable target descriptor and secret-free,
- * verbatim input — never model output, never plaintext secrets. An entry is
- * deliberately small: a schema version, when it was written, and the trace
- * with the provenance it had. It does not repeat its own key: the file name
- * is the key digest and a reader only ever opens the digest of the key it
- * just computed.
- *
- * Actions are a discriminated union: each variant carries exactly the typed
- * input its grammar action needs, so validation in `trace-read.ts` is the
- * one owner of replayability — a document that reads back as an entry
- * replays verbatim, and a document this runner cannot replay verbatim comes
- * back as `undefined`, never as a repaired or partially trusted entry.
- */
-
 import type { KeyModifier } from '../engine/contract.ts';
 import { timestamp } from '../internal/ids.ts';
 import type { JsonValue, ScrollDirection } from '../types.ts';
@@ -26,54 +8,27 @@ export type { RecordedModel } from './trace-fields.ts';
 
 export const TRACE_SCHEMA_VERSION = 'trace-1';
 
-/** Mirrors the default step action budget; overflow marks the trace truncated. */
 export const MAX_TRACE_ACTIONS = 50;
 
-/** Prose caps keep an entry a receipt, not a transcript. */
 export const MAX_TRACE_SUMMARY_CHARS = 300;
 export const MAX_TRACE_DESCRIPTOR_CHARS = 300;
 
-/**
- * Cap on verbatim replay inputs (typed text, URLs, option labels). Inputs are
- * never truncated to fit — a trimmed URL or half a typed value would replay a
- * different action than the one recorded — so an oversized input poisons the
- * trace (`truncated`) instead of bending the value.
- */
 export const MAX_TRACE_INPUT_CHARS = 4_096;
 
-/**
- * A node as one line of prose names it, `button "Save"`: its role and its
- * best label (name, text, placeholder, then test id), the label bounded.
- * Every report line that names a node an action or a recording points at
- * reads it this way.
- */
 export function targetLabel(target: Pick<TraceTargetDescriptor, 'role' | 'name' | 'text' | 'placeholder' | 'testId'>): string {
   const label = target.name ?? target.text ?? target.placeholder ?? target.testId ?? '';
   const role = target.role ?? 'node';
   return label === '' ? role : `${role} ${JSON.stringify(bound(label, 40))}`;
 }
 
-/**
- * Cap on recorded anchors, per side of the delta. Anchors are the step's own
- * delta, what appeared on screen between the first observation and the
- * passing one and what vanished, so a same-screen mutation rarely has more
- * than a handful; a step that changes the whole screen keeps the first few,
- * announcements first (`cache/anchors.ts`).
- */
 export const MAX_TRACE_ANCHORS = 8;
-/** Longest a replay waits for the recorded end state to return. */
 export const MAX_TRACE_END_WAIT_MS = 120_000;
 
-/** A membership test over a closed list of names, typed as the names themselves: the read sites need no cast. */
 export function oneOf<T extends string>(values: readonly T[]): (value: unknown) => value is T {
   const set: ReadonlySet<unknown> = new Set(values);
   return (value): value is T => set.has(value);
 }
 
-/**
- * Reads every item, or nothing: one item this runner cannot read makes the
- * whole list unreadable, so an entry is replayed verbatim or not at all.
- */
 export function each<T, U>(items: readonly T[], read: (item: T) => U | undefined): U[] | undefined {
   const out: U[] = [];
   for (const item of items) {
@@ -117,13 +72,6 @@ export interface TraceProvenance {
   readonly identityDigest?: string;
 }
 
-/**
- * How a recorded action addressed its node, independent of observation ids.
- * Ids are minted per observation, so replay re-finds the node from the
- * semantic fields against a fresh observation, and whatever they resolve to
- * is still checked before use. The structural `selector` is captured as
- * provenance for tuned replay policies; the conservative policy ignores it.
- */
 /** A target's place, in document order, among the controls its recorded fields also matched. */
 export interface TracePosition {
   readonly index: number;
@@ -197,17 +145,10 @@ export type NodeActionName = (typeof NODE_ACTION_NAMES)[number];
 
 export const isNodeActionName = oneOf(NODE_ACTION_NAMES);
 
-/** The node verbs that click: the only ones that may hold key modifiers. */
 const TAP_ACTION_NAMES = ['tap', 'doubleTap', 'secondaryTap'] as const satisfies readonly NodeActionName[];
 
-/** Whether a node verb clicks, so it may carry `modifiers`. */
 export const isTapActionName = oneOf(TAP_ACTION_NAMES);
 
-/**
- * Whether an action is one of the node verbs. The every-layer switches over
- * an action union (prose, recording, templating, replay) take these six
- * through one branch, so the list is spelled once, here.
- */
 export function isNodeAction<A extends { readonly name: string }>(action: A): action is Extract<A, { readonly name: NodeActionName }> {
   return isNodeActionName(action.name);
 }
@@ -262,7 +203,6 @@ export interface UploadAction extends ActionBase {
   readonly paths: readonly string[];
 }
 
-/** Most files one upload carries; more is a script, not a form. */
 export const MAX_TRACE_UPLOAD_PATHS = 16;
 
 /** A drag from one node onto another; both are re-found before replay drags. */
@@ -534,12 +474,10 @@ export interface TraceEntry {
   readonly payload: ActionTrace;
 }
 
-/** Wraps one trace as a fresh entry. */
 export function buildTraceEntry(payload: ActionTrace): TraceEntry {
   return { schemaVersion: TRACE_SCHEMA_VERSION, createdAt: timestamp(), payload };
 }
 
-/** Every field of a target descriptor; two descriptors equal on all of them name the same target. */
 export const DESCRIPTOR_FIELDS = [
   'role',
   'name',
@@ -552,14 +490,8 @@ export const DESCRIPTOR_FIELDS = [
   'value',
 ] as const;
 
-/**
- * The descriptor fields that carry text read off the screen, where a value
- * a test supplied can reappear. `role`, `selector`, and `inputPurpose` are
- * vocabulary, never screen text.
- */
 const DESCRIPTOR_TEXT_FIELDS = ['name', 'text', 'testId', 'placeholder', 'within', 'value'] as const;
 
-/** A string rewrite; `undefined` means the text cannot be rewritten and the whole trace is unusable. */
 export type TraceTextMap = (text: string) => string | undefined;
 
 function mapDescriptorText(descriptor: TraceTargetDescriptor, map: TraceTextMap): TraceTargetDescriptor | undefined {
@@ -574,18 +506,12 @@ function mapDescriptorText(descriptor: TraceTargetDescriptor, map: TraceTextMap)
   return Object.keys(changes).length === 0 ? descriptor : { ...descriptor, ...changes };
 }
 
-/** A point end with its node's text mapped, unchanged without a node; undefined when that text maps to nothing. */
 function mapPointEnd<E extends TracePointEnd>(end: E, map: TraceTextMap): E | undefined {
   if (end.within === undefined) return end;
   const target = mapDescriptorText(end.within.target, map);
   return target === undefined ? undefined : { ...end, within: { ...end.within, target } };
 }
 
-/**
- * Maps every string inside a JSON value, object keys included, keeping its
- * shape; `undefined` from `map`, or two keys it maps to one, aborts the
- * whole value.
- */
 export function mapJsonText(value: JsonValue, map: TraceTextMap): JsonValue | undefined {
   if (typeof value === 'string') return map(value);
   if (value === null || typeof value !== 'object') return value;
@@ -599,7 +525,6 @@ export function mapJsonText(value: JsonValue, map: TraceTextMap): JsonValue | un
     keys.add(mappedKey);
     entries.push([mappedKey, mapped]);
   }
-  // `fromEntries` defines each key, so a `__proto__` key stays an own property.
   return Object.fromEntries(entries);
 }
 
@@ -608,7 +533,6 @@ function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedActio
   if (summary === undefined) return undefined;
   const withSummary = <A extends RecordedAction>(next: A): A => (summary === next.summary ? next : { ...next, summary });
   const target = (descriptor: TraceTargetDescriptor) => mapDescriptorText(descriptor, map);
-  /** An action whose only text beyond the summary is its target. */
   const targetOnly = <A extends RecordedAction & { readonly target: TraceTargetDescriptor }>(targeted: A): A | undefined => {
     const mapped = target(targeted.target);
     return mapped === undefined ? undefined : withSummary({ ...targeted, target: mapped });
@@ -626,9 +550,6 @@ function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedActio
       return mapped === undefined || value === undefined ? undefined : withSummary({ ...action, target: mapped, value });
     }
     case 'upload': {
-      // Paths are replay inputs like a typed value: a file named through
-      // `unique()` must be re-resolved from each run's value, or the replay
-      // would upload the recording run's file.
       const mapped = target(action.target);
       const paths = each(action.paths, map);
       return mapped === undefined || paths === undefined ? undefined : withSummary({ ...action, target: mapped, paths });
@@ -670,8 +591,6 @@ function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedActio
       return from === undefined || to === undefined ? undefined : withSummary({ ...action, from, to });
     }
     case 'callTool': {
-      // A tool input is a replay input too: an address made with `unique()`
-      // must be this run's, or the tool reads the recording run's inbox.
       const input = mapJsonText(action.input, map);
       return input === undefined ? undefined : withSummary({ ...action, input });
     }
@@ -686,14 +605,6 @@ function mapActionText(action: RecordedAction, map: TraceTextMap): RecordedActio
   }
 }
 
-/**
- * Applies `map` to every recorded string a screen value can appear in: typed
- * and selected values, navigated URLs, project-tool inputs, both location
- * paths, target and anchor text, and the prose summaries. Keys (`press`), secret names,
- * executor identity, and provenance are vocabulary and are left alone. The
- * one list of text-bearing fields lives here, beside the union it walks;
- * `undefined` from `map` makes the whole result `undefined`.
- */
 export function mapTraceText(trace: ActionTrace, map: TraceTextMap): ActionTrace | undefined {
   const actions = each(trace.actions, (action) => mapActionText(action, map));
   if (actions === undefined) return undefined;

@@ -11,7 +11,6 @@ void test('Claude MCP telemetry requires an explicit opt-in and preserves opt-ou
   const server = manifest.mcpServers.e2e;
   assert.equal(option.type, 'boolean');
   assert.equal(option.default, false);
-  // The directory rejects references to fields with an options list in MCP env.
   assert.ok(!('options' in option));
   assert.equal(server.env.E2E_MCP_TELEMETRY, '${user_config.telemetryOptIn}');
 
@@ -23,7 +22,6 @@ void test('Claude MCP telemetry requires an explicit opt-in and preserves opt-ou
   mkdirSync(cli, { recursive: true });
   writeFileSync(join(cli, 'bin.js'), "process.stdout.write(process.env.E2E_TELEMETRY_DISABLED ?? '')");
 
-  /** Observe the environment the launcher hands to the CLI without sending any events. */
   function disabled(value?: string, optOut?: string): string {
     return execFileSync(process.execPath, server.args.map((arg) => arg.replace('${CLAUDE_PLUGIN_ROOT}', root)), {
       encoding: 'utf8',

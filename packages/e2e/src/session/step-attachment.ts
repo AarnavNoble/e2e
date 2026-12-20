@@ -16,12 +16,6 @@ import type { SessionGateway } from '../session-tools/surface.ts';
 
 type RequestReply = Extract<AttachReply, { type: 'detail' | 'result' }>;
 
-/**
- * How long detach waits for the run to acknowledge it. The run bounds saving
- * the attachment's recording by its `cleanupTimeout` (30 s by default); a run
- * that is stuck or gone without closing the socket must not hold the
- * session's close, or the server's shutdown, forever.
- */
 const DETACH_TIMEOUT_MS = 60_000;
 
 type PendingReply<Value> = {
@@ -29,7 +23,6 @@ type PendingReply<Value> = {
   reject(reason: Error): void;
 };
 
-/** Connects to a held test in the session host's directory. */
 export async function connectHeldTest(
   cwd: string,
   version: string,
@@ -45,7 +38,6 @@ export async function connectHeldTest(
 
   const client = new AttachmentClient(stepAddress(cwd).socket, version, { type: 'attach', id, sessionId, gateway }, onRecording);
 
-  /** Closes the connection if the client cancels the open request. */
   const cancel = (): void => client.end(abortError(signal, cancelledError));
 
   signal.addEventListener('abort', cancel, { once: true });
@@ -69,7 +61,6 @@ export async function connectHeldTest(
   }
 }
 
-/** An attachment socket and the requests waiting for replies on it. */
 class AttachmentClient {
   private readonly socket: net.Socket;
   private readonly attachmentEnd = new AbortController();
@@ -106,7 +97,6 @@ class AttachmentClient {
     });
   }
 
-  /** Ends the session, leaving the socket open only to receive a recording result. */
   end(reason: Error, keepSocket = false): void {
     if (keepSocket) {
       this.socket.unref();
@@ -129,7 +119,6 @@ class AttachmentClient {
     }
   }
 
-  /** Reads the detailed contract of one tool. */
   async detail(name: string): Promise<HeldTestToolDetail> {
     const reply = await this.request({ type: 'detail', requestId: uuidv7(), name });
 
@@ -140,7 +129,6 @@ class AttachmentClient {
     return { text: reply.text, tool: reply.tool };
   }
 
-  /** Drives the held test via the runner and returns the worker's MCP result. */
   async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): ReturnType<HeldTestAttachment['call']> {
     const reply = await this.request({ type: 'call', requestId: uuidv7(), name, args }, signal);
 
@@ -158,7 +146,6 @@ class AttachmentClient {
     };
   }
 
-  /** Waits for detach to finish so an immediate reattach can claim the attempt. */
   detach(): Promise<string | undefined> {
     if (this.detachPromise === undefined) {
       if (this.signal.aborted) {
@@ -171,7 +158,6 @@ class AttachmentClient {
             'NO_SESSION',
             `the run did not acknowledge detach within ${DETACH_TIMEOUT_MS / 1000} s, so the session closed without its reply; a recording the run was still saving is not reported`,
           );
-          // Rejected, not resolved with nothing: a close without the run's reply is no clean close.
           this.detachReply = undefined;
           reject(timedOut);
           this.end(timedOut);
@@ -187,7 +173,6 @@ class AttachmentClient {
     return this.detachPromise;
   }
 
-  /** Dispatches a frame in handshake order, then by its request id. */
   private receive(reply: AttachReply | undefined): void {
     if (this.signal.aborted) {
       if (reply?.type === 'recording') {
@@ -238,7 +223,6 @@ class AttachmentClient {
     }
   }
 
-  /** Sends a request and, if cancelled, leaves the attachment open for later calls. */
   private async request(request: Extract<AttachRequest, { type: 'call' | 'detail' }>, signal?: AbortSignal): Promise<RequestReply> {
     if (this.signal.aborted) {
       throw abortError(this.signal, cancelledError);
@@ -250,7 +234,6 @@ class AttachmentClient {
 
     const { requestId } = request;
 
-    /** Rejects the pending call and cancels it in the run. */
     const cancel = (): void => {
       this.pending.get(requestId)?.reject(cancelledError());
       if (!this.signal.aborted) {

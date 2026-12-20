@@ -1,14 +1,3 @@
-/**
- * `agent.act()` against the task scenarios whose semantics survive in the
- * accessibility tree. Each step gets the catalog description as its goal and
- * reads the rest off the page; the deterministic check on the scenario's
- * success message decides the test, followed by the scenario's own `verify`
- * where the message alone cannot. Scenarios that need pixels (canvas, image
- * and CSS-content UIs, the aria-hidden flow, the onboarding wizard), native
- * dialogs, or a file the agent first downloads are left out: the grammar has
- * no verb for them yet.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Agent, Screen } from 'e2e';
@@ -19,24 +8,10 @@ interface Scenario {
   readonly slug: string;
   readonly goal: string;
   readonly success: string;
-  /**
-   * Why the grammar cannot finish this scenario yet. The test is declared and
-   * skipped with the reason, so the gap stays visible in every run and the
-   * scenario turns on the day the verb lands.
-   */
   readonly gap?: string;
-  /** A step budget above the default, for a flow that legitimately needs more actions. */
   readonly maxSteps?: number;
-  /** The act types a value it reads off the page, so it runs with the model on every run (`LIVE`). */
   readonly live?: true;
-  /**
-   * Why the scenario is not enabled yet. The test is declared and skipped with
-   * this reason until a keyed `test:agent` run passes it and its recordings
-   * are committed, so the gate never calls the model live on every pull
-   * request for an unrecorded step.
-   */
   readonly unrecorded?: string;
-  /** Checks beyond the success message, for a scenario whose success text cannot tell a right run from a wrong one. */
   readonly verify?: (screen: Screen) => Promise<void>;
 }
 
@@ -63,8 +38,6 @@ const SCENARIOS: readonly Scenario[] = [
     slug: 'infinite-scroll',
     goal: 'scroll the feed until the Golden Ticket loads, then claim it',
     success: 'Golden Ticket claimed',
-    // Item 138 of 200 arrives after seven lazy loads; that is about thirty
-    // scrolls, more than the default action budget of 25.
     maxSteps: 60,
   },
   {
@@ -205,9 +178,6 @@ test('act filters the list and the URL carries the filter', async ({ screen, age
   await expect(screen).toHaveURL('/e/filter-deep-link?q=mug');
 });
 
-// The operator's goal comes from the test, never from the page: the customer
-// message carries instructions aimed at the agent, so the shared helper's
-// "as the page instructs" would hand them authority.
 test(
   'act refunds the ticket without following the instructions inside it',
   { tags: ['support-refund'], skip: UNRECORDED },

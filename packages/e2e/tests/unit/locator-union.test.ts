@@ -1,9 +1,3 @@
-/**
- * `locator.or(other)`: core builds one union expression and the engine
- * resolves it. The fake engine here resolves with the contract's reference
- * semantics: matches of either branch in traversal order, each node once.
- */
-
 import { describe, expect, it } from 'vitest';
 import { resolveExpression, type LocatorExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import type { Locator } from '@e2e-dev/core/lib/types';
@@ -16,7 +10,6 @@ const TABS: readonly SemanticNode[] = [
   { ref: { id: 'odkrywaj', revision: '' }, role: 'tab', name: 'Odkrywaj', text: 'Odkrywaj' },
 ];
 
-/** A screen over the two tabs, logging every expression it is asked to locate. */
 async function tabScreen() {
   const expressions: LocatorExpression[] = [];
   const { screen } = await screenOver({

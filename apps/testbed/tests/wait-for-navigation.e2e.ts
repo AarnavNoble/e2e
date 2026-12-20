@@ -5,16 +5,6 @@
  * navigation lands on, and a `url` matcher is a RegExp.
  */
 
-/*
- * Not ported:
- * - should work with both domcontentloaded and load: needs `waitForNavigation({ waitUntil })`.
- * - should work with commit: needs `waitForNavigation({ waitUntil: 'commit' })`.
- * - should work with clicking on links which do not commit navigation: needs an HTTPS server with a bad certificate.
- * - should work when subframe issues window.stop(): needs `frameattached` and `framenavigated` events.
- * - should work on frame: needs `frame.waitForNavigation`.
- * - should fail when frame detaches: needs `frame.waitForNavigation`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, CROSS, PREFIX } from './helpers.ts';
@@ -32,7 +22,6 @@ test.describe('page wait for navigation', { platforms: ['web'], tags: ['playwrig
   });
 
   test('should respect timeout', async ({ screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate('/one-style.html');
     const promise = screen.waitForURL('/frame.html', { timeout: 5000 });
     await screen.navigate(EMPTY_PAGE);
@@ -108,7 +97,6 @@ test.describe('page wait for navigation', { platforms: ['web'], tags: ['playwrig
   });
 
   test('should work with url match', async ({ screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate(content('<p>blank</p>'));
     let response1 = false;
     const response1Promise = screen.waitForURL(/one-style\.html/).then(() => (response1 = true));

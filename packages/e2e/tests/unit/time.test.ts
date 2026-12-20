@@ -167,7 +167,6 @@ describe('pollCondition', () => {
     const assertion = expect(promise).rejects.toThrow('poll timed out');
     await vi.advanceTimersByTimeAsync(1000);
     await assertion;
-    // Early reads at 20 and 50 ms, then every poll tick from the start.
     expect(readsAt).toEqual([0, 20, 50, 100, 200, 300, 350]);
   });
 
@@ -212,7 +211,6 @@ describe('pollCondition', () => {
 
   it('fails with its own error when its call\'s budget runs out at its deadline, and stays cancelled on a bare abort', async () => {
     vi.useFakeTimers();
-    // An EngineCall's signal aborts with the call's timeout at the same moment a deadline of the same budget ends, its timer first.
     const budget = new AbortController();
     const deadline = new Deadline(500);
     setTimeout(() => budget.abort(new EngineError('OPERATION_TIMEOUT', 'the operation exceeded its 500ms budget', { retryable: false })), 500);
@@ -221,7 +219,6 @@ describe('pollCondition', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await slept;
 
-    // A read the budget's end cuts short after one completed ends the poll the same way, with that read as the cause.
     const reading = new AbortController();
     let reads = 0;
     const cutShort = pollCondition({
@@ -334,7 +331,6 @@ describe('pollCondition', () => {
           await reads.read(() => sleep(300));
           return false;
         }
-        // The sample starts with 600 ms left; its second read starts with 100.
         await reads.read(() => sleep(500));
         await reads.read((timeoutMs) => withTimeout(sleep(10_000), timeoutMs, timedOut));
         return true;
@@ -357,7 +353,6 @@ describe('pollCondition', () => {
       negated: true,
       evaluate: async (reads) => {
         samples += 1;
-        // The first read sees the condition; the second starts 400 ms before the deadline and ends 1.1 s past it.
         await reads.read(() => sleep(samples === 1 ? 2_500 : 1_500));
         return samples === 1;
       },
@@ -389,9 +384,7 @@ describe('pollCondition', () => {
         onTimeout: () => new Error('poll timed out'),
       });
     };
-    // The second read starts with 200 ms left: under the 300 ms the first took, so the deadline cut it.
     const within = expect(poll(600)).rejects.toThrow('poll timed out');
-    // With 600 ms left, more than any read took, the read hung.
     const hung = expect(poll(1_000)).rejects.toBe(cut);
     await vi.advanceTimersByTimeAsync(2_000);
     await within;
@@ -410,7 +403,6 @@ describe('pollCondition', () => {
       evaluate: async () => {
         calls += 1;
         if (calls === 1) return true;
-        // The page froze: this read takes the rest of the wait and is cut at its deadline.
         await sleep(deadline.remaining());
         throw cut;
       },
@@ -429,7 +421,6 @@ describe('pollCondition', () => {
       deadline,
       signal: new AbortController().signal,
       negated: true,
-      // Still there on every read; the read that starts with under a poll tick left is cut.
       evaluate: async () => {
         if (deadline.remaining() < POLL_INTERVAL_MS) throw cut;
         return true;

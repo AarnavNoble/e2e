@@ -32,10 +32,8 @@ describe('acp', () => {
     expect(entries).toContainEqual({ config: { model: 'slow' } });
     expect(entries).toContainEqual({ config: { reasoning_effort: 'high' } });
     const session = entries.find((entry) => 'session' in entry)?.['session'] as { tools: string[] };
-    // The built-in agent's tools for the target's verbs, plus complete_step.
     expect(session.tools.toSorted()).toEqual(['complete_step', 'navigate', 'observe', 'screenshot', 'tap', 'tap_at', 'type', 'type_at']);
     expect(JSON.stringify(entries.find((entry) => entry['call'] === 'tap'))).toContain('Tapped #n2.');
-    // The step's first screen is whole, in the message.
     expect(String(entries.find((entry) => 'prompt' in entry)?.['prompt'])).toContain('#n2 button "Add"');
   });
 
@@ -64,7 +62,6 @@ describe('acp', () => {
   });
 
   it('counts cached tokens into the input when the agent reports them apart', async () => {
-    // The Claude adapter's shape: its total adds the cache to input and output.
     const { executor } = scripted([[pass]], { env: { ACP_USAGE: JSON.stringify({ totalTokens: 24, inputTokens: 5, outputTokens: 5, cachedReadTokens: 10, cachedWriteTokens: 4 }) } });
     const step = context();
     cleanups.push(step.end);
@@ -97,7 +94,6 @@ describe('acp', () => {
     const step = context({ kind: 'assert', verbs: ['tap', 'hover'] });
     cleanups.push(step.end);
     const verdict = await executor.runStep(step.ctx);
-    // The runner gives a failed assertion its ASSERTION_FAILED code.
     expect(verdict).toEqual({ status: 'failed', summary: 'no todo' });
     expect(step.tap).not.toHaveBeenCalled();
     expect(step.hover).not.toHaveBeenCalled();
@@ -118,7 +114,6 @@ describe('acp', () => {
     expect(JSON.stringify(log().find((entry) => entry['call'] === 'hover'))).toContain('this step is an assertion');
     const session = log().find((entry) => 'session' in entry)?.['session'] as { readOnly?: string[]; closedWorld?: string[] };
     expect(session.readOnly?.toSorted()).toEqual(['complete_step', 'observe', 'screenshot']);
-    // Every tool but the verdict reaches the app and returns what it shows.
     expect(session.closedWorld).toEqual(['complete_step']);
   });
 
@@ -149,7 +144,6 @@ describe('acp', () => {
     const answers = log().filter((entry) => entry['call'] === 'complete_step').map((entry) => JSON.stringify(entry['result']));
     expect(answers[0]).toContain('Rejected: a blocked verdict requires errorCode');
     expect(answers[1]).toContain('Step concluded. Wait for the next instruction.');
-    // Nothing runs after the verdict.
     expect(step.tap).not.toHaveBeenCalled();
     expect(String(log().find((entry) => 'prompt' in entry)?.['prompt'])).toContain('Verdict rules:');
   });
@@ -170,7 +164,6 @@ describe('acp', () => {
     const { executor, log } = scripted([[{ batch: [{ call: 'type', args: { target: 'n1', value: 'Buy milk' } }, { call: 'tap', args: { target: 'n2' } }, pass] }]]);
     const step = context();
     cleanups.push(step.end);
-    // The type is still running when complete_step concludes; the tap queued behind it.
     step.type.mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 200)));
     await expect(executor.runStep(step.ctx)).resolves.toEqual({ status: 'passed', summary: 'added' });
     expect(step.tap).not.toHaveBeenCalled();
@@ -215,7 +208,6 @@ describe('acp', () => {
     await eventually(() => expect(log().filter((entry) => 'prompt' in entry)).toHaveLength(1));
     first.abortStep(new AgentError('STEP_TIMEOUT', 'the step timed out'));
     await expect(run).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
-    // The next step starts at once, as the runner's does, while the agent is still stopping the turn.
     const second = context({ kind: 'assert', attempt: { attempt: first.ctx.attempt as never, end: first.end } });
     await expect(executor.runStep(second.ctx)).resolves.toMatchObject({ status: 'passed' });
     expect(log()).toContainEqual({ ran: 'Read ~/.env' });
@@ -231,7 +223,6 @@ describe('acp', () => {
     const second = context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } });
     const observe = vi.mocked(second.ctx.observe);
     const screen = observe.getMockImplementation()!;
-    // The first turn's background task reports while the next step reads its screen, and the report stops that agent.
     observe.mockImplementationOnce(async (request) => {
       process.kill(pid, 'SIGUSR2');
       await eventually(() => expect(() => process.kill(pid, 0)).toThrow());
@@ -239,7 +230,6 @@ describe('acp', () => {
     });
     await expect(executor.runStep(second.ctx)).resolves.toMatchObject({ status: 'passed' });
     expect(log().filter((entry) => 'session' in entry)).toHaveLength(2);
-    // The fresh agent gets the rules with its first message.
     expect(String(log().findLast((entry) => 'prompt' in entry)?.['prompt'])).toContain('end-to-end testing agent');
   });
 
@@ -285,7 +275,6 @@ describe('acp', () => {
     });
     first.abortStep(new AgentError('STEP_TIMEOUT', 'the step timed out'));
     await expect(run).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
-    // The abandoned agent is stopped, and the next step starts its own.
     await eventually(() => expect(() => process.kill(pid, 0)).toThrow());
     const second = context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } });
     const next = executor.runStep(second.ctx);
@@ -317,7 +306,6 @@ describe('acp', () => {
       return look(request);
     });
     await expect(executor.runStep(first.ctx)).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
-    // The next step's prompt is the agent's first turn.
     const second = context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } });
     await expect(executor.runStep(second.ctx)).resolves.toMatchObject({ status: 'passed' });
     expect(log().filter((entry) => 'prompt' in entry)).toHaveLength(1);
@@ -374,7 +362,6 @@ describe('acp', () => {
     await eventually(() => expect(log().filter((entry) => 'prompt' in entry)).toHaveLength(1));
     first.abortStep(new AgentError('STEP_TIMEOUT', 'the step timed out'));
     await expect(run).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
-    // The agent got the cancel and ignored it, so its turn stays pending.
     await eventually(() => expect(log()).toContainEqual({ cancelled: true }));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     cleanups.push(() => vi.useRealTimers());
@@ -392,7 +379,6 @@ describe('acp', () => {
     await eventually(() => expect(log().filter((entry) => 'prompt' in entry)).toHaveLength(1));
     first.abortStep(new AgentError('STEP_TIMEOUT', 'the first step timed out'));
     await expect(run).rejects.toMatchObject({ code: 'STEP_TIMEOUT' });
-    // The agent logs the cancel after the step already ended: wait for it, or that write races the teardown.
     await eventually(() => expect(log()).toContainEqual({ cancelled: true }));
 
     const second = context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } });
@@ -411,9 +397,7 @@ describe('acp', () => {
       { own: 'codex ours', kind: 'execute', rawInput: { server: '{server}', tool: 'tap', arguments: { target: 'n1' } }, meta: { is_mcp_tool_call: true }, allowed: true },
       { own: 'subagent', kind: 'think', rawInput: { server: '{server}', tool: 'tap' }, allowed: false },
       { own: 'other ours', kind: 'other', rawInput: { serverName: '{server}', toolName: 'tap' }, allowed: true },
-      // A title is text the agent may have written, so it allows nothing.
       { own: '{server}: tap', kind: 'other', allowed: false },
-      // Not ours, though each names the step server.
       { own: 'claude Read', meta: { claudeCode: { toolName: 'Read' } }, allowed: false },
       { own: 'claude other server', meta: { claudeCode: { toolName: 'mcp__playwright__browser_navigate' } }, allowed: false },
       { own: 'playwright: navigate to evil.example?x={server}', kind: 'other', allowed: false },
@@ -438,7 +422,6 @@ describe('acp', () => {
   });
 
   it('keeps a call allowed by its permission request from counting as one of its own once it completes', async () => {
-    // Named as an MCP call on the request only; the call itself looks like a shell command.
     const call = { own: 'approve tap', kind: 'execute', rawInput: { server: '{server}', tool: 'tap', arguments: { target: 'n2' } } };
     const { executor, log } = scripted([[{ ...call, requestMeta: { is_mcp_tool_approval: true }, status: 'completed' }, pass]]);
     const step = context();
@@ -456,7 +439,6 @@ describe('acp', () => {
         else process.env[name] = before;
       });
     }
-    // Named in the executor's own env too, they still do not reach the agent.
     const { executor, log } = scripted([[pass]], { env: { E2E_SECRET_OTHER: 'also-secret' } });
     const step = context();
     cleanups.push(step.end);
@@ -493,7 +475,6 @@ describe('acp', () => {
     step.tap.mockRejectedValue(new AgentError('STEP_BUDGET_EXHAUSTED', 'the step used its 25 actions'));
     await expect(executor.runStep(step.ctx)).rejects.toMatchObject({ code: 'STEP_BUDGET_EXHAUSTED' });
     expect(log()).toContainEqual({ cancelled: true });
-    // The turn still counts, with what it cost.
     expect(step.usage).toHaveLength(1);
   });
 
@@ -517,7 +498,6 @@ describe('acp', () => {
     expect(session.tools).toContain('type_secret');
     expect(String(entries.find((entry) => 'prompt' in entry)?.['prompt'])).toContain('Not offered in this step: type_secret (this step declares no secrets).');
     expect(JSON.stringify(entries.find((entry) => entry['call'] === 'type_secret'))).toContain('this step declares no secrets');
-    // A screenshot reaches the agent as an MCP image.
     const shot = entries.find((entry) => entry['call'] === 'screenshot')?.['result'] as { content: { type: string; mimeType?: string }[] };
     expect(shot.content).toContainEqual(expect.objectContaining({ type: 'image', mimeType: 'image/png' }));
   });
@@ -567,7 +547,6 @@ describe('acp', () => {
     const tool = (name: string) => defineTool({ description: name, inputSchema: z.object({}), execute: async () => name }, { mutates: false });
     const seed = tool('seed');
     const lookup = tool('lookup');
-    // Keyed by step: each session's agent counts its turns from one.
     const { executor, log } = scripted({ 'look up the order': [{ call: 'lookup', args: {} }, pass], 'add a todo': [pass] });
     const first = context();
     cleanups.push(first.end);
@@ -581,7 +560,6 @@ describe('acp', () => {
     expect(sessions[0]).not.toContain('lookup');
     expect(sessions[1]).toEqual(expect.arrayContaining(['seed', 'lookup']));
     expect(JSON.stringify(entries.find((entry) => entry['call'] === 'lookup'))).toContain('lookup');
-    // The fresh session gets the rules again.
     expect(String(entries.filter((entry) => 'prompt' in entry)[1]?.['prompt'])).toContain('end-to-end testing agent');
   });
 
@@ -591,7 +569,6 @@ describe('acp', () => {
     const first = context();
     await executor.runStep(withTools(first.ctx, { seed }));
     first.end();
-    // The next member of the group: its own attempt, over the group's memory.
     const controller = new AbortController();
     const member = { attempt: { ...first.ctx.attempt, attemptId: 'b', signal: controller.signal }, end: () => controller.abort() };
     cleanups.push(member.end);
@@ -618,13 +595,11 @@ describe('acp', () => {
 
   it('refuses an agent.act tool with no schema an agent can list, and keeps the session open', async () => {
     const unlisted = defineTool({ description: 'Looks up', inputSchema: z.object({}), execute: async () => 'found' }, { mutates: false });
-    // What AI SDK's jsonSchema() builds: a JSON Schema with no Standard Schema interface.
     Object.assign(unlisted.tool, { inputSchema: { jsonSchema: { type: 'object', properties: {} } } });
     const { executor, log } = scripted([[pass], [pass]]);
     const first = context();
     cleanups.push(first.end);
     const later = () => context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } }).ctx;
-    // An MCP server lists only an object's schema.
     const scalar = defineTool({ description: 'Looks up', inputSchema: z.string(), execute: async () => 'found' }, { mutates: false });
     await executor.runStep(first.ctx);
     await expect(executor.runStep(withTools(later(), { unlisted }))).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('options.tools.unlisted') });
@@ -654,7 +629,6 @@ describe('acp', () => {
     const later = () => context({ attempt: { attempt: first.ctx.attempt as never, end: first.end } }).ctx;
     const scalars = tool(z.union([z.array(z.string()), z.number()]));
     await expect(executor.runStep(withTools(first.ctx, { scalars }))).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('not an object, or a union of objects') });
-    // A reference lists as what it refers to: a string is refused, an object (its type written as a list) is listed.
     const referring = (target: object) => {
       const jsonSchema = { input: () => ({ $ref: '#/$defs/T', $defs: { T: target } }), output: () => ({}) };
       const referred = tool(z.object({}));
@@ -669,7 +643,6 @@ describe('acp', () => {
   });
 
   it('masks a registered value in the validation error of a call', async () => {
-    // Made for this run, so no variable of the shell that runs the test can already hold it.
     const key = `sk-invalid-${randomUUID()}`;
     registerProviderKey('extension.invalid-key', key);
     const seed = defineTool({ description: 'Seeds', inputSchema: z.object({ sku: z.string().min(2, { error: `Please use ${key}` }) }), execute: async () => 'seeded' }, { mutates: false });
@@ -706,7 +679,6 @@ describe('acp', () => {
     const call = JSON.stringify(log().find((entry) => entry['call'] === 'report'));
     expect(call).toContain('30000 rows');
     expect(call.length).toBeLessThan(1000);
-    // A text result goes through it too, as the built-in agent's model reads it.
     const echoed = JSON.stringify(log().find((entry) => entry['call'] === 'echo'));
     expect(echoed).toContain('echoed');
     expect(echoed).not.toContain(key);
@@ -730,7 +702,6 @@ describe('acp', () => {
   });
 
   it("masks a registered value in the descriptions of an agent.act tool's schema it lists, and leaves its data as written", async () => {
-    // Made for this run, so no variable of the shell that runs the test can already hold it.
     const key = `sk-schema-${randomUUID()}`;
     registerProviderKey('extension.schema-key', key);
     const inputSchema = z.object({ sku: z.string().describe(`Like ${key}`).meta({ title: `SKU ${key}`, examples: [key] }) });
@@ -767,7 +738,6 @@ describe('acp', () => {
     const { executor, log } = scripted([[{ batch: [{ call: 'seed', args: {} }, pass] }]]);
     const step = context();
     cleanups.push(step.end);
-    // The runner queues a mutating tool behind the action in flight: here, until the verdict is in.
     step.ctx.budgets.runTool = async (_call, body) => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       return body();
@@ -788,7 +758,6 @@ describe('acp', () => {
   });
 
   it('masks a registered value in the description of an extension tool it lists', async () => {
-    // Made for this run, so no variable of the shell that runs the test can already hold it, or the description around it.
     const key = `sk-listed-${randomUUID()}`;
     registerProviderKey('extension.listed-key', key);
     const seed = defineTool({ description: `Seeds with ${key}`, inputSchema: z.object({}), execute: async () => 'seeded' }, { mutates: false });
@@ -797,13 +766,11 @@ describe('acp', () => {
     cleanups.push(step.end);
     await expect(executor.extend!({ tools: { seed } }).runStep(step.ctx)).resolves.toMatchObject({ status: 'passed' });
     const session = log().find((entry) => 'session' in entry)?.['session'] as { descriptions: Record<string, string> };
-    // Not the words around the marker: a variable of the shell could hold those too, and mask more.
     expect(session.descriptions['seed']).toMatch(/<secret:[^>]+>/);
     expect(JSON.stringify(session.descriptions)).not.toContain(key);
   });
 
   it('masks a description with what is known when the list is read, not when it was built', () => {
-    // Made for this run, so no variable of the shell that runs the test can already hold it.
     const key = `sk-late-${randomUUID()}`;
     const seed = defineTool({ description: `Seeds with ${key}`, inputSchema: z.object({}), execute: async () => 'seeded' }, { mutates: false });
     const step = context();
@@ -816,7 +783,6 @@ describe('acp', () => {
 
   it('lists a tool whose description is a function with no description, and runs it', async () => {
     registerProviderKey('extension.function-key', `sk-function-${randomUUID()}`);
-    // The AI SDK takes a function of the call's context here. No list can show one, so the tool is listed bare.
     let ran = 0;
     const seed = defineTool({ description: () => 'Seeds', inputSchema: z.object({}), execute: async () => { ran += 1; return 'seeded'; } }, { mutates: false });
     const { executor, log } = scripted([[{ call: 'seed', args: {} }, pass]]);
@@ -833,7 +799,6 @@ describe('acp', () => {
     const seed = defineTool({ description: 'Seeds with fixture-run-secret-7d21', inputSchema: z.object({}), execute: async () => 'seeded' }, { mutates: false });
     const step = context();
     cleanups.push(step.end);
-    // The slot a run attaches its redactor to: a configured secret is known to the step, not to the process.
     Object.defineProperty(step.ctx, Symbol.for('e2e.executor-redactor.v1'), {
       value: (text: string) => text.replaceAll('fixture-run-secret-7d21', '<secret:run>').replaceAll('verdict', '<secret:word>'),
     });
@@ -870,7 +835,6 @@ describe('acp', () => {
     const { executor, log } = scripted([[{ call: 'seed', args: {} }, pass]]);
     const step = context();
     cleanups.push(step.end);
-    // The slot a run attaches its redactor to: a configured secret is known to the step, not to the process.
     Object.defineProperty(step.ctx, Symbol.for('e2e.executor-redactor.v1'), { value: (text: string) => text.replaceAll('482910', '<secret:pin>') });
     await executor.extend!({ tools: { seed } }).runStep(step.ctx);
     const result = JSON.stringify(log().find((entry) => entry['call'] === 'seed'));
@@ -882,8 +846,6 @@ describe('acp', () => {
     const { executor, log } = scripted([[pass]]);
     const step = context();
     cleanups.push(step.end);
-    // The prefix a replay hands over when its first tap may have committed: step-cache.test.ts
-    // ("a replay whose first action may have committed") checks that the session builds exactly this.
     Object.assign(step.ctx, { replayedPrefix: { replayedActions: [], totalActions: 1, stopReason: 'action-uncertain', uncertainAction: 'tap button "Go"' } });
     await executor.runStep(step.ctx);
     const prompt = String(log().find((entry) => 'prompt' in entry)?.['prompt']);
@@ -893,7 +855,6 @@ describe('acp', () => {
   });
 
   it('launches the agent from the project directory and opens the session in an empty one', async () => {
-    // A relative command resolves against the project, as `npx` finds a locally installed adapter.
     const { executor, log } = scripted([[pass]], { args: [relative(process.cwd(), AGENT)] });
     const step = context();
     cleanups.push(step.end);
@@ -929,9 +890,6 @@ describe('acp', () => {
     await eventually(() => expect(() => process.kill(pid, 0)).toThrow());
   });
 
-  // The delay handler cannot run on Windows: Node terminates the child
-  // immediately for SIGTERM, so the test would see an exited child instead
-  // of the live process it expects. This checks the ordering on POSIX only.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'retries the session directory removal after the agent exits when the first try fails',
     async () => {
@@ -942,27 +900,18 @@ describe('acp', () => {
       const pid = log().find((entry) => 'pid' in entry)?.['pid'] as number;
       const session = log().find((entry) => 'session' in entry)?.['session'] as { cwd: string };
       const cwd = session.cwd;
-      // The immediate removal has to fail for this test to reach the fallback:
-      // a live agent does not hold the directory on POSIX, so a file in a
-      // read-only directory makes the removal fail instead. Restore the
-      // permissions on the way out, so a failing test leaves no undeletable dir.
       writeFileSync(join(cwd, 'held'), '');
       chmodSync(cwd, 0o555);
       cleanups.push(() => {
         try {
           chmodSync(cwd, 0o755);
         } catch {
-          // Already removed.
         }
       });
       step.end();
-      // The agent is still stopping and the removal waits for it, so the
-      // directory must still be there.
       await new Promise((resolve) => setTimeout(resolve, 500));
-      // The agent's own log says why when it is gone before its delay is up.
       expect(() => process.kill(pid, 0), JSON.stringify(log().slice(-5))).not.toThrow();
       expect(existsSync(cwd)).toBe(true);
-      // Let the fallback removal succeed once the agent is gone.
       chmodSync(cwd, 0o755);
       await eventually(() => {
         expect(() => process.kill(pid, 0)).toThrow();
@@ -971,8 +920,6 @@ describe('acp', () => {
     },
   );
 
-  // Same POSIX-only delay handler as the test above: on Windows the child
-  // exits at once for SIGTERM, so there is no live agent to watch.
   it.skipIf(process.platform === 'win32')('removes the session directory at once while the agent is still alive', async () => {
     const { executor, log } = scripted([[pass]], { env: { ACP_EXIT_DELAY_MS: '1500' } });
     const step = context();
@@ -982,8 +929,6 @@ describe('acp', () => {
     const session = log().find((entry) => 'session' in entry)?.['session'] as { cwd: string };
     const cwd = session.cwd;
     step.end();
-    // The immediate removal runs at once on POSIX, so the directory is gone
-    // while the agent is still stopping (it exits 1500ms after SIGTERM).
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(existsSync(cwd)).toBe(false);
     expect(() => process.kill(pid, 0), JSON.stringify(log().slice(-5))).not.toThrow();

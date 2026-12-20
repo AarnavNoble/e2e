@@ -13,13 +13,10 @@ import { startWith } from '../helpers/fake-engine.ts';
 let server: Awaited<ReturnType<typeof startServer>>;
 let baseURL: string;
 
-/** Headers of every request the endpoint received, oldest first. */
 const received = () => server.requests.map((request) => request.headers);
 
-/** Loop requests answered so far; the first calls `peek`, the rest conclude. */
 let loopTurns = 0;
 
-/** A chat completion that answers the judgment call with JSON and the act loop with `peek`, then a passing verdict. */
 function completion(body: { tools?: unknown[] }) {
   let message: object = { role: 'assistant', content: '{"ok":true}' };
   if (body.tools !== undefined) {
@@ -51,7 +48,6 @@ beforeEach(() => {
   loopTurns = 0;
 });
 
-/** A read-only project tool, so the first turn does not conclude the step. */
 const peek = defineTool({ inputSchema: z.object({}), execute: async () => 'looked' }, { mutates: false });
 
 function chatModel() {

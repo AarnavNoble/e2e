@@ -1,11 +1,3 @@
-/**
- * The `web()` engine for e2e: a browser body built with the public
- * `defineEngine`, validated by the same rules and graded by the same
- * capabilities as any other engine. Core imports nothing from here; this
- * package imports the contract from `@e2e-dev/core/engine` and adds
- * the browser's members flat on `context`, and `locator` and `frameLocator` on each screen.
- */
-
 import type { BrowserContext, Page } from 'playwright-core';
 import { ConfigurationError, rejectUnknownKeys, type Engine } from '@e2e-dev/core/engine';
 import { chromiumEngine } from './chromium/engine.ts';
@@ -48,7 +40,6 @@ export function surfaceOf(context: unknown): PlaywrightLiveSurface | undefined {
   return undefined;
 }
 
-/** Resolves the `PlaywrightSurface` explicitly bound to `value`, never looking up another open handle. */
 function boundSurface(value: unknown): PlaywrightSurface | undefined {
   if (value instanceof PlaywrightSurface) return value;
   if (typeof value !== 'object' || value === null || !Object.hasOwn(value, PLAYWRIGHT_SURFACE)) return undefined;
@@ -79,12 +70,10 @@ export function web(options: WebOptions = {}): WebEngine {
   }
 }
 
-/** The Playwright engine for resolved settings, which drives Firefox and WebKit. */
 function playwrightEngine(settings: WebSettings): WebEngine {
   return defineWebEngine(settings, (startOptions) => WebWorker.start(settings, startOptions));
 }
 
-/** Checks every `web()` option at config load and resolves the settings each engine runs with. */
 function resolveWebSettings(options: WebOptions): WebSettings {
   if ('allowedOrigins' in options) {
     throw new ConfigurationError(
@@ -143,7 +132,6 @@ function resolveWebSettings(options: WebOptions): WebSettings {
   return settings;
 }
 
-/** Every option `web()` takes, kept equal to `WebOptions` by the compiler. */
 const WEB_OPTION_KEYS: readonly string[] = Object.keys({
   browser: true,
   dedicatedProcess: true,
@@ -165,12 +153,10 @@ const WEB_OPTION_KEYS: readonly string[] = Object.keys({
   webMcp: true,
 } satisfies Record<keyof WebOptions, true>);
 
-/** True for a plain object; the shape both options take. Config runs as JavaScript, so the types alone are no guard. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Names a value's kind for a config error without echoing it: a CDP URL can carry a session token. */
 function kindOf(value: unknown): string {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'an array';
@@ -178,13 +164,6 @@ function kindOf(value: unknown): string {
   return type === 'object' ? 'an object' : `a ${type}`;
 }
 
-/**
- * `cdpEndpoint` is the one resolver every connect mode needs: the shared
- * browser's source at init, and the fresh browser each persistent attempt
- * provisions. Without it the attach would call an undefined resolver, so a
- * config missing it fails here, at load, instead of at worker init or on
- * every attempt with `ENGINE_FAILURE: ... resolve is not a function`.
- */
 function validateConnect(connect: unknown): void {
   if (!isRecord(connect)) {
     throw new ConfigurationError('INVALID_CONFIG', `web({ connect }) must be a plain object: { cdpEndpoint, reconnectEndpoint? }, got ${kindOf(connect)}`);
@@ -207,12 +186,6 @@ function validateConnect(connect: unknown): void {
   }
 }
 
-/**
- * Refuses a header the browser could not send, at config load rather than at
- * the first request: a name outside the token grammar, a value carrying a
- * control character (a line break is a header-injection vector), or a value
- * that is not a string at all.
- */
 function validateHeaders(headers: unknown): void {
   if (!isRecord(headers)) {
     throw new ConfigurationError('INVALID_CONFIG', 'web({ headers }) must be an object of header name to value');
@@ -223,11 +196,6 @@ function validateHeaders(headers: unknown): void {
   }
 }
 
-/**
- * Refuses a list of credential origins that is not an array, and any entry
- * that is not an exact `http:` or `https:` origin, naming the entry. Whether
- * there is anything to send them is the app's to say (`validateApp`).
- */
 function validateCredentialOrigins(credentialOrigins: unknown): void {
   if (!Array.isArray(credentialOrigins)) {
     throw new ConfigurationError('INVALID_CONFIG', 'web({ credentialOrigins }) must be an array of origins such as "https://preview.example.com"');
@@ -238,11 +206,6 @@ function validateCredentialOrigins(credentialOrigins: unknown): void {
   }
 }
 
-/**
- * Refuses a user agent the browser could not send (not a string, empty, or
- * carrying a control character) and one a `user-agent` header would override
- * on the app's origin while `navigator.userAgent` kept reporting it.
- */
 function validateUserAgent(userAgent: unknown, headers: Readonly<Record<string, string>> | undefined): void {
   if (typeof userAgent !== 'string' || userAgent === '') {
     throw new ConfigurationError('INVALID_CONFIG', 'web({ userAgent }) must be a non-empty string');
@@ -255,10 +218,6 @@ function validateUserAgent(userAgent: unknown, headers: Readonly<Record<string, 
   }
 }
 
-/**
- * `webMcp` changes how the browser is launched, so it needs a browser the
- * engine launches, and one that has WebMCP: WebKit does not.
- */
 function validateWebMcp(options: WebOptions, provider: BrowserProvider | undefined): void {
   if (typeof options.webMcp !== 'boolean') {
     throw new ConfigurationError('INVALID_CONFIG', `web({ webMcp }) must be true or false, got ${JSON.stringify(options.webMcp)}`);
@@ -276,11 +235,6 @@ function validateWebMcp(options: WebOptions, provider: BrowserProvider | undefin
   }
 }
 
-/**
- * Refuses a media feature value the browser does not emulate, at config load
- * rather than at the first page. A persistent context takes these too: they
- * are set on each page, not only on a context the engine creates.
- */
 function validateMedia(options: WebOptions): void {
   for (const key of MEDIA_KEYS) {
     const problem = mediaProblem((name) => `web({ ${name} })`, key, options[key]);
@@ -288,14 +242,8 @@ function validateMedia(options: WebOptions): void {
   }
 }
 
-/**
- * An attribute name the document grammar accepts (XML `Name`, ASCII): a value
- * outside it could never be on an element, so `getByTestId` would match nothing
- * and every `testId` query would fail silently.
- */
 const ATTRIBUTE_NAME = /^[A-Za-z_:][A-Za-z0-9_:.-]*$/;
 
-/** `web({ browser })`: undefined for a name the engine launches or no browser, the checked provider for an object, and a refusal for anything else. `browserType` reads any other string as Chromium. */
 function resolveBrowser(browser: unknown): BrowserProvider | undefined {
   if (browser === undefined || (typeof browser === 'string' && isBrowserName(browser))) return undefined;
   if (isRecord(browser)) return asBrowserProvider(browser);
@@ -305,7 +253,6 @@ function resolveBrowser(browser: unknown): BrowserProvider | undefined {
   );
 }
 
-/** `web({ deviceScaleFactor })`: a number above 0, beside a viewport size the browser can scale. */
 function validateDeviceScaleFactor(options: WebOptions): void {
   const factor: unknown = options.deviceScaleFactor;
   if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0) {
@@ -313,7 +260,6 @@ function validateDeviceScaleFactor(options: WebOptions): void {
   }
 }
 
-/** `web({ screencast })`: a whole-pixel frame size and a 0-100 JPEG quality, each optional. */
 function validateScreencast(screencast: unknown): void {
   if (!isPlainObject(screencast)) {
     throw new ConfigurationError('INVALID_CONFIG', 'web({ screencast }) must be a plain object: { size?, quality? }');
@@ -330,7 +276,6 @@ function validateScreencast(screencast: unknown): void {
   }
 }
 
-/** Refuses a test-id attribute no element could carry, at config load. */
 function validateTestIdAttribute(attribute: unknown): void {
   if (typeof attribute !== 'string' || !ATTRIBUTE_NAME.test(attribute)) {
     throw new ConfigurationError(
@@ -340,7 +285,6 @@ function validateTestIdAttribute(attribute: unknown): void {
   }
 }
 
-/** Refuses a sandbox opt-out that is not a boolean, at config load. */
 function validateChromiumSandbox(chromiumSandbox: unknown): void {
   if (typeof chromiumSandbox !== 'boolean') {
     throw new ConfigurationError(

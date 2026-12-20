@@ -1,5 +1,3 @@
-/** report-1 document construction. */
-
 import path from 'node:path';
 import { isFileApp } from '@e2e-dev/core/lib/config/app';
 import { BLOCKABLE_CODES } from '@e2e-dev/core/lib/agent/executor';
@@ -228,9 +226,6 @@ export interface ReportExploreChange {
   files: number;
 }
 
-// --- report-1 wire shapes (schema/report-v1.schema.json) ---
-// Explicit `| undefined` marks fields JSON serialization drops when absent;
-// Ajv treats undefined-valued keys as missing.
 
 /**
  * SerializedError minus the stack, which never enters the report; in its
@@ -250,8 +245,6 @@ export interface ReportError {
   /** The line in the test file the failure unwound through. */
   source?: ReportSource | undefined;
 }
-
-
 
 export interface ReportStep {
   id: string;
@@ -550,11 +543,6 @@ function relativeSource(
   return projectSource(config?.projectRoot, source, fallbackFile) ?? { file: fallbackFile, line: 1, column: 1 };
 }
 
-/**
- * A recorded declaration as the report writes it: project-relative, line and
- * column at least 1. A file outside the project becomes `fallbackFile`; no
- * recorded source stays `undefined`.
- */
 export function projectSource(
   projectRoot: string | undefined,
   source: { readonly file: string; readonly line: number; readonly column: number } | undefined,
@@ -571,17 +559,10 @@ export function projectSource(
   return { file, line: Math.max(1, source.line), column: Math.max(1, source.column) };
 }
 
-/** A step that named no line in the project: a fixture's own call, or a step minted outside one. */
 const UNKNOWN_STEP_SOURCE: ReportSource = { file: 'unknown', line: 1, column: 1 };
 
-/** Code points of a step label report-v1 admits (its `maxLength`, which counts code points). */
 const MAX_STEP_LABEL_CODE_POINTS = 8192;
 
-/**
- * A label cut to what report-v1 admits. It is cut here, at the report, after
- * the recorder redacted it whole: a guest session's step reaches its owner
- * uncut, so the owner's ledger can still match a value it alone knows.
- */
 function reportLabel(label: string): string {
   const points = [...label];
   return points.length <= MAX_STEP_LABEL_CODE_POINTS ? label : `${points.slice(0, MAX_STEP_LABEL_CODE_POINTS - 1).join('')}…`;
@@ -597,7 +578,6 @@ function serializeStep(step: StepRecord): ReportStep {
   };
 }
 
-/** SerializedError minus the stack, which never enters the report. */
 function serializeErrorRecord(error: SerializedError): ReportError {
   const { stack: _stack, ...report } = error;
   return report;
@@ -644,7 +624,6 @@ function serializeSerialMember(member: SerialMemberRecord): ReportSerialMember {
     status: member.status,
     startedAt: member.startedAt,
     durationMs: member.durationMs,
-    // A member skipped at selection has no steps; one that skipped itself keeps the steps that ran.
     steps: member.steps.map(serializeStep),
     ...(member.appLog === undefined ? {} : { appLog: member.appLog }),
     error: member.error === undefined ? undefined : serializeErrorRecord(member.error),
@@ -705,7 +684,6 @@ function serializeResult(config: ResolvedConfig | undefined, result: ResultRecor
   };
 }
 
-/** The result's `expectedFailure` field, from its last attempt's mark. */
 function expectedFailureField(result: ResultRecord): Pick<ReportResult, 'expectedFailure'> {
   const mark = expectedFailureOf(result);
   return mark === undefined ? {} : { expectedFailure: { reason: mark.reason } };
@@ -717,7 +695,6 @@ function serializeTarget(target: ResolvedTarget): ReportTarget {
       id: target.name,
       index: target.index,
       platform: target.platform,
-      // A file has no origin: the field is left out, as for a target with no URL.
       baseOrigin: isFileApp(target.app) ? undefined : target.app.base?.origin,
       environment: target.app.environment,
     }),
@@ -725,7 +702,6 @@ function serializeTarget(target: ResolvedTarget): ReportTarget {
   };
 }
 
-/** The exit-code status the report builder starts from; `blocked` is derived from the results there. */
 export function statusOf(exitCode: BuildReportOptions['exitCode']): BuildReportOptions['status'] {
   if (exitCode === 0) return 'passed';
   if (exitCode === 1) return 'failed';
@@ -733,17 +709,6 @@ export function statusOf(exitCode: BuildReportOptions['exitCode']): BuildReportO
   return 'error';
 }
 
-/**
- * A run is `blocked` — not failed — when it did not pass and *every*
- * non-passing result carries a blockable error code: credentials, the
- * environment, or the agent's own budget prevented a product verdict, and
- * nothing contradicts that. One genuine failure keeps the run failed, and so
- * does any run-level error (a launch that never came up, a cleanup or report
- * write that failed): it is its own fact about the run, not a blocked step,
- * and it must stay visible to a host reading the status. So does a skip after
- * a failure under `failOnSkippedFailure`. Derivation requires
- * positive evidence, never absence of it.
- */
 function deriveRunStatus(
   status: BuildReportOptions['status'],
   results: readonly ResultRecord[],
@@ -754,8 +719,6 @@ function deriveRunStatus(
   if (status !== 'failed' && status !== 'error') return status;
   if (runErrors.length > 0) return status;
   if (failOnSkippedFailure && someSkippedAfterFailure(results, serialGroups)) return status;
-  // Serial members carry no attempts of their own; their failing error lives
-  // on the group's last attempt (or its failing member).
   const groupCode = new Map<string, string | undefined>();
   for (const group of serialGroups) {
     const attempt = group.attempts.at(-1);
@@ -783,7 +746,6 @@ function deriveRunStatus(
   return sawFailure ? 'blocked' : status;
 }
 
-/** Aggregates observed usage against the resolved limits. */
 function computeUsage(options: {
   results: readonly ResultRecord[];
   serialGroups: readonly SerialGroupRecord[];
@@ -857,7 +819,6 @@ function computeUsage(options: {
   };
 }
 
-/** Builds the complete report-1 document. */
 export function buildReport(options: BuildReportOptions): Report1Document {
   const { config } = options;
   const targets = config?.targets.map((target) => serializeTarget(target)) ?? [];
@@ -892,7 +853,6 @@ export function buildReport(options: BuildReportOptions): Report1Document {
         configDigest: config?.configDigest ?? '0'.repeat(64),
       },
       environment: {
-        // The trust model is documented and report-recorded, never printed.
         trustNoticeShown: false,
         ...machineInfo(),
       },
@@ -918,7 +878,6 @@ export function buildReport(options: BuildReportOptions): Report1Document {
   };
 }
 
-/** Report order of two tests: by file, then by declaration within it. */
 export function compareTests(
   a: { readonly file: string; readonly declarationIndex: number },
   b: { readonly file: string; readonly declarationIndex: number },
@@ -931,7 +890,6 @@ function compareResults(a: ResultRecord, b: ResultRecord): number {
   return compareTests(a.test, b.test) || a.target.index - b.target.index;
 }
 
-/** Report order is completion-time independent. */
 function compareSerialGroups(
   a: SerialGroupRecord,
   b: SerialGroupRecord,

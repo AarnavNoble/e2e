@@ -1,5 +1,3 @@
-/** A screenshot artifact keeps its own file, whatever label it was given. */
-
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

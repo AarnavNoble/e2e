@@ -1,16 +1,3 @@
-/**
- * `e2e mcp` end to end: the built CLI serving a fixture project over stdio to
- * a real MCP client. The server's tool list is four tools; everything the
- * session can do is a catalog behind `call`. Covers the catalog, a live
- * session driven through `call`, argument validation, the secret and pixel
- * invariants, a second session open beside the first, a second session after
- * the first closed, an explicit config path, a config with two targets, a
- * custom engine, and project tools (each session's catalog is what its own
- * target can do), a session on a named engine in a directory with no config,
- * and stdout hygiene: a config that prints to stdout must not
- * corrupt the protocol.
- */
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -25,8 +12,6 @@ const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
 const { version } = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')) as { version: string };
 
-// The engine lives in a file the config imports, as a config that spreads a
-// base config has it: each session must still get an engine of its own.
 const TARGETS = `import { web } from '@e2e-dev/web';
 
 export const targets = [{ name: 'web', engine: web(), app: { url: process.env.APP_URL! } }];
@@ -45,8 +30,6 @@ export default {
 } satisfies E2EConfig;
 `;
 
-// A second config beside the first: a target whose engine answers basic auth
-// with a secret, on a page that echoes the Authorization header back.
 const PROTECTED_PASSWORD = 'basic-Pa55-7Qz';
 const PROTECTED_CREDENTIAL = Buffer.from(`ada:${PROTECTED_PASSWORD}`).toString('base64');
 const PROTECTED_CONFIG = `import type { E2EConfig } from 'e2e';
@@ -70,8 +53,6 @@ export const kiosk = createFakeEngine({
 });
 `;
 
-// A device engine package, as a session opened with `engine` loads one: it
-// writes the app its `init` received beside its entry.
 const KIOSK_ENGINE = `import { writeFileSync } from 'node:fs';
 import { createFakeEngine } from ${JSON.stringify(new URL('../helpers/fake-engine.ts', import.meta.url).href)};
 
@@ -83,8 +64,6 @@ export default () =>
   }).engine;
 `;
 
-// A third config: two targets, one a custom engine with fewer verbs, and
-// project tools scoped by platform.
 const CUSTOM_CONFIG = `import type { E2EConfig } from 'e2e';
 import { defineTool, getToolContext } from 'e2e/agent';
 import { z } from 'zod';
@@ -149,10 +128,8 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     };
   };
 
-  /** A catalog tool through the server's `call` tool. */
   const call = (tool: string, args?: Record<string, unknown>): Promise<ToolText> => invoke('call', { tool, ...(args === undefined ? {} : { args }) });
 
-  /** The node id of the first observation line matching `pattern`. */
   const nodeId = (text: string, pattern: RegExp): string => {
     const line = text.split('\n').find((candidate) => pattern.test(candidate));
     const match = line === undefined ? null : /#(n\d+)/.exec(line);
@@ -161,7 +138,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
   };
 
   const catalogLines = (text: string): string[] => text.split('\n').filter((line) => line.startsWith('- '));
-  /** Every tool a catalog text names: one line each, and the single actions the opening text lists on one line. */
   const catalogNames = (text: string): string[] =>
     catalogLines(text).flatMap((line) =>
       line.startsWith('- Single actions')
@@ -205,7 +181,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(callTool.description).toContain('call {tool: "tap", args: {target: "n42"}, session: "<id>"}');
     expect(callTool.inputSchema).toMatchObject({ type: 'object', required: ['tool'] });
     expect(tools.find((tool) => tool.name === 'tools')?.annotations).toMatchObject({ readOnlyHint: true });
-    // Only `tools` stays closed-world: open_session, call, and close_session (via teardown hooks and provider release) reach the app; an omitted hint would mean true.
     expect(Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations?.openWorldHint]))).toEqual({ open_session: true, tools: false, call: true, close_session: true });
     expect(tools.find((tool) => tool.name === 'open_session')?.inputSchema).toMatchObject({ properties: { target: {}, config: {}, headed: { type: 'boolean' } } });
     expect(client.getInstructions()).toContain('call {tool, args} runs one of those tools');
@@ -228,8 +203,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
   });
 
   it('refuses an argument a fixed tool does not declare at the protocol layer, before anything runs', async () => {
-    // The MCP SDK validates against the closed schema before the handler runs:
-    // the refusal names the tool and the key, and no session opened.
     for (const [name, args, key] of [
       ['open_session', { headless: true }, 'headless'],
       ['tools', { all: true }, 'all'],
@@ -287,7 +260,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
       'stop_recording',
     ].toSorted());
     expect(opened.text).toMatch(/^- locate \{role\?, name\?, text\?, label\?, placeholder\?, testId\?, exact\?\}: .* \[read-only\]$/m);
-    // The opening names the screen; observe lists it.
     expect(opened.text).toMatch(/\n\nScreen: revision b\d+, path \/, \d+ nodes, not listed\..*$/);
     expect(opened.text).not.toContain('button "Increment"');
     const sessionId = /^Session (\S+) open/.exec(opened.text)![1]!;
@@ -322,21 +294,17 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     const observed = await call('observe');
     const tapped = await call('tap', { target: nodeId(observed.text, /button "Increment"/) });
     expect(tapped.isError, tapped.text).toBe(false);
-    // An action reports what changed on screen, as it does for the testing agent.
     expect(tapped.text).toMatch(/^Tapped #n\d+\.\nTest line: await screen\.getByRole\("button", "Increment"\)\.tap\(\);\n\nScreen changes since revision/);
     const after = await call('observe');
     expect(after.text).toMatch(/status "Counter" text="1"/);
 
-    // Arguments are checked against the tool's own schema before it runs.
     const malformed = await call('tap', { target: 42 });
     expect(malformed.isError).toBe(true);
     expect(malformed.text).toMatch(/^INVALID_ARGUMENT: call tap: target: /);
     expect(malformed.text).toContain('tools {tool: "tap"} shows its arguments');
-    // An argument the tool does not declare is refused the same way, never stripped and acted on.
     const decorated = await call('tap', { target: nodeId(after.text, /button "Increment"/), force: true });
     expect(decorated.isError).toBe(true);
     expect(decorated.text).toBe('INVALID_ARGUMENT: call tap: Unrecognized key: "force"; tools {tool: "tap"} shows its arguments');
-    // The arguments may sit beside the tool's name, under the same checks.
     const beside = await invoke('call', { tool: 'locate', role: 'button', name: 'Increment' });
     expect(beside.isError, beside.text).toBe(false);
     const besideUnknown = await invoke('call', { tool: 'observe', verbose: true });
@@ -350,14 +318,10 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(elsewhere.isError).toBe(true);
     expect(elsewhere.text).toContain(`NO_SESSION: session "not-this-one" is not open; open: ${sessionId} on "web"`);
 
-    // A stale id is refused the way the testing agent sees it: the action
-    // reports its failure, code first and never as done, and the screen it
-    // re-observed; no wrong node acted on. The result is an MCP error.
     const stale = await call('tap', { target: 'n9999' });
     expect(stale.isError).toBe(true);
     expect(stale.text).toMatch(/^tap #n9999 failed: LOCATOR_NOT_FOUND: node #n9999 is not on the current screen/);
     expect(stale.text).not.toContain('Tapped');
-    // The fixture's delayed button can turn the fresh observation into a diff.
     expect(stale.text).toMatch(/\((?:re-observed as|now) revision b\d+, path \//);
 
     const before = await call('screenshot');
@@ -375,7 +339,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(afterFill.images).toBe(1);
     expect(afterFill.text).not.toContain('admin-pass');
 
-    // With a path, the masked capture screen.screenshot keeps is saved there, relative to the project root, beside the attached image.
     const saved = await call('screenshot', { path: 'shots/after-fill.png' });
     expect(saved.isError, saved.text).toBe(false);
     expect(saved.images).toBe(1);
@@ -391,8 +354,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
       expect(refused.text, outside).toContain('POLICY_DENIED');
     }
     expect(existsSync(path.join(project.dir, '..', 'outside.png'))).toBe(false);
-    // On Windows, `.e2e` also has an 8.3 short name such as `E2E~1`, which starts with no dot.
-    // `%~sI` is the whole short path; its last segment is the short name.
     const e2eShort = process.platform === 'win32' && existsSync(path.join(project.dir, '.e2e'))
       ? path.basename(execFileSync('cmd.exe', ['/d', '/c', 'for %I in (.e2e) do @echo %~sI'], { cwd: project.dir, encoding: 'utf8' }).trim())
       : '';
@@ -412,8 +373,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
       expect(denied.text).not.toContain('Navigated');
     }
 
-    // A second session opens beside the first on its own browser: while both
-    // are open a call names its session, and each drives its own screen.
     const second = await invoke('open_session');
     expect(second.isError, second.text).toBe(false);
     const secondId = /^Session (\S+) open/.exec(second.text)![1]!;
@@ -486,8 +445,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(opened.isError, opened.text).toBe(false);
     expect(opened.text).toContain('Secrets: "apiKey"');
 
-    // A generic secret fills any editable input, so the engine projects the
-    // value the way it does for every non-secure field.
     const observed = await call('observe');
     const filled = await call('type_secret', { target: nodeId(observed.text, /textbox "Focus target"/), name: 'apiKey' });
     expect(filled.isError, filled.text).toBe(false);
@@ -512,7 +469,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(navigated.isError, navigated.text).toBe(false);
     const observed = await call('observe');
     expect(observed.text).toContain('Basic <secret:stagingPassword>');
-    // An engine-held secret is protected as text only: the screenshot is taken as with no secret.
     const shot = await call('screenshot');
     expect(shot.isError, shot.text).toBe(false);
     expect(shot.images).toBe(1);
@@ -549,12 +505,10 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
   it('catalogs and runs the project tools of a custom engine target, with only the verbs it declares', async () => {
     const pathed = await invoke('open_session', { config: 'custom.config.ts', target: 'kiosk', path: '/menu' });
     expect(pathed.isError).toBe(true);
-    // The kiosk navigates, but with no app.url a path has nothing to resolve against.
     expect(pathed.text).toContain('APP_URL_REQUIRED');
     const opened = await invoke('open_session', { config: 'custom.config.ts', target: 'kiosk' });
     expect(opened.isError, opened.text).toBe(false);
     expect(opened.text).toContain('platform kiosk, engine fake');
-    // With no app.url nothing opens the kiosk until a navigate does.
     expect(opened.text).toContain('No screen to show: target "kiosk" has no app.url');
     expect((await call('navigate', { url: 'https://kiosk.example.com/' })).isError).toBe(false);
     expect((await call('observe')).text).toContain('button "Start order"');
@@ -586,7 +540,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(tapped.text).toContain(`Tapped #${id}.`);
     expect(tapped.text).toMatch(/Screen changes since revision|The screen did not change|No listed node changed/);
 
-    // The fake declares no viewport swipe, so scroll is a verb this target lacks.
     const scrolled = await call('scroll', { direction: 'down' });
     expect(scrolled.isError).toBe(true);
     expect(scrolled.text).toContain('UNSUPPORTED_CAPABILITY');
@@ -684,7 +637,6 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
       const closed = (await other.callTool({ name: 'close_session', arguments: {} })) as { isError?: boolean };
       expect(closed.isError).not.toBe(true);
 
-      // Core checks only its own app keys; every other key, a typo included, is the engine's validate to take or refuse. This one takes it.
       const typo = await open({ engine: 'kiosk-engine', app: { bundleId: 'com.example.greeter', launchArgument: ['-e2e'] } });
       expect(typo.isError, typo.text).toBe(false);
       expect(received()).toMatchObject({ bundleId: 'com.example.greeter', launchArgument: ['-e2e'] });

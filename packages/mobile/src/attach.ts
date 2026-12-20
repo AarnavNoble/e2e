@@ -1,13 +1,3 @@
-/**
- * Attaching a local mobile target to an already-open agent-device session
- * (`AGENT_DEVICE_SESSION`, or `mobile({ session })` when a session of that
- * name is open on the target's platform): read-only discovery via
- * `sessions.list()`, validation before touching any device, in-process
- * exclusivity, and `prepareAttached` beside `prepareLeased` and
- * `prepareLocal`. Nothing here starts a daemon, boots a device, or closes
- * the user's session.
- */
-
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -19,33 +9,26 @@ import type { AgentDeviceClient } from './options.ts';
 import { isOwnedShape } from './pool.ts';
 import type { MobileRuntime } from './worker.ts';
 
-/** The environment variable `e2e run --device` sets: checked against the attached session's device. */
 const DEVICE_VARIABLE = 'E2E_DEVICE';
-/** agent-device's own variable for the session its commands run in: a run inside one attaches to it. */
 const SESSION_VARIABLE = 'AGENT_DEVICE_SESSION';
-/** Where the claims on attached sessions live: one set per process, whichever copy of this package reads it. */
 const ATTACHED_CLAIMS = Symbol.for('e2e.mobile.attachedSessions');
 
-/** An active claim on one attached session: owner (`runId\0targetName`), total holds (provision + worker), and whether a worker is driving or draining it. */
 interface ClaimEntry {
   readonly owner: string;
   refs: number;
   busy: boolean;
 }
 
-/** The attached sessions targets and workers in this process drive, by daemon scope and address. */
 function attachedClaims(): Map<string, ClaimEntry> {
   const store = globalThis as { [ATTACHED_CLAIMS]?: Map<string, ClaimEntry> };
   return (store[ATTACHED_CLAIMS] ??= new Map());
 }
 
-/** A value from the environment or options, trimmed; `undefined` when unset or blank. */
 function nonBlank(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed === undefined || trimmed === '' ? undefined : trimmed;
 }
 
-/** Which daemon a session address belongs to, canonicalized from agent-device's env vars. */
 function daemonScope(): string {
   const url = nonBlank(process.env['AGENT_DEVICE_DAEMON_BASE_URL']);
   if (url !== undefined) return url.replace(/\/+$/, '');
@@ -60,7 +43,6 @@ function daemonScope(): string {
   }
 }
 
-/** An open agent-device session, resolved to the address `--session` must carry. */
 interface OpenSession {
   readonly name: string;
   readonly address: string;
@@ -70,22 +52,16 @@ interface OpenSession {
   readonly kind: string | undefined;
 }
 
-/** An open session resolved and checked for a target to attach to. */
 export interface AttachedSession extends OpenSession {
-  /** What the user named it by. */
   readonly requested: string;
 }
 
-/** What else of the run an attached session is checked against. */
 interface AttachContext {
-  /** The device a launch names for itself. */
   readonly device?: string | undefined;
-  /** Devices other targets of the run hold. */
   readonly reservedDevices?: ReadonlySet<string> | undefined;
   readonly targetName?: string | undefined;
 }
 
-/** The sessions the daemon `client` reaches has open, each with its device. */
 async function listSessions(client: AgentDeviceClient, signal: AbortSignal): Promise<OpenSession[]> {
   const listed: unknown = await runCommand('session list', () => client.sessions.list(), signal);
   if (!Array.isArray(listed)) return [];
@@ -106,12 +82,10 @@ async function listSessions(client: AgentDeviceClient, signal: AbortSignal): Pro
   });
 }
 
-/** `"<address>" (<device>)`: how an error lists an open session. */
 function listedSession(session: OpenSession): string {
   return `"${session.address}" (${session.deviceName})`;
 }
 
-/** The open session `requested` addresses exactly, else the one of that name; `undefined` for none, `ENGINE_FAILURE` for several of that name. */
 function matchSession(requested: string, open: readonly OpenSession[]): OpenSession | undefined {
   const byAddress = open.find((entry) => entry.address === requested);
   if (byAddress !== undefined) return byAddress;
@@ -126,15 +100,6 @@ function matchSession(requested: string, open: readonly OpenSession[]): OpenSess
   return byName[0];
 }
 
-/**
- * The open agent-device session the target attaches to, resolved and
- * checked, or `undefined` when the run opens sessions of its own. A
- * non-blank `AGENT_DEVICE_SESSION` names one explicitly and fails closed
- * when it is not open. Without it, the `session` option attaches only when
- * an open session of that name on the target's platform exists; when none
- * does, or no daemon is running, the option stays the prefix of the run's
- * own sessions. Read-only: nothing here starts a daemon.
- */
 export async function attachTarget(runtime: MobileRuntime, signal: AbortSignal, context: AttachContext = {}): Promise<AttachedSession | undefined> {
   if (!runtime.pool.drivesLocalDevices) return undefined;
   const explicit = nonBlank(process.env[SESSION_VARIABLE]);
@@ -149,7 +114,6 @@ export async function attachTarget(runtime: MobileRuntime, signal: AbortSignal, 
     throw cause;
   }
   const { platform } = runtime.options;
-  // Under the `session` option, sessions on the other platform are not ours: ignore them before checking ambiguity.
   const eligible = explicit === undefined ? open.filter((entry) => entry.platform === platform) : open;
   const matched = matchSession(requested, eligible);
   if (matched === undefined) {
@@ -189,15 +153,6 @@ export async function attachTarget(runtime: MobileRuntime, signal: AbortSignal, 
   return { ...matched, requested };
 }
 
-/** Whether an attached session at `address` is already claimed in this process. */
-/**
- * Claims an attached session for one target or worker in this process;
- * `UNSUPPORTED_CAPABILITY` when another owner or an active/draining worker
- * already drives it. A worker starting on `provision`'s resource shares the
- * same owner and holds its own reference until all in-flight commands settle,
- * so neither `provision`'s dispose nor a replacement worker can collide with
- * pending device work. The returned release only drops this caller's hold.
- */
 export function claimAttached(
   address: string,
   owner: string,
@@ -231,22 +186,11 @@ export function claimAttached(
   };
 }
 
-/**
- * The resource of the one worker that drives an attached session: its
- * device by id and name, the session by the address it resolved to, and
- * `attached`, so no surface boots under it or closes it.
- */
 export function attachedResource(found: AttachedSession, info: { readonly runId: string; readonly targetName?: string | undefined; readonly device?: string | undefined }): MobileResource {
   const binding = obj({ deviceId: found.deviceId, device: info.device ?? found.deviceName, session: found.address, attached: true as const });
   return { binding, session: found.address, runId: info.runId, targetName: info.targetName ?? 'unprepared' };
 }
 
-/**
- * One worker on an attached session's device, whatever the run asked for.
- * Nothing boots, no runner is prepared, and nothing in the session changes:
- * it is the user's before the run and after. `dispose` only drops the
- * in-process claim, so the run's end leaves the session open.
- */
 export function prepareAttached(runtime: MobileRuntime, found: AttachedSession, info: PoolPrepareInfo): EngineProvisionResult<MobileResource> {
   info.log(`running inside agent-device session "${found.requested}" on ${found.deviceName}: one worker${info.slots > 1 ? ` (${info.slots} asked)` : ''}, and the session stays open when the run ends`);
   const release = claimAttached(found.address, `${info.runId}\0${info.targetName}`, 'provision', found.requested);

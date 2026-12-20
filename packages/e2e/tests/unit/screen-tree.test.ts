@@ -1,9 +1,3 @@
-/**
- * `screen.tree` and `screen.debug`: one observation of the whole screen,
- * rendered the way the agent reads it, as a screen step. Scoped screens and
- * locators refuse, since the tree is never scoped.
- */
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import { screenOver } from '../helpers/screen-over.ts';

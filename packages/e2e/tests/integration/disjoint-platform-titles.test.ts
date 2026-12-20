@@ -95,7 +95,6 @@ describe('Scoped by group', { platforms: ['android'] }, () => {
         expect(xml).toContain('Legacy native module &gt; returns the expected value from each method [ios-sim]');
         expect(xml).toContain('Legacy native module &gt; returns the expected value from each method [android-emu]');
 
-        // `list` reports all pairs cleanly with distinct result IDs.
         const listed = await listProject({ 'tests/native.e2e.ts': testFile }, { config: { targets: mobileTargets() } });
         try {
           const runnable = listed.pairs.filter((pair) => pair.disposition === 'run');
@@ -110,7 +109,6 @@ describe('Scoped by group', { platforms: ['android'] }, () => {
           listed.project.cleanup();
         }
 
-        // `--grep` selects both platform variants of the matched title.
         const grepped = await listProject(
           { 'tests/native.e2e.ts': testFile },
           { config: { targets: mobileTargets() }, listOptions: { grep: [/reads native setting/] } },
@@ -128,7 +126,6 @@ describe('Scoped by group', { platforms: ['android'] }, () => {
           grepped.project.cleanup();
         }
 
-        // `file:line` selects only the variant declared on that line.
         const androidInlineResult = selected.find(
           (result) => result.targetId === 'android-emu' && result.titlePath[0] === 'Legacy native module',
         );
@@ -189,7 +186,6 @@ test('fetches device token', { platforms: ['android'] }, async ({ platform }) =>
           ['android-emu', 'failed'],
         ]);
 
-        // Fix Android and rerun with --last-failed: only the Android variant runs.
         writeFileSync(path.join(project.dir, 'tests', 'android-fixed'), 'ok');
         const rerun = await runExistingWithConfigFile(project, { runOptions: { lastFailed: true } });
         expect(rerun.exitCode).toBe(0);

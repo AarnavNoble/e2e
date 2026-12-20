@@ -1,13 +1,9 @@
-/** Compile-time assertions for the handle `electron()` returns. */
 import { launch } from '@e2e-dev/core';
 import { createTest, defineConfig, expect, test as baseTest } from 'e2e';
 import { electron, test, type ElectronContextMembers, type ElectronScreen } from '../../src/index.ts';
 
-// A literal platform keeps a config-typed `test` narrowing on `platform`: a
-// `string` one would widen every target's `platform` to `string`.
 electron().platform satisfies 'electron' | undefined;
 
-// `touchscreen` accepts boolean or undefined, matching the rest of `ElectronOptions`.
 void electron({ touchscreen: true });
 void electron({ touchscreen: undefined });
 // @ts-expect-error touchscreen must be a boolean
@@ -67,7 +63,6 @@ test('the app is on app, its windows on screens, dialogs and downloads on contex
 // @ts-expect-error Electron has no engine-specific fixture alias
 test('no alias', ({ electron: alias }) => { alias satisfies unknown; });
 
-// `context` is a test fixture, on the engine's own `test` and inferred from a config.
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 test.beforeAll(({ context }) => { context satisfies unknown; });
 const electronConfig = { targets: [{ engine: electron() }] } as const;
@@ -76,7 +71,6 @@ electronConfigTest('reads the electron context', async ({ context }) => { await 
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 electronConfigTest.beforeAll(({ context }) => { context satisfies unknown; });
 
-// createTest preserves the electron context type on launch().
 const createdElectronTest = createTest(defineConfig({ targets: [{ engine: electron() }] }));
 createdElectronTest('preserves electron context on launch()', async ({ launch: launchClient }) => {
   const second = await launchClient({ name: 'second' });
@@ -85,7 +79,6 @@ createdElectronTest('preserves electron context on launch()', async ({ launch: l
   await second.dispose();
 });
 
-// A context `launch()` opens opens the app with Electron's launch options too, and only those.
 export async function launchedApp(): Promise<void> {
   const context = await launch(electron());
   await context.app.open();

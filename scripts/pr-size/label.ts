@@ -1,13 +1,3 @@
-/**
- * Gives a pull request one `size:*` label from its changed lines
- * (`.github/workflows/pr-triage.yml`, on every open and push).
- *
- * Uses the matched PR from `../workflow-run/pull-request.ts`
- * and reads the changed files and labels live, over `../github/client.ts`.
- * Never checks out or runs the PR's code. `--dry-run` prints the size and
- * changes nothing.
- */
-
 import { addLabel, ensureLabel, issueLabels, pullRequestFiles, removeLabel } from '../github/client.ts';
 import { triggeringPullRequest } from '../workflow-run/pull-request.ts';
 import { SIZE_LABELS, sizeDescription, sizeOf, type ChangedFile } from './size.ts';

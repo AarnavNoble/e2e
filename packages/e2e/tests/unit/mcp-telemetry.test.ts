@@ -1,10 +1,3 @@
-/**
- * The `e2e mcp` telemetry wiring against a real server over in-memory
- * streams: a session's event names the client from `initialize` and leaves
- * as soon as the session ends, before the flush at exit, and the protocol
- * stream carries nothing but protocol.
- */
-
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,7 +23,6 @@ function tempDir(): string {
   return dir;
 }
 
-/** A server on `cwd` that reports its sessions to a debug-mode `Telemetry`, with a client that has initialized. */
 async function servedWithTelemetry(cwd: string) {
   const debug: string[] = [];
   const telemetry = new Telemetry({
@@ -96,7 +88,6 @@ describe('e2e mcp telemetry', () => {
     const cwd = tempDir();
     writeFileSync(path.join(cwd, 'e2e.config.mjs'), `import { defineEngine } from ${JSON.stringify(import.meta.resolve('@e2e-dev/core/engine'))};\nexport default { telemetry: false, targets: [{ name: 'web', engine: defineEngine({ name: 'stub', version: '1.0.0', platform: 'web', start: async () => ({ launch: async () => ({ dispose: async () => {} }), dispose: async () => {} }) }) }] };\n`);
     const { telemetry, stdin, served, send, answered, events } = await servedWithTelemetry(cwd);
-    // As the CLI's `main` does for every command.
     onTestFinished(telemetry.followConfigs());
     send({ id: 2, method: 'tools/call', params: { name: 'open_session', arguments: { target: 'nowhere' } } });
     await answered(2);
@@ -130,7 +121,6 @@ describe('e2e mcp telemetry', () => {
     await served;
     await readProjectTelemetry({ cwd, config: undefined, loaded: new Set([path.join(cwd, 'e2e.config.mjs')]) }, new SessionOutput(() => true, processSecrets), telemetry);
     expect(existsSync(marker)).toBe(false);
-    // Another project's config a session loaded does not stand in for the server's own.
     await readProjectTelemetry({ cwd, config: undefined, loaded: new Set([path.join(tempDir(), 'e2e.config.mjs')]) }, new SessionOutput(() => true, processSecrets), telemetry);
     expect(existsSync(marker)).toBe(true);
   });

@@ -1,5 +1,3 @@
-/** Request and response waits hand their configured budget to the operation guard once. */
-
 import { describe, expect, it } from 'vitest';
 import { TestError, type EngineCall, type EngineStepFactory } from '@e2e-dev/core/engine';
 import { createBrowser } from '../../src/browser.ts';
@@ -72,7 +70,6 @@ describe('context.waitForResponse and context.waitForRequest budget', () => {
     await expect(members.waitForResponse(() => { throw 'Target closed'; })).rejects.toBe('Target closed');
     await expect(members.waitForResponse(async () => Promise.reject('Target closed'))).rejects.toBe('Target closed');
     await expect(members.waitForDownload(async () => { throw 'Target closed'; })).rejects.toBe('Target closed');
-    // A real CDP disconnect not originating in a user callback still translates to INVALID_STATE.
     await expect(members.waitForRequest('**/api')).rejects.toMatchObject({ code: 'INVALID_STATE' });
     await expect(members.waitForResponse('**/api')).rejects.toMatchObject({ code: 'INVALID_STATE' });
   });

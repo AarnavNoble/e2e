@@ -1,4 +1,3 @@
-/** Compile-time assertions for media emulation: the features and values `web()` and `context.emulateMedia` take. */
 import { web, type WebContext } from '../../src/index.ts';
 
 declare const context: WebContext;

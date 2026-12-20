@@ -1,5 +1,3 @@
-/** Zero-turn replay of actions recorded at a bare point: taps, hovers, scrolls, and drags. */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { replayTrace } from '@e2e-dev/core/lib/agent/replay';
 import type { RecordedAction, TraceTargetDescriptor } from '@e2e-dev/core/lib/cache/trace';
@@ -207,24 +205,20 @@ describe('replayTrace: bare-point taps and hovers', () => {
     const within = { target: { role: 'img', name: 'Map' }, fx: 0.5, fy: 0.5 };
     const map = (id: string, x: number, y: number, width: number, height: number): SemanticNode => ({ ref: { id, revision: 'r1' }, role: 'img', name: 'Map', rect: { x, y, width, height } });
 
-    // Non-nested overlap under the recorded point.
     const overlapping = makeHost({ nodes: [map('a', 0, 0, 320, 200), map('b', 280, 0, 200, 200)] });
     expect(await replayTrace(overlapping, trace([{ ...pin, within }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
     expect(overlapping.calls).toEqual([]);
 
-    // Placed pixel inside picked look-alike also falls inside a sibling (overlapping or nested inside).
     const siblingOverlap = makeHost({ nodes: [map('a', 120, 0, 280, 200), map('b', 240, 0, 200, 50)] });
     expect(await replayTrace(siblingOverlap, trace([{ ...pin, within: { ...within, fy: 0.1 } }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
     const innerSibling = makeHost({ nodes: [map('a', 120, 0, 280, 200), map('b', 200, 80, 80, 40)] });
     expect(await replayTrace(innerSibling, trace([{ ...pin, within }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
 
-    // Picked look-alike is too narrow for the rounded pixel: stops on look 1 without waiting.
     const narrow = makeHost({});
     narrow.capture = async () => screen(narrow.looks.length > 1 ? [map('a', 170, 0, 100, 100), map('b', 400, 0, 200, 100)] : [map('a', 170, 0, 20, 100), map('b', 400, 0, 200, 100)]);
     expect(await replayTrace(narrow, trace([{ ...pin, point: { x: 185, y: 50 }, within: { ...within, fx: 0.99 } }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
     expect(narrow.looks).toHaveLength(1);
 
-    // Point outside both boxes or viewport resized.
     const pair = [map('a', 0, 0, 200, 200), map('b', 200, 0, 200, 200)];
     expect(await replayTrace(makeHost({ nodes: pair }), trace([{ ...pin, point: { x: 600, y: 60 }, within }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });
     expect(await replayTrace(makeHost({ nodes: pair, viewport: { width: 390, height: 844 } }), trace([{ ...pin, within }]))).toMatchObject({ completed: false, executed: 0, stopReason: 'target-ambiguous' });

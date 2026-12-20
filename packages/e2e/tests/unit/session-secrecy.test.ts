@@ -17,7 +17,6 @@ const secrets: ResolvedConfig['secrets'] = new Map([
 
 const opened: TargetSession[] = [];
 
-/** A fresh session key; the ledger is keyed by session identity only. Ended after its test, so what it knew is shared with no later one. */
 function newSession(): TargetSession {
   const session = {} as unknown as TargetSession;
   opened.push(session);
@@ -54,7 +53,6 @@ describe('session download redaction', () => {
     expect(unsecret.hasAppSecrets).toBe(false);
     const beside = newSession();
     expect(sessionLedger(beside, secrets).hasAppSecrets).toBe(true);
-    // The app may hand the session a file holding what the one beside it typed.
     expect(unsecret.hasAppSecrets).toBe(true);
     releaseSessionLedger(beside);
     expect(unsecret.hasAppSecrets).toBe(false);
@@ -66,7 +64,6 @@ describe('session download redaction', () => {
 describe('redaction before and after a session opens', () => {
   it('redacts the static values with no session, and every value the session learned once one is open', () => {
     expect(redactForSession(undefined, secrets, `title ${STATIC_VALUE}`)).toBe('title <secret:password>');
-    // A provider value is not known before it resolves.
     expect(redactForSession(undefined, secrets, `title ${PROVIDER_VALUE}`)).toBe(`title ${PROVIDER_VALUE}`);
     const session = newSession();
     sessionLedger(session, secrets).register('token', PROVIDER_VALUE);
@@ -100,17 +97,14 @@ describe('secrets shared by the sessions in one process', () => {
     const after = sessionLedger(newSession(), none);
     for (const ledger of [before, after]) {
       expect(ledger.redact(`saw ${value}`)).toBe('saw <secret:invite>');
-      // What a session holds stays its own: a saved state carries none of the host's values.
       expect(ledger.entries()).toEqual([]);
       expect(carriedSecrets(ledger, none)).toEqual([]);
-      // A download of either session may hold the value, so it is rewritten.
       expect(ledger.hasAppSecrets).toBe(true);
     }
     expect(redactForSession(undefined, none, `label ${value}`)).toBe('label <secret:invite>');
     withdraw();
     expect(before.redact(`saw ${value}`)).toBe(`saw ${value}`);
     expect(after.redact(`saw ${value}`)).toBe(`saw ${value}`);
-    // Text the process emits stays covered: the process ledger keeps every value it met.
     expect(processSecrets.redact(`log ${value}`)).toBe('log <secret:invite>');
   });
 
@@ -154,7 +148,6 @@ describe('secrets shared by the sessions in one process', () => {
     expect(after.redact(value)).toBe('<secret:code>');
     expect(before.entries()).toEqual([]);
     releaseSessionLedger(learning);
-    // A one-time code is fresh on every fill: it leaves with its session, which still redacts it in what is reported of it.
     expect(before.redact(value)).toBe(value);
     expect(learner.redact(value)).toBe('<secret:code>');
   });
@@ -177,7 +170,6 @@ describe('secrets shared by the sessions in one process', () => {
     registerStaticSecrets(one('here', fromHere));
     expect(theirs.redact(fromHere)).toBe('<secret:here>');
     expect(copy.processSecrets.redact(fromHere)).toBe('<secret:here>');
-    // Each copy keeps its own ledgers: the other copy's session is ended through that copy.
     copy.releaseSessionLedger(opened.pop()!);
   });
 
@@ -188,7 +180,6 @@ describe('secrets shared by the sessions in one process', () => {
     const watching = sessionLedger(newSession(), none);
     watching.redact('warm');
     const built = compiled(watching);
-    // A test's own session opens and ends with the run's config values, as every test does.
     const session = newSession();
     sessionLedger(session, config);
     releaseSessionLedger(session);

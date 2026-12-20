@@ -1,11 +1,3 @@
-/**
- * `context.clock` in a real browser: the page clock on the attempt's
- * context, through navigation, `app.open({ restart: true })`, `context.storage.clear()`, and tabs
- * the app opens, and the engine's own page-side waits under a paused clock.
- * Driven through the engine hooks and the context, as the attempt
- * executor drives them.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineCall } from '@e2e-dev/core/engine';
 import { type BrowserClock, type WebEngine } from '../../src/index.ts';
@@ -31,7 +23,6 @@ describe('context.clock', () => {
     await app.close();
   });
 
-  /** Runs `body` on one handle of a fresh worker, with no page open yet. */
   async function inAttempt(
     body: (engine: WebEngine, handle: AnySurface, clock: BrowserClock, browser: Driver) => Promise<void>,
     timeoutMs = 30_000,
@@ -51,7 +42,6 @@ describe('context.clock', () => {
     await handle.navigate({ url: `${app.url}/clock` }, operation());
   }
 
-  /** What the clock page shows: the instant it loaded, the page's time now, and whether its one-second timer fired. */
   async function read(handle: AnySurface): Promise<{ loaded: string; now: number; timer: string }> {
     return (await testPage(handle)).evaluate(() => ({
       loaded: document.getElementById('loaded')!.textContent!,
@@ -109,7 +99,6 @@ describe('context.clock', () => {
 
   it('keeps the clock through app.open({ restart: true }), context.storage.clear(), and in a tab the app opens', async () => {
     await inAttempt(async (engine, handle, clock) => {
-      // No time: the clock starts at the runner's now, which the replay keeps.
       const paused = Date.now() + 24 * HOUR;
       await clock.install();
       await clock.pauseAt(paused);
@@ -133,7 +122,6 @@ describe('context.clock', () => {
 
   it('reaches a page already open and its frames, and keeps its place among init scripts through context.storage.clear()', async () => {
     await inAttempt(async (engine, handle, clock, browser) => {
-      // Before the clock: this script reads the native Date. After it: the clock's.
       await browser.addInitScript(() => { Reflect.set(window, 'before', Date.now()); });
       await open(engine, handle);
       const page = await testPage(handle);
@@ -149,7 +137,6 @@ describe('context.clock', () => {
       expect((await read(handle)).now).toBe(T0 + HOUR);
       expect(await page.evaluate(() => (window.frames[0] as Window & typeof globalThis).Date.now())).toBe(T0 + HOUR);
 
-      // A reset closes the page, so each read takes the current one.
       const scripts = async () => (await testPage(handle)).evaluate(() => ({ before: Reflect.get(window, 'before') as number, after: Reflect.get(window, 'after') as number }));
       for (const replace of [false, true]) {
         if (replace) await handle.reset(operation());
@@ -162,7 +149,6 @@ describe('context.clock', () => {
   });
 
   it('scrolls, observes, and reads the viewport while the page clock is paused', async () => {
-    // A wait on the page's own timers would hold a step until this budget ends.
     await inAttempt(async (engine, handle, clock) => {
       await clock.install({ time: T0 });
       await clock.pauseAt(T0 + HOUR);
@@ -172,7 +158,6 @@ describe('context.clock', () => {
       await handle.perform(snapshot.root.ref, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, op);
       expect(await (await testPage(handle)).evaluate(() => window.scrollY)).toBeGreaterThan(0);
       const [footer] = await handle.locate(selectorNode('#footer'), op);
-      // The engine's own reads queue nothing in the page's clock: a pending timer would change its requestIdleCallback.
       const timers = async () => (await testPage(handle)).evaluate(() => (Reflect.get(window, '__pwClock') as { controller: { countTimers(): number } }).controller.countTimers());
       const before = await timers();
       expect(await handle.measureViewportIntersection(footer!.ref, op)).toEqual({ intersects: false, ratio: 0 });
@@ -196,7 +181,6 @@ describe('context.clock', () => {
       expect((await read(handle)).timer).toBe('waiting');
       expect(Math.abs((await read(handle)).now - Date.now())).toBeLessThan(HOUR);
 
-      // Back in time is the test's argument too, though only the page knows its clock.
       await clock.install({ time: T0 });
       await clock.pauseAt(T0 + HOUR);
       await expect(clock.pauseAt(T0)).rejects.toThrow(refused("context.clock.pauseAt: the time is before the clock's current time"));
@@ -209,9 +193,7 @@ describe('context.clock', () => {
       await clock.pauseAt(T0 + HOUR);
       await open(engine, handle);
       await (await testPage(handle)).evaluate(() => { setTimeout(() => { throw new Error('boom'); }, 10); });
-      // The engine logs a call for the next document before it runs it, so a failed one counts there too.
       await expect(clock.runFor(100)).rejects.toMatchObject({ code: 'EVALUATE_FAILED' });
-      // A refused one must not reach that log.
       await expect(clock.pauseAt(T0)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
       expect((await read(handle)).now).toBe(T0 + HOUR + 100);
       await open(engine, handle);
@@ -230,7 +212,6 @@ describe('context.clock', () => {
       const page = await testPage(handle);
       await page.evaluate(() => { setTimeout(() => { throw new Error('boom'); }, 10); });
       await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: Error: boom' }));
-      // A page error whose text reads like a protocol navigation race is still the page's.
       await page.evaluate(() => { setTimeout(() => { throw new Error('Calendar frame was detached'); }, 10); });
       await expect(clock.runFor(100)).rejects.toThrow(expect.objectContaining({ code: 'EVALUATE_FAILED', message: 'context.clock.runFor: a page timer threw: Error: Calendar frame was detached' }));
 

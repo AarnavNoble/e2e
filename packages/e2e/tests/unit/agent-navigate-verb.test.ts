@@ -1,8 +1,3 @@
-/**
- * The agent's `navigate` tool runs on browser targets (`app.url`) and device
- * targets (`app.linkBase`). Core hands the URL to the engine's `navigate` as
- * written; the engine resolves it and enforces its scheme policy.
- */
 import { describe, expect, it } from 'vitest';
 import { resolveNavigationUrl } from '@e2e-dev/core/engine';
 import { defineEngine } from '@e2e-dev/core/lib/engine/index';
@@ -19,11 +14,9 @@ interface RunNavigateOptions {
   readonly app?: { readonly url?: string; readonly bundleId?: string; readonly linkBase?: string };
   readonly pinned?: boolean;
   readonly navigateUrl?: string;
-  /** What the engine's `navigate` opens for the URL core hands it; a throw is the engine refusing it. */
   readonly resolve?: (url: string) => string;
 }
 
-/** A browser engine's rule, as `web()` applies it: `resolveNavigationUrl` against the app's URL. */
 function browserResolver(appUrl: string | undefined): (url: string) => string {
   const base = appUrl === undefined ? undefined : normalizeBaseUrl(appUrl);
   return (url) => resolveNavigationUrl(url, base).url;

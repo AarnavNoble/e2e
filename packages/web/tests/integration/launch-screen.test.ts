@@ -1,9 +1,3 @@
-/**
- * A web context `launch()` opened: `launch({ timeout })` bounds a navigation
- * and a URL wait as it bounds an action, and `screen.keyboard` takes
- * Playwright's key names and a character no US key types.
- */
-
 import { existsSync, mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -18,7 +12,6 @@ import { surfaceOf, web } from '../../src/engine.ts';
 
 let hasWebKit = existsSync(webkit.executablePath());
 if (hasWebKit && process.platform === 'linux') {
-  // WebKit can use a wrapper script, which ldd cannot inspect.
   const missing = await missingBrowserLibraries('webkit', process.env, false);
   const browser = missing.length === 0 ? await webkit.launch({ timeout: 10_000 }).catch(() => undefined) : undefined;
   hasWebKit = browser !== undefined;
@@ -32,7 +25,6 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
   let url = '';
 
   beforeAll(async () => {
-    // A server that never answers `/hangs`, so a navigation that waits for `load` waits until its budget ends.
     let loaded = false;
     server = createServer((request, response) => {
       if (request.url === '/empty') return void response.writeHead(204).end();
@@ -48,7 +40,6 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         return;
       }
       if (request.url === '/lazy-editor') {
-        // An editor built on first focus: the field is swapped for a copy that takes focus in its place.
         response.end(`<!doctype html><label>Formula bar <input value="Total"></label><script>
           const original = document.querySelector('input');
           original.addEventListener('focus', () => {

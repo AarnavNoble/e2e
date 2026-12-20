@@ -6,7 +6,6 @@ import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 /** A selection document or the path to one, relative to the project root. */
 export type FileSelection = { readonly include: readonly string[] } | string;
 
-/** Read on each collection, including a watch rerun. Parse errors can quote the document. */
 async function readSelection(filename: string): Promise<unknown> {
   let bytes: Uint8Array;
   try {
@@ -21,7 +20,6 @@ async function readSelection(filename: string): Promise<unknown> {
   }
 }
 
-/** Match only exact paths from discovery. A stale path must never select a file with the same name elsewhere. */
 export async function includedFiles(source: FileSelection, projectRoot: string, discovered: readonly string[]): Promise<ReadonlySet<string>> {
   const document: unknown = typeof source === 'string' ? await readSelection(path.resolve(projectRoot, source)) : source;
   const location = typeof source === 'string' ? ` in ${source}` : '';

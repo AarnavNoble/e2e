@@ -1,18 +1,3 @@
-/**
- * Fails when a docs page does not compile as standard MDX.
- *
- * Some markup that reads fine in the source fails the standard compiler,
- * such as a bullet list at column 0 inside an indented `<Accordion>`: the
- * indented closing tag joins the last list item, so the component never
- * closes. Any tool that builds these docs with `@mdx-js/mdx` fails on such a
- * page. Every page compiles here with
- * `@mdx-js/mdx` and `remark-gfm`, after its frontmatter, so the reported line
- * and column point into the file.
- *
- * Usage: `node scripts/check-docs-mdx.ts`, part of `pnpm docs:check`.
- * Exits 1 listing every page that fails, with the compiler's reason.
- */
-
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from '@mdx-js/mdx';
@@ -23,7 +8,6 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DOCS = join(ROOT, 'docs');
 const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
 
-/** The page body with its frontmatter blanked line for line, so positions match the file. */
 function body(path: string): string {
   return read(path).replace(FRONTMATTER, (frontmatter) => frontmatter.replace(/[^\n]/g, ''));
 }

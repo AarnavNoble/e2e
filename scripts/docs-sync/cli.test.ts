@@ -22,7 +22,6 @@ interface FixtureRepo {
   commitFile: (relPath: string, content: string, message: string) => string;
 }
 
-/** Creates a bare origin and a clone with `main` and `docs-live` pointing at an initial release commit. */
 function makeRepo(): FixtureRepo {
   const root = mkdtempSync(join(tmpdir(), 'e2e-docs-sync-'));
   roots.push(root);
@@ -82,7 +81,6 @@ function makeRepo(): FixtureRepo {
   return { work, releaseSha, runGit, commitFiles, commitFile };
 }
 
-/** Runs `cli.ts <command>` inside `cwd` and returns status, logs, and parsed GITHUB_OUTPUT. */
 function runCli(
   cwd: string,
   command: 'plan' | 'select' | 'apply' | 'verify' | 'checkpoint',
@@ -121,13 +119,11 @@ void describe('docs-sync cli', () => {
     repo.runGit('push', 'origin', 'main');
     repo.runGit('fetch', 'origin');
 
-    // Switch to `docs-live` and cherry-pick only the first docs commit.
     repo.runGit('checkout', '-B', 'docs-live', 'origin/docs-live');
     repo.runGit('cherry-pick', '-x', docsSha1);
     repo.runGit('push', 'origin', 'docs-live');
     repo.runGit('fetch', 'origin');
 
-    // Without checkpoint: scans merge-base..mainHead, skips docsSha1 (already picked) and codeOnlySha (no docs).
     const fullPlan = runCli(repo.work, 'plan', { TARGET_SHA: mainHead });
     assert.equal(fullPlan.status, 0, fullPlan.stderr);
     assert.match(fullPlan.output, /^has-candidates=true$/m);
@@ -137,20 +133,16 @@ void describe('docs-sync cli', () => {
     assert.match(fullPlan.output, new RegExp(docsSha2));
     assert.match(fullPlan.output, /\.changeset\/bump\.md/);
 
-    // Write checkpoint against the current docs-live baseline and mainHead.
     const checkpointFile = join(mkdtempSync(join(tmpdir(), 'e2e-docs-sync-cp-')), 'checkpoint.json');
     roots.push(dirname(checkpointFile));
     const cp = runCli(repo.work, 'checkpoint', { TARGET_SHA: mainHead, CHECKPOINT_OUT_FILE: checkpointFile });
     assert.equal(cp.status, 0, cp.stderr);
 
-    // Same baseline + checkpoint at mainHead: nothing new to evaluate.
     const caughtUp = runCli(repo.work, 'plan', { TARGET_SHA: mainHead, CHECKPOINT_FILE: checkpointFile });
     assert.equal(caughtUp.status, 0, caughtUp.stderr);
     assert.match(caughtUp.output, /^has-candidates=false$/m);
     assert.match(caughtUp.output, /^candidate-count=0$/m);
 
-    // A release advances origin/docs-live to release2Sha (an ancestor of mainHead):
-    // checkpoint baseline no longer matches, so docsSha2 is re-evaluated.
     repo.runGit('push', '--force', 'origin', `${release2Sha}:refs/heads/docs-live`);
     repo.runGit('fetch', 'origin');
     repo.runGit('checkout', '-B', 'docs-live', 'origin/docs-live');
@@ -223,11 +215,8 @@ void describe('docs-sync cli', () => {
 
   void it('deterministically applies selected commits, strips non-docs paths, and routes conflicts to a branch', () => {
     const repo = makeRepo();
-    // Unreleased commit modifies docs/index.mdx line 1.
     repo.commitFile('docs/index.mdx', '# Unreleased API\n', 'feat: unreleased docs change');
-    // Later commit modifies the same line -> conflicts when cherry-picked onto docs-live.
     const conflictSha = repo.commitFile('docs/index.mdx', '# Unreleased API v2\n', 'docs: edit conflicted heading');
-    // Mixed commit touches both an allowed non-ASCII docs file and a disallowed skill file.
     const mixedSha = repo.commitFiles(
       {
         'docs/日本語.mdx': '# 日本語\n',
@@ -239,7 +228,6 @@ void describe('docs-sync cli', () => {
     repo.runGit('fetch', 'origin');
     repo.runGit('checkout', '-B', 'docs-live', 'origin/docs-live');
 
-    // `select` validates structured decisions against planned candidates.
     const sel = runCli(repo.work, 'select', {
       CANDIDATE_SHAS: JSON.stringify([conflictSha, mixedSha]),
       DECISIONS_JSON: JSON.stringify({
@@ -252,7 +240,6 @@ void describe('docs-sync cli', () => {
     assert.equal(sel.status, 0, sel.stderr);
     assert.match(sel.output, /^has-selected=true$/m);
 
-    // `apply` routes conflictSha to its conflict branch and applies only the allowed file from mixedSha.
     const applied = runCli(repo.work, 'apply', {
       SELECTED_SHAS: JSON.stringify([conflictSha, mixedSha]),
       SKIP_CHECKS: '1',
@@ -262,7 +249,6 @@ void describe('docs-sync cli', () => {
     assert.ok(applied.output.includes(`applied-shas=${JSON.stringify([mixedSha])}\n`));
     assert.ok(applied.output.includes(`conflicted-shas=${JSON.stringify([conflictSha])}\n`));
 
-    // Conflict branch exists with provenance trailer so merging it prevents re-opening a duplicate PR.
     const branch = conflictBranchName(conflictSha);
     assert.equal(repo.runGit('rev-parse', '--verify', `refs/heads/${branch}`).length, 40);
     assert.match(
@@ -276,14 +262,11 @@ void describe('docs-sync cli', () => {
       '',
     );
 
-    // `verify` passes with provenance matching EXPECTED_SHAS.
     const ok = runCli(repo.work, 'verify', { EXPECTED_SHAS: JSON.stringify([conflictSha, mixedSha]) });
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.output, /^has-commits=true$/m);
     assert.match(ok.output, /^commit-count=1$/m);
 
-    // After a maintainer resolves and merges the conflict branch into docs-live,
-    // `plan` skips conflictSha instead of opening another duplicate conflict PR.
     const conflictMsg = repo.runGit('show', '-s', '--format=%B', branch);
     repo.commitFile('docs/index.mdx', '# Resolved docs-live\n', conflictMsg);
     repo.runGit('push', 'origin', 'docs-live');
@@ -297,21 +280,17 @@ void describe('docs-sync cli', () => {
     const repo = makeRepo();
     const pageToDelete = repo.commitFile('docs/old.mdx', '# Old v1\n', 'docs: add old page');
     const modifyDeleteTarget = repo.commitFile('docs/stale.mdx', '# Stale v1\n', 'docs: add stale page');
-    // Seed docs-live with both pages so we can exercise deletions and modify/delete conflicts.
     repo.runGit('push', 'origin', 'main');
     repo.runGit('push', '--force', 'origin', 'HEAD:refs/heads/docs-live');
     repo.runGit('fetch', 'origin');
 
-    // Diverge docs-live on docs/stale.mdx so deleting it on main triggers a modify/delete conflict.
     repo.runGit('checkout', '-B', 'docs-live', 'origin/docs-live');
     repo.commitFile('docs/stale.mdx', '# Stale edited on docs-live\n', 'docs: tweak stale on docs-live');
     repo.runGit('push', 'origin', 'docs-live');
     repo.runGit('checkout', 'main');
 
-    // Unreleased edit on docs/index.mdx to cause a conflict on the mixed delete+conflict commit.
     repo.commitFile('docs/index.mdx', '# Main unreleased\n', 'feat: unreleased index edit');
 
-    // 1. Mixed commit that deletes docs/old.mdx, conflicts on docs/index.mdx, and touches skills/.
     rmSync(join(repo.work, 'docs/old.mdx'));
     repo.runGit('rm', 'docs/old.mdx');
     const deleteAndConflictSha = repo.commitFiles(
@@ -322,12 +301,10 @@ void describe('docs-sync cli', () => {
       'docs: remove old page and update index',
     );
 
-    // 2. Pure deletion of docs/stale.mdx on main -> modify/delete conflict on docs-live.
     repo.runGit('rm', 'docs/stale.mdx');
     repo.runGit('commit', '-m', 'docs: delete stale page');
     const modifyDeleteSha = repo.runGit('rev-parse', 'HEAD');
 
-    // 3. Pure docs commit that already carries an inherited cherry-pick trailer.
     const inheritedTrailerSha = repo.commitFile(
       'docs/inherited.mdx',
       '# Inherited\n',
@@ -350,19 +327,16 @@ void describe('docs-sync cli', () => {
       applied.output.includes(`conflicted-shas=${JSON.stringify([deleteAndConflictSha, modifyDeleteSha])}\n`),
     );
 
-    // Modify/delete conflict branch preserves the requested deletion of docs/stale.mdx.
     const mdBranch = conflictBranchName(modifyDeleteSha);
     assert.match(
       repo.runGit('diff-tree', '--no-commit-id', '--name-status', '-r', mdBranch),
       /^D\tdocs\/stale\.mdx$/m,
     );
-    // Mixed delete+conflict branch exists and leaves docs/old.mdx deleted without skills/.
     const dcBranch = conflictBranchName(deleteAndConflictSha);
     const dcFiles = repo.runGit('diff-tree', '--no-commit-id', '--name-only', '-r', dcBranch);
     assert.match(dcFiles, /docs\/old\.mdx/);
     assert.doesNotMatch(dcFiles, /skills\//);
 
-    // Verification accepts the inherited-trailer commit because its final trailer matches EXPECTED_SHAS.
     const verified = runCli(repo.work, 'verify', { EXPECTED_SHAS: JSON.stringify(selected) });
     assert.equal(verified.status, 0, verified.stderr);
     assert.match(verified.output, /^commit-count=1$/m);
@@ -377,19 +351,16 @@ void describe('docs-sync cli', () => {
     repo.runGit('fetch', 'origin');
     repo.runGit('checkout', '-B', 'docs-live', 'origin/docs-live');
 
-    // No commits yet -> has-commits=false.
     const empty = runCli(repo.work, 'verify');
     assert.equal(empty.status, 0, empty.stderr);
     assert.match(empty.output, /^has-commits=false$/m);
 
-    // Arbitrary hand-edited commit on an allowed docs path without provenance -> rejected.
     repo.commitFile('docs/arbitrary.mdx', 'injected by model\n', 'docs: arbitrary edit');
     const noProvenance = runCli(repo.work, 'verify');
     assert.notEqual(noProvenance.status, 0);
     assert.match(noProvenance.stderr, /provenance trailer/);
     repo.runGit('reset', '--hard', 'origin/docs-live');
 
-    // Fake trailer citing goodSha while touching an unrelated allowed docs file -> rejected.
     repo.commitFile(
       'docs/unrelated.mdx',
       'injected\n',
@@ -400,20 +371,17 @@ void describe('docs-sync cli', () => {
     assert.match(forgedFile.stderr, /paths not changed in source commit/);
     repo.runGit('reset', '--hard', 'origin/docs-live');
 
-    // Valid cherry-pick of goodSha fails when goodSha is not in EXPECTED_SHAS.
     repo.runGit('cherry-pick', '-x', goodSha);
     const unexpected = runCli(repo.work, 'verify', { EXPECTED_SHAS: '[]' });
     assert.notEqual(unexpected.status, 0);
     assert.match(unexpected.stderr, /not in EXPECTED_SHAS/);
 
-    // Dirty working tree -> fails.
     writeFileSync(join(repo.work, 'docs/untracked.mdx'), 'dirty\n');
     const dirty = runCli(repo.work, 'verify');
     assert.notEqual(dirty.status, 0);
     assert.match(dirty.stderr, /working tree is not clean/);
     rmSync(join(repo.work, 'docs/untracked.mdx'));
 
-    // Touching a disallowed path in one commit and reverting it in a later commit still fails.
     repo.runGit('cherry-pick', '-x', badSha);
     repo.commitFile(
       'packages/core/index.ts',
@@ -434,7 +402,6 @@ void describe('docs-sync cli', () => {
     repo.runGit('fetch', 'origin');
     repo.runGit('checkout', '-B', 'docs-live', 'origin/docs-live');
 
-    // Apply the same file content directly on docs-live so cherry-picking alreadyThereSha is empty.
     repo.commitFile('docs/already.mdx', '# Same\n', 'docs: already present on docs-live');
     const emptyPick = runCli(repo.work, 'apply', {
       SELECTED_SHAS: JSON.stringify([alreadyThereSha]),
@@ -444,7 +411,6 @@ void describe('docs-sync cli', () => {
     assert.match(emptyPick.output, /^applied-count=0$/m);
     assert.match(emptyPick.stdout, /empty cherry-pick/);
 
-    // A non-conflict cherry-pick failure (index.lock held) throws instead of being treated as empty.
     const lockFile = join(repo.work, '.git', 'index.lock');
     writeFileSync(lockFile, 'locked\n');
     try {
@@ -459,7 +425,6 @@ void describe('docs-sync cli', () => {
       rmSync(lockFile, { force: true });
     }
 
-    // Failing pnpm check saves a failed-check branch with provenance and rolls back docs-live.
     const fakeBin = mkdtempSync(join(tmpdir(), 'e2e-docs-sync-bin-'));
     roots.push(fakeBin);
     const fakePnpm = join(fakeBin, 'pnpm');
@@ -480,7 +445,6 @@ void describe('docs-sync cli', () => {
     );
     assert.equal(repo.runGit('status', '--porcelain'), '');
 
-    // Missing pnpm binary (spawn error) throws and rolls back the unchecked commit.
     const headBeforeSpawnFail = repo.runGit('rev-parse', 'HEAD');
     const noPnpmBin = mkdtempSync(join(tmpdir(), 'e2e-docs-sync-nopnpm-'));
     roots.push(noPnpmBin);
@@ -494,7 +458,6 @@ void describe('docs-sync cli', () => {
     assert.match(spawnFail.stderr, /failed to spawn pnpm run/);
     assert.equal(repo.runGit('rev-parse', 'HEAD'), headBeforeSpawnFail);
 
-    // Dirty worktree is rejected before apply modifies anything.
     const dirtyFile = join(repo.work, 'docs/local-untracked.mdx');
     writeFileSync(dirtyFile, 'untracked\n');
     try {

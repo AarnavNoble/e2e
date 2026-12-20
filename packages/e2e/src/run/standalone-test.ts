@@ -1,14 +1,3 @@
-/**
- * One collected test run on a standalone attempt: `e2e mcp`'s
- * `open_session {test}`. The test's `beforeAll` and `beforeEach` hooks, its
- * `test.extend()` fixtures, and its body run on the attempt's fixtures under
- * the test's timeout, the way a worker runs them, and the attempt then stays
- * where the body stopped, passed or failed, so a coding agent can look at the
- * screen the test ended on. Teardown (`afterEach` hooks, fixture teardowns,
- * `afterAll` hooks) waits for the attempt's close. The replay cache serves
- * the run as it serves a run's first attempt, settled when the body ends.
- */
-
 import { isModelUnreachable } from '@e2e-dev/core/lib/agent/error';
 import type { AttemptGuestSessions } from './guests.ts';
 import { ContextRecordings } from './context-recordings.ts';
@@ -48,7 +37,6 @@ import type { FailureEvidence, RunError } from './records.ts';
 import { sessionLedger } from '@e2e-dev/core/lib/run/secrecy';
 import { isOwnStep, type StepRecord } from '@e2e-dev/core/lib/run/steps';
 
-/** A queue: each piece of work starts once every piece queued before it has settled. */
 function oneAtATime(): <T>(work: () => Promise<T>) => Promise<T> {
   let tail: Promise<unknown> = Promise.resolve();
   return (work) => {
@@ -58,36 +46,16 @@ function oneAtATime(): <T>(work: () => Promise<T>) => Promise<T> {
   };
 }
 
-/**
- * Test code runs one turn at a time per process, a run's hooks and body or
- * its teardown: `expect.poll`, `expect.soft`, and `test.skip` find the running
- * attempt through one slot per process (`publishAttempt`), and a rejection
- * nobody handled is charged to the turn it lands in.
- */
 const takeTurn = oneAtATime();
-/** Collection takes one slot per process too (`collectModule`), and a file's top-level await can yield it. */
 const collectAlone = oneAtATime();
 
-/** The test `open_session {test}` runs, as `e2e run`'s collection and selection found it on the session's target. */
 export interface StandaloneTest {
   readonly pair: TestTargetPair;
-  /** The test's file as collection imported it; the attempt adopts that import as the test's realm. */
   readonly file: CollectedFile;
 }
 
-/** Tests a `TEST_AMBIGUOUS` message names before it counts the rest. */
 const MAX_LISTED_TESTS = 10;
 
-/**
- * Collects the project the way `e2e run <positional>` does and returns the one
- * test the positional selects on `target`. A positional that selects nothing
- * fails with `e2e run`'s `NO_TESTS` message, one that selects several with
- * `TEST_AMBIGUOUS` listing them, and a test a session cannot run alone with
- * `SESSION_TEST_UNSUPPORTED`: a serial group member, a test that starts from
- * a setup test's saved session, and a test that runs as several agents.
- * `graph` is the module graph the project's files load in, so an edit to a
- * file the test imports is seen by the next session.
- */
 export async function selectStandaloneTest(
   config: ResolvedConfig,
   target: ResolvedTarget,
@@ -96,7 +64,6 @@ export async function selectStandaloneTest(
 ): Promise<StandaloneTest> {
   const collection = await collectAlone(() => collect(config, [positional], graph));
   const { pairs } = select(collection, config, { targetIds: [target.name] }, { noTestsHint: 'name a test file the config finds, alone when it holds one test, or with :line on the line its test( call is on, not a line inside the test' });
-  // A serial group's other members run beside a selected one; only what the positional named counts.
   const runnable = pairs.filter((pair) => pair.disposition === 'run' && pair.test.kind === 'test' && pair.test.selected);
   const tests = [...new Map(runnable.map((pair) => [pair.test.id, pair.test])).values()];
   if (tests.length > 1) {
@@ -121,12 +88,10 @@ export async function selectStandaloneTest(
     const agents = [pair, ...otherAgents].map((each) => `"${each.agent}"`).join(', ');
     throw unsupported(`${named} runs as agents ${agents}; a session runs one, so run it with npx e2e run`);
   }
-  // Selection pairs only the tests of collected files.
   const file = collection.files.find((candidate) => candidate.file === pair.test.file)!;
   return { pair, file };
 }
 
-/** `tests/a.e2e.ts:12`, the line the test is declared on, or the file alone when the declaration is in a module it imports. */
 export function testLocation(test: Pick<TestIdentity, 'file' | 'source'>): string {
   return test.source === undefined ? test.file : `${test.file}:${test.source.line}`;
 }
@@ -135,62 +100,34 @@ function unsupported(message: string): ConfigurationError {
   return new ConfigurationError('SESSION_TEST_UNSUPPORTED', message);
 }
 
-/** How the test's hooks and body ended. */
 export interface StandaloneTestOutcome {
   readonly status: 'passed' | 'failed' | 'timed-out' | 'skipped' | 'interrupted';
   readonly error?: SerializedError | undefined;
-  /** Failures that landed after the first: a step the body did not await, soft assertions beside a thrown one. */
   readonly secondaryErrors: readonly SerializedError[];
   readonly skipReason?: string | undefined;
-  /** Set when the test was marked expected to fail; see `settleExpectedFailure`. */
   readonly expectedFailure?: ExpectedFailureInfo | undefined;
-  /** What the screen held when the failure landed: the URL, and the nodes nearest a locator that matched nothing. */
   readonly failure?: FailureEvidence | undefined;
   readonly durationMs: number;
   readonly steps: readonly StepRecord[];
 }
 
 export interface StandaloneTestRun {
-  /** Runs the test's hooks and body, once; the attempt stays where the body stopped. */
   run(): Promise<StandaloneTestOutcome>;
-  /**
-   * Runs what the body left set up: `afterEach` hooks, fixture teardowns, then
-   * `afterAll` hooks. Once, after the run settled; nothing when it never
-   * started. Never rejects: every failure is returned, `afterAll`'s through
-   * the worker's run errors.
-   */
   teardown(): Promise<readonly SerializedError[]>;
 }
 
-/** The phases a standalone run moves through before its teardown. */
 type RunPhase = 'beforeAll' | 'beforeEach' | 'body';
 
-/**
- * What a run leaves for its teardown: the realm whose scopes it entered, and
- * what its fixtures leave to clean up, when it got as far as binding them.
- */
 interface Started {
   readonly realm: Realm;
   readonly teardowns: readonly AttemptCleanup[];
-  /** Whether the test's final verdict is a skip, which a later skip in its teardown agrees with. */
   readonly skipped: boolean;
 }
 
-/** Where a rejection nobody handled goes while test code takes its turn. */
 let strayInTurn: ((cause: unknown) => void) | undefined;
-/** Runs whose turn ended and whose teardown has not, oldest first: a promise their test left can still reject. */
 const liveRuns: { readonly late: (cause: unknown) => void }[] = [];
-/** The test the run that ended last ran, which a rejection landing once every such session closed most likely came from. */
 let lastTest: string | undefined;
 
-/**
- * Takes a rejection nobody in the process handled once a session has run a
- * test, as a run's worker does once a test has run: test code taking its
- * turn fails with it, the way a body cut short by its timeout does; between
- * turns the newest run still open reports it at its close; and once every
- * such session closed, `warn` tells the operator. False before any session
- * ran a test, so the caller treats it as any uncaught error.
- */
 export function claimStrayRejection(cause: unknown, warn: (message: string) => void): boolean {
   if (strayInTurn !== undefined) {
     strayInTurn(cause);
@@ -206,7 +143,6 @@ export function claimStrayRejection(cause: unknown, warn: (message: string) => v
   return true;
 }
 
-/** Binds one test to an attempt; nothing runs until `run`. */
 export function createStandaloneTestRun(env: AutomationSession, test: StandaloneTest, hosting: {
   readonly config: ResolvedConfig;
   readonly target: ResolvedTarget;
@@ -218,9 +154,7 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
 }): StandaloneTestRun {
   const { config, target, guests } = hosting;
   const { steps, attemptId } = env;
-  // As in a run: whether the session reports errors is known once its handle opens, so a test that fails on them is refused before it runs.
   requireAppErrors(test.pair, target, env.session);
-  // Timing out the test must leave the inspector usable on the same screen.
   const budget = new AttemptBudget(env.signal, new Deadline(test.pair.options.timeout));
   const recordings = config.cache.mode === 'off' ? undefined : new ContextRecordings({
     cache: config.cache, projectRoot: config.projectRoot, projectId: config.projectId, testId: test.pair.test.id,
@@ -240,15 +174,11 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
     config, target, services: env.client.services, interruptSignal: env.signal, runErrors,
   });
   let ran: Promise<Started | undefined> | undefined;
-  /** Whether the run's turn came; a teardown before then leaves nothing to tear down. */
   let begun = false;
   let tearingDown: Promise<readonly SerializedError[]> | undefined;
-  /** Whether the body passed with failOnAppError on and no uncaught error, so the close checks again for those after it. */
   let appErrorsAtClose = false;
-  /** `stepSource` is the line the step that threw `cause` reported, read off `cause` unless it was classified already. */
   const serialize = (cause: unknown, phase: ErrorPhase, stepSource = steps.sourceOf(cause)): SerializedError =>
     serializeError(classifyError(cause), { phase, projectRoot: config.projectRoot, redact: env.redact, stepSource });
-  /** What a promise the test left rejected with after its turn ended. */
   const lateErrors: SerializedError[] = [];
   const self = {
     late: (cause: unknown): void => {
@@ -267,18 +197,14 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
     const startedMs = Date.now();
     const { pair } = test;
     const realm = realms.adopt(test.file.registration, test.file);
-    // The realm adopts the registration collection made the test from.
     const registered = findRegistered(realm, pair.test)!;
     const secondaryErrors: SerializedError[] = [];
     let failure: E2EError | undefined;
     let failurePhase: RunPhase = 'beforeAll';
-    /** The line the step that threw `failure` reported, read off what was thrown: classifying a string keeps no trace of it. */
     let failureSource: SerializedError['source'];
     let skipped: CaughtRuntimeSkip | undefined;
     let expectedFailure = pair.options.expectedFailure;
     let timedOut = false;
-    // As in a run's attempt: confirmation stops at what was verified when the
-    // failure landed, and a failure only a missing model explains implicates nothing.
     let lastVerifiedAtFailure = -1;
     let implicatesUnconfirmed = false;
     const fail = (cause: unknown, phase: RunPhase): void => {
@@ -295,11 +221,8 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
       failureSource = stepSource;
     };
     let phase: RunPhase = 'beforeAll';
-    /** How many steps the test had recorded when its body ended; a body cut short that runs on records more. */
     let stepsRan: number | undefined;
-    /** Ends the body the way its timeout does, while the body's race is pending. */
     let cutBody: ((cause: unknown) => void) | undefined;
-    // A rejection nobody handled is charged to this turn, as a run's worker charges the attempt in flight.
     strayInTurn = (cause) => (cutBody === undefined ? fail(cause, phase) : cutBody(cause));
 
     const hookFailure = await realms.enterScopes(realm, registered);
@@ -307,10 +230,8 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
     if (hookFailure !== undefined) {
       fail(new E2EError('test', hookFailure.code, hookFailure.message), 'beforeAll');
     } else {
-      // The test's own timeout bounds its hooks and body; `test.setTimeout` changes it for this run.
       const bodyAbort = budget.enter(env.signal, pair.options.timeout);
       const timeout = new AttemptTimeout(budget, pair.options.timeout, steps);
-      // Planned and bound before the attempt is published: a fixture rule broken here leaves nothing to undo.
       const attemptFixtures = planAttemptFixtures(target, registered, {
         beforeEach: realms.hooksFor(realm, registered, 'beforeEach'),
         afterEach: realms.hooksFor(realm, registered, 'afterEach'),
@@ -337,11 +258,8 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
         },
         publication.signal,
       );
-      // The session's recorder is the test's while it runs, and the session's again after.
       const sessionOwner = steps.owner;
-      // Whatever happens below, the slot is free for the next test once the body is done.
       try {
-        /** Set once the body's race settled: a body cut short that runs on is no longer the test's to report. */
         let bodyOver = false;
         const enter = (next: RunPhase, owner: string): void => {
           timeout.checkSetup();
@@ -349,7 +267,6 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
           steps.phase = next === 'beforeEach' ? 'beforeEach' : undefined;
           steps.owner = owner;
         };
-        /** Steps and polls the body left running, failed at their call and cancelled; see `executeAttempt`. */
         const abandonNotAwaited = async (): Promise<E2EError[]> => {
           if (bodyOver) return [];
           const pollsNotAwaited = polls.close();
@@ -401,16 +318,11 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
           bodyOver = true;
           stepsRan = steps.all().length;
         }
-        // A body cut short still runs until it reaches a harness call, which
-        // fails on its aborted budget; it gets the cleanup budget to get there
-        // while the turn is still its own.
         await withTimeout(work, config.cleanupTimeout, () => new Error('the test body did not stop')).catch(() => undefined);
         await guests.quiesce();
-        // A rejection the body left unawaited lands once the microtasks drain.
         await new Promise<void>((resolve) => setImmediate(resolve));
         const lateSoft = soft.close(env.redact);
         if (lateSoft !== undefined) fail(lateSoft, 'body');
-        // A callback the engine ran for the body (a route handler) fails on a path no step awaits.
         for (const cause of await guests.settlePhase(env.settle())) fail(cause, 'body');
         if (failure === undefined && skipped === undefined && !env.signal.aborted && failsOnAppError(pair, target)) {
           const appErrors = uncaughtAppErrorFailure([steps.appLogs, ...guests.appLogStores()]);
@@ -427,7 +339,6 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
     const interrupted = env.signal.aborted;
     const completedStatus = skipped === undefined ? 'passed' : 'skipped';
     const status = failure === undefined ? completedStatus : classifyAttemptStatus(failure, timedOut, interrupted);
-    // The verdict stands: what lands from here on is noted beside it.
     strayInTurn = (cause) => secondaryErrors.push(serialize(cause, 'body'));
     let evidence: FailureEvidence | undefined;
     if (failure !== undefined && !interrupted) {
@@ -454,7 +365,6 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
             },
       );
     }
-    // Parked until teardown: a body that outlived its turn finds every harness call refused.
     budget.end();
     const verdict: { status: StandaloneTestOutcome['status']; error?: SerializedError; skip?: string; secondaryErrors: SerializedError[]; expectedFailure?: ExpectedFailureInfo } = {
       status,
@@ -478,7 +388,6 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
 
   const run = (): Promise<StandaloneTestOutcome> => {
     const executed = takeTurn(async () => {
-      // A session closed or cancelled while it waited for its turn runs none of the test's code.
       if (tearingDown !== undefined || env.signal.aborted) throw new InfrastructureError('CANCELLED', 'the session ended before its test ran');
       begun = true;
       lastTest = test.pair.test.titlePath.join(' › ');
@@ -503,7 +412,6 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
       const retryErrors: SerializedError[] = [];
       strayInTurn = (cause) => errors.push(serialize(cause, 'afterEach'));
       const soft = new SoftFailures();
-      // As after a run's body: a soft matcher in a teardown hook finds the collection closed.
       soft.close(env.redact);
       const publication = new AbortController();
       try {
@@ -515,19 +423,15 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
           recordSecondaryError: (error) => { retryErrors.push(serialize(error, 'afterEach')); },
         }, publication.signal);
         steps.phase = 'afterEach';
-        // Each teardown gets its own cleanup budget, as in a run's attempt.
         for (const hook of started.teardowns) {
           const hookAbort = budget.enter(env.signal, config.cleanupTimeout);
           try {
             await runHook(hook.label, hook.run, new AttemptTimeout(budget, config.cleanupTimeout, steps), () => hookAbort.abort());
           } catch (cause) {
-            // As in a run's attempt: a skip after a skipped test agrees with it.
             recordTeardownThrow(cause, started.skipped && errors.length === 0, (late) => errors.push(serialize(late, 'afterEach')));
           }
         }
         for (const cause of await guests.settlePhase(env.settle())) errors.push(serialize(cause, 'afterEach'));
-        // The body ended with none, so every uncaught error here came after it: while the session's tools drove the app, or in teardown.
-        // The clients the test left open stay open through the hooks, which may use them, and close first, as in a run.
         if (appErrorsAtClose) {
           await guests.closeAll();
           const appErrors = uncaughtAppErrorFailure([steps.appLogs, ...guests.appLogStores()]);
@@ -551,7 +455,6 @@ export function createStandaloneTestRun(env: AutomationSession, test: Standalone
     tearingDown ??= (async () => {
       const errors = await tearDownTest();
       await suiteHooks.tearDownWorkerFixtures();
-      // A beforeAll failure was already reported as the test's outcome.
       return [...errors, ...runErrors.map(({ error }) => error).filter((error) => error.phase !== 'beforeAll')];
     })();
     return tearingDown;

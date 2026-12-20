@@ -10,7 +10,6 @@ type Database = NonNullable<Origin['indexedDB']>[number];
 type Store = Database['stores'][number];
 type KeyPath = Pick<Store, 'keyPath' | 'keyPathArray'>;
 
-/** The v1 wire tags for IndexedDB keys and values that cannot travel as plain JSON. */
 interface Encoded {
   id?: number;
   ref?: number;
@@ -29,7 +28,6 @@ interface Encoded {
   m?: { k: unknown; v: unknown }[];
 }
 
-/** Runs entirely in an isolated world. CDP's own by-value JSON would lose typed arrays and dates. */
 async function originStorage(origin: string, seed?: Origin): Promise<Origin | undefined> {
   if (location.origin !== origin) throw new Error('storage origin changed');
   type ViewCtor = (new (buffer: ArrayBuffer, byteOffset?: number, length?: number) => ArrayBufferView) & { readonly BYTES_PER_ELEMENT?: number };
@@ -125,7 +123,6 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
             b: '', type: item.type,
             ...(item instanceof File ? { file: { name: item.name, lastModified: item.lastModified } } : {}),
           };
-          // Assign reference ids synchronously, then read the bytes after walking the records.
           readBlobs.push(async () => { blob.b = base64(new Uint8Array(await item.arrayBuffer())); });
           return { id, blob };
         }
@@ -146,7 +143,6 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
         }
         if (item instanceof Map) return { id, m: [...item].map(([key, value]) => ({ k: encode(key), v: encode(value) })) };
         if (item instanceof Set) return { id, s: [...item].map(encode) };
-        // Fallback for structured-cloneable platform objects (e.g. DOMPoint, DOMRect): serialize enumerable properties as a plain object so cookies and other storage stay exportable.
         const entries: { k: string; v: unknown }[] = [];
         for (const key in item as Record<string, unknown>) {
           const val = (item as Record<string, unknown>)[key];
@@ -331,7 +327,6 @@ async function originStorage(origin: string, seed?: Origin): Promise<Origin | un
 
 const worlds = new WeakMap<Session, Map<string, Promise<Protocol.Page.CreateIsolatedWorldResponse>>>();
 
-/** A frame keeps its world until the document changes or the frame leaves. */
 function storageWorld(session: Session, frameId: string): Promise<Protocol.Page.CreateIsolatedWorldResponse> {
   let frames = worlds.get(session);
   if (!frames) {
@@ -358,10 +353,8 @@ function storageWorld(session: Session, frameId: string): Promise<Protocol.Page.
   return world;
 }
 
-/** The frame showed another origin by the time its storage was read: it navigated after it was picked for its origin. */
 class StorageOriginChanged extends Error {}
 
-/** Passes saved data as protocol arguments so no saved string becomes JavaScript source. */
 async function storageForFrame(session: Session, frameId: string, origin: string, seed?: Origin): Promise<unknown> {
   const { executionContextId } = await storageWorld(session, frameId);
   const { result, exceptionDetails } = await session.send('Runtime.callFunctionOn', {
@@ -370,7 +363,6 @@ async function storageForFrame(session: Session, frameId: string, origin: string
     awaitPromise: true, returnByValue: true,
   });
   if (exceptionDetails) {
-    // `originStorage` runs from its source text, so its own words are the only way it can name this case.
     if ((exceptionDetails.exception?.description ?? exceptionDetails.text).includes('storage origin changed')) {
       throw new StorageOriginChanged('the frame left the origin before its storage was read');
     }
@@ -379,7 +371,6 @@ async function storageForFrame(session: Session, frameId: string, origin: string
   return result.value;
 }
 
-/** Prefer live frames and read closed origins in a background target of the same context. */
 export async function exportStorageState(
   connection: Connection, browserContextId: string | undefined, openSessions: readonly Session[],
   knownOrigins: ReadonlySet<string> = new Set(), router?: TargetRouter, signal = new AbortController().signal,
@@ -396,7 +387,6 @@ export async function exportStorageState(
     }
     for (const child of childFrames ?? []) await visit(session, child);
   };
-  // A frame that closed or navigated away leaves its origin to the background read.
   const ignoreClosedFrame = (cause: unknown) => {
     if (connection.isClosed() || (!isDisconnectedError(cause) && !isNavigationRaceError(cause) && !(cause instanceof StorageOriginChanged))) throw cause;
   };
@@ -421,7 +411,6 @@ export async function exportStorageState(
   };
 }
 
-/** Loads a synthetic same-origin document without contacting the app or running its service workers. */
 async function backgroundStorage(
   connection: Connection, browserContextId: string | undefined, origin: string, router: TargetRouter | undefined, signal: AbortSignal, seed?: Origin,
 ): Promise<unknown> {
@@ -435,7 +424,6 @@ async function backgroundStorage(
   const active = AbortSignal.any([signal, disconnected.signal]);
   const wait = <T>(work: Promise<T>) => raceAbort(work, active, 'browser storage');
   let release: (() => void) | undefined;
-  // Register the claim before CDP can report the target, even on a synchronous transport.
   const created = Promise.resolve().then(() => {
     active.throwIfAborted();
     return root.send('Target.createTarget', {
@@ -478,7 +466,6 @@ async function backgroundStorage(
   }
 }
 
-/** Seeds a new, unpublished browser context without leaking rejected credentials through errors. */
 export async function importStorageState(
   connection: Connection, browserContextId: string | undefined, state: StorageSnapshot, router?: TargetRouter, signal = new AbortController().signal,
 ): Promise<void> {

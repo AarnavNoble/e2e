@@ -1,10 +1,3 @@
-/**
- * A web target's `app.permissions` in a real browser: headless Chromium
- * refuses the clipboard to a page unless the target grants it, by name or
- * with `'all'`, and a grant holds on every context a handle opens. Driven through the engine,
- * as core drives it.
- */
-
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppPermissionState } from '@e2e-dev/core/engine';
 import { type WebEngine } from '../../src/index.ts';
@@ -14,7 +7,6 @@ import { testPage, appAt, call, openHandle, startWorker, type OpenedHandle, type
 
 const operation = () => call({ timeoutMs: 30_000 });
 
-/** One worker for a target granting some permissions, and the handle it opened. */
 interface Booted {
   readonly engine: WebEngine;
   readonly worker: AnyWorker;
@@ -32,7 +24,6 @@ describe('app permissions', () => {
     await app.close();
   });
 
-  /** Starts one worker for a target granting `permissions` and opens a handle. */
   async function boot(permissions?: Readonly<Record<string, AppPermissionState>> | 'all'): Promise<Booted> {
     const declared = permissions === undefined ? {} : { permissions };
     const { engine, worker } = await startWorker({}, { app: appAt(app.url, { declared }) });
@@ -44,7 +35,6 @@ describe('app permissions', () => {
     await booted.worker.dispose({ signal: AbortSignal.timeout(30_000) });
   }
 
-  /** Opens the app and copies `text` through the async clipboard, reading it back: the text, or the error the page got. */
   async function copy(booted: Booted, text: string): Promise<string> {
     const { handle } = booted.opened;
     await handle.navigate({ url: app.url }, operation());
@@ -82,7 +72,6 @@ describe('app permissions', () => {
 
   it("opens a handle under 'all' on a browser that refuses one name as unknown, granting the rest", async () => {
     const booted = await boot('all');
-    // Every context from here on answers like an older Chrome over CDP that does not know localNetworkAccess.
     const send = Connection.prototype.send;
     const attempts: string[][] = [];
     const spy = vi.spyOn(Connection.prototype, 'send').mockImplementation(async function (this: Connection, method, params, session) {
@@ -96,7 +85,6 @@ describe('app permissions', () => {
     try {
       await booted.opened.close();
       booted.opened = await openHandle(booted.worker);
-      // Refused with the whole list, then granted without the unknown name.
       expect(attempts.map((names) => names.includes('localNetworkAccess'))).toEqual([true, false]);
       expect(await copy(booted, 'the rest')).toBe('the rest');
     } finally {

@@ -11,7 +11,6 @@ const SECRET = 'sdk-sentinel-4242-private-value';
 
 afterEach(() => { for (const fixture of projects.splice(0)) fixture.cleanup(); });
 
-/** Captures the real process streams around an embedded suite, independently of Vitest's output. */
 async function inHost(files: Record<string, string>) {
   const fixture = createProject(files);
   projects.push(fixture);

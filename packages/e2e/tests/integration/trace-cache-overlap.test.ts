@@ -1,4 +1,3 @@
-/** Overlapping steps share a timeline, even across clients. */
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { launch, prepare } from '@e2e-dev/core';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
@@ -10,7 +9,6 @@ import { nodeIdFor } from '../helpers/fake-loop-model.ts';
 import { counterTarget, createProject, resultByTitle, runExisting } from '../helpers/run-project.ts';
 import { readEntries } from '../helpers/trace-cache.ts';
 
-/** A counter per client and a shared count of live executor calls. */
 function counter() {
   const calls = { count: 0 };
   const executor: StepExecutor = {
@@ -93,7 +91,6 @@ it('evicts a replay when the only check runs inside the acting client\'s hook', 
   } finally { project.cleanup(); }
 });
 
-/** Shared project and cache across independent launches of the same checkout. */
 function checkoutSessions(executor: StepExecutor) {
   const project = createProject({ 'package.json': '{}' });
   const runtime = prepare(createFakeEngine({ scene: shop }).engine, {

@@ -16,12 +16,10 @@ export interface HostReservation {
 
 export type ReserveHost = (engine: string, target: string) => HostReservation;
 
-/** Slot contention can clear between attempts without a configuration change. */
 export function resourceBusy(message: string): E2EError {
   return new E2EError('infrastructure', 'ENGINE_FAILURE', message, { retryable: true });
 }
 
-/** Wait for earlier allocations to commit before picking a resource. */
 export async function availability(reservation: HostReservation, engine: string, signal: AbortSignal) {
   const held = await withAbort(reservation.ready, signal, cancelledError);
   if (held === 'blocked') {
@@ -30,7 +28,6 @@ export async function availability(reservation: HostReservation, engine: string,
   return held;
 }
 
-/** Fixed allocations and live hosts. Only provisioning is serialized, per engine. */
 export class HostReservations {
   private readonly blocked = new Map<string, HostReservation>();
   private readonly pending = new Map<string, Promise<void>>();
@@ -42,7 +39,6 @@ export class HostReservations {
     readonly limit: number | undefined;
   }) {}
 
-  /** A failed or cancelled startup releases its turn even if it never commits. */
   readonly reserve: ReserveHost = (engine, target) => {
     const previous = this.pending.get(engine) ?? Promise.resolve();
     let done!: () => void;

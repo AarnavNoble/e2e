@@ -60,12 +60,10 @@ describe('serializeLedger', () => {
       explanation,
       cache: { mode: 'self-finalized', replayedActions: 2, totalActions: 2 },
     });
-    // Projection is the trust boundary where records become model input; the notice goes there.
     const { text } = serializeLedger(projectPriorSteps([replayed]), 65_536);
     expect(text).toContain('recorded in an earlier run: opened the customers page');
     expect(text).not.toContain('replayed 2 recorded');
     expect(text).not.toContain('observed:');
-    // A step the executor ran keeps its explanation as written, whatever it starts with.
     const ran = step({ api: 'agent.act', label: 'open customers', explanation, cache: { mode: 'missed', replayedActions: 0, totalActions: 0 } });
     expect(serializeLedger(projectPriorSteps([ran]), 65_536).text).toContain('replayed 2 recorded');
   });

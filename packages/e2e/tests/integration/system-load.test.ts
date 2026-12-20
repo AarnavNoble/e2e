@@ -1,8 +1,3 @@
-/**
- * The runner samples machine load around its tests and records it on the
- * report and the `run-finished` event alike.
- */
-
 import { expect, it } from 'vitest';
 import type { RunEvent } from '../../src/run/events.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
@@ -41,7 +36,6 @@ it('records observed peak concurrency, not the configured cap or sequential setu
   const quick = (title: string) => `import { test } from 'e2e';\n\ntest('${title}', async () => {\n  await new Promise((resolve) => setTimeout(resolve, 300));\n});\n`;
   const setup = `import { test } from 'e2e';\n\ntest.setup('auth', { sessions: ['auth'] }, async ({ session }) => {\n  await new Promise((resolve) => setTimeout(resolve, 150));\n  await session.save('auth');\n});\n`;
   const dependent = `import { test } from 'e2e';\n\ntest('needs auth', { session: 'auth' }, async () => {\n  await new Promise((resolve) => setTimeout(resolve, 300));\n});\n`;
-  // Both files synchronize on disk so the two workers are guaranteed to overlap even if one boots slowly.
   const barrier = (mine: string, other: string) => `import { existsSync, writeFileSync } from 'node:fs';
 import { test } from 'e2e';
 

@@ -1,15 +1,8 @@
-/**
- * Retrying top-level `Page.*` commands across Chromium's brief RenderDocument
- * commit gap (`-32000: Not attached to an active page`), while still failing
- * immediately on other protocol errors or when the call's budget expires.
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { Connection } from '../../src/cdp/connection.ts';
 import { PageTarget } from '../../src/page.ts';
 import { call, testSurface } from './helpers/surface.ts';
 
-/** Creates a test surface whose app reports itself running so `back()` reaches the fake window session. */
 function runningSurface() {
   const surface = testSurface();
   vi.spyOn(surface['app'], 'running', 'get').mockReturnValue(true);
@@ -18,7 +11,6 @@ function runningSurface() {
 
 type Reply = { readonly result: object } | { readonly error: { readonly code: number; readonly message: string } };
 
-/** Builds a fake CDP session whose handler returns either a result or a CDP protocol error per command. */
 function scriptedSession(reply: (method: string, count: number, params: Record<string, unknown>) => Reply) {
   let receive: (message: string) => void = () => undefined;
   const counts = new Map<string, number>();
@@ -142,7 +134,6 @@ describe('Electron history and reload during RenderDocument commit', () => {
     const { session } = scriptedSession((method, count) => {
       if (method === 'Page.reload') {
         if (count === 1) {
-          // Simulate the earlier navigation committing and loading during the 10ms retry wait.
           queueMicrotask(() => {
             page.documentChanged();
             page.markLoaded();

@@ -1,5 +1,3 @@
-/** trace-1 key identity. */
-
 import { describe, expect, it } from 'vitest';
 import {
   buildTraceCacheKey,
@@ -82,8 +80,6 @@ describe('traceCacheKeyHash', () => {
     expect(traceCacheKeyHash(buildTraceCacheKey({ ...parts, ...override }))).not.toBe(hash);
   });
 
-  // Every committed .e2e/cache entry is filed under this hash, so a change here misses all of them after an upgrade.
-  // Change it only with a changeset saying so, and re-key the recordings committed under apps/.
   it('hashes a fixed key to the same value across releases', () => {
     expect(traceCacheKeyHash(buildTraceCacheKey(parts))).toBe('188b2eac7970db5ddd1a3f5c43c7ec3dc39324f4982f657384e0ef86367cfe60');
     const withParams = {

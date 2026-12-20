@@ -1,11 +1,3 @@
-/**
- * Screens in a real browser: every tab is addressable on its own. A call
- * that names a tab (`EngineCall.screenId`) reads and acts on it in the
- * background, the first tab stays `FIRST_SCREEN` whichever tab is shown,
- * and each tab keeps its own node references. Driven through the engine
- * methods core calls.
- */
-
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -39,7 +31,6 @@ const PAGES: Readonly<Record<string, string>> = {
     <div id="sink" ondragover="event.preventDefault()" ondrop="this.textContent = event.dataTransfer.getData('text/plain')" style="height: 40px">Sink</div>
     <div style="height: 3000px"></div>`,
   '/other': '<!doctype html><title>Other</title><h1>Other</h1>',
-  // Its page stops answering once it has loaded.
   '/busy': '<!doctype html><title>Busy</title><h1>Busy</h1><script>addEventListener("load", () => setTimeout(() => { for (;;); }, 0))</script>',
 };
 
@@ -52,7 +43,6 @@ const TAPS = "document.querySelector('#count').dataset.taps ?? '0'";
 
 const TIMEOUTS = { action: 30_000, test: 30_000 };
 
-/** A call on the tab shown, or on the screen `screen` names. */
 function at(screen?: string): EngineCall {
   return call({ timeoutMs: 30_000, ...(screen === undefined ? {} : { screenId: screen }) });
 }
@@ -68,9 +58,7 @@ function nodesOf(snapshot: EngineSnapshot): SemanticNode[] {
 }
 
 describe('screens', () => {
-  /** The answers to the requests for `/held`, each sent when it is called. */
   const held: (() => void)[] = [];
-  /** The answers to the requests for `/cue/<id>` and `/stall/<id>` a page `stallOnCue` readies, by path, each sent when it is called. */
   const stalls = new Map<string, () => void>();
   let server: Server;
   let url: string;
@@ -111,20 +99,16 @@ describe('screens', () => {
     rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  /** What `extend().screen` gives the screen `screen` names, its locator read back as an expression. */
   type Members = Pick<WebScreen, 'url' | 'evaluate'> & { locator(selector: string): LocatorExpression };
 
   interface Opened {
     readonly handle: AnySurface;
     readonly browser: Driver;
     readonly members: (screen: string) => Members;
-    /** The screens the trace was told an action left. */
     readonly traced: EngineSnapshot[];
-    /** Where the app log was told the app went. */
     readonly went: string[];
   }
 
-  /** Runs `body` on one traced handle opened at `/opener`. */
   async function withHandle(body: (opened: Opened) => Promise<void>): Promise<void> {
     const traced: EngineSnapshot[] = [];
     const went: string[] = [];
@@ -157,16 +141,7 @@ describe('screens', () => {
     }
   }
 
-  /**
-   * Readies the page of `screen` to stop answering on cue: `block` resolves
-   * once its script waits on a synchronous request the server holds, and
-   * `release` answers it. A cue in place of a timer keeps a slow machine from
-   * blocking the page before the calls meant to run first, or letting it go
-   * too soon. Its tab shares one thread with its opener, so that blocks the
-   * opener too.
-   */
   async function stallOnCue(screen: Members): Promise<{ block(): Promise<void>; release(): void }> {
-    // Paths of its own keep a request that comes late, after a test failed, from answering another test's wait.
     const id = randomUUID();
     await screen.evaluate(`void fetch('/cue/${id}').then(() => {
       const request = new XMLHttpRequest();
@@ -193,13 +168,11 @@ describe('screens', () => {
   const focus = (handle: AnySurface, id: string): Promise<void> => handle.screens.focus({ id }, at());
   const close = (handle: AnySurface, id: string): Promise<void> => handle.screens.close({ id }, at());
 
-  /** Taps the one node `expression` matches on the screen `screen` names, or on the tab shown. */
   async function tap(handle: AnySurface, expression: LocatorExpression, screen?: string): Promise<void> {
     const [node] = await handle.locate(expression, at(screen));
     await handle.perform(node!.ref, { kind: 'tap' }, at(screen));
   }
 
-  /** Opens the popup from the first tab, in the background, and returns its screen. */
   async function openPopup(handle: AnySurface): Promise<EngineScreen> {
     await tap(handle, selector('button[onclick*="window.open"]'), FIRST_SCREEN);
     let popup: EngineScreen | undefined;
@@ -265,7 +238,6 @@ describe('screens', () => {
       const [sink] = await handle.locate(selector('#sink'), on);
       await handle.perform(source!.ref, { kind: 'dragTo', target: sink!.ref }, on);
       expect(await members(popup.id).evaluate("document.querySelector('#sink').textContent")).toBe('moved');
-      // The drag scrolled its target into view.
       expect((await handle.measureViewportIntersection(sink!.ref, on)).intersects).toBe(true);
 
       const shot = new Uint8Array(await (await handle.artifacts.screenshot({}, on)).arrayBuffer());
@@ -290,7 +262,6 @@ describe('screens', () => {
       const [onSecond] = await handle.locate(COUNT, second);
       const seenFirst = nodesOf(await handle.observe({}, first)).find((node) => node.name === 'Count')!;
       const seenSecond = nodesOf(await handle.observe({}, second)).find((node) => node.name === 'Count')!;
-      // The agent and the context name no screen: the tab shown, here the first.
       const [onShown] = await handle.locate(COUNT, at());
       expect(new Set([onFirst!.ref.id, onSecond!.ref.id, seenFirst.ref.id, seenSecond.ref.id, onShown!.ref.id]).size).toBe(5);
 
@@ -306,7 +277,6 @@ describe('screens', () => {
       expect(await members(FIRST_SCREEN).evaluate(TAPS)).toBe('9');
       expect(await members(popup.id).evaluate(TAPS)).toBe('6');
 
-      // Showing the popup leaves both tabs' references as they were.
       await focus(handle, popup.id);
       await handle.perform(onFirst!.ref, { kind: 'tap' }, first);
       await handle.perform(onSecond!.ref, { kind: 'tap' }, at());
@@ -338,7 +308,6 @@ describe('screens', () => {
       const seenSecond = nodesOf(await handle.observe({}, at(popup.id))).find((node) => node.name === 'Count')!;
       await expect(handle.perform(onFirst!.ref, { kind: 'tap' }, at(popup.id))).rejects.toMatchObject({ code: 'NODE_STALE' });
       await expect(handle.perform(seenSecond.ref, { kind: 'tap' }, at(FIRST_SCREEN))).rejects.toMatchObject({ code: 'NODE_STALE' });
-      // No screen named is the tab shown, the first one here.
       await expect(handle.perform(seenSecond.ref, { kind: 'tap' }, at())).rejects.toMatchObject({ code: 'NODE_STALE' });
       await expect(handle.measureViewportIntersection(seenSecond.ref, at(FIRST_SCREEN))).rejects.toMatchObject({ code: 'NODE_STALE' });
       expect(await members(FIRST_SCREEN).evaluate(TAPS)).toBe('0');
@@ -378,7 +347,6 @@ describe('screens', () => {
       await expect(handle.observe({}, at(FIRST_SCREEN))).rejects.toMatchObject(closed);
       expect((await handle.observe({}, at())).location).toBe(`${url}/popup`);
 
-      // Closing the last tab is allowed here; the session then has no screen.
       await close(handle, popup.id);
       expect(await list(handle)).toEqual([]);
       await handle.navigate({ url: `${url}/other` }, at(FIRST_SCREEN));
@@ -393,7 +361,6 @@ describe('screens', () => {
     await withHandle(async ({ handle, browser, members }) => {
       const popup = await openPopup(handle);
       await focus(handle, popup.id);
-      // The popup is the focused tab; `screen` stays on the first one, where the request is made.
       const [response, request] = await Promise.all([
         browser.waitForResponse('**/other', { timeout: 10_000 }),
         browser.waitForRequest((candidate) => candidate.url.endsWith('/other'), { timeout: 10_000 }),
@@ -429,7 +396,6 @@ describe('screens', () => {
       held.pop()!();
       await going;
       expect((await handle.observe({}, at(FIRST_SCREEN))).location).toBe(`${url}/held`);
-      // The step that navigated tells where it went: the app log has no line of a background tab for it.
       expect(went.filter((line) => line.endsWith('/held'))).toEqual([]);
     });
   });
@@ -512,7 +478,6 @@ describe('screens', () => {
       expect(await browser.shown.url()).toBe(`${url}/opener`);
       expect(await active(handle)).toEqual([true, false]);
 
-      // The first screen's members stay on the first tab once the popup is the focused one.
       await focus(handle, popup.id);
       expect(await members(FIRST_SCREEN).evaluate('document.title')).toBe('Opener');
       expect(await browser.shown.evaluate('document.title')).toBe('Other');
@@ -532,7 +497,6 @@ describe('screens', () => {
 
   it('a popup gets the size its window.open features ask for, and a later popup the context viewport', async () => {
     await withHandle(async ({ handle, members }) => {
-      // A wallet or OAuth popup lays out at the size it asked for, not at the opener's.
       await members(FIRST_SCREEN).evaluate("void window.open('/other', 'wallet', 'popup,width=480,height=640')");
       let wallet: EngineScreen | undefined;
       await expect.poll(async () => {
@@ -550,7 +514,6 @@ describe('screens', () => {
       const popup = await openPopup(handle);
       await tap(handle, NOTE, popup.id);
       await handle.observe({}, at(popup.id));
-      // The popup's page stops answering until the key has failed, which holds the setup a new viewport asks of it.
       const stall = await stallOnCue(members(popup.id));
       await browser.setViewport({ width: 640, height: 480 });
       try {
@@ -559,7 +522,6 @@ describe('screens', () => {
       } finally {
         stall.release();
       }
-      // The setup ends once the page answers again: the key of the call that failed must not follow it.
       await expect.poll(() => members(popup.id).evaluate('window.innerWidth'), { timeout: 10_000 }).toBe(640);
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(await members(popup.id).evaluate("document.querySelector('input').value")).toBe('');

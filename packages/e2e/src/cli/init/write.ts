@@ -1,5 +1,3 @@
-/** The writes `e2e init` makes once every question is answered, each reported as it lands, and the `.gitignore` plan among them. */
-
 import * as clack from '@clack/prompts';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,21 +24,18 @@ const GITIGNORE_ENTRIES = [
   '.e2e/videos/',
 ];
 
-/** A project file init creates or rewrites whole. */
 export interface PlannedFile {
   readonly relative: string;
   readonly content: string;
   readonly existing: boolean;
 }
 
-/** The project's `.gitignore` and the entries init would append to it. */
 export interface GitignorePlan {
   readonly path: string;
   readonly existing: string;
   readonly missing: readonly string[];
 }
 
-/** Reads the project's `.gitignore` and names the entries it lacks; writes nothing. */
 export function planGitignore(cwd: string): GitignorePlan {
   const file = path.join(cwd, '.gitignore');
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -48,12 +43,10 @@ export function planGitignore(cwd: string): GitignorePlan {
   return { path: file, existing, missing: GITIGNORE_ENTRIES.filter((entry) => !lines.includes(entry)) };
 }
 
-/** Everything `writeChanges` puts on disk, already decided. */
 export interface InitWrites {
   readonly cwd: string;
   readonly manager: PackageManager;
   readonly files: readonly PlannedFile[];
-  /** The locations the user chose, which may be none, and the installs that go ahead in them. */
   readonly skillDirs: readonly string[];
   readonly skillInstalls: readonly SkillInstall[];
   readonly instructions: InstructionsPlan;
@@ -62,10 +55,8 @@ export interface InitWrites {
   readonly gitignore: GitignorePlan;
 }
 
-/** Writes everything but the CI pipeline, which waits for the install. */
 export function writeChanges(writes: InitWrites): void {
   const { cwd } = writes;
-  // The first write; a directory named on the command line comes into being here.
   mkdirSync(cwd, { recursive: true });
   for (const file of writes.files) {
     const absolute = path.join(cwd, file.relative);
@@ -97,7 +88,6 @@ export function writeChanges(writes: InitWrites): void {
   writeGitignore(writes.gitignore);
 }
 
-/** Installs one agent skill as a link or a copy, removing the stale links it replaces first. */
 function writeSkill(cwd: string, skill: SkillInstall): void {
   for (const link of skill.links) unlinkSync(path.join(cwd, link.relative));
   if (skill.kind === 'link') {
@@ -114,7 +104,6 @@ function writeSkill(cwd: string, skill: SkillInstall): void {
   clack.log.success(`${verb} ${skill.relative}/ (${describeCopy(skill)})`);
 }
 
-/** Appends the missing entries, and says the replay cache is ignored when that entry is new. */
 function writeGitignore({ path: file, existing, missing }: GitignorePlan): void {
   if (missing.length === 0) return;
   const prefix = existing === '' || existing.endsWith('\n') ? '' : '\n';

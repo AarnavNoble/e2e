@@ -1,12 +1,3 @@
-/**
- * `@e2e-dev/mobile` public surface: the `mobile()` engine factory, the
- * types of what it adds to `context`, and `test`, `describe`, and the hooks typed with
- * them. `expect`, `credentials`, and `secrets` still come from
- * `e2e`; the agent-side tool pack lives on the `@e2e-dev/mobile/tools`
- * subpath so this entry never loads the AI SDK. Without `e2e` installed,
- * `mobile()` still loads and `test` throws when used.
- */
-
 import type { ContextFixtures } from 'e2e';
 import type { MobileLaunchOptions } from './engine.ts';
 import type { MobileContext } from './fixtures.ts';

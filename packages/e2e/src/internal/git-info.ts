@@ -1,11 +1,3 @@
-/**
- * Where the code under test came from, for the report. A verdict without a
- * commit cannot be joined to the pull request that produced the code, and a
- * platform that shows trust per test over time needs that join. Best-effort
- * and quick: git is asked with a one-second budget, and a checkout without
- * git falls back to what CI tells the process. Nothing here fails a run.
- */
-
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { COMMIT_HASH, GIT_MAX_BUFFER, git, runGit } from './git.ts';
@@ -19,7 +11,6 @@ export interface GitInfo {
   readonly dirty?: boolean;
 }
 
-/** True when `projectRoot` sits inside a directory tree containing `.git` (file or directory) or git env overrides are set. */
 function maybeInGitRepo(projectRoot: string, env: NodeJS.ProcessEnv): boolean {
   if (
     env['GIT_DIR'] !== undefined ||
@@ -31,7 +22,6 @@ function maybeInGitRepo(projectRoot: string, env: NodeJS.ProcessEnv): boolean {
   try {
     dir = realpathSync(dir);
   } catch {
-    // Keep the lexical path when the directory cannot be resolved.
   }
   for (;;) {
     if (existsSync(path.join(dir, '.git')) || (existsSync(path.join(dir, 'HEAD')) && existsSync(path.join(dir, 'objects')))) return true;
@@ -41,7 +31,6 @@ function maybeInGitRepo(projectRoot: string, env: NodeJS.ProcessEnv): boolean {
   }
 }
 
-/** Parses `git status --porcelain=v2 --branch --untracked-files=no` output into `GitInfo`. */
 function parseStatusV2(output: string): GitInfo | undefined {
   let commit: string | undefined;
   let branch: string | undefined;
@@ -64,14 +53,8 @@ function parseStatusV2(output: string): GitInfo | undefined {
   };
 }
 
-/**
- * The commit, branch, and cleanliness of `projectRoot`: from git when it
- * answers, else from the CI variables GitHub Actions sets, else undefined.
- */
 export async function detectGit(projectRoot: string, env: NodeJS.ProcessEnv): Promise<GitInfo | undefined> {
   if (maybeInGitRepo(projectRoot, env)) {
-    // One git process covers commit, branch, and tracked cleanliness together.
-    // Use the large buffer so big modified working trees do not overflow 1 MiB and drop `dirty`.
     let statusV2: string | undefined;
     try {
       const result = await runGit(
@@ -87,7 +70,6 @@ export async function detectGit(projectRoot: string, env: NodeJS.ProcessEnv): Pr
       const info = parseStatusV2(statusV2);
       if (info !== undefined) return info;
     } else {
-      // Keep commit and branch provenance when working-tree scanning times out or fails.
       const [commit, branch] = await Promise.all([
         git(projectRoot, ['rev-parse', 'HEAD']),
         git(projectRoot, ['symbolic-ref', '--short', 'HEAD']),
@@ -103,7 +85,6 @@ export async function detectGit(projectRoot: string, env: NodeJS.ProcessEnv): Pr
   return { commit: ciCommit, ...(ciBranch === undefined || ciBranch === '' ? {} : { branch: ciBranch }) };
 }
 
-/** `git` with `redact` applied to its branch name, which its author chose. */
 export function redactGit(info: GitInfo | undefined, redact: (text: string) => string): GitInfo | undefined {
   if (info?.branch === undefined) return info;
   return { ...info, branch: redact(info.branch) };

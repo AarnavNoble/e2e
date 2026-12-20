@@ -1,4 +1,3 @@
-/** The real tool pack and harness, driven by a fake device and a scripted model: a secret fill keeps the pixel verbs. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -7,9 +6,6 @@ import { buildEngine, mobileRuntime } from '../../src/engine.ts';
 import { mobileTools } from '../../src/tools.ts';
 import { createFakeClient, SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
 
-// The runner is internal to e2e; the test drives the built one the way
-// the core package's own integration tests do. The specifier is a file URL so
-// neither the bundler root nor the typechecker resolves it before a build.
 const builtRunnerModule = new URL('../../../e2e/dist/run/runner.js', import.meta.url).href;
 const { run } = (await import(builtRunnerModule)) as {
   run: (options: object) => Promise<{ status: string }>;

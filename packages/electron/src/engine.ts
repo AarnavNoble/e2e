@@ -1,13 +1,3 @@
-/**
- * The Electron engine for e2e: an Electron app's body built with the public
- * `defineEngine`, validated by the same rules and graded by the same
- * capabilities as any other engine. Core imports nothing from here, and this
- * package imports nothing from another engine and no automation library: the
- * contract comes from `@e2e-dev/core/engine`, and it speaks the DevTools
- * protocol itself. It adds its members to `context` and each screen's members the
- * way the browser engine adds its own.
- */
-
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
@@ -69,10 +59,6 @@ export function electron(options: ElectronOptions = {}): ElectronEngine {
   });
 }
 
-/**
- * Resolve the executable and check the app once per runtime. Each context
- * can then open its own app process.
- */
 function startRuntime(options: ResolvedElectronOptions, app: ReturnType<typeof electronApp>, projectRoot: string): EngineRuntime<ElectronExtension> {
   const executable = resolveExecutable(projectRoot, options.executablePath, process.env);
   const problem = app.appPath === undefined ? undefined : appPathProblem(projectRoot, app.appPath);
@@ -81,7 +67,6 @@ function startRuntime(options: ResolvedElectronOptions, app: ReturnType<typeof e
   checkCwd('electron({ cwd })', projectRoot, options.cwd, 'INVALID_CONFIG');
   const installed = installedVersion(projectRoot, options.executablePath, process.env);
   const open = new Set<ElectronSurface>();
-  // Block new opens before teardown starts waiting for the apps to quit.
   let disposed = false;
   return {
     async launch({ overrides, traced, onEvent, signal }) {
@@ -110,13 +95,8 @@ function startRuntime(options: ResolvedElectronOptions, app: ReturnType<typeof e
   };
 }
 
-/** What `perform` honors: every locator action and the input-only kinds, taps with modifiers. */
 const ACTIONS = { kinds: [...LOCATOR_ACTION_KINDS, 'blur', 'multiTap', 'setInputFilePayloads'], modifiers: true } as const;
 
-/**
- * The handle over one surface: a plain object of its operations, so core
- * reads its capabilities off what it declares and nothing else.
- */
 export function electronHandle(surface: ElectronSurface): EngineSessionHandle<ElectronExtension> {
   return {
     domClasses: true,
@@ -126,7 +106,6 @@ export function electronHandle(surface: ElectronSurface): EngineSessionHandle<El
     actions: ACTIONS,
     performAt: (point, action, call) => surface.performAt(point, action, call),
     pointerActions: { kinds: POINTER_ACTION_KINDS },
-    // Each window's console calls and uncaught errors, and the main process's console.
     logs: true,
     errors: true,
     measureViewportIntersection: (ref, call) => surface.measureViewportIntersection(ref, call),
@@ -140,7 +119,6 @@ export function electronHandle(surface: ElectronSurface): EngineSessionHandle<El
       type: ({ text, replace }, call) => surface.typeText(text, { replace: replace === true }, call),
       press: ({ key, modifiers }, call) => surface.pressKey(modifiers === undefined || modifiers.length === 0 ? key : [...modifiers, key].join('+'), call),
     },
-    // No `open`: only the app opens a window.
     screens: {
       list: (call) => surface.screens(call),
       url: (call) => readWindow(surface, call, (window) => window.page.url()),
@@ -149,7 +127,6 @@ export function electronHandle(surface: ElectronSurface): EngineSessionHandle<El
       close: async ({ id }, call) => surface.closeWindow(surface.screenWindow(id, { allowFailedTouch: true }), call),
     },
     artifacts: {
-      // Chromium paints the whole page past the viewport, and the masks with it.
       screenshot: (screenshotOptions, call) => surface.screenshot(screenshotOptions, call),
       startVideo: (call) => surface.startVideo(call),
       stopVideo: () => surface.stopVideo(),
@@ -159,10 +136,8 @@ export function electronHandle(surface: ElectronSurface): EngineSessionHandle<El
   };
 }
 
-/** The fields of a target's `app` an Electron target takes: its own, and the core ones it has a use for. */
 const APP_KEYS = ['appPath', 'launchArguments', 'identity', 'environment'];
 
-/** Core fields of a target's `app` an Electron app has no use for, and what to do instead. */
 const REFUSED_APP_KEYS: Readonly<Record<string, string>> = {
   url: 'declares app.url, but an electron() target launches an app that loads its own pages; name the app with app.appPath, its directory or main script',
   basicAuth: 'declares app.basicAuth, but an electron() target has no URL to send it to',
@@ -171,14 +146,6 @@ const REFUSED_APP_KEYS: Readonly<Record<string, string>> = {
   permissions: 'declares app.permissions, which an electron() target cannot set',
 };
 
-/**
- * An Electron target names the app the Electron binary runs, `app.appPath`
- * (its directory or main script), unless `executablePath` names a packaged
- * app that knows its own. It has no URL: the app loads its own pages. The
- * app's identity, which binds saved sessions and keys the cache, is the
- * declared `appPath`; a packaged app gets none, so declare `app.identity`
- * to tell two packaged apps of one target apart.
- */
 function validate(app: EngineAppDeclaration, { fileApp }: EngineValidateOptions, executablePath: string | undefined): EngineValidateResult {
   if (fileApp === true) throw new ConfigurationError('INVALID_CONFIG', REFUSED_APP_KEYS['url']!);
   const refused = Object.keys(REFUSED_APP_KEYS).find((key) => app[key] !== undefined);
@@ -199,17 +166,13 @@ function validate(app: EngineAppDeclaration, { fileApp }: EngineValidateOptions,
       "needs app.appPath, the Electron app's directory or main script, such as app: { appPath: '.' }; or name a packaged app with electron({ executablePath })",
     );
   }
-  // The declared path, relative and with `/`, names the same app on every machine and OS. A
-  // packaged app's executablePath is this machine's install location, so it names none.
   return appPath === undefined ? {} : { appIdentity: path.posix.normalize(appPath.split(path.sep).join('/')) };
 }
 
-/** Launch arguments as a list, the one form Electron's command line takes. */
 function isArgumentList(launchArguments: unknown): launchArguments is readonly string[] {
   return Array.isArray(launchArguments) && launchArguments.findIndex((argument) => typeof argument !== 'string') === -1;
 }
 
-/** This package's published version, read through require resolution. */
 function ownVersion(): string {
   try {
     return (createRequire(import.meta.url)('../package.json') as { version: string }).version;

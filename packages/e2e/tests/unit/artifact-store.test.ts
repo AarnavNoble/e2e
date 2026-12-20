@@ -1,9 +1,3 @@
-/**
- * The ArtifactStore seam at its plug point: every registered artifact is
- * handed to the store as it lands, with its bytes, digest, and identity; the
- * store's reference is recorded; and a failing store never surfaces.
- */
-
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,9 +79,6 @@ describe('createAttemptArtifacts with an ArtifactStore', () => {
     writeFileSync(path.join(artifacts.dir, 'shot.png'), 'x');
     artifacts.sink.register('screenshot', 'shot.png');
     await artifacts.settle();
-    // The report files a serial member's artifacts under the group attempt: a
-    // store correlating by attempt must see that id, not a private one absent
-    // from the report.
     expect(store.puts[0]!.attemptId).toBe('group-attempt');
     expect(artifacts.records[0]!.id).toBe('member-private:artifact:0');
   });
@@ -159,7 +150,6 @@ describe('createAttemptArtifacts with an ArtifactStore', () => {
     const outside = path.join(artifactsRoot, 'outside.webm');
     writeFileSync(outside, 'not the attempt\'s');
     symlinkSync(outside, path.join(artifacts.dir, 'linked.webm'));
-    // `../attempt-0/video.webm` climbs out and back: the file is inside, but the report path would not be.
     mkdirSync(path.join(artifacts.dir, 'video'));
     writeFileSync(path.join(artifacts.dir, 'video', 'one.webm'), 'inside');
     for (const escaping of ['../../../outside.webm', outside, 'linked.webm', '../attempt-0/video/one.webm', '', '.', 'video/one.webm\0']) {
@@ -203,7 +193,6 @@ describe('artifact redaction labels', () => {
     artifacts.sink.register('screenshot', 'present.png');
     artifacts.sink.register('log', 'present.txt');
 
-    // Before settlement no path, size, or digest exists yet, so records stay incomplete.
     for (const record of artifacts.records) {
       expect(record.path).toBeUndefined();
       expect(record.redaction).toBe('incomplete');
@@ -289,9 +278,7 @@ describe('artifact redaction labels', () => {
     artifacts.sink.register('log', 'screen.txt');
     await artifacts.settle();
     expect(artifacts.records.map((record) => record.redaction)).toEqual(['complete', 'incomplete', 'complete']);
-    // An unmasked video still carries its file.
     expect(artifacts.records[1]).toMatchObject({ path: 'web/test-1/attempt-0/video/video.webm', size: 10, mediaType: 'video/webm', startedAt });
-    // Puts land as each file's read finishes, in no fixed order.
     expect(store.puts.find((put) => put.kind === 'screenshot')).toMatchObject({ redaction: 'complete' });
     expect(store.puts.find((put) => put.kind === 'video')).toMatchObject({ redaction: 'incomplete', startedAt });
   });

@@ -1,9 +1,3 @@
-/**
- * Generate the plugin manifests from the Codex manifest and pin the MCP
- * launchers to the CLI in the plugin lockfile. Claude caches installs by
- * plugin version, so a skill or launcher update can ship without a CLI release.
- * Use --check in CI to report missing, stale, or removed generated files.
- */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,15 +13,8 @@ const problems: string[] = [];
 const consent = `**Before any install or write**, list exact packages, paths and effects (including caches, reports and app data), explain why and wait for an explicit yes. Refusal or silence means read-only. Ask again for new changes.
 Use the project's installed e2e version when available. With the plugin, pass \`--skills none --mcp none\` to init. Never add hooks, plugins, marketplaces, global settings or MCP registrations.`;
 
-/** The per-skill Codex UI metadata, maintained in the plugin rather than generated. */
 const OPENAI_YAML = 'agents/openai.yaml';
 
-/**
- * Drop ClawHub's `metadata.openclaw` block from a SKILL.md's frontmatter, and
- * `metadata` with it once empty. The Agent Skills spec allows only string
- * metadata values, which awesome-copilot's `vally lint` enforces on the plugin;
- * ClawHub publishes from skills/, so the plugin copy does not need it.
- */
 function withoutOpenclaw(markdown: string): string {
   const end = markdown.indexOf('\n---\n', 4);
   const lines = markdown.slice(0, end).split('\n');
@@ -43,7 +30,6 @@ function withoutOpenclaw(markdown: string): string {
   return lines.join('\n') + markdown.slice(end);
 }
 
-/** List files recursively. */
 function files(directory: string): string[] {
   if (!existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -53,7 +39,6 @@ function files(directory: string): string[] {
   });
 }
 
-/** Remove the directories under `directory` that removing stale files left empty. */
 function pruneEmpty(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -89,7 +74,6 @@ for (const skill of skills) {
   }
 }
 
-/** Serialize a manifest the way the committed files are formatted. */
 const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 
 const runner = lock.packages['node_modules/e2e'];
@@ -126,7 +110,6 @@ generated.set(
     supportUrl: codexManifest.interface.supportURL,
   }),
 );
-// Cursor adds a display name and one logo, and shares Codex's path to mcp.json.
 generated.set(
   join(plugin, '.cursor-plugin/plugin.json'),
   json({
@@ -136,8 +119,6 @@ generated.set(
     logo: codexManifest.interface.logo,
   }),
 );
-// GitHub Copilot reads the Agent Plugins v1.0.0 manifest, which allows only these fields
-// and finds skills/ and mcp.json by convention (https://agent-plugins.org/specification).
 generated.set(
   join(plugin, 'plugin.json'),
   json({
@@ -154,9 +135,6 @@ generated.set(
 );
 generated.set(join(plugin, 'LICENSE'), readFileSync(join(root, 'LICENSE')));
 const server = { command: 'npx', args: ['-y', `e2e@${runner.version}`, 'mcp'] };
-// Devin's marketplace card (https://github.com/CognitionAI/devin-marketplace): a description
-// without a trailing period, a short one of 40 characters or fewer, a logo path inside the
-// plugin, a category as the keyword, and the MCP server inline.
 generated.set(
   join(plugin, '.devin-plugin/plugin.json'),
   json({
@@ -172,8 +150,6 @@ generated.set(
     mcpServers: { e2e: server },
   }),
 );
-// The Agent Plugins MCP config Copilot finds by convention and Codex and Cursor reach by
-// path: its own $schema and an explicit transport type, both of which Codex ignores.
 generated.set(
   join(plugin, 'mcp.json'),
   json({

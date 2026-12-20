@@ -176,7 +176,6 @@ describe('buildWorkPlans with parallel scopes', () => {
   const FILE = 'tests/a.e2e.ts';
   const inParallel = { declared: true, ordered: undefined, suiteHooks: false };
 
-  /** The units of one file holding `tests`, each unit as the titles it runs. */
   function unitsOf(tests: readonly CollectedTest[], options: { workers?: number; target?: ResolvedTarget; pairs?: TestTargetPair[] } = {}): string[][] {
     const on = options.target ?? target;
     const pairs = options.pairs ?? tests.map((test) => makePair(test, { target: on }));
@@ -185,7 +184,6 @@ describe('buildWorkPlans with parallel scopes', () => {
     return plan!.fileUnits.map((unit) => unit.pairs.map((pair) => pair.test.title));
   }
 
-  /** The plan of one file holding `tests`, each run one time. */
   function planOf(tests: CollectedTest[]): TargetWorkPlan {
     const pairs = tests.map((test) => makePair(test));
     const collection: Collection = { files: [makeFile(FILE, tests)], tests, nearMisses: [], unmatchedPositionals: [], uncollected: [] };
@@ -351,19 +349,13 @@ describe('buildWorkPlans with parallel scopes', () => {
     expect(plan!.fileUnits).toHaveLength(3);
     expect(plannedSlots(plan!, 8)).toBe(3);
     expect(plannedSlots(plan!, 2)).toBe(2);
-    // Provisioning caps execution after planning the slots.
     expect(plannedSlots({ ...plan!, workers: 1 }, 8)).toBe(3);
   });
 });
 
 describe('orderWorkPlans', () => {
-  /** The id of test `index` of `file`, as `plansFor` makes them. */
   const idOf = (file: string, index = 0): string => `test::${file}::${file}#${index}`;
 
-  /**
-   * Work plans for the targets named by the keys of `files`, in that order,
-   * each running the files it maps to, `testsPerFile` tests of each.
-   */
   function plansFor(files: Readonly<Record<string, readonly string[]>>, testsPerFile = 1): TargetWorkPlan[] {
     const all = [...new Set(Object.values(files).flat())];
     const tests = new Map(all.map((file) => [file, Array.from({ length: testsPerFile }, (_, index) => makeTest(file, `${file}#${index}`, index))]));
@@ -381,7 +373,6 @@ describe('orderWorkPlans', () => {
     return buildWorkPlans({ pairs: perTarget.flatMap((entry) => entry.pairs), perTarget }, collection, '/project', 4);
   }
 
-  /** The files of each plan in dispatch order, keyed by target. */
   const dispatched = (plans: readonly TargetWorkPlan[]): [string, string[]][] => plans.map((plan) => [plan.target.name, plan.fileUnits.map((unit) => unit.file)]);
 
   const untimed = (): undefined => undefined;
@@ -400,7 +391,6 @@ describe('orderWorkPlans', () => {
     const scores: Record<string, number> = {
       [idOf('tests/a.e2e.ts')]: 0.9,
       [idOf('tests/b.e2e.ts')]: 0.8,
-      // Each edge opens its own band: 0.5 is above 0.49, and 0.24 is under 0.25.
       [idOf('tests/c.e2e.ts')]: 0.5,
       [idOf('tests/d.e2e.ts')]: 0.49,
       [idOf('tests/e.e2e.ts')]: 0.24,
@@ -417,8 +407,6 @@ describe('orderWorkPlans', () => {
       relevanceOf: (testId) => scores[testId] ?? 0,
       durationOf: (_targetName, file) => durations[file],
     });
-    // Band 3: b (900) before a (100). Band 2: c. Band 1: d.
-    // Band 0: untimed f, g in collection order before equal-duration e, h in collection order.
     expect(dispatched(plans)).toEqual([[
       'web',
       [

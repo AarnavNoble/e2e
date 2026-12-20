@@ -2,7 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, failure } from './helpers.ts';
 
-/** Records, in `window.when`, whether `event` reached `#target` while it was moving or once it was still. */
 const recordsWhen = (event: string) => `on${event}="window.when = document.querySelector('#target').getAnimations().length === 0 ? 'still' : 'moving'"`;
 
 test.describe('actions on moving elements', { platforms: ['web'] }, () => {
@@ -48,7 +47,6 @@ test.describe('actions on moving elements', { platforms: ['web'] }, () => {
       <button onclick="window.clicks = (window.clicks ?? 0) + 1">Sway</button>
     `));
     const error = await failure(() => screen.locator('button').tap({ timeout: 1000 }));
-    // The web engine words it as Playwright does: "element is not stable".
     expect(error).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/still moving|not stable/) });
     expect(await screen.evaluate('window.clicks')).toBeUndefined();
   });

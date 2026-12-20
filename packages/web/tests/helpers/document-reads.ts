@@ -6,7 +6,6 @@ type DocumentRead = JSHandle<ReturnType<Reader>>;
 type EvaluateHost = Pick<Frame, 'evaluateHandle'>;
 type EvaluateHandle = (this: EvaluateHost, ...args: Parameters<EvaluateHost['evaluateHandle']>) => Promise<JSHandle>;
 
-/** Intercepts the captures made by each compiled reader on the host. */
 export function interceptDocumentReads(
   host: EvaluateHost,
   intercept: (read: () => Promise<DocumentRead>) => Promise<DocumentRead>,

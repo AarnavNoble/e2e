@@ -1,11 +1,3 @@
-/**
- * The trace cache when the recorded control is gone and a same-named twin is
- * left: the first run presses the first of two "Set up" buttons, the second
- * run sees only the other one. Pressing it would reach the same status, so
- * nothing after the step could catch it; the replay must hand the step back
- * to the executor instead, with nothing pressed.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withAcceleratedClock } from '../helpers/accelerated-clock.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
@@ -32,12 +24,10 @@ test('sets up by test id', async ({ agent, screen }) => {
 });
 `;
 
-/** What the executor saw each time it was asked: the status line of its first observation. */
 interface Calls {
   readonly statuses: string[];
 }
 
-/** Presses the first "Set up" button it sees, and notes the status the screen showed before it did. */
 function firstSetUp(calls: Calls): StepExecutor {
   return {
     name: 'first-set-up',
@@ -51,7 +41,6 @@ function firstSetUp(calls: Calls): StepExecutor {
   };
 }
 
-/** The recorded target of the entry each test wrote, by test title. */
 function recordedTargets(project: FixtureProject): Record<string, TraceTargetDescriptor | undefined> {
   const targets: Record<string, TraceTargetDescriptor | undefined> = {};
   for (const { entry } of readEntries(project)) {
@@ -100,7 +89,6 @@ describe('trace cache: the recorded control is gone and its twin is left', () =>
     expect(targets['sets up by test id']).toMatchObject({ role: 'button', name: 'Set up', testId: 'setup-primary' });
 
     app.setVariant('b');
-    // Under --strict-cache the step fails as stale, with nothing pressed and no executor call.
     const strict = await withAcceleratedClock(() => runExisting(project, { ...options(), runOptions: { strictCache: true } }));
     expect(strict.exitCode).toBe(2);
     for (const title of ['sets up without test ids', 'sets up by test id']) {
@@ -116,7 +104,6 @@ describe('trace cache: the recorded control is gone and its twin is left', () =>
       const step = resultByTitle(second, title).attempts.at(-1)!.steps.find((s) => s.api === 'agent.act')!;
       expect(step.cache, title).toMatchObject({ mode: 'missed', reason: 'target-ambiguous', replayedActions: 0 });
     }
-    // The executor ran for both steps and found nothing pressed before it acted.
     expect(runs.at(-1)!.statuses).toEqual(['status "Setup" text="Not started"', 'status "Setup" text="Not started"']);
   }, 240_000);
 });
@@ -126,7 +113,6 @@ describe('trace cache: one step presses two twins from one look', () => {
   let project: FixtureProject;
   const runs: number[] = [];
 
-  /** Presses both "Remove" buttons the first look lists, without looking again in between. */
   const both: (calls: number[]) => StepExecutor = (calls) => ({
     name: 'remove-both',
     version: 'test',
@@ -180,7 +166,6 @@ test('removes both drafts', async ({ agent, screen }) => {
     const first = options();
     expect((await runExisting(project, first.run)).exitCode).toBe(0);
     expect(first.calls[0]).toBe(1);
-    // The second press was addressed from the look the first one ran from, so its count is marked.
     const [entry] = readEntries(project);
     expect(entry!.entry.payload.actions.map((action) => (action.name === 'tap' ? action.target : undefined))).toEqual([
       { role: 'button', name: 'Remove', position: { index: 0, of: 2 } },
@@ -199,7 +184,6 @@ describe('trace cache: one step presses two twins with a look between', () => {
   let app: FixtureApp;
   let project: FixtureProject;
 
-  /** Presses the first "Set up" button, looks again, then presses the second. */
   const lookBetween: StepExecutor = {
     name: 'look-between',
     version: 'test',
@@ -250,7 +234,6 @@ describe('trace cache: one step presses a twin and a lone control from one look'
   let app: FixtureApp;
   let project: FixtureProject;
 
-  /** Presses the first "Set up" button, then "Done", both from one look. */
   const oneLook: StepExecutor = {
     name: 'one-look',
     version: 'test',
@@ -310,7 +293,6 @@ describe('trace cache: a press right after scrolling to text', () => {
         ];
       },
     });
-    // No look between the scroll and the press: the scroll read its last page after its last swipe.
     const executor: StepExecutor = {
       name: 'scroll-then-press',
       version: 'test',
@@ -362,7 +344,6 @@ test('scrolls and sets up', async ({ app, agent, screen }) => {
         ];
       },
     });
-    // Both presses are addressed from the one look taken before the scroll, which finds its text on that look.
     const executor: StepExecutor = {
       name: 'press-scroll-press',
       version: 'test',

@@ -9,7 +9,6 @@ import { AttemptBudget } from '../../src/run/budget.ts';
 import { engineStepFactory, type StepEnvironment } from '../../src/run/engine-steps.ts';
 import { StepRecorder } from '../../src/run/steps.ts';
 
-/** The budget a `kind` step's code is handed, on an engine with `lifecycleTimeout` in a session whose deadline is `deadlineMs`. */
 async function stepBudget(lifecycleTimeout: number | undefined, deadlineMs: number, kind: 'navigation' | 'lifecycle' | 'test' = 'lifecycle', navigationTimeout?: number): Promise<number> {
   const signal = new AbortController().signal;
   const engine = {

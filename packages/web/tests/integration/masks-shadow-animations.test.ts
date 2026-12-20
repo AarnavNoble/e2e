@@ -1,5 +1,3 @@
-/** Mask placement stops animations inside shadow roots too, and restores endless ones afterwards. */
-
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { placeMasks, removeMasks } from '@e2e-dev/dom';

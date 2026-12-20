@@ -2,7 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Locator, Screen } from 'e2e';
 
-/** The segmented input at `index`, zero-based. */
 function box(screen: Screen, index: number): Locator {
   return screen.getByTestId(`otp-input-${index}`);
 }

@@ -1,36 +1,20 @@
-/**
- * What the `e2e mcp` / `e2e session` process prints besides the protocol. User
- * code runs in this process (the config's top-level code, project tools,
- * engines), and what it writes to stdout or stderr reaches the operator's
- * stderr redacted with every secret value the process knows, as a test's output
- * leaves an `e2e run` worker. The server's own diagnostics are redacted where
- * they are written and pass as they are.
- */
-
 import { StringDecoder } from 'node:string_decoder';
 import { StreamRedactor, type SecretLedger } from '@e2e-dev/core/lib/internal/redact';
 
 export type OutputStream = 'stdout' | 'stderr';
 
-/** Writes text to the operator's stderr; the callback fires once the stream took it. Answers false while the stream is backed up, like `Writable.write`. */
 export type OutputSink = (text: string, callback?: () => void) => boolean;
 
 export class SessionOutput {
-  /** Each stream's bytes decoded on their own, so a character split across writes stays whole. */
   private readonly decoders: Readonly<Record<OutputStream, StringDecoder>> = {
     stdout: new StringDecoder('utf8'),
     stderr: new StringDecoder('utf8'),
   };
-  /** One redactor for both streams: they land on one stderr, where a value split across them reads whole. */
   private readonly redactor: StreamRedactor;
-  /** Config loads in flight: until each ends, what anyone prints is held. */
   private loading = 0;
-  /** Whether a load in flight failed, so its secrets are unknown and what is held cannot be redacted. */
   private loadFailed = false;
-  /** Tool calls (and draining background commands) in flight: a held tail is released only once none is. */
   private calls = 0;
   private held: string[] = [];
-  /** Whether the last text passed on ended its line. */
   private atLineStart = true;
 
   constructor(
@@ -41,12 +25,6 @@ export class SessionOutput {
     this.redactor = new StreamRedactor(ledger);
   }
 
-  /**
-   * One write of user code to `stream`, redacted across writes: the tail a
-   * later write could complete into a value waits for it, or for the end of
-   * the tool calls in flight. Held while a config loads. Answers what the
-   * sink did.
-   */
   write(stream: OutputStream, chunk: string | Uint8Array, callback?: () => void): boolean {
     const text = typeof chunk === 'string' ? chunk : this.decoders[stream].write(chunk);
     if (this.loading > 0) {
@@ -57,23 +35,14 @@ export class SessionOutput {
     return this.emit(this.redactor.push(text), callback);
   }
 
-  /** One line of the server's own, already redacted where it was written; on a line of its own even when user code left one unfinished. */
   log(line: string): void {
     this.emit(`${this.atLineStart ? '' : '\n'}${line}\n`);
   }
 
-  /** A line of the server's that carries user text (an error nobody caught): redacted and held like what user code writes. */
   report(line: string): void {
     this.write('stderr', `${this.atLineStart ? '' : '\n'}${line}\n`);
   }
 
-  /**
-   * Runs `load`, a config load that registers the config's secrets, holding
-   * what anyone prints until it ends: the config's top-level code may print
-   * a value before the process knows it is one. Released redacted once every
-   * load in flight succeeded; withheld when one failed, since the secrets of
-   * a config that did not load are unknown.
-   */
   async withholdDuring<T>(load: () => Promise<T>): Promise<T> {
     this.loading += 1;
     try {
@@ -87,7 +56,6 @@ export class SessionOutput {
     }
   }
 
-  /** Keeps the stream tail held until background work (such as a cancelled tool command draining) settles. */
   trackWork(work: Promise<unknown>): void {
     this.calls += 1;
     void work.then(
@@ -96,7 +64,6 @@ export class SessionOutput {
     );
   }
 
-  /** Runs one tool call. Once no call or draining command is in flight, releases the held tail with `flushCut()`. */
   async duringCall<T>(call: () => Promise<T>): Promise<T> {
     this.calls += 1;
     try {
@@ -111,7 +78,6 @@ export class SessionOutput {
     if (this.calls === 0 && this.loading === 0) this.emit(this.redactor.flushCut());
   }
 
-  /** Releases what is still held, redacted; nothing more will follow. Output held for a load still in flight is withheld. */
   end(): void {
     this.write('stdout', this.decoders.stdout.end());
     this.write('stderr', this.decoders.stderr.end());
@@ -146,11 +112,6 @@ export class SessionOutput {
   }
 }
 
-/**
- * Redirects `process.stdout` and `process.stderr` through `output` so stray
- * user writes (config loads, project tools, engines) are held and redacted.
- * Returns a function that restores the original stream writers.
- */
 export function redirectProcessOutput(
   output: SessionOutput,
   options: { readonly forwardDrain?: boolean } = {},
@@ -159,7 +120,6 @@ export function redirectProcessOutput(
   const stderr = process.stderr;
   const origStdout = stdout.write;
   const origStderr = stderr.write;
-  // One forwarder at a time, however many writes stderr refuses before it drains.
   let drainPending = false;
   const forwardDrain = (): void => {
     drainPending = false;

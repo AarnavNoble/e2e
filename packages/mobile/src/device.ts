@@ -1,5 +1,3 @@
-/** Device management methods on a mobile context. */
-
 import type { AgentDeviceClient as DeviceSessionClient } from 'agent-device';
 import { TestError, type EngineCall, type EngineStepFactory, type RevocableHandle } from '@e2e-dev/core/engine';
 import { pressRemote, requireRemoteKey, type RemoteKey } from './remote.ts';
@@ -10,14 +8,6 @@ import type { DeviceSelection } from './bindings.ts';
 import { unsupported } from './support.ts';
 import type { AgentDeviceSurface, FoldPose } from './surface.ts';
 
-/**
- * Why iOS refuses to take the device offline, before any device command:
- * agent-device's iOS `wifi` and `airplane` settings only override a
- * simulator's status bar, and a physical iPhone takes no settings at all. A
- * success would let a test read the repainted indicator as the app going
- * offline. Going back online sends nothing there, like a toggle already in
- * the wanted state, so a cleanup hook shared with Android still passes.
- */
 const IOS_OFFLINE =
   "on iOS agent-device can only repaint a simulator's status bar, since the simulator shares the Mac's network, and cannot switch an iPhone's radios, so the app would stay online";
 
@@ -235,30 +225,22 @@ export interface MobileContextMembers {
   setClipboard(text: string): Promise<void>;
 }
 
-/**
- * The coordinates `context.setLocation` was given, or `INVALID_ARGUMENT`
- * naming the one out of range. agent-device refuses the same values, but as
- * a device failure.
- */
 function requireCoordinates(coordinates: unknown): { latitude: number; longitude: number } {
   const given = typeof coordinates === 'object' && coordinates !== null ? (coordinates as Record<string, unknown>) : {};
   return { latitude: coordinate(given, 'latitude', 90), longitude: coordinate(given, 'longitude', 180) };
 }
 
-/** Avoid running a caller's object conversion code while reporting an invalid coordinate. */
 function coordinateLabel(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value);
   return typeof value === 'object' && value !== null ? 'type object' : String(value);
 }
 
-/** One coordinate within ±`limit`, or `INVALID_ARGUMENT` showing what was given. */
 function coordinate(given: Record<string, unknown>, name: 'latitude' | 'longitude', limit: number): number {
   const value = given[name];
   if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit) return value;
   throw new TestError('INVALID_ARGUMENT', `context.setLocation: ${name} must be a finite number from -${limit} to ${limit}, got ${coordinateLabel(value)}`);
 }
 
-/** The raw driver session a surface is bound to: `context.unstable_raw`, and what `unstable_deviceSession()` hands a custom tool. */
 export function rawSession(surface: AgentDeviceSurface): DeviceSession {
   const { session, deviceId, deviceName } = surface.boundDevice;
   return {
@@ -283,7 +265,6 @@ export interface MobileMetadata {
   readonly session: string;
 }
 
-/** `context.metadata` for one handle, read from its bound device on each access. */
 export function deviceMetadata(held: RevocableHandle<AgentDeviceSurface>): MobileMetadata {
   return {
     get deviceId() {
@@ -298,7 +279,6 @@ export function deviceMetadata(held: RevocableHandle<AgentDeviceSurface>): Mobil
   };
 }
 
-/** Read the surface on each call so a closed context cannot drive a reused device. */
 export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: EngineStepFactory): MobileContextMembers {
   const resource = <Args extends unknown[], Result>(
     name: string,
@@ -330,9 +310,6 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
     }, (permission) => permission),
     setLocation: resource('setLocation', async (call, coordinates: { latitude: number; longitude: number }) => {
       const { latitude, longitude } = requireCoordinates(coordinates);
-      // Android reads a fix only while location services are on, and
-      // `clearLocation` switched them off for good on the emulator (the
-      // setting outlives the app); iOS has no such switch.
       if (held.value.options.platform === 'android') {
         await setting(call, 'context.setLocation', (client) => client.settings.update({ ...held.value.selection(), setting: 'location', state: 'on' }));
       }
@@ -344,7 +321,6 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
     setAppearance: resource('setAppearance', async (call, mode: 'light' | 'dark') => {
       await setting(call, 'context.setAppearance', (client) => client.settings.update({ ...held.value.selection(), setting: 'appearance', state: mode }));
     }, (mode) => mode),
-    // A JavaScript caller can pass anything; the label must still be text, so the step records the refusal.
     setLocale: resource('setLocale', async (call, locale: string) => {
       await held.value.setLocale(locale, call.signal);
     }, (locale) => (typeof locale === 'string' ? locale : typeof locale)),
@@ -380,7 +356,6 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
       const input = held.value.inputBudget('context.pressRemote', call);
       await held.value.deviceScreenCommand('context.pressRemote', (client) => input.send(() => pressRemote(client, key, held.value.selection())), call.signal);
     }, (key) => key),
-    // A JavaScript caller can pass a key code; the label must still be text, so the step records the refusal.
     pressButton: resource('pressButton', async (call, button: HardwareButton) => {
       requireHardwareButton(button);
       const input = held.value.inputBudget('context.pressButton', call);

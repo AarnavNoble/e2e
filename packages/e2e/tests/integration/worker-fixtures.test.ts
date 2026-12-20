@@ -1,5 +1,3 @@
-/** Worker-scoped fixtures and the suite hooks that receive them, which never reach the engine. */
-
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -251,13 +249,9 @@ test('retries with the same worker fixture', ({ value }) => {
   }, 30_000);
 
   it.each([
-    // The parameter lands before the fragment, in the middle of the URL the loader returned.
     ['sets a query parameter', "const url = new URL(result.url);\n  url.searchParams.set('instrumented', '1');\n  return { ...result, url: url.href };", ['?variant=one#one', '?variant=two#one']],
-    // The workaround the docs give for a fragment-only import: set the parameter through `URL.searchParams`.
     ['sets a query parameter on an import with only a fragment', "const url = new URL(result.url);\n  url.searchParams.set('instrumented', '1');\n  return { ...result, url: url.href };", ['#variant', '?variant=two']],
-    // The text lands after the loader's, and starts the query of an import that has none.
     ['appends to the URL', "return { ...result, url: result.url + (result.url.includes('?') ? '&' : '?') + 'instrumented=1' };", ['', '?variant=two']],
-    // A naive `?` append lands right after the loader's parameter, which must keep its `?` separator when stripped.
     ['appends a literal ? query to the URL', "return { ...result, url: result.url + '?instrumented=1' };", ['?variant=one&keep=1', '?variant=two&keep=1']],
   ] as const)('reuses each helper import on retry when a resolver registered after the loader %s', (_case, rewrite, [first, second]) => {
     const project = createProject({
@@ -442,7 +436,6 @@ test.beforeEach(() => {});
   it(
     'sets a worker fixture up once per worker, shares it with the suite hooks, and tears it down after the last test',
     async () => {
-      // Declared in a module the test file imports, so the instance outlives the re-import after a failure.
       const support = `import { test as base } from 'e2e';
 import { log } from './log.ts';
 
@@ -495,9 +488,7 @@ test.describe('suite', () => {
           'setup:page:1',
           'body:first:page-1:1',
           'teardown:page',
-          // `page` is set up for the test that names it, and for no other.
           'body:fails',
-          // The failure discards the suite instance; the next test enters a fresh one, on the same database.
           'afterAll:1',
           'beforeAll:fake:1',
           'body:after:1',
@@ -635,7 +626,6 @@ test.describe('suite', () => {
         const result = resultByTitle(outcome, 'opens the app');
         expect(result.status).toBe('failed');
         expect(result.attempts[0]?.error).toMatchObject({ category: 'infrastructure', message: expect.stringContaining('device went away') });
-        // The suite hooks and the teardown never reach the engine, so a handle that cannot open stops none of them.
         expect(log.lines()).toEqual(['beforeAll:kept', 'afterAll:kept', 'teardown:keeper']);
         expect(fake.events).toEqual(['start', 'open:0', 'close:0', 'dispose']);
       } finally {

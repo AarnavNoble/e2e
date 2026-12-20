@@ -1,9 +1,3 @@
-/**
- * The fixture types of `test.extend()`: worker fixtures, fixture
- * definitions and overrides, and the per-target fixtures a config's engines
- * add. The ones `test.extend()` takes are re-exported from the package entry.
- */
-
 import type { Engine as CoreEngine } from '@e2e-dev/core/lib/engine/index';
 import type { targetAnnotation } from './project.ts';
 import type { LaunchFixture, TestContext, TestLaunchOptions } from './context.ts';
@@ -139,9 +133,6 @@ export type FixtureDefinitions<Base, Extra, Worker = {}, ExtraWorker = {}> = {
     ? never
     : TestFixtureDefinition<VisibleFixtures<Base & NoInfer<Extra> & NoInfer<ExtraWorker>, Worker>, Extra[K]>;
 } & {
-  // Not inferred: an `extend({ ... })` without type arguments infers its test
-  // fixtures from the definitions, as before worker fixtures; a worker
-  // fixture is declared through the second type argument.
   readonly [K in keyof NoInfer<ExtraWorker>]: K extends keyof Base | keyof Extra
     ? never
     : WorkerFixtureDefinition<VisibleFixtures<Worker & NoInfer<ExtraWorker>, Worker>, NoInfer<ExtraWorker>[K]>;
@@ -156,10 +147,6 @@ export type FixtureDefinitions<Base, Extra, Worker = {}, ExtraWorker = {}> = {
  * fixtures, and the ones declared beside it.
  */
 export type FixtureOverrides<Sees, WorkerSees, Base = Sees, Worker = WorkerSees> = {
-  // Map over keys shared by all members of a union `Base`, such as
-  // `ConfigFixtures`. Mapping directly over `keyof Base` would map each
-  // member separately. Each override type would then be a union of fixture
-  // functions, and the parameter types could not be inferred.
   readonly [K in Exclude<Extract<keyof Base, PropertyKey>, typeof configTarget>]?: FixtureOverride<Base, Worker, K, Sees, WorkerSees>;
 };
 /**
@@ -217,8 +204,6 @@ type LaunchRequest<Config, Engine, Name> = Name extends string
 
 type KnownKeys<Options, Shape> = Record<Exclude<keyof Options, keyof Shape>, never>;
 
-// The config's launch signatures intersect at a call. Check the inferred
-// options against each request without expanding every combination of unions.
 type CheckedLaunch<Options extends TestLaunchOptions, Request extends TestLaunchOptions> = Options
   & KnownKeys<Options, Request>
   & { overrides?: KnownKeys<NonNullable<Options['overrides']>, NonNullable<Request['overrides']>> | undefined }
@@ -325,7 +310,6 @@ type UninferredTarget<Each> = Each extends unknown
 
 type FixtureTarget<Fixtures> = Fixtures extends { readonly context: { readonly target: infer Name } } ? Name : string;
 
-// An optional filter may be absent when the test runs.
 type FilterValues<Options, Key extends string> = Options extends Record<Key, readonly (infer Name)[]> ? Name : string;
 
 /** Keep each target that can match both filters, including names inferred as `string`. */

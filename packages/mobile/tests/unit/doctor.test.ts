@@ -1,8 +1,3 @@
-/**
- * `e2e doctor` for a mobile target over a scripted client: agent-device's
- * doctor per configured device, mapped to e2e checks, and the build check.
- */
-
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -21,10 +16,8 @@ const MACHINE = [
   { id: 'metro', status: 'fail', summary: 'React Native dev server is not reachable.' },
 ];
 
-/** A harness whose doctor answers per selected device: found when its name is in `known`. */
 function doctorHarness(options: HarnessOptions, known: readonly string[] = []): Harness {
   const h = harness(options);
-  // agent-device's inventory: one booted iPhone simulator, so the build check knows the target drives simulators.
   h.fake.respond('devices.list', () => [{ platform: 'ios', id: SIMULATOR_UDID, name: 'iPhone 17', kind: 'simulator', booted: true }]);
   h.fake.respond('command.doctor', (args) => {
     const { device, targetApp } = args as { device?: string; targetApp?: string };
@@ -106,7 +99,6 @@ describe('doctor', () => {
       expect.objectContaining({ platform: 'android', device: 'Pixel 8' }),
     ]);
 
-    // Without a listing, agent-device's doctor reports what it could not reach; the check runs under the name.
     const offline = doctorHarness({ platform: 'android', device: 'R58M12ABCDE' });
     offline.fake.respond('devices.list', () => { throw new Error('adb is missing'); });
     await offline.engine.doctor!(info(offline));
@@ -279,12 +271,10 @@ describe('doctor', () => {
       throw new Error('aborted');
     });
     const error = await h.engine.doctor!({ ...info(h, dir), signal: controller.signal }).then(() => undefined, (cause: unknown) => cause);
-    // The cancel surfaces from the inventory read itself, not from a later command that found the signal aborted.
     expect(error).toMatchObject({ code: 'CANCELLED', message: expect.stringMatching(/^devices /) });
   });
 
   it('reads a binary Info.plist that plutil wrote, with UTF-16 strings and nested containers', () => {
-    // tests/fixtures/plist/tvos-simulator-utf16.plist: `plutil -convert binary1` output, not this suite's encoder.
     const dict = parsePlistDict(readFileSync(path.join(import.meta.dirname, '../fixtures/plist/tvos-simulator-utf16.plist')));
     expect(dict).toMatchObject({
       CFBundleIdentifier: 'dev.e2e.café',
@@ -384,7 +374,6 @@ describe('doctor', () => {
   });
 
   it('decodes a binary plist whose containers share one child once per object, not once per reference', () => {
-    // Each array holds its successor twice: decoded per reference this is 2^24 visits; object identity at each level proves the decode cache is used.
     const depth = 24;
     const objects = Array.from({ length: depth }, (_, i) => Buffer.from([0xa2, i + 1, i + 1]));
     objects.push(Buffer.from([0x51, 0x78]));
@@ -411,7 +400,6 @@ describe('doctor', () => {
   });
 
   it('decodes the bytes several offset-table entries share once, not once per entry', () => {
-    // 20000 entries name one 20000-item array: decoded per entry that is 4e8 items.
     const n = 20_000;
     const ref = (index: number) => Buffer.from([index >> 8, index & 0xff]);
     const arrayOf = (refs: readonly number[]) => Buffer.concat([Buffer.from([0xaf, 0x11, n >> 8, n & 0xff]), ...refs.map(ref)]);
@@ -456,7 +444,6 @@ describe('doctor', () => {
   });
 
   it('rejects a binary plist whose overlapping container offsets exceed the decode work budget', () => {
-    // 80 overlapping 14-item array headers (0xae = 14 items; 0xae = 174 is also a valid ref to leaf).
     const headerCount = 80;
     const refCount = 14;
     const leaf = Buffer.from([0x51, 0x78]);
@@ -486,7 +473,6 @@ describe('doctor', () => {
   describe('with an attached session', () => {
     const PHONE_UDID = '00008030-001A2B3C0E12802E';
     const listed = (name: string, device: { id: string; name: string; platform?: string; kind?: string }) => ({ name, address: name, createdAt: 0, device: { platform: 'ios', ...device }, identifiers: {} });
-    /** A doctor harness whose daemon has "mine" open on `device`, attached through AGENT_DEVICE_SESSION. */
     const attachedDoctor = (options: HarnessOptions, device: { id: string; name: string; platform?: string; kind?: string }): Harness => {
       vi.stubEnv('AGENT_DEVICE_SESSION', 'mine');
       const h = doctorHarness(options);
@@ -546,7 +532,6 @@ describe('doctor', () => {
       expect(missing.fake.methods()).not.toContain('command.doctor');
       expect(starts).not.toHaveBeenCalled();
 
-      // An unreachable daemon fails the check: AGENT_DEVICE_SESSION never starts one.
       const offline = doctorHarness({});
       offline.fake.respond('sessions.list', () => {
         throw new AppError('COMMAND_FAILED', 'daemon not running');
@@ -572,13 +557,11 @@ describe('doctor', () => {
       const onPhone = await phone.engine.doctor!(info(phone, dir));
       expect(onPhone[1]).toEqual({ id: 'app-path', status: 'pass', message: appDir });
       expect(phone.fake.lastArgs('command.doctor')).toMatchObject({ platform: 'ios', udid: PHONE_UDID });
-      // The inventory decides nothing: the session names its device's kind.
       expect(phone.fake.methods()).not.toContain('devices.list');
 
       const simulator = attachedDoctor({ appPath: 'Device.app', bundleId: 'com.example.app' }, { id: SIMULATOR_UDID, name: 'iPhone 17', kind: 'simulator' });
       expect((await simulator.engine.doctor!(info(simulator, dir)))[1]).toMatchObject({ id: 'app-path', status: 'fail', message: expect.stringContaining('is a device build (iPhoneOS)') });
 
-      // A session that does not resolve still checks the build is there, trusting its kind.
       vi.stubEnv('AGENT_DEVICE_SESSION', 'gone');
       const gone = doctorHarness({ appPath: 'Device.app', bundleId: 'com.example.app' });
       gone.fake.respond('sessions.list', () => []);
@@ -619,7 +602,6 @@ function xmlPlist(bundleId: string, platforms: readonly string[]): string {
 </plist>`;
 }
 
-/** Encodes a small string/string-array dictionary as a valid `bplist00` binary plist. */
 function binaryPlistDict(entries: Readonly<Record<string, string | readonly string[]>>): Buffer {
   const objects: Buffer[] = [];
   const offsets: number[] = [];

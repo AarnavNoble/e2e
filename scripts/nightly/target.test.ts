@@ -98,7 +98,6 @@ void test('publishedShaFromJobs reads the shipped SHA from the nightly publish s
   ];
   assert.equal(publishedShaFromJobs(published, SHA_3), SHA_2);
 
-  // Legacy runs before the step name included the SHA fall back to head_sha.
   const legacy: RunJob[] = [
     { name: 'nightly', conclusion: 'success', steps: [{ name: 'Publish to the nightly tag', conclusion: 'success' }] },
   ];
@@ -112,7 +111,6 @@ void test('findLastShippedSha paginates past skipped runs and prefers the latest
       { id: 9, event: 'schedule', head_sha: SHA_3, created_at: '2026-12-17T03:00:00Z', updated_at: '2026-12-17T03:01:00Z' },
     ],
     2: [
-      // Created earlier than run 20, but retried and published later.
       { id: 8, event: 'schedule', head_sha: SHA_3, created_at: '2026-12-14T03:00:00Z', updated_at: '2026-12-16T12:00:00Z' },
     ],
   };

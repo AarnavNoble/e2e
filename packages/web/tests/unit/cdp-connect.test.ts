@@ -1,9 +1,3 @@
-/**
- * The CDP-attach seam without a real browser: the factory rejects a non-chromium
- * browser, and a worker's start fails cleanly when the endpoint resolver yields nothing.
- * The end-to-end attach against a live Chrome is in tests/integration.
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { web, type WebConnectOptions } from '../../src/index.ts';
 import { isPersistent, persistentContextLimit } from '../../src/options.ts';
@@ -65,7 +59,6 @@ describe('web({ connect })', () => {
     const resolver = () => 'ws://localhost:0';
     const url = 'ws://host/devtools/browser/session-token';
     const connect = (value: unknown) => () => web({ connect: value as WebConnectOptions });
-    // reconnectEndpoint alone used to pass load and fail every attempt with "resolve is not a function".
     expect(connect({ reconnectEndpoint: resolver })).toThrow(refused(/requires cdpEndpoint.*reconnectEndpoint only reconnects/));
     expect(connect({})).toThrow(refused(/requires cdpEndpoint, the resolver that provisions the browser/));
     expect(connect({ cdpEndpoint: url })).toThrow(refused(/cdpEndpoint.*must be a resolver function.*got a string$/));

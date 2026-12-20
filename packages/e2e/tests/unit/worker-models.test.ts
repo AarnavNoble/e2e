@@ -29,7 +29,6 @@ describe('ModelAdapters', () => {
       default: { model: shared },
       buyer: { model: shared, context: 'a buyer' },
       thorough: { model: model('anthropic/claude-opus-5') },
-      // The same id constructed twice is two instances, and two transports as far as the runner can tell.
       twin: { model: model('openai/gpt-5.6-luna-fast') },
     });
     const models = new ModelAdapters(() => undefined);
@@ -51,7 +50,6 @@ describe('ModelAdapters', () => {
     models.preflight(resolved.get('default')!, 'default');
     models.preflight(resolved.get('brain')!, 'brain');
     expect(failures).toEqual([]);
-    // The built-in agent without a model fails once to the run, and every later preflight rethrows the same failure.
     expect(() => models.preflight(resolved.get('modelless')!, 'modelless')).toThrow(
       "the agent requires a model, and agents.modelless has none: set model on it to an AI SDK model instance, e.g. agents: { modelless: { model: gateway('openai/gpt-6-luna-fast') } }",
     );
@@ -66,7 +64,6 @@ describe('ModelAdapters', () => {
     const resolved = agents({ default: { model: model('github-copilot/claude-haiku-4.5') } });
     models.preflight(resolved.get('default')!, 'default');
     models.unservedModel(new AgentError('MODEL_UNAVAILABLE', 'GitHub Copilot does not serve claude-haiku-4.5 to this account'));
-    // A second worker-local report changes nothing: the run already has the failure.
     models.unservedModel(new AgentError('MODEL_UNAVAILABLE', 'again'));
     expect(failures).toEqual(['GitHub Copilot does not serve claude-haiku-4.5 to this account']);
     expect(() => models.preflight(resolved.get('default')!, 'default')).toThrow('GitHub Copilot does not serve claude-haiku-4.5 to this account');

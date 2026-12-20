@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AttemptTab } from '../../src/attempt-session.ts';
 import { TabSet } from '../../src/tab-set.ts';
 
-/** A tab whose page closes when `close` is called, as the browser closes it a turn before the session drops the tab. */
 function tab() {
   let closed = false;
   const clear = vi.fn();
@@ -50,7 +49,6 @@ describe('TabSet', () => {
     expect(second.clear).toHaveBeenCalled();
     expect(tabs.has(second.tab)).toBe(false);
     expect(() => tabs.idOf(second.tab)).toThrow(expect.objectContaining({ code: 'ACTION_FAILED' }));
-    // A tab that closed and an id that never named one read the same.
     for (const id of ['tab-2', 'tab-99']) {
       expect(() => tabs.named(id)).toThrow(expect.objectContaining({ code: 'ACTION_FAILED', message: 'the screen has closed; context.screens() lists the open ones' }));
     }
@@ -66,7 +64,6 @@ describe('TabSet', () => {
     tabs.dropAll();
     expect(own.clear).toHaveBeenCalled();
     expect(tabs.open).toEqual([]);
-    // A tab of the app that joins before the attempt's next page does not hold the first place against it.
     tabs.add(app.tab, 'app');
     tabs.add(next.tab, 'attempt');
     expect(tabs.named(FIRST_SCREEN)).toBe(next.tab);

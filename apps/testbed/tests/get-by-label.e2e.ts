@@ -1,9 +1,3 @@
-/**
- * Checks that `getByLabel` matches elements labelled by `aria-label`,
- * `aria-labelledby`, or `<label>`, and skips elements named only by their
- * own text.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';

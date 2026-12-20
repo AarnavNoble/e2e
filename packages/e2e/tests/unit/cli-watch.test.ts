@@ -32,7 +32,6 @@ vi.mock('@clack/prompts', () => ({ text: textMock, isCancel: (value: unknown) =>
 
 const pc = picocolors.createColors(false);
 
-/** A watcher stand-in that remembers its listeners by root and reports closes. */
 function fakeWatch(listeners: Map<string, (event: string, filename: string | null) => void>, closed: string[] = []): WatchFn {
   return (dir, _options, listener) => {
     listeners.set(dir, listener);
@@ -149,7 +148,6 @@ describe('classifyChange and watchRoots', () => {
       { dir: path.join(root, 'tests', 'agent'), recursive: true },
       { dir: path.join(root, 'spec'), recursive: true },
     ]);
-    // A literal glob watches the file's directory.
     const literal: WatchScope = { ...scope, configPath: undefined, tests: ['tests/agent/signup.e2e.ts'] };
     expect(watchRoots(literal, compileGlobList(literal.tests))).toEqual([{ dir: path.join(root, 'tests', 'agent'), recursive: true }]);
   });
@@ -292,14 +290,10 @@ describe('watchSession', () => {
   let configPath: string;
   const loaded = (): RunOutcome['config'] =>
     ({ projectRoot: root, configPath, tests: ['tests/**/*.e2e.ts'], reporters: ['list'], output: '.e2e', cache: { dir: path.join(root, '.e2e', 'cache') } }) as unknown as RunOutcome['config'];
-  /** A run's outcome: `config` is the loaded one unless the run is one whose config failed to load. */
   const outcome = (exitCode: number, config: RunOutcome['config']): RunOutcome => ({ exitCode, config }) as unknown as RunOutcome;
   const passed = (exitCode = 0): RunOutcome => outcome(exitCode, loaded());
-  /** Lets the session's microtasks settle without a timer firing. */
   const settle = () => vi.advanceTimersByTimeAsync(0);
-  /** The session's output and errors, in the order written. */
   let written: string[];
-  /** Starts a session with no terminal that watches nothing, `overrides` replacing any of that. */
   const start = (overrides: Partial<WatchSessionOptions> = {}): Promise<number> =>
     watchSession({
       base: {},
@@ -338,7 +332,6 @@ describe('watchSession', () => {
     const exitCodes = [1, 1, 3];
     const run = async (options: RunOptions): Promise<RunOutcome> => {
       runs.push(options);
-      // The second run waits, so a change can land while it is in flight.
       if (runs.length === 2) await new Promise<void>((resolve) => (release = resolve));
       return passed(exitCodes[runs.length - 1]!);
     };
@@ -352,19 +345,16 @@ describe('watchSession', () => {
     });
     await settle();
     expect(runs).toEqual([{ files: [], configPath: undefined, lastFailed: true, freshGraph: true }]);
-    // The config's directory from the start, flat; the tests directory, recursively, once the config loaded.
     expect(closed).toEqual([root]);
     expect([...listeners.keys()]).toEqual([root, path.join(root, 'tests')]);
     expect(written.join('')).toContain('Waiting for file changes...');
 
-    // File names arrive relative to the watched root.
     listeners.get(path.join(root, 'tests'))!('change', 'a.e2e.ts');
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(runs).toHaveLength(2);
     expect(runs[1]).toEqual({ files: ['tests/a.e2e.ts'], configPath: undefined, lastFailed: false, passWithNoTests: true, freshGraph: true });
     expect(written).toContain('\x1b[2J\x1b[3J\x1b[H RERUN  tests/a.e2e.ts x2\n\n');
 
-    // A change during the run waits for it, then runs.
     writeFileSync(path.join(root, 'tests', 'b.e2e.ts'), '');
     listeners.get(path.join(root, 'tests'))!('change', 'b.e2e.ts');
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
@@ -373,7 +363,6 @@ describe('watchSession', () => {
     await settle();
     expect(runs).toHaveLength(3);
     expect(runs[2]!.files).toEqual(['tests/b.e2e.ts']);
-    // The scope did not change: the watcher stayed.
     expect(closed).toEqual([root]);
 
     signals.escalate(() => undefined);
@@ -397,7 +386,6 @@ describe('watchSession', () => {
     await settle();
     expect(runs[1]).toEqual({ files: ['signup'], configPath: undefined, lastFailed: false, passWithNoTests: true, freshGraph: true });
     expect(written.join('')).toContain(' RERUN  config changed x2');
-    // The config did not load: only its directory is watched now, flat.
     expect(closed).toEqual([root, path.join(root, 'tests'), root]);
     listeners.get(root)!('change', 'e2e.config.ts');
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
@@ -439,7 +427,6 @@ describe('watchSession', () => {
     let release: (() => void) | undefined;
     const run = async (options: RunOptions): Promise<RunOutcome> => {
       runs.push(options);
-      // The run's atomic write of the history, a temp file renamed over timings.json in the flat-watched root, then the rest of its teardown.
       writeFileSync(path.join(root, 'timings.json'), '{}');
       listeners.get(root)!('rename', 'timings.json');
       await new Promise<void>((resolve) => (release = resolve));
@@ -447,12 +434,10 @@ describe('watchSession', () => {
     };
     const signals = new SignalLadder();
     const session = start({ base: { timings: 'timings.json' }, signals, run, watch: fakeWatch(listeners) });
-    // The first run's write lands while only the config directory is watched.
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     release!();
     await settle();
     expect(runs).toHaveLength(1);
-    // A save reruns; that run's write, under the loaded config's watcher, does not.
     writeFileSync(path.join(root, 'helpers.ts'), '');
     listeners.get(root)!('change', 'helpers.ts');
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
@@ -526,13 +511,11 @@ describe('watchSession', () => {
     const { validate } = textMock.mock.calls[0]![0] as { validate: (value: string | undefined) => string | undefined };
     expect(validate('/refund/i')).toBeUndefined();
     expect(validate('')).toBeUndefined();
-    // The answer is read trimmed, so it is checked trimmed.
     expect(validate(' /api/users ')).toContain('Invalid flags');
     expect(validate('(checkout')).toContain('Invalid regular expression');
     expect(runs[1]!.grep).toEqual([/refund/i]);
     expect(written.join('')).toContain(' RERUN  current pattern (title: /refund/i) x2');
 
-    // The next prompt starts from the pattern as it was typed, flags included.
     textMock.mockResolvedValueOnce('checkout');
     stdin.write('t');
     await settle();
@@ -540,7 +523,6 @@ describe('watchSession', () => {
     expect(runs[2]!.grep).toEqual([/checkout/]);
     expect(written.join('')).toContain(' RERUN  current pattern (title: checkout) x3');
 
-    // A pattern with space at an end keeps its slashes, so reading the prompt back trimmed does not drop the space.
     textMock.mockResolvedValueOnce('/refund /');
     stdin.write('t');
     await settle();
@@ -570,7 +552,6 @@ describe('watchSession', () => {
     textMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     stdin.write('t');
     await settle();
-    // Keys are the prompt's now; a change is kept for after it.
     stdin.write('a');
     listeners.get(path.join(root, 'tests'))!('change', 'a.e2e.ts');
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
@@ -580,7 +561,6 @@ describe('watchSession', () => {
     expect(runs).toHaveLength(2);
     expect(runs[1]).toMatchObject({ files: ['tests/a.e2e.ts'], grep: undefined });
 
-    // Ctrl-C inside the prompt: the prompt closes on it, and the session ends too.
     textMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     stdin.write('t');
     await settle();
@@ -602,7 +582,6 @@ describe('watchSession', () => {
     const signals = new SignalLadder();
     const session = start({ base: { files: [], configPath: undefined }, signals, run, stdin });
     await settle();
-    // Like clack, a prompt answers when the user does or when its signal aborts.
     const prompts: { signal: AbortSignal | undefined; answer: (value: unknown) => void }[] = [];
     textMock.mockImplementation(
       ({ signal }: { signal?: AbortSignal }) =>
@@ -621,7 +600,6 @@ describe('watchSession', () => {
     stdin.write('p');
     await settle();
     expect(prompts).toHaveLength(2);
-    // SIGTERM from a process manager: the ladder's first rung, no keypress.
     signals.escalate(() => undefined);
     await settle();
     expect(ended).toBe(true);
@@ -639,7 +617,6 @@ describe('watchSession', () => {
       const stdin = fakeStdin();
       const session = start({ base: { files: [], configPath: undefined }, stdin });
       await settle();
-      // Like clack, a prompt cancels on a Ctrl-C keypress and on its signal, and closes again on each.
       const closes: string[] = [];
       textMock.mockImplementation(
         ({ signal }: { signal: AbortSignal }) =>
@@ -667,7 +644,6 @@ describe('watchSession', () => {
     const signals = new SignalLadder();
     const session = start({ base: { files: [], configPath: undefined }, signals, stdin });
     await settle();
-    // A prompt that only an answer would close.
     textMock.mockImplementation(() => new Promise(() => undefined));
     let ended = false;
     void session.then(() => (ended = true));

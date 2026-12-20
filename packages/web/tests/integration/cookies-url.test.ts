@@ -1,10 +1,3 @@
-/**
- * `context.cookies(urls)` against a real browser context: only the cookies a
- * request to the URL would carry come back, by domain, path, and `Secure`,
- * and no URL still returns every cookie. Firefox and WebKit run where
- * Playwright's builds are installed.
- */
-
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

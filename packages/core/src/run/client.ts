@@ -1,5 +1,3 @@
-/** Connect one engine session to the app, screens and agent that drive it. */
-
 import { createRequire } from 'node:module';
 import { BUILT_IN_AGENT, BUILT_IN_CAPABILITIES } from '../agent/agent-brand.ts';
 import { prepareObservation, type NodeRedaction } from '../agent/observation.ts';
@@ -26,52 +24,30 @@ import type { AgentTool, App, Agent, Screen } from '../types.ts';
 import type { StepRecord, StepRecorder } from './steps.ts';
 
 export interface ArtifactSink {
-  /** Absolute attempt artifact directory, for runner-written artifacts. */
   readonly dir: string;
-  /** Queued downloads must stop before the attempt releases its shared secrets. */
   readonly downloadSignal?: AbortSignal;
-  /** Registers a produced artifact and returns its report artifact ID. */
   register(
     kind: 'screenshot' | 'video' | 'download' | 'log',
     relativePath: string,
     options?: ArtifactRegistration,
   ): string;
-  /** Registers a video a hosted service keeps, by URL, and returns its report artifact ID; nothing is read or stored. */
   link(url: string, options: ArtifactLink): string;
 }
 
-/** What a video a hosted service keeps is, beside its URL. */
 export interface ArtifactLink {
   readonly mediaType: string;
   readonly startedAt: string;
-  /** The session that produced it when it is not the test's own; see `StepRecord.actor`. */
   readonly actor?: string | undefined;
-  /** The step that produced it, when not the recorder's currently running own step. */
   readonly stepId?: string | undefined;
-  /** A video `screen.startRecording` recorded: kept whatever the attempt's `video` rule says of its own. */
   readonly recording?: boolean;
 }
 
-/** Facts about a produced artifact its file does not carry. */
 export interface ArtifactRegistration {
-  /** When a time-based artifact (a video segment) began recording. */
   readonly startedAt?: string;
-  /** The session that produced it when it is not the test's own; see `StepRecord.actor`. */
   readonly actor?: string;
-  /** The step that produced it, when not the recorder's currently running own step. */
   readonly stepId?: string;
-  /** A video `screen.startRecording` recorded: kept whatever the attempt's `video` rule says of its own. */
   readonly recording?: boolean;
-  /**
-   * A file that could not be kept: listed without a path and never measured,
-   * so a later file written under the same name is never taken for it.
-   */
   readonly missing?: boolean;
-  /**
-   * A download its producer scanned for secrets before writing it, and the
-   * label the scan earned. The sink keeps the label and does not read the
-   * file again.
-   */
   readonly redaction?: 'complete' | 'incomplete';
 }
 
@@ -80,26 +56,17 @@ export interface ClientEnvironment {
   readonly target: ResolvedTarget;
   readonly session: TargetSession;
   readonly steps: StepRecorder;
-  /** The running phase's signal and deadline; read at call time, never captured. */
   readonly budget: AttemptBudget;
   readonly runId: string;
   readonly attemptId: string;
-  /** The attempt as executors see it: identity, end-of-attempt signal, scratch memory. */
   readonly attempt: ExecutorAttempt;
   readonly artifacts: ArtifactSink;
-  /** Completed steps agent prompts quote as prior context; serial members see the whole group. */
   readonly priorSteps: () => readonly StepRecord[];
-  /** Trusted test/group agent context appended after the agent's own `context`. */
   readonly agentContext: string | undefined;
-  /** The configured agent the pair runs as; undefined falls back to the run's first agent. */
   readonly agent?: string | undefined;
-  /** The attempt's trace cache context, or undefined when caching is off. */
   readonly cache?: AgentCacheContext;
-  /** `--debug` phase timings; absent when the caller collects none. */
   readonly debug?: DebugTrace;
-  /** Model adapters, checked once on the first `agent` acquisition. */
   readonly models: ModelAdapters;
-  /** Service values supplied by the caller. Empty when omitted. */
   readonly services?: Readonly<Record<string, unknown>> | undefined;
 }
 
@@ -114,7 +81,6 @@ export interface Client {
 }
 
 interface ScreenWiring {
-  /** The engine session the screen drives. */
   readonly session: TargetSession;
   readonly budget: AttemptBudget;
   readonly runId: string;
@@ -123,17 +89,10 @@ interface ScreenWiring {
   readonly steps: StepRecorder;
   readonly secrets: SecretResolver;
   readonly artifacts: ArtifactSink;
-  /** The session's secret ledger, which `screen.tree()` passes its text through. */
   readonly redaction: NodeRedaction;
   readonly appBase: ResolvedTarget['app']['base'];
 }
 
-/**
- * The locator engine and screen context over one engine session, wired to the
- * attempt's budget, step recorder, timeouts, and secret resolver. The test
- * fixtures use it, and so does `e2e mcp`'s `run_code` with a session whose
- * reads pass the secret ledger.
- */
 export function createScreenContext(wiring: ScreenWiring): ScreenContext {
   const { config, steps } = wiring;
   const engine = LocatorEngine.create({
@@ -163,18 +122,10 @@ export function createScreenContext(wiring: ScreenWiring): ScreenContext {
   };
 }
 
-/**
- * `context` with every operation naming the first screen, where the engine
- * addresses screens; else `context` itself. A test's `screen` and MCP
- * `run_code`'s both read through it, so code the one runs and the test it
- * becomes act on one window, even after a popup took focus.
- */
 export function pinnedScreenContext(context: ScreenContext): ScreenContext {
   return context.engine.session.windows.addressable ? { ...context, engine: pinnedEngine(context.engine) } : context;
 }
 
-
-/** Build the same lazy context for a client and for code attached to an existing session. */
 function clientSurface(environment: EngineMemberEnvironment) {
   const ledger = sessionLedger(environment.session, environment.config.allSecrets);
   const secrets: SecretResolver = {
@@ -194,10 +145,8 @@ function clientSurface(environment: EngineMemberEnvironment) {
     appBase: environment.target.app.base,
   });
   const { engine } = screenContext;
-  /** What the engine adds over the session (`Engine.extend`), built on first read, with its steps in this attempt. */
   const extension = lazily(() => environment.session.extend(engineStepFactory(environment, engine), createScreen(screenContext)));
 
-  // A test's `screen` and `app` stay on the first screen; the agent and the engine's context members go to the focused one.
   const pinned = pinnedScreenContext(screenContext);
   const screenExtension = engineScreenExtender(extension, (over) => engineStepFactory(environment, over), environment.target);
   const lifecycleOf = (over: LocatorEngine): AppLifecycle => appLifecycle(environment, over);
@@ -218,7 +167,6 @@ function clientSurface(environment: EngineMemberEnvironment) {
 
 let agentFixtureFactory: (typeof import('../agent/index.ts'))['createAgentFixture'] | undefined;
 
-/** Preloads the agent fixture through an ESM import when Node disables synchronous `require(esm)`. */
 export async function preloadAgentIfNeeded(): Promise<void> {
   if (agentFixtureFactory === undefined && process.features.require_module === false) {
     ({ createAgentFixture: agentFixtureFactory } = await import('../agent/index.ts'));
@@ -230,15 +178,8 @@ function loadAgentFixture(): (typeof import('../agent/index.ts'))['createAgentFi
   return agentFixtureFactory;
 }
 
-/** Bind lazily so inspecting the app never selects a model or opens a screen. */
 export function createClient(environment: ClientEnvironment): Client {
   const { ledger, secrets, engine, extension, screen, app, context } = clientSurface(environment);
-  /**
-   * The agents this attempt can run with, resolved once each: the test's pin
-   * (else the run's agent) when a call names none, or any configured agent a
-   * call names. Each is preflighted on first use, so a second agent's missing
-   * credential surfaces where it is first needed, as one run-level failure.
-   */
   const { config } = environment;
   const attemptAgentName = environment.agent ?? config.agentNames[0]!;
   const selections = new Map<string, AgentSelection>();
@@ -257,21 +198,13 @@ export function createClient(environment: ClientEnvironment): Client {
       );
     }
     environment.models.preflight(resolved, name, environment.cache !== undefined);
-    // One object for both, so `resolveAgentTools` resolves the tools once for the model loop and replay.
     const services = environment.services ?? {};
     const tools = () => agentRuntime.withEngineTools(resolveAgentTools(resolved.tools, services, `agents.${name}`), `agents.${name}`);
     const selection: AgentSelection = {
       name,
       config: resolved,
       executor: resolved.executor ?? lazyBuiltInAgent(resolved, tools),
-      // The built-in agent's assertions go to the judgment tier, so a
-      // configured `judge` judges them. Only a custom executor judges its
-      // own assertions through `runStep`.
       customExecutor: resolved.executor !== undefined,
-      // Built on first use: a run whose `agent.act()` steps go to a custom
-      // executor may have no model at all and must not fail on a
-      // MODEL_UNAVAILABLE it would never hit; a judgment still fails with it
-      // on its first call, unless the executor answers judgments itself.
       judge: lazily(() => environment.models.judge(resolved, name, environment.attempt)),
       agentContext: joinAgentContext(resolved.context, environment.agentContext),
       ...(resolved.executor === undefined ? { tools } : {}),
@@ -305,7 +238,6 @@ export function createClient(environment: ClientEnvironment): Client {
   };
 
   const agent = lazily(() => {
-    // A step must open before the method returns, even if the caller forgets to await it.
     return loadAgentFixture()(agentRuntime);
   });
   return {
@@ -319,11 +251,6 @@ export function createClient(environment: ClientEnvironment): Client {
   };
 }
 
-/**
- * What the engine gives each screen (`EngineExtension`'s `keyboard` and
- * `screen`), each hook built with the step factory `stepOf` makes over the
- * screen's engine, so the screen's steps name it.
- */
 export function engineScreenExtender(extension: () => EngineExtension | undefined, stepOf: (engine: LocatorEngine) => EngineStepFactory, target: Pick<ResolvedTarget, 'engine'>): ScreenExtender {
   const engineName = target.engine.name;
   const checked = <T>(value: T, hook: string, kind: 'object' | 'function', what: string): T => {
@@ -337,18 +264,11 @@ export function engineScreenExtender(extension: () => EngineExtension | undefine
     const { keyboard, screen } = declared;
     return {
       keyboard: keyboard === undefined ? undefined : (core) => checked(keyboard(core, step), 'keyboard', 'object', 'an object of keys'),
-      // A plain object, as `addMembers` copies own properties only.
       members: screen === undefined ? undefined : (built) => checked(screen(built, step), 'screen', 'object', 'an object of members'),
     };
   };
 }
 
-/**
- * An agent's project tools with the engine's (`EngineExtension.agentTools`)
- * beside them, each held to what a project tool is held to. A name both hold
- * is refused: which of the two the model would call is not the project's to
- * guess.
- */
 function withEngineTools(
   project: Readonly<Record<string, AgentTool>>,
   engineTools: Readonly<Record<string, AgentTool>> | undefined,
@@ -365,45 +285,22 @@ function withEngineTools(
   return { ...project, ...checked };
 }
 
-/** What an engine's context members are built from: the session, and the step recorder and budget their calls run under. */
 type EngineMemberEnvironment = Pick<ClientEnvironment, 'config' | 'target' | 'session' | 'steps' | 'budget' | 'runId' | 'attemptId' | 'artifacts'>;
 
-/** A context over one session, outside any attempt's fixtures. */
 export interface EngineMembers {
-  /** The shared defaults for each client operation. */
   readonly engine: LocatorEngine;
-  /**
-   * The session's context as a `launch()` session holds it: `platform`,
-   * `metadata`, `app`, `screen`, the other screens where the engine has
-   * them, and what the engine adds (`EngineExtension.context`).
-   */
   readonly context: OwnerlessContext;
-  /** The context's `app`. */
   readonly app: App;
 }
 
-/**
- * A context over one session, with what the engine adds to it and its calls recorded in `environment.steps` under
- * `environment.budget`. `e2e mcp` gives it to the code of a session
- * attached to a held test, whose calls are not the test's steps. What a
- * member changes lives in the session, so the held test sees it.
- */
 export function createEngineMembers(environment: EngineMemberEnvironment): EngineMembers {
   const { engine, context, app } = clientSurface(environment);
   return { engine, context: context(), app: app() };
 }
 
-/**
- * The built-in agent, built from the entry's `system` and the project tools
- * `tools` resolves, behind a dynamic import, so the agent's loop loads only
- * if an `agent.act()` step actually runs. Deterministic suites and
- * custom-executor projects never pay for it.
- */
 function lazyBuiltInAgent(config: ResolvedAgentConfig, tools: () => Readonly<Record<string, AgentTool>>): StepExecutor {
   let executor: StepExecutor | undefined;
   return {
-    // Cache provenance and model policyVersion record this wrapper, not the
-    // delegate it constructs, so both carry the one identity.
     ...BUILT_IN_AGENT,
     ...BUILT_IN_CAPABILITIES,
     async runStep(context) {
@@ -416,7 +313,6 @@ function lazyBuiltInAgent(config: ResolvedAgentConfig, tools: () => Readonly<Rec
   };
 }
 
-/** Trusted config context first, then test/group context. */
 function joinAgentContext(
   configContext: string | undefined,
   testContext: string | undefined,

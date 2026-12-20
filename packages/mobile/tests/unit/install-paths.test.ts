@@ -96,7 +96,6 @@ it.each([
 
 type DaemonRequest = { readonly command: string; readonly meta: { readonly coordinateUnit?: string } };
 
-/** A daemon on 127.0.0.1 that reports `capabilities` in its health check, records every command, and answers each with a booted device of `platform`. */
 async function scriptedDaemon(capabilities: readonly string[], platform: 'android' | 'ios' = 'android') {
   const deviceId = platform === 'android' ? 'emulator-5554' : 'scripted-udid';
   const requests: DaemonRequest[] = [];

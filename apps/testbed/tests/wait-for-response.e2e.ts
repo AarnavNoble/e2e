@@ -7,14 +7,6 @@
  * `text()` are its `url` and `text()`.
  */
 
-/*
- * Not ported:
- * - should respect default timeout: needs `page.setDefaultTimeout`; e2e reads
- *   `actionTimeout` from the config.
- * - The TimeoutError class and the error stack pointing at the call: e2e fails
- *   the step with a code instead.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PREFIX } from './helpers.ts';

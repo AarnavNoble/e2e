@@ -1,20 +1,3 @@
-/**
- * Services through the built runner: they start in key order, each after
- * the services it needs and with copies of their values, before the app
- * commands and stop in reverse after them, a failed start stops the ones
- * already started, the start and stop limits abort their signal, a service
- * cancelled while it starts still stops, the yielded value is checked, tests
- * in worker processes and in the runner process call service functions and
- * get copies back, an `env` function reads the services once per run,
- * `e2e list` and the config digest start none, and `e2e mcp` sessions on one
- * config file share one start. An
- * agent tool built from the services by a factory calls them the same ways,
- * a factory that fails stops the services before any app command starts, and
- * a cached replay runs each recorded read-only tool call again and hands the
- * step to the model when one returns anything new, and a `read-write` run
- * that then passes and is confirmed stores its own recording.
- */
-
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,7 +23,6 @@ const sessionModule = new URL('../../dist/session/host.js', import.meta.url).hre
 const { SessionHost } = (await import(sessionModule)) as typeof import('../../src/session/host.ts');
 const CLI = fileURLToPath(new URL('../../dist/cli/bin.js', import.meta.url));
 
-/** An app that logs its start, with `PORT` and `ALPHA_URL`, and its stop, then serves on `PORT`. */
 const SERVER = `const { appendFileSync } = require('node:fs');
 appendFileSync('events.log', 'app start ' + process.env.PORT + ' ' + process.env.ALPHA_URL + '\\n');
 process.on('SIGTERM', () => {
@@ -50,10 +32,6 @@ process.on('SIGTERM', () => {
 require('node:http').createServer((_request, response) => response.end('ready')).listen(Number(process.env.PORT), '127.0.0.1');
 `;
 
-/**
- * An app server like `SERVER` that, on SIGTERM, logs `app stopping` and
- * waits for a `release` file before it logs `app stop` and exits.
- */
 const SLOW_SERVER = `const { appendFileSync, existsSync } = require('node:fs');
 appendFileSync('events.log', 'app start\\n');
 process.on('SIGTERM', () => {
@@ -68,7 +46,6 @@ process.on('SIGTERM', () => {
 require('node:http').createServer((_request, response) => response.end('ready')).listen(Number(process.env.PORT), '127.0.0.1');
 `;
 
-/** A service module for file-backed configs: each service logs its start, its calls, and its stop to `events.log`. */
 const SERVICES = `import { appendFileSync } from 'node:fs';
 import { defineService } from 'e2e';
 
@@ -122,7 +99,6 @@ export default defineConfig({
 });
 `;
 
-/** A test file whose test records its worker's pid through `services.alpha`. */
 const recordingTest = (title: string): string => `import { test } from 'e2e';
 test('${title}', async ({ services }) => {
   const alpha = services['alpha'] as { record(what: string): Promise<number> };
@@ -133,14 +109,11 @@ test('${title}', async ({ services }) => {
 });
 `;
 
-/** The run's errors as code and message. */
 const runErrors = (outcome: RunOutcome) => outcome.report.run.errors.map(({ code, message }) => ({ code, message }));
 
-/** The last attempt's error message of the test titled `title`. */
 const failureOf = (outcome: RunOutcome, title: string): string | undefined =>
   outcome.results.find((result) => result.test.title === title)?.attempts.at(-1)?.error?.message;
 
-/** A fake target whose app command runs `server.cjs` on a free port, with `env` as its env and `extra` on top. */
 function commandTarget(env: NonNullable<CommandConfig['env']>, extra: Partial<CommandConfig> = {}) {
   return {
     name: 'fake',
@@ -149,13 +122,6 @@ function commandTarget(env: NonNullable<CommandConfig['env']>, extra: Partial<Co
   };
 }
 
-/**
- * A config on the fake engine whose `alpha` and `beta` services and app
- * command log to `events.log` in `dir`, as `CONFIG` does. The app runs
- * `SERVER` on `port`, so sessions that open on it share one process.
- * `failing` names a service that throws as it starts, or `env` for an env
- * function that throws. `agents` is the config's agents.
- */
 function loggingConfig(dir: string, port: number, failing?: string, agents?: E2EConfig['agents']): E2EConfig {
   const log = (line: string): void => appendFileSync(path.join(dir, 'events.log'), `${line}\n`);
 
@@ -210,24 +176,20 @@ function loggingConfig(dir: string, port: number, failing?: string, agents?: E2E
   };
 }
 
-/** A JSON-RPC message from `e2e mcp`: the answer to the request with `id`, or a notification without one. */
 type McpMessage = { readonly id?: number; readonly result?: { readonly isError?: boolean; readonly content: readonly { readonly text: string }[] } };
 
-/** The lines of `events.log` in the project. */
 const eventLines = (project: Pick<FixtureProject, 'dir'>): string[] => readFileSync(path.join(project.dir, 'events.log'), 'utf8').trim().split('\n');
 
 const PASSING_TEST = `import { test } from 'e2e';
 test('passes', async () => {});
 `;
 
-/** A test that has its agent record through the `alpha` service. */
 const AGENT_TEST = `import { test } from 'e2e';
 test('records through the agent', async ({ agent }) => {
   await agent.act('record from the agent');
 });
 `;
 
-/** A tool factory whose tool reads the `alpha` service's URL and records `what` through it. */
 const recordTool: AgentToolEntry = ({ services }) => {
   const alpha = services['alpha'] as { url: string; record(what: string): Promise<number> };
 
@@ -237,7 +199,6 @@ const recordTool: AgentToolEntry = ({ services }) => {
   );
 };
 
-/** A config file whose agent records through the `alpha` service of `./services.ts`, on the fake engine with no app command. */
 const AGENT_CONFIG = `import { defineConfig } from 'e2e';
 import { defineTool } from 'e2e/agent';
 import { z } from 'zod';
@@ -278,7 +239,6 @@ describe('services', { timeout: 60_000 }, () => {
     }
   });
 
-  /** Runs `files` in-process with `config` on top of the fake target. */
   async function runInProcess(files: Readonly<Record<string, string>>, config: Partial<E2EConfig>, runOptions = {}): Promise<RunOutcome> {
     const { outcome, project } = await runProject(files, { config, runOptions });
 
@@ -730,7 +690,6 @@ test('reads each type', async ({ services }) => {
     expect(seen).toEqual([{ alpha: { url: 'http://alpha.test' } }]);
     expect(readFileSync(path.join(project.dir, 'events.log'), 'utf8')).toBe(`app start ${outcome.config?.ports['fake']} http://alpha.test\napp stop\n`);
     expect(runErrors(outcome)).toEqual([]);
-    // The runner started the app itself, so it got the variables and there's nothing to warn about.
     expect(notices.filter((notice) => notice.includes("didn't get the variables"))).toEqual([]);
   });
 
@@ -1960,10 +1919,8 @@ for (const source of ['inbox', 'profile', 'note']) {
     for (const source of ['profile', 'note']) {
       expect(actStep(replayed, source)?.cache, source).toMatchObject({ mode: 'self-finalized', replayedActions: 3, totalActions: 3 });
       expect(actStep(replayed, source)?.metrics?.modelCalls, source).toBe(0);
-      // The recorded verdict quoted what the tool returned, which a later run can differ from.
       expect(actStep(replayed, source)?.explanation, source).toMatch(/recorded verdict: step passed$/);
     }
-    // The replay runs every tool again; the model runs the inbox once more after the hand-off.
     expect(reads).toEqual({ inbox: 3, profile: 2, note: 2 });
   });
 
@@ -1993,7 +1950,6 @@ for (const source of ['inbox', 'profile', 'note']) {
     });
     const scene = (): ScriptedNode[] => {
       const status: ScriptedNode = { id: 'status', role: 'status', name: 'Progress', text: 'Waiting' };
-      // The second run renames the button, so the replayed tap misses and the step is handed off.
       return [
         { id: 'note', role: 'textbox', name: 'Note', value: '' },
         { id: 'pin', role: 'textbox', name: 'PIN', value: '' },
@@ -2015,7 +1971,6 @@ test('enters the PIN', async ({ agent, screen }) => {
 
     const config: Partial<E2EConfig> = {
       cache: 'read-write',
-      // Resolved only when the step fills it, after the tool returned it.
       secrets: { pin: async () => pin },
       targets: [{ name: 'fake', engine: createFakeEngine({ scene }).engine, app: FAKE_APP }],
       agents: { default: { model, tools: { read_pin: readPin } } },
@@ -2048,11 +2003,9 @@ test('enters the PIN', async ({ agent, screen }) => {
       }, { mutates: false });
     const model = installFakeLoopModel((call) => {
       const screen = [call.prompt, ...call.toolResults].join('\n');
-      // After the hand-off the replay has tapped "Send code" and run read_code already.
       const turn = call.prompt.includes('Cached replay already performed') ? call.toolResults.length + 2 : call.toolResults.length;
       if (turn === 0) return [{ toolName: 'tap', input: { target: nodeIdFor(screen, /button "Send code"/) } }];
       if (turn === 1) return [{ toolName: 'read_code', input: { address: 'ada@test' } }];
-      // The code comes from the tool's result, or from the hand-off notice when the replay ran the tool.
       const read = /"code":\s*"(\d+)"/u.exec(screen)?.[1] ?? 'no code';
       if (turn === 2) return [{ toolName: 'type', input: { target: nodeIdFor(screen, /textbox "Code"/), value: read } }];
       if (turn === 3) return [{ toolName: 'tap', input: { target: nodeIdFor(screen, /button "Verify"/) } }];
@@ -2122,11 +2075,6 @@ test('signs in with the emailed code', async ({ agent, screen }) => {
   });
 
   describe('e2e mcp', () => {
-    /**
-     * A project with `SERVER` and `files`, and a session host whose sessions
-     * load `loggingConfig` fresh from it, as a config file loads. The nth
-     * session's config has `agents(n)`, as a config edited between sessions.
-     */
     function mcpProject(port: number, files: Readonly<Record<string, string>> = {}, failing?: string, agents?: (load: number) => E2EConfig['agents']) {
       const project = createProject({ 'server.cjs': SERVER, ...files });
 
@@ -2153,11 +2101,9 @@ test('signs in with the emailed code', async ({ agent, screen }) => {
       return { project, host };
     }
 
-    /** The id an opening text names. */
     const sessionId = (opening: string | { readonly id: string }): string =>
       typeof opening === 'string' ? /^Session (\S+) open/.exec(opening)?.[1] ?? '' : opening.id;
 
-    /** Calls the `record` tool of session `id` with `what`. */
     const record = async (host: InstanceType<typeof SessionHost>, id: string, what: string) =>
       (await host.call(id, 'record', { what }, { signal: new AbortController().signal })).result;
 
@@ -2354,7 +2300,6 @@ test('reads a service', async ({ services }) => {
       ]);
     });
 
-    /** `e2e mcp` running in `dir` over stdio, with a client that sends requests and tool calls to it. */
     async function mcpServer(dir: string) {
       const server = spawn(process.execPath, [CLI, 'mcp', '--max-sessions', '2'], { cwd: dir, env: { ...process.env, CI: '', E2E_TELEMETRY_DISABLED: '1' }, stdio: ['pipe', 'pipe', 'pipe'] });
       const output = { stderr: '' };
@@ -2427,7 +2372,6 @@ test('reads a service', async ({ services }) => {
       return { server, output, exited, request, sendRequest, notify, callTool };
     }
 
-    /** Holds the app's shutdown until the test releases it. */
     function heldAppProject(port: number, ready: boolean): FixtureProject {
       const project = createProject({
         'services.ts': SERVICES,
@@ -2631,7 +2575,6 @@ export const beta = defineService({
   });
 });
 
-
 describe('services with autoStart: false and the targets that need them', { timeout: 60_000 }, () => {
   const projects: FixtureProject[] = [];
 
@@ -2641,11 +2584,6 @@ describe('services with autoStart: false and the targets that need them', { time
     }
   });
 
-  /**
-   * A service that logs its start, each `record` call, and its stop to
-   * `events.log` in `dir`, and yields its URL and `record`. With `failing`,
-   * it throws as it starts.
-   */
   const loggedService = (dir: string, name: string, autoStart?: boolean, failing = false): Service<object, boolean> =>
     defineService({
       ...(autoStart === undefined ? {} : { autoStart }),
@@ -2667,14 +2605,12 @@ describe('services with autoStart: false and the targets that need them', { time
       },
     });
 
-  /** `alpha` starts on its own, `beta` and `gamma` only for a target that needs them. */
   const loggedServices = (dir: string) => ({
     alpha: loggedService(dir, 'alpha'),
     beta: loggedService(dir, 'beta', false),
     gamma: loggedService(dir, 'gamma', false),
   });
 
-  /** A test file with one test on each of `targets` that logs the services the test sees. */
   const seeingTests = (targets: readonly string[]): string => `import { appendFileSync } from 'node:fs';
 import { test } from 'e2e';
 
@@ -2703,7 +2639,6 @@ for (const name of ${JSON.stringify(targets)}) {
     });
 
     expect(runErrors(outcome)).toEqual([]);
-    // Each test runs on its own target and is skipped on the other.
     expect(outcome.results.map((result) => result.status).toSorted()).toEqual(['passed', 'passed', 'skipped', 'skipped']);
 
     const lines = eventLines(project);
@@ -2796,7 +2731,6 @@ test('records through alpha on ios', { targets: ['ios'] }, async ({ services }) 
     const outcome = await runExistingWithConfigFile(project, {});
 
     expect(runErrors(outcome)).toEqual([]);
-    // Each test runs on its own target and is skipped on the other.
     expect(outcome.results.map((result) => result.status).toSorted()).toEqual(['passed', 'passed', 'skipped', 'skipped']);
 
     const lines = eventLines(project);
@@ -2988,12 +2922,10 @@ test('runs on ios', { targets: ['ios'] }, async () => {});
     });
 
     expect(runErrors(outcome)).toEqual([]);
-    // ios and android see the same services, so the factory is checked once for both.
     expect(seen).toEqual([['alpha', 'beta'], ['alpha']]);
   });
 
   describe('e2e mcp', () => {
-    /** A config whose `web` target needs `beta` and whose `ios` target needs `gamma`. */
     const neededConfig = (dir: string): E2EConfig => {
       const logged = loggedServices(dir);
 
@@ -3006,11 +2938,6 @@ test('runs on ios', { targets: ['ios'] }, async () => {});
       };
     };
 
-    /**
-     * A session host on `SERVER` whose sessions load `configFor` fresh, as a
-     * config file loads: `load` counts the loads before, so a later session
-     * can get an edited config.
-     */
     function mcpProject(configFor: (dir: string, load: number) => E2EConfig = neededConfig, log: (level: string, message: string) => void = () => undefined) {
       const project = createProject({ 'events.log': '', 'server.cjs': SERVER });
 
@@ -3038,11 +2965,9 @@ test('runs on ios', { targets: ['ios'] }, async () => {});
       return { project, host };
     }
 
-    /** The id an opening text names. */
     const sessionId = (opening: string | { readonly id: string }): string =>
       typeof opening === 'string' ? /^Session (\S+) open/.exec(opening)?.[1] ?? '' : opening.id;
 
-    /** The names of the services session `id` sees, from `run_code`. */
     const visible = async (host: InstanceType<typeof SessionHost>, id: string): Promise<string> => {
       const { result } = await host.call(id, 'run_code', { code: "return Object.keys(services).join(',');" }, { signal: new AbortController().signal });
 
@@ -3139,10 +3064,8 @@ test('runs on ios', { targets: ['ios'] }, async () => {});
           async *start({ signal }) {
             appendFileSync(path.join(dir, 'events.log'), 'start beta\n');
             await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
-            // A slow stop, so alpha stopping before beta is done would show.
             await sleep(100);
             appendFileSync(path.join(dir, 'events.log'), 'stop beta\n');
-            // The open gave up before this, so nothing reads the value.
             yield {};
           },
         });
@@ -3215,8 +3138,6 @@ test('runs on ios', { targets: ['ios'] }, async () => {});
               executable: process.execPath,
               args: ['server.cjs'],
               shutdownTimeout: 2000,
-              // The edited config returns the same variables without beta, so
-              // its session shares the command the first config started.
               env: load === 0
                 ? ({ services: { beta } }) => ({ PORT: String(port), ALPHA_URL: typeof beta === 'object' && beta !== null && 'url' in beta ? String(beta.url) : 'no beta' })
                 : () => ({ PORT: String(port), ALPHA_URL: 'http://beta.test' }),
@@ -3283,7 +3204,6 @@ require('node:http').createServer((request, response) => {
         const blog = sessionId(await host.open({ target: 'blog' }));
 
         await fetch(`http://127.0.0.1:${port}/exit`).catch(() => undefined);
-        // The session logs the exit after the pool hears of it.
         await vi.waitFor(() => expect(warnings.some((warning) => warning.startsWith('app: '))).toBe(true));
         await host.close('done', shop);
 
@@ -3308,7 +3228,6 @@ require('node:http').createServer((request, response) => {
               async *start() {
                 appendFileSync(path.join(dir, 'events.log'), 'start beta\n');
                 yield {};
-                // A slow stop, so a close that returns before it ends would show.
                 await sleep(300);
                 appendFileSync(path.join(dir, 'events.log'), 'stop beta\n');
               },
@@ -3324,8 +3243,6 @@ require('node:http').createServer((request, response) => {
               executable: process.execPath,
               args: ['exiting.cjs'],
               shutdownTimeout: 2000,
-              // The edited config returns the same variables without beta, so
-              // its session shares the command, which holds beta as it read it.
               env: load === 0 ? ({ services }) => ({ PORT: String(port), BETA: 'beta' in services ? 'on' : 'off' }) : () => ({ PORT: String(port), BETA: 'on' }),
             },
           },
@@ -3349,7 +3266,6 @@ require('node:http').createServer((request, response) => {
 
       try {
         const first = sessionId(await host.open({ target: 'web' }));
-        // The edited config drops beta, so only the app command holds it once the first session closes.
         const second = sessionId(await host.open({ target: 'web' }));
 
         await host.close('done', first);
@@ -3374,7 +3290,6 @@ describe('services that need other services', { timeout: 60_000 }, () => {
     }
   });
 
-  /** A test file with one test on each of `targets` that logs the services the test sees. */
   const seeingTests = (targets: readonly string[]): string => `import { appendFileSync } from 'node:fs';
 import { test } from 'e2e';
 
@@ -3385,7 +3300,6 @@ for (const name of ${JSON.stringify(targets)}) {
 }
 `;
 
-  /** A project with an empty `events.log` and a test on each of `targets` that logs the services it sees. */
   function seeingProject(targets: readonly string[] = ['web']): FixtureProject {
     const project = createProject({ 'events.log': '', 'tests/a.e2e.ts': seeingTests(targets) });
 
@@ -3394,10 +3308,8 @@ for (const name of ${JSON.stringify(targets)}) {
     return project;
   }
 
-  /** Appends `line` to `events.log` in `dir`. */
   const log = (dir: string, line: string) => appendFileSync(path.join(dir, 'events.log'), `${line}\n`);
 
-  /** A service that logs its start and stop to `events.log` in `dir` and yields `value`. */
   const yielding = (dir: string, name: string, value: object, autoStart?: boolean) =>
     defineService({
       ...(autoStart === undefined ? {} : { autoStart }),
@@ -3410,13 +3322,6 @@ for (const name of ${JSON.stringify(targets)}) {
       },
     });
 
-  /**
-   * Three services with `autoStart: false` in `dir`, each needing the one
-   * before it: `backend` yields a URL, `users` and functions, `seed` adds a
-   * user to the `users` it received and creates one with `backend`, and
-   * `report` reads `seed`. Each logs its start, what it received, and its
-   * stop, and `seed` calls `backend` in its stop code.
-   */
   function chain(dir: string) {
     const users = ['ada'];
 
@@ -3474,7 +3379,6 @@ for (const name of ${JSON.stringify(targets)}) {
 
     const outcome = await runExisting(project, {
       config: {
-        // Listed after the services that need them, to show they still start first.
         services: { report, seed, backend, mailbox: yielding(project.dir, 'mailbox', {}) },
         targets: [
           { name: 'web', engine: createFakeEngine().engine, needs: { report } },
@@ -3493,7 +3397,6 @@ for (const name of ${JSON.stringify(targets)}) {
       'start report with {"seed":{"user":{"name":"ada","id":3}}}',
       'start mailbox',
     ]);
-    // A target sees the services it lists and the ones that start on their own, not the ones they need.
     expect(lines.slice(4, 6).toSorted()).toEqual(['ios sees backend,mailbox', 'web sees report,mailbox']);
     expect(lines.slice(6)).toEqual(['stop mailbox', 'stop report', 'backend record from seed cleanup', 'stop seed', 'stop backend']);
     expect(users).toEqual(['ada']);
@@ -3671,12 +3574,6 @@ for (const name of ${JSON.stringify(targets)}) {
   });
 
   describe('e2e mcp', () => {
-    /**
-     * A session host on a fresh project whose sessions load `configFor`
-     * fresh, as a config file loads: `load` counts the loads before, so a
-     * later session can get an edited config. The host calls `onSessionEnd`
-     * as each session ends.
-     */
     function mcpHost(configFor: (dir: string, load: number) => E2EConfig, onSessionEnd?: () => void) {
       const project = createProject({ 'events.log': '', 'server.cjs': SERVER, 'slow.cjs': SLOW_SERVER });
       let loads = 0;
@@ -3705,19 +3602,12 @@ for (const name of ${JSON.stringify(targets)}) {
       return { project, host };
     }
 
-    /** The id an opening text names. */
     const sessionId = (opening: string | { readonly id: string }): string =>
       typeof opening === 'string' ? /^Session (\S+) open/.exec(opening)?.[1] ?? '' : opening.id;
 
-    /** What `code` returns in session `id`. */
     const runCode = async (host: InstanceType<typeof SessionHost>, id: string, code: string): Promise<string> =>
       JSON.stringify((await host.call(id, 'run_code', { code }, { signal: new AbortController().signal })).result.content);
 
-    /**
-     * A service that logs its start and stop to `events.log` in `dir`, needs
-     * `needs`, and starts on its own when `autoStart` is set. With `fails`,
-     * it waits for `fails` to resolve and then fails to start.
-     */
     const logged = (dir: string, name: string, options: { readonly needs?: ServiceNeeds; readonly autoStart?: boolean; readonly fails?: Promise<unknown> } = {}) =>
       defineService({
         needs: options.needs ?? {},
@@ -3737,10 +3627,8 @@ for (const name of ${JSON.stringify(targets)}) {
         },
       });
 
-    /** The names of the services session `id` sees, from `run_code`. */
     const visible = (host: InstanceType<typeof SessionHost>, id: string): Promise<string> => runCode(host, id, "return 'sees ' + Object.keys(services).join(',');");
 
-    /** The chain of services, with a `shop` target that needs `backend` and a `phone` target that needs `seed`. */
     const chainConfig = (dir: string): E2EConfig => {
       const { backend, seed, report } = chain(dir);
 
@@ -4060,7 +3948,6 @@ for (const name of ${JSON.stringify(targets)}) {
 
         await host.close('done', second);
 
-        // c frees a as it stops, and a stops then, before b, the next service the session holds.
         expect(eventLines(project).slice(3)).toEqual(['stop c', 'stop a', 'stop b']);
       } finally {
         await host.closeAll('done');
@@ -4093,8 +3980,6 @@ for (const name of ${JSON.stringify(targets)}) {
               executable: process.execPath,
               args: ['server.cjs'],
               shutdownTimeout: 2000,
-              // The edited config returns the same variables without reading
-              // x, so its session shares the command the first one started.
               env: load === 0 ? ({ services }) => ({ PORT: String(port), ALPHA_URL: services['x'] === undefined ? 'none' : 'x' }) : () => ({ PORT: String(port), ALPHA_URL: 'x' }),
             },
           },
@@ -4232,7 +4117,6 @@ for (const name of ${JSON.stringify(targets)}) {
       }
     });
 
-    /** A service with `autoStart` that fails to stop with `<name> failed to stop`. */
     const failingStop = (name: string, autoStart = false) =>
       defineService({
         autoStart,
@@ -4288,7 +4172,6 @@ for (const name of ${JSON.stringify(targets)}) {
       const { project, host } = mcpHost(
         (dir, load) => ({
           services: load === 0 ? { a: logged(dir, 'a', { autoStart: true }) } : { b: logged(dir, 'b', { autoStart: true }) },
-          // The second session's engine closes only once finishClose runs, before the session releases b.
           targets: [{ name: 'web', engine: createFakeEngine(load === 0 ? {} : { onClose: () => engineClosing }).engine }],
         }),
         () => {
@@ -4312,7 +4195,6 @@ for (const name of ${JSON.stringify(targets)}) {
         await vi.waitFor(() => expect(ends).toBe(1));
         await new Promise((resolve) => setImmediate(resolve));
 
-        // The first session's close has failed, and the shutdown waits for the second session to stop b.
         expect(eventLines(project).slice(2)).toEqual(['stop a']);
         expect(settled).toBe(false);
 
@@ -4407,7 +4289,6 @@ for (const name of ${JSON.stringify(targets)}) {
       const stopping = new Promise<void>((resolve) => {
         finishStop = resolve;
       });
-      // Each open loads the config, so a load says the open that follows it has begun.
       const loaded: (() => void)[] = [];
       const loads = [0, 1, 2].map((load) => new Promise<void>((resolve) => {
         loaded[load] = resolve;

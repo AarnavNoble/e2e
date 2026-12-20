@@ -150,7 +150,6 @@ test('times out in setup', { timeout: 500 }, async ({ slow, later }) => {
       process.env['HOOK_LOG'] = logPath;
       const fake = createFakeEngine({
         observe: async () => {
-          // Keep failure capture in flight until the timed-out fixture reaches use().
           await new Promise((resolve) => setTimeout(resolve, 800));
         },
       });
@@ -158,8 +157,6 @@ test('times out in setup', { timeout: 500 }, async ({ slow, later }) => {
       const result = resultByTitle(outcome, 'times out in setup');
       expect(result.status).toBe('timed-out');
       expect(result.attempts[0]!.error?.phase).toBe('beforeEach');
-      // The abandoned setup is still running in this process; its `use` is
-      // released on arrival, so the teardown lands after the run finished.
       await vi.waitFor(
         () => expect(readFileSync(logPath, 'utf8').trim().split('\n')).toEqual(['setup:slow', 'teardown:slow']),
         { timeout: 10_000, interval: 100 },
@@ -236,7 +233,6 @@ test('next test', async ({ screen }) => {
       const abandoned = resultByTitle(outcome, 'times out');
       expect(abandoned.status).toBe('timed-out');
       expect(resultByTitle(outcome, 'next test').status).toBe('passed');
-      // The abandoned attempt's session is already closed once the next test starts, so the late call is refused before reaching the engine.
       const late = fake.operations.filter((operation) => operation.handle === 0 && operation.method.endsWith('/late)'));
       expect(late).toEqual([]);
     } finally {
@@ -262,7 +258,6 @@ test('times out', { timeout: 300 }, async ({ screen }) => {
     const { outcome, project } = await runProject({ 'tests/own-teardown.e2e.ts': file }, { config: engineConfig(fake.engine) });
     try {
       expect(resultByTitle(outcome, 'times out').status).toBe('timed-out');
-      // The hook's budget is live while the body resumes; the body's own phase is over.
       const late = fake.operations.filter((operation) => operation.method.endsWith('/late)'));
       expect(late.map((operation) => operation.abortedAtCall)).toEqual([true]);
     } finally {

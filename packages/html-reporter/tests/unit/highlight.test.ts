@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tokenize } from '../../app/highlight.ts';
 
-/** The coloured parts of a line as `kind:text`, in order. */
 const coloured = (line: string) =>
   tokenize(line)
     .filter((token) => token.kind !== undefined)

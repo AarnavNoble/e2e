@@ -6,7 +6,6 @@ import { claimProcessOutput, openAlternateScreen, RunnerOutput, uncaptured, writ
 
 const TOKEN = 'runner-output-token-1';
 
-/** Runs `body` with a fresh output routing over stand-in terminal streams, which report as TTYs, and restores both after. */
 function withFreshRouting(body: (printed: string[]) => void): void {
   const slot = realmSlot<unknown>('e2e.process-output.routing.v1');
   const previous = slot.get(process);
@@ -132,7 +131,6 @@ describe('RunnerOutput', () => {
     out.write('stderr', `reporter: ${TOKEN}\n`, () => (called += 1));
     out.write('stdout', `unfinished ${TOKEN}`, () => (called += 1));
     out.printLine('a line of the runner');
-    // What a reporter prints while it is handed output goes to the view apart, never the terminal.
     out.passThrough(() => out.write('stdout', `handed ${TOKEN}\n`, () => (called += 1)));
     out.showThrough(undefined);
     out.write('stdout', 'after\n', () => (called += 1));

@@ -1,11 +1,9 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 
-// Engine and driver nouns that must never leak into `packages/core/src/`.
 const ENGINE_TERM = /\b(?:playwright|chromium|webkit|firefox|xcuitest|simctl|agent[-_]?device|swiftui|appkit|uikit)\b/iu;
 const ENGINE_IDENT = /(?:playwright|chromium|webkit|firefox|xcuitest|simctl|agentdevice|swiftui|appkit|uikit)/iu;
 const PLATFORM_BRANCH_VALUES = new Set(['ios', 'android', 'web', 'electron', 'desktop', 'macos']);
 
-/** Only string literals can name a platform in an equality check. */
 function stringLiteral(node: ESTree.Expression | ESTree.PrivateIdentifier): string | undefined {
   return node.type === 'Literal' && typeof node.value === 'string' ? node.value : undefined;
 }
@@ -21,11 +19,6 @@ function isProcessPlatform(node: ESTree.Expression | ESTree.PrivateIdentifier): 
   );
 }
 
-/**
- * Keeps `packages/core/src/` platform- and engine-agnostic: rejects engine or
- * driver nouns in code and platform-value equality checks (while leaving Node's
- * `process.platform` OS checks alone).
- */
 export const noPlatformInCore = defineRule({
   meta: {
     type: 'problem',

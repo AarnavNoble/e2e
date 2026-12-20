@@ -13,7 +13,6 @@ interface ActionSessionOptions {
   readonly attachScreenshot?: ActionContext['attachScreenshot'];
 }
 
-/** Bind the action grammar and its observation history directly to the open app. */
 export function createActionSession(runtime: AgentContext, options: ActionSessionOptions) {
   const { projected, secrets, templates } = validateParams(options.params, 'session', runtime.config);
   const params = projected === undefined ? undefined : redactParams(projected, templates, runtime.redact, 'session').params;

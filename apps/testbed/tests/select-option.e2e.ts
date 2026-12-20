@@ -4,35 +4,12 @@
  * Rewritten against the e2e public API: `page.selectOption(selector, value)` is a locator selectOption.
  */
 
-/*
- * Not ported:
- * - should select single option by handle: no element handles.
- * - should select single option by multiple attributes: `selectOption` takes one of label, value, or index.
- * - should not select single option when some attributes do not match: `selectOption` takes one of label, value, or index.
- * - should select only first option: `selectOption` takes one option, no arrays.
- * - should select multiple options: `selectOption` takes one option, no arrays.
- * - should select multiple options with attributes: `selectOption` takes one option, no arrays.
- * - should return [] on no matched values: `selectOption` returns nothing and takes no arrays.
- * - should return an array of matched values: `selectOption` returns nothing and takes no arrays.
- * - should return an array of one element when multiple is not set: `selectOption` returns nothing and takes no arrays.
- * - should return [] on no values: `selectOption` returns nothing and takes no arrays.
- * - should not allow null items: no arrays or null.
- * - should unselect with null: no arrays or null.
- * - should deselect all options when passed no values for a multiple select: no arrays.
- * - should deselect all options when passed no values for a select without multiple: no arrays.
- * - should throw if passed wrong types: asserts Playwright's protocol validator messages; the option is typed.
- * - should wait for multiple options to be present: `selectOption` takes one option, no arrays.
- * - should select single option: a bare string selects by label only on purpose, where Playwright matches the value or the label.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';
 
-/** Five pairs of animation frames, Playwright's `rafraf(page, 5)`, so a pending select has had its chance. */
 const giveItAChanceToResolve = '() => new Promise((resolve) => { let frames = 0; const step = () => (++frames === 10 ? setTimeout(resolve, 0) : requestAnimationFrame(step)); requestAnimationFrame(step); })';
 
-/** Appends a `scarlet` option to the page's select. */
 const addScarlet = "() => { const option = document.createElement('option'); option.value = 'scarlet'; option.textContent = 'Scarlet'; document.querySelector('select').appendChild(option); }";
 
 test.describe('page select option', { platforms: ['web'], tags: ['playwright'] }, () => {

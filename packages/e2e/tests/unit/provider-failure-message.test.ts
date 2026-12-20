@@ -13,13 +13,11 @@ runAgentStepsOnFakeTime();
 
 const DETAIL = '{"detail":"Unsupported service_tier: fast"}';
 
-/** An OpenAI-compatible model whose server answers every request with `status`, `body`, and an empty status text, as HTTP/2 has none. */
 function rejectingModel(status: number, body: string) {
   const fetch = async () => new Response(body, { status, statusText: '', headers: { 'content-type': 'application/json' } });
   return createOpenAICompatible({ name: 'fake', baseURL: 'https://provider.test/v1', apiKey: 'key', fetch }).chatModel('fake-model');
 }
 
-/** The error the AI SDK throws for one call to `model`. */
 async function thrownBy(model: ReturnType<typeof rejectingModel>): Promise<unknown> {
   try {
     await model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] });
@@ -29,7 +27,6 @@ async function thrownBy(model: ReturnType<typeof rejectingModel>): Promise<unkno
   throw new Error('the call did not fail');
 }
 
-/** The fixtures of one attempt on a blank screen. */
 const runtime = (config: Partial<E2EConfig>) =>
   attemptFixtures(defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) }), { config, budgetMs: 600_000 });
 
@@ -53,7 +50,6 @@ describe('providerFailureMessage', () => {
     setErrorRedactor((text) => text.replaceAll('hunter2', '<secret:password>'));
     const echoed = await thrownBy(rejectingModel(400, '{"detail":"bad field: hunter2"}'));
     expect(providerFailureMessage(echoed)).toBe('HTTP 400: {"detail":"bad field: <secret:password>"}');
-    // The secret straddles the cut: redacted whole first, no prefix of it survives.
     const straddling = await thrownBy(rejectingModel(500, `${'x'.repeat(1020)}hunter2${'y'.repeat(100)}`));
     const message = providerFailureMessage(straddling);
     expect(message).toBe(`HTTP 500: ${'x'.repeat(1020)}<sec…`);

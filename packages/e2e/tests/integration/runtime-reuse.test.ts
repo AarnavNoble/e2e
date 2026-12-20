@@ -41,7 +41,6 @@ it('replaces the runtime when a guest is still flushing at the cleanup deadline'
   }
 });
 
-/** The next test must reuse the healthy site runtime even if the phone never responds. */
 async function crossTargetAttempt(behavior: FakeEngineBehavior, body: string, next = '') {
   const site = createFakeEngine();
   const phone = createFakeEngine({ preparedWorkers: 1, ...behavior });

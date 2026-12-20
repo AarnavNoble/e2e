@@ -1,19 +1,8 @@
-/**
- * Minimal pure-TypeScript reader for Apple Property List files (`Info.plist`)
- * in both XML and binary (`bplist00`) formats. Used by `e2e doctor` to
- * inspect iOS `.app` bundles without shelling out to `plutil` or adding
- * external dependencies.
- */
-
 export type PlistValue = string | number | boolean | Buffer | Date | readonly PlistValue[] | { readonly [key: string]: PlistValue };
 
 const BPLIST_MAGIC = Buffer.from('bplist00', 'ascii');
 const BPLIST_TRAILER_SIZE = 32;
 
-/**
- * Parses an XML or binary (`bplist00`) property list buffer into a JS value.
- * Returns `undefined` if the buffer is empty, an unsupported format, or malformed.
- */
 export function parsePlist(data: Buffer): PlistValue | undefined {
   try {
     if (data.length >= BPLIST_MAGIC.length && data.subarray(0, BPLIST_MAGIC.length).equals(BPLIST_MAGIC)) {
@@ -25,13 +14,11 @@ export function parsePlist(data: Buffer): PlistValue | undefined {
     }
     return undefined;
   } catch (error) {
-    // A file nested past the call stack's depth throws a RangeError: it is malformed, not a doctor failure. Every buffer read is bounds-checked, so nothing else does.
     if (error instanceof RangeError) return undefined;
     throw error;
   }
 }
 
-/** Reads `Info.plist` fields relevant to iOS bundle validation as a plain record. */
 export function parsePlistDict(data: Buffer): Readonly<Record<string, PlistValue>> | undefined {
   const value = parsePlist(data);
   if (typeof value !== 'object' || value === null) return undefined;
@@ -77,7 +64,6 @@ function parseBinaryPlist(buf: Buffer): PlistValue | undefined {
     return { length, dataPos: pos + 1 + byteCount };
   };
 
-  // A length-prefixed payload of `length * unit` bytes that must end before the offset table.
   const readSpan = (pos: number, info: number, unit: number): { readonly start: number; readonly end: number; readonly length: number } | undefined => {
     const header = readLength(pos, info);
     if (header === undefined) return undefined;
@@ -86,9 +72,6 @@ function parseBinaryPlist(buf: Buffer): PlistValue | undefined {
     return { start: header.dataPos, end, length: header.length };
   };
 
-  // The bytes at one offset are decoded once, however many references or offset-table entries name them, so
-  // shared references cannot multiply the work with nesting depth. A reference back into the object being decoded
-  // or work exceeding an input-relative budget (from overlapping object offsets) makes the whole file malformed.
   const decoded = new Map<number, PlistValue | undefined>();
   const maxWork = Math.max(1024, offsetTableOffset * 4);
   let work = 0;
@@ -144,7 +127,6 @@ function parseBinaryPlist(buf: Buffer): PlistValue | undefined {
       case 0x3: {
         if (pos + 8 > offsetTableOffset) return undefined;
         const seconds = buf.readDoubleBE(pos);
-        // Apple Cocoa reference date is 2001-01-01T00:00:00Z (978307200000 ms after Unix epoch).
         return new Date(978307200000 + seconds * 1000);
       }
       case 0x4: {
@@ -270,13 +252,11 @@ function parseXmlPlist(text: string): PlistValue | undefined {
   const readTextUntilClose = (tagName: string): string | undefined => {
     const start = cursor;
     const closeTag = `</${tagName}>`;
-    // The element ends at the first close tag outside a CDATA section, which may itself hold one.
     let scan = start;
     let end = -1;
     while (end === -1) {
       const close = text.indexOf(closeTag, scan);
       if (close === -1) return undefined;
-      // Look for a CDATA section only before this close tag, so each element costs its own length, not the rest of the file.
       const before = text.slice(scan, close).indexOf('<![CDATA[');
       const cdata = before === -1 ? -1 : scan + before;
       if (cdata === -1) {
@@ -289,7 +269,6 @@ function parseXmlPlist(text: string): PlistValue | undefined {
     }
     const content = text.slice(start, end);
     cursor = end + closeTag.length;
-    // A CDATA section is literal text: keep what it holds as written and unescape only the text around it.
     return content
       .split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
       .map((part) => (part.startsWith('<![CDATA[') && part.endsWith(']]>') ? part.slice('<![CDATA['.length, -']]>'.length) : unescapeXml(part)))

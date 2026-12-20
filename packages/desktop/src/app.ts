@@ -1,36 +1,16 @@
-/**
- * The app a desktop target declares: checked at config load by `validate`,
- * and read back from `EngineApp.declared` when a worker starts.
- */
-
 import path from 'node:path';
 import { ConfigurationError, rejectUnknownKeys, type EngineAppDeclaration, type EngineValidateOptions, type EngineValidateResult } from '@e2e-dev/core/engine';
 import { appleUserDefaults, checkLaunchArguments, type ResolvedLaunchArguments } from './launch-arguments.ts';
 import type { DesktopPlatform } from './options.ts';
 
-/** What the engine reads of a target's `app`. */
 export interface DesktopApp {
-  /** An installed app: a bundle id or an app name on macOS, an executable's name on Windows. */
   readonly bundleId?: string;
-  /** A built `.app` bundle or `.exe`, relative to the project root. */
   readonly appPath?: string;
   readonly launchArguments?: ResolvedLaunchArguments;
 }
 
-/**
- * Every key a desktop target's `app` may carry: the fields core checks
- * itself and the ones this engine reads. `url`, `linkBase`, and
- * `permissions` are listed so each is refused with its reason rather than
- * as a misspelling.
- */
 const APP_KEYS: readonly string[] = ['url', 'basicAuth', 'linkBase', 'identity', 'environment', 'bundleId', 'appPath', 'launchArguments', 'permissions'];
 
-/**
- * A desktop target launches an app: `bundleId` names an installed one, or
- * `appPath` names a built `.app` bundle or `.exe`. Either extension passes
- * here, since a config loads on any OS; `start` refuses the other OS's. The
- * identity that binds saved sessions is the bundle id, else the build path.
- */
 export function validateDesktopApp(app: EngineAppDeclaration, { fileApp }: EngineValidateOptions, platform: DesktopPlatform): EngineValidateResult {
   if (fileApp === true) {
     throw new ConfigurationError('INVALID_CONFIG', 'app.url names a file, but a desktop() target drives an installed app; name it with app.bundleId or app.appPath');
@@ -62,11 +42,9 @@ export function validateDesktopApp(app: EngineAppDeclaration, { fileApp }: Engin
     );
   }
   if (bundleId !== undefined) return { appIdentity: bundleId };
-  // The declared build path, relative and with `/`, names the same app on every machine and OS: `./build/App.app/` is `build/App.app`.
   return appPath === undefined ? {} : { appIdentity: path.posix.normalize(appPath.replaceAll('\\', '/')).replace(/(.)\/$/, '$1') };
 }
 
-/** The desktop fields of a declaration, each checked for its shape; `INVALID_CONFIG` for one of the wrong type. */
 export function desktopApp(declared: EngineAppDeclaration): DesktopApp {
   const bundleId = nonEmpty(declared['bundleId'], 'app.bundleId');
   const appPath = nonEmpty(declared['appPath'], 'app.appPath');
@@ -84,11 +62,6 @@ function nonEmpty(value: unknown, label: string): string | undefined {
   return value;
 }
 
-/**
- * The target's launch arguments as process arguments: a list as written, and
- * on macOS an object spelled as user defaults, as `NSUserDefaults` reads
- * them. `validate` refuses an object on Windows, which has no such reader.
- */
 export function launchArgumentList(app: Pick<DesktopApp, 'launchArguments'>, platform: DesktopPlatform): readonly string[] {
   const { launchArguments } = app;
   if (launchArguments === undefined) return [];

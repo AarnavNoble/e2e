@@ -2,7 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Locator, Screen } from 'e2e';
 
-/** The cart row for one product, found by the name it shows. */
 function lineFor(screen: Screen, name: string): Locator {
   return screen.getByRole('listitem').filter({ hasText: name });
 }
@@ -24,7 +23,6 @@ test.describe('cart totals', () => {
     await expect(screen.getByTestId('quantity-tee')).toHaveText('3');
     await expect(screen.getByTestId('line-total-tee')).toHaveText('$60.00');
 
-    // Correct math would be $89.00 and $94.00; the summary never recomputes.
     await expect(screen.getByTestId('summary-subtotal')).toHaveText('$49.00');
     await expect(screen.getByTestId('summary-shipping')).toHaveText('$5.00');
     await expect(screen.getByTestId('summary-total')).toHaveText('$54.00');

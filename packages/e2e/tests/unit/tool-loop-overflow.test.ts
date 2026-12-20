@@ -14,7 +14,6 @@ runAgentStepsOnFakeTime();
 
 const engine = () => defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) });
 
-/** A screen whose text is far longer than the overflow clip, as a dense page is. */
 const bigScreen = () =>
   defineEngine({
     name: 'fake',
@@ -24,7 +23,6 @@ const bigScreen = () =>
       snapshot(Array.from({ length: 600 }, (_, i) => ({ ref: { id: `n${String(i)}`, revision: '' }, role: 'text', name: `row ${String(i)} ${'x'.repeat(40)}` }))) }),
   });
 
-/** The big screen with every line changed per variant, so each look after the first goes out whole, and pixels when asked. */
 const changingBigScreen = (variant: () => number) =>
   defineEngine({
     name: 'fake',
@@ -45,7 +43,6 @@ const changingBigScreen = (variant: () => number) =>
 
 const OVERFLOW = 'prompt is too long: 300000 tokens > 200000 maximum';
 
-/** A read-only project tool, so the loop has a first turn to spend before the refusal. */
 const peek = defineTool({ inputSchema: z.object({}), execute: async () => 'looked' }, { mutates: false });
 
 describe('tool loop context overflow', () => {
@@ -61,15 +58,12 @@ describe('tool loop context overflow', () => {
     await fixtures.agent[kind]('read the big output');
 
     expect(loopCalls).toHaveLength(3);
-    // The second request carried the whole opening screen; the retried request
-    // carries its head and a notice, and the tool result it follows is unchanged.
     expect(loopCalls[1]!.prompt.length).toBeGreaterThan(16_384);
     expect(loopCalls[2]!.prompt.length).toBeLessThan(16_384 + 200);
     expect(loopCalls[2]!.prompt).toContain("more characters cut: the request exceeded the model's context window");
     expect(loopCalls[2]!.lastToolResult).toBe(loopCalls[1]!.lastToolResult);
     const step = steps.all()[0]!;
     expect(step.status).toBe('passed');
-    // The refused request never answered, so it is not a model call the step paid for.
     expect(step.metrics?.modelCalls).toBe(2);
   });
 
@@ -101,13 +95,9 @@ describe('tool loop context overflow', () => {
     await fixtures.agent.act('read the big output');
 
     expect(loopCalls).toHaveLength(4);
-    // The two superseded screens outgrew the cache-friendly budget before the
-    // refusal, so the request the provider refused already carried them
-    // elided, the first screenshot's image still beside its lead.
     expect(loopCalls[2]!.prompt).toContain('[earlier screen elided');
     expect(loopCalls[2]!.toolResults[0]).toContain('[earlier screen elided');
     expect(loopCalls[2]!.toolResults[0]).toContain('"type":"file"');
-    // What was left to shrink is the newest screen, riding the second screenshot's result.
     expect(loopCalls[3]!.lastToolResult).toContain("more characters cut: the request exceeded the model's context window");
     expect(loopCalls[3]!.lastToolResult).toContain('"type":"file"');
     const step = steps.all()[0]!;
@@ -139,8 +129,6 @@ describe('tool loop context overflow', () => {
       code: 'CONTEXT_OVERFLOW',
       message: expect.stringContaining('had nothing left to shrink'),
     });
-    // The opening request has no superseded screen and no long text: one
-    // refusal is the verdict, not two.
     expect(loopCalls).toHaveLength(1);
   });
 
@@ -170,7 +158,6 @@ it('fails an overflow as inconclusive without shrinking the history when inconcl
 });
 
 describe('act observation budget', () => {
-  /** The bytes of the opening screen one act step on the big screen sends under a 20,000-token ceiling. */
   async function openingScreenBytes(instruction: string, params?: Record<string, string>): Promise<number> {
     const model = installFakeLoopModel(() => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'read the rows' } }]);
     const { fixtures, steps } = await attemptFixtures(bigScreen(), { config: { agents: { default: { model, maxInputTokens: 20_000 } } } });
@@ -185,9 +172,6 @@ describe('act observation budget', () => {
     const longParams = await openingScreenBytes('read the rows', { note: filler });
 
     expect(longInstruction).toBeLessThan(plain - 5_000);
-    // Equal-sized text costs the screen the same whether it rides the
-    // instruction or the params; the two differ by the JSON wrapping and the
-    // line the cut lands on.
     expect(Math.abs(longParams - longInstruction)).toBeLessThan(100);
   });
 });

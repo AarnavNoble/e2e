@@ -4,7 +4,6 @@ import { defineEngine } from '@e2e-dev/core/engine';
 import { foldTools, unstable_deviceSession, mobileTools, tvTools } from '../../src/tools.ts';
 import { cleanup, harness, type Harness, type HarnessOptions, IOS_TARGET, OWNER } from '../helpers/harness.ts';
 
-/** A worker started on a harness, its target's app `app` (none by default), and no handle open yet. */
 async function started(options: HarnessOptions, app: { readonly bundleId?: string } = {}): Promise<Harness> {
   const h = harness({ ...options, bundleId: app.bundleId }, false);
   await h.start();
@@ -57,7 +56,6 @@ describe('agent tool pack', () => {
       'command.alert',
     ]);
     expect(androidFake.lastArgs('apps.open')).toEqual({ snapshot: false, app: 'Clock', platform: 'android', serial: 'emulator-5554', relaunch: true });
-    // The alert carries the worker's device, as it can run with no app open.
     expect(androidFake.lastArgs('command.alert')).toEqual({ platform: 'android', serial: 'emulator-5554', action: 'dismiss' });
     expect(iosFake.methods()).toEqual(['devices.boot']);
     await androidH.handle.dispose(cleanup());
@@ -182,7 +180,6 @@ describe('agent tool pack', () => {
     expect(fake.lastArgs('apps.open')).toEqual({ snapshot: false, app: 'com.apple.Preferences', platform: 'ios' });
   });
 
-  /** An iOS tool pack with a handle open, on a target whose `app` is `app`, its device scripted by `script`. */
   async function openTools(script: (h: Harness) => void, app: { readonly bundleId?: string }) {
     const h = await started({ platform: 'ios' }, app);
     script(h);

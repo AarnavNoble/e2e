@@ -1,9 +1,3 @@
-/**
- * An app whose main process opens no inspector, as a packaged app built
- * with the EnableNodeCliInspectArguments fuse off: its binary ignores the
- * `--inspect` switch, which a wrapper script here drops.
- */
-
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'vitest';
@@ -60,7 +54,6 @@ describe.skipIf(process.platform === 'win32')('an app with no inspector', () => 
     expect(await context.screen.title()).toBe('ui');
     expect(await context.screen.tree()).toContain('Welcome');
 
-    // The app's folder is the one of the page the open ended on, bundle/ui, so a page beside it is outside the app.
     await context.screen.getByRole('link', 'Other').tap();
     await expect(context.screen.getByRole('heading')).toHaveText('Other');
 

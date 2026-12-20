@@ -1,5 +1,3 @@
-/** StepTraceSession: store resilience, staging anchors, replay postconditions, the write-side decision. */
-
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +31,6 @@ function nodeMap(list: readonly SemanticNode[]): ReadonlyMap<string, RedactedNod
   return redactedNodes(list);
 }
 
-/** The step every session here runs, as an entry records it. */
 const exampleStep = {
   testId: 'tests/example.e2e.ts::step',
   targetId: 'web',
@@ -43,7 +40,6 @@ const exampleStep = {
   agent: 'default',
 } as const;
 
-/** The key context the example step's claims carry. */
 const exampleContext = {
   cacheSchema: 'trace-1',
   policyVersion: 'conservative/6',
@@ -55,7 +51,6 @@ const exampleContext = {
   agentContextDigest: 'c'.repeat(64),
 } as const;
 
-/** A claim of `keyHash` for the example step. */
 function claimedKey(keyHash: string): ClaimedKey {
   return { keyHash, context: exampleContext, step: exampleStep };
 }
@@ -75,11 +70,6 @@ function fakeContext(read: AgentCacheContext['store']['read']): AgentCacheContex
   };
 }
 
-/**
- * A host whose location reads come from `paths` in order (undefined once
- * exhausted) and whose screens come from `screens` in order, the last one
- * repeating.
- */
 function makeHost(
   paths: (string | undefined)[],
   screens: (readonly SemanticNode[])[] = [[]],
@@ -98,7 +88,6 @@ function makeHost(
     actions: { navigate: async () => undefined } as unknown as ExecutorActions,
     callTool: async () => ({ status: 'failed', why: 'no project tools' }),
     signal: new AbortController().signal,
-    // Short enough that a missing anchor is not waited for across the backoff.
     remainingMs: () => 50,
     traceEligible: true,
     replaying: () => undefined,
@@ -121,7 +110,6 @@ function makeSession(cache: AgentCacheContext, host: StepCacheHost, overrides: P
   });
 }
 
-/** A session whose host's grammar records into it, as the real dispatch's does. */
 function recordingSession(
   cache: AgentCacheContext,
   paths: (string | undefined)[],
@@ -142,16 +130,12 @@ const noEntry = fakeContext(async () => {
   throw new Error('no entry');
 });
 
-/** What the executor costs between the hand-off and its verdict: a model call and its looks. */
 const EXECUTOR_TURN_MS = 4_000;
 
-/** Margin added to a measured end wait in `step-cache.ts`. */
 const END_WAIT_MARGIN_MS = 10_000;
 
-/** Room for staging's own read and timer rounding. */
 const SETTLED_READ_MS = 2_000;
 
-/** The recording a staged entry would write; an entry staged to keep fails the test. */
 function stagedTrace(context: AgentCacheContext, index = 0): ActionTrace {
   const staged = context.staged[index];
   if (staged?.kind !== 'write') throw new Error(`expected a staged write at ${String(index)}, got ${staged?.kind ?? 'nothing'}`);
@@ -388,7 +372,6 @@ describe('StepTraceSession', () => {
     expect(verdict?.summary).toContain('recorded verdict: created E2E-abc on the pro plan');
     expect(keyed[1]).toEqual(keyed[0]);
 
-    // A call that did not mark the param cannot fill the slot: a miss, never a literal placeholder on screen.
     const unmarked = makeSession(entryContext(staged), makeHost(['/companies']), { params: { name: 'E2E-xyz', plan: 'pro' } });
     expect(await unmarked.begin()).toBeUndefined();
     expect(unmarked.cacheInfo).toMatchObject({ mode: 'missed' });
@@ -630,7 +613,6 @@ describe('StepTraceSession', () => {
     expect(context.staged.filter((entry) => entry.kind !== 'decided')).toHaveLength(0);
     expect(deleted).toEqual(['a'.repeat(64)]);
 
-    // A scroll folded into the replayed scroll leaves recordedCount flat, but still counts as a repair.
     const scrollDeleted: string[] = [];
     const scrollCtx = entryContext({
       actions: [{ name: 'scroll', summary: 'scroll down', direction: 'down' }],
@@ -924,7 +906,6 @@ describe('StepTraceSession', () => {
   });
 });
 
-/** A context whose store always hits with one navigate-opening trace. */
 function entryContext(overrides: Partial<ActionTrace>): AgentCacheContext {
   const payload: ActionTrace = {
     actions: [{ name: 'navigate', summary: 'navigate to "/customers"', url: '/customers' }],
@@ -1027,7 +1008,6 @@ describe('settleStagedTraces and a re-recorded flow', () => {
     expect(replaced.bytes).not.toBe(written.bytes);
     expect(JSON.parse(replaced.bytes).payload.actions).toHaveLength(2);
 
-    // Changing only `derived` on a tool gap keeps the existing entry untouched.
     const gapFile = join(directory, `${'d'.repeat(64)}.json`);
     const gapTrace = (derived?: DerivedReason): ActionTrace => ({
       actions: [
@@ -1182,7 +1162,6 @@ describe('cache.strict and a step whose key changed under its recording', () => 
     const sessionFor = (context: AgentCacheContext, step: ClaimedKey['step']) =>
       makeSession({ ...context, claimKey: () => ({ keyHash: OWN_KEY, context: exampleContext, step }) }, makeHost(['/']));
 
-    // Prefix collision -> REPLAY_MISSING; own long recording -> REPLAY_STALE (across all 3 bounded fields).
     for (const field of ['testId', 'targetId', 'agent'] as const) {
       const stepWith = (value: string) => ({ ...exampleStep, [field]: value });
       const first = stepWith(`${long} first`);
@@ -1196,13 +1175,11 @@ describe('cache.strict and a step whose key changed under its recording', () => 
       await expect(sessionFor(await rekeyedContext(recordedPayload(stored)), first).begin(), `${field} own`).rejects.toMatchObject({ code: 'REPLAY_STALE' });
     }
 
-    // Legacy cut entries without identityDigest never match (either the full step or a step equal to the cut string).
     const full = { ...exampleStep, testId: `${long} first` };
     const { identityDigest: _digest, ...legacy } = recordedProvenance(full, (text) => text);
     await expect(sessionFor(await rekeyedContext(recordedPayload(legacy)), full).begin()).rejects.toMatchObject({ code: 'REPLAY_MISSING' });
     await expect(sessionFor(await rekeyedContext(recordedPayload(legacy)), { ...exampleStep, testId: legacy.testId }).begin()).rejects.toMatchObject({ code: 'REPLAY_MISSING' });
 
-    // Names ending with an ellipsis at N-1 / N keep an identityDigest; exact N-char names stay whole and still match REPLAY_STALE.
     for (const length of [MAX_TRACE_DESCRIPTOR_CHARS - 1, MAX_TRACE_DESCRIPTOR_CHARS]) {
       const step = { ...exampleStep, testId: `${'x'.repeat(length - 1)}…` };
       const stored = recordedProvenance(step, (text) => text);

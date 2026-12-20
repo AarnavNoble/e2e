@@ -1,4 +1,3 @@
-/** Compile-time assertions for `context` and `screen` on a web target: each screen is a tab with its own page calls. */
 import { expect, type Locator } from 'e2e';
 import { surfaceOf, test, type PlaywrightLiveSurface, type WebContext, type WebScreen } from '../../src/index.ts';
 

@@ -1,12 +1,3 @@
-/**
- * The engine runtime from the built package. The in-memory engines the
- * integration suites hand to the built runner (run-project.ts) must throw the
- * runner's own `EngineError` and carry its brand, so `instanceof` checks
- * inside `dist` see the same class identities; every fake imports its runtime
- * from here. The specifier is kept non-literal so typechecking does not
- * require a prior build.
- */
-
 import type { EngineErrorCode } from '@e2e-dev/core/lib/engine/index';
 
 const builtEngineModule = '@e2e-dev/core/lib/engine/index';
@@ -16,7 +7,6 @@ const built = (await import(builtEngineModule)) as typeof import('@e2e-dev/core/
 export const { ConfigurationError, defineEngine, LOCATOR_ACTION_KINDS, POINTER_ACTION_KINDS, TestError, parseKey, resolveExpression, resolveNavigationUrl, scopeScreen, customLocator } =
   built;
 
-/** A thrown `EngineError` from the built package, for a fake that fails on purpose. */
 export function engineFailure(code: EngineErrorCode, message: string, retryable = false): InstanceType<typeof built.EngineError> {
   return new built.EngineError(code, message, { retryable });
 }

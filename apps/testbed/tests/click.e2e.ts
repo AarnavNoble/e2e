@@ -35,7 +35,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, CROSS } from './helpers.ts';
 
-/** Two animation frames and a task, Playwright's `rafraf`, so a pending tap has had its chance. */
 const giveItAChanceToClick = '() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))';
 
 test.describe('page click', { platforms: ['web'], tags: ['playwright'] }, () => {

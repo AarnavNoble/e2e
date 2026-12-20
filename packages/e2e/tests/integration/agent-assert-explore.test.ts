@@ -14,13 +14,8 @@ afterAll(async () => {
   await app?.close();
 });
 
-/**
- * The counter scene, scrollable: for the cases whose point is how the
- * assertion's options, budgets, and verdicts map, not what a browser shows.
- */
 const counter = () => [counterTarget('counter', { actions: LOCATOR_ACTION_KINDS })];
 
-/** One assertion against the real browser or the counter scene, with caller-supplied options. */
 function suite(options: string, path?: string): string {
   return `import { test } from 'e2e';
   test('explores', async ({ app, agent, screen }) => {
@@ -101,7 +96,6 @@ it('maps exhausted exploration to ASSERTION_INCONCLUSIVE', async () => {
       try {
         await context.actions.scroll('down');
       } catch {
-        /* A hard stop must override a success verdict. */
       }
       return { status: 'passed', summary: 'must not pass' };
     },
@@ -132,7 +126,6 @@ it.each(['navigate', 'tool'] as const)('denies custom executor mutations through
             executed = true;
           });
       } catch {
-        /* A caught policy failure must still fail the step. */
       }
       return { status: 'passed', summary: 'must not pass' };
     },

@@ -12,11 +12,9 @@ const IS_MAC = process.platform === 'darwin';
 interface Gesture {
   readonly delay?: number;
   readonly signal?: AbortSignal;
-  /** Throws once the call that sends the gesture ended, with its signal not aborted: run before each new press, move, or insertion, never before a release. */
   readonly check?: () => void;
 }
 
-/** Refuses a gesture's next input once its caller stopped waiting for it. */
 function proceed({ signal, check }: Gesture): void {
   signal?.throwIfAborted();
   check?.();
@@ -31,35 +29,26 @@ interface ClickOptions extends Gesture, ButtonOptions {
   readonly modifiers?: readonly KeyModifier[];
 }
 
-/** Resolves the shortcut alias on the machine driving the browser. */
 function platformKey(key: string): string {
   if (key !== 'ControlOrMeta') return key;
   return IS_MAC ? 'Meta' : 'Control';
 }
 
-/** A final plus is itself a key, including in a chord such as Control++. */
 function splitChord(key: string): string[] {
   if (key === '+') return ['+'];
   if (key.endsWith('++')) return [...key.slice(0, -2).split('+'), '+'];
   return key.split('+');
 }
 
-/** Returns the logical modifier for either physical side of the key. */
 function modifierOf(key: string): Modifier | undefined {
   const name = KEY_LAYOUT.get(platformKey(key))?.key;
   return name !== undefined && Object.hasOwn(MODIFIERS, name) ? name as Modifier : undefined;
 }
 
-/**
- * Attempt-wide tracker of every tab's held keyboard keys and pointer buttons.
- * Each tab's keyboard tracks its own held keys independently so a modifier
- * held in one tab never leaks into another; `release()` unwinds every tab at cleanup.
- */
 export class HeldInput {
   readonly keyboards = new Set<Keyboard>();
   readonly mice = new Set<Mouse>();
 
-  /** Best effort after cancellation, even if one of the tabs has detached. */
   async release(): Promise<void> {
     for (const mouse of [...this.mice].toReversed()) {
       for (const button of mouse.pressed().toReversed()) await mouse.up({ button }).catch(() => undefined);
@@ -70,11 +59,8 @@ export class HeldInput {
   }
 }
 
-/** Trusted keyboard events for one Chromium target. */
 export class Keyboard {
-  /** Keys currently held on this tab, in press order (`id -> name`). */
   private readonly heldKeys = new Map<string, string>();
-  /** Cancels the tab's HTML drag, if one is in progress. */
   private cancelDrag: (() => Promise<boolean>) | undefined;
 
   constructor(
@@ -83,7 +69,6 @@ export class Keyboard {
     private readonly browserIsMac = IS_MAC,
   ) {}
 
-  /** The modifiers held on either side of this tab's keyboard. */
   modifiers(): ReadonlySet<Modifier> {
     const result = new Set<Modifier>();
     for (const name of this.heldKeys.values()) {
@@ -93,34 +78,28 @@ export class Keyboard {
     return result;
   }
 
-  /** CDP's modifier bit field, shared with pointer events. */
   mask(): number {
     let bits = 0;
     for (const modifier of this.modifiers()) bits |= MODIFIERS[modifier];
     return bits;
   }
 
-  /** Drops the keys a closed or crashed tab held. */
   reset(): void {
     this.heldKeys.clear();
     this.held.keyboards.delete(this);
   }
 
-  /** Best-effort release of every key held on this tab, in reverse press order. */
   async releaseAll(): Promise<void> {
     for (const name of [...this.heldKeys.values()].toReversed()) await this.up(name).catch(() => undefined);
     this.held.keyboards.delete(this);
   }
 
-  /** Lets Escape cancel the HTML drag `cancel` reports, as the system's drag loop does. */
   cancelsDrag(cancel: () => Promise<boolean>): void {
     this.cancelDrag = cancel;
   }
 
-  /** Presses a physical key, or a Unicode character with no physical key on a US keyboard. */
   async down(name: string): Promise<void> {
     const key = this.describe(name);
-    // An intercepted drag runs no drag loop in the browser to take Escape: cancel it here, and the page gets no keydown, as with a person's drag.
     if (key.code === 'Escape' && this.cancelDrag !== undefined && await this.cancelDrag()) return;
     const id = key.code || key.key;
     const previous = this.heldKeys.get(id);
@@ -146,7 +125,6 @@ export class Keyboard {
     }
   }
 
-  /** Releases a key before sending its event so a closed tab cannot leave it held. */
   async up(name: string): Promise<void> {
     const key = this.describe(name);
     this.heldKeys.delete(key.code || key.key);
@@ -160,13 +138,7 @@ export class Keyboard {
     });
   }
 
-  /**
-   * Applies `modifiers` for `action` and unwinds changes afterward. With
-   * `replace`, any currently-held modifiers not in `modifiers` are temporarily
-   * released for `action` and re-pressed on exit, matching Playwright `click({ modifiers })`.
-   */
   async withModifiers(modifiers: readonly string[], gesture: Gesture, action: () => Promise<void>, replace = false): Promise<void> {
-    // Validate the full modifier list before dispatching any input so an unknown modifier fails as INVALID_ARGUMENT.
     const wanted = new Set<Modifier>();
     for (const name of modifiers) {
       const modifier = modifierOf(name);
@@ -219,7 +191,6 @@ export class Keyboard {
     });
   }
 
-  /** Types code points in order, one `delay` each, as Playwright does: held between a key's down and up, or before a character outside the layout, which uses the IME path. */
   async type(text: string, options: Gesture = {}): Promise<void> {
     for (const character of text) {
       proceed(options);
@@ -235,12 +206,10 @@ export class Keyboard {
     }
   }
 
-  /** Commits text without synthesizing key events. */
   async insertText(text: string): Promise<void> {
     await this.session.send('Input.insertText', { text });
   }
 
-  /** Shift changes physical key codes. A literal character already specifies the text to type. */
   private describe(name: string): KeyDescription {
     const key = platformKey(name);
     let description = KEY_LAYOUT.get(key);
@@ -258,24 +227,14 @@ export class Keyboard {
   }
 }
 
-/**
- * Observes whether a left-button mouse move started an un-prevented HTML5 drag
- * in any live frame so `Mouse` waits for Chromium's asynchronous
- * `Input.dragIntercepted` event instead of racing a single event-loop turn.
- */
 export interface DragProbe {
-  /** Installs capture listeners in live frames before the move is dispatched. */
   arm(): Promise<void>;
-  /** Removes the listeners and reports whether an un-prevented `dragstart` fired. */
   finish(): Promise<boolean>;
-  /** Best-effort listener cleanup when a move aborts or fails before `finish`. */
   cancel(): Promise<void>;
 }
 
-/** Upper bound for Chromium's `Input.dragIntercepted` event once a frame reported an un-prevented `dragstart`. */
 const DRAG_INTERCEPT_WAIT_MS = 1_000;
 
-/** Awaits Chromium's asynchronous `Input.dragIntercepted` event once the page confirmed `dragstart`. */
 function waitForDragIntercepted(
   intercepted: Promise<Protocol.Input.DragData>,
   signal: AbortSignal | undefined,
@@ -294,22 +253,12 @@ function waitForDragIntercepted(
   });
 }
 
-/**
- * Trusted pointer input in viewport CSS pixels. A move with the left button
- * held that starts an HTML drag is intercepted, as Playwright does: headless
- * Chromium runs no drag loop of its own, so the drag's enter, over, and drop
- * are sent as drag events with the data the page put on it.
- */
 export class Mouse {
   private x = 0;
   private y = 0;
-  /** Whether a move told the browser where the pointer is. */
   private placed = false;
-  /** Monotonic move counter so a rejected move never rolls back a newer position. */
   private moveSeq = 0;
-  /** The HTML drag in progress: the data its `dragstart` set. */
   private dragData: Protocol.Input.DragData | undefined;
-  /** The buttons this tab's pointer holds, in the order they went down. */
   private readonly buttons: MouseButton[] = [];
 
   constructor(
@@ -321,29 +270,23 @@ export class Mouse {
     keyboard.cancelsDrag(() => this.cancelDrag());
   }
 
-  /** The buttons this tab's pointer holds, in the order they went down. */
   pressed(): readonly MouseButton[] {
     return [...this.buttons];
   }
 
-  /** Whether this tab's pointer holds `button`. */
   holds(button: MouseButton): boolean {
     return this.buttons.includes(button);
   }
 
-  /** Whether the pointer was last moved to this point: a press there needs no move ahead of it, and enters nothing new. */
   isAt(x: number, y: number): boolean {
     return this.placed && this.x === x && this.y === y;
   }
 
-  /** Forgets where the pointer is, once other input such as a touch moved the browser's pointer or a new document came under it, so the next press moves there first. */
   clearPlaced(): void {
-    // A move still on its way must not mark the pointer placed once it is answered.
     this.moveSeq += 1;
     this.placed = false;
   }
 
-  /** Drops the buttons a closed or crashed tab held. */
   reset(): void {
     this.placed = false;
     this.buttons.length = 0;
@@ -351,14 +294,12 @@ export class Mouse {
     this.dragData = undefined;
   }
 
-  /** Current coordinates and CDP bit fields, without `releasing`; `force` is the pointer's pressure, half while a button is held, as a mouse reports it. */
   private state(releasing?: MouseButton) {
     let buttons = 0;
     for (const button of this.buttons) if (button !== releasing) buttons |= BUTTONS[button];
     return { x: this.x, y: this.y, buttons, modifiers: this.keyboard.mask(), force: buttons === 0 ? 0 : 0.5 };
   }
 
-  /** Sends evenly spaced moves, retaining the button during a drag. */
   async move(x: number, y: number, options: Pick<Gesture, 'signal' | 'check'> & { steps?: number } = {}): Promise<void> {
     const steps = options.steps ?? 1;
     if (!Number.isSafeInteger(steps) || steps < 1) throw new Error('mouse.move steps must be a positive integer');
@@ -396,12 +337,6 @@ export class Mouse {
     }
   }
 
-  /**
-   * A move with the left button held while no HTML drag is active: a drag it
-   * starts is held back from the browser and taken over. `options` are checked
-   * once interception is set, a round trip the gesture's call can end under, so
-   * no move goes out after the call ends.
-   */
   private async moveMaybeDragging(
     button: MouseButton | 'none',
     nextX: number,
@@ -441,12 +376,10 @@ export class Mouse {
           intercepted = await waitForDragIntercepted(interceptedPromise, options.signal);
         }
       } else {
-        // Standalone Mouse without a page probe: yield one turn for an already-queued event.
         await new Promise((resolve) => setImmediate(resolve));
       }
     } finally {
       if (armed && this.dragProbe !== undefined) await this.dragProbe.cancel().catch(() => undefined);
-      // Left on, interception would hold back every later drag of the page, including a person's.
       if (intercepting) await this.session.send('Input.setInterceptDrags', { enabled: false }).catch(() => undefined);
       off();
     }
@@ -455,7 +388,6 @@ export class Mouse {
     await this.session.send('Input.dispatchDragEvent', { type: 'dragEnter', x: sentState.x, y: sentState.y, data: intercepted, modifiers: sentState.modifiers });
   }
 
-  /** Holds a button at the current position. */
   async down({ button = 'left', clickCount = 1 }: ButtonOptions = {}): Promise<void> {
     const previous = this.holds(button);
     if (!previous) this.buttons.push(button);
@@ -470,14 +402,12 @@ export class Mouse {
     }
   }
 
-  /** Forgets a held button, and the pointer with it once it holds none. */
   private drop(button: MouseButton): void {
     const index = this.buttons.indexOf(button);
     if (index !== -1) this.buttons.splice(index, 1);
     if (this.buttons.length === 0) this.held.mice.delete(this);
   }
 
-  /** A press flushes the preceding move, which Chromium otherwise holds until vsync. */
   async downAt(x: number, y: number, options: ButtonOptions = {}): Promise<void> {
     if (this.buttons.length > 0) {
       await this.move(x, y);
@@ -491,13 +421,6 @@ export class Mouse {
     }
   }
 
-  /**
-   * Releases a button at the current position: the drop of an HTML drag in
-   * progress. With `cancel`, for a gesture given up, the release drops
-   * nothing and activates nothing that was pressed. The button stays held
-   * until the browser took the release, so `HeldInput.release` sends it
-   * again after a failure.
-   */
   async up({ button = 'left', clickCount = 1, cancel = false }: ButtonOptions & { readonly cancel?: boolean } = {}): Promise<void> {
     const data = button === 'left' ? this.dragData : undefined;
     const state = this.state(button);
@@ -505,8 +428,6 @@ export class Mouse {
       this.dragData = undefined;
       await this.session.send('Input.dispatchDragEvent', { type: cancel ? 'dragCancel' : 'drop', x: state.x, y: state.y, data, modifiers: state.modifiers });
     } else if (cancel) {
-      // Released off the page, as a user drags off a control to abort a press: the release and its click go to the
-      // document element instead of what was pressed. The pointer is no longer where it was moved.
       await this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state, x: -1, y: -1 });
       this.clearPlaced();
     } else {
@@ -515,7 +436,6 @@ export class Mouse {
     this.drop(button);
   }
 
-  /** Cancels the HTML drag in progress, if any: the page gets `dragend` with no drop, and the button stays held until `up`. */
   private async cancelDrag(): Promise<boolean> {
     const data = this.dragData;
     if (data === undefined) return false;
@@ -525,16 +445,13 @@ export class Mouse {
     return true;
   }
 
-  /** Clicks with the requested modifiers and consecutive click counts. */
   async click(x: number, y: number, options: ClickOptions = {}): Promise<void> {
     const { signal, delay, button = 'left' } = options;
     const modifiers = options.modifiers ?? [];
     await this.keyboard.withModifiers(modifiers, options, async () => {
       const count = options.clickCount ?? 1;
-      // A pointer that rests on the point is pressed where it is: a move would only cost its reply.
       const resting = this.isAt(x, y);
       if (!delay && count === 1 && this.buttons.length === 0) {
-        // Every send settles before a failure is reported: none rejects unheard, and a release that failed leaves its button held for `HeldInput.release`.
         const settled = await Promise.allSettled([...(resting ? [] : [this.move(x, y)]), this.down({ button }), this.up({ button })]);
         const failed = settled.find((result) => result.status === 'rejected');
         if (failed !== undefined) throw failed.reason;
@@ -555,12 +472,10 @@ export class Mouse {
     }, modifiers.length > 0);
   }
 
-  /** Clicks twice at one point. */
   dblclick(x: number, y: number, options: ClickOptions = {}): Promise<void> {
     return this.click(x, y, { ...options, clickCount: 2 });
   }
 
-  /** Repeated swipes at one point need no extra mousemove events. */
   async wheelAt(x: number, y: number, deltaX: number, deltaY: number): Promise<void> {
     if (x === this.x && y === this.y) return this.wheel(deltaX, deltaY);
     if (this.buttons.length > 0) {
@@ -570,24 +485,12 @@ export class Mouse {
     await Promise.all([this.move(x, y), this.wheel(deltaX, deltaY)]);
   }
 
-  /** Scrolls at the pointer's current position. */
   async wheel(deltaX: number, deltaY: number): Promise<void> {
     await this.session.send('Input.dispatchMouseEvent', { type: 'mouseWheel', deltaX, deltaY, ...this.state() });
   }
 }
 
-/**
- * The tab's touchscreen, one finger, in viewport CSS pixels. Each event
- * carries the modifiers the keyboard holds when it goes out, as the mouse's
- * do. A finger that is down is lifted with `end`, or `cancel` when the
- * gesture fails, so the app never reads the failed gesture as a tap. Each
- * touch names itself with the `id` it starts with: a move, lift, or cancel
- * for a touch that is no longer the active one sends nothing, so a late
- * failed lift never cancels the touch of a later gesture, and a late move
- * never moves it.
- */
 export class Touchscreen {
-  /** The touch whose finger is down. */
   private active: symbol | undefined;
 
   constructor(
@@ -596,28 +499,23 @@ export class Touchscreen {
     private readonly mouse: Mouse,
   ) {}
 
-  /** Puts the finger down at a point, as the touch `id`. */
   async start(x: number, y: number, id: symbol): Promise<void> {
     this.active = id;
-    // Chromium moves its pointer to where a finger taps, so the mouse is no longer where it was last moved.
     this.mouse.clearPlaced();
     await this.send('touchStart', [{ x, y }]);
   }
 
-  /** Moves the finger of the touch `id` to a point. */
   async move(x: number, y: number, id: symbol): Promise<void> {
     if (this.active !== id) return;
     await this.send('touchMove', [{ x, y }]);
   }
 
-  /** Lifts the finger of the touch `id`. */
   async end(id: symbol): Promise<void> {
     if (this.active !== id) return;
     await this.send('touchEnd', []);
     if (this.active === id) this.active = undefined;
   }
 
-  /** Cancels the touch `id`, as the system does when it takes a gesture over. */
   async cancel(id: symbol): Promise<void> {
     if (this.active !== id) return;
     this.active = undefined;

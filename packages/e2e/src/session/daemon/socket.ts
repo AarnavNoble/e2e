@@ -1,8 +1,3 @@
-/**
- * Session daemon addressing and immutable connection metadata on top of the
- * shared local socket primitives (`internal/local-socket.ts`).
- */
-
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,15 +6,11 @@ import { z } from 'zod';
 import { discoverConfig } from '../../config/load.ts';
 import { ensurePrivateDir } from '../../internal/local-socket.ts';
 
-/** The scope a session daemon serves: its config file path, or its working directory when configless. */
 export interface SessionScope {
-  /** Absolute canonical key hashed for the socket name (config file path, or resolved cwd). */
   readonly scope: string;
-  /** Discovered config path, if any. */
   readonly configPath: string | undefined;
 }
 
-/** Files for one daemon scope, deterministic per scope so concurrent starters serialize on `lock`. */
 export interface SessionAddress {
   readonly id: string;
   readonly dir: string;
@@ -46,7 +37,6 @@ const DaemonMetaSchema = z.object({
 
 export type DaemonMeta = z.infer<typeof DaemonMetaSchema>;
 
-/** Resolves the daemon scope from `cwd` and optional `--config`: config file path when one exists, else `cwd`. */
 export function resolveSessionScope(cwd: string, configPath?: string): SessionScope {
   const discovered = discoverConfig(cwd, configPath);
   if (discovered.configPath !== undefined) {
@@ -57,7 +47,6 @@ export function resolveSessionScope(cwd: string, configPath?: string): SessionSc
   return { scope: resolved, configPath: undefined };
 }
 
-/** `target` with symlinks resolved, so every alias of one config or folder names one daemon scope. */
 function canonicalPath(target: string): string {
   try {
     return fs.realpathSync(target);
@@ -66,7 +55,6 @@ function canonicalPath(target: string): string {
   }
 }
 
-/** Returns the user-private directory holding session sockets, metadata, and logs. */
 export function ensureSessionDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env['E2E_SESSION_DIR'];
   let dir: string;
@@ -81,7 +69,6 @@ export function ensureSessionDir(env: NodeJS.ProcessEnv = process.env): string {
   return ensurePrivateDir(dir, { envVar: 'E2E_SESSION_DIR' });
 }
 
-/** Computes the lock, metadata, and log paths for `scope`. */
 export function sessionAddress(scope: string, env: NodeJS.ProcessEnv = process.env): SessionAddress {
   const dir = ensureSessionDir(env);
   const id = createHash('sha256').update(path.resolve(scope)).digest('hex').slice(0, 16);
@@ -94,29 +81,21 @@ export function sessionAddress(scope: string, env: NodeJS.ProcessEnv = process.e
   };
 }
 
-/**
- * The socket one daemon listens on, which clients read from its metadata. On
- * POSIX it sits inside the private directory. On Windows each daemon picks an
- * unguessable pipe name in the global pipe namespace.
- */
 export function daemonSocketPath(address: SessionAddress): string {
   if (process.platform === 'win32') return `${WINDOWS_PIPE_PREFIX}${address.id}-${randomBytes(16).toString('hex')}`;
   return path.join(address.dir, `${address.id}.sock`);
 }
 
-/** Generates a 256-bit hex bearer token for daemon IPC authentication. */
 export function generateDaemonToken(): string {
   return randomBytes(32).toString('hex');
 }
 
-/** Writes daemon metadata atomically with mode 0o600 so readers never see a half-written JSON file. */
 export function writeDaemonMeta(metaPath: string, meta: DaemonMeta): void {
   const tmp = `${metaPath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(meta, null, 2)}\n`, { mode: 0o600 });
   fs.renameSync(tmp, metaPath);
 }
 
-/** Reads and validates one daemon metadata file; returns undefined when absent, unreadable, or malformed. */
 export function readDaemonMeta(metaPath: string): DaemonMeta | undefined {
   try {
     const stat = fs.lstatSync(metaPath);
@@ -128,14 +107,12 @@ export function readDaemonMeta(metaPath: string): DaemonMeta | undefined {
   }
 }
 
-/** One daemon's metadata file, the scope lock beside it, and what it holds. */
 export interface DaemonMetaEntry {
   readonly path: string;
   readonly lock: string;
   readonly meta: DaemonMeta;
 }
 
-/** Lists every valid daemon metadata entry in `dir`. */
 export function listDaemonMetas(dir: string): readonly DaemonMetaEntry[] {
   let entries: string[];
   try {
@@ -153,7 +130,6 @@ export function listDaemonMetas(dir: string): readonly DaemonMetaEntry[] {
   return metas;
 }
 
-/** Removes older crash logs for `id` inside `dir`, keeping `keepLog` if given. */
 export function pruneScopeLogs(dir: string, id: string, keepLog?: string): void {
   const keep = keepLog === undefined ? undefined : path.resolve(keepLog);
   let entries: string[];
@@ -169,16 +145,10 @@ export function pruneScopeLogs(dir: string, id: string, keepLog?: string): void 
     try {
       if (fs.lstatSync(full).isFile()) fs.rmSync(full, { force: true });
     } catch {
-      // Ignore races with another daemon cleaning up its own log.
     }
   }
 }
 
-/**
- * Removes a dead daemon's metadata and log under the scope lock when its
- * socket is confirmed absent, matching by the unique 256-bit bearer token so
- * a replacement daemon's record is never deleted.
- */
 export function pruneStaleMeta(metaPath: string, lockPath: string, expected: DaemonMeta): void {
   let held: number;
   try {

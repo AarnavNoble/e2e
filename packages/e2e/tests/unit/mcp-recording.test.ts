@@ -10,7 +10,6 @@ describe('SessionRecorder', () => {
   let attemptDir: string;
   let outDir: string;
   let calls: string[];
-  /** What the next stopVideo writes, relative to the attempt directory, and returns; an https URL is a provider's link, written nowhere. */
   let written: string[];
 
   const operation = (timeoutMs: number): EngineCall => ({
@@ -19,9 +18,7 @@ describe('SessionRecorder', () => {
     origin: 'test',
   });
 
-  /** Engine calls that fail, by name, until the test clears them. */
   let failing: Set<string>;
-  /** What every startVideo waits on before it returns. */
   let startGate: Promise<void>;
 
   const recorder = () =>
@@ -108,14 +105,12 @@ describe('SessionRecorder', () => {
   });
 
   it('refuses a recording with a file outside the attempt directory before moving any of its files', async () => {
-    // Climbs out of the attempt directory and back in: the file is inside, the path is not.
     written = ['video/video.webm', '../attempt/video/video-part2.webm'];
     const recordings = recorder();
     await recordings.start('escape');
     await expect(recordings.stop()).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
     expect(existsSync(path.join(attemptDir, 'video', 'video.webm'))).toBe(true);
     expect(existsSync(outDir)).toBe(false);
-    // The refusal ends the recording, so the session can record again.
     expect(recordings.isRecording).toBe(false);
     written = ['video/video.webm'];
     await recordings.start('again');
@@ -156,7 +151,6 @@ describe('SessionRecorder', () => {
     written = ['video/video.webm', 'video/video-part2.webm'];
     const recordings = recorder();
     await recordings.start('demo');
-    // A directory in the way of the second file: the first moves, the second cannot.
     mkdirSync(path.join(outDir, '1-demo-part2.webm', 'blocker'), { recursive: true });
     await expect(recordings.stop()).rejects.toThrow();
     expect(recordings.isRecording).toBe(true);
@@ -174,7 +168,6 @@ describe('SessionRecorder', () => {
     });
     const recordings = recorder();
     const starting = recordings.start('late');
-    // The engine start is in flight, and the recorder does not count it as running yet.
     await vi.waitFor(() => expect(calls).toEqual(['start']));
     expect(recordings.isRecording).toBe(false);
     const stopping = recordings.stop();

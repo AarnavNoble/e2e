@@ -1,5 +1,3 @@
-/** Config validation, defaults, and resolution. */
-
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -53,37 +51,20 @@ export interface ResolvedConfig extends AutomationConfig {
   readonly configDigest: string;
 }
 
-/**
- * Flags that replace config keys, so workers re-resolving the config file
- * apply them too. `--headed` is a run option, not a config
- * override, and travels separately.
- */
 export interface CliOverrides {
   retries?: number;
   workers?: number;
-  /** `--fully-parallel`: every target runs the tests of one file in parallel, over the config's and every target's `fullyParallel`. */
   fullyParallel?: boolean;
-  /** `--action-timeout <ms>`: the budget of every engine operation, over the config's `actionTimeout`. */
   actionTimeout?: number;
-  /** `--assertion-timeout <ms>`: the default `expect` deadline, over the config's `expect.timeout`. */
   assertionTimeout?: number;
-  /** Replay cache mode override; `--no-cache` maps to `'off'`. */
   cache?: CacheMode;
-  /** `--strict-cache`: turns `cache.strict` on for the run. */
   cacheStrict?: boolean;
-  /** `--update-snapshots`: `toHaveScreenshot` rewrites a stored screenshot that differs. */
   updateSnapshots?: boolean;
-  /** `--output <dir>`: the results directory for this run, over the config's `output`. */
   output?: string;
-  /** `--cache-dir <dir>`: the replay cache directory for this run, over `E2E_CACHE_DIR` and `cache.dir`. */
   cacheDir?: string;
-  /** `--ignore-snapshots`: `toHaveScreenshot` passes without reading the screen, over the config's `ignoreSnapshots`. */
   ignoreSnapshots?: boolean;
-  /** `--trace [mode]`: which attempts record a trace, over the config's and every target's `trace`. */
   trace?: RecordingMode;
-  /** `--video [mode]`: which attempts record a video, over the config's and every target's `video`. */
   video?: RecordingMode;
-  /** `--agent`: the configured agents unpinned tests run as, instead of `default` alone. */
   agents?: readonly string[];
 }
 
@@ -123,7 +104,6 @@ const TOP_LEVEL_KEYS = new Set([
 const APP_BELONGS_TO_TARGET =
   "the app under test is declared on its target: targets: [{ engine: web(), app: { url } }] for a browser, targets: [{ engine: mobile({ platform }), app: { bundleId } }] for a device";
 
-/** Keys this runner used to accept, each mapped to what replaces it. */
 const REMOVED_TOP_LEVEL_KEYS: ReadonlyMap<string, string> = new Map([
   ['specVersion', 'delete it; the runner version is the format version'],
   [
@@ -132,7 +112,6 @@ const REMOVED_TOP_LEVEL_KEYS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-/** Keys from other runners' configs, each mapped to where that fact lives here. */
 const FOREIGN_TOP_LEVEL_KEYS: Readonly<Record<string, string>> = {
   testDir: 'test files are selected by tests, a glob such as "tests/**/*.e2e.ts"',
   testMatch: 'test files are selected by tests, a glob such as "tests/**/*.e2e.ts"',
@@ -147,18 +126,11 @@ const FOREIGN_TOP_LEVEL_KEYS: Readonly<Record<string, string>> = {
   screen: 'the test-id attribute is an engine option: engine: web({ testIdAttribute })',
 };
 
-/** `; did you mean "targets"?` or a pointer to where a foreign key's fact lives. */
 function unknownTopLevelKeyHint(key: string): string {
   const foreign = FOREIGN_TOP_LEVEL_KEYS[key];
   return foreign === undefined ? didYouMean(key, [...TOP_LEVEL_KEYS]) : `; ${foreign}`;
 }
 
-/**
- * Resolves a raw config object plus environment into an immutable resolved
- * config, without the run's ports: a free port reads 0, as declared, which
- * is what identities and the digest key on. `assignPorts` puts a run's
- * ports in.
- */
 export function resolveProjectConfig(raw: ProjectConfig, options: ConfigOptions): ResolvedConfig {
   const env = options.env ?? process.env;
   return resolveConfig(withProjectSecrets(raw, env), options);
@@ -171,7 +143,6 @@ interface ConfigOptions {
   cli?: CliOverrides;
 }
 
-/** Validates the common configuration with the secret values selected by its caller. */
 function resolveConfig(raw: ProjectConfig, options: ConfigOptions): ResolvedConfig {
   const env = options.env ?? process.env;
   const cli = options.cli ?? {};
@@ -197,7 +168,6 @@ function resolveConfig(raw: ProjectConfig, options: ConfigOptions): ResolvedConf
   const fullyParallel = optionalBoolean(raw.fullyParallel, 'fullyParallel');
   const failOnAppError = optionalBoolean(raw.failOnAppError, 'failOnAppError');
   const targets = resolveTargets(raw.targets, options.projectRoot, (target, where) => {
-    // Read before the flag is consulted, so a broken value fails with or without it.
     const own = optionalBoolean(target.fullyParallel, `${where} fullyParallel`);
     return {
       trace: targetRecording(recordings.trace, target.trace, `${where} trace`, 'trace'),
@@ -215,11 +185,6 @@ function resolveConfig(raw: ProjectConfig, options: ConfigOptions): ResolvedConf
   const cleanupTimeout = timerMs(raw.cleanupTimeout, 'cleanupTimeout') ?? 30_000;
   const maxDuration = timerMs(raw.maxDuration, 'maxDuration');
 
-  // CLI overrides obey the same bounds as the config keys they replace: a
-  // `--workers 0` would otherwise plan work no worker can ever take. A
-  // timeout flag still leaves the config value checked, so a broken value
-  // fails with or without the flag, and it stops at what a timer can wait,
-  // as `--max-duration` does: a longer one fires at once.
   const actionTimeout = timerMs(cli.actionTimeout, '--action-timeout') ?? configActionTimeout ?? 30_000;
   const assertionTimeout = timerMs(cli.assertionTimeout, '--assertion-timeout') ?? configAssertionTimeout ?? 5_000;
   const retries =
@@ -236,7 +201,6 @@ function resolveConfig(raw: ProjectConfig, options: ConfigOptions): ResolvedConf
     throw new ConfigurationError('INVALID_CONFIG', 'failOnSkippedFailure must be a boolean');
   }
 
-  // Read before the flag is consulted, so a broken value fails with or without it.
   const configIgnoreSnapshots = optionalBoolean(raw.ignoreSnapshots, 'ignoreSnapshots');
   const artifactStore = resolveArtifactStore(raw);
 
@@ -285,28 +249,16 @@ function resolveConfig(raw: ProjectConfig, options: ConfigOptions): ResolvedConf
   return resolved;
 }
 
-/**
- * The config on the free ports the run assigned: each target's app resolved
- * again on its port. Pure, so the runner and each worker reach the same URLs
- * from the same config and ports; the digest and the identities stand,
- * because the ports never enter them.
- */
 export function assignPorts<Config extends ResolvedConfig>(config: Config, ports: PortAssignments): Config {
   return { ...config, targets: bindTargets(config.targets, config.projectRoot, ports), ports };
 }
 
-/** The directories under the output a run clears or owns, which nothing else may live in. */
 const OUTPUT_OWNED_DIRS = ['results', 'sessions', 'videos'] as const;
 
-/**
- * Whether `inner` is `outer` or a path below it. A name that merely starts
- * with `..` (`..reports`, `..cache`) is an entry inside, not a way out.
- */
 function isWithin(inner: string, outer: string): boolean {
   return path.relative(outer, inner) === '' || isStrictlyInside(outer, inner);
 }
 
-/** The nearest of `target` and its ancestors that exists, or undefined when none does. */
 function nearestExisting(target: string): string | undefined {
   for (let current = target; ; current = path.dirname(current)) {
     if (existsSync(current)) return current;
@@ -316,11 +268,6 @@ function nearestExisting(target: string): string | undefined {
 
 const DEFAULT_OUTPUT_DIR = '.e2e';
 
-/**
- * Resolves the results directory (`--output` over the config's `output`,
- * defaulting to `.e2e`) from `projectRoot` without validating the rest of
- * the project config.
- */
 export function resolveOutputDir(
   configured: unknown,
   flag: string | undefined,
@@ -334,18 +281,6 @@ export function resolveOutputDir(
   return path.resolve(projectRoot, (value as string | undefined) ?? DEFAULT_OUTPUT_DIR);
 }
 
-/**
- * Resolves the results directory, `--output` over the config's `output`,
- * from the project root. A run clears `<output>/results` and writes over
- * its reports, so the directory must be one it can own: a directory (or a
- * path that does not exist yet) inside the project root and not the root
- * itself, not holding the directory a test glob scans, not the cache
- * directory or inside it, and not wrapping the cache in a directory the run
- * clears or owns. Every path is compared through the filesystem, with the
- * symlinks of its nearest existing ancestor resolved and a dangling one
- * followed to where it points, so one directory spelled through a symlink
- * (`/tmp` and `/private/tmp` on macOS) is the same directory on both sides.
- */
 function resolveOutput(
   configured: unknown,
   flag: string | undefined,
@@ -394,22 +329,11 @@ function resolveOutput(
 
 const ARTIFACTS_KEYS = new Set(['store']);
 
-/** Where a video fact lives now, for a config that still says it the old way. */
 const VIDEO_MOVED =
   "video is its own option: video: 'on' in the config or on a target, video: 'retain-on-failure' to keep only failed attempts' recordings, or --video [mode] for one run";
 
-/** The modes, as a sentence fragment every message that names one reads. */
 const MODES_LIST = RECORDING_MODES.join(', ');
 
-/**
- * What replaces the removed recording facts of `artifacts`, read together:
- * the kinds list (bare or as `kinds`, absent when the config had none) and
- * the `trace` block. A list holding `trace` beside `trace: { record:
- * 'retries' }` meant retries only, so the two name one mode between them,
- * and a list without `trace` recorded none whatever the block said. Then the
- * video option for a `video` kind, and the failure screenshot a list without
- * `screenshot` used to turn off.
- */
 function removedRecordingReplacement(kinds: readonly unknown[] | undefined, trace: unknown): string {
   const traced = kinds === undefined || kinds.includes('trace');
   const mode = traced ? (legacyTraceSpelling(trace)?.mode ?? 'on') : 'off';
@@ -419,13 +343,6 @@ function removedRecordingReplacement(kinds: readonly unknown[] | undefined, trac
   return parts.join('; ');
 }
 
-/**
- * Resolves the `artifacts` key, `{ store }`: the host seam every produced
- * artifact is handed to, a live value validated structurally like
- * `cache.store`. What is recorded is not an artifacts fact: the old kinds
- * list (bare or as `kinds`) and the `trace` block are refused with the
- * `trace` mode they meant, and `video` with the option that replaced it.
- */
 function resolveArtifactStore(raw: ProjectConfig): ArtifactStore | undefined {
   const value: unknown = raw.artifacts;
   if (value === undefined) return undefined;
@@ -465,7 +382,6 @@ function resolveArtifactStore(raw: ProjectConfig): ArtifactStore | undefined {
   return store;
 }
 
-/** Checks one `trace` or `video` value: a mode, or undefined when the key is unset. */
 function recordingMode(value: unknown, where: string, kind: RecordingKind): RecordingMode | undefined {
   if (value === undefined) return undefined;
   if (!isRecordingMode(value)) {
@@ -479,18 +395,12 @@ function recordingMode(value: unknown, where: string, kind: RecordingKind): Reco
   return value;
 }
 
-/** One kind's modes before any target speaks: the flag, the config root, and the default under both. */
 interface RunRecording {
   readonly cli: RecordingMode | undefined;
   readonly config: RecordingMode | undefined;
   readonly fallback: RecordingMode;
 }
 
-/**
- * The run's `trace` and `video` modes before any target speaks. A failed
- * attempt keeps its trace by default, locally and in CI alike: the trace is
- * the runner's own text, cheap to write and worth reading on every failure.
- */
 function runRecordings(raw: ProjectConfig, cli: CliOverrides): Readonly<Record<RecordingKind, RunRecording>> {
   return {
     trace: { cli: recordingMode(cli.trace, '--trace', 'trace'), config: recordingMode(raw.trace, 'trace', 'trace'), fallback: 'retain-on-failure' },
@@ -498,12 +408,6 @@ function runRecordings(raw: ProjectConfig, cli: CliOverrides): Readonly<Record<R
   };
 }
 
-/**
- * A target's effective mode of one kind, with where it came from: the flag,
- * else the target's own, else the config root's, else the default. The
- * target's own is checked whether or not the flag wins over it, so a flag
- * never hides a config mistake.
- */
 function targetRecording(run: RunRecording, own: unknown, where: string, kind: RecordingKind): ResolvedRecording {
   const target = recordingMode(own, where, kind);
   if (run.cli !== undefined) return { mode: run.cli, source: 'run' };
@@ -511,7 +415,6 @@ function targetRecording(run: RunRecording, own: unknown, where: string, kind: R
   if (run.config !== undefined) return { mode: run.config, source: 'run' };
   return { mode: run.fallback, source: 'default' };
 }
-
 
 function isArtifactStore(value: unknown): value is ArtifactStore {
   return (
@@ -522,13 +425,6 @@ function isArtifactStore(value: unknown): value is ArtifactStore {
   );
 }
 
-/**
- * The `tests` globs, checked and compiled when the config resolves. A wrong
- * type used to be a raw TypeError reported as a test failure (at config load
- * for `tests: 5`, at collection for `tests: [1]`), and a malformed glob was
- * `INVALID_GLOB` only once a run or `e2e list` collected, so `explore`,
- * `mcp`, and `cache` accepted a config no run could use.
- */
 function normalizeTests(tests: unknown, projectRoot: string): readonly string[] {
   const patterns = tests === undefined ? ['tests/**/*.e2e.ts'] : tests;
   const list = typeof patterns === 'string' ? [patterns] : patterns;
@@ -559,12 +455,6 @@ function normalizeTests(tests: unknown, projectRoot: string): readonly string[] 
   return [...new Set(list)];
 }
 
-/**
- * Refuses a `tests` entry with no wildcard that names an existing directory,
- * with the `INVALID_GLOB` a trailing `/` gets. A glob names files, so `tests/wip` matches a file called `wip` and nothing
- * under the directory: as an exclusion it would take out nothing, and as an
- * inclusion select nothing, each without a word.
- */
 function rejectDirectoryEntry(entry: string, projectRoot: string): void {
   const excluding = entry.startsWith('!');
   const glob = compileGlob(excluding ? entry.slice(1) : entry);
@@ -594,20 +484,11 @@ function resolveProjectId(explicit: string | undefined, projectRoot: string): st
       const name = isRecord(parsed) ? parsed['name'] : undefined;
       if (typeof name === 'string' && name.length > 0) return name;
     } catch {
-      // fall through to hashed identity
     }
   }
   return `unportable-${sha256Hex(projectRoot).slice(0, 32)}`;
 }
 
-/**
- * SHA-256/JCS digest of resolved config after replacing credential material
- * with `{ secretName }` and env values with `{ envName }`.
- * Live objects (engine handles, model instances) are replaced by their stable
- * identity before the JSON clone, so they never enter the digest and cannot
- * make it nondeterministic across processes.
- */
-/** The digest-stable identity of a live model instance. */
 function modelIdentity(model: ModelInstance): Record<string, string> {
   return {
     provider: model.provider,
@@ -621,46 +502,16 @@ function computeConfigDigest(
   projectId: string,
   targets: readonly ResolvedTarget[],
 ): string {
-  // Only plain data is JSON-cloned. Every live value is reduced to its
-  // identity before any clone sees it, since its object graph may not
-  // serialize at all (a recursive tool schema, a client inside a store) and
-  // a model instance carries provider settings, possibly credentials, that
-  // must never be digested: agents digest their tools by name, an executor
-  // by its name, version, and models, and a model anywhere by its identity;
-  // `cache.store` digests as whether it is writable; targets, credentials,
-  // and secrets are reduced below.
-  //
-  // `artifacts` holds only a host store, a live value, so it never enters the
-  // digest. Nor does `output`, where results land, nor `trace` and `video`, at the top or on a target: recording
-  // a run must never invalidate the replays it would otherwise make. A
-  // reporter object changes nothing about what a run records, so it never
-  // enters the digest either; the built-in ids digest as they always have,
-  // so adding a reporter to a config leaves its cache valid.
-  // `failOnSkippedFailure` decides only the exit code, never what runs,
-  // `failOnAppError`, at the top or on a target, only a verdict, and
-  // `maxDuration` only when the run stops. `fullyParallel`, at the top or on
-  // a target, decides which worker runs a test, never what the test does.
-  // A test filter decides what runs before any worker starts and never
-  // changes what a test does, so adding one leaves the replays valid, like
-  // a reporter. A service is a dependency the app uses at runtime, so it
-  // isn't included in the digest either, nor is a target's `needs`, which
-  // only decides which services start. `telemetry` decides only what the
-  // CLI sends about the run.
-  // `targets` digest by declaration below and never enter the clone: an
-  // engine handle holds live functions, and `app.basicAuth` may hold a
-  // `secrets.get()` handle, which refuses to serialize.
   const {
     expect: matchers,
     failOnSkippedFailure: _failOnSkippedFailure,
     failOnAppError: _failOnAppError,
     maxDuration: _maxDuration,
     fullyParallel: _fullyParallel,
-    // Where a screenshot is stored never changes what a step records.
     snapshotPathTemplate: _snapshotPathTemplate,
     filters: _filters,
     services: _services,
     telemetry: _telemetry,
-    // Skipping a comparison never changes what a step records.
     ignoreSnapshots: _ignoreSnapshots,
     artifacts: _artifacts,
     output: _output,
@@ -681,9 +532,6 @@ function computeConfigDigest(
       : { reporters: Array.isArray(reporters) ? reporters.filter((reporter) => typeof reporter === 'string') : structuredCloneJsonSafe(reporters) }),
     ...(agents === undefined ? {} : { agents: digestAgents(agents) }),
     ...(cache === undefined ? {} : { cache: digestCache(cache) }),
-    // A default digests as its top-level spelling, so moving it under `expect`
-    // keeps the recordings. How two images compare never changes what a step
-    // records, so `expect.toHaveScreenshot` stays out.
     ...(matchers?.timeout === undefined ? {} : { assertionTimeout: matchers.timeout }),
     ...(matchers?.toPass === undefined ? {} : { toPass: structuredCloneJsonSafe(matchers.toPass) }),
     projectId,
@@ -701,17 +549,10 @@ function computeConfigDigest(
       Object.keys(raw.secrets).map((name) => [name, { secretName: name }]),
     );
   }
-  // Targets enter as resolved: see `digestTargets`.
   sanitized['targets'] = digestTargets(targets);
   return canonicalDigest(sanitized);
 }
 
-/**
- * The agents as the digest records them. Each entry passed `resolveAgents`,
- * so it is a plain options object, or `undefined`, which is left out like an
- * `undefined` tool. Its plain options are cloned, its tools named, and its
- * executor reduced to what identifies it.
- */
 function digestAgents(agents: NonNullable<ProjectConfig['agents']>): unknown {
   return Object.fromEntries(
     Object.entries(agents).flatMap(([name, entry]) => {
@@ -740,19 +581,12 @@ function digestAgents(agents: NonNullable<ProjectConfig['agents']>): unknown {
   );
 }
 
-/** `cache` as the digest records it: a mode string as is, an options object with its store reduced to whether it writes. */
 function digestCache(cache: NonNullable<ProjectConfig['cache']>): unknown {
   if (typeof cache !== 'object' || cache === null) return cache;
   const { store, ...options } = cache;
   return { ...options, ...(store === undefined ? {} : { store: { writable: store.writable } }) };
 }
 
-/**
- * A JSON round trip that drops functions and reduces every AI SDK model
- * instance, at any depth, to its provider/id identity. The digest reads the
- * same whether a model sits in `agents.<name>.model`, in `judge`, or inside
- * a custom executor.
- */
 function structuredCloneJsonSafe(value: unknown): unknown {
   return JSON.parse(
     JSON.stringify(value, (_key, item: unknown) => {

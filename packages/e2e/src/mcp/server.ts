@@ -1,12 +1,3 @@
-/**
- * The `e2e mcp` server: a live session on the app for a coding agent, with
- * the skill as resources, served over one stdio transport. The tool list is
- * four tools and never changes. The session's own vocabulary is a catalog
- * behind `call`, so it follows the config the agent opens rather than the
- * config the server started next to. Streams are injected, so the CLI hands
- * it the process's and a test hands it pipes.
- */
-
 import type { Readable, Writable } from 'node:stream';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -19,7 +10,6 @@ import { createProjectSessionHost } from '../session/process.ts';
 import type { McpSessionSummary } from '../session/usage.ts';
 import { mcpToolSpecs } from './tools.ts';
 
-/** The client as it named itself in `initialize`. */
 export interface McpClient {
   readonly name: string;
   readonly version: string;
@@ -27,26 +17,17 @@ export interface McpClient {
 
 export interface ServeOptions {
   readonly cwd: string;
-  /** The config every session loads unless `open_session` names one. */
   readonly configPath?: string | undefined;
-  /** The target every session opens on; otherwise a call names one, or the only one is used. */
   readonly target?: string | undefined;
-  /** Whether a session shows its UI when `open_session` does not set `headed`. */
   readonly headed: boolean;
-  /** How many sessions may be open at once, from `--max-sessions`. */
   readonly maxSessions?: number | undefined;
   readonly env: NodeJS.ProcessEnv;
   readonly version: string;
   readonly stdin: Readable;
-  /** The protocol stream: nothing else may write to it. */
   readonly stdout: Writable;
-  /** Diagnostics for the operator, normally stderr. */
   readonly log: (line: string) => void;
-  /** What user code in this process prints: held while a config loads, and its unfinished lines released once no tool call is in flight. */
   readonly output?: Pick<SessionOutput, 'withholdDuring' | 'duringCall' | 'trackWork'> | undefined;
-  /** Ends the server from outside: a process signal. */
   readonly signal?: AbortSignal | undefined;
-  /** Told once per `open_session`, when its session closes or its open fails, with the client that asked; undefined before `initialize`. */
   readonly onSessionEnd?: ((summary: McpSessionSummary, client: McpClient | undefined) => void) | undefined;
 }
 
@@ -58,7 +39,6 @@ ${sessionHints('mcp').writingGuide} When you write one, write it (tests/*.e2e.ts
 
 type LogLevel = 'info' | 'warning' | 'error';
 
-/** Serves until the client disconnects or `signal` aborts; resolves with the exit code. */
 export async function serveMcp(options: ServeOptions): Promise<number> {
   const server = new McpServer(
     { name: 'e2e', title: 'e2e', version: options.version },
@@ -109,10 +89,6 @@ export async function serveMcp(options: ServeOptions): Promise<number> {
     // oxlint-disable-next-line unicorn/prefer-add-event-listener -- the SDK exposes onclose as a callback property
     server.server.onclose = () => resolve('server shutdown');
     options.signal?.addEventListener('abort', () => resolve('server shutdown'), { once: true });
-    // The stdio transport never closes on its own: a client that ends stdin,
-    // or dies and takes both pipes with it, is noticed here. A write to a
-    // stdout nobody reads fails with EPIPE; with no listener that error
-    // would kill the server and leave its app processes running.
     const gone = (): void => {
       disconnected = true;
       resolve('client disconnected');
@@ -135,7 +111,6 @@ export async function serveMcp(options: ServeOptions): Promise<number> {
   return 0;
 }
 
-/** The skill as a resource, for clients that read context without a tool call. */
 function registerGuide(server: McpServer): void {
   server.registerResource(
     'guide',

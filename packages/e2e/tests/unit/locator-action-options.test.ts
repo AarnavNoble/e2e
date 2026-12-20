@@ -1,11 +1,3 @@
-/**
- * Every locator action refuses an option key it does not take. A JavaScript
- * test ported from Playwright can pass `{ trial: true }` or `{ force: true }`;
- * ignoring the key would commit the action the test meant to only rehearse,
- * so the call fails before a node is resolved or a step recorded. The same
- * file covers each action's own argument checks.
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import {
   resolveExpression,
@@ -52,7 +44,6 @@ const CALLS: Record<string, Call> = {
   scrollTo: (locator, options) => locator.scrollTo('bottom', options),
 };
 
-/** A screen over a checkbox and a drop region, logging every node lookup and every action the engine receives. */
 async function boxScreen() {
   const performed: string[] = [];
   const actions: LocatorAction[] = [];
@@ -84,7 +75,6 @@ describe('locator action options', () => {
   });
 
   describe('modifiers', () => {
-    /** A screen over the box whose engine declares `actions.modifiers` or not, keeping every action it receives. */
     async function modifierScreen(tapModifiers: boolean | undefined) {
       const received: LocatorAction[] = [];
       const { screen, steps } = await screenOver({
@@ -148,7 +138,6 @@ describe('locator action options', () => {
   });
 
   describe('tap count', () => {
-    /** A screen over the box whose engine declares `actions`, keeping every action it receives. */
     async function countScreen(actions?: readonly LocatorActionKind[], tapModifiers?: boolean) {
       const received: LocatorAction[] = [];
       const locate = vi.fn(async (expression: LocatorExpression) => resolveExpression(expression, NODES));

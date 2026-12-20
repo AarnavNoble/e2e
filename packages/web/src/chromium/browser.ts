@@ -1,11 +1,3 @@
-/**
- * What a `web()` target adds to `context` on Chromium, over the DevTools
- * protocol: routes, waits, cookies, emulation, the network, dialogs,
- * downloads, and the clock. Every argument is checked by the same helpers
- * the Playwright engine uses, outside the handle's guard, so a refusal keeps
- * its classification.
- */
-
 import {
   isE2EError,
   rejectUnknownOptions,
@@ -34,19 +26,12 @@ import type { ChromiumSurface } from './surface.ts';
 type Options = { timeout?: number } | undefined;
 type Pattern = string | RegExp | RouteMatcher;
 
-/**
- * Carries any value thrown by user callback code (including primitives such as
- * `"Target closed"`) across `surface.guard`'s translation boundary so engine
- * translators never misclassify it by message and the caller receives the
- * exact thrown value.
- */
 class UserCallbackError extends Error {
   constructor(readonly value: unknown) {
     super('Browser callback threw');
   }
 }
 
-/** Wraps a user callback so its sync throws and async rejections cross `surface.guard` as `UserCallbackError`. */
 function wrapUserCallback<Args extends unknown[], Result>(fn: (...args: Args) => Result | Promise<Result>): (...args: Args) => Promise<Result> {
   return async (...args) => {
     try {
@@ -57,24 +42,16 @@ function wrapUserCallback<Args extends unknown[], Result>(fn: (...args: Args) =>
   };
 }
 
-/**
- * The translation of a wait or a download: a failure of the browser is the
- * engine's, and anything else (what a test's predicate or trigger threw) is
- * thrown as it was, so an `expect` keeps `ASSERTION_FAILED` and primitive
- * throws such as `"Target closed"` are never misclassified as disconnects.
- */
 function keepTestFailures(cause: unknown, label: string): Error {
   if (cause instanceof UserCallbackError) throw cause.value;
   if (cause instanceof ProtocolError || isE2EError(cause) || isDisconnectedError(cause)) return translateCdpError(cause, label);
   throw cause;
 }
 
-/** Binds the context members and live browser metadata to an open Chromium handle. */
 export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStepFactory, resolveUrl: (url: string) => string): { members: BrowserMembers; metadata: WebMetadata } {
   surface.bindStep(step);
   const baseHref = (): string => resolveUrl('');
 
-  /** One checked clock call as a step; `pauseAt` is compared with the page clock first. */
   const clockStep = <Args extends unknown[]>(method: ClockCall['method'], label: ((...args: Args) => string) | undefined, build: (...args: Args) => ClockCall) => {
     const name = `context.clock.${method}`;
     return step<Args, void>({ name, ...(label === undefined ? {} : { label }) }, (call, ...args) => {
@@ -91,13 +68,11 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
     (call, size) => surface.guard(call, 'setViewport', () => surface.setViewport(size)),
   );
 
-  /** Runs one download wait: the trigger is test code, so the deadline never cuts it. */
   const downloads = async (call: EngineCall, trigger: () => Promise<void>, count: number, api: 'context.waitForDownload' | 'context.waitForDownloads', options: { timeout?: number; count?: number } | undefined) => {
     const wait: DownloadWait = {};
     try {
       return await surface.guard(call, 'download', (current) => surface.downloads().collectDownloads(wrapUserCallback(trigger), count, api, current, options, wait), keepTestFailures, 'test-code');
     } catch (cause) {
-      // A call budget that runs out around the wait still names the downloads it saw.
       const triggerCause = wait.triggerFailure?.cause instanceof UserCallbackError ? wait.triggerFailure.cause.value : wait.triggerFailure?.cause;
       const fromTrigger = wait.triggerFailure !== undefined && Object.is(cause, triggerCause);
       throw !fromTrigger && wait.timedOut !== undefined && callTimedOut(call) ? wait.timedOut() : cause;
@@ -112,7 +87,6 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
     route: step<[pattern: Pattern, handler: (route: WebRoute) => void | Promise<void>], void>(
       { name: 'context.route', label: (pattern) => patternLabel(pattern) },
       (call, pattern, handler) => {
-        // Resolved against this binding's app URL first, so a relative pattern with none is refused before it registers.
         urlPattern(toRoutePattern('context.route', pattern).url, baseHref);
         return surface.guard(call, 'route', () => surface.route(pattern, handler, call));
       },
@@ -163,7 +137,6 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
         const problem = mediaProblem((name) => `context.emulateMedia({ ${name} })`, key, media[key]);
         if (problem !== undefined) throw new TestError('INVALID_ARGUMENT', problem);
       }
-      // Read once, so a test that changes its object later changes nothing here.
       const requested = obj({ colorScheme: media.colorScheme, reducedMotion: media.reducedMotion });
       await surface.guard(call, 'emulateMedia', () => surface.emulateMedia(requested));
     }),
@@ -173,7 +146,6 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
       }
       await surface.guard(call, 'setNetwork', () => surface.setOffline(state === 'offline'));
     }),
-    // A step, so the registration is recorded as `context.onDialog`.
     onDialog: step({ name: 'context.onDialog' }, async (_call, handler: DialogHandler) => {
       const unsubscribe = surface.dialogs.add(handler);
       return async () => unsubscribe();
@@ -197,7 +169,6 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
         return files.map(({ path, suggestedFilename }) => ({ path, suggestedFilename }));
       },
     ),
-    // Steps, so an argument a check refuses rejects like a failed call.
     clock: {
       install: clockStep('install', (value) => clockInstallLabel(value), (options?: { time?: number | string | Date }) => {
         rejectUnknownOptions('context.clock.install', options, ['time']);

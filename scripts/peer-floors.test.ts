@@ -8,7 +8,6 @@ import { peerFloors } from './peer-floors.ts';
 
 let root: string;
 
-/** Keep the caller's Git hooks, signing settings and index out of the fixture. */
 function git(...args: string[]) {
   return execFileSync('git', args, {
     cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: root, SystemRoot: process.env.SystemRoot },

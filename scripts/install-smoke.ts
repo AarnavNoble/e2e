@@ -1,27 +1,3 @@
-/**
- * Install the packed runner, recorder, and web, mobile, and desktop engines
- * in a fresh project outside the repository, then reinstall from the lockfile.
- * Typecheck the recorder and a custom mobile tool, emit the declaration of a
- * config that infers its engines, and run a TypeScript test through the
- * installed CLI. `@e2e-dev/core` is packed too and reaches the
- * project only through `e2e`'s dependency and the engines' peer, as it does
- * for a user, and the install must hold one copy of it: two would split the
- * error classes and the engine registry between the runner and the engines.
- * A second project installs `@e2e-dev/core` and the engines without `e2e`,
- * as a program that drives a browser or device with core alone does, and
- * imports each engine's main entry there.
- *
- * pnpm 11 and later fail an install on any dependency build script the
- * project has not decided on (`ERR_PNPM_IGNORED_BUILDS`), and write a
- * `pnpm-workspace.yaml` asking for the decision. Either one fails this
- * check. `check-install-scripts.ts` names the package that would cause it;
- * this proves the install itself.
- *
- * Usage: `node scripts/install-smoke.ts <pnpm major or version>` after
- * `pnpm run build`, e.g. `node scripts/install-smoke.ts 11`. Needs the npm
- * registry for the published dependencies. Exits 1 naming what failed.
- */
-
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,9 +20,7 @@ mkdirSync(tarballs);
 mkdirSync(join(project, 'tests'), { recursive: true });
 mkdirSync(coreOnly);
 
-/** Runs `command` in `cwd`; returns its exit code and combined output. */
 function run(cwd: string, command: string, args: readonly string[]): { status: number; output: string } {
-  // pnpm's release-age gate would block a dependency bump for a day; this check is about build scripts.
   const env = { ...process.env, E2E_TELEMETRY_DISABLED: '1', pnpm_config_minimum_release_age: '0' };
   const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', shell: process.platform === 'win32' });
   return { status: result.status ?? 1, output: `${result.stdout}${result.stderr}` };
@@ -66,15 +40,9 @@ try {
     if (packed.status !== 0) throw new Error(`pnpm pack failed in packages/${name}:\n${packed.output}`);
   }
   const files = readdirSync(tarballs);
-  // The version follows the prefix, so `e2e-dev-desktop-` never takes `e2e-dev-desktop-darwin-arm64-`.
   const tarball = (prefix: string): string => `file:${join(tarballs, files.find((file) => file.startsWith(prefix) && /^[\d.]/.test(file.slice(prefix.length)))!)}`;
-  // `e2e` names its exact `@e2e-dev/core`, which the registry has not published yet: the override serves the tarball.
-  // So are the desktop engine's platform packages, which carry no driver when packed off a release. Off the platform they
-  // match, an install from the registry skips them by `os` and `cpu`; a skipped `file:` override breaks pnpm 11's
-  // frozen reinstall instead (ENOTDIR), so there the override drops them.
   const platformPackage = (name: string, platform: NodeJS.Platform, arch: string): string =>
     process.platform === platform && process.arch === arch ? JSON.stringify(tarball(`e2e-dev-${name}-`)) : '"-"';
-  // Hoisting would hide undeclared imports in the recorder's published types.
   const workspaceYaml = `hoist: false\noverrides:\n  '@e2e-dev/core': ${JSON.stringify(tarball('e2e-dev-core-'))}\n  '@e2e-dev/dom': ${JSON.stringify(tarball('e2e-dev-dom-'))}\n  '@e2e-dev/desktop-darwin-arm64': ${platformPackage('desktop-darwin-arm64', 'darwin', 'arm64')}\n  '@e2e-dev/desktop-darwin-x64': ${platformPackage('desktop-darwin-x64', 'darwin', 'x64')}\n  '@e2e-dev/desktop-win32-x64': ${platformPackage('desktop-win32-x64', 'win32', 'x64')}\n${driverVersion ? `  agent-device: ${JSON.stringify(driverVersion)}\n` : ''}`;
   writeFileSync(join(project, 'pnpm-workspace.yaml'), workspaceYaml);
   writeFileSync(
@@ -141,8 +109,6 @@ export async function checkContext(context: MobileContext) {
 }
 `);
 
-  // pnpm links `@e2e-dev/core` only inside the engines' own folders, so a
-  // declaration that names a core type has no path this project can import (TS2883).
   writeFileSync(join(project, 'engines.config.ts'), `
 import { desktop } from '@e2e-dev/desktop';
 import { mobile } from '@e2e-dev/mobile';
@@ -180,7 +146,6 @@ export default {
     if (driverVersion && args[0] === 'install') {
       const graph = pnpm(['list', 'agent-device', '--depth', 'Infinity', '--json']);
       const versions: string[] = [];
-      /** Collects driver copies without confusing their parents' versions. */
       function collect(value: unknown): void {
         if (!value || typeof value !== 'object') return;
         for (const [key, child] of Object.entries(value)) {

@@ -1,4 +1,3 @@
-/** Compile-time assertions for `context.setNetwork`: the states it takes. */
 import type { WebContext } from '../../src/index.ts';
 
 declare const context: WebContext;

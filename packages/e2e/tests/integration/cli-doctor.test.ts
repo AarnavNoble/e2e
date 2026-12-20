@@ -1,9 +1,3 @@
-/**
- * `e2e doctor` through the built CLI: the doctor-1 report a host parses, the
- * exit code it gates on, an engine's own checks, and what it says about each
- * agent's model with and without `--check-model`.
- */
-
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,11 +16,6 @@ afterEach(() => {
   for (const project of projects.splice(0)) project.cleanup();
 });
 
-/**
- * A config with one target on an engine whose `doctor` reports `toolchain`
- * as `TOOLCHAIN` says, a second on the fake engine, which has no checks, and
- * `agents` as given.
- */
 function config(agents = ''): string {
   return `import { appendFileSync } from 'node:fs';
 import { APICallError } from 'ai';
@@ -89,7 +78,6 @@ export default {
 `;
 }
 
-/** Runs `e2e doctor` with `args` in a project of `files`. */
 function doctor(files: Record<string, string>, args: readonly string[], env: Record<string, string | undefined> = {}) {
   const project = createProject(files);
   projects.push(project);
@@ -103,7 +91,6 @@ function doctor(files: Record<string, string>, args: readonly string[], env: Rec
   return { exitCode: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-/** Runs `e2e doctor --json` and parses the report, which must match doctor-1. */
 function doctorJson(files: Record<string, string>, args: readonly string[] = [], env: Record<string, string | undefined> = {}) {
   const { exitCode, stdout, stderr } = doctor(files, ['--json', ...args], env);
   const report = JSON.parse(stdout) as DoctorReport;
@@ -257,7 +244,6 @@ export default defineConfig({
     const list = doctor(files, [], { AI_GATEWAY_API_KEY: '', VERCEL_OIDC_TOKEN: '' });
     expect(list.stdout).toContain(`! model      [default] gateway/openai/answers · ${warning}`);
     expect(list.stdout.trimEnd().split('\n').at(-1)).toBe('e2e run can start here, with 2 warnings');
-    // The gateway sends any non-empty key, a blank one included, and falls back to the token only for an empty one.
     for (const env of [{ AI_GATEWAY_API_KEY: 'vck_some_key', VERCEL_OIDC_TOKEN: '' }, { AI_GATEWAY_API_KEY: ' ', VERCEL_OIDC_TOKEN: '' }, { AI_GATEWAY_API_KEY: '', VERCEL_OIDC_TOKEN: 'a.linked.project' }]) {
       const keyed = doctorJson(files, [], env);
       expect(keyed.report.checks.filter((check) => check.id === 'model').map(({ status, message }) => ({ status, message }))).toEqual([
@@ -288,7 +274,6 @@ export default defineConfig({
       code: 'MODEL_UNAVAILABLE',
       message: 'the model has no credential: OPENROUTER_API_KEY is not set, so no request was sent. Set OPENROUTER_API_KEY, or pass the key where the model is constructed',
     });
-    // OpenRouter sends an empty variable as the key, so the provider answers and doctor cannot tell how.
     expect(model({ OPENROUTER_API_KEY: '' })).toMatchObject({ exitCode: 0, status: 'unknown', message: 'the model reads its own credential; --check-model calls it' });
   });
 
@@ -351,13 +336,11 @@ export default defineConfig({
   });
 
   it('reports a config still loading at Ctrl-C as cancelled', async () => {
-    // fd 2 directly: the CLI holds what a loading config prints through process.stderr until the load ends.
     const project = createProject({ 'e2e.config.ts': "import { writeSync } from 'node:fs';\nwriteSync(2, 'loading\\n');\nawait new Promise((resolve) => setTimeout(resolve, 60_000));\nexport default {};\n" });
     projects.push(project);
     const child = spawn(process.execPath, [CLI, 'doctor', '--json'], { cwd: project.dir, env: { ...process.env, CI: '', NO_COLOR: '1' } });
     let stdout = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-    // The config prints 'loading' after the CLI armed its Ctrl-C handler; a fixed delay could signal before that under load.
     let stderr = '';
     const interrupt = (chunk: Buffer): void => {
       stderr += chunk.toString();

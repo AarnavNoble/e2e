@@ -21,7 +21,6 @@ describe('nativeCombo', () => {
     expect(nativeCombo('Enter')).toBe('return');
     expect(nativeCombo('ArrowUp')).toBe('up');
     expect(nativeCombo(' ')).toBe('space');
-    // Meta and ControlOrMeta are both Command: one is enough.
     expect(nativeCombo('Meta+ControlOrMeta+A')).toBe('cmd+A');
   });
 

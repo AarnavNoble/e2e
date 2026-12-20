@@ -1,5 +1,3 @@
-/** Every wire schema in `schema/` accepts its valid fixture and rejects its invalid one, and ships in the package. */
-
 import { globSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +48,6 @@ describe.each(schemas)('%s schema', (name) => {
         expect.objectContaining({ instancePath: '/run/systemLoad/warning', keyword: 'minLength' }),
         expect.objectContaining({ instancePath: '/run/results/0/skip/otherShard', keyword: 'const' }),
         expect.objectContaining({ keyword: 'minimum', instancePath: expect.stringMatching(/\/steps\/\d+\/parent$/) }),
-        // A tool's output no longer makes a typed value this run's data: a changed output ends the replay instead.
         expect.objectContaining({ instancePath: '/run/results/0/attempts/0/steps/1/cache/derived', keyword: 'enum', params: { allowedValues: ['pixels', 'whole-node', 'minted-token', 'date'] } }),
       ],
       'doctor-v1': [
@@ -209,7 +206,6 @@ describe.each(schemas)('%s schema', (name) => {
         fixIt();
         expect(validate(report)).toBe(true);
       }
-      // A run that called no filter before git was asked says why, and nothing about a change.
       report.run.changes = { skipped: '--last-failed' };
       expect(validate(report)).toBe(true);
       for (const counted of [{ files: 0 }, { base: 'a'.repeat(40) }]) {
@@ -301,7 +297,6 @@ describe.each(schemas)('%s schema', (name) => {
       const index = report.run.results.findIndex((result) => result.skip?.['filter'] !== undefined);
       const skip = report.run.results[index]!.skip!;
       expect(skip).toMatchObject({ cause: 'fixme', filter: 'areas' });
-      // The rules the skip's cause breaks; Ajv can report one rule more than once.
       const causeRules = (): string[] => {
         validate(report);
         const errors = (validate.errors ?? []).filter((error) => error.instancePath === `/run/results/${index}/skip/cause`);

@@ -1,4 +1,3 @@
-/** Handles isolate callbacks and retain finalized artifacts after setup failure. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { secrets } from '@e2e-dev/core';
@@ -166,7 +165,6 @@ describe('Playwright callbacks, recorder and input dispatch', () => {
     send = vi.fn(async (_method: string, _params: { type: string; key: string }) => undefined);
     attach = vi.fn(async () => ({ send, detach: async () => undefined }));
     const page = {
-      // The tab listeners the session installs on every page it shows.
       on: () => undefined,
       once: () => undefined,
       isClosed: () => false,

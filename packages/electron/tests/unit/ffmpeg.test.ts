@@ -4,7 +4,6 @@ import path from 'node:path';
 import { InfrastructureError } from '@e2e-dev/core/engine';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-// Every probe of the PATH's ffmpeg finds one without VP9, as on a machine with no ffmpeg.
 const probes = vi.hoisted(() => ({ count: 0 }));
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
@@ -28,7 +27,6 @@ afterAll(() => {
 describe('ensureFfmpeg', () => {
   it('checks the PATH for ffmpeg once, and fails a download that failed with ELECTRON_INSTALL_FAILED', async () => {
     vi.stubGlobal('fetch', async () => new Response('', { status: 500 }));
-    // An empty cache, so each call reaches the PATH, then the download.
     const env = { E2E_BROWSERS_PATH: cache };
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const failure: unknown = await ensureFfmpeg(env, new AbortController().signal).catch((cause: unknown) => cause);
@@ -58,7 +56,6 @@ describe('ensureFfmpeg', () => {
       await vi.waitFor(() => expect(release).toBeDefined());
       cancelled.abort();
       expect(await first).toMatchObject({ code: 'CANCELLED' });
-      // The one transfer has a deadline of its own, which a caller's cancellation does not reach.
       expect(transfers).toHaveLength(1);
       expect(transfers[0]).toBeInstanceOf(AbortSignal);
       expect(transfers[0]).not.toBe(cancelled.signal);
@@ -72,7 +69,6 @@ describe('ensureFfmpeg', () => {
 
   it('fails a download that outlives its own deadline, so the next caller starts a fresh one', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'e2e-electron-ffmpeg-stalled-'));
-    // Each download asks for one deadline, which the test expires by hand.
     const deadlines: AbortController[] = [];
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
       const deadline = new AbortController();
@@ -80,7 +76,6 @@ describe('ensureFfmpeg', () => {
       return deadline.signal;
     });
     const transfers: AbortSignal[] = [];
-    // A transfer that never answers, as a stalled connection does.
     vi.stubGlobal('fetch', async (_url: string, init?: { signal?: AbortSignal }) => {
       const signal = init?.signal;
       if (signal === undefined) throw new Error('the download has no deadline');

@@ -18,12 +18,10 @@ const tools: readonly ServedTool[] = [{
   run: async () => ({ text: 'Current screen' }),
 }];
 
-/** Devin's identifiers for a call and its input. */
 function meta(name: string, args?: unknown): Record<string, unknown> {
   return { 'cognition.ai/toolName': name, ...(args === undefined ? {} : { 'cognition.ai/toolArgs': args }) };
 }
 
-/** One turn of structured ACP updates through the same session the executor uses. */
 async function turn(moves: unknown[], served = tools, launch?: AgentLaunch) {
   const { env, log } = scriptedAgent([moves]);
   const ownTool = vi.fn();

@@ -1,9 +1,3 @@
-/**
- * What taps, fills, choices, and files do on controls a page disables,
- * makes read-only, rebuilds on focus, or puts behind a modal dialog: a real
- * app with one window, driven the way a test drives it.
- */
-
 import { describe, it } from 'vitest';
 import type { ElectronScreen } from '@e2e-dev/electron/engine';
 import { expect } from 'e2e';
@@ -13,12 +7,10 @@ const INERT = 'the element cannot take the action: it is inert (a modal or the a
 
 const NOTE = { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('note') };
 
-/** A select with the options A and B. */
 function select(id: string): string {
   return `<select id="${id}"><option>A</option><option>B</option></select>`;
 }
 
-/** Opens the modal dialogs with these ids, in this order. */
 async function showModals(screen: ElectronScreen, ids: string[]): Promise<void> {
   await screen.evaluate((shown) => {
     for (const id of shown) {
@@ -27,7 +19,6 @@ async function showModals(screen: ElectronScreen, ids: string[]): Promise<void> 
   }, ids);
 }
 
-/** Closes the dialog with this id. */
 async function closeDialog(screen: ElectronScreen, id: string): Promise<void> {
   await screen.evaluate((closed) => document.querySelector<HTMLDialogElement>(`#${closed}`)?.close(), id);
 }
@@ -98,8 +89,6 @@ describe('controls', () => {
     await expect(screen.getByRole('textbox', { name: 'Name' })).toBeFocused();
   });
 
-  // FIXME: This sometimes fails on a slow machine with a bare "fill timed out" and no "read-only" reason. The readiness
-  // poll and the call's own timer end at the same deadline, and the timer can win (ENG-1906, see REFUSAL_WAIT).
   it('refuses to fill a read-only input or an element that is not a text field', async () => {
     await using context = await launchApp(oneWindow(`<title>Page</title><input readonly aria-label="Code" value="A1"><p data-testid="plain">Plain</p>`));
     await context.app.open();
@@ -250,7 +239,6 @@ describe('a modal dialog', () => {
     await context.app.open();
     const { screen } = context;
 
-    // The top dialog centred over the lower one, then off its centre.
     for (const [lower, upper] of [['lower', 'upper'], ['lower-2', 'upper-2']] as const) {
       const under = screen.locator(`#${lower} select`);
       const over = screen.locator(`#${upper} select`);

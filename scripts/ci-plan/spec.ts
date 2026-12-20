@@ -1,20 +1,3 @@
-/**
- * Plans a run of `.github/workflows/spec.yml` (its `changes` job): a pull
- * request runs the jobs its files reach (`plan.ts`), a merge queue entry trims
- * that plan to its fast subset (`planMergeQueue`), and anything else runs
- * every job. Writes the plan to `GITHUB_OUTPUT` and the job summary, or
- * prints it when run outside Actions.
- *
- * Usage: `node scripts/ci-plan/spec.ts [--event <name>] [--base <rev>] [--base-sha <sha>]`.
- * The event defaults to `GITHUB_EVENT_NAME`; the workflow passes
- * `compatibility` for a nightly run, whatever event called it. A pull
- * request's files are its merge commit's diff against the base branch,
- * `HEAD^1`, which the checkout fetches with `fetch-depth: 2`; a `HEAD` that
- * is no merge commit runs every job. A merge queue entry diffs
- * `--base-sha` (`merge_group.base_sha`, fetched on demand if missing) against
- * `HEAD`. `--base` diffs `<rev>...HEAD` instead, to try a branch locally.
- */
-
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

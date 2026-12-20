@@ -1,12 +1,3 @@
-/**
- * The markdown page: counts and spend in the head, one block per test that
- * failed with the step it went wrong at, the flaky tests folded, every test
- * folded as one table with a row per file above its tests, an exploration rendered as its
- * findings, untrusted text escaped, and a body that never outgrows a pull
- * request comment. The `markdown` reporter writes it beside the report and
- * links each failure to the page the runner wrote for it.
- */
-
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Report1Document, ReportAttempt, ReportExplore, ReportExploreFinding, ReportFilter, ReportResult, ReportSerialGroup, ReportStep } from '../../src/report/build.ts';
@@ -16,7 +7,6 @@ import { REPORT_AT, reportAttempt, reportDocument, reportError, reportResult, re
 
 const FINISHED_AT = '2026-01-01T00:00:08.400Z';
 
-/** A document the page has something to say about: a version, a duration, one target. */
 function page(overrides: Partial<Report1Document['run']> = {}): Report1Document {
   const status = overrides.status ?? 'passed';
   return reportDocument({
@@ -29,7 +19,6 @@ function page(overrides: Partial<Report1Document['run']> = {}): Report1Document 
   });
 }
 
-/** A result named by its title path and file, so the page's names read as a user's would. */
 function named(input: {
   readonly title: string | readonly string[];
   readonly file?: string;
@@ -80,7 +69,6 @@ function attempt(
   });
 }
 
-/** A step as most fixtures need it; its source is unknown unless a test says otherwise, so the block's location stays the test's own. */
 function step(overrides: Partial<ReportStep> & Pick<ReportStep, 'index' | 'label'>): ReportStep {
   return reportStep({ id: `s${overrides.index}`, kind: 'screen', api: 'screen.tap', durationMs: 900, source: UNKNOWN_SOURCE, ...overrides });
 }
@@ -146,7 +134,6 @@ const links = {
   sourceUrl: (file: string, line: number) => `https://github.com/o/r/blob/abc/${file}#L${line}`,
 };
 
-/** What a model-backed step reports: its calls and tokens, cached reads part of the input. */
 function model(inputTokens: number, outputTokens: number, cacheReadTokens: number): NonNullable<ReportStep['model']> {
   return {
     provider: 'openai',
@@ -163,7 +150,6 @@ function model(inputTokens: number, outputTokens: number, cacheReadTokens: numbe
   };
 }
 
-/** A run that used the agent, with the usage the runner sums from its one model-backed step. */
 function spent(document: Report1Document): Report1Document {
   const copy = structuredClone(document);
   const agentStep = copy.run.results.flatMap((result) => result.attempts.flatMap((each) => each.steps)).find((each) => each.kind === 'agent');
@@ -181,15 +167,12 @@ describe('renderMarkdownReport', () => {
         '4 agent steps · 1 replayed from cache · 17 model calls · 128.4k tokens (62% cached) · $0.31',
         '',
         [
-          // Paragraphs: the title with the line to look at under it; the error and the step in one lead; what the error and the agent said, quoted; the evidence.
-          // The file is named once, in the source link; a sentence the author wrote is quoted. Each kind of evidence links to the run's artifacts, no paths.
           '**🔴 members › an email invitation is accepted by the invited account only**  \n[tests/members.e2e.ts:41](https://github.com/o/r/blob/abc/tests/members.e2e.ts#L41)',
           '**ASSERTION_FAILED** at step 4 of 6: `agent.act` "Accept the invitation from the email", after 38.0s and 12 model calls',
           '> expected heading "Welcome, Ada" to be visible\n> The Accept button opened a page that still shows Sign in.',
           'Evidence: [screenshot](https://github.com/o/r/actions/runs/9), [video](https://github.com/o/r/actions/runs/9)',
         ].join('\n\n'),
         '',
-        // A flaky test is folded: the run is green, and its story is the attempt that failed, not the retry that passed.
         [
           '<details>',
           '<summary>⚠️ 1 flaky test passed on a retry</summary>',
@@ -203,7 +186,6 @@ describe('renderMarkdownReport', () => {
           '</details>',
         ].join('\n'),
         '',
-        // One table: a row per file, worst first, with its counts, agent work, and time, then a row per test; the agent column since the run used the agent.
         [
           '<details>',
           '<summary>All 5 tests in 3 files</summary>',
@@ -281,13 +263,10 @@ describe('renderMarkdownReport', () => {
     const timedOut = at('timed-out');
     expect(timedOut).toContain('**🔴 long flow**  \n`tests/example.e2e.ts:3`\n\n**E** at step 10 of 11: `agent.waitFor` "the order confirmation", after 30.0s\n\n> m\n');
     expect(timedOut).not.toContain('step 8');
-    // A step that is not the agent's reads as the one call it was.
     const single = named({ title: 'one', status: 'failed', attempts: [attempt({ status: 'failed', error: { code: 'E', message: 'm' }, steps: [step({ index: 0, label: 'only', status: 'failed', error: reportError({ code: 'E', message: 'm' }) })] })] });
     expect(renderMarkdownReport(page({ status: 'failed', results: [single] }))).toContain('**E** at step 1 of 1: `screen.tap only`, after 900ms');
-    // A step of a session the test opened beside its own says whose it is.
     const guest = named({ title: 'two', status: 'failed', attempts: [attempt({ status: 'failed', error: { code: 'E', message: 'm' }, steps: [step({ index: 0, label: 'only', actor: 'launch-1', status: 'failed', error: reportError({ code: 'E', message: 'm' }) })] })] });
     expect(renderMarkdownReport(page({ status: 'failed', results: [guest] }))).toContain('**E** at step 1 of 1 on launch-1: `screen.tap only`, after 900ms');
-    // A step inside a test.step says which, and a test.step that failed on its own reads as its title.
     const error = reportError({ code: 'E', message: 'm' });
     const group = step({ index: 0, kind: 'step', api: 'test.step', label: 'Log in', status: 'failed' });
     const nested = named({ title: 'three', status: 'failed', attempts: [attempt({ status: 'failed', error: { code: 'E', message: 'm' }, steps: [group, step({ index: 1, parent: 0, label: 'only', status: 'failed', error })] })] });
@@ -309,7 +288,6 @@ describe('renderMarkdownReport', () => {
     const failedAttempt = attempt({ status: 'failed', error, steps: locators });
     failedAttempt.failure = { url: 'http://127.0.0.1:3100/dashboard/p1/settings?tab=env', candidates: ['#n41 button "Save Changes" [disabled]'] };
     const body = renderMarkdownReport(page({ status: 'failed', results: [named({ title: 'settings', status: 'failed', attempts: [failedAttempt] })] }));
-    // The message's first line only says the api failed, which the lead says; nothing is quoted. Nobody can open a loopback URL, so its path is enough.
     expect(body).toContain(
       [
         '**🔴 settings**  \n`tests/example.e2e.ts:3`',
@@ -317,7 +295,6 @@ describe('renderMarkdownReport', () => {
         '- Expected: hidden or absent\n- Observed: default states (1 match)\n- Screen: `/dashboard/p1/settings?tab=env`\n- Closest to the locator: `#n41 button "Save Changes" [disabled]`',
       ].join('\n\n'),
     );
-    // The errors the app logged come last among the facts, oldest first, warnings and info left to the trace page.
     const logged = attempt({ status: 'failed', error, steps: locators });
     logged.appLog = [
       { source: 'console', level: 'info', text: 'ready', at: '2026-01-01T00:00:00.000Z', step: 0 },
@@ -329,7 +306,6 @@ describe('renderMarkdownReport', () => {
     expect(withLog).toContain('- Observed: default states (1 match)\n- App console error: `Error occurred prerendering page "/settings"`\n- App uncaught error: `TypeError: x at /app.js:3:7`\n\n');
     expect(withLog).not.toContain('`ready`');
     expect(withLog).not.toContain('deprecated');
-    // A message that says more than the api is quoted, first line only: the facts carry the rest.
     const worded = renderMarkdownReport(page({ status: 'failed', results: [named({ title: 'settings', status: 'failed', attempts: [attempt({ status: 'failed', error: { ...error, message: 'the Save button stayed\nexpected: hidden' }, steps: locators })] })] }));
     expect(worded).toContain(', after 15.1s\n\n> the Save button stayed\n\n- Expected:');
   });
@@ -367,9 +343,7 @@ describe('renderMarkdownReport', () => {
       sourceUrl: () => 'https://x.test/blob)<script>',
     });
     expect(body).toContain('a \\| b &lt;img src=x onerror=alert(1)&gt; \\*c\\*');
-    // The canonical sanitizer drops color sequences and marks a control character, as the terminal does.
     expect(body).toContain('line one line two red �\\`tick\\`');
-    // A backtick in a label lengthens the code span's delimiter instead of vanishing. Out of a table, the pipe in it stays as written.
     expect(body).toContain('at step 1 of 2: `` screen.`tap` tap `x` | y ``, after 900ms\n\n> line one line two red �\\`tick\\`\n> saw &lt;b&gt;bold&lt;/b&gt; and more');
     expect(body).toContain('| 🔴 | **tests/we\\|rd.e2e.ts** · 1 failed | 1.2s |');
     expect(body).toContain('[tests/we\\|rd.e2e.ts:3](https://x.test/blob%29%3Cscript%3E)');
@@ -379,7 +353,6 @@ describe('renderMarkdownReport', () => {
   });
 
   it('escapes an ampersand and an underscore at the edge of a word, so entity text shows as written, no emphasis opens, and no entity decodes into a mention', () => {
-    // `&#64;carol` holds `#6`, so it is a linkable token and already goes out as code; the hex and named spellings are plain text.
     const escaped = named({
       title: 'reads the __proto__ key, ping &#x40;alice &commat;bob &#64;carol, see &num;12 at https://x.test/?a=1&b=2',
       status: 'failed',
@@ -392,7 +365,6 @@ describe('renderMarkdownReport', () => {
   });
 
   it('shows a token GitHub would link as code, and keeps a quoted line from opening a block', () => {
-    // GitHub's mention and issue filters run on the rendered text, so an entity or a backslash before `@` or `#` changes nothing; a code span is skipped.
     const hostile = named({
       title: 'ping @octocat @org/team, see #123 GH-7, open https://evil.example/p (www.evil.example) <https://e.example/`x`|y>',
       status: 'failed',
@@ -405,7 +377,6 @@ describe('renderMarkdownReport', () => {
       ],
     });
     const body = renderMarkdownReport(page({ status: 'failed', results: [hostile] }));
-    // The title is a paragraph above the failure, where a code span keeps its pipe, and a cell of the table, where the pipe is escaped.
     expect(body).toContain('**🔴 ping `@octocat` `@org/team,` see `#123` `GH-7,` open `https://evil.example/p` `(www.evil.example)` `` <https://e.example/`x`|y> ``**');
     expect(body).toContain('| 🔴 | ping `@octocat` `@org/team,` see `#123` `GH-7,` open `https://evil.example/p` `(www.evil.example)` `` <https://e.example/`x`\\|y> `` |');
     expect(body).toContain('\n\n> \\# Heading - item\n> 1\\. numbered mail `a@b.example,` `color:#123456,` `x#1`\n');
@@ -414,7 +385,6 @@ describe('renderMarkdownReport', () => {
   });
 
   it('clips long text by code point, never through an emoji', () => {
-    // 121 and 241 code points: the cut lands on the emoji, which must survive whole.
     const long = named({
       title: `${'x'.repeat(118)}💥yz`,
       status: 'failed',
@@ -424,21 +394,18 @@ describe('renderMarkdownReport', () => {
     const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
     expect(body).not.toMatch(loneSurrogate);
     expect(body).toContain(`${'x'.repeat(118)}💥…`);
-    // A quoted message gets the room prose gets: 600 code points.
     expect(body).toContain(`> ${'m'.repeat(238)}💥zz`);
     const prose = named({ title: 'p', status: 'failed', attempts: [attempt({ status: 'failed', error: { code: 'E', message: `${'m'.repeat(598)}💥zz` } })] });
     expect(renderMarkdownReport(page({ status: 'failed', results: [prose] }))).toContain(`> ${'m'.repeat(598)}💥…`);
   });
 
   it('reads the cached share against the input tokens, as the terminal does, over results and serial members alike', () => {
-    // 10k input, all of it served from the prompt cache, and 10k output: the input is 100% cached.
     const cachedStep = (index: number, cacheRead: number) => step({ index, kind: 'agent', api: 'agent.act', label: 'sign in', metrics: metrics(1), model: model(10_000, 10_000, cacheRead) });
     const result = named({ title: 'signs in', status: 'passed', attempts: [attempt({ steps: [cachedStep(0, 10_000)] })] });
     const document = page({ results: [result] });
     document.run.usage = { ...document.run.usage, modelTokens: 20_000, modelCachedTokens: 10_000 };
     expect(renderMarkdownReport(document)).toContain('· 20.0k tokens (100% cached)\n');
 
-    // A serial member's steps live on its group; its input counts too. 20k input, 10k cached.
     const member = named({ title: 'step two', status: 'passed', serialGroupId: 'g1' });
     const group: ReportSerialGroup = {
       id: 'g1',
@@ -503,14 +470,11 @@ describe('renderMarkdownReport', () => {
     const twoTargets = [reportTarget(), reportTarget({ id: 'mobile', index: 1 })];
     const body = renderMarkdownReport(page({ status: 'failed', results: [failing, { ...passing, targetId: 'mobile' }], targets: twoTargets }));
     expect(body).toContain('**🔴 members › an email invitation is accepted by the invited account only**  \n`tests/members.e2e.ts:41` · web\n');
-    // The file row names the target; the test rows under it need not.
     expect(body).toContain('| 🟢 | **tests/smoke.e2e.ts (mobile)** · 1 passed |  | 850ms |\n| 🟢 | opens the app |  | 850ms |');
-    // Two configured, one selected (`--target web`): the page is about that one.
     const one = renderMarkdownReport(page({ status: 'failed', results: [failing, passing], targets: twoTargets }));
     expect(one).not.toContain('(web)');
     expect(one).toContain('`tests/members.e2e.ts:41`\n\n');
     expect(one).toContain('<sub>Tested by [e2e](https://e2e.com) 0.9.0 · 8.4s · web</sub>');
-    // One file on two targets is two groups and one file.
     const twice = renderMarkdownReport(page({ results: [passing, { ...passing, targetId: 'mobile' }], targets: [reportTarget(), reportTarget({ id: 'mobile', index: 1 })] }));
     expect(twice).toContain('<summary>All 2 tests in 1 file</summary>');
     expect(body).toContain('2 targets (web, mobile)');
@@ -573,7 +537,6 @@ describe('renderMarkdownReport', () => {
       ],
     };
     const body = renderMarkdownReport(page({ status: 'failed', results: [member], serialGroups: [group] }));
-    // The evidence is the failing group attempt's own, not an earlier attempt's video.
     expect(body).toContain(
       '**ASSERTION_FAILED** at step 1 of 1: `screen.tap tap Next`, after 900ms\n\n> nope\n\n- Screen: `http://app.test/wizard`\n- Closest to the locator: `#n3 button "Next step"`\n\nEvidence: screenshot',
     );
@@ -594,7 +557,6 @@ describe('renderMarkdownReport', () => {
       named({ title: [`suite ${index} `.repeat(15), 'b'.repeat(120), 'c'.repeat(120)], file: `tests/file-${index % 40}.e2e.ts`, status: 'passed', attempts: [attempt()] }),
     );
     const body = renderMarkdownReport(page({ status: 'failed', results: [...failures, ...passes] }));
-    // Thirty blocks, then how many were left out; the folded list does not fit, and the note says so.
     expect(body).toContain('and 50 more failed');
     expect(body).not.toContain('<details>');
     expect(body).toContain("_Truncated to fit a pull request comment; the full report is in `report.json`._");
@@ -602,7 +564,6 @@ describe('renderMarkdownReport', () => {
   });
 
   it('never returns a body GitHub would reject, whatever the report holds', () => {
-    // Sixty failures whose titles alone are longer than the whole budget allows.
     const wide = Array.from({ length: 60 }, (_, index) =>
       named({
         title: Array.from({ length: 30 }, (__, part) => `segment ${index}-${part} `.repeat(8)),
@@ -617,7 +578,6 @@ describe('renderMarkdownReport', () => {
     expect(body).toContain('> and 20 more');
     expect(body).toContain("_Truncated to fit a pull request comment; the full report is in `report.json`._");
     expect(body.trimEnd().endsWith('</sub>')).toBe(true);
-    // A run with hundreds of targets does not escape the cap either.
     const targets = Array.from({ length: 300 }, (_, index) => reportTarget({ id: `target-${index}-${'t'.repeat(60)}`, index }));
     expect(renderMarkdownReport(page({ results: [passing], targets })).length).toBeLessThanOrEqual(60_000);
   });
@@ -640,7 +600,6 @@ function finding(overrides: Partial<ReportExploreFinding> & Pick<ReportExploreFi
   };
 }
 
-/** An exploration whose one test failed with the verdict its findings express. */
 function explored(explore: Partial<ReportExplore> = {}, status: Report1Document['run']['status'] = 'failed'): Report1Document {
   const findings = explore.findings ?? [finding({ index: 0, title: 'Cart total ignores quantity', artifactId: 'a:artifact:0' })];
   const issues = findings.some((entry) => entry.kind === 'issue');
@@ -702,7 +661,6 @@ describe('renderMarkdownReport for an exploration', () => {
         '',
       ].join('\n'),
     );
-    // The exploration's own failure is the verdict the findings express, so it gets no block and no table.
     expect(body).not.toContain('**🔴 explore');
     expect(body).not.toContain('<details>');
   });
@@ -772,7 +730,6 @@ describe('renderMarkdownReport evidence paths', () => {
   it('lists one artifact path per kind under artifactsDir when there is no run page, in kind order, and names kinds when no path was kept', () => {
     const evidence = attempt({ status: 'failed', error: { code: 'E', message: 'm' }, artifacts: ['download', 'screenshot', 'video', 'log'] });
     const body = renderMarkdownReport(page({ status: 'failed', results: [named({ title: 't', status: 'failed', attempts: [evidence] })] }), { artifactsDir: '.e2e/artifacts' });
-    // One artifact per kind of the attempt the block tells, named by kind; a log is not evidence unless the failure captured it.
     expect(body).toContain(
       '\n\nEvidence: screenshot `.e2e/artifacts/t/attempt-0/screenshot-1.bin`, video `.e2e/artifacts/t/attempt-0/video-2.bin`, download `.e2e/artifacts/t/attempt-0/download-0.bin`\n',
     );
@@ -815,7 +772,6 @@ describe('an interrupted run', () => {
     expect(body.startsWith('### ⏹️ e2e: 1 interrupted, 1 passed\n')).toBe(true);
     expect(body).not.toContain('INTERRUPTED');
     expect(body).toContain('| ⏹️ | cut short |');
-    // A run that failed before it was stopped stays red.
     expect(renderMarkdownReport(page({ status: 'interrupted', results: [failing, cut] })).startsWith('### 🔴 e2e: 1 failed, 1 interrupted\n')).toBe(true);
   });
 
@@ -861,7 +817,6 @@ describe('runner load', () => {
     const body = renderMarkdownReport(page({ results: [passing], merge }));
     const lines = body.split('\n').filter((text) => text.includes('**Runner load:**'));
     expect(lines).toHaveLength(2);
-    // Adjacent quoted lines would join into one paragraph on GitHub.
     expect(body).toContain(`${lines[0]}\n\n${lines[1]}`);
     expect(lines[0]).toMatch(/^> ⚠️ \*\*Runner load:\*\* shard 1: runner ran near capacity/u);
     expect(lines[1]).toMatch(/^> ⚠️ \*\*Runner load:\*\* shard 3: runner ran near capacity \(memory 96%\)/u);
@@ -886,8 +841,6 @@ describe('runner load', () => {
     expect(body).toContain('ASSERTION_FAILED');
     expect(body.length).toBeLessThan(65_536);
 
-    // Even when 30 large failure blocks nearly fill the 60,000-char budget, load warnings never displace a failure block.
-    // `&` escapes to `&amp;` after clipping, pushing 30 blocks to ~59 KB so unbounded warnings would drop a failure.
     const bigFailures = Array.from({ length: 30 }, (_, index) =>
       named({ title: `failure ${index}`, status: 'failed', attempts: [attempt({ status: 'failed', error: { code: 'ASSERTION_FAILED', message: '&'.repeat(373) } })] }),
     );
@@ -902,11 +855,9 @@ describe('runner load', () => {
 });
 
 describe('a run test filters narrowed', () => {
-  /** A result `filter` left out on `target`, unselected as the runner writes it. */
   function leftOut(title: string, filter: string, reason: string, target = 'web'): ReportResult {
     return { ...named({ title, file: 'tests/billing.e2e.ts', target, status: 'skipped', skip: { cause: 'filtered', reason, filter } }), selected: false };
   }
-  /** A filter's report record, `areas` keeping 1 of 3 tests unless `overrides` says otherwise. */
   const record = (overrides: Partial<ReportFilter> = {}): ReportFilter => ({ name: 'areas', candidates: 3, excluded: 2, ...overrides });
 
   it('counts what the filters left out in the headline, names each filter, and folds what they left out with their reasons', () => {
@@ -939,7 +890,6 @@ describe('a run test filters narrowed', () => {
   });
 
   it('counts the tests left out once on a run of several targets or repeats, as the filter line does, with a row per result naming its target', () => {
-    /** A test titled `title` that passed on `target`. */
     const ran = (title: string, target: string): ReportResult => named({ title, file: 'tests/billing.e2e.ts', target, status: 'passed' });
     const results = ['web', 'web-2'].flatMap((target) => [ran('alpha', target), leftOut('beta', 'areas', 'unaffected', target), leftOut('gamma', 'areas', 'unaffected', target)]);
     const body = renderMarkdownReport(page({ results, targets: [reportTarget(), reportTarget({ id: 'web-2', index: 1 })], filters: [record({ candidates: 3, excluded: 2 })] }));
@@ -986,7 +936,6 @@ describe('a run test filters narrowed', () => {
     const result = { ...leftOut('pays @p|q', 'billing', 'owned by @o|w'), file: 'tests/@f|g.e2e.ts' };
     const body = renderMarkdownReport(page({ results: [result], filters: [record({ name: 'billing', candidates: 1, excluded: 1 })] }));
     expect(body).toContain('| `tests/@f\\|g.e2e.ts` › pays `@p\\|q` | `billing` | owned by `@o\\|w` |');
-    // A filter name keeps its pipe on its own line and escapes it in the table.
     const piped = renderMarkdownReport(page({ results: [leftOut('pays', 'a|b', 'unaffected')], filters: [record({ name: 'a|b', candidates: 1, excluded: 1 })] }));
     expect(piped).toContain('**Filter** `a|b` left out all 1 test\n');
     expect(piped).toContain('| tests/billing.e2e.ts › pays | `a\\|b` | unaffected |');
@@ -1031,7 +980,6 @@ describe('markdown', () => {
     };
   }
 
-  /** The one file the reporter renders for `run`. */
   async function rendered(run: FinishedRun, options?: Parameters<typeof markdown>[0]) {
     const files = await markdown(options).reportFiles!(run, new AbortController().signal);
     expect(files).toHaveLength(1);
@@ -1044,7 +992,6 @@ describe('markdown', () => {
     expect(file).toMatchObject({ path: path.join(root, '.e2e', 'summary.md'), label: 'Markdown' });
     expect(file.content.startsWith('### 🔴 e2e explore: 1 issue\n')).toBe(true);
     expect(file.content).toContain('   Evidence: screenshot `.e2e/artifacts/web/explore-checkout-d287e8aead677d36/default/attempt-0/finding-0.png`');
-    // Artifacts at the project root itself list from `.`.
     expect((await rendered(finished(explored(), root, root))).content).toContain('   Evidence: screenshot `web/explore-checkout-d287e8aead677d36/default/attempt-0/finding-0.png`');
   });
 

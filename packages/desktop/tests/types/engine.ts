@@ -1,4 +1,3 @@
-/** Compile-time assertions for the handle `desktop()` returns. */
 import { launch, type WindowScreen } from '@e2e-dev/core';
 import { createTest, defineConfig, expect, test as e2eTest, type E2EConfig } from 'e2e';
 import { desktop, test, type DesktopFixtures } from '../../src/index.ts';
@@ -38,7 +37,6 @@ test('a desktop test can launch a client on another target', async ({ context, s
   const buyer = await launchClient({ name: 'buyer', target: 'ios' });
   buyer.target satisfies string;
 });
-// launch() and a config's test.extend read the windows off the engine's type.
 const launched = await launch(desktop());
 await launched.screens() satisfies readonly WindowScreen[];
 await launched.waitForScreen({ title: 'Settings' }) satisfies WindowScreen;
@@ -51,7 +49,6 @@ e2eTest.extend<{}, {}, typeof config>()('reads the windows', async ({ context, s
   screen satisfies WindowScreen;
 });
 
-// `context` is a test fixture, on the engine's own `test` and inferred from a config.
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 test.beforeAll(({ context }) => { context satisfies unknown; });
 // @ts-expect-error context is a test fixture: a suite hook does not get it

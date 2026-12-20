@@ -1,4 +1,3 @@
-/** Options needed to drive an automation client, independent of test scheduling and reporting. */
 import os from 'node:os';
 import path from 'node:path';
 import { envValue } from '../internal/env.ts';
@@ -87,25 +86,12 @@ export interface CacheStrictSource {
 const CACHE_KEYS = new Set(['mode', 'store', 'dir', 'strict']);
 const CACHE_MODES = new Set(['off', 'read-only', 'read-write']);
 
-/** Applies a project's environment overrides, including overrides of providers. */
 export function withProjectSecrets<Config extends SecretConfig>(raw: Config, env: NodeJS.ProcessEnv): Omit<Config, 'secrets'> & SecretConfig {
   if (raw?.secrets === undefined) return raw;
   const secrets = Object.fromEntries(Object.entries(raw.secrets ?? {}).map(([name, value]) => [name, env[envName('E2E_SECRET', name)] ?? value]));
   return { ...raw, secrets };
 }
 
-/**
- * Resolves the `cache` key. The cache is opt-out: an unset key means
- * `read-write`, so a project earns replay speed without asking for it, and
- * `cache: 'off'` or `--no-cache` (which wins over the config) turns it off.
- * CI demotes the *defaulted* mode from `read-write` to `read-only`: a
- * committed cache is untrusted input, and a CI run never publishes what it
- * learned unless the project says so. An explicit
- * `read-write` in the config is that statement of trust and is honored as
- * written, as is a host-supplied `cache.store`, which states its own trust
- * through the store's `writable` flag. The directory comes from
- * `resolveCacheDir`, with what named it.
- */
 export function resolveCacheConfig(
   value: CacheMode | CacheConfig | undefined,
   ci: boolean,
@@ -114,7 +100,6 @@ export function resolveCacheConfig(
   env: NodeJS.ProcessEnv,
 ): { readonly cache: ResolvedCacheConfig; readonly source: CacheDirSource } {
   let mode: CacheMode = 'read-write';
-  /** Whether the config named a mode; only a defaulted mode is demoted in CI. */
   let explicit = false;
   let store: CacheStore | undefined;
   let dir: string | undefined;
@@ -168,9 +153,6 @@ export function resolveCacheConfig(
   if (cli.cache !== undefined) mode = cli.cache;
   if (ci && mode === 'read-write' && !explicit && store === undefined) mode = 'read-only';
   const cliStrict = cli.cacheStrict === true;
-  // Strict promises a run that spends nothing on `act`, which a run with no
-  // cache cannot keep. `--no-cache` over a config's `strict` is the one-run
-  // override it always was.
   if (mode === 'off' && (cliStrict || (strict && cli.cache === undefined))) {
     throw new ConfigurationError(
       'INVALID_CONFIG',
@@ -184,16 +166,8 @@ export function resolveCacheConfig(
   };
 }
 
-/** What named the file store directory, for the errors that point at it. */
 export type CacheDirSource = 'cache.dir' | '--cache-dir' | 'E2E_CACHE_DIR';
 
-/**
- * The absolute file store directory and what named it: `--cache-dir`, else a
- * non-blank `E2E_CACHE_DIR`, else `cache.dir`, else `.e2e/cache`, from the
- * project root, with a leading `~` read as the home directory in the flag
- * and the variable. A `cache.store` has no directory, so `--cache-dir`
- * beside it is refused and the ambient `E2E_CACHE_DIR` is ignored.
- */
 function resolveCacheDir(
   projectRoot: string,
   configured: string | undefined,
@@ -215,14 +189,12 @@ function resolveCacheDir(
   return { dir: path.resolve(projectRoot, configured ?? path.join('.e2e', 'cache')), source: 'cache.dir' };
 }
 
-/** `value` with a leading `~` or `~/` read as the home directory, which no shell expands in an env file or `--flag=~/x`. */
 function expandHome(value: string): string {
   if (value === '~') return os.homedir();
   if (value.startsWith('~/') || value.startsWith(`~${path.sep}`)) return path.join(os.homedir(), value.slice(2));
   return value;
 }
 
-/** Structural store check, mirroring how executors and models are detected. */
 function isCacheStore(value: unknown): value is CacheStore {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
@@ -246,18 +218,12 @@ export function resolveSecrets(raw: SecretConfig, env: NodeJS.ProcessEnv, passwo
   return values;
 }
 
-/** Publisher jobs can redact each available value, including passwords without usernames. */
 export function resolveAvailableSecrets(raw: SecretConfig & { readonly targets?: unknown }, env: NodeJS.ProcessEnv): ResolvedSecrets['allSecrets'] {
   const { values, invalid } = collectSecrets(withProjectSecrets(raw, env), env, declaredBasicAuthPasswords(raw.targets));
   if (invalid !== undefined) throw invalid.cause;
   return values.allSecrets;
 }
 
-/**
- * Credentials and secrets have separate namespaces. A credential password
- * also appears under its named handle in allSecrets for redaction, and so
- * does each target's plain-string basic-auth password.
- */
 function collectSecrets(raw: SecretConfig, env: NodeJS.ProcessEnv, passwords: readonly BasicAuthPassword[]) {
   const credentials = new Map<string, ResolvedCredential>();
   const secrets = new Map<string, ResolvedSecret>();
@@ -283,7 +249,6 @@ function collectSecrets(raw: SecretConfig, env: NodeJS.ProcessEnv, passwords: re
           cause: new ConfigurationError('INVALID_CONFIG', `credential "${name}" has no username; set username or ${prefix}_USERNAME`),
         });
       }
-      // An environment override wins, including over a provider.
       const password = env[`${prefix}_PASSWORD`] ?? credential?.password;
       if (isSecretValue(password)) {
         const secret: ResolvedSecret = { name: passwordName, purpose: 'password', value: password };
@@ -316,19 +281,12 @@ function collectSecrets(raw: SecretConfig, env: NodeJS.ProcessEnv, passwords: re
     registerBasicAuthPasswords(allSecrets, passwords);
     return { values, missing, invalid: undefined };
   } catch (cause) {
-    // A normal run still reports an earlier missing value first. Publishers
-    // ignore missing values and surface an invalid declaration instead.
     return { values, missing, invalid: { cause } };
   }
 }
 
 const CREDENTIAL_KEYS = new Set(['username', 'password']);
 
-/**
- * A credential entry is `{ username, password }`, with `username` a plain
- * string when set (`E2E_USER_<NAME>_USERNAME` may supply it): only
- * `password` may be a provider function.
- */
 function checkCredentialShape(name: string, credential: unknown): void {
   if (!isRecord(credential)) {
     throw new ConfigurationError(
@@ -353,12 +311,6 @@ function checkCredentialShape(name: string, credential: unknown): void {
   }
 }
 
-/**
- * Two entries of one namespace whose names map to the same override variable
- * (`api-key` and `api_key` both read `E2E_SECRET_API_KEY`) would both take one
- * rotated value, so the config load refuses them, whether or not the variable
- * is set. The message names the entries and the variable, never a value.
- */
 function checkEnvNameCollisions(prefix: 'E2E_USER' | 'E2E_SECRET', namespace: string, names: readonly string[]): void {
   const byEnvName = new Map<string, string[]>();
   for (const name of names) {
@@ -382,14 +334,6 @@ function checkEnvNameCollisions(prefix: 'E2E_USER' | 'E2E_SECRET', namespace: st
 const DEFAULT_AGENT_NAME = 'default';
 const AGENT_NAME_PATTERN = TARGET_NAME_PATTERN;
 
-/**
- * Resolves `agents`: every named entry, and `default` even when the config
- * names none (the built-in agent with no model, which fails when the `agent`
- * fixture is first acquired). Each entry resolves on its own, from the
- * built-in defaults.
- * The run's agents are `default` alone unless `--agent` named others; an
- * unknown name is a config error before anything starts.
- */
 export function resolveAgents(
   raw: AgentsConfig | undefined,
   selected: readonly string[] | undefined,
@@ -417,7 +361,6 @@ export function resolveAgents(
   if (!agents.has(DEFAULT_AGENT_NAME)) {
     agents.set(DEFAULT_AGENT_NAME, resolveAgentConfig(undefined));
   }
-  // `--agent a --agent a` is one agent, not two results per test.
   const agentNames = selected === undefined || selected.length === 0 ? [DEFAULT_AGENT_NAME] : [...new Set(selected)];
   for (const name of agentNames) {
     if (agents.has(name)) continue;

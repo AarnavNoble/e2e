@@ -5,29 +5,6 @@
  * click opens it, so the page's own `click()` on the input is a button that does it.
  */
 
-/*
- * Not ported:
- * - should emit event once: needs `page.once('filechooser')`.
- * - should emit event via prepend: needs `page.prependListener('filechooser')`.
- * - should emit event for iframe: needs `filechooser` events.
- * - should emit event on/off: needs `page.on('filechooser')` and `page.off`.
- * - should emit event addListener/removeListener: needs `page.addListener('filechooser')`.
- * - should work when file input is attached to DOM: needs `page.waitForEvent('filechooser')`.
- * - should not throw when filechooser belongs to iframe: needs `filechooser` events and `frame.setContent`.
- * - should not throw when frame is detached immediately: needs `page.on('filechooser')` and `frame.setContent`.
- * - should respect timeout: needs `page.waitForEvent('filechooser')`.
- * - should respect default timeout when there is no custom timeout: needs `page.setDefaultTimeout`.
- * - should prioritize exact timeout over default timeout: needs `page.setDefaultTimeout`.
- * - should work with no timeout: needs `page.waitForEvent('filechooser', { timeout: 0 })`.
- * - should abort with signal: needs `page.waitForEvent('filechooser', { signal })`.
- * - should return the same file chooser when there are many watchdogs simultaneously: needs `FileChooser` objects.
- * - should not trim big uploaded files: no file chooser; ported in page-set-input-files.e2e.ts.
- * - should work for single file pick: needs `fileChooser.isMultiple()`.
- * - should work for "multiple": needs `fileChooser.isMultiple()`.
- * - should work for "webkitdirectory": needs `fileChooser.isMultiple()`.
- * - should trigger listener added before navigation: needs `page.once('filechooser')`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import fs from 'node:fs';
@@ -35,10 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { asset, content, CROSS, PREFIX } from './helpers.ts';
 
-/** A button whose click clicks the page's file input, as `picker.click()` does in Playwright's tests. */
 const PICKER = "<input type=file><button onclick=\"document.querySelector('input').click()\">pick</button>";
 
-/** Resolves, in the page, with the first picked file's text once the input fires `input`. */
 const readPicked = `() => {
   const picker = document.querySelector('input');
   window.picked = new Promise((x) => { picker.oninput = x; }).then(() => {

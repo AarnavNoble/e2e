@@ -14,7 +14,6 @@ const plan = (...files: string[]): Plan => planPullRequest(files, WORKSPACE);
 const RUNNER = ['runner 1/4', 'runner 2/4', 'runner 3/4', 'runner 4/4'];
 const NOTHING = { testbed: false, bun: false, install: false, crates: false, native: false, nativeWindows: false, electron: false };
 
-/** The plan's jobs, without the packages it reached. */
 function jobs(planned: Plan): Omit<Plan, 'affected'> {
   const { affected: _affected, ...rest } = planned;
   return rest;
@@ -306,7 +305,6 @@ void test('refuses a plan that names a package the workspace lacks', () => {
 });
 
 void test('runs every job for no tracked file but the root config that every job builds on', () => {
-  // An unplaced file is safe, it runs everything, but a new one is a rule to consider.
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter((file) => file !== '');
   const unplaced = tracked.filter((file) => ruleFor(file) === undefined);
   assert.deepEqual(unplaced.toSorted(), ['.gitattributes', '.gitignore', '.mcp.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'turbo.json']);

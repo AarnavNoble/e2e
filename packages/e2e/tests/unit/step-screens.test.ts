@@ -1,10 +1,3 @@
-/**
- * Step screens: each step keeps how the last screen it saw differs from the
- * one the step before saw, by node id where a browser keeps ids and by text
- * where a device mints new ones, focus left out, bounded; and the session
- * hands the trace every screen an engine reports, dropping malformed ones.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { EngineSnapshot } from '@e2e-dev/core/lib/engine/index';
 import type { Observation } from '@e2e-dev/core/lib/engine/surface';
@@ -15,7 +8,6 @@ import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { openEngineSession } from '../helpers/engine-session.ts';
 import { createFakeEngine, stubEngine } from '../helpers/fake-engine.ts';
 
-/** A screen from listing-like lines, `#id description` each; the description is what the trace compares. */
 const screen = (...lines: string[]) => ({
   location: 'http://app.test/todos',
   lines: lines.flatMap((line) => line.split('\n')).map((line) => {
@@ -200,7 +192,6 @@ describe('the session screen route and environment', () => {
     const session = await openEngineSession(stubEngine('web'), { targetName: 'web' });
     expect(session.environment.read((text) => text)).toBeUndefined();
     session.environment.push({ browser: 'chromium 140' });
-    // A secret that straddles the value's clip: redacted whole first, so no head of it is left.
     session.environment.push({ browser: 'chromium 141', count: 3 as unknown as string, 'user agent': `Mozilla ${'x'.repeat(190)}hunter2-secret` });
     for (let index = 0; index < 10; index += 1) session.environment.push({ [`fact ${index}`]: 'yes' });
     const facts = session.environment.read((text) => text.replaceAll('hunter2-secret', '<secret:ua>'))!;

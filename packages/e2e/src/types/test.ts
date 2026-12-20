@@ -1,16 +1,9 @@
-/**
- * The types of `test` and `describe`: their options, bodies, hooks, and
- * `test.extend()`. Re-exported from the package entry.
- */
-
 import type { testCaseBrand } from '@e2e-dev/core/lib/internal/brands';
 import type { TestContext, TestLaunchOptions } from './context.ts';
 import type { RecordingMode } from './project.ts';
 import type { SetupSession, TestFixtures } from './fixtures.ts';
 import type { ConfigBase, ConfigFixtures, FixtureDefinitions, FixtureOverrides, InferredConfig, OmitEach, PickEach, SelectedFixtures, TestOverrides, VisibleFixtures, WorkerFixtures } from './fixtures.ts';
 
-// Engine-specific launch signatures replace the generic one. Check built-ins
-// independently of the base so a generic TestAPI can still add new fixtures.
 type Refinements<Extra> = {
   [K in keyof Extra]: K extends 'launch'
     ? (options: TestLaunchOptions & { target: string }) => Promise<TestContext>

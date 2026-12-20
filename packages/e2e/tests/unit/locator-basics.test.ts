@@ -1,10 +1,3 @@
-/**
- * The set reads and matchers a Playwright user reaches for first: `all`,
- * `allTextContents`, `isHidden`, `isDisabled`, `isEnabled`, `isChecked`,
- * `toBeAttached`, and the list form of `toHaveText` and `toContainText`, each
- * with its zero-match and ambiguity behaviour.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/lib/engine/surface';
 import { expect as expectFixture } from '../../src/expect/index.ts';

@@ -1,8 +1,3 @@
-/**
- * `app.evaluate`: what comes back from the main process, and the arguments
- * it refuses as the test's own mistake.
- */
-
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
 import { launchApp, oneWindow } from './app.ts';
@@ -21,7 +16,6 @@ describe('app.evaluate', () => {
 
     await expect(context.app.evaluate(() => 1, cyclic)).rejects.toThrow('app.evaluate argument contains a cycle');
     await expect(context.app.evaluate(() => 1, 10n)).rejects.toThrow('app.evaluate argument must be JSON-safe, found bigint');
-    // The protocol would send these as null, or leave them out: the function would run on other data than the test's.
     await expect(context.app.evaluate(() => 1, { value: Number.POSITIVE_INFINITY })).rejects.toThrow('app.evaluate argument contains a non-finite number');
     await expect(context.app.evaluate(() => 1, { fn: () => 42 })).rejects.toThrow('app.evaluate argument must be JSON-safe, found function');
     await expect(context.app.evaluate(() => 1, { id: 1, extra: undefined })).rejects.toThrow('app.evaluate argument must be JSON-safe, found undefined');

@@ -5,7 +5,6 @@ import { createHandleSession } from '@e2e-dev/core/lib/engine/session';
 
 const call = { signal: new AbortController().signal, timeoutMs: 1_000, origin: 'test' } as const;
 
-/** A session over an engine whose `open` waits for `release`, and a log of the budget each handle's dispose got. */
 async function heldOpen() {
   const budgets: (number | undefined)[] = [];
   let release!: () => void;
@@ -37,7 +36,6 @@ describe('a handle that opens late', () => {
     expect(closed.budgets).toEqual([]);
     closed.release();
     expect(await opening).toMatchObject({ code: 'INVALID_STATE', message: 'the session on target "web" closed while its handle was opening' });
-    // No one else holds it, so the open disposes it, with a budget of its own given to the engine as its timeout.
     expect(closed.budgets).toEqual([10_000]);
     await closed.session.close(call);
     expect(closed.budgets).toEqual([10_000]);
@@ -50,7 +48,6 @@ describe('a handle that opens late', () => {
     await kept;
     expect(aborted.budgets).toEqual([]);
     await aborted.session.close(call);
-    // A close gives the engine its call's budget as the dispose's timeout.
     expect(aborted.budgets).toEqual([call.timeoutMs]);
   });
 });

@@ -16,11 +16,6 @@ export interface InteractiveSessionWiring {
   readonly onWork?: ((work: Promise<unknown>) => void) | undefined;
 }
 
-/**
- * One observation history across calls. Shares a single request-aware
- * `LocatorEngine` across grammar actions, `observation-feed`, `locate`,
- * `screenshot`, and `test-lines` without modifying `@e2e-dev/core`.
- */
 export function openInteractiveSession(
   runtime: AgentContext,
   params: AgentParams | undefined,
@@ -71,7 +66,6 @@ export function openInteractiveSession(
     accounting.fatalize(expired);
   }, Math.max(1, accounting.remainingMs()));
 
-  // A tool can run several actions and observations. Keep the entire command together.
   let idle = Promise.resolve();
   let closing: Promise<void> | undefined;
 
@@ -91,9 +85,6 @@ export function openInteractiveSession(
         const before = metrics.actionSteps;
         feed.resetReport();
         try {
-          // Await the body to completion on a per-call cancel so the next call
-          // never interleaves with its teardown, while still unwinding at once
-          // when the session's own signal (TTL or shutdown) aborts.
           return await withAbort(() => callScope.run(activeSignal, () => body(activeSignal)), lifetime, cancelledError);
         } finally {
           runtime.steps.attachAgentDetails({
@@ -106,7 +97,6 @@ export function openInteractiveSession(
     });
     idle = command.then(() => undefined, () => undefined);
     wiring.onWork?.(idle);
-    // The caller hears of its cancellation immediately while `idle` still drains `command`.
     return withAbort(() => command, activeSignal, cancelledError);
   };
 
@@ -116,7 +106,6 @@ export function openInteractiveSession(
     signal: lifetime,
     run,
     close(): Promise<void> {
-      // A command in flight can finish until the session's original deadline.
       closing ??= idle.then(() => {
         clearTimeout(timer);
         accounting.close();

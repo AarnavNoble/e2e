@@ -1,18 +1,3 @@
-/**
- * A secret the target's app.basicAuth holds. `e2e.config.ts` calls `secrets.get()`
- * while it evaluates, in the runner and again in every worker, before any
- * run exists; the handle is a reference by name that the web engine resolves
- * when an attempt starts, to answer a basic-auth challenge. The value comes
- * from a provider, so nothing registered it up front: the attempt's
- * resolution alone is what makes the page's echo of it redacted in the
- * failure message, the report, and every file the reporters write. The engine also
- * registers the base64 credential the `Authorization` header carries, which
- * a page echoing its request headers shows instead of the password. The
- * protection is text only: text downloads are rewritten too, but
- * screenshots and the model's pixels are kept, as with no secret. Over the fake engine: only a secret the engine
- * declared resolves.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { web } from '@e2e-dev/web';
 import type { E2EConfig } from '../../src/index.ts';
@@ -24,7 +9,6 @@ import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { contentsUnder, createProject, resultByTitle, runExistingWithConfigFile, runProject, runProjectWithConfigFile, type FixtureProject } from '../helpers/run-project.ts';
 
 const PASSWORD = 'basic-Pa55-7Qz';
-/** What the `Authorization: Basic` header carries for ada and the password, which the page echoes. */
 const CREDENTIAL = Buffer.from(`ada:${PASSWORD}`).toString('base64');
 
 const CONFIG = `import type { E2EConfig } from 'e2e';

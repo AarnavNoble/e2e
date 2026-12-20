@@ -1,5 +1,3 @@
-/** `test.extend()` fixtures named like a built-in extend it: user code gets the override, with the scope the override declares. */
-
 import { describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../helpers/fake-engine.ts';
 import { engineConfig } from '../helpers/fixture-config.ts';
@@ -7,10 +5,6 @@ import { hookLog, LOG_MODULE } from '../helpers/hook-log.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { resultByTitle, runProject } from '../helpers/run-project.ts';
 
-/**
- * `test` with a `gadget` over the engine's `context.gadget`: it pokes the
- * engine's gadget, then hands over a wrapper that tags every poke.
- */
 const SUPPORT = `import { test as base } from 'e2e';
 import { log } from './log.ts';
 
@@ -64,7 +58,6 @@ twice('chained', async ({ gadget, app }) => log('body:' + await gadget.poke('two
           'beforeEach:wrapped poked each',
           'body:wrapped poked one',
           'teardown:gadget:poked teardown',
-          // The file-level beforeEach names the gadget, so the override runs for this test too.
           'setup:gadget:poked override on fake',
           'beforeEach:wrapped poked each',
           'body:fake',
@@ -77,7 +70,6 @@ twice('chained', async ({ gadget, app }) => log('body:' + await gadget.poke('two
           'teardown:second',
           'teardown:gadget:poked teardown',
         ]);
-        // The engine's own member recorded every call as a step of the test that made it.
         const steps = resultByTitle(outcome, 'extended').attempts[0]!.steps.map((step) => `${step.api} ${step.label}`);
         expect(steps).toEqual(['gadget.poke override on fake', 'gadget.poke each', 'gadget.poke one', 'gadget.poke teardown']);
       } finally {
@@ -122,7 +114,6 @@ test('names it', ({ seed }) => log('body:' + seed));
       try {
         assertValidReport(onDemand.outcome.report);
         expect(onDemand.outcome.report.run.errors).toEqual([]);
-        // The override is set up only for the test that names it, and the base through it.
         expect(log.lines()).toEqual(['body', 'setup:seed', 'setup:override:seeded', 'body:seeded!']);
       } finally {
         onDemand.project.cleanup();
@@ -223,14 +214,11 @@ extending('extends screen through context', ({ screen, context }) => log('body:'
         expect(log.lines()).toEqual([
           'setup:screen',
           'same:true:false',
-          // Naming context sets the override of screen up, as naming screen does.
           'setup:screen',
           'context:object',
-          // A made context holds its own screen: no override reaches it.
           'setup:screen',
           'made:false',
           'extends:true',
-          // The test names context, so the agent override is set up, on the screen override.
           'agent:function',
           'body:true',
         ]);

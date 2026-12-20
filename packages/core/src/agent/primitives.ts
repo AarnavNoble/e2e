@@ -1,14 +1,3 @@
-/**
- * The pieces the tool-loop chassis and the built-in agent are assembled from:
- *
- * - `createGrammarTools` — AI SDK tools over the harness action grammar;
- * - `createVerdictTool` — the `complete_step` tool and the closed blocked-code policy;
- * - `trackModelCalls` — step handlers that report usage to the harness budgets.
- *
- * Nothing here loads the `ai` package: an AI SDK tool is a plain object, so
- * the module is safe to import from a config that never calls a model.
- */
-
 import { redactToolResult } from './redaction.ts';
 import type { StepResult, Tool, ToolSet } from 'ai';
 import { z } from 'zod';
@@ -28,7 +17,6 @@ import { imagePointToViewport, POINT_VERBS } from './point-tap.ts';
 import { SAMPLE_NAMES, SAMPLE_PREFIX } from './sample-files.ts';
 import { ScreenPresenter, type ScreenOutput, type ScreenUpdateOptions } from './screen-update.ts';
 
-/** Codes the model may pick when concluding; runtime codes are runtime-assigned. */
 const MODEL_ERROR_CODES = [
   'ACTION_FAILED',
   'AUTOMATION_UNSUPPORTED',
@@ -46,33 +34,18 @@ const MODEL_ERROR_CODES = [
   'POLICY_DENIED',
 ] as const satisfies readonly AgentErrorCode[];
 
-/**
- * Ceiling on a verdict summary. Generous on purpose: the summary is a
- * handoff, and a long one is bounded again by the ledger, whereas a schema
- * that rejects it costs a repair turn — a page-narrating model paid one on a
- * third of its steps at a 500-character cap. The description asks for less.
- */
 const MAX_VERDICT_SUMMARY_CHARS = 2_000;
 
-/** Screens one scroll call may move; a windowed list of thousands of rows still needs a better verb. */
 const MAX_SCROLL_TIMES = 20;
-/** Longest text `scroll_to` pages toward; a row label, never a paragraph. */
 const MAX_SCROLL_TO_TEXT_CHARS = 200;
-/** Presses one `press` call may repeat: a selection of a word, a caret moved a few steps. */
 const MAX_PRESS_TIMES = 20;
 
-/**
- * Keys whose whole effect is where the focus or the caret sits, which the
- * tree does not record. An unchanged screen after one of these is the normal
- * outcome, not a control that did nothing.
- */
 const FOCUS_ONLY_KEYS = /^(?:(?:Shift|Control|Alt|Meta)\+)*(?:Tab|Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/i;
 
 function movesFocusOnly(key: string): boolean {
   return FOCUS_ONLY_KEYS.test(key.trim());
 }
 
-/** The model-pickable codes a blocked verdict accepts; derived, never restated. */
 const MODEL_BLOCKABLE_CODES = MODEL_ERROR_CODES.filter((code) => BLOCKABLE_CODES.has(code));
 
 /** The verdict rules the built-in agent appends to its instructions. */
@@ -81,17 +54,10 @@ export const VERDICT_RULES = `Verdict rules:
 - Conclude from the newest screen and changes already in this conversation; never guess success. Observe again before concluding only when the newest result shows work still in progress (a spinner, "Saving…", a pending state), or when a press that commits something (a save, a submit, a delete) showed no confirmation.
 - "passed" means the application behaved as the step required. "failed" means it did not. "blocked" means credentials, the environment, or test setup prevented a product verdict — blocked says nothing about the product and requires an errorCode.`;
 
-/**
- * A plain AI SDK function tool with its input typed from the schema; a tool
- * that declares fields rejects any key it does not declare. A tool with no
- * fields reads a plain object as `{}` first, because some models pad a
- * no-input call and resend the refusal until the step budget ends.
- */
 function schemaTool<Schema extends z.ZodObject, Output = string>(definition: {
   readonly description: string;
   readonly inputSchema: Schema;
   readonly execute: (input: z.output<Schema>) => Promise<Output>;
-  /** Maps a structured result onto model content; a string result needs none. */
   readonly toModelOutput?: (options: { readonly output: Output }) => ModelOutput;
 }): Tool {
   const strict = definition.inputSchema.strict();
@@ -101,7 +67,6 @@ function schemaTool<Schema extends z.ZodObject, Output = string>(definition: {
   return { ...definition, inputSchema } as Tool;
 }
 
-/** The model-facing shape of a tool result: text, or text with a screenshot attached. */
 type ModelOutput =
   | { readonly type: 'text'; readonly value: string }
   | {
@@ -109,12 +74,6 @@ type ModelOutput =
       readonly value: ({ readonly type: 'text'; readonly text: string } | { readonly type: 'file'; readonly data: { readonly type: 'data'; readonly data: string }; readonly mediaType: string })[];
     };
 
-/**
- * A grammar tool: its result is a rendered screen, text or text with the
- * screenshot attached as a file part, so every one encodes its output the
- * same way. A tool that skipped the encoder would hand the model the image
- * bytes as JSON the first time an action ran in pixel mode.
- */
 function screenTool<Schema extends z.ZodObject>(definition: {
   readonly description: string;
   readonly inputSchema: Schema;
@@ -221,54 +180,18 @@ export interface GrammarToolOptions {
   readonly guard?: <T>(body: () => Promise<T>) => Promise<T | string>;
 }
 
-/** The package's own callers: the options, the presenter they share with what they show the model themselves, and failure causes. */
 interface GrammarToolSetup extends GrammarToolOptions {
-  /**
-   * Told the cause of every action that failed into a result rather than a
-   * throw, before it becomes the result's text: the one place its runner
-   * code is still structured.
-   */
   readonly onActionFailed?: ((cause: unknown) => void) | undefined;
-  /**
-   * Renders screens for the model and remembers what it has seen, so every
-   * result after the first reports the changes rather than the whole tree.
-   * Shared with the opening prompt by the built-in agent and with the session
-   * by `e2e mcp`; a fresh one per step otherwise, so the first look
-   * (`observe`) returns the whole screen.
-   */
   readonly screen?: ScreenPresenter;
-  /**
-   * Saves a screenshot to a file, given as the caller wrote it, and returns
-   * the absolute path. With it, `screenshot` takes an optional `path`; `e2e
-   * mcp` sets it, the testing agent does not.
-   */
   readonly saveScreenshot?: ((file: string) => Promise<string>) | undefined;
-  /**
-   * Offers `type_secret` on every step the surface can fill a secret on, with
-   * a description that names no secret, so every act step of a target sends
-   * the same tools and a provider's prompt cache serves them. The caller lists
-   * the step's secrets in its own message; a call on a step that declares none
-   * fails like any undeclared name. Without it the tool is offered only to a
-   * step that declares secrets, and its description names them.
-   */
   readonly secretsListedByCaller?: boolean | undefined;
 }
 
-/**
- * The node verbs, one tool each: the verb that unlocks the tool, the lead
- * line its result opens with, and its description. The tap variants are
- * their own tools rather than a `kind` on `tap`: offered as an optional
- * enum, one model filled it on ordinary buttons (a double-click on Save, a
- * right-click then a long press on a menu item) and kept doing so after the
- * description said not to. A tool has to be chosen, and its description can
- * say what it is for and what takes a plain tap.
- */
 const NODE_VERBS: readonly {
   readonly verb: NodeActionName;
   readonly tool: string;
   readonly lead: string;
   readonly description: string;
-  /** Whether the tree is expected to change; a scroll into view moves nothing it records. */
   readonly expectChange?: false;
 }[] = [
   {
@@ -307,19 +230,10 @@ const NODE_VERBS: readonly {
   },
 ];
 
-/**
- * The point verbs, one tool each, offered while pixels may reach the model:
- * a point in the latest screenshot for a target the tree does not list. The
- * bare point reaches the engine when it takes one; otherwise the listed
- * control under it is acted on by id through the node verb `POINT_VERBS`
- * pairs it with.
- */
 const POINT_TOOLS: readonly {
   readonly verb: PointActionName;
   readonly tool: string;
-  /** What the tool does, up to the clause about a bare point. */
   readonly does: string;
-  /** The node verb, as the last-resort advice names it. */
   readonly byId: string;
 }[] = [
   {
@@ -350,7 +264,6 @@ const POINT_TOOLS: readonly {
  */
 export const createGrammarTools: (context: StepExecutorContext, options?: GrammarToolOptions) => ToolSet = grammarTools;
 
-/** The schema and instructions must offer the same ways to reach a node. */
 function scrollToDefinition(verbs: ActionContext['target']['verbs'], target: z.ZodString) {
   if (!verbs.has('scrollUntil')) {
     return {
@@ -380,7 +293,6 @@ function scrollToDefinition(verbs: ActionContext['target']['verbs'], target: z.Z
   };
 }
 
-/** A keyboard verb can address a listed node, the focused field, or both. */
 function keyboardTarget(targeted: boolean, focused: boolean): 'node' | 'focus' | 'either' {
   if (!targeted) return 'focus';
   return focused ? 'either' : 'node';
@@ -398,7 +310,6 @@ const PRESS_DESCRIPTIONS = {
   either: 'Send one key (e.g. "Enter", "Escape", "Tab") to one node, or to whatever has focus when target is omitted.',
 };
 
-/** `createGrammarTools` for the package's own callers, which may share a screen presenter and hear of failed actions. */
 export function grammarTools(
   context: ActionContext,
   options: GrammarToolSetup = {},
@@ -438,13 +349,6 @@ export function grammarTools(
       },
     });
   }
-  // scroll_to reaches a node the screen lists (by id, through the engine's
-  // scrollIntoView) or one it does not list yet (by text, paging a list
-  // screen by screen). One tool, since the model's question is the same:
-  // get this thing into view. With text, target is the list to page, the
-  // word the scroll tool uses for the node it scrolls; a first model given a
-  // separate list field kept putting the list in target. Each form is
-  // offered only with its verb.
   if (verbs.has('scrollTo') || verbs.has('scrollUntil')) {
     const { description, inputSchema } = scrollToDefinition(verbs, target);
     tools['scroll_to'] = screenTool({
@@ -464,10 +368,6 @@ export function grammarTools(
       },
     });
   }
-  // Keyboard input to the focused field is offered next to the node-targeted
-  // verbs when the engine has a keyboard: it is how a field the tree does not
-  // list (drawn, or flattened out of a platform's tree) gets its text after a
-  // tap_at gave it focus, and how a key reaches a screen with no node to aim at.
   const focused = verbs.has('typeText');
   if (verbs.has('type') || focused) {
     const mode = keyboardTarget(verbs.has('type'), focused);
@@ -504,10 +404,6 @@ export function grammarTools(
       const where = id === undefined ? '' : ` on #${id}`;
       return count === 1 ? `Pressed ${key}${where}.` : `Pressed ${key} ${String(count)} times${where}.`;
     };
-    // Each repeat is one recorded action against the budget, as a scroll repeat
-    // is. The first press addresses the node; the rest go to whatever has focus,
-    // since a targeted press refocuses the node first and a repeated Tab would
-    // start over from it instead of walking on.
     const pressing = async (key: string, id: string | undefined, count: number): Promise<void> => {
       for (let repeat = 0; repeat < count; repeat += 1) {
         if (id === undefined || (repeat > 0 && verbs.has('pressKey'))) await context.actions.pressKey(key);
@@ -526,7 +422,6 @@ export function grammarTools(
         const { key, times: count } = input;
         return acting(
           {
-            // A key with no target goes to whatever has focus, which may be a window with no field, or no window at all.
             done: pressed(key, count ?? 1, id),
             attempt: id === undefined ? `press ${key}` : `press ${key} on #${id}`,
           },
@@ -597,15 +492,12 @@ export function grammarTools(
       done: count === 1 ? `Scrolled ${way}.` : `Scrolled ${way} ${String(count)} screens.`,
       attempt: `scroll ${way}${id === undefined ? '' : ` #${id}`}`,
     });
-    // Each repeat is one recorded action against the budget, paced like a
-    // separate call, so a lazy list gets to render between screens.
     const scrolling = async (way: 'up' | 'down' | 'left' | 'right', id: string | undefined, count: number): Promise<void> => {
       for (let repeat = 0; repeat < count; repeat += 1) {
         if (repeat > 0) await context.observe();
         await context.actions.scroll(way, id === undefined ? undefined : { id });
       }
     };
-    // Node-targeted scrolling rides `perform`; without it only the viewport scrolls.
     tools['scroll'] = verbs.has('tap')
       ? screenTool({
           description:
@@ -666,17 +558,13 @@ export function grammarTools(
       execute: ({ tab }) => acting({ done: `Closed tab ${String(tab)}.`, attempt: `close_tab ${String(tab)}` }, () => context.actions.closeTab(tab)),
     });
   }
-  // The pixel verbs are the fallback for a target the tree does not list: a
-  // tap, hover, or drag reaches the engine as bare points where it takes
-  // them, and a type, press, or select acts on a listed control under the
-  // point by id, else through the keyboard.
   const description =
     'Attach a screenshot of the current viewport. Use it when the screen lists too little to act on (a canvas, a map, an image, a game, a system sheet) or contradicts what you expect. From then on every action result carries a fresh screenshot too, so you can see what each action did.';
   const look = async (): Promise<ScreenOutput> => screen.present(await context.observe({ pixels: true }));
   const save = options.saveScreenshot;
   tools['screenshot'] =
     save === undefined
-      ? // Only looks, like observe: waiting on a save by screenshots is a wait too. The variant that saves a file is not marked.
+      ?
         markWaitingTool(screenTool({ description, inputSchema: z.object({}), execute: () => inOrder(() => guard(look)) }))
       : screenTool({
           description: `${description} With path, also saves the masked full-resolution screenshot as a PNG file and returns its absolute path.`,
@@ -694,10 +582,6 @@ export function grammarTools(
             ),
         });
   Object.assign(tools, createPointTools(context, { screen, inOrder, perform }));
-  // Offered only when the surface can fill, and otherwise only when the step
-  // declared secrets: an empty vocabulary is better than a tool the model can
-  // only be rejected on. A caller that lists the secrets itself takes the
-  // refusal for a tool set that stays the same across steps.
   const secrets = context.step.secrets;
   const listedByCaller = options.secretsListedByCaller === true;
   if (verbs.has('typeSecret') && (listedByCaller || secrets.length > 0)) {
@@ -718,24 +602,11 @@ export function grammarTools(
   }
   for (const tool of Object.values(tools)) Object.assign(tool, { [RECORDED_BY_HARNESS]: tool.execute });
   if (context.step.kind !== 'assert') return tools;
-  // An assertion only looks: the read-only tools, and no screenshot when it asked for the tree alone.
   return Object.fromEntries(
     Object.entries(tools).filter(([name]) => name in READ_ONLY_GRAMMAR && (name !== 'screenshot' || context.step.vision !== false)),
   );
 }
 
-/**
- * Types into one listed node. A node the engine cannot fill (a focusable
- * canvas, a custom widget with its own key handling, or a container the
- * model named after a tap_at) still takes keystrokes when the engine has a
- * keyboard: the node is tapped so it holds focus, then the value goes to the
- * focused field. The tap comes first because whatever had focus before may be
- * an unrelated field an earlier action left focused, and typing into it
- * would corrupt that field while reporting success on this node. Returns
- * that path's outcome: its lead, and no change expected of the tree, which
- * does not list what such a node holds, so an unchanged listing would
- * otherwise read as the typing having failed.
- */
 async function typeIntoNode(
   context: ActionContext,
   target: { readonly id: string },
@@ -756,19 +627,12 @@ async function typeIntoNode(
   };
 }
 
-/** How the lead of a `type` that fell back to the keyboard says so (`typeIntoNode`). */
 const TYPED_THROUGH_KEYBOARD = 'is not an input; tapped it to focus it and typed through the keyboard';
 
-/** True for the result of a `type` whose node took the value through the keyboard, not as a fill. */
 export function typedThroughKeyboard(result: string): boolean {
   return (result.split('\n', 1)[0] ?? '').includes(TYPED_THROUGH_KEYBOARD);
 }
 
-/**
- * An engine's refusal to fill a node that is not a text input. The engine
- * codes it `NOT_ACTIONABLE`; the harness hands the executor an `ACTION_FAILED`
- * wrapping it, so the chain is walked for the code and the message.
- */
 function isNotFillable(cause: unknown): boolean {
   return hasCause(
     cause,
@@ -776,20 +640,6 @@ function isNotFillable(cause: unknown): boolean {
   );
 }
 
-/**
- * The point-addressed fallback verbs, offered next to the id-addressed
- * grammar while pixels may reach the model: `tap_at`, `drag_at`, `type_at`,
- * `press_at`, and `select_at`, each taking a point in the latest screenshot
- * for a target the tree does not list. `tap_at` taps the bare point where the
- * engine takes one, `drag_at` drags between bare points the same way, and
- * `swipe_at` swipes between them where the engine has the `swipeTo` kind. The
- * others hit-test the point against the tree the harness
- * holds, so a field the tree lists is acted on by id underneath: policed,
- * recorded with a durable descriptor, and replayed like any other action.
- * With a keyboard, a point on nothing listed is tapped to focus it and
- * typed into. Before a screenshot the verbs cost
- * nothing: they answer with the line that says to take one.
- */
 function createPointTools(
   context: ActionContext,
   kit: Pick<ReturnType<typeof verbKit>, 'screen' | 'inOrder' | 'perform'>,
@@ -801,10 +651,6 @@ function createPointTools(
   const y = z.number().describe('y in the latest screenshot, pixels from the top edge');
   const at = (px: number, py: number) => `(${String(px)}, ${String(py)})`;
 
-  /**
-   * A point the model read off the latest screenshot in viewport pixels, or
-   * the line to read instead when no screenshot was taken yet.
-   */
   const pointOf = (px: number, py: number, verb: string): ViewportPoint | string => {
     const shot = screen.latestScreenshot;
     if (shot === undefined) {
@@ -813,11 +659,6 @@ function createPointTools(
     return imagePointToViewport({ x: px, y: py }, shot.pixels, shot.viewport);
   };
 
-  /**
-   * Runs a point verb in the queue, resolving the point only when its turn
-   * comes: the screenshot it reads is the one the model held when the verb
-   * ran, not when it was queued.
-   */
   const atPoint = (
     verb: string,
     px: number,
@@ -830,11 +671,6 @@ function createPointTools(
       return perform(pointAttempt(verb, at(px, py)), () => action(point));
     });
 
-  /**
-   * The listed control at a point, for a verb that needs one. Nothing listed
-   * there is an ordinary action failure the model reads and works around,
-   * not a step failure.
-   */
   const controlAt = async (point: ViewportPoint, verb: string) => {
     const hit = await context.actions.hitTest(point);
     if (hit.control === undefined) {
@@ -843,12 +679,6 @@ function createPointTools(
     return { control: hit.control, summary: hit.summary };
   };
 
-  /**
-   * The control at a point for a verb that needs one, or, with a keyboard,
-   * focus given to the point by a tap so the keyboard can reach whatever the
-   * app put there: a field drawn on a canvas, an input flattened out of the
-   * tree.
-   */
   const focusAt = async (point: ViewportPoint, px: number, py: number, verb: string) => {
     const hit = await context.actions.hitTest(point);
     if (hit.control !== undefined) return { kind: 'control' as const, control: hit.control, summary: hit.summary };
@@ -871,7 +701,6 @@ function createPointTools(
       execute: ({ x: px, y: py }) => atPoint(tool, px, py, async (point) => (await context.actions[verb](point)).summary),
     });
   }
-  /** Runs a verb between two points of the latest screenshot, in the queue like `atPoint`. */
   const between = (
     verb: string,
     { x: px, y: py, to_x: qx, to_y: qy }: { x: number; y: number; to_x: number; to_y: number },
@@ -899,8 +728,6 @@ function createPointTools(
       execute: (input) => between('drag_at', input, (from, to) => context.actions.dragAt(from, to)),
     });
   }
-  // On a document platform a swipe along a path is the pointer drag drag_at
-  // already sends, so only an engine without the bare drag gets the tool.
   if (verbs.has('swipeAt') && !verbs.has('dragAt')) {
     tools['swipe_at'] = screenTool({
       description:
@@ -970,29 +797,13 @@ function createPointTools(
   return tools;
 }
 
-/**
- * What every verb runs through: the loop guard, the
- * step's presenter, one queue for the tool bodies (an action and its look
- * at the result run together, so a batched turn gets one coherent result
- * per action), and the two moves each verb makes: present the screen after
- * an action, and perform an action then present. A failed action still
- * returns the screen, so the model can act on a stale-id or not-found
- * failure at once instead of spending a turn to observe; runtime hard stops
- * propagate to the guard, which ends the loop. The guard runs inside the
- * queue, so a batched call that queued behind a hard stop or a verdict is
- * skipped when its turn comes rather than acted on because it was queued in
- * time. An action may return its own lead line, for a result only it can
- * describe, and with it whether the tree is expected to show a change.
- */
 function verbKit(context: ActionContext, options: GrammarToolSetup) {
   const guard = options.guard ?? (<T>(body: () => Promise<T>) => body());
   const screen: ScreenPresenter = options.screen ?? new ScreenPresenter();
   const queue = new OperationQueue();
   const inOrder = <T>(body: () => Promise<T>): Promise<T> => queue.run(body);
-  /** The screen after an action: the changes since the one the model holds and, once the step shows pixels, a fresh screenshot. */
   const present = async (lead: string, update: ScreenUpdate = {}): Promise<ScreenOutput> =>
     screen.present(await context.observe({ pixels: screen.showingPixels }), { lead: redactToolResult(context, lead), ...update });
-  /** An action and its look at the result, for a caller already inside the queue. */
   const perform = (
     label: ActionLabel,
     action: () => Promise<string | ActionOutcome | void>,
@@ -1007,7 +818,6 @@ function verbKit(context: ActionContext, options: GrammarToolSetup) {
       } catch (cause) {
         if (isRuntimeHardStop(cause)) throw cause;
         const failed = await present(failureLead(label, cause));
-        // After the look, so a look that throws fails the call once, as itself.
         options.onActionFailed?.(cause);
         return failed;
       }
@@ -1021,67 +831,35 @@ function verbKit(context: ActionContext, options: GrammarToolSetup) {
   return { guard, screen, verbs: context.target.verbs, inOrder, present, perform, acting };
 }
 
-/**
- * What an action's result opens with: `done` when it ran, and `attempt`,
- * the tool and what it was aimed at, for the lead of a failure, so a failed
- * action never reads as done.
- */
 interface ActionLabel {
   readonly done: string;
   readonly attempt: string;
 }
 
-/**
- * The lead of a failed action: the attempt, then the error's code when it
- * has one, then its message. `navigate file:///etc/passwd failed:
- * POLICY_DENIED: forbidden URL scheme: file:`. It starts with the tool's
- * name, lowercase, where every success lead starts with a capital, which is
- * the shape `isFailedResult` reads.
- */
 function failureLead(label: ActionLabel, cause: unknown): string {
   return `${label.attempt} failed: ${codedMessage(cause)}`;
 }
 
-/** The label of a point verb: its name and the point; a success leads with what the action says it hit. */
 function pointAttempt(tool: string, point: string): ActionLabel {
   return { done: `${tool} ${point}`, attempt: `${tool} ${point}` };
 }
 
-/** Files as an upload's lead names them. */
 function listed(files: readonly string[]): string {
   return files.map((file) => JSON.stringify(file)).join(', ');
 }
 
-/** How the screen after an action reads (a change expected unless said otherwise); the lead is the action's own. */
 type ScreenUpdate = Omit<ScreenUpdateOptions, 'lead'>;
 
-/**
- * What an action reports about itself: the lead line the screen follows and,
- * when the action knows the tree cannot show its effect, that no change of
- * the listing is expected. Unset, the verb's own default stands.
- */
 interface ActionOutcome {
   readonly lead: string;
   readonly expectChange?: boolean | undefined;
 }
 
-/** Step handlers that report every model round trip to the harness budgets. */
 export interface ModelCallTracker {
-  /** Pass as `onStepStart`; marks the turn's start for its duration. */
   onStepStart(): void;
-  /**
-   * Pass as `onStepEnd` (or `onStepFinish`); records the turn's usage, cost,
-   * reasoning, and provenance. Throws `STEP_BUDGET_EXHAUSTED` past the
-   * model-call budget, which ends a raw loop the same way it ends the
-   * chassis.
-   */
   onStepEnd(step: Pick<StepResult<ToolSet>, 'usage' | 'providerMetadata' | 'reasoningText'>): void;
 }
 
-/**
- * Model-call accounting for a loop the executor runs itself. `model` names
- * the provider and model id in the report; pass the AI SDK model instance.
- */
 export function trackModelCalls(
   context: StepExecutorContext,
   model?: { readonly provider?: string; readonly modelId?: string },

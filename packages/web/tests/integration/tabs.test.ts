@@ -1,10 +1,3 @@
-/**
- * Tabs in a real browser: a tab the app opens joins the tabs in the
- * background, `screens.focus` shows one, and when the shown tab closes,
- * the tab that opened it is shown again. Driven through the engine methods
- * core and the agent use.
- */
-
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -38,10 +31,8 @@ const PAGES: Readonly<Record<string, string>> = {
 
 const HEADING: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'heading', exact: true } } };
 
-/** A call on the tab shown. */
 const shown = () => call({ timeoutMs: 30_000 });
 
-/** Every node of a snapshot, depth first. */
 function nodesOf(snapshot: EngineSnapshot): SemanticNode[] {
   const nodes: SemanticNode[] = [];
   const walk = (node: SemanticNode): void => {
@@ -58,7 +49,6 @@ describe('tabs', () => {
   let projectRoot: string;
   let engine: WebEngine;
   let worker: AnyWorker;
-  /** Requests for `/hang`, answered only when a test lets them go. */
   const hanging = new Set<ServerResponse>();
   const loading = new Set<ServerResponse>();
 
@@ -100,7 +90,6 @@ describe('tabs', () => {
     rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  /** Runs `body` on one handle opened at `/opener`, with the context. */
   async function withAttempt(body: (handle: AnySurface, browser: Driver) => Promise<void>): Promise<void> {
     const opened = await openHandle(worker);
     try {
@@ -111,7 +100,6 @@ describe('tabs', () => {
     }
   }
 
-  /** Waits for the slow page's request, runs `whileLoading` while it hangs, then answers it. */
   async function finishLoadingTab(whileLoading: () => Promise<void>): Promise<void> {
     await expect.poll(() => loading.size, { timeout: 10_000 }).toBe(1);
     for (const response of loading) {
@@ -127,20 +115,17 @@ describe('tabs', () => {
 
   const observe = (handle: AnySurface): Promise<EngineSnapshot> => handle.observe({}, shown());
 
-  /** Taps the node the current screen names `name`. */
   async function tap(handle: AnySurface, name: string): Promise<void> {
     const node = nodesOf(await observe(handle)).find((candidate) => candidate.name === name);
     if (node === undefined) throw new Error(`no node named ${name} on the screen`);
     await handle.perform(node.ref, { kind: 'tap' }, shown());
   }
 
-  /** How many tabs are open, and the place in opening order of the one shown. */
   async function tabsOf(handle: AnySurface): Promise<{ count: number; focused: number }> {
     const { screens, activeId } = await handle.screens.list(shown());
     return { count: screens.length, focused: screens.findIndex((screen) => screen.id === activeId) };
   }
 
-  /** The id of the tab at `index` in opening order. */
   async function idAt(handle: AnySurface, index: number): Promise<string> {
     const screen = (await handle.screens.list(shown())).screens[index];
     if (screen === undefined) throw new Error(`no tab ${String(index)} is open`);
@@ -149,7 +134,6 @@ describe('tabs', () => {
 
   const focus = async (handle: AnySurface, index: number): Promise<void> => handle.screens.focus({ id: await idAt(handle, index) }, shown());
 
-  /** The screen once its location ends with `suffix`. */
   async function screenAt(handle: AnySurface, suffix: string): Promise<EngineSnapshot> {
     let snapshot: EngineSnapshot | undefined;
     await expect.poll(async () => {
@@ -159,7 +143,6 @@ describe('tabs', () => {
     return snapshot!;
   }
 
-  /** Waits until `count` tabs are open. */
   async function withTabs(handle: AnySurface, count: number): Promise<void> {
     await expect.poll(async () => (await tabsOf(handle)).count, { timeout: 10_000 }).toBe(count);
   }
@@ -173,7 +156,6 @@ describe('tabs', () => {
       await focus(handle, 1);
       await screenAt(handle, '/popup');
       expect(await tabsOf(handle)).toEqual({ count: 2, focused: 1 });
-      // The tap's only effect is closing the page it tapped on.
       await tap(handle, 'Close me');
       await screenAt(handle, '/opener');
       expect(await tabsOf(handle)).toEqual({ count: 1, focused: 0 });
@@ -188,7 +170,6 @@ describe('tabs', () => {
         expect((await observe(handle)).location).toBe(`${url}/opener`);
         expect(Date.now() - started).toBeLessThan(1_000);
       });
-      // It joins in the background once its page loads.
       await withTabs(handle, 2);
       expect(await tabsOf(handle)).toEqual({ count: 2, focused: 0 });
     });
@@ -212,11 +193,9 @@ describe('tabs', () => {
       await finishLoadingTab(async () => {
         await expect.poll(async () => (await tabsOf(handle)).count, { timeout: 10_000 }).toBe(1);
       });
-      // The opener closes itself, and the tab it opened joins once its page loads.
       await expect.poll(async () => (await handle.screens.list(shown())).screens.map(({ location }) => location), { timeout: 10_000 }).toEqual([`${url}/opener`, `${url}/slow`]);
       await focus(handle, 1);
       expect(await browser.shown.url()).toBe(`${url}/slow`);
-      // It has no opener left, so its close hands the screen to the tab shown before it.
       await handle.screens.close({ id: await idAt(handle, 1) }, shown());
       expect(await browser.shown.url()).toBe(`${url}/opener`);
     });
@@ -240,7 +219,6 @@ describe('tabs', () => {
     await withAttempt(async (handle) => {
       await focusOpened(handle, () => tap(handle, 'Open briefly'));
       await screenAt(handle, '/popup');
-      // A retryable stale read is the runner's to repeat, as the locator engine does.
       const failures: unknown[] = [];
       const repeated = <T>(read: () => Promise<T>): Promise<T | undefined> => read().catch((cause: unknown) => {
         failures.push(cause);
@@ -297,12 +275,10 @@ describe('tabs', () => {
       await screenAt(handle, '/popup');
       expect(await tabsOf(handle)).toEqual({ count: 2, focused: 1 });
       await expect(handle.screens.focus({ id: 'no-such-tab' }, shown())).rejects.toMatchObject(closed);
-      // Closing the tab on screen shows its opener.
       await handle.screens.close({ id: popup }, shown());
       expect((await observe(handle)).location).toBe(`${url}/opener`);
       await expect(handle.screens.close({ id: popup }, shown())).rejects.toMatchObject(closed);
       await expect(handle.screens.focus({ id: popup }, shown())).rejects.toMatchObject(closed);
-      // Closing a tab in the background leaves the screen where it is.
       await tap(handle, 'Open window');
       await withTabs(handle, 2);
       await handle.screens.close({ id: await idAt(handle, 1) }, shown());
@@ -336,10 +312,8 @@ describe('tabs', () => {
       const middle = await focusOpened(handle, async () => { await browser.shown.evaluate("document.querySelector('a').click()"); });
       await focusOpened(handle, async () => { await browser.shown.evaluate("document.querySelectorAll('button')[1].click()"); });
       expect(await browser.shown.url()).toBe(`${url}/nested`);
-      // The tab in the middle closes in the background: the screen stays where it is.
       await handle.screens.close({ id: middle }, shown());
       expect(await tabsOf(handle)).toEqual({ count: 2, focused: 1 });
-      // The shown tab closes and its opener is gone: the screen returns to the opener's opener.
       await tap(handle, 'Close nested');
       await screenAt(handle, '/opener');
       expect(await tabsOf(handle)).toEqual({ count: 1, focused: 0 });
@@ -366,7 +340,6 @@ describe('tabs', () => {
       await tap(handle, 'Close me');
       await screenAt(handle, '/opener');
       const segments = await handle.artifacts.stopVideo!(shown());
-      // A segment is handed over as a blob of its file, which stays in the handle's directory.
       const written = readdirSync(handle.dir).filter((name) => name.endsWith('.webm'));
       expect(written).toEqual(expect.arrayContaining(['video.webm', 'video-part3.webm']));
       expect(segments).toHaveLength(written.length);

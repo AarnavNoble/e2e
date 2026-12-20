@@ -12,7 +12,6 @@ import { testSteps } from './helpers/steps.ts';
 describe('electron()', () => {
   const signal = new AbortController().signal;
 
-  /** A runtime over the running Node binary, disposed with the test. */
   async function startRuntime(): Promise<EngineRuntime<ElectronExtension>> {
     const root = mkdtempSync(path.join(tmpdir(), 'e2e-electron-runtime-'));
     const runtime = await electron({ executablePath: process.execPath }).start!({ app: { declared: {} }, projectRoot: root, headed: false, signal, onEvent: () => undefined });
@@ -23,7 +22,6 @@ describe('electron()', () => {
     return runtime;
   }
 
-  /** The user-data directory a handle's app runs on, read through what it adds to `context`. */
   function dataDirectory(handle: EngineSessionHandle<ElectronExtension>): string {
     return (handle.extend!(testSteps(1_000), {} as Screen).app as ElectronApp).userDataDir;
   }
@@ -44,7 +42,6 @@ describe('electron()', () => {
   it('opens a plain handle with the operations of a Chromium window driven over the DevTools protocol', async () => {
     const handle = await (await startRuntime()).launch({ signal });
     expect(Object.getPrototypeOf(handle)).toBe(Object.prototype);
-    // No `navigate`: the app loads its own pages, so openApp launches the process. No `resize` or `storage` either.
     expect(Object.keys(handle).toSorted()).toEqual([
       'actions',
       'artifacts',
@@ -74,10 +71,8 @@ describe('electron()', () => {
     expect(handle.pointerActions?.kinds).toContain('swipeTo');
     expect(handle.artifacts?.startVideo).toBeTypeOf('function');
     expect(handle.artifacts?.stopVideo).toBeTypeOf('function');
-    // Its windows are screens a call can name; only the app opens one.
     expect(Object.keys(handle.screens!).toSorted()).toEqual(['close', 'focus', 'list', 'title', 'url']);
     expect(Object.keys(handle.keyboard!).toSorted()).toEqual(['press', 'type']);
-    // The windows' console and uncaught errors reach `app.logs`, `app.errors`, and each window screen's.
     expect(handle.logs).toBe(true);
     expect(handle.errors).toBe(true);
     expect(await handle.info!({ signal, timeoutMs: 1_000, origin: 'test' })).toEqual({});
@@ -87,9 +82,7 @@ describe('electron()', () => {
     expect(() => electron().validate?.({}, {})).toThrow(/needs app\.appPath/);
     expect(electron().validate?.({ appPath: './app/' }, {})).toEqual({ appIdentity: 'app/' });
     expect(electron().validate?.({ appPath: `apps${path.sep}desktop${path.sep}.${path.sep}main.js` }, {})).toEqual({ appIdentity: 'apps/desktop/main.js' });
-    // A packaged app's executable path is where this machine installed it, not the app.
     expect(electron({ executablePath: '/Applications/My App.app/Contents/MacOS/My App' }).validate?.({}, {})).toEqual({});
-    // The core fields it has a use for pass.
     expect(electron().validate?.({ appPath: '.', identity: 'desktop', environment: 'staging', launchArguments: ['--lang=de'] }, {})).toEqual({ appIdentity: '.' });
   });
 
@@ -129,17 +122,14 @@ describe('electron()', () => {
     await first.dispose({ signal });
     expect(existsSync(one)).toBe(false);
     expect(existsSync(two)).toBe(true);
-    // The runtime closes what it opened and the test did not.
     await runtime.dispose({ signal });
     expect(existsSync(two)).toBe(false);
   });
 
-  // Root deletes the read-only directory anyway, and Windows ignores its mode.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('still removes its scratch directory and leaves the runtime when its data directory cannot be removed', async () => {
     let released = false;
     const surface = new ElectronSurface(resolveOptions({}), { projectRoot: process.cwd(), app: {}, executable: process.execPath, env: {}, released: () => { released = true; } });
     const scratch = surface['scratch']();
-    // Stands in for a file a Chromium helper still holds open past the retries.
     const stuck = path.join(surface.dataDirectory(), 'Default');
     mkdirSync(stuck);
     writeFileSync(path.join(stuck, 'Cookies'), '');
@@ -170,7 +160,6 @@ describe('electron()', () => {
     expect(Object.keys(extension.app ?? {}).toSorted()).toEqual(['evaluate', 'menu', 'userDataDir']);
     expect(Object.keys(extension.context ?? {}).toSorted()).toEqual(['onDialog', 'waitForDownload']);
     expect(typeof handle.openApp).toBe('function');
-    // Before the app first launched, only an installed binary's version is known.
     expect(Object.keys(extension.metadata ?? {}).toSorted()).toEqual(['chromium', 'version']);
     expect(extension.metadata?.chromium).toBeUndefined();
     await runtime.dispose({ signal });
@@ -186,12 +175,10 @@ describe('resolveOptions', () => {
 
   it('refuses unknown keys and values of the wrong shape at config load', () => {
     expect(() => resolveOptions({ headless: true } as never)).toThrow(/headless/);
-    // Removed options: launch switches are the target's app.launchArguments, and app.open() takes the config's timeout.
     expect(() => resolveOptions({ args: ['--disable-gpu'] } as never)).toThrow(/args/);
     expect(() => resolveOptions({ launchTimeout: 1000 } as never)).toThrow(/launchTimeout/);
     expect(() => resolveOptions({ dialogs: 'accept' } as never)).toThrow(/dialogs/);
     expect(() => resolveOptions({ env: { ELECTRON_RUN_AS_NODE: '1' } })).toThrow(/ELECTRON_RUN_AS_NODE/);
-    // Windows reads a variable's name in any case.
     expect(() => resolveOptions({ env: { electron_run_as_node: '1' } })).toThrow(/electron_run_as_node/);
     expect(() => resolveOptions({ env: { Node_Options: '--inspect' } })).toThrow(/Node_Options/);
     expect(() => resolveOptions({ env: { A: 1 } } as never)).toThrow(/string value/);
@@ -277,12 +264,10 @@ describe('checkLaunchOptions', () => {
       expect(() => checkLaunchOptions({ launchArguments: [flag] }, root), flag).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT' }));
     }
     expect(() => checkLaunchOptions({ launchArguments: ['--user-data-directory=/tmp/x', '--inspector-theme=dark'] }, root)).not.toThrow();
-    // Chromium reads `/` as a switch prefix on Windows only; elsewhere `/...` is a path.
     for (const flag of ['/user-data-dir=C:\\elsewhere', '/remote-debugging-port=9222', '/INSPECT']) {
       expect(ownedArgument(flag, 'win32'), flag).toMatch(/must not set --/);
       expect(ownedArgument(flag, 'linux'), flag).toBeUndefined();
     }
-    // Chromium trims U+0085 (NEXT LINE) from an argument on Windows, which `trim()` keeps; elsewhere such an argument is no switch.
     for (const flag of ['\u0085--user-data-dir=C:\\elsewhere', ' \u0085 /INSPECT \u0085\t', '--inspect\u0085']) {
       expect(ownedArgument(flag, 'win32'), JSON.stringify(flag)).toMatch(/must not set --/);
       expect(ownedArgument(flag, 'linux'), JSON.stringify(flag)).toBeUndefined();

@@ -1,8 +1,3 @@
-/**
- * Downloads: `context.waitForDownload` while the main process is busy, and
- * where the app's downloads land and what they are named.
- */
-
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'vitest';
@@ -11,11 +6,6 @@ import { launchApp, oneWindow } from './app.ts';
 
 const LOADED = oneWindow('<title>Loaded</title>');
 
-/**
- * An app with a server that sends each path but `/` as a download of that
- * name, whose first download the app saves itself in `folder`, an
- * expression of the main process.
- */
 function savingFirstDownloadIn(folder: string): string {
   return `let first = true;
   app.whenReady().then(() => {
@@ -32,7 +22,6 @@ function savingFirstDownloadIn(folder: string): string {
   });`;
 }
 
-/** The files in a folder, none for a folder that does not exist yet. */
 function filesIn(folder: string): string[] {
   return existsSync(folder) ? readdirSync(folder).toSorted() : [];
 }
@@ -42,7 +31,6 @@ describe('context.waitForDownload', () => {
     await using context = await launchApp(LOADED);
     await context.app.open();
 
-    // The main process loops for four seconds: nothing it is asked is answered until then.
     void context.app.evaluate(() => {
       const until = Date.now() + 4000;
       while (Date.now() < until);
@@ -143,7 +131,6 @@ describe.skipIf(process.platform === 'win32')('downloads', () => {
     const download = (route: string): Promise<unknown> => context.app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0]?.webContents.downloadURL(url), `${origin}${route}`);
 
     await download('/held');
-    // Chromium writes the file as soon as the app names it, so it is removed: only the name the unfinished download holds is left to number around.
     await expect.poll(() => existsSync(path.join(downloads, 'report.txt'))).toBe(true);
     rmSync(path.join(downloads, 'report.txt'));
     await download('/now');

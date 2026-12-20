@@ -1,10 +1,3 @@
-/**
- * Importing `@e2e-dev/decision` during `e2e.config.ts` load must stay light for
- * non-model commands (`e2e list`, `e2e cache`, `e2e doctor`) and cache-hit runs.
- * A resolve hook fails `ai`, `zod`, and `@swc/anyfiles-image` in a child Node
- * process so any eager runtime import breaks this test immediately.
- */
-
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
@@ -12,7 +5,6 @@ import { expect, it } from 'vitest';
 const execFileAsync = promisify(execFile);
 const ENTRY_URL = new URL('../dist/index.js', import.meta.url).href;
 
-/** Synchronous resolve hook (Node 22.15+) rejecting heavy runtime-only dependencies. */
 const BLOCK_HEAVY_DEPS = [
   "import { registerHooks } from 'node:module';",
   "const blocked = ['ai', 'zod', '@swc/anyfiles-image'];",

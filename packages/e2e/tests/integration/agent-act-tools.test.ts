@@ -1,4 +1,3 @@
-/** Tools passed to one `agent.act` call reach that call's model, and no other. */
 import { aroundAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
@@ -52,8 +51,6 @@ describe('agent.act tools', () => {
     } finally { project.cleanup(); }
   });
 
-  // Structured results, read as the model reads them: a value spelled by toJSON, and an id that is a key.
-  // A throw makes the call a gap; a stored result is checked again, and has changed.
   it.each([
     ['a value', '({ issued: { toJSON: () => ticket } })', { mode: 'agent-concluded', detail: 'at action 1 of 2, tool next_ticket: tool output changed' }],
     ['a key', "({ [ticket]: 'open' })", { mode: 'agent-concluded', detail: 'at action 1 of 2, tool next_ticket: tool output changed' }],
@@ -137,7 +134,6 @@ describe('agent.act tools', () => {
     } finally { project.cleanup(); }
   }, 120_000);
 
-  // The loop and budgets.runTool both note a project tool's result: counted once, 600 values stay under the cap.
   it('still replays a composed value after a tool returned a large result', async () => {
     const model = installFakeLoopModel(({ prompt, toolResults }) => {
       if (toolResults.length === 0) return [{ toolName: 'list_rows', input: {} }];

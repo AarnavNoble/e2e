@@ -1,26 +1,3 @@
-/**
- * The test line each grammar action of an `e2e mcp` session answers with:
- * the `screen.*` call that repeats the action in a test, so a
- * coding agent can write the test while it walks the flow instead of calling
- * `locate` for every control afterwards. The locator comes from the target as
- * the newest observation listed it, read before the action runs, since the
- * action may remove it. It is tried in the order the skill recommends (role
- * and name, label, placeholder, text, test id) against the live screen with
- * the locator engine, as `locate` tries one: a locator that matches the
- * target and nothing else is printed, one that matches its twins too is
- * narrowed (to the nodes that render, under a container, or by position, in
- * that order), and otherwise the result says why there is no line. The
- * point tools print the line of the listed control they act on by id, or
- * `screen.tapAt` for a bare tap, and say why there is none otherwise. An id
- * an earlier screen listed is found on the newest one as the step finds it
- * for the action: by what it read as, when exactly one node there reads so. The
- * session keeps the lines in order, with the lines `run_code` passed
- * among them, and `test_lines` returns them as a draft test body, lines that
- * continue a resumed test, or lines for a held test's pause point. Only the session
- * catalog wraps its grammar this way; the testing agent's model loop never
- * sees a line.
- */
-
 import path from 'node:path';
 import type { ToolSet } from 'ai';
 import { z } from 'zod';
@@ -41,22 +18,12 @@ import { BUILT_IN_NAMES } from '../collect/built-ins.ts';
 import type { Role } from '@e2e-dev/core/lib/types';
 import { oxcParser, oxcTransform } from '../config/typescript.ts';
 
-/** Matches read per locator while looking for the target among them. */
 const MAX_READ_MATCHES = 50;
-/**
- * Locators tried per target before giving up on a line. Each is one engine
- * resolve, which on a device is a whole snapshot, so a control nothing names
- * costs a bounded wait rather than every narrowing there is.
- */
 const MAX_TRIES = 10;
-/** Containers tried, nearest first, to narrow a locator that matches the target's twins too. */
 const MAX_CONTAINERS = 3;
-/** CSS pixels a match's center may sit outside the target's box and still be the target. */
 const BOX_SLACK = 1;
-/** Screens kept before the newest one, for an id an earlier screen listed: the step keeps as many (`MAX_RECENT_OBSERVATIONS`, less the newest). */
 const MAX_EARLIER_SCREENS = 7;
 
-/** The roles `getByRole` takes, so a node read as `generic` never becomes a role query. */
 const ROLES: ReadonlySet<string> = new Set(
   Object.keys({
     button: true, link: true, textbox: true, searchbox: true, combobox: true, listbox: true, option: true, checkbox: true,
@@ -69,7 +36,6 @@ const ROLES: ReadonlySet<string> = new Set(
   } satisfies Record<Role, true>),
 );
 
-/** One query a line can use, as `locate` takes it. */
 export interface LineQuery {
   readonly role?: string;
   readonly name?: string;
@@ -79,109 +45,69 @@ export interface LineQuery {
   readonly testId?: string;
 }
 
-/** A locator: its expression for the engine and its code for the test. */
 interface Located {
   readonly expression: LocatorExpression;
   readonly code: string;
 }
 
-/** What a line needs of the session around it. */
 export interface TestLineOptions {
-  /** Builds a query's expression and `screen.*` code, as `locate` does (`locateQuery`). */
   readonly query: (query: LineQuery) => Located;
-  /** Every node an expression matches on the live screen now, without waiting (`LocatorEngine.readAllNow`). */
   readonly resolve: (expression: LocatorExpression) => Promise<readonly SemanticNode[]>;
-  /** Whether the action targets the test's pinned screen, if the engine addresses screens. */
   readonly isPrimary?: () => Promise<boolean | undefined>;
-  /** The attempt's secret ledger, for what a read node says before it goes into a line. */
   readonly redact: (text: string) => string;
-  /**
-   * A point in the latest screenshot's pixels, as the point tools take it, in
-   * the viewport pixels `screen.tapAt` and a hit test take; undefined before
-   * the session's first screenshot, when a point tool does nothing.
-   */
   readonly pointOf?: ((x: number, y: number) => ViewportPoint | undefined) | undefined;
-  /** The app's base URL, which a navigation line is made relative to. */
   readonly appBase?: { readonly href: string; readonly origin: string } | undefined;
-  /** The configured credentials and secrets a fill is written with. */
   readonly fills?: TestLineFills | undefined;
-  /** The test the session ran before it went live, as `file:line`: the lines carry on from where it stopped. */
   readonly testRan?: string | undefined;
-  /** Whether the session is attached to a held running test (`screen.pause()` or `--step`). */
   readonly attached?: boolean | undefined;
-  /** Whether the session's agent has a model or custom executor, so tests can call `agent.act`. */
   readonly hasAgent?: boolean | undefined;
-  /** Which gateway serves the session, for where the guide pointer directs the reader. */
   readonly gateway?: SessionGateway | undefined;
 }
 
-/** The names a test fills values from, as the config declares them. */
 export interface TestLineFills {
-  /** Each credential: the name `credentials.user()` takes, its username, and its password secret's name. */
   readonly credentials: readonly { readonly name: string; readonly username: string; readonly password: string }[];
-  /** The `config.secrets` names `secrets.get()` takes. */
   readonly secrets: readonly string[];
 }
 
-/** What an action prints: the line, with a comment when it holds only by position, or why there is none. */
 type LinePlan = { readonly line: string } | { readonly reason: string };
 
-/** Values a test would read from its own environment at replay time. */
 type ReplayInput = 'a credential username' | 'a secret' | 'an upload';
 
-/** A plan, or undefined for a call that does not act (a point tool before any screenshot), which prints and records nothing. */
 type Plan = LinePlan | undefined;
 
-/** What a locator search found: the locator and how the line comments on it, or why there is none. */
 type Found = (Located & { readonly comment?: string }) | { readonly reason: string };
 
-/** A node the newest observation listed, with its ancestors, nearest first, and its document root. */
 interface Listed {
   readonly node: ExecutorNode;
   readonly ancestors: readonly ExecutorNode[];
   readonly root: ExecutorNode;
 }
 
-/** One node of a screen, with its parent's id. */
 interface ScreenEntry {
   readonly node: ExecutorNode;
   readonly parent: string | undefined;
 }
 
-/** An observation's tree, and its nodes by id. */
 interface Screen {
   readonly nodes: ReadonlyMap<string, ScreenEntry>;
-  /** The same nodes in the shape the relocation rule reads (`refound`). */
   readonly redacted: ReadonlyMap<string, RedactedNode>;
 }
 
-/** What one locator matched: how many nodes, and which of them is the target. */
 interface Probe {
   readonly count: number;
-  /** The target's index among the matches; -1 when none of the matches read is placed as it. */
   readonly index: number;
-  /**
-   * Whether the target's place among the matches is certain: the nodes that
-   * read like it are the ones the observation listed, each where it was or
-   * all moved together. False when only the target's own box placed it,
-   * which a twin that moved into it can fool.
-   */
   readonly certain: boolean;
-  /** Every match read, in the locator engine's order. */
   readonly matches: readonly SemanticNode[];
 }
 
-/** The grammar tools that print a line or say why they print none: every one that acts. */
 const LINE_TOOLS: ReadonlySet<string> = new Set([
   'tap', 'double_tap', 'long_press', 'right_click', 'hover', 'type', 'type_secret', 'press', 'select', 'check',
   'drag', 'upload', 'scroll', 'scroll_to', 'navigate', 'back', 'resize_viewport', 'switch_tab', 'close_tab', 'dismiss_keyboard',
   'tap_at', 'hover_at', 'drag_at', 'swipe_at', 'type_at', 'press_at', 'select_at',
 ]);
 
-/** The tools whose value may go in through the keyboard rather than as a fill, which no locator line repeats. */
 const TYPING_TOOLS: ReadonlySet<string> = new Set(['type', 'type_at']);
 
-/** The locator method each node verb's tool repeats as. */
 const NODE_METHODS: Readonly<Record<string, string>> = {
   tap: 'tap',
   double_tap: 'doubleTap',
@@ -190,27 +116,17 @@ const NODE_METHODS: Readonly<Record<string, string>> = {
   hover: 'hover',
 };
 
-/** One recorded action: its line, or why it has none. */
 type Entry = { readonly tool: string } & LinePlan;
 
-/** The test lines of one session: the observations it keeps for them, the wrapped grammar, and `test_lines`. */
 export class SessionTestLines {
   private screen: Screen | undefined;
-  /** The screens before the newest one, oldest first. */
   private readonly earlier: Screen[] = [];
   private readonly entries: Entry[] = [];
-  /** The tab the newest observation showed, numbered as `switch_tab` counts them; undefined with one tab open. */
   private tab: number | undefined;
-  /** The step context `watch` wrapped, whose hit test places a point tool's target. */
   private context: ActionContext | undefined;
 
   constructor(private readonly options: TestLineOptions) {}
 
-  /**
-   * The step context with every observation it takes kept for the lines:
-   * each asks for the tree, which is indexed and then dropped again unless
-   * the caller asked for it, so what the caller reads does not change.
-   */
   watch<C extends ActionContext>(context: C): C {
     this.context = context;
     const observe = async (options: ExecutorObserveOptions = {}): Promise<ExecutorObservation> => {
@@ -220,43 +136,36 @@ export class SessionTestLines {
       const { tree: _tree, ...rest } = observation;
       return rest;
     };
-    // Keep the live context and its redactor when intercepting observe.
     return new Proxy(context, {
       get: (target, key) => (key === 'observe' ? observe : Reflect.get(target, key, target)),
     });
   }
 
-  /** Records the session's first navigation or launch. */
   opened(url?: string): void {
     const line = url === undefined ? 'await app.open();' : navigationLine(url, this.options.appBase);
     this.entries.push({ tool: 'open_session', line });
   }
 
-  /** Records what `run_code` ran, as its recorder wrote it: the lines that passed, and why reads a test needs have none. */
   ran(lines: readonly (string | { readonly reason: string })[]): void {
     for (const line of lines) this.entries.push(typeof line === 'string' ? { tool: 'run_code', line } : { tool: 'run_code', ...line });
   }
 
-  /** The grammar tools, each that has a line answering with it after its lead. */
   wrap(tools: ToolSet): ToolSet {
     return Object.fromEntries(
       Object.entries(tools).map(([name, tool]) => [name, LINE_TOOLS.has(name) && tool.execute !== undefined ? this.wrapped(name, tool) : tool]),
     );
   }
 
-  /** CLI sessions point to the skill, MCP sessions to their guide resource. */
   private get guide(): string {
     return this.options.gateway === 'cli' ? CLI_SKILL_GUIDE : 'e2e://guide';
   }
 
-  /** Lines from a resumed or attached test belong at its stopping point. */
   private guidance(): string {
     if (this.options.testRan !== undefined) return "Use these lines to continue the existing test where it stopped. Keep the test's outcome checks together at the end.";
     if (this.options.attached === true) return "Use these lines at the pause point of the held test. Keep the test's outcome checks together at the end.";
     return 'Split the draft into tests, one behavior each. Arrange the starting state, act, then check the outcome at the end. A check of a screen the flow later leaves belongs to its own test. Name a locator a test repeats.';
   }
 
-  /** The read-only `test_lines` catalog tool. */
   tool(): ToolSet[string] {
     return {
       description:
@@ -268,7 +177,6 @@ export class SessionTestLines {
     };
   }
 
-  /** The recorded lines with placement guidance for a fresh draft, a resumed test, or a held test's pause point. */
   draft(): string {
     if (this.entries.length === 0) {
       return 'No test lines yet. Each action (tap, type, select, check, and the rest) prints the line that repeats it in a test, run_code adds the lines that pass, and this tool returns them in order.';
@@ -289,7 +197,6 @@ export class SessionTestLines {
     ].join('\n');
   }
 
-  /** Only a fresh draft needs fixture declarations and suggestions for splitting the lines. */
   private placement(count: string, body: readonly string[]): { lead: string; place: string } {
     const { testRan, attached, hasAgent } = this.options;
     if (testRan !== undefined) {
@@ -314,11 +221,6 @@ export class SessionTestLines {
     };
   }
 
-  /**
-   * Keeps an observation's tree as the newest screen, and the one before it
-   * among the earlier ones; one without a tree leaves no id to look up, now
-   * or from before, as for the step.
-   */
   private keep(observation: ExecutorObservation): void {
     this.tab = observation.tabs?.active;
     if (observation.tree === undefined) {
@@ -331,13 +233,6 @@ export class SessionTestLines {
     this.screen = indexScreen(observation.tree);
   }
 
-  /**
-   * The node an id names on the newest screen, with its ancestors. An id only
-   * an earlier screen listed (an engine that numbers every screen afresh) is
-   * found as the step finds it for the action: the node it named on the
-   * newest screen that listed it, if exactly one node on the newest screen
-   * reads like it.
-   */
   private listed(id: string): Listed | undefined {
     const screen = this.screen;
     if (screen === undefined) return undefined;
@@ -353,13 +248,6 @@ export class SessionTestLines {
     return { node: entry.node, ancestors, root: ancestors.at(-1) ?? entry.node };
   }
 
-  /**
-   * The newest screen's entry for what `id` named on the latest earlier
-   * screen that listed it, re-found by the rule the step's action uses
-   * (`describeTarget` and `relocateDescriptor`, as `refound` in the
-   * observation feed): role, name, test id, placeholder, and input purpose,
-   * the text only for a node with neither a name nor a test id.
-   */
   private refound(id: string, screen: Screen): ScreenEntry | undefined {
     for (let index = this.earlier.length - 1; index >= 0; index -= 1) {
       const was = this.earlier[index]!.nodes.get(id)?.node;
@@ -372,7 +260,6 @@ export class SessionTestLines {
     return undefined;
   }
 
-  /** A grammar tool that works out its line before the action and adds it to the result after. */
   private wrapped(name: string, tool: ToolSet[string]): ToolSet[string] {
     const execute = tool.execute!;
     return {
@@ -389,7 +276,6 @@ export class SessionTestLines {
     } as ToolSet[string];
   }
 
-  /** Check before the action can move focus. A surviving tab can be number one without being the pinned screen. */
   private async forActiveScreen(planned: Plan): Promise<Plan> {
     if (planned === undefined || 'reason' in planned) return planned;
     const tab = this.tab;
@@ -404,7 +290,6 @@ export class SessionTestLines {
     return { reason: `it ran on tab ${String(tab)}, and a test's screen and app stay on the first tab; take that tab from context.screens() and call it on that screen` };
   }
 
-  /** Records a performed action's line and puts it after the result's lead; a failed action gets none. */
   private annotate(name: string, output: ScreenOutput, plan: Plan): ScreenOutput {
     const text = typeof output === 'string' ? output : output.text;
     if (plan === undefined || isFailedResult(name, text)) return output;
@@ -419,7 +304,6 @@ export class SessionTestLines {
     return typeof output === 'string' ? annotated : { ...output, text: annotated };
   }
 
-  /** The line an action will print, worked out before it runs, while its target is still on screen. */
   private async plan(name: string, input: Readonly<Record<string, unknown>>): Promise<Plan> {
     const target = stringField(input, 'target');
     const method = NODE_METHODS[name];
@@ -487,11 +371,6 @@ export class SessionTestLines {
     }
   }
 
-  /**
-   * A point tap or hover: `screen.tapAt` where the engine takes the bare
-   * point, as the step then does, else the line of the listed control under
-   * the point, which the step acts on by id.
-   */
   private async pointVerb(name: 'tap_at' | 'hover_at', input: Readonly<Record<string, unknown>>): Promise<Plan> {
     const hit = await this.hitAt(input, 'x', 'y');
     if (hit === undefined || 'reason' in hit) return hit;
@@ -504,7 +383,6 @@ export class SessionTestLines {
     return this.onTarget(hit.control.id, (locator) => `${locator}.${tap ? 'tap' : 'hover'}()`);
   }
 
-  /** A point drag: the line of the two listed controls the step drags between by id; a drag between bare points has no screen call. */
   private async pointDrag(input: Readonly<Record<string, unknown>>): Promise<Plan> {
     const from = await this.hitAt(input, 'x', 'y');
     if (from === undefined || 'reason' in from) return from;
@@ -515,7 +393,6 @@ export class SessionTestLines {
     return this.drag(from.control.id, to.control.id);
   }
 
-  /** A point swipe: `screen.swipe` between the two points, the call the step's engine runs it through. */
   private async pointSwipe(input: Readonly<Record<string, unknown>>): Promise<Plan> {
     const from = await this.hitAt(input, 'x', 'y');
     if (from === undefined || 'reason' in from) return from;
@@ -524,11 +401,6 @@ export class SessionTestLines {
     return { line: `await screen.swipe({ from: ${pointCode(from.point)}, to: ${pointCode(to.point)} }); // bare points hold only while the layout does` };
   }
 
-  /**
-   * A point type, key press, or select: the line of the listed control under
-   * the point, which the step acts on by id. A point on nothing listed was
-   * tapped and given the keys, which no locator line repeats.
-   */
   private async pointControl(name: 'type_at' | 'press_at' | 'select_at', input: Readonly<Record<string, unknown>>): Promise<Plan> {
     const hit = await this.hitAt(input, 'x', 'y');
     if (hit === undefined || 'reason' in hit) return hit;
@@ -541,11 +413,6 @@ export class SessionTestLines {
     return this.onTarget(hit.control.id, (locator) => `${locator}.press(${JSON.stringify(stringField(input, 'key') ?? '')})`);
   }
 
-  /**
-   * What the newest screen lists at a point tool's point, through the step's
-   * own hit test, which the tool's action resolves its target through too;
-   * undefined before the session's first screenshot, when the tool does nothing.
-   */
   private async hitAt(input: Readonly<Record<string, unknown>>, xKey: string, yKey: string): Promise<PointHit | { readonly reason: string } | undefined> {
     const x = input[xKey];
     const y = input[yKey];
@@ -556,14 +423,12 @@ export class SessionTestLines {
     return await this.context.actions.hitTest(point);
   }
 
-  /** A line acting on one target, or why there is none. */
   private async onTarget(id: string | undefined, act: (locator: string) => string, input?: ReplayInput): Promise<LinePlan> {
     const found = await this.locator(id, input);
     if ('reason' in found) return found;
     return { line: `await ${act(found.code)};${found.comment === undefined ? '' : ` // ${found.comment}`}` };
   }
 
-  /** A drag's line: both ends need a locator. */
   private async drag(source: string | undefined, destination: string | undefined): Promise<LinePlan> {
     const from = await this.locator(source);
     if ('reason' in from) return from;
@@ -573,35 +438,24 @@ export class SessionTestLines {
     return { line: `await ${from.code}.dragTo(${to.code});${comments.length === 0 ? '' : ` // ${comments.join('; ')}`}` };
   }
 
-  /** A typed value as the line spells it: a credential's username by its name, anything else as written. */
   private typed(id: string, value: string): Promise<LinePlan> {
     const credential = this.options.fills?.credentials.find((candidate) => candidate.username === value);
     if (credential === undefined) return this.onTarget(id, (locator) => `${locator}.fill(${JSON.stringify(value)})`);
     return this.onTarget(id, (locator) => `${locator}.fill(credentials.user(${JSON.stringify(credential.name)}).username)`, 'a credential username');
   }
 
-  /** How a test names a secret `type_secret` filled: a credential's password, or a config secret. */
   private secretExpression(name: string): string | undefined {
     const credential = this.options.fills?.credentials.find((candidate) => candidate.password === name);
     if (credential !== undefined) return `credentials.user(${JSON.stringify(credential.name)}).password`;
     return this.options.fills?.secrets.includes(name) === true ? `secrets.get(${JSON.stringify(name)})` : undefined;
   }
 
-  /**
-   * The locator a test line uses for a target id: the first query from the
-   * node's own fields that matches it alone; else the query that matched it
-   * among its twins, kept to the nodes that render or scoped under a
-   * container that tells them apart; else that query by position, with a
-   * comment saying so, when its place among the twins is certain. A node
-   * with no field to query is found by its role the same way.
-   */
   private async locator(id: string | undefined, input?: ReplayInput): Promise<Found> {
     if (id === undefined) return { reason: 'the action names no node' };
     const listed = this.listed(id);
     if (listed === undefined) return { reason: `#${id.replace(/^#/, '')} is not on the newest screen` };
     const { framePath } = listed.node;
     if (framePath === undefined || framePath.length === 0) return this.findLocator(listed);
-    // A verified frame selector can point to a different site when the test runs.
     if (input !== undefined) return { reason: `replay cannot verify the destination of ${input} inside a frame` };
     if (framePath.some((selector) => selector.includes('<secret:') || this.options.redact(selector) !== selector)) {
       return { reason: 'a frame selector contains a secret' };
@@ -611,7 +465,6 @@ export class SessionTestLines {
     }
     const found = await this.findLocator(listed);
     if ('reason' in found) return found;
-    // A sibling may have taken the frame's position while we narrowed the query.
     if ((await this.resolve(found.expression, listed.node)).length !== 1) {
       return { reason: 'the frame path or locator changed while checking the target' };
     }
@@ -621,14 +474,12 @@ export class SessionTestLines {
     return { ...found, code: found.code.replace(/^screen/, () => root), ...(comment === '' ? {} : { comment }) };
   }
 
-  /** Keep the observation id in live probes only. Engines that ignore the scope cannot supply a verified path. */
   private async resolve(source: LocatorExpression, { id, framePath }: ExecutorNode): Promise<readonly SemanticNode[]> {
     if (framePath === undefined || framePath.length === 0) return this.options.resolve(source);
     const nodes = await this.options.resolve({ kind: 'custom', type: 'observedTarget', value: [id, ...framePath], source });
     return nodes.every((node) => node.framePath?.length === framePath.length && node.framePath.every((part, i) => part === framePath[i])) ? nodes : [];
   }
 
-  /** Probe each complete candidate inside the target's document, including narrowed queries. */
   private async findLocator(listed: Listed): Promise<Found> {
     const { node } = listed;
     let tries = MAX_TRIES;
@@ -653,8 +504,6 @@ export class SessionTestLines {
       }
       if (probe.count > 1 && (twins === undefined || (probe.certain && !twins.probe.certain))) twins = { located, probe };
     }
-    // The tree an observation hands over carries no test id; the node the
-    // locator engine read does, found among the matches of its role.
     let byRole: { readonly located: Located; readonly probe: Probe } | undefined;
     if (match === undefined && node.role !== undefined && ROLES.has(node.role)) {
       const located = this.options.query({ role: node.role });
@@ -665,16 +514,12 @@ export class SessionTestLines {
         byRole = { located, probe };
       }
     }
-    // Only a match placed for certain lends its test id: one its box alone
-    // placed may be a twin that moved there, and its id would name the twin.
     const testId = !matchCertain || match?.testId === undefined ? undefined : clean(this.options.redact(match.testId));
     if (testId !== undefined) {
       const located = this.options.query({ testId });
       const probe = await attempt(located.expression);
       if (probe !== undefined && probe.count === 1 && probe.matches[0]?.testId === match?.testId) return located;
     }
-    // A control nothing names is found by its role: alone when it is the
-    // only one, else told from the others of its role as named twins are.
     if (queries.length === 0 && byRole !== undefined) {
       if (byRole.probe.count === 1 && byRole.probe.index === 0) {
         const where = (node.framePath?.length ?? 0) === 0 ? 'on the screen' : 'in this frame';
@@ -704,8 +549,6 @@ export class SessionTestLines {
       if (probe.count === 1 && probe.index === 0) return { expression, code: `${scope.located.code}${twins.located.code.replace(/^screen/, '')}` };
     }
     const { count, index, certain } = twins.probe;
-    // A position is only as good as the evidence for it: a box from the
-    // observation may have moved onto a twin since.
     if (!certain) return { reason: `it shares ${twins.located.code} with ${String(count - 1)} other nodes, and nothing on the screen tells it apart for certain` };
     return {
       expression: { kind: 'index', source: twins.located.expression, index },
@@ -714,17 +557,6 @@ export class SessionTestLines {
     };
   }
 
-  /**
-   * How many nodes a locator matches now, and which of them is the target.
-   * When every match was read and the matches that read like the target are
-   * the twins the observation listed under `within`, each where it was or
-   * all moved together, the target's place is certain: the twin in its turn,
-   * or, when the engine lists them in another order than the observation
-   * (light DOM before shadow roots), the one still in its box. Otherwise it
-   * is the one match centered in its box from the observation, as an inner
-   * text element sits inside the button it names, and the place is not
-   * certain.
-   */
   private async probe(expression: LocatorExpression, listed: Listed, within: ExecutorNode): Promise<Probe> {
     const nodes = await this.resolve(expression, listed.node);
     const matches = nodes.slice(0, MAX_READ_MATCHES);
@@ -746,11 +578,6 @@ export class SessionTestLines {
   }
 }
 
-/**
- * The queries a node's own fields give, in the order the skill recommends:
- * role and name, then label, placeholder, and text. The test id is not among
- * an observation's fields; the line search reads it off the live node.
- */
 export function nodeQueries(node: ExecutorNode): readonly LineQuery[] {
   const queries: LineQuery[] = [];
   const name = clean(node.name);
@@ -764,12 +591,6 @@ export function nodeQueries(node: ExecutorNode): readonly LineQuery[] {
   return queries;
 }
 
-/**
- * The `screen.navigate` line for a navigation: a URL on the app's origin as
- * its path, so the line holds on the port the next run gets, a file beside a
- * `file:` app relative to the app's file, so it holds in another checkout,
- * and anything else as given.
- */
 export function navigationLine(url: string, base: { readonly href: string; readonly origin: string } | undefined): string {
   const line = (target: string): string => `await screen.navigate(${JSON.stringify(target)});`;
   if (base === undefined || !URL.canParse(url, base.href)) return line(url);
@@ -779,19 +600,12 @@ export function navigationLine(url: string, base: { readonly href: string; reado
   if (app.protocol === 'file:') {
     if (resolved.protocol !== 'file:' || resolved.host !== app.host) return line(url);
     const relative = path.posix.relative(path.posix.dirname(app.pathname), resolved.pathname);
-    // Leading `./` keeps a name with a colon from reading as a URL scheme.
     return relative === '' || relative === '..' || relative.startsWith('../') ? line(url) : line(`./${relative}${rest}`);
   }
   if (resolved.origin === base.origin && !resolved.pathname.startsWith('//')) return line(`${resolved.pathname}${rest}`);
   return line(url);
 }
 
-/**
- * The containers a locator can be scoped under to tell the target from its
- * twins, nearest first: an ancestor with a role, by its name, or by the
- * first text it holds outside the target, the way a test scopes the
- * "Delete" button of one row.
- */
 function containerScopes(listed: Listed, query: (query: LineQuery) => Located): { readonly located: Located; readonly within: ExecutorNode }[] {
   const scopes: { readonly located: Located; readonly within: ExecutorNode }[] = [];
   let containers = 0;
@@ -814,7 +628,6 @@ function containerScopes(listed: Listed, query: (query: LineQuery) => Located): 
   return scopes;
 }
 
-/** The first text a container holds, depth first, outside the subtree of `skip`. */
 function firstText(node: ExecutorNode, skip: string): string | undefined {
   for (const child of node.children ?? []) {
     if (child.id === skip) continue;
@@ -829,23 +642,16 @@ function firstText(node: ExecutorNode, skip: string): string | undefined {
   return undefined;
 }
 
-/**
- * A bare query kept to the nodes that render, the way a test steps past a
- * hidden twin (`visible: true`); undefined for anything else, or a query
- * whose code already carries options.
- */
 function visibleOnly(located: Located): Located | undefined {
   const { expression, code } = located;
   if (expression.kind !== 'query' || expression.scope !== undefined || code.includes('{')) return undefined;
   return { expression: { ...expression, query: { ...expression.query, visible: true } }, code: `${code.slice(0, -1)}, { visible: true })` };
 }
 
-/** A query expression scoped under another expression; undefined for an expression that is not a bare query. */
 function scopedUnder(child: LocatorExpression, scope: LocatorExpression): LocatorExpression | undefined {
   return child.kind === 'query' && child.scope === undefined ? { ...child, scope } : undefined;
 }
 
-/** Whether a node the locator engine read sits with its center inside the target's box from the observation. */
 function centeredIn(match: SemanticNode, target: ExecutorNode): boolean {
   const box = target.rect;
   const found = match.rect;
@@ -855,21 +661,11 @@ function centeredIn(match: SemanticNode, target: ExecutorNode): boolean {
   return x >= box.x - BOX_SLACK && x <= box.x + box.width + BOX_SLACK && y >= box.y - BOX_SLACK && y <= box.y + box.height + BOX_SLACK;
 }
 
-/**
- * What a node reads as: its role, name, text, and placeholder, in the
- * one-line form. A node the locator engine read passes the ledger first, as
- * the observation's nodes already did.
- */
 function identityOf(node: ExecutorNode | SemanticNode, redact: (text: string) => string = (text) => text): string {
   const field = (value: string | undefined) => clean(value === undefined ? undefined : redact(value)) ?? '';
   return [node.role ?? '', field(node.name), field(node.text), field(node.attributes?.['placeholder'])].join('\u0000');
 }
 
-/**
- * The nodes under `root` that read like the target, in the observation's
- * order, the target among them; only those in the target's own frame, which
- * is the only one a locator without a frame reaches.
- */
 function twinsOf(root: ExecutorNode, target: ExecutorNode): readonly ExecutorNode[] {
   const self = identityOf(target);
   const frame = JSON.stringify(target.framePath ?? []);
@@ -882,7 +678,6 @@ function twinsOf(root: ExecutorNode, target: ExecutorNode): readonly ExecutorNod
   return twins;
 }
 
-/** Whether each live twin, taken in turn, sits where its observed twin sat, every one moved by the same offset. */
 function movedTogether(observed: readonly ExecutorNode[], live: readonly SemanticNode[]): boolean {
   let shift: { readonly x: number; readonly y: number } | undefined;
   return observed.every((twin, index) => {
@@ -895,7 +690,6 @@ function movedTogether(observed: readonly ExecutorNode[], live: readonly Semanti
   });
 }
 
-/** Whether every live twin is centered in the box of exactly one observed twin, each box taken once: the same twins, none moved. */
 function stayedPut(observed: readonly ExecutorNode[], live: readonly SemanticNode[]): boolean {
   const taken = new Set<string>();
   return live.every((match) => {
@@ -907,13 +701,11 @@ function stayedPut(observed: readonly ExecutorNode[], live: readonly SemanticNod
   });
 }
 
-/** A viewport point as a test writes it, to the hundredth of a pixel. */
 function pointCode(point: ViewportPoint): string {
   const coordinate = (value: number): string => String(Math.round(value * 100) / 100);
   return `{ x: ${coordinate(point.x)}, y: ${coordinate(point.y)} }`;
 }
 
-/** Indexes an observation's tree by id, each node with its parent's id. */
 function indexScreen(root: ExecutorNode): Screen {
   const nodes = new Map<string, ScreenEntry>();
   const redacted = new Map<string, RedactedNode>();
@@ -926,30 +718,22 @@ function indexScreen(root: ExecutorNode): Screen {
   return { nodes, redacted };
 }
 
-/**
- * A listed node in the shape the relocation rule reads. The listing is
- * already redacted, and the rule reads the fields both shapes share; a
- * node's children are not read, since a re-found target names no container.
- */
 function asRedacted(node: ExecutorNode): RedactedNode {
   // oxlint-disable-next-line e2e/no-chained-type-assertions -- mints the phantom REDACTED brand for a node the listing already redacted, as `redactNode` does
   return { ...node, ref: { id: node.id, revision: '' } } as unknown as RedactedNode;
 }
 
-/** Text in the one-line form a locator matches against, or undefined for none. */
 function clean(text: string | undefined): string | undefined {
   if (text === undefined) return undefined;
   const collapsed = collapseText(text);
   return collapsed === '' ? undefined : collapsed;
 }
 
-/** A string argument of a tool call, or undefined. */
 function stringField(input: Readonly<Record<string, unknown>>, key: string): string | undefined {
   const value = input[key];
   return typeof value === 'string' ? value : undefined;
 }
 
-/** Whether a tool's input is an object to read arguments from. */
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null;
 }
@@ -957,14 +741,8 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 const FIXTURE_INJECT_MODULE = '\0e2e-fixtures';
 const fixtureImports = Object.fromEntries(BUILT_IN_NAMES.map((name) => [name, FIXTURE_INJECT_MODULE]));
 
-/** Skip comments, quoted text and member names when a draft cannot be parsed. */
 const NON_REFERENCE_TEXT = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|\.\s*[\w$]+/g;
 
-/**
- * Oxc injects imports only for unbound references. An async arrow lets it
- * parse `await` and `return` as it would in a test body. Keep `screen` first,
- * then the remaining names in draft order.
- */
 function fixturesIn(body: readonly string[]): readonly string[] {
   const source = body.join('\n');
   const { code, errors } = oxcTransform().transformSync('draft.ts', `void (async () => {\n${source}\n});`, { inject: fixtureImports });
@@ -982,8 +760,6 @@ function fixturesIn(body: readonly string[]): readonly string[] {
   remaining.delete('screen');
   if (remaining.size < 2) return ['screen', ...remaining];
 
-  // Imports give us the free names in unspecified order. Visit the body to
-  // order them without counting text in comments, strings or regex literals.
   const ordered = ['screen'];
   const keys = new Set<number>();
   const { program } = parsed;

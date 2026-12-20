@@ -1,4 +1,3 @@
-/** Elements in an iframe a CSS transform draws, tapped through the public `launch(web())` API and observed through the engine handle an agent reads. */
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { firefox, webkit } from 'playwright-core';
@@ -9,13 +8,10 @@ import { web, type BrowserName } from '../../src/index.ts';
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
 import { appAt, call, openHandle, startWorker } from '../helpers/harness.ts';
 
-/** Two 100 by 40 buttons side by side, each recording a click on it in the top document's `window.clicked`. */
 const FRAME_DOCUMENT = "<style>body{margin:0}button{display:block;float:left;width:100px;height:40px;margin:0;border:0}</style><button onclick='top.clicked.push(this.textContent)'>Left</button><button onclick='top.clicked.push(this.textContent)'>Right</button>";
 
-/** The start of every page: no body margin, and the list a click in a frame records into. */
 const PAGE = '<!doctype html><style>body{margin:0}</style><script>window.clicked = []</script>';
 
-/** The first node in `tree` named `name`, depth first. */
 function named(tree: SemanticNode, name: string): SemanticNode | undefined {
   if (tree.name === name) return tree;
   for (const child of tree.children ?? []) {
@@ -25,12 +21,10 @@ function named(tree: SemanticNode, name: string): SemanticNode | undefined {
   return undefined;
 }
 
-/** A page with the two buttons in a 200 by 40 iframe styled by `style`, laid out at 50, 50, and placed in the page by `wrap`. */
 function framed(style: string, wrap = (iframe: string) => iframe): string {
   return `${PAGE}${wrap(`<iframe style="display:block;border:0;width:200px;height:40px;margin:50px;${style}" srcdoc="${FRAME_DOCUMENT}"></iframe>`)}`;
 }
 
-/** The browsers other than Chromium, where Playwright's builds are installed. */
 const OTHER_BROWSERS: readonly { name: BrowserName; installed: boolean }[] = [
   { name: 'firefox', installed: existsSync(firefox.executablePath()) },
   { name: 'webkit', installed: existsSync(webkit.executablePath()) },
@@ -45,7 +39,6 @@ const ROUTES: Readonly<Record<string, string>> = {
   '/unchanged': framed('scale:1;rotate:0deg'),
   '/in-inline': framed('', (iframe) => `<span style="transform:scale(2)">${iframe}</span>`),
   '/in-contents': framed('', (iframe) => `<div style="display:contents;transform:scale(2)">${iframe}</div>`),
-  // The modal dialog is in the top layer, which the mirror on the element around it does not draw.
   '/in-dialog': framed('', (iframe) => `<div style="transform:scaleX(-1)"><dialog style="margin:0;padding:0;border:0;width:300px;height:140px">${iframe}</dialog></div><script>document.querySelector('dialog').showModal()</script>`),
   '/offset-calc': framed('translate:calc(10% + 2px) 3px'),
   '/fractional': framed('width:33.3333%'),
@@ -54,15 +47,11 @@ const ROUTES: Readonly<Record<string, string>> = {
   '/flipped-twice': framed('transform:rotateY(180deg)', (iframe) => `<div style="width:300px;transform:rotateY(180deg);transform-style:preserve-3d">${iframe}</div>`),
   '/barely-widened': `${PAGE}<iframe style="display:block;border:0;width:2000px;height:40px;transform-origin:0 0;transform:scaleX(1.0005)" srcdoc="<style>body{margin:0}button{display:block;width:2000px;height:40px;margin:0;border:0}</style><button>Left</button>"></iframe>`,
   '/barely-narrowed': `${PAGE}<iframe style="display:block;border:0;width:1000px;height:40px;transform-origin:0 0;transform:scaleX(0.9992)" srcdoc="<style>body{margin:0}button{display:block;width:1000px;height:40px;margin:0;border:0}</style><button>Left</button>"></iframe>`,
-  // The wrapper's plane crosses the frame's, and the half of it in front would take the clicks the frame's right half shows.
   '/turned-back': framed('transform:rotateY(40deg);pointer-events:auto', (iframe) => `<div style="width:300px;transform:rotateY(-40deg);transform-style:preserve-3d;pointer-events:none">${iframe}</div>`),
   '/on-path': framed("offset-path:path('M 150 70 L 0 70');offset-rotate:auto"),
-  // A whole turn draws the frame upright, but only the browser's drawing can say so, which a turn by no angle does not need.
   '/upright-middle': framed('rotate:360deg'),
-  // The outer frame's border, padding, and scale all count when the inner frame's drawn size is measured against its layout.
   '/nested-upright': `${PAGE}<iframe style="display:block;border:10px solid black;padding:15px;width:400px;height:200px;transform:scale(2);transform-origin:0 0" src="/upright-middle"></iframe>`,
   '/nested-scaled': `${PAGE}<iframe style="display:block;border:0;width:500px;height:200px;margin:10px;transform:scale(2);transform-origin:0 0" src="/scaled"></iframe>`,
-  // A form names its fields as its own properties, so this one hides the form's `matches`.
   '/in-form': framed('', (iframe) => `<form><input type="hidden" name="matches">${iframe}</form>`),
   '/dialog-tilted': framed('', (iframe) => `<div style="perspective:250px"><dialog style="margin:0;padding:0;border:0;width:300px;height:140px;transform:rotateY(20deg)">${iframe}</dialog></div><script>document.querySelector('dialog').showModal()</script>`),
   '/bordered-perspective': framed('border:10px solid black;padding:15px;transform:perspective(200px) scale(2);transform-origin:0 0'),
@@ -115,9 +104,6 @@ describe('an iframe a CSS transform draws', () => {
     }
   }, 60_000);
 
-  // FIXME: Chromium's own tap maps its point through each frame's transform on its own, which misses how a turn of a
-  // frame composes with turns above it in one 3D space, so it finds the frame covered and refuses the tap rather than
-  // tapping where the element does not show.
   it('refuses a tap at a position in an element of a frame turned twice in one 3D space, and a tap of the element, without tapping anything', async () => {
     await using session = await launch(prepared);
     await session.screen.navigate('/turned-twice');
@@ -137,7 +123,6 @@ describe('an iframe a CSS transform draws', () => {
     expect(await session.screen.evaluate<string[]>('window.clicked')).toEqual(['Right']);
   });
 
-  // Chromium's own tap with no position misses an element a motion path turns, so only the refusal is checked here.
   it('refuses a tap at a position in an element of a frame a motion path turns', async () => {
     await using session = await launch(prepared);
     await session.screen.navigate('/on-path');
@@ -175,9 +160,7 @@ describe('an iframe a CSS transform draws', () => {
         '/fractional': { x: 50, y: 50, width: 100, height: 40 },
         '/turned-twice': undefined,
         '/flattened': undefined,
-        // Two half turns about the middle both share draw the frame as laid out.
         '/flipped-twice': { x: expect.closeTo(50, 3), y: 50, width: expect.closeTo(100, 3), height: 40 },
-        // The two turns about the middle both share cancel out in one 3D space.
         '/turned-back': { x: expect.closeTo(50, 3), y: 50, width: expect.closeTo(100, 3), height: 40 },
         '/on-path': undefined,
         '/upright-middle': { x: 50, y: 50, width: 100, height: 40 },
@@ -186,7 +169,6 @@ describe('an iframe a CSS transform draws', () => {
         '/barely-widened': { x: 0, y: 0, width: expect.closeTo(2001, 2), height: 40 },
         '/barely-narrowed': { x: 0, y: 0, width: expect.closeTo(999.2, 2), height: 40 },
         '/in-form': { x: 50, y: 50, width: 100, height: 40 },
-        // Drawn without the perspective above it, the dialog's turn only narrows it: by cos 20deg about its middle.
         '/dialog-tilted': { x: expect.closeTo(150 - 100 * Math.cos(Math.PI / 9), 3), y: 50, width: expect.closeTo(100 * Math.cos(Math.PI / 9), 3), height: 40 },
         '/bordered-perspective': { x: 100, y: 100, width: 200, height: 80 },
         '/bordered-scaled': { x: 100, y: 100, width: 200, height: 80 },
@@ -198,7 +180,6 @@ describe('an iframe a CSS transform draws', () => {
     }
   }, 60_000);
 
-  // These browsers tell a page nothing of how they draw a frame, so only a frame CSS alone places gets boxes there.
   describe.each(OTHER_BROWSERS)('in $name', ({ name, installed }) => {
     let other: PreparedEngine<ReturnType<typeof web>>;
 
@@ -282,16 +263,13 @@ describe('an iframe a CSS transform draws', () => {
 });
 
 describe('an out-of-process iframe a CSS transform draws', () => {
-  // The page and its frame are on two sites, so a browser that isolates sites draws the frame in another process.
   const server = createServer((request, response) => {
     const port = request.socket.localPort;
     response.writeHead(200, { 'content-type': 'text/html' });
     const listen = "<!doctype html><style>body{margin:0}</style><script>window.clicked = []; addEventListener('message', (event) => clicked.push(event.data))</script>";
     const pages: Readonly<Record<string, string>> = {
       '/': `${listen}<iframe style="display:block;border:0;width:200px;height:40px;margin:50px;rotate:360deg" src="http://localhost:${port}/frame"></iframe>`,
-      // The cross-site frame's document holds an upright turned frame, which holds another on the same site, both drawn by its process.
       '/nested': `${listen}<iframe style="display:block;border:0;width:400px;height:200px;margin:10px" src="http://localhost:${port}/outer"></iframe>`,
-      // A cross-site frame scaled from its top left holds a frame on its own site, placed inside it at 30, 20.
       '/scaled-nested': `${listen}<iframe style="display:block;border:0;width:400px;height:200px;margin:10px;transform:scale(2);transform-origin:0 0" src="http://localhost:${port}/holder"></iframe>`,
       '/holder': '<!doctype html><style>body{margin:0}</style><iframe style="display:block;border:0;width:200px;height:40px;margin:20px 30px" src="/frame"></iframe>',
       '/outer': '<!doctype html><style>body{margin:0}</style><iframe style="display:block;border:0;width:300px;height:140px;margin:20px;rotate:360deg" src="/middle"></iframe>',

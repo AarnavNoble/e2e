@@ -1,15 +1,6 @@
-/**
- * The pages every intake reads: the web engine's cross-check pages, and the
- * frame and locator pages below. None of the cross-check pages has a frame a
- * read enters, and frames are where the engines' readers and projections were
- * written apart, so these cover what those leave out. The locator pages cover
- * cases that only locator queries distinguish and page reads don't show.
- */
-
 import { FIXTURE_PAGES, type FixturePage } from '../../../packages/web/tests/crosscheck/fixtures.ts';
 
 type Page = FixturePage & {
-  /** Extra labels to query in `src/queries.ts` when the reference read omits them. */
   readonly labels?: readonly string[];
 };
 
@@ -61,7 +52,6 @@ const LOCATOR_PAGES: readonly Page[] = [
           '<label>Email <input data-testid="shadow-email"></label>';
       </script>
     `,
-    // The reader skips canvas fallback content, so the reference read produces no query for this button.
     labels: ['Chart options'],
   },
 ];

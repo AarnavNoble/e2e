@@ -16,7 +16,6 @@ import { useFakeTime } from '../helpers/fake-time.ts';
 
 useFakeTime();
 
-/** Publishes a fake attempt for one test; `end()` clears it. */
 function attempt(options: { assertionTimeout: number; deadlineMs: number }) {
   const cancel = new AbortController();
   const end = new AbortController();
@@ -43,7 +42,6 @@ async function failsWith(run: () => Promise<void>, ...patterns: RegExp[]): Promi
   return error.message;
 }
 
-/** A read whose value settles after `settleAfter` samples. */
 function settling<T>(before: T, after: T, settleAfter: number): { read: () => T; reads: () => number } {
   let reads = 0;
   return {
@@ -364,7 +362,6 @@ describe('expect.poll in a poll scope', () => {
     }, read.signal);
   });
 
-  /** A read that counts its calls and never passes `toBe('done')`. */
   function counting(): { read: () => string; reads: () => number } {
     let reads = 0;
     return {

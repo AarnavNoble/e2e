@@ -1,13 +1,3 @@
-/**
- * The request prefix a step sends, turn after turn, as Anthropic's API reads
- * it: Claude Opus 5.5, Sonnet 5.5, and Fable 5.1 bind each thinking block to
- * the system prompt and every message before it, and reject a replayed
- * block whose prefix changed. The real `@ai-sdk/anthropic` provider
- * runs here over a fake fetch that records every request body and answers
- * with canned replies carrying signed thinking blocks: no key, no network,
- * and the assertions are on the wire format, not on the SDK's messages.
- */
-
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { tool } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -23,14 +13,6 @@ import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
 
-/**
- * A page of `rows` lines whose every line changes with the variant the
- * script sets, as a navigation changes a page: a look at a new variant goes
- * out as a whole new screen. Six hundred long rows make a screen of some
- * 50 KB, past the budget of superseded screens the transcript keeps; twenty
- * short ones never reach it. The first row is a button, so the opening
- * prompt looks once.
- */
 function changingScreen(rows: number, variant: () => number): Engine {
   return defineEngine({
     name: 'fake',
@@ -47,14 +29,12 @@ function changingScreen(rows: number, variant: () => number): Engine {
   });
 }
 
-/** One content block of a Messages API request, as far as the assertions read it. */
 interface Block {
   readonly type: string;
   readonly text?: string;
   readonly signature?: string;
 }
 
-/** A Messages API request body, as far as the assertions read it. */
 interface Body {
   readonly system?: unknown;
   readonly tools?: readonly { readonly name: string }[];
@@ -62,17 +42,11 @@ interface Body {
   readonly messages: readonly { readonly role: string; readonly content: string | readonly Block[] }[];
 }
 
-/** Every Messages API reply of a step: a signed thinking block, then one tool call. */
 type Reply = (accepted: number) => { readonly name: string; readonly input: Record<string, unknown> };
 
 const observe = { name: 'observe', input: {} };
 const conclude = { name: 'complete_step', input: { status: 'passed', summary: 'done' } };
 
-/**
- * The real Anthropic provider over a fetch that records each request body
- * and answers from the script. Every forced tool choice is accepted as sent,
- * so the test reads the same whether the provider sends it or downgrades it.
- */
 function capturingModel(reply: Reply): { model: ModelInstance; requests: Body[] } {
   const requests: Body[] = [];
   const fetchFake: typeof fetch = async (_url, init) => {
@@ -101,11 +75,6 @@ function capturingModel(reply: Reply): { model: ModelInstance; requests: Body[] 
   return { model, requests };
 }
 
-/**
- * What `@ai-sdk/anthropic` does for the models that reject forced tool use: a
- * forced choice goes out as `auto` with an `unsupported` call warning, which
- * the loop reads as the signal to continue the step in `auto`.
- */
 function downgradingForcedToolChoice(base: ModelInstance): ModelInstance {
   type Options = { readonly toolChoice?: { readonly type: string } };
   type Result = { readonly warnings?: readonly unknown[] };
@@ -131,7 +100,6 @@ function firstUserText(body: Body): string {
   return typeof content === 'string' ? content : content.map((block) => block.text ?? '').join('');
 }
 
-/** `messages.<i>.content.<j>=<signature>` for every thinking block the request replays. */
 function replayedThinking(body: Body): string[] {
   return body.messages.flatMap((message, i) =>
     typeof message.content === 'string'
@@ -162,13 +130,11 @@ describe('the request prefix of an agent step on Anthropic', () => {
 
     expect(steps.all()[0]!.status).toBe('passed');
     expect(requests).toHaveLength(4);
-    // Every request went out as auto: the provider downgraded the first, the loop sent the rest that way.
     expect(requests.map((body) => body.tool_choice?.type)).toEqual(['auto', 'auto', 'auto', 'auto']);
     const [first] = requests as [Body];
     expect(JSON.stringify(first.system)).toContain('Reply with tool calls only');
     expect(requests.map((body) => JSON.stringify(body.system))).toEqual(Array<string>(4).fill(JSON.stringify(first.system)));
     expect(requests.map((body) => body.tools!.map((entry) => entry.name).join(','))).toEqual(Array<string>(4).fill('observe,screenshot,complete_step'));
-    // Nothing before any block changed, so every block is replayed.
     expect(replayedThinking(requests[3]!)).toEqual(['messages.1.content.0=sig-1', 'messages.3.content.0=sig-2', 'messages.5.content.0=sig-3']);
   });
 
@@ -204,7 +170,6 @@ describe('the request prefix of an agent step on Anthropic', () => {
   });
 
   it('stops replaying the thinking from a message an elision rewrote, and keeps the thinking produced after it', async () => {
-    // The opening screen, a whole new one on the first look, the same one on the second.
     let variant = 1;
     const { model, requests } = capturingModel((n) => {
       if (n === 1) variant = 2;
@@ -218,12 +183,8 @@ describe('the request prefix of an agent step on Anthropic', () => {
     expect(requests).toHaveLength(3);
     const [first, second, third] = requests as [Body, Body, Body];
     expect(firstUserText(first)).toContain('Current screen (revision');
-    // The second request elided the opening screen at messages.0: the block
-    // produced under the whole screen is not sent again.
     expect(firstUserText(second)).toContain('[earlier screen elided');
     expect(replayedThinking(second)).toEqual([]);
-    // The third request leaves messages.0 as the second sent it, so the block
-    // produced under the elided screen is valid and goes out; the first is still gone.
     expect(firstUserText(third)).toBe(firstUserText(second));
     expect(replayedThinking(third)).toEqual(['messages.3.content.0=sig-2']);
     expect(steps.all()[0]!.turns!.some((turn) => turn.outcome.includes('message 1 was rewritten, so the reasoning after it is not sent again'))).toBe(true);
@@ -236,8 +197,6 @@ describe('the request prefix of an agent step on Anthropic', () => {
       name: 'editing',
       tools: () => ({ look: tool({ description: 'Looks.', inputSchema: z.object({}), execute: async () => 'looked' }) }),
       buildPrompt: () => 'Execute this test step: look twice, then conclude.',
-      // Before the third turn, the opening message is edited through the
-      // object the loop handed over, and the same array comes back.
       prepareMessages: (messages, { stepNumber }) => {
         const opening = messages[0];
         if (stepNumber === 2 && opening?.role === 'user') opening.content = 'Execute this test step: look twice, then conclude. [edited in place]';
@@ -262,8 +221,6 @@ describe('the request prefix of an agent step on Anthropic', () => {
       name: 'editing',
       tools: () => ({ look: tool({ description: 'Looks.', inputSchema: z.object({}), execute: async () => 'looked' }) }),
       buildPrompt: () => 'Execute this test step: look twice, then conclude.',
-      // Before the third turn, the first tool result's output is replaced
-      // through the part object the loop handed over.
       prepareMessages: (messages, { stepNumber }) => {
         const result = messages[2];
         if (stepNumber === 2 && result?.role === 'tool' && result.content[0]?.type === 'tool-result') {
@@ -279,7 +236,6 @@ describe('the request prefix of an agent step on Anthropic', () => {
     expect(steps.all()[0]!.status).toBe('passed');
     expect(requests).toHaveLength(3);
     expect(JSON.stringify(requests[2]!.messages[2])).toContain('looked [edited in place]');
-    // The edit sits at messages.2, so the block before it stays and the one after it goes.
     expect(replayedThinking(requests[2]!)).toEqual(['messages.1.content.0=sig-1']);
   });
 
@@ -289,7 +245,6 @@ describe('the request prefix of an agent step on Anthropic', () => {
     const executor = createToolLoopExecutor({
       name: 'cloning',
       tools: () => ({ look: tool({ description: 'Looks.', inputSchema: z.object({}), execute: async () => 'looked' }) }),
-      // The opening message carries bytes too, which a clone copies into new objects.
       buildPrompt: () => [
         {
           role: 'user',
@@ -307,7 +262,6 @@ describe('the request prefix of an agent step on Anthropic', () => {
 
     expect(steps.all()[0]!.status).toBe('passed');
     expect(requests).toHaveLength(3);
-    // Equal content in new objects is no edit: nothing is dropped.
     expect(replayedThinking(requests[2]!)).toEqual(['messages.1.content.0=sig-1', 'messages.3.content.0=sig-2']);
     expect(steps.all()[0]!.turns!.some((turn) => turn.outcome.includes('was rewritten'))).toBe(false);
   });

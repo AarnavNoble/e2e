@@ -1,10 +1,3 @@
-/**
- * Pages the cross-check reads on every `pnpm test`. Each one packs one
- * family of HTML and ARIA semantics the tree maps, so a change to the reader
- * that moves any node away from Chrome or Playwright shows up as a line in
- * `expected.txt`. Add a page for a bug when the family is not here yet.
- */
-
 export interface FixturePage {
   readonly name: string;
   readonly html: string;

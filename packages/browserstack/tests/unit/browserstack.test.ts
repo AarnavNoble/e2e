@@ -1,10 +1,3 @@
-/**
- * `browserstack()` against a stubbed `@e2e-dev/mobile/lease`: the options it
- * refuses, the selectors and credentials it leases with, and the app upload.
- * The lease lifecycle is `@e2e-dev/mobile`'s, tested there.
- * `recording.test.ts` covers `record`.
- */
-
 import { join } from 'node:path';
 import type { DeviceLease, DeviceReleaseContext, DeviceRequest } from '@e2e-dev/mobile';
 import type { AgentDeviceLeaseOptions, AgentDeviceLeaseRequest } from '@e2e-dev/mobile/lease';
@@ -36,7 +29,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   let leases = 0;
   mocks.acquire.mockImplementation(async (_request: DeviceRequest, { selectors }: AgentDeviceLeaseRequest): Promise<DeviceLease> => ({ id: `lease-${++leases}`, client: { ...selectors } }));
-  // A test that fails before using its queued answers must not hand them to the next one.
   mocks.upload.mockReset().mockResolvedValue('bs://UPLOADED');
 });
 

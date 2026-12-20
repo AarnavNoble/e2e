@@ -7,23 +7,14 @@ import { RealmManager, findRegistered, type Realm } from '../../src/run/realm.ts
 import type { RunError } from '../../src/run/records.ts';
 import { plainSuiteHooks } from '../helpers/suite-hooks.ts';
 
-/**
- * The hook lifecycle contract, checked on the realm
- * manager alone: no browser, no runner. The integration suite in
- * runner-lifecycle.test.ts proves the executor drives these in the right
- * places; this file pins the ordering rules themselves.
- */
-
 const noop = async () => {};
 
-/** The test module every realm here stands for; `collectModule` never reads it. */
 const FILE = { file: 'tests/realm.e2e.ts', absolutePath: '/project/tests/realm.e2e.ts' };
 
 function manager(runErrors: RunError[] = [], timeouts = { timeout: 1000, cleanupTimeout: 1000 }) {
   return new RealmManager({ targetName: 'web', suiteHooks: plainSuiteHooks(), runErrors, redactTitle: (title) => title, ...timeouts });
 }
 
-/** The pairs still to run, as `leaveFinished` sees them: only the derived test ID matters here. */
 function remaining(realm: Realm, ...titlePaths: string[][]): TestTargetPair[] {
   return titlePaths.map((titlePath) => {
     const collected = { id: testId(FILE.file, titlePath), titlePath };
@@ -53,11 +44,9 @@ describe('realm hook lifecycle', () => {
             test.afterEach(() => void log.push('afterEach:inner'));
             test('t', noop);
           });
-          // Declared after the nested group: still this scope's hook, after the earlier one.
           test.beforeEach(() => void log.push('beforeEach:group-late'));
           test.afterEach(() => void log.push('afterEach:group-late'));
         });
-        // File-scope hooks declared below every group still run outermost.
         test.beforeEach(() => void log.push('beforeEach:file'));
         test.afterEach(() => void log.push('afterEach:file'));
       }),
@@ -97,7 +86,6 @@ describe('realm hook lifecycle', () => {
           });
           test('a2', noop);
         });
-        // A second group titled "A" is a scope of its own.
         test.describe('A', () => {
           test.beforeAll(() => void log.push('beforeAll:A2'));
           test.afterAll(() => void log.push('afterAll:A2'));
@@ -126,7 +114,6 @@ describe('realm hook lifecycle', () => {
       'body:a1',
       'afterAll:inner',
       'body:a2',
-      // Teardown hooks of one scope run in reverse declaration order.
       'afterAll:A-late',
       'afterAll:A',
       'beforeAll:A2',
@@ -160,9 +147,7 @@ describe('realm hook lifecycle', () => {
     const failure = await realms.enterScopes(realm, registered(realm, 'broken', 'one'));
     expect(failure).toMatchObject({ code: 'HOOK_FAILED', phase: 'beforeAll', scopeId: 'broken', scope: { file: 'tests/realm.e2e.ts', targetId: 'web', titlePath: ['broken'] } });
     expect(failure?.message).toContain('suite setup exploded');
-    // The scope stays entered as failed: the next test in it is skipped by the same failure.
     expect(await realms.enterScopes(realm, registered(realm, 'broken', 'two'))).toBe(failure);
-    // An unrelated scope is unaffected.
     expect(await realms.enterScopes(realm, registered(realm, 'independent'))).toBeUndefined();
     await realms.leave(realm);
     expect(log).toEqual(['afterAll:broken']);

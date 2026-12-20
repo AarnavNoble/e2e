@@ -101,7 +101,6 @@ test.describe('todos', { tags: ['todos'] }, () => {
   });
 
   test('attempts start from a logically fresh session', async ({ screen }) => {
-    // Storage written by earlier tests in this file must not leak in.
     await expect(screen.getByTestId('todo')).toHaveCount(0);
   });
 });

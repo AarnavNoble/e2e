@@ -4,16 +4,12 @@ import { test } from 'node:test';
 
 const workflow = readFileSync(new URL('../../.github/workflows/spec.yml', import.meta.url), 'utf8');
 
-/** The one step of `spec.yml` that does `operation`, as raw text. A step starts at a list item six spaces deep. */
 function stepThat(operation: RegExp): string {
   const found = workflow.split(/\n(?= {6}- )/u).filter((step) => operation.test(step));
   assert.equal(found.length, 1, `one step should match ${operation}`);
   return found[0]!;
 }
 
-// Neither step behind the `public-api` artifact may fail the required `spec gate`,
-// and the upload step must only run after a successful detection with enough
-// retention for idle PRs waiting on self-merge.
 void test('public-api steps of spec.yml stay non-blocking, guarded, and retained', () => {
   const detect = stepThat(/^ +run: node scripts\/public-api\/detect\.ts /mu);
   const upload = stepThat(/^ +name: public-api$/mu);

@@ -13,7 +13,6 @@ import { reportProgress, type StepProgress } from '../../src/run/records.ts';
 
 const tap = (steps: StepRecorder, label: string, body: () => Promise<void> = async () => {}): Promise<void> => steps.run('locator', 'locator.tap', label, body);
 
-/** `[index, api, label, parent, status]` of every step, in record order. */
 function told(steps: StepRecorder): unknown[][] {
   return steps.all().map((step) => [step.index, step.api, step.label, step.parent, step.status]);
 }
@@ -162,7 +161,6 @@ describe('StepRecorder.group', () => {
       release();
       await late;
     });
-    // Called in Inner's async context after Inner ended: Outer is the one still running.
     expect(steps.all().find((step) => step.label === 'late')!.parent).toBe(0);
   });
 

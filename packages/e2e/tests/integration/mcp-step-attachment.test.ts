@@ -1,5 +1,3 @@
-/** Exercises held test attachments through the built CLI and MCP server. */
-
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -108,7 +106,6 @@ const projects: FixtureProject[] = [];
 const runs: ReturnType<typeof spawn>[] = [];
 const clientClosers: (() => Promise<void>)[] = [];
 
-/** Writes a test that opens its app before the given statements run; `fixtures` are the ones it takes. */
 function project(body: string, config = CONFIG, fixtures = 'screen'): string {
   const created = createProject({
     'e2e.config.ts': config,
@@ -124,7 +121,6 @@ test('completes checkout', async ({ ${fixtures} }) => {
   return created.dir;
 }
 
-/** Runs one step command from the project directory. */
 function e2e(dir: string, ...args: string[]) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd: dir,
@@ -136,7 +132,6 @@ function e2e(dir: string, ...args: string[]) {
   return result;
 }
 
-/** Runs until the first explicit pause. */
 async function pause(dir: string, ...flags: string[]) {
   const child = spawn(process.execPath, [CLI, 'run', ...flags], {
     cwd: dir,
@@ -155,7 +150,6 @@ async function pause(dir: string, ...flags: string[]) {
   return { id: printedPauseId(output), exited, output: () => output };
 }
 
-/** Opens an MCP client in the run directory against a separate CLI process. */
 async function mcpProcess(dir: string) {
   const temp = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].flatMap((name) => {
     const value = process.env[name];
@@ -178,7 +172,6 @@ async function mcpProcess(dir: string) {
   return { client, transport, log };
 }
 
-/** Opens an MCP client over the built server's stdio protocol and the real attachment socket. */
 async function mcp(dir: string) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
@@ -196,14 +189,12 @@ async function mcp(dir: string) {
   clientClosers.push(async () => {
     await client.close();
     stdin.end();
-    // A stalled run cannot acknowledge detach. Let stopRuns reach the child in that case.
     await Promise.race([served, sleep(2_000, undefined, { ref: false })]);
   });
   await client.connect(new StdioServerTransport(stdout, stdin));
   return { client, log };
 }
 
-/** Invokes a tool and collects its text, including any error reason. */
 async function invoke(client: Client, name: string, args: Record<string, unknown> = {}) {
   const result = await client.callTool({ name, arguments: args }, { timeout: 25_000 });
 
@@ -213,7 +204,6 @@ async function invoke(client: Client, name: string, args: Record<string, unknown
   };
 }
 
-/** Opens a session and reads its ID from the reply. */
 async function openSession(client: Client, args: Record<string, unknown> = {}) {
   const reply = await invoke(client, 'open_session', args);
   expect(reply.isError, reply.text).toBe(false);
@@ -226,7 +216,6 @@ async function openSession(client: Client, args: Record<string, unknown> = {}) {
   return { session, text: reply.text };
 }
 
-/** Reads the tool names from a session's catalog. */
 async function toolNames(client: Client, session: string): Promise<string[]> {
   const reply = await invoke(client, 'tools', { session });
   expect(reply.isError, reply.text).toBe(false);
@@ -234,15 +223,12 @@ async function toolNames(client: Client, session: string): Promise<string[]> {
   return [...reply.text.matchAll(/^- ([\w-]+)[ {:]/gm)].flatMap((match) => match[1] ?? []);
 }
 
-/** Closes the MCP clients the test opened. */
 async function closeClients() {
   await Promise.allSettled(clientClosers.splice(0).map((close) => close()));
 }
 
-/** Stops every run still going, then removes the projects. */
 async function stopRuns() {
   try {
-    // A stalled socket must not hold the hook past its timeout, or the runs below are never killed.
     for (const created of projects) await Promise.race([sendStep(stepAddress(created.dir), 'stop').catch(() => undefined), sleep(2_000)]);
   } finally {
     for (const run of runs.splice(0)) run.kill();
@@ -381,7 +367,6 @@ describe('MCP attachments to held tests', { timeout: 60_000 }, () => {
     expect(located.isError).toBe(false);
     expect(failed.isError).toBe(true);
     expect(failed.text).toContain('UNKNOWN_TOOL');
-    // The opening names the screen by its path, where the value sits URL-encoded once redacted.
     expect(opened.text).toContain('path /reset/%3Csecret:password%3E,');
     expect(opened.text).not.toContain(PASSWORD);
     for (const text of [observed.text, located.text, failed.text]) {
@@ -442,7 +427,6 @@ describe('MCP attachments to held tests', { timeout: 60_000 }, () => {
   it('closes the MCP session when the test resumes before detach is acknowledged', async () => {
     const dir = project(STEP);
     let peer: net.Socket | undefined;
-    // Reply to detach with ended so the test controls which frame arrives first.
     const server = net.createServer((socket) => {
       peer = socket;
       readSocketLines(socket, (line) => {
@@ -798,7 +782,6 @@ ${CONFIG.replace('  video: true,', `  video: true,
     const { client } = await mcp(dir);
     await openSession(client, { attach: held.id });
 
-    // toPass() without a timeout waits on the test's deadline, and a poll without one takes the config's 300 ms, not 5 s.
     const ran = await invoke(client, 'call', {
       tool: 'run_code',
       args: {
@@ -834,7 +817,6 @@ ${CONFIG.replace('  video: true,', `  video: true,
     const { client } = await mcp(dir);
     await openSession(client, { attach: held.id });
 
-    // The config's navigate throws for an open of /from-code that names no first screen.
     const ran = await invoke(client, 'call', {
       tool: 'run_code',
       args: { code: 'await screen.navigate("/from-code"); await screen.getByRole("button", "Submit").tap(); return await screen.getByRole("button", "Submitted").isVisible();' },
@@ -858,7 +840,6 @@ ${CONFIG.replace('  video: true,', `  video: true,
     expect(ran.text).toContain('Returned: "poked attached"');
     expect((await invoke(client, 'call', { tool: 'test_lines' })).text).toContain("await context.gadget.poke('attached');");
 
-    // A web route lives on the context it was added on: an unroute in the next call reaches it only on the same instance.
     expect((await run("context.gadget.mark = 'set in the first call'; return 'set';")).text).toContain('Returned: "set"');
     const next = await run("return context.gadget.mark ?? 'gone';");
     expect(next.isError, next.text).toBe(false);
@@ -866,7 +847,6 @@ ${CONFIG.replace('  video: true,', `  video: true,
 
     expect(await sendStep(stepAddress(dir), 'next')).toBe(0);
     expect(await held.exited).toBe(0);
-    // The code's calls are the session's: the held test's report has none of them.
     expect(readFileSync(path.join(dir, '.e2e/report.json'), 'utf8')).not.toContain('gadget.poke');
   });
 
@@ -875,7 +855,6 @@ ${CONFIG.replace('  video: true,', `  video: true,
     const held = await pause(dir);
     const { client } = await mcp(dir);
     await openSession(client, { attach: held.id });
-    // The call's timeout is an action's: a step on the test's time outlasts it under the cap the code runs with.
     const run = (code: string) => invoke(client, 'call', { tool: 'run_code', args: { code, timeout: 100 } });
 
     const first = await run('return await context.gadget.pace(300);');
@@ -952,14 +931,11 @@ ${CONFIG.replace('  video: true,', `  video: true,
     expect(snapshot.text).toContain('UNSUPPORTED_CAPABILITY');
     expect(existsSync(path.join(dir, 'tests/checkout.e2e.ts-snapshots'))).toBe(false);
 
-    // A soft failure is the call's, not the test's.
     const soft = await run('expect.soft(1).toBe(2);');
     expect(soft.isError, soft.text).toBe(true);
     expect(soft.text).toContain('1 soft assertion failed');
-    // Thrown outside the code's own promise, while the call runs: the call fails.
     const microtask = await run("queueMicrotask(() => { throw new Error('in a microtask'); });\nawait new Promise((resolve) => setTimeout(resolve, 100));");
     expect(microtask.text).toContain('Error: in a microtask');
-    // Thrown after the call ended: nobody is left to fail, and the worker goes on.
     expect((await run("setTimeout(() => { throw new Error('late'); }, 150);\nreturn 'returned';")).text).toContain('Returned: "returned"');
     await sleep(400);
 
@@ -1165,7 +1141,6 @@ describe('MCP attachments that leave the held test as it was', { timeout: 60_000
   it('propagates worker telemetryEnabled from a held test config to attached sessions (positive and negative)', async () => {
     const version = packageVersion(import.meta.url, '../../package.json', '0.0.0');
 
-    // Positive control: default config (telemetry enabled) reports session end and does not mark telemetryDisabled.
     const enabledEnded: unknown[] = [];
     const enabledHost = createProjectSessionHost({
       cwd: dir,
@@ -1180,7 +1155,6 @@ describe('MCP attachments that leave the held test as it was', { timeout: 60_000
     await enabledHost.close('done', enabledOpen.id);
     expect(enabledEnded).toHaveLength(1);
 
-    // Negative case: held test config with telemetry: false suppresses onSessionEnd.
     const noTelemetryDir = project('await screen.pause();', CONFIG.replace('workers: 1,', 'workers: 1,\n  telemetry: false,'));
     const paused = await pause(noTelemetryDir);
     const disabledEnded: unknown[] = [];

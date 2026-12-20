@@ -8,7 +8,6 @@ import { bindRouteListeners, replaceRoute, useRoute } from '../../app/route.ts';
 import { TestView } from '../../app/test.tsx';
 import fixture from '../../../e2e/schema/fixtures/report-v1.valid.json' with { type: 'json' };
 
-// The page's own tsconfig checks this file: the model it tests reads the DOM.
 const REPORT = fixture as unknown as Report;
 
 describe('the run summary', () => {
@@ -366,15 +365,11 @@ describe('sandboxed iframe routing', () => {
     Object.defineProperty(globalThis, 'Element', { value: FakeElement, configurable: true, writable: true });
     const unbind = bindRouteListeners();
     try {
-      // Search stores the query in memory without mutating location.hash (no history spam)
-      // and notifies mounted subscribers.
       replaceRoute({ q: 'Cart' });
       expect(location.hash).toBe('#');
       expect(dispatched).toEqual(['e2e-route-change']);
       expect(renderToStaticMarkup(createElement(RouteProbe))).toBe('<span>Cart</span>');
 
-      // Clicking "All tests" (`#`) while location.hash is already `#` fires no hashchange,
-      // yet still notifies mounted subscribers and clears the in-memory search filter.
       dispatched.length = 0;
       let prevented = false;
       const clickEvent = {

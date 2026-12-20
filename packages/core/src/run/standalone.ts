@@ -1,4 +1,3 @@
-/** Hosts own engine resources. A client can borrow an existing runtime or start a dedicated one. */
 import type { ResolvedConfig, ResolvedTarget } from '../config/resolve.ts';
 import { DebugTrace } from '../internal/debug.ts';
 import { classifyError, ConfigurationError, InfrastructureError, serializeError, type SerializedError } from '../internal/errors.ts';
@@ -21,27 +20,22 @@ export interface StandaloneHostOptions {
   readonly target: ResolvedTarget;
   readonly headed: boolean;
   readonly signal: AbortSignal;
-  /** A failed startup has no host for the caller to close and collect these errors from. */
   readonly onStartupCleanup?: (error: SerializedError) => void;
   readonly beforeStart?: (signal: AbortSignal, debug: DebugTrace) => Promise<void>;
   readonly services?: Readonly<Record<string, unknown>> | undefined;
   readonly notice?: (target: string, message: string, level?: 'info' | 'warning') => void;
-  /** Events from all open handles. Progress notices go to `notice`. */
   readonly onEvent?: ((event: SessionEvent) => void) | undefined;
   readonly debug?: DebugTrace;
 }
 
-/** A shared host accepts new sessions until it closes. */
 export interface StandaloneHost extends SessionHost {
   close(): Promise<readonly SerializedError[]>;
 }
 
-/** Prepare the runtime. Callers close their own sessions before releasing it. */
 export async function startHost(options: StandaloneHostOptions): Promise<StandaloneHost> {
   const { config, target } = options;
   const end = new AbortController();
   const signal = AbortSignal.any([options.signal, end.signal]);
-  // A client can cancel startup. Once open, its signal must not interrupt the host's cleanup.
   const cancel = () => end.abort(new InfrastructureError('CANCELLED', 'opening the host was cancelled'));
   options.startupSignal?.addEventListener('abort', cancel, { once: true });
   if (options.startupSignal?.aborted) cancel();
@@ -77,7 +71,6 @@ export async function startHost(options: StandaloneHostOptions): Promise<Standal
         await engines.close({ timeoutMs: config.cleanupTimeout, onFailure: failure, track });
       } catch (cause) { failure(cause); }
       if (pending.size === 0) return reservation.release();
-      // Without committed IDs, refuse new requests until the late work settles.
       if (!allocation) commit('abandoned');
       void Promise.allSettled(pending).then(reservation.release);
     })();
@@ -104,7 +97,6 @@ export async function startHost(options: StandaloneHostOptions): Promise<Standal
         const settled = provisioning.catch(() => undefined);
         const timeout = () => new InfrastructureError('CLEANUP_TIMEOUT', `provisioning target "${target.name}" did not stop after cancellation`);
         await withTimeout(settled, config.cleanupTimeout, timeout).catch((error: unknown) => {
-          // No IDs are known yet. Refuse further acquisitions until late leases have been released.
           commit('abandoned');
           failure(error);
           void settled.then(teardown);

@@ -9,7 +9,6 @@ interface QueueFrame {
   readonly parent: QueueFrame | undefined;
 }
 
-// Node 22 propagates every enabled store on each async hop, even after its queue is gone.
 const owner = new AsyncLocalStorage<QueueFrame>();
 
 /** Runs mutations in order, even when the caller stops waiting for one. */
@@ -23,7 +22,6 @@ export class OperationQueue {
       if (frame.queue !== this || !frame.active) continue;
       return Promise.reject(new EngineError('ENGINE_FAILURE', 'an operation cannot wait on its own queue', { retryable: false }));
     }
-    /** The engine that supplied the reason can load a separate copy of the contract. */
     const cancelled = (): Error => {
       const reason: unknown = signal?.reason;
       return reason instanceof Error && asEngineError(reason) !== undefined ? reason : new EngineError('CANCELLED', 'operation cancelled', { retryable: false });

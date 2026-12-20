@@ -5,7 +5,6 @@ import { compose } from '@e2e-dev/core/lib/run/context';
 import { lazily } from '@e2e-dev/core/lib/run/screen-lifecycle';
 import type { TestContext } from '../types/context.ts';
 
-/** Validate the selected model only when a test acquires its agent. */
 export function testAgent(client: Client) {
   return lazily(() => {
     client.agentRuntime.select(undefined);
@@ -13,7 +12,6 @@ export function testAgent(client: Client) {
   });
 }
 
-/** The test owns the primary client and tracks any others it opens. */
 export function testContext(client: Client, target: string, owner?: { name: string; dispose(): Promise<void> }, agent = testAgent(client)): TestContext {
   return compose<TestContext>(client.context, {
     name: owner?.name ?? 'default',
@@ -27,10 +25,8 @@ export function testContext(client: Client, target: string, owner?: { name: stri
   });
 }
 
-/** The values `test.extend()` overrides handed over for some of the fixtures a context holds, by name. */
 export type HeldOverrides = Partial<Record<(typeof HELD_FIXTURES)[number], unknown>>;
 
-/** Override the default fixtures. Listed windows always refer to physical screens. */
 export function withHeldOverrides<Built extends object>(context: Built, overrides: HeldOverrides): Built {
   return compose<Built>(context, overrides);
 }

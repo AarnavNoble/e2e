@@ -1,11 +1,3 @@
-/**
- * A string placeholder query compares after whitespace normalization, as core
- * resolves it for every other engine: runs of whitespace are one space and the
- * ends are trimmed, on the attribute and on the query. Exact stays whole and
- * case-sensitive, substring stays case-insensitive, and a RegExp is passed
- * through as before. The fixture is `/placeholders`.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineCall, LocatorExpression, TextPattern } from '@e2e-dev/core/engine';
 import type { WebEngine } from '../../src/index.ts';
@@ -16,7 +8,6 @@ function operation(): EngineCall {
   return call({ timeoutMs: 30_000 });
 }
 
-/** A placeholder query for `value`. */
 function byPlaceholder(value: TextPattern): LocatorExpression {
   return { kind: 'query', query: { kind: 'placeholder', value } };
 }

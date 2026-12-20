@@ -1,5 +1,3 @@
-/** `press` with a character off the US keyboard layout, through the engine in a real browser. */
-
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -28,7 +26,6 @@ ${KEY_LOG}`;
 
 const by = (kind: 'testId' | 'label', value: string): LocatorExpression => ({ kind: 'query', query: { kind, value: { kind: 'string', value, exact: true } } });
 const OPEN = by('testId', 'open');
-/** A label query pins an element handle, where a test id keeps a locator: the two targets `press` acts on. */
 const LABELLED = by('label', 'Name');
 const GO = by('testId', 'go');
 const KEYS = by('testId', 'keys');
@@ -42,7 +39,6 @@ interface Harness {
   readonly close: () => Promise<void>;
 }
 
-/** The page over loopback http: `navigate` opens http(s) alone. */
 async function servePage(): Promise<{ readonly url: string; readonly close: () => Promise<void> }> {
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

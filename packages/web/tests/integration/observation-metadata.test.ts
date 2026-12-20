@@ -14,7 +14,6 @@ afterAll(async () => { await browser.close(); });
 
 const NAME = 'Zażółć "gęślą" jaźń \\ 🙂 日本語';
 
-/** Records what each document's metadata read answers across the protocol on `page`. */
 function recordMetadataAnswers(page: Page, answers: unknown[]): () => void {
   return interceptDocumentReads(page, async (read) => {
     const handle = await read();
@@ -100,7 +99,6 @@ it.each([
   }
 });
 
-/** What one document's metadata read answered across the protocol for `html`. */
 async function sentFor(page: Page, html: string, base64Transfer: boolean): Promise<unknown> {
   const published = new Published();
   const answers: unknown[] = [];

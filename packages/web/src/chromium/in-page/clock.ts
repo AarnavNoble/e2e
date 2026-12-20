@@ -20,7 +20,6 @@ interface Timer {
   readonly fire: () => void;
 }
 
-/** Runs in the page. Its first call installs the clock, so the same source also works in an existing frame. */
 export function clockControl(call?: ClockCall): void | Promise<void> {
   const existing = Reflect.get(globalThis, '__pwClock') as { controller: Controller } | undefined;
   if (existing !== undefined) {
@@ -30,7 +29,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
 
   const NativeDate = Date;
   const nativePerfNow = performance.now.bind(performance);
-  // Match Playwright's integer millisecond tick resolution so paused clock boundaries stay aligned with timers and rAF.
   const realNow = (): number => Math.ceil(nativePerfNow());
   const builtins = {
     setTimeout: window.setTimeout.bind(window),
@@ -49,27 +47,22 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   let advancing = false;
   let wake: number | undefined;
 
-  /** Timers measure elapsed time. Moving or fixing the wall clock never changes their deadlines. */
   const elapsed = (): number => ticks + (paused || advancing ? 0 : realNow() - anchor);
   const now = (): number => fixed ?? origin + Math.floor(elapsed());
-  /** Rebase real-time progress before a manual jump or callback. */
   const pin = (): void => {
     ticks = elapsed();
     anchor = realNow();
   };
-  /** Map order breaks ties between callbacks with the same deadline. */
   const next = (): Timer | undefined => {
     let first: Timer | undefined;
     for (const timer of timers.values()) if (first === undefined || timer.due < first.due) first = timer;
     return first;
   };
-  /** Reschedule first so an interval can cancel itself. */
   const fire = (timer: Timer): void => {
     if (timer.interval === undefined) timers.delete(timer.id);
     else timer.due = ticks + timer.interval;
     timer.fire();
   };
-  /** Only one native alarm runs, for the next timer. A paused clock owns no alarm. */
   const arm = (): void => {
     builtins.clearTimeout(wake);
     wake = undefined;
@@ -85,38 +78,30 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       }
     }, Math.max(0, Math.ceil(first.due - elapsed())));
   };
-  /** Registers one page callback on the elapsed-time axis. */
   const schedule = (callback: () => void, delay: number, recurring = false): number => {
     const id = nextId++;
     let ms = Number.isFinite(delay) ? Math.max(0, delay) : 0;
-    // Playwright reads a delay past the 32-bit limit as 1 ms, so a zero-tick run leaves it pending.
     if (ms > 2_147_483_647) ms = 1;
-    // A zero-delay timer created by a callback must not keep this tick alive forever.
     const due = elapsed() + Math.max(ms, advancing ? 1 : 0);
     timers.set(id, { id, due, interval: recurring ? Math.max(1, ms) : undefined, fire: callback });
     arm();
     return id;
   };
-  /** A timer registered before installation still belongs to the native clock. */
   const clear = (id?: number): void => {
     if (id === undefined) return;
     if (timers.delete(Number(id))) arm();
     else if (id < 1_000_000_000) builtins.clearTimeout(id);
   };
 
-  /** A jump visits only timers already due at the destination. A run visits each intermediate deadline. */
   const advance = async (span: number, jump: boolean): Promise<void> => {
     pin();
     advancing = true;
     arm();
     const end = Math.ceil(ticks + span);
     const failures: unknown[] = [];
-    // Nested native timeouts are clamped to 4 ms. MessageChannel gives every
-    // callback its own task without adding seconds to a busy virtual second.
     let channel: MessageChannel | undefined;
     try {
       if (jump) {
-        // Coalesce overdue deadlines at the destination so ties preserve registration order, matching Playwright.
         for (const timer of timers.values()) {
           if (timer.due < end) timer.due = end;
         }
@@ -131,7 +116,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
         } catch (cause) {
           if (failures.length === 0) failures.push(cause);
         }
-        // Let promise jobs from the callback drain and CDP interrupt a very long run.
         channel ??= new MessageChannel();
         const { port1, port2 } = channel;
         await new Promise<void>((resolve) => {
@@ -158,8 +142,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       controller.setSystemTime(ms);
       controller.resume();
     },
-    // A fractional fastForward is truncated, as Playwright does, so it never reaches a timer past the requested time.
-    // pauseAt keeps its exact span: it must reach the requested time.
     fastForward: (ms) => advance(Math.trunc(ms), true),
     runFor: (ms) => advance(ms, false),
     pauseAt(ms) {
@@ -187,8 +169,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       origin = ms - Math.floor(elapsed());
       timeOrigin ??= ms;
     },
-    // Replay in a new document moves elapsed time, back as well. An init script between two clock scripts may
-    // already have set a timer, and it moves along so it keeps its delay, as Playwright's lazy replay leaves it.
     shift(ms) {
       ticks += ms;
       for (const timer of timers.values()) timer.due += ms;
@@ -289,7 +269,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
       Object.defineProperty(nativeNow, key, { value, writable: true, enumerable: false, configurable: true });
     }
   }
-  /** Browser timers accept a function and arguments or a string of page code. */
   const callbackOf = (handler: TimerHandler, args: unknown[]): (() => void) =>
     typeof handler === 'function' ? () => Reflect.apply(handler, window, args) : () => window.eval(String(handler));
   const page: Window = window;
@@ -313,5 +292,4 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   if (call !== undefined) return call.method === 'resume' ? controller.resume() : controller[call.method](call.ms);
 }
 
-/** Inject before replaying clock calls in a new document. */
 export const CLOCK_INIT_SCRIPT = `(${clockControl.toString()})();`;

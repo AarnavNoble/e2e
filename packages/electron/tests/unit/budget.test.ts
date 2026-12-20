@@ -36,7 +36,6 @@ describe('Budget', () => {
 
   it('sends nothing after its timeout fired, even while the clock still reads before the deadline', async () => {
     const start = Date.now();
-    // Timers run on a monotonic clock and the deadline on the wall clock, which can lag the timer by a millisecond.
     const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
     try {
       const budget = new Budget(operation(20), 'type');
@@ -50,14 +49,12 @@ describe('Budget', () => {
   });
 
   it('reports the call\'s own timeout abort as a timeout, never a cancellation, and keeps input that went out uncertain', async () => {
-    // How core ends a call whose budget ran out: its signal aborts with an `OPERATION_TIMEOUT` engine error.
     const timingOut = (): AbortSignal => {
       const controller = new AbortController();
       setTimeout(() => controller.abort(new EngineError('OPERATION_TIMEOUT', 'the call ran out of time', { retryable: false })), 20);
       return controller.signal;
     };
     expect(await codeOf(withBudget(operation(5000, timingOut()), 'tap', () => sleep(200)))).toBe('OPERATION_TIMEOUT');
-    // A wait inside the work that the same signal ended, too.
     expect(await codeOf(withBudget(operation(5000, timingOut()), 'tap', (budget) => sleep(200, budget.call.signal)))).toBe('OPERATION_TIMEOUT');
     const committed = withBudget(operation(5000, timingOut()), 'tap', async (budget) => {
       await budget.send(() => Promise.resolve());

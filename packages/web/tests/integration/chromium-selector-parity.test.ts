@@ -1,8 +1,3 @@
-/**
- * Playwright selector and role-query parity regressions for Chromium CDP,
- * verified side-by-side against Playwright Chromium where applicable.
- */
-
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LocatorExpression } from '@e2e-dev/core/engine';
@@ -246,7 +241,6 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('#empty-shadow-form >> form:has(button)', []);
     expect(await rawIds('role=button[name="Go"]')).toEqual(['go']);
     await expectSameAsPlaywright('form[data-testid="contents-form"]:visible', ['contents-form']);
-    // Direct node-ops check: <form><input name="parentElement"> must not loop infinitely in option disabled checks.
     const parentShadowIds = await tab.evaluate(
       `(() => {
         const host = document.createElement('div');

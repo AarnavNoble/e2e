@@ -1,5 +1,3 @@
-/** Target names are artifact path segments: a name that is only dots is refused before anything runs. */
-
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';

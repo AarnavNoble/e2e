@@ -1,7 +1,5 @@
 import { expect, openScenario, test } from './fixtures.ts';
 
-// #3165: a successful tap step can merely stop a gliding list. Check the
-// application's onPress result after every tap, not just the input step.
 test('scrollUntilVisible delivers each tap after long scrolls in both directions', { platforms: ['ios'], timeout: 300_000 }, async ({ context, screen }) => {
   await openScenario(context, 'Tap After Scroll');
   const list = screen.getByTestId('scroll-tap-list');

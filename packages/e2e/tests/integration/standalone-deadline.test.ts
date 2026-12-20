@@ -1,4 +1,3 @@
-/** A bounded standalone session (`e2e mcp` passes `timeoutMs`) times out at its deadline. */
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -50,9 +49,8 @@ describe('standalone session deadline', { timeout: 30_000 }, () => {
     const fake = createFakeEngine();
     const opened = await openOn(fake.engine);
     const attempt = await launchSession(opened, { output, signal: new AbortController().signal, timeoutMs: 20 });
-    // Holding the event loop past the deadline keeps its timer from running before close.
     const busyUntil = Date.now() + 60;
-    while (Date.now() < busyUntil) { /* busy */ }
+    while (Date.now() < busyUntil) { }
     expect(attempt.signal.aborted).toBe(false);
     expect(await attempt.close()).toEqual([expect.objectContaining({ code: 'TEST_TIMEOUT', message: 'session timed out after 20 ms' })]);
   });

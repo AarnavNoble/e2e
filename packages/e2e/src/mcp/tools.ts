@@ -1,18 +1,11 @@
-/**
- * The four fixed MCP tools (`open_session`, `tools`, `call`, `close_session`)
- * backed by a shared `SessionHost`, each redacting what it returns.
- */
-
 import { z } from 'zod';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import type { SessionHost } from '../session/host.ts';
 import { OpenSessionArgsSchema } from '../session/open-options.ts';
 import { defineMcpTool, redacting, textResult, type McpToolSpec } from '../session-tools/tools.ts';
 
-/** The `session` argument of every tool that takes one. */
 const SESSION_ARGUMENT = 'Session ID from open_session; optional while one session is open';
 
-/** Builds the four fixed MCP tool specs bound to `host`, each redacting its output. */
 export function mcpToolSpecs(host: SessionHost): readonly McpToolSpec[] {
   return [openSpec(host), catalogSpec(host), callSpec(host), closeSpec(host)].map(redacting);
 }
@@ -61,7 +54,6 @@ function callSpec(host: SessionHost): McpToolSpec {
     readOnly: false,
     openWorld: true,
     call: ({ tool, args, session, ...beside }, extra) => {
-      // Agents often write the tool's arguments beside its name; the tool's own schema still refuses a key it does not declare.
       if (args !== undefined && Object.keys(beside).length > 0) {
         throw new ConfigurationError('INVALID_ARGUMENT', `call ${tool}: pass the tool's arguments in args or beside tool, not both (${Object.keys(beside).join(', ')})`);
       }

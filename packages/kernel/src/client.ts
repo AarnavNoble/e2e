@@ -1,5 +1,3 @@
-/** The slice of the Kernel SDK the provider uses, loaded on first use so a config load never pays for it. */
-
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -19,27 +17,15 @@ interface KernelBrowser {
 }
 
 export interface KernelBrowsers {
-  /** Cancellation prevents new requests, including retries, but a dispatched create must return its id for cleanup. */
   create(params: KernelBrowserParams, signal: AbortSignal): Promise<KernelBrowser>;
-  /** Deletes the browser; one Kernel no longer knows counts as deleted. Resolves to whether Kernel still knew it. */
   delete(sessionId: string, signal: AbortSignal): Promise<boolean>;
-  /** The session ids of the active browsers carrying every one of `tags`. */
   listActive(tags: Readonly<Record<string, string>>, signal: AbortSignal): Promise<string[]>;
-  /** Starts recording the browser's screen; resolves to the replay id. */
   startReplay(sessionId: string, params: KernelReplayParams, signal: AbortSignal): Promise<string>;
-  /** Stops a recording. */
   stopReplay(sessionId: string, replayId: string, signal: AbortSignal): Promise<void>;
-  /** Downloads a stopped recording's MP4 to `file`. */
   downloadReplay(sessionId: string, replayId: string, file: string, signal: AbortSignal): Promise<void>;
-  /** The bytes of one file on the browser's own disk. */
   readFile(sessionId: string, file: string, signal: AbortSignal): Promise<Uint8Array>;
 }
 
-/**
- * Runs one SDK request, its failure's message trimmed: Kernel's error bodies
- * end in a newline the SDK keeps (`401 Invalid or disabled API key\n`), which
- * would split the run's error line. The error itself is kept, class and all.
- */
 async function request<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -49,7 +35,6 @@ async function request<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Kernel browsers for one API key, through the SDK. */
 export function kernelBrowsers(apiKey: string): KernelBrowsers {
   const sdk = import('@onkernel/sdk').then((module) => ({ client: new module.Kernel({ apiKey }), NotFoundError: module.NotFoundError }));
   return {
@@ -57,7 +42,6 @@ export function kernelBrowsers(apiKey: string): KernelBrowsers {
       request(async () => {
         const { client } = await sdk;
         signal.throwIfAborted();
-        // Let an accepted create return its id for deletion. Only abort the SDK on a failed or unsent request, before it backs off and retries.
         const retries = new AbortController();
         const creating = client.withOptions({
           fetch: async (url, init) => {

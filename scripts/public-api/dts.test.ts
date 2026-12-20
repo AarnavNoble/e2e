@@ -240,7 +240,6 @@ void test('extractPublicSurface distinguishes type-only vs value exports, preser
   }
 });
 
-/** Packages whose surface differs between two versions of one package's entry declarations. */
 function changedBetween(base: string, head: string, shared: Record<string, string> = {}): string[] {
   const manifest = JSON.stringify({ name: '@e2e-dev/mobile', exports: { '.': { types: './dist/index.d.ts' } } });
   const roots = [base, head].map((index) =>
@@ -256,7 +255,6 @@ function changedBetween(base: string, head: string, shared: Record<string, strin
 
 const SESSION = 'export interface Session { readonly client: DeviceSessionClient; }';
 
-// The declarations and the local name stay the same. Only what the name stands for moves.
 for (const [title, base, head] of [
   [
     'another type is imported under the same local name',
@@ -309,10 +307,6 @@ for (const [title, base, head] of [
   });
 }
 
-/**
- * A type the package declares itself, reachable through a barrel file and
- * directly, and a second workspace package with two entry points and a lib path.
- */
 const INTERNAL = {
   'packages/mobile/dist/barrel.d.ts': `export type { Client } from './types.ts';`,
   'packages/mobile/dist/types.d.ts': 'export interface Client { readonly id: string; }',
@@ -325,7 +319,6 @@ const INTERNAL = {
   'packages/core/dist/types.d.ts': 'export interface DeviceSessionClient { readonly id: string; }',
 };
 
-// Guards: what the detector already answers, and must keep answering once imports are recorded.
 for (const [title, expected, base, head] of [
   [
     'reports no change when an import moves between entry points of another workspace package',

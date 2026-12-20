@@ -1,5 +1,3 @@
-/** Execution result data model shared by the executor and reporters. */
-
 import type { SerializedError } from '@e2e-dev/core/lib/internal/errors';
 import type { ExpectedFailureInfo } from '../internal/expected-failure.ts';
 import { resultId } from '@e2e-dev/core/lib/internal/ids';
@@ -57,10 +55,8 @@ interface StepProgressIdentity {
   readonly parentStepId?: string;
 }
 
-// Older event streams omit the report identity.
 export type StepProgress = StepProgressFact & { readonly identity?: StepProgressIdentity };
 
-/** Serial members keep their own step ids while reporting under the group's attempt. */
 export function reportProgress(
   memberId: string,
   attemptIndex: number,
@@ -259,47 +255,28 @@ export type ResultStatus = 'passed' | 'flaky' | 'failed' | 'timed-out' | 'interr
 /** How one attempt of a test or serial member ended. */
 export type AttemptStatus = 'passed' | 'failed' | 'timed-out' | 'interrupted' | 'skipped';
 
-/** The statuses that mean something went wrong; a pass and a self-skip are both verdicts. */
 export type FailedStatus = Exclude<AttemptStatus, 'passed' | 'skipped'>;
 
-/**
- * Whether a status is a failure: the one question the runner asks of a
- * verdict before discarding a suite realm, ending a serial group, spending a
- * retry, or keeping a recording. A body that skipped itself is not one.
- */
 export function isFailedStatus(status: AttemptStatus | ResultStatus): status is FailedStatus {
   return status !== 'passed' && status !== 'skipped' && status !== 'flaky';
 }
 
-/**
- * Whether a serial member's record is a run of its body: every record but a
- * skip the runner wrote for a member it never started. A member that skipped
- * itself started its body.
- */
 export function memberRan(member: { readonly status: string; readonly skip?: { readonly cause: string } | undefined }): boolean {
   return member.status !== 'skipped' || skippedItself(member.skip?.cause);
 }
 
-/**
- * Whether a skip cause is the test's own `platforms` or `targets` list
- * keeping it off the target: no run of that target would ever carry the
- * test out.
- */
 export function isOffTarget(cause: string | undefined): boolean {
   return cause === 'platform-unavailable' || cause === 'target-unavailable';
 }
 
-/** Whether a skip cause is a `SelfSkipCause`, one a test gives itself rather than one the runner gives it. */
 export function skippedItself(cause: string | undefined): cause is SelfSkipCause {
   return (SELF_SKIP_CAUSES as readonly (string | undefined)[]).includes(cause);
 }
 
-/** Whether an attempt keeps its trace, by the rule its video follows too (`keeps`): a `test.fail` verdict, not what the body did. */
 export function keepsTrace(attempt: Pick<AttemptRecord, 'status' | 'trace'>): boolean {
   return attempt.trace !== undefined && keeps(attempt.trace, attempt.status);
 }
 
-/** The report ids of the results that keep a trace page: those with an attempt that kept a trace; a serial member's attempts are its group's. */
 export function tracedResultIds(results: readonly ResultRecord[], serialGroups: readonly SerialGroupRecord[]): Set<string> {
   const groups = new Map(serialGroups.map((group) => [group.id, group]));
   const traced = new Set<string>();
@@ -331,23 +308,16 @@ export interface ResultRecord {
  */
 export type WireResultRecord = Omit<ResultRecord, 'target'>;
 
-/**
- * The expected-failure mark of a result's verdict: its last attempt's. A
- * serial member is never marked.
- */
 export function expectedFailureOf(result: { readonly attempts: readonly { readonly expectedFailure?: ExpectedFailureInfo | undefined }[] }): ExpectedFailureInfo | undefined {
   return result.attempts.at(-1)?.expectedFailure;
 }
 
-/** The failure a runtime skip followed, with the evidence its attempt captured. */
 export interface FailureBeforeSkip {
   readonly error: SerializedError;
   readonly failure: FailureEvidence | undefined;
-  /** The failing attempt's artifacts; for a serial member, the group attempt's. */
   readonly artifacts: readonly ArtifactRecord[];
 }
 
-/** The cleanup-phase secondary errors of attempts whose cleanup failed, those of a serial group attempt's members included. */
 export function cleanupErrorsOf(
   attempts: readonly {
     readonly cleanup: string;
@@ -362,14 +332,6 @@ export function cleanupErrorsOf(
   );
 }
 
-/**
- * The failure a test's `test.skip(...)` or `test.fixme(...)` followed: the
- * last attempt that failed before a skipped retry, or an error the skipped
- * attempt kept beside its skip. A soft failure before the skip fails its own
- * attempt. Engine cleanup diagnostics after the skip are not one. A serial
- * member's attempts live on its group, which `groupOf` looks up only for such
- * a member.
- */
 export function failureBeforeSkip(
   result: Pick<ResultRecord, 'status' | 'skip' | 'attempts' | 'serialGroupId' | 'test'>,
   groupOf: (id: string) => SerialGroupRecord | undefined,
@@ -390,7 +352,6 @@ export function failureBeforeSkip(
   return undefined;
 }
 
-/** Whether any skipped result followed a failure: what `failOnSkippedFailure` fails a run for. */
 export function someSkippedAfterFailure(
   results: readonly ResultRecord[],
   serialGroups: readonly SerialGroupRecord[],
@@ -399,7 +360,6 @@ export function someSkippedAfterFailure(
   return results.some((result) => failureBeforeSkip(result, (id) => groups.get(id)) !== undefined);
 }
 
-/** Strips the live target from a result for transport. */
 export function encodeResult(record: ResultRecord): WireResultRecord {
   const { target: _target, ...rest } = record;
   return rest;

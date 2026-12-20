@@ -7,7 +7,6 @@ function load(name: string): RawSnapshot {
   return JSON.parse(readFileSync(new URL(`../fixtures/snapshots/${name}.json`, import.meta.url), 'utf8')) as RawSnapshot;
 }
 
-/** Ids as the surface hands them out: one per identity, kept across snapshots. */
 function minter(): (identity: string | undefined) => string {
   const ids = new Map<string, string>();
   let fresh = 0;
@@ -85,7 +84,6 @@ describe('projectSnapshot', () => {
     const { root } = project('macos/sign-in-form');
     expect(all(root).filter((node) => node.role === 'button').map((node) => node.name)).toEqual(['Sign in']);
     const small = { width: 16, height: 16 };
-    // An app's own small Close button, even in the title bar beside another, is the app's.
     const panel = projectSnapshot(
       {
         snapshot_id: 's',
@@ -159,7 +157,6 @@ describe('projectSnapshot', () => {
     const [unreadA, shownB] = rows(projectSnapshot(list(true, false), mint));
     expect(unreadA?.ref.id).not.toBe(unreadB?.ref.id);
     expect(unreadA?.states?.hidden).toBe(true);
-    // Back on screen, a row takes the id its content gave it before.
     expect(rows(projectSnapshot(list(false, false), mint)).map((node) => node.ref.id)).toEqual([shownA?.ref.id, shownB?.ref.id]);
   });
 
@@ -177,7 +174,6 @@ describe('projectSnapshot', () => {
     const form = project('macos/sign-in-form').root;
     expect(byTestId(form, 'username')?.states).toMatchObject({ readonly: false });
     expect(byTestId(form, 'password')?.states).toMatchObject({ readonly: false });
-    // A pop-up menu takes no text, which is not read-only: no state, as on a device.
     expect(byTestId(form, 'plan')?.states).not.toHaveProperty('readonly');
     const { root } = projectSnapshot(
       {
@@ -312,7 +308,6 @@ describe('projectSnapshot', () => {
   });
 
   it("swipes a status item's popover on an axis the window has nothing to scroll on, and the window's node on the other", () => {
-    // One minter for both reads, as the surface hands out ids: the window's and the status items' nodes never share one.
     const mint = minter();
     const window = projectSnapshot(
       {
@@ -379,7 +374,6 @@ describe('projectSnapshot', () => {
       { snapshot_id: 's', tree: { role: 'window', name: 'W', children: [{ role: 'statictext', value: paragraph }, { role: 'button', name: paragraph, ref_id: '@s:e1' }, { role: 'statictext', value: 'Signed in' }] } },
       minter(),
     );
-    // A short text gets none either: its name is its text, which textContent reads.
     expect(root.children?.map((child) => child.attributes?.label)).toEqual([undefined, undefined, undefined]);
   });
 
@@ -489,7 +483,6 @@ describe('projectSnapshot', () => {
     expect(find('text', '5')).toEqual(['text 5']);
     expect(find('text', '5 Total')).toEqual(['row 5 Total']);
     expect(find('label', 'Words')).toEqual(['text Words', 'text 5']);
-    // A cell with no text inside shows nothing of its own, so its name stands in.
     expect(find('text', 'Delete')).toEqual(['button Delete']);
   });
 
@@ -529,9 +522,7 @@ describe('projectSnapshot', () => {
     expect(find('Inventory', true)).toEqual(['text Inventory']);
     for (const hidden of ['Archived', 'Old', 'Gone', 'Sold out']) expect(find(hidden, true)).toEqual([]);
     expect(find('Archived')).toEqual(['text Archived']);
-    // A row with none of its text on screen shows nothing, so its name stands in.
     expect(find('Stock', true)).toEqual(['row Stock']);
-    // A row that is off screen itself keeps its text, which is how a query finds it to scroll to.
     expect(find('7 Shipped')).toEqual(['row 7 Shipped']);
     expect(find('7 Shipped', true)).toEqual([]);
   });
@@ -563,7 +554,6 @@ describe('projectSnapshot', () => {
     );
     const find = (value: string) => resolveExpression({ kind: 'query', query: { kind: 'text', value: { kind: 'string', value, exact: true } } }, [root]).map((node) => `${node.role} ${node.text}`);
     expect(find('Settings Badge')).toEqual(['cell Settings Badge']);
-    // A heading with text of its own is read once, not again through the text inside it.
     expect(find('Billing New')).toEqual(['cell Billing New']);
     expect(find('Settings Badge Billing New')).toEqual(['row Settings Badge Billing New']);
   });
@@ -644,7 +634,6 @@ describe('projectSnapshot', () => {
     const doc = (screen: typeof first) => all(screen.root).find((node) => node.name === 'Document');
     expect(doc(typed)?.ref.id).toBe(doc(first)?.ref.id);
     expect(doc(typed)?.value).toBe('hello world');
-    // Adding or removing a ruler marker changes the group count so no shifted marker inherits an earlier id.
     const removed = projectSnapshot(textEdit('s4', 'hello world', 14), mint);
     const rulerIds = (screen: typeof first) => (screen.root.children?.[0]?.children ?? []).map((node) => node.ref.id);
     expect(rulerIds(first)).toHaveLength(15);
@@ -724,15 +713,12 @@ describe('projectSnapshot', () => {
     const typed = projectSnapshot(settings('s3', 'dark'), mint);
     const ids = (screen: typeof first) => all(screen.root).map((node) => node.ref.id);
     expect(ids(second)).toEqual(ids(first));
-    // Typing updates the textbox value and its sibling counter text without regenerating container or sibling ids.
     const byName = (screen: typeof first, name: string) => all(screen.root).find((node) => node.name === name);
     for (const name of ['Wi-Fi', 'Bluetooth', 'Appearance', 'Filter', 'Light', 'Dark']) {
       expect(byName(typed, name)?.ref.id).toBe(byName(first, name)?.ref.id);
     }
     expect(byName(typed, 'Filter')?.value).toBe('dark');
-    // Look-alike containers and their descendants still keep binding.stable === false for ref-less pointer checks.
     expect(first.bindings.get(byName(first, 'Dark')!.ref.id)?.stable).toBe(false);
-    // Removing the sidebar scrollarea changes the sibling scrollarea count so the content pane never inherits the sidebar's id.
     const collapsed = projectSnapshot(settings('s4', 'dark', false), mint);
     expect(collapsed.root.children?.[0]?.ref.id).not.toBe(first.root.children?.[0]?.ref.id);
     expect(collapsed.root.children?.[0]?.ref.id).not.toBe(first.root.children?.[1]?.ref.id);
@@ -795,7 +781,6 @@ describe('projectSnapshot', () => {
       const ids = (screen: typeof first) => all(screen.root).map((node) => node.ref.id);
       expect(ids(second)).toEqual(ids(first));
       expect(ids(searched)).toEqual(ids(first));
-      // Deleting the first item and adding a new one keeps every surviving file item's id intact instead of shifting them.
       const itemIdByFile = (screen: typeof first) => {
         const grid = screen.root.children?.[2]?.children?.[0];
         return new Map((grid?.children ?? []).map((item) => [item.children?.[1]?.text ?? '', item.ref.id]));
@@ -805,11 +790,9 @@ describe('projectSnapshot', () => {
       const mutatedMap = itemIdByFile(mutated);
       for (const file of names.slice(1)) expect(mutatedMap.get(file)).toBe(firstMap.get(file));
       expect(mutatedMap.get('File 37')).not.toBe(firstMap.get('File 01'));
-      // Reordering keeps each file's id attached to the same file, even when file images carry filenames.
       const reversed = projectSnapshot(finder('s5', names.toReversed(), '', namedImages), idFor, { priorIdOf });
       const reversedMap = itemIdByFile(reversed);
       for (const file of names) expect(reversedMap.get(file)).toBe(firstMap.get(file));
-      // Filtering down to a single tile and expanding back preserves the surviving tile's id and keeps binding.stable false.
       const filtered = projectSnapshot(finder('s6', ['File 02'], '02', namedImages), idFor, { priorIdOf });
       const filteredId = itemIdByFile(filtered).get('File 02')!;
       expect(filteredId).toBe(firstMap.get('File 02'));
@@ -937,7 +920,6 @@ describe('projectSnapshot', () => {
     const replaced = projectSnapshot(cards('s3', [{ title: 'Call mom' }, { title: 'Walk dog' }]), mint);
     expect(deleteIdByTitle(replaced).get('Call mom')).toBe(deleteIdByTitle(first).get('Call mom'));
     expect(deleteIdByTitle(replaced).get('Walk dog')).not.toBe(deleteIdByTitle(first).get('Buy milk'));
-    // Heterogeneous cards (different action buttons) still include their identifying static text so replacing Draft 1 with Draft 3 never inherits Draft 1's id.
     const mint2 = minter();
     const hetero1 = projectSnapshot(
       cards('h1', [
@@ -955,14 +937,11 @@ describe('projectSnapshot', () => {
     );
     expect(deleteIdByTitle(hetero2).get('Pub 2')).toBe(deleteIdByTitle(hetero1).get('Pub 2'));
     expect(deleteIdByTitle(hetero2).get('Draft 3')).not.toBe(deleteIdByTitle(hetero1).get('Draft 1'));
-    // Truly indistinguishable interactive cards keep fresh ids every snapshot.
     const mint3 = minter();
     const dup1 = projectSnapshot(cards('d1', [{ title: 'Same' }, { title: 'Same' }]), mint3);
     const dup2 = projectSnapshot(cards('d2', [{ title: 'Same' }, { title: 'Same' }]), mint3);
     const dupIds = (screen: typeof dup1) => (screen.root.children ?? []).map((card) => card.children?.[1]?.ref.id);
     expect(dupIds(dup2).some((id) => dupIds(dup1).includes(id))).toBe(false);
-    // Editable cards (with an input or slider), cards sharing a generic heading, and text-less named cards never
-    // inherit a replaced card's control ids through landmark-only matching.
     const editable = (snap: string, firstTitle: string, withHeading = false, cardName?: string): RawSnapshot => ({
       snapshot_id: snap,
       complete: true,
@@ -1040,8 +1019,6 @@ describe('projectSnapshot', () => {
     const tl1 = projectSnapshot(textless('t1'), mint4);
     const tl2 = projectSnapshot(textless('t2'), mint4);
     expect(tl2.root.children?.[1]?.children?.[0]?.ref.id).not.toBe(tl1.root.children?.[1]?.children?.[0]?.ref.id);
-    // Unnamed cards differing by named image, list-wrapped text, or section heading + static text + action buttons
-    // must use full content signatures so replacing Alice/Order A with Carol/Order B never inherits control ids.
     const imageCards = (snap: string, firstContact: string): RawSnapshot => ({
       snapshot_id: snap,
       complete: true,
@@ -1112,7 +1089,6 @@ describe('projectSnapshot', () => {
     expect(ord2.root.children?.[0]?.children?.find((node) => node.name === 'Delete')?.ref.id).not.toBe(
       ord1.root.children?.[0]?.children?.find((node) => node.name === 'Delete')?.ref.id,
     );
-    // Named headings with nested children (nested static text or interactive links) are traversed in display and content signatures.
     const nestedHeadingCards = (snap: string, person: string, linkLabel: string): RawSnapshot => ({
       snapshot_id: snap,
       complete: true,
@@ -1168,11 +1144,9 @@ describe('projectSnapshot', () => {
     expect(shifted.root.children?.[0]?.ref.id).toBe(first.root.children?.[1]?.ref.id);
     expect(shifted.root.children?.[0]?.ref.id).not.toBe(first.root.children?.[0]?.ref.id);
     expect(shifted.root.children?.[1]?.ref.id).not.toBe(first.root.children?.[0]?.ref.id);
-    // Identical statictext siblings (same name and value) get fresh ids instead of positional nth keys.
     const dup1 = projectSnapshot(texts('d1', ['Same', 'Same']), mint);
     const dup2 = projectSnapshot(texts('d2', ['Same', 'Same']), mint);
     expect((dup2.root.children ?? []).map((n) => n.ref.id).some((id) => (dup1.root.children ?? []).map((n) => n.ref.id).includes(id))).toBe(false);
-    // Leading whitespace distinguishes display-only item containers verbatim.
     const tiles = (snap: string, firstFile: string): RawSnapshot => ({
       snapshot_id: snap,
       complete: true,
@@ -1265,17 +1239,13 @@ describe('projectSnapshot', () => {
     const mint = minter();
     const first = projectSnapshot(prunedCards('s1'), mint, { interactive: true });
     const second = projectSnapshot(prunedCards('s2'), mint, { interactive: true });
-    // Layout panes still keep landmark ids on interactive reads.
     expect(second.root.children?.[0]?.ref.id).toBe(first.root.children?.[0]?.ref.id);
     expect(second.root.children?.[1]?.ref.id).toBe(first.root.children?.[1]?.ref.id);
-    // Unnamed group cards and their controls get fresh ids because pruned text leaves could differ across reads.
     const main = (screen: typeof first) => screen.root.children?.[1]?.children ?? [];
     const deleteIds = (screen: typeof first) => main(screen).slice(0, 2).map((card) => card.children?.find((node) => node.name === 'Delete')?.ref.id);
     expect(deleteIds(second).some((id) => deleteIds(first).includes(id))).toBe(false);
-    // Display-container roles like layoutitem do not get positional nth keys when interactive pruning may have emptied them.
     const layoutItemIds = (screen: typeof first) => main(screen).filter((node) => node.role === 'layoutitem').map((node) => node.ref.id);
     expect(layoutItemIds(second).some((id) => layoutItemIds(first).includes(id))).toBe(false);
-    // Non-display passive leaves (scrollbars) still keep nth keys on interactive reads.
     const scrollbarIds = (screen: typeof first) => main(screen).filter((node) => node.role === 'scrollbar').map((node) => node.ref.id);
     expect(scrollbarIds(second)).toEqual(scrollbarIds(first));
   });

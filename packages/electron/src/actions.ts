@@ -1,12 +1,3 @@
-/**
- * Actions: one function per kind, each waiting for its node as the kind
- * needs, then sending trusted input through the operation's budget. A node
- * action finds the point to act at and makes the gesture a point action
- * makes there. Under `electron({ touchscreen: true })` the taps and gestures
- * are a finger's, while a tap the test asked to click (`pointer: 'mouse'`), a
- * hover, and a secondary tap stay the mouse's.
- */
-
 import { statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
@@ -32,70 +23,49 @@ import { nextFrame, scrollTarget, viewportSize } from './in-page/node-ops.ts';
 import { MAX_TIMER_MS, type PageTarget } from './page.ts';
 import { closedScreen, screenId, type AppWindow, type Windows } from './windows.ts';
 
-/** How long a long press holds by default. */
 const LONG_PRESS_MS = 800;
 
-/** How long before its operation ends a held press is released: time for the release to reach the app. */
 const RELEASE_MARGIN_MS = 100;
 
-/** How long a paced drag (`swipeTo`) takes by default. */
 const SWIPE_TO_MS = 300;
 
-/** Why a directory is refused to a file input that takes files only. */
-
-/** The time between two moves of a paced drag: one frame at 60 Hz. */
 const FRAME_MS = 16;
 
-/** How long a pre-input open check waits on the renderer before assuming a busy window is still open and sending the input. */
 const OPEN_CHECK_MS = 50;
 
-/** How far a finger moves before Chromium starts to scroll the content under it, in window pixels; the content never makes it up. */
 const TOUCH_SLOP_PX = 15;
 
-/** How long a touch drag holds its finger on the source before it moves, as the mobile engine's iOS drag does (agent-device's `coordinateDragHoldDuration`). */
 const DRAG_HOLD_MS = 50;
 
-/** How many moves an unpaced touch drag makes: enough for Chromium to read a pan rather than a jump. */
 const TOUCH_STEPS = 8;
 
-/** The shortest swipe Chromium reads as a pan rather than a tap, in window pixels. */
 const MIN_TOUCH_SWIPE_PX = 16;
 
-/** How long a finger rests for Chromium to take it to have stopped: past the 40ms after which it does. */
 const TOUCH_REST_MS = 60;
 
-/** The most of its box one drag of a touch swipe scrolls, as the mobile engine's drags do: a longer swipe is several equal drags. */
 const MAX_DRAG_SHARE = 0.65;
 
-/** How long a swipe whose frame read failed waits for its window to count a new document, or to close. */
 const NEW_DOCUMENT_MS = 1_000;
 
-/** What every action reads beside its window. */
 export interface ActionContext {
   readonly devtools: DevTools;
   readonly windows: Windows;
   readonly projectRoot: string;
-  /** The window the operation names (`EngineCall.screenId`), which a ref the action carries is bound in. */
   readonly screen: string | undefined;
-  /** Whether taps and gestures are a finger's: `electron({ touchscreen: true })`. */
   readonly touchscreen: boolean;
 }
 
-/** One action on one node: the node it waits on, and the budget its input goes through. */
 interface Step extends WaitTarget {
   readonly context: ActionContext;
   readonly budget: Budget;
 }
 
-/** A watch on a native box for its checked state to become the wanted one, until `stop`. */
 type CheckedWatch = { readonly reported: () => boolean; readonly stop: () => void };
 
 type ActionOf<K extends LocatorAction['kind']> = Extract<LocatorAction, { readonly kind: K }>;
 
-/** Where a finger goes down and where it lifts. */
 type SwipePath = { readonly from: ViewportPoint; readonly to: ViewportPoint };
 
-/** Puts one finger down at a point, runs `held` while it is down with a `going` guard, and lifts it. */
 type Touch = (at: ViewportPoint, held?: (going: () => void) => Promise<void>) => Promise<void>;
 
 interface Size {
@@ -103,7 +73,6 @@ interface Size {
   readonly height: number;
 }
 
-/** Performs a locator action on a node of the shown window. */
 export function performOnNode(context: ActionContext, window: AppWindow, backendNodeId: number, action: LocatorAction, budget: Budget): Promise<void> {
   const step: Step = { context, devtools: context.devtools, window, backendNodeId, operation: budget.call, deadline: budget.waits, budget };
   switch (action.kind) {
@@ -142,12 +111,10 @@ export function performOnNode(context: ActionContext, window: AppWindow, backend
     case 'swipe':
       return swipeNode(step, action);
     case 'scrollTo':
-      // Not among the engine's declared actions, so the harness refuses it first.
       throw unsupported('scrollTo is not supported; swipe the container, or scroll a node into view');
   }
 }
 
-/** A pointer action at a viewport point of the shown window. */
 export async function performAtPoint(context: ActionContext, window: AppWindow, point: ViewportPoint, action: PointerAction, budget: Budget): Promise<void> {
   const at = whole(point);
   const touch = context.touchscreen;
@@ -179,14 +146,12 @@ export async function performAtPoint(context: ActionContext, window: AppWindow, 
   }
 }
 
-/** A swipe on the window itself, from its centre. */
 export async function swipeWindow(context: ActionContext, window: AppWindow, action: ActionOf<'swipe'>, budget: Budget): Promise<void> {
   if (context.touchscreen) return touchSwipeWindow(budget, window, action);
   const size = await window.page.evaluate(viewportSize);
   await swipe(budget, window, whole({ x: size.width / 2, y: size.height / 2 }), size, action);
 }
 
-/** Types into the focused element of the shown window, one character at a time: no key goes out once the caller stopped waiting. */
 export async function typeText(context: ActionContext, window: AppWindow, text: string, replace: boolean, budget: Budget): Promise<void> {
   const { keyboard } = window.page;
   if (!(await context.devtools.focusedTakesText(window.page))) throw notActionable('nothing that takes text has keyboard focus; tap the field first');
@@ -197,7 +162,6 @@ export async function typeText(context: ActionContext, window: AppWindow, text: 
   await typeKeys(window, text, 0, budget);
 }
 
-/** Types text into whatever holds focus, key by key, `delayMs` apart: each character's key, or the character inserted when the layout has none. */
 export async function typeKeys(window: AppWindow, text: string, delayMs: number, budget: Budget): Promise<void> {
   let first = true;
   for (const character of text) {
@@ -207,13 +171,10 @@ export async function typeKeys(window: AppWindow, text: string, delayMs: number,
   }
 }
 
-/** Presses a key in the shown window, wherever focus is. */
 export async function pressKey(window: AppWindow, key: string, budget: Budget): Promise<void> {
   const chord = keyChord(key);
   await closingOwnWindow(budget, window, () => withModifiers(budget, window, chord.modifiers, () => budget.send(() => window.page.keyboard.press(chord.key))));
 }
-
-// --- node actions ---
 
 async function tap(step: Step, action: ActionOf<'tap' | 'doubleTap' | 'secondaryTap' | 'multiTap'>): Promise<void> {
   const taps = action.kind === 'multiTap' ? action.count : 1;
@@ -226,20 +187,15 @@ async function tap(step: Step, action: ActionOf<'tap' | 'doubleTap' | 'secondary
   await click(step.budget, step.window, await actionablePoint(step, true), { clickCount: count, button: action.kind === 'secondaryTap' ? 'right' : 'left', modifiers });
 }
 
-/** The tap a check or a file chooser makes on the step's node: a finger's on a touchscreen, else a left click. */
 function primaryTap(step: Step, at: ViewportPoint): Promise<void> {
   return step.context.touchscreen ? touchTap(step.budget, step.window, () => Promise.resolve(at), 1, []) : step.budget.send(() => step.window.page.mouse.click(at.x, at.y, 'left', 1));
 }
 
 async function focus(step: Step): Promise<void> {
-  // A node that is gone fails as stale before anything is sent, so the harness locates it again.
   await waitReady(step, 'checkConnected');
-  // pressSequentially focuses, then types into whatever holds focus: the node must be the one that does. An element that
-  // cannot take focus leaves it where it was, as on the web; the typing that follows says nothing takes text.
   if ((await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'focus'))) === 'moved') throw lostFocus();
 }
 
-/** Scrolls the element into view, waiting until it has a box to scroll to: an element that is not rendered cannot be. */
 async function scrollIntoView(step: Step): Promise<void> {
   const { session } = step.window.page;
   await pollCondition({
@@ -256,47 +212,29 @@ async function scrollIntoView(step: Step): Promise<void> {
 
 async function fill(step: Step, value: string): Promise<void> {
   const { devtools, window, budget } = step;
-  // The text of a label fills the control the label names, as check() acts on it: the control is the one that must be
-  // editable and that no modal dialog blocks, since it is the one written to. A label inside a modal can name a control
-  // behind it.
   const control: Step = { ...step, backendNodeId: await devtools.followLabel(window.page, step.backendNodeId) };
   const { backendNodeId } = control;
   await waitReady(control, 'checkEditable');
-  // A date, time, color, or range input takes no typed text: its value is set, as a browser's own picker does.
   const set = await budget.send(() => devtools.callOn(window.page, backendNodeId, 'setValue', value));
   if (set !== null) {
     if (!set.ok) throw notActionable(set.reason);
     return;
   }
-  // The app's focus handler can hand focus on; text goes only to the node that still holds it.
   const selected = await budget.send(() => devtools.callOn(window.page, backendNodeId, 'selectContents'));
   if (selected === 'moved') throw lostFocus();
-  // Text replaces the selection as typing would, with input events and no key events, as fill promises; an empty value
-  // is a Delete key, so an editor that keeps its own model sees beforeinput. An empty element in an editing host leaves
-  // only a caret, and Delete there would take the text after it: there is nothing to clear.
   if (value !== '') await budget.send(() => window.page.keyboard.insertText(value));
   else if (selected === 'selected') await budget.send(() => window.page.keyboard.press('Delete'));
 }
 
-/**
- * The checked state of a node, as the page reads it, else as Chromium's tree
- * does: a custom element can give itself a role and a state through its
- * ElementInternals, which no attribute shows. Null when it has none.
- */
 async function readChecked(step: Step): Promise<boolean | null> {
   const { devtools, window, backendNodeId } = step;
   const own = await devtools.callOn(window.page, backendNodeId, 'readChecked');
   if (own !== null) return own;
   const { nodes } = await window.page.session.send('Accessibility.getPartialAXTree', { backendNodeId, fetchRelatives: false });
   const checked = nodes[0]?.properties?.find((property) => property.name === 'checked')?.value.value;
-  // A mixed checkbox is not checked: check() clicks it.
   return checked === undefined ? null : checked === true || checked === 'true';
 }
 
-/**
- * The checked state a native checkbox or radio had when it left the page,
- * or null when the node is no such input or can no longer be reached.
- */
 async function leftChecked(control: Step): Promise<boolean | null> {
   try {
     return await control.devtools.callOn(control.window.page, control.backendNodeId, 'readCheckedAsLeft');
@@ -306,12 +244,6 @@ async function leftChecked(control: Step): Promise<boolean | null> {
   }
 }
 
-/**
- * The checked state of the control that the label the step clicked names
- * now, when the label is still in the page and names a control other than
- * `gone`, the one that left. Null when the step's node is the control itself,
- * the label left too, or it names no control with a checked state.
- */
 async function checkedNamedNow(step: Step, gone: Step): Promise<boolean | null> {
   if (gone.backendNodeId === step.backendNodeId) return null;
   try {
@@ -324,22 +256,12 @@ async function checkedNamedNow(step: Step, gone: Step): Promise<boolean | null> 
   }
 }
 
-/** The binding every check reports through, with the id of its own watch: a binding stays in the page's world once added. */
 const CHECKED_BINDING = '__e2e_checked';
 
-/** The key, as `Symbol.for` takes it, of the map in the engine's world that keeps each in-page watch's stop by its id. */
 const CHECKED_WATCHES = 'e2e.checkedWatches';
 
-/** How many checks this process watched: each reports with an id of its own. */
 let watches = 0;
 
-/**
- * Watches the native box `control` for its checked state to become `want`
- * until `stop`: the page reports it through a binding only the engine's
- * world has. A report sent before the change closes the window arrives
- * before the browser destroys the window's target. A control that is no
- * native checkbox or radio never reports.
- */
 async function watchChecked(control: Step, want: boolean): Promise<CheckedWatch> {
   const { page } = control.window;
   const generation = page.generation;
@@ -349,7 +271,6 @@ async function watchChecked(control: Step, want: boolean): Promise<CheckedWatch>
   const off = page.session.on('Runtime.bindingCalled', (event) => {
     if (event.name === CHECKED_BINDING && event.payload === id) reported = true;
   });
-  // A watch that reported has stopped itself in the page.
   const stop = (): void => {
     off();
     if (installed && !reported) control.devtools.unwatchChecked(page, CHECKED_WATCHES, id, generation);
@@ -367,27 +288,15 @@ async function watchChecked(control: Step, want: boolean): Promise<CheckedWatch>
 async function setChecked(step: Step, want: boolean): Promise<void> {
   const { devtools, window } = step;
   const kind = want ? 'check' : 'uncheck';
-  // The text of a label acts on the control the label names, as on the web: the control is the one whose state is read
-  // and that must be enabled, and the label is only what is clicked. A label that replaces itself on the click leaves
-  // the control to read.
   const control: Step = { ...step, backendNodeId: await devtools.followLabel(window.page, step.backendNodeId) };
   const now = await readChecked(control);
   if (now === null) throw notActionable(`the element has no checked state to ${kind}: it is no checkbox, radio, or switch`);
   if (now === want) return;
-  // A click on a checked native radio leaves it checked: only another radio of its group clears it. A custom radio
-  // clears if its app says so, which the read after the click finds out.
   if (!want && (await devtools.callOn(window.page, control.backendNodeId, 'isNativeRadio'))) throw notActionable('uncheck cannot clear a radio button; select another radio in its group');
-  // An enabled label still toggles a control marked aria-disabled: the control is waited on to be enabled, as the node clicked is.
   if (control.backendNodeId !== step.backendNodeId) await waitReady(control, 'checkControlEnabled');
   const watch = await watchChecked(control, want);
   const navigations = window.page.documentNavigations;
   let read = false;
-  // A window that closed once the click went out can be read no more: the click is done only if its box reported the
-  // wanted state and no read found it unchanged first, since a click that went out can have changed nothing, as one a
-  // handler cancels. The app quitting or its connection dropping closes the window too, and says nothing of the box.
-  // A window that closes tears its document down a moment before the browser reports its target destroyed: a failure
-  // that says the document went away waits for that report, or for the window to go to another document, which tears
-  // its document down too. Undefined when the window did not close, or the caller stopped waiting.
   const closedAfter = async (cause: unknown): Promise<boolean | undefined> => {
     if (step.budget.call.signal.aborted || cause instanceof EngineError) return undefined;
     const mayHaveClosed = window.page.isClosed() || closedWindow(cause) || tornDown(cause);
@@ -404,7 +313,6 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
       stable: step.context.touchscreen,
       ...(step.context.touchscreen && control.backendNodeId !== step.backendNodeId ? { control: control.backendNodeId } : {}),
     });
-    // An app can update the control while the stability wait settles; don't toggle it back if it already matches `want`.
     if (step.context.touchscreen && (await readChecked(control)) === want) return;
     try {
       await primaryTap(step, at);
@@ -412,7 +320,6 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
       if ((await closedAfter(cause)) === true) return;
       throw cause;
     }
-    // A custom widget can set its state in a later task: the state is polled until the deadline, as the checks before the click are.
     await pollCondition({
       deadline: step.deadline,
       signal: step.operation.signal,
@@ -424,15 +331,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
         } catch (cause) {
           const closed = await closedAfter(cause);
           if (closed !== undefined) return closed;
-          // The control left the page before its state was read. A label that stays and names a new control now, as an
-          // app that renders the box again does, is followed again and that control read, as Playwright reads the
-          // label's control after the click. Otherwise leaving says nothing either way: a todo list removes a row once
-          // its box is checked, and an app can answer the click with a "Saved" in the box's place, but it can also
-          // cancel the click and render an unchecked copy along with its label. A native box is read as it left the
-          // page; a custom control, whose state no detached node keeps, is taken to have done its work. One that goes
-          // away after it was read unchanged did not take the click.
           if (!isGone(cause)) throw cause;
-          // A window that navigated rather than closed leaves its nodes behind, as one that removed them does.
           let renamed: boolean | null = null;
           let left: boolean | null = null;
           try {
@@ -464,18 +363,14 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
 }
 
 async function press(step: Step, action: ActionOf<'press'>): Promise<void> {
-  // A key the keyboard cannot send is refused before focus moves.
   const chord = keyChord(action.key);
   await waitReady(step, 'checkConnected');
-  // The key goes to what holds focus after the node is focused, as on the web: a node that cannot take focus (a plain div) leaves it where it was.
-  // A focus handler can close the window, which takes effect a moment later: the key would reach a window on its way out.
   if ((await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'focus'))) === 'closed') throw new EngineError('ACTION_MAY_HAVE_COMMITTED', 'focusing the element closed its window before the key was sent', { retryable: false });
   await closingOwnWindow(step.budget, step.window, () => withModifiers(step.budget, step.window, chord.modifiers, () => step.budget.send(() => step.window.page.keyboard.press(chord.key))));
 }
 
 async function selectOption(step: Step, action: ActionOf<'selectOption'>): Promise<void> {
   const option = typeof action.value === 'string' ? { label: action.value } : action.value;
-  // An app can fill its options in after a request: the wait lasts until the option is there and enabled.
   await waitReady(step, 'checkSelect', option);
   const outcome = await step.budget.send(() => step.devtools.callOn(step.window.page, step.backendNodeId, 'selectOption', option));
   if (!outcome.ok) throw notActionable(outcome.reason);
@@ -483,9 +378,6 @@ async function selectOption(step: Step, action: ActionOf<'selectOption'>): Promi
 
 async function setInputFiles(step: Step, action: ActionOf<'setInputFiles'>): Promise<void> {
   const files = action.paths.map((file) => path.resolve(step.context.projectRoot, file));
-  // The DevTools call takes a path that names nothing and attaches nothing, reporting success. It attaches a directory as
-  // a file named after it, except to an input with webkitdirectory, which takes the files under it: one directory, alone,
-  // as a folder upload is.
   let directory = false;
   for (const file of files) {
     const stat = statOf(file);
@@ -497,11 +389,6 @@ async function setInputFiles(step: Step, action: ActionOf<'setInputFiles'>): Pro
   await attachFiles(step, files.length, (backendNodeId) => step.window.page.session.send('DOM.setFileInputFiles', { files, backendNodeId }), directory);
 }
 
-/**
- * What is at a path to upload, or undefined when nothing is. A path the file
- * system refuses to read (too long, a link loop, no permission) is the test's
- * argument to fix, as a missing file is.
- */
 function statOf(file: string): Stats | undefined {
   try {
     return statSync(file, { throwIfNoEntry: false });
@@ -511,23 +398,11 @@ function statOf(file: string): Stats | undefined {
   }
 }
 
-/**
- * In-memory files, made in the page with the name and MIME type the test
- * gave: the DevTools protocol sets a file input from paths only, and the
- * type of a file read from disk is the one its name implies.
- */
 async function setInputFilePayloads(step: Step, action: ActionOf<'setInputFilePayloads'>): Promise<void> {
   const files = action.files.map((file) => ({ name: file.name, mimeType: file.mimeType, base64: Buffer.from(file.buffer).toString('base64') }));
   await attachFiles(step, files.length, (backendNodeId, inDocument) => step.devtools.callOn(step.window.page, backendNodeId, 'setFiles', files, inDocument));
 }
 
-/**
- * Gives `count` files, through `attach`, to the file input the node is, or
- * to the one the file chooser it opens belongs to. `[]` clears the input:
- * the DevTools call leaves it as it was for an empty list. `attach` is told
- * whether the input must still be in the document: the one the test named
- * must, a chooser's need not.
- */
 async function attachFiles(step: Step, count: number, attach: (backendNodeId: number, inDocument: boolean) => Promise<unknown>, directory = false): Promise<void> {
   if (!(await step.devtools.callOn(step.window.page, step.backendNodeId, 'isFileInput'))) return await chooseFiles(step, count, attach, directory);
   await waitReady(step, 'checkFileInput');
@@ -538,11 +413,6 @@ async function attachFiles(step: Step, count: number, attach: (backendNodeId: nu
   else await step.budget.send(() => attach(step.backendNodeId, true));
 }
 
-/**
- * Refuses a directory to a file input without webkitdirectory, and files to
- * one with it, as Playwright does: such an input lets the user pick a folder
- * only. Clearing the input passes either way.
- */
 async function checkFolderUpload(step: Step, backendNodeId: number, count: number, directory: boolean): Promise<void> {
   if (count === 0) return;
   const folders = await step.devtools.callOn(step.window.page, backendNodeId, 'takesDirectory');
@@ -550,11 +420,6 @@ async function checkFolderUpload(step: Step, backendNodeId: number, count: numbe
   if (!directory && folders) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: the file input takes a directory: it has a webkitdirectory attribute; pass the path of one directory');
 }
 
-/**
- * Files for a control that is no file input itself: a button whose click
- * opens a file chooser. The chooser is held back from the screen, the control
- * clicked, and the files given to the input the chooser belongs to.
- */
 async function chooseFiles(step: Step, count: number, attach: (backendNodeId: number, inDocument: boolean) => Promise<unknown>, directory: boolean): Promise<void> {
   const { session } = step.window.page;
   let opened: (event: Protocol.Page.FileChooserOpenedEvent) => void = () => undefined;
@@ -577,7 +442,6 @@ async function chooseFiles(step: Step, count: number, attach: (backendNodeId: nu
   }
 }
 
-/** Whether a failure says the node is no longer in the document. */
 function isGone(cause: unknown): boolean {
   return (cause instanceof EngineError && cause.code === 'NODE_STALE') || GONE.test(cause instanceof Error ? cause.message : String(cause));
 }
@@ -585,8 +449,6 @@ function isGone(cause: unknown): boolean {
 async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const target = await step.devtools.backendNodeOf(step.window.page, step.context.windows.bind(action.target, step.context.screen).node);
   if (step.context.touchscreen) return touchDragTo(step, target);
-  // The source is pressed where it is now; only then does the target scroll into view, under the held pointer. It is
-  // waited for as the source was: in view, and the topmost element at the point the drop lands on.
   await drag(step.budget, step.window, await actionablePoint(step, true), () =>
     actionablePoint({ ...step, backendNodeId: target }, false).catch((cause: unknown) => {
       if (cause instanceof EngineError && cause.code === 'NOT_ACTIONABLE') {
@@ -597,18 +459,6 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   );
 }
 
-/**
- * Drags the node onto `target` with a finger, as XCUITest's
- * `press(forDuration:thenDragTo:)` does: the source is scrolled into view and
- * waited on, then the target is waited on where it is, since a finger that
- * holds the source cannot scroll to it. Both must be on screen and the topmost
- * element at their points before the finger goes down; it then holds
- * `DRAG_HOLD_MS`, finds the target again where the hold left it, moves
- * there, and lifts. A source that moved or turned disabled while the target
- * was waited on, or a source or target covered by then, is waited on again
- * until the step's deadline. A target the hold left unable to take the drop
- * fails as input that may have reached the app.
- */
 async function touchDragTo(step: Step, target: number): Promise<void> {
   const { devtools, window, backendNodeId } = step;
   const dropPoint = (): Promise<ViewportPoint> =>
@@ -627,9 +477,6 @@ async function touchDragTo(step: Step, target: number): Promise<void> {
     evaluate: async () => {
       const from = await actionablePoint(step, true, { stable: true });
       const to = await dropPoint();
-      // The wait for the target can outlast a layout that moved the source or set it moving, or an app that disabled it: the
-      // finger must land where the source was checked, on a source at rest that still takes it, and lift on the target
-      // where it was checked. Both are hit-tested once the source rests, so an overlay drawn while it settled is seen.
       const settled = await checkStable(step, reason);
       if (!settled.ok) {
         reason = settled.reason === reason ? reason : `the source moved while its target was waited on: ${settled.reason}`;
@@ -659,10 +506,8 @@ async function touchDragTo(step: Step, target: number): Promise<void> {
   const before = route.to;
   await touchDrag(step.budget, window, route, {
     holdMs: DRAG_HOLD_MS,
-    // A page can rearrange itself as the finger goes down, so the target is found again once the hold ends.
     target: () =>
       dropPoint().catch((cause: unknown) => {
-        // A window the touch closed has no target to find: the move that follows reports the window closing as the drag's doing.
         if (window.page.isClosed()) return before;
         throw cause;
       }),
@@ -672,24 +517,11 @@ async function touchDragTo(step: Step, target: number): Promise<void> {
 async function swipeNode(step: Step, action: ActionOf<'swipe'>): Promise<void> {
   if (step.context.touchscreen) return touchSwipeNode(step, action);
   const point = await actionablePoint(step, false);
-  // The layout can change after the wait for actionability read the box.
   const box = await contentBox(step);
   if (box === undefined) throw notActionable('the element has no box on screen to swipe');
   await swipe(step.budget, step.window, point, box, action);
 }
 
-/**
- * A touch swipe on the node for `distance` of its box, from the
- * part of its box its overflow-clipping ancestors and the window leave in
- * view. The box and the point the swipe starts at are read again until the
- * node is there to take it, has stopped moving, with room for a pan, and nothing covers the
- * start: an overlay that passes is waited out, a node a sticky bar covers is
- * scrolled to the window's centre, and a layout that moves the node moves the
- * path with it. A path the window's edge cuts short is split into more equal
- * drags. Before each later drag, the path is read again from the part in
- * view, and its start hit-tested: a swipe whose node is gone, has no room on
- * screen, or is covered at the start then ends as done.
- */
 async function touchSwipeNode(step: Step, action: ActionOf<'swipe'>): Promise<void> {
   const { devtools, window, backendNodeId } = step;
   const vertical = action.direction === 'up' || action.direction === 'down';
@@ -697,7 +529,6 @@ async function touchSwipeNode(step: Step, action: ActionOf<'swipe'>): Promise<vo
   let reason: string | undefined;
   let split: { readonly route: SwipePath; readonly drags: number } | undefined;
   let covered = false;
-  // What each drag's path is read against.
   let viewport: Size = { width: 0, height: 0 };
   let zoom = 1;
   const totalOf = (box: Box): number => (vertical ? box.height : box.width) * action.distance;
@@ -711,7 +542,6 @@ async function touchSwipeNode(step: Step, action: ActionOf<'swipe'>): Promise<vo
         reason = state.reason;
         return false;
       }
-      // After a read where something covered the start, the node is scrolled to the window's centre, clear of sticky chrome at an edge.
       if (covered) await devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
       else await window.page.session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => devtools.callOn(window.page, backendNodeId, 'scrollIntoView'));
       const still = await checkStable(step, reason);
@@ -744,7 +574,6 @@ async function touchSwipeNode(step: Step, action: ActionOf<'swipe'>): Promise<vo
   });
   if (split === undefined) throw notActionable(`the element cannot take the swipe: ${reason ?? 'it never became actionable'}`);
   const { drags } = split;
-  // A drag can close the drawer the node is in, scroll it away, or open an overlay over it: the next drag would land on what is there now.
   await touchSwipe(step.budget, window, split.route, drags, action.durationMs, async () => {
     try {
       const box = await contentBox(step);
@@ -759,22 +588,11 @@ async function touchSwipeNode(step: Step, action: ActionOf<'swipe'>): Promise<vo
   });
 }
 
-// --- pointer gestures at a point, which node and point actions share ---
-
 async function click(budget: Budget, window: AppWindow, at: ViewportPoint, options: { readonly clickCount?: number; readonly button?: MouseButton; readonly modifiers?: readonly string[] }): Promise<void> {
   const { clickCount = 1, button = 'left', modifiers = [] } = options;
   await closingOwnWindow(budget, window, () => withModifiers(budget, window, modifiers, () => budget.send(() => window.page.mouse.click(at.x, at.y, button, clickCount))));
 }
 
-/**
- * Runs a click or a key press, which reads nothing before it sends: one that
- * fails because its window closed, as a button that closes its window on
- * mousedown or on a modifier's keydown does before the rest of the input
- * lands, succeeded once the browser confirms it destroyed that window's
- * target while the app stays open. The app quitting or its connection
- * dropping closes the window too, and the input fails as one that may have
- * committed. A window that closed before the input started took none of it.
- */
 async function closingOwnWindow(budget: Budget, window: AppWindow, input: () => Promise<void>): Promise<void> {
   const { page } = window;
   const navigations = page.documentNavigations;
@@ -782,7 +600,6 @@ async function closingOwnWindow(budget: Budget, window: AppWindow, input: () => 
   try {
     await input();
   } catch (cause) {
-    // A call the caller stopped waiting for, or one the budget refused before its input went out, is not done.
     if (budget.call.signal.aborted || cause instanceof EngineError) throw cause;
     const closed = page.isClosed() || closedWindow(cause);
     if (closed && (await closedAlone(page, budget, navigations))) return;
@@ -790,33 +607,17 @@ async function closingOwnWindow(budget: Budget, window: AppWindow, input: () => 
   }
 }
 
-/**
- * Fails before an input starts in a window that closed. A window that closed
- * while its app stays open fails as a call that names it once the engine
- * heard it closed does: with the closed screen's `ACTION_FAILED`. One that
- * closed as the app quit, or lost its connection, fails with `INVALID_STATE`.
- */
 async function checkOpen(budget: Budget, window: AppWindow): Promise<void> {
   const navigations = window.page.documentNavigations;
   if (await windowOpen(budget, window.page)) return;
   await closedBeforeInput(budget, window, navigations, 'the window closed before the input was sent');
 }
 
-/** Fails an input whose window closed before any of it was sent, as `checkOpen` says. */
 async function closedBeforeInput(budget: Budget, window: AppWindow, navigations: number, message: string): Promise<never> {
   if (await closedAlone(window.page, budget, navigations)) throw closedScreen(budget.call.screenId ?? screenId(window));
   throw invalidState(message);
 }
 
-/**
- * Whether the window is still open as an input is about to start. The browser
- * destroys the target of a window that closed a moment after the window's
- * document says it closed, as one the step before closed does: an input sent
- * in between fails as the window closes, and would read as done. A busy
- * renderer cannot answer a script probe before the action's input goes out,
- * so the probe is bounded tightly and no answer in time is taken as open, so
- * the input still sends within its budget.
- */
 async function windowOpen(budget: Budget, page: PageTarget): Promise<boolean> {
   if (page.isClosed() || page.session.isDetached()) return false;
   const probeMs = Math.min(OPEN_CHECK_MS, Math.floor(budget.deadline.remaining() / 4));
@@ -836,22 +637,11 @@ async function windowOpen(budget: Budget, page: PageTarget): Promise<boolean> {
   return open !== false && !page.isClosed() && !page.session.isDetached();
 }
 
-/**
- * Whether the window closed while its app stays open: the browser destroyed
- * the window's own target, which it reports a moment after a send to the
- * closing window fails, and the app's main process says it is not quitting.
- * Both are waited for within the operation's budget, never a fixed time: a
- * loaded machine can take longer to report either. A window whose main frame
- * went to another document since it had `navigations` of them navigated
- * rather than closed, one that answers it is open stays open (a frame of it
- * went away), and one the caller stopped waiting for is not taken as closed.
- */
 async function closedAlone(page: PageTarget, budget: Budget, navigations: number): Promise<boolean> {
   const { signal } = budget.call;
   if (signal.aborted) return false;
   const stops: (() => void)[] = [];
   try {
-    // A crashed renderer never closes, navigates, or answers, so it ends the wait at once.
     if (!page.isClosed() && !page.isCrashed() && page.documentNavigations === navigations) {
       await answerWithin(
         new Promise<void>((resolve) => {
@@ -859,7 +649,6 @@ async function closedAlone(page: PageTarget, budget: Budget, navigations: number
           stops.push(page.on('close', done), page.on('navigate', done), page.on('crash', done));
           signal.addEventListener('abort', done, { once: true });
           stops.push(() => signal.removeEventListener('abort', done));
-          // A closing window fails this or answers false, and only its target's end decides.
           page.session.send('Runtime.evaluate', { expression: '!window.closed', returnByValue: true }).then(({ result }) => {
             if (result.value === true) done();
           }, () => undefined);
@@ -878,17 +667,10 @@ async function hover(budget: Budget, window: AppWindow, at: ViewportPoint): Prom
   await budget.send(() => window.page.mouse.move(at.x, at.y));
 }
 
-/**
- * Presses at a point and holds for `durationMs`, never past the operation's
- * end, and releases whatever happens: a release that waited for a press
- * longer than its operation would land on whatever control the next action
- * leaves the pointer over.
- */
 async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, durationMs = LONG_PRESS_MS): Promise<void> {
   const { mouse } = window.page;
   await budget.send(() => mouse.move(at.x, at.y));
   await budget.send(() => mouse.down('left', 1, { local: true }));
-  // The release lands before the operation's bound fires, so a press its budget cuts short is up when the step fails.
   const held = Math.min(durationMs, Math.max(0, budget.deadline.remaining() - RELEASE_MARGIN_MS));
   try {
     await sleep(held, budget.call.signal);
@@ -899,12 +681,6 @@ async function longPress(budget: Budget, window: AppWindow, at: ViewportPoint, d
   if (held < durationMs) throw new EngineError('OPERATION_TIMEOUT', `the press was released after ${Math.round(held)}ms of ${durationMs}ms: the step's timeout ran out`, { retryable: false });
 }
 
-/**
- * Presses at `from` and drags to the point `target` answers once the pointer
- * is down, through a move in between so drag handlers see motion before the
- * drop, and a second move at the target so an HTML drag drops there; paced
- * over `durationMs` when given.
- */
 async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, target: () => Promise<ViewportPoint>, durationMs?: number): Promise<void> {
   const { mouse } = window.page;
   await budget.send(() => mouse.move(from.x, from.y));
@@ -916,19 +692,12 @@ async function drag(budget: Budget, window: AppWindow, from: ViewportPoint, targ
       await budget.send(() => mouse.move(Math.round(from.x + ((to.x - from.x) * step) / steps), Math.round(from.y + ((to.y - from.y) * step) / steps)));
       if (durationMs !== undefined) await sleep(durationMs / steps, budget.call.signal);
     }
-    // An HTML drag drops only once the target has seen a move after the one that entered it: a release right after the
-    // first move over the target ends the drag with no drop.
     await budget.send(() => mouse.move(to.x, to.y));
   } finally {
     await mouse.up('left', 1, { local: true });
   }
 }
 
-/**
- * Sends a wheel event at `at` for `action.distance` of `box`, then waits a
- * frame for the app to render. Ignores `durationMs` because wheel events have
- * no drag.
- */
 async function swipe(budget: Budget, window: AppWindow, at: ViewportPoint, box: Size, action: { readonly direction: ScrollDirection; readonly distance: number }): Promise<void> {
   const { direction } = action;
   const vertical = direction === 'up' || direction === 'down';
@@ -941,34 +710,6 @@ async function swipe(budget: Budget, window: AppWindow, at: ViewportPoint, box: 
   await sendWheel(budget, window, deltaX, deltaY);
 }
 
-// --- touch gestures at a point, for `electron({ touchscreen: true })` ---
-
-/**
- * Runs one touch gesture with `modifiers` held from before it reads where to
- * touch until its finger lifts, so a page that changes as a modifier goes
- * down is read as the touch finds it. The gesture puts its finger down with
- * `touch`, which counts the finger as down once its touchStart is sent, since
- * a send that failed may still have reached the window: any failure from then
- * on, the call's cancellation, and `RELEASE_MARGIN_MS` before its deadline
- * (or a quarter of the time left when the touch starts if less) cancel the
- * touch so the app never reads the failed gesture as a tap. A cancellation
- * also releases the modifiers the gesture pressed, as a touchStart the window
- * never answers keeps the gesture from ending before the next one starts.
- * Nothing the finger does after the cancel goes out, the finger lifts once,
- * and only while no later touch started, so a late reply cannot cancel a
- * later gesture. A window that closes once a modifier or a finger went down
- * (a button that closes it on touchstart, or on Shift) closed because of the
- * gesture, which is done, once the browser confirms that window's target
- * was destroyed while the app stays open: the app quitting or its
- * connection dropping cut the touch off wherever it was, which may have
- * committed. A window that closed before took no input. Then, unless
- * `waitFrame` is false, it waits for the window's next frame until
- * `RELEASE_MARGIN_MS` before the operation's end. Given the `generation` of
- * the document an earlier gesture of the step touched, it sends nothing and
- * answers false when the window closed or left that document before the
- * finger goes down, which the earlier gesture can have caused; otherwise it
- * answers true.
- */
 async function touchGesture(
   budget: Budget,
   window: AppWindow,
@@ -983,8 +724,6 @@ async function touchGesture(
     await checkOpen(budget, window);
   } else {
     const open = await windowOpen(budget, page);
-    // The open check waits on the renderer, which can take the window to another document meanwhile: a touch then would
-    // land on the new one.
     if (!open || page.isClosed() || page.isCrashed() || page.generation !== generation) return false;
   }
   const cut = (): EngineError => new EngineError('OPERATION_TIMEOUT', 'the touch was cancelled before it ended: the step timed out', { retryable: false });
@@ -995,23 +734,18 @@ async function touchGesture(
     budget.check();
     if (gestureStopped) throw cut();
     if (page.isClosed()) {
-      // A modifier's keydown goes down before the finger, so the window may have taken input before the first touch too.
       if (budget.sent) throw new EngineError('ACTION_MAY_HAVE_COMMITTED', 'the window closed after the gesture had sent input, before its next touch', { retryable: false });
       await closedBeforeInput(budget, window, navigations, 'the window closed before the finger went down');
     }
-    // A window can refuse to emulate a touchscreen while the gesture waited for its point.
     if (page.touchEmulationError !== undefined) throw page.touchEmulationError;
     inTouch = true;
-    // Which touch of the page this one is, once its touchStart is sent.
     let started: number | undefined;
     let stopped = false;
     let lifting: Promise<void> | undefined;
     const ownsTouch = (): boolean => started !== undefined && started === page.touchscreen.started;
-    // A cancel or lift after a later touch started would end that touch instead.
     const cancel = (): Promise<void> => (ownsTouch() ? page.touchscreen.cancel() : Promise.resolve());
     const lift = (cancelling: boolean): Promise<void> => {
       if (lifting === undefined && started !== undefined) {
-        // A lift the browser refused can leave the touch active, and the next gesture would start inside it.
         lifting = cancelling
           ? cancel()
           : (ownsTouch() ? page.touchscreen.end() : Promise.resolve()).catch(async (cause: unknown) => {
@@ -1027,8 +761,6 @@ async function touchGesture(
       void lift(true).catch(() => undefined);
       void releaseModifiers().catch(() => undefined);
     };
-    // Fails what the finger does next once the call ended, the touch was cancelled, or a later touch replaced it. The
-    // budget goes first, so a call its caller cancelled fails as cancelled, not as timed out.
     const going = (): void => {
       budget.check();
       if (stopped || (started !== undefined && !ownsTouch())) throw cut();
@@ -1058,7 +790,6 @@ async function touchGesture(
       void releaseModifiers().catch(() => undefined);
     }
   };
-  // Unless a modifier goes down, nothing is sent before the point is read, so a node that goes stale meanwhile is still one to retry.
   try {
     await withModifiers(
       budget,
@@ -1068,34 +799,21 @@ async function touchGesture(
         if (gestureStopped) throw cut();
         await gesture(touch);
       },
-      // Armed before the first keydown, so a modifier the window is slow to take still comes up before the step ends.
       (release) => {
         releaseModifiers = release;
         return modifiers.length > 0 ? stopBeforeEnd(budget, stopBeforeTouch) : () => undefined;
       },
     );
   } catch (cause) {
-    // A call the caller stopped waiting for is not done, and neither is one that sent nothing before its window closed.
     const windowGone = page.isClosed() || closedWindow(cause);
     if (budget.sent && !budget.call.signal.aborted && windowGone && (await closedAlone(page, budget, navigations))) return true;
     throw cause;
   }
 
-  // FIXME: Chromium on Linux can answer the lift of a touch no listener can cancel before the page runs its touchend
-  // handlers, so a step that returned then would let the next read see the page as it was before the lift. The page
-  // handles the input it was sent before its next frame runs. The gesture is done either way, so a window that closed,
-  // left its document, or drew no frame in time, such as one a dialog its handler opened holds, ends the wait and not the
-  // step. The wait ends before the operation does, since the operation fails at its end.
   if (waitFrame) await answerWithin(page.evaluate(nextFrame), budget.deadline.remaining() - RELEASE_MARGIN_MS);
   return true;
 }
 
-/**
- * Waits `ms` with a finger down, never past `RELEASE_MARGIN_MS` before the
- * operation's end, so the cancel lands before the step fails: a wait the
- * operation cuts short, or one that starts with no time left before then,
- * fails with `OPERATION_TIMEOUT`.
- */
 async function holdFinger(budget: Budget, ms: number): Promise<void> {
   const left = budget.deadline.remaining() - RELEASE_MARGIN_MS;
   if (left <= 0) throw new EngineError('OPERATION_TIMEOUT', "the touch was cancelled: the step's timeout ran out", { retryable: false });
@@ -1104,12 +822,6 @@ async function holdFinger(budget: Budget, ms: number): Promise<void> {
   if (held < ms) throw new EngineError('OPERATION_TIMEOUT', `the touch was cancelled after ${Math.round(held)}ms of ${ms}ms: the step's timeout ran out`, { retryable: false });
 }
 
-/**
- * Calls `stop` when the call is cancelled, or `RELEASE_MARGIN_MS` before its
- * deadline (a quarter of the time left now if less), until the returned
- * disarm runs. A call with little time left keeps a share of it, so a tap
- * that takes a moment is not cancelled at once.
- */
 function stopBeforeEnd(budget: Budget, stop: () => void): () => void {
   const { signal } = budget.call;
   signal.addEventListener('abort', stop, { once: true });
@@ -1123,7 +835,6 @@ function stopBeforeEnd(budget: Budget, stop: () => void): () => void {
   };
 }
 
-/** `count` taps of one finger at the point `point` answers once `modifiers` are held. */
 async function touchTap(budget: Budget, window: AppWindow, point: () => Promise<ViewportPoint>, count: number, modifiers: readonly string[]): Promise<void> {
   await touchGesture(budget, window, modifiers, async (touch) => {
     const at = await point();
@@ -1131,19 +842,10 @@ async function touchTap(budget: Budget, window: AppWindow, point: () => Promise<
   });
 }
 
-/** Holds a finger at the point `point` answers for `durationMs`, never past the operation's end. */
 async function touchLongPress(budget: Budget, window: AppWindow, point: () => Promise<ViewportPoint>, durationMs = LONG_PRESS_MS): Promise<void> {
   await touchGesture(budget, window, [], async (touch) => touch(await point(), () => holdFinger(budget, durationMs)));
 }
 
-/**
- * Puts a finger down at `route.from`, holds it there for `holdMs` when given,
- * moves it to `route.to`, or to where `target` answers after the hold when
- * given, and lifts it; paced over `durationMs` when given. Every wait is
- * bound by the operation's end, and the lift goes out only once every move
- * was answered, so a move that failed is followed by a cancel instead.
- * `waitFrame` and `generation` go to `touchGesture`, whose answer it gives.
- */
 async function touchDrag(
   budget: Budget,
   window: AppWindow,
@@ -1160,9 +862,6 @@ async function touchDrag(
         going();
         return budget.send(() => touchscreen.move(point.x, point.y));
       };
-      // FIXME: a move that scrolls is answered with the page's next frame, about a second away in a `show: false` window on
-      // Linux: one after another, a swipe's moves outlast the step's timeout. So moves go out without waiting for their answers,
-      // which are all awaited before the finger lifts. A paced move that failed stops the ones after it.
       const replies: Promise<void>[] = [];
       let failed: { readonly cause: unknown } | undefined;
       const send = (point: ViewportPoint): void => {
@@ -1176,8 +875,6 @@ async function touchDrag(
       const to = target === undefined ? route.to : whole(await target());
       const moves = Array.from({ length: steps - 1 }, (_, index) => whole({ x: from.x + ((to.x - from.x) * (index + 1)) / steps, y: from.y + ((to.y - from.y) * (index + 1)) / steps }));
       if (durationMs === undefined) {
-        // FIXME: Chromium reads moves sent together as a jump, and a fling from a jump can run backwards, so the finger then
-        // rests until Chromium takes it to have stopped, and makes its last two moves after the rest.
         const last = moves.pop();
         moves.forEach(send);
         await Promise.all(replies);
@@ -1198,27 +895,13 @@ async function touchDrag(
   );
 }
 
-/**
- * The page's zoom: how many window pixels one CSS pixel spans. Chromium's
- * touch thresholds are in window pixels, so a page zoomed out to 75% takes a
- * third more CSS pixels to pass them.
- */
 async function zoomOf(window: AppWindow): Promise<number> {
   const { cssVisualViewport } = await window.page.session.send('Page.getLayoutMetrics');
   return cssVisualViewport.zoom ?? 1;
 }
 
-/**
- * The path of one finger that drags the content under it `scroll` pixels in
- * `direction`: the finger moves the other way, that far and the slop
- * Chromium takes before it scrolls, at the page's `zoom`. From `at` when
- * given, else centred on `area`, a pixel inside it; it ends where it gets to
- * inside the window. Undefined when the path is too short for Chromium to
- * read as a pan.
- */
 function touchSwipePath(area: Box | undefined, scroll: number, direction: ScrollDirection, viewport: Size, zoom: number, at?: ViewportPoint): SwipePath | undefined {
   const travel = Math.max(1, Math.round(scroll)) + TOUCH_SLOP_PX / zoom;
-  // Content scrolls down as the finger moves up.
   const vertical = direction === 'up' || direction === 'down';
   const sign = direction === 'down' || direction === 'right' ? -1 : 1;
   const [dx, dy] = vertical ? [0, sign] : [sign, 0];
@@ -1229,16 +912,8 @@ function touchSwipePath(area: Box | undefined, scroll: number, direction: Scroll
   return Math.hypot(to.x - from.x, to.y - from.y) < MIN_TOUCH_SWIPE_PX / zoom ? undefined : { from, to };
 }
 
-/**
- * The drags of a touch swipe that scrolls `total` pixels, `drags` of them at
- * least, from `planned`, the path of the first. When the window's edge cut
- * `planned` short of its share, there are as many more as cover `total`, on
- * the equal shorter path `pathOf` answers for each one's share. Undefined when
- * the edge leaves less than a pan's room, which would take dozens of drags.
- */
 function touchSwipeDrags(planned: SwipePath, total: number, drags: number, zoom: number, pathOf: (scroll: number) => SwipePath | undefined): { readonly route: SwipePath; readonly drags: number } | undefined {
   const reach = Math.hypot(planned.to.x - planned.from.x, planned.to.y - planned.from.y) - TOUCH_SLOP_PX / zoom;
-  // A path in whole pixels can fall a pixel short of its share with no edge in the way.
   if (reach >= Math.round(total / drags) - 1) return { route: planned, drags };
   if (reach < MIN_TOUCH_SWIPE_PX / zoom) return undefined;
   const more = Math.max(drags, Math.ceil(total / reach));
@@ -1246,18 +921,6 @@ function touchSwipeDrags(planned: SwipePath, total: number, drags: number, zoom:
   return route === undefined ? undefined : { route, drags: more };
 }
 
-/**
- * A touch swipe in the window for `distance` of the scroll container under
- * `at`, or under the window's centre, as `SwipeAction` sizes a swipe of the
- * screen: from `at` when given, else centred on the part of that container
- * the window shows, or on the window when no container scrolls there, so the
- * finger goes down on what was measured. A start over another container, or
- * over a `touch-action` that stops the pan, moves back toward the centre, and
- * so does the start of each later drag. A path too short for a pan fails
- * before the finger goes down, and one the window's edge cuts short is split
- * into more equal drags. A later drag with no room left ends the swipe as
- * done.
- */
 async function touchSwipeWindow(budget: Budget, window: AppWindow, action: SwipeAction, at?: ViewportPoint): Promise<void> {
   const { page } = window;
   const viewport = await page.evaluate(viewportSize);
@@ -1282,25 +945,6 @@ async function touchSwipeWindow(budget: Budget, window: AppWindow, action: Swipe
   });
 }
 
-/**
- * Swipes one finger along `route` `drags` times, as the mobile engine does:
- * each drag takes `durationMs` and lifts while the finger moves, so the
- * content coasts on, further after a shorter drag. Then it waits a frame for
- * the app to render the scroll. Drags that cannot fit in the time left fail
- * with `OPERATION_TIMEOUT` before the finger goes down, with an
- * `OPERATION_TIMEOUT` cause, as `SwipeAction.durationMs` asks. Before each
- * later drag, `next` reads the path again from the last one, since a drag can
- * scroll a sticky bar or a nested scroller under where the next starts; when
- * it answers no path, the swipe ends as done after the frame. A later drag
- * that no longer fits is not started, and one cut short once a drag went out
- * fails too, both as input that may have reached the app. A window the swipe
- * took to another document is done with, no further drag and no frame, and
- * so is one the swipe closed, once the browser confirms it destroyed that
- * window's target while the app stays open, even when that shows only as the
- * next drag's finger goes down. One whose app quits between drags, whose
- * renderer crashes, or whose connection drops after the finger lifted, may
- * have scrolled, and the swipe fails as one that may have committed.
- */
 async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, drags: number, durationMs: number, next: (last: SwipePath) => Promise<SwipePath | undefined>): Promise<void> {
   const { page } = window;
   const generation = page.generation;
@@ -1313,7 +957,6 @@ async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, d
 
   const navigations = page.documentNavigations;
   const navigated = (): boolean => !page.isClosed() && !page.isCrashed() && page.generation !== generation;
-  // Whether the swipe is done with its window: one it took to another document, or closed while its app stays open.
   const finished = async (sent: number): Promise<boolean> => {
     if (page.isClosed() && !page.isCrashed() && (await closedAlone(page, budget, navigations))) return true;
     if (page.isClosed() || page.isCrashed()) {
@@ -1345,12 +988,10 @@ async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, d
       try {
         again = await next(current);
       } catch (cause) {
-        // Revalidation can fail as the previous drag navigates the window, before the page counts the new document.
         await waitForDocumentOrEnd();
         if (await finished(sent)) return;
         throw cause;
       }
-      // The window can navigate, close, or crash while `next` reads the page for the next drag.
       if (await finished(sent)) return;
       if (again === undefined) break;
       current = again;
@@ -1365,10 +1006,7 @@ async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, d
       }
     }
 
-    // The swipe waits for a frame after its last drag instead. A later drag hands back a window that closed or left the
-    // swipe's document before its finger went down.
     if (!(await touchDrag(budget, window, current, { durationMs, waitFrame: false, ...(sent > 0 ? { generation } : {}) }))) {
-      // The open check can see the window closed a moment before the page counts it closed.
       await waitForDocumentOrEnd();
       if (await finished(sent)) return;
       throw new EngineError('ACTION_MAY_HAVE_COMMITTED', `the swipe sent ${sent} of its ${drags} drags, and its window closed before the next`, { retryable: false });
@@ -1389,9 +1027,7 @@ async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, d
     await withTimeout(Promise.race([page.evaluate(nextFrame), ended]), Math.max(1, budget.deadline.remaining() - RELEASE_MARGIN_MS), () => frameWait);
   } catch (cause) {
     if (await finished(sent)) return;
-    // The swipe already landed: a blocking dialog or a hidden window slow to draw ends the frame wait, not the step.
     if (cause === frameWait) return;
-    // The read fails as the swipe takes the window to another document, a moment before the page counts the new one.
     await waitForDocumentOrEnd();
     if (await finished(sent)) return;
     throw new EngineError('ACTION_MAY_HAVE_COMMITTED', 'the swipe went out, and its window did not render the frame after it', { retryable: false, cause });
@@ -1400,32 +1036,11 @@ async function touchSwipe(budget: Budget, window: AppWindow, route: SwipePath, d
   }
 }
 
-/**
- * A wheel turn where the pointer is, then a frame. Chromium answers the send
- * once the compositor took the event, and the page gets it with its next
- * frame. Wait for that frame even in a `show: false` window that reports
- * visible. A document that reports hidden might never render a frame, so
- * the send alone is enough there.
- */
 export async function sendWheel(budget: Budget, window: AppWindow, deltaX: number, deltaY: number): Promise<void> {
   await budget.send(() => window.page.mouse.wheel(deltaX, deltaY));
   await window.page.evaluate(nextFrame);
 }
 
-/**
- * Runs `input` with `modifiers` held. Each press passes the budget's check
- * on its own: a modifier the app was slow to take is not followed by the key
- * once the caller stopped waiting. `input` sends through the budget itself,
- * so a gesture that reads its point first counts as sent only once it sends.
- * Every modifier that went down comes up, whatever happens, once: at the end,
- * or earlier through the `release` that `arm` is given before the first
- * modifier goes down, so a keydown the window never answers can still be
- * undone. No modifier goes down once released. `arm` returns what disarms it
- * once `input` settles, before the release at the end. A release sends every
- * keyup at once, so a window that answers none of them holds none of its
- * modifiers for the next gesture, and one keyup that fails fails the action,
- * unless the input failed first.
- */
 export async function withModifiers(budget: Budget, window: AppWindow, modifiers: readonly string[], input: () => Promise<void>, arm?: (release: () => Promise<void>) => () => void): Promise<void> {
   const { keyboard } = window.page;
   const held: string[] = [];
@@ -1441,7 +1056,6 @@ export async function withModifiers(budget: Budget, window: AppWindow, modifiers
   try {
     for (const modifier of modifiers) {
       if (released !== undefined) break;
-      // One the test already holds (`screen.keyboard.down('Shift')`) stays the test's to release, and is pinned here in case another window closes.
       if (keyboard.holds(modifier)) {
         keyboard.pinModifier(modifier);
         pinned.push(modifier);
@@ -1464,13 +1078,6 @@ export async function withModifiers(budget: Budget, window: AppWindow, modifiers
   if (failed !== undefined) throw failed.cause;
 }
 
-/**
- * A key of the contract grammar as the keyboard presses it: the key and the
- * modifiers held with it. The keyboard has the named keys and the characters
- * of a US layout; any other character (`é`, `ß`) is
- * `UNSUPPORTED_CAPABILITY`, as the contract asks of a key a surface cannot
- * deliver.
- */
 export function keyChord(key: string): { readonly key: string; readonly modifiers: readonly string[] } {
   const parsed = parseKey(key);
   if (parsed === undefined) throw unsupported(`${JSON.stringify(key)} is not a key of the contract grammar`);

@@ -1,19 +1,3 @@
-/**
- * The catalog of a live session: every tool `call` can run, as AI SDK tools.
- * `observe` shows the whole screen, the grammar is what the target's engine
- * honors, `screenshot` (which also saves a file when given a path) and the
- * point tools (`tap_at`, `hover_at`, `drag_at`, `swipe_at`, `type_at`, `press_at`,
- * `select_at`) among it, `locate` tries a semantic
- * locator the way a test would, `run_code` runs JavaScript whose test lines run on
- * the session's fixtures, `test_lines` returns the test line every action
- * printed (`test-lines.ts`), the point tools' among them, and the lines `run_code` passed,
- * `start_recording` and `stop_recording` follow when the engine records video,
- * and the project's own tools come last. The config load refuses a project
- * tool named like a built-in; should one reach here anyway, the built-in
- * wins and the project tool is neither listed nor reachable, the precedence
- * the testing agent's toolset applies.
- */
-
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { ToolSet } from 'ai';
@@ -38,28 +22,20 @@ import { SessionTestLines, type TestLineFills } from './test-lines.ts';
 import { runCodeTool, type RunCodeSession } from './run-code.ts';
 import { sessionHints, type SessionGateway } from './surface.ts';
 
-/** How many matching nodes `locate` describes. */
 const MAX_LOCATE_NODES = 10;
-/** True for a grammar tool name, whether or not this session's engine declares the verb: a missing one is not a typo. */
 export function isGrammarVerb(name: string): boolean {
   return GRAMMAR_TOOL_NAMES.has(name);
 }
 
 export interface SessionCatalog {
-  /** Every tool `call` can run, in the order `tools` lists them. */
   readonly tools: ToolSet;
-  /** The tools that change nothing on the app. */
   readonly readOnly: ReadonlySet<string>;
-  /** The project's own tools among them. */
   readonly project: ReadonlySet<string>;
-  /** The step context the tools run on, keeping every observation for the test lines; the first screen is read through it too. */
   readonly context: ActionContext;
-  /** The test lines the session's actions printed and `run_code` passed. */
   readonly lines: SessionTestLines;
 }
 
 export interface CatalogOptions {
-  /** Which gateway serves the session, for the phrasing of hints and warnings. */
   readonly gateway?: SessionGateway | undefined;
   readonly context: ActionContext;
   readonly screen: ScreenPresenter;
@@ -68,36 +44,22 @@ export interface CatalogOptions {
     readonly artifacts: Pick<TargetSession['artifacts'], 'screenshot'>;
     readonly windows: Pick<TargetSession['windows'], 'addressable' | 'list'>;
   };
-  /** The agent's project tools (`agents.<name>.tools`), served beside the built-in ones. */
   readonly tools: Readonly<Record<string, AgentTool>>;
-  /** The attempt's secret ledger: what `locate` shows of a node passes through it, as `observe` does. */
   readonly redaction: NodeRedaction;
-  /** Where a relative `screenshot` path resolves. */
   readonly projectRoot: string;
-  /** Set to the attempt's artifact directory to allow `screenshot` to save a file. */
   readonly attemptDir?: string;
-  /** The session's recorder, when the engine records video. */
   readonly recorder: RecordingControls | undefined;
-  /** The target's app URL, which a navigation's test line is made relative to. */
   readonly appBase?: { readonly href: string; readonly origin: string } | undefined;
-  /** The credentials and secrets a fill's test line names. */
   readonly fills?: TestLineFills | undefined;
-  /** The test the session ran first, as `file:line`, which its test lines carry on from. */
   readonly testRan?: string | undefined;
-  /** Whether the session is attached to a held running test (`screen.pause()` or `--step`). */
   readonly attached?: boolean | undefined;
-  /** Whether the session's agent has a model or custom executor configured. */
   readonly hasAgent?: boolean | undefined;
   readonly warn: (message: string) => void;
-  /** Told the cause of every grammar action that failed into a result. */
   readonly onActionFailed?: ((cause: unknown) => void) | undefined;
-  /** Told the code and cause a `run_code` call failed with: its result is rendered text, which carries no code of its own. */
   readonly onRunCodeFailed?: ((code: string, cause: unknown) => void) | undefined;
-  /** The attempt's fixtures and what guards them, for `run_code`; without them the catalog has no `run_code`. */
   readonly runCode?: RunCodeSession | undefined;
 }
 
-/** Builds the session's catalog from the step context and the target. */
 export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
   const { screen, locator, attemptDir } = options;
   const gateway = options.gateway ?? 'mcp';
@@ -108,12 +70,10 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
       const { windows } = options.session;
       if (!windows.addressable) return undefined;
       const { screens, activeId, primaryId } = await windows.list(diagnosticCall(locator.operation()));
-      // A windowless desktop app or a navigation with no open screens targets the pinned screen; failed actions on closed web tabs already emit no line.
       if (screens.length === 0) return true;
       return primaryId !== undefined && primaryId === activeId;
     },
     redact: options.redaction.redact,
-    // The point tools read their points off the screenshot the presenter last sent.
     pointOf: (x, y) => {
       const shot = screen.latestScreenshot;
       return shot === undefined ? undefined : imagePointToViewport({ x, y }, shot.pixels, shot.viewport);
@@ -126,8 +86,6 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
     gateway,
   });
   const context = lines.watch(options.context);
-  // The grammar's own observe reports a diff for the model loop; the
-  // session's shows the whole screen, so it replaces the grammar's.
   const { observe: _diffObserve, ...verbs } = grammarTools(context, {
     screen,
     onActionFailed: options.onActionFailed,
@@ -156,13 +114,6 @@ export function createSessionCatalog(options: CatalogOptions): SessionCatalog {
   return { tools: { ...builtIn, ...project }, readOnly, project: new Set(Object.keys(project)), context, lines };
 }
 
-/**
- * Saves the engine's masked screenshot, the one `screen.screenshot` keeps, to
- * `file` resolved against the project root, and returns the absolute path.
- * As with `upload`, the path is checked as the filesystem spells it
- * (`projectEntry`) and the file is written to that spelling; a path outside
- * the project or under a hidden directory is refused.
- */
 async function saveScreenshot(
   options: Pick<CatalogOptions, 'projectRoot' | 'session' | 'locator' | 'redaction'>,
   attemptDir: string,
@@ -200,13 +151,6 @@ async function saveScreenshot(
   return destination;
 }
 
-/**
- * The session's `observe`: the whole screen, every time, folded as the
- * session's presenter folds it. Action results report what changed since the
- * last screen, as they do for the testing agent; a coding agent that asks to
- * look wants the whole screen, and the presenter takes it as the new
- * baseline for later changes.
- */
 function fullObserveTool(context: Pick<ActionContext, 'observe'>, screen: Pick<ScreenPresenter, 'initial'>): ToolSet[string] {
   return {
     description:
@@ -216,7 +160,6 @@ function fullObserveTool(context: Pick<ActionContext, 'observe'>, screen: Pick<S
   };
 }
 
-/** The session's `locate`: a semantic locator tried against the live screen, with the verdict a test would get. */
 function locateTool(locator: CatalogOptions['locator'], redaction: NodeRedaction): ToolSet[string] {
   return {
     description:
@@ -251,11 +194,9 @@ export interface LocateArgs {
 export interface LocateQuery {
   readonly expression: LocatorExpression;
   readonly code: string;
-  /** What to try when nothing matches. */
   readonly notFound: string;
 }
 
-/** Builds the expression and the matching `screen.*` call from the tool arguments. */
 export function locateQuery(args: LocateArgs): LocateQuery {
   const exact = args.exact !== false;
   const { role, name, text, label, placeholder, testId } = args;
@@ -280,14 +221,8 @@ export function locateQuery(args: LocateArgs): LocateQuery {
   return { expression: textQuery('placeholder', placeholder!, { exact }, undefined), code: `screen.getByPlaceholder(${JSON.stringify(placeholder)}${options})`, notFound };
 }
 
-/**
- * Roles `observe` names from their text even though the platform gives them no
- * accessible name, so a message or list row reads as one line. A name read off
- * such a node is text no role query matches.
- */
 const CONTENT_NAMED_ROLES: ReadonlySet<string> = new Set(['status', 'alert', 'listitem']);
 
-/** The zero-match advice for a content-named role: match the text instead of retrying it as a name. */
 function contentNameNotFound(role: string, name: string, exact: boolean): string {
   const quoted = JSON.stringify(name);
   const article = /^[aeiou]/.test(role) ? 'an' : 'a';
@@ -295,7 +230,6 @@ function contentNameNotFound(role: string, name: string, exact: boolean): string
   return `A role query matches the accessible name only, and observe shows ${article} ${role} by its text in its place. If ${quoted} is that text, use screen.getByRole(${JSON.stringify(role)}).filter({ hasText: ${quoted} }) or ${text}.${exact ? ' Otherwise loosen the match with exact: false.' : ''}`;
 }
 
-/** Renders a locate result: the count, the verdict a test would get, and the nodes, each through the attempt's redactor. */
 export function describeLocate(query: LocateQuery, count: number, nodes: readonly SemanticNode[], redaction: NodeRedaction): string {
   const lines = [`${count === 1 ? '1 node matches' : `${count} nodes match`} ${describeExpression(query.expression)}.`];
   if (count === 1) lines.push(`Use: ${query.code}`);
@@ -306,13 +240,6 @@ export function describeLocate(query: LocateQuery, count: number, nodes: readonl
   return lines.join('\n');
 }
 
-/**
- * A located node by what names it, from the projection `observe` hands an
- * executor: name, text, and value have passed the secret ledger and a secure
- * node carries no value. Located refs are not observation ids, so none is shown,
- * and neither is `empty`, a state engines add to a located node for
- * `toBeEmpty` alone, which an observation never carries.
- */
 function describeNode(node: ExecutorNode): string {
   const parts = [node.role ?? 'node'];
   if (node.name !== undefined && node.name !== '') parts.push(JSON.stringify(node.name));

@@ -1,15 +1,3 @@
-/**
- * The change wait an agent action arms before the next settled look. During
- * cached replay, a key that only moves the caret in the text field that
- * already holds focus arms none: its effect shows on the first capture, and a
- * key with nowhere to go (`Shift+End` at the end of the text) would otherwise
- * cost the whole window, while replay's relocation and end-state polling still
- * wait for any delayed control. A replayed tab switch can also show its
- * effect in the active tab alone. Other actions wait for a shape change so a
- * delayed render (such as a debounced selection toolbar) is read before the
- * next look returns.
- */
-
 import { describe, expect, it } from 'vitest';
 import { defineEngine, LOCATOR_ACTION_KINDS, type LocatorAction, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import type { ExecutorObservation, StepExecutorContext } from '@e2e-dev/core/lib/agent/executor';
@@ -20,9 +8,7 @@ import { attemptFixtures } from '../helpers/attempt-fixtures.ts';
 import { startWith } from '../helpers/fake-engine.ts';
 import { snapshot } from '../helpers/snapshot.ts';
 
-/** How long after an action the fake app renders its effect: well inside the change wait, well past a held-still look. */
 const RENDER_DELAY_MS = 400;
-/** Page URL reported by the fake app and recorded on the trace. */
 const EDITOR_URL = 'https://fixture.test/editor';
 
 interface Field {
@@ -34,18 +20,10 @@ interface Field {
 
 interface FakeApp {
   readonly engine: ReturnType<typeof defineEngine>;
-  /** Milliseconds between the first action returning and the second action starting. */
   readonly betweenMs: () => number;
-  /** Whether the delayed "Saved" status had already been observed when the second action started. */
   readonly sawSavedBeforeFollowUp: () => boolean;
 }
 
-/**
- * An app with one text field and a Save button. `reacts` decides whether the
- * first action renders a "Saved" status `RENDER_DELAY_MS` after it returns; a
- * tap on Save renders a "Done" status so a cached replay can verify its end
- * anchor.
- */
 function app(field: Field, reacts: (action: LocatorAction) => boolean): FakeApp {
   let renderedAt: number | undefined;
   let savedObserved = false;
@@ -100,7 +78,6 @@ function app(field: Field, reacts: (action: LocatorAction) => boolean): FakeApp 
   };
 }
 
-/** A read-only cache context that always serves `trace` as a hit for one step. */
 function cachedTrace(trace: ActionTrace): AgentCacheContext {
   const keyHash = 'a'.repeat(64);
   const entry = buildTraceEntry(trace);
@@ -138,7 +115,6 @@ function cachedTrace(trace: ActionTrace): AgentCacheContext {
   };
 }
 
-/** Replays the actions followed by a tap on Save and verifies the Done anchor. */
 async function replayAndSave(engine: FakeApp['engine'], actions: readonly RecordedAction[]): Promise<void> {
   const trace: ActionTrace = {
     startPath: EDITOR_URL,
@@ -168,7 +144,6 @@ async function replayAndSave(engine: FakeApp['engine'], actions: readonly Record
   await fixtures.agent.act('edit the document');
 }
 
-/** Replays `first` followed by a tap on Save through the trace cache. */
 async function replayAfter(
   fake: FakeApp,
   first: RecordedAction,
@@ -177,7 +152,6 @@ async function replayAfter(
   return { betweenMs: fake.betweenMs(), sawSaved: fake.sawSavedBeforeFollowUp() };
 }
 
-/** The same Save button exists on every tab. Only the active tab tells them apart. */
 async function tabReplay(
   initial: number | undefined,
   observed: readonly (number | undefined)[],
@@ -205,7 +179,6 @@ async function tabReplay(
         if (options.loading === true && switched && captures <= 2) {
           return snapshot([{ ref: { id: 'doc', revision: '' }, role: 'document' }], { location: EDITOR_URL, screens: { count, active: 1 } });
         }
-        // A delayed render ends the wait in the controls even if focus never arrives.
         if (captures >= 6) nodes.push({ ref: { id: 'saved', revision: '' }, role: 'status', text: 'Saved' });
         if (done) nodes.push({ ref: { id: 'done', revision: '' }, role: 'status', text: 'Done' });
         return snapshot(nodes, { location: EDITOR_URL, ...(active === undefined ? {} : { screens: { count, active } }) });
@@ -228,7 +201,6 @@ async function tabReplay(
   return captures;
 }
 
-/** Runs one live step that observes, acts once, and observes again; returns the second look. */
 async function liveLookAfter(
   fake: Pick<FakeApp, 'engine'>,
   act: (actions: StepExecutorContext['actions']) => Promise<void>,
@@ -256,7 +228,6 @@ async function liveLookAfter(
   return after;
 }
 
-/** Recorded descriptor for the fake editor field. */
 function editorTarget(field: Field) {
   return { role: field.role ?? 'textbox', text: 'release approved' };
 }

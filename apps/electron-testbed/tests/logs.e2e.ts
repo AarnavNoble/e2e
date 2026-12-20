@@ -36,7 +36,6 @@ test.describe('app logs', () => {
       expect.arrayContaining([
         { level: 'info', text: 'sign-in info' },
         { level: 'debug', text: 'sign-in debug' },
-        // The main process is no window: only app.logs holds its lines, which say where they came from.
         { level: 'warning', text: '[main] main warned' },
         { level: 'error', text: 'settings failed' },
       ]),
@@ -47,7 +46,6 @@ test.describe('app logs', () => {
     ]);
     expect(lines(await settings.logs.snapshot())).toEqual([{ level: 'error', text: 'settings failed' }]);
 
-    // A closed window keeps what it logged.
     await settings.close();
     expect(lines(await settings.logs.snapshot())).toEqual([{ level: 'error', text: 'settings failed' }]);
   });

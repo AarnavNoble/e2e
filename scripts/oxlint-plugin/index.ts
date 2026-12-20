@@ -1,6 +1,7 @@
 import { definePlugin } from '@oxlint/plugins';
 import { noBranchInitialization } from './no-branch-initialization.ts';
 import { noChainedTypeAssertions } from './no-chained-type-assertions.ts';
+import { noComments } from './no-comments.ts';
 import { noComplexCondition } from './no-complex-condition.ts';
 import { noIndirectTernary } from './no-indirect-ternary.ts';
 import { noPlatformInCore } from './no-platform-in-core.ts';
@@ -14,6 +15,7 @@ export default definePlugin({
   rules: {
     'no-branch-initialization': noBranchInitialization,
     'no-chained-type-assertions': noChainedTypeAssertions,
+    'no-comments': noComments,
     'no-complex-condition': noComplexCondition,
     'no-indirect-ternary': noIndirectTernary,
     'no-platform-in-core': noPlatformInCore,

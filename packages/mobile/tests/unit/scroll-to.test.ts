@@ -1,5 +1,3 @@
-/** `scrollTo` on a device: the drag toward an edge, what a region shows, and the loop that stops when a drag moves nothing. */
-
 import { describe, expect, it } from 'vitest';
 import type { EngineCall, SemanticNode } from '@e2e-dev/core/engine';
 import { ORIGIN_WARNING } from '../../src/errors.ts';
@@ -14,7 +12,6 @@ function operation(timeoutMs = 30_000): EngineCall {
   return { signal: new AbortController().signal, timeoutMs, origin: 'test' };
 }
 
-/** The Settings screen with every row below the navigation bar moved up by `offset`, as a scroll leaves it. */
 function scrolled(offset: number) {
   const nodes = SETTINGS_NODES.map((node) =>
     node.rect !== undefined && node.rect.y > 100 ? { ...node, rect: { ...node.rect, y: node.rect.y - offset } } : node,
@@ -22,7 +19,6 @@ function scrolled(offset: number) {
   return { ...SETTINGS_SNAPSHOT, viewport: { width: 390, height: 844 }, nodes };
 }
 
-/** Answers each snapshot with the next screen in `screens`, the last one from then on. */
 function screens(h: Harness, list: readonly unknown[]): void {
   let taken = 0;
   h.fake.respond('capture.snapshot', () => list[Math.min(taken++, list.length - 1)]);
@@ -118,7 +114,6 @@ describe('scrollTo on the device surface', () => {
       'interactions.swipe',
       'capture.snapshot',
     ]);
-    // The whole 390x844 screen: a quarter in from the bottom to a quarter in from the top, one drag, then two, then three.
     const swipes = calls.filter((call) => call.method === 'interactions.swipe').map((call) => call.args);
     expect(swipes).toEqual([1, 2, 3].map((count) => ({ from: { x: 195, y: 633 }, to: { x: 195, y: 211 }, count, pauseMs: 0 })));
   });
@@ -130,7 +125,6 @@ describe('scrollTo on the device surface', () => {
     screens(h, [scrolled(0), cut, cut, scrolled(0), scrolled(0)]);
     const before = h.fake.calls.length;
     await h.handle.perform!(root.ref, { kind: 'scrollTo', edge: 'bottom' }, operation());
-    // Two truncated reads, then two whole ones that agree.
     expect(h.fake.calls.slice(before).filter((call) => call.method === 'interactions.swipe')).toHaveLength(4);
   });
 
@@ -140,7 +134,6 @@ describe('scrollTo on the device surface', () => {
     const scroller = named(root, 'Scroller');
     await h.handle.perform!(scroller.ref, { kind: 'scrollTo', edge: 'top' }, operation());
     const swipes = h.fake.calls.filter((call) => call.method === 'interactions.swipe').map((call) => call.args);
-    // Scroller is 390x400 at y 320: the finger runs down, from y 420 to y 620.
     expect(swipes).toEqual([{ from: { x: 195, y: 420 }, to: { x: 195, y: 620 }, count: 1, pauseMs: 0 }]);
   });
 
@@ -149,7 +142,6 @@ describe('scrollTo on the device surface', () => {
     const { root } = await h.handle.observe!({}, operation());
     const scroller = named(root, 'Scroller');
     let reads = 0;
-    // The list names itself after its first visible row, which a drag changes.
     h.fake.respond('capture.snapshot', () => {
       reads += 1;
       const base = scrolled(0);
@@ -191,7 +183,6 @@ describe('scrollTo on the device surface', () => {
     const h = await opened();
     const { root } = await h.handle.observe!({}, operation());
     let loaded = 0;
-    // Each drag takes 100 ms and a read 10 ms, so a pass grows with its drag count: 110, 210, then 310 ms.
     h.fake.respond('interactions.swipe', async (args) => {
       await new Promise((resolve) => setTimeout(resolve, 100 * (args as { count: number }).count));
       return {};
@@ -207,7 +198,6 @@ describe('scrollTo on the device surface', () => {
     expect(Date.now() - started).toBeLessThanOrEqual(600);
   });
 
-  /** Swipes sent since call `from`, counting each drag of a multi-drag swipe. */
   function dragsSince(h: Harness, from: number): number {
     return h.fake.calls.slice(from).filter((call) => call.method === 'interactions.swipe').reduce((sum, call) => sum + (call.args as { count: number }).count, 0);
   }

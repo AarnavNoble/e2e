@@ -1,10 +1,3 @@
-/**
- * The `alert` and `confirm` dialogs of one handle's app: each goes to the
- * handler `context.onDialog` registered last. One nothing answers is
- * dismissed, so the app goes on, and its failure goes to `onEvent` as an
- * `error` event at once, which core throws from the test's next step.
- */
-
 import { ConfigurationError, EngineError, InfrastructureError, TestError } from '@e2e-dev/core/engine';
 import { closedWindow } from './errors.ts';
 
@@ -21,14 +14,12 @@ export interface Dialog {
 
 export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | Promise<void>);
 
-/** A dialog the app opened, and how the engine answers it. */
 export interface OpenDialog {
   readonly type: 'alert' | 'confirm';
   readonly message: string;
   answer(accept: boolean): Promise<void>;
 }
 
-/** An error a handler threw that already says what failed: a failed `expect`, a refusal. */
 function classified(cause: unknown): cause is Error {
   return cause instanceof EngineError || cause instanceof TestError || cause instanceof ConfigurationError || cause instanceof InfrastructureError;
 }
@@ -37,10 +28,8 @@ export class DialogRouter {
   private registrations: { readonly handler: DialogHandler }[] = [];
   private running = new Set<Promise<void>>();
 
-  /** `onError` takes what a dialog left failed: one nothing answered, or a handler that failed. */
   constructor(private readonly onError: (error: Error) => void = () => undefined) {}
 
-  /** Registers a handler, the newest winning, and returns what removes it. */
   add(handler: DialogHandler): () => void {
     const registration = { handler };
     this.registrations.push(registration);
@@ -49,12 +38,10 @@ export class DialogRouter {
     };
   }
 
-  /** Resolves once the handlers running now have returned. */
   async settled(): Promise<void> {
     await Promise.all(this.running);
   }
 
-  /** Answers one dialog through the newest handler. */
   dispatch(dialog: OpenDialog): void {
     const work = this.route(dialog).catch(() => undefined);
     const { running } = this;
@@ -69,7 +56,6 @@ export class DialogRouter {
       try {
         this.onError(error);
       } catch {
-        // A listener that throws never fails the engine.
       }
     };
     if (handler === undefined) {
@@ -94,12 +80,10 @@ export class DialogRouter {
       if (typeof handler === 'string') await answer(handler === 'accept');
       else await handler({ type, message, accept: () => answer(true), dismiss: () => answer(false) });
       if (decided) return;
-      // Left open, it would block the page and surface later as an unrelated timeout.
       await dialog.answer(false).catch(() => undefined);
       fail(new EngineError('INVALID_STATE', `dialog handler returned without calling accept or dismiss for ${type} dialog: ${message}`, { retryable: false }));
     } catch (cause) {
       if (!answered) await dialog.answer(false).catch(() => undefined);
-      // A window that closed took its dialog with it: nothing is left open to report.
       if (cause === refused && closedWindow(cause)) return;
       const reason = cause instanceof Error ? cause.message : String(cause);
       if (typeof handler === 'string') fail(new EngineError('ENGINE_FAILURE', `could not ${handler} the ${type} dialog: ${reason}`, { retryable: false, cause }));

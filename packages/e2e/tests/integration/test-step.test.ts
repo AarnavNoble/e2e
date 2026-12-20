@@ -1,9 +1,3 @@
-/**
- * `test.step()` in a real run: the report nests the calls a step made under
- * it, a failed call fails the steps around it, and a hook's step is a step
- * of the test like any other.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
@@ -135,7 +129,6 @@ describe('test.step around a test timeout', () => {
   let project: FixtureProject;
 
   beforeAll(async () => {
-    // A slow browser navigation can fail app.open() before the step under test starts.
     ({ outcome, project } = await runProject({ 'tests/timeouts.e2e.ts': TIMEOUTS }, { config: { targets: [counterTarget('counter')] } }));
   });
 

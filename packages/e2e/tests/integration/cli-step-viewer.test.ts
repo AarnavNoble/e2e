@@ -1,8 +1,3 @@
-/**
- * Tests the built CLI with the fake engine. Keys and output pass through pipes.
- * The child's terminal size and resize events come from a stand-in.
- */
-
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
@@ -103,7 +98,6 @@ const { engine } = createFakeEngine({
 export default { targets: [{ name: 'fake', engine, app: FAKE_APP }] };
 `;
 
-/** Starts a project on the terminal stand-in. The child is stopped before the project is removed. */
 function terminalRun(
   { onTestFinished }: TestContext,
   files: Readonly<Record<string, string>>,
@@ -151,24 +145,20 @@ function terminalRun(
     output: (from = 0) => stdout.slice(from),
     errors: () => stderr,
     printed: (from = 0) => stripVTControlCharacters(stdout.slice(from)),
-    /** Sends a key sequence and returns the current output length. */
     press(keys: string): number {
       const from = stdout.length;
       stdin.write(keys);
       return from;
     },
-    /** Changes the terminal size while the CLI is running. */
     resize(rows: number, columns: number): number {
       const from = stdout.length;
       child.send({ rows, columns });
       return from;
     },
-    /** Waits for new output, even if the same text was shown before the key was pressed. */
     async shows(text: string | RegExp, from = 0): Promise<void> {
       const printed = () => stripVTControlCharacters(stdout.slice(from));
       await expect.poll(printed, POLL).toMatch(text);
     },
-    /** Returns the text from a new viewer frame after the given range is shown. */
     async frame(range: string, from: number): Promise<string> {
       const frame = () => {
         const output = stdout.slice(from);
@@ -179,14 +169,12 @@ function terminalRun(
       await expect.poll(frame, POLL).toMatch(new RegExp(`^[^\\r\\n]* ${range}\\r\\n[\\s\\S]*\\r\\n  press q to go back`));
       return frame();
     },
-    /** Checks the status with both streams available when the CLI exits early. */
     async finishes(code: number): Promise<void> {
       expect(await exited, stripVTControlCharacters(stdout + stderr)).toBe(code);
     },
   };
 }
 
-/** Starts the CLI and waits until keys can be used at the first prompt. */
 async function heldRun(
   context: TestContext,
   { suite = STEPS, config = APP, args = ['--step'], prompt = STEP_PROMPT } = {},
@@ -197,21 +185,18 @@ async function heldRun(
   return run;
 }
 
-/** Reads the last terminal `Duration` row in milliseconds. */
 function durationMs(output: string): number {
   const row = [...output.matchAll(/^ +Duration +(\d+(?:\.\d+)?)(ms|s)\b/gm)].at(-1);
   assert(row?.[1] !== undefined, 'the run printed a Duration row');
   return Math.round(Number(row[1]) * (row[2] === 's' ? 1_000 : 1));
 }
 
-/** Reads and validates the report from the CLI run. */
 function reportedRun(dir: string): Report1Document['run'] {
   const report: Report1Document = JSON.parse(readFileSync(path.join(dir, '.e2e', 'report.json'), 'utf8'));
   assertValidReport(report);
   return report.run;
 }
 
-/** Returns the wall time between the run timestamps. */
 function reportWallMs(run: Report1Document['run']): number {
   return Date.parse(run.finishedAt) - Date.parse(run.startedAt);
 }
@@ -561,7 +546,6 @@ test('checks out', async ({ screen }) => {
   });
 
   it('opens no viewer on the stdout a json report prints to', async (context) => {
-    // The config sets json: with `--reporter json` the CLI refuses a stderr that is no terminal.
     const config = APP.replace('export default {', "export default { reporters: ['json'],");
     expect(config).toContain("reporters: ['json']");
     const run = terminalRun(context, { 'e2e.config.ts': config, 'tests/checkout.e2e.ts': STEPS }, ['--step']);
@@ -577,7 +561,6 @@ test('checks out', async ({ screen }) => {
 
     expect(run.output()).not.toContain(ENTER_SCREEN);
     expect(JSON.parse(run.output())).toMatchObject({ schemaVersion: 'report-1' });
-    // Stderr is no terminal here, so the prompt offers no viewer key either.
     expect(prompt()).not.toContain('show the screen');
   });
 
@@ -628,7 +611,6 @@ test('prints while checkout is paused', async () => {
 
     const closed = run.press('q');
     await run.shows('Second line from the other test.', closed);
-    // list shows what the reporter printed while it was handed that line, after it.
     await run.shows('Output from the reporter.', closed);
     expect(run.errors()).not.toContain('Output from the reporter.');
     const output = run.output(closed);

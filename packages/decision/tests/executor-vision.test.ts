@@ -3,7 +3,6 @@ import { decisionExecutor } from '../src/index.ts';
 import { BUTTONS, context, invalidConfig, scriptedDecision, scriptedOutputs, whitePixels } from './helpers.ts';
 import { pngOf, rgbaOf } from './png-helpers.ts';
 
-
 describe('vision', () => {
   const PIXELS = { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' as const, width: 800, height: 600, scale: 1, maskedRegionCount: 0 };
   it('with vision, asks for pixels, sends the screenshot, and taps the point two score questions locate', async () => {
@@ -21,18 +20,15 @@ describe('vision', () => {
     const verdict = await executor.runStep(fixture.ctx);
     expect(verdict).toMatchObject({ status: 'passed' });
     expect(fixture.observe).toHaveBeenCalledWith({ tree: true, pixels: true });
-    // (2.5 + 0.5) * 80 wide cells, (3 + 0.5) * 75 tall cells.
     expect(fixture.actions.tapAt).toHaveBeenCalledWith({ x: 240, y: 263 });
     expect(Object.keys(requests[0]?.questions['operation']?.criteria as object)).toContain('tap_at');
     expect(Object.keys(requests[0]?.questions ?? {})).not.toContain('tap_at_target');
-    // The operation question reads the tree alone; the point looks get the pixels.
     expect(requests[0]?.files).toEqual([]);
     expect(requests[1]?.questions['x']).toMatchObject({ type: 'score' });
     const rows = requests[1]?.questions['y']?.criteria as unknown[] | undefined;
     expect(rows?.length).toBe(8);
     expect(requests[1]?.files).toHaveLength(1);
     expect(requests[1]?.files[0]).toMatchObject({ mediaType: 'image/png' });
-    // Undecodable pixels go through untouched.
     expect([...(requests[1]?.files[0]?.data as Uint8Array ?? [])]).toEqual([1, 2, 3]);
     expect(fixture.transcripts[0]).toContain('"screenshot":"800x600"');
     expect(fixture.turns[0]?.calls[0]).toBe('tap the Add key at (240, 263)');
@@ -103,7 +99,6 @@ describe('vision', () => {
     expect(verdict).toMatchObject({ status: 'passed' });
     expect(requests[0]?.state).toMatchObject({ elements: [], page: { path: '', text: '' } });
     expect(requests[0]?.files.map((file) => file.mediaType)).toEqual(['image/png']);
-    // Neither the request nor the transcript the runner keeps names the location.
     expect(JSON.stringify(requests[0])).not.toContain('checkout');
     expect(fixture.transcripts.join('\n')).not.toContain('checkout');
   });
@@ -118,7 +113,6 @@ describe('vision', () => {
     const fixture = context({ kind: 'assert', tree: BUTTONS, observation: { pixelsWithheld: 'UNSUPPORTED_CAPABILITY' }, vision: 'only' });
     await expect(decisionExecutor({ model, vision: true }).runStep(fixture.ctx)).rejects.toMatchObject({ name: 'AgentError', code: 'POLICY_DENIED', message: expect.stringContaining("vision: 'only'") });
     expect(requests).toEqual([]);
-    // The denied step still hands the runner its (empty) evidence.
     expect(fixture.transcripts).toEqual(['']);
   });
   it('rejects a non-boolean vision option', () => {
@@ -142,7 +136,6 @@ describe('vision details', () => {
     expect(requests[1]?.questions['x']?.instructions).toContain('The control to tap now: the 3 key on the keypad');
     expect(requests[1]?.state).toMatchObject({ target: 'the 3 key on the keypad' });
     expect(fixture.turns[0]?.calls[0]).toMatch(/^tap the 3 key on the keypad at \(\d+, \d+\)$/);
-    // Operation, sub-target, three looks, next operation: six model calls recorded.
     expect(fixture.usage).toHaveLength(6);
     const sent = (index: number) => {
       const png = rgbaOf(requests[index]?.files[0]?.data as Uint8Array);
@@ -158,8 +151,6 @@ describe('vision details', () => {
     expect(zoomed.at(100, 300)).toEqual([255, 0, 255]);
     expect(zoomed.at(2, 2)).toEqual([255, 255, 255]);
     expect(zoomed.at(250, 250)).toEqual([255, 255, 255]);
-    // Column 4 of 10 over 800px and row 4 of 8 over 600px is (360, 338); the 400px zoom around it starts at (160, 138)
-    // and settles on its cell 4 center (385, 363); the 200px zoom around that starts at (285, 263) and settles 112.5px in.
     expect(requests[1]?.questions['x']?.instructions).toContain('The image is 800 pixels wide and 600 pixels tall');
     expect(requests[2]?.questions['x']?.instructions).toContain('2x zoom of a 400 by 400 pixel region');
     const closest = sent(3);
@@ -188,7 +179,6 @@ describe('vision details', () => {
     const fixture = context({ tree: BUTTONS, observation: { pixels: whitePixels() }, model: text.model });
     fixture.actions.tapAt.mockResolvedValue({ point: { x: 80, y: 80 }, target: { id: 'n9' }, summary: 'tapped button "Add"' });
     await decisionExecutor({ model, textModel: text.model, vision: true }).runStep(fixture.ctx);
-    // Operation, coarse point, two zoomed points, then the next operation.
     expect(requests.slice(0, 5).map((request) => Object.keys(request.questions))).toEqual([['operation'], ['x', 'y'], ['x', 'y'], ['x', 'y'], ['operation']]);
     expect(requests[2]?.questions['x']?.instructions).toContain('2x zoom of a 400 by 400 pixel region');
     const state = requests[4]?.state as { recentActions: { note?: string }[] } | undefined;
@@ -196,7 +186,6 @@ describe('vision details', () => {
     expect(requests[4]?.questions['operation']?.instructions).toContain('(landed on listed control n9)');
   });
   it('replays a landed point for the same control on the same page, and relocates one that missed', async () => {
-    /** Two screenshots that differ only inside the tapped region. */
     const frame = (dot: boolean) => {
       const rgba = new Uint8Array(800 * 600 * 4).fill(255);
       if (dot) for (let i = 0; i < 4; i += 1) rgba[(100 * 800 + 100) * 4 + i] = 0;
@@ -212,15 +201,11 @@ describe('vision details', () => {
     let look = 0;
     fixture.observe.mockImplementation(async () => ({
       revision: String(look += 1), text: 'x', truncated: false, viewport: { width: 800, height: 600 }, tree: BUTTONS,
-      // The first tap changes the pixels under it for good; the second changes nothing.
       pixels: frame(look >= 2),
     }));
     await decisionExecutor({ model, textModel: text.model, vision: true }).runStep(fixture.ctx);
     const kinds = requests.map((request) => Object.keys(request.questions).join('+'));
-    // Tap 1 locates (three looks) and lands; tap 2 replays the point with no looks; tap 2 misses, so tap 3 locates again.
     expect(kinds.slice(0, 10)).toEqual(['operation', 'x+y', 'x+y', 'x+y', 'operation', 'operation', 'x+y', 'x+y', 'x+y', 'operation']);
-    // Level 1 of 10 over 800px and of 8 over 600px is (120, 113); the 400px zoom around it clamps to the corner,
-    // and level 1 of its 8 cells is (150, 150) at 2x, so (75, 75); the 200px zoom clamps too, and its level 1 is (38, 38).
     expect(fixture.actions.tapAt).toHaveBeenNthCalledWith(1, { x: 38, y: 38 });
     expect(fixture.actions.tapAt).toHaveBeenNthCalledWith(2, { x: 38, y: 38 });
   });
@@ -253,7 +238,6 @@ describe('vision details', () => {
   it('gates a point on the mass around the scored position, not the top level', async () => {
     const { model } = scriptedDecision((id, keys) => {
       if (id === 'operation') return { choice: 'tap_at' };
-      // Half the mass on level 2 and half on level 3: a precise position between them.
       if (id === 'x' || id === 'y') return { choice: '2', score: 2.5, probabilities: Object.fromEntries(keys.map((key) => [key, key === '2' || key === '3' ? 0.5 : 0])) };
       return { choice: keys[0] ?? '' };
     }, { supported: ['choice', 'score'] });
@@ -263,7 +247,6 @@ describe('vision details', () => {
     expect(fixture.actions.tapAt).toHaveBeenNthCalledWith(1, { x: 165, y: 150 });
     const { model: spread } = scriptedDecision((id, keys) => {
       if (id === 'operation') return { choice: 'tap_at' };
-      // Mass split far apart: the weighted mean is 4, with nothing near it.
       if (id === 'x' || id === 'y') return { choice: '2', score: 4, probabilities: Object.fromEntries(keys.map((key) => [key, key === '2' || key === '6' ? 0.5 : 0])) };
       return { choice: keys[0] ?? '' };
     }, { supported: ['choice', 'score'] });

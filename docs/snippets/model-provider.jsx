@@ -1,22 +1,3 @@
-/**
- * One part of the provider setup on the Models and Quickstart pages: `show`
- * is `select`, `install`, `env`, `config` (a whole web config), or `model`
- * (the import and model alone, for any target). All parts share one selection.
- *
- * The docs site renders its own copy of this component and drops the page's
- * import of it, so the site never runs this body. It reads only the
- * `providers`, `groups`, and `managers` arrays out of this file at build
- * time, so keep them plain literals.
- *
- * The list comes from https://ai-sdk.dev/providers. It excludes providers
- * without a language model, models without tool calls (Perplexity,
- * llama.cpp, QuiverAI), agent CLIs with their own tool loop (Claude Code,
- * Codex CLI, Gemini CLI, OpenCode, ACP, A2A), browser- and device-only
- * runtimes, packages on the v1 model specification, and packages that do not
- * load as ESM or do not typecheck (Apertis 3.0.0, Requesty 3.6.2).
- * `readsAtLoad` marks providers that throw at construction when their
- * variables are missing.
- */
 export const ModelProvider = ({ show }) => {
   const providers = [
     {

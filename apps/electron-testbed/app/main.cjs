@@ -1,15 +1,9 @@
-// The Electron testbed's main process: one sign-in window, a settings window
-// it opens on request, IPC the renderer reaches through the preload script,
-// and a menu bar of its own, so a test proves the engine drives the app as it
-// really starts.
 const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const path = require('node:path');
 
-/** What the main process saw, read back by tests through `app.evaluate`. */
 const state = { signIns: [], settingsOpened: 0, menuCounts: 0 };
 globalThis.testbedState = state;
 
-/** `--greeting=<text>` from the launch arguments, shown in the window's heading. */
 function greeting() {
   const flag = process.argv.find((argument) => argument.startsWith('--greeting='));
   return flag === undefined ? 'Welcome' : flag.slice('--greeting='.length);
@@ -37,7 +31,6 @@ function openSettings() {
   createWindow('settings.html', { width: 420, height: 360, title: 'Settings' });
 }
 
-/** The app's menu: the standard ones, and a Testbed menu with an accelerator, a disabled item, a hidden one, a checkbox, and a submenu. */
 function buildMenu() {
   return Menu.buildFromTemplate([
     { role: 'appMenu' },
@@ -72,10 +65,8 @@ ipcMain.handle('testbed:sign-in', (_event, { username, password, plan, remember 
 ipcMain.handle('testbed:open-settings', () => openSettings());
 ipcMain.handle('testbed:user-data', () => app.getPath('userData'));
 
-/** Loads another page of the app into the first window, for tests of controls the sign-in form does not have. */
 globalThis.testbedOpen = (page) => BrowserWindow.getAllWindows()[0].loadFile(path.join(__dirname, page));
 
-/** Marks that the app ran its quit handlers, which a window's beforeunload guard must not stop. */
 app.on('will-quit', () => {
   require('node:fs').writeFileSync(path.join(app.getPath('userData'), 'quit-handled'), '1');
 });

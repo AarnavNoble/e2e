@@ -1,10 +1,3 @@
-/**
- * Action dispatch and classification: every LocatorAction kind the agent and
- * the screen tier send lands on the right Playwright call, and every
- * Playwright failure lands on the right contract code (the table in
- * support.ts).
- */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,7 +7,6 @@ import { EngineError, TestError, type LocatorAction, type ScrollDirection, type 
 import { classifyActionError, dispatchLocatorAction, dispatchPointerAction } from '../../src/actions.ts';
 import { dispatchedInput, type ActionTarget } from '../../src/support.ts';
 
-/** A real file: setInputFiles stats every path before it touches the element. */
 const UPLOAD_DIR = mkdtempSync(path.join(tmpdir(), 'e2e-actions-'));
 const UPLOAD = path.join(UPLOAD_DIR, 'a.txt');
 writeFileSync(UPLOAD, 'a');
@@ -128,14 +120,12 @@ describe('classifyActionError', () => {
     expect(classifyActionError(compressed, TAP).message).toBe(
       'tap did not become actionable in time: locator.click: Timeout 5000ms exceeded. element is not enabled',
     );
-    // A locator quoting blocker words is not a blocker.
     const quoted = pwTimeout(["waiting for getByText('element is not visible')"]);
     expect(classifyActionError(quoted, TAP).message).toBe(`tap did not become actionable in time: ${quoted.message}`);
   });
 
   it('rounds only the headline of a Playwright timeout up to whole milliseconds', () => {
     const scroll = new Error(
-      // Playwright dims each call-log line when the terminal takes color.
       'locator.scrollIntoViewIfNeeded: Timeout 1622.4099999999999ms exceeded.\nCall log:\n'
         + '\u001b[2m  - attempting scroll into view action\u001b[22m\n'
         + '\u001b[2m    - waiting for element to be stable\u001b[22m\n'
@@ -162,7 +152,6 @@ describe('classifyActionError', () => {
     expect(error.message).not.toContain('1.5ms');
   });
 
-  /** A `selectOption` timeout whose call log holds these lines, as Playwright prints them. */
   const selectTimeout = (log: readonly string[]): Error => {
     const error = new Error(`elementHandle.selectOption: Timeout 5000ms exceeded.\nCall log:\n${log.map((line) => `  - ${line}`).join('\n')}\n`);
     error.name = 'TimeoutError';
@@ -194,10 +183,8 @@ describe('classifyActionError', () => {
   });
 
   it('keeps the generic headline when a missing option is not why selectOption timed out', () => {
-    // Only a whole call-log line counts: a locator that quotes the words is not the cause.
     expect(classifyActionError(selectTimeout(['waiting for getByText("did not find some options")']), select('Poland')).message)
       .toMatch(/^selectOption did not become actionable in time: /);
-    // Another action never gets the select headline.
     expect(classifyActionError(selectTimeout(['did not find some options']), TAP).message).toMatch(/^tap did not become actionable in time: /);
   });
 
@@ -225,7 +212,6 @@ describe('classifyActionError', () => {
   });
 });
 
-/** A locator stub recording the hover and drag calls; the swipe path also needs a box, a page, and whether the node is under the pointer's aim. */
 function stubLocator(box = { x: 10, y: 20, width: 200, height: 100 }, aim: 'pointer' | 'centre' | 'blocked' = 'blocked') {
   const wheel = vi.fn(async (_x: number, _y: number) => undefined);
   const move = vi.fn(async (_x: number, _y: number) => undefined);
@@ -240,7 +226,6 @@ function stubLocator(box = { x: 10, y: 20, width: 200, height: 100 }, aim: 'poin
   return { locator, target, wheel, move };
 }
 
-/** An upload target resolving to one element handle, recording the order of the chooser wait, the click, and the file set. */
 function stubUpload(fileInput: boolean) {
   const calls: string[] = [];
   const chooser = { setFiles: vi.fn(async (_paths: Parameters<ElementHandle['setInputFiles']>[0], _options: unknown) => void calls.push('setFiles')) };
@@ -262,7 +247,6 @@ function stubUpload(fileInput: boolean) {
 }
 
 describe('dispatchedInput', () => {
-  /** A page closing under a click: Playwright puts the call log in `log`, not the message. */
   const closed = (log: string[]): Error => Object.assign(new Error('elementHandle.click: Target page, context or browser has been closed'), { log });
 
   it('reads the dispatch from the log of an error whose page closed under the action', () => {
@@ -280,7 +264,6 @@ describe('dispatchLocatorAction', () => {
   it('uploads through a file chooser it awaits before clicking a button', async () => {
     const { element, target, calls } = stubUpload(false);
     await dispatchLocatorAction(target, { kind: 'setInputFiles', paths: [UPLOAD] }, OPERATION, lookup);
-    // The chooser wait must start before the click, or a fast chooser is missed.
     expect(calls).toEqual(['waitForEvent', 'click', 'setFiles']);
     expect(element.setInputFiles).not.toHaveBeenCalled();
     expect(element.dispose).toHaveBeenCalled();
@@ -319,7 +302,6 @@ describe('dispatchLocatorAction', () => {
     const { element, target, page } = stubUpload(false);
     let rejectChooser: (cause: Error) => void = () => undefined;
     const pending = new Promise((_, reject) => (rejectChooser = reject));
-    // A plain function: a vi.fn handles the promises it returns, which would hide an unhandled rejection.
     Object.assign(page, { waitForEvent: () => pending });
     element.click.mockRejectedValue(new Error('element is not enabled'));
     await expect(
@@ -385,7 +367,6 @@ describe('dispatchLocatorAction', () => {
 });
 
 describe('dispatchPointerAction', () => {
-  /** A page stub whose mouse records every call in order. */
   function stubPage() {
     const calls: string[] = [];
     const mouse = {
@@ -397,7 +378,6 @@ describe('dispatchPointerAction', () => {
       click: async (x: number, y: number) => { calls.push(`click ${x},${y}`); },
       wheel: async (dx: number, dy: number) => { calls.push(`wheel ${dx},${dy}`); },
     };
-    // Reading the container size passes an argument and returns the viewport size here. The frame wait doesn't pass one.
     const evaluate = async (_fn: unknown, along?: { direction: ScrollDirection }) => {
       if (along !== undefined) return { extent: along.direction === 'up' || along.direction === 'down' ? 600 : 800 };
       calls.push('frame');

@@ -1,13 +1,3 @@
-/**
- * `run_code` end to end: the built CLI serving a fixture project over stdio
- * to a real MCP client, on the web engine and the fixture app. The code is
- * ordinary JavaScript in the server's Node process, on the objects a test
- * body gets, so each call waits, matches, and fails as it does in a test. An
- * uncaught failure stops the code within the call's timeout, and one nothing
- * awaited fails the call. A configured secret's value is redacted from what
- * comes back. The lines that pass join `test_lines`.
- */
-
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -25,7 +15,6 @@ const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
 
 const PASSWORD = 'admin-pass-7Qz';
 const API_KEY = 'sk-live-RUNCODE-0000';
-/** A secret over several lines, as a PEM key is: indenting a line of output must not take it out of the ledger's reach. */
 const DEPLOY_KEY_LINES = ['-----BEGIN DEPLOY KEY-----', 'MIIBOgIBAAJBAKj34GkxFhD9', '-----END DEPLOY KEY-----'];
 
 const CONFIG = `import type { E2EConfig } from 'e2e';
@@ -49,7 +38,6 @@ describe('e2e mcp run_code', { timeout: 120_000 }, () => {
   let project: FixtureProject;
   let client: Client;
   let sessionId: string | undefined;
-  /** Every text a tool returned, to check no secret value ever left the server. */
   const returned: string[] = [];
 
   const invoke = async (name: string, args: Record<string, unknown> = {}): Promise<ToolText> => {
@@ -160,7 +148,6 @@ await screen.getByRole('button', 'Increment').tap();`,
     const syntax = await runCode('const first = 1;\nconst second = ;');
     expect(syntax.isError).toBe(true);
     expect(syntax.text).toMatch(/^Failed: INVALID_ARGUMENT: run_code: the code does not parse at line 2: /);
-    // Strict, so the code leaves no name behind on the server's globals.
     const leaked = await runCode('leaked = 1;');
     expect(leaked.text).toMatch(/^Failed: ReferenceError: leaked is not defined/);
     const unchanged = await runCode("await expect(screen.getByRole('status', 'Counter')).toHaveText('2')", 300);
@@ -180,7 +167,6 @@ await screen.getByRole('button', 'Increment').tap();`,
       "await screen.getByRole('button', 'Increment').tap();",
       "await expect(screen.getByRole('status', 'Counter')).toHaveText('2');",
     ]);
-    // The next action's test line is read from the screen run_code returned.
     const echo = await runCode("await screen.navigate('/echo');");
     const typed = await call('type', { target: nodeId(echo.text, /textbox "Token"/), value: 'typed by id' });
     expect(typed.text.split('\n')[1]).toBe('Test line: await screen.getByRole("textbox", "Token").fill("typed by id");');
@@ -201,22 +187,18 @@ return { path: before.replace(/^https?:\\/\\/[^/]+/, ''), inputs: inputs > 0, va
     expect(result.isError, result.text).toBe(false);
     expect(result.text).toMatch(/^Returned: \{"path":"\/","inputs":true,"value":"by selector","tabs":1\}\n/);
     expect(result.text).toContain("await screen.locator('input').first().fill('by selector');\n");
-    // A page script may change the page, so its line is kept, value or not.
     expect(result.text).toContain("await screen.evaluate(() => document.querySelector('input').value); -> \"by selector\"\n");
     expect(result.text).not.toMatch(/^\d+\. await screen\.locator\('input'\);$/m);
 
-    // A long value is returned whole once; its line shows the start.
     const long = await runCode("return await screen.evaluate(() => 'x'.repeat(5000));");
     expect(long.text).toContain(`Returned: "${'x'.repeat(5000)}"\n`);
     expect(long.text).toContain(`-> "${'x'.repeat(199)}... (4802 more characters)\n`);
 
-    // A handler is the code's own function, called in the server as a test's is.
     const routed = await runCode(`let requests = 0;
 await context.route('**/*', (route) => { requests++; return route.continue(); });
 await screen.reload();
 return requests > 0;`);
     expect(routed.text, routed.text).toMatch(/^Returned: true\n/);
-    // What a call resolves with can be a function of the fixture's, called like any other.
     const handler = await runCode("const off = await context.onDialog(() => {});\nawait off();\nreturn 'kept';");
     expect(handler.text, handler.text).toMatch(/^Returned: "kept"\n/);
     const missing = await runCode('await context.teleport();');
@@ -243,7 +225,6 @@ try {
   await popup.close();
 }`);
     expect(result.isError, result.text).toBe(false);
-    // The popup held focus the whole time, and both reads still reached the opener.
     expect(result.text).toMatch(/^Returned: true\n/);
   });
 
@@ -290,7 +271,6 @@ return (await screen.reload()) === undefined;`);
   });
 
   it("bounds screen.navigate() by the call's timeout, and a line's own timeout over it", async () => {
-    // Timed inside the code, which then reopens the app, so the call's own read of the screen does not wait on the hung page.
     const timed = (navigate: string): string => `const started = Date.now();
 let code;
 try {
@@ -378,7 +358,6 @@ return { added: after - before, code, items };`,
     const result = await runCode("screen.getByRole('button', 'Increment').tap();\nreturn 'early';");
     expect(result.isError, result.text).toBe(false);
     expect(result.text).toMatch(/^Returned: "early"\nNote: 1 call\(s\) on the app were not awaited when the code ended\. .*\nTest lines: 1\.\n1\. await screen\.getByRole\('button', 'Increment'\)\.tap\(\);\n/);
-    // A script of lines with no await: the note is not the code speaking, so the read still shows its value.
     const flat = await runCode("screen.navigate('/');\nscreen.getByRole('button', 'Increment').tap();\nscreen.getByRole('status', 'Counter').textContent();");
     expect(flat.text, flat.text).toMatch(/^Ran; the code returned nothing\.\nNote: 3 call\(s\) /);
     expect(flat.text).toMatch(/textContent\(\); -> "\d+"\n/);
@@ -416,7 +395,6 @@ return await screen.evaluate('document.title');`, 1000);
     expect(second).toBeDefined();
     try {
       const run = (session: string | undefined, code: string): Promise<ToolText> => invoke('call', { tool: 'run_code', session, args: { code } });
-      // The failing call starts first, so the calm one is the newest call when the error comes.
       const failed = run(second, "setTimeout(() => { throw new Error('mine alone'); }, 150);\nawait new Promise((resolve) => setTimeout(resolve, 400));\nreturn 'never';");
       await new Promise((resolve) => setTimeout(resolve, 50));
       const [calm, failing] = await Promise.all([run(sessionId, "await new Promise((resolve) => setTimeout(resolve, 400));\nreturn 'calm';"), failed]);
@@ -428,19 +406,15 @@ return await screen.evaluate('document.title');`, 1000);
   });
 
   it('fails on a failure the code did not await, on a promise it left, and on what a timer callback throws', async () => {
-    // Settled while the code was busy elsewhere, and never waited on.
     const early = await runCode("screen.getByRole('button', 'Nowhere').tap();\nawait new Promise((resolve) => setTimeout(resolve, 700));\nreturn 'done';", 250);
     expect(early.isError).toBe(true);
     expect(early.text).toMatch(/^Failed: LOCATOR_NOT_FOUND: /);
-    // Still running when the code ended.
     const late = await runCode("screen.getByRole('button', 'Nowhere').tap();\nreturn 'done';", 250);
     expect(late.isError).toBe(true);
     expect(late.text).toMatch(/^Failed: LOCATOR_NOT_FOUND: /);
-    // Waited on and caught: the code handled it.
     const caught = await runCode("const tap = screen.getByRole('button', 'Nowhere').tap();\ntry { await tap; } catch { return 'caught'; }", 250);
     expect(caught.text, caught.text).toMatch(/^Returned: "caught"\n/);
 
-    // With time to spare, and in the code's very last turn.
     for (const rest of ["await new Promise((resolve) => setTimeout(resolve, 60));\n", '']) {
       const left = await runCode(`Promise.reject(new Error('left behind'));\n${rest}return 'after';`);
       expect(left.isError, rest).toBe(true);
@@ -449,13 +423,11 @@ return await screen.evaluate('document.title');`, 1000);
     const timer = await runCode("setTimeout(() => { expect(1).toBe(2); }, 10);\nawait new Promise((resolve) => setTimeout(resolve, 60));\nreturn 'after';");
     expect(timer.isError).toBe(true);
     expect(timer.text).toMatch(/^Failed: ASSERTION_FAILED: expected 1 to be 2/);
-    // The server is still serving: none of those reached the process.
     const still = await runCode("return 'alive';");
     expect(still.text).toMatch(/^Returned: "alive"\n/);
   });
 
   it('gives the call an error its handler left in the engine, ends at an error nothing caught, and stays up', async () => {
-    // The engine calls a route handler from its own connection, outside the code's turn.
     const handled = await runCode(`await context.route('**/*', (route) => { setTimeout(() => { throw new Error('in a handler'); }, 0); return route.continue(); });
 await screen.reload();
 await new Promise((resolve) => setTimeout(resolve, 200));
@@ -464,7 +436,6 @@ return 'done';`);
     expect(handled.text).toMatch(/^Failed: Error: in a handler/);
     expect((await runCode("await context.unrouteAll();\nreturn 'alive';")).text).toMatch(/^Returned: "alive"\n/);
 
-    // The code never settles after the error, and the call does not wait out its five minutes for it.
     const started = Date.now();
     const stuck = await runCode('await new Promise((resolve) => setTimeout(() => { nowhere.call(); resolve(); }, 50));');
     expect(stuck.text).toMatch(/^Failed: ReferenceError: nowhere is not defined/);
@@ -486,7 +457,6 @@ return 'done';`);
   });
 
   it('stops a cancelled call, whether it swallows every failure or waits on the app, and keeps a list a real array', async () => {
-    // Left alone each of these holds the call for minutes, and the session takes one call at a time.
     for (const code of ["for (;;) { try { await screen.getByRole('button', 'Nowhere').tap(); } catch {} }", 'await screen.evaluate(() => new Promise(() => {}));']) {
       const stop = new AbortController();
       const cancelled = client
@@ -506,7 +476,6 @@ return { array: Array.isArray(items), texts: await Promise.all(items.map((item) 
   });
 
   it('runs a handler one call left behind when a later call fires it', async () => {
-    // The handler closes over the first call's browser, and every request of the second waits on it.
     const routed = await runCode("await context.route('**/*', async (route) => { await screen.title(); return route.continue(); });");
     expect(routed.isError, routed.text).toBe(false);
     const started = Date.now();
@@ -529,7 +498,6 @@ return { array: Array.isArray(items), texts: await Promise.all(items.map((item) 
     }
     const hoisted = await runCode('var request; return typeof request;');
     expect(hoisted.text).toContain('Returned: "undefined"');
-    // The code declared request twice itself, so the hint that the fixture already has the name would mislead.
     const twice = await runCode('const request = 1; const request = 2;');
     expect(twice.text).toContain("Identifier 'request' has already been declared");
     expect(twice.text).not.toContain('in scope already');
@@ -544,12 +512,10 @@ const flags = await request.get('/api/flags', { params: new URLSearchParams({ q:
 return { status: created.status, ok: created.ok, statusText: created.statusText, todos: await created.json(), flags: await flags.json(), query: new URL(flags.url).search };`);
     expect(result.isError, result.text).toBe(false);
     expect(result.text).toMatch(/^Returned: \{"status":200,"ok":true,"statusText":"OK","todos":\["from run_code"\],"flags":\{"betaBoard":false\},"query":"\?q=a\+b"\}\n/);
-    // The two reads of the bodies are counted, not listed: the code returned what it wanted.
     expect(result.text).toContain('Test lines: 4, 2 reads not listed.\n');
     const names = /1\. const (post\d+) = await request\.post\('\/api\/todos', \{ body: 'from run_code' \}\);\n2\. const (get\d+) = await request\.get\('\/api\/flags', \{ params: new URLSearchParams\(\[\['q', 'a b'\]\]\), headers: new Headers\(\[\['accept', 'application\/json'\]\]\) \}\);\n/.exec(result.text);
     expect(names, result.text).not.toBeNull();
 
-    // A name that happens to be a credential's username stays a name; only a value is written by the credential.
     const named = await runCode("await request.get('/api/flags', { params: new URLSearchParams({ admin: 'admin' }), headers: new Headers({ admin: 'admin' }) });");
     expect(named.text).toMatch(/\{ params: new URLSearchParams\(\[\['admin', credentials\.user\('admin'\)\.username\]\]\), headers: new Headers\(\[\['admin', credentials\.user\('admin'\)\.username\]\]\) \}\);\n/);
 
@@ -558,16 +524,13 @@ return { status: created.status, ok: created.ok, statusText: created.statusText,
     const username = "credentials.user('admin').username";
     expect(entries.text).toContain(`headers: [['admin', ${username}]], json: { headers: [[${username}, ${username}]] }`);
 
-    // A read of the response by itself shows its value.
     const read = await runCode("const found = await request.get('/api/flags');\nawait found.json();");
     expect(read.text).toMatch(/2\. await get\d+\.json\(\); -> \{"betaBoard":false\}\n/);
 
-    // The request line ends at headers, so the draft keeps each body read: without it a broken transfer would pass.
     const drafted = (await call('test_lines')).text;
     expect(drafted).toContain(`const ${names![1]!} = await request.post('/api/todos', { body: 'from run_code' });\nconst ${names![2]!} = await request.get(`);
     expect(drafted).toContain(`await ${names![1]!}.json();\nawait ${names![2]!}.json();`);
     expect(drafted).toMatch(/const (get\d+) = await request\.get\('\/api\/flags'\);\nawait \1\.json\(\);/);
-    // The draft's test body asks for the fixture its lines start from.
     expect(drafted).toMatch(/Each test body is async \(\{ screen, [^}]*\brequest\b[^}]* \}\) =>/);
   });
 
@@ -582,8 +545,6 @@ return [response.bodyUsed, copy.bodyUsed, await copy.json()];`);
     expect(clone, result.text).not.toBeNull();
     expect((await call('test_lines')).text).toContain(clone![0]);
 
-    // A split locks the body, so the draft names the pair once: a second `tee()` on replay throws.
-    // One branch's cancel ends only once the other is cancelled too, so the draft cancels both in one line.
     const split = await runCode(`const response = await request.get('/api/flags');
 const [first, second] = response.body.tee();
 await Promise.all([first.cancel(), second.cancel()]);
@@ -592,13 +553,11 @@ return response.bodyUsed;`);
     expect(split.text).toContain('Returned: true');
     const pair = /const (tee\d+) = (get\d+)\.body\.tee\(\);/.exec(split.text);
     expect(pair, split.text).not.toBeNull();
-    // A response types its body as possibly null, so the draft checks it before the first call on it, in a line JavaScript runs too.
     const present = (name: string): string => `if (${name}.body === null) throw new Error('the response has no body');\n`;
     let drafted = (await call('test_lines')).text;
     expect(drafted).toContain(`${present(pair![2]!)}${pair![0]}\nawait Promise.all([${pair![1]!}[0].cancel(), ${pair![1]!}[1].cancel()]);\n`);
     expect(drafted).not.toContain('.tee()[');
 
-    // The body is checked once for each response, and a read that ran alongside another says so in the draft.
     const overlap = await runCode(`const response = await request.get('/api/flags');
 const copy = response.clone();
 await Promise.all([response.text(), copy.text()]);
@@ -615,7 +574,6 @@ await unread.body.cancel();`);
     );
     expect(drafted).toContain(`${present(unread![1]!)}await ${unread![1]!}.body.cancel();\nawait ${unread![1]!}.body.cancel();\n`);
 
-    // A line between the two cancels stays between them. The first cancel only starts where the code made it, and the second awaits both: no line needs another Promise.all.
     const between = await runCode(`const response = await request.get('/api/flags');
 const [first, second] = response.body.tee();
 const pending = first.cancel();
@@ -631,7 +589,6 @@ await pending;`);
       `const ${started!} = ${branches!}[0].cancel();\nconst ${reason!} = await request.get('/api/flags');\nawait Promise.all([${started!}, ${branches!}[1].cancel(${reason!})]);\n`,
     );
 
-    // A cancel the stream refuses, as on a branch a reader holds, fails in a line of its own and leaves the pair's line as it ran.
     const refused = await runCode(`const response = await request.get('/api/flags');
 const [first, second] = response.body.tee();
 const pair = Promise.all([first.cancel(), second.cancel()]);
@@ -644,7 +601,6 @@ return again.status;`);
     expect(kept, refused.text).not.toBeNull();
     expect((await call('test_lines')).text).toContain(`${kept![1]!}\n`);
 
-    // A second cancel of one branch ends at once, and the first still waits for the other branch: made together, or with the second awaited before the other branch is cancelled.
     const repeated = await runCode(`const one = await request.get('/api/flags');
 const [first, second] = one.body.tee();
 await Promise.all([first.cancel(), first.cancel(), second.cancel()]);
@@ -660,9 +616,6 @@ await pending;`);
     drafted = (await call('test_lines')).text;
     for (const [line] of twice) expect(drafted).toContain(line);
 
-    // A read in chunks has no line, whichever way the code made it, and a test without it passes on a body that stops early.
-    // The draft says so once for each stream, where its reads began: through a reader, in a loop over the stream, and from an iterator the code took, stepped by hand or in a loop.
-    // An iterator the code took and gave back unread is no read.
     const chunks = await runCode(`const read = await request.get('/api/flags');
 const reader = read.body.getReader();
 while (!(await reader.read()).done) {}
@@ -691,7 +644,6 @@ return 'read';`);
     expect(drafted).toContain(`${present(whole!)}await ${whole!}.text();\n`);
   });
 
-  /** Only replay the lines from this request in the shared session. */
   async function requestDraft(url: string): Promise<string> {
     const lines = (await call('test_lines')).text.split('\n');
     const start = lines.findIndex((line) => line.includes(`request.get('${url}')`));
@@ -841,7 +793,6 @@ return (await response.text()).includes('onetwo');`);
     expect(secret.text).toContain('POLICY_DENIED: request: params must not contain a Secret');
 
     const bytes8 = await runCode("return (await request.post('/api/todos', { body: new Uint8Array([65]) })).status;");
-    // The call itself succeeds: only the line drafted for it throws.
     expect(bytes8.isError, bytes8.text).toBe(false);
     expect(bytes8.text).toMatch(/^Returned: 200\n/);
     expect(bytes8.text).toContain("{ body: (() => { throw new Error('run_code passed a Uint8Array here: build it in the test'); })() })");
@@ -851,7 +802,6 @@ const sent = await request.post('/api/todos', { body: form });
 return sent.status;`);
     expect(multipart.isError, multipart.text).toBe(false);
     expect(multipart.text).toMatch(/^Returned: 200\n/);
-    // Written as undefined, the line would post no body from a test and pass.
     expect(multipart.text).toContain("{ body: (() => { throw new Error('run_code passed a FormData here: build it in the test'); })() });\n");
     const bytes = await runCode("return (await request.post('/api/todos', { body: Buffer.from('bytes'), signal: new AbortController().signal })).status;");
     expect(bytes.isError, bytes.text).toBe(false);
@@ -865,22 +815,18 @@ return sent.status;`);
     expect(failed.text).toMatch(
       /^Failed: ACTION_FAILED: POST \/api\/todos exceeded its timeout of 200ms\nThe app is where the lines that ran left it; a line listed as failed may have acted before it failed\.\nTest lines: 1, 1 failed\.\n1\. failed: await request\.post\('\/api\/todos', /,
     );
-    // The server holds the todo of the line that failed: asked from here, outside the session, with a body that adds none.
     const saved = (await (await fetch(`${app.url}/api/todos`, { method: 'POST' })).json()) as string[];
     expect(saved).toContain('saved, then timed out');
-    // A failed line stays out of the draft: the result is where it shows.
     expect((await call('test_lines')).text).not.toContain('saved, then timed out');
   });
 
   it("bounds a request by the config's action timeout and not the call's timeout, and ends one a cancel cut", async () => {
-    // The call's timeout is how long a line on screen waits; a request has its own option.
     const slow = await runCode("return (await request.get('/api/slow')).status;", 50);
     expect(slow.text, slow.text).toMatch(/^Returned: 200\n/);
     const own = await runCode("await request.get('/hang', { timeout: 200 });");
     expect(own.isError).toBe(true);
     expect(own.text).toContain('ACTION_FAILED: GET /hang exceeded its timeout of 200ms');
 
-    // The request is the code's first statement, made before any await: the cancel has to reach it all the same.
     const stop = new AbortController();
     const cancelled = client
       .callTool(
@@ -892,7 +838,6 @@ return sent.status;`);
     stop.abort();
     await cancelled;
     const started = Date.now();
-    // Left running, the request would still be waiting on the server, which never answers.
     const next = await runCode("return await Promise.race([globalThis.__cancelled, new Promise((resolve) => setTimeout(() => resolve('still waiting'), 3000))]);");
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(next.text).toMatch(/^Returned: "CANCELLED"\n/);
@@ -930,7 +875,6 @@ return await stream.text();`;
   });
 
   it('ends a request the code started after it returned when the call is cancelled', async () => {
-    // The request starts in the turn after the code's last line, while the call waits for what the code left running.
     const stop = new AbortController();
     const cancelled = client
       .callTool(
@@ -983,7 +927,6 @@ await screen.getByLabel('Password').fill(credentials.user('admin').password);`);
       const filled = await runCode(`await screen.navigate('/echo');
 await screen.getByLabel('Token').fill(secrets.get('apiKey'));`);
       expect(filled.isError, filled.text).toBe(false);
-      // The short timeout is for the assertion meant to fail; the open and the fill above need the default one under load.
       const echoed = await runCode(`await screen.getByLabel('Token').inputValue();
 await screen.getByTestId('plain').textContent();
 await expect(screen.getByTestId('plain')).toHaveText('nothing yet');`, 300);
@@ -999,7 +942,6 @@ await expect(screen.getByTestId('plain')).toHaveText('nothing yet');`, 300);
     });
 
     it('redacts a secret that spans lines from what the code logs, a failed line, and a soft failure, all of which the result indents', async () => {
-      // The code builds the value itself, so no line of it is in the source the result quotes.
       const key = `const key = ${JSON.stringify(DEPLOY_KEY_LINES.map((line) => [...line]))}.map((characters) => characters.join('')).join('\\n');`;
       const logged = await runCode(`${key}
 console.log(key);
@@ -1018,12 +960,10 @@ expect.soft(1, key).toBe(2);`);
     });
 
     it('compares and finds by the real text, as a test does, so a line that passes here passes there', async () => {
-      // The secret from the test before is still in the Token field and its echo.
       const real = await runCode(`await expect(screen.getByLabel('Token')).toHaveValue(/^sk-l/);
 return await screen.getByDisplayValue(/^sk-l/).count();`);
       expect(real.isError, real.text).toBe(false);
       expect(real.text).toMatch(/^Returned: 1\n/);
-      // The marker is what the result shows, not what the field holds.
       const marker = await runCode("await expect(screen.getByTestId('plain')).toHaveText('<secret:apiKey>');", 300);
       expect(marker.isError).toBe(true);
       expect(marker.text).toContain('ASSERTION_FAILED');

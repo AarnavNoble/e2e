@@ -19,7 +19,6 @@ const BASE_ENV = {} as NodeJS.ProcessEnv;
 const WEB = { name: 'web', engine: stubEngine('web') } as const;
 const TARGETS = [WEB];
 
-/** The terminal stream a `list`, `dot`, or `line` reporter prints its summary rows to. */
 function streamOf(reporter: Reporter): 'stdout' | 'stderr' | undefined {
   const spies = (['stdout', 'stderr'] as const).map((stream) => [stream, vi.spyOn(process[stream], 'write').mockImplementation(() => true)] as const);
   try {
@@ -34,12 +33,10 @@ function resolve(raw: Partial<E2EConfig>, env: NodeJS.ProcessEnv = BASE_ENV) {
   return resolveConfig({ targets: TARGETS, ...raw }, { projectRoot: ROOT, env });
 }
 
-/** A minimal observing engine, the way web() or mobile() would drive a target. */
 function fakeEngine() {
   return defineEngine({ name: 'fake', version: '1.0.0', platform: 'web', start: startWith({ observe: async () => snapshot([]) }) });
 }
 
-/** A device-like engine whose validate pins the app a bundle id, else a build path, names. */
 function pinningEngine() {
   return defineEngine({
     name: 'pinning', version: '1.0.0', platform: 'ios', start: idleStart,
@@ -50,17 +47,14 @@ function pinningEngine() {
   });
 }
 
-/** One web target on the fake engine declaring `app`. */
 function declaredTarget(app: TargetApp = {}): Target {
   return { ...WEB, engine: fakeEngine(), app };
 }
 
-/** Resolves one web target declaring `app`, and returns the resolved app. */
 function resolveApp(app: TargetApp = {}) {
   return resolve({ targets: [declaredTarget(app)] }).targets[0]!.app;
 }
 
-/** The one web target's `app.command`, expanded, with the URL it is probed at. */
 function commandOf(app: TargetApp, projectRoot = ROOT): { readonly command: CommandConfig; readonly readiness: { readonly readyUrl: string } } {
   const resolved = resolveConfig({ targets: [declaredTarget(app)] }, { projectRoot, env: BASE_ENV }).targets[0]!.app;
   if (resolved.command === undefined || resolved.readyUrl === undefined) throw new Error('the target declares no app.command');
@@ -362,7 +356,6 @@ describe('resolveConfig', () => {
     const pinned = (declared: TargetApp) => resolve({ targets: [{ ...WEB, engine: pinningEngine(), app: declared }] }).targets[0]!.app.identity;
     expect(pinned({ bundleId: 'dev.shop.app', appPath: './build/Shop.app' })).toBe('dev.shop.app');
     expect(pinned({ appPath: './build/shop.apk' })).toBe('./build/shop.apk');
-    // An engine that pins nothing leaves a bundle id out of the identity.
     expect(resolveApp({ bundleId: 'dev.shop.app' }).identity).toBeUndefined();
     expect(resolveApp().identity).toBeUndefined();
     expect(() => resolveApp({ url: 'https://app.test', identity: '  ' })).toThrow(/app.identity must be a non-empty string/);
@@ -386,7 +379,6 @@ describe('resolveConfig', () => {
     expect(() => resolve({ targets: [{ engine: stubEngine('bad name') }] })).toThrow(
       'invalid target name "bad name" (defaulted from the engine\'s platform)',
     );
-    // `.` and `..` pass the alphabet and are path segments: a target named `..` would write beside `report.json`.
     for (const dots of ['.', '..', '...']) {
       expect(() => resolve({ targets: [{ name: dots, engine: stubEngine('web') }] })).toThrow(
         `invalid target name "${dots}"; target names are limited to ASCII letters, numbers, "_", "-", and ".", and cannot be only dots`,
@@ -425,7 +417,6 @@ describe('resolveConfig', () => {
   it("checks the shape of core app fields, hands the rest to the engine's validate, and prefixes errors with the target", () => {
     expect(() => resolveApp({ url: 5 } as never)).toThrow('target "web" app.url must be a non-empty string');
     expect(() => resolve({ targets: [{ ...WEB, app: 'https://app.test' }] } as never)).toThrow('target "web" app must be an object');
-    // A value read from the environment may be undefined: that is the key left out.
     expect(resolveApp({ bundleId: 'dev.shop.app', appPath: undefined, identity: undefined }).declared).toStrictEqual({ bundleId: 'dev.shop.app' });
     expect(resolveApp({ bundleId: 'dev.shop.app', launchArguments: ['-e2e'], permissions: { camera: 'grant' } }).declared).toEqual({
       bundleId: 'dev.shop.app',
@@ -583,7 +574,6 @@ describe('resolveConfig', () => {
   });
 
   describe('credentials and secrets', () => {
-    /** The web target behind HTTP Basic auth whose password is the secret `name`. */
     const guarded = (name: string): Target => ({ ...WEB, app: { url: 'https://staging.app.test', basicAuth: { username: 'staging', password: secrets.get(name) } } });
 
     it('resolves credentials with provider passwords, E2E_USER_* overrides, and missing/undefined fallbacks', () => {
@@ -764,7 +754,6 @@ describe('resolveConfig', () => {
   });
 
   describe('reporters', () => {
-    /** The names of the reporters `raw` resolves to, under `--reporter` when given. */
     const reporterNames = (reporters: NonNullable<E2EConfig['reporters']>, cli?: readonly BuiltinReporter[]): string[] =>
       resolveConfig({ targets: TARGETS, reporters }, { projectRoot: ROOT, env: BASE_ENV, ...(cli === undefined ? {} : { cli: { reporters: cli } }) }).reporters.map(
         (reporter) => reporter.name,
@@ -791,7 +780,6 @@ describe('resolveConfig', () => {
       }
       const cli = resolveConfig({ targets: TARGETS, reporters: ['dot'] }, { projectRoot: ROOT, env: BASE_ENV, cli: { reporters: ['dot', 'json'] } });
       expect(streamOf(cli.reporters[0]!)).toBe('stderr');
-      // A factory called without a stream is its id; one given a stream keeps it.
       expect(streamOf(resolve({ reporters: [list(), 'json'] }).reporters[0]!)).toBe('stderr');
       expect(streamOf(resolve({ reporters: [line(), 'json'] }).reporters[0]!)).toBe('stderr');
       expect(streamOf(resolve({ reporters: [line({ stream: 'stderr' })] }).reporters[0]!)).toBe('stderr');
@@ -839,13 +827,11 @@ describe('resolveConfig', () => {
       expect(() => resolve({ reporters: [{ name: 'x', interactive: 'stdout', onEvent: handler }] as never })).toThrow(/an optional interactive flag/);
       expect(() => resolve({ reporters: [{ name: 'logs', onOutput: handler }] as never })).toThrow(/at least one of onEvent, reportFiles, onRunFinished, and onSummary/);
       expect(() => resolve({ reporters: ['list', junit] as never })).toThrow(/reporters\[1\] is the function junit; call it/);
-      // A reporter of your own may share a built-in's name; `--reporter` never replaces it.
       expect(reporterNames([{ name: 'json', onRunFinished: handler }], ['list'])).toEqual(['list', 'json']);
     });
   });
 
   describe('filters', () => {
-    /** A filter body that leaves nothing out. */
     const decide = () => ({ exclude: {} });
 
     it('resolves the list in declaration order, empty when unset, and allows keys of their own', () => {
@@ -911,7 +897,6 @@ describe('resolveConfig', () => {
   describe('configDigest', () => {
     it('keeps non-semantic options and live host objects (even cyclic ones) out of the digest', () => {
       const baseline = resolve({}).configDigest;
-      // A client with a cycle is what an SDK-backed reporter, filter, or store carries; JSON cannot clone it.
       const client: Record<string, unknown> = {};
       client['self'] = client;
       const upload = { name: 'upload', client, onRunFinished: async () => undefined };
@@ -1095,7 +1080,6 @@ describe('resolveConfig', () => {
     const modes = 'off, on, retain-on-failure, on-first-retry, on-all-retries';
     expect(() => resolveConfig({ targets: TARGETS, [kind]: true } as never, { projectRoot: ROOT, env: BASE_ENV })).toThrow(`${kind} must be one of ${modes}, got true`);
     expect(() => resolveConfig({ targets: [web('sometimes')] } as never, { projectRoot: ROOT, env: BASE_ENV })).toThrow(`target "web" ${kind} must be one of ${modes}`);
-    // The flag wins over a target's mode, but never hides a mistake in it.
     expect(() => resolveConfig({ targets: [web('retain_on_failure')] } as never, { projectRoot: ROOT, env: BASE_ENV, cli: { [kind]: 'on' } })).toThrow(
       `target "web" ${kind} must be one of`,
     );
@@ -1200,7 +1184,6 @@ describe('resolveConfig', () => {
 });
 
 describe('discoverConfig', () => {
-  /** A temp tree with the given files (a trailing slash makes a directory), removed after `body`. */
   function inTree(files: readonly string[], body: (root: string) => void): void {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-discover-'));
     try {
@@ -1273,7 +1256,6 @@ describe('discoverConfig', () => {
 });
 
 describe('services and target needs', () => {
-  /** A service that needs `needs`, a new object on each call. */
   const needing = (needs?: Readonly<Record<string, unknown>>) => ({
     ...(needs && { needs }),
     async *start() {

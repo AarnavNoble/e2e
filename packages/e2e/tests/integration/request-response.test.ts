@@ -1,5 +1,3 @@
-/** Response bodies stay readable after the request step, until the attempt ends. */
-
 import type { ServerResponse } from 'node:http';
 import { afterEach, expect, it } from 'vitest';
 import { useServers } from '../helpers/recording-server.ts';

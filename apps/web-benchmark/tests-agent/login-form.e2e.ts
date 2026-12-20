@@ -1,10 +1,3 @@
-/**
- * `agent.act()` against a real model on the Login Form scenario. The password
- * is a Secret: the model sees only its name and purpose, and the fill runs
- * through the authorized secret tool. The deterministic check after the step
- * is what makes the test pass or fail; the model only drives.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 

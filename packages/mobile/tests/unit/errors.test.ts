@@ -19,7 +19,6 @@ describe('error translation', () => {
       code: 'INVALID_STATE',
       retryable: false,
     });
-    // What `appstate` says once `close` ended the session; the harness reports it as APP_NOT_OPEN.
     expect(
       translateError(
         new AppError('INVALID_ARGS', 'appstate requires an active session or an explicit device selector (e.g. --platform ios).', {
@@ -29,7 +28,6 @@ describe('error translation', () => {
         'context.foregroundApp',
       ),
     ).toMatchObject({ code: 'INVALID_STATE', retryable: false });
-    // Keyed on the code and reason, never the text: a message that only reads like a missing session stays an engine failure.
     expect(translateError(new AppError('INVALID_ARGS', 'appstate requires an active session'), 'context.foregroundApp')).toMatchObject({
       code: 'ENGINE_FAILURE',
     });
@@ -42,7 +40,6 @@ describe('error translation', () => {
         'context.setClipboard',
       ),
     ).toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
-    // An agent-device 0.21.42 daemon, as a provider may pin, has no lock-screen runtime and says so as COMMAND_FAILED.
     expect(
       translateError(
         new AppError('COMMAND_FAILED', 'lock-screen has no runtime execution on the generic route', { reason: 'generic-route-runtime-missing' }),
@@ -65,15 +62,12 @@ describe('error translation', () => {
     });
   });
 
-  // Each refusal as agent-device 0.21.21 sends it: the typed reason, and the message the reason replaces.
   it.each([
     ['ref_not_found', 'Ref @e12 not found', 'no'],
-    // After Android blocking-dialog recovery, a drag refuses its stale ref before the gesture but reports it as `unknown`.
     ['ref_frame_expired', 'Ref @e12 belongs to an expired ref frame, a device action since the snapshot invalidated it', 'unknown'],
   ] as const)('maps the stale-ref refusal %s (dispatched: %s) to retryable NODE_STALE', (reason, text, dispatched) => {
     const refused = new AppError('COMMAND_FAILED', text, { reason, dispatched });
     expect(staleOr(refused, 'perform tap')).toMatchObject({ code: 'NODE_STALE', retryable: true, message: `perform tap: ${text}` });
-    // Outside an action path the same refusal stays an engine failure.
     expect(translateError(refused, 'observe')).toMatchObject({ code: 'ENGINE_FAILURE' });
   });
 
@@ -89,7 +83,6 @@ describe('error translation', () => {
     });
   });
 
-  // As agent-device 0.21.36 sends it when something else is drawn where the touch would land.
   it('fails a tap agent-device refused as covered with NOT_ACTIONABLE and its hint', () => {
     const text = '@e12 is covered by another visible element and cannot be tapped safely';
     const hint = 'Covered by Toolbar "Back Next". Dismiss or close that element, scroll the target clear of it, or inspect with snapshot/screenshot before retrying.';
@@ -98,20 +91,17 @@ describe('error translation', () => {
     const failure = staleOr(refused, 'perform tap');
     expect(failure).toMatchObject({ code: 'NOT_ACTIONABLE', retryable: false, cause: refused });
     expect(failure.message).toBe(`perform tap failed: ${text} Hint: ${hint}`);
-    // A refusal that may have sent input is not the test's to fix.
     expect(staleOr(new AppError('COMMAND_FAILED', text, { reason, hint, dispatched: 'unknown' }), 'perform tap')).toMatchObject({
       code: 'ENGINE_FAILURE',
     });
   });
 
-  // As agent-device 0.21.37 sends it for a ref aimed from a capture without the window's screen origin.
   it('fails an action agent-device refused as window-origin-unknown with NOT_ACTIONABLE, the offset bounds, and the tapAt move', () => {
     const text = 'Ref @e2 has no established screen-coordinate origin';
     const hint = 'Take a fresh snapshot after the accessibility channel recovers, or use screenshot to choose screen coordinates.';
     const refused = new AppError('COMMAND_FAILED', text, { reason: 'window-origin-unknown', hint, dispatched: 'no' });
     const failure = staleOr(refused, 'perform tap');
     expect(failure).toMatchObject({ code: 'NOT_ACTIONABLE', retryable: false, cause: refused });
-    // agent-device's hint names its CLI; the failure names the test's move instead.
     expect(failure.message).toBe(
       `perform tap failed: ${text} Hint: Nothing was sent. The app's window has no known position on the screen, so node bounds, boundingBox() included, may be offset from screen coordinates. For a tap, tap a screen point with screen.tapAt(), not one taken from those bounds.`,
     );
@@ -145,7 +135,6 @@ describe('error translation', () => {
   });
 });
 
-/** `RUNNER_BUSY` as the client receives it: folded under `COMMAND_FAILED`, the wire code in the details. */
 function runnerBusy(): AppError {
   return new AppError(
     'COMMAND_FAILED',
@@ -158,7 +147,6 @@ function runnerBusy(): AppError {
   );
 }
 
-/** The presentation failure as the client receives it: `COMMAND_FAILED` with the failed check in `reason`. */
 function invalidViewport(): AppError {
   return new AppError('COMMAND_FAILED', 'regular iOS snapshot presentation requires a valid viewport', {
     reason: 'invalid-viewport',
@@ -210,7 +198,6 @@ describe('automation runner failures', () => {
     );
     expect(byCode.message).toContain('could not present the accessibility snapshot: iOS snapshot graph contains an invalid node depth');
     expect(isSnapshotPresentationFailure(byCode)).toBe(true);
-    // A reason the presenter does not raise is not a presentation failure: agent-device tags a cancelled capture with one too.
     const cancelledCapture = translateError(new AppError('COMMAND_FAILED', 'snapshot cancelled', { reason: 'request_canceled' }), 'snapshot');
     expect(cancelledCapture.message).toBe('snapshot failed: snapshot cancelled');
     expect(isSnapshotPresentationFailure(cancelledCapture)).toBe(false);
@@ -268,7 +255,6 @@ describe('automation runner failures through the engine', () => {
       message: expect.stringContaining(`(session e2e-${OWNER}-run_1-${IOS_TARGET}-1 on sim-1)`),
     });
     expect(h.sessions).toEqual([`e2e-${OWNER}-run_1-${IOS_TARGET}-0`, `e2e-${OWNER}-run_1-${IOS_TARGET}-1`]);
-    // A prepare that fails gives back what it took before it rethrows.
     expect(closes()).toBe(2);
     expect(released).toEqual(['lease-0', 'lease-1']);
   });
@@ -280,7 +266,6 @@ describe('automation runner failures through the engine', () => {
       return {};
     });
     await expect(h.prepare({ ...prepareInfo([]), demand: 2 })).rejects.toMatchObject({ message: expect.stringContaining('boot failed: no such device') });
-    // Each name is booted once to learn its id, then under its session; the failed boot is the second device's first.
     expect(h.sessions.filter((session) => session !== 'e2e-inventory' && !session.startsWith(`e2e-${OWNER}-boot-`))).toEqual([`e2e-${OWNER}-run_1-${IOS_TARGET}-0`]);
     expect(h.fake.methods().filter((method) => method === 'sessions.close')).toHaveLength(3);
   });

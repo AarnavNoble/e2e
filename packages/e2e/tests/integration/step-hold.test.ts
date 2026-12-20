@@ -1,9 +1,3 @@
-/**
- * `RunOptions.hold`, the seam behind `e2e run --step`, through real
- * worker processes: which steps wait, that held time is charged to nothing,
- * and how a hold ends when its step can no longer run.
- */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -28,7 +22,6 @@ import {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Holds every step whose label holds `slow` for `ms`, and lets the rest through at once; records what it saw. */
 function holder(ms: number): { held: HeldStep[]; beforeStep: (step: HeldStep, context: StepHoldContext) => Promise<void> } {
   const held: HeldStep[] = [];
   return {
@@ -40,7 +33,6 @@ function holder(ms: number): { held: HeldStep[]; beforeStep: (step: HeldStep, co
   };
 }
 
-/** A fake engine config with one worker that logs each observation to `observed.txt`. */
 const OBSERVED_CONFIG = `import { appendFileSync } from 'node:fs';
 import type { E2EConfig } from 'e2e';
 import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
@@ -170,7 +162,6 @@ describe('hold.ask on the worker path', () => {
 describe('reading the held screen', () => {
   const suite = `import { test } from 'e2e';\ntest('reads one screen', async ({ screen }) => { await screen.navigate('/first'); await screen.navigate('/second'); });\n`;
 
-  /** Returns a hook that saves the screen at the `/second` step in `screens`. */
   function readAtSecond(screens: (string | undefined)[]): BeforeStep {
     return async (step, { readScreen }) => {
       if (step.label === '/second') {
@@ -486,7 +477,6 @@ test('pauses in a poll read', async ({ screen }) => {
       },
     );
     project.cleanup();
-    // The poll retries the failing read. Its error names the last refusal.
     expect(resultByTitle(outcome, 'pauses in a poll read').attempts[0]?.error).toMatchObject({
       code: 'ASSERTION_FAILED',
       message: expect.stringContaining('last: screen.pause() was called inside another step (an onAction hook or a project tool), an expect.poll read, or a toPass block'),
@@ -660,9 +650,6 @@ describe('holding steps and the run limits', () => {
   }, 60_000);
 
   it('kills a worker that blocks its event loop after a hold on the budget it had left, not counting the hold', async () => {
-    // The watchdog pings once the timeout is spent and kills a worker that
-    // has not answered after at least 5 s. Counting from the release, that
-    // is no sooner than hold + timeout + 5 s; counting the hold, 1.5 s sooner.
     const hold = 1_500;
     const timeout = 2_500;
     const { beforeStep } = holder(hold);
@@ -681,7 +668,6 @@ describe('holding steps and the run limits', () => {
 describe('hold.ask ending a hold', () => {
   it('fails a held step the body never awaited, and lets its hold go', async () => {
     const signals: AbortSignal[] = [];
-    // The call sits in an async helper, whose own rejection must not reach the worker as a second error.
     const { outcome, project } = await runProjectWithConfigFile(
       { 'tests/unawaited.e2e.ts': `import { test } from 'e2e';\ntest('forgets to await', async ({ screen }) => { void (async () => { await screen.navigate('/never'); })(); });\n` },
       {
@@ -842,7 +828,6 @@ describe('hold.ask ending a hold', () => {
         {
           configSource: workerFakeConfigSource(1, `\n  reporters: [${reporter}],`),
           runOptions: {
-            // Not quiet: a quiet run runs no interactive reporter.
             quiet: false,
             hold: {
               steps: true,

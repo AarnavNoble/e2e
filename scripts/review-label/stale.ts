@@ -1,20 +1,8 @@
-/**
- * When the `Ready for Human Review` label no longer holds for a pull request,
- * as pure functions for `sweep.ts`.
- */
-
 export const READY_LABEL = 'Ready for Human Review';
 
-/**
- * A maintainer has not accepted the issue or set the direction yet, so the PR
- * is not ready for review whatever its checks say. `scripts/pr-policy/rules.ts`
- * keeps its own copy: each workflow checks out only its own directory.
- */
 const DECISION_LABEL = 'needs:maintainer-decision';
 const COMPLIANCE_LABEL = 'needs:compliance';
 
-// Definite failure conclusions on completed checks/runs. Pending, queued, and
-// cancelled checks are ignored so a rebase or force-push does not drop the label.
 const FAILED_CHECK_CONCLUSIONS = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED']);
 const FAILED_STATUS_STATES = new Set(['FAILURE', 'ERROR']);
 
@@ -32,25 +20,13 @@ export interface HeadStatus {
 
 export interface LabeledPullRequest {
   number: number;
-  /** GraphQL `MergeableState`; `UNKNOWN` while GitHub is still computing it. */
   mergeable: string;
   isDraft: boolean;
   labels: string[];
-  /**
-   * The latest approve, change request, or dismissal of each reviewer with
-   * write access; plain comments never replace one. Anyone can review a public
-   * PR, so a verdict from an account without write access is not counted.
-   */
   verdicts: { state: string; author: string | null }[];
-  /** Definite CI failures on the latest commit, populated by `sweep.ts`. */
   failedChecks?: readonly string[];
 }
 
-/**
- * Names of workflows (by their latest run per workflow on the head) or legacy
- * status contexts that ended in a definite failure. Older superseded or
- * cancelled runs on the same commit are ignored.
- */
 export function failingHeadChecks(runs: readonly HeadRun[], statuses: readonly HeadStatus[] = []): string[] {
   const latestByWorkflow = new Map<string, HeadRun>();
   for (const run of runs) {
@@ -69,7 +45,6 @@ export function failingHeadChecks(runs: readonly HeadRun[], statuses: readonly H
   return failed.toSorted();
 }
 
-/** Why the label is stale, one entry per cause; empty while it still holds. */
 export function staleReasons(pr: LabeledPullRequest): string[] {
   const reasons: string[] = [];
   if (pr.mergeable === 'CONFLICTING') reasons.push('merge conflict');

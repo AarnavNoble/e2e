@@ -1,9 +1,3 @@
-/**
- * Polling through the real runner against the scripted engine: matchers poll
- * until the tree catches up, and a negated matcher passes on the first read
- * that sees the negation.
- */
-
 import { describe, expect, it } from 'vitest';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { passed, scriptedSuite, step } from '../helpers/scripted-suite.ts';
@@ -63,7 +57,6 @@ describe('scripted engine: polling', () => {
   it('passes a negated matcher on the first read that sees the negation', () => {
     const flipped = passed(run.outcome, 'a negated matcher waits for the flip');
     expect(step(flipped, 'expect.not.toBeVisible').durationMs).toBeGreaterThanOrEqual(200);
-    // The banner is back 900 ms after it went: a negation that had to hold for a second would never pass.
     passed(run.outcome, 'a negated matcher passes on a state that does not last');
   });
 });

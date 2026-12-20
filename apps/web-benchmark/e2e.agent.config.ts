@@ -8,9 +8,6 @@ import base from './e2e.config.ts';
 
 const apiKey = process.env.E2E_API_KEY;
 
-// e2e's own model gateway takes the calls when its key is set. Only the team
-// holds one, so everyone else falls back to the Vercel AI Gateway, which
-// serves the same model ids and reads `AI_GATEWAY_API_KEY`.
 const provider =
   apiKey === undefined || apiKey === ''
     ? gateway
@@ -18,42 +15,21 @@ const provider =
         name: 'e2e',
         baseURL: 'https://gateway.e2e.com/v1',
         apiKey,
-        // Both default to off, which drops a judgment's JSON schema and sends
-        // a screenshot in a tool result as base64 text the model cannot see.
         supportsStructuredOutputs: true,
         supportsMultiPartToolContent: true,
       });
-// The runner redacts only the provider variables it knows by name, and this is not one.
 registerProviderKey('E2E_API_KEY', apiKey);
 
-/**
- * Agentic suite against the same app and account as the deterministic one.
- * It gates every PR from this repository's branches alongside that suite
- * (`benchmark.yml`), replaying the recordings committed under `.e2e/cache/`
- * under `--strict-cache`, so an `agent.act` there never calls the model. The
- * tests tagged `live` (`tests-agent/recordings.ts`) cannot replay whole and
- * run in a second pass with the model, which names its comment through
- * `E2E_WEB_BENCHMARK_COMMENT`. To re-record by hand:
- *
- *   AI_GATEWAY_API_KEY=... pnpm --filter @e2e-dev/web-benchmark test:agent
- *
- * `E2E_MODEL` overrides the pinned model so one suite dogfoods several
- * providers.
- */
 export default {
   ...base,
   projectId: 'dev.e2e.web-benchmark-agent',
   tests: 'tests-agent/**/*.e2e.ts',
-  // Every agent step includes model round trips, so the deterministic action
-  // budget is too tight for a loaded provider. Latency is not a scenario defect.
   timeout: 300_000,
   actionTimeout: 90_000,
   reporters: ['list', github({ key: process.env.E2E_WEB_BENCHMARK_COMMENT ?? 'web agent', artifact: htmlReport() })],
   agents: {
     default: {
       model: provider(process.env.E2E_MODEL ?? 'openai/gpt-6-luna-fast'),
-      // The ceiling a step may ask for: a per-call `maxSteps` can only lower it,
-      // and the scroll-heavy scenarios declare the budget they need per test.
       maxSteps: 60,
       context: [
         'This is the e2e web benchmark: a list of self-contained scenarios, each',

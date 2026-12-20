@@ -1,10 +1,3 @@
-/**
- * Local Android emulator/device session state capture, restore, and cleanup
- * over `adb shell -T` (`run-as` for debuggable builds, `root`/`su 0` fallback
- * with `chown -hR` + `restorecon -RD .`, without `pm clear` so Android Keystore
- * keys and runtime permissions stay intact).
- */
-
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -14,7 +7,6 @@ import { MAX_STATE_UNCOMPRESSED_BYTES, packMobileStateBlob } from './codec.ts';
 import { installBeforeRestoreHint, type CommandExecOptions, type MobileStateContext, type StateCommandRunner } from './runner.ts';
 import { canonicalizeAndroidTar, validateAndroidTar } from './archive.ts';
 
-/** Decoded Android app state extracted from the `.tar.gz` `EngineStorageData` Blob. */
 export interface AndroidAppStateData {
   readonly platform: 'android';
   readonly appId: string;
@@ -26,29 +18,12 @@ type AndroidAccessMode = 'run-as' | 'root' | 'su-root';
 const ADB_TRANSPORT_FAILURE =
   /device.*not found|device offline|unauthorized|no devices|protocol fault|closed|cannot connect|more than one/i;
 
-/**
- * POSIX sh snippet that archives persisted entries in the current app data
- * directory, prefixing every argument with `./` so filenames starting with `-`
- * can never inject tar options, skipping caches, native `lib`, and racy SQLite
- * `-shm` files, and preserving stderr + exit codes.
- */
 const ANDROID_CAPTURE_BODY =
   'set --; for e in * .[!.]* ..?*; do [ -e "$e" ] || [ -L "$e" ] || continue; case "$e" in cache|code_cache|lib) continue;; esac; set -- "$@" "./$e"; done; if [ $# -gt 0 ]; then tar -cf - --exclude="*-shm" -- "$@"; fi';
 
-/**
- * POSIX sh snippet that wipes persisted and cached entries in the current app
- * data directory while keeping `lib`. Restores owner `rwx` on real subtrees
- * (never following symlinks) before `rm -rf` so read-only (`0555`) directories
- * created by the app clean up cleanly under `run-as`.
- */
 const ANDROID_CLEAR_BODY =
   'for e in * .[!.]* ..?*; do [ -e "$e" ] || [ -L "$e" ] || continue; case "$e" in lib) continue;; esac; [ -L "./$e" ] || find "./$e" -type d -exec chmod u+rwx {} \\; 2>/dev/null || true; rm -rf -- "./$e" || exit $?; done';
 
-/**
- * Resolves the `adb` binary in agent-device's order (`ANDROID_SDK_ROOT`,
- * `ANDROID_HOME`, standard OS SDK location, then `PATH`), avoiding adb server
- * restarts from mismatched SDK versions.
- */
 function resolveAdbBinary(env: Readonly<Record<string, string | undefined>>, hostPlatform: NodeJS.Platform): string {
   const name = hostPlatform === 'win32' ? 'adb.exe' : 'adb';
   const candidates: string[] = [];
@@ -86,8 +61,6 @@ async function assertAndroidInstalled(
   const result = await runner.execText(adb, ['-s', serial, 'shell', 'pm', 'path', appId], options);
   if (result.exitCode === 0 && /^package:\S+/m.test(result.stdout)) return;
   const detail = result.stderr.trim();
-  // Only a clean non-zero exit counts as "not installed": cleanup treats that as already wiped,
-  // so Package Manager errors printed to stdout or odd output must not pass as absence.
   const confirmedAbsent =
     result.exitCode !== 0 &&
     result.stdout.trim() === '' &&
@@ -140,12 +113,10 @@ function wrapAndroidCommand(mode: AndroidAccessMode, appId: string, body: string
   if (mode === 'run-as') {
     return `run-as ${appId} sh -c '${body}'`;
   }
-  // Guard with `|| exit 1;` so a failed `cd` never runs multi-statement bodies in `/` as root.
   const full = `${androidRootDirPrefix(appId)} || exit 1; ${body}`;
   return mode === 'root' ? `sh -c '${full}'` : `su 0 sh -c '${full}'`;
 }
 
-/** Captures the persisted app data of a local Android emulator or device. */
 export async function captureAndroidState(
   context: MobileStateContext,
   runner: StateCommandRunner,
@@ -156,12 +127,10 @@ export async function captureAndroidState(
   await assertAndroidInstalled(adb, context.deviceId, context.appId, runner, execOpts, false);
   const mode = await probeAndroidAccess(adb, context.deviceId, context.appId, runner, execOpts);
   context.onMutate?.();
-  // Stop the app before tarring so SQLite databases and their -wal files form one crash-consistent snapshot.
   await forceStopAndroidApp(adb, context.deviceId, context.appId, 'before session capture', runner, execOpts);
   context.onAppStopped?.(context.appId);
 
   const cmd = wrapAndroidCommand(mode, context.appId, ANDROID_CAPTURE_BODY);
-  // Use `shell -T` (adb shell v2): binary-clean stdout, separate stderr, and real remote exit codes.
   const result = await runner.execBuffer(adb, ['-s', context.deviceId, 'shell', '-T', cmd], {
     ...execOpts,
     maxBytes: MAX_STATE_UNCOMPRESSED_BYTES,
@@ -176,7 +145,6 @@ export async function captureAndroidState(
   let canonicalTar: Buffer = Buffer.alloc(0);
   if (result.stdout.length > 0) {
     try {
-      // Canonicalize captured tar and omit unsafe external symlinks (matching iOS `packDirectory`).
       canonicalTar = await canonicalizeAndroidTar(result.stdout);
     } catch (cause) {
       const reason = cause instanceof Error ? `: ${cause.message}` : '';
@@ -191,14 +159,12 @@ export async function captureAndroidState(
   return packMobileStateBlob({ platform: 'android', appId: context.appId }, files);
 }
 
-/** Validates and replaces a local Android emulator/device's persisted app data from `data`. */
 export async function restoreAndroidState(
   data: AndroidAppStateData,
   context: MobileStateContext,
   runner: StateCommandRunner,
   signal: AbortSignal,
 ): Promise<void> {
-  // Validate every tar entry before stopping the app or touching device data.
   const tarBuffer = await validateAndroidTar(data.dataTar);
   const adb = resolveAdbBinary(context.env, runner.hostPlatform);
   const execOpts: CommandExecOptions = { env: context.env, signal };
@@ -254,7 +220,6 @@ export async function restoreAndroidState(
   }
 
   if (owner !== undefined) {
-    // `-D` enables relabeling `/data/data` descendants in Android libselinux.
     const fixPermsCmd = wrapAndroidCommand(
       mode,
       context.appId,
@@ -272,7 +237,6 @@ export async function restoreAndroidState(
   }
 }
 
-/** Clears persisted app data on a local Android emulator/device after a dirty attempt. */
 export async function clearAndroidState(
   context: MobileStateContext,
   runner: StateCommandRunner,
@@ -284,7 +248,6 @@ export async function clearAndroidState(
     await assertAndroidInstalled(adb, context.deviceId, context.appId, runner, execOpts, false);
   } catch (cause) {
     if (cause instanceof EngineError && cause.code === 'INVALID_STATE') {
-      // The test uninstalled the app, which already removed its data directory.
       return;
     }
     throw cause;

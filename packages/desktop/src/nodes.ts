@@ -1,15 +1,5 @@
-/**
- * The native driver's snapshot tree projected onto the contract's semantic
- * nodes. The driver speaks one closed role and state vocabulary (the one
- * agent-desktop defined, which the engine was first built on); this maps
- * it onto the ARIA names `screen.getByRole` and the agent use on every
- * other engine, so `getByRole('textbox')` means the same field in a
- * browser, on a phone, and in a desktop app.
- */
-
 import type { SemanticNode, ViewportSize } from '@e2e-dev/core/engine';
 
-/** A rectangle in screen points, as the driver reports bounds. */
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -17,7 +7,6 @@ export interface Rect {
   readonly height: number;
 }
 
-/** One node of a driver snapshot. */
 export interface RawNode {
   readonly ref_id?: string;
   readonly role: string;
@@ -25,114 +14,70 @@ export interface RawNode {
   readonly value?: string;
   readonly description?: string;
   readonly hint?: string;
-  /** A heading's level, from the app's `AXHeadingLevel`. */
   readonly level?: number;
   readonly placeholder?: string;
   readonly native_id?: { readonly kind: string; readonly value: string };
   readonly states?: readonly string[];
   readonly available_actions?: readonly string[];
-  /** The axes a node offered `Scroll` scrolls along; the driver sends them whenever it offers `Scroll`. */
   readonly scroll_axes?: readonly string[];
   readonly bounds?: Rect;
   readonly subtree_truncated?: boolean;
-  /** How many children the element has, when the read stopped at the depth limit and listed none of them. */
   readonly children_count?: number;
-  /** How many children of a long list the read left out because each lies wholly out of view, so none is drawn. */
   readonly elided?: number;
   readonly children?: readonly RawNode[];
 }
 
-/** The `data` of a driver `snapshot`. */
 export interface RawSnapshot {
   readonly app?: string;
   readonly snapshot_id: string;
   readonly complete?: boolean;
-  /** The deadline stopped the read, as opposed to a stall or a limit. */
   readonly timed_out?: boolean;
-  /** The app did not answer for the window itself: the tree is a bare window, no window read yet. */
   readonly root_unread?: boolean;
   readonly truncated?: boolean;
   readonly tree: RawNode;
-  /** The window read; absent from a read of the app's status items. */
   readonly window?: { readonly id: string; readonly title?: string };
 }
 
-/** The longest accessible name a node carries as its `label` attribute, far past any control's. */
 const MAX_LABEL_CHARS = 1_000;
 
-/** The observation root's id: one window, the same id across observations, as the contract requires. */
 export const ROOT_ID = 'root';
 
-/** What an action needs to know about a node, kept beside the node the harness sees. */
 export interface NodeBinding {
   readonly id: string;
-  /** The driver's snapshot-qualified ref (`@s8f3k2p9:e3`); absent for a node it gives none, such as static text. */
   readonly ref?: string;
   readonly role?: string;
   readonly name?: string;
   readonly states: SemanticNode['states'];
-  /** The actions the driver says the element takes (`Click`, `SetValue`, `Expand`, ...). */
   readonly actions: readonly string[];
-  /** The window the snapshot read the node in. */
   readonly windowId?: string;
-  /** The node's box in the window, which finds it again where its id cannot (a look-alike's). */
   readonly rect?: Rect;
-  /** Whether the id comes from the node's own intrinsic identity and every ancestor's, without look-alike disambiguation, so `sameNode` trusts the id alone even if the box moved; false for a look-alike or anything inside one. */
   readonly stable: boolean;
-  /**
-   * How many look-alikes the node and each of its ancestors have among their
-   * siblings, root first (`/1/2/1`): a look-alike found again by its role and
-   * place is the same one only if no twin around it came or went.
-   */
   readonly likeness: string;
-  /** The developer id (`AXIdentifier`), which a look-alike found again by its place must still carry. */
   readonly testId?: string;
-  /** Read with `-i`, whose ids and look-alike counts a check of the same control must read the same way to compare. */
   readonly interactive: boolean;
-  /** Read with the out-of-view items of long lists listed (a locator's read), which a check of the same control must read the same way to compare. */
   readonly offscreenItems: boolean;
-  /**
-   * Hidden only because a scroll area holds it out of view, which a scroll into view can undo; one in a minimized
-   * window, under a hidden ancestor, or with no size stays hidden whatever scrolls.
-   */
   readonly scrolledOut?: true;
 }
 
-/** A snapshot as the engine keeps it: the tree the harness sees, and a binding for every node in it. */
 export interface ProjectedScreen {
   readonly root: SemanticNode;
   readonly bindings: ReadonlyMap<string, NodeBinding>;
-  /** The window, in screen points: the viewport every node's rect is measured from. */
   readonly window: Rect;
   readonly viewport: ViewportSize;
-  /** Rects of the secure fields, in the viewport's points, for masking. Undefined when a secure field has no bounds to mask. */
   readonly secureRects: readonly Rect[] | undefined;
   readonly truncated: boolean;
-  /** A long list in the window lists only some of its items: the rest lie out of view, so the read still holds everything the window shows. */
   readonly elided: boolean;
-  /** The read was cut short by its deadline, a stall, or the node budget (`complete: false`, `truncated`), which the next read may not be; a tree cut only at its depth limit is cut the same way every time. */
   readonly cutShort: boolean;
-  /** The window as it was read, before the app's status items joined it: a screenshot is of the window alone, so only its own read says whether it can be masked. */
   readonly windowRead?: ProjectedScreen;
-  /** The deadline stopped the read: the caller's time ran out before the window was read whole. */
   readonly timedOut: boolean;
-  /** The app did not answer for the window itself (`root_unread`). */
   readonly rootUnread: boolean;
   readonly windowId?: string;
-  /** Set by the surface: the sheet on the window that held its focus when the window was read (see `sheetKey`). */
   readonly sheet?: string;
   readonly title?: string;
-  /** The first scrollable node along each axis, which the observation root's swipe in that direction scrolls. */
   readonly scrollTargets?: { readonly vertical?: string; readonly horizontal?: string };
-  /** A focused, disabled node dropped as a transparent wrapper during projection, so typing still refuses it. */
   readonly focusedDisabled?: { readonly role?: string };
 }
 
-/**
- * ARIA's name for each driver role that has one. A role missing here
- * keeps the driver's own token: it is still one closed vocabulary, just
- * not one a browser shares.
- */
 const ROLE_MAP: Readonly<Record<string, string>> = {
   alert: 'alert',
   alertdialog: 'alertdialog',
@@ -200,31 +145,22 @@ const ROLE_MAP: Readonly<Record<string, string>> = {
   window: 'window',
 };
 
-/** Roles whose checked state is a fact whenever it is not stated: an unchecked box reports no `checked`. */
 const CHECKABLE_ROLES = new Set(['checkbox', 'switch', 'radiobutton']);
 
-/** Roles whose name labels what they hold, so it is never their text. */
 const INPUT_ROLES = new Set(['textfield', 'combobox', 'slider', 'incrementor', 'datefield', 'timefield', 'colorwell']);
 
-/** Roles the driver reads text into `value`, which the contract calls `text`. */
 const TEXT_ROLES = new Set(['statictext', 'heading']);
 
-/** Roles the driver names by the text inside them when they have no name of their own. */
 const CONTENT_ROLES = new Set(['row', 'cell', 'treeitem', 'option', 'listitem']);
 
-/** Item-container roles that can be told apart by static display content when unnamed. */
 const DISPLAY_CONTAINER_ROLES = new Set(['group', 'row', 'cell', 'treeitem', 'option', 'listitem', 'layoutitem']);
 
-/** Most display leaves examined when building an item container's display label. */
 const MAX_DISPLAY_LEAVES = 8;
 
-/** Layout pane roles whose structural landmarks identify the pane even when status text inside changes. */
 const LAYOUT_PANE_ROLES = new Set(['scrollarea', 'splitgroup', 'tabpanel', 'region', 'main', 'navigation', 'complementary']);
 
-/** Collection roles whose own presence is a landmark without walking their dynamic items. */
 const COLLECTION_ROLES = new Set(['outline', 'table', 'list', 'listbox', 'grid', 'browser', 'tablist', 'menubar', 'toolbar', 'menu']);
 
-/** Non-interactive leaf roles eligible for count-and-order disambiguation when look-alike siblings. */
 const NON_INTERACTIVE_LEAF_ROLES = new Set([
   'unknown',
   'scrollbar',
@@ -240,56 +176,34 @@ const NON_INTERACTIVE_LEAF_ROLES = new Set([
   'helptag',
 ]);
 
-/** Interactive action roles whose presence in an unnamed group disqualifies it from landmark-only matching over dynamic content. */
 const ACTION_ROLES = new Set(['button', 'link', 'menuitem', 'menubutton']);
 
-/** Driver actions that only scroll or reveal a node without activating a control or mutating state. */
 const PASSIVE_ACTIONS = new Set(['Scroll', 'ScrollTo']);
 
-/** Most nodes examined and deepest nesting walked when extracting a container's landmark signature. */
 const MAX_LANDMARK_NODES = 64;
 const MAX_LANDMARK_DEPTH = 4;
 
-/** Most nodes examined and deepest nesting walked when extracting a small container's content signature. */
 const MAX_CONTENT_SIG_NODES = 32;
 const MAX_CONTENT_SIG_DEPTH = 4;
 
 const STATE_NAMES = ['focused', 'disabled', 'secure', 'expanded', 'selected', 'hidden', 'pressed'] as const;
 
-/**
- * A label: a whitespace-only one is no label. Nothing is cut here: `locate`
- * answers single-node reads, which carry the whole value, and the harness
- * cuts what it shows the agent.
- */
 function label(value: string | undefined): string | undefined {
   return value === undefined || value.trim() === '' ? undefined : value;
 }
 
-/** What a text node shows: its value, which the app may name otherwise (a `5` named `Words`). */
 function shownText(node: RawNode): string | undefined {
   return label(node.value ?? node.name);
 }
 
-/** A control collapsed to no width or height draws nothing. Only a leaf: a container with no box can still hold drawn children, listed or cut off at the depth limit. */
 function collapsed(node: RawNode): boolean {
   return node.bounds !== undefined && (node.bounds.width <= 0 || node.bounds.height <= 0) && (node.children ?? []).length === 0 && (node.children_count ?? 0) === 0 && (node.elided ?? 0) === 0;
 }
 
-/** Whether a node, and so everything inside it, is off screen by its own account, whatever its ancestors are. */
 function concealed(node: RawNode): boolean {
   return node.states?.includes('offscreen') === true || node.states?.includes('hidden') === true || collapsed(node);
 }
 
-/**
- * What a row or a cell shows: every text inside it in reading order, joined
- * by spaces, as the driver joins the names of those texts into its name. The
- * two differ when a text inside has a name of its own, and then the name is
- * not text the row shows. A heading with no text of its own gives the text
- * inside it. A row on screen shows only the text inside it that is on screen
- * too, so text scrolled out of it is no visible match through the row; a row
- * that is itself hidden (`hidden`) keeps all of it, which is what a query
- * finds it by to scroll to. `undefined` with no text to show.
- */
 function contentText(node: RawNode, hidden: boolean): string | undefined {
   const texts: string[] = [];
   const collect = (parent: RawNode): void => {
@@ -304,45 +218,23 @@ function contentText(node: RawNode, hidden: boolean): string | undefined {
   return label(texts.join(' '));
 }
 
-/** A node the driver reports but nothing reads: a wrapper with no name, value, id, ref, or text of its own. */
 function transparent(raw: RawNode): boolean {
-  // A secure node is never dropped: its bounds are what a screenshot masks.
   if (raw.ref_id !== undefined || raw.native_id !== undefined || raw.states?.includes('secure') === true) return false;
   if (label(raw.name) !== undefined || label(raw.value) !== undefined) return false;
   return raw.role === 'group' || raw.role === 'unknown' || raw.role === 'layoutitem' || raw.role === 'matte' || raw.role === 'splitter';
 }
 
-/**
- * What makes a node the same node in the next snapshot, among its parent's
- * children: its role and its developer id, else its role and name (or, for
- * static text, its text). A field's value is not part of it, so a field
- * keeps its id while it is typed into, and a status with a developer id
- * keeps its id while its text changes. `named` adds the name to the
- * developer id, for siblings a toolkit gives one id (AppKit menu items share
- * `menuItemSelected:`).
- */
 function identityOf(node: RawNode, named = false): string {
   const name = node.name ?? (TEXT_ROLES.has(node.role) ? node.value : undefined) ?? '';
   const id = node.native_id?.value;
-  // A tagged tuple, so no id or name, whatever characters it holds, can spell another kind's key.
   if (id === undefined) return JSON.stringify(['name', node.role, name]);
   return JSON.stringify(named ? ['id+name', node.role, id, name] : ['id', node.role, id]);
 }
 
-/** Whether a node has neither a developer identifier nor a non-empty accessible name. */
 function isUnnamed(node: RawNode): boolean {
   return node.native_id === undefined && label(node.name) === undefined;
 }
 
-/**
- * The static display signature of a small, display-only item container (such
- * as an unnamed Finder Icon View tile wrapping an icon image and filename
- * text). Keeps both text and image names in order so clickable tiles with
- * distinct image names cannot swap or inherit each other's ids when their
- * status text swaps or matches. Returns `undefined` if the container is not an
- * item role, was cut short, contains any non-display descendant, has too many
- * leaves, or carries no visible text or image name.
- */
 function displayLabel(node: RawNode): string | undefined {
   if (!DISPLAY_CONTAINER_ROLES.has(node.role) || childrenCut(node)) return undefined;
   const parts: string[] = [];
@@ -401,34 +293,14 @@ function displayLabel(node: RawNode): string | undefined {
   return JSON.stringify(parts);
 }
 
-/**
- * Whether a node is a non-interactive leaf (such as a TextEdit ruler marker
- * offering only `ScrollTo`, or a scrollbar) eligible for count-and-order
- * disambiguation among look-alike siblings. Interactive controls and
- * containers with children never take a positional id, so reordering or
- * replacing items at the same count cannot silently redirect an action to
- * another control.
- */
 function isNonInteractiveLeaf(node: RawNode, interactive: boolean): boolean {
   if (!NON_INTERACTIVE_LEAF_ROLES.has(node.role)) return false;
-  // Interactive reads can strip display children from container roles like `layoutitem`, leaving them empty.
   if (interactive && DISPLAY_CONTAINER_ROLES.has(node.role)) return false;
   if ((node.children?.length ?? 0) > 0 || childrenCut(node)) return false;
   const actions = node.available_actions;
   return actions === undefined || actions.every((action) => PASSIVE_ACTIONS.has(action));
 }
 
-/**
- * Structural landmarks inside a look-alike container (such as System Settings
- * sibling scroll areas and form sections, or Finder's sidebar vs icon grid).
- * Stops at collection roles (outline, table, list, ...) and display-only item
- * tiles, and ignores image names and static text so dynamic list items and
- * file labels never churn an enclosing pane's id. Tracks `hasContent`,
- * `hasInput`, `hasAction`, and `capped` so unnamed groups holding named
- * images, collections, static text with action buttons, or truncated walks
- * fall through to the full content signature instead of rebinding replacement
- * controls.
- */
 function landmarkSignature(node: RawNode): {
   readonly key: string;
   readonly headings: readonly string[];
@@ -529,15 +401,6 @@ function landmarkSignature(node: RawNode): {
   return { key: JSON.stringify(tokens), headings, hasContent, hasInput, hasAction, capped };
 }
 
-/**
- * Full content-and-control signature of a small look-alike container (such as
- * an interactive card or list item holding a label and action buttons).
- * Includes visible static text and image names alongside control roles and
- * names, so reordering preserves each item's id and replacing an item at the
- * same sibling count retires the old id instead of passing it on. Returns
- * `undefined` if the subtree is cut, unread, too large, or carries no
- * identifying text or image label.
- */
 function contentSignature(node: RawNode): string | undefined {
   if ((node.children?.length ?? 0) === 0 || childrenCut(node)) return undefined;
   const parts: string[] = [];
@@ -596,7 +459,6 @@ function contentSignature(node: RawNode): string | undefined {
   return JSON.stringify(parts);
 }
 
-/** What `projectSnapshot` takes beside the snapshot and the ids. */
 export interface ProjectOptions {
   readonly minimized?: boolean;
   readonly interactive?: boolean;
@@ -610,33 +472,27 @@ export interface ProjectOptions {
 
 type HiddenAbove = false | 'scrolled' | 'other';
 
-/** Project control state and whether a scroll can reveal this node. */
 function controlState(node: RawNode, id: string, minimized: boolean, hiddenAbove: HiddenAbove) {
   const rawStates = new Set(node.states ?? []);
   const secure = rawStates.has('secure');
   const states: Record<string, boolean> = {};
   for (const state of STATE_NAMES) if (rawStates.has(state)) states[state] = true;
   if (rawStates.has('offscreen') || minimized || hiddenAbove !== false) states.hidden = true;
-  // A collapsed control draws nothing, and the driver will not act on it.
   const drawsNothing = id !== ROOT_ID && collapsed(node);
   if (drawsNothing) states.hidden = true;
   const scrolledOut = (rawStates.has('offscreen') || hiddenAbove === 'scrolled') && !minimized && hiddenAbove !== 'other' && !drawsNothing;
-  // A mixed checkbox is neither checked nor unchecked: no state, so check() and uncheck() always reach the control.
   if (CHECKABLE_ROLES.has(node.role) && !rawStates.has('indeterminate')) states.checked = rawStates.has('checked') || node.value === '1';
   else if (rawStates.has('checked')) states.checked = true;
-  // A status item with a menu says so while the menu is closed too.
   if (rawStates.has('collapsed')) states.expanded = false;
   if (node.role === 'combobox' || node.role === 'disclosure' || node.role === 'menubutton' || node.role === 'treeitem') {
     if (node.available_actions?.includes('Expand') === true || node.available_actions?.includes('Collapse') === true) states.expanded = rawStates.has('expanded');
   }
-  // The driver marks a text field whose value cannot be set `readonly`, and offers SetValue on one whose value can. A combo box takes text only when its value can be set; a pop-up menu takes none, which is not read-only, so it gets no state, as on a device.
   const settable = node.available_actions?.includes('SetValue') === true;
   if (node.role === 'textfield' && (settable || rawStates.has('readonly'))) states.readonly = !settable;
   else if (node.role === 'combobox' && settable) states.readonly = false;
   return { secure, states, scrolledOut };
 }
 
-/** A control shows its name as text, while a field's name labels its value. */
 function controlText(node: RawNode, name: string | undefined, hidden: boolean): string | undefined {
   if (TEXT_ROLES.has(node.role)) return shownText(node);
   if (INPUT_ROLES.has(node.role)) return undefined;
@@ -644,13 +500,11 @@ function controlText(node: RawNode, name: string | undefined, hidden: boolean): 
   return name;
 }
 
-/** Checkboxes expose their state through checked. Keep empty fields searchable without exposing secure values. */
 function controlValue(node: RawNode, secure: boolean): string | undefined {
   if (secure || TEXT_ROLES.has(node.role) || CHECKABLE_ROLES.has(node.role)) return undefined;
   return node.role === 'textfield' ? (node.value ?? '') : node.value;
 }
 
-/** Keep short labels for locators without copying a paragraph or a secure value into every observation. */
 function nodeAttributes(node: RawNode, name: string | undefined, secure: boolean): Record<string, string> {
   const attributes: Record<string, string> = {};
   if (name !== undefined && !secure && !TEXT_ROLES.has(node.role) && name.length <= MAX_LABEL_CHARS) attributes.label = name;
@@ -665,7 +519,6 @@ function nodeAttributes(node: RawNode, name: string | undefined, secure: boolean
   return attributes;
 }
 
-/** A hidden wrapper takes precedence over one that merely scrolled out of view. */
 function wrapperVisibility(child: RawNode, inherited: HiddenAbove): HiddenAbove {
   if (inherited === 'other' || child.states?.includes('hidden') === true) return 'other';
   if (inherited === 'scrolled' || child.states?.includes('offscreen') === true) return 'scrolled';
@@ -790,7 +643,6 @@ function canUseLandmarkKey(
   if (lm === undefined || landmarkKey === undefined) return false;
   if (!isUnnamed(child) || sigs.landmarkCounts.get(landmarkKey) !== 1) return false;
   if (LAYOUT_PANE_ROLES.has(child.role)) return true;
-  // Interactive reads prune statictext, heading, and image leaves before projection, so unnamed groups cannot rely on landmark-only matching.
   if (interactive || child.role !== 'group' || lm.capped) return false;
   if (!lm.hasContent && lm.key !== '[]') return true;
   return lm.hasInput && !lm.hasAction && lm.headings.some((heading) => sigs.headingCounts.get(`${namedKey}\0${heading}`) === 1);
@@ -839,41 +691,6 @@ function notifyLookAlikes(
   if (ctx.contentSigKey !== undefined && (hasUnread || (sigs.contentSigCounts.get(ctx.contentSigKey) ?? 0) > 1)) onLookAlike(`${prior}/${ctx.contentSigKey}`);
 }
 
-/**
- * Projects one snapshot. `idFor` turns a node's identity (its parent's id,
- * and its own role and developer id or name) into the id the harness sees:
- * the caller hands out the same id for the same identity across
- * observations, so a control keeps its id for as long as it exists, as the
- * contract asks. Under a complete (non-cut) keyed parent, look-alike siblings
- * with no unread twin are disambiguated so unchanged trees keep stable ids
- * without passing ids across reordered or replaced controls: small display-only
- * item containers key on their unique static label (across both singleton and
- * multi-item reads), other look-alike containers key on unique structural
- * landmarks or full content-and-control signatures, and non-interactive leaves
- * (such as ruler markers or scrollbars) key on group count and order.
- * Disambiguated look-alikes and their descendants keep `stable: false` so
- * ref-less pointer checks still verify box and likeness. Interactive look-alike
- * leaves and indistinguishable interactive containers keep no persistent id.
- * The window is always `root`.
- * Wrappers nothing reads (anonymous groups) are dropped
- * and their children lifted, so the model reads the controls, not the
- * scaffolding (the driver leaves the window's title-bar buttons out). Every node
- * of a `minimized` window is hidden: accessibility still reads its controls,
- * but nothing of it is on screen. `interactive` marks the bindings of a read
- * the driver pruned (`interactive`), whose tree, and so whose ids and look-alike
- * counts, differ from a whole read's; `offscreenItems` marks those of a read
- * that listed the items of long lists out of view, which an observation leaves
- * out. `onLookAlike` hears each identity a
- * look-alike sibling made shared (and, when look-alikes share both developer id
- * and name, the `${prior}/${namedKey}` group of their count-keyed identities),
- * while `onCompleteParent` hears every parent whose children were read without
- * truncation, so a caller can retire stale count-keyed identities (including
- * when a group shrinks to one or zero) in linear time. Both are keyed by the
- * id the parent held before (`priorIdOf` looks it up without handing one out),
- * since a read cut short gives that parent a fresh one. `origin` is the point
- * every rect is measured from, where it is not the tree's own root: the window
- * a read of the status items is shown beside.
- */
 export function projectSnapshot(
   raw: RawSnapshot,
   idFor: (identity: string | undefined) => string,
@@ -895,10 +712,6 @@ export function projectSnapshot(
   const scrollTargets: { vertical?: string; horizontal?: string } = {};
   let focusedDisabled: { readonly role?: string } | undefined;
 
-  // `hiddenAbove`: an ancestor is hidden, a wrapper left out included, so nothing under it is on screen; the resolver reads each node's own state only. `scrolled` when a scroll area is all that hides it, which a scroll into view of the node can undo, else `other`.
-  // `keyed`: whether this node received a persistent identity key (including disambiguated look-alikes), so its children can derive persistent ids from it without leaking under unkeyed cut/unread nodes.
-  // `stable`: whether this node and every ancestor were intrinsically unique (no look-alike disambiguation), so `sameNode` trusts the id alone.
-  // `prior`: the id the node held before, which a cut gave it a fresh one in place of; look-alikes under it are reported against that id, which their identities are kept under.
   const project = (node: RawNode, id: string, keyed: boolean, stable: boolean, likeness: string, hiddenAbove: HiddenAbove, prior: string | undefined): SemanticNode => {
     const role = ROLE_MAP[node.role] ?? (node.role === 'unknown' ? undefined : node.role);
     const { secure, states, scrolledOut } = controlState(node, id, minimized, hiddenAbove);
@@ -907,12 +720,10 @@ export function projectSnapshot(
     const value = controlValue(node, secure);
     const rect = node.bounds === undefined ? undefined : { x: node.bounds.x - window.x, y: node.bounds.y - window.y, width: node.bounds.width, height: node.bounds.height };
     if (secure) {
-      // A box with no area masks nothing, so it proves nothing about a field that may still show.
       if (rect === undefined || rect.width <= 0 || rect.height <= 0) unmaskable = true;
       else secureRects.push(rect);
     }
     const attributes = nodeAttributes(node, name, secure);
-    // A swipe on the window scrolls the first node the driver offers Scroll along the swipe's axis, which it scrolls only then and only while visible and enabled: a list with no scroll mechanism, a pane off screen, or a carousel for a swipe down would refuse it.
     if (node.ref_id !== undefined && node.available_actions?.includes('Scroll') === true && states.hidden !== true && states.disabled !== true) {
       const axes = node.scroll_axes ?? [];
       if (scrollTargets.vertical === undefined && axes.includes('vertical')) scrollTargets.vertical = id;
@@ -936,7 +747,6 @@ export function projectSnapshot(
     });
     const kept: RawNode[] = [];
     const underHidden = new Map<RawNode, 'scrolled' | 'other'>();
-    // Whether a wrapper left out had children the read cut off: its unread children are this node's, and one could be a twin of a listed one.
     let wrapperCut = false;
     const collect = (child: RawNode, throughHidden: HiddenAbove): void => {
       if (transparent(child)) {
@@ -953,9 +763,6 @@ export function projectSnapshot(
       }
     };
     for (const child of node.children ?? []) collect(child, false);
-    // A row read without its content (`unread`) has lost the name its content gives it, so it could take the identity
-    // another row held while that one was the scrolled-out row: it gets none. It still counts toward its siblings'
-    // look-alikes, so a sibling it shares an identity with does not take that identity over while it is unread.
     const tally = (named: boolean): Map<string, number> => {
       const counts = new Map<string, number>();
       for (const child of kept) counts.set(identityOf(child, named), (counts.get(identityOf(child, named)) ?? 0) + 1);
@@ -963,17 +770,8 @@ export function projectSnapshot(
     };
     const plain = tally(false);
     const named = tally(true);
-    // Look-alike sibling groups sharing `identityOf(child, true)`. A group with an unread sibling cannot be stabilized
-    // because the unread row lost its content-derived name. Display-only item containers key on their unique static
-    // text and image signature (and carry that key across a singleton transition only when it already existed from an
-    // earlier multi-item read, so standalone singletons keep plainKey across in-place text edits); unnamed layout
-    // panes and unnamed groups with no content (or a sibling-unique heading paired with an input and no action
-    // buttons) key on unique structural landmarks; remaining look-alike containers key on full content-and-control
-    // signatures; named text leaves with distinct values key on their displayed text; only non-interactive leaves
-    // fall back to count and order.
     const sigs = indexLookAlikeSiblings(kept, named);
     const namedCursor = new Map<string, number>();
-    // A node whose children the read cut off lists only some of them: one that looks unique may have a twin the read did not reach, so none takes an id.
     const cut = childrenCut(node) || wrapperCut;
     if (prior !== undefined && !cut) onCompleteParent?.(prior, !stable);
     const previousId = (key: string | undefined): string | undefined => {
@@ -1004,9 +802,7 @@ export function projectSnapshot(
       };
       const { seen, intrinsic } = resolveSiblingKey(child, ctx, sigs, prior, priorIdOf, interactive);
       const identity = cut ? undefined : seen;
-      // An identity two siblings share may pass on to neither, even where their names or content tell them apart now.
       notifyLookAlikes(prior, ctx, sigs, onLookAlike);
-      // A child's id is built on its parent's: under an unkeyed parent (cut or unread), no identity is kept so reads never pile them up.
       const childKeyed = keyed && identity !== undefined;
       const childStable = stable && intrinsic && identity !== undefined;
       const childId = idFor(childKeyed ? `${id}/${identity}` : undefined);
@@ -1046,23 +842,15 @@ export function projectSnapshot(
     timedOut: raw.timed_out === true,
     rootUnread: raw.root_unread === true,
     ...(raw.window === undefined ? {} : { windowId: raw.window.id }),
-    // The window's accessibility root carries its title; the window server's is the app's name without Screen Recording permission.
     ...(title === undefined ? {} : { title }),
     ...(scrollTargets.vertical === undefined && scrollTargets.horizontal === undefined ? {} : { scrollTargets }),
     ...(focusedDisabled === undefined ? {} : { focusedDisabled }),
   };
 }
 
-/**
- * A window's screen with the app's status items beside it: their `menubar`
- * is the last child of the window, and their nodes keep bindings with no
- * window. A read of either cut short cuts the screen short, and a list
- * either left out items of makes the screen one that did.
- */
 export function withStatusItems(screen: ProjectedScreen, items: ProjectedScreen): ProjectedScreen {
   const bindings = new Map(screen.bindings);
   for (const [id, binding] of items.bindings) if (id !== ROOT_ID) bindings.set(id, binding);
-  // An open popover can scroll on an axis the window has nothing for: a swipe on the screen then scrolls it.
   const vertical = screen.scrollTargets?.vertical ?? items.scrollTargets?.vertical;
   const horizontal = screen.scrollTargets?.horizontal ?? items.scrollTargets?.horizontal;
   const focusedDisabled = screen.focusedDisabled ?? items.focusedDisabled;
@@ -1082,33 +870,24 @@ export function withStatusItems(screen: ProjectedScreen, items: ProjectedScreen)
   };
 }
 
-/** A heading's level: the one the app reports, else one its description names (`heading level 2`). */
 function headingLevel(node: RawNode): { level?: number } {
   if (node.level !== undefined) return { level: node.level };
   const match = /\blevel (\d)\b/i.exec(node.description ?? '');
   return match === null ? {} : { level: Number(match[1]) };
 }
 
-/**
- * Whether the read listed only some of a node's children: it cut them off,
- * or left out items of a long list that are out of view. Either way, one
- * that looks unique may have a twin the read did not list.
- */
 function childrenCut(node: RawNode): boolean {
   return cutOff(node) || (node.elided ?? 0) > 0;
 }
 
-/** Whether the read cut a node's children off: the driver flags the node, or counts more children than it listed at the depth limit. */
 function cutOff(node: RawNode): boolean {
   return node.subtree_truncated === true || (node.children_count !== undefined && node.children_count > (node.children?.length ?? 0));
 }
 
-/** Whether the read cut off part of the tree, which can hold what the window shows. Items left out of view are not a cut. */
 function hasTruncatedSubtree(node: RawNode): boolean {
   return cutOff(node) || (node.children ?? []).some(hasTruncatedSubtree);
 }
 
-/** Whether the read left out items of a long list out of view anywhere in the tree. */
 function hasElided(node: RawNode): boolean {
   return (node.elided ?? 0) > 0 || (node.children ?? []).some(hasElided);
 }

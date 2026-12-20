@@ -1,22 +1,12 @@
-/**
- * A `frameLocator` chain resolves each frame inside the one before it: the
- * inner selector is looked up in the outer frame's document, never in the
- * page, so validation and Playwright's own `frameLocator` chain agree. A
- * located node's box is in the top-level viewport, as the contract asks,
- * clipped by every frame around it the way the observed tree's boxes are.
- */
-
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';
 import { testPage, type TestPage, appAt, call, chromiumOf, openHandle, startWorker, type OpenedHandle, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
-/** Escapes HTML for a double-quoted attribute value, so a document can carry a nested `srcdoc`. */
 function attribute(html: string): string {
   return html.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 }
 
-/** Wraps `source` in `frame` scopes, outermost first, as a `browser.frameLocator` chain does. */
 function withinFrames(selectors: readonly string[], source: LocatorExpression): LocatorExpression {
   return selectors.reduceRight<LocatorExpression>(
     (inner, selector) => ({ kind: 'custom', type: 'frame', value: selector, source: inner }),
@@ -24,7 +14,6 @@ function withinFrames(selectors: readonly string[], source: LocatorExpression): 
   );
 }
 
-/** Probe a query for the observed node, including every competing match. */
 function forObservedTarget(node: SemanticNode, source: LocatorExpression, path = node.framePath!): LocatorExpression {
   return { kind: 'custom', type: 'observedTarget', value: [node.ref.id, ...path], source };
 }
@@ -43,7 +32,6 @@ const HOST_DOCUMENT =
   TWIN_FRAME +
   `<iframe id="outer" title="outer" srcdoc="${attribute(OUTER_DOCUMENT)}"></iframe>`;
 
-/** A role query for the one button named `name`. */
 function buttonNamed(name: string): LocatorExpression {
   return {
     kind: 'query',
@@ -55,7 +43,6 @@ function buttonNamed(name: string): LocatorExpression {
   };
 }
 
-/** The first node named `name` in the tree under `node`. */
 function nodeNamed(node: SemanticNode, name: string): SemanticNode | undefined {
   if (node.name === name) return node;
   for (const child of node.children ?? []) {
@@ -65,8 +52,6 @@ function nodeNamed(node: SemanticNode, name: string): SemanticNode | undefined {
   return undefined;
 }
 
-// The inner frame starts 190px into an outer frame 200px wide, so the outer
-// frame shows its first 10px: a strip of "Cut" and nothing of "Gone".
 const CLIPPED_INNER_DOCUMENT =
   '<body style="margin:0">' +
   '<button style="position:absolute;left:0;top:0;width:40px;height:20px">Cut</button>' +
@@ -113,7 +98,6 @@ describe('nested frame locators', () => {
   });
 
   it('reports a located node\'s box in the top-level viewport, past each frame\'s border and padding', async () => {
-    // The inner document's one button, whatever an earlier test renamed it to.
     const button: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } };
     const [node] = await handle.locate(withinFrames(['#outer', '#inner'], button), operation);
     const expected = await page.evaluate(() => {

@@ -1,5 +1,3 @@
-/** Unit tests for node-tar container packing/unpacking and Android tar validation. */
-
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -184,7 +182,6 @@ describe('archive validation and extraction', () => {
     expect(lstatSync(path.join(destination, 'files/a.txt')).mode & 0o777).toBe(0o660);
     expect(await validateAndroidTar(await makeTar([{ name: '.', type: 'directory' }]))).toEqual(Buffer.alloc(0));
 
-    // >100-byte symlinks are rejected on restore (Toybox ignores PAX linkpath) and dropped on capture.
     const longLinkTar = await makeTar([
       { name: 'files/long-link', type: 'symlink', linkname: `${'a_very_long_segment_name_'.repeat(4)}data.json` },
     ]);
@@ -206,7 +203,6 @@ describe('archive validation and extraction', () => {
   });
 
   it('packs empty/all-excluded containers, @-prefixed names, and hard-linked files cleanly', async () => {
-    // Empty / all-excluded directory (e.g. a newly created iOS App Group with only metadata plist).
     const emptyGroup = makeTempDir('e2e-empty-group-');
     writeFileSync(path.join(emptyGroup, '.com.apple.mobile_container_manager.metadata.plist'), 'meta');
     const emptyRaw = await packDirectory(emptyGroup, {
@@ -215,8 +211,6 @@ describe('archive validation and extraction', () => {
     const emptyTar = await validateTarBuffer(emptyRaw, { maxUncompressedBytes: 0 });
     expect(emptyTar.length).toBe(0);
 
-    // Top-level `@notes` filename must be archived as a regular file, not opened as a tar archive.
-    // Hard-linked files must be materialized as regular `File` entries so `validateTarBuffer` accepts them.
     const src = makeTempDir('e2e-edge-pack-');
     writeFileSync(path.join(src, '@notes'), 'at-file');
     chmodSync(path.join(src, '@notes'), 0o660);

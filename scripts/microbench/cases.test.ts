@@ -6,11 +6,6 @@ import { describe, it } from 'node:test';
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const CHILD = path.join(import.meta.dirname, 'child.mjs');
 
-/**
- * Every case loads, runs, and passes its own check against this checkout's
- * build, so a renamed module or a changed result fails here before it fails
- * a benchmark run. Needs the packages built, as `pnpm test` does first.
- */
 void describe('microbench cases', () => {
   const cases = JSON.parse(execFileSync(process.execPath, [CHILD, '--list'], { encoding: 'utf8' })) as { name: string }[];
 

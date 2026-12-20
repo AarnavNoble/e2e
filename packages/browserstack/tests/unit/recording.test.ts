@@ -1,10 +1,3 @@
-/**
- * `browserstack().record()` against a fake App Automate API behind a stubbed
- * `fetch`: the build and session it finds by name, the start time it takes
- * from it, the video it links once the session ends, the endpoint override,
- * and the failures it names without leaking credentials or signed URLs.
- */
-
 import type { DeviceLease, ProviderRecordContext } from '@e2e-dev/mobile';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browserstack, type BrowserStackOptions } from '../../src/index.ts';
@@ -25,11 +18,8 @@ interface Call {
 
 const api = {
   calls: [] as Call[],
-  /** Every build, newest first, as the list returns them. */
   builds: [] as Record<string, unknown>[],
-  /** Each build's sessions by `hashed_id`, newest first. */
   sessions: {} as Record<string, Record<string, unknown>[]>,
-  /** A response the next request gets instead of the fake's own. */
   override: undefined as (() => Response | Promise<Response>) | undefined,
 };
 

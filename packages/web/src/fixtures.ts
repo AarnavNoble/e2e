@@ -1,5 +1,3 @@
-/** What a `web()` target adds to a test's `context` and each `screen`, as types only. */
-
 import type { ActionOptions, App, JsonValue, Keyboard, Locator, WindowScreen } from '@e2e-dev/core';
 import type { EngineExtensionOf, ScreenQueries, ContextBase, WindowScreens } from '@e2e-dev/core/engine';
 import type { NavigationEvent } from './page-members.ts';

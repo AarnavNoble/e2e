@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-// From lib, not the @e2e-dev/core entry: a unit file that inlines the entry leaves two copies of module state for the integration project.
 import { secrets } from '@e2e-dev/core/lib/secrets';
 import { keyLabel } from '@e2e-dev/core/engine';
 

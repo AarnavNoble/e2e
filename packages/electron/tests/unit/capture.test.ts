@@ -4,7 +4,6 @@ import { DevTools } from '../../src/devtools.ts';
 import { PageTarget } from '../../src/page.ts';
 import { answeringSession } from './helpers/session.ts';
 
-/** What the window's protocol session answers each command with: a document with nothing to mask, masks that stay placed, and an empty image. */
 const ANSWERS: Readonly<Record<string, object>> = {
   'DOMSnapshot.captureSnapshot': { documents: [{ nodes: {}, layout: { nodeIndex: [] } }], strings: [] },
   'Page.getFrameTree': { frameTree: { frame: { id: 'F' } } },
@@ -14,7 +13,6 @@ const ANSWERS: Readonly<Record<string, object>> = {
   'Page.captureScreenshot': { data: '' },
 };
 
-/** A window whose protocol session answers at once, and runs `onCapture` on its page as the screenshot is taken. The `refused` commands fail. */
 function windowWith(
   onCapture: (page: PageTarget) => void,
   { emulatesTouch = false, methods, refused = [] }: { readonly emulatesTouch?: boolean; readonly methods?: string[]; readonly refused?: readonly string[] } = {},

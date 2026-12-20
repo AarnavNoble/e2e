@@ -9,7 +9,6 @@ type Git = (...args: string[]) => string | undefined;
 
 const versions = new Intl.Collator('en', { numeric: true });
 
-/** A correction from an unpublished patch to the next minor may exclude no real release. */
 function dropsMinor(range: string | undefined, floor: string, published: Set<string>): boolean {
   const before = wideRangeFloor(range ?? '');
   if (!before?.startsWith('0.')) return false;
@@ -19,7 +18,6 @@ function dropsMinor(range: string | undefined, floor: string, published: Set<str
   );
 }
 
-/** Check sibling minimums against local release history and the plan Changesets will apply. */
 export async function peerFloors(packages: { path: string; manifest: PackageManifest }[], git: Git, root = REPO_ROOT) {
   const plan = await getReleasePlan(root);
   const next = new Map(plan.releases.filter(({ type }) => type !== 'none').map(({ name, newVersion }) => [name, newVersion]));
@@ -49,8 +47,6 @@ export async function peerFloors(packages: { path: string; manifest: PackageMani
     if (!hasTags) {
       published.set(name, listed);
     } else if (listed.has(version)) {
-      // Changesets consumed the entries, but publication has not created the tag yet.
-      // Compare subsequent edits to that version commit, even if it was itself breaking.
       releases.add(version);
       const file = relative(root, path).split(sep).join('/');
       const ref = git('log', '-1', '--format=%H', `-S"version": "${version}"`, 'HEAD', '--', file);
@@ -58,7 +54,6 @@ export async function peerFloors(packages: { path: string; manifest: PackageMani
       baseline.set(name, ref.trim() || 'HEAD');
     }
   }
-  // The first stable releases under these names predate package tags.
   published.get('e2e')?.add('0.15.0');
   published.get('@e2e-dev/web')?.add('0.11.0');
   published.get('@e2e-dev/mobile')?.add('0.8.0');
@@ -93,7 +88,6 @@ export async function peerFloors(packages: { path: string; manifest: PackageMani
       }
     }
   }
-  // Changesets warns about these peers because it compares them with the current workspace.
   if (pending.size) notes.push(`Pending releases satisfy the peer minimums above the current versions: ${[...pending].join(', ')}.`);
   return { problems, notes };
 }

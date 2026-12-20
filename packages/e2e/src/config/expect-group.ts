@@ -1,5 +1,3 @@
-/** The `expect` config key: the defaults of the matchers. */
-
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { isPlainObject, rejectUnknownKeys } from '@e2e-dev/core/lib/internal/options';
 import type { PassOptions } from '@e2e-dev/core/lib/types';
@@ -7,20 +5,12 @@ import type { ProjectConfig } from '../types/project.ts';
 import { resolveScreenshotTolerance, type ScreenshotDefaults } from '@e2e-dev/core/lib/config/screenshot-tolerance';
 import { checkIntervals, DEFAULT_PASS_OPTIONS, describeValue, timerMs } from '@e2e-dev/core/lib/config/validate';
 
-/** The `expect` config with every default filled in. */
 export interface ResolvedExpectConfig {
-  /** The config's matcher deadline, unset when it names none. */
   readonly timeout: number | undefined;
   readonly toPass: Readonly<Required<PassOptions>>;
-  /** The tolerance and scale a `toHaveScreenshot` call starts from. */
   readonly toHaveScreenshot: ScreenshotDefaults;
 }
 
-/**
- * Validates the `expect` config and resolves its defaults before any test
- * runs. `timeout` and `toPass` are also read from their older top-level
- * spellings, `assertionTimeout` and `toPass`.
- */
 export function resolveExpectConfig(raw: Pick<ProjectConfig, 'expect' | 'assertionTimeout' | 'toPass'>): ResolvedExpectConfig {
   const group = raw.expect;
   const given: unknown = group;
@@ -38,12 +28,10 @@ export function resolveExpectConfig(raw: Pick<ProjectConfig, 'expect' | 'asserti
   };
 }
 
-/** The error of a default set under both of its spellings. */
 function setTwice(older: string, current: string): ConfigurationError {
   return new ConfigurationError('INVALID_CONFIG', `${older} and ${current} are both set; keep ${current}`);
 }
 
-/** Validates a `toPass` config and resolves its defaults. */
 function resolvePassOptions(value: PassOptions | undefined, label: string): Readonly<Required<PassOptions>> {
   if (value === undefined) return DEFAULT_PASS_OPTIONS;
   if (!isPlainObject(value)) {

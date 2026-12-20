@@ -1,5 +1,3 @@
-/** Reference lifetime, snapshot generations, and video, through the engine contract over a scripted client. */
-
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -60,11 +58,6 @@ describe('reference lifetime and cancellation', () => {
 });
 
 describe('snapshot generations', () => {
-  /**
-   * agent-device's ref admission: every capture starts a new generation, and
-   * a pinned ref is refused unless it names the newest capture. The installed
-   * SDK owns the pin grammar; the fake must not accept an adapter's old spelling.
-   */
   function generations(h: Harness, nodes: () => readonly RawNode[] = () => SETTINGS_NODES, pressed: (args: unknown) => void = () => {}): void {
     let generation = 6;
     h.fake.respond('capture.snapshot', () => {
@@ -104,8 +97,6 @@ describe('snapshot generations', () => {
     expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
       ['interactions.press', { ref: formatPinnedRef('@e4', 7), settle: true, settleQuietMs: 150 }],
       ['interactions.press', { ref: formatPinnedRef('@e6', 7), settle: true, settleQuietMs: 150 }],
-      // The read that confirms the check is a capture of its own, so the
-      // drag's nodes are found again in it and pinned to its generation.
       ['capture.snapshot', { interactiveOnly: false }],
       ['interactions.drag', { source: formatPinnedRef('@e4', 8), destination: formatPinnedRef('@e3', 8) }],
     ]);
@@ -152,7 +143,6 @@ describe('snapshot generations', () => {
     const [about] = await h.handle.locate!(testIdQuery('ABOUT'), step);
     const [back] = await h.handle.locate!(testIdQuery('BackButton'), step);
     await h.handle.perform!(about!.ref, { kind: 'dragTo', target: back!.ref }, step);
-    // The launch leaves the source in transition, so it is found again in a third capture.
     expect(h.fake.lastArgs('interactions.drag')).toEqual({ source: formatPinnedRef('@e4', 9), destination: formatPinnedRef('@e3', 9) });
   });
 
@@ -186,18 +176,14 @@ describe('video', () => {
     });
   };
   const records = (h: Harness) => h.fake.methods().filter((method) => method === 'recording.record');
-  /** The file the last recording start asked the device to write. */
   const requested = (h: Harness): string => (h.fake.calls.findLast((call) => call.method === 'recording.record' && (call.args as { action: string }).action === 'start')!.args as { path: string }).path;
-  /** A recording file of the handle's own, outside any attempt directory: core streams it out of the segment's `Blob`. */
   const recordingFile = expect.stringMatching(/e2e-agent-device-video-[^\\/]+[\\/]video-[0-9a-f]{8}\.mp4$/);
-  /** One segment read off a file the engine wrote. */
   const fileSegment = { data: expect.any(Blob), startedAt: expect.any(String) };
 
   it('starts and stops the device recorder into a file of the handle\'s own, returns it as a Blob, and removes it with the handle', async () => {
     const h = harness();
     recorder(h);
     await openHandle(h);
-    // Nothing recording yet: nothing to stop, and no device command spent on it.
     expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([]);
     expect(records(h)).toHaveLength(0);
     await h.handle.artifacts!.startVideo!(operation());
@@ -216,7 +202,6 @@ describe('video', () => {
     const { data } = segments[0] as { data: Blob };
     expect(data.type).toBe('video/mp4');
     expect(await data.text()).toBe('mp4 bytes');
-    // The file stays for core to stream out until the handle closes, and goes with the handle's directory.
     expect(existsSync(requested(h))).toBe(true);
     await h.handle.dispose(cleanup());
     expect(records(h)).toHaveLength(2);
@@ -253,11 +238,9 @@ describe('video', () => {
       expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([fileSegment]);
       files.push(requested(h));
     }
-    // Each recording gets a file of its own, in the handle's one directory.
     expect(new Set(files).size).toBe(2);
     expect(readdirSync(path.dirname(files[0]!)).toSorted()).toEqual(files.map((file) => path.basename(file)).toSorted());
     expect(records(h)).toHaveLength(4);
-    // Nothing is left recording for the attempt's end to stop.
     await h.handle.dispose(cleanup());
     expect(records(h)).toHaveLength(4);
   });
@@ -283,24 +266,11 @@ describe('video', () => {
     expect(h.fake.lastArgs('recording.record')).toEqual({ ...selection, action: 'stop' });
   });
 
-  /** How agent-device's daemon answers a stop when the session holds no recording. */
   const noActiveRecording = () => new AppError('INVALID_ARGS', 'no active recording');
-  /** The client's transport gave up on a request it had sent: the daemon never answered, and may still be starting the recorder. */
   const timedOutAfterSend = () => new AppError('COMMAND_FAILED', 'Daemon request timed out', { reason: 'daemon_transport_timeout', daemonRequestSent: true });
-  /**
-   * Failures agent-device 0.22.0 raises for a request it had sent, with no
-   * `daemonRequestSent` on them: a reply it could not read or parse, which it
-   * stamps `dispatched: 'no'` for a `record`, and a request it cancelled
-   * after writing it.
-   */
   const replyUnread = () => new AppError('COMMAND_FAILED', 'Failed to read daemon response', { reason: 'daemon_response_read_failure', dispatched: 'no' });
   const replyInvalid = () => new AppError('COMMAND_FAILED', 'Invalid daemon response', { reason: 'daemon_response_invalid', dispatched: 'no' });
   const cancelledAfterSend = () => new AppError('COMMAND_FAILED', 'request canceled', { reason: 'request_canceled', dispatched: 'unknown' });
-  /**
-   * A device whose first start fails with `failure()`, recording or not as
-   * `adopted` says, and whose later starts succeed. A stop answers as the
-   * daemon does: the file when it holds a recording, a refusal when not.
-   */
   const failingFirstStart = (h: Harness, failure: () => Error, adopted: boolean) => {
     let live = false;
     let failStart = true;
@@ -328,13 +298,11 @@ describe('video', () => {
     failingFirstStart(h, () => new AppError('COMMAND_FAILED', 'recorder unavailable'), false);
     await openHandle(h);
     await expect(h.handle.artifacts!.startVideo!(operation())).rejects.toThrow('recorder unavailable');
-    // The stop core sends after a failed start asks the device, which confirms the refusal.
     expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([]);
     expect(stopCalls(h)).toHaveLength(1);
     await h.handle.artifacts!.startVideo!(operation());
     expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([fileSegment]);
     expect(records(h)).toHaveLength(4);
-    // Nothing is left marked for the handle's close to stop.
     await h.handle.dispose(cleanup());
     expect(records(h)).toHaveLength(4);
   });
@@ -359,15 +327,12 @@ describe('video', () => {
     failingFirstStart(h, failure, true);
     await openHandle(h);
     await expect(h.handle.artifacts!.startVideo!(operation())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    // Still marked: a second recording cannot start over the one the device may hold.
     await expect(h.handle.artifacts!.startVideo!(operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
     expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([fileSegment]);
     expect(h.fake.lastArgs('recording.record')).toEqual({ platform: 'ios', action: 'stop' });
-    // Stopped, so the recorder is free again.
     await h.handle.artifacts!.startVideo!(operation());
     expect(await h.handle.artifacts!.stopVideo!(operation())).toEqual([fileSegment]);
 
-    // The handle's close stops one no caller stopped.
     const closed = harness();
     failingFirstStart(closed, failure, true);
     await openHandle(closed);
@@ -386,12 +351,10 @@ describe('video', () => {
     failingFirstStart(h, failure, false);
     await openHandle(h);
     await expect(h.handle.artifacts!.startVideo!(operation())).rejects.toThrow(message);
-    // The daemon never answered the start, so it may land after this stop: the stop proves nothing.
     await expect(h.handle.artifacts!.stopVideo!(operation())).rejects.toThrow('no active recording');
     await expect(h.handle.artifacts!.startVideo!(operation())).rejects.toMatchObject({ code: 'INVALID_STATE' });
     await h.handle.dispose(cleanup());
     expect(stopCalls(h)).toHaveLength(2);
-    // Still unconfirmed at close, so the next handle resets the session before it opens.
     const closes = h.fake.methods().filter((method) => method === 'sessions.close').length;
     await h.open({ signal: operation().signal });
     expect(h.fake.methods().filter((method) => method === 'sessions.close')).toHaveLength(closes + 1);
@@ -434,7 +397,6 @@ describe('video', () => {
     expect(existsSync(requested(h))).toBe(true);
     expect(existsSync(elsewhere)).toBe(false);
     await h.handle.dispose(cleanup());
-    // A recording still running when the handle closes is stopped, best-effort.
     await h.open();
     await h.handle.artifacts!.startVideo!(operation());
     const before = records(h).length;
@@ -483,7 +445,6 @@ describe('video', () => {
     let releaseStop: (() => void) | undefined;
     h.fake.respond('recording.record', (args) => {
       const { action, path: file } = args as { action: 'start' | 'stop'; path?: string };
-      // The recorder writes its file as it records, so the directory is not empty when the handle closes.
       if (action === 'start') {
         writeFileSync(file!, 'mp4 header');
         return { recording: 'started' };
@@ -527,7 +488,6 @@ describe('video', () => {
     });
     await openHandle(h);
     await h.handle.artifacts!.startVideo!(operation());
-    // The call fails while its signal is still live: it takes no file.
     await expect(h.handle.artifacts!.stopVideo!(operation())).rejects.toThrow();
     await h.handle.dispose(cleanup());
     expect(records(h)).toHaveLength(3);
@@ -536,7 +496,6 @@ describe('video', () => {
 
   it('closes the handle and leaves alone a file the device wrote outside the handle\'s directory', async () => {
     const h = harness();
-    // The device names a directory of its own as the file it wrote.
     const unremovable = mkdtempSync(path.join(elsewhereDir, 'written-'));
     h.fake.respond('recording.record', (args) => {
       const { action } = args as { action: 'start' | 'stop' };
@@ -571,7 +530,6 @@ describe('video', () => {
     await expect(first).rejects.toMatchObject({ code: 'CANCELLED' });
 
     failStop!(new Error('recorder busy'));
-    // Cleanup may start after the SDK rejects, before the adapter processes it.
     for (let i = 0; i < turns; i += 1) await Promise.resolve();
     await h.handle.dispose(cleanup());
     expect(stops).toBe(2);
@@ -612,8 +570,6 @@ describe('video', () => {
       return { recording: 'stopped', artifacts: [], durationMs: 0, showTouches: true };
     });
     await openHandle(h);
-    // The launch budget expires while the device is still starting the recorder;
-    // the recorder comes up anyway, and closing the handle must stop it.
     const budget = new AbortController();
     const starting = h.handle.artifacts!.startVideo!(operation(budget.signal));
     budget.abort();

@@ -1,4 +1,3 @@
-/** `screen.navigate()` through the web engine's own navigate reports a stopped app as `app.open()` does. */
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +5,6 @@ import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web';
 import { resultByTitle, runProject } from '../helpers/run-project.ts';
 
-/** A URL on a port nothing listens on: one a server held and let go. */
 async function stoppedUrl(): Promise<string> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

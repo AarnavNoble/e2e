@@ -46,7 +46,6 @@ function assertionOf(identifier: ESTree.Node): TypeAssertion | undefined {
   return parent;
 }
 
-// Counts only reads that participate in a condition or guard (e.g. `if (typeof x === ...)`, `x !== null && ...`, `isFoo(x)` in a branch), not arbitrary reads like `console.log(x)`.
 function isNarrowingRead(identifier: ESTree.Node): boolean {
   let current: ESTree.Node = identifier;
   let parent = current.parent;
@@ -88,7 +87,6 @@ export const noWidenThenAssert = defineRule({
         if (wideType === undefined) return;
         const [variable] = context.sourceCode.getDeclaredVariables(node);
         if (variable === undefined) return;
-        // A reassigned binding can hold a different value at each assertion, so it is not one widened value.
         if (variable.references.some((reference) => reference.isWrite() && !reference.init)) return;
         const wide = context.sourceCode.getText(wideType);
         const reads = variable.references.filter((reference) => reference.isRead());

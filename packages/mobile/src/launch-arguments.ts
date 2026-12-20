@@ -4,10 +4,8 @@ import type { MobilePlatform } from './options.ts';
 
 type Code = 'INVALID_CONFIG' | 'INVALID_ARGUMENT';
 
-/** Launch arguments after the shape check: a list of strings, or the object form with its `undefined` entries gone. */
 export type ResolvedLaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumentValue>>;
 
-/** The Apple user-defaults arguments a suite is likely to set; Android reads none of them. A name not listed here passes. */
 const IOS_ONLY_ARGUMENTS: ReadonlySet<string> = new Set([
   'AppleLanguages',
   'AppleLocale',
@@ -31,13 +29,6 @@ export function launchArgumentsForOpen(platform: MobilePlatform, declared: unkno
   return launchArguments;
 }
 
-/**
- * Refuses an object Android cannot carry as declared: one of Apple's
- * arguments, or a list `am start` would read back changed. `--esa` splits
- * its value on every comma and keeps a backslash before one, so an item
- * holds no comma and ends in no backslash; an empty value arrives as one
- * empty item, so neither the list nor an item is empty.
- */
 export function assertLaunchArgumentsFor(platform: MobilePlatform, label: string, launchArguments: ResolvedLaunchArguments | undefined, code: Code = 'INVALID_CONFIG'): void {
   if (platform !== 'android' || launchArguments === undefined || Array.isArray(launchArguments)) return;
   for (const [name, value] of Object.entries(launchArguments)) {
@@ -71,15 +62,9 @@ function androidArguments(launchArguments: ResolvedLaunchArguments): readonly st
   return Object.entries(launchArguments).flatMap(([name, value]) => androidExtra(name, value));
 }
 
-/** Java's `int` range; `am start` parses `--ei` with `Integer.parseInt`. */
 const INT32_MIN = -(2 ** 31);
 const INT32_MAX = 2 ** 31 - 1;
 
-/**
- * The extra of the value's type, so the app reads it with the matching
- * `Intent` getter: `--ez` boolean, `--ei` int, `--el` long, `--ef` float,
- * `--es` string, and `--esa` for a list, whose items `am` splits on commas.
- */
 function androidExtra(name: string, value: LaunchArgumentValue): string[] {
   if (typeof value === 'boolean') return ['--ez', name, String(value)];
   if (typeof value === 'number') return [androidNumberFlag(value), name, String(value)];
@@ -92,27 +77,12 @@ function androidNumberFlag(value: number): '--ei' | '--el' | '--ef' {
   return value >= INT32_MIN && value <= INT32_MAX ? '--ei' : '--el';
 }
 
-/** What an old-style plist string may hold unquoted. `NSUserDefaults` reads a bare value that starts with `-` as the next argument's name. */
 const PLIST_UNQUOTED = /^[A-Za-z0-9_$/:.][A-Za-z0-9_$/:.-]*$/;
 
-/** What an argument name may not hold: a control character, or whitespace other than a plain space. */
 const CONTROL_OR_NON_SPACE_WHITESPACE = /[^\S ]|\p{Cc}/u;
 
 const LAUNCH_ARGUMENTS_SHAPE = 'an array of strings or an object of argument name to string, number, boolean, or array of strings';
 
-/**
- * Launch arguments as declared: a list of strings, or a plain object of
- * argument name (non-empty, no leading dash, no control characters, no
- * whitespace but spaces inside it) to string, finite number below 2^53 in
- * magnitude, boolean, or list of strings, none holding a NUL character. A
- * name may hold spaces, as a user-defaults key such as
- * `NSSplitView Subview Frames Main` does: every engine sends it as one
- * process argument. A space at either end, or any other whitespace, is a
- * typo the app would never read. An `undefined` value, read from the
- * environment, is the entry left out. `code` picks the error: a target's
- * config fails with `INVALID_CONFIG`, a test's own launch with
- * `INVALID_ARGUMENT`.
- */
 export function checkLaunchArguments(label: string, declared: unknown, code: Code = 'INVALID_CONFIG'): ResolvedLaunchArguments | undefined {
   if (declared === undefined) return undefined;
   if (Array.isArray(declared)) {
@@ -153,13 +123,6 @@ export function checkLaunchArguments(label: string, declared: unknown, code: Cod
   return Object.fromEntries(entries);
 }
 
-/**
- * Launch arguments as Apple process arguments. A list stays as it is. An
- * object becomes `-name value` for each entry, as `NSUserDefaults` reads it:
- * `YES` or `NO` for a boolean, an old-style plist array for a list, and a
- * quoted plist string for a value the parser would otherwise misread, such
- * as `(draft)` or `-1`.
- */
 function appleUserDefaults(launchArguments: ResolvedLaunchArguments): readonly string[] {
   if (Array.isArray(launchArguments)) return launchArguments;
   return Object.entries(launchArguments).flatMap(([name, value]) => [`-${name}`, appleUserDefault(value)]);
@@ -171,7 +134,6 @@ function appleUserDefault(value: LaunchArgumentValue): string {
   return `(${value.map(plistString).join(', ')})`;
 }
 
-/** An old-style plist string: bare when its characters allow and it does not open a `//` comment, else quoted with `\\` and `"` escaped. */
 function plistString(item: string): string {
   return PLIST_UNQUOTED.test(item) && !item.startsWith('//') ? item : `"${item.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 }
@@ -202,7 +164,6 @@ function describe(value: unknown): string {
   return `a ${typeof value}`;
 }
 
-/** True for a plain object (null-prototype or Object.prototype), false for arrays and class instances. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false;
   const prototype: unknown = Object.getPrototypeOf(value);

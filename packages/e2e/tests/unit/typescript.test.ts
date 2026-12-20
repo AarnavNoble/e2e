@@ -1,10 +1,3 @@
-/**
- * The compiler, judged by what its output does when Node.js runs it: the
- * exports a compiled file produces, the code that ran, and where a stack
- * frame points. Each case compiles a file, writes the output beside it, and
- * runs it in a child Node.js with source maps on, as e2e's loader would.
- */
-
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -22,17 +15,10 @@ const KINDS: Record<string, CompiledExtension> = {
   '.cts': { lang: 'ts', format: 'commonjs' },
 };
 
-/** Node.js options that run compiled output as e2e does: under its loader, which compiled CommonJS calls into, with source maps on. */
 const UNDER_THE_LOADER = ['--enable-source-maps', '--import', new URL('../../src/config/register.ts', import.meta.url).href];
 
 let dir: string;
 
-/**
- * Compiles `source` as `name` with `options`, writes the output as the
- * module Node.js would run, and runs it: an ES module's `result` export, or
- * a CommonJS module's `module.exports`, printed as JSON. A throw prints the
- * error's stack instead.
- */
 function run(name: string, source: string, options: CompilerOptions = {}): unknown {
   const file = path.join(dir, name);
   const extension = path.extname(name);
@@ -148,7 +134,6 @@ describe('compileTypeScript', () => {
     expect(compiled).toContain('import myDecorate from "@oxc-project/runtime/helpers/decorate";');
     expect(compiled).toMatch(/import _decorate from "file:\/\/.+decorate\.js";/);
 
-    // Under react-jsxdev, oxc emits `var _jsxFileName` before its helper import.
     const jsxDev = [
       'import myDecorate from "@oxc-project/runtime/helpers/decorate";',
       'const track = (target: Function) => target;',
@@ -162,7 +147,6 @@ describe('compileTypeScript', () => {
     expect(compiledJsxDev).toContain('import myDecorate from "@oxc-project/runtime/helpers/decorate";');
     expect(compiledJsxDev).toMatch(/import _decorate from "file:\/\/.+decorate\.js";/);
 
-    // Computed-key class fields in CJS emit `var _computedKey = Symbol()` before helper requires.
     const cjsComputedKey = [
       'const holder = { key() { return "x"; }, make() { return class A { [this.key()]: string; }; } };',
       'holder.make();',
@@ -257,7 +241,6 @@ describe('compileTypeScript', () => {
   });
 });
 
-/** Compiles a module that an earlier loader left `map` (raw text) inlined on, and returns the source map of the output. */
 function outputMap(file: string, map: string): unknown {
   const source = `export const result: number = 1;\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(map).toString('base64')}\n`;
   const compiled = compileTypeScript(file, source, KINDS['.ts']!, {});

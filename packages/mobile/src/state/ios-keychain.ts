@@ -1,8 +1,3 @@
-/**
- * Local iOS simulator keychain database backup, atomic restore, `securityd`
- * kickstart, and keychain reset helpers.
- */
-
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,7 +6,6 @@ import { EngineError } from '@e2e-dev/core/engine';
 import { MAX_STATE_UNCOMPRESSED_BYTES } from './codec.ts';
 import type { CommandExecOptions, StateCommandRunner } from './runner.ts';
 
-/** Derives the simulator's `data/` root from the app container path so custom CoreSimulator device sets work too. */
 function iosSimulatorDataRoot(containerPath: string, udid: string): string {
   const marker = `${path.sep}Containers${path.sep}Data${path.sep}Application${path.sep}`;
   const index = containerPath.indexOf(marker);
@@ -19,12 +13,10 @@ function iosSimulatorDataRoot(containerPath: string, udid: string): string {
   return path.join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', udid, 'data');
 }
 
-/** Path to the simulator's `keychain-2-debug.db` derived from an app container path. */
 export function simulatorKeychainPath(containerPath: string, udid: string): string {
   return path.join(iosSimulatorDataRoot(containerPath, udid), 'Library', 'Keychains', 'keychain-2-debug.db');
 }
 
-/** Takes a consistent online SQLite backup of the simulator's keychain database, if present. */
 export async function captureIosKeychain(
   udid: string,
   containerPath: string,
@@ -50,7 +42,6 @@ export async function captureIosKeychain(
   return backup;
 }
 
-/** Atomically replaces the simulator keychain DB and restarts `securityd`, or resets it when absent from the snapshot. */
 export async function restoreIosKeychain(
   udid: string,
   containerPath: string,
@@ -79,7 +70,6 @@ export async function restoreIosKeychain(
   }
 }
 
-/** Resets the simulator's keychain through `xcrun simctl keychain <udid> reset`. */
 export async function resetIosKeychain(udid: string, runner: StateCommandRunner, options: CommandExecOptions): Promise<void> {
   const result = await runner.execText('xcrun', ['simctl', 'keychain', udid, 'reset'], options);
   if (result.exitCode !== 0) {

@@ -4,12 +4,10 @@ import { runInNewContext } from 'node:vm';
 import { test } from '@e2e-dev/electron';
 import { credentials, expect } from 'e2e';
 
-/** The page's document, as far as these tests read it: the project compiles without the DOM library. */
 interface PageGlobals {
   readonly document: { readonly title: string; querySelector(selector: string): { readonly type: string } | null };
 }
 
-/** What a rejected step threw, for checking its code. */
 function failure(promise: Promise<unknown>): Promise<unknown> {
   return promise.then(() => undefined, (error: unknown) => error);
 }
@@ -45,7 +43,6 @@ test.describe('app.open', () => {
       app.evaluate(() => ({ args: process.argv.filter((argument) => argument.startsWith('--greeting=') || argument === '--per-test'), mode: process.env['TESTBED_MODE'] }));
     await app.open({ launchArguments: ['--per-test'], env: { TESTBED_MODE: 'per-test' } });
     await expect(screen.getByRole('heading', 'Hello from e2e')).toBeVisible();
-    // After the target's own arguments, and over the engine's `env`, which is still there.
     expect(await launched()).toEqual({ args: ['--greeting=Hello from e2e', '--per-test'], mode: 'per-test' });
     expect(await app.evaluate(() => process.env['E2E_ELECTRON_HIDDEN'])).toBeDefined();
     await app.close();
@@ -112,7 +109,6 @@ test.describe('screen.keyboard and a window\'s page', () => {
     await screen.keyboard.press('ControlOrMeta+A');
     await screen.keyboard.insertText('grace');
     await expect(username).toHaveValue('grace');
-    // A chord with a modifier the test holds leaves it held: the next arrow still selects.
     await username.fill('ada');
     await screen.keyboard.down('Shift');
     await screen.keyboard.press('Shift+ArrowLeft');
@@ -175,7 +171,6 @@ test.describe('screen.keyboard and a window\'s page', () => {
     await screen.mouse.move(430, 20);
     expect(await screen.evaluate(() => (globalThis as { lastMove?: [number, boolean] }).lastMove)).toEqual([0, false]);
 
-    // Presses queued behind delayed typing on a window that closes before they run reject without leaving input held.
     const reopened = await context.waitForScreen(() => screen.getByRole('button', 'Open settings').tap());
     const slowTyping = failure(reopened.keyboard.type('abcdefghij', { delay: 120 }));
     const queuedShift = failure(reopened.keyboard.down('Shift'));
@@ -188,7 +183,6 @@ test.describe('screen.keyboard and a window\'s page', () => {
     await screen.mouse.move(440, 20);
     expect(await screen.evaluate(() => (globalThis as { lastMove?: [number, boolean] }).lastMove)).toEqual([0, false]);
 
-    // Releases queued on a closing window reject and still release, as one keyboard and mouse would.
     const closingForUp = await context.waitForScreen(() => screen.getByRole('button', 'Open settings').tap());
     await screen.activate();
     await screen.keyboard.down('Shift');
@@ -205,7 +199,6 @@ test.describe('screen.keyboard and a window\'s page', () => {
     await screen.mouse.move(450, 20);
     expect(await screen.evaluate(() => (globalThis as { lastMove?: [number, boolean] }).lastMove)).toEqual([0, false]);
 
-    // If the window that held input also closes before a pending release on another window rejects, nothing revives.
     const holder = await context.waitForScreen(() => screen.getByRole('button', 'Open settings').tap());
     await screen.activate();
     const releaser = await context.waitForScreen(() => screen.getByRole('button', 'Open settings').tap());
@@ -232,11 +225,8 @@ test.describe('screen.keyboard and a window\'s page', () => {
     expect(await screen.evaluate(async () => await Promise.resolve({ nested: [1, 2] }))).toEqual({ nested: [1, 2] });
     expect(await failure(screen.evaluate(() => { throw new Error('from the page'); }))).toMatchObject({ code: 'EVALUATE_FAILED', message: expect.stringContaining('from the page') });
     expect(await failure(screen.evaluate((held: unknown) => held, { nested: [credentials.user('ada').password] }))).toMatchObject({ code: 'POLICY_DENIED' });
-    // An argument JSON would change (Infinity becomes null) is refused rather than sent changed.
     expect(await failure(screen.evaluate((held: unknown) => held, { v: Number.POSITIVE_INFINITY }))).toMatchObject({ code: 'INVALID_ARGUMENT' });
-    // What comes back is plain data, as from the main process: a bigint as its digits, a function left out.
     expect(await screen.evaluate(() => ({ big: 10n, run: () => 1, kept: 'yes' }))).toEqual({ big: '10', kept: 'yes' });
-    // The new document is there when reload() resolves: what the old one held is gone, with no wait.
     await screen.evaluate(() => {
       (globalThis as { marked?: boolean }).marked = true;
     });
@@ -252,7 +242,6 @@ test.describe('screen.keyboard and a window\'s page', () => {
     await screen.mouse.down();
     await screen.mouse.up();
     await expect(screen.getByTestId('count')).toHaveText('1');
-    // A right press is no click.
     await screen.mouse.down({ button: 'right' });
     await screen.mouse.up({ button: 'right' });
     await expect(screen.getByTestId('count')).toHaveText('1');
@@ -276,19 +265,14 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
     await expect(screen).toHaveURL(/app\/index\.html$/);
     await expect(screen).toHaveURL(here);
     await expect(screen).not.toHaveURL(controls);
-    // A string with a scheme and no host is the URL it parses to alone, never a path under the window's own.
     await expect(screen).not.toHaveURL('file:index.html');
     await expect(screen).toHaveURL(/APP\/INDEX\.HTML$/, { ignoreCase: true });
     await expect(screen).not.toHaveURL(/APP\/INDEX\.HTML$/);
-    // A RegExp of another realm is one too.
     await expect(screen).toHaveURL(runInNewContext('/index\\.html$/') as RegExp);
     await expect(screen).toHaveTitle('Sign In');
-    // A string is the whole title, not a part of it.
     await expect(screen).not.toHaveTitle('Sign');
     await expect(screen).not.toHaveTitle('Controls');
-    // The title stays, so its negation fails at the deadline rather than on a read the deadline cut short.
     expect(await failure(expect(screen).not.toHaveTitle('Sign In', { timeout: 300 }))).toMatchObject({ code: 'ASSERTION_FAILED', message: expect.stringContaining('observed: title "Sign In"') });
-    // The wait goes on through the page load, to the absolute URL it names.
     const opened = app.evaluate(() => (globalThis as unknown as { testbedOpen: (page: string) => Promise<void> }).testbedOpen('controls.html'));
     await screen.waitForURL(controls);
     await opened;
@@ -298,7 +282,6 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
   });
 
   test('refuses a URL with nothing to resolve against, and an option it does not take', async ({ screen }) => {
-    // An Electron app has no base URL, and the window's own moves with the wait.
     for (const relative of ['index.html', 'sub/page.html', '/index.html', '']) {
       expect(await failure(expect(screen).toHaveURL(relative))).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('absolute URL') });
       expect(await failure(screen.waitForURL(relative))).toMatchObject({ code: 'INVALID_ARGUMENT' });
@@ -339,7 +322,6 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
     });
     const inspector = await context.waitForScreen({ title: 'Inspector' });
     await app.evaluate(() => (globalThis as unknown as { slowTitleOnce: () => void }).slowTitleOnce());
-    // The main process answers after a second and a half: until then the window has no title to compare, not an empty one.
     expect(await failure(expect(inspector).not.toHaveTitle('Inspector', { timeout: 3000 }))).toMatchObject({ code: 'ASSERTION_FAILED', message: expect.stringContaining('observed: title "Inspector"') });
   });
 
@@ -348,7 +330,6 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
       void new BrowserWindow({ show: false, title: 'Secondary' }).loadURL('data:text/html,<title>Secondary</title>');
     });
     const secondary = await context.waitForScreen({ title: 'Secondary' });
-    // The first window's title takes 800 ms to read, and is the one asked for.
     await screen.evaluate(() => {
       Object.defineProperty((globalThis as unknown as { document: object }).document, 'title', {
         get: () => {
@@ -369,7 +350,6 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
       void new BrowserWindow({ show: false, title: 'Secondary' }).loadURL('data:text/html,<title>Secondary</title>');
     });
     const secondary = await context.waitForScreen({ title: 'Secondary' });
-    // The first window's title takes longer to read than the whole assertion may take.
     await screen.evaluate(() => {
       Object.defineProperty((globalThis as unknown as { document: object }).document, 'title', {
         get: () => {
@@ -391,7 +371,6 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
   });
 
   test('waits through the window closing while the app opens another', async ({ app, screen }) => {
-    // When the last window closes, the next window becomes the first screen.
     const waiting = screen.waitForURL(/controls\.html$/, { timeout: 5000 });
     await app.evaluate(({ app: main, BrowserWindow }) => {
       main.removeAllListeners('window-all-closed');
@@ -419,13 +398,10 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
     const started = Date.now();
     const waiting = failure(expect(screen).not.toHaveTitle('Sign In', { timeout: 20_000 }));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer());
-    // The crash ends the wait that was running, and one that starts after it, each after a moment for a reload.
     expect(await waiting).toMatchObject({ code: 'APP_NOT_OPEN', message: expect.stringContaining('renderer crashed') });
     expect(await failure(expect(screen).toHaveTitle('Sign In', { timeout: 20_000 }))).toMatchObject({ code: 'APP_NOT_OPEN', message: expect.stringContaining('renderer crashed') });
     expect(Date.now() - started).toBeLessThan(10_000);
-    // A class read goes through the same wait, and ends the same way.
     expect(await failure(expect(screen.locator('body')).toHaveClass('x', { timeout: 20_000 }))).toMatchObject({ code: 'APP_NOT_OPEN', message: expect.stringContaining('renderer crashed') });
-    // Reloaded, as the error says to: the wait goes on to the page that loads.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.reload());
     await expect(screen).toHaveTitle('Sign In', { timeout: 5000 });
   });
@@ -446,7 +422,6 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
         },
       });
     });
-    // The title is the one asked for, and the dialog its read opened is still this step's failure.
     expect(String(await failure(expect(screen).toHaveTitle('Sign In')))).toContain('unhandled confirm dialog: During title read?');
   });
 
@@ -479,9 +454,7 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
     await expect(screen.locator('i.glyph')).toHaveClass('glyph');
     await expect(screen.locator('i.glyph')).toHaveClass(/^gly/);
     await expect(scan).not.toHaveClass('glyph');
-    // An element with no class attribute has no class list, which the empty one does not match.
     expect(await failure(expect(scan).toHaveClass('', { timeout: 300 }))).toMatchObject({ code: 'ASSERTION_FAILED', message: expect.stringContaining('observed: no class attribute') });
-    // It polls: the page sets the class a moment later.
     await screen.evaluate(() => {
       const page = globalThis as unknown as { document: { querySelector(selector: string): { className: string } } };
       setTimeout(() => {
@@ -489,9 +462,7 @@ test.describe('expect(screen) and the fixture\'s waits', () => {
       }, 200);
     });
     await expect(scan).toHaveClass('dimmed busy');
-    // A string is the whole class list, not one of its classes.
     await expect(scan).not.toHaveClass('dimmed');
-    // A node that never comes is the assertion's failure; several are the locator's.
     expect(await failure(expect(screen.locator('.no-such')).toHaveClass('x', { timeout: 300 }))).toMatchObject({ code: 'ASSERTION_FAILED', message: expect.stringContaining('observed: no node') });
     expect(await failure(expect(screen.locator('button')).toHaveClass('x'))).toMatchObject({ code: 'LOCATOR_AMBIGUOUS' });
   });

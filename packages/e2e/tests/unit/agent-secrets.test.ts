@@ -1,11 +1,3 @@
-/**
- * Host-side secret fill authorization against the node shapes engines
- * project. The Android password field is the case that motivated it: the
- * mobile engine once projected it as a plain textbox, which this policy
- * refuses for a credential's password, so the shape core accepts is pinned
- * here next to the shape it turns away.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentContext } from '@e2e-dev/core/lib/agent/invocation';
 import { authorizeSecretFill } from '@e2e-dev/core/lib/agent/secrets';
@@ -22,7 +14,6 @@ afterEach(() => {
   setSecretRegistry(undefined);
 });
 
-/** The two members `authorizeSecretFill` reads off the runtime, over one registered credential; `resolved` hears each plaintext read. */
 function runtime(resolved: string[] = []): AgentContext {
   return {
     config: { allSecrets: new Map([[adminPassword.name, adminPassword]]) },
@@ -45,11 +36,6 @@ function host(): { decisions: string[]; recordPolicy: (name: string, decision: s
   };
 }
 
-/**
- * An Android password `EditText` as `@e2e-dev/mobile` projects it: UIAutomator
- * flags it `password` while the class stays the plain one, so the engine
- * derives `secure` and the purpose from the flag and drops the value.
- */
 const androidPasswordField: SemanticNode = {
   ref: { id: 'n3', revision: '' },
   role: 'textbox',
@@ -62,7 +48,6 @@ const androidPasswordField: SemanticNode = {
   selector: 'id=com.example:id/password',
 };
 
-/** The same field as the engine projected it before it read the flag: an open textbox carrying the typed value. */
 const asPlainTextbox: SemanticNode = {
   ref: { id: 'n3', revision: '' },
   role: 'textbox',

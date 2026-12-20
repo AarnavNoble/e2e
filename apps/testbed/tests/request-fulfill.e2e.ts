@@ -4,31 +4,18 @@
  * Rewritten against the e2e public API: a navigation's response is the one `context.waitForResponse` sees.
  */
 
-/*
- * Not ported:
- * - should allow mocking binary responses: needs `toMatchSnapshot`.
- * - should fulfill with global fetch result: needs `playwright.request` and `fulfill({ response })`.
- * - should fulfill with fetch result: needs `page.request` and `fulfill({ response })`.
- * - should fulfill with fetch result and overrides: needs `page.request` and `fulfill({ response })`.
- * - headerValue should return set-cookie from intercepted response: Playwright expects it to fail on Chromium.
- * - should fulfill with har response: HAR.
- * - should fulfill with gzip and readback: needs a gzip server and `fulfill({ response })`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { asset, content, CROSS, PREFIX } from './helpers.ts';
 
 const EMPTY_PAGE = `${PREFIX}/empty.html`;
 
-/** A promise with its resolver, for a route handler the test holds open. */
 function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
   return { promise, resolve };
 }
 
-/** Polls the page until `expression` is truthy, Playwright's `page.waitForFunction`. */
 const waitForFunction = (expression: string): string =>
   `() => new Promise((resolve) => { const check = () => (${expression}) ? resolve(true) : setTimeout(check, 20); check(); })`;
 
@@ -204,7 +191,6 @@ test.describe('page request fulfill', { platforms: ['web'], tags: ['playwright']
     expect(response.headers['custom']).toBe('value');
     await screen.evaluate(waitForFunction('window.preloadedStyles'));
     expect(intercepted).toBe(true);
-    // preload.html sets the flag before switching the link to a stylesheet, which applies a task later.
     await expect.poll(() => screen.evaluate('() => window.getComputedStyle(document.body).backgroundColor')).toBe('rgb(0, 128, 0)');
   });
 

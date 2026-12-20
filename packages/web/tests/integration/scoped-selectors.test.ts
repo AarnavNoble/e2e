@@ -1,12 +1,3 @@
-/**
- * A `selector` expression with a `scope` (`browser.locator(css, { within })`)
- * matches what Playwright's own `within.locator(css)` matches on identical
- * pages: every element the selector reaches from any scope match, each once,
- * in Playwright's order (scope match by scope match, so not always document
- * order), with XPath, `:scope`, and `..` read from the scope element. Each case runs the engine and Playwright side by side and compares
- * the `data-testid` of every match.
- */
-
 import { chromium, type Locator as PwLocator, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LocatorExpression, SemanticQuery } from '@e2e-dev/core/engine';
@@ -57,10 +48,8 @@ describe('a selector scoped inside a locator', () => {
   const operation = call({ signal, timeoutMs: 5_000 });
   let page: Page;
 
-  /** The test ids of what the engine locates for `expression`. */
   const located = async (expression: LocatorExpression) =>
     (await handle.locate(expression, operation)).map((node) => node.testId);
-  /** The test ids of what Playwright's own locator matches. */
   const playwright = (locator: PwLocator) => locator.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
 
   beforeAll(async () => {
@@ -103,10 +92,8 @@ describe('a selector scoped inside a locator', () => {
     expect(await located(css('li', { kind: 'index', source: css('ul'), index: 'last' }))).toEqual(['b1']);
     const both: LocatorExpression = { kind: 'union', left: byRole('list', 'Greens'), right: fruits };
     expect(await located(css(':scope > li', both))).toEqual(['a1', 'a2', 'b1']);
-    // An exact label scope composes through the reader's own label engine, so `Billing address` is no match.
     const billing = query({ kind: 'label', value: exact('Billing') });
     expect(await located(css('.v', billing))).toEqual(['billing-v', 'billing-2-v']);
-    // A filter after a position still narrows that scope: the first Billing group does not hold 19.99.
     const firstBilling: LocatorExpression = { kind: 'index', source: billing, index: 'first' };
     expect(await located(css('.v', { kind: 'filter', source: firstBilling, hasText: exact('9.99') }))).toEqual(['billing-v']);
     expect(await located(css('.v', { kind: 'filter', source: firstBilling, hasText: exact('19.99') }))).toEqual([]);
@@ -125,7 +112,6 @@ describe('a selector scoped inside a locator', () => {
     const withInner: LocatorExpression = { kind: 'filter', source: css('#a > li'), has: css('li', css('ul')) };
     expect(await located(withInner)).toEqual(await playwright(page.locator('#a > li').filter({ has: page.locator('ul').locator('li') })));
     expect(await located(withInner)).toEqual(['a2']);
-    // Both sections hold a `.v`; only one holds it inside a group.
     const withGrouped: LocatorExpression = { kind: 'filter', source: css('section'), has: css('.v', css('[role="group"]')) };
     expect(await located(withGrouped)).toEqual(await playwright(page.locator('section').filter({ has: page.locator('[role="group"]').locator('.v') })));
     expect(await located(withGrouped)).toEqual(['grouped']);
@@ -135,10 +121,8 @@ describe('a selector scoped inside a locator', () => {
     const framed: LocatorExpression = { kind: 'custom', type: 'frame', value: '#frame', source: byRole('list', 'Framed') };
     const [fig] = await handle.locate(css('li', framed), operation);
     expect(fig?.testId).toBe('f1');
-    // The match's box is in the top-level viewport, like any node in a frame.
     const box = (await page.frameLocator('#frame').locator('li').boundingBox())!;
     expect(fig?.rect?.y).toBeCloseTo(box.y, 3);
-    // A role query never matches inside a hidden frame, so nothing is under it; a selector scope still reaches.
     expect(await located(css('li', { kind: 'custom', type: 'frame', value: '#hidden', source: byRole('list', 'Hidden') }))).toEqual([]);
     expect(await located(css('li', { kind: 'custom', type: 'frame', value: '#hidden', source: css('ul') }))).toEqual(['h1']);
     await expect(handle.locate(css('li', { kind: 'custom', type: 'frame', value: '#missing', source: css('ul') }), operation)).rejects.toMatchObject({
@@ -149,7 +133,6 @@ describe('a selector scoped inside a locator', () => {
   it('reaches under a scope inside a closed shadow root, as Playwright does from that element', async () => {
     expect(await located(css('li', byRole('list', 'Shadow')))).toEqual(['s1']);
     expect(await located(css('xpath=./li', byRole('list', 'Shadow')))).toEqual(['s1']);
-    // Playwright's :scope combinators climb through the root's host, which a closed root does not give back (docs/reference/web.mdx).
     expect(await located(css(':scope > li', byRole('list', 'Shadow')))).toEqual([]);
   });
 

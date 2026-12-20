@@ -3,12 +3,10 @@ import { expect } from 'e2e';
 
 declare global {
   interface Window {
-    /** What the page heard: each event's type and, for a pointer event, its pointer type. */
     heard: string[];
   }
 }
 
-/** Records the pointer, touch, and mouse events the pad hears, in order. */
 function listen(): null {
   window.heard = [];
   const pad = document.getElementById('pad');
@@ -43,7 +41,6 @@ test('swipe scrolls a list at least its distance', async ({ screen }) => {
 
   await screen.getByRole('list', 'Pane').swipe({ direction: 'down' });
 
-  // Half of the 200px pane.
   await expect.poll(async () => Number(await screen.getByRole('status', 'Pane position').textContent())).toBeGreaterThanOrEqual(100);
   await expect(screen.getByRole('status', 'Scroll position')).toHaveText('0');
 });

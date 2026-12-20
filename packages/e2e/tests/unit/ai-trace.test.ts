@@ -18,7 +18,6 @@ const MODEL = 'google/gemini-3-flash';
 
 type Turn = { text: string; finish?: 'error' } | { call: string; input: unknown } | { calls: Array<{ call: string; input: unknown }> } | Error | Promise<void>;
 
-/** A model that answers one scripted turn per call: text, tool calls, a thrown error, or a wait. */
 function scripted(turns: Turn[], modelId = MODEL): MockLanguageModelV4 {
   let index = 0;
   return new MockLanguageModelV4({
@@ -52,7 +51,6 @@ function scripted(turns: Turn[], modelId = MODEL): MockLanguageModelV4 {
 
 type GenerateOptions = Pick<Parameters<typeof generateText>[0], 'tools' | 'telemetry' | 'messages' | 'seed'> & { turns?: Turn[] };
 
-/** A recorder and what makes a generation report to it. */
 function recording(redact?: (text: string) => string) {
   const recorder = new AiTraceRecorder({ ...aiTraceOptions, redact: redact ?? aiTraceOptions.redact });
   const telemetry = { integrations: [recorder.telemetry] };
@@ -72,7 +70,6 @@ function recording(redact?: (text: string) => string) {
   return { recorder, generate, telemetry };
 }
 
-/** Model work inside an attempt that passes unless it throws. */
 function attemptScope(scope: typeof SCOPE, work: () => Promise<unknown>) {
   return withAiTraceScope(scope, async () => {
     await work();
@@ -125,7 +122,6 @@ describe('AiTraceRecorder', () => {
       'e2e.test.id': 't1',
       'e2e.step.api': 'agent.act',
     });
-    // OTLP's CLIENT, one above the API's.
     expect(chat.kind).toBe(3);
     expect(attempt.kind).toBe(1);
     expect(chat.status).toEqual({});
@@ -398,7 +394,6 @@ describe('AiTraceRecorder', () => {
   it('puts every generation of a step under the step span, and one made outside a step under the attempt', async () => {
     const { recorder, generate } = recording();
     await attemptScope(SCOPE, async () => {
-      // A polling judgment: two generations in one step, and two more at once.
       await withAiTraceStep({ api: 'agent.waitFor', label: 'users appear', status: 'passed' }, async () => {
         await generate();
         await Promise.all([generate(), generate()]);
@@ -551,7 +546,6 @@ describe('AiTraceRecorder', () => {
     const { recorder, generate, telemetry } = recording();
     const innerBDone = gate();
     const nested = (id: string) => generate({ telemetry: { ...telemetry, functionId: id } });
-    // Tool A starts first but its nested generation lands after tool B's.
     const toolA = tool({ inputSchema: z.object({}), execute: async () => { await innerBDone.promise; await nested('innerA'); return 1; } });
     const toolB = tool({ inputSchema: z.object({}), execute: async () => { await nested('innerB'); innerBDone.open(); return 1; } });
     await attemptScope(SCOPE, () =>
@@ -809,7 +803,6 @@ describe('redaction and media', () => {
     const read = tool({ inputSchema: z.object({}), execute: async () => invoice });
     const files = tool({
       inputSchema: z.object({}), execute: async () => 'ok',
-      // The SDK also accepts bare byte arrays from JavaScript tools.
       toModelOutput: () => ({ type: 'content', value: [
         { type: 'file', mediaType: 'image/png', data: new Uint8Array([96, 97, 98, 99, 100]) },
         { type: 'file', mediaType: 'image/png', data: { type: 'data', data: new Uint8Array([1, 2, 3]) } },

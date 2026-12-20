@@ -24,7 +24,6 @@ interface Command {
   params: Record<string, unknown>;
 }
 
-/** A synchronous transport also exercises replies arriving before send returns. */
 function wire(reply?: (command: Command) => object) {
   const commands: Command[] = [];
   let receive: (raw: string) => void;
@@ -202,7 +201,6 @@ it('reports history changes during script startup after the engine navigation co
 describe('Chromium watchdog', () => {
   const entry = fileURLToPath(new URL('../../src/chromium/watchdog.ts', import.meta.url));
 
-  /** Run the stdin protocol in its own process with simulated OS process tables. */
   function cleanup(platform: 'win32' | 'darwin', starts: string[], input = '') {
     return execFileSync(process.execPath, ['--input-type=module', '-e', `
       import child from 'node:child_process';
@@ -420,7 +418,6 @@ describe('browser connection', () => {
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).not.toBe('');
     expect((err as Error).message).not.toBe('fetch failed');
-    // Also verify empty-message AggregateError unwrapping preserves all distinct nested messages.
     const origFetch = globalThis.fetch;
     globalThis.fetch = (async () => {
       const agg = new AggregateError([new Error('connect ECONNREFUSED ::1:9222'), new Error('connect ETIMEDOUT 127.0.0.1:9222')], '');
@@ -505,7 +502,6 @@ describe('CDP input', () => {
   });
 });
 
-/** Installs the serialized script with a deterministic native time source, isolated from the runner. */
 function clockPage() {
   const context = createContext({ MessageChannel, setTimeout, clearTimeout, requestAnimationFrame: setTimeout, cancelAnimationFrame: clearTimeout, performance: { now: () => 0 } });
   const read = (expression: string): unknown => runInContext(expression, context);
@@ -552,7 +548,6 @@ describe('serialized page clock', () => {
     await expect(apply('runFor', 10)).rejects.toThrow('boom');
     expect(read('Date.now()')).toBe(110);
     await apply('setFixedTime', 700);
-    // setFixedTime leaves a paused clock paused until resume() is called.
     await apply('resume', 0);
     await read('new Promise(resolve => setTimeout(resolve, 0))');
     expect(read('[Date.now(), +new Date(), +new Date(0)]')).toEqual([700, 700, 0]);

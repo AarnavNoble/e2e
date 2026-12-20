@@ -1,4 +1,3 @@
-/** Held keyboard input through web screen hooks and native DOM events. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { driverOf, openHandle, startWorker, testPage, type OpenedHandle, type Driver, type AnyWorker } from '../helpers/harness.ts';
 describe('held keyboard input', () => {

@@ -1,11 +1,3 @@
-/**
- * The `headers`, `credentialOrigins`, `testIdAttribute`, `touchscreen`, `userAgent`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `initScripts`, and `screencast` options are checked at
- * config load, so a header the browser could never send or an attribute no
- * element could carry fails the run before a browser launches. What the
- * browser does with valid ones is in tests/integration. `app.basicAuth` is
- * core's to check and resolve; the engine only scopes the resolved credential.
- */
-
 import { describe, expect, it } from 'vitest';
 import { contextSettings } from '../../src/options.ts';
 import { webSettings } from '../../src/worker.ts';
@@ -70,7 +62,6 @@ describe('web({ credentialOrigins })', () => {
       ['ftp://api.example.com', /\[0\] must be an origin/],
       ['api.example.com', /\[0\] must be an origin/],
       [3, /\[0\] must be an origin.*got number/],
-      // These parse as URLs but match no request.
       ['https://*.vercel.app', /\[0\] must be an exact origin.*wildcard/],
       ['http://*:3000', /\[0\] must be an exact origin.*wildcard/],
       ['http://127.0.0.1:0', /\[0\] must name the port.*port 0/],
@@ -182,7 +173,6 @@ describe('web({ colorScheme, reducedMotion })', () => {
     expect(() => web({ reducedMotion: true } as unknown as WebOptions)).toThrow(
       refused('web({ reducedMotion }) must be "reduce" or "no-preference", got true'),
     );
-    // A value no message could serialize still gets the configuration error, not a TypeError.
     const circular: Record<string, unknown> = {};
     circular['self'] = circular;
     expect(() => web({ colorScheme: circular } as unknown as WebOptions)).toThrow(

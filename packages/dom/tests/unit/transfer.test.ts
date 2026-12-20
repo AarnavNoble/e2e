@@ -9,17 +9,10 @@ const VALUE = {
   href: 'https://example.com/?q=ä',
 };
 
-/** Base64 of the UTF-8 JSON, as a browser's `encodeJsonTransfer` answers it. */
 function browserEncoded(value: object): string {
   return `b:${Buffer.from(JSON.stringify(value), 'utf8').toString('base64')}`;
 }
 
-/**
- * Runs the encoder's source in a fresh realm, as an engine sends it to a
- * page, after `patch` runs there as the page's own script. A Node realm has
- * no native `TextEncoder` (Node's is JavaScript), so the base64 path runs
- * only in a browser: `packages/web`'s integration tests cover it.
- */
 function encodeInRealm(value: object, base64: boolean, patch = ''): JsonTransfer<object> {
   const realm = vm.createContext({});
   vm.runInContext(patch, realm);

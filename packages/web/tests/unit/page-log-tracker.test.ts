@@ -1,16 +1,13 @@
-/** What a page logs before it joins the tabs waits, grouped and bounded, and never leaks from a tab outside the attempt. */
 import { EventEmitter } from 'node:events';
 import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { PageLogTracker } from '../../src/app-log.ts';
 
-/** A page that only closes, which is all the tracker listens for. */
 function page(): { page: Page; close: () => void } {
   const events = new EventEmitter();
   return { page: events as unknown as Page, close: () => { events.emit('close'); } };
 }
 
-/** Records what the tracker hands on, as `text@screen`, or `text@app` with no screen. */
 function recorder() {
   const delivered: string[] = [];
   const deliver = (text: string) => (screen: { readonly id: string } | undefined) => {

@@ -1,12 +1,8 @@
-// Modeled on `@next/internal/require-disable-reason` (https://github.com/vercel/next.js)
-// and the disable-reason check in https://github.com/cloudflare/workers-sdk.
-
 import { defineRule } from '@oxlint/plugins';
 
 const MIN_REASON_LENGTH = 10;
 const MIN_REASON_WORDS = 2;
 
-// ESLint parses directives from the trimmed comment value, so `/** oxlint-disable */` and prose are not directives.
 const DIRECTIVE = /^(eslint|oxlint)-disable(-next-line|-line)?(?=\s|$)/u;
 const DESCRIPTION_SEPARATOR = /\s-{2,}(?:\s|$)/u;
 
@@ -95,7 +91,6 @@ function parseDirective(text: string): Directive | undefined {
       .split(',')
       .map((rule) => rule.trim())
       .filter((rule) => rule !== ''),
-    // Block comments may continue the reason over ` * ` prefixed lines.
     reason: reason.replaceAll(/\n\s*\*?/gu, ' ').replaceAll(/\s+/gu, ' ').trim(),
   };
 }

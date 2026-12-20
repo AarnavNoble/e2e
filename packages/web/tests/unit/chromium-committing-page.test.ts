@@ -1,8 +1,3 @@
-/**
- * Retrying top-level Chromium `Page.*` commands across the brief RenderDocument
- * commit gap (`-32000: Not attached to an active page`).
- */
-
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { Connection, type Transport } from '../../src/chromium/cdp/connection.ts';
@@ -38,7 +33,6 @@ const DEFAULT_REPLIES: Readonly<Record<string, object>> = {
   'Runtime.evaluate': { result: { value: 'complete' } },
 };
 
-/** Attaches a `CdpPage` to a fake flat CDP transport whose handler scripts replies and events. */
 async function attachScriptedPage(
   reply: (command: Command, count: number, emit: (message: object) => void) => Reply | 'defer' | undefined,
 ) {
@@ -218,7 +212,6 @@ describe('CdpPage history and reload during RenderDocument commit', () => {
     const { page, connection } = await attachScriptedPage((command, count, emit) => {
       if (command.method === 'Page.reload') {
         if (count === 1) {
-          // Earlier navigation commits and loads while the retry is sleeping.
           queueMicrotask(() => {
             emit({
               sessionId: 'S1',
@@ -380,7 +373,6 @@ describe('readDocument CDP transfer', () => {
       expect(counts.get('Runtime.getProperties')).toBeUndefined();
       expect(counts.get('Runtime.releaseObjectGroup')).toBeUndefined();
 
-      // Verify the installed PAGE_READ script itself returns a primitive string when documentElement is null (even with base64=false).
       const pageRead = runInNewContext(readSource, {
         Element: { prototype: {} },
         document: { documentElement: null },

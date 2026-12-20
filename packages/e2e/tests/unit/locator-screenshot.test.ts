@@ -1,9 +1,3 @@
-/**
- * `locator.screenshot()` cuts the engine's screenshot of the screen to the
- * one match's box, at the screenshot's own pixel density, and never keeps a
- * capture the match moved during.
- */
-
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,12 +10,10 @@ import { useFakeTime } from '../helpers/fake-time.ts';
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
 
-/** PNG bytes of a fixture image, encoded synchronously so a fake engine's screenshot can write them. */
 function pngOf(image: RgbaImage): Uint8Array {
   return encodeSync(image, { format: 'png' });
 }
 
-// A slow runner can only stall these synchronous fake engines, and on fake time a stall uses up no test's timeout.
 useFakeTime();
 
 const VIEWPORT = { width: 100, height: 50 };
@@ -41,7 +33,6 @@ function card(rect: NonNullable<SemanticNode['rect']>): SemanticNode {
   return { ref: { id: 'card', revision: '' }, role: 'group', name: 'Card', testId: 'card', rect };
 }
 
-/** The viewport at `scale` image pixels per viewport pixel, white, with `box` (in viewport pixels) red. */
 function screenImage(scale: number, box: NonNullable<SemanticNode['rect']>): RgbaImage {
   const width = VIEWPORT.width * scale;
   const height = VIEWPORT.height * scale;
@@ -55,7 +46,6 @@ function screenImage(scale: number, box: NonNullable<SemanticNode['rect']>): Rgb
   return { width, height, data };
 }
 
-/** A screen whose engine answers every screenshot with `image`, and whose one node is whatever `node` answers at each read, given the captures so far. */
 async function screenWith(
   image: RgbaImage,
   node: (captures: number) => SemanticNode,
@@ -80,7 +70,6 @@ async function screenWith(
   return { card: screen.getByTestId('card'), captures: () => captures };
 }
 
-/** Whether every pixel of the image is `color`. */
 function isAll(image: RgbaImage, color: readonly number[]): boolean {
   for (let at = 0; at < image.data.length; at += 4) {
     if (color.some((channel, index) => image.data[at + index] !== channel)) return false;
@@ -116,7 +105,6 @@ describe('locator.screenshot', () => {
 
   it('takes the capture again when the match moved during it, and keeps one file', async () => {
     const settled = { x: 10, y: 20, width: 30, height: 15 };
-    // The box moves during the first capture, then holds.
     const { card: locator, captures } = await screenWith(screenImage(1, settled), (taken) => card(taken === 0 ? { ...settled, y: 0 } : settled));
     const file = await locator.screenshot();
     expect(captures()).toBe(2);
@@ -135,7 +123,6 @@ describe('locator.screenshot', () => {
   });
 
   it('scales both axes by the width and cuts inside the viewport when the screenshot shows more', async () => {
-    // A 100 by 50 viewport at 2x, with 20 more image rows below it; the card's lower 30 rows are outside the viewport.
     const box = { x: 10, y: 40, width: 20, height: 40 };
     const image = screenImage(2, box);
     const taller: RgbaImage = { width: image.width, height: image.height + 20, data: new Uint8Array([...image.data, ...new Uint8Array(image.width * 20 * 4).fill(255)]) };
@@ -164,14 +151,12 @@ describe('locator.screenshot', () => {
       if (observations === 1) throw new EngineError('NODE_STALE', 'the document was replaced', { retryable: true });
     });
     expect(isAll(await decodePng(readFileSync(await locator.screenshot())), RED)).toBe(true);
-    // One that threw, then the viewport before and after the kept capture.
     expect(observations).toBe(3);
   });
 
   it('takes the capture again when the viewport changed size during it', async () => {
     const box = { x: 10, y: 20, width: 30, height: 15 };
     let captures = 0;
-    // The first capture is taken as the window doubles: its pixels belong to neither size.
     const viewport = (): { width: number; height: number } => (captures === 0 ? VIEWPORT : { width: 200, height: 100 });
     const { screen } = await screenOver({
       locate: (expression) => resolveExpression(expression, [card(box)]),
@@ -188,14 +173,12 @@ describe('locator.screenshot', () => {
     expect(captures).toBe(2);
     expect(readdirSync(path.join(artifactsDir, 'screenshots'))).toEqual([path.basename(file)]);
     const cut = await decodePng(readFileSync(file));
-    // The kept capture is the settled one: 100 image pixels across a 200 wide viewport, so the 30 by 15 box is 15 by 8.
     expect({ width: cut.width, height: cut.height }).toEqual({ width: 15, height: 8 });
   });
 
   it('scrolls the match back when the page moved it out of the viewport after the first scroll', async () => {
     const inView = { x: 10, y: 20, width: 30, height: 15 };
     let scrolls = 0;
-    // The first scroll lands, then a banner pushes the card below the viewport; the second scroll brings it back.
     const box = (): typeof inView => (scrolls === 1 ? { ...inView, y: 400 } : inView);
     let captures = 0;
     const { screen } = await screenOver({

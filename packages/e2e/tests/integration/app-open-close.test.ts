@@ -1,4 +1,3 @@
-/** `app.open()` and `app.close()` on the web engine: close ends every tab and keeps the browser context, open opens the app again. */
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { createServer, type Server } from 'node:http';
@@ -77,7 +76,6 @@ test('closed while recording', { video: 'on' }, async ({ app, screen, context })
       await context.newScreen('/other');
       expect(await context.screens()).toHaveLength(2);
 
-      // A running app keeps the page and brings the first tab forward.
       await context.screen.navigate('/elsewhere');
       await (await context.screens())[1]!.activate();
       await context.app.open();
@@ -99,7 +97,6 @@ test('closed while recording', { video: 'on' }, async ({ app, screen, context })
       expect(await screen.isClosed()).toBe(false);
       expect(await context.screen.title()).toBe('Page /');
 
-      // A restart opens the app again, keeping the cookies.
       await context.app.open({ restart: true });
       expect(await context.screen.title()).toBe('Page /');
       expect((await context.cookies()).map((cookie) => cookie.name)).toEqual(['kept']);

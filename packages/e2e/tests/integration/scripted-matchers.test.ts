@@ -1,10 +1,3 @@
-/**
- * `expect(locator)` through the real runner against the scripted engine:
- * every matcher and a few negations pass on the reference screen, every failure
- * names the observed state and opens with the caller's message when there is
- * one, a matcher honors its timeout, and an ambiguous locator fails at once.
- */
-
 import { describe, expect, it } from 'vitest';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { failed, passed, scriptedSuite, step } from '../helpers/scripted-suite.ts';
@@ -207,7 +200,6 @@ test('a message opens an ambiguous locator screenshot failure', async ({ screen 
 });
 `;
 
-/** Every failing matcher test in the fixture, with the fragments its error message must carry. */
 const FAILURES: [string, ...string[]][] = [
   ['toBeVisible fails on a hidden node', 'expect.toBeVisible failed', 'expected: visible', 'observed: states: hidden (match count 1)'],
   ['toBeHidden fails on a visible node', 'expected: hidden or absent', 'observed: visible (match count 1)'],
@@ -231,7 +223,6 @@ const FAILURES: [string, ...string[]][] = [
   ['a message opens a negated locator failure', 'the form submitted: expect.not.toBeVisible failed', 'expected: not visible'],
 ];
 
-/** The value and text matchers a secure field refuses, negated and in list form too. */
 const SECURE_DENIALS = [
   'toHaveValue on a secure field is denied',
   'a negated toHaveValue on a secure field is denied',
@@ -301,14 +292,12 @@ describe('scripted engine: expect(locator) matchers', () => {
     expect(timedStep.status).toBe('failed');
     expect(timedStep.durationMs).toBeGreaterThanOrEqual(250);
     const ambiguous = failed(run.outcome, 'an ambiguous locator fails an assertion at once', 'LOCATOR_AMBIGUOUS', 'matched 2 nodes');
-    // At once: well inside the 3000 ms the test allowed the matcher.
     expect(step(ambiguous, 'expect.toBeVisible').durationMs).toBeLessThan(3_000);
     expect(ambiguous.error?.details).toMatchObject({ matches: 2, locator: 'getByText("Duplicated")' });
     expect(ambiguous.error?.message.startsWith('locator matched 2 nodes')).toBe(true);
     const labelled = failed(run.outcome, 'a message opens an ambiguous locator failure', 'LOCATOR_AMBIGUOUS');
     expect(labelled.error?.message.startsWith('the banner shows: locator matched 2 nodes, expected exactly one: getByText("Duplicated")')).toBe(true);
     expect(labelled.error?.details).toEqual(ambiguous.error?.details);
-    // The engine's error is the cause, so the stack still starts where the locator was resolved.
     expect(labelled.error?.stack?.split('\n')[1]).toBe(ambiguous.error?.stack?.split('\n')[1]);
     const screenshot = failed(run.outcome, 'a message opens an ambiguous locator screenshot failure', 'LOCATOR_AMBIGUOUS');
     expect(screenshot.error?.message.startsWith('the banner shows: locator matched 2 nodes, expected exactly one: getByText("Duplicated")')).toBe(true);

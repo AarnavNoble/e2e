@@ -1,4 +1,3 @@
-/** `@e2e-dev/core` contexts as they open: secrets a storage Blob carries, opening failures, and a dispose that races an opening. */
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -13,7 +12,6 @@ import type { ScriptedNode } from '../helpers/scripted-scene.ts';
 const PROJECTS = path.join(import.meta.dirname, '..', 'tmp-projects');
 
 const TOKEN = 'carried-token-7741';
-/** A screen that shows the token, as an app echoes a value its stored session holds. */
 const echoing = (): ScriptedNode[] => [{ id: 'echo', role: 'paragraph', name: '', text: `signed in as ${TOKEN}` }];
 
 describe('@e2e-dev/core context opening', { timeout: 30_000 }, () => {
@@ -36,7 +34,6 @@ describe('@e2e-dev/core context opening', { timeout: 30_000 }, () => {
     return opened;
   }
 
-  /** Storage read on a context configured with `TOKEN`, which is disposed of before the Blob is restored anywhere. */
   async function savedStorage(): Promise<Blob> {
     const saving = await launch(createFakeEngine({ scene: echoing, storage: true }).engine, { cwd: dir, app: FAKE_APP, secrets: { TOKEN } });
     const storage = await saving.storage.get();
@@ -58,7 +55,6 @@ describe('@e2e-dev/core context opening', { timeout: 30_000 }, () => {
     await using runtime = prepare(createFakeEngine({ scene: echoing, storage: true }).engine, { cwd: dir, app: FAKE_APP });
     const plain = await launch(runtime);
     await plain.screen.navigate('/');
-    // Nothing configured or shared names the value yet.
     expect(await plain.screen.tree()).toContain(TOKEN);
 
     const sibling = await launch(runtime, { storage });

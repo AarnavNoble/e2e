@@ -17,7 +17,6 @@ import { expect } from 'e2e';
 import type { Locator } from 'e2e';
 import { content } from './helpers.ts';
 
-/** The `aria-label` of every current match, in document order. */
 async function labels(locator: Locator): Promise<(string | null)[]> {
   return Promise.all((await locator.all()).map((match) => match.getAttribute('aria-label')));
 }

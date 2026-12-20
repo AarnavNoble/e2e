@@ -4,23 +4,18 @@ import { missingKey } from './api-key.ts';
 import { recorded } from './budget.ts';
 import type { DecisionRequest } from './questions.ts';
 import type { DecisionExecutorOptions, DecisionFilterOptions } from './types.ts';
-/** Transport retries per decide call. */
 const MAX_RETRIES = 3;
 type AiModule = typeof import('ai');
 let aiModule: Promise<AiModule> | undefined;
-/** Loads the AI SDK on first decision call and caches the module promise. */
 function loadAi(): Promise<AiModule> {
   return (aiModule ??= import('ai'));
 }
 type DecideResult = Awaited<ReturnType<typeof experimental_decide>>;
-/** One call's boolean answers and what it spent. */
 export interface BooleanAnswers {
-  /** Each answer's probability of true, by question id; undefined where the model gave none. */
   readonly probabilities: Readonly<Record<string, number | undefined>>;
   readonly usage: DecideResult['usage'];
   readonly providerMetadata: DecideResult['providerMetadata'];
 }
-/** Asks `questions`, instructions by id, as boolean questions in one decide call against `state`, for the test filter. */
 export async function decideBooleans(
   { model, providerOptions }: DecisionFilterOptions,
   state: Experimental_DecisionState,
@@ -38,27 +33,16 @@ export async function decideBooleans(
   });
   return { probabilities: Object.fromEntries(Object.keys(questions).map((id) => [id, answers[id]?.probability])), usage, providerMetadata };
 }
-/**
- * A choice carries the selected option and its probability. A score carries
- * the probability-weighted level and the mass within half a level of it.
- */
 type Selection = ({ readonly choice: string; readonly score?: never } | { readonly score: number; readonly choice?: never }) & {
   readonly probability: number;
 };
-/** One answer with the provider's confidence. */
 export type Decision = Selection & { readonly confidence: number };
-/** One answer as the SDK returns it, before validation. */
 interface RawAnswer {
   readonly type: string;
   readonly choice?: string;
   readonly score?: number;
   readonly probabilities?: Record<string, number>;
 }
-/**
- * Makes one decide call under the step budget and returns the answers.
- * This is the only file that touches the SDK decide API, so a rename
- * there stays a one-file change.
- */
 export async function decide(
   ctx: StepExecutorContext,
   model: DecisionExecutorOptions['model'],
@@ -66,7 +50,6 @@ export async function decide(
   providerOptions?: DecisionExecutorOptions['providerOptions'],
 ): Promise<Record<string, Decision>> {
   const screenshot = request.screenshot;
-  // The screenshot rides beside the JSON state as a file part; a text-only provider rejects it before the request.
   const state: Experimental_DecisionState =
     screenshot === undefined
       ? request.state
@@ -81,7 +64,6 @@ export async function decide(
         state,
         questions: request.questions,
         ...(providerOptions === undefined ? {} : { providerOptions }),
-        // Transport retries for a rate limit or a 5xx, as the runner's own adapter has; a bad answer never retries.
         maxRetries: MAX_RETRIES,
         abortSignal: ctx.signal,
       });
@@ -103,10 +85,6 @@ export async function decide(
   }
   return decisions;
 }
-/**
- * The choice or score and its probability. A gateway fallback can return
- * an answer without a distribution. Treat it as committed with probability 1.
- */
 function selected(answer: RawAnswer | undefined): Selection {
   if (answer === undefined || (answer.type !== 'choice' && answer.type !== 'score')) {
     throw new AgentError('MODEL_OUTPUT_INVALID', 'The decision model returned no choice or score answer.');
@@ -131,7 +109,6 @@ function selected(answer: RawAnswer | undefined): Selection {
   }
   return { choice, probability };
 }
-/** Provider-reported confidence for one question, or 0 when absent. */
 function reportedConfidence(metadata: Record<string, Record<string, unknown>> | undefined, id: string): number {
   for (const section of Object.values(metadata ?? {})) {
     const confidence = section['confidence'];
@@ -142,7 +119,6 @@ function reportedConfidence(metadata: Record<string, Record<string, unknown>> | 
   }
   return 0;
 }
-/** Maps SDK failures onto the runner error codes without echoing provider text. */
 function decideError(ai: AiModule, error: unknown, signal: AbortSignal): unknown {
   signal.throwIfAborted();
   if (isAgentError(error)) return error;
@@ -158,12 +134,6 @@ function decideError(ai: AiModule, error: unknown, signal: AbortSignal): unknown
   }
   return new AgentError('MODEL_PROVIDER_FAILED', 'The decision model call failed.');
 }
-/**
- * The question ids the decision model refused, or undefined when the error
- * is no refusal. The SDK throws its own refusal error naming them; a
- * provider that reports the refusal as an answer of the wrong type is read
- * from the rejected answers.
- */
 function refused(ai: AiModule, error: unknown): readonly string[] | undefined {
   if (ai.Experimental_DecisionRefusalError.isInstance(error)) return error.questionIds;
   if (!ai.InvalidResponseDataError.isInstance(error)) return undefined;

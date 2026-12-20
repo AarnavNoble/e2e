@@ -14,7 +14,6 @@ afterEach(() => {
   for (const timer of timers.splice(0)) clearTimeout(timer);
 });
 
-/** A screen whose every locate reports the frame missing until `frameAfterMs`, then finds `pay`. */
 async function closedFrame(frameAfterMs = Number.POSITIVE_INFINITY) {
   let frame = false;
   if (Number.isFinite(frameAfterMs)) timers.push(setTimeout(() => (frame = true), frameAfterMs));

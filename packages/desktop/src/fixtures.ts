@@ -1,5 +1,3 @@
-/** What a `desktop()` target adds to a test, as types only. */
-
 import type { App, WindowScreen } from '@e2e-dev/core';
 import type { EngineExtensionOf, ContextBase, WindowScreens } from '@e2e-dev/core/engine';
 import type { DesktopPlatform } from './options.ts';

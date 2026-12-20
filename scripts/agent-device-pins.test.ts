@@ -5,15 +5,12 @@ import type { PackageManifest } from './public-packages.ts';
 
 const engine: PackageManifest = { name: '@e2e-dev/mobile', version: '0.12.9', dependencies: { 'agent-device': '0.21.44' } };
 
-/** Engine releases as tags would give them: each released version and the agent-device it pinned. */
 function releases(history: Record<string, string>): EngineReleases {
   return { versions: Object.keys(history), pinOf: (version) => history[version] };
 }
 
-/** Tags up to 0.12.9, which pinned 0.21.42; the pin 0.21.44 is not released yet, so it ships in 0.12.10. */
 const history = releases({ '0.12.8': '0.21.39', '0.12.9': '0.21.42' });
 
-/** A provider package pinning `driver` at `version`, peering on the engine at `floor`. */
 function provider(name: string, driver: string, version: string, floor: string | undefined): PackageManifest {
   return {
     name,
@@ -48,7 +45,6 @@ void describe('agentDevicePins', () => {
   });
 
   void it('flags a bump that moved every pin and no floor', () => {
-    // 0.12.10 is released with 0.21.44; every pin moved to 0.21.45, every floor stayed.
     const released = releases({ '0.12.9': '0.21.42', '0.12.10': '0.21.44' });
     const bumped = { ...engine, version: '0.12.10', dependencies: { 'agent-device': '0.21.45' } };
     const { problems } = agentDevicePins([
@@ -61,7 +57,6 @@ void describe('agentDevicePins', () => {
   });
 
   void it('points a floor on an older release at the first release that ships the pin, as #2304 needed', () => {
-    // Every pin moved 0.21.42 -> 0.21.43 while 0.12.9 (the newest tag) still ships 0.21.42.
     const moved = { ...engine, dependencies: { 'agent-device': '0.21.43' } };
     const { problems } = agentDevicePins([
       moved,
@@ -84,7 +79,6 @@ void describe('agentDevicePins', () => {
   });
 
   void it('accepts a floor a minor release skipped, as the version commit for 0.13.0 has it', () => {
-    // 0.12.10 is never released: changesets cut 0.13.0, and every release >=0.12.10 ships 0.21.44.
     const { problems } = agentDevicePins([{ ...engine, version: '0.13.0' }, provider('@e2e-dev/e2b', 'agent-device', '0.21.44', '0.12.10')], history);
     assert.deepEqual(problems, []);
   });
@@ -113,7 +107,6 @@ void describe('agentDevicePins', () => {
   });
 
   void it('flags a pin moved back to an older release when the range also admits a later release on another pin', () => {
-    // 0.12.8 shipped 0.21.39, but >=0.12.8 also admits 0.12.9, which pins 0.21.42.
     const reverted = { ...engine, dependencies: { 'agent-device': '0.21.39' } };
     const { problems } = agentDevicePins([reverted, provider('@e2e-dev/limrun', 'agent-device', '0.21.39', '0.12.8')], history);
     assert.equal(problems.length, 1);
@@ -121,14 +114,12 @@ void describe('agentDevicePins', () => {
   });
 
   void it('does not count a release past the range\'s major as admitted', () => {
-    // 1.0.0 pins another agent-device, but >=0.12.10 <1 stops below it.
     const major = releases({ '0.12.9': '0.21.42', '0.12.10': '0.21.44', '1.0.0': '0.22.0' });
     const { problems } = agentDevicePins([{ ...engine, version: '0.12.10' }, provider('@e2e-dev/e2b', 'agent-device', '0.21.44', '0.12.10')], major);
     assert.deepEqual(problems, []);
   });
 
   void it('suggests a floor within the range\'s major, past a release of another major', () => {
-    // 1.0.0 shipped from main while 0.12.11 is cut from a maintenance branch; 0.12.10 is the first 0.x release on the pin.
     const released = releases({ '0.12.9': '0.21.42', '0.12.10': '0.21.44', '1.0.0': '0.22.0' });
     const { problems } = agentDevicePins([{ ...engine, version: '0.12.11' }, provider('@e2e-dev/e2b', 'agent-device', '0.21.44', '0.12.9')], released);
     assert.equal(problems.length, 1);
@@ -218,7 +209,6 @@ void describe('agentDevicePins', () => {
 });
 
 void describe('engineReleases', () => {
-  /** A git that knows `tags` and the engine manifest each one holds. */
   function git(tags: Record<string, string | undefined>, calls: string[][] = []): (...args: string[]) => string | undefined {
     return (...args) => {
       calls.push(args);

@@ -1,9 +1,3 @@
-/**
- * The checks of `e2e doctor` for a mobile target: agent-device's own doctor
- * (its install, the platform toolchain, the device, the app) for each device
- * the target names, and the build `appPath` points at.
- */
-
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { EngineDoctorCheck } from '@e2e-dev/core/engine';
@@ -17,19 +11,12 @@ import { attachTarget, type AttachedSession } from './attach.ts';
 import { bindConfiguredDevices, isDeviceList, listDevices } from './pool.ts';
 import type { MobileRuntime } from './worker.ts';
 
-/** Checks that apply to the whole machine, reported once however many devices the target names. */
 const MACHINE_CHECKS = new Set(['agent-device', 'toolchain', 'ios-runner-cache']);
 
-/**
- * Checks e2e drops: `metro` because only the app knows whether it loads its
- * bundle from a dev server, `target-app-device` because it only says the app
- * check had no single booted device to run on, which a run boots.
- */
 const DROPPED_CHECKS = new Set(['metro', 'target-app-device']);
 
 const CHECK_ID = /^[a-z][a-z0-9-]*$/;
 
-/** What the checks read: the target's app, where its paths resolve, and the doctor's signal and progress lines. */
 export interface DoctorInfo {
   readonly app: MobileAppDeclaration;
   readonly projectRoot: string;
@@ -37,15 +24,6 @@ export interface DoctorInfo {
   readonly log: (line: string) => void;
 }
 
-/**
- * Runs agent-device's doctor once per device the target names (once with no
- * device, for the booted one a run picks) and checks the build `appPath`
- * names. A provider's devices are not on this machine, and the provider
- * reads `appPath` its own way, so neither is checked for one. When the
- * target attaches to an open session (`AGENT_DEVICE_SESSION`, or a `session`
- * that is open), the session is checked instead, agent-device's doctor runs
- * on its device, and the daemon that holds it is left alone.
- */
 export async function mobileDoctor(runtime: MobileRuntime, info: DoctorInfo): Promise<readonly EngineDoctorCheck[]> {
   const { options, createClient } = runtime;
   const { device } = options;
@@ -97,13 +75,6 @@ export async function mobileDoctor(runtime: MobileRuntime, info: DoctorInfo): Pr
   return checks;
 }
 
-/**
- * The binding each configured device is checked under, resolved the way
- * `provision` resolves it, so a phone's UDID or adb serial reaches agent-device
- * as an id and not as a name. A listing that fails leaves every entry a
- * name: agent-device's doctor then reports the toolchain or device it could
- * not reach, which is the finding, instead of the run ending on the error.
- */
 async function doctorBindings(
   devices: readonly (string | undefined)[],
   options: MobileOptions,
@@ -122,20 +93,12 @@ async function doctorBindings(
   return bound;
 }
 
-/** agent-device's status as an e2e one; `info` is evidence, not a finding, so it reports nothing. */
 function statusOf(status: string): EngineDoctorCheck['status'] | undefined {
   return status === 'pass' || status === 'warn' || status === 'fail' ? status : undefined;
 }
 
 type IosTargetKind = 'simulator' | 'device' | 'unknown';
 
-/**
- * Whether the target drives simulators or physical devices, from
- * agent-device's inventory alone, which reports each entry's `kind`: a
- * configured device the inventory does not list, or an inventory that cannot
- * be read, is `unknown`, and the build check then trusts the build. With no
- * device configured the engine drives the booted ones, or boots a simulator.
- */
 async function classifyIosTarget(
   devices: readonly (string | undefined)[],
   client: AgentDeviceClient,
@@ -160,14 +123,12 @@ async function classifyIosTarget(
       return entries.find((entry) => entry.id === target || (typeof entry.name === 'string' && normalizeDeviceName(entry.name) === normalized));
     });
     if (!matched.every((entry) => entry !== undefined)) return 'unknown';
-    // One simulator in the configured pool is enough: the build has to install there too.
     if (matched.some((entry) => entry.kind === 'simulator')) return 'simulator';
     if (matched.every((entry) => entry.kind === 'device')) return 'device';
     return 'unknown';
   }
   const booted = entries.filter((entry) => entry.platform === 'ios' && entry.booted === true);
   if (booted.length === 0) return 'simulator';
-  // Every run names sessions after its own run id, so a claimed device is another run's.
   const free = booted.filter((entry) => typeof entry.claimedBy?.session !== 'string');
   if (free.length === 0) return 'unknown';
   if (free.every((entry) => entry.kind === 'simulator')) return 'simulator';
@@ -179,23 +140,12 @@ function normalizeDeviceName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s_]+/g, ' ');
 }
 
-/**
- * The simulator SDK for a device platform `CFBundleSupportedPlatforms` names:
- * an iOS simulator target also drives tvOS and visionOS simulators, each
- * built with its own SDK.
- */
 const SIMULATOR_SDK: Readonly<Record<string, string>> = {
   iPhoneOS: 'iphonesimulator',
   AppleTVOS: 'appletvsimulator',
   XROS: 'xrsimulator',
 };
 
-/**
- * Whether the build `appPath` names is on disk, and for an iOS `.app` bundle
- * whether its `Info.plist` is a simulator build matching `app.bundleId`;
- * `classify` tells whether the target drives simulators, read only for a
- * device build.
- */
 async function buildCheck(
   options: MobileOptions,
   info: DoctorInfo,
@@ -224,7 +174,6 @@ async function buildCheck(
 
   const rawPlatforms = plist.CFBundleSupportedPlatforms;
   const platforms = Array.isArray(rawPlatforms) ? rawPlatforms.filter((entry): entry is string => typeof entry === 'string') : undefined;
-  // iPhoneSimulator, AppleTVSimulator, XRSimulator: any simulator platform is a simulator build.
   if (platforms !== undefined && !platforms.some((platform) => platform.endsWith('Simulator'))) {
     const targetKind = await classify();
     if (targetKind === 'simulator') {

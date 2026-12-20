@@ -10,7 +10,6 @@ function node(role: string, name: string, extra: Partial<SemanticNode> = {}): Se
   return { ref: { id: 'l1', revision: 'l1' }, role, name, ...extra };
 }
 
-/** A session with no secret registered renders every node as it is. */
 const keep = (text: string): string => text;
 
 describe('locateQuery', () => {

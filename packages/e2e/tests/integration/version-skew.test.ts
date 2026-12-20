@@ -21,7 +21,6 @@ const { loadConfigModule } = (await import(loaderModule)) as typeof import('../.
 const { collect } = (await import(collectModule)) as typeof import('../../src/collect/collect.ts');
 const { resolveConfig } = (await import(resolveModule)) as typeof import('../../src/config/resolve-run.ts');
 
-/** Installs a copy of the built `@e2e-dev/core` with `manifest` and returns its root directory. */
 function install(name: string, copied: string, packageName = '@e2e-dev/core'): string {
   const root = path.join(dir, name);
   cpSync(path.join(coreRoot, 'dist'), path.join(root, 'dist'), { recursive: true });
@@ -29,7 +28,6 @@ function install(name: string, copied: string, packageName = '@e2e-dev/core'): s
   return root;
 }
 
-/** Imports `first` then `second` in one fresh Node.js process and returns what it printed. */
 function runPair(first: string, second: string, body: string): string {
   const script = `
 const a = await import(${JSON.stringify(first)});
@@ -107,17 +105,14 @@ it('surfaces INVALID_CONFIG through loadConfigModule, collect, and CLI exit code
     { targets: [{ name: 'local', engine: stubEngine('local') }], tests: ['tests/**/*.e2e.mjs'] },
     { projectRoot, env: {} as NodeJS.ProcessEnv },
   );
-  // An unrelated file-local configuration error in an unselected file stays skipped on a narrowed run.
   const narrowed = await collect(config, ['tests/good.e2e.mjs']);
   expect(narrowed.files.map((file) => file.file)).toEqual(['tests/good.e2e.mjs']);
   expect(narrowed.uncollected.map((file) => file.file)).toEqual(['tests/cfgerr.e2e.mjs']);
-  // When selected, a file-local configuration error still names the file.
   await expect(collect(config, ['tests/cfgerr.e2e.mjs'])).rejects.toMatchObject({
     code: 'COLLECTION_ERROR',
     message: expect.stringContaining('failed to collect tests/cfgerr.e2e.mjs'),
   });
 
-  // Version skew still fails fast with INVALID_CONFIG even when narrowed to another file.
   writeFileSync(path.join(projectRoot, 'tests', 'skewed.e2e.mjs'), `import ${JSON.stringify(skewedEngine)};\n`);
   await expect(collect(config, ['tests/good.e2e.mjs'])).rejects.toMatchObject({
     code: 'INVALID_CONFIG',

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { repeatedLines, split } from './docs-prose.ts';
 
-/** The texts `repeatedLines` finds in a page made of `lines`. */
 function repeats(...lines: string[]): string[] {
   return repeatedLines(lines.join('\n')).map(({ text }) => text);
 }
@@ -16,7 +15,6 @@ void describe('split', () => {
   });
 
   void it('closes a fence only on the same character, at least as long, with nothing after it', () => {
-    // A shorter fence, a fence with an info string, and the other fence character stay inside the block.
     const { prose, code } = split('````md\n```\n````ts\n~~~~\n````\nAfter the block.');
     assert.deepEqual(code, ['````md\n```\n````ts\n~~~~\n````']);
     assert.deepEqual(prose, ['', '', '', '', '', 'After the block.']);
@@ -31,7 +29,6 @@ void describe('split', () => {
 
 void describe('repeatedLines', () => {
   void it('finds the tail a suggestion anchored one line too high leaves, at its line in the file', () => {
-    // docs/hi/mobile.mdx on #2035: the old line 293 survived below its replacement.
     const page = [
       '---',
       'title: मोबाइल',
@@ -51,7 +48,6 @@ void describe('repeatedLines', () => {
   });
 
   void it('passes the same paragraph once the suggestion is applied to the right lines', () => {
-    // The fixed paragraph on #2035.
     const lines = [
       '`device.clearKeychain()` सिम्युलेटर का keychain रीसेट करता है। `app.clearState()`',
       'keychain को नहीं छूता। `clearKeychain()` कॉल करने पर, पहले से सेव किया हुआ सेशन',
@@ -87,7 +83,6 @@ void describe('repeatedLines', () => {
   });
 
   void it('ends the frontmatter at its first closing line, even with a --- line in a later code block', () => {
-    // docs/ja/migrate/maestro.mdx has a `---` line inside a code block.
     const page = ['---', 'title: Maestro', '---', '', '```yaml', 'appId: x', '---', '```'];
     page.push('The job exits 1.', 'job exits 1.');
     assert.deepEqual(repeatedLines(page.join('\n')), [{ line: 10, text: 'job exits 1.' }]);

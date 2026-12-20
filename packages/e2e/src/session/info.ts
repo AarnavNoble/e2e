@@ -1,8 +1,3 @@
-/**
- * Structured session snapshots, catalog projections, and call-result metadata
- * shared by `SessionHost`, the CLI daemon, and the IPC wire protocol.
- */
-
 import type { ErrorCategory } from '@e2e-dev/core/lib/internal/errors';
 import type { HeldTestAttachment } from '../run/step-attachment-wire.ts';
 import type { SessionCatalog } from '../session-tools/catalog.ts';
@@ -10,7 +5,6 @@ import type { ToolContract } from '../session-tools/tool-contract.ts';
 import { catalogLine, catalogTool, describeToolDetail, toolContract, unavailableSessionTool, type McpToolResult } from '../session-tools/tools.ts';
 import type { SessionHints } from '../session-tools/surface.ts';
 
-/** Summary of one live session, for `e2e session list`. */
 export interface SessionInfo {
   readonly id: string;
   readonly kind: 'standalone' | 'attached';
@@ -24,7 +18,6 @@ export interface SessionInfo {
   readonly outputDir?: string | undefined;
 }
 
-/** A session's opening text and metadata. */
 export interface OpenSessionResult {
   readonly id: string;
   readonly target: string;
@@ -35,7 +28,6 @@ export interface OpenSessionResult {
   readonly text: string;
 }
 
-/** A session's catalog or one tool's contract, with the text that renders it. */
 export type CatalogInfo =
   | {
       readonly kind: 'list';
@@ -52,15 +44,12 @@ export type CatalogInfo =
       readonly tool: ToolContract;
     };
 
-/** What a close reports: whether a session was open to close, and what happened. */
 export interface SessionClose {
   readonly closed: boolean;
   readonly text: string;
 }
 
-/** Tool call result plus session metadata and classified error details. */
 export interface CallResultWithMeta {
-  /** An attached worker redacts the name with the held test's secrets. */
   readonly tool?: string;
   readonly sessionId: string;
   readonly outputDir?: string | undefined;
@@ -69,7 +58,6 @@ export interface CallResultWithMeta {
   readonly errorCategory?: ErrorCategory | undefined;
 }
 
-/** Builds the catalog or single-tool contract for a standalone session. */
 export function standaloneCatalogInfo(
   session: {
     readonly id: string;
@@ -109,7 +97,6 @@ export function standaloneCatalogInfo(
   };
 }
 
-/** Builds the catalog or single-tool contract for an attached held-test session. */
 export async function attachedCatalogInfo(
   session: {
     readonly id: string;

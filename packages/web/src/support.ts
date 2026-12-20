@@ -1,5 +1,3 @@
-/** Shared error translation, filename, and swipe helpers for the Playwright engine. */
-
 import { statSync, type Stats } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import type { ElementHandle, Frame, FrameLocator, Locator as PwLocator, Mouse, Page } from 'playwright-core';
@@ -11,31 +9,12 @@ import { CLOSED_SHADOW_ROOTS_KEY } from './closed-shadow.ts';
 
 export const DEFAULT_VIEWPORT = { width: 1280, height: 720 } as const;
 
-/**
- * The page's viewport in CSS pixels: the emulated size when one is set, else
- * the window's, measured in the page, since `viewport: null` follows the
- * window and Playwright then reports no size of its own.
- */
 export async function currentViewport(page: Page): Promise<ViewportSize> {
   const emulated = page.viewportSize();
   if (emulated !== null) return emulated;
   return page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
 }
 
-/**
- * Moves `page` one entry back or forward through its history and waits for
- * the entry to load, within `operation`'s budget. With no entry to go to,
- * it throws `NOT_ACTIONABLE` and the tab stays.
- *
- * Chromium's history is read over CDP before the move. Playwright then
- * answers `null` both when there is no entry and when the entry brought no
- * response (an entry of the same document, `about:blank`), and only the
- * second navigates the main frame. A page that navigates itself during the
- * call, such as a router's `pushState` or `replaceState`, makes a call with
- * no entry resolve on Firefox and WebKit; on Chromium only a navigation by
- * the page that removes the forward entry between the read and the move,
- * such as `pushState`, does.
- */
 export async function traverseHistory(page: Page, direction: 'back' | 'forward', browser: BrowserName, operation: EngineCall): Promise<void> {
   const noEntry = () => new EngineError('NOT_ACTIONABLE', `the tab has no page to go ${direction} to`, { retryable: false });
   let timeout = operation.timeoutMs;
@@ -48,14 +27,9 @@ export async function traverseHistory(page: Page, direction: 'back' | 'forward',
       const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
       if (entries[currentIndex + (direction === 'back' ? -1 : 1)] === undefined) throw noEntry();
     } finally {
-      // FIXME: detaching waits until a pending cross-document navigation
-      // commits, which would hold the move behind it and change its outcome.
-      // Nothing awaits it, so the catch stops an unhandled rejection when
-      // the tab closes first.
       void cdp.detach().catch(() => undefined);
     }
 
-    // The read can outlast the step: a step that ended moves nothing.
     operation.signal.throwIfAborted();
     timeout = deadline - Date.now();
     if (timeout <= 0) throw new EngineError('OPERATION_TIMEOUT', 'navigation timed out', { retryable: false });
@@ -92,12 +66,6 @@ function withinViewport(point: Point, viewport: { width: number; height: number 
   return point.x >= 0 && point.y >= 0 && point.x <= viewport.width && point.y <= viewport.height;
 }
 
-/**
- * A resolved node is addressed either by a deterministic locator expression or
- * by an element handle made from one agent observation's element list.
- * Handles are always elements: the in-page observation walk records `Element`
- * nodes only.
- */
 export type ActionTarget =
   | { readonly kind: 'locator'; readonly locator: PwLocator }
   | { readonly kind: 'element'; readonly element: ElementHandle<Element> };
@@ -109,12 +77,6 @@ interface Rect {
   height: number;
 }
 
-/**
- * Action surface Locator and ElementHandle share with identical signatures.
- * Operations whose behavior diverges between the two kinds (bounding box,
- * evaluate, page ownership, drag) have explicit helpers below so every fork is
- * visible at its call site instead of hidden behind a uniform interface.
- */
 type Actionable = Pick<
   PwLocator,
   | 'click'
@@ -127,12 +89,10 @@ type Actionable = Pick<
   | 'setInputFiles'
 >;
 
-/** Narrows one action target to the shared Playwright action surface. */
 export function asActionable(target: ActionTarget): Actionable {
   return target.kind === 'locator' ? target.locator : target.element;
 }
 
-/** Owning page of one action target. */
 export async function targetPage(target: ActionTarget): Promise<Page> {
   if (target.kind === 'locator') return target.locator.page();
   const frame = await target.element.ownerFrame();
@@ -140,18 +100,12 @@ export async function targetPage(target: ActionTarget): Promise<Page> {
   return frame.page();
 }
 
-/**
- * Bounding box of one action target. A locator waits up to `timeout` for its
- * element to resolve; an element handle is already resolved, so its box is
- * read immediately.
- */
 function targetBoundingBox(target: ActionTarget, timeout: number): Promise<Rect | null> {
   return target.kind === 'locator'
     ? target.locator.boundingBox({ timeout })
     : target.element.boundingBox();
 }
 
-/** Minimal scroll that brings one target into view, without centring it. */
 async function scrollIntoViewNearest(target: ActionTarget): Promise<void> {
   const scroll = (el: Element): void => {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -160,41 +114,17 @@ async function scrollIntoViewNearest(target: ActionTarget): Promise<void> {
   else await target.element.evaluate(scroll);
 }
 
-/**
- * Drags one target onto another with the pointer.
- *
- * `Locator.dragTo` exists but takes a locator on both sides, and a node the
- * agent reached through its observed reference is an element handle — which used
- * to make the whole verb unavailable for exactly the elements that have no
- * locator: an unlabelled thumbnail, an empty drop zone. Driving the pointer
- * works for both kinds because a handle has a bounding box like anything else.
- *
- */
 export async function performPointerDrag(
   source: ActionTarget,
   destination: ActionTarget,
   timeout: number,
 ): Promise<void> {
-  // Hover the source first: it auto-waits for actionability and scrolls the
-  // source into view, and the gesture starts there, so its position is the one
-  // that has to hold.
   await asActionable(source).hover({ timeout });
   const page = await targetPage(source);
   const viewport = await currentViewport(page);
   let from = await targetBoundingBox(source, timeout);
   let to = await targetBoundingBox(destination, timeout);
 
-  // A pointer can only be put at a viewport coordinate, so a destination below
-  // the fold has to be brought into view — `Locator.dragTo` scrolls both sides,
-  // and a pointer sequence that skips it aims where no element is and drops
-  // nothing.
-  //
-  // Neither obvious tool fits. `scrollIntoViewIfNeeded` centres the destination,
-  // which pushes the source out and costs the position hovering just
-  // established. `mouse.wheel` does not wait for the scroll it causes, so the
-  // boxes read after it are a race. `scrollIntoView({ block: 'nearest' })`
-  // scrolls the smallest amount that reveals the element, synchronously, which
-  // keeps both endpoints on screen whenever they can be.
   if (to !== null && !withinViewport(centreOf(to), viewport)) {
     await scrollIntoViewNearest(destination);
     from = await targetBoundingBox(source, timeout);
@@ -208,10 +138,6 @@ export async function performPointerDrag(
   }
   const start = centreOf(from);
   const end = centreOf(to);
-  // Endpoints that cannot be on screen together are reported rather than dragged
-  // between: a pointer sequence aimed off-screen looks like a drag that ran and
-  // leaves the page untouched, which surfaces later as a confusing assertion
-  // instead of the drag failure it is.
   for (const [label, point] of [
     ['source', start],
     ['destination', end],
@@ -227,18 +153,14 @@ export async function performPointerDrag(
   }
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  // Two moves: HTML5 drag-and-drop commits on `dragover`, and one move into the
-  // destination does not always produce one.
   await page.mouse.move(end.x, end.y, { steps: 2 });
   await page.mouse.move(end.x, end.y);
   await page.mouse.up();
 }
 
-/** Playwright colorizes call logs; escape codes are noise in reports. */
 // oxlint-disable-next-line no-control-regex -- intentionally matches the ESC control character
 const ANSI_PATTERN = /\u001b\[\d+(?:;\d+)*m/g;
 
-/** A value as an error message shows it: a string quoted, another primitive as written, anything else by its kind, never serialized. */
 export function describe(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value);
   if (value === null || typeof value === 'number' || typeof value === 'boolean') return String(value);
@@ -246,13 +168,11 @@ export function describe(value: unknown): string {
   return typeof value === 'object' ? 'an object' : typeof value;
 }
 
-/** A failure's message with terminal control sequences removed. */
 export function message(cause: unknown): string {
   const text = cause instanceof Error ? cause.message : String(cause);
   return text.replace(ANSI_PATTERN, '');
 }
 
-/** Stats a caller-supplied path, or returns Node's error when it is missing or a directory on it may not be searched (`EACCES`). */
 export function statPath(file: string): Stats | Error {
   try {
     return statSync(file);
@@ -261,9 +181,7 @@ export function statPath(file: string): Stats | Error {
   }
 }
 
-/** Constrains a caller-supplied artifact label to a safe filename. */
 export function sanitizeFilename(name: string): string {
-  // Leading dots go, so the result is never `.` or `..`, nor a hidden file.
   return name.replaceAll(/[^A-Za-z0-9._-]/g, '_').slice(0, 64).replace(/^\.+/, '') || 'artifact';
 }
 
@@ -279,42 +197,23 @@ export function cancelled(text: string): EngineError {
   return new EngineError('CANCELLED', text, { retryable: false });
 }
 
-/**
- * The handle's handlers on paths nobody awaits (native dialogs, route
- * handlers). A failure of one goes to `report` (the handle's `error` event)
- * as it happens, which core throws from the next step that enters the
- * handle, or from the settle when none does; `flush` waits for the handlers
- * still running.
- */
 export class BackgroundHandlers {
-  /** Each running handler, by its kind. */
   private readonly running = new Map<Promise<void>, string>();
   private abandoned = false;
 
   constructor(private readonly report: (error: unknown) => void = () => undefined) {}
 
-  /** Reports one handler's failure. Dropped once `flush` gave up on a handler. */
   fail(error: Error): void {
     if (this.abandoned) return;
     this.send(error);
   }
 
-  /** Tracks one unawaited `kind` of path (a route or dialog handler) until it settles, so `flush` can wait for it. Its own rejection is the caller's to report. */
   track(kind: string, work: Promise<void>): void {
     const tracked: Promise<void> = work.then(() => undefined, () => undefined);
     this.running.set(tracked, kind);
     void tracked.then(() => this.running.delete(tracked));
   }
 
-  /**
-   * Waits, within the call's budget, for every handler running when it was
-   * called. Core flushes only while no failure waits for the settle, so a
-   * handler that hangs never delays one. One that outlives the budget fails
-   * closed: a `CLEANUP_TIMEOUT` naming it is reported, and whatever it fails
-   * with afterwards is dropped here on purpose rather than landing on a
-   * verdict already reached. A handler that starts during the wait is left
-   * to the next flush. Never throws.
-   */
   async flush(call: Pick<EngineCall, 'signal' | 'timeoutMs'>): Promise<void> {
     if (this.abandoned || this.running.size === 0) return;
     const waited = [...this.running.keys()];
@@ -337,19 +236,10 @@ export class BackgroundHandlers {
     try {
       this.report(error);
     } catch {
-      // The harness's listener never fails the engine.
     }
   }
 }
 
-/**
- * The runner error classes as their `name` reads. A project can load this
- * engine against a copy of `e2e` other than the one the runner's core runs
- * from (and e2e before 0.17 always loaded config in a module realm of its
- * own), so a runner error reaching the engine can be a `TestError` this
- * module never imported: `instanceof` says no while `name` and `code` still
- * tell the truth.
- */
 const CLASSIFIED_NAMES: ReadonlySet<string> = new Set([
   'EngineError',
   'TestError',
@@ -357,70 +247,24 @@ const CLASSIFIED_NAMES: ReadonlySet<string> = new Set([
   'InfrastructureError',
 ]);
 
-/**
- * True for an error that already carries its classification: an `EngineError`
- * or a runner error (policy, validation, timeout) from any module copy. Those
- * must cross the boundary untouched; re-wrapping one would turn a
- * `POLICY_DENIED` into an infrastructure failure.
- */
 export function isClassified(cause: unknown): cause is Error {
   if (cause instanceof EngineError || cause instanceof TestError) return true;
   if (cause instanceof ConfigurationError || cause instanceof InfrastructureError) return true;
   return cause instanceof Error && CLASSIFIED_NAMES.has(cause.name);
 }
 
-/**
- * True for a `TestError` carrying `code`, from this module copy or another.
- * A matcher that reads a node it may be early for asks this before deciding
- * whether the miss is one more poll or the assertion's failure.
- */
 export function isTestErrorCode(cause: unknown, code: string): cause is Error & { readonly code: string } {
   return cause instanceof Error && cause.name === 'TestError' && (cause as { code?: unknown }).code === code;
 }
 
-/**
- * How a Playwright failure maps onto the error contract. Every translator in
- * this package and in `actions.ts` follows this table:
- *
- * | Playwright failure                                              | Code                      |
- * | --------------------------------------------------------------- | ------------------------- |
- * | already an EngineError / runner error                           | passed through untouched  |
- * | `TimeoutError` on a read, navigation, or artifact call          | OPERATION_TIMEOUT         |
- * | `TimeoutError` on an action, log ends before the input dispatch | NOT_ACTIONABLE            |
- * | `TimeoutError` on an action, log shows the dispatch started     | ACTION_MAY_HAVE_COMMITTED |
- * | operation deadline cut off an action, pointer, or keyboard call | ACTION_MAY_HAVE_COMMITTED |
- * | element detached / not attached / no element / resolved hidden  | NODE_STALE (retryable)    |
- * | execution context destroyed / frame detached by a navigation    | NODE_STALE (retryable)    |
- * | strict mode violation, log ends before the input dispatch       | NODE_STALE (retryable)    |
- * | strict mode violation, log shows the dispatch started           | ACTION_MAY_HAVE_COMMITTED |
- * | not an input / not editable / not checkable                     | NOT_ACTIONABLE            |
- * | a selector Playwright cannot parse                             | INVALID_LOCATOR           |
- * | anything else                                                   | ENGINE_FAILURE            |
- *
- * The action split is read from the call log Playwright appends to a timeout
- * or strict mode message: `performing <x> action`, `<x> action done`, and
- * `waiting for scheduled navigations to finish` are only logged once the input
- * is being (or has been) dispatched, so a failure whose log reaches them is
- * uncertain and the harness must not blindly repeat it. Every earlier line
- * (`waiting for element to be visible, enabled and stable`, `scrolling into
- * view if needed`, `retrying <x> action`) precedes dispatch and is a plain
- * actionability miss. Only whole `- ` log lines count, so a locator or element
- * text quoting those words never does.
- */
 export const POST_DISPATCH_PATTERN =
   /^\s*- (performing \w+ action|[\w ]+ action done|waiting for scheduled navigations to finish)\s*$/im;
 
-/**
- * Whether a failed Playwright action had dispatched its input, read from its
- * call log: in the message for a timeout, in `log` for an error such as a
- * page closing under the action.
- */
 export function dispatchedInput(cause: unknown): boolean {
   const log = typeof cause === 'object' && cause !== null && 'log' in cause && Array.isArray(cause.log) ? cause.log : [];
   return POST_DISPATCH_PATTERN.test([message(cause), ...log.filter((line): line is string => typeof line === 'string')].join('\n'));
 }
 
-/** Translates an unexpected Playwright error at the contract boundary. */
 export function translatePwError(cause: unknown, operation: string): Error {
   if (isClassified(cause)) return cause;
   if (isPwTimeout(cause)) {
@@ -438,25 +282,10 @@ export function translatePwError(cause: unknown, operation: string): Error {
   });
 }
 
-/**
- * Whether Playwright refused to parse the selector it was given. A selector
- * is parsed lazily, inside the call that first uses it, so a typo (`button[`,
- * `nope=x`, `div >>`) arrives as an ordinary error naming the phrase below
- * rather than as a validation step of its own. `Malformed selector:` and the
- * `while parsing selector` phrases are Playwright's own; the unknown-engine
- * message already contains the latter.
- */
 const SELECTOR_PARSE_PATTERN = /while parsing (?:css )?selector|Malformed selector:/i;
 
-/**
- * The browser's XPath parser and JavaScript's regex parser report a bad
- * `xpath=` or `text=/.../` with a generic message, so the locator call
- * Playwright prefixes keeps an unrelated `Invalid regular expression` or
- * XPath failure out of `INVALID_LOCATOR`.
- */
 const LOCATOR_EXPRESSION_PARSE_PATTERN = /\blocator\.\w+:.*(?:is not a valid XPath expression|Invalid regular expression)/i;
 
-/** Whether a failure is the engine refusing a selector it cannot parse, a test-code mistake rather than an engine fault. */
 export function isSelectorParseError(cause: unknown): boolean {
   const text = message(cause);
   return SELECTOR_PARSE_PATTERN.test(text) || LOCATOR_EXPRESSION_PARSE_PATTERN.test(text);
@@ -464,29 +293,13 @@ export function isSelectorParseError(cause: unknown): boolean {
 
 const STALE_PATTERN = /detached|not attached|resolved to hidden|no element|not found/i;
 
-/**
- * A read that raced a navigation: the document it was reading was replaced
- * mid-flight. Nothing was dispatched, so the read is repeatable against the
- * new document — the same condition as a stale node, reported as one.
- */
 const NAVIGATION_RACE_PATTERN =
   /execution context was destroyed|because of a navigation|navigating and changing the content|frame was detached|frame got detached|node is detached from document/i;
 
-/** Whether a Playwright failure describes a read that lost its document to a navigation. */
 export function isNavigationRace(cause: unknown): boolean {
   return NAVIGATION_RACE_PATTERN.test(message(cause));
 }
 
-/**
- * The failure of an operation whose in-page code the page's own scripts broke,
- * as `EVALUATE_FAILED`, or undefined when something else failed. A page that
- * deletes or replaces a JavaScript built-in (`Map`, `Object`) breaks every
- * script Playwright runs in its main world, e2e's locate reads included. Told
- * apart by asking the frame in both worlds: Playwright's utility world still
- * reads the document before and after a main-world query that runs no e2e
- * code fails, so the frame lives throughout and e2e's own code is not the
- * cause.
- */
 export async function pageScriptFailure(
   scope: Page | FrameLocator,
   cause: unknown,
@@ -495,7 +308,6 @@ export async function pageScriptFailure(
 ): Promise<TestError | undefined> {
   if (isClassified(cause) || isPwTimeout(cause) || isNavigationRace(cause)) return undefined;
   const root = scope.locator(':root');
-  /** Whether Playwright's utility world still reads the frame's document. */
   const alive = (): Promise<boolean> => root.count().then(() => true, () => false);
   if (!(await alive())) return undefined;
   try {
@@ -504,7 +316,6 @@ export async function pageScriptFailure(
   } catch (probe) {
     if (isPwTimeout(probe) || isNavigationRace(probe)) return undefined;
   }
-  // A crash or a closed target between the two probes fails this read too.
   if (!(await alive())) return undefined;
   return new TestError(
     'EVALUATE_FAILED',
@@ -513,12 +324,6 @@ export async function pageScriptFailure(
   );
 }
 
-/**
- * Like translatePwError, but a read that lost its document to a navigation
- * becomes retryable NODE_STALE so the runner re-reads the new document instead
- * of failing the call. Timeouts keep their meaning: an observation that cannot
- * be captured in time is not a race.
- */
 export function navigationStaleOr(cause: unknown, operation: string): Error {
   if (!isClassified(cause) && !isPwTimeout(cause) && isNavigationRace(cause)) {
     return new EngineError('NODE_STALE', `${operation}: ${message(cause)}`, {
@@ -529,14 +334,8 @@ export function navigationStaleOr(cause: unknown, operation: string): Error {
   return translatePwError(cause, operation);
 }
 
-/**
- * Like translatePwError, but detachment/miss failures become retryable
- * NODE_STALE. A timeout stays a timeout: `locate` resolves once and never
- * waits, so a `TimeoutError` there is a budget that ran out, not a miss.
- */
 export function staleOr(cause: unknown, operation: string): Error {
   if (isClassified(cause) || isPwTimeout(cause)) return translatePwError(cause, operation);
-  // Before the stale words are read: an unparsable selector is a test-code mistake whatever else its message says.
   if (isSelectorParseError(cause)) return translatePwError(cause, operation);
   const text = message(cause);
   if (STALE_PATTERN.test(text) || isNavigationRace(cause)) {
@@ -545,12 +344,6 @@ export function staleOr(cause: unknown, operation: string): Error {
   return translatePwError(cause, operation);
 }
 
-/**
- * Sends a wheel event at `point` for `distance` of the nearest element under
- * `point` that scrolls in `direction`, or the viewport if none does. Sends no
- * further input once `signal` aborts. `onInputSent` runs as the wheel goes
- * out.
- */
 export async function performPointSwipe(
   page: Page,
   point: ViewportPoint,
@@ -569,17 +362,10 @@ export async function performPointSwipe(
   await wheelRendered(page, deltaX, deltaY);
 }
 
-/**
- * The browser truncates a fractional pointer coordinate, so a point composed
- * from a fractional box (`tap({ position })` on a node at y 148.875) would
- * land on the pixel before the one asked for; it is rounded to the nearest
- * CSS pixel instead.
- */
 export function nearestPixel(point: ViewportPoint): ViewportPoint {
   return { x: Math.round(point.x), y: Math.round(point.y) };
 }
 
-/** A pointer drag from one viewport point to another, on whole pixels, with an intermediate move so drag handlers see motion; paced over `durationMs` when given. */
 export async function performPointDrag(
   mouse: Mouse,
   start: ViewportPoint,
@@ -619,10 +405,6 @@ export async function performElementSwipe(
   distance: number,
   timeout: number,
 ): Promise<void> {
-  // A node the pointer already hovers takes the wheel where it is; one hit at
-  // its centre takes it there, at the box that hit test read; otherwise hover
-  // waits for it to be actionable, scrolls it into view, and reports whatever
-  // intercepts the pointer.
   const aimed = await (target.kind === 'locator'
     ? target.locator.evaluate(wheelAim, undefined, { timeout })
     : target.element.evaluate(wheelAim));
@@ -640,23 +422,11 @@ export async function performElementSwipe(
   await wheelRendered(page, deltaX, deltaY);
 }
 
-/**
- * Wheels the page and resolves once a frame rendered the scroll it caused.
- * The scroll lands on the compositor and reaches script on the next frame, so
- * a read right after a bare `mouse.wheel` can see the document it left. A
- * hidden document renders no frames, so it resolves at once.
- */
 async function wheelRendered(page: Page, deltaX: number, deltaY: number): Promise<void> {
   await page.mouse.wheel(deltaX, deltaY);
   await page.evaluate(nextRenderedFrame);
 }
 
-/**
- * Page-side: resolves after the next rendered frame, or at once in a hidden
- * document. It runs in the page's main world, where Playwright's clock
- * replaces the timers, so it takes the native ones the clock keeps: a paused
- * clock would otherwise hold every scroll until its timeout.
- */
 function nextRenderedFrame(): Promise<void> {
   if (document.visibilityState === 'hidden') return Promise.resolve();
   // oxlint-disable-next-line no-underscore-dangle -- Playwright's name for its page clock, which keeps the native timers
@@ -664,17 +434,10 @@ function nextRenderedFrame(): Promise<void> {
   return new Promise((resolve) => native.requestAnimationFrame(() => native.setTimeout(resolve, 0)));
 }
 
-/** Where a wheel reaches a node, and the box it read when it was not blocked. */
 type WheelAim =
   | { readonly aim: 'pointer' | 'centre'; readonly box: { x: number; y: number; width: number; height: number } }
   | { readonly aim: 'blocked' };
 
-/**
- * Page-side: where a wheel reaches `element` in a top-level document, whose
- * box is the page's: at the pointer when it already hovers the element, at
- * its centre when the hit target there is the element or inside it, or
- * `blocked` when neither holds.
- */
 function wheelAim(element: Element): WheelAim {
   if (window !== window.top || element.getClientRects().length === 0) return { aim: 'blocked' };
   const rect = element.getBoundingClientRect();
@@ -684,27 +447,6 @@ function wheelAim(element: Element): WheelAim {
   return hit !== null && element.contains(hit) ? { aim: 'centre', box } : { aim: 'blocked' };
 }
 
-/**
- * Runs in the page and returns the client size along the swipe axis of the
- * container a wheel event at `at` will scroll, and the part of that
- * container's box the viewport shows. Walks up from the hit element to the
- * nearest overflowing ancestor that scrolls on that axis. Skips containers
- * within 1 px of their end in `direction` so fractional zoomed offsets don't
- * block wheel chaining, unless `overscroll-behavior` stops the chain.
- *
- * Pierces open and closed shadow roots to find the hit element, and walks
- * across slots and shadow hosts on the way up, matching `scrollTo`. Falls back
- * to the viewport size, with no box, when nothing scrolls, when the target is
- * inside an iframe, or when the viewport shows none of the container.
- *
- * With `touch`, it also picks where a touch swipe that scrolls `touch.share`
- * of the extent starts, a finger that moves `touch.slop` further before the
- * content follows: centred on the shown box (or the viewport), else the
- * first point on the way back to `at` that lands on the same container, in
- * the same frame, with a `touch-action` that pans in the swipe's direction. It
- * falls back to `at`. With `page`, it measures the viewport whatever is under
- * `at`, and picks a start in the page's own document, with no fallback.
- */
 export function scrollExtent({ direction, at, closedRootsKey, touch, page = false }: {
   direction: ScrollDirection;
   at: ViewportPoint;
@@ -726,19 +468,12 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
     return node;
   };
 
-  // The root element scrolls the viewport, and `body` does too unless the root
-  // sets non-`visible` overflow on either axis (CSS Overflow 3, section 3.3)
-  // or either element has containment, which makes `body` scroll on its own.
-  // Any `containerType` other than `normal` or `scroll-state` implies
-  // containment without appearing in `contain`, and older browsers lack
-  // `containerType`.
   const contained = (style: CSSStyleDeclaration): boolean =>
     style.contain !== 'none' || (style.containerType ?? 'normal').split(' ').some((type) => type !== 'normal' && type !== 'scroll-state');
   const rootStyle = getComputedStyle(document.documentElement);
   const bodyScrollsViewport = document.body !== null && rootStyle.overflowX === 'visible' && rootStyle.overflowY === 'visible'
     && !contained(rootStyle) && !contained(getComputedStyle(document.body));
 
-  // Closed shadow roots hide slots from `assignedSlot`, so look them up in the closed-roots registry.
   const slotOf = (element: Element): Element | null => {
     if (element.assignedSlot !== null) return element.assignedSlot;
     const root = element.parentElement === null ? undefined : closedRoots?.get(element.parentElement);
@@ -749,13 +484,9 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
     if (slot !== null) return slot;
     if (element.parentElement !== null) return element.parentElement;
     const parent = element.parentNode;
-    // Check nodeType instead of `instanceof ShadowRoot` because pages can overwrite the global.
     return parent !== null && parent.nodeType === 11 && 'host' in parent ? (parent as ShadowRoot).host : null;
   };
 
-  // A container whose content starts at its far edge scrolls from 0 at that edge to negative values, and at 0 the offset
-  // alone cannot tell it from a container at its start. `direction` and `row` flex directions act on the inline axis,
-  // `-rl` writing modes and `column` flex directions on the block axis; the writing mode maps each to a physical axis.
   const reversed = (node: Element, style: CSSStyleDeclaration): boolean => {
     const position = vertical ? node.scrollTop : node.scrollLeft;
     if (position !== 0) return position < 0;
@@ -795,8 +526,6 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
   }
   if (touch === undefined) return box === undefined ? { extent } : { extent, box };
 
-  // A finger pans what it lands on only if every element from there up to the container lets it pan in the swipe's
-  // direction: `pan-down` is a scroll down, which a finger moving up makes (Pointer Events 3, `touch-action`).
   const pans = (start: Element): boolean => {
     const limit = container ?? document.documentElement;
     for (let node: Element | null = start; node !== null; node = parentOf(node)) {
@@ -807,7 +536,6 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
     }
     return true;
   };
-  // Content scrolls down as the finger moves up, so the finger starts on the far side of the area's centre.
   const area = box ?? { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
   const travel = Math.max(1, Math.round(extent * touch.share)) + touch.slop;
   const offset = (direction === 'down' || direction === 'right' ? travel : -travel) / 2;
@@ -816,8 +544,6 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
     x: inside(area.x + area.width / 2 + (vertical ? 0 : offset), area.x, area.width),
     y: inside(area.y + area.height / 2 + (vertical ? offset : 0), area.y, area.height),
   };
-  // A frame takes the touch for its own document, which the container was not measured in: a start must be in the
-  // frame `at` is in, or out of every frame as it is.
   const frameOf = (hit: Element | null): Element | null => (hit?.tagName === 'IFRAME' ? hit : null);
   const centreFrame = page ? null : frameOf(centre);
   const inFrame = centreFrame === null ? {} : { inFrame: true };
@@ -830,7 +556,6 @@ export function scrollExtent({ direction, at, closedRootsKey, touch, page = fals
   return { extent, ...(box === undefined ? {} : { box }), ...(page ? {} : { start: at }), ...inFrame };
 }
 
-/** A wheel follows the scroll direction, a finger moves the opposite way. */
 export function scrollDelta(direction: ScrollDirection, distance: number): [number, number] {
   switch (direction) {
     case 'down':

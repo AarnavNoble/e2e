@@ -1,9 +1,3 @@
-/**
- * A frame whose first request is held shows its initial empty document. An
- * observation reads and screenshots the page around it without waiting for
- * that navigation to commit.
- */
-
 import type { Browser, BrowserContext, Page, Route } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineCall } from '@e2e-dev/core/engine';
@@ -44,7 +38,6 @@ afterAll(async () => {
   await app?.close();
 });
 
-/** Opens a page holding an iframe whose request for `/held.html` never gets an answer. */
 async function pageWithHeldFrame(attributes = ''): Promise<Page> {
   const page = await context.newPage();
   opened = page;
@@ -69,7 +62,6 @@ describe('a frame whose navigation is held', () => {
 
     const { snapshot } = await captureObservation(page, new RefRegistry(), { testIdAttribute: 'data-testid', base64Transfer: true, site: app.url }, operation, { pixels: true });
 
-    // The PNG's IHDR width: the viewport at one image pixel per CSS pixel.
     expect(new DataView(snapshot.pixels!.data.buffer, snapshot.pixels!.data.byteOffset).getUint32(16)).toBe(320);
     expect(snapshot.truncated).toBeUndefined();
     expect(snapshot.maskedRegionCount).toBe(0);

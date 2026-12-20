@@ -1,11 +1,3 @@
-/**
- * The agent verbs the hard scenarios never reach, each on the plain control
- * built for it: check, on a radio the pick replaces too, the long press and the double click, a context menu
- * that opens on right-click only, a file input, the browser history, a scroll
- * into view. One step per verb, so a red test names the verb, and a locator
- * check pins each outcome the way the deterministic twin reads it.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 

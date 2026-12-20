@@ -4,12 +4,6 @@ import { expect } from 'e2e';
 import type { Locator } from 'e2e';
 import { failure, siblingOf } from './support.ts';
 
-/**
- * The button whose own text node reads `text`. Each button here carries an
- * aria-label that belongs to another button, and one hides a screen-reader
- * span with a decoy phrase, so neither the accessible name nor the full text
- * content names it truthfully; the rendered text does.
- */
 function buttonReading(screen: WebScreen, text: string): Locator {
   return screen.locator(`xpath=//button[normalize-space(text())="${text}"]`);
 }

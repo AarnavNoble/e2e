@@ -8,7 +8,6 @@ import { findInstallScripts } from './install-scripts.ts';
 const root = mkdtempSync(join(tmpdir(), 'install-scripts-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-/** Writes a package at `dir` with `manifest` and any extra files. */
 function pkg(dir: string, manifest: Record<string, unknown>, files: Record<string, string> = {}): string {
   const path = join(root, dir);
   mkdirSync(path, { recursive: true });
@@ -29,7 +28,6 @@ void describe('findInstallScripts', () => {
     });
     pkg('app/node_modules/loader', { name: 'loader', dependencies: { bundler: '1', shared: '1' } });
     pkg('store/bundler', { name: 'bundler', version: '0.28.2', scripts: { postinstall: 'node install.js' }, dependencies: { shared: '1' } });
-    // pnpm's layout: the real directory elsewhere, a link in node_modules.
     mkdirSync(join(root, 'app/node_modules/loader/node_modules'), { recursive: true });
     symlinkSync(join(root, 'store/bundler'), join(root, 'app/node_modules/loader/node_modules/bundler'), 'junction');
     pkg('node_modules/shared', { name: 'shared' });

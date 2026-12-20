@@ -1,17 +1,3 @@
-/**
- * A config keeps its inferred type in a project without
- * `exactOptionalPropertyTypes`, the compiler default and what `e2e init`
- * leaves a project with. There TypeScript types `ci ? { token } : {}` as
- * `{ token: string } | { token?: undefined }`, so `secrets`, `credentials`,
- * `services`, `agents`, an agent's `tools` and `providerOptions`, and a
- * target's `app.permissions` accept an `undefined` value. Otherwise
- * `defineConfig` falls back to `E2EConfig` and `test.extend` rejects
- * `typeof config`. `app.command.env` is the one record left out of this. The
- * repository's own tsconfig turns the option on, so
- * `tests/types/sdk-types.ts` can't see this: the probe is compiled as a
- * separate project.
- */
-
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -294,7 +280,6 @@ defineConfig({
 });
 `;
 
-/** A strict NodeNext project with the compiler's default `exactOptionalPropertyTypes: false`. */
 const TSCONFIG = {
   compilerOptions: {
     target: 'ES2023',

@@ -10,29 +10,22 @@ const BUTTONS: ExecutorNode = { id: 'root', children: [
   { id: 'cancel', role: 'button', name: 'Cancel' },
 ]};
 
-/** One Decisions API answer as the endpoint returns it. */
 type WireAnswer =
   | { type: 'choice'; name: string; choice: string; confidence?: number; probabilities: { value: string; probability: number }[] }
   | { type: 'score'; name: string; score: number; confidence?: number; probabilities: { value: number; probability: number }[] }
   | { type: 'refusal'; name: string };
 
-/** A Decisions API request body, as the OpenAI provider sends it. */
 interface WireRequest {
   model: string;
   input: { role: string; content: { type: string; text?: string; data?: unknown; image_url?: string }[] }[];
   questions: { type: string; name: string; instructions: string; choices?: { value: string; description?: string }[]; levels?: { label: string }[] }[];
 }
 
-/** Unanimous distribution for the choice over the request's options. */
 function unanimous(question: WireRequest['questions'][number], choice: string, confidence?: number): WireAnswer {
   const probabilities = (question.choices ?? []).map(({ value }) => ({ value, probability: value === choice ? 1 : 0 }));
   return { type: 'choice', name: question.name, choice, probabilities, ...(confidence === undefined ? {} : { confidence }) };
 }
 
-/**
- * The real OpenAI decision model over a scripted `/decisions` endpoint. The
- * resolver sees each request body and returns the wire answers.
- */
 function openaiDecision(resolve: (request: WireRequest, call: number) => WireAnswer[]) {
   const requests: WireRequest[] = [];
   const fetch = async (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {

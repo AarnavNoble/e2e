@@ -3,11 +3,9 @@ import { docsLine, examples } from './help.ts';
 
 export type CacheCommand = 'ls' | 'clear' | 'stats';
 
-/** The `--cache-dir` help line `e2e run` and every `e2e cache` command share. */
 export const CACHE_DIR_DESCRIPTION =
   'replay cache directory, relative to the project root (default: E2E_CACHE_DIR, else cache.dir in the config, else .e2e/cache)';
 
-/** Registers `e2e cache` and its `ls`, `clear`, and `stats` subcommands on `program`. */
 export function registerCacheCommand(program: Command): void {
   const cacheCommand = program
     .command('cache')

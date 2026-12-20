@@ -18,7 +18,6 @@ import {
 import { replaceRoute, routeHref } from './route.ts';
 import { Icon, StatusIcon, StatusTag, Tag } from './ui.tsx';
 
-/** The run page: what ran, the target and status tabs, the search box, and the tests as a tree of files and describe blocks. */
 export function ListView({ model, status, search, target }: { model: ReportModel; status: StatusFilter; search: string; target: string | undefined }) {
   const scoped = useMemo(() => onTarget(model.results, target), [model, target]);
   const counts = useMemo(
@@ -33,14 +32,12 @@ export function ListView({ model, status, search, target }: { model: ReportModel
     return [...Map.groupBy(shown, (result) => result.file)].map(([file, results]) => suiteTree(file, results)).toSorted((a, b) => byStatus(a.worst, b.worst));
   }, [scoped, status, search]);
   const params = { status: status === 'all' ? undefined : status, q: search, target };
-  /** The targets the results ran on, each with how many of them it carries. */
   const targets = useMemo(() => {
     const byTarget = Map.groupBy(model.results, (result) => result.targetId);
     return model.run.targets
       .filter((runTarget) => model.targetIds.has(runTarget.id))
       .map((runTarget) => ({ id: runTarget.id, count: byTarget.get(runTarget.id)?.length ?? 0 }));
   }, [model]);
-  // Once the view is filtered to one target, every row would carry the same tag.
   const showTarget = model.targetIds.size > 1 && target === undefined;
 
   return (
@@ -95,7 +92,6 @@ export function ListView({ model, status, search, target }: { model: ReportModel
   );
 }
 
-/** `counts` are the listed tests', so the headline matches the tabs: filtered-out tests count as skipped there. */
 function RunHeader({ model, counts, target }: { model: ReportModel; counts: Record<StatusFilter, number>; target: string | undefined }) {
   const { run } = model;
   const { usage } = run;
@@ -113,11 +109,9 @@ function RunHeader({ model, counts, target }: { model: ReportModel; counts: Reco
     ],
     version: `e2e ${run.runner.version}`,
   };
-  // One target picked: its fact leads and the run-wide ones follow a label, so none of them reads as the target's own.
   const facts = (target === undefined ? [groups.when, groups.duration, scope, ...groups.spend, groups.version] : [scope, 'run totals:', groups.when, groups.duration, ...groups.spend, groups.version]).filter(
     (fact) => fact !== undefined && fact !== '',
   );
-  // The bar's segments, best first; each grows with its count.
   const segments = [
     { label: 'passed', value: counts.passed, color: 'bg-status-passed' },
     { label: 'flaky', value: counts.flaky, color: 'bg-status-flaky' },
@@ -175,16 +169,13 @@ function RunHeader({ model, counts, target }: { model: ReportModel; counts: Reco
   );
 }
 
-/** A test file or a describe block: its own tests, then its nested blocks, each list worst status first. */
 interface Suite {
   readonly title: string;
   readonly tests: readonly Result[];
   readonly suites: readonly Suite[];
-  /** The result with the worst status anywhere under it, which orders it among its siblings. */
   readonly worst: Result;
 }
 
-/** Groups `results` (none empty) by their describe titles from `depth` on, the way `tree` nests directories. */
 function suiteTree(title: string, results: readonly Result[], depth = 0): Suite {
   const tests = results.filter((result) => result.titlePath.length - 1 <= depth).toSorted(byStatus);
   const nested = Map.groupBy(
@@ -195,7 +186,6 @@ function suiteTree(title: string, results: readonly Result[], depth = 0): Suite 
   return { title, tests, suites, worst: results.toSorted(byStatus)[0]! };
 }
 
-/** One test file as a tree: nesting shows as indentation, not lines. Its path folds the file's tests away. */
 function FileGroup({ file, model, showTarget }: { file: Suite; model: ReportModel; showTarget: boolean }) {
   const [open, setOpen] = useState(true);
   return (
@@ -216,9 +206,7 @@ function FileGroup({ file, model, showTarget }: { file: Suite; model: ReportMode
   );
 }
 
-/** A suite's tests and nested blocks, indented under its title. */
 function SuiteItems({ suite, model, showTarget }: { suite: Suite; model: ReportModel; showTarget: boolean }) {
-  // A tag every test here carries names the group, not a test: the rows leave it out.
   const [first, ...rest] = suite.tests;
   const shared = rest.length === 0 ? [] : (first?.tags ?? []).filter((tag) => rest.every((result) => result.tags.includes(tag)));
   return (
@@ -238,12 +226,10 @@ function SuiteItems({ suite, model, showTarget }: { suite: Suite; model: ReportM
   );
 }
 
-/** One test's line; `tags` are the ones worth showing on it. */
 function TestRow({ result, model, tags, showTarget }: { result: Result; model: ReportModel; tags: readonly string[]; showTarget: boolean }) {
   const attempts = model.attempts(result);
   const verdict = verdictAttempt(result, attempts);
   const retries = attempts.length - 1;
-  // Passed and failed say themselves by icon; any other status gets a tag too.
   const tagged = result.status !== 'passed' && result.status !== 'failed';
   return (
     <a
@@ -258,7 +244,6 @@ function TestRow({ result, model, tags, showTarget }: { result: Result; model: R
         {verdict?.error === undefined ? null : <span className="type-code-s block truncate text-shade-500">{verdict.error.message.split('\n')[0]}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-e2e-1">
-        {/* A phone keeps the width for the title; the test's page still shows its tags and target. */}
         <span className="hidden items-center gap-e2e-1 sm:flex">
           {tags.map((tag) => (
             <Tag key={tag}>{tag}</Tag>

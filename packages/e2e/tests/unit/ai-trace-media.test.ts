@@ -8,13 +8,11 @@ import { jsonAttribute, spansOf } from '../helpers/otlp.ts';
 
 type Content = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>['content'];
 
-/** Records one model call over `messages` that answers with `content`, and the tool call in it if any. */
 async function record(messages: ModelMessage[], content: Content = [{ type: 'text', text: 'ok' }], rawOutput?: unknown) {
   const recorder = new AiTraceRecorder(aiTraceOptions);
   const model = new MockLanguageModelV4({
     provider: 'test',
     modelId: 'media',
-    // A URL the model takes as it is stays a URL in the prompt.
     supportedUrls: { '*/*': [/^https:/] },
     doGenerate: async () => ({
       content,
@@ -193,7 +191,6 @@ describe('AI trace inline media', () => {
       { type: 'image', image: data === note ? note : new URL(`data:image/png;base64,${data}`) },
       { type: 'reasoning-file', mediaType: 'image/png', data: { type: 'data', data } },
     ];
-    // The message part shapes are not in the tool output type, but tools return them.
     const output = { type: 'content', value: shapes(encoded) } as ToolResultPart['output'];
     const recorded = await record([
       { role: 'user', content: 'look' },

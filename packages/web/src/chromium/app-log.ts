@@ -17,7 +17,6 @@ interface Held {
   readonly deliver: Deliver;
 }
 
-/** Keeps console output and uncaught errors with their tab across attachments. */
 export class CdpPageLogTracker {
   private readonly screens = new Map<string, Screen>();
   private readonly held = new Map<string, Held[]>();
@@ -25,7 +24,6 @@ export class CdpPageLogTracker {
   private readonly earlier = new Set<string>();
   private readonly lastReported = new Map<string, number>();
 
-  /** Runtime replays buffered messages with their original timestamps on a new connection. */
   liveEvents(targetId: string, session: Session): (timestamp: number) => boolean {
     const through = this.lastReported.get(targetId) ?? 0;
     let latest = through;
@@ -38,18 +36,15 @@ export class CdpPageLogTracker {
     };
   }
 
-  /** Buffers a new target until the attempt identifies it. */
   hold(targetId: string): void {
     if (!this.held.has(targetId) && !this.screens.has(targetId) && !this.foreign.has(targetId)) this.held.set(targetId, []);
   }
 
-  /** Associates earlier and later events with this screen. */
   assign(targetId: string, screen: Screen): void {
     this.screens.set(targetId, screen);
     this.release(targetId);
   }
 
-  /** Delivers a held tab's entries in their original order, including on close. */
   release(targetId: string): void {
     const entries = this.held.get(targetId);
     this.held.delete(targetId);
@@ -57,30 +52,25 @@ export class CdpPageLogTracker {
     for (const entry of entries) entry.deliver(this.screens.get(targetId));
   }
 
-  /** Discards a tab another client owns, including output replayed on reconnect. */
   markForeign(targetId: string): void {
     this.foreign.add(targetId);
     this.held.delete(targetId);
   }
 
-  /** Ignores the browser's previous document until the attempt takes the tab. */
   markEarlier(targetId: string): void {
     this.earlier.add(targetId);
     this.held.delete(targetId);
   }
 
-  /** Starts collecting the attempt's output while it acquires its first screen. */
   claimEarlier(targetId: string): void {
     this.earlier.delete(targetId);
     this.hold(targetId);
   }
 
-  /** Whether the target still belongs to another client or a previous document. */
   isLeftOut(targetId: string): boolean {
     return this.foreign.has(targetId) || this.earlier.has(targetId);
   }
 
-  /** Limits each kind separately so console chatter cannot evict an error. */
   withScreen(targetId: string, kind: Kind, chars: number, deliver: Deliver): void {
     if (this.isLeftOut(targetId)) return;
     const entries = this.held.get(targetId);
@@ -101,13 +91,10 @@ export class CdpPageLogTracker {
 interface Navigation {
   readonly ownNavigation: (targetId: string) => boolean;
   readonly testPage: () => string | undefined;
-  /** Available once attachment has read the frame tree, including frames already loaded on reconnect. */
   readonly page?: () => CdpPage | undefined;
-  /** The initial popup URL, empty while its first document is pending. */
   readonly popupUrl?: string;
 }
 
-/** Install before enabling Runtime, Network and Page. Frames use the owning page's target id. */
 export function installCdpAppLog(
   session: Session,
   targetId: string,
@@ -123,7 +110,6 @@ export function installCdpAppLog(
     try {
       emit(event);
     } catch {
-      // A log sink must never fail a page event.
     }
   };
   const reportFrom = (event: Extract<EngineEvent, { type: 'console' | 'pageError' }>): void => {
@@ -155,7 +141,6 @@ export function installCdpAppLog(
       went(`${navigation.testPage() === targetId ? '' : 'a background tab '}navigated to ${url}`);
     }
   };
-  /** A remote object handed to an event stays alive in the page until released, so release each one as soon as the event is read. */
   const release = (args: readonly { objectId?: string }[] | undefined): void => {
     for (const arg of args ?? []) {
       if (arg.objectId !== undefined) void session.send('Runtime.releaseObject', { objectId: arg.objectId }).catch(() => undefined);
@@ -163,7 +148,6 @@ export function installCdpAppLog(
   };
   const off = [
     session.on('Runtime.consoleAPICalled', ({ args, type, stackTrace, timestamp }) => {
-      // The text reads only the event's previews, so the objects can go before it is built.
       release(args);
       if (!live(timestamp)) return;
       const text = consoleText(args);
@@ -186,7 +170,6 @@ export function installCdpAppLog(
     session.on('Runtime.exceptionThrown', ({ exceptionDetails, timestamp }) => {
       if (!live(timestamp)) return;
       const { stackTrace, ...details } = exceptionDetails;
-      // Without an exception object, anonymous evaluate frames describe the wrapper, not the thrown value.
       const anonymous = !details.exception && stackTrace?.callFrames.every((frame) => !frame.url);
       reportFrom(exceptionEvent(anonymous ? details : exceptionDetails));
     }),

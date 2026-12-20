@@ -1,14 +1,3 @@
-/**
- * `check` and `uncheck` against a real page, through both kinds of target the
- * engine acts on: a deterministic locator and an element handle from an agent
- * observation. A control the app replaces or navigates away from once it is
- * picked took the click, so the action is done; a control the click never
- * reached stays a stale node, one that commits its state after a timer is
- * waited for, and one the click never changes fails at the deadline. A box
- * the app sets to the wanted state while the check waits for it is not
- * clicked, on Chromium and WebKit.
- */
-
 import { existsSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -58,10 +47,6 @@ const test = it.extend<{ page: Page }>({
 
 const KINDS = ['locator', 'element'] as const;
 
-/**
- * The control as the engine would hold it: a locator, or the element handle
- * an observed ref resolves to, made on first use from the walk's in-page array.
- */
 async function targetOf(page: Page, kind: (typeof KINDS)[number], selector: string): Promise<ActionTarget> {
   const locator = page.locator(selector);
   if (kind === 'locator') return { kind, locator };
@@ -69,10 +54,8 @@ async function targetOf(page: Page, kind: (typeof KINDS)[number], selector: stri
   return { kind, element: await walk.at(0) };
 }
 
-/** A refusal waits out the whole deadline, so the cases that expect one take a short one. */
 const REFUSAL_TIMEOUT_MS = 500;
 
-/** Performs one action and returns the contract error it failed with, classified as the engine reports it. */
 async function perform(target: ActionTarget, action: LocatorAction, timeoutMs = 2000): Promise<Error | undefined> {
   try {
     await dispatchLocatorAction(target, action, { timeoutMs, signal: new AbortController().signal }, () => {
@@ -84,7 +67,6 @@ async function perform(target: ActionTarget, action: LocatorAction, timeoutMs = 
   }
 }
 
-/** Clicks the page saw, counted in the page. */
 function clicks(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { clicks: number }).clicks);
 }
@@ -452,7 +434,6 @@ describe('a checkbox or radio an observation lists over no box', () => {
         expect(await perform({ kind: 'element', element }, { kind: 'tap' }), node.name ?? '').toBeUndefined();
         expect(await element.evaluate((input) => (input as HTMLInputElement).checked), node.name ?? '').toBe(true);
       }
-      // The one a `display: contents` label holds is left out; a tap on the label text sets it.
       const text = nodes.find((node) => node.text === 'Contents');
       expect(text).toBeDefined();
       expect(await perform({ kind: 'element', element: await published.element(text!.ref.id) }, { kind: 'tap' })).toBeUndefined();
@@ -498,15 +479,12 @@ describe('a selectOption for an option the select does not have', () => {
     const missing = await perform(target, { kind: 'selectOption', value: 'Poland' }, REFUSAL_TIMEOUT_MS);
     expect(missing).toMatchObject({ code: 'NOT_ACTIONABLE', retryable: false });
     expect(missing?.message).toMatch(/^selectOption found no option labeled "Poland": .*Timeout \d+ms exceeded/s);
-    // Playwright's own words for the cause: the headline above is chosen from this line.
     expect(missing?.message).toContain('did not find some options');
-    // A select that was disabled while its options loaded still lacks the option once it is enabled.
     await page.setContent('<select id="late" disabled><option>Germany</option></select>');
     void page.evaluate(() => setTimeout(() => ((document.getElementById('late') as HTMLSelectElement).disabled = false), 150));
     const late = await perform({ kind: 'locator', locator: page.locator('#late') }, { kind: 'selectOption', value: 'Poland' }, 1000);
     expect(late?.message).toMatch(/^selectOption found no option labeled "Poland": /);
     await page.setContent('<select id="country"><option>Germany</option><option>France</option></select>');
-    // An option the select has is still selected.
     expect(await perform(target, { kind: 'selectOption', value: 'France' }, REFUSAL_TIMEOUT_MS)).toBeUndefined();
   });
 });
@@ -525,7 +503,6 @@ describe('an action cancelled while its stand-in read is in flight', () => {
     for (const [selector, action] of [['#install', { kind: 'tap' }], ['#install', { kind: 'check' }], ['#plain', { kind: 'tap' }]] as const) {
       await page.setContent(`${ELEMENT_PLUS_PAGE}<input type="checkbox" id="plain">`);
       const target = await targetOf(page, kind, selector);
-      // Holds the page's main thread, so the read waits behind it until after the abort.
       await page.evaluate(() => setTimeout(() => { const until = Date.now() + 400; while (Date.now() < until); }, 0));
       const controller = new AbortController();
       setTimeout(() => controller.abort(new Error('cancelled')), 100);
@@ -539,7 +516,6 @@ describe('an action cancelled while its stand-in read is in flight', () => {
   });
 });
 
-/** Chromium, and WebKit when its build is installed: the run may lack it, as CI does. */
 const ENGINES = [
   { name: 'Chromium', options: {}, installed: true },
   { name: 'WebKit', options: { browser: 'webkit' }, installed: existsSync(webkit.executablePath()) },
@@ -564,7 +540,6 @@ describe.each(ENGINES)('a box the app checks while the check waits for it, in $n
     const shown = await testPage(handle);
     await shown.setContent('<input type="checkbox" id="box" disabled onchange="window.saved = this.checked">');
     const [box] = await handle.locate({ kind: 'custom', type: 'selector', value: '#box' }, call());
-    // A settings page that loads the saved preference, then enables the box.
     await shown.evaluate(() => {
       setTimeout(() => {
         const loaded = document.querySelector<HTMLInputElement>('#box')!;

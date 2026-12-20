@@ -1,16 +1,3 @@
-/**
- * Captures the raw agent-device snapshot of the home list and of every
- * scenario's first screen, per platform, into the mobile engine's golden
- * fixtures (`packages/mobile/tests/fixtures/snapshots/`). The engine's unit
- * tests project them offline, so a change to how the tree reads a real iOS or
- * Android hierarchy shows up in `pnpm test` without a device. Hand-run only:
- *
- *   pnpm --filter @e2e-dev/mobile-benchmark run capture:snapshots --target ios-simulator
- *
- * then `E2E_GOLDEN_UPDATE=1 pnpm --filter @e2e-dev/mobile exec vitest run
- * tests/unit/captured-snapshots.test.ts` and review both diffs.
- */
-
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { MobileContext } from '@e2e-dev/mobile';
@@ -21,7 +8,6 @@ type Platform = 'ios' | 'android';
 const HERE = import.meta.dirname;
 const OUT = path.join(HERE, '../../../packages/mobile/tests/fixtures/snapshots');
 
-/** Scenario names and the platform an entry is limited to, read off the app's registry. */
 function scenarios(): { name: string; platform?: Platform }[] {
   const source = readFileSync(path.join(HERE, '../src/examples.ts'), 'utf8');
   return [...source.matchAll(/\{\s*component: \w+,\s*name: "([^"]+)",[\s\S]*?\n {2}\}/g)].map((match) => {
@@ -47,10 +33,6 @@ async function snapshot(context: MobileContext): Promise<Snapshot> {
   return context.unstable_raw.client.capture.snapshot({ interactiveOnly: false, forceFull: true });
 }
 
-/**
- * A snapshot of a screen that has come to rest: two in a row with the same
- * types, labels, and values. A screen still pushing in reads half of each.
- */
 async function settledSnapshot(context: MobileContext): Promise<Snapshot> {
   const shape = (snap: Snapshot) => JSON.stringify(snap.nodes.map((node) => [node.type, node.label, node.value]));
   let last = await snapshot(context);
@@ -63,7 +45,6 @@ async function settledSnapshot(context: MobileContext): Promise<Snapshot> {
   return last;
 }
 
-/** Keeps what the engine reads and drops the capture's timings and diagnostics. */
 function write(platform: Platform, name: string, snap: Snapshot): void {
   mkdirSync(path.join(OUT, platform), { recursive: true });
   const kept = {

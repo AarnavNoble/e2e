@@ -15,12 +15,6 @@ import { ElectronProcess, processArguments, type LaunchCommand } from '../../src
 
 vi.mock('../../src/launcher.ts', async (original) => ({ ...(await original<typeof import('../../src/launcher.ts')>()), ElectronProcess: vi.fn() }));
 
-/**
- * Launches an app from its path on a stand-in for the Electron binary: it
- * runs the `--require` module it is given against a stand-in `app`, as
- * Electron's default app does before the app's own code, and answers the
- * browser's `Target.setAutoAttach` with `attach`.
- */
 function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
   const app = Object.assign(new EventEmitter(), { whenReady: () => started, isReady: () => ready });
   let ready = false;
@@ -90,7 +84,6 @@ function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
     { signal: controller.signal, timeoutMs, origin: 'test' },
   );
   launching.catch(() => undefined);
-  /** Electron finishing its start: the ready promise resolves, then the ready event goes out. */
   const becomeReady = (): void => {
     ready = true;
     start();
@@ -179,7 +172,6 @@ it('does not wait for exit when a blocked main process never said it quit', asyn
   }
 });
 
-// The main process reports its quit as it begins; with no binding to report on, only a probe's answer says so.
 it.each([
   { said: 'reported its quit', reported: true, answers: [] },
   { said: 'answered once that it was quitting, with no binding to report it on', reported: false, answers: [true] },
@@ -270,7 +262,6 @@ describe('launchEnv', () => {
     const layers = [{ TESTBED_MODE: 'engine', KEPT: '1' }, { testbed_mode: 'test' }];
     expect(launchEnv({ Path: 'C:\\bin' }, layers, 'win32')).toEqual({ Path: 'C:\\bin', KEPT: '1', testbed_mode: 'test' });
     expect(launchEnv({ Path: 'C:\\bin' }, [{ PATH: 'C:\\app' }], 'win32')).toEqual({ PATH: 'C:\\app' });
-    // Elsewhere the two names are two variables.
     expect(launchEnv({}, layers, 'linux')).toEqual({ TESTBED_MODE: 'engine', KEPT: '1', testbed_mode: 'test' });
     expect(launchEnv({}, [{ MODE: 'engine' }, { MODE: 'test' }], 'linux')).toEqual({ MODE: 'test' });
   });

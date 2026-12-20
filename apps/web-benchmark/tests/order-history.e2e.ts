@@ -23,7 +23,6 @@ test.describe('order history', () => {
     const orders = screen.getByTestId('orders-panel');
     const loader = orders.getByText('Loading your orders...');
     await expect(loader).toBeVisible();
-    // Stuck, not slow: a second later the loader is still up and no order came.
     expect(await failure(() => expect(loader).toBeHidden({ timeout: 1000 }))).toHaveProperty(
       'code',
       'ASSERTION_FAILED',

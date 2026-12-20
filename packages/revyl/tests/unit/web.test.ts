@@ -1,9 +1,3 @@
-/**
- * `revylBrowsers()` against a scripted Revyl API: the options it refuses,
- * the session it starts and the CDP URL it leases, the session it stops on
- * every path, and the sweep of sessions a dead worker left. The CDP attach itself is `@e2e-dev/web`'s, tested there.
- */
-
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,15 +18,12 @@ interface Call {
 }
 
 let calls: Call[];
-/** Answers by `METHOD path`, the first matching prefix; a function answers each call in turn. */
 let routes: Record<string, (call: Call) => Response>;
 
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-/** A fresh run per test: the provider keeps its run's open sessions on disk, under the run id. */
 let runId = '';
 
-/** Where the provider keeps the run's markers for target `web`, as `src/web/ledger.ts` builds it. */
 const markerDir = (): string => path.join(tmpdir(), 'e2e-revyl', runId, createHash('sha256').update('web').digest('hex').slice(0, 16));
 const markers = (): string[] => (existsSync(markerDir()) ? readdirSync(markerDir()) : []);
 
@@ -179,7 +170,6 @@ describe('revylBrowsers()', () => {
   });
 
   it('starts no session it cannot record for the sweep', async () => {
-    // A file where the run's marker directory goes, so no marker can be written.
     mkdirSync(path.join(tmpdir(), 'e2e-revyl'), { recursive: true });
     writeFileSync(path.join(tmpdir(), 'e2e-revyl', runId), '');
 

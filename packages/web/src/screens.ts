@@ -1,9 +1,3 @@
-/**
- * The engine's `screens` group: the handle's tabs, each addressable on its
- * own. A call that names a tab reads or acts on it in the background;
- * `focus` alone shows it.
- */
-
 import type { Page } from 'playwright-core';
 import { Deadline, withTimeout, type EngineCall, type EngineScreen, type EngineScreens } from '@e2e-dev/core/engine';
 import { NO_PAGE_OPEN } from './tab-target.ts';
@@ -12,16 +6,8 @@ import type { AttemptSession, AttemptTab } from './attempt-session.ts';
 import { invalidState, isNavigationRace, isPwTimeout } from './support.ts';
 import type { PlaywrightSurface } from './surface.ts';
 
-/** How long a tab gets to say its document's title, as a window of `@e2e-dev/electron` does. */
 const TITLE_MS = 1_000;
 
-/**
- * The document title of a tab. A read that loses its document to a
- * navigation is made again of the document that replaced it: the title a
- * user reads is the new one. A tab that does not say it within `TITLE_MS`
- * (its page is busy) has an empty one, so it holds back no listing of the
- * others.
- */
 async function titleOf(page: Page, operation: EngineCall): Promise<string> {
   const deadline = new Deadline(Math.min(TITLE_MS, operation.timeoutMs));
   const unanswered = new Error('the tab did not say its title in time');
@@ -44,7 +30,6 @@ async function describe(session: AttemptSession, tab: AttemptTab, operation: Eng
   return { id, title, location: tab.page.url() };
 }
 
-/** The `screens` group of `surface`'s handle: a call that names a tab reads or acts on it in the background. */
 export function screensOf(surface: PlaywrightSurface): Required<EngineScreens> {
   return {
     url: (call) => readTab(surface, call, 'url'),
@@ -56,7 +41,6 @@ export function screensOf(surface: PlaywrightSurface): Required<EngineScreens> {
         try {
           return await describe(session, tab, current);
         } catch (cause) {
-          // A tab that closed while it was read is not an open screen.
           if (tab.page.isClosed()) return undefined;
           throw cause;
         }

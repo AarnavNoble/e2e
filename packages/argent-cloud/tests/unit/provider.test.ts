@@ -9,13 +9,10 @@ import type { DeviceRequest } from '@e2e-dev/mobile';
 import { agentDevice, startDaemon, stopDaemon } from '../../src/daemon.ts';
 import { argent, RUNNER_SHA256 } from '../../src/provider.ts';
 
-// The argent-cloud package's binary for this machine, which a test points at the fake below.
 const noClient = (): string => { throw new Error('There is no argent-cloud build for this test'); };
 const clientModule = vi.hoisted(() => ({ binaryPath: (): string => { throw new Error('unset'); } }));
 vi.mock('argent-cloud', () => ({ binaryPath: () => clientModule.binaryPath() }));
 
-// The lease's agent-device daemon, which a successful acquire starts and release stops: stand-ins
-// that note the stop in argent-cloud's calls, to show its order against the logout.
 vi.mock('../../src/daemon.ts', async (importActual) => ({
   ...await importActual<typeof import('../../src/daemon.ts')>(),
   startDaemon: vi.fn(async () => {}),
@@ -26,7 +23,6 @@ let root: string;
 let client: string;
 let calls: string;
 
-// An argent-cloud that records its arguments and answers like one whose machine has a booted iPhone.
 const FAKE = `#!/bin/sh
 echo "$*" >>"$FAKE_CALLS"
 echo "$ARGENT_CLOUD_SESSION $ARGENT_CLOUD_API_KEY" >>"$FAKE_CALLS.env"
@@ -52,11 +48,9 @@ beforeEach(async () => {
   await writeFile(client, FAKE);
   await chmod(client, 0o755);
   await writeFile(calls, '');
-  // Lease directories, the cache and argent-cloud's socket all land under `root`.
   vi.stubEnv('TMPDIR', root);
   vi.stubEnv('HOME', root);
   vi.stubEnv('XDG_CACHE_HOME', '');
-  // agent-device's runner, as a previous run left it in the cache: no test downloads it unless it removes this.
   await mkdir(path.join(cache(), `runner-${agentDevice().version}`, 'Runner.app'), { recursive: true });
   await writeFile(path.join(cache(), `runner-${agentDevice().version}`, 'Runner.app', 'Info.plist'), '');
 });
@@ -142,7 +136,6 @@ it('runs an ARGENT_CLOUD_BIN path relative to the project root', async () => {
 });
 
 const cache = () => path.join(root, ...(process.platform === 'darwin' ? ['Library', 'Caches'] : ['.cache']), 'e2e-argent');
-/** Installs the fake as the argent-cloud package's binary for this machine. */
 const packageClient = () => {
   clientModule.binaryPath = () => client;
   onTestFinished(() => { clientModule.binaryPath = noClient; });
@@ -150,7 +143,6 @@ const packageClient = () => {
 
 it('runs the argent-cloud package\'s client in place when ARGENT_CLOUD_BIN is blank', async () => {
   packageClient();
-  // No argent-cloud on PATH counts: only the packaged client can run the fake.
   await expect(argent({ device: 'iPhone 99' }).acquire(request({}, { ARGENT_CLOUD_BIN: ' ', PATH: '/usr/bin:/bin' }))).rejects.toThrow(/no simulator/);
   expect((await recorded())[0]).toBe('login');
 });
@@ -187,7 +179,6 @@ it('rejects a runner archive that does not match the release sha256 before leasi
   expect((await readdir(cache())).filter((entry) => entry.includes('runner-'))).toEqual([]);
 });
 
-/** A runner archive as agent-device publishes one, pinned for the installed agent-device until the test ends. */
 async function stubRunnerRelease(): Promise<ReturnType<typeof vi.fn>> {
   const version = agentDevice().version;
   const staged = path.join(root, 'staged');
@@ -230,12 +221,10 @@ it('leaves a runner another process published while it waited for the cache lock
   await rm(path.join(app, 'Info.plist'));
   await writeFile(path.join(app, 'being published'), '');
   const lock = `${path.dirname(app)}.lock`;
-  // Held by a process on another host, so it is taken over only after going untouched for 10 s.
   await writeFile(lock, 'another-host 1 holder');
   await stubRunnerRelease();
   const acquired = argent({ device: 'iPhone 99' }).acquire(request());
   await new Promise((resolve) => setTimeout(resolve, 500));
-  // Untouched while the other process holds the lock; it then finishes publishing its runner and lets go.
   expect((await stat(path.join(app, 'being published'))).isFile()).toBe(true);
   await writeFile(path.join(app, 'Info.plist'), 'published elsewhere');
   await rm(lock);
@@ -270,7 +259,6 @@ it('installs the build on the leased simulator, opens the reverse ports, and on 
   const [dir] = await leaseDirs();
   expect(lease).toEqual({ id: expect.stringMatching(/^e2e-/), client: { stateDir: path.join(root, dir!, 'state') }, deviceId: 'U1', installedApp: 'dev.e2e.hello' });
   expect(await recorded()).toEqual(expect.arrayContaining(['reverse start U1 8081', `simctl install U1 ${app}`]));
-  // The shell shims start the client by this path, so it must be named argent-cloud whatever ARGENT_CLOUD_BIN is called.
   const clientLink = path.join(root, dir!, 'argent-cloud');
   expect(vi.mocked(startDaemon)).toHaveBeenCalledWith({ stateDir: path.join(root, dir!, 'state'), udid: 'U1' }, expect.objectContaining({ ARGENT_CLOUD_BIN: clientLink }), expect.anything());
   expect(await realpath(clientLink)).toBe(await realpath(client));
@@ -283,7 +271,6 @@ it('installs the build on the leased simulator, opens the reverse ports, and on 
 
 it('creates its cache private to this user under a umask that lets the group write', async () => {
   await rm(cache(), { recursive: true });
-  // No runner download: the cache is made before it.
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
   const umask = process.umask(0o002);
   try {
@@ -292,17 +279,14 @@ it('creates its cache private to this user under a umask that lets the group wri
     process.umask(umask);
   }
   expect((await stat(cache())).mode & 0o777).toBe(0o700);
-  // A cache an earlier version left group-writable is made private too.
   await chmod(cache(), 0o775);
   await expect(argent().acquire(request())).rejects.toThrow(/could not download/);
   expect((await stat(cache())).mode & 0o777).toBe(0o700);
 });
 
-// On a Mac the cache is in ~/Library/Caches, whatever XDG_CACHE_HOME says.
 it.runIf(process.platform === 'linux')('keeps its downloads in the run environment\'s XDG_CACHE_HOME', async () => {
   vi.stubEnv('XDG_CACHE_HOME', path.join(root, 'not-the-run'));
   const xdg = path.join(root, 'xdg');
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
-  // The runner is fetched into the run's cache, and the error says which one to copy.
   await expect(argent().acquire(request({}, { XDG_CACHE_HOME: xdg }))).rejects.toThrow(`copy ${path.join(xdg, 'e2e-argent', 'runner-*')} from`);
 });

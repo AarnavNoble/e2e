@@ -1,9 +1,3 @@
-/**
- * A target whose app is a file on disk, in a real browser through the
- * runner: the file opens with no server, navigation reaches the files beside
- * it, and a file outside its directory or a directory is refused.
- */
-
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -86,7 +80,6 @@ test('an executor judgment on the app file', async ({ app, agent }) => {
 });
 `;
 
-/** Judges from one observation, and fails with what the observation was refused for. */
 const observing: StepExecutor = {
   name: 'observing',
   async runStep(context) {
@@ -181,12 +174,9 @@ describe('the agent on a file app', () => {
     try {
       const outcome = await runExisting(project, { appUrl: fileUrl(project), config: { tests: 'tests/**/*.e2e.ts', agents: { default: { model } } } });
       expect(loopCalls).toHaveLength(4);
-      // A file app's pixels can show a frame of another local file, so the model is sent none, even on request.
       expect(loopCalls.map((call) => call.imageParts)).toEqual([0, 0, 0, 0]);
-      // The typed URL is the navigation rule's: the model reads the refusal and the page has not moved.
       expect(loopCalls[2]!.lastToolResult).toContain('POLICY_DENIED');
       expect(loopCalls[2]!.lastToolResult).toContain("stays in the directory of the app's file");
-      // The link is the page's own, so the browser follows it; what it shows there is refused in place of the screen.
       expect(loopCalls[3]!.lastToolResult).toContain("a file app stays in the directory of the app's file");
       expect(resultByTitle(outcome, 'the agent cannot be led out of the directory').attempts).toHaveLength(1);
       for (const call of loopCalls) {

@@ -1,4 +1,3 @@
-/** Compile-time assertions for the handle `mobile()` returns: named by this package, accepted wherever an engine handle is. */
 import { launch as launchCore, prepare, type Context } from '@e2e-dev/core';
 import type { Engine, EngineSessionHandle, ViewportSize as CoreViewportSize } from '@e2e-dev/core/engine';
 import { createTest, defineConfig, test as baseTest, type Context as TestContext } from 'e2e';
@@ -17,12 +16,10 @@ import type {
 
 void (mobile({ platform: 'ios' }) satisfies MobileEngine);
 void (mobile({ platform: 'ios' }) satisfies Engine<MobileResource, string, MobileExtension>);
-// Accepted wherever any engine is, as `launch()` and a target's `engine` take one.
 void (mobile({ platform: 'ios' }) satisfies Engine<MobileResource>);
 declare const handle: Engine<MobileResource, string, MobileExtension, MobileLaunchOptions>;
 handle satisfies MobileEngine;
 handle satisfies EntryMobileEngine;
-// What a worker opens is a session handle whose `extend` adds the device's members to `context`, flat.
 declare const opened: MobileHandle;
 opened satisfies EngineSessionHandle<MobileExtension>;
 mobile({ platform: 'ios' }).platform satisfies 'ios' | undefined;
@@ -102,7 +99,6 @@ void mobileContext.lock(5);
 void mobileContext.isLocked(true);
 
 fixtures.context.screen satisfies MobileFixtures['screen'];
-// A second context drives another free device of the target's pool.
 void (fixtures.launch({ name: 'second' }) satisfies Promise<MobileFixtures['context']>);
 test('a mobile context drives its device through its own members', async ({ context, screen, launch }) => {
   context satisfies MobileContextMembers;
@@ -124,7 +120,6 @@ test('a mobile context drives its device through its own members', async ({ cont
   await second.dispose();
 });
 
-// Inferred from a config, `context` stays a test fixture: the device outlives a test, the context does not.
 const mobileConfig = { targets: [{ engine: mobile({ platform: 'ios' }) }] } as const;
 const configTest = baseTest.extend<{}, {}, typeof mobileConfig>();
 configTest('reads the mobile context', async ({ context }) => { context.screen satisfies MobileFixtures['screen']; });
@@ -134,7 +129,6 @@ configTest.beforeAll(async ({ device: workerDevice }) => { await workerDevice.lo
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 configTest.beforeAll(async ({ context }) => { context.name satisfies unknown; });
 
-// createTest preserves the mobile context type on launch().
 const createdMobileTest = createTest(defineConfig({ targets: [{ engine: mobile({ platform: 'ios' }) }] }));
 createdMobileTest('preserves mobile context on launch()', async ({ launch }) => {
   const second = await launch({ name: 'second' });
@@ -143,7 +137,6 @@ createdMobileTest('preserves mobile context on launch()', async ({ launch }) => 
   await second.dispose();
 });
 
-// The app's lifecycle and builds are `app`'s, links and history are the screen's.
 configTest('opens, links, and closes', async ({ app, context, screen }) => {
   await app.open();
   await app.open({ restart: true, launchArguments: ['-flag'], permissions: { camera: 'grant' }, timeout: 60_000 });

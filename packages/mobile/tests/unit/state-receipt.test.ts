@@ -10,7 +10,6 @@ import { harness } from '../helpers/harness.ts';
 const call = { signal: new AbortController().signal, origin: 'test', timeoutMs: 5_000 } as const;
 const snapshot = { data: new Blob(['session']) };
 
-/** Two workers on the same prepared provider binding, without sharing any surface state. */
 async function slot(set: DeviceProviderStorage['set'], get: DeviceProviderStorage['get'] = async () => snapshot) {
   const clear = vi.fn(async () => {});
   const device = {

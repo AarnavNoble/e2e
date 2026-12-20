@@ -2,9 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { countColor, onCanvas, pixelAt } from './canvas.ts';
 
-// The whiteboard is one aria-hidden canvas: shapes are dragged by pointer path
-// at canvas coordinates and every outcome is read back from the pixels. The
-// page squeezes the 640px canvas into a 592px column, so x and y scale apart.
 const CANVAS = { width: 640, height: 440 };
 const RECT_HOME = { x: 105, y: 165 };
 const RECT_SLOT = { x: 475, y: 165 };

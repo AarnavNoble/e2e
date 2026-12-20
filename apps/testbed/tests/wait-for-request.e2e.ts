@@ -6,15 +6,6 @@
  * `context.waitForRequest(predicate)`, and the request's `url()` is its `url`.
  */
 
-/*
- * Not ported:
- * - should respect default timeout: needs `page.setDefaultTimeout`; e2e reads
- *   `actionTimeout` from the config.
- * - The TimeoutError class and the error stack pointing at the call: e2e fails
- *   the step with a code instead.
- * - The URL Playwright cuts short in its log line: e2e prints the pattern whole.
- */
-
 import vm from 'node:vm';
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';

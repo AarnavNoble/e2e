@@ -22,19 +22,15 @@ export interface LimrunOptions {
 
 type Instance = IosInstance | AndroidInstance;
 
-/** agent-device's Limrun provider, which each instance's daemon loads from a home of its own. */
 const plugin = agentDevicePlugin(import.meta.resolve('@agent-device/limrun'));
 
-/** The SDK client with the error class its not-found checks compare against, which only the loaded SDK has. */
 type LimrunApi = { readonly client: Limrun; readonly NotFoundError: typeof Limrun.NotFoundError };
 type Held = { dir: string; stateDir: string; env: NodeJS.ProcessEnv; api: LimrunApi; platform: 'ios' | 'android'; stopHeartbeat?: () => Promise<void> };
 
-/** A client for the run's API key. The SDK loads here, with the first device a worker leases, not with the config. */
 async function api(env: DeviceRequest['env']): Promise<LimrunApi> {
   const apiKey = env.LIMRUN_API_KEY?.trim();
   if (!apiKey) throw new ConfigurationError('INVALID_CONFIG', '@e2e-dev/limrun requires LIMRUN_API_KEY in the run environment');
   const { default: Sdk } = await import('@limrun/api');
-  // Retrying a create after an ambiguous response could allocate a second device.
   return { client: new Sdk({ apiKey, baseURL: env.LIMRUN_BASE_URL?.trim() || 'https://api.limrun.com', maxRetries: 0, timeout: 60_000, defaultHeaders: { 'X-Limrun-Client': 'e2e' } }), NotFoundError: Sdk.NotFoundError };
 }
 
@@ -54,7 +50,6 @@ async function ready({ client, NotFoundError }: LimrunApi, platform: 'ios' | 'an
     try {
       current = await (platform === 'ios' ? client.iosInstances : client.androidInstances).get(instance.metadata.id, { signal });
     } catch (cause) {
-      // The regional create can precede the backend read model. The caller's budget bounds readiness.
       if (!(cause instanceof NotFoundError)) throw cause;
     }
   }
@@ -64,16 +59,13 @@ async function deleteInstance({ client, NotFoundError }: LimrunApi, platform: 'i
   try {
     await (platform === 'ios' ? client.iosInstances : client.androidInstances).delete(id, { signal });
   } catch (cause) {
-    // An expired or already deleted instance needs no further cleanup.
     if (!(cause instanceof NotFoundError)) throw cause;
   }
 }
 
 function driverEnv(env: DeviceRequest['env'], instance: Instance, platform: 'ios' | 'android', home: string): NodeJS.ProcessEnv {
   const result = { ...env };
-  // A user's attached instance and daemon settings must not select a different device.
   for (const key of Object.keys(result)) {
-    // Keep the user's security policy on both the daemon and its clients.
     if (key === 'AGENT_DEVICE_DAEMON_POLICY') continue;
     if (key.startsWith('LIM_IOS_INSTANCE_') || key.startsWith('LIM_ANDROID_INSTANCE_') || key.startsWith('AGENT_DEVICE_')) delete result[key];
   }
@@ -116,13 +108,11 @@ export function limrun(options: LimrunOptions = {}): DeviceProvider {
       plugin.assertVersion(request.agentDeviceVersion);
       request.signal.throwIfAborted();
       const sdk = await api(request.env);
-      // The import is the first await, so an interrupt during it must not go on to create a device.
       request.signal.throwIfAborted();
       const { client } = sdk;
       if (request.platform === 'android') await assertAndroidTools({ ...request.env }, request.signal);
       const spec = { hardTimeout: options.hardTimeout ?? '1h', ...(options.region === undefined ? {} : { region: options.region }) };
       const metadata = { displayName: `e2e ${request.targetName} worker ${request.slot + 1}`, labels: { source: 'e2e', run: request.runId, target: request.targetName, slot: String(request.slot) } };
-      // Receive the id even if the run is interrupted during create, so cleanup can delete it.
       const created = request.platform === 'ios'
         ? await client.iosInstances.create({ metadata, spec: { ...spec, ...options.ios } })
         : await client.androidInstances.create({ metadata, spec: { ...spec, ...(options.android?.model === undefined ? {} : { model: options.android.model }), clues: [{ kind: 'OSVersion', osVersion: options.android?.osVersion ?? '15' }] } });

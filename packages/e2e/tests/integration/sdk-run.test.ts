@@ -18,7 +18,6 @@ describe('public run', () => {
   afterAll(async () => { await app.close(); });
   afterEach(() => { for (const fixture of projects.splice(0)) fixture.cleanup(); });
 
-  /** Creates a fixture project retained until the test ends. */
   function project(files: Record<string, string>): FixtureProject {
     const created = createProject(files);
     projects.push(created);

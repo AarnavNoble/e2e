@@ -1,11 +1,3 @@
-/**
- * `expoSimulators()` against a fake Expo GraphQL API behind a stubbed
- * `fetch`: the create input, polling to ready and the queue line, the lease
- * and its log lines, stopping on release and after a failed or cancelled
- * start, the token or eas-cli login, the project id from the app config,
- * and the target's `app.appPath`, installed through the session's daemon.
- */
-
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +6,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { expoSimulators } from '../../src/index.ts';
 
 const mocks = vi.hoisted(() => ({
-  /** The lease helper of `@e2e-dev/mobile`, tested there: a request with an `appPath` installs `com.example.app`. */
   install: vi.fn(async (asked: DeviceRequest, lease: DeviceLease): Promise<DeviceLease> => (asked.appPath === undefined ? lease : { ...lease, installedApp: 'com.example.app' })),
 }));
 vi.mock('@e2e-dev/mobile/lease', () => ({ installLeasedApp: mocks.install }));
@@ -28,7 +19,6 @@ vi.mock('node:timers/promises', () => ({
 
 type Operation = 'create' | 'state' | 'stop' | 'cancel';
 
-/** Match each mutation by its GraphQL field. All other calls poll the session. */
 function operationOf(query: string): Operation {
   if (query.includes('createDeviceRunSession')) return 'create';
   if (query.includes('ensureDeviceRunSessionStopped')) return 'stop';
@@ -55,15 +45,11 @@ const READY = {
 
 const eas = {
   calls: [] as Call[],
-  /** What each state query returns, in order; the last one repeats. */
   states: [] as Record<string, unknown>[],
-  /** A GraphQL error an operation answers with instead of data. */
   errors: {} as Partial<Record<Operation, { message: string; extensions: { errorCode: string } }>>,
   onState: undefined as (() => void) | undefined,
   onCreate: undefined as (() => void) | undefined,
-  /** State polls that answer with a 502 page before the fake answers again. */
   stateOutages: 0,
-  /** The session's job as the stop mutation reports it. */
   stopJob: { id: 'j1', status: 'IN_PROGRESS' } as { id: string; status: string } | null,
 };
 
@@ -99,7 +85,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A home with no eas-cli login, so no test reads the real `~/.expo`. */
 const emptyHome = mkdtempSync(join(tmpdir(), 'e2e-eas-home-'));
 const homes: string[] = [emptyHome];
 
@@ -107,7 +92,6 @@ afterAll(() => {
   for (const path of homes) rmSync(path, { recursive: true, force: true });
 });
 
-/** A home where eas-cli keeps `state` under `directory`, as `eas login` writes it. */
 function homeWith(state: string, directory = '.expo'): string {
   const path = mkdtempSync(join(tmpdir(), 'e2e-eas-home-'));
   homes.push(path);
@@ -118,12 +102,10 @@ function homeWith(state: string, directory = '.expo'): string {
 
 const login = JSON.stringify({ auth: { sessionSecret: 'session-secret', userId: 'u1', username: 'ada', currentConnection: 'Browser-Flow-Authentication' } });
 
-/** The run's home as the provider reads it on every platform: `HOME`, or `USERPROFILE` on Windows. */
 function home(path: string): { HOME: string; USERPROFILE: string } {
   return { HOME: path, USERPROFILE: path };
 }
 
-/** An e2e project root holding `files`, each path relative to it; removed with the homes. */
 function projectWith(files: Record<string, string> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'e2e-eas-project-'));
   homes.push(root);
@@ -134,15 +116,8 @@ function projectWith(files: Record<string, string> = {}): string {
   return root;
 }
 
-/** A project root with no app config, for the tests that pass `projectId`. */
 const emptyProject = projectWith();
 
-/**
- * A stand-in for the project's `expo` package whose `expo config` logs its
- * arguments and the `EXPO_NO_DOTENV` and `CI` it got to `expo-calls.txt`, then
- * runs `script`: by default it prints a config with `SHOP_PROJECT_ID` from its
- * environment as the project id.
- */
 function fakeExpo(script = "process.stdout.write(JSON.stringify({ name: 'shop', extra: { eas: { projectId: process.env.SHOP_PROJECT_ID } } }));"): Record<string, string> {
   return {
     'node_modules/expo/package.json': JSON.stringify({ name: 'expo', version: '0.0.0' }),
@@ -154,7 +129,6 @@ const linked = (projectId: string) => JSON.stringify({ expo: { name: 'shop', ext
 
 const env = { EXPO_TOKEN: 'expo-test', ...home(emptyHome) };
 
-/** Each test's own run: the provider tracks the ready sessions of a run across its instances. */
 let runs = 0;
 
 function request(overrides: Partial<DeviceRequest> = {}): DeviceRequest & { lines: string[] } {
@@ -472,7 +446,6 @@ describe('expoSimulators()', () => {
     await expect(expoSimulators({ projectId: 'p1' }).acquire(request({ env: home(brokenHome) }))).rejects.toThrow(
       `the eas-cli login at ${join(brokenHome, '.expo', 'state.json')} is not valid JSON; run \`eas login\` again, or set EXPO_TOKEN`,
     );
-    // The parse error quotes the text it failed on, the secret included, so it is not kept as the cause.
     await expect(expoSimulators({ projectId: 'p1' }).acquire(request({ env: home(brokenHome) }))).rejects.toSatisfy((error: Error) => error.cause === undefined);
     expect(eas.calls).toEqual([]);
   });
@@ -518,7 +491,6 @@ describe('expoSimulators()', () => {
   it("evaluates a dynamic app config with the project's own expo config, in the run's environment without .env files, once per run across targets", async () => {
     const projectRoot = projectWith({ 'app.config.ts': 'export default {};', 'app.json': linked('stale'), ...fakeExpo() });
     const runEnv = { ...env, SHOP_PROJECT_ID: 'from-expo-config' };
-    // Two targets of one run, each with its own provider, and two slots of the first.
     const [ios, android] = [expoSimulators({}), expoSimulators({})];
     await Promise.all([
       ios.acquire(request({ projectRoot, env: runEnv, runId: 'run-dynamic', slot: 0 })),

@@ -1,11 +1,3 @@
-/**
- * A restored session redacts what the session that saved it learned: a
- * provider-resolved secret filled during setup, stored by the app, and
- * echoed back after restore never reaches the failure message, the report,
- * or the failure screen. A static config secret is the control: every
- * session registers those itself.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';

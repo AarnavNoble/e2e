@@ -74,7 +74,6 @@ it('isolates concurrent slots and targets, uses run credentials, and never mutat
     expect(calls[0]![1]).toMatchObject({ LIMRUN_API_KEY: 'run-key', LIM_IOS_INSTANCE_URL: 'https://device.example', LIM_IOS_INSTANCE_TOKEN: 'instance-secret' });
     expect(calls[1]![1].LIM_IOS_INSTANCE_URL).toBeUndefined();
     expect(calls[0]![1].AGENT_DEVICE_STATE_DIR).toBeUndefined();
-    // Each daemon loads the Limrun plugin from a home of its own, never the user's.
     expect(calls[0]![1].AGENT_DEVICE_HOME).not.toBe(calls[1]![1].AGENT_DEVICE_HOME);
     const compareHomes = (a: string | undefined, b: string | undefined) => (a ?? '').localeCompare(b ?? '');
     expect(mocks.home.mock.calls.map(([home]) => home).toSorted(compareHomes)).toEqual(

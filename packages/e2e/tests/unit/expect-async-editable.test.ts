@@ -8,7 +8,6 @@ import { useFakeTime } from '../helpers/fake-time.ts';
 useFakeTime();
 
 let nextId = 0;
-/** A node found by its test id, with the fields a case sets. */
 function node(testId: string, fields: Omit<SemanticNode, 'ref' | 'testId'>): SemanticNode {
   nextId += 1;
   return { ref: { id: `node-${String(nextId)}`, revision: '' }, testId, ...fields };
@@ -17,14 +16,12 @@ function node(testId: string, fields: Omit<SemanticNode, 'ref' | 'testId'>): Sem
 const NODES: readonly SemanticNode[] = [
   node('field', { role: 'textbox', name: 'Name', states: { readonly: false } }),
   node('read-only', { role: 'textbox', name: 'Id', states: { readonly: true } }),
-  // A readonly attribute is the engine's to read: the matcher reads the state alone.
   node('attribute-only', { role: 'textbox', name: 'Total', attributes: { readonly: '', 'aria-readonly': 'true' } }),
   node('disabled', { role: 'combobox', name: 'Country', states: { disabled: true, readonly: false } }),
   node('disabled-read-only', { role: 'textbox', name: 'Code', states: { disabled: true, readonly: true } }),
   node('checkbox', { role: 'checkbox', name: 'Agree', states: { readonly: false } }),
   node('grid-cell', { role: 'gridcell', name: 'Qty', states: { readonly: true } }),
   node('secret', { role: 'textbox', name: 'Password', states: { secure: true, readonly: false } }),
-  // A disabled button: still no read-only state, so not judged.
   node('button', { role: 'button', name: 'Save', states: { disabled: true } }),
   node('unroled', { text: 'Plain' }),
 ];
@@ -34,7 +31,6 @@ const at = (testId: string): AsyncExpectation => expectFixture(screen.getByTestI
 const soon = { timeout: 100 };
 const failsAssertion = { code: 'ASSERTION_FAILED' };
 const invalidArgument = { code: 'INVALID_ARGUMENT' };
-/** Options typed as the caller's own object, the way a JavaScript test reaches the matcher. */
 const computed = (options: Record<string, unknown>): { timeout?: number } => ({ ...options });
 
 describe('toBeEditable', () => {

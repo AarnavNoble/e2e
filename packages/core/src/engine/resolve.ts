@@ -1,13 +1,3 @@
-/**
- * The reference locator semantics over a semantic tree: what `locate`
- * answers for one `LocatorExpression` when the platform's tree is the whole
- * truth. An engine over such a tree (a device's accessibility snapshot, an
- * in-memory fake) calls this instead of interpreting the expression itself;
- * an engine with a native query engine (a browser) reproduces these rules.
- * One immediate pass, every match in document order; polling, strictness,
- * and staleness stay with the runner.
- */
-
 import { compileTextMatcher } from '../internal/text.ts';
 import {
   EngineError,
@@ -81,12 +71,6 @@ export interface ResolveExpressionOptions {
   readonly labels?: (node: SemanticNode) => readonly string[] | undefined;
 }
 
-/**
- * The text a `text` query reads a node by: its `text`, or its `name` when it
- * has no text of its own (`text` omitted, empty, or all whitespace). So a
- * value named by the label beside it (a `5` named `Words`) is found by `5`,
- * and an icon button by its name.
- */
 export function shownText(node: Pick<SemanticNode, 'name' | 'text'>): string | undefined {
   return node.text !== undefined && /\S/u.test(node.text) ? node.text : node.name;
 }
@@ -125,7 +109,6 @@ export function resolveExpression(
   return resolve(expression, { start: 0, end: tree.all.length }, tree, options);
 }
 
-/** A single query needs only one walk, without indexing every subtree for later lookups. */
 function queryTree(query: SemanticQuery, roots: readonly SemanticNode[], options: ResolveExpressionOptions): SemanticNode[] {
   const { matchesQuery, innermost } = compileQueryMatcher(query, options);
   const matches: SemanticNode[] = [];
@@ -134,25 +117,17 @@ function queryTree(query: SemanticQuery, roots: readonly SemanticNode[], options
     const before = matches.length;
     if (matched && !innermost) matches.push(node);
     for (const child of node.children ?? []) walk(child);
-    // As in innermostOnly, drop a container when a descendant also matched.
     if (matched && innermost && matches.length === before) matches.push(node);
   };
   for (const root of roots) walk(root);
   return matches;
 }
 
-/**
- * Every node of a tree in document (DFS pre-order) order, with the index
- * range of each node's subtree: `all[enter]` is the node itself and
- * `all[start .. end)` its descendants (`start` is `enter + 1`), so
- * containment is an interval test rather than a walk up the parents.
- */
 interface TreeIndex {
   readonly all: readonly SemanticNode[];
   readonly subtrees: ReadonlyMap<SemanticNode, Range & { readonly enter: number }>;
 }
 
-/** A half-open `[start, end)` range of `TreeIndex.all`. */
 interface Range {
   readonly start: number;
   readonly end: number;
@@ -171,11 +146,6 @@ function indexTree(roots: readonly SemanticNode[]): TreeIndex {
   return { all, subtrees };
 }
 
-/**
- * Resolves `expression` among the candidates `tree.all[within]`. The
- * candidates are always one contiguous range: the whole tree, or the
- * descendants of one `filter` match (a subtree within a range is a range).
- */
 function resolve(
   expression: LocatorExpression,
   within: Range,
@@ -202,7 +172,6 @@ function resolve(
           if (matchesQuery(node)) inside.push(node);
         }
       }
-      // An element whose text is its own content is what a browser's scoped text query answers with.
       const own = textQuery === 'text' && expression.query.kind === 'text' ? (scope ?? []).filter(matchesQuery) : [];
       const matches = own.length === 0 ? inside : inDocumentOrder([...own, ...inside], within, tree);
       return innermost ? innermostOnly(matches, tree) : matches;
@@ -240,20 +209,17 @@ function resolve(
       }
       const scopeMatches = expression.scope === undefined ? undefined : resolve(expression.scope, within, tree, options);
       const ranges = scopeMatches === undefined ? [within] : descendantRanges(scopeMatches, within, tree);
-      // Over each scope match's own descendants, not `within` or merged ranges, so an inner index picks per scope match even when scopes nest.
       const emptyRange: Range = { start: within.start, end: within.start };
       const resolveInner = (inner: LocatorExpression): SemanticNode[] => {
         if (scopeMatches === undefined) return resolve(inner, within, tree, options);
         const perScope = scopeMatches
           .map((match) => descendantRange(match, within, tree))
           .filter(({ start, end }) => start < end);
-        // Resolve against an empty range when no scope descendants exist so unsupported nested selectors still fail loudly.
         if (perScope.length === 0) return resolve(inner, emptyRange, tree, options);
         if (perScope.length === 1) return resolve(inner, perScope[0]!, tree, options);
         const matches = perScope.flatMap((range) => resolve(inner, range, tree, options));
         return orderedUnique(matches, within, tree);
       };
-      // One call over every candidate, even none, so the hook still reads the node.
       return [
         ...options.custom(
           expression,
@@ -265,13 +231,11 @@ function resolve(
   }
 }
 
-/** `nodes` without repeats, in the order the tree has them within `within`. */
 function inDocumentOrder(nodes: readonly SemanticNode[], within: Range, tree: TreeIndex): SemanticNode[] {
   const wanted = new Set(nodes);
   return tree.all.slice(within.start, within.end).filter((node) => wanted.has(node));
 }
 
-/** `inDocumentOrder` plus any outside-tree nodes (from a nested custom hook), deduplicated in encounter order. */
 function orderedUnique(nodes: readonly SemanticNode[], within: Range, tree: TreeIndex): SemanticNode[] {
   const ordered = inDocumentOrder(nodes, within, tree);
   const seen = new Set<SemanticNode>(ordered);
@@ -283,21 +247,8 @@ function orderedUnique(nodes: readonly SemanticNode[], within: Range, tree: Tree
   return ordered;
 }
 
-/** The query kinds a container answers for its descendants, so only the innermost match counts. */
 const INNERMOST_KINDS: ReadonlySet<SemanticQuery['kind']> = new Set(['text', 'label']);
 
-/**
- * Drops every match that contains another match, the way a browser's text
- * selector answers with the innermost element. A device tree echoes text
- * upwards: iOS reports a React Native Text host view and its StaticText child
- * with the same label, and a container view inherits its descendants' labels,
- * so without this rule every `getByText` on such a screen is ambiguous.
- *
- * The single-query walk in queryTree applies the same rule as it visits children.
- * `matches` is in document order with no repeats, so a match contains another
- * exactly when it contains the next one: every later match it contains comes
- * after the next one and before its subtree ends.
- */
 function innermostOnly(matches: readonly SemanticNode[], tree: TreeIndex): SemanticNode[] {
   return matches.filter((node, index) => {
     const next = matches[index + 1];
@@ -305,17 +256,12 @@ function innermostOnly(matches: readonly SemanticNode[], tree: TreeIndex): Seman
   });
 }
 
-/** True when `node` is a strict descendant of `ancestor`. */
 function contains(ancestor: SemanticNode, node: SemanticNode, tree: TreeIndex): boolean {
   const outer = tree.subtrees.get(ancestor);
   const inner = tree.subtrees.get(node);
   return outer !== undefined && inner !== undefined && inner.enter >= outer.start && inner.enter < outer.end;
 }
 
-/**
- * The candidates in `within` that are strict descendants of `ancestor`. A
- * node from outside the tree (a selector hook may answer one) has none.
- */
 function descendantRange(ancestor: SemanticNode, within: Range, tree: TreeIndex): Range {
   const subtree = tree.subtrees.get(ancestor);
   if (subtree === undefined) return { start: within.end, end: within.end };
@@ -323,11 +269,6 @@ function descendantRange(ancestor: SemanticNode, within: Range, tree: TreeIndex)
   return { start, end: Math.max(start, Math.min(within.end, subtree.end)) };
 }
 
-/**
- * The candidates in `within` that are strict descendants of any node in
- * `ancestors`, as disjoint ranges in document order: nested and repeated
- * ancestors merge, so each candidate is in one range at most.
- */
 function descendantRanges(ancestors: readonly SemanticNode[], within: Range, tree: TreeIndex): Range[] {
   const ranges = ancestors
     .map((ancestor) => descendantRange(ancestor, within, tree))
@@ -345,7 +286,6 @@ function descendantRanges(ancestors: readonly SemanticNode[], within: Range, tre
   return merged;
 }
 
-/** Whether the node's own name, text, or value, or a descendant's within `within`, matches. */
 function subtreeHasText(
   node: SemanticNode,
   within: Range,
@@ -364,29 +304,14 @@ function subtreeHasText(
   return false;
 }
 
-/** The states a role query may require, in contract order. */
 const STATE_KEYS = ['checked', 'disabled', 'selected', 'expanded', 'pressed'] as const satisfies readonly (keyof NonNullable<
   SemanticQuery['states']
 >)[];
 
-/**
- * A node's value for a state a role query requires. A missing `expanded`
- * stays missing: a node that cannot expand is neither expanded nor
- * collapsed, as a browser's role query reads it, so `expanded: false`
- * matches a collapsed node and not every plain button. The other states
- * count a missing value as `false`.
- */
 function roleState(node: SemanticNode, key: (typeof STATE_KEYS)[number]): boolean | undefined {
   return key === 'expanded' ? node.states?.expanded : (node.states?.[key] ?? false);
 }
 
-/**
- * Compiles one semantic query to a test of one node, its text patterns
- * compiled once per pass over the candidates rather than once per node. Role queries skip hidden nodes, as a
- * browser's role query does; the other kinds answer with every node and
- * leave visibility to the action or assertion, unless the query says
- * `visible`, which drops hidden nodes for every kind.
- */
 function compileQueryMatcher(
   query: SemanticQuery,
   { textQuery = 'nameOrText', labels, offTree, roleHidden, mixed }: ResolveExpressionOptions,
@@ -412,7 +337,6 @@ function compileKindMatcher(
   switch (query.kind) {
     case 'role': {
       const role = query.value;
-      // Thrown when a node is tested, not here, so a query over no candidates answers nothing.
       if (role.kind !== 'string') {
         return () => {
           throw new EngineError('ENGINE_FAILURE', 'role query value must be a string', { retryable: false });
@@ -429,7 +353,6 @@ function compileKindMatcher(
           if (expected === undefined) continue;
           if (roleState(node, key) !== expected || ((key === 'checked' || key === 'pressed') && mixed?.(node) === true)) return false;
         }
-        // A tree without heading levels answers a level query with nothing rather than everything.
         return query.level === undefined || node.level === query.level;
       };
     }

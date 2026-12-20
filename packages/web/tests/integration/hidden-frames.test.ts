@@ -1,16 +1,8 @@
-/**
- * A node inside a hidden frame reads as hidden: the frame element's own
- * `hidden` state, read in the document around it, counts for every node in
- * its document and in the frames nested under it. A `visible` or role query
- * there matches nothing, under an index too, as neither matches a hidden node.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LocatorExpression } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';
 import { testPage, type TestPage, appAt, call, openHandle, startWorker, type OpenedHandle, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
-/** Wraps `source` in `frame` scopes, outermost first, as a `browser.frameLocator` chain does. */
 function withinFrames(selectors: readonly string[], source: LocatorExpression): LocatorExpression {
   return selectors.reduceRight<LocatorExpression>(
     (inner, selector) => ({ kind: 'custom', type: 'frame', value: selector, source: inner }),

@@ -1,5 +1,3 @@
-/** How a target resolves when its `app.url` is a file: no host, so no site, origin, port, or readiness poll. */
-
 import { describe, expect, it } from 'vitest';
 import { defineEngine, type EngineValidateOptions } from '@e2e-dev/core/lib/engine/index';
 import { engineApp } from '@e2e-dev/core/lib/config/app';
@@ -8,10 +6,8 @@ import { idleStart, stubEngine } from '../helpers/fake-engine.ts';
 
 const url = 'file:///tmp/e2e-file-app/site/index.html';
 
-/** An engine whose `validate` accepts any app, a file one included. */
 const fileEngine = stubEngine('fake', 'files');
 
-/** The app a target named `web` resolves to from what its config declares. */
 const resolve = (declared: object): ResolvedApp => resolveTargetApp('web', checkTargetApp('web', fileEngine, declared), '/tmp/project');
 
 describe('a file app.url', () => {
@@ -70,7 +66,6 @@ describe('a file app.url', () => {
     checkTargetApp('web', engine, { url });
     checkTargetApp('web', engine, { url: 'FILE:/tmp/e2e-file-app/site/index.html' });
     checkTargetApp('web', engine, { url: 'https://app.example.com' });
-    // `file:8443/report` is the host `file` on port 8443, as it was before file apps.
     checkTargetApp('web', engine, { url: 'file:8443/report' });
     expect(seen).toEqual([{ fileApp: true }, { fileApp: true }, {}, {}]);
   });

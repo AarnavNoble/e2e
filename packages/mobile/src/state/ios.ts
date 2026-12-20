@@ -1,10 +1,3 @@
-/**
- * Local iOS simulator session state capture, restore, and post-attempt cleanup.
- *
- * Snapshots the app's data container, App Group containers, live `cfprefsd`
- * preferences, and an online SQLite backup of the simulator's keychain DB.
- */
-
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { EngineError, type EngineStorageData } from '@e2e-dev/core/engine';
@@ -27,15 +20,12 @@ import {
 } from './ios-prefs.ts';
 import { installBeforeRestoreHint, type CommandExecOptions, type MobileStateContext, type StateCommandRunner } from './runner.ts';
 
-/** Decoded iOS simulator app state extracted from the `.tar.gz` `EngineStorageData` Blob. */
 export interface IosAppStateData {
   readonly platform: 'ios';
   readonly appId: string;
   readonly containerTar: Buffer;
-  /** Live `cfprefsd` plists from `<container>/Library/Preferences/*.plist`, keyed by plist filename. */
   readonly preferences: ReadonlyMap<string, Buffer>;
   readonly appGroups: ReadonlyMap<string, Buffer>;
-  /** Live `cfprefsd` plists per App Group, keyed by group id -> plist filename -> raw plist bytes. */
   readonly appGroupPreferences: ReadonlyMap<string, ReadonlyMap<string, Buffer>>;
   readonly keychainDb?: Buffer | undefined;
 }
@@ -45,17 +35,14 @@ const IOS_DATA_EXCLUDES: ReadonlySet<string> = new Set([
   'SystemData',
   'tmp',
   'Library/Caches',
-  // Preferences are captured and restored live through `cfprefsd`, not raw disk plists.
   'Library/Preferences',
 ]);
-/** Top-level entries preserved on disk during `unpackDirectory`. */
 const IOS_DATA_PRESERVE: ReadonlySet<string> = new Set([
   '.com.apple.mobile_container_manager.metadata.plist',
   'SystemData',
 ]);
 const IOS_DATA_PROTECTED: ReadonlySet<string> = new Set([
   ...IOS_DATA_PRESERVE,
-  // Preferences are managed exclusively through live `cfprefsd` import/delete, never raw archive entries.
   'Library/Preferences',
 ]);
 const IOS_DATA_CLEAR_DIRS: readonly string[] = ['tmp'];
@@ -85,7 +72,6 @@ function assertIosSimulator(context: MobileStateContext, runner: StateCommandRun
   }
 }
 
-/** Captures the persisted app state of a local iOS simulator into a single `.tar.gz` `EngineStorageData` Blob. */
 export async function captureIosState(
   context: MobileStateContext,
   runner: StateCommandRunner,
@@ -125,7 +111,6 @@ export async function captureIosState(
     onUncompressedBytes: consumeUncompressed,
   });
 
-  // Read live NSUserDefaults through cfprefsd by exact sandboxed plist path (no cfprefsd restart needed).
   const preferences = await exportIosContainerPreferences(
     context.deviceId,
     dataDir,
@@ -179,7 +164,6 @@ export async function captureIosState(
   return packMobileStateBlob({ platform: 'ios', appId: context.appId }, files, limits);
 }
 
-/** Validates and replaces a local iOS simulator's persisted app state from `data`. */
 export async function restoreIosState(
   data: IosAppStateData,
   context: MobileStateContext,
@@ -191,7 +175,6 @@ export async function restoreIosState(
   const execOpts: CommandExecOptions = { env: context.env, signal };
   const maxUncompressed = limits?.maxUncompressedBytes ?? MAX_STATE_UNCOMPRESSED_BYTES;
 
-  // Validate every payload within one cumulative uncompressed budget before mutating the simulator.
   let remainingUncompressed = maxUncompressed;
   const consumeRestore = (bytes: number): void => {
     remainingUncompressed -= bytes;
@@ -224,7 +207,6 @@ export async function restoreIosState(
     }
   }
 
-  // Validate every plist before terminating the app or wiping destination files.
   await validatePlistMap(data.preferences, 'iOS preferences', runner, execOpts);
   for (const [groupId, prefs] of data.appGroupPreferences) {
     await validatePlistMap(prefs, `iOS App Group preferences (${groupId})`, runner, execOpts);
@@ -244,7 +226,6 @@ export async function restoreIosState(
 
   if (signal.aborted) throw cancelled('restoring mobile session state cancelled');
 
-  // Stop the app first so open file handles and cached UserDefaults do not overwrite restored files.
   await terminateIosApp(context.deviceId, context.appId, runner, execOpts);
   context.onAppStopped?.(context.appId);
   if (signal.aborted) throw cancelled('restoring mobile session state cancelled');
@@ -272,7 +253,6 @@ export async function restoreIosState(
   await restoreIosKeychain(context.deviceId, dataDir, data.keychainDb, runner, execOpts);
 }
 
-/** Clears persisted app state, App Groups, preferences, and simulator keychain after a dirty attempt. */
 export async function clearIosState(
   context: MobileStateContext,
   runner: StateCommandRunner,

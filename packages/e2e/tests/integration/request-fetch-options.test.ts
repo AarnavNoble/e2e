@@ -1,5 +1,3 @@
-/** What the server actually receives through the built request fixture. */
-
 import { createHash } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
@@ -263,7 +261,6 @@ it('keeps the connection error when a streamed upload cannot reach the server', 
 });
 
 it('keeps a late upload failure out of the report after response headers arrive', async () => {
-  // Answer before the upload finishes so the failure reaches the response reader.
   const server = createHttpServer((request, response) => {
     request.once('data', () => response.write('partial'));
   });

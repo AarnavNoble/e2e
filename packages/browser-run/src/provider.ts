@@ -1,4 +1,3 @@
-/** Leases Cloudflare Browser Run sessions over the public CDP HTTP API. */
 import type { BrowserLease, BrowserProvider, BrowserProviderScope, BrowserRequest, BrowserReleaseContext } from '@e2e-dev/web';
 import { request } from './http.ts';
 import { LeaseJournal, SESSION_ID } from './journal.ts';
@@ -13,7 +12,6 @@ export interface BrowserRunOptions {
   readonly keepAlive?: number | undefined;
 }
 
-/** Required credentials are read on use, so importing a config needs no login. */
 function credentials(env: BrowserRequest['env']) {
   const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const rawToken = env.CLOUDFLARE_API_TOKEN;
@@ -29,7 +27,6 @@ function credentials(env: BrowserRequest['env']) {
   return { account, base: `${API}/accounts/${account}/browser-run/devtools/browser`, headers: { Authorization: `Bearer ${token}` } };
 }
 
-/** Reads a session ID safe for the journal and CDP endpoint without exposing the response body. */
 async function readSessionId(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => { throw new Error('Cloudflare Browser Run returned invalid JSON'); });
   const result = body !== null && typeof body === 'object' && 'result' in body ? body.result : body;
@@ -40,12 +37,10 @@ async function readSessionId(response: Response): Promise<string> {
   return id;
 }
 
-/** Resolves the same private journal independently in the parent and every worker. */
 function journal(account: string, context: BrowserReleaseContext): LeaseJournal {
   return new LeaseJournal(account, context.runId, context.targetName);
 }
 
-/** Closes only the requested session; an expired or already deleted session is already released. */
 async function release(lease: BrowserLease, context: BrowserReleaseContext): Promise<void> {
   const { account, base, headers } = credentials(context.env);
   const response = await request(`${base}/${encodeURIComponent(lease.id)}`, 'DELETE', headers, context.signal);
@@ -77,7 +72,6 @@ export function browserRun(options: BrowserRunOptions = {}): BrowserProvider {
 
       const response = await request(url.href, 'POST', headers, context.signal);
       const id = await readSessionId(response);
-      // Construct the endpoint ourselves so a response cannot send the token to another origin.
       const lease = { id, cdpEndpoint: `${base.replace('https:', 'wss:')}/${id}` };
 
       try {

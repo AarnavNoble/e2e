@@ -12,7 +12,6 @@ test('subscribe renders no feedback and logs a TypeError (planted bug)', async (
   await expect.poll(errors).toContain(
     "Uncaught TypeError: Cannot read properties of undefined (reading 'subscribe')",
   );
-  // Read once the handler has run: a negation passes on the first read.
   await expect(screen.getByTestId('success-message')).not.toBeVisible();
   await expect(screen.getByTestId('error-message')).not.toBeVisible();
   await expect(email).toHaveValue('maria.novak@example.com');

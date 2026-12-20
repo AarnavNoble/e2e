@@ -5,20 +5,10 @@
  * handler answers is dismissed as in Playwright, and e2e also fails the next step for it.
  */
 
-/*
- * Not ported:
- * - should fire dialogclosed when dialog is accepted: the dialogclosed event.
- * - should fire dialogclosed when dialog is dismissed: the dialogclosed event.
- * - should fire dialogclosed for auto-dismissed dialogs: the dialogclosed event.
- * - should be able to close context with open alert: e2e answers every dialog, so none stays open.
- * The `defaultValue()` assertions of the kept tests are dropped: e2e dialogs have no default value.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';
 
-/** What `act` threw, or undefined when it did not throw. */
 async function failure(act: () => unknown): Promise<unknown> {
   try {
     await act();

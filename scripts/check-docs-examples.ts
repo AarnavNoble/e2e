@@ -1,29 +1,9 @@
-/**
- * Asserts that every code block a docs page or the consumer skill shows from
- * `docs/examples/` matches the file it came from, and that every example file
- * is shown somewhere.
- *
- * The examples are typechecked against the built packages (`pnpm --filter
- * @e2e-dev/docs typecheck`); a page cannot import a file and a
- * skill is plain markdown, so the page carries a copy of each and this script
- * keeps the copies honest.
- *
- * The map below names which page shows each example, and is the only place
- * that knows it; the file list is read from the filesystem (`docs-examples.ts`)
- * rather than trusted to the map, so an example added without a page is
- * reported instead of silently unchecked.
- *
- * Usage: `node scripts/check-docs-examples.ts`. Exits 1 listing every block
- * that drifted from its example, and every example no page shows.
- */
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unmappedExamples } from './docs-examples.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-/** Example file to the page that shows it verbatim. */
 const EXAMPLES: Record<string, string> = {
   'docs/examples/vercel/e2e.config.ts': 'docs/ci/vercel-previews.mdx',
   'docs/examples/browser-run/e2e.config.ts': 'docs/integrations/browser-run.mdx',
@@ -139,7 +119,6 @@ function read(path: string): string {
   return readFileSync(join(ROOT, path), 'utf8');
 }
 
-/** The bodies of every fenced code block on the page, with the fence's indentation removed. */
 function codeBlocks(text: string): string[] {
   return [...text.matchAll(/^( *)```[^\n]*\n([\s\S]*?)^\1```$/gm)].map(([, indent, body]) =>
     body!
@@ -152,8 +131,6 @@ function codeBlocks(text: string): string[] {
 
 function main(): number {
   const problems: string[] = [];
-  // Every example file must be shown somewhere; the map is only trusted for
-  // where, never for whether one exists at all.
   for (const file of unmappedExamples(Object.keys(EXAMPLES))) {
     problems.push(`${file}: no page shows this example; add it to EXAMPLES and show it on the appropriate page`);
   }

@@ -1,13 +1,3 @@
-/**
- * Agent-side tools for device targets. Everything a model plans through
- * beyond the grammar verbs the engine already unlocks (tap, type, scroll,
- * screenshot, tap_at, swipe_at) lives here: opening another app, typing into
- * the focused field, system alerts, the TV remote, and the hinge of a
- * foldable. Each tool is scoped to
- * the platforms of the engines it was built from, so a mixed suite never
- * offers it on a browser.
- */
-
 import type { Tool } from 'ai';
 import { z } from 'zod';
 import { defineTool, type DefinedTool, type ToolAnnotations } from '@e2e-dev/core/agent';
@@ -19,11 +9,6 @@ import { pressRemote, REMOTE_KEYS } from './remote.ts';
 import type { AgentDeviceSurface, FoldPose } from './surface.ts';
 import type { MobileRuntime } from './worker.ts';
 
-/**
- * Types a tool the way the SDK's `tool()` does, without importing it: `ai`
- * is an optional peer dependency, and this module loads with the project's
- * config, so it must not need the package at run time.
- */
 function deviceTool<INPUT>(definition: Tool<INPUT, string>): Tool<INPUT, string> {
   return definition;
 }
@@ -38,12 +23,6 @@ function requireRuntime(engine: Engine): MobileRuntime {
   return runtime;
 }
 
-/**
- * The one device with a handle open. A worker runs one test at a time, so a
- * tool call made inside a step belongs to that test's device; a test with a
- * second context open (`launch()`) drives two, and a tool cannot
- * tell which one the agent means.
- */
 function runningSurface(runtimes: readonly MobileRuntime[]): AgentDeviceSurface {
   const running = [...new Set(runtimes.flatMap((runtime) => [...runtime.open]))];
   const [surface] = running;
@@ -71,7 +50,6 @@ export function unstable_deviceSession(...engines: readonly [Engine, ...Engine[]
   return rawSession(runningSurface(engines.map(requireRuntime)));
 }
 
-/** The app the target pins for `app.open()`, which `open_app` returns to when the model names none. */
 function appUnderTest(surface: AgentDeviceSurface): string {
   const app = surface.pinnedApp;
   if (app === undefined) {
@@ -86,7 +64,6 @@ function appUnderTest(surface: AgentDeviceSurface): string {
 
 const abort = (options: { abortSignal?: AbortSignal }): AbortSignal | undefined => options.abortSignal;
 
-/** What every tool of a pack shares: the surface with a handle open, and the platforms the pack is offered on. */
 function pack(engines: readonly Engine[]): { active(): AgentDeviceSurface; annotate(mutates: boolean): ToolAnnotations } {
   const runtimes = engines.map(requireRuntime);
   const platforms = [...new Set(runtimes.map((runtime) => runtime.options.platform))];
@@ -183,10 +160,8 @@ export function tvTools(
   };
 }
 
-/** The poses `fold` takes, the ones `context.fold` accepts. */
 const FOLD_POSES = ['closed', 'half-open', 'open'] as const satisfies readonly FoldPose[];
 
-/** What `fold` answers once the device is in a pose. */
 const FOLDED: Readonly<Record<FoldPose, string>> = {
   closed: 'Folded the device closed; the app is on the outer display.',
   'half-open': 'Folded the device half-open; the app is on the inner display.',

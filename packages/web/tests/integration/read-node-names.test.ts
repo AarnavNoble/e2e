@@ -1,5 +1,3 @@
-/** The real reader names unlabeled text controls by placeholder, controls by their descendants, and reports a cut walk. */
-
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/engine';
@@ -20,7 +18,6 @@ afterAll(async () => {
   await browser.close();
 });
 
-/** One observation of the page through the same capture the engine uses. */
 async function capture(budget = 100) {
   let nextId = 1;
   const published = new Published();
@@ -61,13 +58,10 @@ describe('placeholder names', () => {
     expect(byTestId.get('search')).toMatchObject({ role: 'searchbox', name: 'Search products' });
     expect(byTestId.get('search')?.attributes?.['placeholder']).toBe('Search products');
     expect(byTestId.get('note')).toMatchObject({ role: 'textbox', name: 'Leave a note' });
-    // A label wins over the placeholder; the placeholder still rides along as an attribute.
     expect(email).toMatchObject({ role: 'textbox', name: 'Email' });
     expect(email?.attributes?.['placeholder']).toBe('you@example.test');
-    // The title comes before the placeholder, the aria-placeholder after it.
     expect(byTestId.get('promo')?.name).toBe('Promo code');
     expect(byTestId.get('amount')?.name).toBe('Amount');
-    // Only text-like controls are placeholder-named.
     expect(byTestId.get('check')?.name).toBeUndefined();
     expect(truncated).toBe(false);
   });
@@ -97,14 +91,12 @@ describe('truncated flag', () => {
     expect(whole.truncated).toBe(false);
     expect(flatten(whole.tree).some((node) => node.name === 'Inside')).toBe(true);
 
-    // Root, button, iframe: exactly the budget, nothing left for the frame's document.
     const cut = await capture(3);
     expect(cut.truncated).toBe(true);
     expect(flatten(cut.tree).some((node) => node.name === 'Inside')).toBe(false);
   });
 
   it('does not count an off-site frame it leaves out by design, even with no budget left', async () => {
-    // With no site every non-blank URL is off-site; a data: document is never entered.
     await page.setContent(`
       <button>One</button>
       <iframe src="data:text/html,<button>Ad</button>"></iframe>
@@ -117,7 +109,6 @@ describe('truncated flag', () => {
 
   it('reports an on-site frame past the depth limit as truncation', async () => {
     await page.setContent('<button>Top</button>');
-    // Nest same-origin srcdoc frames one deeper than the capture follows.
     const nest = async (depth: number): Promise<void> => {
       await page.evaluate(async (levels) => {
         let doc = document;
@@ -146,7 +137,6 @@ describe('truncated flag', () => {
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAAAAAAALAAAAAABAAEAAAIBRAA7';
 
 describe('names from content and precedence', () => {
-  /** The test id of the one element Playwright's role selector resolves for this role and exact name. */
   async function locatedTestId(role: string, name: string): Promise<string | null> {
     return page.getByRole(role as Parameters<Page['getByRole']>[0], { name, exact: true }).getAttribute('data-testid');
   }
@@ -183,7 +173,6 @@ describe('names from content and precedence', () => {
       ['hidden', 'button', 'Kept'],
       ['link', 'link', 'Home'],
       ['image-input', 'button', 'Go'],
-      // A presentational icon has no alt or title of its own to add.
       ['presentational-alt', 'button', 'Dismiss'],
       ['presentational-title', 'button', 'Open'],
       ['presentational-svg', 'button', 'Bookmark guide'],
@@ -230,7 +219,6 @@ describe('names from content and precedence', () => {
       ['textbox', 'button', 'Flash the screen 3 times'],
       ['search', 'button', 'Find q now'],
       ['textarea', 'button', 'Note hi end'],
-      // An embedded control's value comes before its aria-label.
       ['aria-label-ignored', 'button', 'Name v end'],
       ['select', 'button', 'Pick B now'],
       ['option-label', 'button', 'Pick Large now'],
@@ -248,9 +236,7 @@ describe('names from content and precedence', () => {
       ['aria-hidden-control', 'button', 'Level end'],
       ['referenced', 'button', 'Count 2 rows'],
       ['label-for', 'textbox', 'Qty 5 items'],
-      // A control inside its own label is the name's subject, never part of it.
       ['own-label', 'textbox', 'Inside'],
-      // A control that adds no value adds its label, or a file input its button's text.
       ['labelled-checkbox', 'row', 'Done Audit'],
       ['file', 'row', 'Report Choose File'],
     ];
@@ -271,7 +257,6 @@ describe('names from content and precedence', () => {
       (await page.locator('[data-testid]').all()).map((locator) => locator.evaluate(readSemanticsFunction<typeof options.mode>, options)),
     );
     const byTestId = new Map(reads.map((raw) => [raw.testId, raw] as const));
-    // Label text is what Playwright's getByLabel matches, which reads no control value.
     expect(byTestId.get('label-for')?.labels).toEqual(['Qty items']);
     expect(await page.getByLabel('Qty items', { exact: true }).getAttribute('data-testid')).toBe('label-for');
     expect(byTestId.get('secure')?.name).toBe('Unlock now');
@@ -344,7 +329,6 @@ describe('names from content and precedence', () => {
       ['nested-hidden-reference', 'Deep gone label'],
       ['shown-reference', 'Shown'],
       ['labelled-reference', 'Own label'],
-      // An aria-hidden ancestor hides the target as its own attribute would, so it is read whole.
       ['aria-hidden-ancestor-reference', 'Label gone'],
     ];
     for (const [testId, name] of cases) {
@@ -443,7 +427,6 @@ describe('names from content and precedence', () => {
   });
 
   it('names every role accname allows from content, a shadow tree included, and a reset input by its value or default', async () => {
-    // The init script that records closed roots runs on a navigation; setContent alone is none.
     await page.addInitScript(CLOSED_SHADOW_ROOTS_INIT_SCRIPT);
     await page.goto('about:blank');
     await page.setContent(`
@@ -491,10 +474,6 @@ describe('names from content and precedence', () => {
       expect(byTestId.get(testId), testId).toMatchObject({ role, name });
       expect(await locatedTestId(role, name), name).toBe(testId);
     }
-    // A closed root's slot lists its assigned nodes while the light child's
-    // `assignedSlot` reads null from outside, so the slotted text is read once,
-    // at the slot. Playwright's role selector cannot see a closed root and
-    // names the host "Save", so there is no locator to compare against.
     expect(byTestId.get('closed-slotted-button')).toMatchObject({ role: 'button', name: '[ Save ]' });
   });
 });

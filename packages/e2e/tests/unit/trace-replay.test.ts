@@ -1,5 +1,3 @@
-/** Zero-turn replay: typed dispatch, relocation backoff, divergence. */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentError } from '@e2e-dev/core/lib/agent/error';
 import { replayTrace, verifyEndState, type ReplayHost } from '@e2e-dev/core/lib/agent/replay';
@@ -32,7 +30,6 @@ describe('verifyEndState', () => {
   const verifyAnchors = (host: ReplayHost, endAnchors: readonly TraceTargetDescriptor[], waitMs?: number) =>
     verifyEndState(host, (live) => deltaMismatch({ endAnchors }, live.nodes, new Map()) === undefined, waitMs === undefined ? {} : { waitMs });
 
-  /** A host with `remainingMs` on the step clock whose screen shows the saved marker from `afterMs` on. */
   const savedAfter = (afterMs: number, remainingMs: number): TestHost => {
     const from = Date.now() + afterMs;
     const host = makeHost({ remainingMs });
@@ -253,7 +250,6 @@ describe('replayTrace', () => {
     expect(details[5]).toEqual({ t: { id: 'n1' }, checked: false });
     expect(details[6]).toEqual({ t: { id: 'n1' }, paths: ['fixtures/a.txt'] });
     expect(details[8]).toEqual({ width: 390, height: 844 });
-    // Trace stores 0-based tab indices; grammar expects 1-based.
     expect(details[9]).toBe(2);
     expect(details[10]).toBe(2);
   });
@@ -411,7 +407,6 @@ describe('replayTrace: the recorded control is gone and a twin is left', () => {
     expect(alone.calls).toEqual([]);
     expect(alone.observations).toBe(33);
 
-    // A twin that renders ahead of the recorded button takes its recorded order index.
     const taps: unknown[] = [];
     const ahead = makeHost({ onAction: (name, detail) => { if (name === 'tap') taps.push(detail); } });
     let captures = 0;
@@ -527,7 +522,6 @@ describe('replayTrace: the recorded control is gone and a twin is left', () => {
   });
 
   it('upgrades a nameless drag source from its semantic tier to its strict test-id tier once seen', async () => {
-    // The strict tier ignores text while the semantic tier compares it, so neither tier contains the other.
     const source = { role: 'button', testId: 'card', text: 'Ready' };
     const drag: RecordedAction = { name: 'drag', summary: 'drag', target: source, destination: { role: 'textbox', name: 'Email' } };
     const card = (id: string, text: string, testId?: string): SemanticNode => ({ ref: { id, revision: 'r1' }, role: 'button', text, ...(testId === undefined ? {} : { testId }) });

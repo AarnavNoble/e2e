@@ -1,11 +1,3 @@
-/**
- * Minimal HTTP fixture for engine-level integration tests.
- *
- * Engine tests assert on the engine's own behaviour: pooling, handle
- * lifecycle, navigation, location, state, artifacts. They need a reachable
- * origin and a few stable pages, not the runner's full multi-page fixture app.
- */
-
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -30,7 +22,6 @@ const FORM = `<!doctype html>
 </body>
 </html>`;
 
-/** Three controls share one value; the last shares it as a textarea. */
 const VALUES = `<!doctype html>
 <html>
 <head><title>Fixture Values</title></head>
@@ -53,11 +44,6 @@ const LOGIN = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * A checkout control rendered the way third-party storefront widgets render
- * theirs: inside a closed shadow root, invisible to `shadowRoot` and to
- * Playwright's own locators. Clicking it writes into the light DOM.
- */
 const CLOSED_SHADOW = `<!doctype html>
 <html>
 <head><title>Fixture Closed Shadow</title></head>
@@ -75,16 +61,6 @@ const CLOSED_SHADOW = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * A gate form inside a closed shadow root, with every query kind represented:
- * a hint paragraph and its hidden twin, a placeholder input carrying a test id,
- * a labelled input with a value, an input named by `aria-labelledby`, a named
- * button and its hidden twin, and two `Twin` buttons beside a third in the
- * light DOM. Below the form an open root nests inside the closed one, with a
- * button and a second `aria-labelledby` input, and a closed root inside that;
- * a second host in the light DOM nests a closed root inside an open one.
- * Submitting writes the verdict into the light DOM.
- */
 const CLOSED_FORM = `<!doctype html>
 <html>
 <head><title>Fixture Closed Form</title></head>
@@ -126,10 +102,6 @@ const CLOSED_FORM = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * A form that generates no box of its own, the way Shopify's one-page checkout
- * form is styled: `getClientRects()` is empty for it while every field paints.
- */
 const CONTENTS = `<!doctype html>
 <html>
 <head><title>Fixture Contents</title></head>
@@ -142,7 +114,6 @@ const CONTENTS = `<!doctype html>
 </body>
 </html>`;
 
-/** `/login` with the password field inside a closed shadow root, as embedded auth widgets render it. */
 const CLOSED_LOGIN = `<!doctype html>
 <html>
 <head><title>Fixture Closed Login</title></head>
@@ -157,7 +128,6 @@ const CLOSED_LOGIN = `<!doctype html>
 </body>
 </html>`;
 
-/** Shows the stored token; `?set=<value>` stores one first. */
 const STATE = `<!doctype html>
 <html>
 <head><title>Fixture State</title></head>
@@ -171,15 +141,6 @@ const STATE = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * Every node of interest twice: a hidden copy first, then the copy a person
- * sees, the way a framework keeps a prerendered segment around after a reload.
- * The paragraph pair and the panel pair are hidden by `visibility: hidden`,
- * which the hidden panel's child overrides, so only the panel scope hides it.
- * The decorative spinner is `aria-hidden` and still paints, so it is visible.
- * The contents twin's text sits under a `display: contents` element with
- * `visibility: hidden`, which paints nothing though Playwright calls it visible.
- */
 const TWINS = `<!doctype html>
 <html>
 <head><title>Fixture Twins</title></head>
@@ -223,7 +184,6 @@ const TWINS = `<!doctype html>
 </body>
 </html>`;
 
-/** Shows the `x-fixture-header` request header, or `none`; see `headersPage`. */
 function headersPage(value: string | undefined): string {
   return `<!doctype html>
 <html>
@@ -250,17 +210,11 @@ const UNAUTHORIZED = `<!doctype html>
 </body>
 </html>`;
 
-/** The one credential `/protected` accepts, as the browser presents it. */
 export const PROTECTED_CREDENTIAL = { username: 'ada', password: 'secret' } as const;
 const PROTECTED_AUTHORIZATION = `Basic ${Buffer.from(
   `${PROTECTED_CREDENTIAL.username}:${PROTECTED_CREDENTIAL.password}`,
 ).toString('base64')}`;
 
-/**
- * A heading with a level, a toggle button that reports `aria-pressed`, a
- * target that records a right click, and a plain area that records where
- * pointer events landed, for the pointer half of the contract.
- */
 const POINTER = `<!doctype html>
 <html>
 <head><title>Fixture Pointer</title></head>
@@ -283,10 +237,6 @@ const POINTER = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * One closed root whose host precedes a light-DOM match of the same query, so
- * the reader's in-place order and the locators' light-first order differ.
- */
 const CLOSED_ORDER = `<!doctype html>
 <html>
 <head><title>Fixture Closed Order</title></head>
@@ -301,14 +251,6 @@ const CLOSED_ORDER = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * A list of rows, each one labelled control beside a Remove button, for
- * composing an exact label query as a `has` filter or a scope. The second
- * row's label carries an aria-hidden marker, which Playwright's own label
- * matching reads and the engine's reader drops; a third row has a label with
- * the characters a selector body has to carry unharmed; a fourth row's `Name`
- * input is hidden, for the `visible` flag on a composed query.
- */
 const ROWS = `<!doctype html>
 <html>
 <head><title>Fixture Rows</title></head>
@@ -323,12 +265,6 @@ const ROWS = `<!doctype html>
 </body>
 </html>`;
 
-/**
- * Placeholders whose whitespace differs from the text a person reads: a
- * doubled space, a trailing space, a line break, and characters a selector or
- * a RegExp treats specially. A query string matches them after whitespace
- * normalization, as every other engine compares them.
- */
 const PLACEHOLDERS = `<!doctype html>
 <html>
 <head><title>Fixture Placeholders</title></head>
@@ -355,11 +291,6 @@ Line two"></textarea>
 </body>
 </html>`;
 
-/**
- * Styled by the media features the browser reports, and recording what a
- * script in the head read before first paint, so a test can tell an emulation
- * the page loaded with from one applied after.
- */
 const MEDIA = `<!doctype html>
 <html>
 <head>
@@ -376,11 +307,6 @@ const MEDIA = `<!doctype html>
 <body><p>media</p></body>
 </html>`;
 
-/**
- * Time as the page reads it: the instant it loaded, a timer due a second
- * after load, and an element far below the fold for scrolling and viewport
- * reads under a paused clock.
- */
 const CLOCK = `<!doctype html>
 <html>
 <head><title>Fixture Clock</title></head>
@@ -396,13 +322,6 @@ setTimeout(() => { document.getElementById('timer').textContent = 'fired'; }, 10
 </body>
 </html>`;
 
-/**
- * A form for the screenshot caret test: light-DOM editables, a secure field,
- * an editable inside a closed shadow root whose own stylesheet asks for a red
- * caret, one more inside an open root nested in it, an editing host holding a
- * nested `[contenteditable]` with its own red caret, and an iframe holding one
- * more input.
- */
 const CARET = `<!doctype html>
 <html>
 <head><title>Fixture Caret</title></head>
@@ -422,14 +341,12 @@ const CARET = `<!doctype html>
 </body>
 </html>`;
 
-/** A page whose policy blocks `<style>` elements, for the caret stylesheet test. */
 const CARET_CSP = `<!doctype html>
 <html>
 <head><title>Fixture Caret CSP</title><meta http-equiv="Content-Security-Policy" content="style-src 'none'"></head>
 <body><input id="plain" value="csp"></body>
 </html>`;
 
-/** A page a service worker caches at install and serves when the network fails. */
 const PWA = `<!doctype html>
 <html>
 <head><title>Fixture PWA</title></head>
@@ -446,7 +363,6 @@ const PWA = `<!doctype html>
 </body>
 </html>`;
 
-/** Network first: the cached page answers only when the worker's own fetch fails. */
 const PWA_WORKER = `
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open('pwa').then((cache) => cache.add('/pwa')).then(() => self.skipWaiting()));
@@ -457,7 +373,6 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request).then((cached) => cached ?? Response.error())));
 });
 `;
-/** A page that logs one message of each console level, one call per line, so each has its own location. */
 const CONSOLE = `<!doctype html>
 <html>
 <head><title>Fixture Console</title></head>
@@ -473,7 +388,6 @@ console.log('   ');
 </script></body>
 </html>`;
 
-/** A page with one unhandled rejection and one error thrown from a timer. */
 const PAGE_ERRORS = `<!doctype html>
 <html>
 <head><title>Fixture Page Errors</title></head>
@@ -483,7 +397,6 @@ const PAGE_ERRORS = `<!doctype html>
 </script></body>
 </html>`;
 
-/** A page that throws and rejects with non-Error values. */
 const THROWN_VALUES = `<!doctype html>
 <html>
 <head><title>Fixture Thrown Values</title></head>
@@ -497,7 +410,6 @@ const THROWN_VALUES = `<!doctype html>
 </script></body>
 </html>`;
 
-/** A page that throws 101 values at once, each with a colon. */
 const THROWN_BURST = `<!doctype html>
 <html>
 <head><title>Fixture Thrown Burst</title></head>
@@ -506,7 +418,6 @@ const THROWN_BURST = `<!doctype html>
 </script></body>
 </html>`;
 
-/** A page whose worker throws a value and rejects with one, neither of them an `Error`. */
 const WORKER_THROWS = `<!doctype html>
 <html>
 <head><title>Fixture Worker Throws</title></head>
@@ -516,7 +427,6 @@ const WORKER_THROWS = `<!doctype html>
 </script></body>
 </html>`;
 
-/** A page whose iframe and dedicated worker each log and throw. */
 const NESTED_CONSOLE = `<!doctype html>
 <html>
 <head><title>Fixture Nested Console</title></head>
@@ -528,7 +438,6 @@ const NESTED_CONSOLE = `<!doctype html>
 </body>
 </html>`;
 
-/** A page that logs and throws on a timer for as long as it is open. */
 const CONSOLE_TICKS = `<!doctype html>
 <html>
 <head><title>Fixture Console Ticks</title></head>
@@ -569,17 +478,14 @@ const PAGES: Readonly<Record<string, string>> = {
   '/clock': CLOCK,
 };
 
-/** Delay before `/slow` answers, long enough for a caller to cancel first. */
 const SLOW_RESPONSE_MS = 5_000;
 
 export interface FixtureApp {
   readonly url: string;
-  /** Redirect responses by path: a request for a key answers `302` to its value. */
   readonly redirects: Map<string, string>;
   close(): Promise<void>;
 }
 
-/** Starts the fixture on an ephemeral port and resolves once it is listening. */
 export function startFixtureApp(): Promise<FixtureApp> {
   const redirects = new Map<string, string>();
   const server: Server = createServer((request, response) => {
@@ -598,7 +504,6 @@ export function startFixtureApp(): Promise<FixtureApp> {
       return;
     }
     if (url.pathname === '/events') {
-      // An event stream that sends a tick every 50 ms until the client leaves.
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       const timer = setInterval(() => { response.write('data: tick\n\n'); }, 50);
       request.on('close', () => clearInterval(timer));

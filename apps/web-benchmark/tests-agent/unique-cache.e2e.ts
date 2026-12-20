@@ -1,11 +1,3 @@
-/**
- * `unique()` on the Saved Addresses scenario: the label typed in is different
- * on every run and appears in the list afterwards, the shape every creation
- * flow has. Marked, the step keys and records a slot for the label, so a
- * second run replays it with a fresh label and zero model calls; unmarked,
- * the value is in the key and every run misses.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect, unique } from 'e2e';
 

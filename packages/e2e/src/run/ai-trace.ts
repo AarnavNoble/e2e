@@ -7,7 +7,6 @@ export type { AiTraceRecorder } from '@e2e-dev/otel';
 
 export const aiTraceOptions: RecorderOptions = { scopeStorage, redact: processSecrets.redact, providerFailureMessage };
 
-/** Check once in the runner before starting workers. */
 export async function loadAiTraceSdk() {
   try {
     return await import('@e2e-dev/otel');
@@ -25,12 +24,10 @@ export async function loadAiTraceSdk() {
   }
 }
 
-/** Concatenate complete OTLP resources in worker arrival order. */
 export class AiTraceCollector {
   private readonly resourceSpans: unknown[] = [];
   private failed = false;
 
-  /** An in-process worker shares its AI SDK with the application hosting the runner. */
   async run<T>(work: () => Promise<T>): Promise<T> {
     const { withAiTrace } = await loadAiTraceSdk();
     return withAiTrace({ ...aiTraceOptions, onSpans: snapshot => this.merge(snapshot) }, work);

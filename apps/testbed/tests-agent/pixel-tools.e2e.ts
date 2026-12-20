@@ -1,11 +1,3 @@
-/**
- * The pixel tools against a real model: the executor works from the tree,
- * asks for a screenshot when the tree lacks what it needs, and then acts at
- * points in it. The drawn keypad, wizard, and form are the natural fit
- * (nothing there is marked up); the todo flow is an ordinary marked-up page
- * where the tree alone should carry the step.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 

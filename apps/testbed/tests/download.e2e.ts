@@ -6,41 +6,16 @@
  * `download.url()`, so its assertions are dropped.
  */
 
-/*
- * Not ported:
- * - should report downloads with acceptDownloads: false: e2e always accepts downloads.
- * - should report proper download url when download is from download attribute: needs `download.url()`.
- * - should save to user-specified path without updating original path: needs `download.saveAs`.
- * - should save to two different paths with multiple saveAs calls: needs `download.saveAs`.
- * - should save to overwritten filepath: needs `download.saveAs`.
- * - should create subdirectories when saving to non-existent user-specified path: needs `download.saveAs`.
- * - should error when saving with downloads disabled: needs `acceptDownloads: false` and `download.saveAs`.
- * - should error when saving after deletion: needs `download.delete` and `download.saveAs`.
- * - should delete file: needs `download.delete`.
- * - should expose stream: needs `download.createReadStream`.
- * - should delete downloads on context destruction: needs `context.close` from the test.
- * - should delete downloads on browser gone: needs `browserType.launch` from the test.
- * - should save downloads to artifactsDir: needs `browserType.launch({ artifactsDir })`.
- * - should close the context without awaiting the failed download: needs `context.close` and an HTTPS server.
- * - should close the context without awaiting the download: needs `context.close` and `download.failure`.
- * - should throw if browser dies: needs `context.close` from the test.
- * - should be able to cancel pending downloads: needs `download.cancel` and `download.failure`.
- * - should not fail explicitly to cancel a download even if that is already finished: needs `download.cancel`.
- * - should save to user-specified path: needs `download.saveAs`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import fs from 'node:fs';
 import path from 'node:path';
 import { asset, content, PREFIX } from './helpers.ts';
 
-/** `/respond` answering with `headers` and `body`. */
 function respond(headers: Record<string, string>, body = 'Hello world'): string {
   return `/respond?headers=${encodeURIComponent(JSON.stringify(headers))}&body=${encodeURIComponent(body)}`;
 }
 
-/** Checks a saved download is the file at `filePath` byte for byte, PDF magic first, Playwright's `assertDownloadToPDF`. */
 function assertDownloadToPDF(download: { path: string; suggestedFilename: string }, filePath: string): void {
   expect(download.suggestedFilename).toBe(path.basename(filePath));
   const data = fs.readFileSync(download.path);
@@ -51,7 +26,6 @@ function assertDownloadToPDF(download: { path: string; suggestedFilename: string
 
 test.describe('download event', { platforms: ['web'], tags: ['playwright'] }, () => {
   test('should report download when navigation turns into download @smoke', async ({ context, screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate('/empty.html');
     let responseOrError: unknown;
     const download = await context.waitForDownload(async () => {
@@ -65,7 +39,6 @@ test.describe('download event', { platforms: ['web'], tags: ['playwright'] }, ()
   });
 
   test('should work with Cross-Origin-Opener-Policy', async ({ context, screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate('/empty.html');
     let responseOrError: unknown;
     const url = respond({ 'content-type': 'application/octet-stream', 'content-disposition': 'attachment', 'cross-origin-opener-policy': 'same-origin' });
@@ -195,7 +168,6 @@ test.describe('download', { platforms: ['web'], tags: ['playwright'] }, () => {
   });
 
   test('should convert navigation to a resource with unsupported mime type into download', async ({ context, screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate('/empty.html');
     await context.waitForDownload(async () => {
       await screen.navigate(respond({ 'content-type': 'application/octet-stream' })).catch(() => undefined);

@@ -1,15 +1,3 @@
-/**
- * Fails when a docs page names a version of an e2e package that was never
- * released and is not the next release.
- *
- * Every "<package> <version>" in a page's prose must name a package under
- * `packages/` and a version its `CHANGELOG.md` or `package.json` lists, or the
- * pending changesets will release (`docs-versions.ts` says why).
- *
- * Usage: `node scripts/check-docs-versions.ts`, part of `pnpm docs:check`.
- * Exits 1 listing every bad version with its page and line.
- */
-
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { parseChangesetFile } from '@changesets/parse';

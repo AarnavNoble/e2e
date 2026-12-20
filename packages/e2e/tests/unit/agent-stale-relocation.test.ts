@@ -1,9 +1,3 @@
-/**
- * An agent action on a node the engine reports stale: re-found and retried
- * only when the engine says the action may be retried (`retryable`), never
- * when it says the action must not repeat.
- */
-
 import { describe, expect, it } from 'vitest';
 import { defineEngine, EngineError, LOCATOR_ACTION_KINDS, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
@@ -18,7 +12,6 @@ interface StaleTapOptions {
   readonly staleCount?: number;
 }
 
-/** Runs one agent step that observes and taps `targetId`, throwing `NODE_STALE` on the first `staleCount` performs. */
 async function runStaleTap(options: StaleTapOptions) {
   const counts = { observe: 0, perform: 0 };
   const performedIds: string[] = [];
@@ -107,7 +100,6 @@ describe('agent action on a stale node', () => {
     });
     expect(result.counts.perform).toBe(1);
     expect(result.performedIds).toEqual([result.tappedId]);
-    // No extra observation after the one that produced `tappedId`.
     expect(`save-${result.counts.observe}`).toBe(result.tappedId);
   });
 
@@ -196,19 +188,16 @@ describe('agent action on a stale node', () => {
 
   it('prevents semantic fallback when twins existed on an earlier look or appear on the fresh observation', async () => {
     const screens: ReadonlyArray<(gen: number, performs: number) => readonly SemanticNode[]> = [
-      // Original twin evidence preserved across two stale retries.
       (gen, performs) => {
         if (performs === 0) return [listRow(gen, 'alpha', 'Inbox', { testId: 'item-alpha' }), listRow(gen, 'beta', 'Archive', { testId: 'item-beta' })];
         if (performs === 1) return [listRow(gen, 'alpha', 'Inbox', { testId: 'item-alpha' })];
         return [listRow(gen, 'beta', 'Inbox', { testId: 'item-beta' }), listRow(gen, 'gamma', 'Archive', { testId: 'item-gamma' })];
       },
-      // Twin evidence seen on an intermediate retry blocks later fallback.
       (gen, performs) => {
         if (performs === 0) return [listRow(gen, 'alpha', 'Inbox', { testId: 'item-alpha' })];
         if (performs === 1) return [listRow(gen, 'alpha', 'Inbox', { testId: 'item-alpha' }), listRow(gen, 'beta', 'Archive', { testId: 'item-beta' })];
         return [listRow(gen, 'beta', 'Inbox', { testId: 'item-beta' })];
       },
-      // Newly appeared twins on the fresh observation block semantic fallback.
       (gen, performs) => {
         if (performs === 0) return [listRow(gen, 'alpha', 'Inbox', { testId: 'item-alpha' })];
         if (performs === 1) return [listRow(gen, 'alpha', 'Archive', { testId: 'item-alpha' })];
@@ -239,7 +228,6 @@ describe('agent action on a stale node', () => {
   });
 
   it("remembers another control's testId across retries so it cannot authorize a cross-container match", async () => {
-    // Shared testId remembered even when an intermediate retry shows only the target row.
     const shared = await runStaleTap({
       observe: (gen, performs) => {
         if (performs === 0) return [listRow(gen, 'alpha', 'Inbox', { testId: 'open-btn' }), listRow(gen, 'beta', 'Archive', { testId: 'open-btn' })];
@@ -253,7 +241,6 @@ describe('agent action on a stale node', () => {
     expect(shared.counts.perform).toBe(2);
     expect(shared.performedIds.every((id) => id.startsWith('btn-alpha-'))).toBe(true);
 
-    // Newly acquired testId cannot cross containers when another control previously held it.
     const acquired = await runStaleTap({
       observe: (gen, performs) => {
         if (performs === 0) return [
@@ -330,7 +317,6 @@ describe('agent action on a stale node', () => {
   });
 
   it('stops when a previously unique testId becomes globally ambiguous instead of falling back to the old container', async () => {
-    // Unique testId duplicated on retry while old container holds another control.
     const duplicated = await runStaleTap({
       observe: (gen, performs) =>
         performs > 0
@@ -346,7 +332,6 @@ describe('agent action on a stale node', () => {
     expect(duplicated.counts.perform).toBe(1);
     expect(duplicated.performedIds).toEqual([duplicated.tappedId]);
 
-    // Still stops even when another differently-named control previously shared the raw testId.
     const sharedRaw = await runStaleTap({
       observe: (gen, performs) =>
         performs > 0

@@ -1,5 +1,3 @@
-/** The built-in agent's exploring assertion loop: its rules, its evidence policy, and its verdict vocabulary. */
-
 import { expect, it } from 'vitest';
 import { defineEngine } from '@e2e-dev/core/lib/engine/index';
 import { attemptFixtures } from '../helpers/attempt-fixtures.ts';
@@ -65,7 +63,6 @@ it.each([
   const { fixtures } = await attemptFixtures(screen, { config: { agents: { default: { model } } } });
   await expect(fixtures.agent.assert('the screen says Ready', { explore: true, vision: 'only' })).rejects.toMatchObject({ code });
   expect(loopCalls).toHaveLength(modelCalls);
-  // A later look goes back to the model as the tool's error, without the tree.
   const laterResult = loopCalls[1]?.lastToolResult;
   const missingPixels = expect.stringContaining("vision: 'only' requires available pixel evidence");
   expect(laterResult).toEqual(look === 'later' ? missingPixels : undefined);

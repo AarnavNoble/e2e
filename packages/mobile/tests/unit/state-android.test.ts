@@ -1,5 +1,3 @@
-/** Unit tests for local Android emulator/device session state capture, restore, and cleanup. */
-
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';

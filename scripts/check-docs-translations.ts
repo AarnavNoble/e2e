@@ -1,36 +1,3 @@
-/**
- * Warns when a translated docs page drifted from the English page it
- * translates, or when a language's navigation labels miss a tab or group.
- *
- * Translations are best effort: English is the source of truth, and a
- * translation may lag behind it, since no contributor can be expected to
- * edit a language they do not speak. So drift is a warning, never a failure.
- *
- * A translation lives at `docs/<language>/<path>.mdx` beside the English
- * `docs/<path>.mdx`; the site serves it at `/docs/<language>/<path>` and
- * falls back to the English page where none exists. The site gives a
- * translated page's headings, tabs, and accordions the English page's ids by
- * position, so every `#anchor` and the language switcher land on the same
- * section in either language. That holds only while both pages have the same
- * outline (a page whose outline differs keeps ids of its own), so this script
- * compares, outside code fences: the heading levels (h1 to h4, the ones with
- * ids) in order, the `<Tab>` and `<Accordion>` elements in order with the
- * `id` each carries, and the explicit `id="..."` values. It also compares the
- * code blocks, in order: a translation shows the English page's code, which
- * `check-docs-examples.ts` checks on the English page only. A missing
- * navigation label falls back to the English one on the site.
- *
- * It fails on a translation with no English page (delete or move it with
- * its English page), a translation without a `title`, and a language with no
- * `navigation.json`, none of which needs the language to fix, and on a line
- * that repeats the end of the line above it (`repeatedLines` in
- * `docs-prose.ts`).
- *
- * Usage: `node scripts/check-docs-translations.ts`, part of `pnpm docs:check`.
- * Prints every warning (as an annotation on GitHub Actions) and exits 1
- * listing every problem.
- */
-
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +11,6 @@ const HEADING = /^ {0,3}(#{1,4})\s+\S/;
 const ELEMENT = /<(Tab|Accordion)\b([^>]*)>/g;
 const ID = /\bid="([^"]*)"/g;
 
-/** A sidebar group; a group among its pages is a labelled run of pages inside it. */
 interface DocsGroup {
   group: string;
   pages?: (string | DocsGroup)[];
@@ -63,7 +29,6 @@ interface Navigation {
   groups?: Record<string, string>;
 }
 
-/** What gives a page its anchors, in order (heading levels, tabs and accordions, explicit ids), and its code. */
 function outline(source: string): { headings: string[]; elements: string[]; ids: string[]; code: string[] } {
   const { prose: lines, code } = split(source.replace(FRONTMATTER, ''));
   const text = lines.join('\n');
@@ -81,7 +46,6 @@ function outline(source: string): { headings: string[]; elements: string[]; ids:
   };
 }
 
-/** The first position two lists differ at, described for the report, or undefined when they match. */
 function difference(kind: string, english: string[], translated: string[]): string | undefined {
   const index = english.findIndex((item, i) => item !== translated[i]);
   if (index === -1 && english.length === translated.length) return undefined;

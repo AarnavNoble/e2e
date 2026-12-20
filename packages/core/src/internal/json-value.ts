@@ -1,10 +1,3 @@
-/**
- * The one JSON-safety walker. Anything crossing a boundary that demands plain
- * JSON — fixture evaluation arguments and results, `agent.act` params — validates
- * here, so cycle detection, plain-prototype checks, and secret rejection
- * cannot drift between call sites.
- */
-
 import { isSecret } from '../secrets.ts';
 import { ConfigurationError, TestError } from './errors.ts';
 
@@ -20,7 +13,6 @@ export function validateJsonValue(value: unknown, label: string, rules: JsonValu
   walkJsonValue(value, label, rules, false);
 }
 
-/** Capture launch options during validation so an accessor cannot change what the engine receives. */
 export function snapshotJsonOptions(value: object, label: string): object {
   return walkJsonValue(value, label, {}, true) as object;
 }
@@ -32,9 +24,6 @@ function walkJsonValue(value: unknown, label: string, rules: JsonValueRules, sna
     ((at: string): never => {
       throw new ConfigurationError('POLICY_DENIED', `${at} must not contain a Secret`);
     });
-  // The ancestor path of the value being visited. Only an object that
-  // contains itself is a cycle; the same object reachable twice by different
-  // paths is an ordinary, serializable DAG.
   const ancestors = new Set<unknown>();
   const visit = (item: unknown, depth = 0): unknown => {
     if (rules.maxDepth !== undefined && depth > rules.maxDepth) {
@@ -89,12 +78,6 @@ function walkJsonValue(value: unknown, label: string, rules: JsonValueRules, sna
   return visit(value);
 }
 
-/**
- * Validates every entry of an array that crosses as JSON, holes included:
- * `JSON.stringify` writes a hole or an `undefined` entry as `null`, and
- * `forEach` never visits a hole, so each index is checked here. `label`
- * names an entry by its index.
- */
 export function validateJsonEntries(entries: readonly unknown[], label: (index: number) => string): void {
   for (let index = 0; index < entries.length; index += 1) {
     if (!Object.hasOwn(entries, index) || entries[index] === undefined) {

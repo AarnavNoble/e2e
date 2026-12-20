@@ -1,11 +1,3 @@
-/**
- * Media emulation in a real browser: `web({ colorScheme, reducedMotion })`
- * and `context.emulateMedia` reach the page's own `@media` rules, not only
- * `matchMedia`, from the first paint of every page the attempt opens, through
- * `app.open({ restart: true })` and `context.storage.clear()`. Driven through the engine and
- * the context, as the attempt executor drives them.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type WebEngine, type WebMedia, type WebOptions } from '../../src/index.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
@@ -13,7 +5,6 @@ import { focusOpened, testPage, appAt, driverOf, call, openHandle, startWorker, 
 
 const operation = () => call({ timeoutMs: 30_000 });
 
-/** One worker of a configured engine and the handle it opened. */
 interface Booted {
   readonly engine: WebEngine;
   readonly worker: AnyWorker;
@@ -21,7 +12,6 @@ interface Booted {
   readonly handle: AnySurface;
 }
 
-/** What the media page shows: its paragraph's computed style, what `matchMedia` reports now, and what its head script read before first paint. */
 interface MediaReading {
   readonly color: string;
   readonly transition: string;
@@ -44,7 +34,6 @@ describe('media emulation', () => {
     await app.close();
   });
 
-  /** Starts one worker of `web(options)` and opens a handle, with no page open yet. */
   async function boot(options: WebOptions): Promise<Booted> {
     const { engine, worker } = await startWorker(options, { app: appAt(`${app.url}/`) });
     const opened = await openHandle(worker);
@@ -78,7 +67,6 @@ describe('media emulation', () => {
     });
   }
 
-  /** The reading of a page that loaded with `media` in force. */
   function loadedWith(media: { dark: boolean; reduce: boolean }): MediaReading {
     return { color: media.dark ? DARK : LIGHT, transition: media.reduce ? '0s' : '0.3s', ...media, atLoad: media };
   }
@@ -112,7 +100,6 @@ describe('media emulation', () => {
     try {
       await browser.emulateMedia({ reducedMotion: 'reduce' });
       expect(await openMedia(booted)).toEqual(loadedWith({ dark: true, reduce: true }));
-      // A change applies to the open page at once; a feature left out keeps its value.
       await browser.emulateMedia({ colorScheme: 'light' });
       expect(await read(booted)).toEqual({ ...loadedWith({ dark: false, reduce: true }), atLoad: { dark: true, reduce: true } });
       const expected = loadedWith({ dark: false, reduce: true });

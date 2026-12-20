@@ -1,4 +1,3 @@
-/** One session on a running host, with its own client, deadline, and cleanup. */
 import type { ExecutorAttempt } from '../agent/executor.ts';
 import type { AgentContext } from '../agent/invocation.ts';
 import type { ResolvedConfig, ResolvedTarget } from '../config/resolve.ts';
@@ -15,7 +14,6 @@ import { processSecrets, redactForSession, sessionLedger } from './secrecy.ts';
 import { StepRecorder, type StepRecorderOptions } from './steps.ts';
 import { ModelAdapters } from './model-adapters.ts';
 
-/** Files owned by the caller. Only their owner supplies a finalizer. */
 interface SessionOutput {
   readonly sink: ArtifactSink;
   settle?(): Promise<void>;
@@ -31,7 +29,6 @@ interface SessionOptions {
   readonly overrides?: object | undefined;
   readonly parentBudget?: AttemptBudget;
   readonly signal: AbortSignal;
-  /** Session deadline from launch, positive and finite; omit for an unlimited session. */
   readonly timeoutMs?: number | undefined;
   readonly agent?: string | undefined;
   readonly onProgress?: StepRecorderOptions['onProgress'];
@@ -39,27 +36,15 @@ interface SessionOptions {
   steps?(own: Required<Pick<StepRecorderOptions, 'redact' | 'redactCut' | 'signal'>>): StepRecorder;
   output(options: SessionOutputOptions): SessionOutput;
   readonly models?: ModelAdapters;
-  /** Bind replay only after the engine has accepted the launch. */
   createCache?(): ClientEnvironment['cache'];
   readonly agentContext?: string | undefined;
-  /** An opened handle can leave a video even if client construction fails. */
   onSessionOpen?(): void;
-  /**
-   * Makes closing the way the session's owner cancels what runs on it.
-   * Absent, a step still running at close was not awaited and fails the
-   * attempt as `STEP_NOT_AWAITED`.
-   */
   readonly cancelsOnClose?: {
-    /** What an operation started after the close fails with. */
     readonly closed: () => E2EError;
-    /** What a step still running at the close fails with; `call` is its api and, when it has one, its quoted label. */
     readonly cut: (call: string) => E2EError;
   };
-  /** Classifies and redacts the errors the session's operations throw; see `StepRecorderOptions.redactThrown`. */
   readonly redactThrown?: boolean;
-  /** A state an earlier session captured, restored at launch. */
   readonly state?: RestoredState | undefined;
-  /** The video this session records; absent records none. Kept always: a session's close records it as passed. */
   readonly video?: SessionPlan['video'] | undefined;
 }
 
@@ -73,12 +58,9 @@ export interface AutomationSession {
   readonly steps: StepRecorder;
   readonly budget: AttemptBudget;
   readonly artifacts: ArtifactSink;
-  /** The host's, the caller's, and the attempt's own cancellation together. */
   readonly signal: AbortSignal;
   readonly redact: (text: string) => string;
-  /** Cuts the calls running on the session and refuses new ones, as `close()` does first; nothing else of the close. */
   cancel(): void;
-  /** Surface failures from asynchronous engine work before continuing. */
   settle(): Promise<void>;
   close(): Promise<readonly SerializedError[]>;
 }
@@ -90,11 +72,9 @@ export interface SessionHost extends Pick<SessionPlan, 'onEvent' | 'holdSecrets'
   readonly engine: EngineHost;
   readonly services: Readonly<Record<string, unknown>>;
   onLaunchCleanup(error: SerializedError): void;
-  /** Aborts when the host closes or its caller cancels it. */
   readonly signal: AbortSignal;
 }
 
-/** Validates session opening options before reserving the host's slot. */
 function checkStandaloneOptions(host: Pick<SessionHost, 'signal'>, options: SessionOptions): void {
   if (host.signal.aborted || options.signal.aborted) {
     throw new InfrastructureError('CANCELLED', 'opening the session was cancelled');
@@ -104,7 +84,6 @@ function checkStandaloneOptions(host: Pick<SessionHost, 'signal'>, options: Sess
   }
 }
 
-/** A failed open cleans up its own handle. The host retires a runtime when that cleanup fails. */
 export async function launchSession(
   host: SessionHost,
   options: SessionOptions,
@@ -154,7 +133,6 @@ export async function launchSession(
   }
   opened.appLog.route((event, at) => steps.recordAppEvent(event, at));
   routeDownloads(opened, artifacts, () => steps.captureAttachment(), ledger);
-  // A bounded session's deadline starts after the engine opens the handle.
   const timeoutMs = options.timeoutMs ?? Number.POSITIVE_INFINITY;
   const deadline = new Deadline(timeoutMs);
   const budget = new AttemptBudget(attemptSignal, deadline, options.parentBudget);
@@ -177,7 +155,6 @@ export async function launchSession(
     return failed(cause);
   }
   let timedOut = false;
-  /** Fails a bounded session as timed out, once, and cuts whatever is still in flight. */
   const expire = (): void => {
     if (timedOut) return;
     timedOut = true;
@@ -185,10 +162,6 @@ export async function launchSession(
     recordFailure(timeout, 'body');
     end.abort(timeout);
   };
-  // An engine that ignores its operation's timeout, or a model call, must not
-  // outlive a bounded session's deadline. One tick after it, so an operation
-  // that honors the deadline reports its own failure first. A session with no
-  // deadline sets no timer.
   const remaining = deadline.remaining() + 1;
   const expiry = remaining <= MAX_TIMER_MS ? setTimeout(expire, remaining) : undefined;
   expiry?.unref();
@@ -197,7 +170,6 @@ export async function launchSession(
     if (cancelled) return;
     cancelled = true;
     clearTimeout(expiry);
-    // The deadline decides the outcome, not whether the timer ran before close.
     if (deadline.expired()) expire();
     let reason: E2EError | undefined;
     let abandonedStep: E2EError | undefined;
@@ -219,13 +191,11 @@ export async function launchSession(
         await withTimeout(steps.settleAbandoned(), config.cleanupTimeout, () => new InfrastructureError('CLEANUP_TIMEOUT', 'abandoned session steps did not settle'));
       } catch (cause) { recordFailure(cause, 'cleanup'); }
       try {
-        // Settling runs under the host's signal; an interrupted host still ends its attempt below.
         if (!host.signal.aborted) await settle();
       } catch (cause) { recordFailure(cause, 'body'); }
       try {
         await closeOpened();
       } catch (cause) { recordFailure(cause, 'cleanup'); }
-      // What the engine reports from here belongs to no attempt: a download routed past the settle registers into a closed record.
       opened.appLog.route(undefined);
       opened.downloads.route(undefined);
       steps.appLogs.close();

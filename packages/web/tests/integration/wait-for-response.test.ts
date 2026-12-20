@@ -6,20 +6,10 @@ import type { PageResponse, WebRequest } from '../../src/browser.ts';
 import { urlResolver } from '../../src/page-members.ts';
 import { call, testPage, type TestPage, drive, appAt, openHandle, startWorker, type OpenedHandle, type Driver, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
-/**
- * One origin with a body for every outcome `waitForResponse` reports: a full
- * JSON body, a genuinely empty body under 200 and 204, a redirect whose body
- * the browser drops, and a body cut short by a connection reset before the
- * declared `Content-Length` was sent, one whose body follows its headers
- * 800ms later, and one that never finishes. The fragment is flushed before the
- * reset so the browser has seen the headers and reports the response rather
- * than an empty reply.
- */
 function startBodyServer(): Promise<{ server: Server; url: string }> {
   const server = createServer((request, response) => {
     switch (request.url) {
       case '/api/held':
-        // No headers until the test calls `releaseHeld`.
         held.push(response);
         return;
       case '/':
@@ -82,7 +72,6 @@ function startBodyServer(): Promise<{ server: Server; url: string }> {
   });
 }
 
-/** A page that resolves `controlled` once the passthrough worker controls it. */
 const PWA = `<!doctype html><title>PWA</title><h1>PWA</h1><script>
   window.controlled = navigator.serviceWorker.register('/sw.js')
     .then(() => navigator.serviceWorker.ready)
@@ -92,11 +81,6 @@ const PWA = `<!doctype html><title>PWA</title><h1>PWA</h1><script>
     .then(() => true);
 </script>`;
 
-/**
- * Answers every request of its page with the network's answer, under a
- * header of its own: the response the page gets has `x-via`, and the one the
- * worker fetched for it has not.
- */
 const PASSTHROUGH_WORKER = `
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()); });
@@ -109,10 +93,8 @@ self.addEventListener('fetch', (event) => {
 });
 `;
 
-/** Requests to `/api/held`, whose response has not started. */
 const held: ServerResponse[] = [];
 
-/** Answers every held request. */
 function releaseHeld(): void {
   for (const response of held.splice(0)) response.end('released');
 }
@@ -127,7 +109,6 @@ describe('context.waitForResponse and waitForRequest', () => {
   let page: TestPage;
   let browser: Driver;
   let operationBudgetMs: number;
-  /** The signal each `browser` call's operation carries: the step's, which a test can abort. */
   let stepSignal: AbortSignal;
 
   beforeAll(async () => {
@@ -140,7 +121,6 @@ describe('context.waitForResponse and waitForRequest', () => {
     surface = opened.handle;
     operationBudgetMs = 2_000;
     stepSignal = signal;
-    // A step whose budget is the one a test names, else `operationBudgetMs`, and whose signal is `stepSignal`, which a test can abort.
     const step: EngineStepFactory = (options, run) => (...args) => {
       const declared = typeof options.timeout === 'function' ? options.timeout(...args) : options.timeout;
       const timeoutMs = typeof declared === 'number' ? declared : operationBudgetMs;
@@ -159,14 +139,9 @@ describe('context.waitForResponse and waitForRequest', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  /**
-   * Fires one page-side fetch that reads its body the way an app does and
-   * returns the response `waitForResponse` observed for it.
-   */
   async function observe(pathname: string, options?: { timeout: number }) {
     page = await testPage(surface);
     await page.goto(`${origin}/`);
-    // The harness's step bound, as the fixture recorder applies it to every `browser` call.
     const bound = options?.timeout ?? 2_000;
     const [response] = await Promise.all([
       withTimeout(browser.waitForResponse(`**${pathname}`, options), bound, () => new Error(`step exceeded ${bound}ms`)),
@@ -228,7 +203,6 @@ describe('context.waitForResponse and waitForRequest', () => {
   it('rejects reading a body that never finishes once its own read step\'s budget runs out', async () => {
     const response = await observe('/api/endless', { timeout: 2_000 });
     expect(response.status).toBe(200);
-    // The read after the wait is a step on the action budget, a little short of it so the read names what it waited for.
     operationBudgetMs = 500;
     await expect(response.text()).rejects.toMatchObject({
       code: 'ACTION_FAILED',
@@ -236,7 +210,6 @@ describe('context.waitForResponse and waitForRequest', () => {
     });
   });
 
-  /** Opens the page, then runs `requests` in it without waiting on them, as an app's own fetches. */
   async function fire(requests: string): Promise<void> {
     await page.evaluate(`void (async () => { ${requests} })().catch(() => undefined)`);
   }
@@ -352,7 +325,6 @@ describe('context.waitForResponse and waitForRequest', () => {
       fire(`await fetch('/api/full');`),
     ]);
     expect(failure).toMatchObject({ code: 'OPERATION_TIMEOUT' });
-    // The late throw lands after the wait settled and must not surface anywhere.
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
 
@@ -380,7 +352,6 @@ describe('context.waitForResponse and waitForRequest', () => {
     const [request] = await Promise.all([
       browser.waitForRequest((candidate) => {
         seen = candidate;
-        // Truthy is enough, as in Playwright.
         return candidate.url as unknown as boolean;
       }),
       browser.shown.navigate('/'),
@@ -403,7 +374,6 @@ describe('context.waitForResponse and waitForRequest', () => {
       fire(`void fetch('/api/held');`),
     ]);
     expect(request.url).toBe(`${origin}/api/held`);
-    // The server still holds the response: a wait that needed it could only have timed out.
     await vi.waitFor(() => expect(held).toHaveLength(1));
     expect(held[0]?.headersSent).toBe(false);
   });
@@ -442,7 +412,6 @@ describe('context.waitForResponse and waitForRequest', () => {
       browser.waitForResponse((response) => { responses.push(response.url); return last(response); }),
       fire(`await fetch('/api/full').then((r) => r.text()); await fetch('/api/empty');`),
     ]);
-    // The page's response is the worker's; the one the worker got from the network came first and is not it.
     expect(byGlob.headers['x-via']).toBe('worker');
     await expect(byGlob.text()).resolves.toBe('{"routed":true}');
     expect(routed).toBe(1);

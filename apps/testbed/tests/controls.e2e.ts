@@ -173,7 +173,6 @@ test.describe('controls', { platforms: ['web'], tags: ['controls'] }, () => {
     await expect(log).toHaveText('Control+a');
     await keys.press('Alt+Shift+Enter');
     await expect(log).toHaveText('Alt+Shift+Enter');
-    // A lone character is pressed as itself: no modifier is held for it, whatever the layout needs.
     await keys.press('$');
     await expect(log).toHaveText('$');
     await keys.press('Escape');

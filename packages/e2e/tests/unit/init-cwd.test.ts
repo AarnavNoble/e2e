@@ -4,7 +4,6 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveInitBaseDir } from '../../src/cli/init/cwd.ts';
 
-/** Whether this host allows creating symlinks; Windows requires elevated privileges. */
 const symlinks = ((): boolean => {
   const probe = mkdtempSync(path.join(os.tmpdir(), 'e2e-init-cwd-symlink-'));
   try {
@@ -74,7 +73,6 @@ describe('resolveInitBaseDir', () => {
     writeFileSync(pkgJson, '{}');
     writeFileSync(rootJson, '{}');
 
-    // Direct npm exec shifted from subDir into pkgDir: npm_package_json matches <cwd>/package.json.
     expect(
       resolveInitBaseDir(pkgDir, {
         npm_command: 'exec',
@@ -83,7 +81,6 @@ describe('resolveInitBaseDir', () => {
       }),
     ).toBe(subDir);
 
-    // Descendant shell moved up to root (or invoked pnpm exec from root) while inheriting npx env from pkgDir.
     expect(
       resolveInitBaseDir(root, {
         npm_command: 'exec',
@@ -120,13 +117,11 @@ describe('resolveInitBaseDir', () => {
     const linkedSub = path.join(linkedRoot, 'e2e');
     const canonicalPkg = realpathSync.native(pkgDir);
 
-    // cwd via real path and INIT_CWD via symlink (as /private/var vs /var on macOS), and vice versa.
     expect(resolveInitBaseDir(canonicalPkg, { npm_command: 'exec', INIT_CWD: linkedSub })).toBe(linkedSub);
     expect(resolveInitBaseDir(linkedRoot, { npm_command: 'exec', INIT_CWD: realpathSync.native(subDir) })).toBe(
       realpathSync.native(subDir),
     );
 
-    // A symlink inside cwd pointing outside cwd is not a strict subdirectory.
     const outside = path.join(root, 'outside');
     mkdirSync(outside);
     const escaping = path.join(pkgDir, 'escape');

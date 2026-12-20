@@ -1,10 +1,3 @@
-/**
- * The identity replay cache and session entries key on, pinned byte for byte.
- * The digests below were computed before the app moved from the engine's
- * options to the target's `app` (web({ url }), mobile({ app, appPath })), so
- * the same app declared the new way must keep every recording it made.
- */
-
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,11 +10,6 @@ import type { Target } from '../../src/types/project.ts';
 
 const ROOT = '/tmp/e2e-target-identity';
 
-/**
- * An engine standing in for web() or mobile(): its name, version, and
- * platform reach the identity, and the app its validate pins, which for a
- * device is the bundle id, else the build path, as mobile()'s is.
- */
 function engine(name: string, platform: string) {
   return defineEngine({
     name, version: '1.2.3', platform,
@@ -33,13 +21,11 @@ function engine(name: string, platform: string) {
   });
 }
 
-/** The project id `resolveConfig` gives a project at `projectRoot` declaring `projectId`. */
 function projectIdOf(projectRoot: string, projectId?: string): string {
   const raw = { targets: [{ name: 'web', engine: engine('web', 'web') }], ...(projectId === undefined ? {} : { projectId }) };
   return resolveConfig(raw, { projectRoot, env: {} }).projectId;
 }
 
-/** The identity of the one target, resolved and then given the port a run would assign. */
 function identityOf(target: Target) {
   const config = resolveConfig({ projectId: 'p', targets: [target] }, { projectRoot: ROOT, env: {} });
   return targetIdentity(assignPorts(config, { [config.targets[0]!.name]: 45678 }).targets[0]!);

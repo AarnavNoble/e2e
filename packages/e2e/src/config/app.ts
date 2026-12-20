@@ -17,7 +17,6 @@ interface AppProcess {
 export interface TargetAppDeclaration extends AppDeclaration, AppProcess {}
 export interface ResolvedApp extends AutomationApp, AppProcess {}
 
-/** Validate the process separately so the engine receives only the app. */
 export function checkTargetApp(name: string, engine: Engine, declared: unknown): TargetAppDeclaration {
   if (declared !== undefined && !isRecord(declared)) throw new ConfigurationError('INVALID_CONFIG', `target "${name}" app must be an object`);
   const { command, readyUrl, ...app } = declared ?? {};
@@ -29,15 +28,12 @@ export function checkTargetApp(name: string, engine: Engine, declared: unknown):
   };
 }
 
-/** Keys a target itself takes; anything else is refused, naming where it belongs. */
 export const TARGET_KEYS: ReadonlySet<string> = new Set(['name', 'engine', 'app', 'needs', 'trace', 'video', 'fullyParallel', 'failOnAppError']);
 
-/** Keys a target took before, each with what to do instead. */
 const REMOVED_TARGET_KEYS: ReadonlyMap<string, string> = new Map([
   ['platform', 'A target gets its platform from the engine, so delete platform here or declare it on the engine'],
 ]);
 
-/** Why a key is not a target's: removed, with what to do instead, or unknown, with the nearest one when it reads like a typo. */
 export function unknownTargetKey(where: string, key: string): ConfigurationError {
   const removed = REMOVED_TARGET_KEYS.get(key);
   if (removed !== undefined) return new ConfigurationError('INVALID_CONFIG', `${where} sets ${key}, which targets no longer accept. ${removed}`);
@@ -47,13 +43,8 @@ export function unknownTargetKey(where: string, key: string): ConfigurationError
   );
 }
 
-/** The token a command or a readiness URL writes where the app's port goes. */
 const PORT_TOKEN = '{port}';
 
-/**
- * Substitutes `{port}` in one configured string. A target without a URL has
- * no port to offer, so the token there is a config error naming the field.
- */
 function expandPort(value: string, port: number | undefined, label: string): string {
   if (!value.includes(PORT_TOKEN)) return value;
   if (port === undefined) {
@@ -62,11 +53,6 @@ function expandPort(value: string, port: number | undefined, label: string): str
   return value.replaceAll(PORT_TOKEN, String(port));
 }
 
-/**
- * Expands `{port}` in every `args` entry and `env` value of `command`.
- * An `env` function is kept as is for the run to call, and `returnedEnv`
- * expands the values it returns.
- */
 function expandCommandPort(command: CommandConfig, label: string, port: number | undefined): CommandConfig {
   const { args, env } = command;
 
@@ -77,17 +63,10 @@ function expandCommandPort(command: CommandConfig, label: string, port: number |
   });
 }
 
-/** Expands `{port}` in every value of `env`. */
 function expandEnvPort(env: Readonly<Record<string, string>>, label: string, port: number | undefined): Readonly<Record<string, string>> {
   return Object.fromEntries(Object.entries(env).map(([key, value]) => [key, expandPort(value, port, `${label}.env.${key}`)]));
 }
 
-/**
- * Validates the object returned by an `app.command.env` function the same
- * way as an `env` object at config load, and expands `{port}` to the
- * target URL's `port`. `label` names the command in errors
- * (`target "web" app.command`).
- */
 export function returnedEnv(returned: unknown, label: string, port: number | undefined): Readonly<Record<string, string>> {
   if (!isPlainObject(returned)) {
     throw new ConfigurationError('INVALID_CONFIG', `${label}.env must return an object of variable names to strings, like { PORT: '3000' }, got ${typeof returned === 'string' ? 'a string' : describeValue(returned)}`);
@@ -96,18 +75,6 @@ export function returnedEnv(returned: unknown, label: string, port: number | und
   return expandEnvPort(envVariables(returned, `${label}.env`), label, port);
 }
 
-/**
- * Resolves one target's app from its checked declaration. `port` is the free
- * port the run assigned to a URL declared with port 0: it replaces the 0 in
- * the base URL and the default readiness probe. The default identity keeps
- * the declared `:0`, so cache and session entries survive the port changing
- * every run. `{port}` in the command and its readiness URL expands to the
- * port the app is served on, assigned or fixed; while a requested port is
- * unassigned that is 0, so the config resolves the same way before and
- * after assignment. A free port nothing starts on, and `reuseExisting` on a
- * free port, are refused: what already answers cannot serve a port the run
- * assigns.
- */
 export function resolveTargetApp(targetName: string, app: TargetAppDeclaration, projectRoot: string, port?: number): ResolvedApp {
   const where = `target "${targetName}"`;
   const resolved = resolveApp(app, port);
@@ -144,7 +111,6 @@ export function resolveTargetApp(targetName: string, app: TargetAppDeclaration, 
   return { ...resolved, command, readyUrl: command === undefined ? undefined : readyUrl, unreachableHint: unreachableHint(command) };
 }
 
-/** A reused process may have no output in the command log. */
 function unreachableHint(command: CommandConfig | undefined): string {
   if (command === undefined) return "start the app there, point the target's app.url at where it runs, or give the target an app.command so the runner starts it";
   if (command.reuseExisting === true) {
@@ -153,13 +119,6 @@ function unreachableHint(command: CommandConfig | undefined): string {
   return "check the target's app.command output and app.url. Set app.command.log if output is not captured";
 }
 
-/**
- * A target's app as it enters the config digest: the declaration, with the
- * command's env values reduced to their names and a basic-auth password to
- * its secret's name. The run's port never enters it, so a worker handed the
- * port reads the same digest. `declared` holds the password, so it enters
- * without it.
- */
 export function digestTargetApp(app: TargetAppDeclaration) {
   const { command, basicAuth, declared, ...facts } = app;
   const { basicAuth: _basicAuth, ...engineFields } = declared;

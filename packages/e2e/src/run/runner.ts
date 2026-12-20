@@ -1,5 +1,3 @@
-/** Run orchestration: config, collection, selection, execution, reporting. */
-
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { discoverConfig, loadConfigModule, missingConfigError } from '../config/load.ts';
@@ -79,7 +77,6 @@ import { HostReservations } from '@e2e-dev/core/lib/run/reservations';
 import { EngineResources, type ProvisionScope } from '@e2e-dev/core/lib/run/provision';
 import { changeBase, filterSelection, rankingNotice } from './test-filters.ts';
 
-/** The services one target sees, with a copy of their values for its `env` function and the agent tool check. */
 type ServiceView = Pick<RunServices, 'wire' | 'call'> & { readonly values: Readonly<Record<string, unknown>> };
 
 /** Options for holding a run at steps and pauses. */
@@ -328,7 +325,6 @@ export interface InMemoryExplore {
   subscribe(listener: (progress: ExploreProgress) => void): void;
 }
 
-/** How long a reporter's `onRunFinished` may take before the run stops waiting for it. */
 const REPORTER_TIMEOUT_MS = 60_000;
 
 /**
@@ -407,36 +403,14 @@ export interface ListResult {
   readonly targets: readonly string[];
 }
 
-/**
- * Collects and selects like `e2e list` and stops there: no app process, no
- * engine prepare, no worker. Every pair is returned, filtered ones included,
- * in selection order, one per test, target, and agent; repeats are not
- * expanded. `unmatched` is the positional arguments that selected no file,
- * `targets` the selected target names in config order. An empty selection
- * throws `NO_TESTS` unless `passWithNoTests`. Config, collection, and
- * selection failures throw the same classified error `run` records; the
- * public `list` on `e2e/runner` redacts it and drops its cause. Each
- * call imports the test files again, so a later call sees an edit. With
- * `changedSince`, the configured test filters then judge the selection,
- * which may call a model; with `sinceLastRun`, the tests that passed
- * against the working tree as it is are left out: a pair one left out is `filtered`, with its
- * `filter` and `reason`, and a selection they leave empty resolves.
- */
 export async function list(options: ListOptions = {}): Promise<ListResult> {
   refuseBun();
   return listSelection(options, () => undefined);
 }
 
-/**
- * `list`, handing each line about the test filters, what they judge and
- * what each decided, to `notice`: what `e2e list` prints on stderr. With
- * `processOutput`, what the config prints while it loads is held until its
- * secrets are known, as `run` does, since the filters run in this process.
- */
 export async function listSelection(options: ListOptions, notice: (message: string) => void, processOutput?: RunnerOutput): Promise<ListResult> {
   const cwd = options.cwd ?? process.cwd();
   const env = options.env ?? process.env;
-  // As `run` does: a key only this environment holds is redacted from a failure that quotes it.
   registerProviderKeys(env);
   const runOptions = toSelectionRunOptions(options);
   const loadConfig = async (): Promise<ResolvedRunConfig> => {
@@ -448,7 +422,6 @@ export async function listSelection(options: ListOptions, notice: (message: stri
   const collection = await collect(config, runOptions.files, undefined, runOptions.selection);
   const inputs = await selectionInputs(runOptions, config);
   const first = select(collection, config, inputs.filters, runOptions.passWithNoTests !== undefined ? { passWithNoTests: runOptions.passWithNoTests } : {});
-  // With `sinceLastRun`, `list` reads the last run's record and writes none: only a run settles a test.
   const since = changeBase(runOptions);
   const selection =
     since === undefined ? first : (await filterSelection(first, { config, collection, selectionFilters: inputs.filters, since, signal: new AbortController().signal, notice })).selection;
@@ -461,40 +434,23 @@ export async function listSelection(options: ListOptions, notice: (message: stri
 
 export interface RunOutcome {
   exitCode: RunExitCode;
-  /** The same status `report.run.status` and the `run-finished` event carry. */
   status: RunStatus;
   report: Report1Document;
   reportPath: string | undefined;
-  /** Where the AI trace was written; undefined unless `aiTrace` was requested. */
   aiTracePath: string | undefined;
   results: readonly ResultRecord[];
-  /** The config the run resolved; undefined when it failed to load. */
   config: ResolvedRunConfig | undefined;
 }
 
-/**
- * Added to the cleanup budget before a force-terminated worker is killed: its
- * own disposal is bounded by that budget, and the margin lets a worker that
- * used all of it still report and exit before the kill lands.
- */
 const FORCE_KILL_MARGIN_MS = 1_000;
 
-/** Executes one complete run and returns the outcome without exiting. */
 export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   const cwd = options.cwd ?? process.cwd();
   const env = options.env ?? process.env;
-  // The workers start with this environment, so a key only it holds is redacted here too, before the config loads.
   registerProviderKeys(env);
   warnOfNodeDebug();
   const runId = uuidv7();
-  /** The fresh module graph this run's config and test files load in, when `freshGraph` asks for one. */
   const graph = options.freshGraph === true ? `run-${runId}` : undefined;
-  /**
-   * When the run began executing: taken again right before `collected`, once
-   * collection and provisioning are done, so a first-run download is never
-   * part of the reported span. A run that fails before then keeps its launch
-   * time, and the span is the time it took to fail.
-   */
   let startedAt = timestamp();
   let heldMs = 0;
   let systemLoad: ReportSystemLoad | undefined;
@@ -506,18 +462,13 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   const runErrors: RunError[] = [];
   const results: ResultRecord[] = [];
   const serialGroups: SerialGroupRecord[] = [];
-  /** The app commands the targets declare, once started. */
   let processes: AppProcesses | undefined;
-  /** The config's services, once started. */
   let services: RunServices = NO_SERVICES;
   let sessionStore: SessionStore | undefined;
   const engines = new EngineResources();
   const allocations = new Map<string, TargetAllocation>();
   const notice = (target: string, message: string): void => emit({ type: 'notice', target, message });
 
-  // Hoisted: workers re-resolve the same project config and need these
-  // overrides, or a flag would apply in the runner and be dropped in every
-  // worker. `--reporter` is the runner's alone, so it joins only `runCli`.
   const cli: CliOverrides = {};
   if (options.retries !== undefined) cli.retries = options.retries;
   if (options.workers !== undefined) cli.workers = options.workers;
@@ -535,33 +486,15 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   if (options.agent !== undefined) cli.agents = typeof options.agent === 'string' ? [options.agent] : options.agent;
   const runCli: RunCliOverrides = options.reporters === undefined ? cli : { ...cli, reporters: options.reporters };
 
-  // Config resolves before anything is emitted, and its failure is kept rather
-  // than thrown: the reporter set is config truth (CLI overrides merge during
-  // resolution), so the emitter below is built exactly once from the set
-  // actually in force. When config itself failed, the CLI's own value is the
-  // best available, and the failure still renders through it.
-  //
-  // Free ports for URLs declared with port 0 are chosen here, once: workers
-  // re-resolve the config and get the assignments in their bootstrap.
-  //
-  // The config's secrets are known to the process before what its top-level
-  // code printed is released, so that output is redacted like any other.
   const processOutput = options.processOutput;
-  // What the runner prints itself goes to stderr: stdout is never the
-  // runner's, so it holds only what a reporter prints there. A quiet run is
-  // embedded in a program that owns both streams, so output keeps its own.
   if (options.quiet !== true) processOutput?.leaveStdout();
-  /** The json reporter's document is alone on stdout, in an embedded run too. */
   const reserveStdoutFor = (reporters: readonly Reporter[]): void => {
     if (reporters.some((reporter) => builtinId(reporter) === 'json')) processOutput?.reserveStdout();
   };
   let gitPending: Promise<GitInfo | undefined> | undefined;
   const loadConfig = async (): Promise<ResolvedRunConfig> => {
     const config = await loadRunConfig(options, cwd, env, runCli, graph);
-    // Start after config evaluation finishes (in case the config modifies tracked files),
-    // overlapping with port allocation, CI detection, and reporter setup.
     gitPending = detectGit(config.projectRoot, env);
-    // Before what the config printed while it loaded is released.
     reserveStdoutFor(config.reporters);
     registerStaticSecrets(config.allSecrets);
     return allocateAppPorts(config);
@@ -573,14 +506,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       (cause: unknown) => ({ config: undefined, error: classifyError(cause) }),
     );
 
-  // Every reporter, built-in or configured, is one `Reporter` on one spine,
-  // and the runner treats them alike: each gets the hooks it has. A config
-  // failure still leaves the built-ins the CLI asked for, so the failure
-  // renders through them. A quiet run, embedded in another program, runs no
-  // interactive reporter: none that shows the run on the terminal, as
-  // `list`, `dot`, and `line` do.
-  // The fallback runs a repeated id once, as config resolution does, and
-  // the first of `list`, `dot`, and `line`, which it would reject together.
   const fallbackIds = [...new Set(options.reporters ?? ['list' as const])];
   const configured =
     loaded.config?.reporters ??
@@ -598,41 +523,29 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     force: forceController.signal,
   });
   const { emit } = host;
-  // Until the run is over, what user code prints in this process is an
-  // `output` event like a test's, with no target.
   processOutput?.showThrough({
     show: (stream, text) => emit({ type: 'output', stream, text }),
     showHanded: (stream, text) => emit({ type: 'output', stream, text }, 'viewers'),
     end: () => undefined,
   });
-  /** Each collected test's title path by its id, once the run has collected. */
   const titlePaths = new Map<string, readonly string[]>();
   const pauses = pauseEvents(emit, (testId) => titlePaths.get(testId));
 
-  /** Records one run-level error once: into the report and onto the stream. */
   const recordRunError = (runError: RunError): void => {
     runErrors.push(runError);
     emit({ type: 'run-error', error: runError.error });
   };
 
-  /** Records a failure of the run itself, outside any test. */
   const recordFailure = (cause: unknown, phase?: ErrorPhase): void => {
     recordRunError({ error: serializeError(classifyError(cause), phase === undefined ? {} : { phase }) });
   };
 
-  /** Records one result: into the report and onto the stream. */
   const recordResult = (result: ResultRecord): void => {
     results.push(result);
     pauses.testEnded({ testId: result.test.id, agent: result.agent, repeat: result.repeat, target: result.target.name });
     emit({ type: 'test-finished', result: toEventResult(result) });
   };
 
-  /**
-   * A worker's run-level configuration failure stops the run through the
-   * interrupt signal, recorded once: workers that meet the same failure in
-   * parallel report the one already on the way out. The work it cuts short is
-   * interrupted, but the run is not: its exit code is the error's, not 130.
-   */
   let runAborted = false;
   const abortRun = (runError: RunError): void => {
     if (runAborted) return;
@@ -641,12 +554,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     interruptController.abort();
   };
 
-  /**
-   * The failure or time limit was reached: the scheduler has stopped
-   * dispatching and interrupted its workers on its own. What it cut short is
-   * interrupted, but the run is not: the exit code is the failures' or
-   * `RUN_TIMEOUT`'s, never 130.
-   */
   let stoppedEarly = false;
   let appExitTargets: ReadonlySet<string> = new Set();
   const stopEarly = (failures: number, limit: number): void => {
@@ -654,12 +561,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     emit({ type: 'run-stopped', failures, limit });
   };
 
-  /**
-   * The exit code is a fold over run state — every result and serial group, every run error,
-   * the interrupt — never threaded through by hand. A run error recorded
-   * anywhere, including during teardown or the report write, reaches the exit
-   * code the same way.
-   */
   const currentExitCode = (): RunExitCode =>
     combineExitCodes(
       [
@@ -670,39 +571,15 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       ].filter((code) => code !== 130 || !(runAborted || stoppedEarly)),
     );
 
-  // The checkout is detected once the config names the project root, so a
-  // report written before that (a config failure) has none. The CI run needs
-  // only the environment, so even that report names it. Both carry text a
-  // person wrote, so both are redacted like the rest of what the run writes.
   let git: GitInfo | undefined;
   const ci: CiInfo | undefined = redactCi(await detectCi(env), redactStaticSecrets(loaded.config?.allSecrets));
-  // The report `--last-failed` selected from, once collection has read it;
-  // reporters get it beside this run's report to fold the rerun into it, and
-  // this run's report carries what it owed that this run left out.
   let lastRun: Report1Document | undefined;
-  // The runs before this rerun folded into one: `report-with-reruns.json` when
-  // the last run was a rerun that wrote it, else the last run's report. The
-  // reporters fold this run into it, and it names the evidence to keep.
   let lastRuns: Report1Document | undefined;
-  // The ids of every test collection found, a setup no selected test needed
-  // among them, and the files it could not collect: what a rerun can still
-  // carry when the report lists no row.
   let rerunCollection: RerunCollection = { testIds: new Set(), uncollectedFiles: new Set(), targetIds: new Set() };
-  // What `--since-last-run` measured, once it selected: the
-  // run's results then settle the record the next such run measures from.
   let sinceLastRun: SinceLastRun | undefined;
-  // What each test filter decided, once they ran, and the change they judged.
   let filterReport: readonly ReportFilter[] = [];
   let changesReport: ReportChanges | undefined;
-  // The results of the pairs that never run (skipped, filtered by a flag, or
-  // left out by a filter), from selection until the scheduler starts and
-  // records them with the rest. A run that stops in between records them
-  // once it has stopped, so the report, the events, and the outcome still
-  // show every test the selection held.
   let pendingNonRun: readonly ResultRecord[] = [];
-  // The pairs the filters left selected, once they decided: what says which
-  // setup saves the session a test starts from, for the `--since-last-run`
-  // record.
   let selectedPairs: readonly TestTargetPair[] = [];
   const buildRunReport = (exitCode: RunExitCode): Report1Document => {
     const document = buildReport({
@@ -720,7 +597,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       changes: changesReport,
       filters: filterReport,
       explore: options.tests?.explore?.snapshot(),
-      // Only a shard the config load validated is recorded.
       shard: loaded.config === undefined ? undefined : options.shard,
       systemLoad,
     });
@@ -728,14 +604,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     return carried === undefined ? document : { ...document, run: { ...document.run, carried } };
   };
 
-  /**
-   * Writes the canonical report and returns its path only once the file
-   * exists: a host must never be handed a path to a report that was not
-   * written. A lost canonical report is an infrastructure run error, not a
-   * footnote: recorded like any other, it reaches the exit code, and the
-   * returned in-memory document becomes the only complete record. The file
-   * is not retried — the destination just failed.
-   */
   const writeCanonicalReport = async (config: ResolvedRunConfig, document: Report1Document): Promise<string | undefined> => {
     const target = outputLayout(config.output).report;
     try {
@@ -756,15 +624,9 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   };
 
 
-  /** The timings file: `--timings` against the project root, else the one in the output directory. */
   const timingsPath = (config: ResolvedRunConfig): string =>
     options.timings === undefined ? outputLayout(config.output).timings : path.resolve(config.projectRoot, options.timings);
 
-  /**
-   * Folds the run's file durations into the timings history. Advisory like
-   * the history itself: a write that fails is a line on stderr, never a run
-   * error.
-   */
   const writeTimingsHistory = async (config: ResolvedRunConfig, document: Report1Document, history: ReadonlyMap<string, number>): Promise<void> => {
     try {
       await writeTimings(document, {
@@ -778,12 +640,10 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     }
   };
 
-  /** Write the collected batches next to the report and expose the path only after a successful write. */
   const writeAiTrace = async (config: ResolvedRunConfig): Promise<string | undefined> => {
     if (aiTrace === undefined) return undefined;
     const target = outputLayout(config.output).aiTrace;
     try {
-      // One line: an OTLP JSON file holds one `TracesData` per line.
       await writeTextReport(target, `${JSON.stringify(aiTrace.document())}\n`);
       return target;
     } catch (cause) {
@@ -800,15 +660,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     }
   };
 
-  /**
-   * Writes the whole run beside a `--last-failed` rerun's report: this run
-   * folded into the runs before it, so a reader of the output directory
-   * alone (a merge of shard outputs, a later reporter) sees the first
-   * run's passes the rerun left out. A run that is not a rerun removes the
-   * file, which would otherwise describe a run its report no longer is.
-   * Like the trace pages it adds nothing the reports lack, so a failure is
-   * a line on stderr.
-   */
   const writeWithReruns = async (config: ResolvedRunConfig, document: Report1Document): Promise<void> => {
     const target = outputLayout(config.output).withReruns;
     try {
@@ -819,12 +670,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     }
   };
 
-  /**
-   * Writes the trace pages beside the report. Like `junit.xml` and
-   * `summary.md`, they read the report and add to it nothing it lacks, so a
-   * page that could not be written is a line on stderr, never a run error
-   * that would disagree with the report already on disk.
-   */
   const writeTraces = async (config: ResolvedRunConfig, document: Report1Document): Promise<TracePages> => {
     try {
       return await writeTracePages(document, tracedResultIds(results, serialGroups), {
@@ -838,7 +683,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     }
   };
 
-  /** Read the previous report, if needed, before either write can replace it. */
   const writeReports = async (config: ResolvedRunConfig, document: Report1Document): Promise<string | undefined> => {
     const report = outputLayout(config.output).report;
     const timings = timingsPath(config);
@@ -849,19 +693,11 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     return reportPath;
   };
 
-  /**
-   * Whether the run got as far as its tests. Only such a run writes into the
-   * output directory: one that stopped before leaves the previous run's
-   * report, AI trace, and artifacts where they are.
-   */
   let testsStarted = false;
 
   const finish = async (): Promise<RunOutcome> => {
     const written = testsStarted ? loaded.config : undefined;
     const aiTracePath = written === undefined ? undefined : await writeAiTrace(written);
-    // One document: what is written is what the reporters and the outcome
-    // see, so a reporter uploading `report` ships the file byte for byte.
-    // Only a failed write, itself a run error, forces a rebuild that records it.
     const document = buildRunReport(currentExitCode());
     const recorded = runErrors.length;
     const [reportPath, traces] = written === undefined
@@ -869,16 +705,10 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       : await Promise.all([writeReports(written, document), writeTraces(written, document)]);
     const exitCode = currentExitCode();
     const report = runErrors.length === recorded ? document : buildRunReport(exitCode);
-    // Whether or not a test started: a run the filters left empty has still
-    // judged the change, and one that stopped before its tests owes them a
-    // run. From the final report, so a write that just failed counts.
     if (loaded.config !== undefined) {
       const failedSkips = loaded.config.failOnSkippedFailure ? failedSkipIds(results, serialGroups) : new Set<string>();
       await recordSinceLastRun(outputLayout(loaded.config.output).sinceLastRun, sinceLastRun, report, rerunCollection.testIds, { pairs: selectedPairs, failedSkips });
     }
-    // Read back from the report rather than recomputed: the report derives
-    // `blocked` from the results, and the outcome and the event must agree
-    // with the file a host reads afterwards.
     const status = report.run.status;
     setSecretRegistry(undefined);
     pauses.end();
@@ -892,25 +722,15 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       ...(traces.size === 0 ? {} : { traces: Object.fromEntries(traces) }),
       ...(systemLoad === undefined ? {} : { systemLoad }),
     });
-    // The reporters showing the run have printed their summary; a line
-    // another reporter left unfinished on `run-finished` reaches them too.
     processOutput?.showThrough(undefined);
-    // An interactive reporter prints run errors, and a run that stopped
-    // before its tests writes no file to read them in, so otherwise they go
-    // to stderr.
     if (!host.showsRun() && options.quiet !== true) {
       for (const error of report.run.errors) process.stderr.write(failureLine(error));
     }
     if (debug.enabled) {
       process.stderr.write(debug.summary());
       process.stderr.write(agentStepTable(results, serialGroups));
-      // The report is for scripts, so the summary leaves it out; a reader after the raw record finds it here.
       if (written !== undefined && reportPath !== undefined) process.stderr.write(`[e2e debug] report ${path.relative(written.projectRoot, reportPath) || reportPath}\n`);
     }
-    // The reporters finish last, after everything the terminal shows, so
-    // nothing reading it waits on a slow one; the rows they resolve with
-    // print under the summary. A config that never loaded still has the
-    // built-in reporters, resolved against the working directory.
     const outputDir = loaded.config?.output ?? path.resolve(cwd, options.output ?? '.e2e');
     await host.finish({
       report,
@@ -939,7 +759,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     );
     return finish();
   }
-  // Checked here so a missing package fails the run once, not every worker's bootstrap.
   if (aiTrace !== undefined) {
     try {
       await loadAiTraceSdk();
@@ -952,12 +771,8 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   git = redactGit(await (gitPending ?? detectGit(config.projectRoot, env)), redactStaticSecrets(config.allSecrets));
 
   setSecretRegistry(config);
-  // Several run agents have no one model to name; each step names its own.
-  // The judge is named only when it is a model of its own.
   const runAgent = config.agentNames.length === 1 ? config.agent : undefined;
   const runJudge = runAgent?.judge?.model === runAgent?.model?.model ? undefined : runAgent?.judge;
-  // Settled once, before the header: the header names what --target
-  // selected, and an unknown --target fails the run once it begins.
   const selected = selectRunTargets(config.targets, options.targetIds);
   emit({
     type: 'run-started',
@@ -972,8 +787,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     ...(options.shard === undefined ? {} : { shard: { index: options.shard.index, total: options.shard.total } }),
     targets: (selected.targets ?? config.targets).map((target) => target.name),
     ...(config.agentNames.length === 1 && config.agentNames[0] === 'default' ? {} : { agents: config.agentNames }),
-    // Redacted for every subscriber: a key given as a model id would otherwise head the terminal output.
-    // This config's secrets and the provider keys known now: not the process ledger, which keeps an earlier run's secrets.
     ...(runAgent?.model === undefined ? {} : { model: staticOutputLedger(config.allSecrets).redact(modelLabel(runAgent.model)) }),
     ...(runJudge === undefined ? {} : { judge: staticOutputLedger(config.allSecrets).redact(modelLabel(runJudge)) }),
     ...(options.hold?.steps === true ? { stepping: true } : {}),
@@ -981,24 +794,14 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
 
   const executeRun = async (): Promise<void> => {
     const interrupted = interruptController.signal;
-    // A run cancelled before it began collects nothing: the interrupt alone
-    // decides the outcome.
     if (interrupted.aborted) return;
 
-    // An unknown --target is a collection failure, before anything is
-    // collected, downloaded, or started.
     if ('error' in selected) {
       recordFailure(selected.error, 'collection');
       return;
     }
     const { targets } = selected;
 
-    /**
-     * Narrates and times one setup step on the event spine, its `finished`
-     * carrying the outcome `outcomeOf` reads off the result. A step that
-     * throws ends as a run error, and a step the interrupt cut short reports
-     * nothing more; either way no `finished` follows.
-     */
     const setupStep = async <T>(step: SetupStep, work: () => Promise<T>, outcomeOf: (result: T) => SetupOutcome | undefined = () => undefined): Promise<T> => {
       emit({ type: 'setup', step, state: 'started' });
       const startedMs = Date.now();
@@ -1008,8 +811,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       return result;
     };
 
-    // Collection comes first and starts no process: a collection failure or
-    // NO_TESTS is reported before any dev server boots or browser downloads.
     let planned: { collection: Collection; filters: SelectionFilters; selection: Selection };
     try {
       planned = await setupStep({ kind: 'collect' }, () =>
@@ -1035,9 +836,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
             lastRuns = retainCollectedHistory(history, rerunCollection);
           }
           const flags = options.passWithNoTests !== undefined ? { passWithNoTests: options.passWithNoTests } : {};
-          // Pass 1, what any test filter judges. The run's own flag still
-          // decides an empty one, so a mistyped --tag fails before any
-          // filter calls a model.
           return { collection, filters: inputs.filters, selection: select(collection, config, inputs.filters, flags) };
         }),
       );
@@ -1054,9 +852,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       }
     }
 
-    // The filters decide before any engine prepares or app starts, so a run
-    // they leave empty boots nothing. An interrupt records nothing: the run
-    // ends interrupted, like one cut short in `provision`.
     let relevance: ReadonlyMap<string, number> = new Map();
     const since = changeBase(options);
     if (since !== undefined) {
@@ -1090,23 +885,11 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     for (const message of options.tests?.notices ?? []) notice('run', message);
     for (const message of recordingNotices(selection.perTarget, { explore: options.tests?.explore !== undefined })) notice('run', message);
 
-    // Workers re-load the config module themselves, so a file-backed config
-    // runs across processes. A supplied `rawConfig` cannot cross a process
-    // boundary (it may hold live engine handles), and neither can the bodies
-    // of tests registered in memory, so either runs in-process against one
-    // worker: `workerConfigPath` is the file a child process would load, and
-    // there is none in either case.
     const workerConfigPath = options.rawConfig === undefined && options.tests === undefined ? config.configPath : undefined;
     const inProcess = workerConfigPath === undefined;
     const runWorkers = inProcess ? 1 : config.workers;
-    // The work units, built once: the same plans tell each engine's `provision`
-    // how many worker slots to provision and the scheduler what to dispatch.
     let plans = buildWorkPlans(selection, collection, config.projectRoot, runWorkers, options.tests?.file);
-    // A run with nothing to run (the filters left nothing, or
-    // --pass-with-no-tests on an empty selection) still reports, but
-    // prepares no engine and starts no app.
     const hasWork = plans.some((plan) => plan.setupUnits.length + plan.fileUnits.length > 0);
-    // Starting long files early only pays when other workers take the rest, so only such a run reads the timings history.
     const previous = runWorkers > 1 ? await loadTimings(timingsPath(config), outputLayout(config.output).report) : undefined;
     const order: WorkOrder = {
       relevanceOf: (testId) => relevance.get(testId) ?? 0,
@@ -1117,12 +900,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     const source = options.maxDuration === undefined ? 'maxDuration' : '--max-duration';
     const timeLimit: TimeLimit | undefined = maxDuration === undefined ? undefined : { ms: maxDuration, source };
 
-    // Provisioning: an engine that must fetch something onto this machine (a
-    // first-run browser download) does it here, once per target, before the
-    // app starts and before the run's clock starts. Only an interrupt cuts it
-    // short. Each target is one setup step, and the engine's progress lines
-    // stream as `notice` events under it, so the reporter prints them instead
-    // of a worker's stderr fighting the live status block.
     if (hasWork) {
       try {
         plans = await debug.time('engine.provision', () =>
@@ -1135,7 +912,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
             emit,
           ),
         );
-        // A target `provision` gave fewer workers had its files cut again; the order is theirs to take anew.
         plans = orderWorkPlans(plans, order);
       } catch (cause) {
         if (!interrupted.aborted) recordFailure(cause, 'launch');
@@ -1144,10 +920,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     }
     if (interrupted.aborted) return;
 
-    // The run's clock starts here, once collection and provisioning are done.
-    // `collected` marks the moment and the report's `startedAt` agrees with it, so
-    // everything a run pays for every time (the app, the tests, the report)
-    // is on the clock and a one-off download is not.
     const tests = collectedTests(config.projectRoot, selection);
     for (const test of tests) titlePaths.set(test.testId, test.titlePath);
     const files = plannedFiles(selection);
@@ -1162,10 +934,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     });
     options.tests?.explore?.subscribe((progress) => emit({ type: 'explore', progress }));
 
-    // Each selected target declares the app it drives and the command that
-    // starts it. Nothing spawns once the run was interrupted. Each command is
-    // one setup step, named with the URL it answers on; a reused process or
-    // an ignored `reuseExisting` narrates as a run notice.
     const appStep = (label: string, url: string | undefined) => ({ kind: 'app' as const, label, ...(url === undefined ? {} : { url: printableUrl(url) }) });
     const pendingAppFailures: TargetFailure[] = [];
     let receiveAppFailure = (failure: TargetFailure): void => { pendingAppFailures.push(failure); };
@@ -1187,10 +955,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         }),
     };
 
-    // Start configured services before app commands, each as a setup step,
-    // because a command's `env` function can read their values. Only a
-    // target with tests to run starts the services it needs, and each
-    // service starts the services it needs.
     const serviceStep = (name: string) => ({ kind: 'service' as const, label: `service "${name}"` });
     const activeNames = new Set(plans.filter((plan) => plan.setupUnits.length + plan.fileUnits.length > 0).map((plan) => plan.target.name));
     const activeTargets = targets.filter((target) => activeNames.has(target.name));
@@ -1215,12 +979,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       return;
     }
 
-    // Each target sees the services that start on their own and the ones it
-    // needs, never a service only another target or service needs. Targets
-    // that see the same services share one copy of their values. A target
-    // with no test to run still starts its app command, and its `env`
-    // function doesn't see the `autoStart: false` services it needs, since
-    // none started for it.
     const views = new Map<string, ServiceView>();
     const serviceView = (target: ResolvedTarget): ServiceView => {
       const names = seenServices(starting, target.needs).map(({ name }) => name);
@@ -1243,10 +1001,8 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     const servicesFor = (targetName: string): Pick<RunServices, 'wire' | 'call'> => targetViews.get(targetName) ?? NO_SERVICES;
 
     if (hasWork) {
-      // The in-memory tests' agents replace the config's of the same name, as `explore` replaces the one it explores as.
       const agents = options.tests?.agents === undefined ? config.agents : new Map([...config.agents, ...options.tests.agents]);
 
-      // A worker builds an agent's tools from its target's services, so each set of services a target sees is checked.
       for (const view of views.values()) {
         checkAgentTools(agents, view.values);
       }
@@ -1254,25 +1010,9 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       processes = await startDeclaredProcesses(targets, config.projectRoot, processHooks, interrupted, debug, { services: (target) => serviceView(target).values });
     }
 
-    // A run cancelled while the app was starting runs no test: the interrupt
-    // alone decides the outcome.
     if (interrupted.aborted) return;
     const layout = outputLayout(config.output);
 
-    // Tests are about to start, and only now is the previous run's evidence
-    // given up: the results tree (each test's trace page and artifacts) is
-    // emptied, so what is there once this run ends is its own and nothing a
-    // report no longer names, and this run's report replaces the last. A
-    // `--last-failed` rerun keeps the artifacts the report it reruns names
-    // instead, since that report's results fold into the rerun's and its
-    // carried tests do not run again, and files its own attempts in a fresh
-    // `rerun-<n>` directory inside each test's, so no attempt overwrites an
-    // earlier one's files. The trace pages are written again at the end. A run that stopped before here (no
-    // test selected, a collection error, a target that cannot record what it
-    // asks, an app that failed to start, an interrupt) leaves both, and
-    // `--last-failed` still reads the run that executed. A wipe that fails
-    // part way has already given up the old evidence, so this run's report
-    // records the failure.
     testsStarted = true;
     let rerunDir: string | undefined;
     try {
@@ -1291,7 +1031,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     const store = SessionStore.create(runId, layout.sessions);
     sessionStore = store;
 
-    // A replacement inherits the slot's resource. Other targets and dedicated clients cannot take it.
     const reservations = new HostReservations((engine, target) => {
       const allocation = allocations.get(target);
       return { reservedResources: engines.reservedResources(engine), count: allocation?.workers ?? 0, limit: allocation?.limit };
@@ -1323,7 +1062,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
 
     const hold = options.hold;
     pendingNonRun = [];
-    // Sampled around the scheduler alone, so setup and app startup do not count as test load.
     const loadMonitor = startSystemLoadMonitor();
     const schedule = () =>
       runUnits({
@@ -1401,15 +1139,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
     });
   };
 
-  // The interrupt bridge is armed for the whole body — app startup, collection,
-  // scheduling, teardown, the report — so a host's cancellation lands wherever
-  // the run is, not only once the scheduler happens to be running. From here
-  // the run owns external resources. Failures anywhere are recorded, never
-  // thrown — the outcome must survive its own execution and its own cleanup —
-  // and teardown always runs before the terminal `run-finished`, so that
-  // event means the app process, its services, and the session store are
-  // gone. A forced interrupt is also an interrupt; that is enforced here,
-  // once, so the scheduler can take it for granted.
   const interrupt = (mode: 'graceful' | 'forced'): void => {
     if (mode === 'forced') interrupt('graceful');
     if (mode === 'graceful' && !externalInterruptController.signal.aborted) externalInterruptController.abort();
@@ -1436,11 +1165,6 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
       recordFailure(cause);
     }
     for (const result of pendingNonRun) recordResult(result);
-    // Engines finish first: every worker is gone, and what `provision` leased
-    // (a cloud device billed by the minute) should not wait on the app's
-    // shutdown. Services go down after the apps that depended on them; a
-    // service that fails to stop is a cleanup error of the run, not a
-    // crash.
     for (const teardown of [
       () => engines.close({ timeoutMs: config.cleanupTimeout, onFailure: (cause) => recordFailure(cause, 'cleanup') }),
       () => sessionStore?.cleanup(),
@@ -1459,20 +1183,12 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   }
 }
 
-/** Explains why a collection failure outside the selected files is only a notice. */
 function skippedFileReason(file: string, tests: InMemoryTests | undefined, includedFiles: ReadonlySet<string> | undefined): string {
   if (tests !== undefined) return 'collected only for its setup tests';
   if (includedFiles?.has(file) === false) return 'which selection.include left out';
   return 'which no positional selected';
 }
 
-/**
- * Runs each target's `provision` hook in turn, before `collected` is emitted and the
- * run's clock starts, each as one `setup` step with the hook's progress lines
- * streaming as `notice` events under it. Sequential on purpose: two engines
- * provisioning the same toolchain would race, and the notices of one download
- * read better than two interleaved.
- */
 async function provisionEngines(
   plans: readonly TargetWorkPlan[],
   runWorkers: number,
@@ -1505,17 +1221,11 @@ async function provisionEngines(
   return prepared;
 }
 
-/** The selection filters the options ask for, and the report `--last-failed` read them from. */
 interface SelectionInputs {
   readonly filters: SelectionFilters;
   readonly lastRun: Report1Document | undefined;
 }
 
-/**
- * What `loadRunConfig`, `selectionInputs`, and `validateRunOptions` read.
- * `run` passes `RunOptions`; `list` translates the public bag into these
- * (`config` string to `configPath`, object to `rawConfig`, `targets` to `targetIds`).
- */
 type SelectionRunOptions = Pick<
   RunOptions,
   | 'configPath'
@@ -1540,12 +1250,6 @@ type SelectionRunOptions = Pick<
   | 'repeatEach'
 >;
 
-/**
- * The public `list` and `run` bag as the options config loading and
- * selection already take. Copies only the selection keys, so an untyped
- * caller's extra key never reaches the run; `unlisted` stops a new
- * `ListOptions` key from type-checking until it is copied here too.
- */
 export function toSelectionRunOptions(options: ListOptions): SelectionRunOptions & Pick<RunOptions, 'cwd' | 'env'> {
   const {
     config, targets, cwd, files, selection, tags, tagMode, excludeTags, grep, grepInvert, lastFailed, shard, changedSince, sinceLastRun,
@@ -1560,7 +1264,6 @@ export function toSelectionRunOptions(options: ListOptions): SelectionRunOptions
   };
 }
 
-/** One collected pair as `list` reports it: the report's result id at repeat 0, project-relative source. */
 function toListedPair(projectRoot: string, pair: TestTargetPair): ListedPair {
   return {
     id: resultId(pair.test.id, pair.target.name, pair.agent),
@@ -1581,12 +1284,6 @@ function toListedPair(projectRoot: string, pair: TestTargetPair): ListedPair {
   };
 }
 
-/**
- * The selection filters the options ask for. `--last-failed` reads the
- * previous run's report here, before collection is judged, so a missing
- * report is a collection-phase failure like any other selection error; the
- * report itself reaches the reporters as `FinishedRun.lastRun`.
- */
 async function selectionInputs(options: SelectionRunOptions, config: ResolvedRunConfig): Promise<SelectionInputs> {
   const lastRun =
     options.lastFailed === true ? await readLastRun(outputLayout(config.output).report) : undefined;
@@ -1603,14 +1300,6 @@ async function selectionInputs(options: SelectionRunOptions, config: ResolvedRun
   return { filters, lastRun };
 }
 
-/**
- * The run options the CLI parser already bounds, checked again for the SDK
- * path so `run({ maxFailures: 0 })` or `run({ repeatEach: 0 })` is
- * `INVALID_CONFIG` rather than a run that stops at its first failure or
- * runs each test once. A `changedSince` that is not a string, is empty, or
- * reads as a git option is `INVALID_CHANGED_SINCE` whether or not a filter
- * would run.
- */
 function validateRunOptions(options: SelectionRunOptions): void {
   positiveInt(options.maxFailures, 'maxFailures');
   timerMs(options.maxDuration, 'maxDuration');
@@ -1631,7 +1320,6 @@ function validateRunOptions(options: SelectionRunOptions): void {
   changeBase(options);
 }
 
-/** Resolves the run's config: a supplied value, or the discovered file. */
 async function loadRunConfig(
   options: SelectionRunOptions,
   cwd: string,
@@ -1649,8 +1337,6 @@ async function loadRunConfig(
     });
   }
   const discovered = discoverConfig(cwd, options.configPath);
-  // A run with no config file has nothing to run against: `targets` is
-  // required, so resolving an empty config would only report that symptom.
   if (discovered.configPath === undefined) throw missingConfigError(cwd);
   const raw = await loadConfigModule(discovered.configPath, { graph });
   return resolveConfig(raw, {
@@ -1661,11 +1347,6 @@ async function loadRunConfig(
   });
 }
 
-/**
- * The targets the run is for, as `--target` selected them in config order,
- * or the error an unknown target ID raised. The run records the error once
- * it begins, so `run-started` still comes first.
- */
 function selectRunTargets(
   targets: readonly ResolvedTarget[],
   targetIds: readonly string[] | undefined,
@@ -1677,12 +1358,6 @@ function selectRunTargets(
   }
 }
 
-/**
- * The plan's per-file breakdown: reportable pairs (run or explicitly skipped)
- * counted per test file and target, in selection order. Unselected pairs are
- * left out: the list reporter never shows them, so counting them would keep
- * a file's block waiting for results that never print.
- */
 function plannedFiles(selection: Selection): { file: string; target: string; tests: number }[] {
   const files = new Map<string, { file: string; target: string; tests: number }>();
   for (const pair of selection.pairs) {
@@ -1698,14 +1373,6 @@ function plannedFiles(selection: Selection): { file: string; target: string; tes
   return [...files.values()];
 }
 
-/**
- * The exit codes the verdicts imply: a failed test or serial group exits 1,
- * or its attempts' error category when that is worse. A serial group answers
- * for its members, whose results carry no attempts, and for a group attempt
- * that failed before any member ran (a launch), whose members are skipped.
- *
- * An attempt whose cleanup failed adds its cleanup errors' codes, even when the test passed.
- */
 function verdictExitCodes(results: readonly ResultRecord[], serialGroups: readonly SerialGroupRecord[], appExitTargets: ReadonlySet<string>): number[] {
   const codes: number[] = [0];
   for (const verdict of [...results, ...serialGroups]) {
@@ -1730,16 +1397,13 @@ function verdictExitCodes(results: readonly ResultRecord[], serialGroups: readon
   return codes;
 }
 
-/** `FinishedRun.redact`: the config's fixed secret values and the provider keys; a config that never loaded declared no values. */
 function redactStaticSecrets(secrets: ResolvedRunConfig['allSecrets'] | undefined): (text: string) => string {
   if (secrets === undefined) return (text) => redactProviderKeys(String(text));
   const { redactFragments } = staticOutputLedger(secrets);
   return (text) => redactFragments(String(text));
 }
 
-/** Every pair of the selection as `collected` lists it, the ones left out included. */
 function collectedTests(projectRoot: string, selection: Selection): CollectedTestInfo[] {
-  // The selection holds a pair per repeat; the list names each once.
   return selection.pairs.filter((pair) => pair.repeat === 0).map((pair) => {
     const source = projectSource(projectRoot, pair.test.source, pair.test.file);
     return {
@@ -1749,7 +1413,6 @@ function collectedTests(projectRoot: string, selection: Selection): CollectedTes
       file: pair.test.file,
       kind: pair.test.kind,
       title: pair.test.title,
-      // Copies: an event's arrays are never the collected test's own.
       titlePath: [...pair.test.titlePath],
       tags: [...pair.test.tags],
       ...(source === undefined ? {} : { source }),

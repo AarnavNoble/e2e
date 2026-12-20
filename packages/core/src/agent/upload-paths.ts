@@ -1,14 +1,3 @@
-/**
- * Which files the agent may attach to a file input. The model names a path;
- * the harness decides, before the engine sees it. Paths are project-relative,
- * like `locator.setInputFiles`, and a file a test author would not hand the
- * app is refused: one outside the project root (through a symlink too), one
- * that is hidden or sits under a hidden directory (`.env`, `.git`, `.e2e`),
- * one that does not exist or is not a regular file. A page can talk a model
- * into naming any path; it cannot talk the harness into reading it. A
- * `sample:<name>` path names one of e2e's own sample files instead.
- */
-
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { MAX_TRACE_UPLOAD_PATHS } from '../cache/trace.ts';
@@ -17,25 +6,15 @@ import { projectEntry } from '../internal/paths.ts';
 import { AgentError } from './error.ts';
 import { SAMPLE_NAMES, SAMPLE_PREFIX, samplePath } from './sample-files.ts';
 
-/** The narrow surface the policy needs from its step machinery, the same member the secret fill records through. */
 interface UploadPolicyHost {
   recordPolicy(name: string, decision: 'allowed' | 'denied', code?: string): void;
 }
 
-/** The paths as the executor gave them, and where each resolved to on disk. */
 export interface AuthorizedUpload {
   readonly given: readonly string[];
   readonly resolved: readonly string[];
 }
 
-/**
- * Authorizes the paths of one upload against the project root, recording
- * every refusal and the final allow as an `upload.path` policy decision.
- * The policy reads each path as the filesystem spells it (`projectEntry`).
- * Malformed input and a path that names no regular file are
- * `INVALID_ARGUMENT`, the ordinary failure a model reads and corrects; a
- * path the policy refuses is `POLICY_DENIED`.
- */
 export function authorizeUploadPaths(host: UploadPolicyHost, paths: unknown, projectRoot: string): AuthorizedUpload {
   if (!Array.isArray(paths) || paths.length === 0 || !paths.every((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')) {
     throw new TestError('INVALID_ARGUMENT', 'upload requires one or more non-empty project-relative file paths');
@@ -73,7 +52,6 @@ export function authorizeUploadPaths(host: UploadPolicyHost, paths: unknown, pro
   return { given: paths, resolved };
 }
 
-/** Where a named sample is; a name that is no sample is the model's to correct. */
 function sample(name: string): string {
   const found = samplePath(name);
   if (found === undefined) {

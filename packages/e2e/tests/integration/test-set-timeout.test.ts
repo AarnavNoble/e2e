@@ -1,13 +1,3 @@
-/**
- * `test.setTimeout(timeout)` through the real runner: from a body or a
- * `beforeEach` hook it replaces the attempt's test timeout, counted from the
- * attempt's start, in either direction; from a `beforeAll` hook it replaces
- * that hook's timeout, the device calls it makes included; `afterEach` and
- * `afterAll` hooks, worker fixture teardowns, a bad value, and a call outside
- * a running test are refused. A test that raised its timeout still skips itself
- * as fixme after the timeout it started with.
- */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -94,7 +84,6 @@ describe('test.setTimeout', () => {
   it(
     'replaces the running attempt\'s timeout from a body or beforeEach hook, a beforeAll hook\'s own, and refuses afterEach, afterAll and bad values',
     async () => {
-      // Every hook and test without its own timeout gets the config's 500 ms.
       const { outcome, project } = await runProject({ 'tests/timeouts.e2e.ts': TESTS }, { config: { timeout: 500 } });
       try {
         assertValidReport(outcome.report);
@@ -107,7 +96,6 @@ describe('test.setTimeout', () => {
         const lowered = result('lowers the timeout');
         expect(lowered.status).toBe('timed-out');
         expect(error('lowers the timeout')).toMatchObject({ code: 'TEST_TIMEOUT', message: expect.stringContaining('test timed out after 300 ms in phase body') });
-        // Cut at the new timeout, well before the 10 s the body waits.
         expect(lowered.attempts[0]!.durationMs).toBeLessThan(5_000);
 
         expect(result('below the time spent times out at once').status).toBe('timed-out');
@@ -388,9 +376,6 @@ test('blocks at the end', async () => {
   it(
     'tells a worker\'s watchdog the new timeout, so a body that blocks its event loop is killed past that one',
     async () => {
-      // The watchdog pings once the timeout is spent and kills a worker that
-      // has not answered after at least 5 s. The error must name the new
-      // timeout rather than the test's original 500 ms.
       const raised = 1_750;
       const file = `import { test } from 'e2e';\ntest('blocks after raising', { timeout: 500 }, async () => { test.setTimeout(${raised}); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000); });\n`;
       const { outcome, project } = await runProjectWithConfigFile(
@@ -429,7 +414,6 @@ test('fixme past the first timeout', { timeout: 300 }, async () => {
         const skip = { cause: 'fixme', reason: 'fixme: not ready' };
         expect(result).toMatchObject({ status: 'skipped', skip });
         expect(result.attempts[0]).toMatchObject({ status: 'skipped', skip });
-        // The skip came after the 300 ms the test started with.
         expect(result.attempts[0]!.durationMs).toBeGreaterThanOrEqual(900);
         expect(outcome.exitCode).toBe(0);
       } finally {

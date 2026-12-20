@@ -1,32 +1,4 @@
-/**
- * The engine contract: the typed, model-free body of one target.
- *
- * An engine never talks to a model. Its handle declares members - `observe`,
- * `perform`, `locate`, `storage`, `artifacts`, `extend` - and the harness
- * grades what a target can do from them: `observe` unlocks the judgment tier
- * and prompt snapshots, `perform` unlocks the harness-routed node actions
- * (the agent's grammar verbs and the `screen` tier's actions alike), `locate`
- * unlocks `screen`/`expect`. Every piece of model-facing vocabulary is an
- * agent-side `defineTool`.
- *
- * Core knows this contract and never an engine's internals. The one platform
- * noun here is `platform`, the label an engine declares it drives and its
- * target inherits; no member's shape depends on it.
- *
- * `start` creates a runtime. Each `launch` on that runtime returns an isolated
- * handle. Engines that need installation or shared reservations can implement
- * `provision` before any runtime is prepared.
- *
- * Core checks each handle as it opens: a malformed one fails loudly instead
- * of silently demoting itself to a lower tier.
- */
-
 import type { engineSurfaceTypes } from '../internal/brands.ts';
-// Semantics the spec requires every engine to reproduce exactly, exported so
-// an engine never carries its own copy: the runner error taxonomy,
-// text-pattern matching, locator resolution over a semantic tree, URL
-// matching, assertion polling, option-bag validation, the JSON-value rules,
-// and the unknown-key check config options get.
 export { ConfigurationError, InfrastructureError, isE2EError, TestError } from '../internal/errors.ts';
 export { rejectUnknownKeys, rejectUnknownOptions, timeoutOption } from '../internal/options.ts';
 export { validateJsonValue, type JsonValueRules } from '../internal/json-value.ts';
@@ -100,10 +72,6 @@ export type { AppPermissionState, JsonValue, Locator, LogLevel, LogLocation, Scr
 export { isSecret } from '../secrets.ts';
 export { guardKeyboard, keyLabel } from '../internal/keys.ts';
 
-// =====================================================================
-// The engine
-// =====================================================================
-
 /**
  * The body of one target: static facts, run setup, and an optional `start`. What a
  * target can do is graded from the handle `runtime.launch()` returns, so one
@@ -113,13 +81,11 @@ export { guardKeyboard, keyLabel } from '../internal/keys.ts';
 export type Engine<Resource = unknown, Platform extends string = string, Extension extends EngineExtension = EngineExtension, Options extends object = object> =
   Definition<Resource, Platform, Options, EngineRuntime<Extension, Options>>;
 
-// An engine with no start() can only supply the default, disposable handle.
 type Definition<R, P extends string, O extends object, Started extends EngineRuntime> =
   EngineDefinition<R, P, O, Started>
   & (EngineDisposable extends Awaited<ReturnType<Started['launch']>> ? {} : Required<Pick<EngineDefinition<R, P, O, Started>, 'start'>>);
 
 export interface EngineDefinition<Resource, Platform extends string, Options extends object, Started> {
-  // ---- static: read at config load ----
 
   /** Engine name, for diagnostics. */
   readonly name: string;
@@ -177,7 +143,6 @@ type ScreenMethods<C> =
   | (C extends { newScreen: unknown } ? 'open' : never)
   | (C extends { screen: { url(): Promise<string> } } ? 'url' : never);
 
-// A named context is a guarantee that every handle implements the operations it advertises.
 type WindowOperations<X> = X extends { readonly [engineSurfaceTypes]?: { context: infer C } }
   ? C extends { newScreen: unknown } | WindowScreens<WindowScreen> | { screen: WindowScreen }
     ? Required<Pick<HandleOperations<EngineExtension>, 'observe'>>
@@ -230,8 +195,6 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
    */
   info?(call: EngineCall): Promise<Readonly<Record<string, string>>>;
 
-  // ---- navigation, app lifecycle & quiesce ----
-
   /**
    * Opens `url` as the test or the agent wrote it: a path, an absolute URL,
    * or a link into the app under test. The engine resolves it against the
@@ -259,7 +222,6 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
    */
   flush?(call: EngineCall): Promise<void>;
 
-  // ---- member groups ----
 
   /** Requires `observe`. Input to whatever holds focus. */
   readonly keyboard?: EngineKeyboard;
@@ -272,8 +234,6 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
 
   /** Screenshots and videos. */
   readonly artifacts?: EngineArtifacts;
-
-  // ---- what the handle reports on its own ----
 
   /**
    * The handle reports what the app writes to its console as `console`
@@ -289,8 +249,6 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
    */
   readonly errors?: boolean;
 
-  // ---- in-process JS extensions ----
-
   /**
    * Platform APIs and agent tools built for a client. Core can call this
    * more than once. Keep persistent state on the handle. `step` is bound to that call's
@@ -300,10 +258,6 @@ interface HandleOperations<Extension extends EngineExtension> extends EngineDisp
    */
   extend?(step: EngineStepFactory, screen: ScreenScope): Extension;
 }
-
-// =====================================================================
-// App
-// =====================================================================
 
 /** The app as the harness resolved it from the target's declaration. */
 export interface EngineApp {
@@ -356,9 +310,6 @@ export interface EngineAppDeclaration {
   readonly [field: string]: unknown;
 }
 
-// =====================================================================
-// Static
-// =====================================================================
 
 /** Handed to `validate` beside the declaration. */
 export interface EngineValidateOptions {
@@ -411,9 +362,6 @@ export interface EngineDoctorCheck {
   readonly message?: string;
 }
 
-// =====================================================================
-// Provisioning and runtime lifecycle
-// =====================================================================
 
 /** Handed to every `dispose`. */
 export interface EngineDisposeOptions {
@@ -508,9 +456,6 @@ interface Runtime<Handle, Options extends object> extends EngineDisposable {
   launch(options: EngineLaunchOptions<Options>): Promise<Handle>;
 }
 
-// =====================================================================
-// Handle lifecycle & events
-// =====================================================================
 
 /** Handed to `EngineRuntime.launch`. */
 export interface EngineLaunchOptions<Options extends object = object> {
@@ -648,10 +593,6 @@ export interface EngineLogOrigin {
   readonly traceOnly?: boolean;
 }
 
-// =====================================================================
-// Operations
-// =====================================================================
-
 export interface EngineNavigateOptions {
   readonly url: string;
   /** Engine-specific options passed to `screen.navigate(url, options)` after core strips `timeout`. */
@@ -745,9 +686,6 @@ export interface EngineSnapshot {
   readonly maskedRegionCount?: number;
 }
 
-// =====================================================================
-// Groups
-// =====================================================================
 
 export interface EngineTypeOptions {
   readonly text: string;
@@ -910,9 +848,6 @@ export interface VideoLink {
   readonly startedAt: string;
 }
 
-// =====================================================================
-// Engine extensions (in-process JS engines)
-// =====================================================================
 
 type ScreenHook<Members = Record<string, unknown>> = (screen: Screen, step: EngineStepFactory) => Members;
 type KeyboardHook<K extends Keyboard = Keyboard> = (
@@ -1016,7 +951,6 @@ export interface EngineStepOptions<Args extends unknown[]> {
   readonly verifies?: boolean;
 }
 
-/* Preserve the inferred engine, resource and client option types. */
 export function defineEngine<
   Resource = undefined, Platform extends string = string, Extension extends EngineExtension = EngineExtension,
   Options extends object = object, Started extends EngineRuntime<Extension, Options> = EngineRuntime<Extension, Options>,

@@ -17,7 +17,6 @@ import { openEngineSession } from '../helpers/engine-session.ts';
 import { createFakeEngine, startWith, type FakeEngineBehavior, type FakeEngineHandle, type FakeHandle } from '../helpers/fake-engine.ts';
 import { installFakeModel, judgment } from '../helpers/fake-model.ts';
 
-/** The context of an attempt on a fake engine that declares `screens`, with everything a test reads back. */
 async function windowed(behavior: FakeEngineBehavior = {}) {
   const fake = createFakeEngine({ screens: {}, ...behavior });
   const { fixtures, steps } = await attemptFixtures(fake.engine);
@@ -26,14 +25,12 @@ async function windowed(behavior: FakeEngineBehavior = {}) {
     fixtures,
     steps,
     windows: fake.screens!,
-    // Read on use: making the context is itself what some tests check.
     get context(): WindowContext {
       return fixtures.context as WindowContext;
     },
   };
 }
 
-/** What `act` threw or rejected with: some refusals are thrown before a promise exists. */
 async function failure(act: () => unknown): Promise<unknown> {
   try {
     await act();
@@ -43,7 +40,6 @@ async function failure(act: () => unknown): Promise<unknown> {
   }
 }
 
-/** The screens the engine calls named, for the calls whose method starts with `method`. */
 const screensNamed = (fake: FakeEngineHandle, method: string): (string | undefined)[] =>
   fake.operations.filter((operation) => operation.method.startsWith(method)).map((operation) => operation.screen);
 
@@ -90,7 +86,6 @@ describe('the context fixture', () => {
   });
 
   it('reads its agent on first use, not when the context is made', async () => {
-    // No agent is configured: the context is made all the same, and only reading its agent fails, as the fixture does.
     const bare = await windowed();
     const refused = await failure(() => bare.fixtures.agent);
     expect(refused).toBeInstanceOf(Error);
@@ -141,7 +136,6 @@ describe('context.screens', () => {
     const { fixtures, context, windows } = await windowed();
     windows.add('Receipt');
     windows.add('Help');
-    // An engine that lists by window serial, where the first screen is not the lowest.
     windows.relist((open) => open.toReversed());
     const listed = await context.screens();
     expect(listed[0]).not.toBe(fixtures.screen);
@@ -168,13 +162,11 @@ describe('context.screens', () => {
     expect((await context.screens({ title: 'Receipt' }))[0]).toBe(receipt);
     const matched = await context.screens({ title: /^Receipt/ });
     expect(matched).toEqual([receipt, second]);
-    // A global pattern keeps its place between tests: it must still match two screens in a row.
     expect(await context.screens({ title: /^Receipt/g })).toHaveLength(2);
     expect((await context.screens({ title: 'Main' }))[0]).not.toBe(fixtures.screen);
     expect(await context.screens({ title: 'receipt' })).toEqual([]);
     expect(await context.screens({ title: runInNewContext('/^Receipt$/') as RegExp })).toEqual([receipt]);
 
-    // No screen matches a url filter until it reports a location.
     expect(await context.screens({ url: /receipt/ })).toEqual([]);
     windows.relist((open) => open.map((each, index) => (index === 0 ? each : { ...each, location: `https://shop.test/receipt/${index}` })));
     expect(await context.screens({ url: 'https://shop.test/receipt/2' })).toEqual([second]);
@@ -205,7 +197,6 @@ it('redacts failures from launched context window reads (screens, isActive, isCl
 });
 
 it('keeps a stackless window read failure stackless, so no unredacted workspace path reaches the caller', async () => {
-  // Every frame a stack captured here could name sits under the repository.
   const WORKSPACE = path.resolve(import.meta.dirname, '../../../..');
   const fake = createFakeEngine({ screens: {} });
   await using context = await launch(fake.engine, { secrets: { WORKSPACE } }) as LaunchedWindowContext;
@@ -221,7 +212,6 @@ it('keeps a stackless window read failure stackless, so no unredacted workspace 
 });
 
 describe('a listing the engine says to retry', () => {
-  /** Fails the next `failures` listings with `error`, then answers. */
   const failing = (windows: Awaited<ReturnType<typeof windowed>>['windows'], failures: number, error: () => Error): void => {
     let left = failures;
     windows.relist((open) => {
@@ -263,7 +253,6 @@ describe('a listing the engine says to retry', () => {
     expect(await failure(() => session.windows.list(operation))).toMatchObject({ code: 'NODE_STALE', message: 'a window closed while the windows were listed' });
     expect(Date.now() - startedMs).toBeLessThan(1_000);
     expect(listings(fake)).toBeGreaterThan(1);
-    // Each later try is told what is left of the budget, not the whole of it.
     const budgets = fake.operations.filter((each) => each.method === 'screens.list').map((each) => each.timeoutMs);
     expect(budgets[0]).toBe(120);
     expect(budgets.slice(1).every((budget) => budget < 120)).toBe(true);
@@ -282,7 +271,6 @@ describe('the screen a call reads', () => {
     const { fixtures, context, windows } = await windowed();
     windows.add('Popup');
     const [first, popup] = await context.screens();
-    // The fake shows each screen's title as its button's text.
     expect(await first!.getByRole('button').textContent()).toBe('Main');
     expect(await popup!.getByRole('button').textContent()).toBe('Popup');
     await popup!.activate();
@@ -304,7 +292,6 @@ describe('the screen a call reads', () => {
     const [original] = await context.screens();
     windows.add('Popup');
     await first.close();
-    // While another screen is open, the first one stays closed: no other takes its place.
     expect(await first.isClosed()).toBe(true);
     expect(await failure(() => first.getByRole('button').textContent())).toMatchObject({ code: 'ACTION_FAILED' });
     await (await context.screens())[0]!.close();
@@ -329,7 +316,6 @@ describe('context.waitForScreen', () => {
     expect(popup).not.toBe(fixtures.screen);
     expect((await context.screens())[2]).toBe(popup);
     expect(steps.all()[0]).toMatchObject({ api: 'context.waitForScreen', status: 'passed' });
-    // Waiting for it made no screen the active one.
     expect(fake.operations.some((operation) => operation.method.startsWith('screens.focus'))).toBe(false);
     expect(windows.list().map((screen) => screen.focused)).toEqual([true, false, false]);
 
@@ -380,12 +366,10 @@ describe('context.waitForScreen', () => {
   it('refuses a trigger that is no function, and an unknown option', async () => {
     const { context, steps } = await windowed();
     expect(await failure(() => context.waitForScreen(5 as never))).toMatchObject({ code: 'INVALID_ARGUMENT' });
-    // No argument is no screen to wait for: the first listed one would answer it.
     expect(await failure(() => (context.waitForScreen as () => Promise<unknown>)())).toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(await failure(() => context.waitForScreen({}))).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('a title or a url') });
     expect(await failure(() => context.waitForScreen({ name: 'x' } as never))).toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(await failure(() => context.waitForScreen(async () => undefined, { within: 5 } as never))).toMatchObject({ code: 'INVALID_ARGUMENT' });
-    // Neither refusal ran as a step.
     expect(steps.all()).toHaveLength(0);
   });
 });
@@ -413,7 +397,6 @@ describe('a screen of the context', () => {
     await popup.activate();
     expect(windows.list().map((screen) => screen.focused)).toEqual([false, true]);
     expect([await first.isActive(), await popup.isActive()]).toEqual([false, true]);
-    // The first screen is named by the constant, not by its id: it is another one after a relaunch.
     await (fixtures.screen as WindowScreen).activate();
     expect(windows.list().map((screen) => screen.focused)).toEqual([true, false]);
     await popup.close();
@@ -460,7 +443,6 @@ describe('a screen of the context', () => {
     const id = windows.add('Popup');
     const other = windows.add('Other');
     const [, popup, last] = await context.screens();
-    /** The engine calls a viewport swipe on `screen` makes: an observation first only when the session holds no root of that screen. */
     const swipeCalls = async (screen: WindowScreen): Promise<string[]> => {
       fake.operations.length = 0;
       await screen.swipe({ direction: 'up' });
@@ -471,7 +453,6 @@ describe('a screen of the context', () => {
     expect(await swipeCalls(popup!)).toEqual(['perform']);
     expect(await swipeCalls(last!)).toEqual(['perform']);
 
-    // Nothing is held of a closed screen: the session reads it again, which the engine refuses, and swipes no root it remembered.
     await popup!.close();
     fake.operations.length = 0;
     expect(await failure(() => popup!.swipe({ direction: 'up' }))).toMatchObject({ code: 'ACTION_FAILED' });
@@ -492,12 +473,10 @@ describe('a screen of the context', () => {
     expect(await failure(() => fixtures.screen.getByRole('button').dragTo(popup.getByRole('button')))).toMatchObject(foreign);
     expect(await failure(() => popup.getByRole('button').or(fixtures.screen.getByRole('button')))).toMatchObject(foreign);
     expect(await failure(() => popup.scrollUntilVisible(fixtures.screen.getByRole('button')))).toMatchObject(foreign);
-    // A mask resolves on the screen the screenshot is of, so one from another screen would cover the wrong element.
     const store = { tolerance: { threshold: 0.2 } } as ScreenshotContext;
     const masked = (mask: Locator) => parseScreenshotCall('toHaveScreenshot', locatorInternals(popup.getByRole('button'))!.context, store, undefined, 'popup', { mask: [mask] });
     expect(() => masked(fixtures.screen.getByRole('button'))).toThrow(expect.objectContaining(foreign));
     expect(masked(popup.getByText('Submit')).masks).toHaveLength(1);
-    // What the engine adds to a screen makes locators of that screen.
     const framed = (screen: unknown) => (screen as { frame(): { getByRole(role: string): Locator } }).frame();
     expect(await failure(() => popup.getByRole('button').or(framed(fixtures.screen).getByRole('button')))).toMatchObject(foreign);
     expect(await failure(() => popup.getByRole('button').or(framed(popup).getByRole('button')))).toBeUndefined();
@@ -517,14 +496,11 @@ describe('a screen of the context', () => {
       return [...new Set(screensNamed(fake, 'locate').slice(before))];
     };
     const first = fixtures.screen.getByRole('list');
-    // A scope pinned to the first screen keeps it, as `first.locator(selector)` would, and never reads the active one.
     expect(await located(gadget.within('span', first))).toEqual([FIRST_SCREEN]);
     expect(await located(gadget.within('span', popup.getByRole('list')))).toEqual([popupId]);
     expect(await located(gadget.frame().getByRole('button').or(first))).toEqual([FIRST_SCREEN]);
     expect(await located(gadget.frame().getByRole('button').filter({ has: popup.getByText('Submit') }))).toEqual([popupId]);
-    // With no part naming a screen, the locator stays on the active one.
     expect(await located(gadget.within('span', gadget.frame().getByRole('list')))).toEqual([undefined]);
-    // Two parts pinned to different screens have no screen to share.
     const foreign = { code: 'INVALID_LOCATOR', message: expect.stringContaining('belongs to another screen') };
     expect(await failure(() => gadget.frame().getByRole('button').filter({ has: first, hasNot: popup.getByText('Submit') }))).toMatchObject(foreign);
     expect(await failure(() => gadget.within('span', first).or(popup.getByText('Submit')))).toMatchObject(foreign);
@@ -567,7 +543,6 @@ describe('context.newScreen', () => {
   });
 });
 
-/** Members that say which screen they were made for, recording each call into `calls`. */
 const members = (calls: string[]) => (_handle: FakeHandle, step: EngineStepFactory): EngineExtension => ({
   context: {
     ping: step({ name: 'context.ping' }, async () => {
@@ -596,7 +571,6 @@ describe('engine members', () => {
     expect(await popup!.whoami()).toBe(id);
     expect(fake.extensionCalls).toEqual(['ping', 'whoami:screen-1', `whoami:${id}`]);
     expect(apis(steps)).toEqual(['context.ping:passed', 'screen.whoami:passed', 'screen.whoami:passed']);
-    // The core members are still there beside them.
     expect(await popup!.title()).toBe('Popup');
   });
 
@@ -647,7 +621,6 @@ describe('engine members', () => {
     const [first, popup] = (await context.screens()) as unknown as readonly (WindowScreen & { keyboard: { down(key: string): Promise<void> } })[];
     await first!.keyboard.down('Shift');
     await popup!.keyboard.down('Alt');
-    // Core's keys are still there, and still core's steps.
     await popup!.keyboard.press('Enter');
     expect(first!.keyboard).toBe(first!.keyboard);
     expect(fake.extensionCalls).toEqual(['down:Shift:screen-1', `down:Alt:${id}`]);

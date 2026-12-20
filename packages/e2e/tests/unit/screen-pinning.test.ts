@@ -7,10 +7,8 @@ import { attemptFixtures } from '../helpers/attempt-fixtures.ts';
 import { createFakeEngine, FAKE_APP, type FakeEngineBehavior, type RecordedOperation } from '../helpers/fake-engine.ts';
 import { installFakeModel, judgment } from '../helpers/fake-model.ts';
 
-/** Every engine call a test body can reach from `screen` and `app`. */
 const BEHAVIOR: FakeEngineBehavior = { artifacts: true, keyboard: true, navigation: true, pointerActions: ['tap'] };
 
-/** Drives `screen` and `app` through a locate, an action, an observation, a point action, a navigation, and a screenshot. */
 async function driveScreenAndApp(behavior: FakeEngineBehavior): Promise<readonly RecordedOperation[]> {
   const fake = createFakeEngine({ ...BEHAVIOR, ...behavior });
   const { fixtures } = await attemptFixtures(fake.engine, { app: FAKE_APP });
@@ -23,7 +21,6 @@ async function driveScreenAndApp(behavior: FakeEngineBehavior): Promise<readonly
   return fake.operations;
 }
 
-/** What `act` threw or rejected with: some refusals are thrown before a promise exists. */
 async function failure(act: () => unknown): Promise<unknown> {
   try {
     await act();
@@ -126,7 +123,6 @@ describe('screen.keyboard', () => {
     const { keyboard } = fixtures.screen;
     setSecretRegistry(config);
     onTestFinished(() => setSecretRegistry(undefined));
-    // A rejection, as a refused call is everywhere else, never a synchronous throw.
     const refused = keyboard.type(credentials.user('ada').password as never);
     expect(refused).toBeInstanceOf(Promise);
     await expect(refused).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('fill it into a field with locator.fill') });

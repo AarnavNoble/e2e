@@ -19,14 +19,12 @@ const BAR: readonly RawMenuItem[] = [
   },
 ];
 
-/** The items of the menu `labels` open in `bar`, as the driver reads one level, or undefined when no such menu. */
 function levelOf(bar: readonly RawMenuItem[], labels: readonly string[]): RawMenuLevelItem[] | undefined {
   let level: readonly RawMenuItem[] | undefined = bar;
   for (const label of labels) level = level?.find((item) => item.title === label)?.submenu;
   return level?.map((item) => ({ title: item.title, enabled: item.enabled, hasSubmenu: item.submenu !== undefined }));
 }
 
-/** A reader of `bar`'s levels for `matchMenuPath`. */
 const levels =
   (bar: readonly RawMenuItem[]) =>
   (labels: readonly string[]): Promise<RawMenuLevelItem[]> =>
@@ -38,14 +36,12 @@ describe('menuItems', () => {
       { label: 'Open…', enabled: true, checked: false, shortcut: 'Meta+O' },
       { label: 'Open Recent', enabled: true, checked: false, submenu: [{ label: 'notes.txt', enabled: true, checked: false }] },
     ]);
-    // A native press refuses Meta+Q, so Quit lists none.
     expect(menuItems(BAR)[0]?.submenu?.[0]).toEqual({ label: 'Quit Electron', enabled: true, checked: false });
   });
 });
 
 describe('matchMenuPath', () => {
   it('matches a string exactly and a RegExp anywhere, level by level', async () => {
-    // With the labels of each level as read, which the driver checks before it presses.
     expect(await matchMenuPath(levels(BAR), ['File', 'Open…'])).toEqual({
       kind: 'item',
       labels: ['File', 'Open…'],
@@ -55,13 +51,10 @@ describe('matchMenuPath', () => {
       ],
     });
     expect(await matchMenuPath(levels(BAR), [/^Fi/, 'Open Recent', /\.txt$/])).toMatchObject({ kind: 'item', labels: ['File', 'Open Recent', 'notes.txt'] });
-    // A global RegExp matches the same every time: its `lastIndex` is not carried over. With `File` the
-    // only label, no failed test resets it to 0 between the two matches.
     const global = /File/g;
     const onlyFile = BAR.filter((item) => item.title === 'File');
     expect(await matchMenuPath(levels(onlyFile), [global, 'Autosave'])).toMatchObject({ kind: 'item' });
     expect(await matchMenuPath(levels(onlyFile), [global, 'Autosave'])).toMatchObject({ kind: 'item' });
-    // A sticky one still matches only at the start of the label.
     expect(await matchMenuPath(levels(BAR), ['File', /ave/y])).toEqual({ kind: 'none', reason: 'the menu has no item "File" > "/ave/y"' });
     expect(await matchMenuPath(levels(BAR), ['File', /Auto/y])).toMatchObject({ kind: 'item', labels: ['File', 'Autosave'] });
   });
@@ -78,10 +71,8 @@ describe('matchMenuPath', () => {
   });
 });
 
-/** What the driver answers a press. */
 type Envelope = Awaited<ReturnType<DesktopDriver['menuClick']>>;
 
-/** A driver that answers each poll's menu reads from the next scripted menu bar and each press from a script, recording the presses. */
 function scripted(reads: readonly (readonly RawMenuItem[])[], presses: readonly Envelope[]) {
   const pressed: { readonly path: string[]; readonly titles: string[][] }[] = [];
   const opened: string[][] = [];
@@ -91,7 +82,6 @@ function scripted(reads: readonly (readonly RawMenuItem[])[], presses: readonly 
     inputId: () => 1,
     cancelInput: () => undefined,
     menuBar: () => Promise.resolve({ ok: true, data: [] }),
-    // A read of the menu bar's own items starts a new poll, on the next scripted tree.
     menuLevel: ({ path }) => {
       opened.push(path);
       if (path.length === 0) read += 1;
@@ -127,7 +117,6 @@ describe('pressMenuPath', () => {
     const { driver, pressed, opened } = scripted([NO_AUTOSAVE, BAR], []);
     await pressMenuPath(driver, budget(), 1, ['File', /^Auto/]);
     expect(pressed).toEqual([{ path: ['File', 'Autosave'], titles: [['Electron', 'File'], ['Open…', 'Open Recent', 'Save', 'Autosave']] }]);
-    // Only the menus on the path are read, never Electron's or Open Recent's.
     expect(opened).toEqual([[], ['File'], [], ['File']]);
   });
 

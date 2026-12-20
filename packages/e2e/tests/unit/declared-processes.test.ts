@@ -7,7 +7,6 @@ import type { TargetApp } from '../../src/types/project.ts';
 
 const ROOT = '/tmp/e2e-declared-processes';
 
-/** Resolves one target per app declaration, named t0, t1, ..., the way two browsers on one app would be configured. */
 function configOf(...apps: TargetApp[]) {
   return resolveConfig(
     {
@@ -55,7 +54,6 @@ describe('declaredCommands', () => {
         targetNames: ['t0', 't1'],
       },
     ]);
-    // Two ports are two servers, each probed where it listens.
     const twoPorts = declaredCommands(assignPorts(configOf(shared, shared), { t0: 4321, t1: 4322 }).targets, new Map());
     expect(twoPorts.map((command) => command.readyUrl)).toEqual(['http://127.0.0.1:4321/', 'http://127.0.0.1:4322/']);
     expect(twoPorts.map((command) => command.targetNames)).toEqual([['t0'], ['t1']]);

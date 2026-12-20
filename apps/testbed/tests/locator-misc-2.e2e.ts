@@ -122,8 +122,6 @@ test.describe('locator misc 2', { platforms: ['web'], tags: ['playwright'] }, ()
     await expect(screen.locator('#text')).toHaveValue('Hello');
   });
 
-  // Playwright throws on 'ё' and '😊' too. The e2e key grammar takes any single
-  // character, so in Chromium the web engine presses the ones Playwright has no key for.
   test('press should throw on unknown keys and type characters off the US layout', async ({ screen }) => {
     await screen.navigate(content(`<input type='text' />`));
     const locator = screen.getByRole('textbox');

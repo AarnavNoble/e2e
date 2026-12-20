@@ -1,5 +1,3 @@
-/** Exercises process ownership and CDP discovery through a fake Moli executable. */
-
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +32,6 @@ setTimeout(() => {
 }, Number(flag('--delay') ?? 0));
 `;
 
-/** A worker request with its logs available to the test. */
 function browserRequest(overrides: Partial<BrowserRequest> = {}): BrowserRequest & { lines: string[] } {
   const lines: string[] = [];
   return {
@@ -50,7 +47,6 @@ const releaseContext: BrowserReleaseContext = {
   signal: new AbortController().signal, log: () => undefined,
 };
 
-/** Reads the discovery response, or returns undefined after the process exits. */
 async function discovery(lease: BrowserLease): Promise<{ args: string[]; marker?: string } | undefined> {
   try {
     const response = await fetch(`${lease.cdpEndpoint}/json/version`);
@@ -109,7 +105,6 @@ const test = it.extend<{ fixture: MoliFixture }>({
   },
 });
 
-// The fake executable uses a POSIX shell wrapper.
 describe.skipIf(process.platform === 'win32')('moli()', () => {
   test.concurrent('starts a local browser with layout and resources, then stops it on release', async ({ expect, fixture: { acquire, binary } }) => {
     const provider = moli({ binary });

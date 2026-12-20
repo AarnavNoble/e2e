@@ -1,6 +1,3 @@
-/** Bounded requests and retries only for explicitly rejected, rate-limited calls. */
-
-/** Waits without keeping abort listeners after a retry or cancellation. */
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
 
@@ -13,7 +10,6 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Supports both Retry-After formats, falling back to exponential backoff with jitter. */
 function retryDelay(value: string | null, retry: number): number {
   if (value !== null && value.trim() !== '') {
     const seconds = Number(value);
@@ -30,14 +26,12 @@ function retryDelay(value: string | null, retry: number): number {
   return 1_000 * 2 ** retry + Math.floor(Math.random() * 250);
 }
 
-/** Actions the caller can take once a failed request will no longer be retried. */
 function responseHint(status: number): string {
   if (status === 401 || status === 403) return '; check the account and Browser Rendering - Edit token permission';
   if (status === 429) return '; browser acquisition rate or concurrency limit reached, lower workers or retry later';
   return '';
 }
 
-/** A single 30-second budget covers all four possible requests and their waits. */
 export async function request(url: string, method: 'POST' | 'DELETE', headers: Record<string, string>, caller: AbortSignal, body?: string): Promise<Response> {
   const deadline = Date.now() + 30_000;
   const signal = AbortSignal.any([caller, AbortSignal.timeout(30_000)]);

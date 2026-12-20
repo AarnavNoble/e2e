@@ -1,12 +1,3 @@
-/**
- * Syncs the `public-api` label on a pull request from the JSON artifact
- * `detect.ts` uploaded during `spec.yml` (`.github/workflows/pr-public-api.yml`).
- *
- * Reads only the boolean `touched` field from the artifact and updates the PR
- * live over `../github/client.ts`. Never runs PR code and never echoes
- * artifact strings into comments.
- */
-
 import { readFileSync } from 'node:fs';
 import { addLabel, ensureLabel, issueLabels, removeLabel, type LabelSpec } from '../github/client.ts';
 import { triggeringPullRequest } from '../workflow-run/pull-request.ts';

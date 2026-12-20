@@ -1,13 +1,3 @@
-/**
- * Skipping a running test from its body: `test.skip(condition, reason)`.
- *
- * The signal is not an `E2EError`: a skip is a verdict, not a failure, and it
- * must never be classified, retried, or reported as one. The attempt runner
- * recognizes it by brand, not by class, because a test module loads in its
- * own realm and may resolve `e2e` to another copy of this package (the built
- * `dist` next to a runner on `src`, or a nested install).
- */
-
 import { currentAttempt, type PublishedAttempt } from '../expect/attempt.ts';
 import type { AttemptBudget } from '@e2e-dev/core/lib/run/budget';
 import type { StepRecorder } from '@e2e-dev/core/lib/run/steps';
@@ -18,10 +8,6 @@ import { readRunningCondition } from './condition.ts';
 
 const runtimeSkipBrand: unique symbol = Symbol.for('e2e.runtimeSkip.v1');
 
-/**
- * The test APIs that skip the running test: the cause each reports, and the
- * collection form an outside-body call is pointed at.
- */
 const RUNTIME_SKIP_APIS = {
   'test.skip': { cause: 'explicit', hint: 'to skip at collection, pass { skip: true } or a reason string as the test option' },
   'test.fixme': { cause: 'fixme', hint: 'to mark a test fixme at collection, register it with test.fixme(title, fn)' },
@@ -40,13 +26,11 @@ class RuntimeSkip {
   }
 }
 
-/** A caught runtime skip, which may come from another copy of this package. */
 export interface CaughtRuntimeSkip {
   readonly reason: string;
   readonly cause: RuntimeSkipCause;
 }
 
-/** Whether `value` is a runtime skip thrown by any copy of this package. */
 export function isRuntimeSkip(value: unknown): value is CaughtRuntimeSkip {
   return (
     typeof value === 'object' &&
@@ -57,37 +41,18 @@ export function isRuntimeSkip(value: unknown): value is CaughtRuntimeSkip {
   );
 }
 
-/** Whether `value` is one of the self-skip causes a runtime skip records. */
 function isRuntimeSkipCause(value: unknown): value is RuntimeSkipCause {
   return value === 'explicit' || value === 'fixme';
 }
 
-/**
- * `test.step` for an attempt that records on `steps`. A skip thrown inside
- * a step leaves the step passed, and the step is cut with the phase it runs
- * in, since its body may wait on something no engine call cuts.
- */
 export function attemptStep(steps: StepRecorder, budget: AttemptBudget): NonNullable<PublishedAttempt['step']> {
   return (title, body) => steps.group(title, body, { passesThrough: isRuntimeSkip, signal: budget.signal });
 }
 
-/**
- * The three shapes `test.skip`, `test.fixme`, `test.fail`, and `test.slow`
- * accept, told apart before anything runs.
- */
 export type ModifierCall =
   | { readonly kind: 'register'; readonly title: string; readonly fn: unknown }
   | { readonly kind: 'runtime'; readonly condition: unknown; readonly reason: string | undefined };
 
-/**
- * `skip(title, fn)` registers a skipped test; `skip(condition, reason?)` and
- * `skip(reason?)` skip the running one, and `fixme`, `fail`, and `slow` take
- * the same shapes. `args` are the call's own arguments, so a lone
- * `skip(undefined)` is the reason form and `skip(undefined, reason)` has a
- * condition. With a condition, the reason is the second argument, as in
- * Playwright. The condition stays as given: each API reads it after its own
- * location check.
- */
 export function parseModifierCall(args: readonly unknown[]): ModifierCall {
   const [first, second] = args;
   if (typeof first === 'string' && typeof second === 'function') {
@@ -99,21 +64,10 @@ export function parseModifierCall(args: readonly unknown[]): ModifierCall {
   return { kind: 'runtime', condition: first, reason: typeof second === 'string' ? second : undefined };
 }
 
-/**
- * The skip reason of a `test.fixme` test: `fixme`, or `fixme: <reason>` when
- * a reason that is not blank is given.
- */
 export function fixmeReason(reason?: string): string {
   return reason === undefined || reason.trim() === '' ? 'fixme' : `fixme: ${reason}`;
 }
 
-/**
- * Skips the running test when `condition` is truthy. `api` names the caller in
- * errors. Outside a body there is no running test, so the call is a
- * collection error pointing at the collection form; inside a setup test it is
- * a test error, because the sessions the setup declares are owed to their
- * consumers.
- */
 export function skipRunningTest(
   api: keyof typeof RUNTIME_SKIP_APIS,
   condition: unknown,
@@ -133,13 +87,6 @@ export function skipRunningTest(
   throw new RuntimeSkip(reason, RUNTIME_SKIP_APIS[api].cause);
 }
 
-/**
- * Records what an afterEach hook or a fixture teardown threw. A skip thrown
- * after a test that did not skip comes too late: the attempt's verdict is
- * already reached there, as for a late `test.fail()`, so it is recorded as an
- * error. After a skipped test (`agrees`) the skip matches the verdict and
- * nothing is recorded.
- */
 export function recordTeardownThrow(cause: unknown, agrees: boolean, record: (failure: unknown) => void): void {
   if (!isRuntimeSkip(cause)) return record(cause);
   if (agrees) return;

@@ -1,10 +1,3 @@
-/**
- * `agentDeviceLeases()` against a stubbed daemon driver: the lease it
- * allocates and hands the worker, the environment and home each daemon gets,
- * and the release on every exit path. `lease-daemon.test.ts` covers the stop
- * report against the installed agent-device.
- */
-
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -142,7 +135,6 @@ describe('agentDeviceLeases()', () => {
     const before = { ...process.env };
     const provider = leases();
     const runEnv = { ...env, CLOUD_USERNAME: 'run-user', AGENT_DEVICE_STATE_DIR: '/foreign', AGENT_DEVICE_HOME: '/foreign-home', AGENT_DEVICE_DAEMON_POLICY: '/policy.json' };
-    // The service's env can't pick another daemon either.
     const service = { ...allocation, env: { ...allocation.env, AGENT_DEVICE_DAEMON_BASE_URL: 'http://foreign' } };
     await Promise.all([provider.acquire(request({ env: runEnv }), service), provider.acquire(request({ slot: 1, env: runEnv }), service)]);
     expect(driver(0).stateDir).not.toBe(driver(1).stateDir);
@@ -194,7 +186,6 @@ describe('agentDeviceLeases()', () => {
     mocks.start.mockRejectedValueOnce(new Error('no capacity'));
     await expect(leases().acquire(request(), allocation)).rejects.toThrow('no capacity');
     expect(mocks.stop).toHaveBeenCalledTimes(1);
-    // Nothing was granted, so a stop that finds no daemon has nothing to confirm.
     expect(mocks.stop).toHaveBeenCalledWith(driver().stateDir, driverEnv(), undefined, 'Cloud', expect.any(AbortSignal), { sessionEnded: false });
     expect(mocks.heartbeat).not.toHaveBeenCalled();
     mocks.start.mockRejectedValueOnce(new Error('no capacity'));
@@ -274,7 +265,6 @@ describe('agentDeviceLeases()', () => {
 
       const pending20s = provider.release(shortLease, { ...context, signal: budget20s.signal, timeoutMs: 20_000 });
       await shortReleaseCalled;
-      // 20_000 ms minus the 15_000 ms stop reserve gives the RPC 5_000 ms.
       await vi.advanceTimersByTimeAsync(4_999);
       expect(mocks.stop).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(1);
@@ -285,7 +275,6 @@ describe('agentDeviceLeases()', () => {
       expect(stopSignalOn20sBudget).toBe(budget20s.signal);
       expect(stopSignalOn20sBudget?.aborted).toBe(false);
 
-      // When rpcTimeout hits its 12 s cap and agent-device rejects with generic `request canceled`, report the timeout duration instead.
       const cappedLease = await provider.acquire(request({ slot: 9 }), allocation);
       mocks.releaseLease.mockImplementationOnce((_stateDir, _scope, signal) =>
         new Promise<boolean>((_resolve, reject) => {
@@ -299,7 +288,6 @@ describe('agentDeviceLeases()', () => {
       await vi.advanceTimersByTimeAsync(12_000);
       await cappedAssertion;
 
-      // Above 30 s, retain the 18 s stop reserve and grant the remaining budget (e.g. 42 s at 60 s) to the RPC.
       const largeBudgetLease = await provider.acquire(request({ slot: 10 }), allocation);
       const largeBudgetController = new AbortController();
       const largeBudgetCalled = new Promise<void>((resolve) => {
@@ -313,7 +301,6 @@ describe('agentDeviceLeases()', () => {
       expect(mocks.stop).toHaveBeenCalledTimes(5);
       await pending60s;
 
-      // Budgets with less than MIN_RELEASE_RPC_MS above the 15_000 ms stop reserve (or omitted timeoutMs) skip the RPC.
       for (const [slot, budgetMs] of [[3, 19_999], [4, undefined]] as const) {
         const callsBefore = mocks.releaseLease.mock.calls.length;
         const stopsBefore = mocks.stop.mock.calls.length;
@@ -395,7 +382,6 @@ describe('agentDeviceLeases()', () => {
     const lease = await provider.acquire(request(), allocation);
     const dir = driver().stateDir.replace(/state$/, '');
     await expect(provider.release(lease, context)).rejects.toThrow('agent-device could not confirm its Cloud sessions ended');
-    // The forced stop killed the daemon, so every later stop finds none: the release never resolves without evidence.
     await expect(provider.release(lease, context)).rejects.toThrow('agent-device found no daemon running for lease lease-1, so nothing confirms its Cloud session ended');
     expect(mocks.stop).toHaveBeenCalledTimes(2);
     expect(existsSync(dir)).toBe(true);

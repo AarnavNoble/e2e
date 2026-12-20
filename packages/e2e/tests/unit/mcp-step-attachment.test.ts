@@ -33,7 +33,6 @@ describe('connectHeldTest', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'e2e-detach-'));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const peerClosed: Promise<unknown>[] = [];
-    // Opens the attachment, then stays silent: a run stuck before it can reply to detach.
     const server = net.createServer((socket) => {
       peerClosed.push(once(socket, 'close'));
       readSocketLines(socket, (line) => {
@@ -59,7 +58,6 @@ describe('connectHeldTest', () => {
     await vi.advanceTimersByTimeAsync(59_000);
     expect(attachment.signal.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1_000);
-    // A close without the run's reply is no clean close: the session's close reports it.
     expect(await settled).toMatchObject({ code: 'NO_SESSION', message: expect.stringContaining('did not acknowledge detach within 60 s') });
     await expect(attachment.detach()).rejects.toMatchObject({ code: 'NO_SESSION' });
     expect(attachment.signal.reason).toMatchObject({ code: 'NO_SESSION', message: expect.stringContaining('did not acknowledge detach') });

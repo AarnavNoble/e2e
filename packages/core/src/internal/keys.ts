@@ -1,10 +1,7 @@
-/** The harness-side check of a `press` key against the contract's key grammar. */
-
 import { KEY_MODIFIERS, KEY_NAMES, parseKey } from '../engine/contract.ts';
 import { isSecret } from '../secrets.ts';
 import { ConfigurationError, TestError } from './errors.ts';
 
-/** Throws `INVALID_ARGUMENT` for anything but a key in the grammar `parseKey` accepts. */
 export function requireKey(key: unknown, label?: string): asserts key is string {
   if (typeof key === 'string' && parseKey(key) !== undefined) return;
   throw new TestError(
@@ -15,15 +12,8 @@ export function requireKey(key: unknown, label?: string): asserts key is string 
   );
 }
 
-/** A modifier a chord may hold: the contract's, and `AltGraph`. */
 const MODIFIER = new RegExp(`^(?:${[...KEY_MODIFIERS, 'AltGraph'].join('|')})$`);
 
-/**
- * A key a keyboard names: the contract's named keys and modifiers, and the
- * W3C and Playwright key and code names (`KeyA`, `Digit5`, `NumpadEnter`,
- * `F12`, `ShiftLeft`). Never any other capitalized word, which may be text
- * a test types key by key.
- */
 const NAMED_KEY = new RegExp(
   `^(?:${[...KEY_NAMES, ...KEY_MODIFIERS].join('|')}|` +
     'Key[A-Z]|Digit[0-9]|Numpad(?:[0-9]|Add|Subtract|Multiply|Divide|Decimal|Enter|Equal|Comma|ParenLeft|ParenRight)|' +
@@ -53,7 +43,6 @@ export function keyLabel(key: unknown): string {
 
 /** Check every key before dispatch, including prototype methods that use private fields. */
 export function guardKeyboard<T extends object>(keyboard: T, owner = 'screen'): T {
-  // A proxy over a frozen keyboard would have to return each method unwrapped.
   return new Proxy({ ...keyboard }, {
     get(_target, name) {
       const method: unknown = Reflect.get(keyboard, name);

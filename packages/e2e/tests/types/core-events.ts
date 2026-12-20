@@ -1,5 +1,3 @@
-/** Compile-time checks of what `launch({ onEvent })` hears: notices, the app's own events, and background failures, named by `@e2e-dev/core`. */
-
 import { launch, type LaunchOptions, type SessionEvent } from '@e2e-dev/core';
 import type { Engine, EngineEvent } from '@e2e-dev/core/engine';
 
@@ -34,7 +32,6 @@ const listener: NonNullable<LaunchOptions['onEvent']> = (event: SessionEvent) =>
       event.line satisfies string;
       return;
     default:
-      // Every kind the listener hears is handled above: a download is the attempt's artifact, a snapshot the trace's.
       event satisfies never;
   }
 };
@@ -49,6 +46,5 @@ await launch(engine, { onNotice: () => undefined });
 // @ts-expect-error launch() takes one onEvent, no onError of its own
 await launch(engine, { onError: () => undefined });
 
-// What an engine reports is the wider type, and a listener of it takes what onEvent hears.
 const everything = (event: EngineEvent): void => { event; };
 await launch(engine, { onEvent: everything });

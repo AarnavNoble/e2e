@@ -1,5 +1,3 @@
-/** StepRecorder.nameRunning: the steps a close cut, each failing by its own name. */
-
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { E2EError } from '@e2e-dev/core/lib/internal/errors';

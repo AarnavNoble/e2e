@@ -24,18 +24,12 @@ interface Call {
 
 type Reply = { status?: number; json?: unknown };
 
-/** The call at `index`, failing the test when fewer calls landed. */
 function nth(calls: Call[], index: number): Call {
   const call = calls[index];
   assert.ok(call !== undefined);
   return call;
 }
 
-/**
- * Answers every fetch from a table keyed by `METHOD path`, with a function
- * for the calls whose reply depends on the request. Collects the calls so a
- * test can assert what was sent and in which order.
- */
 function stubFetch(respond: (call: Call) => Reply): Call[] {
   const calls: Call[] = [];
   mock.method(globalThis, 'fetch', async (input: string | URL, init?: RequestInit) => {

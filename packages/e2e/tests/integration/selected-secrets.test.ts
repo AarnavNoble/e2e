@@ -1,11 +1,3 @@
-/**
- * A selection inside a plain field that holds a secret is withheld.
- * Through the real Playwright engine: a filled credential with 40 of its
- * characters selected in a text (not password) field reaches neither the
- * model, the failure screen, the report, nor any file under `.e2e`, while
- * the same selection over a plain value is still shown.
- */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -15,7 +7,6 @@ import { fakeCalls, installFakeModel, judgment } from '../helpers/fake-model.ts'
 import { contentsUnder, resultByTitle, runProject, type FixtureProject } from '../helpers/run-project.ts';
 
 const SECRET = 'sel-secret-Kq7ZrT2mWx9pLd4sNv8bHc3jFg6yQa1eUo5iRk0tYw2zXn7uM';
-/** The first 8 of the 40 characters the page selects: any longer piece contains it. */
 const FRAGMENT = SECRET.slice(5, 13);
 const PLAIN = 'plain-control-0123456789abcdefghijklmnopqrstuvwxyz';
 

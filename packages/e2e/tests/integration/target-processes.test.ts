@@ -17,7 +17,6 @@ test('selected test', async () => {});
   ...STARTUP_SCRIPTS,
 };
 
-/** Two targets sharing one app command and a third whose command must stay stopped. */
 function targets(port: number): Target[] {
   const app: TargetApp = { url: `http://127.0.0.1:${port}`, command: { executable: process.execPath, args: ['server.cjs', String(port)] } };
   return [
@@ -31,7 +30,6 @@ function targets(port: number): Target[] {
   ];
 }
 
-/** The target names `run-started` carried, which the list reporter prints in its header. */
 function startedTargets(events: readonly RunEvent[]): readonly string[] | undefined {
   const started = events.find((event) => event.type === 'run-started');
   return started?.type === 'run-started' ? started.targets : undefined;

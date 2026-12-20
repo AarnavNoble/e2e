@@ -1,8 +1,3 @@
-/**
- * Dogfood: `agent.act()` against the expense-claims app. Every planned flow is
- * verified deterministically afterwards, so a wrong model verdict cannot pass.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 

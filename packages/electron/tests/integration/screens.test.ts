@@ -1,13 +1,7 @@
-/**
- * The app's windows as screens: a real app with three windows, each a
- * screen of its own, driven the way a test drives them.
- */
-
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
 import { dataUrl, launchApp, scriptedModel, toolCall } from './app.ts';
 
-/** A window's page: a heading that names it, a button that counts its taps, a field, and room to scroll. */
 function pageOf(title: string): string {
   return `<title>${title}</title><h1>${title}</h1><button onclick="this.nextElementSibling.value = Number(this.nextElementSibling.value) + 1">Tap</button><output>0</output><input aria-label="Note" class="note" /><div style="height: 3000px"></div>`;
 }
@@ -23,7 +17,6 @@ describe('screens', () => {
     await context.app.open();
     const pid = await context.app.evaluate(() => process.pid);
 
-    // Answers once the quit began, not before: an open() before it rightly finds the app running.
     await context.app.evaluate(({ app }) => new Promise<void>((resolve) => {
       app.once('before-quit', () => resolve());
       setImmediate(() => app.quit());
@@ -79,7 +72,6 @@ describe('screens', () => {
   });
 
   it('tells the agent which of the open windows it sees, and how many are open', async () => {
-    // The model passes each agent step at once, and keeps the last message of each request.
     const prompts: string[] = [];
     const model = scriptedModel(({ prompt }) => {
       const content = prompt.findLast((message) => message.role === 'user')?.content ?? '';

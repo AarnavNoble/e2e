@@ -1,14 +1,3 @@
-/**
- * The app log: what a page does on its own while a handle is open reaches
- * core as one event each, from a real browser: console output, exceptions
- * nothing caught, requests that failed, responses with an error status, and
- * where the page went. A console line and an exception name the tab they
- * came from. A console echo of a failed load, a request the page
- * abandoned, and a navigation the engine made itself are left out, so each
- * event is one line. A traced handle reports the screen each action and
- * navigation left, and `info` says which browser it runs on.
- */
-
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -33,7 +22,6 @@ const MOVING = `<!doctype html><html><body><h1>Moving</h1><button onclick="this.
   setTimeout(() => { location.href = '/next'; }, 1000);
 </script></body></html>`;
 
-/** The pages a navigation lands on, each naming its own path; served from here, never from the request. */
 const LANDINGS: Readonly<Record<string, string>> = Object.fromEntries(
   ['/next', '/tab', '/embed'].map((landing) => [
     landing,
@@ -43,7 +31,6 @@ const LANDINGS: Readonly<Record<string, string>> = Object.fromEntries(
 
 const operation = () => call({ timeoutMs: 30_000 });
 
-/** The app log's events among everything a handle reported: console, page errors, and network. */
 function logOf(events: readonly EngineEvent[]): EngineEvent[] {
   return events.filter((event) => event.type === 'console' || event.type === 'pageError' || event.type === 'network');
 }
@@ -121,7 +108,6 @@ describe('app log', () => {
         await surface.navigate({ url: `${url}/moving` }, operation());
         expect(screens()).toHaveLength(1);
         expect(screens()[0]!.location).toBe(`${url}/moving`);
-        // The screen is the trace's, never published: a ref from the observation acts after it, twice.
         const observed = await surface.observe({}, operation());
         const count = observed.root.children?.find((node) => node.role === 'button');
         await surface.perform(count!.ref, { kind: 'tap' }, operation());
@@ -133,7 +119,6 @@ describe('app log', () => {
         await expect.poll(went, { timeout: 5_000 }).toContain(`the app opened a new tab at ${url}/tab`);
         expect(went()).toContain(`frame "pay" loaded ${url}/embed`);
         expect(went().some((text) => text.includes('/moving'))).toBe(false);
-        // The tab's first document is told by its opening.
         expect(went().some((text) => text.includes('navigated to') && text.endsWith('/tab'))).toBe(false);
         await expect(surface.info(operation())).resolves.toEqual({
           browser: expect.stringMatching(/^chromium \d+\./),

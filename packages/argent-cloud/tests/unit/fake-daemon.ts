@@ -2,13 +2,6 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-/**
- * A stand-in agent-device daemon of `stateDir`: started for it, as agent-device starts one, and
- * leading its own process group as it does, with
- * a child in that group. With `when: 'now'` the child starts with it, as a recorder the daemon left
- * does; with `when: 'on-sigterm'` the daemon starts it as it exits on SIGTERM, so no process of the
- * group but the leader ran while the daemon was identified.
- */
 export async function fakeDaemon(root: string, when: 'now' | 'on-sigterm', stateDir: string): Promise<{ daemon: ChildProcess; child: () => Promise<number> }> {
   const script = path.join(root, 'agent-device-daemon.cjs');
   const out = path.join(root, 'child.pid');

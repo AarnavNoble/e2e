@@ -5,18 +5,10 @@
  * element press of a key `locator.press` does not name (a code like `Digit5`) is a focus and a keyboard press.
  */
 
-/*
- * Not ported:
- * - should expose keyIdentifier in webkit: WebKit only.
- * - should dispatch insertText after context menu was opened: `mouse.down` presses only the primary button.
- * - should type after context menu was opened: `mouse.down` presses only the primary button.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, CROSS } from './helpers.ts';
 
-/** Records the last keydown in `window.lastEvent`, Playwright's `captureLastKeydown`. */
 const captureLastKeydown = `() => {
   const lastEvent = { repeat: false, location: -1, code: '', key: '', metaKey: false, keyIdentifier: 'unsupported' };
   window.lastEvent = lastEvent;
@@ -398,7 +390,6 @@ test.describe('page keyboard', { platforms: ['web'], tags: ['playwright'] }, () 
     expect((error as Error).message).not.toContain('NotARealKey');
     expect(error).toMatchObject({ code: 'INVALID_ARGUMENT' });
 
-    // Unlike Playwright's, it presses a character off the US layout as a key event of its own, as locator.press does.
     await screen.navigate('/input/textarea.html');
     await screen.locator('textarea').tap();
     await screen.keyboard.press('ё');

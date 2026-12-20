@@ -8,13 +8,11 @@ import { ThemeSwitch } from './theme.tsx';
 import { Logo } from './ui.tsx';
 import './styles.css';
 
-/** Routes the hash to the run page or one test's page. */
 function App({ model }: { model: ReportModel }) {
   const route = useRoute();
   const testId = route.get('test');
   const result = useMemo(() => (testId === null ? undefined : model.results.find((candidate) => candidate.id === testId)), [model, testId]);
   const status = route.get('status');
-  // A target the report carries no results for drops the way an unknown status does, so a hand-edited link cannot invent a view.
   const targetId = selectedTarget(model.targetIds, route.get('target'));
   return result === undefined ? (
     <ListView model={model} status={isStatusFilter(status) ? status : 'all'} search={route.get('q') ?? ''} target={targetId} />
@@ -37,12 +35,10 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-// Set the saved theme before first render so a light or dark choice never flashes the other.
 try {
   const theme = localStorage.getItem('e2e-report-theme');
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 } catch {
-  // Storage can be off in sandboxed frames or private windows.
 }
 
 bindRouteListeners();

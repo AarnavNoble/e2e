@@ -8,7 +8,6 @@ vi.mock('agent-device', () => ({
 }));
 afterEach(() => { mocks.order.length = 0; vi.restoreAllMocks(); vi.resetAllMocks(); vi.resetModules(); });
 
-/** Runs the driver process's `start` on `request` and returns the message it sends back. */
 async function start(request: DriverRequest): Promise<unknown> {
   const once = vi.spyOn(process, 'once');
   await import('../../src/driver.ts');
@@ -24,7 +23,6 @@ async function start(request: DriverRequest): Promise<unknown> {
 it('starts the daemon in the lease state directory before listing devices', async () => {
   mocks.list.mockResolvedValue([{ id: 'SIM-1' }]);
   await expect(start({ stateDir: '/daemon', udid: 'SIM-1' })).resolves.toEqual({ ok: true });
-  // agent-device 0.22 clients only attach, so listing first would fail with daemon-not-running.
   expect(mocks.order).toEqual(['ensure', 'list']);
   expect(mocks.ensure).toHaveBeenCalledWith(expect.objectContaining({ stateDir: '/daemon' }));
 });

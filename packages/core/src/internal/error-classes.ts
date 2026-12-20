@@ -38,7 +38,6 @@ export interface E2EErrorOptions {
 const DEFAULT_STACK_TRACE_LIMIT = 10;
 const FAILURE_STACK_FRAMES = 20;
 
-// Runner awaits and Node's timer frames can push the test line past the default limit.
 export function captureFailureStack(error: Error, constructor: new (...args: never[]) => Error): void {
   const limit = Error.stackTraceLimit;
   if (limit !== DEFAULT_STACK_TRACE_LIMIT) return;

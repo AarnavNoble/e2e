@@ -1,12 +1,3 @@
-/**
- * CSS generated content names a control as the browser names it, and an
- * icon font's private-use glyph never does: the tree and the role locator
- * agree on `button "Sign in"` for Font Awesome's `<i class="fa-sign-in">`, on
- * `button "→ Next"` for a real character, and on a glyph between two words
- * as a space. A glyph-only link reads as its title, the word a person
- * hovering it sees, though the browser names it by the glyph.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineCall, LocatorExpression, SemanticNode } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';
@@ -37,7 +28,6 @@ function operation(): EngineCall {
   return call({ timeoutMs: 30_000 });
 }
 
-/** A role query, with a string name when one is given. */
 function byRole(role: string, name?: string, exact = true): LocatorExpression {
   return {
     kind: 'query',

@@ -6,7 +6,6 @@
 
 export type SessionGateway = 'mcp' | 'cli';
 
-/** Where CLI users can read the e2e skill across supported `--skills` layouts and the package fallback. */
 export const CLI_SKILL_GUIDE = '.agents/skills/e2e/SKILL.md (or .claude/skills/e2e/SKILL.md, or node_modules/e2e/skills/e2e/SKILL.md)';
 
 function buildHints(gateway: SessionGateway) {
@@ -63,7 +62,6 @@ export type SessionHints = ReturnType<typeof buildHints>;
 const MCP_HINTS = buildHints('mcp');
 const CLI_HINTS = buildHints('cli');
 
-/** Returns the command hints for the given gateway. */
 export function sessionHints(gateway: SessionGateway): SessionHints {
   return gateway === 'cli' ? CLI_HINTS : MCP_HINTS;
 }

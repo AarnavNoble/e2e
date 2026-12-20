@@ -1,15 +1,6 @@
 import { isRetryMode, pairRecording, type RecordingKind } from './recording-modes.ts';
 import type { TargetSelection } from '../collect/select.ts';
 
-/**
- * The plan-time notices about what the run asked for and will not capture:
- * one per kind when tests that would capture it run under a retry mode with
- * no retries, so no attempt of theirs does. Whether a handle records video
- * is known only once it opens, so a video a handle cannot record is skipped
- * then, or refused when a target or test set it. `explore` is a run of one
- * attempt no config can retry, so its notice says to pass the flag instead
- * of setting retries.
- */
 export function recordingNotices(
   perTarget: readonly TargetSelection[],
   options: { readonly explore?: boolean } = {},
@@ -19,11 +10,6 @@ export function recordingNotices(
   return [...(trace === undefined ? [] : [trace]), ...(video === undefined ? [] : [video])];
 }
 
-/**
- * The notice for one kind when tests run under a retry mode with
- * `retries: 0`: no attempt of theirs captures one. Undefined when no such
- * test runs.
- */
 function retryOnlyNotice(
   kind: RecordingKind,
   perTarget: readonly TargetSelection[],

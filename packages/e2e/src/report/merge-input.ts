@@ -54,7 +54,6 @@ function validateReport(contents: unknown): WireReport {
 }
 
 function readError(file: string, cause: unknown): Error {
-  // A JSON parse error can echo bytes from a hand-edited input.
   const detail = cause instanceof SyntaxError ? 'invalid JSON' : errorMessage(cause);
   return new Error(`could not read ${file}: ${detail}`, { cause });
 }
@@ -119,8 +118,6 @@ export async function readShard(directory: string): Promise<ShardInput> {
     throw new Error(`${layout.report} has no valid shard identity; supply output from e2e run --shard`);
   }
   const document = normalize(chosen, chosen.run.finishedAt);
-  // A folded rerun can collapse repeat rows, and an empty shard has no
-  // runnable row from which to read its repeat count.
   const repeatEach = history === undefined ? observedRepeatCount(document.run) : undefined;
   const carriedInterruptions = new Set<string>();
   if (history !== undefined) {

@@ -1,9 +1,3 @@
-/**
- * The judgment tier against a real model: `agent.assert`, `agent.waitFor`, and
- * schema-validated `agent.extract`, each paired with a deterministic check so a
- * wrong judgment cannot pass silently.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { z } from 'zod';
@@ -98,6 +92,5 @@ test('act and a judgment cooperate in one flow', async ({ agent, screen }) => {
 
 test('a vision judgment reads drawn pixels the tree cannot show', async ({ agent, screen }) => {
   await screen.navigate('/canvas');
-  // The chart exists only as canvas pixels, so the tree alone cannot answer.
   await agent.assert('the bar chart trends upward from left to right', { vision: true });
 });

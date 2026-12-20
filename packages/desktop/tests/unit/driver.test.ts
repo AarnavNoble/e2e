@@ -50,7 +50,6 @@ describe('call', () => {
     };
     await expect(call(() => later({ ok: true, data: {} }, 2_000), { label: 'click', input: true, signal: timedOut(), timeoutMs: 5_000 })).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
     await expect(call(() => later({ ok: true, data: {} }, 2_000), { label: 'read', input: false, signal: timedOut(), timeoutMs: 5_000 })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
-    // Out of budget before it started: nothing was sent, so even an input is only a timeout.
     const spent = AbortSignal.abort(new EngineError('OPERATION_TIMEOUT', 'the operation exceeded its budget', { retryable: false }));
     await expect(call(() => later({ ok: true, data: {} }, 10), { label: 'click', input: true, signal: spent, timeoutMs: 5_000 })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
   });
@@ -69,7 +68,6 @@ describe('translate', () => {
     expect(translate(failed('ACTION_NOT_SUPPORTED', 'not_delivered'), 'click', true)).toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(translate(failed('POLICY_DENIED', 'not_delivered'), 'press', true)).toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(translate(failed('APP_NOT_FOUND', 'not_delivered'), 'snapshot', false)).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/app\.open\(\)/) });
-    // The app runs on: a window that closed is no app to open again.
     expect(translate(failed('WINDOW_NOT_FOUND', 'not_delivered'), 'press', true)).toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.not.stringMatching(/app\.open\(\)/) });
     expect(translate(failed('ACTION_FAILED', 'not_delivered'), 'click', true)).toMatchObject({ code: 'NOT_ACTIONABLE' });
     expect(translate(failed('TIMEOUT', 'not_delivered'), 'click', true)).toMatchObject({ code: 'NOT_ACTIONABLE' });
@@ -111,7 +109,6 @@ describe('call: onCutOff', () => {
   });
 });
 
-/** Every function of `DesktopDriver`; `satisfies` fails the typecheck when the interface gains or loses one. */
 const NATIVE_FUNCTIONS = [
   'status',
   'screenLocked',
@@ -144,17 +141,13 @@ type Missing = Exclude<Exclude<keyof DesktopDriver, 'version'>, (typeof NATIVE_F
 true satisfies ([Missing] extends [never] ? true : Missing);
 
 describe('loadNativeDriver', () => {
-  // Skipped wherever no addon was built, but never in CI's `native` job, which sets REQUIRE_DESKTOP_NATIVE once it built one.
-  // It runs only on a checkout build, which the loader must take before a platform package a canary left behind.
   it.skipIf(process.env.REQUIRE_DESKTOP_NATIVE !== '1' && !existsSync(new URL(`../../desktop.${process.platform}-${process.arch}.node`, import.meta.url)))(
     'names the build it loaded and keeps every native function callable',
     () => {
       const driver = loadNativeDriver();
       expect(driver.version).toBe('checkout build');
       expect(typeof driver.status().accessibility).toBe('boolean');
-      // The loader casts the addon to the types its build wrote (`native.ts`): one built from other sources would fail only on a real app.
       for (const name of NATIVE_FUNCTIONS) expect(typeof driver[name], name).toBe('function');
-      // Input ids come from the addon, which every worker thread of the process shares with its cancel marks.
       const first = driver.inputId();
       expect(driver.inputId()).toBeGreaterThan(first);
     },

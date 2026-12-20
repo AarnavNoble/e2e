@@ -1,5 +1,3 @@
-/** `stopProviderRecording`: a provider's file or link becomes the attempt's segment, and anything else is refused, naming the provider and lease. */
-
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,7 +6,6 @@ import { isProviderRecording, stopProviderRecording, type ProviderRecording, typ
 
 describe('stopProviderRecording', () => {
   const made: string[] = [];
-  /** A recording directory under a fresh root, not made yet: `stopProviderRecording` makes it. */
   const target = () => {
     const root = mkdtempSync(path.join(tmpdir(), 'e2e-provider-recording-'));
     made.push(root);

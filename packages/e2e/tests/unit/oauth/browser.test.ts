@@ -1,16 +1,6 @@
-/**
- * The browser `e2e login` opens, as the command it runs. The URL it opens
- * comes from the vendor's own response in the device flow, so the opener
- * must not hand it to a command interpreter: on Windows a shell reads `|`,
- * `&`, and `^` in the URL as command syntax, and a URL that carries one runs
- * a command of its own. The opener hands over the URL the parser read, so the
- * value it checked is the value it opens.
- */
-
 import { describe, expect, it } from 'vitest';
 import { browserCommand } from '../../../src/oauth/browser.ts';
 
-/** The characters a command interpreter reads as syntax rather than as text. */
 const SHELL_SYNTAX = ['|', '&', '^', '<', '>', '%', '"', ' ', "'"];
 
 describe('browserCommand', () => {

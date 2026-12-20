@@ -4,18 +4,6 @@
  * Rewritten against the e2e public API: a navigation's response is the one `context.waitForResponse` sees.
  */
 
-/*
- * Not ported:
- * - should chain once: needs `route(..., { times })`.
- * - should amend HTTP headers: needs `route.fallback({ headers })`.
- * - should delete header with undefined value: needs `route.fallback({ headers })`.
- * - should amend method: needs `route.fallback({ method })` and `page.waitForRequest`.
- * - should override request url: needs `route.fallback({ url })`.
- * - post data / should amend post data: needs `route.fallback({ postData })`.
- * - post data / should amend binary post data: needs `route.fallback({ postData })` and `request.postDataBuffer()`.
- * - post data / should amend json post data: needs `route.fallback({ postData })` and `request.postDataJSON()`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PREFIX } from './helpers.ts';

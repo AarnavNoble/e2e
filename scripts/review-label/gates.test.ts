@@ -96,7 +96,6 @@ void test('treats an outcome it does not know as failing', () => {
 });
 
 void test('blocks while workflow runs wait for approval, run, or did not pass', () => {
-  // A first-time contributor's PR: the only checks that reported are green.
   assert.deepEqual(
     readyBlockers(
       pr({

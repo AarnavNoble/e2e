@@ -7,10 +7,8 @@ import { createKeyboard } from './input-members.ts';
 import { createScreenMembers } from './screen-members.ts';
 import type { ElectronSurface } from './surface.ts';
 
-/** Bind process operations to the app, shared events to the context and window operations to each screen. */
 export function electronExtension(surface: ElectronSurface, step: EngineStepFactory): ElectronExtension {
   const evaluate = step({ name: 'app.evaluate' }, async (call, fn: (electron: ElectronMainModule, arg: unknown) => unknown, arg: unknown) => {
-    // A serialized secret would expose its name and purpose to the main process.
     if (holdsSecret(arg)) throw new ConfigurationError('POLICY_DENIED', 'app.evaluate cannot take a secret as its argument: resolve the value in the test and pass a string, or keep it out of the main process');
     return await surface.evaluate(fn, arg, call);
   });
@@ -20,7 +18,6 @@ export function electronExtension(surface: ElectronSurface, step: EngineStepFact
       { name: 'app.menu.click', label: (path: readonly (string | RegExp)[]) => (Array.isArray(path) ? path.map(String).join(' > ') : ''), timeout: (_path, options?: { readonly timeout?: number }) => timeoutOption(options) },
       async (call, path: readonly (string | RegExp)[], options?: { readonly timeout?: number }) => {
         rejectUnknownOptions('app.menu.click', options, ['timeout']);
-        // `Array.from` reads a hole as undefined, which `every` would skip.
         if (!Array.isArray(path) || path.length === 0 || !Array.from(path).every(isPattern)) {
           throw new TestError('INVALID_ARGUMENT', `app.menu.click() takes the item's path from the menu bar down, a string or a RegExp per level: ['File', 'Save']`);
         }
@@ -62,7 +59,6 @@ export function electronExtension(surface: ElectronSurface, step: EngineStepFact
   };
 }
 
-/** `context.metadata` for one handle: the versions its last launch reported, else the installed binary's, read on each access. */
 function electronMetadata(surface: ElectronSurface): ElectronMetadata {
   const fact = (name: string): string | undefined => {
     const value = surface.info()[name];
@@ -78,7 +74,6 @@ function electronMetadata(surface: ElectronSurface): ElectronMetadata {
   };
 }
 
-/** Menu paths accept strings and regular expressions from any realm. */
 function isPattern(value: unknown): value is string | RegExp {
   return typeof value === 'string' || types.isRegExp(value);
 }

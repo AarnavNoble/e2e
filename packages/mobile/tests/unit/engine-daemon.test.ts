@@ -1,5 +1,3 @@
-/** When the engine starts this machine's agent-device daemon, and that an interrupt during the start settles at once. */
-
 import { describe, expect, it, vi } from 'vitest';
 import { buildEngine, mobileRuntime } from '../../src/engine.ts';
 import { createFakeClient } from '../helpers/fake-client.ts';

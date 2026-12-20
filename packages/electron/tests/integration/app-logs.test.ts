@@ -1,15 +1,8 @@
-/**
- * The app log: what `app.logs`, `app.errors`, and each screen's own keep of
- * the app's console and its uncaught errors, from the main process and its
- * windows, while the app opens and after.
- */
-
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
 import type { SessionEvent } from '@e2e-dev/core';
 import { launchApp, oneWindow } from './app.ts';
 
-/** What `launchSlowPage` takes beside the window's script. */
 type SlowPageOptions = {
   readonly mainLogs?: boolean;
   readonly onEvent?: (event: SessionEvent) => void;
@@ -17,19 +10,12 @@ type SlowPageOptions = {
 
 const LOADED = oneWindow('<title>Loaded</title>');
 
-/** An app whose window loads `index.html`, which runs `page.js`. */
 async function launchPage(script: string) {
   return await launchApp(`app.whenReady().then(() => new BrowserWindow({ show: false }).loadFile(require('node:path').join(__dirname, 'index.html')));`, {}, {
     files: { 'index.html': '<title>Page</title><script src="page.js"></script>', 'page.js': script },
   });
 }
 
-/**
- * An app whose window runs `script` and then loads a script the main
- * process holds back for a second, and logs a line of its own while it
- * holds it with `mainLogs`, so these lines come while the app is still
- * opening.
- */
 async function launchSlowPage(script: string, { mainLogs = false, onEvent }: SlowPageOptions = {}) {
   return await launchApp(`app.whenReady().then(() => {
     require('electron').session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
@@ -67,8 +53,6 @@ describe('the app log', () => {
     ]);
   });
 
-  // FIXME: The name "HTTP Error" can be read only from V8's preview of the error. This sometimes fails with an empty
-  // name, likely because an error thrown while the app opens can come without a preview (ENG-1907).
   it('keeps an error\'s full name separate from its message even when the name is not an identifier', async () => {
     await using context = await launchPage("class Blocked extends Error {\n  name = 'HTTP Error';\n}\nsetTimeout(() => {\n  throw new Blocked('blocked: by policy');\n});");
     await context.app.open();
@@ -86,7 +70,6 @@ describe('the app log', () => {
       {
         name: 'Error',
         message: 'private-prefix\n    at private-suffix',
-        // V8 itself describes this error with the message's frame-like line twice, so the stack is checked only around it.
         stack: expect.stringMatching(/^Error: private-prefix\n {4}at private-suffix\n[^]* {4}at .*page\.js:2:/),
       },
     ]);

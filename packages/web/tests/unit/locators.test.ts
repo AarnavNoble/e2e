@@ -1,15 +1,8 @@
-/**
- * LocatorExpression projection: which compositions land on Playwright's own
- * locator chain, which ones a display-value query defers until its candidates
- * are read, and which ones the engine cannot express at all.
- */
-
 import type { Locator as PwLocator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import type { LocatorExpression, TextPattern } from '@e2e-dev/core/engine';
 import { applyPostSteps, frameSelectors, projectExpression as projectWith, type PostStep } from '../../src/locators.ts';
 
-/** A chain-recording stand-in for a Playwright locator. */
 interface FakeLocator {
   readonly chain: readonly string[];
 }
@@ -56,18 +49,14 @@ function chainOf(locator: PwLocator): readonly string[] {
 
 const page = fakeLocator([]) as unknown as Page;
 
-/** Projects with the default test-id attribute; the attribute itself is exercised in its own case. */
 const projectExpression = (target: Page, expression: LocatorExpression) =>
   projectWith(target, expression, { testIdAttribute: 'data-testid', frameHidden: false });
 
-/** Projects with a test-id attribute of the case's own. */
 const projectWithTestId = (target: Page, expression: LocatorExpression, testIdAttribute: string) =>
   projectWith(target, expression, { testIdAttribute, frameHidden: false });
 
-/** The step every semantic query part starts from: its scope plus the closed shadow roots under it. */
 const ROOTS = 'locator(e2e-roots=)';
 
-/** The step an exact role name projects to: the name with icon-font glyphs allowed around its words. */
 function exactRoleName(role: string, name: string, options = ''): string {
   return `role(${role},{${options}"name":"/^[\\\\s\\\\p{Co}]*${name}[\\\\s\\\\p{Co}]*$/u"})`;
 }
@@ -89,8 +78,6 @@ describe('projectExpression', () => {
     };
     const projected = projectExpression(page, label);
     expect(projected.name).toEqual({ kind: 'string', value: 'Display name', exact: true });
-    // The label engine runs the reader in the page, with the reader's options, so only the labelled controls are
-    // candidates; alone and in composition alike.
     const EXACT_LABEL = `locator(e2e-label=${JSON.stringify({
       value: 'Display name',
       testIdAttribute: 'data-testid',
@@ -98,7 +85,6 @@ describe('projectExpression', () => {
     })})`;
     expect(chainOf(projected.locator)).toEqual([EXACT_LABEL]);
     expect(projected.composable === null ? null : chainOf(projected.composable)).toEqual([EXACT_LABEL]);
-    // A position waits for the predicate and also narrows the composable locator.
     const firstLabel: LocatorExpression = { kind: 'index', source: label, index: 'first' };
     const first = projectExpression(page, firstLabel);
     expect(first.steps).toEqual([{ kind: 'index', index: 'first' }]);
@@ -111,7 +97,6 @@ describe('projectExpression', () => {
     expect(chainOf(without.locator)).toEqual([ROOTS, 'role(textbox)', `filter(hasNot=${EXACT_LABEL})`]);
     const both = projectExpression(page, { kind: 'filter', source: textbox, has: label, hasNot: label });
     expect(chainOf(both.locator)).toEqual([ROOTS, 'role(textbox)', `filter(has=${EXACT_LABEL},hasNot=${EXACT_LABEL})`]);
-    // A substring label query keeps Playwright's own matching.
     const loose = projectExpression(page, {
       kind: 'query',
       query: { kind: 'label', value: { kind: 'string', value: 'Display', exact: false } },
@@ -137,7 +122,6 @@ describe('projectExpression', () => {
     ];
     expect(chainOf(projected.locator)).toEqual(visibleLabelChain);
     expect(projected.visible).toBe(true);
-    // The composable form narrows the same way, so a has filter on a visible label drops a hidden control.
     expect(projected.composable === null ? null : chainOf(projected.composable)).toEqual(visibleLabelChain);
     const visibleValue: LocatorExpression = {
       kind: 'query',
@@ -180,12 +164,10 @@ describe('projectExpression', () => {
     });
     const exact = projectWithTestId(page, testId({ kind: 'string', value: 'save "draft"', exact: true }), 'data-qa');
     expect(chainOf(exact.locator)).toEqual([ROOTS, 'locator(internal:testid=[data-qa="save \\"draft\\""s])']);
-    // A string is always an exact match, whatever `exact` says: getByTestId has no substring mode.
     const loose = projectWithTestId(page, testId({ kind: 'string', value: 'save', exact: false }), 'data-qa');
     expect(chainOf(loose.locator)).toEqual([ROOTS, 'locator(internal:testid=[data-qa="save"s])']);
     const pattern = projectWithTestId(page, testId({ kind: 'regexp', source: '^row-\\d+$', flags: 'i' }), 'data-test-id');
     expect(chainOf(pattern.locator)).toEqual([ROOTS, 'locator(internal:testid=[data-test-id=/^row-\\d+$/i])']);
-    // An attribute with a comma is quoted, as Playwright quotes it.
     const quoted = projectWithTestId(page, testId({ kind: 'string', value: 'x', exact: true }), 'a,b');
     expect(chainOf(quoted.locator)).toEqual([ROOTS, 'locator(internal:testid=["a,b"="x"s])']);
   });

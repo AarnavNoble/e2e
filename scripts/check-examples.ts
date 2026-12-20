@@ -1,15 +1,3 @@
-/**
- * Checks `examples/examples.json`, the list of examples on
- * https://e2e.com/examples, against `examples/examples.schema.json`
- * and the rules in `examples-registry.ts`.
- *
- * Usage: `node scripts/check-examples.ts [--online]`. `--online` also fetches
- * the README of every example hosted outside this repository, official,
- * partner, or community, which the site renders as the example's page (the
- * folder, for an example with `readme: false`); the `examples-registry` workflow runs it on pull requests that change
- * the registry. Exits 1 listing every problem.
- */
-
 import { readFileSync } from 'node:fs';
 import {
   isLocalFolder,
@@ -21,7 +9,6 @@ import {
   schemaProblems,
 } from './examples-registry.ts';
 
-/** The linked target depends on whether the registry overrides the default README. */
 function readmeHint(readme: string | false | undefined): string {
   if (readme === false) return 'is the repository public with that folder?';
   if (readme) return 'is the repository public with that file?';
@@ -32,7 +19,6 @@ async function readmeProblems(registry: Registry): Promise<string[]> {
   const remote = registry.examples.filter((example) => !isLocalFolder(example.repository));
   const results = await Promise.all(
     remote.map(async (example) => {
-      // Without a README the page links to the folder, so that is what must exist.
       const url = readmeUrl(example) ?? example.repository;
       try {
         const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15_000) });

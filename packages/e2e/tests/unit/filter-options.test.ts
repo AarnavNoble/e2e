@@ -1,10 +1,3 @@
-/**
- * `locator.filter(options)` takes `hasText`, `hasNotText`, `has`, and
- * `hasNot` and nothing else. A key it does not implement (`visible`) must fail
- * the call, alone or beside a supported one, rather than be dropped: dropping
- * an exclusion widens the match and the action lands on the wrong row.
- */
-
 import { describe, expect, it } from 'vitest';
 import { resolveExpression, type LocatorExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import type { Locator } from '@e2e-dev/core/lib/types';
@@ -16,7 +9,6 @@ const PAID: SemanticNode = { ref: { id: 'paid', revision: '' }, role: 'row', tex
 const DUE: SemanticNode = { ref: { id: 'due', revision: '' }, role: 'row', text: 'Invoice 42 Due' };
 const ROWS: readonly SemanticNode[] = [PAID, DUE];
 
-/** A screen over the two invoice rows, logging every expression it is asked to locate. */
 async function invoiceScreen() {
   const expressions: LocatorExpression[] = [];
   const { screen } = await screenOver({

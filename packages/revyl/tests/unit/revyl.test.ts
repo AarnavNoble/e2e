@@ -1,9 +1,3 @@
-/**
- * `revyl()` against a stubbed `@e2e-dev/mobile/lease`: the options it
- * refuses, and the selectors, credentials, and plugin home it leases with.
- * The lease lifecycle is `@e2e-dev/mobile`'s, tested there.
- */
-
 import { join } from 'node:path';
 import type { DeviceLease, DeviceReleaseContext, DeviceRequest } from '@e2e-dev/mobile';
 import type { AgentDeviceLeaseOptions, AgentDeviceLeaseRequest } from '@e2e-dev/mobile/lease';

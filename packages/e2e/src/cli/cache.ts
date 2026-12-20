@@ -1,16 +1,3 @@
-/**
- * `e2e cache`: what is in the replay cache, and how to get rid of it.
- *
- * The store is a directory of digest-named files, so a committed cache is
- * unreadable without a reader: `ls` prints each entry's provenance — the test,
- * the target, the instruction digest, its age, and how many actions it would
- * replay — `stats` sizes the store, and `clear` empties it.
- *
- * Every command works on files only. A project that configures `cache.store`
- * replaced the filesystem with its own store, and this CLI has no way to
- * enumerate it, so it says so instead of listing an empty directory.
- */
-
 import { readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import picocolors from 'picocolors';
@@ -22,14 +9,11 @@ import type { CacheCommand } from './cache-command.ts';
 import { formatBytes } from './format-bytes.ts';
 
 interface CacheOptions {
-  /** Explicit config path; the nearest config file when absent. */
   readonly config?: string;
-  /** `--cache-dir`: the store directory, over `E2E_CACHE_DIR` and `cache.dir`. */
   readonly cacheDir?: string;
   readonly cwd?: string;
 }
 
-/** One entry as `ls` prints it, or a file that is not a readable entry. */
 interface CacheEntrySummary {
   readonly keyHash: string;
   readonly bytes: number;
@@ -44,25 +28,15 @@ interface CacheEntrySummary {
 interface CacheContents {
   readonly directory: string;
   readonly entries: readonly CacheEntrySummary[];
-  /** Digest-named files the store could not read: a miss to the runner too. */
   readonly unreadable: readonly { readonly name: string; readonly bytes: number }[];
-  /** Files in the directory that are not cache-shaped; never touched. */
   readonly foreign: readonly string[];
 }
 
-/** Store file names: the key digest, as `FileCacheStore` writes them. */
 const ENTRY_FILE = /^([a-f0-9]{64})\.json$/u;
-/** A crashed writer's leftover; a store file for cleanup purposes. */
 const TEMPORARY_FILE = /^[a-f0-9]{64}\.json\.[a-f0-9]{16}\.tmp$/u;
 
-/** Digest prefix printed instead of the full 64 hex characters. */
 const DIGEST_PREFIX_CHARS = 12;
 
-/**
- * Runs one `e2e cache` command against the configured store directory.
- * Returns the process exit code: 2 for a config or filesystem error, 0
- * otherwise — an empty or absent cache is a fact, not a failure.
- */
 export async function runCacheCommand(command: CacheCommand, options: CacheOptions = {}): Promise<number> {
   let directory: string;
   try {
@@ -88,10 +62,6 @@ export async function runCacheCommand(command: CacheCommand, options: CacheOptio
   }
 }
 
-/**
- * The store directory from the project's resolved config, so `--cache-dir`,
- * `E2E_CACHE_DIR`, `cache.dir`, and `--config` mean here what they mean to a run.
- */
 async function resolveCacheDirectory(options: CacheOptions): Promise<string> {
   const cwd = options.cwd ?? process.cwd();
   const discovered = discoverConfig(cwd, options.config);
@@ -112,12 +82,6 @@ async function resolveCacheDirectory(options: CacheOptions): Promise<string> {
   return config.cache.dir;
 }
 
-/**
- * Every file in the store directory, classified. Reads go through the store
- * itself, so a file this CLI calls an entry is exactly one a run would
- * replay: an oversized or unparseable file is unreadable here and a miss
- * there. A directory that does not exist is an empty store.
- */
 async function readContents(directory: string): Promise<CacheContents> {
   const { FileCacheStore, MAX_CACHE_WIRE_BYTES } = await import('@e2e-dev/core/lib/cache/store');
   const store = new FileCacheStore({ directory, maxBytes: MAX_CACHE_WIRE_BYTES, writable: false });
@@ -161,11 +125,6 @@ async function readContents(directory: string): Promise<CacheContents> {
   return { directory, entries, unreadable, foreign };
 }
 
-/**
- * Prints one row per entry, newest last within a test, so a reviewer reads a
- * committed cache test by test. Provenance an entry does not carry — one
- * recorded before entries described themselves — prints as `-`.
- */
 function list(contents: CacheContents): number {
   if (contents.entries.length === 0) {
     process.stdout.write(`no replay cache entries in ${contents.directory}\n`);
@@ -202,7 +161,6 @@ function list(contents: CacheContents): number {
   return 0;
 }
 
-/** Prints the store's size: where it is, how many entries, how many bytes. */
 function stats(contents: CacheContents): number {
   const bytes = contents.entries.reduce((total, entry) => total + entry.bytes, 0);
   const rows: [string, string][] = [
@@ -219,11 +177,6 @@ function stats(contents: CacheContents): number {
   return 0;
 }
 
-/**
- * Deletes the store's own files and the directory when nothing else is left
- * in it. Files the store never wrote stay: `cache.dir` can point anywhere,
- * and a mistyped one must not take a project's files with it.
- */
 async function clear(contents: CacheContents): Promise<number> {
   const removable = [
     ...contents.entries.map((entry) => `${entry.keyHash}.json`),
@@ -232,7 +185,6 @@ async function clear(contents: CacheContents): Promise<number> {
   for (const name of removable) {
     await rm(path.join(contents.directory, name), { force: true });
   }
-  // Leftover temporaries are neither entries nor foreign files; they go too.
   const temporaries = await removeTemporaries(contents.directory);
   const removed = removable.length + temporaries;
   if (contents.foreign.length === 0) await rmdir(contents.directory).catch(() => undefined);
@@ -261,7 +213,6 @@ async function removeTemporaries(directory: string): Promise<number> {
   return removed;
 }
 
-/** Names what was left alone, so a surprising count has an explanation. */
 function warnAboutSkipped(contents: CacheContents): void {
   if (contents.unreadable.length > 0) {
     process.stderr.write(
@@ -275,11 +226,9 @@ function warnAboutSkipped(contents: CacheContents): void {
   }
 }
 
-/** Coarse age of one entry: the unit a reviewer cares about, nothing finer. */
 function formatAge(createdAt: string, now: number): string {
   const ms = now - Date.parse(createdAt);
   if (!Number.isFinite(ms)) return '-';
-  // A future timestamp is a clock difference between two machines, not an age.
   if (ms < 60_000) return ms < 0 ? '0m' : '<1m';
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 60) return `${minutes}m`;

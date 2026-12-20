@@ -13,7 +13,6 @@ import type { E2EConfig } from '../../src/run-types.ts';
 import { startWith, stubEngine } from '../helpers/fake-engine.ts';
 
 const noop = async () => {};
-/** A project root that does not exist, so the diagnostics that stat a positional find nothing, on every host. */
 const ROOT = path.join(os.tmpdir(), 'e2e-select-no-such-root');
 const ENV = { APP_URL: 'http://localhost:3000' } as NodeJS.ProcessEnv;
 
@@ -23,12 +22,10 @@ async function collection(
   unmatchedPositionals: readonly string[] = [],
 ): Promise<Collection> {
   const registration = await collectModule(async () => body());
-  // Positionals that matched nothing leave the discovered file collected but unselected.
   const collected = collectFromRegistration(ROOT, `${ROOT}/${file}`, registration, unmatchedPositionals.length === 0);
   return { files: [collected], tests: collected.tests, nearMisses: [], unmatchedPositionals, uncollected: [] };
 }
 
-/** Several files collected together, with `selected` naming the ones positionals chose (all by default). */
 async function collectionOf(
   modules: readonly { readonly file: string; readonly body: () => void }[],
   selected?: readonly string[],
@@ -41,12 +38,10 @@ async function collectionOf(
   return { files, tests: files.flatMap((entry) => entry.tests), nearMisses: [], unmatchedPositionals: [], uncollected: [] };
 }
 
-/** A collection whose globs matched nothing, with optional look-alike files. */
 function emptyCollection(nearMisses: readonly string[] = []): Collection {
   return { files: [], tests: [], nearMisses, unmatchedPositionals: [], uncollected: [] };
 }
 
-/** The web target's engine: it saves and restores sessions, as the setups these tests select need. */
 const WEB_ENGINE = defineEngine({
   name: 'toy',
   version: '1.0.0',
@@ -58,12 +53,10 @@ function config(raw: Partial<E2EConfig> = {}, env: NodeJS.ProcessEnv = ENV) {
   return resolveConfig({ targets: [{ name: 'web', engine: WEB_ENGINE }], ...raw }, { projectRoot: ROOT, env });
 }
 
-/** `config()` with command-line overrides, the way `--agent` reaches selection. */
 function configWith(raw: Partial<E2EConfig>, cli: NonNullable<Parameters<typeof resolveConfig>[1]['cli']>) {
   return resolveConfig({ targets: [{ name: 'web', engine: WEB_ENGINE }], ...raw }, { projectRoot: ROOT, env: ENV, cli });
 }
 
-/** The titles of the pairs `selection` runs, in order. */
 const running = (selection: ReturnType<typeof select>) =>
   selection.pairs.filter((pair) => pair.disposition === 'run').map((pair) => pair.test.title);
 
@@ -114,9 +107,7 @@ describe('resolveOptions', () => {
     expect(pairs.filter((pair) => pair.test.title === 'checks out').map((pair) => pair.agent)).toEqual(['buyer', 'admin', 'guest']);
     expect(pairs.map((pair) => pair.disposition)).toEqual(['run', 'run', 'run', 'run', 'run']);
 
-    // The flag names some of the pin: the pin narrows to those, in pin order.
     expect(agentsOf(configWith(agents, { agents: ['guest', 'admin'] }))).toEqual([['admin', 'guest'], ['admin'], ['guest', 'admin']]);
-    // The flag names none of the pin: the pin stands, the unpinned test follows the flag.
     expect(agentsOf(configWith(agents, { agents: ['thorough'] }))).toEqual([['buyer', 'admin', 'guest'], ['admin'], ['thorough']]);
   });
 
@@ -394,7 +385,6 @@ describe('select', () => {
       ['outside', 'filtered', 'filtered'],
       ['pays', 'run', undefined],
       ['refunds', 'run', undefined],
-      // A skipped test in a focused group is focused, so it reports its own skip.
       ['skipped inside', 'skip', 'explicit'],
       ['fixme inside', 'skip', 'fixme'],
       ['todo inside', 'skip', 'todo'],
@@ -426,7 +416,6 @@ describe('select', () => {
       });
       test.describe.only('untouched', () => {
         test('kept beside', noop);
-        // only: false opts nothing out; it is the same as no only.
         test.describe('opted out?', { only: false }, () => test('kept anyway', noop));
       });
     });
@@ -528,7 +517,6 @@ describe('select', () => {
     expect(running(select(col, config(), { grep: [/refund/, /signs/] }))).toEqual(['refunds', 'signs in']);
     expect(running(select(col, config(), { grepInvert: [/checkout/] }))).toEqual(['signs in']);
     expect(running(select(col, config(), { grep: [/checkout/], grepInvert: [/REFUND/i] }))).toEqual(['pays']);
-    // A global pattern is matched from the start for every test, not from where its last match ended.
     expect(running(select(col, config(), { grep: [/checkout/g] }))).toEqual(['pays', 'refunds']);
     expect(running(select(col, config(), { grep: [], grepInvert: [] }))).toEqual(['pays', 'refunds', 'signs in']);
 
@@ -694,7 +682,6 @@ describe('select', () => {
       ['tablet', 'filtered', 'target-unavailable'],
     ]);
     expect(selection.pairs[0]!.skip?.reason).toBe('test declares targets [clean]');
-    // A test scoped to a target `--target` left out of the run is valid, and nothing runs.
     expect(() => select(col, cfg, { targetIds: ['clean'], grep: [/panel/] })).toThrow(
       /4 tests were collected but none is runnable: 3 have titles matching none of \/panel\/, 1 declare targets other than clean;/,
     );
@@ -817,7 +804,6 @@ describe('select', () => {
     expect(step2.disposition).toBe('run');
     expect(step2.skip).toBeUndefined();
 
-    // A member another filter left out still runs with its group: the group is one unit.
     const grepped = select(col, config(), { grep: [/step 1/], excludeTags: ['slow'] });
     expect(grepped.pairs.map((pair) => pair.disposition)).toEqual(['run', 'run']);
     expect(() => select(col, config(), { excludeTags: ['smoke', 'slow'] })).toThrow(/2 carry one of the excluded tags smoke, slow/);
@@ -847,7 +833,6 @@ describe('select', () => {
     expect(() => select(mixed, config())).toThrow(
       '3 tests were collected but none is runnable: 1 declare platforms other than web, 1 skipped explicitly, 1 setup tests, which run only for the sessions selected tests need; pass --pass-with-no-tests to allow this',
     );
-    // The tag filter is applied first, so under --tag it is the one reason.
     const tagged = await collection(() => {
       test('smoke', { tags: ['smoke'] }, noop);
       test('mobile only', { platforms: ['ios'] }, noop);
@@ -895,7 +880,6 @@ describe('select', () => {
 });
 
 describe('select with what the test filters left out', () => {
-  /** `excluded` as `applyTestFilters` hands it on: each test title left out by `filter` with `reason`. */
   function leftOut(col: Collection, entries: readonly (readonly [title: string, filter: string, reason: string])[]): NonNullable<SelectionFilters['excluded']> {
     return new Map(entries.map(([title, filter, reason]) => [col.tests.find((entry) => entry.title === title)!.id, { filter, reason }]));
   }
@@ -1137,7 +1121,6 @@ describe('positional file selection', () => {
     const byTitle = (title: string) => local.pairs.find((pair) => pair.test.title === title)!;
     expect(byTitle('a').disposition).toBe('run');
     expect(byTitle('debug').disposition).toBe('filtered');
-    // CI rejects a focused test only when the run would have honoured it.
     const ci = config({}, { ...ENV, CI: '1' });
     const narrowed = await collectionOf(modules, ['tests/a.e2e.ts']);
     const whole = await collectionOf(modules);

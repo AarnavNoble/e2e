@@ -1,10 +1,3 @@
-/**
- * `context.setCookies` against a real browser context: every shape the
- * `Cookie` type allows lands as written, and anything else is
- * `INVALID_ARGUMENT` naming the field, before the browser is asked, so a
- * test's cookie mistake is not reported as an engine failure.
- */
-
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -14,7 +7,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Cookie } from '../../src/browser.ts';
 import { appAt, driverOf, openHandle, startWorker, testPage, type OpenedHandle, type Driver, type AnyWorker } from '../helpers/harness.ts';
 
-/** Answers every path with an empty page. */
 function startServer(): Promise<{ server: Server; port: number }> {
   const server = createServer((_request, response) => {
     response.writeHead(200, { 'content-type': 'text/html' });

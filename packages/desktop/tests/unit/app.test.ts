@@ -45,7 +45,6 @@ describe('validateDesktopApp', () => {
     }
     expect(identity('.\\build\\App.exe', 'windows')).toBe('build/App.exe');
     expect(identity('build/App.exe', 'windows')).toBe('build/App.exe');
-    // A bundle id names the app before any path does.
     expect(validateDesktopApp({ bundleId: 'com.example.app', appPath: './build/App.app' }, {}, 'macos')).toEqual({ appIdentity: 'com.example.app' });
   });
 });

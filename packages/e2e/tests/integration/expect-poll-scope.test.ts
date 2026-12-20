@@ -79,7 +79,6 @@ test('the test after the hooks is never charged', async () => {
 });
 `;
 
-/** One file per fixture, so each file's results tell one teardown's story. */
 const LEAKY_FIXTURE_SUITE = `import { test as base, expect } from 'e2e';
 
 const test = base.extend<{ leaky: number }>({
@@ -122,7 +121,6 @@ test('the test after the beforeAll is never charged', async () => {
 });
 `;
 
-/** A body the timeout cut keeps running; the poll it starts later is its own, never the next test's. */
 const TIMED_OUT_SUITE = `import { test, expect } from 'e2e';
 
 test('times out, then polls from its leftover body', { timeout: 300 }, async () => {
@@ -333,7 +331,6 @@ test.setup('a cut save leaves the declared session missing', { sessions: ['cut']
 
 const NOT_AWAITED = /returned before expect\.poll\(\.\.\.\)\.toBe\(\.\.\.\) finished; put `await` in front of every expect\.poll, resolves, rejects, and toPass matcher$/;
 
-/** The fake config with a slow capture and a log of every navigation; throws if the helper's engine options moved. */
 const CONFIG = (() => {
   const plain = workerFakeConfigSource(1);
   const options = '{ storage: true }';
@@ -381,7 +378,6 @@ describe('expect.poll not awaited, in a run', () => {
     expect(attempt.error?.message).toMatch(/^the test body /);
     expect(attempt.error?.message).toMatch(NOT_AWAITED);
     expect(attempt.error?.source?.file).toBe('tests/a-body.e2e.ts');
-    // A poll is not a step: nothing is recorded for it.
     expect(attempt.steps).toEqual([]);
     expect(attempt.secondaryErrors).toEqual([]);
   });

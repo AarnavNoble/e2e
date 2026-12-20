@@ -5,13 +5,6 @@
  * the request to a path the server never answers.
  */
 
-/*
- * Not ported:
- * - should navigate subframes: frame.goto and Frame objects.
- * - should reject when frame detaches: frame.goto and Frame objects.
- * - should return matching responses: frame.goto, Frame objects, and per-request server responses.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PREFIX } from './helpers.ts';

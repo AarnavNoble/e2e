@@ -8,17 +8,11 @@ import type { Report1Document, ReportSerialGroup } from '../../src/report/build.
 import { junit, renderJunitReport, type JunitReportOptions } from '../../src/report/junit.ts';
 import { REPORT_AT as AT, reportAttempt, reportDocument, reportError, reportResult, reportStep } from '../helpers/report.ts';
 
-/** XML 1.0 `Char`, over code points: a lone surrogate is a code point of its own and falls outside every range. */
 // oxlint-disable-next-line no-control-regex -- the allowed range is the point
 const XML_CHARS = /^[\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]*$/u;
 const ENTITY_ONLY = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/;
 const START_TAG = /^<([A-Za-z_][\w.-]*)((?:\s+[A-Za-z_][\w.-]*="[^"<]*")*)\s*(\/?)>$/;
 
-/**
- * Strict well-formedness check standing in for a parser (none is a dependency):
- * every code unit is an XML 1.0 character, tags nest and close by name,
- * attributes are double-quoted without raw `<`, and every `&` is an entity.
- */
 function assertWellFormed(xml: string): void {
   if (!XML_CHARS.test(xml)) throw new Error(`XML contains a forbidden character:\n${xml}`);
   const body = xml.replace(/^<\?xml version="1.0" encoding="UTF-8"\?>\n/, '');
@@ -46,7 +40,6 @@ function assertWellFormed(xml: string): void {
   if (roots !== 1) throw new Error(`expected one root element, found ${roots}`);
 }
 
-/** Renders and asserts well-formedness, so every case below also parses. */
 function render(document: Report1Document, options?: JunitReportOptions): string {
   const xml = renderJunitReport(document, options);
   assertWellFormed(xml);
@@ -580,7 +573,6 @@ describe('renderJunitReport', () => {
   });
 });
 
-/** A screenshot artifact; `filePath` and `url` are set only when given. */
 function shotArtifact(id: string, filePath?: string, url?: string) {
   return {
     id,
@@ -593,11 +585,6 @@ function shotArtifact(id: string, filePath?: string, url?: string) {
   };
 }
 
-/**
- * A report with one failed test whose attempt recorded `checkout/001-failure.png`
- * as its failure screenshot. `attempt` overrides that attempt; `extraAttempts`
- * follow it, and `status` sets the result's.
- */
 function failedWithShot(
   attempt: Parameters<typeof reportAttempt>[0] = {},
   result: { status?: 'flaky'; extraAttempts?: ReturnType<typeof reportAttempt>[] } = {},
@@ -626,7 +613,6 @@ function failedWithShot(
 describe('junit', () => {
   const tmpDirs: string[] = [];
 
-  /** A fresh directory removed after each test. */
   function makeTmpDir(): string {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'junit-')));
     tmpDirs.push(dir);
@@ -638,7 +624,6 @@ describe('junit', () => {
     for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  /** Runs the reporter on a failed run and returns the attachment line it wrote, if any. */
   async function attachmentFor(projectRoot: string, artifactsRoot: string): Promise<string | undefined> {
     const run: FinishedRun = {
       status: 'failed',

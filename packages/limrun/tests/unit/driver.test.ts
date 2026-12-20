@@ -11,7 +11,6 @@ vi.mock('agent-device', () => ({ ensureDaemon: mocks.ensure, createAgentDeviceCl
 } }));
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.resetModules(); });
 
-/** Runs the driver process's `attach` on `request` and returns the message it sends back. */
 async function attach(request: DriverRequest): Promise<unknown> {
   const once = vi.spyOn(process, 'once');
   await import('../../src/driver.ts');
@@ -33,7 +32,6 @@ it('names a session for its own clients and keeps it out of the client configura
   mocks.install.mockResolvedValue({ appId: 'com.example.app' });
   const session = expect.stringMatching(/^e2e-lease-[0-9a-f]{8}$/);
   const scope = { stateDir: '/daemon', tenant: 'e2e', runId: 'run', leaseId: 'lease', leaseBackend: 'ios-instance', leaseProvider: 'limrun' };
-  // Exact: `@e2e-dev/mobile` rejects a lease whose client names `session` or the daemon connection.
   await expect(attach({ stateDir: '/daemon', runId: 'run', slot: 0, platform: 'ios', appPath: '/build' })).resolves.toEqual({
     binding: { client: scope, deviceId: 'limrun:ios:lease', installedApp: 'com.example.app' },
   });

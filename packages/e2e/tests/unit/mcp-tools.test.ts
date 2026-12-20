@@ -12,7 +12,6 @@ import { fakeExecutorContext } from '../helpers/fake-executor-context.ts';
 
 const extra = { signal: new AbortController().signal };
 
-// The catalog renders synchronously off the loaded SDK, as it does after the session host primes it.
 beforeAll(() => loadAiSdk());
 
 const tap: ToolSet[string] = {

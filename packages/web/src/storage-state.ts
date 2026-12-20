@@ -1,9 +1,3 @@
-/**
- * The engine's `storage` group: a handle's cookies and origin storage as
- * Playwright's storage state, in a versioned JSON envelope. A set replaces
- * the handle's context with one seeded from it.
- */
-
 import type { BrowserContext } from 'playwright-core';
 import { ConfigurationError, type EngineStorage } from '@e2e-dev/core/engine';
 import type { StorageState } from './attempt-session.ts';
@@ -54,7 +48,6 @@ export interface StorageSnapshot {
   origins: StoredOrigin[];
 }
 
-/** Encodes a portable v2 session for context.storage. */
 export function serializeStorageState(state: StorageSnapshot): Blob {
   return new Blob([JSON.stringify({ format: STATE_FORMAT, version: 2, state })], { type: 'application/json' });
 }
@@ -72,7 +65,6 @@ export function storageOf(surface: PlaywrightSurface): EngineStorage {
   };
 }
 
-/** Typed-array kinds Playwright's `setStorageState` decoder supports, mapped to bytes per element. */
 const PLAYWRIGHT_TYPED_ARRAY_BPE = new Map<string, number>([
   ['i8', 1], ['ui8', 1], ['ui8c', 1],
   ['i16', 2], ['ui16', 2],
@@ -80,29 +72,27 @@ const PLAYWRIGHT_TYPED_ARRAY_BPE = new Map<string, number>([
   ['f64', 8], ['bi64', 8], ['bui64', 8],
 ]);
 
-/** Whether `encoded` is a valid canonical Base64 string, checked iteratively so multi-megabyte buffers never overflow the regex stack. */
 function isValidBase64(encoded: string): boolean {
   const len = encoded.length;
   if (len === 0) return true;
   if (len % 4 !== 0) return false;
   let dataEnd = len;
-  if (encoded.charCodeAt(len - 1) === 61 /* '=' */) {
+  if (encoded.charCodeAt(len - 1) === 61) {
     dataEnd -= 1;
-    if (encoded.charCodeAt(len - 2) === 61 /* '=' */) dataEnd -= 1;
+    if (encoded.charCodeAt(len - 2) === 61) dataEnd -= 1;
   }
   for (let i = 0; i < dataEnd; i += 1) {
     const code = encoded.charCodeAt(i);
-    const ok = (code >= 65 && code <= 90) // A-Z
-      || (code >= 97 && code <= 122) // a-z
-      || (code >= 48 && code <= 57) // 0-9
-      || code === 43 // +
-      || code === 47; // /
+    const ok = (code >= 65 && code <= 90)
+      || (code >= 97 && code <= 122)
+      || (code >= 48 && code <= 57)
+      || code === 43
+      || code === 47;
     if (!ok) return false;
   }
   return true;
 }
 
-/** Decodes a canonical Base64 string or rejects with `SESSION_INVALID` without echoing snapshot contents. */
 function decodeBase64(encoded: string): Buffer {
   if (!isValidBase64(encoded)) {
     throw new ConfigurationError('SESSION_INVALID', 'malformed IndexedDB binary payload');
@@ -110,7 +100,6 @@ function decodeBase64(encoded: string): Buffer {
   return Buffer.from(encoded, 'base64');
 }
 
-/** Translates Chromium's extended IndexedDB tags (sliced/shared views, sparse holes, invalid dates) into Playwright v1 wire records. */
 function normalizeEncodedForPlaywright(root: unknown): unknown {
   const buffers = new Map<number, { readonly b: string; readonly bytes: Buffer }>();
   const views = new Map<number, { readonly k: string; readonly b: string }>();
@@ -140,7 +129,6 @@ function normalizeEncodedForPlaywright(root: unknown): unknown {
       if (ab !== undefined) return { ab: { b: ab.b } };
       const view = views.get(node.ref);
       if (view !== undefined) return { ta: view };
-      // Playwright resolves refs only to arrays, objects, maps and sets, so a shared Date is restored as a copy.
       const date = dates.get(node.ref);
       if (date !== undefined) return date;
       return node;
@@ -213,7 +201,6 @@ function normalizeEncodedForPlaywright(root: unknown): unknown {
   return rewrite(root);
 }
 
-/** Downgrades Chromium-extended IndexedDB encodings inside `state` so Playwright's `setStorageState` accepts them. */
 function toPlaywrightStorageState(state: StorageState): StorageState {
   const snapshot = state as StorageSnapshot;
   if (!snapshot.origins.some((origin) => origin.indexedDB?.some((db) => db.stores.some((store) => store.records.some((r) => r.keyEncoded !== undefined || r.valueEncoded !== undefined))))) {
@@ -242,18 +229,15 @@ function toPlaywrightStorageState(state: StorageState): StorageState {
   } as StorageState;
 }
 
-/** Seed only the unpublished context so a provider refusing a new context remains an engine error. */
 export async function restoreStorage(context: BrowserContext, state: StorageState): Promise<void> {
   const normalized = toPlaywrightStorageState(state);
   try {
     await context.setStorageState(normalized);
   } catch {
-    // Playwright's message and cause can contain credentials from the blob.
     throw new ConfigurationError('SESSION_INVALID', 'the browser rejected the saved storage state');
   }
 }
 
-/** The storage state inside a `storage.get` envelope; anything else is `SESSION_INVALID`. */
 export function parseStorageState(data: string, options?: { readonly allowOpfs?: boolean }): StorageState & StorageSnapshot {
   let envelope: unknown;
   try {
@@ -265,12 +249,10 @@ export function parseStorageState(data: string, options?: { readonly allowOpfs?:
   if (format !== STATE_FORMAT || (version !== 1 && version !== 2)) {
     throw new ConfigurationError('SESSION_INVALID', 'unsupported browser storage format or version');
   }
-  // A string here would be read by Playwright as a file path; stored storage must never point the browser at the filesystem.
   if (!isStorageState(state, options?.allowOpfs ?? true)) throw new ConfigurationError('SESSION_INVALID', 'the stored storage is not a storage-state object');
   return state;
 }
 
-/** Check the envelope contents before Playwright applies browser-specific validation. */
 function isStorageState(data: unknown, allowOpfs: boolean): data is StorageState & StorageSnapshot {
   if (!isRecord(data)) return false;
   const { cookies, origins } = data;
@@ -296,7 +278,6 @@ function isCookie(cookie: unknown): boolean {
   );
 }
 
-/** Checks one origin before applying saved data or accepting a browser read. */
 export function isOrigin(entry: unknown, allowOpfs = true): entry is StoredOrigin {
   if (!isRecord(entry)) return false;
   const { origin, localStorage, indexedDB, opfs } = entry;
@@ -309,7 +290,6 @@ export function isOrigin(entry: unknown, allowOpfs = true): entry is StoredOrigi
   );
 }
 
-/** An IndexedDB database as Playwright's protocol takes it, down to each store, record, and index. */
 function isDatabase(entry: unknown): boolean {
   if (!isRecord(entry)) return false;
   const { name, version, stores } = entry;

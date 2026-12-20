@@ -16,7 +16,6 @@ const EMPTY_PAGE = `${PREFIX}/empty.html`;
 
 type UploadedFile = { name: string; filename?: string; mimetype?: string; size: number; base64?: string };
 
-/** Reads the first file of the input `selector` matches as text, in the page. */
 const readFirstFile = (selector: string): string => `() => {
   const reader = new FileReader();
   const promise = new Promise((fulfill) => { reader.onload = fulfill; });
@@ -26,14 +25,12 @@ const readFirstFile = (selector: string): string => `() => {
 
 const outputDirs: string[] = [];
 
-/** A fresh directory for files a test writes, removed after the test. */
 function outputDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-upload-'));
   outputDirs.push(dir);
   return dir;
 }
 
-/** Writes a 200MB file of `A`s, Playwright's large upload. */
 async function writeLargeFile(file: string): Promise<void> {
   const str = 'A'.repeat(4 * 1024);
   const stream = fs.createWriteStream(file);
@@ -43,12 +40,10 @@ async function writeLargeFile(file: string): Promise<void> {
   await new Promise((fulfill) => stream.end(fulfill));
 }
 
-/** The files the server parsed from the form the page posted to `/upload`. */
 async function uploaded(context: WebContext): Promise<UploadedFile[]> {
   return JSON.parse(await context.screen.evaluate<string>('document.body.textContent')) as UploadedFile[];
 }
 
-/** Records the input and change events the input `selector` matches dispatches, into `window.events`. */
 const recordEvents = (selector: string): string => `() => {
   window.events = [];
   const e = document.querySelector(${JSON.stringify(selector)});

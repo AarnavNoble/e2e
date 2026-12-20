@@ -1,9 +1,3 @@
-/**
- * The real reader takes a native control's checked and selected state from
- * the control, and aria-* only where there is none, and reads a checkbox's or
- * radio's value apart from its checked state.
- */
-
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/engine';
@@ -23,7 +17,6 @@ afterAll(async () => {
   await browser.close();
 });
 
-/** One observation of the page through the same capture the engine uses, keyed by test id. */
 async function captureByTestId(): Promise<Map<string | undefined, SemanticNode>> {
   let nextId = 1;
   const published = new Published();
@@ -64,7 +57,6 @@ describe('checked and selected', () => {
     expect(nodes.get('visible')?.value).toBeUndefined();
     expect(nodes.get('visible')?.states?.hidden).toBeUndefined();
     expect(nodes.get('disabled')).toMatchObject({ name: 'Disabled', states: { disabled: true } });
-    // Its label attribute names an option in place of its text.
     expect(nodes.get('labelled')).toMatchObject({ role: 'option', name: 'Compact layout' });
     expect(await page.getByRole('option', { name: 'Compact layout', exact: true }).getAttribute('data-testid')).toBe('labelled');
     expect(nodes.has('restored')).toBe(true);
@@ -248,7 +240,6 @@ describe('a checkable control\'s value', () => {
     for (const [index, testId] of testIds.entries()) {
       expect(await page.getByTestId(testId).inputValue(), testId).toBe(values[index]);
     }
-    // The tree drops the token, as it drops an option's value; the checked state says what matters.
     const nodes = await captureByTestId();
     expect(testIds.map((testId) => nodes.get(testId)?.value)).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });

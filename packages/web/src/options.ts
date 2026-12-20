@@ -1,9 +1,3 @@
-/**
- * What `web()` takes: how the engine drives the app. The app itself (its
- * `url`, `basicAuth`, `permissions`, and the command that starts it) is the
- * target's `app`.
- */
-
 import { ConfigurationError, rejectUnknownOptions, TestError, type ViewportSize } from '@e2e-dev/core/engine';
 import type { BrowserName } from './browser-connection.ts';
 import type { CdpEndpointResolver } from './cdp-recovery.ts';
@@ -213,19 +207,16 @@ type PersistentSettings = {
   readonly provider?: { readonly name: string; readonly scope?: string | undefined } | undefined;
 };
 
-/** Whether handles ride a persistent remote context, provisioned per handle, instead of contexts on one shared browser. */
 export function isPersistent(settings: PersistentSettings): boolean {
   return persistentMode(settings) !== undefined;
 }
 
-/** What makes handles ride a persistent remote context, named for a message; undefined when they ride contexts on one shared browser. */
 export function persistentMode(settings: PersistentSettings): string | undefined {
   if (settings.connect?.reconnectEndpoint !== undefined) return 'connect.reconnectEndpoint';
   if (settings.provider?.scope === 'attempt') return `browser provider "${settings.provider.name}" with scope "attempt"`;
   return undefined;
 }
 
-/** The refusal of `context.storage.clear()` on a persistent context, named with its cause. */
 export function persistentContextLimit(settings: PersistentSettings): ConfigurationError {
   const leased = settings.provider !== undefined;
   return new ConfigurationError(
@@ -234,10 +225,8 @@ export function persistentContextLimit(settings: PersistentSettings): Configurat
   );
 }
 
-/** The options applied when the engine creates a browser context, which a persistent context never is. */
 const CREATION_OPTION_KEYS = ['headers', 'touchscreen', 'userAgent', 'locale', 'timezoneId', 'deviceScaleFactor'] as const satisfies readonly (keyof WebOptions)[];
 
-/** Validate the final context settings before provisioning a remote browser. */
 export function validateContextOptions(options: WebSettings, launch = false): void {
   const invalid = (key: string, message: string) => launch
     ? new TestError('INVALID_ARGUMENT', `web launch overrides.${key} ${message}`)
@@ -275,7 +264,6 @@ export function validateContextOptions(options: WebSettings, launch = false): vo
   }
 }
 
-/** Resolve a launch against the engine defaults. */
 export function contextSettings(settings: WebSettings, overrides?: WebLaunchOptions): WebSettings {
   if (overrides === undefined) return settings;
   rejectUnknownOptions('web launch overrides', overrides, ['dedicatedProcess', 'viewport', 'locale', 'timezoneId']);
@@ -284,11 +272,6 @@ export function contextSettings(settings: WebSettings, overrides?: WebLaunchOpti
   return resolved;
 }
 
-/**
- * True when `tag` names a language the browser can run in: a Unicode locale
- * `Intl.Locale` parses, other than the undetermined `und`, which Chromium
- * refuses at context creation as it does a private-use-only tag.
- */
 function isLanguageTag(tag: string): boolean {
   try {
     const { language } = new Intl.Locale(tag);
@@ -298,12 +281,6 @@ function isLanguageTag(tag: string): boolean {
   }
 }
 
-/**
- * True when `timeZone` is an IANA name `Intl` resolves, spelled with its own
- * case. Node also takes an offset (`+01:00`) and any casing (`europe/berlin`),
- * both of which Chromium refuses; an alias resolving to another name
- * (`US/Eastern`) is fine.
- */
 function isTimeZone(timeZone: string): boolean {
   if (/^[+-]/.test(timeZone)) return false;
   try {
@@ -314,7 +291,6 @@ function isTimeZone(timeZone: string): boolean {
   }
 }
 
-/** A `{ width, height }` size in whole pixels, each at least 1, with no other key; `option` names it in the message. */
 export function validatePixelSize(option: string, size: unknown): void {
   const problem = pixelSizeProblem(size);
   if (problem) throw new ConfigurationError('INVALID_CONFIG', `${option} ${problem}`);
@@ -333,7 +309,6 @@ function pixelSizeProblem(size: unknown): string | undefined {
   return undefined;
 }
 
-/** An object literal (or `Object.create(null)`): not an array, a class instance, or a primitive. */
 export function isPlainObject(value: unknown): value is object {
   if (typeof value !== 'object' || value === null) return false;
   const prototype: unknown = Object.getPrototypeOf(value);

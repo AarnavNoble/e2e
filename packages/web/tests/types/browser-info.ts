@@ -1,4 +1,3 @@
-/** Compile-time assertions for `context.metadata.browser` and `context.metadata.version`. */
 import type { WebContext, BrowserName } from '../../src/index.ts';
 
 declare const context: WebContext;

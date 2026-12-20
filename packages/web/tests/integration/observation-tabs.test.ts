@@ -1,10 +1,3 @@
-/**
- * The tabs core reports on an observation, driven through core's session
- * over a real browser: the engine says them in its snapshot's `screens`, so
- * core never lists the screens after an observation. A listing would read
- * every tab's title and take the failure a dialog left for the next step.
- */
-
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -18,7 +11,6 @@ import type { WebEngine } from '../../src/engine.ts';
 const PAGES: Readonly<Record<string, string>> = {
   '/home': '<!doctype html><title>Home</title><h1>Home</h1>',
   '/other': '<!doctype html><title>Other</title><h1>Other</h1>',
-  // Its page stops answering once it has loaded, so it never says its title.
   '/busy': '<!doctype html><title>Busy</title><h1>Busy</h1><script>addEventListener("load", () => setTimeout(() => { for (;;); }, 0))</script>',
 };
 
@@ -27,9 +19,7 @@ const at = (screenId?: string): EngineCall => call({ timeoutMs: 10_000, ...(scre
 interface Opened {
   readonly session: TargetSession;
   readonly handle: AnySurface;
-  /** How many times core listed the screens. */
   readonly listed: () => number;
-  /** Runs once after each observation the engine answers, before core gets it. */
   afterObserve(hook: () => Promise<void>): void;
 }
 
@@ -55,7 +45,6 @@ describe('observation tabs', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  /** Runs `body` on core's session over one web handle at `/home`, its observations and listings watched. */
   async function withSession(body: (opened: Opened) => Promise<void>): Promise<void> {
     let listed = 0;
     let hook: (() => Promise<void>) | undefined;
@@ -103,7 +92,6 @@ describe('observation tabs', () => {
     await withSession(async ({ session, handle, afterObserve }) => {
       afterObserve(async () => {
         afterObserve(async () => undefined);
-        // The engine dismisses the alert and latches its failure for the next call; evaluate returns once it is dismissed.
         await (await testPage(handle)).evaluate(() => alert('nobody answers'));
       });
       await session.observe(at());
@@ -132,7 +120,6 @@ describe('observation tabs', () => {
       const observation = await session.observe(at());
       expect(observation.location).toBe(`${url}/home`);
       expect(observation.tabs).toEqual({ count: 2, active: 0 });
-      // A listing would wait up to a second for the busy tab's title.
       expect(listed()).toBe(0);
     });
   });

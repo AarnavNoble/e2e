@@ -15,9 +15,7 @@ describe('the bundled agent skill', () => {
   });
 
   it('lists every file it ships among the files the skill has ever shipped, which init and upgrade may remove once retired', () => {
-    // Removing a file from the skill keeps its line in SHIPPED_SKILL_FILES, so copies drop it on the next init or upgrade.
     expect(SHIPPED_SKILL_FILES).toEqual(expect.arrayContaining(readSkillFiles().map((file) => file.relative)));
-    // Append-only: a line dropped from the list leaves that file in every project's copy for good.
     const shippedBy0_25 = [
       'SKILL.md',
       'references/agent.md',
@@ -50,7 +48,6 @@ describe('the bundled agent skill', () => {
   });
 
   it('writes every consumer skill frontmatter in block style', () => {
-    // The Agent Skills validator (skills-ref) parses frontmatter with strictyaml, which rejects `[a, b]` and `{a: b}`.
     const skills = new URL('../../../../skills/', import.meta.url);
     for (const entry of readdirSync(skills, { withFileTypes: true }).filter((dirent) => dirent.isDirectory())) {
       const content = readFileSync(new URL(`${entry.name}/SKILL.md`, skills), 'utf8');
@@ -61,7 +58,6 @@ describe('the bundled agent skill', () => {
   });
 
   it('links every file of a consumer skill from its SKILL.md', () => {
-    // Hermes Agent installs a skill from GitHub as SKILL.md plus the files it links, nothing else.
     const skills = new URL('../../../../skills/', import.meta.url);
     for (const entry of readdirSync(skills, { withFileTypes: true }).filter((dirent) => dirent.isDirectory())) {
       const skill = new URL(`${entry.name}/`, skills);
@@ -72,13 +68,9 @@ describe('the bundled agent skill', () => {
   });
 });
 
-/** Every `.md` and `.mdx` file under `dir`, relative to `root`, never descending into `node_modules`. */
 function markdownFiles(root: URL, dir: string): string[] {
   return readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    // `docs/ja/`, `docs/zh/`, `docs/cs/`, `docs/es/`, `docs/pt/`, `docs/hi/`,
-    // `docs/fr/`, `docs/pl/`, `docs/id/`, `docs/uk/`, `docs/ko/`, `docs/tr/`, and `docs/sw/` translate the docs;
-    // the wording these tests hold is the English pages'.
     if (entry.isDirectory()) return ['node_modules', 'ja', 'zh', 'cs', 'es', 'pt', 'hi', 'fr', 'pl', 'id', 'uk', 'ko', 'tr', 'sw'].includes(entry.name) ? [] : markdownFiles(root, `${path}/`);
     return /\.mdx?$/.test(entry.name) ? [path] : [];
   });

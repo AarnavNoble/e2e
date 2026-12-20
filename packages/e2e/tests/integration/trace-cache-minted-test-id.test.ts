@@ -1,9 +1,3 @@
-/**
- * The trace cache on a canvas whose nodes have only a random test id: the
- * first run records the step without that id as an end anchor and the click
- * target by its shape, and the second replays both with no executor call.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { nodeIdFor } from '../helpers/fake-loop-model.ts';
@@ -27,7 +21,6 @@ test('selects the node', async ({ agent, screen }) => {
 });
 `;
 
-/** Taps "Add node" or the node box, by the instruction, unless a replayed prefix already did. */
 function graphExecutor(record: { calls: number }): StepExecutor {
   return {
     name: 'graph-executor',
@@ -44,7 +37,6 @@ function graphExecutor(record: { calls: number }): StepExecutor {
   };
 }
 
-/** The target of an entry's first action, when it is a tap. */
 function firstTapTarget(payload: ActionTrace): TraceTargetDescriptor | undefined {
   const [first] = payload.actions;
   return first?.name === 'tap' ? first.target : undefined;

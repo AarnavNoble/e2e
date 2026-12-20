@@ -8,7 +8,6 @@ import type { TestFixtures } from '../../src/types/fixtures.ts';
 import type { Agent, App, LogStream } from '@e2e-dev/core/lib/types';
 import type { ZodType } from 'zod';
 
-/** A log stream that never holds an entry, for an app whose logs the explore body never reads. */
 const noLogs = <T>(): LogStream<T> => ({ snapshot: async () => [], watch: () => noLogs<T>(), subscribe: () => () => undefined });
 
 const launch = async (): Promise<never> => { throw new Error('unexpected launch'); };
@@ -17,16 +16,12 @@ type PlanAnswer = { decision: 'step'; title: string; instruction: string } | { d
 type ActOutcome = { summary: string } | { throws: AgentError };
 
 interface Script {
-  /** Planner answers, in order; the instruction text of each call is recorded. */
   readonly plans: readonly PlanAnswer[];
-  /** Act outcomes, in order. */
   readonly acts?: readonly ActOutcome[];
 }
 
-/** A fixture set whose agent replays a script and records what the body asked. */
 function fixtures(script: Script, state: ExploreState, change?: { readonly skippable: boolean }) {
   const planInstructions: string[] = [];
-  /** Per planner call, whether its schema offered `skip`. */
   const skipOffered: boolean[] = [];
   const actCalls: { instruction: string; timeout: number | undefined }[] = [];
   let plan = 0;
@@ -46,7 +41,6 @@ function fixtures(script: Script, state: ExploreState, change?: { readonly skipp
       act += 1;
       if (outcome === undefined) throw new Error(`unscripted act ${act}`);
       if ('throws' in outcome) throw outcome.throws;
-      // Findings a real step would report through the tool land here.
       return { summary: outcome.summary, modelCalls: 3, actions: 2 };
     },
   } as unknown as Agent;
@@ -88,7 +82,6 @@ describe('the exploration body', () => {
     ]);
     expect(state.summary).toBe('Both flows work.');
     expect(state.ended).toBe('finished');
-    // A finding tool abandoned at a step deadline lands after the verdict and is refused.
     expect(() => state.addFinding({ title: 'Late', kind: 'issue', severity: 3, expected: 'e', actual: 'a', reproduction: ['r'] })).toThrow(/exploration is over/);
   });
 
@@ -195,7 +188,6 @@ describe('the exploration body', () => {
       },
       act: async (_instruction: string, options?: { timeout?: number }) => {
         timeouts.push(options?.timeout);
-        // The step eats most of the clock.
         clock += 230_000;
         return { summary: 'toured', modelCalls: 1, actions: 1 };
       },
@@ -203,7 +195,6 @@ describe('the exploration body', () => {
     const app: App = { open: async () => undefined, close: async () => undefined, logs: noLogs(), errors: noLogs() };
     const body = createExploreBody({ state, stepTimeoutMs: 240_000, openApp: () => true, now: () => clock });
     await body({ agent, app, screen: {} as never, platform: 'web', request: {} as never, services: {}, context: {} as never, launch } as TestFixtures);
-    // 300 s left minus the 60 s finish reserve.
     expect(timeouts).toEqual([240_000]);
     expect(planTimeouts).toEqual([90_000, 70_000]);
     expect(planInstructions[1]).toContain('the time budget is nearly spent');
@@ -218,7 +209,6 @@ describe('the exploration body', () => {
     const acts: string[] = [];
     const agent = {
       extract: async () => {
-        // The plan alone eats what was left above the reserve.
         clock += 240_000;
         return { decision: 'step', title: 'Late', instruction: 'too late to start' };
       },
@@ -228,7 +218,6 @@ describe('the exploration body', () => {
       },
     } as unknown as Agent;
     const app: App = { open: async () => void opened.push('/'), close: async () => undefined, logs: noLogs(), errors: noLogs() };
-    // Nothing ran and nothing was found, so the body concludes blocked; the clock is what this test is about.
     await expect(
       Promise.resolve().then(() => createExploreBody({ state, stepTimeoutMs: 240_000, openApp: () => false, now: () => clock })({ agent, app, screen: {} as never, platform: 'ios', request: {} as never, services: {}, context: {} as never, launch } as TestFixtures)),
     ).rejects.toMatchObject({ code: 'AUTOMATION_UNSUPPORTED' });
@@ -282,7 +271,6 @@ describe('the exploration body', () => {
       },
       state,
     );
-    // The finding tool records findings during a step; here they are seeded ahead of the run.
     state.addFinding({ title: 'Total shows $0.00', kind: 'issue', severity: 4, expected: 'a total', actual: '$0.00', reproduction: ['open the cart'] });
     state.addFinding({ title: 'Icon misaligned', kind: 'warning', severity: 2, expected: 'aligned', actual: 'off by 2px', reproduction: ['look'] });
     await expect(harness.run()).rejects.toSatisfy(
@@ -387,7 +375,6 @@ describe('the exploration body', () => {
     expect(first.steps.map((step) => step.title)).toEqual(['Survey the app']);
     expect(first.ended).toBe('finished');
 
-    // One mid-run failure is covered by a continuation charter; a second in a row ends the exploration.
     const later = new ExploreState('goal', budgets);
     let laterPlans = 0;
     await run(later, {
@@ -402,7 +389,6 @@ describe('the exploration body', () => {
     expect(later.ended).toBe('aborted');
     expect(later.summary).toBeUndefined();
 
-    // A planner that recovers after one failure keeps going.
     const recovering = new ExploreState('goal', budgets);
     let recoveringPlans = 0;
     await run(recovering, {
@@ -418,14 +404,12 @@ describe('the exploration body', () => {
     expect(recovering.steps.map((step) => step.title)).toEqual(['Cart', 'Continue exploring', 'Orders']);
     expect(recovering.ended).toBe('finished');
 
-    // Asked to finish, the model answers outside the grammar: the run ends for its own reason, without an assessment.
     const closing = new ExploreState('goal', { maxSteps: 1, timeoutMs: 600_000 });
     let closingPlans = 0;
     await run(closing, {
       extract: async () => {
         closingPlans += 1;
         if (closingPlans === 1) return { decision: 'step', title: 'Only', instruction: 'the one step' };
-        // A custom executor reports an inconclusive judgment, which the same fallback covers.
         throw new AgentError('ASSERTION_INCONCLUSIVE', 'nothing to extract: no plan is on screen');
       },
       act: async () => ({ summary: 'done', modelCalls: 1, actions: 1 }),

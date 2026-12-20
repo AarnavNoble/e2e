@@ -1,4 +1,3 @@
-/** What the worker reports when the browser does not come up: the missing system libraries on a launch, and the failure's own reason. */
 import { EngineError } from '@e2e-dev/core/engine';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { WebOptions } from '../../src/options.ts';
@@ -13,7 +12,6 @@ vi.mock('../../src/browser-connection.ts', async (importOriginal) => ({
     dispose = async () => undefined;
   },
 }));
-// Chromium launches and attaches over CDP of its own, without the Playwright connection.
 vi.mock('../../src/chromium/launch.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/chromium/launch.ts')>()),
   launchChromium: () => acquire(),
@@ -26,7 +24,6 @@ vi.mock('../../src/install.ts', async (importOriginal) => ({
 
 const LAUNCH_ERROR = 'browserType.launch: Cannot launch Firefox with relative home directory. Did you set HOME to a relative path?\nCall log:\n  - <launching> firefox';
 
-/** The error `start` rejects with when the browser never comes up. */
 async function initFailure(options: WebOptions, signal: AbortSignal = new AbortController().signal, headed = false): Promise<EngineError> {
   const failure: unknown = await startWorker(options, { signal, headed }).then(
     async ({ worker }) => {

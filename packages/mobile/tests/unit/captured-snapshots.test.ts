@@ -1,12 +1,3 @@
-/**
- * Snapshots captured from a real iOS simulator and Android emulator
- * (`apps/mobile-benchmark/tests-capture/snapshots.e2e.ts`), projected the way
- * `observe` projects them, against the committed tree each one reads as. A
- * change to how the engine reads a real hierarchy shows up here as a diff of
- * `<scenario>.tree.txt`, without a device. `E2E_GOLDEN_UPDATE=1` rewrites the
- * trees from the snapshots; review the diff like any other change.
- */
-
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,18 +7,9 @@ import { keyboardBand, projectSnapshot, screenRoot, screenTitle } from '../../sr
 
 const ROOT = path.join(import.meta.dirname, '../fixtures/snapshots');
 const UPDATE = process.env['E2E_GOLDEN_UPDATE'] === '1';
-/**
- * Attributes the tree leaves out: `resource-id` restates the test id and
- * `class` is the raw type on every node, which neither the model's text nor
- * a locator reads. `label` is left out too: Android repeats its content
- * description or visible text, and iOS repeats its label in the rendered name
- * or text.
- * `node-attributes.test.ts` covers them.
- */
 const RESTATED_ATTRIBUTES = new Set(['label', 'resource-id', 'class']);
 const STATES = ['checked', 'disabled', 'selected', 'expanded', 'pressed', 'focused', 'hidden', 'secure'] as const;
 
-/** One line per node: role, name, text, value, states, test id, and attributes; geometry is left out as capture noise. */
 function render(node: SemanticNode, depth = 0, out: string[] = []): string[] {
   const parts = [node.role ?? '(no role)'];
   if (node.name !== undefined && node.name !== '') parts.push(JSON.stringify(node.name));
@@ -46,13 +28,6 @@ function render(node: SemanticNode, depth = 0, out: string[] = []): string[] {
   return out;
 }
 
-/**
- * The title each iOS capture's location carries. A pushed screen's bar is
- * labelled with the back button (`Benchmark Examples`) and identified by its
- * own title; the tab bar shows no navigation bar. The `swiftui-*` captures
- * (`tests-capture/swiftui-bar`) give the bar no label, and identify an
- * untitled screen's bar by a Swift class name.
- */
 const IOS_TITLES: Record<string, string | undefined> = {
   'apple-pay': 'Apple Pay',
   'apple-pay-billing-address': 'Apple Pay Billing Address',
@@ -86,7 +61,6 @@ const IOS_TITLES: Record<string, string | undefined> = {
   'webview-accessibility': 'WebView Accessibility',
 };
 
-/** A captured snapshot projected the way `observe` projects it. */
 function project(file: string) {
   const raw = JSON.parse(readFileSync(file, 'utf8')) as Pick<CaptureSnapshotResult, 'nodes' | 'viewport' | 'truncated' | 'keyboard'>;
   let counter = 0;
@@ -100,7 +74,6 @@ function project(file: string) {
   };
 }
 
-/** The tree `observe` would report for a captured snapshot. */
 function treeOf(file: string): string {
   const { raw, projected } = project(file);
   const root = screenRoot(projected.roots, projected.viewport ?? { width: 0, height: 0 });

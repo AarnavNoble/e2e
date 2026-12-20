@@ -1,8 +1,3 @@
-/**
- * Tar.gz container archiving, pre-mutation validation, and extraction powered
- * by `node-tar` (`tar`) for local iOS simulators and Android emulators.
- */
-
 import {
   chmodSync,
   closeSync,
@@ -32,10 +27,8 @@ import {
   SQLITE_HEADER,
 } from './codec.ts';
 
-/** Callback that takes a consistent online SQLite backup for a live `.db` file. */
 export type SqliteSnapshotter = (filePath: string, remainingBytes: number) => Promise<Buffer | undefined>;
 
-/** Options for packing a local directory into a raw POSIX tar archive buffer. */
 export interface PackDirectoryOptions {
   readonly exclude?: ReadonlySet<string>;
   readonly snapshotSqlite?: SqliteSnapshotter;
@@ -43,7 +36,6 @@ export interface PackDirectoryOptions {
   readonly onUncompressedBytes?: (bytes: number) => void;
 }
 
-/** Options for validating a raw tar buffer before mutating a container or device. */
 export interface ValidateTarOptions {
   readonly protectedPaths?: ReadonlySet<string>;
   readonly requireDirs?: ReadonlySet<string>;
@@ -51,7 +43,6 @@ export interface ValidateTarOptions {
   readonly maxUncompressedBytes?: number;
 }
 
-/** Options for extracting a validated tar archive into an existing container directory. */
 export interface UnpackDirectoryOptions {
   readonly preserve?: ReadonlySet<string>;
   readonly clearDirs?: readonly string[];
@@ -97,7 +88,6 @@ function isSafeRelativePath(relPath: string): boolean {
   return !relPath.split('/').some((seg) => seg === '' || seg === '.' || seg === '..');
 }
 
-/** Run the extractor's filesystem-free checks without leaking paths from tar warnings. */
 function canExtract(entry: EntryData): boolean {
   try {
     return strictTar.check(entry);
@@ -106,7 +96,6 @@ function canExtract(entry: EntryData): boolean {
   }
 }
 
-/** Resolve a relative link without crossing the container or a protected path. */
 function internalSymlinkTarget(
   entryRelPath: string,
   target: string,
@@ -114,7 +103,6 @@ function internalSymlinkTarget(
   caseInsensitive: boolean,
 ): string | undefined {
   if (target.length === 0 || target.includes('\0') || target.includes('\\') || target.startsWith('/')) return undefined;
-  // Normalizing a non-leading ".." can hide a symlink traversed on the device.
   const parts = target.split('/');
   const firstName = parts.findIndex((part) => part !== '' && part !== '.' && part !== '..');
   if (firstName !== -1 && parts.includes('..', firstName)) return undefined;
@@ -178,7 +166,6 @@ async function readStreamToBuffer(stream: ReadableStream<Uint8Array>, maxBytes: 
   return Buffer.concat(chunks);
 }
 
-/** Packs a local iOS container directory into a raw POSIX tar buffer, taking online SQLite backups when requested. */
 export async function packDirectory(rootDir: string, options: PackDirectoryOptions = {}): Promise<Buffer> {
   const canonicalRoot = realpathSync.native(rootDir);
   const excludeKeys = buildKeySet(options.exclude, true);
@@ -190,8 +177,6 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
   const seenHardLinkInodes = new Set<string>();
   let accountedBytes = 0;
 
-  // Walk once to take consistent online SQLite backups (skipping live sidecars)
-  // and materialize duplicate hard links as regular File entries so `tar` never emits `Link`.
   const visit = async (dirAbs: string, relPrefix: string): Promise<void> => {
     let dirents;
     try {
@@ -204,8 +189,6 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
       const rel = relPrefix === '' ? entry.name : `${relPrefix}/${entry.name}`;
       if (matchesPrefix(rel, excludeKeys, true)) continue;
       const abs = path.join(dirAbs, entry.name);
-      // Re-stat without following symlinks immediately before descent/read so an entry swapped
-      // during an earlier awaited SQLite backup cannot pull external host files into the archive.
       const freshStat = lstatOrUndefined(abs);
       if (freshStat === undefined) continue;
       if (freshStat.isSymbolicLink()) {
@@ -295,7 +278,6 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
   const topLevelDiskPaths: string[] = [];
   for (const name of readdirSync(canonicalRoot)) {
     if (matchesPrefix(name, excludeKeys, true)) continue;
-    // Prefix with `./` so top-level names starting with `@` are never treated as archive inputs by `tar`.
     topLevelDiskPaths.push(`./${name}`);
   }
 
@@ -305,7 +287,6 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
     return Buffer.alloc(0);
   }
 
-  // Portable headers omit host metadata, but node-tar also rewrites file permissions before onWriteEntry.
   const fileModes = new Map(syntheticEntries.map((entry) => [entry.path, entry.mode]));
   const stream = create(
     {
@@ -345,13 +326,11 @@ export async function packDirectory(rootDir: string, options: PackDirectoryOptio
     inputs,
   );
 
-  // Tar adds 512-byte headers per entry; `accountedBytes` enforces the file payload cap above.
   const tarBuffer = await readStreamToBuffer(stream, maxUncompressed + 4 * 1024 * 1024, 'app data container');
   options.onUncompressedBytes?.(accountedBytes);
   return tarBuffer;
 }
 
-/** Validates a raw tar buffer before any container or device mutation. */
 export async function validateTarBuffer(tarBuffer: Buffer, options: ValidateTarOptions = {}): Promise<Buffer> {
   if (tarBuffer.length === 0) return tarBuffer;
   assertRawTar(tarBuffer);
@@ -438,7 +417,6 @@ export async function validateTarBuffer(tarBuffer: Buffer, options: ValidateTarO
   return androidEntries === undefined ? tarBuffer : packAndroidTar(androidEntries);
 }
 
-/** Restore permissions masked by the host umask on the open file, without following paths a second time. */
 async function openContainerFile(file: string, flags: number | string, mode: number): Promise<fs.FileHandle> {
   const handle = await fs.open(file, flags, mode);
   try {
@@ -450,7 +428,6 @@ async function openContainerFile(file: string, flags: number | string, mode: num
   }
 }
 
-/** Clears non-preserved entries in `destDir` and extracts a validated tar buffer via `node-tar`. */
 export async function unpackDirectory(destDir: string, tarBuffer: Buffer | undefined, options: UnpackDirectoryOptions = {}): Promise<void> {
   const canonicalRoot = realpathSync.native(destDir);
   const preserveKeys = buildKeySet(options.preserve, true);
@@ -493,7 +470,6 @@ export async function unpackDirectory(destDir: string, tarBuffer: Buffer | undef
   }
 }
 
-/** Copy only the fields Toybox needs, leaving out ownership, special mode bits and extended metadata. */
 function androidTarEntry(rel: string, entry: EntryData, bytes: Uint8Array): WriteEntry {
   const mode = (entry.mode ?? 0o600) & 0o777;
   if (entry.type === 'Directory') {
@@ -510,7 +486,6 @@ function androidTarEntry(rel: string, entry: EntryData, bytes: Uint8Array): Writ
   return file;
 }
 
-/** Emit only ustar records. Without PAX, node-tar silently truncates paths that cannot fit the two fields. */
 async function packAndroidTar(cleanEntries: WriteEntry[]): Promise<Buffer> {
   if (cleanEntries.length === 0) return Buffer.alloc(0);
   for (const entry of cleanEntries) {
@@ -525,7 +500,6 @@ async function packAndroidTar(cleanEntries: WriteEntry[]): Promise<Buffer> {
   return readStreamToBuffer(stream, MAX_STATE_UNCOMPRESSED_BYTES, 'Android app data');
 }
 
-/** Validates an Android `adb shell tar` capture stream and re-packs safe entries (dropping external symlinks on capture). */
 export async function canonicalizeAndroidTar(rawTar: Buffer): Promise<Buffer> {
   if (rawTar.length === 0) return Buffer.alloc(0);
   assertRawTar(rawTar);
@@ -579,7 +553,6 @@ export async function canonicalizeAndroidTar(rawTar: Buffer): Promise<Buffer> {
   }));
 }
 
-/** Validates a raw Android `data.tar` payload before piping to Toybox `tar`. */
 export async function validateAndroidTar(tarBuffer: Buffer): Promise<Buffer> {
   if (tarBuffer.length === 0) return Buffer.alloc(0);
   return validateTarBuffer(tarBuffer, {

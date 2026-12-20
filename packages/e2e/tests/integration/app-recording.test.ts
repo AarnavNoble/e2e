@@ -1,11 +1,3 @@
-/**
- * `screen.startRecording` / `screen.stopRecording` through the runner on the real
- * web engine: a span becomes a video under `recordings/` linked from its
- * step, a page replaced mid-span gives one video per page, a span left
- * running is kept at the attempt's end, and a span is refused while the
- * test's video records, which still records as before.
- */
-
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -60,7 +52,6 @@ describe('screen recordings', () => {
     await app?.close();
   });
 
-  /** The video artifacts of a test's one attempt, with the steps that link them. */
   const videosOf = (title: string) => {
     const result = resultByTitle(outcome, title);
     expect(result.status, JSON.stringify(result.attempts[0]?.error)).toBe('passed');

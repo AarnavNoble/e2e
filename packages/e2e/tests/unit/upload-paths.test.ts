@@ -1,10 +1,3 @@
-/**
- * The upload policy: a model-named path reaches the engine only when it is a
- * regular file inside the project root and not hidden. Everything else fails
- * closed, with the code that says whether the path was refused or merely
- * wrong, and every refusal and the final allow is recorded on the step.
- */
-
 import fs, { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -43,7 +36,6 @@ afterAll(() => {
   rmSync(path.dirname(root), { recursive: true, force: true });
 });
 
-/** Runs the policy against a recording host; returns the code it threw and what it recorded. */
 function authorize(paths: unknown): { code: string | undefined; recorded: string[]; resolved?: readonly string[] } {
   const recorded: string[] = [];
   const host = { recordPolicy: (name: string, decision: string, code?: string) => void recorded.push([name, decision, code].filter(Boolean).join(' ')) };
@@ -54,11 +46,6 @@ function authorize(paths: unknown): { code: string | undefined; recorded: string
   }
 }
 
-/**
- * Runs `check` while `realpathSync.native` and `statSync` answer as NTFS
- * does for 8.3 short names: `ENV~1` is `.env` and `fixtures/HIDDEN~1` is
- * `fixtures/.hidden`, so the test runs on every OS.
- */
 function withShortNames(check: () => void): void {
   const realNative = realpathSync.native.bind(realpathSync);
   const canonicalRoot = realNative(root);
@@ -72,7 +59,6 @@ function withShortNames(check: () => void): void {
     vi.spyOn(realpathSync, 'native').mockImplementation((target) => aliases.get(String(target)) ?? realNative(String(target))),
     vi.spyOn(fs, 'statSync').mockImplementation((target) => realStat(aliases.get(String(target)) ?? target)),
   ];
-  // The modules under test import `statSync` by name; this updates that binding.
   syncBuiltinESMExports();
   try {
     check();
@@ -225,7 +211,6 @@ describe('projectEntry', () => {
     expect(projectEntry(root, path.join(project, 'as-directory.png'))).toBe('unresolvable');
     symlinkSync(['file.txt', '.'].join(path.sep), path.join(project, 'file-dot.png'));
     expect(projectEntry(root, path.join(project, 'file-dot.png'))).toBe('unresolvable');
-    // A check that only asks where a path could lead still follows both links' text.
     expect(realpathOfExisting(path.join(project, 'as-directory.png'))).toBe(path.join(realpathSync(project), 'file.txt'));
     expect(realpathOfExisting(path.join(project, 'through-file.png'))).toBe(path.join(realpathSync(project), 'new.png'));
   });

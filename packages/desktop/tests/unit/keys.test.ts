@@ -32,7 +32,6 @@ describe('toCombo on macOS', () => {
     expect(() => toCombo('Insert', 'macos')).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringMatching(/the desktop engine cannot press "Insert"/) }));
     expect(() => toCombo('+', 'macos')).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY' }));
     expect(() => toCombo('Hyper+a', 'macos')).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY' }));
-    // No key of their own in the driver's macOS key map.
     for (const key of ['!', 'é', '?', 'ControlOrMeta+é']) expect(() => toCombo(key, 'macos')).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_CAPABILITY' }));
   });
 

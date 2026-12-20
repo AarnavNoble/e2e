@@ -1,9 +1,3 @@
-/**
- * Recording a video of the app's windows with `screen.startRecording()` and
- * `screen.stopRecording()`: what the video shows, and how a recording ends
- * when the encoder, the page, or the main process stops answering.
- */
-
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +6,6 @@ import type { RecordedVideo } from '@e2e-dev/core';
 import { expect } from 'e2e';
 import { dataUrl, launchApp, SHOWN, SHOWN_MS, tempFolder } from './app.ts';
 
-/** The ffmpeg that decodes a video's frames for a check: the one the engine records with, which the global setup resolved. */
 const FFMPEG = inject('ffmpeg');
 
 const page = (title: string, colour: string) => JSON.stringify(dataUrl(`<title>${title}</title><body style="margin:0;background:${colour}">`));
@@ -26,12 +19,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Lets a recording run for `ms`, the length of the video it makes. */
 async function record(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** The file of the one video a recording made. */
 function fileOf(videos: readonly RecordedVideo[]): string {
   expect(videos).toHaveLength(1);
 
@@ -44,13 +35,6 @@ function fileOf(videos: readonly RecordedVideo[]): string {
   return video.path;
 }
 
-/**
- * A shell script the engine runs in place of ffmpeg: it writes the output
- * path it was given, the last argument, to `pathFile`, creates that file, as
- * ffmpeg does once it starts encoding, and then runs `body`. The engine
- * writes the video into a folder of its own, so `pathFile` is how a test
- * finds the file a failed recording must remove.
- */
 function encoder(body: string): { readonly script: string; readonly pathFile: string } {
   const folder = tempFolder();
   const pathFile = path.join(folder, 'output');
@@ -60,7 +44,6 @@ function encoder(body: string): { readonly script: string; readonly pathFile: st
   return { script, pathFile };
 }
 
-/** The output path `encoder` wrote to `pathFile`, which a recording that failed has removed. */
 function recordedOutput(pathFile: string): string {
   expect(existsSync(pathFile)).toBe(true);
   const output = readFileSync(pathFile, 'utf8');
@@ -69,7 +52,6 @@ function recordedOutput(pathFile: string): string {
   return output;
 }
 
-/** Each frame of a video as one averaged colour. */
 function frameColours(file: string): (readonly [number, number, number])[] {
   const { stdout, stderr, status } = spawnSync(FFMPEG, ['-v', 'error', '-i', file, '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 16 * 1024 * 1024 });
 
@@ -109,7 +91,6 @@ describe('video', () => {
     expect(last?.[2]).toBeGreaterThan(180);
   });
 
-  // Without SHOWN, the window is hidden from the start: hide() changes nothing.
   it(SHOWN ? 'records a window the app showed and then hid' : 'records a window the app never showed', async () => {
     const blinking = '<body style="margin:0;background:rgb(255,0,0)"><script>let blue = false; setInterval(() => { blue = !blue; document.body.style.background = blue ? "rgb(0,0,255)" : "rgb(255,0,0)"; }, 100)</script>';
     await using context = await launchApp(`app.whenReady().then(async () => {
@@ -125,13 +106,11 @@ describe('video', () => {
     await record(1500);
     const frames = frameColours(fileOf(await context.screen.stopRecording()));
 
-    // The page turns blue and back while it is hidden: a recording of a window that stopped drawing would hold one colour.
     expect(frames.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
     expect(frames.some(([red, , blue]) => red < 80 && blue > 180)).toBe(true);
   });
 
   it.skipIf(process.platform === 'win32')('fails a recording, and keeps no file, when the encoder fails before writing video', async () => {
-    // An encoder that opens its output and then fails.
     const failing = encoder('cat > /dev/null\nexit 23');
     vi.stubEnv('E2E_FFMPEG_PATH', failing.script);
 
@@ -146,9 +125,7 @@ describe('video', () => {
   });
 
   it.skipIf(process.platform === 'win32')('fails a recording within seconds when the encoder stops reading its frames', async () => {
-    // Noise, redrawn every frame: each JPEG is large, so the encoder's input pipe fills in a moment.
     const noise = '<body style="margin:0"><canvas width="600" height="400"></canvas><script>const c = document.querySelector("canvas").getContext("2d"); const image = c.createImageData(600, 400); setInterval(() => { for (let i = 0; i < image.data.length; i += 1) image.data[i] = Math.random() * 256; c.putImageData(image, 0, 0); }, 30)</script>';
-    // An encoder that opens its output and never reads a frame: its input pipe fills, and a write waits on it for good.
     const stuck = encoder('exec sleep 60');
     vi.stubEnv('E2E_FFMPEG_PATH', stuck.script);
 
@@ -167,7 +144,6 @@ describe('video', () => {
   it.skipIf(process.platform === 'win32')('fails a recording, and keeps no file, when only a window outside the app was shown', async () => {
     const outside = path.join(tempFolder(), 'outside.html');
     writeFileSync(outside, '<title>Outside</title><body style="margin:0;background:rgb(0,0,255)">');
-    // An encoder that opens its output and reads frames until it is killed: the window outside the app sends it none.
     const idle = encoder('exec cat > /dev/null');
     vi.stubEnv('E2E_FFMPEG_PATH', idle.script);
 
@@ -186,7 +162,6 @@ describe('video', () => {
 
     await outsideScreen.activate();
     await context.screen.startRecording();
-    // The recording must end after the encoder opened its output, or there is no file for it to remove.
     await expect.poll(() => existsSync(idle.pathFile) && existsSync(readFileSync(idle.pathFile, 'utf8'))).toBe(true);
 
     await expect(context.screen.stopRecording()).rejects.toThrow(/nothing was shown while recording/);
@@ -197,12 +172,10 @@ describe('video', () => {
     await using context = await launchApp(TWO_WINDOWS);
     await context.app.open();
 
-    // The page says it is busy from inside the loop's own script, so the recording starts only once the page has stopped answering.
     void context.screen.evaluate(() => {
       console.log('busy');
 
       while (true) {
-        // A page that never yields.
       }
     }).catch(() => undefined);
     await expect.poll(async () => (await context.app.logs.snapshot()).map((entry) => entry.text)).toContain('busy');
@@ -217,7 +190,6 @@ describe('video', () => {
 
   it('stops a recording within seconds, and keeps its video, while the main process is busy', async () => {
     const marker = path.join(tempFolder(), 'busy');
-    // The main process runs the browser's DevTools handlers: while it is busy, no window answers the end of its screencast.
     await using context = await launchApp(`${TWO_WINDOWS}
 app.on('block', (marker) => {
   require('node:fs').writeFileSync(marker, '');

@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 import { parseChangesetFile } from '@changesets/parse';
 import { changelogVersions, mentionProblem, nextVersions, versionMentions } from './docs-versions.ts';
 
-/** A pending changeset with these bumps. */
 function changeset(releases: Record<string, string>): ReturnType<typeof parseChangesetFile> {
   const lines = Object.entries(releases).map(([name, type]) => `'${name}': ${type}`);
   return parseChangesetFile(`---\n${lines.join('\n')}\n---\n\nA change.\n`);

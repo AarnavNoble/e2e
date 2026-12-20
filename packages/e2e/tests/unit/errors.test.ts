@@ -93,7 +93,6 @@ describe('classifyError', () => {
     expect(classifyError(new TypeError('fetch failed', { cause: refused })).message).toBe(
       'fetch failed: connect ECONNREFUSED 127.0.0.1:3000',
     );
-    // Node reports a dual-stack failure as an aggregate whose members carry the detail.
     const aggregate = new AggregateError(
       [Object.assign(new Error(''), { code: 'ECONNREFUSED' }), new Error('connect ECONNREFUSED ::1:3000')],
       '',
@@ -156,7 +155,6 @@ describe('serializeError', () => {
   it('redacts a value the control-character strip would otherwise reassemble', () => {
     const secret = 'SECRET-value-9381';
     const redact = (text: string): string => text.split(secret).join('<secret:api-key>');
-    // A page can put an ANSI escape through the middle of a value; stripping it joins the halves back together.
     const split = 'SECRET-\u001b[31mvalue-9381';
     const error = new TestError('ASSERTION_FAILED', `the page showed ${split}`, { details: { observed: split } });
     const serialized = serializeError(error, { redact });
@@ -202,13 +200,12 @@ describe('sanitizeText', () => {
 
 describe('truncateUtf8', () => {
   it('never splits a four-byte code point and honors a zero budget', () => {
-    expect(truncateUtf8('a😀b', 4)).toBe('a'); // 😀 is 4 bytes; 1 + 4 > 4
+    expect(truncateUtf8('a😀b', 4)).toBe('a');
     expect(truncateUtf8('a😀b', 5)).toBe('a😀');
     expect(truncateUtf8('a😀b', 0)).toBe('');
   });
 });
 
-/** Frames as a stack keeps them when a timer rejected the work: none in the project. */
 const RUNNER_FRAMES = ['    at runNextTicks (node:internal/process/task_queues:65:5)', '    at listOnTimeout (node:internal/timers:644:9)'].join('\n');
 
 describe('error details', () => {
@@ -315,7 +312,6 @@ describe('redacting an error a program catches itself', () => {
   ])('never hands back a stack the redactor has not seen when %s has none', (_, make) => {
     const stackless = make();
     delete stackless.stack;
-    // Any stack captured during the copy has a frame in this file.
     const copy = redactedCopy(stackless, (text) => text.replaceAll(import.meta.filename, '<secret:workspace>'));
     expect(inspect(copy, { showHidden: true })).not.toContain(import.meta.filename);
   });

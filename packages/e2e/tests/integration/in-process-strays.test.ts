@@ -8,13 +8,6 @@ afterEach(() => {
   for (const project of projects.splice(0)) project.cleanup();
 });
 
-/**
- * A host process of its own: vitest's handlers would see the stray errors
- * first, and the point is what an in-process run does to a host that has
- * none. It runs the fixture through a `rawConfig` on a noop engine whose
- * worker's dispose is `workerDispose`, and prints what came back and which
- * process listeners it left behind.
- */
 const hostScript = (workerDispose: string) => `import { defineEngine } from 'e2e/engine';
 const { run } = await import(new URL('../../../dist/run/runner.js', import.meta.url).href);
 const listeners = () => [process.listenerCount('unhandledRejection'), process.listenerCount('uncaughtException')];
@@ -37,7 +30,6 @@ console.log(JSON.stringify({
 }));
 `;
 
-/** Runs `tests` in-process inside a fresh host process. */
 function runInHost(tests: Readonly<Record<string, string>>, workerDispose = 'async () => undefined') {
   const project = createProject({ ...tests, 'host.mjs': hostScript(workerDispose) });
   projects.push(project);

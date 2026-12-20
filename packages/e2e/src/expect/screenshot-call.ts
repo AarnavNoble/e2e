@@ -1,5 +1,3 @@
-/** The arguments of one `toHaveScreenshot` call, checked and named before anything is read. */
-
 import { createHash } from 'node:crypto';
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
 import { isFraction, isPixelCount, isScreenshotScale } from '@e2e-dev/core/lib/config/screenshot-tolerance';
@@ -13,9 +11,7 @@ import type { ScreenshotScale } from '@e2e-dev/core/lib/types';
 import type { ScreenshotContext } from '../run/screenshots.ts';
 import type { ScreenshotAssertionOptions } from '../types/expect.ts';
 
-/** One checked call. */
 export interface ScreenshotCall {
-  /** The stored screenshot's name without its suffix and extension. */
   readonly stem: string;
   readonly tolerance: ImageTolerance;
   readonly scale: ScreenshotScale;
@@ -25,32 +21,18 @@ export interface ScreenshotCall {
   readonly target: ScreenshotTarget;
 }
 
-/** What one call compares: one locator's box, or a region of the screen. */
 export type ScreenshotTarget =
   | { readonly kind: 'locator'; readonly expression: LocatorExpression }
   | { readonly kind: 'screen'; readonly region: ScreenshotRegion };
 
 const OPTION_KEYS = ['threshold', 'maxDiffPixels', 'maxDiffPixelRatio', 'scale', 'mask', 'maskColor', 'timeout', 'fullPage', 'clip'] as const;
 const DEFAULT_MASK_COLOR: readonly [number, number, number] = [255, 0, 255];
-/** Characters a stored screenshot's name may not hold: path separators, controls, and what Windows refuses in a file name. */
 const UNSAFE_NAME = /[\\/<>:"|?*\p{Cc}]/u;
-/**
- * UTF-8 bytes a name may take. A file name holds 255 bytes on every common
- * file system; the default target and system suffix, an attachment's `-expected`,
- * and an atomic write's temporary suffix take the rest.
- */
 const MAX_NAME_BYTES = 150;
-/** UTF-8 bytes of a test title an unnamed screenshot keeps; a longer title is cut and a hash of the whole added. */
 const MAX_TITLE_NAME_BYTES = 100;
 
-/** Unnamed calls per attempt, keyed by the attempt's screenshot context, so names count from 1 in each attempt. */
 const unnamedCalls = new WeakMap<ScreenshotContext, number>();
 
-/**
- * Checks a call's arguments and names its screenshot; `INVALID_ARGUMENT`
- * before the screen is read. `subject` is the locator of a locator's call,
- * which compares the match's box and so takes no `fullPage` or `clip`.
- */
 export function parseScreenshotCall(
   api: string,
   context: ScreenContext,
@@ -79,7 +61,6 @@ export function parseScreenshotCall(
   const timeout: unknown = options?.timeout;
   checkStepTimeout(timeout, `${api} option`);
   const maxDiffPixelRatio = fraction(api, 'maxDiffPixelRatio', options?.maxDiffPixelRatio);
-  // The two budgets combine as the smaller, so a call that sets either sets both: the config's other one would cap it.
   const budget = maxDiffPixels === undefined && maxDiffPixelRatio === undefined ? store.tolerance : { maxDiffPixels, maxDiffPixelRatio };
   return {
     stem: named ? namedStem(api, nameOrOptions) : unnamedStem(store),
@@ -98,14 +79,12 @@ export function parseScreenshotCall(
   };
 }
 
-/** A number option from 0 to 1. */
 function fraction(api: string, option: string, value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (isFraction(value)) return value;
   throw new TestError('INVALID_ARGUMENT', `${api} option ${option} must be a number from 0 to 1`);
 }
 
-/** The stem of a name the test gave: `.png` dropped, anything that could leave the directory refused. */
 function namedStem(api: string, name: string): string {
   const stem = name.toLowerCase().endsWith('.png') ? name.slice(0, -'.png'.length) : name;
   if (stem.trim() === '' || stem === '.' || stem === '..' || UNSAFE_NAME.test(stem)) {
@@ -117,28 +96,18 @@ function namedStem(api: string, name: string): string {
   return stem;
 }
 
-/**
- * A name for an unnamed call: the test's title path, lowercase so titles that
- * differ only in case never share a file on a case-insensitive disk, and a
- * count, `checkout-pays-by-card-1`. A title cut to fit keeps a hash of the whole.
- * A context `launch()` made adds its key: `checkout-pays-by-card--alice-1`,
- * and `checkout-pays-by-card--alice~2-1` for the second context of the name.
- */
 function unnamedStem(store: ScreenshotContext): string {
   const count = (unnamedCalls.get(store) ?? 0) + 1;
   unnamedCalls.set(store, count);
   const whole = store.titlePath.join(' ');
-  // Every run of other characters is one dash, so at most one sits at each end.
   const dashed = whole.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-');
   const title = dashed.slice(dashed.startsWith('-') ? 1 : 0, dashed.length > 1 && dashed.endsWith('-') ? -1 : undefined);
   const cut = cutToBytes(title, MAX_TITLE_NAME_BYTES);
   const fitted = cut === title ? title : `${cut}-${createHash('sha256').update(whole).digest('hex').slice(0, 8)}`;
-  // A dashed title holds no `--` (only one cut right before a dash does, ahead of its hash), so a made context's key after one is no name the test's own context, or another test, gives.
   const context = store.context === undefined ? '' : `--${store.context.toLowerCase()}`;
   return `${fitted === '' ? 'screenshot' : fitted}${context}-${count}`;
 }
 
-/** The longest start of `text` that takes at most `maxBytes` UTF-8 bytes, cut between code points. */
 function cutToBytes(text: string, maxBytes: number): string {
   let bytes = 0;
   let end = 0;
@@ -150,7 +119,6 @@ function cutToBytes(text: string, maxBytes: number): string {
   return text.slice(0, end);
 }
 
-/** The `mask` option's locators as expressions; `INVALID_LOCATOR` for one another screen made, which would resolve on this one. */
 function maskExpressions(api: string, context: ScreenContext, mask: unknown): readonly LocatorExpression[] {
   if (mask === undefined) return [];
   if (!Array.isArray(mask)) throw new TestError('INVALID_ARGUMENT', `${api} option mask must be an array of locators`);
@@ -160,7 +128,6 @@ function maskExpressions(api: string, context: ScreenContext, mask: unknown): re
   });
 }
 
-/** `#rrggbb` as its three channels. */
 function parseColor(api: string, color: unknown): readonly [number, number, number] {
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
     throw new TestError('INVALID_ARGUMENT', `${api} option maskColor must be a color written #rrggbb`);

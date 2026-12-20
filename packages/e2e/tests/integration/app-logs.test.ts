@@ -1,9 +1,3 @@
-/**
- * `app.logs` and `app.errors` through the runner: each retry, serial group
- * member, and named client reads only its own entries,
- * while the report's app log keeps the trace's.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defineEngine, type Engine } from '@e2e-dev/core/lib/engine/index';
 import type { RunOutcome } from '../../src/run/runner.ts';
@@ -47,7 +41,6 @@ test('reads its own context only', async ({ app, screen, launch }) => {
 });
 `;
 
-/** An engine whose every handle logs as it opens and on every navigation; a made context opens a handle of its own. */
 function loggingEngine(): Engine {
   return defineEngine({
     name: 'logging',

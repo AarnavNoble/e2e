@@ -66,7 +66,6 @@ describe('missingHostLibraries', () => {
   describe('with an ldd on the PATH', () => {
     let bin: string;
 
-    /** Puts `script` on the PATH as `ldd`; resolves to the environment that finds it. */
     const withLdd = (script: string): NodeJS.ProcessEnv => {
       writeFileSync(path.join(bin, 'ldd'), `#!/bin/sh\n${script}\n`);
       chmodSync(path.join(bin, 'ldd'), 0o755);
@@ -93,10 +92,8 @@ describe('missingHostLibraries', () => {
     });
 
     it.skipIf(process.platform === 'win32')('kills an ldd that outlives its time or the signal, with the loader it started, and reports nothing', async () => {
-      // As the real ldd does, the script waits on a child of its own, and notes it in a file for the file it was asked about.
       const env = withLdd(`printf "\\tlibnss3.so => not found\\n"\n/bin/sleep 30 &\necho $! > "${bin}/\${1##*/}.pid"\nwait`);
       const loaders = ['chrome-headless-shell', 'libEGL.so', 'libvulkan.so.1'].map((name) => path.join(bin, `${name}.pid`));
-      // A kill between the redirect and the echo leaves the file empty, and `Number('')` is pid 0: our own process group.
       const alive = (loader: string): boolean => {
         try {
           const pid = Number(readFileSync(loader, 'utf8'));
@@ -107,15 +104,10 @@ describe('missingHostLibraries', () => {
           return false;
         }
       };
-      /** Runs the probe, calls `stop` once every run's loader runs, and checks that the probe reports nothing soon after and leaves no loader. */
       const stopped = async (probe: { timeoutMs?: number; signal?: AbortSignal }, stop: () => void): Promise<void> => {
         for (const loader of loaders) rmSync(loader, { force: true });
         const missing = missingHostLibraries(executable, env, { platform: 'linux', ...probe });
         try {
-          // On macOS a kill of a process group can miss the child a member is forking at that moment,
-          // which then holds the run open for its 30 s, so the stop waits until every run has forked its loader.
-          // expect.poll advances fake timers while it waits, which would kill ldd before it starts the loader.
-          // Date is not faked, so the deadline runs on real time.
           const deadline = Date.now() + 10_000;
           while (!loaders.every(alive)) {
             if (Date.now() > deadline) {

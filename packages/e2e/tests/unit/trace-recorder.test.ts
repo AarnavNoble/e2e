@@ -1,5 +1,3 @@
-/** Step trace recording: durable descriptors, redaction, verbatim inputs. */
-
 import { describe, expect, it } from 'vitest';
 import { describeTarget } from '@e2e-dev/core/lib/agent/actions';
 import { TraceRecorder } from '@e2e-dev/core/lib/cache/recorder';
@@ -81,7 +79,6 @@ describe('TraceRecorder', () => {
     known.record({ name: 'tap', node: icon, within: 'Deploy key <secret:deployToken>' });
     expect(known.finalize(conclusion)?.truncated).toBeUndefined();
 
-    // A secret past the key's 80 characters leaves the compared key unchanged.
     const past = makeRecorder({ secrets: new Map([['deployToken', token]]) });
     past.record({ name: 'tap', node: icon, within: `Deploy key ${'x'.repeat(80)} ${token}` });
     expect(past.finalize(conclusion)?.truncated).toBeUndefined();

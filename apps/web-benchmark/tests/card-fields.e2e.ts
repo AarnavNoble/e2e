@@ -116,13 +116,11 @@ test.describe('card fields', () => {
     const number = screen.frameLocator('iframe[title="Secure card number input"]').getByLabel('Card number');
     const expiry = screen.frameLocator('iframe[title="Secure expiration date input"]').getByLabel('Expiration (MM / YY)');
     const cvc = screen.frameLocator('iframe[title="Secure CVC input"]').getByLabel('Security code');
-    // Leave the hydrated page so the assertions can only see the new document.
     await screen.navigate('about:blank');
     await context.route('**/_next/static/**/*.js', async (route) => {
       await held;
       await route.continue();
     });
-    // Loading finishes only after the checks on the server HTML release the scripts.
     await Promise.all([
       screen.navigate('/e/card-fields'),
       (async () => {
@@ -136,7 +134,6 @@ test.describe('card fields', () => {
       })(),
     ]);
 
-    // Each fill lands as soon as its field exists, and the page hears all three.
     await number.fill('4242424242424242');
     await expiry.fill('1234');
     await cvc.fill('123');

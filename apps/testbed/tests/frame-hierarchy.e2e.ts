@@ -5,20 +5,6 @@
  * finds in `page.frames()` is reached through `frameLocator`.
  */
 
-/*
- * Not ported:
- * - should send events when frames are manipulated dynamically: frameattached, framenavigated, and framedetached events.
- * - should persist mainFrame on cross-process navigation: page.mainFrame().
- * - should not send attach/detach events for main frame: frame events.
- * - should detach child frames on navigation: frame events.
- * - should support framesets: frame events.
- * - should report frame.name(): Frame objects.
- * - should report frame.parent(): Frame objects.
- * - should report different frame instance when frame re-attaches: Frame objects and the frameattached event.
- * - should refuse to display x-frame-options:deny iframe: console events.
- * - should return frame.page(): Frame objects.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PREFIX } from './helpers.ts';

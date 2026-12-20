@@ -1,5 +1,3 @@
-/** Per-run encrypted session store. */
-
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -23,27 +21,20 @@ interface SessionEnvelope {
   appIdentity: string;
   createdAt: string;
   expiresAt: string;
-  /** Authenticated, never encrypted: which secrets the payload carries values for. */
   secrecy?: { names: string[] };
   state: SealedState;
 }
 
-/** What one saved session holds once decrypted. */
 export interface SavedSession {
   readonly state: EngineStorageData;
   readonly secrets: SavedSecrets;
 }
 
-/**
- * Collects states saved by one setup attempt and owns the setup session
- * contract: each declared name saved exactly once, nothing undeclared.
- */
 export class SessionStaging {
   private readonly staged = new Map<string, SavedSession>();
 
   constructor(private readonly declared: readonly string[]) {}
 
-  /** Stages one captured state with the secret values of the session it came from, rejecting duplicate or undeclared names. */
   stage(name: string, state: EngineStorageData, secrets: SavedSecrets): void {
     if (this.staged.has(name)) {
       throw new E2EError('test', 'SESSION_CONTRACT', `session "${name}" saved twice`);
@@ -58,7 +49,6 @@ export class SessionStaging {
     this.staged.set(name, { state, secrets });
   }
 
-  /** Declared names the attempt finished without saving. */
   missing(): string[] {
     return this.declared.filter((name) => !this.staged.has(name));
   }
@@ -68,11 +58,9 @@ export class SessionStaging {
   }
 }
 
-/** Holds the per-run AES-256-GCM key in memory and owns the session directory. */
 export class SessionStore {
   private readonly key: Buffer;
   private readonly directory: string;
-  /** Decrypted states by target and name; see `load`. */
   private readonly loaded = new Map<string, Promise<SavedSession>>();
 
   private constructor(
@@ -84,12 +72,10 @@ export class SessionStore {
     this.directory = path.join(sessionsRoot, runId);
   }
 
-  /** Opens the store for a new run, generating its key. */
   static create(runId: string, sessionsRoot: string): SessionStore {
     return new SessionStore(runId, sessionsRoot, randomBytes(32));
   }
 
-  /** Opens the store in a worker, reusing the key the runner generated. */
   static forWorker(runId: string, sessionsRoot: string, key: Buffer): SessionStore {
     if (key.length !== 32) {
       throw new E2EError('infrastructure', 'SESSION_KEY_INVALID', 'session key must be 32 bytes');
@@ -97,7 +83,6 @@ export class SessionStore {
     return new SessionStore(runId, sessionsRoot, key);
   }
 
-  /** Base64 key for transfer to worker processes over IPC (never disk/env). */
   exportKeyForWorker(): string {
     return this.key.toString('base64');
   }
@@ -117,12 +102,6 @@ export class SessionStore {
     );
   }
 
-  /**
-   * Encrypts and atomically persists one captured engine state. The secret
-   * values the saving session learned ride inside the ciphertext, beside the
-   * state they may be stored in, so the session that restores it redacts
-   * them too; the envelope names them in the clear, authenticated.
-   */
   async save(name: string, identity: SessionIdentity, { state, secrets }: SavedSession): Promise<void> {
     this.ensureDirectory();
     const now = Date.now();
@@ -161,13 +140,6 @@ export class SessionStore {
     await writeFileAtomic(target, `${JSON.stringify(envelope, null, 2)}\n`, { mode: 0o600 });
   }
 
-  /**
-   * Validates identity and expiry, then decrypts one session state. A
-   * session is immutable for the life of the run that produced it, so the
-   * decrypted state is memoized per store: a worker running many consumers
-   * of one session reads and decrypts its file once. Its expiry is still
-   * checked on every load: an immutable state can expire between consumers.
-   */
   async load(name: string, identity: SessionIdentity): Promise<SavedSession> {
     const memoKey = `${identity.targetId}\u0000${name}`;
     const cached = this.loaded.get(memoKey);
@@ -217,13 +189,11 @@ export class SessionStore {
     };
   }
 
-  /** Deletes the run's session directory. */
   cleanup(): void {
     rmSync(this.directory, { recursive: true, force: true });
   }
 }
 
-/** Refuses an expired saved session, whether freshly decrypted or already cached. */
 function assertSessionNotExpired(name: string, expiresAt: string | undefined): void {
   if (expiresAt !== undefined && Date.parse(expiresAt) <= Date.now()) {
     throw new ConfigurationError('SESSION_EXPIRED', `session "${name}" is expired`);
@@ -232,17 +202,6 @@ function assertSessionNotExpired(name: string, expiresAt: string | undefined): v
 
 const FILE_NAME_PART_MAX = 40;
 
-/**
- * The readable prefix of a session file name for one of its parts: every
- * character outside `[A-Za-z0-9_]`, `-` and `.` included, becomes `%XX`, so
- * the part carries no path separator or `..` segment, then the result is cut
- * to a fixed length. A session name may be 128 characters and a target name
- * any length, and the escape triples a dash, so the cut keeps the whole file
- * name, with the atomic-write suffix, far under the 255-byte component limit.
- * The digest `filePath` appends is what tells two pairs apart, so target
- * `a--b` with session `c` and target `a` with session `b--c` are two files
- * even where their prefixes agree.
- */
 function fileNamePart(value: string): string {
   return Array.from(Buffer.from(value, 'utf8'), (byte) => {
     const char = String.fromCharCode(byte);
@@ -254,7 +213,6 @@ function fileNamePart(value: string): string {
     .slice(0, FILE_NAME_PART_MAX);
 }
 
-/** Parses an envelope file, classifying a corrupt or truncated one as SESSION_INVALID. */
 function parseEnvelope(rawText: string, name: string): SessionEnvelope {
   let parsed: unknown;
   try {

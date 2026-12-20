@@ -5,7 +5,6 @@ import { PageTarget } from '../../src/page.ts';
 
 const IS_MAC = process.platform === 'darwin';
 
-/** A page that records the input events sent to it. */
 function recorder(): { readonly target: InputTarget; readonly events: Record<string, unknown>[] } {
   const events: Record<string, unknown>[] = [];
   const session = {
@@ -155,7 +154,6 @@ describe('HeldInput across windows', () => {
     expect(first.events[0]).toMatchObject({ type: 'rawKeyDown', key: 'Tab', modifiers: 0 });
     expect(first.events[2]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
 
-    // Repeating `down` in `two` keeps `one` as an owner when `two` closes, while releasing what only `two` pressed.
     await one.keyboard.down('Shift');
     await one.mouse.down('left');
     second.events.length = 0;
@@ -171,7 +169,6 @@ describe('HeldInput across windows', () => {
     await one.keyboard.up('Shift');
     await one.mouse.up('left');
 
-    // Rejected `down` (shared or local) and rejected `up` on another window leave surviving state intact.
     let failOnThree = true;
     const thirdEvents: Record<string, unknown>[] = [];
     const rejectingSession = {
@@ -194,7 +191,6 @@ describe('HeldInput across windows', () => {
     await one.mouse.move(13, 13);
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
 
-    // A rejected `up` on another window still releases, as one that lands does.
     await one.keyboard.down('Shift');
     await one.mouse.down('left');
     await expect(three.keyboard.up('Shift')).rejects.toThrow('Target closed');
@@ -203,7 +199,6 @@ describe('HeldInput across windows', () => {
     await one.mouse.move(15, 15);
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', button: 'none', buttons: 0, modifiers: 0 });
 
-    // Crashing a page clears its local key presses, pinned chord modifiers, and local button presses.
     let hangOne = true;
     const gatedOneSession = {
       send: (_method: string, params: Record<string, unknown> = {}) => {
@@ -248,7 +243,6 @@ describe('held input shared across windows', () => {
       const one = new PageTarget('1', first.target.session, 'file:///1.html');
       const three = new PageTarget('3', recorder().target.session, 'file:///3.html', one);
       const doomed = new PageTarget('doomed', pendingSession, 'file:///doomed.html', one);
-      // A rollback here would put `right` back as the last button: it is still held.
       await one.mouse.down(later === 'press' ? 'right' : 'left');
       await one.mouse.down('right');
       const stale = doomed.mouse.down('middle').catch(() => 'rejected');
@@ -331,7 +325,6 @@ describe('held input shared across windows', () => {
     first.events.length = 0;
     await one.mouse.move(6, 6);
     expect(first.events[0]).toMatchObject({ type: 'mouseMoved', modifiers: 8 });
-    // `two` let go of its own Shift key: closing `one` releases Shift.
     one.emit('close');
     expect(two.keyboard.holds('Shift')).toBe(false);
 

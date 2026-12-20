@@ -2,9 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { failure } from './support.ts';
 
-// Every label is a PNG and the buttons are unnamed inline SVGs, so the
-// web-only CSS locator is the one handle the DOM offers: bolt, star, heart in
-// document order.
 test.describe('image only ui', () => {
   test.beforeEach(async ({ screen }) => {
     await screen.navigate('/e/image-only-ui');

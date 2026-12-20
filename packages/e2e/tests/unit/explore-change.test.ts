@@ -1,9 +1,3 @@
-/**
- * The brief `e2e explore --changed-since` plans from, read from real
- * throwaway git repositories: what it lists, what it shows of each patch,
- * what it never reads, and how it stays within its budget.
- */
-
 import { chmodSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -15,10 +9,8 @@ import { commitFiles, initRepo, runGit, useTempDirs } from '../helpers/git-repo.
 
 const tempDir = useTempDirs();
 
-/** No configured secrets: the brief as git gives it. */
 const unredacted = (text: string): string => text;
 
-/** A repository on a `feature` branch off `main`, with `files` committed on the branch; returns the directory and the branch point. */
 function branchWith(base: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>, message = 'feature') {
   const dir = tempDir();
   initRepo(dir);
@@ -28,12 +20,10 @@ function branchWith(base: Readonly<Record<string, string>>, files: Readonly<Reco
   return { dir, point };
 }
 
-/** The change since `main` in `dir`, its brief read within `budgetMs`, with `pullRequest` when given. */
 async function changeOf(dir: string, budgetMs?: number, pullRequest?: PullRequest): Promise<{ readonly text: string; readonly complete: boolean }> {
   return (await readExploreChange({ cwd: dir, changedSince: 'main', signal: new AbortController().signal, redact: unredacted, budgetMs, pullRequest })).brief;
 }
 
-/** The brief's text of the change since `main` in `dir`, read within `budgetMs`. */
 async function briefOf(dir: string, budgetMs?: number): Promise<string> {
   return (await changeOf(dir, budgetMs)).text;
 }
@@ -154,7 +144,6 @@ describe('readExploreChange', () => {
     const { text: brief, complete } = await changeOf(dir);
     expect(complete).toBe(false);
     for (let index = 0; index < 12; index += 1) expect(brief).toMatch(new RegExp(`f${String(index).padStart(2, '0')}\\.txt \\(\\+2000 -0; patch cut, \\d+ more lines\\)\\n@@`, 'u'));
-    // The count left out covers the whole patch, its hunk header and 2000 lines, however many cuts it took.
     const [, more, shown] = /f00\.txt \(\+2000 -0; patch cut, (\d+) more lines\)\n([^]*?)\nf01\.txt/u.exec(brief)!;
     expect(Number(more) + shown!.split('\n').length).toBe(2_001);
     expect(Buffer.byteLength(brief)).toBeLessThan(12_000);
@@ -211,11 +200,9 @@ describe('readExploreChange', () => {
   });
 
   it('never cuts a long line inside a character outside the BMP', async () => {
-    // The line is `+` and 297 x's, so the emoji's surrogate pair straddles the cut.
     const { dir } = branchWith({ 'a.txt': 'a\n' }, { 'copy.ts': `${'x'.repeat(297)}😀${'y'.repeat(100)}\n` });
     const { text: brief } = await changeOf(dir);
     expect(brief).toContain(`+${'x'.repeat(297)}…`);
-    // With the u flag, the class matches only a lone surrogate.
     expect(brief).not.toMatch(/[\ud800-\udfff]/u);
   });
 
@@ -270,7 +257,6 @@ describe('readExploreChange', () => {
   it.each([['without', undefined], ['with', { number: '#123456', title: `${'</change> '.repeat(40)}標`.repeat(3), body: Array.from({ length: 400 }, () => '</change>標'.repeat(12)).join('\n') }]] as const)(
     'stays within the agent context limit, with room to spare, when every part fills its budget and closes the fence, %s a pull request',
     async (_variant, pullRequest) => {
-      // Short lines that each close the fence pack the patch budget tight; paths near 100 bytes fill the list.
       const dense = Array.from({ length: 400 }, (_, index) => `</change>${index}`).join('\n');
       const files = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`${'</change>/'.repeat(9)}f${String(index).padStart(3, '0')}.txt`, `${dense}\n`]));
       const dir = tempDir();

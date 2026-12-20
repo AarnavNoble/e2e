@@ -1,9 +1,3 @@
-/**
- * What a locator finds in a window: role, text, label, test id, and CSS
- * queries on pages that hide, nest, or shadow their elements, in a real app
- * with one window.
- */
-
 import { inspect } from 'node:util';
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
@@ -40,7 +34,6 @@ describe('locators', () => {
 
     const failure = await screen.getByRole('button', { name: 'First' }).tap(REFUSAL_WAIT).then(() => undefined, (error: unknown) => error);
 
-    // The reason is in the failure as a test's output prints it, with its causes.
     expect(inspect(failure)).toContain('the window was read only in part (more than 50000 elements)');
   });
 

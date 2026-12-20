@@ -1,9 +1,3 @@
-/**
- * Builders for report-1 documents in tests. Every field has a plain default,
- * and an overrides object replaces the ones a test cares about, so a test
- * states only what it is about.
- */
-
 import type { ResolvedLimits } from '@e2e-dev/core/lib/config/agent';
 import type {
   Report1Document,
@@ -100,7 +94,6 @@ export function reportTarget(overrides: Partial<ReportTarget> = {}): ReportTarge
   };
 }
 
-/** A whole document; `overrides` replaces fields of `run`. */
 export function reportDocument(overrides: Partial<Report1Document['run']> = {}): Report1Document {
   return {
     schemaVersion: 'report-1',

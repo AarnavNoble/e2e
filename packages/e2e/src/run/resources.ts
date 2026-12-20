@@ -10,7 +10,6 @@ export interface TargetAllocation {
   readonly limit: number | undefined;
 }
 
-/** Only the runner sends resource descriptors across process boundaries. */
 export async function provisionResources(engines: EngineResources, target: ResolvedTarget, slots: number, scope: ProvisionScope): Promise<TargetAllocation> {
   const { engine } = target;
   const label = ` while preparing engine ${engine.name} for target "${target.name}"`;

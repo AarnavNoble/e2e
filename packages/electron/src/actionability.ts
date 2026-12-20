@@ -1,15 +1,9 @@
-/**
- * The waits before an action: until the node can take it, and for a pointer
- * action the point to send it to.
- */
-
 import { pollCondition, withTimeout, type Deadline, type EngineCall, type ViewportPoint } from '@e2e-dev/core/engine';
 import type { DevTools } from './devtools.ts';
 import { GONE, notActionable } from './errors.ts';
 import type { NodeOps, Readiness } from './in-page/node-ops.ts';
 import type { AppWindow } from './windows.ts';
 
-/** A box in viewport CSS pixels. */
 export interface Box {
   readonly x: number;
   readonly y: number;
@@ -17,7 +11,6 @@ export interface Box {
   readonly height: number;
 }
 
-/** One node an action waits on: where it is, and the deadline the wait gives up at. */
 export interface WaitTarget {
   readonly devtools: DevTools;
   readonly window: AppWindow;
@@ -26,32 +19,15 @@ export interface WaitTarget {
   readonly deadline: Deadline;
 }
 
-/** The checks `waitReady` runs: the `NodeOps` that answer `Readiness`. */
 type ReadinessCheck = { [K in keyof NodeOps]: ReturnType<NodeOps[K]> extends Readiness ? K : never }[keyof NodeOps];
 
-/** Why Chromium's accessibility tree leaves out a node a modal dialog or an `inert` element blocks. */
 const INERT_REASONS = new Set(['activeModalDialog', 'inertElement']);
 
-/**
- * Whether Chromium holds the node inert. It alone knows which modal dialog is
- * on top and what a closed shadow root holds; the page-side checks read only
- * the `inert` attributes the page can reach.
- */
 async function blocked(target: WaitTarget): Promise<boolean> {
   const { nodes } = await target.window.page.session.send('Accessibility.getPartialAXTree', { backendNodeId: target.backendNodeId, fetchRelatives: false });
   return nodes[0]?.ignoredReasons?.some((reason) => INERT_REASONS.has(reason.name)) === true;
 }
 
-/**
- * Whether the node, or the label that draws a checkbox with no box, is the
- * same in two frames in a row. The read waits for two of the window's frames,
- * which a hidden window on Linux draws about once a second, so it
- * can outlast the wait: one the wait's deadline cuts short learns nothing and
- * answers with `last`, the reason of the wait's last poll, or, before any poll
- * has finished, that the window drew too few frames to show the node holding
- * still. Either way the wait gives up with its own reason before the operation's
- * timeout ends the step.
- */
 export async function checkStable(target: WaitTarget, last: string | undefined): Promise<Readiness> {
   const cut = new Error('the stability read outlasted the wait');
   try {
@@ -62,7 +38,6 @@ export async function checkStable(target: WaitTarget, last: string | undefined):
   }
 }
 
-/** Waits until a page-side check passes, for actions that need no point. Gives up with the check's last reason at the deadline. */
 export async function waitReady<K extends ReadinessCheck>(target: WaitTarget, check: K, ...args: Parameters<NodeOps[K]>): Promise<void> {
   let reason = '';
   await pollCondition({
@@ -79,14 +54,6 @@ export async function waitReady<K extends ReadinessCheck>(target: WaitTarget, ch
   });
 }
 
-/**
- * Waits until the node can take a pointer action, then returns the point to
- * send it to: in the document, laid out with a box, enabled when `enabled`
- * asks, scrolled into view unless `scroll` is false, its box the same in two
- * frames in a row and still enabled then when `stable` asks, and the topmost
- * thing at its centre (or a label for it). Gives up with the last reason at
- * the deadline.
- */
 export async function actionablePoint(
   target: WaitTarget,
   enabled: boolean,
@@ -100,17 +67,13 @@ export async function actionablePoint(
   const probe = async (): Promise<ViewportPoint | string> => {
     const state = await devtools.callOn(window.page, backendNodeId, 'checkEnabled', enabled);
     if (!state.ok) return state.reason;
-    // After a read where something covered the element, it is scrolled to the window's centre, clear of sticky chrome at an edge.
     if (scroll && covered) await devtools.callOn(window.page, backendNodeId, 'scrollIntoView');
     else if (scroll) await session.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => devtools.callOn(window.page, backendNodeId, 'scrollIntoView'));
-    // A checkbox or radio a label draws has no box of its own: the click goes to the label, as on the web. The label is
-    // scrolled into view before the waits below, so they read it where the touch finds it.
     let own = await contentBox(target);
     let label = scroll && own === undefined ? await devtools.callOn(window.page, backendNodeId, 'labelPoint', true) : undefined;
     if (stable) {
       const still = await checkStable(target, reason);
       if (!still.ok) return still.reason;
-      // A control can turn disabled while it scrolls in or settles: it is touched only if it is still enabled at rest.
       const rested = await devtools.callOn(window.page, backendNodeId, 'checkEnabled', enabled);
       if (!rested.ok) return rested.reason;
       if (control !== undefined) {
@@ -122,8 +85,6 @@ export async function actionablePoint(
     }
     const box = own ?? pointBox(label !== undefined ? label : await devtools.callOn(window.page, backendNodeId, 'labelPoint', false));
     if (box === undefined) return 'it has no box on screen (hidden, or empty)';
-    // A node wider or taller than the window is clicked in the middle of the part the window shows. One that is not
-    // scrolled to, in the middle of the part its scrolling ancestors show too.
     const { cssVisualViewport: viewport } = await session.send('Page.getLayoutMetrics');
     const area = scroll || own === undefined ? { x: 0, y: 0, width: viewport.clientWidth, height: viewport.clientHeight } : await devtools.visibleBox(window.page, backendNodeId);
     const shown = area === null ? undefined : clip(box, area);
@@ -152,7 +113,6 @@ export async function actionablePoint(
   return point;
 }
 
-/** The node's first content box with an area, in viewport CSS pixels; undefined when it has none. A node that is gone fails. */
 export async function contentBox(target: Pick<WaitTarget, 'devtools' | 'window' | 'backendNodeId'>): Promise<Box | undefined> {
   const { session } = target.window.page;
   const { quads } = await session.send('DOM.getContentQuads', { backendNodeId: target.backendNodeId }).catch((cause: unknown) => {
@@ -162,12 +122,10 @@ export async function contentBox(target: Pick<WaitTarget, 'devtools' | 'window' 
   return quads.map(boxOf).find((box) => box.width * box.height > 0);
 }
 
-/** A point as the one-pixel box around it, so it clips and centres as any box does. */
 function pointBox(point: ViewportPoint | null): Box | undefined {
   return point === null ? undefined : { x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1 };
 }
 
-/** Rounds a point to whole CSS pixels: Chromium truncates fractional pointer coordinates. */
 export function whole(point: ViewportPoint): ViewportPoint {
   return { x: Math.round(point.x), y: Math.round(point.y) };
 }
@@ -180,7 +138,6 @@ function boxOf(quad: readonly number[]): Box {
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
-/** The part of a box inside `area`, or undefined when none of it is. */
 function clip(box: Box, area: Box): Box | undefined {
   const left = Math.max(area.x, box.x);
   const top = Math.max(area.y, box.y);

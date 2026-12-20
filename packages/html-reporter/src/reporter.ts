@@ -50,7 +50,6 @@ export interface HtmlReportDocument {
 /** Renders a finished run as a self-contained HTML document; resolves to `undefined` when the run wrote no report. */
 export type HtmlReportRenderer = (run: FinishedRun, signal?: AbortSignal) => Promise<HtmlReportDocument | undefined>;
 
-/** The built page, filled per run; `vite build` writes it beside this module. */
 const TEMPLATE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'app', 'index.html');
 
 /**
@@ -69,8 +68,6 @@ const TEMPLATE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'a
 export function htmlReporter(options: HtmlReporterOptions = {}): Reporter {
   return {
     name: 'html',
-    // A run that wrote no report writes no page, so the previous page stays
-    // beside the previous report, as `junit.xml` and `summary.md` do.
     reportFiles: async (run, signal) =>
       run.reportPath === undefined ? [] : [await renderReport(run, options, await readFile(TEMPLATE_PATH, 'utf8'), signal)],
   };
@@ -104,10 +101,6 @@ export function htmlReport(options: HtmlReportOptions = {}): HtmlReportRenderer 
   };
 }
 
-/**
- * Renders one finished run into the HTML template with the chosen media mode.
- * `outputFile` is only used when `mode === 'link'` to compute relative paths.
- */
 async function renderHtml(
   run: FinishedRun,
   mode: NonNullable<HtmlReporterOptions['media']>,
@@ -122,11 +115,6 @@ async function renderHtml(
   return embedPayload(template, { report: run.report, media, resultsDir, traces, sources });
 }
 
-/**
- * Fills the page template with one finished run: the file the runner writes,
- * with the row naming where it went. Once `signal` aborts (the runner gave up
- * on it), it stops reading files.
- */
 export async function renderReport(run: FinishedRun, options: HtmlReporterOptions, template: string, signal?: AbortSignal): Promise<ReportFile> {
   const outputFile = path.resolve(run.projectRoot, options.outputFile ?? path.join(run.outputDir, 'report.html'));
   const mode = options.media ?? 'link';
@@ -137,7 +125,6 @@ export async function renderReport(run: FinishedRun, options: HtmlReporterOption
   return { path: outputFile, content: page, label: 'HTML report', ...(note === undefined ? {} : { note }) };
 }
 
-/** What the page holds for screenshots and videos in each `media` mode. */
 async function pageMedia(
   mode: NonNullable<HtmlReporterOptions['media']>,
   run: FinishedRun,
@@ -156,24 +143,9 @@ async function pageMedia(
   }
 }
 
-/**
- * Media types an embedded file keeps. An embedded file opens as a blob URL
- * in the page's own origin, so a type a browser would run (HTML, SVG, a
- * download from the app under test) is stored as `application/octet-stream`,
- * which the browser saves instead of rendering.
- */
 const INERT_TYPE = /^(?:image\/(?:png|jpeg|webp|gif)|video\/(?:mp4|webm|quicktime)|text\/plain|application\/json|application\/x-ndjson)$/u;
 const INERT_IMAGE_TYPE = /^image\/(?:png|jpeg|webp|gif)$/u;
 
-/**
- * Every eligible artifact file the report names, read into a `data:` URL keyed
- * by its report path. When `screenshotsOnly` is true, only screenshot images
- * are embedded so video, download, and log artifact files stay out. A path
- * that leaves the results directory is never read, and a file that is gone
- * (deleted by `video: 'retain-on-failure'`, say) is left out, so the page
- * shows it as missing. So is a download the runner could not scan for secrets
- * (`redaction: 'incomplete'`): the page is a file to send.
- */
 async function embedArtifacts(
   report: Report,
   artifactsRoot: string,
@@ -182,7 +154,6 @@ async function embedArtifacts(
 ): Promise<Record<string, string>> {
   const { run } = report;
   const attempts = [...run.results.flatMap((result) => result.attempts), ...run.serialGroups.flatMap((group) => group.attempts)];
-  // One entry per file: a serial group's attempt and its members name the same artifacts.
   const types = new Map(
     attempts.flatMap((attempt) =>
       attempt.artifacts.flatMap((artifact) => {
@@ -212,18 +183,10 @@ async function embedArtifacts(
   return files;
 }
 
-/** Lines a code frame shows before and after the line it points at. */
 const FRAME_BEFORE = 2;
 const FRAME_AFTER = 2;
-/** A longer line is cut: a frame shows code, not a minified bundle. */
 const MAX_LINE_CHARS = 400;
 
-/**
- * The lines around every source location in the report (each step's, each
- * error's, each test's), read from the project's files and redacted, since
- * a test file can hold a secret's value. A file outside the project root, or
- * one that is gone, is left out, and so is its frame.
- */
 async function sourceFrames(report: Report, projectRoot: string, redact: (text: string) => string): Promise<Record<string, Record<string, string>>> {
   const wanted = new Map<string, Set<number>>();
   collectSources(report.run, (file, line) => {
@@ -249,7 +212,6 @@ async function sourceFrames(report: Report, projectRoot: string, redact: (text: 
   return frames;
 }
 
-/** Calls `found` for every `{ file, line, column }` source object anywhere under `value`. */
 function collectSources(value: unknown, found: (file: string, line: number) => void): void {
   if (Array.isArray(value)) {
     for (const item of value) collectSources(item, found);

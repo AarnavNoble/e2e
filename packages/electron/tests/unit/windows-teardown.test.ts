@@ -1,8 +1,3 @@
-/**
- * Deleting the app's data on Windows, where Chromium's helpers can hold its
- * files open for a few seconds after the app exits.
- */
-
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -46,7 +41,6 @@ it('fails at once on an error that waiting cannot fix', async () => {
   const surface = testSurface();
   vi.mocked(rm).mockImplementationOnce(failWith('EACCES'));
 
-  // No timer runs: a retry would leave the call pending.
   await expect(surface.reset(call())).rejects.toMatchObject({ code: 'EACCES' });
 });
 
@@ -63,7 +57,6 @@ it('stops retrying once storage.clear() is cancelled and leaves the data alone',
   const cleared = expect(surface.reset(call(5_000, controller.signal))).rejects.toMatchObject({ code: 'CANCELLED' });
   await vi.advanceTimersByTimeAsync(100);
   await cleared;
-  // The next operation waits for the cancelled one to settle.
   await surface.closeApp(call());
   expect(existsSync(file)).toBe(true);
 });

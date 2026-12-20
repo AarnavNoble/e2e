@@ -1,5 +1,3 @@
-/** `toHaveValue` on nodes that are not form controls, through the public locator and matcher on a real page. */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { createProject, resultByTitle, runExisting, type FixtureProject } from '../helpers/run-project.ts';

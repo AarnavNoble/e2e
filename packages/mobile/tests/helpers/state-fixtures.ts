@@ -1,5 +1,3 @@
-/** Shared fixtures and scripted runners for mobile session state unit tests. */
-
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +21,6 @@ export function cleanupTempDirs(): void {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 }
 
-/** Builds a structurally valid 512-byte SQLite 3 database page containing `tag`. */
 export function makeFakeSqlite(tag: string): Buffer {
   const page = Buffer.alloc(512);
   SQLITE_HEADER.copy(page, 0);
@@ -46,7 +43,6 @@ export async function endAttempt(h: Harness): Promise<void> {
   await h.handle.dispose({ timeoutMs: 10_000, signal: new AbortController().signal });
 }
 
-/** Boots a harnessed local mobile engine and opens its first handle. */
 export async function bootStateHarness(options: {
   platform: MobilePlatform;
   bundleId?: string | undefined;
@@ -92,7 +88,6 @@ export interface TestTarEntry {
   readonly linkname?: string;
 }
 
-/** Lists entry paths inside a tar or tar.gz buffer using `node-tar`. */
 export async function listTarPaths(input: Buffer): Promise<string[]> {
   const paths: string[] = [];
   for await (const entry of tarEntries(input, { strict: true })) {
@@ -102,7 +97,6 @@ export async function listTarPaths(input: Buffer): Promise<string[]> {
   return paths;
 }
 
-/** Packs entries into a POSIX tar buffer using `node-tar`. */
 export async function makeTar(entries: readonly TestTarEntry[]): Promise<Buffer> {
   if (entries.length === 0) return Buffer.alloc(0);
   const typeMap = {
@@ -141,7 +135,6 @@ export async function makeTar(entries: readonly TestTarEntry[]): Promise<Buffer>
   return Buffer.concat(chunks);
 }
 
-/** Builds a realistic CoreSimulator directory tree for one simulator + app + optional App Group. */
 export function makeSimulatorLayout(udid: string, appUuid: string, groupId?: string) {
   const root = makeTempDir(`e2e-sim-${udid}-`);
   const simDataRoot = path.join(root, 'Devices', udid, 'data');
@@ -172,7 +165,6 @@ export interface FakeSimConfig {
   defaults?: Map<string, string>;
 }
 
-/** Scripted iOS StateCommandRunner backed by real temp directories on disk. */
 export function createIosRunner(
   sims: ReadonlyMap<string, FakeSimConfig>,
   options: {
@@ -266,7 +258,6 @@ export function createIosRunner(
   return { runner, calls, sqliteBackups };
 }
 
-/** Scripted Android StateCommandRunner for adb shell -T tests. */
 export function createAndroidRunner(options: {
   currentUser?: string;
   installed?: boolean;

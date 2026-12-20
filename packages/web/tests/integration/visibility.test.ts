@@ -1,13 +1,3 @@
-/**
- * The reader's `hidden` state, which `isVisible()`, `toBeVisible()`, and
- * `toBeHidden()` read, agrees with Playwright's own visibility on the cases
- * a rect count alone gets wrong: a hidden SVG, a zero-size box, closed
- * `<details>` content, an empty `display: contents` element, skipped
- * `content-visibility` content, and an `aria-hidden` node that still paints.
- * The tree walk keeps `aria-hidden` subtrees out while it walks into a
- * `visibility: hidden` one a child shows again.
- */
-
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/engine';
@@ -32,7 +22,6 @@ const READ_OPTIONS = {
   mode: { kind: 'node' as const },
 };
 
-/** The reader's `hidden` state for one element next to what Playwright says of the same element. */
 async function hiddenOf(selector: string): Promise<{ reader: boolean; playwright: boolean }> {
   const locator = page.locator(selector);
   const raw = await locator.evaluate(readSemanticsFunction<typeof READ_OPTIONS.mode>, READ_OPTIONS);
@@ -137,7 +126,6 @@ describe('a display: contents element around a slot', () => {
 });
 
 describe('the bounding box', () => {
-  /** The reader's rect for one element next to Playwright's `boundingBox()`. */
   async function boxOf(selector: string) {
     const locator = page.locator(selector);
     const raw = await locator.evaluate(readSemanticsFunction<typeof READ_OPTIONS.mode>, READ_OPTIONS);
@@ -165,7 +153,6 @@ function flatten(node: SemanticNode, out: SemanticNode[] = []): SemanticNode[] {
   return out;
 }
 
-/** One observation of the page through the same capture the engine uses, frames included. */
 async function captureTree(): Promise<SemanticNode[]> {
   let nextId = 1;
   const { tree } = await captureDocument(
@@ -336,7 +323,6 @@ describe('the tree walk through hidden content', () => {
     expect(buttons.map((node) => [node.name, node.states?.hidden])).toEqual([['Shown child', undefined]]);
     const skipping = nodes.find((node) => node.testId === 'skipping');
     expect(skipping?.states?.hidden).toBeUndefined();
-    // The container keeps its box and paints none of its text, which innerText reads empty too.
     expect(skipping?.text).toBe('');
     expect(await page.getByTestId('skipping').innerText()).toBe('');
   });

@@ -1,5 +1,3 @@
-/** Shared engine startup, isolated session handles, storage, and recording cleanup. */
-
 import type { EngineStorageData, EngineRuntime } from '../engine/index.ts';
 import { diagnosticCall, type TargetSession, type EngineCall, type SessionVideoSegment } from '../engine/surface.ts';
 import type { ResolvedConfig, ResolvedTarget } from '../config/resolve.ts';
@@ -15,24 +13,16 @@ import { hostedVideoUrl } from '../internal/urls.ts';
 import { availability, type ReserveHost } from './reservations.ts';
 import { sessionRecordings } from './recordings.ts';
 
-/** Settings shared by all clients of one engine runtime. */
 export interface EngineHostOptions {
   readonly config: ResolvedConfig;
   readonly target: ResolvedTarget;
   readonly headed: boolean;
-  /** Optional engine-owned resource to start the runtime with. */
   readonly resource?: unknown;
   readonly overrides?: object | undefined;
   readonly reserveHost: ReserveHost;
-  /** A dedicated host must keep its slot while engine work outlives its deadline. */
   readonly track?: (work: Promise<unknown>) => void;
   readonly interruptSignal: AbortSignal;
   readonly debug?: DebugTrace;
-  /**
-   * Where the engine's notices go, as the engine wrote them: the listener
-   * names the target, as the runner and `e2e mcp` do, and
-   * a program's own ear on each handle (`launch({ onEvent })`).
-   */
   readonly onEvent?: ((event: SessionEvent) => void) | undefined;
 }
 
@@ -42,38 +32,29 @@ export interface SessionPlan {
   readonly onEvent?: EngineHostOptions['onEvent'];
   readonly holdSecrets?: SessionClose['holdSecrets'];
   readonly overrides?: object | undefined;
-  /** Opaque identity passed through to the engine. */
   readonly attemptId: string;
-  /** Resolve saved state after opening the handle and checking its storage support. */
   readonly session: RestoredState | (() => Promise<RestoredState>) | undefined;
   readonly traced: boolean;
   readonly video: VideoPolicy | undefined;
   readonly onVideoUnavailable?: () => void;
 }
 
-/** A captured state handed back to a launch, and the secret values the capturing session had learned. */
 export interface RestoredState {
   readonly state: EngineStorageData;
   readonly secrets: SavedSecrets;
-  /** Refuses the state once it can no longer be restored, such as storage past its expiry; called right before it is. */
   readonly check?: () => void;
 }
 
-/** The caller decides whether to keep a recording before closing the handle. */
 export interface SessionClose {
-  /** The caller may need a closed session's redactions until its other clients close. */
   readonly holdSecrets?: ((release: () => void) => void) | undefined;
   readonly video: { readonly policy: VideoPolicy; readonly keep: boolean } | undefined;
 }
 
-/** Starts one runtime, opens isolated sessions, and closes their recordings and handles. */
 export class EngineHost {
   readonly target: ResolvedTarget;
   readonly interruptSignal: AbortSignal;
   readonly debug: DebugTrace;
-  /** The runtime is started once, including when startup fails. */
   private runtime: Promise<EngineRuntime> | undefined;
-  /** Keep the actual acquisition available to close even if the launch deadline wins. */
   private acquisition?: Promise<EngineRuntime>;
   private failure?: 'startup' | 'isolation';
   private closing: Promise<void> | undefined;
@@ -88,20 +69,13 @@ export class EngineHost {
     return this.options.config;
   }
 
-  /** Builds one engine call. */
   private op(timeoutMs: number, signal: AbortSignal): EngineCall {
     return { signal, timeoutMs, origin: 'test' };
   }
 
-  /**
-   * Starts the engine once, before the first
-   * session. Boot work (simulators, device leases) is bounded by the launch
-   * timeout but never charged against a step budget.
-   */
   start(): Promise<EngineRuntime> {
     if (this.runtime) return this.runtime;
     const engine = this.target.engine;
-    // Startup belongs to the host and outlives a single client's deadline.
     this.runtime = this.debug.time('engine.start', () =>
       this.lifecycle(
         `starting engine ${engine.name}`,
@@ -109,7 +83,6 @@ export class EngineHost {
         'LAUNCH_TIMEOUT',
         this.interruptSignal,
         async (signal) => {
-          // Keep the acquisition even if validation fails so teardown can release it.
           this.acquisition = this.startRuntime(signal);
           const runtime = await this.acquisition;
           if (typeof runtime !== 'object' || runtime === null || typeof runtime.launch !== 'function' || typeof runtime.dispose !== 'function') {
@@ -151,12 +124,10 @@ export class EngineHost {
     return this.failure === 'startup';
   }
 
-  /** A failed startup stays memoized. Only a previously live runtime can be replaced. */
   get needsReplacement(): boolean {
     return this.failure === 'isolation';
   }
 
-  /** An incomplete teardown makes every subsequent launch on this runtime unsafe. */
   retire(): void {
     this.failure ??= 'isolation';
   }
@@ -165,14 +136,6 @@ export class EngineHost {
     if (this.needsReplacement) throw new InfrastructureError('ENGINE_FAILURE', 'cannot open another context on this runtime after an unfinished launch or failed cleanup');
   }
 
-  /**
-   * Runs one lifecycle call on the engine seam within the given budget. The
-   * signal handed to `run` follows `parent` and is aborted the moment the call
-   * fails, timeout included, so a hook that outlived its budget is told to
-   * stop instead of running on into the retry. Synchronous throws are caught,
-   * and every failure is translated onto the runner taxonomy: an engine
-   * failing outside its contract is infrastructure, never a test error.
-   */
   private async lifecycle<T>(
     label: string,
     timeoutMs: number,
@@ -189,7 +152,6 @@ export class EngineHost {
         try {
           return await withAbort(work, signal, cancelledError);
         } catch (cause) {
-          // An interrupted open can still return a handle. Let it settle before releasing its parent.
           if (parent.aborted) await waitAtMost(work.catch(() => undefined), this.config.cleanupTimeout);
           throw cause;
         }
@@ -199,7 +161,6 @@ export class EngineHost {
     }
   }
 
-  /** Dispose the runtime after its clients have closed. */
   dispose(options: { readonly reuseSignal?: AbortSignal } = {}): Promise<void> {
     return this.closing ??= this.disposeRuntime(options);
   }
@@ -226,12 +187,6 @@ export class EngineHost {
     );
   }
 
-  /**
-   * Opens one handle on the runtime, restores the planned session, and starts
-   * the planned video. A launch that fails ends what it opened;
-   * `onCleanupFailure` hears when that fails too, and the launch's own error
-   * is still the one thrown.
-   */
   async launchSession(
     plan: SessionPlan,
     artifactsDir: string,
@@ -257,7 +212,6 @@ export class EngineHost {
     const launchOp = (launchSignal: AbortSignal) => this.op(this.config.launchTimeout, launchSignal);
     let opening = false;
     try {
-      // A password provider is user code: bounded like the open it feeds, by the launch budget and the attempt's signal.
       const basicAuth = this.target.app.basicAuth === undefined
         ? undefined
         : await launch('resolving app.basicAuth', (launchSignal) => withAbort(this.resolveBasicAuth(session), launchSignal, cancelledError));
@@ -277,21 +231,16 @@ export class EngineHost {
         }),
       );
       if (restore !== undefined) {
-        // Session restore rides the storage the handle declared; the handle
-        // is open by now, so the catch below disposes it.
         const { restoreState } = session;
         if (restoreState === undefined) {
           throw new ConfigurationError('UNSUPPORTED_CAPABILITY', `target "${this.target.name}" has no engine storage capability for session restore: the handle engine ${engine.name} opened declares no storage`);
         }
         const saved = typeof restore === 'function' ? await restore() : restore;
         saved.check?.();
-        // The values the saving session learned come back with its state, so
-        // a stored value the app echoes is redacted here too.
         adoptSecrets(sessionLedger(session, this.config.allSecrets), saved.secrets);
         await launch('restoring the session', (launchSignal) => restoreState(saved.state, diagnosticCall(launchOp(launchSignal))));
       }
       if (video !== undefined && session.artifacts.startVideo === undefined) plan.onVideoUnavailable?.();
-      // A required video's failure fails the launch; a default one's is swallowed.
       if (video !== undefined && session.artifacts.startVideo !== undefined) {
         const recordings = sessionRecordings(session, this.target.name);
         const starting = launch('starting the video', (launchSignal) => recordings.startAttemptVideo(launchOp(launchSignal)));
@@ -299,7 +248,6 @@ export class EngineHost {
         else await starting.catch(() => undefined);
       }
     } catch (cause) {
-      // A timed-out open can still claim a slot after its session has closed.
       if (opening) this.retire();
       await this.endAttempt(session, plan.holdSecrets).catch(onCleanupFailure);
       throw cause;
@@ -307,14 +255,6 @@ export class EngineHost {
     return session;
   }
 
-  /**
-   * The target's `app.basicAuth` with its password's plaintext, registered
-   * for the session's and the process's redaction before the engine sees
-   * it, with the base64 `username:password` an `Authorization` header
-   * carries (padded and unpadded) under the same name, so its text and text
-   * downloads are redacted of them. Its pixels stay as they are, since
-   * nothing was typed.
-   */
   private async resolveBasicAuth(session: TargetSession): Promise<{ username: string; password: string } | undefined> {
     const declared = this.target.app.basicAuth;
     if (declared === undefined) return undefined;
@@ -328,12 +268,6 @@ export class EngineHost {
     return { username, password };
   }
 
-  /**
-   * Collects a failure the engine holds from a path no step awaited, within
-   * the cleanup budget; the interrupt is the one thing that cuts it short.
-   * The error is the test's, thrown as it was so `classifyError` keeps its
-   * code: `lifecycle` would name every non-engine error an engine failure.
-   */
   settleAttempt(session: TargetSession, options?: { readonly refreshFacts: boolean }): Promise<void> {
     return withScopedBudget(
       this.config.cleanupTimeout,
@@ -343,7 +277,6 @@ export class EngineHost {
     );
   }
 
-  /** Disposes one session's handle within the cleanup budget; the session's secrets are its own again from here. */
   private endAttempt(session: TargetSession, holdSecrets: SessionClose['holdSecrets']): Promise<void> {
     return this.lifecycle(
       'disposing the handle',
@@ -361,7 +294,6 @@ export class EngineHost {
     });
   }
 
-  /** Finish recordings before disposing the handle, even when a recording fails. */
   async closeSession(
     session: TargetSession,
     close: SessionClose,
@@ -384,11 +316,6 @@ export class EngineHost {
     }
   }
 
-  /**
-   * Stops a recording the test started with `screen.startRecording` and left
-   * running, within the cleanup budget, and keeps it as the attempt's
-   * artifact. One that cannot be finalized is a cleanup failure.
-   */
   async stopRunningRecording(
     session: TargetSession,
     artifactSink: ArtifactSink,
@@ -409,11 +336,6 @@ export class EngineHost {
     }
   }
 
-  /**
-   * Stops the video the attempt started, within the cleanup budget. A
-   * required video that cannot be finalized is a cleanup failure the report
-   * must show; a best-effort one fails quietly.
-   */
   private async stopVideo(
     policy: VideoPolicy,
     failure: (cause: unknown) => void,
@@ -435,12 +357,6 @@ export class EngineHost {
 
 }
 
-/**
- * Registers an attempt's kept recordings, in order: a file under its path, a
- * link by URL. An engine's own link is held to what a provider's is, an
- * http(s) URL; one that is not fails the cleanup once every other recording
- * is registered, so it costs no other video.
- */
 function registerVideos(sink: ArtifactSink, segments: readonly SessionVideoSegment[]): void {
   const rejected: string[] = [];
   for (const segment of segments) {

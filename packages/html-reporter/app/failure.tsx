@@ -4,12 +4,6 @@ import { tokenize, type TokenKind } from './highlight.ts';
 
 type Source = NonNullable<Step['source']>;
 
-/**
- * An error the way it reads best: its code and where it was thrown, the
- * first line of its message, the locator with the expected and received
- * values (the characters that differ marked), and the test code around the
- * failing call.
- */
 export function ErrorBlock({
   error,
   model,
@@ -19,7 +13,6 @@ export function ErrorBlock({
 }: {
   error: ReportError;
   model: ReportModel;
-  /** Where the frame points: the failing call when the caller knows it, else where the error was thrown. */
   source?: Source | undefined;
   secondary?: boolean;
   prompt?: () => string;
@@ -53,20 +46,13 @@ interface FactRow {
   readonly label: string;
   readonly value: string;
   readonly tone?: 'expected' | 'received';
-  /** The value to mark this one's differing characters against. */
   readonly against?: string;
 }
 
-/**
- * The error's facts as labelled rows: its structured details when the runner
- * sent them, else the `expected:` and `observed:` lines of its message. The
- * message lines the rows restate are left out of the text.
- */
 function errorFacts(error: ReportError, lines: readonly string[]): { rows: FactRow[]; text: string[] } {
   const { details } = error;
   const fromMessage = (key: string) => lines.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2);
   const expected = details?.expected ?? fromMessage('expected');
-  // The message adds the match count to the observed line; the row shows it on its own.
   const received = details?.observed ?? fromMessage('observed')?.replace(/ \(match count \d+\)$/u, '');
   const locator = details?.locator ?? fromMessage('locator');
   const rows: FactRow[] = [
@@ -97,7 +83,6 @@ function FactTable({ rows }: { rows: readonly FactRow[] }) {
   );
 }
 
-/** `text` with the characters `against` does not share marked, the way a test diff reads. */
 function Marked({ text, against, tone }: { text: string; against: string; tone: FactRow['tone'] }) {
   const mark = tone === 'expected' ? 'bg-status-passed/25 text-shade-100' : 'bg-status-failed/30 text-shade-100';
   return (
@@ -115,16 +100,9 @@ function Marked({ text, against, tone }: { text: string; against: string; tone: 
   );
 }
 
-/** Longest stretch a diff compares character by character; past it, the whole middle is marked. */
 const MAX_DIFF_CHARS = 300;
 
-/**
- * `text` split into runs that `other` shares (in order) and runs it does
- * not: the common start and end are cut off, and the middle is compared by
- * longest common subsequence.
- */
 function diffChars(text: string, other: string): Array<{ text: string; changed: boolean }> {
-  // By code point, so an emoji is one character and never splits into halves.
   const chars = [...text];
   const otherChars = [...other];
   let start = 0;
@@ -134,7 +112,6 @@ function diffChars(text: string, other: string): Array<{ text: string; changed: 
   const middle = chars.slice(start, chars.length - end);
   const otherMiddle = otherChars.slice(start, otherChars.length - end);
   const common = middle.length <= MAX_DIFF_CHARS && otherMiddle.length <= MAX_DIFF_CHARS ? commonChars(middle, otherMiddle) : new Set<number>();
-  // Two unrelated words share a stray letter or two; marking around them reads as noise, so mark the whole middle.
   const kept = common.size * 3 >= middle.length ? common : new Set<number>();
   const parts: Array<{ text: string; changed: boolean }> = [];
   const push = (char: string, changed: boolean) => {
@@ -148,7 +125,6 @@ function diffChars(text: string, other: string): Array<{ text: string; changed: 
   return parts;
 }
 
-/** The indexes of `a` in a longest common subsequence of `a` and `b`. */
 function commonChars(a: readonly string[], b: readonly string[]): Set<number> {
   const lengths = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
   for (let i = a.length - 1; i >= 0; i--) {
@@ -168,19 +144,12 @@ function commonChars(a: readonly string[], b: readonly string[]): Set<number> {
   return kept;
 }
 
-/** Whether the report holds the line a source points at, so a frame has something to show. */
 export function hasFrame(source: Source | undefined, model: ReportModel): source is Source {
   return source !== undefined && model.sources[source.file]?.[String(source.line)] !== undefined;
 }
 
-/** Longest note a frame shows under its line; the error block holds the whole value. */
 const MAX_NOTE_CHARS = 120;
 
-/**
- * What a failed step's frame says under its line: what the app showed where
- * the error holds it, since the line itself states what was expected, else
- * the error's first line.
- */
 export function errorNote(error: ReportError): string {
   const [headline = '', ...rest] = error.message.split('\n');
   const received = errorFacts(error, rest).rows.find((row) => row.tone === 'received');
@@ -188,12 +157,6 @@ export function errorNote(error: ReportError): string {
   return note.length > MAX_NOTE_CHARS ? `${note.slice(0, MAX_NOTE_CHARS - 1)}…` : note;
 }
 
-/**
- * The test code around a source location, as a code block: the file and
- * position on top, line numbers a selection skips, the line marked, the call
- * at the column tinted, and a `note` under that call. The marks are red only
- * where the code `failed`; a passed step's frame just points.
- */
 export function CodeFrame({ source, model, failed = false, note }: { source: Source; model: ReportModel; failed?: boolean; note?: string | undefined }) {
   const lines = model.sources[source.file];
   if (lines === undefined || lines[String(source.line)] === undefined) return null;
@@ -211,7 +174,6 @@ export function CodeFrame({ source, model, failed = false, note }: { source: Sou
         {source.file}:{source.line}:{source.column}
       </figcaption>
       <pre className="type-code-s overflow-x-auto py-e2e-1 [font-variant-ligatures:none]">
-        {/* As wide as the longest line, so the marked line's band spans the scrolled width too. */}
         <span className="block w-max min-w-full">
           {numbers.map((line) => {
             const code = lines[String(line)] ?? '';
@@ -226,7 +188,6 @@ export function CodeFrame({ source, model, failed = false, note }: { source: Sou
               );
             }
             const start = Math.max(0, source.column - 1);
-            // The call the step made: the name at the column.
             const call = /^[\w$]+/u.exec(code.slice(start))?.[0] ?? '';
             return (
               <span key={line} className={`block text-shade-100 ${marked.row}`}>
@@ -242,7 +203,6 @@ export function CodeFrame({ source, model, failed = false, note }: { source: Sou
                   <span className={`flex select-none ${marked.note}`}>
                     <span className="shrink-0 px-e2e-2">{' '.repeat(width)}</span>
                     <span className="pr-e2e-2">
-                      {/* The note starts under the call by laying out the code before it, invisible: tabs and wide glyphs line up too. */}
                       <span className="invisible">{code.slice(0, start)}</span>╰─ {note}
                     </span>
                   </span>
@@ -263,7 +223,6 @@ const TOKEN_TONE = {
   number: 'text-mint',
 } satisfies Record<TokenKind, string>;
 
-/** A line of code with its strings, comments, keywords, and numbers coloured. */
 function Highlighted({ code }: { code: string }) {
   return tokenize(code).map((token, index) =>
     token.kind === undefined ? (
@@ -278,7 +237,6 @@ function Highlighted({ code }: { code: string }) {
 
 const COPY_LABEL = { idle: 'copy prompt', copied: 'copied', failed: 'copy failed' };
 
-/** Copies the failure as a prompt for a coding agent: the error, the steps, and the files to read. */
 function CopyPrompt({ prompt }: { prompt: () => string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => {
@@ -303,11 +261,6 @@ function CopyPrompt({ prompt }: { prompt: () => string }) {
   );
 }
 
-/**
- * Puts text on the clipboard. A page served over plain http has no
- * clipboard API, and a browser can refuse it on `file://`; the selection
- * copy still works in both.
- */
 async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);

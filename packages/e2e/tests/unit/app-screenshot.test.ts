@@ -1,10 +1,3 @@
-/**
- * `screen.screenshot()` checks its label and options before it captures, cuts a
- * clip of the viewport from the engine's screenshot at its own pixel density
- * on any engine, and hands a full page, clipped or not, to the engine, which
- * refuses one it cannot take.
- */
-
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -17,7 +10,6 @@ import { captureAppScreenshot, parseAppScreenshotCall } from '@e2e-dev/core/lib/
 import { screenOver } from '../helpers/screen-over.ts';
 import { snapshot } from '../helpers/snapshot.ts';
 
-/** PNG bytes of a fixture image, encoded synchronously so a fake engine's screenshot can write them. */
 function pngOf(image: RgbaImage): Uint8Array {
   return encodeSync(image, { format: 'png' });
 }
@@ -35,7 +27,6 @@ afterEach(() => {
   rmSync(artifactsDir, { recursive: true, force: true });
 });
 
-/** The viewport at `scale` image pixels per CSS pixel, white, with `box` (in CSS pixels) red. */
 function screenImage(scale: number, box: { x: number; y: number; width: number; height: number }): RgbaImage {
   const width = VIEWPORT.width * scale;
   const height = VIEWPORT.height * scale;
@@ -49,11 +40,6 @@ function screenImage(scale: number, box: { x: number; y: number; width: number; 
   return { width, height, data };
 }
 
-/**
- * An engine whose every screenshot is `image`, recording the options each
- * capture was asked for. Without `fullPage` it refuses a full page, as an
- * engine that cannot take one does.
- */
 async function engineWith(image: RgbaImage, fullPage = false) {
   const asked: EngineScreenshotOptions[] = [];
   const { engine } = await screenOver({
@@ -137,7 +123,6 @@ describe('captureAppScreenshot', () => {
   });
 
   it('keeps no file when the cut finds nothing of the clip in the screenshot', async () => {
-    // Inside the viewport, and less than one pixel of the screenshot once rounded.
     const { engine, asked } = await engineWith(screenImage(1, { x: 0, y: 0, width: 0, height: 0 }));
     await expect(captureAppScreenshot(engine, artifactsDir, { label: 'edge', region: { fullPage: false, clip: { x: 10, y: 10, width: 0.2, height: 0.2 } } })).rejects.toMatchObject({
       code: 'INVALID_ARGUMENT',

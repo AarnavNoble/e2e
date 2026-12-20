@@ -1,9 +1,3 @@
-/**
- * One hidden Electron window for the electron intake, started and reached
- * the way the engine does it: the binary spawned with the DevTools pipe, and
- * its page target attached.
- */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -17,7 +11,6 @@ app.whenReady().then(() => new BrowserWindow({ show: false, width: 800, height: 
 app.on('window-all-closed', () => app.quit());
 `;
 
-/** How long the window gets to open: under vitest's 30 s hook timeout. */
 const STARTUP_MS = 20_000;
 
 export interface TestWindow {
@@ -25,7 +18,6 @@ export interface TestWindow {
   close(): Promise<void>;
 }
 
-/** `switches` are Chromium switches for this launch, beside the engine's own. */
 export async function openTestWindow(switches: readonly string[] = []): Promise<TestWindow> {
   const directory = mkdtempSync(path.join(tmpdir(), 'e2e-electron-test-'));
   writeFileSync(path.join(directory, 'main.js'), MAIN);
@@ -40,7 +32,6 @@ export async function openTestWindow(switches: readonly string[] = []): Promise<
   };
 
   const opened = new Promise<PageTarget>((resolve, reject) => {
-    // Under the test's hook timeout, so a window that never opens fails the test here rather than leaving Electron running.
     setTimeout(() => reject(new Error(`Electron opened no window within ${STARTUP_MS}ms:\n${app.stderrTail(10).join('\n')}`)), STARTUP_MS).unref();
     void app.exited.then(() => reject(new Error(`Electron exited before it opened a window:\n${app.stderrTail(10).join('\n')}`)));
     root.on('Target.targetCreated', ({ targetInfo }) => {

@@ -1,5 +1,3 @@
-/** StepRecorder.abandonRunning: the steps a test body, a hook, or a fixture returned without awaiting. */
-
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';

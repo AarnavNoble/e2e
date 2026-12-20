@@ -1,12 +1,3 @@
-/**
- * Reading a stored `trace-1` entry back into the types `trace.ts` declares.
- *
- * Every field is validated on the way in, and unknown fields are dropped:
- * a document that reads back as an entry replays verbatim, and one this
- * runner cannot trust or replay comes back as `undefined`, never as a
- * repaired or partially trusted entry.
- */
-
 import { isKeyModifier, KEY_MODIFIERS, type KeyModifier } from '../engine/contract.ts';
 import type { ScrollDirection } from '../types.ts';
 import { VIEWPORT_LIMITS } from '../internal/geometry.ts';
@@ -41,10 +32,8 @@ import {
   type TraceViewport,
 } from './trace.ts';
 
-/** The shape of a SHA-256 digest in hex, as `instructionDigest` writes it. */
 const SHA256_HEX = /^[a-f0-9]{64}$/u;
 
-/** Most twins a positional recording distinguishes between; beyond it a list is data, not a control set. */
 const MAX_TRACE_POSITION_OF = 1000;
 
 const isScrollDirection = oneOf(['up', 'down', 'left', 'right'] as const satisfies readonly ScrollDirection[]);
@@ -53,7 +42,6 @@ const isTraceAnchorState = oneOf(TRACE_ANCHOR_STATES);
 
 const isDerivedReason = oneOf(['pixels', 'whole-node', 'minted-token', 'date'] as const satisfies readonly DerivedReason[]);
 
-/** A stored `keyedBy`, or undefined for anything else; a malformed one is dropped, never failing the entry. */
 function readKeyContext(document: unknown): TraceKeyContext | undefined {
   const raw = readObject(document);
   if (raw === undefined) return undefined;
@@ -66,22 +54,12 @@ function readKeyContext(document: unknown): TraceKeyContext | undefined {
   return read as TraceKeyContext;
 }
 
-/** The shape `timestamp()` writes: an ISO 8601 UTC instant. */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
-/**
- * Reads one document as a `trace-1` entry, or returns undefined when it is
- * not one this runner can trust. Unknown fields are dropped rather than
- * carried: the returned entry contains exactly the validated shape.
- */
 export function readTraceEntry(document: unknown): TraceEntry | undefined {
   const raw = readObject(document);
   if (raw === undefined) return undefined;
   if (raw['schemaVersion'] !== TRACE_SCHEMA_VERSION) return undefined;
-  // Provenance must be the ISO instant this runner writes (`timestamp()`),
-  // not synthesized and not merely something Date.parse tolerates: a custom
-  // store returning anything else is returning a document this runner never
-  // wrote, and fail-to-miss is the only safe answer.
   const createdAt = raw['createdAt'];
   if (typeof createdAt !== 'string' || !ISO_INSTANT.test(createdAt)) return undefined;
   const payload = readActionTrace(raw['payload']);
@@ -108,7 +86,6 @@ function readActionTrace(document: unknown): ActionTrace | undefined {
   const summary = readBoundedText(raw['summary'], MAX_TRACE_SUMMARY_CHARS);
   if (summary === undefined) return undefined;
 
-  // A location is a replay precondition, kept whole like a typed value.
   const startPath = readOptional(raw, 'startPath', readInputText);
   const endPath = readOptional(raw, 'endPath', readInputText);
 
@@ -147,14 +124,12 @@ function readActionTrace(document: unknown): ActionTrace | undefined {
   };
 }
 
-/** One side of the recorded delta: absent reads as empty, anything malformed or over the cap as undefined. */
 function readAnchors(document: unknown): TraceTargetDescriptor[] | undefined {
   if (document === undefined) return [];
   if (!Array.isArray(document) || document.length > MAX_TRACE_ANCHORS) return undefined;
   return each(document, readDescriptor);
 }
 
-/** The `modifiers` of a recorded tap-family action: a non-empty list of distinct key modifiers, or undefined when malformed. */
 function readModifiers(document: unknown): readonly KeyModifier[] | undefined {
   if (!Array.isArray(document) || document.length === 0 || document.length > KEY_MODIFIERS.length) return undefined;
   const modifiers: KeyModifier[] = [];
@@ -283,7 +258,6 @@ function readRecordedAction(document: unknown): RecordedAction | undefined {
   }
 }
 
-/** Both scroll verbs can target a list. Only a fixed scroll can carry a repeat count. */
 function readScrollAction(raw: Record<string, unknown>, name: 'scroll' | 'scrollUntil', summary: string): RecordedAction | undefined {
   const direction = raw['direction'];
   const target = readOptional(raw, 'target', readDescriptor);
@@ -297,7 +271,6 @@ function readScrollAction(raw: Record<string, unknown>, name: 'scroll' | 'scroll
   return times === undefined ? undefined : { name, summary, direction, ...target, ...times, ...spans };
 }
 
-/** A point and its place inside a listed node: a point action's own fields, or one end of a drag. */
 function readPointEnd(document: unknown): TracePointEnd | undefined {
   const raw = readObject(document);
   const point = readObject(raw?.['point']);
@@ -327,26 +300,18 @@ function isFraction(value: unknown): value is number {
   return typeof value === 'number' && value >= 0 && value <= 1;
 }
 
-/** A whole number from zero up. */
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
-/** A position in a list: a safe integer from zero up. */
 function isIndex(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-/** A reader from a check: the value when it passes, undefined otherwise. */
 function accept<T>(passes: (value: unknown) => value is T): (value: unknown) => T | undefined {
   return (value) => (passes(value) ? value : undefined);
 }
 
-/**
- * A field that may be absent, ready to spread into the entry: `{}` when
- * absent, the field when `read` takes it, and undefined when it is malformed,
- * which makes the whole entry unreadable.
- */
 function readOptional<Key extends string, T>(
   raw: Record<string, unknown>,
   key: Key,
@@ -395,7 +360,6 @@ function readDescriptor(document: unknown): TraceTargetDescriptor | undefined {
   return descriptor as TraceTargetDescriptor;
 }
 
-/** Known anchor states, each once, in sorted order, as `anchors.ts` writes them; an empty list is never written. */
 function readStates(document: unknown): readonly TraceAnchorState[] | undefined {
   if (!Array.isArray(document) || document.length === 0) return undefined;
   const states = each(document, (state) => (isTraceAnchorState(state) ? state : undefined));
@@ -403,17 +367,14 @@ function readStates(document: unknown): readonly TraceAnchorState[] | undefined 
   return states.every((state, index) => index === 0 || states[index - 1]! < state) ? states : undefined;
 }
 
-/** A well-formed position: two safe integers with the index inside the count. */
 function readPosition(document: unknown): TracePosition | undefined {
   const { index, of } = readObject(document) ?? {};
   if (!Number.isSafeInteger(index) || !Number.isSafeInteger(of)) return undefined;
-  // `of: 1` is an anonymous or minted-test-id target counted alone (`describePosition`); a named target never records a position under two.
   if ((of as number) < 1 || (of as number) > MAX_TRACE_POSITION_OF) return undefined;
   if ((index as number) < 0 || (index as number) >= (of as number)) return undefined;
   return { index: index as number, of: of as number };
 }
 
-/** A SHA-256 digest in hex. */
 function isDigest(value: unknown): value is string {
   return typeof value === 'string' && SHA256_HEX.test(value);
 }
@@ -436,18 +397,15 @@ function readProvenance(document: unknown): TraceProvenance | undefined {
   return { testId, targetId, instructionDigest, ...paramsDigest, ...callIndex, ...agent, ...actor, ...identityDigest };
 }
 
-/** One to `MAX_TRACE_UPLOAD_PATHS` verbatim paths, each a replay input like a typed value. */
 function readInputPaths(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TRACE_UPLOAD_PATHS) return undefined;
   return each(value, readInputText);
 }
 
-/** A recorded key: any non-empty key name up to `maxChars`, a space press's `' '` included, which the grammar takes as a single character. */
 function readKey(value: unknown, maxChars: number): string | undefined {
   return typeof value === 'string' && value !== '' && value.length <= maxChars ? value : undefined;
 }
 
-/** Verbatim replay input: bounded but never trimmed — whitespace can be the value. */
 function readInputText(value: unknown): string | undefined {
   if (typeof value !== 'string' || value === '' || value.length > MAX_TRACE_INPUT_CHARS) {
     return undefined;
@@ -455,7 +413,6 @@ function readInputText(value: unknown): string | undefined {
   return value;
 }
 
-/** A typed value: `readInputText`, except that `''` is valid, since typing it clears a field. */
 function readTypedValue(value: unknown): string | undefined {
   return value === '' ? value : readInputText(value);
 }

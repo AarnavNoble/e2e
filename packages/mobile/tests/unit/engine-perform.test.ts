@@ -1,5 +1,3 @@
-/** Actions and session operations through the engine contract over a scripted client: the command each one issues. */
-
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,7 +47,6 @@ describe('perform', () => {
       ['interactions.press', { ref: '@e4', count: 2, settle: true, settleQuietMs: 150 }],
       ['interactions.press', { ref: '@e4', count: 3, settle: true, settleQuietMs: 150 }],
       ['interactions.longPress', { ref: '@e4', settle: true, settleQuietMs: 150, durationMs: 900 }],
-      // No duration named: the engine's one-second hold, past a Pressable's delayLongPress.
       ['interactions.longPress', { ref: '@e4', settle: true, settleQuietMs: 150, durationMs: 1000 }],
       ['interactions.press', { ref: '@e7', settle: true, settleQuietMs: 150 }],
       ['interactions.hover', { ref: '@e4' }],
@@ -58,20 +55,15 @@ describe('perform', () => {
       ['capture.snapshot', { interactiveOnly: false }],
       ['interactions.fill', { ref: '@e7', text: '', settle: true, settleQuietMs: 150 }],
       ['interactions.press', { ref: '@e6', settle: true, settleQuietMs: 150 }],
-      // A check reads the toggle back to confirm it took the new state.
       ['capture.snapshot', { interactiveOnly: false }],
-      // Enter reaches the field through the soft keyboard, so the unfocused field is tapped first.
       ['interactions.press', { ref: '@e7', settle: true, settleQuietMs: 150 }],
       ['command.keyboard', { action: 'enter' }],
       ['interactions.press', { ref: '@e7', settle: true, settleQuietMs: 150 }],
       ['interactions.type', { text: 'a' }],
-      // Space is typed like a character, the unfocused field tapped first.
       ['interactions.press', { ref: '@e7', settle: true, settleQuietMs: 150 }],
       ['interactions.type', { text: ' ' }],
-      // The node swipe re-reads the screen for the keyboard-aware region.
       ['capture.snapshot', { interactiveOnly: false }],
       ['interactions.pan', { x: 195, y: 620, dx: 0, dy: -200, durationMs: 400, settle: true, settleQuietMs: 150 }],
-      // The root swipe drags the screen, since no scroll container sits under its center, settled like a tap.
       ['capture.snapshot', { interactiveOnly: false }],
       ['interactions.pan', { x: 195, y: 211, dx: 0, dy: 548.6, durationMs: 150, settle: true, settleQuietMs: 150 }],
       ['interactions.drag', { source: '@e4', destination: '@e3' }],
@@ -86,8 +78,6 @@ describe('perform', () => {
     await openHandle(h);
     const about = await observed(h, 'About');
     const before = h.fake.calls.length;
-    // A test step waits for the node to settle and steady before it presses;
-    // the refusal comes before those waits, so no snapshot and no press.
     await expect(h.handle.perform!(about.ref, { kind: 'multiTap', count: 201 }, { ...operation(), origin: 'test' })).rejects.toMatchObject({
       code: 'UNSUPPORTED_CAPABILITY',
       message: expect.stringContaining('at most 200'),
@@ -200,7 +190,6 @@ describe('perform', () => {
     let before = h.fake.calls.length;
     await h.handle.perform!(account.ref, { kind: 'press', key: 'Enter' }, operation());
     expect(h.fake.calls.slice(before).map((call) => call.method)).toEqual(['interactions.press', 'command.keyboard']);
-    // It may be a container of text, where a tap leaves focus in another field.
     before = h.fake.calls.length;
     await expect(h.handle.perform!(account.ref, { kind: 'press', key: 'Backspace' }, operation())).rejects.toMatchObject({
       code: 'UNSUPPORTED_CAPABILITY',
@@ -340,7 +329,6 @@ describe('perform', () => {
     await h.handle.perform!(haptic.ref, { kind: 'tap' }, operation());
     await h.handle.perform!(sound.ref, { kind: 'check' }, operation());
     await h.handle.perform!(haptic.ref, { kind: 'check' }, operation());
-    // Through the location tier too: a located switch still knows its control.
     const [located] = await h.handle.locate!({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'switch', exact: true }, name: { kind: 'string', value: 'Haptic Feedback', exact: true } } }, operation());
     await h.handle.perform!(located!.ref, { kind: 'uncheck' }, operation());
     expect(h.fake.calls.slice(before).filter((call) => call.method === 'interactions.press').map((call) => call.args)).toEqual([
@@ -353,7 +341,6 @@ describe('perform', () => {
 
   it('refuses to uncheck a checked radio without pressing it, and checks it as any toggle', async () => {
     const h = harness();
-    // React Native spells a radio's state into the iOS accessibility value.
     let medium = 'unchecked';
     h.fake.respond('capture.snapshot', () => ({
       nodes: [
@@ -373,7 +360,6 @@ describe('perform', () => {
       message: expect.stringContaining('uncheck cannot clear a radio button'),
     });
     expect(h.fake.methods()).not.toContain('interactions.press');
-    // An unchecked radio is already in the wanted state: nothing is sent.
     await h.handle.perform!(named(root, 'Medium').ref, { kind: 'uncheck' }, operation());
     expect(h.fake.methods()).not.toContain('interactions.press');
     await h.handle.perform!(named(root, 'Medium').ref, { kind: 'check' }, operation());
@@ -412,7 +398,6 @@ describe('perform', () => {
     const h = harness();
     const airplane = toggling(SETTINGS_NODES, { '@e6': [6] });
     let pressed = false;
-    // 40 ms reads in a 300 ms budget: the poll at ~180 ms leaves 120 ms, enough for one more read only when the sleep is cut short.
     h.fake.respond('capture.snapshot', () => {
       if (!pressed) return { ...SETTINGS_SNAPSHOT, nodes: airplane.nodes() };
       return new Promise((resolve) => setTimeout(() => resolve({ ...SETTINGS_SNAPSHOT, nodes: airplane.nodes() }), 40));
@@ -447,7 +432,6 @@ describe('perform', () => {
     h.fake.respond('capture.snapshot', () => SETTINGS_SNAPSHOT);
     await openHandle(h);
     const toggle = await observed(h, 'Airplane Mode');
-    // The launch's transition is long over when the tap goes out.
     await new Promise((resolve) => setTimeout(resolve, 6_000));
     await expect(h.handle.perform!(toggle.ref, { kind: 'check' }, { ...operation(), timeoutMs: 300 })).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     h.fake.respond('capture.snapshot', () => ({
@@ -472,7 +456,6 @@ describe('perform', () => {
     h.fake.respond('capture.snapshot', () => {
       if (!pressed) return { ...SETTINGS_SNAPSHOT, nodes: airplane.nodes() };
       reads += 1;
-      // The first read after the tap is cut and lacks the toggle; the second, whole, shows it still unset.
       return reads === 1 ? { ...SETTINGS_SNAPSHOT, nodes: withoutAirplane, truncated: true } : { ...SETTINGS_SNAPSHOT, nodes: SETTINGS_NODES };
     });
     h.fake.respond('interactions.press', () => {
@@ -550,8 +533,6 @@ describe('perform', () => {
     const row = (ref: string, index: number, label: string, y: number, on: boolean) => ({
       ref, index, parentIndex: 0, depth: 1, type: 'switch', label, value: on ? '1' : '0', rect: { x: 0, y, width: 390, height: 44 },
     });
-    // The first row's tap removes it and lifts the rows below it one slot; or
-    // it checks it and the app moves it below its unchecked sibling.
     const layouts = {
       removed: [row('@e7', 7, 'Bluetooth', 170, false), row('@e8', 8, 'Cellular', 214, false)],
       reordered: [row('@e7', 7, 'Bluetooth', 170, false), row('@e6', 6, 'Wi-Fi', 214, true)],
@@ -807,7 +788,6 @@ describe('perform', () => {
     expect(reads).toBe(2);
   });
 
-  /** A device whose first capture after the tap takes `readMs` and is unreadable, then answers at once; the toggle is on by then. */
   async function unreadableAfterSlowRead(readMs: number, timeoutMs: number): Promise<{ result: Promise<void>; reads: () => number }> {
     autoAdvanceTimers();
     const h = harness();
@@ -882,7 +862,6 @@ describe('perform', () => {
     expect(reads).toBe(2);
   });
 
-  /** Checks Airplane Mode on a device whose press changes nothing it reports and whose every capture after it is `afterPress(read)`. */
   async function checkWithReads(afterPress: (read: number) => unknown, timeoutMs = 400): Promise<{ result: Promise<void>; h: Harness; reads: () => number }> {
     const h = harness();
     let pressed = false;
@@ -1029,22 +1008,18 @@ describe('perform', () => {
       { kind: 'selectOption', value: 'x' },
       { kind: 'setInputFiles', paths: ['/tmp/x'] },
       { kind: 'setInputFilePayloads', files: [{ name: 'x', mimeType: 'text/plain', buffer: new Uint8Array([120]) }] },
-      // Named keys other than Enter, Space, and Backspace, and every modifier, have no soft-keyboard equivalent.
       { kind: 'press', key: 'Escape' },
       { kind: 'press', key: 'Tab' },
       { kind: 'press', key: 'Delete' },
       { kind: 'press', key: 'Control+a' },
       { kind: 'press', key: 'Shift+Enter' },
-      // A tap would activate the row; focus is for editable fields only.
       { kind: 'focus' },
-      // The row-level cell exposes no checked state; a blind flip could undo a correct one.
       { kind: 'check' },
     ] as const) {
       await expect(h.handle.perform!(about.ref, action, operation())).rejects.toMatchObject({
         code: 'UNSUPPORTED_CAPABILITY',
       });
     }
-    // The root takes swipe only.
     await expect(h.handle.perform!({ id: 'root', revision: '' }, { kind: 'tap' }, operation())).rejects.toMatchObject({
       code: 'NOT_ACTIONABLE',
     });
@@ -1072,12 +1047,10 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
     await openHandle(h);
     const location = async (harnessed: Harness) => (await harnessed.handle.observe!({}, operation())).location;
     expect(await location(h)).toBe('com.apple.Preferences / General');
-    // No title bar: the app alone. The app identity is remembered from the launch when the snapshot omits it.
     h.fake.respond('capture.snapshot', () => ({ nodes: [{ ref: '@e1', type: 'button', label: 'Go' }] }));
     expect(await location(h)).toBe('com.apple.Preferences');
     h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, appBundleId: 'other.app' }));
     expect(await location(h)).toBe('other.app / General');
-    // An OS-routed link can open an app without reporting its identity.
     const cold = harness({ platform: 'android' }, false);
     await openHandle(cold);
     cold.fake.respond('apps.open', () => ({}));
@@ -1088,7 +1061,6 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
 
   it('returns screenshots as PNG bytes, masks secure fields in them, refuses a full page or a clip, and refuses an unmaskable one', async () => {
     const h = harness();
-    // A third of the 390x844 viewport: the mask scales the Password field's bounds (y=270, 44 tall) to the image.
     const image = { width: 130, height: 282, channels: 3 as const, pixels: new Uint8Array(130 * 282 * 3).fill(200) };
     const temporaryFiles: string[] = [];
     h.fake.respond('capture.screenshot', (args) => {
@@ -1219,7 +1191,6 @@ describe('session hooks, viewport swipe, location, artifacts', () => {
     await h.handle.openApp!({ restart: true }, operation());
     expect(openedAfterSettle).toBe(true);
 
-    // A command that never settles fails the launch within its budget instead of racing it.
     h.fake.respond('interactions.press', () => new Promise<void>(() => undefined));
     const stuck = await observed(h, 'About');
     const abort = new AbortController();

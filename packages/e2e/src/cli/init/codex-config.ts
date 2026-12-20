@@ -2,12 +2,10 @@ import { getStaticTOMLValue, parseTOML, type AST } from 'toml-eslint-parser';
 
 type Table = AST.TOMLTopLevelTable | AST.TOMLTable | AST.TOMLInlineTable;
 
-/** TOML tables exclude the parser's arrays and date values. */
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
 }
 
-/** Reads Codex project settings as TOML 1.0. */
 export function readCodexConfig(text: string): Record<string, unknown> {
   const document = getStaticTOMLValue(parseTOML(text, { tomlVersion: '1.0' }));
   const servers = document.mcp_servers;
@@ -23,7 +21,6 @@ export function readCodexConfig(text: string): Record<string, unknown> {
   return document;
 }
 
-/** Updates only the launch values, preserving comments, formatting, and other settings. */
 export function updateCodexConfig(text: string, entry: { readonly command: string; readonly args: readonly string[] }): string {
   let content = text;
   if (content.trim() === '') content += `${content.endsWith('\n') || content === '' ? '' : '\n'}[mcp_servers.e2e]\n`;
@@ -34,14 +31,12 @@ export function updateCodexConfig(text: string, entry: { readonly command: strin
   return content;
 }
 
-/** Replaces a value or inserts a dotted key into its nearest existing table. */
 function setLaunchValue(text: string, keys: readonly string[], value: string | readonly string[]): string {
   const root = parseTOML(text, { tomlVersion: '1.0' }).body[0];
   let container = root as Table;
   let depth = 0;
   let existing: AST.TOMLContentNode | undefined;
 
-  /** Finds the value and the deepest table that can hold a missing key. */
   function visit(node: Table, prefix: readonly (string | number)[]): void {
     if (prefix.length > keys.length || !prefix.every((key, index) => key === keys[index])) return;
     if (prefix.length >= depth) {

@@ -16,7 +16,6 @@ import { stubEngine } from '../helpers/fake-engine.ts';
 const ROOT = '/tmp/e2e-agent-config-project';
 const BASE_ENV = { APP_URL: 'http://localhost:3000' } as NodeJS.ProcessEnv;
 
-/** A structurally valid AI SDK model that must never be called. */
 function fakeModel(provider: string, modelId: string): SdkLanguageModel {
   return {
     specificationVersion: 'v4',
@@ -208,7 +207,6 @@ describe('the built-in agent options', () => {
         `agents.ux.tools.${name}: the ${name} tool name is reserved for the tool the harness adds in ${surface}; rename it`,
       );
     }
-    // The list is the tools those surfaces really add.
     const sessionTools = Object.keys({ locate: true, run_code: true, test_lines: true, ...recordingTools({} as never) });
     expect([...HARNESS_TOOL_NAMES.keys()].toSorted()).toEqual(['complete_step', FINDING_TOOL_NAME, ...sessionTools].toSorted());
   });
@@ -330,7 +328,6 @@ describe('run limits', () => {
       const config = resolve({ agents }, BASE_ENV, selected === undefined ? undefined : { agents: selected });
       expect(config.limits).toMatchObject({ maxAgentContextBytes: 32_768, maxObservationBytes: 65_536, maxModelTokensPerCall: 200_000, maxLedgerBytes: 8_192 });
     }
-    // The implicit default agent counts too.
     expect(resolve({ agents: { ux: { maxInputTokens: 8_000, maxContextBytes: 1_024 } } }).limits).toMatchObject({ maxModelTokensPerCall: 64_000, maxAgentContextBytes: 16_384 });
   });
 
@@ -342,8 +339,6 @@ describe('run limits', () => {
 
 describe('model error classification', () => {
   it('separates an aborted attempt from an elapsed step budget', async () => {
-    // A slow provider is a test timeout (exit 1); only an aborted attempt is a
-    // runner cancellation (exit 3). Verified through the public adapter.
     const { createModelAdapter } = await import('@e2e-dev/core/lib/agent/model/sdk');
     const model = createGateway({ apiKey: 'x', baseURL: 'https://127.0.0.1:1/v1' }).languageModel('openai/unreachable');
     const adapter = createModelAdapter({ provider: model.provider, id: model.modelId, model });
@@ -382,8 +377,6 @@ describe('model error classification', () => {
   });
 
   it('retries a retryable provider failure and reports the underlying cause', async () => {
-    // The retry chain is wrapped by the SDK once exhausted; the surfaced error
-    // must still name the provider failure rather than the wrapper.
     const failing = scriptedFailure({ statusCode: 503, isRetryable: true });
     const adapter = await instanceAdapter(failing.model);
     vi.useFakeTimers();
@@ -402,10 +395,8 @@ describe('model error classification', () => {
   });
 });
 
-/** Exceeds the SDK's 2s-doubling backoff across every retry of one call. */
 const TRANSPORT_BACKOFF_BUDGET_MS = 120_000;
 
-/** Builds the adapter for a caller-supplied AI SDK model instance. */
 async function instanceAdapter(model: unknown) {
   const { createModelAdapter } = await import('@e2e-dev/core/lib/agent/model/sdk');
   return createModelAdapter({
@@ -415,7 +406,6 @@ async function instanceAdapter(model: unknown) {
   });
 }
 
-/** A model instance that always fails one way, counting the attempts made. */
 function scriptedFailure(options: { statusCode: number; isRetryable: boolean }) {
   let attempts = 0;
   return {
@@ -442,7 +432,6 @@ function scriptedFailure(options: { statusCode: number; isRetryable: boolean }) 
   };
 }
 
-/** A minimal hand-rolled step executor; each call constructs a fresh one. */
 function brain() {
   return {
     name: 'custom-brain',
@@ -451,12 +440,10 @@ function brain() {
   };
 }
 
-/** A read-only project tool that is never called. */
 function readOnlyTool() {
   return defineTool({ description: 'looks something up', inputSchema: z.object({}), execute: async () => 'found' }, { mutates: false });
 }
 
-/** The minimal model call used by the error-classification tests. */
 function modelCall() {
   return {
     system: 's',
@@ -506,7 +493,6 @@ describe('named agents', () => {
   it('rejects the removed agent key with the replacement, bad names, and a non-object agents', () => {
     expect(() => resolve({ agent: { model: fakeModel('openai', 'gpt-5.4-mini') } } as never)).toThrow(/agents: \{ default: <what agent held> \}/);
     expect(() => resolve({ agents: { 'u x': {} } })).toThrow(/invalid agent name "u x"/);
-    // An agent's name is an artifact path segment, so `.` and `..` are out.
     expect(() => resolve({ agents: { '..': {} } })).toThrow(/invalid agent name "\.\."/);
     expect(() => resolve({ agents: { '.': {} } })).toThrow(/invalid agent name "\."/);
     expect(resolve({ agents: { 'v1.2': {} } }).agents.has('v1.2')).toBe(true);

@@ -1,5 +1,3 @@
-/** `writeBlob`: a Blob or chunks streamed into a file, and what it leaves behind when the write stops part-way. */
-
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -32,7 +30,6 @@ describe('writeBlob', () => {
     function* chunks(): Generator<Uint8Array> {
       try {
         for (let sent = 1; ; sent += 1) {
-          // The second chunk is made once the first is written: abort between them.
           if (sent === 2) controller.abort(new Error('stopped'));
           yield new Uint8Array(1024).fill(sent);
         }

@@ -1,10 +1,7 @@
-/** Compile-time assertions for `screen.webMcp` and the `webMcp` option. */
 import type { WebContext, WebMcp, WebMcpTool, WebOptions, WebScreen } from '../../src/index.ts';
 import type { JsonValue } from '@e2e-dev/core';
 
-/** True only when A and B are the same type: `any`, `unknown`, and a dropped `readonly` all fail it. */
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
-/** Compiles only when given `true`. */
 function assertTrue<T extends true>(): T | undefined {
   return undefined;
 }

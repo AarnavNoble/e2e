@@ -25,7 +25,6 @@ import type { StepAttachmentRequest, StepAttachmentResponse, StepHoldMessage } f
 
 type Attachment = {
   readonly id: string;
-  /** Which gateway attached, for the phrasing of hints and errors. */
   readonly gateway: SessionGateway;
   catalog: SessionCatalog | undefined;
   readonly signal: AbortSignal;
@@ -36,7 +35,6 @@ type Attachment = {
   running: boolean;
 };
 
-/** What a held test's tool calls run with: the attempt's runtime, its target, and how the run was started. */
 type HeldTestToolsOptions = {
   readonly output: string;
   readonly runtime: AgentContext;
@@ -53,19 +51,16 @@ type RecordingSave = {
   readonly error?: unknown;
 };
 
-/** Tool calls on the engine session of a held test attempt. */
 export class HeldTestTools {
   private attachment: Attachment | undefined;
   private readonly saves: Promise<RecordingSave>[] = [];
 
   constructor(private readonly options: HeldTestToolsOptions) {}
 
-  /** The ID of the attempt running in this worker. */
   get attemptId(): string {
     return this.options.runtime.attempt.attemptId;
   }
 
-  /** The test title and target name, redacted for the attachment. */
   get attachmentLabels(): StepHoldMessage['attachmentLabels'] {
     const { redact, attempt, target } = this.options.runtime;
 
@@ -75,16 +70,10 @@ export class HeldTestTools {
     };
   }
 
-  /**
-   * Whether the attachment is running a call.
-   *
-   * While true, app logs and screen updates are left out of the test trace.
-   */
   get runningCall(): boolean {
     return this.attachment?.running === true;
   }
 
-  /** Handles an attachment request and redacts its reply before sending it. */
   async request(requestId: string, request: StepAttachmentRequest): Promise<StepAttachmentResponse> {
     const { redact } = this.options.runtime;
 
@@ -157,7 +146,6 @@ export class HeldTestTools {
     }
   }
 
-  /** Opens an attachment with a catalog and the screen at the hold. */
   private async attach(
     requestId: string,
     attachId: string,
@@ -238,7 +226,6 @@ export class HeldTestTools {
     }
   }
 
-  /** Finds the attachment and catalog for a call or tool detail request. */
   private catalogFor(attachmentId: string) {
     const attachment = this.attachment;
 
@@ -249,12 +236,10 @@ export class HeldTestTools {
     return { attachment, catalog: attachment.catalog };
   }
 
-  /** Cancels a single request, including one still waiting its turn. */
   cancel(requestId: string): void {
     this.attachment?.requests.get(requestId)?.abort();
   }
 
-  /** Ends the attachment and starts saving its recording. */
   end(reason: Error): Promise<RecordingSave> | undefined {
     const attachment = this.attachment;
 
@@ -296,14 +281,12 @@ export class HeldTestTools {
     return saving;
   }
 
-  /** Waits for recording saves before the engine session closes. */
   async settleRecordings(): Promise<unknown[]> {
     const saves = await Promise.all(this.saves);
 
     return saves.flatMap((save) => 'error' in save ? [save.error] : []);
   }
 
-  /** Resolves a catalog entry, excluding inherited object members. */
   private tool(attachment: Attachment, catalog: SessionCatalog, name: string): SessionCatalog['tools'][string] {
     const tool = catalogTool(catalog, name);
 
@@ -314,7 +297,6 @@ export class HeldTestTools {
     throw unavailableSessionTool(this.options.runtime.target.name, catalog, name, attachment.gateway);
   }
 
-  /** Cancellation answers the caller immediately. The queue waits for the body, even if it ignores the signal. */
   private async run<T>(requestId: string, attachment: Attachment, body: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const request = new AbortController();
     attachment.requests.set(requestId, request);
@@ -344,7 +326,6 @@ export class HeldTestTools {
     }
   }
 
-  /** Builds the reusable grammar and observation context without opening a recorded step. */
   private async createCatalog(
     callSignal: AbortSignal,
     attachment: Attachment,
@@ -414,17 +395,12 @@ export class HeldTestTools {
       steps: new StepRecorder(this.attemptId, { redact }),
     };
     let screenshots: ArtifactSink | undefined;
-    // `run_code`'s attempt: the held test's session, with what the engine adds to `context` over it as a standalone
-    // session's code gets it. Built on the first call and kept for the attachment, as a standalone session keeps its own,
-    // so what a member keeps (a route the engine holds) carries from one call to the next. The
-    // code's calls are the session's, not the held test's steps: they record here, and a step hold never stops them.
     const statementBudget = new AttemptBudget(signal, new Deadline(Number.POSITIVE_INFINITY));
     const buildCodeAttempt = () => {
       const steps = new StepRecorder(this.attemptId, { redact, appLogs: this.options.runtime.steps.appLogs });
       const target = this.options.target;
       const runId = this.options.runId;
       const attemptId = this.attemptId;
-      // Its `app` is on the first screen, as `run_code`'s `screen` is, so `app.open()` and `screen` never act on two windows.
       const members = createEngineMembers({ config, target, session, steps, budget: statementBudget, runId, attemptId, artifacts });
       return {
         agentRuntime: { ...runtime, engine: members.engine, steps },
@@ -439,7 +415,6 @@ export class HeldTestTools {
       params: sessionSecretParams(config),
       timeoutMs: 0,
       callSignal: () => budget.signal,
-      /** Keeps observed pixels as an artifact of the attachment. */
       attachScreenshot: async (pixels, label) => {
         screenshots ??= localArtifacts(path.join(outputLayout(this.options.output).results, 'mcp', sessionId), sessionId, () => undefined).sink;
         const name = await writeScreenshot(screenshots.dir, label, pixels.data);
@@ -483,7 +458,6 @@ export class HeldTestTools {
       },
       runCode: {
         attempt: (requestSignal) => {
-          // Each call runs in its own phase of the attachment's one budget, cancelled with that call.
           statementBudget.enter(requestSignal ?? signal, Number.POSITIVE_INFINITY);
           codeAttempt ??= buildCodeAttempt();
           return codeAttempt;
@@ -494,7 +468,6 @@ export class HeldTestTools {
     });
   }
 
-  /** Creates a locator over the held session with the attachment's budget. */
   private locator(budget: Pick<AttemptBudget, 'signal' | 'deadline'>): LocatorEngine {
     const { config, redact } = this.options.runtime;
 

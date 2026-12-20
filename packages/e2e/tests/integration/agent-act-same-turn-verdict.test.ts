@@ -1,11 +1,3 @@
-/**
- * A `complete_step` the model sends in the same turn as the step's last
- * action: it waits for that action instead of skipping it, ends the step
- * without a turn spent reading the result, and is refused when the action
- * failed or had no visible effect. A call after it in the turn never runs.
- * Real Playwright observations and actions on the fixture app.
- */
-
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,7 +6,6 @@ import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { installFakeLoopModel, loopCalls, nodeIdFor } from '../helpers/fake-loop-model.ts';
 import { resultByTitle, runProject } from '../helpers/run-project.ts';
 
-/** The counter suite, checking the count the step leaves behind. */
 function counterSuite(count: number): string {
   return `import { test, expect } from 'e2e';
 
@@ -55,12 +46,10 @@ test('runs the check', async ({ app, agent }) => {
 });
 `;
 
-/** A tool-loop executor whose only tool is `check`, as the project wrote it. */
 function checkExecutor(check: ToolSet[string]) {
   return createToolLoopExecutor({ name: 'check-only', buildPrompt: (ctx) => ctx.step.instruction, tools: () => ({ check }) });
 }
 
-/** An async iterable of `values`, then `error` thrown when one is given. */
 async function* outputs(values: readonly string[], error?: Error): AsyncGenerator<string> {
   for (const value of values) yield value;
   if (error !== undefined) throw error;
@@ -98,7 +87,6 @@ describe('a verdict sent in the same turn as the last action', () => {
       expect(step.metrics!.actionSteps).toBe(1);
       expect(step.metrics!.modelCalls).toBe(1);
       expect(loopCalls).toHaveLength(1);
-      // The rule that tells the model it may do this goes out with every step.
       expect(loopCalls[0]!.system).toContain('send that action and then complete_step with status "passed" in one reply');
     } finally {
       project.cleanup();

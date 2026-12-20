@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Prepares a review workspace in the current worktree, under the hidden
-// `.pr-walkthrough/<owner>-<repo>-<n>/`: PR data, the merge base, and a checkout at the
-// PR head. Usage: init.mjs <pr-url> [--clone <local-clone>]
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -35,7 +32,6 @@ const here = attempt(() => git(process.cwd(), 'rev-parse', '--show-toplevel'));
 const dir = join(here ?? process.cwd(), '.pr-walkthrough', `${owner}-${repo}-${number}`);
 mkdirSync(join(dir, 'logs'), { recursive: true });
 if (here) {
-  // Kept out of `git status` without touching the repo's own .gitignore.
   const exclude = git(here, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
   mkdirSync(dirname(exclude), { recursive: true });
   const ignored = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
@@ -56,10 +52,8 @@ const threads = run('gh', [
 ]);
 writeFileSync(join(dir, 'review-comments.jsonl'), threads);
 
-/** Use this checkout only when it belongs to the requested repository. */
 function currentClone() {
   if (!here) return null;
-  // gh resolves a renamed repo, a comparison of remote URLs would not.
   const name = attempt(() => run('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], {
     cwd: here, stdio: ['ignore', 'pipe', 'ignore'],
   }).trim());
@@ -70,11 +64,8 @@ const localClone = cloneFlag >= 0 ? rest[cloneFlag + 1] : currentClone();
 const headRef = `refs/pr-walkthrough/${number}/head`;
 const baseRef = `refs/pr-walkthrough/${number}/base`;
 const refspecs = [`+pull/${number}/head:${headRef}`, `+refs/heads/${pr.baseRefName}:${baseRef}`];
-// A second copy of the repo inside the worktree would be picked up by its
-// test runners and linters, so one is only ever made in /tmp.
 const spare = `/tmp/pr-walkthrough-${owner}-${repo}-${number}`;
 
-/** Reuse a clean checkout at the PR head, keeping other work in place. */
 function prepareCheckout() {
   if (localClone) {
     git(localClone, 'fetch', '--quiet', 'origin', ...refspecs);
@@ -87,7 +78,6 @@ function prepareCheckout() {
   } else if (!existsSync(spare)) {
     run('gh', ['repo', 'clone', slug, spare, '--', '--filter=blob:none', '--quiet']);
   }
-  // An earlier run may have made a separate clone with refs of its own.
   git(spare, 'fetch', '--quiet', 'origin', ...refspecs);
   git(spare, 'checkout', '--quiet', '--detach', headRef);
   return spare;
@@ -108,7 +98,6 @@ const checks = (pr.statusCheckRollup ?? []).reduce((acc, c) => {
   acc[state] = (acc[state] ?? 0) + 1;
   return acc;
 }, {});
-// The line is pasted into a shell, and a path may hold a space.
 const quote = (path) => `'${path.replaceAll("'", "'\\''")}'`;
 const targets = checkout === spare ? [spare, dir] : [dir];
 const prune = checkout === spare && localClone ? ` && git -C ${quote(localClone)} worktree prune` : '';

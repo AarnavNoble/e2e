@@ -47,7 +47,6 @@ void test('drops the label on a conflict, a draft, compliance, a pending decisio
 });
 
 void test('failingHeadChecks uses the latest run per workflow and flags definite failures', () => {
-  // Superseded failed/cancelled run followed by a newer passing or in-progress run is not failing.
   assert.deepEqual(
     failingHeadChecks(
       [
@@ -65,7 +64,6 @@ void test('failingHeadChecks uses the latest run per workflow and flags definite
     [],
   );
 
-  // Latest run ending in a definite failure or failing status context is flagged.
   assert.deepEqual(
     failingHeadChecks(
       [

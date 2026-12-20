@@ -1,5 +1,3 @@
-/** What a mobile handle adds to `context`, over a scripted client: input, the viewport, the raw session, and the keyboard. */
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { launch, secrets } from '@e2e-dev/core';
 import { AppError } from 'agent-device';
@@ -112,7 +110,6 @@ describe('context device members', () => {
         code: 'INVALID_ARGUMENT',
         message: expect.stringContaining('not a hardware button; press one of volume-up, volume-down, power'),
       });
-      // The recorder labels the step before the method runs, and redacts the label as text.
       expect(labelOf('context.pressButton', bad as never)).toBe(String(bad));
     }
     expect(ios.fake.calls).toHaveLength(iosBefore);
@@ -127,7 +124,6 @@ describe('context device members', () => {
   describe('viewport', () => {
     it('reads the iOS viewport without pixels, preserves fractional points, isolates the returned object, and follows rotation', async () => {
       const h = harness();
-      // An iPad app window resized in Stage Manager can measure a fraction of a point.
       h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, viewport: { width: 507.5, height: 694.5 } }));
       await openHandle(h);
       const screen = screenFor(h);
@@ -157,7 +153,6 @@ describe('context device members', () => {
         coordinates: { unit: 'dp' as const, pixelDensity: 2.625 },
       });
       h.fake.respond('capture.snapshot', () => window(1080 / 2.625, 2400 / 2.625));
-      // Under dp the screenshot reports the whole display, the navigation bar included.
       h.fake.respond('capture.screenshot', () => ({ logicalWidth: 411, logicalHeight: 914 }));
       await openHandle(h);
       const screen = screenFor(h);
@@ -320,7 +315,6 @@ describe('context device members', () => {
       );
     };
     const KEYBOARD_FRAME = { x: 0, y: 583, width: 390, height: 261 };
-    /** A form in a scroll view with a checkbox row across the centre of the screen, where a drag from the centre would toggle it. */
     const FORM_NODES = [
       { ref: '@e1', index: 0, depth: 0, type: 'application', label: 'Order', rect: { x: 0, y: 0, width: 390, height: 844 } },
       { ref: '@e2', index: 1, parentIndex: 0, depth: 1, type: 'scroll-view', rect: { x: 0, y: 100, width: 390, height: 744 } },
@@ -329,7 +323,6 @@ describe('context device members', () => {
     ];
     const KEYBOARD_UP = { ...SETTINGS_SNAPSHOT, nodes: FORM_NODES, keyboard: { kind: 'visible', frame: KEYBOARD_FRAME } };
     const KEYBOARD_GONE = { ...SETTINGS_SNAPSHOT, nodes: FORM_NODES, keyboard: { kind: 'absent' } };
-    /** Answers the captures the dismissal takes, in order, then the last one forever. */
     const captures = (h: Harness, snapshots: readonly unknown[]) => {
       let taken = 0;
       h.fake.respond('capture.snapshot', () => snapshots[Math.min(taken++, snapshots.length - 1)]);
@@ -342,13 +335,11 @@ describe('context device members', () => {
       const brand = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'textbox', exact: true }, name: { kind: 'string', value: 'Brand', exact: true } } } as const;
       const brandByText = { kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Brand', exact: true } } } as const;
       h.fake.respond('capture.snapshot', () => ({ ...KEYBOARD_UP, nodes: below }));
-      // A role query never matches a hidden node; a text query still finds it, hidden.
       expect(await h.handle.locate!(brand, operation())).toEqual([]);
       expect((await h.handle.locate!(brandByText, operation()))[0]?.states?.hidden).toBe(true);
       h.fake.respond('capture.snapshot', () => ({ ...KEYBOARD_GONE, nodes: below }));
       expect((await h.handle.locate!(brand, operation()))[0]?.states?.hidden).toBeUndefined();
 
-      // Without a measured frame, the keyboard band reaches from the keyboard element down to the bottom of the screen.
       const keyboard = { ref: '@e9', index: 8, parentIndex: 0, depth: 1, type: 'Keyboard', rect: { x: 0, y: 600, width: 390, height: 216 } };
       const underDock = [...FORM_NODES, { ref: '@e5', index: 4, parentIndex: 1, depth: 2, type: 'text-field', label: 'Brand', rect: { x: 20, y: 820, width: 350, height: 20 } }, keyboard];
       h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, viewport: { width: 390, height: 844 }, nodes: underDock }));
@@ -381,17 +372,13 @@ describe('context device members', () => {
       h.fake.respond('command.keyboard', NO_DISMISS_KEY);
       captures(h, [KEYBOARD_UP, KEYBOARD_GONE]);
       await keys.dismiss();
-      // The centre (195, 422) is on the checkbox, so the drag starts on the nearest row of the grid clear of it, and runs 3 percent of the width.
       expect(h.fake.calls.filter((call) => call.method === 'interactions.swipe').map((call) => call.args)).toEqual([
         { from: { x: 195, y: 383 }, to: { x: expect.closeTo(183.3, 2), y: 383 } },
       ]);
     });
 
-    // A pad of controls covers the centre down to the strip, so the only point clear of controls and above
-    // the strip is above the pad. Under the strip's top but over the keys' top would be on the strip.
     const PAD = { ref: '@e5', index: 4, parentIndex: 1, depth: 2, type: 'other', label: 'Pad', rect: { x: 0, y: 200, width: 390, height: 250 } };
     const STRIP = { ref: '@e6', index: 5, parentIndex: 0, depth: 1, type: 'other', identifier: 'SystemInputAssistantView', rect: { x: 0, y: 460, width: 390, height: 44 } };
-    // A strip holding only text is no control, so nothing but the keyboard's top keeps the drag off it.
     const STRIP_WORDS = { ref: '@e7', index: 6, parentIndex: 5, depth: 2, type: 'StaticText', label: 'Hello', rect: { x: 0, y: 460, width: 130, height: 44 } };
 
     it('starts the drag above the suggestion strip, over the keys or over a frame derived from them', async () => {
@@ -416,7 +403,6 @@ describe('context device members', () => {
     });
 
     it('does not take the suggestion strip alone for the soft keyboard', async () => {
-      // With a hardware keyboard, XCTest lists the strip and no keys.
       const h = harness();
       await openHandle(h);
       await observed(h, 'Back');
@@ -440,11 +426,9 @@ describe('context device members', () => {
         let taken = 0;
         h.fake.respond('capture.snapshot', () => new Promise((resolve) => setTimeout(() => resolve(snapshots[Math.min(taken++, snapshots.length - 1)]), ms)));
       };
-      // After the drag the keyboard slides out: a rejected frame and no key, while each capture takes 800 ms of the 5 s budget.
       slow([KEYBOARD_UP, moving], 800);
       await keys.dismiss();
       expect(h.fake.calls.filter((call) => call.method === 'interactions.swipe')).toHaveLength(1);
-      // A read that never settles fails as still moving, not as a timeout.
       slow([moving], 1_000);
       await expect(keys.isShown()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('Read it again') });
     });
@@ -540,7 +524,6 @@ describe('context device members', () => {
       };
       captures(h, [screen, screen, moved, KEYBOARD_GONE]);
       await keyboardOn(h.handle).dismiss();
-      // The last capture puts a toolbar button over the centre. Start above it and end halfway down the keyboard.
       expect(h.fake.lastArgs('interactions.pan')).toEqual({ x: 195, y: 383, dx: 0, dy: 330.5, durationMs: 300 });
     });
 
@@ -600,7 +583,6 @@ describe('context device members', () => {
       };
       captures(h, [header, KEYBOARD_GONE]);
       await keys.dismiss();
-      // The centre is clear but outside the scroll view, which ends at y 300: the drag starts on its lowest row of the grid instead.
       expect(h.fake.lastArgs('interactions.swipe')).toMatchObject({ from: { x: 195, y: expect.closeTo(295.25, 2) } });
     });
 
@@ -683,7 +665,6 @@ describe('context device members', () => {
       const sparse = { nodes: [{ ref: '@e1', type: 'application' }], snapshotQuality: { state: 'sparse' } };
       captures(h, [KEYBOARD_UP, sparse, KEYBOARD_UP, KEYBOARD_GONE]);
       await keys.dismiss();
-      // The sparse tree after the first drag is retried, not trusted: the keyboard it hid is still up, so the second drag follows.
       expect(h.fake.calls.filter((call) => call.method === 'interactions.swipe')).toHaveLength(2);
     });
 
@@ -731,14 +712,12 @@ describe('context device members', () => {
       const before = h.fake.calls.length;
       const cases: ReadonlyArray<readonly [unknown, readonly unknown[], boolean]> = [
         [{ kind: 'visible', frame }, SETTINGS_NODES, true],
-        // The measurement wins over a keyboard element the tree still lists.
         [{ kind: 'absent' }, [...SETTINGS_NODES, KEYBOARD_NODE], false],
         [{ kind: 'derived', derivation: 'docked-tree', frame }, SETTINGS_NODES, true],
         [{ kind: 'visibility-only', visible: true }, SETTINGS_NODES, true],
         [{ kind: 'visibility-only', visible: false }, [...SETTINGS_NODES, KEYBOARD_NODE], false],
         [{ kind: 'tree-rejected', derivation: 'docked-tree', visible: false }, [...SETTINGS_NODES, KEYBOARD_NODE], false],
         [{ kind: 'tree-rejected', derivation: 'docked-tree', visible: true }, SETTINGS_NODES, true],
-        // A keyboard still sliding in: agent-device lists its keys but rejects the frame.
         [{ kind: 'tree-rejected', derivation: 'docked-tree' }, [...SETTINGS_NODES, KEYBOARD_NODE], true],
         [{ kind: 'unmeasurable', reason: 'window-list-unavailable' }, [...SETTINGS_NODES, KEYBOARD_NODE], true],
         [undefined, [...SETTINGS_NODES, KEYBOARD_NODE], true],
@@ -758,7 +737,6 @@ describe('context device members', () => {
       h.fake.respond('command.keyboard', () => {
         throw new AppError('UNSUPPORTED_OPERATION', 'Unable to dismiss the iOS keyboard: the keyboard exposes no dismiss key');
       });
-      // A probe that says hidden outranks keys the tree still lists, for both.
       h.fake.respond('capture.snapshot', () => ({ ...SETTINGS_SNAPSHOT, nodes: [...SETTINGS_NODES, KEYBOARD_NODE], keyboard: { kind: 'visibility-only', visible: false } }));
       expect(await keys.isShown()).toBe(false);
       await keys.dismiss();
@@ -795,13 +773,11 @@ describe('context device members', () => {
       const keys = keyboardOn(h.handle);
       const moving = { ...SETTINGS_SNAPSHOT, nodes: SETTINGS_NODES, keyboard: { kind: 'tree-rejected', derivation: 'docked-tree' } };
       let taken = 0;
-      // A number pad sliding in lists no key until it lands.
       h.fake.respond('capture.snapshot', () => (taken++ < 2 ? moving : { ...SETTINGS_SNAPSHOT, keyboard: { kind: 'derived', derivation: 'docked-tree', frame: KEYBOARD_NODE.rect } }));
       expect(await keys.isShown()).toBe(true);
       expect(taken).toBe(3);
 
       const offScreen = { ...KEYBOARD_NODE, rect: { ...KEYBOARD_NODE.rect, y: 900 } };
-      // No key at all, and a keyboard left below the screen after it was dismissed.
       for (const nodes of [SETTINGS_NODES, [...SETTINGS_NODES, offScreen]]) {
         taken = 0;
         h.fake.respond('capture.snapshot', () => {
@@ -822,7 +798,6 @@ describe('context device members', () => {
       h.fake.respond('capture.snapshot', () => SETTINGS_SNAPSHOT);
       await expect(keys.isShown()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', retryable: false, message: expect.stringContaining('no keyboard reading') });
 
-      // A keyboard left below the screen after dismissal or with no viewport bounds is not on screen.
       for (const snapshot of [
         { ...SETTINGS_SNAPSHOT, nodes: [...SETTINGS_NODES, offScreen] },
         { ...SETTINGS_SNAPSHOT, nodes: [...SETTINGS_NODES, offScreen], keyboard: { kind: 'unmeasurable', reason: 'keyboard-not-observed' } },
@@ -865,7 +840,6 @@ describe('context device members', () => {
       h.fake.respond('capture.snapshot', () => SETTINGS_SNAPSHOT);
       await observed(h, 'Back');
       await change();
-      // The next look shows a control that was not there before the change: the screen it revealed.
       h.fake.respond('capture.snapshot', () => ({
         ...SETTINGS_SNAPSHOT,
         nodes: [
@@ -879,7 +853,6 @@ describe('context device members', () => {
       expect(Date.now() - startedAt).toBeGreaterThanOrEqual(100);
       expect(h.fake.lastArgs('interactions.press')).toEqual({ ref: '@e11' });
     }
-    // Reads leave the budget alone: clipboard and isLocked change no screen.
     h.fake.respond('command.lockScreen', () => ({ action: 'lock-screen', state: 'unlocked', message: 'Screen is unlocked' }));
     await device.clipboard();
     expect(await device.isLocked()).toBe(false);
@@ -900,16 +873,13 @@ describe('context device members', () => {
     await contextFor(h).setLocale('fr-fr');
     await contextFor(h).setLocale('zh-hans-cn');
     expect(labelOf('context.setLocale', 'fr-FR')).toBe('fr-FR');
-    // The recorder labels a step before the call validates its argument.
     expect(labelOf('context.setLocale', 42)).toBe('number');
     await h.handle.dispose(cleanup());
-    // A later handle that changes nothing restores nothing.
     await h.open();
     await h.handle.dispose(cleanup());
     expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
       ['settings.update', { platform: 'android', setting: 'locale', state: 'fr-FR' }],
       ['settings.update', { platform: 'android', setting: 'locale', state: 'zh-Hans-CN' }],
-      // The locale before the handle's first change, not the one before its last.
       ['settings.update', { platform: 'android', setting: 'locale', state: 'de-DE' }],
     ]);
   });
@@ -930,7 +900,6 @@ describe('context device members', () => {
     await contextFor(h).setLocale('ja');
     await expect(h.handle.dispose(cleanup())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
     await h.open();
-    // The retry went out before the second handle's test could run in Japanese.
     const opened = h.fake.calls.length;
     await h.handle.dispose(cleanup());
     expect(h.fake.calls.length).toBe(opened);
@@ -960,7 +929,6 @@ describe('context device members', () => {
     await expect(change).rejects.toBeDefined();
     const closing = h.handle.dispose(cleanup());
     await sleep(10);
-    // Nothing is restored while the change is still on its way.
     expect(h.fake.calls.length).toBe(before + 1);
     land!();
     await closing;
@@ -982,7 +950,6 @@ describe('context device members', () => {
     const before = h.fake.calls.length;
     await contextFor(h).setLocale('fr-FR');
     await expect(h.handle.dispose(cleanup())).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
-    // An odd budget halves to a fraction, which AbortSignal.timeout refuses.
     await h.worker.dispose({ ...cleanup(), timeoutMs: 5_001 });
     expect(h.fake.calls.slice(before).map((call) => [call.method, call.args])).toEqual([
       ['settings.update', { platform: 'ios', setting: 'locale', state: 'fr-FR' }],
@@ -1010,9 +977,7 @@ describe('context device members', () => {
     timedOut.abort();
     let current = timedOut.signal;
     const device = contextFor(h, () => testCall(current));
-    // The body's signal is dead...
     await expect(device.home()).rejects.toMatchObject({ code: 'CANCELLED' });
-    // ...and the same fixture instance follows the harness into the afterEach budget.
     current = new AbortController().signal;
     await expect(device.home()).resolves.toBeUndefined();
     expect(h.fake.methods().filter((method) => method === 'command.home')).toHaveLength(1);

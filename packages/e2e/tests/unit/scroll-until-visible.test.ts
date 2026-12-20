@@ -1,14 +1,3 @@
-/**
- * `screen.scrollUntilVisible`: polls the target through the locator engine
- * and swipes the viewport between polls. The engine gets a step of 0.65 of
- * the scroll container over 800 ms in the requested direction, addressed to
- * the observation root. The step repeats until the target reads as visible
- * or the deadline passes. The visible target is then brought into view when
- * the engine can do it, on the first read too. Every swipe is bounded by
- * that deadline. The target, like a `dragTo` target and a `filter({ has })`
- * locator, has to come from the same target's screen.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EngineError, resolveExpression, type NodeRef, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import { sleep } from '@e2e-dev/core/lib/internal/time';
@@ -18,7 +7,6 @@ import { screenOver } from '../helpers/screen-over.ts';
 
 const TARGET: SemanticNode = { ref: { id: 'target', revision: '' }, role: 'button', name: 'Accept', text: 'Accept' };
 const HIDDEN_TARGET: SemanticNode = { ...TARGET, states: { hidden: true } };
-/** The scroll container every screen shows, with whatever it has scrolled to as its children. */
 const feed = (...children: readonly SemanticNode[]): SemanticNode => ({
   ref: { id: 'feed', revision: '' },
   role: 'list',
@@ -38,62 +26,22 @@ interface Swipe {
   readonly continuation?: true;
 }
 
-/** The step used when a test doesn't set a distance or duration. */
 const STEP = { distance: 0.65, durationMs: 800 } as const;
 
 interface ScrollScript {
-  /** What the screen shows before any swipe, then after each; the last entry stays. */
   readonly screens: readonly (readonly SemanticNode[])[];
-  /** Whether the engine declares the swipe action; default true. */
   readonly swipeable?: boolean;
-  /**
-   * Every swipe hangs, then fails as an engine reporting a timeout does: `true`
-   * for the whole operation budget, as one honouring `timeoutMs` does, or a
-   * number of milliseconds of its own clock.
-   */
   readonly hang?: boolean | number;
-  /**
-   * Simulates swipe refusals:
-   * - `unsent`: `OPERATION_TIMEOUT` before any drag when drags don't fit the budget.
-   * - `part`: `ACTION_MAY_HAVE_COMMITTED` after the first drag goes out.
-   * - `always`: `NOT_ACTIONABLE` on every swipe, like a desktop window with nothing to scroll.
-   * - `committed`: `ACTION_MAY_HAVE_COMMITTED` on every swipe for a reason
-   *   other than the time left, like a window closing under a wheel event.
-   */
   readonly refuse?: 'unsent' | 'part' | 'always' | 'committed';
-  /** When true, the engine declares `scrollIntoView`. Default false. */
   readonly bringsIntoView?: boolean;
-  /**
-   * How `scrollIntoView` fails: `timeout` as a device does when the drag
-   * won't fit in time, `budget` as a device does when a later drag won't
-   * fit after the first went out, `stale` once with a retryable NODE_STALE,
-   * `gone` with a NODE_STALE for a target that left the screen for good,
-   * `cancelled` as a cancelled test does, `cut` with an
-   * `ACTION_MAY_HAVE_COMMITTED` and an `OPERATION_TIMEOUT` cause once the
-   * deadline left it runs out, as a device does for a drag that never
-   * answered, `committed` with no cause at once, for a reason other
-   * than the time left, `moving` with a NOT_ACTIONABLE for a target that
-   * keeps moving, `hidden` the same for a target that is hidden from then
-   * on, `hang` with an OPERATION_TIMEOUT once the time it was given runs
-   * out, as an engine waiting for that target does, `hiddenHang` the same
-   * for a target hidden while the engine waits, and `aborted` with an
-   * OPERATION_TIMEOUT after aborting `abort`, as a test cancelled during
-   * the scroll does.
-   */
   readonly intoViewFails?: 'timeout' | 'budget' | 'stale' | 'gone' | 'cancelled' | 'cut' | 'committed' | 'moving' | 'hidden' | 'hang' | 'hiddenHang' | 'aborted';
-  /** When true, the read after a failed `scrollIntoView` times out at once, as a read that hung does. */
   readonly readTimesOutAfterIntoView?: boolean;
-  /** The attempt's controller, which `aborted` aborts. */
   readonly abort?: AbortController;
-  /** The attempt's deadline in milliseconds; default 10000. */
   readonly attemptMs?: number;
-  /** How long a swipe takes to resolve; default `SWIPE_MS`. */
   readonly swipeMs?: number;
-  /** The action timeout of the locator engine; default 1000 ms. */
   readonly actionTimeout?: number;
 }
 
-/** A screen over a fake engine that pages through `screens` one swipe at a time and logs every swipe. */
 async function scrollScreen(script: ScrollScript) {
   const swipes: Swipe[] = [];
   const broughtIntoView: string[] = [];
@@ -106,11 +54,9 @@ async function scrollScreen(script: ScrollScript) {
     (script.screens[Math.min(swipes.length, script.screens.length - 1)] ?? [])
       .filter((node) => !gone || node.ref.id !== TARGET.ref.id)
       .map((node) => (hidden && node.ref.id === TARGET.ref.id ? HIDDEN_TARGET : node));
-  /** The failure an engine gives a step that the time left can't fit, as a device does for its drags. */
   const tooShort = (code: 'OPERATION_TIMEOUT' | 'ACTION_MAY_HAVE_COMMITTED', text: string) =>
     new EngineError(code, text, { retryable: false, cause: new EngineError('OPERATION_TIMEOUT', 'the drags take longer than the time left', { retryable: false }) });
   const { screen, steps } = await screenOver({
-    // The root stays one node whatever is on screen, since a viewport swipe is addressed to it.
     observe: () => ({ root: { ref: ROOT, role: 'root', children: current() }, viewport: VIEWPORT }),
     locate: (expression) => {
       if (script.readTimesOutAfterIntoView === true && intoViewFailed) throw new EngineError('OPERATION_TIMEOUT', 'the read did not answer', { retryable: false });
@@ -171,7 +117,6 @@ async function scrollScreen(script: ScrollScript) {
                 ? tooShort('OPERATION_TIMEOUT', 'nothing was sent')
                 : tooShort('ACTION_MAY_HAVE_COMMITTED', 'the swipe sent part of its input');
             }
-            // A swipe resolves once the scroll it caused is on screen, a frame or more later.
             await sleep(script.swipeMs ?? SWIPE_MS);
             swipes.push({ ref: ref.id, direction: action.direction, distance: action.distance, durationMs: action.durationMs, ...(action.continuation ? { continuation: true } : {}) });
           },
@@ -418,8 +363,6 @@ describe('screen.scrollUntilVisible', () => {
   });
 
   it('owns the outcome whichever timer fires first: a swipe timing out on the budget the deadline left it is LOCATOR_NOT_FOUND', async () => {
-    // A swipe whose budget is the deadline's remainder, ending on the engine's
-    // own clock a moment before this one reads the deadline as passed.
     const { screen } = await scrollScreen({ screens: [[]], hang: 110, actionTimeout: 5_000 });
     await expect(screen.scrollUntilVisible(screen.getByText('Accept'), { timeout: 200 })).rejects.toMatchObject({
       code: 'LOCATOR_NOT_FOUND',

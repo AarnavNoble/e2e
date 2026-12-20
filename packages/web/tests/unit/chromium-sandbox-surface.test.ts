@@ -1,4 +1,3 @@
-/** The worker hands its launch the `chromiumSandbox` option, or the platform default without one. */
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultChromiumSandbox } from '../../src/browser-connection.ts';
 import type { LaunchedChromium } from '../../src/chromium/launch.ts';

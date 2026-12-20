@@ -1,11 +1,3 @@
-/**
- * Locating: one read of the page's documents, as the reader lists every
- * element, and the expression resolved over it by core's resolver. The
- * engine's own `selector` nodes answer with what each document matched for
- * them; a `frame` node resolves its source inside the one iframe its
- * selector matches, same-process or out-of-process, at any depth.
- */
-
 import {
   EngineError,
   resolveExpression,
@@ -24,23 +16,14 @@ import { querySelectorAllDeep, queryXPath } from './in-page/node-ops.ts';
 import type { CdpPage } from './page.ts';
 import { readDocument, readThroughNavigation, ROOT_NODE_ID, walkFrames, type CdpRefRegistry, type PageTextPattern, type ReadSettings, type RefHome, type SelectorNarrowStep, type WalkStep } from './read.ts';
 
-/** The most elements one locate reads, across its documents. */
 const MAX_LOCATE_NODES = 50_000;
 
-/** A selector name no page selector can be: it stands for one part's matches, already resolved. */
 const MARK = '\u0000mark:';
 
-/** A node type no locator can name: it keeps the matches of its `source` that pass one filter's text, as the page read it. */
 const TEXT_FILTER = '\u0000text';
 
-/** A `custom` node as this engine reads it: a page selector (within a scope), or a frame and the expression inside it. */
 type WebNode = { readonly kind: 'selector'; readonly selector: string; readonly scope?: LocatorExpression } | { readonly kind: 'frame'; readonly selector: string; readonly source: LocatorExpression };
 
-/**
- * What a `custom` node says. A type this engine does not define, a value
- * that is no selector, or a frame with no expression inside it or a scope
- * around it is refused, since core passes the node through unread.
- */
 function webNode(expression: CustomLocatorExpression): WebNode {
   const { type, value } = expression;
   if (type !== 'selector' && type !== 'frame') throw unsupported(`the web engine has no locator node of type ${JSON.stringify(type)}`);
@@ -54,19 +37,16 @@ function webNode(expression: CustomLocatorExpression): WebNode {
   return { kind: 'frame', selector: value, source: expression.source };
 }
 
-/** A `selector` node for `selector`. */
 function selectorNode(selector: string): CustomLocatorExpression {
   return { kind: 'custom', type: 'selector', value: selector };
 }
 
-/** The pattern a text filter or text query matches, as the page reads it. */
 function pagePattern(pattern: TextPattern, exact = false, innermost = false): PageTextPattern {
   return pattern.kind === 'regexp'
     ? { kind: 'regexp', source: pattern.source, flags: pattern.flags, innermost }
     : { kind: 'string', value: pattern.value, exact, innermost };
 }
 
-/** The expressions directly inside a part: a frame's source or a selector's scope, a query's scope, a filter's source and `has` locators, an index's source, a union's sides. */
 function partsOf(expression: LocatorExpression): readonly LocatorExpression[] {
   switch (expression.kind) {
     case 'custom': {
@@ -85,21 +65,14 @@ function partsOf(expression: LocatorExpression): readonly LocatorExpression[] {
   }
 }
 
-/** Every part of an expression, itself first, depth-first. Checks every `custom` node it passes. */
 function allParts(expression: LocatorExpression): LocatorExpression[] {
   return [expression, ...partsOf(expression).flatMap(allParts)];
 }
 
-/** The engine nodes of an expression, depth-first. */
 function webNodesOf(expression: LocatorExpression): WebNode[] {
   return allParts(expression).flatMap((part) => (part.kind === 'custom' ? [webNode(part)] : []));
 }
 
-/**
- * Every pattern a `filter`'s `hasText`/`hasNotText` or a `text` query names in
- * the expression, by its key: each is read from the page's DOM text content
- * before the expression resolves.
- */
 function textPatternsOf(expression: LocatorExpression): Map<string, PageTextPattern> {
   const patterns = new Map<string, PageTextPattern>();
   for (const part of allParts(expression)) {
@@ -117,7 +90,6 @@ function textPatternsOf(expression: LocatorExpression): Map<string, PageTextPatt
   return patterns;
 }
 
-/** Non-exact string and RegExp `label` queries use Playwright's primary-label semantics (highest-priority source, including hidden native labels). */
 function labelPatternsOf(expression: LocatorExpression): Map<string, PageTextPattern> {
   const patterns = new Map<string, PageTextPattern>();
   for (const part of allParts(expression)) {
@@ -129,16 +101,10 @@ function labelPatternsOf(expression: LocatorExpression): Map<string, PageTextPat
   return patterns;
 }
 
-/** Whether an expression has a `frame` part anywhere. */
 function hasFrame(expression: LocatorExpression): boolean {
   return webNodesOf(expression).some((node) => node.kind === 'frame');
 }
 
-/**
- * Every selector the expression names, a `frame` part's own and those of the
- * parts inside it: a locate queries them all in one read of each document.
- * `frameInto` collects the frame parts' selectors alone.
- */
 function selectorsOf(expression: LocatorExpression, into: Set<string>, frameInto?: Set<string>): Set<string> {
   for (const node of webNodesOf(expression)) {
     into.add(node.selector);
@@ -147,11 +113,6 @@ function selectorsOf(expression: LocatorExpression, into: Set<string>, frameInto
   return into;
 }
 
-/**
- * The frame selectors along an expression, outermost first: an `or()` whose
- * sides go through different frames is refused before anything is read,
- * since no document holds both.
- */
 function framesAlong(expression: LocatorExpression): readonly string[] {
   switch (expression.kind) {
     case 'union': {
@@ -173,9 +134,6 @@ function framesAlong(expression: LocatorExpression): readonly string[] {
   }
 }
 
-// A has/hasNot locator built from the same frameLocator() as the locator it filters names that frame chain again.
-// Playwright reads it inside each candidate, so the shared frames (`path`, outermost first) come off; undefined when
-// some part does not go through those very frames.
 function insideFrames(expression: LocatorExpression, path: readonly string[]): LocatorExpression | undefined {
   if (path.length === 0) return hasFrame(expression) ? undefined : expression;
   switch (expression.kind) {
@@ -211,17 +169,10 @@ function insideFrames(expression: LocatorExpression, path: readonly string[]): L
   }
 }
 
-// A has/hasNot locator with no frame of its own already reads from each candidate.
 function relativeTo(branch: LocatorExpression, path: readonly string[]): LocatorExpression | undefined {
   return hasFrame(branch) ? insideFrames(branch, path) : branch;
 }
 
-/**
- * Page-side: the ids the read stamped on every element `selector` reaches
- * from the elements a read listed under `ids` (a scope's matches), each
- * searched from itself, in the order Playwright answers a scoped locator:
- * scope match by scope match, each element once.
- */
 const SCOPED_QUERY = `function (ids, selector) {
   const querySelectorAllDeep = ${querySelectorAllDeep.toString()};
   const queryXPath = ${queryXPath.toString()};
@@ -236,11 +187,6 @@ const SCOPED_QUERY = `function (ids, selector) {
   return querySelectorAllDeep(scopes, selector, queryXPath).map((element) => element[REF_KEY]).filter((id) => typeof id === 'string');
 }`;
 
-/**
- * Page-side: evaluates each selector in `selectors` scoped independently to
- * each candidate element in `ids`, so `:scope`, relative XPath, and CSS
- * combinators inside `filter({ has / hasNot })` stay bounded to each candidate.
- */
 const CANDIDATE_SCOPED_QUERY = `function (ids, selectors) {
   const querySelectorAllDeep = ${querySelectorAllDeep.toString()};
   const queryXPath = ${queryXPath.toString()};
@@ -261,10 +207,8 @@ const CANDIDATE_SCOPED_QUERY = `function (ids, selectors) {
   return out;
 }`;
 
-/** Whether a selector inside `filter({ has / hasNot })` or `within` depends on each candidate element as its scope. */
 function needsCandidateScope(selector: string): boolean {
   if (/:scope(?![a-z0-9_-])/i.test(selector) || selector.includes('>>') || /:nth-match\(/i.test(selector) || /:(?:left-of|right-of|above|below|near)\(/i.test(selector)) return true;
-  // Every XPath or text= expression depends on its scope element when scoped (`queryXPath` / `queryText` includes the candidate itself).
   const trimmed = selector.trim();
   if (/^(?:xpath=|text(?::light)?=|["']|\/\/|\.\.|(?:\(+\s*\/))/i.test(trimmed) || /^\.(?:\.|\/|$)/.test(trimmed)) return true;
   let quote = '';
@@ -294,26 +238,16 @@ function needsCandidateScope(selector: string): boolean {
   return false;
 }
 
-/** Whether an expression has a `selector` part with a scope anywhere: one the page answers from each scope match. */
 function hasScopedSelector(expression: LocatorExpression): boolean {
   return webNodesOf(expression).some((node) => node.kind === 'selector' && node.scope !== undefined);
 }
 
-/** Unwraps outer `index` nodes (`first`, `last`, `nth`), which pick among matches in document order without changing candidates. */
 function unwrapIndex(expression: LocatorExpression): LocatorExpression {
   let current = expression;
   while (current.kind === 'index') current = current.source;
   return current;
 }
 
-/**
- * The candidate filter the page applies before calling `describe()` on
- * elements: collects filters for every leaf query/selector in `expression`
- * (including `getByText`, scoped queries, filters, and unions) so non-matching
- * elements are skipped without style/layout reads. Returns `undefined` only
- * when a scoped or `has`/`hasNot` selector depends on its runtime scope
- * (`:scope`, relative XPath, or chained combinators).
- */
 function directFilter(expression: LocatorExpression): AllCandidateFilter | undefined {
   const filters: AllCandidateFilter[] = [];
   const seen = new Set<string>();
@@ -405,11 +339,6 @@ function directFilter(expression: LocatorExpression): AllCandidateFilter | undef
   return filters.length === 1 ? filters[0] : { kind: 'any', filters };
 }
 
-/**
- * Per-depth reads for an expression that is a chain of `frame` parts around
- * one inner expression: each outer depth lists only its frame selector's
- * matches, and the innermost applies `directFilter` when it can.
- */
 function frameChainSteps(expression: LocatorExpression): readonly WalkStep[] | undefined {
   const steps: WalkStep[] = [];
   let current = unwrapIndex(expression);
@@ -437,7 +366,6 @@ const ARIA_EXPANDED_ROLES: ReadonlySet<string> = new Set([
 ]);
 const ARIA_LEVEL_ROLES: ReadonlySet<string> = new Set(['heading', 'listitem', 'row', 'treeitem']);
 
-/** Whether an expression's terminal query is `displayValue`, which cannot compose as a scope, `has`/`hasNot`, or `or()` branch in the web engine. */
 function isDisplayValueExpression(expression: LocatorExpression): boolean {
   switch (expression.kind) {
     case 'query':
@@ -452,7 +380,6 @@ function isDisplayValueExpression(expression: LocatorExpression): boolean {
   }
 }
 
-/** Validates web-engine role-state rules and `displayValue` composition rules before querying the page. */
 function validateWebExpression(expression: LocatorExpression): void {
   for (const part of allParts(expression)) {
     if (part.kind === 'query') {
@@ -492,7 +419,6 @@ function validateWebExpression(expression: LocatorExpression): void {
   }
 }
 
-/** Matches a raw placeholder attribute per the web contract (`docs/reference/screen.mdx`): raw RegExp, or Unicode `u`/`iu` whitespace-tolerant string match. */
 function compilePlaceholderMatcher(pattern: TextPattern): (raw: string) => boolean {
   if (pattern.kind === 'regexp') {
     const re = new RegExp(pattern.source, pattern.flags);
@@ -512,12 +438,10 @@ function compilePlaceholderMatcher(pattern: TextPattern): (raw: string) => boole
   return (raw) => re.test(raw);
 }
 
-/** Normalizes browser accessible-name whitespace and strips zero-width / soft-hyphen characters, matching Playwright. */
 function normalizeWebRoleName(raw: string): string {
   return raw.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
 }
 
-/** Matches a role query's `name` per the web contract: raw RegExp, or glyph-tolerant string match of the normalized query on the browser's normalized accessible name, whole and case-sensitive or an upper-cased substring. */
 function compileWebRoleNameMatcher(pattern: TextPattern): (raw: string) => boolean {
   if (pattern.kind === 'regexp') {
     const re = new RegExp(pattern.source, pattern.flags);
@@ -527,7 +451,6 @@ function compileWebRoleNameMatcher(pattern: TextPattern): (raw: string) => boole
     };
   }
   const gap = '[\\s\\p{Co}]';
-  // A substring compares upper-cased text, as Playwright's does: RegExp case folding cannot match "ß" to "SS" or "ı" to "I".
   const query = pattern.exact ? pattern.value : pattern.value.toUpperCase();
   const body = normalizeWebRoleName(query)
     .split(' ')
@@ -541,7 +464,6 @@ function compileWebRoleNameMatcher(pattern: TextPattern): (raw: string) => boole
   return (raw) => re.test(normalizeWebRoleName(raw));
 }
 
-/** Extracts an in-page narrowing plan for a pure main-frame selector wrapped in text filters and/or positional indexes. */
 function selectorNarrowPlan(expression: LocatorExpression): { readonly selector: string; readonly steps: readonly SelectorNarrowStep[] } | undefined {
   const reversed: SelectorNarrowStep[] = [];
   let current: LocatorExpression = expression;
@@ -567,7 +489,6 @@ function selectorNarrowPlan(expression: LocatorExpression): { readonly selector:
   }
 }
 
-/** Matches a raw `testId` attribute per the web contract: exact raw equality for strings, raw test for RegExp. */
 function compileTestIdMatcher(pattern: TextPattern): (raw: string) => boolean {
   if (pattern.kind === 'regexp') {
     const re = new RegExp(pattern.source, pattern.flags);
@@ -579,32 +500,20 @@ function compileTestIdMatcher(pattern: TextPattern): (raw: string) => boolean {
   return (raw) => raw === pattern.value;
 }
 
-/** What a locate found, and the screen it matched against when it read every element (for the trace). */
 export interface Located {
   readonly nodes: readonly SemanticNode[];
   readonly screen?: EngineSnapshot;
-  /** The resolved homes of each match, populated when `store` is false. */
   readonly homes?: readonly (RefHome | undefined)[];
 }
 
-/** What a locate needs beside the page. */
 export interface LocateOptions {
   readonly registry: CdpRefRegistry;
   readonly settings: ReadSettings;
-  /** Absolute time (epoch ms) by which the locate must be done. */
   readonly deadline: number;
   readonly signal: AbortSignal;
-  /** Whether to allocate and store new located refs in `registry` (default: true). */
   readonly store?: boolean;
 }
 
-/**
- * Resolves an expression in the page, once. Each match comes back without
- * its children, its box in the page's viewport, its ref kept in the
- * registry so `perform` acts on that very element. A read the page replaced
- * a document under starts over; a read cut short is stale, since its matches
- * may not be all the page holds.
- */
 export async function locate(page: CdpPage, requested: LocatorExpression, options: LocateOptions): Promise<Located> {
   const { registry, settings, deadline, signal } = options;
   const probe = frameProbe(requested);
@@ -655,7 +564,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
     );
     if (observedFrames !== undefined) {
       if (read.frameDocuments.size !== observedFrames.length) return { nodes: [] };
-      // A child can navigate during the walk without changing the main page's generation.
       for (const { frameId, loaderId, mainWorldId } of observedFrames) {
         const current = page.frame(frameId);
         if (current?.loaderId !== loaderId || current.mainWorldId !== mainWorldId) return { nodes: [] };
@@ -669,7 +577,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       for (const child of node.children ?? []) index(child);
     };
     index(read.tree);
-    // A role query finds an editing host by its tag's role too, which only a rewrite of each query adds.
     const roleQueried = read.ariaReads.size > 0 && allParts(expression).some((part) => part.kind === 'query' && part.query.kind === 'role');
     const valuedIds = read.valued;
     const offTree = (node: SemanticNode): boolean => read.ariaHidden.has(node.ref.id);
@@ -680,32 +587,23 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       [...read.selected.entries()].map(([sel, set]) => [sel, new Map([...set].map((id, at) => [id, at]))]),
     );
     const position = (node: SemanticNode): number => order.get(node.ref.id) ?? Number.MAX_SAFE_INTEGER;
-    /**
-     * A selector's matches among `candidates`, in document order. A selector
-     * the test wrote answers within one document, `scope`, as a page query
-     * does: never in a frame's document inside it. A mark carries matches
-     * already resolved where they are.
-     */
     const answerIn = (scope: string) => (part: CustomLocatorExpression, candidates: readonly SemanticNode[], resolve: (expression: LocatorExpression) => readonly SemanticNode[]): readonly SemanticNode[] => {
       if (part.type === TEXT_FILTER) {
         const passes = textFilters.get(part.value as string);
         return part.source === undefined || passes === undefined ? [] : resolve(part.source).filter((node) => passes(node.ref.id));
       }
       const node = webNode(part);
-      // Every frame part was rewritten into a mark before the resolver runs.
       if (node.kind === 'frame') throw unsupported('a frame locator resolves only through the frames it names');
       const ids = answers.get(node.selector);
       if (ids === undefined) return [];
       const marked = node.selector.startsWith(MARK);
       const found = candidates.filter((each) => ids.has(each.ref.id) && (marked || read.documentOf.get(each.ref.id) === scope));
-      // A mark or page selector keeps the order its matches were resolved in: scope match by scope match.
       const placed = marked ? markOrder.get(node.selector) : selectedOrder.get(node.selector);
       return placed === undefined
         ? found.toSorted((a, b) => position(a) - position(b))
         : found.toSorted((a, b) => (placed.get(a.ref.id) ?? 0) - (placed.get(b.ref.id) ?? 0));
     };
     const markOrder = new Map<string, ReadonlyMap<string, number>>();
-    /** Matches in the order a locator counts them, as Playwright's selectors do: those outside a shadow root first, then each shadow root's, a closed one's last, in order. */
     const locatorOrder = (nodes: readonly SemanticNode[]): SemanticNode[] => {
       if (read.shadowOrder.size === 0) return [...nodes];
       const rank = (node: SemanticNode): number => read.shadowOrder.get(node.ref.id) ?? 0;
@@ -713,7 +611,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
     };
     let marks = 0;
     const pruned = new Map<string, readonly SemanticNode[]>();
-    /** The nodes of one document only: its tree with every frame's document inside it cut away, as a query of that document sees it. */
     const documentRoots = (scope: string, roots: readonly SemanticNode[]): readonly SemanticNode[] => {
       const known = pruned.get(scope);
       if (known !== undefined) return known;
@@ -726,7 +623,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       return made;
     };
     const markDocuments = new Map<string, string>();
-    /** Replaces a part by a mark carrying its matches, which are in `document`. */
     const markOf = (matched: readonly SemanticNode[], document: string): CustomLocatorExpression => {
       marks += 1;
       const mark = `${MARK}${marks}`;
@@ -735,12 +631,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       markDocuments.set(mark, document);
       return selectorNode(mark);
     };
-    /**
-     * What `selector` reaches from each scope match, asked of the page from
-     * those very elements (so `:scope`, a relative XPath, `..`, and `>>` read
-     * from each, as Playwright reads a scoped locator), in the page's order.
-     * Matches the read did not list are not answered.
-     */
     const scopedMatches = async (selector: string, scopes: readonly SemanticNode[], document: string): Promise<SemanticNode[]> => {
       const ids: string[] = [];
       for (const each of scopes) {
@@ -758,7 +648,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           return node === undefined || read.documentOf.get(node.ref.id) !== document ? [] : [node];
         });
     };
-    /** The document a rewritten part's matches are in, when a mark at its base says; undefined for the document it sits in, or a union across two. */
     const documentIn = (part: LocatorExpression): string | undefined => {
       switch (part.kind) {
         case 'custom':
@@ -775,7 +664,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           return undefined;
       }
     };
-    /** Whether a rewritten part joins matches of two documents: no one document can answer a query or filter built on it. */
     const spansDocuments = (part: LocatorExpression, scope: string): boolean => {
       switch (part.kind) {
         case 'union':
@@ -793,12 +681,9 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       if (spansDocuments(part, scope)) throw unsupported('a locator chained from or() of locators in different frames cannot be resolved: build it in each frame');
     };
     const resolveOptions = (document: string) => ({ textQuery: 'text' as const, roleHidden: offTree, mixed, labels, custom: answerIn(document) });
-    /** The ids whose text matches each pattern, by its key, as each document's page read it. */
     const textMatches = new Map<string, Set<string>>(patternEntries.map(([key], at) => [key, read.textMatches[at] ?? new Set<string>()]));
-    /** The ids whose primary label matches each non-exact/RegExp label pattern, as each document's page read it. */
     const labelMatches = new Map<string, Set<string>>(labelPatternEntries.map(([key], at) => [key, read.labelMatches[at] ?? new Set<string>()]));
     const textFilters = new Map<string, (id: string) => boolean>();
-    /** A part that keeps the matches of `source` whose text passes `hasText` and `hasNotText`. */
     const textFilterOf = (source: LocatorExpression, hasText: TextPattern | undefined, hasNotText: TextPattern | undefined): LocatorExpression => {
       const has = hasText === undefined ? undefined : textMatches.get(JSON.stringify(pagePattern(hasText)));
       const hasNot = hasNotText === undefined ? undefined : textMatches.get(JSON.stringify(pagePattern(hasNotText)));
@@ -806,14 +691,7 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       textFilters.set(key, (id) => (hasText === undefined || has?.has(id) === true) && hasNot?.has(id) !== true);
       return { kind: 'custom', type: TEXT_FILTER, value: key, source };
     };
-    /**
-     * A role query's matches in `document` with the editing hosts it finds by
-     * their tag's role, name, and level, as Playwright's role selector reads
-     * them (`<h1 contenteditable>` is a heading there), in document order.
-     * The tree lists such a host as a textbox, and a match keeps that role.
-     */
     const roleTreeCache = new Map<string, readonly SemanticNode[]>();
-    /** Document roots with `ariaRead` applied for `role` queries: true ARIA roles for editing hosts (including none for bare contenteditable) and strict accname for listitem/status/alert. */
     const roleDocumentRoots = (document: string, roots: readonly SemanticNode[]): readonly SemanticNode[] => {
       if (!roleQueried) return roots;
       const cached = roleTreeCache.get(document);
@@ -838,7 +716,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       return built;
     };
     type QueryPart = Extract<LocatorExpression, { kind: 'query' }>;
-    /** Match DOM text and raw attributes in the same way for document queries and filters. */
     const pagePredicate = (query: QueryPart['query']): ((node: SemanticNode) => boolean) | undefined => {
       if (query.kind === 'text') {
         const key = JSON.stringify(pagePattern(query.value, query.value.kind === 'string' && query.value.exact, true));
@@ -858,7 +735,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       }
       return undefined;
     };
-    /** Collect matching nodes in locator order within the requested scope. */
     const pageMatcher = (query: QueryPart['query']) => {
       const matches = pagePredicate(query);
       if (matches === undefined) return undefined;
@@ -869,7 +745,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           if (inDocument && (query.visible !== true || node.states?.hidden !== true) && matches(node)) found.push(node);
           for (const child of node.children ?? []) visit(child);
         };
-        // A text query can match the scope's own text. Other scoped queries search descendants.
         for (const root of roots) {
           if (!scoped || query.kind === 'text') {
             visit(root);
@@ -880,7 +755,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
         return locatorOrder(found);
       };
     };
-    /** Preserve each scope's match order, counting overlapping matches only once. */
     const inScopeOrder = (scopes: readonly SemanticNode[], find: (scope: SemanticNode) => readonly SemanticNode[]): SemanticNode[] => {
       const ordered = new Map<string, SemanticNode>();
       for (const scope of scopes) {
@@ -890,7 +764,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       }
       return [...ordered.values()];
     };
-    /** Apply browser-specific name and display-value checks, then restore observation nodes. */
     const prepareQuery = (part: QueryPart) => {
       if (part.query.kind !== 'role') {
         const restore = (nodes: readonly SemanticNode[]) => {
@@ -914,14 +787,12 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       return { query: { ...part, query: withoutName }, restore };
     };
     const scopeRoots = new Map<string, readonly SemanticNode[]>([[main, [read.tree]]]);
-    /** Evaluate has and hasNot relative to each match of the rewritten source. */
     const filterCandidates = async (
       part: Extract<LocatorExpression, { kind: 'filter' }>,
       source: LocatorExpression,
       scope: string,
     ): Promise<LocatorExpression> => {
       if (part.has !== undefined || part.hasNot !== undefined) oneDocument(source, scope);
-      // `has` and `hasNot` look inside each match, so in the document the matches are in.
       const inside = documentIn(source) ?? scope;
       const { hasText, hasNotText } = part;
       const kept = hasText === undefined && hasNotText === undefined ? source : textFilterOf(source, hasText, hasNotText);
@@ -990,7 +861,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
         ? {}
         : (await page.callFunction(inside, CANDIDATE_SCOPED_QUERY, [{ value: registryIds }, { value: [...candidateSelectors] }])).value;
       const table = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, Record<string, unknown>>;
-      /** Page selectors under a filter only search descendants in the candidate's document. */
       const selectorMatches = (root: SemanticNode, ids: ReadonlySet<string>): SemanticNode[] => {
         const out: SemanticNode[] = [];
         const visit = (node: SemanticNode): void => {
@@ -1088,7 +958,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           }
         }
       };
-      /** Selector matches returned by the batched lookup for one candidate. */
       const overridesFor = (candidate: SemanticNode): Map<string, Set<string>> => {
         const regId = idByNode.get(candidate.ref.id);
         const per = regId === undefined ? undefined : table[regId];
@@ -1115,11 +984,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       }
       return markOf(keptCandidates, inside);
     };
-    /**
-     * Rewrites each `frame` part into a mark whose matches are its source's,
-     * resolved in the iframe's document, and each scoped selector into a mark
-     * whose matches the page found from its scope's.
-     */
     const rewrite = async (part: LocatorExpression, scope: string): Promise<LocatorExpression> => {
       switch (part.kind) {
         case 'custom': {
@@ -1131,7 +995,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
               return markOf(resolveExpression(part, roots, resolveOptions(scope)), scope);
             }
             if (node.scope.kind === 'query' && node.scope.query.kind === 'displayValue') throw unsupported('a selector cannot be scoped under a display-value query: the page has no element query for a field\'s current value');
-            // Scoped, a selector answers from its scope's matches, in the document they are in.
             const within = await rewrite(node.scope, scope);
             oneDocument(within, scope);
             const document = documentIn(within) ?? scope;
@@ -1151,7 +1014,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           return markOf(resolveExpression(source, documents, resolveOptions(within)), within);
         }
         case 'query': {
-          // A query reads one document, as a selector does: never into a frame inside it. Scoped to a frame's matches, it reads that frame's.
           const within = part.scope === undefined ? undefined : await rewrite(part.scope, scope);
           if (within !== undefined) oneDocument(within, scope);
           const document = (within === undefined ? undefined : documentIn(within)) ?? scope;
@@ -1190,8 +1052,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
         }
       }
     };
-    // A walk its deadline cut short left frames unread: it timed out, as a read of the main document does, and a frame
-    // or match missing from it says nothing about the page. A missing frame here would end a wait as not found.
     if (read.truncatedByDeadline && !read.truncatedByLimit) {
       throw new EngineError('OPERATION_TIMEOUT', 'reading the page timed out', { retryable: false });
     }
@@ -1207,27 +1067,21 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
       if (narrowPlan !== undefined) resolved = selectorNode(narrowPlan.selector);
       else resolved = rewrote ? await rewrite(expression, main) : expression;
     } catch (cause) {
-      // A frame chain reads only each depth's selector, so a broken inner selector would hide behind a frame that is not there yet.
       if (steps !== undefined && cause instanceof EngineError && (cause.code === 'FRAME_NOT_FOUND' || cause.code === 'FRAME_AMBIGUOUS')) await validateSelectors(page, settings, registry, steps);
       throw cause;
     }
     const rawMatched = resolveExpression(resolved, [read.tree], resolveOptions(documentIn(resolved) ?? main));
     const matched = rewrote || narrowPlan !== undefined ? rawMatched : locatorOrder(rawMatched);
-    // A node-cap truncation cannot recover by retrying; fail fast with the limit instead of timing out after 30 s.
     if (read.truncatedByLimit) {
       throw new EngineError('ENGINE_FAILURE', `the locator collected more than ${MAX_LOCATE_NODES} candidate elements; narrow the query to at most ${MAX_LOCATE_NODES} candidates`, { retryable: false });
     }
-    // A read cut short by a frame changing under the read can recover on retry.
     if (read.truncated) {
       throw stale(`the page was read only in part (a frame changed under the read), so its matches may not be all of them`);
     }
-    // The reader's ids are stable per element until we mint fresh located refs below.
     if (probe !== undefined && !matched.some((node) => node.ref.id === probe.id)) return { nodes: [] };
     if (options.store === false) {
       return { nodes: [], homes: matched.map((node) => (node.ref.id === ROOT_NODE_ID ? registry.lookup(node.ref) : read.homes.get(node.ref.id))) };
     }
-    // Each match gets an id of its own, apart from the ids the reader stamped: an observation that reads the same
-    // element later lists it under its stamp, and a ref one locate returned never names a node another read lists.
     const unique = matched.length === 1 ? { expression: requested, settings } : undefined;
     const nodes = matched.map((node) => {
       const { children: _children, ...rest } = node;
@@ -1244,7 +1098,6 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
   });
 }
 
-/** Checks the inner selectors of a frame chain against the main document, so a broken one fails as `INVALID_LOCATOR` rather than as a missing frame. */
 async function validateSelectors(page: CdpPage, settings: ReadSettings, registry: CdpRefRegistry, steps: readonly WalkStep[]): Promise<void> {
   const unvalidated = [...new Set(steps.slice(1).flatMap((step) => step.selectors))];
   if (unvalidated.length === 0) return;

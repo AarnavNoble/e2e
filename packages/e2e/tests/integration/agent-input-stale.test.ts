@@ -1,5 +1,3 @@
-/** A stale fill must re-enter secret authorization, on live actions and cached replay alike. */
-
 import { describe, expect, it } from 'vitest';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
 import { EngineError, type SemanticNode } from 'e2e/engine';
@@ -73,7 +71,6 @@ describe('secret fill stale retry', () => {
         expect(result.status, JSON.stringify(result.attempts[0]?.error)).toBe(disabled ? 'failed' : 'passed');
         expect(dispatched).toBe(disabled ? 0 : 1);
         expect(origins).toEqual(Array(disabled ? 1 : 2).fill(replay ? 'test' : 'agent'));
-        // A denied replay hands off to the executor, whose own denied action also counts.
         expect(step.metrics?.actionSteps).toBe(replay && disabled ? 2 : 1);
         expect(step.events.filter((event) => event.kind === 'observation' && event.name === 'relocate')).toHaveLength(1);
         expect(step.events.filter((event) => event.kind === 'policy' && event.name === 'secret.fill' && event.status === 'passed')).toHaveLength(disabled ? 1 : 2);

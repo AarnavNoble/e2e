@@ -1,5 +1,3 @@
-/** The `line` reporter through the built CLI, where no terminal is attached: one row per result. */
-
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +14,6 @@ afterEach(() => {
   for (const project of projects.splice(0)) project.cleanup();
 });
 
-/** A config on the fake engine with `extra` config keys, after `head`. */
 function fakeConfig(extra = '', head = ''): string {
   return `import type { E2EConfig } from 'e2e';
 import { createFakeEngine, FAKE_APP } from '../../helpers/fake-engine.ts';
@@ -30,7 +27,6 @@ export default {
 `;
 }
 
-/** Writes a project and runs one CLI command in it. */
 function cli(files: Record<string, string>, args: readonly string[]) {
   const project = createProject(files);
   projects.push(project);
@@ -44,7 +40,6 @@ function cli(files: Record<string, string>, args: readonly string[]) {
   return { project, exitCode: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-/** The progress rows among `text`'s lines. */
 const rowsOf = (text: string): string[] => text.split('\n').filter((line) => /^\[\d+\/[\d?]+\] /u.test(line));
 
 describe('line reporter output at the process boundary', () => {

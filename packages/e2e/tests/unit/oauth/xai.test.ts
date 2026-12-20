@@ -23,7 +23,6 @@ describe('SpaceXSI login', () => {
       }
       expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:device_code');
       polls += 1;
-      // SpaceXSI answers pending with 400 and an error field.
       if (polls === 1) json(response, 400, { error: 'authorization_pending', error_description: 'User has not yet authorized' });
       else if (polls === 2) json(response, 400, { error: 'slow_down' });
       else json(response, 200, { access_token: fakeJwt({ exp }), refresh_token: 'rt-1', expires_in: 900 });

@@ -1,5 +1,3 @@
-/** The in-memory image operations `toHaveScreenshot` is built on: clipping, cropping, painting, the PNG round trip, and the comparison's tolerance. */
-
 import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { clipBox, compareImages, cropImage, cropPng, cropPngToRgba, decodePng, decodePngResized, diffPng, encodePng, equalBytes, paintBoxes, resizePng, type ImageBox, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
@@ -7,7 +5,6 @@ import { clipBox, compareImages, cropImage, cropPng, cropPngToRgba, decodePng, d
 const copyPaint = (image: RgbaImage, boxes: readonly ImageBox[], color: readonly [number, number, number]): RgbaImage =>
   paintBoxes({ width: image.width, height: image.height, data: new Uint8Array(image.data) }, boxes, color);
 
-/** A width by height image of one gray level. */
 function gray(width: number, height: number, level: number): RgbaImage {
   const data = new Uint8Array(width * height * 4);
   for (let at = 0; at < data.length; at += 4) data.set([level, level, level, 255], at);
@@ -16,7 +13,6 @@ function gray(width: number, height: number, level: number): RgbaImage {
 
 const exact = { threshold: 0, maxDiffPixels: undefined, maxDiffPixelRatio: undefined };
 
-/** One PNG chunk: its length, type, data, and the CRC of type and data. */
 function chunk(type: string, data: Uint8Array = new Uint8Array()): Buffer {
   const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
   const out = Buffer.alloc(body.length + 8);
@@ -26,16 +22,10 @@ function chunk(type: string, data: Uint8Array = new Uint8Array()): Buffer {
   return out;
 }
 
-/** Samples as 16-bit big-endian bytes, the order a PNG stores them in. */
 function sixteen(...samples: number[]): number[] {
   return samples.flatMap((sample) => [sample >> 8, sample & 255]);
 }
 
-/**
- * A PNG written straight from the format: `rows` hold each scanline's sample
- * bytes, packed as the color type and `depth` say, with no filter. It does
- * not go through the library under test, so it can say what an encoder never would.
- */
 function png(spec: {
   width: number;
   height: number;
@@ -60,7 +50,6 @@ function png(spec: {
   ]);
 }
 
-/** Red, green, and blue: the palette the indexed cases share. */
 const PALETTE = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
 
 describe('image', () => {
@@ -121,7 +110,6 @@ describe('image', () => {
       0, 0, 0, 255, 255, 255, 255, 255, 136, 136, 136, 255,
       51, 51, 51, 255, 119, 119, 119, 255, 0, 0, 0, 255,
     ]],
-    // A pixel the transparent color matches decodes to 0, 0, 0, 0, as pngjs decodes it; a comparison blends it to white whatever its color.
     ['gray with a transparent color', png({ width: 3, height: 2, depth: 8, colorType: 0, transparency: [0, 90], rows: [[0, 90, 180], [255, 90, 60]] }), [
       0, 0, 0, 255, 0, 0, 0, 0, 180, 180, 180, 255,
       255, 255, 255, 255, 0, 0, 0, 0, 60, 60, 60, 255,
@@ -130,7 +118,6 @@ describe('image', () => {
       255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 255, 255,
       10, 20, 30, 255, 0, 0, 0, 0, 70, 80, 90, 255,
     ]],
-    // Samples chosen where scaling 16 bits to 8 rounds both ways: 128 and 255 down, 129 and 32768 up.
     ['16-bit RGB', png({
       width: 3, height: 2, depth: 16, colorType: 2,
       rows: [sixteen(0, 65535, 32768, 257, 128, 129, 1000, 40000, 65000), sixteen(65535, 0, 0, 12345, 54321, 22222, 255, 256, 65534)],
@@ -145,7 +132,6 @@ describe('image', () => {
       0, 0, 0, 255, 128, 128, 128, 128, 255, 255, 255, 0,
       4, 4, 4, 1, 1, 1, 1, 0, 156, 156, 156, 253,
     ]],
-    // Every sample here scales to 0 at 8 bits, so only the 16-bit comparison tells (1, 2, 3) from the colors beside it.
     ['16-bit RGB with a transparent color', png({
       width: 3, height: 2, depth: 16, colorType: 2, transparency: sixteen(1, 2, 3),
       rows: [sixteen(1, 2, 3, 4, 5, 6, 7, 8, 9), sixteen(1, 2, 3, 1, 2, 4, 9, 9, 9)],
@@ -230,7 +216,6 @@ describe('image', () => {
   });
 
   it('rounds a box average half up, as the resampled baselines were written', async () => {
-    // Four pixels into two: each target averages a pair, 1.5 and 4.5.
     const stored = await encodePng({ width: 4, height: 1, data: new Uint8Array([1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 6, 6, 6, 255]) });
     const resized = await decodePngResized(stored, () => ({ width: 2, height: 1 }));
     expect([...resized.data]).toEqual([2, 2, 2, 255, 5, 5, 5, 255]);

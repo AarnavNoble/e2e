@@ -1,4 +1,3 @@
-/** MCP owns standalone sessions. Attaching to a worker never starts or stops these resources. */
 import path from 'node:path';
 import { checkAgentTools } from '@e2e-dev/core/lib/config/agent';
 import { classifyError, errorMessage, serializeError, type SerializedError } from '@e2e-dev/core/lib/internal/errors';
@@ -39,7 +38,6 @@ export interface StandaloneSession {
   close(): Promise<readonly SerializedError[]>;
 }
 
-/** Failed opens and normal closes release the same resources in reverse order. */
 export async function openStandaloneSession(options: SessionOptions): Promise<StandaloneSession> {
   const { config, target, test, signal, headed, notice } = options;
   let releaseRegistry: (() => void) | undefined;
@@ -52,7 +50,6 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
   const errors: SerializedError[] = [];
   const failure = (cause: unknown) => errors.push(serializeError(classifyError(cause), { phase: 'cleanup', projectRoot: config.projectRoot, redact: processSecrets.redact }));
   const finish = async () => {
-    // Hooks can still drive the app. Guest secrets must cover the last primary download.
     try { if (testRun) errors.push(...await testRun.teardown()); } catch (cause) { failure(cause); }
     try { if (guests) for (const cause of await guests.settle('passed')) failure(cause); } catch (cause) { failure(cause); }
     try { if (automation) errors.push(...await automation.close()); } catch (cause) { failure(cause); }
@@ -66,18 +63,9 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
   let closing: Promise<readonly SerializedError[]> | undefined;
   const close = () => closing ??= finish();
   try {
-    // Start or join the services the target sees before the app command
-    // runs, since its `env` function reads them: the services that start
-    // on their own, the ones the target needs, and the ones those need, in
-    // the order a run starts them. A service another session on this config
-    // file started is joined as it runs, even when the config was edited
-    // since. Each service a session starts only joins services the session
-    // already holds, so two sessions never wait on each other's starts.
     const shared = options.services;
     const seen = seenServices(config.services, target.needs);
     const cleanupFailed = (cause: unknown) => notice?.('service', `cleanup after a failed start: ${errorMessage(cause)}`, 'warning');
-    // Holds are released in reverse of the order their services started,
-    // whichever session started each, as a run stops its services.
     const release = async (holds: PooledService[], onFailure: (cause: unknown) => void) => {
       for (const held of holds.splice(0).toSorted((first, second) => second.order - first.order)) {
         try {
@@ -87,9 +75,6 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
         }
       }
     };
-    // A service holds the services it needs, each through a hold of its
-    // own, until it has stopped. So a needed service keeps running while
-    // any service that needs it runs, whichever session started either.
     const hold = (service: ResolvedService, holdSignal: AbortSignal): Promise<PooledService> => {
       if (shared === undefined) {
         return Promise.resolve({ ...NO_SERVICES, order: 0 });
@@ -107,9 +92,6 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
 
             const order = shared.pool.nextOrder();
 
-            // The `force` signal never aborts. The server handles one Ctrl+C or
-            // SIGTERM and stops every session. A second signal ends the process,
-            // so there's no later signal to pass on.
             const started = await startServices([service], scope, NEVER_ABORTS, {
               starting: () => undefined,
               ready: (name, ms) => notice?.('service', `"${name}" started in ${ms} ms`),
@@ -143,16 +125,9 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
         held.push(await hold(service, signal));
       }
     } finally {
-      // A failed start releases the services already held when the open fails.
       services = mergeServices(held.toSorted((first, second) => first.order - second.order));
     }
 
-    // A session that joins this app command later can come from an edited
-    // config that drops a service the command's `env` function read. The
-    // command holds the services its `env` function read until it stops, so
-    // closing this session doesn't stop a service the running command still
-    // uses. It holds no others, so a service only this session needs stops
-    // when this session closes, whichever session started the command.
     const read = new Set<string>();
     const apps = options.processes;
     const pool: ProcessPool | undefined = apps === undefined ? undefined : {
@@ -168,9 +143,6 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
             }
 
             const app = await start(scope, exited);
-            // The pool stops a command that exits on its own, and again when
-            // its last session closes, possibly while the first stop still
-            // runs. Each call waits for the one stop and gets its failures.
             const failures: unknown[] = [];
             const record = (cause: unknown) => failures.push(cause);
             const stopAll = async () => {
@@ -203,9 +175,6 @@ export async function openStandaloneSession(options: SessionOptions): Promise<St
     const hiddenNames = config.services.flatMap(({ name }) => (seenNames.has(name) ? [] : [name]));
     const visible = pickServices(services, [...seenNames]);
     const values = copyServiceValues({ ...visible.wire, hiddenNames }, visible.call);
-    // The `env` function returns before the pool starts the command, so
-    // `read` holds every service it read by then. Listing the services, as
-    // `Object.keys` or a spread does, reads them all.
     const recordRead = (key: string | symbol) => {
       if (typeof key === 'string' && seenNames.has(key)) {
         read.add(key);

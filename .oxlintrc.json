@@ -74,6 +74,7 @@
     "typescript/no-unnecessary-type-parameters": "off",
     "e2e/no-indirect-ternary": "error",
     "e2e/no-branch-initialization": "error",
+    "e2e/no-comments": "error",
     "e2e/require-disable-reason": "error",
     // Sequential execution is the contract of a test runner, not a perf bug.
     "eslint/no-await-in-loop": "off",
@@ -107,6 +108,7 @@
         "eslint/max-depth": ["error", 5],
         "eslint/complexity": ["error", 65],
         "e2e/no-chained-type-assertions": "error",
+        "e2e/no-comments": ["error", { "allowPublicApiJsdoc": true }],
         "e2e/no-widen-then-assert": "error",
         "e2e/no-complex-condition": "error",
         "e2e/no-unchecked-json": "error"
@@ -308,6 +310,12 @@
       ],
       "rules": {
         "e2e/no-test-sleep": "off"
+      }
+    },
+    {
+      "files": ["docs/examples/**", "apps/web-benchmark/app/src/Examples/**", "packages/desktop/src/native.ts"],
+      "rules": {
+        "e2e/no-comments": "off"
       }
     },
     {

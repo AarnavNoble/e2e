@@ -1,9 +1,3 @@
-/**
- * Unified initial app startup (`openInitialApp`): calls `openApp` whenever the
- * engine implements it, treats `APP_URL_REQUIRED` without `app.url` as nothing
- * to open yet, and falls back to `navigate` when `app.url` is set without `openApp`.
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { launch } from '@e2e-dev/core';
 import { ConfigurationError, defineEngine, type EngineSessionHandle } from '@e2e-dev/core/engine';

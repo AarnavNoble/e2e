@@ -1,10 +1,3 @@
-/**
- * `e2e run --step` without a terminal, through the built CLI on the fake
- * engine: the run goes on in a background process, and later commands from
- * the same directory drive it, each answering with how the steps since the
- * last one ended, then the held step and the screen it waits on.
- */
-
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,14 +32,12 @@ test('opens three pages', async ({ screen }) => {
 });
 `;
 
-/** A project whose one test has three steps, or the given suite and config; stopped and removed after the test. */
 function project(suite = SUITE, config = workerFakeConfigSource(1)): FixtureProject {
   const created = createProject({ 'e2e.config.ts': config, 'tests/pages.e2e.ts': suite });
   projects.push(created);
   return created;
 }
 
-/** One CLI command in `dir`, with no terminal on any end. */
 function e2e(dir: string, args: readonly string[]) {
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd: dir,
@@ -59,9 +50,7 @@ function e2e(dir: string, args: readonly string[]) {
   return { exitCode: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-/** Waits until the log of the stepped run going in `dir` shows `text`: a command acted, whatever the machine's load. */
 async function logShows(dir: string, text: string): Promise<void> {
-  // The log is `<id>-<pid>.log`, one per starting command.
   const { log } = stepAddress(dir);
   const folder = path.dirname(log);
   const id = path.basename(log).replace(/-\d+\.log$/, '');
@@ -71,7 +60,6 @@ async function logShows(dir: string, text: string): Promise<void> {
   }, POLL).toBe(true);
 }
 
-/** Starts `e2e run --step next` in `dir` and kills it once step `/two` has run, while it waits. */
 async function nextKilledAfterTwo(dir: string): Promise<void> {
   const killed = spawn(process.execPath, [CLI, 'run', '--step', 'next'], { cwd: dir, env: { ...process.env, CI: '', NO_COLOR: '1' }, stdio: 'ignore' });
   const exited = new Promise<void>((resolve) => killed.once('close', () => resolve()));
@@ -195,7 +183,6 @@ test('holds before a slow teardown', async ({ screen }) => {
       workerFakeConfigSource(1, '\n  cleanupTimeout: 30_000,'),
     );
 
-    // The background run a starting command spawns, started here so this test can interrupt it.
     const log = path.join(dir, 'step.log');
     const output = fs.openSync(log, 'w');
 
@@ -213,7 +200,6 @@ test('holds before a slow teardown', async ({ screen }) => {
     await expect.poll(contents, POLL).toContain('✓ screen.navigate "/one"');
     expect(fs.existsSync(stepAddress(dir).socket)).toBe(true);
 
-    // One at a time: signals sent together reach the run as one.
     run.kill('SIGINT');
     await expect.poll(contents, POLL).toContain('interrupt again to force');
     run.kill('SIGINT');
@@ -242,7 +228,6 @@ test('waits between pages', async ({ screen }) => {
 `, config);
     expect(e2e(dir, ['run', '--step']).exitCode).toBe(0);
 
-    // Runs step 2, then dies while the test waits before step 3.
     await nextKilledAfterTwo(dir);
     await logShows(dir, 'The third step is held.');
 
@@ -274,7 +259,6 @@ test('prints a lot while held', async ({ screen }) => {
 });
 `);
     expect(e2e(dir, ['run', '--step']).exitCode).toBe(0);
-    // The output lands while step 2 is held, after the start's answer.
     fs.writeFileSync(path.join(dir, 'release'), '');
     await logShows(dir, `499 ${'x'.repeat(1_000)}`);
     const stopped = e2e(dir, ['run', '--step', 'stop']);
@@ -301,7 +285,6 @@ test('acts', async ({ screen, agent }) => {
   });
 
   it('keeps the end of a run that ended with no command waiting for the next command', async () => {
-    // The summary prints before the reporters finish, and the run ends after the last onSummary.
     const config = workerFakeConfigSource(1, `
   reporters: ['list', { name: 'record end', onSummary() {
     console.log('The reporters have finished.');
@@ -316,7 +299,6 @@ test('waits after the last page', async ({ screen }) => {
 });
 `, config);
     expect(e2e(dir, ['run', '--step']).exitCode).toBe(0);
-    // Runs the last step, then dies while the test finishes.
     await nextKilledAfterTwo(dir);
     await logShows(dir, 'The reporters have finished.');
 

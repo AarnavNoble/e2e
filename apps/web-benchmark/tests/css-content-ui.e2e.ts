@@ -2,12 +2,6 @@ import { test } from '@e2e-dev/web';
 import type { WebContext } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-/**
- * Reads the `::before` text of the first node matching `selector`. The page
- * paints every label this way and the DOM holds no text, so no locator
- * matcher can read it; `expect.poll` over this read stands in for the CSS
- * content matcher the engine does not have.
- */
 async function pseudoText(context: WebContext, selector: string): Promise<string> {
   return context.screen.evaluate((css: string) => {
     const node = document.querySelector(css);

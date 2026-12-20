@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { planInstruction, planSchema, repairPlan } from '../../src/explore/plan.ts';
 import { ExploreState } from '../../src/explore/state.ts';
 
-/** Answers with every field present, as strict providers require; unused ones empty. */
 const step = (fields: Partial<Record<'title' | 'instruction' | 'summary', string>>) => ({ decision: 'step' as const, title: '', instruction: '', summary: '', ...fields });
 const finish = (fields: Partial<Record<'title' | 'instruction' | 'summary', string>>) => ({ decision: 'finish' as const, title: '', instruction: '', summary: '', ...fields });
 const PLAN_SCHEMA = planSchema({ skip: false });
@@ -66,7 +65,6 @@ describe('repairPlan', () => {
     expect(repairPlan(step({ title: padded }))).toEqual({ kind: 'step', title: 'Browse catalog and manage cart nav flow', instruction: 'Browse catalog and manage cart nav flow' });
     expect(repairPlan(step({ title: 'Sign in', instruction: `Open the sign in page ${'0123456789'.repeat(3)} and sign in` }))).toEqual({ kind: 'step', title: 'Sign in', instruction: 'Open the sign in page and sign in' });
     expect(repairPlan(finish({ summary: `All good.${'9876543210'.repeat(4)}` }))).toEqual({ kind: 'finish', summary: 'All good.' });
-    // Numbers a charter can mean are content, not padding: ids, phone numbers, card numbers.
     expect(repairPlan(step({ title: 'Order 1042', instruction: 'Check order #1042 for $28.00' }))).toEqual({ kind: 'step', title: 'Order 1042', instruction: 'Check order #1042 for $28.00' });
     const tracking = 'Confirm tracking number 1234567890123 shows for order 4111111111111111 and phone 5551234567';
     expect(repairPlan(step({ title: 'Tracking', instruction: tracking }))).toEqual({ kind: 'step', title: 'Tracking', instruction: tracking });

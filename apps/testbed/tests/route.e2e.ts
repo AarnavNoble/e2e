@@ -4,33 +4,12 @@
  * Rewritten against the e2e public API: a navigation's response is the one `context.waitForResponse` sees.
  */
 
-/*
- * Not ported:
- * - should navigate to dataURL and not fire dataURL requests: `goto` refuses `data:` URLs on purpose.
- * - should show custom HTTP headers: needs `page.setExtraHTTPHeaders`.
- * - should work with custom referer headers: needs `page.setExtraHTTPHeaders`.
- * - should send referer: needs `page.setExtraHTTPHeaders`.
- * - should be abortable with custom error codes: needs `route.abort(errorCode)` and `requestfailed`.
- * - should chain fallback w/ dynamic URL: needs `route.fallback({ url })`.
- * - should not fulfill with redirect status: WebKit only.
- * - should support the times parameter with route matching: needs `route(..., { times })`.
- * - should work if handler with times parameter was removed from another handler: needs `route(..., { times })`.
- * - should support async handler w/ times: needs `route(..., { times })`.
- * - route abort with times: 1 should not affect second sequential fetch: needs `route(..., { times })` and `route.abort(errorCode)`.
- * - should contain sec-fetch headers in route: needs `request.allHeaders()`, and fails on Chromium by design.
- * - should contain raw response header: needs `request.response()`.
- * - should contain raw response header after fulfill: needs `request.response()`.
- * - should be able to intercept every navigation to a page controlled by service worker: service workers.
- * - should respect URLPattern ignoreCase: `route` takes a glob or RegExp, not a URLPattern.
- */
-
 import { test, type WebRoute } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, CROSS, PREFIX } from './helpers.ts';
 
 const EMPTY_PAGE = `${PREFIX}/empty.html`;
 
-/** A promise with its resolver, for a route handler the test holds open. */
 function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -54,7 +33,6 @@ test.describe('page route', { platforms: ['web'], tags: ['playwright'] }, () => 
   });
 
   test('should not support ? in glob pattern', async ({ context, screen }) => {
-    // The testbed server has no /index routes; the oldest route stands in for it, since routes run newest first.
     await context.route('**/index*', (route) => route.fulfill({ body: `server ${route.request.url.slice(PREFIX.length)}` }));
     await context.route('**/index?hello', (route) => route.fulfill({ body: 'intercepted any character' }));
     await context.route('**/index\\?hello', (route) => route.fulfill({ body: 'intercepted question mark' }));
@@ -437,7 +415,6 @@ test.describe('page route', { platforms: ['web'], tags: ['playwright'] }, () => 
   });
 
   test('should allow null origin for about:blank', async ({ context, screen }) => {
-    // e2e opens no page before the first goto, where Playwright starts on about:blank.
     await screen.navigate('about:blank');
     await context.route('**/something', (route) => route.fulfill({ contentType: 'text/plain', status: 200, body: 'done' }));
     const [response, text] = await Promise.all([

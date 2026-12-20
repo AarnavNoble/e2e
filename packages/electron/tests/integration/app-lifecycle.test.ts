@@ -1,9 +1,3 @@
-/**
- * Opening and closing the app: the shapes of app that a launcher which
- * waits on every window, or on the main process's inspector, cannot start,
- * how a failed open says why, and what a quit leaves.
- */
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,13 +7,11 @@ import { dataUrl, launchApp } from './app.ts';
 
 const LOADED = `new BrowserWindow({ show: false }).loadURL(${JSON.stringify(dataUrl('<title>Loaded</title><h1>Loaded</h1>'))})`;
 
-/** A server whose first page never ends, for a window that starts loading and never finishes. */
 const UNFINISHED_SERVER = `require('node:http').createServer((_request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html' });
   response.write('<title>Splash</title><p>partial');
 })`;
 
-/** The processes still alive that the app started with its user-data directory, which every one of them gets on its command line. None on Windows, where `ps` is missing. */
 function processesOf(userDataDir: string): string[] {
   if (process.platform === 'win32') {
     return [];
@@ -28,7 +20,6 @@ function processesOf(userDataDir: string): string[] {
   return execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((line) => line.includes(userDataDir));
 }
 
-/** What a promise rejected with, as text. */
 async function failureOf(promise: Promise<unknown>): Promise<string> {
   return await promise.then(() => 'resolved', (error: unknown) => String(error));
 }
@@ -157,7 +148,6 @@ describe('opening the app', () => {
   });
 
   it('fails a restart and reports the reason when quitting the old app uses part of the timeout', async () => {
-    // The app takes two seconds to quit, and opens a window that loads nothing once it has been opened before.
     await using context = await launchApp(`const marker = require('node:path').join(app.getPath('userData'), 'opened');
     const reopened = require('node:fs').existsSync(marker);
     require('node:fs').writeFileSync(marker, '');
@@ -182,13 +172,11 @@ describe('opening the app', () => {
     const message = await failureOf(context.app.open());
 
     expect(Date.now() - started).toBeLessThan(8000);
-    // The window is known when the engine attached before the main process hung, and then it is one that loaded nothing.
     expect(message).toMatch(/the app opened no window (?:that loaded a page )?within \d+ms/);
     await expect.poll(() => processesOf(context.app.userDataDir)).toEqual([]);
   });
 
   it('starts no app when quitting the old one uses up the restart timeout', async () => {
-    // The app takes two seconds to quit, and adds a line to a file each time it starts.
     await using context = await launchApp(`require('node:fs').appendFileSync(require('node:path').join(app.getPath('userData'), 'starts'), 'started\\n');
     app.on('will-quit', () => {
       const until = Date.now() + 2000;
@@ -235,14 +223,12 @@ describe('opening the app', () => {
 
 describe('closing the app', () => {
   it('quits an app that cancels its own quit', async () => {
-    // The app refuses every quit, so a run stopped before app.close() would leave it running: it exits on its own after a while.
     await using context = await launchApp(`setTimeout(() => app.exit(), 25_000); app.on('before-quit', (event) => event.preventDefault()); app.whenReady().then(() => { ${LOADED}; });`);
     await context.app.open();
 
     const started = Date.now();
     await context.app.close();
 
-    // The app gets a few seconds to quit on its own before it is killed.
     expect(Date.now() - started).toBeLessThan(10_000);
     await expect.poll(() => processesOf(context.app.userDataDir)).toEqual([]);
   });
@@ -270,7 +256,6 @@ describe('closing the app', () => {
     await context.app.evaluate(({ app: main }) => new Promise<void>((resolve) => {
       main.once('before-quit', () => {
         resolve();
-        // As an app saving its state synchronously as it quits: the main process answers nothing for two seconds.
         setImmediate(() => {
           const end = Date.now() + 2_000;
           while (Date.now() < end);

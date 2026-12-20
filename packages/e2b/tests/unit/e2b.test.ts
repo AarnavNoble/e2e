@@ -1,11 +1,3 @@
-/**
- * `e2b()` against a mocked `e2b` SDK, agent-device client, tunnel, and `fetch`: the create body
- * and its metadata, a sandbox closed to public traffic, the in-sandbox setup
- * and proxy, the lease's loopback daemon and serial, the build install, the
- * run's connection and the ambient variables it refuses, kill and tunnel
- * close on release and after a failure, and the configuration it refuses.
- */
-
 import type { DeviceReleaseContext, DeviceRequest } from '@e2e-dev/mobile';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { e2b } from '../../src/index.ts';
@@ -21,17 +13,12 @@ const sdk = vi.hoisted(() => {
     commands: [] as { command: string; opts: Record<string, unknown> }[],
     killed: [] as { id: string; opts: Record<string, unknown> }[],
     setupFails: false,
-    /** What `tail` of a log in the sandbox prints, with `TOKEN` standing for the proxy's token. */
     log: '',
     proxyToken: '',
-    /** Whether setup hangs until its signal ends, as the SDK's command does. */
     setupHangs: false,
-    /** Aborted when setup finishes, as a run interrupted right then would be. */
     abortAfterSetup: undefined as AbortController | undefined,
     killFails: false,
-    /** Whether E2B creates the next sandbox without a traffic access token. */
     noTrafficToken: false,
-    /** Sandboxes killed through their own handle, as `create` does with one it cannot use. */
     selfKilled: [] as string[],
     counter: 0,
   };
@@ -196,7 +183,6 @@ describe('e2b()', () => {
     const [setup, proxy] = sdk.state.commands;
     expect(setup!.command).toContain('agent-device@0.21.31');
     expect(setup!.command).toContain('sys.boot_completed');
-    // The Node tarball is checked against the SHA-256 nodejs.org publishes for v24.11.1 before it is unpacked.
     expect(setup!.command).toContain('\n  echo "58a5ff5cc8f2200e458bea22e329d5c1994aa1b111d499ca46ec2411d58239ca  /tmp/node.tar.gz" | sha256sum -c --quiet -\n  sudo tar');
     expect(proxy!.command).toContain('agent-device proxy --host 0.0.0.0 --port 4310');
     const token = (proxy!.opts['envs'] as { PROXY_TOKEN: string }).PROXY_TOKEN;
@@ -305,7 +291,6 @@ describe('e2b()', () => {
   });
 
   it('ends a setup that outlives its own budget, closing the tunnel and killing the sandbox', async () => {
-    // The proxy never answers, and the run is never interrupted: only the 300s budget can end the lease.
     health.mockImplementation(async () => new Response('', { status: 502 }));
     const budget = new AbortController();
     const timeout = AbortSignal.timeout.bind(AbortSignal);

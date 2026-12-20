@@ -1,11 +1,3 @@
-/**
- * The app log files a run keeps, end to end: each attempt that keeps its
- * trace writes what `app.logs` and `app.errors` kept as
- * `logs/<context>.jsonl`, one per context, redacted with what the attempt
- * knows when it ends, and the report and the trace page name them. The
- * file's format, cut, and naming are in `tests/unit/app-logs.test.ts`.
- */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -114,7 +106,6 @@ interface Globals {
   emitAppLog?: (event: EngineEvent) => void;
 }
 
-/** An engine that logs on each open as the path says; the test resolves the secrets the entries hold after them. */
 function loggingEngine(): FakeEngineHandle['engine'] {
   const fake: FakeEngineHandle = createFakeEngine({
     logs: true,
@@ -129,7 +120,6 @@ function loggingEngine(): FakeEngineHandle['engine'] {
         return;
       }
 
-      // 200,000 characters, cut to 65,506 and its marker: the cut keeps the value's first 10.
       if (pathname === '/long-echo') {
         emit({ type: 'console', level: 'warning', text: `${'x'.repeat(65_496)}${SIBLING}${'z'.repeat(134_486)}` });
         return;
@@ -140,7 +130,6 @@ function loggingEngine(): FakeEngineHandle['engine'] {
         return;
       }
 
-      // The serial group's session, for its member with no step to log on without one.
       if (pathname === '/one') {
         (globalThis as Globals).emitAppLog = emit;
       }
@@ -151,7 +140,6 @@ function loggingEngine(): FakeEngineHandle['engine'] {
   return fake.engine;
 }
 
-/** The lines of the JSON Lines file at `reportPath`, parsed. */
 function readLines(project: FixtureProject, reportPath: string | undefined): unknown[] {
   return readFileSync(path.join(project.dir, '.e2e/results', reportPath ?? ''), 'utf8')
     .split('\n')
@@ -163,7 +151,6 @@ describe('app log files', { timeout: 120_000 }, () => {
   let project: FixtureProject;
   let outcome: RunOutcome;
 
-  /** The trace page of the test titled `title`. */
   const tracePage = (title: string): string => {
     const result = outcome.report.run.results.find((candidate) => candidate.titlePath.at(-1) === title);
     return readFileSync(path.join(project.dir, '.e2e/results', result === undefined ? '' : resultSegment(result), 'trace.md'), 'utf8');
@@ -212,7 +199,6 @@ describe('app log files', { timeout: 120_000 }, () => {
     const attempt = outcome.report.run.serialGroups[0]!.attempts[0]!;
     expect(attempt.members.map((member) => member.steps.length)).toEqual([1, 0]);
     const files = attempt.artifacts.filter((artifact) => artifact.kind === 'log');
-    // Each member's artifact ids are minted from its id in the report, which is what tells whose file is whose.
     expect(files.map((artifact) => attempt.members.findIndex((member) => artifact.id.startsWith(`${member.id}:artifact:`)))).toEqual([0, 1]);
     expect(files.map((artifact) => readLines(project, artifact.path))).toEqual([
       [{ kind: 'log', at: expect.any(String), level: 'warning', text: 'opened /one' }],

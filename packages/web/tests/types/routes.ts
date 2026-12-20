@@ -1,4 +1,3 @@
-/** Compile-time assertions for route decisions: the options each one takes, and the ones it refuses at runtime too. */
 import type { WebResponse as CoreWebResponse } from '@e2e-dev/core/engine';
 import type { WebContext, Dialog, PageResponse, RouteContinueOverrides, RouteFulfillResponse, RouteMatcher, WebRequest, WebResponse, WebRoute } from '../../src/index.ts';
 
@@ -36,21 +35,17 @@ void (context.unrouteAll() satisfies Promise<void>);
 void (context.route({ method: 'POST', url: '**/api/orders' }, () => {}) satisfies Promise<void>);
 void (context.unroute({ method: 'POST', url: '**/api/orders' }) satisfies Promise<void>);
 void (context.waitForResponse({ method: 'POST', url: '**/api/orders' }) satisfies Promise<WebResponse>);
-// The web engine's response type is core's, the one the request fixture returns.
 declare const fromWeb: WebResponse;
 declare const fromCore: CoreWebResponse;
 fromWeb satisfies CoreWebResponse;
 fromCore satisfies WebResponse;
-// A wait takes a predicate over what it returns, sync or async, Playwright's `(response) => boolean | Promise<boolean>`.
 void (context.waitForResponse((response) => response.request.method === 'POST' && response.status === 201) satisfies Promise<PageResponse>);
 void (context.waitForResponse(async (response) => (await response.json<{ ready: boolean }>()).ready, { timeout: 0 }) satisfies Promise<PageResponse>);
 void (context.waitForRequest('**/api/orders') satisfies Promise<WebRequest>);
 void (context.waitForRequest({ method: 'POST', url: '**/api/orders' }) satisfies Promise<WebRequest>);
 void (context.waitForRequest((request) => request.postData?.includes('sku') === true) satisfies Promise<WebRequest>);
-// What `waitForResponse` returns is still a `WebResponse`, so `toBeOK` and helpers typed with it take it.
 declare const pageResponse: PageResponse;
 pageResponse satisfies CoreWebResponse;
-// A route handler reads the same request type `waitForRequest` returns.
 ({} as WebRoute['request']) satisfies WebRequest;
 // @ts-expect-error a predicate returns a boolean, not the response
 void context.waitForResponse((response) => response);
@@ -77,7 +72,6 @@ void route.abort('failed');
 // @ts-expect-error `fallback` takes no overrides.
 void route.fallback({ url: '/api/other' });
 
-/** Dialog handlers expose only native context kinds. */
 declare const dialog: Dialog;
 dialog.type satisfies 'alert' | 'confirm' | 'prompt' | 'beforeunload';
 // @ts-expect-error the kind is read-only

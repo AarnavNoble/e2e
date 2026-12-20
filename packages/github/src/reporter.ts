@@ -9,12 +9,10 @@ import { upsertArtifact, upsertComment } from './post.ts';
 const SUMMARY_LABEL = 'GitHub';
 const ARTIFACT_SUMMARY_LABEL = 'GitHub artifact';
 
-/** The message of anything thrown, for a summary row. */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The summary row for a pull request artifact that was not published. */
 function notPublished(detail: string): { readonly label: string; readonly text: string } {
   return { label: ARTIFACT_SUMMARY_LABEL, text: `not published: ${detail}` };
 }
@@ -74,11 +72,9 @@ export interface GitHubOptions {
   artifact?: 'markdown' | GitHubArtifactRenderer | GitHubArtifactOptions;
 }
 
-/** What the reporter touches outside itself, so tests run it against fakes. */
 export interface ReportDeps extends ActionsDeps {
   readonly fetch: typeof fetch;
   readonly appendFile: (file: string, text: string) => Promise<void>;
-  /** Whether a path exists; the checkout root is the directory that holds `.git`. */
   readonly exists: (file: string) => boolean;
 }
 
@@ -112,23 +108,9 @@ export function github(options: GitHubOptions = {}): Reporter {
   };
 }
 
-/**
- * Each encoded marker field is at most this many characters, so four fields
- * and their names stay under a kilobyte whatever the input, well inside the
- * room the page leaves under GitHub's size limit.
- */
 const MAX_MARKER_FIELD_CHARS = 200;
-/** Hex characters of the SHA-256 digest that stands in for a long field's cut tail. */
 const MARKER_DIGEST_CHARS = 16;
 
-/**
- * One marker field, URI-encoded. A field that fits is the encoded value
- * itself, as it always was, so comments already on open pull requests are
- * still found. A longer one keeps a readable prefix, never cut inside a
- * percent escape, then `#` and a digest of the whole value: encoding escapes
- * every `#`, so no value that fits can read the same, and two long values
- * that share a prefix still differ.
- */
 function markerField(value: string): string {
   const encoded = encodeURIComponent(value);
   if (encoded.length <= MAX_MARKER_FIELD_CHARS) return encoded;
@@ -137,14 +119,6 @@ function markerField(value: string): string {
   return `${prefix}#${digest}`;
 }
 
-/**
- * The marker one job's comment carries, so two workflows or jobs each keep
- * their own. Every field is cut the same way on every run, so a rerun
- * derives the same marker and finds its comment. An `e2e explore` run is
- * its own kind: in a job that runs the tests and then explores, each keeps
- * its comment. A test run adds no kind, so its comments posted before
- * explore had one are still found.
- */
 function commentMarker(run: FinishedRun, context: ActionsContext, key: string | undefined): string {
   const fields: Record<string, string | undefined> = {
     project: run.report.run.project.id,
@@ -159,12 +133,6 @@ function commentMarker(run: FinishedRun, context: ActionsContext, key: string | 
   return `<!-- e2e-github ${parts.join(' ')} -->`;
 }
 
-/**
- * The directory the repository is checked out in: the nearest ancestor of the
- * project root, itself included, that holds `.git`. `actions/checkout` puts
- * it at `GITHUB_WORKSPACE` unless its `path` input names a subdirectory, so
- * the workspace bounds the walk and stands in when no `.git` is found.
- */
 function checkoutRoot(workspace: string, projectRoot: string, exists: (file: string) => boolean): string {
   let dir = projectRoot;
   while (dir.startsWith(workspace)) {
@@ -176,12 +144,6 @@ function checkoutRoot(workspace: string, projectRoot: string, exists: (file: str
   return workspace;
 }
 
-/**
- * The project's path inside the checkout, as segments. The report's files are
- * relative to the project root, and a suite that lives in `packages/e2e-tests`
- * links to `blob/<sha>/packages/e2e-tests/tests/...`. A project at the
- * checkout root, or one outside it, adds nothing.
- */
 function projectSegments(workspace: string | undefined, projectRoot: string, exists: (file: string) => boolean): string[] {
   if (workspace === undefined) return [];
   const relative = path.relative(checkoutRoot(workspace, projectRoot, exists), projectRoot);
@@ -197,10 +159,8 @@ function sourceUrl(context: ActionsContext, projectRoot: string, deps: ReportDep
     `${context.serverUrl}/${context.repository}/blob/${sha}/${[...prefix, ...file.split('/')].map(encodeURIComponent).join('/')}#L${line}`;
 }
 
-/** What posting needs, or the one reason this job cannot post. */
 type Posting = { readonly token: string; readonly pullRequest: number } | { readonly skipped: string };
 
-/** Whether the run finished solely because it was interrupted (or every merged shard was). */
 function isInterrupted(run: FinishedRun): boolean {
   if (run.report.run.status !== 'interrupted') return false;
   const shards = run.report.run.merge?.shards;
@@ -228,34 +188,25 @@ async function writeSummary(context: ActionsContext, text: string, deps: ReportD
   }
 }
 
-/** GitHub's maximum length (in Unicode characters) for a pull request artifact name. */
 const MAX_ARTIFACT_NAME_CHARS = 231;
-/** Hex characters of the SHA-256 digest that keeps sanitized or long names from colliding. */
 const ARTIFACT_DIGEST_CHARS = 8;
-/** GitHub's OpenAPI character rule for pull request artifact names: combining marks only follow letters/numbers. */
 const VALID_ARTIFACT_NAME = /^[\p{L}\p{N}]\p{M}*(?:[ ._-]*[\p{L}\p{N}]\p{M}*)*$/u;
-/** A value made up only of ASCII digits is read by GitHub as an artifact number, not a name. */
 const DIGITS_ONLY = /^[0-9]+$/;
 
-/** Normalizes the `artifact` option into its `{ report, name? }` form, or undefined when off. */
 function resolveArtifactOption(option: GitHubOptions['artifact']): GitHubArtifactOptions | undefined {
   if (option === undefined) return undefined;
   if (option === 'markdown' || typeof option === 'function') return { report: option };
   return option;
 }
 
-/** Counts Unicode code points, matching GitHub's server-side name length rule. */
 function codePointLength(value: string): number {
   return Array.from(value).length;
 }
 
-/** Cuts `value` to at most `maxCodePoints` Unicode code points. */
 function truncateCodePoints(value: string, maxCodePoints: number): string {
-  // A negative end would make `slice` count from the back instead of keeping nothing.
   return Array.from(value).slice(0, Math.max(0, maxCodePoints)).join('');
 }
 
-/** Cleans an arbitrary scope string (`key` or `job`) into characters GitHub's artifact names allow. */
 function cleanScope(raw: string): string {
   return raw
     .replaceAll(/[^\p{L}\p{N}\p{M} ._-]+/gu, ' ')
@@ -265,11 +216,6 @@ function cleanScope(raw: string): string {
     .replace(/[^\p{L}\p{N}\p{M}]+$/u, '');
 }
 
-/**
- * Resolves the pull request artifact's name: validates an explicit `name`,
- * or derives a clean, per-job default from the format, run kind, `key`, and
- * workflow job name so multiple jobs in one workflow stay apart.
- */
 function resolveArtifactName(
   run: FinishedRun,
   context: ActionsContext,
@@ -313,11 +259,6 @@ function resolveArtifactName(
   return { name: prefix === '' ? `${base} ${digest}` : `${base} ${prefix}-${digest}` };
 }
 
-/**
- * Renders and publishes one pull request artifact. Returns a summary row
- * (the artifact URL, or why it was not published) so an artifact failure
- * never hides the pull request comment row.
- */
 async function publishArtifact(
   foldedRun: FinishedRun,
   markdownPage: string,
@@ -366,7 +307,6 @@ async function publishArtifact(
   }
 }
 
-/** Reports one finished run and resolves with the summary rows describing what happened. */
 export async function reportRun(
   run: FinishedRun,
   signal: AbortSignal,
@@ -376,13 +316,8 @@ export async function reportRun(
   const context = await detectActions(deps);
   if (context === undefined) return [{ label: SUMMARY_LABEL, text: 'not posted: not running on GitHub Actions' }];
 
-  // Loaded lazily so importing `@e2e-dev/github` in `e2e.config.ts` does not eagerly load the `e2e` barrel.
   const { foldLastRun, renderMarkdownReport } = await import('e2e');
 
-  // One folded report for every surface (job summary, PR comment, PR artifact)
-  // so a `--last-failed` rerun stays consistent everywhere. Evidence links
-  // land on the run page's Artifacts section, where the job's upload-artifact
-  // step put the files; the page names each file's path inside it.
   const report = run.lastRun === undefined ? run.report : foldLastRun(run.report, run.lastRun);
   const foldedRun: FinishedRun =
     run.lastRun === undefined ? run : { ...run, report, status: report.run.status, exitCode: report.run.exitCode };
@@ -433,7 +368,6 @@ export async function reportRun(
     return [artifactRow, ...summaryErrorRows];
   }
 
-  // Run comment and PR artifact independently so a failure in one never blocks or hides the other.
   const [commentResult, artifactResult] = await Promise.allSettled([runComment(), runArtifact()]);
   if (signal.aborted) throw signal.reason ?? new Error('aborted');
   const commentRow = {

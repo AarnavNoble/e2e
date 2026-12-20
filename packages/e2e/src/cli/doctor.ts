@@ -1,13 +1,3 @@
-/**
- * `e2e doctor`: whether `e2e run` can start here, checked without starting
- * anything. It loads the config, asks each target's engine what it needs on
- * this machine, and names the model each agent resolved to. It never claims
- * which credential a model reads: the instance owns that. Only a login e2e
- * stores is checked, a gateway `e2e init` writes is warned about when the
- * variables it reads are unset, and `--check-model` makes one real call per
- * model.
- */
-
 import picocolors from 'picocolors';
 import { loadAiSdk } from '@e2e-dev/core/lib/agent/ai-sdk';
 import { AgentError, isAgentError } from '@e2e-dev/core/lib/agent/error';
@@ -29,65 +19,47 @@ import { bounded } from '../report/format.ts';
 import { redactError, registerStaticSecrets } from '@e2e-dev/core/lib/run/secrecy';
 import type { RunnerOutput } from '../run/process-output.ts';
 
-/** The `schemaVersion` of `e2e doctor --json`, described by `schema/doctor-v1.schema.json`. */
 const DOCTOR_SCHEMA_VERSION = 'doctor-1';
 
-/** How long one engine's `doctor` hook may take: it should only look things up. */
 const ENGINE_DOCTOR_TIMEOUT_MS = 30_000;
 
-/** How long a timed-out or cancelled engine `doctor` hook may take to settle once its signal aborts. */
 const ENGINE_DOCTOR_TEARDOWN_MS = 15_000;
 
-/** How long one `--check-model` call may take, transport retries included. */
 const MODEL_CALL_TIMEOUT_MS = 60_000;
 
-/** Transport retries of a `--check-model` call: one rides out a blip, more would hide a refused connection behind the timeout. */
 const MODEL_CALL_RETRIES = 1;
 
-/** A check id: kebab case, as `EngineDoctorCheck.id` declares. */
 const CHECK_ID = /^[a-z][a-z0-9-]*$/;
 
-/** The ids of doctor's own checks, which an engine's finding cannot take. */
 const RESERVED_IDS: ReadonlySet<string> = new Set(['node', 'config', 'engine', 'model']);
 
 const ENGINE_STATUSES: ReadonlySet<string> = new Set<EngineDoctorCheck['status']>(['pass', 'warn', 'fail', 'skip']);
 
-/** `pass`; `warn` for what a run handles on its own or goes on past; `fail` for what stops a run; `skip` for a check that does not apply; `unknown` for what doctor cannot tell. */
 export type DoctorStatus = 'pass' | 'warn' | 'fail' | 'skip' | 'unknown';
 
-/** A model as the AI SDK instance names itself. */
 interface DoctorModel {
   readonly provider: string;
   readonly modelId: string;
 }
 
-/** One check. `target` names the target an engine check is about, `agent` the agent a model check is about. */
 export interface DoctorCheck {
   readonly id: string;
   readonly status: DoctorStatus;
   readonly target?: string;
   readonly agent?: string;
-  /** The e2e error code of a failure. */
   readonly code?: string;
   readonly message?: string;
-  /** `config`: the config file. */
   readonly path?: string;
-  /** `config`: every target the config declares, or the ones `--target` named. */
   readonly targets?: readonly { readonly name: string; readonly platform: string; readonly engine: string }[];
-  /** `model`: the agent's model. */
   readonly model?: DoctorModel;
-  /** `model`: the agent's judgment model, when it is not `model`. */
   readonly judge?: DoctorModel;
-  /** `model`: the `e2e login` provider whose stored login the model reads. */
   readonly login?: ProviderId;
-  /** `model`: the agent's custom executor. */
   readonly executor?: string;
 }
 
 export interface DoctorReport {
   readonly schemaVersion: typeof DOCTOR_SCHEMA_VERSION;
   readonly version: string;
-  /** False when any check failed. */
   readonly ok: boolean;
   readonly checks: readonly DoctorCheck[];
 }
@@ -101,20 +73,11 @@ export interface DoctorOptions {
   readonly headed: boolean;
   readonly checkModel: boolean;
   readonly signal: AbortSignal;
-  /** Holds back what the config prints while it loads, redacted, as `e2e run` does. */
   readonly output: RunnerOutput;
-  /** Where an engine's progress lines go, under the target they concern. */
   readonly notice: (targetName: string, line: string) => void;
-  /** How long each engine's `doctor` hook may take; defaults to 30 seconds. */
   readonly engineTimeoutMs?: number | undefined;
 }
 
-/**
- * Runs every check: the runtime, then the config, then each selected
- * target's engine and each agent's model. A config that does not load ends
- * the checks there, since the rest read it; so does the signal, after the
- * check it cut short.
- */
 export async function doctor(options: DoctorOptions): Promise<DoctorReport> {
   const checks: DoctorCheck[] = [nodeCheck()];
   const loaded = await withAbort(loadConfig(options), options.signal, cancelledError).then(
@@ -149,7 +112,6 @@ export async function doctor(options: DoctorOptions): Promise<DoctorReport> {
   return doctorReport(options.version, checks);
 }
 
-/** The report, every message redacted of the config's secrets and the provider keys in the environment, which the config may have just loaded: an engine, a provider, or a config error may quote one. */
 function doctorReport(version: string, checks: readonly DoctorCheck[]): DoctorReport {
   return {
     schemaVersion: DOCTOR_SCHEMA_VERSION,
@@ -159,24 +121,20 @@ function doctorReport(version: string, checks: readonly DoctorCheck[]): DoctorRe
   };
 }
 
-/** A failed check of `id` carrying the e2e error code and message of `cause`. */
 function failed(id: string, cause: unknown, scope: Pick<DoctorCheck, 'target'> = {}): DoctorCheck {
   return { id, status: 'fail', ...scope, ...errorOutcome(cause) };
 }
 
-/** The e2e error code and message `cause` classifies as. */
 function errorOutcome(cause: unknown): { readonly code: string; readonly message: string } {
   const { code, message } = classifyError(cause);
   return { code, message };
 }
 
-/** The runtime, which passed: `bin.ts` reports the one it refuses before this module loads. Its id stays `node` on Bun too. */
 function nodeCheck(): DoctorCheck {
   const message = onBun ? `Bun ${process.versions['bun']} (${SUPPORTED_BUN_RANGE})` : `Node.js ${process.versions.node} (${SUPPORTED_NODE_RANGE})`;
   return { id: 'node', status: 'pass', message };
 }
 
-/** Loads and resolves the config the way `e2e run` does. */
 async function loadConfig(options: DoctorOptions): Promise<ResolvedConfig> {
   return options.output.withholdDuring(async () => {
     const discovered = discoverConfig(options.cwd, options.config);
@@ -188,7 +146,6 @@ async function loadConfig(options: DoctorOptions): Promise<ResolvedConfig> {
   });
 }
 
-/** What the target's engine reports through its `doctor` hook, each finding under the target. */
 async function engineChecks(target: ResolvedTarget, config: ResolvedConfig, options: DoctorOptions): Promise<DoctorCheck[]> {
   const engine = target.engine;
   if (engine.doctor === undefined) {
@@ -196,8 +153,6 @@ async function engineChecks(target: ResolvedTarget, config: ResolvedConfig, opti
   }
   const hook = engine.doctor.bind(engine);
   const timeoutMs = options.engineTimeoutMs ?? ENGINE_DOCTOR_TIMEOUT_MS;
-  // A held timer, unlike `AbortSignal.timeout`: a hook that awaits nothing
-  // else must not let the process exit under it.
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), timeoutMs);
   const signal = AbortSignal.any([options.signal, deadline.signal]);
@@ -218,8 +173,6 @@ async function engineChecks(target: ResolvedTarget, config: ResolvedConfig, opti
       return { id: finding.id, status: finding.status, target: target.name, ...(finding.message === undefined ? {} : { message: finding.message }) };
     });
   } catch (cause) {
-    // The hook stops at the signal; waiting for it keeps doctor from exiting
-    // while an engine still releases what its checks opened.
     const timedOut = deadline.signal.aborted && !options.signal.aborted;
     await withinCleanupBudget(pending, { signal: NEVER_ABORTS, timeoutMs: ENGINE_DOCTOR_TEARDOWN_MS });
     const failure = timedOut
@@ -231,7 +184,6 @@ async function engineChecks(target: ResolvedTarget, config: ResolvedConfig, opti
   }
 }
 
-/** Whether `value` is an `EngineDoctorCheck`: an engine's hook may return anything. */
 function isEngineFinding(value: unknown): value is EngineDoctorCheck {
   if (typeof value !== 'object' || value === null) return false;
   const { id, status, message } = value as Record<string, unknown>;
@@ -249,11 +201,6 @@ function malformedFinding(engine: string, value: unknown): InfrastructureError {
   return new InfrastructureError('ENGINE_FAILURE', `engine "${engine}" returned a malformed doctor check: ${bounded(JSON.stringify(value) ?? String(value))}`);
 }
 
-/**
- * One `model` check per agent. Without `--check-model`, a model on a stored
- * login passes or fails on that login and any other is `unknown`; with it,
- * each model answers one call per set of provider options the agents send it.
- */
 async function modelChecks(config: ResolvedConfig, options: DoctorOptions): Promise<DoctorCheck[]> {
   const agents = [...config.agents];
   const sdk = agents.some(([, agent]) => agent.model !== undefined || agent.judge !== undefined) ? await loadAiSdk().then(() => undefined, (cause: unknown) => cause) : undefined;
@@ -277,7 +224,6 @@ async function modelChecks(config: ResolvedConfig, options: DoctorOptions): Prom
   return Promise.all(agents.map(([name, agent]) => modelCheck(name, agent, sdk, options.checkModel ? call : undefined)));
 }
 
-/** What makes two agents' calls to one model the same call: their provider options and input limit. Undefined for options JSON cannot hold, which are never shared. */
 function callKey(agent: ResolvedAgentConfig): string | undefined {
   try {
     return JSON.stringify([agent.providerOptions ?? null, agent.maxInputTokens]);
@@ -286,11 +232,6 @@ function callKey(agent: ResolvedAgentConfig): string | undefined {
   }
 }
 
-/**
- * The `model` check of one agent: its model and, when it is another one, its
- * judge, each checked on its own. An executor that brings its own agent may
- * still leave judgments to `judge`.
- */
 async function modelCheck(
   name: string,
   agent: ResolvedAgentConfig,
@@ -348,13 +289,6 @@ async function modelCheck(
   return result('unknown', { message: 'the model reads its own credential; --check-model calls it' });
 }
 
-/**
- * For a model of a gateway `e2e init` writes, when that gateway would find
- * none of the variables it reads: which one to set. Undefined for any other
- * model, whose variable only its provider package knows. A warning and not a
- * failure: a key passed at construction, or the token the Vercel AI Gateway
- * fetches for a linked project, is invisible from here.
- */
 function unsetGatewayKey(model: ResolvedModel, env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
   const gateway = GATEWAYS.find((preset) => preset.provider === model.provider);
   if (gateway?.keys === undefined) return undefined;
@@ -363,11 +297,9 @@ function unsetGatewayKey(model: ResolvedModel, env: Readonly<Record<string, stri
 }
 
 function doctorModel(model: ResolvedModel): DoctorModel {
-  // A key passed where the model id belongs would otherwise reach the JSON as it is.
   return { provider: redactError(model.provider), modelId: redactError(model.id) };
 }
 
-/** The credential `provider`'s calls read: its API key variable when set, else the stored login, which must be there. */
 async function loginCredential(provider: ProviderId): Promise<{ readonly ok: boolean; readonly message: string }> {
   const { apiKeyFor, getProvider, loginHint } = await import('../oauth/providers.ts');
   const variable = getProvider(provider).apiKeyEnv;
@@ -381,12 +313,6 @@ async function loginCredential(provider: ProviderId): Promise<{ readonly ok: boo
   }
 }
 
-/**
- * One small call to `model` with the agent's provider options, resolving to
- * the failure or undefined. A reply that is not the JSON asked for, or a
- * refusal, still proves the model answered: the adapter throws a provider
- * failure for a call that ended on an error.
- */
 async function callModel(model: ResolvedModel, agent: ResolvedAgentConfig, signal: AbortSignal): Promise<unknown> {
   const [{ createModelAdapter }, { ModelOutputInvalidError }] = await Promise.all([
     import('@e2e-dev/core/lib/agent/model/sdk'),
@@ -424,7 +350,6 @@ const MARKS: Readonly<Record<DoctorStatus, string>> = {
   unknown: picocolors.dim('?'),
 };
 
-/** The report for a person: one line per check, then the verdict. */
 export function formatDoctorReport(report: DoctorReport): string {
   const width = Math.max(...report.checks.map((check) => check.id.length));
   const lines = report.checks.map((check) => `${MARKS[check.status]} ${check.id.padEnd(width)}  ${bounded(describe(check).replaceAll(/\s+/g, ' ').trim())}`);

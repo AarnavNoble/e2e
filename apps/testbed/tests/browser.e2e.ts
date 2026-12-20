@@ -3,7 +3,6 @@ import { expect } from 'e2e';
 import type { LogEntry, LogStream } from 'e2e';
 import { content } from './helpers.ts';
 
-/** The text of each entry `logs` holds now. */
 async function texts(logs: LogStream<LogEntry>): Promise<string[]> {
   return (await logs.snapshot()).map((entry) => entry.text);
 }
@@ -29,7 +28,6 @@ test.describe('browser members on context', { platforms: ['web'], tags: ['browse
   });
 
   test('back and forward with no page to go to fail with ACTION_FAILED and keep the URL', async ({ context, screen }) => {
-    // A tab the app opens on its destination has no entry either way, on every browser.
     const popup = await context.waitForScreen(async () => {
       await screen.evaluate(() => {
         window.open('/about');
@@ -46,7 +44,6 @@ test.describe('browser members on context', { platforms: ['web'], tags: ['browse
   });
 
   test('a negated matcher passes on the first read that sees the negation', async ({ screen }) => {
-    // Each save hides the banner and renames the page for 900 ms, then puts both back.
     await screen.navigate(
       content(`<title>Idle</title>
 <button onclick="setTimeout(() => { banner.hidden = true; document.title = 'Saving'; }, 200); setTimeout(() => { banner.hidden = false; document.title = 'Idle'; }, 1100)">Save</button>
@@ -205,7 +202,6 @@ test('a test skips on the browsers it does not cover', { platforms: ['web'], tag
   expect(context.metadata.browser).toBe('chromium');
 });
 
-// A serial group's members share one session, each under an attempt id of its own.
 test.describe('browser identity in a serial group', { serial: true, platforms: ['web'], tags: ['browser'] }, () => {
   let first = '';
 

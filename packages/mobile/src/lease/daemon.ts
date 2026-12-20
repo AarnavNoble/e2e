@@ -8,7 +8,6 @@ import { leaseSession } from './session.ts';
 
 const exec = promisify(execFile);
 
-/** The installed agent-device CLI entry, resolved from its package without importing it. */
 function agentDeviceBin(): string {
   const { directory, manifest } = installedPackage(import.meta.resolve('agent-device'));
   const bin = field(field(manifest, 'bin'), 'agent-device');
@@ -16,12 +15,6 @@ function agentDeviceBin(): string {
   return path.join(directory, bin);
 }
 
-/**
- * Allocates a lease from a fresh daemon in a separate process, so each daemon
- * gets its own credentials and home without changing the runner's environment.
- * Not cancellable: an interrupted allocation can still grant a lease, which
- * the caller then releases.
- */
 export async function startDriver(request: DriverRequest, env: NodeJS.ProcessEnv, label: string): Promise<DriverGrant> {
   const entry = new URL(import.meta.url.endsWith('.ts') ? './driver.ts' : './driver.js', import.meta.url);
   return new Promise((resolve, reject) => {
@@ -40,13 +33,10 @@ export async function startDriver(request: DriverRequest, env: NodeJS.ProcessEnv
   });
 }
 
-/** Options for {@link stopDriver} and {@link assertSessionsEnded}. */
 export interface StopDriverOptions {
-  /** True when `leases.release` already confirmed the daemon ended the lease's session. */
   readonly sessionEnded?: boolean;
 }
 
-/** Error thrown when `leases.release` ran provider teardown and the cloud service rejected or warned on it. */
 export class ProviderReleaseWarningError extends Error {
   constructor(message: string) {
     super(message);
@@ -54,13 +44,7 @@ export class ProviderReleaseWarningError extends Error {
   }
 }
 
-/**
- * Releases `scope` on an already running daemon without starting or replacing
- * one, and returns whether the daemon confirmed it removed the lease record
- * without provider cleanup warnings.
- */
 export async function releaseLease(stateDir: string, scope: LeaseScopedOptions, signal: AbortSignal): Promise<boolean> {
-  // Attach-only with empty remote fields reaches only this lease's daemon and never spawns a replacement.
   const client = createAgentDeviceClient({
     stateDir,
     session: leaseSession(stateDir),
@@ -75,7 +59,6 @@ export async function releaseLease(stateDir: string, scope: LeaseScopedOptions, 
   return released;
 }
 
-/** The provider teardown result `leases.release` reports. */
 type ReleasedProvider = Awaited<ReturnType<ReturnType<typeof createAgentDeviceClient>['leases']['release']>>['provider'];
 
 function releaseWarnings(provider: ReleasedProvider): string[] {
@@ -95,11 +78,6 @@ function releaseWarnings(provider: ReleasedProvider): string[] {
   return messages;
 }
 
-/**
- * Stops the daemon, which releases its leases and so ends their sessions at
- * the service, and throws unless it confirms they ended. `leaseId` is the
- * lease the daemon granted, when it granted one.
- */
 export async function stopDriver(
   stateDir: string,
   env: NodeJS.ProcessEnv,
@@ -112,18 +90,6 @@ export async function stopDriver(
   assertSessionsEnded(stdout, leaseId, label, options);
 }
 
-/**
- * Throws unless `daemon stop --json` reports every session ended.
- * A forced stop or a lost shutdown report comes back as `status: 'unknown'`
- * with `pending: null`: the session may still be running, and billed.
- *
- * A granted lease also needs the report to list it as released, unless
- * `options.sessionEnded` confirms an earlier `leases.release` call already
- * ended it. A daemon that is not running reports nothing pending
- * (`mode: 'not-running'`), and so does one started after the granting daemon
- * died, while the session may still be open. Without `leaseId`, before anything
- * was granted, such a report means there is nothing to release.
- */
 export function assertSessionsEnded(
   stdout: string,
   leaseId: string | undefined,
@@ -143,7 +109,6 @@ export function assertSessionsEnded(
   const sessionEnded = options?.sessionEnded === true;
   const status = field(releases, 'status');
   const reportComplete = status === 'completed' && Array.isArray(pending);
-  // If `leases.release` already ended the session, unpatched Windows `daemon stop` may still lack a shutdown report (`status: 'unknown'`).
   if (!reportComplete && !(sessionEnded && status === 'unknown')) {
     const warnings = field(data, 'warnings');
     const detail = Array.isArray(warnings) ? warnings.filter((warning): warning is string => typeof warning === 'string').join(' ') : '';

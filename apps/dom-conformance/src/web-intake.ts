@@ -1,5 +1,3 @@
-/** The web engine's intake: Playwright carries the reader into Chromium. */
-
 import { prefersBase64Transfer } from '@e2e-dev/dom';
 import { chromium, type Frame } from 'playwright-core';
 import { captureDocument } from '../../../packages/web/src/observation.ts';
@@ -14,7 +12,6 @@ export const webIntake: Intake = {
   async open(site) {
     const browser = await chromium.launch();
     const page = await (async () => {
-      // As the engine opens an attempt: the reader's scripts and nothing else, so timers run as they do on every other intake.
       const context = await browser.newContext({ viewport: VIEWPORT });
       await installReaderScripts(context);
       return context.newPage();
@@ -22,9 +19,6 @@ export const webIntake: Intake = {
       await browser.close();
       throw cause;
     });
-    // The capture hands each document's read straight to its projection and
-    // reaches a child frame through the frame's element, so the one place
-    // every document's raw answer passes is its compiled reader handle.
     const frames = Object.getPrototypeOf(page.mainFrame()) as Pick<Frame, 'evaluateHandle'>;
     let documents: RawNode[][] = [];
     const stopReading = interceptDocumentReads(frames, async (read) => {
@@ -32,7 +26,6 @@ export const webIntake: Intake = {
       documents.push(await handle.evaluate((observation) => observation.nodes) as unknown as RawNode[]);
       return handle;
     });
-    // Run locate through the web engine handle so exact label queries use the reader's labels instead of raw Playwright.
     const { worker } = await startWorker({}, { app: appAt(site) }).catch(async (cause: unknown) => {
       await browser.close();
       throw cause;

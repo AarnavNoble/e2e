@@ -11,7 +11,6 @@ describe('DesktopSurface: acting', () => {
     await surface.perform(byTestId('password'), { kind: 'fill', value: 'hunter2', sensitive: true }, operation());
     const fill = last<{ ref: string; action: string; value: string; timeoutMs: number }>(fake, 'act')!;
     expect(fill).toMatchObject({ ref: '@s1y1hxmo5pexrl:e2', action: 'setValue', value: 'hunter2' });
-    // The driver's own wait is what is left of the operation's budget.
     expect(fill.timeoutMs).toBeGreaterThan(9_000);
     expect(fill.timeoutMs).toBeLessThanOrEqual(10_000);
   });
@@ -50,7 +49,6 @@ describe('DesktopSurface: acting', () => {
     await still.surface.perform(shown!.ref, { kind: 'doubleTap' }, operation());
     expect(inputs(still.fake)).toEqual(['focusWindow', 'pointer']);
 
-    // A node with a stable id that moved is clicked at its fresh box, never the stale box it was read with.
     const at = (x: number) =>
       screen('w-mine', {
         name: 'Form',
@@ -74,13 +72,10 @@ describe('DesktopSurface: acting', () => {
         children: [{ role, name: 'Top', ref_id: '@s:e1', available_actions: actions, ...(hidden ? { states: ['offscreen'] } : {}), bounds: { x: 10, y: -40, width: 50, height: 20 } }],
       });
     const every = (node: SemanticNode): SemanticNode[] => [node, ...(node.children ?? []).flatMap(every)];
-    // No scroll action: accessibility would press it all the same, out of the user's reach.
     const stuck = await launched({ snapshot: [at(true, ['Click'])] }, { observe: false });
     const top = every((await stuck.surface.observe(operation(), undefined)).root).find((node) => node.name === 'Top');
     await expect(stuck.surface.perform(top!.ref, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/not on screen/) });
     expect(stuck.fake.of('act')).toEqual([]);
-    // A scroll action: the driver scrolls it into view and answers once it shows, then it is pressed. A look-alike
-    // that the scroll moved is not looked for again by its place, which changed.
     const twins = screen('w-mine', {
       name: 'Form',
       bounds: { x: 0, y: 0, width: 200, height: 200 },
@@ -96,24 +91,17 @@ describe('DesktopSurface: acting', () => {
       expect.objectContaining({ ref: '@s:e2', action: 'scrollTo' }),
       expect.objectContaining({ ref: '@s:e2', action: 'click' }),
     ]);
-    // The scroll changed the app: a click that then fails, even as a stale ref, is never retried as if nothing happened.
     const moved = await launched({ snapshot: [twins], act: [ok({}), failure('STALE_REF', 'not_delivered')] }, { observe: false });
     const stale = every((await moved.surface.observe(operation(), undefined)).root).filter((node) => node.name === 'Delete')[1];
-    // The message names the click once.
     await expect(moved.surface.perform(stale!.ref, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', retryable: false, message: expect.stringMatching(/^click: (?!click).* \(an earlier command of this step changed the app\)$/) });
-    // A secondary tap goes to the driver alone, which checks the context menu live before it scrolls: the observed
-    // actions may come from a read that stalled.
     const plain = await launched({ snapshot: [twins] }, { observe: false });
     const hiddenPlain = every((await plain.surface.observe(operation(), undefined)).root).filter((node) => node.name === 'Delete')[1];
     await plain.surface.perform(hiddenPlain!.ref, { kind: 'secondaryTap' }, operation());
     expect(plain.fake.acted()).toEqual(['rightClick']);
-    // A check goes to the driver, which reads the box first: one already right gets nothing, and one it must press out
-    // of view is scrolled into view or refused there.
     const box = await launched({ snapshot: [at(true, ['Click', 'Check'], 'checkbox')] }, { observe: false });
     const hiddenBox = every((await box.surface.observe(operation(), undefined)).root).find((node) => node.name === 'Top');
     await box.surface.perform(hiddenBox!.ref, { kind: 'check' }, operation());
     expect(box.fake.of('act').map((call) => (call.args[0] as { action: string }).action)).toEqual(['check']);
-    // A button in a row the list holds out of view is hidden by the scroll area alone: it is scrolled into view too.
     const inRow = screen('w-mine', {
       name: 'Form',
       bounds: { x: 0, y: 0, width: 200, height: 200 },
@@ -131,8 +119,6 @@ describe('DesktopSurface: acting', () => {
     const remove = every((await nested.surface.observe(operation(), undefined)).root).find((node) => node.name === 'Remove');
     await nested.surface.perform(remove!.ref, { kind: 'tap' }, operation());
     expect(nested.fake.of('act').map((call) => (call.args[0] as { action: string }).action)).toEqual(['scrollTo', 'click']);
-    // Hidden for another reason than a scroll: no scroll shows a minimized window's control or one with no size, so
-    // each is refused at once, though both offer ScrollTo.
     const minimized = await launched(
       { listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }]), windows(() => [{ id: 'w-mine', visible: false, minimized: true }])], snapshot: [at(false, ['Click', 'ScrollTo'])] },
       { observe: false },
@@ -166,9 +152,7 @@ describe('DesktopSurface: acting', () => {
     expect(inputs(fake)).toEqual([]);
     await surface.perform(group!.ref, { kind: 'hover' }, operation());
     expect(fake.of('pointer').at(-1)?.args).toEqual([60, 35, 'hover']);
-    // A hover presses nothing: the driver is not told to refuse a control under it.
     expect(fake.pointerOptions.at(-1)?.target?.content).toBeUndefined();
-    // A button scrolled out of its list is not under the pointer, whatever box it keeps.
     const scrolled = screen('w-mine', {
       name: 'Form',
       bounds: { x: 0, y: 0, width: 200, height: 200 },
@@ -181,7 +165,6 @@ describe('DesktopSurface: acting', () => {
     const visible = every((await away.surface.observe(operation(), undefined)).root).find((node) => node.name === 'Notes');
     await away.surface.perform(visible!.ref, { kind: 'doubleTap' }, operation());
     expect(away.fake.of('pointer').at(-1)?.args).toEqual([60, 20, 'doubleTap']);
-    // A read stopped at the depth limit may have left out the control at the center.
     const deep = screen('w-mine', {
       name: 'Form',
       bounds: { x: 0, y: 0, width: 200, height: 200 },
@@ -191,7 +174,6 @@ describe('DesktopSurface: acting', () => {
     const shallow = every((await cut.surface.observe(operation(), undefined)).root).find((node) => node.name === 'Row');
     await expect(cut.surface.perform(shallow!.ref, { kind: 'doubleTap' }, operation())).rejects.toMatchObject({ code: 'NODE_STALE', message: expect.stringMatching(/read only in part/) });
     expect(inputs(cut.fake)).toEqual([]);
-    // Text inside a button is the button's: a double-click there presses it. Text in a selectable row is not.
     const labelled = (role: string, actions: string[]) =>
       screen('w-mine', {
         name: 'Form',
@@ -225,13 +207,11 @@ describe('DesktopSurface: acting', () => {
   });
 
   it('handles scrollIntoView for visible/minimized windows, static text, and controls with or without ScrollTo', async () => {
-    // Root window: visible is a no-op, minimized is refused.
     const shown = await launched({}, { observe: false });
     await shown.surface.perform({ id: 'root', revision: '' }, { kind: 'scrollIntoView' }, operation());
     const minimized = await launched({ listWindows: [windows(() => [{ id: 'w-mine', is_focused: true }]), windows(() => [{ id: 'w-mine', minimized: true, visible: false }])] }, { observe: false });
     await expect(minimized.surface.perform({ id: 'root', revision: '' }, { kind: 'scrollIntoView' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/not on screen/) });
 
-    // Static text (no ref): visible is a no-op, offscreen is refused.
     const textRead = (states: readonly string[]) => screen('w-mine', { name: 'Form', bounds: { x: 0, y: 0, width: 200, height: 200 }, children: [{ role: 'statictext', value: 'Sign in to the testbed', states, bounds: { x: 10, y: 10, width: 150, height: 20 } }] });
     const text = { kind: 'query', query: { kind: 'text', value: { kind: 'string', value: 'Sign in to the testbed', exact: true } } } as const;
     const shownText = await launched({ snapshot: [textRead([])] }, { observe: false });
@@ -242,7 +222,6 @@ describe('DesktopSurface: acting', () => {
     const [hidden] = await awayText.surface.locate(text, operation());
     await expect(awayText.surface.perform(hidden!.ref, { kind: 'scrollIntoView' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
 
-    // Controls with a ref: visible without ScrollTo is a no-op; visible with ScrollTo or offscreen calls driver scrollTo.
     const buttonRead = (actions: readonly string[], states: readonly string[] = []) =>
       screen('w-mine', { name: 'Form', bounds: { x: 0, y: 0, width: 200, height: 200 }, children: [{ role: 'button', name: 'Sign in', ref_id: '@s:e1', available_actions: actions, states, bounds: { x: 10, y: 10, width: 50, height: 20 } }] });
     const plain = await launched({ snapshot: [buttonRead(['Click'])] }, { observe: false });
@@ -278,7 +257,6 @@ describe('DesktopSurface: acting', () => {
     await surface.perform({ id: 'root', revision: '' }, { kind: 'swipe', direction: 'right', distance: 0.5, durationMs: 400 }, operation());
     expect(last(fake, 'act')).toMatchObject({ ref: '@s9:e1', direction: 'right', pages: 0.5 });
 
-    // Re-reads the current window rather than scrolling the container of an older observation.
     const read = (id: string) => screen('w-mine', { name: 'List', bounds: { x: 0, y: 0, width: 100, height: 100 }, children: [{ role: 'scrollarea', name: id, ref_id: `@${id}:e1`, available_actions: ['Scroll'], scroll_axes: ['vertical'] }] });
     const fresh = await launched({ snapshot: [read('s1'), read('s1'), read('s2')] });
     await fresh.surface.perform({ id: 'root', revision: '' }, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, operation());
@@ -364,13 +342,10 @@ describe('DesktopSurface: keys', () => {
     const firstPresses = fake.of('press').map((call) => call.args[0] as { clipboardHolder?: number; inputId: number });
     const firstHolder = firstPresses[0]?.clipboardHolder;
     expect(firstPresses.map((press) => press.clipboardHolder)).toEqual([expect.any(Number), firstHolder]);
-    // The holder is no key's input id, so cancelling a key's input never names it.
     expect(firstPresses.map((press) => press.inputId)).not.toContain(firstHolder);
     await surface.close(signal, 5_000);
-    // Released while the app still ran: an app that quits first hands the pasteboard the data it promised, a newer write.
     expect(appRanAtRelease).toEqual([true]);
 
-    // The next attempt gets a fresh clipboard holder so a late release of the first cannot end its hold.
     await surface.openApp(operation(), true);
     await surface.pressKey('ControlOrMeta+c', operation());
     await surface.close(signal, 5_000);
@@ -398,9 +373,7 @@ describe('DesktopSurface: keys', () => {
     await surface.pressKey('ControlOrMeta+c', operation());
     await surface.pressKey('ControlOrMeta+v', operation());
     expect(paste(fake)).toBe('hello');
-    // Only this engine keeps the text a Copy takes, so only it asks the driver for the edits.
     expect(last(fake, 'press')).toMatchObject({ backgroundEdits: true });
-    // A Copy that failed took nothing: the text copied before it stays.
     await expect(surface.pressKey('ControlOrMeta+c', operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     await surface.pressKey('ControlOrMeta+v', operation());
     expect(paste(fake)).toBe('hello');
@@ -420,12 +393,10 @@ describe('DesktopSurface: keys', () => {
     const { surface, fake } = await launched({ press: [{ ...ok({ copied: 'late' }), until: held }, ok({})] });
     surface.open({});
     const copy = surface.pressKey('ControlOrMeta+c', operation());
-    // Closed once the Copy reached the driver: a press whose handle closed before that sends nothing at all.
     await vi.waitFor(() => expect(fake.of('press')).toHaveLength(1));
     await surface.close(signal, 5_000);
     surface.open({});
     await surface.openApp(operation(), true);
-    // The Copy answers only now, after the next handle opened.
     answer();
     await copy;
     await surface.pressKey('ControlOrMeta+v', operation());
@@ -435,7 +406,6 @@ describe('DesktopSurface: keys', () => {
   it('sends no key for a press whose handle closed and reopened while it read the windows', async () => {
     let held: Promise<void> | undefined;
     let answer!: () => void;
-    // The one read after `held` is set waits until the test answers it; every other answers at once.
     const heldOnce: Scripted = (fake) => {
       const until = held;
       held = undefined;
@@ -478,19 +448,16 @@ describe('DesktopSurface: keys', () => {
   });
 
   it('refuses unsupported or untypable keys before focusing, aborts if focus fails, and classifies post-focus failures by retryability', async () => {
-    // Unsupported key and untypable layout shortcut are refused before focus moves.
     const pre = await launched({ snapshot: [renamed('macos/appkit-form', 'w-8032', 'w-mine')] });
     pre.fake.untypable.add('cmd+2');
     await expect(pre.surface.perform(pre.byTestId('username'), { kind: 'press', key: 'Insert' }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     await expect(pre.surface.perform(pre.byTestId('username'), { kind: 'press', key: 'ControlOrMeta+2' }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(inputs(pre.fake)).toEqual([]);
 
-    // Focus failure sends no key.
     const focusFailed = await launched({ act: [failure('ACTION_NOT_SUPPORTED', 'not_delivered')] });
     await expect(focusFailed.surface.perform(focusFailed.byTestId('username'), { kind: 'press', key: 'a' }, operation())).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     expect(focusFailed.fake.of('press')).toHaveLength(0);
 
-    // Retryable failure after focus becomes non-retryable ACTION_MAY_HAVE_COMMITTED; non-retryable NOT_ACTIONABLE passes through.
     const postFocus = await launched({
       snapshot: [renamed('macos/appkit-form', 'w-8032', 'w-mine')],
       press: [
@@ -567,9 +534,7 @@ describe('DesktopSurface: typing', () => {
     const { surface, fake } = await launched({ snapshot: [renamed('macos/appkit-form', 'w-8032', 'w-mine')] });
     await surface.typeText('ada', { replace: true }, operation());
     expect(inputs(fake)).toEqual(['selectAll', 'press backspace', 'type']);
-    // The delete goes only while the field itself still holds focus: the driver checks the element the select-all went to.
     expect(last(fake, 'press')).toMatchObject({ combo: 'backspace', focusedRef: (fake.of('act')[0]!.args[0] as { ref: string }).ref });
-    // A field whose selection accessibility cannot set gets the select-all key through the real keyboard; in the background, nothing.
     const refused = (): Scenario => ({ snapshot: [renamed('macos/appkit-form', 'w-8032', 'w-mine')], act: [failure('ACTION_NOT_SUPPORTED', 'not_delivered'), { ok: true, data: {} }] });
     const keys = await launched(refused(), { options: { physicalInput: true } });
     await keys.surface.typeText('ada', { replace: true }, operation());
@@ -577,7 +542,6 @@ describe('DesktopSurface: typing', () => {
     const background = await launched(refused());
     await expect(background.surface.typeText('ada', { replace: true }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/Select All/) });
     expect(inputs(background.fake)).toEqual(['selectAll']);
-    // On Windows the select-all key is Control+A: the driver reads cmd as the Windows key.
     const onWindows = await launched(refused(), { options: { physicalInput: true }, platform: 'windows', env: {} });
     await onWindows.surface.typeText('ada', { replace: true }, operation());
     expect(inputs(onWindows.fake)).toEqual(['selectAll', 'press ctrl+a', 'press backspace', 'type']);
@@ -771,22 +735,18 @@ describe('DesktopSurface: typing', () => {
     const { surface, fake } = await launched({});
     await expect(surface.typeText('a\0b', { replace: true }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     expect(inputs(fake)).toEqual([]);
-    // Long text is the driver's to type in chunks.
     await surface.typeText('a'.repeat(20_000), { replace: false }, operation());
     expect(fake.acted()).toEqual(['type']);
   });
 
   it('reports any delete or type failure or timeout after select-all as non-retryable possibly committed, naming the step once', async () => {
-    // Delete fails after selectAll changed selection.
     const deleteFailed = await launched({ snapshot: [renamed('macos/appkit-form', 'w-8032', 'w-mine')], press: [failure('ACTION_FAILED', 'not_delivered', 'the control lost keyboard focus before the key was sent, so nothing was sent')] });
     await expect(deleteFailed.surface.typeText('ada', { replace: true }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', retryable: false, message: expect.stringMatching(/^delete the selection: the control lost keyboard focus/) });
     expect(deleteFailed.fake.acted()).toEqual(['selectAll']);
 
-    // Type fails after clear with a driver error (even a normally retryable STALE_REF).
     const typeStale = await launched({ act: [{ ok: true, data: {} }, failure('STALE_REF', 'not_delivered')] });
     await expect(typeStale.surface.typeText('ada', { replace: true }, operation())).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', retryable: false, message: expect.stringMatching(/^type: (?!type).* \(an earlier command of this step changed the app\)$/) });
 
-    // Type times out after clear: names `type` once rather than double-prefixing.
     const typeTimedOut = await launched({ act: [{ ok: true, data: {} }, { ok: true, data: {}, sleepMs: 3_000 }] });
     await expect(typeTimedOut.surface.typeText('ada', { replace: true }, { ...operation(), timeoutMs: 600 })).rejects.toMatchObject({
       code: 'ACTION_MAY_HAVE_COMMITTED',
@@ -808,7 +768,6 @@ describe('DesktopSurface: points', () => {
   const button = (id: string, x: number) => screen(id, { name: id, bounds: { x, y: 0, width: 200, height: 100 }, children: [{ role: 'button', name: 'OK', ref_id: `@${id}:e1`, bounds: { x: x + 10, y: 10, width: 40, height: 20 } }] }, { snapshot_id: id });
 
   it('measures points in the newest observation window even when that observation had no image', async () => {
-    // Agent: second observation's screenshot fails, yet its window becomes the active point reference.
     const agent = await launched(
       {
         listWindows: [windows(() => [{ id: 'w-a', bounds: { x: 100, y: 0, width: 200, height: 100 } }, { id: 'w-b', is_focused: true, bounds: { x: 500, y: 0, width: 200, height: 100 } }])],
@@ -822,7 +781,6 @@ describe('DesktopSurface: points', () => {
     await agent.surface.performAt({ x: 20, y: 30 }, { kind: 'tap' }, operation('agent'));
     expect(agent.fake.of('pointer').at(-1)?.args).toEqual([520, 30, 'tap']);
 
-    // Test: observe without pixels after locate updates the active point reference.
     const both = (focused: string) => windows(() => [{ id: 'w-a', is_focused: focused === 'w-a', bounds: { x: 100, y: 0, width: 200, height: 100 } }, { id: 'w-b', is_focused: focused === 'w-b', bounds: { x: 500, y: 0, width: 200, height: 100 } }]);
     const testRun = await launched({ listWindows: [both('w-a'), both('w-a'), both('w-b')], snapshot: [button('w-a', 100), button('w-a', 100), button('w-b', 500)] }, { observe: false, options: { physicalInput: true } });
     await testRun.surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'button', exact: true } } }, operation());
@@ -834,7 +792,6 @@ describe('DesktopSurface: points', () => {
   it('refuses a tap at a point when a sheet opened, closed, changed, or has no key, and taps when the same sheet stays open', async () => {
     const at = (id: string, sheet?: string) => windows(() => [{ id, is_focused: true, ...(sheet === undefined ? {} : { sheet_focused: true, sheet_id: sheet }), bounds: { x: 100, y: 100, width: 400, height: 300 } }]);
 
-    // Without prior observation: sheet opening during raise or lacking a key is refused; a keyed sheet stays tappable.
     const opened = await launched({ listWindows: [at('w-mine'), at('w-mine'), at('w-mine', 's-1')] }, { observe: false, options: { physicalInput: true } });
     await expect(opened.surface.performAt({ x: 10, y: 50 }, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: expect.stringMatching(/sheet opened/) });
     expect(opened.fake.of('pointer')).toHaveLength(0);
@@ -850,7 +807,6 @@ describe('DesktopSurface: points', () => {
     await expect(keyless.surface.performAt({ x: 10, y: 50 }, { kind: 'tap' }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     expect(keyless.fake.of('pointer')).toHaveLength(0);
 
-    // After observation: sheet opening, closing, or swapping refuses the tap; the same sheet succeeds.
     for (const { before, now, message } of [
       { before: undefined, now: 's-1', message: /sheet opened/ },
       { before: 's-1', now: undefined, message: /sheet the point was taken on closed/ },
@@ -878,7 +834,6 @@ describe('DesktopSurface: points', () => {
     const pair = (first: number) => windows(() => [{ id: 'w-mine', is_focused: first === 0, bounds: { x: 100, y: 100, width: 400, height: 300 } }, { id: 'w-other', is_focused: first === 1, bounds: { x: 700, y: 200, width: 400, height: 300 } }]);
     const form = renamed('macos/sign-in-form', 'w-8321', 'w-mine');
     const { width, height } = (form.data as { tree: { bounds: { width: number; height: number } } }).tree.bounds;
-    // The open's read, the observation and the read after its capture list w-mine focused; then w-other takes focus, and w-mine comes back once brought forward.
     const { surface, fake } = await launched({ snapshot: [form], screenshot: [{ ok: true, writePng: { width, height }, data: { scale_factor: 1 } }], listWindows: [pair(0), pair(0), pair(0), pair(1), pair(0)] }, { observe: false, options: { physicalInput: true } });
     expect((await surface.observe(operation(), { pixels: true })).pixels).toBeDefined();
     await surface.performAt({ x: 10, y: 20 }, { kind: 'tap' }, operation());

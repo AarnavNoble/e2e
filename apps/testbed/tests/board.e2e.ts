@@ -35,7 +35,6 @@ test('dragging a card the app sorts by pointer moves it', async ({ screen }) => 
   await expect(screen.getByLabel('Sorted state')).toHaveText('Sprint retro is done');
 });
 
-/** A drop zone that reports in `Drop state` what was dropped on it. */
 const zone = (style: string) =>
   `<div id=zone aria-label="Drop zone" style="${style}" ondragover="event.preventDefault()" ondrop="event.preventDefault(); document.querySelector('#state').textContent = 'dropped'">Drop here</div>`;
 

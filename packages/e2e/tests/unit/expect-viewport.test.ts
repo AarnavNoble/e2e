@@ -10,7 +10,6 @@ useFakeTime();
 
 const target: SemanticNode = { ref: { id: 'target', revision: '' }, role: 'generic', testId: 'target' };
 
-/** A screen whose `target` node is present while `present()` says so, measured by `measure`. */
 async function screenMeasuring(
   measure: () => ViewportIntersection | Promise<ViewportIntersection>,
   present: () => boolean = () => true,
@@ -62,7 +61,6 @@ describe('toBeInViewport', () => {
   it('refuses ratio on an engine that measures only the visible part of a box, even under .not', async () => {
     const visiblePart = (await screenMeasuring(() => ({ intersects: true }))).getByTestId('target');
     await expectFixture(visiblePart).toBeInViewport();
-    // 0 asks for any part, which needs no share.
     await expectFixture(visiblePart).toBeInViewport({ ratio: 0 });
     for (const negated of [false, true]) {
       const expectation = negated ? expectFixture(visiblePart).not : expectFixture(visiblePart);
@@ -71,7 +69,6 @@ describe('toBeInViewport', () => {
         message: expect.stringContaining('drop ratio'),
       });
     }
-    // Nothing of the node is on screen, so no share is needed to answer.
     await expectFixture((await screenMeasuring(() => ({ intersects: false }))).getByTestId('target')).not.toBeInViewport({ ratio: 0.5 });
   });
 
@@ -81,7 +78,6 @@ describe('toBeInViewport', () => {
     })).getByTestId('target');
     expect(await failure(expectFixture(unmeasurable).not.toBeInViewport())).toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
 
-    // Refused before the resolve: a missing match must not let `.not` pass on an engine that cannot measure.
     for (const nodes of [[target], []]) {
       const noCapability = (await createScreenFixture(nodes)).getByTestId('target');
       expect(await failure(expectFixture(noCapability).not.toBeInViewport())).toMatchObject({
@@ -109,7 +105,6 @@ describe('toBeInViewport', () => {
       message: expect.stringContaining('observed: a node that went stale before it was measured'),
     });
 
-    // A non-retryable NODE_STALE (such as one delivered from a pending error event) is never retried or swallowed.
     let nonRetryableCalls = 0;
     const nonRetryable = (await screenMeasuring(() => {
       nonRetryableCalls += 1;

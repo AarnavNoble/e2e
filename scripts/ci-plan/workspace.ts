@@ -1,8 +1,3 @@
-/**
- * The pnpm workspace's packages and how they depend on each other, read from
- * `pnpm-workspace.yaml` and each package.json, for the plan in `plan.ts`.
- */
-
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WorkspacePackage } from './plan.ts';
@@ -15,14 +10,12 @@ interface Manifest {
   readonly devDependencies?: Readonly<Record<string, string>>;
 }
 
-/** The `packages:` globs of `pnpm-workspace.yaml`, e.g. `packages/*`. */
 export function workspaceGlobs(yaml: string): string[] {
   const block = /^packages:\n((?:[ \t]*(?:-.*|#.*)?\n)*)/mu.exec(yaml)?.[1];
   if (block === undefined) throw new Error('pnpm-workspace.yaml has no packages list');
   return [...block.matchAll(/^[ \t]*-[ \t]*['"]?([^'"#\s]+)['"]?/gmu)].map((match) => match[1]!);
 }
 
-/** The directories under `root` a workspace glob names: `*` is one directory level, nothing else is special. */
 function expand(root: string, glob: string): string[] {
   let dirs = [''];
   for (const segment of glob.split('/')) {
@@ -38,7 +31,6 @@ function expand(root: string, glob: string): string[] {
   return dirs;
 }
 
-/** Every package of the workspace at `root`, with the workspace packages it depends on. */
 export function readWorkspace(root: string): WorkspacePackage[] {
   const globs = workspaceGlobs(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
   const manifests = globs

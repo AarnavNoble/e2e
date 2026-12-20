@@ -1,5 +1,3 @@
-/** Against the installed agent-device: the daemon stop a lease's release relies on, and the report it checks. */
-
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -221,7 +219,6 @@ it('stops the real daemon process within a 5 s budget when DELETE takes 1.5 s (p
       },
       async ({ leases, lease, env, pid }) => {
         const releasePromise = leases.release(lease, { runId: 'short-ok', targetName: 'android', env, signal: AbortSignal.timeout(5_000), timeoutMs: 5_000, log: () => undefined });
-        // Budgets below STOP_RESERVE_MS + MIN_RELEASE_RPC_MS (20 s) skip the RPC and fall back to daemon stop, whose Win32 SIGTERM leaves no shutdown report in agent-device@0.21.38.
         const [result] = await Promise.allSettled([releasePromise]);
         const unconfirmed = expect.objectContaining({ message: expect.stringContaining('could not confirm its BrowserStack sessions ended') });
         expect(result).toMatchObject(process.platform === 'win32' ? { status: 'rejected', reason: unconfirmed } : { status: 'fulfilled', value: undefined });
@@ -257,7 +254,6 @@ it('caps the RPC after 12 s and stops the real daemon process under a 30 s budge
   await withRealMockLease(
     'hung-30s',
     () => {
-      // Intentionally never respond so the 12 s RPC cap fires and daemon stop still has STOP_RESERVE_MS to shut down cleanly.
     },
     async ({ leases, lease, env, pid }) => {
       await expect(leases.release(lease, { runId: 'hung-30s', targetName: 'android', env, signal: AbortSignal.timeout(30_000), timeoutMs: 30_000, log: () => undefined })).rejects.toThrow('Timed out after 12000 ms waiting for lease RPC release');

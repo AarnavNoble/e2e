@@ -8,7 +8,6 @@ import { electronHandle } from '../../src/engine.ts';
 import type { ElectronSurface } from '../../src/surface.ts';
 import { call, testSurface } from './helpers/surface.ts';
 
-/** A dialog the app opens, as the engine's dialog handler hands it to the router. */
 function openDialog(surface: ElectronSurface, message: string): void {
   (Reflect.get(surface, 'dialogs') as DialogRouter).dispatch({ type: 'confirm', message, answer: () => Promise.resolve() });
 }
@@ -20,9 +19,7 @@ describe('a dialog nothing answered', () => {
     openDialog(surface, 'Sure?');
     await (Reflect.get(surface, 'dialogs') as DialogRouter).settled();
     expect(errors).toEqual([expect.objectContaining({ code: 'INVALID_STATE', message: expect.stringMatching(/^unhandled confirm dialog: Sure\?/) })]);
-    // Registering a handler answers the next dialog.
     expect(() => surface.onDialog('accept')).not.toThrow();
-    // The app is not running: a later call fails for that, not for the dialog.
     await expect(surface.pressKey('Enter', call())).rejects.toMatchObject({ message: expect.stringMatching(/the app is not running/) });
     await surface.flush(call());
     expect(errors).toHaveLength(1);
@@ -50,7 +47,6 @@ describe('a dialog nothing answered', () => {
 });
 
 describe('app.open({ restart: true }) and context.storage.clear() in their time', () => {
-  /** A surface whose app quits in `quitMs` and launches at once, recording the budget each launch got. */
   function surfaceWith(quitMs: number): { readonly surface: ElectronSurface; readonly quit: ReturnType<typeof vi.fn>; readonly budgets: Budget[]; readonly file: string } {
     const surface = testSurface();
     const file = path.join(surface.dataDirectory(), 'kept');

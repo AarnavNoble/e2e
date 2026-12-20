@@ -1,11 +1,3 @@
-/**
- * What a run traces: each step's events in the report (the node a
- * deterministic action landed on, the readings an assertion polled, what the
- * app logged, the hook a step ran in) and the trace page the runner writes
- * for each test its `trace` mode keeps, which the run's last event names.
- * Driven through the real runner over the fake engine.
- */
-
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -57,7 +49,6 @@ describe('traces', () => {
         expect(open!.events).toEqual([]);
         expect(tap!.phase).toBeUndefined();
         expect(tap!.events).toEqual([expect.objectContaining({ kind: 'engine', name: 'tap', status: 'passed', detail: 'tap button "Submit"' })]);
-        // Launched before any step, the warning belongs to none; the failed request to the tap that sent it.
         expect(attempt.appLog).toEqual([
           { source: 'console', level: 'warning', text: 'booting', at: expect.any(String) },
           { source: 'network', level: 'error', text: `POST ${FAKE_APP_URL}/api/save 500`, at: expect.any(String), step: tap!.index },
@@ -122,7 +113,6 @@ describe('traces', () => {
       } finally {
         project.cleanup();
       }
-      // An attempt that keeps no trace asks the engine for no screens, and takes none from what the test observes.
       let asked: boolean | undefined;
       const untraced = createFakeEngine({ onOpen: (options) => {
         asked = options.traced === true;
@@ -143,7 +133,6 @@ describe('traces', () => {
   it(
     'names the step whose error ended the test on the page and in the summary, not an earlier failure the test caught',
     async () => {
-      // Every locator resolves but the banner, whose waitFor the test catches.
       const fake = createFakeEngine({
         platform: 'web',
         locate: (expression) => (JSON.stringify(expression).includes('Banner') ? [] : [{ ref: { id: 'node-1', revision: '' }, role: 'button', name: 'Submit', states: { hidden: false } }]),
@@ -182,7 +171,6 @@ test('tolerates a missing banner, then expects two buttons', async ({ screen }) 
           ['locator.tap', 'passed', undefined],
           ['expect.toHaveCount', 'failed', 'ASSERTION_FAILED'],
         ]);
-        // The line and the lead are the assertion's; the caught step is listed, not named.
         const [, waitFor, , count] = attempt.steps;
         expect(count!.source.line).not.toBe(waitFor!.source.line);
         const page = readTrace(project.dir, result.id)!;
@@ -211,7 +199,6 @@ test('split call', async ({ screen }) => {
     .toHaveCount(2, { timeout: 300 });
 });
 `;
-      // A JavaScript file: the harness loads a TypeScript fixture without its source map, which folds the two lines into one.
       const { outcome, project } = await runProject(
         { 'tests/split.e2e.mjs': suite },
         {
@@ -266,7 +253,6 @@ test('fails', async ({ screen }) => {
   throw new Error('nope');
 });
 `;
-      /** The titles of the results a run with `config` and `runOptions` kept a trace page for. */
       const traced = async (config: Partial<E2EConfig>, runOptions: { trace?: 'on-first-retry' } = {}): Promise<string[]> => {
         const fake = createFakeEngine({ platform: 'web' });
         const { outcome, project } = await runProject(
@@ -289,7 +275,6 @@ test('fails', async ({ screen }) => {
   );
 });
 
-/** The trace page of result `id`, `trace.md` in its directory under the project's `.e2e/results/`, if one was written. */
 function readTrace(dir: string, id: string): string | undefined {
   const results = path.join(dir, '.e2e', 'results');
   if (!existsSync(results)) return undefined;

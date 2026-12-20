@@ -1,10 +1,3 @@
-/**
- * `agent.act({ onAction })` end to end: the hook runs after each action on
- * the settled screen, for model-chosen and replayed actions alike; a throw
- * from it fails the step without touching the step's recording; and a
- * verification inside it never confirms the step it runs in.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { nodeIdFor } from '../helpers/fake-loop-model.ts';
@@ -97,7 +90,6 @@ interface ExecutorRecord {
   calls: number;
 }
 
-/** Taps Increment until it has tapped twice, resuming after any replayed prefix. No AI SDK. */
 function twoTapExecutor(record: ExecutorRecord = { calls: 0 }): StepExecutor {
   return {
     name: 'two-tap-executor',
@@ -113,7 +105,6 @@ function twoTapExecutor(record: ExecutorRecord = { calls: 0 }): StepExecutor {
   };
 }
 
-/** Taps Continue once and passes. */
 const continueExecutor: StepExecutor = {
   name: 'continue-executor',
   async runStep(context: StepExecutorContext) {
@@ -123,7 +114,6 @@ const continueExecutor: StepExecutor = {
   },
 };
 
-/** Runs one mutating project tool and passes. */
 const toolExecutor: StepExecutor = {
   name: 'tool-executor',
   async runStep(context: StepExecutorContext) {
@@ -132,17 +122,11 @@ const toolExecutor: StepExecutor = {
   },
 };
 
-/** The labels of the `screen.screenshot` steps the hook took, in order. */
 function screenshotLabels(outcome: RunOutcome, title: string): string[] {
   const attempt = resultByTitle(outcome, title).attempts.at(-1)!;
   return attempt.steps.filter((step) => step.api === 'screen.screenshot').map((step) => step.label);
 }
 
-/**
- * Runs one suite twice against the read-write cache with the two-tap
- * executor, recording and then replaying; `between` edits the recording
- * before the replay.
- */
 async function recordThenReplay(app: FixtureApp, suite: string, between?: (project: FixtureProject) => void): Promise<{
   project: FixtureProject;
   recorded: RunOutcome;
@@ -209,7 +193,6 @@ describe('agent.act onAction', () => {
         await context.actions.hoverAt({ x: -10, y: -20 });
         await context.actions.tapAt({ x: 300.4, y: 60.4 });
         await context.actions.dragAt({ x: 300.4, y: 60.4 }, { x: 200.4, y: 100.4 });
-        // On a document platform a swipe along a path is a pointer drag, so it moves the pin again.
         await context.actions.swipeAt({ x: 200.4, y: 100.4 }, { x: 120.4, y: 140.4 });
         return { status: 'passed', summary: 'hovered, tapped, dragged, and swiped the pin' };
       },
@@ -277,8 +260,6 @@ test('captures point geometry', async ({ agent, screen }) => {
 
   it('keeps the recording when it throws after a replay handed the step over', async () => {
     let recording = '';
-    // The second recorded tap no longer finds its button: the replay taps
-    // once and hands the step to the executor, whose tap the hook rejects.
     const { project, replayed } = await withAcceleratedClock(() => recordThenReplay(app, THROW_AFTER_HAND_OFF_SUITE, (recorded) => {
       const entries = readEntries(recorded);
       expect(entries).toHaveLength(1);

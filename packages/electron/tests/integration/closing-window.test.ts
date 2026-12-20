@@ -1,5 +1,3 @@
-/** Clicks, checks, and key presses that close their own window, on a real app through the public `launch(electron())` API. */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,8 +8,6 @@ import { electronBinary } from './electron-binary.ts';
 
 const OPENER = `<title>Opener</title><button onclick="window.open('popup.html')">Open</button>`;
 
-// Quit keeps its window busy after it asks the app to quit, so the input is still on its way when the app closes the
-// window.
 const POPUP = `<title>Popup</title>
 <style>body { margin: 0 } button { display: block; border: 0; width: 200px; height: 60px }</style>
 <button onclick="window.close()">CloseOnClick</button>
@@ -76,10 +72,6 @@ describe('a window closed by its own input on Electron', () => {
   type Session = Context<ReturnType<typeof electron>>;
   type Popup = Awaited<ReturnType<Session['waitForScreen']>>;
 
-  /**
-   * Opens the popup once per input, runs the input on it, and waits until only the opener is left. An input that
-   * closes its window can be done before the window's close reaches the engine, so the popup can still be listed.
-   */
   async function closeWith(inputs: [string, (popup: Popup) => Promise<void>][]): Promise<void> {
     await using session = await launch(host);
     await session.app.open();
@@ -101,7 +93,6 @@ describe('a window closed by its own input on Electron', () => {
       ["keyboard.press('Escape')", (popup) => popup.keyboard.press('Escape')],
       ["keyboard.press('Shift+Enter')", (popup) => popup.keyboard.press('Shift+Enter')],
       ['tapAt() on mousedown', async (popup) => {
-        // waitForScreen can return before the popup commits its page, and a tap at a point waits for nothing.
         await expect.poll(() => popup.getByRole('button', 'CloseOnMouseDown').count()).toBe(1);
         await popup.tapAt({ x: 100, y: 90 });
       }],
@@ -160,7 +151,6 @@ describe('a window closed by its own input on Electron', () => {
     await session.app.open();
     const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
     await popup.getByRole('button', 'CloseOnClick').click();
-    // Whether or not the engine heard the window close yet, the app is still open: only the screen is gone.
     await expect(popup.keyboard.press('a')).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/has closed/) });
   });
 

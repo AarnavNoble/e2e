@@ -1,5 +1,3 @@
-/** Non-destructive project scaffolding. */
-
 import * as clack from '@clack/prompts';
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -90,81 +88,34 @@ import type { InitOutcome, InitResult } from '../telemetry/events.ts';
 
 export interface InitOptions {
   yes?: boolean;
-  /**
-   * The directory argument as the user typed it, when `cwd` was chosen from
-   * one; the closing `Next:` line then starts with `cd` into it.
-   */
   directory?: string;
-  /**
-   * Whether prompts can be answered. The CLI passes its terminal state; a
-   * non-interactive run without `--yes` stops before asking anything, since
-   * a prompt nobody can answer would otherwise wait forever.
-   */
   interactive?: boolean;
-  /**
-   * An `examples/` folder name to copy into the directory first; the wizard
-   * then runs in the example's e2e project with its config and tests as they are.
-   * `true` asks which one; the CLI refuses that next to `--yes`.
-   */
   example?: string | true;
-  /**
-   * The answers given as flags; each one skips its prompt, and an omitted one
-   * takes the `--yes` default or asks.
-   */
   engines?: readonly EngineId[];
   gateway?: GatewayChoice;
-  /** The base URL for the `openai-compatible` gateway. */
   endpoint?: string;
-  /** The model id for a gateway that takes one; its default otherwise. */
   model?: string;
   skills?: readonly string[];
   mcp?: readonly string[];
   install?: boolean;
-  /**
-   * The CI pipeline to write, one job per platform; `none` writes none. Not
-   * asked when the project has no web or mobile engine or e2e already runs in CI, and
-   * `--yes` alone writes none, since a pipeline runs on the next push.
-   */
   ci?: CiChoice;
-  /**
-   * The e2e command the caller runs once init has scaffolded, as words, such
-   * as `['e2e', 'explore', 'Check the cart']`. The closing `Next:` line ends
-   * with it in place of `e2e run`. When no other step stands before it
-   * (dependencies installed, a model with its key or sign-in, an engine
-   * target on the user's app), init says it is starting it and returns `ready`.
-   */
   continueWith?: readonly string[];
 }
 
-/** How init ended, with its exit code and whether the caller's `continueWith` command can run now. */
 type InitRunOutcome = InitOutcome & { readonly exitCode: number; readonly ready: boolean };
 
 const RUN_SCRIPT = 'test:e2e';
 const SCRIPTS = { [RUN_SCRIPT]: 'e2e run' };
 
-/** A provider id from `providers.json`, or `none`. */
 export type GatewayChoice = string;
 
-/** The wizard's answers, each from a flag, an earlier run, or `--yes`; a missing one is asked. */
 type Answers = Pick<InitOptions, 'engines' | 'gateway' | 'skills' | 'mcp' | 'install' | 'ci'>;
 type InitFacts = { -readonly [Key in keyof Omit<InitOutcome, 'result'>]: InitOutcome[Key] };
 type ProjectPackage = ReturnType<typeof readPackage>;
 
-/**
- * Runs `e2e init`. Every prompt happens before the first write, existing
- * config and test files are never touched, and dependencies install only when
- * the user asks. The agent skill and MCP registration are offered once; later
- * runs refresh the locations that exist, and `--skills` or `--mcp` replaces
- * that set with exactly the ones it names. Nothing is written through a
- * symlink. With `example`, the example app is downloaded into an empty
- * directory before the first prompt and removed again when the wizard is
- * cancelled.
- */
 export async function init(root: string, options: InitOptions = {}): Promise<InitRunOutcome> {
-  // The wordmark drops in above the wizard, at rest when --yes asked for no questions; a terminal is the one place it shows.
   if (options.interactive !== false) await playWordmark(process.stdout, { motion: options.yes !== true });
   clack.intro(options.directory === undefined ? 'e2e init' : `e2e init ${options.directory}`);
-  // Filled in as the choices are made; every return hands them back with how the run ended.
   const facts: InitFacts = {
     yes: options.yes === true,
     example: null,
@@ -178,7 +129,6 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
   };
   let exampleCopy: ExampleCopy | undefined;
   const done = (result: InitResult, exitCode: number, ready = false): InitRunOutcome => {
-    // An example copied before the prompts goes again when the run ends without writing its own files.
     if (result !== 'scaffolded' && result !== 'install-failed') exampleCopy?.remove();
     return { exitCode, ready, result, ...facts };
   };
@@ -223,7 +173,6 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
     if (copied === 'failed') return done('example-failed', 2);
     exampleCopy = copied;
   }
-  // The e2e project: the directory itself, or the example's folder for it beside a native app.
   const cwd = example === undefined ? root : path.join(root, example.project);
 
   let pkg: ProjectPackage;
@@ -272,7 +221,6 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
   }
 
   if (!options.yes) {
-    // One change per line: a dozen paths in one sentence is unreadable.
     clack.log.info(['Changes:', ...actions.map((action) => `  - ${action}`)].join('\n'));
     const proceed = await clack.confirm({ message: 'Apply these changes?' });
     if (isCancelled(proceed) || !proceed) return cancel();
@@ -284,7 +232,6 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
 
   writeChanges(writes);
   const installed = install ? installDependencies(manager, cwd) : undefined;
-  // After the install, so an existing config's engines load; the user's config runs only once they agreed to the changes.
   if (pipeline !== undefined) {
     await writePipeline({
       ...pipeline,
@@ -310,25 +257,21 @@ export async function init(root: string, options: InitOptions = {}): Promise<Ini
   }
   const { outro, ready } = nextSteps({ options, install, manager, engines, model, app, example, manifest, existingConfig, needsAppUrl: scaffold?.needsAppUrl === true });
   clack.outro(outro);
-  // Leave the terminal clear when the original command starts immediately.
   if (!ready && process.stdout.isTTY === true && !isCiMode(process.env)) process.stdout.write(initStarStrip(process.stdout.columns));
   return done('scaffolded', 0, ready);
 }
 
-/** The install inherits the terminal so package managers can prompt and show progress. */
 function installDependencies(manager: PackageManager, cwd: string) {
   const { args, env } = installCommand(manager);
   return spawnSync(manager, args, { cwd, env: { ...process.env, ...env }, stdio: 'inherit', shell: process.platform === 'win32' });
 }
 
-/** Explains how to finish the requested init without a terminal. */
 function nonInteractiveMessage(example: InitOptions['example']): string {
   if (example === true) return `e2e init --example without a name asks which example and needs an interactive terminal; run it from a terminal, or name one with --yes: ${EXAMPLES.map(({ id }) => id).join(', ')}`;
   if (typeof example === 'string') return 'e2e init --example needs an interactive terminal; run it from a terminal, or pass --yes to copy the example without prompting (an example brings its own e2e.config.ts)';
   return 'e2e init needs an interactive terminal. For a new config without a provider choice, ask which login to use (Claude Code, Codex or GitHub Copilot) and wait for an answer. Then pass --yes --gateway <id> (see e2e init --help). Use none only for an explicit locator-only request. --yes alone defaults to web and Vercel AI Gateway without installing dependencies.';
 }
 
-/** Resolves the config and coding agent choices before planning any writes. */
 async function chooseSetup(
   cwd: string,
   options: InitOptions,
@@ -337,7 +280,6 @@ async function chooseSetup(
   pkg: ProjectPackage,
   bundledSkill: ReturnType<typeof readSkillFiles>,
 ) {
-  // A flag answers its question, an earlier run's locations stand when no flag names others, and --yes answers the rest.
   const defaults: Answers = options.yes
     ? {
         engines: DEFAULT_ENGINE_IDS,
@@ -348,12 +290,10 @@ async function chooseSetup(
         ci: 'none',
       }
     : {};
-  // A location pnpm links the installed skill into counts as installed, whatever the link's name.
   const packageLinks = findPackageSkillLinks(cwd);
   const installedSkillDirs = findInstalledSkillDirs(cwd);
   const foundSkillDirs = SKILL_LOCATIONS.map(({ dir }) => dir)
     .filter((dir) => installedSkillDirs.includes(dir) || packageLinks.some((link) => link.dir === dir));
-  // In a workspace member, pnpm links the skill into the workspace root's folders only.
   const workspace = detectWorkspacePackageManager(cwd);
   const rootLinks = path.resolve(workspace.root) === path.resolve(cwd) ? [] : findPackageSkillLinks(workspace.root);
   const foundMcpFiles = findRegisteredMcpFiles(cwd);
@@ -366,7 +306,6 @@ async function chooseSetup(
     ci: options.ci ?? defaults.ci,
   };
 
-  // Engine and model gateway are choices for a new config only; an existing config's dependencies come from its imports.
   let newEngines: NonEmpty<EngineId> | undefined;
   let model: ScaffoldModel | undefined;
   const configFlags = ([['engines', 'engine'], ['gateway', 'gateway'], ['endpoint', 'endpoint'], ['model', 'model']] as const)
@@ -383,7 +322,6 @@ async function chooseSetup(
       required: true,
     });
     if (isCancelled(selectedEngines)) return 'cancelled' as const;
-    // Preset order, whatever order they were toggled or typed in, so the config and telemetry read the same each time.
     const [firstEngine, ...otherEngines] = getEnginePresets().map(({ id }) => id).filter((id) => selectedEngines.includes(id));
     if (firstEngine === undefined) {
       clack.log.error(`A new config needs at least one engine: pick one, or pass --engine with ${getEnginePresets().map(({ id }) => id).join(', ')}`);
@@ -413,7 +351,6 @@ async function chooseSetup(
     if (duplicates.includes(link)) clack.log.warn(describeDuplicate(link));
     else clack.log.info(`Linked to the installed e2e, not touching: ${link.dir}/${link.name}`);
   }
-  // Repair an existing copy even if it lost SKILL.md. Beside a package link, only refresh a copy that already loads as a skill.
   const unwritten = packageLinks.length === 0 && rootLinks.length === 0 ? [] : skillDirs.filter((dir) =>
     packageLinks.some((link) => link.dir === dir) ? !holdsSkill(cwd, dir) : !installedSkillDirs.includes(dir),
   );
@@ -444,7 +381,6 @@ async function chooseSetup(
   );
   if (isCancelled(mcpFiles)) return 'cancelled' as const;
   facts.mcp = mcpFiles.length > 0;
-  // A workspace member takes its workspace root's manager when this machine has it, and is treated as a standalone project otherwise.
   const own = detectPackageManager(cwd, pkg.manifest.packageManager);
   const project = workspace.manager === own || isInstalled(workspace.manager, workspace.root) ? workspace : projectManager(own, cwd);
   const { manager } = project;
@@ -463,7 +399,6 @@ async function chooseSetup(
   return { given, engines, newEngines, model, manager, skillDirs, skillInstalls, mcpFiles, mcpRegistrations };
 }
 
-/** Plans the fixture, example tests, config and package changes that belong to this project. */
 function planProjectFiles(
   cwd: string,
   pkg: ProjectPackage,
@@ -472,7 +407,6 @@ function planProjectFiles(
   setup: { engines: readonly EngineId[]; newEngines: NonEmpty<EngineId> | undefined; manager: PackageManager; model: ScaffoldModel | undefined },
 ) {
   const { engines, newEngines, manager, model } = setup;
-  // A new config's web target starts an app init recognizes, such as Next.js or Vite, with the project's own scripts.
   const framework = existingConfig === undefined && engines.includes('web')
     ? detectFramework({ manifest: pkg.manifest, readFile: (name) => readProjectFile(cwd, name) })
     : undefined;
@@ -482,7 +416,6 @@ function planProjectFiles(
   } else if (framework?.kind === 'unsupported') {
     clack.log.warn(`Found ${framework.framework}, but ${framework.reason}; set app.url and app.command in e2e.config.ts, see ${DOCS_URL}${framework.docs}`);
   }
-  // The typed test fixture and examples belong to a new config: beside an existing one, files that are gone were deleted on purpose.
   const fixturePath = path.join(cwd, 'tests', `${TEST_FIXTURE_NAME}.ts`);
   const fixtureRelative = posixRelative(cwd, fixturePath);
   if (example === undefined && newEngines !== undefined) {
@@ -492,7 +425,6 @@ function planProjectFiles(
       return undefined;
     }
   }
-  // Only a new config has a scaffold: an existing config keeps its engines, its example tests, and where its app is.
   const scaffold = newEngines === undefined ? undefined : createScaffold(newEngines, model, app === undefined ? undefined : { app, manager });
   const plannedFixture: PlannedFile | undefined = scaffold === undefined
     ? undefined
@@ -507,7 +439,6 @@ function planProjectFiles(
     }
   }
   const existingConfigText = existingConfig === undefined ? undefined : readFileSync(path.join(cwd, existingConfig), 'utf8');
-  // An existing config keeps its engines and gateway, so its own imports say which packages it needs.
   const imported = existingConfig === undefined || existingConfigText === undefined
     ? undefined
     : missingConfigDependencies({ cwd, config: existingConfig, source: existingConfigText, manifest: pkg.manifest, manager });
@@ -521,7 +452,6 @@ function planProjectFiles(
     clack.log.info(`Add scripts: ${scripts.map(([name, command]) => `${name} (${command})`).join(', ')}`);
   }
 
-  // An example's package.json, config, and tests stay as the example has them.
   const files: readonly PlannedFile[] = example !== undefined ? [] : [
     ...(pkg.original === undefined || dependencies.additions.length > 0 || scripts.length > 0
       ? [{ relative: 'package.json', content: serializePackage(manifest, pkg.original), existing: pkg.original !== undefined }]
@@ -533,7 +463,6 @@ function planProjectFiles(
   return { files, manifest, app, scaffold, existingConfigText };
 }
 
-/** Chooses a writable pipeline location. Loading an existing config waits until after confirmation and install. */
 async function choosePipeline(input: {
   cwd: string;
   repositoryRoot: string;
@@ -545,12 +474,9 @@ async function choosePipeline(input: {
   facts: InitFacts;
 }) {
   const { cwd, repositoryRoot, existingConfig, manifest, engines, given, options, facts } = input;
-  // A new config's engines are the ones just chosen; an existing config's are the ones its package.json declares, those this run adds for its imports included.
-  // Only engines a pipeline has a job for: init writes none for an Electron target, which needs a display, or a macOS one, which needs a Mac with the Accessibility permission.
   const engineInstalled = existingConfig === undefined
     ? engines.some((id) => hasJob(getEnginePreset(id).platform))
     : declaresDependency(manifest, '@e2e-dev/web') || declaresDependency(manifest, '@e2e-dev/mobile');
-  // Asked once: a later run finds e2e already running in some service's pipeline and leaves the question out.
   const setUp = CI_SERVICES.some((service) => service.locate(repositoryRoot).existing);
   let ci: CiChoice = 'none';
   if (engineInstalled && (given.ci !== undefined || !setUp)) {
@@ -572,15 +498,12 @@ async function choosePipeline(input: {
   const ciFile = ciService?.locate(repositoryRoot);
   const ciRelative = ciFile === undefined ? '' : posixRelative(cwd, path.join(repositoryRoot, ciFile.file));
   if (ciFile?.existing === true) clack.log.warn(`Exists, not touching: ${ciRelative}`);
-  // Nothing is written through a symlink: a linked .github or .gitlab could put the file outside the repository.
   const ciLink = ciFile === undefined || ciFile.existing ? undefined : linkOnPath(repositoryRoot, path.join(repositoryRoot, ciFile.file));
   if (ciLink !== undefined) clack.log.warn(`Symlink, not touching: ${ciLink.relative} -> ${ciLink.target} (${ciRelative})`);
-  // Where the pipeline goes is known now; its jobs come from the config's targets, read once the dependencies are in.
   if (ciService === undefined || ciFile === undefined || ciFile.existing || ciLink !== undefined) return undefined;
   return { service: ciService, file: ciFile, relative: ciRelative };
 }
 
-/** Uses the same list for the no-op check and the confirmation prompt. */
 function describeChanges(writes: InitWrites, example: ExamplePreset | undefined, directory: string | undefined, ciRelative: string | undefined): string[] {
   const { files, skillInstalls, instructions, mcpRegistrations, gitignore } = writes;
   return [
@@ -598,7 +521,6 @@ function describeChanges(writes: InitWrites, example: ExamplePreset | undefined,
   ];
 }
 
-/** Determines whether the original command can start and what remains for the user to do. */
 function nextSteps(input: {
   options: InitOptions;
   install: boolean;
@@ -612,13 +534,10 @@ function nextSteps(input: {
   needsAppUrl: boolean;
 }): { outro: string; ready: boolean } {
   const { options, install, manager, engines, model, app, example, manifest, existingConfig, needsAppUrl } = input;
-  // The script init adds, unless the project already had one of its own under that name.
   const runCommand = /^e2e run(?:\s|$)/u.test(manifest.scripts?.[RUN_SCRIPT] ?? '')
     ? runScriptCommand(manager, RUN_SCRIPT)
     : execCommand(manager, 'e2e run');
-  // A subscription gateway has no key to set; the sign-in is the step before the first run.
   const subscription = model?.gateway.login;
-  // A coding agent signs in with its own command, unless a key in the environment already does; an empty one does not.
   const signIn = model?.gateway.keys?.some((key) => (process.env[key] ?? '') !== '') === true ? undefined : model?.gateway.signIn;
   const signInStep = signIn === undefined ? undefined : `${signIn} to sign in`;
   const projectDir = example === undefined || example.project === '.'
@@ -630,14 +549,12 @@ function nextSteps(input: {
     subscription === undefined ? undefined : execCommand(manager, `e2e login ${subscription}`),
   ].filter((step) => step !== undefined);
   const appSteps = [
-    // A native app's README.md sits beside the e2e/ folder the line has just changed into.
     example?.build === true ? `build and install the app as ${example.project === '.' ? '' : '../'}README.md describes` : undefined,
     ...(options.continueWith === undefined || existingConfig !== undefined ? [] : continueSteps(engines, model)),
   ].filter((step) => step !== undefined);
   const before = [...setup, ...(signInStep === undefined ? [] : [signInStep]), ...appSteps];
   if (options.continueWith !== undefined) {
     const command = options.continueWith.map(shellArgument).join(' ');
-    // Init cannot see an agent's own sign-in, so that step alone does not hold the command back.
     if (setup.length === 0 && appSteps.length === 0) {
       if (app !== undefined) return { outro: `Starting ${command} on ${app.url}`, ready: true };
       const target = needsAppUrl ? ` on ${process.env['APP_URL'] ?? 'http://localhost:3000'} (set APP_URL for another URL)` : '';
@@ -651,9 +568,7 @@ function nextSteps(input: {
   return { outro: `Next: ${[...before, `${appUrl}${last}`].join(', then ')}`, ready: false };
 }
 
-/** Copies an example into `root` behind a spinner, reporting how it went; the copy, or how it ended without one. */
 async function downloadExample(example: ExamplePreset, root: string): Promise<ExampleCopy | 'cancelled' | 'failed'> {
-  // The spinner takes over SIGINT and SIGTERM while it spins; its cancel stops the download and removes the partial copy.
   const interrupt = new AbortController();
   const spinner = clack.spinner({ onCancel: () => interrupt.abort() });
   spinner.start(`Downloading the ${example.id} example from GitHub`);
@@ -681,24 +596,14 @@ async function downloadExample(example: ExamplePreset, root: string): Promise<Ex
   return copy;
 }
 
-/** The pipeline init writes, and what the user still has to do for it to pass. */
 interface PlannedWorkflow {
   readonly content: string;
-  /** Model keys the run reads, which the user adds as secrets or CI/CD variables. */
   readonly secrets: readonly string[];
-  /** Gateways in the config that sign in on this machine and have no key to give CI. */
   readonly logins: readonly string[];
-  /** Whether the config starts the app, which a fresh runner needs. */
   readonly startsApp: boolean;
-  /** A model served on this machine, which the runner cannot reach. */
   readonly localModel: boolean;
 }
 
-/**
- * Plans the CI pipeline from what init knows: the jobs for the config's
- * targets, the package manager and where it installs, the Node version file,
- * and the model the new config writes or the gateways the existing one imports.
- */
 function planWorkflow(input: {
   readonly service: CiService;
   readonly cwd: string;
@@ -711,7 +616,6 @@ function planWorkflow(input: {
   readonly webBuild: string | undefined;
 }): PlannedWorkflow {
   const { cwd, repositoryRoot } = input;
-  // A workspace member installs and caches at the workspace root, with the root's manager.
   const { manager, root: installRoot, yarnBerry } = detectWorkspacePackageManager(cwd);
   const packageManagerField = readPackageManifest(installRoot)?.['packageManager'];
   const packageManager = typeof packageManagerField === 'string' ? packageManagerField : '';
@@ -728,7 +632,6 @@ function planWorkflow(input: {
     ...(nodeMajor === undefined ? {} : { nodeMajor }),
     ...(manager === 'pnpm' && !packageManager.startsWith('pnpm@') ? { pnpmVersion: localPnpmMajor() } : {}),
     yarnBerry,
-    // Bun before 1.2 writes the binary bun.lockb.
     ...(manager === 'bun' && !existsSync(path.join(installRoot, 'bun.lock')) && existsSync(path.join(installRoot, 'bun.lockb')) ? { lockfile: 'bun.lockb' } : {}),
     secrets,
     jobs: input.jobs,
@@ -739,7 +642,6 @@ function planWorkflow(input: {
     content,
     secrets,
     logins: gateways.filter((gateway) => gateway.login !== undefined).map((gateway) => gateway.label),
-    // A new config starts only an app init detected; otherwise it leaves app.command commented out.
     startsApp: input.existingConfigText === undefined ? input.newStartsApp : configStartsApp(input.existingConfigText),
     localModel: input.existingConfigText === undefined
       ? input.model?.endpoint !== undefined && isLoopbackHost(new URL(input.model.endpoint).hostname)
@@ -747,28 +649,15 @@ function planWorkflow(input: {
   };
 }
 
-/**
- * The targets of an existing config, loaded the way `e2e run` loads it, or
- * undefined, with the reason, when it does not load, such as when its engine
- * is still not installed.
- */
 async function readTargets(configPath: string): Promise<CiTarget[] | undefined> {
   try {
     return configTargets(await loadConfigModule(configPath));
   } catch (cause) {
-    // Redacted: the config may have loaded a key and quoted it as it failed.
     clack.log.warn(`Could not read the targets of ${path.basename(configPath)}: ${redactError(cause instanceof Error ? cause.message : String(cause))}`);
     return undefined;
   }
 }
 
-/**
- * Plans the pipeline's jobs from the config's targets and writes it, then
- * says what the user still has to do for it to pass. An existing config that
- * does not load falls back to its package.json: with only the web engine, one
- * web job runs every target; with the mobile engine, the targets cannot be
- * told apart, and there is no pipeline.
- */
 async function writePipeline(input: {
   readonly service: CiService;
   readonly file: CiFile;
@@ -779,9 +668,7 @@ async function writePipeline(input: {
   readonly existingConfig: string | undefined;
   readonly existingConfigText: string | undefined;
   readonly newTargets: readonly CiTarget[];
-  /** Whether the new config starts the app; an existing config is read for its own `app.command`. */
   readonly newStartsApp: boolean;
-  /** The script the web job runs before `e2e run`, the production build the config serves in CI. */
   readonly webBuild: string | undefined;
   readonly dependsOn: (name: string) => boolean;
 }): Promise<void> {
@@ -846,7 +733,6 @@ async function writePipeline(input: {
   }
 }
 
-/** The line init prints for a detected app: the framework, the commands the target runs, and its URL. */
 function describeApp(app: FrameworkApp, manager: PackageManager): string {
   const production = app.production === undefined
     ? ''
@@ -854,18 +740,11 @@ function describeApp(app: FrameworkApp, manager: PackageManager): string {
   return `Found ${app.framework}: the web target starts ${runScriptCommand(manager, app.dev)} on ${app.url}${production}`;
 }
 
-/**
- * The production build an existing config serves in CI: the build script of
- * an app init recognizes, when the config runs its start script, on any
- * port. The pipeline builds it before the tests, since the start script
- * serves only a build.
- */
 function servedBuild(manifest: FrameworkManifest, config: string): string | undefined {
   const scripts = productionScripts(manifest);
   return scripts !== undefined && configRunsScript(config, scripts.start) ? scripts.build : undefined;
 }
 
-/** Why init cannot write the typed test fixture at `fixturePath`, or undefined when nothing is in the way. */
 function fixtureBlocker(cwd: string, manifest: PackageManifest, fixturePath: string): string | undefined {
   const pinnedRunner = incompatiblePinnedRunner(manifest);
   if (pinnedRunner !== undefined) {
@@ -887,7 +766,6 @@ function fixtureBlocker(cwd: string, manifest: PackageManifest, fixturePath: str
       return `Cannot write ${fixtureRelative}: tests directory is not writable; fix its permissions before running e2e init`;
     }
   }
-  // A sibling with another extension can change which module the generated examples import.
   for (const extension of ['ts', 'tsx', 'js', 'jsx', 'mts', 'mjs', 'cts', 'cjs']) {
     const candidate = path.join(testsDir, `${TEST_FIXTURE_NAME}.${extension}`);
     if (existsSync(candidate) || linkOnPath(cwd, candidate) !== undefined) {
@@ -897,7 +775,6 @@ function fixtureBlocker(cwd: string, manifest: PackageManifest, fixturePath: str
   return undefined;
 }
 
-/** A file at the project root as text, or undefined when there is none or it cannot be read, so detection never stops init. */
 function readProjectFile(cwd: string, name: string): string | undefined {
   try {
     const file = path.join(cwd, name);
@@ -907,30 +784,21 @@ function readProjectFile(cwd: string, name: string): string | undefined {
   }
 }
 
-/** Whether `manager` runs in the workspace root, which exists before init writes and where a Corepack shim picks the workspace's version. */
 function isInstalled(manager: PackageManager, workspaceRoot: string): boolean {
   return spawnSync(manager, ['--version'], { cwd: workspaceRoot, stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
 }
 
-/** The major version of the pnpm on this machine, for `pnpm/action-setup`; `latest` when it cannot be read. */
 function localPnpmMajor(): string {
   const result = spawnSync('pnpm', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' });
   const major = /^(\d+)\./u.exec(String(result.stdout ?? '').trim())?.[1];
   return major ?? 'latest';
 }
 
-/** The engine packages whose targets the pipeline has no job for, by which a config that does not load is judged. */
 function noJobEngines(): string[] {
   return getEnginePresets().filter((preset) => !hasJob(preset.platform)).flatMap((preset) => Object.keys(preset.dependencies));
 }
 
-/**
- * What a new config still needs before an agent command such as `e2e explore`
- * can run on it: a model, the gateway's key in the environment, and an engine
- * target pointed at the user's app rather than a placeholder.
- */
 function continueSteps(engines: readonly EngineId[], model: ScaffoldModel | undefined): string[] {
-  // A coding agent signed in on this machine needs no key here.
   const keys = model === undefined || model.gateway.signIn !== undefined ? [] : model.gateway.keys ?? [];
   return [
     ...(model === undefined ? ['add a model to agents in e2e.config.ts'] : []),
@@ -939,22 +807,11 @@ function continueSteps(engines: readonly EngineId[], model: ScaffoldModel | unde
   ];
 }
 
-/**
- * A path as the user will paste it into their shell: bare while every character
- * is safe, otherwise quoted for the platform (single quotes for POSIX shells,
- * double quotes for cmd and PowerShell), so `apps/my web` stays one argument.
- */
 function shellArgument(value: string): string {
   if (/^[A-Za-z0-9_./@%+=:,-]+$/.test(value)) return value;
   return os.platform() === 'win32' ? `"${value.replaceAll('"', '""')}"` : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-/**
- * Whether a planned skill write goes ahead. An entry a write cannot pass, or
- * a symlink init would write through, is skipped with a warning naming it; a
- * linked skill directory is replaced when the user agrees, never under
- * `--yes`. The cancel symbol when the user leaves the question.
- */
 async function confirmSkillInstall(planned: SkillInstall, yes: boolean | undefined): Promise<boolean | symbol> {
   if (planned.obstacles.length > 0) {
     clack.log.warn(`Broken, not touching: ${describeObstacles(planned)}`);
@@ -969,7 +826,6 @@ async function confirmSkillInstall(planned: SkillInstall, yes: boolean | undefin
   return clack.confirm({ message: `Replace the symlink ${describeLinks(planned)} with ${replacement}?`, initialValue: false });
 }
 
-/** Asks where an agent-facing artifact (the skill, the MCP registration) goes, every location preselected. */
 async function askLocations(
   locations: readonly { readonly value: string; readonly hint: string }[],
   message: string,
@@ -982,7 +838,6 @@ async function askLocations(
   });
 }
 
-/** Cancellation is only reachable before the first write, so nothing needs undoing. */
 function cancelled(): number {
   clack.cancel('Cancelled; no changes were made');
   return 0;

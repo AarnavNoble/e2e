@@ -1,10 +1,3 @@
-/**
- * Worker process glue. Owns nothing but the process: it loads the config
- * itself (config modules may hold live engine handles that cannot cross
- * IPC), resolves each unit's pairs against its own import of the file, and hands all
- * actual execution to `TargetWorker`.
- */
-
 import { collectFromRegistration, type CollectedTest } from '../../collect/collect.ts';
 import { collectFile } from '../../collect/collect-file.ts';
 import type { ModuleRegistration } from '../../collect/registry.ts';
@@ -33,34 +26,18 @@ import { TargetWorker, type TargetWorkerDeps } from './session.ts';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { claimRunCodeStray } from '../../session-tools/code-strays.ts';
 
-/**
- * Outbound messages in flight. `process.send` is asynchronous and a
- * `process.exit` right behind it can drop the message, so exiting waits for
- * the queue to flush: the runner must see the worker's last word.
- */
 let outbox: Promise<void> = Promise.resolve();
 
-/** Holds what the process prints while `bootstrap` loads the config, until its secrets are known. */
 const configLoad = new ConfigLoadHold();
 
-/** How long an exit waits for the outbox: a channel whose runner is gone may never acknowledge. */
 const FLUSH_GRACE_MS = 2_000;
 
-/**
- * Hands one message to the channel at once; resolves once the channel has
- * taken it and every message before it (or is gone). The channel keeps the
- * order. Waiting for the previous message's ack would take an event-loop
- * turn: a `pair-start` sent right before a body that exits the process, or an
- * `attempt-deadline` sent right before one that blocks the loop, would never
- * leave.
- */
 function send(message: ChildProcessOutbound): Promise<void> {
   const taken = new Promise<void>((resolve) => {
     try {
       if (process.send === undefined || !process.connected) resolve();
       else process.send(message, undefined, undefined, () => resolve());
     } catch {
-      // channel already closed; nothing left to deliver
       resolve();
     }
   });
@@ -68,11 +45,6 @@ function send(message: ChildProcessOutbound): Promise<void> {
   return outbox;
 }
 
-/**
- * Output messages the channel has not taken yet before `write` answers
- * false: a producer that honors backpressure then waits for `drain`, so a
- * test streaming a large log cannot pile the whole of it into the outbox.
- */
 const OUTPUT_HIGH_WATER = 64;
 
 function exitAfterFlush(code: 0 | 1): void {
@@ -81,18 +53,6 @@ function exitAfterFlush(code: 0 | 1): void {
   void outbox.then(exit);
 }
 
-/**
- * Routes everything the process writes to stdout or stderr into `output`
- * messages: the streams are inherited from the runner, whose terminal shows
- * the live window, so a test's `console.log` written straight through would
- * land inside it and be painted over. Text is attributed to the pair in
- * flight, with every secret value this process has seen redacted across
- * writes: a write that ends mid-line holds back the tail a later write could
- * complete into a value, and the returned function releases what is held,
- * attributed to the pair that wrote it. The stream's contract holds: the
- * callback fires once the channel took the message, `write` answers false
- * past the high-water mark, and `drain` follows when the backlog has cleared.
- */
 function captureOutput(pairInFlight: () => OutputMessage['pair']): () => void {
   const flushes: (() => void)[] = [];
   for (const [stream, name] of [
@@ -145,14 +105,12 @@ function captureOutput(pairInFlight: () => OutputMessage['pair']): () => void {
   };
 }
 
-/** Pending service calls waiting for a `service-reply`, keyed by request id. */
 const serviceCalls = new Map<string, (reply: ServiceReply) => void>();
 let serviceCallCount = 0;
 
 const waiting = new Map<number, (held: HostAvailability) => void>();
 let nextHost = 0;
 
-/** Resource descriptors and cleanup stay local. Only IDs and capacity cross the channel. */
 const reserveHost: ReserveHost = (engine, target) => {
   const id = ++nextHost;
   const ready = new Promise<HostAvailability>((resolve) => waiting.set(id, resolve));
@@ -172,18 +130,10 @@ function fatal(cause: unknown): void {
   exitAfterFlush(1);
 }
 
-/**
- * Loads the project config in this process and verifies it matches the
- * runner's, then assembles everything the worker core needs. Reporters,
- * filters, services, and telemetry are the runner's: service values arrive
- * in the bootstrap.
- */
 async function bootstrap(
   message: WorkerBootstrap,
   debug: DebugTrace,
 ): Promise<TargetWorkerDeps> {
-  // What the config's top-level code prints is held until its secrets are
-  // registered, so it is redacted like a test's output.
   const { config, target } = await configLoad.during(
     async () => {
       const raw = await loadConfigModule(message.configPath);
@@ -214,7 +164,6 @@ async function bootstrap(
     collectCounter += 1;
     return collectFile(unit.absolutePath, `worker-collect-${collectCounter}`, staticSecretLedger(config.allSecrets).redact, undefined, config);
   };
-  // A registration serves every unit of its file this worker runs, so its tests are collected one time.
   const testsById = new WeakMap<ModuleRegistration, ReadonlyMap<string, CollectedTest>>();
   const loadTests: TargetWorkerDeps['loadTests'] = async (unit, reusable) => {
     const registration = reusable ?? (await importUnit(unit));
@@ -258,19 +207,11 @@ async function bootstrap(
   };
 }
 
-/** Attaches worker IPC/lifecycle handlers and replays any events buffered while the module loaded. */
 export function startWorkerProcess(bufferedMessages: readonly ChildProcessInbound[]): void {
-  // Code an attached session runs on a held test is not the test: what it throws outside its call fails that call, not the attempt.
-  // After its call ended there is nobody to fail: it is said on stderr, which is redacted like the test's output, and the test goes on.
   const fromRunCode = (cause: unknown): boolean => claimRunCodeStray(cause, (message) => void process.stderr.write(`e2e: [warning] ${message}\n`));
   process.on('uncaughtException', (cause) => {
     if (!fromRunCode(cause)) fatal(cause);
   });
-  // A step or poll the test did not await rejects on a promise nobody holds
-  // once it is cancelled; the attempt has already recorded it as STEP_NOT_AWAITED.
-  // Any other rejection nobody caught is charged to the attempt in flight,
-  // or recorded against the last test that finished; only before any test
-  // has finished is it the worker's.
   process.on('unhandledRejection', (cause) => {
     if (isAbandonedRejection(cause)) return;
     if (fromRunCode(cause)) return;
@@ -280,10 +221,6 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
   let worker: TargetWorker | undefined;
   const flushOutput = captureOutput(() => worker?.pairInFlight);
 
-  // The channel closes when the runner is gone: killed, crashed, or exited
-  // before this worker. A worker nobody is listening to must not keep driving
-  // a device or a browser: it tears its engine down right away, bounded by
-  // the cleanup budget like every disposal, and exits.
   const disconnected = new Promise<void>((resolve) => {
     process.once('disconnect', () => {
       resolve();
@@ -294,15 +231,9 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
 
   const onMessage = (message: ChildProcessInbound): void => {
     if (message.type === 'bootstrap') {
-      // This worker owns its trace outright, so each drain point (unit-done,
-      // shutdown-done) ships the entries accumulated since the previous one.
       const debug = new DebugTrace(message.bootstrap.debug);
       let aiTrace: AiTraceRecorder | undefined;
       const emit = (outbound: Exclude<WorkerToMain, { type: 'cleanup-error' }>): void => {
-        // Output written without a final newline is still held; it leaves
-        // before the message that starts the next pair (a serial member's
-        // line must not land on the member after it), ends the test, the
-        // unit, or the worker.
         if (
           outbound.type === 'pair-start' ||
           outbound.type === 'result' ||
@@ -326,13 +257,11 @@ export function startWorkerProcess(bufferedMessages: readonly ChildProcessInboun
       worker = new TargetWorker(
         {
           emit,
-          // Once the runner is gone, a missing send callback must not hold up engine disposal.
           emitCleanupError: (outbound) => Promise.race([send(outbound), disconnected]),
           fatal,
           finished: () => exitAfterFlush(0),
         },
         async () => {
-          // Config code can make model calls through its own copy of the AI SDK.
           if (message.bootstrap.aiTrace) {
             const { registerWorkerAiTrace } = await loadAiTraceSdk();
             aiTrace = registerWorkerAiTrace(aiTraceOptions);

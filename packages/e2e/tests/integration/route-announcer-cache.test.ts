@@ -1,5 +1,3 @@
-/** Record and replay around Next.js App Router's route announcer in real Chromium; no model. */
-
 import { expect, it } from 'vitest';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
 import { withAcceleratedClock } from '../helpers/accelerated-clock.ts';
@@ -49,9 +47,6 @@ it.each([
     expect(entry!.payload.goneAnchors).toContainEqual({ text: 'Draft notes', testId: 'draft' });
     calls = 0;
     app.setVariant(replayVariant);
-    // The stale replay waits out the end-state deadline before it reports the
-    // mismatch, so the clock shortens that wait. A page that wrongly matched
-    // would end the replay at once and fail the test, clock or not.
     const replay = () => runExisting(project, { appUrl: app.url, config, runOptions: { strictCache: true } });
     const replayed = await (passes ? replay() : withAcceleratedClock(replay));
     expect(calls).toBe(0);

@@ -1,11 +1,3 @@
-/**
- * Ctrl-C against the built CLI, the way a terminal delivers it: SIGINT to the
- * whole process group, runner and workers alike. The engine is a file-logging
- * fake declared in the fixture config, so the test can see, from outside,
- * whether the engine was disposed, whether the runner released what its
- * `provision` acquired, and whether the worker outlived the runner.
- */
-
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,17 +11,11 @@ import { createProject } from '../helpers/run-project.ts';
 const PACKAGE_ROOT = path.resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'cli', 'bin.js');
 
-/** Cleanup budget of the fixture config; every teardown here is bounded by it. */
 const CLEANUP_TIMEOUT_MS = 5_000;
 
-/** Fixture-side logger: one `<pid> <event>` line per call into the file the test reads. */
 const LOG_HELPER =
   "const log = (line) => appendFileSync(process.env.SIGNAL_LOG, process.pid + ' ' + line + '\\n');";
 
-/**
- * A fixture config around the file-logging fake engine; `app` is the
- * target's app source, empty by default.
- */
 function config(
   app = '',
   disposal = `log(options.reuseSignal === undefined || options.reuseSignal.aborted ? 'dispose.final' : 'dispose.reusable');
@@ -77,13 +63,6 @@ export default {
 `;
 }
 
-/**
- * An app command that never becomes ready and never dies on its own: it logs its
- * pid, ignores SIGTERM, and spawns a grandchild that does the same, so only a
- * kill of the whole process group can end either. Startup is interrupted
- * while the runner still waits for `readyUrl`, and the graceful stop then
- * hangs on the ignored SIGTERM for the whole `shutdownTimeout`.
- */
 const STUCK_SERVICE = `const { appendFileSync } = require('node:fs');
 const { spawn } = require('node:child_process');
 ${LOG_HELPER}
@@ -105,7 +84,6 @@ const STUCK_APP_COMMAND = `app: { url: 'http://127.0.0.1:1/', command: {
     shutdownTimeout: 600_000,
   } },`;
 
-/** A body that never calls the harness: only the interrupt race can end it. */
 const SLEEPING_TEST = `import { appendFileSync } from 'node:fs';
 import { test } from 'e2e';
 
@@ -117,11 +95,6 @@ test('sleeps until interrupted', async () => {
 });
 `;
 
-/**
- * The same body behind an `afterEach` that will not end on its own: the
- * graceful path then spends the whole cleanup budget in the hook, so a second
- * signal is guaranteed to land mid-teardown.
- */
 const SLOW_TEARDOWN_TEST = `import { appendFileSync } from 'node:fs';
 import { test } from 'e2e';
 
@@ -138,13 +111,6 @@ test('sleeps until interrupted', async () => {
 });
 `;
 
-/**
- * The web engine with a real browser up in the worker when the signal lands,
- * so the browser library's own signal handling is in play too. The body
- * sleeps behind an `afterEach` that takes a while and logs its end: a worker
- * the library exits on the signal dies inside the hook, so the log shows
- * whether the worker, not the library, decided when to go.
- */
 function webProject(appUrl: string): Fixture {
   return {
     files: {
@@ -184,12 +150,9 @@ test('sleeps until interrupted', async ({ screen }) => {
 interface RunningCli {
   readonly child: ChildProcess;
   readonly projectDir: string;
-  /** The pid of the worker that started the test. */
   readonly workerPid: number;
   readonly exit: Promise<number | null>;
-  /** Engine and fixture events logged so far, pid prefix stripped. */
   events(): string[];
-  /** The pids that logged `event`, in order. */
   pids(event: string): number[];
   output(): string;
   signalGroup(signal: NodeJS.Signals): void;
@@ -197,20 +160,13 @@ interface RunningCli {
 
 interface Fixture {
   readonly files: Record<string, string>;
-  /** The logged event that marks the run as far along as the body needs it. */
   readonly until: string;
 }
 
-/** A project whose test is `testSource`; the run is handed over once the test body has started. */
 function sleepingProject(testSource: string): Fixture {
   return { files: { 'e2e.config.ts': config(), 'tests/sleep.e2e.ts': testSource }, until: 'test.start' };
 }
 
-/**
- * Runs the CLI on a fresh project in its own process group — a terminal's
- * foreground job — until the fixture's `until` event was logged, hands it to
- * the body, and always kills the group and removes the project afterwards.
- */
 async function withRunningCli(fixture: Fixture, body: (run: RunningCli) => Promise<void>): Promise<void> {
   const project = createProject(fixture.files);
   const logPath = path.join(project.dir, 'signals.log');
@@ -255,7 +211,6 @@ async function withRunningCli(fixture: Fixture, body: (run: RunningCli) => Promi
     try {
       run.signalGroup('SIGKILL');
     } catch {
-      // already gone
     }
     project.cleanup();
   }
@@ -289,7 +244,6 @@ describe('interrupt signals against the CLI', () => {
         const elapsed = Date.now() - interruptedAt;
 
         expect(code).toBe(130);
-        // Well inside the 60 s test timeout: the interrupt, not the timeout, ended the body.
         expect(elapsed).toBeLessThan(20_000);
         expect(run.events()).toEqual(['prepare', 'start', 'open', 'test.start', 'close', 'dispose', 'dispose.final', 'dispose.end', 'finish']);
         expect(run.output()).toContain('interrupted: stopping the running test');
@@ -315,7 +269,6 @@ test.afterAll(() => log('afterAll.end'));
     withRunningCli({
       files: {
         'e2e.config.ts': config(),
-        // Only the worker's import waits, and it ends once the runner's interrupt has reached the worker.
         'tests/auth.e2e.ts': `import { appendFileSync } from 'node:fs';
 import { test } from 'e2e';
 
@@ -468,14 +421,12 @@ setInterval(() => {
     () =>
       withRunningCli(sleepingProject(SLOW_TEARDOWN_TEST), async (run) => {
         run.signalGroup('SIGINT');
-        // The first interrupt ended the body; teardown is now stuck in the hook.
         await waitFor(() => run.events().includes('afterEach.start'), 10_000, 'the afterEach hook to start');
         const forcedAt = Date.now();
         run.signalGroup('SIGINT');
         const code = await run.exit;
 
         expect(code).toBe(130);
-        // The hook alone would have held the run for the whole cleanup budget.
         expect(Date.now() - forcedAt).toBeLessThan(CLEANUP_TIMEOUT_MS - 1_000);
         expect(run.output()).toContain('interrupted again');
         expect(existsSync(path.join(run.projectDir, '.e2e', 'report.json'))).toBe(true);
@@ -493,7 +444,6 @@ setInterval(() => {
       withRunningCli(sleepingProject(SLEEPING_TEST), async (run) => {
         const pid = run.workerPid;
         expect(alive(pid)).toBe(true);
-        // Only the runner dies; the worker learns of it through its IPC channel closing.
         run.child.kill('SIGKILL');
         await run.exit;
 
@@ -603,8 +553,6 @@ test('fails before replacement', () => { log('test.start'); throw new Error('rep
     () =>
       withRunningCli(
         {
-          // The run collects before it starts any process, so the project
-          // needs a test for the command to start at all; it never runs.
           files: {
             'e2e.config.ts': config(STUCK_APP_COMMAND),
             'service.cjs': STUCK_SERVICE,
@@ -620,11 +568,9 @@ test('fails before replacement', () => { log('test.start'); throw new Error('rep
             expect(alive(servicePid)).toBe(true);
             expect(alive(grandchildPid)).toBe(true);
 
-            // Interrupt: the runner stops the service, which ignores SIGTERM and would hold it for shutdownTimeout.
             run.signalGroup('SIGINT');
             await waitFor(() => run.output().includes('interrupted'), 10_000, 'the interrupt notice');
             expect(alive(servicePid)).toBe(true);
-            // Force: nothing runs yet, so the stop is still stuck. Then the last resort.
             run.signalGroup('SIGINT');
             await waitFor(() => run.output().includes('interrupted again'), 10_000, 'the force notice');
             const forcedExitAt = Date.now();
@@ -635,12 +581,10 @@ test('fails before replacement', () => { log('test.start'); throw new Error('rep
             expect(Date.now() - forcedExitAt).toBeLessThan(5_000);
             await waitFor(() => !alive(servicePid) && !alive(grandchildPid), 5_000, 'the service group to die');
           } finally {
-            // The service lives in its own process group; on failure, do not leave it behind.
             for (const pid of [servicePid, grandchildPid]) {
               try {
                 process.kill(pid, 'SIGKILL');
               } catch {
-                // already gone
               }
             }
           }

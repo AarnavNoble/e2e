@@ -1,12 +1,3 @@
-/**
- * Test filters (`filters`): the selection kept when no filter is called, the
- * candidates a filter is handed and the setup file each one's session comes
- * from, filters composed in order, what a result may name and score and
- * every way one is refused, redaction and bounds on what a filter writes, how
- * a throw, an interrupt, or the deadline surfaces, the record and summary
- * line of what each one decided, and the notice for how many tests it ranked.
- */
-
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +27,6 @@ import type { E2EConfig, TestFilter, TestFilterCandidate, TestFilterContext, Tes
 import { invalid } from '../helpers/invalid.ts';
 import { startWith, stubEngine } from '../helpers/fake-engine.ts';
 
-/** What `leaveWorkBehind` was told: a timeout records the work it left behind, for the CLI to exit on. */
 const leaveWorkBehind = vi.hoisted(() => vi.fn());
 vi.mock('@e2e-dev/core/lib/internal/abandoned', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@e2e-dev/core/lib/internal/abandoned')>()),
@@ -44,23 +34,19 @@ vi.mock('@e2e-dev/core/lib/internal/abandoned', async (importOriginal) => ({
 }));
 
 const noop = async () => {};
-/** The package root, so a test declared in this file has a project-relative source. */
 const ROOT = path.resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const ENV = {} as NodeJS.ProcessEnv;
 const CHANGES = Object.freeze({ base: 'a'.repeat(40), root: ROOT, files: Object.freeze(['src/app.ts']) });
 const SECRET = 'sk-live-0123456789';
 const PASSWORD = 'correct-horse-battery';
-/** An engine that saves and restores state, so a test may use a session. */
 const ENGINE = defineEngine({ name: 'toy', version: '1.0.0', platform: 'web', start: startWith({ storage: { get: async () => ({ data: new Blob() }), set: async () => undefined } }) });
 
-/** One collected file of `body`'s tests. */
 async function collection(body: () => void, file = 'tests/a.e2e.ts'): Promise<Collection> {
   const registration = await collectModule(async () => body());
   const collected = collectFromRegistration(ROOT, `${ROOT}/${file}`, registration, true);
   return { files: [collected], tests: collected.tests, nearMisses: [], unmatchedPositionals: [], uncollected: [] };
 }
 
-/** A config on one web target, with a static secret and a credential password the ledger knows. */
 function config(raw: Partial<E2EConfig> = {}): ResolvedConfig {
   return resolveConfig(
     {
@@ -73,12 +59,10 @@ function config(raw: Partial<E2EConfig> = {}): ResolvedConfig {
   );
 }
 
-/** A filter named `name` deciding with `decide`. */
 function filterOf(name: string, decide: TestFilter['filter']): TestFilter {
   return { name, filter: decide };
 }
 
-/** A scope that records its notices and the filter names it wrapped as steps. */
 function scope(overrides: Partial<TestFilterScope> = {}) {
   const notices: string[] = [];
   const steps: string[] = [];
@@ -100,7 +84,6 @@ function scope(overrides: Partial<TestFilterScope> = {}) {
   return { scope: value, notices, steps };
 }
 
-/** Candidates for plain tests titled `titles`, in order. */
 async function candidatesOf(...titles: string[]): Promise<readonly TestFilterCandidate[]> {
   const col = await collection(() => {
     for (const title of titles) test(title, noop);
@@ -108,19 +91,16 @@ async function candidatesOf(...titles: string[]): Promise<readonly TestFilterCan
   return filterCandidates(select(col, config()));
 }
 
-/** A candidate's own title: the last of its title path. */
 function titleOf(candidate: TestFilterCandidate): string {
   return candidate.titlePath.at(-1)!;
 }
 
-/** The id of the candidate titled `title`. */
 function idOf(candidates: readonly TestFilterCandidate[], title: string): string {
   const candidate = candidates.find((entry) => titleOf(entry) === title);
   if (candidate === undefined) throw new Error(`no candidate titled ${title}`);
   return candidate.id;
 }
 
-/** What `work` rejected with. */
 async function rejection(work: Promise<unknown>): Promise<E2EError> {
   try {
     await work;
@@ -130,7 +110,6 @@ async function rejection(work: Promise<unknown>): Promise<E2EError> {
   throw new Error('expected a rejection');
 }
 
-/** A filter that records the context of each call and never settles, whatever its signal says. */
 function hanging(name: string) {
   const seen: TestFilterContext[] = [];
   const filter = filterOf(name, (_tests, context) => {
@@ -157,7 +136,6 @@ describe('changeBase', () => {
 });
 
 describe('filterSelection', () => {
-  /** What `filterSelection` is handed for `col` under `cfg`, judging a ref git cannot measure from, so a lookup would throw; and the notices it wrote. */
   function options(col: Collection, cfg: ResolvedConfig, overrides: Partial<FilterSelectionOptions> = {}) {
     const notices: string[] = [];
     const value: FilterSelectionOptions = {
@@ -227,7 +205,6 @@ describe('filterCandidates', () => {
     );
     const candidates = filterCandidates(select(col, cfg, { excludeTags: ['slow'] }));
 
-    // Two targets and two agents, one candidate per test; the setup, the skip, the tests no target runs are never offered.
     expect(candidates.map(titleOf)).toEqual(['signed in', 'pays']);
     const pays = candidates[1]!;
     expect(pays).toEqual({
@@ -282,7 +259,6 @@ describe('filterCandidates', () => {
     expect(filterCandidates(selection).map(({ titlePath, setupFile, setupFiles }) => [titlePath.at(-1), setupFile, setupFiles])).toEqual([
       ['member page', 'tests/auth.setup.e2e.ts', ['tests/auth.setup.e2e.ts']],
       ['guest page', undefined, undefined],
-      // Every session a test starts a context from counts, the one of `session` first, each file once.
       ['two users', 'tests/auth.setup.e2e.ts', ['tests/auth.setup.e2e.ts', 'tests/review.setup.e2e.ts']],
       ['second user only', undefined, ['tests/review.setup.e2e.ts']],
     ]);
@@ -353,7 +329,6 @@ describe('applyTestFilters', () => {
     expect(received!.context.changes).toBe(CHANGES);
     expect(received!.context.configFile).toBe('e2e.ci.config.ts');
     expect(Object.isFrozen(received!.context)).toBe(true);
-    // The signal is the run's interrupt combined with the filter's deadline.
     expect(received!.context.signal.aborted).toBe(false);
     controller.abort();
     expect(received!.context.signal.aborted).toBe(true);
@@ -441,7 +416,6 @@ describe('applyTestFilters', () => {
     expect(applied.decisions[0]!.note).toBe(cut);
     expect(notices).toEqual([`areas: ${cut}`]);
     expect([...applied.decisions[0]!.note!]).toHaveLength(1024);
-    // At the bound, nothing is cut.
     const exact = 'x'.repeat(1024);
     const kept = await applyTestFilters([filterOf('areas', () => ({ exclude: { [idOf(candidates, 'b')]: exact } }))], candidates, scope().scope);
     expect(kept.excluded.get(idOf(candidates, 'b'))!.reason).toBe(exact);
@@ -497,7 +471,6 @@ describe('applyTestFilters', () => {
         candidates,
         value,
       );
-      // `jev` was never handed `c`, which `areas` left out, and `areas` never `outside`.
       expect([...applied.relevance]).toEqual([
         [a, 0.9],
         [b, 1],
@@ -528,7 +501,6 @@ describe('applyTestFilters', () => {
     });
 
     describe('of a filter that fails', () => {
-      /** The error a filter throws when it cannot finish but still knows how likely some tests are to fail. */
       const failing = (message: string, relevance: unknown): Error => Object.assign(new Error(message), { relevance });
 
       it('scores the tests its error names, keeping the highest across filters, and still warns and records the failure', async () => {
@@ -547,7 +519,6 @@ describe('applyTestFilters', () => {
           candidates,
           value,
         );
-        // `outside` is collected but was never handed over, so its score is dropped as a result's is.
         expect([...applied.relevance]).toEqual([
           [c, 0.9],
           [a, 1],
@@ -645,11 +616,9 @@ describe('applyTestFilters', () => {
           value,
         );
         const [quiet, verbose] = applied.decisions.map((decision) => decision.note ?? '') as [string, string];
-        // The reason is cut to 300 code points, and the failure's message still follows it.
         const reason = /^failed, ignoring its relevance \((.*)\), so it leaves nothing out: no key$/u.exec(quiet)?.[1] ?? '';
         expect(reason).toMatch(/^the relevance of ".*…$/u);
         expect([...reason]).toHaveLength(300);
-        // A long message is what the cut shortens, and the reason before it survives.
         expect(verbose).toMatch(/^failed, ignoring its relevance \(relevance names "nope", which no collected test has; relevance takes test\.id\), so it leaves nothing out: x+…$/u);
         expect([...verbose]).toHaveLength(1024);
       });
@@ -657,7 +626,6 @@ describe('applyTestFilters', () => {
   });
 
   describe('refuses a result that is not { exclude, relevance?, note? }, warning and leaving nothing out', () => {
-    /** The note the `areas` filter leaves when it answers `answer` over tests signs in, pays, and refunds, checking it failed open: one warning, a failed decision, nothing left out. */
     async function refusal(answer: (candidates: readonly TestFilterCandidate[]) => unknown, overrides: Partial<TestFilterScope> = {}): Promise<string> {
       const candidates = await candidatesOf('signs in', 'pays', 'refunds');
       const filter = filterOf('areas', () => invalid<TestFilterResult>(answer(candidates)));
@@ -671,11 +639,8 @@ describe('applyTestFilters', () => {
       return note;
     }
     const PREFIX = 'returned an invalid result, so it leaves nothing out: ';
-    /** The refusal of any key but exclude, relevance, and note. */
     const UNKNOWN = ": a filter returns { exclude: { [test.id]: reason }, relevance?: { [test.id]: 0 to 1 }, note? }, and every test it doesn't name runs";
-    /** The refusal of an id no collected test has. */
     const STRANGER = ', which no collected test has; exclude takes test.id';
-    /** The refusal of a score for an id no collected test has. */
     const UNSCORED = ', which no collected test has; relevance takes test.id';
 
     it.each([
@@ -735,7 +700,6 @@ describe('applyTestFilters', () => {
     });
 
     it('redacts and cuts what it echoes, like a reason: a secret as an id or a key, quoting at most 200 code points of either, or the whole answer', async () => {
-      /** How `note` quotes the key or id it echoes: its secret marker, then emoji up to 200 code points, the last an ellipsis. */
       const capped = (note: string) => {
         const marker = /<secret:[^>]+>/u.exec(note)?.[0] ?? '<no secret marker>';
         return `"${marker}${'😀'.repeat(199 - [...marker].length)}…"`;
@@ -811,7 +775,6 @@ describe('applyTestFilters', () => {
     log('still asking about a');
     expect(notices).toEqual(['slow: asking about a']);
 
-    // No call began, so none was left behind.
     leaveWorkBehind.mockClear();
     const never = vi.fn(() => ({ exclude: {} }));
     const error = await rejection(applyTestFilters([filterOf('areas', never)], candidates, scope({ signal: controller.signal }).scope));
@@ -910,7 +873,6 @@ describe('rankingNotice', () => {
     expect(rankingNotice(selection, new Map([[a, 1]]))).toBe('ranked 1 of 2 tests by relevance, likeliest first');
     expect(rankingNotice(selection, new Map([[a, 0.8], [b, 0.1]]))).toBe('ranked 2 of 2 tests by relevance, likeliest first');
     expect(rankingNotice(selection, new Map())).toBeUndefined();
-    // A score for a test the selection does not run counts for nothing: a slow test, a skip, a test no file has.
     const slow = col.tests.find((entry) => entry.title === 'c')!.id;
     const skipped = col.tests.find((entry) => entry.title === 'd')!.id;
     expect(rankingNotice(selection, new Map([[slow, 1], [skipped, 1], ['tests/z.e2e.ts::gone', 1]]))).toBeUndefined();
@@ -923,19 +885,15 @@ describe('rankingNotice', () => {
     });
     const selection = select(col, config());
     const [a, b] = [idOf(filterCandidates(selection), 'a'), idOf(filterCandidates(selection), 'b')] as [string, string];
-    // 0.8 and 0.9 are both in the top band, and so are 0 and 0.24 in the lowest.
     expect(rankingNotice(selection, new Map([[a, 0.8], [b, 0.9]]))).toBeUndefined();
     expect(rankingNotice(selection, new Map([[a, 0], [b, 0.24]]))).toBeUndefined();
-    // One test scored 0.5 beside one unscored is two bands.
     expect(rankingNotice(selection, new Map([[a, 0.5]]))).toBe('ranked 1 of 2 tests by relevance, likeliest first');
-    // A single test has nothing to rank against.
     const alone = select(await collection(() => test('only', noop)), config());
     expect(rankingNotice(alone, new Map([[idOf(filterCandidates(alone), 'only'), 1]]))).toBeUndefined();
   });
 });
 
 describe('filterRecords and filterSummary', () => {
-  /** The records and summary lines of `filters` over a suite with a serial group, selected again with what they left out. */
   async function decided(filters: readonly TestFilter[]) {
     const col = await collection(() => {
       test.describe('wizard', { serial: true }, () => {
@@ -950,7 +908,6 @@ describe('filterRecords and filterSummary', () => {
     const records = filterRecords(applied.decisions, select(col, cfg, { excluded: applied.excluded }, { passWithNoTests: true }));
     return { records, summaries: records.map((record) => filterSummary(record)) };
   }
-  /** Excludes the tests titled `titles`, with one reason. */
   const leaving = (name: string, titles: readonly string[], note?: string): TestFilter =>
     filterOf(name, (tests) => ({
       exclude: Object.fromEntries(tests.filter((entry) => titles.includes(titleOf(entry))).map((entry) => [entry.id, 'unaffected'])),

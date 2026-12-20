@@ -1,5 +1,3 @@
-/** `e2e report` resolution, config isolation, and error handling. */
-
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

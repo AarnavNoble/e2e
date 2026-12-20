@@ -1,10 +1,3 @@
-/**
- * A tab whose renderer crashed, on Chromium over CDP: calls on it fail at
- * once instead of waiting out their timeout (`ACTION_MAY_HAVE_COMMITTED` for
- * one whose input went out), and a navigation or a reload recovers it, as it
- * does in a browser.
- */
-
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -16,7 +9,6 @@ const PAGES: Readonly<Record<string, string>> = {
   '/tickets': '<!doctype html><title>Tickets</title><h1>Tickets</h1>',
 };
 
-/** The page's element of `role` named `name`. */
 function byRole(role: string, name: string): LocatorExpression {
   return {
     kind: 'query',
@@ -56,18 +48,15 @@ describe('a crashed tab', () => {
     await opened?.close();
   });
 
-  /** Opens a handle on `path`. */
   async function open(path: string): Promise<void> {
     opened = await openHandle(worker);
     browser = driverOf(opened.handle, [], { action: 5_000, test: 10_000 });
     await browser.shown.navigate(path);
   }
 
-  /** Crashes the shown tab's renderer and waits until the engine heard of it. */
   async function crash(): Promise<void> {
     const page = chromiumOf(opened.handle).target(undefined).page;
     const crashed = new Promise<void>((resolve) => page.onCrash(resolve));
-    // The renderer dies before it answers.
     void page.session.send('Page.crash').catch(() => undefined);
     await crashed;
   }
@@ -95,7 +84,6 @@ describe('a crashed tab', () => {
     await open('/analytics');
     const [button] = await opened.handle.locate(byRole('button', 'Export everything'), call());
     const tap = opened.handle.perform(button!.ref as NodeRef, { kind: 'tap' }, call());
-    // The click starts an endless script, so the tap waits for the renderer when it crashes.
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     await crash();
     await expect(tap).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', message: expect.stringContaining('the page crashed') });

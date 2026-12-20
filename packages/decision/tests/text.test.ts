@@ -21,7 +21,6 @@ describe('askText', () => {
     expect(value).toEqual({ text: 'Ada' });
     expect(fixture.usage).toHaveLength(1);
     expect(fixture.usage[0]).toMatchObject({ provider: 'scripted-text' });
-    // Providers without JSON-schema output read the answer key from the prompt.
     expect(JSON.stringify(text.prompts[0])).toContain('exactly one key, \\"text\\"');
   });
   it('passes null and empty through for the caller to read as no value', async () => {

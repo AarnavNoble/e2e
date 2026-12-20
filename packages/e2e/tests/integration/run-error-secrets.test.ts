@@ -1,9 +1,3 @@
-/**
- * A run-level error, such as a test file that throws while it is collected,
- * a suite hook that fails, or an agent tool factory that throws, is redacted with the config's static secrets even
- * when no session ever learned them.
- */
-
 import { describe, expect, it } from 'vitest';
 import { runProjectWithConfigFile } from '../helpers/run-project.ts';
 
@@ -49,7 +43,6 @@ test.beforeAll(() => {
 test('never runs', async () => {});
 `;
 
-/** `CONFIG` with an agent whose tool factory throws an error that quotes the secret. */
 const FACTORY_THROWS_CONFIG = CONFIG.replace('  workers: 1,', `  agents: { default: { tools: { lookup: () => { throw new Error('the app echoed ${SECRET}'); } } } },
   workers: 1,`);
 

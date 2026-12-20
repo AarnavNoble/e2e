@@ -1,5 +1,3 @@
-/** Line-delimited JSON sent on a dedicated attachment connection to the step socket. */
-
 import { z } from 'zod';
 import { ToolContractSchema } from '../session-tools/tool-contract.ts';
 
@@ -31,7 +29,6 @@ export const AttachRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('detach') }),
 ]);
 
-/** Requests on an attachment socket after the handshake. */
 export type AttachRequest = z.infer<typeof AttachRequest>;
 
 export const AttachReply = z.discriminatedUnion('type', [

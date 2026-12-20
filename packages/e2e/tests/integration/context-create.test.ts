@@ -1,5 +1,3 @@
-/** Named clients share the test's report and cleanup. Their steps, artifacts and replays retain the client name. */
-
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { encodeSync } from '@swc/anyfiles-image';
@@ -167,7 +165,6 @@ const scene: NonNullable<FakeEngineBehavior['scene']> = () => {
   ];
 };
 
-/** Taps Increment once, unless a replay already did. */
 function incrementExecutor(calls: { count: number }): StepExecutor {
   return {
     name: 'increment-executor',
@@ -197,7 +194,6 @@ describe('launch() inside a test', { timeout: 120_000 }, () => {
   let project: FixtureProject;
   let fake: FakeEngineHandle;
   let statsOfFirstRun: ReturnType<FakeEngineHandle['stats']>;
-  /** The handles the first run restored a saved session on. */
   let restoredOnFirstRun: readonly number[];
   const calls = { count: 0 };
   let callsOfFirstRun = 0;
@@ -214,7 +210,6 @@ describe('launch() inside a test', { timeout: 120_000 }, () => {
     statsOfFirstRun = fake.stats();
     restoredOnFirstRun = fake.operations.filter((operation) => operation.method === 'storage.set').map((operation) => operation.handle);
     callsOfFirstRun = calls.count;
-    // Read before the second run replaces the results directory.
     videosOnDisk = attemptOf('two users drive the app').artifacts.flatMap((artifact) => (artifact.kind === 'video' && artifact.path !== undefined && existsSync(path.join(results(), artifact.path)) ? [artifact.path] : []));
     replayed = await runExisting(project, { config, runOptions: { grep: [/both users ask the agent/] } });
   }, 120_000);
@@ -253,7 +248,6 @@ describe('launch() inside a test', { timeout: 120_000 }, () => {
   });
 
   it('starts the made context from its saved session, on a handle of its own', () => {
-    // The test's own context restores the author, the made one the reviewer: two handles, one restore each.
     expect(restoredOnFirstRun).toHaveLength(2);
     expect(new Set(restoredOnFirstRun).size).toBe(2);
     expect(fake.restoredStates).toHaveLength(2);
@@ -302,7 +296,6 @@ describe('launch() inside a test', { timeout: 120_000 }, () => {
     for (const key of ['own', 'ownCase', 'video']) expect(refused[key], key).toMatch(/^INVALID_ARGUMENT: .*reserved name/);
     expect(refused['twice']).toMatch(/^INVALID_ARGUMENT: .*already used the name "open"/);
     expect(refused['otherCase']).toMatch(/^INVALID_ARGUMENT: .*already used the name "OPEN"/);
-    // A later part of a video is `<key>~part<n>`, which no name can be.
     expect(refused['part']).toBe('made');
     expect(refused['fromMade']).toBe('undefined');
     expect(refused['extra']).toMatch(/^INVALID_ARGUMENT: .*sesion/);
@@ -673,7 +666,6 @@ describe('a launch() the test left in flight', { timeout: 60_000 }, () => {
   it('has closed what it opened before the next test starts', async () => {
     const fake = createFakeEngine({
       scene,
-      // The made context's handle is still opening when the body ends, and ignores the cancellation, as a browser launch does.
       onOpen: async (_options, index) => {
         if (index === 1) await new Promise((resolve) => setTimeout(resolve, 400));
       },
@@ -684,7 +676,6 @@ describe('a launch() the test left in flight', { timeout: 60_000 }, () => {
       expect(failed.error).toMatchObject({ code: 'STEP_NOT_AWAITED' });
       expect(failed.cleanup).toBe('complete');
       expect(resultByTitle(outcome, 'runs next').status).toBe('passed');
-      // The test's handle and the context's both open and close, and only then the next test opens its own.
       expect(fake.events.slice(0, 5).toSorted()).toEqual(['close:0', 'close:1', 'open:0', 'open:1', 'start']);
       expect(fake.events.indexOf('open:1')).toBeLessThan(fake.events.indexOf('close:1'));
       expect(fake.events.slice(5)).toEqual(['open:2', 'close:2', 'dispose']);
@@ -841,7 +832,6 @@ test('failed setup', async ({ launch }) => {
   it('saves recordings and video only for the client that opened', async () => {
     const fake = createFakeEngine({
       video: true, scene,
-      // The test's own handle opens, the first context's does not, the second's does.
       onOpen: (_options, index) => {
         if (index === 1) throw new Error('the browser did not start');
       },
@@ -904,7 +894,6 @@ describe('an opening the test never awaited, which rejects while the test runs',
   it('fails the test with what the opening rejected with', async () => {
     const fake = createFakeEngine({
       scene,
-      // The first test's own handle opens, the context it made does not.
       onOpen: (_options, index) => {
         if (index === 1) throw new Error('the context did not start');
       },
@@ -941,7 +930,6 @@ describe('a test that lists a session whose setup failed', { timeout: 60_000 }, 
       const result = resultByTitle(outcome, 'needs the reviewer for a second context');
       expect(result.status).toBe('skipped');
       expect(result.skip).toMatchObject({ cause: 'setup-failed', reason: 'setup for session "reviewer" failed' });
-      // Nothing restored a session or made a context: no handle beyond the setup test's own.
       expect(fake.restoredStates).toHaveLength(0);
       expect(fake.stats().opens).toBeLessThanOrEqual(1);
     } finally {

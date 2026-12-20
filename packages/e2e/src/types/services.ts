@@ -1,9 +1,3 @@
-/**
- * Types for configured services, including the input to `defineService` and
- * the values tests and `env` functions receive. Re-exported from the
- * package entry.
- */
-
 /** Context passed to a service's `start` function. `Needs` is the service's `needs`. */
 export type ServiceStartContext<Needs = {}> = {
   /**
@@ -61,9 +55,6 @@ export type Service<Value extends object = object, AutoStart extends boolean = t
 
 /** The `needs` of a `Service`. */
 type NeedsProperty<Needs> = {
-  // `Needs` defaults to `{}`, which a string fits, so a `Needs` with no
-  // names takes an object of services instead. A `Needs` with names stays
-  // as it is, since `defineConfig` checks each of its names.
   /**
    * The services this service uses, keyed by the names they have in
    * `services`. They start before this service, even with

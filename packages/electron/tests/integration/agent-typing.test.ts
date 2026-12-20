@@ -1,9 +1,3 @@
-/**
- * Where the agent's type tool sends text when it names no field: into
- * whatever holds keyboard focus, when that takes text. A scripted model
- * calls the tool, and the page shows which keys arrived.
- */
-
 import { describe, it } from 'vitest';
 import type { Agent } from '@e2e-dev/core';
 import type { ElectronScreen } from '@e2e-dev/electron/engine';
@@ -14,11 +8,6 @@ const TYPED = 'Typed into the focused field.';
 
 const REFUSED = 'nothing that takes text has keyboard focus; tap the field first';
 
-/**
- * An AI SDK model whose every agent step calls the type tool with no target,
- * then passes, and `typeInto`, which runs one such step on what the page
- * focuses and returns what the type tool answered.
- */
 function typingAgent() {
   const values: string[] = [];
   const answers: string[] = [];
@@ -42,7 +31,6 @@ function typingAgent() {
     return toolCall(id, 'complete_step', { status: 'passed', summary: 'Typed.' });
   });
 
-  /** Runs `focus` in the page, has the agent type `value`, and returns what the type tool answered. */
   async function typeInto(screen: ElectronScreen, agent: Agent, focus: () => void, value: string): Promise<string | undefined> {
     await screen.evaluate(focus);
     values.push(value);
@@ -54,7 +42,6 @@ function typingAgent() {
   return { model, typeInto };
 }
 
-/** The main process of an app with one window that shows `html`, with an output that lists every key the page receives. */
 function showing(html: string): string {
   const page = `<title>Page</title>${html}<output></output><script>
     document.addEventListener('keydown', (event) => (document.querySelector('output').value += event.key), true);

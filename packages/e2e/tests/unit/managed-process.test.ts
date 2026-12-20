@@ -1,5 +1,3 @@
-/** ManagedProcess: the readiness wait honours the run's interrupt, `reuseExisting` attaches. */
-
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -48,7 +46,7 @@ describe('ManagedProcess', () => {
     const server = http.createServer((_request, response) => {
       requests += 1;
       if (phase === 'startup' && requests === 1) response.writeHead(503).end();
-      else probing(); // Keep the actual HTTP response pending until cancellation.
+      else probing();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
@@ -105,7 +103,6 @@ describe('ManagedProcess', () => {
     await app.stop();
   }, 20_000);
 
-  // Windows has no SIGTERM a process can ignore: the stop ends it at once.
   it.skipIf(process.platform === 'win32')('keeps stopsSettled pending until a stop force-kills a process that ignores SIGTERM at shutdownTimeout', async () => {
     const port = await freePort();
     const app = new ManagedProcess(
@@ -184,7 +181,6 @@ describe('ManagedProcess', () => {
   }, 20_000);
 });
 
-/** Prints one line to stdout and one to stderr, then exits with `exitCode`. */
 function chatter(exitCode = 0): string {
   return `console.log('to stdout'); console.error('to stderr'); process.exit(${exitCode});`;
 }
@@ -225,13 +221,11 @@ describe('ManagedProcess log', () => {
   });
 });
 
-/** Writes each line to stdout, then stays up like a server that never comes ready (or exits, when told). */
 function printThen(lines: readonly string[], exitCode?: number): string {
   const print = `for (const line of ${JSON.stringify(lines)}) process.stdout.write(line + '\\n');`;
   return exitCode === undefined ? `${print} setInterval(() => {}, 1000);` : `${print} process.exit(${exitCode});`;
 }
 
-/** Resolves once the file at `file` holds `text`, polling on real I/O turns so it works while the clock is faked. */
 async function logged(file: string, text: string): Promise<void> {
   while (!(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(text))) {
     await new Promise((resolve) => setImmediate(resolve));
@@ -248,7 +242,6 @@ describe('ManagedProcess stall diagnostics', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const log = path.join('out', 'services.log');
-  /** A budget of one second on a fake clock: the test lets the child print, then moves the clock past it. */
   const stalled = (script: string, extra: Partial<SpawnedCommand> = {}): SpawnedCommand => ({
     executable: process.execPath,
     args: ['-e', script],
@@ -256,12 +249,6 @@ describe('ManagedProcess stall diagnostics', () => {
     shutdownTimeout: 1_000,
     ...extra,
   });
-  /**
-   * Starts `app` on a fake clock, waits on real I/O until the log holds
-   * `printed`, then spends the whole budget at once. The kill and the exit
-   * stay real events. `Failure` is the error class of the copy of core
-   * `app` came from.
-   */
   const failureOf = async (app: ManagedProcess, printed?: string, Failure: typeof InfrastructureError = InfrastructureError): Promise<InfrastructureError> => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const pending = app.start().catch((error: unknown) => error);
@@ -332,7 +319,6 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 
   it('quotes whole lines only when the windows cut inside a line at either edge', async () => {
-    // Long lines come back as one long command line, so the child builds them.
     const lines = Array.from({ length: 60 }, (_, i) => `line ${String(i + 1).padStart(2, '0')} ${'y'.repeat(280)}`);
     const script = [
       `const pad = 'y'.repeat(280)`,
@@ -415,12 +401,10 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 
   it('redacts a value that spans lines where the quote of a long log stops short of it and starts past its start', async () => {
-    // The key sits across where the first 4 KiB end and where the last 4 KiB begin, so each end of the quote holds only part of it.
     const keyLines = Array.from({ length: 6 }, (_, i) => `${String(i)}${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'.repeat(2)}`);
     const script = [
       `const key = process.env.KEY`,
       `const filler = (n, width) => { for (let i = 1; i <= n; i++) process.stdout.write('filler ' + String(i).padStart(4, '0') + ' ' + 'f'.repeat(width) + '\\n') }`,
-      // 15 lines of 247 bytes and 66-byte key lines: both ends of the quote reach into the key inside their 20 lines.
       `filler(15, 234); process.stdout.write(key + '\\n'); filler(200, 40); process.stdout.write(key + '\\n'); filler(15, 234)`,
       `process.stdout.write('fatal: done\\n')`,
       'setInterval(() => {}, 1000)',
@@ -450,7 +434,6 @@ describe('ManagedProcess stall diagnostics', () => {
 
   it('reads a \\r\\n split across two reads as one line break, so a value that spans lines still matches', async () => {
     const key = ['-----BEGIN PRIVATE KEY-----', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7', '-----END PRIVATE KEY-----'].join('\n');
-    // The \\r after the key's first line is the last byte of the first 64 KiB read, its \\n the first of the next.
     const script = [
       `process.stdout.write('f'.repeat(65_535 - 27 - 1) + '\\n')`,
       `process.stdout.write(process.env.KEY.split('\\n').join('\\r\\n') + '\\r\\nfatal: done\\r\\n')`,
@@ -496,12 +479,10 @@ describe('ManagedProcess stall diagnostics', () => {
 
   it('keeps a value util.inspect printed with deep indentation out of the quote when the read of the end starts inside it', async () => {
     const keyLines = Array.from({ length: 6 }, (_, i) => `L${String(i)}${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'.repeat(2)}`);
-    // How util.inspect continues a long string, here far deeper than the 130 spaces maxFormLength counts per break.
     const indent = ' '.repeat(3000);
     const block = keyLines.map((line, i) => `'${line}${i < keyLines.length - 1 ? "\\n' +" : "'"}`).join(`\n${indent}`);
     const offset = block.indexOf(indent) - 5;
     const empty = 1_048_576 + offset - block.length - 13;
-    // The rest of the output comes from a file: a command.env value would be redacted too.
     fs.writeFileSync(path.join(dir, 'tail.txt'), `${block}\n${'\n'.repeat(empty)}fatal: done\n`);
     const script = [
       `for (let i = 1; i <= 5000; i++) process.stdout.write('filler ' + String(i).padStart(4, '0') + ' ' + 'f'.repeat(234) + '\\n')`,
@@ -516,10 +497,8 @@ describe('ManagedProcess stall diagnostics', () => {
 
   it('keeps a value out of the quote when the read of the end starts inside a long terminal sequence that splits it', async () => {
     const keyLines = Array.from({ length: 6 }, (_, i) => `L${String(i)}${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'.repeat(2)}`);
-    // A hyperlink sequence inside the key's first line: stripped whole, the key reads as written.
     const first = `${keyLines[0]!.slice(0, 6)}\u001b]8;;https://example.test/${'u'.repeat(5000)}\u0007${keyLines[0]!.slice(6)}`;
     const block = [first, ...keyLines.slice(1)].join('\n');
-    // The tail read starts 1000 characters into the sequence, past its introducer.
     const offset = block.indexOf('u') + 1000;
     const empty = 1_048_576 + offset - block.length - 13;
     fs.writeFileSync(path.join(dir, 'tail.txt'), `${block}\n${'\n'.repeat(empty)}fatal: done\n`);
@@ -538,7 +517,6 @@ describe('ManagedProcess stall diagnostics', () => {
     ['across two reads, the first ending in its payload', 65_490],
     ['across two reads, the first ending past its terminator', 65_474],
   ])('redacts a value an OSC sequence holding a line break splits, %s', async (_, filler) => {
-    // The first 64 KiB read ends past the sequence's line break: in its payload, or after it ends.
     const script = [
       `process.stdout.write('f'.repeat(${String(filler)}) + '\\n')`,
       `const token = process.env.TOKEN`,
@@ -553,7 +531,6 @@ describe('ManagedProcess stall diagnostics', () => {
 
   it('keeps the rest of a value out of the quote when the read of the end starts inside an OSC sequence holding a line break that splits it', async () => {
     const block = 'token=tokenpart-A001\u001b]0;build phase\nwaiting on fixture\u0007-tokenpart-B002';
-    // The tail read starts after "build", inside the sequence's payload: its introducer is not read.
     const offset = block.indexOf('build') + 5;
     const empty = 1_048_576 + offset - block.length - 13;
     fs.writeFileSync(path.join(dir, 'tail.txt'), `${block}\n${'\n'.repeat(empty)}fatal: done\n`);
@@ -562,8 +539,6 @@ describe('ManagedProcess stall diagnostics', () => {
       `process.stdout.write(require('node:fs').readFileSync('tail.txt', 'utf8'))`,
       'setInterval(() => {}, 1000)',
     ].join('; ');
-    // processSecrets keeps every value an earlier test shared, a key that spans lines among them, which would put the
-    // quote on the branch for such values. A fresh copy of core holds none, so this read takes the one-line branch.
     vi.resetModules();
     const fresh = await import('../../src/run/managed-process.ts');
     const { InfrastructureError: FreshInfrastructureError } = await import('@e2e-dev/core/lib/internal/errors');
@@ -617,8 +592,6 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 
   it('quotes the last lines of a log past 2 MiB after a long line when a command value holds marker text, so two ledgers align the read', async () => {
-    // The marker value has no space, so its own ledger starts only at a line start: the one after the long line leaves the key's ledger
-    // less text past it than it holds back, and the end of the read stands in for the rest.
     const script = [
       `for (let i = 1; i <= 5000; i++) process.stdout.write('filler ' + String(i).padStart(4, '0') + ' ' + 'f'.repeat(234) + '\\n')`,
       `process.stdout.write('x'.repeat(1_100_000) + '\\nError: ECONNREFUSED\\nfatal: server exited')`,
@@ -631,7 +604,6 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 
   it('quotes the first lines of a log past 2 MiB when a line runs on past the read of its start', async () => {
-    // A value with a space in it can span lines, so the redactor holds back the end of what it has read.
     const script = [
       `process.stdout.write('fatal: missing config\\n' + 'x'.repeat(2_120_000) + '\\nshutting down\\n')`,
       'setInterval(() => {}, 1000)',
@@ -643,7 +615,6 @@ describe('ManagedProcess stall diagnostics', () => {
 
   it('keeps a value out of the quote when the read of the start stops inside it', async () => {
     const keyLines = Array.from({ length: 6 }, (_, i) => `L${String(i)}${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'.repeat(2)}`);
-    // Blank lines quote as nothing, so the key's first lines would be the first quoted, and the read of the start stops 140 characters into the key.
     fs.writeFileSync(
       path.join(dir, 'start.txt'),
       `${'\n'.repeat(1_048_576 - 140)}${keyLines.join('\n')}\n${'x'.repeat(1_100_000)}\nfatal: done\n`,
@@ -657,7 +628,6 @@ describe('ManagedProcess stall diagnostics', () => {
 
   it('keeps a value out of the quote when the read of the start stops inside an OSC sequence holding a line break that splits it', async () => {
     const block = 'token=tokenpart-A001\u001b]0;build phase\nwaiting on fixture\u0007-tokenpart-B002';
-    // The read of the start stops after "waiting", inside the sequence's payload: its terminator is not read.
     const stop = block.indexOf('waiting') + 7;
     fs.writeFileSync(path.join(dir, 'start.txt'), `${'\n'.repeat(1_048_576 - stop)}${block}\n${'x'.repeat(1_100_000)}\nfatal: done\n`);
     const script = [`process.stdout.write(require('node:fs').readFileSync('start.txt', 'utf8'))`, 'setInterval(() => {}, 1000)'].join('; ');
@@ -688,7 +658,6 @@ describe('ManagedProcess stall diagnostics', () => {
     const script = [`process.stdout.write(require('node:fs').readFileSync('start.txt', 'utf8'))`, 'setInterval(() => {}, 1000)'].join('; ');
     const app = new ManagedProcess('service "compose"', stalled(script, { log, env: { KEY: keyLines.join('\n') } }), dir, { waitForExit: true });
     const failure = await failureOf(app, 'fatal: done');
-    // The sequence the stop cut short is left out, so nothing of it is left to withhold the quote for.
     expect(failure.message.split('\n').slice(2)).toEqual(['  [startup output omitted]', '  fatal: done']);
     for (const line of keyLines) expect(failure.message).not.toContain(line.slice(2, 20));
   });
@@ -697,7 +666,6 @@ describe('ManagedProcess stall diagnostics', () => {
     ['whose introducer reads as a shorter sequence', '\\u001b]8;;https://example.test/'],
     ['whose introducer reads as no sequence', '\\u001b]!'],
   ])('withholds the quote when it holds an OSC sequence too long to strip %s, which leaves a value split', async (_kind, opener) => {
-    // Node strips the whole sequence, so a later strip (serializeError's) would join the value back up after redaction.
     const script = `process.stdout.write('token=' + process.env.TOKEN.slice(0, 14) + '${opener}' + 'u'.repeat(2000) + '\\u0007' + process.env.TOKEN.slice(14) + '\\nfatal: done\\n'); setInterval(() => {}, 1000);`;
     const app = new ManagedProcess('service "compose"', stalled(script, { log, env: { TOKEN: 'tokenpart-A001-tokenpart-B002' } }), dir, { waitForExit: true });
     const failure = await failureOf(app, 'fatal: done');
@@ -721,8 +689,6 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 
   it('reads a log past 2 MiB at its ends, and redacts a value the read of its end starts inside', async () => {
-    // The key's first lines sit before the last MiB, where the tail read starts; the empty lines after it quote as nothing,
-    // so its last lines would reach the quote if redaction started where the read does.
     const keyLines = Array.from({ length: 6 }, (_, i) => `${String(i)}${'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC'.repeat(2)}`);
     const script = [
       `const key = process.env.KEY`,
@@ -753,8 +719,6 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 
   it('narrates once at half the budget while the wait goes on', async () => {
-    // The wait is clocked, not the child: fake time moves the poll loop past
-    // the half-way mark in an instant, the process itself stays real.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const notices: string[] = [];
     const app = new ManagedProcess(
@@ -767,12 +731,10 @@ describe('ManagedProcess stall diagnostics', () => {
     const pending = app.start().catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(4_900);
     expect(notices).toEqual([]);
-    // The poll wakes at the half mark itself, not at the next 250 ms tick.
     await vi.advanceTimersByTimeAsync(100);
     expect(notices).toEqual([`service "compose" still starting after 5s: waiting for it to exit; log: ${log}`]);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(notices).toHaveLength(1);
-    // The deadline has passed on the fake clock; the kill and the exit are real events.
     vi.useRealTimers();
     const failure = await pending;
     expect((failure as InfrastructureError).code).toBe('APP_UNREACHABLE');
@@ -790,7 +752,6 @@ describe('ManagedProcess stall diagnostics', () => {
       { notice: (message) => notices.push(message) },
     );
     const pending = app.start().catch((error: unknown) => error);
-    // The preflight probe is a real connection attempt; give it a turn before moving the clock.
     await new Promise((resolve) => process.nextTick(resolve));
     await vi.advanceTimersByTimeAsync(5_300);
     expect(notices).toEqual(['target "web" command still starting after 5s: waiting for http://127.0.0.1:1/']);
@@ -801,7 +762,6 @@ describe('ManagedProcess stall diagnostics', () => {
   });
 });
 
-/** An in-process server standing in for the dev server the user already has running. */
 async function alreadyRunning(): Promise<{ url: string; close: () => Promise<void> }> {
   const server = http.createServer((_request, response) => {
     response.statusCode = 200;
@@ -834,7 +794,6 @@ describe('ManagedProcess reuseExisting', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  /** A command that stays up like a server would. */
   const serverApp = (reuseExisting: boolean) => ({
     executable: process.execPath,
     args: ['-e', 'setInterval(() => {}, 1000);'],
@@ -906,7 +865,6 @@ describe('ManagedProcess reuseExisting', () => {
   });
 
   it('spends the preflight probe from startupTimeout: a slow answer past the budget is APP_UNREACHABLE on time', async () => {
-    // A server that takes longer than the whole budget to answer: the probe must give up within it.
     const server = http.createServer((_request, response) => {
       setTimeout(() => {
         response.statusCode = 200;
@@ -930,7 +888,6 @@ describe('ManagedProcess reuseExisting', () => {
       expect(failure).toBeInstanceOf(InfrastructureError);
       expect((failure as InfrastructureError).code).toBe('APP_UNREACHABLE');
       expect((failure as InfrastructureError).message).toContain('within 300 ms');
-      // Well under the 2 s probe cap plus the 300 ms budget the old code would have spent back to back.
       expect(elapsed).toBeLessThan(1_500);
       await app.stop();
     } finally {
@@ -955,7 +912,6 @@ describe('ManagedProcess env', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  /** Runs a command that writes its own environment to `env.json` in the project root, and reads it back. */
   const envOf = async (extra: Partial<SpawnedCommand>, runEnv?: NodeJS.ProcessEnv): Promise<Record<string, string>> => {
     await new ManagedProcess(
       'app.command',

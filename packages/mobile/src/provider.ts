@@ -1,15 +1,3 @@
-/**
- * The seam a hosted device service plugs into: a `DeviceProvider` leases one
- * device per worker slot for the run and hands back the agent-device daemon
- * that drives it. The engine acquires in `provision`, drives each lease from
- * its worker, and releases when the run disposes what `provision` returned, on
- * every exit path. A provider whose
- * service records its devices records an attempt's video in place of
- * agent-device, from the worker that drives the lease. Nothing here
- * knows any vendor: a hosted simulator service, a device farm, or a daemon on
- * a machine down the hall are each one small provider in user code.
- */
-
 import { ConfigurationError, EngineError, isE2EError, type EngineStorageData } from '@e2e-dev/core/engine';
 import type { DeviceClientConfig, DeviceDaemon, SlotBinding } from './bindings.ts';
 import { message } from './errors.ts';
@@ -188,13 +176,10 @@ export interface DeviceProviderStorage {
   clear(lease: DeviceLease, context: DeviceStorageContext): Promise<void>;
 }
 
-/** A provider whose service records the devices it leases. */
 export type RecordingDeviceProvider = DeviceProvider & Required<Pick<DeviceProvider, 'record'>>;
 
-/** A provider whose service supports persisted storage read, replace, and cleanup on its leased devices. */
 export type StorageDeviceProvider = DeviceProvider & { readonly storage: DeviceProviderStorage };
 
-/** Narrows an intended provider, or names what it is missing. */
 export function asDeviceProvider(device: unknown): DeviceProvider {
   const candidate = (device ?? {}) as Partial<Record<keyof DeviceProvider, unknown>>;
   if (typeof candidate.name !== 'string' || candidate.name.trim() === '') {
@@ -225,24 +210,12 @@ export function asDeviceProvider(device: unknown): DeviceProvider {
   return device as DeviceProvider;
 }
 
-/**
- * The lease a worker's binding stands for, as it traveled from the runner:
- * its id and the fields `DeviceLease` declares, never anything else the
- * provider kept on the object `acquire` returned. `undefined` for a binding
- * no provider leased.
- */
 export function travelledLease(binding: SlotBinding | undefined): DeviceLease | undefined {
   if (binding?.leaseId === undefined) return undefined;
   const { leaseId, device, deviceId, daemon, client, installedApp } = binding;
   return obj({ id: leaseId, device, deviceId, daemon, client, installedApp });
 }
 
-/**
- * Starts the provider's recording of a leased device for one attempt. A
- * failure is named after the provider and the lease, and one met once the
- * signal aborted is a cancellation. A recording without a `startedAt` and a
- * `stop()` is refused: the engine trusts nothing it did not write.
- */
 export async function recordLease(provider: RecordingDeviceProvider, lease: DeviceLease, context: ProviderRecordContext): Promise<ProviderRecording> {
   const failure = (detail: string, cause?: unknown) =>
     new EngineError('ENGINE_FAILURE', `device provider "${provider.name}" ${detail} for lease ${lease.id}`, { retryable: false, ...(cause === undefined ? {} : { cause }) });
@@ -258,7 +231,6 @@ export async function recordLease(provider: RecordingDeviceProvider, lease: Devi
   return recording;
 }
 
-/** Recognizes storage failures even when the provider loads its own copy of core. */
 function storageErrorCode(cause: unknown): EngineError['code'] {
   if (!(cause instanceof Error) || cause.name !== 'EngineError' || !('code' in cause)) return 'ENGINE_FAILURE';
   switch (cause.code) {
@@ -272,7 +244,6 @@ function storageErrorCode(cause: unknown): EngineError['code'] {
   }
 }
 
-/** Translates a provider state hook failure while preserving storage error codes and cancellation. */
 function wrapLeaseStateError(
   provider: DeviceProvider,
   lease: DeviceLease,
@@ -291,10 +262,8 @@ function wrapLeaseStateError(
   });
 }
 
-/** An ISO-8601 date and time with a zone, matching `@e2e-dev/core`'s `EngineStorageData.expiresAt`. */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
-/** Validates an `EngineStorageData` returned by a device provider before handing it to the harness. */
 function validateProviderState(provider: DeviceProvider, lease: DeviceLease, value: unknown): EngineStorageData {
   const invalid = (detail: string): EngineError =>
     new EngineError('ENGINE_FAILURE', `device provider "${provider.name}" returned an invalid session state for lease ${lease.id}: ${detail}`, {
@@ -313,7 +282,6 @@ function validateProviderState(provider: DeviceProvider, lease: DeviceLease, val
   return expiresAt === undefined ? { data } : { data, expiresAt };
 }
 
-/** Reads persisted storage from a storage-capable device provider for one leased device. */
 export async function getLeaseStorage(
   provider: StorageDeviceProvider,
   lease: DeviceLease,
@@ -329,7 +297,6 @@ export async function getLeaseStorage(
   return validateProviderState(provider, lease, captured);
 }
 
-/** Replaces persisted storage on a leased device through its storage-capable device provider. */
 export async function setLeaseStorage(
   provider: StorageDeviceProvider,
   lease: DeviceLease,
@@ -344,7 +311,6 @@ export async function setLeaseStorage(
   }
 }
 
-/** Clears dirty persisted storage on a leased device through its storage-capable device provider. */
 export async function clearLeaseStorage(
   provider: StorageDeviceProvider,
   lease: DeviceLease,

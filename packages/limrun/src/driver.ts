@@ -2,7 +2,6 @@ import { createAgentDeviceClient, ensureDaemon } from 'agent-device';
 import type { DeviceClientConfig } from '@e2e-dev/mobile';
 import { leaseSession } from './session.ts';
 
-/** A separate process gives each daemon its own credentials without changing the runner's environment. */
 export interface DriverRequest {
   stateDir: string;
   runId: string;
@@ -13,7 +12,6 @@ export interface DriverRequest {
 }
 
 export interface DriverBinding {
-  /** The lease scope the engine creates its client with. No `session`: the engine rejects a lease that names one. */
   client: DeviceClientConfig;
   deviceId: string;
   installedApp?: string;
@@ -29,7 +27,6 @@ process.once('message', (request: DriverRequest) => {
 async function attach(request: DriverRequest): Promise<DriverBinding> {
   const { stateDir, runId, slot, platform, app, appPath } = request;
   const session = leaseSession(stateDir);
-  // The daemon starts from this process, so it inherits the instance's credentials and plugin home.
   await ensureDaemon({ stateDir });
   const allocator = createAgentDeviceClient({ stateDir, session });
   const lease = await allocator.leases.allocate({

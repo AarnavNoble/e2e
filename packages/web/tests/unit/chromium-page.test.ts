@@ -36,9 +36,7 @@ const MAIN = `<!doctype html><html><head><title>Chromium page</title></head><bod
 
 const REMOTE = `<!doctype html><html><body><label>Remote <input id="r"></label><button onclick="this.textContent='Remote done'">Remote go</button></body></html>`;
 
-/** Pages of the regression tests, by path, each loaded in a tab of its own. */
 const PAGES: Readonly<Record<string, string>> = {
-  // A field that cancels beforeinput, plus keystroke tracking to confirm sensitive fills never type key by key.
   '/refuses-insert': `<!doctype html><body><input id="f"><input id="cancel"><script>
     globalThis.keys = 0;
     globalThis.events = [];
@@ -49,58 +47,44 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body>`,
   '/number': '<!doctype html><body><input id="n" type="number"></body>',
   '/to-streamed': '<!doctype html><body><a href="/streamed">Zip Hoodie</a></body>',
-  // The frame's own mask placement throws, and takes the frame away as it does.
   '/mask-fails': `<!doctype html><body><input type="password" value="hunter2"><iframe srcdoc="<input type=password value=hunter2><script>globalThis.e2eRemoveMasks = () => { frameElement.remove(); throw new Error('no masks here'); };</script>"></iframe></body>`,
-  // The page scrolls as soon as the masks' layer goes in.
   '/scrolls': `<!doctype html><body><div style="height:3000px">Tall</div><script>
     new MutationObserver(() => scrollBy(0, 40)).observe(document.documentElement, { childList: true });
   </script></body>`,
-  // The app's own rules for popovers: a dimming backdrop, and a page painted red while one is open.
   '/popover-styles': `<!doctype html><style>body { margin: 0; background: rgb(0, 255, 0) } [popover]::backdrop { background: rgba(0, 0, 0, 0.5) !important } html:has(:popover-open) body { background: red }</style><body>
     <button popovertarget="menu">Options</button><div popover id="menu">CSV</div>
   </body>`,
   '/plain': '<!doctype html><body><p>Plain</p></body>',
-  // The worker's script request starts on the page's session and finishes on the worker's; its own fetch stays on the worker's.
   '/worker': `<!doctype html><body><p>Worker</p><script>
     const source = "fetch('" + location.origin + "/slow').then((response) => response.text()).then(postMessage)";
     new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
   </script></body>`,
   '/check-watch': `<!doctype html><body><label><input id="ok" type="checkbox">OK</label><label><input id="refuse" type="checkbox" onclick="event.preventDefault()">Refuse</label></body>`,
   '/typing': '<!doctype html><body><input id="t" autofocus></body>',
-  // Each change handler records whether it ran with the transient activation a person's choice gives.
   '/activation': `<!doctype html><body><select id="mode"><option>Inline</option><option>Fullscreen</option></select><input id="file" type="file"><script>
     globalThis.active = null;
     for (const control of document.querySelectorAll('select, input')) control.addEventListener('change', () => { globalThis.active = navigator.userActivation.isActive; });
   </script></body>`,
-  // The page hides its password field from its own DOM queries.
   '/hostile-query': `<!doctype html><body style="margin:0"><input type="password" value="secret" style="position:absolute;left:0;top:0;width:200px;height:100px;border:0;padding:0;background:rgb(255,0,0);color:rgb(255,0,0)"><script>
     document.querySelectorAll = () => [];
     Element.prototype.querySelectorAll = () => [];
     DocumentFragment.prototype.querySelectorAll = () => [];
   </script></body>`,
-  // A frame of another site, so its own renderer, that holds a red password field in its top-left corner.
   '/crashing-frame': '<!doctype html><body style="margin:0"><iframe src="OTHER_SITE/frame-secret" style="display:block;width:300px;height:100px;border:0"></iframe></body>',
   '/frame-secret': '<!doctype html><body style="margin:0"><input type="password" value="hunter2" style="position:absolute;left:0;top:0;width:200px;height:50px;border:0;padding:0;background:red;color:red"></body>',
   '/zoomed': '<!doctype html><html style="zoom: 1.25"><body><div style="height:2000px">Zoomed</div></body></html>',
-  // The first frame names its field as active whatever holds focus: Chromium clears a frame's focused element when
-  // focus moves on in every way a test can drive, so this stands in for a document that kept one.
   '/two-frames': `<!doctype html><body><iframe id="a" srcdoc="<input id=f value=alpha><script>Object.defineProperty(document, 'activeElement', { get: () => document.querySelector('#f') });</script>"></iframe><iframe id="b" srcdoc="<input id=f value=beta>"></iframe></body>`,
-  // A body with no height of its own: everything in it is positioned or a script.
   '/script-text': '<!doctype html><body><div style="position:fixed;top:0;left:0">Shown text</div><script>window.x = "HYDRATION_TOKEN"</script></body>',
-  // A frame with a frame of its own, which leaves with its document when the outer one loads another.
   '/nests': '<!doctype html><body><iframe id="outer" src="/nested" style="width:300px;height:120px"></iframe></body>',
   '/nested': '<!doctype html><body><p>Nested</p><iframe srcdoc="<p>Deep</p>" style="width:100px;height:40px"></iframe></body>',
-  // A frame of another site whose renderer is stuck in a script for a while once the page asks.
   '/busy-frame': '<!doctype html><body><iframe id="busy" src="OTHER_SITE/busy-inner"></iframe></body>',
   '/busy-inner': `<!doctype html><body><p>Status: pending</p><script>addEventListener('message', () => {
     const end = Date.now() + 3000;
     while (Date.now() < end);
   });</script></body>`,
-  // A frame from another site with a frame from the page's own site, each out of process from its parent, as a 3-D Secure flow nests them.
   '/pays': '<!doctype html><body><iframe id="bank" src="OTHER_SITE/bank" style="width:300px;height:120px"></iframe></body>',
   '/bank': '<!doctype html><body><p>Bank</p><iframe src="TOP_SITE/paid" style="width:200px;height:60px"></iframe></body>',
   '/paid': '<!doctype html><body><p>Paid</p></body>',
-  // The button is mounted anew the first time the pointer arrives over it, as a component that renders its hover state does.
   '/remounts': `<!doctype html><body><button id="b" onclick="globalThis.taps += 1">Save</button><script>
     globalThis.taps = 0;
     document.addEventListener('mouseover', (event) => {
@@ -111,7 +95,6 @@ const PAGES: Readonly<Record<string, string>> = {
       old.replaceWith(fresh);
     }, true);
   </script></body>`,
-  // Both frames are scaled by an ancestor, not by a transform of their own.
   '/scaled-frames': `<!doctype html><body style="margin:0"><div style="transform:scale(0.5);transform-origin:0 0;margin-left:100px">
     <iframe id="near" srcdoc="<body style='margin:0'><button style='position:absolute;left:150px;top:100px;width:80px;height:40px' onclick=&quot;this.textContent='Clicked'&quot;>Deep</button></body>" style="display:block;width:400px;height:300px;border:0"></iframe>
     <iframe id="far" src="OTHER_SITE/scaled-inner" style="display:block;width:400px;height:300px;border:0"></iframe>
@@ -120,62 +103,47 @@ const PAGES: Readonly<Record<string, string>> = {
   '/zoomed-frame': `<!doctype html><body style="margin:0">
     <iframe id="z" style="zoom:2;display:block;width:200px;height:150px;border:0" srcdoc="<body style='margin:0'><button id='wrong' style='position:absolute;left:25px;top:25px;width:40px;height:30px' onclick=&quot;this.dataset.hit='wrong'&quot;>Wrong</button><button id='right' style='position:absolute;left:80px;top:70px;width:40px;height:30px' onclick=&quot;this.dataset.hit='right'&quot;>Right</button></body>"></iframe>
   </body>`,
-  // Turned about its left edge, which starts off-screen: the box's centre is past the viewport, its visible half is not.
   '/rotated-clipped': `<!doctype html><body><button style="position:fixed;left:-64px;top:90px;width:160px;height:26px;transform:rotate(45deg);transform-origin:left center" onclick="this.textContent = 'Clicked'">Release</button></body>`,
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
-  // The importer keeps its change to itself, as an app with a second upload handler does.
   '/directory-upload': `<!doctype html><body><input id="d" type="file" webkitdirectory onchange="event.stopImmediatePropagation(); globalThis.imported = this.files[0].name"></body>`,
-  // A closed shadow root the parser made: no script attached it, so nothing recorded it.
   '/declared-closed': '<!doctype html><body><div><template shadowrootmode="closed"><input type="password" value="hunter2"></template></div></body>',
   '/attached-closed': `<!doctype html><body><div id="host"></div><script>
     document.querySelector('#host').attachShadow({ mode: 'closed' }).innerHTML = '<input type="password" value="hunter2">';
   </script></body>`,
-  // The frame is resized for one rendering once every mask is in it, and put back. Its field is pinned to a corner in
-  // the first, so the narrower layout leaves it under its mask, and floats to the far edge in the others. The last is
-  // the one pixel Chromium itself makes the view for a moment before a capture past the viewport.
   '/frame-resizes': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='position:absolute;left:0;top:0'>${resizes('150px', '100px')}" style="width:300px;height:100px"></iframe></body>`,
   '/frame-reflows': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='float:right'>${resizes('150px', '100px')}" style="width:300px;height:100px"></iframe></body>`,
   '/frame-one-pixel': `<!doctype html><body><iframe srcdoc="<input type=password value=hunter2 style='float:right'>${resizes('1px', '1px')}" style="width:300px;height:100px"></iframe></body>`,
-  // The declared closed root's host is drawn only once its animation ends, which placing the masks does.
   '/declared-closed-animated': `<!doctype html><style>@keyframes hide { from, 99% { display: none } } #host { animation: hide 1000s }</style><body><div id="host"><template shadowrootmode="closed"><input type="password" value="hunter2"></template></div></body>`,
-  // An XML document, which names its elements in lower case, given a host whose closed root another document's parser made.
   '/declared-closed.xhtml': `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>XML</title></head><body><script>
     const parsed = Document.parseHTMLUnsafe('&lt;div id="host"&gt;&lt;template shadowrootmode="closed"&gt;&lt;input type="password" value="hunter2"&gt;&lt;/template&gt;&lt;/div&gt;');
     document.body.append(document.adoptNode(parsed.getElementById('host')));
   </script></body></html>`,
-  // The button stops taking a press, or stops being the one the locator named, as the pointer enters it.
   '/disables-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.disabled = true">Save</button><script>globalThis.taps = 0;</script></body>`,
-  // A drawing tool that knows where the pointer is only from the moves it saw.
   '/tracks-pointer': `<!doctype html><body><div id="board" style="width:300px;height:200px">Board</div><script>
     let last = null;
     board.addEventListener('mousemove', (event) => { last = [event.offsetX, event.offsetY]; });
     board.addEventListener('mousedown', () => { board.dataset.stroke = last === null ? 'no pointer position' : 'stroke at ' + last; });
   </script></body>`,
   '/renames-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.textContent = 'Delete'">Save</button><script>globalThis.taps = 0;</script></body>`,
-  // A drag inside a frame an ancestor scales: a point of the frame's viewport is not the page's point less the frame's origin.
   '/scaled-drag': `<!doctype html><body style="margin:0"><div style="transform:scale(0.5);transform-origin:0 0;margin-left:100px">
     <iframe id="f" srcdoc="<body style='margin:0'><div id='src' draggable='true' ondragstart=&quot;event.dataTransfer.setData('text/plain','x')&quot; style='position:absolute;left:20px;top:20px;width:60px;height:30px;background:#ccc'>Drag</div><div id='dst' ondragover='event.preventDefault()' ondrop=&quot;this.dataset.dropped='yes'&quot; style='position:absolute;left:240px;top:200px;width:80px;height:40px;background:#eee'>Drop</div></body>" style="display:block;width:400px;height:300px;border:0"></iframe>
   </div></body>`,
-  // A planner's drop guidance on `dragenter` moves the frame of meal slots down by a slot.
   '/frame-shifts-on-dragenter': `<!doctype html><body style="margin:0"><div id="src" draggable="true" style="width:100px;padding:20px">Pasta</div>
     <iframe id="f" style="position:absolute;left:300px;top:20px;border:0;width:180px;height:200px" srcdoc="<body style='margin:0' ondragover='event.preventDefault()' ondrop=&quot;event.preventDefault(); event.target.textContent = event.dataTransfer.getData('text/plain')&quot;><div id='lunch' style='height:100px'>Lunch</div><div id='dinner' style='height:100px'>Dinner</div></body>"></iframe><script>
     document.querySelector('#src').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Pasta'));
     document.addEventListener('dragenter', () => { document.querySelector('#f').style.top = '120px'; });
   </script></body>`,
-  // An upload scrim over the whole page shows on `dragenter` and takes any drop, the frame of meal slots included.
   '/frame-covered-on-dragenter': `<!doctype html><body style="margin:0"><div id="src" draggable="true" style="width:100px;padding:20px">Pasta</div>
     <iframe id="f" style="position:absolute;left:300px;top:20px;border:0;width:180px;height:200px" srcdoc="<body style='margin:0' ondragover='event.preventDefault()' ondrop=&quot;event.preventDefault(); event.target.textContent = event.dataTransfer.getData('text/plain')&quot;><div id='lunch' style='height:100px'>Lunch</div><div id='dinner' style='height:100px'>Dinner</div></body>"></iframe>
     <div id="scrim" hidden style="position:fixed;inset:0;background:#0003" ondragover="event.preventDefault()" ondrop="event.preventDefault(); this.dataset.dropped = 'yes'">Drop to upload</div><script>
     document.querySelector('#src').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Pasta'));
     document.addEventListener('dragenter', () => { document.querySelector('#scrim').hidden = false; });
   </script></body>`,
-  // The drop zone sits under a lock from the start; a click opens the card.
   '/blocked-drop': `<!doctype html><body><style>#card, #lane, #lock { position: absolute; top: 60px; width: 120px; height: 60px } #lane, #lock { left: 300px } #lock { background: #ffed96 }</style>
     <button id="card" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', 'dispatch')">Open dispatch</button><div id="lane">Assigned</div><div id="lock">Lane locked</div><script>
     globalThis.sourceEvents = [];
     for (const type of ['mousedown', 'mouseup', 'click']) document.querySelector('#card').addEventListener(type, () => globalThis.sourceEvents.push(type));
   </script></body>`,
-  // The drop zone is free until the card is pressed, which locks it; a click opens the card.
   '/drop-locks-on-press': `<!doctype html><body><style>#card, #lane, #lock { position: absolute; top: 60px; width: 120px; height: 60px } #lane, #lock { left: 300px } #lock { background: #ffed96 }</style>
     <button id="card" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', 'dispatch')">Open dispatch</button><div id="lane">Assigned</div><div id="lock" hidden>Lane locked</div><script>
     globalThis.sourceEvents = [];
@@ -183,7 +151,6 @@ const PAGES: Readonly<Record<string, string>> = {
     card.addEventListener('pointerdown', () => { document.querySelector('#lock').hidden = false; });
     for (const type of ['mousedown', 'mouseup', 'click']) card.addEventListener(type, () => globalThis.sourceEvents.push(type));
   </script></body>`,
-  // The archive bar shows once the card is pressed.
   '/drop-shows-on-press': `<!doctype html><body><style>#card, #archive { position: absolute; top: 60px; width: 120px; height: 60px } #archive { left: 300px }</style>
     <div id="card" draggable="true">Soup</div><div id="archive" hidden>Archive</div><script>
     const archive = document.querySelector('#archive');
@@ -193,13 +160,10 @@ const PAGES: Readonly<Record<string, string>> = {
     archive.addEventListener('dragover', (event) => event.preventDefault());
     archive.addEventListener('drop', (event) => { event.preventDefault(); archive.textContent = event.dataTransfer.getData('text/plain'); });
   </script></body>`,
-  // The board renders its drop lane anew as the card is pressed, or as its drag starts.
   '/lane-remounts-on-press': remountsLane('mousedown'),
   '/lane-remounts-on-dragstart': remountsLane('dragstart'),
-  // A row's :hover rule shows a part beside the frame and moves the frame, while the button keeps its box in the frame.
   '/frame-shifts-on-hover': `<!doctype html><body style="margin:0"><style>#row { display: flex; justify-content: flex-end; width: 400px } #reveal { display: none; width: 120px; height: 60px } #row:hover #reveal { display: block }</style>
     <div id="row"><iframe id="f" srcdoc="<body style='margin:0'><button id='b' style='width:80px;height:40px'>Target</button></body>" style="width:100px;height:60px;border:0"></iframe><div id="reveal">Reveal</div></div></body>`,
-  // A clip dragged over a timeline, which records the drag and key events it gets.
   '/drag-escape': `<!doctype html><body style="margin:0"><style>div { width: 200px; height: 80px }</style><div id="clip" draggable="true">Clip</div><div id="track">Timeline</div><script>
     globalThis.events = [];
     const clip = document.querySelector('#clip');
@@ -210,7 +174,6 @@ const PAGES: Readonly<Record<string, string>> = {
     track.addEventListener('drop', (event) => { event.preventDefault(); globalThis.events.push('drop'); });
     addEventListener('keydown', (event) => globalThis.events.push(event.key));
   </script></body>`,
-  // `dragstart` takes the source out of the document and the drop zone off the screen.
   '/drag-loses-both': `<!doctype html><body><div id="src" draggable="true" style="width:60px;height:30px;background:#ccc">Drag</div><div id="dst" ondragover="event.preventDefault()" style="width:60px;height:30px;background:#eee">Drop</div><script>
     globalThis.ended = 0;
     const src = document.querySelector('#src');
@@ -219,7 +182,6 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body>`,
 };
 
-/** A card and a drop lane that `trigger` on the card replaces with a copy, as a framework re-render does. */
 function remountsLane(trigger: 'mousedown' | 'dragstart'): string {
   return `<!doctype html><body><style>#card, #lane { position: absolute; top: 60px; width: 120px; height: 60px; background: #ccc } #lane { left: 300px }</style>
     <div id="card" draggable="true">Dispatch</div><div id="lane">Assigned</div><script>
@@ -235,7 +197,6 @@ function remountsLane(trigger: 'mousedown' | 'dragstart'): string {
   </script></body>`;
 }
 
-/** A script for a frame's `srcdoc`: sizes the frame once the watch's probe and both worlds' masks are in its document, and puts it back after that layout was rendered. */
 function resizes(width: string, height: string): string {
   return `<script>
     const added = new MutationObserver(() => {
@@ -291,12 +252,10 @@ beforeAll(async () => {
       return;
     }
     if (request.url === '/stream') {
-      // The nested worker can signal receipt of the headers while the body stays open.
       response.write('pending');
       return;
     }
     if (request.url === '/streamed') {
-      // A streamed render: the shell with its button arrives, and the rest of the page is still on its way.
       response.setHeader('content-type', 'text/html');
       response.write(`<!doctype html><body><button id="buy" onclick="this.textContent = 'Added'">Add to bag</button>${' '.repeat(2048)}`);
       return;
@@ -307,14 +266,12 @@ beforeAll(async () => {
     }
     const { port } = server.address() as AddressInfo;
     response.setHeader('content-type', request.url?.endsWith('.xhtml') === true ? 'application/xhtml+xml' : 'text/html');
-    // The same server under another host name is another site, so its frames run out of process.
     const own = PAGES[request.url ?? '']?.replaceAll('OTHER_SITE', `http://localhost:${port}`).replaceAll('TOP_SITE', `http://127.0.0.1:${port}`);
     response.end(own ?? (request.url === '/remote' ? REMOTE : MAIN.replace('REMOTE', `http://localhost:${port}/remote`)));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  // Forced, as Playwright's own out-of-process frame tests force it: Chromium keeps loopback frames in one process otherwise.
   browser = await launchChromium({ headed: false, chromiumSandbox: false, timeoutMs: 20_000, launch: { args: ['--site-per-process'] } });
   const { targetId } = await browser.connection.root.send('Target.createTarget', { url: 'about:blank' });
   page = await CdpPage.attach({ connection: browser.connection, targetId, viewport: { width: 800, height: 600 } });
@@ -349,7 +306,6 @@ describe('CdpPage on real Chromium', () => {
     walk(snapshot.root);
     expect(all.some((node) => node.role === 'heading' && node.name === 'Orders')).toBe(true);
     expect(all.some((node) => node.role === 'button' && node.name === 'Inner')).toBe(true);
-    // The out-of-process frame is off the app's site: it stays a boundary node.
     expect(all.some((node) => node.name === 'Remote go')).toBe(false);
     expect(snapshot.pixels?.mediaType).toBe('image/png');
     expect(snapshot.maskedRegionCount).toBeGreaterThanOrEqual(1);
@@ -369,7 +325,6 @@ describe('CdpPage on real Chromium', () => {
     expect(await evaluate<boolean>('document.querySelector("#agree").checked')).toBe(true);
     await performOnNode(page, registry, (await one(selectorNode('#size'))).ref, { kind: 'selectOption', value: 'Large' }, call());
     expect(await evaluate<string>('document.querySelector("#size").value')).toBe('Large');
-    // A label that keeps its words together with a nonbreaking space matches the words as typed.
     await performOnNode(page, registry, (await one(selectorNode('#size'))).ref, { kind: 'selectOption', value: 'Next day' }, call());
     expect(await evaluate<string>('document.querySelector("#size").value')).toBe('air');
   });
@@ -437,7 +392,6 @@ describe('CdpPage on real Chromium', () => {
     const full = await captureScreenshot(page, { fullPage: true }, call());
     expect(full.size).toBeGreaterThan(0);
     await expect(captureScreenshot(page, { clip: { x: 99_999, y: 99_999, width: 10, height: 10 } }, call())).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
-    // The masks are gone once the capture is.
     expect(await evaluate<unknown>('typeof globalThis.e2eRemoveMasks')).toBe('undefined');
   });
 
@@ -452,7 +406,6 @@ describe('CdpPage on real Chromium', () => {
 });
 
 describe('CdpPage regressions on real Chromium', () => {
-  /** A tab of its own, on `pathname`, so the shared page's history stays as the tests above left it. */
   async function tab(pathname: string): Promise<CdpPage> {
     const { targetId } = await browser.connection.root.send('Target.createTarget', { url: 'about:blank' });
     const opened = await CdpPage.attach({ connection: browser.connection, targetId, viewport: { width: 800, height: 600 } });
@@ -472,7 +425,6 @@ describe('CdpPage regressions on real Chromium', () => {
     return (await locate(on, expression, { registry, settings, deadline: Date.now() + 10_000, signal: AbortSignal.timeout(10_000) })).nodes;
   }
 
-  /** Every message along an error's cause chain. */
   function messages(error: unknown): string[] {
     const out: string[] = [];
     for (let at = error; at instanceof Error; at = at.cause) out.push(at.message);
@@ -510,7 +462,6 @@ describe('CdpPage regressions on real Chromium', () => {
       ['#file', { kind: 'setInputFilePayloads', files: [] }],
     ];
     for (const [selector, action] of choices) {
-      // A fresh document per choice: transient activation from the previous one would still be active.
       const own = await tab('/activation');
       try {
         await performOnNode(own, registry, (await onlyNode(own, selector)).ref, action, call());
@@ -534,7 +485,6 @@ describe('CdpPage regressions on real Chromium', () => {
     } finally {
       await own.close();
     }
-    // Whatever a failure says, a sensitive fill's error leaves with no cause and neither form of the value.
     const quoted = new Error(`the input does not take ${JSON.stringify(secret)} (raw: ${secret})`, { cause: new Error(secret) });
     const scrubbed = classifyCdpActionError(quoted, { kind: 'fill', value: secret, sensitive: true }, false);
     expect(scrubbed.cause).toBeUndefined();
@@ -574,7 +524,6 @@ describe('CdpPage regressions on real Chromium', () => {
         return result;
       }) as typeof own.callRegistryOp;
       const filled = performOnNode(own, registry, note, { kind: 'fill', value: 'Draft', sensitive: false }, call());
-      // The editor unlocks only after fill() found it locked and kept polling, so the fill can pass only by waiting.
       expect(await firstCheck).toEqual({ ok: false, reason: 'it is disabled' });
       await own.evaluateMainWorld(own.mainFrame, `(() => {
         const note = document.querySelector('#note');
@@ -614,7 +563,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect.poll(() => held.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
       const full = await captureScreenshot(held, { fullPage: true }, call());
       expect(full.size).toBeGreaterThan(0);
-      // The frame did narrow under the capture, and is as wide as it was.
       expect(await held.evaluateMainWorld<string>(held.mainFrame, 'document.querySelector("iframe").style.width')).toBe('300px');
     } finally {
       await held.close();
@@ -632,7 +580,6 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/frame-one-pixel');
     try {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
-      // No field is where its mask is in that layout, and none of it is in the picture.
       const full = await captureScreenshot(own, { fullPage: true }, call());
       expect(full.size).toBeGreaterThan(0);
       expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("iframe").style.width')).toBe('300px');
@@ -676,7 +623,6 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/nests');
     try {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(3);
-      // Chromium reports each of them detached. A report that never arrives must not leave its frame behind.
       const emit = own.session.emit.bind(own.session);
       own.session.emit = (event, params) => {
         if (event !== 'Page.frameDetached') emit(event, params);
@@ -696,7 +642,6 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
       await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#busy').contentWindow.postMessage('spin', '*')`);
-      // The frame cannot say it started while it spins; it starts within a task of the message.
       await new Promise((resolve) => setTimeout(resolve, 200));
       const settings: ReadSettings = { testIdAttribute: 'data-testid', site: origin, base64Transfer: true };
       await expect(locate(own, frameNode('#busy', selectorNode('p')), { registry, settings, deadline: Date.now() + 500, signal: new AbortController().signal }))
@@ -712,10 +657,8 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(3);
       const children = own.allSessions().filter((session) => session !== own.session);
       expect(children).toHaveLength(2);
-      // What tracks a session per context, such as network settings, lets it go when it reports its detach.
       let detached = 0;
       for (const child of children) child.onDetach(() => { detached += 1; });
-      // The outer frame's session detaches; Chromium sends no word for the session attached under it.
       await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#bank').src = '/plain'`);
       await expect.poll(() => own.frames().find((frame) => frame.frameId !== own.mainFrame && frame.url === `${origin}/plain`)?.mainWorldId).toBeDefined();
       expect(own.frames()).toHaveLength(2);
@@ -732,7 +675,6 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/two-frames');
     try {
       const [field] = await nodesOn(own, frameNode('#b', selectorNode('#f')));
-      // A widget that re-mounts its iframe takes the old one out before the new one is in.
       await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#b').remove()`);
       await expect(performOnNode(own, registry, field!.ref, { kind: 'fill', value: 'hello', sensitive: false }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
     } finally {
@@ -746,7 +688,6 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       const first = await onlyNode(own, '#b');
       await expect(performOnNode(own, registry, first.ref, { kind: 'tap' }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
-      // Nothing was pressed on whatever took the button's place.
       expect(await taps()).toBe(0);
       await performOnNode(own, registry, (await onlyNode(own, '#b')).ref, { kind: 'tap' }, call());
       expect(await taps()).toBe(1);
@@ -930,7 +871,6 @@ describe('CdpPage regressions on real Chromium', () => {
         releases += 1;
         return reply.then((answer) => new Promise<unknown>((resolve) => setTimeout(() => resolve(answer), 1_200)));
       }) as typeof own.session.send;
-      // The call's deadline and its signal both end the gesture while the one release is still unanswered.
       await expect(performAtPoint(own, { x: 20, y: 20 }, { kind: 'dragTo', target: { x: 120, y: 80 } }, call(500))).rejects.toMatchObject({ code: expect.any(String) });
       await expect.poll(() => own.mouse.holds('left'), { timeout: 3_000 }).toBe(false);
       expect(releases).toBe(1);
@@ -951,7 +891,6 @@ describe('CdpPage regressions on real Chromium', () => {
         sent.push(method);
         const reply = send(method, params);
         if (!method.startsWith('Runtime.')) return reply;
-        // The browser's word that the tab closed arrives with the reply, before the swipe resumes.
         return reply.then((answer) => {
           browser.connection.detachSession(sessionId);
           browser.connection.root.emit('Target.detachedFromTarget', { sessionId, targetId });
@@ -984,7 +923,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, registry, ok!.ref, { kind: 'uncheck' }, call());
       expect(await windowChangeListeners()).toBe(baseline);
 
-      // A cancelled check with a long timeout must tear down its page-side listener right away rather than waiting for timeout.
       const [refuse] = await nodesOn(own, role('checkbox', 'Refuse'));
       const cancel = new AbortController();
       const refused = performOnNode(own, registry, refuse!.ref, { kind: 'check' }, { ...call(10_000), signal: cancel.signal });
@@ -1038,7 +976,6 @@ describe('CdpPage regressions on real Chromium', () => {
       };
       await expect(own.mouse.move(50, 50, { check })).rejects.toBe(over);
       const setup = sent.findIndex(({ method }) => method === 'Input.setInterceptDrags');
-      // Interception is taken off again, and nothing else went out: the pointer never left the press.
       expect(sent.slice(setup)).toEqual([
         { method: 'Input.setInterceptDrags', params: { enabled: true } },
         { method: 'Input.setInterceptDrags', params: { enabled: false } },
@@ -1101,7 +1038,6 @@ describe('CdpPage regressions on real Chromium', () => {
       writeFileSync(file, 'carried');
       await performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'setInputFiles', paths: [file] }, call(), { remote: true });
       expect(await own.evaluateMainWorld<string[]>(own.mainFrame, `(async () => { const [file] = document.querySelector('#u').files; return [file.name, file.type, await file.text()]; })()`)).toEqual(['notes.txt', 'text/plain', 'carried']);
-      // A path means nothing to a browser that does not share this machine's files.
       expect(methods).not.toContain('DOM.setFileInputFiles');
       await expect(performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'setInputFiles', paths: ['/no/such/file'] }, call(), { remote: true })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     } finally {
@@ -1127,7 +1063,6 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/upload');
     const directory = mkdtempSync(path.join(os.tmpdir(), 'e2e-upload-'));
     try {
-      // Sparse, and past what one read takes: read first, it fails as unreadable, not as too large.
       const file = path.join(directory, 'huge.bin');
       writeFileSync(file, '');
       truncateSync(file, 3 * 1024 ** 3);
@@ -1147,7 +1082,6 @@ describe('CdpPage regressions on real Chromium', () => {
       const note = (event: string) => async (): Promise<void> => {
         events.push(event);
       };
-      // The first control opens its chooser long after the second upload's budget ran out behind it.
       const first = own.withFileChooser(async () => {
         events.push('first clicks');
         setTimeout(() => void open().catch(() => undefined), 500);
@@ -1186,7 +1120,6 @@ describe('CdpPage regressions on real Chromium', () => {
   it('waits out the whole quiet window for networkidle after leaving an idle document', async () => {
     const own = await tab('/plain');
     try {
-      // Long idle before the navigation: the quiet before it must not count toward the new document's.
       await new Promise((resolve) => setTimeout(resolve, 700));
       const started = performance.now();
       await own.navigate(`${origin}/plain?again`, { timeoutMs: 10_000, waitUntil: 'networkidle' });
@@ -1242,7 +1175,6 @@ describe('CdpPage regressions on real Chromium', () => {
     const own = await tab('/popover-styles');
     try {
       expect(decodePng(await blobBytes(captureScreenshot(own, {}, call()))).pixelAt(400, 300)).toEqual([0, 255, 0, 255]);
-      // Over a field the masks are in the top layer, where the page's backdrop rule still must not dim it.
       await own.evaluateMainWorld<void>(own.mainFrame, `document.styleSheets[0].deleteRule(2); document.body.insertAdjacentHTML('beforeend', '<input type="password" value="hunter2" style="position:absolute;left:0;top:100px;width:100px;height:40px">')`);
       const image = decodePng(await blobBytes(captureScreenshot(own, {}, call())));
       expect([image.pixelAt(50, 120), image.pixelAt(400, 300)]).toEqual([[0, 0, 0, 255], [0, 255, 0, 255]]);
@@ -1256,7 +1188,6 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       const blob = await captureScreenshot(own, {}, call());
       const base64 = Buffer.from(await blob.arrayBuffer()).toString('base64');
-      // Decoded by the browser: the field's centre, scaled to the image.
       const pixel = await own.evaluateIsolated<number[]>(own.mainFrame, `async (base64) => {
         const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + base64)).blob());
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -1278,10 +1209,8 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
       const remote = own.frames().find((frame) => frame.session !== own.session)!;
       const crashed = new Promise<void>((resolve) => remote.session.on('Inspector.targetCrashed', () => resolve()));
-      // The renderer goes before it can answer.
       void remote.session.send('Page.crash').catch(() => undefined);
       await crashed;
-      // It paints only the placeholder of a crashed frame: there is nothing in it to mask.
       expect((await shot()).pixelAt(100, 25)).not.toEqual([255, 0, 0, 255]);
       expect((await shot({ fullPage: true })).width).toBeGreaterThan(0);
       await own.evaluateMainWorld<void>(own.mainFrame, `new Promise((resolve) => {
@@ -1301,7 +1230,6 @@ describe('CdpPage regressions on real Chromium', () => {
     try {
       await own.evaluateMainWorld<void>(own.mainFrame, 'setTimeout(() => { const end = Date.now() + 2_500; while (Date.now() < end); }, 0)');
       await new Promise((resolve) => setTimeout(resolve, 100));
-      // Busy is not unmaskable: the masks go in once the page answers.
       expect((await captureScreenshot(own, {}, call(10_000))).size).toBeGreaterThan(0);
       expect(await own.evaluateMainWorld<unknown>(own.mainFrame, 'typeof globalThis.e2eRemoveMasks')).toBe('undefined');
     } finally {
@@ -1446,9 +1374,7 @@ describe('CdpPage regressions on real Chromium', () => {
       const targetRef = (await locate(own, selectorNode('#target'), { registry: reg, settings: { testIdAttribute: 'data-testid', site: undefined, base64Transfer: true }, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes[0]!.ref;
       const before = await own.evaluateMainWorld<{ x: number; y: number }>(own.mainFrame, `(() => { const r = document.querySelector('#target').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
       await expect(performOnNode(own, reg, targetRef, { kind: 'hover' }, call())).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
-      // The first move revealed #reveal under the original point, pushing #target left.
       expect(await own.evaluateMainWorld(own.mainFrame, `document.elementFromPoint(${before.x}, ${before.y})?.id`)).toBe('reveal');
-      // On retry while the row is hovered, hover moves to the shifted box and lands on #target.
       await performOnNode(own, reg, targetRef, { kind: 'hover' }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#target').matches(':hover')`)).toBe(true);
 
@@ -1456,7 +1382,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, disabledRef, { kind: 'hover' }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#off').matches(':hover')`)).toBe(true);
 
-      // The app answers the move with a tooltip over the button: the button took the hover, so the action is done.
       const tippedRef = (await locate(own, selectorNode('#tipped'), { registry: reg, settings: { testIdAttribute: 'data-testid', site: undefined, base64Transfer: true }, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes[0]!.ref;
       await performOnNode(own, reg, tippedRef, { kind: 'hover' }, call(3_000));
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#tip').hidden`)).toBe(false);
@@ -1525,7 +1450,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await detachBefore('#sel', 'selectOption', { kind: 'selectOption', value: 'Beta' });
       await detachBefore('#file', 'setFiles', { kind: 'setInputFilePayloads', files: [{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('a') }] }, true);
 
-      // Post-mutation detachment (focus listener removes the field after focus ran) must remain ACTION_MAY_HAVE_COMMITTED.
       await own.evaluateMainWorld(
         own.mainFrame,
         `document.body.innerHTML = '<input id="vanish" type="text">';
@@ -1598,7 +1522,6 @@ describe('CdpPage regressions on real Chromium', () => {
         document.head.append(style);
         document.body.innerHTML = '<div id="host" class="enter"><button id="target" style="width:100px;height:40px">Go</button></div>';`,
       );
-      // Hold the ancestor in a pending running animation across three rAFs so the pending window deterministically spans stableBox's two-frame check.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -1627,7 +1550,6 @@ describe('CdpPage regressions on real Chromium', () => {
       const width = await own.evaluateMainWorld<number>(own.mainFrame, `document.querySelector('#target').getBoundingClientRect().width`);
       expect(width).toBeCloseTo(100, 1);
 
-      // A running animation that does not change geometry settles as soon as the compositor commits it.
       await own.evaluateMainWorld(
         own.mainFrame,
         `document.body.innerHTML = '<div class="fade"><button id="fade-target" style="width:100px;height:40px">Fade</button></div>';`,
@@ -1716,7 +1638,6 @@ describe('CdpPage regressions on real Chromium', () => {
       expect((await locate(own, selectorNode('p ~ #sf'), { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
       expect((await locate(own, selectorNode('#sf >> #early'), { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
       expect((await locate(own, selectorNode('role=form[name="A B"]'), { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(0);
-      // A form-associated custom element still takes its name from the label that targets it.
       expect((await locate(own, selectorNode('role=checkbox[name="Accept terms"]'), { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
       expect((await locate(own, { kind: 'query', query: { kind: 'label', value: { kind: 'string', value: 'Accept', exact: false } } }, { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
       await performOnNode(own, reg, formRef, { kind: 'scrollTo', edge: 'bottom' }, call());
@@ -1749,19 +1670,16 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(afterFirst.moves).toBe(1);
       expect(afterFirst.scrollY).toBeGreaterThan(0);
 
-      // Continuation step of screen.scrollUntilVisible keeps scrolling without another mousemove.
       await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300, continuation: true }, call(5_000));
       const afterContinuation = await own.evaluateMainWorld<{ moves: number; scrollY: number }>(own.mainFrame, '({ moves: globalThis.moves, scrollY: window.scrollY })');
       expect(afterContinuation.moves).toBe(1);
       expect(afterContinuation.scrollY).toBeGreaterThan(afterFirst.scrollY);
 
-      // A standalone swipe still moves the pointer before measuring.
       await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300 }, call(5_000));
       const afterStandalone = await own.evaluateMainWorld<{ moves: number; scrollY: number }>(own.mainFrame, '({ moves: globalThis.moves, scrollY: window.scrollY })');
       expect(afterStandalone.moves).toBe(2);
       expect(afterStandalone.scrollY).toBeGreaterThan(afterContinuation.scrollY);
 
-      // While a mouse button is held, even a continuation swipe keeps dispatching move events.
       await own.mouse.down();
       try {
         await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300, continuation: true }, call(5_000));
@@ -1771,7 +1689,6 @@ describe('CdpPage regressions on real Chromium', () => {
       const afterPressed = await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.moves');
       expect(afterPressed).toBe(3);
 
-      // If the pointer moved away from the viewport center, a continuation swipe still moves it back first.
       await own.mouse.move(10, 10);
       expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.moves')).toBe(4);
       await performOnNode(own, registry, rootRef, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 300, continuation: true }, call(5_000));
@@ -1822,7 +1739,6 @@ describe('CdpPage regressions on real Chromium', () => {
         message: expect.stringContaining('another element (div) would receive the click'),
       });
 
-      // A display:contents shadow host with a bare <slot> and direct light-DOM text must not bounce out to its wrapper.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -1875,7 +1791,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, await findRef('#h-card'), { kind: 'dragTo', target: await findRef('#h-done') }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#v-done').textContent, document.querySelector('#h-done').textContent]`)).toEqual(['dropped-v', 'dropped-h']);
 
-      // Axis-locking horizontal pointer drag to a partially clipped target must lock horizontally, not diagonally.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -1893,7 +1808,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, await findRef('#p-src'), { kind: 'dragTo', target: await findRef('#p-dst') }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `window.axis`)).toBe('x');
 
-      // Cross-frame vertical pointer drag must preserve the vertical axis rather than nudging horizontally.
       await own.evaluateMainWorld(
         own.mainFrame,
         `new Promise((resolve) => {
@@ -1918,7 +1832,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, cfSrc, { kind: 'dragTo', target: cfDst }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `window.cfAxis`)).toBe('y');
 
-      // A visible display:contents drop target directly below the source must preserve the vertical axis.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -1936,7 +1849,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, await findRef('#dc-src'), { kind: 'dragTo', target: await findRef('#dc-dst') }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `window.dcAxis`)).toBe('y');
 
-      // Same-frame iframe HTML5 drag where the destination sits below the top-level viewport must start dragging before scrolling.
       await own.evaluateMainWorld(
         own.mainFrame,
         `new Promise((resolve) => {
@@ -1953,7 +1865,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, sfSrc, { kind: 'dragTo', target: sfDst }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#sf-frame').contentDocument.querySelector('#d').textContent`)).toBe('dropped-iframe');
 
-      // When mousedown removes the destination, dragTo must fail immediately without nudging to fire dragstart.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -2014,7 +1925,6 @@ describe('CdpPage regressions on real Chromium', () => {
         document.querySelector('#snap').scrollLeft >= 600,
       ]`)).toEqual([0, 700, true, true]);
 
-      // scrollTo on a display:contents shadow host with no light-DOM children must treat its visible shadow child as visible.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -2079,8 +1989,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, await findRef('#slot-fb'), { kind: 'tap' }, call(2_000));
       expect(await own.evaluateMainWorld(own.mainFrame, `window.slotFbHit`)).toBe(true);
 
-      // A display:contents shadow host with no light-DOM children can still be tapped via its rendered shadow content,
-      // and a shadow host with both a shadow child and an offscreen slot aligns scrolling and aiming on the shadow child.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -2099,8 +2007,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, await findRef('#dc-mixed'), { kind: 'tap' }, call(2_000));
       expect(await own.evaluateMainWorld(own.mainFrame, `window.dcHits`)).toEqual(['sh', 'text', 'mixed']);
 
-      // A visibility:hidden shadow child before a visible <slot> must not steal aiming, and a position:fixed box inside
-      // an offscreen CSS translate/contain:strict containing block must still scroll into view.
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -2188,7 +2094,6 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-
   it('refuses direct form actions on CSS interactivity:inert controls and ancestors', async () => {
     const own = await tab('/plain');
     try {
@@ -2217,7 +2122,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.close();
     }
   });
-
 
   it('fills a color input with a CSS color it stores as hex, and refuses a malformed one', async () => {
     const own = await tab('/plain');
@@ -2382,7 +2286,6 @@ describe('CdpPage regressions on real Chromium', () => {
       await performOnNode(own, reg, await findRef('#digits'), { kind: 'clear' }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#digits').value`)).toBe('');
 
-      // A lone minus sign: the number field's value reads "" while it holds text.
       await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#partial').focus()`);
       await own.keyboard.type('-');
       const partial = `[document.querySelector('#partial').value, document.querySelector('#partial').validity.badInput]`;
@@ -2453,7 +2356,6 @@ describe('CdpPage regressions on real Chromium', () => {
       const settings: ReadSettings = { testIdAttribute: 'data-testid', site: undefined, base64Transfer: true };
       const findInFrame = async (selector: string) =>
         (await locate(own, frameNode('#f', selectorNode(selector)), { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes[0]!.ref;
-      // Final element refusals (such as filling a checkbox) fail immediately even inside a hidden iframe.
       const finalStarted = performance.now();
       await expect(performOnNode(own, reg, await findInFrame('#cb'), { kind: 'fill', value: 'x', sensitive: false }, call(2_000))).rejects.toMatchObject({
         code: 'NOT_ACTIONABLE',
@@ -2478,7 +2380,6 @@ describe('CdpPage regressions on real Chromium', () => {
         code: 'NOT_ACTIONABLE',
         message: expect.stringContaining('the frame it is in is not visible'),
       });
-      // A focus handler that hides the enclosing iframe via microtask must not receive the fill value (both text and direct-value inputs).
       await own.evaluateMainWorld(
         own.mainFrame,
         `(() => {
@@ -2603,13 +2504,11 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(await framesFor('#svg-fill-btn')).toBe(2);
       expect(await framesFor('#svg-dash-btn')).toBe(2);
 
-      // Verify iframe ancestor animation classification in FRAME_BOX.
       const childIds = own.childFrames(own.mainFrame).map((frame) => frame.frameId);
       expect(childIds).toHaveLength(2);
       const offsets = await Promise.all(childIds.map((id) => own.frameOffset(id, { x: 10, y: 10 })));
       expect(offsets.map((offset) => offset?.animated)).toEqual([false, true]);
 
-      // A throwing getKeyframes() override fails safe to 2 frames without breaking actions.
       await own.evaluateMainWorld(
         own.mainFrame,
         `KeyframeEffect.prototype.getKeyframes = () => { throw new Error('broken page override'); };`,

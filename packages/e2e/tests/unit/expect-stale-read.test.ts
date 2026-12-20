@@ -1,9 +1,3 @@
-/**
- * A lookup another one superseded still answers the node it matched: a
- * matcher or `waitFor` that accepts absence never passes on a node that is
- * still there.
- */
-
 import { describe, expect, it } from 'vitest';
 import { resolveExpression, type SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import { expect as expectFixture } from '../../src/expect/index.ts';
@@ -15,11 +9,6 @@ useFakeTime();
 
 const banner: SemanticNode = { ref: { id: 'banner', revision: '' }, role: 'alert', name: 'Saved', testId: 'banner' };
 
-/**
- * A screen that always shows the banner, with lookups answered together in
- * pairs: the second supersedes the first one's ref. Only the first
- * `racedPairs` pairs race.
- */
 async function racedScreen(racedPairs = 1) {
   let lookups = 0;
   let release: () => void = () => {};

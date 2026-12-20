@@ -11,7 +11,6 @@ interface Call {
 
 type Reply = { status?: number; json?: unknown };
 
-/** Answers every fetch with `respond` and collects the calls in order. */
 function stubFetch(respond: (call: Call) => Reply): Call[] {
   const calls: Call[] = [];
   mock.method(globalThis, 'fetch', async (input: string | URL, init?: RequestInit) => {

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { cleanups, context, pass, scripted, withTools } from './scripted.ts';
 
-/** The calls of `name` the scripted agent logged, with what each answered. */
 function callsOf(log: () => Record<string, unknown>[], name: string): string[] {
   return log().filter((entry) => entry['call'] === name).map((entry) => JSON.stringify(entry['result']));
 }
@@ -31,7 +30,6 @@ describe('acp tools', () => {
         return { type: 'string', format: 'uri' };
       }
     }
-    // ArkType's shape: the schema is a function carrying `~standard`.
     const inputSchema = Object.assign((value: unknown) => value, {
       '~standard': {
         version: 1 as const,

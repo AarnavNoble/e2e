@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import { decodeSync } from '@swc/anyfiles-image';
 import { credentials, expect } from 'e2e';
 
-/**
- * The Windows Forms sign-in form, the counterpart of the AppKit suite in
- * `tests/sign-in.e2e.ts`: the same steps through UI Automation, with the app
- * in the background.
- */
 test.describe('sign-in form on Windows', () => {
   test.beforeEach(async ({ app }) => {
     await app.open();
@@ -54,8 +49,6 @@ test.describe('sign-in form on Windows', () => {
   });
 
   test('refuses Control+A with the app in the background, and sends nothing', async ({ screen }) => {
-    // A combo with Control reaches an app in the background only through the real keyboard, which would type into
-    // the window in front, so without physicalInput it is refused before any key goes.
     const username = screen.getByRole('textbox', 'Username');
     await username.fill('grace');
     const refused = await username.press('ControlOrMeta+a', { timeout: 1_000 }).then(
@@ -63,8 +56,6 @@ test.describe('sign-in form on Windows', () => {
       (cause: unknown) => cause,
     );
     expect(refused).toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: expect.stringContaining('physicalInput') });
-    // Nothing was selected: a fill leaves the caret at the start of the field, as Windows' own text write does, so the
-    // text typed next goes in before the text already there rather than replacing it.
     await username.pressSequentially('ada');
     await expect(username).toHaveValue('adagrace');
   });
@@ -87,9 +78,7 @@ test.describe('sign-in form on Windows', () => {
       (cause: unknown) => cause,
     );
     expect(refused).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('a dialog is open over it') });
-    // A box that already shows the state asked for is left alone, with no wait.
     await screen.getByRole('checkbox', 'Remember me').uncheck({ timeout: 1_000 });
-    // The tap waits while the dialog is open, and goes once it closes.
     const tap = signIn.tap().then(
       () => undefined,
       (cause: unknown) => cause,
@@ -110,14 +99,12 @@ test.describe('sign-in form on Windows', () => {
     expect(field).not.toBeNull();
     expect(beside).not.toBeNull();
     const file = await screen.screenshot('filled');
-    // Windows measures boxes and captures in the same physical pixels.
     const image = decode(new Uint8Array(readFileSync(file)));
     expect(blackShare(image, field!)).toBe(1);
     expect(blackShare(image, beside!)).toBeLessThan(0.5);
   });
 });
 
-/** A decoded capture: its width and its RGBA pixels, rows top to bottom. */
 interface Image {
   readonly width: number;
   readonly pixels: Uint8Array;
@@ -128,7 +115,6 @@ function decode(png: Uint8Array): Image {
   return { width, pixels: data };
 }
 
-/** The share of opaque black pixels inside a box, a pixel in from each edge so rounding never reaches outside it. */
 function blackShare(image: Image, box: { x: number; y: number; width: number; height: number }): number {
   let black = 0;
   let total = 0;

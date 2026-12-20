@@ -1,25 +1,3 @@
-/**
- * Golden observations: every fixture page read through each engine's intake.
- *
- * - `goldens/<page>.json` is the reference intake's semantics of a page, the
- *   raw nodes its reader answered and the tree its projection built. A run
- *   fails on any change to them.
- * - `expected/<intake>.txt` lists how another intake's semantics differ from
- *   the reference's, one difference per line with the reason it is there. A
- *   run fails on a difference the file does not list and on a listed one
- *   that no longer happens.
- * - `boxes/<platform>/<intake>.json` is every box an intake read, compared
- *   only on the platform it was written on (see `src/normalize.ts`).
- * - `expected/<intake>.locators.txt` lists the locator queries from
- *   `src/queries.ts` where another intake returns different nodes or order
- *   than the reference, checked the same way as the expected files.
- *
- * `E2E_DOM_GOLDENS_UPDATE=1` rewrites all four from the run; a new line of
- * an expected file is marked `TODO` and fails until someone writes its
- * reason. `E2E_DOM_INTAKES=web,electron` runs only the intakes named,
- * and the reference always.
- */
-
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { SemanticNode } from '@e2e-dev/core/engine';
@@ -38,7 +16,6 @@ const UPDATE = process.env['E2E_DOM_GOLDENS_UPDATE'] === '1';
 const SELECTED = process.env['E2E_DOM_INTAKES']?.split(',');
 const REFERENCE = INTAKES[0];
 const unknownIntakes = SELECTED?.filter((name) => !INTAKES.some((intake) => intake.name === name)) ?? [];
-// A misspelt name would run the reference alone and pass having compared nothing.
 if (unknownIntakes.length > 0) throw new Error(`E2E_DOM_INTAKES names no intake: ${unknownIntakes.join(', ')}. The intakes are ${INTAKES.map((intake) => intake.name).join(', ')}.`);
 const HINT = 'rerun with E2E_DOM_GOLDENS_UPDATE=1 and review the diff';
 
@@ -53,7 +30,6 @@ function write(file: string, text: string): void {
   writeFileSync(file, text);
 }
 
-/** One difference as a line of an expected file, without its reason. */
 function keyOf(page: string, intake: string, difference: Difference, count: number): string {
   return [
     page,
@@ -65,10 +41,8 @@ function keyOf(page: string, intake: string, difference: Difference, count: numb
   ].join(' | ').replaceAll('\n', ' ');
 }
 
-/** Fails if `file` has stale entries or misses differences seen in this run, or rewrites `file` when updating. */
 function checkExpected(file: string, header: string, seen: ReadonlySet<string>, pages: ReadonlySet<string>): void {
   const expected = existsSync(file) ? readExpectations(file) : new Map<string, string>();
-  // A page taken out of the fixtures never runs, so its lines would never go stale.
   const orphaned = [...expected.keys()].filter((key) => !PAGES.some((page) => key.startsWith(`${page.name} | `)));
   if (UPDATE) {
     mkdirSync(path.dirname(file), { recursive: true });
@@ -81,9 +55,7 @@ function checkExpected(file: string, header: string, seen: ReadonlySet<string>, 
 }
 
 let server: FixtureServer;
-/** What the reference read, by page, for the intakes after it. */
 const reference = new Map<string, Normalized>();
-/** Reference locator matches by page, in the order `queriesOf` returns them. */
 const referenceMatches = new Map<string, readonly string[]>();
 
 beforeAll(async () => {
@@ -101,7 +73,6 @@ it('keeps a golden file for a fixture page only', () => {
 });
 
 for (const intake of INTAKES) {
-  // The reference always runs: every other intake is compared with what it read in this run.
   describe.skipIf(intake !== REFERENCE && SELECTED !== undefined && !SELECTED.includes(intake.name))(intake.name, () => {
     let session: IntakeSession;
     const read = new Map<string, Normalized>();
@@ -122,7 +93,6 @@ for (const intake of INTAKES) {
       it(page.name, async () => {
         const observe = async (): Promise<Observation> => {
           const observation = await session.read(server.urlOf(index));
-          // Each intake listens for the engine's read at a private seam; a renamed call would otherwise look like a reader that answers nothing.
           if (observation.documents.length === 0) throw new Error(`the ${intake.name} intake saw no document of the read: it no longer listens where the engine reads`);
           return observation;
         };
@@ -160,8 +130,6 @@ for (const intake of INTAKES) {
         const resolved = await session.locate(server.urlOf(index), queries.map(({ expression }) => expression));
         const own = read.get(page.name);
         if (own === undefined) throw new Error(`${intake.name} has no read of this page to place its matches in: its own test of the page failed`);
-        // Keep the engine's match order because `first()` and `nth()` depend on it. A node with the same role and name as another is told apart by its
-        // test id, else by its place among them in the engine's own tree, found by its box: one engine reads a page's boxes the same every time.
         const identify = (node: SemanticNode): string => {
           if (node.testId !== undefined) return `${labelOf(node)} #${node.testId}`;
           const twins = own.boxes.tree.filter((boxes) => boxes['node'] === labelOf(node));
@@ -208,7 +176,6 @@ for (const intake of INTAKES) {
         write(file, text);
         return;
       }
-      // Boxes follow the host's fonts: a platform nobody recorded has none to compare with.
       if (!existsSync(file)) context.skip();
       expect(text, `${HINT} of boxes/${process.platform}/${intake.name}.json`).toBe(readFileSync(file, 'utf8'));
     });

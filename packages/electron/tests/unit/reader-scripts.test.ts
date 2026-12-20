@@ -24,7 +24,6 @@ describe('the scripts the reader depends on', () => {
   it('are registered before the held window is let go, with no answer waited for in between', () => {
     const { connection, sent } = connect();
     void startWindow(connection.session('S1'));
-    // No command was answered, and the release is out already: a held window answers nothing until it runs.
     const window = sent.filter(({ sessionId }) => sessionId === 'S1');
     const released = window.findIndex(({ method }) => method === 'Runtime.runIfWaitingForDebugger');
     expect(released).toBeGreaterThan(0);

@@ -13,7 +13,6 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const agentScript = fileURLToPath(new URL('./fixtures/scripted-agent.ts', import.meta.url));
 const password = 'acp-secret-test-value';
 const pass = { call: 'complete_step', args: { status: 'passed', summary: 'done' } };
-/** What the scripted agent does for each step, keyed by the step's text. */
 const SCRIPT = {
   'Step: Add a todo named Buy milk.': [
     { call: 'type', on: 'textbox "New todo"', args: { value: 'Buy milk' } },
@@ -55,7 +54,6 @@ describe('acp executor through the built CLI and real Chromium', () => {
   const runs: { status: Map<string, string>; prompts: string[]; log: string }[] = [];
   let artifacts: string[] = [];
 
-  /** One `e2e run`: the tests' statuses, the prompts the agent received, and its whole log, tool results included. */
   async function run(): Promise<{ status: Map<string, string>; prompts: string[]; log: string }> {
     const log = join(directory, `agent-${runs.length}.jsonl`);
     let output = '';
@@ -162,7 +160,6 @@ describe('acp executor through the built CLI and real Chromium', () => {
     expect(runs[1]?.status.get('todo flow')).toBe('passed');
     expect(runs[1]?.status.get('secret login')).toBe('passed');
     expect(runs[1]?.prompts.some((prompt) => prompt.includes('Step:'))).toBe(false);
-    // Assertions are never cached: they still reach the agent.
     expect(runs[1]?.prompts.some((prompt) => prompt.includes('Assertion: The list shows Buy milk.'))).toBe(true);
   });
 });

@@ -19,7 +19,6 @@ test('${TITLE}', async ({ app, agent, screen }) => {
 
 `;
 
-/** Supplies real tool-loop responses under a distinct model id without contacting a provider. */
 function counterModel(modelId: string): ModelInstance {
   const model = installFakeLoopModel((call) => {
     const screen = call.lastToolResult === '' ? call.prompt : call.lastToolResult;

@@ -1,11 +1,3 @@
-/**
- * A step builder that runs each step under the budget it declares, as the
- * harness does (`EngineStepOptions.timeout`): the action timeout by default,
- * the one a function returns, none of its own for false. A copy of
- * `engineStepFactory` in core's `src/run/engine-steps.ts`, which an engine's
- * tests cannot import: keep the two in step.
- */
-
 import { TestError, withTimeout, type EngineCall, type EngineStepBudget, type EngineStepFactory, type EngineStepOptions } from '@e2e-dev/core/engine';
 
 export function testSteps(actionMs: number, options: { readonly assertionMs?: number; readonly testMs?: number; readonly screenId?: string } = {}): EngineStepFactory {
@@ -29,7 +21,6 @@ export function testSteps(actionMs: number, options: { readonly assertionMs?: nu
     };
 }
 
-/** A step's own numeric `timeout`, as core reads it: 0 is no limit, and a negative or non-finite one is refused. */
 function stepTimeout(timeout: number, api: string): number {
   if (!Number.isFinite(timeout) || timeout < 0) throw new TestError('INVALID_ARGUMENT', `${api} timeout must be a finite number of milliseconds, 0 or more; got ${String(timeout)}`);
   return timeout === 0 ? Number.POSITIVE_INFINITY : timeout;

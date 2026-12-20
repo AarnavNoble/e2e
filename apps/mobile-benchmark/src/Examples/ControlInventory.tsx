@@ -31,11 +31,6 @@ const DOUBLE_TAP_WINDOW_MS = 300;
 const DELAYED_BUTTON_MS = 1500;
 const LAUNCH_ARGUMENT_NAMES = ["e2eQuoted", "e2eFlag", "e2eCount", "e2eList"] as const;
 
-/**
- * The named launch arguments the app's user defaults hold (`-name value`
- * lands in their argument domain on iOS), or `undefined` when none is set.
- * Android has no user defaults to read.
- */
 const readLaunchArguments = (): string | undefined => {
   if (Platform.OS !== "ios") return undefined;
   const found = LAUNCH_ARGUMENT_NAMES.flatMap((name) => {
@@ -45,17 +40,8 @@ const readLaunchArguments = (): string | undefined => {
   return found.length === 0 ? undefined : found.join(" ");
 };
 
-/**
- * Formats a point relative to a control as the app prints it.
- */
 const formatPoint = (x: number, y: number) => `${Math.round(x)},${Math.round(y)}`;
 
-/**
- * The deterministic contract surface: plain controls with every state exposed
- * through accessibility props, so each runner verb has a device exercise. Not
- * a hard surface. Four sections behind a tab row keep every control on
- * screen without scrolling; the header and the environment lines stay above.
- */
 export default function ControlInventory() {
   const [section, setSection] = useState<Section>("Fields");
   const colorScheme = useColorScheme();
@@ -115,12 +101,6 @@ export default function ControlInventory() {
   );
 }
 
-/**
- * Text inputs: a labeled field with a placeholder and a default value, a
- * secure field, and a field echoing the last key. A button swaps them for a
- * field that autofocuses when it mounts, a second field, and a disabled one,
- * kept at the top so the keyboard never covers the focus status.
- */
 function FieldsSection() {
   const [name, setName] = useState("Ada Lovelace");
   const [passphrase, setPassphrase] = useState("");
@@ -129,18 +109,12 @@ function FieldsSection() {
   const [focused, setFocused] = useState("none");
   const autofocusRef = useRef<TextInput>(null);
 
-  // `autoFocus` alone does not take when the field mounts from a press on
-  // this screen; the next frame's focus() does.
   useEffect(() => {
     if (!focusShown) return;
     const frame = requestAnimationFrame(() => autofocusRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [focusShown]);
 
-  /**
-   * Clears the focus status only when the field losing focus still owns it,
-   * whichever order the platform fires blur and focus in.
-   */
   const blurred = (field: string) => () => {
     setFocused((current) => (current === field ? "none" : current));
   };
@@ -232,11 +206,6 @@ function FieldsSection() {
   );
 }
 
-/**
- * Stateful controls: a switch, a checkbox, a radio group, a disabled button,
- * a button that enables itself after mount, and a hidden text with a visible
- * twin. Every state change echoes into a status line.
- */
 function TogglesSection() {
   const [wifi, setWifi] = useState(false);
   const [newsletter, setNewsletter] = useState(false);
@@ -328,11 +297,6 @@ function TogglesSection() {
   );
 }
 
-/**
- * Pointer surfaces: a long-press target and a double-tap target that echo the
- * gesture, a pad that reports the tapped point relative to itself, a pad that
- * reports a swipe's start and end, and a three-row list.
- */
 function GesturesSection() {
   const [gesture, setGesture] = useState("none");
   const [taps, setTaps] = useState("0 taps");
@@ -342,10 +306,6 @@ function GesturesSection() {
   const tapCountRef = useRef(0);
   const swipeStartRef = useRef({ x: 0, y: 0 });
 
-  /**
-   * Detects a double tap from consecutive presses and reports the count and
-   * the gap, so a pair that missed the window still shows what arrived.
-   */
   const handleDoubleTapCandidate = () => {
     const now = Date.now();
     const gap = now - lastTapRef.current;
@@ -355,9 +315,6 @@ function GesturesSection() {
     setGesture(tapCountRef.current > 1 && gap <= DOUBLE_TAP_WINDOW_MS ? "double tap" : "single tap");
   };
 
-  /**
-   * Reports where a tap landed, relative to the pad's top-left corner.
-   */
   const handlePadPress = (event: GestureResponderEvent) => {
     setPad(formatPoint(event.nativeEvent.locationX, event.nativeEvent.locationY));
   };
@@ -429,30 +386,17 @@ function GesturesSection() {
   );
 }
 
-/** The initial read can arrive before the network reports a connection state. */
 function connectionLabel(connected: boolean | undefined): string {
   if (connected === undefined) return "unknown";
   return connected ? "connected" : "disconnected";
 }
 
-/**
- * What the device tells the app: the network state as it changes, the
- * locale it launched in, the position a button reads, and a biometric prompt
- * a button raises. Each line is the readback for one `device` fixture method
- * that has no other surface.
- */
 function DeviceSection() {
   const network = useNetworkState();
   const [location, setLocation] = useState("location: not read");
   const [biometrics, setBiometrics] = useState("biometrics: idle");
   const readRef = useRef(0);
 
-  /**
-   * Reads the current position once permission is granted and prints it to
-   * four decimals, the precision a fixture sets it with. Only the newest read
-   * reports: an older one finishing last would print a fix the fixture has
-   * since moved.
-   */
   const readLocation = async () => {
     readRef.current += 1;
     const read = readRef.current;
@@ -466,8 +410,6 @@ function DeviceSection() {
         report("location: permission denied");
         return;
       }
-      // Highest accuracy reads the GPS provider, the one an emulator's fix feeds;
-      // Android otherwise offers Google's "Location Accuracy" dialog over the app on the first read.
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest, mayShowUserSettingsDialog: false });
       report(`location: ${position.coords.latitude.toFixed(4)}, ${position.coords.longitude.toFixed(4)}`);
     } catch (error) {
@@ -475,10 +417,6 @@ function DeviceSection() {
     }
   };
 
-  /**
-   * Raises the biometric prompt and prints its outcome; without an enrolled
-   * sensor there is no prompt to raise.
-   */
   const unlock = async () => {
     setBiometrics("biometrics: authenticating");
     try {

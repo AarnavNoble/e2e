@@ -1,10 +1,3 @@
-/**
- * Shared process-level lifecycle for session hosts (`e2e mcp` and the
- * `e2e session` daemon): signal and stray-rejection guards, config-load
- * tracking, exit-time project telemetry lookup, and project `SessionHost`
- * wiring.
- */
-
 import { setTimeout as delay } from 'node:timers/promises';
 import { isAbandonedRejection } from '@e2e-dev/core/lib/internal/abandoned';
 import { errorMessage } from '@e2e-dev/core/lib/internal/errors';
@@ -23,7 +16,6 @@ import { SessionHost, type SessionHostOptions } from './host.ts';
 import type { SessionOutput } from './output.ts';
 import { connectHeldTest } from './step-attachment.ts';
 
-/** How long exit waits on the project config for its `telemetry` key. */
 const EXIT_CONFIG_READ_MS = 2_000;
 
 export interface SessionProcessGuard {
@@ -32,13 +24,6 @@ export interface SessionProcessGuard {
   readonly dispose: () => void;
 }
 
-/**
- * Installs signal, uncaughtException, unhandledRejection, and config-load
- * hooks for a long-lived session host process, routing stray errors from
- * `run_code` and standalone test runs to their owners and logging everything
- * else redacted before calling `onStop`. A second signal during teardown
- * kills managed app process groups and exits 130 immediately.
- */
 export function guardSessionProcess(options: {
   readonly output: Pick<SessionOutput, 'log' | 'report'>;
   readonly prefix: string;
@@ -60,9 +45,6 @@ export function guardSessionProcess(options: {
     killManagedProcessGroups();
     process.exit(130);
   };
-  // Node would print an uncaught error straight to stderr past redaction and
-  // exit with apps still running. Log it redacted, held like user output while
-  // a config loads, and shut down cleanly.
   const onUncaught = (cause: unknown): void => {
     if (claimRunCodeStray(cause, warn)) return;
     didCrash = true;
@@ -85,7 +67,6 @@ export function guardSessionProcess(options: {
   const loadedConfigs = new Set<string>();
   const stopRecordingConfigs = onConfigLoaded((_config, configPath) => void loadedConfigs.add(configPath));
 
-  // Bun keeps one instance of each project module (`config/bun-loader.ts`): two live sessions would share their helpers.
   if (onBun && (options.maxSessions ?? 1) > 1) {
     output.log(`${prefix}: --max-sessions ${options.maxSessions} ignored: on Bun, one session is open at a time`);
   }
@@ -103,13 +84,6 @@ export function guardSessionProcess(options: {
   };
 }
 
-/**
- * Reads the host's project config's `telemetry` before the process exits when
- * no session loaded that config yet. Read at exit, not at startup, so a slow
- * or broken config never holds up the handshake. Held and redacted like a
- * session's load. Returns true only when the policy check finishes in time
- * and allows the session event.
- */
 export async function readProjectTelemetry(
   project: { readonly cwd: string; readonly config: string | undefined; readonly loaded: ReadonlySet<string> },
   output: Pick<SessionOutput, 'withholdDuring'>,
@@ -143,7 +117,6 @@ export interface ProjectSessionHostOptions {
   readonly onEmpty?: SessionHostOptions['onEmpty'];
 }
 
-/** Creates a `SessionHost` wired to a project directory, config loader, engine loader, and held-test attachment socket. */
 export function createProjectSessionHost(options: ProjectSessionHostOptions): SessionHost {
   const { cwd, version, gateway, env, output, log } = options;
   return new SessionHost({

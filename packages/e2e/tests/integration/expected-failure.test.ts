@@ -79,7 +79,6 @@ test('times out', { fail: 'too slow', timeout: 500 }, async () => {
       expect(normal.status).toBe('passed');
       expect(normal.expectedFailure).toBeUndefined();
       expect(normal.attempts[0]?.expectedFailure).toBeUndefined();
-      // A falsy condition does not mark the test, as in Playwright: an unset env var is undefined.
       const unset = byTitle('unset condition runs as normal');
       expect(unset.status).toBe('passed');
       expect(unset.expectedFailure).toBeUndefined();
@@ -102,12 +101,10 @@ test('times out', { fail: 'too slow', timeout: 500 }, async () => {
       const skipped = byTitle('marked then skipped');
       expect(skipped.status).toBe('skipped');
       expect(skipped.expectedFailure).toBeUndefined();
-      // A skip wins beside a failure too: the attempt fails as an unmarked one would.
       const softSkipped = byTitle('soft failure then skipped');
       expect(softSkipped.status).toBe('failed');
       expect(softSkipped.attempts[0]?.expectedFailure).toBeUndefined();
 
-      // An engine failure is not a test failure: the mark records but does not cover it.
       const engine = byTitle('engine failure');
       expect(engine.status).toBe('failed');
       expect(engine.attempts[0]?.error).toMatchObject({ category: 'infrastructure', code: 'ENGINE_FAILURE' });
@@ -276,7 +273,6 @@ test.describe('checkout', { serial: true }, () => {
 test('consumer', { session: 'admin' }, async () => {});
 `;
       const { outcome, project } = await runProject({ 'tests/refused.e2e.ts': file }, {});
-      // A falsy condition does nothing, so a serial group member may make the call.
       expect(resultByTitle(outcome, 'pays').status).toBe('passed');
       expect(resultByTitle(outcome, 'sign in').attempts[0]?.error?.code).toBe('INVALID_ARGUMENT');
       const member = outcome.report.run.serialGroups[0]?.attempts[0]?.members[0];

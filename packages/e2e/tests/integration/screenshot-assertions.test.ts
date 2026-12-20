@@ -1,11 +1,3 @@
-/**
- * `toHaveScreenshot` through the real runner over the fake engine, so what
- * is tested is the engine-neutral path: pixels from `observe`, of the
- * viewport or the whole page, scaled to CSS pixels, cut to a locator's box
- * or a clip, masked, compared against the PNG stored beside the test file,
- * and rewritten under `updateSnapshots`.
- */
-
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { decodeSync, encodeSync } from '@swc/anyfiles-image';
@@ -34,7 +26,6 @@ const TREE: SemanticNode = {
   ],
 };
 
-/** A screen of one background color with the button drawn in another, `scale` image pixels per viewport pixel. */
 function screenPng(background: Rgb, button: Rgb, scale = 1): ObservationPixels {
   const width = WIDTH * scale;
   const height = HEIGHT * scale;
@@ -54,20 +45,17 @@ function screenPng(background: Rgb, button: Rgb, scale = 1): ObservationPixels {
   return { data: new Uint8Array(encodeSync({ width, height, data: rgba }, { format: 'png' })), mediaType: 'image/png', scale };
 }
 
-/** A white page `height` CSS pixels tall and as wide as the viewport, at `scale` image pixels per CSS pixel, scrolled down by `scrollY`. */
 function pagePng(height: number, scrollY: number, scale = 1): ObservationPixels {
   const rgba = new Uint8Array(WIDTH * scale * height * scale * 4).fill(255);
   const data = new Uint8Array(encodeSync({ width: WIDTH * scale, height: height * scale, data: rgba }, { format: 'png' }));
   return { data, mediaType: 'image/png', scale, scroll: { x: 0, y: scrollY } };
 }
 
-/** The RGB of one pixel of an image the runner stored. */
 function rgbAt(image: { width: number; data: Uint8Array }, x: number, y: number): number[] {
   const at = (y * image.width + x) * 4;
   return [...image.data.subarray(at, at + 3)];
 }
 
-/** The tree with a secure field on screen. */
 const SECURE_TREE: SemanticNode = {
   ...TREE,
   children: [...TREE.children!, { ref: { id: 'password', revision: '' }, role: 'textbox', name: 'Password', states: { secure: true, hidden: false } }],
@@ -77,16 +65,12 @@ const WHITE: Rgb = [255, 255, 255];
 const BLUE: Rgb = [0, 0, 255];
 const RED: Rgb = [255, 0, 0];
 
-/** What a screen engine does beside showing its screen. */
 interface ScreenEngineOptions {
   readonly tree?: SemanticNode;
-  /** Runs before every observation: a wait, or a throw. */
   readonly observe?: () => void | Promise<void>;
-  /** Captures the whole page; without it a `fullPage` capture is `UNSUPPORTED_CAPABILITY`. */
   readonly fullPage?: boolean;
 }
 
-/** A fake engine whose screen is `current()`, recording every observe option it was asked for. */
 function screenEngine(
   current: () => ObservationPixels | undefined,
   { tree = TREE, observe, fullPage = false }: ScreenEngineOptions = {},
@@ -121,7 +105,6 @@ function attemptOf(outcome: RunOutcome, title: string) {
   return result.attempts.at(-1)!;
 }
 
-/** The PNG at `file` as RGBA, which is how the runner writes every screenshot it stores. */
 function readPng(file: string): { width: number; height: number; data: Uint8Array } {
   const { width, height, data, info } = decodeSync(readFileSync(file), { formats: ['png'] });
   if (info.format !== 'png' || info.colorType !== 'rgba' || info.bitDepth !== 8) throw new Error(`${file} is not an 8-bit RGBA PNG`);
@@ -167,7 +150,6 @@ describe('toHaveScreenshot', () => {
         const step = attempt.steps.find((candidate) => candidate.api === 'expect.toHaveScreenshot')!;
         const attached = attempt.artifacts.filter((artifact) => step.artifacts.includes(artifact.id));
         expect(attached.map((artifact) => path.posix.basename(artifact.path!))).toEqual(['home-diff.png', 'home-actual.png', 'home-expected.png']);
-        // The message names each image where the user finds it, relative to the project.
         for (const [label, artifact] of [['diff', attached[0]], ['actual', attached[1]], ['expected', attached[2]]] as const) {
           expect(attempt.error?.message).toContain(`\n${label}: .e2e/results/${artifact!.path}`);
           expect(existsSync(path.join(project.dir, '.e2e', 'results', artifact!.path!))).toBe(true);
@@ -206,7 +188,6 @@ test('crops and masks', async ({ screen }) => {
         expect([full.width, full.height]).toEqual([WIDTH, HEIGHT]);
         const clock = (15 * WIDTH + 310) * 4;
         expect([...full.data.subarray(clock, clock + 3)]).toEqual([0, 255, 0]);
-        // The first run stops at the first missing screenshot; two more write the button's two.
         await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
         await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
         for (const name of [`crops-and-masks-1${SUFFIX}.png`, `crops-and-masks-2${SUFFIX}.png`]) {
@@ -280,7 +261,6 @@ test('looser pixels', async ({ screen }) => {
       const pixels = BUTTON.width * BUTTON.height;
       type Tolerance = NonNullable<NonNullable<E2EConfig['expect']>['toHaveScreenshot']>;
       const under = (toHaveScreenshot: Tolerance) => ({ appUrl: FAKE_APP_URL, config: fakeConfig(fake, { expect: { toHaveScreenshot } }) });
-      /** Which of the four tests pass under a config tolerance. */
       const passes = async (toHaveScreenshot: Tolerance): Promise<boolean[]> => {
         const outcome = await runExisting(project, under(toHaveScreenshot));
         return ['from the config', 'stricter pixels', 'stricter ratio', 'looser pixels'].map((title) => attemptOf(outcome, title).error === undefined);
@@ -289,12 +269,10 @@ test('looser pixels', async ({ screen }) => {
       try {
         screen = screenPng(WHITE, RED);
         expect(await passes({})).toEqual([false, false, false, true]);
-        // A call that sets either budget uses neither of the config's.
         expect(await passes({ maxDiffPixels: pixels })).toEqual([true, false, false, true]);
         expect(await passes({ maxDiffPixelRatio: pixels / (WIDTH * HEIGHT) })).toEqual([true, false, false, true]);
         expect(await passes({ maxDiffPixelRatio: 0 })).toEqual([false, false, false, true]);
         expect(await passes({ maxDiffPixels: pixels, maxDiffPixelRatio: (pixels - 1) / (WIDTH * HEIGHT) })).toEqual([false, false, false, true]);
-        // No call sets a threshold, so every one takes the config's, under which no pixel differs.
         expect(await passes({ threshold: 1 })).toEqual([true, true, true, true]);
       } finally {
         project.cleanup();
@@ -558,7 +536,6 @@ test('page', async ({ screen }) => {
         expect([page.width, page.height]).toEqual([WIDTH, HEIGHT * 3]);
         expect(rgbAt(page, 310, 600 + 15)).toEqual([0, 255, 0]);
         expect(rgbAt(page, 310, 15)).toEqual([...WHITE]);
-        // The first run stops at the first missing screenshot; the next writes the clip, kept to the part on the page.
         await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
         const footer = readPng(path.join(directory, `footer${SUFFIX}.png`));
         expect([footer.width, footer.height]).toEqual([200, 100]);
@@ -600,7 +577,6 @@ test('clip below the viewport', async ({ screen }) => {
           code: 'INVALID_ARGUMENT',
           message: expect.stringContaining('on a locator compares the match\'s box and takes no clip'),
         });
-        // The viewport does not grow while the call waits, so a clip outside it fails at once, not at the timeout.
         const below = attemptOf(outcome, 'clip below the viewport');
         expect(below.error).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining(`is outside the ${WIDTH}x${HEIGHT} viewport`) });
         expect(below.durationMs).toBeLessThan(10_000);
@@ -660,7 +636,6 @@ test('threshold', async ({ screen }) => {
 });
 `;
       const options = { appUrl: FAKE_APP_URL, config: fakeConfig(fake) };
-      // The first run writes every screenshot; the small one is then replaced by one of another size.
       const { project } = await runProject({ 'tests/edges.e2e.ts': test }, options);
       try {
         const directory = path.join(project.dir, 'tests', 'edges.e2e.ts-snapshots');
@@ -674,7 +649,6 @@ test('threshold', async ({ screen }) => {
         expect(threshold.error?.message).toContain(`${BUTTON.width * BUTTON.height} pixels`);
         expect(threshold.steps.filter((step) => step.api === 'expect.toHaveScreenshot').map((step) => step.status)).toEqual(['passed', 'failed']);
 
-        // One capture outlasts the whole 1 s budget.
         delayMs = 1_100;
         const late = await runProject({ 'tests/late.e2e.ts': SCREEN_TEST }, options);
         try {
@@ -717,7 +691,6 @@ test('threshold', async ({ screen }) => {
         expect(attempt.error).toMatchObject({ code: 'ASSERTION_FAILED', message: expect.stringContaining(`${BUTTON.width * BUTTON.height} pixels`) });
         expect(attempt.artifacts.map((artifact) => path.posix.basename(artifact.path ?? ''))).toContain('home-diff.png');
 
-        // The second capture starts with most of the budget left and never answers: that is a hang, not the deadline.
         observations = 0;
         hangsAt = 2;
         const hung = attemptOf(await runExisting(project, options), 'home');
@@ -994,9 +967,7 @@ test('home', async ({ screen }) => {
       try {
         const stored = path.join(project.dir, 'tests', 'home.e2e.ts-snapshots', `home${SUFFIX}.png`);
         expect(attemptOf(outcome, 'home').status).toBe('passed');
-        // Unmodified 1:1 PNG bytes are written directly without re-encoding.
         expect(Buffer.compare(readFileSync(stored), raw.data)).toBe(0);
-        // Byte-identical capture matches via the byte-equality fast path.
         const second = await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
         expect(attemptOf(second, 'home').status).toBe('passed');
       } finally {
@@ -1040,14 +1011,12 @@ test('device masked button', async ({ screen }) => {
       try {
         const directory = path.join(p3x.dir, 'tests', 'device.e2e.ts-snapshots');
         const storedScreen = path.join(directory, `screen-3x${SUFFIX}.png`);
-        // Unmodified native PNG bytes are written verbatim when there is no crop or mask.
         expect(Buffer.compare(readFileSync(storedScreen), raw3x.data)).toBe(0);
         const full = readPng(storedScreen);
         expect([full.width, full.height]).toEqual([WIDTH * 3, HEIGHT * 3]);
 
         const maskedScreen = readPng(path.join(directory, `screen-masked-3x${SUFFIX}.png`));
         expect([maskedScreen.width, maskedScreen.height]).toEqual([WIDTH * 3, HEIGHT * 3]);
-        // Clock rect is { x: 300, y: 10, width: 50, height: 10 } in logical coords -> { x: 900, y: 30, width: 150, height: 30 } at 3x.
         expect(rgbAt(maskedScreen, 900, 30)).toEqual([0, 255, 0]);
         expect(rgbAt(maskedScreen, 1049, 59)).toEqual([0, 255, 0]);
         expect(rgbAt(maskedScreen, 899, 30)).toEqual([...WHITE]);
@@ -1065,7 +1034,6 @@ test('device masked button', async ({ screen }) => {
         p3x.cleanup();
       }
 
-      // Clip, masks, outside-viewport error reporting in logical units, and config default + per-call override on a 2x screen.
       const { fake: fake2x } = screenEngine(() => screenPng(WHITE, BLUE, 2));
       const clipAndConfigTest = `import { test, expect } from 'e2e';
 
@@ -1111,7 +1079,6 @@ test('device clip outside viewport', async ({ screen }) => {
         expect(rgbAt(clipped, (310 - 90) * 2, 15 * 2)).toEqual([0, 255, 0]);
         expect(rgbAt(clipped, 0, 0)).toEqual([...WHITE]);
 
-        // Outside-viewport error reports logical viewport size matching the clip coordinate units.
         const outside = attemptOf(clipOutcome, 'device clip outside viewport');
         expect(outside.error).toMatchObject({
           code: 'INVALID_ARGUMENT',
@@ -1121,7 +1088,6 @@ test('device clip outside viewport', async ({ screen }) => {
         p2x.cleanup();
       }
 
-      // fullPage with scroll, mask, and clip at 2x device scale.
       const { fake: fakePage2x } = screenEngine(() => pagePng(HEIGHT * 3, 600, 2), { fullPage: true });
       const pageTest = `import { test, expect } from 'e2e';
 
@@ -1164,7 +1130,6 @@ test('corrupt', async ({ screen }) => {
 `;
       const { project } = await runProject({ 'tests/corrupt.e2e.ts': suite }, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });
       try {
-        // Identical truncated bytes on disk and from the engine must fail as INVALID_ARGUMENT, not short-circuit.
         const storedFile = path.join(project.dir, 'tests', 'corrupt.e2e.ts-snapshots', `corrupt${SUFFIX}.png`);
         mkdirSync(path.dirname(storedFile), { recursive: true });
         writeFileSync(storedFile, truncated);
@@ -1173,7 +1138,6 @@ test('corrupt', async ({ screen }) => {
           code: 'INVALID_ARGUMENT',
           message: expect.stringContaining('could not read the stored screenshot'),
         });
-        // A directory at the stored path must also map to INVALID_ARGUMENT rather than a raw EISDIR error.
         rmSync(storedFile, { force: true });
         mkdirSync(storedFile, { recursive: true });
         const dirRun = await runExisting(project, { appUrl: FAKE_APP_URL, config: fakeConfig(fake) });

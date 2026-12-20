@@ -1,9 +1,3 @@
-/**
- * The runner's config: the project config `@e2e-dev/core` resolves too
- * (`resolveProjectConfig`), plus the reporters, test filters, services,
- * and telemetry switch only a run reads.
- */
-
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { isPlainObject, rejectUnknownKeys } from '@e2e-dev/core/lib/internal/options';
 import { describeValue, optionalBoolean, timerMs } from '@e2e-dev/core/lib/config/validate';
@@ -33,12 +27,10 @@ export interface ResolvedRunConfig extends ResolvedConfig {
   readonly telemetry: boolean;
 }
 
-/** The flags that replace config keys, `--reporter` among them. */
 export interface RunCliOverrides extends CliOverrides {
   reporters?: readonly BuiltinReporter[];
 }
 
-/** Resolves a config file's export for the runner: the project config, then its reporters, filters, services, and telemetry switch. */
 export function resolveConfig(
   raw: E2EConfig,
   options: {
@@ -82,11 +74,6 @@ export function resolveConfig(
   };
 }
 
-/**
- * Resolves `services` from a map of names to `defineService` entries.
- * Entries are checked structurally rather than with `instanceof` because
- * the config may import a different copy of `e2e`.
- */
 function resolveServices(raw: E2EConfig['services']): readonly (readonly [string, Service<object, boolean>])[] {
   if (raw === undefined) {
     return [];
@@ -119,13 +106,6 @@ function resolveServices(raw: E2EConfig['services']): readonly (readonly [string
   });
 }
 
-/**
- * The names of the services in `needs`, the `needs` of `owner`. Each value
- * must be the object `services` has under the same key. Services are matched
- * by identity, so a copy of one, or a second `defineService` call with the
- * same options, is a different service. `names` maps each configured
- * service to its name.
- */
 function neededNames(owner: string, needs: Readonly<Record<string, unknown>> | undefined, names: ReadonlyMap<unknown, string>, raw: E2EConfig['services']): readonly string[] {
   return Object.entries(needs ?? {}).map(([key, service]) => {
     const name = names.get(service);
@@ -159,11 +139,6 @@ function neededNames(owner: string, needs: Readonly<Record<string, unknown>> | u
   });
 }
 
-/**
- * `services` in startup order: each service after the ones it needs, and
- * otherwise in key order. Services that need each other in a cycle are
- * `INVALID_CONFIG`.
- */
 function startupOrder(services: readonly ResolvedService[]): readonly ResolvedService[] {
   const ordered: ResolvedService[] = [];
   const waiting = [...services];
@@ -181,10 +156,6 @@ function startupOrder(services: readonly ResolvedService[]): readonly ResolvedSe
   return ordered;
 }
 
-/**
- * A cycle among `waiting`, services that each need another of them, as
- * names joined by arrows, like `seed -> backend -> seed`.
- */
 function cycleOf(waiting: readonly ResolvedService[]): string {
   const path: string[] = [];
   let next = waiting[0]?.name;
@@ -200,16 +171,6 @@ function cycleOf(waiting: readonly ResolvedService[]): string {
   return (next === undefined ? path : [...path.slice(path.indexOf(next)), next]).join(' -> ');
 }
 
-/**
- * Resolves `reporters` into reporter objects, an id into its built-in
- * factory's reporter with default options. `--reporter` replaces the
- * built-ins only, keeping the options of one the config configured: a
- * third-party reporter has no id to name on the command line, so a CI flag
- * choosing `list,junit` never drops the upload a config asked for. One
- * interactive reporter at most shows the run. A `list`, `dot`, or `line` id, or
- * its factory called without a `stream`, prints to stderr beside `json`,
- * leaving stdout to the report. An id named twice runs once.
- */
 export function resolveReporters(raw: Pick<E2EConfig, 'reporters'>, cli: RunCliOverrides): readonly Reporter[] {
   const configured = raw.reporters ?? ['list'];
   if (!Array.isArray(configured)) {
@@ -218,8 +179,6 @@ export function resolveReporters(raw: Pick<E2EConfig, 'reporters'>, cli: RunCliO
       'reporters must be an array of reporter ids and reporter objects',
     );
   }
-  // A built-in named by id is made once the selection is known, since
-  // `list`, `dot`, and `line` print to stderr beside `json`.
   type Built = { readonly id: BuiltinReporter; readonly reporter: Reporter | undefined };
   const builtins: Built[] = [];
   const others: Reporter[] = [];
@@ -251,7 +210,6 @@ export function resolveReporters(raw: Pick<E2EConfig, 'reporters'>, cli: RunCliO
       `reporters ${names.slice(0, -1).join(', ')} and ${names.at(-1)} are all interactive: each would show the run in the terminal, everything printed twice; run one of them`,
     );
   }
-  // A view by id moved to stderr above; one told to print to stdout would garble the document.
   const onStdout = chosen.find((entry) => entry.reporter !== undefined && builtinMark(entry.reporter)?.stream === 'stdout');
   if (onStdout !== undefined && chosen.some((entry) => entry.id === 'json')) {
     throw new ConfigurationError(
@@ -262,7 +220,6 @@ export function resolveReporters(raw: Pick<E2EConfig, 'reporters'>, cli: RunCliO
   return reporters;
 }
 
-/** One entry of `reporters`: a built-in id, or an object checked structurally, never with `instanceof`. */
 function resolveReporter(entry: unknown, label: string): BuiltinReporter | Reporter {
   if (typeof entry === 'string') {
     if (!isBuiltinReporter(entry)) {
@@ -287,13 +244,6 @@ function resolveReporter(entry: unknown, label: string): BuiltinReporter | Repor
 
 const MAX_FILTER_NAME = 256;
 
-/**
- * Resolves `filters`: a list of test filters, each checked structurally,
- * never with `instanceof`, since the config may import another copy of
- * `e2e`. A filter's name is how the report and errors tell it apart, so
- * names are unique. Workers resolve it too and never call a filter, so the
- * check stays synchronous.
- */
 function resolveTestFilters(raw: E2EConfig['filters']): readonly TestFilter[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
@@ -326,14 +276,12 @@ function resolveTestFilters(raw: E2EConfig['filters']): readonly TestFilter[] {
   });
 }
 
-/** Structural test filter check: a string name and a `filter` function. */
 function isTestFilter(value: unknown): value is TestFilter {
   if (typeof value !== 'object' || value === null) return false;
   const { name, filter } = value as { name?: unknown; filter?: unknown };
   return typeof name === 'string' && typeof filter === 'function';
 }
 
-/** Structural reporter check: a non-empty name, `interactive` a boolean when present, and at least one hook, each a function when present. */
 function isReporter(value: unknown): value is Reporter {
   if (typeof value !== 'object' || value === null) return false;
   const { name, interactive, onEvent, reportFiles, onRunFinished, onSummary } = value as Record<keyof Reporter, unknown>;

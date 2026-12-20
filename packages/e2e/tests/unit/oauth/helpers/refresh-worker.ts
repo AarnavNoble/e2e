@@ -1,9 +1,3 @@
-/**
- * One worker process for the cross-process refresh test: it makes one call
- * over the login stored in the file at argv[2], refreshing against the token
- * endpoint at argv[3], and prints the status the API at argv[4] answered.
- */
-
 import { createOAuthFetch } from '../../../../src/oauth/fetch.ts';
 import { FileCredentialStore } from '../../../../src/oauth/store.ts';
 import { expiryFrom, requestTokens } from '../../../../src/oauth/token-endpoint.ts';

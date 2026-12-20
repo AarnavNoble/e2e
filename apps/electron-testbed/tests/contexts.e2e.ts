@@ -29,7 +29,6 @@ test.describe('contexts', () => {
     await expect(second.screen.getByTestId('count')).toHaveText('1');
     await expect(screen.getByTestId('count')).toHaveText('0');
 
-    // Each relaunches on its own data: only the first remembers a user.
     await app.close();
     await app.open();
     await second.app.close();

@@ -19,7 +19,6 @@ const execFileAsync = promisify(execFile);
 
 type CountingProvider = OAuthProvider<OAuthCredentials, never> & { refreshes: string[] };
 
-/** Refreshes rotate the refresh token and reject a token that was already rotated, like SpaceXSI and ChatGPT do. */
 function provider(overrides: Partial<OAuthProvider<OAuthCredentials, never>> = {}): CountingProvider {
   const self: CountingProvider = {
     id: 'test',
@@ -127,7 +126,6 @@ describe('createOAuthFetch', () => {
   ])('%s', async (_case, lifetime, refreshes, authorization) => {
     const api = await serve((_request, response) => json(response, 200, {}));
     const store = new MemoryCredentialStore({ test: { access: 'stale', refresh: 'rt-0', expires: 1 } });
-    // Another process refreshed and wrote a different token while this one waited for the lock.
     store.exclusive = async (providerId, refresh) => {
       await store.set(providerId, { access: 'theirs', refresh: 'rt-1', expires: Date.now() + lifetime });
       return refresh();
@@ -157,7 +155,6 @@ describe('createOAuthFetch', () => {
         }
         issued += 1;
         live = { access: `at-${issued}`, refresh: `rt-${issued}` };
-        // Long enough for every worker to reach the token endpoint while the first refresh is still out.
         await new Promise((resolve) => setTimeout(resolve, 500));
         json(response, 200, { access_token: live.access, refresh_token: live.refresh, expires_in: 3600 });
       });
@@ -167,7 +164,6 @@ describe('createOAuthFetch', () => {
         fileURLToPath(new URL('./helpers/refresh-worker.ts', import.meta.url)),
       ];
       const args = [...worker, file, `${vendor.url}/token`, `${vendor.url}/api`];
-      // Killed when the test ends, even on a timeout, so a worker that hangs is not left running.
       const children: ChildProcess[] = [];
       onTestFinished(() => {
         for (const child of children) child.kill('SIGKILL');
@@ -187,10 +183,8 @@ describe('createOAuthFetch', () => {
 
   it('shares one refresh between model instances that each read the same environment variable', async () => {
     const api = await serve((_request, response) => json(response, 200, {}));
-    // A login no other test uses: refresh state is shared by the variable's value for the whole process.
     const env = { [CREDENTIALS_ENV]: JSON.stringify({ test: { access: 'env-stale', refresh: 'rt-0', expires: Date.now() + 1_000 } }) };
     const testProvider = provider();
-    // Each model constructor builds its own store over the variable.
     const first = createOAuthFetch(testProvider, { store: defaultCredentialStore(env), userAgent: 'p' });
     const second = createOAuthFetch(testProvider, { store: defaultCredentialStore(env), userAgent: 'p' });
     await Promise.all([first(api.url), second(api.url)]);
@@ -211,7 +205,6 @@ describe('createOAuthFetch', () => {
         if (testProvider.refreshes.includes(credentials.refresh)) throw new OAuthError('LOGIN_REQUIRED', `refresh token ${credentials.refresh} was already used`);
         testProvider.refreshes.push(credentials.refresh);
         const n = testProvider.refreshes.length;
-        // The first renewal lapses at once, so the next call refreshes the kept login again.
         return { access: `fresh-${n}`, refresh: `rt-${n}`, expires: n === 1 ? Date.now() : Date.now() + 3_600_000 };
       },
     });
@@ -248,7 +241,6 @@ describe('createOAuthFetch', () => {
     store.replace = async () => {
       throw new Error('ENOSPC: no space left on device');
     };
-    // The next read returns what the store held when it started, once released.
     const get = store.get.bind(store);
     let release: (() => void) | undefined;
     let held: Promise<void> | undefined = new Promise<void>((resolve) => (release = resolve));
@@ -262,7 +254,6 @@ describe('createOAuthFetch', () => {
     const testProvider = provider();
     const fetch = createOAuthFetch(testProvider, { store, userAgent: 'p' });
     const slow = fetch(api.url);
-    // Meanwhile a login lands, expiring, and another call renews it but cannot save the result.
     await store.set('test', { access: 'signed-in', refresh: 'rt-signed-in', expires: Date.now() + 1_000 });
     await expect(fetch(api.url)).rejects.toMatchObject({ code: 'FLOW_FAILED' });
     release!();
@@ -278,7 +269,6 @@ describe('createOAuthFetch', () => {
     store.replace = async () => {
       throw new Error('ENOSPC: no space left on device');
     };
-    // Once armed, the next read returns what the store held when it started, once released.
     const get = store.get.bind(store);
     let release: (() => void) | undefined;
     let held: Promise<void> | undefined;
@@ -301,13 +291,11 @@ describe('createOAuthFetch', () => {
       },
     });
     const fetch = createOAuthFetch(testProvider, { store, userAgent: 'p' });
-    // One call renews the old login; while the vendor answers, a login lands and a second call starts reading.
     const renewing = fetch(api.url);
     await refreshed;
     await store.set('test', { access: 'signed-in', refresh: 'rt-signed-in', expires: Date.now() + 3_600_000 });
     held = new Promise<void>((resolve) => (release = resolve));
     const slow = fetch(api.url);
-    // The renewal can't be saved, so it is kept, standing in for the old login.
     finish!();
     await expect(renewing).rejects.toMatchObject({ code: 'FLOW_FAILED' });
     release!();
@@ -333,7 +321,6 @@ describe('createOAuthFetch', () => {
     const testProvider = provider();
     testProvider.refreshes.push('rt-0');
     const fetch = createOAuthFetch(testProvider, { store, userAgent: 'p' });
-    // The other process rotated the token and stores it a moment after this one was rejected.
     await onFakeTimeouts(async () => {
       setTimeout(() => void store.set('test', { access: 'theirs', refresh: 'rt-1', expires: Date.now() + 3_600_000 }), 300);
       await fetch(api.url);
@@ -362,7 +349,6 @@ describe('createOAuthFetch', () => {
     testProvider.refreshes.push('rt-0');
     const fetch = createOAuthFetch(testProvider, { store, userAgent: 'p' });
     await expect(onFakeTimeouts(() => fetch('http://127.0.0.1:1/'))).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
-    // The re-read alone; the 2 s poll runs after release, so waiters on a revoked login do not wait it out in turn.
     expect(readsWhileHeld).toBe(1);
   });
 
@@ -381,7 +367,6 @@ describe('createOAuthFetch', () => {
     });
     const fetch = createOAuthFetch(testProvider, { store, userAgent: 'p' });
     await expect(onFakeTimeouts(() => fetch(api.url))).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
-    // The poll waits for a token other than the one this refresh sent, not the one it read before the lock.
     expect(testProvider.refreshes).toEqual(['rt-1']);
     expect(api.requests).toEqual([]);
   });
@@ -404,7 +389,6 @@ describe('createOAuthFetch', () => {
       code: 'FLOW_FAILED',
       message: 'the token response is missing refresh_token',
     });
-    // The read before the refresh and the re-read inside the lock; no poll for a rotated token.
     expect(reads).toBe(2);
   });
 
@@ -454,7 +438,6 @@ describe('createOAuthFetch', () => {
     const refresh = 'oauth-refresh-token-3d8e61f0b7a942c5';
     const seen: string[] = [];
     const api = await serve((request, response) => {
-      // What the run would make of the token, at the moment the vendor receives it.
       seen.push(processSecrets.redact(request.headers['authorization'] ?? ''));
       json(response, 401, { error: { message: `invalid token ${access}` } });
     });
@@ -483,7 +466,6 @@ describe('createOAuthFetch', () => {
     const fetch = createOAuthFetch(
       provider({
         async refresh(credentials) {
-          // What the run would make of an answer from the token endpoint that quotes the grant back.
           atRefresh.push(processSecrets.redact(`${credentials.access} ${credentials.refresh}`));
           return renewed;
         },

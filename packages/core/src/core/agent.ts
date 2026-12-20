@@ -5,12 +5,10 @@ export type {
   BeforeActionEvent, BeforeActionHook, CacheConfig, CacheMode, CacheReadResult, CacheStore, ExtractOptions, ModelInstance, ProviderOptions, VisionMode,
   WaitForOptions,
 } from '../types.ts';
-// What a custom executor is written against, as the `e2e` entry has it.
 export type {
   ExecutorActions, ExecutorAnswer, ExecutorAttempt, ExecutorBudgets, ExecutorExtension, ExecutorImage, ExecutorModelCall, ExecutorNode, ExecutorObservation, ExecutorObserveOptions,
   ExecutorPixels, ExecutorQuestion, ExecutorStep, ExecutorTarget, ExecutorVerb, PointDragResult, PointHit,
   PointTapResult, ReplayedPrefix, ReplayHandOffReason, StepExecutor, StepExecutorContext, StepVerdict, StepVerdictStatus,
 } from '../agent/executor.ts';
 export type { StepCacheInfo } from '../run/steps.ts';
-// The project tools and executor seam an agent is built from, as `e2e/agent` has them.
 export * from '../agent/public.ts';

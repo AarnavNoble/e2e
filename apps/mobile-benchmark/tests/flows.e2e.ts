@@ -1,12 +1,4 @@
-/**
- * Locator-only runs through the scenarios whose semantics survive in the
- * accessibility tree: every control carries a test id, so no model is needed
- * to finish them. Each test is the deterministic floor the agentic suite's
- * `agent.act` must match.
- */
-
 import { expect, openScenario, test } from './fixtures.ts';
-
 
 test('text inputs unlock the submit button', async ({ context, screen }) => {
   await openScenario(context, 'Text Input Variations');
@@ -20,8 +12,6 @@ test('text inputs unlock the submit button', async ({ context, screen }) => {
   await expect(screen.getByTestId('success-message')).toHaveText('Form submitted');
 });
 
-// An iOS text field without an accessibility label reports its text as both
-// label and value; the value is kept, since it is what a test reads.
 test('filled text inputs report their values', async ({ context, screen }) => {
   await openScenario(context, 'Text Input Variations');
   await screen.getByTestId('username-input').fill('tester');
@@ -30,9 +20,6 @@ test('filled text inputs report their values', async ({ context, screen }) => {
   await expect(screen.getByTestId('notes-input')).toHaveValue('Notes long enough to count');
 });
 
-// The alert is the platform's own; it sits in the app's tree on both
-// platforms as buttons named after the RN `Alert` options, which Android's
-// dialog theme spells in capitals.
 test('modal flow confirms through the native alert', async ({ context, screen }) => {
   await openScenario(context, 'Modal Flow');
   await screen.getByTestId('open-modal-button').tap();
@@ -41,11 +28,6 @@ test('modal flow confirms through the native alert', async ({ context, screen })
   await expect(screen.getByTestId('success-message')).toHaveText('Flow completed');
 });
 
-// The tab bar buttons carry the scenario's `tabBarButtonTestID`s: iOS labels
-// them "<name>, tab, n of m", Android joins the icon glyph and the name. The
-// active tab shows in the content it reveals: its `selected` state only
-// reaches the tree through the simulator's accessibility bridge, which a CI
-// Mac does not always provide.
 test('bottom tabs act inside the last tab', async ({ context, screen }) => {
   await openScenario(context, 'Bottom Tabs');
   await expect(screen.getByTestId('home-tab-content')).toBeVisible();
@@ -72,14 +54,9 @@ test('error recovery retries, then confirms the delete', async ({ context, scree
 test('choice controls place the exact order', async ({ context, screen }) => {
   await openScenario(context, 'Choice Controls');
   await expect(screen.getByTestId('place-order')).toBeDisabled();
-  // The scenario's radios carry only `selected`, which reaches the tree
-  // through the simulator's accessibility bridge alone; the order line at the
-  // end is what says which size was chosen.
   await screen.getByTestId('size-medium').tap();
   await screen.getByTestId('topping-cheese').tap();
   await screen.getByTestId('topping-olives').tap();
-  // `check` needs the `checked` state agent-device's Android snapshot lacks;
-  // the order line at the end says the switch is on.
   await screen.getByTestId('rush-delivery').tap();
   await expect(screen.getByTestId('place-order')).toBeEnabled();
   await screen.getByTestId('place-order').tap();
@@ -88,8 +65,6 @@ test('choice controls place the exact order', async ({ context, screen }) => {
   );
 });
 
-// The results list keeps the default keyboardShouldPersistTaps, so a tap
-// with the keyboard open only dismisses it; Return blurs the field first.
 test('debounced search selects the target once results arrive', async ({ context, screen }) => {
   await openScenario(context, 'Debounced Search');
   await screen.getByTestId('search-input').fill('benchmark target');

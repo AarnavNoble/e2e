@@ -1,9 +1,3 @@
-/**
- * Runtime handlers for the `e2e session` CLI subcommands (`open`, `list`,
- * `tools`, `call`, `close`, and hidden `__serve`). Lazy-imported by `cli/session-command.ts`
- * so `e2e run`, `e2e list`, and `--help` never load session or daemon code.
- */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { addAbortSignal } from 'node:stream';
@@ -104,11 +98,6 @@ async function readAllStdin(signal: AbortSignal): Promise<string> {
   }
 }
 
-/**
- * Runs one CLI session subcommand with SIGINT/SIGTERM cancellation. Foreground
- * `e2e session` invocations discard `e2e_cli_session` because the background
- * daemon emits `e2e_session` with full session usage and honors `telemetry: false`.
- */
 async function runSessionCommand(json: boolean, telemetry: Telemetry, body: (signal: AbortSignal) => Promise<number>): Promise<number> {
   telemetry.discardSession();
   const controller = new AbortController();
@@ -132,7 +121,6 @@ async function runSessionCommand(json: boolean, telemetry: Telemetry, body: (sig
   }
 }
 
-/** `e2e session open`: boots or reuses the scope daemon and opens a live session. */
 export function runSessionOpen(version: string, flags: SessionOpenFlags, telemetry: Telemetry): Promise<number> {
   const json = flags.json === true;
   return runSessionCommand(json, telemetry, async (signal) => {
@@ -191,7 +179,6 @@ export function runSessionOpen(version: string, flags: SessionOpenFlags, telemet
   });
 }
 
-/** `e2e session list`: lists open sessions for the current scope or across all live daemons (`--all`). */
 export function runSessionList(version: string, flags: SessionListFlags, telemetry: Telemetry): Promise<number> {
   const json = flags.json === true;
   return runSessionCommand(json, telemetry, async (signal) => {
@@ -219,7 +206,6 @@ export function runSessionList(version: string, flags: SessionListFlags, telemet
   });
 }
 
-/** `e2e session tools [tool]`: lists tools available in an open session or prints one tool's schema. */
 export function runSessionTools(version: string, tool: string | undefined, flags: SessionToolsFlags, telemetry: Telemetry): Promise<number> {
   const json = flags.json === true;
   return runSessionCommand(json, telemetry, async (signal) => {
@@ -254,7 +240,6 @@ export function runSessionTools(version: string, tool: string | undefined, flags
   });
 }
 
-/** `e2e session call <tool> [args]`: invokes a catalog tool on a live session. */
 export function runSessionCall(
   version: string,
   tool: string,
@@ -367,7 +352,6 @@ export function runSessionCall(
   });
 }
 
-/** `e2e session close`: closes one session (or all with `--all`, stopping the daemon). */
 export function runSessionClose(version: string, flags: SessionCloseFlags, telemetry: Telemetry): Promise<number> {
   const json = flags.json === true;
   return runSessionCommand(json, telemetry, async (signal) => {
@@ -411,7 +395,6 @@ export function runSessionClose(version: string, flags: SessionCloseFlags, telem
   });
 }
 
-/** Hidden `e2e session __serve` entry point run by the detached background daemon. */
 export async function runSessionServe(version: string, flags: SessionServeFlags, telemetry: Telemetry): Promise<number> {
   telemetry.discardSession();
   const { serveSessionDaemon } = await import('../session/daemon/daemon.ts');

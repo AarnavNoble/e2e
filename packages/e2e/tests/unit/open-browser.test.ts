@@ -1,5 +1,3 @@
-/** Detached browser spawn error handling. */
-
 import { describe, expect, it } from 'vitest';
 import { spawnBrowserCommand } from '../../src/internal/open-browser.ts';
 

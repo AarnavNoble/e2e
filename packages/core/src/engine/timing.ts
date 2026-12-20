@@ -1,4 +1,3 @@
-/** Cancellation with the engine error taxonomy and shared lifecycle mechanics. */
 import { asEngineError, errorMessage, isE2EError } from '../internal/errors.ts';
 import { abortError, Deadline, MAX_TIMER_MS, withAbort, withTimeout } from '../internal/time.ts';
 import { EngineError, isTimeoutReason, type EngineCall } from './contract.ts';
@@ -34,26 +33,18 @@ export async function raceAbort<T>(work: Promise<T> | (() => Promise<T>), signal
   }
 }
 
-/** Whether `cause` is a cancellation: a `CANCELLED` runner error, or engine error from any copy of the contract. */
 function isCancellation(cause: unknown): boolean {
   return (isE2EError(cause) && cause.code === 'CANCELLED') || asEngineError(cause)?.code === 'CANCELLED';
 }
 
-/** What a cancellation thrown inside work stands for once `signal` aborted: the abort itself, as `withAbort` reports it. Anything else stays `cause`. */
 function abortedCause(cause: unknown, signal: AbortSignal, aborted: () => Error): unknown {
   return signal.aborted && isCancellation(cause) ? abortError(signal, aborted) : cause;
 }
 
-/** The `signal.reason` of an `EngineCall` whose budget ran out. */
 function callTimeoutReason(timeoutMs: number): EngineError {
   return new EngineError('OPERATION_TIMEOUT', `the operation exceeded its ${String(Math.max(0, Math.round(timeoutMs)))}ms budget`, { retryable: false });
 }
 
-/**
- * The call an engine receives for `operation`: its signal also aborts when
- * the budget runs out, with the timeout reason `isTimeoutReason` reads.
- * `done` clears the timer once the call settles.
- */
 export function engineCall(operation: EngineCall): { readonly call: EngineCall; readonly done: () => void } {
   const timeout = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +62,6 @@ export function engineCall(operation: EngineCall): { readonly call: EngineCall; 
   return { call, done: () => clearTimeout(timer) };
 }
 
-/** How long before a call's end a wait inside it gives up, at most. */
 const WAIT_MARGIN_MS = 250;
 
 /** The deadline a wait inside a call of `timeoutMs` gives up at: a little before the call's own, so it reports what it waited for rather than a bare timeout. */
@@ -95,7 +85,6 @@ export function translateCallFailure(cause: unknown, label: string, committed: b
   if (isE2EError(cause)) return committed && cause.code === 'CANCELLED' ? mayHaveCommitted(cause) : cause;
   const engineError = asEngineError(cause);
   if (engineError !== undefined) {
-    // asEngineError answers only for an Error.
     const classified = cause as Error;
     if (committed && (engineError.code === 'OPERATION_TIMEOUT' || engineError.code === 'CANCELLED' || engineError.retryable)) return mayHaveCommitted(classified);
     return classified;
@@ -114,7 +103,6 @@ export class CallBudget {
   /** The deadline a wait inside the call gives up at (`waitDeadline`). */
   readonly waits: Deadline;
   private committed = false;
-  /** Set when the budget ran out. The timer and the deadline read different clocks, so the timer can fire a millisecond before the deadline says it expired. */
   private ended = false;
 
   constructor(
@@ -179,14 +167,12 @@ export class CallBudget {
         listener = () => reject(abortError(signal, () => this.aborted()));
         signal.addEventListener('abort', listener, { once: true });
       });
-      // Observed up front so a synchronous throw after aborting inside `work()` never leaves an unhandled rejection.
       aborted.catch(() => undefined);
       const started = work();
       if (signal.aborted) {
         started.catch(() => undefined);
         throw abortError(signal, () => this.aborted());
       }
-      // One race and one cleanup: whichever of the work, the abort, and the timer ends the call, the timer and the listener both go, so work that never settles holds neither.
       return await withTimeout(Promise.race([started, aborted]), Math.max(1, this.deadline.remaining()), () => this.end());
     } catch (cause) {
       throw this.translate(abortedCause(cause, signal, () => this.aborted()), this.label, this.committed);
@@ -195,7 +181,6 @@ export class CallBudget {
     }
   }
 
-  /** What the call's abort means: its budget ran out, or its caller cancelled it. */
   private aborted(): EngineError {
     const error = callAborted(this.call.signal, this.label);
     return error.code === 'OPERATION_TIMEOUT' ? this.end() : error;

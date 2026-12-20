@@ -1,8 +1,3 @@
-/**
- * Pure argument parsing, image persistence, and table formatting helpers for
- * `e2e session` subcommands.
- */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import picocolors from 'picocolors';
@@ -13,13 +8,11 @@ import type { FactoryRef } from '../session/default-engine.ts';
 import { FactoryRefSchema } from '../session/open-options.ts';
 import { formatBytes } from './format-bytes.ts';
 
-/** Parses a JSON string and verifies it is a non-null plain object (never an array or primitive). */
 function parseJsonObject(label: string, raw: string, example?: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (cause) {
-    // Do not echo V8's JSON.parse excerpt, which can disclose secrets from CLI input.
     throw new ConfigurationError('INVALID_ARGUMENT', `${label} must be a valid JSON object`, { cause });
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -31,7 +24,6 @@ function parseJsonObject(label: string, raw: string, example?: string): Record<s
   return Object.fromEntries(Object.entries(parsed as Record<string, unknown>));
 }
 
-/** Parses `--engine`: either a package specifier (`@e2e-dev/web`) or a JSON `FactoryRef` object. */
 export function parseEngineOption(raw: string): string | FactoryRef {
   const trimmed = raw.trim();
   if (trimmed === '') {
@@ -52,10 +44,6 @@ export interface AppFlagInput {
   readonly url?: string | undefined;
 }
 
-/**
- * Merges `--app <json>` with `--url`, refusing duplicate `url`. When `cwd` is
- * provided, relative `appPath` values inside `--app` are resolved against it.
- */
 export function parseAppOptions(input: AppFlagInput, cwd?: string): Record<string, unknown> | undefined {
   let base = input.app === undefined ? undefined : parseJsonObject('--app', input.app, `'{"url":"http://localhost:3000"}'`);
   if (input.url !== undefined) {
@@ -73,10 +61,6 @@ export function parseAppOptions(input: AppFlagInput, cwd?: string): Record<strin
   return base;
 }
 
-/**
- * Parses `e2e session call <tool> [args]` arguments from an optional JSON
- * positional (or `-` for stdin) and repeatable `--file <field=path>` flags.
- */
 export async function parseCallArgs(
   positional: string | undefined,
   files: readonly string[],
@@ -136,7 +120,6 @@ export async function parseCallArgs(
   return args;
 }
 
-/** Sets `field` as an own property, as JSON args keep one: assigning `__proto__` would set the prototype instead. */
 function setOwn(args: Record<string, unknown>, field: string, value: string): void {
   Object.defineProperty(args, field, { value, enumerable: true, writable: true, configurable: true });
 }
@@ -168,7 +151,6 @@ export interface SavedImage {
   readonly bytes: number;
 }
 
-/** Saves an inline base64 image part to disk with mode 0o600 and returns its metadata. */
 export function saveImagePart(
   part: { readonly data: string; readonly mimeType: string },
   options: {
@@ -215,18 +197,15 @@ export function saveImagePart(
   return { path: destination, mimeType: part.mimeType, bytes: buffer.length };
 }
 
-/** Formats one saved image line for terminal text output. */
 export function formatSavedImageLine(saved: SavedImage): string {
   return `Saved screenshot: ${saved.path} (${saved.mimeType}, ${formatBytes(saved.bytes)})`;
 }
 
-/** Attached sessions use the held test's window mode. */
 function sessionMode(session: ListedSession): string {
   if (session.kind === 'attached') return 'attached';
   return session.headed ? 'headed' : 'headless';
 }
 
-/** Formats live sessions into an aligned table for `e2e session list`; `scope` adds the daemon scope each session belongs to (`--all`). */
 export function formatSessionTable(
   sessions: readonly ListedSession[],
   options: { readonly now?: number; readonly color?: boolean; readonly scope?: boolean } = {},

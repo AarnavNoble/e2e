@@ -1,9 +1,3 @@
-/**
- * `revocableHandle`: a disposed handle never reaches its value again, and its
- * `close` runs once however many disposes race it, even one that throws
- * before it returns a promise.
- */
-
 import { describe, expect, it } from 'vitest';
 import { revocableHandle, type EngineDisposeOptions, type RevocableHandle } from '@e2e-dev/core/lib/engine/index';
 

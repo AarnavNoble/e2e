@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boundToolOutput, boundToolResult, MAX_TOOL_OUTPUT_BYTES, MAX_TOOL_OUTPUT_LINES } from '@e2e-dev/core/lib/agent/tool-output';
 
-/** The whole returned text, notice included, must fit the advertised limits. */
 function expectWithinLimits(text: string, maxLines = MAX_TOOL_OUTPUT_LINES, maxBytes = MAX_TOOL_OUTPUT_BYTES): void {
   expect(text.split('\n').length).toBeLessThanOrEqual(maxLines);
   expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(maxBytes);

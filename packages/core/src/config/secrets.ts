@@ -1,10 +1,3 @@
-/**
- * Secret and credential declarations: the public types a test or config
- * spells, and the rules that read them (the env-variable name a declaration
- * answers to, what counts as a value). `types.ts` re-exports the types;
- * `resolve.ts` and the handle module apply the rules.
- */
-
 import type { credentialBrand, secretBrand } from '../internal/brands.ts';
 
 /**
@@ -65,21 +58,10 @@ export interface Secrets {
  */
 export type SecretProvider = () => string | Promise<string>;
 
-/**
- * The name of a credential's password handle: `admin.password`. Credentials
- * and secrets are separate namespaces, but the agent, the replay cache, and
- * the reports know a secret by its name alone, so a password is named for its
- * credential and field.
- */
 export function credentialSecretName(credential: string): string {
   return `${credential}.password`;
 }
 
-/**
- * The credential a `secrets.get(name)` that names no `secrets` entry most
- * likely meant: the one named `name`, or the one whose password `name` is.
- * The config load and a running test both name it in their error.
- */
 export function credentialNamed<C extends { readonly name: string; readonly password: { readonly name: string } }>(
   name: string,
   credentials: ReadonlyMap<string, C>,
@@ -96,31 +78,22 @@ export interface CredentialConfig {
 /** One `config.secrets` entry: the value itself, or a provider computing it at fill time. */
 export type SecretConfig = string | SecretProvider;
 
-/**
- * The fewest characters, counted as code points, a static secret value may
- * have. Redaction rewrites every occurrence of a value, so a shorter one (a
- * PIN, a port number) would take ordinary text in reports and output with it.
- */
 export const MIN_SECRET_LENGTH = 6;
 
-/** A value's length as a reader counts it: in code points, so an emoji is one character, not two. */
 export function secretLength(value: string): number {
   return [...value].length;
 }
 
-/** A static value of at least `MIN_SECRET_LENGTH` code points or a provider function; anything else is the caller's error to name. */
 export function isSecretValue(value: unknown): value is string | SecretProvider {
   return (typeof value === 'string' && secretLength(value) >= MIN_SECRET_LENGTH) || typeof value === 'function';
 }
 
-/** Which rule a value `isSecretValue` refused broke, for the `INVALID_CONFIG` message that names it. */
 export function secretValueProblem(value: unknown): string {
   return typeof value === 'string' && value !== ''
     ? `must be at least ${MIN_SECRET_LENGTH} characters (code points), not ${secretLength(value)}; a shorter value cannot be redacted without rewriting unrelated text`
     : 'must be a non-empty string or a provider function';
 }
 
-/** `E2E_USER_ADMIN`, `E2E_SECRET_STRIPE_KEY`: the name uppercased, everything outside A-Z0-9 as `_`. */
 export function envName(prefix: 'E2E_USER' | 'E2E_SECRET', name: string): string {
   return `${prefix}_${name.toUpperCase().replaceAll(/[^A-Z0-9]/g, '_')}`;
 }

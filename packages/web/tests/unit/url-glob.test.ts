@@ -4,7 +4,6 @@ import { urlPattern } from '@e2e-dev/dom';
 
 const BASE = 'http://localhost:3000/';
 
-/** Whether `expected` matches `url`, as `waitForURL`, `route`, `unroute`, and `waitForResponse` read it. */
 function matches(expected: string | RegExp, url: string, base = BASE): boolean {
   return urlPattern(toTextPattern(expected), () => base).matches(url);
 }

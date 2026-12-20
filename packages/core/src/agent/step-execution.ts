@@ -16,24 +16,10 @@ type StepExecutionOptions = {
 
 export type StepExecutionBindings = Pick<StepExecutorContext, 'budgets' | 'observe' | 'actions' | 'attachScreenshot'>;
 
-/** How a step runs a project tool: the dispatcher's `runTool`. */
 type ToolRunner = <T>(call: Parameters<ActionDispatcher['runTool']>[0], body: () => Promise<T>) => Promise<T>;
 
-/**
- * The tool runner behind each step's budgets. The public `runTool` takes no
- * input, so an executor's contract stays as it was; the built-in agent's
- * project tools hand the input replay needs through `runProjectTool`.
- * Kept on the budgets, so project tools from another installed copy find it.
- */
 const toolRunners = realmSlot<ToolRunner>('e2e.tool-runner.v1');
 
-/**
- * Runs a project tool through `budgets.runTool`. A read-only one a trace
- * replay may run again (`replayCheck`) hands over its `replay`: its input
- * and the check that the replay can feed that input back through the tool's
- * schema, which runs only while the step records. Budgets no step built
- * run the call without it, which records a replay-ending gap.
- */
 export function runProjectTool<T>(
   budgets: Pick<ExecutorBudgets, 'runTool'>,
   call: { readonly name: string; readonly mutates: boolean; readonly replay?: ToolReplay },
@@ -44,32 +30,20 @@ export function runProjectTool<T>(
   return runTool === undefined || replay === undefined ? budgets.runTool({ name, mutates }, body) : runTool({ name, mutates, replay }, body);
 }
 
-/**
- * Records a call of a tool an executor added to its own loop as a gap. The
- * loop calls it as the tool starts, before anything it returns or throws,
- * since an async iterable must reach the AI SDK as the tool returned it.
- * Kept on the budgets, so a loop from another installed copy finds it.
- */
 export const toolGaps = realmSlot<(name: string) => void>('e2e.tool-gap.v1');
 
 export type StepExecution = {
   accounting: StepAccounting;
   feed: ObservationFeed;
   bindings: StepExecutionBindings;
-  /** Records the read-only tool calls still queued as the step ends (`ActionDispatcher.cutToolCalls`). */
   cutToolCalls: () => void;
 };
 
-/** Builds the step machinery and the executor context methods it backs. */
 export function createStepExecution(runtime: AgentContext, options: StepExecutionOptions): StepExecution {
   const accounting = new StepAccounting(runtime, options.accounting);
-  // One queue for observations and actions alike: call order is what keeps
-  // a batched turn from resolving two targets against one stale screen.
   const queue = new OperationQueue();
   const feed = new ObservationFeed(runtime, accounting, queue, {
     ...options.observation,
-    // The opening message carries the params beside the instruction, and
-    // every turn resends it; a judgment counts them the same way (`Invocation`).
     instructionBytes:
       tokenUpperBound(options.actions.instruction) +
       (options.actions.params === undefined ? 0 : tokenUpperBound(JSON.stringify(options.actions.params))),

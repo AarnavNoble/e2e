@@ -1,27 +1,13 @@
-/**
- * Builds the locator queries for a fixture page from the reference intake's
- * read. Generates exact, substring, and regex label queries from every node
- * name and label, plus role, text, and placeholder queries. Running the same
- * queries on every intake catches engines that read the page the same way as
- * the reference but resolve a query differently.
- */
-
 import type { LocatorExpression } from '@e2e-dev/core/engine';
 import { roleQuery, textQuery } from '@e2e-dev/core/lib/locator/expression';
 import type { Role } from '@e2e-dev/core/lib/types';
 import type { Semantics } from './normalize.ts';
 
 export interface Query {
-  /** Locator call as written in a test, used to identify the query in expected files. */
   readonly call: string;
   readonly expression: LocatorExpression;
 }
 
-/**
- * Roles accepted by `getByRole`, excluding tree-only roles like `iframe` and
- * `presentation` that typed tests can't query. Core has no runtime list, so
- * `satisfies` fails typecheck if `Role` changes.
- */
 const ROLES = {
   button: true, link: true, textbox: true, searchbox: true, combobox: true, listbox: true, option: true, checkbox: true,
   radio: true, radiogroup: true, switch: true, slider: true, spinbutton: true, progressbar: true, meter: true, image: true,
@@ -34,7 +20,6 @@ const ROLES = {
 
 const isRole = (role: string): role is Role => Object.hasOwn(ROLES, role);
 
-/** Builds locator queries from a page read plus extra `labels` for content the reference read skips, such as canvas fallback content. */
 export function queriesOf(semantics: Semantics, labels: readonly string[]): Query[] {
   const queries = new Map<string, LocatorExpression>();
   const addLabel = (label: string): void => {
@@ -56,7 +41,6 @@ export function queriesOf(semantics: Semantics, labels: readonly string[]): Quer
     const placeholder = typeof attributes === 'object' && attributes !== null && 'placeholder' in attributes ? attributes['placeholder'] : undefined;
     if (typeof placeholder === 'string') queries.set(`getByPlaceholder(${JSON.stringify(placeholder)})`, textQuery('placeholder', placeholder, undefined, undefined));
   }
-  // Label queries match reader labels, which can differ from a node's name, such as an `aria-label` overriding a `<label>`.
   for (const node of semantics.documents.flat()) {
     const found = node['labels'];
     if (!Array.isArray(found)) continue;

@@ -1,5 +1,3 @@
-/** A screenshot must not edit the form elements a server-rendered app hydrates. */
-
 import type { Browser, BrowserContext, Frame, Page } from 'playwright-core';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { EngineCall } from '@e2e-dev/core/engine';
@@ -31,20 +29,15 @@ const operation: EngineCall = {
   origin: 'agent',
 };
 
-/** The id of an editable on the caret fixture. */
 type Editable = 'plain' | 'notes' | 'secret' | 'editor' | 'shadowed' | 'nested' | 'framed';
 
-/** An element whose caret color the samples read: every editable, plus the red-caret `[contenteditable]` nested in `#outer`. */
 type Field = Editable | 'leaf';
 
 interface Sample {
-  /** The caret color of every field. */
   readonly colors: Record<Field, string>;
-  /** The constructed stylesheets the main document, the closed root, the open root nested in it, and the iframe document hold. */
   readonly adopted: [number, number, number, number];
 }
 
-/** Runs in the page: the fixture document, its closed root, and the open root nested in that. */
 function fixtureRoots(): [Document, ShadowRoot, ShadowRoot] {
   const tracker = (globalThis as unknown as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[
     Symbol.for('e2e.closedShadowRoots')
@@ -61,7 +54,6 @@ function fixtureFrame(page: Page): Frame {
   return frame;
 }
 
-/** Samples the page's editable caret colors and how many sheets each root holds. */
 async function sample(page: Page): Promise<Sample> {
   const [colors, adopted] = await page.evaluate(`(() => {
     const roots = (${fixtureRoots.toString()})();
@@ -79,7 +71,6 @@ async function sample(page: Page): Promise<Sample> {
   return { colors: { ...colors, framed }, adopted: [...adopted, framedAdopted] };
 }
 
-/** Focuses one fixture editable, inside whichever root or frame holds it. */
 async function focus(page: Page, editable: Editable): Promise<void> {
   if (editable === 'framed') {
     await fixtureFrame(page).evaluate(() => document.getElementById('framed')!.focus());
@@ -92,7 +83,6 @@ async function focus(page: Page, editable: Editable): Promise<void> {
   })()`);
 }
 
-/** Records every `style` attribute write in the page and its iframe, so a hidden write in either fails the test. */
 async function watchStyleWrites(page: Page): Promise<() => Promise<string[]>> {
   const watch = () => {
     const into: string[] = [];
@@ -109,7 +99,6 @@ async function watchStyleWrites(page: Page): Promise<() => Promise<string[]>> {
   return async () => [...(await page.evaluate(read)), ...(await fixtureFrame(page).evaluate(read))];
 }
 
-/** Makes `page.screenshot` run `record` at the moment the capture is taken. */
 function recordDuringCapture(page: Page, record: () => Promise<void>): void {
   const raw = page.screenshot.bind(page);
   vi.spyOn(page, 'screenshot').mockImplementation(async (options) => {
@@ -129,7 +118,6 @@ const VISIBLE: Sample['colors'] = {
   leaf: 'rgb(255, 0, 0)',
 };
 
-/** Which of `Sample['adopted']` holds each editable. */
 const ROOT_OF: Record<Editable, number> = { plain: 0, notes: 0, secret: 0, editor: 0, shadowed: 1, nested: 2, framed: 3 };
 
 it.each(Object.keys(ROOT_OF) as Editable[])('hides the caret of a focused %s and restores its root afterwards', async (editable) => {
@@ -147,7 +135,6 @@ it.each(Object.keys(ROOT_OF) as Editable[])('hides the caret of a focused %s and
 
     const capture = await capturePixels(page, operation);
 
-    // The PNG's IHDR width: one image pixel per CSS pixel.
     expect(new DataView(capture.pixels.data.buffer, capture.pixels.data.byteOffset).getUint32(16)).toBe(320);
     expect(capture.maskedRegionCount).toBeGreaterThan(0);
     expect(capture.maskingProven).toBe(true);
@@ -209,7 +196,6 @@ it('hides the caret of focus that moves within a closed shadow root during the c
     await focus(page, 'shadowed');
     const during: Sample[] = [];
     recordDuringCapture(page, async () => {
-      // Focus moving inside the closed root sends no focusin past its host.
       await focus(page, 'nested');
       during.push(await sample(page));
     });
@@ -274,7 +260,6 @@ it('hides the caret on a page whose style-src policy blocks style elements', asy
   try {
     await page.goto(`${app.url}/caret-csp`);
     const caretColor = () => page.evaluate(() => getComputedStyle(document.getElementById('plain')!).caretColor);
-    // The policy is real: a style element does not apply.
     expect(
       await page.evaluate(() => {
         const style = document.createElement('style');

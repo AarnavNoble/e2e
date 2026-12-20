@@ -1,11 +1,8 @@
-/** Two observations at once take turns: neither supersedes the other's capture mid-flight. */
-
 import { expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';
 import { testPage, appAt, call, openHandle, startWorker, type OpenedHandle, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
-/** Every node of a tree, including nested documents. */
 function nodes(node: SemanticNode): SemanticNode[] {
   return [node, ...(node.children ?? []).flatMap(nodes)];
 }

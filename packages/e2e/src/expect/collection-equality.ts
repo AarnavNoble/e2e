@@ -3,10 +3,6 @@ import type { Tester } from '@vitest/expect';
 import { TestError } from '@e2e-dev/core/lib/internal/errors';
 import { vitestExpect } from './vitest-expect.ts';
 
-/**
- * Find a distinct expected entry for each actual entry, even when asymmetric matchers overlap.
- * `exact` names the expected entry holding the same reference, and `equal` compares a pair by index.
- */
 function matchEntries(size: number, exact: (index: number) => number | undefined, equal: (left: number, right: number) => boolean): boolean {
   const owners = new Map<number, number>();
   const unmatched: number[] = [];
@@ -30,7 +26,6 @@ function matchEntries(size: number, exact: (index: number) => number | undefined
           queue.push(owner);
           continue;
         }
-        // Move earlier matches along this path to leave a free entry for start.
         let slot = right;
         let item = left;
         while (item !== start) {
@@ -50,34 +45,28 @@ function matchEntries(size: number, exact: (index: number) => number | undefined
   return true;
 }
 
-/** Only objects (including asymmetric matchers) can give two distinct keys a structural match. */
 function isPrimitive(value: unknown): boolean {
   return value === null || (typeof value !== 'object' && typeof value !== 'function');
 }
 
-/** Most items read from one iterator inside a collection: an endless generator fails the assertion instead of the process. */
 const MAX_ITERATOR_ITEMS = 1_000_000;
 
-/** An iterator that returns itself from `Symbol.iterator`, so iterating it twice yields nothing the second time. */
 function isOneShot(value: unknown): value is Iterator<unknown> & object {
   if (typeof value !== 'object' || value === null || typeof (value as Iterator<unknown>).next !== 'function') return false;
   const iterate = (value as Partial<Iterable<unknown>>)[Symbol.iterator];
   return typeof iterate === 'function' && iterate.call(value) === value;
 }
 
-/** Compare native unordered collections with the same nested testers as the surrounding matcher. */
 export function collectionEquality(actual: unknown, expected: unknown, testers: Tester[]): boolean | undefined {
   if (!types.isSet(actual) && !types.isMap(actual)) return undefined;
   const active = new Map<object, object>();
   const drained = new WeakMap<object, unknown[]>();
-  /** Everything `source` yields, read once: running it to its end also lets a generator's `finally` run. */
   function itemsOf(source: Iterator<unknown> & object): unknown[] {
     let items = drained.get(source);
     if (items !== undefined) return items;
     items = [];
     drained.set(source, items);
     for (const item of source as IterableIterator<unknown>) {
-      // Leaving the loop by a throw closes the iterator.
       if (items.length === MAX_ITERATOR_ITEMS) {
         throw new TestError('INVALID_ARGUMENT', `an iterator inside a Set or a Map yielded more than ${MAX_ITERATOR_ITEMS} items; compare an array of its items instead`);
       }
@@ -85,16 +74,10 @@ export function collectionEquality(actual: unknown, expected: unknown, testers: 
     }
     return items;
   }
-  /**
-   * Matching tries an entry against several candidates, and a plain comparison drains an iterator on the first try:
-   * later tries would then see it empty, failing equal collections or passing unequal ones. So each is read into an
-   * array once, and the arrays compare in its place, with the own properties `toEqual` compares on an iterator.
-   */
   function replayIterators(left: unknown, right: unknown, nested: Tester[]): boolean | undefined {
     if (!isOneShot(left) || !isOneShot(right)) return undefined;
     if (left === right) return true;
     if (left.constructor !== right.constructor) return false;
-    // An iterator that yields itself comes back to the pair already being compared.
     if (active.has(left)) return active.get(left) === right;
     active.set(left, right);
     try {
@@ -120,7 +103,6 @@ export function collectionEquality(actual: unknown, expected: unknown, testers: 
       const equal = (index: number, slot: number): boolean => {
         const [key, value] = entries[index]!;
         const [otherKey, otherValue] = candidates[slot]!;
-        // The same reference is the same key, as `Map.get` and `Set.has` see it (`0` and `-0` included).
         return (exact(index) === slot || same(key, otherKey)) && same(value, otherValue);
       };
       if (entries.every((_, index) => { const slot = exact(index); return slot !== undefined && equal(index, slot); })) return true;

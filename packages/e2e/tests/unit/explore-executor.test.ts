@@ -7,7 +7,6 @@ import { ExploreState } from '../../src/explore/state.ts';
 describe('the finding tool', () => {
   const report = { title: 'Total shows $0.00', kind: 'issue', severity: 4, expected: 'a total', actual: '$0.00', reproduction: ['open the cart'] };
 
-  /** Starts a report that waits in `pending`, its observation or its evidence screenshot's save, until `release`. */
   function reporting(state: ExploreState, pending: 'observe' | 'attachScreenshot') {
     const { tool } = createFindingTool(state);
     let release!: () => void;

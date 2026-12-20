@@ -234,7 +234,6 @@ test('parallel neighbor', async ({ app }) => {
       expect(groups).toHaveLength(2);
       expect(groups.map((group) => group['status'])).toEqual(['passed', 'passed']);
 
-      // Each group's two steps ran on one worker, in order: the module counter above only holds when they did, and the pid files say which. The started markers above are what proves the two groups overlapped in time.
       const written = readdirSync(pidDir);
       for (const group of ['alpha', 'beta']) {
         const pids = new Set(written.filter((entry) => entry.startsWith(`${group}-`)).map((entry) => entry.slice(entry.lastIndexOf('-') + 1)));
@@ -604,7 +603,6 @@ test.describe('wizard', { serial: true, retries: 1 }, () => {
         [0, 'ERROR', [['passed', undefined], ['failed', 'ERROR']]],
         [1, 'WORKER_CRASH', [['failed', 'WORKER_CRASH'], ['skipped', undefined]]],
       ]);
-      // The retry never reached its members, so they keep attempt 0's verdicts.
       expect(resultByTitle(outcome, 'step 1 passes').status).toBe('passed');
       expect(resultByTitle(outcome, 'step 2 fails once').status).toBe('failed');
       expect(outcome.exitCode).toBe(3);
@@ -723,8 +721,6 @@ test('runs after the blocked retry', async () => {});
   it(
     'leaves a worker that still answers alone while a timed-out test tears down past the watchdog window',
     async () => {
-      // Seven teardowns of 900 ms each keep the attempt going about 6 s past
-      // its timeout, longer than the 5 s the worker gets to answer a ping.
       const file = `import { test } from 'e2e';
 
 for (let hook = 0; hook < 7; hook += 1) {
@@ -820,8 +816,6 @@ test('waits in the queue', async () => {});
       expect(outcome.exitCode).toBe(130);
       expect(outcome.status).toBe('interrupted');
       const result = resultByTitle(outcome, 'sleeps a long time');
-      // The body is a plain sleep that never calls the harness: the interrupt
-      // still ends the attempt at once, well before the 8 s test timeout.
       expect(['interrupted', 'skipped']).toContain(result.status);
       const unstarted = resultByTitle(outcome, 'waits in the queue');
       expect(unstarted.status).toBe('skipped');
@@ -870,11 +864,6 @@ test('would run last', async () => {});
   it(
     'stops at --max-failures across workers: the worker whose failure reaches the limit starts no further test',
     async () => {
-      // Each file fails first, then holds its worker in a long test. The file
-      // that fails later reaches the limit; its worker must wait for the
-      // runner's answer instead of starting its next test on a stale count.
-      // The 500 ms gap orders the two failures, so the tripping file is the
-      // one whose failure ended second.
       const file = (name: string, failAfterMs: number) => `import { test } from 'e2e';
 
 test('${name} fails', async ({ app }) => {
@@ -915,8 +904,6 @@ test('${name} last', async () => {});
   it(
     'below --max-failures, each worker gets the runner\'s answer to its failure and runs its next test',
     async () => {
-      // Both workers fail once and wait for the runner's `continue`; a lost
-      // answer would hold them forever, so both `next` tests must run.
       const file = (name: string) => `import { test } from 'e2e';
 
 test('${name} fails', async ({ app }) => {
@@ -956,7 +943,6 @@ test('${name} never runs', async ({ app }) => {
       const { outcome, project } = await runProjectWithConfigFile(
         Object.fromEntries(['one', 'two', 'three', 'four'].map((name) => [`tests/${name}.e2e.ts`, testFile(name)])),
         {
-          // Every worker resolves its own project id, so none agrees with the runner's digest.
           configSource: workerFakeConfigSource(4, "\n  projectId: 'p-' + Math.random().toString(36).slice(2),"),
         },
       );
@@ -1188,7 +1174,6 @@ test('runs on the next worker', async ({ app }) => {
       const run = outcome.report['run'] as unknown as Record<string, unknown>;
       const errors = run['errors'] as Record<string, unknown>[];
       expect(errors.map((error) => [error['code'], error['message']])).toEqual([['ERROR', 'early']]);
-      // A beforeAll runs on the way to the file's first test, which is the pair in flight.
       const crashed = resultByTitle(outcome, 'is on its way when it surfaces');
       expect(crashed.status).toBe('failed');
       expect(crashed.attempts[0]?.error?.code).toBe('WORKER_CRASH');
@@ -1211,7 +1196,6 @@ test('${title}', async () => {
   await new Promise((resolve) => setTimeout(resolve, ${ms}));
 });
 `;
-      /** Like `sleeping`, but once `ORDER_BARRIER` names a directory, it waits there until `other` has started too. */
       const gated = (title: string, other: string, ms: number) => `import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'e2e';
@@ -1225,7 +1209,6 @@ test('${title}', async () => {
   await new Promise((resolve) => setTimeout(resolve, ${ms}));
 });
 `;
-      /** The titles of the tests that ran, in the order their first attempts started. */
       const startOrder = (outcome: RunOutcome) =>
         outcome.report.run.results
           .filter((result) => result.attempts.length > 0)
@@ -1235,17 +1218,14 @@ test('${title}', async () => {
         { 'tests/alpha.e2e.ts': sleeping('alpha', 0), 'tests/beta.e2e.ts': gated('beta', 'gamma', 900), 'tests/gamma.e2e.ts': gated('gamma', 'beta', 700) },
         { configSource: workerFakeConfigSource(1) },
       );
-      // No history to learn from yet.
       expect(startOrder(first)).toEqual(['alpha', 'beta', 'gamma']);
 
-      // Two workers take beta and gamma, the files the history holds longest. Neither sleeps before both have started, so alpha waits for one of them however slowly the second worker boots.
       const barrier = mkdtempSync(path.join(tmpdir(), 'e2e-order-'));
       const parallel = await runExistingWithConfigFile(project, { runOptions: { workers: 2, env: { ...process.env, CI: '', APP_URL: undefined, ORDER_BARRIER: barrier } } });
       rmSync(barrier, { recursive: true, force: true });
       expect(parallel.exitCode).toBe(0);
       expect(startOrder(parallel).at(-1)).toBe('alpha');
 
-      // One worker reads no timings, though the history holds them.
       const serial = await runExistingWithConfigFile(project, { runOptions: { workers: 1 } });
       expect(startOrder(serial)).toEqual(['alpha', 'beta', 'gamma']);
       project.cleanup();

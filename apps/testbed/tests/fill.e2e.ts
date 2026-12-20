@@ -4,16 +4,10 @@
  * Rewritten against the e2e public API: `page.fill(selector, value)` is a locator fill.
  */
 
-/*
- * Not ported:
- * - should throw if passed a non-string value: asserts Playwright's protocol validator message for a number; `fill` is typed to strings.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';
 
-/** Five pairs of animation frames, Playwright's `rafraf(page, 5)`, so a pending fill has had its chance. */
 const giveItAChanceToFill = '() => new Promise((resolve) => { let frames = 0; const step = () => (++frames === 10 ? setTimeout(resolve, 0) : requestAnimationFrame(step)); requestAnimationFrame(step); })';
 
 test.describe('page fill', { platforms: ['web'], tags: ['playwright'] }, () => {
@@ -123,7 +117,6 @@ test.describe('page fill', { platforms: ['web'], tags: ['playwright'] }, () => {
     await screen.locator('input').fill('2020-W50');
     expect(await screen.evaluate("() => document.querySelector('input').value")).toBe('2020-W50');
   });
-
 
   test('should fill datetime-local input', async ({ screen }) => {
     await screen.navigate(content('<input type=datetime-local>'));

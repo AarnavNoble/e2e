@@ -32,7 +32,6 @@ describe('detectGit', () => {
       runGit(repo, 'switch', '--quiet', '--detach');
       expect(await detectGit(repo, {})).toEqual({ commit, dirty: true });
       runGit(repo, 'switch', '--quiet', 'feature');
-      // Inside `.git` directly, `git status` fails (no work tree) while ref queries succeed.
       expect(await detectGit(path.join(repo, '.git'), {})).toEqual({ commit, branch: 'feature' });
       const bare = path.join(outside, `bare-${path.basename(repo)}.git`);
       runGit(outside, 'clone', '--quiet', '--bare', repo, bare);
@@ -51,7 +50,6 @@ describe('detectGit', () => {
       commit: SHA,
       branch: 'main',
     });
-    // A pull request run names the head branch, not the merge ref.
     expect(
       await detectGit(outside, { GITHUB_SHA: SHA, GITHUB_HEAD_REF: 'feature', GITHUB_REF_NAME: '12/merge' }),
     ).toEqual({ commit: SHA, branch: 'feature' });

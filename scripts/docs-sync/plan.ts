@@ -1,47 +1,26 @@
-/**
- * Pure helpers for `.github/workflows/docs-cherry-pick.yml`:
- * - identifies commits on `main` that have not yet been cherry-picked to `docs-live`;
- * - slices candidate backlogs into bounded batches with incremental checkpoints;
- * - builds the read-only classifier prompt and validates structured decisions;
- * - validates allowed docs paths and cherry-pick provenance on `docs-live`.
- */
-
-/** The production documentation branch deployed to e2e.com. */
 export const DOCS_BRANCH = 'docs-live';
 
-/** Maximum candidate commits evaluated in a single agent run so rescans make bounded progress. */
 export const MAX_CANDIDATES_PER_RUN = 15;
 
-/** A commit on `main` that touches documentation or the examples registry. */
 export interface CandidateCommit {
-  /** Full 40-character commit SHA on `main`. */
   sha: string;
-  /** First line of the commit message. */
   subject: string;
-  /** Changed paths under allowed docs/examples paths. */
   docFiles: string[];
-  /** Changed paths outside the allowed docs paths (e.g. `packages/`, `.changeset/`). */
   otherFiles: string[];
 }
 
-/** A bounded batch of candidate commits and the cursor commit reached after evaluating it. */
 export interface CandidateBatch {
-  /** Candidate commits to evaluate in this run, in chronological order. */
   candidates: CandidateCommit[];
-  /** Commit SHA to checkpoint after evaluating `candidates` (`targetSha` when no backlog remains). */
   evaluatedSha: string;
-  /** Whether additional unpicked candidate commits remain after `evaluatedSha`. */
   hasMore: boolean;
 }
 
-/** One structured pick/skip decision returned by the read-only classifier job. */
 export interface CommitDecision {
   sha: string;
   action: 'pick' | 'skip';
   reason: string;
 }
 
-/** Input needed to build the read-only Claude evaluation prompt. */
 export interface PromptInput {
   candidates: readonly CandidateCommit[];
   mergeBase: string;
@@ -50,23 +29,15 @@ export interface PromptInput {
   unreleasedCodeCommits: readonly string[];
 }
 
-/** Checkpoint recorded by a completed `docs-cherry-pick` run. */
 export interface SyncCheckpoint {
-  /** Merge-base of `origin/docs-live` and `origin/main` when the run evaluated. */
   mergeBase: string;
-  /** `origin/docs-live` tip after the run completed (including any pushed commits). */
   docsHead: string;
-  /** Last `main` commit SHA evaluated by that run. */
   targetSha: string;
 }
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const CHERRY_PICK_TRAILER = /\(cherry picked from commit ([0-9a-f]{40})\)/g;
 
-/**
- * Parses a JSON checkpoint written by `cli.ts checkpoint`, or returns `undefined`
- * when the JSON is missing required 40-character commit SHAs.
- */
 export function parseCheckpoint(raw: string): SyncCheckpoint | undefined {
   let parsed: unknown;
   try {
@@ -93,13 +64,6 @@ export function parseCheckpoint(raw: string): SyncCheckpoint | undefined {
   };
 }
 
-/**
- * Picks the scan start commit for `plan`. Advances past `mergeBase` to the
- * previous run's `targetSha` only when the `docs-live` baseline (`mergeBase`
- * and `docsHead`) has not changed since that run; otherwise rescans from
- * `mergeBase` so commits previously blocked by an older `docs-live` baseline
- * are re-evaluated.
- */
 export function resolveBaseSha(input: {
   mergeBase: string;
   docsHead: string;
@@ -112,10 +76,6 @@ export function resolveBaseSha(input: {
   return canAdvanceTo(checkpoint.targetSha) ? checkpoint.targetSha : mergeBase;
 }
 
-/**
- * Extracts full commit SHAs that `git cherry-pick -x` recorded in commit messages
- * on the `docs-live` branch.
- */
 export function parseCherryPickedCommits(logOutput: string): Set<string> {
   const picked = new Set<string>();
   for (const match of logOutput.matchAll(CHERRY_PICK_TRAILER)) {
@@ -125,12 +85,6 @@ export function parseCherryPickedCommits(logOutput: string): Set<string> {
   return picked;
 }
 
-/**
- * Extracts the direct source SHA from a cherry-picked commit message (the last
- * `(cherry picked from commit <sha>)` trailer appended by `git cherry-pick -x`),
- * or returns `undefined` if no trailer is present. Using the last trailer allows
- * commits on `main` that themselves inherited an earlier cherry-pick trailer.
- */
 export function extractSingleCherryPickSource(commitMessage: string): string | undefined {
   let last: string | undefined;
   for (const match of commitMessage.matchAll(CHERRY_PICK_TRAILER)) {
@@ -139,10 +93,6 @@ export function extractSingleCherryPickSource(commitMessage: string): string | u
   return last;
 }
 
-/**
- * Returns candidate commits that are not yet recorded as cherry-picked on `docs-live`,
- * preserving their chronological order.
- */
 export function selectCandidates(
   commits: readonly CandidateCommit[],
   alreadyPicked: ReadonlySet<string>,
@@ -150,11 +100,6 @@ export function selectCandidates(
   return commits.filter((commit) => !alreadyPicked.has(commit.sha));
 }
 
-/**
- * Slices candidate commits to at most `maxCandidates` in chronological order.
- * When truncated, `evaluatedSha` points at the last commit in the batch so the
- * checkpoint advances incrementally instead of skipping or retrying the whole backlog.
- */
 export function sliceCandidateBatch(
   candidates: readonly CandidateCommit[],
   targetSha: string,
@@ -177,7 +122,6 @@ export function sliceCandidateBatch(
   };
 }
 
-/** Parses and validates structured pick/skip decisions from the read-only classifier. */
 export function parseDecisions(raw: string): CommitDecision[] {
   let parsed: unknown;
   try {
@@ -215,12 +159,6 @@ export function parseDecisions(raw: string): CommitDecision[] {
   return decisions;
 }
 
-/**
- * Returns approved candidate SHAs in the planned chronological order.
- * Requires exactly one explicit `pick` or `skip` decision for every planned
- * candidate SHA (rejecting missing, duplicate, or unknown SHAs) so a partial
- * classifier response can never silently skip commits past the checkpoint.
- */
 export function selectApprovedShas(
   candidateShas: readonly string[],
   decisions: readonly CommitDecision[],
@@ -245,25 +183,14 @@ export function selectApprovedShas(
   return candidateShas.filter((sha) => picked.has(sha));
 }
 
-/** Branch name used for draft conflict-resolution PRs targeting `docs-live`. */
 export function conflictBranchName(sha: string): string {
   return `docs-sync/conflict-${sha.slice(0, 12)}`;
 }
 
-/** Branch name used for draft PRs when a cherry-picked commit fails docs checks on `docs-live`. */
 export function failedCheckBranchName(sha: string): string {
   return `docs-sync/check-failed-${sha.slice(0, 12)}`;
 }
 
-/**
- * Whether a repository-relative path is allowed to change in a cherry-pick onto
- * the `docs-live` branch.
- *
- * `docs/package.json` is excluded because `pnpm-lock.yaml` is disallowed and
- * manifest changes without a lockfile break `pnpm install --frozen-lockfile`.
- * `scripts/check-docs-examples.ts` is included solely because new files under
- * `docs/examples/` must be registered there for `pnpm run docs:check` to pass.
- */
 export function isAllowedDocsPath(path: string): boolean {
   if (path === 'docs/package.json') return false;
   return (
@@ -274,10 +201,6 @@ export function isAllowedDocsPath(path: string): boolean {
   );
 }
 
-/**
- * Returns the subset of a commit's changed paths that may be applied to `docs-live`.
- * `scripts/check-docs-examples.ts` is kept only when the same commit also touches `docs/examples/`.
- */
 export function allowedPathsForCommit(paths: readonly string[]): string[] {
   const hasDocsExamples = paths.some((path) => path.startsWith('docs/examples/'));
   return paths.filter((path) => {
@@ -287,18 +210,15 @@ export function allowedPathsForCommit(paths: readonly string[]): string[] {
   });
 }
 
-/** Returns any repository-relative paths that must not be modified on the `docs-live` branch. */
 export function disallowedPaths(paths: readonly string[]): string[] {
   return paths.filter((path) => !isAllowedDocsPath(path));
 }
 
-/** Formats a multiline GitHub Actions output entry with a collision-safe delimiter. */
 export function formatGithubOutput(name: string, value: string, nonce: string): string {
   const delimiter = `__DOCS_SYNC_${nonce}__`;
   return `${name}<<${delimiter}\n${value}\n${delimiter}\n`;
 }
 
-/** Builds the read-only classifier prompt describing the candidate commits and decision rules. */
 export function formatPrompt(input: PromptInput): string {
   const candidateLines = input.candidates.map((commit) => {
     const docSummary =

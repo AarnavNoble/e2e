@@ -1,14 +1,6 @@
-/**
- * The page-side evaluation boundary: the caller's source is inlined into a
- * fresh function, so it must run whatever the loader compiled it to. The tsx
- * loader of e2e before 0.17 emits esbuild `keepNames` output, which
- * references a module-scoped `__name` helper.
- */
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compileEvaluation, decodeEvaluation, pageFunctionSource, pageValueEncoder } from '../../src/evaluation.ts';
 
-/** Runs the compiled boundary in this process and decodes its report like `screen.evaluate`. */
 async function run(source: string, hasArgument: boolean, arg?: unknown): Promise<unknown> {
   return decodeEvaluation(await compileEvaluation(source, hasArgument)(arg));
 }
@@ -85,7 +77,6 @@ describe('pageValueEncoder', () => {
   });
 });
 
-// The same boundary browser.evaluate and init scripts use for serialized functions.
 describe('pageFunctionSource', () => {
   it('evaluates an ordinary method with its argument', async () => {
     const functions = { add(value: number) { return value + 1; } };

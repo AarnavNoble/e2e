@@ -1,5 +1,3 @@
-/** The web engine's `e2e doctor` checks: the browser a local launch needs, and the init scripts `prepare` reads. */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

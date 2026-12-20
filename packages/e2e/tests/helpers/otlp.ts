@@ -1,6 +1,5 @@
 import type { AiTraceDocument } from '@e2e-dev/otel';
 
-/** The OTLP JSON encoding as the tests read it back from a trace. */
 type OtlpAnyValue =
   | { readonly stringValue: string }
   | { readonly intValue: string | number }
@@ -39,17 +38,14 @@ function plain(value: OtlpAnyValue): unknown {
   return value.arrayValue.values.map(plain);
 }
 
-/** Every span of a trace document or of a drained snapshot. */
 export function spansOf(document: AiTraceDocument): OtlpSpan[] {
   return (document.resourceSpans as OtlpResourceSpans[]).flatMap((resource) => resource.scopeSpans.flatMap((scope) => scope.spans));
 }
 
-/** A span's OTLP attributes as a plain object. */
 export function attributesOf(span: { readonly attributes: OtlpKeyValue[] }): Record<string, unknown> {
   return Object.fromEntries(span.attributes.map(({ key, value }) => [key, plain(value)]));
 }
 
-/** A content attribute, which a span carries as a JSON string, parsed. */
 export function jsonAttribute(span: OtlpSpan, key: string): unknown {
   const value = attributesOf(span)[key];
   if (typeof value !== 'string') throw new Error(`span ${span.name} has no ${key}`);

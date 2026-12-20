@@ -1,4 +1,3 @@
-/** `e2e/core` (`@e2e-dev/core`): launched contexts, storage, secrets, timeouts, link bases, and the agent's cache. */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, aroundEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -17,7 +16,6 @@ import { startHost } from '@e2e-dev/core/lib/run/standalone';
 import { resolveProjectConfig } from '../../src/config/project.ts';
 import { createFakeEngine, FAKE_APP, FAKE_STORAGE, type FakeEngineHandle } from '../helpers/fake-engine.ts';
 
-/** A context a fake engine's `launch()` opens, its screens navigating. */
 type FakeContext = Context<FakeEngineHandle['engine']>;
 import { gate } from '../helpers/gate.ts';
 import { installFakeLoopModel, nodeIdFor } from '../helpers/fake-loop-model.ts';
@@ -56,7 +54,6 @@ describe('e2e/core', { timeout: 60_000 }, () => {
     const gadget = 'gadget' in context ? context.gadget : undefined;
     if (!gadget || typeof gadget !== 'object' || !('describe' in gadget) || typeof gadget.describe !== 'function') throw new Error('missing gadget.describe');
     expect(gadget.describe()).toBe('gadget on handle 0');
-    // A program's context has no test's name or target, and its app has no deprecated members.
     for (const member of ['create', 'name', 'target', 'newSession', 'saveState', 'setDefaultTimeout', 'secret', 'baseUrl', 'launch', 'close', 'restart']) expect(member in context, member).toBe(false);
     for (const member of ['restart', 'clearState', 'back', 'screenshot', 'baseUrl']) expect(member in context.app, member).toBe(false);
     await context.dispose();
@@ -324,7 +321,6 @@ test('needs db', async () => {});
     for (const refused of [{ command: 'pnpm dev' }, { readyUrl: 'http://127.0.0.1:9/health' }]) {
       await expect(host(web(), { app: { ...FAKE_APP, ...refused } as never })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining(`launch app does not take ${Object.keys(refused)[0]}`) });
     }
-    // Core leaves engine-specific app keys like flavor to the engine's validate hook.
     const validated: unknown[] = [];
     const flavored = defineEngine({ name: 'flavored', version: '1.0.0', platform: 'fake', start: createFakeEngine().engine.start!, validate: (declared) => {
       validated.push(declared['flavor']);
@@ -348,13 +344,11 @@ test('needs db', async () => {});
     });
     const context = await host(fake.engine, { app: FAKE_APP, secrets: { SHOP_PASSWORD: 'hunter2-secret' } });
     const failure = await context.screen.navigate('/broken').then(() => undefined, (cause: Error) => cause);
-    // Whatever an engine throws reaches the program with a code.
     expect(failure).toMatchObject({ code: expect.any(String), message: expect.stringContaining('the page printed') });
     expect(`${failure?.message} ${failure?.stack} ${String((failure?.cause as Error | undefined)?.message)}`).not.toContain('hunter2-secret');
     await context.dispose();
     await expect(context.screen.getByRole('button', 'Add to cart').tap()).rejects.toMatchObject({ code: 'CANCELLED', message: expect.stringContaining('the context is disposed of') });
     await expect(context.screen.navigate('/')).rejects.toMatchObject({ code: 'CANCELLED' });
-    // A read reaches the engine with no step around it, and says the same.
     await expect(context.screen.getByTestId('sale-price').count()).rejects.toMatchObject({ code: 'CANCELLED', message: 'the context is disposed of' });
   });
 
@@ -378,10 +372,8 @@ test('needs db', async () => {});
     await sibling.screen.navigate('/');
     const missing = sibling.screen.getByRole('button', 'Missing');
     const failed = (call: Promise<unknown>) => call.then(() => undefined, (cause: Error) => cause);
-    // A step that returns its own promise and one an async method wraps end the same way.
     const tap = failed(missing.tap());
     const wait = failed(missing.waitFor());
-    // Disposing is how a program cancels: what it cut is the caller's to handle, never a failure of the dispose.
     await sibling.dispose();
     for (const [failure, api] of [[await tap, 'locator.tap'], [await wait, 'locator.waitFor']] as const) {
       expect(failure).toMatchObject({ code: 'CANCELLED' });
@@ -397,7 +389,6 @@ test('needs db', async () => {});
     expect(await own).toMatchObject({ code: 'CANCELLED', message: 'the context was disposed of while screen.navigate "/slow" was running' });
     expect(await open).toBeUndefined();
     await next.dispose();
-    // A call made after the dispose has nothing to name.
     await expect(next.screen.navigate('/')).rejects.toMatchObject({ code: 'CANCELLED', message: 'the context is disposed of' });
   });
 
@@ -411,7 +402,6 @@ test('needs db', async () => {});
 
     const sibling = await launch(runtime, { storage });
     await sibling.storage.set(storage);
-    // An engine with no reset cannot clear, and says so with nothing of its own attached.
     await expect(sibling.storage.clear()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     await sibling.dispose();
     await (await host(fake.engine, { app: FAKE_APP, storage })).dispose();
@@ -442,7 +432,6 @@ test('needs db', async () => {});
     await browser.screen.navigate('/');
     expect(await browser.screen.tree()).toContain(PHONE);
 
-    // A context opened before the other launch redacts its values from the moment it declares them; one opened after does too.
     await using runtime = prepare(createFakeEngine({ scene: showing(`the browser sent ${BROWSER}`) }).engine, { cwd: dir, app: FAKE_APP, secrets: { PHONE } });
     const phone = await launch(runtime);
     expect(await browser.screen.tree()).toContain('the phone sent <secret:PHONE>');
@@ -520,20 +509,12 @@ test('needs db', async () => {});
       aroundEach(withAcceleratedClock);
 
       type Tools = Record<string, ReturnType<typeof defineTool>>;
-      /** One model turn of the checkout: add to cart, a tool call, or check the coupon and pay (two actions). */
       type Turn = 'add' | 'pay' | { readonly toolName: string; readonly input: Record<string, unknown> };
 
       const lookup = (execute: (item: string) => unknown, schema: z.ZodType<{ item: string }> = z.object({ item: z.string() })) =>
         defineTool({ inputSchema: schema, execute: async ({ item }: { item: string }) => execute(item) }, { mutates: false });
       const lookupBook: Turn = { toolName: 'lookup_item', input: { item: 'book' } };
 
-      /**
-       * Runs `instruction` `rounds` times on one cache, each round in a new
-       * session of one host on `engine`, with `tools(round)` as the agent's
-       * tools and `model` answering. `before(round)` runs first, and `done`
-       * waits for the step's effect, which confirms its recording. Returns
-       * each round's result and the cache files as they stood after it.
-       */
       const rounds = async (options: {
         readonly engine: FakeEngineHandle['engine'];
         readonly model: ModelInstance;
@@ -542,7 +523,6 @@ test('needs db', async () => {});
         readonly done: (session: Context) => Promise<unknown>;
         readonly rounds?: number;
         readonly before?: (round: number) => void;
-        /** The secrets each round's host is launched with. */
         readonly secrets?: (round: number) => Record<string, string> | undefined;
         readonly strictFrom?: number;
         readonly cache?: boolean;
@@ -575,12 +555,6 @@ test('needs db', async () => {});
         return { results, stored };
       };
 
-      /**
-       * Checks out of the shop `rounds` times on one cache, with
-       * `tools(round)` as the agent's tools. The model plays `turns`; after a
-       * hand-off it resumes where the replay says it stopped. Returns the
-       * cache files as they stood after each round.
-       */
       const checkout = async (
         turns: readonly Turn[] | ((round: number) => readonly Turn[]),
         tools: (round: number) => Tools,
@@ -633,7 +607,6 @@ test('needs db', async () => {});
             execute: async (_input, options) => {
               await getToolContext(options).observe();
               runs.push('check_ready');
-              // A `__proto__` key in data a tool parsed stays data.
               return JSON.parse('{"__proto__":{"admin":true}}');
             },
           }, { mutates: false }),
@@ -641,7 +614,6 @@ test('needs db', async () => {});
             inputSchema: z.object({ item: z.string(), tags: z.array(z.string()) }),
             execute: async (input) => {
               runs.push(`lookup_item ${JSON.stringify(input)}`);
-              // The recording keeps the input the tool was called with, not what execute did to it.
               input.item = 'changed-by-execute';
               return { stock: 3, description: 'x'.repeat(10_000) };
             },
@@ -729,10 +701,8 @@ test('needs db', async () => {});
       it.each<[string, z.ZodType, (input: unknown) => string, Turn]>([
         ['something no cache can store', z.object({ item: z.string() }).transform(({ item }) => ({ item, label: () => item.toUpperCase() })), (input) => (input as { label: () => string }).label(), lookupBook],
         ['an input with a property set to undefined', z.object({ item: z.string() }).transform(({ item }) => ({ item, note: undefined })), (input) => JSON.stringify(input), lookupBook],
-        // A schema that throws is a schema that rejects: the call still runs.
         ['a value its own schema throws on', z.object({ item: z.string() }).transform(({ item }) => ({ item: new URL(item).hostname })), (input) => (input as { item: string }).item, { toolName: 'lookup_item', input: { item: 'https://e2e.com/book' } }],
         ['an input with -0', z.object({ item: z.string() }).transform(({ item }) => ({ item, offset: -0 })), (input) => String(Object.is((input as { offset: number }).offset, -0)), lookupBook],
-        // Stored, the array would lose the property, yet parse back to the same input.
         ['an array with a named property', items.transform((input) => ({ items: Object.assign([...input.items], { first: input.items[0] }) })), (input) => (input as { items: { first: string } }).items.first, { toolName: 'lookup_item', input: { items: ['book'] } }],
       ])('runs a tool whose schema turns its input into %s live on every checkout', async (_label, schema, read, turn) => {
         const seen: string[] = [];
@@ -749,7 +719,6 @@ test('needs db', async () => {});
       it.each([
         ['input holds a configured secret', 'lookupS3cretValue9', (secret: string): [Tools, Turn] => [{ lookup: defineTool({ inputSchema: z.object({ token: z.string() }), execute: async () => ({ ready: true }) }, { mutates: false }) }, { toolName: 'lookup', input: { token: secret } }]],
         ['output holds a configured secret', 'lookupS3cretValue9', (secret: string): [Tools, Turn] => [{ lookup: defineTool({ inputSchema: z.object({}), execute: async () => ({ token: secret }) }, { mutates: false }) }, { toolName: 'lookup', input: {} }]],
-        // JSON text escapes these, so only the raw value shows the secret.
         ['output holds a configured secret with a newline, a quote and a backslash', 'lookup\n"\\S3cretValue9', (secret: string): [Tools, Turn] => [{ lookup: defineTool({ inputSchema: z.object({}), execute: async () => ({ token: secret }) }, { mutates: false }) }, { toolName: 'lookup', input: {} }]],
         ['output holds a configured secret as a key', 'lookupS3cretValue9', (secret: string): [Tools, Turn] => [{ lookup: defineTool({ inputSchema: z.object({}), execute: async () => ({ [secret]: 'open' }) }, { mutates: false }) }, { toolName: 'lookup', input: {} }]],
       ])('never stores a tool call whose %s, and hands off there', async (_label, secret, setup) => {
@@ -764,8 +733,6 @@ test('needs db', async () => {});
       const missed = { mode: 'missed' };
       const goneAround = (next: number): readonly Turn[] => (next === 2 ? ['add', 'pay'] : ['add', codeCall('inbox'), 'pay']);
 
-      // Each row: the model's turns by run, what the tool does on a run's input, the three runs' cache results, the runs each
-      // call of the tool came in, and whether the second run kept the recording of the first.
       it.each<[string, (round: number) => readonly Turn[], (round: number, box: string) => 'ok' | 'throws' | 'uncacheable', readonly Record<string, unknown>[], number[], boolean]>([
         ['returns what no cache can store, and the model goes around it', goneAround, (round) => (round === 2 ? 'uncacheable' : 'ok'),
           [missed, { mode: 'agent-concluded', reason: 'gap', replayedActions: 1 }, { mode: 'agent-concluded', reason: 'gap', replayedActions: 1, totalActions: 2 }], [1, 2, 3], false],
@@ -805,7 +772,6 @@ test('needs db', async () => {});
         const { results, prompts } = await checkout(['add', { toolName: 'seed_cart', input: { item: 'book' } }, 'pay'], () => ({ seed_cart: seedCart }));
         expect(results[1]?.cache).toMatchObject({ reason: 'gap', replayedActions: 1, totalActions: 2 });
         expect(runs).toEqual(['book', 'book']);
-        // No read-only tool ran in the replay, so the notice says nothing of them.
         const handOff = prompts.find((prompt) => prompt.includes('Cached replay already performed'));
         expect(handOff).toBeDefined();
         expect(handOff).not.toContain('which returned this tool output');
@@ -893,7 +859,6 @@ test('needs db', async () => {});
         expect(entries().map((file) => readFileSync(path.join(cacheDir, file), 'utf8'))).toEqual(stored);
       });
 
-      /** Round 2's tools when the recorded tool no longer runs as recorded; the model calls `find_item` once it is renamed. */
       const changed: [string, (round: number) => Tools, (round: number) => readonly Turn[]][] = [
         ['its schema no longer accepts the recorded input', (round) => ({
           lookup_item: lookup(() => ({ stock: 3 }), round === 2 ? z.object({ item: z.literal('pen') }) : z.object({ item: z.string() })),
@@ -952,7 +917,6 @@ test('needs db', async () => {});
         expect(seen).toEqual([11_111_111, 22_222_222]);
       });
 
-      // A copy of each tool, as an executor that wraps the tools it is handed offers them.
       const copies = (tools: Readonly<Record<string, AgentTool>>) => Object.fromEntries(Object.entries(tools).map(([name, defined]) => [name, { ...defined }]));
 
       it.each<[string, (context: StepExecutorContext, own: AgentTool) => Readonly<Record<string, AgentTool>>, Record<string, unknown>, number]>([
@@ -970,7 +934,6 @@ test('needs db', async () => {});
           tools: true,
           async runStep(context) {
             const [offered] = Object.values(createProjectTools(context, offer(context, lookup(() => ({ stock: 3 })))));
-            // The AI SDK types a tool set's inputs as `never`; explore.test.ts calls one the same way.
             await offered?.execute?.({ item: 'book' } as never, { toolCallId: 'custom-1', messages: [] } as never);
             return brain.runStep(context);
           },
@@ -987,7 +950,6 @@ test('needs db', async () => {});
         }
         expect(results[1]?.cache).toMatchObject(cache);
         expect(brain.calls).toBe(executorCalls);
-        // A replay that ran the call's tool ran it on the recorded input.
         expect(seen).toEqual(executorCalls === 1 ? ['book', 'book'] : []);
       });
 
@@ -1009,7 +971,6 @@ test('needs db', async () => {});
             if (context.replayedPrefix === undefined) await brain.runStep(context);
             const offered = createProjectTools(context, copies(context.step.tools ?? {}));
             const options = { toolCallId: 'custom-1', messages: [] } as never;
-            // Passes on the first check to answer, as an executor that races two of them does.
             await Promise.race([offered['slow_check']?.execute?.({} as never, options), offered['fast_check']?.execute?.({} as never, options)]);
             return { status: 'passed', summary: 'paid and checked' };
           },
@@ -1028,7 +989,6 @@ test('needs db', async () => {});
         expect(results[1]?.cache).toMatchObject({ mode: 'agent-concluded', reason: 'gap', replayedActions: 3, totalActions: 4 });
       });
 
-      // A call that ran beside an action is a gap placed before that action, so the replay runs neither.
       it.each([
         ['ran beside an action of the same turn', ['tap', 'lookup_item'], 'slow', { replayedActions: 0, totalActions: 1 }],
         ['ran beside a mutating tool of the same turn', ['lookup_item', 'seed_cart'], 'slow', { replayedActions: 0, totalActions: 1 }],
@@ -1069,7 +1029,6 @@ test('needs db', async () => {});
 
       it('replays the read-only calls of one model turn with no model call, in the order the model made them', async () => {
         const ran: string[] = [];
-        // The recorded lookup ends only after the stock check: on replay the gate is open, so each call ends as it starts.
         const checked = gate();
         const lookupItem = defineTool({
           inputSchema: z.object({ item: z.string() }),
@@ -1102,7 +1061,6 @@ test('needs db', async () => {});
         const { results } = await rounds({
           engine: createFakeEngine({ scene: shop }).engine,
           model,
-          // The first call ends last, so its place comes from when it started.
           tools: () => ({ lookup_item: lookupItem, check_stock: checkStock }),
           instruction: 'buy the book',
           done: (session) => session.screen.getByRole('status', 'Paid').waitFor(),
@@ -1111,7 +1069,6 @@ test('needs db', async () => {});
         expect(ran).toEqual(['check_stock', 'lookup_item', 'lookup_item', 'check_stock']);
       });
 
-      /** A one-field form that saves what it was given, and a second field for a split value. */
       const formScene = (saved: string[]) => (): ScriptedNode[] => {
         const status: ScriptedNode = { id: 'status', role: 'status', name: 'Status', text: 'Waiting' };
         const field: ScriptedNode = { id: 'account', role: 'textbox', name: 'Account', value: '' };
@@ -1215,7 +1172,6 @@ test('needs db', async () => {});
         let status: ScriptedNode | undefined;
         const readLink = defineTool({ inputSchema: z.object({ address: z.string() }), execute: async () => ({ link: `/verify?token=${token}` }) }, { mutates: false });
         const model = installFakeLoopModel((call) => {
-          // After the hand-off, the link is in what the replayed read_link returned.
           const handedOff = call.prompt.includes('Cached replay already performed');
           const link = /\/verify\?token=tok-\d+/u.exec([...call.toolResults, ...(handedOff ? [call.prompt] : [])].join('\n'))?.[0];
           if (link === undefined) return [{ toolName: 'read_link', input: { address: 'ada@test' } }];
@@ -1276,8 +1232,6 @@ test('needs db', async () => {});
             run = round;
           },
         });
-        // The second run's replay called the tool with the first run's input,
-        // the model then called it with its own, and that input is the new flow.
         expect(inputs).toEqual(['batch-1', 'batch-1', 'batch-2']);
         expect(stored[1]).toContain('batch-2');
         expect(stored[1]).not.toBe(stored[0]);
@@ -1290,9 +1244,7 @@ test('needs db', async () => {});
         const model = installFakeLoopModel((call) => {
           prompts.push(call.prompt);
           const screen = [call.prompt, ...call.toolResults].join('\n');
-          // The code reaches the model only in what read_code returned, live or in the hand-off.
           const read = [...call.toolResults, call.prompt].map((result) => /"code":"(\d{6})"/u.exec(result)?.[1]).find((code) => code !== undefined);
-          // After the hand-off the replay has tapped "Send code" and run read_code already.
           const turn = call.toolResults.length + (call.prompt.includes('Cached replay already performed') ? 2 : 0);
           if (turn === 0) return [{ toolName: 'tap', input: { target: nodeIdFor(screen, /button "Send code"/) } }];
           if (read === undefined) return [{ toolName: 'read_code', input: {} }];
@@ -1331,7 +1283,6 @@ test('needs db', async () => {});
           },
           rounds: 4,
         });
-        // The replay tapped "Send code" and ran read_code, then stopped at the typed code.
         const handedOff = { mode: 'agent-concluded', reason: 'gap', replayedActions: 2, totalActions: 3 };
         expect(results.slice(1).map((result) => result.cache)).toMatchObject([handedOff, handedOff, handedOff]);
         expect(stored.slice(1)).toEqual([stored[0], stored[0], stored[0]]);
@@ -1352,7 +1303,6 @@ test('needs db', async () => {});
         const { agent } = session;
         const result = await agent.act('checkout with the coupon');
         expect(await session.screen.getByRole('checkbox').isChecked()).toBe(true);
-        // A check after the step confirms its recording.
         await session.screen.getByRole('status', 'Paid').waitFor();
         expect(result.cache?.mode).toBe(round === 1 ? 'missed' : 'self-finalized');
         await session.dispose();
@@ -1435,26 +1385,22 @@ test('needs db', async () => {});
       };
       const fails = (agent: Context['agent']) => expect(agent.act('find the sale')).rejects.toMatchObject({ code: 'ACTION_FAILED' });
 
-      // A recording made after a failure the program caught is confirmed by the check after it.
       await round(async (agent, session) => {
         await fails(agent);
         expect((await agent.act('checkout with the coupon')).cache?.mode).toBe('missed');
         await session.screen.getByRole('button', 'Pay now').waitFor();
       });
       expect(recordings()).toHaveLength(1);
-      // A session that closes between a replay and its check leaves the recording alone.
       await round(async (agent) => {
         expect((await agent.act('checkout with the coupon')).cache?.mode).toBe('self-finalized');
       });
       expect(recordings()).toHaveLength(1);
-      // So does a replay that a check confirms after a failure.
       await round(async (agent, session) => {
         await fails(agent);
         expect((await agent.act('checkout with the coupon')).cache?.mode).toBe('self-finalized');
         await session.screen.getByRole('button', 'Pay now').waitFor();
       });
       expect(recordings()).toHaveLength(1);
-      // A recording still unconfirmed when a step fails is dropped, whatever passes later.
       await round(async (agent, session) => {
         expect((await agent.act('checkout with the coupon')).cache?.mode).toBe('missed');
         await fails(agent);

@@ -5,7 +5,6 @@ import { unsupported } from './errors.ts';
 import type { ElectronKeyboard, ElectronMouse, ElectronPressOptions, ElectronTypeOptions } from './fixtures.ts';
 import type { ElectronSurface } from './surface.ts';
 
-/** Keyboard steps bound to one screen. */
 export function createKeyboard(surface: ElectronSurface, step: EngineStepFactory): ElectronKeyboard {
   const plainText = (value: unknown, method: string): string => {
     if (typeof value !== 'string') throw new TestError('INVALID_ARGUMENT', `screen.keyboard.${method} takes a string`);
@@ -13,7 +12,6 @@ export function createKeyboard(surface: ElectronSurface, step: EngineStepFactory
   };
   const pressLabel = (key: unknown, options?: ElectronPressOptions): string => `${keyLabel(key)}${typeof options === 'object' && options !== null && options.native === true ? ' (native)' : ''}`;
   const charsLabel = (value: unknown): string => `${typeof value === 'string' ? [...value].length : 0} chars`;
-  /** Typing with a delay between keys, which asks for time on top of the action. */
   const paced = (options?: ElectronTypeOptions): boolean => {
     const delay = options?.delay;
     return typeof delay === 'number' && Number.isFinite(delay) && delay > 0;
@@ -42,7 +40,6 @@ export function createKeyboard(surface: ElectronSurface, step: EngineStepFactory
     down: holdKey('down'),
     up: holdKey('up'),
     type: step<[text: string, options?: ElectronTypeOptions], void>(
-      // A delay per character can outlast the action timeout: paced typing gets the test's.
       {
         name: 'screen.keyboard.type', label: charsLabel, timeout: (_value, options) => timeoutOption(options) ?? (paced(options) ? 'test' : 'action'),
       },
@@ -61,7 +58,6 @@ export function createKeyboard(surface: ElectronSurface, step: EngineStepFactory
   };
 }
 
-/** Mouse steps bound to one screen. */
 export function createMouse(surface: ElectronSurface, step: EngineStepFactory): ElectronMouse {
   const mouseButton = (options: { readonly button?: MouseButton } | undefined): MouseButton => {
     const chosen = options?.button ?? 'left';

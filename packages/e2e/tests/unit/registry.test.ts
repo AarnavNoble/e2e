@@ -41,7 +41,6 @@ describe('registration', () => {
         });
       }),
     ).rejects.toThrow(`describe options: ${rule}`);
-    // Inner spaces are legal: `--tag 'Login Form'` spells this back.
     const registration = await collectModule(async () => {
       test('x', { tags: ['smoke', 'Login Form', 'billing:refunds', 'v2.0'] }, noop);
     });
@@ -304,7 +303,6 @@ describe('registration', () => {
     await expect(collectModule(async () => {
       test.each([[1, 2]])('rest %#', async (...args: unknown[]) => { args satisfies unknown; });
     })).rejects.toThrow(/test "rest 0" must destructure parameter 3, where it takes the fixtures.*it takes "\.\.\.args"/);
-    // Each row is spread on its own, so a row with fewer items puts the fixtures in a parameter that names an item.
     await expect(collectModule(async () => {
       test.each([[1, 2], [3]] as number[][])('short %#', (async (_a: number, b: number, { app: _app }: { app: unknown }) => { b satisfies number; }) as never);
     })).rejects.toThrow(/test "short 1" must destructure parameter 2, where it takes the fixtures.*it takes "b"/);
@@ -599,7 +597,6 @@ describe('the fixtures a registration names', () => {
 describe('declaration sites from a JavaScriptCore stack', () => {
   const file = path.join(os.tmpdir(), 'declared.e2e.ts');
 
-  /** Collects one test declared in `file` while every stack reads as `frames`, as Bun writes them. */
   async function sourceUnder(frames: readonly string[]): Promise<unknown> {
     const original = Error.prepareStackTrace;
     Error.prepareStackTrace = () => ['Error', ...frames.map((frame) => `    at ${frame}`)].join('\n');
@@ -667,7 +664,6 @@ describe('serial groups', () => {
         }),
       ).rejects.toThrow(`describe option "${key}" cannot be set inside a serial group`);
     }
-    // A falsy value below a plain describe fails a check that only reads the immediate parent or truthy values.
     await expect(
       collectModule(async () => {
         test.describe('unit', { serial: true }, () => {
@@ -769,7 +765,6 @@ describe('test.extend', () => {
       extended('configured', noop);
     });
     expect(registration.tests[0]!.fixtures.map(({ name, scope, auto, layer, fn }) => ({ name, scope, auto, layer, sameFn: fn === fixture }))).toEqual([
-      // A plain function declares neither: it has the scope and auto of the fixture it extends, if any.
       { name: 'plain', scope: undefined, auto: undefined, layer: 0, sameFn: true },
       { name: 'page', scope: 'test', auto: undefined, layer: 0, sameFn: true },
       { name: 'database', scope: 'worker', auto: undefined, layer: 0, sameFn: true },
@@ -792,19 +787,15 @@ describe('test.extend', () => {
   it('refuses a cycle and a worker fixture that names a test fixture, where they are declared', () => {
     const needs = (name: string) => new Function(`return async ({ ${name} }, use) => { await use(${name}); };`)() as typeof fixture;
     expect(() => test.extend({ a: needs('b'), b: needs('a') } as never)).toThrow(/fixtures depend on each other in a cycle: "a" -> "b" -> "a"/);
-    // A fixture that names itself extends one of its name: a built-in, or one earlier in the chain.
     expect(() => test.extend({ app: needs('app') } as never)).not.toThrow();
     expect(() => test.extend({ a: fixture }).extend({ a: needs('a') } as never)).not.toThrow();
-    // A name neither the chain nor the built-ins have is a typo.
     expect(() => test.extend({ a: needs('a') } as never)).toThrow(/fixture "a" names "a": no fixture is called "a"/);
     expect(() => test.extend({ device: needs('device') } as never)).toThrow(/no fixture is called "device"/);
     expect(() => test.extend({ cache: [needs('device'), { scope: 'worker' }] } as never)).toThrow(/no fixture is called "device"/);
     const withPage = test.extend<{ page: string }>({ page: [fixture, { scope: 'test' }] });
     expect(() => withPage.extend({ cache: [needs('page'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "page", a test fixture/);
-    // A plain function is a test fixture.
     expect(() => test.extend({ page: fixture }).extend({ cache: [needs('page'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "page", a test fixture/);
     expect(() => test.extend({ cache: [needs('app'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "cache" names "app", a test fixture/);
-    // Siblings may name each other in any order.
     expect(() => test.extend({ member: needs('owner'), owner: fixture } as never)).not.toThrow();
   });
 
@@ -830,11 +821,8 @@ describe('test.extend', () => {
       extended('extends', noop);
     });
     expect(registration.tests[0]!.fixtures.map(({ name, layer }) => [name, layer])).toEqual([['app', 0], ['platform', 0], ['app', 1]]);
-    // An override without a scope is a test fixture, so a worker fixture can't name it.
     expect(() => extended.extend({ seeded: [needs('app'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "seeded" names "app", a test fixture/);
-    // A worker-scoped override can't name a built-in that is a test fixture on every engine, itself included.
     expect(() => test.extend({ agent: [needs('agent'), { scope: 'worker' }] } as never)).toThrow(/worker fixture "agent" names "agent", a test fixture/);
-    // A test-scoped override of a worker fixture is fine: a test fixture sees worker fixtures.
     expect(() => test.extend({ platform: [needs('platform'), { scope: 'test' }] } as never)).not.toThrow();
     const withWorkspace = test.extend({ workspace: [fixture, { scope: 'worker' }] } as never);
     expect(() => withWorkspace.extend({ workspace: [needs('workspace'), { scope: 'test' }] } as never)).not.toThrow();
@@ -959,7 +947,6 @@ describe('collectFromRegistration', () => {
     expect(androidId).toMatch(/^tests\/native\.e2e\.ts::Legacy%20native%20module::returns%20the%20expected%20value::#[0-9a-f]{12}$/);
     expect(iosId).not.toBe(androidId);
 
-    // Order-independent canonical disambiguator: reversing declaration order or platform list order keeps the same IDs.
     const reversed = await collectModule(async () => {
       test.describe('Legacy native module', () => {
         test('returns the expected value', { platforms: ['web', 'android'] }, noop);
@@ -977,7 +964,6 @@ describe('collectFromRegistration', () => {
     expect(collectedReversed.tests[1]!.id).toBe(iosId);
     expect(collectedReversed.tests[0]!.id).toBe(collectedForward.tests[1]!.id);
 
-    // Inherited from describe layers (innermost wins).
     const byDescribe = await collectModule(async () => {
       test.describe('Legacy native module', { platforms: ['ios'] }, () => {
         test('returns the expected value', noop);
@@ -989,7 +975,6 @@ describe('collectFromRegistration', () => {
     const collectedDescribe = collectFromRegistration('/root', '/root/tests/native.e2e.ts', byDescribe);
     expect(collectedDescribe.tests.map((item) => item.id)).toEqual([iosId, androidId]);
 
-    // Disjoint targets.
     const byTargets = await collectModule(async () => {
       test('same title', { targets: ['a'] }, noop);
       test('same title', { targets: ['b'] }, noop);
@@ -999,7 +984,6 @@ describe('collectFromRegistration', () => {
     expect(collectedTargets.tests[1]!.id).toMatch(/^tests\/targets\.e2e\.ts::same%20title::#[0-9a-f]{12}$/);
     expect(collectedTargets.tests[0]!.id).not.toBe(collectedTargets.tests[1]!.id);
 
-    // Disjoint setup tests with distinct sessions.
     const bySetup = await collectModule(async () => {
       test.setup('auth', { sessions: ['ios-auth'], platforms: ['ios'] }, noop);
       test.setup('auth', { sessions: ['android-auth'], platforms: ['android'] }, noop);
@@ -1071,7 +1055,6 @@ describe('collectFromRegistration', () => {
       'duplicate title path same in tests/mixed.e2e.ts',
     );
 
-    // Inner override replaces outer platforms and creates overlap.
     const innerOverride = await collectModule(async () => {
       test.describe('group', { platforms: ['ios'] }, () => {
         test('same', noop);
@@ -1118,7 +1101,6 @@ describe('collectFromRegistration', () => {
     expect(collectedTwo.tests[0]!.serialId).not.toBe(collectedTwo.tests[2]!.serialId);
     expect(collectedTwo.tests[2]!.serialId).toMatch(/^serial::tests\/two\.e2e\.ts::flow::#[0-9a-f]{12}$/);
 
-    // An outer describe scoping a serial group inherits its platforms so overlapping sibling serial groups share one unit.
     const inheritedScope = await collectModule(async () => {
       test.describe('flow', { platforms: ['ios', 'android'] }, () => {
         test.describe('steps', { serial: true }, () => {

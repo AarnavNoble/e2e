@@ -1,9 +1,3 @@
-/**
- * What an `electron()` target adds to a test's `context` and to each of its
- * screens, as types only: what the package's public entries declare, apart
- * from the engine's own modules.
- */
-
 import type { EngineExtensionOf, ContextBase, WindowScreens, Locator } from '@e2e-dev/core/engine';
 import type { ActionOptions, App, AppOpenOptions, Keyboard, WindowScreen } from '@e2e-dev/core';
 import type { DialogHandler } from './dialogs.ts';

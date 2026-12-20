@@ -1,14 +1,3 @@
-/**
- * A read the page's own navigation cuts off, such as a WebMCP listing right
- * after a tool that answered and then reloaded the page, is read again on the
- * new document instead of failing on the document being torn down. The
- * screenshot tests in `screenshot-navigation.test.ts` cover the retry itself:
- * a late navigation event, a race with no new document, and a page that
- * replaces its document during every read. These cover what a caller can
- * choose, what the read throws, and cancellation. The last covers
- * `throughNavigation`, which shares the rule for a replaced document.
- */
-
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -22,24 +11,16 @@ import { appAt, call, openHandle, startWorker, type OpenedHandle, type AnyWorker
 
 let hasWebKit = existsSync(webkit.executablePath());
 if (hasWebKit && process.platform === 'linux') {
-  // WebKit can use a wrapper script, which ldd cannot inspect.
   const missing = await missingBrowserLibraries('webkit', process.env, false);
   const browser = missing.length === 0 ? await webkit.launch({ timeout: 10_000 }).catch(() => undefined) : undefined;
   hasWebKit = browser !== undefined;
   await browser?.close();
 }
 
-/** The race Playwright reports when the document a read runs in is replaced. */
 const RACE = 'page.evaluate: Execution context was destroyed, most likely because of a navigation';
 
-/** How long `/slow-image` takes, which holds back the `load` of `/late-load`. */
 const SLOW_IMAGE_MS = 300;
 
-/**
- * `/page?name=<name>` is titled `<name>`. `/late-load` is titled `loading`
- * until its `load` event, which a slow image holds back. `/hung-load` never
- * fires `load`: its image never answers. `/framed` holds a frame.
- */
 function startServer(): Promise<{ server: Server; origin: string }> {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://host');
@@ -73,13 +54,11 @@ describe.runIf(hasWebKit)('readThroughNavigation', () => {
   let opened: OpenedHandle;
   let page: Page;
 
-  /** Sends the page to `pathname` from inside it and returns once the new document has committed, before it loads. */
   const leaveTo = async (pathname: string): Promise<void> => {
     await page.evaluate((target) => { location.href = target; }, pathname);
     await page.waitForURL(`${origin}${pathname}`, { waitUntil: 'commit' });
   };
 
-  /** A read that fails with `failure` after the page left for `pathname` the first time, and reads the title after that. */
   const cutOffOnce = (pathname: string, failure: Error) => {
     const read = vi.fn(async () => {
       if (read.mock.calls.length > 1) return page.title();
@@ -158,7 +137,6 @@ describe.runIf(hasWebKit)('readThroughNavigation', () => {
   it('reads no more once the operation is aborted while it waits for the navigation event', async () => {
     const controller = new AbortController();
     const read = vi.fn(async () => {
-      // As in the screenshot tests: on a timer, so the event lands while the catch waits for it.
       setTimeout(() => {
         controller.abort();
         (page as unknown as EventEmitter).emit('framenavigated', page.mainFrame());
@@ -188,7 +166,6 @@ describe.runIf(hasWebKit)('readThroughNavigation', () => {
       await leaveTo('/hung-load');
       throw failure;
     })).rejects.toBe(failure);
-    // A wait for `/hung-load` to load would last the whole 5s budget.
     expect(Date.now() - started).toBeLessThan(2_000);
   });
 });

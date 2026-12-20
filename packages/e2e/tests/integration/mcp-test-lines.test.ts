@@ -1,13 +1,3 @@
-/**
- * Test lines end to end: the built `e2e mcp` server on a fixture page, driven
- * by a real MCP client. Every action answers with the line that repeats it,
- * a password by its credential and never its value, a button repeated per
- * row scoped under its row, twins in plain divs by their order, a shadow
- * root's twin by the box it never left, an icon button by its test id, and a
- * bare tap at a point as screen.tapAt;
- * `test_lines` returns them in order. Pasted into a test file, that draft passes a run.
- */
-
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
@@ -51,11 +41,6 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
     return match[1]!;
   };
 
-  /**
-   * Taps a checkbox at its point in the screenshot with `tap_at`, as the bare
-   * point it is on the web, and returns the lines that printed: a probe at the
-   * screenshot's corner first, whose landing point gives the image's scale.
-   */
   const tapAtPoint = async (name: string): Promise<string[]> => {
     const box = JSON.parse(/Returned: (.*)/.exec((await call('run_code', { code: `return await screen.getByRole('checkbox', ${JSON.stringify(name)}).boundingBox();` })).text)![1]!) as {
       x: number; y: number; width: number; height: number;
@@ -115,7 +100,6 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
       ['type_secret', { target: nodeId(screen, /textbox "Password"/), name: 'admin.password' }, 'await screen.getByRole("textbox", "Password").fill(credentials.user("admin").password);'],
       ['select', { target: nodeId(screen, /combobox "Plan"/), value: 'Pro' }, 'await screen.getByRole("combobox", "Plan").selectOption("Pro");'],
       ['check', { target: nodeId(screen, /checkbox "Accept terms"/) }, 'await screen.getByRole("checkbox", "Accept terms").check();'],
-      // Tapped twice more at its point with tap_at, a bare point on the web, which prints screen.tapAt: off, then on.
       ['tap_at', { name: 'Accept terms' }, ''],
       ['tap_at', { name: 'Accept terms' }, ''],
       [
@@ -158,7 +142,6 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
     expect(body).toEqual(lines);
     await client.callTool({ name: 'close_session', arguments: {} });
 
-    // The real proof: the draft, pasted as is, replays the flow in a run.
     const run = await runProject(
       {
         'tests/draft.e2e.ts': [
@@ -218,7 +201,6 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
       expect(await tap()).toContain('No test line: it ran on tab 2');
 
       await act('close_tab', { tab: 1 });
-      // With one tab left the observation has no tab number, so the note names a screen, not a tab.
       const elsewhere = "it ran on another screen, not the test's pinned screen";
       expect(await act('navigate', { url: `${app.url}/test-lines` })).toContain(`No test line: ${elsewhere}`);
       expect.soft(await tap()).toMatch(/No test line: .*context\.screens\(\)/);
@@ -226,7 +208,6 @@ describe('e2e mcp test lines', { timeout: 120_000 }, () => {
       expect.soft(draft).not.toContain(line);
       expect.soft(draft).toContain(`// tap: no test line: ${elsewhere}`);
 
-      // The replacement is tab 2 in opening order. The surviving tab is now tab 1.
       await act('run_code', { code: "await screen.navigate('/test-lines');" });
       expect.soft(await tap()).toContain(`Test line: ${line}`);
       await act('switch_tab', { tab: 1 });

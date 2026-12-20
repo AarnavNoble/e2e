@@ -1,14 +1,7 @@
-/**
- * The arguments that open a session, shared by `open_session` over MCP and
- * the `e2e session` daemon's `open` request, so both gateways accept the same
- * shape. The descriptions are what MCP clients read.
- */
-
 import { z } from 'zod';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import type { SessionHints } from '../session-tools/surface.ts';
 
-/** A factory call written as data (`FactoryRef`): the engine of a session opened without a config file. */
 export const FactoryRefSchema = z
   .object({
     package: z.string().min(1).describe('The package, with a subpath when the factory lives on one: @e2e-dev/testmu/web'),
@@ -20,7 +13,6 @@ export const FactoryRefSchema = z
   })
   .strict();
 
-/** What `open_session` takes. */
 export const OpenSessionArgsSchema = z
   .object({
     attach: z.string().min(1).optional().describe('The ID from a pause header; excludes every other argument'),
@@ -59,25 +51,16 @@ export const OpenSessionArgsSchema = z
   })
   .strict();
 
-/** `open_session`'s arguments plus the client's working directory (for `attach`). */
 export const OpenSessionSchema = OpenSessionArgsSchema.extend({
   cwd: z.string().min(1).optional(),
 });
 
-/** What opens a session, over either gateway. */
 export type OpenSessionOptions = z.infer<typeof OpenSessionSchema>;
 
-/** The first of `names` that `options` sets. */
 function firstSet(options: OpenSessionOptions, names: readonly (keyof OpenSessionOptions)[]): keyof OpenSessionOptions | undefined {
   return names.find((name) => options[name] !== undefined);
 }
 
-/**
- * Refuses arguments that cannot go together, before anything loads or boots:
- * `attach` with any other, `engine` with what only a config file gives (a
- * path to one, a target of it, a test it discovers), `app` without `engine`,
- * and `path` with `test`.
- */
 export function validateOpenSessionOptions(options: OpenSessionOptions, hints: SessionHints): void {
   const refuse = (message: string): never => {
     throw new ConfigurationError('INVALID_ARGUMENT', `${hints.openName}: ${message}`);

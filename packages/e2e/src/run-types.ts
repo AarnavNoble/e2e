@@ -1,8 +1,3 @@
-/**
- * The test runner's own public types: the config file's shape, reporters,
- * and test filters. Everything else a config names is in `types.ts`.
- */
-
 import type { RunEvent, RunExitCode, RunStatus } from './run/events.ts';
 import type { Report1Document } from './report/build.ts';
 import type { ProjectConfig } from './types/project.ts';

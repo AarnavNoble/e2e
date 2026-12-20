@@ -15,7 +15,6 @@ interface PageOptions {
   more?: { threads?: string; checks?: string };
 }
 
-/** One GraphQL page of the PR: review threads by URL, checks by name, and the cursors that say more follow. */
 const page = ({ head, threads = [], checks = [], more = {} }: PageOptions) => ({
   data: {
     repository: {
@@ -51,7 +50,6 @@ const page = ({ head, threads = [], checks = [], more = {} }: PageOptions) => ({
   },
 });
 
-/** Answers each GraphQL request with the next of `pages` and collects the variables sent. */
 function stubGraphql(pages: unknown[]): Record<string, unknown>[] {
   const sent: Record<string, unknown>[] = [];
   mock.method(globalThis, 'fetch', async (_input: string | URL, init?: RequestInit) => {

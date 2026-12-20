@@ -50,7 +50,6 @@ const WAIT_FOR_FILE = `async function waitForFile(file) {
   }
 }`;
 
-/** Builds a file-backed config for managed app targets. */
 function managedConfig(
   targets: readonly { name: string; port: number; control: string }[],
   timeout = 10000,

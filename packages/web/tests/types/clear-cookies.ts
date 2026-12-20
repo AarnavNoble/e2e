@@ -1,7 +1,3 @@
-/**
- * Compile-time assertions for `context.clearCookies`, the filters it takes,
- * each a string or RegExp, and for the URLs `context.cookies` takes.
- */
 import type { WebContext, Cookie, CookieFilter } from '../../src/index.ts';
 
 declare const context: WebContext;

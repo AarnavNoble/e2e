@@ -1,10 +1,3 @@
-/**
- * The facts a failure block and a failure page share, and the page itself:
- * an error's structured details as lines, whether the attempts failed alike,
- * the line to look at, the last model turns, the screen at failure, and the
- * evidence of the attempt that failed.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { ReportAttempt, ReportResult, ReportStep } from '../../src/report/build.ts';
 import type { ReportSerialGroup } from '../../src/report/build.ts';
@@ -19,7 +12,6 @@ function step(overrides: Partial<ReportStep> & Pick<ReportStep, 'index'>): Repor
   return reportStep({ id: `s${overrides.index}`, label: `step ${overrides.index}`, source: UNKNOWN, ...overrides });
 }
 
-/** A failed attempt as the runner records it: the step that ended it carries its error. */
 function failed(overrides: Partial<ReportAttempt> = {}): ReportAttempt {
   const error = overrides.error ?? reportError();
   return reportAttempt({ status: 'failed', error, steps: [step({ index: 0 }), step({ index: 1, status: 'failed', error })], ...overrides });
@@ -65,20 +57,16 @@ describe('failedStepOf', () => {
 
   it('names the step whose error ended the attempt, not an earlier failure the test caught and went on from', () => {
     expect(failedStepOf({ steps, error: reportError({ code: 'ASSERTION_FAILED', phase: 'body' }) })).toEqual({ index: 3, step: ended });
-    // Same code twice: the body ends at the throw, so the last one is it.
     const alike = step({ index: 3, api: 'locator.waitFor', status: 'failed', error: reportError({ code: 'LOCATOR_NOT_FOUND' }) });
     expect(failedStepOf({ steps: [step({ index: 0 }), caught, step({ index: 2 }), alike], error: reportError({ code: 'LOCATOR_NOT_FOUND', phase: 'body' }) })).toEqual({ index: 3, step: alike });
   });
 
   it('takes the step whose error unwound through the line the attempt error names, and none when no step error did', () => {
     const at = (line: number) => ({ file: 'tests/a.e2e.ts', line, column: 3 });
-    // A step's source is its call site, one line below the `await` a split call's error unwinds through.
     const first = step({ index: 1, api: 'expect.toBeHidden', status: 'failed', source: at(6), error: reportError({ source: at(5) }) });
     const second = step({ index: 2, api: 'expect.toHaveText', status: 'failed', source: at(8), error: reportError({ source: at(7) }) });
-    // Soft assertions: the one error unwinds through the first failure's stack, so the first failed step is it.
     expect(failedStepOf({ steps: [step({ index: 0 }), first, second], error: reportError({ source: at(5) }) })).toEqual({ index: 1, step: first });
     expect(failedStepOf({ steps: [step({ index: 0 }), first, second], error: reportError({ source: at(7) }) })).toEqual({ index: 2, step: second });
-    // A value matcher throws from a line no step's error names; the caught step before it does not stand in.
     expect(failedStepOf({ steps: [step({ index: 0 }), first], error: reportError({ source: at(9) }) })).toBeUndefined();
   });
 
@@ -281,7 +269,6 @@ describe('renderTracePage', () => {
     expect(steps[0]).toContain(', video 0:00');
     expect(steps[1]).toMatch(/^2\. ✓ launch-1 › `app\.open`/u);
     expect(steps[1]).toContain(', launch-1 0:02');
-    // The test's own step stays in the test's own recording, though the session's began later.
     expect(steps[2]).toContain(', video 0:09');
   });
 

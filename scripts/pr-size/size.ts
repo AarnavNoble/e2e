@@ -1,16 +1,8 @@
-/**
- * How big a pull request is, for the `size:*` labels (`label.ts`). Counts
- * added plus deleted lines, excluding tests, fixtures, snapshots, testbeds,
- * benchmarks, changesets, lockfiles, and translated docs. A PR with zero
- * counted lines gets no size label.
- */
-
 import { matchesGlob } from 'node:path';
 import { DOCS_LANGUAGES } from '../docs-languages.ts';
 
 export interface SizeLabel {
   name: string;
-  /** Largest effective line count that still gets this label. */
   max: number;
   color: string;
 }
@@ -56,18 +48,15 @@ export interface Size {
   label: SizeLabel | undefined;
 }
 
-/** GitHub label description for `label` (within GitHub's 100-character limit). */
 export function sizeDescription(label: SizeLabel): string {
   const bound = label.max === Infinity ? '2,000+' : `Up to ${label.max.toLocaleString('en-US')}`;
   return `${bound} changed lines, excluding tests, fixtures, testbeds, translated docs, and lockfiles`;
 }
 
-/** Whether a path is left out of the count. */
 export function isExcluded(path: string): boolean {
   return EXCLUDED.some((glob) => matchesGlob(path, glob));
 }
 
-/** Sizes a PR by its counted lines; returns no label when every changed file is excluded. */
 export function sizeOf(files: readonly ChangedFile[]): Size {
   const lines = ({ additions, deletions }: ChangedFile) => additions + deletions;
   const total = files.reduce((sum, file) => sum + lines(file), 0);

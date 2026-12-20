@@ -2,7 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Screen } from 'e2e';
 
-/** Types the phrase, then selects its last `length` characters with the keyboard. */
 async function typeAndSelectTail(screen: Screen, length: number) {
   await screen.getByTestId('editor').tap();
   await screen.keyboard.type('release approved');

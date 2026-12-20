@@ -1,9 +1,3 @@
-/**
- * The ffmpeg that encodes a recording: `E2E_FFMPEG_PATH`, else the pinned
- * build in the e2e cache, else a system one with VP9, else Playwright's
- * installed ffmpeg build, else that pinned build downloaded on the first recording.
- */
-
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +6,6 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { EngineError, InfrastructureError, raceAbort } from '@e2e-dev/core/engine';
 
-/** The pinned `eugeneware/ffmpeg-static` release, and the SHA-256 of each platform's `.gz` asset. */
 const BUILD = 'b6.1.1';
 const SHA256: Readonly<Record<string, string>> = {
   'darwin-arm64': '8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa',
@@ -24,7 +17,6 @@ const SHA256: Readonly<Record<string, string>> = {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The cache directory e2e's engines keep downloaded binaries in. */
 function cacheDirectory(env: Env): string {
   const configured = env['E2E_BROWSERS_PATH'];
   if (configured !== undefined && configured !== '') return path.resolve(configured);
@@ -33,14 +25,12 @@ function cacheDirectory(env: Env): string {
   return path.join(env['XDG_CACHE_HOME'] ?? path.join(os.homedir(), '.cache'), 'e2e', 'browsers');
 }
 
-/** Location of the pinned build for this platform. */
 function cachedFfmpeg(env: Env): string {
   return path.join(cacheDirectory(env), `ffmpeg-${BUILD}`, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
 }
 
 const PLAYWRIGHT_BINARIES: Partial<Record<NodeJS.Platform, string>> = { darwin: 'ffmpeg-mac', win32: 'ffmpeg-win64.exe' };
 
-/** Locates Playwright's already-installed VP9 ffmpeg binary without eagerly importing `playwright-core`. */
 async function playwrightFfmpeg(env: Env, signal: AbortSignal): Promise<string | undefined> {
   const binary = PLAYWRIGHT_BINARIES[process.platform] ?? 'ffmpeg-linux';
   const revOf = (name: string): number => Number(name.slice('ffmpeg-'.length));
@@ -81,7 +71,6 @@ async function playwrightFfmpeg(env: Env, signal: AbortSignal): Promise<string |
       dir = parent;
     }
   } catch {
-    // Playwright executable path unavailable; fall back to download.
   }
   return undefined;
 }
@@ -94,7 +83,6 @@ interface Probe {
 
 let probe: Probe | undefined;
 
-/** Checks whether `binary` encodes VP9 without blocking browser events while ffmpeg starts. */
 function encodesVp9(signal: AbortSignal, binary = 'ffmpeg'): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn(binary, ['-hide_banner', '-encoders'], {
@@ -115,7 +103,6 @@ function encodesVp9(signal: AbortSignal, binary = 'ffmpeg'): Promise<boolean> {
   });
 }
 
-/** Cache a completed probe, but cancel an abandoned probe so the next caller can retry. */
 async function systemFfmpeg(signal: AbortSignal): Promise<boolean> {
   if (!probe) {
     const controller = new AbortController();
@@ -141,11 +128,9 @@ interface Download {
 
 const downloads = new Map<string, Download>();
 
-/** Shares a cache fill across workers until its last owner disposes. */
 export class Ffmpeg {
   private readonly lifetime = new AbortController();
 
-  /** A canceled recording stops waiting without interrupting other recordings. */
   async ensure(env: Env, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
     if (this.lifetime.signal.aborted) throw new EngineError('INVALID_STATE', 'the worker was disposed', { retryable: false });
@@ -160,7 +145,6 @@ export class Ffmpeg {
     const bundled = await playwrightFfmpeg(env, active);
     active.throwIfAborted();
     if (bundled !== undefined) return bundled;
-    // Windows on Arm runs the x64 build.
     const platform = process.platform === 'win32' ? 'win32-x64' : `${process.platform}-${process.arch}`;
     const sha256 = SHA256[platform];
     if (sha256 === undefined) {
@@ -179,7 +163,6 @@ export class Ffmpeg {
     return raceAbort(pending.result, active, 'downloading ffmpeg');
   }
 
-  /** Cancels only downloads no other worker still owns. */
   dispose(): void {
     this.lifetime.abort();
     for (const [cached, pending] of downloads) {
@@ -191,7 +174,6 @@ export class Ffmpeg {
   }
 }
 
-/** Verifies the archive before installing it atomically. */
 async function download(platform: string, sha256: string, target: string, signal: AbortSignal): Promise<string> {
   const url = `https://github.com/eugeneware/ffmpeg-static/releases/download/${BUILD}/ffmpeg-${platform}.gz`;
   const failed = (why: string, cause?: unknown): InfrastructureError =>
@@ -207,7 +189,6 @@ async function download(platform: string, sha256: string, target: string, signal
   const actual = createHash('sha256').update(archive).digest('hex');
   if (actual !== sha256) throw failed(`its SHA-256 is ${actual}, not the pinned ${sha256}`);
   mkdirSync(path.dirname(target), { recursive: true });
-  // Written beside the target and renamed over it, so another worker never runs half a file.
   const staged = `${target}.${process.pid}.tmp`;
   try {
     writeFileSync(staged, gunzipSync(archive));
@@ -215,7 +196,6 @@ async function download(platform: string, sha256: string, target: string, signal
     renameSync(staged, target);
   } catch (cause) {
     rmSync(staged, { force: true });
-    // Another process may have put it there first.
     if (!existsSync(target)) throw failed(cause instanceof Error ? cause.message : String(cause), cause);
   }
   return target;

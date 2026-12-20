@@ -1,5 +1,3 @@
-/** trace-1 entry format and the replay decision. */
-
 import { describe, expect, it } from 'vitest';
 import { decideTraceReplay } from '@e2e-dev/core/lib/cache/decide';
 import {
@@ -37,7 +35,6 @@ function trace(overrides: Partial<ActionTrace> = {}): ActionTrace {
   };
 }
 
-/** Serializes through JSON like the store does, so hidden state cannot pass. */
 function roundTrip(payload: ActionTrace): unknown {
   return JSON.parse(JSON.stringify(buildTraceEntry(payload)));
 }
@@ -105,7 +102,6 @@ describe('trace-1 entry', () => {
     const entry = entryOf(trace({ endPath: '/settings', endAnchors }));
     expect(entry.payload.endPath).toBe('/settings');
     expect(entry.payload.endAnchors).toEqual(endAnchors);
-    // An empty list is the same as no anchors; the shape stays canonical.
     expect(entryOf(trace({ endAnchors: [] })).payload.endAnchors).toBeUndefined();
   });
 
@@ -199,7 +195,6 @@ describe('trace-1 callTool entry', () => {
   });
 });
 
-/** A serialized entry with raw payload overrides applied after the round-trip. */
 function withPayload(overrides: Record<string, unknown>): unknown {
   const raw = roundTrip(trace()) as Record<string, unknown>;
   Object.assign(raw['payload'] as Record<string, unknown>, overrides);

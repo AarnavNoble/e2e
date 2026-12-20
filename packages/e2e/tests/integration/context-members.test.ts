@@ -1,10 +1,3 @@
-/**
- * What an engine adds to `context` (`EngineExtension`): its members called
- * on context itself, its metadata and platform, its expectations through
- * `expect(context)`, the same on a named client, and user
- * fixtures named after a platform.
- */
-
 import { describe, expect, it } from 'vitest';
 import { createFakeEngine, FAKE_APP_URL } from '../helpers/fake-engine.ts';
 import { engineConfig } from '../helpers/fixture-config.ts';

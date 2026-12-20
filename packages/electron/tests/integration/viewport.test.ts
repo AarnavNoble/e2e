@@ -1,10 +1,3 @@
-/**
- * `toBeInViewport` on an Electron window through the public API: the share
- * of an element's box that shows once the window and every ancestor that
- * clips it have cut it, measured as the page renders it. Each expectation
- * matches what Chromium's `IntersectionObserver` reports for the same page.
- */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -67,12 +60,10 @@ const PAGE = `<!doctype html><style>body{margin:0}</style>
   <details style="position:absolute;left:0;top:0"><summary>Toggle</summary><button id="in-details" style="width:40px;height:20px">InDetails</button></details>
   <table style="position:absolute;left:0;top:200px;content-visibility:hidden"><tr><td><button style="width:40px;height:20px">InHiddenTable</button></td></tr></table>`;
 
-/** A page with no doctype, which Chromium renders in quirks mode, where body's client size reports the viewport's. */
 const QUIRKS_PAGE = `<html style="overflow:hidden"><body style="margin:0;width:100px;height:40px;border:5px solid;overflow:hidden">
   <button style="position:relative;left:150px;width:40px;height:20px;padding:0;border:0;display:block">QuirkyPast</button>
   <button style="position:relative;left:50px;width:40px;height:20px;padding:0;border:0;display:block">QuirkyIn</button></body></html>`;
 
-/** Expects `locator` to match one element that is out of view: `not.toBeInViewport()` alone passes on a locator that matches nothing. */
 async function expectOutOfView(locator: Locator): Promise<void> {
   await expect(locator).toHaveCount(1);
   await expect(locator).not.toBeInViewport();
@@ -86,7 +77,6 @@ describe('toBeInViewport on Electron', () => {
   let directory = '';
   let session: Context<ReturnType<typeof electron>>;
 
-  /** Shows `html` in the app's window, as the app would load a page of its own. */
   async function load(html: string): Promise<void> {
     await session.app.evaluate(async ({ BrowserWindow }, page) => {
       await BrowserWindow.getAllWindows()[0]?.loadURL(`data:text/html,${encodeURIComponent(page)}`);
@@ -253,17 +243,14 @@ describe('toBeInViewport on Electron', () => {
     });
     try {
       const probe = session.screen.getByRole('button', 'BodyProbe');
-      // Default html overflow: visible lets body's overflow propagate to the viewport.
       await expect(probe).toBeInViewport({ ratio: 1 });
 
-      // Non-visible overflow on html stops propagation, so body clips at its own box.
       await session.screen.evaluate(() => {
         document.documentElement.style.overflow = 'hidden';
         return null;
       });
       await expectOutOfView(probe);
 
-      // Containment on html also stops propagation.
       await session.screen.evaluate(() => {
         document.documentElement.style.overflow = '';
         document.documentElement.style.contain = 'layout';
@@ -271,7 +258,6 @@ describe('toBeInViewport on Electron', () => {
       });
       await expectOutOfView(probe);
 
-      // Paint containment on body stops propagation and clips body itself even without overflow.
       await session.screen.evaluate(() => {
         document.documentElement.style.contain = '';
         document.body.style.overflow = '';
@@ -317,10 +303,8 @@ describe('toBeInViewport on Electron', () => {
     try {
       const inside = session.screen.getByRole('button', 'RootIn');
       const outside = session.screen.getByRole('button', 'RootOut');
-      // Root overflow propagates to the viewport, so documentElement does not clip at 100px.
       await expect(outside).toBeInViewport({ ratio: 1 });
 
-      // Paint containment on documentElement clips at its own padding box inside its borders.
       await session.screen.evaluate(() => {
         document.documentElement.style.cssText = 'width:100px;height:60px;border:10px solid;contain:paint';
         return null;

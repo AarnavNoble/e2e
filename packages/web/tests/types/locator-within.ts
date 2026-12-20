@@ -1,4 +1,3 @@
-/** Compile-time assertions for `screen.locator(selector, { within })`, a web-only scope that stays off shared types. */
 import type { Locator } from '@e2e-dev/core';
 import type { WebContext, FrameScreen, WebScreen } from '../../src/index.ts';
 

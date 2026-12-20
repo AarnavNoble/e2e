@@ -17,14 +17,12 @@ const reportSchema = z.object({ run: z.object({
     steps: z.array(z.object({ error: z.object({ code: z.string() }).optional(), agentMetrics: z.unknown().optional() })),
   })) })),
 }) });
-/** Starts an actual HTTP server and returns its ephemeral URL. */
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Expected an HTTP address.');
   return `http://127.0.0.1:${address.port}`;
 }
-/** Reads generated artifacts recursively, including logs and reports. */
 async function contents(directory: string): Promise<string[]> {
   const result: string[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {

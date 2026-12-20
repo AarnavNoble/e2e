@@ -6,15 +6,6 @@ const ROW_HEIGHT = 56;
 
 const rows = Array.from({ length: TOTAL_ROWS }, (_, i) => i + 1);
 
-/**
- * A long virtualized list under a fixed header that shows which row last
- * received `onPress` and how many presses arrived. A tap step can pass while
- * the touch only stops a gliding list (#3165), so the deterministic suite
- * reads the header to prove that each press reached the app. The header sits
- * outside the list, where a scroll cannot move it. Not a hard surface.
- *
- * Ours, not copied from the e2e-inc monorepo (like Control Inventory).
- */
 export default function TapAfterScroll() {
   const [lastPressed, setLastPressed] = useState<number | null>(null);
   const [presses, setPresses] = useState(0);

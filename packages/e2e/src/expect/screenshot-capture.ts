@@ -1,10 +1,3 @@
-/**
- * One `toHaveScreenshot` capture: the engine's observation pixels of the
- * viewport or the whole page at one image pixel per CSS pixel (`'css'`) or at
- * native device pixels (`'device'`), cut to the subject's box or the clip when
- * there is one, the masks painted over.
- */
-
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
 import { ConfigurationError, isE2EError } from '@e2e-dev/core/lib/internal/errors';
 import { clipBox, cropImage, cropPngToRgba, decodePng, decodePngResized, paintBoxes, type ImageBox, type ImageSize, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
@@ -16,7 +9,6 @@ import type { ScreenContext } from '@e2e-dev/core/lib/locator/screen';
 import type { ScreenshotScale } from '@e2e-dev/core/lib/types';
 import type { ScreenshotTarget } from './screenshot-call.ts';
 
-/** What one call captures. */
 export interface CaptureRequest {
   readonly api: string;
   readonly target: ScreenshotTarget;
@@ -25,52 +17,38 @@ export interface CaptureRequest {
   readonly maskColor: readonly [number, number, number];
 }
 
-/** A captured screen image: optional unmodified PNG bytes plus memoized RGBA pixels. */
 export interface CapturedImage {
   readonly png?: Uint8Array;
   rgba(): Promise<RgbaImage>;
 }
 
-/** One capture, or why there is none yet. */
 export type Capture = { readonly image: CapturedImage } | { readonly missing: string };
 
-/** Wraps already-decoded RGBA pixels as a `CapturedImage`. */
 function decodedImage(image: RgbaImage): CapturedImage {
   const resolved = Promise.resolve(image);
   return { rgba: () => resolved };
 }
 
-/** Wraps unmodified PNG bytes so byte-equal matches and disk writes skip decoding and re-encoding. */
 function rawPngImage(png: Uint8Array): CapturedImage {
   let decoded: Promise<RgbaImage> | undefined;
   return { png, rgba: () => (decoded ??= decodePng(png)) };
 }
 
-/** What one capture keeps: the viewport or the whole page, cut to a box when there is one. */
 interface Cut {
   readonly fullPage: boolean;
   readonly keep: Keep | undefined;
 }
 
-/** A box to cut, in the image's CSS pixels, and what a box with nothing in the image comes to. */
 interface Keep {
   readonly box: ImageBox;
   outside(size: ImageSize): Capture;
 }
 
-/**
- * Captures for one call. A locator's match is scrolled into view once, the
- * first time it is found; a match that is not there yet is a capture still
- * missing, so the call's poll keeps waiting and fails as an assertion. A
- * capture the deadline cut short throws, and the poll judges it as it judges
- * any read it cut off.
- */
 export function screenshotCapturer(context: ScreenContext, request: CaptureRequest, reads: ReadWindow): () => Promise<Capture> {
   const state = { scrolled: !context.engine.session.actions.has('scrollIntoView') };
   return () => captureOnce(context, request, reads, state);
 }
 
-/** One capture; `state.scrolled` records that a locator's match was scrolled into view. */
 async function captureOnce(context: ScreenContext, request: CaptureRequest, reads: ReadWindow, state: { scrolled: boolean }): Promise<Capture> {
   const { engine } = context;
   const { target } = request;
@@ -87,7 +65,6 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   }
   const { pixels } = observation;
   if (pixels === undefined) return { missing: 'the engine returned no screenshot' };
-  // Masks are read before the decode, which yields: they then describe the screen the capture shows, as near as two reads can.
   const masked: ImageBox[] = [];
   for (const mask of request.masks) {
     for (const node of await engine.readAllNow(mask, reads)) {
@@ -100,7 +77,6 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
     return { image: rawPngImage(pixels.data) };
   }
   const boxScale = request.scale === 'device' ? pixelScale : 1;
-  // How far the page is scrolled on a full page: where the viewport, and every node rect, sits in the image.
   const scroll = pixels.scroll ?? { x: 0, y: 0 };
   let image: RgbaImage;
   let corner = { x: 0, y: 0 };
@@ -136,23 +112,16 @@ async function captureOnce(context: ScreenContext, request: CaptureRequest, read
   return { image: decodedImage(paintBoxes(image, boxes, request.maskColor)) };
 }
 
-/** Scales a box from logical coordinate units into native image pixels. */
 function scaleBox(box: ImageBox, factor: number): ImageBox {
   return { x: box.x * factor, y: box.y * factor, width: box.width * factor, height: box.height * factor };
 }
 
-/** Logical size of an image at `scale` image pixels per logical unit. */
 function logicalSize(size: ImageSize, scale: number): ImageSize {
   return scale === 1
     ? size
     : { width: Math.max(1, Math.round(size.width / scale)), height: Math.max(1, Math.round(size.height / scale)) };
 }
 
-/**
- * The cut of a region of the screen. A clip with nothing of the viewport
- * inside it fails at once, since the viewport does not grow while the call
- * waits; one past the end of a page is missing, since the page may still.
- */
 function regionCut(api: string, { fullPage, clip }: ScreenshotRegion): Cut {
   if (clip === undefined) return { fullPage, keep: undefined };
   return {
@@ -167,7 +136,6 @@ function regionCut(api: string, { fullPage, clip }: ScreenshotRegion): Cut {
   };
 }
 
-/** The cut of a locator's one match, scrolled into view the first time it is found; `missing` while it is not there or not visible. */
 async function matchCut(context: ScreenContext, expression: LocatorExpression, reads: ReadWindow, state: { scrolled: boolean }): Promise<Cut | { readonly missing: string }> {
   const { engine } = context;
   const shown = describeExpression(expression);

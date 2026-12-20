@@ -1,4 +1,3 @@
-/** The test-only operations around a single automation client. */
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { createClient, type ClientEnvironment } from '@e2e-dev/core/lib/run/client';
 import { lazily } from '@e2e-dev/core/lib/run/screen-lifecycle';
@@ -13,7 +12,6 @@ type TestEnvironment = ClientEnvironment & {
   readonly saveSession?: ((name: string) => Promise<void>) | undefined;
 };
 
-/** Preserve lazy acquisition and share the exact app and screen objects with context. */
 export function createFixtures(environment: TestEnvironment) {
   const client = createClient(environment);
   const agent = testAgent(client);

@@ -1,15 +1,3 @@
-/**
- * The engine contract vocabulary: the platform-neutral types every
- * engine speaks and the harness consumes. An engine imports these from
- * `e2e/engine`; core never imports anything from an engine.
- *
- * Everything here is capability vocabulary - semantic nodes, locator
- * expressions, action kinds, the error contract - never a platform noun. A
- * document platform, a simulator, and a desktop shell describe themselves with the same
- * words, which is what lets `screen`, `expect`, and the agent work identically
- * on all of them.
- */
-
 import { captureFailureStack } from '../internal/error-classes.ts';
 import type { JsonValue } from '../types.ts';
 
@@ -500,7 +488,6 @@ export const LOCATOR_ACTION_KINDS = [
   'swipe',
 ] as const satisfies readonly LocatorActionKind[];
 
-/** Every action kind understood by this version of core. */
 export const KNOWN_LOCATOR_ACTION_KINDS = [...LOCATOR_ACTION_KINDS, 'blur', 'setInputFilePayloads', 'multiTap', 'scrollTo'] as const satisfies readonly LocatorActionKind[];
 
 /**
@@ -613,12 +600,10 @@ export interface ParsedKey {
 
 const MODIFIER_SET: ReadonlySet<unknown> = new Set(KEY_MODIFIERS);
 
-/** Whether a value is one of the key grammar's modifier names. */
 export function isKeyModifier(value: unknown): value is KeyModifier {
   return MODIFIER_SET.has(value);
 }
 
-/** Control, format, surrogate, private-use, unassigned, and line or paragraph separators: never a printable key. */
 const NON_PRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 const NAME_SET: ReadonlySet<string> = new Set(KEY_NAMES);
 
@@ -631,8 +616,6 @@ const NAME_SET: ReadonlySet<string> = new Set(KEY_NAMES);
 export function parseKey(key: string): ParsedKey | undefined {
   if (key === '') return undefined;
   if (key === '+') return { modifiers: [], key: { kind: 'char', char: '+' } };
-  // A trailing `+` is the key itself, so the separator before it (the last
-  // two characters, `<sep>+`) is cut and `+` appended as the final part.
   const parts = key.endsWith('+') && key.length > 1 ? [...key.slice(0, -2).split('+'), '+'] : key.split('+');
   const last = parts.pop();
   if (last === undefined || last === '') return undefined;
@@ -664,11 +647,6 @@ export const ENGINE_ERROR_CODES = [
 /** One of `ENGINE_ERROR_CODES`. */
 export type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number];
 
-/**
- * The only codes that may be retryable: both describe a repeatable read. Any
- * other retryable claim, from this module's class or a foreign copy of it, is
- * coerced to a non-retryable `ENGINE_FAILURE`.
- */
 export const RETRYABLE_ENGINE_ERROR_CODES: ReadonlySet<EngineErrorCode> = new Set([
   'NODE_STALE',
   'FRAME_NOT_FOUND',

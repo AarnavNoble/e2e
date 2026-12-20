@@ -1,5 +1,3 @@
-/** The reporter end to end against fakes: where it posts, where it writes, and what each row says. */
-
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
@@ -11,7 +9,6 @@ const posted = json(201, { id: 5, html_url: 'https://github.com/octo/app/pull/41
 const uploaded = json(201, { id: 90, number: 7, type: 'embedded_html' });
 const script = { 'GET *': () => json(200, []), 'POST *': () => posted.clone(), 'PUT *': () => uploaded.clone() };
 
-/** Fakes for the reporter; `gitDirs` are the `.git` entries that exist, so the checkout root is where the test puts it. */
 function deps(
   env: NodeJS.ProcessEnv,
   fetchImpl?: typeof fetch,
@@ -91,15 +88,12 @@ describe('reportRun', () => {
   });
 
   it('links sources under the project path inside the checkout, and at the root when the project is the checkout', async () => {
-    // The checkout is the workspace (.git at /work); the project is its packages-style child.
     const nested = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs', GITHUB_WORKSPACE: '/work' });
     await reportRun(failedRun, signal, {}, nested.deps);
     expect(postedBody(nested.calls)).toContain('(https://github.com/octo/app/blob/head-sha/app/tests/shop%20flows/cart.e2e.ts#L9)');
-    // actions/checkout with `path: app`: the repository root is below the workspace, and the project is that root.
     const checkedOutBelow = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs', GITHUB_WORKSPACE: '/work' }, undefined, ['/work/app/.git']);
     await reportRun(failedRun, signal, {}, checkedOutBelow.deps);
     expect(postedBody(checkedOutBelow.calls)).toContain('(https://github.com/octo/app/blob/head-sha/tests/shop%20flows/cart.e2e.ts#L9)');
-    // No .git anywhere: the workspace is taken for the checkout.
     const bare = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs', GITHUB_WORKSPACE: '/work' }, undefined, []);
     await reportRun(failedRun, signal, {}, bare.deps);
     expect(postedBody(bare.calls)).toContain('(https://github.com/octo/app/blob/head-sha/app/tests/shop%20flows/cart.e2e.ts#L9)');
@@ -109,7 +103,6 @@ describe('reportRun', () => {
     const outside = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs', GITHUB_WORKSPACE: '/elsewhere' });
     await reportRun(failedRun, signal, {}, outside.deps);
     expect(postedBody(outside.calls)).toContain('(https://github.com/octo/app/blob/head-sha/tests/shop%20flows/cart.e2e.ts#L9)');
-    // A project directory may begin with two dots; only a real parent traversal drops the prefix.
     const dotted = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs', GITHUB_WORKSPACE: '/work' });
     await reportRun({ ...failedRun, projectRoot: '/work/..app' }, signal, {}, dotted.deps);
     expect(postedBody(dotted.calls)).toContain('(https://github.com/octo/app/blob/head-sha/..app/tests/shop%20flows/cart.e2e.ts#L9)');
@@ -150,7 +143,6 @@ describe('reportRun', () => {
   it('keeps a test run and an exploration in one job as two comments, each updated in place', async () => {
     const explored = report({ status: 'passed' });
     explored.run.explore = { goal: 'Explore checkout', budgets: { maxSteps: 8, timeoutMs: 600_000 }, ended: 'finished', steps: [], findings: [] };
-    // One pull request whose comments persist across the job's runs.
     const comments: { id: number; body: string; user: { login: string; type: string } }[] = [];
     const gh = fakeGitHub({
       'GET /repos/octo/app/issues/41/comments': () => json(200, comments),
@@ -186,15 +178,12 @@ describe('reportRun', () => {
     const blank = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs' });
     await reportRun(failedRun, signal, { key: '' }, blank.deps);
     expect(postedBody(blank.calls).startsWith('<!-- e2e-github project=dev.example.shop workflow=e2e job=test -->\n')).toBe(true);
-    // A key that fits is the encoded key itself, byte for byte, so comments already on open pull requests are found.
     const fits = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs' });
     await reportRun(failedRun, signal, { key: 'k'.repeat(200) }, fits.deps);
     expect(postedBody(fits.calls).startsWith(`<!-- e2e-github project=dev.example.shop workflow=e2e job=test key=${'k'.repeat(200)} -->\n`)).toBe(true);
-    // A long key keeps a prefix and a digest of the whole key, the same every run, so the marker stays bounded and findable.
     const long = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs' });
     await reportRun(failedRun, signal, { key: 'k'.repeat(5_000) }, long.deps);
     expect(postedBody(long.calls).startsWith(`<!-- e2e-github project=dev.example.shop workflow=e2e job=test key=${'k'.repeat(183)}#622b8b1d5094d382 -->\n`)).toBe(true);
-    // The cut is on the encoded form and never inside a percent escape, so emoji cannot outgrow the marker.
     const emoji = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs', GITHUB_WORKFLOW: '💥'.repeat(300), GITHUB_JOB: 'ü'.repeat(300) });
     await reportRun(failedRun, signal, { key: '💥'.repeat(300) }, emoji.deps);
     const marker = /^<!-- e2e-github [^\n]* -->/.exec(postedBody(emoji.calls))?.[0] ?? '';
@@ -226,7 +215,6 @@ describe('reportRun', () => {
     expect(plain.calls).toHaveLength(0);
     expect(plain.written['/summary.md']).toContain('### ⏹️ e2e: 1 interrupted, 1 passed');
 
-    // The folded report reads failed, but the rerun itself was cut short.
     const rerun = deps({ ...actionsEnv, GITHUB_TOKEN: 'ghs' });
     const interruptedRerun = report({ status: 'interrupted', results: [result({ title: 'checkout', status: 'interrupted', attempts: [attempt({ status: 'interrupted' })] })] });
     await expect(reportRun(finished(interruptedRerun, report({ status: 'failed', results: [failed] })), signal, {}, rerun.deps)).resolves.toEqual(skippedRow);
@@ -358,7 +346,6 @@ describe('reportRun', () => {
     });
 
     it('keeps different jobs, matrix keys, special/long keys, and e2e explore runs on distinct valid names', async () => {
-      // Different jobs in one workflow without `key` do not overwrite each other's artifact.
       const webJob = deps({ ...prShaEnv, GITHUB_JOB: 'web' });
       const mobileJob = deps({ ...prShaEnv, GITHUB_JOB: 'mobile' });
       const e2eJob = deps({ ...prShaEnv, GITHUB_JOB: 'e2e' });

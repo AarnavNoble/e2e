@@ -1,5 +1,3 @@
-/** Registers the engine's selector engines in a CDP default context; every locator and secure-field mask needs them. */
-
 import type { BrowserContext, Page } from 'playwright-core';
 import { callAborted, EngineError } from '@e2e-dev/core/engine';
 import type { ConnectionBudget } from './operation-budget.ts';
@@ -13,14 +11,6 @@ interface SelectorChannel {
   ): Promise<unknown>;
 }
 
-/**
- * Playwright 1.64 seeds custom selectors only in newly created contexts, not
- * the persistent context returned by connectOverCDP. Its public register API
- * rejects an already registered name before reaching that context. Use the
- * same context channel as selectors.register, without allocating global names
- * on every reconnect. Missing channel support must fail the connection: every
- * locator resolves through these engines and every masked capture relies on them.
- */
 export async function registerCdpSelectors(context: BrowserContext, budget: ConnectionBudget): Promise<void> {
   if (budget.signal.aborted) throw callAborted(budget.signal, 'CDP selector registration');
   if (budget.timeoutMs <= 0) {
@@ -39,14 +29,12 @@ export async function registerCdpSelectors(context: BrowserContext, budget: Conn
         contentScript: false,
       } }, { timeout: budget.timeoutMs, signal: budget.signal });
     } catch (cause) {
-      // A version that seeds CDP contexts already has our process-wide registration.
       const duplicate = `"${name}" selector engine has been already registered`;
       if (!(cause instanceof Error) || !cause.message.endsWith(duplicate)) throw cause;
     }
   }
 }
 
-/** Existing closed roots cannot be recovered if their document loaded without the tracking hook. */
 export async function requireCdpShadowTracking(page: Page, budget: ConnectionBudget): Promise<void> {
   if (budget.signal.aborted) throw callAborted(budget.signal, 'CDP tracking verification');
   const tracked = await Promise.all(page.frames().map((frame) =>

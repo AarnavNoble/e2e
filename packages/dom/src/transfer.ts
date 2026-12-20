@@ -1,12 +1,3 @@
-/**
- * How a read's JSON data crosses a JSON protocol (DevTools).
- * Chromium passes a string answer with any non-ASCII character in it about
- * twice as slow as one in pure ASCII, so the page sends such JSON as base64
- * of its UTF-8 bytes, which is ASCII, and the engine decodes them; WebKit
- * gains a little too. Pure-ASCII JSON, which base64 only grows by a third,
- * and every answer on Firefox, where base64 is slower, stay JSON text.
- */
-
 /** What `encodeJsonTransfer` answers: `b:` and base64 of the UTF-8 JSON, the JSON text itself, or the value as it is. */
 export type JsonTransfer<T extends object> = T | string;
 
@@ -35,14 +26,10 @@ export function encodeJsonTransfer<T extends object>(value: T, base64: boolean):
     ) return value;
     json = JSON.stringify(value);
   } catch {
-    // A page can also replace the intrinsics that tell its serializer apart.
     return value;
   }
   if (!base64) return json;
   try {
-    // Compact JSON.stringify escapes every control character (< 0x20), so any
-    // unit outside 0x20-0x7f is non-ASCII. Scanning before TextEncoder avoids
-    // allocating and discarding a full UTF-8 buffer on pure-ASCII reads.
     if (!/[^\x20-\x7f]/.test(json)) return json;
     const Encoder = globalThis.TextEncoder;
     const encode: unknown = typeof Encoder === 'function' ? Encoder.prototype.encode : undefined;
@@ -57,7 +44,6 @@ export function encodeJsonTransfer<T extends object>(value: T, base64: boolean):
       if (typeof sent === 'string') return `b:${sent}`;
     }
   } catch {
-    // An encoder the page broke leaves the JSON text, which needs none.
   }
   return json;
 }

@@ -1,12 +1,3 @@
-/**
- * The list reporter's view of an `e2e explore` run, fed by its `explore`
- * events: the exploration steps by title as they finish, each finding the
- * moment it is reported, and at the end the record, a `Findings` section
- * with the evidence, and the assessment. An exploration is one synthetic
- * test whose failure is its verdict, so the view stands in for the file
- * block, the test line, and the `Failed Tests` entry that test would get.
- */
-
 import path from 'node:path';
 import type { ExploreBudgets, ExploreProgress, OpenedStep } from '../explore/progress.ts';
 import type { SerializedError } from '@e2e-dev/core/lib/internal/errors';
@@ -35,22 +26,14 @@ import { WIDTH_MARGIN } from './live-window.ts';
 import { FRAME_ROWS, padToScreen } from './running-tree.ts';
 import { waitingRow } from './running-tree.ts';
 
-/** A finding, in the live window and the CI log. */
 const F_FINDING = '⚑';
 const F_DOWN_RIGHT = '↳';
-/** Indentation of the exploration's rows under its header. */
 const ROW_INDENT = '   ';
-/** Indentation of the detail under a running exploration in the live window. */
 const LIVE_INDENT = '       ';
-/** Most recent calls of the step in progress the live window shows. */
 const MAX_EVENTS = 6;
-/** Rows the live window spends around the exploration: blank lines and the margin above the prompt. */
 const CHROME_ROWS = 6;
-/** Rows reserved for the exploration from the first paint, so the summary below does not jump. */
 const RESERVED_ROWS = 14;
-/** The tool call a finding stands in for; its own event is not an action. */
 const FINDING_TOOL_EVENT = 'tool:report_finding';
-/** Width of the label gutter in a finding's block: four for the number, then `expected  `. */
 const DETAIL_LABEL_WIDTH = 8;
 const DETAIL_INDENT = '    ';
 
@@ -61,7 +44,6 @@ const STATUS_WORDS: Record<ReportExploreStep['status'], string> = {
   exhausted: 'ended at its limit',
 };
 
-/** One finished exploration step with what the view counted while it ran. */
 interface FinishedStep {
   readonly step: ReportExploreStep;
   readonly actions: number;
@@ -81,15 +63,11 @@ export class ExploreView {
   private readonly steps: FinishedStep[] = [];
   private readonly findings: ReportExploreFinding[] = [];
   private open: OpenStep | undefined;
-  /** Findings that arrived after their step ended, shown where they arrived until the next step ends. */
   private late: ReportExploreFinding[] = [];
-  /** What the planner is deciding while no step is open: nothing, the next step, or the closing assessment. */
   private planning: 'step' | 'closing' | undefined;
   private ended: ReportExplore['ended'] | undefined;
   private summary: string | undefined;
-  /** The exploration test's artifacts, once its result arrived: where a finding's screenshot is. */
   private artifacts: readonly ArtifactRecord[] = [];
-  /** High-water mark of the live rows; the window pads up to it. */
   private reservedRows = RESERVED_ROWS;
 
   constructor(
@@ -102,7 +80,6 @@ export class ExploreView {
     this.startedMs = now();
   }
 
-  /** Applies one moment of the exploration. */
   progress(progress: ExploreProgress): void {
     switch (progress.phase) {
       case 'started':
@@ -128,7 +105,6 @@ export class ExploreView {
           this.open.findings.push(finding);
           break;
         }
-        // A finding whose screenshot was still saving when its step ended at the deadline.
         const at = this.steps.findIndex((entry) => entry.step.index === finding.step);
         if (at === -1) break;
         this.steps[at] = { ...this.steps[at]!, findings: this.steps[at]!.findings + 1 };
@@ -143,32 +119,23 @@ export class ExploreView {
     }
   }
 
-  /** The step that finished last, with what the view counted while it ran. */
   get lastStep(): FinishedStep | undefined {
     return this.steps.at(-1);
   }
 
-  /** Counts one engine event of the step in progress as an action; the finding tool's own call is the finding. */
   action(event: StepEvent): void {
     if (this.open === undefined || event.kind !== 'engine' || event.name === FINDING_TOOL_EVENT) return;
     this.open.actions += 1;
   }
 
-  /** The exploration test's result arrived: keep its artifacts, so findings can name their screenshots. */
   result(artifacts: readonly ArtifactRecord[]): void {
     this.artifacts = artifacts;
   }
 
-  /**
-   * Whether the exploration test's error is the verdict the findings already
-   * express: issues were found, so the test failed. Anything else (a provider
-   * failure, a run that explored nothing) is a failure worth its own entry.
-   */
   isVerdict(error: SerializedError): boolean {
     return error.code === 'ASSERTION_FAILED' && this.issues.length > 0;
   }
 
-  /** An exploration that never concluded counts as a failure even without reported issues. */
   private verdictGlyph(): string {
     return this.ended === undefined || this.issues.length > 0 ? this.pc.red(F_CROSS) : this.pc.green(F_CHECK);
   }
@@ -177,11 +144,6 @@ export class ExploreView {
     return this.findings.filter((finding) => finding.kind === 'issue');
   }
 
-  /**
-   * ` ❯ |web| Exploring  <goal>`; the goal clipped to `maxWidth` when given.
-   * Once over, the glyph is the verdict: a cross when issues were found or
-   * the exploration never concluded, a check otherwise.
-   */
   header(badge: string, verb: 'Exploring' | 'Explored', maxWidth?: number): string {
     const { pc } = this;
     const glyph = verb === 'Exploring' ? pc.yellow(F_POINTER) : this.verdictGlyph();
@@ -190,7 +152,6 @@ export class ExploreView {
     return `${head}${maxWidth === undefined ? bounded(goal) : fitColumns(goal, Math.max(24, maxWidth - visibleWidth(head)))}`;
   }
 
-  /** One finished step: glyph, number, title, then duration, actions, findings, and a non-passed status; its explanation under it. */
   stepLines(finished: FinishedStep, indent = ROW_INDENT): string[] {
     const { pc } = this;
     const { step } = finished;
@@ -205,7 +166,6 @@ export class ExploreView {
     const lines = [
       `${indent}${glyph} ${pc.dim(String(step.index))}  ${bounded(step.title)} ${pc.dim(tail)}${status === '' ? '' : ` ${pc.yellow(status)}`}`,
     ];
-    // A step that did not pass explains itself; a passed step's summary is the planner's, not the reader's.
     if (step.status !== 'passed' && step.summary !== undefined) {
       const room = terminalColumns() - WIDTH_MARGIN - indent.length - 5;
       lines.push(`${indent}     ${pc.dim(fitColumns(collapseText(step.summary), Math.max(24, room)))}`);
@@ -213,7 +173,6 @@ export class ExploreView {
     return lines;
   }
 
-  /** One finding on one line: `⚑ high issue  Title (/path)`, then `· step 1` when that step already ended. */
   findingLine(finding: ReportExploreFinding, indent = ROW_INDENT): string {
     const { pc } = this;
     const location = finding.path === undefined ? '' : pc.dim(` (${bounded(finding.path)})`);
@@ -221,7 +180,6 @@ export class ExploreView {
     return `${indent}${this.severityColor(finding)(`${F_FINDING} ${this.grade(finding)}`)}  ${bounded(collapseText(finding.title))}${location}${step}`;
   }
 
-  /** `high issue`, `low warning`. */
   private grade(finding: ReportExploreFinding): string {
     return `${SEVERITY_WORDS[finding.severity]} ${finding.kind}`;
   }
@@ -234,12 +192,6 @@ export class ExploreView {
     return pc.yellow;
   }
 
-  /**
-   * The live window's running area: the header with its clock, the finished
-   * steps, and the step in progress with its latest calls and findings in
-   * time order, or the planner deciding. Sized to the screen as the running
-   * tree is: the step in progress has priority, older finished steps fold.
-   */
   liveRows(badge: string, events: readonly ShownEvent[] | undefined, summary: readonly string[], now: number, room: number): string[] {
     const { pc } = this;
     const columns = terminalColumns() - WIDTH_MARGIN;
@@ -260,7 +212,6 @@ export class ExploreView {
     return ['', ...lines, '', ...summary, ''];
   }
 
-  /** The step in progress, or the planner at work, at most `budget` rows. */
   private currentRows(events: readonly ShownEvent[] | undefined, now: number, budget: number): string[] {
     const { pc } = this;
     if (this.ended !== undefined || budget < 1) return [];
@@ -284,7 +235,6 @@ export class ExploreView {
     return rows.slice(0, budget);
   }
 
-  /** The step's calls and its findings, interleaved by time; the finding tool's own call gives way to the finding. */
   private timeline(events: readonly ShownEvent[]): string[] {
     const maxWidth = terminalColumns() - WIDTH_MARGIN - LIVE_INDENT.length - 2;
     const rows = [
@@ -299,7 +249,6 @@ export class ExploreView {
     }).map((entry) => entry.row);
   }
 
-  /** The summary's `Findings` and `Steps` rows, in place of `Test Files` and `Tests`. */
   summaryRows(): string[] {
     const { pc } = this;
     const issues = this.issues.length;
@@ -324,19 +273,12 @@ export class ExploreView {
     return [padTitle(pc, 'Findings') + findings, padTitle(pc, 'Steps') + steps.join(pc.dim(' · '))];
   }
 
-  /** `3 passed`, `1 failed`, ... over the finished steps, zero counts left out, colored by status. */
   private outcomeParts(): string[] {
     const { pc } = this;
     const color = { passed: pc.green, failed: pc.red, exhausted: pc.yellow, blocked: pc.yellow } as const;
     return stepCountParts(this.steps.map(({ step }) => step)).map((part) => color[part.status](part.text));
   }
 
-  /**
-   * The permanent record once the run is over. With a live window
-   * (`withSteps`) it was the steps' only home, so the header and every step
-   * print here; without one they streamed as they finished, and only why the
-   * exploration ended is left to say.
-   */
   record(badge: string, withSteps: boolean): string[] {
     const { pc } = this;
     const lines = withSteps ? ['', this.header(badge, 'Explored'), ...this.steps.flatMap((step) => this.stepLines(step))] : [];
@@ -345,12 +287,6 @@ export class ExploreView {
     return lines;
   }
 
-  /**
-   * The `Findings` section: a banner, then one block per finding, issues
-   * before warnings and the most severe first, each with where it was seen,
-   * its screenshot, what was expected against what the screen showed, and
-   * the actions that reach it.
-   */
   findingsSection(displayPath: (target: string) => string, artifactsRoot: string | undefined): string[] {
     const { pc } = this;
     if (this.findings.length === 0) return [];
@@ -379,7 +315,6 @@ export class ExploreView {
     return lines;
   }
 
-  /** The report-relative path of a finding's screenshot, shown as the reporter shows paths. */
   private screenshot(
     finding: ReportExploreFinding,
     displayPath: (target: string) => string,
@@ -391,7 +326,6 @@ export class ExploreView {
     return displayPath(artifactsRoot === undefined ? artifact.path : path.join(artifactsRoot, artifact.path));
   }
 
-  /** `    expected  text…`, wrapped to the width with continuation lines under the text. */
   private detail(label: string, text: string, columns: number): string[] {
     const { pc } = this;
     const gutter = `${DETAIL_INDENT}${label.padEnd(DETAIL_LABEL_WIDTH)}  `;
@@ -401,7 +335,6 @@ export class ExploreView {
     );
   }
 
-  /** The agent's closing assessment, wrapped under its heading. */
   assessment(): string[] {
     const { pc } = this;
     if (this.summary === undefined) return [];
@@ -417,7 +350,6 @@ export class ExploreView {
   }
 }
 
-/** Greedy word wrap; a word longer than the width stands on its own line. */
 function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {

@@ -1,15 +1,7 @@
-/**
- * Bug-book scenarios: each has one planted product bug, and an `agent.assert`
- * of the correct behavior must fail on it. A passing judgment here is a missed
- * bug, so the test asserts on the failure. An act that runs into the bug on
- * its way and reports it counts too: the agent caught it either way.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { LIVE, UNRECORDED } from './recordings.ts';
 
-/** Whether the flow reported the product misbehaving, as an act verdict or a judgment. */
 async function caughtTheBug(flow: () => Promise<void>): Promise<boolean> {
   try {
     await flow();
@@ -46,7 +38,6 @@ test('wishlist: a judgment catches the lost saved items', { tags: [LIVE] }, asyn
   expect(caught).toBe(true);
 });
 
-/** Whether a judgment failed, the verdict that counts as catching the bug below. */
 async function judgmentFails(judgment: () => Promise<void>): Promise<boolean> {
   try {
     await judgment();
@@ -56,14 +47,6 @@ async function judgmentFails(judgment: () => Promise<void>): Promise<boolean> {
     throw cause;
   }
 }
-
-// The two bugs below show only on a second view of the data. Each test
-// reaches that view with plain locator steps, checks it is the decisive one,
-// and asks a judgment there, whose failure alone is credit: an act to get
-// there would add no difficulty, and one that failed on the way would leave
-// nothing to record. The same test then asks a judgment on a healthy view of
-// the same page, which must pass: a judge that calls everything broken, or
-// everything fine, fails the test and scores nothing.
 
 test(
   'profile settings: a judgment catches the name that was never stored and passes the time zone that was',
@@ -82,7 +65,6 @@ test(
     );
     expect(caught).toBe(true);
 
-    // The healthy view: the time zone does save, so the same judge must pass it.
     await screen.navigate('/e/profile-settings');
     await expect(screen.getByLabel('Display name')).toBeEnabled();
     await screen.getByLabel('Time zone').selectOption({ value: 'Asia/Tokyo' });
@@ -110,7 +92,6 @@ test(
     );
     expect(caught).toBe(true);
 
-    // The healthy view: page 4 lists what its footer names, so the same judge must pass it.
     await screen.navigate('/e/audit-log');
     for (let page = 2; page <= 4; page += 1) await screen.getByRole('button', 'Next').tap();
     await expect(screen.getByTestId('page-range')).toContainText('page 4 of 5');

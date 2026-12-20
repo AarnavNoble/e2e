@@ -1,10 +1,3 @@
-/**
- * Engine targets: a target whose surface is a
- * defineEngine body. Covers the full pipeline — config, worker, adapter,
- * executor socket, lifecycle, capability gating, and the report — with a toy
- * in-memory engine and a hand-rolled executor, no model and no browser.
- */
-
 import { describe, expect, it } from 'vitest';
 import { defineEngine, type EngineProvisionOptions, type LocatorExpression } from '@e2e-dev/core/lib/engine/index';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
@@ -50,7 +43,6 @@ test('the button is there', async ({ app, screen }) => {
 });
 `;
 
-/** An engine in a config file, so the runner spawns a worker process and the start line crosses IPC. */
 const WORKER_LOG_CONFIG = `import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
@@ -80,7 +72,6 @@ export default {
 } satisfies E2EConfig;
 `;
 
-/** A config-file engine whose `prepare` hands each worker process a device of its own, which its `start` names. */
 const PREPARED_WORKERS_CONFIG = `import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
@@ -114,7 +105,6 @@ export default {
 } satisfies E2EConfig;
 `;
 
-/** Holds its worker long enough that the other file starts a second one. */
 const SLOW_SUITE = (title: string) => `import { test, expect } from 'e2e';
 
 test('${title}', async ({ app, screen }) => {
@@ -124,12 +114,10 @@ test('${title}', async ({ app, screen }) => {
 });
 `;
 
-/** What the toy's `prepare` hands each worker: the simulator it booted. */
 interface ToyDevice {
   readonly device: string;
 }
 
-/** A two-node screen: a counter value and a button that increments it. */
 function toyEngine(
   options: {
     withLocate?: boolean;
@@ -154,17 +142,12 @@ function toyEngine(
             lifecycle.push('prepare');
             prepareOptions.onEvent({ type: 'notice', message: `provisioning toy devices for ${prepareOptions.targetName}` });
             if (options.withPrepare === 'fail') throw new Error('toolchain missing');
-            // Long enough that a clock started after this hook is measurably
-            // later than the notice it just logged.
             await new Promise((resolve) => setTimeout(resolve, 50));
             return {
-              // One device per worker: core hands worker n entry n.
               resources: [{ device: 'sim-a' }, { device: 'sim-b' }],
-              // Releases what prepare acquired: after the last worker, on every exit path.
               async dispose() {
                 lifecycle.push('prepare.dispose');
                 if (options.withPrepare === 'hang-dispose') {
-                  // Ignores its signal on purpose: the runner must not wait on it.
                   await new Promise(() => undefined);
                 }
               },
@@ -174,7 +157,6 @@ function toyEngine(
     async start(startOptions) {
       lifecycle.push('start');
       booted = startOptions.resource?.device;
-      // A fact that only exists once the worker is up: which device it got.
       startOptions.onEvent({ type: 'notice', message: `booted ${startOptions.resource?.device ?? 'no device'}` });
       return {
         async launch() {
@@ -194,7 +176,6 @@ function toyEngine(
               ? {}
               : {
                   async locate(expression: LocatorExpression) {
-                    // Toy resolution: match by role, and by name when the query has one.
                     if (expression.kind !== 'query') return [];
                     const value = expression.query.value;
                     const role =
@@ -225,14 +206,10 @@ function toyEngine(
   return { booted: () => booted, engine, lifecycle, current: () => count };
 }
 
-/** Observes, taps until the counter reads the goal, verifies, concludes. */
 const tapper: StepExecutor = {
   name: 'toy-tapper',
   version: '1',
   async runStep(context) {
-    // The executor is told exactly which grammar the surface honors: perform
-    // gives tap/type/press/select, and this toy has no swipe, navigate, or
-    // bare-point tap.
     const verbs = [...context.target.verbs].toSorted();
     if (context.target.platform !== 'ios' || verbs.join() !== 'press,select,tap,type,typeSecret') {
       return { status: 'failed', summary: `unexpected target ${context.target.platform} ${verbs.join()}` };
@@ -354,9 +331,7 @@ describe('engine targets', () => {
     const project = createProject({ 'tests/screen.e2e.ts': DETERMINISTIC_SUITE });
     const notices: { target: string; message: string }[] = [];
     const setup: { kind: string; state: string; engine?: string; durationMs?: number }[] = [];
-    /** Event types in order of first appearance. */
     const order: string[] = [];
-    /** Every event type in sequence, notices with their message. */
     const sequence: string[] = [];
     let noticeAt = 0;
     const env: NodeJS.ProcessEnv = { ...process.env, APP_URL: '', CI: '' };
@@ -374,7 +349,6 @@ describe('engine targets', () => {
           sequence.push(event.type === 'notice' ? `notice:${event.message}` : event.type);
           if (event.type === 'notice') {
             notices.push({ target: event.target, message: event.message });
-            // The prepare notice, which startedAt is measured against.
             if (noticeAt === 0) noticeAt = Date.parse(event.at);
           }
           if (event.type === 'setup') {
@@ -389,20 +363,13 @@ describe('engine targets', () => {
       });
       expect(outcome.exitCode).toBe(0);
       expect(toy.lifecycle).toEqual(['prepare', 'start', 'open', 'restart', 'close', 'dispose', 'prepare.dispose']);
-      // The worker's start line arrives as the same event, its target
-      // named by the event and its worker by the message.
       expect(notices).toEqual([
         { target: 'toy-sim', message: 'provisioning toy devices for toy-sim' },
-        // The toy hands over two entries whatever demand asks, and the run says it uses one.
         { target: 'toy-sim', message: 'engine toy-device provisioned 2 resources for a demand of 1. Using the first 1' },
         { target: 'toy-sim', message: 'worker 0: booted sim-a' },
       ]);
       expect(sequence.indexOf('notice:worker 0: booted sim-a')).toBeGreaterThan(sequence.indexOf('collected'));
-      // The one worker got the first entry prepare handed over.
       expect(toy.booted()).toBe('sim-a');
-      // Collection and provisioning are setup steps between the header and
-      // the plan; the notice narrates under the prepare step, which names the
-      // engine and lasts at least the hook's own wait.
       expect(order.slice(0, 6)).toEqual(['run-started', 'setup', 'notice', 'plan', 'collected', 'test-started']);
       expect(setup.map((step) => `${step.kind}:${step.state}`)).toEqual([
         'collect:started',
@@ -413,8 +380,6 @@ describe('engine targets', () => {
       const prepared = setup[3]!;
       expect(prepared.engine).toBe('toy-device');
       expect(prepared.durationMs).toBeGreaterThanOrEqual(40);
-      // The clock starts with the plan: the report's startedAt is later than
-      // the download it narrated (with a margin for a timer firing early).
       expect(Date.parse(outcome.report.run.startedAt)).toBeGreaterThanOrEqual(noticeAt + 40);
     } finally {
       project.cleanup();
@@ -460,7 +425,6 @@ describe('engine targets', () => {
     try {
       expect(outcome.exitCode).toBe(0);
       expect(notices[0]).toBe('prepared for 2 workers');
-      // Each worker's start line names its slot, so the two boots tell apart.
       expect(notices.slice(1).toSorted()).toEqual(['worker 0: booted {"device":"sim-0"}', 'worker 1: booted {"device":"sim-1"}']);
     } finally {
       project.cleanup();
@@ -484,7 +448,6 @@ describe('engine targets', () => {
     );
     try {
       expect(outcome.exitCode).toBe(0);
-      // Both workers booted and opened a handle that declares no video.
       expect(notices.filter(({ message }) => message.includes(': booted '))).toHaveLength(2);
       expect(notices.filter(({ message }) => message.includes('video'))).toEqual([
         { target: 'pool', message: 'video records only on targets whose engine can record it; target "pool" (engine pool-fake) records no video' },
@@ -515,8 +478,6 @@ describe('engine targets', () => {
       });
       expect(outcome.status).toBe('error');
       expect(outcome.results).toEqual([]);
-      // No worker ever started: nothing to open, nothing to dispose. A
-      // prepare that throws returned no dispose, so it rolls back on its own.
       expect(toy.lifecycle).toEqual(['prepare']);
       expect(errors).toHaveLength(1);
       expect(errors[0]?.message).toContain('toolchain missing');
@@ -544,7 +505,6 @@ describe('engine targets', () => {
           if (event.type === 'run-error') errors.push({ code: event.error.code, phase: event.error.phase });
         },
       });
-      // The tests ran and passed; only the teardown is in error, and the run still reported.
       expect(outcome.results.map((result) => result.status)).toEqual(['passed']);
       expect(toy.lifecycle).toEqual(['prepare', 'start', 'open', 'restart', 'close', 'dispose', 'prepare.dispose']);
       expect(errors).toEqual([{ code: 'CLEANUP_TIMEOUT', phase: 'cleanup' }]);

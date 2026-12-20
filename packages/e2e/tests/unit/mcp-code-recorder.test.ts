@@ -1,21 +1,12 @@
-/**
- * `run_code`'s recorder: the code calls the real objects through it, and each
- * call is written down as the test line that repeats it. A call that returns
- * at once is a step in a chain, one that returns a promise is a line, and a
- * line that failed with nothing waiting on it is what the call fails with.
- */
-
 import { queryObjects } from 'node:v8';
 import { describe, expect, it } from 'vitest';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { KeptFailure, Recorder, type Outcome } from '../../src/session-tools/code-recorder.ts';
 
-/** A recorder over a ledger that knows one secret, numbering names from 1. */
 function recording(count = { handles: 0 }): Recorder {
   return new Recorder((text) => text.replaceAll(SECRET, '<secret:apiKey>'), () => ++count.handles);
 }
 
-/** `logs` and `errors` as an attempt makes them for its app or a screen, with a way to report a console line. */
 function logStreams() {
   const steps = new StepRecorder('attempt-1');
   const { logs, errors } = steps.appLogs.streams({ owner: 'app', steps, session: { reportsLogs: true, reportsErrors: true } });
@@ -181,9 +172,7 @@ describe('run_code recorder', () => {
     expect(sources(recorder.outcomes)).toEqual([
       'const newTab1 = await browser.newTab();',
       'await newTab1.close();',
-      // A value came back, but a function of the code ran for it, which may have changed the app.
       'await browser.evaluate(() => 41 + 1);',
-      // The server called this one, so in a test it needs the variables it used; the page script above was sent as text.
       "await browser.route('**', (value) => value + 1); // the function brings none of the variables run_code declared: declare the ones it uses",
       "await browser.keyboard.press('Tab');",
     ]);
@@ -213,7 +202,6 @@ describe('run_code recorder', () => {
     await recorder.end(AbortSignal.abort());
     let tries = 0;
     let settled = false;
-    // A loop that swallows each failure and tries again: an error here would spin without ever yielding.
     void (async () => {
       for (;;) {
         tries++;
@@ -234,7 +222,6 @@ describe('run_code recorder', () => {
   it('runs what a handler the code left behind calls after the code settled, unrecorded', async () => {
     const recorder = recording();
     const screen = recorder.wrap(fakeScreen(), 'screen', true);
-    // A route handler registered in one call and fired during the next closes over this screen.
     const handler = async (): Promise<string> => screen.getByRole('status').textContent();
     await screen.getByRole('button').tap();
     await recorder.end(new AbortController().signal);
@@ -262,7 +249,6 @@ describe('run_code recorder', () => {
     const polled = recording();
     const page = polled.wrap({ poll: (read: () => Promise<string>) => read().then(() => undefined), text: () => Promise.resolve('text') }, 'screen');
     await page.poll(() => page.text());
-    // What the function called is its own doing, written once, in its line.
     expect(sources(polled.outcomes)).toEqual(['await screen.poll(() => page.text()); // the function brings none of the variables run_code declared: declare the ones it uses']);
   });
 
@@ -400,7 +386,6 @@ describe('run_code recorder', () => {
   });
 
   it('releases discarded chunks while the recorder is still collecting lines', async () => {
-    // queryObjects collects garbage before counting only this stream's byte arrays.
     class Chunk extends Uint8Array {}
     const recorder = recording();
     const body = new ReadableStream<Uint8Array>({
@@ -432,7 +417,6 @@ describe('run_code recorder', () => {
     expect(Array.isArray(rows)).toBe(true);
     expect(await Promise.all(rows.map((item) => item.textContent()))).toEqual(['row 0', 'row 1']);
     expect(sources(recorder.outcomes)).toEqual(['const all1 = await screen.rows.all();', 'read: await all1[0].textContent();', 'read: await all1[1].textContent();']);
-    // A promise the code got as a member is the code's own, not something to record calls on.
     const held = recorder.wrap({ ready: Promise.resolve('yes') }, 'held');
     expect(await held.ready).toBe('yes');
     expect(recorder.outcomes).toHaveLength(3);

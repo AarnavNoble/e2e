@@ -1,9 +1,3 @@
-/**
- * `kernel()` against a mocked `@onkernel/sdk`: the create body and its tags,
- * the live view line, delete on release and after a cancelled request, a
- * browser Kernel no longer knows, one SDK client per API key, and replays.
- */
-
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -121,7 +115,6 @@ describe('kernel()', () => {
     expect(sdk.state.created).toEqual([
       { body: { stealth: true, timeout_seconds: 600, tags: { team: 'qa', e2e_run: 'run-1', e2e_target: 'web', e2e_slot: '1' } }, signal: expect.any(AbortSignal) },
     ]);
-    // The live view URL carries tokens that act on the session, so it never enters the run's log.
     expect(req.lines).toEqual(['browser b1']);
   });
 
@@ -160,7 +153,6 @@ describe('kernel()', () => {
     const controller = new AbortController();
     sdk.state.create = async (body) => {
       controller.abort();
-      // Kernel accepted the create; the real SDK drops the response once a signal it was given aborts.
       sdk.state.created.at(-1)?.signal?.throwIfAborted();
       return defaultCreate(body);
     };

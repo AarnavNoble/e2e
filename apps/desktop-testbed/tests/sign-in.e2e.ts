@@ -27,7 +27,6 @@ test.describe('sign-in form', () => {
     const plan = screen.getByRole('combobox', 'Plan');
     await plan.tap();
     await expect(screen.getByRole('menuitem', 'Team')).toBeVisible();
-    // The open menu is the list: a press to open it again would close it.
     await plan.selectOption('Team');
     await expect(plan).toHaveValue('Team');
     await expect(screen.getByRole('menuitem', 'Team')).toHaveCount(0);
@@ -54,14 +53,12 @@ test.describe('sign-in form', () => {
   });
 
   test('chooses the enabled one of two pop-up options of one title', async ({ screen }) => {
-    // The Plan menu holds a disabled Enterprise before an enabled one.
     const plan = screen.getByRole('combobox', 'Plan');
     await plan.selectOption('Enterprise');
     await expect(plan).toHaveValue('Enterprise');
   });
 
   test('types a username with an uppercase letter and a password through key events', async ({ screen }) => {
-    // Typing goes key by key, as a person types: a capital takes its key with Shift, and a password field takes keystrokes.
     await screen.getByRole('textbox', 'Username').pressSequentially('Ada');
     await expect(screen.getByRole('textbox', 'Username')).toHaveValue('Ada');
     await screen.getByRole('textbox', 'Password').pressSequentially('testing');
@@ -75,13 +72,11 @@ test.describe('sign-in form', () => {
   });
 
   test('selects, cuts, copies, and pastes text in the background, off the system clipboard', async ({ screen }) => {
-    // A headed or physical-input run brings the app forward, where these keys go through the app's own menus.
     test.skip(frontmost() === TESTBED_APP, 'the app is in front');
     const front = frontmost();
     const clipboard = execFileSync('pbpaste', { encoding: 'utf8' });
     const username = screen.getByRole('textbox', 'Username');
     const password = screen.getByRole('textbox', 'Password');
-    // Nothing was copied in this test yet: a Paste reads no clipboard, and sends nothing.
     await username.fill('Ada');
     await expect(username.press('ControlOrMeta+v')).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('nothing was copied') });
     await username.press('ControlOrMeta+a');
@@ -90,12 +85,10 @@ test.describe('sign-in form', () => {
     await username.press('ControlOrMeta+v');
     await username.press('ControlOrMeta+v');
     await expect(username).toHaveValue('AdaAda');
-    // A paste as long as the selection it replaces leaves the length alone: the caret confirms it.
     await username.press('ControlOrMeta+a');
     await username.press('ControlOrMeta+c');
     await username.press('ControlOrMeta+v');
     await expect(username).toHaveValue('AdaAda');
-    // A password field takes no paste through accessibility, and never gives its text to be copied.
     await expect(password.press('ControlOrMeta+v')).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('password field') });
     await password.fill('testing');
     await password.press('ControlOrMeta+a');
@@ -103,18 +96,15 @@ test.describe('sign-in form', () => {
     await screen.getByRole('button', 'Sign in').tap();
     await expect(screen.getByTestId('status')).toHaveText('Signed in as AdaAda on Pro (password: 7 characters)');
     expect(frontmost()).toBe(front);
-    // Compared as a boolean, so a failure never prints the clipboard, which can hold a password.
     expect(execFileSync('pbpaste', { encoding: 'utf8' }) === clipboard).toBe(true);
   });
 
   test('puts the keyboard in the password field when it is tapped', async ({ screen }) => {
-    // AppKit's password field offers a confirm action too: a tap must focus it, so the keys after it go there.
     await screen.getByRole('textbox', 'Username').tap();
     await screen.getByRole('textbox', 'Password').tap();
     await expect(screen.getByRole('textbox', 'Password')).toBeFocused();
     await screen.keyboard.press('x');
     await expect(screen.getByRole('textbox', 'Username')).toHaveValue('');
-    // The key reached the password field: signing in counts one character there.
     await screen.getByRole('button', 'Sign in').tap();
     await expect(screen.getByTestId('status')).toHaveText('Signed in as  on Pro (password: 1 characters)');
   });
@@ -146,16 +136,13 @@ test.describe('sign-in form', () => {
     expect(field).not.toBeNull();
     expect(beside).not.toBeNull();
     const file = await screen.screenshot('filled');
-    // The window is 420 points wide: the capture's width over that is its scale.
     const image = decode(new Uint8Array(readFileSync(file)));
     const scale = image.width / 420;
-    // The password field's own box is painted black, and the username field beside it keeps its pixels.
     expect(blackShare(image, field!, scale)).toBe(1);
     expect(blackShare(image, beside!, scale)).toBeLessThan(0.5);
   });
 });
 
-/** A decoded capture: its width and its RGBA pixels, rows top to bottom. */
 interface Image {
   readonly width: number;
   readonly pixels: Uint8Array;
@@ -166,7 +153,6 @@ function decode(png: Uint8Array): Image {
   return { width, pixels: data };
 }
 
-/** The share of opaque black pixels inside a box given in window points, a pixel in from each edge so rounding never reaches outside it. */
 function blackShare(image: Image, box: { x: number; y: number; width: number; height: number }, scale: number): number {
   const left = Math.ceil(box.x * scale) + 1;
   const top = Math.ceil(box.y * scale) + 1;

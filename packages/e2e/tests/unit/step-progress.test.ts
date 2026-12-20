@@ -1,5 +1,3 @@
-/** StepRecorder's live progress beyond the records: what a reporter hears while a step runs. */
-
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TestError } from '@e2e-dev/core/lib/internal/errors';
@@ -43,12 +41,10 @@ describe('StepRecorder.replaying', () => {
   });
 });
 
-/** The frame a stack keeps when a timer rejected the work: none in the project. */
 const TIMER_FRAME = '    at listOnTimeout (node:internal/timers:644:9)';
 
 describe('StepRecorder step source', () => {
   it('names the test line the step was called from when it knows the project root, and nothing otherwise', async () => {
-    // The tests directory stands in for a project root: the runner's own frames lie outside it, as they do in a real project.
     const located = new StepRecorder('attempt', { projectRoot: path.join(process.cwd(), 'tests') });
     await located.run('locator', 'locator.tap', 'tap', async () => undefined);
     expect(located.all()[0]?.source?.file).toBe('unit/step-progress.test.ts');
@@ -65,7 +61,6 @@ describe('StepRecorder step source', () => {
       await steps.run('assertion', 'expect.toHaveText', 'status', async () => { throw thrown; }).catch(() => undefined);
       const step = steps.all().at(-1);
       expect(step?.error?.source).toMatchObject({ file: 'unit/step-progress.test.ts', line: step?.source?.line });
-      // The attempt classifies what the step threw again: a plain error gets a new wrapper there, with another stack.
       expect(steps.sourceOf(thrown)).toEqual(step?.error?.source);
     }
   });
@@ -116,7 +111,6 @@ describe('StepRecorder step source', () => {
     expect(assertion?.source?.line).not.toBe(outer?.source?.line);
     expect(outer?.error?.source).toEqual(assertion?.source);
     expect(steps.sourceOf(wrapper)).toEqual(assertion?.source);
-    // A later step that fails with the same wrapper did not run that assertion: the line is its own.
     await steps.group('later', () => { throw wrapper; }).catch(() => undefined);
     const later = steps.all().at(-1);
     expect(later?.error?.source).toEqual(later?.source);
@@ -148,7 +142,6 @@ describe('StepRecorder step source', () => {
     wrapper.stack = `TestError: never passed\n${TIMER_FRAME}`;
     await steps
       .group('outer', async () => {
-        // toPass is no step: it fails with an error of its own that wraps what its last try threw.
         await steps
           .group('inner', async () => {
             await steps.run('assertion', 'expect.toHaveText', 'status', async () => { throw inner; });
@@ -196,10 +189,8 @@ describe('StepRecorder step source', () => {
     const [outer, caught] = steps.all();
     expect(caught?.error?.source).toEqual(caught?.source);
     expect(steps.sourceOf('oops')).toEqual(caught?.source);
-    // The error was made on the line after the caught step's, which its own stack names: the string names no failure of its own.
     expect(outer?.error?.source).toMatchObject({ file: 'unit/step-progress.test.ts', line: (caught?.source?.line ?? 0) + 1 });
     expect(steps.sourceOf(unrelated)).toEqual(outer?.error?.source);
-    // Thrown where no step runs, it carries no step's line: the attempt reads its stack.
     expect(steps.sourceOf(new Error('elsewhere', { cause: 'oops' }))).toBeUndefined();
     for (const cause of [404, undefined]) {
       await steps.group('caught', () => { throw cause; }).catch(() => undefined);

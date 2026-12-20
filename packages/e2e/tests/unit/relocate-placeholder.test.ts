@@ -1,5 +1,3 @@
-/** A field named only by its placeholder is recorded and relocated by it. */
-
 import { describe, expect, it } from 'vitest';
 import type { RedactedNode } from '@e2e-dev/core/lib/agent/observation';
 import { redacted } from '../helpers/redacted.ts';

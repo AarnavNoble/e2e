@@ -1,4 +1,3 @@
-/** Cancellation, cleanup, storage expiry, secrets and replay on launched contexts. */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -338,7 +337,6 @@ describe('@e2e-dev/core launch lifecycle', { timeout: 60_000 }, () => {
     vi.stubEnv('E2E_SECRET_PIN', 'pin-from-the-environment');
     const fields = ['Token', 'Key', 'Pin'].map((name) => ({ id: name.toLowerCase(), role: 'textbox', name, value: '' }));
     const fake = createFakeEngine({ scene: () => fields });
-    // An entry left undefined still reads its E2E_SECRET_<NAME>, beside ones given in code.
     const context = await host(fake.engine, { app: FAKE_APP, secrets: { TOKEN: 'given-in-code', KEY: () => 'from-a-provider', PIN: undefined } });
     await context.screen.navigate('/');
     await context.screen.getByLabel('Token').fill(secrets.get('TOKEN'));

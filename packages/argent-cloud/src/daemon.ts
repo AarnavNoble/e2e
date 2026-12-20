@@ -8,7 +8,6 @@ import { reap, registeredDaemon } from './teardown.ts';
 
 const exec = promisify(execFile);
 
-/** The installed agent-device package: its version and CLI entry, found without importing its private modules. */
 export function agentDevice(): { version: string; bin: string } {
   let directory = path.dirname(fileURLToPath(import.meta.resolve('agent-device')));
   while (true) {
@@ -16,7 +15,7 @@ export function agentDevice(): { version: string; bin: string } {
     let manifest: unknown;
     try {
       manifest = JSON.parse(readFileSync(file, 'utf8'));
-    } catch { /* the entry may be several directories below its package */ }
+    } catch { }
     if (isRecord(manifest) && manifest['name'] === 'agent-device') {
       const version = manifest['version'];
       const bin = isRecord(manifest['bin']) ? manifest['bin']['agent-device'] : undefined;
@@ -33,7 +32,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Starts the agent-device daemon in `request.stateDir` with `env`, from a separate process so the runner's own environment is untouched. */
 export function startDaemon(request: DriverRequest, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
   const entry = new URL(import.meta.url.endsWith('.ts') ? './driver.ts' : './driver.js', import.meta.url);
@@ -48,7 +46,6 @@ export function startDaemon(request: DriverRequest, env: NodeJS.ProcessEnv, sign
       if (reply.ok) resolve();
       else reject(new Error(reply.error ?? 'the Argent driver returned no answer'));
     });
-    // 'close', not 'exit': it waits for the IPC channel to end, so a reply sent just before exiting is in.
     child.once('close', (code, exitSignal) => {
       signal.removeEventListener('abort', abort);
       if (!answered) reject(signal.aborted ? signal.reason : new Error(`the Argent driver exited (${exitSignal ?? `code ${code}`}) before the daemon started`));
@@ -57,14 +54,9 @@ export function startDaemon(request: DriverRequest, env: NodeJS.ProcessEnv, sign
   });
 }
 
-/**
- * Stops the daemon in `stateDir`, and with it the runner it keeps on the leased simulator. A lease's
- * daemon never idles out, so one that is still alive a few seconds after `daemon stop` is killed.
- */
 export async function stopDaemon(stateDir: string, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<void> {
   const daemon = await registeredDaemon(stateDir, signal);
   try {
-    // Bounded on its own: a hung stop must leave the rest of the release its time.
     await exec(process.execPath, [agentDevice().bin, 'daemon', 'stop', '--state-dir', stateDir, '--clean', '--json'], { env, signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
   } finally {
     if (daemon !== undefined) await reap(daemon, 5000);

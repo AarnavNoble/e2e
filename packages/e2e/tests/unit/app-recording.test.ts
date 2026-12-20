@@ -1,9 +1,3 @@
-/**
- * `screen.startRecording` / `screen.stopRecording` over the engine's one recorder:
- * spans moved into `recordings/`, the attempt's video and a span never share
- * it, and a failed start leaves nothing held.
- */
-
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +13,6 @@ const operation: EngineCall = { signal: new AbortController().signal, timeoutMs:
 describe('screen recordings', () => {
   let dir: string;
   let calls: string[];
-  /** What the next stopVideo writes into the attempt directory and returns; an https URL is a provider's link. */
   let written: string[];
   let failStart: boolean;
   let registered: { kind: string; path: string; startedAt: string | undefined }[];
@@ -107,7 +100,6 @@ describe('screen recordings', () => {
   });
 
   it('refuses a span with a file outside the attempt directory before moving any of its files', async () => {
-    // Climbs out of the attempt directory and back in: the file is inside, the path is not.
     written = ['video/video.webm', `../${path.basename(dir)}/video/video-part2.webm`];
     const recordings = sessionRecordings(session(), 'web');
     await recordings.startSpan('escape', operation);

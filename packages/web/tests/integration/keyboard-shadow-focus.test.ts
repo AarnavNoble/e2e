@@ -1,10 +1,8 @@
-/** Focused typing validates the actual control inside open and recorded closed shadow roots. */
 import { existsSync } from 'node:fs';
 import { webkit } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPage, type TestPage, call, openHandle, startWorker, type OpenedHandle, type AnySurface, type AnyWorker } from '../helpers/harness.ts';
 
-/** Chromium, and WebKit when its build is installed: the run may lack it, as CI does. */
 const ENGINES = [
   { name: 'Chromium', options: {}, installed: true },
   { name: 'WebKit', options: { browser: 'webkit' }, installed: existsSync(webkit.executablePath()) },
@@ -132,7 +130,6 @@ it('types into a field the app replaced between reading focus and checking the f
     document.body.innerHTML = '<input>';
     const first = document.querySelector('input')!;
     let rendered = false;
-    // The engine reads the focused element's tag; the app re-renders the field just after that read, as a live form does on a timer.
     Object.defineProperty(first, 'tagName', {
       get() {
         if (!rendered) {

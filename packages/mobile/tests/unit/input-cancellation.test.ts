@@ -10,7 +10,6 @@ import type { MobileHandle } from '../../src/handle.ts';
 import { SETTINGS_SNAPSHOT } from '../helpers/fake-client.ts';
 import { contextOn, PROJECT_ROOT, stepFactory } from '../helpers/harness.ts';
 
-/** A worker on the one scripted device, its handle open, and a way to end both. */
 async function opened(options: MobileOptions, client: AgentDeviceClient, bundleId: string): Promise<{ handle: MobileHandle; dispose(): Promise<void> }> {
   const engine = buildEngine(mobileRuntime(options, () => client));
   const worker = await engine.start!({
@@ -76,7 +75,6 @@ it.each(['caller abort', 'input deadline', 'keyboard dismiss abort'] as const)('
     await started;
     if (reason !== 'input deadline') controller.abort();
     await rejected;
-    // The external request resumes after the operation has already ended.
     releaseRequest();
     await finished;
     expect(delivered).toBe(0);
@@ -117,7 +115,6 @@ it('cancels a hardware button press still pending when the input budget runs out
     const rejected = expect(device.pressButton('power')).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
     await started;
     await rejected;
-    // The external request resumes after the input budget ran out.
     releaseRequest();
     await finished;
     expect(delivered).toBe(0);

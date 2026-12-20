@@ -1,13 +1,3 @@
-/**
- * The engine's one video recorder, shared by the attempt's `video` and the
- * spans a test records with `screen.startRecording()` / `screen.stopRecording()`.
- * Both ride the engine's `startVideo` / `stopVideo`, so only one may hold the
- * recorder at a time: a span refuses to start while the attempt's video
- * records, and the attempt's video never collects a span's segments. A span
- * is moved out of the engine's `video/` directory into `recordings/` as soon
- * as it stops, so the next span or the attempt's video never overwrites it.
- */
-
 import { mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { hostedVideoUrl } from '../internal/urls.ts';
@@ -17,15 +7,12 @@ import type { RecordedVideo } from '../types.ts';
 import { artifactFile } from './artifacts.ts';
 import type { ArtifactSink } from './client.ts';
 
-/** A span `screen.startRecording` started: its number in the attempt and its file name stem. */
 interface Span {
   readonly index: number;
   readonly stem: string;
 }
 
-/** Who holds the session's recorder, and how many spans it recorded. */
 class SessionRecordings {
-  /** `stopping` while a span's stop is still in the engine, so no start overlaps it. */
   private holder: 'attempt' | 'stopping' | Span | undefined;
   private spans = 0;
 
@@ -34,33 +21,20 @@ class SessionRecordings {
     private readonly targetName: string,
   ) {}
 
-  /** True while a span records, so the attempt's end can stop it. */
   get spanRunning(): boolean {
     return typeof this.holder === 'object';
   }
 
-  /**
-   * Starts the attempt's video. The recorder counts as held from the call
-   * on, even when the start fails: the engine may still be recording, and
-   * the attempt's close stops it either way. The harness's own call, not a
-   * step, so a failure the engine reported on open stays for the first step.
-   */
   async startAttemptVideo(operation: EngineCall): Promise<void> {
     this.holder = 'attempt';
     await this.session.artifacts.startVideo!(diagnosticCall(operation));
   }
 
-  /** Stops the attempt's video and returns its segments; with `discard`, a recording handed over as data is never written. */
   async stopAttemptVideo(operation: EngineCall, options?: { readonly discard?: boolean }): Promise<readonly SessionVideoSegment[]> {
     if (this.holder === 'attempt') this.holder = undefined;
     return this.session.artifacts.stopVideo!(operation, options);
   }
 
-  /**
-   * Starts a span. Refused when the engine records no video, while the
-   * attempt's video records, and while another span records or stops. A start that
-   * fails is stopped, so the next one begins from nothing.
-   */
   async startSpan(name: string | undefined, operation: EngineCall): Promise<void> {
     const { startVideo, stopVideo } = this.session.artifacts;
     if (startVideo === undefined || stopVideo === undefined) {
@@ -88,11 +62,6 @@ class SessionRecordings {
     this.spans = index;
   }
 
-  /**
-   * Stops the running span, moves its files into `recordings/`, and
-   * registers each file or link as a video artifact; returns their artifact
-   * ids and what the test sees, absolute paths and links in play order.
-   */
   async stopSpan(operation: EngineCall, sink: ArtifactSink): Promise<{ readonly ids: readonly string[]; readonly videos: readonly [RecordedVideo, ...RecordedVideo[]] }> {
     const span = this.holder;
     if (typeof span !== 'object') {
@@ -105,7 +74,6 @@ class SessionRecordings {
     } finally {
       if (this.holder === 'stopping') this.holder = undefined;
     }
-    // Every file is checked before the first one moves, so a refused path leaves none half-moved.
     for (const segment of segments) if ('path' in segment) artifactFile(sink.dir, segment.path);
     const ids: string[] = [];
     const videos: RecordedVideo[] = [];
@@ -137,10 +105,6 @@ class SessionRecordings {
 
 const recordingsBySession = new WeakMap<TargetSession, SessionRecordings>();
 
-/**
- * The recorder state of one session, created on first use and shared by
- * every attempt that borrows the session (a serial group's members).
- */
 export function sessionRecordings(session: TargetSession, targetName: string): SessionRecordings {
   let recordings = recordingsBySession.get(session);
   if (recordings === undefined) {
@@ -150,7 +114,6 @@ export function sessionRecordings(session: TargetSession, targetName: string): S
   return recordings;
 }
 
-/** A recording name as a file name stem: letters, digits, `-`, and `_`, at most 64 characters. */
 function fileStem(name: string | undefined): string {
   if (name !== undefined && typeof name !== 'string') {
     throw new TestError('INVALID_ARGUMENT', 'screen.startRecording(): name must be a string');

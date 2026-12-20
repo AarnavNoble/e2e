@@ -1,8 +1,3 @@
-/**
- * File names built from names the engine does not choose, such as the
- * filename a server suggests for a download: every name is one plain file.
- */
-
 import { describe, expect, it } from 'vitest';
 import { sanitizeFilename } from '../../src/support.ts';
 
@@ -27,7 +22,6 @@ describe('sanitizeFilename', () => {
       expect(safe, name).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
     }
     expect(sanitizeFilename('')).toBe('artifact');
-    // Never a path segment of its own, nor a hidden file.
     expect(sanitizeFilename('..')).toBe('artifact');
     expect(sanitizeFilename('.')).toBe('artifact');
     expect(sanitizeFilename('.env')).toBe('env');

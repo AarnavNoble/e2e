@@ -1,9 +1,3 @@
-/**
- * Commander registration for `e2e session`. Imports no heavy modules (no zod,
- * no AI SDK, no daemon code); each subcommand lazy-imports `./session.ts` when
- * invoked so `e2e run`, `e2e list`, and `--help` stay fast.
- */
-
 import { Command, Option } from 'commander';
 import { redactError } from '@e2e-dev/core/lib/run/secrecy';
 import type { Telemetry } from '../telemetry/telemetry.ts';
@@ -32,7 +26,6 @@ function writeUsageError(diagnostic: string): void {
   process.stdout.write(`${JSON.stringify({ ok: false, code: 'INVALID_ARGUMENT', category: 'configuration', message }, null, 2)}\n`);
 }
 
-/** Registers `e2e session` and its subcommands (`open`, `list`, `tools`, `call`, `close`) on `program`. */
 export function registerSessionCommand(
   program: Command,
   version: string,

@@ -1,10 +1,3 @@
-/**
- * `toHaveScreenshot`: the screen, or one locator's box on it, compared
- * against a PNG stored beside the test file. Pixels come from the engine's
- * observation, so every engine that captures pixels gets visual comparison
- * with nothing of its own to implement.
- */
-
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
@@ -21,17 +14,14 @@ import { parseScreenshotCall, type ScreenshotCall } from './screenshot-call.ts';
 import { screenshotCapturer, type Capture, type CapturedImage } from './screenshot-capture.ts';
 import { labelAmbiguous, withMessage } from './heading.ts';
 
-/** The stored screenshot one call compares against: its absolute path, and project-relative as a failure names it. */
 interface Stored {
   readonly file: string;
   readonly shown: string;
 }
 
-/** One call in one attempt. */
 interface Run {
   readonly context: ScreenContext;
   readonly store: ScreenshotContext;
-  /** The first line of every failure: the matcher, after the caller's message when there is one. */
   readonly heading: string;
   readonly call: ScreenshotCall;
   readonly stored: Stored;
@@ -39,7 +29,6 @@ interface Run {
   readonly capture: () => Promise<Capture>;
 }
 
-/** The `expect(screen, message?)` surface. */
 export function createScreenExpectation(
   context: ScreenContext,
   message: string | undefined,
@@ -55,11 +44,6 @@ export function createScreenExpectation(
   };
 }
 
-/**
- * Runs one `toHaveScreenshot` call as an assertion step: of the whole screen
- * when `subject` is undefined, else of the one node it matches. `message`
- * opens every failure.
- */
 export async function expectScreenshot(
   context: ScreenContext,
   subject: LocatorExpression | undefined,
@@ -79,8 +63,6 @@ export async function expectScreenshot(
   const stored: Stored = { file, shown: path.relative(store.projectRoot, file).split(path.sep).join('/') };
   const label = `${subject === undefined ? 'screen' : describeExpression(subject)} vs ${call.stem}.png`;
   if (store.ignore) {
-    // Still a step, so the report shows the comparison the run left out. It verifies like the
-    // pass it stands for: otherwise the replay cache would evict every recording this was the only check of.
     await context.steps.run('assertion', api, `${label} (ignored)`, async () => {}, { verifies: true });
     return;
   }
@@ -106,12 +88,6 @@ export async function expectScreenshot(
   }, { verifies: true });
 }
 
-/**
- * Captures until the screen matches the stored screenshot, or, with none
- * stored or `update` on, until it holds still: two captures in a row the same
- * within the call's tolerance. Returns the screen that held still, to keep;
- * undefined when it matched.
- */
 async function compareCaptured(a: CapturedImage, b: CapturedImage, tolerance: ImageTolerance): Promise<ImageComparison> {
   if (a.png !== undefined && b.png !== undefined && equalBytes(a.png, b.png)) {
     return { kind: 'match', diffPixels: 0 };
@@ -121,9 +97,6 @@ async function compareCaptured(a: CapturedImage, b: CapturedImage, tolerance: Im
 
 async function matchOrSettle(run: Run, expected: CapturedImage | undefined, deadline: Deadline): Promise<CapturedImage | undefined> {
   const settles = expected === undefined || run.store.update;
-  // The newest capture with pixels, and why the newest without had none: a
-  // read the deadline cut short can come back empty, and must not hide what
-  // the screen showed before it.
   let latest: { readonly image: CapturedImage; readonly comparison: ImageComparison | undefined } | undefined;
   let missing: string | undefined;
   let previous: CapturedImage | undefined;
@@ -150,7 +123,6 @@ async function matchOrSettle(run: Run, expected: CapturedImage | undefined, dead
       const before = previous;
       previous = current;
       if (before === undefined) {
-        // Validate the first capture is a decodable PNG before a byte-equal second capture can settle it.
         await current.rgba();
         return false;
       }
@@ -183,12 +155,6 @@ async function matchOrSettle(run: Run, expected: CapturedImage | undefined, dead
   return settled;
 }
 
-/**
- * Keeps a screen that held still. With nothing stored and no `update`, the
- * call fails either way: locally the screenshot is written for review; in CI
- * it is only attached, under the path it belongs at, since a CI checkout is
- * thrown away and a retry must not pass against what its first attempt wrote.
- */
 async function keep(run: Run, expected: CapturedImage | undefined, settled: CapturedImage): Promise<void> {
   const { store, stored, heading } = run;
   if (expected === undefined && !store.update && store.ci) {
@@ -196,7 +162,6 @@ async function keep(run: Run, expected: CapturedImage | undefined, settled: Capt
     throw failure(heading, `no stored screenshot at ${stored.shown}, and CI writes none without --update-snapshots; commit this run's there\nactual: ${kept}`, stored, 'no stored screenshot');
   }
   const png = settled.png ?? await encodePng(await settled.rgba());
-  // The encode runs off the event loop; a step cancelled meanwhile writes no stored screenshot.
   run.context.engine.signal.throwIfAborted();
   mkdirSync(path.dirname(stored.file), { recursive: true });
   await writeFileAtomic(stored.file, png);
@@ -206,7 +171,6 @@ async function keep(run: Run, expected: CapturedImage | undefined, settled: Capt
   }
 }
 
-/** `.not`: waits for the screen to differ from the stored screenshot, which must exist. */
 async function expectDifferent(run: Run, expected: CapturedImage | undefined, deadline: Deadline): Promise<void> {
   if (expected === undefined) {
     throw failure(run.heading, `no stored screenshot at ${run.stored.shown} to differ from`, run.stored, 'no stored screenshot');
@@ -234,7 +198,6 @@ async function expectDifferent(run: Run, expected: CapturedImage | undefined, de
   });
 }
 
-/** Reads and validates a stored screenshot once, keeping its raw PNG bytes for byte-equal fast paths and zero-encode attachments. */
 async function readStored(api: string, stored: Stored): Promise<CapturedImage> {
   try {
     const png = new Uint8Array(readFileSync(stored.file));
@@ -247,7 +210,6 @@ async function readStored(api: string, stored: Stored): Promise<CapturedImage> {
   }
 }
 
-/** The failure of a comparison that never matched, the diff, actual, and stored images attached and named in the message. */
 async function mismatch(
   run: Run,
   expected: CapturedImage,
@@ -268,7 +230,6 @@ async function mismatch(
   return failure(run.heading, [`${observed}; run with --update-snapshots to keep this run's`, ...images].join('\n'), run.stored, observed, cause);
 }
 
-/** An assertion failure naming the stored screenshot. */
 function failure(heading: string, detail: string, stored: Stored, observed: string, cause?: unknown): TestError {
   return new TestError('ASSERTION_FAILED', `${heading}\n${detail}`, {
     details: { expected: stored.shown, observed },
@@ -276,18 +237,10 @@ function failure(heading: string, detail: string, stored: Stored, observed: stri
   });
 }
 
-/** A share as a percentage with two significant digits at most: `0.04%`, `12%`. */
 function formatRatio(ratio: number): string {
   return `${Number((ratio * 100).toPrecision(2))}%`;
 }
 
-/**
- * Writes an image into the attempt's results, at `screenshots/<name>.png`, or
- * at `name` itself when it ends in `.png`, and attaches it to the running
- * step. Returns its path as a failure names it: relative to the project root.
- * `writeNumberedArtifact` creates each name exclusively, so two attaches can
- * never pick the same one.
- */
 async function attach(run: Run, name: string, image: CapturedImage): Promise<string> {
   const png = image.png ?? await encodePng(await image.rgba());
   return attachPng(run, name, png);
@@ -297,7 +250,6 @@ async function attachPng(run: Run, name: string, png: Uint8Array): Promise<strin
   run.context.engine.signal.throwIfAborted();
   const { artifacts } = run.context;
   const relative = await writeNumberedArtifact(artifacts.dir, name.endsWith('.png') ? name : path.join('screenshots', `${name}.png`), png);
-  // The write awaits, so a cancelled step can end meanwhile; it registers nothing then.
   run.context.engine.signal.throwIfAborted();
   run.context.steps.attachArtifact(artifacts.register('screenshot', relative));
   return path.relative(run.store.projectRoot, path.join(artifacts.dir, relative)).split(path.sep).join('/');

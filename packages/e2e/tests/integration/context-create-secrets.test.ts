@@ -1,5 +1,3 @@
-/** A named client's secrets stay redacted through teardown. Standalone launches have their own lifetime. */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';

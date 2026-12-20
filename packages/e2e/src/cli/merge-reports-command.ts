@@ -4,7 +4,6 @@ import type { BuiltinReporter } from '../run-types.ts';
 import { docsLine } from './help.ts';
 import { parseList } from './parse-names.ts';
 
-/** Finished-run reporter ids, comma-separated or repeated, each once. */
 function parseFinishedReporters(value: string, previous: BuiltinReporter[] = []): BuiltinReporter[] {
   const ids = parseList(value);
   if (ids.length === 0) throw new InvalidArgumentError('must name at least one reporter');

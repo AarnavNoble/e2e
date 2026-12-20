@@ -1,5 +1,3 @@
-/** Lifetimes of the compiled reader and the observation metadata it returns. */
-
 import { chromium, type Frame, type Page } from 'playwright-core';
 import { expect, it, vi, type MockInstance } from 'vitest';
 import { captureDocument } from '../../src/observation.ts';
@@ -56,7 +54,6 @@ it('collects captured metadata while published element handles stay actionable',
   }
 });
 
-/** Records reader releases on this document's host. */
 function readerReleases(host: Page | Frame) {
   const releases: MockInstance<() => Promise<void>>[] = [];
   const evaluate = host.evaluateHandle.bind(host);
@@ -68,7 +65,6 @@ function readerReleases(host: Page | Frame) {
   return releases;
 }
 
-/** Takes a snapshot and releases its element generation. */
 async function observe(page: Page, refs: RefRegistry) {
   const { snapshot, generation } = await captureObservation(page, refs, { testIdAttribute: 'data-testid', base64Transfer: true, site: 'app.test' }, call(), undefined);
   RefRegistry.dispose(generation);

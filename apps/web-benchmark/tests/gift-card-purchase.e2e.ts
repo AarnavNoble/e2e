@@ -1,8 +1,6 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-// The accessible names are the trap here (aria-labels reading "undefined" and
-// raw i18n keys), so the controls go by test id and placeholder.
 test.describe('gift card purchase', () => {
   test.beforeEach(async ({ screen }) => {
     await screen.navigate('/e/gift-card-purchase');

@@ -6,32 +6,6 @@
  * pages are pages the server serves (`content()`).
  */
 
-/*
- * Not ported:
- * - should work for iframe (handle): element handles.
- * - should work for nested iframe (handle): element handles.
- * - should work for $ and $$ (handle): element handles.
- * - should work for $eval (handle): element handles.
- * - should work for $$eval (handle): element handles.
- * - waitForSelector should survive frame reattach (handle): element handles.
- * - waitForSelector should survive iframe navigation (handle): element handles.
- * - $eval should throw for missing frame: asserts Playwright's `$eval` error text; e2e has no `$eval`.
- * - should not allow dangling enter-frame: Playwright selector syntax, which e2e locators do not take.
- * - should not allow leading enter-frame: Playwright selector syntax.
- * - should not allow capturing before enter-frame: Playwright selector syntax.
- * - should capture after the enter-frame: Playwright selector syntax (`*css=`) and innerHTML.
- * - should non work for non-frame: asserts Playwright's error text naming the matched `<div>`.
- * - should match in a descendant frame: `internal:control=any-frame` has no e2e counterpart.
- * - should match in a deeply nested frame: `internal:control=any-frame`.
- * - should not match a chain across frames: `internal:control=any-frame`.
- * - should match multiple elements: `internal:control=any-frame`.
- * - should throw when matching elements in multiple frames: `internal:control=any-frame` and page.frames().
- * - should not allow any-frame in the middle of a selector: `internal:control=any-frame`.
- * - should allow entering frames from any frame: `internal:control=any-frame`.
- * - should not allow any-frame after entering a frame: `internal:control=any-frame`.
- * - should not allow dangling enter-frame after any-frame: `internal:control=any-frame`.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';
@@ -50,7 +24,6 @@ const iframe = content(`
 
 const routed = content(`<iframe src="${iframe}"></iframe>`);
 
-/** Waits `ms` milliseconds. */
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

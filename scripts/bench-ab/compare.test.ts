@@ -12,7 +12,6 @@ interface StepSpec {
   nodes?: number;
 }
 
-/** A report with one test per entry of `tests`, each one attempt of the given steps. */
 function report(tests: Record<string, StepSpec[]>, status = 'passed'): ReportDocument {
   return {
     run: {
@@ -197,7 +196,6 @@ void describe('run outcomes', () => {
   void it('reports a failed run even when all test attempts match the passing baseline', () => {
     const document = report({ one: [{ api: 'agent.act', durationMs: 100 }] });
     const base = [0, 1].map(() => sampleFromReport(document, 200));
-    // An afterAll or reporter failure can fail the run after every test passed.
     const head = [0, 1].map(() => sampleFromReport({ run: { ...document.run, exitCode: 1 } }, 200));
     const comparison = compareSamples(base, head, limits);
     assert.deepEqual(comparison.changes, []);

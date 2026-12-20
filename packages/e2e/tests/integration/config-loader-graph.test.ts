@@ -172,7 +172,6 @@ console.log(JSON.stringify({ outsideLoad, inOtherLoad, fromSharedHelper, afterBy
 `);
     const actual = execFileSync(process.execPath, ['probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
     expect(JSON.parse(actual)).toEqual({
-      // The module's own load, wherever its import runs; a helper with no load key keeps none outside runInLoad.
       outsideLoad: '?e2e-graph=shared&e2e=tagged',
       inOtherLoad: '?e2e-graph=shared&e2e=tagged',
       fromSharedHelper: '?e2e-graph=shared',

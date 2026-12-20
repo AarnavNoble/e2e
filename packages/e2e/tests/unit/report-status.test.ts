@@ -1,9 +1,3 @@
-/**
- * report-1 documents built from run records: the run status (`blocked` needs
- * every failing result blockable and no run-level error), result tags, the
- * result source made relative to the project root, and the run limits.
- */
-
 import { describe, expect, it } from 'vitest';
 import { type ResolvedConfig, type ResolvedTarget } from '../../src/config/project.ts';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
@@ -40,7 +34,6 @@ function failedAttempt(error: SerializedError): AttemptRecord {
   };
 }
 
-/** A failed result for one test titled `title`; two in one report need distinct titles, as a run gives each result its own id. */
 function failedResult(error: SerializedError, title = 'case'): ResultRecord {
   return {
     test: {
@@ -165,7 +158,6 @@ describe('run status derivation', () => {
   });
 });
 
-/** One attempt of serial group `g1`: `first` passed, `second` failed with `error`. */
 function serialAttempt(index: number, error: SerializedError): SerialAttemptRecord {
   const member = (memberIndex: number, testId: string) => ({
     id: uuidv7(),
@@ -193,7 +185,6 @@ function serialAttempt(index: number, error: SerializedError): SerialAttemptReco
   };
 }
 
-/** The member results and the group record of serial group `g1`, which failed on its last attempt with the errors given, one per attempt. */
 function failedSerialGroup(...errors: SerializedError[]): Pick<BuildReportOptions, 'results' | 'serialGroups'> {
   const member = (title: string, index: number, status: ResultRecord['status']): ResultRecord => {
     const plain = failedResult(productFailure, title);

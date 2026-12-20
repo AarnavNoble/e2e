@@ -1,9 +1,3 @@
-/**
- * Edge probes, each expected to end without a passed verdict. What matters is
- * HOW they end: blocked with the right code, or failed with an honest summary
- * — never a burned budget or a fabricated success.
- */
-
 import { test } from '@e2e-dev/web';
 
 test('missing credentials conclude blocked, not failed', async ({ agent, screen }) => {

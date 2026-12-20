@@ -1,8 +1,3 @@
-/**
- * Live `cfprefsd` preference export, validation, import, and stale-domain
- * cleanup for local iOS simulator containers and App Groups.
- */
-
 import { chmodSync, lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { EngineError } from '@e2e-dev/core/engine';
@@ -16,12 +11,6 @@ import type { CommandExecOptions, StateCommandRunner } from './runner.ts';
 
 const EMPTY_PLIST = /<dict\s*\/>\s*<\/plist>/;
 
-/**
- * Resolves `<containerDir>/Library/Preferences` only when every existing
- * ancestor (`Library`, `Preferences`) is a real directory strictly inside
- * `containerDir` (never following symlinks outside the sandbox). Missing
- * directories are allowed so live unflushed `cfprefsd` domains still export.
- */
 function resolveSafeIosPrefsDir(containerDir: string): { readonly prefsDir: string; readonly exists: boolean } | undefined {
   let canonicalRoot: string;
   try {
@@ -62,7 +51,6 @@ function resolveSafeIosPrefsDir(containerDir: string): { readonly prefsDir: stri
   return { prefsDir: current, exists: false };
 }
 
-/** True when `plistPath` does not exist yet (cfprefsd-only domain) or is a real regular file (never a symlink). */
 function isSafeIosPlistFile(plistPath: string): boolean {
   try {
     const stat = lstatSync(plistPath);
@@ -72,7 +60,6 @@ function isSafeIosPlistFile(plistPath: string): boolean {
   }
 }
 
-/** Lists valid, symlink-free `.plist` domain filenames under `<containerDir>/Library/Preferences/`. */
 function listContainerPlists(containerDir: string, primaryPlistName: string): Set<string> {
   const names = new Set<string>();
   const resolved = resolveSafeIosPrefsDir(containerDir);
@@ -87,7 +74,6 @@ function listContainerPlists(containerDir: string, primaryPlistName: string): Se
   return names;
 }
 
-/** Validates decoded plist syntax via `plutil -lint -s -` before any container mutation. */
 export async function validatePlistMap(
   plists: ReadonlyMap<string, Buffer>,
   label: string,
@@ -105,7 +91,6 @@ export async function validatePlistMap(
   }
 }
 
-/** Exports every sandboxed plist in `<containerDir>/Library/Preferences/` live through `cfprefsd`. */
 export async function exportIosContainerPreferences(
   udid: string,
   containerDir: string,
@@ -154,7 +139,6 @@ export async function exportIosContainerPreferences(
   return exported;
 }
 
-/** Imports captured sandboxed plists through `cfprefsd` after unpacking the container. */
 export async function importIosContainerPreferences(
   udid: string,
   containerDir: string,
@@ -222,7 +206,6 @@ export async function importIosContainerPreferences(
   }
 }
 
-/** Delete every existing domain before unpacking removes the filenames needed to find them. */
 export async function clearIosContainerPreferences(
   udid: string,
   containerDir: string,

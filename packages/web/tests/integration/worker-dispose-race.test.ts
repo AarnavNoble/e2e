@@ -1,5 +1,3 @@
-/** A worker disposed while a handle opens never hands that handle out. */
-
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { web } from '../../src/index.ts';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
@@ -17,13 +15,11 @@ afterAll(async () => {
 
 it('fails an open that a dispose overtook instead of returning a handle on a closed browser', async () => {
   const { worker } = await startWorker(web(), { app: appAt(app.url) });
-  // Settled into a value at once: the open fails while the dispose is still awaited.
   const opening = openHandle(worker).then(
     () => 'opened',
     (error: unknown) => error,
   );
   await worker.dispose({ signal: AbortSignal.timeout(30_000) });
   expect(await opening).toMatchObject({ name: 'EngineError' });
-  // Nothing opens on it afterwards either.
   await expect(openHandle(worker)).rejects.toMatchObject({ code: 'INVALID_STATE' });
 }, 60_000);

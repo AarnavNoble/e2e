@@ -1,4 +1,3 @@
-/** An attempt owns pending connections and rejects work from retired generations. */
 import { tmpdir } from 'node:os';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +11,6 @@ import type { WebMedia } from '../../src/media.ts';
 
 vi.mock('../../src/browser-connection.ts', () => ({ connectCdp: vi.fn() }));
 
-/** A deferred protocol response or endpoint. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -21,7 +19,6 @@ function deferred<T>() {
 
 interface Contexts { browserContextIds: string[]; defaultBrowserContextId?: string }
 
-/** A transport whose identity may arrive after cancellation. */
 function remote(identity?: string, response?: Promise<Contexts>) {
   let connected = true;
   const pages: Page[] = [];
@@ -39,19 +36,16 @@ function remote(identity?: string, response?: Promise<Contexts>) {
     isConnected: () => connected,
     close,
   } as unknown as Browser;
-  /** The app opens a tab of its own. */
   const popup = (page: Page) => { pages.push(page); for (const listener of appeared) listener(page); };
   return { browser, send, close, pages, popup, disconnect: () => { connected = false; } };
 }
 
-/** A page target whose identity response may outlive its attempt. */
 function target(id: string, response?: Promise<{ targetId: string }>) {
   const send = vi.fn(async () => ({ targetInfo: response === undefined ? { targetId: id } : await response }));
   const page = {
     context: () => ({ newCDPSession: async () => ({ send, detach: async () => undefined }) }),
     setViewportSize: async () => undefined,
     viewportSize: () => ({ width: 320, height: 200 }),
-    // The tab listeners the session installs on every page it shows.
     on: () => undefined,
     once: () => undefined,
     isClosed: () => false,
@@ -61,7 +55,6 @@ function target(id: string, response?: Promise<{ targetId: string }>) {
   return { page, send };
 }
 
-/** A page target that closes when told, as a tab the app or a test closes; `openerId` makes it one the app opened. */
 function closable(id: string, openerId?: string) {
   const made = target(id, openerId === undefined ? undefined : Promise.resolve({ targetId: id, openerId }));
   let closed = false;
@@ -74,7 +67,6 @@ function closable(id: string, openerId?: string) {
   return { page: made.page, close: () => { closed = true; for (const listener of closing) listener(); } };
 }
 
-/** Creates a separate owner while the worker remembers already-used remote contexts. */
 function session(options: {
   provision?: (signal: AbortSignal) => string | Promise<string>;
   reconnect?: (signal: AbortSignal) => string | Promise<string>;
@@ -136,7 +128,6 @@ describe('AttemptSession', () => {
     const owner = session({ configure: async () => { calls.push('configure'); } });
     await owner.start(new AbortController().signal);
     expect(await owner.ensurePage()).toBe(initial.page);
-    // The tab keeps its earlier document until the attempt is configured.
     expect(calls).toEqual(['configure', 'goto about:blank']);
     expect(newPage).not.toHaveBeenCalled();
     closed = true;
@@ -316,7 +307,6 @@ describe('AttemptSession', () => {
     await owner.setOffline(true);
     expect(setOffline).toHaveBeenLastCalledWith(true);
     expect(owner.navigatedOffline()).toBe(true);
-    // A page that closed or a browser that dropped failed the navigation itself.
     closed = true;
     expect(owner.navigatedOffline()).toBe(false);
     closed = false;
@@ -400,7 +390,6 @@ describe('AttemptSession', () => {
     const applied: WebMedia[] = [];
     const firstResponse = deferred<void>();
     let calls = 0;
-    // The first call settles last, as a slow protocol round trip would.
     Object.assign(active.page, { emulateMedia: async (media: WebMedia) => {
       calls += 1;
       if (calls === 1) await firstResponse.promise;
@@ -411,7 +400,6 @@ describe('AttemptSession', () => {
     const owner = session();
     await owner.start(new AbortController().signal);
     await owner.ensurePage();
-    // With no media configured, the browser keeps its own.
     expect(calls).toBe(0);
     const first = owner.emulateMedia({ colorScheme: 'dark' });
     await owner.emulateMedia({ reducedMotion: 'reduce' });
@@ -534,7 +522,6 @@ describe('AttemptSession', () => {
     const dispatch = vi.fn(async () => undefined);
     const failure = { code: 'ENGINE_FAILURE', message: 'CDP recovery failed: the page clock cannot be carried across a reconnect' };
     await expect(first.run(operation(), 'read', dispatch)).rejects.toMatchObject(failure);
-    // The failed recovery is the attempt's state: the next operation gets the same error, still without reconnecting.
     await expect(first.run(operation(), 'read', dispatch)).rejects.toMatchObject(failure);
     expect(reconnect).not.toHaveBeenCalled();
     expect(connectCdp).toHaveBeenCalledTimes(1);
@@ -557,7 +544,6 @@ describe('AttemptSession', () => {
     const dispatch = vi.fn(async (current) => current.timeoutMs as number);
     const remaining = await first.run(operation(200), 'read', dispatch);
     expect(vi.mocked(connectCdp).mock.calls[1]![1]).toBe(160);
-    // 160 ms left, less Playwright's timeout lead: half of a budget this short.
     expect(remaining).toBe(80);
     await first.close(cleanup());
   });

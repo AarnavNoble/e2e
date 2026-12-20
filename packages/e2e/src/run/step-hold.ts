@@ -1,12 +1,3 @@
-/**
- * Holding steps for `e2e run --step` and tests at `screen.pause()`. A worker
- * holds a top-level step before it runs, or a test at a pause, and asks the
- * runner, which owns the terminal, whether it may; the runner asks its `hold`
- * hook. While any step of an attempt is held, the attempt's test clock is
- * stopped, so the time a person spends looking at the app is never charged
- * to the test.
- */
-
 import { abortError, cancelledError } from '@e2e-dev/core/lib/internal/time';
 import type { AttemptTimeout } from './attempt-timeout.ts';
 import type { StepHoldRequest } from '@e2e-dev/core/lib/run/steps';
@@ -51,7 +42,6 @@ export interface StepPrompt {
   readonly keys: readonly PausedKey[];
 }
 
-/** The `paused` event of `prompt`: its test, the calls that wait, and the keys a keyboard takes. */
 function pausedFact(prompt: StepPrompt, titlePath: readonly string[] | undefined): RunEventOf<'paused'> {
   const waits = ({ step, number }: NumberedStep): PausedStep => ({
     number,
@@ -67,7 +57,6 @@ function pausedFact(prompt: StepPrompt, titlePath: readonly string[] | undefined
     agent: step.agent,
     repeat: step.repeat,
     target: step.target,
-    // A test the run did not collect, as one a host runs by itself, is known by the title its hold names.
     titlePath: titlePath ?? [step.title],
     reason: step.kind === 'pause' ? 'pause' : 'step',
     attachId: step.attachId,
@@ -76,26 +65,14 @@ function pausedFact(prompt: StepPrompt, titlePath: readonly string[] | undefined
   };
 }
 
-/** One run of one test on one target, as the events name it. */
 type TestRun = Pick<RunEventOf<'paused'>, 'testId' | 'agent' | 'repeat' | 'target'>;
 
-/** The `paused` and `resumed` events of one run. */
 interface PauseEvents {
-  /** The `hold` hook shows `prompt`, or takes its prompt down. */
   show(prompt: StepPrompt | undefined): void;
-  /** A test's result is in: a wait of its own is over. */
   testEnded(test: TestRun): void;
-  /** The run is over: an open wait ends, and nothing shown later is told. */
   end(): void;
 }
 
-/**
- * Tells a run's reporters which test waits for a person. The `hold` hook
- * says when a wait begins and ends; one still open when its test or the
- * run ends is ended here, so every `paused` gets its `resumed`, before the
- * next test's `paused` and before `run-finished`. `titlePathOf` answers a
- * collected test's title path by its id.
- */
 export function pauseEvents(
   emit: (fact: RunEventOf<'paused'> | RunEventOf<'resumed'>) => void,
   titlePathOf: (testId: string) => readonly string[] | undefined,
@@ -169,36 +146,21 @@ export type HoldReads = Pick<StepHoldContext, 'readScreen' | 'readLogs'>;
  */
 export type BeforeStep = (step: HeldStep, context: StepHoldContext) => Promise<void>;
 
-/** What an attempt's holds need from the attempt. */
 export interface AttemptHoldsOptions {
-  /** The test clock a hold stops; it hands the watchdog what is left when it runs again. */
   readonly timeout: AttemptTimeout;
-  /** Aborts when the attempt is cut short (a timeout, an interrupt): every hold ends and none starts. */
   readonly signal: AbortSignal;
-  /** Asks the runner whether `step` may run; the same contract as `BeforeStep`. */
   readonly ask: (step: StepHoldRequest, signal: AbortSignal) => Promise<void>;
-  /** The last pending hold ended and the test clock runs again. */
   readonly onResume: () => void;
 }
 
-/**
- * The holds of one attempt and the test clock they stop. The clock stops
- * when the first hold begins and runs again when no hold is pending, so
- * steps held together in one `Promise.all` are charged their wait once.
- * Every release hands the phase a fresh deadline of what was left when the
- * clock stopped, so a released step starts with that budget even while a
- * step beside it is still held.
- */
 export class AttemptHolds {
   private pending = 0;
 
   constructor(private readonly options: AttemptHoldsOptions) {}
 
-  /** The hold a `StepRecorder` takes; see `StepRecorderOptions.hold`. */
   readonly hold = async (step: StepHoldRequest, signal: AbortSignal): Promise<void> => {
     const cancel = AbortSignal.any([signal, this.options.signal]);
     if (cancel.aborted) throw abortError(cancel, cancelledError);
-    // Already past the deadline, the body times out now, not after a prompt.
     if (this.pending === 0 && !this.options.timeout.stop()) return;
     this.pending += 1;
     try {
@@ -214,20 +176,14 @@ export class AttemptHolds {
   };
 }
 
-/** What a test attempt's holds are built from. */
 export interface AttemptStepHolds extends Pick<AttemptHoldsOptions, 'timeout' | 'signal'> {
-  /** The attempt as every step held in it names it. */
   readonly attempt: Pick<StepHold, 'target' | 'testId' | 'agent' | 'repeat' | 'title'>;
-  /** Callback to decide whether the step may run. The screen is available while waiting. */
   readonly ask: (step: StepHold, signal: AbortSignal, readScreen: HoldReads['readScreen']) => Promise<void>;
-  /** Reads the screen a hold starts on. */
   readonly readScreen: (signal: AbortSignal) => Promise<string | undefined>;
 }
 
-/** The holds of one test attempt: each hold asks the runner, which can read the screen the hold starts on. */
 export function holdAttemptSteps(options: AttemptStepHolds): AttemptHolds {
   const { attempt, ask, readScreen } = options;
-  // Steps held together (one `Promise.all`) share a screen read.
   let heldScreen: Promise<string | undefined> | undefined;
   return new AttemptHolds({
     timeout: options.timeout,
@@ -252,17 +208,10 @@ export function holdAttemptSteps(options: AttemptStepHolds): AttemptHolds {
         },
       );
     },
-    // The clock runs again and tells the watchdog itself; the next hold reads a fresh screen.
     onResume: () => (heldScreen = undefined),
   });
 }
 
-/**
- * The screen a held step waits on, as the trace page lists one: its
- * location, then a line per node, redacted with the session's ledger. Read
- * while the test clock is stopped; a screen that cannot be read (no app open
- * yet, an engine without a tree) is undefined and never fails the test.
- */
 export async function readHeldScreen(
   session: TargetSession,
   operation: EngineCall,

@@ -1,8 +1,6 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-// Role names match exactly unless told otherwise; the home links' names carry
-// the scenario description too, so these opt into substring matching.
 test('home lists the scenarios and opens one', { tags: ['smoke'] }, async ({ screen }) => {
   await screen.navigate('/');
   await expect(screen).toHaveTitle('e2e Web Benchmark');

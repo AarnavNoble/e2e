@@ -1,9 +1,3 @@
-/**
- * The ffmpeg that encodes a recording: `E2E_FFMPEG_PATH`, else the pinned
- * build in the e2e cache, else a system one with VP9, else that pinned build
- * downloaded on the first recording.
- */
-
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +6,6 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { EngineError, InfrastructureError, raceAbort } from '@e2e-dev/core/engine';
 
-/** The pinned `eugeneware/ffmpeg-static` release, and the SHA-256 of each platform's `.gz` asset. */
 const BUILD = 'b6.1.1';
 const SHA256: Readonly<Record<string, string>> = {
   'darwin-arm64': '8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa',
@@ -24,7 +17,6 @@ const SHA256: Readonly<Record<string, string>> = {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The cache directory e2e's engines keep downloaded binaries in. */
 function cacheDirectory(env: Env): string {
   const configured = env['E2E_BROWSERS_PATH'];
   if (configured !== undefined && configured !== '') return path.resolve(configured);
@@ -37,7 +29,6 @@ function cachedFfmpeg(env: Env): string {
   return path.join(cacheDirectory(env), `ffmpeg-${BUILD}`, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
 }
 
-/** `ffmpeg` on the PATH when it encodes VP9, else null; probed once. */
 let systemFfmpeg: string | null | undefined;
 
 function encodesVp9(executable: string): boolean {
@@ -45,20 +36,10 @@ function encodesVp9(executable: string): boolean {
   return result.status === 0 && result.stdout.includes('libvpx-vp9');
 }
 
-/**
- * How long one download may take. It is the shared transfer's own deadline,
- * since no caller's signal reaches it: a stalled one must fail and clear
- * `downloading`, or every later recording in the worker would join it.
- */
 const DOWNLOAD_TIMEOUT_MS = 300_000;
 
-/** One download per process, shared by attempts that start recording together. */
 let downloading: Promise<string> | undefined;
 
-/**
- * The ffmpeg to encode with, downloaded into the cache when the machine has
- * none. Throws `UNSUPPORTED_CAPABILITY` on a platform with no pinned build.
- */
 export async function ensureFfmpeg(env: Env, signal: AbortSignal): Promise<string> {
   const configured = env['E2E_FFMPEG_PATH'];
   if (configured !== undefined && configured !== '') return configured;
@@ -66,7 +47,6 @@ export async function ensureFfmpeg(env: Env, signal: AbortSignal): Promise<strin
   if (existsSync(cached)) return cached;
   if (systemFfmpeg === undefined) systemFfmpeg = encodesVp9('ffmpeg') ? 'ffmpeg' : null;
   if (systemFfmpeg !== null) return systemFfmpeg;
-  // Windows on Arm runs the x64 build.
   const platform = process.platform === 'win32' ? 'win32-x64' : `${process.platform}-${process.arch}`;
   const sha256 = SHA256[platform];
   if (sha256 === undefined) {
@@ -95,7 +75,6 @@ async function download(platform: string, sha256: string, target: string): Promi
   const actual = createHash('sha256').update(archive).digest('hex');
   if (actual !== sha256) throw failed(`its SHA-256 is ${actual}, not the pinned ${sha256}`);
   mkdirSync(path.dirname(target), { recursive: true });
-  // Written beside the target and renamed over it, so another worker never runs half a file.
   const staged = `${target}.${process.pid}.tmp`;
   try {
     writeFileSync(staged, gunzipSync(archive));
@@ -103,7 +82,6 @@ async function download(platform: string, sha256: string, target: string): Promi
     renameSync(staged, target);
   } catch (cause) {
     rmSync(staged, { force: true });
-    // Another process may have put it there first.
     if (!existsSync(target)) throw failed(cause instanceof Error ? cause.message : String(cause), cause);
   }
   return target;

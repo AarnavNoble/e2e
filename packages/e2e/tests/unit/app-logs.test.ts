@@ -1,11 +1,3 @@
-/**
- * `app.logs` and `app.errors`, and a window screen's: the console entries
- * and uncaught errors an engine reports, checked once by the session for the app log and
- * `onEvent`, kept whole for the attempt apart from the trace's app log,
- * read and delivered redacted, and refused on an engine that does not declare them;
- * and the app log file an attempt writes of them.
- */
-
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,7 +19,6 @@ import { createFakeEngine, type FakeEngineBehavior } from '../helpers/fake-engin
 
 const AT = '2026-01-01T00:00:00.000Z';
 
-/** An attempt on a fake engine that declares `logs` and `errors` unless told otherwise, with what a test reads back. */
 async function attempt(behavior: FakeEngineBehavior = {}, options: { readonly redact?: (text: string) => string } = {}) {
   const fake = createFakeEngine({ logs: true, errors: true, ...behavior });
   const { fixtures, steps } = await attemptFixtures(fake.engine, options);
@@ -40,7 +31,6 @@ async function attempt(behavior: FakeEngineBehavior = {}, options: { readonly re
   };
 }
 
-/** What `act` threw or rejected with: some refusals are thrown before a promise exists. */
 async function failure(act: () => unknown): Promise<unknown> {
   try {
     await act();
@@ -50,18 +40,15 @@ async function failure(act: () => unknown): Promise<unknown> {
   }
 }
 
-/** Replaces each secret in `known` with `[secret]`, whatever `known` holds when it is called. */
 function redactor(known: Set<string>): (text: string) => string {
   return (text) => [...known].reduce((each, secret) => each.replaceAll(secret, '[secret]'), text);
 }
 
-/** The part of a cut `field` kept before its marker, and how many characters the marker says it left out; undefined when it was not cut. */
 function cutParts(field: string): { readonly kept: string; readonly left: number } | undefined {
   const match = /^([\s\S]*)…\[cut: (\d+) more characters\]$/.exec(field);
   return match === null ? undefined : { kept: match[1] ?? '', left: Number(match[2]) };
 }
 
-/** Checks that `field` is `whole` cut to at most `cap` characters, its marker included, and never inside a character. */
 function expectCutFrom(field: string, whole: string, cap: number): void {
   const parts = cutParts(field);
   expect(field.length).toBeLessThanOrEqual(cap);
@@ -71,7 +58,6 @@ function expectCutFrom(field: string, whole: string, cap: number): void {
   expect(parts?.kept).not.toMatch(/[\uD800-\uDBFF]$/);
 }
 
-/** Lets each `subscribe` made so far replay what its view held, which it does once it has returned. */
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 const texts = (entries: readonly LogEntry[]): string[] => entries.map((entry) => entry.text);
@@ -103,7 +89,6 @@ describe('app.logs and app.errors', () => {
     const { app, report } = await attempt({}, { redact: (text) => text.replaceAll('hunter2', 'S') });
     const url = `https://shop.test/${'u'.repeat(cap)}`;
     const message = 'm'.repeat(cap + 5);
-    // The emoji's first half sits just before where a 5-digit marker starts.
     const stack = `${'s'.repeat(cap - 30)}😀${'t'.repeat(100)}`;
     report({ source: 'console', level: 'info', text: `hunter2${'x'.repeat(cap)}`, location: { url } });
     report({ source: 'console', level: 'info', text: 'x'.repeat(cap) });
@@ -175,7 +160,6 @@ describe('app.logs and app.errors', () => {
     expect(logs.find((entry) => entry.level === 'error')?.text).toBe('first console error');
     expect(messages(errors)).toHaveLength(500);
     expect(errors[0]?.message).toBe('first error');
-    // Both console buffers read back as one list, oldest first.
     expect(texts(logs)).toEqual([
       'first console error',
       ...Array.from({ length: 500 }, (_, index) => `chatter ${index + 100}`),
@@ -293,7 +277,6 @@ describe('watch', () => {
     report({ source: 'console', level: 'error', text: 'middle' });
     const later = watched.watch();
     report({ source: 'console', level: 'info', text: 'after' });
-    // An error takes a place in the same sequence, so a log watch set after it starts past it.
     report({ source: 'error', level: 'error', text: 'boom' });
     expect(texts(await app.logs.snapshot())).toEqual(['before', 'middle', 'after']);
     expect(texts(await watched.snapshot())).toEqual(['middle', 'after']);
@@ -479,7 +462,6 @@ describe('redaction', () => {
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Error', message: 'hunter2 failed', stack: 'Error: hunter2 failed' } });
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Token', message: 'abc: def', stack: '' } });
 
-    // Learned after the second error arrived: it spans the name, the `: `, and the message.
     known.add('Token: abc');
     expect(await app.errors.snapshot()).toMatchObject([
       { name: '', message: '[secret]er2 failed', stack: '[secret]er2 failed' },
@@ -530,7 +512,6 @@ describe('the attempt\'s store', () => {
 });
 
 describe('the session seam', () => {
-  /** What the app log and a program's `onEvent` take of the events a handle reports, after the session's checks. */
   async function routed(events: readonly unknown[], redact?: (text: string) => string): Promise<{ logged: AppEvent[]; heard: SessionEvent[] }> {
     const fake = createFakeEngine();
     const heard: SessionEvent[] = [];
@@ -707,7 +688,6 @@ describe('the session seam', () => {
 });
 
 describe('the engine contract', () => {
-  /** An engine whose one handle declares `flags` beside `close`. */
   const toy = (flags: Record<string, unknown>) =>
     defineEngine({
       name: 'toy',
@@ -735,14 +715,12 @@ describe('the app log file', () => {
     rmSync(artifacts.dir, { recursive: true, force: true });
   });
 
-  /** Writes `lines` as the app log file `name` into the attempt directory, with the records the sink took once measured. */
   const write = async (name: string, lines: readonly AppLogLine[], registration?: { readonly actor: string }) => {
     await writeAppLogFile(artifacts.sink, name, lines, registration);
     await artifacts.settle();
     return artifacts.records;
   };
 
-  /** The file at `relative` under the attempt directory, one parsed object per line. */
   const read = (relative: string): unknown[] =>
     readFileSync(path.join(artifacts.dir, relative), 'utf8')
       .split('\n')
@@ -759,7 +737,6 @@ describe('the app log file', () => {
     store.push({ source: 'console', level: 'error', text: 'failed', location: { url: 'https://shop.test/app.js', line: 4 } }, AT);
     store.push({ source: 'network', level: 'error', text: 'GET /api 500' }, AT);
 
-    // Learned after the entries arrived, one spanning an error's name and message.
     known.add('hunter2');
     known.add('Token: abc');
     expect(store.lines()).toEqual([
@@ -900,7 +877,6 @@ describe('the failOnAppError failure', () => {
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Error', message: 'hunter2 failed', stack: 'Error: hunter2 failed' } });
     report({ source: 'error', level: 'error', text: 'x', error: { name: 'Token', message: 'abc: def', stack: '' } });
 
-    // Learned after both errors arrived.
     known.add('hunter2');
     known.add('Token: abc');
     expect(uncaughtAppErrorFailure([steps.appLogs])?.message).toMatch(/^the app threw 2 errors nothing caught, and failOnAppError is on: "Error: \[secret\] failed"; "\[secret\]: def"\./);

@@ -1,5 +1,3 @@
-/** The comment protocol against a fake GitHub: find by author and marker, edit or create, and fail with one message. */
-
 import { describe, expect, it } from 'vitest';
 import { upsertArtifact, upsertComment } from '../../src/post.ts';
 import { fakeGitHub, json } from './fake-github.ts';
@@ -250,7 +248,6 @@ describe('upsertArtifact', () => {
       'pull request artifact "e2e report" is too large for octo/app#41; try htmlReport({ media: \'none\' }) or omit embedded videos (request entity too large)',
     );
 
-    // 422 validation messages pass through verbatim instead of guessing a cause.
     const validation = fakeGitHub({ 'PUT *': () => json(422, { message: 'artifact count limit reached' }) });
     await expect(upsertArtifact(artifactParams(validation.fetch))).rejects.toThrow(
       'GitHub responded 422 to PUT /repos/octo/app/pulls/41/artifacts/e2e%20report: {"message":"artifact count limit reached"}',

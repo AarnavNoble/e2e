@@ -1,10 +1,3 @@
-/**
- * Detached background daemon behind `e2e session`. Hosts one `SessionHost`
- * for a scope (config file or working directory), serves one command per
- * authenticated local-socket connection, redacts user-facing output and reply
- * text, and exits automatically once all sessions close.
- */
-
 import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -38,18 +31,15 @@ export interface ServeSessionOptions {
   readonly startupGraceMs?: number | undefined;
   readonly telemetry?: Telemetry | undefined;
   readonly signal?: AbortSignal | undefined;
-  /** Test hook: runs once the daemon is listening and metadata has been written. */
   readonly onReady?: ((meta: DaemonMeta) => void) | undefined;
 }
 
-/** Redirects stdout and stderr through `SessionOutput` into a `0o600` log file descriptor. */
 function claimDaemonOutput(logPath: string): { output: SessionOutput; close: () => void } {
   const fd = fs.openSync(logPath, 'a', 0o600);
   const sink = (text: string, callback?: () => void): boolean => {
     try {
       fs.writeSync(fd, text);
     } catch {
-      // Descriptor closed during exit.
     }
     if (callback !== undefined) process.nextTick(callback);
     return true;
@@ -64,7 +54,6 @@ function claimDaemonOutput(logPath: string): { output: SessionOutput; close: () 
       try {
         fs.closeSync(fd);
       } catch {
-        // Already closed.
       }
     },
   };
@@ -105,7 +94,6 @@ function redactSessionInfo(info: SessionInfo): SessionInfo {
   };
 }
 
-/** Runs the CLI session daemon until all sessions close or a signal arrives; returns the exit code. */
 export async function serveSessionDaemon(options: ServeSessionOptions): Promise<number> {
   const address = sessionAddress(options.scope, options.env);
   const logPath = options.logPath ?? address.log;
@@ -262,7 +250,6 @@ export async function serveSessionDaemon(options: ServeSessionOptions): Promise<
       }
       case 'close': {
         if (request.all === true) {
-          // `close --all` is terminal: stop accepting new sessions, close everything, reply, and exit.
           stopping = true;
           const summary = await host.closeAll('closed by the user', 'agent');
           return { type: 'closed', closed: summary !== undefined, text: redactError(summary ?? 'No session is open.') };

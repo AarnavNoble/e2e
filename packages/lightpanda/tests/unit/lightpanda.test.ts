@@ -1,11 +1,3 @@
-/**
- * `lightpanda()` against a fake binary: a node script that parses the serve
- * flags, listens on the port, and answers `/json/version`. Covers the lease
- * endpoint and log line, the flags passed, stop on release, where the binary
- * is found, a binary that exits before listening or never answers, and a
- * cancelled request.
- */
-
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,7 +69,6 @@ const releaseContext: BrowserReleaseContext = {
   log: () => undefined,
 };
 
-/** The flags the fake server behind `lease` was started with, read back through `/json/version`; undefined once it is gone. */
 async function serverArgs(lease: BrowserLease): Promise<string[] | undefined> {
   try {
     const response = await fetch(lease.cdpEndpoint.replace('ws://', 'http://') + 'json/version');
@@ -87,7 +78,6 @@ async function serverArgs(lease: BrowserLease): Promise<string[] | undefined> {
   }
 }
 
-/** How many fake servers are running right now, whatever port they took. Matched by the script's unique path: the bare name shows up in other command lines (a CI step, a shell wrapper). */
 function runningFakes(): number {
   try {
     return execFileSync('pgrep', ['-f', script], { encoding: 'utf8' }).trim().split('\n').length;

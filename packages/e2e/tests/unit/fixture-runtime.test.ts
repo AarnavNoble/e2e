@@ -24,19 +24,15 @@ import { snapshot } from '../helpers/snapshot.ts';
 import { locatorInternals } from '@e2e-dev/core/lib/locator/screen';
 import type { Locator, Screen } from '@e2e-dev/core/lib/types';
 
-/** Where every attempt here writes its screenshots. */
 const ARTIFACTS = mkdtempSync(path.join(tmpdir(), 'e2e-fixture-runtime-'));
 afterAll(() => rmSync(ARTIFACTS, { recursive: true, force: true }));
 
-/** A screenshot as an engine hands it over: a PNG, here the signature alone. */
 const PNG = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' });
 
-/** An engine on platform `custom` whose worker opens handles with `members`. */
 function engineOf(members: Omit<EngineSessionHandle, 'dispose'>, name = 'fake'): Engine {
   return defineEngine({ name, version: '1', platform: 'custom', start: startWith(members) });
 }
 
-/** A real fixture graph with an in-memory engine and no runner process or model provider. */
 async function runtime(engine: Engine, overrides: Partial<E2EConfig> = {}, app?: TargetApp) {
   const config = resolveConfig({ targets: [{ name: 'fake', engine, ...(app === undefined ? {} : { app }) }], cache: 'off', ...overrides }, {
     projectRoot: process.cwd(), env: {},
@@ -198,7 +194,6 @@ describe('generic secrets', () => {
     });
     setSecretRegistry(config);
     try {
-      // secrets.get() always returns an opaque reference without throwing; resolution fails at use.
       expect(secrets.get('unknown').name).toBe('unknown');
       await expect(fixtures.screen.getByLabel('API key').fill(secrets.get('unknown'))).rejects.toMatchObject({
         code: 'SECRET_UNAVAILABLE',
@@ -215,7 +210,6 @@ describe('generic secrets', () => {
 });
 
 describe('engine extension members', () => {
-  /** An engine whose `extend` adds what `members` builds with its step factory to the context. */
   const extended = (members: (step: EngineStepFactory) => Record<string, unknown>) =>
     engineOf({ observe: async () => snapshot([]), extend: (step) => ({ context: members(step) }) });
 
@@ -251,7 +245,6 @@ describe('engine extension members', () => {
     const selector = { kind: 'custom', type: 'selector', value: 'td' } as const;
     const row = fixtures.screen.getByRole('row');
     expect(locatorInternals(customLocator(fixtures.screen, selector, { within: row }))?.expression).toEqual({ ...selector, scope: locatorInternals(row)?.expression });
-    // A locator of another attempt resolves through another engine session: refused, never bound to that session's engine.
     const other = (await runtime(engine)).fixtures.screen.getByRole('row');
     expect(() => customLocator(fixtures.screen, selector, { within: other, api: 'screen.locator({ within })' })).toThrowError(
       expect.objectContaining({ code: 'INVALID_LOCATOR', message: expect.stringContaining('screen.locator({ within }) requires a locator made by this screen') }),
@@ -331,7 +324,6 @@ describe('engine extension members', () => {
     }));
     const { fixtures } = await runtime(engine, { actionTimeout: 2_000, assertionTimeout: 3_000 });
     const { gadget } = fixtures.context as unknown as { gadget: { expect(options?: { timeout?: number }): Promise<void> } };
-    // A millisecond between creating the deadline and reading its remaining budget changes the value.
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       await gadget.expect();
@@ -522,7 +514,6 @@ describe('project tool dispatch', () => {
 });
 
 describe('press key grammar', () => {
-  /** An engine that records every located expression and performed action. */
   function keyboard() {
     const locates: number[] = [];
     const performed: string[] = [];
@@ -647,14 +638,12 @@ describe('app steering hooks', () => {
     expect(calls).toEqual(['reset']);
   });
 
-  /** A device: no address, a pinned app `openApp` launches fresh, and links it opens (`navigate`); `links: false` is a desktop app's engine, which opens none. */
   function device(pinned = true, links = true) {
     const calls: string[] = [];
     const engine = defineEngine({
       name: 'fake',
       version: '1',
       platform: 'custom',
-      // A device engine pins the app its bundle id names.
       validate: (app) => (typeof app.bundleId === 'string' ? { appIdentity: app.bundleId } : {}),
       start: startWith({
         observe: async () => snapshot([]),
@@ -854,7 +843,6 @@ describe('coordinate input', () => {
   });
 
   it('resolves percentages against one viewport read and labels the step as written', async () => {
-    // The fake engine's viewport is 1280 by 720 (tests/helpers/snapshot.ts).
     const { engine, performedAt, observes } = pointer();
     const { fixtures, steps } = await runtime(engine);
     await fixtures.screen.tapAt({ x: '50%', y: '25%' });
@@ -1003,7 +991,6 @@ describe('assert evidence under a custom executor', () => {
       const asserting = fixtures.agent.assert('the screen holds', { timeout: 2_000 }).then(() => {
         settled = true;
       });
-      // The capture is bounded by the operation budget: actionTimeout, capped by the step clock.
       await vi.advanceTimersByTimeAsync(199);
       expect(screenshot).toHaveBeenCalledExactlyOnceWith({}, expect.objectContaining({ origin: 'agent', timeoutMs: 200 }));
       expect(settled).toBe(false);

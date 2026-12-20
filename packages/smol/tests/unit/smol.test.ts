@@ -1,10 +1,3 @@
-/**
- * `smol()` against a mocked `smolmachines` and a stubbed DevTools `fetch`:
- * the warm machine an attempt-scope run boots once per slot and branches per
- * attempt, `prepare` and `setup`, the host-port relays, worker scope, cleanup
- * after a failed boot, `sweep`, and downloads.
- */
-
 import path from 'node:path';
 import type { BrowserReleaseContext, BrowserRequest } from '@e2e-dev/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -117,7 +110,6 @@ function releaseContext(): BrowserReleaseContext {
   return { runId: 'run-1', targetName: 'web', env: {}, signal: new AbortController().signal, log: () => undefined };
 }
 
-/** The host port a published `{ host, guest }` port list names. */
 function hostPortOf(ports: unknown): number {
   return (ports as { host: number }[])[0]!.host;
 }
@@ -195,7 +187,6 @@ describe('smol()', () => {
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
     expect(prepared).toHaveLength(1);
-    // A 404 is still a response, while a refused connection reports code 000.
     expect(script).toContain('[ -n "$code" ] && [ "$code" != 000 ]');
   });
 
@@ -222,7 +213,6 @@ describe('smol()', () => {
     await firstWorker.acquire(request({ attemptId: 'a1' }));
     const firstName = sdk.state.created[0]!.config.name as string;
 
-    // The old worker and its nonpersistent machine may still be stopping.
     const replacementWorker = smol();
     await replacementWorker.acquire(request({ attemptId: 'a2' }));
     const replacementName = sdk.state.created[1]!.config.name as string;

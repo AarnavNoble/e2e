@@ -1,10 +1,3 @@
-/**
- * `testmuBrowsers()` builds the CDP URL a TestMu AI session starts on: the
- * capabilities it encodes, credentials read from the run's environment
- * only, session and build names, option validation, log lines that never
- * carry the access key.
- */
-
 import type { BrowserRequest } from '@e2e-dev/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testmuBrowsers, type TestmuBrowsersOptions } from '../../src/web.ts';

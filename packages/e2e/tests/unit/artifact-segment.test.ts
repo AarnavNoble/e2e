@@ -1,9 +1,3 @@
-/**
- * The name a result goes by on disk, its trace page's and its artifact
- * directory's: the test file's name, the title's first words, and the head of
- * the result id, always one safe path segment.
- */
-
 import { describe, expect, it } from 'vitest';
 import { resultSegment } from '../../src/run/result-paths.ts';
 

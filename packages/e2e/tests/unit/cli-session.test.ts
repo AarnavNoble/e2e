@@ -47,7 +47,6 @@ function makeTemp(prefix: string): string {
   return dir;
 }
 
-/** Exercises the authenticated socket and waits for the daemon to finish shutdown. */
 async function withDaemon(request: (meta: DaemonMeta) => Promise<void>, telemetry?: Telemetry, config?: string): Promise<void> {
   const cwd = makeTemp('e2e-ipc-');
   if (config !== undefined) fs.writeFileSync(path.join(cwd, 'e2e.config.mjs'), config);
@@ -123,7 +122,6 @@ describe('session CLI argument parsing', () => {
     expect(await parseCallArgs('-', [], { readFile, readStdin })).toEqual({ a: 1 });
     await expect(parseCallArgs('{"code":"x"}', ['code=a.js'], { readFile, readStdin })).rejects.toThrow(/both JSON args and --file/);
     await expect(parseCallArgs('-', ['code=-'], { readFile, readStdin })).rejects.toThrow(/stdin.*once/i);
-    // Rejects invalid --file before consuming stdin.
     readStdin.mockClear();
     await expect(parseCallArgs('-', ['badentry'], { readFile, readStdin })).rejects.toThrow(/--file must have the form/);
     expect(readStdin).not.toHaveBeenCalled();

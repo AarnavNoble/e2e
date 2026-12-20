@@ -7,7 +7,6 @@ test.describe('context menu trap', () => {
   });
 
   test('right-click opens nothing; the row menu renames the file', async ({ screen }) => {
-    // The page advertises right-click but has no contextmenu handler.
     await screen.getByText('report.pdf').secondaryTap();
     await expect(screen.getByRole('button', 'Rename')).toHaveCount(0);
 

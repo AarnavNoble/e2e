@@ -145,7 +145,6 @@ describe('locator expressions', () => {
     expect(describeExpression({ kind: 'custom', type: 'selector', value: '#save', scope })).toBe('getByRole("row", name: "Ada") >> locator("#save")');
     const inner = roleQuery('button', { name: 'Pay' }, undefined);
     expect(describeExpression({ kind: 'custom', type: 'frame', value: 'iframe#checkout', source: inner })).toBe('frameLocator("iframe#checkout") >> getByRole("button", name: "Pay")');
-    // A value of another shape stays a custom node.
     expect(describeExpression({ kind: 'custom', type: 'selector', value: { css: 'a' } })).toBe('custom("selector", {"css":"a"})');
   });
 
@@ -155,7 +154,6 @@ describe('locator expressions', () => {
     try {
       const shown = describeExpression({ kind: 'custom', type: 'selector', value: { css: secrets[0], nested: [secrets[1], { [secrets[2]]: 1 }] } });
       expect(shown).toBe('custom("selector", {"css":"[REDACTED]","nested":["[REDACTED]",{"[REDACTED]":1}]})');
-      // A string value escapes too: `locator()` shows it redacted.
       expect(describeExpression({ kind: 'custom', type: 'selector', value: `#${secrets[0]}` })).toBe('locator("#[REDACTED]")');
     } finally {
       setErrorRedactor(undefined);
@@ -169,7 +167,6 @@ describe('locator expressions', () => {
     expect(shown(cycle)).toBe('custom("thing", {"name":"a","self":"[Circular]"})');
     expect(shown({ id: 10n })).toBe('custom("thing", {"id":"10n"})');
     expect(shown(10n)).toBe('custom("thing", "10n")');
-    // A toJSON that hands back a fresh object each time never ends on its own.
     const endless = (): object => ({ toJSON: endless });
     expect(shown(endless())).toContain('"[Nested]"');
     expect(shown({ toJSON: () => { throw new Error('no'); } })).toBe('custom("thing", "[Unreadable]")');
@@ -183,7 +180,6 @@ describe('locator expressions', () => {
     const secret = `tok_${'s'.repeat(40)}`;
     setErrorRedactor((text) => text.replaceAll(secret, '[REDACTED:token]'));
     try {
-      // The secret straddles the cut: cut first, its head would no longer match the redactor.
       const value = `${'a'.repeat(180)}${secret}${'b'.repeat(100)}`;
       const shown = describeExpression({ kind: 'custom', type: 'selector', value });
       expect(shown).toContain('[REDACTED:token]');

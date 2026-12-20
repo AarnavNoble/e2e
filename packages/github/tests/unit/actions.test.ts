@@ -1,5 +1,3 @@
-/** The Actions context: what is read from where, and what counts as not being on Actions. */
-
 import { describe, expect, it } from 'vitest';
 import { detectActions } from '../../src/actions.ts';
 import { actionsEnv, readEvent } from './fake-github.ts';
@@ -34,7 +32,6 @@ describe('detectActions', () => {
   it('takes an issue_comment on a pull request without a commit to link, and not one on an issue', async () => {
     const comment = await detect({ ...actionsEnv, GITHUB_EVENT_NAME: 'issue_comment', GITHUB_EVENT_PATH: '/event/comment.json' });
     expect(comment?.pullRequest).toBe(7);
-    // GITHUB_SHA is the default branch on this event, not the pull request's head.
     expect(comment?.sha).toBeUndefined();
     expect(comment?.pullRequestHeadSha).toBeUndefined();
     const issue = await detect({ ...actionsEnv, GITHUB_EVENT_NAME: 'issue_comment', GITHUB_EVENT_PATH: '/event/issue.json' });
@@ -47,7 +44,6 @@ describe('detectActions', () => {
     const ref = { GITHUB_REF: 'refs/pull/12/merge', GITHUB_EVENT_PATH: '/event/push.json' };
     const fromRef = await detect({ ...actionsEnv, ...ref });
     expect(fromRef?.pullRequest).toBe(12);
-    // GITHUB_SHA on refs/pull/12/merge is the synthetic merge commit, never the PR head.
     expect(fromRef?.pullRequestHeadSha).toBeUndefined();
     expect((await detect({ ...actionsEnv, ...ref, GITHUB_EVENT_PATH: '/event/broken.json' }))?.pullRequest).toBe(12);
     expect((await detect({ ...actionsEnv, ...ref, GITHUB_EVENT_PATH: '/event/missing.json' }))?.pullRequest).toBe(12);

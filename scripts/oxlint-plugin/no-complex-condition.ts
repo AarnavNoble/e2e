@@ -2,7 +2,6 @@ import { defineRule, type ESTree } from '@oxlint/plugins';
 
 const MAX_TERMS = 4;
 
-/** Count the decisions in one condition, leaving calls and their callbacks independent. */
 function terms(node: ESTree.Expression): number {
   switch (node.type) {
     case 'ParenthesizedExpression':

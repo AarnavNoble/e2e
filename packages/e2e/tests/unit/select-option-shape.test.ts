@@ -1,11 +1,3 @@
-/**
- * `locator.selectOption(value)` takes one option per call: a label string or
- * an object naming exactly one of `label`, `value`, or `index`. Any other
- * shape, an array of options above all, must fail before the engine acts:
- * the web engine would read an array as an option object and select
- * something other than what the test asked for.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { LocatorAction, SemanticNode } from '@e2e-dev/core/lib/engine/index';
 import type { SelectOption } from '@e2e-dev/core/lib/types';
@@ -15,7 +7,6 @@ import { snapshot } from '../helpers/snapshot.ts';
 
 const FREQUENCY: SemanticNode = { ref: { id: 'frequency', revision: '' }, role: 'listbox', name: 'Frequency' };
 
-/** A screen over one select, logging every action the engine is asked to perform. */
 async function selectScreen() {
   const performed: LocatorAction[] = [];
   const { screen } = await screenOver({

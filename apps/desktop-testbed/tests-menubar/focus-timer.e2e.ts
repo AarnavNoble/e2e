@@ -6,10 +6,8 @@ test('opens a menu bar app on its status items, with no window', async ({ app, c
   await expect(screen.getByRole('menuitem', 'Focus')).toBeVisible();
   expect(await context.screens()).toHaveLength(0);
   await expect(screen.getByRole('menuitem', 'Focus')).not.toBeExpanded();
-  // An image-only status item is named by its image's description, and with none by its tooltip.
   await expect(screen.getByRole('menuitem', 'Reminders')).toBeVisible();
   await expect(screen.getByRole('menuitem', 'Quick note')).toBeVisible();
-  // A closed menu's items are on no screen.
   await expect(screen.getByRole('menuitem', 'Start focus')).toBeHidden();
 });
 
@@ -20,10 +18,8 @@ test('opens the status item menu and picks from it', async ({ app, screen }) => 
   await expect(focus).toBeExpanded();
   await expect(screen.getByRole('menuitem', 'Idle')).toBeDisabled();
   await screen.getByRole('menuitem', 'Start focus').tap();
-  // The pick closed the menu, and the app shows its new state in the status item.
   await expect(screen.getByRole('menuitem', 'Start focus')).toBeHidden();
   await expect(screen.getByRole('menuitem', 'Focus 25:00')).toBeVisible();
-  // The menu is built again each time it opens.
   await screen.getByRole('menuitem', 'Focus 25:00').tap();
   await expect(screen.getByRole('menuitem', 'Focusing for 25 minutes')).toBeVisible();
   await expect(screen.getByRole('menuitem', 'Stop focus')).toBeVisible();
@@ -44,7 +40,6 @@ test('picks from a submenu', async ({ app, screen }) => {
   await app.open();
   const focus = screen.getByRole('menuitem', 'Focus');
   await focus.tap();
-  // A submenu's items show once its item is tapped.
   await expect(screen.getByRole('menuitem', '50 minutes')).toBeHidden();
   await screen.getByRole('menuitem', 'Duration').tap();
   await screen.getByRole('menuitem', '50 minutes').tap();
@@ -81,7 +76,6 @@ test("finds an item of the popover's long list out of view, and taps it", async 
   await app.open();
   const note = screen.getByRole('menuitem', 'Quick note');
   await note.tap();
-  // Out of view, the item is still read for a locator by test id, which an observation counts and leaves out.
   const last = screen.getByTestId('past-note-150');
   await expect(last).toHaveText('Past note 150');
   await expect(last).not.toBeVisible();

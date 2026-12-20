@@ -1,5 +1,3 @@
-/** Public expect() dispatcher (spec api/e2e.d.ts). */
-
 import type { Locator, Screen, WindowScreen } from '@e2e-dev/core/lib/types';
 import type { AsymmetricMatcher, AsyncExpectation, Class, Expect, BrowserScreenExpectation, PassExpectation, ScreenExpectation, SoftValueExpectation, ValueExpectation, WindowScreenExpectation } from '../types/expect.ts';
 import { locatorInternals, screenInternals } from '@e2e-dev/core/lib/locator/screen';
@@ -47,7 +45,6 @@ function reusableStringMatching(sample: string | RegExp): AsymmetricMatcher {
   if (reusableStringMatchingCtor === undefined) {
     const { StringMatching } = vitestExpect();
     reusableStringMatchingCtor = class ReusableStringMatching extends StringMatching {
-      /** A global or sticky pattern otherwise resumes where the previous field or poll read matched. */
       override asymmetricMatch(other: string): boolean {
         this.sample.lastIndex = 0;
         return super.asymmetricMatch(other);
@@ -66,7 +63,6 @@ function reusableStringMatching(sample: string | RegExp): AsymmetricMatcher {
 export const expect: Expect = Object.assign(dispatch, {
   poll: createPollExpectation,
   soft,
-  // Jest's asymmetric matchers as `@vitest/expect` implements them; its `equals` recognizes one by `asymmetricMatch`.
   any: (sample: Class | typeof BigInt | typeof Symbol): AsymmetricMatcher => new (vitestExpect().Any)(sample),
   anything: (): AsymmetricMatcher => new (vitestExpect().Anything)(),
   objectContaining: (sample: object): AsymmetricMatcher => new (vitestExpect().ObjectContaining)(sample as Record<string, unknown>),

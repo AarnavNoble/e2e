@@ -1,9 +1,3 @@
-/**
- * The CLI starts without its optional peers. `e2e init` runs before a
- * project has dependencies. A resolve hook hides each peer from the built
- * CLI so an eager import fails the test before argv is parsed.
- */
-
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +9,6 @@ const execFileAsync = promisify(execFile);
 const CLI = fileURLToPath(new URL('../../dist/cli/bin.js', import.meta.url));
 const VERSION = (JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
-/** Hide an optional peer and its subpaths from the built CLI. */
 function withoutPeer(peer: string): string[] {
   const hook = `import { registerHooks } from 'node:module';
 registerHooks({

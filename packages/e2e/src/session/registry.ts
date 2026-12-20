@@ -1,22 +1,10 @@
-/**
- * The bookkeeping behind live sessions: which exist and in what phase, what
- * each holds, the limit, and the errors a call that names a session gets. A
- * session is one entry from the moment it is admitted until its attempt has
- * closed, so the limit and the engine and config claims cover a session still
- * booting or still tearing down, while a name resolves only to a session that
- * is live. The lifecycle itself, opening an attempt and closing it, belongs
- * to the host; this module only orders it.
- */
-
 import type { Engine } from '@e2e-dev/core/lib/engine/index';
 import { ConfigurationError } from '@e2e-dev/core/lib/internal/errors';
 import { uuidv7 } from '@e2e-dev/core/lib/internal/ids';
 import { sessionHints, type SessionGateway, type SessionHints } from '../session-tools/surface.ts';
 
-/** How many ended sessions keep the reason they ended, for the error a call naming one gets. */
 const ENDED_KEPT = 32;
 
-/** What the registry reads of a live session. */
 export interface NamedSession {
   readonly id: string;
   readonly target: { readonly name: string };
@@ -29,24 +17,14 @@ type Phase<S> =
 
 interface Entry<S> {
   phase: Phase<S>;
-  /**
-   * The config the session loads, as a message names it: `config <path>`, or
-   * the engine defaults of a session opened without one. Credentials resolve
-   * through one process-wide registry, so every session shares one config;
-   * claimed before the file evaluates so concurrent opens cannot split it.
-   */
   config: string | undefined;
-  /** The target's engine instance, which runs one attempt at a time. */
   engine: Engine | undefined;
-  /** Settles when the open does, whatever its outcome. */
   opened: Promise<unknown>;
 }
 
 export class SessionRegistry<S extends NamedSession> {
   private readonly entries = new Map<string, Entry<S>>();
-  /** Why recent sessions ended, oldest first. */
   private readonly ended = new Map<string, string>();
-  /** Set once the server shuts down: nothing new is admitted, ever. */
   private draining = false;
 
   private readonly hints: SessionHints;
@@ -58,31 +36,22 @@ export class SessionRegistry<S extends NamedSession> {
     this.hints = sessionHints(gateway);
   }
 
-  /** Whether any session is live. */
   get hasLive(): boolean {
     return this.liveCount > 0;
   }
 
-  /** Whether any session is admitted (opening, live, or closing). */
   get hasAny(): boolean {
     return this.entries.size > 0;
   }
 
-  /** How many sessions are live. */
   get liveCount(): number {
     return this.live().length;
   }
 
-  /** Every currently live session, in admission order. */
   list(): readonly S[] {
     return this.live();
   }
 
-  /**
-   * Admits a session and runs `open` for it under a fresh id. A session whose
-   * open fails leaves once `open` has settled, after the host tore down what
-   * it opened, so its claims hold until then.
-   */
   admit<T>(open: (id: string) => Promise<T>): Promise<T> {
     if (this.draining) return Promise.reject(new ConfigurationError('SESSION_OPEN', 'the server is shutting down; no session can open'));
     if (this.entries.size >= this.limit) return Promise.reject(this.limitReached());
@@ -97,7 +66,6 @@ export class SessionRegistry<S extends NamedSession> {
     return opened;
   }
 
-  /** Claims the config for an opening session before it loads, or refuses a config other than the one open sessions share. */
   claimConfig(id: string, config: string): void {
     const holder = this.others(id).find(([, entry]) => entry.config !== undefined && entry.config !== config);
     if (holder !== undefined) {
@@ -110,7 +78,6 @@ export class SessionRegistry<S extends NamedSession> {
     this.require(id).config = config;
   }
 
-  /** Claims the target's engine instance for an opening session, or refuses one another session is driving. */
   claimEngine(id: string, target: string, engine: Engine): void {
     const holder = this.others(id).find(([, entry]) => entry.engine === engine);
     if (holder !== undefined) {
@@ -123,17 +90,14 @@ export class SessionRegistry<S extends NamedSession> {
     this.require(id).engine = engine;
   }
 
-  /** Makes an opened session live: from now on calls resolve to it. */
   activate(session: S): void {
     this.require(session.id).phase = { phase: 'live', session };
   }
 
-  /** Whether `id` names a live session. */
   isLive(id: string): boolean {
     return this.entries.get(id)?.phase.phase === 'live';
   }
 
-  /** The session a call names, or the only live one when it names none. */
   resolve(id: string | undefined): S {
     if (id !== undefined) {
       const phase = this.entries.get(id)?.phase;
@@ -154,11 +118,6 @@ export class SessionRegistry<S extends NamedSession> {
     return only;
   }
 
-  /**
-   * Closes the session a call names, or the only live one, with `teardown`;
-   * the session leaves, and its claims go, once `teardown` settles. Closing a
-   * session already closing returns the same close.
-   */
   close(id: string | undefined, reason: string, teardown: (session: S) => Promise<string>): Promise<string> {
     const phase = id === undefined ? undefined : this.entries.get(id)?.phase;
     if (phase?.phase === 'closing') return phase.closed;
@@ -171,12 +130,6 @@ export class SessionRegistry<S extends NamedSession> {
     return closed;
   }
 
-  /**
-   * Closes every session once the opens still running have settled, and
-   * admits nothing from then on, so no session starts an app or a browser
-   * while the server goes away. Returns what each close it ran reported, or
-   * rejects with the first close that failed once every close has settled.
-   */
   async closeAll(reason: string, teardown: (session: S) => Promise<string>): Promise<string[]> {
     this.draining = true;
     const snapshot = [...this.entries];
@@ -196,17 +149,14 @@ export class SessionRegistry<S extends NamedSession> {
     return settled.flatMap((close) => (close.status === 'fulfilled' ? [close.value] : []));
   }
 
-  /** Every admitted session but `id`, with its entry. */
   private others(id: string): [string, Entry<S>][] {
     return [...this.entries].filter(([other]) => other !== id);
   }
 
-  /** The live sessions, in the order they were admitted. */
   private live(): S[] {
     return [...this.entries.values()].flatMap((entry) => (entry.phase.phase === 'live' ? [entry.phase.session] : []));
   }
 
-  /** The entry of an admitted session; the host only names ids the registry gave it. */
   private require(id: string): Entry<S> {
     const entry = this.entries.get(id);
     if (entry === undefined) throw new Error(`session ${id} is not admitted`);
@@ -223,7 +173,6 @@ export class SessionRegistry<S extends NamedSession> {
     );
   }
 
-  /** Keeps why a session ended, forgetting the oldest beyond `ENDED_KEPT`. */
   private remember(id: string, reason: string): void {
     this.ended.set(id, reason);
     const [oldest] = this.ended.keys();
@@ -231,7 +180,6 @@ export class SessionRegistry<S extends NamedSession> {
   }
 }
 
-/** Sessions by id and target, for a message. */
 function describe(sessions: readonly NamedSession[]): string {
   return sessions.map((session) => `${session.id} on "${session.target.name}"`).join(', ');
 }

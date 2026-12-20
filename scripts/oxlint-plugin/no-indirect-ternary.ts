@@ -1,6 +1,5 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 
-/** Oxlint's no-nested-ternary checks the two result arms, but skips tests and nested operators. */
 export const noIndirectTernary = defineRule({
   meta: {
     type: 'suggestion',

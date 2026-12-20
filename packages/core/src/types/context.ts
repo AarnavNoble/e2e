@@ -1,4 +1,3 @@
-/** Contexts shared by programs and the test runner. */
 import type { Engine, EngineLaunchOptions } from '../engine/index.ts';
 import type { ActionOptions, Agent, App, Screen, ScreenMatcher, WindowScreen } from '../types.ts';
 import type { engineSurfaceTypes } from '../internal/brands.ts';

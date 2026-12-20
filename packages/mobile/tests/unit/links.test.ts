@@ -133,7 +133,6 @@ describe('navigationLink', () => {
   });
 
   it('refuses a link with credentials without echoing them, a path joined to a bare scheme among them', () => {
-    // `user:pass@host/path` reads as a link on the scheme `user:`, which navigate refuses as it refuses any other app's.
     expect(() => navigationLink('user:pass@host/path', 'myapp://')).toThrowError(expect.objectContaining({ code: 'POLICY_DENIED', message: expect.not.stringContaining('pass') }));
     for (const [input, base] of [
       ['/user:pass@host/path', 'myapp://'],

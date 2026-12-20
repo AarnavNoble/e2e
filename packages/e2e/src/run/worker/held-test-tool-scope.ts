@@ -10,7 +10,6 @@ type HeldTestToolCall = {
 
 export const heldTestToolCallScope = new AsyncLocalStorage<HeldTestToolCall>();
 
-/** Reports whether the current work belongs to an attached call that is still running. */
 export function inHeldTestToolCall(): boolean {
   const call = heldTestToolCallScope.getStore();
 

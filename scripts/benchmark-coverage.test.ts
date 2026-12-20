@@ -79,7 +79,6 @@ void describe('unreadableWebSlugs', () => {
     assert.deepEqual(unreadableWebSlugs('{ component: FileRoundTrip, slug: FILE_ROUND_TRIP },'), [
       'web: the catalog declares a slug this check cannot read: FILE_ROUND_TRIP; write it as a quoted slug, such as slug: "name"',
     ]);
-    // A readable declaration beside an unreadable one still reports the one it could not read.
     assert.deepEqual(unreadableWebSlugs('slug: "login-form",\nslug: `file-round-trip`,'), [declaration]);
   });
 });
@@ -89,7 +88,6 @@ void describe('unreadableMobileNames', () => {
     assert.deepEqual(unreadableMobileNames('name: `Modal Flow`,'), [
       'mobile: the catalog declares a name this check cannot read: `Modal Flow`; write it as a quoted name, such as name: "name"',
     ]);
-    // The type declaration's `name: string;` field is not an entry.
     assert.deepEqual(unreadableMobileNames('interface Example {\n  name: string;\n}\nname: "Login Form",'), []);
   });
 });

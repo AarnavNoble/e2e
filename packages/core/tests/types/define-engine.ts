@@ -1,9 +1,3 @@
-/**
- * Compile-time assertions on `defineEngine` inference. Never executed: `tsc`
- * (the package `typecheck` script) is the test, and every `@ts-expect-error`
- * below must stay necessary.
- */
-
 import { launch, prepare, type App, type Context, type SupportsMultipleContexts, type WindowScreen } from '../../src/core/index.ts';
 import {
   defineEngine,
@@ -43,7 +37,6 @@ type ContextMethodExtension = EngineExtensionOf<ContextBase & { ping(): Promise<
 // @ts-expect-error An engine advertising extra context methods must provide a context hook.
 const missingContext: ContextMethodExtension = {};
 
-// Core provides WindowScreens, newScreen, and WindowScreen members on windowed contexts.
 interface WindowedContext extends ContextBase<'win', { driver: string }>, WindowScreens<WindowScreen> {
   readonly screen: WindowScreen;
   newScreen(url?: string): Promise<WindowScreen>;
@@ -87,7 +80,6 @@ void pages.newScreen().then((screen) => screen.url());
 // @ts-expect-error Listing windows alone does not supply URL reads.
 void windows.screen.url();
 
-// Windowed screen extensions still require extra screen members and custom keyboard hooks with contextual param types.
 interface CustomWindowScreen extends WindowScreen {
   readonly keyboard: CustomKeyboard;
   print(): Promise<void>;
@@ -108,7 +100,6 @@ const customWindowHooks: CustomWindowExtension = {
 // @ts-expect-error Non-windowed screens do not inherit WindowScreen members from core.
 const missingTitle: EngineExtensionOf<ContextBase & { screen: ContextBase['screen'] & { title(): Promise<string> } }> = {};
 
-// A context with no extra members needs no runtime.
 defineEngine<undefined, 'plain', EngineExtensionOf<ContextBase>>({ name: 'plain', version: '1', platform: 'plain' });
 
 [missingMetadata, missingContext, windowedExtension, customWindowHooks, missingTitle, incomplete, missing, missingScreen, wrongScreen, missingKeys] satisfies unknown;
@@ -125,7 +116,6 @@ interface Lease {
   readonly endpoint: string;
 }
 
-// `provision` present: `Resource` comes from its `resources`, `Extension` from what the opened handle's `extend` returns.
 const prepared = defineEngine({
   name: 'typed',
   version: '1.0.0',
@@ -149,7 +139,6 @@ prepared satisfies Engine<Lease, 'web', { context: { pageName: () => string } }>
 declare const preparedContext: Context<typeof prepared>;
 assertType<Equal<typeof preparedContext.pageName, () => string>>();
 
-// `provision` omitted: there is no resource entry to read.
 const bare = defineEngine({
   name: 'bare',
   version: '1.0.0',
@@ -161,7 +150,6 @@ const bare = defineEngine({
 });
 bare satisfies Engine<undefined, 'ios'>;
 
-// Any engine is an erased `Engine`, as a target's `engine` holds it.
 const erased: readonly Engine[] = [prepared, bare];
 erased satisfies unknown;
 
@@ -178,7 +166,6 @@ const browserEngine = defineEngine({
   }),
 });
 
-// `launch` types the context it opens with the members the engine adds, flat, its platform, and its metadata.
 export async function launched(): Promise<void> {
   const context = await launch(prepared);
   assertType<Equal<typeof context, Context<typeof prepared>>>();

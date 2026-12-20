@@ -1,10 +1,3 @@
-/**
- * Init scripts: the configured `initScripts` and `context.addInitScript` run
- * in every document before its own scripts, in order, in new tabs and
- * frames, and again on each context the handle replaces. Each page here
- * records, from its first inline script, the trail the init scripts left.
- */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -52,7 +45,6 @@ describe('init scripts', () => {
     rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  /** Starts one worker of `web(options)` and runs `body` on one handle with its web context. */
   async function attempt(options: WebOptions, body: (browser: Driver, surface: AnySurface) => Promise<void>): Promise<void> {
     const { worker } = await startWorker(options, { projectRoot, app: appAt(`${url}/`) });
     try {

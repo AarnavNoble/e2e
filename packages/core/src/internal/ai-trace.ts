@@ -1,4 +1,3 @@
-/** Async-local test and step attribution, shared by the runner and the AI trace recorder. */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { StepRecord } from '../run/steps.ts';
 
@@ -17,7 +16,6 @@ interface Verdict {
   readonly error?: { readonly code: string; readonly message: string };
 }
 
-/** Shared timing and verdict for an attempt or step. Each recorder owns its spans. */
 interface ActiveScope {
   readonly scope: Attribution;
   readonly parent?: ActiveScope;
@@ -28,7 +26,6 @@ interface ActiveScope {
 
 export const scopeStorage = new AsyncLocalStorage<ActiveScope>();
 
-/** Keep the runner's settled verdict, including setup contract and expected failures. */
 export async function withAiTraceScope<T extends Verdict>(
   scope: Attribution,
   work: () => Promise<T>,
@@ -46,7 +43,6 @@ export async function withAiTraceScope<T extends Verdict>(
   }
 }
 
-/** The step recorder fills in status and error after the body settles, including cancellation. */
 export function withAiTraceStep<T>(
   record: Pick<StepRecord, 'api' | 'label' | 'status' | 'error'>,
   work: () => Promise<T>,
@@ -62,9 +58,6 @@ export function withAiTraceStep<T>(
   const end = (): void => {
     active.endMs = Date.now();
   };
-  // Not `await` in an async function: its frame, on every step, pushes the test's line past the ten frames Node keeps in a
-  // failure's stack, so the report names the step's call instead of the line the failure unwound through. Not `finally`
-  // either: its extra turns let a poll that cut the step return first and report the step as not awaited.
   let pending: Promise<T>;
   try {
     pending = scopeStorage.run(active, work);

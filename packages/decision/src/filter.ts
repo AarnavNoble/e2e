@@ -8,36 +8,17 @@ import { decideBooleans } from './decide.ts';
 import { checkModel, checkProviderOptions } from './model.ts';
 import type { DecisionFilterOptions } from './types.ts';
 const exec = promisify(execFile);
-/** A test the model rates less likely than this to be affected is left out. */
 const MIN_PROBABILITY = 0.2;
-/** The relevance of a test whose file, setup file, or stored screenshots the change touches: the likeliest to fail. */
 const TOUCHED_RELEVANCE = 1;
-/** The relevance of a test, or of the setup it uses, that the model did not judge: neither likely nor unlikely. */
 const UNJUDGED_RELEVANCE = 0.5;
-/** Jev's default 32k-token window. Reserve a quarter of the state bytes for files. */
 const LIMITS = { state: 80_000, diff: 60_000 };
-/**
- * Budget 200k of Jev's 262k tokens at 3 UTF-8 bytes per token, leaving 62k
- * for questions, JSON overhead and denser text. Keep the same 3:1 split.
- */
 const LONG_CONTEXT_LIMITS = { state: 600_000, diff: 450_000 };
-/** Most questions one call asks. */
 const MAX_QUESTIONS = 200;
-/** Most calls in flight at once. */
 const CONCURRENCY = 8;
-/** Failed calls after which no more are made: the model or its key is likely down. */
 const MAX_FAILURES = 3;
-/** What `git diff` may print, far past any diff limit so a long diff is measured rather than lost. */
 const MAX_DIFF_BUFFER = 64 * 1024 * 1024;
-/** Most characters of paths one `git diff` names, well within the 32,767 of a Windows command line. */
 const MAX_PATHSPEC_CHARS = 16_000;
-/** Plain `git diff` output whatever the repository's config says. */
 const DIFF_FLAGS = ['--no-color', '--no-ext-diff', '--no-textconv', '-U3'];
-/**
- * Files that can change what any test does, by name at any depth: the
- * config files e2e discovers, the lockfiles of every package manager, and
- * Gradle's version catalog. A change to one leaves nothing out.
- */
 const RUN_ALL: ReadonlySet<string> = new Set([
   'e2e.config.ts',
   'e2e.config.mts',
@@ -70,9 +51,7 @@ const RUN_ALL: ReadonlySet<string> = new Set([
   'flake.lock',
   'MODULE.bazel.lock',
 ]);
-/** What follows a test file's name in the directory of its stored screenshots. */
 const SNAPSHOTS_SUFFIX = '-snapshots/';
-/** How a valid model reads, for every model error. */
 const EXAMPLE = "pass an AI SDK decision model, e.g. decisionFilter({ model: gateway.decisionModel('typesafe-ai/jev') })";
 /**
  * A test filter named `decision` that asks the decision model, test by
@@ -101,57 +80,32 @@ export function decisionFilter(options: DecisionFilterOptions): TestFilter {
     name: 'decision',
     filter: (tests, context) =>
       judge(tests, context, settings).catch((error: unknown) => {
-        // An abort ends with its reason, not the AbortError of a git or file read it cut short.
         context.signal.throwIfAborted();
         throw withRelevance(error, unaskedRelevance(tests, touchedBy(context)));
       }),
   };
 }
-/** One question to the model, redacted: whether the change can affect a test, or break a setup file and the session it saves. */
 type Question = { readonly kind: 'test'; readonly test: TestFilterCandidate; readonly text: string } | { readonly kind: 'setup'; readonly file: string; readonly text: string };
-/** A file the model reads, under its key in `testFiles`, its size, and the questions asked about it. */
 interface Subject {
   readonly key: string;
   readonly text: string;
   readonly bytes: number;
   readonly questions: Question[];
 }
-/** The files that go to the model in one call, by key, and the questions it asks. */
 interface Batch {
   readonly testFiles: Record<string, string>;
   readonly questions: Question[];
 }
-/** What the calls that answered spent: how many, their tokens, and their cost in USD when the provider reports one. */
 interface Spend {
   calls: number;
   tokens: number;
   costUsd: number | undefined;
-  /** Set once a call that answered reported no cost, so a sum of the others would undercount. */
   uncosted: boolean;
 }
-/** What the model answered, by test id and by setup file, as the probability of true. */
 interface Answers {
   readonly tests: Map<string, number>;
   readonly setups: Map<string, number>;
 }
-/**
- * Leaves nothing out when the loaded config or a `RUN_ALL` file of the
- * project changed, runs the tests the change touches directly without
- * asking, and asks the model
- * about the rest, and the setup files that save their sessions, against
- * the redacted diff and the redacted files, in calls of at most
- * `MAX_QUESTIONS`, `CONCURRENCY` at a time. A test is left out when both
- * it and its setup are unlikely to be affected. A failed call leaves its
- * tests in, and after `MAX_FAILURES` no more calls are made. Every test it
- * is handed is scored for the run's order, however it ends: 1 for a test the
- * change touches, the model's answer for one it judged, 0.5 for one it did
- * not. The note names
- * the tests that ran without asking, what the model did not judge, and
- * what the calls spent. Throws when git or a file read fails, the first
- * failure's first line when calls fail and none answers, and on an abort;
- * `decisionFilter` puts the scores of the change alone on any throw but the
- * abort.
- */
 async function judge(given: readonly TestFilterCandidate[], context: TestFilterContext, options: DecisionFilterOptions): Promise<TestFilterResult> {
   const { changes, signal, log, redact } = context;
   const touched = touchedBy(context);
@@ -160,7 +114,6 @@ async function judge(given: readonly TestFilterCandidate[], context: TestFilterC
   const everything = runAllFile(context);
   if (everything !== undefined) return result({}, relevance, `${everything} changed, so the decision filter left nothing out`);
   const unasked = tests.length === given.length ? undefined : `${counted(given.length - tests.length, 'test')} ran without asking: the test file, setup file, or stored screenshots changed`;
-  // A wrapper may hand on no tests, or the change touched them all: nothing to ask, and no diff to read.
   if (tests.length === 0) return result({}, relevance, unasked);
   const { modelId } = options.model;
   log(`asking ${modelId} about ${testsIn(tests)}`);
@@ -176,26 +129,13 @@ async function judge(given: readonly TestFilterCandidate[], context: TestFilterC
   const unjudged = verdict.missed.length === 0 ? undefined : `${modelId} did not judge ${testsIn(verdict.missed)}: ${unjudgedBecause(failures, tooLarge)}`;
   return answered(verdict.exclude, { ...relevance, ...verdict.relevance }, [unasked, unjudged], spend);
 }
-/** How likely each of `given` is to fail before the model says anything: `TOUCHED_RELEVANCE` for a test the change touches, `UNJUDGED_RELEVANCE` for the rest. */
 function unaskedRelevance(given: readonly TestFilterCandidate[], touched: (file: string | undefined) => boolean): Record<string, number> {
   return Object.fromEntries(given.map((test) => [test.id, touched(test.file) || setupFilesOf(test).some(touched) ? TOUCHED_RELEVANCE : UNJUDGED_RELEVANCE]));
 }
-/**
- * `error` with `relevance` on it, which the run reads off a filter that
- * throws. The property is not enumerable, so printing or serializing the
- * error does not list every test; a throw that cannot carry it, such as text
- * or a frozen object, goes on as it was.
- */
 function withRelevance(error: unknown, relevance: Record<string, number>): unknown {
   if (!(error instanceof Error) || !Object.isExtensible(error)) return error;
   return Object.defineProperty(error, 'relevance', { value: relevance, enumerable: false, writable: true, configurable: true });
 }
-/**
- * The tests to leave out, each with its reason; how likely each test is to
- * fail, the higher of the model's two answers, with a missing one counting as
- * `UNJUDGED_RELEVANCE`; and the tests the model did not answer for, itself
- * or its setup.
- */
 function verdicts(
   tests: readonly TestFilterCandidate[],
   answers: Answers,
@@ -205,7 +145,6 @@ function verdicts(
   const missed: TestFilterCandidate[] = [];
   for (const test of tests) {
     const own = answers.tests.get(test.id);
-    // The likeliest of its setup files decides, and one the model did not judge leaves the test unjudged.
     const setup = setupFilesOf(test).reduce<number | undefined>((likeliest, file) => {
       const answer = answers.setups.get(file);
       return likeliest === undefined || answer === undefined ? undefined : Math.max(likeliest, answer);
@@ -216,30 +155,15 @@ function verdicts(
   }
   return { exclude, relevance, missed };
 }
-/** Why some tests went unjudged: the first failed call's first line, and the files too large to send with the diff. */
 function unjudgedBecause(failures: readonly unknown[], tooLarge: readonly Subject[]): string {
   const why: string[] = [];
   if (failures.length > 0) why.push(firstLine(failures[0]));
   if (tooLarge.length > 0) why.push(`${tooLarge.length === 1 ? `${tooLarge[0]?.key} is` : `${counted(tooLarge.length, 'file')} are`} too large to send with the diff`);
   return why.join('; ');
 }
-/**
- * A path from the repository root, in POSIX form and NFC, as git names
- * files on macOS, for a project-relative `file`; `''` for the project
- * root itself when it is the repository root.
- */
 function repoPath({ projectRoot, changes }: TestFilterContext, file: string): string {
   return path.relative(changes.root, path.join(projectRoot, file)).split(path.sep).join('/').normalize('NFC');
 }
-/**
- * The first changed file that leaves nothing out: the config the run
- * loaded, whatever its name, or a `RUN_ALL` file that belongs to the
- * project, one in the project directory or inside it, or in a directory
- * above it, as a workspace root's lockfile is. A sibling project's config
- * or lockfile, or one in a docs folder outside the project, goes to the
- * model. Without `configFile`, from an older e2e or a config object, only
- * the `RUN_ALL` names apply.
- */
 function runAllFile(context: TestFilterContext): string | undefined {
   const project = repoPath(context, '.');
   const config = context.configFile?.normalize('NFC');
@@ -250,12 +174,10 @@ function runAllFile(context: TestFilterContext): string | undefined {
     return directory === '.' || project === '' || directory === project || project.startsWith(`${directory}/`) || directory.startsWith(`${project}/`);
   });
 }
-/** The setup files a test depends on. `setupFiles` lists them all; an `e2e` from before a test could list `sessions` gives the one of its `session`. */
 function setupFilesOf(test: TestFilterCandidate): readonly string[] {
   return test.setupFiles ?? (test.setupFile === undefined ? [] : [test.setupFile]);
 }
 
-/** Whether a project-relative file, or one of its stored screenshots, is in the change, each compared in NFC. */
 function touchedBy(context: TestFilterContext): (file: string | undefined) => boolean {
   const changed = new Set(context.changes.files.map((file) => file.normalize('NFC')));
   const screenshotted = new Set<string>();
@@ -268,11 +190,6 @@ function touchedBy(context: TestFilterContext): (file: string | undefined) => bo
     return changed.has(key) || screenshotted.has(key);
   };
 }
-/**
- * The files the model reads: each test file, then each setup file that
- * saves a test's session, keyed by their redacted path from the repository
- * root, as the diff names files, with their questions.
- */
 async function subjects(tests: readonly TestFilterCandidate[], context: TestFilterContext): Promise<Subject[]> {
   const { projectRoot, signal, redact } = context;
   const setups = [...new Set(tests.flatMap(setupFilesOf))];
@@ -293,14 +210,6 @@ async function subjects(tests: readonly TestFilterCandidate[], context: TestFilt
   }
   return [...found.values()];
 }
-/**
- * Packs the subjects into calls that each stay within `maxState`
- * bytes with the diff and ask at most `MAX_QUESTIONS`, splitting a subject's
- * questions across calls where they are more. Two subjects whose keys are
- * the same, as two paths that redact alike, go to separate calls, so
- * neither replaces the other. A subject too large to send with the diff is
- * set apart.
- */
 function pack(found: readonly Subject[], diffBytes: number, maxState: number): { readonly batches: Batch[]; readonly tooLarge: Subject[] } {
   const batches: Batch[] = [];
   const tooLarge: Subject[] = [];
@@ -325,12 +234,6 @@ function pack(found: readonly Subject[], diffBytes: number, maxState: number): {
   }
   return { batches, tooLarge };
 }
-/**
- * Makes one call per batch, `CONCURRENCY` at a time. A failed call's
- * questions stay unanswered; once `MAX_FAILURES` calls have failed, the
- * calls in flight stop and no more start. Resolves to the answers, what
- * the calls that answered spent, and the failures.
- */
 async function askAll(
   batches: readonly Batch[],
   diff: string,
@@ -364,7 +267,6 @@ async function askAll(
         else spend.costUsd = (spend.costUsd ?? 0) + cost;
       } catch (error) {
         if (signal.aborted) throw signal.reason;
-        // A call the stop cut short is not a failure of its own.
         if (stop.signal.aborted) return;
         failures.push(error);
         if (failures.length >= MAX_FAILURES) stop.abort();
@@ -374,7 +276,6 @@ async function askAll(
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, work));
   return { answers, spend, failures };
 }
-/** The filter's answer: `exclude`, the scores, and a note of each of `problems` given, then what the calls spent, such as `11 calls, 307.6k tokens, $0.0129`, its cost only when every call reported one. */
 function answered(
   exclude: Record<string, string>,
   relevance: Record<string, number>,
@@ -385,15 +286,9 @@ function answered(
   const spent = calls === 0 ? undefined : `${counted(calls, 'call')}, ${formatTokens(tokens)} tokens${cost}`;
   return result(exclude, relevance, [...problems, spent].filter((part) => part !== undefined).join('; '));
 }
-/** The filter's answer from its parts, leaving out the scores when no test has one and the note when it is empty or absent. */
 function result(exclude: Record<string, string>, relevance: Record<string, number>, note: string | undefined): TestFilterResult {
   return { exclude, ...(Object.keys(relevance).length === 0 ? {} : { relevance }), ...(note === undefined || note === '' ? {} : { note }) };
 }
-/**
- * One call's cost in USD, where the provider reports it. The Vercel AI
- * Gateway's `cost` is what it bills; a route on the user's own provider key
- * reports `cost: "0"`, so `marketCost`, the list price, stands in.
- */
 function readCost(metadata: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined): number | undefined {
   const usd = (raw: unknown): number | undefined => {
     const value = typeof raw === 'string' ? Number(raw) : raw;
@@ -403,33 +298,22 @@ function readCost(metadata: Readonly<Record<string, Readonly<Record<string, unkn
   if (billed !== undefined && billed > 0) return billed;
   return usd(metadata?.['gateway']?.['marketCost']) ?? billed;
 }
-/** A token count: plain under a thousand, then `12.4k`, then `4.2M`. */
 function formatTokens(count: number): string {
   if (count < 1_000) return `${count}`;
   const hundreds = Math.round(count / 100);
   if (hundreds < 10_000) return `${(hundreds / 10).toFixed(1)}k`;
   return `${(count / 1_000_000).toFixed(1)}M`;
 }
-/** USD with enough precision for sub-cent calls; `<$0.0001` for a cost that would round to nothing. */
 function formatCost(costUsd: number): string {
   if (costUsd > 0 && costUsd < 0.00005) return '<$0.0001';
   return `$${costUsd.toFixed(costUsd < 0.1 ? 4 : 2)}`;
 }
-/** How a question points the model at the file it is about, by its key in `testFiles`. */
 function fileOf(key: string): string {
   return `testFiles[${JSON.stringify(key)}] is its file`;
 }
-/** Tests as a note counts them: `3 tests in 2 files`. */
 function testsIn(tests: readonly TestFilterCandidate[]): string {
   return `${counted(tests.length, 'test')} in ${counted(new Set(tests.map((test) => test.file)).size, 'file')}`;
 }
-/**
- * The change as one unified diff of `changes.files`, with renames found and
- * a deleted file's lines left out: what the commits since `changes.base`
- * change, never the working tree, then each file no commit changes by name
- * alone, since CI may have written it. Stops adding
- * files once the diff is past `maxBytes`.
- */
 async function changeDiff({ base, root, files }: TestFilterChanges, maxBytes: number, signal: AbortSignal): Promise<string> {
   const committed = new Set((await git(root, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', base, 'HEAD', '--'], signal)).split('\0'));
   let diff = '';
@@ -444,11 +328,9 @@ async function changeDiff({ base, root, files }: TestFilterChanges, maxBytes: nu
   }
   return diff;
 }
-/** A path as a diff header names it: quoted, as git quotes one, when it holds a quote, a backslash, or a control character, so a name can't add lines of its own. */
 function diffPath(file: string): string {
   return /["\\\p{Cc}]/u.test(file) ? JSON.stringify(file) : file;
 }
-/** `files` in runs whose paths together stay within `MAX_PATHSPEC_CHARS`, one `git diff` each. */
 function pathspecs(files: readonly string[]): string[][] {
   const runs: string[][] = [];
   let run: string[] = [];
@@ -465,15 +347,12 @@ function pathspecs(files: readonly string[]): string[][] {
   if (run.length > 0) runs.push(run);
   return runs;
 }
-/** What `git` prints in `cwd`. */
 async function git(cwd: string, args: readonly string[], signal: AbortSignal): Promise<string> {
   return (await exec('git', args, { cwd, signal, maxBuffer: MAX_DIFF_BUFFER, windowsHide: true })).stdout;
 }
-/** `count` and `noun`, plural unless the count is 1. */
 function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
-/** The first non-empty line of what `error` says. */
 function firstLine(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   const line = text.split('\n').find((candidate) => candidate.trim().length > 0);

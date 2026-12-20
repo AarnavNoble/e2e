@@ -1,5 +1,3 @@
-/** Session envelope wire format. */
-
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -20,19 +18,15 @@ const identity: SessionIdentity = {
 
 const SECRET_VALUE = 'provider-minted-token-7391';
 
-/** Engine storage holding `value` as JSON, the way an engine's `storage.get` might encode it. */
 const encoded = (value: unknown): Blob => new Blob([JSON.stringify(value)]);
-/** The JSON value storage holds. */
 const decoded = async (data: Blob): Promise<unknown> => JSON.parse(await data.text()) as unknown;
 
-/** Temp dirs the cases in this file create, removed after each so a run leaves nothing behind. */
 const tempDirs: string[] = [];
 
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-/** Saves one state and returns the parsed envelope, its raw text, its file, and its store. */
 async function saveEnvelope(
   secrets: SavedSecrets = [],
 ): Promise<{ store: SessionStore; raw: string; file: string; envelope: Record<string, unknown> }> {
@@ -92,7 +86,6 @@ describe('session load', () => {
 
   type Editable = { state: { ciphertext: string }; secrecy: { names: string[] }; expiresAt: string };
 
-  /** Rewrites a saved envelope file through `edit`, as a tamperer with write access to it would. */
   async function tamper(file: string, edit: (envelope: Editable) => void): Promise<void> {
     const envelope = JSON.parse(await readFile(file, 'utf8')) as Editable;
     edit(envelope);
@@ -179,11 +172,9 @@ describe('session load', () => {
   it('refuses a truncated tag, a tag that is not a string, or a missing IV', async () => {
     type Sealed = { state: { iv?: string; tag: string | number[] } };
     const edits: ((envelope: Sealed) => void)[] = [
-      // A prefix of the real tag: GCM checks only as many bytes as it is given unless the length is pinned.
       (envelope) => {
         envelope.state.tag = Buffer.from(envelope.state.tag as string, 'base64').subarray(0, 4).toString('base64');
       },
-      // The same tag bytes as a JSON array: not what `save` writes.
       (envelope) => {
         envelope.state.tag = [...Buffer.from(envelope.state.tag as string, 'base64')];
       },
@@ -207,7 +198,6 @@ describe('session load', () => {
 });
 
 describe('session file names', () => {
-  /** Opens a store on a fresh temporary root. */
   async function openStore(): Promise<{ store: SessionStore; root: string; runId: string }> {
     const root = await mkdtemp(path.join(tmpdir(), 'e2e-sessions-'));
     tempDirs.push(root);
@@ -215,7 +205,6 @@ describe('session file names', () => {
     return { store: SessionStore.create(runId, root), root, runId };
   }
 
-  /** A session whose payload names the pair that produced it. */
   function stateFor(targetId: string, name: string): SavedSession {
     return {
       state: { data: encoded({ pair: `${targetId}/${name}` }) },

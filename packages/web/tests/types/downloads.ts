@@ -1,4 +1,3 @@
-/** Compile-time contracts for collecting a batch from one download trigger. */
 import type { WebContext } from '../../src/index.ts';
 declare const context: WebContext;
 void (context.waitForDownloads(async () => undefined, { count: 2 }) satisfies Promise<readonly { readonly path: string; readonly suggestedFilename: string }[]>);

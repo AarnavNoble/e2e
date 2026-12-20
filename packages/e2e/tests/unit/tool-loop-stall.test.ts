@@ -15,7 +15,6 @@ import { createScriptedInstance, scriptedResult } from '../helpers/scripted-mode
 import { snapshot } from '../helpers/snapshot.ts';
 import { startWith } from '../helpers/fake-engine.ts';
 
-// The loop and the judgment adapter take the production bound; a test waits 50 ms for a stall, not 120 s.
 vi.mock(import('@e2e-dev/core/lib/agent/model/stall'), async (importOriginal) => {
   const stall = await importOriginal();
   return { withStallGuard: (sdk, model, onStall, stallMs = 50) => stall.withStallGuard(sdk, model, onStall, stallMs) };
@@ -23,7 +22,6 @@ vi.mock(import('@e2e-dev/core/lib/agent/model/stall'), async (importOriginal) =>
 
 runAgentStepsOnFakeTime();
 
-/** Settles only when `signal` aborts, as a request the provider never answers does. */
 function never(signal: AbortSignal | undefined): Promise<never> {
   return new Promise((_, reject) => {
     signal?.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
@@ -88,7 +86,6 @@ describe('withStallGuard', () => {
 
 const peek = defineTool({ inputSchema: z.object({}), execute: async () => 'looked' }, { mutates: false });
 
-/** The fixtures of one attempt on a blank screen. */
 const runtime = (config: Partial<E2EConfig>) =>
   attemptFixtures(defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) }), { config });
 
@@ -176,8 +173,6 @@ describe('tool loop step timeout', () => {
 
     const outcome = steps.all()[0]!.turns![0]!.outcome;
     expect(outcome.length).toBeLessThanOrEqual(2048);
-    // The tool's lookalike lines are clipped with its output; the loop's own
-    // note stopping the repeated calls comes after the clip, whole.
     expect(outcome).toMatch(/…\[truncated\]\n\[loop\] the step was stopped before turn 2: [^\n]+$/u);
   });
 });

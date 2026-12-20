@@ -1,5 +1,3 @@
-/** `screen.screenshot()`: the engine's screenshot of the viewport or the whole page, cut to a clip when the call gives one. */
-
 import { rmSync } from 'node:fs';
 import { describeValue } from '../config/validate.ts';
 import { TestError } from '../internal/errors.ts';
@@ -9,7 +7,6 @@ import { clipOutsideViewport, cutScreenshotFile, describeClip, parseScreenshotRe
 import type { LocatorEngine } from '../locator/engine.ts';
 import { artifactFile, requireScreenshot } from './artifacts.ts';
 
-/** One checked `screen.screenshot()` call. */
 export interface AppScreenshotCall {
   readonly label: string | undefined;
   readonly region: ScreenshotRegion;
@@ -18,11 +15,6 @@ export interface AppScreenshotCall {
 const API = 'screen.screenshot()';
 const OPTION_KEYS = ['fullPage', 'clip'] as const;
 
-/**
- * Checks the arguments of `screen.screenshot(label?, options?)` or
- * `screen.screenshot(options)`, throwing `INVALID_ARGUMENT` before
- * anything is captured.
- */
 export function parseAppScreenshotCall(labelOrOptions: unknown, maybeOptions: unknown): AppScreenshotCall {
   const label = typeof labelOrOptions === 'string' ? labelOrOptions : undefined;
   if (label === undefined && labelOrOptions !== undefined && maybeOptions !== undefined) {
@@ -38,7 +30,6 @@ export function parseAppScreenshotCall(labelOrOptions: unknown, maybeOptions: un
   return { label, region: parseScreenshotRegion(API, options) };
 }
 
-/** The step label of a call: its label, then what part of the screen it keeps when that is not the viewport. */
 export function describeAppScreenshot({ label, region }: AppScreenshotCall): string {
   const parts = [
     ...(label === undefined ? [] : [label]),
@@ -48,19 +39,11 @@ export function describeAppScreenshot({ label, region }: AppScreenshotCall): str
   return parts.join(', ');
 }
 
-/**
- * Captures one `screen.screenshot()` call and returns the file's path relative
- * to `artifactsDir`, as the engine named it. A full page, clipped or not, is
- * the engine's to capture. A clip of the viewport is cut here from the
- * engine's screenshot, at the screenshot's own pixel density, so it works on
- * every engine; the file never outlives a call that failed to cut it.
- */
 export async function captureAppScreenshot(engine: LocatorEngine, artifactsDir: string, { label, region }: AppScreenshotCall): Promise<string> {
   const { fullPage, clip } = region;
   const screenshot = requireScreenshot(engine.session.artifacts, API);
   if (fullPage) return screenshot(label, engine.operation(), { fullPage: true, ...(clip === undefined ? {} : { clip }) });
   if (clip === undefined) return screenshot(label, engine.operation());
-  // The viewport read and the capture each get the budget a plain screenshot has, so a slow read on a heavy page does not starve the capture.
   const viewport = await engine.viewport(engine.deadline());
   if (!overlapsViewport(clip, viewport)) throw clipOutsideViewport(API, clip, viewport);
   const relative = await screenshot(label, engine.operation());
@@ -77,7 +60,6 @@ export async function captureAppScreenshot(engine: LocatorEngine, artifactsDir: 
   }
 }
 
-/** Whether any of `clip` lies inside a viewport of `size`. */
 function overlapsViewport(clip: ImageBox, size: { readonly width: number; readonly height: number }): boolean {
   return clip.x < size.width && clip.y < size.height && clip.x + clip.width > 0 && clip.y + clip.height > 0;
 }

@@ -12,7 +12,6 @@ afterEach(() => {
   for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-/** A project directory holding the given files, with `.e2e/` for the history beside them. */
 function project(files: readonly string[]): { root: string; timings: string; report: string } {
   const root = mkdtempSync(path.join(os.tmpdir(), 'e2e-timings-'));
   tempRoots.push(root);
@@ -24,7 +23,6 @@ function project(files: readonly string[]): { root: string; timings: string; rep
   return { root, timings: path.join(root, '.e2e', 'timings.json'), report: path.join(root, '.e2e', 'report.json') };
 }
 
-/** A report whose result per `[target, file, ms]` row has one attempt of that length. */
 function reportOf(rows: readonly (readonly [string, string, number])[]): Report1Document {
   return {
     schemaVersion: 'report-1',

@@ -1,10 +1,3 @@
-/**
- * `e2e run --ai-trace`: every model round trip of a run lands in
- * `.e2e/ai-trace.json` as OpenTelemetry spans in OTLP JSON, attributed to
- * the test and step that made it, on both transports — in-process and
- * child-process workers.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +27,6 @@ test('default agent increments the counter', async ({ app, agent, screen }) => {
 });
 `;
 
-/** Taps Increment on the first turn and concludes on the second. */
 const RESPONDER_SOURCE = `(call) => {
   if (call.turn === 1) {
     const line = call.prompt.split('\\n').find((candidate) => /button "Increment"/.test(candidate)) ?? '';
@@ -46,7 +38,6 @@ const RESPONDER_SOURCE = `(call) => {
 
 const STEP = 'agent.act "increment the counter once and verify it shows 1"';
 
-/** The spans of the trace file, which is one OTLP `TracesData` on one line. */
 function readSpans(project: FixtureProject): OtlpSpan[] {
   const file = path.join(project.dir, '.e2e', 'ai-trace.json');
   expect(existsSync(file)).toBe(true);
@@ -69,7 +60,6 @@ function readSpans(project: FixtureProject): OtlpSpan[] {
 const childrenOf = (spans: OtlpSpan[], parent: OtlpSpan, prefix: string): OtlpSpan[] =>
   spans.filter((span) => span.parentSpanId === parent.spanId && span.name.startsWith(prefix));
 
-/** Every span below `ancestor` whose name starts with `prefix`, in start order. */
 const within = (spans: OtlpSpan[], ancestor: OtlpSpan, prefix: string): OtlpSpan[] =>
   childrenOf(spans, ancestor, '').flatMap((child) => [...(child.name.startsWith(prefix) ? [child] : []), ...within(spans, child, prefix)]);
 
@@ -225,8 +215,6 @@ describe('--ai-trace on child-process workers', () => {
 
   beforeAll(async () => {
     app = await startFixtureApp();
-    // A worker re-loads the config module itself, so the scripted model is
-    // built inside the config file from the shared helper.
     const helper = fileURLToPath(new URL('../helpers/fake-loop-model.ts', import.meta.url));
     const configSource = `import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';

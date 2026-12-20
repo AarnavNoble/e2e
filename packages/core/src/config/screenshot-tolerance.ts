@@ -1,5 +1,3 @@
-/** The `expect.toHaveScreenshot` config key: the tolerance and scale every call starts from. */
-
 import { ConfigurationError } from '../internal/errors.ts';
 import type { ImageTolerance } from '../internal/image.ts';
 import { isPlainObject, rejectUnknownKeys } from '../internal/options.ts';
@@ -18,7 +16,6 @@ const DEFAULT_SCREENSHOT: ScreenshotDefaults = Object.freeze({
   scale: 'css',
 });
 
-/** Validates the `expect.toHaveScreenshot` config and resolves its defaults before any test runs. */
 export function resolveScreenshotTolerance(value: unknown): ScreenshotDefaults {
   if (value === undefined) return DEFAULT_SCREENSHOT;
   if (!isPlainObject(value)) {
@@ -47,22 +44,18 @@ export function resolveScreenshotTolerance(value: unknown): ScreenshotDefaults {
   };
 }
 
-/** Whether `value` is a `ScreenshotScale`: `'css'` or `'device'`. */
 export function isScreenshotScale(value: unknown): value is ScreenshotScale {
   return value === 'css' || value === 'device';
 }
 
-/** Whether `value` is a `maxDiffPixels`: a whole number of pixels, 0 or more. */
 export function isPixelCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
-/** Whether `value` is a `threshold` or a `maxDiffPixelRatio`: a number from 0 to 1. */
 export function isFraction(value: unknown): value is number {
   return typeof value === 'number' && value >= 0 && value <= 1;
 }
 
-/** A number key from 0 to 1. */
 function fraction(key: string, value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (isFraction(value)) return value;

@@ -1,11 +1,3 @@
-/**
- * The tap family holds modifier keys: `tap`, `double_tap`, and `right_click`
- * take an optional `modifiers` argument when the target declares
- * `tapModifiers`, for `agent.act` and the MCP server alike, and thread it to the engine like the test API's
- * `tap({ modifiers })` does (#953). Engines without the declaration never
- * see the field, and refuse it below when one arrives anyway.
- */
-
 import type { ToolSet } from 'ai';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +18,6 @@ function schemaOf(tools: ToolSet, name: string): z.ZodType {
   return tool.inputSchema as z.ZodType;
 }
 
-/** A context whose tap-family actions record their arguments instead of refusing, so the tools' threading is observable. */
 function recordingContext() {
   const fake = fakeExecutorContext({ tapModifiers: true });
   const seen: { readonly name: string; readonly args: readonly unknown[] }[] = [];
@@ -70,7 +61,6 @@ describe('tap modifiers in the grammar tools', () => {
       expect(schema.safeParse({ target: 'n1', modifiers: ['Bogus'] }).success, `${name} refuses an unknown modifier`).toBe(false);
       expect(schema.safeParse({ target: 'n1', modifiers: 'Shift' }).success, `${name} refuses a non-array`).toBe(false);
     }
-    // The rest of the grammar never takes modifiers, even on a holding engine.
     for (const name of ['hover', 'long_press']) {
       expect(schemaOf(holding, name).safeParse({ target: 'n1', modifiers: ['Shift'] }).success, `${name} refuses modifiers`).toBe(false);
     }

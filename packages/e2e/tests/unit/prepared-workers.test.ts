@@ -9,7 +9,6 @@ import { provisionResources } from '../../src/run/resources.ts';
 import { gate } from '../helpers/gate.ts';
 import { idleStart } from '../helpers/fake-engine.ts';
 
-/** A target whose engine's `provision` hands over `workers`, and records whether its `dispose` ran. */
 function targetPreparing(workers: readonly unknown[], disposed: string[], reservedResources?: readonly string[]): ResolvedTarget {
   const engine = defineEngine({
     name: 'fake',
@@ -19,18 +18,15 @@ function targetPreparing(workers: readonly unknown[], disposed: string[], reserv
     provision: async () => ({ resources: workers, reservedResources, dispose: async () => void disposed.push('fake') }),
   });
   const app = resolveTargetApp('web', checkTargetApp('web', engine, { url: 'https://app.example.com' }), '/tmp/project');
-  // The hook reads the target's name, engine, and app alone.
   return { name: 'web', engine, app } as unknown as ResolvedTarget;
 }
 
-/** A target whose engine's `provision` hands over one worker, with a disposal callback. */
 function targetDisposing(dispose: (options: EngineDisposeOptions) => Promise<void>): ResolvedTarget {
   const engine = defineEngine({ name: 'leasing', version: '1.0.0', platform: 'fake', start: idleStart, provision: async () => ({ resources: [{}], dispose }) });
   const app = resolveTargetApp('web', checkTargetApp('web', engine, { url: 'https://app.example.com' }), '/tmp/project');
   return { name: 'web', engine, app } as unknown as ResolvedTarget;
 }
 
-/** A hole at index 1, which `forEach` never visits and JSON writes as `null`. */
 function sparse(first: unknown): unknown[] {
   const entries = [first];
   entries.length = 2;
@@ -227,7 +223,6 @@ describe('EngineResources.provision', () => {
     ['undefined in a list', [[undefined]], 'provision() resource 0 must be JSON-safe, found undefined'],
     ['a hole', sparse({ device: 'A' }), 'provision() resource 1 is missing'],
     ['a BigInt', [{ port: 4723n }], 'provision() resource 0 must be JSON-safe, found bigint'],
-    // Past the slots the run asked for, an entry is still checked: the array is validated as a whole.
     ['a bad entry past the slots', [{ device: 'A' }, { port: Number.NaN }], 'provision() resource 1 contains a non-finite number', 1],
   ])('refuses %s as a non-retryable engine failure, and still disposes what it prepared', async (_name, workers, message, slots?: number) => {
     const disposed: string[] = [];

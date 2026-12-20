@@ -1,5 +1,3 @@
-/** Unit tests for local iOS simulator session state capture, restore, and cleanup. */
-
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
 import path from 'node:path';
@@ -75,13 +73,11 @@ describe('iOS simulator state capture and restore', () => {
     expect(sqliteBackups).toEqual(expect.arrayContaining([dbPath, simA.keychainPath]));
     expect((await listTarPaths(parsed.containerTar)).some((p) => p.startsWith('Library/Preferences'))).toBe(false);
 
-    // Ending setup scrubs Worker 0.
     await endAttempt(hA);
     expect(existsSync(path.join(simA.dataDir, 'Documents', 'session.json'))).toBe(false);
     expect(existsSync(simA.keychainPath)).toBe(false);
     expect(defaultsA.size).toBe(0);
 
-    // Restore onto Simulator B.
     const hB = await bootStateHarness({ platform: 'ios', bundleId: 'com.example.app', deviceId: 'UDID-B', slot: 1, runner });
     await hB.handle.storage!.set(captured, stateCall());
 
@@ -106,7 +102,6 @@ describe('iOS simulator state capture and restore', () => {
     expect(readFileSync(simB.keychainPath).toString('utf8', 200, 207)).toBe('+kc-wal');
     expect(existsSync(`${simB.keychainPath}-wal`)).toBe(false);
 
-    // Ending restored attempt scrubs Simulator B.
     await endAttempt(hB);
     expect(existsSync(path.join(simB.dataDir, 'Documents', 'session.json'))).toBe(false);
     expect(existsSync(path.join(simB.groupDir!, 'shared-token.txt'))).toBe(false);
@@ -130,7 +125,6 @@ describe('iOS simulator state capture and restore', () => {
     await hCap.handle.storage!.get(stateCall());
     expect(calls.slice(callsBefore).some((c) => c.includes('defaults export'))).toBe(false);
 
-    // Pre-mutation restore rejections must leave keep.txt intact and never call simctl terminate.
     const simR = makeSimulatorLayout('UDID-R', 'APP-R');
     writeFileSync(path.join(simR.dataDir, 'Documents', 'keep.txt'), 'precious');
     const r = createIosRunner(new Map([['UDID-R', { dataDir: simR.dataDir, keychainPath: simR.keychainPath }]]));
@@ -257,7 +251,6 @@ describe('iOS simulator state capture and restore', () => {
     const hB = await bootStateHarness({ platform: 'ios', bundleId: 'com.example.app', deviceId: 'UDID-B', slot: 1, runner: good.runner });
     await expect(hB.handle.storage!.set(captured, stateCall())).rejects.toMatchObject({ code: 'INVALID_STATE', message: expect.stringContaining(groupId) });
 
-    // Kickstart falls back to system/com.apple.securityd; failing both throws ENGINE_FAILURE.
     const fb = createIosRunner(new Map([['UDID-A', { dataDir: simA.dataDir, keychainPath: simA.keychainPath, groups: new Map([[groupId, simA.groupDir!]]) }]]), { kickstartFgFails: true });
     const hFb = await bootStateHarness({ platform: 'ios', bundleId: 'com.example.app', deviceId: 'UDID-A', runner: fb.runner });
     await hFb.handle.storage!.set(captured, stateCall());
@@ -303,22 +296,18 @@ describe('iOS simulator state capture and restore', () => {
     };
     const signal = new AbortController().signal;
 
-    // Capture succeeds when limits exceed the combined payloads.
     const captured = await captureIosState(context, runner, signal);
     const data = (await parseMobileAppState(captured, 'ios', 'com.example.app')) as IosAppStateData;
 
-    // Capture rejects when container + App Group + preferences together exceed the cumulative uncompressed cap.
     await expect(
       captureIosState(context, runner, signal, { maxUncompressedBytes: 1300 }),
     ).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
 
-    // Capture rejects when the compressed `.tar.gz` snapshot exceeds the compressed cap.
     const compressedLimit = captured.data.size - 1;
     await expect(
       captureIosState(context, runner, signal, { maxCompressedBytes: compressedLimit }),
     ).rejects.toMatchObject({ code: 'ENGINE_FAILURE' });
 
-    // Unpack and restore reject before mutating when combined payloads exceed either cumulative limit.
     const callsBefore = calls.length;
     await expect(
       parseMobileAppState(captured, 'ios', 'com.example.app', { maxCompressedBytes: compressedLimit }),

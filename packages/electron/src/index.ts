@@ -1,11 +1,3 @@
-/**
- * `@e2e-dev/electron` public surface: the `electron()` engine factory, the
- * types of its `context` members, and `test`, `describe`, and the hooks typed
- * with them. `expect`, `credentials`, and `secrets` still come from
- * `e2e`. Without `e2e` installed, `electron()` still loads and `test` throws
- * when used.
- */
-
 import type { ContextFixtures } from 'e2e';
 import type { ElectronContext } from './fixtures.ts';
 import { runnerTest } from './runner-test.ts';

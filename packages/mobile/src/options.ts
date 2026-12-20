@@ -1,20 +1,9 @@
-/**
- * What the device engine is given: its options, and the agent-device client
- * it drives them through. Shared by the surface (one session per worker) and
- * the pool (the target's devices, one per worker slot).
- */
-
 import type { createAgentDeviceClient } from 'agent-device';
 import type { DeviceConnection } from './bindings.ts';
 import type { DeviceProvider } from './provider.ts';
 
 export type AgentDeviceClient = ReturnType<typeof createAgentDeviceClient>;
 
-/**
- * Mints the agent-device client for one session, with the daemon and client
- * configuration a lease supplied when a provider leased the device, else
- * against the local daemon; the seam unit tests script.
- */
 export type ClientFactory = (session: string, connection?: DeviceConnection) => AgentDeviceClient;
 
 export type MobilePlatform = 'ios' | 'android';

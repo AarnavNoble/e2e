@@ -1,18 +1,3 @@
-/**
- * The handle-to-session adapter. One adapter per handle satisfies the
- * internal `TargetSession` surface over the engine contract, so the agent
- * tier, the judgment tier, the trace cache, and the fixture graph program
- * against one shape. It is the single seam every engine call crosses, which
- * makes it the one place these rules are enforced: a capability the engine
- * does not declare fails loud with `UNSUPPORTED_CAPABILITY` at the moment of
- * use, a `press` key outside the contract grammar fails with
- * `INVALID_ARGUMENT` before any engine sees it, every call's signal aborts
- * at its budget with a timeout reason (`isTimeoutReason`), and anything an
- * engine throws that is not an `EngineError` is normalized to a
- * non-retryable `ENGINE_FAILURE`, so a crashed engine is an infrastructure
- * failure everywhere and never a test failure.
- */
-
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -65,20 +50,10 @@ import {
 export interface HandleSessionOptions {
   readonly engine: Engine;
   readonly targetName: string;
-  /** Absolute directory of the attempt's artifacts: screenshots and videos are written under it. */
   readonly artifactsDir: string;
-  /** Whether the attempt keeps a trace; without one, no screen is taken for it, from the engine or an observation. */
   readonly traced?: boolean;
-  /** The runner's phase collector, only when debugging. */
   readonly onTiming?: EngineLaunchOptions['onTiming'];
-  /**
-   * A program's own ear on the handle (`launch({ onEvent })`), besides the
-   * session's routes. A download is the attempt's artifact and a snapshot
-   * the trace's, so neither reaches it; every event arrives redacted. A
-   * listener that throws or rejects is ignored.
-   */
   readonly onEvent?: ((event: SessionEvent) => void) | undefined;
-  /** Redacts a caller's label before it names a file, and an event before `onEvent` hears it, so no secret lands in either; the session's ledger exists only once the session does. */
   readonly redact?: ((text: string) => string) | undefined;
 }
 
@@ -89,54 +64,32 @@ export interface HandleSessionOptions {
  */
 export type SessionEvent = Extract<EngineEvent, { readonly type: 'notice' | 'network' | 'system' | 'navigation' | 'error' }> | LogEvent;
 
-/** What `HandleSession.open` hands `EngineRuntime.launch` besides the session's own callbacks. */
 export interface HandleSessionOpenOptions {
   readonly overrides?: object;
-  /** See `EngineLaunchOptions.id`. */
   readonly id?: string;
   readonly basicAuth?: { readonly username: string; readonly password: string };
   readonly signal: AbortSignal;
 }
 
-/**
- * One session and the handle under it. `session` exists before the handle
- * does, so what must be in its ledger before the engine sees anything (basic
- * auth credentials) is registered first; `open` then launches the handle on a
- * runtime with the session's routes as its callbacks.
- */
 export interface HandleSession {
   readonly session: TargetSession;
-  /** Opens the handle. Once only; a session whose open failed holds no handle and needs no close. */
   open(runtime: EngineRuntime, options: HandleSessionOpenOptions): Promise<void>;
 }
 
-/** Whether an engine handed over a snapshot of the contract's shape, as far as the trace reads it. */
 function isEngineSnapshot(value: unknown): value is EngineSnapshot {
   if (typeof value !== 'object' || value === null) return false;
   const { root, viewport } = value as Partial<Record<keyof EngineSnapshot, unknown>>;
   return typeof root === 'object' && root !== null && typeof (root as SemanticNode).ref?.id === 'string' && typeof viewport === 'object' && viewport !== null;
 }
 
-/**
- * Located refs are pruned oldest-first past this bound so the map cannot grow
- * unboundedly. A single locate with more matches keeps all of its own: the
- * bound is then that locate's size.
- */
 const MAX_LOCATED_REFS = 2048;
 
-/** Revision prefixes: the adapter mints `l<n>` for locate, `b<n>` for observe, and `s<n>` for a screen the engine handed over. */
 const LOCATE_REVISION_PREFIX = 'l';
 const OBSERVE_REVISION_PREFIX = 'b';
 const SCREEN_REVISION_PREFIX = 's';
 
-/** How long one read of the handle's facts (`EngineSessionHandle.info`) may take; the facts are optional, so a slow engine gives none. */
 const INFO_BUDGET_MS = 5000;
 
-/**
- * Stamps the adapter's revision onto every ref. Engines mint stable ids;
- * the adapter owns revisions, so the staleness rule (act on the newest
- * observation only) holds without every engine reimplementing it.
- */
 function stampRevision(node: SemanticNode, revision: string): SemanticNode {
   return {
     ...node,
@@ -153,11 +106,6 @@ function countSecure(node: SemanticNode): number {
   return count;
 }
 
-/**
- * Normalizes what an engine threw onto the error contract. `EngineError`
- * (from any module copy) and runner errors pass through; anything else is the
- * engine failing outside its contract, reported as infrastructure.
- */
 function normalize(cause: unknown, label: string): never {
   if (isE2EError(cause) || asEngineError(cause) !== undefined) {
     throw cause;
@@ -168,11 +116,6 @@ function normalize(cause: unknown, label: string): never {
   });
 }
 
-/**
- * The action kinds an engine must declare for each kind-derived grammar
- * verb. `check` sets a state rather than flipping one, so it needs both
- * directions; `fill` unlocks the plain and the secret fill alike.
- */
 const KINDS_BY_VERB: readonly (readonly [GrammarVerb, readonly LocatorActionKind[]])[] = [
   ['tap', ['tap']],
   ['doubleTap', ['doubleTap']],
@@ -191,25 +134,12 @@ const KINDS_BY_VERB: readonly (readonly [GrammarVerb, readonly LocatorActionKind
   ['upload', ['setInputFiles']],
 ];
 
-/**
- * `operation` with what is left of its budget since `startedMs`, for the
- * second call of a step that first reads what it acts on (an observation
- * for the root ref, the open screens for a tab index): `timeout` bounds the
- * whole step, so the read's time comes out of the action's. A read that
- * spent all of it leaves nothing to send the action with.
- */
 function leftSince(operation: EngineCall, startedMs: number): EngineCall {
   const timeoutMs = operation.timeoutMs - (Date.now() - startedMs);
   if (timeoutMs <= 0) throw new EngineError('OPERATION_TIMEOUT', 'the first engine call spent the whole budget; nothing was sent', { retryable: false });
   return { ...operation, timeoutMs };
 }
 
-/**
- * An engine's `screens.list` answer, asked again while the engine says the
- * failure is one to retry (a window that closed under the read) and the
- * operation's budget lasts. Here, so every caller of every engine gets one
- * contract: `context.screens()`, `waitForScreen`, and each screen's own reads.
- */
 async function retryListing(list: (operation: EngineCall) => Promise<EngineScreenList>, operation: EngineCall): Promise<EngineScreenList> {
   const startedMs = Date.now();
   let spentMs = 0;
@@ -219,7 +149,6 @@ async function retryListing(list: (operation: EngineCall) => Promise<EngineScree
     } catch (cause) {
       const elapsedMs = Date.now() - startedMs;
       const wait = pollDelay(elapsedMs);
-      // Only while a read can still follow the wait: at the end of the budget the failure being retried stands.
       if (asEngineError(cause)?.retryable !== true || operation.timeoutMs - elapsedMs <= wait) throw cause;
       await sleep(wait, operation.signal);
       spentMs = Date.now() - startedMs;
@@ -227,7 +156,6 @@ async function retryListing(list: (operation: EngineCall) => Promise<EngineScree
   }
 }
 
-/** The grammar verbs a handle can honor. */
 function declaredVerbs(engine: EngineSessionHandle): ReadonlySet<GrammarVerb> {
   const verbs = new Set<GrammarVerb>();
   const kinds = new Set(engine.actions?.kinds ?? []);
@@ -254,7 +182,6 @@ function declaredVerbs(engine: EngineSessionHandle): ReadonlySet<GrammarVerb> {
   return verbs;
 }
 
-/** The tabs an observation reports: two or more screens, the observed one among them; undefined otherwise. */
 function observedTabs(screens: EngineSnapshot['screens']): { readonly count: number; readonly active: number } | undefined {
   if (typeof screens !== 'object' || screens === null) return undefined;
   const { count, active } = screens;
@@ -263,31 +190,19 @@ function observedTabs(screens: EngineSnapshot['screens']): { readonly count: num
   return { count, active };
 }
 
-/** A label as a file name: the filename alphabet only, at most 64 characters. */
 function fileLabel(label: string | undefined, fallback: string): string {
   return (label ?? fallback).replaceAll(/[^A-Za-z0-9._-]/g, '_').slice(0, 64).replace(/^\.+/, '') || fallback;
 }
 
-/** The key of what a session remembers for the calls that name no screen; no screen id is empty. */
 const ACTIVE_SCREEN = '';
 
-/**
- * Builds one session over a handle the engine opens on a runtime. One adapter
- * per handle; revisions are minted per adapter, so refs can never leak
- * across handles.
- */
 export function createHandleSession(options: HandleSessionOptions): HandleSession {
   const { engine, targetName, artifactsDir } = options;
   let handle: EngineSessionHandle | undefined;
-  /** What the open handle declared, read once it opens; empty before. */
   let declared: Declared = NOTHING_DECLARED;
   let revision = 0;
-  // What the session remembers of one screen. Each screen an operation names has
-  // its own, and so do the calls that name none: a ref never crosses screens.
   interface ScreenMemory {
-    /** The root ref of the newest observation, the address of a viewport swipe; unset until the first observation. */
     root: NodeRef | undefined;
-    /** Only the newest revision per id is needed to reject superseded actions. */
     readonly located: Map<string, string>;
   }
   const memories = new Map<string, ScreenMemory>();
@@ -301,7 +216,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     return held;
   };
 
-  /** Drops what is remembered of the screens `listed` no longer holds; the calls that name no screen keep theirs. */
   const forgetClosedScreens = ({ screens: listed, primaryId }: EngineScreenList): void => {
     const open = new Set(listed.map((screen) => screen.id));
     if (primaryId !== undefined && open.has(primaryId)) open.add(FIRST_SCREEN);
@@ -309,7 +223,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       if (key !== ACTIVE_SCREEN && !open.has(key)) memories.delete(key);
     }
   };
-  /** A screen the engine reported, refused when its id is the name of the first screen: a call naming it would go to another screen. */
   const checkScreen = (screen: EngineScreen): EngineScreen => {
     if (screen.id === FIRST_SCREEN) {
       throw new EngineError(
@@ -329,17 +242,10 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   };
 
   const requireHandle = (): EngineSessionHandle => {
-    // From the first close on, nothing new reaches the handle, even while its dispose is still running.
     if (ended || handle === undefined) throw new EngineError('INVALID_STATE', `the session on target "${targetName}" has no open handle`, { retryable: false });
     return handle;
   };
 
-  /**
-   * Read each operation once and call it on its original receiver. A getter
-   * may return a different method on a second read, or none at all.
-   * Bound the signal to the operation budget and normalize engine failures.
-   * Steps throw a pending error first. Diagnostic calls and cleanup leave it.
-   */
   const guard =
     <Owner, A extends unknown[], R>(
       what: string,
@@ -367,11 +273,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       }
     };
 
-  /**
-   * Builds steps that throw a pending `error` event first (`PendingErrors.step`).
-   * A step that verifies (an assertion, by default) also fails with one
-   * reported while it runs, its wait ended at once.
-   */
   const pendingFirst =
     (step: EngineStepFactory): EngineStepFactory =>
     (stepOptions, run) => {
@@ -384,12 +285,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   const stale = (ref: NodeRef): EngineError =>
     new EngineError('NODE_STALE', `node ${ref.id} is stale; re-resolve`, { retryable: true });
 
-  /**
-   * A located ref from a superseded resolution never reaches the engine.
-   * Observation refs are exempt: they are checked by the engine against its
-   * newest observation, and an engine with stable ids may legitimately hand
-   * the same id to both tiers.
-   */
   const rejectSupersededLocate = (ref: NodeRef, operation: EngineCall): void => {
     if (!ref.revision.startsWith(LOCATE_REVISION_PREFIX)) return;
     const known = memory(operation).located.get(ref.id);
@@ -409,7 +304,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   const performAtRaw = guard('point actions', onHandle, (h) => h.performAt);
   const screenshotRaw = guard('screenshots', (h) => h.artifacts, (artifacts) => artifacts.screenshot);
   const navigateRaw = guard('navigation', onHandle, (h) => h.navigate);
-  // Read into memory inside the call: a Blob backed by the engine's file would fail to read once the handle is disposed.
   const storageGetRaw = guard('storage read', (h) => h.storage, (storage) => storage.get, {
     read: (state) => inMemory(checkStorage(state, engine.name)),
   });
@@ -417,16 +311,11 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   const typeRaw = guard('keyboard input', (h) => h.keyboard, (keyboard) => keyboard.type);
   const pressRaw = guard('keyboard input', (h) => h.keyboard, (keyboard) => keyboard.press);
   const startVideoRaw = guard('video recording', (h) => h.artifacts, (artifacts) => artifacts.startVideo);
-  // Never a step: a pending failure never costs the recording (`throwPending`).
   const stopVideoRaw = guard('video recording', (h) => h.artifacts, (artifacts) => artifacts.stopVideo, { steps: false });
   const flushRaw = guard('flushing background handlers', onHandle, (h) => h.flush, { steps: false });
   const infoRaw = guard('handle facts', onHandle, (h) => h.info, { steps: false });
   const resizeRaw = guard('viewport resizing', onHandle, (h) => h.resize);
 
-  /**
-   * Merges what the handle's `info` reports into `environment`, best effort.
-   * Raced, not trusted to the engine: an info() that ignores its budget holds nothing.
-   */
   const readFacts = async (signal: AbortSignal): Promise<void> => {
     if (handle?.info === undefined || ended) return;
     const bounded = AbortSignal.any([signal, AbortSignal.timeout(INFO_BUDGET_MS)]);
@@ -434,7 +323,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     if (facts !== undefined) environment.push(facts);
   };
 
-  /** The open screen at a zero-based index, in the order the screens opened, as the agent counts tabs. */
   const screenAt = async (index: number, operation: EngineCall): Promise<EngineScreen> => {
     const { screens: listed } = await listScreensRaw(operation);
     const screen = Number.isSafeInteger(index) ? listed[index] : undefined;
@@ -442,11 +330,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     return checkScreen(screen);
   };
 
-  /**
-   * The end of the `closeTab` queue. Closes take turns, so each lists the open
-   * tabs after the one before it closed its own: two closes at once never both
-   * see a second tab and leave none open.
-   */
   let tabCloses: Promise<void> = Promise.resolve();
   const closeTab = async (index: number, operation: EngineCall): Promise<void> => {
     const startedMs = Date.now();
@@ -454,7 +337,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     const turn = (async () => {
       const { call, done } = engineCall(operation);
       try {
-        // Past its budget the queued close times out, as the engine call it never made would have.
         const { signal } = call;
         await withAbort(ahead, signal, () => (signal.reason instanceof EngineError ? signal.reason : new EngineError('CANCELLED', 'closing a tab cancelled', { retryable: false })));
       } finally {
@@ -467,7 +349,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       await closeScreenRaw(leftSince(operation, startedMs), { id: checkScreen(screen).id });
       memories.delete(screen.id);
     })();
-    // A close that gave up in the queue still holds the next one behind those ahead of it.
     tabCloses = Promise.allSettled([ahead, turn]).then(() => undefined);
     await turn;
   };
@@ -530,7 +411,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     return relative;
   };
   const artifacts: SessionArtifacts = {
-    // Present only while the open handle declares artifacts, and video only while it records it.
     get screenshot() {
       return handle?.artifacts === undefined ? undefined : screenshot;
     },
@@ -545,28 +425,22 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   let ended = false;
   let screenSink: ((observation: Observation) => void) | undefined;
   let screenRevision = 0;
-  /** Hands one screen to the trace; a sink that throws never fails what the session was doing. */
   const traced = options.traced === true;
   const showScreen = (observation: Observation): void => {
     if (!traced) return;
     try {
       screenSink?.(observation);
     } catch {
-      // The trace is a reader; it never fails an action.
     }
   };
   const appLog = createAppLogRoute();
-  // A download that could not be kept fails the attempt when it settles, as an engine's own failure does.
   const downloads = createDownloadRoute((cause) => {
     if (unkeptDownloads.length < MAX_UNSETTLED) unkeptDownloads.push(cause);
   });
   const environment = createEnvironmentFacts();
-  /** Failures the engine reported as `error` events that nothing threw yet: a step throws each, and the settle what no step took. */
   const pending = new PendingErrors();
-  /** Downloads that could not be kept, which fail the attempt when it settles, as `pending` does. */
   const unkeptDownloads: unknown[] = [];
 
-  /** The one disposal `close` started; every later close shares it. */
   let closing: Promise<void> | undefined;
   const disposeHandle = async (operation: EngineCall): Promise<void> => {
     if (handle === undefined) return;
@@ -574,7 +448,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     const { call, done } = engineCall(operation);
     let unkept: { readonly failure: unknown } | undefined;
     try {
-      // A download still being kept reads the engine's file, which dispose deletes. Not kept in the budget, it is a cleanup failure, and dispose still runs.
       try {
         await raceAbort(downloads.settled(), call.signal, 'keeping the session\'s downloads');
       } catch (cause) {
@@ -608,25 +481,20 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     });
   };
 
-  /** `event` with every secret the session knows by now replaced. */
   const redacted = <T extends SessionEvent>(event: T): T => {
     if (options.redact === undefined) {
       return event;
     }
 
-    // A host may set a provider key after the session opened, and the app may print it before any step reads the environment.
     registerProviderKeys(process.env);
     return redactHeardEvent(event, options.redact);
   };
-  /** Tells the program one event it may hear as it is. */
   const tellRedacted = (event: SessionEvent): void => {
     if (options.onEvent !== undefined) tell(options.onEvent, event);
   };
-  /** Tells the program one event, redacted, so no secret the app printed reaches a listener. */
   const hear = (event: SessionEvent): void => {
     if (options.onEvent !== undefined) tellRedacted(redacted(event));
   };
-  /** Routes one event the engine reported, and tells the program what it hears of it; a malformed one is dropped. */
   const route = (event: EngineEvent): void => {
     if (typeof event !== 'object' || event === null) return;
     switch (event.type) {
@@ -634,7 +502,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         hear({ type: 'notice', message: String(event.message) });
         return;
       case 'error':
-        // Never thrown here: the step that runs, the next one, or the settle fails with it.
         pending.report(event.error);
         hear({ type: 'error', error: event.error });
         return;
@@ -642,8 +509,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       case 'pageError': {
         const accepted = acceptLogEvent(event);
         if (accepted === undefined) return;
-        // Redacted before it can wait for a step recorder: a session beside this one takes its secrets back when it closes,
-        // so a secret that session shared is known now, and may no longer be once a recorder takes the entry.
         const safe = redacted(accepted);
         appLog.push(logEventEntry(safe));
         tellRedacted(safe);
@@ -652,8 +517,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       case 'network':
       case 'system': {
         const safe = redacted(event);
-        // Built from the redacted URL, as the label drops the query and would leave the rest of a secret that runs into it,
-        // and redacted again whole.
         const entry = appLogEntry(safe);
         if (entry !== undefined) appLog.push(options.redact === undefined ? entry : { ...entry, text: options.redact(entry.text) });
         tellRedacted(safe);
@@ -675,7 +538,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     }
   };
 
-  /** The open screens with the first one at the front, the rest in the engine's order. */
   const listWindows = async (operation: SessionCall): Promise<EngineScreenList> => {
     const list = await retryListing(listScreensRaw, operation);
     const listed = list.screens.map(checkScreen);
@@ -726,7 +588,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     downloads,
     throwPending: () => pending.throwFirst(),
     verify: (operation, run) => pending.step(operation, run, true),
-    // Present only while the open handle declares storage.
     get captureState() {
       return handle?.storage === undefined ? undefined : captureState;
     },
@@ -768,13 +629,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         memory(operation).root = metadata.root;
         return { ...metadata, kind: 'pixels', pixels };
       }
-      // Pixels stay only when their masked regions cover every secure node.
-      // Pixels or a count the engine answered a pixels request with, short of
-      // that proof, are marked instead, so no reader of the observation checks
-      // it again. A count with no pixels is the engine withholding them itself,
-      // even when the tree it read shows no secure node: a tree read only in
-      // part can leave one out. An unavailable tree above has no secure node
-      // to count, so its fallback pixels rest on the engine's own proof.
       const captured = observeOptions?.pixels === true && (snapshot.pixels !== undefined || snapshot.maskedRegionCount !== undefined);
       const proven = snapshot.pixels !== undefined && pixelsProvenMasked(metadata.redaction);
       const pixels = proven ? screenPixels(snapshot.pixels, snapshot.viewport) : undefined;
@@ -793,9 +647,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       return observation;
     },
     async locateNodes(expression, operation) {
-      // An engine answers `visible` inside scopes, filters, and indices, where
-      // only it can; the harness holds a top-level query to the same predicate
-      // so a direct query never resolves to a node its own state calls hidden.
       const nodes = await locateRaw(operation, expression);
       const visible = expression.kind === 'query' && expression.query.visible === true;
       locateRevision += 1;
@@ -804,14 +655,12 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       const { located } = memory(operation);
       for (const node of nodes) {
         if (visible && node.states?.hidden === true) continue;
-        // Only observations need a tree. A locator can match a parent and its descendants together.
         const { children: _children, ...match } = node;
         match.ref = { id: node.ref.id, revision: locateRev };
         stamped.push(match);
         located.delete(node.ref.id);
         located.set(node.ref.id, locateRev);
       }
-      // Keep every id from this resolution even when a single query exceeds the bound.
       const keep = Math.max(MAX_LOCATED_REFS, stamped.length);
       for (const oldest of located.keys()) {
         if (located.size <= keep) break;
@@ -886,7 +735,6 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     },
     async settle(operation, settlement) {
       let flushed: { readonly failure: unknown } | undefined;
-      // With a failure already waiting the verdict is that failure, and a handler that hangs would only delay it, so the flush is skipped.
       if (handle?.flush !== undefined && !pending.waiting) {
         try {
           await flushRaw(operation);
@@ -894,12 +742,8 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
           flushed = { failure: cause };
         }
       }
-      // Every download the flush delivered is on disk, or among the failures, before the verdict reads them.
       await downloads.settled();
-      // Again here, after callbacks flush: some facts exist once the attempt and its handlers ran, such as a page's user agent or a launched app's versions.
       if (settlement?.refreshFacts !== false) await readFacts(operation.signal);
-      // A failure a handler reported comes first: it is what went wrong, and a flush that failed after it never masks it.
-      // The ones after it are its cascade, dropped so none fails what runs after the settle (an afterEach).
       const reported = pending.drain();
       if (reported !== undefined) throw reported.error;
       if (unkeptDownloads.length > 0) throw unkeptDownloads.shift();
@@ -911,10 +755,7 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       const extension = checkExtension(current.extend(pendingFirst(step), screen), engine.name);
       return withScreenSteps(extension, pendingFirst);
     },
-    // Only this handle ends here, exactly once; the runtime belongs to the
-    // runtime's owner. A close while one runs waits for that one.
     close(operation) {
-      // Latched before a handle exists too: an open that settles after the close disposes what it opened.
       ended = true;
       closing ??= disposeHandle(operation);
       return closing;
@@ -940,13 +781,10 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
       } catch (cause) {
         return normalize(cause, `opening a handle on engine ${engine.name}`);
       }
-      // Without dispose() the handle could never be closed, so it is refused before anything holds it.
       if (typeof opened !== 'object' || opened === null || typeof (opened as { dispose?: unknown }).dispose !== 'function') {
         throw new EngineError('ENGINE_FAILURE', `engine ${engine.name} launched a handle without dispose()`, { retryable: false });
       }
       const opening = opened as EngineSessionHandle;
-      // An open that outlived the session's close: no one will dispose it but this. One that outlived
-      // its signal alone is the caller's to close, so a dispose that fails there retires the runtime.
       if (ended) {
         await disposeLate(opening);
         throw new EngineError('INVALID_STATE', `the session on target "${targetName}" closed while its handle was opening`, { retryable: false });
@@ -970,16 +808,13 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
   };
 }
 
-/** What a handle declared, as the session reads it on every call. */
 interface Declared {
   readonly verbs: ReadonlySet<GrammarVerb>;
   readonly actions: ReadonlySet<LocatorActionKind>;
   readonly pointerActions: ReadonlySet<PointerActionKind>;
-  /** Whether the handle records video (`artifacts.startVideo` and `stopVideo`). */
   readonly video: boolean;
 }
 
-/** What a session declares before its handle opens: nothing. */
 const NOTHING_DECLARED: Declared = { verbs: new Set(), actions: new Set(), pointerActions: new Set(), video: false };
 
 function declaredOf(handle: EngineSessionHandle): Declared {
@@ -1001,5 +836,4 @@ async function disposeLate(handle: EngineSessionHandle): Promise<void> {
   await handle.dispose(options).catch(() => undefined);
 }
 
-/** How long a handle that opened after its session closed gets to dispose. */
 const LATE_HANDLE_DISPOSE_MS = 10_000;

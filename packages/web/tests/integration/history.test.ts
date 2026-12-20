@@ -1,11 +1,3 @@
-/**
- * `screen.back()`, `screen.forward()`, and the handle's `back` in a real browser:
- * a move to an entry the tab has lands there, whatever kind of entry it is,
- * and a move with no entry to go to fails with the direction and leaves the
- * tab where it was, on Chromium also while the page navigates itself.
- * Firefox and WebKit run where Playwright's builds are installed.
- */
-
 import { existsSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { firefox, webkit } from 'playwright-core';
@@ -36,7 +28,6 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
   });
 
   afterAll(async () => {
-    // beforeAll may have failed part-way; tear down only what exists.
     try {
       await worker?.dispose({ signal: AbortSignal.timeout(30_000) });
     } finally {
@@ -44,7 +35,6 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
     }
   });
 
-  /** Runs `body` on a handle of its own on the worker's one browser, as the runner runs each test. */
   async function attempt(body: (browser: Driver, handle: AnySurface) => Promise<void>): Promise<void> {
     const opened = await openHandle(worker);
     try {
@@ -54,28 +44,16 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
     }
   }
 
-  /** Runs `script` in the page, for a page that changes its own history. */
   async function inPage(browser: Driver, script: string): Promise<void> {
     await browser.shown.evaluate(`(() => { ${script}; return null; })()`);
   }
 
-  /**
-   * Opens the app and goes back to the tab's first entry: Chromium and
-   * WebKit keep the `about:blank` the engine's tab opens on as an entry
-   * before the app's.
-   */
   async function atFirstEntry(browser: Driver): Promise<string> {
     await browser.shown.navigate('/');
     if ((await browser.shown.evaluate(() => history.length)) > 1) await browser.shown.back();
     return browser.shown.url();
   }
 
-  /**
-   * Has the page call `replaceState` on its current entry, at the same URL,
-   * on a 16 ms interval from now on. A 1 ms interval starves Firefox when the
-   * machine is busy, so it loses a move or never finishes loading the page,
-   * and WebKit ignores the calls past 100 in 10 seconds.
-   */
   async function keepReplacingState(browser: Driver): Promise<void> {
     await inPage(browser, "setInterval(() => history.replaceState(history.state, ''), 16)");
   }
@@ -246,10 +224,6 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
         await browser.shown.navigate('/');
         await inPage(browser, "history.pushState({}, '', '/next')");
         await keepReplacingState(browser);
-        // FIXME: Firefox's Playwright can answer a move between entries of one
-        // document before the entry commits while the page replaces its own,
-        // as raw `page.goBack()` does, so the URL is polled. The move still
-        // happens: this test is about the call not failing.
         for (let round = 0; round < 10; round += 1) {
           await browser.shown.back();
           await expect.poll(() => browser.shown.url()).toBe(`${app.url}/`);
@@ -268,10 +242,6 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
         await browser.shown.navigate('/form');
         await browser.shown.navigate('/');
         await keepReplacingState(browser);
-        // FIXME: Playwright ends its wait for the move at the page's own
-        // `replaceState`, a navigation of the main frame, before the slow
-        // document commits, on main too, so the title is polled. This test
-        // is about the call not failing.
         await browser.shown.back();
         await expect.poll(() => browser.shown.title()).toBe('Slow form');
         expect(await browser.shown.url()).toBe(`${app.url}/form`);
@@ -294,9 +264,7 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
         });
         try {
           await inPage(browser, "location.href = '/slow'");
-          // The page only asks for the navigation: a move sent before the browser starts it is the one superseded.
           await requested;
-          // Playwright reports the superseded navigation as an error even when the history move succeeds.
           const [result] = await Promise.allSettled([browser.shown.forward()]);
           const superseded = expect.objectContaining({ code: 'ENGINE_FAILURE' });
           expect(result).toMatchObject(name === 'chromium' ? { status: 'fulfilled' } : { status: 'rejected', reason: superseded });
@@ -311,9 +279,6 @@ describe.each(browsers)('history moves in $name', ({ name, installed }) => {
       await attempt(async (browser) => {
         await browser.shown.navigate('/');
         await browser.shown.navigate('/form');
-        // Whether the tab moves later is not checked: a move sent with time
-        // left lands after the timeout, as before, and no public call holds
-        // Chromium's history read until the budget is spent.
         await expect(browser.shown.back({ timeout: 1 })).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
       });
     });

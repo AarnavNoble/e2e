@@ -10,7 +10,6 @@ import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
 
-/** The fixtures of one attempt on a blank screen. */
 async function runtime(config: Partial<E2EConfig>, options: Omit<AttemptFixturesOptions, 'config'> = {}) {
   const engine = defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) });
   return (await attemptFixtures(engine, { config, ...options })).fixtures;
@@ -62,7 +61,6 @@ describe('the built-in agent from its agents entry', () => {
     await (await runtime(config, { titlePath: ['billing', 'downgrades the plan'] })).agent.assert('the plan is downgraded');
     const [first, second] = [fakeCalls[0]!.prompt, fakeCalls[1]!.prompt];
     expect(first).toMatch(/\n\nTest: billing > upgrades the plan\n\n<instruction>\n/u);
-    // Two tests share every line before their titles, so a provider can cache them.
     expect(first.slice(0, first.indexOf('Test:'))).toBe(second.slice(0, second.indexOf('Test:')));
     expect(first.indexOf('Test:')).toBeGreaterThan(1000);
     expect(fakeCalls[0]!.system).not.toContain('Test:');

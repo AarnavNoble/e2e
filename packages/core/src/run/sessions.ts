@@ -1,5 +1,3 @@
-/** Target identity and authenticated storage payloads. */
-
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { ResolvedTarget } from '../config/resolve.ts';
 import { ConfigurationError } from '../internal/errors.ts';
@@ -17,15 +15,6 @@ export interface SessionIdentity {
   readonly appIdentity: string;
 }
 
-/**
- * The identity session and replay cache entries key on for one target.
- * It comes from the engine's name and version and the target's resolved
- * app, so an engine swap never restores another engine's state. The app's
- * declared identity (else its URL, bundle id, or build path) keys entries,
- * so an ephemeral per-deploy origin (a PR preview) can share them with the
- * app it is a deployment of. The environment always joins the digest: an
- * identity must never bleed entries across environments.
- */
 export function targetIdentity(target: ResolvedTarget): SessionIdentity {
   return {
     targetId: target.name,
@@ -36,10 +25,6 @@ export function targetIdentity(target: ResolvedTarget): SessionIdentity {
   };
 }
 
-/**
- * Profiles partition recordings only. A login can still move between
- * different viewports on the same app.
- */
 export function replayIdentity(target: ResolvedTarget, options?: object): SessionIdentity {
   const identity = targetIdentity(target);
   try {
@@ -54,11 +39,6 @@ export function replayIdentity(target: ResolvedTarget, options?: object): Sessio
   }
 }
 
-/**
- * A sealed document's `state`: the AES-256-GCM ciphertext of the engine's
- * storage bytes, with its IV and tag. The envelope's engine identity says
- * whose bytes they are; nothing else does.
- */
 export interface SealedState {
   algorithm: 'A256GCM';
   iv: string;
@@ -66,7 +46,6 @@ export interface SealedState {
   ciphertext: string;
 }
 
-/** The encrypted payload: the engine's storage bytes, as base64, beside the secret values the envelope names. */
 interface SessionPayload {
   data: string;
   secrets: [string, string][];
@@ -75,14 +54,6 @@ interface SessionPayload {
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-/**
- * Seals a state into a `session-1` document: encrypts
- * the storage bytes and the secret values under `key` (AES-256-GCM, a fresh
- * random IV) and authenticates the rest of the document, `envelope` plus the
- * secret names and the clear part of `state`, as its canonical JSON. The
- * returned document keeps `envelope`'s keys first, in order, so its JSON
- * text is the shape each schema pins.
- */
 export function sealSessionPayload<Envelope extends Record<string, unknown>>(
   envelope: Envelope,
   data: Uint8Array,
@@ -112,14 +83,6 @@ export function sealSessionPayload<Envelope extends Record<string, unknown>>(
   };
 }
 
-/**
- * Opens a document `sealSessionPayload` wrote: authenticates every field but
- * the tag and ciphertext under `key`, then decrypts and checks the payload.
- * An IV, tag, or ciphertext that is not a string, any tag but 16 bytes, a wrong key, or an edited byte is
- * `SESSION_INVALID` with `messages.authFailed`; a payload of another shape
- * is `SESSION_INVALID` with `messages.invalidPayload`. Neither error carries
- * the plaintext.
- */
 export function openSessionPayload(
   envelope: { readonly state: SealedState },
   key: Buffer,
@@ -128,11 +91,8 @@ export function openSessionPayload(
   const { tag, ciphertext, ...aadState } = envelope.state;
   let plaintext: string;
   try {
-    // Inside the try: `canonicalJson` throws on a value JSON cannot carry, such as an unknown field of 1e400.
     const aad = Buffer.from(canonicalJson({ ...envelope, state: aadState }), 'utf8');
-    // Strings only: `Buffer.from` also takes the tag as an array of bytes.
     if (![envelope.state.iv, tag, ciphertext].every((field: unknown) => typeof field === 'string')) throw new TypeError('the IV, tag, and ciphertext must be strings');
-    // A fixed tag length: GCM would otherwise accept a truncated tag, which is easier to forge.
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.state.iv, 'base64'), { authTagLength: TAG_BYTES });
     decipher.setAAD(aad);
     decipher.setAuthTag(Buffer.from(tag, 'base64'));
@@ -143,25 +103,21 @@ export function openSessionPayload(
   return parseSessionPayload(plaintext, messages.invalidPayload);
 }
 
-/** The storage a payload carries, as the engine's `storage.set` takes it. */
 export function payloadData(payload: SessionPayload): Blob {
   return new Blob([Buffer.from(payload.data, 'base64')]);
 }
 
-/** Parses an authenticated payload; one `sealSessionPayload` did not write is SESSION_INVALID. */
 function parseSessionPayload(text: string, invalidMessage: string): SessionPayload {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    // No cause: a JSON syntax error quotes the text it failed on, here the decrypted payload.
     throw new ConfigurationError('SESSION_INVALID', invalidMessage);
   }
   if (!isSessionPayload(parsed)) throw new ConfigurationError('SESSION_INVALID', invalidMessage);
   return parsed;
 }
 
-/** A payload stores each secret as its name and value alongside the base64 data. */
 function isSessionPayload(value: unknown): value is SessionPayload {
   if (!isRecord(value) || typeof value['data'] !== 'string') return false;
   const secrets = value['secrets'];

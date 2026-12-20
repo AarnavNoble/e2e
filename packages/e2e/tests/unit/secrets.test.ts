@@ -27,7 +27,6 @@ const viewerPassword: ResolvedSecret = {
 const viewer: ResolvedCredential = { name: 'viewer', username: 'viewer@example.com', password: viewerPassword };
 const apiKey: ResolvedSecret = { name: 'api-key', purpose: 'generic-secret', value: 'sk_live_1' };
 
-/** A registry as the resolved config builds one: `secretList` is the `config.secrets` entries. */
 function registry(credentialList: ResolvedCredential[], secretList: ResolvedSecret[]): SecretRegistry {
   return {
     credentials: new Map(credentialList.map((entry) => [entry.name, entry])),
@@ -80,8 +79,6 @@ describe('secrets.get', () => {
     expect(Object.isFrozen(before)).toBe(true);
     expect(before).toMatchObject({ name: 'api-key', purpose: 'generic-secret' });
 
-    // Even when a registry without this name (or with a credential of this name) is active,
-    // evaluating a config or helper module never crashes at secrets.get().
     setSecretRegistry(registry([admin], [apiKey]));
     const active = secrets.get('api-key');
     const unknown = secrets.get('not-declared-in-active-config');

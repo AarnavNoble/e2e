@@ -1,9 +1,3 @@
-/**
- * Native dialog routing for one attempt. Handlers are registered by the `web`
- * fixture; the surface owns the router so a dialog that fires before a test
- * ever touches `web` is still accounted for instead of silently dismissed.
- */
-
 import { EngineError } from '@e2e-dev/core/engine';
 import { BackgroundHandlers, isClassified, message } from './support.ts';
 
@@ -21,7 +15,6 @@ export interface Dialog {
 
 export type DialogHandler = 'accept' | 'dismiss' | ((dialog: Dialog) => void | Promise<void>);
 
-/** A native dialog as the browser hands it over: Playwright's, or one a DevTools session opened. */
 interface NativeDialog {
   type(): string;
   message(): string;
@@ -36,14 +29,8 @@ interface Registration {
 export class DialogRouter {
   private registrations: Registration[] = [];
 
-  /** `handlers` is shared with the surface, whose `flush` waits for route and dialog handlers alike. */
   constructor(private readonly handlers: BackgroundHandlers = new BackgroundHandlers()) {}
 
-  /**
-   * Registers a handler (the newest wins) and returns its idempotent
-   * unsubscribe. Registrations are tracked by identity, so registering the
-   * same handler twice and unsubscribing once leaves one in place.
-   */
   add(handler: DialogHandler): () => void {
     const registration: Registration = { handler };
     this.registrations.push(registration);
@@ -52,7 +39,6 @@ export class DialogRouter {
     };
   }
 
-  /** Routes one native dialog to the newest registered handler; the attempt end waits for it. */
   dispatch(dialog: NativeDialog): Promise<void> {
     const work = this.route(dialog);
     this.handlers.track('dialog', work);
@@ -93,9 +79,6 @@ export class DialogRouter {
       else if (handler === 'dismiss') {await dialog.dismiss();}
       else {
         await handler(publicDialog);
-        // A dialog left open blocks the page, and the failure would surface
-        // later as an unrelated action timeout. The handler contract is the
-        // same as a route handler's: decide, or the step fails naming you.
         if (!decided) {
           await dialog.dismiss().catch(() => undefined);
           this.handlers.fail(
@@ -108,8 +91,6 @@ export class DialogRouter {
         }
       }
     } catch (cause) {
-      // A failed assertion or a policy refusal keeps its code; only an
-      // unclassified throw is the engine's to name.
       this.handlers.fail(
         isClassified(cause)
           ? cause

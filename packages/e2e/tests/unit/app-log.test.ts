@@ -1,10 +1,3 @@
-/**
- * The app log: what an engine reports the app did on its own is checked at
- * the session seam and waits for a step recorder to take it. A log line goes
- * to the attempt's app log with the step that was running, else the last
- * one, redacted and bounded; where the app went is an event of that step.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { EngineEvent } from '@e2e-dev/core/lib/engine/index';
 import type { AppEvent, AppLogEntry } from '@e2e-dev/core/lib/engine/surface';

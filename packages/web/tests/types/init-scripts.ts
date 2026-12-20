@@ -1,4 +1,3 @@
-/** Compile-time assertions for `context.addInitScript`: the scripts it takes, and an argument only beside a function. */
 import type { WebContext } from '../../src/index.ts';
 
 declare const context: WebContext;

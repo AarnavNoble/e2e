@@ -2,7 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Screen } from 'e2e';
 
-/** The pad is bare divs with no roles or ids, so a tile's glyph is its only handle. */
 async function tapTiles(screen: Screen, tiles: readonly string[]): Promise<void> {
   for (const tile of tiles) {
     await screen.getByText(tile).tap();

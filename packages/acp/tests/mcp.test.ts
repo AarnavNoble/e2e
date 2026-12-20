@@ -1,4 +1,3 @@
-/** Forwarding failures stay off HTTP while the owning session retains their cause. */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
@@ -77,7 +76,6 @@ describe('MCP transport selection', () => {
     expect(status).toBe(200);
   });
 
-  /** Opens the same bundled relay that an ACP agent launches. */
   function openRelay(server: ToolServer) {
     const config = server.stdioConfig();
     const relay = spawn(config.command, config.args, {

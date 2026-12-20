@@ -1,16 +1,7 @@
-/**
- * Line-delimited JSON protocol between the `e2e session` CLI client and its
- * detached background daemon. One command per authenticated connection: the
- * client sends one `ClientEnvelope`, the daemon replies `accepted`, streams
- * optional `notice` frames, and sends one terminal reply. Closing the socket
- * cancels an in-flight request.
- */
-
 import { z } from 'zod';
 import { ToolContractSchema } from '../../session-tools/tool-contract.ts';
 import { OpenSessionSchema } from '../open-options.ts';
 
-/** Bump only on incompatible changes to the wire frames below. */
 export const SESSION_PROTOCOL = 1;
 
 const ErrorCategorySchema = z.enum(['test', 'configuration', 'infrastructure', 'interrupted', 'internal']);

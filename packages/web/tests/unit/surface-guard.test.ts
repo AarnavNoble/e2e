@@ -1,8 +1,3 @@
-/**
- * The surface's single operation entry, exercised without a browser:
- * cancellation is honoured before and during a call.
- */
-
 import { describe, expect, it } from 'vitest';
 import type { EngineCall, EngineLaunchOptions } from '@e2e-dev/core/engine';
 import { PlaywrightSurface } from '../../src/surface.ts';
@@ -13,7 +8,6 @@ function operation(signal = new AbortController().signal): EngineCall {
   return call({ signal, timeoutMs: 1_000 });
 }
 
-/** A handle with no session behind it: what `guard` runs before a browser context exists. */
 function unopened(): PlaywrightSurface {
   const worker = { settings: webSettings({}, undefined), app: appAt(undefined), configuredInitScripts: () => [] };
   const construct = PlaywrightSurface as unknown as new (worker: WebWorker, options: EngineLaunchOptions, dir: string) => PlaywrightSurface;

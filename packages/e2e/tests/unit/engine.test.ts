@@ -32,26 +32,20 @@ const node = (id: string, name: string): SemanticNode => ({
   name,
 });
 
-/** The engine body these tests declare. */
 type ToyEngine = Engine<undefined, string, object>;
 
-/** What a toy handle declares beside its `dispose`. */
 type ToyHandle = Omit<EngineSessionHandle, 'dispose'>;
 
-/** An expression for `locate`; the toy engines ignore it. */
 const ROWS: LocatorExpression = { kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'row', exact: true } } };
 
-/** An engine that starts a worker whose handles declare nothing. */
 function bareEngine(extra: Partial<ToyEngine> = {}): ToyEngine {
   return { name: 'toy', version: '1.0.0', platform: 'toy', start: idleStart, ...extra };
 }
 
-/** A handle that observes two buttons, with `extra` beside it. */
 function observingHandle(extra: ToyHandle = {}): ToyHandle {
   return { observe: async () => snapshot([node('n1', 'Save'), node('n2', 'Cancel')]), ...extra };
 }
 
-/** A session over a handle with `members`, its worker started for it alone. */
 function sessionOver(members: ToyHandle, engine: Partial<ToyEngine> = {}) {
   return openEngineSession(defineEngine(bareEngine({ start: startWith(members), ...engine })), { targetName: 'toy-target' });
 }
@@ -78,7 +72,6 @@ describe('defineEngine', () => {
 
   it('accepts class instances for the engine and its handles: prototype methods keep their this', async () => {
     class ToyHandleBody implements EngineSessionHandle {
-      /** Own state: a class body may carry fields a literal may not. */
       observed = 0;
       readonly actions = { kinds: ['tap'] } as const;
       async observe(): Promise<EngineSnapshot> {
@@ -132,7 +125,6 @@ describe('parseKey', () => {
       modifiers: ['ControlOrMeta', 'Shift'],
       key: { kind: 'named', name: 'ArrowLeft' },
     });
-    // A trailing + is the plus character.
     expect(parseKey('Shift++')).toEqual({ modifiers: ['Shift'], key: { kind: 'char', char: '+' } });
   });
 
@@ -215,7 +207,6 @@ describe('createHandleSession', () => {
     await session.swipe({ kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, OP);
     expect(observes).toBe(1);
     expect(performed).toEqual([{ id: 'screen', revision: 'b1', action: { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 } }]);
-    // A later observation names the root again; the swipe reuses it without observing.
     await session.observe(OP);
     await session.swipe({ kind: 'swipe', direction: 'left', distance: 0.65, durationMs: 150 }, OP);
     expect(observes).toBe(2);
@@ -226,7 +217,6 @@ describe('createHandleSession', () => {
     const budgets: number[] = [];
     const session = await sessionOver(observingHandle({ actions: { kinds: ['swipe'] }, perform: async (_ref, _action, call) => void budgets.push(call.timeoutMs) }));
     await session.observe(OP);
-    // No observation runs, so no time comes out of the budget: each clock read is a second later.
     let now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1_000));
     try {
@@ -240,7 +230,6 @@ describe('createHandleSession', () => {
   it('gives the call after a read only what the read left of one budget: the focus or close of a tab', async () => {
     const budgets: [string, number][] = [];
     const tabs = [{ id: 's1', title: 'One' }, { id: 's2', title: 'Two' }] as const;
-    // Each clock read is 100 ms later, so every call after the first starts with less of the step's budget.
     let now = Date.now();
     const session = await sessionOver(observingHandle({
         screens: {
@@ -257,7 +246,6 @@ describe('createHandleSession', () => {
     } finally {
       clock.mockRestore();
     }
-    // A listing that opens a step has the whole budget; what follows it, a close's wait for its turn included, has only what the step left.
     expect(budgets.map(([method, timeoutMs]) => [method, timeoutMs < OP.timeoutMs])).toEqual([
       ['list', false],
       ['focus', true],
@@ -312,7 +300,6 @@ describe('createHandleSession', () => {
     const second = session.app.closeTab(1, operation);
     cancel();
     await expect(second).rejects.toMatchObject({ code });
-    // A third close waits for the first, not for the second that gave up.
     const third = session.app.closeTab(1, OP);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).toEqual(['list', 'close s3']);
@@ -338,7 +325,6 @@ describe('createHandleSession', () => {
       screens = malformed;
       expect((await session.observe(OP)).tabs).toBeUndefined();
     }
-    // A JavaScript engine can send null, which the type does not allow.
     screens = null as unknown as EngineSnapshot['screens'];
     expect((await session.observe(OP)).tabs).toBeUndefined();
     expect(listed).toBe(0);
@@ -375,10 +361,8 @@ describe('createHandleSession', () => {
     expect(await verbs(kinds('selectOption'))).toEqual(['select']);
     expect(await verbs(kinds('swipe'))).toEqual(['scroll', 'scrollUntil']);
     expect(await verbs(kinds('hover', 'dragTo', 'scrollIntoView', 'setInputFiles'))).toEqual(['drag', 'hover', 'scrollTo', 'upload']);
-    // `check` sets a state, so it needs both directions; `clear` and `focus` unlock nothing for the agent.
     expect(await verbs(kinds('check', 'uncheck'))).toEqual(['check']);
     expect(await verbs(kinds('check', 'clear', 'focus'))).toEqual([]);
-    // The point verbs need their own pointer kind; other pointer kinds alone offer nothing.
     expect(await verbs({ performAt, pointerActions: { kinds: ['tap', 'hover'] } })).toEqual(['hoverAt', 'tapAt']);
     expect(await verbs({ performAt, pointerActions: { kinds: ['hover'] } })).toEqual(['hoverAt']);
     expect(await verbs({ performAt, pointerActions: { kinds: ['dragTo'] } })).toEqual(['dragAt']);
@@ -404,7 +388,6 @@ describe('createHandleSession', () => {
     const [first] = await session.locateNodes(ROWS, OP);
     await session.locateNodes(ROWS, OP);
     await expect(session.perform(first!.ref, { kind: 'tap' }, OP)).rejects.toMatchObject({ code: 'NODE_STALE' });
-    // The same id from an observation is the engine's to check, not the adapter's.
     const observed = await session.observe(OP);
     await session.perform({ id: 'n1', revision: observed.revision }, { kind: 'tap' }, OP);
     expect(performed).toEqual([observed.revision]);
@@ -518,13 +501,11 @@ describe('createHandleSession pixels-only observation', () => {
       assert(observation.kind === 'semantic');
       return observation.pixels;
     };
-    // Measured against the viewport by default, against the logical width the engine names, or the engine's own ratio.
     expect(await look()).toEqual({ data: PNG_1X1, mediaType: 'image/png', width: 1, height: 1, scale: 0.25 });
     pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: 2, scroll: { x: 0, y: 5 } };
     expect(await look()).toEqual({ data: PNG_1X1, mediaType: 'image/png', width: 1, height: 1, scale: 0.5, scroll: { x: 0, y: 5 } });
     pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: 2, scale: 3 };
     expect(await look()).toMatchObject({ width: 1, height: 1, scale: 3 });
-    // Non-finite or non-positive candidates fall through to the next valid one, or to 1.
     pixels = { data: PNG_1X1, mediaType: 'image/png', scale: Number.POSITIVE_INFINITY, logicalWidth: 2 };
     expect(await look()).toMatchObject({ width: 1, height: 1, scale: 0.5 });
     pixels = { data: PNG_1X1, mediaType: 'image/png', logicalWidth: 0 };
@@ -549,15 +530,11 @@ describe('createHandleSession pixels-only observation', () => {
       return { pixels: observation.pixels, withheld: observation.pixelsWithheld };
     };
     expect(await look(snapshot([pin, label], { pixels, maskedRegionCount: 1 }))).toEqual({ pixels: { ...pixels, width: 1, height: 1 }, withheld: undefined });
-    // Sent without proof, or withheld by the engine: either way the session keeps no image (and skips PNG parsing on discarded bytes).
     expect(await look(snapshot([pin, label], { pixels }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
     expect(await look(snapshot([pin, label], { pixels: { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' } }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
     expect(await look(snapshot([pin, label], { maskedRegionCount: 0 }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
-    // No screenshot taken withholds nothing.
     expect(await look(snapshot([pin, label]))).toEqual({ pixels: undefined, withheld: undefined });
-    // One the engine withheld is withheld even where the tree shows nothing to mask: a tree read in part can leave a secure field out.
     expect(await look(snapshot([label], { maskedRegionCount: 0, truncated: true }))).toEqual({ pixels: undefined, withheld: 'MASKING_UNPROVEN' });
-    // A count no pixels request asked for withholds nothing either.
     raw = snapshot([pin, label], { maskedRegionCount: 0 });
     const unasked = await session.observe(OP);
     assert(unasked.kind === 'semantic');

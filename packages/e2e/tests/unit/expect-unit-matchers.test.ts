@@ -48,7 +48,6 @@ async function rejectsWith(promise: Promise<unknown>, message: string): Promise<
   vexpect(error.message).toBe(message);
 }
 
-/** Publishes an attempt whose budget `cut` aborts; `end` clears it. */
 function liveAttempt(soft = new SoftFailures()): { cut: AbortController; end: AbortController } {
   const cut = new AbortController();
   const end = new AbortController();
@@ -93,10 +92,8 @@ describe('unordered collection equality', () => {
     e2eExpect(new Set([shared, {}])).toEqual(new Set([shared, {}]));
     e2eExpect(new Map<object, number>([[shared, 1], [{}, 2]])).toEqual(new Map<object, number>([[shared, 1], [{}, 2]]));
     vexpect([...shared]).toEqual([1, 2]);
-    // A second comparison of the same pair must not see two drained iterators and call them equal.
     const key = {};
     e2eExpect(new Map([[key, [1, 2].values()]])).not.toEqual(new Map([[key, [3, 4].values()]]));
-    // Separate iterators are tried against several candidates, so each must read the same on every try.
     const iterators = (...items: number[]): Set<unknown> => new Set(items.map((item) => [item].values()));
     e2eExpect(iterators(1, 2, 3)).toEqual(iterators(3, 1, 2));
     e2eExpect(iterators(1, 2)).not.toEqual(iterators(1, 3));

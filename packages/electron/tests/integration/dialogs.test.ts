@@ -1,13 +1,7 @@
-/**
- * The app's `alert` and `confirm` dialogs, answered by `context.onDialog`
- * handlers that fail to answer them.
- */
-
 import { describe, it } from 'vitest';
 import { expect } from 'e2e';
 import { launchApp, oneWindow } from './app.ts';
 
-/** A page whose button asks to confirm, and lists each answer in its status. */
 const ASKING = '<title>Asking</title><button onclick="const answers = document.querySelector(\'output\'); answers.value = (answers.value + \' \' + confirm(\'Sure?\')).trim()">Ask</button><output></output>';
 
 describe('dialogs', () => {

@@ -7,7 +7,6 @@ import { assess, spreadOf } from './stats.ts';
 const RUN = 'https://github.com/o/r/actions/runs/1';
 const side = (values: number[]) => ({ sha: 'a'.repeat(40), perIteration: values, spread: spreadOf(values) });
 
-/** A result with one jitless row per head list, all against the same base. */
 function result(expectSame: boolean, ...heads: number[][]): Result {
   const base = [1000, 1001, 1002];
   return {

@@ -1,4 +1,3 @@
-/** Before-dispatch observations through the built-in loop, the real engine, and replay. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,7 +24,6 @@ test(${JSON.stringify(TITLE)}, async ({ app, agent, screen }) => {
 });
 `;
 
-/** Exercises the production agent loop, without a live provider. */
 function twoTaps() {
   return installFakeLoopModel(call => call.turn <= 2
     ? [{ toolName: 'tap', input: { target: nodeIdFor(call.prompt, /button "Increment"/) } }]

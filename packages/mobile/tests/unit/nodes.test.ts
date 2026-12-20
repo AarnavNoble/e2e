@@ -32,7 +32,6 @@ describe('snapshot projection', () => {
     expect(root.children?.[0]?.children?.[0]?.name).toBe('Back');
     expect(projected.index.map((entry) => entry.id)).toEqual(SETTINGS_NODES.map((_node, i) => `n${i + 1}`));
     expect(projected.index[2]?.parent?.kind).toBe('navigation-bar');
-    // Strips the @ prefix off refs and leaves a node without a ref unactionable.
     expect(project([{ ref: '@e7', type: 'button' }, { ref: 'e8', type: 'button' }, { type: 'static-text', label: 'x' }]).index.map((entry) => entry.ref)).toEqual(['e7', 'e8', '']);
   });
 
@@ -68,7 +67,6 @@ describe('snapshot projection', () => {
     expect(byName('About').selector).toBe('id=ABOUT');
     expect(byName('Search').selector).toBeUndefined();
     expect(byName('Back').rect).toEqual({ x: 0, y: 47, width: 390, height: 44 });
-    // Identifiers with spaces are quoted in the selector.
     const spaced = projectSnapshot([{ ref: '@e1', type: 'button', identifier: 'save button' }], { mintId: () => 'n1' });
     expect(spaced.roots[0]?.testId).toBe('save button');
     expect(spaced.roots[0]?.selector).toBe('id="save button"');
@@ -85,8 +83,6 @@ describe('snapshot projection', () => {
 
   it('filters Android system bars and edge status icons while keeping popups, full-screen shades, and non-systemui windows', () => {
     const systemui = 'com.android.systemui';
-    // Status bar, bottom navigation bar, and top-level edge status icons go with their children;
-    // the app window, wide inset popups, narrow edge popups with controls, and inset top-edge popups stay.
     const projected = project([
       { ref: '@e1', depth: 0, type: 'androidx.compose.ui.platform.ComposeView', bundleId: systemui, rect: { x: 0, y: 0, width: 1080, height: 63 } },
       { ref: '@e2', depth: 1, type: 'android.widget.TextView', bundleId: systemui, label: '10:17', identifier: 'com.android.systemui:id/clock', rect: { x: 11, y: 2, width: 136, height: 58 } },
@@ -108,7 +104,6 @@ describe('snapshot projection', () => {
     expect(names).not.toContain('11:25');
     expect(names).not.toContain('Back');
 
-    // A full-screen systemui shade stays, and platforms without a package keep every window.
     const shade = project([
       { ref: '@e1', depth: 0, type: 'android.widget.FrameLayout', bundleId: 'dev.e2e.benchmark', rect: { x: 0, y: 0, width: 1080, height: 2400 } },
       { ref: '@e2', depth: 0, type: 'android.widget.FrameLayout', bundleId: systemui, rect: { x: 0, y: 0, width: 1080, height: 2400 } },
@@ -126,7 +121,6 @@ describe('snapshot projection', () => {
 
   it('measures system bars against a published viewport or the largest window', () => {
     const systemui = 'com.android.systemui';
-    // A panel above the bottom of a 2400 px screen, at the bottom of a tree that reaches only 1800 px.
     const nodes: RawNode[] = [
       { ref: '@e1', depth: 0, type: 'android.widget.FrameLayout', bundleId: 'dev.e2e.benchmark', rect: { x: 0, y: 0, width: 1080, height: 1800 } },
       { ref: '@e2', depth: 0, type: 'android.widget.FrameLayout', bundleId: systemui, rect: { x: 0, y: 1700, width: 1080, height: 100 } },
@@ -138,7 +132,6 @@ describe('snapshot projection', () => {
     expect(inferred.viewport).toEqual({ width: 1080, height: 1800 });
     expect(inferred.roots).toHaveLength(1);
 
-    // Reads the screen off the largest window, so a bar that is a window itself still goes.
     const windowed = project([
       { ref: '@e1', depth: 0, type: 'Window', bundleId: systemui, rect: { x: 0, y: 0, width: 1080, height: 63 } },
       { ref: '@e2', depth: 1, type: 'android.widget.TextView', bundleId: systemui, label: '10:17', rect: { x: 11, y: 2, width: 136, height: 58 } },
@@ -254,12 +247,10 @@ describe('snapshot projection', () => {
     expect(tablist?.role).toBe('tablist');
     expect(tab).toMatchObject({ role: 'tab', name: 'Fields', text: 'Fields', states: { selected: true } });
     expect(filled).toMatchObject({ role: 'textbox', name: 'Name field', text: 'Ada Lovelace', value: 'Ada Lovelace', attributes: { placeholder: 'Type your name' } });
-    // An empty field shows its hint as its text; the hint flag says it holds nothing.
     expect(empty).toMatchObject({ role: 'textbox', name: 'Name field', text: 'Type your name', attributes: { placeholder: 'Type your name' } });
     expect(empty?.value).toBeUndefined();
     expect(toggle).toMatchObject({ role: 'switch', name: 'Wi-Fi switch', states: { checked: false } });
     expect(radio).toMatchObject({ role: 'radio', states: { checked: true } });
-    // A role description outside the vocabulary leaves the class role; an empty description leaves the label as the name.
     expect(plain).toMatchObject({ role: 'group', name: 'Plain' });
     expect(total).toMatchObject({ role: 'text', name: 'Total', text: 'Total' });
     expect(total?.attributes).not.toHaveProperty('placeholder');
@@ -268,39 +259,28 @@ describe('snapshot projection', () => {
   it('reads an Android node described as a Link as a link, once per name', () => {
     const projected = project([
       { ref: 'e1', index: 0, depth: 0, type: 'android.widget.FrameLayout' },
-      // React Native's role="link" (expo-router's Link) on a Pressable, and on a Text from React Native 0.84.
       { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Add note', roleDescription: 'Link' },
-      // Before 0.84 a Text link holds a Button for its link span under the same name.
       { ref: 'e3', index: 2, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Go to home screen', roleDescription: 'Link' },
       { ref: 'e4', index: 3, parentIndex: 2, depth: 2, type: 'android.widget.Button', label: 'Go to home screen', roleDescription: 'Link' },
-      // A link inside plain text, and a link card holding another link.
       { ref: 'e5', index: 4, parentIndex: 0, depth: 1, type: 'android.widget.TextView', label: 'Read the terms' },
       { ref: 'e6', index: 5, parentIndex: 4, depth: 2, type: 'android.widget.Button', label: 'terms', roleDescription: 'Link' },
-      // A disabled link card isn't an echo, so the link inside it keeps its own state.
       { ref: 'e7', index: 6, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Order 42', roleDescription: 'Link', enabled: false },
       { ref: 'e8', index: 7, parentIndex: 6, depth: 2, type: 'android.widget.Button', label: 'Track parcel', roleDescription: 'Link' },
-      // Unnamed links share no name, so neither echoes the other.
       { ref: 'e9', index: 8, parentIndex: 0, depth: 1, type: 'android.view.View', roleDescription: 'Link' },
       { ref: 'e10', index: 9, parentIndex: 8, depth: 2, type: 'android.widget.Button', roleDescription: 'Link' },
-      // Only a direct Button child echoes, so a link card keeps a same-named link Button two levels down, or one directly inside that isn't a Button.
       { ref: 'e11', index: 10, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Docs', roleDescription: 'Link' },
       { ref: 'e12', index: 11, parentIndex: 10, depth: 2, type: 'android.view.ViewGroup' },
       { ref: 'e13', index: 12, parentIndex: 11, depth: 3, type: 'android.widget.Button', label: 'Docs', roleDescription: 'Link' },
       { ref: 'e14', index: 13, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Help', roleDescription: 'Link' },
       { ref: 'e15', index: 14, parentIndex: 13, depth: 2, type: 'android.view.View', label: 'Help', roleDescription: 'Link' },
-      // A plain Button under a same-named link isn't a link span, so it echoes nothing.
       { ref: 'e16', index: 15, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Share', roleDescription: 'Link' },
       { ref: 'e17', index: 16, parentIndex: 15, depth: 2, type: 'android.widget.Button', label: 'Share' },
-      // An accessibilityLabel names the Text apart from its span, which still echoes the text's own words.
       { ref: 'e18', index: 17, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Home', contentDescription: 'Go to home', roleDescription: 'Link' },
       { ref: 'e19', index: 18, parentIndex: 17, depth: 2, type: 'android.widget.Button', label: 'Home', roleDescription: 'Link' },
-      // A disabled Text link: React Native disables the Text, and the span it echoes is the link.
       { ref: 'e20', index: 19, parentIndex: 0, depth: 1, type: 'android.view.View', label: 'Profile', roleDescription: 'Link', enabled: false },
       { ref: 'e21', index: 20, parentIndex: 19, depth: 2, type: 'android.widget.Button', label: 'Profile', roleDescription: 'Link', enabled: true },
-      // A span echoes only a Text described as a Link, so a disabled plain Text keeps its state to itself.
       { ref: 'e22', index: 21, parentIndex: 0, depth: 1, type: 'android.widget.TextView', label: 'Terms', enabled: false },
       { ref: 'e23', index: 22, parentIndex: 21, depth: 2, type: 'android.widget.Button', label: 'Terms', roleDescription: 'Link', enabled: true },
-      // Another link span in the disabled Text link doesn't echo it, so it keeps its own state.
       { ref: 'e24', index: 23, parentIndex: 19, depth: 2, type: 'android.widget.Button', label: 'Edit', roleDescription: 'Link', enabled: true },
     ]);
     const nodes = projected.index.slice(1).map((entry) => `${entry.node.role} ${entry.node.name ?? ''}`.trim());
@@ -381,7 +361,6 @@ describe('snapshot projection', () => {
       { checked: true },
       undefined,
     ]);
-    // The descriptor and state words are stripped; a value the app set, and a state the contract has no field for, stay.
     expect(nodes.map((node) => node.value)).toEqual([
       undefined,
       undefined,
@@ -398,31 +377,23 @@ describe('snapshot projection', () => {
       undefined,
     ]);
     expect(nodes[0]).toMatchObject({ name: 'Newsletter', testId: 'newsletter-checkbox', selector: 'id=newsletter-checkbox' });
-    // The platform kind is kept for selectors: `role=Other` still finds the view.
     expect(projected.index[1]?.kind).toBe('other');
-    // Android never writes this shape; a value that happens to start with a word from the list is a value.
     const android = project([{ ref: 'e1', type: 'android.widget.TextView', label: 'Kind', value: 'checkbox, unchecked' }]);
     expect(android.index[0]?.node).toMatchObject({ role: 'text', value: 'checkbox, unchecked' });
-    // A native iOS control's value is content, whatever words it starts with: only an `Other` carries the encoding.
     const field = project([{ ref: 'e1', type: 'TextField', label: 'Kind', value: 'checkbox, unchecked' }]);
     expect(field.index[0]?.node).toMatchObject({ role: 'textbox', value: 'checkbox, unchecked' });
     expect(field.index[0]?.node.states?.checked).toBeUndefined();
-    // An empty iOS field reports its placeholder as its value, with no flag saying so (examples/with-expo's TextInput, agent-device 0.21.28, iOS 26.5).
     const empty = project([{ ref: 'e1', type: 'TextField', label: 'Name', value: 'Ada Lovelace', placeholder: 'Ada Lovelace', identifier: 'name', editable: true }]);
     expect(empty.index[0]?.node).toMatchObject({ role: 'textbox', name: 'Name', attributes: { placeholder: 'Ada Lovelace' } });
     expect(empty.index[0]?.node.value).toBeUndefined();
-    // Typed text that differs from the placeholder is the value.
     const typed = project([{ ref: 'e1', type: 'TextField', label: 'Name', value: 'Ada', placeholder: 'Ada Lovelace', editable: true }]);
     expect(typed.index[0]?.node.value).toBe('Ada');
-    // A static text whose value matches some placeholder is not a field showing its hint.
     const text = project([{ ref: 'e1', type: 'StaticText', label: 'Hint', value: 'Ada Lovelace', placeholder: 'Ada Lovelace' }]);
     expect(text.index[0]?.node.value).toBe('Ada Lovelace');
     expect(android.index[0]?.node.states).toBeUndefined();
   });
 
   it('reads the placeholder an empty Compose Multiplatform field folds into its label', () => {
-    // examples/with-kotlin-multiplatform on iOS 27 (agent-device 0.21.33's XCTest tree, Compose Multiplatform 1.12.1):
-    // the field has no placeholder attribute; it appends the text it draws to its label.
     const field = (label: string, children: readonly RawNode[], extra: RawNode = {}) => project([
       { ref: 'e1', index: 0, depth: 0, type: 'Application', label: 'with-kotlin-multiplatform' },
       { ref: 'e2', index: 1, parentIndex: 0, depth: 1, type: 'TextView', label, identifier: 'name', editable: true, ...extra },
@@ -433,19 +404,15 @@ describe('snapshot projection', () => {
     expect(empty.index.map((entry) => entry.node.name)).toEqual(['with-kotlin-multiplatform', 'Name']);
     expect(empty.index[1]?.node).toMatchObject({ role: 'textbox', name: 'Name', attributes: { placeholder: 'Ada Lovelace' } });
     expect(empty.index[1]?.node.children).toBeUndefined();
-    // getAttribute('label') is the device's own label, as Appium reads it, not the folded name.
     expect(empty.index[1]?.node.attributes?.['label']).toBe('Name, Ada Lovelace');
-    // Typed text drops the placeholder from the label and is the value.
     const typed = field('Name', [], { value: 'Grace' });
     expect(typed.index[1]?.node).toMatchObject({ name: 'Name', value: 'Grace' });
-    // Anything but one text that ends the label stays as reported.
     for (const [label, children, extra] of [
       ['Name, Ada Lovelace', [hint], { value: 'Ada' }],
       ['Name, Ada Lovelace', [hint], { editable: false, type: 'Other' }],
       ['Name, Ada Lovelace', [hint, { type: 'Button', label: 'Clear' }], {}],
       ['Name, Ada Lovelace', [{ type: 'Image', label: 'Ada Lovelace' }], {}],
       ['Name, Grace Hopper', [hint], {}],
-      // A label equal to the text it holds may be the field's own name (a Material label drawn inside).
       ['Ada Lovelace', [hint], {}],
     ] as const) {
       const kept = field(label, children, extra).index[1]?.node;
@@ -491,7 +458,6 @@ describe('snapshot projection', () => {
     expect(email!.inputPurpose).toBeUndefined();
     expect(password).toMatchObject({ role: 'textbox', name: 'Password', inputPurpose: 'password', states: { secure: true }, testId: 'com.example:id/password' });
     expect(password!.value).toBeUndefined();
-    // A custom input class the maps do not know is a textbox once the platform says it is editable.
     expect(projected.index[3]!.kind).toBe('pin-view');
     expect(pin).toMatchObject({ role: 'textbox', inputPurpose: 'password', states: { secure: true } });
     expect(pin!.value).toBeUndefined();
@@ -506,26 +472,19 @@ describe('snapshot projection', () => {
       { ref: 'e4', type: 'android.widget.Spinner', label: 'Country', editable: false },
       { ref: 'e5', type: 'android.widget.TextView', label: 'Hint', editable: false },
       { ref: 'e6', type: 'android.widget.Spinner', label: 'Search city', editable: true },
-      // agent-device 0.21.40 fills in `editable: true` for every iOS text field
-      // and text view from the element type, so the flag says nothing there.
       { ref: 'e7', type: 'TextView', label: 'Terms', editable: true },
       { ref: 'e8', type: 'android.widget.EditText', label: 'Zip' },
     ]);
     const [name, orderId, city, country, hint, searchCity, terms, zip] = projected.index.map((entry) => entry.node);
     expect(name).toMatchObject({ role: 'textbox', states: { readonly: false } });
     expect(orderId).toMatchObject({ role: 'textbox', states: { readonly: true } });
-    // No flag: unknown, so no state, rather than an editable guess.
     expect(city!.role).toBe('textbox');
     expect(city!.states?.readonly).toBeUndefined();
-    // A picker takes no typed text, yet is not read-only.
     expect(country!.states?.readonly).toBeUndefined();
     expect(hint!.states?.readonly).toBeUndefined();
-    // A combobox the platform says takes text is editable.
     expect(searchCity).toMatchObject({ role: 'combobox', states: { readonly: false } });
-    // An iOS flag is a guess from the element type: no state, so a read-only text view does not pass as editable.
     expect(terms!.role).toBe('textbox');
     expect(terms!.states?.readonly).toBeUndefined();
-    // An Android field with no flag is unknown too, not read-only.
     expect(zip!.role).toBe('textbox');
     expect(zip!.states?.readonly).toBeUndefined();
   });
@@ -545,16 +504,12 @@ describe('snapshot projection', () => {
       { ref: 'e11', index: 10, parentIndex: 8, depth: 2, type: 'secure-text-field', label: 'Password', value: 'hunter2' },
     ]);
     const [, email, name, password, cart, , toolbar, , signIn] = projected.index.map((entry) => entry.node);
-    // A field's label is not what it holds.
     expect(withEmptyState(email!).states?.empty).toBe(true);
     expect(withEmptyState(name!).states?.empty).toBe(false);
     expect(withEmptyState(password!).states?.empty).toBeUndefined();
-    // A container shows what its children show.
     expect(withEmptyState(cart!).states?.empty).toBe(false);
     expect(withEmptyState(toolbar!).states?.empty).toBe(true);
-    // A field below counts by its value alone, and a secure one not at all.
     expect(withEmptyState(signIn!).states?.empty).toBe(true);
-    // The observation tree carries no empty state.
     expect(projected.index.some((entry) => entry.node.states?.empty !== undefined)).toBe(false);
   });
 
@@ -588,7 +543,6 @@ describe('snapshot projection', () => {
     expect(screenTitle(project([{ ref: '@e1', type: 'NavigationBar', label: 'Settings', identifier: ' ' }]), 'ios')).toBeUndefined();
     expect(screenTitle(project([{ ref: '@e1', type: 'button', label: 'Go' }]), 'ios')).toBeUndefined();
 
-    // Android toolbar: own label, else first child text, never resource id.
     expect(screenTitle(project([
       { ref: 'e1', type: 'android.widget.FrameLayout', label: 'Network & internet', identifier: 'com.android.settings:id/collapsing_toolbar' },
     ]), 'android')).toBe('Network & internet');
@@ -609,7 +563,6 @@ describe('snapshot projection', () => {
   });
 
   it("reads an iOS title from the top heading of a tree read through the accessibility service, which has no navigation bar", () => {
-    // Settings > General on a Revyl simulator, read through IDB and flattened as agent-device's Revyl plugin hands it over.
     const nodes = JSON.parse(readFileSync(path.join(import.meta.dirname, '../fixtures/revyl-ios-settings-general.json'), 'utf8')) as RawNode[];
     expect(screenTitle(project(nodes), 'ios')).toBe('General');
     const scrolled = nodes.map((node) => (node.type === 'Heading' ? { ...node, rect: { ...node.rect!, y: node.rect!.y - 400 } } : node));
@@ -648,12 +601,6 @@ describe('snapshot projection', () => {
 
 describe('nodes under the soft keyboard', () => {
   const KEYBOARD = { x: 0, y: 566, width: 402, height: 308 };
-  /**
-   * The shape XCTest reports for a form with the keyboard up: the keyboard's
-   * window first, then the app. The Brand field and the Continue row sit under
-   * the keyboard; the Product name field, the form, and the suggestion bar
-   * agent-device marks keyboard-owned do not.
-   */
   const FORM: readonly RawNode[] = [
     { ref: '@e0', index: 0, depth: 0, type: 'Application', label: 'Shop', rect: { x: 0, y: 0, width: 402, height: 874 } },
     { ref: '@e1', index: 1, parentIndex: 0, depth: 1, type: 'Window', rect: { x: 0, y: 0, width: 402, height: 874 } },
@@ -662,14 +609,12 @@ describe('nodes under the soft keyboard', () => {
     { ref: '@e4', index: 4, parentIndex: 3, depth: 4, type: 'Key', label: 'q', rect: { x: 4, y: 590, width: 39, height: 54 } },
     { ref: '@e5', index: 5, parentIndex: 3, depth: 4, type: 'Button', label: 'return', rect: { x: 300, y: 752, width: 99, height: 54 } },
     { ref: '@e6', index: 6, parentIndex: 2, depth: 3, type: 'Button', label: 'Dictate', keyboardOwned: true, rect: { x: 325, y: 805, width: 68, height: 68 } },
-    // The keyboard's window holds its dock; agent-device does not always mark the dock keyboard-owned.
     { ref: '@e14', index: 14, parentIndex: 2, depth: 3, type: 'Button', label: 'Next keyboard', rect: { x: 8, y: 805, width: 68, height: 68 } },
     { ref: '@e7', index: 7, parentIndex: 0, depth: 1, type: 'Other', label: 'Form', rect: { x: 0, y: 116, width: 402, height: 758 } },
     { ref: '@e8', index: 8, parentIndex: 7, depth: 2, type: 'TextField', label: 'Product name', rect: { x: 24, y: 200, width: 354, height: 44 } },
     { ref: '@e9', index: 9, parentIndex: 7, depth: 2, type: 'TextField', label: 'Brand', identifier: 'brand', rect: { x: 24, y: 600, width: 354, height: 44 } },
     { ref: '@e10', index: 10, parentIndex: 7, depth: 2, type: 'Other', label: 'Continue', rect: { x: 24, y: 806, width: 354, height: 44 } },
     { ref: '@e11', index: 11, parentIndex: 10, depth: 3, type: 'StaticText', label: 'Continue', rect: { x: 160, y: 818, width: 80, height: 20 } },
-    // A row whose top shows above the keyboard while its centre is under it: the label child shows, so the row does.
     { ref: '@e12', index: 12, parentIndex: 7, depth: 2, type: 'Cell', label: 'Notes', rect: { x: 0, y: 520, width: 402, height: 120 } },
     { ref: '@e13', index: 13, parentIndex: 12, depth: 3, type: 'StaticText', label: 'Notes', rect: { x: 24, y: 528, width: 80, height: 20 } },
   ];
@@ -681,14 +626,12 @@ describe('nodes under the soft keyboard', () => {
   };
 
   it('hides only app nodes covered by the keyboard with no visible child, and hides nothing outside or without a band', () => {
-    // Keyboard nodes, dock, straddling row with visible child, and nodes above the keyboard stay visible.
     expect(hiddenNames(KEYBOARD)).toEqual(['Brand', 'Continue', 'Continue']);
     expect(hiddenNames(undefined)).toEqual([]);
     expect(hiddenNames({ x: 0, y: 566, width: 150, height: 308 })).toEqual([]);
   });
 
   it('handles windowless keyboard sibling layouts: keeps the dock and focused field, and hides app content after the keyboard', () => {
-    // App first, then keyboard and dock as siblings; focused field lags under the keyboard yet stays visible.
     let counter = 0;
     const appFirst = projectSnapshot(
       [
@@ -702,7 +645,6 @@ describe('nodes under the soft keyboard', () => {
     );
     expect(appFirst.index.filter((entry) => entry.node.states?.hidden === true).map((entry) => entry.node.name)).toEqual(['Passwords']);
 
-    // Keyboard first, then app: a later sibling starting above the band is app content, not dock.
     const keyboardFirst = projectSnapshot(
       [
         { ref: '@e0', index: 0, depth: 0, type: 'Application', label: 'Shop', rect: { x: 0, y: 0, width: 402, height: 874 } },

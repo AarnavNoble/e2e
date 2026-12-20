@@ -1,9 +1,3 @@
-/**
- * `locator.pressSequentially`: composed in core from the `focus` action and
- * the `keyboard` capability, with no engine contract growth. What the engine
- * sees, what the step records, and what is refused before any node resolves.
- */
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCATOR_ACTION_KINDS, type LocatorActionKind } from '@e2e-dev/core/lib/engine/index';
 import { resolveConfig } from '../../src/config/resolve-run.ts';
@@ -14,7 +8,6 @@ import { stubEngine } from '../helpers/fake-engine.ts';
 
 const FIELD = { ref: { id: 'city', revision: '' }, role: 'textbox' as const, name: 'City' };
 
-/** A screen over an in-memory engine that logs every action and keystroke it receives. */
 async function fieldScreen(shape: { keyboard?: boolean; actions?: readonly LocatorActionKind[] } = {}) {
   const log: string[] = [];
   const locate = vi.fn(async () => [FIELD]);
@@ -46,7 +39,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Puts the test on fake time that jumps to each next timer, so a typing delay costs no wall time. */
 function autoAdvancingTime(): void {
   vi.useFakeTimers();
   vi.setTimerTickMode('nextTimerAsync');
@@ -79,7 +71,6 @@ describe('locator.pressSequentially', () => {
       code: 'ACTION_FAILED',
       message: expect.stringContaining('typing 1 of 2 characters'),
     });
-    // Returned before the 1000 ms pause could elapse; the log proves nothing went out past the cut.
     expect(Date.now() - started).toBeLessThan(1000);
     expect(log).toEqual(['focus:city', 'type:a']);
   });

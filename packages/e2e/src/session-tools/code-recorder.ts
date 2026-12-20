@@ -1,12 +1,3 @@
-/**
- * What `run_code` puts between its code and the objects a test body gets:
- * each object is wrapped so that a call on it runs on the real one and is
- * written down as the test line that repeats it. A call that returns at once,
- * such as a locator query, is a step in a chain, except for a response clone
- * and a split of its body.
- * A call that returns a promise is a line, and what it settled with is its outcome.
- */
-
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ReadableStreamIteratorOptions } from 'node:stream/web';
 import { classifyError, type E2EError } from '@e2e-dev/core/lib/internal/errors';
@@ -14,13 +5,10 @@ import { isPlainObject } from '@e2e-dev/core/lib/internal/options';
 import { isPromiseLike } from '../internal/promise-like.ts';
 import { isLogStream } from '@e2e-dev/core/lib/run/log-stream';
 
-/** `kept` marks a read the draft keeps: a response body read is what shows the whole body arrived, since the request line ends at headers. */
 export type Outcome = { readonly source: string; readonly read: boolean; readonly kept?: true; readonly value: unknown } | { readonly source: string; readonly error: E2EError };
 
-/** What `test_lines` keeps of the code: a line, or why reads a test needs have none. */
 export type Drafted = string | { readonly reason: string };
 
-/** Where the code read a stream in chunks. No line repeats those reads, so the draft says they are missing. */
 interface Gap {
   readonly gap: string;
 }
@@ -33,30 +21,20 @@ interface StreamReader {
   name?: string;
 }
 
-/** What ended the code's turn: it settled on its own, or a timeout or a cancel cut it off. */
 type Turn = 'running' | 'settled' | 'cut';
 
-/** How long a call that was cut off waits for the operation it was in the middle of, which was cancelled with it. */
 const CUT_GRACE_MS = 2_000;
-// A line made while another still runs was not written after it: a test that awaits them in turn would wait on the first alone.
 const ALONGSIDE = ' // ran while the line above was still running; a test needs them in one Promise.all';
 const CALLBACK = ' // the function brings none of the variables run_code declared: declare the ones it uses';
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-/** The readers that consume a response body and answer with plain data. `blob()` and `formData()` answer with an object, which gets a line of its own. */
 const BODY_READS: ReadonlySet<string> = new Set(['json', 'text', 'arrayBuffer', 'bytes']);
 type BodyRead = 'keep' | 'name' | undefined;
 type Cancellation = 'cancel' | 'return';
 const MAX_DEPTH = 50;
 
-/**
- * The promise of one line. `await`, `then`, `catch`, and `finally` all reach
- * `then`, so a line whose `then` nobody called is one the code never waited
- * on: its failure reached nothing in the code.
- */
 class Line<T> extends Promise<T> {
   seen = false;
 
-  // What `then` derives is an ordinary promise, not another line.
   static override get [Symbol.species](): PromiseConstructor {
     return Promise;
   }
@@ -68,12 +46,6 @@ class Line<T> extends Promise<T> {
   }
 }
 
-/**
- * What a call answers once the code was cut off: every member and call gives
- * it back, and awaiting it never ends. Code still running, such as a loop
- * that catches each failure and tries again, stops at its next await with
- * nothing to catch, where an error it swallowed would spin the process.
- */
 const PARKED: unknown = new Proxy(() => undefined, {
   get: (_, key) => {
     if (key === 'then') return () => undefined;
@@ -88,80 +60,59 @@ interface Sent {
   failed: { readonly cause: unknown } | undefined;
 }
 
-/** All descendants of a clone or tee share the same upstream cancellation. */
 interface Split {
-  /** A cancel can settle before the sibling finishes parsing its body. */
   pending: number;
   readonly failedReads: string[];
   readonly calls: { slot: number; called: string; note: string }[];
-  /** A sibling can drain the body instead of cancelling it. */
   lastRead: number;
 }
 
-/** What a line resolves with when its failure was kept for later, as a soft assertion's is: the line failed, and the code goes on. */
 export class KeptFailure {
   constructor(readonly cause: unknown) {}
 }
 
-/** Set while the server runs a function of the code: what that calls is the function's doing, already written in its line. */
 const insideFunction = new AsyncLocalStorage<true>();
 
 export class Recorder {
-  /** One entry per line, in the order the code made them; a line still running holds its place. A gap has its place among them. */
   private readonly slots = new Map<number, Outcome | Gap | undefined>();
   private nextSlot = 0;
   private readonly reals = new WeakMap<object, object>();
   private readonly proxies = new WeakMap<object, object>();
-  /** The test-line text of an object a get or a call gave the code. */
   private readonly sources = new WeakMap<object, string>();
-  /** Each function of the code as the real objects hold it. */
   private readonly handlers = new WeakMap<object, object>();
-  /** The functions of the code a line was written with, and the ones an engine took as text. */
   private readonly functions: object[] = [];
   private readonly sentAsText = new WeakSet<object>();
-  /** Pending and failed calls in invocation order. A fulfilled promise would keep its result alive. */
   private readonly sent = new Set<Sent>();
   private readonly pending = new Set<Sent>();
   private cancelling = 0;
   private readonly splits = new WeakMap<object, Split>();
-  /** The text of each response body the code took, until the draft has checked that it is there. */
   private readonly bodies = new WeakMap<object, string>();
   private readonly checked = new WeakSet<object>();
-  /** The stream each reader or iterator steps through, with its text and the call that took it, and the streams whose gap the draft already has. */
   private readonly readers = new WeakMap<object, StreamReader>();
   private readonly chunked = new WeakSet<object>();
   private readonly summaries = new WeakMap<object, { chunks: number; bytes: number }>();
-  /** How to end each `subscribe` the code made on what the app logged: the call's console, which a listener writes to, ends with the call. */
   private readonly subscriptions: (() => void)[] = [];
-  /** Whether `end` stopped the subscriptions: one made later, as from a timer the code left, stops at once. */
   private unsubscribed = false;
   private turn: Turn = 'running';
 
   constructor(
-    /** The secret ledger, for a string before it is escaped into a line, where the ledger would no longer know it. */
     private readonly redact: (text: string) => string,
-    /** The next number for a name, counted by the session so two calls never declare the same one. */
     private readonly nextHandle: () => number,
-    /** How a test writes a string it does not spell out, such as a credential's username; a string has no identity, so it is known by its value. */
     private readonly named: (text: string) => string | undefined = () => undefined,
   ) {}
 
-  /** The roots whose calls that give a value back only read: the test API's own. An engine's fixture may act and answer at once. */
   private readonly reading = new Set<string>();
 
-  /** Reserve a line in call order. Successful chunk reads can give up their slots as they settle. */
   private reserve(entry?: Outcome | Gap): number {
     const slot = this.nextSlot++;
     this.slots.set(slot, entry);
     return slot;
   }
 
-  /** What became of each line that settled, in the order the code made them. */
   get outcomes(): readonly Outcome[] {
     return [...this.slots.values()].filter((slot): slot is Outcome => slot !== undefined && !('gap' in slot));
   }
 
-  /** What the draft keeps, in the same order: each line that passed, unless it only read, and each gap. A response body read is kept, since the request line ends at headers. */
   get drafted(): readonly Drafted[] {
     return [...this.slots.values()].flatMap((slot): Drafted[] => {
       if (slot === undefined || 'error' in slot) return [];
@@ -170,15 +121,10 @@ export class Recorder {
     });
   }
 
-  /**
-   * `real` as the code holds it: every call on it runs on `real` and is
-   * recorded under `text`.
-   */
   wrap<T extends object>(real: T, text: string, reads = false): T {
     if (reads) this.reading.add(text);
     const known = this.proxies.get(real);
     if (known !== undefined) return known as T;
-    // Not `real` itself: a frozen fixture's members could not be answered with their wrappers.
     const proxy = new Proxy(typeof real === 'function' ? () => undefined : {}, {
       get: (_, key) => (typeof key === 'symbol' ? this.symbol(real, key, text) : this.member(real, key, memberText(text, key))),
       apply: (_, __, args: unknown[]) => this.call(real, undefined, text, args),
@@ -197,21 +143,10 @@ export class Recorder {
     return proxy as T;
   }
 
-  /** The test-line text of something the code holds wrapped, for a result that would otherwise print the real object's insides. */
   textOf(value: unknown): string | undefined {
     return (typeof value === 'object' || typeof value === 'function') && value !== null && this.reals.has(value) ? this.sources.get(value) : undefined;
   }
 
-  /**
-   * Ends the code's turn and waits for the lines still running, so the app is
-   * where they left it. Once `cut` is aborted, by a timeout or a cancel, the
-   * code never runs another call, and an operation that does not end with the
-   * abort is left behind after a moment, so the session is not held for it.
-   * Code that settled may have left a handler behind, such as a route's, and
-   * what that calls later runs as it does in a test, unrecorded. A
-   * subscription it made to what the app logged ends here. Answers the
-   * first failure nothing in the code was there to catch.
-   */
   async end(cut: AbortSignal): Promise<{ readonly unawaited: number; readonly lost: { readonly cause: unknown } | undefined }> {
     this.turn = cut.aborted ? 'cut' : 'settled';
     const unawaited = [...this.pending].filter((sent) => !sent.line.seen).length;
@@ -231,12 +166,10 @@ export class Recorder {
     }
     this.unsubscribed = true;
     for (const unsubscribe of this.subscriptions.splice(0)) unsubscribe();
-    // A line the code waited on gave its failure to the code, which may have chosen to go on, as the loser of a race does.
     const lost = [...this.sent].find((sent) => sent.failed !== undefined && !sent.line.seen);
     return { unawaited, lost: lost?.failed };
   }
 
-  /** A member under a symbol is called on the real object, so what it does leaves no line. A loop over a stream, or over an iterator the code took from one, reads it in chunks, which the draft has to say. */
   private symbol(real: object, key: symbol, text: string): unknown {
     const value = own(real, key);
     const looped = real instanceof ReadableStream ? { stream: real, text } : this.readers.get(real);
@@ -247,7 +180,6 @@ export class Recorder {
     };
   }
 
-  /** Says once, where the reads began, that the code read a stream in chunks. Without those reads a test passes on a transfer that stops early, and only the code knows how far it meant to read. */
   private unwritten(stream: object, text: string, how: string): void {
     if (this.turn !== 'running' || insideFunction.getStore() !== undefined) return;
     this.consuming(stream);
@@ -263,13 +195,6 @@ export class Recorder {
     return this.given(value, text);
   }
 
-  /**
-   * An object the code got at once keeps its text, so a later line that takes
-   * it spells it the same way. One with members of its own is wrapped, so its
-   * calls are recorded too. Plain data, such as a credential and the secret
-   * handle inside it, stays itself; an array stays an array, of items given
-   * the same way; and a promise is the code's own to await.
-   */
   private given(value: unknown, text: string, depth = 0): unknown {
     if ((typeof value !== 'object' && typeof value !== 'function') || value === null || isPromiseLike(value)) return value;
     if (Array.isArray(value) && !isData(value, 0) && depth < MAX_DEPTH) {
@@ -283,7 +208,6 @@ export class Recorder {
     return value;
   }
 
-  /** Narrow nullable response bodies once, whether a line calls a method or forwards the stream. */
   private checkBody(stream: object): void {
     if (this.checked.has(stream)) return;
     const body = this.bodies.get(stream);
@@ -298,11 +222,8 @@ export class Recorder {
     const spelled = (line: boolean, target = text): string => `${target}(${args.map((arg, index) => this.spell(arg, 0, line, requestOptions(index) ? 'request' : undefined)).join(', ')})`;
     const called = spelled(false);
     const recording = this.turn === 'running' && insideFunction.getStore() === undefined;
-    // Asked before the call runs: a line the call itself makes, as a poll's read is, does not run alongside it.
     const alongside = this.pending.size > this.cancelling;
-    // What the app logged is read on a root that also acts, such as `app` or a screen the code was given: told by the stream itself, not by how the line reads.
     const logRead = receiver !== undefined && isLogStream(receiver);
-    // Inspect a data property only. A getter belongs to the real request.
     const options = args[1];
     const body: unknown = requestOptions(1) && isPlainObject(options) ? Object.getOwnPropertyDescriptor(options, 'body')?.value : undefined;
     const upload = body instanceof ReadableStream ? this.reals.get(body) : undefined;
@@ -310,7 +231,6 @@ export class Recorder {
       if (receiver instanceof ReadableStream) this.checkBody(receiver);
       if (upload !== undefined) this.checkBody(upload);
     }
-    // A step of a reader or an iterator answers with data, so it is a read the draft leaves out, and each one is a chunk of whatever size arrived: no line repeats it.
     const reader = receiver === undefined ? undefined : this.readers.get(receiver);
     const chunk = reader !== undefined && (text.endsWith('.read') || text.endsWith('.next')) && this.reading.has(rootOf(text));
     if (chunk) this.unwritten(reader.stream, reader.text, reader.how);
@@ -359,9 +279,7 @@ export class Recorder {
       if (BODY_READS.has(text.slice(text.lastIndexOf('.') + 1))) bodyRead = pending ? 'name' : 'keep';
     }
     const cancellation = cancellationOf(reader, text);
-    // Cancelling a locked stream rejects, but its reader can cancel the same branch.
     const stream = receiver instanceof ReadableStream && !receiver.locked ? receiver : reader?.stream;
-    // A rejected read of an already used or locked body never drained a branch.
     const consumed = unread && receiver.bodyUsed ? receiver : undefined;
     if (upload !== undefined) this.consuming(upload);
     const branch = cancellation === undefined ? consumed ?? upload : stream;
@@ -370,7 +288,6 @@ export class Recorder {
     return this.line(spelled(true, target), returned, text, args, alongside ? ALONGSIDE : '', logRead, bodyRead, split, cancellation, this.textOf(body));
   }
 
-  /** A pending cancellation must start before this read and wait until the sibling has had a chance to drain. */
   private consuming(branch: object): boolean {
     const split = this.splits.get(branch);
     if (split === undefined || split.calls.length === 0) return false;
@@ -378,7 +295,6 @@ export class Recorder {
     return true;
   }
 
-  /** Repeating getReader() for a second cancel would try to lock the stream again. */
   private readerCancel(reader: StreamReader, text: string, cancellation: Cancellation): string {
     if (reader.name === undefined) {
       reader.name = `reader${String(this.nextHandle())}`;
@@ -387,7 +303,6 @@ export class Recorder {
     return `${reader.name}.${cancellation === 'return' ? 'return?.' : 'cancel'}`;
   }
 
-  /** Keep the transfer totals, never the chunk or the promise that delivered it. */
   private chunk(stream: object, returned: PromiseLike<unknown>, source: string): Promise<unknown> {
     const slot = this.reserve();
     const line = new Line<unknown>((resolve, reject) => {
@@ -411,7 +326,6 @@ export class Recorder {
     return this.track(line, (cause) => this.slots.set(slot, { source, error: classifyError(cause) }));
   }
 
-  /** Give each call its own outcome until we know which cancellations succeeded. */
   private line(called: string, returned: PromiseLike<unknown>, text: string, args: readonly unknown[], note: string, logRead: boolean, bodyRead: BodyRead, split: Split | undefined, cancellation: Cancellation | undefined, upload: string | undefined): Promise<unknown> {
     const slot = this.reserve();
     const source = `await ${called};`;
@@ -428,7 +342,6 @@ export class Recorder {
           this.slots.set(slot, { source, error: classifyError(value.cause) });
           resolve(undefined);
         } else if (cancellation === 'return') {
-          // An iterator returns its argument as data, but releasing the stream is an action.
           this.slots.set(slot, { source: source + note, read: false, value: undefined });
           resolve(value);
         } else {
@@ -445,7 +358,6 @@ export class Recorder {
     }, split, cancellation !== undefined);
   }
 
-  /** Start each cancellation in place. Only the last batch can await the others, after any intervening declarations or reads. */
   private finishCancel(split: Split): void {
     if (--split.pending > 0 || split.calls.length === 0) return;
     const calls = split.calls.splice(0).filter(({ slot }) => {
@@ -469,13 +381,11 @@ export class Recorder {
       this.slots.set(slot, { source: `const ${name} = ${called};${note}`, read: false, value: undefined });
       return name;
     });
-    // The draft omits failed reads, but a sibling cancel still needs those branches to close.
     promises.push(...split.failedReads.splice(0));
     const expression = promises.length === 1 ? promises[0]! : `Promise.all([${promises.join(', ')}])`;
     this.slots.set(awaitSlot, { source: `await ${expression};${calls[start]?.note ?? ''}`, read: false, value: undefined });
   }
 
-  /** Observe failures without counting the recorder as a caller awaiting the line. */
   private track(line: Line<unknown>, failed: (cause: unknown) => void, split?: Split, cancelling = false): Promise<unknown> {
     const sent: Sent = { line, failed: undefined, settled: Promise.resolve() };
     const settled = (): void => {
@@ -485,7 +395,6 @@ export class Recorder {
         this.finishCancel(split);
       }
     };
-    // A chained `finally` would clear pending after the caller's `then` or `catch` starts the next line.
     sent.settled = Promise.prototype.then.call(
       line,
       () => {
@@ -503,18 +412,10 @@ export class Recorder {
     return sent.line;
   }
 
-  /**
-   * Plain data is the line's value. Anything with members of its own, such
-   * as a new tab or a list of locators, gets a name, since a test cannot
-   * chain on a promise: the line that made it declares the name and later
-   * lines call it by that.
-   */
   private resolved(value: unknown, slot: number, source: string, alongside: string, text: string, args: readonly unknown[], logRead: boolean, bodyRead: BodyRead): unknown {
     let note = alongside;
-    // A function the server calls is written as its text, which leaves behind the variables of the code it used. A page script is sent as text and never had them.
     if (this.functions.some((code) => !this.sentAsText.has(code) && source.includes(Function.prototype.toString.call(code)))) note = `${CALLBACK}${note}`;
     if (isData(value, 0)) {
-      // A call that gives a value back only read, unless it ran a function of the code's, which may have changed the app.
       const read =
         value !== undefined &&
         (this.reading.has(rootOf(text)) || logRead) &&
@@ -525,7 +426,6 @@ export class Recorder {
         if (typeof value === 'object' && value !== null) this.sources.set(value, name);
         source = `const ${name} = ${source}`;
       }
-      // A body read stays in the draft, so it keeps its note.
       this.slots.set(slot, { source: read && !bodyRead ? source : `${source}${note}`, read, ...(read && bodyRead ? { kept: true as const } : {}), value });
       return value;
     }
@@ -536,21 +436,17 @@ export class Recorder {
     return this.given(value, name);
   }
 
-  /** An argument as the real object takes it: what the code holds wrapped goes in as itself. */
   private real(value: unknown, depth: number, requestOptions = false): unknown {
     if ((typeof value !== 'object' && typeof value !== 'function') || value === null || depth > MAX_DEPTH) return value;
     const real = this.reals.get(value);
     if (real !== undefined) return real;
-    // A constructor or a built-in, such as the `String` of `expect.any(String)`, is known by its identity and has no code of the caller's to run.
     if (typeof value === 'function') return isCallback(value) ? this.handler(value) : value;
-    // Rebuilt only around something wrapped, so an object the code made, or a secret's handle, goes in as itself.
     if (Array.isArray(value)) {
       const items = value.map((item) => this.real(item, depth + 1));
       return items.every((item, index) => item === value[index]) ? value : items;
     }
     if (!isPlainObject(value)) return value;
     if (requestOptions && (hasGetter(value, 'headers') || hasGetter(value, 'body'))) return value;
-    // Rebuilding headers or a streamed body from enumerable properties would lose a custom iterator.
     const entries = Object.entries(value).map(([key, item]) => {
       const keep = requestOptions && (key === 'headers' || (key === 'body' && streamedBody(item) && this.textOf(item) === undefined));
       return [key, keep ? item : this.real(item, depth + 1)] as const;
@@ -558,13 +454,6 @@ export class Recorder {
     return entries.every(([key, item]) => item === Reflect.get(value, key)) ? value : Object.fromEntries(entries);
   }
 
-  /**
-   * A function of the code as the real object gets it: run in the context of
-   * the call that passed it. An engine calls a handler from its own
-   * connection's context, where an error the handler leaves would belong to
-   * no call and reach the process. One function is one handler, so removing
-   * it by itself still finds it.
-   */
   private handler(code: object): object {
     const known = this.handlers.get(code);
     if (known !== undefined) return known;
@@ -572,7 +461,6 @@ export class Recorder {
     const handler = function (this: unknown, ...args: unknown[]): unknown {
       return inCall(() => insideFunction.run(true, () => Reflect.apply(code as (...values: unknown[]) => unknown, this, args)));
     };
-    // An engine sends a page script as its text, and a handler may be told apart by its arity.
     Object.defineProperties(handler, {
       toString: {
         value: () => {
@@ -587,7 +475,6 @@ export class Recorder {
     return handler;
   }
 
-  /** An argument as a test would write it. */
   private spell(value: unknown, depth: number, byName = false, kind?: 'request' | 'headers'): string {
     if (typeof value === 'string' && byName) {
       const named = this.named(value);
@@ -609,28 +496,21 @@ export class Recorder {
     if (depth > MAX_DEPTH) return 'undefined';
     if (Array.isArray(value)) return `[${value.map((item) => this.spell(item, depth + 1, byName)).join(', ')}]`;
     if (value instanceof Date) return `new Date(${String(value.getTime())})`;
-    // What `request` takes beside plain data and a test can write in one expression, each string through the ledger like any other.
     if (value instanceof URLSearchParams || value instanceof Headers) {
-      // A name is spelled out: only a value may be a credential's username, as with the keys of a plain object.
       const entries = [...value].map(([name, item]) => `[${this.spell(name, depth + 2)}, ${this.spell(item, depth + 2, byName)}]`);
       return `new ${value instanceof Headers ? 'Headers' : 'URLSearchParams'}([${entries.join(', ')}])`;
     }
-    // An object only its maker can write, such as a FormData or bytes. Written as `undefined`, the line would run in a test and act without it, so it throws there instead.
     if (!isPlainObject(value)) return `(() => { throw new Error('run_code passed ${describeClass(value)} here: build it in the test'); })()`;
     if (kind === 'request' && hasGetter(value, 'headers')) return REBUILD_HEADERS;
     if (kind === 'request' && hasGetter(value, 'body')) return REBUILD_BODY;
-    // Unlike an omitted option, an undefined header sends the literal text "undefined".
     const entries = Object.entries(value).filter(([, item]) => kind === 'headers' || item !== undefined);
-    // `__proto__: x`, quoted or not, sets the prototype of a literal; only a computed key makes it an own property.
     const keyOf = (key: string): string => {
       if (key === '__proto__') return "['__proto__']";
       return IDENTIFIER.test(key) ? key : JSON.stringify(key);
     };
     const fields = entries.map(([key, item]) => {
-      // Only request options give pairs this meaning. A JSON payload can have its own headers array.
       if (kind === 'request' && key === 'headers') return `headers: ${this.spellHeaders(item, depth + 1, byName)}`;
       if (kind === 'request' && key === 'body' && streamedBody(item)) {
-        // A response body has a recorded source. Only a stream the caller made needs rebuilding.
         const source = this.textOf(item);
         return `body: ${source ?? REBUILD_BODY}`;
       }
@@ -639,7 +519,6 @@ export class Recorder {
     return `{ ${fields.join(', ')} }`;
   }
 
-  /** Leave a one-shot iterator for the real call. Reading it to draft a line could empty it. */
   private spellHeaders(value: unknown, depth: number, byName: boolean): string {
     if (Array.isArray(value)) {
       if (!dataArray(value)) return REBUILD_HEADERS;
@@ -655,13 +534,11 @@ export class Recorder {
   }
 }
 
-/** Returning an iterator only cancels the branch when it was taken without preventCancel. */
 function cancellationOf(reader: StreamReader | undefined, text: string): Cancellation | undefined {
   if (reader !== undefined && !reader.preventCancel && text.endsWith('.return')) return 'return';
   return text.endsWith('.cancel') ? 'cancel' : undefined;
 }
 
-/** clone() replaces the original body. Both responses and their new streams inherit the same split. */
 function splitBody(receiver: object | undefined, returned: unknown, text: string): readonly (object | null)[] | undefined {
   if (text.endsWith('.clone') && receiver instanceof Response && returned instanceof Response) return [receiver, returned, receiver.body, returned.body];
   if (text.endsWith('.tee') && receiver instanceof ReadableStream && Array.isArray(returned)) return returned.filter((stream) => stream instanceof ReadableStream);
@@ -672,22 +549,18 @@ const REBUILD_HEADERS = `(() => { throw new Error('run_code passed custom header
 
 const REBUILD_BODY = `(() => { throw new Error('run_code passed a custom body here: build it in the test'); })()`;
 
-/** Leave the options getter for the request itself. */
 function hasGetter(options: object, key: string): boolean {
   return Object.getOwnPropertyDescriptor(options, key)?.get !== undefined;
 }
 
-/** A one-shot body must reach the request untouched, even when it looks like a plain object. */
 function streamedBody(value: unknown): boolean {
   return typeof value === 'object' && value !== null && Symbol.asyncIterator in value;
 }
 
-/** A plain literal cannot preserve an object's string conversion. */
 function opaqueHeader(value: unknown): boolean {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 
-/** Inspect slots without running a getter or consuming a custom iterator. */
 function dataArray(value: unknown): value is readonly unknown[] {
   if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || Object.hasOwn(value, Symbol.iterator)) return false;
   for (let i = 0; i < value.length; i++) {
@@ -697,7 +570,6 @@ function dataArray(value: unknown): value is readonly unknown[] {
   return true;
 }
 
-/** Only ordinary records and built-ins with their original iterator can be spelled as data. */
 function customHeaders(value: unknown): boolean {
   if (value instanceof Headers || value instanceof URLSearchParams) {
     const prototype = value instanceof Headers ? Headers.prototype : URLSearchParams.prototype;
@@ -709,28 +581,23 @@ function customHeaders(value: unknown): boolean {
     property.enumerable && (property.get !== undefined || opaqueHeader(property.value)));
 }
 
-/** A member under a symbol, such as an iterator: called on the real object, whose private fields a wrapper does not have. */
 function own(real: object, key: symbol): unknown {
   const value: unknown = Reflect.get(real, key, real);
   return typeof value === 'function' ? (value.bind(real) as unknown) : value;
 }
 
-/** `a FormData`, for the class of an object a line cannot write; only a name an identifier could be, so it cannot end the string it is written in. */
 function describeClass(value: object): string {
   const name: unknown = value.constructor?.name;
   if (typeof name !== 'string' || !IDENTIFIER.test(name)) return 'an object';
   return `${/^[AEIO]/.test(name) ? 'an' : 'a'} ${name}`;
 }
 
-/** Test API calls that give a value back and still act: a locator's screenshot scrolls the app and leaves a file, `stopRecording` ends a recording, and a page script may change the page. */
 const ANSWERING_ACTIONS: ReadonlySet<string> = new Set(['screenshot', 'stopRecording', 'evaluate', 'callTool']);
 
-/** The first name of a line's text: the object in scope it starts from. */
 function rootOf(text: string): string {
   return /^[A-Za-z_$][\w$]*/.exec(text)?.[0] ?? '';
 }
 
-/** Spells member `key` of `text` the way code would read it: `a.b`, `a[0]`, or `a["eu-west"]`. */
 function memberText(text: string, key: string): string {
   if (/^\d+$/.test(key)) {
     return `${text}[${key}]`;
@@ -739,18 +606,15 @@ function memberText(text: string, key: string): string {
   return IDENTIFIER.test(key) ? `${text}.${key}` : `${text}[${JSON.stringify(key)}]`;
 }
 
-/** Whether a function is code the caller wrote to be called, and not a class or a built-in passed by name. */
 function isCallback(value: object): boolean {
   const source = Function.prototype.toString.call(value);
   return !source.startsWith('class') && !/\{\s*\[native code\]\s*\}$/.test(source);
 }
 
-/** Whether a value is plain data all the way down, with no members of its own to call. */
 function isData(value: unknown, depth: number): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return true;
   if (typeof value !== 'object' || depth > MAX_DEPTH) return false;
-  // Values with internal slots, which only their own object can answer for: wrapped, a buffer's bytes or a map's entries are out of reach.
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return true;
   if (value instanceof Map || value instanceof Set) return true;
   if (value instanceof Date || value instanceof RegExp || value instanceof URL) return true;

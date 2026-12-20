@@ -1,16 +1,9 @@
-/**
- * Pixel reads for the canvas scenarios, whose state lives in paint only: a
- * point in canvas pixels mapped to the viewport through the element's box,
- * the colour of one pixel, and how many pixels of a band hold one colour.
- */
-
 import type { WebScreen } from '@e2e-dev/web';
 import type { Point } from 'e2e';
 
 export type Band = { x: number; y: number; width: number; height: number };
 export type Size = { width: number; height: number };
 
-/** Maps a point in canvas pixels to the viewport through the canvas's current box. */
 export async function onCanvas(screen: WebScreen, size: Size, point: Point): Promise<Point> {
   const box = await screen.locator('canvas').boundingBox();
   if (box === null) throw new Error('the canvas has no box');
@@ -20,7 +13,6 @@ export async function onCanvas(screen: WebScreen, size: Size, point: Point): Pro
   };
 }
 
-/** Reads one canvas pixel as `[r, g, b]`; the page keeps this state in paint only. */
 export function pixelAt(screen: WebScreen, point: Point): Promise<number[]> {
   return screen.evaluate(
     (at: { x: number; y: number }) => {
@@ -32,7 +24,6 @@ export function pixelAt(screen: WebScreen, point: Point): Promise<number[]> {
   );
 }
 
-/** Counts the canvas pixels painted exactly `color` inside a canvas-space band. */
 export function countColor(screen: WebScreen, band: Band, color: number[]): Promise<number> {
   return screen.evaluate(
     (input: { band: Band; color: number[] }) => {

@@ -4,8 +4,6 @@ import { expect } from 'e2e';
 test.describe('debounced search', () => {
   test.beforeEach(async ({ screen }) => {
     await screen.navigate('/e/debounced-search');
-    // Every keystroke resets the debounce; the portal listbox opens once after
-    // the last one plus the fake search round trip.
     await screen.getByRole('combobox').pressSequentially('trail mix');
     await expect(screen.getByRole('combobox')).toBeExpanded();
     await expect(screen.getByRole('option')).toHaveCount(5);

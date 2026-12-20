@@ -1,10 +1,3 @@
-/**
- * The recorder's segment bookkeeping over a scripted page: one segment per
- * page, a failed stop that still left a file kept, a lost segment reported at
- * stop, and every hook a no-op until armed. The real screencast is covered by
- * the lifecycle integration test.
- */
-
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -15,16 +8,9 @@ import { VideoRecorder } from '../../src/video.ts';
 
 const VIEWPORT = { width: 320, height: 200 };
 
-
-/** The file each segment's blob read, by the name the fake page wrote into it. */
 function fileNames(segments: readonly VideoFile[]): Promise<string[]> {
   return Promise.all(segments.map((segment) => segment.data.text()));
 }
-/**
- * A page whose screencast writes its file on start unless told not to, sends
- * its first frame at once (or after `firstFrameMs`, or never with `null`)
- * and records frame/stop order, and can fail to stop.
- */
 function fakePage(options: { writes?: boolean; stopError?: Error; startError?: Error; viewport?: { width: number; height: number }; firstFrameMs?: number | null } = {}) {
   const started: string[] = [];
   const sizes: { width: number; height: number }[] = [];
@@ -40,7 +26,6 @@ function fakePage(options: { writes?: boolean; stopError?: Error; startError?: E
         started.push(file);
         sizes.push(size);
         startOptions.push({ path: file, size, ...rest });
-        // Each file holds its own name, so a segment's blob says which file it read.
         if (options.writes !== false) writeFileSync(file, path.basename(file));
         const firstFrameMs = options.firstFrameMs === undefined ? 0 : options.firstFrameMs;
         if (firstFrameMs !== null) {
@@ -82,7 +67,6 @@ describe('VideoRecorder', () => {
     await video.arm(silent.page);
     const started = Date.now();
     await video.stop();
-    // A page that never repaints ends after the bound, not never.
     expect(silent.stopped.at[0]! - started).toBeGreaterThanOrEqual(990);
     expect(silent.stopped.at[0]! - started).toBeLessThan(3_000);
   });
@@ -93,7 +77,6 @@ describe('VideoRecorder', () => {
     const second = fakePage({ viewport: { width: 390, height: 600 } });
     await video.arm(first.page);
     expect(first.started).toEqual([path.join(dir, 'video.webm')]);
-    // A restart ends the segment before its page closes, then opens another page: the next segment.
     await video.pageClosing();
     expect(first.stopped.count).toBe(1);
     await video.pageOpened(second.page);
@@ -110,7 +93,6 @@ describe('VideoRecorder', () => {
     const page = fakePage();
     await video.arm(page.page);
     expect(await fileNames(await video.stop())).toEqual(['video.webm']);
-    // Disarmed between recordings: a page opened now starts nothing.
     await video.pageOpened(fakePage().page);
     await video.arm(page.page);
     expect(await fileNames(await video.stop())).toEqual(['video-part2.webm']);
@@ -153,7 +135,6 @@ describe('VideoRecorder', () => {
     expect(caught).toBeInstanceOf(EngineError);
     expect(String((caught as Error).message)).toContain('video.webm');
     expect(String((caught as Error).message)).toContain('screencast stop failed');
-    // Reported, then forgotten: the next stop has nothing to say.
     expect(await video.stop()).toEqual([]);
     expect(existsSync(path.join(dir, 'video.webm'))).toBe(false);
   });
@@ -166,7 +147,6 @@ describe('VideoRecorder', () => {
     await video.pageClosing();
     await video.pageOpened(broken.page);
     await expect(video.stop()).rejects.toThrow('video-part2.webm');
-    // A host that retries the stop gets what did finalize, so nothing on disk goes unreported.
     expect(await fileNames(await video.stop())).toEqual(['video.webm']);
   });
 

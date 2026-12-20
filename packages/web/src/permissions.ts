@@ -1,13 +1,6 @@
-/**
- * A web target's `app.permissions`: the browser permissions every page of an
- * attempt holds, or `'all'` for every one its browser grants. The surface
- * grants them on each context the attempt opens.
- */
-
 import { ConfigurationError, rejectUnknownKeys, type AppPermissionState } from '@e2e-dev/core/engine';
 import type { BrowserName } from './browser-connection.ts';
 
-/** The permission names Playwright grants on each browser (playwright-core 1.66). */
 const BROWSER_PERMISSIONS = {
   chromium: [
     'accelerometer', 'ambient-light-sensor', 'background-sync', 'camera', 'clipboard-read', 'clipboard-write',
@@ -18,18 +11,10 @@ const BROWSER_PERMISSIONS = {
   webkit: ['camera', 'clipboard-read', 'geolocation', 'microphone', 'notifications', 'screen-wake-lock'],
 } as const satisfies Record<BrowserName, readonly string[]>;
 
-/** True for a state `app.permissions` maps a name to. */
 function isPermissionState(state: unknown): state is AppPermissionState {
   return state === 'grant' || state === 'deny' || state === 'reset';
 }
 
-/**
- * Checks `app.permissions`: `'all'`, or an object of permission name to
- * grant, deny, or reset, an `undefined` entry left out. Refuses a permission
- * `browser` cannot grant, and any state but `grant`: Playwright only grants,
- * and Chromium denies every permission a grant leaves out, so neither `deny`
- * nor `reset` can mean what it does on a device.
- */
 export function validatePermissions(browser: BrowserName, declared: unknown): void {
   const where = 'app.permissions';
   if (declared === undefined || declared === 'all') return;
@@ -53,22 +38,12 @@ export function validatePermissions(browser: BrowserName, declared: unknown): vo
   }
 }
 
-/** The permission names a context on `browser` is granted for the app's declared `permissions`: each one `browser` grants for `'all'`, else the map's granted names. */
 export function grantedPermissions(browser: BrowserName, permissions: unknown): readonly string[] {
   if (permissions === 'all') return BROWSER_PERMISSIONS[browser];
   if (typeof permissions !== 'object' || permissions === null) return [];
   return Object.entries(permissions).filter(([, state]) => state === 'grant').map(([name]) => name);
 }
 
-/**
- * Grants `names` on a context. A browser older than the list (a CDP attach to
- * an older Chrome) refuses the whole call over one permission type it does
- * not know. For `'all'` (`skipUnknown`) that name is left out and the rest
- * granted; a named grant keeps the refusal, since the user can drop the name.
- * Playwright keeps a refused name among the context's grants, so the context's
- * grants are cleared before each retry; this runs on a fresh context, before
- * anything else is granted on it.
- */
 export async function grantPermissions(
   context: { grantPermissions(permissions: string[]): Promise<void>; clearPermissions(): Promise<void> },
   names: readonly string[],
@@ -88,12 +63,6 @@ export async function grantPermissions(
   }
 }
 
-/**
- * The name among `names` a browser refused as an unknown permission type, which Playwright sends
- * camel-cased (`localNetworkAccess`). Only names whose protocol type is their camel-cased web name match
- * (the ones new in recent Chrome: `localNetworkAccess`, `storageAccess`, `localFonts`); a refused
- * `wakeLockScreen`, `clipboardSanitizedWrite`, `videoCapture` or `sensors` still fails `'all'`.
- */
 function unknownPermission(error: unknown, names: readonly string[]): string | undefined {
   const type = /Unknown permission type: ([A-Za-z]+)/.exec(error instanceof Error ? error.message : '')?.[1];
   if (type === undefined) return undefined;

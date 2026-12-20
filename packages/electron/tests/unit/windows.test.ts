@@ -8,7 +8,6 @@ import type { ElectronSurface } from '../../src/surface.ts';
 import { closedScreen, nodeId, screenId, Windows, type AppWindow } from '../../src/windows.ts';
 import { testSteps } from './helpers/steps.ts';
 
-/** The part of a page target the registry reads: its URL, whether it closed, and its close event. */
 class FakePage extends EventEmitter {
   private closed = false;
   readonly address: string;
@@ -45,7 +44,6 @@ describe('Windows', () => {
     const main = open(windows);
     const popup = open(windows);
     const listing = windows.screens(async (window) => {
-      // The popup closes while the main window's renderer is still answering.
       if (window.serial === main.serial) popup.page.close();
       return `window ${window.serial}`;
     });
@@ -121,7 +119,6 @@ describe('Windows', () => {
     expect(() => windows.bind(inBackground, screenId(shown!))).toThrow(expect.objectContaining({ code: 'NODE_STALE', message: expect.stringMatching(/another window than the one the call names/) }));
     expect(() => windows.bind(inBackground, FIRST_SCREEN)).toThrow(/another window than the one the call names/);
     expect(() => windows.bind({ id: nodeId(shown!, 0, 'n7'), revision: '' }, screenId(background!))).toThrow(/another window than the one the call names/);
-    // The first window stays the one FIRST_SCREEN binds in once another is shown.
     windows.show(1);
     expect(windows.bind({ id: nodeId(shown!, 0, 'n7'), revision: '' }, FIRST_SCREEN)).toEqual({ window: shown, node: 'n7' });
     second.page.close();
@@ -135,12 +132,10 @@ describe('Windows', () => {
     const second = open(windows);
     const id = String(second.serial);
     expect(windows.resolve(id)).toMatchObject({ kind: 'window', window: { serial: second.serial } });
-    // Naming a window never shows it.
     expect(windows.current()?.serial).toBe(first.serial);
     second.page.close();
     expect(windows.resolve(id)).toEqual({ kind: 'closed', screen: id });
     expect(windows.resolve('99')).toEqual({ kind: 'closed', screen: '99' });
-    // A window opened later gets an id of its own, never the closed one's.
     expect(open(windows).serial).not.toBe(second.serial);
     expect(windows.resolve(undefined)).toMatchObject({ kind: 'window', window: { serial: first.serial } });
   });
@@ -149,7 +144,6 @@ describe('Windows', () => {
     const windows = new Windows();
     expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'none' });
     expect(windows.resolve(undefined)).toEqual({ kind: 'none' });
-    // A window named by id was open once: with none open it has closed.
     expect(windows.resolve('1')).toEqual({ kind: 'closed', screen: '1' });
     const first = open(windows);
     const second = open(windows);
@@ -161,12 +155,10 @@ describe('Windows', () => {
     expect(windows.first()).toBeUndefined();
     expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'closed', screen: FIRST_SCREEN });
     expect(closedScreen(FIRST_SCREEN)).toMatchObject({ code: 'ACTION_FAILED', message: 'the first screen, the one `screen` stays on, has closed; context.screens() lists the open ones' });
-    // A window that opens beside another does not become first.
     const third = open(windows);
     expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'closed', screen: FIRST_SCREEN });
     second.page.close();
     third.page.close();
-    // No window is open: none has closed under the name, and the next to open takes it.
     expect(windows.resolve(FIRST_SCREEN)).toEqual({ kind: 'none' });
     const fourth = open(windows);
     expect(windows.resolve(FIRST_SCREEN)).toMatchObject({ kind: 'window', window: { serial: fourth.serial } });

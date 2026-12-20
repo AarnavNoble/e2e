@@ -1,5 +1,3 @@
-/** Request failures as callers catch them and as the built CLI reports them. */
-
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -53,7 +51,6 @@ it('preserves arbitrary abort reasons by identity behind a non-enumerable getter
   expect(server.requests).toEqual([]);
 });
 
-/** An embedded artifact may start at any of the three base64 byte offsets. */
 function containsMarker(text: string, marker: string): boolean {
   return text.includes(marker) || [0, 1, 2].some((offset) =>
     text.includes(Buffer.from('x'.repeat(offset) + marker).toString('base64').slice(4, -4)));

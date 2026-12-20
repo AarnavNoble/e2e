@@ -4,7 +4,6 @@ import { decodeSync } from '@swc/anyfiles-image';
 import { test } from '@e2e-dev/electron';
 import { credentials, expect } from 'e2e';
 
-/** The engine error code under a failed step. */
 function causeCode(error: unknown): string | undefined {
   return (error as { cause?: { code?: string } } | undefined)?.cause?.code;
 }
@@ -27,7 +26,6 @@ test.describe('sign-in window', () => {
     await expect(screen.getByTestId('status')).toHaveText('Signed in as ada on Team, remembered (main process saw 7 characters)');
     const signIns = await app.evaluate(() => (globalThis as unknown as { testbedState: { signIns: unknown[] } }).testbedState.signIns);
     expect(signIns).toEqual([{ username: 'ada', plan: 'Team', remember: true }]);
-    // The function's own error is the test's, whatever it says.
     const thrown = await app.evaluate(() => {
       throw new Error('the dialog has been closed by the user');
     }).then(() => undefined, (error: unknown) => error);
@@ -36,7 +34,6 @@ test.describe('sign-in window', () => {
     // @ts-expect-error A function that takes an argument must be given one.
     const missingArgument = (): Promise<number> => app.evaluate((_main, arg: { readonly times: number }) => arg.times);
     expect(typeof missingArgument).toBe('function');
-    // The module is typed by the project's electron package.
     expect(await app.evaluate(({ app: main }) => main.isReady())).toBe(true);
     // @ts-expect-error Electron's app has no such method.
     const unknownMethod = (): Promise<unknown> => app.evaluate(({ app: main }) => main.notAnElectronMethod());
@@ -66,7 +63,6 @@ test.describe('sign-in window', () => {
     await expect(screen.getByTestId('due')).toHaveValue('2026-03-04');
     const malformed = await screen.getByTestId('due').fill('next week', { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
     expect(String(malformed)).toContain('does not take');
-    // A refused value leaves the field as it was.
     await expect(screen.getByTestId('due')).toHaveValue('2026-03-04');
     const seats = screen.getByTestId('seats');
     const notNumber = await seats.fill('many', { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
@@ -75,7 +71,6 @@ test.describe('sign-in window', () => {
     await seats.fill('12');
     await expect(seats).toHaveValue('12');
     await expect(screen.getByTestId('notes')).toHaveValue('Bring the badge');
-    // A select holds its options' text, so it is not empty, and with no readonly attribute it is editable.
     await expect(region).not.toBeEmpty();
     await expect(region).toBeEditable();
   });
@@ -120,16 +115,13 @@ test.describe('sign-in window', () => {
     const invite = screen.getByTestId('invite');
     await invite.fill('ABC-123');
     await expect(invite).toHaveValue('ABC-123');
-    // An empty fill is a Delete key, as Playwright's: a field that swallows keys keeps its text, as on the web.
     await invite.clear();
     await expect(invite).toHaveValue('ABC-123');
   });
 
   test('sends no text once a fill has run out of time', async ({ screen }) => {
     const refused = await screen.getByTestId('slow').fill('late', { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
-    // Focus went to the field before the time ran out, so the step may have reached the app and is never retried.
     expect(causeCode(refused)).toBe('ACTION_MAY_HAVE_COMMITTED');
-    // The focus handler returns after two seconds; a fill still running then would type now.
     await new Promise((resolve) => setTimeout(resolve, 2500));
     await expect(screen.getByTestId('slow')).toHaveValue('');
   });
@@ -142,7 +134,6 @@ test.describe('sign-in window', () => {
   test('drags to a drop zone below the edge of the window', async ({ screen }) => {
     await screen.getByRole('button', 'Drag me').dragTo(screen.getByRole('button', 'Drop here'));
     await expect(screen.getByTestId('drag-result')).toHaveText('Dropped drag-source on the zone');
-    // A drop target another element covers is not dropped on.
     const covered = await screen.getByRole('button', 'Drag me').dragTo(screen.getByRole('button', 'Covered zone'), { timeout: 1500 }).then(() => undefined, (error: unknown) => error);
     expect(String(covered)).toContain('would receive the click');
   });
@@ -150,9 +141,7 @@ test.describe('sign-in window', () => {
   test('stops typing once pressSequentially has run out of time', async ({ screen }) => {
     const laggy = screen.getByTestId('laggy');
     const refused = await laggy.pressSequentially('abcdefgh', { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
-    // The time runs out between two keys or under one: either way the step says it timed out, and is never retried.
     expect(['OPERATION_TIMEOUT', 'ACTION_MAY_HAVE_COMMITTED']).toContain(causeCode(refused));
-    // Eight keys take 2.4 seconds; typing that went on past the timeout would finish by now.
     await new Promise((resolve) => setTimeout(resolve, 3000));
     expect((await laggy.inputValue()).length).toBeLessThan(8);
   });
@@ -173,10 +162,8 @@ test.describe('sign-in window', () => {
     const notFilled = await field.fill('typed', { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
     expect(String(notFilled)).toContain('it is disabled');
     await expect(field).toHaveValue('');
-    // A nearer aria-disabled="false" enables a control again.
     await screen.getByRole('button', 'Unlocked action').tap();
     await expect(screen.getByTestId('link-result')).toHaveText('Unlocked action ran');
-    // A disabled fieldset disables its form controls, not a link inside it.
     await screen.getByRole('link', 'Open archive').tap();
     await expect(screen.getByTestId('link-result')).toHaveText('Archive opened');
   });
@@ -205,7 +192,6 @@ test.describe('sign-in window', () => {
     await expect(screen.getByTestId('attachment-name')).toHaveText('settings.html');
     const missing = await attachment.setInputFiles('app/no-such-file.txt').then(() => undefined, (error: unknown) => error);
     expect(missing).toMatchObject({ code: 'INVALID_ARGUMENT' });
-    // A directory is no file to an input without webkitdirectory, though the DevTools protocol would attach it as one named after it.
     const directory = await attachment.setInputFiles('app').then(() => undefined, (error: unknown) => error);
     expect(directory).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringMatching(/takes no directory/) });
     await expect(screen.getByTestId('attachment-name')).toHaveText('settings.html');
@@ -221,38 +207,28 @@ test.describe('sign-in window', () => {
     await counter.getByRole('button', 'Add one').dblclick();
     await expect(screen.getByTestId('count')).toHaveText('3');
     await expect(screen.locator('#increment')).toHaveText('Add one');
-    // Each run of text is found on its own, as on the web, and the line reads as all of them.
     await expect(screen.getByText('$10')).toBeVisible();
     await expect(screen.getByText('Price')).toHaveCount(1);
     await expect(screen.getByTestId('price')).toHaveText('Price $10');
-    // A label wrapping a field is a container Chromium's tree leaves out; a selector still reaches it.
     await expect(screen.locator('#sign-in > label').first()).toHaveText('Username');
     await expect(screen.locator('#sign-in > label')).toHaveCount(4);
-    // A web component's content is in an open shadow root.
     await expect(screen.locator('.badge')).toHaveText('Beta');
-    // A hidden element is still there for a selector to count.
     await expect(screen.locator('#spinner')).toHaveCount(1);
     await expect(screen.locator('#spinner')).toBeHidden();
-    // A hidden match keeps its place in the document and its text, and a test id finds it too.
     await expect(screen.locator('.row').first()).toHaveAttribute('id', 'row-first');
     expect(await screen.locator('.row').first().textContent()).toBe('First row');
     await expect(screen.getByTestId('row')).toHaveCount(2);
     await expect(screen.getByTestId('row', { visible: true })).toHaveText('Second row');
-    // A hidden password field is still a secure one: its attributes are not read.
     const denied = await screen.locator('#stashed-key').getAttribute('value').then(() => undefined, (error: unknown) => error);
     expect(denied).toMatchObject({ code: 'POLICY_DENIED' });
-    // Reads at the same time keep their own handles.
     expect(await Promise.all([screen.locator('#increment').count(), screen.locator('#items li').count()])).toEqual([1, 40]);
   });
 
   test('reads inline markup, images, and a label the way the web does', async ({ screen }) => {
-    // An inline element Chromium leaves out of the tree is visible, and its text is read once.
     await expect(screen.getByTestId('inline')).toBeVisible();
     await expect(screen.getByTestId('inline')).not.toBeHidden();
     await expect(screen.getByText('inline text')).toHaveCount(1);
-    // A wrapper with no box of its own shows what it holds.
     await expect(screen.getByTestId('contents')).toBeVisible();
-    // Text keeps the white space of its source, and none between inline markup.
     await expect(screen.getByTestId('sentence')).toHaveText('Signed in as ada.');
     await expect(screen.getByText('€20')).toHaveCount(1);
     await expect(screen.getByRole('img', 'Company logo')).toHaveCount(1);
@@ -261,7 +237,6 @@ test.describe('sign-in window', () => {
 
   test('chooses an option by label before text, and waits for a late state', async ({ screen }) => {
     await screen.getByTestId('tier').selectOption('Pro');
-    // The second option's label is Pro; the first only has that text, under another label.
     await expect(screen.locator('[data-testid="tier"] option:checked')).not.toHaveAttribute('label', 'Basic');
     await screen.getByTestId('late-check').check();
     await expect(screen.getByTestId('late-check')).toBeChecked();
@@ -273,7 +248,6 @@ test.describe('sign-in window', () => {
     await screen.getByText('Save', { exact: true }).tap();
     await expect(screen.getByTestId('word-result')).toHaveText('Word button clicked');
     await screen.getByRole('button', 'Ask').tap();
-    // The app asked its user something and nothing answered: the next step says so, once.
     const unanswered = await expect(screen.getByTestId('ask-result')).toHaveText('confirm returned false').then(() => undefined, (error: unknown) => error);
     expect(String((unanswered as { cause?: unknown } | undefined)?.cause ?? unanswered)).toMatch(/unhandled confirm dialog: Sure\?; answer it with context\.onDialog\('accept'\)/);
     await expect(screen.getByTestId('ask-result')).toHaveText('confirm returned false');
@@ -351,7 +325,6 @@ test.describe('screenshots', () => {
     expect(field).not.toBeNull();
     expect(beside).not.toBeNull();
     const image = decode(new Uint8Array(readFileSync(await screen.screenshot('filled'))));
-    // The capture's width over the content's is its scale: the window's own width counts its frame on Windows.
     const { width } = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getContentBounds());
     const scale = image.width / width;
     expect(blackShare(image, field!, scale)).toBe(1);
@@ -372,7 +345,6 @@ test.describe('screenshots', () => {
     await app.open();
     const password = screen.getByTestId('password');
     await password.fill(credentials.user('ada').password);
-    // A window shorter than the form leaves the password field below its bottom edge.
     const scale = await app.evaluate(({ BrowserWindow, screen: displays }) => {
       const window = BrowserWindow.getAllWindows()[0]!;
       window.setContentSize(window.getContentBounds().width, 60);
@@ -392,7 +364,6 @@ test.describe('screenshots', () => {
     await expect(settings.getByRole('textbox', 'Vault key')).toHaveCount(1);
     const refused = await settings.getByRole('textbox', 'Vault key').screenshot('vault').then(() => undefined, (error: unknown) => error);
     expect(refused).toMatchObject({ code: 'POLICY_DENIED' });
-    // The observation's pixels, what an agent and toHaveScreenshot read, are withheld too.
     const compared = await expect(settings).toHaveScreenshot('vault.png', { timeout: 2000 }).then(() => undefined, (error: unknown) => error);
     expect(compared).toMatchObject({ code: 'POLICY_DENIED' });
   });
@@ -409,13 +380,11 @@ test.describe('windows', () => {
     expect([await screen.isActive(), await settings.isActive()]).toEqual([false, true]);
     await settings.getByRole('switch', 'Dark mode').check();
     await expect(settings.getByTestId('theme')).toHaveText('Theme: dark');
-    // A reload of the screen starts its document over, and leaves the first window as it was.
     await settings.reload();
     await expect(settings.getByTestId('theme')).toHaveText('Theme: light');
     await settings.getByRole('switch', 'Dark mode').check();
     await expect(settings.getByTestId('theme')).toHaveText('Theme: dark');
     const [main, second] = await context.screens();
-    // The same window is the same object, however a test came by it.
     expect(second === settings).toBe(true);
     expect((await context.waitForScreen({ title: 'Settings' })) === settings).toBe(true);
     expect([await main!.title(), await main!.isActive()]).toEqual(['Sign In', false]);
@@ -427,7 +396,6 @@ test.describe('windows', () => {
     for (const invalid of [null, 5, { title: 123 }, { url: 123 }, { title: { toString: null } }]) {
       expect(() => context.waitForScreen(invalid as never)).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT', category: 'test' }));
     }
-    // A RegExp made in another realm is one too.
     expect(await (await context.waitForScreen({ title: runInNewContext('/^Settings$/') as RegExp })).title()).toBe('Settings');
     const none = await context.waitForScreen(() => Promise.resolve(), { timeout: 500 }).then(() => undefined, (error: unknown) => error);
     expect(none).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/no new screen was open in time/) });
@@ -460,7 +428,6 @@ test.describe('windows', () => {
     expect(await screen.isActive()).toBe(true);
     await expect(screen.getByTestId('status')).toHaveText('Not signed in');
     expect(await settings.activate().then(() => undefined, (error: unknown) => error)).toMatchObject({ code: 'ACTION_FAILED' });
-    // A trigger that does not return its promise, as JavaScript allows: the window it opens is still waited for.
     const unreturned = await context.waitForScreen((() => {
       void screen.getByRole('button', 'Open settings').tap();
     }) as unknown as () => Promise<void>);
@@ -476,7 +443,6 @@ test.describe('windows', () => {
   });
 });
 
-/** A decoded capture: its width, its pixels rows top to bottom, and how many bytes each takes (3 for RGB, 4 for RGBA). */
 interface Image {
   readonly width: number;
   readonly pixels: Uint8Array;
@@ -488,7 +454,6 @@ function decode(png: Uint8Array): Image {
   return { width, pixels, channels: pixels.length / (width * height) };
 }
 
-/** The share of opaque black pixels inside a box given in CSS pixels, a pixel in from each edge so rounding never reaches outside it. */
 function blackShare(image: Image, box: { x: number; y: number; width: number; height: number }, scale: number): number {
   const left = Math.ceil(box.x * scale) + 1;
   const top = Math.ceil(box.y * scale) + 1;

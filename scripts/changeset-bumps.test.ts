@@ -9,7 +9,6 @@ const versions = new Map([
   ['stable', '1.2.0'],
 ]);
 
-/** The disallowed bumps of a changeset file with `frontmatter` and `summary`. */
 function check(frontmatter: string, summary: string) {
   return disallowedBumps(parseChangesetFile(`---\n${frontmatter}\n---\n\n${summary}\n`), versions);
 }

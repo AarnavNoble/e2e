@@ -12,7 +12,6 @@ const REPORT = JSON.parse(
 
 const TEMPLATE = `<!doctype html><script id="e2e-app">window.e2eReportPayload=${PAYLOAD_PLACEHOLDER};\n</script>`;
 
-/** The payload the page would parse back out of a filled template. */
 function parsePayload(page: string): ReportPayload {
   const match = /window\.e2eReportPayload=([^\n]*?);\n/u.exec(page);
   if (match?.[1] === undefined) throw new Error('no payload script in the page');
@@ -74,7 +73,6 @@ describe('renderReport', () => {
 
   it('writes no page when the run wrote no report', async () => {
     root = await mkdtemp(path.join(tmpdir(), 'e2e-html-'));
-    // A run that stopped before its tests (NO_TESTS, a config error, an app that never started) has no reportPath.
     const files = await htmlReporter().reportFiles?.({ ...finishedRun(root), reportPath: undefined }, new AbortController().signal);
 
     expect(files).toEqual([]);
@@ -92,7 +90,6 @@ describe('renderReport', () => {
     const { content } = await renderReport({ ...finishedRun(project), report: outside, redact }, {}, TEMPLATE);
     const { sources } = parsePayload(content);
 
-    // The fixture points at lines 1, 3, 9, 16, and 20; each frame keeps two lines either side.
     expect(Object.keys(sources)).toEqual(['tests/example.e2e.ts']);
     expect(Object.keys(sources['tests/example.e2e.ts']!).map(Number).toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20]);
     expect(sources['tests/example.e2e.ts']?.['9']).toBe('line 9');
@@ -107,7 +104,6 @@ describe('renderReport', () => {
     expect(parsePayload(file.content).media).toEqual({ mode: 'link', base: '../../.e2e/results' });
   });
 
-  /** The fixture report with these artifacts on its first attempt. */
   function withArtifacts(artifacts: Report['run']['results'][number]['attempts'][number]['artifacts']): Report {
     const [first, ...rest] = REPORT.run.results;
     if (first === undefined) throw new Error('the fixture has no results');
@@ -189,8 +185,6 @@ describe('renderReport', () => {
     expect(await htmlReport()({ ...finishedRun(root), reportPath: undefined })).toBeUndefined();
 
     const builtHtml = await readFile(new URL('../../dist/app/index.html', import.meta.url), 'utf8');
-    // GitHub's embedded_html sandbox injects HTML via innerHTML (leaving <script> inert),
-    // so the built page uses one classic <script id="e2e-app"> plus an onload bootstrapper.
     expect(builtHtml.match(/<\/script>/gu)).toHaveLength(1);
     expect(builtHtml).toContain('<script id="e2e-app">');
     expect(builtHtml).toContain("document.getElementById('e2e-app')");

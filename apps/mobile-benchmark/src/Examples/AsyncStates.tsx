@@ -25,10 +25,6 @@ export default function AsyncStates() {
     return () => clearTimeout(timer);
   }, []);
 
-  /**
-   * Simulates a pull-to-refresh fetch that reveals the claim button once the
-   * refresh completes.
-   */
   const handleRefresh = () => {
     setRefreshing(true);
     setTimeout(() => {
@@ -37,10 +33,6 @@ export default function AsyncStates() {
     }, REFRESH_MS);
   };
 
-  /**
-   * Claims the reward: shows a transient toast, then settles into the
-   * persistent success state once the toast disappears.
-   */
   const handleClaim = () => {
     setToastVisible(true);
     setTimeout(() => {

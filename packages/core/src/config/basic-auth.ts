@@ -1,9 +1,3 @@
-/**
- * The secrets a target's `app.basicAuth` brings: a plain-string password is
- * registered as a static secret so redaction covers it, and a
- * `secrets.get()` handle must name a configured secret.
- */
-
 import { ConfigurationError } from '../internal/errors.ts';
 import { isRecord } from '../internal/objects.ts';
 import { didYouMean } from '../internal/suggest.ts';
@@ -11,27 +5,19 @@ import type { ResolvedSecret } from './resolve.ts';
 import { credentialNamed, isSecretValue, secretValueProblem } from './secrets.ts';
 import { targetName, type ResolvedTarget } from './targets.ts';
 
-/** One target's plain-string basic-auth password. */
 export interface BasicAuthPassword {
   readonly target: string;
   readonly password: string;
 }
 
-/** The secret a plain-string `app.basicAuth.password` registers as: `web.basicAuth.password` on target `web`. */
 function basicAuthSecretName(target: string): string {
   return `${target}.basicAuth.password`;
 }
 
-/** The plain-string basic-auth passwords of resolved targets. */
 export function basicAuthPasswords(targets: readonly ResolvedTarget[]): readonly BasicAuthPassword[] {
   return targets.flatMap(({ name, app }) => (typeof app.basicAuth?.password === 'string' ? [{ target: name, password: app.basicAuth.password }] : []));
 }
 
-/**
- * The plain-string basic-auth passwords of targets not resolved, read
- * leniently: what a publisher redacts without checking the config. A target
- * without a name takes its engine's platform, as resolution names it.
- */
 export function declaredBasicAuthPasswords(targets: unknown): readonly BasicAuthPassword[] {
   if (!Array.isArray(targets)) return [];
   return targets.flatMap((target: unknown) => {
@@ -45,12 +31,6 @@ export function declaredBasicAuthPasswords(targets: unknown): readonly BasicAuth
   });
 }
 
-/**
- * Adds each plain-string password to `allSecrets` as a static `password`
- * secret named by `basicAuthSecretName`. One too short to redact, or a name
- * another secret holds, is `INVALID_CONFIG`; the message names the target,
- * never the value.
- */
 export function registerBasicAuthPasswords(
   allSecrets: Map<string, ResolvedSecret>,
   passwords: readonly BasicAuthPassword[],
@@ -67,11 +47,6 @@ export function registerBasicAuthPasswords(
   }
 }
 
-/**
- * Every `secrets.get()` handle a target's `app.basicAuth.password` holds
- * names a `config.secrets` entry, so a typo fails the config load instead of
- * the first attempt that resolves it.
- */
 export function checkBasicAuthSecrets(
   targets: readonly ResolvedTarget[],
   secrets: ReadonlyMap<string, unknown>,

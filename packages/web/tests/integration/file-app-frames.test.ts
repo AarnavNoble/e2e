@@ -1,10 +1,3 @@
-/**
- * A file app's observation admits a child frame only while its document is
- * blank, `srcdoc`, or the app's page again (written by it), and holds
- * that bound for the document the reader walked, not the URL the frame
- * showed before the read.
- */
-
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,11 +12,6 @@ import { call } from '../helpers/harness.ts';
 
 const SECRET = 'outside-the-app-directory';
 
-/**
- * Makes every read in the realm that runs it name `url` as its document, as a
- * page that wants a document admitted under another URL would. Sets
- * `window.forgedHref` once a read was forged.
- */
 const FORGE_HREF = (url: string): string => `(() => {
   const evaluate = window.eval;
   window.eval = (source) => {
@@ -81,10 +69,8 @@ const appUrl = (): string => pathToFileURL(path.join(root, 'app', 'index.html'))
 const secretUrl = (): string => pathToFileURL(path.join(root, 'secret.txt')).href;
 const outsideUrl = (): string => pathToFileURL(path.join(root, 'outside.html')).href;
 
-/** True once `FORGE_HREF` forged a read in the frame's realm. */
 const forged = (frame: Frame): Promise<boolean> => frame.evaluate(() => (window as { forgedHref?: boolean }).forgedHref === true);
 
-/** Opens the file app and waits for its frames to load. */
 async function openFileApp(): Promise<Page> {
   const page = await context.newPage();
   opened = page;
@@ -93,7 +79,6 @@ async function openFileApp(): Promise<Page> {
   return page;
 }
 
-/** Observes a file app: with no site, a frame is its own only when blank, `srcdoc`, or at the app's page. */
 async function observe(page: Page, site?: string) {
   const { snapshot, generation } = await captureObservation(page, new RefRegistry(), { testIdAttribute: 'data-testid', base64Transfer: true, site }, operation, undefined);
   const refs = generation.size;
@@ -101,11 +86,6 @@ async function observe(page: Page, site?: string) {
   return { tree: JSON.stringify(snapshot.root), truncated: snapshot.truncated, refs, location: snapshot.location };
 }
 
-/**
- * Makes the frame on the local file show a blank URL to the check before the
- * read: the window a page that keeps re-pointing a blank frame at a local
- * file races for.
- */
 function blankAtCheck(page: Page): void {
   const local = page.frames()[1]!;
   local.url = () => 'about:blank';
@@ -116,7 +96,6 @@ describe('frames of a file app', () => {
     const { tree, truncated } = await observe(await openFileApp());
 
     expect(tree).toContain('inline content');
-    // `document.open()` gives the blank frame the app page's own URL.
     expect(tree).toContain('written content');
     expect(tree).not.toContain(SECRET);
     expect(tree).not.toContain('outside page');
@@ -130,7 +109,6 @@ describe('frames of a file app', () => {
 
       const { tree } = await observe(page);
 
-      // The written frame keeps the URL it was written at: the same file.
       expect(tree).toContain('written content');
     });
   }
@@ -145,22 +123,16 @@ describe('frames of a file app', () => {
     expect(after.tree).toContain('inline content');
     expect(after.tree).toContain('written content');
     expect(after.tree).not.toContain(SECRET);
-    // Left out as a boundary, not as a failed read, and none of its nodes published.
     expect(after.truncated).toBeUndefined();
     expect(after.refs).toBe(before.refs);
   });
 
-  // The app page's own URL is what Firefox shows for a file that renamed
-  // itself with `history.replaceState`; a frame the browser shows at a file
-  // is never read, even at the main document's.
   for (const [file, after] of [['its own file', undefined], ['the app page\'s file', appUrl]] as const) {
     it(`leaves out a frame the browser shows at ${file} after the read, whatever its document says`, async () => {
       const page = await openFileApp();
       const outside = page.frames()[4]!;
       const shown = after ?? outside.url.bind(outside);
       const read = outside.evaluateHandle.bind(outside);
-      // Blank to the checks before the read; from the read on, the frame names
-      // itself blank while the browser shows a file.
       let reading = false;
       outside.evaluateHandle = ((...args: Parameters<Frame['evaluateHandle']>) => {
         reading = true;
@@ -194,7 +166,6 @@ describe('frames of a file app', () => {
 
       expect(tree).toContain('popup content');
       expect(tree).not.toContain(SECRET);
-      // The browser shows `about:blank`; the written document is the app page's.
       expect(location).toBe(appUrl());
     } finally {
       await popup.close();
@@ -209,7 +180,6 @@ describe('frames of a file app', () => {
 
     const { tree, location } = await observe(page);
 
-    // The location names the file whose text was read, so the harness withholds it.
     expect(tree).toContain(SECRET);
     expect(location).toBe(secretUrl());
   });
@@ -280,7 +250,6 @@ describe('frames of a file app', () => {
       body: `<p>framed page</p><script>${FORGE_HREF('https://other.test/')}</script>`,
     }));
     await page.goto('https://other.test/', { waitUntil: 'load' });
-    // The frame shows, and its read names, the off-site page's own URL.
     const framed = page.frames()[1]!;
     framed.url = () => 'https://other.test/';
 
@@ -303,7 +272,6 @@ describe.skipIf(!existsSync(firefox.executablePath()))('frames of a file app in 
         frame.src = src;
         document.body.append(frame);
       }), '../renamed.html');
-      // Firefox lets a local file take another file's URL with `history.replaceState`.
       expect(page.frames().at(-1)!.url()).toBe(appUrl());
 
       const { tree } = await observe(page);

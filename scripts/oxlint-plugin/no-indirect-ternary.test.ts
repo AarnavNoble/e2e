@@ -12,7 +12,6 @@ tester.run('e2e/no-indirect-ternary', noIndirectTernary, {
   valid: [
     'const label = active ? items.map(item => item.ready ? "yes" : "no") : [];',
     'const name = active ? (value ?? fallback) : undefined;',
-    // The built-in rule already reports this direct nesting.
     'const label = active ? (ready ? "yes" : "no") : "off";',
   ],
   invalid: [

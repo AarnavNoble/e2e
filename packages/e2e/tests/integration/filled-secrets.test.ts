@@ -1,14 +1,3 @@
-/**
- * A filled secret never leaves the runner in text: a download, the cache,
- * or a trace page. Screenshots are the project's own artifacts and stay on
- * after a fill. Through the real web engine: a text download is rewritten,
- * labelled `complete`, and handed to the store already clean whenever the
- * session knows the secret, filled or not. The executor's fill is recorded
- * in the trace cache by the secret's name alone. Nothing under the
- * project's `.e2e` directory holds the plaintext afterwards, a trace page
- * for every test included.
- */
-
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -84,7 +73,6 @@ describe('filled secrets', () => {
       config: {
         tests: 'tests/**/*.e2e.ts',
         reporters: ['json'] as const,
-        // A page for every test, passing ones too, so the scan below reads each step's screen and log.
         trace: 'on' as const,
         cache: 'read-write' as const,
         artifacts: { store },
@@ -96,10 +84,7 @@ describe('filled secrets', () => {
               async runStep(context) {
                 const observation = await context.observe({ tree: true });
                 const find = (match: (node: ExecutorNode) => boolean) => findNode(observation.tree, match);
-                // Declared secrets are keyed by the credential's name, not the param's.
                 await context.actions.typeSecret({ id: find((node) => node.states?.secure === true)!.id }, 'member.password');
-                // A secure field never shows its value, so the fill alone leaves nothing a replay
-                // could check; the counter is the step's visible effect, which makes it recordable.
                 await context.actions.tap({ id: find((node) => node.role === 'button' && node.name === 'Increment')!.id });
                 return { status: 'passed', summary: 'filled' };
               },

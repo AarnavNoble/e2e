@@ -6,7 +6,6 @@ import { StepAccounting } from '@e2e-dev/core/lib/agent/step-accounting';
 import { StepRecorder } from '@e2e-dev/core/lib/run/steps';
 import { MAX_REASONING_CHARS } from '@e2e-dev/core/lib/agent/usage';
 
-/** The slice of a runtime accounting reads: an engine that mints operation contexts and a config with an action timeout. */
 function runtime(): AgentContext & { steps: StepRecorder } {
   const signal = new AbortController().signal;
   const engine = {
@@ -36,7 +35,6 @@ describe('step accounting operation contexts', () => {
     expect(accounting.actionOperation().origin).toBe('agent');
     expect(accounting.operation().origin).toBe('agent');
     accounting.replaying(true);
-    // Both contexts: targeted actions take actionOperation(), navigation takes operation().
     expect(accounting.replayingTrace).toBe(true);
     expect(accounting.actionOperation().origin).toBe('test');
     expect(accounting.operation().origin).toBe('test');

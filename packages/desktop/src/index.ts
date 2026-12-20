@@ -1,11 +1,3 @@
-/**
- * `@e2e-dev/desktop` public surface: the `desktop()` engine factory, the
- * types of what it adds to `context`, and `test`, `describe`, and the hooks typed
- * with it. `expect`, `credentials`, and `secrets` still come from
- * `e2e`. Without `e2e` installed, `desktop()` still loads and `test` throws
- * when used.
- */
-
 import type { ContextFixtures } from 'e2e';
 import type { DesktopContext } from './fixtures.ts';
 import { runnerTest } from './runner-test.ts';

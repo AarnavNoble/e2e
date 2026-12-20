@@ -8,15 +8,9 @@ interface Reading {
   cpu?: number;
   lagMs?: number;
   memory?: number;
-  /** Quota periods that passed and how many of them were throttled. */
   throttle?: readonly [periods: number, throttled: number];
 }
 
-/**
- * A scripted one-core machine: each `tick` advances the clock one interval
- * with the given readings. With `realReaders`, memory and throttling come
- * from the module's own readers instead of the script.
- */
 function fakeMachine(overrides: Partial<SystemLoadProbe> = {}, realReaders = false) {
   let now = 0;
   let cpu = { idle: 0, total: 0 };
@@ -66,14 +60,12 @@ function fakeMachine(overrides: Partial<SystemLoadProbe> = {}, realReaders = fal
     advance,
     tick: (reading: Reading = {}) => advance(1000, reading),
     start: (workers = 4): SystemLoadMonitor => startSystemLoadMonitor({ workers, probe }),
-    /** Gives the machine a CPU quota with these cumulative counts. */
     setQuota: (periods: number, throttled: number) => {
       throttle = { periods, throttled };
     },
   };
 }
 
-/** A filesystem of `files`; any other path throws like a missing file. */
 function filesystem(files: Record<string, string>): SystemLoadProbe['readText'] {
   return (file) => {
     const text = files[file];
@@ -181,7 +173,6 @@ describe('startSystemLoadMonitor', () => {
     monitor.setHeld(true);
     machine.advance(5000, { cpu: 100, lagMs: 900 });
     monitor.setHeld(false);
-    // If the old interval still fired 300 ms into release, the 400 ms spike would register as a saturated sample.
     machine.advance(400, { cpu: 90 });
     machine.advance(600, { cpu: 10 });
     expect(monitor.stop()).toMatchObject({ samples: 3, peakCpuPercent: 95, saturatedPercent: 33, peakEventLoopDelayMs: 0 });
@@ -294,7 +285,6 @@ describe('a probe that throws', () => {
     machine.tick({ cpu: 20 });
     machine.tick({ cpu: 99 });
     machine.tick({ cpu: 30 });
-    // The failed sample's stretch folds into the next: (99 + 30) / 2.
     expect(monitor.stop()).toMatchObject({ samples: 2, peakCpuPercent: 65, peakMemoryPercent: 40 });
   });
 
@@ -323,7 +313,6 @@ describe('a probe that throws', () => {
 });
 
 describe('applyLoadWarning', () => {
-  /** Runs one monitor over the readings, stops it, and judges the load. */
   function judge(readings: readonly Reading[], unstable: boolean, workers = 4): ReportSystemLoad | undefined {
     const machine = fakeMachine();
     machine.setQuota(0, 0);
@@ -389,7 +378,6 @@ describe('ranUnstable', () => {
 });
 
 describe('default probe on Linux', () => {
-  /** A monitor over `files` that ticks once before `stop`, mutating `files` in `between` first. */
   function sampleWith(files: Record<string, string>, between: (files: Record<string, string>) => void = () => undefined, extra: Partial<SystemLoadProbe> = {}) {
     const machine = fakeMachine({ platform: () => 'linux', readText: filesystem(files), ...extra }, true);
     const monitor = machine.start();
@@ -555,7 +543,6 @@ describe('default probe on Linux', () => {
   });
 
   describe('CPU affinity', () => {
-    /** Four cores, of which `busy` ran flat out for one interval, pinned by `allowed`. */
     function cpuWith(allowed: string | undefined, busy: readonly number[]): number | undefined {
       let elapsed = 0;
       const files: Record<string, string> = allowed === undefined ? {} : { '/proc/self/status': `Name:\tnode\nCpus_allowed_list:\t${allowed}\n` };
@@ -593,10 +580,8 @@ describe('default probe on Linux', () => {
         ].join('\n'),
       };
       const machine = fakeMachine({ platform: () => 'linux', readText: filesystem(files) }, true);
-      // Remove the scripted cpuCoreTimes override so the real Linux /proc/stat reader runs.
       delete machine.probe.cpuCoreTimes;
       const monitor = machine.start();
-      // cpu2 is 100% busy while cpu0 and cpu3 are idle; a dense array index would read cpu3 instead.
       files['/proc/stat'] = [
         'cpu  100 0 0 200 0 0 0 0',
         'cpu0 0 0 0 200 0 0 0 0',
@@ -610,7 +595,6 @@ describe('default probe on Linux', () => {
 });
 
 describe('default probe off Linux', () => {
-  /** Samples once on the given platform with the real memory readers. */
   function sampleOn(platform: NodeJS.Platform, extra: Partial<SystemLoadProbe> = {}): ReportSystemLoad | undefined {
     const readText = vi.fn((file: string): string => {
       throw new Error(`unexpected read ${file}`);

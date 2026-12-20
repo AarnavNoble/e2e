@@ -13,10 +13,6 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-/**
- * Runs a copy of the check against a docs tree of one English page and its
- * Hindi translation, `hindi`, so the script reads the fixture, not the repo.
- */
 function check(
   hindi: string,
   navigation: object = { tabs: [] },

@@ -11,7 +11,6 @@ describe('screen.evaluate error boundaries', () => {
   let page: TestPage;
   let browser: Driver;
 
-  /** The CDP page of the shown tab. */
   const cdpPage = (): CdpPage => {
     if (!(opened.handle instanceof ChromiumSurface)) throw new Error('these cases drive the Chromium engine');
     return opened.handle.target(undefined).page;
@@ -127,7 +126,6 @@ describe('screen.evaluate error boundaries', () => {
 
   it('keeps evaluating, and fails a locate as EVALUATE_FAILED, once the page replaced Map', async () => {
     await page.setContent('<div>cart</div><script>window.Map = 1;</script>');
-    // Test code runs through a boundary that needs no page built-in; the reader does need Map.
     await expect(browser.shown.evaluate('() => typeof window.Map')).resolves.toBe('number');
     await expect(opened.handle.locate(selectorNode('div'), call({ timeoutMs: 5_000 })))
       .rejects.toMatchObject({ code: 'EVALUATE_FAILED', category: 'test' });

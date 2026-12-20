@@ -5,7 +5,6 @@ import { resolveCookieUrl, validateCookies } from '../cookies.ts';
 import type { StorageSnapshot } from '../storage-state.ts';
 import type { Session } from './cdp/connection.ts';
 
-/** A leading dot admits subdomains. Paths end at a segment boundary. */
 function matches(cookie: Protocol.Network.Cookie, url: URL): boolean {
   const { hostname, pathname, protocol } = url;
   if (protocol !== 'https:' && protocol !== 'http:') return false;
@@ -15,7 +14,6 @@ function matches(cookie: Protocol.Network.Cookie, url: URL): boolean {
   return pathname === cookie.path || (pathname.startsWith(cookie.path) && (cookie.path.endsWith('/') || pathname[cookie.path.length] === '/'));
 }
 
-/** Reads the context's cookie jar, optionally restricted to requests for the resolved URLs. */
 export async function getCookies(root: Session, browserContextId: string | undefined, urls?: readonly string[]): Promise<Cookie[]> {
   if (urls?.length === 0) return [];
   const targets = urls?.map((url) => new URL(url));
@@ -27,7 +25,6 @@ export async function getCookies(root: Session, browserContextId: string | undef
     }));
 }
 
-/** Checks the entire batch against the navigation policy before writing any cookie. */
 export async function setCookies(
   root: Session,
   browserContextId: string | undefined,
@@ -56,14 +53,12 @@ export async function setCookies(
       ...(cookie.secure === false && url.protocol === 'https:' ? {} : { url: url.href }),
       domain: url.hostname,
       secure: effectiveSecure,
-      // RFC 6265 default-path, as Playwright 1.66 sets it: `/api/login` scopes to `/api`, not `/api/`.
       path: url.pathname.lastIndexOf('/') > 0 ? url.pathname.slice(0, url.pathname.lastIndexOf('/')) : '/',
     };
   });
   await root.send('Storage.setCookies', { cookies: batch, ...(browserContextId === undefined ? {} : { browserContextId }) });
 }
 
-/** Selects only CDP cookie fields from untrusted storage state. */
 export function savedCookieParams(cookie: StorageSnapshot['cookies'][number]): Protocol.Network.CookieParam {
   const { name, value, domain, path, secure, expires, sameSite, httpOnly, partitionKey, _crHasCrossSiteAncestor } = cookie;
   return {
@@ -74,7 +69,6 @@ export function savedCookieParams(cookie: StorageSnapshot['cookies'][number]): P
   };
 }
 
-/** Expires only matching keys. Network.deleteCookies on the browser session cannot select a context. */
 export async function clearCookies(root: Session, browserContextId: string | undefined, filter?: CookieFilter): Promise<void> {
   const fields = ['name', 'domain', 'path'] as const;
   rejectUnknownOptions('context.clearCookies', filter, fields);

@@ -26,13 +26,11 @@ interface Hosting {
   restore?(session: string): Promise<RestoredState>;
   readonly recordings: ContextRecordings | undefined;
   readonly engine: EngineHost;
-  /** Whether the test fails on the app's uncaught errors, so a client whose session reports none is refused. */
   readonly failOnAppError: boolean;
   onLaunchCleanup(error: SerializedError): void;
   notice?(message: string): void;
 }
 
-/** Resolve once so storage, replay and the handle all use the same destination. */
 function checkOptions(input: unknown, environment: ClientEnvironment, hosting: Hosting) {
   if (!isRecord(input)) throw new TestError('INVALID_ARGUMENT', 'launch() takes an options object with a name');
   rejectUnknownOptions('launch', input, ['name', 'session', 'storage', 'signal', 'overrides', 'target']);
@@ -64,7 +62,6 @@ function checkOptions(input: unknown, environment: ClientEnvironment, hosting: H
   return { name, session, signal, storage, overrides, destination };
 }
 
-/** Names stay reserved after close because recordings and artifacts outlive their clients. */
 export function createLaunch(environment: ClientEnvironment, hosting: Hosting): LaunchFixture {
   const names = new Set<string>();
   return async (input: unknown) => {
@@ -75,7 +72,6 @@ export function createLaunch(environment: ClientEnvironment, hosting: Hosting): 
     const lower = name.toLowerCase();
     if (names.has(lower)) throw new TestError('INVALID_ARGUMENT', `launch() already used the name "${name}" in this test: use a unique name even after dispose()`);
     names.add(lower);
-    // Escape Windows device names and trailing dots only on disk. The replay actor is always the original name.
     const stem = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name) ? `~${name}` : name;
     const { screenshots }: TestArtifacts = environment.artifacts;
     const made = { name, screenshots, key: stem.endsWith('.') ? `${stem}~` : stem };
@@ -93,7 +89,6 @@ export function createLaunch(environment: ClientEnvironment, hosting: Hosting): 
   };
 }
 
-/** A client borrows the worker runtime on its own target and owns a host on another. */
 async function openClient(
   environment: ClientEnvironment, hosting: Hosting, { name }: GuestName,
   guest: ReturnType<AttemptGuestSessions['session']>, options: ReturnType<typeof checkOptions>,
@@ -118,14 +113,12 @@ async function openClient(
   const finish = async () => {
     const errors = await opened?.close() ?? [];
     if (dedicated) return [...errors, ...await dedicated.close()];
-    // A pending app error can surface at close even when the handle released cleanly.
     if (errors.some((error) => error.phase === 'cleanup' || error.code === 'CLEANUP_TIMEOUT')) hosting.engine.retire();
     return errors;
   };
   let explicit: Promise<void> | undefined;
   const close = async (byTest: boolean) => {
     const errors = await (closing ??= finish());
-    // The test already observed body failures when it explicitly closed the client.
     const remaining = !byTest && explicit ? errors.filter((error) => error.phase !== 'body') : errors;
     throwClosingErrors(remaining, `closing context "${name}"`, `context "${name}": `);
   };

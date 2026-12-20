@@ -4,19 +4,6 @@
  * Rewritten against the e2e public API: the routed frame pages are pages the server serves (`content()`).
  */
 
-/*
- * Not ported:
- * - should wait for frame: asserts Playwright's `locator('body').locator('iframe').contentFrame()` log text; e2e has no locator.frameLocator.
- * - should non work for non-frame: asserts Playwright's error text naming the matched `<div>`; e2e reports its own.
- * - locator.frameLocator should work for iframe: e2e has no locator.frameLocator.
- * - locator.frameLocator should throw on ambiguity: e2e has no locator.frameLocator.
- * - locator.frameLocator should not throw on first/last/nth: e2e frame locators have no first/last/nth.
- * - getBy coverage: e2e has no getByAltText or getByTitle; the other queries are kept as `getBy coverage (role, text, test id, label, placeholder)`.
- * - should work with COEP/COOP/CORP isolated iframe: needs an https cross origin and page.frames().
- * - locator.contentFrame should work: e2e has no locator.contentFrame.
- * - frameLocator.owner should work: e2e has no frameLocator.owner.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, CROSS } from './helpers.ts';
@@ -36,7 +23,6 @@ const iframe = content(`
 
 const routed = content(`<iframe src="${iframe}" name="frame1"></iframe>`);
 
-/** Waits `ms` milliseconds. */
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

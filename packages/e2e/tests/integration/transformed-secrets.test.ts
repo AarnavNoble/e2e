@@ -1,14 +1,3 @@
-/**
- * A secret the page shows transformed is still a secret. Through the real
- * browser engine: a token echoed under CSS `text-transform` and a two-line
- * note echoed in a `<pre>` reach a failed `toHaveText` and the executor's
- * observation as the reader returns them, upper- or lower-cased, or with the
- * line break collapsed to a space. Neither form may survive in the model-bound
- * observation, the failure message, the report, or any file the reporters
- * write; the plain echo is the control, and matching the transformed text
- * still passes.
- */
-
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RunOutcome } from '../../src/run/runner.ts';
@@ -18,7 +7,6 @@ import { contentsUnder, createProject, resultByTitle, runExisting, type FixtureP
 const TOKEN = 'Tok-9f3aC0DeB1e7';
 const NOTE = 'first line 4417\nsecond line Qx';
 
-/** Every form of the two values a reader or a transform can produce. */
 const FORMS = [TOKEN, TOKEN.toUpperCase(), TOKEN.toLowerCase(), NOTE, NOTE.replaceAll('\n', ' '), JSON.stringify(NOTE).slice(1, -1)];
 
 const SUITE = `import { test, expect, secrets } from 'e2e';

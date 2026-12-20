@@ -1,9 +1,3 @@
-/**
- * What a model request says about its tools when a registered secret value
- * sits in a definition: the descriptions the model only reads are masked,
- * and the rest of every definition goes out as written. No tool is refused.
- */
-
 import { randomUUID } from 'node:crypto';
 import { asSchema, jsonSchema } from 'ai';
 import { describe, expect, it } from 'vitest';
@@ -23,38 +17,24 @@ import { snapshot } from '../helpers/snapshot.ts';
 
 runAgentStepsOnFakeTime();
 
-// Random whole, with no fixed part: no variable of the shell that runs the tests can hold it, or a fixture's words and the start of it.
 const VALUE = randomUUID();
 const MARKER = '<secret:sample>';
 const plain = { inputSchema: z.object({ item: z.string() }) };
 
 interface Run {
-  /** What `agent.act` settled with: the summary, or the error's code and message. */
   readonly outcome: { readonly summary: string } | { readonly code: string | undefined; readonly message: string };
-  /** The tools of every model request, oldest first. */
   readonly requests: readonly (readonly Record<string, unknown>[])[];
-  /** What a provider would have serialized for each request's tools, at the moment it was sent. */
   readonly serialized: readonly string[];
-  /** The inputs the project tools ran with, by tool name. */
   readonly ran: readonly (readonly [string, unknown])[];
 }
 
-/**
- * One `agent.act` on a real fixture graph with a scripted model. The model
- * calls `call` on its first turn, when given, then ends the step.
- */
 async function act(options: {
   readonly secret: string;
-  /** Project tools by name; a value is `defineTool`'s first argument without `execute`. */
   readonly tools?: Record<string, Record<string, unknown>>;
-  /** Pass the tools to the one call instead of the agent's config. */
   readonly perCall?: boolean;
-  /** An engine that offers the whole grammar instead of `observe` alone. */
   readonly fullGrammar?: boolean;
   readonly call?: { readonly toolName: string; readonly input: Record<string, unknown> };
-  /** Run the step on an executor built on `createToolLoopExecutor` that offers these tools of its own. */
   readonly executorTools?: (context: StepExecutorContext) => ToolSet;
-  /** Judge an assertion with `explore: true` instead of acting. */
   readonly assert?: boolean;
 }): Promise<Run> {
   const requests: Record<string, unknown>[][] = [];
@@ -98,12 +78,10 @@ async function act(options: {
     );
     return { outcome, requests, serialized, ran };
   } finally {
-    // The registration lives in a ledger the process shares: left in place, `string` would be masked in every later test.
     releaseSessionLedger(session);
   }
 }
 
-/** The definition of `name` in a run's first request. */
 function offered(run: Run, name: string): Record<string, unknown> | undefined {
   return run.requests[0]?.find((tool) => tool['name'] === name);
 }
@@ -186,7 +164,6 @@ describe('a description the model reads', () => {
   });
 
   it('is masked from the first request after its value is registered', async () => {
-    // Made for this run, so no variable of the shell that runs the test can already hold it.
     const key = `sk-mid-step-${randomUUID()}`;
     const run = await act({
       secret: VALUE,
@@ -196,13 +173,11 @@ describe('a description the model reads', () => {
       call: { toolName: 'inspect', input: { item: 'x' } },
     });
 
-    // Not a registered value yet when the step's first request went out; registered by the tool that request called.
     expect(run.requests.map((tools) => tools.find((tool) => tool['name'] === 'inspect')!['description']))
       .toEqual([`Use ${key}`, expect.stringMatching(/^Use <secret:[^>]+>$/)]);
   });
 });
 
-// What masking must never take away. Every case below runs the same without this rule.
 describe('the rest of a definition', () => {
   it.each([
     { where: 'a field name', definition: { inputSchema: z.object({ item: z.string(), [VALUE]: z.string().optional() }) } },
@@ -257,7 +232,6 @@ describe('the rest of a definition', () => {
   });
 });
 
-/** A schema without its describing keywords, at any depth. */
 function stripDescriptions(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(stripDescriptions);
   if (node === null || typeof node !== 'object') return node;

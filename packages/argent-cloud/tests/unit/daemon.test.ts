@@ -46,17 +46,15 @@ it('leaves alone an agent-device daemon that took over the pid of a daemon.json,
     expect(running(recorder)).toBe(true);
   } finally {
     daemon.kill('SIGKILL');
-    try { process.kill(recorder, 'SIGKILL'); } catch { /* gone */ }
+    try { process.kill(recorder, 'SIGKILL'); } catch { }
   }
 });
 
 it('signals no process that took over the daemon\'s pid after the daemon was identified', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'argent-daemon-'));
   roots.push(root);
-  // Leads its own group, as the daemon does, so a signal to the group would reach it too.
   const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
   const pid = bystander.pid!;
-  // Read from /proc, as on Linux: the agent-device daemon at first, then a process started later.
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
   let starts = 0;
@@ -82,12 +80,9 @@ it('signals no process that took over the daemon\'s pid after the daemon was ide
 it('signals no group through processes read after the daemon\'s pid changed hands', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'argent-daemon-'));
   roots.push(root);
-  // Leads its own group, as the daemon does, so a signal to the group would reach it too.
   const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
   const pid = bystander.pid!;
   const member = 4_000_000;
-  // Read from /proc, as on Linux: the daemon at first, then, after its group was read, a process started later
-  // that leads a new group with the same id, holding a process that looks like one the daemon left.
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
   let starts = 0;
@@ -126,14 +121,13 @@ it('stops a process left in the daemon\'s group once the daemon is gone', async 
     expect(running(recorder)).toBe(false);
   } finally {
     daemon.kill('SIGKILL');
-    try { process.kill(recorder, 'SIGKILL'); } catch { /* stopped */ }
+    try { process.kill(recorder, 'SIGKILL'); } catch { }
   }
 });
 
 it('signals no leaderless group that has none of the processes it had while the daemon ran', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'argent-daemon-'));
   roots.push(root);
-  // The process the daemon starts as it exits stands for one of another group that took over its id.
   const { daemon, child } = await fakeDaemon(root, 'on-sigterm', path.join(root, 'state'));
   try {
     await mkdir(path.join(root, 'state'));
@@ -144,7 +138,7 @@ it('signals no leaderless group that has none of the processes it had while the 
     try {
       expect(running(bystander)).toBe(true);
     } finally {
-      try { process.kill(bystander, 'SIGKILL'); } catch { /* gone */ }
+      try { process.kill(bystander, 'SIGKILL'); } catch { }
     }
   } finally {
     daemon.kill('SIGKILL');

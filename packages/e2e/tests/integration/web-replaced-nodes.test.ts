@@ -1,14 +1,3 @@
-/**
- * Visibility reads against a field the page swaps for an identical clone on
- * every animation frame. A read that lands on the node a frame already
- * replaced must re-resolve, never report the visible field hidden; a stable
- * field that shares its candidate set still reads as shown, and a field that
- * is really removed still reads as hidden. Among a crowd of fields replaced
- * every frame, a stable field resolves and an absent one reads as hidden
- * without waiting out the churn. A runner too starved to send two protocol
- * calls within one frame still reads the field as shown.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startFixtureApp, type FixtureApp } from '../helpers/fixture-app.ts';
 import { resultByTitle, runProject, type FixtureProject, type RunOutcome } from '../helpers/run-project.ts';
@@ -109,10 +98,6 @@ describe('reads of a node replaced every frame', () => {
 
   beforeAll(async () => {
     app = await startFixtureApp();
-    // Thirty sequential reads against a page that swaps nodes every frame: on a
-    // loaded CI runner each read takes far longer than locally, and the suite
-    // asserts what the reads return, not how fast they are. The hook's own
-    // budget covers all eight tests at that deadline.
     ({ outcome, project } = await runProject(
       { 'tests/replaced.e2e.ts': SUITE },
       { appUrl: app.url, config: { actionTimeout: 5_000, assertionTimeout: 4_000, timeout: 90_000 } },
@@ -142,7 +127,6 @@ describe('reads of a node replaced every frame', () => {
   it.each(['testId', 'label', 'displayValue'])('fails toBeHidden on the live field by %s', (kind) => {
     const result = resultByTitle(outcome, `toBeHidden fails on a field replaced every frame: ${kind}`);
     expect(result.status).toBe('failed');
-    // A last sample that lands on a replaced node past the deadline reports the locator unresolved.
     expect(['ASSERTION_FAILED', 'LOCATOR_NOT_FOUND']).toContain(result.attempts[0]!.error?.code);
   });
 

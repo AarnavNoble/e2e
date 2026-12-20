@@ -1,5 +1,3 @@
-/** CLI scaffold presets. Engine packages are referenced as generated source, never imported. */
-
 import os from 'node:os';
 import { siblingDependency } from './versions.ts';
 
@@ -9,28 +7,18 @@ export interface EnginePreset {
   readonly hint: string;
   readonly dependencies: Readonly<Record<string, string>>;
   readonly imports: readonly string[];
-  /** A comment written above the target, without the `//`. */
   readonly targetComment?: string;
-  /** The target entry, unindented; the scaffold indents it into the `targets` array. */
   readonly target: string;
-  /** Config fields beside `targets`, indented as config fields. */
   readonly settings: readonly string[];
-  /** The test file name beside other engines' examples: `tests/<file>.e2e.ts`. */
   readonly file: string;
-  /** The example test; `options` is the test options argument with its trailing `, `, or empty. */
   readonly example: (options: string) => string;
   readonly aiExample: (options: string) => string;
-  /** Whether the run hint sets APP_URL, for engines that drive a URL. */
   readonly needsAppUrl: boolean;
-  /** The only host OS the engine runs on, as `os.platform()` names it; any host when absent. */
   readonly host?: NodeJS.Platform;
-  /** The step that swaps the target's placeholder app for the user's, before an agent command can run on it. */
   readonly pointAtApp?: string;
-  /** The platform the target drives, which is also its name in the config, for the CI job that runs it. */
   readonly platform: 'web' | 'ios' | 'android' | 'electron' | 'macos';
 }
 
-/** Builds prompt choices and scaffolds with defaults for the machine running init. */
 export function getEnginePresets() {
   const ios = os.platform() === 'darwin';
   return [
@@ -160,7 +148,6 @@ export function getEnginePresets() {
 export type EngineId = ReturnType<typeof getEnginePresets>[number]['id'];
 export const DEFAULT_ENGINE_IDS: readonly EngineId[] = ['web'];
 
-/** Resolves a preset with the common shape used by scaffold generation. */
 export function getEnginePreset(id: EngineId): EnginePreset {
   const preset = getEnginePresets().find((entry) => entry.id === id);
   if (preset === undefined) throw new Error(`unknown engine: ${id}`);

@@ -94,7 +94,6 @@ describe('bound', () => {
   it('keeps text within its cap whole, and cuts longer text with an ellipsis, never through a surrogate pair', () => {
     expect(bound('short', 10)).toBe('short');
     expect(bound('abcdefghij', 5)).toBe('abcd…');
-    // The cut lands between the halves of 😀; it steps back rather than leave half a character.
     expect(bound(`abc😀def`, 5)).toBe('abc…');
     expect(bound(`ab😀def`, 5)).toBe('ab😀…');
   });

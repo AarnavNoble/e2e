@@ -1,5 +1,3 @@
-/** The real reader reports the text selected inside the focused field, and only there. */
-
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SemanticNode } from '@e2e-dev/core/engine';
@@ -18,7 +16,6 @@ afterAll(async () => {
   await browser.close();
 });
 
-/** One observation of the page through the same capture the engine uses, keyed by test id. */
 async function captureByTestId(): Promise<Map<string | undefined, SemanticNode>> {
   let nextId = 1;
   const published = new Published();
@@ -59,7 +56,6 @@ describe('selection', () => {
     await page.getByTestId('note').evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 10));
     nodes = await captureByTestId();
     expect(nodes.get('note')?.selection).toBe('line');
-    // The input keeps its range while unfocused; only the focused field reports one.
     expect(nodes.get('field')?.selection).toBeUndefined();
 
     await page.getByTestId('editor').click();

@@ -103,7 +103,6 @@ it('flags a step whose screens listed a one-time-code field, and keeps the flag 
   const withCode = makeFeed(async () => observation(screen));
   await withCode.observe();
   expect(withCode.oneTimeCodeShown).toBe(true);
-  // A later screen without the field leaves the step flagged: the code may be typed after the boxes are gone.
   screen = plain;
   await withCode.observe();
   expect(withCode.oneTimeCodeShown).toBe(true);
@@ -247,7 +246,6 @@ describe('prepareObservation', () => {
     expect(prepared.nodes.get('n3')?.selector).toBe('[data-testid="<secret:probe>"]');
     expect(prepared.nodes.get('n3')?.attributes).toEqual({ 'data-<secret:probe>': '<secret:probe>', placeholder: '<secret:probe>' });
     expect(prepared.nodes.get('n4')?.role).toBe('<secret:probe>');
-    // Keys outside SemanticNode are dropped rather than carried unredacted.
     expect(prepared.nodes.get('n7')).toEqual(node('n7', { role: 'status', name: 'Extra' }));
     for (const shown of [prepared.text, JSON.stringify(projectTree(prepared.tree)), JSON.stringify([...prepared.nodes.values()])]) {
       expect(shown).toContain('<secret:probe>');
@@ -290,10 +288,8 @@ describe('prepareObservation', () => {
     expect(prepared.nodes.get('n2')?.text).toBe(`${'0'.repeat(OBSERVED_TEXT_LIMIT - kept.length)}<secret:apiKey>`);
     expect(prepared.tree.children?.[0]).toBe(prepared.nodes.get('n2'));
     expect(prepared.nodes.get('n5')?.text).toBe(cutText('plain-control-plain'));
-    // Under limit or longer than limit (native input value): not cut, so prefix fragments stay app text.
     expect(prepared.nodes.get('n6')).toEqual(tree.children?.[4]);
     expect(prepared.nodes.get('n7')).toEqual(tree.children?.[5]);
-    // Collapsed cut secret and widened-whitespace secret leave no fragment in text, projected tree, or anchors.
     expect(prepared.nodes.get('n9')).toMatchObject({ name: 'say <secret:phrase> now', testId: '<secret:phrase>' });
     const anchors = describeDelta(new Map(), prepared.nodes, false).appeared;
     for (const shown of [prepared.text, JSON.stringify(projectTree(prepared.tree)), JSON.stringify(anchors)]) {
@@ -423,13 +419,11 @@ describe('disambiguating attributes', () => {
       ` #n8 link "Fits" href="${appPath}"`,
       ` #n9 link "LongApp" href="${appLong.slice(0, 256)}…"`,
     ]);
-    // Executor tree keeps app links absolute while bounding path length and surrogate pairs the same way.
     const projectedHrefs = projectTree(prepared.tree, 'http://127.0.0.1:3100').children?.map((child) => child.attributes?.['href']);
     expect(projectedHrefs?.[3]).toBe('http://127.0.0.1:3100//settings');
     expect(projectedHrefs?.[5]).toBe(`${emojiHref.slice(0, 255)}…`);
     expect(projectedHrefs?.[6]).toBe(`http://127.0.0.1:3100${appPath}`);
     expect(projectedHrefs?.[7]).toBe(`http://127.0.0.1:3100${appLong.slice(0, 256)}…`);
-    // Without appOrigin configured, even same-origin URLs stay whole.
     const unconfigured = prepareObservation(
       { ...observation(node('n1', { role: 'link', name: 'Back', attributes: { href: 'https://app.test/settings' } })), location: 'https://app.test/' },
       { redact: NO_REDACT, redactCut: NO_REDACT, maxBytes: 4_096 },
@@ -492,7 +486,6 @@ describe('disambiguating attributes', () => {
     expect(prepared.nodes.get('n2')?.selection).toBeUndefined();
     expect(prepared.nodes.get('n4')?.selection).toBeUndefined();
     expect(prepared.nodes.get('n5')?.selection).toBeUndefined();
-    // Selection absent from the visible cut prefix may have come from the cut-off rest.
     expect(prepared.nodes.get('n6')?.selection).toBeUndefined();
     expect(prepared.nodes.get('n3')?.selection).toBe('approved');
     expect(prepared.nodes.get('n7')?.selection).toBe('ipsum');
@@ -627,7 +620,6 @@ describe('settleObservation', () => {
     expect((await settle(stable.capture, () => fast)).value).toBe('b');
     expect(stable.calls()).toBe(3);
 
-    // Without a pending action, a stable empty/transitional screen is accepted.
     const empty = scripted(['', '', 'new']);
     expect((await settle(empty.capture, () => ({ ...fast, transitional: (v) => v === '' }))).value).toBe('');
     expect(empty.calls()).toBe(2);
@@ -659,7 +651,6 @@ describe('settleObservation', () => {
     ).toBe('new');
     expect(asked).toEqual(['new']);
 
-    // Slow first capture counts toward the change window; two matching captures prove held without an extra stability loop.
     let slowCaptures = 0;
     const unchanged = await settle(
       async () => {

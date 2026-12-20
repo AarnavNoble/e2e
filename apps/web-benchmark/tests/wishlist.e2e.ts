@@ -2,7 +2,6 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import type { Locator, Screen } from 'e2e';
 
-/** The Save button of the shop row that names the product. */
 function saveButton(screen: Screen, product: string): Locator {
   return screen
     .getByTestId('shop-list')

@@ -1,11 +1,3 @@
-/**
- * `scrollUntilVisible` in a real browser through the runner: a row of a
- * page that isn't windowed is in the tree and reads as visible below the
- * fold, so the first read finds it, and the search brings it into the
- * viewport without a wheel step. A button that fits inside its frame, in a
- * frame that runs past the page's fold, comes into view the same way.
- */
-
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,7 +44,6 @@ test('brings a button inside a frame below the fold into view', async ({ app, sc
 });
 `;
 
-// The frame starts 60 px above the fold, and its button sits 300 px down in it.
 const FRAME_PAGE = `<!doctype html>
 <title>Frame</title>
 <body style="margin: 0">

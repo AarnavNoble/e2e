@@ -38,8 +38,6 @@ void test('parseCherryPickedCommits extracts all 40-char cherry-pick trailers', 
   assert.deepEqual(parseCherryPickedCommits(log), new Set([SHA_A, SHA_B]));
   assert.equal(extractSingleCherryPickSource(`docs: fix\n\n(cherry picked from commit ${SHA_A})`), SHA_A);
   assert.equal(extractSingleCherryPickSource('docs: hand-edited without trailer'), undefined);
-  // Uses the last trailer (the direct source appended by `git cherry-pick -x`)
-  // when the source commit on `main` inherited an earlier cherry-pick trailer.
   assert.equal(
     extractSingleCherryPickSource(`(cherry picked from commit ${SHA_A})\n(cherry picked from commit ${SHA_B})`),
     SHA_B,
@@ -164,10 +162,8 @@ void test('parseDecisions and selectApprovedShas enforce schema and candidate me
     ],
   });
   const decisions = parseDecisions(raw);
-  // Preserves planned chronological order [SHA_A, SHA_B, SHA_C].
   assert.deepEqual(selectApprovedShas([SHA_A, SHA_B, SHA_C], decisions), [SHA_A, SHA_C]);
 
-  // Rejects an unrequested SHA (pick or skip), missing candidates, or duplicate decisions.
   assert.throws(
     () => selectApprovedShas([SHA_A], [{ sha: SHA_B, action: 'pick', reason: 'injected' }]),
     /not in the planned candidate batch/,
@@ -188,7 +184,6 @@ void test('parseDecisions and selectApprovedShas enforce schema and candidate me
     /duplicate decision/,
   );
 
-  // Rejects malformed JSON or invalid actions.
   assert.throws(() => parseDecisions('not-json'), /not valid JSON/);
   assert.throws(
     () => parseDecisions(JSON.stringify({ decisions: [{ sha: SHA_A, action: 'merge', reason: 'bad' }] })),

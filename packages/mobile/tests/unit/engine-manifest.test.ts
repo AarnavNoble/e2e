@@ -1,5 +1,3 @@
-/** The agent-device engine's manifest and app validation, through the public contract. */
-
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { EngineAppDeclaration } from '@e2e-dev/core/engine';
@@ -24,7 +22,6 @@ describe('manifest', () => {
     expect(Object.keys(handle.keyboard!).toSorted()).toEqual(['dismiss', 'press', 'type']);
     expect(Object.keys(handle.artifacts!).toSorted()).toEqual(['screenshot', 'startVideo', 'stopVideo']);
     expect(Object.keys(handle.storage!).toSorted()).toEqual(['get', 'set']);
-    // No select verb: the touch surface has no option lists to pick from.
     expect(handle.actions!.kinds).toEqual(['tap', 'doubleTap', 'multiTap', 'longPress', 'fill', 'clear', 'press', 'check', 'uncheck', 'focus', 'hover', 'dragTo', 'swipe', 'scrollTo', 'scrollIntoView']);
     expect(handle.pointerActions).toEqual({ kinds: ['tap', 'doubleTap', 'longPress', 'swipeTo'] });
   });
@@ -73,7 +70,6 @@ describe('manifest', () => {
     expect(() => harness({ sesion: 'e2e-ios' } as never)).toThrow(
       expect.objectContaining({ code: 'INVALID_CONFIG', message: 'mobile() has unknown key "sesion"; did you mean "session"?' }),
     );
-    // What `e2e mcp` passes when an agent names the package alone, or leaves the platform out.
     for (const options of [undefined, {}, { platform: 'tvos' }, { platform: 'iOS' }, { platform: 'Android' }]) {
       expect(() => mobile(options as never)).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG', message: expect.stringContaining("mobile() needs platform: 'ios' or 'android'") }));
     }
@@ -86,7 +82,6 @@ describe('manifest', () => {
     const validate = (declared: EngineAppDeclaration, fileApp = false) => harness().engine.validate!(declared, fileApp ? { fileApp } : {});
     expect(validate({ bundleId: 'com.example.app' })).toEqual({ appIdentity: 'com.example.app' });
     expect(validate({ appPath: './build/App.app' })).toEqual({ appIdentity: 'build/App.app' });
-    // `/`-separated on every OS, so the cache key and saved sessions travel between machines.
     expect(validate({ appPath: `build${path.sep}ios${path.sep}..${path.sep}App.app` })).toEqual({ appIdentity: 'build/App.app' });
     expect(validate({ bundleId: 'com.example.app', appPath: './build/App.app' })).toEqual({ appIdentity: 'com.example.app' });
     expect(() => validate({})).toThrowError(
@@ -117,7 +112,6 @@ describe('manifest', () => {
     }
     expect(() => validate({ bundleId: 'com.example.app', permissions: 'none' })).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG' }));
     expect(() => validate({ bundleId: 'com.example.app', launchArguments: 'x' })).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG' }));
-    // Core's own fields pass through: it checked them before `validate`.
     expect(validate({ bundleId: 'com.example.app', linkBase: 'shop://', identity: 'shop', environment: 'test' })).toEqual({ appIdentity: 'com.example.app' });
   });
 

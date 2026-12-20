@@ -1,11 +1,3 @@
-/**
- * `notte()` against a mocked `notte-sdk`: the start body, the progress
- * line, stop on release and after a cancelled request, a session Notte
- * already closed, one SDK client per API key and API URL, downloads read
- * back from the session's file storage, and the sweep of sessions a dead
- * worker left.
- */
-
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,10 +75,8 @@ afterEach(() => {
   rmSync(path.join(tmpdir(), 'e2e-notte', runId), { recursive: true, force: true });
 });
 
-/** A fresh run per test: the provider keeps its run's open sessions on disk, under the run id. */
 let runId = '';
 
-/** Where the provider keeps the run's markers for target `web`, as `src/ledger.ts` builds it. */
 const markerDir = (): string => path.join(tmpdir(), 'e2e-notte', runId, createHash('sha256').update('web').digest('hex').slice(0, 16));
 
 const env = { NOTTE_API_KEY: 'n-test' };
@@ -168,7 +158,6 @@ describe('notte()', () => {
   });
 
   it('stops and fails a session it cannot record, instead of running one the sweep would not find', async () => {
-    // A file where the run's directory goes makes the marker unwritable.
     mkdirSync(path.join(tmpdir(), 'e2e-notte'), { recursive: true });
     writeFileSync(path.join(tmpdir(), 'e2e-notte', runId), '');
     await expect(notte().acquire(request())).rejects.toThrow(/^session s1 could not be recorded for the run's sweep \(.+\); stopped$/);
@@ -207,7 +196,6 @@ describe('notte()', () => {
     await expect(provider.release(lease, releaseContext())).rejects.toThrow('internal');
     sdk.state.stop = async (id) => ({ session_id: id, status: 'active' });
     await expect(provider.release(lease, releaseContext())).rejects.toThrow('session s1 is still active after stop');
-    // Both failed stops kept the marker, so the sweep still finds the session.
     sdk.state.stop = defaultStop;
     await expect(provider.sweep!(releaseContext())).resolves.toEqual(['s1']);
   });
@@ -221,7 +209,6 @@ describe('notte()', () => {
     const provider = notte();
     await expect(provider.acquire(request({ signal: controller.signal }))).rejects.toThrow('session s1 arrived after the request was cancelled; stopped');
     expect(sdk.state.stopped.map((stop) => stop.id)).toEqual(['s1']);
-    // The confirmed stop removed the marker: the sweep has nothing left to stop.
     await expect(provider.sweep!(releaseContext())).resolves.toEqual([]);
     expect(sdk.state.stopped.map((stop) => stop.id)).toEqual(['s1']);
   });
@@ -265,7 +252,6 @@ describe('notte()', () => {
     it('has the browser save downloads where Notte collects them, and reads each by the name the site suggested', async () => {
       const provider = notte();
       expect(provider.downloads?.dir).toBe('/tmp/session-downloads');
-      // The small file started second but finished first; names, not finish order, pair them.
       sdk.state.files.set('s1', [
         file('f3', 'unwaited.csv', '2026-11-12T10:00:07Z', 'stray'),
         file('f2', 'big.zip', '2026-11-12T10:00:05Z', 'big'),
@@ -279,7 +265,6 @@ describe('notte()', () => {
 
     it('reads two files of one name that share a time in reverse of Notte\'s newest-first listing', async () => {
       const provider = notte();
-      // Notte lists newest first.
       sdk.state.files.set('s1', [file('f2', 'a.txt', '2026-11-12T10:00:01Z', 'second'), file('f1', 'a.txt', '2026-11-12T10:00:01Z', 'first')]);
       expect(await text(provider.downloads!.read(lease, '/tmp/session-downloads/g1', downloadContext('a.txt')))).toBe('first');
       expect(await text(provider.downloads!.read(lease, '/tmp/session-downloads/g2', downloadContext('a.txt')))).toBe('second');
@@ -353,7 +338,6 @@ describe('notte()', () => {
       };
       await expect(provider.sweep!(releaseContext())).rejects.toThrow('stopped s1; could not stop s2 (internal), so Notte ends it after idle_timeout_minutes');
       expect(sdk.state.stopped.map((stop) => stop.id).toSorted()).toEqual(['s1', 's2', 's3']);
-      // Only the failed stop's marker is left.
       sdk.state.stop = defaultStop;
       sdk.state.stopped = [];
       await expect(provider.sweep!(releaseContext())).resolves.toEqual(['s2']);

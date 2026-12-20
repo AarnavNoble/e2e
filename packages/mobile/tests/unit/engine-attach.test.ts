@@ -1,12 +1,3 @@
-/**
- * Attaching to an agent-device session the user opened, with no option of
- * its own: `AGENT_DEVICE_SESSION` names one and fails closed, and the
- * `session` option attaches when a session of that name is open, else stays
- * the prefix of the run's own sessions. How the session is resolved, what
- * `provision` and a worker do on it, that nothing the engine does ends it or
- * touches its daemon, and that one process drives it once at a time.
- */
-
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -20,7 +11,6 @@ import type { DeviceProvider } from '../../src/provider.ts';
 import { cleanup, contextOn, disposeHarnesses, harness, HOST_TAG, IOS_TARGET, openHandle, operation, OWNER, type Harness, type HarnessOptions } from '../helpers/harness.ts';
 
 beforeEach(() => {
-  // The claim key and device pin read these; a developer's shell must not change them.
   vi.stubEnv('AGENT_DEVICE_DAEMON_BASE_URL', '');
   vi.stubEnv('AGENT_DEVICE_STATE_DIR', '');
   vi.stubEnv('AGENT_DEVICE_SESSION', '');
@@ -34,7 +24,6 @@ afterEach(() => {
 const UDID = '0F5D8E2A-6B7C-4D3E-9A1B-2C3D4E5F6A7B';
 const CLAIMS = Symbol.for('e2e.mobile.attachedSessions');
 
-/** An open session as agent-device's `session list` reports it; pass `null` for `address` to simulate an older daemon. */
 const open = (name: string, device: { id?: string; name?: string; platform?: string; kind?: string } = {}, address: string | null = name) => ({
   name,
   ...(address === null ? {} : { address }),
@@ -45,7 +34,6 @@ const open = (name: string, device: { id?: string; name?: string; platform?: str
 
 const daemonNotRunning = (): AppError => new AppError('COMMAND_FAILED', 'daemon not running', { reason: 'daemon-not-running' });
 
-/** A harness attached through `AGENT_DEVICE_SESSION=mine`, whose daemon has `sessions` open. */
 function attached(sessions: readonly unknown[], options: HarnessOptions = {}): Harness {
   vi.stubEnv('AGENT_DEVICE_SESSION', 'mine');
   const h = harness(options);
@@ -53,7 +41,6 @@ function attached(sessions: readonly unknown[], options: HarnessOptions = {}): H
   return h;
 }
 
-/** A harness with `session: 'mine'`, whose daemon has `sessions` open. */
 function named(sessions: readonly unknown[], options: HarnessOptions = {}): Harness {
   const h = harness({ session: 'mine', ...options });
   h.fake.respond('sessions.list', () => sessions);
@@ -63,13 +50,11 @@ function named(sessions: readonly unknown[], options: HarnessOptions = {}): Harn
 const count = (h: Harness, method: string): number => h.fake.methods().filter((called) => called === method).length;
 const daemonStarts = (h: Harness): MockInstance => vi.spyOn(h.runtime, 'ensureDaemon');
 
-/** Nothing the engine did changed the attached session or its daemon. */
 function untouched(h: Harness, starts: MockInstance): void {
   expect(starts).not.toHaveBeenCalled();
   for (const method of ['devices.boot', 'command.prepare', 'sessions.close', 'apps.close']) expect(count(h, method), method).toBe(0);
 }
 
-/** The error `pending` rejects with; fails the test when it resolves. */
 async function rejection(pending: Promise<unknown>): Promise<Error> {
   try {
     await pending;
@@ -142,20 +127,17 @@ describe('resolving the session', () => {
     });
     await disposeHarnesses();
 
-    // An exact address wins over another session's name.
     vi.stubEnv('AGENT_DEVICE_SESSION', 'x');
     const both = harness();
     both.fake.respond('sessions.list', () => [open('x', { id: 'A' }, 'cwd:1:x'), open('y', { id: 'B' }, 'x')]);
     expect((await resolved(both)).binding.deviceId).toBe('B');
     await disposeHarnesses();
 
-    // A daemon older than `address` addresses a session by its name; the list is read under e2e's own session.
     const old = attached([open('mine', {}, null)]);
     expect((await resolved(old)).session).toBe('mine');
     expect(old.sessions).toEqual(['e2e-inventory']);
     await disposeHarnesses();
 
-    // Nor under the `session` option, whichever names the session.
     const prefixed = attached([open('mine')], { session: 'qa' });
     await prefixed.prepare();
     expect(prefixed.sessions).toEqual(['e2e-inventory']);
@@ -254,7 +236,6 @@ describe('resolving the session', () => {
       expect((await h.prepare()).resources?.map((resource) => resource.binding.deviceId), device).toEqual([UDID]);
       await disposeHarnesses();
     }
-    // Physical iPhone hardware UDIDs and Android serials also compare case-insensitively.
     vi.stubEnv('E2E_DEVICE', '00008030-001a12345678901e');
     const iphone = attached([open('mine', { id: '00008030-001A12345678901E', name: 'Oskar iPhone' })]);
     expect((await iphone.prepare()).resources?.map((resource) => resource.binding.deviceId)).toEqual(['00008030-001A12345678901E']);
@@ -263,7 +244,6 @@ describe('resolving the session', () => {
     const pixel = attached([open('mine', { platform: 'android', id: 'R58M123ABC', name: 'Pixel 9' })], { platform: 'android' });
     expect((await pixel.prepare()).resources?.map((resource) => resource.binding.deviceId)).toEqual(['R58M123ABC']);
     await disposeHarnesses();
-    // A launch that names its own device is held to the session's device the same way.
     vi.stubEnv('E2E_DEVICE', '');
     const launch = attached([open('mine')]);
     await expect(launch.prepare({ overrides: { device: 'iPhone 16e' } })).rejects.toMatchObject({ code: 'INVALID_CONFIG', message: expect.stringContaining('but the launch names device "iPhone 16e"') });
@@ -327,8 +307,6 @@ describe('the `session` option', () => {
     expect(workerStarts).toHaveBeenCalledOnce();
     expect(worker.surface.boundDevice.session.startsWith(`mine-${OWNER}-`)).toBe(true);
 
-    // An incompatible idle daemon also falls back under `session` so ensureDaemon can replace it;
-    // explicit AGENT_DEVICE_SESSION still fails closed without touching the daemon.
     const incompatible = named([], { device: 'iPhone 17' });
     incompatible.fake.respond('sessions.list', () => {
       throw new AppError('COMMAND_FAILED', 'daemon version mismatch', { reason: 'daemon-incompatible' });
@@ -345,7 +323,6 @@ describe('the `session` option', () => {
     await expect(explicitIncompatible.prepare()).rejects.toMatchObject({ message: expect.stringContaining('daemon version mismatch') });
     expect(explicitStarts).not.toHaveBeenCalled();
 
-    // Non-daemon listing errors still rethrow instead of being swallowed.
     const denied = named([], { device: 'iPhone 17' });
     denied.fake.respond('sessions.list', () => {
       throw new AppError('UNAUTHORIZED', 'bad daemon token');
@@ -363,7 +340,6 @@ describe('the `session` option', () => {
     expect(resources?.[0]?.session.startsWith(`mine-${OWNER}-`)).toBe(true);
     expect(resources?.[0]?.binding.attached).toBeUndefined();
 
-    // Two Android sessions named "mine" do not make an iOS target with session: "mine" fail with ambiguity.
     const ios = named([
       open('mine', { platform: 'android', id: 'emulator-5554', name: 'Pixel 8' }, 'cwd:a:mine'),
       open('mine', { platform: 'android', id: 'emulator-5556', name: 'Pixel 9' }, 'cwd:b:mine'),
@@ -412,7 +388,6 @@ describe('provision on an attached session', () => {
     expect(lines).toEqual(['running inside agent-device session "mine" on iPhone 17: one worker (3 asked), and the session stays open when the run ends']);
     expect(h.fake.methods()).toEqual(['sessions.list']);
     expect(h.sessions).toEqual(['e2e-inventory']);
-    // The run's end only drops the in-process claim.
     await prepared.dispose!({ signal: new AbortController().signal });
     expect(h.fake.methods()).toEqual(['sessions.list']);
     untouched(h, starts);
@@ -456,9 +431,7 @@ describe('one driver per attached session in a process', () => {
     expect(claims().has(defaultKey('mine'))).toBe(true);
     const second = attached([open('mine')]);
     await expect(second.prepare()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: busy });
-    // A launch beside the run is refused the same way.
     await expect(second.start({ resource: null })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: busy });
-    // The run's own worker, on provision's resource, does not claim again.
     await openHandle(first, { resource: prepared.resources![0]! });
     await first.worker.dispose(cleanup());
     expect(claims().has(defaultKey('mine'))).toBe(true);
@@ -519,8 +492,6 @@ describe('one driver per attached session in a process', () => {
 
     finishOpen!();
     await vi.waitFor(() => expect(claims().has(defaultKey('mine'))).toBe(false));
-    // Same-process provision + worker: provision dispose releases its hold, but the claim stays held until the worker's
-    // timed-out command settles, blocking both another run and a replacement worker.
     let finishProvisionedOpen: (() => void) | undefined;
     const hosted = attached([open('mine')]);
     hosted.fake.respond('apps.open', () => new Promise((resolve) => {
@@ -538,9 +509,7 @@ describe('one driver per attached session in a process', () => {
     const hostedExpired = new AbortController();
     hostedExpired.abort();
     await hosted.worker.dispose({ signal: hostedExpired.signal });
-    // Even if a replacement worker tries to start on the same resource before the stuck command settles, it is refused.
     await expect(hosted.start({ resource: prepared.resources![0]! })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: busy });
-    // And even after provision.dispose() runs, the claim stays held until the stuck command finishes.
     await prepared.dispose!({ signal: new AbortController().signal });
     expect(claims().has(defaultKey('mine'))).toBe(true);
     await expect(attached([open('mine')]).prepare()).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY', message: busy });
@@ -565,7 +534,6 @@ describe('one driver per attached session in a process', () => {
 });
 
 describe('a worker on an attached session', () => {
-  /** A worker started on the resource `provision` gave, with a handle open on it. */
   async function worker(options: HarnessOptions = {}): Promise<Harness> {
     const h = attached([open('mine')], options);
     const { resources } = await h.prepare();
@@ -581,13 +549,11 @@ describe('a worker on an attached session', () => {
     expect(h.surface.boundDevice).toEqual({ session: 'mine', deviceId: UDID, deviceName: 'iPhone 17' });
     expect(h.surface.drives).toEqual({ session: 'mine', devices: [UDID] });
     expect(h.sessions).toContain('mine');
-    // A relaunch works as on any session.
     await h.handle.openApp!({ restart: true }, operation());
     expect(h.fake.lastArgs('apps.open')).toMatchObject({ app: 'Settings', platform: 'ios', udid: UDID, relaunch: true });
     untouched(h, starts);
     await disposeHarnesses();
 
-    // A launch override naming the attached device with different case still matches the primary surface.
     const cased = attached([open('mine')]);
     const prep = await cased.prepare({ overrides: { device: 'iphone 17' } });
     await cased.start({ resource: prep.resources![0]! });
@@ -643,10 +609,8 @@ describe('a worker on an attached session', () => {
       return { recording: 'stopped' };
     });
     await h.handle.artifacts!.startVideo!(operation());
-    // Recording commands on an attached session omit device selectors so a missing session fails instead of creating a recordOnlySession.
     expect(h.fake.lastArgs('recording.record')).not.toHaveProperty('udid');
     expect(h.fake.lastArgs('recording.record')).not.toHaveProperty('platform');
-    // The close's own stop fails, so the recording dangles into the next handle.
     await h.handle.dispose(cleanup());
     await expect(h.open()).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('this run does not reset a session it attached to') });
     refuse = false;
@@ -657,7 +621,6 @@ describe('a worker on an attached session', () => {
     expect(count(h, 'sessions.close')).toBe(0);
     await disposeHarnesses();
 
-    // Disposing the worker with a recording still dangling stops it without closing the session.
     const h2 = await worker();
     let failCloseStop = true;
     h2.fake.respond('recording.record', (args) => {
@@ -677,7 +640,6 @@ describe('a worker on an attached session', () => {
     expect(count(h2, 'sessions.close')).toBe(0);
     await disposeHarnesses();
 
-    // If stopping the dangling recording fails at dispose too, the failure is reported and the session still stays open.
     const h3 = await worker();
     h3.fake.respond('recording.record', (args) => {
       if ((args as { action: string }).action === 'start') return { recording: 'started' };
@@ -707,7 +669,6 @@ describe('a worker on an attached session', () => {
     expect(count(h, 'sessions.close')).toBe(0);
     await disposeHarnesses();
 
-    // Start cancelled before the daemon rejects late: cleanup still sends no `record stop`.
     const h2 = await worker();
     let rejectStart: ((cause: Error) => void) | undefined;
     h2.fake.respond('recording.record', (args) => {
@@ -728,7 +689,6 @@ describe('a worker on an attached session', () => {
     expect(h2.fake.calls.filter((call) => call.method === 'recording.record' && (call.args as { action: string }).action === 'stop')).toHaveLength(0);
     await disposeHarnesses();
 
-    // Start still pending when dispose's budget expires, then succeeds later: the captured client stops it.
     const h3 = await worker();
     let resolveStart: ((value: unknown) => void) | undefined;
     h3.fake.respond('recording.record', (args) => {
@@ -754,8 +714,6 @@ describe('a worker on an attached session', () => {
     expect(count(h3, 'sessions.close')).toBe(0);
     await disposeHarnesses();
 
-    // When a confirmed recording exists and a slow in-flight command exhausts the drain half-budget,
-    // dispose still stops the recording using the remaining outer cleanup budget.
     const h4 = await worker();
     let finishRead: (() => void) | undefined;
     h4.fake.respond('recording.record', (args) => ((args as { action: string }).action === 'start' ? { recording: 'started' } : { recording: 'stopped' }));
@@ -774,7 +732,6 @@ describe('a worker on an attached session', () => {
     await disposeHarnesses();
     await vi.waitFor(() => expect((globalThis as { [CLAIMS]?: Map<string, unknown> })[CLAIMS]?.size ?? 0).toBe(0));
 
-    // If a late post-dispose stop rejects, a warning naming the session is written to stderr.
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       const h5 = await worker();
@@ -821,7 +778,6 @@ describe('a worker on an attached session', () => {
     await h.worker.dispose(cleanup());
     untouched(h, starts);
 
-    // A device another target of the run reserved, or E2E_DEVICE naming another, refuses the start.
     const reserved = attached([open('mine')]);
     await expect(reserved.start({ resource: null, getReservedResources: async () => [UDID] })).rejects.toMatchObject({ code: 'UNSUPPORTED_CAPABILITY' });
     vi.stubEnv('E2E_DEVICE', 'iPhone 16e');

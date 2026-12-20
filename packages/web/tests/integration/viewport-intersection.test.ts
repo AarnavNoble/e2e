@@ -1,9 +1,3 @@
-/**
- * `viewportIntersection` measures what Playwright's `toBeInViewport` does:
- * the share of an element's box inside the viewport once the viewport and
- * every clipping ancestor, a scroll container or a frame included, cut it.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LocatorExpression, NodeRef } from '@e2e-dev/core/engine';
 import { web } from '../../src/index.ts';
@@ -41,7 +35,6 @@ describe('viewport intersection on the web engine', () => {
   const operation = call({ signal, timeoutMs: 5_000 });
   let page: TestPage;
 
-  /** The one element `selector` names, inside `frame` when given. */
   async function locate(selector: string, frame?: string): Promise<NodeRef> {
     const source: LocatorExpression = { kind: 'custom', type: 'selector', value: selector };
     const [node, ...rest] = await handle.locate(frame === undefined ? source : { kind: 'custom', type: 'frame', value: frame, source }, operation);

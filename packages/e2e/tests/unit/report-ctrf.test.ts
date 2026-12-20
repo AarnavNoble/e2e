@@ -15,7 +15,6 @@ const RUN_ID = '0196a3b4-0000-7000-8000-000000000001';
 const KEY = 'e2e-inc.e2e';
 const LATER = '2026-01-01T00:00:05.000Z';
 
-/** Renders, validates against the CTRF 0.3.0 schema and its retry rules, and parses. */
 function render(document: Report1Document, options?: CtrfReportOptions): Json {
   const text = renderCtrfReport(document, options);
   expect(text.endsWith('\n')).toBe(true);
@@ -32,7 +31,6 @@ function tests(document: Report1Document, options?: CtrfReportOptions): Json[] {
   return render(document, options).results.tests as Json[];
 }
 
-/** A report artifact; `path: undefined` makes one with no local file, as a hosted or withheld video has. */
 function artifact(id: string, overrides: { [K in keyof Artifact]?: Artifact[K] | undefined } = {}): Artifact {
   const merged = { id, kind: 'screenshot', mediaType: 'image/png', path: `checkout/${id}.png`, redaction: 'complete', producer: { kind: 'attempt' }, ...overrides };
   return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as unknown as Artifact;
@@ -201,7 +199,6 @@ describe('renderCtrfReport', () => {
     );
     expect(test).toMatchObject({ attemptId: 'attempt-1', status: 'failed', extra: { [KEY]: { cutAttempts: 1 } } });
     expect(test).not.toHaveProperty('retryAttempts');
-    // Steps and attachments are the represented attempt's, not the cut one's.
     expect(test!.steps.map((step: Json) => step.name)).toEqual(['first.step tap Sign in']);
     expect(test!.attachments.map((file: Json) => file.name)).toEqual(['screenshot-first']);
   });
@@ -347,7 +344,6 @@ describe('renderCtrfReport', () => {
       );
       const text = JSON.stringify(document);
       expect(text).not.toContain(S);
-      // One marker per planted text that reaches the file: a field that skipped the redaction changes the count.
       expect(text.split('<secret:probe>').length - 1).toBe(46);
       const brokenTest = (document.results.tests as Json[]).find((test) => test.testId === 'result-4')!;
       expect(brokenTest).toMatchObject({
@@ -355,11 +351,9 @@ describe('renderCtrfReport', () => {
         trace: 'CODE_<secret:probe> on actor-<secret:probe>: failed <secret:probe>',
         steps: [{ name: 'api.<secret:probe> label <secret:probe>', extra: { [KEY]: { actor: 'actor-<secret:probe>', code: 'CODE_<secret:probe>', explanation: 'why <secret:probe>' } } }],
       });
-      // The test object's own attempt: its id, the attachment name and media type are redacted, and a link holding the value is left out.
       expect(document.results.tests[0]).toMatchObject({ attemptId: 'attempt-2-<secret:probe>' });
       expect(document.results.tests[0].attachments).toEqual([expect.objectContaining({ name: 'screenshot-final-<secret:probe>', contentType: 'video/<secret:probe>', path: 'https://store.example/final' })]);
       expect(document.results.environment.commit).toBe(`${'a'.repeat(40)}<secret:probe>`);
-      // A link that holds the value is left out, hosted or local; a name that holds it is redacted.
       expect(document.results.tests[0].retryAttempts[0].attachments).toEqual([expect.objectContaining({ name: 'screenshot-shot-<secret:probe>', path: 'https://store.example/plain' })]);
     });
 
@@ -378,7 +372,6 @@ describe('renderCtrfReport', () => {
   });
 
   describe('serial group members', () => {
-    /** A group of two: `adds` (test-1) then `pays` (test-2), over the given attempts. */
     function group(attempts: ReportSerialGroup['attempts'], status: ReportSerialGroup['status']): ReportSerialGroup {
       return {
         id: 'group-1',
@@ -441,7 +434,6 @@ describe('renderCtrfReport', () => {
       expect(names(pays)).toEqual(['screenshot-pays-failure', 'log-pays-screen', 'screenshot-pays-step-shot', 'video-group-video']);
       expect(adds!.attachments.at(-1).extra[KEY]).toEqual({ kind: 'video', redaction: 'incomplete', scope: 'serial-group' });
       expect(adds!.attachments[0].extra[KEY]).not.toHaveProperty('scope');
-      // Nothing the group attempt made is lost: together the members list every artifact.
       const listed = new Set([...names(adds), ...names(pays)]);
       expect(listed.size).toBe(attempt.artifacts.length);
       expect(adds).toMatchObject({ attemptId: 'test-1-member', status: 'passed', duration: 1000 });
@@ -456,7 +448,6 @@ describe('renderCtrfReport', () => {
       const [adds, pays] = document.results.tests as Json[];
       expect(adds).toMatchObject({ status: 'passed', rawStatus: 'flaky', attemptId: 'test-1-member-2', retries: 1 });
       expect(adds).not.toHaveProperty('flaky');
-      // The group attempt's error is the sibling's: a member that passed carries none of it.
       expect(adds!.retryAttempts[0]).toEqual(expect.objectContaining({ status: 'passed' }));
       expect(adds!.retryAttempts[0]).not.toHaveProperty('message');
       expect(adds!.retryAttempts[0]).not.toHaveProperty('trace');

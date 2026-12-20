@@ -15,7 +15,6 @@ const TIMEOUT = new EngineError('OPERATION_TIMEOUT', 'semantic reader timed out'
 const workers = new Set<AnyWorker>();
 const operation = (signal = new AbortController().signal): EngineCall => call({ signal, timeoutMs: 1_000, origin: 'agent' });
 
-/** Opens an actual handle whose independent mask probes can fail without a semantic reader. */
 async function setup() {
   const masks = [
     { count: vi.fn(async () => 1) },
@@ -23,7 +22,6 @@ async function setup() {
   ];
   const screenshot = vi.fn(async (_options: unknown) => Buffer.from([1, 2, 3]));
   const page = {
-    // The tab listeners the session installs on every page it shows.
     on: () => undefined,
     once: () => undefined,
     isClosed: () => false,

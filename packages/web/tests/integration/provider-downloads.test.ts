@@ -1,12 +1,3 @@
-/**
- * A provider that serves downloads, against a real Chrome over CDP: the
- * browser saves the file to the provider's directory on its own disk, not
- * Playwright's on the runner's, and `waitForDownload` gets it back through
- * the provider's `read`. A hosted browser needs exactly this, since the
- * runner's directory does not exist on its machine; here the "remote" disk
- * is a local directory the provider reads.
- */
-
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -45,7 +36,6 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
     if (remoteDisk !== undefined) rmSync(remoteDisk, { recursive: true, force: true });
   });
 
-  /** Prepares `provider` as core does for one worker, starts that worker, and opens a context on `url`. */
   async function open(provider: BrowserProvider, url: string): Promise<{ handle: AnySurface; events: EngineEvent[] }> {
     const engine = web({ browser: provider });
     const appUnderTest = appAt(app.url);
@@ -106,7 +96,6 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
       expect(file.path.startsWith(handle.dir)).toBe(true);
       expect(readFileSync(file.path, 'utf8')).toBe(`report body ${index}`);
     }
-    // Each event carries the saved file's bytes; the test keeps the file itself.
     const reported = events.filter((event) => event.type === 'download');
     expect(reported.map((event) => event.suggestedFilename)).toEqual(files.map((file) => file.suggestedFilename));
     for (const [index, event] of reported.entries()) {

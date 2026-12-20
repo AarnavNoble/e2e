@@ -1,5 +1,3 @@
-/** Project tools declare mutation and platform scope; the harness owns dispatch and accounting. */
-
 import type { Tool, ToolExecutionOptions } from 'ai';
 import type { StepExecutorContext } from './executor.ts';
 import type { AgentTool, JsonValue } from '../types.ts';
@@ -7,7 +5,6 @@ import { TestError } from '../internal/errors.ts';
 import { AgentError } from './error.ts';
 import { isStandardSchema } from '../internal/standard-schema.ts';
 
-/** Cross-realm identity marker for defined tools. */
 const DEFINED_TOOL_MARKER = Symbol.for('e2e.defined-tool.v1');
 
 export interface ToolAnnotations {
@@ -65,12 +62,10 @@ export function defineTool(tool: Tool, annotations: ToolAnnotations): DefinedToo
   return Object.freeze(defined);
 }
 
-/** True when a defined tool is offered on the given platform. */
 export function toolAppliesTo(defined: Pick<DefinedTool, 'annotations'>, platform: string): boolean {
   return defined.annotations.platforms === undefined || defined.annotations.platforms.includes(platform);
 }
 
-/** True when a value came through `defineTool`, from this or another realm. */
 export function isDefinedTool(value: unknown): value is DefinedTool {
   return typeof value === 'object' && value !== null && DEFINED_TOOL_MARKER in value;
 }
@@ -92,17 +87,10 @@ export function getToolContext(options: object): ToolContext {
 
 const TOOL_CONTEXT = Symbol.for('e2e.tool-context.v1');
 
-/** Carries harness capabilities alongside SDK options without replacing the project's SDK context. */
 export function withToolContext(options: ToolExecutionOptions<unknown>, context: ToolContext): ToolExecutionOptions<unknown> {
   return Object.assign({}, options, { [TOOL_CONTEXT]: context });
 }
 
-/**
- * Whether a tool's `inputSchema` accepts a stored input: a Standard Schema,
- * or an AI SDK schema with a `validate` function. Replay hands `execute` the
- * input as stored, never what the schema parses it to, so a transform runs
- * once only.
- */
 export type InputCheck = (input: JsonValue) => Promise<boolean>;
 
 function inputCheck(schema: unknown): InputCheck | undefined {
@@ -118,9 +106,6 @@ function inputCheck(schema: unknown): InputCheck | undefined {
     };
   }
   return async (input) => {
-    // The validator gets a copy, so the input stays as stored. A transform
-    // such as `new URL(s).hostname` can throw on the input it already
-    // transformed: that input does not replay.
     try {
       return await accepts(structuredClone(input));
     } catch {
@@ -129,24 +114,12 @@ function inputCheck(schema: unknown): InputCheck | undefined {
   };
 }
 
-/**
- * The check of a recorded input when a trace replay may run the tool again,
- * else undefined: a read-only tool whose result reaches the model as it
- * returned it, and whose `inputSchema` can check a recorded input. A tool
- * that asks for approval, rewrites its result for the model
- * (`toModelOutput`), or has no schema with a runtime check ends replay as a
- * gap, as a mutating one does.
- */
 export function replayCheck(defined: AgentTool): InputCheck | undefined {
   const tool = defined.tool as Tool;
   const replays = !defined.annotations.mutates && (tool.needsApproval === undefined || tool.needsApproval === false) && tool.toModelOutput === undefined;
   return replays ? inputCheck(tool.inputSchema) : undefined;
 }
 
-/**
- * Runs a project tool's `execute` with the step's tool context, as the model
- * loop and a trace replay both do. Only read-only tools may observe.
- */
 export function executeProjectTool(
   defined: AgentTool,
   input: unknown,
@@ -154,7 +127,6 @@ export function executeProjectTool(
   context: ToolContext,
 ): unknown {
   const { mutates } = defined.annotations;
-  // Config resolution admitted only `defineTool` values, whose tool has an execute function.
   const tool = defined.tool as Tool;
   return tool.execute!(input as never, withToolContext(options, {
     observe: (observeOptions) => {

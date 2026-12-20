@@ -1,8 +1,3 @@
-/**
- * Maps file paths to standard IANA MIME types by extension, shared between
- * remote file uploads (`setInputFiles`) and routed file responses (`route.fulfill({ path })`).
- */
-
 import path from 'node:path';
 
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
@@ -274,7 +269,6 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   zip: 'application/zip',
 };
 
-/** Returns the standard MIME type for `filePath`'s extension, or undefined when unrecognized. */
 export function mimeTypeForPath(filePath: string): string | undefined {
   const ext = path.extname(filePath).slice(1).toLowerCase();
   return ext === '' ? undefined : MIME_BY_EXTENSION[ext];

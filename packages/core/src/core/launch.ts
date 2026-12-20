@@ -1,4 +1,3 @@
-/** Standalone automation. A direct launch owns its engine, a prepared one borrows it. */
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { createAgentCacheContext, settleStagedTraces } from '../cache/context.ts';
@@ -130,7 +129,6 @@ export function prepare<E extends LaunchEngine>(engine: E, options: PrepareOptio
     const own: ContextLifetime = { dedicated: false };
     const pending = openClient(family, { ...client, signal: clientSignal }, own);
     opening.set(pending, controller);
-    // Client cancellation waits for its slot. Owner shutdown can reject callers while dispose() drains the same work.
     const settled = () => opening.delete(pending);
     void pending.then(settled, settled);
     return withAbort(pending, controller.signal, cancelledError);
@@ -138,7 +136,6 @@ export function prepare<E extends LaunchEngine>(engine: E, options: PrepareOptio
 
   const dispose = (): Promise<void> => {
     closing ??= Promise.resolve().then(async () => {
-      // Cancelling the host before clients settle would lose async errors and verified recordings.
       if (!running) startup.abort();
       for (const controller of opening.values()) controller.abort(contextDisposed());
       const family = await started?.catch(() => undefined);
@@ -184,7 +181,6 @@ function checkEngine(engine: unknown, api: 'launch' | 'prepare'): void {
 function checkClient(options: ContextOptions): ContextOptions {
   if (options.name !== undefined) checkContextName(options.name, 'launch()');
   checkSignal('launch', options.signal);
-  // Before anything is prepared: an aborted launch downloads no browser and leases no device.
   if (options.signal?.aborted === true) throw new E2EError('infrastructure', 'CANCELLED', 'launch was cancelled before it started');
   return {
     name: options.name,
@@ -194,7 +190,6 @@ function checkClient(options: ContextOptions): ContextOptions {
   };
 }
 
-/** Standalone launches leave app startup to the caller. */
 function checkLaunchApp(app: unknown): void {
   if (typeof app !== 'object' || app === null || Array.isArray(app)) {
     throw new TestError('INVALID_ARGUMENT', `launch app must be an object, got ${describeType(app)}`);
@@ -203,7 +198,6 @@ function checkLaunchApp(app: unknown): void {
   if (refused !== undefined) throw new TestError('INVALID_ARGUMENT', `launch app does not take ${refused}: launch runs no app process, so start the app before launch()`);
 }
 
-/** Resources shared by all contexts launched on the same engine. */
 interface Family {
   readonly host: StandaloneHost;
   readonly hostId: string;
@@ -211,23 +205,18 @@ interface Family {
   readonly timeout: number | undefined;
   readonly output: HostOutput;
   readonly withdrawSecrets: () => void;
-  /** Each context holds the runtime from the start of opening until its session finishes closing. */
   readonly open: Set<ContextLifetime>;
-  /** Cleanup failures from unsuccessful openings, reported when the context or its prepared engine closes. */
   readonly lostCleanups: ClosingFailure[];
 }
 
 interface ContextLifetime {
   readonly dedicated: boolean;
-  /** Set as soon as the attempt opens, before the engine builds its context members. */
   closeAttempt?: () => Promise<ClosingFailure[]>;
-  /** Shared by dispose(), async disposal and any reentrant close from an abort listener. */
   closing?: Promise<void>;
 }
 
 type LaunchConfig = { target: ResolvedTarget; config: ResolvedConfig; withdrawSecrets: () => void };
 
-/** Validate storage before memoizing startup or provisioning anything. */
 function resolveLaunchConfig(engine: LaunchEngine, options: PrepareOptions, { storage, overrides }: ContextOptions): LaunchConfig {
   if (options.app !== undefined) checkLaunchApp(options.app);
   const { timeout } = options;
@@ -238,17 +227,14 @@ function resolveLaunchConfig(engine: LaunchEngine, options: PrepareOptions, { st
   let withdrawSecrets: (() => void) | undefined;
   try {
     const env = process.env;
-    // Before the engine prepares with it: a failure there can quote a key only this environment holds.
     registerProviderKeys(env);
     const secrets = options.secrets === undefined ? undefined : Object.fromEntries(
       Object.entries(options.secrets).map(([name, value]) => [name, value === undefined ? env[envName('E2E_SECRET', name)] : value]),
     );
     const { platform } = engine;
-    // Keep the Secret handle intact while isolating the engine's app data from caller mutations.
     const { basicAuth, ...app } = options.app ?? {};
     const passwords = declaredBasicAuthPasswords([{ name: platform, app: { basicAuth } }]);
     const auth = resolveSecrets(secrets === undefined ? {} : { secrets }, env, passwords);
-    // Validation can echo a value from the app or the client overrides.
     withdrawSecrets = shareLaunchSecrets(auth.allSecrets);
     const declaredApp = checkTargetApp(platform, engine, { ...structuredClone(app), basicAuth }, overrides);
     const target = { name: platform, platform, engine, app: resolveApp(declaredApp) };
@@ -276,7 +262,6 @@ function resolveLaunchConfig(engine: LaunchEngine, options: PrepareOptions, { st
   }
 }
 
-/** Starts the runtime once. Each launch opens its own client. */
 async function startFamily(
   options: PrepareOptions,
   { config, target, withdrawSecrets }: LaunchConfig,
@@ -314,7 +299,6 @@ async function startFamily(
   }
 }
 
-/** Keep the launch code available even when teardown also failed. */
 function launchFailure(cause: unknown, cleanup: readonly ClosingFailure[]): AggregateError {
   const message = cause instanceof Error ? cause.message : String(cause);
   const failure = new AggregateError([cause, ...cleanup], `launch() failed, and so did closing what it opened: ${message}`, { cause });
@@ -335,16 +319,13 @@ async function openClient(family: Family, options: ContextOptions, own: ContextL
   }
 }
 
-/** Releases a context's share only after its calls, recordings and engine handle have settled. */
 function closeContext(family: Family, own: ContextLifetime, failedToOpen = false): Promise<void> {
-  // Publish before cancellation so a synchronous abort listener calling dispose() joins this close.
   own.closing ??= Promise.resolve().then(async () => {
     const errors: ClosingFailure[] = await own.closeAttempt?.().catch(classifyErrors) ?? [];
     family.open.delete(own);
     if (own.dedicated) {
       errors.push(...await disposeFamily(family));
     } else if (failedToOpen) {
-      // The caller receives the opening error. The owner reports any cleanup failures.
       family.lostCleanups.push(...errors);
       return;
     }
@@ -366,13 +347,11 @@ function contextDisposed(): E2EError {
   return new E2EError('infrastructure', 'CANCELLED', 'the context is disposed of');
 }
 
-/** Opens the context's session and builds the members its engine supplies. */
 async function openSession(family: Family, own: ContextLifetime, options: ContextOptions): Promise<Context> {
   const { config, target } = family.host;
   const { storage, signal = NEVER_ABORTS } = options;
   if (options.name && processSecrets.redact(options.name) !== options.name) throw new TestError('INVALID_ARGUMENT', 'launch() name must not contain a secret');
   const dispose = (): Promise<void> => closeContext(family, own);
-  // Preparation can take long enough for a Blob to expire. Check again here and once more as it restores.
   const restored = storage === undefined ? undefined : restoredStorage('launch()', storage, target);
   const failures = new FailureWatch();
   const cache = config.cache.mode === 'off' ? undefined : createAgentCacheContext({
@@ -383,7 +362,6 @@ async function openSession(family: Family, own: ContextLifetime, options: Contex
     target: replayIdentity(target, options.overrides),
     recordings: family.recordings,
   });
-  // An engine's open or storage restore can fail with a cause holding a cookie or a proxy password; none of it leaves core.
   const opened = await redactOpening(() => launchSession(family.host, {
     output: ({ id, ledger }) => localArtifacts(path.join(family.output.dir, 'results', 'core', `host-${family.hostId}-${id}`), id, ledger),
     signal,
@@ -393,16 +371,13 @@ async function openSession(family: Family, own: ContextLifetime, options: Contex
       closed: contextDisposed,
       cut: (call) => new E2EError('infrastructure', 'CANCELLED', `the context was disposed of while ${call} was running`),
     },
-    // No report stands between an operation's error and the program, so the error itself is classified and redacted.
     redactThrown: true,
     ...(restored === undefined ? {} : { state: restored }),
     createCache: () => cache,
-    // A model failure a program caught belongs to that call alone.
     models: new ModelAdapters(),
   }));
   opened.steps.limitHistory();
   own.closeAttempt = async () => {
-    // Cancellation cuts running calls immediately. Only steps verified before close can confirm recordings.
     const settlement = opened.budget.signal.aborted ? undefined : failures.settlement(opened.steps);
     opened.cancel();
     const errors: ClosingFailure[] = [];
@@ -416,9 +391,7 @@ async function openSession(family: Family, own: ContextLifetime, options: Contex
   if (family.timeout !== undefined) {
     opened.agentRuntime.engine.setDefaultTimeouts({ action: family.timeout, assertion: family.timeout, lifecycle: family.timeout });
   }
-  // Redact extension failures while the session is open and its secrets are still known.
   const context = await redactOpening(async () => createLaunchedContext(opened.client.context, () => opened.client.agent, dispose));
-  // The attempt also follows the launch signal, which may have aborted while building engine members.
   if (opened.signal.aborted) {
     throw new E2EError('infrastructure', 'CANCELLED', 'the context was cancelled while it was opening');
   }

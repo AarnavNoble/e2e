@@ -17,21 +17,17 @@ import { startWith } from '../helpers/fake-engine.ts';
 
 runAgentStepsOnFakeTime();
 
-/** The fixtures of one attempt on a blank screen. */
 const runtime = (config: Partial<E2EConfig>) =>
   attemptFixtures(defineEngine({ name: 'fake', version: '1', platform: 'custom', start: startWith({ observe: async () => snapshot([]) }) }), { config });
 
-/** What Anthropic answers, and the gateway forwards, when a model does not take a forced tool choice. */
 const REJECTION = Object.assign(new Error('tool_choice: type "tool" and "any" are not supported for this model.'), {
   statusCode: 400,
 });
 
-/** A read-only project tool, so a turn can do something other than conclude. */
 const peek = defineTool({ inputSchema: z.object({}), execute: async () => 'looked' }, { mutates: false });
 
 const conclude = { toolName: 'complete_step', input: { status: 'passed', summary: 'done' } };
 
-/** A model that refuses every forced choice and otherwise follows the script. */
 function refusingForcedChoice(respond: LoopResponder): LoopResponder {
   return (call) => {
     if (call.toolChoice !== 'auto') throw REJECTION;
@@ -49,15 +45,11 @@ describe('tool loop forced tool choice', () => {
     await fixtures.agent.act('look around');
 
     expect(loopCalls.map((call) => call.toolChoice)).toEqual(['required', 'auto', 'auto']);
-    // The retried request is the refused one, sent again: the tool-calls-only
-    // rule was in the instructions from the start, so the switch changes
-    // nothing a provider binds reasoning to.
     expect(loopCalls[1]!.prompt).toBe(loopCalls[0]!.prompt);
     expect(loopCalls[0]!.system).toContain('Reply with tool calls only');
     expect(loopCalls.map((call) => call.system)).toEqual([loopCalls[0]!.system, loopCalls[0]!.system, loopCalls[0]!.system]);
     const step = steps.all()[0]!;
     expect(step.status).toBe('passed');
-    // The refused request never answered, so it is not a model call the step paid for.
     expect(step.metrics?.modelCalls).toBe(2);
   });
 
@@ -124,8 +116,6 @@ describe('tool loop forced tool choice', () => {
 
   it('keeps forced tool calls for an agent that turns off thinking the shared model enables by default', async () => {
     const off = { anthropic: { thinking: { type: 'disabled' } } };
-    // Thinking comes from the model itself here, as with AI SDK `defaultSettingsMiddleware`,
-    // so the agent that inherits it sends no providerOptions.
     const model = installFakeLoopModel(({ toolChoice, providerOptions }) => {
       const thinkingOff =
         (providerOptions?.['anthropic'] as { thinking?: { type?: string } } | undefined)?.thinking?.type === 'disabled';
@@ -153,7 +143,6 @@ describe('tool loop forced tool choice', () => {
   });
 
   it('remembers a refusal under providerOptions whose own fields hold a bigint that toJSON writes as text', async () => {
-    /** A 64-bit id: its own field is a bigint, its JSON form a decimal string. */
     const requestId = Object.assign(Object.create({ toJSON: () => '10' }) as object, { value: 10n });
     const model = installFakeLoopModel(({ toolChoice }) => {
       if (toolChoice !== 'auto') {
@@ -215,8 +204,6 @@ describe('tool loop forced tool choice', () => {
     await fixtures.agent.act('do the thing');
 
     expect(loopCalls).toHaveLength(2);
-    // Five turns left on the first turn: the notice rides on it, and the
-    // re-sent request is that same request, not one with a second notice.
     expect(loopCalls[0]!.lastPrompt).toContain('Only 5 turns remain');
     expect(loopCalls[1]!.lastPrompt).toContain('Only 5 turns remain');
     expect(loopCalls[1]!.userMessages).toBe(loopCalls[0]!.userMessages);
@@ -235,7 +222,6 @@ describe('tool loop forced tool choice', () => {
     expect(loopCalls[2]!.userMessages).toBe(loopCalls[1]!.userMessages + 1);
     const step = steps.all()[0]!;
     expect(step.status).toBe('passed');
-    // The refused request is not a model call; the prose turn is one the step paid for.
     expect(step.metrics?.modelCalls).toBe(2);
   });
 
@@ -244,7 +230,6 @@ describe('tool loop forced tool choice', () => {
     const { fixtures } = await runtime({ agents: { default: { model, maxModelCalls: 3 } } });
 
     await expect(fixtures.agent.act('do the thing')).rejects.toMatchObject({ code: 'STEP_NO_CONCLUSION' });
-    // One refusal, then three prose turns: the budget, not the loop, ends it.
     expect(loopCalls).toHaveLength(4);
   });
 
@@ -259,14 +244,12 @@ describe('tool loop forced tool choice', () => {
   });
 });
 
-/** The warning the AI SDK's Anthropic provider attaches when it sends `auto` in place of a forced choice. */
 const DOWNGRADE = {
   type: 'unsupported',
   feature: 'toolChoice',
   details: "toolChoice 'required' is not supported by this model because it rejects forced tool use. Using 'auto' instead.",
 } as const;
 
-/** A provider that rewrites every forced choice to `auto` and says so only as a call warning. */
 function downgradingForcedChoice(respond: LoopResponder): LoopResponder {
   return (call) => {
     if (call.toolChoice === 'auto') return respond(call);
@@ -291,8 +274,6 @@ describe('tool loop downgraded tool choice', () => {
 
     await fixtures.agent.act('look around');
 
-    // The downgraded turn succeeded, so nothing is sent again, and the next
-    // request keeps the system prompt its reasoning is bound to.
     expect(loopCalls.map((call) => call.toolChoice)).toEqual(['required', 'auto']);
     expect(loopCalls[0]!.system).toContain('Reply with tool calls only');
     expect(loopCalls[1]!.system).toBe(loopCalls[0]!.system);
@@ -314,7 +295,6 @@ describe('tool loop downgraded tool choice', () => {
     expect(loopCalls[1]!.system).toBe(loopCalls[0]!.system);
     const step = steps.all()[0]!;
     expect(step.status).toBe('passed');
-    // The prose reply was answered and billed before the SDK threw on it.
     expect(step.metrics?.modelCalls).toBe(2);
   });
 
@@ -338,7 +318,6 @@ describe('tool loop downgraded tool choice', () => {
       await expect(fixtures.agent.act('look around')).rejects.toMatchObject({ code: 'STEP_NO_CONCLUSION' });
 
       expect(loopCalls.map((call) => call.toolChoice)).toEqual(forced);
-      // The prose reply was billed; no retry with auto follows it.
       const step = steps.all()[0]!;
       expect(step.metrics?.modelCalls).toBe(maxModelCalls);
       expect(step.turns!.some((turn) => turn.outcome.includes('retrying with auto'))).toBe(false);
@@ -347,7 +326,6 @@ describe('tool loop downgraded tool choice', () => {
 
   it('remembers a downgrade only for the providerOptions it came with', async () => {
     const thinking = { anthropic: { thinking: { type: 'enabled', budgetTokens: 2048 } } };
-    // The Anthropic provider downgrades a forced choice under manual thinking and says only `toolChoice`.
     const model = installFakeLoopModel(({ toolChoice, providerOptions }) =>
       providerOptions !== undefined && toolChoice !== 'auto' ? { toolCalls: [conclude], warnings: [DOWNGRADE] } : [conclude],
     );
@@ -403,7 +381,6 @@ describe('tool loop warnings the AI SDK logs', () => {
     vi.restoreAllMocks();
   });
 
-  /** The messages the AI SDK's default logger emitted, which prints through `process.emitWarning`. */
   function emittedWarnings(): string[] {
     const emitted: string[] = [];
     vi.spyOn(process, 'emitWarning').mockImplementation((warning: string | Error) => {
@@ -454,11 +431,9 @@ describe('tool loop forced conclusion answered with another tool', () => {
 
     expect(loopCalls.map((call) => call.toolChoice)).toEqual(['required', 'tool:complete_step', 'tool:complete_step']);
     expect(loopCalls[2]!.toolResults).toEqual(['looked', expect.stringContaining('peek did not run')]);
-    // The refused call goes back with its provider metadata, as the SDK's own history keeps it.
     expect(loopCalls[2]!.toolCallOptions).toEqual([undefined, signed]);
     const step = steps.all()[0]!;
     expect(step.status).toBe('passed');
-    // The wrong-tool reply was answered and billed before the SDK threw on it.
     expect(step.metrics?.modelCalls).toBe(3);
   });
 

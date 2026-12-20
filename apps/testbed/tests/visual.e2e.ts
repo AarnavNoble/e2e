@@ -1,8 +1,6 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-// The swatches page draws solid blocks with no text, so each stored screenshot
-// is the same file on every operating system the suite runs on.
 test.describe('screenshots', { platforms: ['web'] }, () => {
   test.beforeEach(async ({ screen }) => {
     await screen.navigate('/swatches');

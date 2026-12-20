@@ -1,5 +1,3 @@
-/** Downloads as an attempt keeps them: numbered names that never repeat in a shared directory, and only allow-listed extensions. */
-
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -23,7 +21,6 @@ function directory(): string {
   return dir;
 }
 
-/** A session whose downloads route to `sink` and whose route `push` hands one, settling once it is written. */
 function sessionRoute() {
   let sink: Sink | undefined;
   const session = { downloads: { route: (next: Sink) => void (sink = next) } } as unknown as TargetSession;
@@ -36,7 +33,6 @@ function sessionRoute() {
   };
 }
 
-/** Routes a session's downloads to a sink over `dir`; `registered` lists each path registered. */
 function routed(dir: string) {
   const { session, push } = sessionRoute();
   const registered: string[] = [];
@@ -59,7 +55,6 @@ describe('download artifacts', () => {
     const first = routed(shared);
     await first.push(download('first', 'a.csv'));
     await first.push(download('second', 'b.csv'));
-    // The next member of the group routes the same session into the same directory afresh, and two write at once.
     const second = routed(shared);
     await Promise.all([second.push(download('third', 'c.csv')), first.push(download('fourth', 'd.csv'))]);
     expect([...first.registered, ...second.registered].toSorted()).toEqual(['001.csv', '002.csv', '003.csv', '004.csv'].map((name) => path.join('downloads', name)));
@@ -117,7 +112,6 @@ describe('download artifacts', () => {
     artifacts.sink.register('download', 'downloads/001.txt', { redaction: 'incomplete' });
     await artifacts.settle();
     expect(artifacts.records[0]).toMatchObject({ kind: 'download', redaction: 'incomplete' });
-    // Unscanned: the sink trusted the label and never rewrote the file.
     expect(readFileSync(path.join(artifacts.dir, 'downloads', '001.txt'), 'utf8')).toContain(secret);
   });
 
@@ -138,7 +132,6 @@ describe('download artifacts', () => {
     }, () => undefined);
 
     const write = sink!(download('hello', 'report.csv'));
-    // The step ends before the async Blob write finishes.
     activeStep = undefined;
     await (typeof write === 'function' ? write() : write);
     await artifacts.settle();

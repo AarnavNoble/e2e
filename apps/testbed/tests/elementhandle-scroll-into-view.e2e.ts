@@ -13,11 +13,6 @@ import { test, type WebScreen } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content } from './helpers.ts';
 
-/**
- * Starts scrolling the page's one `div` into view, checks it is still
- * waiting a second later, runs `after` on the div in the page, and checks the
- * scroll then finishes: Playwright's `testWaiting`.
- */
 async function testWaiting(screen: WebScreen, after: string): Promise<void> {
   let done = false;
   const promise = screen.locator('div').scrollIntoView().then(() => (done = true));

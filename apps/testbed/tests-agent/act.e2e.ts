@@ -1,8 +1,3 @@
-/**
- * `agent.act()` against a real model: multi-action flows planned and executed
- * by the default ToolLoopAgent executor, verified deterministically after.
- */
-
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
@@ -22,8 +17,6 @@ test('act completes the workspace wizard end to end', async ({ agent, screen }) 
 
 test('act signs in with a secret credential', async ({ agent, screen }) => {
   await screen.navigate('/login');
-  // The password is a Secret: the model sees only its name and purpose, and
-  // the fill runs through the authorized type_secret tool.
   await agent.act('sign in with the given credentials', {
     params: { username: 'admin', password: credentials.user('admin').password },
   });
@@ -32,8 +25,6 @@ test('act signs in with a secret credential', async ({ agent, screen }) => {
 
 test('act taps a pin painted on a canvas through the pixel tier', async ({ agent, screen }) => {
   await screen.navigate('/canvas');
-  // The pins exist only as canvas pixels: nothing in the tree names them, so
-  // the model has to describe the target and let the vision tier place the tap.
   await agent.act('pick the red pin on the map');
   await expect(screen.getByRole('status')).toHaveText('picked the red pin');
 });

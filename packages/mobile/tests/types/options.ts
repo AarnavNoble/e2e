@@ -1,11 +1,9 @@
-/** Compile-time assertions for the device engine's options and the hosted device provider seam. */
 import { mobile } from '../../src/index.ts';
 import type { DeviceLease, DeviceProvider, DeviceRequest, DeviceSession, MobileOptions, MobileAppOpenOptions } from '../../src/index.ts';
 
 ({ platform: 'ios', device: 'iPhone 16' }) satisfies MobileOptions;
 ({ platform: 'android', device: ['Pixel_8', 'Pixel_9'] }) satisfies MobileOptions;
 ({ platform: 'ios', settle: 200, transition: 500, snapshot: 'interactive' }) satisfies MobileOptions;
-// `false` skips the settle wait, and a value read from the environment needs no conditional spread.
 ({ platform: 'ios', settle: false, device: process.env['E2E_DEVICE'] }) satisfies MobileOptions;
 
 const farm = {
@@ -36,7 +34,6 @@ mobile({ platform: 'ios', coordinates: 'px' });
 ({ platform: 'android', coordinates: 'pt' }) satisfies MobileOptions;
 mobile({ platform: 'android', coordinates: 'dp' });
 
-// A wrapper generic over the platform and an interface that extends the options both compile.
 function mobileFor<P extends 'ios' | 'android'>(platform: P) {
   return mobile({ platform });
 }

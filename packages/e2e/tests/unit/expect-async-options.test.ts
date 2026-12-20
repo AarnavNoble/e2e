@@ -40,7 +40,6 @@ const screen = await createScreenFixture([checked, unchecked, disabled, hidden, 
 const at = (testId: string): AsyncExpectation => expectFixture(screen.getByTestId(testId));
 const soon = { timeout: 100 };
 
-/** Options typed as the caller's own object, the way a JavaScript test or a computed bag reaches the matcher. */
 const computed = (options: Record<string, unknown>): { timeout?: number } => ({ ...options });
 
 const failsAssertion = { code: 'ASSERTION_FAILED' };

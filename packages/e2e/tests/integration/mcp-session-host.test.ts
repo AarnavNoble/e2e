@@ -1,17 +1,3 @@
-/**
- * The session host in-process on the fake engine: the headed flag reaches the
- * engine, an idle session closes itself, the TTL ends a live session,
- * sessions open side by side up to the limit, hold their
- * engine and config until their attempt is gone, and share one app process,
- * a session opens on a named engine where the project has no config file,
- * a shutdown cancels sessions still opening and waits for them, a cancelled
- * open stops what it started, an `open_session` that fails
- * after the attempt opened tears the attempt down and leaves the host ready
- * for the next one, a session records video only when the agent asks, a
- * suite `run_code` starts runs its tests and hooks on their own attempts, and
- * every open reports one usage summary when it ends.
- */
-
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,10 +27,6 @@ const { defineTool } = (await import(agentModule)) as typeof import('@e2e-dev/co
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Fake engines made one per loaded config, as a config file loaded afresh
- * makes them: the nth load gets the nth behavior, the last one repeating.
- */
 function engines(...behaviors: FakeEngineBehavior[]): { readonly next: () => FakeEngineHandle; readonly made: FakeEngineHandle[] } {
   const made: FakeEngineHandle[] = [];
   const next = (): FakeEngineHandle => {
@@ -66,30 +48,17 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     readonly maxSessions?: number;
     readonly maxSteps?: number;
     readonly video?: RecordingMode;
-    /** The target's app; the fake's own URL by default. */
     readonly app?: TargetApp;
-    /** Holds every config load until it settles. */
     readonly loaded?: Promise<void>;
-    /** Runs while a config file evaluates, as its top-level code would. */
     readonly evaluate?: (configPath: string) => void;
     readonly onSessionEnd?: (summary: McpSessionSummary) => void;
-    /** Project tools under `agents.default.tools`. */
     readonly tools?: Record<string, ReturnType<typeof defineTool>>;
-    /** Secrets the config declares beside the admin credential. */
     readonly secrets?: Record<string, string>;
-    /** The config's `services`. */
     readonly services?: Record<string, unknown>;
-    /** Told what each `engine` session asked for. */
     readonly onEngineSession?: (session: EngineSession) => void;
-    /** Connects `open_session {attach}` to a held test. */
     readonly connectAttachment?: (id: string, sessionId: string, signal: AbortSignal) => Promise<HeldTestAttachment>;
   }
 
-  /**
-   * A host whose configs take their engine from `engine`, called once per
-   * load: `() => fake` shares one instance across sessions, as an engine a
-   * package creates would; `engines().next` gives each session its own.
-   */
   const host = (engine: () => FakeEngineHandle, options: HostOptions = {}) =>
     new SessionHost({
       locateConfig: (requested) => path.join(dir, requested ?? 'e2e.config.ts'),
@@ -204,7 +173,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     const device = host(() => fake, { app: { bundleId: 'com.example.greeter' } });
     await expect(device.open({ path: '/orders/42' })).rejects.toMatchObject({ code: 'APP_URL_REQUIRED' });
     expect(fake.stats()).toMatchObject({ opens: 1, closes: 1, disposes: 1 });
-    // The host is ready for the next session.
     expect((await device.open({})).text).toContain('App: com.example.greeter, launched fresh.');
     await device.close('done');
   });
@@ -263,7 +231,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
       signal: ended.signal,
       detail: () => Promise.reject(new Error('unused')),
       call: () => Promise.reject(new Error('unused')),
-      // As the real client does at its detach timeout: the detach fails and the attachment ends.
       detach: () => {
         ended.abort(timedOut);
         return Promise.reject(timedOut);
@@ -276,7 +243,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
   });
 
   it('closes every session at shutdown when one close fails, and waits for the others', async () => {
-    // The second session takes a while to close, so it is still closing when the first one fails.
     const fakes = engines({}, { onClose: async () => { await sleep(300); } });
     let ends = 0;
     const failing = host(fakes.next, {
@@ -381,7 +347,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
         return released.promise;
       },
     });
-    // The first two loads get the closing session's engine; the rest a fresh one each.
     const loads = [fake, fake];
     const single = host(() => loads.shift() ?? createFakeEngine(), { maxSessions: 2 });
     const id = sessionId(await single.open({}));
@@ -417,7 +382,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     expect(text).toContain('), headless; no config file: one target on @acme/kiosk, every other setting at its default.');
     expect(text).toContain(`App: ${FAKE_APP.url}/`);
     expect(asked).toEqual([{ package: '@acme/kiosk', options: { lane: 2 }, app: FAKE_APP }]);
-    // Engine sessions hold no secrets, so a second one opens beside the first; a config's session does not.
     const second = sessionId(await bare.open({ engine: '@acme/other' }));
     await expect(bare.open({})).rejects.toMatchObject({ code: 'CONFIG_IN_USE', message: expect.stringContaining('is open on engine defaults, with no config file;') });
     expect(asked[1]).toEqual({ package: '@acme/other' });
@@ -442,7 +406,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
       maxSessions: 2,
       evaluate: (configPath) => {
         evaluated.push(path.basename(configPath));
-        // A config that hands an engine option secrets.get() of a secret only it declares.
         if (configPath.endsWith('other.config.ts')) secrets.get('OTHER_ONLY');
       },
     });
@@ -528,7 +491,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     writeStartupScripts(dir);
-    // The server answers, but the readiness probe never does: the start hangs with the process up.
     const cancelling = host(engines().next, {
       app: { url, readyUrl: 'http://127.0.0.1:1/', command: { executable: process.execPath, args: ['server.cjs', String(port)], startupTimeout: 600_000 } },
     });
@@ -649,7 +611,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
 
   it('records only between start_recording and stop_recording, and saves a recording still running at close', async () => {
     const fake = createFakeEngine({ video: true });
-    // The config's video mode is for runs: the session must not record from launch.
     const recording = host(() => fake, { video: 'on' });
     const opened = await recording.open({});
     expect(opened.text).toMatch(/^- start_recording \{name\?\}: Start recording a video of the app, for a person to watch: .*\.$/m);
@@ -676,7 +637,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
     expect(closed).toMatch(/^Session \S+ closed \(done\); \d+ tool calls ran\.\nRecording 2 stopped after \d+\.\d s\.\n- \S+$/);
     expect(closed.endsWith(`- ${path.join(recordings, '2.webm')}`)).toBe(true);
     expect(readdirSync(recordings).toSorted()).toEqual(['1-demo.webm', '2.webm']);
-    // The session's recordings are its only copies: none is kept with the session's own results.
     const kept = readdirSync(path.join(dir, '.e2e'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.webm'));
     expect(kept.toSorted()).toEqual([path.join('videos', id, '1-demo.webm'), path.join('videos', id, '2.webm')]);
   });
@@ -890,7 +850,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
   it('fails run_code at its time limit even when the code catches the failure the limit causes', async () => {
     const coded = host(() => createFakeEngine({ gadget: true }));
     const id = sessionId(await coded.open({}));
-    // The limit is five minutes: a fake clock reaches it, and keeps moving so the call can observe the screen after.
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     try {
       const running = coded.call(id, 'run_code', { code: "try { await context.gadget.pace(600_000); } catch { return 'caught'; }" }, { signal: new AbortController().signal });
@@ -899,7 +858,6 @@ describe('SessionHost', { timeout: 60_000 }, () => {
 
       for (let step = 0; outcome === undefined && step < 40; step++) {
         await vi.advanceTimersByTimeAsync(10_000);
-        // A call that has finished wins the race with a value that is already there.
         outcome = await Promise.race([finished, Promise.resolve(undefined)]);
       }
 
@@ -979,7 +937,6 @@ test('runs on its own attempt', async () => {
     await counted.call(id, 'observe', {}, { signal });
     const { result: missed } = await counted.call(id, 'tap', { target: 'n999' }, { signal });
     expect(missed.isError).toBe(true);
-    // The code comes from the failure itself, never from text the agent typed that looks like one.
     const { result: lookalike } = await counted.call(id, 'select', { target: 'n999', value: 'Order failed: VIP_TIER: gold' }, { signal });
     expect(lookalike.isError).toBe(true);
     expect(() => counted.call(id, 'teleport', {}, { signal })).toThrow(/UNKNOWN_TOOL|not available/);
@@ -1098,7 +1055,6 @@ require('./server.cjs');
       await failing.close('done', id);
     }
 
-    // Redirected URL extending the input query (with & or ;) and bracketed echoes must all be redacted.
     const redirected = host(
       engines({
         onNavigate: () => {
@@ -1114,7 +1070,6 @@ require('./server.cjs');
       await redirected.close('done', redirId);
     }
 
-    // Without app.url, configuration refusals (APP_URL_REQUIRED) must redact whitespace-padded, spaced, and userinfo paths too.
     const noBase = host(engines().next, { app: {} });
     for (const badPath of [' /reset?token=secret999#frag ', '/cb?q=a b&token=secret999', ' /user:secret999@sso.test/cb?code=xyz ']) {
       const refusal = await noBase.open({ path: badPath }).then(() => undefined, (cause: unknown) => cause as Error);

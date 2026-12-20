@@ -1,11 +1,4 @@
 /**
- * The scripts a document runs before its own, for the reader: page code as
- * source text, registered by each engine the way its protocol does it
- * (a context init script, a preload script, a script to evaluate on every
- * new document).
- */
-
-/**
  * Where the init script below records closed shadow roots, keyed by host, and
  * where the in-page reader looks for them. The reader is serialized into the
  * page and cannot import this constant, so the literal is repeated inside it;
@@ -48,18 +41,6 @@ export const CLOSED_SHADOW_ROOTS_INIT_SCRIPT = `(() => {
   };
 })();`;
 
-/*
- * The order modal dialogs were shown in: a modal `<dialog>` makes everything
- * outside it inert, and only the one shown last stays live when several are
- * open, which neither tree order nor `dialog:modal` tells apart.
- */
-
-/**
- * Where the init script below records each modal dialog's show order, and
- * where the in-page reader looks for it. The reader is serialized into the
- * page and cannot import this constant, so the literal is repeated inside it;
- * the two must agree, like `CLOSED_SHADOW_ROOTS_KEY`.
- */
 const MODAL_ORDER_KEY = 'e2e.modalDialogOrder';
 
 /**

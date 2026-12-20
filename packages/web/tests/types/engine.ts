@@ -1,4 +1,3 @@
-/** Compile-time assertions for the handle `web()` returns: named by this package, accepted wherever an engine handle is. */
 import type { Engine } from '@e2e-dev/core/engine';
 import { createTest, defineConfig, test as baseTest } from 'e2e';
 import { test, web, type WebEngine, type WebExtension, type WebLaunchOptions } from '../../src/index.ts';
@@ -13,7 +12,6 @@ handle satisfies WebEngine;
 handle satisfies EntryWebEngine;
 web().platform satisfies 'web';
 
-// `context` is a test fixture, on the engine's own `test` and inferred from a config.
 test.beforeAll(({ platform }) => { platform satisfies unknown; });
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 test.beforeAll(({ context }) => { context satisfies unknown; });
@@ -23,7 +21,6 @@ webConfigTest('reads the web context', async ({ context }) => { await context.ne
 // @ts-expect-error context is a test fixture: a suite hook does not get it
 webConfigTest.beforeAll(({ context }) => { context satisfies unknown; });
 
-// createTest preserves the web context type on launch().
 const createdWebTest = createTest(defineConfig({ targets: [{ engine: web() }] }));
 createdWebTest('preserves web context on launch()', async ({ launch }) => {
   const second = await launch({ name: 'second' });

@@ -1,9 +1,3 @@
-/**
- * Locator reads through the real runner against the scripted engine: every
- * read answers from the current tree without waiting, secure fields refuse
- * value reads, and malformed refinements are refused before any query runs.
- */
-
 import { describe, expect, it } from 'vitest';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { failed, passed, scriptedSuite, step } from '../helpers/scripted-suite.ts';

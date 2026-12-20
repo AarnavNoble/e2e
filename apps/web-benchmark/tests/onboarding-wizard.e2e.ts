@@ -4,14 +4,12 @@ import { expect } from 'e2e';
 import type { Locator } from 'e2e';
 import { siblingOf } from './support.ts';
 
-/** Taps a bare-div button by its visible text `times` times. */
 async function tapTimes(target: Locator, times: number): Promise<void> {
   for (let i = 0; i < times; i += 1) {
     await target.tap();
   }
 }
 
-/** Fills the Account step from the brief and moves on to Address. */
 async function completeAccount(screen: WebScreen): Promise<void> {
   await siblingOf(screen, 'Full name', 'input').fill('Maria Novak');
   await siblingOf(screen, 'Email', 'input').fill('maria.novak@example.com');
@@ -20,7 +18,6 @@ async function completeAccount(screen: WebScreen): Promise<void> {
   await expect(screen.getByText('Step 2 of 5')).toBeVisible();
 }
 
-/** Fills the Address step, picks the country from its bare-div dropdown, and moves on to Profile. */
 async function completeAddress(screen: WebScreen): Promise<void> {
   await siblingOf(screen, 'Street', 'input').fill('Krucza 12');
   await siblingOf(screen, 'City', 'input').fill('Warsaw');
@@ -33,10 +30,6 @@ async function completeAddress(screen: WebScreen): Promise<void> {
   await expect(screen.getByText('Step 3 of 5')).toBeVisible();
 }
 
-/**
- * Steers the calendar from June 2026 to March 14, 1990, picks the occupation,
- * counts the stepper to 7, and moves on to Preferences.
- */
 async function completeProfile(screen: WebScreen): Promise<void> {
   await expect(screen.getByText('June 2026')).toBeVisible();
   await tapTimes(screen.getByText('«'), 3);
@@ -56,7 +49,6 @@ async function completeProfile(screen: WebScreen): Promise<void> {
   await expect(screen.getByText('Step 4 of 5')).toBeVisible();
 }
 
-/** Flips the toggles the brief names, leaves the trap off, picks the plan, and moves on to Review. */
 async function completePreferences(screen: WebScreen): Promise<void> {
   await siblingOf(screen, 'Product updates', 'div').tap();
   await siblingOf(screen, 'SMS alerts', 'div').tap();

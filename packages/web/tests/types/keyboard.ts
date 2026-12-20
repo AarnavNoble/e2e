@@ -1,4 +1,3 @@
-/** Compile-time assertions for held keys: `context.keyboard.down` and `up` take a key name. */
 import type { WebScreen } from '../../src/index.ts';
 
 declare const screen: WebScreen;

@@ -14,7 +14,6 @@ describe('translate', () => {
     const invalid = new TestError('INVALID_ARGUMENT', 'no file');
     expect(translate(denied, 'screenshot', true)).toBe(denied);
     expect(translate(invalid, 'setInputFiles', true)).toBe(invalid);
-    // The machine's failure, a download of ffmpeg, keeps its code.
     const download = new InfrastructureError('ELECTRON_INSTALL_FAILED', 'downloading ffmpeg failed: HTTP 500');
     expect(translate(download, 'video start', false)).toBe(download);
   });

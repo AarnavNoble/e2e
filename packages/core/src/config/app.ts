@@ -1,10 +1,3 @@
-/**
- * Per-target app resolution: the `app` a target declares, its core fields
- * checked here where an error can name the target and the rest by the
- * target's engine, then resolved on the port the run assigned when `app.url`
- * asked for a free one.
- */
-
 import type { Engine, EngineApp, EngineAppDeclaration, EngineBasicAuth } from '../engine/index.ts';
 import { ConfigurationError, errorMessage, isE2EError } from '../internal/errors.ts';
 import { describeType, isRecord, obj } from '../internal/objects.ts';
@@ -71,7 +64,6 @@ export interface ResolvedApp {
 
 const ENVIRONMENTS: ReadonlySet<unknown> = new Set(['test', 'staging', 'production']);
 
-/** A present value that is not a non-empty string is a config error naming the field. */
 export function nonEmptyString(value: unknown, label: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value.trim() === '') {
@@ -80,7 +72,6 @@ export function nonEmptyString(value: unknown, label: string): string | undefine
   return value;
 }
 
-/** Check automation settings before handing platform-specific fields to the engine. */
 export function checkTargetApp(targetName: string, engine: Engine, rest: Record<string, unknown>, overrides?: object): TargetAppDeclaration {
   const where = `target "${targetName}" app`;
   const environment = rest['environment'];
@@ -91,7 +82,6 @@ export function checkTargetApp(targetName: string, engine: Engine, rest: Record<
   const fileApp = url !== undefined && namesFile(url);
   const basicAuth = checkBasicAuth(rest['basicAuth'], url, fileApp, where);
   const identity = nonEmptyString(rest['identity'], `${where}.identity`);
-  // The engine's fields pass as written; core's as checked, without the ones left unset.
   const engineDeclaration: EngineAppDeclaration = obj({ ...rest, url, basicAuth, identity, environment });
   return {
     url,
@@ -103,30 +93,17 @@ export function checkTargetApp(targetName: string, engine: Engine, rest: Record<
   };
 }
 
-/** True for an `environment` a target's app takes. */
 function isEnvironment(value: unknown): value is 'test' | 'staging' | 'production' {
   return ENVIRONMENTS.has(value);
 }
 
-/** What `validate` reads in place of `basicAuth.password`. */
 const WITHHELD_PASSWORD = '<withheld>';
 
-/**
- * The declaration as `validate` sees it: `basicAuth.password` is a
- * placeholder, so an engine's config error can never echo the credential.
- * An engine checks there whether the app sends Basic credentials at all; the
- * password itself reaches `launch`.
- */
 function withheldPassword(declared: EngineAppDeclaration): EngineAppDeclaration {
   const { basicAuth } = declared;
   return basicAuth === undefined ? declared : { ...declared, basicAuth: { username: basicAuth.username, password: WITHHELD_PASSWORD } };
 }
 
-/**
- * Runs the engine's `validate` on the declaration and returns the
- * `appIdentity` it gave. A throw is rethrown as a config error prefixed with
- * the target's name, keeping a runner error's code.
- */
 function validateApp(targetName: string, engine: Engine, declared: EngineAppDeclaration, fileApp: boolean, overrides?: object): string | undefined {
   let result: unknown;
   try {
@@ -141,11 +118,6 @@ function validateApp(targetName: string, engine: Engine, declared: EngineAppDecl
   return appIdentity;
 }
 
-/**
- * `app.basicAuth`: a username without `:` (RFC 7617) and a password that is
- * a non-empty string or a `secrets.get()` handle, for an app whose `url` has
- * an origin to send them to. Messages never echo either value.
- */
 function checkBasicAuth(value: unknown, url: string | undefined, fileApp: boolean, where: string): EngineBasicAuth | undefined {
   if (value === undefined) return undefined;
   const label = `${where}.basicAuth`;
@@ -157,7 +129,6 @@ function checkBasicAuth(value: unknown, url: string | undefined, fileApp: boolea
   if (!(typeof password === 'string' && password !== '') && !isSecret(password)) {
     throw new ConfigurationError('INVALID_CONFIG', `${label}.password must be a non-empty string or secrets.get(name)`);
   }
-  // Redacted wherever it shows, so a short one would rewrite ordinary text across the process.
   if (typeof password === 'string' && !isSecretValue(password)) {
     throw new ConfigurationError('INVALID_CONFIG', `${label}.password ${secretValueProblem(password)}; or use secrets.get(name)`);
   }
@@ -167,7 +138,6 @@ function checkBasicAuth(value: unknown, url: string | undefined, fileApp: boolea
   return { username, password };
 }
 
-/** Keep identity based on the declared URL when a caller binds a free port. */
 function urlIdentity(base: NormalizedBaseUrl | undefined): string | undefined {
   if (base === undefined) return undefined;
   return isFileBase(base) ? base.href : `${base.origin}${base.basePath}`;
@@ -178,7 +148,6 @@ export function resolveApp(app: TargetAppDeclaration, port?: number): ResolvedAp
   const portRequest =
     declaredBase === undefined || !requestsFreePort(declaredBase) ? undefined : { host: new URL(declaredBase.href).hostname, port };
   const base = declaredBase !== undefined && portRequest?.port !== undefined ? withPort(declaredBase, portRequest.port) : declaredBase;
-  // A file has no host: no site to read frames on, no origin, and nothing to poll.
   const file = isFileApp({ base });
   const hostname = base === undefined || file ? undefined : new URL(base.href).hostname;
 
@@ -194,23 +163,15 @@ export function resolveApp(app: TargetAppDeclaration, port?: number): ResolvedAp
   };
 }
 
-/** Whether the target's app is a file the browser opens from disk. */
 export function isFileApp(app: Pick<ResolvedApp, 'base'>): boolean {
   return app.base !== undefined && isFileBase(app.base);
 }
 
-/**
- * The app as an engine receives it: its base URL, origin, and site policy, and the
- * declaration `validate` accepted, without `basicAuth`: the resolved
- * credentials reach `open()` alone. A free port the run has not assigned yet (`e2e doctor` assigns
- * none) leaves the origin out rather than report it on port `0`.
- */
 export function engineApp(app: ResolvedApp): EngineApp {
   const { base, portRequest, site } = app;
   const { basicAuth: _basicAuth, ...declared } = app.declared;
   const unassigned = portRequest !== undefined && portRequest.port === undefined;
   const resolvable = unassigned ? undefined : base;
-  // A file has no origin to scope a credential to.
   const origin = resolvable === undefined || isFileBase(resolvable) ? undefined : resolvable.origin;
   return obj({ origin, base: resolvable, site, declared });
 }

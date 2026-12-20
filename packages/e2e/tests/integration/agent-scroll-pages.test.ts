@@ -1,5 +1,3 @@
-/** Scrolling to text reads each page once when it landed, and keeps reading when it may not have. */
-
 import { describe, expect, it } from 'vitest';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
 import { createFakeEngine, FAKE_APP, FAKE_APP_URL } from '../helpers/fake-engine.ts';
@@ -14,24 +12,16 @@ test('reaches the row', async ({ app, agent }) => {
 
 const PER_PAGE = 3;
 
-/**
- * How a swipe turns the page: now, late (inside one settle poll), deferred
- * (after the poll that used to call the page unchanged), through a thinner
- * page first, or never.
- */
 type Turning = 'now' | 'late' | 'deferred' | 'drawn-late' | 'never';
 
 interface Paged {
-  /** Engine observations between each swipe and the next one, the last one up to the end of the scroll. */
   readonly capturesPerPage: number[];
   readonly swipes: number;
-  /** The distance and duration of each swipe sent while paging. */
   readonly gestures: { distance: number; durationMs: number }[];
   readonly error: string | undefined;
   readonly found: string | undefined;
 }
 
-/** What a row reads: "Row 7", or a half-hourly slot ("9:00", "9:30") for a timetable whose rows differ by a clock-like value alone. */
 type RowText = (index: number) => string;
 
 const numbered: RowText = (index) => `Row ${String(index)}`;
@@ -50,16 +40,10 @@ function rowsOf(page: number, count = PER_PAGE, textOf: RowText = numbered): Scr
   }));
 }
 
-/** A clock that reads a minute later on every capture, as one ticking on the screen does. */
 function clockText(minute: number): string {
   return `12:${String(minute % 60).padStart(2, '0')}`;
 }
 
-/**
- * A scroll scoped to the list by `within`, as the model names it, beside a
- * heading that already reads `heading`. `renumbered` gives the list a new id
- * and a name after its first row on every page, as a device does.
- */
 interface Scoped {
   readonly within: string;
   readonly heading: string;
@@ -98,7 +82,6 @@ async function scrollTo(text: string, turning: Turning, withClock = false, textO
       const next = turning === 'never' ? page : page + 1;
       if (turning === 'now') turn(next);
       if (turning === 'late') setTimeout(() => turn(page + 1), 40);
-      // Past the 75ms settle poll, inside the one-second beat an unchanged page is re-read for.
       if (turning === 'deferred') setTimeout(() => turn(page + 1), 400);
       if (turning === 'drawn-late') {
         turn(next, 1);

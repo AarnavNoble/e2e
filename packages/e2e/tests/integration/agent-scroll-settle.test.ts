@@ -1,5 +1,3 @@
-/** Scrolling to text settles each page once, including on a zero-turn replay. */
-
 import { describe, expect, it } from 'vitest';
 import type { StepExecutor } from '@e2e-dev/core/lib/agent/executor';
 import { isE2EError } from '@e2e-dev/core/lib/internal/errors';
@@ -84,7 +82,6 @@ describe('the look after scrolling to text', () => {
           id: 'row', role: 'button', name: 'Final row',
           rect: { x: 0, y: 900, width: 100, height: 40 },
           on: (action, row) => {
-            // The browser scrolls the row in at once; the page reacts to it later.
             if (action.kind === 'scrollIntoView') {
               row.rect = { x: 0, y: 20, width: 100, height: 40 };
               stage.after(250, () => { result.text = 'in view'; });
@@ -118,12 +115,6 @@ describe('the look after scrolling to text', () => {
     }
   });
 
-  /**
-   * Runs one step that scrolls to "Final row" on `engine` and returns the
-   * code of the error the scroll threw and the code the report gives the
-   * step, each undefined when there was none. With `stepTimeout`, the step
-   * has that timeout. `interrupt` interrupts the run when it aborts.
-   */
   async function scrollToFinalRow(
     engine: ReturnType<typeof createFakeEngine>['engine'],
     options: { readonly actionTimeout?: number; readonly stepTimeout?: number; readonly interrupt?: AbortSignal } = {},

@@ -2,7 +2,6 @@ import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { typeText } from '../../src/page-members.ts';
 
-/** A page whose keyboard records what each `type` was given, aborting `controller` once `after` characters went out. */
 function typing(controller: AbortController, after: number): { readonly page: Pick<Page, 'keyboard'>; readonly typed: string[] } {
   const typed: string[] = [];
   const keyboard = {

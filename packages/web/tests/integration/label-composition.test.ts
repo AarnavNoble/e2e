@@ -1,11 +1,3 @@
-/**
- * An exact label query keeps its exactness when it composes: as a `has`
- * filter it picks the row whose control that label names and no row whose
- * label merely contains the text, and it still matches what the standalone
- * query matches, an aria-hidden marker in the label included. The fixture is
- * `/rows`; see its comment for the layout.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineCall, LocatorExpression, TextPattern } from '@e2e-dev/core/engine';
 import type { WebEngine } from '../../src/index.ts';

@@ -31,7 +31,6 @@ import { appAt, chromiumOf, driverOf, openHandle, startWorker, testPage } from '
 import { closeRemoteChrome, launchRemoteChrome, type RemoteChrome } from '../helpers/cdp-host.ts';
 import { blobBytes, decodePng } from '../helpers/png.ts';
 
-/** A second port on the same host must never receive a challenge response. */
 async function listen() {
   const hits: string[] = [];
   const auth: (string | undefined)[] = [];
@@ -96,7 +95,6 @@ async function listen() {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end("console.log('worker started')");
     } else if (req.url === '/versioned.js') {
-      // New bytes on every fetch, so each update installs a new version, which waits until its page tells it to take over.
       const version = hits.filter((hit) => hit === req.url).length;
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
       res.end(`addEventListener('message', (event) => { if (event.data === 'skip') skipWaiting(); });
@@ -165,14 +163,12 @@ const contexts: string[] = [];
 const resolveUrl = (url: string) => new URL(url, app.origin).href;
 const call = (timeoutMs = 5000): EngineCall => ({ timeoutMs, origin: 'test', signal: new AbortController().signal });
 
-/** Creates a sibling context on the same debugging connection. */
 async function context() {
   const { browserContextId } = await root.send('Target.createBrowserContext');
   contexts.push(browserContextId);
   return browserContextId;
 }
 
-/** Attaches an independent page without enabling Runtime until logging is ready. */
 async function page(browserContextId?: string) {
   const created = await root.send('Target.createTarget', { url: 'about:blank', ...(browserContextId === undefined ? {} : { browserContextId }) });
   const { sessionId } = await root.send('Target.attachToTarget', { targetId: created.targetId, flatten: true });
@@ -181,19 +177,16 @@ async function page(browserContextId?: string) {
   return { targetId: created.targetId, session: attached };
 }
 
-/** Waits for a complete document before running page-side assertions. */
 async function navigate(tab: Session, url = app.origin) {
   await Promise.all([tab.once('Page.loadEventFired'), tab.send('Page.navigate', { url })]);
 }
 
-/** Fails the test on browser-side exceptions. */
 async function evaluate(expression: string, tab = session): Promise<unknown> {
   const { result, exceptionDetails } = await tab.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
   return result.value;
 }
 
-/** Loads and attaches a cross-site iframe under site isolation. */
 async function otherFrame(tab: Session) {
   const url = other.origin.replace('127.0.0.1', 'localhost');
   await evaluate(`new Promise(resolve => {
@@ -211,7 +204,6 @@ async function otherFrame(tab: Session) {
   return frameSession;
 }
 
-/** Installs routing on all pages of this test's context. */
 function network(protectedApp = false) {
   const errors: unknown[] = [];
   const manager = new CdpNetworkManager({
@@ -381,7 +373,6 @@ describe('direct Chromium services', () => {
       expect([r, g, b]).toEqual([0, 0, 0]);
       sendSpy.mockRestore();
 
-      // A real invalid-clip error must fail on the first attempt with INVALID_ARGUMENT even when a child iframe changes mid-attempt.
       let layoutMetricsCount = 0;
       const worldBeforeClip = cdpPage.frame(childBefore.frameId)?.mainWorldId;
       using clipSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
@@ -403,7 +394,6 @@ describe('direct Chromium services', () => {
       expect(layoutMetricsCount).toBe(1);
       clipSpy.mockRestore();
 
-      // If a first capture is withheld by a child-frame change and the retry's captureScreenshot times out, preserve the withhold reason.
       let timeoutAttempts = 0;
       const worldBeforeTimeout = cdpPage.frame(childBefore.frameId)?.mainWorldId;
       using timeoutSpy = vi.spyOn(cdpPage.session, 'send').mockImplementation((async (method: string, params?: unknown) => {
@@ -421,8 +411,6 @@ describe('direct Chromium services', () => {
         }
         return origSend(method, params);
       }) as typeof cdpPage.session.send);
-      // The retry's capture never answers, so the call always runs out its budget; the budget only has to outlast the
-      // real iframe navigation and re-masking of the first attempt, or the loop times out before it retries at all.
       await expect(
         opened.handle.artifacts!.screenshot!({}, call(2_000)),
       ).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT', message: expect.stringContaining('withheld') });
@@ -478,7 +466,6 @@ describe('direct Chromium services', () => {
         surface.unroute('/old'),
         surface.route('/new', (route) => route.fulfill({ body: 'fresh' }), call()),
       ]);
-      // Setup can overlap route changes. Replay and publication must share a single turn.
       if (phase === 'setup') await changes;
       else await new Promise<void>((resolve) => setImmediate(resolve));
       resume();
@@ -772,7 +759,6 @@ describe('direct Chromium services', () => {
     await navigate(session);
     await evaluate("document.cookie = 'version=old'");
     await manager.addRoute('/rewrite', async (route) => {
-      // The document.cookie setter commits to the cookie store asynchronously; cookieStore.set resolves once it has.
       await evaluate("cookieStore.set('version', 'new')");
       await route.continue({ url: '/echo', headers: { ...route.request.headers, Host: 'invalid', Cookie: 'forged' } });
     }, call());
@@ -923,7 +909,6 @@ describe('direct Chromium services', () => {
     await expect(manager.waitForRequest('/never', undefined, call(30))).rejects.toMatchObject({ code: 'OPERATION_TIMEOUT' });
     await manager.detachSession(second.session);
   });
-
 
   it('returns the accepted predicate view and cancels pending reads of other responses', async () => {
     const { manager } = network();
@@ -1270,7 +1255,6 @@ describe('direct Chromium services', () => {
       expect((err as Error).message).not.toContain('secret-kind-token');
       expect(setStorageState).not.toHaveBeenCalled();
     }
-    // Large valid Base64 payloads (8 MiB) must validate without exhausting the regex stack.
     const largeSnapshot = makeSnapshot({ ab: { b: Buffer.alloc(8 * 1024 * 1024).toString('base64') } });
     const forwardLarge = vi.fn(async () => undefined);
     await expect(restoreStorage({ setStorageState: forwardLarge } as never, largeSnapshot)).resolves.toBeUndefined();
@@ -1302,7 +1286,6 @@ describe('direct Chromium services', () => {
   it('reads an origin in the background when its tab moves to another origin during the read', async () => {
     await navigate(session);
     await evaluate("localStorage.setItem('token', 'saved')");
-    // The tab leaves after the export picked it for its origin, before the read reaches its document, as a redirect or a silent-renew frame does.
     let left = false;
     const leaving = Object.assign(Object.create(Object.getPrototypeOf(session)), session, {
       send: async (method: string, params?: unknown) => {
@@ -1378,7 +1361,6 @@ echo libvpx-vp9
 
   it('rejects a failed encoder even if the output file contains bytes', async () => {
     const binaries = new Ffmpeg();
-    // Node rejects ffmpeg's arguments, leaving the incomplete output untouched.
     vi.spyOn(binaries, 'ensure').mockResolvedValue(process.execPath);
     const recorder = new VideoRecorder(dir, binaries);
     await navigate(session);
@@ -1406,11 +1388,9 @@ process.stdin.on('end', () => {
   process.exit(0);
 });
 `, { mode: 0o755 });
-    // Large enough that one tick of frames overflows the pipe while the encoder is stopped.
     const frame = 100_000;
     const data = Buffer.alloc(frame, 7).toString('base64');
     const received = async (output: string) => Number(await readFile(output + '.bytes', 'utf8').catch(() => '0'));
-    // vi.waitFor advances fake timers on every poll, which would move the frame timeline this test freezes.
     const until = async (output: string, bytes: number) => {
       const deadline = Date.now() + 10_000;
       while (await received(output) < bytes) {
@@ -1424,15 +1404,12 @@ process.stdin.on('end', () => {
     const spies: { mockRestore(): void }[] = [];
     try {
       spies.push(vi.spyOn(binaries, 'ensure').mockResolvedValue(fake));
-      // No screencast starts, so the only frames are the snapshot and the ticker's repeats of it.
       spies.push(vi.spyOn(session, 'send').mockImplementation(((method: string) => Promise.resolve(method === 'Page.captureScreenshot' ? { data } : {})) as Session['send']));
-      // The ticker and the frame timeline move only when the test advances the clock.
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
       const output = path.join(dir, 'video.webm');
       await recorder.arm(session);
       await until(output, frame);
       vi.advanceTimersByTime(1_000);
-      // The idle tick repeats the last frame up to 1s of the 25 fps timeline before stop() runs.
       await until(output, 25 * frame);
       expect(await received(output)).toBe(25 * frame);
       expect(await recorder.stop()).toHaveLength(1);
@@ -1443,7 +1420,6 @@ process.stdin.on('end', () => {
       const pid = Number(await readFile(stalledOutput + '.pid', 'utf8'));
       process.kill(pid, 'SIGSTOP');
       try {
-        // Tick 1 queues 24 repeats behind the stopped encoder; after yielding, the full pipe keeps them pending so tick 2 queues none.
         vi.advanceTimersByTime(1_000);
         await new Promise((resolve) => setImmediate(resolve));
         vi.advanceTimersByTime(1_000);
@@ -1451,7 +1427,6 @@ process.stdin.on('end', () => {
         process.kill(pid, 'SIGCONT');
       }
       await until(stalledOutput, 25 * frame);
-      // The clock is frozen, so only frames a skipped tick wrongly queued could still arrive.
       await new Promise((resolve) => setTimeout(resolve, 250));
       expect(await received(stalledOutput)).toBe(25 * frame);
     } finally {
@@ -1516,7 +1491,6 @@ process.stdin.on('end', () => {
     }
   });
 
-  // Its navigator.userAgent stays the browser's own: a service worker takes it as it starts, before any session can override it.
   it('gives a service worker the configured user agent and locale', async () => {
     const { worker } = await startWorker({ userAgent: 'Dispatch/23', locale: 'de-DE' }, { app: appAt(app.origin) });
     try {
@@ -1559,7 +1533,6 @@ process.stdin.on('end', () => {
         await navigator.serviceWorker.ready;
       });
       await tab.goto(app.origin);
-      // Activating the waiting version has Chromium restart the old one, held until a debugger client resumes it again.
       const fetched = tab.evaluate(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
         await registration!.update();
@@ -1598,7 +1571,6 @@ process.stdin.on('end', () => {
     try {
       const { root: ownerRoot } = owner.connection;
       const { browserContextId } = await ownerRoot.send('Target.createBrowserContext', { disposeOnDetach: true });
-      // The owner lets its page run and holds the shared worker, as if still setting it up.
       let tab: Session | undefined;
       const worker = new Promise<Session>((resolve) => ownerRoot.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
         const attached = owner.connection.session(sessionId);
@@ -1760,7 +1732,6 @@ process.stdin.on('end', () => {
     const started = new Promise<void>((resolve) => {
       triggerStarted = resolve;
     });
-    // An action that runs alongside the trigger but outside it must see no cancel signal while the trigger waits.
     const unrelated = started.then(() => downloadCancelSignal());
     await expect(downloads.collectDownloads(async () => {
       triggerSignal = downloadCancelSignal();
@@ -1859,7 +1830,6 @@ process.stdin.on('end', () => {
     await recovered.browser.close();
     await root.send('Target.closeTarget', { targetId: background.targetId });
     await root.send('Target.closeTarget', { targetId: tab.targetId });
-    // closeTarget answers before the page is gone; a closing page is still listed, and attaching to it detaches mid-check.
     await vi.waitFor(async () => {
       const { targetInfos } = await root.send('Target.getTargets');
       expect(targetInfos.map((info) => info.targetId)).not.toContain(tab.targetId);

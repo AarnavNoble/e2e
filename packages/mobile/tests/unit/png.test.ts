@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { maskPng } from '../../src/png.ts';
 import { decodePng, encodePng, rawPng, type DecodedPng } from '../helpers/png.ts';
 
-/** The image `maskPng` returns, decoded; fails the test on a size mismatch. */
 async function masking(...args: Parameters<typeof maskPng>): Promise<DecodedPng> {
   const masked = await maskPng(...args);
   if (masked === 'size-mismatch') throw new Error('the image does not match the screen');
@@ -45,7 +44,6 @@ describe('screenshot masking', () => {
     expect(at(5, 5)).toEqual([255, 255, 255, 200]);
   });
 
-  /** A 4 by 4 screenshot whose every pixel has the same `samples`, as the color type and bit depth pack them. */
   function filled(depth: number, colorType: number, samples: readonly number[]): Uint8Array {
     const row = Array.from({ length: 4 }, () => samples).flat();
     return rawPng(4, 4, depth, colorType, Array.from({ length: 4 }, () => row));

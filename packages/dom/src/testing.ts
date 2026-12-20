@@ -1,9 +1,3 @@
-/**
- * Testing-only DOM matcher semantics shared by browser-backed engines (web
- * and Electron) and consumed only by the `e2e` test runner. Kept out of
- * the main `@e2e-dev/dom` automation entry and out of `@e2e-dev/core`.
- */
-
 import {
   ConfigurationError,
   TestError,
@@ -85,7 +79,6 @@ export function createClassMatcher(expected: TextMatch): DomClassMatcher {
   return {
     expected: `class ${describePattern(pattern)}`,
     evaluate(classAttribute: string | null): DomMatcherResult {
-      // An absent attribute is no class list at all, which '' does not match.
       if (classAttribute === null) return { matches: false, observed: 'no class attribute' };
       const normalized = classAttribute.trim().split(/\s+/).join(' ');
       return {

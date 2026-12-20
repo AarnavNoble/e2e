@@ -1,14 +1,3 @@
-/**
- * A `--last-failed` rerun and the runs it selected from, as one report. The
- * rerun's document lists every test the run before it passed as unselected,
- * so on its own it shows only the few tests it ran again; folding the two
- * gives the whole suite: carried results for the tests the rerun left out,
- * the rerun's results for the rest, and a test that failed and then passed
- * reads as flaky with both runs' attempts. The runner writes the fold beside
- * the rerun's report (`report-with-reruns.json`), and hands it to the next
- * rerun's reporters as `FinishedRun.lastRun`.
- */
-
 import { BLOCKABLE_CODES } from '@e2e-dev/core/lib/agent/executor';
 import type { AgentErrorCode } from '@e2e-dev/core/lib/types';
 import { E2EError, serializeError } from '@e2e-dev/core/lib/internal/errors';
@@ -21,19 +10,12 @@ type ReportRun = Report['run'];
 type ReportResult = ReportRun['results'][number];
 type ReportSerialGroup = ReportRun['serialGroups'][number];
 
-/** Statuses that count as a failure of the run. `--last-failed` also runs an interrupted test again, but that one reached no verdict. */
 const FAILED_STATUSES = new Set<ReportResult['status']>(['failed', 'timed-out']);
 
-/**
- * A test per target and agent, whatever its `--repeat-each` run: the identity
- * `--last-failed` selects by, so a rerun without the flag runs once a test any
- * repeat of which failed.
- */
 export function testKey(result: ReportResult): string {
   return JSON.stringify([result.testId, result.targetId, result.agent]);
 }
 
-/** Resolves the folded status of a rerun result from its prior repeats. */
 function foldedStatus(current: ReportResult, before: readonly ReportResult[], unreached: boolean): ReportResult['status'] {
   if (current.status !== 'passed' && !unreached) return current.status;
 
@@ -49,18 +31,6 @@ function foldedStatus(current: ReportResult, before: readonly ReportResult[], un
   return current.status;
 }
 
-/**
- * The rerun's result with the run before's attempts in front of its own,
- * numbered again from 0: the same test's result there, and the further
- * repeats the rerun has no result of its own for. A pass after a failure
- * there, or after a run that was already flaky, is flaky. A rerun that never
- * reached the test (interrupted, or skipped by a failed setup, predecessor,
- * or hook, or a run limit) keeps the verdict it had, failed, flaky, or
- * passed, and the serial group its attempts live on; a kept verdict carries
- * no skip. A serial member's attempts live on its group, so its result lists
- * none, whatever it was before. A `test.todo` never runs, so a test that
- * became one keeps none of its earlier attempts.
- */
 function foldRerun(current: ReportResult, history: readonly ReportResult[]): ReportResult {
   if (history.length === 0 || current.skip?.cause === 'todo') return current;
 
@@ -86,23 +56,12 @@ function foldRerun(current: ReportResult, history: readonly ReportResult[]): Rep
   };
 }
 
-/**
- * A serial group the rerun ran again, with the attempts of the groups before
- * it in front of its own: the same group in the run before, then the groups
- * of further repeats its members fold in. A member's history is read off its
- * group, so the first pass's failure stays visible under a member that
- * passed on the rerun.
- */
 function foldGroup(current: ReportSerialGroup, before: readonly ReportSerialGroup[]): ReportSerialGroup {
   if (before.length === 0) return current;
   const attempts = [...before.flatMap((group) => group.attempts), ...current.attempts].map((attempt, index) => ({ ...attempt, index }));
   return { ...current, attempts };
 }
 
-/**
- * The usage of two runs as one: their totals added, their per-step maxima
- * the larger of the two, and the results counted again.
- */
 export function combineReportUsage(a: ReportRun['usage'], b: ReportRun['usage'], discoveredResults: number): ReportRun['usage'] {
   const optional = (x: number | undefined, y: number | undefined): number | undefined => (x === undefined && y === undefined ? undefined : (x ?? 0) + (y ?? 0));
   const cachedTokens = optional(a.modelCachedTokens, b.modelCachedTokens);
@@ -123,18 +82,12 @@ export function combineReportUsage(a: ReportRun['usage'], b: ReportRun['usage'],
   };
 }
 
-/**
- * Rows by id, a carried row standing for a test the run left out, except
- * where the run's own row already holds a result: a folded report's row then
- * has every attempt, and its carried row only the last run's.
- */
 function rowsById<T extends { readonly id: string; readonly selected?: boolean }>(own: readonly T[], carried: readonly T[]): Map<string, T> {
   const rows = new Map(carried.map((row) => [row.id, row]));
   for (const row of own) if (row.selected !== false || !rows.has(row.id)) rows.set(row.id, row);
   return rows;
 }
 
-/** Reads the duration of a pass. Wall time is used for older reports. */
 export function runDuration(run: ReportRun): number {
   return run.durationMs ?? Date.parse(run.finishedAt) - Date.parse(run.startedAt);
 }
@@ -167,13 +120,10 @@ export function runDuration(run: ReportRun): number {
  * `e2e explore` run before leaves the rerun as it is.
  */
 export function foldLastRun(current: Report, lastRun: Report): Report {
-  // An exploration that wrote to the same output is not a pass of the suite.
   if (lastRun.run.project.id !== current.run.project.id || lastRun.run.explore !== undefined) return current;
   const carried = current.run.carried;
   const carriedById = new Map((carried?.results ?? []).map((result) => [result.id, result]));
   const currentIds = new Set(current.run.results.map((result) => result.id));
-  // The run before's own carried rows stand for the tests it left out, over their filtered rows.
-  // Sharding happens before --repeat-each, so ownership is independent of a repeat's result id.
   const otherShardKeys = new Set(lastRun.run.results.filter((row) => row.skip?.otherShard === true).map(testKey));
   const belongsToOtherShard = (row: ReportResult) => otherShardKeys.has(testKey(row));
   const beforeById = rowsById(lastRun.run.results, (lastRun.run.carried?.results ?? []).filter((row) => !belongsToOtherShard(row)));
@@ -196,7 +146,6 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
       .map((row) => row.serialGroupId),
   );
   const currentGroups = new Map(current.run.serialGroups.map((group) => [group.id, group]));
-  // The groups of further repeats a serial member folds in, by the group its rerun result names.
   const absorbed = new Map<string, Set<string>>();
   for (const result of current.run.results) {
     const previous = beforeById.get(result.id);
@@ -209,7 +158,6 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
       continue;
     }
     if (result.selected === false) {
-      // A row the run before holds a result for has every attempt so far; a carried one only the last run's.
       const held = previous !== undefined && previous.selected !== false ? previous : undefined;
       results.push(held ?? carriedById.get(result.id) ?? previous ?? result);
       continue;
@@ -241,7 +189,6 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
     ),
   ].filter((group) => !otherShardGroupIds.has(group.id) || referencedGroups.has(group.id));
 
-  // A later rerun can leave a previously widened consumer owed through a filter.
   const carriedGroupMap = new Map((carried?.serialGroups ?? []).map((group) => [group.id, group]));
   for (const row of carriedById.values()) {
     if (belongsToOtherShard(row) && FAILED_STATUSES.has(row.status)) {
@@ -251,9 +198,7 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
   const errors = [...current.run.errors, ...(carried?.errors ?? []), ...otherShardFailures];
   const summary = summarizeResults(results, serialGroups);
   const status = foldedRunStatus(current.run, results, serialGroups, errors.length > 0, summary.failed > 0, [...carriedById.values()]);
-  // The run that chose the tests decides the shard and merge provenance, so the rerun's own are dropped.
   const { shard: _rerunShard, merge: _rerunMerge, systemLoad: _rerunSystemLoad, ...currentRun } = current.run;
-  // A quiet rerun does not hide the load that may have caused the first pass's failures.
   const loads = [current.run.systemLoad, lastRun.run.systemLoad];
   const systemLoad = loads.find((load) => load?.warning !== undefined) ?? current.run.systemLoad ?? lastRun.run.systemLoad;
   return {
@@ -278,12 +223,6 @@ export function foldLastRun(current: Report, lastRun: Report): Report {
   };
 }
 
-/**
- * The status of the fold. A passed rerun fails on any failure or on a
- * carried row that reached a verdict. A blocked rerun fails on a run error,
- * a failure that is not blockable, or a carried skip for a test the run
- * still owed, and stays blocked otherwise.
- */
 function foldedRunStatus(run: ReportRun, results: readonly ReportResult[], serialGroups: readonly ReportSerialGroup[], hasErrors: boolean, hasFailed: boolean, carriedRows: readonly ReportResult[]): ReportRun['status'] {
   if (run.status === 'passed') return hasErrors || hasFailed || carriedRows.some((row) => row.status !== 'interrupted') ? 'failed' : 'passed';
   if (run.status !== 'blocked') return run.status;
@@ -297,7 +236,6 @@ function foldedRunStatus(run: ReportRun, results: readonly ReportResult[], seria
   return hasErrors || hasNonBlockableFailure || hasUndeliveredSkip ? 'failed' : 'blocked';
 }
 
-/** Show a failure that affected the rerun without adding the test to this shard's totals. */
 function otherShardFailure(result: ReportResult, groups: ReadonlyMap<string, ReportSerialGroup>): ReportError {
   const error = outcome(result, groups).verdict.error;
   const detail = error === undefined ? result.status : error.message;

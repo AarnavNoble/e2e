@@ -5,30 +5,18 @@
  * and a request the server holds is one a route holds.
  */
 
-/*
- * Not ported:
- * - should wait for networkidle in waitForNavigation: needs `page.waitForNavigation`.
- * - should wait for networkidle when navigating iframe: needs `frame.goto`.
- * - should wait for networkidle from the popup: needs `page.waitForEvent('popup')` and `popup.waitForLoadState`.
- */
-
 import { test, type WebContext } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { content, PREFIX } from './helpers.ts';
 
 const EMPTY_PAGE = `${PREFIX}/empty.html`;
 
-/** A promise with its resolver, for a route handler the test holds open. */
 function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
   return { promise, resolve };
 }
 
-/**
- * Playwright's `networkIdleTest`: holds `fetch-request-a.js` and `fetch-request-b.js`
- * until the test answers them, and checks `action` settles only 500ms after the last.
- */
 async function networkIdleTest(context: WebContext, action: () => Promise<void>): Promise<void> {
   const held = (suffix: string) => {
     const requested = deferred();

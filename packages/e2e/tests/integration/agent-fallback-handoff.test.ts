@@ -1,5 +1,3 @@
-/** Pixel-only evidence survives the cache handoff and every default-agent screen update, a secret filled or not. */
-
 import { decodeSync, encodeSync } from '@swc/anyfiles-image';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defineEngine, EngineError, type EngineObserveOptions, type EngineSnapshot } from '@e2e-dev/core/lib/engine/index';
@@ -15,19 +13,16 @@ const SUITE = `import { test } from 'e2e';
 test('fallback', async ({ agent }) => { await agent.act('inspect the current result', { timeout: 1500 }); });`;
 const VIEWPORT = { width: 2, height: 2 };
 
-/** A viewport-sized PNG whose red channel is `value`, which tells one capture from another. */
 function markedPng(value: number): Uint8Array {
   const rgba = new Uint8Array(VIEWPORT.width * VIEWPORT.height * 4).fill(255);
   for (let at = 0; at < rgba.length; at += 4) rgba[at] = value;
   return new Uint8Array(encodeSync({ ...VIEWPORT, data: rgba }, { format: 'png' }));
 }
 
-/** The red channel `markedPng` wrote. */
 function marker(data: Uint8Array | undefined): number | undefined {
   return data === undefined ? undefined : decodeSync(data, { formats: ['png'] }).data[0];
 }
 
-/** The engine keeps a viewport reference while exposing no semantic nodes. */
 function pixelSnapshot(value = 1): EngineSnapshot {
   return {
     root: { ref: { id: 'root', revision: '' } },
@@ -83,7 +78,6 @@ describe('semantic fallback handoff', () => {
     const engine = defineEngine({
       name: 'loading-fixture', version: '1', platform: 'fixture', start: startWith({ observe: async () => {
         captures += 1;
-        // The previous step's page changes on each of its first three captures, then holds still.
         const name = captures <= 3 ? `Loading ${captures}` : 'Save';
         return { root: { ref: { id: 'root', revision: '' }, children: [{ ref: { id: 'n', revision: '' }, role: 'button', name }] }, viewport: VIEWPORT };
       } }),
@@ -220,14 +214,6 @@ describe('semantic fallback handoff', () => {
   const tapSave: RecordedAction = { name: 'tap', target: { role: 'button', name: 'Save' }, summary: 'saved' };
   const scrollDown: RecordedAction = { name: 'scroll', direction: 'down', summary: 'scrolled' };
 
-  /**
-   * Three ways a replay ends on evidence it took itself. Captures 1 and 2 are
-   * the settled start, which the first action's look reads rather than
-   * looking again, so every scenario's failure lands on capture 3, the
-   * replay's first capture of its own: the relocation's retry look when the
-   * recorded control is not on the start screen (`zero-actions`), or the
-   * look before the tap that follows a replayed scroll.
-   */
   const handOffs = {
     'zero-actions': {
       recorded: [{ ...tapSave, target: { role: 'button', name: 'Submit' }, summary: 'submitted' }],
@@ -268,7 +254,6 @@ describe('semantic fallback handoff', () => {
         return pixelSnapshot(captures);
       } }),
     });
-    // The target declares no app, so the location is compared whole, origin included.
     const entry = buildTraceEntry({ actions: [...expected.recorded], startPath: 'https://fixture.test/start', summary: 'saved', executor: { name: 'fixture' } });
     const executor: StepExecutor = {
       name: 'replay-executor',
@@ -277,9 +262,6 @@ describe('semantic fallback handoff', () => {
         expect(actions).toBe(expected.prefix === undefined ? 0 : 1);
         expect(context.replayedPrefix?.replayedActions).toEqual(expected.prefix);
         const current = await context.observe({ tree: true });
-        // A look that lost semantics before any action still serves the
-        // executor's first look once; after an action, or after a look that
-        // threw, the executor takes a look of its own.
         const expectedCaptures = scenario === 'zero-actions' ? 3 : 4;
         expect(captures).toBe(expectedCaptures);
         expect(current.treeUnavailable).toBe(true);
@@ -301,7 +283,6 @@ describe('semantic fallback handoff', () => {
       const attempt = outcome.report.run.results[0]?.attempts[0];
       expect(attempt?.error).toBeUndefined();
       expect(outcome.report.run.results[0]?.status).toBe('passed');
-      // The report says how far the replay got and why it stopped.
       expect(attempt?.steps.find((step) => step.api === 'agent.act')?.cache).toMatchObject(expected.cache);
       assertValidReport(outcome.report);
     } finally {

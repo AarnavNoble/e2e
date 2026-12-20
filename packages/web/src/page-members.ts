@@ -1,5 +1,3 @@
-/** Page operations bound to one web screen. */
-
 import {
   timeoutOption,
   customLocator,
@@ -34,7 +32,6 @@ import { createWebMcp } from './webmcp.ts';
 /** The event a navigation waits for. */
 export type NavigationEvent = 'load' | 'domcontentloaded' | 'networkidle';
 
-/** Resolves a URL a test wrote against the app's: relative to `app.url` on the run's port, refused for a scheme or a file the harness refuses. */
 export function urlResolver(app: EngineApp): (url: string) => string {
   return (url) => resolveNavigationUrl(url, app.base).url;
 }
@@ -46,16 +43,12 @@ function requireSelector(method: string, selector: unknown): string {
   return selector;
 }
 
-/** Evaluate code on the named tab. */
 function evaluation(surface: PlaywrightSurface, step: EngineStepFactory): WebScreenMembers['evaluate'] {
   const evaluate = step({ name: 'screen.evaluate' }, async (call, fn: string | ((arg?: never) => JsonValue | Promise<JsonValue>), arg?: JsonValue): Promise<JsonValue> => {
     const source = typeof fn === 'string' ? fn : pageFunctionSource(fn);
     validateJsonValue(arg, 'evaluate argument');
     const compiled = compileEvaluation(source, arg !== undefined);
-    // JSON safety is checked above; Playwright's recursive argument type cannot expand JsonValue.
     const input: unknown = arg;
-    // A handle, not a value: the boundary resolves to a string, which Playwright
-    // keeps out of its in-page serializer when it is taken back from a handle.
     const report = await surface.guard(call, 'evaluate', (operation) => surface.onTab(operation, async ({ page }) => {
       try {
         const handle = await page.evaluateHandle(compiled, input);
@@ -73,7 +66,6 @@ function evaluation(surface: PlaywrightSurface, step: EngineStepFactory): WebScr
   return evaluate as WebScreenMembers['evaluate'];
 }
 
-/** Validates the load event before starting navigation. */
 export function navigationEvent(options: unknown): NavigationEvent {
   if (options === undefined) return 'domcontentloaded';
   if (typeof options !== 'object' || options === null) throw new TestError('INVALID_ARGUMENT', 'screen.navigate options must be an object');
@@ -84,26 +76,18 @@ export function navigationEvent(options: unknown): NavigationEvent {
   throw new TestError('INVALID_ARGUMENT', "screen.navigate({ waitUntil }) takes 'load', 'domcontentloaded', or 'networkidle'");
 }
 
-/** A history step on the named tab. */
 function historyStep(surface: PlaywrightSurface, step: EngineStepFactory, name: string, run: (page: Page, call: EngineCall) => Promise<unknown>) {
-  // Through `acted`, as `back` is: a traced run keeps the screen the navigation led to.
   return step<[options?: ActionOptions], void>({ name, timeout: (options) => timeoutOption(options) ?? 'navigation' }, async (call, options) => {
     rejectUnknownOptions(name, options, ['timeout']);
     await surface.acted(call, surface.guard(call, 'navigation', (operation) => surface.navigating(operation, (page) => run(page, operation))));
   });
 }
 
-/** Typing with a delay between keys, which asks for time on top of the action. */
 function paced(options: unknown): boolean {
   const delay = typeof options === 'object' && options !== null ? (options as { readonly delay?: unknown }).delay : undefined;
   return typeof delay === 'number' && Number.isFinite(delay) && delay > 0;
 }
 
-/**
- * Types `text`, a character at a time when paced, so a call whose signal
- * aborts stops between characters instead of typing the rest. Playwright's
- * own paced `type` cannot be cancelled once it starts.
- */
 export async function typeText(page: Pick<Page, 'keyboard'>, text: string, delay: number, signal: AbortSignal): Promise<void> {
   if (delay === 0) return page.keyboard.type(text);
   for (const character of text) {
@@ -112,11 +96,6 @@ export async function typeText(page: Pick<Page, 'keyboard'>, text: string, delay
   }
 }
 
-/**
- * Sends one key, refusing a name Playwright has no key for as the test's
- * mistake, not the engine's. Playwright reports one only as `Unknown key:`
- * in a plain error.
- */
 async function sendKey(api: string, send: () => Promise<void>): Promise<void> {
   try {
     await send();
@@ -130,17 +109,13 @@ async function sendKey(api: string, send: () => Promise<void>): Promise<void> {
 
 const UNKNOWN_KEY_PATTERN = /Unknown key: /;
 
-/** How one input step of a tab is recorded and checked, and what it sends. */
 interface TabInput<Args extends unknown[]> {
   readonly label?: (...args: Args) => string;
   readonly timeout?: (...args: Args) => EngineStepBudget | undefined;
-  /** Refuses arguments before anything reaches the page, so the refusal is not read as an input failure. */
   readonly check?: (...args: Args) => void;
-  /** Sends the input to `tab`; `signal` is the operation's, which a send that opens a channel of its own checks between steps. */
   readonly send: (tab: TabTarget, signal: AbortSignal, ...args: Args) => Promise<void>;
 }
 
-/** Each input is dispatched to the tab named by its step, or the shown tab for the browser. */
 function tabInput(surface: PlaywrightSurface, step: EngineStepFactory) {
   return <Args extends unknown[]>(name: string, { label, timeout, check, send }: TabInput<Args>) =>
     step<Args, void>({ name: `screen.${name}`, ...(label === undefined ? {} : { label }), ...(timeout === undefined ? {} : { timeout }) }, async (call, ...args) => {
@@ -149,7 +124,6 @@ function tabInput(surface: PlaywrightSurface, step: EngineStepFactory) {
     });
 }
 
-/** Playwright keys and character presses on the step's tab. */
 function tabKeyboard(surface: PlaywrightSurface, step: EngineStepFactory): WebKeyboard {
   const input = tabInput(surface, step);
   const plainText = (value: unknown, method: string): void => {
@@ -174,7 +148,6 @@ function tabKeyboard(surface: PlaywrightSurface, step: EngineStepFactory): WebKe
     up: input<[key: string]>('keyboard.up', { label: keyLabel, check: (key) => plainText(key, 'up'), send: ({ page }, _signal, key) => sendKey('screen.keyboard.up', () => page.keyboard.up(key)) }),
     type: input<[text: string, options?: WebTypeOptions]>('keyboard.type', {
       label: charsLabel,
-      // A delay per character can outlast the action timeout: paced typing gets the test's.
       timeout: (_text, options) => timeoutOption(options) ?? (paced(options) ? 'test' : 'action'),
       check: (text, options) => {
         plainText(text, 'type');
@@ -188,7 +161,6 @@ function tabKeyboard(surface: PlaywrightSurface, step: EngineStepFactory): WebKe
   };
 }
 
-/** Pointer input on the step's tab. */
 function tabMouse(surface: PlaywrightSurface, step: EngineStepFactory): WebMouse {
   const input = tabInput(surface, step);
   return {
@@ -199,10 +171,6 @@ function tabMouse(surface: PlaywrightSurface, step: EngineStepFactory): WebMouse
   };
 }
 
-/**
- * What `extend()` gives each screen: its members, with `waitForURL`, and its
- * keyboard (Playwright's, so every key name it has works).
- */
 export function screenHooks(surface: PlaywrightSurface, resolveUrl: (url: string) => string) {
   return {
     screen: (screen: ScreenScope, step): Omit<WebScreenMembers, 'url' | 'keyboard'> => ({
@@ -213,7 +181,6 @@ export function screenHooks(surface: PlaywrightSurface, resolveUrl: (url: string
   } satisfies Pick<WebExtension, 'screen' | 'keyboard'>;
 }
 
-/** The page members of one screen, on that screen's tab whichever one is shown: its page calls, `reload` and `forward`, mouse, and selector queries. */
 export function screenMembers(surface: PlaywrightSurface, screen: ScreenScope, step: EngineStepFactory): Omit<WebScreenMembers, 'url' | 'keyboard' | 'waitForURL'> {
   return {
     evaluate: evaluation(surface, step),
@@ -225,7 +192,6 @@ export function screenMembers(surface: PlaywrightSurface, screen: ScreenScope, s
   };
 }
 
-/** A screen's selector queries, `locator` and `frameLocator`: compiled into the screen's own expressions, so every engine resolves them. */
 export function selectorQueries(screen: ScreenScope): Pick<WebScreenMembers, 'locator' | 'frameLocator'> {
   return {
     locator(selector: string, options?: { within?: Locator }) {
@@ -237,17 +203,11 @@ export function selectorQueries(screen: ScreenScope): Pick<WebScreenMembers, 'lo
   };
 }
 
-/**
- * The scope for the innermost of `frames` (outermost first). Every query and
- * both escape hatches compile through the same `frame` chain, so a `locator`
- * inside it resolves against the innermost document.
- */
 function frameScreen(screen: ScreenScope, frames: readonly [string, ...string[]]): FrameScreen {
   const [outermost, ...inner] = frames;
   const wrapInner = (expression: LocatorExpression): LocatorExpression => inner.reduceRight<LocatorExpression>((source, selector) => frameNode(selector, source), expression);
   const scoped = scopeScreen(screen, (expression) => frameNode(outermost, wrapInner(expression)));
   return Object.assign(scoped, {
-    // TypeScript allows no second argument, but JavaScript and `run_code` can pass one: refuse it rather than drop a `within`.
     locator: (selector: string, options?: unknown) => {
       if (options !== undefined) {
         throw new TestError(

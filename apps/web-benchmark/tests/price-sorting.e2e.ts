@@ -25,8 +25,6 @@ test.describe('price sorting', () => {
     const sort = screen.getByLabel('Sort by');
     await sort.selectOption({ value: 'price-asc' });
     await expect(sort).toHaveValue('price-asc');
-    // Paid prices are socks 18, bottle 25, mug 12, lantern 54, backpack 49: a
-    // correct sort opens with the $12 mug. The page sorts the struck prices.
     await expect(screen.getByTestId('product-list').getByRole('listitem')).toContainText([
       'Merino Hiking Socks',
       'Steel Water Bottle',

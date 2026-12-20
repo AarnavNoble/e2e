@@ -1,5 +1,3 @@
-/** Cache config resolution and the staged-write settlement. */
-
 import os from 'node:os';
 import path from 'node:path';
 import { chmod, mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -54,7 +52,6 @@ it('rejects non-JSON replay profiles instead of silently sharing the default rec
   expect(() => replayIdentity({ ...target, engine })).toThrow(/replayProfile.*JSON-safe/u);
 });
 
-/** In-memory store standing in for a remote CacheStore implementation. */
 function memoryStore(): CacheStore & { entries: Map<string, string> } {
   const entries = new Map<string, string>();
   return {
@@ -79,7 +76,6 @@ function memoryStore(): CacheStore & { entries: Map<string, string> } {
   };
 }
 
-/** The step every staged entry here was recorded for, whole. */
 const STEP = {
   testId: 'tests/a.e2e.ts::a',
   targetId: 'web',
@@ -212,7 +208,6 @@ describe('settleStagedTraces', () => {
     return context!;
   }
 
-  /** A step that passed before the next step started. */
   function completed(index: number) {
     return { index, firstCheck: index + 1, completionOrder: index + 1 };
   }
@@ -230,7 +225,6 @@ describe('settleStagedTraces', () => {
     expect([...store.entries.keys()]).toEqual([KEY_A]);
     expect(context.staged).toHaveLength(0);
 
-    // No verification step passed: nothing is written.
     const empty = memoryStore();
     const unverified = contextWith(empty);
     unverified.staged.push({ kind: 'write', keyHash: KEY_A, trace: trace('unchecked'), step: completed(1) });
@@ -304,7 +298,6 @@ describe('settleStagedTraces', () => {
   });
 
   it('completes kept provenance when occurrence fields or identityDigest differ, and skips writing when already complete', async () => {
-    // Missing occurrence fields -> rewritten with full provenance.
     const legacyStore = memoryStore();
     const { paramsDigest: _params, callIndex: _index, agent: _agent, ...legacy } = STEP;
     const legacyRecorded = { ...trace('replayed flow'), recordedFor: legacy };
@@ -314,7 +307,6 @@ describe('settleStagedTraces', () => {
     await settleStagedTraces(legacyCtx, { lastVerifiedStepIndex: 2, implicatesUnconfirmed: true });
     expect(readTraceEntry(JSON.parse(legacyStore.entries.get(KEY_A)!))?.payload).toEqual({ ...legacyRecorded, recordedFor: STEP });
 
-    // Missing / changed / dropped identityDigest -> rewritten to match current step.
     const longStep = { ...STEP, testId: `${STEP.testId}${'x'.repeat(400)} as hunter2` };
     const plainProv = recordedProvenance(longStep, (text) => text);
     const { identityDigest: _missing, ...cutWithoutDigest } = plainProv;
@@ -335,7 +327,6 @@ describe('settleStagedTraces', () => {
       expect(readTraceEntry(JSON.parse(store.entries.get(KEY_A)!))?.payload.recordedFor).toEqual(nextProv);
     }
 
-    // Already complete with matching identityDigest -> no rewrite.
     const cleanStore = memoryStore();
     const stored = JSON.stringify(buildTraceEntry({ ...trace('replayed flow'), recordedFor: plainProv }));
     cleanStore.entries.set(KEY_A, stored);
@@ -380,12 +371,10 @@ describe('settleStagedTraces', () => {
     expect(new Set([buyer, admin, monthly]).size).toBe(3);
     expect(fresh().claimKey('act', 'approve the order', undefined, { name: 'buyer', context: undefined }).keyHash).toBe(buyer);
 
-    // Another agent calling the same instruction first does not renumber this agent's occurrence.
     const shared = fresh();
     shared.claimKey('act', 'approve the order', undefined, { name: 'admin', context: undefined });
     expect(shared.claimKey('act', 'approve the order', undefined, { name: 'buyer', context: undefined }).keyHash).toBe(buyer);
 
-    // Repeating the same signature or changing params produces distinct hashes.
     const repeat = shared.claimKey('act', 'approve the order', undefined, { name: 'buyer', context: undefined }).keyHash;
     const withParams = shared.claimKey('act', 'approve the order', { fast: true }, { name: 'buyer', context: undefined }).keyHash;
     expect(repeat).not.toBe(buyer);
@@ -417,7 +406,6 @@ describe('recorded provenance', () => {
   it('measures the redacted names, so a name a secret expands past the limit gets an identity digest', () => {
     const secrets = new SecretLedger();
     secrets.register('password', 'hunter2');
-    // Under 300 characters as written, over 300 once `hunter2` is redacted.
     const variant = (title: string) => recordedProvenance({ ...STEP, testId: `${'x'.repeat(280)} hunter2 ${title}` }, secrets.redact);
     const [first, second] = [variant('first'), variant('second')];
     expect(first.testId).toBe(second.testId);

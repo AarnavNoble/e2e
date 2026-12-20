@@ -1,5 +1,3 @@
-/** The `request` fixture: HTTP calls from a test and its hooks, each one a step on the running budget. */
-
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -10,11 +8,9 @@ import { hookLog, LOG_MODULE } from '../helpers/hook-log.ts';
 import { assertValidReport } from '../helpers/report-schema.ts';
 import { createProject, resultByTitle, runExisting, type FixtureProject, type RunProjectOptions } from '../helpers/run-project.ts';
 
-/** A small JSON API on loopback; `closed` lists the hanging calls whose connection the client dropped. */
 interface Api {
   readonly url: string;
   readonly closed: string[];
-  /** Every path the server was asked for. */
   readonly paths: string[];
   close(): Promise<void>;
 }
@@ -59,7 +55,6 @@ async function startApi(): Promise<Api> {
       request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         response.setHeader('content-type', 'application/json');
-        // The request line's own URL and the header lines as they arrived, which `url` and `headers` have already parsed.
         response.end(JSON.stringify({ url: request.url, rawHeaders: request.rawHeaders, contentType: request.headers['content-type'] ?? null, body: Buffer.concat(chunks).toString('base64') }));
       });
       return;
@@ -103,7 +98,6 @@ async function startApi(): Promise<Api> {
       return;
     }
     response.writeHead(404, 'Not Found');
-    // The method that arrived, so a test can tell it from the one its label names.
     response.end(request.method);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -122,7 +116,6 @@ beforeAll(async () => { api = await startApi(); });
 afterEach(() => { for (const project of projects.splice(0)) project.cleanup(); });
 afterAll(async () => { await api.close(); });
 
-/** Runs a fixture project and registers it for removal after the test. */
 async function runFixture(
   files: Readonly<Record<string, string>>,
   options: RunProjectOptions,
@@ -132,7 +125,6 @@ async function runFixture(
   return { outcome: await runExisting(project, options), project };
 }
 
-/** Every step `report.json` holds whose api is a `request` call, in order. */
 function reportedRequestSteps(report: unknown): { label: string }[] {
   const found: { label: string }[] = [];
   const walk = (node: unknown): void => {
@@ -146,7 +138,6 @@ function reportedRequestSteps(report: unknown): { label: string }[] {
   return found;
 }
 
-/** One fake-engine target whose app is the API. */
 function onApi(extra: Partial<E2EConfig> = {}): Partial<E2EConfig> {
   return { targets: [{ name: 'fake', engine: createFakeEngine().engine, app: { url: api.url } }], ...extra };
 }
@@ -284,7 +275,6 @@ test.describe('cleanup', () => {
     const deadline = resultByTitle(outcome, 'hangs past the test timeout').attempts[0]!;
     expect(deadline.error?.code).toBe('TEST_TIMEOUT');
     expect(log.lines()).toEqual(['afterEach:200']);
-    // The connection is dropped, not left open past the test.
     await vi.waitFor(() => expect(api.closed.toSorted()).toEqual(['action', 'body', 'deadline', 'own']));
   });
 
@@ -327,7 +317,6 @@ test('a blank page', async ({ request }) => {
 
   it('refuses a malformed call before sending it, and names a network failure', async () => {
     const closed = await freePort();
-    // Not a configured secret: nothing redacts it, so only the fixture keeps it out.
     const PLACEHOLDER = 'unregistered-placeholder-5150';
     const file = `import { secrets, test } from 'e2e';
 
@@ -445,13 +434,11 @@ test('a bigint in json', async ({ request }) => {
       code: 'ACTION_FAILED',
       message: expect.stringContaining(`GET http://127.0.0.1:${closed}/api/ok failed: fetch failed: connect ECONNREFUSED`),
     });
-    // localhost resolves to two addresses, so Node's refusal is an AggregateError with an empty message.
     expect(errorOf('a refused connection on localhost')?.message).toMatch(new RegExp(`^GET http://localhost:${closed}/api/ok failed: fetch failed: .*ECONNREFUSED`));
     expect(errorOf('an option request does not take')).toMatchObject({
       code: 'INVALID_ARGUMENT',
       message: 'request.post options has no keys "data", "multipart", "failOnStatusCode"; it takes headers, params, json, body, timeout, redirect, signal, duplex, referrer, referrerPolicy, cache, integrity, keepalive, priority',
     });
-    // V8's own message would quote the start of the body ("ok"), which can be part of a secret.
     expect(errorOf('a body that is not JSON')?.message).toBe('the response body of GET /api/ok is not valid JSON');
     expect(errorOf('a symbol as a header value')).toMatchObject({ code: 'INVALID_ARGUMENT', message: 'request: header "x-count" has an invalid name or value' });
     expect(errorOf('a content-length header')).toMatchObject({ code: 'INVALID_ARGUMENT', message: 'request: header "content-length" is set by fetch itself; leave it out' });
@@ -475,7 +462,6 @@ test('a bigint in json', async ({ request }) => {
       { api: 'request.get', label: 'GET /api/ok', status: 'failed', code: 'INVALID_ARGUMENT' },
     ]);
     expect(errorOf('a negative timeout')?.message).toBe('request.get timeout must be a finite number of milliseconds, 0 or more; got -1');
-    // A refused URL leaves the label empty, so nothing it holds is shown.
     expect(resultByTitle(outcome, 'credentials in the URL').attempts[0]!.steps.map((step) => step.label)).toEqual(['']);
     expect(errorOf('headers that are not an object')?.code).toBe('INVALID_ARGUMENT');
     expect(errorOf('a header value with a line break')).toMatchObject({ code: 'INVALID_ARGUMENT', message: 'request: header "authorization" has an invalid name or value' });
@@ -604,7 +590,6 @@ test('header inputs', async ({ request }) => {
   });
 
   it('adds params after the query the URL has, sends repeated headers as one, and reports ok and statusText', async () => {
-    // Not a configured secret: nothing redacts it, so only the label's own rule keeps it out.
     const PLACEHOLDER = 'params-placeholder-7343';
     const file = `import { test, expect } from 'e2e';
 
@@ -674,7 +659,6 @@ test('ok and statusText', async ({ request }) => {
       const result = resultByTitle(outcome, title);
       expect(result.status, JSON.stringify(result.attempts[0]?.error)).toBe('passed');
     }
-    // No label shows a query, the one `params` adds included.
     expect(resultByTitle(outcome, 'params').attempts[0]!.steps.map((step) => step.label)).toEqual([
       ...Array.from({ length: 16 }, () => 'GET /api/raw'), 'POST /api/raw',
     ]);
@@ -682,7 +666,6 @@ test('ok and statusText', async ({ request }) => {
   });
 
   it("ends a call at the caller's signal, and lets the timeout and the budget still bound it", async () => {
-    // The caller's own reason is available in code but must stay out of every report.
     const REASON = 'caller-reason-5512';
     const file = `import { test, expect } from 'e2e';
 import { log } from './log.ts';
@@ -819,7 +802,6 @@ test('a signal that is not one', async ({ request }) => {
     expect(errorOf('the timeout with a signal that never aborts')?.message).toContain('GET /api/hang exceeded its timeout of 200ms');
     expect(errorOf('the test timeout with a signal that never aborts')?.code).toBe('TEST_TIMEOUT');
     expect(log.lines()).toEqual(['afterEach:200', 'afterEach:ACTION_FAILED']);
-    // The hook's deadline is what the user reads, not a failure of the call.
     const hung = resultByTitle(outcome, 'a hook that hangs with a signal that never aborts').attempts[0]!;
     expect(hung.steps.map(({ label, status, error }) => ({ label, status, code: error?.code }))).toEqual([{ label: 'GET /api/hang', status: 'cancelled', code: 'CANCELLED' }]);
     expect(JSON.stringify(hung)).toContain('afterEach hook timed out');
@@ -827,14 +809,12 @@ test('a signal that is not one', async ({ request }) => {
     const tie = resultByTitle(outcome, 'the timeout and a signal that abort together');
     expect(tie.status, JSON.stringify(tie.attempts[0]?.error)).toBe('passed');
     expect(tie.attempts[0]!.steps.filter((step) => step.status === 'failed' && step.error?.code === 'ACTION_FAILED')).toHaveLength(20);
-    // A signal aborted before the call sends nothing; one aborted later drops the connection, as the timeout and the budget do.
     expect(api.paths).not.toContain('/api/never-asked');
     await vi.waitFor(() => expect(api.closed.toSorted()).toEqual(expect.arrayContaining(['caller', 'caller-body', 'caller-clone', 'caught', 'cleanup-deadline', 'cleanup-signal', 'deadline-with-signal', 'own-with-signal'])));
     expect(JSON.stringify(outcome.report)).not.toContain(REASON);
   });
 
   it('refuses a body, params, or headers fetch would not send as the call names them', async () => {
-    // Not a configured secret: nothing redacts it, so only the fixture keeps it out.
     const PLACEHOLDER = 'unregistered-placeholder-8088';
     const file = `import { secrets, test } from 'e2e';
 
@@ -984,7 +964,6 @@ test('a secret as the body', async ({ request }) => {
     expect(errorOf('a param that is null')).toMatchObject({ code: 'INVALID_ARGUMENT', message: param });
     expect(errorOf('a param that is not finite')).toMatchObject({ code: 'INVALID_ARGUMENT', message: param });
     expect(errorOf('a secret in params')).toMatchObject({ code: 'POLICY_DENIED', message: 'request: params must not contain a Secret' });
-    // A handle is a plain object with a name and a purpose: unrefused, those went out as params and as headers.
     expect(errorOf('a secret as params')).toMatchObject({ code: 'POLICY_DENIED', message: 'request: params must not be a Secret' });
     expect(errorOf('a secret as headers')).toMatchObject({ code: 'POLICY_DENIED', message: 'request: headers must not be a Secret' });
     expect(errorOf('a secret in a header')).toMatchObject({ code: 'INVALID_ARGUMENT', message: 'request: header "authorization" must not be a Secret' });
@@ -1064,7 +1043,6 @@ test('a long path', async ({ request }) => {
 });
 `;
     const { outcome } = await runFixture({ 'tests/api.e2e.ts': file }, { config: onApi() });
-    // The recorder keeps the whole label; report.json cuts it to what its schema admits.
     expect(resultByTitle(outcome, 'a long path').attempts[0]!.steps[0]!.label).toHaveLength('GET /files/'.length + 9000);
     const [reported] = reportedRequestSteps(outcome.report);
     expect(reported!.label).toHaveLength(8192);
@@ -1075,7 +1053,6 @@ test('a long path', async ({ request }) => {
 
   it('redacts a secret before it cuts a long label, so no part of it is shown', async () => {
     const secret = 'zq-straddle-secret-7731';
-    // "GET /files/" is 11 characters, so the secret starts at 8181 and runs past the cut at 8191.
     const file = `import { test } from 'e2e';
 
 test('a secret across the cut', async ({ request }) => {

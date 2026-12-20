@@ -1,12 +1,3 @@
-/**
- * A test's reported source is where the test file declared it. The runner
- * reads it off a stack whose frames for its own code, once source-mapped,
- * point at `src/` while the running module lives in `dist/`; those frames must
- * never win, and neither may a project helper that wraps `test()`. The built
- * CLI is spawned because a vitest fork reports raw transformed positions,
- * while a plain Node process maps them as users see.
- */
-
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,7 +33,6 @@ const DIRECT = `import { test } from 'e2e';
 test('declares its source', async () => {});
 `;
 
-/** A project helper every test goes through, as suites with shared setup have. */
 const HELPER = `import { test } from 'e2e';
 
 export function dashboardTest(title: string, body: () => Promise<void>) {
@@ -143,7 +133,6 @@ describe('test source location', () => {
       'NO_TESTS: 3 tests were collected but none is runnable: 1 not declared at a line a positional named: tests/direct.e2e.ts:2 names no test (declared at line 3), 2 file not selected by a positional argument; pass --pass-with-no-tests to allow this',
     );
 
-    // A test the file registers from an imported module is declared there; line 3 of the importer names nothing.
     const imported = await execFileAsync(process.execPath, [CLI, 'list', 'tests/imports-shared.e2e.ts:3'], { cwd: project.dir, env }).then(
       (): never => {
         throw new Error('expected the list to fail');
@@ -155,7 +144,6 @@ describe('test source location', () => {
   });
 });
 
-/** A helper that declares a whole group, so the test file's frame is the outermost of a deep stack. */
 const GROUP_HELPER = `import { test } from 'e2e';
 
 export function crud(names: string[]) {
@@ -199,13 +187,6 @@ describe('test source location of test.each and test.for rows', () => {
   });
 });
 
-/**
- * A row table that wraps onto more lines. V8 places a curried call such as
- * `test.each(rows)(title, fn)` at its second call, the `])(` line, so the row
- * must take the line its first call opens on, and so must a table kept and
- * called later in the same scope. A `skipIf` or `runIf` registrar keeps the
- * line of each call, wrapped condition or not.
- */
 const WRAPPING = `import { test } from 'e2e';
 import { onlyHere } from '../support/only.ts';
 
@@ -256,7 +237,6 @@ const table = test.each([
 table('kept table %s', async () => {});
 `;
 
-/** The same wrapped table with a carriage return alone ending each line, which ECMAScript counts as a line break. */
 const CARRIAGE_RETURNS = "import { test } from 'e2e';\r\rtest.each([\r  ['f'],\r])('cr %s', async () => {});\r";
 
 const ONLY = `import { test } from 'e2e';
@@ -340,7 +320,6 @@ describe('test source location across a module loader boundary', () => {
     );
     const report = JSON.parse(readFileSync(path.join(project.dir, '.e2e', 'report.json'), 'utf8')) as Report;
     expect(report.run.status, `${outcome.stdout ?? ''}${outcome.stderr ?? ''}`).toBe('passed');
-    // Probe whether this Node build's ESM import() keeps the awaiting caller in Error().stack.
     const probe = await execFileAsync(process.execPath, ['tests/probe-entry.ts'], { cwd: project.dir, env });
     const dynamicImportKeepsCaller = probe.stdout.includes('probe-entry.ts');
     expect(report.run.results.map((result) => [result.titlePath.at(-1), `${result.source?.file}:${result.source?.line}`])).toEqual([

@@ -27,7 +27,6 @@ test('value matchers name their check and compare numbers loosely', { tags: ['sm
   expect(links / links, 'a ratio of a number to itself').toBeCloseTo(1);
 });
 
-// A fact only the running app can tell decides the skip; the step before it stays in the report.
 test('skips itself when the playground has no marketplace', { tags: ['smoke'] }, async ({ screen }) => {
   await screen.navigate('/');
   const marketplace = await screen.getByRole('link', 'Marketplace').count();

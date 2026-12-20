@@ -1,8 +1,3 @@
-/**
- * The types of `expect`: the locator, screen, value, poll, and `toPass`
- * matchers. Re-exported from the package entry.
- */
-
 import type { ScreenScreenshotOptions, Locator, PassOptions, Role, RoleAlias, Screen, ScreenshotOptions, StandardSchemaV1, TextMatch, WebResponse, WindowScreen } from '@e2e-dev/core/lib/types';
 
 /**

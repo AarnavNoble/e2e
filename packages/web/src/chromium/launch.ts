@@ -75,7 +75,6 @@ const CHROMIUM_ARGS = [
   '--enable-unsafe-swiftshader',
 ];
 
-/** Chromium reads only the last occurrence of a switch, including feature lists. */
 function chromiumArgs(profile: string, options: LaunchOptions, fullBuild: boolean): string[] {
   const enabled = new Set<string>();
   const disabled = new Set<string>();
@@ -99,13 +98,11 @@ function chromiumArgs(profile: string, options: LaunchOptions, fullBuild: boolea
   return [...args, '--remote-debugging-pipe', `--user-data-dir=${profile}`, 'about:blank'];
 }
 
-/** One deadline includes the version round trip, even when a provider accepts a socket and never answers. */
 function connectSignal({ timeoutMs, signal }: ConnectOptions): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs);
   return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
 }
 
-/** A connected browser and the cleanup appropriate to its owner. */
 function browserHandle(connection: Connection, product: string, close: () => Promise<void>): LaunchedChromium {
   return {
     connection,
@@ -116,7 +113,6 @@ function browserHandle(connection: Connection, product: string, close: () => Pro
   };
 }
 
-/** Attaches to a browser the caller owns. Closing this handle only drops the socket. */
 export async function connectChromium(target: CdpTarget, options: ConnectOptions): Promise<LaunchedChromium> {
   const signal = connectSignal(options);
   const socket = await openCdpSocket(target, { timeoutMs: options.timeoutMs, signal });
@@ -130,7 +126,6 @@ export async function connectChromium(target: CdpTarget, options: ConnectOptions
   }
 }
 
-/** Drains stderr even after startup, so a noisy renderer cannot fill the pipe. */
 function launchFailure(child: ChildProcess, sandbox: boolean): Promise<never> {
   return new Promise((_, reject) => {
     let tail = '';
@@ -150,7 +145,6 @@ function launchFailure(child: ChildProcess, sandbox: boolean): Promise<never> {
   });
 }
 
-/** Launches a private browser and retains ownership of its process group and temporary profile. */
 export async function launchChromium(options: LaunchOptions): Promise<LaunchedChromium> {
   const signal = connectSignal(options);
   const installed = (headed: boolean) => raceAbort(() => installedExecutable('chromium', process.env, headed), signal, 'Chromium launch');
@@ -191,7 +185,6 @@ export async function launchChromium(options: LaunchOptions): Promise<LaunchedCh
       watchdog = startWatchdog(pid, profile);
       exited = new Promise((resolve) => {
         child!.once('exit', () => {
-          // A crash can leave renderer processes holding profile files.
           if (process.platform !== 'win32') killGroup(pid);
           watchdog?.exited();
           resolve();
@@ -199,10 +192,8 @@ export async function launchChromium(options: LaunchOptions): Promise<LaunchedCh
       });
     }
     const failure = launchFailure(child, options.chromiumSandbox);
-    // Chromium reads commands on fd 3 and writes replies and events on fd 4.
     connection = new Connection(pipeTransport(child.stdio[4] as Readable, child.stdio[3] as Writable));
     const version = connection.root.send('Browser.getVersion').catch((cause: unknown) => {
-      // EOF can precede the last stderr lines, including the sandbox diagnostic.
       if (connection?.isClosed()) return failure;
       throw cause;
     });

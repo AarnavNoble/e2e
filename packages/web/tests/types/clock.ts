@@ -1,4 +1,3 @@
-/** Compile-time assertions for `context.clock`: Playwright's arguments, a time as a number, string, or Date and ticks as a number or string. */
 import type { WebContext } from '../../src/index.ts';
 
 declare const context: WebContext;

@@ -10,11 +10,9 @@ test.describe('what an Electron target shares with the web', () => {
   });
 
   test('attaches a file from memory, which the page reads by its name, type, and content', async ({ screen }) => {
-    // A type the name does not imply: the page reads the one the test gave.
     await screen.getByTestId('attachment').setInputFiles({ name: 'note.txt', mimeType: 'application/x-note', buffer: Buffer.from('written in the test') });
     await expect(screen.getByTestId('attachment-count')).toHaveText('1 files');
     await expect(screen.getByTestId('attachment-text')).toHaveText('written in the test');
-    // The page's own reading of the input: the test's tsconfig has no DOM types.
     type Page = { document: { querySelector(selector: string): { files: Iterable<{ name: string; type: string }> } } };
     const filesOf = (selector: string): Promise<string[]> => screen.evaluate((at) => Array.from((globalThis as unknown as Page).document.querySelector(at).files, (file) => `${file.name} ${file.type}`), selector);
     expect(await filesOf('[data-testid="attachment"]')).toEqual(['note.txt application/x-note']);
@@ -51,19 +49,15 @@ test.describe('what an Electron target shares with the web', () => {
     expect(file.suggestedFilename).toBe('note.txt');
     expect(file.path).toMatch(/[\\/]note\.txt$/);
     expect(readFileSync(file.path, 'utf8')).toBe('downloaded note');
-    // A second leaves a loaded machine's main process time to answer the read before the trigger.
     const none = await context.waitForDownload(() => Promise.resolve(), { timeout: 1000 }).then(() => undefined, (error: unknown) => error);
     expect(none).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/^no download finished within 1000ms; the trigger resolved after \d+ms$/) });
-    // The wait includes the trigger's own time: one still running when it is out fails the wait then, not when it returns.
     const started = Date.now();
     const slow = await context.waitForDownload(() => new Promise<void>((resolve) => setTimeout(resolve, 3000)), { timeout: 500 }).then(() => undefined, (error: unknown) => error);
-    // The read before the trigger shares that half second, so a loaded machine can end the wait there too.
     expect(slow).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringMatching(/^(context\.waitForDownload exceeded its timeout of 500ms while its trigger ran|no download finished within 500ms: the app's main process did not answer)$/) });
     expect(Date.now() - started).toBeLessThan(2500);
   });
 
   test('says the app did not answer when its main process is too busy to list its downloads', async ({ app, context }) => {
-    // The main process loops for two seconds once this call has returned.
     await app.evaluate(() => {
       setTimeout(() => {
         const until = Date.now() + 2000;
@@ -79,7 +73,6 @@ test.describe('what an Electron target shares with the web', () => {
     expect(refused).toMatchObject({ code: 'ACTION_FAILED' });
     await expect(screen.getByTestId('chosen')).not.toBeChecked();
     await expect(screen.getByTestId('more-clicks')).toHaveText('0');
-    // The label still presses the checkbox it names.
     await screen.getByTestId('chosen').check();
     await expect(screen.getByTestId('chosen')).toBeChecked();
   });

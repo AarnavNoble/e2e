@@ -1,11 +1,9 @@
 import { decodeSync } from '@swc/anyfiles-image';
 
-/** The bytes of a screenshot `artifacts.screenshot` returned as a blob. */
 export async function blobBytes(blob: Blob | Promise<Blob>): Promise<Uint8Array> {
   return new Uint8Array(await (await blob).arrayBuffer());
 }
 
-/** Decodes screenshot pixels for assertions: an RGB or an RGBA PNG, the two a browser writes, both read as RGBA. */
 export function decodePng(bytes: Uint8Array) {
   const { width, height, data, info } = decodeSync(bytes, { formats: ['png'] });
   if (info.format !== 'png' || (info.colorType !== 'rgb' && info.colorType !== 'rgba')) throw new Error('expected an RGB or RGBA PNG');

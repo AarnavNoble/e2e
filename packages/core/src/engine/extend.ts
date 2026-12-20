@@ -1,21 +1,14 @@
-/**
- * Helpers an engine's `extend` builds its members with: none needs a handle
- * or an attempt, since each reads what it needs off the screen it is given.
- */
-
 import { TestError } from '../internal/errors.ts';
 import { createLocator, createScopedScreen, joinedLocator, screenInternals } from '../locator/screen.ts';
 import type { Locator, ScreenQueries } from '../types.ts';
 import type { CustomLocatorExpression, LocatorExpression } from './contract.ts';
 
-/** The internals of a screen or locator core made; `INVALID_LOCATOR` naming `api` for anything else. */
 function owned(api: string, screen: ScreenQueries): NonNullable<ReturnType<typeof screenInternals>> {
   const internals = screenInternals(screen);
   if (internals === undefined) throw new TestError('INVALID_LOCATOR', `${api} requires a screen or locator e2e made`);
   return internals;
 }
 
-/** Runs `expression` within `scope` when it names no scope of its own. */
 function within(expression: CustomLocatorExpression, scope: LocatorExpression | undefined): CustomLocatorExpression {
   return scope === undefined || expression.scope !== undefined ? expression : { ...expression, scope };
 }

@@ -1,5 +1,3 @@
-/** Text-mode model replies: one JSON value, optionally inside a code fence, read in linear time. */
-
 import { describe, expect, it } from 'vitest';
 import { parseValidated } from '@e2e-dev/core/lib/agent/model/adapter';
 

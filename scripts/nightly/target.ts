@@ -1,28 +1,9 @@
-/**
- * Resolves which commit on `main` the `nightly` job in `release.yml` ships.
- *
- * A nightly only publishes a commit whose `spec.yml` push run passed. Checking
- * `HEAD` alone skips the entire night whenever the latest commit hit a flaky
- * matrix job or was still running at 03:00 UTC, even when an earlier commit on
- * `main` passed after the last nightly.
- *
- *   node scripts/nightly/target.ts [--dry-run]
- *
- * Reads `EVENT_NAME` (`schedule` or `workflow_dispatch`), `GITHUB_REPOSITORY`,
- * `GITHUB_TOKEN` (or `GH_TOKEN`), and `GITHUB_OUTPUT` (unless `--dry-run`),
- * walks `main`'s first-parent commits newest-first, waits briefly if `HEAD`'s
- * `spec.yml` push run is still in progress, and writes `skip` and `sha` to
- * `GITHUB_OUTPUT`.
- */
-
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { rest } from '../github/client.ts';
 
-/** Step name pattern recorded by the `nightly` job in `release.yml`. */
 const PUBLISH_STEP_RE = /^Publish ([0-9a-f]{40}) to the nightly tag$/;
 
-/** How long to wait for an in-progress `spec.yml` push run on `HEAD` before falling back. */
 const HEAD_WAIT_MS = 15 * 60_000;
 const POLL_INTERVAL_MS = 30_000;
 const MAX_COMMITS = 100;
@@ -54,18 +35,11 @@ export type NightlyTargetDecision =
   | { action: 'skip'; reason: string }
   | { action: 'fail'; reason: string };
 
-/** Short human description of a commit's `spec.yml` push run state. */
 function describeSpecStatus(run: SpecRun | undefined): string {
   if (run === undefined) return 'missing';
   return run.status === 'completed' ? (run.conclusion ?? 'unknown') : run.status;
 }
 
-/**
- * Extracts the commit SHA actually published by a successful `release.yml` run.
- * Returns `undefined` when the run skipped the `nightly` job (nothing shipped),
- * or falls back to `fallbackHeadSha` for older runs whose publish step did not
- * include the SHA.
- */
 export function publishedShaFromJobs(jobs: readonly RunJob[], fallbackHeadSha: string): string | undefined {
   const nightly = jobs.find((job) => job.name === 'nightly');
   if (nightly === undefined || nightly.conclusion !== 'success') return undefined;
@@ -76,12 +50,6 @@ export function publishedShaFromJobs(jobs: readonly RunJob[], fallbackHeadSha: s
   return fallbackHeadSha;
 }
 
-/**
- * Picks the newest commit in `commits` (ordered newest-first) whose `spec.yml`
- * push run passed. Scheduled runs skip when `HEAD` was already shipped and stop
- * before re-shipping `lastShippedSha`; manual dispatches always publish the
- * newest passing commit.
- */
 export function selectNightlyTarget(input: {
   event: 'schedule' | 'workflow_dispatch';
   commits: readonly string[];
@@ -94,7 +62,6 @@ export function selectNightlyTarget(input: {
     return { action: 'fail', reason: 'no commits found on main' };
   }
 
-  // GitHub returns runs newest-first; keep only the latest run per commit.
   const latestSpecBySha = new Map<string, SpecRun>();
   for (const run of specRuns) {
     if (!latestSpecBySha.has(run.head_sha)) {
@@ -132,7 +99,6 @@ export function selectNightlyTarget(input: {
   };
 }
 
-/** First-parent commits on `main`, newest first. */
 function mainCommits(limit: number): string[] {
   const raw = execFileSync('git', ['rev-list', '--first-parent', `--max-count=${limit}`, 'HEAD'], { encoding: 'utf8' });
   return raw.split('\n').map((line) => line.trim()).filter(Boolean);
@@ -140,11 +106,6 @@ function mainCommits(limit: number): string[] {
 
 type NightlyEvent = 'schedule' | 'workflow_dispatch';
 
-/**
- * Finds the commit SHA published by the newest successful nightly run on `main`,
- * paginating past skipped runs and ordering by `updated_at` so a retried run
- * that published later wins over an earlier attempt.
- */
 export async function findLastShippedSha(
   fetchRunPage: (event: NightlyEvent, page: number) => Promise<readonly ReleaseRun[]>,
   fetchJobs: (runId: number) => Promise<readonly RunJob[]>,
@@ -170,8 +131,6 @@ export async function findLastShippedSha(
     }
   };
 
-  // Query nightly events separately so high-volume push runs on main cannot
-  // push the last nightly past a single page of workflow runs.
   await Promise.all([loadNext('schedule'), loadNext('workflow_dispatch')]);
 
   for (;;) {
@@ -184,8 +143,6 @@ export async function findLastShippedSha(
       continue;
     }
 
-    // If another stream still has unread pages whose timestamps can exceed
-    // `next.updated_at`, load them before inspecting `next`.
     const ahead = (['schedule', 'workflow_dispatch'] as const).filter(
       (ev) => !streams[ev].done && streams[ev].oldest >= next.updated_at,
     );
@@ -201,7 +158,6 @@ export async function findLastShippedSha(
   }
 }
 
-/** Fetches one page of successful `release.yml` runs on `main` for `event`. */
 async function fetchReleaseRunPage(event: NightlyEvent, page: number): Promise<ReleaseRun[]> {
   const { workflow_runs } = (await rest(
     `/actions/workflows/release.yml/runs?branch=main&status=success&event=${event}&per_page=${RUNS_PER_PAGE}&page=${page}`,
@@ -209,13 +165,11 @@ async function fetchReleaseRunPage(event: NightlyEvent, page: number): Promise<R
   return workflow_runs;
 }
 
-/** Fetches the jobs for one workflow run. */
 async function fetchRunJobs(runId: number): Promise<RunJob[]> {
   const { jobs } = (await rest(`/actions/runs/${runId}/jobs?per_page=30`)) as { jobs: RunJob[] };
   return jobs;
 }
 
-/** Fetches the latest `spec.yml` push runs on `main`. */
 async function fetchSpecRuns(): Promise<SpecRun[]> {
   const { workflow_runs } = (await rest(
     `/actions/workflows/spec.yml/runs?branch=main&event=push&per_page=${MAX_COMMITS}`,
@@ -223,7 +177,6 @@ async function fetchSpecRuns(): Promise<SpecRun[]> {
   return workflow_runs;
 }
 
-/** Waits up to `budgetMs` for an in-progress `spec.yml` run to complete. */
 async function waitForRun(runId: number, budgetMs: number): Promise<SpecRun> {
   const deadline = Date.now() + budgetMs;
   for (;;) {

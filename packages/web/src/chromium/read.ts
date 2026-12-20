@@ -1,12 +1,3 @@
-/**
- * Reading a page: one in-page read per document, the main frame's and each
- * frame's a read enters (same-process or out-of-process), by the reader the
- * web engines share (`@e2e-dev/dom`), stitched into one tree whose boxes are
- * all in the page's viewport. The reader keeps every element it lists in the
- * document's registry under the id it stamped on it; a ref names that id and
- * the frame whose document holds it.
- */
-
 import {
   callAborted,
   EngineError,
@@ -47,95 +38,71 @@ import { isDisconnectedError, isNavigationRaceError, isStaleProtocolError, stale
 import { querySelectorAllDeep, queryXPath } from './in-page/node-ops.ts';
 import { newObjectGroup, type CdpPage } from './page.ts';
 
-/** The id of every observation's root: the main document's element, stable across observations and navigations. */
 export const ROOT_NODE_ID = 'root';
 
-/** Nested frame depth a read enters; deeper frames stay boundary nodes. */
 const MAX_FRAME_DEPTH = 4;
 
-/** The most nodes one observation lists, across its documents. */
 const MAX_OBSERVED_NODES = 3_000;
 
-/** Budget for reading one child document: a stalled frame (an ad, a tracker) costs an observation a moment, not its whole budget. */
 const FRAME_READ_TIMEOUT_MS = 3_000;
 
-/** Settling before a read is best-effort and spends from the observation's own budget. */
 const SETTLE_TIMEOUT_MS = 5_000;
 
-/** Time left for a fresh masked screenshot when the semantic read runs out. */
 const PIXEL_FALLBACK_RESERVE_MS = 2_000;
 
-/** Below this much budget an image that shows another document than the tree is left out, not taken again. */
 const MIN_PIXEL_RETRY_MS = 250;
 
-/** Located refs are pruned oldest-first past this bound. */
 const MAX_LOCATED_REFS = 4_096;
 
-/** How many times a read starts over when the page replaced a document under it. */
 const NAVIGATION_RETRIES = 3;
 
-/** A frame id survives navigation. Its loader and execution context identify the observed document. */
 interface FrameDocument {
   readonly frameId: string;
   readonly loaderId: string;
   readonly mainWorldId: number;
 }
 
-/** Where a node lives: the frame whose document holds it, and its id in that document's registry. */
 export interface RefHome {
   readonly frameId: string;
   readonly registryId: string;
-  /** The selectors of the iframes around it, outermost first; empty in the main document. */
   readonly framePath: readonly string[];
   readonly documents?: readonly FrameDocument[];
-  /** When a locate matched this element alone, the expression that named it, so `perform` rejects a ref that turned ambiguous. */
   readonly unique?: { readonly expression: LocatorExpression; readonly settings: ReadSettings };
 }
 
-/**
- * The node ids of one tab: the generation the newest observation published,
- * and the nodes locates found, each by the frame whose document holds it.
- */
 export class CdpRefRegistry {
   private capture = 0;
   private observed = new Map<string, RefHome>();
   private readonly located = new Map<string, RefHome>();
   private root: RefHome | undefined;
 
-  /** `ids` is shared by the attempt's tabs, so an id names one node of one tab. */
   constructor(readonly ids: RefIds = new RefIds()) {}
 
-  /** Reserves `count` ids for a read before the page can stamp any, even if its answer never arrives. */
   reserveIds(count: number): number {
     return this.ids.reserve(count);
   }
 
-  /** Starts a capture; an older one still running can no longer publish. */
   beginCapture(): number {
     this.capture += 1;
     return this.capture;
   }
 
-  /** Publishes one observation's nodes as the current generation; stale when a newer capture started. */
   publish(capture: number, generation: ReadonlyMap<string, RefHome>, treeUnavailable = false): void {
     if (capture !== this.capture) throw stale('observation capture was superseded');
     if (treeUnavailable) this.located.clear();
     this.observed = new Map(generation);
   }
 
-  /** The element the root id stands for: the main document's, as the newest read found it. */
   setRoot(home: RefHome): void {
     this.root = home;
   }
 
-  /** Only the latest observation can authorize a probe into a nested document. */
   observedFrames(id: string, path: readonly string[]): readonly FrameDocument[] | undefined {
     const home = this.observed.get(id);
     if (home?.documents?.length !== path.length || path.some((selector, i) => selector !== home.framePath[i] || selector.includes(' >>> '))) return undefined;
     return home.documents;
   }
 
-  /** Keeps one located node, pruning the oldest past the bound. */
   storeLocated(id: string, home: RefHome): void {
     this.located.delete(id);
     this.located.set(id, home);
@@ -145,7 +112,6 @@ export class CdpRefRegistry {
     }
   }
 
-  /** Where a ref's node lives; stale when no read of this tab listed it. */
   lookup(ref: NodeRef): RefHome {
     if (ref.id === ROOT_NODE_ID) {
       if (this.root === undefined) throw stale('the page has not been read yet');
@@ -156,7 +122,6 @@ export class CdpRefRegistry {
     return home;
   }
 
-  /** Forgets every ref of the tab: its documents were replaced, or it closed. */
   clear(): void {
     this.capture += 1;
     this.observed = new Map();
@@ -165,22 +130,13 @@ export class CdpRefRegistry {
   }
 }
 
-/** What a read of a page needs beside the page. */
 export interface ReadSettings {
   readonly testIdAttribute: string;
-  /** The app's site: a frame off it stays a boundary node in an observation. Undefined admits only blank and `srcdoc` frames. */
   readonly site: string | undefined;
-  /** Whether a read with non-ASCII text crosses the protocol as base64 (`prefersBase64Transfer`); true on Chromium. */
   readonly base64Transfer: boolean;
-  /** Trusted context DPR when a viewport is configured, so full-page `scale: 'device'` never trusts page JS. */
   readonly deviceScaleFactor?: number | undefined;
 }
 
-/**
- * What a role query reads of an editing host whose tag has a role of its
- * own: that role, with the name and level it reads with. The tree lists the
- * host as a textbox; Playwright's role selector finds it by its tag's role.
- */
 export interface AriaRead {
   readonly role: string | null;
   readonly name: string | null;
@@ -188,19 +144,15 @@ export interface AriaRead {
   readonly level: number | null;
 }
 
-/** One text pattern evaluated against DOM text content during a document read. */
 export type PageTextPattern =
   | { readonly kind: 'regexp'; readonly source: string; readonly flags: string; readonly innermost: boolean }
   | { readonly kind: 'string'; readonly value: string; readonly exact: boolean; readonly innermost: boolean };
 
-/** One in-page narrowing step applied to a single selector's matches before building semantic nodes. */
 export type SelectorNarrowStep =
   | { readonly kind: 'text'; readonly pattern: PageTextPattern; readonly negate: boolean }
   | { readonly kind: 'index'; readonly index: 'first' | 'last' | number };
 
-/** One document's read, as the page answers it. */
 export interface DocumentRead {
-  /** Each node as the reader lists it; an `all` read adds `ariaRead` to an editing host. */
   readonly nodes: (RawObservedNode & { readonly ariaRead?: AriaRead })[];
   readonly ids: string[];
   readonly truncated: boolean;
@@ -208,23 +160,15 @@ export interface DocumentRead {
   readonly title: string;
   readonly viewport: { readonly width: number; readonly height: number };
   readonly scroll: { readonly x: number; readonly y: number };
-  /** The ids of the elements each selector matched, by selector. */
   readonly selected: Record<string, string[]>;
-  /** Selectors the page could not parse, with why. */
   readonly invalid: Record<string, string>;
-  /** Where a locator counts each listed element inside a shadow root, after the elements outside any: by its root, numbered from 1 (see `PAGE_READ`). Set by a locator read. */
   readonly order?: Record<string, number>;
-  /** The ids whose DOM text matched each requested `textPatterns` entry, positionally aligned. */
   readonly textMatches?: string[][];
-  /** The ids whose Playwright primary label matched each requested `labelPatterns` entry, positionally aligned. */
   readonly labelMatches?: string[][];
-  /** The ids of listed form controls that display a current value (`input` excluding checkbox/radio, `textarea`, `select`). */
   readonly valued?: string[];
-  /** The frame each listed iframe shows, by `RawObservedNode.frame`; null for one the browser names none for. */
   readonly frameIds: (string | null)[];
 }
 
-/** What one read of a document asks of the reader. */
 export interface ReadRequest {
   readonly mode: Extract<SemanticMode, { kind: 'tree' | 'all' }>;
   readonly selectors: readonly string[];
@@ -235,13 +179,6 @@ export interface ReadRequest {
   readonly narrow?: readonly SelectorNarrowStep[];
 }
 
-/**
- * The read, as one page function of `(options, selectors, base64, enterFrames)`. It
- * queries each selector (`querySelectorAllDeep`: CSS through open and
- * recorded closed shadow roots, XPath, and `>>` chains), reads the document with the matches kept, and answers the
- * encoded read followed by the element of each listed iframe, whose
- * description names the frame it shows.
- */
 const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow) {
   const readSemantics = ${readSemanticsFunction.toString()};
   const encodeJsonTransfer = ${encodeJsonTransfer.toString()};
@@ -583,13 +520,11 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
   return frames.length === 0 ? payload : [payload, ...frames];
 }`;
 
-/** Reads one frame's document in its page's own world, where the reader's document scripts keep closed shadow roots and modal order. */
 export async function readDocument(page: CdpPage, frameId: string, settings: ReadSettings, request: ReadRequest): Promise<DocumentRead> {
   const frame = page.frame(frameId);
   if (frame === undefined) throw stale(`frame ${frameId} is no longer in the page`);
   const { session } = frame;
   const options = { testIdAttribute: settings.testIdAttribute, secureFieldSelector: SECURE_FIELD_SELECTOR, mode: request.mode };
-  // Only a walk entering a child document needs iframe handles for DOM.describeNode.
   const enterFrames = request.enterFrames ?? request.mode.kind === 'tree';
   const args = [
     { value: options },
@@ -623,7 +558,6 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     }
     const first = items.get(0)?.value;
     if (typeof first !== 'string') throw stale('the page answered the read with no data');
-    // The reader's own answer; the caller checks that its ids and nodes align.
     const data = decodeJsonTransfer(first as JsonTransfer<Omit<DocumentRead, 'frameIds'>>);
     const frameIds = await Promise.all(
       Array.from({ length: Math.max(0, items.size - 1) }, async (_, index) => {
@@ -642,7 +576,6 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
   }
 }
 
-/** One step of a frame chain a locate reads: what it queries, filters, and enters at one depth. */
 export interface WalkStep {
   readonly selectors: readonly string[];
   readonly filter?: AllCandidateFilter;
@@ -650,96 +583,59 @@ export interface WalkStep {
   readonly frameSelectors?: readonly string[];
 }
 
-/** One walk over a page's documents. */
 export interface Walk {
   readonly page: CdpPage;
   readonly registry: CdpRefRegistry;
   readonly settings: ReadSettings;
-  /** `tree` is the observation for a model; `all` is every element as a locator reads it. */
   readonly mode: 'tree' | 'all';
-  /** Whether frames are entered: in an observation those on the site, in a locate only those its expression names. */
   readonly enterFrames: boolean;
-  /** In a locate, the `frame` selectors the expression names: an iframe matching none of them is not entered. */
   readonly frameSelectors?: readonly string[];
   readonly selectors: readonly string[];
   readonly filter?: AllCandidateFilter;
-  /** DOM text patterns evaluated synchronously during each document read. */
   readonly textPatterns?: readonly PageTextPattern[];
-  /** Non-exact / RegExp label patterns evaluated with Playwright primary-label precedence during each document read. */
   readonly labelPatterns?: readonly PageTextPattern[];
-  /** Whether to collect ids of form controls that display a current value during each document read. */
   readonly valued?: boolean;
-  /** Per-depth selectors and filters, for a pure `frame` chain. */
   readonly steps?: readonly WalkStep[];
-  /** During an MCP probe, only enter the exact documents the observation read. */
   readonly observedFrames?: readonly FrameDocument[];
-  /** In-page narrowing steps for a pure single-selector chain on the main frame. */
   readonly narrow?: readonly SelectorNarrowStep[];
-  /** Absolute time (epoch ms) by which the whole walk must be done. */
   readonly deadline: number;
   readonly signal: AbortSignal;
 }
 
-/** A walk's documents, stitched. */
 export interface Walked {
   readonly tree: SemanticNode;
   readonly nodeCount: number;
-  /** Nodes on screen are missing: a node cap, a depth limit, or an on-site frame that could not be read. */
   readonly truncated: boolean;
-  /** True specifically when the read hit its node-count budget (retrying will not help). */
   readonly truncatedByLimit: boolean;
-  /** True when the walk's own deadline left a frame unread: the read timed out. */
   readonly truncatedByDeadline: boolean;
-  /** The main document's read, for its location, title, viewport, and scroll. */
   readonly main: DocumentRead;
-  /** Where the main document was when it was read. */
   readonly location: string;
-  /** Ids each selector matched, across every document read. */
   readonly selected: Map<string, Set<string>>;
-  /** Ids of nodes under `aria-hidden`, across every document read. */
   readonly ariaHidden: Set<string>;
-  /** Ids of nodes whose `checked` or `pressed` state is mixed, across every document read. */
   readonly mixed: Set<string>;
-  /** What a role query reads of each editing host a tag's role names, by node id. */
   readonly ariaReads: Map<string, AriaRead>;
-  /** The labels the reader found for each labelled node. */
   readonly labels: Map<string, readonly string[]>;
-  /** The frame each node's document is. */
   readonly documentOf: Map<string, string>;
-  /** The frame the document under each entered iframe node is. */
   readonly frameDocuments: Map<string, string>;
-  /** Where each listed node lives, for the registry to publish once the walk is whole. */
   readonly homes: Map<string, RefHome>;
-  /** Where a locator counts each node inside a shadow root, as `DocumentRead.order` numbers them, by node id. */
   readonly shadowOrder: Map<string, number>;
-  /** Ids whose DOM text matched each requested `textPatterns` entry, across every document read. */
   readonly textMatches: readonly Set<string>[];
-  /** Ids whose primary label matched each requested `labelPatterns` entry, across every document read. */
   readonly labelMatches: readonly Set<string>[];
-  /** Ids of form controls that display a current value, across every document read. */
   readonly valued: Set<string>;
 }
 
-/** A child frame read past its budget, which was the walk's own deadline when `byDeadline`. */
 class FrameTimeout extends Error {
   constructor(readonly byDeadline = false) {
     super();
   }
 }
 
-/** A frame's document turned out to be off the app's site by the time it was read. */
 class OffSiteDocument extends Error {}
 
-/** Bounds a read by a per-document budget and the walk's signal. */
 function withinBudget<T>(work: Promise<T>, ms: number, signal: AbortSignal, onTimeout: () => Error): Promise<T> {
   return withTimeout(raceAbort(work, signal, 'read'), Math.max(1, ms), onTimeout);
 }
 
-/**
- * Whether a frame's document is on the app's site. `about:blank` and
- * `srcdoc` documents inherit their parent's origin; a `data:` document has
- * an opaque one and is not admitted.
- */
 function isOnSiteFrame(url: string, site: string | undefined): boolean {
   if (url === '' || url === 'about:blank' || url === 'about:srcdoc') return true;
   if (site === undefined) return false;
@@ -747,24 +643,17 @@ function isOnSiteFrame(url: string, site: string | undefined): boolean {
   return protocol !== 'data:' && sameSite(url, site);
 }
 
-/** The part of a URL that names its document: no fragment, and for a local file no query either. */
 function documentOf(url: string): string {
   const end = url.search(url.startsWith('file:') ? /[?#]/ : /#/);
   return end === -1 ? url : url.slice(0, end);
 }
 
-/**
- * Where the main document was when it was read: the browser's URL, unless a
- * file app's read walked a local file the browser no longer shows, which
- * the app's directory bound must then judge.
- */
 function observedLocation(href: string, shown: string, site: string | undefined): string {
   if (site !== undefined || !href.startsWith('file:') || documentOf(href) === documentOf(shown)) return shown;
   if (shown.startsWith('file:')) throw stale('the page moved to another file while it was read');
   return href;
 }
 
-/** Read one frame under its own deadline and enforce the observation's site boundary. */
 async function readFrame(walk: Walk, frameId: string, depth: number, budget: number, mainDocument?: string) {
   const { selectors, filter, enterFrames, frameSelectors } = walk.steps?.[depth] ?? walk;
   const { page, registry, settings } = walk;
@@ -799,16 +688,12 @@ async function readFrame(walk: Walk, frameId: string, depth: number, budget: num
   const main = mainDocument ?? documentOf(location);
   if (depth > 0 && walk.mode === 'tree') {
     if (frameNow === undefined) throw stale(`frame ${frameId} is no longer in the page`);
-    // A frame can navigate between the check on its URL and its read: it stays in only if the document read is the app's
-    // (on its site, or the main document again, as a blank frame the page wrote into reads) and the browser still shows
-    // it on the site, blank, or `srcdoc`. The browser's URL is never admitted for matching the main document's.
     const readIsApps = isOnSiteFrame(read.href, settings.site) || documentOf(read.href) === main;
     if (!readIsApps || !isOnSiteFrame(frameNow.url, settings.site)) throw new OffSiteDocument();
   }
   return { read, ids, location, main, enterFrames, frameSelectors };
 }
 
-/** Index the document's own nodes before merging any child frames. */
 function indexDocument(walk: Walk, read: DocumentRead, ids: string[], frameId: string, framePath: readonly string[], documents?: readonly FrameDocument[]) {
   const { nodes } = read;
   const homes = new Map<string, RefHome>();
@@ -840,12 +725,6 @@ function indexDocument(walk: Walk, read: DocumentRead, ids: string[], frameId: s
   return { homes, selected, textMatches, labelMatches, valued, ariaHidden, mixed, labels, ariaReads, documentOfId, shadowOrder };
 }
 
-/**
- * Reads one document and the frames the walk enters below it, sharing the
- * node budget. A child frame that stalls, navigates, or goes away under the
- * read leaves the tree incomplete (`truncated`), never wrong; a closed tab or
- * any other failure fails the walk at any depth.
- */
 export async function walkFrames(walk: Walk, frameId: string, framePath: readonly string[], budget: number, mainDocument?: string, documents?: readonly FrameDocument[]): Promise<Walked> {
   const { page, settings } = walk;
   const { read, ids, location, main, enterFrames, frameSelectors } = await readFrame(walk, frameId, framePath.length, budget, mainDocument);
@@ -865,9 +744,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     if (child === null || child === undefined || !enterFrames) continue;
     if (frameSelectors !== undefined && !frameSelectors.some((selector) => selected.get(selector)?.has(ids[index]!) === true)) continue;
     const childFrame = page.frame(child);
-    // A frame whose document has not committed shows nothing yet.
     if (childFrame === undefined || childFrame.mainWorldId === undefined) continue;
-    // Third-party frames (ads, trackers, embeds) are not the agent's to read: they stay boundary nodes by design.
     if ((walk.mode === 'tree' || walk.observedFrames !== undefined) && !isOnSiteFrame(childFrame.url, settings.site)) continue;
     if (walk.observedFrames !== undefined) {
       const expected = walk.observedFrames[framePath.length];
@@ -885,7 +762,6 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     let geometry: FrameRead;
     let inner: Walked;
     try {
-      // A frame a transform scales draws its document's boxes scaled; one it turns or mirrors draws them where no box says: none is given.
       const until = Math.min(walk.deadline, Date.now() + FRAME_READ_TIMEOUT_MS);
       geometry = await withinBudget(page.frameGeometry(child), until - Date.now(), walk.signal, () => new FrameTimeout(until >= walk.deadline));
       const chain = walk.mode === 'tree'
@@ -897,7 +773,6 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
       if (page.isClosed() || isDisconnectedError(cause) || walk.signal.aborted) throw cause;
       if (cause instanceof FrameTimeout || isStaleProtocolError(cause) || page.frame(child) === undefined) {
         truncated = true;
-        // A timer can fire a millisecond before the clock reads its deadline, so the timeout says which budget ran out.
         if (cause instanceof FrameTimeout && cause.byDeadline) truncatedByDeadline = true;
         continue;
       }
@@ -915,7 +790,6 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     truncated ||= inner.truncated;
     truncatedByLimit ||= inner.truncatedByLimit;
     truncatedByDeadline ||= inner.truncatedByDeadline;
-    // A hidden frame or a frame under aria-hidden is out of the accessibility tree with everything in it.
     for (const id of raw.ariaHidden === true || raw.states.hidden ? inner.documentOf.keys() : inner.ariaHidden) ariaHidden.add(id);
     for (const id of inner.mixed) mixed.add(id);
     for (const [id, aria] of inner.ariaReads) ariaReads.set(id, aria);
@@ -958,11 +832,6 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
   };
 }
 
-/**
- * Runs a read of the page, again when a navigation replaced a document
- * under it, until the deadline: nothing was dispatched, so a read of the
- * new document is the one to answer with.
- */
 export async function readThroughNavigation<T>(page: CdpPage, deadline: number, signal: AbortSignal, read: () => Promise<T>): Promise<T> {
   for (let tries = 0; ; tries += 1) {
     const generation = page.generation;
@@ -981,13 +850,6 @@ export async function readThroughNavigation<T>(page: CdpPage, deadline: number, 
   }
 }
 
-/**
- * One observation of a page: the main document and every on-site frame,
- * read under the call's deadline, its refs published only once it is whole.
- * With `options.pixels`, masked pixels are captured alongside; with
- * `pixelFallback`, a read that runs out of time gives way to pixels alone
- * when every secure field is proven masked.
- */
 export async function observePage(page: CdpPage, registry: CdpRefRegistry, settings: ReadSettings, options: EngineObserveOptions | undefined, call: EngineCall): Promise<EngineSnapshot> {
   const deadline = Date.now() + call.timeoutMs;
   const settle = Math.min(deadline, Date.now() + SETTLE_TIMEOUT_MS) - Date.now();
@@ -1000,7 +862,6 @@ export async function observePage(page: CdpPage, registry: CdpRefRegistry, setti
     ...(options?.scale === undefined ? {} : { scale: options.scale }),
     ...(settings.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: settings.deviceScaleFactor }),
   };
-  // The initial image is independent of the reader; a fallback always takes a fresh one.
   const pixels = options?.pixels === true
     ? capturePixels(page, { ...call, timeoutMs: Math.max(1, semanticDeadline - Date.now()) }, pixelOptions).catch(() => undefined)
     : Promise.resolve(undefined);
@@ -1012,8 +873,6 @@ export async function observePage(page: CdpPage, registry: CdpRefRegistry, setti
       const read = await walkFrames({ page, registry, settings, mode: 'tree', enterFrames: true, selectors: [], deadline: semanticDeadline, signal: call.signal }, page.mainFrame, [], MAX_OBSERVED_NODES);
       if (page.generation !== generation) throw stale('the page loaded another document while it was read');
       let captured = firstAttempt ? await pixels : undefined;
-      // The image and the tree are read apart: a navigation between them would publish one document's refs over another's
-      // pixels. The image is optional, so it is taken once more for the tree's document, and left out if that moved on too.
       const shouldRetryShot = firstAttempt ? captured !== undefined && captured.generation !== generation : options?.pixels === true;
       firstAttempt = false;
       if (shouldRetryShot) {
@@ -1053,7 +912,6 @@ export async function observePage(page: CdpPage, registry: CdpRefRegistry, setti
   return snapshot;
 }
 
-/** The node a ref names, as a handle in the page's own world of its frame, in `objectGroup`. */
 async function resolveRef(page: CdpPage, registry: CdpRefRegistry, ref: NodeRef, objectGroup: string): Promise<{ readonly home: RefHome; readonly objectId: string }> {
   const home = registry.lookup(ref);
   if (page.frame(home.frameId) === undefined) throw stale(`node ${ref.id} was in a frame that is no longer in the page`);
@@ -1061,13 +919,6 @@ async function resolveRef(page: CdpPage, registry: CdpRefRegistry, ref: NodeRef,
   return { home, objectId };
 }
 
-/**
- * How much of a node's box is inside the viewport, measured with the page's
- * `IntersectionObserver` as Playwright's `toBeInViewport` reads it, so
- * scrolling ancestors and frames clip it. A page that renders no frame
- * (a background tab) never answers the observer: then the boxes measured
- * in the page decide.
- */
 export async function measureCdpViewportIntersection(page: CdpPage, ref: NodeRef, registry: CdpRefRegistry, call: EngineCall): Promise<ViewportIntersection> {
   const objectGroup = newObjectGroup();
   const { home, objectId } = await resolveRef(page, registry, ref, objectGroup);

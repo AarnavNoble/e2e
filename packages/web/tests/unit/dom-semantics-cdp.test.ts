@@ -103,7 +103,6 @@ describe('DOM semantics in-page reader and mask guards under direct Chromium', (
       expect(rot90Nodes[0]?.origin?.x).toBeCloseTo(rot90Inner.x, 2);
       expect(rot90Nodes[0]?.origin?.y).toBeCloseTo(rot90Inner.y, 2);
 
-      // Axis-form rotate (y 180deg) flips horizontal borders, and degenerate scale (2 0) still scales the x border inset.
       await own.evaluateMainWorld(
         own.mainFrame,
         `document.body.innerHTML = '<div id="ry" style="width:60px;height:30px;border-left:4px solid blue;border-right:16px solid red;border-top:6px solid green;rotate:y 180deg"><span id="ry-in" style="display:block;width:60px;height:30px"></span></div><div id="sz" style="width:60px;height:30px;border-left:10px solid blue;border-top:8px solid green;scale:2 0;transform-origin:top left"></div>'`,
@@ -117,7 +116,6 @@ describe('DOM semantics in-page reader and mask guards under direct Chromium', (
       const szRect = await own.evaluateMainWorld<{ x: number; y: number }>(own.mainFrame, `(() => { const r = document.querySelector('#sz').getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
       expect(szNodes[0]?.origin).toEqual({ x: szRect.x + 20, y: szRect.y });
 
-      // An off-axis 3D rotation and a perspective divide still map the plane linearly; a 3D context does not, and a ruby box takes no transform.
       const deep: readonly [string, string][] = [
         ['off-axis rotate3d', '<div id="t" style="margin:60px;width:80px;height:40px;border:10px solid;zoom:2;scale:.5;rotate:1 1 0 60deg"><span id="t-in" style="display:block;width:80px;height:40px"></span></div>'],
         ['preserve-3d', '<div style="margin:60px;transform-style:preserve-3d;rotate:y 60deg"><div id="t" style="width:80px;height:40px;border:10px solid;rotate:y -60deg"><span id="t-in" style="display:block;width:80px;height:40px"></span></div></div>'],
@@ -170,8 +168,6 @@ describe('DOM semantics in-page reader and mask guards under direct Chromium', (
       const foInner = await own.evaluateMainWorld<{ x: number; y: number }>(own.mainFrame, `(() => { const r = document.getElementById('fo-in').getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
       expect(foNodes[0]?.origin).toEqual(foInner);
 
-      // Enclosing `<svg viewBox>` viewport scaling composes with `<g>` CSS/SVG transforms and CSS zoom,
-      // while the outermost `<svg>`'s own CSS border stays outside its `viewBox`.
       const svgCases: readonly [string, string, string][] = [
         ['viewBox cancels g scale', '<svg width="100" height="100" viewBox="0 0 200 200"><g style="transform:scale(2);transform-origin:top left"><foreignObject x="0" y="0" width="100" height="100"><div id="t" xmlns="http://www.w3.org/1999/xhtml" style="border:10px solid red;width:40px;height:20px"><span id="t-in" style="display:block;width:20px;height:10px"></span></div></foreignObject></g></svg>', '#t'],
         ['viewBox alone', '<svg width="100" height="100" viewBox="0 0 200 200"><foreignObject x="0" y="0" width="100" height="100"><div id="t" xmlns="http://www.w3.org/1999/xhtml" style="border:10px solid red;width:40px;height:20px"><span id="t-in" style="display:block;width:20px;height:10px"></span></div></foreignObject></svg>', '#t'],
@@ -226,7 +222,6 @@ describe('DOM semantics in-page reader and mask guards under direct Chromium', (
       expect(forms[0]?.origin).toEqual({ x: sfRect.x + 20, y: sfRect.y + 20 });
       expect((await locate(own, byContentsForm, { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
       expect((await locate(own, byBtn, { registry: reg, settings, deadline: Date.now() + 5_000, signal: new AbortController().signal })).nodes).toHaveLength(1);
-      // A text read walks into the form's children and past the form to its next sibling.
       for (const [text, testId] of [['Go', 'go'], ['After form', 'after']] as const) {
         const textRead = await own.evaluateMainWorld<{ nodes: { testId: string | null }[] }>(
           own.mainFrame,

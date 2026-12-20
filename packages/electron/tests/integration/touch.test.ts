@@ -1,8 +1,3 @@
-/**
- * `electron({ touchscreen: true })` on a real app: what the page reads of
- * the device, and which input each action reaches it as.
- */
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,8 +11,6 @@ import { ROOT_ID } from '../../src/windows.ts';
 import { testSteps } from '../unit/helpers/steps.ts';
 import { electronBinary } from './electron-binary.ts';
 
-// What the first script reads of the device, every event as `type:pointerType:id`, and each touch event's first changed
-// touch with its time and modifiers.
 const RECORD = `globalThis.first = { points: navigator.maxTouchPoints, events: 'ontouchstart' in window };
 globalThis.log = [];
 globalThis.touches = [];
@@ -37,7 +30,6 @@ const PAGE = `<title>Touch</title>
 <div id="card" role="button" aria-label="Card">Card</div><div id="zone" role="region" aria-label="Zone">Zone</div>
 <script>${RECORD}</script>`;
 
-// A checkbox a label draws, below the part of a list in view.
 const FAR_DROP_PAGE = `<title>Far drop</title>
 <style>body { margin: 0 } #card { width: 120px; height: 60px } #list { position: relative; height: 100px; overflow: auto }
   input { position: absolute; width: 0; height: 0; margin: 0; opacity: 0 } label { display: block; height: 40px }</style>
@@ -45,7 +37,6 @@ const FAR_DROP_PAGE = `<title>Far drop</title>
 <div id="list"><div style="height: 400px"></div><input id="far" type="checkbox"><label for="far">Far</label></div>
 <script>${RECORD}</script>`;
 
-// A list whose centre is clear, and a bar over its lower part, where a swipe down puts the finger first.
 const COVERED_PAGE = `<title>Covered</title>
 <style>body { margin: 0 } #wrap { position: relative } #feed { height: 150px; overflow: auto } #bar { position: absolute; bottom: 0; width: 100%; height: 50px }</style>
 <div id="wrap"><div id="feed" role="list" aria-label="Feed"><div style="height: 2000px">Rows</div></div><div id="bar">Bar</div></div>
@@ -54,7 +45,6 @@ const COVERED_PAGE = `<title>Covered</title>
   document.addEventListener('touchstart', () => log.push('touchstart'), { capture: true, passive: true });
 </script>`;
 
-// Two buttons that change places while Shift is down.
 const SHIFT_PAGE = `<title>Shift</title>
 <style>body { margin: 0; display: flex } body.shift #tap { order: -1 } button { width: 120px; height: 60px }</style>
 <button id="other">Other</button><button id="tap">Tap</button>
@@ -63,7 +53,6 @@ const SHIFT_PAGE = `<title>Shift</title>
   addEventListener('keyup', (event) => event.key === 'Shift' && document.body.classList.remove('shift'));
 </script>`;
 
-// Closes its window as soon as a finger touches it, or Shift goes down.
 const CLOSING_PAGE = `<title>Closing</title>
 <style>body { margin: 0 } #list { height: 150px; overflow: auto } #drop { width: 120px; height: 60px }</style>
 <button id="close">Close</button>
@@ -74,32 +63,26 @@ const CLOSING_PAGE = `<title>Closing</title>
   addEventListener('keydown', (event) => event.key === 'Shift' && window.close());
 </script>`;
 
-// A box that closes its window on its change, and one that refuses its tap as it closes the window.
 const CHECKING_PAGE = `<title>Checking</title>
 <style>body { margin: 0 } input { display: block; width: 40px; height: 40px; margin: 0 }</style>
 <input type="checkbox" aria-label="CloseOnChange" onchange="window.close()">
 <input type="checkbox" aria-label="RefuseAndClose" onclick="event.preventDefault(); window.close()">`;
 
-// A drop zone a banner covers.
 const COVERED_DROP_PAGE = `<title>Covered drop</title>
 <style>body { margin: 0 } #card, #zone { width: 120px; height: 60px } #banner { position: fixed; top: 60px; left: 0; width: 100%; height: 80px }</style>
 <div id="card" role="button" aria-label="Card">Card</div><div id="zone" role="region" aria-label="Zone" style="margin-top: 20px">Zone</div><div id="banner">Banner</div>
 <script>${RECORD}</script>`;
 
-// A 300px list in a wrapper that clips it to 100px, below the top of the window.
 const CLIPPED_PAGE = `<title>Clipped</title>
 <style>body { margin: 0 } #wrap { margin-top: 100px; height: 100px; overflow: clip } #feed { height: 300px; overflow: auto }</style>
 <div id="wrap"><div id="feed" role="list" aria-label="Feed"><div style="height: 3000px">Rows</div></div></div>
 <script>${RECORD}</script>`;
 
-// A button that opens a file chooser.
 const CHOOSER_PAGE = `<title>Chooser</title>
 <input id="picker" type="file" style="display: none" onchange="document.title = this.files[0].name">
 <button id="pick" onclick="document.getElementById('picker').click()">Pick</button>
 <script>${RECORD}</script>`;
 
-// Asks the app to quit as soon as a finger touches it, and keeps its window busy so the touch is still on its way when
-// the app closes the window.
 const QUITTING_PAGE = `<title>Quitting</title>
 <style>body { margin: 0 } #quit { width: 200px; height: 100px }</style>
 <button id="quit">Quit</button>
@@ -111,7 +94,6 @@ const QUITTING_PAGE = `<title>Quitting</title>
   }, { passive: true });
 </script>`;
 
-// A list wholly in the window whose lower part a fixed footer covers, in a page tall enough to scroll the list to the centre.
 const FOOTER_PAGE = `<title>Footer</title>
 <style>body { margin: 0 } #feed { margin-top: 230px; height: 150px; overflow: auto } #footer { position: fixed; bottom: 0; width: 100%; height: 100px }</style>
 <div id="feed" role="list" aria-label="Feed"><div style="height: 2000px">Rows</div></div><div style="height: 1000px"></div><div id="footer">Footer</div>`;
@@ -125,7 +107,6 @@ app.whenReady().then(() => new BrowserWindow({ show: false, width: 500, height: 
 
 const MAIN = mainOf(PAGE);
 
-// The page is on 127.0.0.1 and its frame on localhost: another site, which Chromium puts in another renderer.
 const FRAMED_MAIN = `const { app, BrowserWindow } = require('electron');
 const http = require('node:http');
 app.on('window-all-closed', () => undefined);
@@ -157,7 +138,6 @@ function role(value: string, name?: string): LocatorExpression {
   };
 }
 
-/** The members of the engine's handle the tests use, which the Electron engine has. */
 type Handle = Required<Pick<EngineSessionHandle<ElectronExtension>, 'artifacts' | 'perform' | 'performAt' | 'locate' | 'extend' | 'screens' | 'openApp'>>;
 
 function handleOf(handle: EngineSessionHandle<ElectronExtension>): Handle {
@@ -168,19 +148,16 @@ function handleOf(handle: EngineSessionHandle<ElectronExtension>): Handle {
   return { artifacts, perform: perform.bind(handle), performAt: performAt.bind(handle), locate: locate.bind(handle), extend: extend.bind(handle), screens, openApp: openApp.bind(handle) };
 }
 
-/** Whether `members` are what the Electron engine adds to each screen. */
 function isScreenMembers(members: Record<string, unknown>): members is ElectronScreenMembers {
   return ['waitForURL', 'locator', 'evaluate', 'reload'].every((name) => typeof members[name] === 'function');
 }
 
-/** The app's main process, through the app members the engine adds. */
 function mainProcessOf(handle: Handle): Pick<ElectronApp, 'evaluate'> {
   const { app } = handle.extend(testSteps(10_000), {} as Screen);
   if (app === undefined) throw new Error('the engine adds no app members');
   return app;
 }
 
-/** The value, which the test expects to be there. */
 function defined<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('expected a value');
   return value;
@@ -188,25 +165,18 @@ function defined<T>(value: T | undefined): T {
 
 interface Running {
   readonly handle: Handle;
-  /** The open windows once there are `count` of them. */
   screens(count: number): Promise<readonly EngineScreen[]>;
-  /** The id of the window at `index` once there are `count` windows. */
   windowId(count: number, index: number): Promise<string>;
-  /** What the engine adds to the screen `screen` names. */
   members(screen: string): ElectronScreenMembers;
   find(value: string, name?: string): Promise<NodeRef>;
-  /** What the first window's page heard, without the moves. */
   heard(): Promise<string[]>;
-  /** The touch events the first window's page heard, with the point and time of each. */
   touches(): Promise<TouchRecord[]>;
-  /** Evaluates `fn` in the first window's page. */
   evaluate<R>(fn: () => R): Promise<R>;
 }
 
 type TouchRecord = { readonly type: string; readonly x: number; readonly y: number; readonly at: number; readonly shift: boolean };
 
 declare global {
-  // What the pages here record, read back with `evaluate`.
   interface Window {
     first: { points: number; events: boolean };
     log: string[];
@@ -265,11 +235,8 @@ describe('electron({ touchscreen: true })', () => {
       coarse: matchMedia('(pointer: coarse)').matches,
       noHover: matchMedia('(hover: none)').matches,
     });
-    // The app makes its first window as it starts, and its first script can run before the engine emulates a
-    // touchscreen there: only the launch switch's touch events are sure by then.
     expect(await members(first).evaluate(() => window.first.events)).toBe(true);
     expect(await members(first).evaluate(device)).toEqual({ points: 1, events: true, coarse: true, noHover: true });
-    // Full-page screenshots (`captureBeyondViewport`) must not drop touch emulation or pointer media queries.
     await handle.artifacts.screenshot?.({ fullPage: true }, callOf(first));
     expect(await members(first).evaluate(device)).toEqual({ points: 1, events: true, coarse: true, noHover: true });
     const later = `data:text/html,${encodeURIComponent(`<title>Later</title><script>${RECORD}</script>`)}`;
@@ -314,7 +281,6 @@ describe('electron({ touchscreen: true })', () => {
   ])('swipes a list with a finger at least %s of the list, in %s equal drags of at most 0.65 of it', async (distance, drags) => {
     const { handle, find, touches, evaluate } = await launch(true);
     await handle.perform(await find('list', 'Items'), { kind: 'swipe', direction: 'down', distance, durationMs: 400 }, callOf());
-    // Each drag moves the finger as far as its share of the list's 150px, and further by the few pixels Chromium waits before a touch pans.
     const travel = (150 * distance) / drags;
     const recorded = await touches();
     const starts = recorded.filter((touch) => touch.type === 'touchstart');
@@ -326,7 +292,6 @@ describe('electron({ touchscreen: true })', () => {
       expect(moved).toBeGreaterThanOrEqual(travel);
       expect(moved).toBeLessThanOrEqual(travel + 20);
     }
-    // Each drag scrolls its share rounded to a whole pixel, and the list may coast on past that.
     await expect.poll(() => evaluate(() => document.getElementById('list')?.scrollTop ?? -1)).toBeGreaterThanOrEqual(Math.floor(150 * distance));
   });
 
@@ -352,8 +317,6 @@ describe('electron({ touchscreen: true })', () => {
 
   it('starts no later drag of a split swipe once its timeout has no room for it, and reports the swipe as possibly committed', async () => {
     const { handle, find, heard, evaluate } = await launch(true);
-    // The first touch holds the page long enough that the first drag ends with less time left than a drag takes, and
-    // seconds before the call's end, so a hidden window's slow frames cannot cut the first drag short.
     await evaluate(() => {
       let touches = 0;
       document.getElementById('list')?.addEventListener('touchstart', () => {
@@ -366,14 +329,11 @@ describe('electron({ touchscreen: true })', () => {
     });
     const error = await handle.perform(await find('list', 'Items'), { kind: 'swipe', direction: 'down', distance: 1, durationMs: 3_000 }, callOf(undefined, 8_000)).then(() => undefined, (cause: unknown) => cause);
     expect(error).toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED', cause: { code: 'OPERATION_TIMEOUT' } });
-    // Chromium sends the touchend of a touch that scrolls without waiting for the page, so the page can read it later.
     await expect.poll(async () => (await heard()).filter((event) => event.startsWith('touch'))).toEqual(['touchstart::list', 'touchend::list']);
   });
 
   it('reports a split swipe whose later drag is cut short by its timeout as possibly committed', async () => {
     const { handle, find, heard, evaluate } = await launch(true);
-    // The second touch holds the page past the call's end. The call leaves the second drag room to start even when a
-    // hidden window's slow frames hold the first drag's lift for a second or two.
     await evaluate(() => {
       let touches = 0;
       document.getElementById('list')?.addEventListener('touchstart', () => {
@@ -393,7 +353,6 @@ describe('electron({ touchscreen: true })', () => {
     const { handle, find, heard, evaluate } = await launch(true, mainOf(CLIPPED_PAGE));
     await handle.perform(await find('list', 'Feed'), { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, callOf());
     expect(await heard()).toEqual(['pointerdown:touch:feed', 'touchstart::feed', 'touchend::feed']);
-    // Half the list's 300px height, and further as the list coasts on.
     expect(await evaluate(() => document.getElementById('feed')?.scrollTop)).toBeGreaterThanOrEqual(150);
   });
 
@@ -415,9 +374,6 @@ describe('electron({ touchscreen: true })', () => {
       return { x, y, width, height };
     });
     const from = { x: box.x + box.width / 2, y: box.y + box.height - 10 };
-    // FIXME: a hidden window on Linux draws about once a second, and the moves that scroll are answered together a frame
-    // or two later, so the swipe takes about two seconds there. A swipe whose moves each waited for an answer would take
-    // a frame per move, about 19 seconds for these, which the timeout still fails.
     await handle.performAt(from, { kind: 'swipeTo', target: { x: from.x, y: box.y + 10 }, durationMs: 300 }, callOf(undefined, 6_000));
     expect(await evaluate(() => document.getElementById('list')?.scrollTop)).toBeGreaterThan(0);
   });
@@ -437,7 +393,6 @@ describe('electron({ touchscreen: true })', () => {
   });
 
   it('starts a screen swipe off a touch-action that stops the pan, on one that allows it, and anywhere on a widget that takes every touch', async () => {
-    // A band in the lower part of a scroller, where a swipe down puts the finger first, below the window's centre at 200px.
     const page = `<title>Pan</title>
 <style>body { margin: 0 } #main { height: 400px; overflow: auto } #band { height: 190px }</style>
 <div id="main"><div style="height: 210px"></div><div id="band"></div><div style="height: 3000px"></div></div>
@@ -448,8 +403,6 @@ describe('electron({ touchscreen: true })', () => {
       styles: { readonly main: string; readonly band: string; readonly overflow?: string },
       distance = 0.5,
     ): Promise<{ readonly start: TouchRecord; readonly end: TouchRecord; readonly starts: number; readonly scrolled: number }> => {
-      // The last swipe's scroll coasts to a stop before the scroller goes back to the top. Chromium reads a new
-      // `touch-action` with the frame that draws it, so the swipe waits for two frames.
       await screen.evaluate(async (touchActions) => {
         const main = document.getElementById('main');
         const band = document.getElementById('band');
@@ -473,15 +426,12 @@ describe('electron({ touchscreen: true })', () => {
         scrolled: await screen.evaluate(() => document.getElementById('main')?.scrollTop ?? -1),
       };
     };
-    // The whole scroller takes every touch itself and scrolls nothing: the finger still travels the whole path on it.
     const widget = await swipe({ main: 'none', band: '' });
     expect(widget.start.y).toBeGreaterThanOrEqual(210);
     expect(widget.start.y - widget.end.y).toBeGreaterThanOrEqual(200);
     expect(widget.scrolled).toBe(0);
-    // A full-page non-scrollable widget with `touch-action: none` still receives every drag of a split swipe.
     const splitWidget = await swipe({ main: 'none', band: '', overflow: 'hidden' }, 1);
     expect(splitWidget.starts).toBe(2);
-    // `pan-up` lets content move up only, so a swipe down starts above the band.
     const blocked = await swipe({ main: '', band: 'pan-up' });
     expect(blocked.start.y).toBeLessThan(210);
     expect(blocked.scrolled).toBeGreaterThan(0);
@@ -491,14 +441,12 @@ describe('electron({ touchscreen: true })', () => {
   });
 
   it('starts a screen swipe off a frame over where it would start, on the container under the centre', async () => {
-    // A frame in the lower part of a scroller, where a swipe down puts the finger first, below the window's centre at 200px.
     const page = `<title>Frame</title>
 <style>body { margin: 0 } #main { height: 400px; overflow: auto } iframe { display: block; width: 100%; height: 190px; border: 0 }</style>
 <div id="main"><div style="height: 210px"></div><iframe srcdoc="Frame"></iframe><div style="height: 3000px"></div></div>
 <script>${RECORD}</script>`;
     const { handle, touches, evaluate } = await launch(true, mainOf(page));
     await handle.perform({ id: ROOT_ID, revision: '0' }, { kind: 'swipe', direction: 'down', distance: 0.5, durationMs: 400 }, callOf());
-    // The frame takes a touch that starts on it for its own document: the page hears the touch only when it starts above.
     expect(defined((await touches()).find((touch) => touch.type === 'touchstart')).y).toBeLessThan(210);
     expect(await evaluate(() => document.getElementById('main')?.scrollTop ?? -1)).toBeGreaterThan(0);
   });
@@ -591,7 +539,6 @@ describe('electron({ touchscreen: true })', () => {
     await expect.poll(async () => (await heard()).slice(before).filter((entry) => entry.startsWith('touchstart'))).toEqual(['touchstart::tap', 'touchstart::tap', 'touchstart::tap']);
   });
 
-  // Each gesture, on the role and name it acts on; `dragTo` drops on the page's Drop region.
   it.each([
     ['tap', 'button', 'Close', { kind: 'tap' }],
     ['tap with Shift', 'button', 'Close', { kind: 'tap', modifiers: ['Shift'] }],
@@ -674,9 +621,6 @@ describe('electron({ touchscreen: true })', () => {
   });
 });
 
-// Pages an app serves on 127.0.0.1, one shown per launch. `/framed` holds a frame of `/inner` on localhost: another site.
-// FIXME: `/framed` does not scroll. In Electron 45, input sent at a point over a frame of another site in a page that
-// scrolls does not reach the frame, a mouse click included, where Chromium delivers it; nothing the engine sends changes that.
 const SERVED: Record<string, string> = {
   '/go': `<title>Go</title><style>body { margin: 0 }</style>
 <button id="go" style="position: fixed; left: 0; top: 0; width: 120px; height: 60px; border: 4px solid">Go</button>
@@ -694,9 +638,7 @@ const SERVED: Record<string, string> = {
   globalThis.taps = [];
   for (const type of ['touchstart', 'click']) document.addEventListener(type, (event) => taps.push(type + ':' + event.target.id), { capture: true, passive: true });
 </script>`,
-  // A pane that covers the window's centre and ends 40px below it, above a page that scrolls.
   '/pane-past-centre': `<title>Pane past centre</title><style>body { margin: 0 }</style><div role="list" style="height: calc(50vh + 40px); overflow: auto"><div style="height: 4000px">Rows</div></div><div style="height: 3000px"></div>`,
-  // A card and a drop region, and a passive touchend listener that counts lifts.
   '/lift': `<title>Lift</title><style>body { margin: 0 }</style>
 <div role="button" aria-label="Card" style="position: fixed; left: 20px; top: 20px; width: 80px; height: 40px">Card</div>
 <div role="region" aria-label="Drop" style="position: fixed; left: 220px; top: 20px; width: 80px; height: 40px">Drop</div>
@@ -704,8 +646,6 @@ const SERVED: Record<string, string> = {
   globalThis.lifts = 0;
   document.addEventListener('touchend', () => { lifts += 1; }, { passive: true });
 </script>`,
-  // A card and a drop region, where a lift opens an alert in a task the touchend listener queues. The listener cancels
-  // the touch, so Chromium answers the lift once the listener returns, before the alert opens.
   '/lift-alert': `<title>Lift alert</title><style>body { margin: 0 }</style>
 <div role="button" aria-label="Card" style="position: fixed; left: 20px; top: 20px; width: 80px; height: 40px">Card</div>
 <div role="region" aria-label="Drop" style="position: fixed; left: 220px; top: 20px; width: 80px; height: 40px">Drop</div>
@@ -736,7 +676,6 @@ const SERVED: Record<string, string> = {
   addEventListener('scroll', () => document.getElementById('box').setAttribute('aria-disabled', 'true'), { once: true });
   document.addEventListener('touchstart', (event) => taps.push('touchstart:' + event.target.id), { capture: true, passive: true });
 </script>`,
-  // A checkbox a label far down the page draws. Scrolling to the label disables the box for a moment.
   '/label-enabled-after-scroll': `<title>Label enabled after scroll</title><style>body { margin: 0; height: 3000px }
   input { position: absolute; left: 0; top: 0; width: 0; height: 0; margin: 0; opacity: 0 }</style>
 <input id="box" type="checkbox"><label for="box" style="position: absolute; left: 0; top: 2000px; width: 120px; height: 60px">Agree</label>
@@ -749,7 +688,6 @@ const SERVED: Record<string, string> = {
   }, { once: true });
   document.addEventListener('touchstart', () => taps.push('touchstart:' + (document.getElementById('box').disabled ? 'disabled' : 'enabled')), { capture: true, passive: true });
 </script>`,
-  // A card, and a drop region a toast covers for 250ms before leaving. What is under the finger as it lifts is recorded.
   '/flickering-drop': `<title>Flickering drop</title><style>body { margin: 0 }</style>
 <div role="button" aria-label="Card" style="position: fixed; left: 20px; top: 20px; width: 80px; height: 40px">Card</div>
 <div id="drop" role="region" aria-label="Drop" style="position: fixed; left: 220px; top: 20px; width: 80px; height: 40px">Drop</div>
@@ -876,7 +814,6 @@ const server = http.createServer((request, response) => {
 server.listen(0, '127.0.0.1', () => app.whenReady().then(() => new BrowserWindow({ show: false, width: 500, height: 400, useContentSize: true }).loadURL('http://127.0.0.1:' + server.address().port + process.env.E2E_PAGE)));
 `;
 
-/** A session on an app showing the page `route`, opened through the public `launch`. */
 async function openOn(route: string) {
   const directory = mkdtempSync(path.join(tmpdir(), 'e2e-electron-touch-'));
   directories.push(directory);
@@ -898,10 +835,6 @@ describe('electron({ touchscreen: true }) through the public API', () => {
 
   it('reports the keys the test holds on every touch, pointer, and click event, as a real device does', async () => {
     const { screen } = await openOn('/held-keys');
-    // FIXME: on Linux under xvfb, a window that was never shown missed a key sent before anything in its page had focus,
-    // while the keys after it reached the page. Focus is given first, so the test reads the keys touches report, not that.
-    // Chromium also drops a key that reaches a page before the page commits its first frame, which a busy machine
-    // delays past the load: the page draws two frames before the first key.
     await screen.getByRole('button', 'Go').focus();
     await screen.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
     await screen.keyboard.down('Shift');
@@ -920,7 +853,6 @@ describe('electron({ touchscreen: true }) through the public API', () => {
 
   it('leaves a key the test holds down when a tap asks for it too, and adds the keys it does not hold', async () => {
     const { screen } = await openOn('/held-keys');
-    // FIXME: focus is given, and two frames drawn, first for the reasons the test above gives.
     await screen.getByRole('button', 'Go').focus();
     await screen.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
     await screen.keyboard.down('Shift');
@@ -951,7 +883,6 @@ describe('electron({ touchscreen: true }) through the public API', () => {
   it('checks a box whose label draws it only once the label stops moving, and refuses one that never stops', async () => {
     const { screen } = await openOn('/sliding-label');
     const box = screen.getByRole('checkbox', 'Agree');
-    // The reason says it is still moving, or, in a window that draws too few frames to tell, that it was never seen to hold still.
     await expect(box.check({ timeout: 1_100 })).rejects.toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('it is not stable') });
     expect(await screen.evaluate(() => window.seen)).toEqual([]);
     await screen.evaluate(() => document.querySelector('label')?.style.setProperty('animation', 'none'));
@@ -998,9 +929,6 @@ describe('electron({ touchscreen: true }) through the public API', () => {
   it('taps and swipes inside a frame of another site', async () => {
     const { screen } = await openOn('/framed');
     const heard = (): Promise<string[]> => screen.evaluate(() => window.frame);
-    // FIXME: Chromium can route input to a frame of another site only some time after the frame's script runs. A tap
-    // sent before then lost its touch events, or all of its events, on a busy machine. The frame says it is ready on
-    // the first mouse move that reaches it at the point of the tap. The mouse moves 1px each time, so each move is new.
     let x = 60;
     await expect
       .poll(
@@ -1016,7 +944,6 @@ describe('electron({ touchscreen: true }) through the public API', () => {
     await screen.tapAt({ x: 60, y: 20 });
     await expect.poll(heard).toEqual(['ready', 'touchstart:tap', 'touchend:tap', 'click:tap']);
     await screen.swipe({ from: { x: 60, y: 170 }, to: { x: 60, y: 60 } });
-    // The frame fires its scroll event when it next draws, which can come after the touch ends.
     await expect.poll(heard).toHaveLength(7);
     const swiped = (await heard()).slice(4);
     expect(swiped).toContain('scrolled');
