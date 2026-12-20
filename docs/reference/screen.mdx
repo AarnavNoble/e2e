@@ -101,7 +101,10 @@ text, for example `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' }
 
 <Note>
 A role query never matches a node hidden from the accessibility tree: one
-that does not render, or one under `aria-hidden`. On the other query kinds,
+that does not render, or one under `aria-hidden`. On the web, inert content,
+such as the page behind a modal `<dialog>`, still matches, as in Playwright,
+though `screen.tree()` leaves it out (see
+[Inert content](/reference/web#inert-content)). On the other query kinds,
 `visible: true` keeps only nodes that render, the same check `toBeVisible()`
 makes, so an `aria-hidden` node that still paints counts as visible. See
 [Hidden duplicates](#hidden-duplicates). On a device or a desktop app a role
