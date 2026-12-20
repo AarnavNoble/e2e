@@ -180,6 +180,13 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | 's
     if (!checked.ok) {
       if (checked.final) throw notActionable(`the element cannot take the action: ${checked.reason}`);
       covered = checked.covered === true;
+      if (checked.turned !== undefined && target.frameId === target.page.mainFrame) {
+        const aimed = await beforeDeadline(target, aimAtQuads(target, checked.turned));
+        if (aimed !== ENDED && aimed !== undefined) {
+          covered = false;
+          return aimed;
+        }
+      }
       return checked.reason;
     }
     if (target.frameId === target.page.mainFrame) {
@@ -238,6 +245,56 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | 's
   });
   if (found === undefined) throw notActionable(`the element cannot take the action: ${reason}`);
   return found;
+}
+
+/**
+ * Where an element drawn turned or skewed takes a pointer action when the
+ * centre of its box does not reach it, as Playwright aims: the middle of the
+ * first of its content quads that keeps an area once clipped to the
+ * viewport, if a click there reaches the element. Undefined otherwise.
+ */
+async function aimAtQuads(target: NodeTarget, view: { readonly width: number; readonly height: number }): Promise<ActionableTarget | undefined> {
+  for (const quad of await target.page.contentQuads(target.frameId, target.registryId)) {
+    const shown = clipToView(quad, view);
+    if (polygonArea(shown) <= 0.99) continue;
+    const point = whole({ x: shown.reduce((sum, { x }) => sum + x, 0) / shown.length, y: shown.reduce((sum, { y }) => sum + y, 0) / shown.length });
+    if (!(await op(target, 'hitTest', point.x, point.y)).ok) return undefined;
+    return { point, local: point, ownBox: await op(target, 'box') };
+  }
+  return undefined;
+}
+
+/** The part of a quad (four corners as x, y pairs) inside the viewport, as a polygon: clipped by each edge of the view in turn. */
+function clipToView(quad: readonly number[], view: { readonly width: number; readonly height: number }): ViewportPoint[] {
+  let polygon: ViewportPoint[] = [];
+  for (let index = 0; index + 1 < quad.length; index += 2) polygon.push({ x: quad[index]!, y: quad[index + 1]! });
+  const edges = [['x', 0, 1], ['x', view.width, -1], ['y', 0, 1], ['y', view.height, -1]] as const;
+  for (const [axis, edge, inward] of edges) {
+    const input = polygon;
+    polygon = [];
+    for (let index = 0; index < input.length; index += 1) {
+      const a = input[index]!;
+      const b = input[(index + 1) % input.length]!;
+      const aInside = inward * (a[axis] - edge) >= 0;
+      const bInside = inward * (b[axis] - edge) >= 0;
+      if (aInside !== bInside) {
+        const t = (edge - a[axis]) / (b[axis] - a[axis]);
+        polygon.push(axis === 'x' ? { x: edge, y: a.y + t * (b.y - a.y) } : { x: a.x + t * (b.x - a.x), y: edge });
+      }
+      if (bInside) polygon.push(b);
+    }
+  }
+  return polygon;
+}
+
+function polygonArea(polygon: readonly ViewportPoint[]): number {
+  let twice = 0;
+  for (let index = 0; index < polygon.length; index += 1) {
+    const a = polygon[index]!;
+    const b = polygon[(index + 1) % polygon.length]!;
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(twice) / 2;
 }
 
 /**

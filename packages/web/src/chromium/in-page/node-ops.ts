@@ -20,7 +20,14 @@ type ActionableProbe =
       readonly point: { readonly x: number; readonly y: number };
       readonly ownBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
     }
-  | { readonly ok: false; readonly reason: string; readonly covered?: true; readonly final?: true };
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly covered?: true;
+      readonly final?: true;
+      /** The viewport's size, when the element is drawn turned or skewed: its box's centre can lie outside it, and its quads tell where it is. */
+      readonly turned?: { readonly width: number; readonly height: number };
+    };
 
 /** A box in viewport CSS pixels. */
 type Rect = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
@@ -930,8 +937,18 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport' };
     const centre = { x: pixel(left, right), y: pixel(top, bottom) };
     const hit = ops.hitTest(centre.x, centre.y);
-    if (!hit.ok) return { ok: false, reason: hit.reason, covered: true };
+    if (!hit.ok) return { ok: false, reason: hit.reason, covered: true, ...(turned(live()) ? { turned: { width: viewWidth(), height: viewHeight() } } : {}) };
     return { ok: true, point: centre, ownBox: ops.box() };
+  };
+  /** Whether the element is drawn turned, skewed, or in 3-D, by a transform of its own or an ancestor's, so its box holds more than it draws. */
+  const turned = (element: Element): boolean => {
+    for (let at: Element | null = element; at !== null; at = flatParent(at)) {
+      const style = getComputedStyle(at);
+      if (style.rotate !== 'none' || style.transform.startsWith('matrix3d')) return true;
+      const matrix = /^matrix\(([^,]+), ([^,]+), ([^,]+),/.exec(style.transform);
+      if (matrix !== null && (Number(matrix[2]) !== 0 || Number(matrix[3]) !== 0)) return true;
+    }
+    return false;
   };
   /** Validates and normalizes a direct-value input (`date`, `time`, `color`, `range`, etc.) without mutating the live control. */
   const validateDirectValue = (

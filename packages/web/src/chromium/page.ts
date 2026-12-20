@@ -1334,6 +1334,26 @@ export class CdpPage {
   }
 
   /**
+   * The quads the browser draws the content box of the element a registry
+   * id names in, turned or skewed as it lays them out, as x, y pairs in the
+   * viewport of its frame's document; none when it draws no box.
+   */
+  async contentQuads(frameId: string, registryId: string): Promise<readonly (readonly number[])[]> {
+    const { session } = this.live(frameId);
+    const objectGroup = newObjectGroup();
+    try {
+      const objectId = await this.resolveRegistryId(frameId, registryId, objectGroup);
+      const answer = await session.send('DOM.getContentQuads', { objectId }).catch((cause: unknown) => {
+        if (cause instanceof ProtocolError && /Could not compute content quads/i.test(cause.message)) return { quads: [] };
+        throw cause;
+      });
+      return answer.quads;
+    } finally {
+      this.releaseGroup(frameId, objectGroup);
+    }
+  }
+
+  /**
    * Whether `holder`'s session draws the border box of the element
    * `backendNodeId` names as one upright rectangle; false when the browser
    * draws no box for it, or draws it turned, mirrored, skewed, or tilted.
