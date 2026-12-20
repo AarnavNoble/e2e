@@ -2,10 +2,10 @@
 
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { compileGlob, compileGlobList, discoverFiles, GLOB_SYNTAX, literalPrefix, matchesGlob } from '@e2e-dev/core/lib/internal/globs';
+import { compareCodePoints, compileGlob, compileGlobList, discoverFiles, GLOB_SYNTAX, literalPrefix, matchesGlob } from '@e2e-dev/core/lib/internal/globs';
 import { CollectionError, ConfigurationError, isE2EError } from '@e2e-dev/core/lib/internal/errors';
 import { isVersionSkewError } from '@e2e-dev/core/lib/internal/realm-slot';
-import { setupTestId, testId } from '@e2e-dev/core/lib/internal/ids';
+import { canonicalDigest, setupTestId, testId } from '@e2e-dev/core/lib/internal/ids';
 import { explainModuleError } from '../config/diagnose.ts';
 import { collectFile } from './collect-file.ts';
 import { includedFiles, type FileSelection } from './selection.ts';
@@ -24,6 +24,7 @@ import {
 import { parallelPlacements, type ParallelPlacement } from './parallel.ts';
 import type { SourceLocation } from '@e2e-dev/core/lib/internal/source';
 import type { TestIdentity } from '../run/records.ts';
+import type { TestOptions } from '../types/test.ts';
 
 export interface CollectedTest extends RegisteredTest, TestIdentity {
   /** Outermost serial group, when the test is a serial-group member. */
@@ -157,9 +158,183 @@ function findNearMissTestFiles(projectRoot: string, patterns: readonly string[])
   );
 }
 
+/** A test or serial group's effective `platforms` and `targets` filters. */
+interface TargetScope {
+  readonly platforms: readonly string[] | undefined;
+  readonly targets: readonly string[] | undefined;
+}
+
+/**
+ * Resolves effective `platforms` and `targets` across option layers, outermost
+ * first, using the same nearest-layer-wins rule as `resolveOptions`.
+ */
+function resolveTargetScope(layers: readonly Pick<TestOptions, 'platforms' | 'targets'>[]): TargetScope {
+  let platforms: readonly string[] | undefined;
+  let targets: readonly string[] | undefined;
+  for (const layer of layers) {
+    if (layer.platforms !== undefined) platforms = layer.platforms;
+    if (layer.targets !== undefined) targets = layer.targets;
+  }
+  return { platforms, targets };
+}
+
+/** Whether two non-empty lists share no entry. */
+function disjointLists(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === undefined || b === undefined || a.length === 0 || b.length === 0) return false;
+  return !a.some((entry) => b.includes(entry));
+}
+
+/** Whether two scopes can never match the same target. */
+function scopesDisjoint(a: TargetScope, b: TargetScope): boolean {
+  return disjointLists(a.platforms, b.platforms) || disjointLists(a.targets, b.targets);
+}
+
+/** Canonical, order-independent representation of a target scope with exact string preservation. */
+function canonicalScope(scope: TargetScope): {
+  readonly platforms?: readonly string[];
+  readonly targets?: readonly string[];
+} {
+  return {
+    ...(scope.platforms === undefined ? {} : { platforms: [...new Set(scope.platforms)].toSorted(compareCodePoints) }),
+    ...(scope.targets === undefined ? {} : { targets: [...new Set(scope.targets)].toSorted(compareCodePoints) }),
+  };
+}
+
+/**
+ * Canonical, opaque, order-independent digest for one target scope or a
+ * connected component of overlapping scopes. Hashing avoids Unicode
+ * normalization collisions and keeps raw scope strings out of reported IDs.
+ */
+function scopeDisambiguator(scopes: readonly TargetScope[]): string {
+  const unique = [...new Set(scopes.map((scope) => canonicalDigest(canonicalScope(scope))))].toSorted(compareCodePoints);
+  const digest = unique.length === 1 ? unique[0]! : canonicalDigest(unique);
+  return digest.slice(0, 12);
+}
+
 /** Derives the serial unit source ID. */
 function serialSourceId(file: string, group: GroupNode): string {
   return `serial::${testId(file, groupTitles(group))}`;
+}
+
+/**
+ * Derives each registered test's stable ID in `file` and rejects duplicate
+ * title paths whose effective `platforms` and `targets` can overlap on a target.
+ * A unique title path keeps its plain ID unchanged; pairwise-disjoint tests
+ * sharing a title path get deterministic scope-suffixed IDs.
+ */
+export function deriveTestIds(file: string, tests: readonly RegisteredTest[]): string[] {
+  const entries = tests.map((registered) => {
+    const layers = [...groupChain(registered.group).map((group) => group.options), registered.options];
+    return {
+      registered,
+      baseId: testId(file, registered.titlePath),
+      scope: resolveTargetScope(layers),
+    };
+  });
+
+  const groups = new Map<string, (typeof entries)[number][]>();
+  for (const entry of entries) {
+    const bucket = groups.get(entry.baseId);
+    if (bucket === undefined) {
+      groups.set(entry.baseId, [entry]);
+      continue;
+    }
+    for (const existing of bucket) {
+      if (!scopesDisjoint(existing.scope, entry.scope)) {
+        throw new CollectionError(
+          `duplicate title path ${entry.registered.titlePath.join(' > ')} in ${file}; tests sharing a title path must declare disjoint platforms or disjoint targets`,
+        );
+      }
+    }
+    bucket.push(entry);
+  }
+
+  return entries.map((entry) => {
+    const rawId = entry.registered.kind === 'setup'
+      ? setupTestId(file, entry.registered.titlePath)
+      : entry.baseId;
+    return groups.get(entry.baseId)!.length === 1 ? rawId : `${rawId}::#${scopeDisambiguator([entry.scope])}`;
+  });
+}
+
+/**
+ * Derives each outermost serial group's stable source ID in `file`. A serial
+ * title path used by a single group — or by sibling groups whose member tests
+ * have overlapping effective scopes, which share one serial unit — keeps its
+ * plain ID. Distinct outermost serial groups with the same title path whose
+ * member tests all have disjoint `platforms` or `targets` get deterministic
+ * scope-suffixed serial IDs.
+ */
+function deriveSerialIds(
+  file: string,
+  tests: readonly RegisteredTest[],
+  serialRoots: readonly (GroupNode | undefined)[],
+): ReadonlyMap<GroupNode, string> {
+  const scopesByRoot = new Map<GroupNode, TargetScope[]>();
+  for (let index = 0; index < serialRoots.length; index += 1) {
+    const root = serialRoots[index];
+    if (root === undefined) continue;
+    const registered = tests[index]!;
+    const scope = resolveTargetScope([
+      ...groupChain(registered.group).map((group) => group.options),
+      registered.options,
+    ]);
+    const list = scopesByRoot.get(root);
+    if (list === undefined) scopesByRoot.set(root, [scope]);
+    else list.push(scope);
+  }
+
+  const byBaseId = new Map<string, { readonly group: GroupNode; readonly scopes: readonly TargetScope[] }[]>();
+  for (const [root, scopes] of scopesByRoot) {
+    const baseId = serialSourceId(file, root);
+    const bucket = byBaseId.get(baseId);
+    if (bucket === undefined) byBaseId.set(baseId, [{ group: root, scopes }]);
+    else bucket.push({ group: root, scopes });
+  }
+
+  const rootScopesDisjoint = (a: readonly TargetScope[], b: readonly TargetScope[]): boolean =>
+    a.every((scopeA) => b.every((scopeB) => scopesDisjoint(scopeA, scopeB)));
+
+  const resolved = new Map<GroupNode, string>();
+  for (const [baseId, bucket] of byBaseId) {
+    if (bucket.length === 1) {
+      resolved.set(bucket[0]!.group, baseId);
+      continue;
+    }
+    // Partition sibling serial groups by overlap-connected components so any
+    // transitively overlapping groups keep one shared serial unit while fully
+    // disjoint components get distinct, deterministic serial IDs.
+    const visited = new Set<number>();
+    const components: (typeof bucket)[] = [];
+    for (let start = 0; start < bucket.length; start += 1) {
+      if (visited.has(start)) continue;
+      const component: typeof bucket = [];
+      const queue = [start];
+      visited.add(start);
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        const entry = bucket[current]!;
+        component.push(entry);
+        for (let other = 0; other < bucket.length; other += 1) {
+          if (visited.has(other)) continue;
+          if (!rootScopesDisjoint(entry.scopes, bucket[other]!.scopes)) {
+            visited.add(other);
+            queue.push(other);
+          }
+        }
+      }
+      components.push(component);
+    }
+    if (components.length === 1) {
+      for (const entry of bucket) resolved.set(entry.group, baseId);
+      continue;
+    }
+    for (const component of components) {
+      const id = `${baseId}::#${scopeDisambiguator(component.flatMap((entry) => entry.scopes))}`;
+      for (const entry of component) resolved.set(entry.group, id);
+    }
+  }
+  return resolved;
 }
 
 /**
@@ -179,8 +354,10 @@ function toCollectedTests(
   selected: boolean,
   lines: readonly number[] | undefined,
 ): CollectedTest[] {
-  const seenTitlePaths = new Set<string>();
-  const placementOf = parallelPlacements(registration);
+  const ids = deriveTestIds(file, registration.tests);
+  const serialRoots = registration.tests.map((registered) => outermostSerialGroup(registered.group));
+  const serialIds = deriveSerialIds(file, registration.tests, serialRoots);
+  const placementOf = parallelPlacements(registration, (group) => serialIds.get(group)!);
   const isSelected = registration.tests.map(
     (registered) =>
       selected &&
@@ -188,21 +365,14 @@ function toCollectedTests(
   );
   const focused = focusedTests(registration.tests, isSelected);
   return registration.tests.map((registered, index) => {
-    const encoded = testId(file, registered.titlePath);
-    if (seenTitlePaths.has(encoded)) {
-      throw new CollectionError(
-        `duplicate title path ${registered.titlePath.join(' > ')} in ${file}`,
-      );
-    }
-    seenTitlePaths.add(encoded);
-    const serialRoot = outermostSerialGroup(registered.group);
+    const serialRoot = serialRoots[index];
     return {
       ...registered,
       file,
-      id: registered.kind === 'setup' ? setupTestId(file, registered.titlePath) : encoded,
+      id: ids[index]!,
       serialRoot,
       parallel: placementOf(groupChain(registered.group)),
-      serialId: serialRoot === undefined ? undefined : serialSourceId(file, serialRoot),
+      serialId: serialRoot === undefined ? undefined : serialIds.get(serialRoot),
       selected: isSelected[index]!,
       focused: focused[index]!,
     };
