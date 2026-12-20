@@ -51,7 +51,7 @@ import {
 } from '@e2e-dev/core/engine';
 import { obj } from './objects.ts';
 import type { MobileAppDeclaration } from './app.ts';
-import { appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr } from './errors.ts';
+import { appNotInstalled, daemonRequestSent, densityUnknown, isAppNotRunning, isDensityUnknown, isIncompleteAndroidCapture, isNoActiveRecording, isNoSession, isSessionAlreadyActive, isSnapshotPresentationFailure, isUnreadableCapture, ORIGIN_UNKNOWN_BOUNDS, ORIGIN_WARNING, refusedSwipePath, runCommand, staleOr, translateError } from './errors.ts';
 import { pointerInteraction, DEFAULT_LONG_PRESS_MS, MAX_TAP_COUNT } from './actions.ts';
 import { resolveExpression } from './locate.ts';
 import { stopProviderRecording, type ProviderRecording } from './provider-recording.ts';
@@ -414,6 +414,10 @@ interface OpenHandle {
   pinnedId: string | undefined;
   /** Closing the driver session need not terminate every process we launched. */
   session: { readonly id: string | undefined } | undefined;
+  /** True after `app.close()` explicitly ended the session on this handle, until a later launch opens one again. */
+  appClosed: boolean;
+  /** True while `app.close()` is in flight, blocking new device-only recovery opens without committing `appClosed` if close fails or aborts. */
+  closingApp: boolean;
 }
 
 /** One recording of the device: agent-device's screen recording, or the device provider's own. */
@@ -734,6 +738,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       this.screenReplaced();
     },
   );
+  /** In-flight device-only session open shared by concurrent device commands before `app.open()`. */
+  private openingDeviceSession: Promise<void> | undefined;
+  /** True while the driver holds a device-only session (no app launched yet), persisting across handle reuse until an app opens or the session closes. */
+  private deviceOnlySession = false;
 
   /** The settle wait every action carries: quiet window from the `settle` option, or nothing when it is `false`. */
   readonly settleOptions: SettleOptions;
@@ -839,18 +847,108 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   /**
-   * Runs a device command that changes the screen (a back, the home screen,
-   * a dismissed alert or keyboard, a rotation) and records it as an action,
-   * so a control that arrives with the change waits out the transition
-   * budget before a test acts on it, as it does after a tap. Without this a
-   * `context.back()` followed by a tap lands where the returning screen has
-   * not yet arrived.
+   * Queries the foreground app of the active session. Fails with
+   * `INVALID_STATE` (`APP_NOT_OPEN`) when this handle recovered a device-only
+   * session without launching an app (on iOS, agent-device would otherwise
+   * fail with `COMMAND_FAILED` for an identity-free session).
    */
-  async screenCommand<T>(label: string, run: (client: AgentDeviceClient) => Promise<T>, signal: AbortSignal): Promise<T> {
+  async foregroundApp(signal: AbortSignal): Promise<Awaited<ReturnType<AgentDeviceClient['command']['appState']>>> {
+    if (this.deviceOnlySession && this.handle?.session === undefined) {
+      throw invalidState('context.foregroundApp failed: no app is open in this session; call app.open() first');
+    }
+    return this.command('context.foregroundApp', (client) => client.command.appState({}), signal);
+  }
+
+  /**
+   * Runs one device-level agent-device command that may run before `app.open()`
+   * (on a fresh worker, or after a failed test recycled the worker and closed
+   * the previous session). When agent-device refuses the command for a missing
+   * session and this handle has not explicitly closed the app with `app.close()`,
+   * opens a device-only session without launching any app and retries the
+   * command once.
+   */
+  async deviceCommand<T>(label: string, run: (client: AgentDeviceClient) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const client = this.requireClient();
+    const active = signal ?? new AbortController().signal;
+    const handle = this.handle;
+    let missingSession: unknown;
+    try {
+      return await raceAbort(() => this.track(run(client)), active, label);
+    } catch (cause) {
+      if (!this.canRecoverDeviceSession(handle, active, cause)) {
+        throw translateError(cause, label, this.where);
+      }
+      missingSession = cause;
+    }
+    try {
+      await this.ensureDeviceSession(active);
+      if (handle !== undefined && this.handle !== handle) throw invalidState('the handle has closed');
+      if (this.handle?.appClosed === true || this.handle?.closingApp === true) throw missingSession;
+      return await raceAbort(() => this.track(run(client)), active, label);
+    } catch (cause) {
+      throw translateError(cause, label, this.where);
+    }
+  }
+
+  private canRecoverDeviceSession(handle: OpenHandle | undefined, signal: AbortSignal, cause: unknown): boolean {
+    if (signal.aborted || !isNoSession(cause)) return false;
+    if (handle !== undefined && this.handle !== handle) return false;
+    if (handle?.session !== undefined) return false;
+    return handle?.appClosed !== true && handle?.closingApp !== true;
+  }
+
+  /**
+   * Opens a device-only agent-device session (no app launched) when a device
+   * command meets a missing session before `app.open()`. Concurrent callers
+   * share the single in-flight open, and a race against a session that just
+   * became active is ignored so callers proceed to retry their command. Leaves
+   * `handle.session` unset so screen reads still require `app.open()` or
+   * `screen.navigate()`.
+   */
+  private async ensureDeviceSession(signal: AbortSignal): Promise<void> {
+    await raceAbort(
+      () => {
+        let pending = this.openingDeviceSession;
+        if (pending === undefined) {
+          const client = this.requireClient();
+          const opening = client.apps.open({ ...this.selection(), snapshot: false }).then(
+            () => {
+              if (this.client === client && this.handle?.session === undefined) {
+                this.deviceOnlySession = true;
+              }
+            },
+            (cause: unknown) => {
+              if (isSessionAlreadyActive(cause)) return;
+              throw cause;
+            },
+          );
+          const tracked = this.track(
+            opening.finally(() => {
+              if (this.openingDeviceSession === tracked) this.openingDeviceSession = undefined;
+            }),
+          );
+          this.openingDeviceSession = tracked;
+          pending = tracked;
+        }
+        return pending;
+      },
+      signal,
+      'open device session',
+    );
+  }
+
+  /**
+   * Runs a device command that changes the screen (the home screen, a
+   * dismissed alert, a rotation, a fold, a locale change) through
+   * {@link deviceCommand} and records it as an action, so a control that
+   * arrives with the change waits out the transition budget before a test acts
+   * on it, as it does after a tap.
+   */
+  async deviceScreenCommand<T>(label: string, run: (client: AgentDeviceClient) => Promise<T>, signal: AbortSignal): Promise<T> {
     const before = this.latestScreen;
     // The screen can change even when the command fails.
     this.unchangedCapture = undefined;
-    const result = await this.command(label, run, signal);
+    const result = await this.deviceCommand(label, run, signal);
     this.markAction(before);
     return result;
   }
@@ -1044,6 +1142,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
         await this.command('reset video recording', (client) => client.sessions.close(), options.signal);
       }
       if (this.recording === recording) this.recording = undefined;
+      this.deviceOnlySession = false;
       this.screenReplaced();
     } else if (recording?.kind === 'lease') {
       await this.stopLeaseRecording(recording, options.signal);
@@ -1059,6 +1158,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       launched: new Map(),
       pinnedId: undefined,
       session: undefined,
+      appClosed: false,
+      closingApp: false,
     };
     this.generation = new Map();
     this.located.clear();
@@ -1110,7 +1211,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    */
   async setLocale(locale: unknown, signal: AbortSignal): Promise<void> {
     const tag = requireLocale(locale);
-    await this.screenCommand(
+    await this.deviceScreenCommand(
       'context.setLocale',
       (client) => {
         const change = client.settings.update({ ...this.selection(), setting: 'locale', state: tag }).then((result) => {
@@ -1415,7 +1516,11 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       }
     }
     const client = this.client;
+    const pendingDeviceOpen = this.openingDeviceSession;
+    // Never hand an app-less device-only session to a replacement worker whose surface starts with deviceOnlySession=false.
     const keepSession =
+      !this.deviceOnlySession &&
+      pendingDeviceOpen === undefined &&
       restoreFailure === undefined &&
       scrubError === undefined &&
       reuseSignal !== undefined &&
@@ -1423,6 +1528,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       this.device?.leaseId !== undefined &&
       recording?.kind !== 'screen';
     this.client = undefined;
+    this.openingDeviceSession = undefined;
+    this.deviceOnlySession = false;
     this.bound = undefined;
     this.driving = undefined;
     this.stateLifecycle.detach();
@@ -1438,9 +1545,18 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     let closing: Promise<void> | undefined;
     const close = (): void => {
       if (client === undefined || attached) return;
-      closing ??= client.sessions.close().then(() => {
-        if (recording?.kind === 'screen' && this.recording === recording) this.recording = undefined;
-      }).catch(() => undefined);
+      closing ??= (async () => {
+        let late = false;
+        if (pendingDeviceOpen !== undefined) {
+          await pendingDeviceOpen.catch(() => undefined);
+          late = signal.aborted;
+        }
+        // If dispose timed out while a replacement worker may reuse this slot, do not race-close the replacement's session.
+        if (late && reuseSignal !== undefined && !reuseSignal.aborted) return;
+        await client.sessions.close().then(() => {
+          if (recording?.kind === 'screen' && this.recording === recording) this.recording = undefined;
+        }).catch(() => undefined);
+      })();
     };
     if (keepSession) reuseSignal.addEventListener('abort', close, { once: true });
     else close();
@@ -1595,7 +1711,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
 
   /** One permission change on `app`, which needs no running app and no open in the session. */
   private async permission(permission: DevicePermission | 'all', state: PermissionState, app: string | undefined, signal: AbortSignal): Promise<void> {
-    await this.command(
+    await this.deviceCommand(
       `permission ${permission} ${state}`,
       (client) => client.settings.update({ setting: 'permission', permission, state, ...this.selection(), ...(app === undefined ? {} : { app }) }),
       signal,
@@ -1658,6 +1774,8 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     const { launched } = handle;
     const id = bundle ?? (target === undefined ? undefined : launched.get(target) ?? target);
     handle.session = { id };
+    handle.appClosed = false;
+    this.deviceOnlySession = false;
     if (id === undefined || target === undefined) return;
     if (target === this.pinnedApp) handle.pinnedId = id;
     launched.set(id, id);
@@ -1694,16 +1812,33 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       return Promise.reject(unsupported(`app.close() would end agent-device session "${this.driving?.session ?? this.device.session ?? ''}", which this run attached to and does not own; relaunch with app.open({ restart: true }) instead`));
     }
     return this.lifecycle(signal, async () => {
-      const app = this.pinnedApp;
-      if (app === undefined || !this.handle?.launched.has(app)) {
-        if (this.handle?.session === undefined) return;
-        // A link may have opened a session on another app. Leave that process running.
-        await this.appCommand('app.close', (client) => client.sessions.close(), signal);
-        this.forgetRemovedApp(undefined, undefined, true);
-        return;
+      const handle = this.handle;
+      // Block new recovery opens while close is in flight, but commit `appClosed` only once close succeeds or confirms nothing is open.
+      if (handle !== undefined) handle.closingApp = true;
+      try {
+        while (this.openingDeviceSession !== undefined) {
+          await raceAbort(this.openingDeviceSession.catch(() => undefined), signal, 'app.close');
+        }
+        const app = this.pinnedApp;
+        if (app === undefined || !this.handle?.launched.has(app)) {
+          if (this.handle?.session === undefined && !this.deviceOnlySession) {
+            if (this.handle !== undefined) this.handle.appClosed = true;
+            return;
+          }
+          // A link or device-only recovery may have opened a session without launching the pinned app. Leave other app processes running.
+          await this.appCommand('app.close', (client) => client.sessions.close(), signal);
+          this.forgetRemovedApp(undefined, undefined, true);
+          this.deviceOnlySession = false;
+          if (this.handle !== undefined) this.handle.appClosed = true;
+          return;
+        }
+        await this.appCommand('app.close', (client) => client.apps.close({ ...this.selection(), app }), signal);
+        this.forgetRemovedApp(app, app, true);
+        this.deviceOnlySession = false;
+        if (this.handle !== undefined) this.handle.appClosed = true;
+      } finally {
+        if (handle !== undefined) handle.closingApp = false;
       }
-      await this.appCommand('app.close', (client) => client.apps.close({ ...this.selection(), app }), signal);
-      this.forgetRemovedApp(app, app, true);
     });
   }
 
@@ -3161,7 +3296,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
    * without a hinge comes back from agent-device as `UNSUPPORTED_OPERATION`.
    */
   async fold(pose: FoldPose, signal: AbortSignal): Promise<void> {
-    await this.screenCommand('context.fold', (client) => client.command.fold({ ...this.selection(), pose }), signal);
+    await this.deviceScreenCommand('context.fold', (client) => client.command.fold({ ...this.selection(), pose }), signal);
   }
 
   /**
@@ -3173,7 +3308,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     if (this.options.platform !== 'ios') {
       throw unsupported('context.clearKeychain resets an iOS simulator keychain; Android has none to reset');
     }
-    await this.command(
+    await this.deviceCommand(
       'context.clearKeychain',
       (client) => client.settings.update({ ...this.selection(), setting: 'reset-keychain', state: 'clear' }),
       signal,

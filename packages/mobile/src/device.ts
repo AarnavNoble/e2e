@@ -306,7 +306,7 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
     label?: (...args: Args) => string,
   ): ((...args: Args) => Promise<Result>) => step<Args, Result>({ name: `context.${name}`, ...(label === undefined ? {} : { label }) }, run);
   const setting = (call: EngineCall, label: string, update: (client: DeviceSessionClient) => Promise<unknown>): Promise<unknown> =>
-    held.value.command(label, update, call.signal);
+    held.value.deviceCommand(label, update, call.signal);
   return {
     get unstable_raw() {
       return rawSession(held.value);
@@ -349,7 +349,7 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
       await held.value.setLocale(locale, call.signal);
     }, (locale) => (typeof locale === 'string' ? locale : typeof locale)),
     setOrientation: resource('setOrientation', async (call, orientation: DeviceOrientation) => {
-      await held.value.screenCommand('context.setOrientation', (client) => client.command.orientation({ ...held.value.selection(), orientation }), call.signal);
+      await held.value.deviceScreenCommand('context.setOrientation', (client) => client.command.orientation({ ...held.value.selection(), orientation }), call.signal);
     }, (orientation) => orientation),
     fold: resource('fold', async (call, pose: FoldPose) => {
       await held.value.fold(pose, call.signal);
@@ -365,7 +365,7 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
     }),
     clearKeychain: resource('clearKeychain', (call) => held.value.clearKeychain(call.signal)),
     foregroundApp: resource('foregroundApp', async (call): Promise<ForegroundApp> => {
-      const state = await held.value.command('context.foregroundApp', (client) => client.command.appState({}), call.signal);
+      const state = await held.value.foregroundApp(call.signal);
       if ('package' in state) return { name: state.package, bundleId: state.package };
       return {
         name: state.appName,
@@ -373,40 +373,40 @@ export function contextMembers(held: RevocableHandle<AgentDeviceSurface>, step: 
       };
     }),
     home: resource('home', async (call) => {
-      await held.value.screenCommand('context.home', (client) => client.command.home(held.value.selection()), call.signal);
+      await held.value.deviceScreenCommand('context.home', (client) => client.command.home(held.value.selection()), call.signal);
     }),
     pressRemote: resource('pressRemote', async (call, key: RemoteKey) => {
       requireRemoteKey(key);
       const input = held.value.inputBudget('context.pressRemote', call);
-      await held.value.screenCommand('context.pressRemote', (client) => input.send(() => pressRemote(client, key, held.value.selection())), call.signal);
+      await held.value.deviceScreenCommand('context.pressRemote', (client) => input.send(() => pressRemote(client, key, held.value.selection())), call.signal);
     }, (key) => key),
     // A JavaScript caller can pass a key code; the label must still be text, so the step records the refusal.
     pressButton: resource('pressButton', async (call, button: HardwareButton) => {
       requireHardwareButton(button);
       const input = held.value.inputBudget('context.pressButton', call);
-      await held.value.screenCommand('context.pressButton', (client) => input.send((signal) => pressButton(client, button, held.value.selection(), signal)), call.signal);
+      await held.value.deviceScreenCommand('context.pressButton', (client) => input.send((signal) => pressButton(client, button, held.value.selection(), signal)), call.signal);
     }, (button) => String(button)),
     shake: resource('shake', async (call) => {
-      await held.value.screenCommand('context.shake', (client) => client.command.shake(held.value.selection()), call.signal);
+      await held.value.deviceScreenCommand('context.shake', (client) => client.command.shake(held.value.selection()), call.signal);
     }),
     lock: resource('lock', async (call) => {
-      await held.value.screenCommand('context.lock', (client) => client.command.lockScreen({ ...held.value.selection(), action: 'lock' }), call.signal);
+      await held.value.deviceScreenCommand('context.lock', (client) => client.command.lockScreen({ ...held.value.selection(), action: 'lock' }), call.signal);
     }),
     unlock: resource('unlock', async (call) => {
-      await held.value.screenCommand('context.unlock', (client) => client.command.lockScreen({ ...held.value.selection(), action: 'unlock' }), call.signal);
+      await held.value.deviceScreenCommand('context.unlock', (client) => client.command.lockScreen({ ...held.value.selection(), action: 'unlock' }), call.signal);
     }),
     isLocked: resource('isLocked', (call) =>
-      held.value.command('context.isLocked', (client) => readLocked(client, held.value.selection()), call.signal),
+      held.value.deviceCommand('context.isLocked', (client) => readLocked(client, held.value.selection()), call.signal),
     ),
     alert: resource('alert', async (call, action: 'accept' | 'dismiss') => {
-      await held.value.screenCommand('context.alert', (client) => client.command.alert({ ...held.value.selection(), action }), call.signal);
+      await held.value.deviceScreenCommand('context.alert', (client) => client.command.alert({ ...held.value.selection(), action }), call.signal);
     }, (action) => action),
     clipboard: resource('clipboard', async (call) => {
-      const result = await held.value.command('context.clipboard', (client) => client.command.clipboard({ ...held.value.selection(), action: 'read' }), call.signal);
+      const result = await held.value.deviceCommand('context.clipboard', (client) => client.command.clipboard({ ...held.value.selection(), action: 'read' }), call.signal);
       return result.action === 'read' ? result.text : '';
     }),
     setClipboard: resource('setClipboard', async (call, text: string) => {
-      await held.value.command('context.setClipboard', (client) => client.command.clipboard({ ...held.value.selection(), action: 'write', text }), call.signal);
+      await held.value.deviceCommand('context.setClipboard', (client) => client.command.clipboard({ ...held.value.selection(), action: 'write', text }), call.signal);
     }, (text) => `${text.length} chars`),
   };
 }

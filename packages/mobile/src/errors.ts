@@ -287,6 +287,16 @@ export function isDpUnsupported(cause: unknown): boolean {
   return details(cause).reason === DP_UNSUPPORTED_REASON;
 }
 
+const SESSION_ALREADY_ACTIVE = /\bsession already active\b/i;
+
+/**
+ * Whether agent-device refused a device-only `apps.open()` because the named
+ * session is already active (for example, a concurrent open won the race).
+ */
+export function isSessionAlreadyActive(cause: unknown): boolean {
+  return SESSION_ALREADY_ACTIVE.test(normalizeAgentDeviceError(cause).message);
+}
+
 /**
  * Translates an unexpected agent-device error at the contract boundary.
  * `where` names the session and device the command ran under, for the
