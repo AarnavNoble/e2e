@@ -25,6 +25,8 @@ const PAGE = `
   <a href="/leave" title="Sign out"><i class="glyph"></i></a>
   <a href="/bare"><i class="glyph"></i></a>
   <button>Log<i class="glyph"></i>out</button>
+  <a href="/de" lang="de">Straße ändern</a>
+  <a href="/tr" lang="tr">ışık ayarları</a>
   <label class="next">Email <input></label>
   <label><i class="glyph"></i> Phone <input></label>
   <h2 data-testid="don't">Don't "quote" a &gt;&gt; b</h2>
@@ -86,6 +88,8 @@ describe('names with CSS generated content', () => {
       ['link', 'Sign out'],
       ['link', undefined],
       ['button', 'Log out'],
+      ['link', 'Straße ändern'],
+      ['link', 'ışık ayarları'],
     ]);
   });
 
@@ -101,6 +105,8 @@ describe('names with CSS generated content', () => {
     expect(await names(byRole('button', 'Sign'))).toEqual([]);
     expect(await names(byRole('button', 'Next'))).toEqual([]);
     expect(await names(byRole('link', 'new', false))).toEqual(['Inbox3 new']);
+    expect(await names(byRole('link', 'STRASSE', false))).toEqual(['Straße ändern']);
+    expect(await names(byRole('link', 'IŞIK', false))).toEqual(['ışık ayarları']);
   });
 
   it('matches a name with quotes and >> however the query is chained', async () => {

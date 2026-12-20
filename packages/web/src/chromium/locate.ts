@@ -517,7 +517,7 @@ function normalizeWebRoleName(raw: string): string {
   return raw.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
 }
 
-/** Matches a role query's `name` per the web contract: raw RegExp, or glyph-tolerant Unicode `u`/`iu` string match on the browser's normalized accessible name. */
+/** Matches a role query's `name` per the web contract: raw RegExp, or glyph-tolerant string match on the browser's normalized accessible name, whole and case-sensitive or an upper-cased substring. */
 function compileWebRoleNameMatcher(pattern: TextPattern): (raw: string) => boolean {
   if (pattern.kind === 'regexp') {
     const re = new RegExp(pattern.source, pattern.flags);
@@ -527,14 +527,18 @@ function compileWebRoleNameMatcher(pattern: TextPattern): (raw: string) => boole
     };
   }
   const gap = '[\\s\\p{Co}]';
-  const body = pattern.value
+  // A substring compares upper-cased text, as Playwright's does: RegExp case folding cannot match "ß" to "SS" or "ı" to "I".
+  const query = pattern.exact ? pattern.value : pattern.value.toUpperCase();
+  const body = query
     .trim()
     .split(/\s+/u)
     .map((word) => word.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
     .join(`${gap}+`);
-  const re = pattern.exact
-    ? new RegExp(body === '' ? `^${gap}*$` : `^${gap}*${body}${gap}*$`, 'u')
-    : new RegExp(body, 'iu');
+  if (!pattern.exact) {
+    const re = new RegExp(body, 'u');
+    return (raw) => re.test(normalizeWebRoleName(raw).toUpperCase());
+  }
+  const re = new RegExp(body === '' ? `^${gap}*$` : `^${gap}*${body}${gap}*$`, 'u');
   return (raw) => re.test(normalizeWebRoleName(raw));
 }
 
