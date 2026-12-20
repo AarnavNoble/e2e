@@ -67,6 +67,11 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body>`,
   '/check-watch': `<!doctype html><body><label><input id="ok" type="checkbox">OK</label><label><input id="refuse" type="checkbox" onclick="event.preventDefault()">Refuse</label></body>`,
   '/typing': '<!doctype html><body><input id="t" autofocus></body>',
+  // Each change handler records whether it ran with the transient activation a person's choice gives.
+  '/activation': `<!doctype html><body><select id="mode"><option>Inline</option><option>Fullscreen</option></select><input id="file" type="file"><script>
+    globalThis.active = null;
+    for (const control of document.querySelectorAll('select, input')) control.addEventListener('change', () => { globalThis.active = navigator.userActivation.isActive; });
+  </script></body>`,
   // The page hides its password field from its own DOM queries.
   '/hostile-query': `<!doctype html><body style="margin:0"><input type="password" value="secret" style="position:absolute;left:0;top:0;width:200px;height:100px;border:0;padding:0;background:rgb(255,0,0);color:rgb(255,0,0)"><script>
     document.querySelectorAll = () => [];
@@ -462,6 +467,24 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(await own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.events')).toEqual(['beforeinput']);
     } finally {
       await own.close();
+    }
+  });
+
+  it('runs the change handler of a select and a file input with user activation, as a person\'s choice does', async () => {
+    const choices: readonly (readonly [string, Parameters<typeof performOnNode>[3]])[] = [
+      ['#mode', { kind: 'selectOption', value: 'Fullscreen' }],
+      ['#file', { kind: 'setInputFilePayloads', files: [{ name: 'clip.webm', mimeType: 'video/webm', buffer: new TextEncoder().encode('x') }] }],
+      ['#file', { kind: 'setInputFilePayloads', files: [] }],
+    ];
+    for (const [selector, action] of choices) {
+      // A fresh document per choice: transient activation from the previous one would still be active.
+      const own = await tab('/activation');
+      try {
+        await performOnNode(own, registry, (await onlyNode(own, selector)).ref, action, call());
+        expect(await own.evaluateMainWorld<boolean | null>(own.mainFrame, 'globalThis.active'), action.kind).toBe(true);
+      } finally {
+        await own.close();
+      }
     }
   });
 

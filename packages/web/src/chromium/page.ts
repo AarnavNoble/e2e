@@ -90,6 +90,9 @@ function settleScripts(): Promise<void> | undefined {
 /** The function a cached page function is called through: the function itself is the receiver. */
 const CALL_SELF = 'function (...args) { return this(...args); }';
 
+/** The node ops that apply a person's choice of an option or of files. */
+const CHOICE_OPS: ReadonlySet<keyof NodeOps> = new Set(['selectOption', 'setFiles', 'clearFiles']);
+
 const NODE_OP_SOURCE = `((mayAffectGeometry) => (${nodeOp.toString()}))(${mayAffectGeometry.toString()})`;
 const CALL_REGISTRY_OP = `function (id, op, args) {
   const element = globalThis[Symbol.for(${JSON.stringify(REGISTRY_KEY)})]?.get(id)?.deref();
@@ -1086,7 +1089,11 @@ export class CdpPage {
     return this.runNodeOp(frameId, { value: registryId }, op, args, dispatch);
   }
 
-  /** Chromium requires activation to move focus into a sandboxed child document. */
+  /**
+   * A choice a person makes runs with activation, as Playwright's evaluate
+   * gives it, so its handler can go fullscreen or open a tab. Chromium
+   * requires activation to move focus into a sandboxed child document.
+   */
   private async runNodeOp<K extends keyof NodeOps>(
     frameId: string,
     node: Protocol.Runtime.CallArgument,
@@ -1101,7 +1108,7 @@ export class CdpPage {
       objectId,
       functionDeclaration: node.objectId === undefined ? CALL_REGISTRY_OP : CALL_SELF,
       arguments: [node, { value: op }, { value: args }],
-      userGesture: frameId !== this.mainFrameId && (op === 'fillValue' || op === 'focus' || op === 'selectOption'),
+      userGesture: CHOICE_OPS.has(op) || (frameId !== this.mainFrameId && (op === 'fillValue' || op === 'focus')),
       returnByValue: true,
       awaitPromise: true,
     }));
