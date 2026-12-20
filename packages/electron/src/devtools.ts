@@ -4,6 +4,10 @@
  * isolated world, and the DOM snapshot.
  */
 
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { EngineError } from '@e2e-dev/core/engine';
 import { decodeJsonTransfer, encodeJsonTransfer, READER_INIT_SCRIPTS, readSemanticsFunction, REGISTRY_KEY, type JsonTransfer, type RawObservedNode, type SemanticMode } from '@e2e-dev/dom';
 import type { Connection, Session } from './cdp/connection.ts';
@@ -83,13 +87,71 @@ const PAGE_READ = `(options, selectors, screen) => {
   return encodeJsonTransfer(data, true);
 }`;
 
+/** What holds an app's first windows: the switches that load the hold into its main process, and the file that lets it go. */
+export interface FirstWindowsHold {
+  readonly args: readonly string[];
+  readonly release: string;
+}
+
+/**
+ * Electron's default app loads --require before the app's entry point. Keep
+ * ready listeners and whenReady callers behind the same barrier until the
+ * engine writes `release`, once the browser acknowledged auto-attach. Once an
+ * inline alert opens without a Page handler, Chromium cannot report or answer
+ * it retroactively. A file, unlike the main process's inspector, reaches an
+ * app whose inspector address the engine never sees.
+ */
+export function holdFirstWindows(directory: string): FirstWindowsHold {
+  const file = path.join(directory, `e2e-start-${randomUUID()}.cjs`);
+  writeFileSync(file, `
+    process.argv.splice(process.argv.indexOf('--require'), 2);
+    const fs = require('node:fs');
+    const release = __filename + '.released';
+    try { fs.unlinkSync(__filename); } catch {}
+    const { app } = require('electron');
+    const original = { emit: app.emit, whenReady: app.whenReady, isReady: app.isReady };
+    const attached = new Promise(resolve => {
+      const poll = setInterval(() => {
+        if (!fs.existsSync(release)) return;
+        clearInterval(poll);
+        try { fs.unlinkSync(release); } catch {}
+        resolve();
+      }, 5);
+    });
+    let notify;
+    let released = false;
+    const opened = Promise.all([original.whenReady.call(app), attached]).then(([event]) => {
+      released = true;
+      for (const name of Object.keys(held)) {
+        if (app[name] === held[name]) app[name] = original[name];
+      }
+      // As with Electron's own ready event, a listener that throws is uncaught and whenReady() still resolves.
+      try { notify?.(); } catch (error) { process.nextTick(() => { throw error; }); }
+      return event;
+    });
+    const held = {
+      whenReady: () => opened,
+      isReady: () => released,
+      emit(event, ...args) {
+        if (released || event !== 'ready') return original.emit.call(this, event, ...args);
+        notify = () => original.emit.call(this, event, ...args);
+        return this.listenerCount(event) > 0;
+      }
+    };
+    Object.assign(app, held);
+  `, { flag: 'wx', mode: 0o600 });
+  return { args: ['--require', file], release: `${file}.released` };
+}
+
 /**
  * Attaches to every window the app opens from here on, each held before its
- * first document runs a script until `startWindow` lets it go. A
- * window already running when this is sent is attached and not held.
+ * first document runs a script until `startWindow` lets it go, and then lets
+ * an app that `holdFirstWindows` held become ready. A window already running
+ * when this is sent is attached and not held.
  */
-export async function holdNewWindows(root: Session): Promise<void> {
+export async function holdNewWindows(root: Session, release: string | undefined): Promise<void> {
   await root.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page' }] });
+  if (release !== undefined) await writeFile(release, '', { mode: 0o600 });
 }
 
 /**
@@ -100,6 +162,7 @@ export async function holdNewWindows(root: Session): Promise<void> {
 export function startWindow(session: Session): Promise<void> {
   const enabled = session.send('Page.enable');
   session.send('Runtime.enable').catch(() => undefined);
+  session.send('Log.enable').catch(() => undefined);
   for (const source of READER_INIT_SCRIPTS) session.send('Page.addScriptToEvaluateOnNewDocument', { source, runImmediately: true }).catch(() => undefined);
   session.send('Runtime.runIfWaitingForDebugger').catch(() => undefined);
   return enabled;

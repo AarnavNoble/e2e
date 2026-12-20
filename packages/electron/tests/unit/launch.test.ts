@@ -1,11 +1,136 @@
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { keyChord } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
+import { Connection } from '../../src/cdp/connection.ts';
 import { DialogRouter } from '../../src/dialogs.ts';
 import { resolveOptions } from '../../src/options.ts';
 import { Windows } from '../../src/windows.ts';
 import { AppProcess, launchEnv } from '../../src/app-process.ts';
-import { processArguments } from '../../src/launcher.ts';
+import { ElectronProcess, processArguments, type LaunchCommand } from '../../src/launcher.ts';
+
+vi.mock('../../src/launcher.ts', async (original) => ({ ...(await original<typeof import('../../src/launcher.ts')>()), ElectronProcess: vi.fn() }));
+
+/**
+ * Launches an app from its path on a stand-in for the Electron binary: it
+ * runs the `--require` module it is given against a stand-in `app`, as
+ * Electron's default app does before the app's own code, and answers the
+ * browser's `Target.setAutoAttach` with `attach`. It never opens a window.
+ */
+function launchOnStandIn(attach: () => Promise<void>, timeoutMs: number) {
+  const app = Object.assign(new EventEmitter(), { whenReady: () => started, isReady: () => ready });
+  let ready = false;
+  let start!: () => void;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const uncaught: unknown[] = [];
+  let ended: object | undefined;
+  let exit!: (value: object) => void;
+  const exited = new Promise<object>((resolve) => {
+    exit = resolve;
+  });
+  vi.mocked(ElectronProcess).mockImplementation(function (command: LaunchCommand) {
+    const at = command.args.indexOf('--require');
+    if (at !== -1) {
+      const file = command.args[at + 1] ?? '';
+      const own = createRequire(file);
+      const fakeProcess = {
+        argv: [...command.args],
+        nextTick: (fn: () => void) => {
+          try {
+            fn();
+          } catch (error) {
+            uncaught.push(error);
+          }
+        },
+      };
+      new Function('require', '__filename', 'process', readFileSync(file, 'utf8'))((name: string) => (name === 'electron' ? { app } : own(name)), file, fakeProcess);
+    }
+    let deliver: (message: string) => void = () => undefined;
+    const browser = new Connection({
+      send(raw) {
+        const { id, method } = JSON.parse(raw) as { id: number; method: string };
+        if (method !== 'Target.setAutoAttach') return;
+        attach().then(
+          () => deliver(JSON.stringify({ id, result: {} })),
+          (error: Error) => deliver(JSON.stringify({ id, error: { code: -32000, message: error.message } })),
+        );
+      },
+      onMessage: (handler) => {
+        deliver = handler;
+      },
+      onClose: () => undefined,
+      close: () => undefined,
+    });
+    return {
+      browser,
+      exited,
+      inspector: new Promise<never>(() => undefined),
+      onWaitingForInspector: () => undefined,
+      get ended() {
+        return ended;
+      },
+      killNow() {
+        ended ??= { code: 0, signal: null };
+        exit(ended);
+      },
+      stderrTail: () => [],
+    } as unknown as ElectronProcess;
+  } as unknown as typeof ElectronProcess);
+  const userDataDir = mkdtempSync(path.join(tmpdir(), 'e2e-launch-'));
+  const controller = new AbortController();
+  const launching = new AppProcess(resolveOptions({}), new Windows(), new DialogRouter()).launch(
+    { executable: 'electron', projectRoot: userDataDir, app: { appPath: 'main.js' }, env: {}, userDataDir, events: { log: () => undefined, navigated: () => undefined, versions: () => undefined } },
+    { signal: controller.signal, timeoutMs, origin: 'test' },
+  );
+  launching.catch(() => undefined);
+  /** Electron finishing its start: the ready promise resolves, then the ready event goes out. */
+  const becomeReady = (): void => {
+    ready = true;
+    start();
+    app.emit('ready');
+  };
+  return { app, becomeReady, uncaught, launching, stop: () => controller.abort() };
+}
+
+describe('starting an app launched from its path', () => {
+  it('holds its ready event and whenReady() until its windows are attached, and runs both past a ready listener that throws', async () => {
+    let attach!: () => void;
+    const standIn = launchOnStandIn(() => new Promise<void>((resolve) => {
+      attach = resolve;
+    }), 10_000);
+    const seen: string[] = [];
+    standIn.app.on('ready', () => {
+      seen.push('ready');
+      throw new Error('listener broke');
+    });
+    standIn.becomeReady();
+    void standIn.app.whenReady().then(() => seen.push('whenReady'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen).toEqual([]);
+    expect(standIn.app.isReady()).toBe(false);
+
+    attach();
+    await vi.waitFor(() => expect(seen).toEqual(['ready', 'whenReady']));
+    expect(standIn.app.isReady()).toBe(true);
+    expect(standIn.uncaught).toMatchObject([{ message: 'listener broke' }]);
+    standIn.stop();
+    await expect(standIn.launching).rejects.toThrow();
+  });
+
+  it('fails at once with the reason when it cannot attach to the windows', async () => {
+    const standIn = launchOnStandIn(() => Promise.reject(new Error('Target.setAutoAttach is not allowed')), 8_000);
+    const begun = Date.now();
+
+    await expect(standIn.launching).rejects.toMatchObject({ code: 'ENGINE_FAILURE', message: expect.stringContaining('Target.setAutoAttach is not allowed') });
+    expect(Date.now() - begun).toBeLessThan(5_000);
+  });
+});
 
 it('does not wait for exit when a blocked main process never confirmed a quit', async () => {
   vi.useFakeTimers();

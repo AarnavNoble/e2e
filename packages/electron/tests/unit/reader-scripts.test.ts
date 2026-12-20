@@ -25,11 +25,11 @@ describe('the scripts the reader depends on', () => {
     const { connection, sent } = connect();
     void startWindow(connection.session('S1'));
     // No command was answered, and the release is out already: a held window answers nothing until it runs.
-    expect(sent.map(({ method, sessionId }) => [sessionId, method])).toEqual([
-      ['S1', 'Page.enable'], ['S1', 'Runtime.enable'],
-      ...READER_INIT_SCRIPTS.map(() => ['S1', 'Page.addScriptToEvaluateOnNewDocument']),
-      ['S1', 'Runtime.runIfWaitingForDebugger'],
-    ]);
-    expect(sent.slice(2, -1).map(({ params }) => params)).toEqual(READER_INIT_SCRIPTS.map((source) => ({ source, runImmediately: true })));
+    const window = sent.filter(({ sessionId }) => sessionId === 'S1');
+    const released = window.findIndex(({ method }) => method === 'Runtime.runIfWaitingForDebugger');
+    expect(released).toBeGreaterThan(0);
+    const setup = window.slice(0, released);
+    expect(setup.map(({ method }) => method)).toEqual(expect.arrayContaining(['Page.enable', 'Runtime.enable', 'Log.enable']));
+    expect(setup.filter(({ method }) => method === 'Page.addScriptToEvaluateOnNewDocument').map(({ params }) => params)).toEqual(READER_INIT_SCRIPTS.map((source) => ({ source, runImmediately: true })));
   });
 });

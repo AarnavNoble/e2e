@@ -9,9 +9,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Protocol } from 'devtools-protocol';
 import { Deadline, EngineError, OperationQueue, raceAbort, TestError, type EngineCall, type EngineEvent, type LogLocation } from '@e2e-dev/core/engine';
-import { emulateTouch, followOtherRenderers, holdNewWindows, startWindow, touchEmulationError } from './devtools.ts';
+import { emulateTouch, followOtherRenderers, holdFirstWindows, holdNewWindows, startWindow, touchEmulationError } from './devtools.ts';
 import { answerWithin, Budget } from './budget.ts';
-import type { Connection } from './cdp/connection.ts';
+import type { Connection, Session } from './cdp/connection.ts';
 import { HeldInput } from './cdp/input.ts';
 import { consoleText, exceptionEvent, levelOf, locationOf } from './console-text.ts';
 import type { DialogRouter } from './dialogs.ts';
@@ -22,7 +22,7 @@ import { ElectronProcess, type ProcessExit } from './launcher.ts';
 import { EvaluateError } from './evaluate.ts';
 import { MainProcess } from './main-process.ts';
 import { REFUSED_ENV, type ElectronAppDeclaration, type ResolvedElectronOptions } from './options.ts';
-import { PageTarget } from './page.ts';
+import { PageTarget, retryWhileCommitting } from './page.ts';
 import { screenId, type AppWindow, type Windows } from './windows.ts';
 
 /**
@@ -247,16 +247,25 @@ export class AppProcess {
       // The operating system refused the binary outright, before any process existed.
       throw new EngineError('ENGINE_FAILURE', `could not launch ${setup.executable}: ${cause instanceof Error ? cause.message : String(cause)}`, { retryable: false, cause });
     }
-    const { app, launched } = started;
+    const { app, launched, attached } = started;
     this.app = app;
     const quitEarly = app.process.exited.then(() => {
       throw new Error('the app quit');
     });
     quitEarly.catch(() => undefined);
+    // Without the attach no window is seen, and an app held at its start never becomes ready: fail now, not at the timeout.
+    const unattached = attached.then(
+      () => new Promise<never>(() => undefined),
+      (cause: unknown) => {
+        if (closedWindow(cause)) return new Promise<never>(() => undefined);
+        throw new EngineError('ENGINE_FAILURE', `could not attach to the app's windows: ${cause instanceof Error ? cause.message : String(cause)}`, { retryable: false, cause });
+      },
+    );
+    unattached.catch(() => undefined);
     try {
       // Any window counts, not the first one opened: a splash screen may close, or never finish loading, before the app's real window is there.
       const open = (): PageTarget[] => this.windows.open().map((window) => window.page);
-      const window = (): Promise<PageTarget> => raceAbort(() => Promise.race([loaded(app, open, deadline, operation.signal), quitEarly]), operation.signal, 'waiting for the first window to load');
+      const window = (): Promise<PageTarget> => raceAbort(() => Promise.race([loaded(app, open, deadline, operation.signal), quitEarly, unattached]), operation.signal, 'waiting for the first window to load');
       let first = await window();
       opened = true;
       // Still inside the launch: an app that quits here, or a caller that stopped waiting, fails it. A window that loaded
@@ -319,16 +328,18 @@ export class AppProcess {
    * Starts the binary and follows it (`watch`). Nothing is awaited: a binary
    * that cannot start shows as a process that ended.
    */
-  private start(setup: LaunchSetup): { readonly app: RunningApp; readonly launched: () => void } {
+  private start(setup: LaunchSetup): { readonly app: RunningApp; readonly launched: () => void; readonly attached: Promise<void> } {
     const { appPath, launchArguments } = setup.app;
+    // An app launched from its path is held before its ready event until the engine attached. A packaged binary is
+    // not: its first window may run before the engine holds it.
+    const hold = appPath === undefined ? undefined : { ...holdFirstWindows(setup.userDataDir), entry: path.resolve(setup.projectRoot, appPath) };
     const args = [
       `--user-data-dir=${setup.userDataDir}`,
-      // The app makes its first window in its ready handler, maybe before the browser reads the engine's first command:
-      // that window may not be held, and its first document can start before it emulates a touchscreen. Every renderer
+      // A window that is not held can start its first document before it emulates a touchscreen. Every renderer
       // reads this switch as it starts, so every document has touch events from its first script. The switch alone
       // leaves `navigator.maxTouchPoints` at 0 and the pointer media queries on a mouse, which only emulation changes.
       ...(this.options.touchscreen ? ['--touch-events=enabled'] : []),
-      ...(appPath === undefined ? [] : [path.resolve(setup.projectRoot, appPath)]),
+      ...(hold === undefined ? [] : [...hold.args, hold.entry]),
       ...(launchArguments ?? []),
       ...(setup.extra?.args ?? []),
     ];
@@ -348,8 +359,8 @@ export class AppProcess {
     process.onWaitingForInspector(() => void connected.then((client) => client?.close()));
     void process.exited.then(() => connected.then((client) => client?.close()));
     const app: RunningApp = { process, main, withoutMain, pages: new Map(), held: new HeldInput() };
-    const watched = this.watch(app, setup.events);
-    return { app, launched: watched.launched };
+    const watched = this.watch(app, setup.events, hold?.release);
+    return { app, launched: watched.launched, attached: watched.attached };
   }
 
   /**
@@ -364,10 +375,11 @@ export class AppProcess {
    * that started it chose the window it ends on, which is the first: a
    * splash registered before it is not. The main process's lines wait in
    * the same line during the launch, so the two keep the order they came
-   * in. It returns where the main process's lines go, and `launched`, which
-   * ends that second wait once the launch is over.
+   * in. It returns where the main process's lines go, `launched`, which
+   * ends that second wait once the launch is over, and `attached`, which
+   * settles once new windows are held and the app's start, if held, let go.
    */
-  private watch(app: RunningApp, events: AppEvents): { readonly log: AppReport['log']; readonly launched: () => void } {
+  private watch(app: RunningApp, events: AppEvents, releaseFile: string | undefined): { readonly log: AppReport['log']; readonly launched: () => void; readonly attached: Promise<void> } {
     const { root } = app.process.browser;
     const current = (): boolean => this.app === app;
     const replaced = (): boolean => this.app !== undefined && this.app !== app;
@@ -448,7 +460,7 @@ export class AppProcess {
     });
     void root.send('Target.setDiscoverTargets', { discover: true }).catch(() => undefined);
     // Each new window waits, before its first document runs a script, for the scripts the reader depends on (`follow`).
-    void holdNewWindows(root).catch(() => undefined);
+    const attached = holdNewWindows(root, releaseFile);
     void app.process.exited.then((exit) => {
       for (const page of app.pages.values()) page.emit('close');
       app.pages.clear();
@@ -460,6 +472,7 @@ export class AppProcess {
     });
     return {
       log: report.log,
+      attached,
       launched: () => {
         launching = false;
         release();
@@ -494,7 +507,8 @@ export class AppProcess {
     // other dialog goes to the handler `context.onDialog` registered.
     session.on('Page.javascriptDialogOpening', ({ type, message }) => {
       const answer = async (accept: boolean): Promise<void> => {
-        await session.send('Page.handleJavaScriptDialog', { accept });
+        // A first script can open the dialog before Chromium marks the new page active in the browser process.
+        await retryWhileCommitting(() => session.send('Page.handleJavaScriptDialog', { accept }), new Deadline(ANSWER_MS));
       };
       if ((type !== 'alert' && type !== 'confirm') || !report.current()) {
         void answer(type === 'beforeunload').catch(() => undefined);
@@ -551,7 +565,6 @@ export class AppProcess {
       session.send('Page.getFrameTree').then(({ frameTree }) => {
         mainFrame ??= frameTree.frame.id;
       }),
-      session.send('Log.enable'),
       // A hidden or background window still takes focus, as the window a user works in does.
       session.send('Emulation.setFocusEmulationEnabled', { enabled: true }),
     ]) {
@@ -721,7 +734,7 @@ async function loaded(app: RunningApp, pages: () => PageTarget[], deadline: Dead
         app.wakeLaunch = resolve;
       });
       const open = pages();
-      const ready = await Promise.all(open.map((page) => parsed(page, Math.min(ANSWER_MS, deadline.remaining()))));
+      const ready = await Promise.all(open.map((page) => parsed(page, app.process.browser.root, new Deadline(Math.min(ANSWER_MS, deadline.remaining())))));
       const first = open.find((page, index) => ready[index] === true && !page.isClosed());
       if (first !== undefined) return first;
       if (deadline.expired()) break;
@@ -740,12 +753,19 @@ async function loaded(app: RunningApp, pages: () => PageTarget[], deadline: Dead
  * once: the target's own address, which names the page being loaded, says the
  * window is not there yet.
  */
-async function parsed(page: PageTarget, withinMs: number): Promise<boolean> {
+async function parsed(page: PageTarget, root: Session, deadline: Deadline): Promise<boolean> {
   // A renderer that crashed or is busy never answers, and a window that closed fails the read: neither is loaded.
-  const read = await answerWithin(page.session.send('Runtime.evaluate', { expression: '[document.readyState, location.href]', returnByValue: true }), withinMs);
+  const read = await answerWithin(page.session.send('Runtime.evaluate', { expression: '[document.readyState, location.href]', returnByValue: true }), deadline.remaining());
   if (read === undefined) return false;
   const [state, address] = read.result.value as [string, string];
-  if (address === 'about:blank' && page.url() !== address && page.url() !== '') return false;
+  if (address === 'about:blank') {
+    // A window held from its start attached with no address, and hears of its page only once that commits. The browser
+    // already names the page it is loading.
+    const info = await answerWithin(root.send('Target.getTargetInfo', { targetId: page.targetId }), deadline.remaining());
+    if (info === undefined) return false;
+    const { url } = info.targetInfo;
+    if (url !== address && url !== '') return false;
+  }
   return state === 'interactive' || state === 'complete';
 }
 

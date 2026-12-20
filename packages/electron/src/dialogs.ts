@@ -6,6 +6,7 @@
  */
 
 import { ConfigurationError, EngineError, InfrastructureError, TestError } from '@e2e-dev/core/engine';
+import { closedWindow } from './errors.ts';
 
 /** An `alert` or `confirm` as a test's handler sees it. Electron has no `prompt`. */
 export interface Dialog {
@@ -76,26 +77,33 @@ export class DialogRouter {
       await dialog.answer(false).catch(() => undefined);
       return;
     }
-    if (typeof handler === 'string') {
-      await dialog.answer(handler === 'accept').catch(() => undefined);
-      return;
-    }
     let decided = false;
     let answered = false;
+    let refused: unknown;
     const answer = async (accept: boolean): Promise<void> => {
       decided = true;
-      await dialog.answer(accept);
+      try {
+        await dialog.answer(accept);
+      } catch (cause) {
+        refused = cause;
+        throw cause;
+      }
       answered = true;
     };
     try {
-      await handler({ type, message, accept: () => answer(true), dismiss: () => answer(false) });
+      if (typeof handler === 'string') await answer(handler === 'accept');
+      else await handler({ type, message, accept: () => answer(true), dismiss: () => answer(false) });
       if (decided) return;
       // Left open, it would block the page and surface later as an unrelated timeout.
       await dialog.answer(false).catch(() => undefined);
       fail(new EngineError('INVALID_STATE', `dialog handler returned without calling accept or dismiss for ${type} dialog: ${message}`, { retryable: false }));
     } catch (cause) {
-      fail(classified(cause) ? cause : new EngineError('ENGINE_FAILURE', `dialog handler failed: ${cause instanceof Error ? cause.message : String(cause)}`, { retryable: false, cause }));
       if (!answered) await dialog.answer(false).catch(() => undefined);
+      // A window that closed took its dialog with it: nothing is left open to report.
+      if (cause === refused && closedWindow(cause)) return;
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      if (typeof handler === 'string') fail(new EngineError('ENGINE_FAILURE', `could not ${handler} the ${type} dialog: ${reason}`, { retryable: false, cause }));
+      else fail(classified(cause) ? cause : new EngineError('ENGINE_FAILURE', `dialog handler failed: ${reason}`, { retryable: false, cause }));
     }
   }
 }

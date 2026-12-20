@@ -126,7 +126,6 @@ describe('the app log', () => {
       },
     });
     await context.onDialog('accept');
-    // FIXME: Under load, app.open() sometimes times out when a dialog opens while the first window loads (ENG-1893).
     await context.app.open();
 
     await expect.poll(() => dialogs.length).toBe(5);
