@@ -325,7 +325,7 @@ export class Mouse {
     return this.placed && this.x === x && this.y === y;
   }
 
-  /** Forgets where the pointer is, once other input such as a touch moved the browser's pointer, so the next press moves there first. */
+  /** Forgets where the pointer is, once other input such as a touch moved the browser's pointer or a new document came under it, so the next press moves there first. */
   clearPlaced(): void {
     // A move still on its way must not mark the pointer placed once it is answered.
     this.moveSeq += 1;

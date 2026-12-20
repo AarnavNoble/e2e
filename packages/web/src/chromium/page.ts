@@ -2193,6 +2193,8 @@ export class CdpPage {
       }
     }
     if (navigated) {
+      // A new document never saw the pointer arrive, so a press where it rests moves there first, as a person's does.
+      this.mouse.clearPlaced();
       // A new document runs in a new renderer, so a crash before it is over: its frames are masked as any other's.
       this.crashedSessions.delete(session);
       // The frames of the document it replaced went with it. Chromium reports each of them detached, but one whose report

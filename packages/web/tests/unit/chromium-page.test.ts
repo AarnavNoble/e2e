@@ -137,6 +137,12 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body></html>`,
   // The button stops taking a press, or stops being the one the locator named, as the pointer enters it.
   '/disables-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.disabled = true">Save</button><script>globalThis.taps = 0;</script></body>`,
+  // A drawing tool that knows where the pointer is only from the moves it saw.
+  '/tracks-pointer': `<!doctype html><body><div id="board" style="width:300px;height:200px">Board</div><script>
+    let last = null;
+    board.addEventListener('mousemove', (event) => { last = [event.offsetX, event.offsetY]; });
+    board.addEventListener('mousedown', () => { board.dataset.stroke = last === null ? 'no pointer position' : 'stroke at ' + last; });
+  </script></body>`,
   '/renames-on-hover': `<!doctype html><body><button onclick="globalThis.taps += 1" onpointerenter="this.textContent = 'Delete'">Save</button><script>globalThis.taps = 0;</script></body>`,
   // A drag inside a frame an ancestor scales: a point of the frame's viewport is not the page's point less the frame's origin.
   '/scaled-drag': `<!doctype html><body style="margin:0"><div style="transform:scale(0.5);transform-origin:0 0;margin-left:100px">
@@ -625,6 +631,19 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect(performOnNode(own, registry, button!.ref, { kind: 'tap' }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
       expect(await own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.taps')).toBe(0);
       expect(own.mouse.pressed()).toEqual([]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('moves the pointer before a press where it rested once a new document loaded under it', async () => {
+    const own = await tab('/tracks-pointer');
+    try {
+      for (const load of ['first', 'again'] as const) {
+        if (load === 'again') await own.navigate(`${origin}/tracks-pointer`, { timeoutMs: 10_000, waitUntil: 'load' });
+        await performOnNode(own, registry, (await onlyNode(own, '#board')).ref, { kind: 'tap' }, call());
+        expect(await own.evaluateMainWorld<string>(own.mainFrame, 'board.dataset.stroke'), load).toBe('stroke at 150,100');
+      }
     } finally {
       await own.close();
     }
