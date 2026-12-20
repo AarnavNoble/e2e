@@ -180,6 +180,23 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await rawIds('text:light=/^Hello/')).toEqual([]);
   });
 
+  it('keeps an or() inside a has filter in document order across an open shadow root, as outside the filter', async () => {
+    await setBoth('<article data-testid="account"><div id="profile"></div><div data-testid="fallback">No priority</div></article>', () => {
+      document.getElementById('profile')!.attachShadow({ mode: 'open' }).innerHTML = '<div data-testid="profile"><span data-testid="vip">Priority</span></div>';
+    });
+    const byTestId = (value: string, scope?: LocatorExpression): LocatorExpression => ({
+      kind: 'query',
+      query: { kind: 'testId', value: { kind: 'string', value, exact: true } },
+      ...(scope === undefined ? {} : { scope }),
+    });
+    const preferred: LocatorExpression = { kind: 'index', index: 'first', source: { kind: 'union', left: byTestId('profile'), right: byTestId('fallback') } };
+    const pwPreferred = pwPage.getByTestId('profile').or(pwPage.getByTestId('fallback')).first();
+    expect(await pwPreferred.getAttribute('data-testid')).toBe('profile');
+    expect(await pwPage.getByTestId('account').filter({ has: pwPreferred.getByTestId('vip') }).count()).toBe(1);
+    expect((await handle.locate(preferred, op)).map((node) => node.testId)).toEqual(['profile']);
+    expect(await handle.locate({ kind: 'filter', source: byTestId('account'), has: byTestId('vip', preferred) }, op)).toHaveLength(1);
+  });
+
   it('validates CSS syntax up front while matching Playwright on empty-prefix non-CSS chains, shorthand quotes, and uppercase pseudo-classes', async () => {
     await setBoth(`
       <article data-testid="art">First</article>

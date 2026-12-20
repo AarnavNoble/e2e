@@ -1084,7 +1084,7 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
             const right = await evalInSubtree(expr.right, subRoot, override);
             const merged = new Map<string, SemanticNode>();
             for (const item of [...left, ...right]) merged.set(item.ref.id, item);
-            return locatorOrder([...merged.values()].toSorted((a, b) => position(a) - position(b)));
+            return [...merged.values()].toSorted((a, b) => position(a) - position(b));
           }
         }
       };
