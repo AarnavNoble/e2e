@@ -955,10 +955,15 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
     undefined,
     async () => {
       if (before === undefined) return target();
-      // `dragstart` can move, hide, or replace the drop zone: find it again when it no longer sits at the earlier point.
+      // `dragstart` or the first move's `dragenter` can move, hide, or replace the drop zone, or move or cover the frame it
+      // is in: find it again unless a drop at the earlier point still reaches it through every frame.
       const { node, found } = before;
       const still = await op(node, 'hitTest', found.local.x, found.local.y).catch(() => undefined);
-      return still?.ok === true ? found.point : target();
+      if (still?.ok !== true) return target();
+      const placed = await toPage(page, node.frameId, found.local).catch(() => undefined);
+      if (placed?.hit !== true) return target();
+      const now = whole(placed.point);
+      return now.x === found.point.x && now.y === found.point.y ? found.point : target();
     },
   );
 }
