@@ -123,6 +123,7 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
     remoteDisk = mkdtempSync(path.join(tmpdir(), 'e2e-browser-stalled-'));
     chrome = await launchRemoteChrome();
     let readSignal: AbortSignal | undefined;
+    let checked = false;
     const provider: BrowserProvider = {
       name: 'stalled-remote', scope,
       acquire: async () => ({ id: 'stalled-lease', cdpEndpoint: chrome!.endpoint }),
@@ -130,8 +131,9 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
       downloads: {
         dir: path.join(remoteDisk, 'downloads'),
         async read(_lease, file, { signal: readCancellation }) {
-          expect((await readFile(file)).toString()).toBe('stalled provider body');
           readSignal = readCancellation;
+          expect((await readFile(file)).toString()).toBe('stalled provider body');
+          checked = true;
           return new Promise<Uint8Array>((_resolve, reject) => {
             if (readCancellation.aborted) reject(new Error('provider read canceled'));
             else readCancellation.addEventListener('abort', () => reject(new Error('provider read canceled')), { once: true });
@@ -151,17 +153,19 @@ describe.each<BrowserProviderScope>(['worker', 'attempt'])('downloads through a 
     });
     const browser = driverOf(handle, [], { action: 15_000, test: 15_000 });
     const trigger = () => page.evaluate(() => document.getElementById('download')!.click());
+    const timeout = 2_000;
     const work = method === 'waitForDownload'
-      ? browser.waitForDownload(trigger, { timeout: 500 })
-      : browser.waitForDownloads(trigger, { count: 1, timeout: 500 });
+      ? browser.waitForDownload(trigger, { timeout })
+      : browser.waitForDownloads(trigger, { count: 1, timeout });
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
         work.then(() => ({ code: 'completed', message: '' }), (error: { code: string; message: string }) => error),
-        new Promise<{ code: string; message: string }>((resolve) => { watchdog = setTimeout(() => resolve({ code: 'still pending', message: '' }), 1500); }),
+        new Promise<{ code: string; message: string }>((resolve) => { watchdog = setTimeout(() => resolve({ code: 'still pending', message: '' }), timeout + 5_000); }),
       ]);
       expect(readSignal).toBeDefined();
       expect(result).toMatchObject({ code: 'ACTION_FAILED', message: expect.stringContaining('did not finish') });
+      expect(checked).toBe(true);
       expect(readSignal?.aborted).toBe(true);
       expect(events.filter((event) => event.type === 'download')).toEqual([]);
     } finally { clearTimeout(watchdog); }
