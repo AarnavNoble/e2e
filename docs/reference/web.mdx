@@ -932,7 +932,9 @@ await screen.mouse.up();
 ```
 
 `move(x, y)` moves the pointer, `wheel(deltaX, deltaY)` scrolls, and `down`
-and `up` press and release the primary button.
+and `up` press and release the primary button. On Chromium, pressing `Escape`
+during an HTML drag cancels the drag, as it does for a user: the page gets
+`dragend` and no `keydown`, and `up` drops nothing.
 
 #### WebMCP
 

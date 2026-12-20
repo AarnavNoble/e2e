@@ -161,6 +161,17 @@ const PAGES: Readonly<Record<string, string>> = {
   // A row's :hover rule shows a part beside the frame and moves the frame, while the button keeps its box in the frame.
   '/frame-shifts-on-hover': `<!doctype html><body style="margin:0"><style>#row { display: flex; justify-content: flex-end; width: 400px } #reveal { display: none; width: 120px; height: 60px } #row:hover #reveal { display: block }</style>
     <div id="row"><iframe id="f" srcdoc="<body style='margin:0'><button id='b' style='width:80px;height:40px'>Target</button></body>" style="width:100px;height:60px;border:0"></iframe><div id="reveal">Reveal</div></div></body>`,
+  // A clip dragged over a timeline, which records the drag and key events it gets.
+  '/drag-escape': `<!doctype html><body style="margin:0"><style>div { width: 200px; height: 80px }</style><div id="clip" draggable="true">Clip</div><div id="track">Timeline</div><script>
+    globalThis.events = [];
+    const clip = document.querySelector('#clip');
+    const track = document.querySelector('#track');
+    clip.addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'clip'));
+    clip.addEventListener('dragend', () => globalThis.events.push('dragend'));
+    track.addEventListener('dragover', (event) => event.preventDefault());
+    track.addEventListener('drop', (event) => { event.preventDefault(); globalThis.events.push('drop'); });
+    addEventListener('keydown', (event) => globalThis.events.push(event.key));
+  </script></body>`,
   // `dragstart` takes the source out of the document and the drop zone off the screen.
   '/drag-loses-both': `<!doctype html><body><div id="src" draggable="true" style="width:60px;height:30px;background:#ccc">Drag</div><div id="dst" ondragover="event.preventDefault()" style="width:60px;height:30px;background:#eee">Drop</div><script>
     globalThis.ended = 0;
@@ -724,6 +735,24 @@ describe('CdpPage regressions on real Chromium', () => {
       const target = await onlyNode(own, '#dst');
       await expect(performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(1_500))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
       await expect.poll(() => own.evaluateMainWorld<number>(own.mainFrame, 'globalThis.ended')).toBe(1);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('cancels an HTML drag on Escape, so the release drops nothing, and types Escape once no drag is held', async () => {
+    const own = await tab('/drag-escape');
+    const events = (): Promise<string[]> => own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.events');
+    try {
+      await own.mouse.move(30, 30);
+      await own.mouse.down();
+      await own.mouse.move(30, 110);
+      await own.mouse.move(40, 110);
+      await own.keyboard.press('Escape');
+      await expect.poll(events).toEqual(['dragend']);
+      await own.mouse.up();
+      await own.keyboard.press('Escape');
+      expect(await events()).toEqual(['dragend', 'Escape']);
     } finally {
       await own.close();
     }

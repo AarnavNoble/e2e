@@ -74,6 +74,8 @@ export class HeldInput {
 export class Keyboard {
   /** Keys currently held on this tab, in press order (`id -> name`). */
   private readonly heldKeys = new Map<string, string>();
+  /** Cancels the tab's HTML drag, if one is in progress. */
+  private cancelDrag: (() => Promise<boolean>) | undefined;
 
   constructor(
     private readonly session: Session,
@@ -110,9 +112,16 @@ export class Keyboard {
     this.held.keyboards.delete(this);
   }
 
+  /** Lets Escape cancel the HTML drag `cancel` reports, as the system's drag loop does. */
+  cancelsDrag(cancel: () => Promise<boolean>): void {
+    this.cancelDrag = cancel;
+  }
+
   /** Presses a physical key, or a Unicode character with no physical key on a US keyboard. */
   async down(name: string): Promise<void> {
     const key = this.describe(name);
+    // An intercepted drag runs no drag loop in the browser to take Escape: cancel it here, and the page gets no keydown, as with a person's drag.
+    if (key.code === 'Escape' && this.cancelDrag !== undefined && await this.cancelDrag()) return;
     const id = key.code || key.key;
     const previous = this.heldKeys.get(id);
     this.heldKeys.set(id, name);
@@ -308,7 +317,9 @@ export class Mouse {
     private readonly keyboard: Keyboard,
     private readonly held = keyboard.held,
     private readonly dragProbe?: DragProbe,
-  ) {}
+  ) {
+    keyboard.cancelsDrag(() => this.cancelDrag());
+  }
 
   /** The buttons this tab's pointer holds, in the order they went down. */
   pressed(): readonly MouseButton[] {
@@ -495,6 +506,16 @@ export class Mouse {
       await this.session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount, ...state });
     }
     this.drop(button);
+  }
+
+  /** Cancels the HTML drag in progress, if any: the page gets `dragend` with no drop, and the button stays held until `up`. */
+  private async cancelDrag(): Promise<boolean> {
+    const data = this.dragData;
+    if (data === undefined) return false;
+    this.dragData = undefined;
+    const { x, y, modifiers } = this.state();
+    await this.session.send('Input.dispatchDragEvent', { type: 'dragCancel', x, y, data, modifiers });
+    return true;
   }
 
   /** Clicks with the requested modifiers and consecutive click counts. */
