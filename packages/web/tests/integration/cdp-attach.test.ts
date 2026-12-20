@@ -26,7 +26,8 @@ describe('web engine over CDP', () => {
 
   beforeAll(async () => {
     app = await startFixtureApp();
-    chrome = await launchRemoteChrome();
+    // Chromium: keep the history test's cached documents even under memory pressure.
+    chrome = await launchRemoteChrome(['--enable-features=MemoryConsumerModeOverrides:BackForwardCache/disabled']);
   }, 60_000);
 
   afterAll(async () => {
@@ -67,7 +68,7 @@ describe('web engine over CDP', () => {
     expect(chrome.proc.exitCode).toBeNull();
   }, 60_000);
 
-  it('moves through history on the attached remote, and refuses a forward with no page after the current one', async () => {
+  it('traverses same-document and cached history on the remote and refuses forward at the end', async () => {
     const { worker } = await startWorker(web({ connect: { cdpEndpoint: () => chrome.endpoint } }), { app: appAt(app.url) });
     try {
       const { handle, close } = await openHandle(worker);
@@ -83,6 +84,17 @@ describe('web engine over CDP', () => {
       expect(await browser.shown.url()).toBe(`${app.url}/next`);
       await expect(browser.shown.forward()).rejects.toMatchObject({ code: 'NOT_ACTIONABLE', message: 'the tab has no page to go forward to' });
       expect(await browser.shown.url()).toBe(`${app.url}/next`);
+
+      await browser.shown.navigate('/form#section');
+      await browser.shown.evaluate("window.marker = 'form'");
+      await browser.shown.navigate('/login');
+      await browser.shown.evaluate("window.marker = 'login'");
+      await browser.shown.back();
+      expect(await browser.shown.url()).toBe(`${app.url}/form#section`);
+      expect(await browser.shown.evaluate('window.marker')).toBe('form');
+      await browser.shown.forward();
+      expect(await browser.shown.url()).toBe(`${app.url}/login`);
+      expect(await browser.shown.evaluate('window.marker')).toBe('login');
       await close();
     } finally {
       await worker.dispose(cleanup());
