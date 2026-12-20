@@ -483,7 +483,7 @@ describe('contenteditable editing hosts', () => {
     expect(await page.getByRole('textbox', { name: 'Message' }).getAttribute('data-testid')).toBe('explicit');
   });
 
-  it('keeps the whitespace an editor renders as its value, and reads an empty editor as an empty value', async () => {
+  it('keeps the whitespace and blank lines an editor renders as its value, and reads an empty editor as an empty value', async () => {
     await page.setContent(`
       <div contenteditable style="white-space: pre-wrap" aria-label="Code" data-testid="pre">  keep spaces  </div>
       <div contenteditable style="white-space: pre-wrap" aria-label="Lines" data-testid="lines"><p>line1</p><p>  line2</p></div>
@@ -492,6 +492,7 @@ describe('contenteditable editing hosts', () => {
       <div contenteditable aria-label="Empty" data-testid="empty"><p><br></p></div>
       <div contenteditable style="white-space: pre-wrap" aria-label="Empty pre" data-testid="empty-pre"><p><br></p></div>
       <div contenteditable aria-label="Blank" data-testid="blank"></div>
+      <div contenteditable style="white-space: pre-wrap" aria-label="Blank lines" data-testid="blank-lines"><div><br></div><div><br></div></div>
       <div contenteditable style="white-space: pre-wrap" aria-label="Slate" data-testid="slate"><div><span>﻿<br></span></div></div>
       <div contenteditable style="white-space: pre-wrap" aria-label="Slate lines" data-testid="slate-lines"><div><span>hi</span></div><div><span>﻿<br></span></div></div>
       <input aria-label="Field" value="  keep spaces  " data-testid="field">
@@ -505,6 +506,7 @@ describe('contenteditable editing hosts', () => {
     expect(nodes.get('empty')?.value).toBe('');
     expect(nodes.get('empty-pre')?.value).toBe('');
     expect(nodes.get('blank')?.value).toBe('');
+    expect(nodes.get('blank-lines')?.value).toBe('\n\n\n');
     expect(nodes.get('slate')?.value).toBe('');
     expect(nodes.get('slate-lines')?.value).toBe('hi\n\n');
     expect(nodes.get('field')?.value).toBe('  keep spaces  ');

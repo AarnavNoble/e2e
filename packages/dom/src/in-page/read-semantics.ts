@@ -2573,14 +2573,15 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       // An editor's document is its value, as a textarea's text is: kept as
       // rendered, spaces and newlines included. An empty editor renders
       // `<p><br></p>`, which innerText reads as a newline, so a document with
-      // no text nodes, or with only markup whitespace that renders as that one
-      // newline, is an empty value; typed spaces are text nodes and stay. The
-      // zero-width no-break space Slate and Quill pad an empty line with
-      // renders nothing, so it is no text either. Cut like text in the
-      // model-bound projection.
+      // no text, or with only markup whitespace, that renders as that one
+      // newline or as nothing is an empty value; typed spaces are text nodes
+      // and stay, and so do the blank lines Enter adds. The zero-width
+      // no-break space Slate and Quill pad an empty line with renders
+      // nothing, so it is no text either. Cut like text in the model-bound
+      // projection.
       const rendered = textOf(el).replace(/﻿/g, '');
       const text = textContentOf(el).replace(/﻿/g, '');
-      value = text === '' || (text.trim() === '' && rendered === '\n') ? '' : rendered;
+      value = text.trim() === '' && (rendered === '' || rendered === '\n') ? '' : rendered;
       if (projection.textLimit !== null) value = value.slice(0, projection.textLimit);
     } else if (
       projection.rangeValue && RANGE_ROLES.indexOf(implicitRole(el) ?? '') !== -1 &&
