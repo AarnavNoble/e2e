@@ -105,7 +105,9 @@ describe('screen.evaluate error boundaries', () => {
   });
 
   it('returns JSON only', async () => {
-    await page.setContent('<div></div>');
+    await page.setContent('<div></div><iframe srcdoc="<script>window.draft = { text: \'hello\' }; window.saved = new Date(0);</script>"></iframe>');
+    await expect(browser.shown.evaluate('frames[0].draft')).resolves.toEqual({ text: 'hello' });
+    await expect(browser.shown.evaluate('frames[0].saved')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: 'evaluate result must be JSON-safe' });
     await expect(browser.shown.evaluate('() => document.querySelector("div").getBoundingClientRect()'))
       .rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: 'evaluate result must be JSON-safe' });
     await expect(browser.shown.evaluate('() => document.body')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });

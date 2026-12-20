@@ -53,7 +53,6 @@ type EvaluationReport =
  */
 export function pageValueEncoder(): (root: unknown) => string | undefined {
   const { getPrototypeOf, keys } = ({}).constructor as ObjectConstructor;
-  const objectPrototype: unknown = getPrototypeOf({});
   const { isArray } = ([] as unknown[]).constructor as ArrayConstructor;
   const charCodeAt = ''.charCodeAt;
   const hex = '0123456789abcdef';
@@ -88,7 +87,8 @@ export function pageValueEncoder(): (root: unknown) => string | undefined {
     }
     const array = isArray(value);
     const prototype: unknown = getPrototypeOf(value);
-    if (!array && prototype !== objectPrototype && prototype !== null) return invalid('must be JSON-safe');
+    // A plain object of a same-origin frame inherits from that frame's own Object.prototype, which, like this one, inherits from nothing.
+    if (!array && prototype !== null && getPrototypeOf(prototype) !== null) return invalid('must be JSON-safe');
     for (let i = 0; i < ancestors.length; i++) {
       if (ancestors[i] === value) return invalid('contains a cycle');
     }
