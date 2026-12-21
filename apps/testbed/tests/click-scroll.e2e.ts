@@ -77,6 +77,23 @@ test.describe('page click scroll', { platforms: ['web'], tags: ['playwright'] },
     await screen.frameLocator('iframe').getByRole('button').tap({ timeout: 5000 });
   });
 
+  test('a click in an open popover ignores the overflow of the parents it escapes', async ({ screen }) => {
+    await screen.navigate(content(`
+      <style>
+        body { height: 3000px; }
+        .card { position: relative; overflow: hidden; height: 40px; margin-top: 450px; }
+        [popover] { position: absolute; top: 500px; left: 8px; margin: 0; }
+      </style>
+      <div class=card>
+        <button popovertarget=menu>More</button>
+        <div id=menu popover><button onclick="window.clicked = scrollY">Delete</button></div>
+      </div>
+    `));
+    await screen.getByRole('button', 'More').click();
+    await screen.getByRole('button', 'Delete').click();
+    expect(await screen.evaluate('[window.clicked, scrollY]')).toEqual([0, 0]);
+  });
+
   test('should scroll instantly on retry when scroll-behavior is smooth', async ({ screen }) => {
     await screen.navigate(content(`
       <style>

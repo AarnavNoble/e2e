@@ -678,7 +678,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       }
     };
     let position = getComputedStyle(target).position;
-    for (let parent = flatParent(target); parent !== null && position !== 'fixed'; parent = flatParent(parent)) {
+    for (let parent = inTopLayer(target) ? null : flatParent(target); parent !== null && position !== 'fixed'; parent = inTopLayer(parent) ? null : flatParent(parent)) {
       const style = getComputedStyle(parent);
       if (style.display === 'contents' || (position === 'absolute' && style.position === 'static')) continue;
       position = style.position;
@@ -696,6 +696,13 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const ratio = Math.min(1, inside / (box.width * box.height));
     return { intersects: inside > 0, ratio };
   };
+  const inTopLayer = (element: Element): boolean => [':popover-open', ':modal', ':fullscreen'].some((selector) => {
+    try {
+      return elMatches(element, selector);
+    } catch {
+      return false;
+    }
+  });
   const visible = (element: Element): boolean => {
     const style = getComputedStyle(element);
     if (style.display === 'contents') {
