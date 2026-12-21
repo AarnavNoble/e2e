@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright-core';
 import { callAborted, EngineError, FIRST_SCREEN, raceAbort, TestError, withinCleanupBudget, type EngineCall, type VideoSegment, type ViewportSize } from '@e2e-dev/core/engine';
-import { PageLogTracker, setContextOffline } from './app-log.ts';
+import { PageLogTracker } from './app-log.ts';
 import { attachPersistent, recoveryFailed, targetIdentity, type CdpEndpointResolver, type SessionBinding, type TargetIdentity } from './cdp-recovery.ts';
 import { withConnectionBudget, withOperationDeadline, type ConnectionBudget, type OperationBound } from './operation-budget.ts';
 import { RefIds, RefRegistry } from './refs.ts';
@@ -190,7 +190,7 @@ export class AttemptSession {
           for (const page of candidate.context.pages()) this.pageLogs.hold(page);
         }
         await this.options.configure(candidate.context);
-        if (this.offline) await setContextOffline(candidate.context, true);
+        if (this.offline) await candidate.context.setOffline(true);
         const opened = opening;
         opening = undefined;
         for (const page of opened) {
@@ -647,7 +647,7 @@ export class AttemptSession {
 
   async setOffline(offline: boolean): Promise<void> {
     this.offline = offline;
-    await setContextOffline(this.current().context, offline);
+    await this.current().context.setOffline(offline);
   }
 
   private async emulateOnOthers(context: BrowserContext, own: Page | null, emulate: (page: Page) => Promise<void>): Promise<void> {
