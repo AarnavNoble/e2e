@@ -234,8 +234,8 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
       playwright-core:
-        specifier: 1.66.0
-        version: 1.66.0
+        specifier: 1.66.1
+        version: 1.66.1
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1247,8 +1247,8 @@ importers:
         specifier: workspace:*
         version: link:../dom
       playwright-core:
-        specifier: 1.66.0
-        version: 1.66.0
+        specifier: 1.66.1
+        version: 1.66.1
       ws:
         specifier: 8.23.3
         version: 8.23.3
@@ -6304,6 +6304,11 @@ packages:
 
   playwright-core@1.66.0:
     resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -12496,6 +12501,8 @@ snapshots:
     optional: true
 
   playwright-core@1.66.0: {}
+
+  playwright-core@1.66.1: {}
 
   playwright@1.65.2:
     dependencies:
