@@ -10,6 +10,8 @@ const FRAME_MASK_TIMEOUT_MS = 2_000;
 
 const MAX_CLOSED_FIELDS = 64;
 
+const FONTS_TIMEOUT_MS = 5_000;
+
 interface Viewport {
   readonly width: number;
   readonly height: number;
@@ -331,7 +333,16 @@ function heldFailure(before: FrameMasks, now: FrameMasks | undefined): string | 
   return undefined;
 }
 
+async function settleFonts(page: CdpPage, budget: CallBudget): Promise<void> {
+  const timeoutMs = Math.min(FONTS_TIMEOUT_MS, budget.deadline.remaining() / 2);
+  if (timeoutMs < 1) return;
+  const ready = page.evaluateIsolated<void>(page.mainFrame, 'document.fonts.ready.then(() => undefined)');
+  await withTimeout(raceAbort(ready, budget.call.signal, 'screenshot fonts'), timeoutMs, busy).catch(() => undefined);
+}
+
 async function captureUnderMasks(page: CdpPage, region: Region, scale: 'css' | 'device', selector: string, budget: CallBudget): Promise<MaskedCapture> {
+  await settleFonts(page, budget);
+  budget.check();
   const changes = page.frameChanges;
   const generation = page.generation;
   const all = page.frames().filter((frame) => !page.sessionCrashed(frame.session));

@@ -480,6 +480,8 @@ const PAGES: Readonly<Record<string, string>> = {
 
 const SLOW_RESPONSE_MS = 5_000;
 
+const LATE_FONT_MS = 1_000;
+
 export interface FixtureApp {
   readonly url: string;
   readonly redirects: Map<string, string>;
@@ -495,6 +497,14 @@ export function startFixtureApp(): Promise<FixtureApp> {
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         response.end(HOME);
       }, SLOW_RESPONSE_MS);
+      request.on('close', () => clearTimeout(timer));
+      return;
+    }
+    if (url.pathname === '/late-font') {
+      const timer = setTimeout(() => {
+        response.writeHead(200, { 'content-type': 'font/ttf', 'cache-control': 'no-store' });
+        response.end();
+      }, LATE_FONT_MS);
       request.on('close', () => clearTimeout(timer));
       return;
     }

@@ -1203,6 +1203,28 @@ describe('web engine lifecycle', () => {
     });
   });
 
+  it('waits for the web fonts the page is loading before a screenshot and an observation\'s pixels', async () => {
+    await withHandle(web(), app, async (handle) => {
+      await handle.navigate({ url: `${app.url}/` }, operation());
+      const page = await testPage(handle);
+      const loadFont = (url: string) => page.evaluate((source: string) => {
+        const face = new FontFace('Late', `url(${source})`);
+        document.fonts.add(face);
+        face.load().catch(() => undefined);
+        return document.fonts.status;
+      }, url);
+      const fontsStatus = () => page.evaluate(() => document.fonts.status);
+
+      expect(await loadFont('/late-font?shot')).toBe('loading');
+      await handle.artifacts.screenshot({}, operation());
+      expect(await fontsStatus()).toBe('loaded');
+
+      expect(await loadFont('/late-font?observe')).toBe('loading');
+      expect((await handle.observe({ pixels: true }, operation())).pixels).toBeDefined();
+      expect(await fontsStatus()).toBe('loaded');
+    });
+  });
+
   it('masks secure fields in artifact screenshots', async () => {
     const engine = web();
     await withHandle(engine, app, async (handle) => {
