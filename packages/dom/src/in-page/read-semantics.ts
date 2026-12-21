@@ -170,6 +170,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     };
   };
 
+  const memoizedUp = <T,>(parentOf: (el: Element) => Element | null, compute: (el: Element) => T): ((el: Element) => T) => {
+    const cache = new Map<Element, T>();
+    return (el) => {
+      if (cache.has(el)) return cache.get(el) as T;
+      const chain = [el];
+      for (let up = parentOf(el); up !== null && !cache.has(up); up = parentOf(up)) chain.push(up);
+      for (let index = chain.length - 1; index >= 0; index -= 1) cache.set(chain[index]!, compute(chain[index]!));
+      return cache.get(el) as T;
+    };
+  };
+
   const ARIA_ROLES = [
     'alert', 'alertdialog', 'application', 'article', 'banner', 'blockquote', 'button', 'caption',
     'cell', 'checkbox', 'code', 'columnheader', 'combobox', 'complementary', 'contentinfo', 'definition',
@@ -526,7 +537,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return false;
   });
 
-  const isUndisplayed = memoized((el: Element): boolean => {
+  const isUndisplayed = memoizedUp((el) => flatParentOf(el), (el: Element): boolean => {
     const style = styleOf(el);
     if (style === undefined || style.display === 'none') return true;
     const parent = parentElOf(el);
@@ -1286,14 +1297,14 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return skip === '' ? !details.hasAttribute('open') : skipsContents(details, style);
   });
 
-  const isInClosedDetails = memoized((el: Element): boolean => {
+  const isInClosedDetails = memoizedUp((el) => flatParentOf(el), (el: Element): boolean => {
     const parent = flatParentOf(el);
     if (parent === null) return false;
     if (localOf(parent) === 'details' && isHtml(parent) && foldsBody(parent) && firstSummaryOf(parent) !== el) return true;
     return isInClosedDetails(parent);
   });
 
-  const isSkippedContent = memoized((el: Element): boolean => {
+  const isSkippedContent = memoizedUp((el) => flatParentOf(el), (el: Element): boolean => {
     const parent = flatParentOf(el);
     if (parent === null) return false;
     return skipsContents(parent, styleOf(parent)) || isSkippedContent(parent);
@@ -1341,7 +1352,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return typeof el.checkVisibility === 'function' ? !el.checkVisibility() : isSkippedContent(el) || isInClosedDetails(el);
   });
 
-  const isOutOfAriaTree = memoized((el: Element): boolean => {
+  const isOutOfAriaTree = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
     const parent = parentElOf(el);
     if (parent !== null && shadowRootOf(parent) !== null && assignedSlotOf(el) === null) return true;
     const style = styleOf(el);
@@ -1448,7 +1459,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return false;
   };
 
-  const transformMatrixOf = memoized((el: Element): readonly [number, number, number, number] | null => {
+  const transformMatrixOf = memoizedUp((el) => (isTopLayer(el) ? null : flatParentOf(el)), (el: Element): readonly [number, number, number, number] | null => {
     const parent = isTopLayer(el) ? null : flatParentOf(el);
     const isSvg = namespaceOf(el) === 'http://www.w3.org/2000/svg';
     const isOuterSvg = localOf(el) === 'svg' && (parent === null || namespaceOf(parent) !== 'http://www.w3.org/2000/svg' || localOf(parent) === 'foreignObject');
@@ -1750,7 +1761,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return root instanceof ShadowRoot ? root.host : null;
   };
 
-  const ariaDisabledInChain = memoized((el: Element): boolean => {
+  const ariaDisabledInChain = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
     const attribute = (getAttr(el, 'aria-disabled') ?? '').toLowerCase();
     if (attribute === 'true') return true;
     if (attribute === 'false') return false;
@@ -2079,7 +2090,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         }
         return false;
       };
-      const isDropped = memoized((el: Element): boolean => {
+      const isDropped = memoizedUp((el) => parentOrHostOf(el), (el: Element): boolean => {
         if (hidesSubtree(el, styleOf(el))) return true;
         if (slotPathOf(el).dropped) return true;
         const parent = parentOrHostOf(el);
