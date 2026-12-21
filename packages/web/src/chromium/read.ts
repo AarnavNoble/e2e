@@ -177,9 +177,10 @@ export interface ReadRequest {
   readonly labelPatterns?: readonly PageTextPattern[];
   readonly valued?: boolean;
   readonly narrow?: readonly SelectorNarrowStep[];
+  readonly narrowWithin?: readonly string[];
 }
 
-const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow) {
+const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow, narrowWithin) {
   const readSemantics = ${readSemanticsFunction.toString()};
   const encodeJsonTransfer = ${encodeJsonTransfer.toString()};
   const querySelectorAllDeep = ${querySelectorAllDeep.toString()};
@@ -254,10 +255,23 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
   const matched = Object.create(null);
   const invalid = Object.create(null);
   const keep = new Set();
+  const narrowing = Array.isArray(narrow) && narrow.length > 0 && selectors.length === 1;
+  let roots = document;
+  if (narrowing && Array.isArray(narrowWithin)) {
+    for (const scope of narrowWithin) {
+      try {
+        roots = querySelectorAllDeep(roots, scope, queryXPath);
+      } catch (error) {
+        invalid[scope] = error instanceof Error ? error.message : String(error);
+        roots = [];
+        break;
+      }
+    }
+  }
   for (const selector of selectors) {
     try {
-      let found = querySelectorAllDeep(document, selector, queryXPath);
-      if (Array.isArray(narrow) && narrow.length > 0 && selectors.length === 1) {
+      let found = querySelectorAllDeep(roots, selector, queryXPath);
+      if (narrowing) {
         for (const step of narrow) {
           if (step.kind === 'text') {
             const test = compilePageText(step.pattern);
@@ -535,6 +549,7 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     { value: request.valued === true },
     { value: request.labelPatterns ?? [] },
     { value: request.narrow ?? [] },
+    { value: request.narrowWithin ?? [] },
   ];
   if (!enterFrames) {
     const value: unknown = (await page.callFunction(frameId, PAGE_READ, args)).value;
@@ -598,6 +613,7 @@ export interface Walk {
   readonly steps?: readonly WalkStep[];
   readonly observedFrames?: readonly FrameDocument[];
   readonly narrow?: readonly SelectorNarrowStep[];
+  readonly narrowWithin?: readonly string[];
   readonly deadline: number;
   readonly signal: AbortSignal;
 }
@@ -669,7 +685,7 @@ async function readFrame(walk: Walk, frameId: string, depth: number, budget: num
       ...(walk.textPatterns === undefined ? {} : { textPatterns: walk.textPatterns }),
       ...(walk.labelPatterns === undefined ? {} : { labelPatterns: walk.labelPatterns }),
       ...(walk.valued === undefined ? {} : { valued: walk.valued }),
-      ...(depth === 0 && walk.narrow !== undefined ? { narrow: walk.narrow } : {}),
+      ...(depth === 0 && walk.narrow !== undefined ? { narrow: walk.narrow, ...(walk.narrowWithin === undefined ? {} : { narrowWithin: walk.narrowWithin }) } : {}),
     }),
     until - Date.now(),
     walk.signal,
