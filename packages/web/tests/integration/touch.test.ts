@@ -41,8 +41,8 @@ function wrapped(open: string, close: string): string {
   return `<!doctype html><style>body{margin:0}</style>${open}${content}${close}${LISTEN}`;
 }
 
-function framedList(before: string, frameStyle: string): string {
-  return `<!doctype html><style>body{margin:0}</style>${before}<iframe style="display:block;border:0;width:300px;height:300px;${frameStyle}" srcdoc="<style>body{margin:0}</style><div role='list' style='height:300px;overflow:auto'><div style='height:3000px'>Rows</div></div>"></iframe>`;
+function framedList(before: string, frameStyle: string, frameAttributes = ''): string {
+  return `<!doctype html><style>body{margin:0}</style>${before}<iframe ${frameAttributes} style="display:block;border:0;width:300px;height:300px;${frameStyle}" srcdoc="<style>body{margin:0}</style><div role='list' style='height:300px;overflow:auto'><div style='height:3000px'>Rows</div></div>"></iframe>`;
 }
 
 const ROUTES: Record<string, string> = {
@@ -153,6 +153,7 @@ const ROUTES: Record<string, string> = {
   '/clipped-list': `<!doctype html><style>body{margin:0}</style><div style="margin-top:300px;height:200px;overflow:clip"><div role="list" style="height:600px;overflow:auto"><div style="height:3000px">Rows</div></div></div><div style="height:2000px"></div>${LISTEN}`,
   '/iframe-list': `<!doctype html><style>body{margin:0}</style><div style="height:200px"></div><iframe style="border:0;width:300px;height:400px" srcdoc="<style>body{margin:0}</style><div role='list' style='height:400px;overflow:auto'><div style='height:3000px'>Rows</div></div>"></iframe><div style="height:2000px"></div>`,
   '/mirrored-list': framedList('', 'transform:scaleX(-1)'),
+  '/scriptless-frame-list': framedList('', '', 'sandbox="allow-same-origin"'),
   '/covered-frame-list': framedList('<style>body{height:3000px}</style><div style="position:fixed;left:0;right:0;top:0;height:500px;background:rgba(0,0,0,0.5)">Bar</div><div style="height:1500px"></div>', ''),
   '/upload': `<!doctype html><button id="pick">Upload</button><input id="file" type="file" style="display:none">${LISTEN}<script>
     window.uploaded = '';
@@ -833,9 +834,9 @@ describe('web({ touchscreen })', () => {
     expect(await session.screen.evaluate<number>(FRAME_LIST_TOP)).toBeGreaterThanOrEqual(200);
   });
 
-  it('swipes a list in a mirrored frame, and in a frame the page covers where the swipe would start until the frame scrolls clear', async () => {
+  it('swipes a list in a mirrored frame, in a sandboxed frame that runs no script, and in a frame the page covers where the swipe would start until the frame scrolls clear', async () => {
     await using session = await launch(touchHost);
-    for (const route of ['/mirrored-list', '/covered-frame-list']) {
+    for (const route of ['/mirrored-list', '/scriptless-frame-list', '/covered-frame-list']) {
       await session.screen.navigate(route);
       await session.screen.frameLocator('iframe').getByRole('list').swipe({ direction: 'down', timeout: 3_000 });
       expect(await session.screen.evaluate<number>(FRAME_LIST_TOP), route).toBeGreaterThanOrEqual(150);

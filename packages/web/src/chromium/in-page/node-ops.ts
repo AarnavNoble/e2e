@@ -652,11 +652,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (own !== null && ownPointReachable(element, own)) return null;
     return labelFallback(element)?.label ?? null;
   };
-  const intersection = (
+  const clippedRect = (
     target: Element,
-    box: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly width: number; readonly height: number } = elRect(target),
-  ): { readonly intersects: boolean; readonly ratio: number } => {
-    if (box.width <= 0 || box.height <= 0) return { intersects: false, ratio: 0 };
+    box: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number },
+  ): { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number } => {
     let left = Math.max(0, box.left);
     let top = Math.max(0, box.top);
     let right = Math.min(viewWidth(), box.right);
@@ -685,6 +684,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       position = style.position;
       clip(parent, style);
     }
+    return { left, top, right, bottom };
+  };
+  const intersection = (
+    target: Element,
+    box: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly width: number; readonly height: number } = elRect(target),
+  ): { readonly intersects: boolean; readonly ratio: number } => {
+    if (box.width <= 0 || box.height <= 0) return { intersects: false, ratio: 0 };
+    const { left, top, right, bottom } = clippedRect(target, box);
     const inside = Math.max(0, right - left) * Math.max(0, bottom - top);
     const ratio = Math.min(1, inside / (box.width * box.height));
     return { intersects: inside > 0, ratio };
@@ -1131,8 +1138,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         return false;
       };
       const needsTwoFrames = scrolled || initial.own === null || animated();
+      const scriptless = document.visibilityState !== 'hidden' && matchMedia('(scripting: none)').matches;
       const frame = (): Promise<boolean> => {
-        if (document.visibilityState === 'hidden') return Promise.resolve(false);
+        if (document.visibilityState === 'hidden' || scriptless) return Promise.resolve(false);
         return new Promise<boolean>((resolve) => {
           const clock = Reflect.get(window, '__pwClock') as ClockHost['__pwClock'];
           const native = clock?.builtins ?? window;
@@ -1166,7 +1174,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         const hadPending = pendingAnimation();
         const rendered = await frame();
         after = read();
-        moving = changed(before, after) || (rendered && (hadPending || pendingAnimation()));
+        moving = changed(before, after) || (rendered && (hadPending || pendingAnimation())) || (scriptless && animated());
       }
       if (after === null) return { box: null, moving: false };
       if (after.own !== null) return { box: after.own, moving };
@@ -1245,7 +1253,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         const settled = Math.abs(landed - start) <= 1 && afterExtent === extent && afterClientSize === clientSize && Math.abs(afterOffset - landed) <= 1;
         return { state: settled ? 'settled' : 'moved', from: far, extent: afterExtent };
       };
-      if (containerDoc.visibilityState === 'hidden') return Promise.resolve(read());
+      if (containerDoc.visibilityState === 'hidden' || view.matchMedia('(scripting: none)').matches) return Promise.resolve(read());
       return new Promise((resolve) => {
         let done = false;
         const finish = (): void => {
@@ -1307,7 +1315,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (box === null) return { ok: false, reason: 'it has no box on screen to swipe' };
       if (moving) return { ok: false, reason: 'it is still moving' };
       const element = live();
-      const shown = ownerDocOf(element).visibilityState === 'hidden' ? null : await new Promise<Rect | null>((resolve) => {
+      const doc = ownerDocOf(element);
+      const observed = (): Promise<Rect | null> => new Promise<Rect | null>((resolve) => {
         const clock = Reflect.get(window, '__pwClock') as ClockHost['__pwClock'];
         const native = clock?.builtins ?? window;
         const observer = new IntersectionObserver(([entry]) => {
@@ -1322,6 +1331,12 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         }, 100);
         observer.observe(element);
       });
+      const clipped = (): Rect | null => {
+        const { left, top, right, bottom } = clippedRect(element, elRect(element));
+        return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+      };
+      let shown: Rect | null = null;
+      if (doc.visibilityState !== 'hidden') shown = (doc.defaultView ?? window).matchMedia('(scripting: none)').matches ? clipped() : await observed();
       return shown === null ? { ok: false, reason: 'it is outside the viewport' } : { ok: true, box, shown };
     },
     commitSetValue(value) {
@@ -1345,8 +1360,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     async fillValue(value) {
       const ready = ops.checkEditable();
       if (!ready.ok) return { kind: 'set', result: ready };
+      const view = (owner?.ownerDocument ?? document).defaultView ?? window;
       const drainMicrotasks = (): Promise<void> =>
-        new Promise<void>((resolve) => {
+        view.matchMedia('(scripting: none)').matches ? Promise.resolve() : new Promise<void>((resolve) => {
           if (typeof MessageChannel === 'function') {
             const channel = new MessageChannel();
             channel.port1.addEventListener('message', () => resolve(), { once: true });
@@ -1354,7 +1370,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
             channel.port2.postMessage(null);
             return;
           }
-          const view = (owner?.ownerDocument ?? document).defaultView ?? window;
           const clock = Reflect.get(view, '__pwClock') as ClockHost['__pwClock'];
           (clock?.builtins ?? view).setTimeout(resolve, 0);
         });
@@ -1460,7 +1475,7 @@ export function mayAffectGeometry(animation: Animation): boolean {
 }
 
 export function nextFrame(): Promise<void> {
-  if (document.visibilityState === 'hidden') return Promise.resolve();
+  if (document.visibilityState === 'hidden' || matchMedia('(scripting: none)').matches) return Promise.resolve();
   const clock = Reflect.get(window, '__pwClock') as ClockHost['__pwClock'];
   const native = clock?.builtins ?? window;
   return new Promise((resolve) => {
