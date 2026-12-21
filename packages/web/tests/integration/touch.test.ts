@@ -71,6 +71,12 @@ const ROUTES: Record<string, string> = {
       document.getElementById('host').innerHTML = '<button aria-label="Like" style="width:120px;height:60px">Liked ' + window.clicks + '</button>';
     });
   </script>`,
+  '/remount': `<!doctype html><div id="host"><button style="width:120px;height:60px">Pay</button></div><script>
+    window.paid = [];
+    const host = document.getElementById('host');
+    host.addEventListener('click', (event) => window.paid.push(event.target.className));
+    host.addEventListener('touchstart', () => { host.innerHTML = '<button class="pressed" style="width:120px;height:60px">Pay</button>'; });
+  </script>`,
   '/moving': `<!doctype html><style>body{margin:0}</style><button id="b" style="position:fixed;left:0;top:0;width:80px;height:40px">Move</button>${LISTEN}<script>
     document.getElementById('b').addEventListener('touchstart', () => {
       document.getElementById('b').style.left = '300px';
@@ -504,6 +510,14 @@ describe('web({ touchscreen })', () => {
     expect(await session.screen.evaluate<[number, number][]>('window.touchPoints')).toEqual([[40, 20], [40, 20], [40, 20]]);
   });
 
+  it('taps a control the page remounts as the touch presses it, and the remounted control gets the click', async () => {
+    await using session = await launch(touchHost);
+    await session.screen.navigate('/remount');
+    await session.screen.getByRole('button', 'Pay').tap();
+    await session.screen.getByRole('button', 'Pay').tap();
+    expect(await session.screen.evaluate<string[]>('window.paid')).toEqual(['pressed', 'pressed']);
+  });
+
   it('dispatches touch hold for longPress() without advancing click detail', async () => {
     await using session = await launch(touchHost);
     await session.screen.navigate('/');
@@ -565,8 +579,9 @@ describe('web({ touchscreen })', () => {
     expect(await session.screen.evaluate<number>('window.lifts')).toBe(4);
   });
 
-  it('completes a drag or directional swipe within its timeout when its lift opens an alert the dialog handler answers only after that timeout', async () => {
+  it('completes a tap, drag, or directional swipe within its timeout when its lift opens an alert the dialog handler answers only after that timeout', async () => {
     for (const run of [
+      (session: Session) => session.screen.getByRole('button', 'Card').tap({ timeout: 1_200 }),
       (session: Session) => session.screen.getByRole('button', 'Card').dragTo(session.screen.getByRole('region', 'Drop'), { timeout: 1_200 }),
       (session: Session) => session.screen.getByRole('list').swipe({ direction: 'down', duration: 100, timeout: 1_200 }),
     ]) {

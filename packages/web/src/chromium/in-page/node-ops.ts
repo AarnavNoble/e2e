@@ -12,6 +12,8 @@ export interface WantedOption {
   readonly index?: number;
 }
 
+type TouchLanding = 'unseen' | 'touched' | 'missed' | 'clicked' | 'clickMissed';
+
 export type ScrollAlign = 'start' | 'center' | 'end';
 
 type ActionableProbe =
@@ -85,6 +87,9 @@ export interface NodeOps {
   box(): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
   watchPointer(): Element;
   pointerReached(): { readonly reached: boolean; readonly connected: boolean; readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null };
+  watchTouch(): Element;
+  touchLanded(): TouchLanding;
+  unwatchTouch(): TouchLanding;
   stableBox(): Promise<{ readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null; readonly moving: boolean }>;
   scrollIntoViewIfNeeded(label?: boolean): boolean;
   selectAll(): boolean;
@@ -143,6 +148,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const known = Reflect.get(globalThis, key) as WeakMap<Element, { reached: boolean; readonly stop: () => void }> | undefined;
     if (known !== undefined) return known;
     const created = new WeakMap<Element, { reached: boolean; readonly stop: () => void }>();
+    Reflect.set(globalThis, key, created);
+    return created;
+  };
+  const touchWatches = (): WeakMap<Element, { landing: TouchLanding; readonly stop: () => void }> => {
+    const key = Symbol.for('e2e.touchWatches');
+    const known = Reflect.get(globalThis, key) as WeakMap<Element, { landing: TouchLanding; readonly stop: () => void }> | undefined;
+    if (known !== undefined) return known;
+    const created = new WeakMap<Element, { landing: TouchLanding; readonly stop: () => void }>();
     Reflect.set(globalThis, key, created);
     return created;
   };
@@ -1083,6 +1096,79 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (owner !== null) watches.delete(owner);
       const connected = owner?.isConnected === true;
       return { reached: watch?.reached === true, connected, box: connected ? ops.box() : null };
+    },
+    watchTouch() {
+      const element = live();
+      const watches = touchWatches();
+      watches.get(element)?.stop();
+      const view = ownerDocOf(element).defaultView ?? globalThis;
+      const types = ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel', 'mousedown', 'mouseup', 'click'];
+      const settles = ['touchstart', 'touchend'];
+      const started = new Set<string>();
+      let at: { readonly clientX: number; readonly clientY: number } | undefined;
+      let movedAside = false;
+      const watch: { landing: TouchLanding; readonly stop: () => void } = {
+        landing: 'unseen',
+        stop: () => {
+          for (const type of types) EventTarget.prototype.removeEventListener.call(view, type, record, true);
+          for (const type of settles) EventTarget.prototype.removeEventListener.call(view, type, settled);
+        },
+      };
+      const hits = (point: { readonly clientX: number; readonly clientY: number }): boolean => hitTestFor(element, point.clientX, point.clientY).ok;
+      const block = (event: Event): void => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      const record = (event: Event): void => {
+        if (!event.isTrusted) return;
+        const { type } = event;
+        if (type === 'pointerdown' || type === 'touchstart') {
+          if (started.has(type)) {
+            watch.stop();
+            return;
+          }
+          started.add(type);
+          if (watch.landing === 'unseen') {
+            at = type === 'pointerdown' ? (event as PointerEvent) : (event as TouchEvent).touches[0];
+            if (at !== undefined) watch.landing = hits(at) ? 'touched' : 'missed';
+          }
+          if (watch.landing === 'missed') block(event);
+          return;
+        }
+        if (watch.landing === 'missed') {
+          block(event);
+          if (type === 'touchend' || type === 'touchcancel') watch.stop();
+          return;
+        }
+        if (watch.landing !== 'touched' && watch.landing !== 'clickMissed') return;
+        if (type === 'pointerup' && at !== undefined && !hits(at)) movedAside = true;
+        if (type !== 'mousedown' && type !== 'mouseup' && type !== 'click') return;
+        if (watch.landing === 'touched') watch.landing = hits(event as MouseEvent) ? 'clicked' : 'clickMissed';
+        if (watch.landing !== 'clickMissed') {
+          watch.stop();
+          return;
+        }
+        block(event);
+        if (type === 'click') watch.stop();
+      };
+      const settled = (event: Event): void => {
+        if (!event.isTrusted || watch.landing !== 'touched' || at === undefined || movedAside) return;
+        if (!hits(at)) watch.stop();
+      };
+      for (const type of types) EventTarget.prototype.addEventListener.call(view, type, record, { capture: true, passive: false });
+      for (const type of settles) EventTarget.prototype.addEventListener.call(view, type, settled, { passive: false });
+      watches.set(element, watch);
+      return element;
+    },
+    touchLanded() {
+      return (owner === null ? undefined : touchWatches().get(owner))?.landing ?? 'unseen';
+    },
+    unwatchTouch() {
+      const watches = touchWatches();
+      const watch = owner === null ? undefined : watches.get(owner);
+      watch?.stop();
+      if (owner !== null) watches.delete(owner);
+      return watch?.landing ?? 'unseen';
     },
     dragTargetPreview() {
       const element = live();

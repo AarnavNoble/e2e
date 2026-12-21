@@ -128,7 +128,7 @@ const PAGES: Readonly<Record<string, string>> = {
   </script></body>`,
   '/resorts': `<!doctype html><body style="margin:0"><ul id="rows" style="list-style:none;margin:0;padding:0"><li><button style="width:160px;height:40px">Bet Arsenal</button></li><li><button style="width:160px;height:40px">Bet Spurs</button></li></ul><script>
     globalThis.hits = [];
-    for (const button of document.querySelectorAll('button')) button.addEventListener('click', () => hits.push(button.textContent));
+    document.addEventListener('click', (event) => hits.push(event.target.textContent));
     const hitTest = Document.prototype.elementFromPoint;
     document.elementFromPoint = function (x, y) {
       if (globalThis.armed) {
@@ -829,6 +829,51 @@ describe('CdpPage regressions on real Chromium', () => {
       await expect(performOnNode(own, registry, arsenal!.ref, { kind: 'tap' }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
       expect(await own.evaluateMainWorld<boolean>(own.mainFrame, 'globalThis.armed')).toBe(false);
       expect(await hits()).toEqual(['Bet Arsenal']);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('presses nothing on the row a re-sort moves under a touch tap before its touch, its lift, or its click lands', async () => {
+    const own = await tab('/resorts');
+    try {
+      await own.session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      const hits = (): Promise<string[]> => own.evaluateMainWorld<string[]>(own.mainFrame, 'globalThis.hits');
+      const resort = 'rows.append(rows.firstElementChild)';
+      const send = own.session.send.bind(own.session) as (method: string, params?: unknown) => Promise<unknown>;
+      let before: { readonly type: string; readonly expression: string } | undefined;
+      own.session.send = (async (method: string, params?: { type?: string }) => {
+        if (before !== undefined && method === 'Input.dispatchTouchEvent' && params?.type === before.type) {
+          const { expression } = before;
+          before = undefined;
+          await send('Runtime.evaluate', { expression });
+        }
+        return send(method, params);
+      }) as typeof own.session.send;
+      const tapOn = async (name: string): Promise<void> => {
+        const [button] = await nodesOn(own, role('button', name));
+        await performOnNode(own, registry, button!.ref, { kind: 'tap' }, call(), { touchscreen: true });
+      };
+      for (const [type, expression, code] of [
+        ['touchStart', resort, 'NODE_STALE'],
+        ['touchStart', 'rows.replaceChildren(...[...rows.children].reverse().map((row) => row.cloneNode(true)))', 'NODE_STALE'],
+        ['touchEnd', resort, 'ACTION_MAY_HAVE_COMMITTED'],
+      ] as const) {
+        before = { type, expression };
+        await expect(tapOn('Bet Arsenal')).rejects.toMatchObject({ code });
+        expect(before).toBeUndefined();
+        expect(await hits()).toEqual([]);
+      }
+      await tapOn('Bet Spurs');
+      expect(await hits()).toEqual(['Bet Spurs']);
+      await own.evaluateMainWorld(own.mainFrame, 'hits.length = 0');
+
+      for (const kind of ['tap', 'doubleTap'] as const) {
+        await own.evaluateMainWorld(own.mainFrame, `addEventListener('pointerup', () => addEventListener('touchend', () => ${resort}, { once: true }), { capture: true, once: true })`);
+        const [moved] = await nodesOn(own, role('button', 'Bet Arsenal'));
+        await expect(performOnNode(own, registry, moved!.ref, { kind }, call(), { touchscreen: true })).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+        expect(await hits()).toEqual([]);
+      }
     } finally {
       await own.close();
     }
