@@ -1564,8 +1564,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
   const shadowOf = (element: Element): ShadowRoot | null => (rawShadowRoot !== undefined ? rawShadowRoot.call(element) : element.shadowRoot);
   const deep = (scope: QueryRoot): Element[] => {
     const out: Element[] = [];
-    const visit = (parent: QueryRoot | Element): void => {
-      const shadows: ShadowRoot[] = [];
+    const visit = (parent: QueryRoot | Element, own: ShadowRoot | null): void => {
+      const shadows: ShadowRoot[] = own === null ? [] : [own];
       const walkTree = (node: QueryRoot | Element): void => {
         for (let child = firstElChild(node); child !== null; child = nextElSibling(child)) {
           out.push(child);
@@ -1575,15 +1575,9 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         }
       };
       walkTree(parent);
-      for (const shadow of shadows) visit(shadow);
+      for (const shadow of shadows) visit(shadow, null);
     };
-    if (nodeTypeOf(scope) === 1) {
-      const shadow = shadowOf(scope as Element);
-      visit(scope);
-      if (shadow !== null) visit(shadow);
-    } else {
-      visit(scope);
-    }
+    visit(scope, nodeTypeOf(scope) === 1 ? shadowOf(scope as Element) : null);
     return out;
   };
   const cssEscapeEnd = (source: string, start: number): number => {

@@ -195,6 +195,15 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await handle.locate({ kind: 'filter', source: byTestId('account'), has: byTestId('vip', preferred) }, op)).toHaveLength(1);
   });
 
+  it("lists a scope host's own shadow matches before its slotted children's shadow matches", async () => {
+    await setBoth('<x-drawer><button data-testid="light">Light</button><x-action></x-action></x-drawer>', () => {
+      const drawer = document.querySelector('x-drawer')!;
+      drawer.attachShadow({ mode: 'open' }).innerHTML = '<button data-testid="expand">Expand</button><slot></slot>';
+      drawer.querySelector('x-action')!.attachShadow({ mode: 'open' }).innerHTML = '<button data-testid="close">Close</button>';
+    });
+    await expectSameAsPlaywright('x-drawer >> button', ['light', 'expand', 'close']);
+  });
+
   it('validates CSS syntax up front while matching Playwright on empty-prefix non-CSS chains, shorthand quotes, and uppercase pseudo-classes', async () => {
     await setBoth(`
       <article data-testid="art">First</article>
