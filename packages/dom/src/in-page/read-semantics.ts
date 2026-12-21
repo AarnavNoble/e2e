@@ -1828,6 +1828,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (dialog === undefined) return undefined;
     const ancestors = new Set<Element>();
     for (let up = parentOrHostOf(dialog); up !== null; up = parentOrHostOf(up)) ancestors.add(up);
+    for (let up = flatParentOf(dialog); up !== null; up = flatParentOf(up)) ancestors.add(up);
     return {
       placeOf(el) {
         if (ancestors.has(el)) return 'ancestor';
@@ -2673,14 +2674,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
     if (OPAQUE_TAGS.indexOf(tag) !== -1 && (tag !== 'svg' || el.querySelector(SVG_LISTED) === null)) return;
     if (skipsContents(el, style)) return;
-    for (const child of childrenOf(el)) walk(child, nextParent);
     const shadow = shadowRootOf(el);
-    if (shadow !== null) {
-      for (const child of childrenOf(shadow)) walk(child, nextParent);
-    }
+    for (const child of shadow !== null ? childrenOf(shadow) : slottedChildrenOf(el) ?? childrenOf(el)) walk(child, nextParent);
     for (const target of owned) {
       if (!walked.has(target) && !isDroppedAbove(target)) walk(target, nextParent);
     }
+  };
+
+  const slottedChildrenOf = (el: Element): Element[] | null => {
+    if (localOf(el) !== 'slot' || !isHtml(el)) return null;
+    const assigned = (el as HTMLSlotElement).assignedElements();
+    return assigned.length === 0 ? null : assigned;
   };
 
   const modal = modalScopeOf(ownerDocOf(element));
