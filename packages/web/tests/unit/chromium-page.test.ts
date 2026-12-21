@@ -103,6 +103,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/zoomed-frame': `<!doctype html><body style="margin:0">
     <iframe id="z" style="zoom:2;display:block;width:200px;height:150px;border:0" srcdoc="<body style='margin:0'><button id='wrong' style='position:absolute;left:25px;top:25px;width:40px;height:30px' onclick=&quot;this.dataset.hit='wrong'&quot;>Wrong</button><button id='right' style='position:absolute;left:80px;top:70px;width:40px;height:30px' onclick=&quot;this.dataset.hit='right'&quot;>Right</button></body>"></iframe>
   </body>`,
+  '/cancel-upload': `<!doctype html><body><input id="u" type="file" oncancel="this.dataset.cancelled = 'yes'"><button id="pick" onclick="document.querySelector('#u').click()">Pick</button></body>`,
   '/rotated-clipped': `<!doctype html><body><button style="position:fixed;left:-64px;top:90px;width:160px;height:26px;transform:rotate(45deg);transform-origin:left center" onclick="this.textContent = 'Clicked'">Release</button></body>`,
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
   '/reuse-upload': `<!doctype html><body><input id="u" type="file" multiple hidden><button id="all" onclick="const input = document.querySelector('#u'); input.click(); input.multiple = false">Import all</button></body>`,
@@ -1232,6 +1233,18 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(await own.evaluateMainWorld<string>(own.mainFrame, 'globalThis.imported')).toBe('team.csv');
     } finally {
       rmSync(directory, { recursive: true, force: true });
+      await own.close();
+    }
+  });
+
+  it('lets a tap that opens a file chooser no upload waits for cancel it, also after an upload through a chooser', async () => {
+    const own = await tab('/cancel-upload');
+    try {
+      await performOnNode(own, registry, (await onlyNode(own, '#pick')).ref, { kind: 'setInputFilePayloads', files: [{ name: 'a.txt', mimeType: 'text/plain', buffer: new TextEncoder().encode('a') }] }, call());
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, 'document.querySelector("#u").files[0].name')).toBe('a.txt');
+      await performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'tap' }, call());
+      await expect.poll(() => own.evaluateMainWorld<string | undefined>(own.mainFrame, 'document.querySelector("#u").dataset.cancelled')).toBe('yes');
+    } finally {
       await own.close();
     }
   });
