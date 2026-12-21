@@ -1013,11 +1013,13 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
             const scopes = resolveExpression(within, documentRoots(document, scopeRoots.get(document) ?? []), resolveOptions(document));
             return markOf(await scopedMatches(node.selector, scopes, document), document);
           }
-          const iframes = [...(answers.get(node.selector) ?? [])].filter((id) => read.documentOf.get(id) === scope && byId.get(id)?.role !== 'document');
-          if (iframes.length === 0) throw new EngineError('FRAME_NOT_FOUND', `no frame matches ${JSON.stringify(node.selector)}`, { retryable: true });
-          if (iframes.length > 1) throw new EngineError('FRAME_AMBIGUOUS', `${iframes.length} frames match ${JSON.stringify(node.selector)}`, { retryable: false });
-          const iframe = byId.get(iframes[0]!);
-          const inner = read.frameDocuments.get(iframes[0]!);
+          const matched = [...(answers.get(node.selector) ?? [])].filter((id) => read.documentOf.get(id) === scope);
+          if (matched.length === 0) throw new EngineError('FRAME_NOT_FOUND', `no frame matches ${JSON.stringify(node.selector)}`, { retryable: true });
+          if (matched.length > 1) throw new EngineError('FRAME_AMBIGUOUS', `${matched.length} frames match ${JSON.stringify(node.selector)}`, { retryable: false });
+          const element = matched[0]!;
+          if (!read.frameElements.has(element)) throw new TestError('INVALID_LOCATOR', `the frame selector ${JSON.stringify(node.selector)} matches an element that is not an <iframe>`);
+          const iframe = byId.get(element);
+          const inner = read.frameDocuments.get(element);
           const documents = (iframe?.children ?? []).filter((child) => inner !== undefined && read.documentOf.get(child.ref.id) === inner);
           if (inner === undefined || documents.length === 0) throw new EngineError('FRAME_NOT_FOUND', `the frame ${JSON.stringify(node.selector)} has no document to read yet`, { retryable: true });
           scopeRoots.set(inner, documents);
