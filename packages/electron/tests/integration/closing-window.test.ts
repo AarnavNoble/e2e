@@ -77,6 +77,7 @@ describe('a window closed by its own input on Electron', () => {
     await session.app.open();
     for (const [name, input] of inputs) {
       const popup = await session.waitForScreen(() => session.screen.getByRole('button', 'Open').click());
+      await expect.poll(() => popup.getByRole('checkbox', 'ShadowCloseOnChange').count(), { message: name }).toBe(1);
       await input(popup);
       await expect.poll(async () => (await session.screens()).length, { message: name }).toBe(1);
     }
@@ -92,10 +93,7 @@ describe('a window closed by its own input on Electron', () => {
       ["press('Shift+Enter')", (popup) => popup.getByRole('button', 'CloseOnClick').press('Shift+Enter')],
       ["keyboard.press('Escape')", (popup) => popup.keyboard.press('Escape')],
       ["keyboard.press('Shift+Enter')", (popup) => popup.keyboard.press('Shift+Enter')],
-      ['tapAt() on mousedown', async (popup) => {
-        await expect.poll(() => popup.getByRole('button', 'CloseOnMouseDown').count()).toBe(1);
-        await popup.tapAt({ x: 100, y: 90 });
-      }],
+      ['tapAt() on mousedown', (popup) => popup.tapAt({ x: 100, y: 90 })],
     ]);
   });
 

@@ -83,6 +83,7 @@ function windowOf(options: WindowOptions = {}): { readonly window: AppWindow; re
       return {};
     },
     isDetached: () => closed,
+    onConnectionClose: () => () => undefined,
   } as unknown as Session;
   const target = { session };
   const held = new HeldInput();

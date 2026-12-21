@@ -121,6 +121,7 @@ export class Connection {
   private readonly pending = new Map<number, Pending>();
   private readonly sessions = new Map<string, Session>();
   private closed = false;
+  private readonly closeHandlers = new Set<() => void>();
 
   constructor(private readonly transport: Transport) {
     this.root = new Session(this, '');
@@ -160,6 +161,15 @@ export class Connection {
     this.handleClose();
   }
 
+  onClose(handler: () => void): () => void {
+    if (this.closed) {
+      handler();
+      return () => undefined;
+    }
+    this.closeHandlers.add(handler);
+    return () => void this.closeHandlers.delete(handler);
+  }
+
   private dispatch(message: Message): void {
     if (message.id !== undefined) {
       const pending = this.pending.get(message.id);
@@ -193,6 +203,8 @@ export class Connection {
     this.pending.clear();
     for (const session of this.sessions.values()) session.markDetached();
     this.sessions.clear();
+    for (const handler of this.closeHandlers) handler();
+    this.closeHandlers.clear();
   }
 }
 
@@ -226,6 +238,10 @@ export class Session {
 
   isDetached(): boolean {
     return this.detached;
+  }
+
+  onConnectionClose(handler: () => void): () => void {
+    return this.connection.onClose(handler);
   }
 
   markDetached(): void {

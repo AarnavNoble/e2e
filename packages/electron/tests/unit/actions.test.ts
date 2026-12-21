@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { performOnNode, type ActionContext } from '../../src/actions.ts';
+import { performOnNode, pressKey, type ActionContext } from '../../src/actions.ts';
 import { Budget } from '../../src/budget.ts';
+import { Connection } from '../../src/cdp/connection.ts';
 import { DevTools } from '../../src/devtools.ts';
 import type { NodeOps } from '../../src/in-page/node-ops.ts';
 import { PageTarget } from '../../src/page.ts';
@@ -89,5 +90,62 @@ describe('fill', () => {
 
     expect(calls).toEqual([[5, 'checkEditable'], [5, 'setValue'], [5, 'selectContents']]);
     expect(sent).toContain('Input.insertText');
+  });
+});
+
+describe('pressKey', () => {
+  it('fails at once when the browser connection drops after a navigation while the key is sent, not at its deadline', async () => {
+    let receive: (message: string) => void = () => undefined;
+    let drop: () => void = () => undefined;
+    let page: PageTarget | undefined;
+    const connection = new Connection({
+      send: (message) => {
+        const { id, method }: { readonly id: number; readonly method: string } = JSON.parse(message);
+        if (method === 'Runtime.evaluate') queueMicrotask(() => receive(JSON.stringify({ id, result: { result: { value: true } } })));
+        if (method === 'Input.dispatchKeyEvent') queueMicrotask(() => {
+          page?.navigatedToDocument();
+          drop();
+        });
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: (handler) => {
+        drop = handler;
+      },
+      close: () => undefined,
+    });
+    page = new PageTarget('T1', connection.session('S1'), 'file:///popup.html');
+    const budget = new Budget({ signal: new AbortController().signal, timeoutMs: 2000, origin: 'test' }, 'keyboard.press');
+    await expect(budget.run(() => pressKey({ page, serial: 1 } as AppWindow, 'Escape', budget))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    expect(budget.deadline.remaining()).toBeGreaterThan(1000);
+  });
+
+  it('fails at once when the browser connection drops after the key\'s session detached, not at its deadline', async () => {
+    let receive: (message: string) => void = () => undefined;
+    let drop: () => void = () => undefined;
+    let page: PageTarget | undefined;
+    const connection = new Connection({
+      send: (message) => {
+        const { id, method }: { readonly id: number; readonly method: string } = JSON.parse(message);
+        if (method === 'Runtime.evaluate') queueMicrotask(() => receive(JSON.stringify({ id, result: { result: { value: true } } })));
+        if (method === 'Input.dispatchKeyEvent') queueMicrotask(() => {
+          page?.navigatedToDocument();
+          receive(JSON.stringify({ method: 'Target.detachedFromTarget', params: { sessionId: 'S1' } }));
+          setImmediate(drop);
+        });
+      },
+      onMessage: (handler) => {
+        receive = handler;
+      },
+      onClose: (handler) => {
+        drop = handler;
+      },
+      close: () => undefined,
+    });
+    page = new PageTarget('T1', connection.session('S1'), 'file:///popup.html');
+    const budget = new Budget({ signal: new AbortController().signal, timeoutMs: 2000, origin: 'test' }, 'keyboard.press');
+    await expect(budget.run(() => pressKey({ page, serial: 1 } as AppWindow, 'Escape', budget))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+    expect(budget.deadline.remaining()).toBeGreaterThan(1000);
   });
 });

@@ -642,13 +642,13 @@ async function closedAlone(page: PageTarget, budget: Budget, navigations: number
   if (signal.aborted) return false;
   const stops: (() => void)[] = [];
   try {
-    if (!page.isClosed() && !page.isCrashed() && page.documentNavigations === navigations) {
+    if (!page.isClosed() && !page.isCrashed() && (page.documentNavigations === navigations || page.session.isDetached())) {
       await answerWithin(
         new Promise<void>((resolve) => {
           const done = (): void => resolve();
           stops.push(page.on('close', done), page.on('navigate', done), page.on('crash', done));
           signal.addEventListener('abort', done, { once: true });
-          stops.push(() => signal.removeEventListener('abort', done));
+          stops.push(() => signal.removeEventListener('abort', done), page.session.onConnectionClose(done));
           page.session.send('Runtime.evaluate', { expression: '!window.closed', returnByValue: true }).then(({ result }) => {
             if (result.value === true) done();
           }, () => undefined);
