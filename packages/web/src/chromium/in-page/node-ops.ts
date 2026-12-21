@@ -59,7 +59,7 @@ export interface NodeOps {
   followLabel(): Element | null;
   checkControlEnabled(): Readiness;
   readCheckedAsLeft(): boolean | null;
-  takesDirectory(): boolean;
+  fileInputKind(): { readonly directory: boolean; readonly multiple: boolean };
   setFiles(files: readonly { readonly name: string; readonly mimeType: string; readonly base64: string; readonly lastModified?: number; readonly relativePath?: string }[], inDocument?: boolean): void;
   checkVisible(): Readiness;
   checkConnected(): Readiness;
@@ -1010,8 +1010,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       fire(element);
       return { ok: true };
     },
-    takesDirectory() {
-      return owner instanceof HTMLInputElement && owner.webkitdirectory;
+    fileInputKind() {
+      const input = owner instanceof HTMLInputElement ? owner : null;
+      return { directory: input?.webkitdirectory === true, multiple: input?.multiple === true };
     },
     clearFiles(inDocument = true) {
       const input = fileInput(inDocument);

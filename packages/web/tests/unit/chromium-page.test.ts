@@ -105,6 +105,7 @@ const PAGES: Readonly<Record<string, string>> = {
   </body>`,
   '/rotated-clipped': `<!doctype html><body><button style="position:fixed;left:-64px;top:90px;width:160px;height:26px;transform:rotate(45deg);transform-origin:left center" onclick="this.textContent = 'Clicked'">Release</button></body>`,
   '/upload': '<!doctype html><body><input id="u" type="file"></body>',
+  '/reuse-upload': `<!doctype html><body><input id="u" type="file" multiple hidden><button id="all" onclick="const input = document.querySelector('#u'); input.click(); input.multiple = false">Import all</button></body>`,
   '/directory-upload': `<!doctype html><body><input id="d" type="file" webkitdirectory onchange="event.stopImmediatePropagation(); globalThis.imported = this.files[0].name"></body>`,
   '/declared-closed': '<!doctype html><body><div><template shadowrootmode="closed"><input type="password" value="hunter2"></template></div></body>',
   '/attached-closed': `<!doctype html><body><div id="host"></div><script>
@@ -1202,6 +1203,20 @@ describe('CdpPage regressions on real Chromium', () => {
       expect(await own.evaluateMainWorld<string[]>(own.mainFrame, `(async () => { const [file] = document.querySelector('#u').files; return [file.name, file.type, await file.text()]; })()`)).toEqual(['notes.txt', 'text/plain', 'carried']);
       expect(methods).not.toContain('DOM.setFileInputFiles');
       await expect(performOnNode(own, registry, (await onlyNode(own, '#u')).ref, { kind: 'setInputFiles', paths: ['/no/such/file'] }, call(), { remote: true })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      await own.close();
+    }
+  });
+
+  it('refuses several files for a chooser whose input the app made single after opening it', async () => {
+    const own = await tab('/reuse-upload');
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'e2e-upload-'));
+    try {
+      const files = ['one.csv', 'two.csv'].map((name) => path.join(directory, name));
+      for (const file of files) writeFileSync(file, 'id');
+      await expect(performOnNode(own, registry, (await onlyNode(own, '#all')).ref, { kind: 'setInputFiles', paths: files }, call())).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      expect(await own.evaluateMainWorld<number>(own.mainFrame, 'document.querySelector("#u").files.length')).toBe(0);
     } finally {
       rmSync(directory, { recursive: true, force: true });
       await own.close();

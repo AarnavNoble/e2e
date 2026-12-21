@@ -634,10 +634,7 @@ async function setInputFiles(step: Step, upload: Upload): Promise<void> {
   if (state === 'chooser') {
     return step.page.withFileChooser(
       () => primaryTap(step),
-      ({ frameId, backendNodeId, mode }) => {
-        if (count > 1 && mode === 'selectSingle') throw new TestError('INVALID_ARGUMENT', 'setInputFiles: Non-multiple file input can only accept single file');
-        return withHandle(step, (objectId) => attach(step.budget, { page: step.page, frameId, objectId }, upload, false), { frameId, backendNodeId: backendNodeId ?? -1 });
-      },
+      ({ frameId, backendNodeId }) => withHandle(step, (objectId) => attach(step.budget, { page: step.page, frameId, objectId }, upload, false), { frameId, backendNodeId: backendNodeId ?? -1 }),
       Math.max(1, step.deadline.remaining()),
       step.call.signal,
     );
@@ -646,23 +643,19 @@ async function setInputFiles(step: Step, upload: Upload): Promise<void> {
 }
 
 async function attach(budget: CallBudget, input: { page: CdpPage; frameId: string; objectId: string }, upload: Upload, inDocument: boolean): Promise<void> {
-  if (upload.kind === 'payloads') {
-    if (upload.files.length === 0) {
-      await sendOp(budget, input, 'clearFiles', inDocument);
-      return;
-    }
-    budget.check();
-    const takesDirectory = await op(input, 'takesDirectory');
-    if (takesDirectory) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: [webkitdirectory] input requires passing a path to a directory');
-    await sendOp(budget, input, 'setFiles', upload.files, inDocument);
-    return;
-  }
-  if (upload.paths.length === 0) {
+  const count = upload.kind === 'paths' ? upload.paths.length : upload.files.length;
+  if (count === 0) {
     await sendOp(budget, input, 'clearFiles', inDocument);
     return;
   }
   budget.check();
-  const takesDirectory = await op(input, 'takesDirectory');
+  const { directory: takesDirectory, multiple } = await op(input, 'fileInputKind');
+  if (count > 1 && !multiple && !takesDirectory) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: Non-multiple file input can only accept single file');
+  if (upload.kind === 'payloads') {
+    if (takesDirectory) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: [webkitdirectory] input requires passing a path to a directory');
+    await sendOp(budget, input, 'setFiles', upload.files, inDocument);
+    return;
+  }
   if (upload.directory && !takesDirectory) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: File input does not support directories, pass individual files instead');
   if (!upload.directory && takesDirectory) throw new TestError('INVALID_ARGUMENT', 'setInputFiles: [webkitdirectory] input requires passing a path to a directory');
   const { carried } = upload;

@@ -274,7 +274,6 @@ export interface FileChooser {
   readonly session: Session;
   readonly frameId: string;
   readonly backendNodeId: number | undefined;
-  readonly mode: 'selectSingle' | 'selectMultiple';
 }
 
 export interface ChildSessionInfo {
@@ -2058,8 +2057,8 @@ export class CdpPage {
         const record = this.openDialogs.find((dialog) => dialog.session === session && dialog.open);
         if (record !== undefined) this.dialogDone(record);
       }),
-      session.on('Page.fileChooserOpened', ({ frameId, mode, backendNodeId }) => {
-        this.chooserWaits.shift()?.({ session, frameId, mode, backendNodeId });
+      session.on('Page.fileChooserOpened', ({ frameId, backendNodeId }) => {
+        this.chooserWaits.shift()?.({ session, frameId, backendNodeId });
       }),
       session.on('Target.attachedToTarget', (event) => this.trackChildAttached(event, session)),
       session.on('Target.detachedFromTarget', ({ sessionId }) => this.childDetached(sessionId)),
