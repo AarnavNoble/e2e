@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { compileEvaluation, decodeEvaluation, pageFunctionSource, pageValueEncoder } from '../../src/evaluation.ts';
+import type { JsonValue } from '@e2e-dev/core';
+import { compileEvaluation, decodeEvaluation, encodeArgument, pageFunctionSource, pageValueEncoder } from '../../src/evaluation.ts';
 
-async function run(source: string, hasArgument: boolean, arg?: unknown): Promise<unknown> {
-  return decodeEvaluation(await compileEvaluation(source, hasArgument)(arg));
+async function run(source: string, hasArgument: boolean, arg?: JsonValue): Promise<unknown> {
+  return decodeEvaluation(await compileEvaluation(source, hasArgument)(encodeArgument(arg)));
 }
 
 describe('compileEvaluation', () => {
@@ -74,6 +75,16 @@ describe('pageValueEncoder', () => {
 
   it('returns no text for an undefined root', () => {
     expect(encodePageValue(undefined)).toBeUndefined();
+  });
+});
+
+describe('encodeArgument', () => {
+  it('rejects a Proxy that is a Secret only on its first read', () => {
+    let brandReads = 0;
+    const flipping = new Proxy({ token: 'value' }, {
+      get: (target, key) => (typeof key === 'symbol' && brandReads++ === 0 ? true : Reflect.get(target, key)),
+    });
+    expect(() => encodeArgument({ flipping })).toThrow(expect.objectContaining({ code: 'POLICY_DENIED' }));
   });
 });
 

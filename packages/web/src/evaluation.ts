@@ -1,5 +1,5 @@
 import type { JsonValue } from '@e2e-dev/core';
-import { TestError } from '@e2e-dev/core/engine';
+import { ConfigurationError, isSecret, TestError, validateJsonValue } from '@e2e-dev/core/engine';
 import { message } from './support.ts';
 
 export const KEEP_NAMES_HELPER = "const __name = ((define) => (target, value) => define(target, 'name', { value, configurable: true }))(({}).constructor.defineProperty);";
@@ -30,6 +30,67 @@ export function pageFunctionSource(fn: (...args: never[]) => unknown): string {
       throw new TestError('EVALUATE_FAILED', 'page function cannot be serialized', { cause });
     }
   }
+}
+
+export function encodeArgument(arg: unknown): unknown {
+  const copies = new Map<object, object>();
+  const copy = (value: unknown): unknown => {
+    if (typeof value !== 'object' || value === null) return value;
+    const known = copies.get(value);
+    if (known !== undefined) return known;
+    if (isSecret(value)) throw new ConfigurationError('POLICY_DENIED', 'evaluate argument must not contain a Secret');
+    const prototype: unknown = Object.getPrototypeOf(value);
+    if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) throw new TestError('INVALID_ARGUMENT', 'evaluate argument must be JSON-safe');
+    const target: unknown[] | Record<string, unknown> = Array.isArray(value) ? [] : {};
+    copies.set(value, target);
+    if (Array.isArray(target)) {
+      for (const item of Array.from(value as readonly unknown[])) target.push(copy(item));
+    } else {
+      for (const [key, item] of Object.entries(value)) Object.defineProperty(target, key, { value: copy(item), writable: true, enumerable: true, configurable: true });
+    }
+    return target;
+  };
+  const snapshot = copy(arg);
+  validateJsonValue(snapshot, 'evaluate argument');
+  const seen = new Map<object, number>();
+  const encode = (value: unknown): unknown => {
+    if (typeof value !== 'object' || value === null) return value;
+    const at = seen.get(value);
+    if (at !== undefined) return [2, at];
+    seen.set(value, seen.size);
+    if (Array.isArray(value)) return [0, value.map(encode)];
+    return [1, Object.entries(value).flatMap(([key, item]) => [key, encode(item)])];
+  };
+  return snapshot === undefined ? undefined : encode(snapshot);
+}
+
+function pageArgumentDecoder(): (wire: unknown) => unknown {
+  const built: object[] = [];
+  const decode = (wire: unknown): unknown => {
+    if (typeof wire !== 'object' || wire === null) return wire;
+    const node = wire as readonly [number, unknown];
+    const kind = node[0];
+    if (kind === 2) return built[node[1] as number];
+    const parts = node[1] as readonly unknown[];
+    if (kind === 0) {
+      const list: unknown[] = [];
+      built[built.length] = list;
+      for (let i = 0; i < parts.length; i++) list[i] = decode(parts[i]);
+      return list;
+    }
+    /* oxlint-disable oxc/no-accumulating-spread -- assignment cannot make an own key over an inherited read-only key or setter, a literal can without the page's mutable Object intrinsics, and it respreads only for inherited keys */
+    let record: Record<string, unknown> = {};
+    for (let i = 0; i < parts.length; i += 2) {
+      const key = parts[i] as string;
+      if (key in record) record = { ...record, [key]: undefined };
+      else record[key] = undefined;
+    }
+    /* oxlint-enable oxc/no-accumulating-spread */
+    built[built.length] = record;
+    for (let i = 0; i < parts.length; i += 2) record[parts[i] as string] = decode(parts[i + 1]);
+    return record;
+  };
+  return decode;
 }
 
 type EvaluationReport =
@@ -99,10 +160,11 @@ export function compileEvaluation(source: string, hasArgument: boolean): (arg: u
     // oxlint-disable-next-line typescript/no-implied-eval -- makes the boundary self-contained for execution inside the page
     return new Function(`
       ${KEEP_NAMES_HELPER}
-      return (async (encode, run) => {
+      return (async (encode, decode, run) => {
         const report = (ok, key, text) => \`{"ok":\${ok}\${text === undefined ? '' : \`,"\${key}":\${text}\`}}\`;
         let value;
         try {
+          ${hasArgument ? 'arguments[0] = decode(arguments[0]);' : ''}
           value = await run();
         } catch (cause) {
           let message;
@@ -121,7 +183,7 @@ export function compileEvaluation(source: string, hasArgument: boolean): (arg: u
           }
           return '{"ok":false,"message":"evaluate result cannot be read"}';
         }
-      })((${pageValueEncoder.toString()})(), async () => ((result) => typeof result === 'function' ? result(${hasArgument ? 'arguments[0]' : ''}) : result)((${source}\n)));
+      })((${pageValueEncoder.toString()})(), (${pageArgumentDecoder.toString()})(), async () => ((result) => typeof result === 'function' ? result(${hasArgument ? 'arguments[0]' : ''}) : result)((${source}\n)));
     `) as (arg: unknown) => Promise<string>;
   } catch (cause) {
     throw new TestError('EVALUATE_FAILED', message(cause), { cause });

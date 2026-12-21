@@ -6,7 +6,6 @@ import {
   resolveNavigationUrl,
   scopeScreen,
   TestError,
-  validateJsonValue,
   type EngineApp,
   type EngineCall,
   type EngineStepBudget,
@@ -19,7 +18,7 @@ import {
 import type { ActionOptions } from '@e2e-dev/core';
 import type { Page } from 'playwright-core';
 import { classifyInputError } from './actions.ts';
-import { compileEvaluation, decodeEvaluation, pageFunctionSource } from './evaluation.ts';
+import { compileEvaluation, decodeEvaluation, encodeArgument, pageFunctionSource } from './evaluation.ts';
 import { readTab, waitForUrlStep } from './page-reads.ts';
 import type { FrameScreen, WebExtension, WebKeyboard, WebMouse, WebScreenMembers, WebTypeOptions } from './fixtures.ts';
 import { frameNode, selectorNode } from './locators.ts';
@@ -46,9 +45,8 @@ function requireSelector(method: string, selector: unknown): string {
 function evaluation(surface: PlaywrightSurface, step: EngineStepFactory): WebScreenMembers['evaluate'] {
   const evaluate = step({ name: 'screen.evaluate' }, async (call, fn: string | ((arg?: never) => JsonValue | Promise<JsonValue>), arg?: JsonValue): Promise<JsonValue> => {
     const source = typeof fn === 'string' ? fn : pageFunctionSource(fn);
-    validateJsonValue(arg, 'evaluate argument');
+    const input = encodeArgument(arg);
     const compiled = compileEvaluation(source, arg !== undefined);
-    const input: unknown = arg;
     const report = await surface.guard(call, 'evaluate', (operation) => surface.onTab(operation, async ({ page }) => {
       try {
         const handle = await page.evaluateHandle(compiled, input);
