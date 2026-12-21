@@ -61,6 +61,7 @@ import { NO_PAGE_OPEN, type OpenPage } from '../tab-target.ts';
 import type { WebSettings } from '../worker.ts';
 import { dispatchTypeText, performAtPoint, performOnNode, pressKey, WEB_ACTIONS, WEB_POINTER_ACTIONS } from './actions.ts';
 import { CdpPageLogTracker, installCdpAppLog } from './app-log.ts';
+import { CdpNetworkTrace } from './network-trace.ts';
 import { createChromiumBrowser } from './browser.ts';
 import { captureScreenshot } from './capture.ts';
 import { HeldInput } from './cdp/input.ts';
@@ -316,6 +317,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private readonly ownTargets = new Set<string>();
   private readonly held = new HeldInput();
   private readonly pageLogs = new CdpPageLogTracker();
+  private readonly networkTrace: CdpNetworkTrace;
   private readonly navigations = new Set<NavigationWatch>();
   private readonly painted = new WeakMap<Session, string>();
   private readonly documentSetup: string[];
@@ -342,6 +344,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     this.media = this.settings.media;
     this.viewport = this.settings.viewport;
     this.traced = options.traced === true;
+    this.networkTrace = new CdpNetworkTrace({ traced: this.traced });
     this.basicAuth = options.basicAuth;
     const onEvent = options.onEvent;
     this.emit = (event) => {
@@ -542,6 +545,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   private async release(binding: Binding): Promise<void> {
     try {
       for (const off of binding.offs) off();
+      void this.networkTrace.flush(AbortSignal.abort());
       await Promise.allSettled([...binding.pages.values()].map((page) =>
         withTimeout(binding.network.detachSession(page.session), 2_000, () => new Error('Chromium did not detach the session in time'))));
     } finally {
@@ -682,7 +686,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       testPage: () => this.shown?.page.targetId,
       page: () => binding.pages.get(targetId),
       ...(info.type === 'page' && popupUrl !== undefined ? { popupUrl } : {}),
-    });
+    }, this.networkTrace);
     if (info.type === 'worker') {
       await Promise.all([
         binding.network.attachSession(session, 'worker'),
@@ -1187,8 +1191,9 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     }
   }
 
-  flush(call: EngineCall): Promise<void> {
-    return this.handlers.flush(call);
+  async flush(call: EngineCall): Promise<void> {
+    await this.handlers.flush(call);
+    await this.networkTrace.flush(call.signal);
   }
 
   async info(call: EngineCall): Promise<Readonly<Record<string, string>>> {

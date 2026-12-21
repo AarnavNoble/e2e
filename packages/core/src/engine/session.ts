@@ -30,7 +30,7 @@ import type {
 import { FIRST_SCREEN, type EngineCall } from './contract.ts';
 import { MAX_UNSETTLED, PendingErrors } from './pending-errors.ts';
 import { checkExtension, checkIntersection, checkStorage, handleShapeProblem, withScreenSteps } from './results.ts';
-import { acceptLogEvent, appLogEntry, logEventEntry, createAppLogRoute, createDownloadRoute, createEnvironmentFacts, redactHeardEvent, tell, type LogEvent } from './session-routes.ts';
+import { acceptLogEvent, appLogEntry, logEventEntry, createAppLogRoute, createDownloadRoute, createEnvironmentFacts, normalizeNetworkEvent, redactHeardEvent, tell, type LogEvent } from './session-routes.ts';
 import { engineCall, raceAbort } from './timing.ts';
 import {
   EngineError,
@@ -524,7 +524,20 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
         tellRedacted(safe);
         return;
       }
-      case 'network':
+      case 'network': {
+        const { responseBody: _body, ...withoutBody } = event;
+        const keepsBody = traced && typeof event.status === 'number' && event.status >= 400;
+        const safe = redacted(keepsBody ? event : withoutBody);
+        if (traced) {
+          const normalized = normalizeNetworkEvent(safe);
+          if (normalized !== undefined) appLog.network(normalized);
+        } else {
+          const entry = appLogEntry(safe);
+          if (entry !== undefined) appLog.push(options.redact === undefined ? entry : { ...entry, text: options.redact(entry.text) });
+        }
+        tellRedacted(safe);
+        return;
+      }
       case 'system': {
         const safe = redacted(event);
         const entry = appLogEntry(safe);

@@ -625,8 +625,8 @@ export class ListReporter {
       case 'event': {
         this.explore?.action(progress.event);
         if (current === undefined) break;
-        const announced = current.activity !== undefined;
-        current.activity = undefined;
+        const announced = progress.event.kind !== 'network' && current.activity !== undefined;
+        if (announced) current.activity = undefined;
         const shown = isShownEvent(progress.event);
         if (shown) current.events.push(progress.event);
         if (shown || announced) this.window.redraw();

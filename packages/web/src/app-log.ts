@@ -1,6 +1,8 @@
-import type { BrowserContext, CDPSession, ConsoleMessage, Frame, Page, Response } from 'playwright-core';
+
+import type { BrowserContext, CDPSession, ConsoleMessage, Frame, Page } from 'playwright-core';
 import type { EngineEvent, LogLevel, LogLocation } from '@e2e-dev/core/engine';
 import type { BrowserName } from './browser-connection.ts';
+import { installNetworkTrace, type NetworkTraceHandle } from './network.ts';
 
 const CONSOLE_LEVELS: Readonly<Record<string, LogLevel>> = {
   error: 'error',
@@ -159,10 +161,6 @@ export class PageLogTracker {
 
 const LOAD_ECHO = 'Failed to load resource:';
 
-function isCancelled(errorText: string): boolean {
-  return errorText === 'net::ERR_ABORTED' || errorText === 'NS_BINDING_ABORTED' || errorText.includes('cancelled');
-}
-
 const THROWN_VALUE_WAIT_MS = 1_000;
 
 const MAX_HELD_THROWS = 100;
@@ -207,7 +205,13 @@ export async function setContextOffline(context: BrowserContext, offline: boolea
   await Promise.all(Array.from(record.sessions, ([session, page]) => emulateNetwork(session, page, offline)));
 }
 
-export function installAppLog(context: BrowserContext, emit: (event: EngineEvent) => void, navigation: NavigationLog, browserName: BrowserName): void {
+export function installAppLog(
+  context: BrowserContext,
+  emit: (event: EngineEvent) => void,
+  navigation: NavigationLog,
+  browserName: BrowserName,
+  options: { readonly traced?: boolean } = {},
+): NetworkTraceHandle {
   const report = (event: EngineEvent): void => {
     try {
       emit(event);
@@ -315,17 +319,7 @@ export function installAppLog(context: BrowserContext, emit: (event: EngineEvent
     }, () => {
     });
   });
-  context.on('requestfailed', (request) => {
-    const failure = request.failure()?.errorText ?? 'failed';
-    if (isCancelled(failure)) return;
-    report({ type: 'network', method: request.method(), url: request.url(), error: failure });
-  });
-  context.on('response', (response) => {
-    const status = response.status();
-    if (status < 400 || isMissingFavicon(response)) return;
-    const statusText = response.statusText();
-    report({ type: 'network', method: response.request().method(), url: response.url(), status, ...(statusText === '' ? {} : { statusText }) });
-  });
+  const network = installNetworkTrace(context, report, { traced: options.traced === true, browserName });
   const announced = new WeakMap<Page, string>();
   const unannounced = new WeakSet<Page>();
   const opened = (url: string): void => {
@@ -365,6 +359,7 @@ export function installAppLog(context: BrowserContext, emit: (event: EngineEvent
   };
   for (const page of context.pages()) watch(page);
   context.on('page', watch);
+  return network;
 }
 
 function navigationLine(page: Page, frame: Frame, background: boolean, navigation: NavigationLog): string | undefined {
@@ -382,8 +377,4 @@ function consoleLocation(message: ConsoleMessage): LogLocation | undefined {
   const { url, line, column } = message.location();
   if (url === '') return undefined;
   return { url, ...(line >= 0 ? { line: line + 1 } : {}), ...(column >= 0 ? { column: column + 1 } : {}) };
-}
-
-function isMissingFavicon(response: Response): boolean {
-  return response.status() === 404 && new URL(response.url()).pathname === '/favicon.ico';
 }

@@ -17,7 +17,7 @@ function App({ model }: { model: ReportModel }) {
   return result === undefined ? (
     <ListView model={model} status={isStatusFilter(status) ? status : 'all'} search={route.get('q') ?? ''} target={targetId} />
   ) : (
-    <TestView model={model} result={result} attemptParam={route.get('attempt')} />
+    <TestView model={model} result={result} attemptParam={route.get('attempt')} tabParam={route.get('tab')} />
   );
 }
 

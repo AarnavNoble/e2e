@@ -175,9 +175,25 @@ export interface SessionArtifacts {
   readonly stopVideo?: ((operation: EngineCall, options?: { readonly discard?: boolean }) => Promise<readonly SessionVideoSegment[]>) | undefined;
 }
 
+export interface AppNetworkEvent {
+  readonly method: string;
+  readonly url: string;
+  readonly status?: number;
+  readonly statusText?: string;
+  readonly error?: string;
+  readonly resourceType?: string;
+  readonly durationMs?: number;
+  readonly startedAt?: string;
+  readonly contentType?: string;
+  readonly responseBytes?: number;
+  readonly responseBody?: string;
+  readonly urlCut?: boolean;
+}
+
 export interface AppLogRoute {
   push(entry: AppLogEntry): void;
   navigated(line: string): void;
+  network(event: AppNetworkEvent): void;
   route(sink: ((event: AppEvent, at: string) => void) | undefined, options?: { readonly traceOnly?: boolean }): void;
 }
 
@@ -192,7 +208,10 @@ export interface DownloadRoute {
   settled(): Promise<void>;
 }
 
-export type AppEvent = { readonly kind: 'log'; readonly entry: AppLogEntry } | { readonly kind: 'navigation'; readonly line: string };
+export type AppEvent =
+  | { readonly kind: 'log'; readonly entry: AppLogEntry }
+  | { readonly kind: 'navigation'; readonly line: string }
+  | { readonly kind: 'network'; readonly network: AppNetworkEvent };
 
 export interface ScreenRoute {
   readonly traced: boolean;
