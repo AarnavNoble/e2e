@@ -29,7 +29,7 @@ import {
 } from './clock.ts';
 import { cookieUrlsLabel, resolveCookieUrl, resolveCookieUrls, validateCookies } from './cookies.ts';
 import type { DialogHandler } from './dialogs.ts';
-import { downloadTimeout, onDownloads, saveDownloadsTo, saveFromBrowser, saveLocally } from './downloads.ts';
+import { downloadTimeout, onDownloads } from './downloads.ts';
 import { message as causeMessage, sanitizeFilename, translatePwError } from './support.ts';
 import { callTimedOut } from './operation-budget.ts';
 import { initScriptLabel, testInitScriptSource } from './init-scripts.ts';
@@ -398,9 +398,6 @@ async function collectDownloads(
     return await withTimeout(surface.guard({ ...call, signal }, 'download', async (currentOperation) => {
       requireOpen();
       const browserContext = surface.requireContext();
-      const remote = surface.remoteDownloads();
-      if (remote !== undefined) await saveDownloadsTo(browserContext, remote.dir, currentOperation.signal);
-      requireOpen();
       let allStarted!: () => void;
       const received = new Promise<void>((resolve) => { allStarted = resolve; });
       const onDownload = (download: Download): void => {
@@ -423,8 +420,7 @@ async function collectDownloads(
       for (const [index, download] of started.entries()) {
         const suggestedFilename = download.suggestedFilename();
         const file = path.join(dir, `${String(index + 1)}-${sanitizeFilename(suggestedFilename)}`);
-        if (remote === undefined) await saveLocally(download, file, surface.unservedDownloads());
-        else await saveFromBrowser(download, remote, file, currentOperation.signal);
+        await download.saveAs(file);
         if (currentOperation.signal.aborted) throw timedOut();
         files.push({ path: file, suggestedFilename });
       }

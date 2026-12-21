@@ -54,7 +54,7 @@ import type { WebExtension } from './fixtures.ts';
 import { navigationEvent, screenHooks, urlResolver } from './page-members.ts';
 import { screensOf } from './screens.ts';
 import { storageOf } from './storage-state.ts';
-import type { BrowserLease, LeaseDownloads } from './provider.ts';
+import type { BrowserLease } from './provider.ts';
 import { installAppLog } from './app-log.ts';
 import { environmentFacts, TraceFeed } from './trace-feed.ts';
 import { DialogRouter } from './dialogs.ts';
@@ -441,16 +441,6 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
 
   requireContext(): BrowserContext {
     return this.requireSession().current().context;
-  }
-
-  remoteDownloads(): LeaseDownloads | undefined {
-    return this.worker.leases?.downloads(() => this.leaseInUse());
-  }
-
-  unservedDownloads(): string | undefined {
-    const provider = this.worker.settings.provider;
-    if (provider === undefined || provider.downloads !== undefined) return undefined;
-    return `browser provider "${provider.name}" serves no downloads, so a browser on another machine keeps the file on its own disk (BrowserProvider.downloads)`;
   }
 
   ensurePage(): Promise<Page> {
