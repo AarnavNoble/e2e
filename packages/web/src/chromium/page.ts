@@ -1334,9 +1334,7 @@ export class CdpPage {
     this.pendingErrorNavigation = undefined;
     if (answer.loaderId === undefined) {
       await this.waitFor(() => (this.withinDocument !== beforeWithin || !this.mainFrameNavigating ? true : undefined), Math.max(1, deadline - Date.now()), 'navigation', options.signal);
-      if ((options.waitUntil ?? 'load') === 'networkidle') {
-        await this.settle(undefined, 'networkidle', Math.max(1, deadline - Date.now()), options.signal, 'navigation');
-      }
+      await this.settle(undefined, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), options.signal, 'navigation');
       return;
     }
     await this.settle(before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), options.signal, 'navigation', answer.loaderId, beforeCommit, crashesBefore);
@@ -1523,9 +1521,7 @@ export class CdpPage {
           signal,
         );
         if (this.documents === snapshot.documents) {
-          if ((options.waitUntil ?? 'load') === 'networkidle') {
-            await this.settle(undefined, 'networkidle', Math.max(1, deadline - Date.now()), signal, 'navigation');
-          }
+          await this.settle(undefined, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'navigation');
           return;
         }
         await this.settle(snapshot.before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'navigation', undefined, snapshot.documents, crashesBefore);
