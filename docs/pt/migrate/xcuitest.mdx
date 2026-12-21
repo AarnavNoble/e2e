@@ -311,7 +311,10 @@ fica fora do relatório e da ocultação de segredos.
 - [Localizadores](/reference/screen) são estritos e falham com
   `LOCATOR_AMBIGUOUS` quando há várias correspondências. Restrinja com
   `.filter()`, `.first()` ou `.nth()`.
-- Um dispositivo não tem `test.setup` nem `{ session }`. Veja
+- `test.setup` e `{ session }` funcionam em simuladores iOS locais no macOS.
+  Use um simulador dedicado, porque a limpeza redefine todo o keychain dele.
+  Simuladores hospedados e dispositivos iOS físicos precisam de um
+  `DeviceProvider` que implemente `storage`. Veja
   [o que muda em relação à web](/mobile#what-differs-from-the-web).
 - Adicione um alvo Android depois, e os mesmos testes baseados em papéis rodam
   nas duas plataformas.

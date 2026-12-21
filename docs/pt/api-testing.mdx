@@ -17,15 +17,16 @@ const User = z.object({ id: z.number(), name: z.string() });
 test('GET /api/users returns the seeded users', async ({ request }) => {
   const response = await request.get('/api/users');
   expect(response).toBeOK();
-  expect(response.headers['content-type']).toContain('application/json');
+  expect(response.headers.get('content-type')).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
-Cada chamada é um passo no relatório, como `GET /api/users`, e faz o teste
-falhar quando passa de `actionTimeout`.
+Cada chamada aparece como um passo no relatório, como `GET /api/users`, e
+termina quando os cabeçalhos da resposta chegam. Leia o corpo uma vez, ou chame
+`response.clone()` antes de ler para obter uma segunda cópia.
 
 [`toBeOK`](/reference/expect#tobeok) exige um status 2xx. Quando falha, ele
 informa o status e também a origem e o caminho da resposta.
@@ -51,16 +52,17 @@ matcher passar.
 
 `params` adiciona parâmetros de consulta à URL. `body` aceita texto, um
 formulário multipart, um formulário, um `Blob` ou bytes. Formulários definem
-o próprio tipo de conteúdo. O Node.js define o tipo de conteúdo para texto.
-O Bun 1.4.3 não define nenhum. Um `Blob` envia o seu `type`. Bytes não têm
+o próprio tipo de conteúdo. Texto usa `text/plain;charset=UTF-8`, a menos que
+você defina um tipo de conteúdo. Um `Blob` envia o seu `type`. Bytes não têm
 tipo de conteúdo, a menos que você defina um em `headers`.
 
 ```ts title="tests/reports-api.e2e.ts"
 import { test, expect } from 'e2e';
+import { z } from 'zod';
 
 test('attaches a report to an open order', async ({ request }) => {
   const orders = await request.get('/api/orders', { params: { status: 'open', page: 1 } });
-  const [order] = await orders.json<{ id: number }[]>();
+  const [order] = expect(await orders.json()).toMatchSchema(z.array(z.object({ id: z.number() })));
 
   const upload = new FormData();
   upload.append('report', new Blob(['id,total\n1,42\n'], { type: 'text/csv' }), 'report.csv');

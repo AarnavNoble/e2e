@@ -82,15 +82,29 @@ asserção sobre a URL ou sobre um elemento que só aparece após o login.
 | Só um teste de preparação pode declarar um mesmo nome de sessão | Erro de coleta |
 | O corpo do teste de preparação precisa salvar todo nome que declara | Falha do contrato de sessão |
 | Não salve nomes de sessão não declarados | Falha do contrato de sessão |
-| A engine do alvo precisa permitir salvar e restaurar o estado | O teste de preparação falha com `UNSUPPORTED_CAPABILITY` ao salvar (navegadores em nuvem por tentativa não conseguem salvar sessões) |
+| A engine do alvo precisa permitir salvar e restaurar o estado | O teste de preparação falha com `UNSUPPORTED_CAPABILITY` ao salvar (navegadores em nuvem por tentativa e `DeviceProvider`s mobile hospedados sem `storage` não conseguem salvar sessões) |
 
 Se um teste de preparação falha, os testes que dependem da sessão dele são
 pulados, enquanto os testes independentes continuam rodando.
 
 Em navegadores, uma sessão captura cookies, localStorage e IndexedDB (não o
-estado do servidor ou do banco de dados). Restaurar uma sessão não abre
-nenhuma página, então chame `screen.navigate()` mesmo assim no início de cada
-teste. As sessões duram uma execução, são criptografadas em disco com uma chave
+estado do servidor ou do banco de dados). Em simuladores e emuladores mobile
+locais, uma sessão captura os dados persistidos do app: no iOS, o contêiner do
+app, os App Groups, as preferências e o keychain de todo o simulador (use
+simuladores dedicados a testes); no Android, `/data/data/<package>` em builds
+depuráveis ou em emuladores com root (as chaves do Android Keystore ficam presas
+ao dispositivo, então apps que criptografam dados com o Keystore precisam de
+`workers: 1`). Alvos mobile que usam sessões precisam de um `app.bundleId` em
+DNS reverso já instalado em cada dispositivo de worker, e o estado salvo ou
+restaurado em uma tentativa é apagado quando essa tentativa termina.
+
+Restaurar uma sessão não abre nenhuma página nem inicia o app. Comece cada
+teste com `screen.navigate()` na web ou `app.open()` no mobile. Em
+dispositivos Android locais, `session.save()` encerra o app para tirar um
+snapshot consistente. Salve no fim de `test.setup` ou chame `app.open()` de
+novo antes de outras asserções.
+
+As sessões duram uma execução, são criptografadas em disco com uma chave
 mantida apenas em memória e são apagadas na limpeza. Veja
 [Sessões](/reference/security#sessions).
 
@@ -298,8 +312,8 @@ disso.
 
 ## Dois usuários em um teste
 
-Use a fixture `launch` para adicionar um segundo usuário com cookies, `screen`
-e `agent` separados. Liste a sessão salva do segundo usuário em `sessions` para
+Use a fixture `launch` para adicionar um segundo usuário com `screen` e
+`agent` separados. Liste a sessão salva do segundo usuário em `sessions` para
 que o teste de preparação dela rode primeiro. Passe essa sessão para `launch`.
 
 ```ts title="tests/review.e2e.ts"
@@ -317,6 +331,13 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
   await expect(reviewer.screen.getByText('Ready for review')).toBeVisible();
 });
 ```
+
+- Contextos de navegador começam sem login, a menos que você passe `session`
+  ou `storage`.
+- No mobile, o novo contexto pega outro dispositivo livre do pool local.
+  Passe `session` para [restaurar os dados do app](/reference/mobile#session-storage)
+  nesse dispositivo. Sem `session` nem `storage`, ele mantém os dados de app que
+  já estão no dispositivo.
 
 O relatório lista os passos e o vídeo do revisor sob `reviewer`. O teste fecha
 os dois contextos automaticamente. Veja a
