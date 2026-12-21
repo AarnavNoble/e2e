@@ -1,4 +1,8 @@
+import type * as Dom from '@e2e-dev/dom';
 import type { ClockHost } from '../../clock.ts';
+
+declare const readSemanticsFunction: typeof Dom.readSemanticsFunction;
+declare const SECURE_FIELD_SELECTOR: typeof Dom.SECURE_FIELD_SELECTOR;
 
 export type Readiness = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly final?: true };
 
@@ -202,11 +206,21 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     return null;
   };
+  const widgetOf = (target: Element): Element => {
+    if (elMatches(target, 'input, textarea, select') || isEditableEl(target)) return target;
+    for (let at: Element | null = target; at !== null; at = parentElOf(at)) {
+      if (elMatches(at, 'button') || ['button', 'checkbox', 'switch', 'radio'].includes(explicitRole(at))) return at;
+    }
+    return target;
+  };
   const isDisabled = (target: Element): boolean => {
     const control = elClosest(target, 'button, input, select, textarea, option, optgroup');
     if (control !== null && elMatches(control, ':disabled')) return true;
-    const ariaDisabled = above(target, '[aria-disabled]');
-    return ariaDisabled !== null && elGetAttr(ariaDisabled, 'aria-disabled')?.toLowerCase() === 'true';
+    const widget = labelled(target);
+    return (
+      above(widget, '[aria-disabled="true" i]') !== null &&
+      readSemanticsFunction(widget, { testIdAttribute: '', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' } }).states.disabled
+    );
   };
   const closedRoots = (globalThis as Record<symbol, (WeakMap<Element, ShadowRoot> & { readonly count?: number }) | undefined>)[Symbol.for('e2e.closedShadowRoots')];
   const modalOrder = (globalThis as Record<symbol, WeakMap<Element, number> | undefined>)[Symbol.for('e2e.modalDialogOrder')];
@@ -509,16 +523,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (elMatches(option, ':disabled')) return { ok: false, reason: `option being selected is not enabled: ${JSON.stringify(option.label)} is disabled` };
     return { index };
   };
-  const labelled = (): Element => {
-    let element = live();
-    if (!elMatches(element, 'input, textarea, select') && !isEditableEl(element)) {
-      for (let at: Element | null = element; at !== null; at = parentElOf(at)) {
-        if (elMatches(at, 'button') || ['button', 'checkbox', 'switch', 'radio'].includes(explicitRole(at))) {
-          element = at;
-          break;
-        }
-      }
-    }
+  const labelled = (target: Element = live()): Element => {
+    const element = widgetOf(target);
     if (elMatches(element, FOLLOW_LABEL_STOPS) || FOLLOW_LABEL_ROLES.has(explicitRole(element)) || isEditableEl(element)) return element;
     const label = elClosest(element, 'label');
     return label !== null && isHtmlEl(label) ? ((label as HTMLLabelElement).control ?? element) : element;
