@@ -16,6 +16,7 @@ describe('screens', () => {
     await using context = await launchApp(THREE_WINDOWS);
     await context.app.open();
     const pid = await context.app.evaluate(() => process.pid);
+    await context.waitForScreen({ title: 'Third' });
 
     await context.app.evaluate(({ app }) => new Promise<void>((resolve) => {
       app.once('before-quit', () => resolve());
