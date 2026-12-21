@@ -983,7 +983,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return role === 'presentation' || role === 'none';
   };
 
-  const isReferenceHidden = (el: Element): boolean => isHidden(el) || elClosest(el, '[aria-hidden="true" i]') !== null;
+  const isReferenceHidden = (el: Element): boolean => isHiddenForAria(el) || elClosest(el, '[aria-hidden="true" i]') !== null;
 
   const referencedElementOf = (el: Element, id: string): Element | null => {
     const root = rootNodeOf(el);

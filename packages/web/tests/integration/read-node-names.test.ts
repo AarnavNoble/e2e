@@ -336,6 +336,10 @@ describe('names from content and precedence', () => {
       <div hidden><span id="l3">Deep <i style="display:none">gone</i>label</span></div>
       <button aria-labelledby="l4" data-testid="shown-reference">x</button>
       <span id="l4">Shown <i style="display:none">gone</i></span>
+      <button aria-labelledby="l9" data-testid="zero-size-reference">x</button>
+      <span id="l9" style="position:absolute;width:0;height:0">Permissions<span aria-hidden="true"> gear</span></span>
+      <button aria-labelledby="l10" data-testid="aria-hidden-contents-reference">x</button>
+      <span id="l10" style="display:contents" aria-hidden="true">Hidden contents</span>
       <button aria-labelledby="l5" data-testid="labelled-reference">x</button>
       <span id="l5" aria-label="Own label">Text</span>
       <button aria-labelledby="l6" data-testid="aria-hidden-ancestor-reference">x</button>
@@ -356,6 +360,8 @@ describe('names from content and precedence', () => {
       ['aria-hidden-reference', 'Remove account'],
       ['nested-hidden-reference', 'Deep gone label'],
       ['shown-reference', 'Shown'],
+      ['zero-size-reference', 'Permissions'],
+      ['aria-hidden-contents-reference', 'Hidden contents'],
       ['labelled-reference', 'Own label'],
       ['aria-hidden-ancestor-reference', 'Label gone'],
       ['unslotted-reference', 'Copy link'],
