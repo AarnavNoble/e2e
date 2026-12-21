@@ -109,7 +109,7 @@
     "@e2e-dev/core": "workspace:*",
     "@e2e-dev/dom": "workspace:*",
     "@jridgewell/remapping": "2.3.5",
-    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@oxc-project/runtime": "0.163.0",
     "@vitest/expect": "5.1.2",
     "ajv": "8.20.0",
