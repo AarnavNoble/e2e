@@ -69,6 +69,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const rawMatches = Element.prototype.matches;
   const rawGetScreenCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getScreenCTM : undefined;
   const rawInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.get;
+  const rawGetCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getCTM : undefined;
+  const rawGetBBox = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getBBox : undefined;
   const tagOf = (el: Element): string => (rawTagName !== undefined ? rawTagName.call(el) : el.tagName);
   const localOf = (el: Element): string => (rawLocalName !== undefined ? rawLocalName.call(el) : el.localName);
   const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
@@ -678,6 +680,147 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     ownerDocOf(el).defaultView?.getComputedStyle(el));
 
   const rectOf = memoized((el: Element): DOMRect => rawGetBoundingClientRect.call(el));
+
+  type Box = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  type Affine = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
+  type Point = readonly [x: number, y: number];
+  const PATH_TOKEN = /[MmZzLlHhVvCcSsQqTtAa]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
+  const pathDataOf = (el: Element, style: CSSStyleDeclaration): string => {
+    const computed = style.getPropertyValue('d');
+    return computed === '' ? getAttr(el, 'd') ?? '' : (/^path\(["'](.*)["']\)$/s.exec(computed)?.[1] ?? '');
+  };
+  const pathShapeOf = (el: Element, style: CSSStyleDeclaration): string =>
+    Array.from(pathDataOf(el, style).matchAll(PATH_TOKEN), ([token]) => (/^[A-Za-z]$/.test(token) ? token.toUpperCase() : 'n')).join('');
+  const affineOf = (matrix: DOMMatrix): Affine => [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f];
+  const inverseOf = ([a, b, c, d, e, f]: Affine): Affine | null => {
+    const det = a * d - b * c;
+    return det === 0 ? null : [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+  };
+  const productOf = ([a, b, c, d, e, f]: Affine, [a2, b2, c2, d2, e2, f2]: Affine): Affine =>
+    [a * a2 + c * b2, b * a2 + d * b2, a * c2 + c * d2, b * c2 + d * d2, a * e2 + c * f2 + e, b * e2 + d * f2 + f];
+  const mappedPoint = ([a, b, c, d, e, f]: Affine, [x, y]: Point): Point => [a * x + c * y + e, b * x + d * y + f];
+  const boxAround = (points: readonly Point[]): Box => {
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of points) {
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+    }
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  };
+  const mappedBox = (matrix: Affine, box: Box, grow: number): Box => {
+    const xs = [box.x - grow, box.x + box.width + grow];
+    const ys = [box.y - grow, box.y + box.height + grow];
+    return boxAround(xs.flatMap((x) => ys.map((y) => mappedPoint(matrix, [x, y]))));
+  };
+  const PATH_ARITY: Readonly<Record<string, number>> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
+  const pathPointsOf = (data: string): Point[] | null => {
+    const tokens = Array.from(data.matchAll(PATH_TOKEN), ([token]) => token);
+    const points: Point[] = [];
+    let at: Point = [0, 0];
+    let start: Point = at;
+    let command = '';
+    let previous = '';
+    let lastControl: Point = at;
+    const reflected = (kinds: string): Point => (previous !== '' && kinds.includes(previous) ? [2 * at[0] - lastControl[0], 2 * at[1] - lastControl[1]] : at);
+    for (let i = 0; i < tokens.length; ) {
+      const letter = /^[A-Za-z]$/.test(tokens[i]!);
+      if (letter) command = tokens[i++]!;
+      const kind = command.toUpperCase();
+      const arity = PATH_ARITY[kind];
+      if (arity === undefined || (arity === 0 && !letter)) break;
+      if (kind === 'A') return null;
+      const args = tokens.slice(i, i + arity).map(Number);
+      if (args.length < arity || args.some(Number.isNaN)) break;
+      i += arity;
+      const [ox, oy] = command === kind ? [0, 0] : at;
+      const point = (k: number): Point => [ox + args[k]!, oy + args[k + 1]!];
+      if (kind !== 'M') points.push(at);
+      if (kind === 'C' || kind === 'S') {
+        points.push(kind === 'C' ? point(0) : reflected('CS'));
+        lastControl = point(arity - 4);
+        points.push(lastControl);
+      } else if (kind === 'Q' || kind === 'T') {
+        lastControl = kind === 'Q' ? point(0) : reflected('QT');
+        points.push(lastControl);
+      }
+      if (kind === 'Z') at = start;
+      else if (kind === 'H') at = [ox + args[0]!, at[1]];
+      else if (kind === 'V') at = [at[0], oy + args[0]!];
+      else at = point(arity - 2);
+      if (kind === 'M') {
+        start = at;
+        command = command === 'm' ? 'l' : 'L';
+      } else {
+        points.push(at);
+      }
+      previous = kind;
+    }
+    return points;
+  };
+  const geometryBoxOf = (el: Element, tag: string, style: CSSStyleDeclaration, box: Box, matrix: Affine): Box => {
+    let points: Point[] | null = null;
+    if (tag === 'path') {
+      points = pathPointsOf(pathDataOf(el, style));
+    } else if (tag === 'line') {
+      const line = el as SVGLineElement;
+      points = [[line.x1.animVal.value, line.y1.animVal.value], [line.x2.animVal.value, line.y2.animVal.value]];
+    } else if (tag === 'polyline' || tag === 'polygon') {
+      const list = (el as SVGPolylineElement).points;
+      points = Array.from({ length: list.numberOfItems }, (_, k): Point => [list.getItem(k).x, list.getItem(k).y]);
+    }
+    return points === null || points.length === 0 ? mappedBox(matrix, box, 0) : boxAround(points.map((point) => mappedPoint(matrix, point)));
+  };
+
+  const strokeRectOf = (el: Element, style: CSSStyleDeclaration | undefined): Box | undefined => {
+    if (rawGetBBox === undefined || rawGetScreenCTM === undefined || rawGetCTM === undefined) return undefined;
+    if (style === undefined || style.stroke === 'none') return undefined;
+    if (typeof SVGGeometryElement !== 'function' || !(el instanceof SVGGeometryElement) || clientRectsOf(el).length === 0) return undefined;
+    const box = rawGetBBox.call(el);
+    const tag = localOf(el);
+    let joins = false;
+    if (tag === 'path') {
+      const shape = pathShapeOf(el, style).replace(/^(?:Mnn)+(?=M)/, '');
+      if (!shape.startsWith('M')) return undefined;
+      joins = !/^Mnn(?:L?nn|[HV]n)$/.test(shape);
+    } else if (tag === 'polyline' || tag === 'polygon') {
+      const points = (el as SVGPolylineElement).points.numberOfItems;
+      if (points === 0) return undefined;
+      joins = tag === 'polygon' || points !== 2;
+    } else if (tag !== 'line' && (box.width <= 0 || box.height <= 0)) {
+      return undefined;
+    }
+    let width = Number.parseFloat(style.strokeWidth);
+    if (style.strokeWidth.endsWith('%')) {
+      const viewport = el.ownerSVGElement;
+      const viewBox = viewport?.viewBox.baseVal;
+      const [w, h] = viewBox !== undefined && viewBox !== null && viewBox.width > 0 && viewBox.height > 0
+        ? [viewBox.width, viewBox.height]
+        : [viewport?.width.baseVal.value ?? 0, viewport?.height.baseVal.value ?? 0];
+      width = (width / 100) * Math.sqrt((w * w + h * h) / 2);
+    }
+    if (!(width > 0)) return undefined;
+    let factor = 1;
+    if (tag !== 'rect' && tag !== 'circle' && tag !== 'ellipse' && style.strokeLinecap === 'square') factor = Math.SQRT2;
+    if (joins && style.strokeLinejoin === 'miter') factor = Math.max(factor, Number.parseFloat(style.strokeMiterlimit) || 4);
+    const grow = (width / 2) * factor;
+    const screenCTM = rawGetScreenCTM.call(el);
+    if (screenCTM === null) return undefined;
+    const screen = affineOf(screenCTM);
+    if (style.vectorEffect !== 'non-scaling-stroke') return mappedBox(screen, box, grow);
+    let root = el.ownerSVGElement;
+    while (root?.ownerSVGElement) root = root.ownerSVGElement;
+    const rootScreen = root === null ? null : rawGetScreenCTM.call(root);
+    const rootViewBox = root === null ? null : rawGetCTM.call(root);
+    const fromScreen = rootScreen === null ? null : inverseOf(affineOf(rootScreen));
+    if (rootViewBox === null || fromScreen === null) return undefined;
+    const [a, b, c, d] = productOf(productOf(affineOf(rootViewBox), fromScreen), screen);
+    const toViewport: Affine = [a, b, c, d, 0, 0];
+    const fromViewport = inverseOf(toViewport);
+    if (fromViewport === null) return undefined;
+    return mappedBox(screen, mappedBox(fromViewport, geometryBoxOf(el, tag, style, box, toViewport), grow), 0);
+  };
 
   const BOXES_THAT_SKIP_NOTHING = new Set(['contents', 'inline', 'inline list-item', 'table', 'inline-table', 'table-row', 'table-row-group', 'table-header-group', 'table-footer-group', 'ruby', 'ruby-text']);
 
@@ -1819,7 +1962,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return shown.trim() === '' ? paintableTextOf(el) : shown;
   };
 
-  const originOf = (el: Element, style: CSSStyleDeclaration | undefined, rect: DOMRect): { x: number; y: number } | null => {
+  const originOf = (el: Element, style: CSSStyleDeclaration | undefined, rect: { readonly x: number; readonly y: number }): { x: number; y: number } | null => {
     const zoom = cssZoomOf(el);
     const rawBorderLeft = Number.parseFloat(style?.borderLeftWidth ?? '') || 0;
     const rawBorderTop = Number.parseFloat(style?.borderTopWidth ?? '') || 0;
@@ -1899,7 +2042,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const isDocumentRoot = projection.documentRoot && tag === 'html';
     if (isDocumentRoot) name = ownerDocOf(el).title;
 
-    const rawRect = rectOf(el);
+    const rawRect = strokeRectOf(el, style) ?? rectOf(el);
     const rect = rawRect.width > 0 || rawRect.height > 0 || clientRectsOf(el).length > 0 ? rawRect : null;
     const role = isDocumentRoot ? 'document' : roleOf(el, tag);
     const level = levelOf(el, tag, role);
