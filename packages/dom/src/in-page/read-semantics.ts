@@ -68,6 +68,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     : (Object.getOwnPropertyDescriptor(nodeProtoObject, 'getRootNode')?.value as ((this: Node) => Node) | undefined);
   const rawMatches = Element.prototype.matches;
   const rawGetScreenCTM = typeof SVGGraphicsElement === 'function' ? SVGGraphicsElement.prototype.getScreenCTM : undefined;
+  const rawInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.get;
   const tagOf = (el: Element): string => (rawTagName !== undefined ? rawTagName.call(el) : el.tagName);
   const localOf = (el: Element): string => (rawLocalName !== undefined ? rawLocalName.call(el) : el.localName);
   const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
@@ -537,7 +538,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const isUnrendered = (el: Element): boolean => isUndisplayed(el) || isSkippedContent(el) || isInClosedDetails(el);
 
   const textOf = (el: Element): string => {
-    if (isHtml(el)) return el.innerText;
+    if (isHtml(el)) return rawInnerText !== undefined ? (rawInnerText.call(el) as string) : el.innerText;
     return textContentOf(el);
   };
 
@@ -1767,7 +1768,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const projectedText = (el: Element, style: CSSStyleDeclaration | undefined): string => {
     if (projection.lineText) return lineTextOf(el);
-    return style?.visibility === 'visible' ? shadowTextOf(el) : paintableTextOf(el);
+    if (style?.visibility === 'visible') return shadowTextOf(el);
+    const shown = style === undefined || !isHtml(el) || isUnrendered(el) ? '' : shadowTextOf(el);
+    return shown.trim() === '' ? paintableTextOf(el) : shown;
   };
 
   const originOf = (el: Element, style: CSSStyleDeclaration | undefined, rect: DOMRect): { x: number; y: number } | null => {

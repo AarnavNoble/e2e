@@ -98,6 +98,22 @@ describe('visibility where Playwright reads a range box alone', () => {
   });
 });
 
+describe('the text of a visibility: hidden element', () => {
+  it('is what a visible descendant shows, as innerText reads it, and the DOM text when nothing in it shows or it is not rendered', async () => {
+    await page.setContent(`
+      <div id="kpi" style="visibility:hidden">$3150 <span style="visibility:visible">Pending</span></div>
+      <p id="veiled" style="visibility:hidden">Saved<script>void 0</script></p>
+      <div id="unrendered" hidden style="visibility:hidden">Saved<script>void 0</script></div>
+      <form id="named" style="visibility:hidden">Saved<input type="hidden" name="innerText"></form>
+    `);
+    const textOf = async (selector: string) => (await page.locator(selector).evaluate(readSemanticsFunction<typeof READ_OPTIONS.mode>, READ_OPTIONS)).text;
+    expect(await textOf('#kpi')).toBe('Pending');
+    expect(await textOf('#veiled')).toBe('Saved');
+    expect(await textOf('#unrendered')).toBe('Saved');
+    expect(await textOf('#named')).toBe('Saved');
+  });
+});
+
 describe('a display: contents element around a slot', () => {
   it('is shown when a node assigned to the slot is, where Playwright reads only the slot\'s own children', async () => {
     await page.setContent(`
