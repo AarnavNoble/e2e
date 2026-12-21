@@ -1319,12 +1319,17 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return shown === null ? { ok: false, reason: 'it is outside the viewport' } : { ok: true, box, shown };
     },
     commitSetValue(value) {
-      const element = live(false);
+      const element = live();
       if (!isInput(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
       const ready = ops.checkEditable();
       if (!ready.ok) return ready;
       const checked = validateDirectValue(element, value);
       if (!checked.ok) return checked;
+      element.focus();
+      live(false);
+      modalState = undefined;
+      const stillEditable = ops.checkEditable();
+      if (!stillEditable.ok) return stillEditable;
       const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
       if (nativeSet !== undefined) nativeSet.call(element, checked.value);
       else element.value = checked.value;
@@ -1356,12 +1361,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (SET_VALUE_TYPES.has(type)) {
           const checked = validateDirectValue(initial, value);
           if (!checked.ok) return { kind: 'set', result: checked };
-          initial.focus();
-          await drainMicrotasks();
-          live(false);
-          modalState = undefined;
-          const stillEditable = ops.checkEditable();
-          if (!stillEditable.ok) return { kind: 'set', result: stillEditable };
           return { kind: 'applySet', value: checked.value };
         }
       }

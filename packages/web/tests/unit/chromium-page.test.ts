@@ -2611,7 +2611,7 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.evaluateMainWorld(
         own.mainFrame,
         `new Promise((resolve) => {
-          document.body.innerHTML = '<iframe id="f" style="visibility:hidden;width:200px;height:100px" srcdoc="<select id=s><option>Private</option><option>Team</option></select><input id=t value=Ada><input id=d type=date value=2026-04-01><input id=cb type=checkbox>"></iframe><dialog id="m"><button>OK</button></dialog>';
+          document.body.innerHTML = '<iframe id="f" style="visibility:hidden;width:200px;height:100px" srcdoc="<select id=s><option>Private</option><option>Team</option></select><input id=t value=Ada><input id=cb type=checkbox>"></iframe><dialog id="m"><button>OK</button></dialog>';
           const frame = document.querySelector('#f');
           if (frame.contentDocument?.querySelector('#s')) resolve(true);
           else frame.addEventListener('load', () => resolve(true), { once: true });
@@ -2661,31 +2661,20 @@ describe('CdpPage regressions on real Chromium', () => {
         code: 'NOT_ACTIONABLE',
         message: expect.stringContaining('the frame it is in is not visible'),
       });
-      await own.evaluateMainWorld(
-        own.mainFrame,
-        `(() => {
-          const frame = document.querySelector('#f');
-          frame.style.visibility = 'visible';
-          frame.contentDocument.querySelector('#d').addEventListener('focus', () => {
-            queueMicrotask(() => { frame.style.visibility = 'hidden'; });
-          }, { once: true });
-        })()`,
-      );
-      await expect(performOnNode(own, reg, await findInFrame('#d'), { kind: 'fill', value: '2026-05-01', sensitive: false }, call(800))).rejects.toMatchObject({
-        code: 'NOT_ACTIONABLE',
-        message: expect.stringContaining('the frame it is in is not visible'),
-      });
-      expect(await own.evaluateMainWorld(own.mainFrame, `(() => { const d = document.querySelector('#f').contentDocument; return [d.querySelector('#s').value, d.querySelector('#t').value, d.querySelector('#d').value]; })()`)).toEqual(['Private', 'Ada', '2026-04-01']);
+      expect(await own.evaluateMainWorld(own.mainFrame, `(() => { const d = document.querySelector('#f').contentDocument; return [d.querySelector('#s').value, d.querySelector('#t').value]; })()`)).toEqual(['Private', 'Ada']);
     } finally {
       await own.close();
     }
   });
 
-  it('runs the change handler of a filled main-frame date input with user activation', async () => {
+  it('fills a main-frame date input before its focus microtasks run and gives its change handler user activation', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(own.mainFrame, `(() => {
-        document.body.innerHTML = '<input id="day" type="date"><input id="starts" type="time"><output id="out"></output>';
+        document.body.innerHTML = '<input id="day" type="date" value="2030-03-01"><input id="starts" type="time"><output id="out"></output><output id="seen"></output>';
+        document.querySelector('#day').addEventListener('focus', (event) => {
+          queueMicrotask(() => { document.querySelector('#seen').textContent = event.target.value; });
+        });
         document.querySelector('#day').addEventListener('change', () => {
           try {
             document.querySelector('#starts').showPicker();
@@ -2696,7 +2685,7 @@ describe('CdpPage regressions on real Chromium', () => {
         });
       })()`);
       await performOnNode(own, registry, (await onlyNode(own, '#day')).ref, { kind: 'fill', value: '2030-03-10', sensitive: false }, call());
-      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#day').value, document.querySelector('#out').textContent]`)).toEqual(['2030-03-10', 'Opened']);
+      expect(await own.evaluateMainWorld(own.mainFrame, `[document.querySelector('#day').value, document.querySelector('#seen').textContent, document.querySelector('#out').textContent]`)).toEqual(['2030-03-10', '2030-03-10', 'Opened']);
     } finally {
       await own.close();
     }
