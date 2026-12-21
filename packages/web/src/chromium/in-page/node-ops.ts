@@ -573,7 +573,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     for (let at: Element | null = hit; at !== null; at = flatParent(at)) {
       if (isLabel(at)) {
-        if (at.control === element) return { ok: true };
+        if (at.control === element && isInput(element) && (element.type === 'checkbox' || element.type === 'radio')) return { ok: true };
         break;
       }
       if (elMatches(at, INTERACTIVE)) break;
