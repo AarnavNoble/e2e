@@ -492,7 +492,8 @@ describe('a touchscreen', () => {
     const [start] = touches;
     const last = touches.at(-2);
     expect(start?.touchPoints?.[0]).toEqual({ x: 100, y: 150 });
-    expect(last?.touchPoints?.[0]).toEqual({ x: 100, y: 15 });
+    expect(touches[1]?.touchPoints?.[0]).toEqual({ x: 100, y: 134 });
+    expect(last?.touchPoints?.[0]).toEqual({ x: 100, y: 14 });
     expect(touches.at(-1)?.type).toBe('touchEnd');
   });
 
@@ -502,7 +503,7 @@ describe('a touchscreen', () => {
     await at(window, { kind: 'swipe', direction: 'left', distance: 0.5, durationMs: 400 });
     const touches = touchesOf(sent);
     expect(touches.at(-1)?.type).toBe('touchEnd');
-    expect(touches.at(-2)?.touchPoints?.[0]).toEqual({ x: 315, y: 150 });
+    expect(touches.at(-2)?.touchPoints?.[0]).toEqual({ x: 316, y: 150 });
     expect(touches.at(-3)?.touchPoints).not.toEqual(touches.at(-2)?.touchPoints);
     expect(time(touches.at(-1)) - time(touches.at(-2))).toBeLessThan(50);
   });
@@ -564,7 +565,7 @@ describe('a touchscreen', () => {
     ]);
     const touches = touchesOf(sent);
     expect(touches[0]?.touchPoints).toEqual([{ x: 200, y: 258 }]);
-    expect(touches.at(-2)?.touchPoints).toEqual([{ x: 200, y: 143 }]);
+    expect(touches.at(-2)?.touchPoints).toEqual([{ x: 200, y: 142 }]);
   });
 
   it('scrolls a node whose start a fixed footer covers to the window centre, and swipes from where it lands', async () => {
@@ -580,7 +581,7 @@ describe('a touchscreen', () => {
     await swipeOn(window, devtools);
     const touches = touchesOf(sent);
     expect(touches[0]?.touchPoints).toEqual([{ x: 200, y: 208 }]);
-    expect(touches.at(-2)?.touchPoints).toEqual([{ x: 200, y: 93 }]);
+    expect(touches.at(-2)?.touchPoints).toEqual([{ x: 200, y: 92 }]);
   });
 
   it('starts a node swipe on the part of the node its clipping ancestors leave in view, and splits it into equal drags as far as a wheel swipe of the whole node', async () => {
@@ -590,13 +591,13 @@ describe('a touchscreen', () => {
     );
     const { window, sent } = windowOf({ box: () => ({ x: 0, y: 100, width: 400, height: 600 }) });
     await swipeOn(window, devtools);
-    const drags = touchesOf(sent).filter((event) => event.type !== 'touchMove' || event.touchPoints?.[0]?.y === 34);
+    const drags = touchesOf(sent).filter((event) => event.type !== 'touchMove' || event.touchPoints?.[0]?.y === 33);
     expect(drags.map((event) => [event.type, event.touchPoints?.[0]?.y])).toEqual([
       ['touchStart', 199],
-      ['touchMove', 34],
+      ['touchMove', 33],
       ['touchEnd', undefined],
       ['touchStart', 199],
-      ['touchMove', 34],
+      ['touchMove', 33],
       ['touchEnd', undefined],
     ]);
   });
@@ -631,7 +632,7 @@ describe('a touchscreen', () => {
     await withBudget(call(), 'swipe', (budget) => swipeWindow(context(true), window, { kind: 'swipe', direction: 'right', distance: 0.4, durationMs: 400 }, budget));
     const touches = touchesOf(sent);
     expect(touches[0]?.touchPoints?.[0]).toEqual({ x: 200, y: 150 });
-    expect(touches.at(-2)?.touchPoints?.[0]).toEqual({ x: 25, y: 150 });
+    expect(touches.at(-2)?.touchPoints?.[0]).toEqual({ x: 24, y: 150 });
   });
 
   it.each([
