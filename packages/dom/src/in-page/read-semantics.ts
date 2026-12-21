@@ -553,6 +553,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return above !== null && isUndisplayed(above);
   });
 
+  const drawsBox = (node: Text): boolean => {
+    const range = ownerDocOf(node).createRange();
+    range.selectNodeContents(node);
+    return Array.from(range.getClientRects()).some((rect) => rect.width > 0 || rect.height > 0);
+  };
+
   const isUnrendered = (el: Element): boolean => isUndisplayed(el) || isSkippedContent(el) || isInClosedDetails(el);
 
   const textOf = (el: Element): string => {
@@ -639,6 +645,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (!(el instanceof HTMLElement) || !holdsOpenShadow(el) || isUnrendered(el)) return { text: textOf(el), shadow: false };
     let text = '';
     let shadow = false;
+    let drawn = false;
+    const add = (piece: string, draws = piece !== ''): void => {
+      text += piece;
+      drawn ||= draws;
+    };
     const read = (node: Node): void => {
       if (node.nodeType === 3) {
         const slot = node.parentNode === el && openShadowOf(el) !== null ? (node as Text).assignedSlot : el;
@@ -646,29 +657,34 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const style = styleOf(slot);
         if (style?.visibility !== 'visible' || skipsContents(slot, style)) return;
         if (localOf(slot) === 'details' && isHtml(slot) && foldsBody(slot)) return;
-        text += casedText((node as Text).data, style.textTransform, slot, text);
+        const data = (node as Text).data;
+        add(casedText(data, style.textTransform, slot, text), data.trim() !== '' || drawsBox(node as Text));
         return;
       }
       if (!(node instanceof Element) || isUnrendered(node)) return;
       if (!(node instanceof HTMLElement)) {
-        text += foreignTextOf(node, false, text.slice(-2));
+        const foreign = foreignTextOf(node, false, text.slice(-2));
+        add(foreign, foreign.trim() !== '');
         return;
       }
       if (node instanceof HTMLSlotElement && node.assignedNodes().length > 0) return;
       const style = styleOf(node)!;
       if (localOf(node) === 'br') {
-        text += style.visibility === 'visible' ? '\n' : '';
+        add(style.visibility === 'visible' ? '\n' : '');
         return;
       }
       const inner = walkedTextOf(node);
       shadow ||= inner.shadow;
-      text += isInlineLevel(style) ? inner.text : `\n${inner.text}\n`;
+      const block = !isInlineLevel(style);
+      if (block) text += '\n';
+      add(inner.text);
+      if (block) text += '\n';
     };
     childNodesOf(el).forEach(read);
-    const light = text.length;
+    drawn = false;
     const root = openShadowOf(el);
     if (root !== null) childNodesOf(root).forEach(read);
-    shadow ||= text.slice(light).trim() !== '';
+    shadow ||= drawn;
     return shadow ? { text, shadow } : { text: textOf(el), shadow };
   });
 
