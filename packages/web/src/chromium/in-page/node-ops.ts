@@ -788,7 +788,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport' };
     const centre = { x: pixel(left, right), y: pixel(top, bottom) };
     const hit = ops.hitTest(centre.x, centre.y);
-    if (!hit.ok) return { ok: false, reason: hit.reason, covered: true, ...(turned(live()) ? { turned: { width: viewWidth(), height: viewHeight() } } : {}) };
+    if (!hit.ok) return { ok: false, reason: hit.reason, covered: true, ...(isSvgEl(live()) || turned(live()) ? { turned: { width: viewWidth(), height: viewHeight() } } : {}) };
     return { ok: true, point: centre, ownBox: ops.box() };
   };
   const turned = (element: Element): boolean => {

@@ -1283,6 +1283,17 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('taps a glyph of a curved svg label whose box centre is empty space', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<svg width="500" height="220"><defs><path id="road" d="M50 170 Q230 -80 450 170"/></defs><text font-size="22"><textPath id="route" href="#road" onclick="this.dataset.clicked = \\'yes\\'">Pacific Coast Highway, California</textPath></text></svg>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#route')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#route').dataset.clicked`)).toBe('yes');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('taps the visible part of a rotated button whose box centre lies outside the viewport', async () => {
     const own = await tab('/rotated-clipped');
     try {
