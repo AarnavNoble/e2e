@@ -134,4 +134,29 @@ describe('an exact label query composed as a has filter', () => {
     expect(await testIds(byLabel('계정번호', true))).toEqual(['account']);
     expect(await testIds(byLabel('계정 번호', true))).toEqual(['account']);
   });
+
+  it('matches a field by the exact text of its hidden native label', async () => {
+    const page = await testPage(handle);
+    await page.setContent(`
+      <label for="reference" hidden>Reference code</label>
+      <input id="reference" data-testid="reference">
+    `);
+    expect(await testIds(byLabel('Reference code', true))).toEqual(['reference']);
+  });
+
+  it('keeps hidden children out of a label shown under an aria-hidden ancestor or in a zero-height box', async () => {
+    const page = await testPage(handle);
+    await page.setContent(`
+      <div aria-hidden="true">
+        <label for="email">Email <span aria-hidden="true">*</span></label>
+        <input id="email" data-testid="email">
+      </div>
+      <label for="phone" style="display: block; height: 0">
+        <span style="position: absolute">Phone</span><span hidden>Digits only</span>
+      </label>
+      <input id="phone" data-testid="phone">
+    `);
+    expect(await testIds(byLabel('Email', true))).toEqual(['email']);
+    expect(await testIds(byLabel('Phone', true))).toEqual(['phone']);
+  });
 });

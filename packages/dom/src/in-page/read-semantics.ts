@@ -1215,7 +1215,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (ariaLabel !== null && ariaLabel.trim() !== '') labels.push(ariaLabel.trim());
     for (const name of referencedNamesOf(el, nameWalk([], false)) ?? []) labels.push(name);
     for (const label of associatedLabels(el)) {
-      const text = nameTextOf(label, false);
+      let text = nameTextOf(label, false);
+      if (text === '' && isReferenceHidden(label)) {
+        text = childrenNameOf(label, { ...nameWalk([label], false), hiddenAllowed: true }).replace(/\s+/g, ' ').trim();
+      }
       if (text !== '') labels.push(text);
       const joined = nameTextOf(label, false, label, false, false);
       if (joined !== '' && joined !== text) labels.push(joined);
