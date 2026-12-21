@@ -10,9 +10,11 @@ export interface MaskState {
 /**
  * Paints a black box over every element `selector` matches in the document
  * and in each open shadow root, hides the text caret, and stops animations:
- * a finite one jumps to its end, an endless one to its start, so a field an
- * animation moves stays under the box measured for it. A scroll-driven one
- * keeps the progress its scroller gives it.
+ * a finite one jumps to its end, an endless one holds before its start (drawn
+ * without the animation unless it fills backwards), so a field an animation
+ * moves stays under the box measured for it. A scroll-driven one keeps the
+ * progress its scroller gives it. Removing the masks lets an endless one go on
+ * from where it was, still under the page's `animation-play-state`.
  */
 export function placeMasks(selector: string): MaskState {
   const earlier = (globalThis as { e2eRemoveMasks?: () => boolean }).e2eRemoveMasks;
@@ -38,15 +40,20 @@ export function placeMasks(selector: string): MaskState {
   };
   visit(document);
 
-  const resume: Animation[] = [];
+  const held: { readonly animation: Animation; readonly time: CSSNumberish | null; readonly rate: number }[] = [];
   const layer = document.createElement('div');
-  const undo = (): void => {
+  const undo = (measure?: () => void): void => {
     for (const root of adopted) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((sheet) => sheet !== caret);
     layer.remove();
-    for (const animation of resume) {
-      try {
-        animation.play();
-      } catch {
+    try {
+      measure?.();
+    } finally {
+      for (const { animation, time, rate } of held) {
+        try {
+          animation.playbackRate = rate;
+          if (time !== null) animation.currentTime = time;
+        } catch {
+        }
       }
     }
   };
@@ -64,8 +71,12 @@ export function placeMasks(selector: string): MaskState {
         if (Number.isFinite(Number(end))) {
           animation.finish();
         } else {
-          animation.cancel();
-          resume.push(animation);
+          const time = animation.currentTime;
+          const start = animation.startTime;
+          if (animation.pending && start !== null) animation.startTime = start;
+          held.push({ animation, time, rate: animation.playbackRate });
+          animation.currentTime = -1;
+          animation.playbackRate = 0;
         }
       } catch {
       }
@@ -117,10 +128,10 @@ export function placeMasks(selector: string): MaskState {
       covered &&= drawn.left <= x + 1 && drawn.top <= y + 1 && drawn.right >= x + width - 1 && drawn.bottom >= y + height - 1;
     }
     const painted = layer.outerHTML;
-    Reflect.set(globalThis, 'e2eRemoveMasks', (): boolean => {
+    Reflect.set(globalThis, 'e2eRemoveMasks', (measure?: () => void): boolean => {
       const whole = layer.parentNode === document.documentElement && (!popover || layer.matches(':popover-open')) && layer.outerHTML === painted;
-      undo();
       Reflect.deleteProperty(globalThis, 'e2eRemoveMasks');
+      undo(measure);
       return whole;
     });
     return { count: elements.length, boxes: boxes.join(';'), placed: covered };
@@ -132,8 +143,7 @@ export function placeMasks(selector: string): MaskState {
 
 /** Takes the masks away, and says what `selector` matches now: an element that appeared or moved since was not under one. */
 export function removeMasks(selector: string): MaskState {
-  const remove = (globalThis as { e2eRemoveMasks?: () => boolean }).e2eRemoveMasks;
-  const placed = typeof remove === 'function' && remove() === true;
+  const remove = (globalThis as { e2eRemoveMasks?: (measure: () => void) => boolean }).e2eRemoveMasks;
   const boxes: string[] = [];
   const closed = (globalThis as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[Symbol.for('e2e.closedShadowRoots')];
   const rawShadowRoot: ((this: Element) => ShadowRoot | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'shadowRoot')?.get;
@@ -149,7 +159,14 @@ export function removeMasks(selector: string): MaskState {
       if (shadow !== null) visit(shadow);
     }
   };
-  visit(document);
+  let measured = false;
+  const measure = (): void => {
+    if (measured) return;
+    measured = true;
+    visit(document);
+  };
+  const placed = typeof remove === 'function' && remove(measure) === true;
+  measure();
   return { count: boxes.length, boxes: boxes.join(';'), placed };
 }
 

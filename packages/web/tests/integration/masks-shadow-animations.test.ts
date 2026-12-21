@@ -14,7 +14,7 @@ afterAll(async () => {
   await browser.close();
 });
 
-it('cancels an endless animation inside a shadow root while masks are placed, and resumes it after', async () => {
+it('holds an endless animation inside a shadow root before its start while masks are placed, and resumes it after', async () => {
   await page.setContent('<div id="host"></div>');
   await page.evaluate(() => {
     const shadow = document.getElementById('host')!.attachShadow({ mode: 'open' });
@@ -22,13 +22,38 @@ it('cancels an endless animation inside a shadow root while masks are placed, an
     input.type = 'password';
     shadow.append(input);
     const animation = input.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100px)' }], { duration: 1_000, iterations: Infinity });
+    animation.currentTime = 500;
     Object.assign(window, { passwordAnimation: animation });
+  });
+  const animation = () => page.evaluate(() => {
+    const running = (window as unknown as { passwordAnimation: Animation }).passwordAnimation;
+    return { playState: running.playState, transform: getComputedStyle(document.getElementById('host')!.shadowRoot!.querySelector('input')!).transform };
   });
   const state = await page.evaluate(placeMasks, 'input[type=password i]');
   expect(state.count).toBe(1);
-  expect(await page.evaluate(() => (window as unknown as { passwordAnimation: Animation }).passwordAnimation.playState)).toBe('idle');
+  expect((await animation()).transform).toBe('none');
+  expect((await page.evaluate(removeMasks, 'input[type=password i]')).boxes).toBe(state.boxes);
+  expect((await animation()).playState).toBe('running');
+});
+
+it('resumes an endless CSS animation where it was once masks are removed, still under the page\'s animation-play-state', async () => {
+  await page.setContent(`<style>
+    #marquee { display: inline-block; animation: scroll 100s linear infinite }
+    #ticker.paused #marquee { animation-play-state: paused }
+    @keyframes scroll { from { transform: translateX(100px) } to { transform: translateX(-100px) } }
+  </style><div id="ticker"><span id="marquee">news</span></div><input type="password">`);
+  const marquee = () => page.evaluate(() => {
+    const animation = document.getElementById('marquee')!.getAnimations()[0]!;
+    return { time: Number(animation.currentTime), playState: animation.playState };
+  });
+  await page.evaluate(() => {
+    document.getElementById('marquee')!.getAnimations()[0]!.currentTime = 50_000;
+  });
+  await page.evaluate(placeMasks, 'input[type=password i]');
   await page.evaluate(removeMasks, 'input[type=password i]');
-  expect(await page.evaluate(() => (window as unknown as { passwordAnimation: Animation }).passwordAnimation.playState)).toBe('running');
+  expect((await marquee()).time).toBeGreaterThanOrEqual(50_000);
+  await page.evaluate(() => document.getElementById('ticker')!.classList.add('paused'));
+  expect((await marquee()).playState).toBe('paused');
 });
 
 it('leaves a scroll-driven animation at the progress its scroller gives it while masks are placed', async () => {
