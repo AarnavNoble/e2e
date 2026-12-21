@@ -208,6 +208,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const isSvgEl = (el: Element): el is SVGElement => namespaceOf(el) === 'http://www.w3.org/2000/svg';
   const isInput = (el: Element): el is HTMLInputElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'input';
   const isTextArea = (el: Element): el is HTMLTextAreaElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'textarea';
+  const isSelect = (el: Element): el is HTMLSelectElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'select';
+  const isLabel = (el: Element): el is HTMLLabelElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'label';
   const isEditableEl = (el: Element): el is HTMLElement => isHtmlEl(el) && el.isContentEditable;
   const typeOf = (target: Element): string => (isInput(target) ? target.type : (elGetAttr(target, 'type') ?? '').toLowerCase());
   const above = (target: Element, selector: string): Element | null => {
@@ -557,7 +559,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (at === element || at === control) return { ok: true };
     }
     for (let at: Element | null = hit; at !== null; at = flatParent(at)) {
-      if (at instanceof HTMLLabelElement) {
+      if (isLabel(at)) {
         if (at.control === element) return { ok: true };
         break;
       }
@@ -567,7 +569,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     return { ok: false, reason: `another element (${tagOf(hit).toLowerCase()}${hitId === '' ? '' : `#${hitId}`}) would receive the click` };
   };
   const isClippedHiddenCheckbox = (element: Element): element is HTMLInputElement => {
-    if (!(element instanceof HTMLInputElement) || (element.type !== 'checkbox' && element.type !== 'radio')) return false;
+    if (!isInput(element) || (element.type !== 'checkbox' && element.type !== 'radio')) return false;
     const own = elRect(element);
     if (own.width <= 0 || own.height <= 0) return true;
     const style = getComputedStyle(element);
@@ -860,7 +862,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       return isDisabled(live()) ? { ok: false, reason: 'the control its label names is disabled' } : { ok: true };
     },
     readCheckedAsLeft() {
-      return owner instanceof HTMLInputElement && (owner.type === 'checkbox' || owner.type === 'radio') ? owner.checked : null;
+      return owner !== null && isInput(owner) && (owner.type === 'checkbox' || owner.type === 'radio') ? owner.checked : null;
     },
 
     checkVisible() {
@@ -989,14 +991,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     readChecked() {
       const target = live();
-      if (target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio')) return target.checked;
+      if (isInput(target) && (target.type === 'checkbox' || target.type === 'radio')) return target.checked;
       if (!CHECKED_ROLES.has(explicitRole(target))) return null;
       const aria = elGetAttr(target, 'aria-checked')?.toLowerCase();
       return aria === 'true';
     },
     checkSelect(wanted) {
       const element = live();
-      if (!(element instanceof HTMLSelectElement)) return { ok: false, reason: 'Element is not a <select> element', final: true };
+      if (!isSelect(element)) return { ok: false, reason: 'Element is not a <select> element', final: true };
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
       if (!visible(element)) return { ok: false, reason: 'it is not visible' };
@@ -1007,7 +1009,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const ready = ops.checkSelect(wanted);
       if (!ready.ok) return ready;
       const element = live();
-      if (!(element instanceof HTMLSelectElement)) return { ok: false, reason: 'Element is not a <select> element', final: true };
+      if (!isSelect(element)) return { ok: false, reason: 'Element is not a <select> element', final: true };
       const found = findOption(element, wanted);
       if (!('index' in found)) return found;
       element.selectedIndex = found.index;
@@ -1042,7 +1044,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     isNativeRadio() {
       const target = live();
-      return target instanceof HTMLInputElement && target.type === 'radio';
+      return isInput(target) && target.type === 'radio';
     },
     viewportIntersection() {
       return intersection(live());

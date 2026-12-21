@@ -2581,6 +2581,30 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('selects, checks, and refuses to uncheck controls the app moved in from a same-origin iframe', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        document.body.innerHTML = '<style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}</style><iframe hidden></iframe>';
+        const source = document.querySelector('iframe').contentDocument;
+        source.body.innerHTML = '<select id="plan"><option>Basic</option><option>Plus</option></select><input type="checkbox" id="wrap"><input type="radio" id="pick" checked><label><input type="checkbox" id="nl" class="sr-only"> Newsletter</label>';
+        document.body.append(...source.body.children);
+      })()`);
+      await performOnNode(own, registry, (await onlyNode(own, '#plan')).ref, { kind: 'selectOption', value: 'Plus' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#plan').value`)).toBe('Plus');
+      const wrap = (await onlyNode(own, '#wrap')).ref;
+      await performOnNode(own, registry, wrap, { kind: 'check' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#wrap').checked`)).toBe(true);
+      await performOnNode(own, registry, wrap, { kind: 'uncheck' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#wrap').checked`)).toBe(false);
+      await expect(performOnNode(own, registry, (await onlyNode(own, '#pick')).ref, { kind: 'uncheck' }, call())).rejects.toThrow('uncheck cannot clear a radio button');
+      await performOnNode(own, registry, (await onlyNode(own, '#nl')).ref, { kind: 'check' }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#nl').checked`)).toBe(true);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('refuses direct form mutations inside hidden, zero-size, inert, modal-blocked, or focus-hidden iframes', async () => {
     const own = await tab('/plain');
     try {
