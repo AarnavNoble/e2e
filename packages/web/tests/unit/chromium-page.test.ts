@@ -391,6 +391,10 @@ describe('CdpPage on real Chromium', () => {
 
   it('uploads payloads, drags with HTML drag events, scrolls to an edge, and measures the viewport', async () => {
     const upload = await one(selectorNode('#upload'));
+    for (const [name, type] of [['june.csv', 'text/csv'], ['june.unknownext', 'application/octet-stream']] as const) {
+      await performOnNode(page, registry, upload.ref, { kind: 'setInputFilePayloads', files: [{ name, mimeType: '', buffer: new TextEncoder().encode('id') }] }, call());
+      expect(await evaluate<string>('document.querySelector("#upload").files[0].type')).toBe(type);
+    }
     await performOnNode(page, registry, upload.ref, { kind: 'setInputFilePayloads', files: [{ name: 'a.txt', mimeType: 'text/plain', buffer: new TextEncoder().encode('hi') }] }, call());
     expect(await evaluate<string>('document.querySelector("#upload").files[0].name')).toBe('a.txt');
     const target = await one(selectorNode('#dst'));

@@ -197,7 +197,7 @@ function act(step: Step, action: LocatorAction): Promise<void> {
     case 'setInputFiles':
       return step.remote ? readForRemote(resolvePaths(action.paths)).then((upload) => setInputFiles(step, upload)) : setInputFiles(step, resolvePaths(action.paths));
     case 'setInputFilePayloads':
-      return setInputFiles(step, { kind: 'payloads', files: action.files.map((file) => ({ name: file.name, mimeType: file.mimeType, base64: Buffer.from(file.buffer).toString('base64') })) });
+      return setInputFiles(step, { kind: 'payloads', files: action.files.map((file) => ({ name: file.name, mimeType: file.mimeType || (mimeTypeForPath(file.name) ?? 'application/octet-stream'), base64: Buffer.from(file.buffer).toString('base64') })) });
     case 'dragTo':
       return step.touchscreen ? touchDragTo(step, action) : dragTo(step, action);
     case 'swipe':
