@@ -204,10 +204,15 @@ describe('context.waitForResponse and waitForRequest', () => {
     const response = await observe('/api/endless', { timeout: 2_000 });
     expect(response.status).toBe(200);
     operationBudgetMs = 500;
-    await expect(response.text()).rejects.toMatchObject({
-      code: 'ACTION_FAILED',
-      message: 'waitForResponse: response body did not finish within 450ms',
-    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await expect(response.text()).rejects.toMatchObject({
+        code: 'ACTION_FAILED',
+        message: 'waitForResponse: response body did not finish within 450ms',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   async function fire(requests: string): Promise<void> {
