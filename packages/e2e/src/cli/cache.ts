@@ -71,6 +71,7 @@ async function resolveCacheDirectory(options: CacheOptions): Promise<string> {
   const config = resolveConfig(raw, {
     projectRoot: discovered.projectRoot,
     configPath: discovered.configPath,
+    outputMode: 'inspect',
     env: process.env,
     cli: options.cacheDir === undefined ? {} : { cacheDir: options.cacheDir },
   });

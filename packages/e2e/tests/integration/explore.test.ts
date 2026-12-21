@@ -166,6 +166,32 @@ describe('e2e explore', () => {
     expect(outcome.report.run.explore).toMatchObject({ ended: 'finished', summary: 'Nothing to report.' });
   });
 
+  it('uses --output before checking for test files in the configured output', async () => {
+    const source = 'tests/results/source.e2e.ts';
+    const test = "import { test } from 'e2e'; test('source', () => {});\n";
+    const fixture = createProject({ [source]: test });
+    try {
+      let plans = 0;
+      const model = installExploreModel({
+        plan: () => ++plans === 1
+          ? { decision: 'step', title: 'Counter', instruction: 'Check the counter' }
+          : { decision: 'finish', summary: 'Checked the counter.' },
+        loop: () => [{ toolName: 'complete_step', input: { status: 'passed', summary: 'Checked the counter.' } }],
+      });
+      const outcome = await explore({
+        cwd: fixture.dir,
+        rawConfig: { targets: [counterTarget('web')], agents: { default: { model } }, tests: '**/*.e2e.ts', output: 'tests' },
+        output: 'test-results',
+        maxSteps: 1,
+      });
+      expect(outcome.exitCode, JSON.stringify(outcome.report.run.errors)).toBe(0);
+      expect(outcome.reportPath).toBe(path.join(fixture.dir, 'test-results', 'report.json'));
+      expect(readFileSync(path.join(fixture.dir, source), 'utf8')).toBe(test);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
   it('plans steps, records the finding with its evidence, and fails the run for the issue', async () => {
     const planPrompts: string[] = [];
     const model = installExploreModel({

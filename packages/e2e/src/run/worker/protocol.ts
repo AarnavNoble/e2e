@@ -44,10 +44,9 @@ export interface WorkerBootstrap {
   readonly workerSlot: number;
   readonly resource?: unknown;
   readonly runId: string;
-  readonly artifactsRoot: string;
+  readonly output: string;
   readonly rerunDir: string | undefined;
   readonly headed: boolean;
-  readonly sessionsRoot: string;
   readonly sessionKeyBase64: string;
   readonly debug: boolean;
   readonly aiTrace: boolean;

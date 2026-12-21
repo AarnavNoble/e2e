@@ -150,6 +150,8 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     project = createProject({
       'e2e.config.ts': CONFIG,
       'targets.ts': TARGETS,
+      'overlap.config.ts': "import { targets } from './targets.ts'; export default { targets, output: 'out', tests: '**/*.e2e.ts' };",
+      'out/results/source.e2e.ts': "import { test } from 'e2e'; test('source', () => {});",
       'protected.config.ts': PROTECTED_CONFIG,
       'kiosk.ts': KIOSK,
       'custom.config.ts': CUSTOM_CONFIG,
@@ -418,11 +420,12 @@ describe('e2e mcp', { timeout: 120_000 }, () => {
     expect(absent.text).toContain('CONFIG_NOT_FOUND');
     expect(absent.text).toContain(`missing.config.ts resolved against the working directory ${project.dir}`);
 
-    const reopened = await invoke('open_session', { target: 'web', config: 'e2e.config.ts' });
+    const reopened = await invoke('open_session', { target: 'web', config: 'overlap.config.ts' });
     expect(reopened.isError, reopened.text).toBe(false);
     expect(reopened.text).toMatch(/\n\nScreen: revision b\d+, path \/, \d+ nodes, not listed\..*$/);
     const closed = await invoke('close_session');
     expect(closed.isError, closed.text).toBe(false);
+    expect(readFileSync(path.join(project.dir, 'out/results/source.e2e.ts'), 'utf8')).toContain("test('source'");
   });
 
   it('opens on a path of the app, and writes that opening as the first test line', async () => {

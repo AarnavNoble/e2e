@@ -81,7 +81,10 @@ export async function explore(options: ExploreOptions = {}): Promise<ExploreOutc
       projectRoot,
       ...(configPath === undefined ? {} : { configPath }),
       env,
-      cli: options.agent === undefined ? {} : { agents: [options.agent] },
+      cli: {
+        ...(options.agent === undefined ? {} : { agents: [options.agent] }),
+        ...(options.output === undefined ? {} : { output: options.output }),
+      },
     });
     registerStaticSecrets(resolved.allSecrets);
     if (resolved.reporters.some((reporter) => builtinId(reporter) === 'json')) options.processOutput?.leaveStdout();

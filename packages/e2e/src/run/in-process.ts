@@ -10,10 +10,11 @@ import type { SpawnUnitRunner, UnitRunner, UnitRunnerEvents } from './unit-runne
 import { copyServiceValues, type RunServices } from './services.ts';
 import type { MainToWorker } from './worker/protocol.ts';
 import type { ChildProcessSpawnOptions } from './worker/handle.ts';
+import { outputLayout } from './output.ts';
 import { TargetWorker, type TargetWorkerDeps } from './worker/session.ts';
 
 export interface InProcessRunnerOptions extends Pick<ChildProcessSpawnOptions,
-  'runId' | 'artifactsRoot' | 'rerunDir' | 'headed' | 'holdSteps' | 'reserveHost' | 'resourceFor'> {
+  'runId' | 'rerunDir' | 'headed' | 'holdSteps' | 'reserveHost' | 'resourceFor'> {
   readonly config: ResolvedConfig;
   readonly selection: Selection;
   readonly inMemory?: (InMemoryAttempts & { readonly registration: ModuleRegistration }) | undefined;
@@ -125,7 +126,7 @@ class InProcessRunner implements UnitRunner {
       target,
       sessionStore: this.options.sessionStore,
       runId: this.options.runId,
-      artifactsRoot: this.options.artifactsRoot,
+      artifactsRoot: outputLayout(config.output).results,
       rerunDir: this.options.rerunDir,
       headed: this.options.headed,
       workerSlot: this.workerSlot,

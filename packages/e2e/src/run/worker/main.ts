@@ -12,6 +12,7 @@ import { ConfigLoadHold, writtenChunk } from '../process-output.ts';
 import { processSecrets, registerStaticSecrets, staticSecretLedger } from '@e2e-dev/core/lib/run/secrecy';
 import type { HostAvailability, ReserveHost } from '@e2e-dev/core/lib/run/reservations';
 import { SessionStore } from '../sessions.ts';
+import { outputLayout } from '../output.ts';
 import { copyServiceValues, type ServiceReply } from '../services.ts';
 import type {
   ChildProcessInbound,
@@ -138,7 +139,13 @@ async function bootstrap(
     async () => {
       const raw = await loadConfigModule(message.configPath);
       const resolved = assignPorts(
-        resolveProjectConfig(raw, { projectRoot: message.projectRoot, configPath: message.configPath, env: process.env, cli: message.cli }),
+        resolveProjectConfig(raw, {
+          projectRoot: message.projectRoot,
+          configPath: message.configPath,
+          runnerOutput: message.output,
+          env: process.env,
+          cli: message.cli,
+        }),
         message.ports,
       );
       if (resolved.configDigest !== message.configDigest) {
@@ -175,16 +182,13 @@ async function bootstrap(
     return { tests: byId, registration };
   };
 
+  const layout = outputLayout(config.output);
   return {
     config,
     target,
-    sessionStore: SessionStore.forWorker(
-      message.runId,
-      message.sessionsRoot,
-      Buffer.from(message.sessionKeyBase64, 'base64'),
-    ),
+    sessionStore: SessionStore.forWorker(message.runId, layout.sessions, Buffer.from(message.sessionKeyBase64, 'base64')),
     runId: message.runId,
-    artifactsRoot: message.artifactsRoot,
+    artifactsRoot: layout.results,
     rerunDir: message.rerunDir,
     headed: message.headed,
     workerSlot: message.workerSlot,

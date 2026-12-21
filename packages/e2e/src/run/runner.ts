@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { discoverConfig, loadConfigModule, missingConfigError } from '../config/load.ts';
-import { isCiMode, type CliOverrides, type ResolvedTarget } from '../config/project.ts';
+import { isCiMode, validateOutput, type CliOverrides, type ResolvedTarget } from '../config/project.ts';
 import { resolveConfig, type ResolvedRunConfig, type RunCliOverrides } from '../config/resolve-run.ts';
 import { collect, collectInMemory, collectSetups, type Collection } from '../collect/collect.ts';
 import type { FileSelection } from '../collect/selection.ts';
@@ -414,7 +414,8 @@ export async function listSelection(options: ListOptions, notice: (message: stri
   registerProviderKeys(env);
   const runOptions = toSelectionRunOptions(options);
   const loadConfig = async (): Promise<ResolvedRunConfig> => {
-    const loaded = await loadRunConfig(runOptions, cwd, env, runOptions.output === undefined ? {} : { output: runOptions.output });
+    const cli = runOptions.output === undefined ? {} : { output: runOptions.output };
+    const loaded = await loadRunConfig(runOptions, cwd, { env, cli, outputMode: 'inspect' });
     registerStaticSecrets(loaded.allSecrets);
     return loaded;
   };
@@ -493,7 +494,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
   };
   let gitPending: Promise<GitInfo | undefined> | undefined;
   const loadConfig = async (): Promise<ResolvedRunConfig> => {
-    const config = await loadRunConfig(options, cwd, env, runCli, graph);
+    const config = await loadRunConfig(options, cwd, { env, cli: runCli }, graph);
     gitPending = detectGit(config.projectRoot, env);
     reserveStdoutFor(config.reporters);
     registerStaticSecrets(config.allSecrets);
@@ -1012,31 +1013,32 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
 
     if (interrupted.aborted) return;
     const layout = outputLayout(config.output);
-
-    testsStarted = true;
-    let rerunDir: string | undefined;
-    try {
-      if (lastRun === undefined) {
-        await rm(layout.results, { recursive: true, force: true });
-      } else {
-        await pruneArtifacts(layout.results, new Set([...reportArtifactPaths(lastRun), ...reportArtifactPaths(lastRuns ?? lastRun)]));
-        rerunDir = await nextRerunDir(layout.results);
-      }
-    } catch (cause) {
-      recordFailure(cause, 'launch');
-      return;
-    }
-
-    const artifactsRoot = layout.results;
     const store = SessionStore.create(runId, layout.sessions);
-    sessionStore = store;
+    const keep = lastRun === undefined ? undefined : new Set([...reportArtifactPaths(lastRun), ...reportArtifactPaths(lastRuns ?? lastRun)]);
+    const rerunDir = keep === undefined ? undefined : nextRerunDir(keep);
+    const startTests = async (): Promise<boolean> => {
+      validateOutput(config, 'cleanup');
+      try {
+        if (keep === undefined) await rm(layout.results, { recursive: true, force: true });
+        else await pruneArtifacts(layout.results, keep);
+      } catch (cause) {
+        recordFailure(cause, 'launch');
+        return false;
+      }
+      testsStarted = true;
+      sessionStore = store;
+      return true;
+    };
+    const waitForWorker = !inProcess && hasWork;
+    if (waitForWorker) validateOutput(config, 'bootstrap');
+    else if (!(await startTests())) return;
 
     const reservations = new HostReservations((engine, target) => {
       const allocation = allocations.get(target);
       return { reservedResources: engines.reservedResources(engine), count: allocation?.workers ?? 0, limit: allocation?.limit };
     });
     const workerOptions = {
-      runId, artifactsRoot, rerunDir, headed: options.headed ?? false, holdSteps: options.hold?.steps === true,
+      runId, rerunDir, headed: options.headed ?? false, holdSteps: options.hold?.steps === true,
       reserveHost: reservations.reserve,
       resourceFor: (target: string, slot: number) => allocations.get(target)?.resources?.[slot],
     };
@@ -1052,7 +1054,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
             configDigest: config.configDigest,
             cli,
             ports: config.ports,
-            sessionsRoot: layout.sessions,
+            output: config.output,
             sessionKeyBase64: store.exportKeyForWorker(),
             debug: debug.enabled,
             aiTrace: aiTrace !== undefined,
@@ -1070,6 +1072,7 @@ export async function run(options: RunOptions = {}): Promise<RunOutcome> {
         ...(options.maxFailures === undefined ? {} : { maxFailures: options.maxFailures }),
         ...(timeLimit === undefined ? {} : { timeLimit }),
         spawn,
+        ...(waitForWorker ? { beforeFirstUnit: startTests } : {}),
         ...(hold === undefined ? {} : {
           beforeStep: (step, context) => hold.ask(step, {
             ...context,
@@ -1323,8 +1326,7 @@ function validateRunOptions(options: SelectionRunOptions): void {
 async function loadRunConfig(
   options: SelectionRunOptions,
   cwd: string,
-  env: NodeJS.ProcessEnv,
-  cli: RunCliOverrides,
+  overrides: { env: NodeJS.ProcessEnv; cli: RunCliOverrides; outputMode?: 'inspect' },
   graph?: string,
 ): Promise<ResolvedRunConfig> {
   validateRunOptions(options);
@@ -1332,8 +1334,7 @@ async function loadRunConfig(
     return resolveConfig(options.rawConfig, {
       projectRoot: cwd,
       ...(options.configPath === undefined ? {} : { configPath: options.configPath }),
-      env,
-      cli,
+      ...overrides,
     });
   }
   const discovered = discoverConfig(cwd, options.configPath);
@@ -1342,8 +1343,7 @@ async function loadRunConfig(
   return resolveConfig(raw, {
     projectRoot: discovered.projectRoot,
     configPath: discovered.configPath,
-    env,
-    cli,
+    ...overrides,
   });
 }
 

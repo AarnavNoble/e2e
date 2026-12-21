@@ -30,11 +30,11 @@ export async function pruneArtifacts(root: string, keep: ReadonlySet<string>): P
   await prune(root, '');
 }
 
-export async function nextRerunDir(root: string): Promise<string> {
+export function nextRerunDir(keptPaths: ReadonlySet<string>): string {
   let taken = 0;
-  for (const test of await readdir(root, { withFileTypes: true }).catch(() => [])) {
-    if (!test.isDirectory()) continue;
-    for (const name of await readdir(path.join(root, test.name))) taken = Math.max(taken, Number(RERUN_DIR.exec(name)?.[1] ?? 0));
+  for (const file of keptPaths) {
+    const [, name] = file.split('/', 2);
+    if (name !== undefined) taken = Math.max(taken, Number(RERUN_DIR.exec(name)?.[1] ?? 0));
   }
   return `rerun-${taken + 1}`;
 }

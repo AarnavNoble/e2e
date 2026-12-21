@@ -89,6 +89,7 @@ export interface RunUnitsOptions {
   readonly forceGraceMs: number;
   readonly spawn: SpawnUnitRunner;
   readonly events: SchedulerEvents;
+  readonly beforeFirstUnit?: () => Promise<boolean>;
   readonly beforeStep?: ((step: HeldStep, context: Omit<StepHoldContext, 'show'>) => Promise<void>) | undefined;
   readonly subscribeTargetFailures?: (receive: (failure: TargetFailure) => void) => () => void;
 }
@@ -412,11 +413,17 @@ class Scheduler {
       this.checkTimeLimit(limit);
     }
     let unsubscribe: (() => void) | undefined;
+    let beforeFirstUnit = this.options.beforeFirstUnit;
     try {
       unsubscribe = this.options.subscribeTargetFailures?.((failure) => this.appExited(failure));
       for (;;) {
         this.broadcastInterrupt();
         this.broadcastForce();
+        if (beforeFirstUnit && this.workers.some((worker) => worker.state === 'idle' && worker.queued !== undefined)) {
+          if (!(await beforeFirstUnit())) break;
+          beforeFirstUnit = undefined;
+          continue;
+        }
         this.dispatch();
         if (this.isDone()) break;
         await new Promise<void>((resolve) => {
@@ -633,6 +640,14 @@ class Scheduler {
 
   private dispatch(): void {
     if (this.interrupting) return;
+    for (const worker of this.workers) {
+      if (worker.state !== 'idle' || worker.queued === undefined) continue;
+      const queued = worker.queued;
+      worker.queued = undefined;
+      worker.dispatch(queued, this.answersFailures);
+      this.reportActiveWorkers();
+      this.updateHeldTime();
+    }
     for (;;) {
       const state = this.nextTarget();
       if (state === undefined) return;
@@ -803,13 +818,6 @@ class Scheduler {
         worker.becameReady = true;
         this.targetState(worker).initFailures = 0;
         worker.state = 'idle';
-        const queued = worker.queued;
-        worker.queued = undefined;
-        if (queued !== undefined) {
-          worker.dispatch(queued, this.answersFailures);
-          this.reportActiveWorkers();
-          this.updateHeldTime();
-        }
         this.wakeUp();
         break;
       }

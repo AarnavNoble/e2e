@@ -40,11 +40,11 @@ export async function loadEngineConfig(
   const engine = await loadEngine(session, { cwd: options.cwd, enginesDir: options.enginesDir, gateway });
   return resolveConfig(
     { targets: [{ engine, ...(session.app === undefined ? {} : { app: session.app }) }] },
-    { projectRoot: path.resolve(options.cwd), env: options.env },
+    { projectRoot: path.resolve(options.cwd), env: options.env, outputMode: 'session' },
   );
 }
 
 export async function loadProjectConfig(configPath: string, env: NodeJS.ProcessEnv, graph: string): Promise<LoadedConfig> {
   const raw = await loadConfigModule(configPath, { graph });
-  return { ...resolveConfig(raw, { projectRoot: path.dirname(configPath), configPath, env }), configPath };
+  return { ...resolveConfig(raw, { projectRoot: path.dirname(configPath), configPath, env, outputMode: 'session' }), configPath };
 }

@@ -51,18 +51,13 @@ describe('pruneArtifacts', () => {
 });
 
 describe('nextRerunDir', () => {
-  it("names rerun-1 in a tree without one, then the number past the highest any test's directory holds", async () => {
-    plant('a-1111/attempt-1/x.png');
-    expect(await nextRerunDir(root)).toBe('rerun-1');
-    plant('a-1111/rerun-1/attempt-1/x.png');
-    plant('b-2222/rerun-3/attempt-1/x.png');
-    expect(await nextRerunDir(root)).toBe('rerun-4');
-    plant('c-3333/rerun-07/x.png');
-    plant('c-3333/rerun-x/x.png');
-    expect(await nextRerunDir(root)).toBe('rerun-4');
-  });
-
-  it('names rerun-1 when the tree is not there', async () => {
-    expect(await nextRerunDir(root)).toBe('rerun-1');
+  it('reserves the next number across all artifact paths kept from earlier runs', () => {
+    const kept = new Set(['a-1111/attempt-1/x.png']);
+    expect(nextRerunDir(kept)).toBe('rerun-1');
+    kept.add('a-1111/rerun-1/attempt-1/x.png');
+    kept.add('b-2222/rerun-3/attempt-1/x.png');
+    kept.add('c-3333/rerun-07/x.png');
+    kept.add('c-3333/rerun-x/x.png');
+    expect(nextRerunDir(kept)).toBe('rerun-4');
   });
 });
