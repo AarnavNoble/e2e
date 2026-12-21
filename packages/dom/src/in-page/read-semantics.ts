@@ -123,6 +123,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     'next-route-announcer',
   ];
   const OPAQUE_TAGS = ['svg', 'math', 'canvas', 'video', 'audio'];
+  const SVG_LISTED = `a, text, foreignObject, [role], [tabindex], [aria-label], [aria-labelledby], [${CSS.escape(options.testIdAttribute)}]`;
   const NON_HOST_TAGS = [...OPAQUE_TAGS, 'iframe', 'img', 'hr', 'br', 'wbr', 'area', 'a', 'button', 'input', 'textarea', 'select'];
   const MAX_SELECT_OPTIONS = 60;
   const PLACEHOLDER_NAMED_INPUT_TYPES = ['text', 'password', 'number', 'search', 'tel', 'email', 'url'];
@@ -2525,7 +2526,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const isInteresting = (el: Element): boolean => {
     if (hasAttribute.call(el, options.testIdAttribute)) return true;
     if (implicitRole(el) !== null && !isPresentational(el)) return true;
-    if (accessibleName(el) !== null) return true;
+    const name = accessibleName(el);
+    if (name !== null && name !== svgTitleOf(el)) return true;
     if (offersAction(el) && isReadInLine(el)) return lineTextOf(el) !== '';
     return directTextOf(el) !== '' && !isReadInLine(el);
   };
@@ -2610,7 +2612,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       }
       return;
     }
-    if (OPAQUE_TAGS.indexOf(tag) !== -1) return;
+    if (OPAQUE_TAGS.indexOf(tag) !== -1 && (tag !== 'svg' || el.querySelector(SVG_LISTED) === null)) return;
     if (skipsContents(el, style)) return;
     for (const child of childrenOf(el)) walk(child, nextParent);
     const shadow = shadowRootOf(el);
