@@ -71,7 +71,7 @@ function settleScripts(): Promise<void> | undefined {
 
 const CALL_SELF = 'function (...args) { return this(...args); }';
 
-const CHOICE_OPS: ReadonlySet<keyof NodeOps> = new Set(['selectOption', 'setFiles', 'clearFiles']);
+const GESTURE_OPS: ReadonlySet<keyof NodeOps> = new Set(['focus', 'fillValue', 'commitSetValue', 'selectOption', 'setFiles', 'clearFiles']);
 
 const NODE_OP_SOURCE = `((mayAffectGeometry, readSemanticsFunction, SECURE_FIELD_SELECTOR) => (${nodeOp.toString()}))(${mayAffectGeometry.toString()}, ${readSemanticsFunction.toString()}, ${JSON.stringify(SECURE_FIELD_SELECTOR)})`;
 const CALL_REGISTRY_OP = `function (id, op, args) {
@@ -935,7 +935,7 @@ export class CdpPage {
       objectId,
       functionDeclaration: node.objectId === undefined ? CALL_REGISTRY_OP : CALL_SELF,
       arguments: [node, { value: op }, { value: args }],
-      userGesture: op === 'commitSetValue' || CHOICE_OPS.has(op) || (frameId !== this.mainFrameId && (op === 'fillValue' || op === 'focus')),
+      userGesture: GESTURE_OPS.has(op),
       returnByValue: true,
       awaitPromise: true,
     }));
