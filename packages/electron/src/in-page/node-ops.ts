@@ -170,8 +170,19 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       };
       const frame = (): Promise<string> =>
         new Promise((resolve) => (document.visibilityState === 'hidden' ? setTimeout(() => resolve(box()), 16) : requestAnimationFrame(() => resolve(box()))));
+      const starting = (): boolean => {
+        if (document.visibilityState === 'hidden') return false;
+        const { timeline } = element.ownerDocument;
+        for (let at: Element | null = element; at !== null; ) {
+          if (at.getAnimations().some((animation) => animation.pending && animation.timeline === timeline)) return true;
+          const root = at.getRootNode();
+          at = at.assignedSlot ?? at.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+        }
+        return false;
+      };
       const before = await frame();
-      return (await frame()) === before ? { ok: true } : { ok: false, reason: 'it is not stable (it is still moving)' };
+      if ((await frame()) !== before) return { ok: false, reason: 'it is not stable (it is still moving)' };
+      return starting() ? { ok: false, reason: 'it is not stable (an animation on it has yet to start)' } : { ok: true };
     },
     labelPoint(scroll) {
       const label = drawingLabel(live());
