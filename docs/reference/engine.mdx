@@ -1853,9 +1853,9 @@ async locate(expression) {
   `aria-checked` or `aria-pressed` set to `mixed`, which Playwright's role
   selector also treats as neither checked nor unchecked.
 - With `labels`, a `label` query matches the strings the callback returns for
-  a node instead of its `name`. On the web, that includes `aria-label`, each
-  `aria-labelledby` target, and each associated `<label>`, so a button named
-  by its own text doesn't match. It also keeps every match instead of only the
+  a node instead of its `name`. On the web, those come from each
+  `aria-labelledby` target, else `aria-label`, else each associated `<label>`,
+  so a button named by its own text doesn't match. It also keeps every match instead of only the
   innermost one. Without `labels`, a `label` query matches `name`, which on a
   device or desktop app is the accessibility label.
 - An engine whose tree is the whole truth (a device, a desktop app) calls

@@ -20,11 +20,11 @@ export interface RawNodeData {
   role: string | null;
   name: string | null;
   /**
-   * Every label a person or a tool may call this control by: its `aria-label`,
-   * each `aria-labelledby` target, and each associated `<label>`, read as an
-   * accessible name (aria-hidden dropped). Null for a node with none. An exact
-   * label query matches any one of them, as Playwright's `getByLabel` does,
-   * rather than the combined or overridden `name`.
+   * The labels of this control from one source, in Playwright's `getByLabel`
+   * order: the `aria-labelledby` targets, else `aria-label`, else each
+   * associated `<label>`. Each target or `<label>` gives its DOM text content
+   * and its accessible name. Null for a node with none. An exact label query
+   * matches any one of them rather than the combined or overridden `name`.
    */
   labels: string[] | null;
   text: string | null;

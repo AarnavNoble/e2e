@@ -702,7 +702,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     readonly visited: Set<Element>;
     readonly accessible: boolean;
     readonly fromContent: boolean;
-    readonly spacesBlocks: boolean;
   }
 
   const styleOf = memoized((el: Element): CSSStyleDeclaration | undefined => {
@@ -899,13 +898,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return (localOf(el) === 'button' || localOf(el) === 'fieldset') && el.namespaceURI === 'http://www.w3.org/1999/xhtml' && style.display !== 'contents';
   };
 
-  const nameWalk = (visited: readonly Element[], accessible: boolean, fromContent = false, spacesBlocks = true): NameWalk => ({
+  const nameWalk = (visited: readonly Element[], accessible: boolean, fromContent = false): NameWalk => ({
     inReference: false,
     hiddenAllowed: false,
     visited: new Set(visited),
     accessible,
     fromContent,
-    spacesBlocks,
   });
 
   const ICON_GLYPHS = /\p{Co}/gu;
@@ -992,22 +990,23 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return root instanceof Document || root instanceof DocumentFragment ? root.getElementById(id) : null;
   };
 
+  const labelledByTargetsOf = (el: Element): readonly Element[] | null => {
+    const reflected = labelledByElementsOf(el);
+    if (reflected !== null) return reflected;
+    const ids = (getAttr(el, 'aria-labelledby') ?? '').trim();
+    if (ids === '') return null;
+    const resolved: Element[] = [];
+    for (const id of ids.split(/\s+/)) {
+      const target = referencedElementOf(el, id);
+      if (target !== null) resolved.push(target);
+    }
+    return resolved.length === 0 ? null : resolved;
+  };
+
   const referencedNamesOf = (el: Element, walk: NameWalk): string[] | null => {
     if (walk.inReference) return null;
-    const reflected = labelledByElementsOf(el);
-    let targets: readonly Element[];
-    if (reflected !== null) {
-      targets = reflected;
-    } else {
-      const ids = (getAttr(el, 'aria-labelledby') ?? '').trim();
-      if (ids === '') return null;
-      const resolved: Element[] = [];
-      for (const id of ids.split(/\s+/)) {
-        const target = referencedElementOf(el, id);
-        if (target !== null) resolved.push(target);
-      }
-      targets = resolved;
-    }
+    const targets = labelledByTargetsOf(el);
+    if (targets === null) return null;
     const contributions: string[] = [];
     for (const target of targets) {
       contributions.push(
@@ -1017,7 +1016,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           visited: walk.visited,
           accessible: walk.accessible,
           fromContent: false,
-          spacesBlocks: walk.spacesBlocks,
         }),
       );
     }
@@ -1139,7 +1137,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
             visited: walk.visited,
             accessible: true,
             fromContent: false,
-            spacesBlocks: walk.spacesBlocks,
           })
             .replace(/\s+/g, ' ')
             .trim())
@@ -1182,7 +1179,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const style = styleOf(child);
       const token = contentNameOf(child, style, walk);
       const block = tagOf(child) === 'BR' || (style?.display ?? 'inline') !== 'inline';
-      out += block && walk.spacesBlocks ? ` ${token} ` : token;
+      out += block ? ` ${token} ` : token;
     }
     const owns = getAttr(el, 'aria-owns');
     if (owns !== null && owns.trim() !== '') {
@@ -1194,7 +1191,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const style = styleOf(owned);
         const token = contentNameOf(owned, style, walk);
         const block = tagOf(owned) === 'BR' || (style?.display ?? 'inline') !== 'inline';
-        out += block && walk.spacesBlocks ? ` ${token} ` : token;
+        out += block ? ` ${token} ` : token;
       }
     }
     return walk.accessible ? out + afterContentOf(el) : out;
@@ -1210,12 +1207,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return Array.from(childNodesOf(shadow));
   };
 
-  const nameTextOf = (el: Element, accessible: boolean, named: Element = el, fromContent = false, spacesBlocks = true): string => {
+  const nameTextOf = (el: Element, accessible: boolean, named: Element = el, fromContent = false): string => {
     const style = styleOf(el);
     const contentsRoot = style?.display === 'contents' && (getAttr(el, 'aria-hidden') ?? '').toLowerCase() !== 'true';
     if (!contentsRoot && isNameHidden(el, style)) return '';
     if (NAME_OPAQUE_TAGS.has(tagOf(el))) return '';
-    return childrenNameOf(el, nameWalk([el, named], accessible, fromContent, spacesBlocks)).replace(/\s+/g, ' ').trim();
+    return childrenNameOf(el, nameWalk([el, named], accessible, fromContent)).replace(/\s+/g, ' ').trim();
   };
 
   const NAME_OPAQUE_TAGS: ReadonlySet<string> = new Set(['TEXTAREA', 'SELECT', 'INPUT', 'SCRIPT', 'STYLE', 'NOSCRIPT']);
@@ -1279,21 +1276,53 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const associatedLabels = (el: Element): readonly HTMLLabelElement[] => labelsByControlIn(rootNodeOf(el)).get(el) ?? [];
 
-  const labelsOf = (el: Element): string[] | null => {
-    const labels: string[] = [];
-    const ariaLabel = getAttr(el, 'aria-label');
-    if (ariaLabel !== null && ariaLabel.trim() !== '') labels.push(ariaLabel.trim());
-    for (const name of referencedNamesOf(el, nameWalk([], false)) ?? []) labels.push(name);
-    for (const label of associatedLabels(el)) {
-      let text = nameTextOf(label, false);
-      if (text === '' && isReferenceHidden(label)) {
-        text = childrenNameOf(label, { ...nameWalk([label], false), hiddenAllowed: true }).replace(/\s+/g, ' ').trim();
+  const textCache = new Map<Node, string>();
+
+  const skipTextEl = (el: Element): boolean => {
+    const name = nodeNameOf(el);
+    const head = ownerDocOf(el).head;
+    return name === 'SCRIPT' || name === 'NOSCRIPT' || name === 'STYLE' || (head !== null && head.contains(el));
+  };
+
+  const domTextOf = (root: Node): string => {
+    const cached = textCache.get(root);
+    if (cached !== undefined) return cached;
+    let full = '';
+    if (root.nodeType === 1) {
+      const el = root as Element;
+      if (skipTextEl(el)) {
+        textCache.set(root, full);
+        return full;
       }
-      if (text !== '') labels.push(text);
-      const joined = nameTextOf(label, false, label, false, false);
-      if (joined !== '' && joined !== text) labels.push(joined);
+      if (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')) {
+        full = el.value;
+        textCache.set(root, full);
+        return full;
+      }
     }
-    const shown = labels.map(withoutGlyphs).filter((label) => label !== '');
+    for (let child = firstChildOf(root); child !== null; child = nextSiblingOf(child)) {
+      if (child.nodeType === 3) full += child.nodeValue ?? '';
+      else if (child.nodeType === 1) full += domTextOf(child);
+    }
+    if (root.nodeType === 1) { const open = openShadowOf(root as Element); if (open !== null) full += domTextOf(open); }
+    textCache.set(root, full);
+    return full;
+  };
+
+  const flatTextOf = (el: Element): string => domTextOf(el).replace(/\s+/g, ' ').trim();
+
+  const labelTextsOf = (label: Element): string[] => [flatTextOf(label), nameTextOf(label, false)];
+
+  const labelSourceOf = (el: Element): string[] => {
+    const targets = labelledByTargetsOf(el);
+    if (targets !== null) return [...(referencedNamesOf(el, nameWalk([], false)) ?? []), ...targets.map(flatTextOf)];
+    const ariaLabel = (getAttr(el, 'aria-label') ?? '').trim();
+    if (ariaLabel !== '') return [ariaLabel];
+    return associatedLabels(el).flatMap(labelTextsOf);
+  };
+
+  const labelsOf = (el: Element): string[] | null => {
+    const shown = labelSourceOf(el).map(withoutGlyphs).filter((label, at, all) => label !== '' && all.indexOf(label) === at);
     for (const label of shown.slice()) {
       const unbroken = label.replace(/[\u200b\u00ad]/g, '');
       if (unbroken !== label && unbroken.trim() !== '') shown.push(unbroken);
@@ -1399,7 +1428,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         visited: new Set([el]),
         accessible: true,
         fromContent: false,
-        spacesBlocks: true,
       })
         .replace(/\s+/g, ' ')
         .trim();
@@ -2368,36 +2396,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const textKeep = new Set<Element>();
       if (textPatterns.length > 0) {
         const normalizeText = (raw: string): string => raw.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
-        const textCache = new Map<Node, string>();
-        const head = ownerDocOf(element).head;
-        const skipTextEl = (el: Element): boolean => {
-          const name = nodeNameOf(el);
-          return name === 'SCRIPT' || name === 'NOSCRIPT' || name === 'STYLE' || (head !== null && head.contains(el));
-        };
-        const domTextOf = (root: Node): string => {
-          const cached = textCache.get(root);
-          if (cached !== undefined) return cached;
-          let full = '';
-          if (root.nodeType === 1) {
-            const el = root as Element;
-            if (skipTextEl(el)) {
-              textCache.set(root, full);
-              return full;
-            }
-            if (el instanceof HTMLInputElement && (el.type === 'submit' || el.type === 'button' || el.type === 'reset')) {
-              full = el.value;
-              textCache.set(root, full);
-              return full;
-            }
-          }
-          for (let child = firstChildOf(root); child !== null; child = nextSiblingOf(child)) {
-            if (child.nodeType === 3) full += child.nodeValue ?? '';
-            else if (child.nodeType === 1) full += domTextOf(child);
-          }
-          if (root.nodeType === 1) { const open = openShadowOf(root as Element); if (open !== null) full += domTextOf(open); }
-          textCache.set(root, full);
-          return full;
-        };
         for (const pattern of textPatterns) {
           let test: (full: string) => boolean;
           if (pattern.kind === 'regexp') {

@@ -209,8 +209,10 @@ getByLabel(text: TextMatch, options?: TextMatchOptions): Locator;
 await screen.getByLabel('Email').fill('ada@example.test');
 ```
 
-In a browser, `getByLabel` matches elements labelled by `aria-label`,
-`aria-labelledby`, or a `<label>`. It doesn't match an element by its own text,
+In a browser, `getByLabel` matches elements labelled by `aria-labelledby`,
+`aria-label`, or a `<label>`, and reads only the first of these that an element
+has, as Playwright does. A field with both an `aria-label` and a `<label>`
+matches only its `aria-label`. It doesn't match an element by its own text,
 placeholder, `title`, or `alt`. On a device or desktop app, it matches the
 element's accessibility label.
 

@@ -408,7 +408,8 @@ describe('web engine lifecycle', () => {
         expect(infix.map((node) => node.name)).toEqual(['Team name']);
         const mixed = await handle.locate(query('label', 'Mixed', false), operation());
         expect(mixed.map((node) => node.name)).toEqual(['Mixed']);
-        expect(await handle.locate(query('label', 'Visible label', false), operation())).toHaveLength(1);
+        expect(await handle.locate(query('label', 'Visible label', false), operation())).toEqual([]);
+        expect(await handle.locate(query('label', 'Override', false), operation())).toHaveLength(1);
         expect(await handle.locate(query('label', 'Second label', false), operation())).toHaveLength(1);
         expect(await handle.locate(query('label', 'First label', false), operation())).toHaveLength(1);
         const labeledButton = await handle.locate(query('label', 'Run the check', false), operation());
