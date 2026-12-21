@@ -41,7 +41,7 @@ function evaluation(surface: ChromiumSurface, step: EngineStepFactory): WebScree
     const compiled = compileEvaluation(source, arg !== undefined);
     const report = await surface.guard(call, 'evaluate', (operation) => surface.onTab(operation, async ({ page }) => {
       try {
-        return await page.evaluateMainWorld<string>(page.mainFrame, compiled, [input], true);
+        return await page.evaluateMainWorld<string>(page.mainFrame, `(${compiled.toString()})(${JSON.stringify(input) ?? ''})`, [], true);
       } catch (cause) {
         if (cause instanceof PageScriptError) throw new TestError('EVALUATE_FAILED', `evaluate failed: ${cause.message}`, { cause });
         throw cause;

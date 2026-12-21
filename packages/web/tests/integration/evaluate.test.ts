@@ -106,6 +106,12 @@ describe('screen.evaluate error boundaries', () => {
     await expect(browser.shown.evaluate('(name) => document[name]', 'title')).resolves.toBe('Cart');
   });
 
+  it('lets the page\'s error handlers read what the code it started throws and rejects with', async () => {
+    await page.setContent('<script>window.seen = []; window.onerror = (message) => seen.push(message); addEventListener("unhandledrejection", (event) => seen.push(event.reason.message));</script>');
+    await browser.shown.evaluate('() => { setTimeout(() => { throw new Error("boom"); }); setTimeout(() => { void Promise.reject(new Error("nope")); }); }');
+    await vi.waitFor(async () => expect(await page.evaluate('window.seen')).toEqual(['Uncaught Error: boom', 'nope']));
+  });
+
   it('rejects invalid JSON results and syntax as test errors', async () => {
     await expect(browser.shown.evaluate('() => Infinity')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     await expect(browser.shown.evaluate('() => {')).rejects.toMatchObject({ code: 'EVALUATE_FAILED' });
