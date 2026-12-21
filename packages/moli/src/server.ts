@@ -22,6 +22,7 @@ const HOST = '127.0.0.1';
 const POLL_MS = 50;
 const PROBE_TIMEOUT_MS = 500;
 const STDERR_CAP = 64 * 1024;
+const STDERR_DRAIN_MS = 1_000;
 
 export async function serveMoli(options: MoliServeOptions): Promise<MoliServer> {
   throwIfCancelled(options.signal);
@@ -39,23 +40,26 @@ export async function serveMoli(options: MoliServeOptions): Promise<MoliServer> 
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   const stderr = collectMoliStderr(child);
-  const exited = new Promise<never>((_, reject) => {
+  const exited = new Promise<{ readonly exit: string }>((resolve, reject) => {
     child.once('error', (cause) => reject(new Error(`could not start ${options.binary}: ${cause.message}`)));
-    child.once('exit', (code, signal) => {
-      const details = stderr().trim();
-      reject(new Error(`${options.binary} exited with ${signal ?? `code ${code}`} before its CDP server answered${details === '' ? '' : `:\n${details}`}`));
-    });
+    child.once('exit', (code, signal) => resolve({ exit: signal ?? `code ${code}` }));
   });
   const cdpEndpoint = `http://${HOST}:${port}`;
   const polling = new AbortController();
   const stop = (graceMs: number): Promise<void> => stopMoliProcess(child, graceMs);
   try {
-    const version = await Promise.race([
+    const answer = await Promise.race([
       waitForMoliVersion(`${cdpEndpoint}/json/version`, options.startupTimeoutMs, AbortSignal.any([options.signal, polling.signal])),
       exited,
     ]);
+    if (typeof answer !== 'string') {
+      polling.abort();
+      await drained(child, STDERR_DRAIN_MS);
+      const details = stderr().trim();
+      throw new Error(`${options.binary} exited with ${answer.exit} before its CDP server answered${details === '' ? '' : `:\n${details}`}`);
+    }
     throwIfCancelled(options.signal);
-    return { cdpEndpoint, version, stop };
+    return { cdpEndpoint, version: answer, stop };
   } catch (cause) {
     await stop(1_000);
     throw cause;
@@ -74,6 +78,20 @@ function collectMoliStderr(child: ChildProcess): () => string {
     size += kept.length;
   });
   return () => Buffer.concat(chunks).toString('utf8');
+}
+
+function drained(child: ChildProcess, graceMs: number): Promise<void> {
+  const stream = child.stderr;
+  if (stream === null || stream.closed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      stream.off('close', done);
+      resolve();
+    };
+    const timer = setTimeout(done, graceMs);
+    stream.once('close', done);
+  });
 }
 
 async function waitForMoliVersion(url: string, timeoutMs: number, signal: AbortSignal): Promise<string> {
