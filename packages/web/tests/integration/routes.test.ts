@@ -22,8 +22,8 @@ function startCountingServer(hits: Map<string, number>): Promise<{ server: Serve
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://host').pathname;
     hits.set(pathname, (hits.get(pathname) ?? 0) + 1);
-    if (pathname === '/redirect') {
-      response.writeHead(302, { location: '/echo' });
+    if (pathname === '/redirect' || pathname === '/redirect-307') {
+      response.writeHead(pathname === '/redirect' ? 302 : 307, { location: '/echo', 'set-cookie': 'hop=redirect' });
       response.end();
       return;
     }
@@ -956,6 +956,23 @@ describe('browser route and waitForResponse decisions', () => {
     expect(echo.headers['x-drop']).toBeUndefined();
     expect(echo.headers['x-keep']).toBe('yes');
     expect(echo.headers['x-gate']).toBe('open-sesame');
+  });
+
+  it.each([
+    ['a 307 replays the body', '/redirect-307', 'POST', '17A'],
+    ['a 302 drops the body', '/redirect', 'GET', ''],
+  ])('reports the continue overrides the redirect carries when %s', async (_name, target, method, body) => {
+    await browser.route(`**${target}`, (route) => route.continue({ postData: '17A', headers: { ...route.request.headers, 'x-tier': 'flex' } }));
+    await page.evaluate(() => { document.cookie = 'hop=page'; });
+    const [request, response, echo] = await Promise.all([
+      browser.waitForRequest('**/echo'),
+      browser.waitForResponse('**/echo'),
+      page.evaluate((url) => fetch(url, { method: 'POST', headers: { 'x-tier': 'basic' }, body: '3C' }).then((reply) => reply.json()), `${origin}${target}`) as Promise<Echo>,
+    ]);
+    expect([echo.method, echo.body, echo.headers['x-tier'], echo.headers['cookie']]).toEqual([method, body, 'flex', 'hop=redirect']);
+    for (const view of [request, response.request]) {
+      expect([view.method, view.postData ?? '', view.headers['x-tier'], view.headers['cookie']]).toEqual([method, body, 'flex', 'hop=redirect']);
+    }
   });
 
   it('continue sends a rewritten url, method, and body without touching the original', async () => {
