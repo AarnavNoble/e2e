@@ -4,6 +4,7 @@ import { SEARCH_ROOTS_SELECTOR_ENGINE } from './closed-shadow.ts';
 import { exactLabelSelector } from './label-selector.ts';
 import { SECURE_FIELD_SELECTOR } from '@e2e-dev/dom';
 import { SHOWN_SELECTOR } from './shown-selector.ts';
+import { upperCaseNamePattern } from './upper-case-name.ts';
 
 type PwScope = Page | FrameLocator | PwLocator;
 
@@ -120,7 +121,9 @@ function candidatesOf(query: SemanticQuery, testIdAttribute: string): Candidates
       const name = query.name;
       if (name === undefined) return { kind: 'playwright', locate: (roots) => roots.getByRole(role, options) };
       if (name.kind === 'regexp') return { kind: 'playwright', locate: (roots) => roots.getByRole(role, { ...options, name: patternToPw(name) }) };
-      return { kind: 'playwright', locate: (roots) => roots.getByRole(role, { ...options, name: glyphTolerantName(name.value, name.exact) }) };
+      const folded = name.exact ? undefined : upperCaseNamePattern(name.value);
+      const pattern = folded === undefined ? glyphTolerantName(name.value, name.exact) : selectorSafeRegExp(folded);
+      return { kind: 'playwright', locate: (roots) => roots.getByRole(role, { ...options, name: pattern }) };
     }
     case 'label':
       return query.value.kind === 'string' && query.value.exact
