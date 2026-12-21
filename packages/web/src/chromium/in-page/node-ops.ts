@@ -919,7 +919,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
       if (field === undefined && !isEditableEl(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
-      const readOnly = (at: Element): boolean => elGetAttr(at, 'aria-readonly')?.toLowerCase() === 'true';
+      const readOnly = (at: Element): boolean =>
+        elGetAttr(at, 'aria-readonly')?.toLowerCase() === 'true' &&
+        readSemanticsFunction(at, { testIdAttribute: '', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' } }).states.readonly === true;
       if (field?.readOnly === true || (field === undefined && (readOnly(element) || readOnly(editingHost(element))))) return { ok: false, reason: 'it is read-only' };
       if (!visible(element)) return { ok: false, reason: 'it is not visible' };
       return { ok: true };
