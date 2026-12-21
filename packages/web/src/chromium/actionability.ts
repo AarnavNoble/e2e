@@ -1,4 +1,4 @@
-import { EngineError, pollCondition, type Deadline, type EngineCall, type ViewportPoint } from '@e2e-dev/core/engine';
+import { EngineError, pollCondition, type Deadline, type EngineCall, type ScrollDirection, type ViewportPoint } from '@e2e-dev/core/engine';
 import { isPreMutationDetached, notActionable, stale } from './errors.ts';
 import { activeUnder, nextFrame, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
 import { newObjectGroup, type CdpPage } from './page.ts';
@@ -121,7 +121,7 @@ export async function waitFrames(page: CdpPage, frameIds: readonly string[]): Pr
   await Promise.all(frameIds.map((id) => page.evaluateMainWorld<void>(id, nextFrame).catch(() => undefined)));
 }
 
-export async function actionableTarget(target: NodeTarget, enabled: boolean | 'swipe', { scroll = true }: { readonly scroll?: boolean } = {}): Promise<ActionableTarget> {
+export async function actionableTarget(target: NodeTarget, enabled: boolean | { readonly swipe: ScrollDirection }, { scroll = true }: { readonly scroll?: boolean } = {}): Promise<ActionableTarget> {
   let reason = 'it never became actionable';
   let found: ActionableTarget | undefined;
   let covered = false;
@@ -132,7 +132,9 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | 's
     const align = covered && scroll ? RETRY_ALIGNS[retries++ % RETRY_ALIGNS.length] : undefined;
     covered = false;
     const alignment = align === undefined ? [] as const : [align] as const;
-    const check = enabled === 'swipe' ? op(target, 'swipeBox', ...alignment) : op(target, 'probeActionable', enabled, scroll, ...alignment);
+    const check = typeof enabled === 'object'
+      ? op(target, 'swipeBox', enabled.swipe === 'up' || enabled.swipe === 'down', ...alignment)
+      : op(target, 'probeActionable', enabled, scroll, ...alignment);
     const checked = await beforeDeadline(target, check);
     if (checked === ENDED || target.call.signal.aborted) return reason;
     if (!checked.ok) {
@@ -161,7 +163,7 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | 's
     const first = await beforeDeadline(target, toPage(target.page, target.frameId, checked.point));
     if (first === ENDED || target.call.signal.aborted) return reason;
     if (!first.hit) return scrollUncoveredFrame();
-    if (enabled === 'swipe') {
+    if (typeof enabled === 'object') {
       return { point: whole(first.point), local: checked.point, ownBox: checked.ownBox };
     }
     const framesToTick = [...first.ancestorFrameIds, target.frameId];
