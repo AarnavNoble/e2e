@@ -52,6 +52,13 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         </script>`);
         return;
       }
+      if (request.url === '/search-popover') {
+        response.end(`<!doctype html><input id="proxy" aria-label="Search cards" readonly>
+          <div id="popup" popover="manual"><label>Search query <input id="search"></label></div><script>
+          proxy.onfocus = () => { popup.showPopover(); search.focus(); };
+        </script>`);
+        return;
+      }
       response.end('<!doctype html><title>Form</title><input aria-label="Name">');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -279,6 +286,19 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/lazy-editor');
     await formula.fill('Sum');
     expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('Sum');
+  });
+
+  it('sends focus() and press() input to the field the focus handler hands focus to', async () => {
+    await using context = await open();
+    const proxy = context.screen.getByRole('textbox', { name: 'Search cards' });
+    const query = context.screen.getByRole('textbox', { name: 'Search query' });
+    await context.screen.navigate('/search-popover');
+    await proxy.focus();
+    await context.screen.keyboard.type('design');
+    expect(await query.inputValue()).toBe('design');
+    await context.screen.navigate('/search-popover');
+    await proxy.press('d');
+    expect(await query.inputValue()).toBe('d');
   });
 
   it('presses Playwright key names and a character off the US layout on screen.keyboard', async () => {
