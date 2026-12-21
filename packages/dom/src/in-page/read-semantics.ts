@@ -1280,6 +1280,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (joined !== '' && joined !== text) labels.push(joined);
     }
     const shown = labels.map(withoutGlyphs).filter((label) => label !== '');
+    for (const label of shown.slice()) {
+      const unbroken = label.replace(/[\u200b\u00ad]/g, '');
+      if (unbroken !== label && unbroken.trim() !== '') shown.push(unbroken);
+    }
     return shown.length === 0 ? null : shown;
   };
 

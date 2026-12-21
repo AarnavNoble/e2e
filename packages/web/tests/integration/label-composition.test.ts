@@ -159,4 +159,15 @@ describe('an exact label query composed as a has filter', () => {
     expect(await testIds(byLabel('Email', true))).toEqual(['email']);
     expect(await testIds(byLabel('Phone', true))).toEqual(['phone']);
   });
+
+  it('matches a label that marks a word break with a zero-width space or a soft hyphen by the word without it', async () => {
+    const page = await testPage(handle);
+    await page.setContent(`
+      <label>이름&#x200b;확인<input data-testid="confirm"></label>
+      <label>Co&shy;worker<input data-testid="coworker"></label>
+    `);
+    expect(await testIds(byLabel('이름확인', true))).toEqual(['confirm']);
+    expect(await testIds(byLabel('Coworker', true))).toEqual(['coworker']);
+    expect(await testIds(byLabel('Co\u00adworker', true))).toEqual(['coworker']);
+  });
 });
