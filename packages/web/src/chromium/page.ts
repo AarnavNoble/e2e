@@ -1354,7 +1354,7 @@ export class CdpPage {
     hasCommitted: () => boolean,
     work: (signal: AbortSignal, newAttempt: () => void) => Promise<T>,
     outerSignal?: AbortSignal,
-    abortOnStop = true,
+    landed?: () => Promise<boolean>,
   ): Promise<T> {
     let beforeUnload = false;
     let started = false;
@@ -1378,10 +1378,19 @@ export class CdpPage {
     const offStart = this.session.on('Page.frameStartedLoading', ({ frameId }) => {
       if (frameId === this.mainFrameId) started = true;
     });
+    const offWithin = this.session.on('Page.navigatedWithinDocument', ({ frameId }) => {
+      if (frameId === this.mainFrameId) started = false;
+    });
     const offStop = this.session.on('Page.frameStoppedLoading', ({ frameId }) => {
-      if (!abortOnStop || frameId !== this.mainFrameId || !started) return;
+      if (frameId !== this.mainFrameId || !started) return;
       if (hasCommitted() || this.hasOpenDialog()) return;
-      triggerAbort();
+      if (landed === undefined) {
+        triggerAbort();
+        return;
+      }
+      void landed().then((yes) => {
+        if (!yes && !hasCommitted()) triggerAbort();
+      }, () => undefined);
     });
     try {
       return await work(signal, () => {
@@ -1394,6 +1403,7 @@ export class CdpPage {
       offOpen();
       offClose();
       offStart();
+      offWithin();
       offStop();
     }
   }
@@ -1473,13 +1483,15 @@ export class CdpPage {
     let targetUrl = this.live(this.mainFrameId).url;
     let before = this.live(this.mainFrameId).loaderId;
     let documents = this.documents;
-    let reachedEntry = false;
+    let moved = this.movedWithinDocument;
+    let targetEntry: number | undefined;
     await this.abortOnBeforeUnloadDismissed(
       () => targetUrl,
-      () => reachedEntry || this.documents !== documents || this.frameStates.get(this.mainFrameId)?.loaderId !== before,
-      async (signal) => {
+      () => this.movedWithinDocument !== moved || this.documents !== documents || this.frameStates.get(this.mainFrameId)?.loaderId !== before,
+      async (signal, newAttempt) => {
         const { entryUrl, snapshot } = await this.sendActivePage(
           async (attemptSignal) => {
+            newAttempt();
             const { currentIndex, entries } = await this.session.send('Page.getNavigationHistory');
             const targetIndex = currentIndex + delta;
             const entry = entries[targetIndex];
@@ -1492,7 +1504,9 @@ export class CdpPage {
             targetUrl = entry.url;
             before = this.live(this.mainFrameId).loaderId;
             documents = this.documents;
-            const snap = { before, documents, moved: this.movedWithinDocument };
+            moved = this.movedWithinDocument;
+            targetEntry = entry.id;
+            const snap = { before, documents, moved };
             await this.session.send('Page.navigateToHistoryEntry', { entryId: entry.id });
             return { entryUrl: entry.url, snapshot: snap };
           },
@@ -1508,7 +1522,6 @@ export class CdpPage {
           signal,
         );
         if (this.documents === snapshot.documents) {
-          reachedEntry = true;
           if ((options.waitUntil ?? 'load') === 'networkidle') {
             await this.settle(undefined, 'networkidle', Math.max(1, deadline - Date.now()), signal, 'navigation');
           }
@@ -1517,7 +1530,10 @@ export class CdpPage {
         await this.settle(snapshot.before, options.waitUntil ?? 'load', Math.max(1, deadline - Date.now()), signal, 'navigation', undefined, snapshot.documents, crashesBefore);
       },
       options.signal,
-      false,
+      async () => {
+        const { currentIndex, entries } = await this.session.send('Page.getNavigationHistory');
+        return entries[currentIndex]?.id === targetEntry;
+      },
     );
     if (this.documents !== documents) this.throwIfErrorPage();
   }
