@@ -97,11 +97,13 @@ describe.each(ENGINES)('an iframe editor in $name', ({ options, installed }) => 
     const [body] = await handle.locate({ kind: 'custom', type: 'frame', value: 'iframe', source: { kind: 'custom', type: 'selector', value: 'body' } }, operation());
     await handle.perform(body!.ref, { kind: 'focus' }, operation());
     await handle.observe({}, operation());
+    const [focused] = await handle.locate({ kind: 'custom', type: 'frame', value: 'iframe', source: { kind: 'custom', type: 'selector', value: 'body' } }, operation());
+    expect(focused?.states?.['focused']).toBe(true);
     await handle.keyboard.type({ text: 'Hi', replace: false }, operation());
     expect(await shown.evaluate(() => document.querySelector('iframe')!.contentDocument!.body.textContent)).toBe('Hi');
   });
 
-  it.skipIf(!installed)('refuses typing while focus is outside the frame of the editor', async () => {
+  it.skipIf(!installed)('refuses typing and reports the editor unfocused while focus is outside the frame of the editor', async () => {
     const { handle } = editor!;
     await handle.navigate({ url: 'about:blank' }, operation());
     const shown = await testPage(handle);
@@ -109,6 +111,8 @@ describe.each(ENGINES)('an iframe editor in $name', ({ options, installed }) => 
     const [stop] = await handle.locate({ kind: 'custom', type: 'selector', value: '#stop' }, operation());
     await handle.perform(stop!.ref, { kind: 'focus' }, operation());
     await handle.observe({}, operation());
+    const [body] = await handle.locate({ kind: 'custom', type: 'frame', value: 'iframe', source: { kind: 'custom', type: 'selector', value: 'body' } }, operation());
+    expect(body?.states?.['focused']).toBeUndefined();
     await expect(handle.keyboard.type({ text: 'lost', replace: false }, operation())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
     expect(await shown.evaluate(() => document.querySelector('iframe')!.contentDocument!.body.textContent)).toBe('');
   });

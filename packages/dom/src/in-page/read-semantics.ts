@@ -1453,16 +1453,15 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const shadowRootOf = (el: Element): ShadowRoot | null =>
     openShadowOf(el) ?? closedShadowRoots?.get(el) ?? null;
 
-  const focusedElementOf = (doc: Document): Element | null => {
-    let active = doc.activeElement;
-    while (active !== null) {
-      const next = shadowRootOf(active)?.activeElement ?? null;
-      if (next === null) return active;
-      active = next;
-    }
-    return null;
+  const focusChainOf = (doc: Document): Element[] => {
+    const chain: Element[] = [];
+    for (let active = doc.activeElement; active !== null; active = shadowRootOf(active)?.activeElement ?? null) chain.push(active);
+    return chain;
   };
-  const focusedElement = focusedElementOf(ownerDocOf(element));
+  const focusDocument = ownerDocOf(element);
+  const focusChain = focusChainOf(focusDocument);
+  const focusedElement = focusChain.at(-1) ?? null;
+  const documentHasFocus = focusDocument.hasFocus();
 
   const selectedTextOf = (el: Element): string | null => {
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
@@ -2133,7 +2132,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         selected: selectedState,
         expanded,
         pressed,
-        focused: focusedElement === el,
+        focused: documentHasFocus && focusChain.includes(el),
         hidden: isHidden(el),
         secure,
         readonly: readOnlyOf(el, tag, role),

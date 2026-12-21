@@ -194,8 +194,9 @@ describe('locators inside closed shadow roots', () => {
     expect(toneLoosely.map((node) => node.testId)).toEqual(['tone']);
   });
 
-  it('reports focus on the node that holds it, inside a closed root and inside an open root below it', async () => {
+  it('reports focus on the node that holds it and on the host of its shadow tree, inside a closed root and inside an open root below it', async () => {
     const focusedOf = async (testId: string) => (await locate(byTestId(testId)))[0]?.states?.['focused'];
+    const hostFocusedOf = async (tag: string) => (await locate({ kind: 'custom', type: 'selector', value: tag }))[0]?.states?.['focused'];
 
     const [pin] = await locate(byTestId('pin'));
     await handle.perform(pin!.ref, { kind: 'tap' }, op);
@@ -206,6 +207,8 @@ describe('locators inside closed shadow roots', () => {
     await handle.perform(tone!.ref, { kind: 'tap' }, op);
     expect(await focusedOf('tone')).toBe(true);
     expect(await focusedOf('pin')).toBeUndefined();
+    expect(await hostFocusedOf('x-access')).toBe(true);
+    expect(await hostFocusedOf('x-side')).toBeUndefined();
     const focused = [...walk((await handle.observe({}, op)).root)].filter((node) => node.states?.['focused'] === true);
     expect(focused.map((node) => node.testId)).toEqual(['tone']);
   });
