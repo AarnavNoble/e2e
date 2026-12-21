@@ -18,9 +18,8 @@ function argumentText(arg: Protocol.Runtime.RemoteObject): string {
 }
 
 function previewText(preview: Protocol.Runtime.ObjectPreview): string {
-  const more = preview.overflow ? ', …' : '';
-  if (preview.subtype === 'array') return `[${preview.properties.map(propertyText).join(', ')}${more}]`;
-  return `{${preview.properties.map((property) => `${property.name}: ${propertyText(property)}`).join(', ')}${more}}`;
+  if (preview.subtype === 'array') return `[${preview.properties.map(propertyText).join(', ')}]`;
+  return `{${preview.properties.map((property) => `${property.name}: ${propertyText(property)}`).join(', ')}}`;
 }
 
 function propertyText({ value, type }: Protocol.Runtime.PropertyPreview): string {

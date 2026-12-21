@@ -171,6 +171,7 @@ describe('console messages and uncaught errors', () => {
       console.log('request', new URL('https://api.example.test/v1/orders?id=7'));
       console.log('clicked', document.body);
       console.log('pending', Promise.resolve(1));
+      console.log('wide', { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 }, Array.from({ length: 101 }, () => 0));
       return String(at);
     });
 
@@ -182,6 +183,7 @@ describe('console messages and uncaught errors', () => {
       'pending Promise',
       'plain {id: 7} [1, two]',
       'request URL',
+      `wide {a: 1, b: 2, c: 3, d: 4, e: 5} [${Array.from({ length: 100 }, () => '0').join(', ')}]`,
     ]);
   });
 
