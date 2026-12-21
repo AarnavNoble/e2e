@@ -952,8 +952,8 @@ export class CdpPage {
 
   async callNodeOpForObject(
     frameId: string,
-    objectId: string,
-    op: 'followLabel' | 'activeUnder' | 'findScrollContainer',
+    node: string | { readonly registryId: string },
+    op: 'followLabel' | 'activeUnder' | 'findScrollContainer' | 'watchPointer',
     objectGroup: string,
     args: readonly unknown[] = [],
   ): Promise<string | null> {
@@ -961,8 +961,8 @@ export class CdpPage {
     const contextId = await this.mainWorld(frameId);
     const { result, exceptionDetails } = await frame.session.send('Runtime.callFunctionOn', {
       objectId: await this.installed(frame, contextId, NODE_OP_SOURCE),
-      functionDeclaration: CALL_SELF,
-      arguments: [{ objectId }, { value: op }, { value: args }],
+      functionDeclaration: typeof node === 'string' ? CALL_SELF : CALL_REGISTRY_OP,
+      arguments: [typeof node === 'string' ? { objectId: node } : { value: node.registryId }, { value: op }, { value: args }],
       objectGroup,
     });
     if (exceptionDetails !== undefined) throw new PageScriptError(thrown(exceptionDetails));
