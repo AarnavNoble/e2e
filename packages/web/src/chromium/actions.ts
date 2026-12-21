@@ -36,7 +36,7 @@ import { classifyCdpActionError, classifyCdpInputError, isDisconnectedError, isP
 import { nextFrame, reportChecked, type NodeOps } from './in-page/node-ops.ts';
 import { locate } from './locate.ts';
 import { newObjectGroup, WORLD_NAME, type CdpPage } from './page.ts';
-import { ROOT_NODE_ID, type CdpRefRegistry, type RefHome } from './read.ts';
+import { ROOT_NODE_ID, unchangedSinceLocate, type CdpRefRegistry, type RefHome } from './read.ts';
 
 export const WEB_ACTIONS: EngineActions = { kinds: [...LOCATOR_ACTION_KINDS, 'blur', 'setInputFilePayloads', 'multiTap', 'scrollTo'], modifiers: true };
 
@@ -114,6 +114,8 @@ async function currentMatch(page: CdpPage, registry: CdpRefRegistry, home: RefHo
 }
 
 async function verifyUnique(page: CdpPage, registry: CdpRefRegistry, home: RefHome, deadline: Deadline, signal: AbortSignal): Promise<void> {
+  const watch = home.unique?.watch;
+  if (watch !== undefined && (await unchangedSinceLocate(page, home.frameId, watch))) return;
   const match = await currentMatch(page, registry, home, deadline, signal);
   if (match.frameId !== home.frameId || match.registryId !== home.registryId) throw stale('the located element changed before the action ran');
 }

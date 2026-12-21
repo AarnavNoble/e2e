@@ -67,7 +67,7 @@ export interface RefHome {
   readonly registryId: string;
   readonly framePath: readonly string[];
   readonly documents?: readonly FrameDocument[];
-  readonly unique?: { readonly expression: LocatorExpression; readonly settings: ReadSettings };
+  readonly unique?: { readonly expression: LocatorExpression; readonly settings: ReadSettings; readonly watch?: number };
 }
 
 export class CdpRefRegistry {
@@ -178,9 +178,59 @@ export interface ReadRequest {
   readonly valued?: boolean;
   readonly narrow?: readonly SelectorNarrowStep[];
   readonly narrowWithin?: readonly string[];
+  readonly watch?: number;
 }
 
-const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow, narrowWithin) {
+const LOCATE_WATCH_KEY = 'e2e.locateWatch';
+
+function locateWatch(arm: boolean, token: number, closedKey: string, watchKey: string): boolean {
+  interface Watch {
+    readonly token: number;
+    readonly roots: number;
+    readonly observer: MutationObserver;
+    changed: boolean;
+  }
+  const key = Symbol.for(watchKey);
+  const closed = Reflect.get(globalThis, Symbol.for(closedKey)) as WeakMap<Element, ShadowRoot> | undefined;
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (let at = 0; at < roots.length; at += 1) {
+    for (const element of roots[at]!.querySelectorAll('*')) {
+      const shadow = element.shadowRoot ?? closed?.get(element);
+      if (shadow !== null && shadow !== undefined) roots.push(shadow);
+    }
+  }
+  const current = Reflect.get(globalThis, key) as Watch | undefined;
+  if (!arm) {
+    if (current?.token !== token) return false;
+    if (current.observer.takeRecords().length > 0) current.changed = true;
+    return !current.changed && current.roots === roots.length;
+  }
+  current?.observer.disconnect();
+  const watch: Watch = {
+    token,
+    roots: roots.length,
+    changed: false,
+    observer: new MutationObserver(() => {
+      watch.changed = true;
+      watch.observer.disconnect();
+    }),
+  };
+  for (const root of roots) watch.observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
+  Reflect.set(globalThis, key, watch);
+  return true;
+}
+
+const LOCATE_UNCHANGED = `function (token) {
+  return (${locateWatch.toString()})(false, token, ${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}, ${JSON.stringify(LOCATE_WATCH_KEY)});
+}`;
+
+export async function unchangedSinceLocate(page: CdpPage, frameId: string, watch: number): Promise<boolean> {
+  const answer = await page.callFunction(frameId, LOCATE_UNCHANGED, [{ value: watch }]).catch(() => undefined);
+  return answer?.value === true;
+}
+
+const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatterns, collectValued, labelPatterns, narrow, narrowWithin, watch) {
+  if (typeof watch === 'number') (${locateWatch.toString()})(true, watch, ${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}, ${JSON.stringify(LOCATE_WATCH_KEY)});
   const readSemantics = ${readSemanticsFunction.toString()};
   const encodeJsonTransfer = ${encodeJsonTransfer.toString()};
   const querySelectorAllDeep = ${querySelectorAllDeep.toString()};
@@ -544,6 +594,7 @@ export async function readDocument(page: CdpPage, frameId: string, settings: Rea
     { value: request.labelPatterns ?? [] },
     { value: request.narrow ?? [] },
     { value: request.narrowWithin ?? [] },
+    { value: request.watch ?? null },
   ];
   if (!enterFrames) {
     const value: unknown = (await page.callFunction(frameId, PAGE_READ, args)).value;
@@ -608,6 +659,7 @@ export interface Walk {
   readonly observedFrames?: readonly FrameDocument[];
   readonly narrow?: readonly SelectorNarrowStep[];
   readonly narrowWithin?: readonly string[];
+  readonly watch?: number;
   readonly deadline: number;
   readonly signal: AbortSignal;
 }
@@ -687,6 +739,7 @@ async function readFrame(walk: Walk, frameId: string, depth: number, budget: num
       ...(walk.labelPatterns === undefined ? {} : { labelPatterns: walk.labelPatterns }),
       ...(walk.valued === undefined ? {} : { valued: walk.valued }),
       ...(depth === 0 && walk.narrow !== undefined ? { narrow: walk.narrow, ...(walk.narrowWithin === undefined ? {} : { narrowWithin: walk.narrowWithin }) } : {}),
+      ...(depth === 0 && walk.watch !== undefined ? { watch: walk.watch } : {}),
     }),
     until - Date.now(),
     walk.signal,
