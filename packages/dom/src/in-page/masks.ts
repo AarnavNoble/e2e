@@ -11,7 +11,8 @@ export interface MaskState {
  * Paints a black box over every element `selector` matches in the document
  * and in each open shadow root, hides the text caret, and stops animations:
  * a finite one jumps to its end, an endless one to its start, so a field an
- * animation moves stays under the box measured for it.
+ * animation moves stays under the box measured for it. A scroll-driven one
+ * keeps the progress its scroller gives it.
  */
 export function placeMasks(selector: string): MaskState {
   const earlier = (globalThis as { e2eRemoveMasks?: () => boolean }).e2eRemoveMasks;
@@ -57,6 +58,7 @@ export function placeMasks(selector: string): MaskState {
     }
     for (const animation of animations) {
       if (animation.effect === null || animation.playbackRate === 0 || animation.playState === 'paused') continue;
+      if (typeof ScrollTimeline === 'function' && animation.timeline instanceof ScrollTimeline) continue;
       const end = animation.effect.getComputedTiming().endTime;
       try {
         if (Number.isFinite(Number(end))) {
