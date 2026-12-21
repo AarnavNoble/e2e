@@ -772,13 +772,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     }
     return false;
   };
-  const isCssColor = (doc: Document, value: string): boolean => {
-    const context = doc.createElement('canvas').getContext('2d');
-    if (context === null) return false;
-    context.fillStyle = '#010203';
-    context.fillStyle = value;
-    return context.fillStyle !== '#010203';
-  };
   const wheelAim = (aimed: ActionableProbe & { readonly ok: true }, box: NonNullable<ReturnType<NodeOps['box']>>, vertical: boolean): ActionableProbe => {
     const element = live();
     const scrollsAlong = (at: Element): boolean => {
@@ -821,19 +814,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   ): { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string; readonly final?: true } => {
     const type = typeOf(element);
     if (!SET_VALUE_TYPES.has(type)) return { ok: false, reason: `Input of type ${JSON.stringify(type)} cannot be filled`, final: true };
-    const refused = { ok: false as const, reason: `Malformed value for input[type=${type}]` };
-    const set = type === 'color' ? value.trim().toLowerCase() : value.trim();
-    if (set !== '') {
-      if (type === 'range') {
-        if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(set) || !Number.isFinite(Number(set))) return refused;
-      } else {
-        const probe = element.ownerDocument.createElement('input');
-        probe.type = type;
-        probe.value = set;
-        if (type === 'color' ? probe.value === '#000000' && !isCssColor(element.ownerDocument, set) : probe.value === '') return refused;
-      }
-    }
-    return { ok: true, value: set };
+    return { ok: true, value: value.trim() };
   };
   const ops: NodeOps = {
     isVisible() {

@@ -2346,23 +2346,23 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('fills a color input with a CSS color it stores as hex, and refuses a malformed one', async () => {
+  it('fills a direct-value input as Chromium sanitizes it: a CSS color as hex, a malformed value as the type default', async () => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(own.mainFrame, `(() => {
-        document.body.innerHTML = '<input id="c" type="color" value="#112233">';
+        document.body.innerHTML = '<input id="c" type="color" value="#112233"><input id="d" type="date" required value="2027-02-28"><input id="r" type="range" max="30" value="5">';
         globalThis.inputs = [];
-        document.querySelector('#c').addEventListener('input', (event) => globalThis.inputs.push(event.target.value));
+        document.body.addEventListener('input', (event) => globalThis.inputs.push(event.target.id + '=' + event.target.value));
       })()`);
-      const field = (await onlyNode(own, '#c')).ref;
-      await performOnNode(own, registry, field, { kind: 'fill', value: 'RebeccaPurple', sensitive: false }, call());
-      await expect(performOnNode(own, registry, field, { kind: 'fill', value: 'not-a-color', sensitive: false }, call())).rejects.toMatchObject({
-        code: 'NOT_ACTIONABLE',
-        message: expect.stringContaining('Malformed value for input[type=color]'),
-      });
-      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#c').value`)).toBe('#663399');
-      await performOnNode(own, registry, field, { kind: 'fill', value: 'black', sensitive: false }, call());
-      expect(await own.evaluateMainWorld(own.mainFrame, 'globalThis.inputs')).toEqual(['#663399', '#000000']);
+      const fill = async (selector: string, value: string): Promise<void> => {
+        await performOnNode(own, registry, (await onlyNode(own, selector)).ref, { kind: 'fill', value, sensitive: false }, call());
+      };
+      await fill('#c', 'RebeccaPurple');
+      await fill('#c', 'not-a-color');
+      await fill('#d', '2027-02-29');
+      await fill('#r', '12%');
+      expect(await own.evaluateMainWorld(own.mainFrame, 'globalThis.inputs')).toEqual(['c=#663399', 'c=#000000', 'd=', 'r=15']);
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#d').validity.valueMissing`)).toBe(true);
     } finally {
       await own.close();
     }
