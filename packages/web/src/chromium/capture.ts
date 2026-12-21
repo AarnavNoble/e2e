@@ -33,7 +33,30 @@ interface FrameLayers {
 
 const VIEWPORT_WATCH_KEY = 'e2e.captureViewportWatch';
 
-const WATCH = `function (selector) {
+const ROOT_WAITS_KEY = 'e2e.captureRootWaits';
+
+const PARSED = `function () {
+  if (document.documentElement !== null) return true;
+  const key = Symbol.for(${JSON.stringify(ROOT_WAITS_KEY)});
+  const waits = globalThis[key] ??= new Set();
+  return new Promise((resolve) => {
+    const settle = (parsed) => {
+      observer.disconnect();
+      waits.delete(settle);
+      resolve(parsed);
+    };
+    const observer = new MutationObserver(() => {
+      if (document.documentElement !== null) settle(true);
+    });
+    waits.add(settle);
+    observer.observe(document, { childList: true });
+  });
+}`;
+
+const ABANDON = `try { for (const settle of [...(globalThis[Symbol.for(${JSON.stringify(ROOT_WAITS_KEY)})] ?? [])]) settle(false); } catch {}`;
+
+const WATCH = `async function (selector) {
+  if (!(await (${PARSED})())) return false;
   const key = Symbol.for(${JSON.stringify(VIEWPORT_WATCH_KEY)});
   globalThis[key]?.off();
   delete globalThis[key];
@@ -78,7 +101,8 @@ const WATCH = `function (selector) {
   return true;
 }`;
 
-const PLACE = `function (selector) {
+const PLACE = `async function (selector) {
+  if (!(await (${PARSED})())) return undefined;
   const tracked = Symbol.for(${JSON.stringify(CLOSED_SHADOW_ROOTS_KEY)}) in globalThis;
   return { ...(${placeMasks.toString()})(selector), tracked };
 }`;
@@ -92,10 +116,12 @@ const GUARD = `function (selector) {
 }`;
 
 const REMOVE = `function (selector) {
+  ${ABANDON}
   return (${removeMasks.toString()})(selector);
 }`;
 
 const UNGUARD = `function (selector, watch) {
+  ${ABANDON}
   const key = Symbol.for(${JSON.stringify(VIEWPORT_WATCH_KEY)});
   const state = globalThis[key];
   delete globalThis[key];
