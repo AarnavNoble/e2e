@@ -502,8 +502,8 @@ describe('CDP input', () => {
   });
 });
 
-function clockPage() {
-  const context = createContext({ MessageChannel, setTimeout, clearTimeout, requestAnimationFrame: setTimeout, cancelAnimationFrame: clearTimeout, performance: { now: () => 0 } });
+function clockPage(now: () => number = () => 0) {
+  const context = createContext({ MessageChannel, setTimeout, clearTimeout, requestAnimationFrame: setTimeout, cancelAnimationFrame: clearTimeout, performance: { now } });
   const read = (expression: string): unknown => runInContext(expression, context);
   read(`globalThis.window = globalThis; ${CLOCK_INIT_SCRIPT}`);
   const apply = (method: string, ms: number) => read(`(${clockControl.toString()})(${JSON.stringify({ method, ms })})`);
@@ -527,6 +527,24 @@ describe('serialized page clock', () => {
     await read('new Promise(resolve => __pwClock.builtins.setTimeout(resolve, 0))');
     expect(read('__pwClock.controller.countTimers()')).toBe(1);
     expect(() => apply('pauseAt', 100)).toThrow("before the clock's current time");
+  });
+
+  it('starts performance.now() at install, in step with Date, however long the page ran before', async () => {
+    let real = 0.4;
+    const { read, apply } = clockPage(() => real);
+    real = 3.2;
+    await apply('install', 1000);
+    await apply('pauseAt', 11_000);
+    expect(read('[performance.now(), Date.now()]')).toEqual([10_000, 11_000]);
+  });
+
+  it('keeps the delay of a timer set before an install that follows runFor', async () => {
+    const { read, apply } = clockPage();
+    await apply('runFor', 60_000);
+    read('globalThis.out = []; setTimeout(() => out.push(Date.now()), 100)');
+    await apply('install', 1000);
+    await apply('runFor', 150);
+    expect(read('out')).toEqual([1100]);
   });
 
   it('cancels every callback kind and resumes native ticking after a pause', async () => {
