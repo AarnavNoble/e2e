@@ -3120,16 +3120,16 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       return found;
     };
     const isDisabledEl = (el: Element): boolean => {
-      if (el instanceof HTMLOptionElement) {
+      if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
         const directParent = domParentOf(el);
-        if (el.disabled || (directParent instanceof HTMLOptGroupElement && directParent.disabled)) return true;
+        if (el.disabled || (el instanceof HTMLOptionElement && directParent instanceof HTMLOptGroupElement && directParent.disabled)) return true;
         for (let at: Element | null = directParent; at !== null; at = domParentOf(at)) {
           if (at instanceof HTMLFieldSetElement && at.disabled) {
             const firstLegend = firstLegendOf(at);
             if (firstLegend === null || !firstLegend.contains(el)) return true;
           }
         }
-      } else if (elMatches(el, ':disabled')) {
+      } else if (!(el instanceof HTMLFieldSetElement) && elMatches(el, ':disabled')) {
         return true;
       }
       for (let at: Element | null = el; at !== null; at = parentOf(at)) {

@@ -1983,8 +1983,15 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return parent === null ? false : ariaDisabledInChain(parent);
   });
 
+  const isNativelyDisabled = (el: Element): boolean => {
+    const tag = tagOf(el).toLowerCase();
+    if (tag === 'fieldset') return false;
+    if (tag !== 'option' && tag !== 'optgroup') return elMatches(el, ':disabled');
+    return elMatches(el, '[disabled], optgroup[disabled] option, fieldset[disabled] > :not(legend:first-of-type), fieldset[disabled] > :not(legend:first-of-type) *');
+  };
+
   const isDisabled = (el: Element): boolean => {
-    if (elMatches(el, ':disabled')) return true;
+    if (isNativelyDisabled(el)) return true;
     if (ariaBoolean(el, 'aria-disabled') === true) return true;
     const role = implicitRole(el);
     return role !== null && ARIA_DISABLED_ROLES.indexOf(role) !== -1 && ariaDisabledInChain(el);

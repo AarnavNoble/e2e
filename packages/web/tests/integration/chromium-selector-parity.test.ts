@@ -67,8 +67,9 @@ describe('Chromium CDP selector and role-query parity', () => {
         <div role="button" disabled data-testid="custom">Custom</div>
         <div aria-disabled="true"><button data-testid="desc">Desc</button></div>
         <select disabled><option data-testid="opt-enabled">Berlin</option><option disabled data-testid="opt-disabled">Paris</option></select>
-        <fieldset disabled><select><option data-testid="opt-fs-disabled">Rome</option></select></fieldset>
-        <fieldset disabled><div id="shadow-fs-host"></div></fieldset>
+        <fieldset disabled data-testid="fs"><select><option data-testid="opt-fs-disabled">Rome</option><optgroup label="Fenced" data-testid="og-fs-disabled"><option>Milan</option></optgroup></select></fieldset>
+        <fieldset disabled data-testid="fs-shadow"><div id="shadow-fs-host"></div></fieldset>
+        <select disabled><optgroup label="Open" data-testid="og-enabled"><option>Oslo</option></optgroup><optgroup label="Closed" disabled data-testid="og-disabled"><option>Lima</option></optgroup></select>
       `,
       () => {
         document.getElementById('shadow-fs-host')!.attachShadow({ mode: 'open' }).innerHTML =
@@ -82,6 +83,8 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=option[name="Rome"][disabled=true]', ['opt-fs-disabled']);
     await expectSameAsPlaywright('role=option[name="Tokyo"][disabled=false]', ['opt-shadow-enabled']);
     await expectSameAsPlaywright('role=option[name="Tokyo"][disabled=true]', []);
+    await expectSameAsPlaywright('role=group[disabled=true][include-hidden]', ['og-fs-disabled', 'og-disabled']);
+    await expectSameAsPlaywright('role=group[disabled=false][include-hidden]', ['fs', 'fs-shadow', 'og-enabled']);
   });
 
   it('aligns raw role= names that hold a presentational icon, whose alt and title add nothing', async () => {

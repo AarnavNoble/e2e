@@ -115,6 +115,31 @@ describe('disabled state', () => {
     await expectAgreesWithPlaywright(states);
   });
 
+  it('leaves a disabled fieldset itself and the options of a disabled select enabled', async () => {
+    await page.setContent(`
+      <fieldset disabled data-testid="fieldset">
+        <legend>Billing</legend>
+        <select data-testid="fenced-select"><option data-testid="fenced-option">Card</option></select>
+      </fieldset>
+      <select disabled data-testid="own-select">
+        <option data-testid="option-of-disabled">Free</option>
+        <optgroup label="Paid" disabled><option data-testid="in-disabled-optgroup">Pro</option></optgroup>
+        <option disabled data-testid="own-option">Team</option>
+      </select>
+    `);
+    const states = await disabledByTestId();
+    expect(Object.fromEntries(states)).toEqual({
+      fieldset: false,
+      'fenced-select': true,
+      'fenced-option': true,
+      'own-select': true,
+      'option-of-disabled': false,
+      'in-disabled-optgroup': true,
+      'own-option': true,
+    });
+    await expectAgreesWithPlaywright(states);
+  });
+
   it('inherits aria-disabled from an ancestor, across a shadow root, until an aria-disabled="false" cuts the chain', async () => {
     await page.setContent(`
       <div aria-disabled="true">
