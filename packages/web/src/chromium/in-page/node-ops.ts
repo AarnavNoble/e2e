@@ -140,7 +140,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const TYPEAHEAD_ROLES = new Set(['listbox', 'option', 'tree', 'treeitem', 'menu', 'menubar', 'menuitem', 'combobox', 'grid', 'gridcell', 'radiogroup', 'tablist', 'tab']);
   const TYPED_PICKER_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week']);
   const INTERACTIVE = 'a,button,input,select,textarea,summary,[contenteditable],[role="button"],[role="link"]';
-  const FOLLOW_LABEL_STOPS = 'a, input, textarea, button, select';
+  const FOLLOW_LABEL_STOPS = 'a, input, textarea, button, select, option, optgroup';
   const FOLLOW_LABEL_ROLES = new Set(['link', 'button', 'checkbox', 'switch', 'radio']);
   const explicitRole = (element: Element): string => (Element.prototype.getAttribute.call(element, 'role') ?? '').trim().split(/\s+/).map((token) => token.toLowerCase()).find((token) => VALID_ARIA_ROLES.has(token)) ?? '';
   const pointerWatches = (): WeakMap<Element, { reached: boolean; readonly stop: () => void }> => {

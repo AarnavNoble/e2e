@@ -805,6 +805,20 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('refuses to select from an option inside a label-wrapped select rather than following the label to its select', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<label>Shipping <select id="ship" multiple><option value="standard" selected>Standard</option><option id="express" value="express">Express</option></select></label>'`);
+      await expect(performOnNode(own, registry, (await onlyNode(own, '#express')).ref, { kind: 'selectOption', value: { value: 'express' } }, call(300))).rejects.toMatchObject({
+        code: 'NOT_ACTIONABLE',
+        message: expect.stringContaining('Element is not a <select> element'),
+      });
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#ship').value`)).toBe('standard');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('taps help text in an aria-disabled group, and refuses the widgets the group disables', async () => {
     const own = await tab('/plain');
     try {
