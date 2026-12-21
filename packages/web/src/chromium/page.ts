@@ -758,6 +758,18 @@ export class CdpPage {
     }
   }
 
+  async nonStallingEvaluate(expression: string): Promise<void> {
+    if (this.evaluationStalled()) return;
+    const stall = this.waitForStall();
+    try {
+      const read = this.evaluateIsolated<unknown>(this.mainFrameId, expression);
+      read.catch(() => undefined);
+      await Promise.race([read, stall.promise]);
+    } finally {
+      stall.cancel();
+    }
+  }
+
   private live(frameId: string): FrameState {
     if (this.closed) throw invalidState('the tab closed');
     const frame = this.frameStates.get(frameId);

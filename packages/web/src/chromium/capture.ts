@@ -336,15 +336,16 @@ function heldFailure(before: FrameMasks, now: FrameMasks | undefined): string | 
 async function settleFonts(page: CdpPage, budget: CallBudget): Promise<void> {
   const timeoutMs = Math.min(FONTS_TIMEOUT_MS, budget.deadline.remaining() / 2);
   if (timeoutMs < 1) return;
-  const ready = page.evaluateIsolated<void>(page.mainFrame, 'document.fonts.ready.then(() => undefined)');
+  const ready = page.nonStallingEvaluate('document.fonts.ready.then(() => undefined)');
   await withTimeout(raceAbort(ready, budget.call.signal, 'screenshot fonts'), timeoutMs, busy).catch(() => undefined);
 }
 
 async function captureUnderMasks(page: CdpPage, region: Region, scale: 'css' | 'device', selector: string, budget: CallBudget): Promise<MaskedCapture> {
+  const generation = page.generation;
   await settleFonts(page, budget);
   budget.check();
+  if (page.generation !== generation) return { masked: 0, withheld: 'the page loaded another document while the screenshot waited for its fonts, so it is withheld' };
   const changes = page.frameChanges;
-  const generation = page.generation;
   const all = page.frames().filter((frame) => !page.sessionCrashed(frame.session));
   if (all.some((frame) => page.setupFailed(frame.frameId) || paintsWithoutWorld(frame))) {
     return { masked: 0, withheld: 'a frame on the page could not be masked, so the screenshot is withheld' };
