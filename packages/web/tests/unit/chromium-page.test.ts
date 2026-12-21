@@ -163,14 +163,14 @@ const PAGES: Readonly<Record<string, string>> = {
     card.addEventListener('pointerdown', () => { document.querySelector('#lock').hidden = false; });
     for (const type of ['mousedown', 'mouseup', 'click']) card.addEventListener(type, () => globalThis.sourceEvents.push(type));
   </script></body>`,
-  '/drop-shows-on-press': `<!doctype html><body><style>#card, #archive { position: absolute; top: 60px; width: 120px; height: 60px } #archive { left: 300px }</style>
-    <div id="card" draggable="true">Soup</div><div id="archive" hidden>Archive</div><script>
-    const archive = document.querySelector('#archive');
-    const card = document.querySelector('#card');
-    card.addEventListener('pointerdown', () => { archive.hidden = false; });
-    card.addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Soup'));
-    archive.addEventListener('dragover', (event) => event.preventDefault());
-    archive.addEventListener('drop', (event) => { event.preventDefault(); archive.textContent = event.dataTransfer.getData('text/plain'); });
+  '/drop-shows-on-press': showsArchive('pointerdown'),
+  '/drop-shows-on-dragstart': showsArchive('dragstart'),
+  '/locked-card': `<!doctype html><body><style>#card, #done { position: absolute; top: 60px; width: 120px; height: 60px } #done { left: 300px }</style>
+    <div id="card" role="button" aria-disabled="true" draggable="true">Locked</div><div id="done">Done</div><script>
+    const done = document.querySelector('#done');
+    document.querySelector('#card').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Locked'));
+    done.addEventListener('dragover', (event) => event.preventDefault());
+    done.addEventListener('drop', (event) => { event.preventDefault(); done.textContent = event.dataTransfer.getData('text/plain'); });
   </script></body>`,
   '/lane-remounts-on-press': remountsLane('mousedown'),
   '/lane-remounts-on-dragstart': remountsLane('dragstart'),
@@ -193,6 +193,18 @@ const PAGES: Readonly<Record<string, string>> = {
     src.addEventListener('dragstart', () => { src.remove(); document.querySelector('#dst').style.display = 'none'; });
   </script></body>`,
 };
+
+function showsArchive(trigger: 'pointerdown' | 'dragstart'): string {
+  return `<!doctype html><body><style>#card, #archive { position: absolute; top: 60px; width: 120px; height: 60px } #archive { left: 300px }</style>
+    <div id="card" draggable="true">Soup</div><div id="archive" hidden>Archive</div><script>
+    const archive = document.querySelector('#archive');
+    const card = document.querySelector('#card');
+    card.addEventListener('${trigger}', () => { archive.hidden = false; });
+    card.addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'Soup'));
+    archive.addEventListener('dragover', (event) => event.preventDefault());
+    archive.addEventListener('drop', (event) => { event.preventDefault(); archive.textContent = event.dataTransfer.getData('text/plain'); });
+  </script></body>`;
+}
 
 function remountsLane(trigger: 'mousedown' | 'dragstart'): string {
   return `<!doctype html><body><style>#card, #lane { position: absolute; top: 60px; width: 120px; height: 60px; background: #ccc } #lane { left: 300px }</style>
@@ -843,13 +855,32 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('drops on a target that pressing the source shows', async () => {
+  it('drops on a target that pressing the source shows, but moves nothing to show one that only the drag\'s start shows', async () => {
     const own = await tab('/drop-shows-on-press');
     try {
       const source = await onlyNode(own, '#card');
       const target = await onlyNode(own, '#archive');
       await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
       expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#archive').textContent`)).toBe('Soup');
+
+      await own.navigate(`${origin}/drop-shows-on-dragstart`, { timeoutMs: 10_000, waitUntil: 'load' });
+      const card = await onlyNode(own, '#card');
+      const archive = await onlyNode(own, '#archive');
+      await expect(performOnNode(own, registry, card.ref, { kind: 'dragTo', target: archive.ref }, call(900))).rejects.toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
+      await expect.poll(() => own.mouse.pressed()).toEqual([]);
+      expect(await own.evaluateMainWorld<boolean>(own.mainFrame, `document.querySelector('#archive').hidden`)).toBe(true);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('drags a source marked aria-disabled, since a drag does not need its source enabled', async () => {
+    const own = await tab('/locked-card');
+    try {
+      const source = await onlyNode(own, '#card');
+      const target = await onlyNode(own, '#done');
+      await performOnNode(own, registry, source.ref, { kind: 'dragTo', target: target.ref }, call(3_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#done').textContent`)).toBe('Locked');
     } finally {
       await own.close();
     }

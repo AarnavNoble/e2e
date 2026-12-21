@@ -736,12 +736,12 @@ async function dropTargetShown(step: Step, home: RefHome): Promise<boolean> {
 async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const { page, budget, registry } = step;
   const otherHome = registry.lookup(action.target);
-  let source = await actionableTarget(step, true);
-  await moveOverNode(step, source);
+  let source = await actionableTarget(step, false);
+  await moveOverNode(step, source, false);
   if (await dropTargetShown(step, otherHome)) {
     await dropTarget(step, otherHome);
-    source = await actionableTarget(step, true);
-    await moveOverNode(step, source);
+    source = await actionableTarget(step, false);
+    await moveOverNode(step, source, false);
   }
   let before: DropTarget | undefined;
   const target = async (): Promise<ViewportPoint> => {
@@ -758,6 +758,7 @@ async function dragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
       try {
         const { frameId, registryId } = await currentMatch(page, registry, otherHome, step.deadline, step.call.signal);
         other = { page, frameId, registryId, call: step.call, deadline: step.deadline };
+        await waitReady(other, 'checkVisible');
         preview = await op(other, 'dragTargetPreview');
       } catch (cause) {
         if (budget.sent && cause instanceof EngineError && (cause.code === 'NOT_ACTIONABLE' || cause.code === 'NODE_STALE')) {
@@ -956,17 +957,17 @@ function sameBox(a: Box, b: Box): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-async function moveOverNode(step: Step, target: ActionableTarget): Promise<void> {
+async function moveOverNode(step: Step, target: ActionableTarget, enabled: boolean): Promise<void> {
   const { point } = target;
   if (step.page.mouse.isAt(point.x, point.y)) return;
   step.budget.check();
   await step.page.mouse.move(point.x, point.y, gesture(step.budget));
-  await confirmUnderPointer(step, target);
+  await confirmUnderPointer(step, target, enabled);
 }
 
 async function longPressNode(step: Step, durationMs: number | undefined): Promise<void> {
   const target = await actionableTarget(step, true);
-  await moveOverNode(step, target);
+  await moveOverNode(step, target, true);
   const { page, budget } = step;
   await page.afterAction(
     () => longPress(page, budget, target.point, durationMs),
@@ -1184,9 +1185,9 @@ async function touchDrag(
 async function touchDragTo(step: Step, action: ActionOf<'dragTo'>): Promise<void> {
   const { page, registry } = step;
   const otherHome = registry.lookup(action.target);
-  const from = await actionableTarget(step, true);
+  const from = await actionableTarget(step, false);
   const { found: to } = await dropTarget(step, otherHome, false);
-  const again = await actionableTarget(step, true, { scroll: false });
+  const again = await actionableTarget(step, false, { scroll: false });
   if (again.point.x !== from.point.x || again.point.y !== from.point.y) throw stale('the dragTo source moved while its target was waited on');
   await touchDrag(page, step.budget, { from: from.point, to: to.point }, {
     holdMs: DRAG_HOLD_MS,
