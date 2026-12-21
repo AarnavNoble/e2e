@@ -590,6 +590,28 @@ describe('browser route and waitForResponse decisions', () => {
     }
   });
 
+  it('accepts a beforeunload dialog no handler takes, so navigate leaves the page without failing the step', async () => {
+    await browser.route('/draft-unhandled', (route) => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html>
+        <title>Draft Unhandled</title>
+        <input id="note" type="text">
+        <script>
+          window.addEventListener('beforeunload', (event) => {
+            event.preventDefault();
+            event.returnValue = '';
+          });
+        </script>`,
+    }));
+    await browser.shown.navigate('/draft-unhandled');
+    const [input] = await surface.locate({ kind: 'query', query: { kind: 'role', value: { kind: 'string', value: 'textbox', exact: true } } }, call({ timeoutMs: 5_000 }));
+    await surface.perform(input!.ref, { kind: 'fill', value: 'unsaved', sensitive: false }, call({ timeoutMs: 5_000 }));
+    await browser.shown.navigate('/other');
+    expect(await browser.shown.url()).toBe(`${origin}/other`);
+    await surface.flush(call());
+    expect(opened.errors).toEqual([]);
+  });
+
   it('reports ACTION_FAILED when back() is cancelled by a dismissed beforeunload dialog even if beforeunload calls replaceState', async () => {
     await browser.route('/draft-back', (route) => route.fulfill({
       contentType: 'text/html',

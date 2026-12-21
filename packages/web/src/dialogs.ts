@@ -48,6 +48,10 @@ export class DialogRouter {
   private async route(dialog: NativeDialog): Promise<void> {
     const handler = this.registrations.at(-1)?.handler;
     if (handler === undefined) {
+      if (dialog.type() === 'beforeunload') {
+        await dialog.accept().catch(() => undefined);
+        return;
+      }
       this.handlers.fail(
         new EngineError(
           'INVALID_STATE',

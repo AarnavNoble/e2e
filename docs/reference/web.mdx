@@ -1518,10 +1518,14 @@ await off();
 
 - An unhandled `alert`, `confirm`, or `prompt` fails the next step, so
   register the handler before the action that opens the dialog.
+- An unhandled `beforeunload` dialog is accepted, so the page leaves. Use
+  `'dismiss'` to stay on the page.
 - The handler is `'accept'`, `'dismiss'`, or a function that receives the
   `Dialog`.
 - A function handler must call `accept(text?)` or `dismiss()`. One that does neither
-  has the dialog dismissed, as an unhandled dialog does.
+  has the dialog dismissed, as an unhandled `alert`, `confirm`, or `prompt`
+  is. A `beforeunload` it leaves unanswered is dismissed too, so the page
+  stays.
 - A handler that throws fails the next step with its error, or the attempt
   at its end when no step follows. One that throws before answering has its
   dialog dismissed.
@@ -1530,7 +1534,7 @@ The errors surface on the next step, not on `onDialog`:
 
 | Throws | When |
 | --- | --- |
-| `APP_NOT_OPEN` | A function handler answered neither way, or no handler took the dialog. |
+| `APP_NOT_OPEN` | A function handler answered neither way, or no handler took an `alert`, `confirm`, or `prompt`. |
 | `ASSERTION_FAILED` | The handler's `expect` failed. |
 | `ENGINE_FAILURE` | The handler threw an unclassified error. |
 
