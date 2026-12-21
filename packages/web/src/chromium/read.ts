@@ -438,14 +438,8 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
     valued = [];
     for (const id of read.ids) {
       const element = registry?.get(id)?.deref();
-      if (
-        element !== undefined &&
-        ((element instanceof HTMLInputElement && element.type !== 'checkbox' && element.type !== 'radio') ||
-          element instanceof HTMLTextAreaElement ||
-          element instanceof HTMLSelectElement)
-      ) {
-        valued.push(id);
-      }
+      const control = element?.namespaceURI === 'http://www.w3.org/1999/xhtml' ? element.localName : '';
+      if (control === 'input' ? element.type !== 'checkbox' && element.type !== 'radio' : control === 'textarea' || control === 'select') valued.push(id);
     }
   }
   const order = Object.create(null);

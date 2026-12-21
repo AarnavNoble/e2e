@@ -140,8 +140,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     lineText: boolean;
     documentRoot: boolean;
     checkableValue: boolean;
+    optionValue: boolean;
+    followLabel: boolean;
     emptyState: boolean;
-    rangeValue: boolean;
+    widgetValue: boolean;
   } =
     options.mode.kind === 'tree'
       ? {
@@ -152,8 +154,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           lineText: true,
           documentRoot: true,
           checkableValue: false,
+          optionValue: true,
+          followLabel: false,
           emptyState: false,
-          rangeValue: false,
+          widgetValue: false,
         }
       : {
           attributes: null,
@@ -163,8 +167,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           lineText: false,
           documentRoot: false,
           checkableValue: true,
+          optionValue: false,
+          followLabel: true,
           emptyState: true,
-          rangeValue: true,
+          widgetValue: true,
         };
 
   const memoized = <T,>(compute: (el: Element) => T): ((el: Element) => T) => {
@@ -1020,6 +1026,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   };
 
   const RANGE_ROLES = ['progressbar', 'scrollbar', 'slider', 'spinbutton', 'meter'];
+  const VALUE_WIDGET_ROLES = ['textbox', 'searchbox', 'combobox', ...RANGE_ROLES];
 
   const rangeValueOf = (el: Element): string | null => {
     const filled = (name: string): string | null => {
@@ -1034,6 +1041,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const prototype = localOf(el) === 'progress' ? HTMLProgressElement.prototype : HTMLMeterElement.prototype;
     const read = Object.getOwnPropertyDescriptor(prototype, 'value')?.get;
     return read === undefined ? null : String(read.call(el));
+  };
+
+  const widgetValueOf = (el: Element): string | null => {
+    const role = implicitRole(el);
+    if (role === 'textbox' || role === 'searchbox') return textOf(el);
+    if (role === 'combobox') return nameTextOf(el, true, el, true);
+    return RANGE_ROLES.indexOf(role ?? '') !== -1 ? rangeValueOf(el) : null;
   };
 
   const embeddedControlNameOf = (el: Element, walk: NameWalk): string | null => {
@@ -2053,10 +2067,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return borderLeft === 0 && borderTop === 0 ? null : { x: rect.x + borderLeft, y: rect.y + borderTop };
   };
 
-  const describe = (el: Element, style = styleOf(el)): RawNodeData => {
+  const controlStateOf = (el: Element): { value: string | null; checked: boolean | null; selected: boolean | null } => {
     const tag = tagOf(el).toLowerCase();
-    const autocomplete = (getAttr(el, 'autocomplete') ?? '').toLowerCase();
-
     let value: string | null = null;
     let checked: boolean | null = null;
     let selectedState: boolean | null = null;
@@ -2070,19 +2082,49 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       value = (el as HTMLTextAreaElement | HTMLSelectElement).value;
     } else if (control === 'option') {
       selectedState = (el as HTMLOptionElement).selected;
-      value = (el as HTMLOptionElement).value;
+      if (projection.optionValue) value = (el as HTMLOptionElement).value;
     } else if (isEditingHost(el)) {
       const rendered = textOf(el).replace(/﻿/g, '');
       const text = textContentOf(el).replace(/﻿/g, '');
       value = text.trim() === '' && (rendered === '' || rendered === '\n') ? '' : rendered;
       if (projection.textLimit !== null) value = value.slice(0, projection.textLimit);
-    } else if (projection.rangeValue && RANGE_ROLES.indexOf(implicitRole(el) ?? '') !== -1) {
-      value = rangeValueOf(el);
+    } else if (projection.widgetValue) {
+      value = widgetValueOf(el);
     }
     if (checked === null) checked = ariaBoolean(el, 'aria-checked');
     if (selectedState === null) selectedState = ariaBoolean(el, 'aria-selected');
+    return { value, checked, selected: selectedState };
+  };
 
-    const disabled = isDisabled(el);
+  const labelControlOf = Object.getOwnPropertyDescriptor(HTMLLabelElement.prototype, 'control')?.get;
+
+  const readTargetOf = (el: Element): Element => {
+    const editable = (at: Element): boolean => isHtml(at) && at.isContentEditable;
+    const widget = (at: Element): boolean => localOf(at) === 'button' || ['button', 'checkbox', 'switch', 'radio'].indexOf(explicitRole(at) ?? '') !== -1;
+    let target = el;
+    if (!elMatches(el, 'input, textarea, select') && !editable(el)) {
+      for (let at: Element | null = el; at !== null; at = parentElOf(at)) {
+        if (widget(at)) {
+          target = at;
+          break;
+        }
+      }
+    }
+    if (elMatches(target, 'a, input, textarea, button, select, option, optgroup') || explicitRole(target) === 'link' || widget(target) || editable(target)) return target;
+    if (VALUE_WIDGET_ROLES.indexOf(implicitRole(target) ?? '') !== -1) return target;
+    const label = elClosest(target, 'label');
+    const control = label === null || !isHtml(label) || labelControlOf === undefined ? null : (labelControlOf.call(label) as Element | null);
+    return control ?? target;
+  };
+
+  const describe = (el: Element, style = styleOf(el)): RawNodeData => {
+    const tag = tagOf(el).toLowerCase();
+    const autocomplete = (getAttr(el, 'autocomplete') ?? '').toLowerCase();
+    const target = projection.followLabel ? readTargetOf(el) : el;
+    const own = controlStateOf(el);
+    const { value, checked } = target === el ? own : controlStateOf(target);
+
+    const disabled = isDisabled(target);
 
     const expanded = ariaBoolean(el, 'aria-expanded');
     const pressed = ariaBoolean(el, 'aria-pressed');
@@ -2130,19 +2172,19 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       name,
       labels,
       text,
-      value: secure ? null : value,
+      value: secure || (target !== el && elMatches(target, options.secureFieldSelector)) ? null : value,
       selection,
       inputPurpose,
       states: {
         checked,
         disabled,
-        selected: selectedState,
+        selected: own.selected,
         expanded,
         pressed,
         focused: documentHasFocus && focusChain.includes(el),
         hidden: isHidden(el),
         secure,
-        readonly: readOnlyOf(el, tag, role),
+        readonly: target === el ? readOnlyOf(el, tag, role) : readOnlyOf(target, tagOf(target).toLowerCase(), roleOf(target, tagOf(target).toLowerCase())),
         empty: projection.emptyState ? emptyOf(el, secure) : null,
       },
       level,
@@ -2437,12 +2479,11 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           }
           case 'placeholder':
             return hasAttribute.call(el, 'placeholder');
-          case 'displayValue':
-            return (
-              (el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'radio') ||
-              el instanceof HTMLTextAreaElement ||
-              el instanceof HTMLSelectElement
-            );
+          case 'displayValue': {
+            const control = isHtml(el) ? tag : '';
+            if (control === 'input') return (el as HTMLInputElement).type !== 'checkbox' && (el as HTMLInputElement).type !== 'radio';
+            return control === 'textarea' || control === 'select';
+          }
           case 'text':
             return textKeep.has(el);
           case 'keep':

@@ -9,13 +9,22 @@ describe('locators', () => {
       <form><input name="hasAttribute"></form>
       <canvas><form><input name="hasAttribute"></form></canvas>
       <div hidden><canvas><form><input name="hasAttribute"></form></canvas></div>
-      <label>Search<input data-testid="Search" placeholder="Search"></label>
+      <label>Search<input data-testid="Search" placeholder="Search" value="Kyoto"></label>
       <form><input name="children" aria-label="Children"><button>Submit</button></form>
-      <button>Save</button>`));
+      <button>Save</button>
+      <iframe></iframe><div id="adopted"></div>
+      <script>
+        const source = document.querySelector('iframe').contentDocument;
+        source.body.innerHTML = '<input value="Osaka">';
+        window.adopted = source.body.firstChild;
+        document.getElementById('adopted').append(window.adopted);
+      </script>`));
     await context.app.open();
     const { screen } = context;
 
-    for (const search of [screen.getByTestId('Search'), screen.getByPlaceholder('Search'), screen.getByLabel('Search')]) {
+    await expect(screen.getByDisplayValue('Osaka')).toHaveCount(1);
+    await expect(screen.locator('body').getByDisplayValue('Osaka')).toHaveCount(1);
+    for (const search of [screen.getByTestId('Search'), screen.getByPlaceholder('Search'), screen.getByLabel('Search'), screen.getByDisplayValue('Kyoto'), screen.locator('body').getByDisplayValue('Kyoto')]) {
       await expect(search).toHaveCount(1);
       await expect(search).toHaveRole('textbox');
     }

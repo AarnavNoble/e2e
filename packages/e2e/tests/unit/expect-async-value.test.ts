@@ -17,7 +17,7 @@ describe('toHaveValue', () => {
     });
   });
 
-  it.each(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'listbox', 'option'])(
+  it.each(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'listbox'])(
     'reads a %s the platform reports without a value as the empty string',
     async (role) => {
       const control: SemanticNode = { ref: { id: 'node-1', revision: '' }, role, testId: 'field' };

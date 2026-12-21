@@ -304,6 +304,9 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
   built-in `.value`, clamped to its range. A `slider` or `spinbutton`
   with none reads as `''`, and any other widget with none, such as an
   indeterminate `<progress>`, has no value and is refused.
+- On the web, a `textbox` or `searchbox` that is not a native form control or
+  an editor reads its rendered text. Such a `combobox` reads the text of its
+  contents, so a select-only combobox reads the option it shows.
 - On a device, a node reads the accessibility value the platform reports.
   Android drops the value of a non-editable node when it repeats the node's
   label.

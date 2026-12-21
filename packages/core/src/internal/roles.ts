@@ -2,7 +2,7 @@ import type { SemanticNode } from '../engine/surface.ts';
 
 const EDITABLE_ROLES: ReadonlySet<string> = new Set(['textbox', 'searchbox', 'combobox']);
 
-const VALUE_ROLES: ReadonlySet<string> = new Set([...EDITABLE_ROLES, 'spinbutton', 'slider', 'listbox', 'option']);
+const VALUE_ROLES: ReadonlySet<string> = new Set([...EDITABLE_ROLES, 'spinbutton', 'slider', 'listbox']);
 
 const CHECKED_ROLES: ReadonlySet<string> = new Set([
   'checkbox',

@@ -245,6 +245,53 @@ describe('a checkable control\'s value', () => {
   });
 });
 
+describe('an ARIA text widget\'s value', () => {
+  it('reads a combobox, textbox, or searchbox that is no native control by the value Chromium reports', async () => {
+    await page.setContent(`
+      <div role="combobox" tabindex="0" data-testid="combobox" aria-label="Country"><img alt="Flag"> Japan<span hidden>Canada</span></div>
+      <div role="textbox" data-testid="textbox" aria-label="Notes">line1<br>line2</div>
+      <div role="searchbox" data-testid="searchbox" aria-label="Query">query</div>
+    `);
+    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
+    const values = await Promise.all(
+      ['combobox', 'textbox', 'searchbox'].map(async (id) => (await page.getByTestId(id).evaluate(readSemanticsFunction<typeof options.mode>, options)).value),
+    );
+    expect(values).toEqual(['Flag Japan', 'line1\nline2', 'query']);
+  });
+});
+
+describe('a label or a button around a control', () => {
+  it('reads the value and states of the control it stands for, as Playwright\'s state reads retarget', async () => {
+    await page.setContent(`
+      <label data-testid="quantity">Quantity <input type="number" value="4" readonly></label>
+      <label data-testid="gift"><input type="checkbox" checked disabled> Gift</label>
+      <label data-testid="password">Password <input type="password" value="hunter2"></label>
+      <button disabled><span data-testid="save">Save</span></button>
+      <label>Plan <select><option>Any</option><option data-testid="sold-out" disabled>Sold out</option></select></label>
+      <label><input type="checkbox" checked><span role="switch checkbox" aria-checked="false"><span data-testid="switch">Dark</span></span></label>
+      <label>Country <div role="combobox" tabindex="0" data-testid="country">Japan</div><input value="Other"></label>
+    `);
+    const options = { testIdAttribute: 'data-testid', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' as const } };
+    const read = async (testId: string) => {
+      const { value, states } = await page.getByTestId(testId).evaluate(readSemanticsFunction<typeof options.mode>, options);
+      return { value, checked: states.checked, disabled: states.disabled, readonly: states.readonly };
+    };
+    expect(await read('quantity')).toEqual({ value: '4', checked: null, disabled: false, readonly: true });
+    expect(await read('gift')).toEqual({ value: 'on', checked: true, disabled: true, readonly: false });
+    expect((await read('password')).value).toBeNull();
+    expect((await read('save')).disabled).toBe(true);
+    expect(await read('sold-out')).toEqual({ value: null, checked: null, disabled: true, readonly: null });
+    expect((await read('switch')).checked).toBe(false);
+    expect((await read('country')).value).toBe('Japan');
+    expect(await page.getByTestId('quantity').inputValue()).toBe('4');
+    expect(await page.getByTestId('quantity').isEditable()).toBe(false);
+    expect(await page.getByTestId('gift').isChecked()).toBe(true);
+    expect(await page.getByTestId('gift').isDisabled()).toBe(true);
+    expect(await page.getByTestId('save').isDisabled()).toBe(true);
+    expect(await page.getByTestId('sold-out').isDisabled()).toBe(true);
+  });
+});
+
 describe('a control adopted from another frame', () => {
   it('reads its value and checked or selected state, though it keeps that frame\'s prototypes', async () => {
     await page.setContent(`

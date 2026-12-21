@@ -33,6 +33,7 @@ interface LocateRead extends WindowRead {
   readonly mixed: ReadonlySet<string>;
   readonly labels: ReadonlyMap<string, readonly string[]>;
   readonly ariaReads: ReadonlyMap<string, { readonly role: string | null; readonly name: string | null; readonly level: number | null }>;
+  readonly valued: ReadonlySet<string>;
   readonly screen?: WindowRead;
 }
 
@@ -41,6 +42,7 @@ export interface ReadContext {
 }
 
 const SELECTOR_TYPE = 'selector';
+const VALUED_TYPE = '\u0000valued';
 
 export function selectorExpression(selector: string): CustomLocatorExpression {
   return { kind: 'custom', type: SELECTOR_TYPE, value: selector };
@@ -69,10 +71,42 @@ function expressionSelectors(expression: LocatorExpression, found = new Set<stri
   return [...found];
 }
 
+function markDisplayValues(expression: LocatorExpression): LocatorExpression {
+  switch (expression.kind) {
+    case 'query': {
+      const scope = expression.scope === undefined ? undefined : markDisplayValues(expression.scope);
+      if (expression.query.kind === 'displayValue') return { kind: 'custom', type: VALUED_TYPE, value: null, source: { kind: 'query', query: expression.query }, ...(scope === undefined ? {} : { scope }) };
+      return scope === expression.scope ? expression : { ...expression, ...(scope === undefined ? {} : { scope }) };
+    }
+    case 'filter': {
+      const source = markDisplayValues(expression.source);
+      const has = expression.has === undefined ? undefined : markDisplayValues(expression.has);
+      const hasNot = expression.hasNot === undefined ? undefined : markDisplayValues(expression.hasNot);
+      if (source === expression.source && has === expression.has && hasNot === expression.hasNot) return expression;
+      return { ...expression, source, ...(has === undefined ? {} : { has }), ...(hasNot === undefined ? {} : { hasNot }) };
+    }
+    case 'index': {
+      const source = markDisplayValues(expression.source);
+      return source === expression.source ? expression : { ...expression, source };
+    }
+    case 'union': {
+      const left = markDisplayValues(expression.left);
+      const right = markDisplayValues(expression.right);
+      return left === expression.left && right === expression.right ? expression : { ...expression, left, right };
+    }
+    case 'custom': {
+      const source = expression.source === undefined ? undefined : markDisplayValues(expression.source);
+      const scope = expression.scope === undefined ? undefined : markDisplayValues(expression.scope);
+      if (source === expression.source && scope === expression.scope) return expression;
+      return { ...expression, ...(source === undefined ? {} : { source }), ...(scope === undefined ? {} : { scope }) };
+    }
+  }
+}
+
 export type ReadMode = 'tree' | 'all';
 
 export async function readWindow(devtools: DevTools, window: AppWindow, mode: ReadMode, context: ReadContext): Promise<WindowRead> {
-  if (mode === 'all') return await readAll(devtools, window, context, undefined, false);
+  if (mode === 'all') return await readAll(devtools, window, context, undefined, false, false);
   const { page } = window;
   const { generation } = page;
   const answer = await inDocument(window, generation, () => devtools.read(page, { ...readOptions(context), mode: treeMode(page) }, []));
@@ -89,6 +123,7 @@ function filterFor(expression: LocatorExpression | undefined): AllCandidateFilte
     case 'testId':
     case 'label':
     case 'placeholder':
+    case 'displayValue':
       return { kind: query.kind };
     case 'role':
       return query.value.kind === 'string' && query.value.value !== '' ? { kind: 'role', role: query.value.value } : undefined;
@@ -97,7 +132,7 @@ function filterFor(expression: LocatorExpression | undefined): AllCandidateFilte
   }
 }
 
-async function readAll(devtools: DevTools, window: AppWindow, context: ReadContext, expression: LocatorExpression | undefined, withScreen: boolean): Promise<LocateRead> {
+async function readAll(devtools: DevTools, window: AppWindow, context: ReadContext, expression: LocatorExpression | undefined, withScreen: boolean, valued: boolean): Promise<LocateRead> {
   const filter = filterFor(expression);
   const { page } = window;
   const { generation } = page;
@@ -108,6 +143,7 @@ async function readAll(devtools: DevTools, window: AppWindow, context: ReadConte
         ...readOptions(context),
         mode: { kind: 'all', maxNodes: MAX_LOCATE_NODES, idSeed: page.reserveIds(MAX_LOCATE_NODES), ...(filter === undefined ? {} : { filter, countSkipped: true }) },
         ...(withScreen ? { screen: treeMode(page) } : {}),
+        valued,
       },
       expression === undefined ? [] : expressionSelectors(expression),
     ),
@@ -132,6 +168,7 @@ async function readAll(devtools: DevTools, window: AppWindow, context: ReadConte
     mixed: new Set(answer.ids.filter((_, index) => answer.nodes[index]?.mixed === true).map(idOf)),
     labels,
     ariaReads,
+    valued: new Set((answer.valued ?? []).map(idOf)),
     ...(answer.screen === undefined ? {} : { screen: built(window, generation, answer, answer.screen, true) }),
   };
 }
@@ -194,7 +231,8 @@ export async function locateIn(
   context: ReadContext,
   withScreen = false,
 ): Promise<{ readonly nodes: readonly SemanticNode[]; readonly screen: WindowRead | undefined }> {
-  const read = await readAll(devtools, window, context, expression, withScreen);
+  const valueQueries = markDisplayValues(expression);
+  const read = await readAll(devtools, window, context, expression, withScreen, valueQueries !== expression);
   const hasRoleQuery = (part: LocatorExpression): boolean => {
     switch (part.kind) {
       case 'query':
@@ -222,7 +260,8 @@ export async function locateIn(
     roleHidden: (node: SemanticNode) => read.ariaHidden.has(node.ref.id),
     mixed: (node: SemanticNode) => read.mixed.has(node.ref.id),
     labels: (node: SemanticNode) => read.labels.get(node.ref.id),
-    custom: (node: CustomLocatorExpression, candidates: readonly SemanticNode[]) => {
+    custom: (node: CustomLocatorExpression, candidates: readonly SemanticNode[], resolveInner: (inner: LocatorExpression) => readonly SemanticNode[]) => {
+      if (node.type === VALUED_TYPE && node.source !== undefined) return resolveInner(node.source).filter((candidate) => read.valued.has(candidate.ref.id));
       if (node.type === ROLE_MARK && typeof node.value === 'string') {
         const marked = roleMarks.get(node.value);
         return marked === undefined ? [] : candidates.filter((candidate) => marked.has(candidate.ref.id));
@@ -234,7 +273,7 @@ export async function locateIn(
       return matched === undefined ? [] : candidates.filter((candidate) => matched.has(candidate.ref.id));
     },
   };
-  let resolvedExpression = expression;
+  let resolvedExpression = valueQueries;
   if (applyAria) {
     const roleById = new Map<string, SemanticNode>();
     const adjust = (node: SemanticNode): SemanticNode => {
@@ -311,7 +350,7 @@ export async function locateIn(
           };
       }
     };
-    resolvedExpression = rewriteRoles(expression, [read.root]);
+    resolvedExpression = rewriteRoles(valueQueries, [read.root]);
   }
   const nodes = resolveExpression(resolvedExpression, [read.root], resolveOptions);
   if (read.truncated) throw stale(`the window was read only in part (more than ${MAX_LOCATE_NODES} elements), so its matches may not be all of them`);

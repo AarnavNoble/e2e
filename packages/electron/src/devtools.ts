@@ -21,6 +21,7 @@ export interface PageReadOptions {
   readonly secureFieldSelector: string;
   readonly mode: Extract<SemanticMode, { kind: 'tree' | 'all' }>;
   readonly screen?: Extract<SemanticMode, { kind: 'tree' }>;
+  readonly valued?: boolean;
 }
 
 export interface PageNodes {
@@ -35,9 +36,10 @@ export interface PageRead extends PageNodes {
   readonly viewport: { readonly width: number; readonly height: number };
   readonly selected: Record<string, string[]>;
   readonly invalid: Record<string, string>;
+  readonly valued?: string[];
 }
 
-const PAGE_READ = `(options, selectors, screen) => {
+const PAGE_READ = `(options, selectors, screen, valued) => {
   const readSemantics = ${readSemanticsFunction.toString()};
   const encodeJsonTransfer = ${encodeJsonTransfer.toString()};
   const queryAll = ${queryAll.toString()};
@@ -62,6 +64,14 @@ const PAGE_READ = `(options, selectors, screen) => {
   const part = (read) => ({ nodes: read.nodes, ids: read.ids, truncated: read.truncated });
   const data = { ...part(read), title: document.title, viewport: { width: innerWidth, height: innerHeight }, selected, invalid };
   if (screen !== null) data.screen = part(readSemantics(document.documentElement, { ...options, mode: screen, registry }));
+  if (valued) {
+    const refs = globalThis[Symbol.for(registry)];
+    data.valued = read.ids.filter((id) => {
+      const element = refs?.get(id)?.deref();
+      const control = element?.namespaceURI === 'http://www.w3.org/1999/xhtml' ? element.localName : '';
+      return control === 'input' ? element.type !== 'checkbox' && element.type !== 'radio' : control === 'textarea' || control === 'select';
+    });
+  }
   return encodeJsonTransfer(data, true);
 }`;
 
@@ -281,11 +291,11 @@ export class DevTools {
   }
 
   async read(page: PageTarget, options: PageReadOptions, selectors: readonly string[]): Promise<PageRead> {
-    const { screen, ...read } = options;
+    const { screen, valued, ...read } = options;
     const { result, exceptionDetails } = await page.session.send('Runtime.callFunctionOn', {
       objectId: await page.script(PAGE_READ),
       functionDeclaration: CALL,
-      arguments: [{ value: read }, { value: selectors }, { value: screen ?? null }],
+      arguments: [{ value: read }, { value: selectors }, { value: screen ?? null }, { value: valued === true }],
       returnByValue: true,
     });
     if (exceptionDetails !== undefined) throw new Error(thrown(exceptionDetails));
