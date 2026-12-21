@@ -60,15 +60,16 @@ pode conceder ferramentas, credenciais nem um orçamento maior.
   modelo lê a recusa como o resultado da chamada e tenta de novo.
 - O runner nunca avalia o texto do modelo como código, seletores, comandos de
   shell ou configuração. A única exceção é o
-  [`run_code`](/reference/mcp#run_code) do servidor MCP: ele roda o JavaScript
-  de um agente de código no processo Node do servidor, sem confinamento, com a
-  autoridade de um arquivo de teste. No que `run_code` retorna, o valor exato
-  de cada segredo configurado é ocultado. Isso não é uma fronteira: o código
-  pode ler todo segredo e toda credencial configurados, do arquivo de
-  configuração, do ambiente ou do app, e pode retornar um deles de forma
-  alterada. Não conecte aos arquivos e segredos do projeto um agente em que
-  você não confia. Um cliente que confina o shell do agente pode, mesmo assim,
-  rodar este servidor fora desse confinamento. `run_code` vem ativado por
+  [`run_code`](/reference/mcp#run_code) no `e2e mcp` e no `e2e session`: ele
+  roda o JavaScript de um agente de código no processo do servidor MCP, do
+  daemon de sessão em segundo plano ou do worker do teste pausado, sem
+  confinamento, com a autoridade de um arquivo de teste. No que `run_code`
+  retorna, o valor exato de cada segredo configurado é ocultado. Isso não é uma
+  fronteira: o código pode ler todo segredo e toda credencial configurados, do
+  arquivo de configuração, do ambiente ou do app, e pode retornar um deles de
+  forma alterada. Não conecte aos arquivos e segredos do projeto um agente em
+  que você não confia. Um cliente que confina o shell do agente pode, mesmo
+  assim, rodar este servidor fora desse confinamento. `run_code` vem ativado por
   padrão, e nenhuma flag o desativa: um cliente que aprova a ferramenta `call`
   do servidor aprova `run_code` junto com ela.
 
@@ -495,6 +496,7 @@ projeto que você configurar.
 | `results/.../*.webm`, `*.mp4` | Vídeo, ativado com `video` ou `--video`. | incompleta |
 | `results/.../downloads/*` | Arquivos que o app serviu. Veja [Downloads](#downloads). | completa ou incompleta |
 | `results/.../screen-at-failure.txt` | A árvore ocultada no momento da falha. | completa |
+| `results/.../logs/*.jsonl` | O que [`app.logs`](/reference/app#logs) e [`app.errors`](/reference/app#errors) guardaram, para uma tentativa que mantém o trace. Ocultado quando a tentativa termina. | completa |
 | `ai-trace.json` | Toda chamada ao modelo, exceto as de um filtro de testes. Ativado com `--ai-trace`. Os prompts são os prompts ocultados que o modelo viu. Os bytes de imagens inline, e os valores binários, como um `Buffer` ou um `Uint8Array` na saída de uma chamada ou em um resultado de ferramenta, são substituídos pelo tamanho deles. | como o prompt |
 | `sessions/<runId>/` | Sessões criptografadas, apagadas na limpeza. | criptografada |
 | `videos/<session>/*.webm`, `*.mp4` | Vídeos que uma sessão do `e2e mcp` gravou com `start_recording`, mantidos até você apagá-los. Nunca são entregues ao `artifacts.store`. | nenhuma |
@@ -509,7 +511,7 @@ relatório registra.
 
 | Destino | Quando |
 | --- | --- |
-| `eu.i.posthog.com` | Uma requisição de telemetria por invocação da CLI ou por `run()` ou `explore()` de `e2e/runner` que retorna um relatório, mais no máximo uma por sessão que o `e2e mcp` atende, a menos que você desative ([Telemetria](/telemetry)). Uma requisição por relatório de `e2e feedback` enviado: nenhuma com `--dry-run` ou `E2E_TELEMETRY_DEBUG`, para um bug sem `--repro`, ou com `E2E_TELEMETRY_DISABLED` ou `DO_NOT_TRACK`. |
+| `eu.i.posthog.com` | Uma requisição de telemetria por invocação da CLI ou por `run()` ou `explore()` de `e2e/runner` que retorna um relatório, mais no máximo uma por sessão atendida pelo `e2e mcp` ou pelo daemon do `e2e session`, a menos que você desative ([Telemetria](/telemetry)). Uma requisição por relatório de `e2e feedback` enviado: nenhuma com `--dry-run` ou `E2E_TELEMETRY_DEBUG`, para um bug sem `--repro`, ou com `E2E_TELEMETRY_DISABLED` ou `DO_NOT_TRACK`. |
 | O seu provedor de modelo | Passos do agente que chamam um modelo. Testes determinísticos e passos reproduzidos por inteiro não fazem nenhuma chamada ao modelo. |
 | Os endpoints de login e de lista de modelos de um provedor de assinatura | `e2e login` e `e2e models` ([Assinaturas](/subscriptions)). Uma requisição de token respondida com um redirecionamento falha em vez de segui-lo, e `opencodeConsole()` envia o próprio login só por `https:` para `opencode.ai` e os hosts sob esse domínio. |
 | O `readyUrl` do app | Verificações de prontidão de um app que o runner inicia. |

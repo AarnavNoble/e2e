@@ -59,6 +59,7 @@ Uma chave do Playwright como `testDir`, `baseURL`, `use`, `webServer` ou
 | `ignoreSnapshots` | igual, veja [`ignoreSnapshots`](/reference/config#ignoresnapshots) |
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, com `htmlReporter` de `@e2e-dev/html-reporter`; também `dot`, `line`, `json`, `markdown` e `ctrf`; `output`, padrão `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | as mesmas chaves em `web({ ... })` |
+| `use.hasTouch` | `web({ touchscreen: true })` no Chromium; Firefox e WebKit falham quando a configuração carrega. Veja [`touchscreen`](/reference/web#touchscreen) |
 | `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, headers })` e `app: { url, basicAuth }`; `basicAuth` e `headers` valem só para a origem do app, [`credentialOrigins`](/reference/web#credentialorigins) adiciona outras |
 | `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`, só chromium |
 | `use.trace`, `use.video` | `trace`, `video`: um modo na configuração, em um alvo ou em um teste. `web({ screencast: { size } })` define o tamanho do vídeo |
@@ -141,16 +142,16 @@ chamadas declara `platforms: ['web']` e os outros alvos pulam esse teste.
 | `filter({ hasText, hasNotText, has, hasNot })`, `first()`, `last()`, `nth(i)`, `count()`, `or()`, `all()` | igual |
 | `page.locator(selector)`, `page.frameLocator(selector)` | igual em `screen`; CSS, `xpath=` e cadeias `>>` funcionam |
 | `locator.locator(selector)` | `screen.locator(selector, { within: locator })`; uma consulta `getBy*` é encadeada no próprio localizador |
-| `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `screen.locator(selector).tap()`, `.fill(value)`, `.waitFor()` |
+| `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `screen.locator(selector).click()`, `.fill(value)`, `.waitFor()` |
 
 </Accordion>
 <Accordion title="Ações">
 
 | Playwright | e2e |
 | --- | --- |
-| `click()`, `dblclick()` | `tap()`, `doubleTap()`; `click()` e `dblclick()` são aliases |
+| `click()`, `dblclick()`, `tap()` | `click()`, `dblclick()`, `tap()`. Em um alvo com `touchscreen`, `tap()` e `doubleTap()` enviam entrada de toque, enquanto `click()` e `dblclick()` continuam sendo cliques de mouse |
 | `click({ button: 'right' })`, `click({ delay })` | `secondaryTap()`, `longPress({ duration })` |
-| `click({ position })`, `click({ modifiers })`, `click({ clickCount: 3 })` | `tap({ position })`, `tap({ modifiers })`, `tap({ count: 3 })` |
+| `click({ position })`, `click({ modifiers })`, `click({ clickCount: 3 })` | `click({ position })`, `click({ modifiers })`, `click({ count: 3 })` |
 | `fill()`, `pressSequentially()`, `clear()`, `focus()`, `blur()`, `hover()`, `check()`, `uncheck()`, `dragTo()`, `setInputFiles(path)`, `selectOption({ label })` ou `{ value }` | igual, sem `force`, `trial` ou `position` |
 | `setInputFiles({ name, mimeType, buffer })` | Só na web. Passe um objeto simples apenas com `name`, `mimeType` e `buffer`. |
 | `press(key)` | igual para um caractere ou uma [tecla nomeada](/reference/engine#keys); `screen.keyboard.press` depois de `focus()` para um código de tecla |
@@ -209,7 +210,7 @@ chamadas declara `platforms: ['web']` e os outros alvos pulam esse teste.
 | `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `context.setCookies()`, `context.cookies(urls)`, `context.clearCookies()` |
 | A fixture `browserName`, `browser.browserType().name()`, `browser.version()` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.version`; `test.skip(context.metadata.browser === 'firefox', reason)` no corpo |
 | `context.setOffline(true)` | [`context.setNetwork('offline')`](/reference/web#setnetwork), `'online'` para voltar |
-| A fixture `request`: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | igual em [`request`](/reference/request): `{ json }` para `data` (essa opção recusa um valor `undefined` ou uma `Date`), os parâmetros de consulta na URL para `params`, `{ redirect: 'manual' }` para `maxRedirects: 0`, `status` e `headers` como propriedades. A fixture não guarda cookies entre chamadas: passe um token ou um cookie de sessão em `headers` |
+| A fixture `request`: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | igual em [`request`](/reference/request): `{ json }` para `data` (essa opção recusa um valor `undefined` ou uma `Date`), `{ params }` para `params` (essa opção recusa um valor `undefined`, `NaN` ou `Infinity`, enquanto o Playwright pula `undefined` e envia os outros dois como texto, e essa opção mantém os parâmetros de consulta da própria URL como foram escritos, enquanto o Playwright, quando recebe um objeto, os codifica de novo), `{ body: new URLSearchParams(...) }` para `form`, `{ body: formData }` para `multipart`, `{ body: buffer }` para um `Buffer` em `data` (sem `content-type`, enquanto o Playwright envia `application/octet-stream`), `{ redirect: 'manual' }` para `maxRedirects: 0`, [`expect(response).toBeOK()`](/reference/expect#tobeok) para `failOnStatusCode` (ele só passa com 2xx, então um 3xx mantido com `redirect: 'manual'` faz a asserção falhar, enquanto no Playwright ela passa), `status`, `ok`, `statusText` e `headers` como propriedades. A fixture não guarda cookies entre chamadas: passe um token ou um cookie de sessão em `headers`. |
 | `page.request`, que compartilha os cookies da página | `request` com um cabeçalho `cookie` vindo de `context.cookies(url)`, veja [Requisições autenticadas](/api-testing#signed-in-requests) |
 
 </Accordion>
@@ -321,9 +322,9 @@ Playwright.
 
 | Playwright | Use hoje |
 | --- | --- |
-| `devices['iPhone 15']`, `isMobile`, `hasTouch` | `web({ viewport, userAgent, deviceScaleFactor })`; um alvo mobile para toque real |
+| `devices['iPhone 15']`, `isMobile` | `web({ viewport, userAgent, deviceScaleFactor, touchscreen: true })` para tamanho, user agent, fator de escala e toque no Chromium. `touchscreen` só ativa o toque e não emula `isMobile` nem um celular; use um alvo mobile para um simulador, um emulador ou um dispositivo real, e veja [`touchscreen`](/reference/web#touchscreen) |
 | `waitForFunction()` | `expect.poll` sobre `screen.evaluate` |
-| `page.on('request')`, `response.ok()` | Espere uma requisição com `context.waitForRequest` ou `context.waitForResponse`. Para observar todas as requisições, registre `route.request` em um handler de `context.route` e chame `route.fallback()`. Para `response.ok()`, use `expect(response).toBeOK()` ou verifique `response.status` |
+| `page.on('request')`, `response.ok()` | Espere uma requisição com `context.waitForRequest` ou `context.waitForResponse`. Para observar todas as requisições, registre `route.request` em um handler de `context.route` e chame `route.fallback()`. Para `response.ok()`, use `expect(response).toBeOK()` ou leia a propriedade `ok`. Versões mais antigas do `@e2e-dev/web` podem deixar `ok` sem valor. Os dois só passam com um status de 200 a 299, enquanto o `ok()` do Playwright também passa com o status `0` |
 | `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | Passe `status`, `headers` e `body` de `route.fetch()` para `route.fulfill()`. Para `postDataJSON()`, leia `postData` no `WebRequest`: `undefined` quando não há corpo, onde o Playwright retorna `null`; aplique `JSON.parse` para JSON e `Object.fromEntries(new URLSearchParams(postData))` para um formulário |
 | `page.addLocatorHandler()` | Feche o overlay em `beforeEach`, ou defina o cookie de consentimento do overlay com `context.setCookies` |
 | `setGeolocation()`, `grantPermissions()` | Um stub com `context.addInitScript`; `app.permissions` no alvo |
@@ -381,7 +382,7 @@ Playwright.
 | `getByTitle()` | `screen.locator('[title="Close"]')`. Um título é um atributo do DOM, então não tem consulta em `screen` |
 | `page.waitForLoadState()` | Uma asserção sobre o que a próxima página mostra. Uma navegação espera por `load`, e cada ação e asserção espera pelo seu nó |
 | `npx playwright codegen`, o Inspector | [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) deixa um agente de código controlar o app enquanto escreve o teste; `screen.debug()` exibe a árvore |
-| `{ force: true }`, `{ trial: true }` | `tap({ position })` pula as verificações de acionabilidade; `toBeVisible()` e `toBeEnabled()` para uma simulação |
+| `{ force: true }`, `{ trial: true }` | `click({ position })` pula as verificações de acionabilidade; `toBeVisible()` e `toBeEnabled()` para uma simulação |
 | `ariaSnapshot()`, `toMatchAriaSnapshot()`, `toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`; um arquivo de fixture e `toEqual` |
 | `keyboard.insertText()`, `inputValue()` em um `<label>` | `fill()`; o próprio controle, localizado com `getByLabel` |
 | `use.connectOptions`, os modos de trace `retain-on-first-failure` e `retain-on-failure-and-retries` | `web({ connect })` por CDP, só chromium; `retain-on-failure` |

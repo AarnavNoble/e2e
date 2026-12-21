@@ -274,8 +274,9 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
 
 Um viewport estreito testa apenas o layout responsivo. O navegador continua
 sendo um navegador de desktop: fator de escala 1, ponteiro de desktop e seu
-user agent de sempre. Ele não emula toque. Para testar em um simulador ou
-emulador, use a [engine mobile](/mobile). Para modo escuro e movimento
+user agent de sempre. Use [`web({ touchscreen: true })`](/reference/web#touchscreen)
+no Chromium para emular uma tela sensível ao toque, ou a [engine mobile](/mobile)
+para testar em um simulador ou emulador. Para modo escuro e movimento
 reduzido, veja a [emulação de mídia](/reference/web#media-emulation).
 
 Um vídeo mantém o tamanho que a página tinha quando a gravação começou. Defina

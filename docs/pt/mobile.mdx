@@ -91,8 +91,8 @@ app: {
   então `{ e2e: true }` vira `-e2e YES` no iOS e `--ez e2e true` no Android.
   Veja [a referência](/reference/mobile#launch-arguments-and-permissions).
 - As permissões são definidas antes da inicialização, então nenhum prompt do
-  sistema aparece. `context.storage.clear()` as redefine junto com os dados e
-  depois as define de novo.
+  sistema aparece. Depois de `context.storage.clear()`, o próximo
+  `app.open()` aplica de novo as permissões configuradas.
 - `deny` no iOS responde não ao app sem prompt. No Android, revoga a
   permissão, então o sistema operacional pergunta de novo.
 - `permissions: 'all'` concede todas as permissões que a plataforma consegue
@@ -204,9 +204,8 @@ test('shows the version in dark mode', async ({ app, agent, screen, context }) =
 ```
 
 Entre um teste e outro, o app fica onde o último teste o deixou. Dispositivos
-não suportam `selectOption`, `setInputFiles`, `scrollIntoView`,
-`secondaryTap` nem `modifiers` em `tap` e `doubleTap`. Use toques e gestos de
-deslizar em controles nativos.
+não suportam `selectOption`, `setInputFiles`, `secondaryTap` nem `modifiers`
+em `tap` e `doubleTap`. Use toques e gestos de deslizar em controles nativos.
 
 ### Test ids por framework
 
@@ -259,10 +258,19 @@ métodos.
 `screen.locator` recebe um seletor do agent-device, como no teste acima, para
 controles que as consultas de `screen` não conseguem nomear.
 
-`app.install` também testa atualizações e instalações do zero:
+Para repetir o onboarding com o mesmo build Android, defina `app.bundleId`
+como o pacote instalado. Limpar os dados desse pacote deixa o app instalado e
+fechado.
 
 ```ts
-await app.install('./build/MyApp.app', { reinstall: true });
+await context.storage.clear();
+await app.open();
+```
+
+Use `app.install` para atualizações e instalações do zero.
+
+```ts
+await app.install('./build/app-debug.apk', { reinstall: true });
 await app.open();
 ```
 
@@ -457,7 +465,9 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 
 [`screen.startRecording()` e `screen.stopRecording()`](/reference/screen#screen-startrecording)
 gravam um trecho da tela como um `.mp4`. O `boundingBox()` de um localizador
-dá o frame de um elemento em pontos (pixels físicos no Android).
+dá o frame de um elemento em pontos no iOS e em
+[pixels independentes de densidade (dp)](/reference/mobile#coordinates) por
+padrão no Android.
 
 ```ts
 test('the sheet slides up', { video: 'off' }, async ({ app, screen }) => {
@@ -505,16 +515,35 @@ Os testes rodam nos dois alvos. Defina `platforms: ['ios']` ou
 `platforms: ['android']` em um teste com rótulos ou comportamento específicos
 de uma plataforma.
 
-Para rodar arquivos em paralelo, forneça um pool de dispositivos e defina
-`workers` como pelo menos o tamanho dele. Cada dispositivo recebe um worker:
+Para rodar dois arquivos de teste ao mesmo tempo no iOS, dê ao alvo dois
+simuladores. Cada worker recebe o próprio dispositivo. Faça o boot dos dois
+antes da execução para poupar tempo de inicialização. O limite de workers vale
+para todos os alvos juntos.
 
-```ts
-mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] })
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [{
+    name: 'iphone',
+    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
+    app: { bundleId: 'com.example.app' },
+  }],
+  workers: 2,
+} satisfies E2EConfig;
 ```
 
-Sem `device`, a engine usa os dispositivos inicializados, até o limite de
-workers. Um iPhone ou iPad pareado que esteja acessível (USB ou rede) conta
-como inicializado. Se nenhum estiver inicializado, ela faz o boot de um
+Sem `device`, execuções locais usam os dispositivos inicializados até o número
+de slots desta execução (`min(workers, runnable work units)`). Na CI
+(`CI=true`), quando há mais dispositivos inicializados livres correspondentes
+do que esta execução precisa (quando há menos unidades de trabalho que podem rodar, como
+em uma execução de uma só unidade, um shard pequeno ou uma nova tentativa com
+`--last-failed`, os slots ficam abaixo de `workers`), o provisionamento falha
+com `INVALID_CONFIG`, a menos que `device` ou `--device` (`E2E_DEVICE`) esteja
+definido.
+Um iPhone ou iPad pareado que esteja acessível (USB ou rede) conta
+como inicializado. Se nenhum estiver inicializado, a engine faz o boot de um
 desligado: no iOS, um iPhone antes de um iPad antes de uma Apple TV; no
 Android, um celular ou tablet antes de uma TV; depois o sistema operacional
 mais recente; depois a ordem dos nomes. Dois workers nunca controlam o mesmo
@@ -527,6 +556,37 @@ mobile:
 `e2e run --target iphone --device 'iPad Pro 13-inch (M5)'`.
 A execução controla esse único dispositivo, no lugar do `device` do alvo.
 `--device` define `E2E_DEVICE`, que você também pode definir por conta própria.
+
+## Rode em uma sessão aberta do agent-device
+
+Uma execução nunca pega um dispositivo que outra sessão do agent-device detém.
+Então, quando um agente de código já tem o seu app aberto em uma sessão
+própria, nomeie essa sessão em `AGENT_DEVICE_SESSION` e a execução trabalha
+dentro dela:
+
+<CodeGroup>
+```bash npm
+npx agent-device session list                   # find the session's name
+AGENT_DEVICE_SESSION=qa npx e2e run --target ios
+```
+
+```bash pnpm
+pnpm exec agent-device session list             # find the session's name
+AGENT_DEVICE_SESSION=qa pnpm exec e2e run --target ios
+```
+
+```bash bun
+bunx agent-device session list                  # find the session's name
+AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
+```
+</CodeGroup>
+
+O alvo roda em um só worker, no dispositivo da sessão, e deixa a sessão aberta
+quando a execução termina. `app.close()` não está disponível ali, porque
+encerraria a sessão: use `app.open({ restart: true })` para ter um processo
+novo. Você também pode nomear uma sessão aberta em
+`mobile({ platform: 'ios', session: 'qa' })`; veja
+[`session`](/reference/mobile#session).
 
 ## Ferramentas do agente
 
@@ -742,8 +802,8 @@ como um erro de configuração com o código do provedor, como `INVALID_CONFIG`
 
 **`client`** é a configuração do cliente do agent-device, como dados JSON,
 aplicada por cima do nome da sessão e do endereço `daemon`. Uma reserva que
-define `session`, `daemonBaseUrl`, `daemonAuthToken` ou `daemonTransport` é
-recusada. Para os runtimes de nuvem de dispositivos do próprio agent-device,
+define `session`, `daemonBaseUrl`, `daemonAuthToken`, `daemonTransport`,
+`coordinateUnit` ou `coordinateDensity` é recusada. Para os runtimes de nuvem de dispositivos do próprio agent-device,
 `client` carrega o escopo da reserva que `leases.allocate` retornou:
 `tenant`, `runId`, `leaseId`, `leaseBackend` e `leaseProvider`. Um comando
 sem escopo recorre aos dispositivos locais. Uma reserva sem `daemon` se

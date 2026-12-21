@@ -110,13 +110,12 @@ export default defineConfig({
 });
 ```
 
-Os serviços iniciam na ordem das chaves em `services` e são encerrados na
-ordem inversa.
+Cada serviço inicia depois dos serviços de que ele
+[precisa](#use-a-service-in-another-service), e os empates seguem a ordem das
+chaves em `services`. Os serviços são encerrados na ordem inversa à de início.
 
-A função `env` é chamada depois que os serviços iniciam e antes de qualquer
-comando do app iniciar, uma vez para cada conjunto de serviços visto pelos alvos
-que compartilham a função. Isso dá uma vez por execução quando todos esses alvos
-veem os mesmos serviços. Para as outras regras de `env`, veja
+A função `env` roda depois que os serviços iniciam e antes de qualquer comando
+do app iniciar. Para todas as regras de `env`, veja
 [`command`](/reference/config#command) na referência da configuração.
 
 Use [`defineConfig`](/reference/config#defineconfig) aqui em vez de
@@ -159,9 +158,6 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 Cada worker recebe uma cópia dos dados entregues pelo yield. Toda função
 entregue pelo yield vira uma função assíncrona nos testes, então
 `services.email.createInbox()` retorna uma promise.
-Quando um teste chama essa função, o processo que iniciou os serviços roda a
-função real e devolve uma cópia do resultado. Esse processo é o do runner no
-`e2e run` e o servidor no `e2e mcp`.
 
 No `e2e run` e no `e2e explore`, todos os workers compartilham a mesma
 instância do serviço, então um teste pode ver e-mails enviados por outros
@@ -176,7 +172,7 @@ teste acima, `createInbox()` retorna uma caixa de entrada com um endereço
 ## Inicie um serviço só para alguns alvos
 
 Se só alguns alvos usam um serviço, defina `autoStart: false` no serviço e
-liste o nome dele em [`needs`](/reference/config#needs) nesses alvos:
+liste o serviço em [`needs`](/reference/config#needs) nesses alvos:
 
 ```ts title="e2e.config.ts"
 import { defineConfig, defineService } from 'e2e';
@@ -198,7 +194,7 @@ const payments = defineService({
 export default defineConfig({
   services: { email, payments },
   targets: [
-    { name: 'shop', engine: web(), needs: ['payments'], app: { url: 'http://localhost:3000' } },
+    { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
     { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
   ],
 });
@@ -209,22 +205,51 @@ Aqui, `payments` só inicia quando um teste de `shop` roda, então
 `services.payments` é `undefined`, mesmo quando testes de `shop` rodam ao
 mesmo tempo.
 
-Restrinja um teste com [`targets`](/reference/test#targets) para usar
-`services.payments` sem verificar se é `undefined`:
+## Use um serviço em outro serviço
 
-```ts title="tests/checkout.e2e.ts"
-import { expect } from 'e2e';
-import { test } from './fixtures.ts';
+Se um serviço usa outros serviços, liste esses serviços no `needs` dele. O e2e
+inicia esses serviços primeiro, mesmo com `autoStart: false`, e os encerra
+depois do serviço que precisa deles. `start` recebe os valores deles em
+`services`:
 
-test('charges the card', { targets: ['shop'] }, async ({ screen, services }) => {
-  const orderId = crypto.randomUUID();
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startBackend } from './services/backend.ts';
 
-  await screen.navigate(`/checkout?order=${orderId}`);
-  await screen.getByRole('button', { name: 'Pay' }).click();
+const backend = defineService({
+  autoStart: false,
 
-  await expect.poll(() => services.payments.charges(orderId)).toHaveLength(1);
+  async *start({ signal }) {
+    const server = await startBackend({ signal });
+
+    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
+
+    await server.close();
+  },
+});
+
+const seed = defineService({
+  needs: { backend },
+  autoStart: false,
+
+  async *start({ services }) {
+    yield { user: await services.backend.createUser('ada') };
+  },
+});
+
+export default defineConfig({
+  services: { backend, seed },
+  targets: [{ name: 'shop', engine: web(), needs: { seed }, app: { url: 'http://localhost:3000' } }],
 });
 ```
+
+`start` recebe as mesmas cópias que os testes, então `createUser` é uma função
+assíncrona.
+
+Um alvo vê todo serviço com `autoStart: true` e também os que ele lista em
+`needs`. Aqui, os testes de `shop` podem ler `services.seed`, enquanto
+`services.backend` é `undefined` porque `shop` não lista esse serviço.
 
 ## Use um serviço em ferramentas do agente
 
@@ -283,7 +308,7 @@ A inicialização é cancelada quando:
 
 Quando a inicialização é cancelada ou um tempo limite se esgota, o `signal`
 passado para `start` é abortado. Para a lista completa, veja
-[`ServiceStartContext`](/reference/config#services).
+[`services`](/reference/config#services).
 
 ## Quando um serviço falha
 
@@ -299,15 +324,15 @@ falha:
 
 ## Serviços no e2e mcp
 
-O `e2e mcp` inicia cada serviço de um arquivo de configuração quando abre a
-primeira sessão nesse arquivo que usa o serviço, e o encerra quando a última
-dessas sessões fecha. Todas as sessões nesse arquivo compartilham os serviços.
-Um serviço com `autoStart: false` inicia quando abre a primeira sessão para um
-alvo que lista o serviço em `needs`, e é encerrado quando fecha a última sessão
-que o usa. Se você editar a configuração enquanto há sessões abertas nela, os
-serviços em execução não mudam. Uma sessão nova usa um serviço em execução do
-jeito que ele está, e as mudanças que você fizer nesse serviço passam a valer
-depois que a última sessão que o usa fecha e uma nova abre.
+O `e2e mcp` compartilha os serviços entre todas as sessões no mesmo arquivo de
+configuração. Cada serviço inicia quando abre a primeira sessão que o usa e é
+encerrado quando a última fecha. Veja [`services`](/reference/config#services)
+para todas as regras do ciclo de vida.
+
+Se você editar a configuração enquanto há sessões abertas, os serviços em
+execução não mudam. Sessões novas usam cada serviço em execução do jeito que
+ele está, e as suas mudanças passam a valer depois que a última sessão que usa
+o serviço fecha e uma nova sessão abre.
 
 ## Rode um emulador de API local
 

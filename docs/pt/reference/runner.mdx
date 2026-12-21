@@ -42,6 +42,8 @@ console.log(result.status, result.report.run.summary);
 
 ### Funções
 
+<Fold>
+
 | Função | Retorna |
 | --- | --- |
 | [`run`](#run) | `Promise<RunResult>` |
@@ -66,6 +68,7 @@ process.exitCode = result.exitCode;
 | `cwd` | `'apps/web'` | `string` | o diretório de trabalho atual |
 | `config` | `'e2e.ci.config.ts'` | `string \| E2EConfig` | o `e2e.config.ts` descoberto |
 | `files` | `['tests/signup.e2e.ts:12']` | `readonly string[]` | a suíte configurada |
+| `selection` | `{ include: ['tests/signup.e2e.ts'] }` | `{ include: readonly string[] } \| string` | - |
 | `targets`, `tags`, `grep` e as outras [opções de `list`](#list) | `{ grep: [/checkout/] }` | como em `list` | - |
 | `interruptSignal` | `controller.signal` | `AbortSignal` | - |
 | `onEvent` | `(event) => {}` | `RunEventSink` | - |
@@ -235,6 +238,7 @@ posterior no mesmo processo enxerga uma edição.
 | `targets` | `['web']` | `readonly string[]` | - |
 | `cwd` | `'apps/web'` | `string` | o diretório de trabalho atual |
 | `files` | `['tests/', 'signup.e2e.ts:12']` | `readonly string[]` | a suíte configurada |
+| `selection` | `'selection.json'` | `{ include: readonly string[] } \| string` | - |
 | `tags`, `tagMode`, `excludeTags` | `{ tags: ['smoke'], tagMode: 'all' }` | `readonly string[]`, `'any' \| 'all'` | - |
 | `grep`, `grepInvert` | `[/checkout/]` | `readonly RegExp[]` | - |
 | `lastFailed` | `true` | `boolean` | - |
@@ -250,6 +254,11 @@ posterior no mesmo processo enxerga uma edição.
   `--shard index/total`.
 - `files` é a seleção posicional de arquivos: caminhos, globs, nomes simples e
   `file:line`.
+- `selection` recebe uma [seleção JSON](/filters#use-a-selection-from-ci)
+  ou o caminho dela relativo à raiz do projeto. Tanto `list({ selection })`
+  quanto `run({ selection })` fazem a interseção dos caminhos exatos de
+  `include` com `files`. Um arquivo desconhecido é `INVALID_CONFIG` mesmo com
+  `passWithNoTests`.
 - `grep` e `grepInvert`: os títulos de describe e o título de um teste, unidos
   por espaços, precisam corresponder a um padrão de `grep` e a nenhum padrão
   de `grepInvert`.
@@ -318,3 +327,5 @@ if (isE2EError(error) && error.code === 'NO_TESTS') process.exitCode = 0;
 `instanceof` pode não reconhecer um erro do e2e entre cópias diferentes do
 pacote, então use `isE2EError`. Tanto `ConfigurationError` quanto `isE2EError`
 são exportados de `e2e/runner`.
+
+</Fold>

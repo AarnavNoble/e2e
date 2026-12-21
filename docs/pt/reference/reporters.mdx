@@ -31,6 +31,17 @@ então um reporter seu pode fazer tudo o que eles fazem.
 
 ### Reporters embutidos
 
+| Lança | Quando |
+| --- | --- |
+| `INVALID_CONFIG` | `reporters` não é um array. |
+| `INVALID_CONFIG` | Um id diferente de `list`, `dot`, `line`, `json`, `junit`, `markdown` ou `ctrf`. |
+| `INVALID_CONFIG` | Uma factory não chamada, como `junit` no lugar de `junit()`. |
+| `INVALID_CONFIG` | Uma entrada que não é um id nem um objeto com um `name` e pelo menos um hook. |
+| `INVALID_CONFIG` | Mais de um reporter [interativo](#interactive), como `list` e `dot`. |
+| `INVALID_CONFIG` | `list`, `dot` ou `line` com `stream: 'stdout'` junto com `json`. |
+
+<Fold>
+
 | Reporter | Descrição |
 | --- | --- |
 | [`list`](#list) | Progresso no terminal e resumo da execução |
@@ -42,15 +53,6 @@ então um reporter seu pode fazer tudo o que eles fazem.
 | [`ctrf`](#ctrf) | Escreve `<output>/ctrf.json` |
 | [`github()`](#github) | Comentário no pull request e resumo do job |
 | [`htmlReporter()`](#htmlreporter) | Escreve `<output>/report.html` |
-
-| Lança | Quando |
-| --- | --- |
-| `INVALID_CONFIG` | `reporters` não é um array. |
-| `INVALID_CONFIG` | Um id diferente de `list`, `dot`, `line`, `json`, `junit`, `markdown` ou `ctrf`. |
-| `INVALID_CONFIG` | Uma factory não chamada, como `junit` no lugar de `junit()`. |
-| `INVALID_CONFIG` | Uma entrada que não é um id nem um objeto com um `name` e pelo menos um hook. |
-| `INVALID_CONFIG` | Mais de um reporter [interativo](#interactive), como `list` e `dot`. |
-| `INVALID_CONFIG` | `list`, `dot` ou `line` com `stream: 'stdout'` junto com `json`. |
 
 #### `list`
 
@@ -363,6 +365,8 @@ const reporter = htmlReporter({ media: 'screenshots' });
   caminhos, a partir da raiz do projeto, do que existir entre a página de
   trace, a árvore da tela, a captura de tela e o vídeo dessa tentativa.
 
+</Fold>
+
 ### Reporters personalizados
 
 Um objeto reporter tem um `name` e pelo menos um hook. Cada hook é chamado em
@@ -392,15 +396,6 @@ export default {
 } satisfies E2EConfig;
 ```
 
-| Membro | Tipo |
-| --- | --- |
-| [`name`](#name) | `string` |
-| [`interactive`](#interactive) | `boolean` |
-| [`onEvent`](#onevent) | `(event: RunEvent) => void` |
-| [`reportFiles`](#reportfiles) | `(run, signal) => ReportFile[]` |
-| [`onRunFinished`](#onrunfinished) | `(run, signal) => Promise<…>` |
-| [`onSummary`](#onsummary) | `(rows, run) => void` |
-
 ```ts
 interface Reporter {
   readonly name: string;
@@ -418,6 +413,17 @@ omitem. O console imprime `replayed · recorded with provider/model` só quando
 essa identidade difere do modelo configurado. Essa linha não aparece em
 execuções com vários agentes nem para agentes fixados cujo modelo não está no
 cabeçalho da execução.
+
+<Fold>
+
+| Membro | Tipo |
+| --- | --- |
+| [`name`](#name) | `string` |
+| [`interactive`](#interactive) | `boolean` |
+| [`onEvent`](#onevent) | `(event: RunEvent) => void` |
+| [`reportFiles`](#reportfiles) | `(run, signal) => ReportFile[]` |
+| [`onRunFinished`](#onrunfinished) | `(run, signal) => Promise<…>` |
+| [`onSummary`](#onsummary) | `(rows, run) => void` |
 
 #### `name`
 
@@ -590,8 +596,8 @@ reporter `json` não as inclui.
 - O próprio relatório da reexecução lista os testes que ela deixou de fora
   como não selecionados. Um reporter que mantém um único lugar atualizado, do
   jeito que `@e2e-dev/github` mantém um comentário de pull request, incorpora
-  a reexecução a `lastRun` com `foldLastRun(run.report, run.lastRun)` para
-  mostrar todas as execuções como uma só.
+  a reexecução a `lastRun` com `foldLastRun(run.report, run.lastRun)`,
+  importada de `e2e`, para mostrar todas as execuções como uma só.
 - `lastRun` contém as execuções anteriores a esta, já incorporadas umas às
   outras, então uma segunda reexecução continua vendo os testes que passaram
   na primeira execução. O runner escreve a mesma incorporação, incluindo esta
@@ -667,6 +673,8 @@ Imprima aqui. A menos que o reporter seja [interativo](#interactive), o que
 escrito, incluindo o stdout, então um reporter pode imprimir ali um documento
 próprio. Junto com `json`, o stdout contém só o relatório JSON, e o que
 qualquer outro reporter escreve no stdout é impresso no stderr.
+
+</Fold>
 
 ## Eventos
 
@@ -870,7 +878,7 @@ Em uma fase `end`, `error` e `explanation` passam pela ocultação. Mantenha o
 não passou como uma falha do produto.
 
 Em uma fase `end`, o `cache` é o `mode` e o `reason` do
-[`StepCacheInfo`](/reference/agent#agent-act) do passo: o
+[resultado `cache`](/reference/agent#agent-act) do passo: o
 [papel do cache de replay](/cache#why-a-step-was-not-replayed) em um passo de
 `agent.act`. Ele fica ausente quando o cache não foi consultado.
 

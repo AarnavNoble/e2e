@@ -120,7 +120,7 @@ test('shows the home screen', async ({ app, agent, screen }) => {
 | `.tap()`, `.tap({ x, y })`, `.longPress()`, `.multiTap(2)`, `.multiTap(3)` | `.tap()`, `.tap({ position: { x, y } })`, `.longPress()`, `.doubleTap()`, `.tap({ count: 3 })` |
 | `.typeText(t)` | `.pressSequentially(t)` |
 | `.replaceText(t)`, `.clearText()`, `.tapReturnKey()`, `.tapBackspaceKey()` | `.fill(t)`, `.clear()`, `.press('Enter')`, `.press('Backspace')`. Em um dispositivo Android do BrowserStack, do TestMu AI ou do Revyl, e no iOS do Revyl, o Backspace é [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard): use `.fill()` com o texto mais curto nesses casos |
-| `.swipe('up', 'fast')` | `.swipe({ direction: 'down', momentum: 'fast' })`. O Detox nomeia a direção do dedo, e o e2e, a do conteúdo |
+| `.swipe('up', 'fast', 0.5)` | `.swipe({ direction: 'down', distance: 0.5, duration: 150 })`. O Detox recebe a direção do dedo e uma fração da tela. O e2e recebe a direção do conteúdo e uma fração do elemento. Mantenha gestos de deslizar em cards ou paginadores em `distance: 0.65` ou menos, porque valores maiores se dividem em dois arrastos |
 | `list.scroll(200, 'down')` | `list.swipe({ direction: 'down' })`, sem deslocamento |
 | `waitFor(el).toBeVisible().whileElement(list).scroll(...)` | `list.scrollUntilVisible(el)`, com `{ direction: 'up' }` quando o Detox rola para cima |
 | `list.scrollTo('bottom')`, `scrollTo('top')` | `list.scrollTo('bottom')`, `list.scrollTo('top')` |

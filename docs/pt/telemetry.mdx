@@ -81,15 +81,16 @@ envia nada.
 Cada comando envia um evento `e2e_cli_session`. `run` e `explore` também
 enviam `e2e_run_completed`, `init` envia `e2e_init_completed` (assim como
 `explore`, quando roda antes o assistente do init), `upgrade` envia
-`e2e_upgrade_completed`, e `mcp` envia um `e2e_mcp_session` por sessão
-MCP. `--help` e `--version` não enviam nada, em nenhum comando. `run()` e
-`explore()` de `e2e/runner` não enviam evento de sessão, só um
-`e2e_run_completed` por chamada que retorna um relatório.
+`e2e_upgrade_completed`, `mcp` envia um `e2e_mcp_session` por sessão MCP,
+e o daemon do `e2e session` envia um `e2e_session` por sessão. `--help` e
+`--version` não enviam nada, em nenhum comando. `run()` e `explore()` de
+`e2e/runner` não enviam evento de sessão, só um `e2e_run_completed` por
+chamada que retorna um relatório.
 
 Os eventos vão em uma única requisição quando o comando, `run()` ou
-`explore()` termina, com um prazo de dois segundos. `e2e mcp` envia cada
-evento de sessão em uma requisição própria, e `e2e run --watch` envia o
-evento de cada execução quando ela termina.
+`explore()` termina, com um prazo de dois segundos. `e2e mcp` e o daemon do
+`e2e session` enviam cada evento de sessão em uma requisição própria, e
+`e2e run --watch` envia o evento de cada execução quando ela termina.
 
 Os eventos contêm só as propriedades abaixo. Um código de erro que não é um
 token em maiúsculas é enviado como `OTHER`. Um nome de engine, plataforma,
@@ -222,6 +223,21 @@ cliente encerra o servidor à força não é enviada.
 | `duration_ms`, `sessions_open` | Quanto tempo a sessão durou, e quantas outras sessões estavam abertas quando ela abriu |
 | `calls_total`, `calls_failed`, `calls` | As chamadas de ferramenta, as chamadas com falha e as chamadas pelos nomes de ferramenta da própria sessão: `{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |
 | `error_codes` | Quantas vezes cada código do runner fez uma chamada falhar: `{"LOCATOR_NOT_FOUND": 2}`, no máximo 20 códigos |
+
+</Accordion>
+<Accordion title="e2e_session, uma vez por sessão da CLI">
+
+O daemon do `e2e session` envia um para cada `e2e session open` que chega ao
+host de sessões dele, quando a sessão fecha ou a abertura falha ali. Os
+subcomandos do `e2e session` em primeiro plano descartam o `e2e_cli_session`.
+O evento tem as propriedades do `e2e_mcp_session` sem `client` e
+`client_version`; `ended_by` é `agent` para `e2e session close`, incluindo
+`close --all`, e `server` quando o daemon é desligado. O daemon respeita
+`telemetry: false` na configuração do projeto (e na configuração do teste
+pausado, quando conectado), assim como as [desativações](#opt-out) pelo
+ambiente do daemon e pela preferência salva. Ao se conectar a um teste
+pausado, ele pula o evento se a configuração falha ao carregar ou leva mais de dois segundos para
+carregar.
 
 </Accordion>
 </AccordionGroup>

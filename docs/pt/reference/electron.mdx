@@ -56,14 +56,6 @@ dele. O próprio app é o `app` do alvo; veja
 electron({ executablePath: 'dist/mac/MyApp.app/Contents/MacOS/MyApp', env: { APP_ENV: 'test' } });
 ```
 
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`executablePath`](#executablepath) | `string` | o `electron` do projeto |
-| [`env`](#env) | `Record<string, string>` | `{}` |
-| [`cwd`](#cwd) | `string` | a raiz do projeto |
-| [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
-| [`settle`](#settle) | `number \| false` | `100` |
-
 Todo valor opcional também aceita `undefined`, então um valor de
 `process.env` não definido não precisa de spread condicional. Para `settle`,
 converta antes um valor definido: uma string ali é `INVALID_CONFIG`.
@@ -76,6 +68,16 @@ converta antes um valor definido: uma string ali é `INVALID_CONFIG`.
 | `INVALID_CONFIG` | `cwd` não é uma string não vazia ou, quando o worker inicia, indica um caminho que não é um diretório. |
 | `INVALID_CONFIG` | `testIdAttribute` não é um nome de atributo como `data-testid`. |
 | `INVALID_CONFIG` | `settle` não é um número inteiro não negativo de milissegundos nem `false`. |
+
+<Fold>
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`executablePath`](#executablepath) | `string` | o `electron` do projeto |
+| [`env`](#env) | `Record<string, string>` | `{}` |
+| [`cwd`](#cwd) | `string` | a raiz do projeto |
+| [`testIdAttribute`](#testidattribute) | `string` | `'data-testid'` |
+| [`settle`](#settle) | `number \| false` | `100` |
 
 #### `executablePath`
 
@@ -263,6 +265,8 @@ Nenhuma das duas camadas pode definir `ELECTRON_RUN_AS_NODE` nem
 | `artifacts` | Capturas de tela da janela, ou, com `fullPage`, da página inteira, com os campos de senha pintados de preto, e vídeo como `video/video.webm`. Uma gravação que um teste inicia depois, na mesma tentativa, é `video/video-part<n>.webm`. |
 | `storage` | Não declarado. `test.setup` e `session:` não estão disponíveis. |
 
+</Fold>
+
 ### App
 
 Use `app` para iniciar e fechar o app, acessar o diretório de dados e o menu
@@ -277,14 +281,6 @@ test('opens on saved settings', async ({ app, screen }) => {
   await expect(screen.getByRole('heading', 'Projects')).toBeVisible();
 });
 ```
-
-| Membro | Retorna |
-| --- | --- |
-| [`open`](#open) | `Promise<void>` |
-| [`close`](#close) | `Promise<void>` |
-| [`userDataDir`](#userdatadir) | `string` |
-| [`evaluate`](#evaluate) | `Promise<R>` |
-| [`menu`](#menu) | `ElectronMenu` |
 
 Todo membro assíncrono é um passo registrado chamado `app.<method>`. A
 [configuração](/reference/config) define o orçamento de cada membro:
@@ -302,6 +298,16 @@ Todo membro assíncrono é um passo registrado chamado `app.<method>`. A
 | `APP_NOT_OPEN` | O app não está rodando, não tem nenhuma janela aberta ou se encerrou sozinho. Inicie o app de novo com `app.open()`. |
 | `APP_NOT_OPEN` | O passo vem depois de um diálogo que nenhum handler respondeu. Veja [`onDialog`](#ondialog). |
 | `ACTION_FAILED` | O orçamento do membro se esgotou. |
+
+<Fold>
+
+| Membro | Retorna |
+| --- | --- |
+| [`open`](#open) | `Promise<void>` |
+| [`close`](#close) | `Promise<void>` |
+| [`userDataDir`](#userdatadir) | `string` |
+| [`evaluate`](#evaluate) | `Promise<R>` |
+| [`menu`](#menu) | `ElectronMenu` |
 
 <a id="launch" />
 <a id="restart" />
@@ -487,6 +493,8 @@ const items = await app.menu.items();
 | `INVALID_STATE` | O app se encerrou antes ou durante a chamada. |
 | `ENGINE_FAILURE` | Sem a permissão de Acessibilidade, ou o driver nativo não está instalado. |
 
+</Fold>
+
 ### Membros de contexto
 
 O `context` de um alvo Electron guarda os diálogos e os downloads do app, ao
@@ -501,6 +509,8 @@ lado das [telas](/reference/context#screens) dele.
 Cada um é um passo registrado chamado `context.<method>`, limitado por
 [`actionTimeout`](/reference/config#actiontimeout), ou, em
 `waitForDownload`, pela própria opção `timeout`.
+
+<Fold>
 
 #### `waitForDownload`
 
@@ -577,6 +587,8 @@ Os outros erros aparecem no próximo passo, não em `onDialog`:
 | `ASSERTION_FAILED` | O `expect` do handler falhou. |
 | `ENGINE_FAILURE` | O handler lançou um erro não classificado. |
 
+</Fold>
+
 ### Membros de tela
 
 Cada tela de um alvo Electron, `screen` e cada janela de
@@ -591,6 +603,8 @@ Cada tela de um alvo Electron, `screen` e cada janela de
 | [`waitForURL`](#waitforurl) | `Promise<void>` |
 | `url`, `evaluate`, `reload` | veja [Janelas](#windows-and-the-active-window) |
 | [`expect(screen)`](#window-matchers) | [Matchers de navegador](/reference/expect#browser-matchers) |
+
+<Fold>
 
 #### `locator`
 
@@ -736,7 +750,9 @@ waitForURL(url: string | RegExp, options?: { timeout?: number }): Promise<void>;
 await screen.waitForURL(/\/workspace\/[^/]+\/debug$/);
 ```
 
-- Espera a URL desta janela até o `timeout` ou o prazo do teste.
+- Espera a URL desta janela até o `timeout` ou o prazo do teste. Resolve
+  assim que a URL corresponde, sem esperar o `load` (ao contrário do padrão
+  de `page.waitForURL` do Playwright).
 - Uma string é uma URL absoluta e é comparada como tal. Um app Electron não tem
   URL base, então uma string sem esquema é recusada. Uma string nunca é um
   glob: use um `RegExp` para um padrão.
@@ -832,6 +848,20 @@ await settings.reload();
   fechou não faz nada.
 - Quando a janela ativa fecha, a janela que a abriu volta a ficar ativa;
   senão, a janela ativa antes dela que ainda está aberta; senão, a mais nova.
+- `click()`, `dblclick()`, `tapAt()`, o `press()` de um localizador e
+  `screen.keyboard.press()` têm sucesso quando a ação fecha a própria janela
+  e o app continua aberto.
+- `check()` e `uncheck()` em um checkbox nativo, e `check()` em um rádio
+  nativo, têm sucesso quando a mudança fecha a janela e o controle termina no
+  estado desejado. Eles falham com `ACTION_FAILED` se o clique é cancelado,
+  se o controle continua sem mudança ou se o handler de `change` de um
+  checkbox nativo chama `event.stopPropagation()` antes de fechar a janela.
+  `check()` e `uncheck()` em um controle ARIA personalizado, como
+  `role="checkbox"`, `role="switch"` ou `role="radio"`, podem falhar com
+  `ACTION_FAILED` quando a mudança fecha a janela.
+- Se a janela fecha enquanto o app está se encerrando, ou em um app
+  empacotado gerado com o fuse `EnableNodeCliInspectArguments` desativado, a
+  ação falha com `ACTION_FAILED`.
 - O agente vê as janelas como abas e alterna entre elas por conta própria.
 - `title()`, `url()`, `evaluate()` e `reload()` falham com `ACTION_FAILED`
   se a janela fechar enquanto o app continua aberto. Se o app se encerrar,
@@ -843,6 +873,8 @@ await settings.reload();
 | `POLICY_DENIED` | `evaluate` com um `arg` que é ou contém um segredo. |
 | `INVALID_ARGUMENT` | `evaluate` com um `arg` que não é JSON, ou com uma `fn` que não é uma função ou não pode ser enviada como código-fonte. |
 | `EVALUATE_FAILED` | A função que `evaluate` rodou lançou um erro. |
+
+</Fold>
 
 ## Comportamento no Electron
 

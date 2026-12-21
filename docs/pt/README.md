@@ -450,3 +450,8 @@ translation moves or goes with it in the same change.
 | client (opened by the `launch` fixture) | cliente |
 | standalone (`launch`, an `@e2e-dev/core` program) | avulso |
 | uncaught error | erro não capturado |
+| touchscreen (`web({ touchscreen: true })`) | tela sensível ao toque |
+| density-independent pixels (dp) | pixels independentes de densidade (dp) |
+| logical unit (of the viewport) | unidade lógica |
+| coast (content moving on after a swipe) | seguir por inércia, rolagem por inércia |
+| session daemon (`e2e session`) | daemon de sessão |

@@ -81,9 +81,10 @@ diferente de vazio, `0` ou `false`. Para testar o comportamento da CI
 localmente, rode `CI=1 npx e2e run`.
 
 Por padrão, o e2e usa um worker, tenta novamente uma vez os testes que falharam
-e lê o cache sem escrever nele. A CI também recusa testes focados (`.only`) e
-ignora `command.reuseExisting`. Veja [padrões de CI](/reference/config#ci) para
-os detalhes.
+e lê o cache sem escrever nele. A CI recusa testes focados (`.only`) nos
+arquivos e linhas selecionados pelos argumentos de arquivo e por `--selection`.
+Ela também ignora `command.reuseExisting`. Veja
+[padrões de CI](/reference/config#ci) para os detalhes.
 
 Para mudar os padrões de workers e de novas tentativas, use flags:
 

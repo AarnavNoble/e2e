@@ -30,6 +30,8 @@ export default {
 
 ## Referência
 
+<Fold>
+
 ### `defineConfig`
 
 `defineConfig` retorna a configuração que recebe. Use a função no lugar de
@@ -60,11 +62,6 @@ export default defineConfig({
   para um alvo em uma variável.
 - A configuração mantém o tipo inferido, então `typeof config` ainda funciona
   como argumento de tipo de [`test.extend`](/reference/test#test-extend).
-- A função `env` de cada alvo recebe só os serviços disponíveis para esse alvo.
-  Um serviço com [`autoStart: false`](#services) pode ser `undefined`, a menos
-  que o alvo o liste em [`needs`](#needs). Em uma função de [`tools`](#tools),
-  ele só está sempre definido quando todos os alvos o listam.
-- Uma lista `needs` só pode nomear serviços que `services` define.
 - Toda regra abaixo é aplicada quando o runner resolve a configuração, não
   quando `defineConfig` é chamada.
 
@@ -73,37 +70,9 @@ export default defineConfig({
 export function defineConfig<const Config extends E2EConfig>(config: Config): Config;
 ```
 
-### Nível superior
+</Fold>
 
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`projectId`](#projectid) | `string` | nome do `package.json` |
-| [`targets`](#targets) | `Target[]` | obrigatório |
-| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
-| [`timeout`](#timeout) | `number` | `120000` |
-| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
-| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`expect`](#expect) | `object` | [Veja os padrões](#expect) |
-| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
-| [`retries`](#retries) | `number` | `0`, `1` na CI |
-| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
-| [`maxDuration`](#maxduration) | `number` | - |
-| [`workers`](#workers) | `number` | metade dos núcleos, `1` na CI |
-| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
-| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
-| [`output`](#output) | `string` | `'.e2e'` |
-| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | ao lado do arquivo de teste |
-| [`artifacts`](#artifacts) | `ArtifactsConfig` | somente local |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
-| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`, sem modelo |
-| [`filters`](#filters) | `TestFilter[]` | - |
-| [`services`](#services) | `ServiceMap` | - |
-| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, `'read-only'` na CI |
-| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
-| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
-| [`telemetry`](#telemetry) | `boolean` | `true` |
-| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
+### Nível superior
 
 - Uma chave desconhecida em qualquer nível é `INVALID_CONFIG`. Não existe a
   chave `app` no nível superior: cada alvo declara [o app que testa](#the-app-under-test).
@@ -125,6 +94,39 @@ export default {
   ...(process.env.CACHE_URL === undefined ? {} : { cache: { store: createStore(process.env.CACHE_URL) } }),
 } satisfies E2EConfig;
 ```
+
+<Fold>
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`projectId`](#projectid) | `string` | nome do `package.json` |
+| [`targets`](#targets) | `Target[]` | obrigatório |
+| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
+| [`timeout`](#timeout) | `number` | `120000` |
+| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
+| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
+| [`expect`](#expect) | `object` | [Veja os padrões](#expect) |
+| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
+| [`retries`](#retries) | `number` | `0`, `1` na CI |
+| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
+| [`failOnAppError`](#failonapperror) | `boolean` | `false` |
+| [`maxDuration`](#maxduration) | `number` | - |
+| [`workers`](#workers) | `number` | metade dos núcleos, `1` na CI |
+| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
+| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
+| [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | ao lado do arquivo de teste |
+| [`artifacts`](#artifacts) | `ArtifactsConfig` | somente local |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
+| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`, sem modelo |
+| [`filters`](#filters) | `TestFilter[]` | - |
+| [`services`](#services) | `ServiceMap` | - |
+| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, `'read-only'` na CI |
+| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
+| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
+| [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 #### `projectId`
 
@@ -330,6 +332,40 @@ Um pulo depois de um `expect.soft` que falhou não precisa de opção: ele
 [faz a tentativa falhar](/reference/test#members).
 </Note>
 
+#### `failOnAppError`
+
+Faz um teste falhar com `APP_ERROR` quando o app lançou um erro que nada
+capturou enquanto o teste rodava.
+
+```ts
+failOnAppError: true, // default: false
+```
+
+- Conta o que [`app.errors`](/reference/app#errors) lê, no próprio contexto do
+  teste e em todo cliente que ele abriu com
+  [`launch`](/reference/context#launch). Um `console.error` não conta.
+- O e2e verifica depois do corpo, dos hooks `afterEach` e das desmontagens de
+  fixtures, e antes fecha os clientes que o teste deixou abertos. Um erro que
+  chega depois dessa verificação não conta, então termine um teste cujo último
+  passo inicia trabalho assíncrono com uma asserção que espera o resultado
+  desse trabalho. Um teste que já falhou, pulou, estourou o tempo limite ou foi
+  interrompido mantém esse resultado. Quando o app lançou um erro durante o
+  corpo, a captura de tela da falha mostra a tela como estava no fim do corpo,
+  antes da desmontagem.
+- A mensagem dá a contagem de erros e cita os três primeiros, com os segredos
+  ocultados.
+- A falha recebe novas tentativas conforme [`retries`](#retries) e faz passar um
+  teste marcado com [`test.fail`](/reference/test#test-fail). Cada membro de
+  um grupo serial é verificado pelos próprios erros.
+- O `failOnAppError` de um alvo prevalece sobre o da configuração, e o
+  [`failOnAppError`](/reference/test#failonapperror) de um teste ou grupo
+  prevalece sobre os dois.
+- Em um alvo cuja engine não informa erros, como `@e2e-dev/mobile`, um teste
+  com a opção ativada falha com `UNSUPPORTED_CAPABILITY`. O mesmo vale para
+  o `launch` que o teste faz de um cliente nesse alvo.
+- No `e2e mcp`, o `open_session { test }` também a aplica. Veja
+  [Rodar um teste](/reference/mcp#running-a-test).
+
 #### `maxDuration`
 
 O orçamento de tempo real para rodar os testes, em milissegundos.
@@ -487,6 +523,8 @@ ignoreSnapshots: process.platform !== 'linux', // default: false
   sucessos de uma execução com ela ativada, então a próxima execução sem ela
   roda esses testes.
 
+</Fold>
+
 ### targets
 
 Um alvo é uma superfície com nome em que os testes rodam: o app em teste e a
@@ -500,21 +538,24 @@ targets: [
 ],
 ```
 
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`name`](#name) | `string` | a plataforma |
-| [`engine`](#engine) | `Engine` | obrigatório |
-| [`app`](#the-app-under-test) | `TargetApp` | - |
-| [`needs`](#needs) | `readonly string[]` | `[]` |
-| [`trace`](#trace) | `RecordingMode` | o `trace` da configuração |
-| [`video`](#video) | `RecordingMode` | o `video` da configuração |
-| [`fullyParallel`](#fullyparallel) | `boolean` | o da configuração |
-
 - `{ engine: web(), app: { url } }` é um alvo completo.
 - Um teste cujo `platforms` deixa de fora a plataforma do alvo, ou cujo
   [`targets`](/reference/test#targets) deixa de fora o nome do alvo, é pulado
   nesse alvo. Um `test.setup` do qual um teste selecionado depende precisa poder
   rodar ali, ou a seleção falha com `COLLECTION_ERROR`.
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`name`](#name) | `string` | a plataforma |
+| [`engine`](#engine) | `Engine` | obrigatório |
+| [`app`](#the-app-under-test) | `TargetApp` | - |
+| [`needs`](#needs) | `ServiceNeeds` | `{}` |
+| [`trace`](#trace) | `RecordingMode` | o `trace` da configuração |
+| [`video`](#video) | `RecordingMode` | o `video` da configuração |
+| [`fullyParallel`](#fullyparallel) | `boolean` | o da configuração |
+| [`failOnAppError`](#failonapperror) | `boolean` | o da configuração |
+
+<Fold>
 
 #### `name`
 
@@ -541,32 +582,39 @@ Cada alvo usa a plataforma que a engine dele declara.
 
 #### `needs`
 
-Nomes dos [`services`](#services) da sua configuração que este alvo usa. Um
-serviço com `autoStart: false` só inicia quando pelo menos um alvo que roda
-testes o lista aqui.
+Os [`services`](#services) que este alvo usa, com as mesmas chaves que têm em
+`services`. Um serviço com `autoStart: false` só inicia quando um alvo que roda
+testes o lista em `needs`, ou quando um serviço que inicia precisa dele.
 
 ```ts
 targets: [
-  { name: 'shop', engine: web(), needs: ['payments'], app: { url: 'http://localhost:3000' } },
+  { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
   { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
 ],
 ```
 
-- Só os alvos que listam um serviço com `autoStart: false` em `needs` recebem
-  o valor desse serviço. Nos outros alvos, os testes, as funções `env` e as
-  funções de ferramentas veem `undefined`, mesmo que outro alvo tenha iniciado
-  o serviço na mesma execução.
-- Listar um serviço com o padrão `autoStart: true` é permitido e não tem efeito
-  em tempo de execução.
-- Se um alvo é excluído por `--target` ou não tem testes para rodar, o e2e não
-  inicia para ele os serviços de `needs`.
-- Uma lista incluída por spread sob uma condição com `as const`, como
-  `...(enabled ? { needs: ['payments'] as const } : {})`, mesmo assim tipa o
-  serviço como definido nas funções `env` e de ferramentas desse alvo.
+- Passe o mesmo objeto de serviço que você colocou em `services`, sob a mesma
+  chave. Uma cópia como `{ ...payments }` não corresponde.
+- Um alvo vê os serviços com `autoStart: true` e os serviços com
+  `autoStart: false` que ele lista em `needs`. Para qualquer outro serviço com
+  `autoStart: false`, os testes, as funções `env` e as funções de ferramentas
+  desse alvo veem `undefined`, mesmo que outro alvo ou serviço o tenha iniciado
+  na mesma execução. Os serviços de que um serviço listado precisa não ficam
+  expostos automaticamente, então liste-os se o alvo os usa.
+- Listar um serviço com o padrão `autoStart: true` é permitido e não muda o
+  comportamento em tempo de execução.
+- Se `--target` exclui um alvo ou ele não tem testes para rodar, o e2e não
+  inicia para esse alvo os serviços do `needs` dele.
+- Para incluir um serviço sob uma condição, escreva `needs: enabled ? { payments } : {}`.
+  Spreads condicionais como `...(enabled ? { needs: { payments } } : {})` e
+  `needs: enabled ? { payments } : undefined` podem deixar o serviço tipado
+  como definido nas funções `env` e de ferramentas.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | Ao carregar a configuração, `needs` não é um array, contém uma string vazia ou nomes duplicados, ou referencia um serviço que não está definido em `services` ou que está definido como `undefined`. |
+| `INVALID_CONFIG` | Ao carregar a configuração, `needs` não é um objeto, um valor não é um serviço de `defineService`, uma chave não corresponde ao nome do serviço em `services`, `services` não tem essa chave ou a define como `undefined`, ou um valor não é o objeto exato guardado sob essa chave em `services`, como uma cópia. |
+
+</Fold>
 
 ### O app em teste
 
@@ -598,20 +646,6 @@ targets: [
 ],
 ```
 
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`url`](#url) | `string` | - |
-| [`basicAuth`](#basicauth) | `{ username: string; password: string \| Secret }` | - |
-| [`bundleId`](#bundleid) | `string` | - |
-| [`appPath`](#apppath) | `string` | - |
-| [`linkBase`](#linkbase) | `string` | - |
-| [`identity`](#identity) | `string` | derivado do app |
-| [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` ou `'production'` |
-| [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
-| [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
-| [`command`](#command) | `CommandConfig` | - |
-| [`readyUrl`](#readyurl) | `string` | `url` |
-
 Cada engine verifica as chaves ao carregar a configuração, com um
 `INVALID_CONFIG` que nomeia o alvo. Um alvo com `app` precisa de uma
 [engine](#engine).
@@ -636,6 +670,22 @@ configuração com `INVALID_CONFIG`: `web({ url })` e as outras opções de app 
 `web()` e `mobile()`, `mobile({ app })` (agora `app.bundleId`), uma chave de
 app diretamente no alvo e `app` ou `url` no nível superior.
 </Note>
+
+<Fold>
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`url`](#url) | `string` | - |
+| [`basicAuth`](#basicauth) | `{ username: string; password: string \| Secret }` | - |
+| [`bundleId`](#bundleid) | `string` | - |
+| [`appPath`](#apppath) | `string` | - |
+| [`linkBase`](#linkbase) | `string` | - |
+| [`identity`](#identity) | `string` | derivado do app |
+| [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` ou `'production'` |
+| [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
+| [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
+| [`command`](#command) | `CommandConfig` | - |
+| [`readyUrl`](#readyurl) | `string` | `url` |
 
 #### `url`
 
@@ -1026,6 +1076,10 @@ app: {
   processo.
 - Os testes leem a URL alocada em [`app.baseUrl`](/reference/web#baseurl).
 
+</Fold>
+
+<Fold>
+
 ### output
 
 O diretório onde fica tudo o que uma execução escreve sobre si mesma,
@@ -1079,6 +1133,8 @@ quando o diretório:
 Os caminhos são comparados com os links simbólicos resolvidos, incluindo um
 link simbólico cujo destino ainda não existe.
 
+</Fold>
+
 ### artifacts
 
 `artifacts` diz para onde os artefatos vão, não quais são gerados.
@@ -1096,11 +1152,6 @@ artifacts: {
 },
 ```
 
-| Membro | Retorna |
-| --- | --- |
-| [`store.put`](#put) | `Promise<{ ref }>` |
-| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
-
 - [`trace` e `video`](#recording) escolhem as gravações. O runner salva a
   captura de tela e o texto da tela de uma falha sempre que a engine consegue.
 - Cada worker constrói o próprio armazenamento a partir do módulo de
@@ -1114,6 +1165,13 @@ artifacts: {
 As formas removidas (uma lista de tipos, `artifacts.kinds`, `artifacts.trace`
 e `artifacts.video`) falham com um `INVALID_CONFIG` que nomeia o modo `trace`
 ou a opção `video` que as substituiu.
+
+<Fold>
+
+| Membro | Retorna |
+| --- | --- |
+| [`store.put`](#put) | `Promise<{ ref }>` |
+| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
 
 #### `put`
 
@@ -1135,6 +1193,10 @@ async put(artifact, { signal }) {
 - `artifact.redaction` é o rótulo do relatório. Um armazenamento que só
   exporta o que o runner garante retém um artefato `incomplete`: um vídeo ou
   um download que o runner não reescreveu.
+- `artifact.path` é relativo ao relatório, com separadores `/`, e estável
+  entre execuções do mesmo teste. `stepId` é o passo que produziu o artefato,
+  quando havia um rodando, e `startedAt` é quando um artefato baseado em tempo,
+  como um segmento de vídeo, começou a ser gravado.
 
 #### `putLink`
 
@@ -1149,6 +1211,11 @@ async putLink(link, { signal }) {
 ```
 
 - Opcional. Chamado para cada link depois que a tentativa encerrou a gravação.
+- `link.url` é a URL `http(s)` de onde o serviço serve a gravação, e
+  `link.startedAt` é quando a gravação começou, como um timestamp ISO.
+  `link.redaction` é sempre `incomplete`: uma gravação não mascara nada.
+  `link.stepId` é o passo que estava rodando quando a gravação foi
+  registrada, se havia um.
 - O `ref` retornado vai para o artefato do relatório, ao lado de `url`.
 - O link de uma tentativa que passou, com `retain-on-failure`, nunca é
   entregue, já que o relatório também o deixa de fora.
@@ -1162,6 +1229,7 @@ serial compartilham um diretório.
 ```text
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/trace.md
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screen-at-failure.txt
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/logs/default.jsonl
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screenshots/001-failure.png
 ```
 
@@ -1171,6 +1239,44 @@ serial compartilham um diretório.
 | Downloads | Arquivos salvos por `context.waitForDownload`, do tipo `download`, como o app os serviu. [Downloads](/reference/security#downloads) diz quando o runner mascara segredos neles. |
 | Vídeos | Quando um modo de [`video`](#video) grava a tentativa. Vídeos não mascaram nada. Veja [onde a ocultação termina](/reference/security#where-redaction-stops). |
 | Transcrições do agente | Com [`--debug`](/reference/cli#debug-output), uma por passo planejado do agente. |
+| Logs do app | Quando a tentativa mantém o [trace](#trace) e manteve alguma entrada de [`app.logs`](/reference/app#logs) ou [`app.errors`](/reference/app#errors), do tipo `log`. Veja [Arquivos de log do app](#app-log-files). |
+
+#### Arquivos de log do app
+
+Quando termina uma tentativa que mantém o [trace](#trace), o e2e escreve o que
+`app.logs` e `app.errors` mantiveram como um objeto JSON por linha, do mais
+antigo para o mais novo, com `kind` diferenciando os dois. Com o padrão
+`retain-on-failure`, uma tentativa que passou não escreve nenhum arquivo.
+
+```text
+{"kind":"log","at":"2026-01-01T10:00:00.000Z","level":"info","text":"ready","location":{"url":"https://shop.test/app.js","line":3,"column":7}}
+{"kind":"error","at":"2026-01-01T10:00:01.000Z","name":"TypeError","message":"x is undefined","stack":"TypeError: x is undefined\n    at f (app.js:1:1)"}
+```
+
+- As entradas do próprio teste vão para `logs/default.jsonl`. Cada cliente que
+  a [fixture `launch`](/reference/context#launch) abriu ganha
+  `logs/<name>.jsonl`, com o nome dele como o `actor` do artefato. A página de
+  trace tem um link para cada arquivo.
+- Uma tentativa que não manteve nenhuma entrada não escreve arquivo. Se já
+  existe um arquivo no caminho, o e2e o mantém e escreve `<name>~copy2.jsonl`
+  no lugar.
+- Os membros de um grupo serial compartilham um diretório, então os arquivos
+  de cada membro têm um prefixo próprio. Leia os caminhos no relatório. A
+  página de trace de um membro só tem links para os arquivos dele, e um membro
+  os escreve quando a própria tentativa mantém um trace, então, com
+  `retain-on-failure`, um membro que passou não escreve nenhum, mesmo quando
+  um membro posterior falhou.
+- Uma sessão do [`e2e mcp`](/reference/mcp#running-a-test) não mantém trace,
+  então não escreve arquivo.
+- Todo campo de texto é ocultado com os segredos que a tentativa conhece
+  quando termina, inclusive os descobertos depois de a entrada chegar e os de
+  clientes que já fecharam. Campos longos são cortados como em
+  [`app.logs`](/reference/app#logs).
+- Os arquivos têm o media type `application/x-ndjson` e
+  `redaction: 'complete'`, então [`artifacts.store`](#artifacts) e o reporter
+  [`ctrf`](/reference/reporters#ctrf) os recebem como qualquer outro arquivo.
+
+</Fold>
 
 ### Gravação
 
@@ -1184,11 +1290,6 @@ targets: [
   { name: 'firefox', engine: web({ browser: 'firefox' }), app: { url }, video: 'on-first-retry' },
 ],
 ```
-
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
 
 ```ts
 export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry' | 'on-all-retries';
@@ -1235,6 +1336,13 @@ elas queriam dizer, onde quer que um modo entre (a configuração, um alvo, um
 teste, `--trace`): `'all'` e `{ record: 'all' }` são `'on'`, e `'retries'` e
 `{ record: 'retries' }` são `'on-all-retries'`.
 </Note>
+
+<Fold>
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
 
 #### `trace`
 
@@ -1319,6 +1427,8 @@ página de trace tem quatro partes.
 - Na web, a tela de um passo é a que uma ação deixou. Em um dispositivo, é a
   tela sobre a qual o passo agiu.
 
+</Fold>
+
 ### agents
 
 Agentes nomeados, cada um deles um objeto simples: as opções do agente
@@ -1347,22 +1457,6 @@ export default {
 } satisfies E2EConfig;
 ```
 
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`model`](#model) | `ModelInstance` | - |
-| [`judge`](#judge) | `ModelInstance` | `model` |
-| [`context`](#context) | `string` | - |
-| [`system`](#system) | `string` | - |
-| [`tools`](#tools) | `Record<string, AgentToolEntry \| undefined>` | - |
-| [`executor`](#executor) | `StepExecutor` | o agente embutido |
-| [`maxSteps`](#maxsteps) | `number` | `25` |
-| [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
-| [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
-| [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
-| [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
-| [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
-| [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
-
 - Os testes usam o agente `default`, a menos que você selecione outro: com
   `e2e run --agent <name>`, uma opção de teste ou de grupo, ou uma chamada
   `agent.*`. Um teste com `{ agent: ['buyer', 'admin'] }` roda uma vez para
@@ -1386,9 +1480,28 @@ export default {
 
 Veja [Agentes e personas](/agents).
 
+<Fold>
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`model`](#model) | `ModelInstance` | - |
+| [`judge`](#judge) | `ModelInstance` | `model` |
+| [`context`](#context) | `string` | - |
+| [`system`](#system) | `string` | - |
+| [`tools`](#tools) | `Record<string, AgentToolEntry \| undefined>` | - |
+| [`executor`](#executor) | `StepExecutor` | o agente embutido |
+| [`maxSteps`](#maxsteps) | `number` | `25` |
+| [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
+| [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
+| [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
+| [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
+| [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
+| [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
+
 #### `model`
 
-Uma instância de modelo do AI SDK. Não há padrão implícito.
+Uma instância de modelo do AI SDK, `LanguageModelV2` ou posterior. O provedor
+dela cuida do transporte e das credenciais. Não há padrão implícito.
 
 ```ts
 model: gateway('openai/gpt-6-luna-fast'),
@@ -1413,7 +1526,7 @@ use os [modelos `e2e/oauth/*`](/subscriptions).
 - Um agente nunca recorre ao modelo de `default`. Veja
   [Ordem de resolução](#resolution-order).
 
-Veja [Modelos](/models) e `ModelInstance`.
+Veja [Modelos](/models).
 
 #### `judge`
 
@@ -1603,6 +1716,10 @@ configuração falhar com `INVALID_CONFIG`:
 | `limits.maxAgentContextBytes` no nível superior | `maxContextBytes` em cada agente |
 | `limits.maxLedgerBytes`, `maxEventsPerStep` no nível superior | removidos; o runner os fixa em 8192 bytes e 1000 eventos |
 
+</Fold>
+
+<Fold>
+
 ### filters
 
 [Filtros de testes](/filters) que deixam de fora os testes que uma mudança não
@@ -1624,6 +1741,41 @@ export default {
 Quais testes sempre rodam está em
 [Filtros de testes](/filters#what-always-runs). Um `name` segue as regras de
 nome de alvo, tem no máximo 256 caracteres e é único entre os `filters`.
+
+Um filtro é `{ name, filter(tests, context) }`. `filter` recebe um
+`TestFilterCandidate` por teste e um `TestFilterContext` cujo `changes` é um
+`TestFilterChanges`, e retorna um `TestFilterResult` ou uma promise que resolve
+para ele:
+
+| Campo | Descrição |
+| --- | --- |
+| `TestFilter.name` | Nomeia o filtro no relatório e nos erros. |
+| `TestFilterCandidate.id` | O `testId` do relatório, e a chave que `exclude` e `relevance` usam. |
+| `TestFilterCandidate.file` | Caminho do arquivo de teste, relativo ao projeto. |
+| `TestFilterCandidate.titlePath` | Os títulos dos describes, depois o título do teste. |
+| `TestFilterCandidate.tags` | As tags da cadeia de describes, depois as do próprio teste. |
+| `TestFilterCandidate.setupFile` | Caminho, relativo ao projeto, do arquivo do teste de preparação que salva a sessão do teste. Ausente quando não há um. |
+| `TestFilterCandidate.setupFiles` | Caminhos, relativos ao projeto, dos arquivos dos testes de preparação que salvam a `session` do teste e cada uma das suas [`sessions`](/reference/test#sessions). Ausente quando não há nenhum. |
+| `TestFilterContext.projectRoot` | Raiz absoluta do projeto, escrita como no disco, assim como `changes.root`. |
+| `TestFilterContext.configFile` | O arquivo de configuração que a execução carregou, relativo a `changes.root`, assim como `changes.files`. `undefined` para um objeto de configuração ou um arquivo fora do repositório. |
+| `TestFilterContext.signal` | É abortado quando a execução é interrompida, ou com um `TimeoutError` depois de 5 minutos. |
+| `TestFilterContext.log` | Imprime uma linha de progresso. |
+| `TestFilterContext.redact` | Substitui em `text` cada segredo de valor fixo e cada senha de credencial, e qualquer sequência de 8 ou mais caracteres consecutivos de um deles. |
+| `TestFilterChanges.base` | A base de merge entre a ref de `--changed-since` e `HEAD`. |
+| `TestFilterChanges.root` | Caminho absoluto da raiz do repositório, escrito como no disco, assim como `projectRoot`. |
+| `TestFilterChanges.files` | Caminhos POSIX, relativos ao repositório, de cada arquivo alterado, incluindo os arquivos não commitados e os não rastreados. A lista é ordenada e nunca vazia. |
+| `TestFilterResult.exclude` | Os testes a deixar de fora, por `id`, cada um com um motivo não vazio que o relatório mostra. Um `id` de um teste coletado que este filtro não recebeu é ignorado; qualquer outro faz o filtro falhar. |
+| `TestFilterResult.relevance` | A probabilidade de cada teste falhar com esta mudança, por `id` como em `exclude`, de 0 a 1; qualquer outra pontuação faz o filtro falhar. Cada alvo começa pelos arquivos dos testes mais prováveis, em faixas de 75%, 50% e 25%, e os alvos seguem a faixa do seu melhor arquivo, com os empates resolvidos pela ordem da configuração. Um teste que nenhum filtro pontua conta como 0, e um teste que vários filtros pontuam fica com a maior pontuação. |
+| `TestFilterResult.note` | Uma linha sobre a decisão como um todo. |
+
+`TestFilter`, `TestFilterCandidate`, `TestFilterContext`,
+`TestFilterChanges` e `TestFilterResult` são exportados de `e2e`.
+
+Um filtro que lança um erro, retorna um resultado inválido ou roda por mais de
+5 minutos não deixa nada de fora, e um aviso informa isso. Um erro que ele
+lança pode trazer `relevance`, no formato de `TestFilterResult`: a execução
+mesmo assim começa pelos mais prováveis. Veja
+[Escreva o seu](/filters#write-your-own).
 
 | Lança | Quando |
 | --- | --- |
@@ -1659,14 +1811,19 @@ export default defineConfig({
 uma vez com o valor que quer que os testes recebam e encerra a dependência
 depois do `yield`. O código depois do `yield` roda quando os serviços não são
 mais necessários. `{ signal }` é passado para `start`. O sinal é abortado
-quando a inicialização ou o encerramento demora demais.
+quando a inicialização é cancelada ou o serviço não faz yield dentro do
+`startupTimeout`, quando o código depois do `yield` não termina dentro do
+`shutdownTimeout`, e quando Ctrl+C é pressionado uma segunda vez no `e2e run`
+ou no `e2e explore`, durante os testes ou enquanto os serviços estão sendo
+encerrados.
 
 Em um serviço, `startupTimeout` e `shutdownTimeout` são os tempos limite em
 milissegundos para iniciar (padrão 60000) e para encerrar (padrão 10000).
 
-Defina `autoStart: false` para iniciar um serviço só para os alvos que o listam
-em [`needs`](#needs) e para expor o valor dele só a esses alvos. Por padrão,
-`autoStart` é `true`, e o serviço inicia para todos os alvos.
+Defina `autoStart: false` para iniciar um serviço só quando um alvo ou outro
+serviço o lista em [`needs`](#needs), e para expor o valor dele só aos alvos
+que o listam. Por padrão, `autoStart` é `true`, e o serviço inicia para todos
+os alvos.
 
 ```ts
 const payments = defineService({
@@ -1679,17 +1836,42 @@ const payments = defineService({
 
 Ciclo de vida dos serviços:
 
-- `e2e run` e `e2e explore`: os serviços iniciam na ordem das chaves antes de
-  qualquer comando de app e são encerrados na ordem inversa depois que os
-  comandos de app são encerrados. Os serviços com `autoStart: false` só iniciam
-  quando pelo menos um alvo que roda testes os lista em `needs`.
+- `e2e run` e `e2e explore`: os serviços iniciam um de cada vez antes de
+  qualquer comando de app. Cada um inicia depois dos serviços do `needs` dele,
+  com os empates seguindo a ordem das chaves em `services`. Depois que os
+  comandos de app são encerrados, os serviços são encerrados na ordem inversa
+  à de início.
 - `e2e mcp`: um serviço inicia quando a primeira sessão em um arquivo de
-  configuração abre para um alvo que o usa, e é encerrado quando a última sessão
-  que o usa fecha.
+  configuração abre para um alvo que o usa, diretamente ou pelo `needs` de
+  outro serviço. Ele é encerrado depois que todo serviço que precisa dele,
+  toda sessão que o usa e todo comando de app que leu o valor dele tiverem
+  sido encerrados.
 
-Se um serviço falha ao iniciar, os serviços que já iniciaram são encerrados.
-Uma entrada definida como `undefined` não inicia nada, e o valor dela nos
-testes é `undefined`.
+Se um serviço falha ao iniciar, o e2e encerra todos os serviços que já
+iniciaram. Uma entrada definida como `undefined` não inicia nada, e o valor
+dela nos testes é `undefined`.
+
+Um serviço pode listar em [`needs`](#needs) os serviços que usa, com as mesmas
+chaves que têm em `services`. `start` recebe os valores deles em `services`:
+
+```ts
+const seed = defineService({
+  needs: { inbox },
+  async *start({ services }) {
+    yield { inboxUrl: services.inbox.url };
+  },
+});
+```
+
+- `services` tem as mesmas cópias que os testes recebem, então as funções no
+  valor do yield viram funções assíncronas.
+- Todo serviço listado em `needs` inicia antes deste serviço, mesmo com
+  `autoStart: false`, e não é `undefined` em `start`. Esses serviços são
+  encerrados depois que este serviço é encerrado, então o código de limpeza
+  depois do `yield` ainda pode chamá-los.
+- Para incluir um serviço sob uma condição, escreva `needs: enabled ? { inbox } : {}`.
+  `defineService` rejeita spreads condicionais e
+  `needs: enabled ? { inbox } : undefined`.
 
 Uma instância de cada serviço é compartilhada entre todos os workers. Os
 valores ficam disponíveis nos testes pela
@@ -1699,10 +1881,17 @@ valores ficam disponíveis nos testes pela
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_CONFIG` | Ao carregar a configuração, `services` não é um objeto simples, uma entrada não é um objeto simples com uma função `start`, uma entrada tem uma chave desconhecida, ou `autoStart` não é um booleano. |
+| `INVALID_CONFIG` | Ao carregar a configuração, `services` não é um objeto simples, uma entrada não é um objeto simples com uma função `start`, uma entrada tem uma chave desconhecida, `autoStart` não é um booleano, `needs` quebra as mesmas regras do `needs` de um alvo, um serviço é registrado sob dois nomes, ou os serviços precisam uns dos outros em um ciclo. |
 | `SERVICE_START_FAILED` | `start` lança um erro, termina sem fazer yield, não é um gerador assíncrono, ou não faz yield dentro do próprio `startupTimeout`. |
 | `INVALID_SERVICE_VALUE` | O valor do yield não é um objeto simples, contém um valor que não pode ser copiado, como uma instância de uma classe personalizada, ou contém uma função dentro de um map ou de um set. Veja [O que um serviço pode entregar no yield](/services#what-a-service-can-yield). |
 | `SERVICE_STOP_FAILED` | O código depois do `yield` lança um erro, faz yield uma segunda vez, ou não termina dentro do `shutdownTimeout` do serviço. |
+
+`defineService` retorna o serviço sem mudanças. Fazer yield de um valor que
+não pode ser copiado para os testes é um erro de tipo. Defina um serviço com
+`defineService` em vez de escrevê-lo direto em `services`, para que `services`
+em `start` seja tipado a partir de `needs`.
+
+</Fold>
 
 ### credentials
 
@@ -1714,11 +1903,6 @@ credentials: {
   admin: { username: 'admin@example.com', password: () => readFile('.secrets/admin', 'utf8') },
 },
 ```
-
-| Campo | Tipo |
-| --- | --- |
-| [`username`](#username) | `string` |
-| [`password`](#password) | `string \| SecretProvider` |
 
 - Credenciais e segredos são namespaces separados. `secrets.get(name)`
   retorna apenas uma entrada de `secrets`. A senha de uma credencial só pode
@@ -1735,6 +1919,13 @@ credentials: {
 | `INVALID_CONFIG` | Duas credenciais cujos nomes correspondem a uma mesma substituição `E2E_USER_<NAME>_*`, como `svc-a` e `svc_a` (veja [Variáveis de ambiente](/reference/environment)). |
 
 Veja [Autenticação](/authentication).
+
+<Fold>
+
+| Campo | Tipo |
+| --- | --- |
+| [`username`](#username) | `string` |
+| [`password`](#password) | `string \| SecretProvider` |
 
 #### `username`
 
@@ -1776,6 +1967,8 @@ const admin = credentials.user('admin');
   parâmetros de `agent.act`.
 - Um nome não configurado lança `AUTH_CREDENTIAL_UNAVAILABLE`.
 
+</Fold>
+
 ### secrets
 
 Valores nomeados que o modelo nunca pode ver: chaves de API, tokens, qualquer
@@ -1808,6 +2001,8 @@ secrets: {
 Veja
 [Segredos que não são senhas](/authentication#secrets-that-are-not-passwords).
 
+<Fold>
+
 #### `secrets.get()`
 
 Retorna uma referência `Secret` opaca, por nome, para uma entrada de
@@ -1817,6 +2012,11 @@ Retorna uma referência `Secret` opaca, por nome, para uma entrada de
 await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 ```
 
+- O `name` dela é o nome da entrada, ou `<credential>.password` para a senha
+  de uma credencial. O `purpose` dela diz onde um agente pode preenchê-la: uma
+  `password` só em um campo de senha, um `generic-secret` (uma chave de API, um
+  token, qualquer valor do ambiente) em qualquer campo editável.
+  `locator.fill` não verifica isso.
 - Ela não tem acessor de texto puro e é aceita apenas pelos parâmetros de
   `locator.fill`, `agent.act`, `agent.assert` e `agent.waitFor`, e por
   `app.basicAuth.password`.
@@ -1852,6 +2052,8 @@ app: { url, basicAuth: { username, password: secrets.get('previewPassword') } },
   lança `INVALID_CONFIG`. Leia você mesmo de `process.env` um valor de que uma
   string precise, como a chave de API de um app.
 
+</Fold>
+
 ### cache
 
 O modo ou as opções do cache de replay. No modo `read-write`, o cache de
@@ -1862,15 +2064,17 @@ como uma asserção de localizador ou `agent.assert()`.
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
 ```
 
+Uma string sozinha é a forma curta de `{ mode }`: `cache: 'read-only'`. Veja
+[Cache](/cache).
+
+<Fold>
+
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
 | [`mode`](#mode) | `CacheMode` | `'read-write'`, `'read-only'` na CI |
 | [`store`](#store) | `CacheStore` | o armazenamento em arquivos em `dir` |
 | [`dir`](#dir) | `string` | `'.e2e/cache'` |
 | [`strict`](#strict) | `boolean` | `false` |
-
-Uma string sozinha é a forma curta de `{ mode }`: `cache: 'read-only'`. Veja
-[Cache](/cache).
 
 #### `mode`
 
@@ -1904,6 +2108,13 @@ cache: { store: createStore(cacheUrl) },
   por meio de `writable`.
 - `--cache-dir` junto com ele é `INVALID_CONFIG`, e `E2E_CACHE_DIR` é
   ignorado.
+- `write` salva um trace e retorna `{ bytes: number }`, ou `undefined` quando
+  não o escreve.
+- `delete` é opcional e remove uma entrada, com o melhor esforço. O runner o
+  chama quando um fluxo reproduzido ou recém-gravado está envolvido em uma
+  tentativa que falhou, para que a entrada seja gravada de novo na próxima
+  rodada. Um armazenamento sem ele fica desatualizado até a próxima escrita
+  confirmada.
 
 `CacheStore`, `CacheReadResult`, `TraceEntry` e `ActionTrace` são exportados
 de `e2e`.
@@ -1950,6 +2161,8 @@ Veja
 entradas é uma escolha sua. Remova essa linha para compartilhar replays com a
 CI e com o time. A CI continua `read-only` a menos que `cache: 'read-write'`
 esteja definido. Veja [Cache](/cache#commit-the-replay-cache).
+
+</Fold>
 
 ## Limites da execução
 

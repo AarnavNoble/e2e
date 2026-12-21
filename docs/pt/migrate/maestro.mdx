@@ -134,8 +134,8 @@ alvos pulam esse teste. Para as assinaturas dos métodos, veja
 | `inputText`, `pressKey` sem campo | `screen.keyboard.type('text')`, `screen.keyboard.press('Enter')`, `screen.keyboard.press('Backspace')` |
 | `inputRandomEmail`, `inputRandomText`, `faker` | `unique()` em volta de um valor nos params de `act`, para que o cache continue reproduzindo o passo; qualquer faker do npm para o resto |
 | `copyTextFrom`, `pasteText` | `await locator.textContent()`, depois `.fill(text)` |
-| `swipe: { direction: UP }`, `scroll` | `screen.swipe({ direction: 'down' })`; o Maestro nomeia a direção do dedo, o e2e a do conteúdo |
-| `swipe: { start, end }`, `scrollUntilVisible` | `screen.swipe({ from, to })` em pixels ou porcentagens, `screen.scrollUntilVisible(locator, { direction })` |
+| `swipe: { direction: UP }`, `scroll` | `screen.swipe({ direction: 'down' })`. O Maestro usa a direção do dedo, e o e2e usa a direção do conteúdo |
+| `swipe: { start, end }`, `scrollUntilVisible` | `screen.swipe({ from, to })` em pontos no iOS, [pixels independentes de densidade (dp)](/reference/mobile#coordinates) por padrão no Android, ou porcentagens, `screen.scrollUntilVisible(locator, { direction })` |
 
 </Accordion>
 <Accordion title="Asserções e fluxos">
@@ -186,7 +186,7 @@ deixado de fora de propósito.
 | O padrão de conceder tudo, nomes como `bluetooth` e `storage` | `app.permissions: 'all'`, que no Android concede cada permissão de tempo de execução que o app declara, ou aceite o prompt com `context.alert('accept')` |
 | `pressKey: tab` | Toque no próximo campo |
 | `addMedia` | Em um simulador iOS, `xcrun simctl addmedia` antes de o app ser iniciado; o Android não foi verificado. Veja “Fotos para um teste com o seletor de fotos” em [Controle o dispositivo](/mobile#control-the-device) |
-| `scrollUntilVisible: { centerElement, visibilityPercentage }` | Sem equivalente exato. Depois que a chamada resolver, leia `boundingBox()` e então `screen.swipe({ direction, momentum: 'slow' })` se o nó estiver fora do centro |
+| `scrollUntilVisible: { centerElement, visibilityPercentage }` | Sem equivalente exato. Em um dispositivo, `scrollUntilVisible` é interrompido na primeira correspondência visível e só a arrasta em direção ao meio do contêiner dela quando uma borda a corta ([Rolagem no mobile](/reference/mobile#scrolling)) |
 | Logs do dispositivo e relatórios de crash junto de uma falha | `adb logcat` ou `xcrun simctl spawn <udid> log stream`, coletados em uma fixture |
 | `maestro hierarchy` como comando de terminal | Um teste de uma linha que chama `screen.debug()` |
 | `--device-locale` | `context.setLocale('de-DE')` antes de o app ser iniciado, veja [Rode o app em outro idioma](/mobile#run-the-app-in-another-language) |

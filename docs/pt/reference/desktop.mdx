@@ -61,14 +61,6 @@ test('opens settings in its own window', async ({ app, context, screen }) => {
 desktop({ physicalInput: true, maxDepth: 32 });
 ```
 
-| Opção | Tipo | Padrão |
-| --- | --- | --- |
-| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
-| [`physicalInput`](#physicalinput) | `boolean` | `false` |
-| [`settle`](#settle) | `number \| false` | `150` |
-| [`maxDepth`](#maxdepth) | `number` | `24` |
-| [`attach`](#attach) | `boolean` | `false` |
-
 Todo valor opcional também aceita `undefined`, então um valor de `process.env`
 não definido não precisa de spread condicional. Converta antes um valor
 definido: uma string no lugar de um booleano ou de um número é
@@ -83,6 +75,16 @@ definido: uma string no lugar de um booleano ou de um número é
 | `INVALID_CONFIG` | `maxDepth` não é um número inteiro de 1 a 50. |
 | `INVALID_CONFIG` | `attach` não é booleano. |
 | `INVALID_CONFIG` | `attach` é `true` no Windows, que ainda não consegue se conectar a um app. Falha quando o worker inicia. |
+
+<Fold>
+
+| Opção | Tipo | Padrão |
+| --- | --- | --- |
+| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`physicalInput`](#physicalinput) | `boolean` | `false` |
+| [`settle`](#settle) | `number \| false` | `150` |
+| [`maxDepth`](#maxdepth) | `number` | `24` |
+| [`attach`](#attach) | `boolean` | `false` |
 
 #### `snapshot`
 
@@ -314,6 +316,8 @@ argumento de inicialização.
 | `storage` | Não declarado. Uma sessão de `test.setup` é recusada quando os testes são coletados, já que a engine não salva estado. |
 | Workers | Um worker por alvo desktop. |
 
+</Fold>
+
 ### Membros de contexto
 
 Ao migrar do `e2e` 0.26.1, troque `desktop.keyboard` por `screen.keyboard` e
@@ -347,6 +351,8 @@ registrado, limitado por [`actionTimeout`](/reference/config#actiontimeout).
 | --- | --- |
 | `ACTION_FAILED` | O orçamento do membro se esgotou. |
 | `ENGINE_FAILURE` | O driver nativo falhou. Sem a permissão de Acessibilidade, a mensagem diz qual permissão conceder. |
+
+<Fold>
 
 #### `platform`
 
@@ -467,6 +473,8 @@ await expect(main).toHaveTitle('My App');
 | --- | --- |
 | `ACTION_FAILED` | `title` ou `activate` em uma janela que já fechou. |
 | `ACTION_FAILED` | `close` em uma janela sem botão de fechar, ou que continua aberta. O botão da janela foi pressionado. |
+
+</Fold>
 
 ## Entrada
 

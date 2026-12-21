@@ -29,6 +29,25 @@ describe('checkout', { tags: ['billing'] }, () => {
 
 ### Membros
 
+`describe` e os quatro hooks também são exportações de nível superior, as
+mesmas funções que `test.describe`, `test.beforeEach` e as demais:
+`import { describe, beforeEach, test } from 'e2e'`.
+
+- Um hook por teste importado de `e2e` é tipado com as
+  [fixtures embutidas](#fixtures) que toda engine tem.
+- `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop` e
+  `@e2e-dev/electron` exportam `test`, `describe` e os quatro hooks tipados
+  com o `context` (como `context.cookies()` na web ou `context.setLocale()`
+  em um dispositivo) e a `screen` de cada um, então um arquivo de teste
+  registra tudo com uma só importação.
+- Um `test` que você estendeu com suas próprias fixtures registra hooks que as
+  enxergam por meio de `test.beforeEach`.
+
+Registrar um teste, um grupo ou um hook fora da avaliação do módulo lança
+`COLLECTION_ERROR`.
+
+<Fold>
+
 | Membro | Retorna |
 | --- | --- |
 | [`test`](#test) | `TestCase` |
@@ -52,23 +71,6 @@ describe('checkout', { tags: ['billing'] }, () => {
 | [`describe.configure`](#describe-configure) | `void` |
 | [`describe.only`](#describe-only) | `void` |
 | [Hooks](#hooks) | `void` |
-
-`describe` e os quatro hooks também são exportações de nível superior, as
-mesmas funções que `test.describe`, `test.beforeEach` e as demais:
-`import { describe, beforeEach, test } from 'e2e'`.
-
-- Um hook por teste importado de `e2e` é tipado com as
-  [fixtures embutidas](#fixtures) que toda engine tem.
-- `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop` e
-  `@e2e-dev/electron` exportam `test`, `describe` e os quatro hooks tipados
-  com o `context` (como `context.cookies()` na web ou `context.setLocale()`
-  em um dispositivo) e a `screen` de cada um, então um arquivo de teste
-  registra tudo com uma só importação.
-- Um `test` que você estendeu com suas próprias fixtures registra hooks que as
-  enxergam por meio de `test.beforeEach`.
-
-Registrar um teste, um grupo ou um hook fora da avaliação do módulo lança
-`COLLECTION_ERROR`.
 
 #### `test`
 
@@ -436,8 +438,10 @@ test.only('pays', async ({ screen }) => {
 });
 ```
 
-Os outros testes são informados como `filtered`. Uma execução na CI com um
-teste focado falha com `ONLY_IN_CI`. Para focar todos os testes de um grupo, use
+Os outros testes são informados como `filtered`. Os argumentos de arquivo e
+`--selection` limitam quais testes podem ser focados. Na CI, um teste focado
+dentro desse conjunto faz a execução falhar com `ONLY_IN_CI`. Para focar todos
+os testes de um grupo, use
 [`describe.only`](#describe-only).
 
 #### `test.setup`
@@ -636,7 +640,7 @@ describe('checkout', { only: true }, () => {}); // the same, by option
   grupo, como no Playwright: dos testes do grupo, só os focados internos rodam.
 - Um teste pulado em um grupo focado continua focado e é informado com a
   própria causa de pulo, `explicit`, `fixme` ou `todo`.
-- Uma execução na CI com um grupo focado falha com `ONLY_IN_CI`.
+- A CI verifica grupos focados no mesmo escopo que [`test.only`](#test-only).
 - Um grupo serial pode ser focado inteiro.
 
 | Lança | Quando |
@@ -644,7 +648,14 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | `COLLECTION_ERROR` | O grupo está dentro de um grupo serial. |
 | `COLLECTION_ERROR` | Uma opção `only` em `describe.only`. Também é um erro de tipo. |
 
+</Fold>
+
 ### Hooks
+
+A ordem dos hooks segue o aninhamento dos escopos, não a posição no arquivo,
+então um hook declarado depois de um teste vale mesmo assim para esse teste.
+
+<Fold>
 
 | Hook | Roda |
 | --- | --- |
@@ -652,9 +663,6 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | [`afterEach`](#aftereach) | Depois de cada tentativa de teste |
 | [`beforeAll`](#beforeall) | Uma vez por instância da suíte |
 | [`afterAll`](#afterall) | Depois do último teste do escopo |
-
-A ordem dos hooks segue o aninhamento dos escopos, não a posição no arquivo,
-então um hook declarado depois de um teste vale mesmo assim para esse teste.
 
 #### `beforeEach`
 
@@ -749,7 +757,23 @@ quando o próprio worker é encerrado à força. Esse hook recebe as mesmas
 fixtures que [`beforeAll`](#beforeall) e tem `cleanupTimeout` para terminar.
 Um erro lançado é `HOOK_FAILED`, como em `beforeAll`.
 
+</Fold>
+
 ### Opções
+
+`test` aceita todas as opções, exceto `serial` e `parallel`. `describe`
+aceita todas as opções. `test.setup` exige `sessions`, onde lista as sessões
+que salva, e não aceita `session`, `only`, `skip` nem `fail`.
+
+Ordem de resolução: teste, grupo mais próximo, grupos externos, configuração,
+padrão embutido. Dentro de um [grupo serial](#serial), valem `retries`, `trace` e
+`video` do grupo.
+
+| Lança | Quando |
+| --- | --- |
+| `COLLECTION_ERROR` | Uma chave de opção que a chamada não aceita (`{ timout: 1000 }`). O erro nomeia a chave conhecida mais próxima quando parece um erro de digitação e, nos outros casos, todas as chaves que a chamada aceita. |
+
+<Fold>
 
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
@@ -766,21 +790,10 @@ Um erro lançado é `HOOK_FAILED`, como em `beforeAll`.
 | [`agent`](#agent) | `string \| readonly string[]` | os agentes da execução |
 | [`trace`](#trace) | `RecordingMode` | o da execução |
 | [`video`](#video) | `RecordingMode` | o da execução |
+| [`failOnAppError`](#failonapperror) | `boolean` | o do alvo |
 | [`serial`](#serial) | `boolean` | - |
 | [`parallel`](#parallel) | `boolean` | - |
 | [`sessions`](#sessions) | `readonly string[]` | - |
-
-`test` aceita todas as opções, exceto `serial` e `parallel`. `describe`
-aceita todas as opções. `test.setup` exige `sessions`, onde lista as sessões
-que salva, e não aceita `session`, `only`, `skip` nem `fail`.
-
-Ordem de resolução: teste, grupo mais próximo, grupos externos, configuração,
-padrão embutido. Dentro de um [grupo serial](#serial), valem `retries`, `trace` e
-`video` do grupo.
-
-| Lança | Quando |
-| --- | --- |
-| `COLLECTION_ERROR` | Uma chave de opção que a chamada não aceita (`{ timout: 1000 }`). O erro nomeia a chave conhecida mais próxima quando parece um erro de digitação e, nos outros casos, todas as chaves que a chamada aceita. |
 
 #### `timeout`
 
@@ -956,6 +969,27 @@ test('checkout', { video: 'on' }, async ({ app, agent }) => {
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | Quando abre uma tentativa que gravaria vídeo e o handle não implementa `artifacts.startVideo`. |
 
+#### `failOnAppError`
+
+Se o teste falha quando o app lançou um erro que nada capturou, no lugar do
+[`failOnAppError`](/reference/config#failonapperror) da execução.
+
+```ts
+test.describe('checkout', { failOnAppError: true }, () => {
+  test('pays', async ({ app }) => {});
+
+  test('shows the planted bug', { failOnAppError: false }, async ({ app }) => {});
+});
+```
+
+- O valor mais interno prevalece sobre o do alvo e o da configuração.
+- Cada membro de um grupo serial mantém o próprio valor.
+
+| Lança | Quando |
+| --- | --- |
+| `COLLECTION_ERROR` | O valor não é `true` nem `false`. |
+| `UNSUPPORTED_CAPABILITY` | O valor é `true` e a sessão do alvo não informa erros. Desative a opção, ou mantenha o teste fora do alvo com [`targets`](#targets) ou [`platforms`](#platforms). Também vem de [`launch`](/reference/context#launch) quando o valor é `true` e a sessão do cliente não informa erros. |
+
 #### `serial`
 
 Só em `describe`. Roda o grupo como uma unidade ordenada, tentada novamente
@@ -1063,6 +1097,8 @@ Um array estático de nomes únicos. Cada nome corresponde a
 | --- | --- |
 | `COLLECTION_ERROR` | Um valor que não é uma lista de nomes de sessão, um nome repetido ou um nome que nenhum teste de preparação salva. |
 
+</Fold>
+
 ### Fixtures
 
 Toda engine fornece estas fixtures embutidas sem `test.extend`. As engines
@@ -1081,6 +1117,11 @@ adicionam métodos a `context`, `screen` e `app`. Por exemplo, a web adiciona
 | [`request`](/reference/request) | `APIRequest` | teste |
 | [`services`](#services) | `Record<string, unknown>` | worker |
 | [`session`](#test-setup) | `SetupSession` | teste |
+
+- `screen` é a primeira tela do contexto do teste durante todo o teste.
+- `platform` é o rótulo de plataforma do alvo: `web`, `ios`, `android` ou uma
+  string própria da engine.
+- Um caminho de `request` é resolvido em relação à URL do app.
 
 `app` abre e fecha o app: um teste chama `app.open()`, ou
 `screen.navigate()`, antes da primeira leitura ou ação de tela. Veja a
@@ -1122,6 +1163,8 @@ com `APP_NOT_OPEN`. Um teste que só chama [`request`](/reference/request) nunca
 abre o app. [Suas próprias fixtures](#your-own-fixtures) são preparadas antes do
 primeiro `beforeEach`.
 </Note>
+
+<Fold>
 
 #### `services`
 
@@ -1420,3 +1463,5 @@ export const test = base.extend({
 - Com opções, a sobrescrita de uma fixture de worker é tipada só com fixtures
   de worker, qualquer que seja o escopo dela. Sem opções, ela recebe todas as
   fixtures.
+
+</Fold>

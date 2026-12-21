@@ -32,15 +32,6 @@ test('void an invoice', async ({ screen }) => {
 
 ### Consultas
 
-| Método | Retorna |
-| --- | --- |
-| [`getByRole`](#getbyrole) | `Locator` |
-| [`getByLabel`](#getbylabel) | `Locator` |
-| [`getByPlaceholder`](#getbyplaceholder) | `Locator` |
-| [`getByText`](#getbytext) | `Locator` |
-| [`getByDisplayValue`](#getbydisplayvalue) | `Locator` |
-| [`getByTestId`](#getbytestid) | `Locator` |
-
 Toda consulta retorna um `Locator` de forma síncrona e não faz nenhum
 trabalho. Uma chave de opção que a consulta não aceita (`{ nam: 'Save' }`)
 lança `INVALID_LOCATOR`, com os nomes das chaves que a consulta aceita.
@@ -56,10 +47,21 @@ corresponde como foi escrita.
 Toda consulta aceita `visible: true`; veja
 [Duplicatas ocultas](#hidden-duplicates).
 
+<Fold>
+
+| Método | Retorna |
+| --- | --- |
+| [`getByRole`](#getbyrole) | `Locator` |
+| [`getByLabel`](#getbylabel) | `Locator` |
+| [`getByPlaceholder`](#getbyplaceholder) | `Locator` |
+| [`getByText`](#getbytext) | `Locator` |
+| [`getByDisplayValue`](#getbydisplayvalue) | `Locator` |
+| [`getByTestId`](#getbytestid) | `Locator` |
+
 #### `getByRole`
 
-Corresponde a nós pelo papel, opcionalmente restritos a um nome
-acessível e a estados.
+Corresponde a nós pelo papel, opcionalmente restritos a um nome acessível e
+a estados.
 
 ```ts
 getByRole(role: Role | RoleAlias, options?: RoleOptions): Locator;
@@ -72,6 +74,16 @@ screen.getByRole('button', 'Save', { exact: false });
 screen.getByRole('button', { name: 'Save', disabled: true }); // the object form
 screen.getByRole('heading', /welcome/i, { level: 1 });
 ```
+
+`role` é `button`, `link`, `textbox`, `searchbox`, `combobox`, `listbox`,
+`option`, `checkbox`, `radio`, `radiogroup`, `switch`, `slider`,
+`spinbutton`, `progressbar`, `meter`, `image`, `heading`, `tab`, `tablist`,
+`tabpanel`, `menu`, `menubar`, `menuitem`, `menuitemcheckbox`,
+`menuitemradio`, `toolbar`, `tooltip`, `tree`, `treeitem`, `list`,
+`listitem`, `table`, `grid`, `row`, `rowgroup`, `rowheader`, `cell`,
+`gridcell`, `columnheader`, `separator`, `group`, `article`, `figure`,
+`form`, `status`, `alert`, `dialog`, `alertdialog`, `main`, `navigation`,
+`banner`, `contentinfo`, `complementary` ou `region`, ou o alias `img`.
 
 O nome acessível vem em segundo lugar, uma string ou uma `RegExp`, com as
 outras opções depois do nome. A forma de objeto, `{ name: 'Save' }`, é a
@@ -105,7 +117,7 @@ que pode incluir um nó rolado para fora da área visível: veja
 
 ##### Alias `img`
 
-`img` é um alias, não um papel (`RoleAlias`).
+`img` é um alias, não um papel.
 `getByRole('img', { name })` cria a mesma consulta que
 `getByRole('image', { name })`. Na web, `image` abrange `<img>` com texto
 alternativo e qualquer elemento com `role="img"`. Um `<img alt="">` é
@@ -174,9 +186,11 @@ ProseMirror, Lexical ou Slate é renderizado, é um `textbox`.
 - Um editor vazio é lido como `''`: um editor que contém só o `<p><br></p>` ou
   o espaço sem quebra de largura zero com que o editor preenche uma linha
   vazia. Esse padding nunca faz parte de um valor.
-- O host é nomeado pelo `aria-label`, pelo `aria-placeholder` ou pelo
-  `data-placeholder` que o editor pinta. Os blocos dentro do host são
-  conteúdo, não textboxes.
+- Nas observações, o host é nomeado pelo `aria-label`, pelo
+  `aria-placeholder` ou pelo `data-placeholder` que o editor pinta. Consultas
+  `getByRole()` estritas ignoram `aria-placeholder` e `data-placeholder` (como
+  o Playwright), então leem só `aria-label`, `aria-labelledby` ou `title`. Os
+  blocos dentro do host são conteúdo, não textboxes.
 - A tag não importa: um `<article contenteditable>` é o editor, não um
   artigo. Um controle nativo ou uma superfície desenhada que se torna editável
   mantém o próprio papel.
@@ -337,7 +351,13 @@ await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem')
 
 Prefira essa opção a `screen.locator('p:visible')`, que prende o teste ao CSS.
 
+</Fold>
+
 ### Refinamento
+
+O refinamento retorna um novo localizador sem consultar o app.
+
+<Fold>
 
 | Método | Retorna |
 | --- | --- |
@@ -346,8 +366,6 @@ Prefira essa opção a `screen.locator('p:visible')`, que prende o teste ao CSS.
 | [`first`](#first) | `Locator` |
 | [`last`](#last) | `Locator` |
 | [`nth`](#nth) | `Locator` |
-
-O refinamento retorna um novo localizador sem consultar o app.
 
 #### `filter`
 
@@ -432,15 +450,9 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 | --- | --- |
 | `INVALID_LOCATOR` | Um índice negativo ou não inteiro. |
 
-### Ciclo de vida da tela
+</Fold>
 
-| Método | Retorna |
-| --- | --- |
-| [`screen.navigate`](#screen-navigate) | `Promise<void>` |
-| [`screen.back`](#screen-back) | `Promise<void>` |
-| [`screen.screenshot`](#screen-screenshot) | `Promise<string>` |
-| [`screen.startRecording`](#screen-startrecording) | `Promise<void>` |
-| [`screen.stopRecording`](#screen-stoprecording) | `Promise<readonly [RecordedVideo, ...RecordedVideo[]]>` |
+### Ciclo de vida da tela
 
 Esses métodos substituem as antigas
 [chamadas de `app`](/reference/app#migration). Os relatórios usam os nomes dos
@@ -455,6 +467,16 @@ Nada abre o app por conta própria. Um teste chama
 [`app.open()`](/reference/app#open) ou `screen.navigate()` primeiro; toda
 leitura ou ação da tela antes disso, e depois de `app.close()`, falha com
 `APP_NOT_OPEN`.
+
+<Fold>
+
+| Método | Retorna |
+| --- | --- |
+| [`screen.navigate`](#screen-navigate) | `Promise<void>` |
+| [`screen.back`](#screen-back) | `Promise<void>` |
+| [`screen.screenshot`](#screen-screenshot) | `Promise<string>` |
+| [`screen.startRecording`](#screen-startrecording) | `Promise<void>` |
+| [`screen.stopRecording`](#screen-stoprecording) | `Promise<readonly [RecordedVideo, ...RecordedVideo[]]>` |
 
 #### `screen.navigate`
 
@@ -523,11 +545,13 @@ const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height
 - `fullPage` captura a página rolável inteira. A opção precisa de uma engine
   que consiga capturar além do viewport: as engines web e Electron conseguem,
   as engines mobile e desktop não.
-- `clip` mantém um retângulo em pixels CSS, medido a partir do canto superior
-  esquerdo do viewport, ou da página com `fullPage`. A parte fora da captura
-  de tela fica de fora. Um recorte do viewport não precisa de flag: o e2e o
-  recorta da captura de tela da engine na densidade da própria captura, em
-  qualquer engine que observa e salva capturas de tela em PNG.
+- `clip` mantém um retângulo na unidade lógica do viewport (pixels CSS na
+  web, pontos no iOS e no macOS, dp no Android, a menos que
+  [`coordinates: 'px'`](/reference/mobile#coordinates) esteja definido),
+  medido a partir do canto superior esquerdo do viewport, ou da página com
+  `fullPage`. A parte fora da captura de tela fica de fora. Um recorte do
+  viewport não precisa de flag: o e2e o recorta da captura de tela da engine,
+  em qualquer engine que observa e salva capturas de tela em PNG.
 - O arquivo é um artefato da tentativa em `screenshots/`. O relatório registra
   o caminho relativo à raiz dos artefatos.
 - O resumo do reporter `list` lista até 10 arquivos em uma linha `Screenshots`
@@ -606,7 +630,13 @@ if ('path' in video) console.log(video.path);
 | `INVALID_ARGUMENT` | Nenhuma gravação está em andamento. |
 | `ACTION_FAILED` | Nada foi exibido durante a gravação. |
 
+</Fold>
+
 ### Ações da tela
+
+`tapAt`, `doubleTapAt` e `swipe` agem sobre o viewport.
+
+<Fold>
 
 | Método | Retorna |
 | --- | --- |
@@ -615,8 +645,6 @@ if ('path' in video) console.log(video.path);
 | [`screen.swipe`](#screen-swipe) | `Promise<void>` |
 | [`screen.scrollUntilVisible`](#screen-scrolluntilvisible) | `Promise<void>` |
 | [`screen.scrollTo`](#screen-scrollto) | `Promise<void>` |
-
-`tapAt`, `doubleTapAt` e `swipe` agem sobre o viewport.
 
 #### `screen.tapAt`
 
@@ -633,16 +661,20 @@ await screen.tapAt({ x: map.x + 360, y: map.y + 70 });
 await screen.tapAt({ x: '50%', y: '50%' });
 ```
 
-- Cada coordenada está em pixels CSS a partir do canto superior esquerdo do
-  viewport, o espaço de coordenadas de `boundingBox()`, ou é uma porcentagem
-  do viewport de `'0%'` a `'100%'`, arredondada para o pixel mais próximo
-  (`'100%'` é o último pixel). As duas formas podem ser misturadas:
+- Cada coordenada é um número a partir do canto superior esquerdo do
+  viewport, na mesma unidade de [`boundingBox()`](#boundingbox), ou uma
+  porcentagem do viewport de `'0%'` a `'100%'`, arredondada para uma unidade
+  inteira (`'100%'` é a última). As duas formas podem ser misturadas:
   `{ x: '50%', y: 120 }`.
 - Nada é resolvido nem esperado; a página decide onde o toque cai.
 - Usa `config.actionTimeout`.
 - Prefira um localizador quando a árvore lista o controle, já que um ponto
   muda junto com o layout. Para um ponto dentro de um nó, `tap({ position })`
   lê a caixa do nó para você.
+
+Com a
+[emulação de tela sensível ao toque](/reference/web#touchscreen)
+ativada na engine web, envia um toque na tela.
 
 | Lança | Quando |
 | --- | --- |
@@ -668,10 +700,12 @@ doubleTapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
 await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 ```
 
-- Recebe um `ScreenPoint`, em pixels ou porcentagens, como
+- Recebe um `ScreenPoint` de números ou porcentagens, na mesma unidade de
   [`tapAt`](#screen-tapat).
-- A página ou o dispositivo decide o que recebe o gesto. Na web, envia um
-  clique duplo com o botão principal.
+- A página ou o dispositivo decide o que recebe o gesto. Em um navegador,
+  envia dois toques na tela com a
+  [emulação de tela sensível ao toque](/reference/web#touchscreen)
+  ativada e, caso contrário, um clique duplo com o botão principal.
 - Em um dispositivo, envia dois toques no ponto, como `doubleTap()` faz em um
   nó. Veja
   [Limitações conhecidas de dispositivos](/mobile#known-device-limitations)
@@ -695,7 +729,7 @@ swipe(options: SwipeOptions | SwipePathOptions): Promise<void>;
 ```
 
 ```ts
-await screen.swipe({ direction: 'up', momentum: 'fast' });
+await screen.swipe({ direction: 'up', distance: 0.8, duration: 150 });
 
 const row = (await screen.getByText('Design review').boundingBox())!;
 await screen.swipe({
@@ -707,39 +741,58 @@ await screen.swipe({
 await screen.swipe({ from: { x: '50%', y: '80%' }, to: { x: '50%', y: '20%' } });
 ```
 
-`{ direction, momentum? }` é um gesto de rolagem na tela:
+Passe `{ direction, distance?, duration? }` para rolar. Na web e no mobile,
+rola o contêiner sob o centro da tela, ou a tela inteira se não houver nenhum
+ali.
 
-- `direction` é o sentido em que o conteúdo rola, não o do dedo: `'down'`
-  revela o que está abaixo.
-- `momentum` é a força do impulso, `'none'` por padrão. `'none'` é um arrasto
-  simples de metade da superfície, `'slow'` um impulso curto, `'fast'` um
-  longo. A engine decide a distância que cada um percorre.
+- `direction` define para que lado o conteúdo se move, não o dedo. `'down'`
+  revela o conteúdo abaixo.
+- `distance` é a fração do contêiner a rolar ao longo desse eixo, maior que
+  `0` e até `1`. O padrão é `0.5`.
+- `duration` é quanto tempo cada arrasto por toque leva em milissegundos, um
+  inteiro de `16` a `10000`. O padrão é `400`.
 
-`{ from, to, duration? }` é um gesto de deslizar ao longo de um caminho entre
-dois pontos do viewport: um gesto de deslizar por toque em um dispositivo, um
-arrasto de ponteiro em uma plataforma de documentos. Use-o para revelar a ação
-de uma linha, fechar uma sheet ou arrastar um cartão entre colunas.
+Em um dispositivo, cada arrasto cobre no máximo `0.65` do contêiner, então
+valores maiores de `distance` se dividem em arrastos iguais. O conteúdo
+segue por inércia depois que o dedo sai da tela e pode ir além de
+`distance`, e uma `duration` mais curta o lança mais longe.
 
-- `from` e `to` são do tipo `ScreenPoint`, em pixels ou porcentagens, como
-  [`tapAt`](#screen-tapat) recebe.
-- `duration` é quanto tempo o gesto leva, um inteiro de 16 a 10000 ms. Quando
-  omitido, vale o padrão da engine.
+Na web, o gesto de deslizar move o ponteiro para o centro da tela, envia um
+evento de roda do mouse para `distance` do contêiner e ignora `duration`.
+Mover o ponteiro pode acionar estados de hover. Dentro de um iframe,
+`distance` usa o tamanho do viewport, então chame
+[`locator.swipe()`](#swipe) no painel para rolar pelo tamanho do próprio
+painel. Com a
+[emulação de tela sensível ao toque](/reference/web#touchscreen)
+ativada, envia arrastos por toque em vez de um evento de roda, sem mover o
+ponteiro, seguindo as regras de dispositivo acima (dentro de um iframe na web,
+`distance` continua usando o tamanho do viewport).
 
-Usa `config.actionTimeout` e não aceita a opção `timeout`.
+Passe `{ from, to, duration? }` para deslizar entre dois pontos do viewport,
+por exemplo para revelar as ações de uma linha ou fechar uma sheet. Ele roda
+como um gesto de deslizar por toque em um dispositivo e como um arrasto de
+ponteiro nos outros casos. Com a
+[emulação de tela sensível ao toque](/reference/web#touchscreen)
+ativada, envia um gesto de deslizar por toque em um navegador, e um caminho
+curto demais para rolar falha com `ACTION_FAILED`.
+
+- `from` e `to` recebem números ou porcentagens na mesma unidade de
+  [`tapAt`](#screen-tapat).
+- `duration` é a duração do gesto em milissegundos, um inteiro de `16` a
+  `10000`. Omita-a para usar o padrão da engine.
+
+Usa `config.actionTimeout` e não aceita `timeout`.
 
 | Lança | Quando |
 | --- | --- |
-| `ACTION_FAILED` | O gesto é rejeitado. |
-| `INVALID_ARGUMENT` | Uma mistura das duas formas, uma duração fora do intervalo, uma coordenada fora do plano ou que não é uma porcentagem de `'0%'` a `'100%'`, ou uma chave `timeout`. |
-| `UNSUPPORTED_CAPABILITY` | A engine não lista `swipe` nas suas ações (uma direção) ou `swipeTo` nas suas ações de ponteiro (um caminho). |
+| `ACTION_FAILED` | A engine rejeita o gesto. |
+| `INVALID_ARGUMENT` | Uma mistura das duas formas de opções, uma `direction` inválida, uma `distance` igual ou menor que `0` ou maior que `1`, uma `duration` fora do intervalo, uma coordenada fora do plano ou fora de `'0%'` a `'100%'`, ou uma opção `timeout`. |
+| `UNSUPPORTED_CAPABILITY` | A engine não suporta `swipe` para gestos de deslizar direcionais ou `swipeTo` para gestos de deslizar por caminho. |
 
 #### `screen.scrollUntilVisible`
 
 ```ts
-scrollUntilVisible(
-  target: Locator,
-  options?: { direction?: ScrollDirection; momentum?: Momentum; timeout?: number },
-): Promise<void>;
+scrollUntilVisible(target: Locator, options?: ScrollUntilVisibleOptions): Promise<void>;
 ```
 
 ```ts
@@ -753,27 +806,40 @@ await feed.scrollUntilVisible(feed.getByText('Design review'));
 | --- | --- | --- |
 | `target` | `Locator` | - |
 | `options.direction` | `ScrollDirection` | `'down'` |
-| `options.momentum` | `Momentum` | `'slow'` |
+| `options.distance` | `number` | `0.65` |
+| `options.duration` | `number` | `800` |
 | `options.timeout` | `number` | `30000` |
 
-- `momentum` segue a definição de [`screen.swipe`](#screen-swipe). Um impulso
-  mais longo é mais rápido, mas não pode levar o alvo além da superfície sem
-  que ele seja visto, como acontece em uma lista virtualizada.
-- `timeout` tem padrão próprio, não `config.actionTimeout`. Ele limita a
-  rolagem inteira, incluindo cada gesto de deslizar.
-- Em `screen`, cada etapa da rolagem desliza no viewport. Em um localizador,
-  cada etapa da rolagem desliza nesse nó. Assim, um feed ou uma tabela que é
-  o próprio contêiner de rolagem pagina sem que o ponteiro passe sobre o
-  elemento antes.
-- A rolagem é interrompida na primeira correspondência que não está oculta. Em
-  um dispositivo, um nó sob o teclado virtual está oculto, então a rolagem
-  continua ([Visibilidade no mobile](/reference/mobile#visibility)).
+- Cada etapa rola `distance` do contêiner, como
+  [`screen.swipe`](#screen-swipe). Mantenha as etapas pequenas o bastante para
+  que uma lista virtualizada não role o alvo para além da tela sem que ele
+  seja visto.
+- `duration` define quanto tempo cada arrasto por toque leva em um
+  dispositivo, ou em um navegador com a
+  [emulação de tela sensível ao toque](/reference/web#touchscreen)
+  ativada. Um arrasto mais lento limita a rolagem por inércia,
+  para que linhas curtas não sejam puladas.
+- `timeout` ignora `config.actionTimeout` e cobre a busca inteira, incluindo
+  cada gesto de deslizar.
+- Em `screen`, cada etapa desliza o contêiner sob o centro da tela, ou a tela
+  se não houver nenhum ali. Em um localizador, cada etapa desliza esse
+  elemento diretamente.
+- A rolagem é interrompida na primeira correspondência visível. Em um
+  dispositivo, um elemento atrás do teclado virtual conta como oculto, então a
+  rolagem continua ([Visibilidade no mobile](/reference/mobile#visibility)).
+- Depois de encontrar o alvo, chama [`scrollIntoView`](#scrollintoview)
+  quando a engine o suporta, mesmo na primeira verificação. Em um
+  dispositivo, isso pode arrastar um elemento cortado em direção ao meio do
+  contêiner dele ([Rolagem no mobile](/reference/mobile#scrolling)). Se o
+  elemento continua se movendo, a busca deixa de tentar depois de no máximo
+  10 segundos e mesmo assim é bem-sucedida se o elemento é lido como visível.
+  Na web, um elemento em movimento pode ficar fora do viewport.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_LOCATOR` | `target` não é um localizador do runner, ou foi criado pela tela de outro alvo. |
-| `INVALID_ARGUMENT` | Uma opção que o método não aceita. |
-| `LOCATOR_NOT_FOUND` | O prazo expira antes, incluindo quando ele interrompe um gesto de deslizar no meio. |
+| `INVALID_LOCATOR` | `target` não é um localizador do runner, ou veio da tela de outro alvo. |
+| `INVALID_ARGUMENT` | Uma opção sem suporte, uma `direction` inválida, uma `distance` igual ou menor que `0` ou maior que `1`, ou uma `duration` fora do intervalo. |
+| `LOCATOR_NOT_FOUND` | O tempo limite expira antes de uma correspondência aparecer, incluindo quando ele interrompe um gesto de deslizar no meio. Em um dispositivo, um `timeout` curto demais para um arrasto falha sem deslizar. |
 
 #### `screen.scrollTo`
 
@@ -829,17 +895,21 @@ dentro da página, chame o método na lista: [`scrollTo`](#scrollto).
 | `ACTION_FAILED` | A borda não foi alcançada antes do tempo limite: `scrollTo('bottom') did not reach the edge within 30000ms (the content was still moving after 24 drags when the budget ran out)`. Os parênteses trazem o motivo da engine. |
 | `UNSUPPORTED_CAPABILITY` | A engine não lista `scrollTo` nas suas ações; a engine desktop, por exemplo, não lista. |
 
+</Fold>
+
 ### Leituras da tela
+
+`tree` e `debug` leem a tela inteira uma vez, sem esperar, e funcionam em
+todas as engines. Eles rodam como um passo. Um localizador e um frame
+não têm esses métodos.
+
+<Fold>
 
 | Método | Retorna |
 | --- | --- |
 | [`screen.tree`](#screen-tree) | `Promise<string>` |
 | [`screen.debug`](#screen-debug) | `Promise<void>` |
 | [`screen.pause`](#screen-pause) | `Promise<void>` |
-
-`tree` e `debug` leem a tela inteira uma vez, sem esperar, e funcionam em
-todas as engines. Eles rodam como um passo. Um localizador e um frame
-não têm esses métodos.
 
 #### `screen.tree`
 
@@ -964,13 +1034,9 @@ Next: e2e run --step next to resume the test, or e2e run --step stop to end the 
 | `STEP_NOT_AWAITED` | O corpo do teste retorna enquanto um `screen.pause()` que o corpo não aguardou ainda está esperando. O teste falha na linha da pausa. Coloque `await` antes da chamada. |
 | `RUNNER_BUSY` | A execução não tem um terminal, e outra execução no diretório já é controlada com `e2e run --step`. Encerre essa execução com `e2e run --step stop`, ou rode este teste em um terminal. Depois que a outra execução terminar, um teste é pausado no próximo `screen.pause()` desta execução. |
 
-### Teclado
+</Fold>
 
-| Método | Retorna |
-| --- | --- |
-| [`screen.keyboard.type`](#screen-keyboard-type) | `Promise<void>` |
-| [`screen.keyboard.press`](#screen-keyboard-press) | `Promise<void>` |
-| [`screen.keyboard.dismiss`](#screen-keyboard-dismiss) | `Promise<void>` |
+### Teclado
 
 `screen.keyboard` envia teclas para esta tela, para o que estiver com o foco
 nela. `type` e `press` funcionam em toda engine com teclado, e cada chamada é
@@ -986,6 +1052,14 @@ que não consegue aceitar, como faz o teclado do core.
 Em uma aba ou em uma janela do Electron em segundo plano, as teclas chegam
 sem tornar essa tela a ativa. No desktop, a janela vem primeiro para a frente, já que
 o sistema operacional envia as teclas para a janela da frente.
+
+<Fold>
+
+| Método | Retorna |
+| --- | --- |
+| [`screen.keyboard.type`](#screen-keyboard-type) | `Promise<void>` |
+| [`screen.keyboard.press`](#screen-keyboard-press) | `Promise<void>` |
+| [`screen.keyboard.dismiss`](#screen-keyboard-dismiss) | `Promise<void>` |
 
 #### `screen.keyboard.type`
 
@@ -1033,7 +1107,25 @@ await screen.keyboard.dismiss({ timeout: 10_000 }); // default: actionTimeout
 | --- | --- |
 | `INVALID_ARGUMENT` | Uma opção diferente de `timeout`. |
 
+</Fold>
+
 ### Ações do localizador
+
+Cada ação resolve um nó, espera o nó ficar acionável e realiza uma operação.
+O tempo limite é [`config.actionTimeout`](/reference/config#actiontimeout), e
+toda ação aceita `{ timeout }`, em milissegundos, para substituí-lo: `0`
+espera até o tempo limite do teste, ou até `cleanupTimeout` em `afterEach`.
+Uma ação aceita só as opções que a sua assinatura nomeia.
+
+| Lança | Quando |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | A engine não lista o tipo da ação em `actions`; lançado antes de chegar à engine. |
+| `INVALID_ARGUMENT` | Uma chave de opção que a ação não aceita, incluindo `trial`, `force` ou `noWaitAfter` do Playwright, ou um valor negativo, `NaN` ou infinito em `timeout`. Lançado antes de o nó ser resolvido, então o controle nunca é tocado. |
+| `LOCATOR_NOT_FOUND` | Nenhuma correspondência antes do tempo limite. |
+| `LOCATOR_AMBIGUOUS` | Mais de uma correspondência. |
+| `ACTION_FAILED` | A ação pode já ter sido efetivada; ela nunca é repetida. |
+
+<Fold>
 
 | Método | Retorna |
 | --- | --- |
@@ -1059,20 +1151,6 @@ await screen.keyboard.dismiss({ timeout: 10_000 }); // default: actionTimeout
 | [`swipe`](#swipe) | `Promise<void>` |
 | [`scrollTo`](#scrollto) | `Promise<void>` |
 
-Cada ação resolve um nó, espera o nó ficar acionável e realiza uma operação.
-O tempo limite é [`config.actionTimeout`](/reference/config#actiontimeout), e
-toda ação aceita `{ timeout }`, em milissegundos, para substituí-lo: `0`
-espera até o tempo limite do teste, ou até `cleanupTimeout` em `afterEach`.
-Uma ação aceita só as opções que a sua assinatura nomeia.
-
-| Lança | Quando |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | A engine não lista o tipo da ação em `actions`; lançado antes de chegar à engine. |
-| `INVALID_ARGUMENT` | Uma chave de opção que a ação não aceita, incluindo `trial`, `force` ou `noWaitAfter` do Playwright, ou um valor negativo, `NaN` ou infinito em `timeout`. Lançado antes de o nó ser resolvido, então o controle nunca é tocado. |
-| `LOCATOR_NOT_FOUND` | Nenhuma correspondência antes do tempo limite. |
-| `LOCATOR_AMBIGUOUS` | Mais de uma correspondência. |
-| `ACTION_FAILED` | A ação pode já ter sido efetivada; ela nunca é repetida. |
-
 #### `tap`
 
 ```ts
@@ -1087,23 +1165,31 @@ await row.click({ modifiers: ['Shift'] });
 await screen.getByText('Shipping address').tap({ count: 3 });
 ```
 
-`click` é um alias de `tap`. As opções são `TapOptions`:
+Com a emulação de tela sensível ao toque ativada no Chromium via
+[`web({ touchscreen: true })`](/reference/web#touchscreen), `tap` envia
+entrada de toque e `click` envia um clique de mouse. Caso contrário, os dois
+enviam um clique de mouse em um navegador e um toque em um dispositivo. As
+opções são `TapOptions`:
 
 - `count`: quantos toques seguidos, um inteiro seguro positivo, padrão 1. Em
   um navegador, os cliques chegam como um único clique múltiplo, então um
-  clique triplo seleciona um parágrafo. Em um dispositivo, são `count`
-  toques na cadência de `doubleTap`. `count: 2` é a mesma ação que
-  [`doubleTap()`](#doubletap). Três ou mais precisam de uma engine que liste
-  a ação `multiTap`; a engine de navegador e a engine mobile listam essa ação.
+  clique triplo seleciona um parágrafo. Toques na tela sob a emulação de
+  tela sensível ao toque chegam um depois do outro e não selecionam texto. Em
+  um dispositivo, são `count` toques na cadência de `doubleTap`.
+  `tap({ count: 2 })` é a mesma ação que [`doubleTap()`](#doubletap), e
+  `click({ count: 2 })` é a mesma ação que `dblclick()`. Três ou mais
+  precisam de uma engine que liste a ação `multiTap`; a engine de navegador e
+  a engine mobile listam essa ação.
 - `modifiers`: teclas mantidas pressionadas enquanto o ponteiro clica:
   `Shift`, `Control`, `Alt`, `Meta` ou `ControlOrMeta` (Control no Windows e
   no Linux, Meta no macOS). A engine de navegador mantém essas teclas
   pressionadas.
 - `position`: um deslocamento a partir do canto superior esquerdo do nó, por
-  dentro da borda, em pixels CSS. Sem essa opção, a plataforma escolhe o
-  ponto, em geral o centro do nó. Quando a engine lista `scrollIntoView`, ela
-  rola até o nó ficar visível. As outras verificações de acionabilidade da
-  plataforma (habilitado, não coberto) não rodam.
+  dentro da borda, na mesma unidade de [`boundingBox()`](#boundingbox). Sem essa
+  opção, a plataforma escolhe o ponto, em geral o centro do nó. Quando a engine
+  lista `scrollIntoView`, ela rola até o nó ficar visível. As outras
+  verificações de acionabilidade da plataforma (habilitado, não coberto) não
+  rodam.
 
 | Lança | Quando |
 | --- | --- |
@@ -1125,8 +1211,12 @@ dblclick(options?: ClickOptions): Promise<void>;
 await screen.getByRole('cell', 'Q3 budget').doubleTap();
 ```
 
-`dblclick` é um alias de `doubleTap`. Aceita `timeout` e `modifiers`, com as
-mesmas regras e os mesmos erros de [`tap`](#tap).
+Com a
+[emulação de tela sensível ao toque](/reference/web#touchscreen)
+ativada, `doubleTap` envia dois toques na tela e `dblclick` envia um clique duplo de
+mouse. Caso contrário, os dois enviam um clique duplo de mouse em um navegador
+e dois toques em um dispositivo. Aceita `timeout` e `modifiers`, com as mesmas
+regras e os mesmos erros de [`tap`](#tap).
 
 #### `secondaryTap`
 
@@ -1172,8 +1262,22 @@ await screen.getByLabel('Password').fill(credentials.user('member').password);
 Um `Secret` nunca é registrado em log, incluído em relatórios nem enviado a um
 modelo.
 
+No runner nativo do iOS, passe os dígitos e deixe o campo formatá-los. Para
+strings de dois ou mais dígitos (`0` a `9`), `fill` espera 80 ms entre os
+dígitos, a menos que o campo seja seguro ou o valor seja um `Secret`. Confira
+o valor formatado que o app exibe.
+
+```ts
+const phone = screen.getByTestId('phone');
+await phone.fill('5551234567');
+await expect(phone).toHaveValue('(555) 123-4567');
+```
+
+Se o formatador precisar de mais tempo, use `clear()` seguido de
+[`pressSequentially`](#presssequentially) com um `delay` maior.
+
 <Note>
-`fill` define o valor diretamente e não dispara eventos de tecla. Um
+Na web, `fill` define o valor diretamente e não dispara eventos de tecla. Um
 autocomplete, uma caixa de busca que pesquisa enquanto você digita ou um campo
 com máscara ligado a `keydown` ou `keyup` nunca reage a esse preenchimento.
 Para esses casos, use [`pressSequentially`](#presssequentially).
@@ -1253,6 +1357,13 @@ await screen.getByRole('checkbox', 'Remember me').check();
 Na engine web, um checkbox ou radio escondido sob o próprio rótulo (como no
 Element Plus) é clicado por meio desse rótulo. Qualquer outra coisa por cima
 do ponto em que o clique cai continua falhando com `ACTION_FAILED`.
+
+Quando marcar ou desmarcar fecha a própria aba de popup, `check()` e
+`uncheck()` são bem-sucedidos no Chromium e no WebKit para um checkbox ou
+radio nativo que termina no estado desejado. Eles falham com `ACTION_FAILED`
+ao fechar uma aba de popup no Firefox ou em controles ARIA personalizados
+`checkbox`, `switch` e `radio` em todos os navegadores, então use `click()`
+nesses casos.
 
 #### `uncheck`
 
@@ -1360,6 +1471,11 @@ dragTo(target: Locator, options?: ActionOptions): Promise<void>;
 await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'));
 ```
 
+Com a
+[emulação de tela sensível ao toque](/reference/web#touchscreen)
+ativada, `dragTo` envia eventos de toque e não inicia o arrastar e soltar do
+HTML (`draggable="true"`).
+
 | Lança | Quando |
 | --- | --- |
 | `INVALID_LOCATOR` | `target` não é um localizador do runner, ou foi criado pela tela de outro alvo. |
@@ -1374,6 +1490,10 @@ scrollIntoView(options?: ActionOptions): Promise<void>;
 await screen.getByRole('contentinfo').scrollIntoView();
 ```
 
+Em um dispositivo, arrasta um elemento cortado na borda superior ou inferior
+do contêiner de rolagem dele em direção ao meio
+([Rolagem no mobile](/reference/mobile#scrolling)).
+
 #### `swipe`
 
 ```ts
@@ -1381,12 +1501,15 @@ swipe(options: SwipeOptions & ActionOptions): Promise<void>;
 ```
 
 ```ts
-await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
+await screen.getByTestId('feed').swipe({ direction: 'down', distance: 0.25 });
 ```
 
-Aceita `{ direction, momentum? }` como [`screen.swipe`](#screen-swipe) os
-define, mais `timeout`, que `screen.swipe` recusa. Não tem a forma
-`{ from, to }`.
+Aceita as opções direcionais de [`screen.swipe`](#screen-swipe) mais
+`timeout`, sem a forma `{ from, to }`. `distance` é uma fração do tamanho do
+elemento ao longo do eixo do gesto. Em um dispositivo, o arrasto atravessa o
+elemento. Na web, envia um evento de roda do mouse sobre o elemento, ou
+arrastos por toque através dele com a
+[emulação de tela sensível ao toque](/reference/web#touchscreen) ativada.
 
 #### `scrollTo`
 
@@ -1404,7 +1527,20 @@ borda. Em um dispositivo, o arrasto acontece dentro da caixa do nó, então
 localize a própria lista, não uma linha. O resto segue o que
 [`screen.scrollTo`](#screen-scrollto) descreve.
 
+</Fold>
+
 ### Leituras do localizador
+
+As leituras seguem as [Regras de correspondência](#match-rules). `count`,
+`all` e `allTextContents` tiram um snapshot e não esperam.
+
+Em um campo seguro, `textContent`, `inputValue`, `getAttribute` e
+`allTextContents` lançam `POLICY_DENIED`, como fazem os
+[matchers de `expect`](/reference/expect#secure-fields) correspondentes.
+`isEnabled`, `isDisabled`, `isChecked` e `boundingBox` são permitidos nesse
+campo, e `screenshot` mascara o campo.
+
+<Fold>
 
 | Método | Retorna |
 | --- | --- |
@@ -1422,15 +1558,6 @@ localize a própria lista, não uma linha. O resto segue o que
 | [`all`](#all) | `Promise<Locator[]>` |
 | [`allTextContents`](#alltextcontents) | `Promise<string[]>` |
 | [`waitFor`](#waitfor) | `Promise<void>` |
-
-As leituras seguem as [Regras de correspondência](#match-rules). `count`,
-`all` e `allTextContents` tiram um snapshot e não esperam.
-
-Em um campo seguro, `textContent`, `inputValue`, `getAttribute` e
-`allTextContents` lançam `POLICY_DENIED`, como fazem os
-[matchers de `expect`](/reference/expect#secure-fields) correspondentes.
-`isEnabled`, `isDisabled`, `isChecked` e `boundingBox` são permitidos nesse
-campo, e `screenshot` mascara o campo.
 
 #### `textContent`
 
@@ -1609,10 +1736,15 @@ boundingBox(): Promise<{ x: number; y: number; width: number; height: number } |
 const map = (await screen.getByRole('image', 'Map').boundingBox())!;
 ```
 
-A caixa é relativa ao viewport, em pixels CSS e, em um dispositivo, em pontos
-(pixels físicos no Android). É `null` para um nó que não gera caixa no layout
-(`display: none` nele ou em um ancestral). Um nó com `visibility: hidden`
-mantém a caixa.
+A caixa é relativa ao viewport, em pixels CSS na web, em pontos no iOS e no
+macOS e em pixels independentes de densidade (dp) no Android por padrão, ou
+em pixels físicos com [`coordinates: 'px'`](/reference/mobile#coordinates).
+No Android em dp, uma caixa pode diferir do valor em dp do layout por uma
+fração de dp, porque o Android informa pixels físicos inteiros (por exemplo,
+100,19 para uma altura de 100 dp na densidade 2,625). Compare tamanhos no
+Android com uma tolerância, como `toBeCloseTo(value, 0)`. É `null` para um nó
+que não gera caixa no layout (`display: none` nele ou em um ancestral). Um nó
+com `visibility: hidden` mantém a caixa.
 
 #### `screenshot`
 
@@ -1720,6 +1852,8 @@ O padrão de `timeout` é `config.actionTimeout`.
 | `LOCATOR_NOT_FOUND` | O tempo limite se esgota. |
 | `LOCATOR_AMBIGUOUS` | Várias correspondências, em qualquer estado. |
 | `INVALID_ARGUMENT` | Qualquer outro estado, ou uma chave de opção além de `state` e `timeout`; lançado antes de qualquer coisa ser resolvida. |
+
+</Fold>
 
 ## Regras de correspondência
 

@@ -30,6 +30,11 @@ o que essa engine adiciona.
 
 ### Contexto
 
+`screens`, `waitForScreen` e `newScreen` existem só onde
+[a engine os tem](#what-each-engine-has).
+
+<Fold>
+
 | Membro | Retorna |
 | --- | --- |
 | [`name`, `target`](#name-target) | `string` |
@@ -42,9 +47,6 @@ o que essa engine adiciona.
 | [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
 | [`newScreen`](#newscreen) | `Promise<WebScreen>` |
 | [`dispose`](#dispose) | `Promise<void>` |
-
-`screens`, `waitForScreen` e `newScreen` existem só onde
-[a engine os tem](#what-each-engine-has).
 
 #### `storage`
 
@@ -269,6 +271,10 @@ await reviewer.dispose(); // or let await using do it
 | --- | --- |
 | `INVALID_ARGUMENT` | Chamado no próprio contexto do teste, que termina com o teste. |
 
+</Fold>
+
+<Fold>
+
 <a id="create" />
 
 ### `launch`
@@ -351,7 +357,8 @@ para o relatório do teste.
 
 O relatório da CLI identifica os passos de cada cliente com o nome dele.
 Capturas de tela, downloads e gravações manuais ficam em `contexts/<name>/` no
-diretório da tentativa.
+diretório da tentativa, e o [log do app](/reference/config#app-log-files) do
+cliente vai para `logs/<name>.jsonl`.
 A política de vídeo do teste também vale para o vídeo de cada cliente, salvo
 como `video/<name>.webm`, com as partes seguintes nomeadas
 `video/<name>~part<n>.webm`.
@@ -369,11 +376,13 @@ clientes no lugar.
 | `INVALID_ARGUMENT` | Um nome ausente, inválido ou reutilizado, uma opção desconhecida, `signal`, `storage`, `session` ou `overrides` inválido, ou `session` e `storage` juntos. |
 | `UNKNOWN_TARGET` | Nenhum alvo configurado tem esse nome. |
 | `INVALID_CONFIG` | O teste não listou essa sessão. |
-| `UNSUPPORTED_CAPABILITY` | A engine não consegue abrir outro cliente, o recurso já está reservado, ou um alvo diferente declara `app.command` ou recebe o pedido de restaurar uma sessão salva. |
+| `UNSUPPORTED_CAPABILITY` | A engine não consegue abrir outro cliente, o recurso já está reservado, ou um alvo diferente declara `app.command` ou recebe o pedido de restaurar uma sessão salva. Também quando [`failOnAppError`](/reference/config#failonapperror) está ativado para o teste e a engine do cliente não informa erros. |
 | `ENGINE_FAILURE` | Outro cliente ocupa temporariamente o último slot de runtime, ou uma reserva cancelada ainda está sendo liberada. O teste pode tentar novamente, se configurado. |
 | `POLICY_DENIED` | `overrides` contém um `Secret`. |
 | `CANCELLED` | O sinal abortou ou a fase do teste terminou durante a abertura. |
 | `SESSION_MISMATCH`, `SESSION_EXPIRED`, `SESSION_INVALID` | O [Blob de armazenamento](/reference/core#storage) pertence a outro app ou outra engine, expirou ou contém dados inválidos. |
+
+</Fold>
 
 ### Telas
 
@@ -382,6 +391,18 @@ dispositivo. Cada tela de um contexto tem a
 [API de `screen`](/reference/screen) inteira e, em uma engine com abas ou
 janelas, também estes membros, cada um nas engines
 [que o têm](#what-each-engine-has):
+
+Toda chamada vai para essa tela, em segundo plano. Só `activate()` faz dela a
+tela ativa. A fixture `screen` também tem esses membros.
+
+```ts
+const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
+expect(await popup.title()).toBe('Receipt');
+await popup.getByRole('button', 'Print').tap();
+await popup.close();
+```
+
+<Fold>
 
 | Membro | Retorna |
 | --- | --- |
@@ -398,16 +419,6 @@ janelas, também estes membros, cada um nas engines
 | [`reload`](#screen-reload) | `Promise<void>` |
 | [`forward`](#screen-forward) | `Promise<void>` |
 | [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
-
-Toda chamada vai para essa tela, em segundo plano. Só `activate()` a torna a
-ativa. A fixture `screen` também tem esses membros.
-
-```ts
-const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
-expect(await popup.title()).toBe('Receipt');
-await popup.getByRole('button', 'Print').tap();
-await popup.close();
-```
 
 #### `screen.title`
 
@@ -521,6 +532,8 @@ await screen.mouse.move(420, 300);
 await screen.mouse.up();
 await screen.keyboard.up('Shift');
 ```
+
+</Fold>
 
 ## Para qual tela uma chamada vai
 

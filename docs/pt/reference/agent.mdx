@@ -29,6 +29,13 @@ executor [responda a eles por conta própria](/executors#what-the-executor-handl
 
 ## Referência
 
+[Orçamentos](#budgets) lista o tempo limite padrão, as chamadas ao modelo e os
+passos de ação de cada método. Todo método aceita `agent`: o nome de um agente
+configurado (`agents.<name>`) que roda só essa chamada no lugar do agente do
+teste.
+
+<Fold>
+
 | Método | Retorna |
 | --- | --- |
 | [`agent.act`](#agent-act) | `Promise<ActResult>` |
@@ -36,12 +43,7 @@ executor [responda a eles por conta própria](/executors#what-the-executor-handl
 | [`agent.waitFor`](#agent-waitfor) | `Promise<void>` |
 | [`agent.extract`](#agent-extract) | `Promise<InferOutput<Schema>>` |
 
-[Orçamentos](#budgets) lista o tempo
-limite padrão, as chamadas ao modelo e os passos de ação de cada método. Todo
-método aceita `agent`: o nome de um agente configurado (`agents.<name>`) que
-roda só essa chamada no lugar do agente do teste.
-
-### agent.act
+### `agent.act`
 
 Planeja e realiza um fluxo limitado de várias ações. Quando o veredito passa,
 a chamada resolve com um `ActResult`. Quando o veredito falha ou fica
@@ -67,6 +69,18 @@ const { summary, cache } = await agent.act('Sign in', {
 - O agente age pelas [ferramentas de ação](#action-tools) e pede as próprias
   capturas de tela pelas
   [ferramentas de pixels](#pixel-tools-screenshot-and-the-point-verbs).
+
+| Campo de `cache` | Descrição |
+| --- | --- |
+| `mode` | `self-finalized`: o trace inteiro foi reproduzido e o passo passou com zero chamadas ao modelo. `agent-concluded`: um prefixo reproduzido passou o passo para o executor. `missed`: o executor rodou o passo desde o início, ou, sob [`cache.strict`](/reference/config#strict), o passo falhou sem chegar ao executor. |
+| `reason` | O motivo do miss ou da passagem para o executor, ausente em `self-finalized`. Cada um é explicado em [Por que um passo não foi reproduzido](/cache#why-a-step-was-not-replayed). |
+| `derived` | Presente em uma lacuna (`gap`) em um valor digitado, ou em uma [ferramenta do projeto](/tools#cached-runs) somente leitura cuja entrada veio da tela, de uma captura de tela ou da data atual. Nomeia a regra (`pixels`, `whole-node`, `minted-token` ou `date`) que marcou o valor como específico desta execução. |
+| `notRecorded` | Por que um passo que passou rodando ao vivo não foi gravado. `param-collision`: um valor de `unique()` é igual ao valor de outro param, aparece escrito dentro dele ou é a forma codificada dele. |
+| `replayedActions` | Quantas ações gravadas o replay rodou antes de concluir ou de passar o passo adiante. |
+| `totalActions` | Quantas ações gravadas a entrada consultada do cache contém. |
+| `entry` | A chave de cache do passo, que nomeia o arquivo da entrada (`<cache.dir>/<entry>.json` no armazenamento em arquivos). |
+| `detail` | A ação gravada em que o replay parou e o que deu errado ali, ou a tela em que a gravação começou comparada com a tela em que o passo começou. |
+| `recordedBy` | O modelo configurado quando a entrada consultada foi gravada. Ausente em entradas antigas. |
 
 | Opção | Tipo | Padrão |
 | --- | --- | --- |
@@ -101,7 +115,7 @@ gravação do passo.
 | Campo do evento | Descrição |
 | --- | --- |
 | `index` | Posição, a partir de 1, no orçamento de ações do passo. Uma tentativa que falhou também usa um número. |
-| `action` | Um `ActionName`, ou `tool:<name>` para uma ferramenta do projeto que altera o estado. |
+| `action` | Um `ActionName` (a ação da gramática em camelCase, não o nome em snake_case da [ferramenta de ação](#action-tools); por exemplo, `double_tap` emite `doubleTap` e `right_click` emite `secondaryTap`), ou `tool:<name>` para uma ferramenta do projeto que altera o estado. |
 | `summary` | O que a ação fez, com os segredos ocultados. |
 | `source` | `model` quando o executor escolheu a ação, `replay` quando o cache reproduziu a ação. |
 
@@ -173,7 +187,7 @@ As interrupções do próprio runner e as verificações da própria chamada:
 | `INVALID_ARGUMENT` | Uma instrução malformada, `params` grandes demais, uma opção desconhecida, um `onAction` ou `onBeforeAction` que não é uma função, uma entrada de `tools` que não vem de `defineTool` ou que usa um nome reservado, ou um orçamento acima do limite configurado. Um nome de `agent` desconhecido falha antes de o passo ser aberto. |
 | `UNSUPPORTED_CAPABILITY` | `schema` ou `vision`, que `act` não aceita, ou `tools` com um executor que não declara `tools: true`. |
 
-### agent.assert
+### `agent.assert`
 
 Verifica uma observação nova, sem polling por padrão.
 
@@ -265,7 +279,7 @@ tempo ou do orçamento de ações e de chamadas ao modelo são
 Use `waitFor` para uma condição que muda com o tempo, e `explore` para
 conteúdo em outra parte da tela atual.
 
-### agent.waitFor
+### `agent.waitFor`
 
 Faz polling de uma condição em linguagem natural até que um julgamento a
 confirme.
@@ -308,7 +322,7 @@ mudando, de 100 a 60000 ms.
 essa rodada foi inconclusiva, eles acrescentam a mesma dica de visão de
 `agent.assert`.
 
-### agent.extract
+### `agent.extract`
 
 Lê uma saída estruturada de uma observação nova, valida essa saída com
 `schema` e retorna o valor validado. Não realiza nenhuma ação no app.
@@ -344,6 +358,8 @@ const summary = await agent.extract('the workspace name and plan', {
 | `INVALID_ARGUMENT` | A instrução não é uma string, ou está vazia ou só tem espaços em branco; ou o schema não é Standard Schema v1. |
 | `ASSERTION_INCONCLUSIVE` | A tela não mostra os dados. |
 | `MODEL_OUTPUT_INVALID` | A validação continua falhando depois da rodada de reparo. |
+
+</Fold>
 
 ## Orçamentos
 
@@ -394,8 +410,8 @@ com Shift estende uma seleção.
 | `press({ target?, key, times? })` | `press`; sem `target`, `keyboard` | Envia uma tecla a um nó ou ao controle em foco, até 20 vezes em uma chamada. Cada pressionamento é uma ação; com um alvo, o primeiro pressionamento vai para o nó e os demais vão para o que estiver em foco, então um `Tab` repetido continua avançando. |
 | `select({ target, value })` | `selectOption` | Escolhe uma opção pelo rótulo visível. |
 | `check({ target, checked? })` | `check` e `uncheck` | Coloca um checkbox, switch ou radio em um estado (`true` por padrão). Um controle que já está nesse estado fica como está, ao contrário de um toque, que inverte o estado. |
-| `scroll({ direction, target?, times? })` | `swipe` | Rola o viewport ou um nó rolável, até 20 telas por chamada. |
-| `scroll_to({ target })` ou `scroll_to({ text, direction?, target? })` | `scrollIntoView`; com `text`, `swipe` | Só com `target`, traz um nó listado para o viewport. Com `text`, pagina a lista (`target`, ou o viewport) na `direction` (para baixo por padrão) até aparecer um nó com esse texto, para uma linha que uma lista longa ou virtualizada ainda não renderizou. O rótulo do nó precisa ser o texto, ou conter o texto como palavras inteiras, então a busca por `Row 12` nunca termina em `Row 120`, e, quando `target` indica uma lista, o nó precisa estar dentro dela. Uma única ação, qualquer que seja o número de telas, até 800; uma tela que deixa de se mover ou o teto atingido é `LOCATOR_NOT_FOUND`. Uma lista que acrescenta itens ao chegar ao fim continua sendo paginada. Cada forma só é oferecida com o seu tipo de ação. |
+| `scroll({ direction, target?, times? })` | `swipe` | Rola `target` pela metade do tamanho dele, até 20 vezes por chamada. Sem `target`, rola o contêiner sob o centro da tela, ou a própria tela se não houver nenhum ali. |
+| `scroll_to({ target })` ou `scroll_to({ text, direction?, target? })` | `scrollIntoView`, ou `swipe` com `text` | Só com `target`, traz um nó listado para a área visível. Com `text`, pagina `target` ou a tela na `direction` (`'down'` por padrão) até o rótulo de um nó corresponder a `text` como rótulo completo ou como palavras inteiras, então `Row 12` não corresponde a `Row 120`. Quando `target` é informado, a correspondência precisa estar dentro dele. Depois, traz a correspondência para a área visível. Se a correspondência continua se movendo, a ferramenta deixa de tentar depois de no máximo 10 segundos e mesmo assim tem sucesso se a correspondência aparece como visível no viewport. Isso conta como uma única ação em até 800 telas e acompanha listas que acrescentam itens. Falha com `LOCATOR_NOT_FOUND` se a rolagem trava ou atinge o limite. Cada forma só fica disponível quando a engine aceita a ação correspondente. |
 | `drag({ target, to })` | `dragTo` | Arrasta um nó e o solta sobre outro: reordenação, colunas de kanban, áreas de soltura. |
 | `upload({ target, files })` | `setInputFiles` | Anexa arquivos a um campo de arquivo, ou a um controle visível que abre um seletor de arquivos nativo. Os caminhos são relativos ao projeto ou indicam um arquivo `sample:`; veja a política abaixo. |
 | `navigate({ url })` | `session.open` | Abre uma URL ou um caminho relativo ao app. |
@@ -435,9 +451,11 @@ contém um segredo registrado tem a seleção removida, então caracteres
 selecionados de um segredo nunca chegam ao modelo.
 
 As engines mobile declaram `hover`, `doubleTap`, `longPress`, `check`,
-`uncheck`, `dragTo` e `session.back`. Então um dispositivo oferece `hover`,
-`double_tap`, `long_press`, `check`, `drag` e `back`. O tipo de ponteiro
-`swipeTo` dessas engines acrescenta `swipe_at`. Essas engines não declaram `secondaryTap`, `selectOption`, `scrollIntoView` nem `setInputFiles`.
+`uncheck`, `dragTo`, `scrollIntoView` e `session.back`. Isso dá ao agente
+`hover`, `double_tap`, `long_press`, `check`, `drag`, `scroll_to` por id de
+nó e `back`. A ação de ponteiro `swipeTo` dessas engines acrescenta
+`swipe_at`. Essas engines não declaram `secondaryTap`, `selectOption` nem
+`setInputFiles`.
 
 Uma aba que o app abre na web fica em segundo plano até que `switch_tab` a
 mostre. Enquanto mais de uma aba está aberta, todo cabeçalho de tela indica a

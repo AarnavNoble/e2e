@@ -995,7 +995,7 @@ export interface EngineObserveOptions {
 | --- | --- |
 | `location` | Onde a superfície está, como um endereço opaco que a plataforma entende: uma URL em uma plataforma de documentos, a tela ou activity em primeiro plano em um dispositivo, a janela da frente em um desktop. O harness mostra esse endereço ao modelo e no relatório, ancora nele o replay de traces e aplica a ele a política de origem só quando ele pode ser lido como uma URL. Omita quando a plataforma não tem noção de localização atual. |
 | `root` | A árvore sob uma raiz que a engine gerou. O id da raiz precisa ser estável para a superfície entre observações: `perform(root, swipe)` é o gesto de deslizar no viewport, e o harness endereça a raiz a partir de uma observação anterior, possivelmente uma feita antes de um `restart` ou `reset`. Então o gesto de deslizar na raiz não pode depender de um handle ativo dessa observação. Uma plataforma com vários elementos de nível superior, como as janelas de um dispositivo, envolve esses elementos em uma raiz própria. |
-| `viewport` | O viewport em que `SemanticNode.rect` e `ViewportPoint` são medidos, em pixels CSS. |
+| `viewport` | O tamanho do viewport na unidade lógica da plataforma: pixels CSS em um navegador, pontos no iOS e no macOS, e dp ou pixels físicos no Android. `SemanticNode.rect`, `ViewportPoint` e `Engine.performAt` usam todos essa unidade. |
 | `keyboardVisible` | Se um teclado virtual está aparecendo, conforme a engine mediu à parte de `root`. Defina `false` quando a medição não encontrou nenhum; omita só quando a engine não fez a medição. |
 | `pixels` | Pixels mascarados, quando pedidos e possíveis de produzir; omitidos caso contrário. |
 | `pixels.data` | Os bytes do PNG. O e2e lê o tamanho da imagem no cabeçalho do PNG; bytes sem um cabeçalho PNG legível fazem a observação falhar com `ENGINE_FAILURE`. |
@@ -1060,6 +1060,49 @@ O runner verifica o formato em tempo de execução:
 | `UNSUPPORTED_CAPABILITY` | Um fallback sem pixels permitidos. |
 | `INVALID_STATE` | Um fallback cuja raiz traz campos semânticos. |
 
+#### Nós semânticos
+
+Um `SemanticNode` traz `ref` e, quando a plataforma os tem, `role`, `name`,
+`text`, `value`, `selection`, `testId`, `inputPurpose`, `states`, `level`,
+`attributes`, `rect`, `origin`, `selector`, `framePath`, `childrenOutOfView` e
+`children`. `states` guarda as flags que a plataforma informa, entre
+`checked`, `disabled`, `selected`, `expanded`, `pressed`, `focused`, `hidden`,
+`secure`, `readonly` e `empty`.
+
+| Campo | Descrição |
+| --- | --- |
+| `ref` | Válido em relação à observação de onde veio. |
+| `value` | O valor atual da entrada. Nunca é informado para um campo seguro. |
+| `selection` | O texto selecionado dentro do nó, para o campo com foco ou o host de edição cuja seleção a plataforma informa. Ausente quando a seleção está recolhida, e nunca informado para um campo seguro. |
+| `testId` | O test id do nó, quando a plataforma atribui um: o valor do atributo de test id do projeto em uma plataforma de documentos, um accessibility identifier no iOS, um resource id no Android, um automation id em um desktop. A consulta `testId` é resolvida com base neste campo. Uma engine também pode fazer a correspondência do id sem o namespace da plataforma. |
+| `inputPurpose` | O que um campo aceita, e com isso quais segredos podem preenchê-lo: `username`, `password`, `one-time-code`, `generic-secret` ou `none`. |
+| `states.pressed` | O estado pressionado de um botão de alternância. |
+| `states.secure` | Marca um campo cujo valor nunca é observado. |
+| `states.expanded` | Presente só quando a plataforma informa um estado de expansão: a ausência significa que o nó não pode se expandir ou que a plataforma dele não diz, nunca que ele está recolhido, então o `expanded: false` de uma consulta de papel o ignora, como faz o seletor de papel do Playwright. A engine mobile lê esse estado só do valor de acessibilidade do React Native no iOS, então um spinner do Android ou um controle de expansão nativo do iOS não tem nenhum. |
+| `states.readonly` | Presente só em um nó que tem um estado somente leitura, e só onde a plataforma sabe, como no Android: ausente significa que não há estado somente leitura para ler, não `false`. Na web, é o que o `getReadonly` do Playwright decide: um input, textarea ou select pelo atributo `readonly`, um elemento cujo papel ARIA aceita `aria-readonly` por esse atributo, e qualquer outro host de edição como `false`. |
+| `states.empty` | Se o nó não contém nada. Na web, é o que o `toBeEmpty` do Playwright lê: um input ou textarea pelo valor bruto, qualquer outro elemento pelo conteúdo de texto sem espaços nas pontas. Em um dispositivo, é um campo de texto pelo valor dele, e qualquer outro nó pelo texto e pelos valores da subárvore. Informe esse estado nos nós que `locate` retorna, nunca em uma observação, e nunca em um campo seguro: ausente significa que a engine não diz. |
+| `level` | O nível de um nó de título, de `1` a `6` em uma plataforma de documentos, ou o nível que um item de lista, uma linha ou um item de árvore declara. Ausente nos demais casos. |
+| `attributes` | Atributos da plataforma: o que `getAttribute` lê. Informe em minúsculas um nome que a plataforma lê em qualquer caixa, como o de um atributo HTML: `getAttribute` tenta o nome como foi escrito e depois em minúsculas. |
+| `rect` | A caixa do nó na unidade lógica do viewport de nível superior, o mesmo espaço de `ViewportPoint`, para todo nó. Uma engine que mede um documento filho em relação ao viewport próprio dele desloca as caixas pela caixa do elemento de fronteira antes de informá-las. |
+| `origin` | O ponto a partir do qual um deslocamento dentro do nó é medido, no espaço de `rect`, quando não é o canto superior esquerdo de `rect`: a padding box de um elemento de documento, dentro da borda, ou o canto de uma caixa da qual um frame recortou `rect`. `tap({ position })` soma o deslocamento a esse ponto. |
+| `selector` | Um seletor da plataforma que endereça o nó dentro do próprio documento, quando a plataforma tem um. Ele é estrutural, não semântico: sobrevive às mudanças de conteúdo que renomeiam um nó, e um runner pode armazená-lo para encontrar o nó de novo em uma execução posterior. Ele nunca faz parte da identidade do nó, então o resultado da resolução é verificado mesmo assim antes do uso. Ancore o seletor em um atributo que nomeia o nó ou um dos ancestrais dele. Deixe o seletor de fora em vez de torná-lo posicional até a raiz do documento, já que qualquer coisa inserida acima do nó desloca um caminho assim. |
+| `framePath` | A cadeia de documentos aninhados que envolve o nó, como o seletor de cada nó de fronteira, do mais externo para o mais interno. Ausente para nós no documento principal. |
+| `childrenOutOfView` | Quantos filhos a engine deixou de fora de `children` porque estão inteiramente fora de vista, como as linhas de uma lista longa que saíram da área visível com a rolagem; uma rolagem os traz para uma observação posterior. Ausente quando todo filho lido está listado. O harness mostra o valor na linha do nó, `(1125 more out of view)`, para que o modelo não tome as linhas listadas pela lista inteira. |
+
+#### Limites dos campos observados
+
+| Constante | Valor | Corta |
+| --- | --- | --- |
+| `OBSERVED_NAME_LIMIT` | 256 | `name` |
+| `OBSERVED_TEXT_LIMIT` | 512 | `text` e qualquer `value` ou `selection` que a engine corte |
+
+- Uma engine que corta um campo observado faz o corte exatamente no limite do
+  campo. Um campo com tamanho exatamente igual ao limite pode ter sido
+  cortado; um mais curto, ou um mais longo que a engine deixou inteiro, está
+  completo.
+- Mantenha o início e corte o fim.
+- Leituras de um único nó não têm limite e sempre trazem o valor completo.
+
 ### Ações
 
 `perform` realiza uma `LocatorAction` em um nó; `performAt` realiza uma
@@ -1083,9 +1126,9 @@ despacho em um handle sem esse campo.
 
 | Tipo | Campos | `actions.kinds` | `pointerActions.kinds` |
 | --- | --- | --- | --- |
-| `tap` | `modifiers?` em um nó | sim | sim |
-| `doubleTap` | `modifiers?` em um nó | sim | sim |
-| `multiTap` | `count` (3 ou mais), `modifiers?`; `tap({ count })` | sim | - |
+| `tap` | `modifiers?` em um nó, `pointer?: 'mouse'` vindo de `click()` | sim | sim |
+| `doubleTap` | `modifiers?` em um nó, `pointer?: 'mouse'` em um nó vindo de `dblclick()` ou de `click({ count: 2 })` | sim | sim |
+| `multiTap` | `count` (3 ou mais), `modifiers?`, `pointer?: 'mouse'` vindo de `click({ count })` | sim | - |
 | `secondaryTap` | `modifiers?` em um nó | sim | sim |
 | `longPress` | `durationMs?` | sim | sim |
 | `fill` | `value`, `sensitive` | sim | - |
@@ -1101,7 +1144,7 @@ despacho em um handle sem esse campo.
 | `setInputFiles` | `paths`; vazio limpa o campo | sim | - |
 | `setInputFilePayloads` | `files` com `name`, `mimeType` e um `Uint8Array` em `buffer`. Um array `files` vazio limpa o campo. O runner usa essa ação para limpar o campo quando a engine a declara sem `setInputFiles`. | sim | - |
 | `dragTo` | `target`: um `NodeRef` ou um `ViewportPoint` | sim | sim |
-| `swipe` | `direction`, `momentum?`, `continuation?` | sim | sim |
+| `swipe` | `direction`, `distance`, `durationMs`, `continuation?` | sim | sim |
 | `scrollTo` | `edge`: `'top'`, `'bottom'`, `'left'` ou `'right'`. Não está em `LOCATOR_ACTION_KINDS`, então liste esse tipo explicitamente. | sim | - |
 | `swipeTo` | `target`, `durationMs?` | - | sim |
 
@@ -1111,10 +1154,38 @@ agente, ou uma ferramenta do agente que uma engine adiciona por
 
 #### Ações de localizador
 
-Em um gesto de deslizar no viewport, `continuation: true` significa que a
-mesma chamada de `screen.scrollUntilVisible()` já deslizou e verificou o alvo
-de novo. As engines podem usar isso para encurtar a espera entre os gestos. O
-primeiro gesto, os gestos avulsos e o replay do agente omitem o campo.
+Um `swipe` rola `distance`, maior que `0` e até `1`, da caixa do alvo ao
+longo de `direction`. Em um localizador, o alvo é o próprio nó. Na raiz da
+observação, role o viewport ou o contêiner de rolagem sob o centro da raiz. As
+engines de toque fazem cada arrasto durar `durationMs`, e as engines de roda do
+mouse ignoram esse campo. O harness sempre define os dois campos.
+`screen.swipe()` e o `scroll` do agente usam por padrão `0.5` e `400` ms,
+enquanto `scrollUntilVisible()` e `scroll_to` usam por padrão `SCROLL_STEP`.
+
+Quando um `swipe` ou um `scrollIntoView` fica sem tempo antes de enviar qualquer
+entrada, lance `OPERATION_TIMEOUT`. Se alguma entrada pode ter saído, lance
+`ACTION_MAY_HAVE_COMMITTED` com `OPERATION_TIMEOUT` como `cause`. Se você
+recusar antecipadamente porque o tempo restante não comporta o gesto, anexe
+`OPERATION_TIMEOUT` como `cause` nos dois casos: lance `OPERATION_TIMEOUT`
+quando nenhuma entrada saiu, ou `ACTION_MAY_HAVE_COMMITTED` quando alguma
+entrada já saiu. Em um `swipe`, `scrollUntilVisible()` trata todos esses erros
+como o fim do tempo limite dele.
+
+Quando `scrollUntilVisible()` ou o `scroll_to({ text })` do agente chama
+`scrollIntoView`, ele limita `timeoutMs` a 10 segundos. Se essa chamada lançar
+um desses erros de tempo limite ou `NOT_ACTIONABLE`, a busca lê o alvo de novo
+e tem sucesso se ele ainda aparecer como visível. `scroll_to({ target })` usa o
+tempo limite normal de uma ação.
+
+`scrollUntilVisible()` e `scroll_to({ text })` chamam `scrollIntoView` depois
+de encontrar o alvo, mesmo que ele tenha correspondido na primeira verificação.
+Não mexa em um nó que já está inteiro à vista. Por exemplo, a engine web só
+rola quando parte do nó fica fora do viewport, e a engine mobile só arrasta um
+nó em direção ao meio do contêiner dele quando uma borda o corta.
+
+Só os gestos de deslizar repetidos no viewport dentro de
+`screen.scrollUntilVisible()` definem `continuation: true`, para que as engines
+possam encurtar a espera entre os gestos.
 
 ```ts
 async perform(ref, action, call) {
@@ -1132,13 +1203,19 @@ async perform(ref, action, call) {
 ```ts
 export type LocatorAction =
   | {
-      readonly kind: 'tap' | 'doubleTap' | 'secondaryTap';
+      readonly kind: 'tap' | 'doubleTap';
+      readonly modifiers?: readonly KeyModifier[];
+      readonly pointer?: 'mouse';
+    }
+  | {
+      readonly kind: 'secondaryTap';
       readonly modifiers?: readonly KeyModifier[];
     }
   | {
       readonly kind: 'multiTap';
       readonly count: number;
       readonly modifiers?: readonly KeyModifier[];
+      readonly pointer?: 'mouse';
     }
   | {
       readonly kind:
@@ -1160,16 +1237,21 @@ export type LocatorAction =
       readonly files: readonly { readonly name: string; readonly mimeType: string; readonly buffer: Uint8Array }[];
     }
   | { readonly kind: 'dragTo'; readonly target: NodeRef }
-  | {
-      readonly kind: 'swipe';
-      readonly direction: ScrollDirection;
-      readonly momentum?: Momentum;
-      readonly continuation?: true;
-    }
+  | SwipeAction
   | {
       readonly kind: 'scrollTo';
       readonly edge: ScrollEdge;
     };
+
+export type SwipeAction = {
+  readonly kind: 'swipe';
+  readonly direction: ScrollDirection;
+  readonly distance: number;
+  readonly durationMs: number;
+  readonly continuation?: true;
+};
+
+export const SCROLL_STEP = { distance: 0.65, durationMs: 800 } as const;
 
 export type LocatorActionKind = LocatorAction['kind'];
 
@@ -1201,6 +1283,10 @@ export const LOCATOR_ACTION_KINDS = [
 - `multiTap` são `count` toques seguidos: um clique múltiplo em um navegador,
   toques no ritmo do dispositivo em um dispositivo. Dois toques são um
   `doubleTap`.
+- `click()` e `dblclick()` enviam `pointer: 'mouse'` em `tap`, `doubleTap` e
+  `multiTap`, enquanto `tap()` e `doubleTap()` o omitem. Uma engine que emula
+  uma tela sensível ao toque envia um clique de mouse nesse caso; qualquer
+  outra engine pode ignorar o campo.
 - `scrollTo` rola um contêiner até uma das bordas dele, o máximo possível. Em um
   nó, o contêiner é o próprio nó quando ele rola no eixo da borda, senão o
   ancestral mais próximo que rola nesse eixo; uma engine que não consegue saber
@@ -1225,28 +1311,29 @@ As ações de ponteiro usam coordenadas do viewport quando não há nó semânti
 disponível.
 
 - `dragTo` termina em outro ponto.
+- `click({ position })` envia `pointer: 'mouse'` em `tap`, enquanto
+  `tap({ position })` e `screen.tapAt()` o omitem. Uma engine que emula uma
+  tela sensível ao toque envia um clique de mouse nesse caso; qualquer outra
+  engine pode ignorar o campo.
 - `swipe` inicia um gesto de rolagem no ponto dado.
 - `swipeTo` é o único tipo sem forma de nó: o caminho do dedo do ponto até
   `target`, um gesto de deslizar por toque em um dispositivo e um arrasto de
   ponteiro em uma plataforma de documentos. Ele difere de `dragTo`, em que a
   plataforma segura o ponteiro antes de arrastar.
-- O ponto está nos pixels CSS de `SemanticNode.rect`. Dispare o ponteiro no
-  ponto exatamente como ele veio: o harness já limitou o ponto de um agente ao
-  viewport e validou o de um teste.
+- O ponto está na mesma unidade lógica de `SemanticNode.rect`. Dispare o
+  ponteiro no ponto exatamente como ele veio: o harness já limitou o ponto de um
+  agente ao viewport e validou o de um teste.
 - Lance `UNSUPPORTED_CAPABILITY` para um tipo declarado que a superfície não
   consegue entregar neste ponto em particular.
 - `POINTER_ACTION_KINDS` é a lista fechada dos tipos de ponteiro.
 
 ```ts
 export type PointerAction =
-  | { readonly kind: 'tap' | 'doubleTap' | 'secondaryTap' | 'hover' }
+  | { readonly kind: 'tap'; readonly pointer?: 'mouse' }
+  | { readonly kind: 'doubleTap' | 'secondaryTap' | 'hover' }
   | { readonly kind: 'longPress'; readonly durationMs?: number }
   | { readonly kind: 'dragTo'; readonly target: ViewportPoint }
-  | {
-      readonly kind: 'swipe';
-      readonly direction: ScrollDirection;
-      readonly momentum?: Momentum;
-    }
+  | Omit<SwipeAction, 'continuation'>
   | {
       readonly kind: 'swipeTo';
       readonly target: ViewportPoint;
@@ -1793,11 +1880,11 @@ async locate(expression) {
   passadas): na web, é um nó fora da árvore de acessibilidade, sob `aria-hidden`
   ou oculto por estilo, enquanto um nó sem caixa continua incluído. Outros tipos
   de consulta mantêm esse nó, e `visible` lê `states.hidden`.
-- Com `mixed`, uma consulta `role` que pede `checked` ou `pressed` pula cada
-  nó para o qual a opção responde `true`, seja qual for o valor pedido. Na
-  web, é um checkbox indeterminado, ou `aria-checked` ou `aria-pressed`
-  definido como `mixed`, que o seletor de papel do Playwright também trata
-  como nem marcado nem desmarcado.
+- Com `mixed`, uma consulta `role` que pede `checked` ou `pressed` pula cada nó
+  para o qual a opção responde `true`, seja qual for o valor pedido. Na web, é
+  um checkbox indeterminado ou um radio sob um papel marcável, ou `aria-checked`
+  ou `aria-pressed` definido como `mixed`, que o seletor de papel do Playwright
+  também trata como nem marcado nem desmarcado.
 - Com `labels`, uma consulta `label` corresponde às strings que o callback
   retorna para um nó, em vez do `name` dele. Na web, isso inclui
   `aria-label`, cada alvo de `aria-labelledby` e cada `<label>` associado,
@@ -1816,6 +1903,39 @@ async locate(expression) {
   separadamente, mescladas na ordem do documento (ou sobre o intervalo inteiro
   sem escopo). Sem a opção, um nó custom é `UNSUPPORTED_CAPABILITY`.
 - Uma expressão `union` corresponde a qualquer um dos ramos, na ordem do documento, sem nós duplicados.
+
+#### Nós de localizador personalizados
+
+Uma `LocatorExpression` tem os tipos `query`, `filter`, `index` e `union`, e
+um nó aberto, `custom`, para o que o vocabulário compartilhado não tem palavra:
+um seletor da plataforma, ou uma consulta dentro de um documento aninhado ou
+de uma WebView. O tipo de um nó `query` é `role`, `label`, `placeholder`,
+`text`, `displayValue` ou `testId`.
+
+| Campo de `custom` | Descrição |
+| --- | --- |
+| `type` | O nome que a engine dá a esse tipo de nó, como `selector` ou `frame`. |
+| `value` | O conteúdo do nó, como JSON. |
+| `source` | A expressão que esse nó envolve, como a consulta dentro de um frame ou de uma WebView. |
+| `scope` | O escopo dentro do qual esse nó roda, a partir de cada nó que o escopo encontra. |
+
+- O core passa um nó custom para `locate` intacto e nunca lê `type` nem
+  `value`. Ele percorre `source` e `scope` para descrições, ocultação e
+  verificações de ausência.
+- Um nó com um `scope` roda a partir de cada nó que o escopo encontra, do
+  jeito que a plataforma encadeia um seletor depois do outro. O
+  `screen.locator(selector, { within })` da engine web monta um nó assim com
+  [`customLocator`](#context-and-screen-members), e `resolveExpression` passa
+  os descendentes do escopo para a sua opção `custom`.
+- Uma engine que resolve as expressões por conta própria precisa respeitar
+  todo `scope`: uma que o ignora corresponde à tela inteira.
+
+Uma `SemanticQuery` com `visible: true` só pode corresponder a nós cujo
+`states.hidden` não é `true` (um nó presente sem `states.hidden` conta como
+visível). Use o mesmo predicado que a engine informa em `SemanticNode`, para
+que `getByText('x', { visible: true })` e `toBeVisible()` nunca discordem.
+Aplique o predicado onde quer que a consulta esteja na expressão, também sob
+um escopo, um filtro ou um índice.
 
 #### `urlMatches`
 

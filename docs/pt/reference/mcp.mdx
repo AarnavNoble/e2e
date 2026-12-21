@@ -40,6 +40,8 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 ```
 </CodeGroup>
 
+<Fold>
+
 | Flag | Padrão |
 | --- | --- |
 | [`--config <path>`](#config) | descoberta como no `e2e run` |
@@ -78,7 +80,14 @@ Quantas sessões podem ficar abertas ao mesmo tempo, de 1 a 16. No
 e2e mcp --max-sessions 8 # default: 4
 ```
 
+</Fold>
+
 ### Ferramentas
+
+`session` pode ser omitido enquanto exatamente uma sessão está aberta. Veja
+[Várias sessões](#several-sessions).
+
+<Fold>
 
 | Ferramenta | Descrição |
 | --- | --- |
@@ -86,9 +95,6 @@ e2e mcp --max-sessions 8 # default: 4
 | [`tools`](#tools-2) | Lista o catálogo ou uma ferramenta |
 | [`call`](#call) | Roda uma ferramenta do catálogo |
 | [`close_session`](#close_session) | Encerra a sessão e a engine dela |
-
-`session` pode ser omitido enquanto exatamente uma sessão está aberta. Veja
-[Várias sessões](#several-sessions).
 
 #### `open_session`
 
@@ -185,9 +191,13 @@ close_session {session: "<id>"}
 | --- | --- | --- | --- |
 | `session` | string | quando várias estão abertas | O id da sessão. |
 
+</Fold>
+
 ### O catálogo
 
 O que `call` pode rodar depende do alvo da sessão.
+
+<Fold>
 
 | Ferramenta do catálogo | Descrição |
 | --- | --- |
@@ -287,7 +297,7 @@ call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');
 
 | Entrada | Faz |
 | --- | --- |
-| `code` | O corpo de uma função assíncrona. `screen`, `app`, `expect`, `credentials`, `secrets`, `services`, `console` e `context`, com os membros da engine direto nele (`context.cookies()`, `context.setLocale()`), estão no escopo, inclusive em uma sessão conectada a um teste pausado. |
+| `code` | O corpo de uma função assíncrona. `screen`, `app`, `request`, `expect`, `credentials`, `secrets`, `services`, `console` e `context`, com os membros da engine direto nele (`context.cookies()`, `context.setLocale()`), estão no escopo, inclusive em uma sessão conectada a um teste pausado. |
 | `timeout` | Opcional. Quanto tempo cada ação, matcher, `screen.navigate()` e `screen.back()` espera por padrão, em ms, de 1 a 120000. |
 
 ```txt
@@ -317,7 +327,10 @@ Test lines: 2, 1 failed.
   `console.log` também voltam.
 - Uma linha que falha lança o erro que um teste recebe, com o `code` dele. Sem
   captura, o erro interrompe o código, e o resultado é um resultado de erro. O
-  app fica onde as linhas que passaram o deixaram.
+  app fica onde as linhas que rodaram o deixaram. Uma linha que falhou pode
+  ter agido antes de falhar: uma chamada de `request` que atingiu o tempo
+  limite pode ter chegado ao servidor, então verifique o app antes de enviar
+  uma escrita de novo.
 - Use `await` em cada linha. Linhas sem `await` não rodam em ordem, então uma
   leitura pode terminar antes do toque acima dela. Uma falha não aguardada,
   uma promise que o código deixou rejeitar ou um erro que um callback de
@@ -325,7 +338,10 @@ Test lines: 2, 1 failed.
   que a chamada dele terminou vira um aviso no log do servidor.
 - O código que ainda está rodando depois que a chamada retorna, como uma função
   assíncrona que o código iniciou e não aguardou, continua agindo no app. Essas
-  ações não aparecem no resultado nem no rascunho.
+  ações não aparecem no resultado nem no rascunho. Aguarde a cadeia inteira,
+  por exemplo
+  `await request.get('/first').then(() => request.post('/second'))`.
+  Sem `await`, o POST pode chegar ao servidor sem aparecer em `test_lines`.
 - `expect.soft` guarda as falhas para o fim da chamada, que então falha com
   elas.
 - O resultado lista as linhas que rodaram. Uma leitura mostra o valor dela ali
@@ -340,10 +356,15 @@ Test lines: 2, 1 failed.
   chamada que retorna sem uma promise, como `app.logs.subscribe()`, não deixa
   linha, então adicione essa chamada ao teste você mesmo. Uma inscrição
   que o código faz termina quando a chamada da ferramenta retorna. Um objeto
-  com que uma chamada resolve, como uma nova aba, ganha uma linha `const` que o nomeia. Uma linha
-  que passa uma função que o servidor chama, como um handler de rota, entra no
-  rascunho com o texto da função e um comentário: declare no teste as variáveis
-  que a função usa. Um `expect(value)` que passa não deixa linha.
+  com que uma chamada resolve, como uma nova aba ou a resposta de uma chamada
+  de `request`, ganha uma linha `const` que o nomeia, e `json()`, `text()` e
+  `body()` dessa resposta são leituras. Um argumento que uma linha não
+  consegue escrever, como um `FormData`, bytes, um `Map` ou um iterador de
+  cabeçalhos de uso único, entra no rascunho como uma expressão que lança um
+  erro quando o teste roda e diz o que construir. Uma linha que passa uma
+  função que o servidor chama, como um handler de rota, entra no rascunho com
+  o texto da função e um comentário: declare no teste as variáveis que a
+  função usa. Um `expect(value)` que passa não deixa linha.
 - Cada ação ou matcher em `screen`, `screen.navigate()` e `screen.back()`
   espera `timeout` por padrão. Um `timeout` nas opções da própria linha o
   substitui. Sem `timeout`, cada um espera 5000 ms, ou o
@@ -354,7 +375,8 @@ Test lines: 2, 1 failed.
   `assertion` ou `navigation` seguem a mesma regra. Os membros com orçamento
   `lifecycle` mantêm os tempos limite de teste, assim como `app.open()`,
   `app.close()` e `context.storage`. Os membros com orçamento `test`
-  compartilham o limite de 5 minutos da chamada.
+  compartilham o limite de 5 minutos da chamada. Uma chamada de `request`
+  espera `actionTimeout` ou o próprio `timeout`.
 - `await import()` aceita um módulo nativo do Node ou o caminho absoluto de um
   arquivo. Um caminho relativo é resolvido a partir da instalação do próprio
   e2e, não do projeto.
@@ -432,10 +454,10 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 | `upload` | `setInputFiles(files)` fora de frames |
 | `scroll_to` até um nó | `scrollIntoView()` |
 | `navigate`, `back` | `screen.navigate(url)`, com uma URL na origem do app escrita como caminho. O rascunho inclui `screen.back()` quando a engine aceita essa chamada em testes. |
-| `tap_at` onde a engine aceita um ponto solto | `screen.tapAt({ x, y })` em pixels CSS do viewport, com um comentário dizendo que um ponto só vale enquanto o layout não muda |
+| `tap_at` onde a engine aceita um ponto solto | `screen.tapAt({ x, y })` na unidade lógica do viewport (pixels CSS na web, pontos no iOS e no macOS, [dp](/reference/mobile#coordinates) por padrão no Android), com um comentário dizendo que um ponto só vale enquanto o layout não muda |
 | `tap_at`, `hover_at`, `type_at`, `press_at`, `select_at` no controle listado sob o ponto | A linha do controle, como em `tap`, `hover`, `type`, `press` e `select` por id |
 | `drag_at` entre dois controles listados | `dragTo(locator)` |
-| `swipe_at` | `screen.swipe({ from, to })` em pixels do viewport, com o mesmo comentário |
+| `swipe_at` | `screen.swipe({ from, to })` na mesma unidade lógica, com o mesmo comentário |
 
 Sem linha: `type` ou `press` sem alvo, `press` com `times` acima de 1, `scroll`,
 `scroll_to` até um texto, `dismiss_keyboard`, `resize_viewport` (defina o
@@ -536,6 +558,8 @@ que passa `foldTools(...)` recebe `fold` para um dispositivo dobrável.
 | `INVALID_CONFIG` | Uma ferramenta do projeto com o nome de uma embutida, ao carregar a configuração. |
 | `UNKNOWN_TOOL` | Um nome que não está no catálogo. A mensagem lista os nomes. |
 
+</Fold>
+
 ## Configuração
 
 O servidor vem com o `e2e`. O `e2e init` se oferece para registrá-lo em
@@ -612,10 +636,13 @@ Yarn 1) ou `bunx e2e mcp`. Manualmente:
   falha em um terminal com `EBADDEVENGINES`, o `devEngines` do projeto fixa
   outro gerenciador de pacotes. Registre o comando desse gerenciador, como
   `pnpm exec e2e mcp`.
-- **Serviços.** A primeira sessão em um arquivo de configuração que vê um
-  [serviço](/services) inicia esse serviço, e o serviço é encerrado quando a
-  última dessas sessões fecha. Um comando de app que leu um serviço o mantém
-  rodando até o comando ser encerrado.
+- **Serviços.** Um [serviço](/services) inicia quando abre a primeira sessão
+  em um arquivo de configuração que o usa, e é encerrado quando todas as
+  sessões e todos os comandos de app que o usam terminam. Uma sessão usa os
+  serviços que o alvo dela vê e todos os serviços de que eles
+  [precisam](/reference/config#services). Um serviço continua rodando enquanto
+  outro serviço em execução precisa dele, então todo serviço é encerrado antes
+  dos serviços de que ele precisa.
 
 O servidor também está listado no
 [MCP Registry](https://registry.modelcontextprotocol.io) como
@@ -802,7 +829,9 @@ pausado, como o código de uma sessão normal, então o `activate()` de uma jane
 do desktop ali muda a janela que o teste lê depois de ser retomado. Essa
 ferramenta compartilha `app.logs` e `app.errors` com o teste pausado, então o seu código
 vê as entradas registradas antes da pausa, e o teste, depois de ser retomado,
-vê as entradas registradas durante a sua chamada.
+vê as entradas registradas durante a sua chamada. O `request` dessa ferramenta é
+o embutido, mesmo quando o teste pausado sobrescreve `request` com
+`test.extend()`: as chamadas do código são da sessão, não do teste.
 
 O relatório e o trace registram os passos do próprio teste. Logs do app e
 atualizações de tela de uma chamada da sessão conectada podem aparecer no trace se
@@ -862,10 +891,18 @@ On screen, closest to what the locator asked for:
   nenhuma verificação confirmou. O cache se consolida quando o corpo termina,
   então uma verificação em `afterEach` não confirma nada.
   [`cache.strict`](/reference/config#cache) vale como em uma execução.
-- **O que fica de fora.** Nenhum resultado de teste, relatório ou página de
-  trace. As novas tentativas e os modos `trace` e `video` do teste não se
-  aplicam. A captura de tela da falha e `screen-at-failure.txt` vão para o
-  diretório de artefatos da sessão.
+- **Erros do app.** Com [`failOnAppError`](/reference/config#failonapperror)
+  ativado para o teste, um erro que o app lançou e que nada capturou faz o
+  teste falhar quando o corpo termina. Depois que o teste passou,
+  `close_session` informa o que o app lançou a partir dali, enquanto as
+  ferramentas da sessão o controlavam ou durante a desmontagem, como uma
+  linha `Cleanup (afterEach): APP_ERROR`. Os clientes que o teste deixou
+  abertos continuam abertos até então, e fecham antes dessa verificação.
+- **O que fica de fora.** Nenhum resultado de teste, relatório, página de trace
+  ou [arquivo de log do app](/reference/config#app-log-files). As novas
+  tentativas e os modos `trace` e `video` do teste não se aplicam. A captura de
+  tela da falha e `screen-at-failure.txt` vão para o diretório de artefatos da
+  sessão.
 - **Capturas de tela.** Cada sessão conta como uma execução própria para
   `toHaveScreenshot`: uma captura de tela armazenada que uma sessão escreve
   serve de comparação na próxima.
@@ -879,6 +916,7 @@ On screen, closest to what the locator asked for:
 | `NO_TESTS` | `test` não seleciona nenhum teste que possa rodar. A mensagem indica a causa, como no `e2e run`. |
 | `TEST_AMBIGUOUS` | `test` seleciona vários testes. A mensagem os lista como `file:line`. |
 | `SESSION_TEST_UNSUPPORTED` | O teste está em um grupo serial, precisa de um teste de preparação por `session` ou `sessions`, ou roda como vários agentes. |
+| `UNSUPPORTED_CAPABILITY` | `failOnAppError` está ativado para o teste e a sessão não informa erros. A sessão fecha antes de o teste rodar. |
 | `COLLECTION_ERROR` | Um arquivo de teste falha na coleta, como no `e2e run`. |
 
 ## Rodar testes ao lado de uma sessão
@@ -942,7 +980,9 @@ assim: cada um abre uma sessão e passa o id dela em todo `tools`, `call` e
   comecem do zero.
 - No mobile, cada sessão precisa do próprio simulador ou emulador: declare um
   alvo por dispositivo, cada um indicando o seu `device`, e abra cada sessão
-  no próprio alvo.
+  no próprio alvo. Para controlar um dispositivo que uma sessão do
+  agent-device já detém, defina `AGENT_DEVICE_SESSION` ou o
+  [`session`](/reference/mobile#session) da engine como essa sessão.
 
 ## Recursos
 

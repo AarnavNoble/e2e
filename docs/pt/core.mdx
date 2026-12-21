@@ -157,8 +157,11 @@ worker do `e2e run`.
 - Faça o boot de um dispositivo livre por inicialização. Dentro de um teste,
   os workers da execução ficam com os dispositivos deles primeiro: por
   padrão, uma execução local controla tantos dispositivos inicializados
-  quantos forem os workers e os arquivos de teste dela. Deixe um livre com
-  `--workers` ou nomeie os dispositivos da execução na opção `device` do alvo.
+  quantos forem os workers e os arquivos de teste dela. Localmente, deixe um
+  livre com `--workers` ou nomeie os dispositivos de cada alvo ou
+  inicialização em `device`. Na CI (`CI=true`), deixar sobrando um dispositivo
+  inicializado não fixado falha com `INVALID_CONFIG`, então defina `device` em
+  cada alvo e inicialização.
 - Sem a opção `device`, duas inicializações que abrem no mesmo momento podem
   ver o mesmo dispositivo inicializado como livre. A que perde passa para o
   próximo dispositivo livre. Quando não sobra nenhum, essa inicialização

@@ -29,6 +29,8 @@ Veja [Migração a partir da 0.26](#migration) para os métodos removidos.
 
 ## Referência
 
+<Fold>
+
 | Membro | Retorna |
 | --- | --- |
 | [`open`](#open) | `Promise<void>` |
@@ -174,10 +176,14 @@ Comportamento:
 - O e2e corta na chegada, depois da primeira ocultação, qualquer `text` ou
   `location.url` com mais de 65.536 caracteres, de modo que o valor termine em
   `…[cut: <n> more characters]` e tenha no máximo 65.536 caracteres.
-  Segredos conhecidos mais tarde só são encontrados se aparecerem inteiros
-  antes do corte.
+  Um segredo conhecido mais tarde também é ocultado quando o corte mantém só
+  os primeiros 8 ou mais caracteres dele, ou metade de um segredo com menos
+  de 16.
 - Cada tentativa, nova tentativa, membro de um grupo serial e contexto aberto
   pela [fixture `launch`](/reference/context#launch) começa com um fluxo vazio.
+- Quando termina uma tentativa que mantém o seu
+  [trace](/reference/config#trace), o e2e escreve o que `logs` e `errors`
+  guardaram em [um arquivo por cliente](/reference/config#app-log-files).
 - As entradas chegam de forma assíncrona. Espere a mudança esperada na UI, ou
   use [`expect.poll`](/reference/expect#polling-a-value), antes de chamar
   `snapshot()`.
@@ -207,9 +213,12 @@ expect(await app.errors.snapshot()).toEqual([]);
 - O e2e oculta os segredos em `name`, `message` e `stack`, e corta cada campo
   em 65.536 caracteres da mesma forma que o `text` de uma entrada de log. Sem
   valor, `name` ou `stack` fica `''` por padrão.
-- Erros não capturados não fazem um teste falhar por si só. Faça uma asserção
-  de que `await app.errors.snapshot()` está vazio se quiser que o teste falhe
-  por causa deles.
+- Erros não capturados não fazem um teste falhar, a menos que
+  [`failOnAppError`](/reference/config#failonapperror) esteja ativo. Para fazer
+  um teste falhar por causa deles, passe
+  [`{ failOnAppError: true }`](/reference/test#failonapperror) nas opções desse
+  teste. Para falhar só por causa de alguns deles, filtre
+  `await app.errors.snapshot()` e faça uma asserção sobre o que sobrar.
 
 `logs` e `errors` lançam:
 
@@ -236,6 +245,8 @@ final, para requisições feitas fora do navegador:
 ```ts
 const health = await request.get(`${app.baseUrl}/api/health`);
 ```
+
+</Fold>
 
 ## Quando o app não está aberto
 

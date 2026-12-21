@@ -35,6 +35,8 @@ console.log(await context.screen.getByTestId('sale-price').textContent());
 
 ### Inicialização
 
+<Fold>
+
 | Função | Retorna |
 | --- | --- |
 | [`launch`](#launch) | `Promise<Context>` |
@@ -261,6 +263,8 @@ import { secrets } from '@e2e-dev/core';
 await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
+</Fold>
+
 ### Contexto
 
 `launch()` retorna um `Context<Engine>`. O TypeScript infere a engine, então
@@ -286,12 +290,19 @@ adiciona `name` e `target` a cada contexto.
   personalizada.
 - Em uma engine com abas ou janelas, `screens()`, `waitForScreen()` e
   `newScreen()` dão acesso às outras. `context.screen` continua na primeira.
+- Uma operação que falha é rejeitada com um erro ocultado que você reconhece com
+  `isE2EError`. Ele tem um `code` e nenhum `cause` bruto. Um código
+  personalizado que contém um segredo vira um código genérico da categoria do
+  erro. Se a limpeza falhar, [`dispose()`](#dispose) é rejeitado com um
+  `AggregateError`.
 
 <Note>
   Aguarde toda chamada. Uma chamada não aguardada é rejeitada sem
   tratamento quando o contexto dela é fechado, e o Node.js encerra o programa
   nesse ponto.
 </Note>
+
+<Fold>
 
 #### `agent`
 
@@ -382,6 +393,8 @@ inicialização.
 
 [Reproduza passos gravados](/core#replay-recorded-steps) explica como a chave
 de uma gravação é formada e quando ela é salva.
+
+</Fold>
 
 ## Relacionados
 
