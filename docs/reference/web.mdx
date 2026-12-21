@@ -2061,9 +2061,11 @@ only in `app.logs`. Its uncaught errors aren't collected.
   `console.error('Failed to load resource: ...')` call.
 - It keeps other browser-generated messages, such as Chrome deprecation and
   Content Security Policy notices.
-- When code throws a value that isn't an `Error`, such as a string,
-  `message` holds its whole text. In Chromium, `name` and `stack` are
-  empty.
+- When code throws a value that isn't an `Error`, such as a string or a
+  plain object, `message` holds its whole text. In Chromium, `name` and
+  `stack` are empty. An object that a constructor built and that has its
+  own `name`, such as an `AxiosError` from older axios versions, keeps that
+  `name`.
 - When an unhandled promise rejection happens in WebKit, WebKit sets `name`
   to `Unhandled Promise Rejection`, puts the rejected value as text in
   `message` (such as `Error: rejected`), and leaves `stack` empty.
