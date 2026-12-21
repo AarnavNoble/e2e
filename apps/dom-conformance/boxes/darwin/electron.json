@@ -388,10 +388,10 @@
     [
       {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":329}},
       {"node":"group \"\"","rect":{"x":8,"y":8,"width":1264,"height":52}},
-      {"node":"none \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
+      {"node":"none \"Open details\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
       {"node":"none \"\"","rect":{"x":8,"y":42,"width":1264,"height":18}},
       {"node":"group \"\"","rect":{"x":8,"y":76,"width":1264,"height":18}},
-      {"node":"none \"\"","rect":{"x":8,"y":76,"width":1264,"height":18}},
+      {"node":"none \"Closed details\"","rect":{"x":8,"y":76,"width":1264,"height":18}},
       {"node":"button \"Menu\"","rect":{"x":8,"y":94,"width":49.359375,"height":21},"origin":{"x":10,"y":96}},
       {"node":"menu \"\"","rect":{"x":8,"y":131,"width":1264,"height":36}},
       {"node":"menuitem \"Rename\"","rect":{"x":48,"y":131,"width":1224,"height":18}},
@@ -411,10 +411,10 @@
   "tree": [
     {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":329}},
     {"node":"group \"\"","rect":{"x":8,"y":8,"width":1264,"height":52}},
-    {"node":"none \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
+    {"node":"none \"Open details\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
     {"node":"none \"\"","rect":{"x":8,"y":42,"width":1264,"height":18}},
     {"node":"group \"\"","rect":{"x":8,"y":76,"width":1264,"height":18}},
-    {"node":"none \"\"","rect":{"x":8,"y":76,"width":1264,"height":18}},
+    {"node":"none \"Closed details\"","rect":{"x":8,"y":76,"width":1264,"height":18}},
     {"node":"button \"Menu\"","rect":{"x":8,"y":94,"width":49.359375,"height":21},"origin":{"x":10,"y":96}},
     {"node":"menu \"\"","rect":{"x":8,"y":131,"width":1264,"height":36}},
     {"node":"menuitem \"Rename\"","rect":{"x":48,"y":131,"width":1224,"height":18}},
@@ -910,24 +910,26 @@
     [
       {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":131}},
       {"node":"group \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
-      {"node":"none \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
+      {"node":"none \"Shadow details\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
       {"node":"group \"\"","rect":{"x":8,"y":26,"width":1264,"height":18}},
-      {"node":"none \"\"","rect":{"x":8,"y":26,"width":1264,"height":18}},
+      {"node":"none \"Open root details\"","rect":{"x":8,"y":26,"width":1264,"height":18}},
       {"node":"group \"\"","rect":{"x":8,"y":44,"width":1264,"height":18}},
-      {"node":"none \"\"","rect":{"x":8,"y":44,"width":1264,"height":18}},
+      {"node":"none \"Closed root details\"","rect":{"x":8,"y":44,"width":1264,"height":18}},
       {"node":"group \"\"","rect":{"x":8,"y":62,"width":1264,"height":21}},
+      {"node":"none \"Slotted in summary\"","rect":{"x":8,"y":62,"width":1264,"height":21}},
       {"node":"button \"Slotted in summary\"","rect":{"x":24.9375,"y":62,"width":130.09375,"height":21},"origin":{"x":26.9375,"y":64}}
     ]
   ],
   "tree": [
     {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":131}},
     {"node":"group \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
-    {"node":"none \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
+    {"node":"none \"Shadow details\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
     {"node":"group \"\"","rect":{"x":8,"y":26,"width":1264,"height":18}},
-    {"node":"none \"\"","rect":{"x":8,"y":26,"width":1264,"height":18}},
+    {"node":"none \"Open root details\"","rect":{"x":8,"y":26,"width":1264,"height":18}},
     {"node":"group \"\"","rect":{"x":8,"y":44,"width":1264,"height":18}},
-    {"node":"none \"\"","rect":{"x":8,"y":44,"width":1264,"height":18}},
+    {"node":"none \"Closed root details\"","rect":{"x":8,"y":44,"width":1264,"height":18}},
     {"node":"group \"\"","rect":{"x":8,"y":62,"width":1264,"height":21}},
+    {"node":"none \"Slotted in summary\"","rect":{"x":8,"y":62,"width":1264,"height":21}},
     {"node":"button \"Slotted in summary\"","rect":{"x":24.9375,"y":62,"width":130.09375,"height":21},"origin":{"x":26.9375,"y":64}}
   ]
 },
@@ -936,7 +938,7 @@
     [
       {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":275.59375}},
       {"node":"group \"\"","rect":{"x":8,"y":8,"width":1264,"height":39}},
-      {"node":"none \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
+      {"node":"none \"Laid out\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
       {"node":"button \"Laid out light\"","rect":{"x":8,"y":26,"width":91.59375,"height":21},"origin":{"x":10,"y":28}},
       {"node":"button \"Laid out shadow\"","rect":{"x":99.59375,"y":26,"width":113.09375,"height":21},"origin":{"x":101.59375,"y":28}},
       {"node":"table \"\"","rect":{"x":8,"y":47,"width":94.640625,"height":49}},
@@ -960,14 +962,14 @@
       {"node":"group \"\""},
       {"node":"button \"Contents fieldset button\"","rect":{"x":44,"y":207.59375,"width":156.0625,"height":21},"origin":{"x":46,"y":209.59375}},
       {"node":"group \"\"","rect":{"x":8,"y":228.59375,"width":1264,"height":18}},
-      {"node":"none \"\"","rect":{"x":8,"y":228.59375,"width":1264,"height":18}},
+      {"node":"none \"Namespaced\"","rect":{"x":8,"y":228.59375,"width":1264,"height":18}},
       {"node":"button \"Namespaced slot attribute\"","rect":{"x":8,"y":246.59375,"width":170.859375,"height":21},"origin":{"x":10,"y":248.59375}}
     ]
   ],
   "tree": [
     {"node":"document \"\"","rect":{"x":0,"y":0,"width":1280,"height":275.59375}},
     {"node":"group \"\"","rect":{"x":8,"y":8,"width":1264,"height":39}},
-    {"node":"none \"\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
+    {"node":"none \"Laid out\"","rect":{"x":8,"y":8,"width":1264,"height":18}},
     {"node":"button \"Laid out light\"","rect":{"x":8,"y":26,"width":91.59375,"height":21},"origin":{"x":10,"y":28}},
     {"node":"button \"Laid out shadow\"","rect":{"x":99.59375,"y":26,"width":113.09375,"height":21},"origin":{"x":101.59375,"y":28}},
     {"node":"table \"\"","rect":{"x":8,"y":47,"width":94.640625,"height":49}},
@@ -991,7 +993,7 @@
     {"node":"group \"\""},
     {"node":"button \"Contents fieldset button\"","rect":{"x":44,"y":207.59375,"width":156.0625,"height":21},"origin":{"x":46,"y":209.59375}},
     {"node":"group \"\"","rect":{"x":8,"y":228.59375,"width":1264,"height":18}},
-    {"node":"none \"\"","rect":{"x":8,"y":228.59375,"width":1264,"height":18}},
+    {"node":"none \"Namespaced\"","rect":{"x":8,"y":228.59375,"width":1264,"height":18}},
     {"node":"button \"Namespaced slot attribute\"","rect":{"x":8,"y":246.59375,"width":170.859375,"height":21},"origin":{"x":10,"y":248.59375}}
   ]
 },

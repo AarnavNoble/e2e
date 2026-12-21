@@ -1457,8 +1457,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       if (el.type === 'reset') return 'Reset';
     }
     const contentRoles = accnameOnly ? ACCNAME_CONTENT_ROLES : NAME_FROM_CONTENT_ROLES;
-    if (role !== null && contentRoles.has(role)) {
-      const text = nameTextOf(el, true, el, ACCNAME_CONTENT_ROLES.has(role));
+    const fromContent = role === null ? localOf(el) === 'summary' && isHtml(el) : ACCNAME_CONTENT_ROLES.has(role);
+    if (fromContent || (role !== null && contentRoles.has(role))) {
+      const text = nameTextOf(el, true, el, fromContent);
       if (text !== '') return text;
     }
     const title = getAttr(el, 'title');

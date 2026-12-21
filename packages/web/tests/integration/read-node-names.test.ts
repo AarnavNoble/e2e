@@ -465,6 +465,7 @@ describe('names from content and precedence', () => {
       <input type="submit" data-testid="submit-default">
       <button data-testid="plain">Plain</button>
       <input type="submit" value="Send" data-testid="submit-value">
+      <details><summary data-testid="summary">Advanced options <span role="status">3</span></summary>Body</details>
       <script>
         document.querySelector('x-button').attachShadow({ mode: 'open' }).innerHTML = '<slot name="icon"></slot><span>Custom</span>';
         document.querySelector('x-label').attachShadow({ mode: 'open' }).innerHTML = '<b>[</b><slot></slot><b>]</b>';
@@ -495,6 +496,7 @@ describe('names from content and precedence', () => {
       expect(await locatedTestId(role, name), name).toBe(testId);
     }
     expect(byTestId.get('closed-slotted-button')).toMatchObject({ role: 'button', name: '[ Save ]' });
+    expect(byTestId.get('summary')?.name).toBe('Advanced options');
   });
 });
 
