@@ -674,6 +674,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     readonly visited: Set<Element>;
     readonly accessible: boolean;
     readonly fromContent: boolean;
+    readonly spacesBlocks: boolean;
   }
 
   const styleOf = memoized((el: Element): CSSStyleDeclaration | undefined =>
@@ -835,12 +836,13 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return (localOf(el) === 'button' || localOf(el) === 'fieldset') && el.namespaceURI === 'http://www.w3.org/1999/xhtml' && style.display !== 'contents';
   };
 
-  const nameWalk = (visited: readonly Element[], accessible: boolean, fromContent = false): NameWalk => ({
+  const nameWalk = (visited: readonly Element[], accessible: boolean, fromContent = false, spacesBlocks = true): NameWalk => ({
     inReference: false,
     hiddenAllowed: false,
     visited: new Set(visited),
     accessible,
     fromContent,
+    spacesBlocks,
   });
 
   const ICON_GLYPHS = /\p{Co}/gu;
@@ -952,6 +954,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           visited: walk.visited,
           accessible: walk.accessible,
           fromContent: false,
+          spacesBlocks: walk.spacesBlocks,
         }),
       );
     }
@@ -1065,6 +1068,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
             visited: walk.visited,
             accessible: true,
             fromContent: false,
+            spacesBlocks: walk.spacesBlocks,
           })
             .replace(/\s+/g, ' ')
             .trim())
@@ -1107,7 +1111,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       const style = styleOf(child);
       const token = contentNameOf(child, style, walk);
       const block = tagOf(child) === 'BR' || (style?.display ?? 'inline') !== 'inline';
-      out += block ? ` ${token} ` : token;
+      out += block && walk.spacesBlocks ? ` ${token} ` : token;
     }
     const owns = getAttr(el, 'aria-owns');
     if (owns !== null && owns.trim() !== '') {
@@ -1119,7 +1123,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         const style = styleOf(owned);
         const token = contentNameOf(owned, style, walk);
         const block = tagOf(owned) === 'BR' || (style?.display ?? 'inline') !== 'inline';
-        out += block ? ` ${token} ` : token;
+        out += block && walk.spacesBlocks ? ` ${token} ` : token;
       }
     }
     return walk.accessible ? out + afterContentOf(el) : out;
@@ -1135,12 +1139,12 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return Array.from(childNodesOf(shadow));
   };
 
-  const nameTextOf = (el: Element, accessible: boolean, named: Element = el, fromContent = false): string => {
+  const nameTextOf = (el: Element, accessible: boolean, named: Element = el, fromContent = false, spacesBlocks = true): string => {
     const style = styleOf(el);
     const contentsRoot = style?.display === 'contents' && (getAttr(el, 'aria-hidden') ?? '').toLowerCase() !== 'true';
     if (!contentsRoot && isNameHidden(el, style)) return '';
     if (NAME_OPAQUE_TAGS.has(tagOf(el))) return '';
-    return childrenNameOf(el, nameWalk([el, named], accessible, fromContent)).replace(/\s+/g, ' ').trim();
+    return childrenNameOf(el, nameWalk([el, named], accessible, fromContent, spacesBlocks)).replace(/\s+/g, ' ').trim();
   };
 
   const NAME_OPAQUE_TAGS: ReadonlySet<string> = new Set(['TEXTAREA', 'SELECT', 'INPUT', 'SCRIPT', 'STYLE', 'NOSCRIPT']);
@@ -1212,6 +1216,8 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     for (const label of associatedLabels(el)) {
       const text = nameTextOf(label, false);
       if (text !== '') labels.push(text);
+      const joined = nameTextOf(label, false, label, false, false);
+      if (joined !== '' && joined !== text) labels.push(joined);
     }
     const shown = labels.map(withoutGlyphs).filter((label) => label !== '');
     return shown.length === 0 ? null : shown;
@@ -1315,6 +1321,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
         visited: new Set([el]),
         accessible: true,
         fromContent: false,
+        spacesBlocks: true,
       })
         .replace(/\s+/g, ' ')
         .trim();
