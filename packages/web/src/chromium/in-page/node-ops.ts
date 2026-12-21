@@ -2973,7 +2973,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           if (tagOf(child).toLowerCase() === 'title') return textContentOf(child);
         }
       }
-      if (el instanceof HTMLOptionElement) {
+      if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
         const optionLabel = getAttr(el, 'label');
         if (optionLabel !== null && optionLabel.trim() !== '') return optionLabel;
       }
@@ -3174,7 +3174,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
           }
         }
       }
-      if (el instanceof HTMLOptionElement) {
+      if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
         const optionLabel = getAttr(el, 'label');
         if (optionLabel !== null && optionLabel.trim() !== '') return normalizeText(optionLabel);
       }
