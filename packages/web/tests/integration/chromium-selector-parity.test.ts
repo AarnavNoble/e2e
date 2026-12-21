@@ -112,6 +112,29 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=button[name="Save"]', ['pres-svg']);
   });
 
+  it('aligns raw role= names that any SVG element takes from its child title, not only an <svg>', async () => {
+    await setBoth(`
+      <svg width="100" height="40">
+        <g role="button" data-testid="seat"><title>Seat A1</title><rect width="40" height="40"/></g>
+        <a href="#b2" data-testid="seat-link"><title>Seat B2</title><rect x="50" width="40" height="40"/></a>
+      </svg>
+    `);
+    await expectSameAsPlaywright('role=button[name="Seat A1"]', ['seat']);
+    await expectSameAsPlaywright('role=link[name="Seat B2"]', ['seat-link']);
+    await setBoth(`
+      <svg width="100" height="40"><a href="#home" data-testid="home-link"><g role="img"><title>Home</title><rect width="40" height="40"/></g></a></svg>
+      <svg width="100" height="40"><a href="#back" data-testid="back-link"><g role="group"><title>Back</title><rect width="40" height="40"/></g></a></svg>
+    `);
+    await expectSameAsPlaywright('role=link[name="Home"]', ['home-link']);
+    await expectSameAsPlaywright('role=link[name="Back"]', ['back-link']);
+    await setBoth(`
+      <svg width="100" height="40"><a href="#x" data-testid="blank-title"><title> </title><title>Second</title><text y="20">Text</text></a></svg>
+      <svg width="100" height="40"><foreignObject role="button" data-testid="html-title" width="100" height="40"><title>Bogus</title><span>Go</span></foreignObject></svg>
+    `);
+    await expectSameAsPlaywright('role=link[name=""]', ['blank-title']);
+    await expectSameAsPlaywright('role=button[name="Go"]', ['html-title']);
+  });
+
   it('aligns raw role= shadow-host accname in default and include-hidden modes', async () => {
     await setBoth(
       `

@@ -2929,6 +2929,13 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         .filter((node): node is Element => node !== null);
     };
     const namingTags = new Map([['fieldset', 'legend'], ['figure', 'figcaption'], ['table', 'caption']]);
+    const svgTitleOf = (el: Element): string | null => {
+      if (namespaceOf(el) !== 'http://www.w3.org/2000/svg') return null;
+      for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
+        if (namespaceOf(child) === 'http://www.w3.org/2000/svg' && tagOf(child).toLowerCase() === 'title') return textContentOf(child);
+      }
+      return null;
+    };
     const namingChild = (el: Element, tag: string): Element | undefined => {
       const namingTag = namingTags.get(tag);
       if (namingTag === undefined) return undefined;
@@ -2968,11 +2975,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
         const btnTitle = getAttr(el, 'title');
         return btnTitle === null ? '' : btnTitle.trim();
       }
-      if (!presentational && tag === 'svg') {
-        for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
-          if (tagOf(child).toLowerCase() === 'title') return textContentOf(child);
-        }
-      }
+      const svgTitle = presentational ? null : svgTitleOf(el);
+      if (svgTitle !== null) return svgTitle;
       if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
         const optionLabel = getAttr(el, 'label');
         if (optionLabel !== null && optionLabel.trim() !== '') return optionLabel;
@@ -3030,18 +3034,10 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
             }
           }
           if (childLabel === null && !(childTag === 'table' && addsContentToName(childRole))) {
-            let svgTitle: string | null = null;
-            if (childRole === 'img' && childTag === 'svg') {
-              for (let c = firstElChild(childEl); c !== null; c = nextElSibling(c)) {
-                if (tagOf(c).toLowerCase() === 'title') {
-                  svgTitle = textContentOf(c);
-                  break;
-                }
-              }
-            }
+            const childSvgTitle = svgTitleOf(childEl);
             const candidates = childRole === 'img'
-              ? [getAttr(childEl, 'alt'), svgTitle, getAttr(childEl, 'title')]
-              : [getAttr(childEl, 'title')];
+              ? [getAttr(childEl, 'alt'), childSvgTitle, getAttr(childEl, 'title')]
+              : [childSvgTitle, getAttr(childEl, 'title')];
             for (const candidate of candidates) {
               if (candidate !== null && candidate.trim() !== '') {
                 childLabel = candidate;
@@ -3166,14 +3162,8 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       }
       const alt = getAttr(el, 'alt');
       if (alt !== null && alt.trim() !== '') return normalizeText(alt);
-      if (tag === 'svg') {
-        for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
-          if (tagOf(child).toLowerCase() === 'title') {
-            const svgTitle = normalizeText(textContentOf(child));
-            if (svgTitle !== '') return svgTitle;
-          }
-        }
-      }
+      const svgTitle = svgTitleOf(el);
+      if (svgTitle !== null) return normalizeText(svgTitle);
       if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
         const optionLabel = getAttr(el, 'label');
         if (optionLabel !== null && optionLabel.trim() !== '') return normalizeText(optionLabel);
