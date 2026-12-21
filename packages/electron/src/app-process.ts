@@ -203,7 +203,6 @@ export class AppProcess {
       const stuck = [...app.pages.values()].filter((page) => !this.windows.has(page)).length;
       await this.quit({ timeoutMs: 0 }, 0, FAILURE_ANSWER_MS);
       if (cause instanceof EngineError) throw cause;
-      // Exit can precede the last line on stderr. Leave time to report the known exit even if a helper holds the pipe open.
       if (exited !== undefined && !budget.waits.expired()) await answerWithin(app.process.exited, budget.waits.remaining());
       throw launchError(setup, app.process, { exited, ready, stuck, timeout, opened }, cause);
     } finally {

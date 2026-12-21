@@ -25,7 +25,6 @@ it.each([
     const failure = opening.catch((cause: unknown) => cause);
     stderr.write('license failure');
     child.emit('exit', 3, null);
-    // The exit code must survive even when the pipe stays open past the launch deadline.
     await vi.advanceTimersByTimeAsync(closeAfterMs);
     stderr.end();
     expect(await failure).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(message) });
