@@ -1013,10 +1013,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     checkSelect(wanted) {
       const element = live();
-      if (!isSelect(element)) return { ok: false, reason: 'Element is not a <select> element', final: true };
       if (isDisabled(element)) return { ok: false, reason: 'it is disabled' };
       if (isInert(element)) return { ok: false, reason: 'it is inert (a modal or the app blocks it)' };
       if (!visible(element)) return { ok: false, reason: 'it is not visible' };
+      if (!isSelect(element)) return { ok: false, reason: 'Element is not a <select> element', final: true };
       const found = findOption(element, wanted);
       return 'index' in found ? { ok: true } : found;
     },

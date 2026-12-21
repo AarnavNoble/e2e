@@ -587,6 +587,30 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('waits on a disabled placeholder that stands in for a select until the app replaces it', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<label>Plan <input disabled id="plan" placeholder="Loading plans..."></label>'`);
+      const plan = (await onlyNode(own, '#plan')).ref;
+      const callRegistryOp = own.callRegistryOp.bind(own);
+      let checked: (state: unknown) => void = () => undefined;
+      const firstCheck = new Promise<unknown>((resolve) => {
+        checked = resolve;
+      });
+      own.callRegistryOp = (async (frameId, registryId, opName, args, dispatch) => {
+        const result = await callRegistryOp(frameId, registryId, opName, args, dispatch);
+        if (opName === 'checkSelect') checked(result);
+        return result;
+      }) as typeof own.callRegistryOp;
+      const selected = performOnNode(own, registry, plan, { kind: 'selectOption', value: 'Pro' }, call());
+      expect(await firstCheck).toEqual({ ok: false, reason: 'it is disabled' });
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#plan').outerHTML = '<select id="plan"><option>Free</option><option>Pro</option></select>'`);
+      await expect(selected).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
+    } finally {
+      await own.close();
+    }
+  });
+
   it('withholds a capture when a frame could not be masked, even once that frame went away', async () => {
     const own = await tab('/mask-fails');
     try {
