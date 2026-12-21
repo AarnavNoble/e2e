@@ -2371,6 +2371,23 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('fills at the caret a synchronous focus handler places, as it selects the contents before it focuses', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(
+        own.mainFrame,
+        `(() => {
+          document.body.innerHTML = '<input id="promo" value="SAVE10">';
+          document.querySelector('#promo').addEventListener('focus', (event) => event.target.setSelectionRange(6, 6));
+        })()`,
+      );
+      await performOnNode(own, registry, (await onlyNode(own, '#promo')).ref, { kind: 'fill', value: 'NEW', sensitive: false }, call());
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#promo').value`)).toBe('SAVE10NEW');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('rejects chained microtask focus redirection during sensitive fill', async () => {
     const own = await tab('/plain');
     try {

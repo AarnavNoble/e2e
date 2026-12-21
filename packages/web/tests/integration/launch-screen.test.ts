@@ -263,7 +263,7 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     expect(await context.screen.url()).toBe(`${url}/?step=pay`);
   });
 
-  it('locates again a field the app replaces as it takes focus, for focus() and press()', async () => {
+  it('locates again a field the app replaces as it takes focus, for focus(), press() and fill()', async () => {
     await using context = await open();
     const formula = context.screen.getByRole('textbox', { name: 'Formula bar' });
     const focusedSelection = () => context.screen.evaluate(() => {
@@ -276,6 +276,9 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/lazy-editor');
     await formula.press('ControlOrMeta+a');
     expect(await focusedSelection()).toEqual([true, 0, 5]);
+    await context.screen.navigate('/lazy-editor');
+    await formula.fill('Sum');
+    expect(await context.screen.evaluate(() => document.querySelector('input')!.value)).toBe('Sum');
   });
 
   it('presses Playwright key names and a character off the US layout on screen.keyboard', async () => {

@@ -37,7 +37,8 @@ type FillOutcome =
   | { readonly kind: 'applySet'; readonly value: string }
   | { readonly kind: 'inserted' }
   | { readonly kind: 'insert' }
-  | { readonly kind: 'lostFocus' };
+  | { readonly kind: 'lostFocus' }
+  | { readonly kind: 'replaced' };
 
 type CheckState =
   | { readonly kind: 'none' }
@@ -69,7 +70,7 @@ export interface NodeOps {
   focus(resetSelection?: boolean): 'held' | 'moved' | 'replaced' | 'none';
   blur(): void;
   checkEditable(): Readiness;
-  selectContents(): boolean;
+  selectContents(): 'held' | 'lostFocus' | 'replaced';
   insertText(text: string): boolean;
   readChecked(): boolean | null;
   checkSelect(wanted: WantedOption): Readiness;
@@ -945,20 +946,26 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     selectContents() {
       const target = live();
       const host = editingHost(target);
-      if (isHtmlEl(host)) host.focus();
-      live(false);
-      if (!holdsFocus(host)) return false;
-      if (isInput(target) || isTextArea(target)) {
-        target.select();
-        return true;
-      }
       const doc = ownerDocOf(target);
+      const field = isInput(target) || isTextArea(target);
+      let took = false;
+      const onFocus = (): void => {
+        took = true;
+      };
+      host.addEventListener('focus', onFocus, { once: true });
+      if (field) target.select();
+      if (isHtmlEl(host)) host.focus();
+      host.removeEventListener('focus', onFocus);
+      if (took && !target.isConnected && doc.activeElement !== null && doc.activeElement !== doc.body) return 'replaced';
+      live(false);
+      if (!holdsFocus(host)) return 'lostFocus';
+      if (field) return 'held';
       const range = doc.createRange();
       range.selectNodeContents(target);
       const selection = doc.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-      return true;
+      return 'held';
     },
     insertText(text) {
       const target = live();
@@ -1364,7 +1371,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
           return { kind: 'applySet', value: checked.value };
         }
       }
-      if (!ops.selectContents()) return { kind: 'lostFocus' };
+      const selected = ops.selectContents();
+      if (selected !== 'held') return { kind: selected };
       await drainMicrotasks();
       modalState = undefined;
       const target = live(false);

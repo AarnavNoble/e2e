@@ -289,10 +289,12 @@ async function focusNode(step: Step, resetSelection: boolean): Promise<void> {
   const first = !step.budget.sent;
   const outcome = await sendOp(step.budget, step, 'focus', resetSelection);
   if (outcome === 'moved') throw lostFocus();
-  if (outcome === 'replaced') {
-    if (first) step.budget.withdraw();
-    throw stale('the app replaced the element as it took focus');
-  }
+  if (outcome === 'replaced') throw replacedOnFocus(step.budget, first);
+}
+
+function replacedOnFocus(budget: CallBudget, first: boolean): EngineError {
+  if (first) budget.withdraw();
+  return stale('the app replaced the element as it took focus');
 }
 
 async function scrollIntoView(step: Step): Promise<void> {
@@ -329,12 +331,14 @@ async function fill(step: Step, value: string): Promise<void> {
   const { budget, page } = step;
   await waitReady(step, 'checkEditable');
   const inSubframe = step.frameId !== page.mainFrame;
+  const first = !budget.sent;
   const outcome = await sendOp(budget, step, 'fillValue', value);
   if (outcome.kind === 'set') {
     if (!outcome.result.ok) throw notActionable(outcome.result.reason);
     return;
   }
   if (outcome.kind === 'lostFocus') throw lostFocus();
+  if (outcome.kind === 'replaced') throw replacedOnFocus(budget, first);
   if (outcome.kind === 'inserted') return;
   if (inSubframe) {
     const ancestor = await page.checkFrameAncestors(step.frameId);
