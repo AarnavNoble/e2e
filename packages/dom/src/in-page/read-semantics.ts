@@ -2331,8 +2331,28 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return directTextOf(el) !== '' && !isReadInLine(el);
   };
 
+  const walked = new Set<Element>();
+  const emittedOptions = new Set<Element>();
+  const ownedTargetsOf = (owner: Element): Element[] => {
+    const owned: Element[] = [];
+    for (const id of (getAttr(owner, 'aria-owns') ?? '').trim().split(/\s+/)) {
+      const target = id === '' ? null : referencedElementOf(owner, id);
+      if (target !== null && owned.indexOf(target) === -1 && !isInFlatTree(element, target)) owned.push(target);
+    }
+    return owned;
+  };
+
+  const isDroppedAbove = (target: Element): boolean => {
+    for (let at = flatParentOf(target); at !== null && at !== element; at = flatParentOf(at)) {
+      const style = styleOf(at);
+      if (modal !== undefined && modal.placeOf(at) === 'ancestor' ? hidesSubtreeOfModal(at, style) : hidesSubtree(at, style)) return true;
+    }
+    return false;
+  };
+
   const walk = (el: Element, parent: number): void => {
-    if (truncated) return;
+    if (truncated || walked.has(el)) return;
+    walked.add(el);
     const tag = tagOf(el).toLowerCase();
     if (SKIP_TAGS.indexOf(tag) !== -1) return;
     const style = styleOf(el);
@@ -2359,7 +2379,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
     let nextParent = parent;
     const drawnByLabel = hidden && isDrawnByLabel(el, style);
-    const isVisible = !hidden || drawnByLabel;
+    const owned = ownedTargetsOf(el);
+    const drawnByOwned = hidden && !drawnByLabel && style?.visibility === 'visible' && owned.some((target) => !isHidden(target));
+    const isVisible = !hidden || drawnByLabel || drawnByOwned;
     if (place !== 'ancestor' && isVisible) {
       if (isInteresting(el) || isVisibleEmptyBox(el)) {
         if (nodes.length >= maxNodes) {
@@ -2367,20 +2389,22 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           return;
         }
         nextParent = include(el, parent, style);
-        if (drawnByLabel) nodes[nextParent]!.states.hidden = false;
+        if (tag === 'option') emittedOptions.add(el);
+        if (drawnByLabel || drawnByOwned) nodes[nextParent]!.states.hidden = false;
       }
     }
     if (tag === 'select') {
       let offered = 0;
       for (const option of Array.from((el as HTMLSelectElement).options)) {
         if (offered >= MAX_SELECT_OPTIONS) break;
-        if (!isOfferedOption(option)) continue;
+        if (!isOfferedOption(option) || emittedOptions.has(option)) continue;
         offered += 1;
         if (nodes.length >= maxNodes) {
           truncated = true;
           return;
         }
         const index = include(option, nextParent, styleOf(option));
+        walked.add(option);
         const node = nodes[index]!;
         node.states.hidden = false;
         node.value = null;
@@ -2393,6 +2417,9 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const shadow = shadowRootOf(el);
     if (shadow !== null) {
       for (const child of childrenOf(shadow)) walk(child, nextParent);
+    }
+    for (const target of owned) {
+      if (!walked.has(target) && !isDroppedAbove(target)) walk(target, nextParent);
     }
   };
 

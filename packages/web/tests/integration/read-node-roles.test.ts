@@ -368,6 +368,40 @@ describe('role mapping', () => {
     expect(nodes.get('tooltip')?.name).toBe('Saves the draft');
   });
 
+  it('lists what aria-owns names under its owner the way Playwright ariaSnapshot() does', async () => {
+    await page.setContent(`
+      <div role="tree" aria-label="Pinned guides" aria-owns="pinned" data-testid="tree"></div>
+      <div role="group" aria-label="A" id="a" aria-owns="b" data-testid="a"><button>In A</button></div>
+      <div role="group" aria-label="B" id="b" aria-owns="a" data-testid="b"><button>In B</button></div>
+      <div role="treeitem" id="pinned" aria-level="1" tabindex="0" data-testid="pinned">Deployment</div>
+      <div role="group" aria-label="Actions"><button id="first">First</button><button>Second</button></div>
+      <div hidden aria-owns="first"></div>
+      <div role="group" aria-label="G" aria-owns="covered"><button>Own</button></div>
+      <div aria-hidden="true"><button id="covered">Covered</button></div>
+      <div role="group" aria-label="Picked" aria-owns="picked"><button>Clear</button></div>
+      <select size="2" aria-label="Choices"><option id="picked">One</option><option>Two</option></select>
+      <select size="2" aria-label="Late"><option id="late">Three</option><option>Four</option></select>
+      <div role="group" aria-label="Later" aria-owns="late"><button>Reset</button></div>
+      <button id="early">Early</button>
+      <div role="tree" aria-label="Late tree" aria-owns="early"></div>
+    `);
+    const { tree } = await capture();
+    const shape = (node: SemanticNode): unknown[] => [node.name, ...(node.children ?? []).map(shape)];
+    expect(tree.children?.map(shape)).toEqual([
+      ['Pinned guides', ['Deployment']],
+      ['A', ['In A'], ['B', ['In B']]],
+      ['Actions', ['First'], ['Second']],
+      ['G', ['Own']],
+      ['Picked', ['Clear'], ['One']],
+      ['Choices', ['Two']],
+      ['Late', ['Three'], ['Four']],
+      ['Later', ['Reset']],
+      ['Early'],
+      ['Late tree'],
+    ]);
+    expect(tree.children?.[0]?.states?.hidden).toBeUndefined();
+  });
+
   it('derives the vocabulary roles from HTML semantics the way HTML-AAM does', async () => {
     await page.setContent(`
       <style>${EMPTY_BOXES}</style>
