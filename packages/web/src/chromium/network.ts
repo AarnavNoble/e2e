@@ -12,7 +12,7 @@ import type { Protocol } from 'devtools-protocol';
 import type { BrowserMembers, PageResponse, WebRequest, WebRoute } from '../browser.ts';
 import { configuredHeadersFor, lowercaseNames } from '../protected-app.ts';
 import { parseContinue, parseFulfill, requireNoArguments, type ContinueDecision, type FulfillDecision } from '../route-options.ts';
-import { routeMethodMatches, routePatternsEqual, toRoutePattern, toWaitPattern, type NormalizedRoutePattern } from '../route-pattern.ts';
+import { routeMethodMatches, routePatternsEqual, toRoutePattern, toWaitPattern, type NormalizedRoutePattern, type RouteLimit } from '../route-pattern.ts';
 import { message, type BackgroundHandlers } from '../support.ts';
 import { ProtocolError, type Session } from './cdp/connection.ts';
 import { isDisconnectedError } from './errors.ts';
@@ -40,6 +40,7 @@ interface Route {
   readonly matches: (url: string) => boolean;
   readonly handler: RouteArgs[1];
   readonly timeoutMs: number;
+  readonly limit: RouteLimit | undefined;
 }
 
 interface Interception {
@@ -88,7 +89,7 @@ function postDataOf(request: Protocol.Network.Request): string | undefined {
   return request.postData;
 }
 
-function requestView(request: Protocol.Network.Request): WebRequest {
+export function requestView(request: Protocol.Network.Request): WebRequest {
   const { url, method, headers } = request;
   const postData = postDataOf(request);
   return { url, method, headers: lowercaseNames(headers), ...(postData === undefined ? {} : { postData }) };
@@ -554,7 +555,7 @@ export class CdpNetworkManager {
         const preflightMethod = view.method === 'OPTIONS' ? view.headers['access-control-request-method'] : undefined;
         const isPreflight = preflightMethod !== undefined && preflightMethod !== '';
         const preflightMatched = isPreflight && this.routes.some((route) =>
-          route.matches(view.url) && routeMethodMatches(route.pattern, preflightMethod));
+          route.limit?.spent !== true && route.matches(view.url) && routeMethodMatches(route.pattern, preflightMethod));
         const sent = event.networkId && !preflightMatched ? ownerOf(event.networkId).requests.get(event.networkId) : undefined;
         const redirected = event.redirectedRequestId !== undefined || sent?.redirected === true;
         const replay = redirected && event.networkId ? ownerOf(event.networkId, 'redirects').redirects.get(event.networkId) : undefined;
@@ -670,10 +671,10 @@ export class CdpNetworkManager {
     }
   }
 
-  async addRoute(pattern: RouteArgs[0], handler: RouteArgs[1], call: EngineCall): Promise<void> {
+  async addRoute(pattern: RouteArgs[0], handler: RouteArgs[1], call: EngineCall, limit?: RouteLimit): Promise<void> {
     const normalized = toRoutePattern('context.route', pattern);
     const { matches } = urlPattern(normalized.url, () => this.settings.resolveUrl(''));
-    const route = { pattern: normalized, handler, matches, timeoutMs: call.timeoutMs };
+    const route: Route = { pattern: normalized, handler, matches, timeoutMs: call.timeoutMs, limit };
     this.routes.unshift(route);
     try {
       await this.refresh();
@@ -687,6 +688,11 @@ export class CdpNetworkManager {
   async removeRoutes(pattern: RouteArgs[0]): Promise<void> {
     const normalized = toRoutePattern('context.unroute', pattern);
     this.routes = this.routes.filter((route) => !routePatternsEqual(route.pattern, normalized));
+    await this.refresh();
+  }
+
+  async dropRoute(limit: RouteLimit): Promise<void> {
+    this.routes = this.routes.filter((route) => route.limit !== limit);
     await this.refresh();
   }
 
@@ -899,11 +905,13 @@ export class CdpNetworkManager {
       }
       await session.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
     };
-    const routes = this.routes.filter((route) => route.matches(request.url) && routeMethodMatches(route.pattern, request.method));
+    const routes = this.routes.filter((route) =>
+      route.limit?.spent !== true && route.matches(request.url) && routeMethodMatches(route.pattern, request.method));
     const release = routes.length > 0 && event.resourceType === 'Document' ? this.holdDocument(frameId) : () => undefined;
     const next = async (): Promise<void> => {
       const route = routes.shift();
       if (!route) return resume();
+      if (route.limit?.admit() === false) return next();
       let decision: Promise<void> | undefined;
       const decide = (name: string, act: () => Promise<void>): Promise<void> => {
         if (decision) return Promise.reject(new TestError('ACTION_FAILED', `route handler already decided; ${name} called twice`));
@@ -956,6 +964,8 @@ export class CdpNetworkManager {
         this.settings.handlers.fail(cause instanceof Error ? cause : new TestError('ACTION_FAILED', `route handler failed: ${message(cause)}`));
         if (!decision) await abort().catch(() => undefined);
         else await decision.catch(() => undefined);
+      } finally {
+        route.limit?.settle();
       }
     };
     if (!routes.length) return resume();

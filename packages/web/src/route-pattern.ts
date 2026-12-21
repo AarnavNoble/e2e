@@ -1,6 +1,7 @@
 import { types } from 'node:util';
 import {
   rejectUnknownKeys,
+  rejectUnknownOptions,
   TestError,
   toTextPattern,
   type TextPattern,
@@ -88,4 +89,42 @@ export function routePatternsEqual(a: NormalizedRoutePattern, b: NormalizedRoute
   if (a.url.kind === 'string' && b.url.kind === 'string') return a.url.value === b.url.value;
   if (a.url.kind === 'regexp' && b.url.kind === 'regexp') return a.url.source === b.url.source && a.url.flags === b.url.flags;
   return false;
+}
+
+export function routeTimes(options: unknown): number | undefined {
+  rejectUnknownOptions('context.route', options as object | undefined, ['times']);
+  const times = (options as { readonly times?: unknown } | undefined)?.times;
+  if (times === undefined) return undefined;
+  if (typeof times !== 'number' || !Number.isSafeInteger(times) || times < 1) {
+    throw new TestError('INVALID_ARGUMENT', 'context.route option times must be a positive safe integer');
+  }
+  return times;
+}
+
+export class RouteLimit {
+  private remaining: number;
+  private running = 0;
+  private detached = false;
+
+  constructor(times: number, private readonly detach: () => void) {
+    this.remaining = times;
+  }
+
+  get spent(): boolean {
+    return this.remaining === 0;
+  }
+
+  admit(): boolean {
+    if (this.remaining === 0) return false;
+    this.remaining -= 1;
+    this.running += 1;
+    return true;
+  }
+
+  settle(): void {
+    this.running -= 1;
+    if (this.remaining > 0 || this.running > 0 || this.detached) return;
+    this.detached = true;
+    this.detach();
+  }
 }

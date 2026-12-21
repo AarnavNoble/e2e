@@ -59,6 +59,8 @@ import { installAppLog } from './app-log.ts';
 import { environmentFacts, TraceFeed } from './trace-feed.ts';
 import { DialogRouter } from './dialogs.ts';
 import { applyPostSteps, frameSelectors, projectExpression, type ProjectedLocator } from './locators.ts';
+import { feedTrackedRequests } from './network.ts';
+import { RequestTrackerHub } from './request-tracker.ts';
 import { ROOT_NODE_ID } from './observation.ts';
 import { frameProbe } from './frame-probe.ts';
 import { probeMatches, withObservedFrame } from './observed-frame.ts';
@@ -165,6 +167,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
   };
   readonly handlers: BackgroundHandlers;
   readonly dialogs: DialogRouter;
+  readonly requestTrackers: RequestTrackerHub;
   readonly browserName: BrowserName;
   readonly testIdAttribute: string;
   private readonly attemptId: string;
@@ -189,6 +192,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     this.attemptId = options.id ?? randomUUID();
     this.handlers = new BackgroundHandlers((error) => this.emit({ type: 'error', error }));
     this.dialogs = new DialogRouter(this.handlers);
+    this.requestTrackers = new RequestTrackerHub(this.handlers);
     this.documentSetup = worker.configuredInitScripts().map((script) => ({ script }));
     const onEvent = options.onEvent;
     this.emit = (event) => {
@@ -267,13 +271,18 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
           { traced: this.trace !== undefined },
         );
         this.networkTraces.set(target, network);
+        const untracked = this.requestTrackers.addSource(() => feedTrackedRequests(target, this.requestTrackers, (page) => session.isLeftOut(page)));
         target.on('close', () => {
           this.networkTraces.delete(target);
           void network.flush(AbortSignal.abort());
+          untracked();
         });
         await installConfiguredHeaders(target, worker.credentialScope, settings.headers);
         if (granted.length > 0) await grantPermissions(target, granted, permissions === 'all');
-        for (const stored of routes) await target.route(stored.predicate, stored.handler);
+        for (const stored of Array.from(routes)) {
+          await target.route(stored.predicate, stored.handler);
+          if (!routes.includes(stored)) await target.unroute(stored.predicate, stored.handler).catch(() => undefined);
+        }
       },
       clockUsed: () => clockState.used,
       ...(persistent === undefined ? {} : { persistent }),
@@ -294,6 +303,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     this.session = undefined;
     const lease = this.lease;
     this.lease = undefined;
+    this.requestTrackers.dispose();
     try {
       if (session !== undefined) await session.close(options.signal);
     } finally {
@@ -385,6 +395,15 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     );
     if (index !== -1) this.routes.splice(index, 1);
     await context.unroute(predicate, handler);
+  }
+
+  async detachRoute(predicate: RoutePredicate, handler: RouteHandler): Promise<void> {
+    const index = this.routes.findIndex((stored) => stored.predicate === predicate && stored.handler === handler);
+    if (index !== -1) this.routes.splice(index, 1);
+    try {
+      await this.session?.current().context.unroute(predicate, handler);
+    } catch {
+    }
   }
 
   private openPage(): Page | undefined {

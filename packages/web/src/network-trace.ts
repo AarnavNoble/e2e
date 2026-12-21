@@ -2,7 +2,7 @@
 import type { EngineEvent } from '@e2e-dev/core/engine';
 
 const TRACED_RESOURCE_TYPES: ReadonlySet<string> = new Set(['fetch', 'xhr', 'document', 'eventsource', 'ping', 'beacon']);
-const NO_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+export const NO_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 export const BODY_READ_TIMEOUT_MS = 250;
 const OPEN_ERROR_RESPONSE_MS = 500;
 const FLUSH_TIMEOUT_MS = 500;
@@ -13,7 +13,7 @@ function isCancelled(errorText: string): boolean {
   return errorText === 'net::ERR_ABORTED' || errorText === 'NS_BINDING_ABORTED' || errorText.includes('cancelled');
 }
 
-function isHttpUrl(url: string): boolean {
+export function isHttpUrl(url: string): boolean {
   const protocol = URL.parse(url)?.protocol;
   return protocol === 'http:' || protocol === 'https:';
 }
@@ -22,7 +22,7 @@ function isMissingFavicon(status: number, url: string): boolean {
   return status === 404 && URL.parse(url)?.pathname === '/favicon.ico';
 }
 
-function mediaTypeOf(contentType: string | undefined): string | undefined {
+export function mediaTypeOf(contentType: string | undefined): string | undefined {
   if (contentType === undefined) return undefined;
   const media = contentType.split(';', 1)[0]?.trim().toLowerCase();
   return media === undefined || media === '' ? undefined : media;
@@ -41,7 +41,7 @@ function decodeBody(bytes: Uint8Array, charset: string | undefined): string {
   }
 }
 
-function isTextLikeMediaType(mediaType: string | undefined): boolean {
+export function isTextLikeMediaType(mediaType: string | undefined): boolean {
   return (
     mediaType === 'application/json' ||
     mediaType?.endsWith('+json') === true ||
@@ -52,7 +52,7 @@ function isTextLikeMediaType(mediaType: string | undefined): boolean {
   );
 }
 
-function declaredContentLength(header: string | undefined): number | undefined {
+export function declaredContentLength(header: string | undefined): number | undefined {
   if (header === undefined) return undefined;
   const trimmed = header.trim();
   if (!/^\d+$/.test(trimmed)) return undefined;

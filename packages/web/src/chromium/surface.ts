@@ -51,7 +51,7 @@ import { contextSettings, isPersistent, persistentContextLimit, type WebLaunchOp
 import { navigationEvent, urlResolver } from '../page-members.ts';
 import { grantedPermissions, grantPermissions } from '../permissions.ts';
 import { RefIds } from '../refs.ts';
-import { routePatternsEqual, toRoutePattern } from '../route-pattern.ts';
+import { RouteLimit, routePatternsEqual, toRoutePattern } from '../route-pattern.ts';
 import { ProviderVideo } from '../provider-video.ts';
 import type { BrowserLease } from '../provider.ts';
 import { parseStorageState, serializeStorageState, type StorageSnapshot } from '../storage-state.ts';
@@ -62,6 +62,8 @@ import type { WebSettings } from '../worker.ts';
 import { dispatchTypeText, performAtPoint, performOnNode, pressKey, WEB_ACTIONS, WEB_POINTER_ACTIONS } from './actions.ts';
 import { CdpPageLogTracker, installCdpAppLog } from './app-log.ts';
 import { CdpNetworkTrace } from './network-trace.ts';
+import { CdpRequestFeed } from './request-tracker.ts';
+import { RequestTrackerHub } from '../request-tracker.ts';
 import { createChromiumBrowser } from './browser.ts';
 import { captureScreenshot } from './capture.ts';
 import { HeldInput } from './cdp/input.ts';
@@ -129,6 +131,7 @@ interface StoredRoute {
   readonly pattern: Parameters<BrowserMembers['route']>[0];
   readonly handler: Parameters<BrowserMembers['route']>[1];
   readonly timeoutMs: number;
+  readonly limit?: RouteLimit;
 }
 
 interface Binding {
@@ -288,6 +291,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   };
   readonly handlers: BackgroundHandlers;
   readonly dialogs: DialogRouter;
+  readonly requestTrackers: RequestTrackerHub;
+  private readonly requestFeed: CdpRequestFeed;
   readonly testIdAttribute: string;
   readonly emit: (event: EngineEvent) => void;
   readonly settings: WebSettings;
@@ -340,6 +345,8 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
     this.persistent = isPersistent(this.settings);
     this.handlers = new BackgroundHandlers((error) => this.emit({ type: 'error', error }));
     this.dialogs = new DialogRouter(this.handlers);
+    this.requestTrackers = new RequestTrackerHub(this.handlers);
+    this.requestFeed = new CdpRequestFeed(this.requestTrackers);
     this.documentSetup = worker.configuredInitScripts();
     this.media = this.settings.media;
     this.viewport = this.settings.viewport;
@@ -687,6 +694,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       page: () => binding.pages.get(targetId),
       ...(info.type === 'page' && popupUrl !== undefined ? { popupUrl } : {}),
     }, this.networkTrace);
+    this.requestFeed.watch(session, () => this.pageLogs.isLeftOut(targetId));
     if (info.type === 'worker') {
       await Promise.all([
         binding.network.attachSession(session, 'worker'),
@@ -1167,6 +1175,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   private async closeHandle(options: EngineDisposeOptions): Promise<void> {
     this.lifetime.abort();
+    this.requestTrackers.dispose();
     this.generation = {};
     this.tabs.dropAll();
     this.shown = undefined;
@@ -1258,15 +1267,37 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
   }
 
   private async replayRoutes(network: CdpNetworkManager): Promise<void> {
-    for (const route of this.routes) await network.addRoute(route.pattern, route.handler, { ...unboundCall(), timeoutMs: route.timeoutMs });
+    for (const route of Array.from(this.routes)) await network.addRoute(route.pattern, route.handler, { ...unboundCall(), timeoutMs: route.timeoutMs }, route.limit);
   }
 
-  route(pattern: StoredRoute['pattern'], handler: StoredRoute['handler'], call: EngineCall): Promise<void> {
+  route(pattern: StoredRoute['pattern'], handler: StoredRoute['handler'], call: EngineCall, times?: number): Promise<void> {
     return this.routeOps.run(async () => {
       const binding = this.current();
-      await binding.network.addRoute(pattern, handler, call);
-      this.routes.push({ pattern, handler, timeoutMs: call.timeoutMs });
+      const stored: StoredRoute = {
+        pattern,
+        handler,
+        timeoutMs: call.timeoutMs,
+        ...(times === undefined ? {} : { limit: new RouteLimit(times, () => this.detachRoute(stored)) }),
+      };
+      this.routes.push(stored);
+      try {
+        await binding.network.addRoute(pattern, handler, call, stored.limit);
+      } catch (cause) {
+        const index = this.routes.indexOf(stored);
+        if (index !== -1) this.routes.splice(index, 1);
+        throw cause;
+      }
     }, call.signal);
+  }
+
+  private detachRoute(stored: StoredRoute): void {
+    const { limit } = stored;
+    const index = this.routes.indexOf(stored);
+    if (index !== -1) this.routes.splice(index, 1);
+    if (limit === undefined) return;
+    void this.routeOps.run(async () => {
+      await this.binding?.network.dropRoute(limit);
+    }).catch(() => undefined);
   }
 
   unroute(pattern: StoredRoute['pattern'], signal?: AbortSignal): Promise<void> {

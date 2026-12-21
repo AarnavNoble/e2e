@@ -1,5 +1,18 @@
 import type { WebResponse as CoreWebResponse } from '@e2e-dev/core/engine';
-import type { WebContext, Dialog, PageResponse, RouteContinueOverrides, RouteFulfillResponse, RouteMatcher, WebRequest, WebResponse, WebRoute } from '../../src/index.ts';
+import type {
+  Dialog,
+  PageResponse,
+  RequestTracker,
+  RouteContinueOverrides,
+  RouteFulfillResponse,
+  RouteMatcher,
+  RouteOptions,
+  TrackedRequest,
+  WebContext,
+  WebRequest,
+  WebResponse,
+  WebRoute,
+} from '../../src/index.ts';
 
 ({ json: { ok: true }, contentType: 'application/vnd.quote+json' }) satisfies RouteFulfillResponse;
 ({ path: 'fixtures/quote.json', status: 201 }) satisfies RouteFulfillResponse;
@@ -33,6 +46,37 @@ declare const context: WebContext;
 void (context.waitForDownload(async () => {}).then(file => file.path) satisfies Promise<string>);
 void (context.unrouteAll() satisfies Promise<void>);
 void (context.route({ method: 'POST', url: '**/api/orders' }, () => {}) satisfies Promise<void>);
+void (context.route({ method: 'POST', url: '**/api/orders' }, () => {}, { times: 2 }) satisfies Promise<void>);
+({ times: 1 }) satisfies RouteOptions;
+// @ts-expect-error route options only accepts `times`
+void context.route('**/api/orders', () => {}, { timeout: 100 });
+void (context.trackRequests() satisfies Promise<RequestTracker>);
+void (context.trackRequests('**/api/orders', { captureBodies: false }) satisfies Promise<RequestTracker>);
+void (context.trackRequests({ method: 'POST', url: '**/api/orders' }) satisfies Promise<RequestTracker>);
+void (context.trackRequests((request) => request.method === 'POST') satisfies Promise<RequestTracker>);
+// @ts-expect-error trackRequests filter predicate must be synchronous
+void context.trackRequests(async (request) => request.method === 'POST');
+// @ts-expect-error trackRequests options only accepts `captureBodies`
+void context.trackRequests('**/api/orders', { timeout: 100 });
+
+declare const tracker: RequestTracker;
+void (tracker.requests() satisfies readonly TrackedRequest[]);
+tracker.count satisfies number;
+void (tracker.first() satisfies TrackedRequest | undefined);
+void (tracker.last() satisfies TrackedRequest | undefined);
+void (tracker.at(0) satisfies TrackedRequest | undefined);
+void (tracker.waitFor() satisfies Promise<TrackedRequest>);
+void (tracker.waitFor({ stage: 'request', timeout: 500 }) satisfies Promise<TrackedRequest>);
+void (tracker.waitFor(async (entry) => entry.response?.status === 201, { stage: 'settled' }) satisfies Promise<TrackedRequest>);
+void (tracker.stop() satisfies Promise<void>);
+// @ts-expect-error `stage` only accepts 'request' or 'settled'
+void tracker.waitFor({ stage: 'response' });
+// @ts-expect-error TrackedRequest fields are read-only
+(tracker.first()!).state = 'failed';
+declare const trackedEntry: TrackedRequest;
+// @ts-expect-error TrackedRequest.response is optional and must be narrowed before reading it
+trackedEntry.response.status satisfies number;
+trackedEntry.response?.ok satisfies boolean | undefined;
 void (context.unroute({ method: 'POST', url: '**/api/orders' }) satisfies Promise<void>);
 void (context.waitForResponse({ method: 'POST', url: '**/api/orders' }) satisfies Promise<WebResponse>);
 declare const fromWeb: WebResponse;

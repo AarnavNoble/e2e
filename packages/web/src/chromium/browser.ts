@@ -8,7 +8,7 @@ import {
   type ViewportSize,
 } from '@e2e-dev/core/engine';
 import { urlPattern } from '@e2e-dev/dom';
-import type { BrowserMembers, CookieFilter, PageResponse, RouteMatcher, WebMetadata, WebRequest, WebRoute } from '../browser.ts';
+import type { BrowserMembers, CookieFilter, PageResponse, RouteMatcher, RouteOptions, WebMetadata, WebRequest, WebRoute } from '../browser.ts';
 import { clockInstallLabel, clockTicks, clockTicksLabel, clockTime, clockTimeLabel, pausedInThePast, translateClockError, type ClockCall } from '../clock.ts';
 import { cookieUrlsLabel, resolveCookieUrls } from '../cookies.ts';
 import type { DialogHandler } from '../dialogs.ts';
@@ -16,7 +16,16 @@ import { initScriptLabel, testInitScriptSource } from '../init-scripts.ts';
 import { MEDIA_KEYS, mediaLabel, mediaProblem, type WebMedia } from '../media.ts';
 import { obj } from '../objects.ts';
 import { callTimedOut } from '../operation-budget.ts';
-import { patternLabel, toRoutePattern } from '../route-pattern.ts';
+import {
+  compileTrackPattern,
+  createRequestTracker,
+  parseTrackRequestsOptions,
+  trackPatternLabel,
+  type RequestTracker,
+  type TrackRequestsOptions,
+  type TrackRequestsPattern,
+} from '../request-tracker.ts';
+import { patternLabel, routeTimes, toRoutePattern } from '../route-pattern.ts';
 import { ProtocolError } from './cdp/connection.ts';
 import { clearCookies, getCookies, setCookies } from './cookies.ts';
 import type { DownloadWait } from './downloads.ts';
@@ -84,11 +93,23 @@ export function createChromiumBrowser(surface: ChromiumSurface, step: EngineStep
       const source = await testInitScriptSource(script, rest.length === 0 ? undefined : { arg: rest[0] }, (file) => surface.projectPath(file));
       await surface.guard(call, 'addInitScript', () => surface.addInitScript(source));
     }) as BrowserMembers['addInitScript'],
-    route: step<[pattern: Pattern, handler: (route: WebRoute) => void | Promise<void>], void>(
+    route: step<[pattern: Pattern, handler: (route: WebRoute) => void | Promise<void>, options?: RouteOptions], void>(
       { name: 'context.route', label: (pattern) => patternLabel(pattern) },
-      (call, pattern, handler) => {
+      (call, pattern, handler, options) => {
         urlPattern(toRoutePattern('context.route', pattern).url, baseHref);
-        return surface.guard(call, 'route', () => surface.route(pattern, handler, call));
+        const times = routeTimes(options);
+        return surface.guard(call, 'route', () => surface.route(pattern, handler, call, times));
+      },
+    ),
+    trackRequests: step<[pattern?: TrackRequestsPattern, options?: TrackRequestsOptions], RequestTracker>(
+      { name: 'context.trackRequests', label: (pattern) => trackPatternLabel(pattern) },
+      (call, pattern, options) => {
+        const parsed = parseTrackRequestsOptions(options);
+        const compiled = compileTrackPattern(pattern, baseHref);
+        return surface.guard(call, 'trackRequests', async () => {
+          surface.network();
+          return createRequestTracker(surface.requestTrackers, step, compiled, parsed);
+        });
       },
     ),
     unroute: step({ name: 'context.unroute', label: (pattern) => patternLabel(pattern) }, (call, pattern: Pattern) =>
