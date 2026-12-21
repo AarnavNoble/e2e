@@ -296,15 +296,25 @@ describe('names from content and precedence', () => {
       <label for="named">Label text</label><input id="named" aria-label="Aria text" data-testid="labelled">
       <span id="first">First</span><span id="second"><img src="${PIXEL}" alt="Pic"></span>
       <button aria-labelledby="first second" data-testid="two-references">x</button>
+      <span id="delivery">Recovery code delivery</span>
+      <label for="destination" aria-labelledby="delivery">Delivery method</label><input id="destination" data-testid="label-referenced">
+      <fieldset data-testid="legend-labelled"><legend aria-label="Account recovery">Backup settings</legend></fieldset>
+      <label for="email" title="Email"></label><input id="email" data-testid="label-titled">
     `);
     const { tree } = await capture();
     const byTestId = new Map(flatten(tree).map((node) => [node.testId, node]));
     expect(byTestId.get('referenced')).toMatchObject({ role: 'textbox', name: 'Shipping address' });
     expect(byTestId.get('labelled')).toMatchObject({ role: 'textbox', name: 'Aria text' });
     expect(byTestId.get('two-references')).toMatchObject({ role: 'button', name: 'First Pic' });
+    expect(byTestId.get('label-referenced')).toMatchObject({ role: 'textbox', name: 'Recovery code delivery' });
+    expect(byTestId.get('legend-labelled')).toMatchObject({ role: 'group', name: 'Account recovery' });
+    expect(byTestId.get('label-titled')).toMatchObject({ role: 'textbox', name: 'Email' });
     expect(await locatedTestId('textbox', 'Shipping address')).toBe('referenced');
     expect(await locatedTestId('textbox', 'Aria text')).toBe('labelled');
     expect(await locatedTestId('button', 'First Pic')).toBe('two-references');
+    expect(await locatedTestId('textbox', 'Recovery code delivery')).toBe('label-referenced');
+    expect(await locatedTestId('group', 'Account recovery')).toBe('legend-labelled');
+    expect(await locatedTestId('textbox', 'Email')).toBe('label-titled');
     expect(await page.getByRole('textbox', { name: 'Address', exact: true }).count()).toBe(0);
   });
 

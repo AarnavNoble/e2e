@@ -1434,9 +1434,10 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       })
         .replace(/\s+/g, ' ')
         .trim();
+    const readsAccname = (target: Element): boolean => accnameOnly || hasOwnName(target);
     if (labels.length > 0) {
       const joined = labels
-        .map((label) => (accnameOnly ? accnameOf(label) : nameTextOf(label, true, el)))
+        .map((label) => (readsAccname(label) ? accnameOf(label) : nameTextOf(label, true, el)))
         .filter((text) => text !== '')
         .join(' ')
         .trim();
@@ -1447,7 +1448,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     if (alternative !== null) return alternative;
     const caption = namingChildOf(el);
     if (caption !== undefined) {
-      const captionText = accnameOnly ? accnameOf(caption) : nameTextOf(caption, true);
+      const captionText = readsAccname(caption) ? accnameOf(caption) : nameTextOf(caption, true);
       if (captionText !== '') return captionText;
     }
     if (isButtonInput(el)) {
