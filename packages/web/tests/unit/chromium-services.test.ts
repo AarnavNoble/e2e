@@ -565,7 +565,7 @@ describe('direct Chromium services', () => {
     expect(errors).toEqual([]);
   });
 
-  it('decodes supported route.fetch encodings with matching headers and preserves unsupported ones', async () => {
+  it('decodes supported route.fetch encodings and keeps the upstream encoding headers', async () => {
     const { manager, errors } = network();
     await manager.attachSession(session);
     await navigate(session);
@@ -583,7 +583,7 @@ describe('direct Chromium services', () => {
     }, call());
     expect(await evaluate(`fetch('/compressed').then(async r => [
       r.headers.get('content-encoding'), r.headers.get('content-length'), await r.text()
-    ])`)).toEqual([null, String(Buffer.byteLength('żółw')), 'żółw']);
+    ])`)).toEqual(['gzip', String(gzipSync('żółw').byteLength), 'żółw']);
     expect(await evaluate("fetch('/encoded').then(r => r.json())")).toEqual({ encoding: 'custom', length: null, body: 'opaque' });
     expect(errors).toEqual([]);
   });

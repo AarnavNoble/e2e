@@ -126,7 +126,7 @@ function rawHttpRequest(
   headers: HeadersMap,
   payload: string | Buffer<ArrayBuffer> | undefined,
   signal: AbortSignal,
-): Promise<{ readonly url: string; readonly status: number; readonly statusText: string; readonly headers: HeadersMap; readonly setCookies: readonly string[]; readonly body: Buffer; readonly decoded: boolean }> {
+): Promise<{ readonly url: string; readonly status: number; readonly statusText: string; readonly headers: HeadersMap; readonly setCookies: readonly string[]; readonly body: Buffer }> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const transport = parsed.protocol === 'https:' ? https : http;
@@ -164,21 +164,14 @@ function rawHttpRequest(
           }
         }
         let body: Buffer = rawBytes;
-        let decoded = false;
         const encodings = responseHeaders['content-encoding']?.toLowerCase().split(',').map((e) => e.trim()).filter(Boolean);
         if (!bodyless && encodings !== undefined && encodings.length > 0 && rawBytes.byteLength > 0) {
           try {
-            const plain = decodeBody(rawBytes, encodings);
-            if (plain !== undefined) {
-              body = plain;
-              decoded = true;
-              delete responseHeaders['content-encoding'];
-              responseHeaders['content-length'] = String(body.byteLength);
-            }
+            body = decodeBody(rawBytes, encodings) ?? rawBytes;
           } catch {
           }
         }
-        resolve({ url, status, statusText: res.statusMessage ?? '', headers: responseHeaders, setCookies, body, decoded });
+        resolve({ url, status, statusText: res.statusMessage ?? '', headers: responseHeaders, setCookies, body });
       });
       res.on('close', () => {
         if (!completed) reject(new Error('upstream connection closed prematurely'));
@@ -834,13 +827,6 @@ export class CdpNetworkManager {
         return webResponse(result.url, result.status, result.statusText, responseHeaders, body);
       }
       const bytes = Buffer.from(await raceAbort(() => result.arrayBuffer(), signal, 'route.fetch'));
-      const bodyless = request.method.toUpperCase() === 'HEAD' || result.status === 204 || result.status === 304 || (result.status >= 100 && result.status < 200);
-      const encodings = responseHeaders['content-encoding']?.toLowerCase().split(',').map((encoding) => encoding.trim());
-      const undecodedZstd = encodings?.includes('zstd') === true && bytes.length >= 4 && bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd;
-      if (!bodyless && !undecodedZstd && encodings?.every((encoding) => ['gzip', 'x-gzip', 'deflate', 'br', 'zstd'].includes(encoding))) {
-        delete responseHeaders['content-encoding'];
-        responseHeaders['content-length'] = String(bytes.byteLength);
-      }
       const body = async (): Promise<Buffer> => Buffer.from(bytes);
       return webResponse(result.url, result.status, result.statusText, responseHeaders, body);
     } catch (cause) {
