@@ -675,6 +675,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     let bottom = Math.min(viewHeight(), box.bottom);
     const clip = (parent: Element, style: CSSStyleDeclaration): void => {
       if (parent === document.documentElement || parent === document.body || style.overflow === 'visible') return;
+      if (isSvgEl(parent) && parent.ownerSVGElement !== null && tagOf(parent) !== 'foreignObject') return;
       const inner = elRect(parent);
       const { offsetWidth, offsetHeight } = parent instanceof HTMLElement ? parent : { offsetWidth: 0, offsetHeight: 0 };
       if (style.overflowX !== 'visible') {

@@ -890,6 +890,17 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('taps a fully visible shape inside a nested svg without scrolling the page', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<style>body{margin:0;height:1600px}</style><svg width="600" height="560"><svg x="50" y="420" width="120" height="120"><rect id="tile" width="120" height="120" onclick="this.dataset.scrollY = String(scrollY)"/></svg></svg>'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#tile')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<string>(own.mainFrame, `document.querySelector('#tile').dataset.scrollY`)).toBe('0');
+    } finally {
+      await own.close();
+    }
+  });
+
   it('drags with HTML drag events inside a frame an ancestor scales', async () => {
     const own = await tab('/scaled-drag');
     try {
