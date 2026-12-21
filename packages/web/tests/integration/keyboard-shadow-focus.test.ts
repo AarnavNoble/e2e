@@ -62,6 +62,12 @@ describe.each(['open', 'closed'] as const)('%s shadow focus', (mode) => {
     await surface.keyboard.type({ text: 'a', replace: false }, operation());
     expect(await page.evaluate(() => document.body.getAttribute('data-keys'))).toBe('1');
   });
+
+  it.each(['<button role="combobox button">Seat</button>', '<button role="menuitemradio">Quote</button>'])('lets keystrokes reach a focused typeahead button: %s', async (html) => {
+    await focusShadow(mode, html);
+    await surface.keyboard.type({ text: 'w', replace: false }, operation());
+    expect(await page.evaluate(() => document.body.getAttribute('data-keys'))).toBe('1');
+  });
 });
 
 it('does not mistake the iframe host for an editable control when its button has focus', async () => {

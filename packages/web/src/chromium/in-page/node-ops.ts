@@ -137,7 +137,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     'tab', 'table', 'tablist', 'tabpanel', 'term', 'textbox', 'time', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid',
     'treeitem',
   ]);
-  const TYPEAHEAD_ROLES = new Set(['listbox', 'option', 'tree', 'treeitem', 'menu', 'menubar', 'menuitem', 'combobox', 'grid', 'gridcell', 'radiogroup', 'tablist', 'tab']);
+  const TYPEAHEAD_ROLES = new Set(['listbox', 'option', 'tree', 'treeitem', 'menu', 'menubar', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'combobox', 'grid', 'gridcell', 'radiogroup', 'tablist', 'tab']);
   const TYPED_PICKER_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week']);
   const INTERACTIVE = 'a,button,input,select,textarea,summary,[contenteditable],[role="button"],[role="link"]';
   const FOLLOW_LABEL_STOPS = 'a, input, textarea, button, select, option, optgroup';
@@ -1369,7 +1369,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       if (isEditableEl(active)) return true;
       if (isTextArea(active)) return !active.readOnly && !active.disabled;
       if (isInput(active) && (active.readOnly || active.disabled)) return false;
-      if (TYPEAHEAD_ROLES.has(elGetAttr(active, 'role') ?? '')) return true;
+      if (TYPEAHEAD_ROLES.has(explicitRole(active))) return true;
       if (isInput(active)) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
       const activeDoc = ownerDocOf(active);
       if (active === activeDoc.body || active === activeDoc.documentElement) return false;
