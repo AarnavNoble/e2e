@@ -1043,10 +1043,10 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     setFiles(files, inDocument = true) {
       const input = fileInput(inDocument);
       if (files.length > 1 && !input.multiple && !input.webkitdirectory) throw new Error('Non-multiple file input can only accept single file');
-      const transfer = new DataTransfer();
+      const transfer = new globalThis.DataTransfer();
       for (const file of files) {
-        const entry = new File(
-          [Uint8Array.from(atob(file.base64), (character) => character.charCodeAt(0))],
+        const entry = new globalThis.File(
+          [globalThis.Uint8Array.from(globalThis.atob(file.base64), (character) => character.charCodeAt(0))],
           file.name,
           { type: file.mimeType, ...(file.lastModified === undefined ? {} : { lastModified: file.lastModified }) },
         );
