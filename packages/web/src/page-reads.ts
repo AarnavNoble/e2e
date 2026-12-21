@@ -1,10 +1,10 @@
 import {
+  Deadline,
   pollCondition,
   rejectUnknownOptions,
   TestError,
   timeoutOption,
   toTextPattern,
-  waitDeadline,
   type EngineCall,
   type EngineStepFactory,
 } from '@e2e-dev/core/engine';
@@ -23,7 +23,7 @@ interface BrowserSample {
 }
 
 async function poll(call: EngineCall, name: string, label: string, read: (call: EngineCall) => Promise<BrowserSample>): Promise<void> {
-  const deadline = waitDeadline(call.timeoutMs);
+  const deadline = new Deadline(call.timeoutMs);
   let last: BrowserSample | undefined;
   await pollCondition({
     deadline,
