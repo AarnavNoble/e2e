@@ -1,0 +1,323 @@
+---
+title: Espresso からの移行
+description: 既存の APK とビュー ID をそのまま使い、Espresso のマッチャー、アクション、アサーション、ルールの対応表を使って Android の Espresso テストを e2e へ移行します。
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `このプロジェクトの Android Espresso テストを、テストクラスごとに e2e へ移行してください。ドキュメント: \`https://e2e.com/docs/migrate/espresso.md\` と \`https://e2e.com/docs/mobile.md\`
+
+1. 移行ガイドとモバイルガイドを読んでください。
+2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
+3. e2e のテストは Node 上で動作し、デフォルトでは TypeScript、または JavaScript で記述します。Android プロジェクトの隣に \`e2e/\` フォルダーを作り、テスト用プロジェクトにしてください。
+4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id> --engine mobile\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。生成されたサンプルは対象に合わせて書き換えるか、削除してください。
+5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
+6. Android のビルドとインストルメンテーションの設定を \`e2e/e2e.config.ts\` に移してください。生成されたターゲットを \`mobile({ platform: 'android' })\` と \`app: { bundleId, appPath, launchArguments, permissions }\` を使う Android ターゲットに置き換えます。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
+7. 依存関係をインストールし、\`npx e2e doctor\`（e2e 0.23.0 以降）を実行して、報告された問題を修正してください。
+8. \`androidTest/\` 配下の Espresso テストクラスを一覧にし、どれから移行するか私に確認してください。\`IdlingResource\` や壊れやすいマッチャーチェーンに依存するエンドツーエンドのユーザーフローを提案してください。
+9. そのクラスの各 Espresso 呼び出しを「e2e にまだない機能」と照合してください。「現在使える方法」または「代わりに使う方法」を使うか、ホワイトボックステスト（\`FragmentScenario\`、インプロセスの DI フェイク、\`espresso-intents\` など）は Espresso に残して理由を説明してください。テストは \`app.open()\` から始め、\`e2e/tests/\` 配下の \`.e2e.ts\` ファイルに書き換えてください。
+10. \`app.open()\` から始めてください。エージェントステップを使う場合は、ユーザーフローに \`agent.act\` を優先してください。最後はロケーターアサーションで終えてください。
+11. \`./gradlew installDebug\` でデバッグ APK をビルドしてインストールし、\`npx e2e run <file>\` で新しいファイルを実行して、成功するまで修正してください。Espresso テストは、削除してよいと私が確認するまで残してください。
+12. 移行したテスト、Espresso に残したテスト、それぞれの理由をまとめてください。`;
+
+e2e は、通常のデバッグ APK またはリリース APK を使い、エミュレーターや接続されたスマートフォン上でアプリプロセスの外から Android アプリをテストします。
+インストルメンテーション APK や `IdlingResource` のコードは不要です。`R.id.*` のビュー ID は `getByTestId` でそのまま使え、
+テストクラスごとに移行する間、両方のスイートで同じエミュレーターを共有できます。
+
+例では Kotlin を使っています。Java の Espresso テストでも対応関係は同じです。
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+複数セッションにわたる移行では、[`e2e` スキル](/migrate#let-an-agent-migrate-the-suite)をインストールしておくと、元のスイートを成功させたまま、エージェントが 1 スライスずつ移植を進められます。
+
+## 設定の移行
+
+<Note>[モバイルガイド](/mobile)で Android ターゲットを、[クイックスタート](/quickstart)でモデルを設定してください。モデルが必要なのはエージェントステップだけです。e2e プロジェクトは Android アプリの隣の `e2e/` フォルダーに配置します。</Note>
+
+| Espresso / Gradle | e2e |
+| --- | --- |
+| `build.gradle.kts` の `applicationId` | ターゲットの `app: { bundleId }` |
+| デバッグまたはリリース APK（`app-debug.apk`） | `app: { appPath }`。`androidTest` APK のビルドやインストールは不要 |
+| `testInstrumentationRunnerArguments` | アプリが読む値は `app.launchArguments`（extra 名から値へのオブジェクト、または `am start` のフラグリスト。起動 `Intent` から読み取り）に移します。ランナーの制御は別に対応します: フィルターは `--tag` や `--grep`、シャーディングは `e2e run --shard <index>/<total>`、`clearPackageData` は `context.storage.clear()` |
+| `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`、またはマニフェストが宣言するすべての実行時権限には `app.permissions: 'all'` |
+| `clearPackageData: true`（Test Orchestrator） | テスト冒頭の `app.open()` の前に `context.storage.clear()` |
+| `ANDROID_SERIAL` または接続されたデバイス | `mobile({ platform: 'android', device: 'emulator-5554' })` |
+| Gradle Managed Devices、並列デバイス | `device: ['emulator-5554', 'emulator-5556']` と `workers: 2`、または[ホスト型デバイスプロバイダー](/mobile#hosted-devices)。CI ジョブ間の分割は `--shard <index>/<total>` |
+| `ActivityScenarioRule(MainActivity::class.java)` | テストまたは `beforeEach` 内の `app.open()` |
+
+```ts title="e2e/e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      name: 'android',
+      engine: mobile({ platform: 'android' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+        launchArguments: { e2e: true },
+        permissions: { notifications: 'grant' },
+      },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+APK を再インストールせずにオンボーディングを繰り返しテストするには、最初の起動前にインストール済みアプリのデータを消去します。
+`context.storage.clear()` はアプリを閉じた状態にするため、最初の起動でテストの Intent extra を使えます。
+テストの Intent extra はターゲットの `launchArguments` を置き換えるため、引き続き必要な extra もすべて含めてください。
+
+```ts
+await context.storage.clear();
+await app.open({ launchArguments: { e2e: true, deviceId: 'test-device' } });
+```
+
+## テストを 1 つ書き換える
+
+`IdlingResource` や壊れやすいマッチャーチェーンに依存するエンドツーエンドのフローから始めます。
+
+```kotlin title="Espresso"
+@RunWith(AndroidJUnit4::class)
+class LoginTest {
+    @get:Rule
+    val activityRule = ActivityScenarioRule(MainActivity::class.java)
+
+    @Test
+    fun signsIn() {
+        onView(withId(R.id.email)).perform(typeText("ada@example.test"), closeSoftKeyboard())
+        onView(withId(R.id.password)).perform(typeText("hunter2"), closeSoftKeyboard())
+        onView(withId(R.id.sign_in)).perform(click())
+        onView(withText("Welcome, Ada")).check(matches(isDisplayed()))
+    }
+}
+```
+
+```ts title="e2e/tests/login.e2e.ts"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('email').fill('ada@example.test');
+  await screen.getByTestId('password').fill('hunter2');
+  await screen.keyboard.dismiss();
+  await screen.getByTestId('sign_in').tap();
+  await expect(screen.getByText('Welcome, Ada')).toBeVisible({ timeout: 10_000 });
+});
+```
+
+- アプリは自動では起動しないため、テストは `app.open()` から始めます。
+- 操作は対象のビューを待ち、アサーションはリトライするため、`IdlingResource` は不要になります。
+  ソフトキーボードが次のコントロールを覆う可能性がある場合は、`screen.keyboard.dismiss()` を残してください。
+
+スクリプト化した一連のタップが頻繁に壊れる箇所は、1 つの `agent.act` のゴールに置き換えられます。
+[リプレイキャッシュ](/cache)は後続の検証が成功した時点で操作を記録し、次回はモデルを呼ばずに再生します。
+パスワードは、モデルに渡されない[認証情報の設定](/authentication)に入れます。
+
+```ts
+import { credentials } from 'e2e';
+
+const ada = credentials.user('ada');
+await agent.act('sign in as {username}', { params: { username: ada.username, password: ada.password } });
+```
+
+## マッチャーの書き換え
+
+| Espresso（`ViewMatchers`） | e2e |
+| --- | --- |
+| `withId(R.id.email)` | `screen.getByTestId('email')`。`<package>:id/` 接頭辞は省略可能。`android.R.id.button1` のような Android フレームワーク ID には `'android:id/button1'` を渡す |
+| `withText("Sign in")`, `withText(R.string.sign_in)` | `screen.getByText('Sign in')`。e2e はリソース定数ではなく描画済みテキストと照合 |
+| `withText(containsString("Welcome"))` | `screen.getByText('Welcome', { exact: false })`、または `screen.getByText(/Welcome/)` |
+| `withContentDescription("Close")` | `screen.getByLabel('Close')` |
+| `withHint("Email")` | `screen.getByPlaceholder('Email')` |
+| `isAssignableFrom(Button::class.java)` | `screen.getByRole('button')`、または `screen.getByRole('button', 'Sign in')` |
+| `allOf(withId(R.id.item), hasDescendant(withText("Milk")))` | 完全一致なら `screen.getByTestId('item').filter({ has: screen.getByText('Milk') })`、大文字・小文字を区別しない部分一致なら `.filter({ hasText: 'Milk' })` |
+| `allOf(withId(R.id.delete), isDescendantOfA(withId(R.id.row)))` | `screen.getByTestId('row').getByTestId('delete')` |
+| `allOf(withText("Delete"), isDisplayed())` | `screen.getByText('Delete', { visible: true })` |
+| 独自の `withIndex(matcher, 2)` ヘルパー | `.nth(2)`。最初の一致は `.first()` |
+| Jetpack Compose の `Modifier.testTag("name")` | ルートの composable に `semantics { testTagsAsResourceId = true }` を設定したうえで `screen.getByTestId('name')` |
+
+- `getByText`、`getByLabel`、`getByTestId` は、大文字と小文字も含めて文字列全体に一致します。
+  `RegExp` を渡すか、テキストやラベルを大文字と小文字を区別せず部分一致させるには `{ exact: false }` を指定します。
+- Espresso の `AmbiguousViewMatcherException` と同様に、e2e の操作は一致が 1 つであることを要求し、複数一致では `LOCATOR_AMBIGUOUS` で失敗します。
+  `.filter()`、`.first()`、`.nth()` で絞り込んでください。
+- クエリで表現できないセレクターには、agent-device のセレクター構文で `screen.locator('role=text label="Total"')` を使います。
+
+## 各呼び出しの対応付け
+
+<AccordionGroup>
+<Accordion title="ViewActions とジェスチャー">
+
+| Espresso | e2e |
+| --- | --- |
+| `click()`, `doubleClick()`, `longClick()` | `.tap()`、`.doubleTap()`、`.longPress()` |
+| `typeText("a")` | `.pressSequentially('a')`。アプリが文字ごとのキーイベントに依存する場合は `.pressSequentially('a', { delay: 50 })` |
+| `typeTextIntoFocusedView("a")` | `screen.keyboard.type('a')` |
+| `replaceText("a")`, `clearText()` | `.fill('a')`、`.clear()` |
+| `pressImeActionButton()`, `pressKey(KeyEvent.KEYCODE_ENTER)`, `pressKey(KeyEvent.KEYCODE_DEL)` | `.press('Enter')`、`.press('Backspace')`。BrowserStack、TestMu AI、Revyl の Android デバイスでは、Backspace は [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard) になるため、代わりに短くしたテキストを `.fill()` で入力してください |
+| `closeSoftKeyboard()` | `screen.keyboard.dismiss()` |
+| `Espresso.pressBack()`, `pressBackUnconditionally()` | `screen.back()` |
+| `scrollTo()` | `screen.scrollUntilVisible(locator)` |
+| `swipeUp()`, `swipeDown()`, `swipeLeft()`, `swipeRight()` | `.swipe({ direction: 'down' \| 'up' \| 'right' \| 'left' })`。Espresso は指の方向、e2e はコンテンツの方向を指定 |
+| `RecyclerViewActions.scrollTo(hasDescendant(withText("x")))` | `list.scrollUntilVisible(screen.getByText('x'))` |
+| `RecyclerViewActions.actionOnItemAtPosition(n, click())` | 安定したアイテム ID や一意のテキストまでスクロール（`const row = screen.getByText('Item 12'); await list.scrollUntilVisible(row); await row.tap()`）。`.nth(n)` は現在アタッチされている行のみをインデックスするため、再利用リストのスクロールでずれます |
+| `DrawerActions.open()`, `DrawerActions.close()` | ナビゲーションボタンをタップ、または左端からの `screen.swipe({ from, to })` |
+| `Espresso.openActionBarOverflowOrOptionsMenu()` | オーバーフローボタンをタップ（`screen.getByLabel('More options').tap()`） |
+| `onData(...)`（`AdapterView`） | `list.scrollUntilVisible(screen.getByText('...'))` |
+
+</Accordion>
+<Accordion title="ViewAssertions とマッチャー">
+
+| Espresso | e2e |
+| --- | --- |
+| `check(matches(isDisplayed()))` | `await expect(locator).toBeVisible()` |
+| `check(matches(not(isDisplayed())))` | `await expect(locator).toBeHidden()`。Espresso とは異なり、`toBeHidden()` はノードが存在しない場合にも成功します（Android は `GONE` と `INVISIBLE` のビューをアクセシビリティツリーから除外します）。同じ画面上で表示されている目印を先に検証するか、アタッチ済みかつ非表示であること自体が重要な場合は Espresso に残してください |
+| `check(doesNotExist())` | `await expect(locator).toBeAttached({ attached: false })` |
+| `check(matches(withText("t")))` | `await expect(locator).toHaveText('t')` |
+| `check(matches(withText(containsString("t"))))` | `await expect(locator).toContainText('t')` |
+| `check(matches(isEnabled()))`, `not(isEnabled())` | `await expect(locator).toBeEnabled()`、`await expect(locator).toBeDisabled()` |
+| `check(matches(isChecked()))`, `isNotChecked()` | `await expect(locator).toBeChecked()`、`await expect(locator).toBeChecked({ checked: false })` |
+| `check(matches(isSelected()))` | `await expect(locator).toBeSelected()` |
+| `check(matches(withContentDescription("l")))` | `await expect(locator).toHaveAccessibleName('l')` |
+| `check(matches(withEffectiveVisibility(Visibility.VISIBLE)))` | `await expect(locator).toBeVisible()` |
+
+</Accordion>
+<Accordion title="Activity、ルール、デバイス">
+
+| Espresso / JUnit | e2e |
+| --- | --- |
+| `ActivityScenario.launch(MainActivity::class.java)` | `app.open()` |
+| ディープリンク URI を含む `ActivityScenario.launch(intent)` | `screen.navigate('myapp://orders/42')` |
+| extra を含む `ActivityScenario.launch(intent)` | `app.open({ restart: true, launchArguments: { ... } })` |
+| `scenario.recreate()` | 構成変更をテストするには、`context.setOrientation('landscape-left')` で回転して戻します。Activity の再生成と状態復元そのものが必要なテストは Espresso に残してください。 |
+| `GrantPermissionRule.grant(...)` | ターゲットの `app.permissions`、または `app.open()` の前に `context.setPermission('location', 'grant')` |
+| `UiDevice.pressHome()`, `UiDevice.pressBack()` | `context.home()`、`screen.back()` |
+| `UiDevice.takeScreenshot()` | `screen.screenshot('label')`。[ビジュアルテスト](/visual-testing)には `await expect(screen).toHaveScreenshot('name.png')` |
+| `@Before`, `@After`, `@BeforeClass` | `beforeEach`、`afterEach`、`beforeAll` |
+| JUnit の `@Category`、独自のアノテーション（`-e annotation ...`） | テストの `{ tags: ['smoke'] }` と `--tag smoke` |
+| Gradle の XML テストレポート | `.e2e/junit.xml` を出力する `--reporter list,junit`、または [`htmlReporter()`](/reference/reporters#htmlreporter) |
+
+</Accordion>
+</AccordionGroup>
+
+## 権限とディープリンク
+
+`app.open()` の前に権限を設定します。すべてのテストに必要な権限は `app.permissions` に指定します。
+
+```kotlin title="Espresso"
+@get:Rule
+val permissionRule: GrantPermissionRule =
+    GrantPermissionRule.grant(Manifest.permission.ACCESS_FINE_LOCATION)
+
+@Test
+fun opensOrderFromDeepLink() {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("myapp://orders/42"))
+    ActivityScenario.launch<MainActivity>(intent).use {
+        onView(withId(R.id.order_title)).check(matches(withText("Order #42")))
+    }
+}
+```
+
+```ts title="e2e/tests/order-link.e2e.ts"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('opens an order from a deep link', async ({ app, context, screen }) => {
+  await context.setPermission('location', 'grant');
+  await app.open();
+  await screen.navigate('myapp://orders/42');
+  await expect(screen.getByTestId('order_title')).toHaveText('Order #42');
+});
+```
+
+## CI での実行
+
+デバッグまたはリリース APK をビルドしてインストールし、`e2e/` からスイートを実行します。
+CI でのエミュレーターのセットアップは[モバイルのジョブ](/ci#mobile-jobs)を参照してください。
+
+<CodeGroup>
+```bash npm
+./gradlew installDebug
+cd e2e && npx e2e run --target android --reporter list,junit
+```
+
+```bash pnpm
+./gradlew installDebug
+cd e2e && pnpm exec e2e run --target android --reporter list,junit
+```
+
+```bash bun
+./gradlew installDebug
+cd e2e && bunx e2e run --target android --reporter list,junit
+```
+</CodeGroup>
+
+## e2e にまだない機能
+
+「実装予定」の項目はロードマップにあり、「未対応」の項目は時期が未定です。「実装予定なし」は意図的に対象外としています。
+[`unstable_raw`](/reference/mobile#unstable_raw) 経由の呼び出しはステップではないため、レポートに記録されず、シークレットの秘匿も行われません。
+
+### 実装予定
+
+| Espresso | 現在使える方法 |
+| --- | --- |
+| `PickerActions.setDate()`, `setTime()` | ピッカーをスワイプして `.inputValue()` を読み取るか、`agent.act` のゴールを使用 |
+| `KEYCODE_ENTER` と `KEYCODE_DEL` 以外のキーに対する `pressKey()`（`KEYCODE_TAB`、`KEYCODE_DPAD_*`、`KEYCODE_SEARCH` など） | `.press()` は `Enter`、`Space`、`Backspace`、1 文字を受け付けます。Android TV では `context.pressRemote()` で D-pad を送れます |
+| `DevicePermission` にない Android 権限 | `app.permissions: 'all'` でマニフェストが宣言するすべての実行時権限を許可、または実行前に `adb shell pm grant` を実行 |
+| ランチャー以外の Activity の起動（`ActivityScenario.launch(DetailActivity::class.java)`） | `screen.navigate(url)`、または [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.apps.open` |
+| アニメーションの無効化（`testOptions.animationsDisabled = true`） | CI で `adb shell settings put global ...` を実行、または [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.settings.update` |
+| 失敗時の Logcat 取得 | CI ステップやフックから `adb logcat` を実行 |
+
+### 未対応
+
+| Espresso | 現在使える方法 |
+| --- | --- |
+| `espresso-web`（`onWebView().withElement(...)`、`WebView` 内の CSS や XPath） | `getByText` と `getByRole` で WebView のアクセシビリティテキストやロールを検索するか、`agent.act` のゴールを使用 |
+| `isDisplayingAtLeast(90)` | `.toBeVisible()` は面積の割合ではなくプラットフォームの可視性フラグを確認します。`.boundingBox()` を比較 |
+| `Toast` メッセージの確認 | 対象の API レベルでアクセシビリティツリーに公開されていれば `screen.getByText(...)`。それ以外は結果として表示される画面状態を検証 |
+| `AccessibilityChecks.enable()`（Accessibility Test Framework のルール） | 自動アクセシビリティ監査は Espresso に残すか、別の Gradle チェックとして実行 |
+| Kotlin または Java で書かれたテスト | e2e のテストは Node 上で動作します。アプリの隣の `e2e/` フォルダーで TypeScript で記述 |
+
+### 実装予定なし
+
+| Espresso | 代わりに使う方法 |
+| --- | --- |
+| `IdlingResource`, `CountingIdlingResource`, `IdlingRegistry` | e2e への移植では省略します（残りの Espresso テストを廃止するまで、アプリ内の共有 `IdlingResource` 登録は残してください）。メインスレッド同期なしで、アプリプロセスの外から操作が待機し、アサーションがリトライします |
+| `espresso-intents`（`Intents.intended()`、`Intents.intending()`） | 実際の遷移をテストするか、バックエンドをスタブ化します。独立したインテントのスタブ化は Espresso に残してください |
+| `FragmentScenario`、インプロセスの Hilt や Dagger フェイク、`Room` のインメモリーテスト DB | コンポーネントテストやホワイトボックステストは Espresso や Robolectric に残します。e2e は実ビルド上のアプリ全体のフローに使います |
+| Java のアダプターオブジェクトに対する `onData()` の独自 `Hamcrest` マッチャー | e2e は Java モデルオブジェクトではなく描画済みのアクセシビリティツリーを読み取ります。表示テキスト、ラベル、リソース ID で照合してください |
+| `hasSibling()`、`withParent()`、`withChild()` のレイアウト階層マッチャー | `screen.getByTestId('row').getByText('Delete')` のように連結するか、`.filter({ has })` を使用 |
+| `hasErrorText()`、`hasTextColor()`、`hasBackground()` のビュープロパティ確認 | 表示されるエラーテキストを `getByText()` で検証するか、見た目の確認には [`toHaveScreenshot`](/visual-testing) を使用 |
+| `testInstrumentationRunner`、Android Test Orchestrator（`ANDROIDX_TEST_ORCHESTRATOR`） | 不要。クリーンな状態が必要なテストでは `context.storage.clear()` の後に `app.open()` を呼び出してください |
+
+## 意図的な違い
+
+- e2e は実際の APK に対してアプリプロセスの外から動作します。ホワイトボックステスト（フラグメントテスト、インプロセスの DI フェイク、`espresso-intents`）は Espresso に残し、アプリ全体のユーザーフローを e2e に移行してください。
+- e2e はメインスレッドがアイドル状態になるのを待ちません。操作は待機し、アサーションはリトライします。
+  コントロールの表示に時間がかかる場合は [`transition`](/reference/mobile#transition) を、
+  エージェントの操作では [`settle`](/reference/mobile#settle) を増やしてください。
+- エンジンは自動では何もインストールしません。`./gradlew installDebug` で APK をインストールするか、
+  `auto: true` を付けたフィクスチャでデバイスごとに 1 回 `app.install()` を呼び出してください。
+- [ロケーター](/reference/screen)は厳密です。複数一致への操作は `LOCATOR_AMBIGUOUS` で失敗します。
+  `.filter()`、`.first()`、`.nth()` で絞り込んでください。
+- `test.setup` と `{ session }` は、ユーザー 0 がアクティブでデバッグ可能なビルドまたは root アクセスがあるローカルの Android エミュレーターと実機で動作します。
+  ホスト型デバイスでは `storage` を実装した `DeviceProvider` が必要です。
+  [Web との違い](/mobile#what-differs-from-the-web)を参照してください。
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="モバイル" icon="mobile-screen" href="/mobile">
+    アプリ、エミュレーター、ホスト型デバイスを設定します。
+  </Card>
+  <Card title="モバイルエンジンリファレンス" icon="book" href="/reference/mobile">
+    すべてのオプション、`context` のデバイス用メソッド、エージェントツールを確認できます。
+  </Card>
+</CardGroup>

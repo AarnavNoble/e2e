@@ -55,29 +55,30 @@ export default {
       name: 'android',
       engine: mobile({
         platform: 'android',
+        coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
       }),
       app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
-  assertionTimeout: 15_000,
+  expect: { timeout: 15_000 },
 } satisfies E2EConfig;
 ```
 
 Revyl は各デバイスの起動時に `app` をインストールするため、ターゲットに `app.appPath` は設定しません。Android では `bundleId` はアプリのパッケージ名です。
 
-`app` がない場合、各デバイスはアプリなしで起動し、デバイスプロバイダーがターゲットの `app.appPath` をアップロードしてインストールします。zip 圧縮した iOS シミュレーター用 `.app` または Android の `.apk` を使います。同じビルドに対して `device.installApp()` も呼ぶと二重にアップロードされるため、呼ばないでください。
+`app` がない場合、各デバイスはアプリなしで起動し、デバイスプロバイダーがターゲットの `app.appPath` をアップロードしてインストールします。zip 圧縮した iOS シミュレーター用 `.app` または Android の `.apk` を使います。同じビルドに対して `app.install()` も呼ぶと二重にアップロードされるため、呼ばないでください。
 
 ```ts title="e2e.config.ts"
 {
   name: 'android-local',
-  engine: mobile({ platform: 'android', device: revyl({ device: 'Pixel 7' }) }),
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
   app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
 }
 ```
 
-Revyl デバイスの画面読み取りには約 2.5 秒、場合によっては 5 秒以上かかるため、`assertionTimeout` を `15_000` に設定します。デフォルトの 5 秒では、画面を一度も読み取れないうちに `expect` がタイムアウトすることがあります。
+Revyl デバイスの画面読み取りには約 2.5 秒、場合によっては 5 秒以上かかるため、`expect.timeout` を `15_000` に設定します。デフォルトの 5 秒では、画面を一度も読み取れないうちに `expect` がタイムアウトすることがあります。
 
 ## アプリのフローをテストする
 
@@ -91,7 +92,7 @@ test('opens the cart', async ({ app, screen }) => {
   await app.open();
   await screen.getByText('Cart').click();
   await expect(screen.getByText('Your cart is empty')).toBeVisible();
-  await app.screenshot('cart');
+  await screen.screenshot('cart');
 });
 ```
 
@@ -114,9 +115,10 @@ test('opens the cart', async ({ app, screen }) => {
 - `app` は URL に認証情報を含めずに `https` でアクセスできる必要があります。ストレージの署名付き URL も使えます。`app` と `app.appPath` はどちらか一方だけを設定します。
 - `app.appPath` のビルドはデバイスごとのセッションにアップロードされるため、`workers: 4` では 4 回アップロードされます。大きなビルドを一度だけアップロードするには、`https` URL で公開し、`app` に渡してください。
 - アプリは手元のネットワークではなく Revyl のネットワークで動作し、ポートリバースも使えません。`localhost` や手元のネットワークのサーバーにはアクセスできないため、`https` で到達できるサーバーを指定します。
-- Revyl デバイスは動画を記録しません。`--video` などで録画する試行は `UNSUPPORTED_CAPABILITY` で失敗します。証拠の記録には `app.screenshot()` を使ってください。
+- Revyl デバイスは動画を記録しません。`--video` などで録画する試行は `UNSUPPORTED_CAPABILITY` で失敗します。証拠の記録には `screen.screenshot()` を使ってください。
 - Revyl は座標を指定してテキストを入力します。`fill` を使ってください。`pressSequentially` とフォーカス中のフィールドへの入力は `UNSUPPORTED_CAPABILITY` で失敗します。
-- `press('Backspace')` と `device.keyboard.press('Backspace')` は、削除キーがフォーカス中のフィールドへ入力されるため、どちらのプラットフォームでも `UNSUPPORTED_CAPABILITY` で失敗します。Android では何も送信される前にエラーになります。iOS では、`locator.press('Backspace')` がまずフォーカスされていないフィールドをタップし、フォーカスするだけにとどまります。`clear()` または `fill()` を使ってください。
+- `press('Backspace')` と `screen.keyboard.press('Backspace')` は、削除キーがフォーカス中のフィールドへ入力されるため、どちらのプラットフォームでも `UNSUPPORTED_CAPABILITY` で失敗します。Android では何も送信される前にエラーになります。iOS では、`locator.press('Backspace')` がまずフォーカスされていないフィールドをタップし、フォーカスするだけにとどまります。`clear()` または `fill()` を使ってください。
+- Revyl の Android は画面密度を報告しないため、デフォルトの dp モードでは画面の読み取りや座標指定の操作が `UNSUPPORTED_CAPABILITY` で失敗します。Revyl の Android ターゲットでは、`mobile({ platform: 'android', ... })` に [`coordinates: 'px'`](/reference/mobile#coordinates) を設定してください。
 - `setAppearance` と `setPermission` は両プラットフォームで動作しますが、Revyl の iOS シミュレーターでは `camera` と `notifications` の権限が拒否されます。`setOrientation` は Android では 4 方向、iOS では `portrait` と `landscape-left` のみ対応します。`setLocation` は iOS で動作し、`clearKeychain` は iOS のみ対応します。
 - 次の `device` メソッドは `UNSUPPORTED_CAPABILITY` で失敗します。`setNetwork`、`setAirplaneMode`、Android の `setLocation`、`clearLocation`、`setBiometrics`、`enrollBiometrics`、`clipboard`、`setClipboard`。`foregroundApp` は Android で、`back` は iOS で失敗します。
 
@@ -175,12 +177,26 @@ export default {
 ### Web での制限
 
 - リトライを含むすべての試行で新しいセッションを開始し、そのセッションの 1 つのブラウザコンテキストと最初のタブを使います。テストごとにセッションの起動コストがかかり、[試行ごとのリースの制限](/reference/web#pick-a-lease-scope)が適用されます。
-- Web エンジンの `viewport` は `null` にする必要があります。Revyl はブラウザのリサイズを拒否するため、`browser.setViewport` は即座に失敗し、エンジンに `viewport` を設定しているとテストがタイムアウトするまで待機し続けます。
+- Web エンジンの `viewport` は `null` にする必要があります。Revyl はブラウザのリサイズを拒否するため、`context.setViewport` は即座に失敗し、エンジンに `viewport` を設定しているとテストがタイムアウトするまで待機し続けます。
 - CDP URL は 1 回限り有効です。切断された接続には再接続できず試行は失敗します。リトライ時は新しいセッションを開始します。
-- `--video` などで動画を記録する試行では、Revyl 自身のセッション録画が `video/recording.mp4` として取得されます。Revyl はセッション終了後にのみ録画を公開するため、録画を停止するとセッションも終了します。`video: 'off'` のテスト内で `app.startRecording()` を呼んだ場合、`app.stopRecording()` を呼ぶとセッションが終了し、テストの残りではブラウザが使えなくなります。
+- `--video` などで動画を記録する試行では、Revyl 自身のセッション録画が `video/recording.mp4` として取得されます。Revyl はセッション終了後にのみ録画を公開するため、録画を停止するとセッションも終了します。`video: 'off'` のテスト内で `screen.startRecording()` を呼んだ場合、`screen.stopRecording()` を呼ぶとセッションが終了し、テストの残りではブラウザが使えなくなります。
 - ダウンロードは利用できません。Revyl のブラウザはダウンロードを拒否します。
 - サイトは Revyl のネットワーク上で動作するため、`url` と `app.url` には `localhost` ではなくデプロイ済みの URL を指定してください。
 - 試行が終了すると、どの終了経路でもプロバイダーがそのセッションを停止します。実行終了時には、停止前に異常終了したワーカーのセッションも停止します。実行自体が異常終了した場合、Revyl は `idleTimeoutSeconds` の無操作後に各セッションを終了します。
+
+## Revyl でのリプレイキャッシュ
+
+[リプレイキャッシュ](/cache)は、ローカルと同様に Revyl のブラウザ、iOS シミュレーター、Android エミュレーターでも動作します。別のディレクトリや独自の `cache.store` を設定しない限り、エントリーはランナーの `.e2e/cache` に保存され、Revyl のセッションやデバイスではなく、ターゲットとそのエンジンをキーとして管理されます。新しいデバイスでの実行では、各ステップが記録時と同じ場所から開始する場合、以前の実行で記録された `agent.act` ステップがモデルを呼び出さずにリプレイされます。一致しないステップはモデルに引き継がれます。`agent.assert`、`agent.waitFor`、`agent.extract` は常にモデルを呼び出します。
+
+```ts
+await app.open();
+await agent.act('Open the General settings screen');
+await expect(screen.getByText('About').first()).toBeVisible();
+```
+
+- 各テストはアサーションで終えてください。`read-write` モードでは、チェックが通った後にのみ e2e がステップを保存します。
+- プレビュー URL にデプロイされる Web サイトでは、デプロイをまたいで記録をリプレイできるよう [`app.identity`](/reference/config#the-app-under-test) を設定してください。
+- デバイス上では、ステップは記録された画面でのみリプレイされます。画面はアプリと[画面タイトル](/reference/mobile#replay-cache-on-a-device)で識別されます。同じアプリ内でタイトルのない画面は同じ名前を共有するため、開始時のチェックでは区別されません。
 
 ## 次のステップ
 
@@ -189,6 +205,6 @@ export default {
     アプリの起動、権限、モバイルのロケーターを設定します。
   </Card>
   <Card title="モバイル API" icon="code" href="/reference/mobile">
-    device フィクスチャとプロバイダーの契約を確認します。
+    `context` のデバイスメソッドとプロバイダーの契約を確認します。
   </Card>
 </CardGroup>

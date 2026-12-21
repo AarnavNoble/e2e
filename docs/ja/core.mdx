@@ -23,7 +23,11 @@ e2e のエンジン、`screen`、エージェントをテストランナーな�
 | テストを書き、ローカルと CI でレポート付きで実行する | `e2e`。[クイックスタート](/quickstart) を参照してください。 |
 | コーディングエージェントにアプリのライブセッションを渡す | [MCP サーバー](/coding-agents#let-the-agent-use-the-app) |
 | 自分のプログラムからアプリを操作する（スクリプト、スクレイパー、ボット、テストデータの準備） | `@e2e-dev/core` |
-| テスト内で 2 つ目のブラウザやデバイスを開く | [`context.create()`](/reference/context#create) |
+| Playwright Test、Vitest、その他のテストランナー内で e2e のエンジンとエージェントを動かす | `@e2e-dev/core`。[別のテストランナーで使う](#use-in-another-test-runner) を参照してください。 |
+| 2 人目のユーザーのステップと動画を `e2e` テストレポートに含める | [`launch` フィクスチャ](/reference/context#launch)。テストが自動的にコンテキストを閉じます。 |
+
+`launch()` は `e2e` テストの中でも独立して動作します。そのステップや動画はテストレポートに含まれません。
+各コンテキストは `await using` または `await context.dispose()` で閉じてください。
 
 ## インストールする
 
@@ -54,74 +58,109 @@ Mac や Windows アプリを操作するには `@e2e-dev/desktop` をインス�
 
 ## ブラウザを操作する
 
-`launch` はエンジンを準備してホストを返します。セッションはそのホスト上の独立したブラウザコンテキストで、
-組み込みフィクスチャの `screen`、`app`、`platform` と、エンジンが提供するフィクスチャ（ここでは
-`browser`）を持ちます。
+各 `launch()` は 1 つのコンテキストを開きます。Web では、独自の Cookie とローカルストレージを持つ
+ブラウザセッションが得られます。ページの移動、読み取り、操作には [`screen`](/reference/screen) を
+使います。
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 
 for (const sku of ['A-1001', 'B-2040']) {
-  await using session = await shop.newSession();
-  await session.app.open(`/products/${sku}`);
-  const soldOut = session.screen.getByText('Sold out', { exact: false, visible: true });
+  await context.screen.navigate(`/products/${sku}`);
+  const soldOut = context.screen.getByText('Sold out', { exact: false, visible: true });
   if (await soldOut.isVisible()) continue;
-  const price = await session.screen.getByTestId('sale-price').textContent();
+  const price = await context.screen.getByTestId('sale-price').textContent();
   console.log(sku, price);
 }
 ```
 
 `node prices.ts` で実行します。Node.js は `.ts` ファイルをビルドなしで実行します。
 
-`screen` と `app` はテストと同じ API です。[screen](/reference/screen) と [app](/reference/app) を
-参照してください。`await using` は各ブロックの最後でセッションを閉じ、ファイルの最後でホストとブラウザを
-閉じます。Node.js 24 または Bun が必要です。Node.js 22 では `finally` で `close()` を呼び出します。
+Node.js 24 または Bun では、`await using` がブロックの最後でコンテキストを閉じます。Node.js 22 では、
+`finally` ブロック内で `dispose()` を呼び出してください。
 
 ```ts
-const shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 try {
-  const session = await shop.newSession();
-  await session.app.open('/products/A-1001');
+  await context.screen.navigate('/products/A-1001');
 } finally {
-  await shop.close(); // closes the open session too
+  await context.dispose();
 }
 ```
 
 | ルール | 動作 |
 | --- | --- |
-| 所有関係 | `launch(web())` の呼び出しごとに新しいエンジンインスタンスを渡します。再利用すると失敗します。 |
-| セッション | 1 ホストにつき同時にアクティブにできるセッションは 1 つです。`newSession()` の前に閉じるか、並列処理用に別のホストを起動してください。 |
-| デバイス | 各 `mobile()` ホストは独自のデバイスセッションを確保します。[デバイス上の複数ホスト](#several-hosts-on-devices) を参照してください。 |
-| タイムアウト | 操作、待機、読み取りのデフォルトは 30 秒、`app.open()` と `app.restart()` は 120 秒です。`launch({ timeout })` または `session.setDefaultTimeout(ms)` で上書きできます。 |
-| キャンセル | `launch({ signal })` または `newSession({ signal })` に `AbortSignal` を渡します。 |
-| Ctrl-C | ブラウザやデバイスが残らないよう、ホストは SIGINT、SIGTERM、SIGHUP で安全に閉じます。`handleSignals: false` で無効にできます。 |
-| ファイル | スクリーンショットとダウンロードは `close()` 時に削除される一時フォルダーに保存されます。残すには `artifactsDir` を渡します。 |
+| デバイス | 直接の `launch(mobile(...))` ごとに独自のデバイスセッションを確保します。[デバイス上の複数起動](#several-launches-on-devices) を参照してください。 |
+| アプリの起動 | `context.app.open()` または `screen.navigate()` を呼ぶまで何も開きません。それ以前に `screen` で読み取りや操作を行うと `APP_NOT_OPEN` で失敗します。 |
+| タイムアウト | 操作、待機、読み取りのデフォルトは 30 秒、`screen.navigate()` と `app.open()` のデフォルトは 120 秒です。どちらも変更するには `launch()` に `timeout` を渡します。 |
+| キャンセル | そのコンテキストの操作をキャンセルするには `launch()` に `signal` を渡します。 |
+| Ctrl-C | `launch` はシグナルハンドラーを登録しません。処理をキャンセルするには独自の `SIGINT` ハンドラーから `signal` を中断してください。各コンテキストは `await using` または `finally` で閉じてください。 |
+| ファイル | エンジンを閉じると一時的なスクリーンショットとダウンロードは削除されます。残すには `artifactsDir` を渡します。 |
 
-すべてのオプションは [リファレンス](/reference/core) に記載しています。
+Ctrl-C を押すと中断された呼び出しが `CANCELLED` をスローし、スクリプトがブロックを抜けるときに
+`await using` がコンテキストを閉じます。
 
-### デバイス上の複数ホスト
+```ts
+const stop = new AbortController();
+process.once('SIGINT', () => stop.abort());
+process.once('SIGTERM', () => stop.abort());
+await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await context.app.open();
+```
 
-`session` オプションがない場合、各 `mobile()` ホストはターゲットとランダムなトークンから成る名前
-（`e2e-ios-<token>-0`）の独自の agent-device セッションでデバイスを操作します。ホストが別のホストや
-`e2e run` のワーカーなど他セッションが保持しているデバイスを奪うことはありません。
+### ブラウザを共有する
 
-- ホストごとに 1 台の空きデバイスを起動してください。テスト内では実行ワーカーが先にデバイスを保持します。
+同じブラウザ内で 2 人のユーザーを操作するには、共有するアプリを `prepare(web(), { app })` に 1 回
+渡します。最初の `launch()` で Chromium が起動し、2 つ目は独自のストレージを持つ別のブラウザ
+コンテキストを開きます。ユーザーごとに異なるビューポートを設定することもできます。
+
+```ts
+import { launch, prepare } from '@e2e-dev/core';
+import { web } from '@e2e-dev/web/engine';
+
+const app = { url: 'https://shop.example.com' };
+await using browser = prepare(web(), { app });
+await using alice = await launch(browser, { name: 'alice' });
+await using bob = await launch(browser, {
+  name: 'bob',
+  overrides: { viewport: { width: 390, height: 844 } },
+});
+await alice.screen.navigate('/products/A-1001');
+await bob.screen.navigate('/products/A-1001');
+```
+
+Alice のコンテキストを閉じても Bob のコンテキストは開いたままです。ブラウザと残りのコンテキストを
+すべて閉じるには `await browser.dispose()` を呼ぶか `await using` を使います。
+[準備済みエンジン上での起動](/reference/core#prepare) で個別に変えられるのは `name`、`storage`、
+`signal`、`overrides` だけです。
+
+<a id="several-hosts-on-devices" />
+
+### デバイス上の複数起動
+
+`session` オプションがない場合、直接の `launch(mobile(...))` ごとに、その起動自身の実行 ID から成る
+名前（`e2e-h<host>-p<pid>-<run id>-t<target>-0`）の独自の agent-device セッションを使います。
+別の起動や `e2e run` のワーカーなど、他セッションが保持しているデバイスを奪うことはありません。
+
+- 起動ごとに 1 台の空きデバイスを起動してください。テスト内では実行ワーカーが先にデバイスを保持します。
   デフォルトでは、ローカル実行はワーカー数とテストファイル数に応じた台数の起動済みデバイスを使います。
-  `--workers` で空きを残すか、ターゲットの `device` オプションで実行に使うデバイスを指定してください。
-- `device` オプションがない場合、同時に開いた 2 つのホストが同じ起動済みデバイスを空きとして読み取る
-  ことがあります。先に確保できなかったホストは次の空きデバイスへ移り、残りがなければ起動に失敗します。
+  ローカルでは `--workers` で空きを残すか、各ターゲットや起動の `device` でデバイスを指定してください。
+  CI（`CI=true`）では、指定されていない余分な起動済みデバイスが残っていると `INVALID_CONFIG` で失敗する
+  ため、各ターゲットと起動に `device` を設定してください。
+- `device` オプションがない場合、同時に開いた 2 つの起動が同じ起動済みデバイスを空きとして読み取る
+  ことがあります。先に確保できなかった側は次の空きデバイスへ移り、残りがなければ起動に失敗します。
   `appPath` を指定したターゲットでは次の点により競合することがあります。
-- ホストはアプリを開いた時点からデバイスを保持します。`appPath` だけを指定したターゲットは起動時に
-  アプリを開かないため、最初のホストがアプリを開く前に 2 つ目のホストを起動すると同じデバイスを選ぶ
-  ことがあります。次のホストを起動する前に各ホストのセッションで `device.installApp()` に続けて
-  `app.open()` を呼び出すか、各ホストの `device` オプションでデバイスを指定してください。
-- アプリを開いたホストを閉じずにプログラムが終了した場合（`process.exit()` や強制終了など）や、
-  セッションのクローズに失敗した場合、デバイスは保持されたままになります。クローズ失敗時は `close()` が
-  セッション名を含むエラーをスローします。エラーに示されたセッションを閉じるまで、後続のホストや
-  `e2e run` はそのデバイスをスキップします。`SESSION` をその名前に置き換えて実行してください。
+- 起動はアプリを開いた時点からデバイスを保持します。`appPath` だけを指定したアプリは `context.app.open()`
+  の時点で開くため、それより前に 2 つ目を起動すると同じデバイスを選ぶことがあります。次の起動を行う前に
+  各コンテキストで `context.app.install()` と `context.app.open()` を呼び出すか、各起動の `device`
+  オプションでデバイスを指定してください。
+- プログラムが強制終了された場合、次回の実行で所有者 PID が消えた孤立ローカルセッションを自動的に
+  閉じます。まだ実行中のプロセス内でコンテキストの `dispose()` がセッションのクローズに失敗した場合、
+  そのセッション名を含むエラーをスローします。そのプロセスが終了するか手動でセッションを閉じるまで、
+  後続の実行はそのデバイスをスキップします。`SESSION` をその名前に置き換えて実行してください。
 
 <CodeGroup>
 ```bash npm
@@ -146,102 +185,106 @@ bunx agent-device close --session "SESSION"
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using shopApp = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({ platform: 'ios' }), {
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
 });
-await using session = await shopApp.newSession();
-await session.app.open('/products/A-1001');
+await context.screen.navigate('/products/A-1001');
 ```
 
-`app.linkBase` を設定すると、`app.open(path)` がアプリ内のリンクを開きます。この例では
+`app.linkBase` を設定すると、`screen.navigate(path)` がアプリ内のリンクを開きます。この例では
 `https://shop.example.com/products/A-1001` をユニバーサルリンクとして開き、`linkBase: 'shopapp://'`
-なら `shopapp://products/A-1001` を開きます。未設定の場合、`app.open()` はアプリを起動し、パスは
-受け取りません。`linkBase` は `e2e.config.ts` のターゲットでも使えます。
+なら `shopapp://products/A-1001` を開きます。未設定の場合、`screen.navigate()` は任意のアプリスキームの
+完全な URL を受け取ります。ホーム画面から開始するプログラムでは、代わりに `context.app.open()` を
+呼び出します。`linkBase` は `e2e.config.ts` のターゲットでも使えます。
 [設定](/reference/config#linkbase) を参照してください。
 
 iOS シミュレーターでは、カスタムスキームのリンクを開くと「Open in ...?」のプロンプトで止まることが
-あります。表示されたら `session.screen.getByRole('button', 'Open')` で `Open` ボタンをタップして
+あります。表示されたら `context.screen.getByRole('button', 'Open')` で `Open` ボタンをタップして
 ください。
 
 ## デスクトップアプリを操作する
 
-`desktop()` と Mac または Windows アプリを渡します。ビルド済み `.app` バンドルまたは `.exe` には `appPath`、インストール済み
-アプリには `bundleId` を使います。セッションは `screen` と `app` に加えて `desktop` フィクスチャを
-持ちます。
+`desktop()` と Mac または Windows アプリを渡します。ビルド済み `.app` バンドルまたは `.exe` には
+`appPath`、インストール済みアプリには `bundleId` を使います。`context.app.open()` で開き、
+`context.app.close()` で閉じます。
 
 ```ts title="sign-in.ts"
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using myApp = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
-await using session = await myApp.newSession();
-await session.app.open();
-await session.screen.getByRole('textbox', 'Username').fill('ada');
-await session.screen.getByRole('button', 'Sign in').tap();
-const windows = await session.desktop.windows();
-console.log(await Promise.all(windows.map((window) => window.title())));
+await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await context.app.open();
+await context.screen.getByRole('textbox', 'Username').fill('ada');
+await context.screen.getByRole('button', 'Sign in').tap();
+await context.app.close();
 ```
 
 <Note>
-デスクトップエンジンは [実験的機能](/desktop) であり、macOS 13 以降および Windows 10 以降（x64）で動作します。macOS では、スクリプトを
-起動するプログラムにはアクセシビリティと画面収録の権限が必要です。[デスクトップ](/desktop#set-up) を
-参照してください。`@e2e-dev/core` に `e2e` パッケージは不要です（そのページにある `e2e doctor` の
-確認でのみ使います）。
+デスクトップエンジンは [実験的機能](/desktop) であり、macOS 13 以降および Windows 10 以降（x64）で
+動作します。macOS では、スクリプトを起動するプログラムにアクセシビリティと画面収録の権限が必要です。
+[デスクトップ](/desktop#set-up) を参照してください。`@e2e-dev/core` に `e2e` パッケージは不要です
+（そのページにある `e2e doctor` の確認でのみ使います）。
 </Note>
 
-`launch` に `headed: true` を渡さない限り、`app.open()` はアプリをバックグラウンドで起動します。
+`launch` に `headed: true` を渡さない限り、`context.app.open()` はアプリをバックグラウンドで起動します。
 ドキュメントベースアプリのようにバックグラウンドでウィンドウを開かないアプリには、`headed: true`
-または `desktop({ physicalInput: true })` が必要です。ウィンドウとキーボード入力については
-[desktop フィクスチャ](/desktop#control-the-app) を参照してください。
+または `desktop({ physicalInput: true })` が必要です。ウィンドウは [`context`](/desktop#control-the-app)、
+キーボード入力は `screen.keyboard` で扱います。
 
 ## サインイン済みの状態を保持する
 
-`session.saveState()` はブラウザセッションの Cookie とストレージをメモリーに保存し、最初の
-セッションを閉じた後に `newSession({ state })` へ渡せるようにします（モバイルデバイスでは未対応です）。
+`context.storage.get()` は、ブラウザコンテキストの Cookie とローカルストレージ、またはモバイルアプリの
+永続化データを 1 つの `Blob` として読み取ります。後続の実行で `launch(engine, { app, storage })` に
+渡すとサインイン済みの状態で開始できます。`storage.set(blob)` は開いているコンテキストのストレージを
+置き換えます。`storage.clear()` はブラウザのストレージを消去するか、モバイルアプリをリセットします。
+iOS ではリセットしてもキーチェーンの項目が残るため、アプリがサインイン状態のままになることがあります。
+読み取るストレージを持たないエンジンでは `UNSUPPORTED_CAPABILITY` がスローされます。
+
+ブラウザでは、2 つ目のコンテキストでログインを再利用することもできます。
 
 ```ts
-const state = await session.saveState();
-await session.close();
-await using next = await shop.newSession({ state });
+const storage = await context.storage.get();
+await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
 ```
 
-プログラムの実行をまたいで状態を保持するには、シークレットストアなどで管理する 32 バイトのキーで
-暗号化します。平文でのエクスポートはありません。
+モバイルでは、復元前にアプリをインストールし、復元後に `app.open()` を呼び出してください。ローカルでの
+2 つ目の起動には別の空きデバイスが必要です。スナップショットにはキーチェーン全体が含まれるため、専用の
+iOS シミュレーターを使ってください。Android ではストレージの読み取り時にアプリが停止し、Keystore の
+キーはデバイス上に残ります。[モバイルのストレージ対応](/mobile#what-differs-from-the-web) を参照してください。
 
-```ts
-import { randomBytes } from 'node:crypto';
-import { SessionState } from '@e2e-dev/core';
+`Blob` には認証情報が平文で含まれます。ログやバージョン管理に含めず、ディスクへ書き出す場合は自分で
+暗号化してください。復元できるのは、同じエンジンと同じアプリのコンテキストだけです。
 
-const key = randomBytes(32);
-const bytes = await state.export({ key }); // write these to disk
-const restored = await SessionState.import(bytes, { key });
-```
-
-保存された状態を復元できるのは、同じエンジン、プラットフォーム、アプリを使うホストだけです
-（`localhost` と `127.0.0.1` のようにアドレスが異なる場合は同じ `app.identity` を設定してください）。
-一致しないホスト、誤ったキー、改ざんされたバイト列では復元に失敗します。
+同じプロセス内で渡された場合、`Blob` は読み取り元コンテキストのシークレット値を引き継ぐため、復元先の
+コンテキスト自身の `secrets` に含まれていなくても秘匿されます。また、読み取り元のエンジン、バージョン、
+アプリ、およびストレージの有効期限も保持します。別のエンジン、エンジンバージョン、アプリへ復元しようとすると
+`SESSION_MISMATCH`、有効期限切れの場合は `SESSION_EXPIRED` がスローされます。これら 3 つを保持するのは
+元の `Blob` オブジェクトだけです。コピー（`blob.slice()`、`new Blob([blob])`）やディスクから読み込んだ
+`Blob` には含まれないため、アプリが表示する可能性のあるシークレットは復元先コンテキストに渡してください。
 
 ## シークレットを渡す
 
-シークレットの値を `launch` に渡し、名前で指定して入力します。
+シークレットの値を `launch` に渡し、`secrets.get()` で名前を指定して入力します。
 
 ```ts
-await using shop = await launch(web(), {
+import { launch, secrets } from '@e2e-dev/core';
+
+await using context = await launch(web(), {
   app: { url: 'https://shop.example.com' },
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
-await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
+await context.screen.navigate('/login');
+await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
-値がセッションのスローするエラー、`screen.tree()`、エージェントが読み取る内容に現れることは
+値がコンテキストのスローするエラー、`screen.tree()`、エージェントが読み取る内容に現れることは
 ありません。ただし、`textContent()` など自分のコードが要求する読み取りは、ページのテキストを
-そのまま返します。エクスポートした状態にはセッションが知っていた値が暗号化されて含まれるため、
-それらを渡さずに起動したホストでも秘匿されます。
+そのまま返します。
 
-プログラム内のすべてのセッションが、そのプログラムで開いているすべてのホストの値を秘匿します。
+プログラム内のすべてのコンテキストが、そのプログラムで開いているすべての起動の値を秘匿します。
 
 エージェントにはパラメーターを通じて名前だけを渡します:
-`agent.act('Sign in with {password}', { params: { password: shop.secret('SHOP_PASSWORD') } })`。
+`context.agent.act('Sign in with {password}', { params: { password: secrets.get('SHOP_PASSWORD') } })`。
 
 ## エラーを処理する
 
@@ -251,7 +294,7 @@ await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
 import { isE2EError } from '@e2e-dev/core';
 
 try {
-  await session.screen.getByRole('button', 'Add to cart').tap();
+  await context.screen.getByRole('button', 'Add to cart').tap();
 } catch (error) {
   if (isE2EError(error) && error.code === 'LOCATOR_NOT_FOUND') console.log('not on sale');
   else throw error;
@@ -264,44 +307,41 @@ try {
 | `LOCATOR_AMBIGUOUS` | ロケーターが複数のノードに一致しました。 |
 | `ACTION_FAILED` | 操作が完了しませんでした。アプリには届いている可能性があるため、支払いを繰り返さないでください。 |
 | `APP_UNREACHABLE` | アプリの URL から応答がありませんでした。 |
-| `CANCELLED` | `signal` が操作を中断したか、セッションが閉じています。 |
-| `WORKER_PROTOCOL` | 1 ホストで 2 つ目のセッションを作った、同じエンジンインスタンスで 2 つ目のホストを作った、またはホストが閉じています。 |
+| `CANCELLED` | `signal` が操作を中断したか、コンテキストが破棄されています。 |
+| `ENGINE_FAILURE` | コンテキストを開く途中で起動がタイムアウトしたか、クリーンアップに失敗しました。準備済みエンジンを閉じて、新しく準備してください。 |
 
 すべてのコードは [エラー](/reference/errors) にあります。
 
 ## エージェントに操作させる
 
-`@e2e-dev/core/agent` の `createAgent` は、1 つのセッションにエージェントを接続します。
-`act`、`assert`、`waitFor`、`extract` は [テスト](/reference/agent) と同じように動きます。
-エージェントには AI SDK が必要で、この例では `zod` で型付きの結果を読み取るため、エンジンと一緒に
-`ai` と `zod` をインストールしてください。
+`context.agent` は、`e2e.config.ts` で宣言するのと同様に `launch` へ渡した `agents` を使って
+コンテキストを操作します。`act`、`assert`、`waitFor`、`extract` は [テスト](/reference/agent) と
+同じように動きます。エージェントには初回呼び出し時に読み込まれる AI SDK が必要で、この例では `zod`
+で型付きの結果を読み取るため、エンジンと一緒に `ai` と `zod` をインストールしてください。
 
 ```ts title="checkout.ts"
 import { launch } from '@e2e-dev/core';
-import { createAgent } from '@e2e-dev/core/agent';
 import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
-await using session = await shop.newSession();
-await session.app.open('/products/A-1001');
-
-const agent = createAgent(session, {
-  model: gateway('anthropic/claude-sonnet-5-5'),
-  cache: { dir: '.shop-bot/cache' },
+await using context = await launch(web(), {
+  name: 'best-coupon',
+  app: { url: 'https://shop.example.com' },
+  agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+  // An explicit mode records in CI too, where a defaulted one only replays.
+  cache: { dir: '.shop-bot/cache', mode: 'read-write' },
 });
+await context.screen.navigate('/products/A-1001');
 
-await agent.act('Add the item to the cart and apply the coupon with the largest discount', {
-  cacheKey: 'cart-best-coupon',
-});
+await context.agent.act('Add the item to the cart and apply the coupon with the largest discount');
 // A check after the step lets the cache keep its recording.
-await session.screen.getByRole('button', /pay now/i).waitFor();
+await context.screen.getByRole('button', /pay now/i).waitFor();
 
-const order = await agent.extract('the order total', { schema: z.object({ total: z.number() }) });
+const order = await context.agent.extract('the order total', { schema: z.object({ total: z.number() }) });
 if (order.total <= 39_000) {
   try {
-    await session.screen.getByRole('button', /pay now/i).tap();
+    await context.screen.getByRole('button', /pay now/i).tap();
   } catch (error) {
     // A failed tap may still have reached the server:
     // check the order list, never retry the payment.
@@ -313,38 +353,136 @@ if (order.total <= 39_000) {
 }
 ```
 
-`createAgent` は [`agents` エントリー](/reference/config#agents) と同じオプション
-（`model`、`judge`、`maxSteps`、`context`）に加えて `cache` を受け取ります。その `CreateAgentOptions` 型は、プログラムはサービスを起動せずツールファクトリーは設定ファイル内でのみ動作するため、`tools` には `defineTool` の値のみを受け取ります。デフォルトのモデルは
-ないため必ず指定してください。`agent.act` のデフォルトタイムアウトは 120 秒です（呼び出しごとに
-`timeout` で上書きできます）。
+デフォルトのモデルはないため必ず指定してください。`agent.act` のデフォルトタイムアウトは 120 秒です
+（呼び出しごとに `timeout` で上書きできます）。
+
+別のモデルやツールセットを使うには、[`agents`](/reference/config#agents) の下に名前付きエントリーを
+追加し、呼び出し時に `{ agent: 'reviewer' }` で選択します。ツールは `defineTool` の結果を直接渡して
+ください。ツールファクトリー向けにサービスを起動するのはテストランナーだけです。
 
 ### 記録したステップをリプレイする
 
-`cache` を渡すと、成功した `agent.act` ステップを記録し、次回の実行ではモデル呼び出しなしで
-リプレイできます。その場合、すべての `act` 呼び出しで `cacheKey` または `cache: false` の
-いずれかを指定する必要があります。エントリーは `cacheKey`、指示、パラメーター、アプリ、および
-そのセッションがその呼び出しを行った回数でキー付けされます。
+`launch` に `cache` を設定すると、成功した `agent.act` ステップを記録し、次回の実行ではモデル呼び出し
+なしでリプレイできます。各フローに対して安定した `name` を `launch()` に渡してください。名前のない
+コンテキストはデフォルト名を共有します。キャッシュはアプリ、有効なエンジン設定、エージェント名、指示、
+パラメーター、およびコンテキスト内での出現回数もキーに使います。
+
+ローカルの記録をプレビューホストでリプレイするには、両方のホストで同じ
+[`identity` と `environment`](/reference/core#app) を `launch()` または `prepare()` に渡します
+（例: `app: { url, identity: 'shop', environment: 'test' }`）。プレビュー側が共有の記録を上書き・削除
+できないよう、プレビューでは `cache: 'read-only'` を設定してください。
 
 ステップの後に `locator.waitFor()`、`agent.assert()`、`agent.waitFor()` などのチェックが成功して
-いれば、セッションまたはホストが閉じるときに記録が保存されます。エージェントステップが失敗すると
-未確認の記録は破棄されますが、自分のロケーターコードでの失敗（`waitFor` のタイムアウトなど）では
-破棄されません。リプレイとセルフヒーリングの仕組みは [キャッシュ](/cache) を参照してください。
+いれば、コンテキストが閉じるときに記録が保存されます。エージェントステップが失敗すると未確認の記録は
+破棄されます。リプレイとセルフヒーリングの仕組みは [キャッシュ](/cache) を参照してください。
 
 | オプション | デフォルト | 意味 |
 | --- | --- | --- |
-| `dir` | `.e2e/cache` | キャッシュディレクトリ（`launch` の `cwd` からの相対パス）。 |
-| `mode` | `read-write` | 書き込みなしでリプレイするには `read-only` を設定します。 |
+| `dir` | `E2E_CACHE_DIR`、未設定時は `.e2e/cache` | キャッシュディレクトリ（`launch` の `cwd` からの相対パス）。 |
+| `mode` | `read-write`、`CI` 設定時は `read-only` | 書き込みなしでリプレイするには `read-only`、無効化するには `off` を設定します。`cache: 'read-write'` のようにモードだけを文字列で渡すこともできます。 |
 | `strict` | `false` | モデルを呼び出す代わりに、古い記録や欠落した記録で失敗させます。 |
 | `store` | - | ローカルファイルの代わりに使う独自の [`CacheStore`](/cache)。 |
+
+## 別のテストランナーで使う
+
+収集、アサーション、リトライ、レポートは使用しているランナーに任せます。ワーカーまたはテストファイル
+ごとに 1 つのエンジンを準備し、各テストで新しいコンテキストを起動します。
+
+<Tabs>
+  <Tab title="Playwright Test">
+    記録を分離するため Playwright のテスト ID を使います。コンテキストを閉じる前に失敗時のスクリーンショットを添付します。
+
+    ```ts title="tests/fixtures.ts"
+    import { test as base } from '@playwright/test';
+    import { launch, prepare, type Context, type PreparedEngine } from '@e2e-dev/core';
+    import { web, type WebEngine } from '@e2e-dev/web/engine';
+    import { gateway } from 'ai';
+
+    const settings = {
+      app: { url: 'http://127.0.0.1:3000' },
+      agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+      cache: { dir: '.e2e/cache' },
+    };
+
+    type Shop = Context<WebEngine>;
+
+    export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
+      engine: [async ({}, use) => {
+        await using engine = prepare(web(), settings);
+        await use(engine);
+      }, { scope: 'worker' }],
+
+      shop: async ({ engine }, use, testInfo) => {
+        await using shop = await launch(engine, { name: testInfo.testId });
+        await shop.app.open();
+        await use(shop);
+        if (testInfo.status !== testInfo.expectedStatus) {
+          const shot = await shop.screen.screenshot('failure');
+          await testInfo.attach('e2e screenshot', { path: shot, contentType: 'image/png' });
+        }
+      },
+    });
+    ```
+
+    ```ts title="tests/settings.spec.ts"
+    import { test } from './fixtures.ts';
+
+    test('turns on dark mode', async ({ shop }) => {
+      await shop.agent.act('open settings and turn on dark mode');
+      await shop.screen.getByRole('switch', 'Dark mode', { checked: true }).waitFor();
+    });
+    ```
+  </Tab>
+  <Tab title="Vitest">
+    テストがタイムアウトしたときに実行中の操作をキャンセルできるよう、Vitest の `signal` を渡します。スペースを含むタイトルでは、[名前のルール](/reference/core#launch) に合う安定した ID を使ってください。
+
+    ```ts title="tests/checkout.test.ts"
+    import { expect, test as base } from 'vitest';
+    import { launch, prepare, type PreparedEngine } from '@e2e-dev/core';
+    import { web, type WebEngine } from '@e2e-dev/web/engine';
+    import { gateway } from 'ai';
+
+    const settings = {
+      app: { url: 'http://127.0.0.1:3000' },
+      agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+      cache: { dir: '.e2e/cache' },
+    };
+
+    const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
+      engine: [async ({}, use) => {
+        await using engine = prepare(web(), settings);
+        await use(engine);
+      }, { scope: 'file' }],
+    });
+
+    test('applies-a-coupon', async ({ engine, signal, task }) => {
+      await using context = await launch(engine, { name: task.name, signal });
+      await context.screen.navigate('/products/A-1001');
+      await context.agent.act('add the item to the cart and apply SAVE10');
+      await context.screen.getByRole('button', /pay now/i).waitFor();
+      const total = await context.screen.getByTestId('order-total').textContent();
+      expect(total).toContain('$90');
+    });
+    ```
+  </Tab>
+</Tabs>
+
+| ルール | 理由 |
+| --- | --- |
+| 共有設定 | `app`、`agents`、`cache` は `prepare()` で 1 回だけ設定します。各テストは `launch()` に独自の `name`、`overrides`、`storage`、`signal` を渡せます。 |
+| シグナル | `launch` はシグナルハンドラーを登録しないため、ランナーの `SIGINT` や `SIGTERM` の処理とフィクスチャの後処理がそのまま機能します。 |
+| キャンセルとタイムアウト | Vitest の `signal` など、ランナーの `AbortSignal` を `launch()` に渡します。Playwright Test では、フィクスチャの後処理が失敗スクリーンショットを撮る時間を確保できるよう `signal` を省略してください。操作ごとのデフォルトタイムアウトは `prepare()` の `timeout` で設定します。 |
+| キャッシュ済みステップの確定 | 各テストに安定したコンテキスト名を付けます。`dispose()` が記録を保存できるよう、`agent.act()` の後に `locator.waitFor()` などのチェックを続けてください。 |
+| アーティファクトの保持 | `dispose()` の後もスクリーンショットや録画を残すには `prepare()` に `artifactsDir` を渡すか、コンテキストが開いているテスト後処理中に添付してください。 |
 
 ## 次のステップ
 
 <CardGroup cols={2}>
   <Card title="@e2e-dev/core リファレンス" href="/reference/core">
-    `launch`、セッション、保存した状態、`createAgent` の全オプションを確認します。
+    `launch`、`prepare`、コンテキスト、エージェント、リプレイの全オプションを確認します。
   </Card>
   <Card title="screen" href="/reference/screen">
-    セッションが持つすべてのクエリと操作を確認します。
+    コンテキストの screen が持つすべてのクエリと操作を確認します。
   </Card>
   <Card title="エージェント" href="/reference/agent">
     `act`、`assert`、`waitFor`、`extract` の引数と戻り値を確認します。

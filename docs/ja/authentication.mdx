@@ -29,15 +29,15 @@ import { Video } from '../snippets/video.jsx';
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, browser }) => {
+test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ screen, session, context }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toContainText('admin');
 
   await session.save('admin');
@@ -51,10 +51,10 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, browser }) => {
-  await app.open('/dashboard');
+test('the dashboard opens directly', { session: 'admin' }, async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toHaveText(
     'Welcome back, admin!',
   );
@@ -76,11 +76,15 @@ test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen,
 | 同じセッション名を宣言できるセットアップは 1 つだけ | 収集エラー |
 | セットアップ本体は宣言した名前をすべて保存する | セッション契約エラー |
 | 宣言していないセッション名は保存しない | セッション契約エラー |
-| ターゲットエンジンが状態の保存と復元に対応していること | テスト実行前に収集エラー（試行ごとに借りるクラウドブラウザはセッションを保存できない） |
+| ターゲットエンジンが状態の保存と復元に対応していること | 保存時に `UNSUPPORTED_CAPABILITY` でセットアップが失敗する（試行ごとに借りるクラウドブラウザや `storage` のないホスト型モバイル `DeviceProvider` はセッションを保存できない） |
 
 セットアップが失敗すると、そのセッションに依存するテストはスキップされ、依存しないテストは実行を続けます。
 
-ブラウザのセッションは Cookie、localStorage、IndexedDB を記録します（サーバーやデータベースの状態は含まれません）。セッションを復元してもページは開かないため、各テストの最初で引き続き `app.open()` を呼び出してください。セッションの有効期間は 1 回の実行中だけで、メモリー内だけに保持するキーでディスク上に暗号化され、クリーンアップ時に削除されます。[セッション](/reference/security#sessions)を参照してください。
+ブラウザでは、セッションは Cookie、localStorage、IndexedDB を記録します（サーバーやデータベースの状態は含まれません）。ローカルのモバイルシミュレーターやエミュレーターでは、セッションはアプリの永続データを記録します。iOS ではアプリコンテナ、App Groups、環境設定、シミュレーター全体のキーチェーンが対象です（テスト専用のシミュレーターを使ってください）。Android ではデバッグ可能なビルドまたは root 化エミュレーター上の `/data/data/<package>` が対象です（Android Keystore の鍵はデバイスに紐づくため、Keystore 暗号化を使うアプリには `workers: 1` が必要です）。セッションを使うモバイルターゲットでは、各ワーカーデバイスに逆ドメイン形式の `app.bundleId` があらかじめインストールされている必要があり、試行中に保存または復元した状態はその試行の終了時に消去されます。
+
+セッションを復元してもページを開いたりアプリを起動したりはしません。各テストの最初で、Web では `screen.navigate()`、モバイルでは `app.open()` を呼び出してください。ローカルの Android デバイスでは、整合性のあるスナップショットを取るために `session.save()` がアプリを停止します。`test.setup` の最後で保存するか、後続のアサーションの前にもう一度 `app.open()` を呼び出してください。
+
+セッションの有効期間は 1 回の実行中だけで、メモリー内だけに保持するキーでディスク上に暗号化され、クリーンアップ時に削除されます。[セッション](/reference/security#sessions) を参照してください。
 
 ## 認証情報を設定する
 
@@ -175,7 +179,7 @@ await agent.act('Connect Stripe with the given key', {
 
 `secrets` のエントリーは編集可能な任意の入力欄に入力でき、未設定のシークレットを要求するとステップが失敗します。通常の入力欄はパスワードフィールドのようにマスキングされないため、入力欄に値が表示されている間はスクリーンショット（モデルに渡すスクリーンショットを含む）に値が写ります。`credentials.admin` と `secrets.admin` は別の名前空間です。
 
-[`basicAuth`](/web#protected-previews) など対応するエンジンオプションにも `secrets.get()` を渡せます。[エンジンオプションのシークレット](/reference/security#secrets-in-app-basicauth)を参照してください。
+アプリの [`basicAuth`](/web#protected-previews) にも `secrets.get()` を渡せます。[`app.basicAuth` のシークレット](/reference/security#secrets-in-app-basicauth) を参照してください。
 
 ## 実行ごとに値を上書きする
 
@@ -216,16 +220,16 @@ import { expect, credentials } from 'e2e';
 
 const PERSONAS = ['buyer', 'admin'] as const;
 
-test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, browser }) => {
+test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ screen, session, context }) => {
   for (const name of PERSONAS) {
     const user = credentials.user(name);
-    await app.open('/login');
+    await screen.navigate('/login');
     await screen.getByLabel('Username').fill(user.username);
     await screen.getByLabel('Password').fill(user.password);
     await screen.getByRole('button', 'Sign in').tap();
-    await expect(browser).toHaveURL('/dashboard');
+    await expect(screen).toHaveURL('/dashboard');
     await session.save(name);
-    await app.open('/logout');
+    await screen.navigate('/logout');
   }
 });
 ```
@@ -238,8 +242,8 @@ import { describe, test } from '@e2e-dev/web';
 
 for (const persona of ['buyer', 'admin'] as const) {
   describe(`checkout as ${persona}`, { agent: persona, session: persona, tags: [persona] }, () => {
-    test('pays for one item', async ({ app, agent }) => {
-      await app.open('/cart');
+    test('pays for one item', async ({ agent, screen }) => {
+      await screen.navigate('/cart');
       await agent.act('pay for the item in the cart');
       await agent.assert('the order confirmation is shown');
     });
@@ -254,16 +258,16 @@ for (const persona of ['buyer', 'admin'] as const) {
 
 ## 1 つのテストで 2 人のユーザーを使う
 
-`context.create()` はテストに 2 人目のユーザーを追加します。同じブラウザ内に、独自の Cookie、`app`、`screen`、`agent` を持つ別のブラウザコンテキストを作成します。開始元となる保存済みセッションの名前を指定し、そのセットアップテストが先に実行されるようにテストの `sessions` オプションにもそのセッションを列挙してください。
+`launch` フィクスチャを使うと、独自の `screen` と `agent` を持つ 2 人目のユーザーをテストに追加できます。2 人目のユーザーのセットアップテストが先に実行されるよう、保存済みセッションの名前を `sessions` に列挙し、そのセッションを `launch` に渡します。
 
 ```ts title="tests/review.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ app, screen, context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
-  await app.open('/documents/42');
-  await reviewer.app.open('/documents/42');
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await screen.navigate('/documents/42');
+  await reviewer.screen.navigate('/documents/42');
 
   await screen.getByLabel('Comment').fill('Ready for review');
   await screen.getByRole('button', 'Post').tap();
@@ -272,11 +276,10 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 });
 ```
 
-- `session` を省略すると、新しいコンテキストはサインアウト状態で開始します。
-- レポートにはそのステップと動画が `name` 配下に記録され、テストの終了とともに閉じられます。
-- Web と Electron の ターゲットで動作します。Electron はセッションを保存しないため、2 つ目のアプリプロセスは空のデータで開始します。デスクトップやモバイルターゲットでは、代わりに[テスト内で 2 つ目のホストを開いてください](/core)。
+- ブラウザコンテキストは、`session` または `storage` を渡さない限りサインアウト状態で開始します。
+- モバイルでは、新しいコンテキストはローカルプールから別の空きデバイスを取得します。そのデバイスで [アプリデータを復元](/reference/mobile#session-storage) するには `session` を渡してください。`session` も `storage` も指定しない場合は、デバイスに残っている既存のアプリデータをそのまま使います。
 
-名前の規則とエラーについては [`context.create`](/reference/context#create) を参照してください。
+レポートにはレビュー担当者のステップと動画が `reviewer` 配下に記録されます。テストの終了時に両方のコンテキストが自動的に閉じられます。名前の規則、対応エンジン、別ターゲットで起動する方法については [`launch` リファレンス](/reference/context#launch) を参照してください。
 
 ## 次のステップ
 

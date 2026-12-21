@@ -17,14 +17,14 @@ const User = z.object({ id: z.number(), name: z.string() });
 test('GET /api/users returns the seeded users', async ({ request }) => {
   const response = await request.get('/api/users');
   expect(response).toBeOK();
-  expect(response.headers['content-type']).toContain('application/json');
+  expect(response.headers.get('content-type')).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
-每次调用都会作为报告中的一个步骤出现（例如 `GET /api/users`），超出 `actionTimeout` 时会使测试失败。
+每次调用都会作为报告中的一个步骤出现（例如 `GET /api/users`），并在响应头到达时结束。使用 `integrity` 时，该步骤及其超时还会覆盖读取并校验完整响应体。响应体只能读取一次，或在读取前调用 `response.clone()` 获取第二份副本。
 
 [`toBeOK`](/reference/expect#tobeok) 要求 2xx 状态码。失败时，它会指出状态码以及响应的来源和路径。
 
@@ -36,24 +36,53 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 
 如果 API 在返回响应后才写入状态，请使用 [`expect.poll`](/reference/expect#polling-a-value) 反复读取，直到匹配器通过。
 
+## 查询参数、表单与上传
+
+`params` 会向 URL 追加查询参数。`body` 接受文本、multipart 或 URL 编码的表单、`Blob`、字节数据或流。传入流时请设置 `duplex: 'half'`。流式上传在遇到 301、302、307 和 308 重定向时会失败。只有 303 会将上传重定向为不带请求体的 GET 请求。
+
+表单请求体会自行设置 Content-Type。除非你指定 Content-Type，否则文本使用 `text/plain;charset=UTF-8`。`Blob` 会发送自身的 `type`。除非你在 `headers` 中指定，否则字节数据不附带 Content-Type。
+
+```ts title="tests/reports-api.e2e.ts"
+import { test, expect } from 'e2e';
+import { z } from 'zod';
+
+test('attaches a report to an open order', async ({ request }) => {
+  const orders = await request.get('/api/orders', { params: { status: 'open', page: 1 } });
+  const [order] = expect(await orders.json()).toMatchSchema(z.array(z.object({ id: z.number() })));
+
+  const upload = new FormData();
+  upload.append('report', new Blob(['id,total\n1,42\n'], { type: 'text/csv' }), 'report.csv');
+  const attached = await request.post(`/api/orders/${order!.id}/reports`, { body: upload });
+  expect(attached).toBeOK();
+});
+```
+
+要提交表单，请将 `URLSearchParams` 作为 `body` 传入。步骤标签绝不会显示查询字符串，因此 `params` 中的令牌不会出现在报告中。所有请求体类型请参阅 [`request` 选项](/reference/request#options)。
+
+对于仅用于准备状态的调用，请使用 [`toBeOK`](/reference/expect#tobeok) 检查，这样服务器拒绝准备请求时会当场失败，而不是拖到后续步骤才失败：
+
+```ts
+expect(await request.post('/api/orders', { json: order })).toBeOK();
+```
+
 ## 已登录的请求
 
-`request` 不会发送浏览器的 Cookie。要以测试中已登录用户的身份调用 API，请在请求头中发送浏览器为该 URL 保存的 Cookie。`browser` 需要网页端测试目标：
+`request` 不会发送浏览器的 Cookie。要以测试中已登录用户的身份调用 API，请在请求头中发送浏览器为该 URL 保存的 Cookie。`context.cookies()` 需要网页端测试目标：
 
 ```ts title="tests/orders-api.e2e.ts"
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/web';
 
-test('lists my orders', async ({ app, browser, request }) => {
-  await app.open('/sign-in');
+test('lists my orders', async ({ context, request, screen }) => {
+  await screen.navigate('/sign-in');
   // ...sign in through the UI...
-  const cookies = await browser.cookies('/api/orders');
+  const cookies = await context.cookies('/api/orders');
   const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
   expect(await request.get('/api/orders', { headers })).toBeOK();
 });
 ```
 
-[`browser.cookies(url)`](/reference/web#cookies) 仅返回浏览器会发送给该 URL 的 Cookie，因此其他站点（例如登录提供方）的 Cookie 不会进入请求头。不传 URL 时，它会返回浏览器的全部 Cookie。
+[`context.cookies(url)`](/reference/web#cookies) 仅返回浏览器会发送给该 URL 的 Cookie，因此其他站点（例如登录提供方）的 Cookie 不会进入请求头。不传 URL 时，它会返回浏览器的全部 Cookie。
 
 ## 不使用浏览器
 
@@ -63,18 +92,16 @@ test('lists my orders', async ({ app, browser, request }) => {
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', spiVersion: 1, platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
 
 export default {
-  targets: [{ name: 'api', engine: empty }],
+  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
 } satisfies E2EConfig;
 ```
 
-该测试目标没有可打开的应用。请向 `request` 传入绝对 URL，例如从环境变量中读取：
+`app.url` 和 [`app.command`](/reference/config#command) 的行为与任何测试目标相同：e2e 会启动该命令、等待 URL 就绪，并基于该 URL 解析 `request` 路径。未设置 `app.url` 时，请向 `request` 传入绝对 URL。
 
-```ts
-const response = await request.get(`${process.env.API_URL}/api/users`);
-```
+该测试目标没有屏幕，因此调用 `app.open()` 和 `screen` 会失败。
 
 ## 下一步
 

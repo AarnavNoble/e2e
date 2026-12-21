@@ -19,8 +19,8 @@ e2e は、Web アプリとモバイルアプリ向けのオープンソースの
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -41,7 +41,8 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 ## 仕組み
 
 - **ターゲット。** テストを 1 度書けば、Chromium、Firefox、WebKit、iOS シミュレーター、
-  Android エミュレーターで実行できます。[Web エンジン](/web) は Playwright でブラウザを操作し、
+  Android エミュレーターで実行できます。[Web エンジン](/web) は CDP 経由で Chromium を
+  （Firefox と WebKit は Playwright で）操作し、
   [モバイルエンジン](/mobile) は agent-device でデバイスを操作します。
   [独自のエンジンを組み込む](/writing-an-engine) こともできます。
 - **エージェントステップ。** `agent.act` はゴールを達成し、`agent.assert`、

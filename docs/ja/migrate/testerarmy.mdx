@@ -7,15 +7,15 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `このプロジェクトの TesterArmy の保存済みテストを、グループごとに e2e へ移行してください。ドキュメント: \`https://e2e.com/docs/migrate/testerarmy.md\`
 
-1. 上記の移行ガイドを読んでください。TesterArmy のプロジェクト設定、ステップ、グループと e2e の対応関係、および e2e にまだない機能が載っています。
-2. \`testerarmy\` MCP ツールがなければ、\`npx add-mcp --global --name testerarmy https://tester.army/mcp\` でサーバーを追加してください。Claude Code が独自の \`CLAUDE_CONFIG_DIR\` を使っている場合は、代わりに \`claude mcp add --transport http testerarmy https://tester.army/mcp\` を実行してください。私にログインとセッションの再起動を依頼し、確認するまで待ってください。
-3. \`list_projects\` を呼び、どのプロジェクトを移行するか私に確認してください。\`get_project\`、\`list_project_environments\`、\`list_project_credentials\`、\`list_project_memories\`、\`list_project_files\`、\`list_groups\`、\`list_tests\` で内容を読み取ってください。読み取りツールのみを使い、TesterArmy では作成、更新、削除、実行を一切行わないでください。
-4. プロジェクトに e2e の設定（\`e2e.config.ts\`、\`.mts\`、\`.js\`、\`.mjs\`）がなければ、\`npx e2e init --yes\`（または pnpm、bun の同等コマンド）を実行してください。モバイルプロジェクトでは \`--engine mobile\` を付けます。\`tests/example.e2e.ts\` を対象アプリ用に書き換えるか、削除してください。
-5. e2e スキルを読み、以降のすべての手順で従ってください。\`npx e2e guide\` でスキル、\`npx e2e guide <topic>\` で各トピックを表示できます。
-6. init を実行した場合は、エージェントステップに使うモデルを私に確認してください。ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok のサブスクリプション、API キー、ローカルモデルから選びます。対応するプロバイダーパッケージで設定し、ログインが必要なら \`npx e2e login\` コマンドを示して、私の確認を待ってください。
+1. 移行ガイドを読んでください。
+2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
+3. \`testerarmy\` MCP ツールがなければ、\`npx add-mcp --global --name testerarmy https://tester.army/mcp\` でサーバーを追加してください。Claude Code が独自の \`CLAUDE_CONFIG_DIR\` を使っている場合は、代わりに \`claude mcp add --transport http testerarmy https://tester.army/mcp\` を実行してください。私にログインとセッションの再起動を依頼し、確認するまで待ってください。
+4. \`list_projects\` を呼び、どのプロジェクトを移行するか私に確認してください。\`get_project\`、\`list_project_environments\`、\`list_project_credentials\`、\`list_project_memories\`、\`list_project_files\`、\`list_groups\`、\`list_tests\` で内容を読み取ってください。読み取りツールのみを使い、TesterArmy では作成、更新、削除、実行を一切行わないでください。
+5. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id>\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。モバイルプロジェクトでは \`--engine mobile\` を付けます。生成されたサンプルは対象に合わせて書き換えるか、削除してください。
+6. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。必要に応じてプロバイダーを設定し、不足している依存関係をインストールしてください。サインインが必要な場合はコマンドを示し、私の完了を待ってください。
 7. ガイドの「プロジェクトの移行」の表を使い、プロジェクトを e2e の設定に移してください。TesterArmy はパスワードを返しません。\`credentials\` に各認証情報を名前付きで登録し、パスワードを環境変数から読み取るようにして、私に設定を依頼してください。
 8. グループと各テストを一覧にし、どのグループから移行するか私に確認してください。小さなグループか、他のテストが必要とする準備用テストを含むグループを提案してください。
-9. 各テストを \`get_test\` で読み取り、ガイドの「各ステップの対応付け」の表を使い、有効なステップごとに 1 つの await 付き呼び出しとして \`tests/\` 以下の \`.e2e.ts\` に書いてください。準備用テストやログインテストは、セッションを保存する \`test.setup\` にします。ステップ、認証情報、プロジェクト設定が「e2e にまだない機能」に載っている場合は、その行の代替手段（「現在使える方法」または「代わりに使う方法」）を使ってください。代替手段がなければ、そのテストを TesterArmy に残して理由を説明してください。
+9. 各テストを \`get_test\` で読み取り、ガイドの「各ステップの対応付け」の表を使い、有効なステップごとに 1 つの await 付き呼び出しとして \`tests/\` 以下の \`.e2e.ts\` に書いてください。準備用テストやログインテストは、セッションを保存する \`test.setup\` にします。ステップ、認証情報、プロジェクト設定が「e2e にまだない機能」に載っている場合は、その行の代替手段（「現在使える方法」または「代わりに使う方法」）を使ってください。代替手段がなければ、そのテストを TesterArmy に残して理由を説明してください。私がロケーターのみを選んだ場合は、\`agent.act\` と \`agent.assert\` の代わりにロケーター呼び出しとロケーターアサーションを使い、エージェントが必要なステップを含むテストは TesterArmy に残してください。
 10. 各テストの最後の \`agent.assert\` の後に、ラベルやテスト ID で最終状態を特定できる場合は、同じ状態を確認するロケーターのアサーションを追加してください。
 11. \`npx e2e run <file>\` で新しいファイルを実行し、成功するまで修正してください。TesterArmy のテストは、削除してよいと私が確認するまで残してください。
 12. 移行したテスト、TesterArmy に残したテスト、それぞれの理由をまとめてください。`;
@@ -31,7 +31,7 @@ e2e では、各ステップを手元のマシンや CI で実行する TypeScri
 
 </SetupPrompt>
 
-複数のセッションにわたる移行では、[`migrate-to-e2e` スキル](/migrate#let-an-agent-migrate-the-suite)が移行済みの内容を進捗ファイルに記録し、各テストを廃止するまで TesterArmy のテストを残します。
+複数セッションにわたる移行では、[`e2e` スキル](/migrate#let-an-agent-migrate-the-suite)をインストールしておくと、元のスイートを成功させたまま、エージェントが 1 スライスずつ移植を進められます。
 
 ## TesterArmy MCP サーバーへの接続
 
@@ -67,7 +67,7 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 | TesterArmy | e2e |
 | --- | --- |
 | Web プロジェクトの `url` | `web()` ターゲットの `app: { url }` |
-| モバイルプロジェクトとアップロード済みビルド | `app: { bundleId, appPath }` を持つ `mobile({ platform })` ターゲット。アプリは自分でビルドし、`device.installApp()` でインストール。[モバイル](/mobile)を参照 |
+| モバイルプロジェクトとアップロード済みビルド | `app: { bundleId, appPath }` を持つ `mobile({ platform })` ターゲット。アプリは自分でビルドし、`app.install()` でインストール。[モバイル](/mobile)を参照 |
 | 固定の環境（Staging、QA） | 環境ごとに独自の `app.url` を持つターゲット。`--target staging` で 1 つを実行 |
 | PR のプレビュー環境 | `app.url` にプレビュー URL を設定する CI ジョブ。[保護されたプレビュー](/web#protected-previews)を参照 |
 | `login` 認証情報 | `credentials` のエントリー。TesterArmy はパスワードや TOTP シークレットを返さないため、環境変数から読み取る。[認証](/authentication#credentials)を参照 |
@@ -104,8 +104,8 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('creates a project', { session: 'admin' }, async ({ app, agent, screen }) => {
-  await app.open('/');
+test('creates a project', { session: 'admin' }, async ({ agent, screen }) => {
+  await screen.navigate('/');
   await agent.act('open Projects from the sidebar and click New Project');
   await agent.act('name the project {name} and save', { params: { name: 'Apollo' } });
   await agent.assert('Apollo appears in the project list');
@@ -120,10 +120,10 @@ test('creates a project', { session: 'admin' }, async ({ app, agent, screen }) =
 import { test } from '@e2e-dev/web';
 import { credentials } from 'e2e';
 
-test.setup('log in as the admin', { sessions: ['admin'] }, async ({ app, agent, session }) => {
+test.setup('log in as the admin', { sessions: ['admin'] }, async ({ agent, session, screen }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await agent.act('log in', { params: { username: admin.username, password: admin.password } });
   await agent.assert('the dashboard is shown');
   await session.save('admin');
@@ -134,7 +134,7 @@ test.setup('log in as the admin', { sessions: ['admin'] }, async ({ app, agent, 
 </Tabs>
 
 TesterArmy は最初のステップの前にプロジェクトの URL を開きます。
-e2e は自動では何も開かないため、各テストを `app.open()` から始めます。
+e2e は自動では何も開かないため、各 Web テストは `app.open()` または `screen.navigate('/path')` から、各モバイルテストは `app.open()` から始めます。
 
 ## 各ステップの対応付け
 
@@ -144,8 +144,8 @@ e2e は自動では何も開かないため、各テストを `app.open()` か�
 | `assert` ステップ | `agent.assert('...')`。ラベルやテスト ID で最終状態を特定できる場合は、その後にロケーターのアサーション |
 | `login` ステップ | ログインして `session.save()` を呼ぶ `test.setup` と、各テストの `{ session }`。[認証](/authentication)を参照 |
 | Web の `files` ステップ、ステップ内の `@receipt.jpg` | ゴール内のリポジトリのファイルパス: `agent.act('attach tests/fixtures/receipt.jpg')`、または `locator.setInputFiles()` |
-| `screenshot` ステップ | `app.screenshot('label')` |
-| `javascript` ステップ | `browser.evaluate()`。コードが例外を投げたときだけ失敗するので、戻り値の `{ success: false }` は `expect` で確認 |
+| `screenshot` ステップ | `screen.screenshot('label')` |
+| `javascript` ステップ | `screen.evaluate()`。コードが例外を投げたときだけ失敗するので、戻り値の `{ success: false }` は `expect` で確認 |
 | `disabled: true` のステップ | 省略 |
 | 無効化したテスト | `test.skip` |
 | グループ | `tags` 付きの `describe`。`npx e2e run --tag <tag>` で実行 |
@@ -167,7 +167,7 @@ e2e は自動では何も開かないため、各テストを `app.open()` か�
 | TesterArmy | 現在使える方法 |
 | --- | --- |
 | `inbox` 認証情報、`temporaryEmail` を使う `login` | [フィクスチャ](/fixtures)から独自のテスト用受信箱を呼ぶ |
-| モバイルの `files` ステップ（フォトライブラリ） | iOS シミュレーターでは `app.open()` の前に `xcrun simctl addmedia` を実行し、システムのピッカーで写真を選ぶ。Android は未検証。[device フィクスチャ](/mobile#control-the-device)の「ピッカーのテスト用の写真」を参照 |
+| モバイルの `files` ステップ（フォトライブラリ） | iOS シミュレーターではアプリ起動前に `xcrun simctl addmedia` を実行し、システムのピッカーで写真を選ぶ。Android は未検証。[デバイスの制御](/mobile#control-the-device)の「Photos for a picker test」を参照 |
 | `accessibilityAuditEnabled` | - |
 
 ### 未対応

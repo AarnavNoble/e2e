@@ -1,0 +1,299 @@
+---
+title: 从 XCUITest 迁移
+description: "将 iOS XCUITest 测试套件从 Swift 迁移到 TypeScript 的 e2e，保留你的应用构建和 accessibilityIdentifier 值，并提供 XCUIApplication、查询、手势与断言的映射表。"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `将这个项目的 XCUITest 测试套件迁移到 e2e，每次迁移一个测试类。文档：\`https://e2e.com/docs/migrate/xcuitest.md\` 和 \`https://e2e.com/docs/mobile.md\`
+
+1. 阅读迁移指南和移动端指南。
+2. 保留我已选择或已配置的提供方。如果我尚未选择，在提供本地模型或 API 访问选项之前，先询问要使用哪种登录方式（Claude Code、Codex、GitHub Copilot 或其他订阅）。在配置或编写测试前停止并等待我的回复。仅在明确要求时才只使用定位器，即使没有 API 密钥也是如此。
+3. e2e 测试在 Node 中使用 TypeScript 运行。如果项目没有 \`package.json\`，在 \`.xcodeproj\` 或 \`.xcworkspace\` 旁的 \`e2e/\` 文件夹中创建测试项目。
+4. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id> --engine mobile\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。按需调整或删除生成的示例测试。
+5. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
+6. 将 Xcode scheme 和 test plan 迁移到 \`e2e.config.ts\`：使用 \`mobile({ platform: 'ios', device })\`，并根据 \`PRODUCT_BUNDLE_IDENTIFIER\` 和测试配置设置 \`app: { bundleId, appPath, launchArguments, permissions }\`。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
+7. 安装依赖项，然后运行 \`npx e2e doctor\`（e2e 0.23.0 或更高版本），并修复它报告的问题。
+8. 列出 UI testing target 中的 \`XCTestCase\` 类，询问我要先迁移哪一个。建议选择 \`waitForExistence\` 等待或脆弱元素查询经常失败的流程。
+9. 对照“e2e 尚未提供的功能”检查该类中的每个 XCUITest 调用。使用“当前替代方式”或“替代方式”中的条目，或将该测试留在 XCUITest 中并说明原因。然后按指南的映射表，将其改写为 \`tests/\` 下的 \`.e2e.ts\` 文件（e2e 默认运行 \`tests/**/*.e2e.ts\`）。以 \`app.open()\` 开始，因为应用不会自动启动。
+10. 以 \`app.open()\` 开始。使用智能体步骤时，优先用 \`agent.act\` 处理用户流程。以定位器断言结尾。
+11. 构建并在模拟器上安装 \`.app\`，使用 \`npx e2e run <file>\` 运行新文件，持续修复直到通过。在我确认可以删除之前，保留 UI testing target 中的 Swift 测试。
+12. 总结哪些测试已迁移、哪些仍保留在 XCUITest 中，以及原因。`;
+
+e2e 用 TypeScript 测试替代你的 Xcode UI Testing Bundle，在 iOS 模拟器或已连接的 iPhone 上直接驱动普通的 Debug 或 Release `.app` 构建。你现有的 `accessibilityIdentifier` 值可直接配合 `getByTestId` 使用；在逐个测试类迁移期间，两个测试套件可以共用同一个模拟器。
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+对于跨多个会话的迁移，请安装 [`e2e` 技能](/migrate#let-an-agent-migrate-the-suite)，让智能体在保持旧测试套件通过的同时，每次继续迁移一部分。
+
+## 迁移配置
+
+<Note>按[移动端指南](/mobile)配置 iOS 测试目标，按[快速开始](/quickstart)配置模型。只有智能体步骤需要模型。将 e2e 项目放在 `.xcodeproj` 或 `.xcworkspace` 旁的 `e2e/` 文件夹中。</Note>
+
+| XCUITest / Xcode | e2e |
+| --- | --- |
+| UI Testing Bundle target（`*UITests.swift`） | 包含 `tests/**/*.e2e.ts` 的 `e2e/` 文件夹 |
+| `PRODUCT_BUNDLE_IDENTIFIER` | 测试目标上的 `app: { bundleId }` |
+| DerivedData 中的 `.app` 构建产物 | `app: { appPath }`，使用 `xcrun simctl install` 或 `app.install()` 安装 |
+| `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
+| `app.launchArguments` | 测试目标上的 `app.launchArguments`：供 `ProcessInfo.processInfo.arguments` 读取的字符串列表，或供 `UserDefaults` 参数使用的对象 |
+| Test Plan 并行执行（模拟器克隆） | `workers` 配合 `device: ['iPhone 17', 'iPhone 17 Pro']` 设备池 |
+| Test Plan 重复运行（失败重试） | `e2e.config.ts` 中的 `retries`，或测试上的 `{ retries }` |
+| Scheme Test 的 pre-actions 和 post-actions | [服务](/services)，或在 `e2e run` 前运行准备脚本 |
+
+```ts title="e2e/e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      name: 'ios',
+      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+        permissions: { camera: 'grant', location: 'grant' },
+      },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+## 改写一个测试
+
+从 `waitForExistence` 调用或嵌套元素查询经常失败的 UI 测试开始。
+
+```swift title="XCUITest (LoginUITests.swift)"
+import XCTest
+
+final class LoginUITests: XCTestCase {
+    let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-uitesting"]
+        app.launch()
+    }
+
+    func testSignsIn() {
+        let email = app.textFields["email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("ada@example.test")
+
+        let password = app.secureTextFields["password"]
+        password.tap()
+        password.typeText("hunter2")
+
+        app.buttons["Sign in"].tap()
+
+        let welcome = app.staticTexts["welcome"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10))
+        XCTAssertEqual(welcome.label, "Welcome, Ada")
+    }
+}
+```
+
+```ts title="e2e (e2e/tests/login.e2e.ts)"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('email').fill('ada@example.test');
+  await screen.getByTestId('password').fill('hunter2');
+  await screen.getByRole('button', 'Sign in').tap();
+  await expect(screen.getByTestId('welcome')).toHaveText('Welcome, Ada', { timeout: 10_000 });
+});
+```
+
+- 应用不会自动启动，因此测试以 `app.open()` 开始。
+- 操作会等待元素就绪，断言会自动重试，因此不再需要 `waitForExistence`。
+
+如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。后续检查通过后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。将密码放在[配置的凭据](/authentication)中，让模型永远看不到密码：
+
+```ts
+import { credentials } from 'e2e';
+
+const ada = credentials.user('ada');
+await agent.act('sign in as {username}', { params: { username: ada.username, password: ada.password } });
+```
+
+## 映射每个 XCUITest 调用
+
+<AccordionGroup>
+<Accordion title="查询与元素类型">
+
+| XCUITest | e2e |
+| --- | --- |
+| `app.buttons["Sign in"]`（按标签） | `screen.getByRole('button', 'Sign in')` |
+| `app.buttons["submit-btn"]`（按 `accessibilityIdentifier`） | `screen.getByTestId('submit-btn')` |
+| `app.textFields["email"]`、`secureTextFields`、`searchFields`、`textViews` | `screen.getByTestId('email')`，或 `screen.getByRole('textbox', 'Email')` |
+| `app.staticTexts["Welcome, Ada"]` | `screen.getByText('Welcome, Ada')` |
+| `app.switches["Notifications"]` | `screen.getByRole('switch', 'Notifications')` |
+| `app.sliders["Volume"]`、`app.steppers["Quantity"]` | `screen.getByRole('slider', 'Volume')`、`screen.getByRole('spinbutton', 'Quantity')` |
+| `app.tabBars.buttons["Profile"]`、`segmentedControls.buttons["Week"]` | `screen.getByRole('tab', 'Profile')`、`screen.getByRole('tab', 'Week')` |
+| `app.cells["order-1"]` | `screen.getByTestId('order-1')` 或 `screen.getByRole('listitem', 'Order 1')` |
+| `app.navigationBars["Settings"]`、`app.alerts["Delete?"]`、`app.sheets["Share"]` | `screen.getByRole('navigation', 'Settings')`、`getByRole('alert', 'Delete?')`、`getByRole('dialog', 'Share')` |
+| `app.otherElements["card"]`、`app.descendants(matching: .any)["card"]` | `screen.getByTestId('card')` |
+| `app.tables["orders"].cells.element(boundBy: 2)` | `screen.getByTestId('orders').getByRole('listitem').nth(2)` |
+| `.firstMatch` | `.first()` |
+| `NSPredicate(format: "label CONTAINS[c] %@", "Ada")` | `screen.getByLabel(/ada/i)` 或 `screen.getByLabel('Ada', { exact: false })` |
+| `NSPredicate(format: "identifier == %@ AND label == %@", "row", "Total")` | `screen.locator('id=row label="Total"')`（折叠空白后不区分大小写比较）；当 `row` 已唯一时，使用 `screen.getByTestId('row')` 配合 `expect(...).toHaveAttribute('label', 'Total')` |
+
+`getByText`、`getByLabel` 和 `getByTestId` 默认区分大小写并匹配整个字符串。与不带 `.firstMatch` 的 XCUITest 一样，匹配多个元素时，e2e 操作会以 `LOCATOR_AMBIGUOUS` 失败。完整的 iOS 类型映射参阅[角色](/reference/mobile#roles)。
+
+</Accordion>
+<Accordion title="操作与手势">
+
+| XCUITest | e2e |
+| --- | --- |
+| `.tap()`、`.doubleTap()`、`.tap(withNumberOfTaps: 3, numberOfTouches: 1)` | `.tap()`、`.doubleTap()`、`.tap({ count: 3 })` |
+| `.press(forDuration: 1.5)` | `.longPress({ duration: 1500 })`（默认 1000 ms） |
+| `.typeText("Ada")` | `.fill('Ada')`（先清空）或 `.pressSequentially('Ada')`（不清空直接输入） |
+| `.typeText("\n")`、`.typeText(XCUIKeyboardKey.delete.rawValue)` | `.press('Enter')`、`.press('Backspace')`。在 Revyl iOS 上，Backspace 会报 [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard)：在这些设备上请用 `.fill()` 填入较短的文本 |
+| `app.keys["Return"].tap()` | `screen.keyboard.press('Enter')` |
+| `.swipeUp()`、`.swipeDown()`、`.swipeLeft()`、`.swipeRight()` | `.swipe({ direction: 'down' })`、`'up'`、`'right'`、`'left'`。XCUITest 指定手指移动方向，e2e 指定内容滚动方向 |
+| `.press(forDuration: 0.5, thenDragTo: target)` | `.dragTo(target)` |
+| `el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()` | `.tap()`；对于其他 0–1 归一化偏移量，乘以 `el.boundingBox()` 的宽高用于 `.tap({ position: { x, y } })`，并加上边界框的 `x` 和 `y` 用于 `screen.tapAt({ x, y })` |
+| 循环滑动直到单元格出现 | `list.scrollUntilVisible(el)`，或 `list.scrollTo('bottom')` / `scrollTo('top')` |
+| `UIPasteboard.general.string = "SAVE20"` | `context.setClipboard('SAVE20')`、`context.clipboard()` |
+
+</Accordion>
+<Accordion title="断言">
+
+| XCUITest | e2e |
+| --- | --- |
+| `XCTAssertTrue(el.waitForExistence(timeout: 10))` | `await expect(el).toBeAttached({ timeout: 10_000 })`（要求不被遮挡时使用 `toBeVisible`） |
+| `XCTAssertTrue(el.exists)`、`XCTAssertFalse(el.exists)` | `await expect(el).toBeAttached()`、`toBeAttached({ attached: false })` |
+| `XCTAssertTrue(el.isHittable)` | `await expect(el).toBeVisible()`，如果测试专门校验可点击性本身则使用 `await expect(screen.locator('id=... hittable')).toBeAttached()` |
+| `XCTAssertFalse(el.isHittable)` | `await expect(el).toBeHidden()`，元素可见但禁用时使用 `toBeDisabled()`，或使用 `await expect(screen.locator('id=... hittable')).toBeAttached({ attached: false })` |
+| `el.waitForNonExistence(timeout: 5)` | `await expect(el).toBeAttached({ attached: false, timeout: 5_000 })`（键盘可能遮挡时请使用测试 ID、标签或文本定位器） |
+| `XCTAssertEqual(el.label, "Welcome")` | `await expect(el).toHaveAccessibleName('Welcome')` 或 `toHaveText('Welcome')` |
+| `XCTAssertEqual(el.value as? String, "ada@example.test")` | `await expect(el).toHaveValue('ada@example.test')` |
+| `XCTAssertEqual(el.value as? String, "1")`（开关上） | `await expect(el).toBeChecked()` |
+| `XCTAssertTrue(el.isEnabled)`、`XCTAssertFalse(el.isEnabled)` | `await expect(el).toBeEnabled()`、`toBeDisabled()` |
+| `XCTAssertTrue(el.isSelected)` | `await expect(el).toBeSelected()` |
+| `XCTAssertEqual(app.cells.count, 5)` | `await expect(screen.getByRole('listitem')).toHaveCount(5)` |
+| `XCTNSPredicateExpectation`、`wait(for:timeout:)` | `await expect.poll(async () => ...).toBe(...)` |
+| `XCTAttachment(screenshot: app.screenshot())` | `screen.screenshot('label')`、`locator.screenshot('label')`，或用于对比的 [`toHaveScreenshot`](/visual-testing) |
+
+</Accordion>
+<Accordion title="应用、设备与生命周期">
+
+| XCUITest | e2e |
+| --- | --- |
+| `app.launch()` | `await app.open()`（测试中途重新启动时传入 `app.open({ restart: true })`） |
+| `app.activate()` | `await app.open()` |
+| `app.terminate()` | `await app.close()` |
+| `XCUIApplication(bundleIdentifier: "com.apple.Preferences").launch()` | `await app.open({ app: 'com.apple.Preferences', restart: true })` |
+| `app.open(URL(string: "myapp://orders/42")!)` | `await screen.navigate('myapp://orders/42')` |
+| `XCUIDevice.shared.orientation = .landscapeLeft` | `await context.setOrientation('landscape-left')` |
+| `XCUIDevice.shared.press(.home)` | `await context.home()` |
+| `XCUIDevice.shared.press(.volumeUp)` | `await context.pressButton('volume-up')`（仅限 iPhone 或 iPad 真机） |
+| `XCUIDevice.shared.appearance = .dark` | `await context.setAppearance('dark')` |
+| `XCUIDevice.shared.location = XCUILocation(...)` | `await context.setLocation({ latitude, longitude })` |
+| `app.resetAuthorizationStatus(for: .camera)` | 在 `app.open()` 前调用 `await context.setPermission('camera', 'reset')` |
+| `addUIInterruptionMonitor(...)` | `await context.alert('accept' \| 'dismiss')`，或预先设置 `app.permissions` |
+| `setUp()` / `tearDown()`、`class func setUp()` | `beforeEach` / `afterEach`、`beforeAll` / `afterAll`（`beforeAll` 仅接收工作进程测试夹具） |
+| `XCTContext.runActivity(named:)` | `await test.step('name', async () => { ... })` |
+| `XCTSkip("reason")` | `test.skip('reason')` |
+
+</Accordion>
+</AccordionGroup>
+
+## 在 CI 中运行
+
+使用 `xcodebuild build` 代替 `xcodebuild test` 构建模拟器 `.app`，将其安装到已启动的模拟器上，然后运行 e2e。完整的 GitHub Actions 工作流参阅[移动端作业](/ci#mobile-jobs)。
+
+<CodeGroup>
+```bash npm
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && npx e2e run --target ios --device "$UDID" --reporter list,junit
+```
+
+```bash pnpm
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && pnpm exec e2e run --target ios --device "$UDID" --reporter list,junit
+```
+
+```bash bun
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && bunx e2e run --target ios --device "$UDID" --reporter list,junit
+```
+</CodeGroup>
+
+## e2e 尚未提供的功能
+
+“已计划”中的条目已列入路线图，“尚未支持”中的条目暂无日期。“不计划支持”中的条目是有意不提供的。通过 [`unstable_raw`](/reference/mobile#unstable_raw) 发起的调用不算步骤，因此会跳过报告和机密值脱敏。
+
+### 已计划
+
+| XCUITest | 当前替代方式 |
+| --- | --- |
+| `app.launchEnvironment` | 在 `app.launchArguments` 中传入标志，并在应用中读取 `ProcessInfo.processInfo.arguments` |
+| `pickerWheels.adjust(toPickerWheelValue:)`、`sliders.adjust(toNormalizedSliderPosition:)` | 使用 `screen.swipe({ from, to })` 滑动并读取 `.inputValue()`，或使用 `agent.act` 目标 |
+| `pinch(withScale:velocity:)`、`rotate(_:withVelocity:)`、`twoFingerTap()` | 通过 [`unstable_raw`](/reference/mobile#unstable_raw) 调用 `client.interactions.pinch()` 或 `client.interactions.gesture()` |
+| `app.state`（`.runningBackground`、`.notRunning`） | 部分对应：`app.isInstalled()` 判断是否已安装。在 iOS 上，`context.foregroundApp()` 返回的是会话打开的应用，而非当前位于前台的应用，因此前后台状态暂无对应方法 |
+| 用于通知中心或弹窗的 SpringBoard（`com.apple.springboard`） | `context.home()`、`context.alert('accept' \| 'dismiss')`，或从顶部边缘执行 `screen.swipe({ from, to })`。从 Node 使用 `xcrun simctl push` 推送通知 |
+| 针对 `health`、`homekit`、`speech`、`userTracking` 的 `resetAuthorizationStatus` | 点击提示框中的按钮，或调用 `context.alert('accept')` |
+| `.xcresult` 中的系统日志与崩溃日志 | 在 CI 步骤或钩子中运行 `xcrun simctl spawn <udid> log stream` |
+
+### 尚未支持
+
+| XCUITest | 当前替代方式 |
+| --- | --- |
+| `measure(metrics: [XCTApplicationLaunchMetric(), XCTMemoryMetric(), XCTCPUMetric()])` | 将性能基准测试留在 XCTest 中 |
+| `XCUIDevice.shared.siriService` | 将 Siri 语音查询测试留在 XCUITest 中 |
+| `XCUIElement.debugDescription` 树转储 | `screen.tree()` 以文本形式返回树，通过 [`unstable_raw`](/reference/mobile#unstable_raw) 调用 `client.capture.snapshot()` 返回节点 |
+| `app.wait(for: .runningForeground, timeout:)` | 对应用中的可见元素进行断言。在 iOS 上，即使调用 `home()` 后，`context.foregroundApp()` 仍返回会话打开的应用，因此轮询它无法证明应用在前台 |
+| 模拟器上的 `XCUIDevice.shared.press(.volumeUp)` / `.volumeDown` | `context.pressButton()` 适用于 iPhone 或 iPad 真机；在模拟器上会抛出 `UNSUPPORTED_CAPABILITY` |
+| iPhone 真机上的模拟定位、外观或剪贴板 | 在模拟器上运行这些测试，参阅[真机](/mobile#physical-devices) |
+| 用于任意文件（JSON、日志）的 `XCTAttachment` | 在测试中写入文件，或使用[自定义报告器](/reference/reporters#custom-reporters) |
+
+### 不计划支持
+
+| XCUITest | 替代方式 |
+| --- | --- |
+| Xcode UI Testing Bundle 中的 Swift 或 Objective-C 测试 | Xcode 项目旁 `e2e/` 文件夹中的 TypeScript 测试 |
+| `continueAfterFailure = true` | 对需要记录失败并继续执行的断言使用 [`expect.soft`](/reference/expect#soft-assertions) |
+| `addUIInterruptionMonitor` 后台处理程序 | 内联调用 `context.alert('accept' \| 'dismiss')`，或预先设置 `app.permissions` 以避免弹窗出现 |
+| 复合 `NSPredicate` 查询（`CONTAINS`、`MATCHES`、`AND`、`OR`） | 链式组合 `getBy*` 查询与 `.filter({ has, hasText })`，或传入 `RegExp` |
+| 每次点击都使用 `coordinate(withNormalizedOffset:)` | 优先使用定位器；仅对无障碍树中缺失的控件使用 `screen.tapAt({ x, y })` |
+| `.xcresult` 包 | CI 中使用 `--reporter list,junit`，或使用 [`htmlReporter()`](/reference/reporters#htmlreporter) |
+| Xcode UI Test Recorder | `screen.debug()`，或用于编码智能体实时会话的 [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) |
+
+## 有意保留的差异
+
+- e2e 不会自动安装任何内容。在运行前安装 `.app`，或在测试夹具中为每台设备调用一次 `app.install()`。
+- e2e 不会像 XCUITest 的 quiescence 检查那样等待应用主队列或动画空闲。操作会等待目标元素，断言会自动重试。对于尚未出现的控件，提高 [`transition`](/reference/mobile#transition)；对于智能体操作，提高 [`settle`](/reference/mobile#settle)。
+- [定位器](/reference/screen)采用严格匹配，匹配多个元素时会以 `LOCATOR_AMBIGUOUS` 失败。请用 `.filter()`、`.first()` 或 `.nth()` 缩小范围。
+- `test.setup` 和 `{ session }` 适用于 macOS 上的本地 iOS 模拟器。请使用专用模拟器，因为清理时会重置整个钥匙串。托管模拟器和 iOS 真机需要实现 `storage` 的 `DeviceProvider`。参阅[与网页端的差异](/mobile#what-differs-from-the-web)。
+- 之后添加 Android 测试目标时，同一套基于角色的测试可同时在两个平台上运行。
+
+## 下一步
+
+<CardGroup cols={2}>
+  <Card title="移动端" icon="mobile-screen" href="/mobile">
+    配置你的 iOS 应用、模拟器和真机。
+  </Card>
+  <Card title="移动端引擎参考" icon="book" href="/reference/mobile">
+    全部选项、`context` 上的设备方法和工具包。
+  </Card>
+</CardGroup>

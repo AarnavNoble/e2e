@@ -18,15 +18,14 @@ const User = z.object({ id: z.number(), name: z.string() });
 test('GET /api/users returns the seeded users', async ({ request }) => {
   const response = await request.get('/api/users');
   expect(response).toBeOK();
-  expect(response.headers['content-type']).toContain('application/json');
+  expect(response.headers.get('content-type')).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
-各呼び出しは `GET /api/users` のようにレポート上のステップとして記録され、`actionTimeout` を
-超えるとテストが失敗します。
+各呼び出しは `GET /api/users` のようにレポート上のステップとして記録され、レスポンスヘッダーが到着した時点で終了します。`integrity` を指定した場合は、レスポンスボディ全体の読み取りと検証もステップとそのタイムアウトの対象になります。ボディは 1 回だけ読み取るか、読み取る前に `response.clone()` を呼び出して 2 つ目のコピーを取得してください。
 
 [`toBeOK`](/reference/expect#tobeok) は 2xx ステータスを要求します。失敗時はステータスと、
 レスポンスのオリジンおよびパスを表示します。
@@ -46,25 +45,62 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 API がレスポンスを返した後に状態を書き込む場合は、
 [`expect.poll`](/reference/expect#polling-a-value) を使って、マッチャーが成功するまで読み取りを繰り返します。
 
+## クエリパラメーター、フォーム、アップロード
+
+`params` は URL にクエリパラメーターを追加します。`body` にはテキスト、マルチパートまたは
+URL エンコード形式のフォーム、`Blob`、バイト列、ストリームを指定できます。ストリームを渡す場合は
+`duplex: 'half'` を設定してください。ストリームのアップロードは 301、302、307、308 リダイレクトで
+失敗します。303 リダイレクトのみ、ボディなしの GET へリダイレクトされます。
+
+フォームボディは独自の Content-Type を設定します。
+テキストは Content-Type を指定しない限り `text/plain;charset=UTF-8` を使います。
+`Blob` は自身の `type` を送信します。バイト列は `headers` で指定しない限り Content-Type を持ちません。
+
+```ts title="tests/reports-api.e2e.ts"
+import { test, expect } from 'e2e';
+import { z } from 'zod';
+
+test('attaches a report to an open order', async ({ request }) => {
+  const orders = await request.get('/api/orders', { params: { status: 'open', page: 1 } });
+  const [order] = expect(await orders.json()).toMatchSchema(z.array(z.object({ id: z.number() })));
+
+  const upload = new FormData();
+  upload.append('report', new Blob(['id,total\n1,42\n'], { type: 'text/csv' }), 'report.csv');
+  const attached = await request.post(`/api/orders/${order!.id}/reports`, { body: upload });
+  expect(attached).toBeOK();
+});
+```
+
+フォームの POST には `URLSearchParams` を `body` に渡します。ステップのラベルにはクエリが表示されないため、
+`params` 内のトークンはレポートに出力されません。すべてのボディ型については
+[`request` オプション](/reference/request#options) を参照してください。
+
+状態の準備だけを行う呼び出しでも [`toBeOK`](/reference/expect#tobeok) で確認しておくと、
+サーバーがセットアップを拒否したときに後続のステップではなくその場で失敗させられます。
+
+```ts
+expect(await request.post('/api/orders', { json: order })).toBeOK();
+```
+
 ## サインイン済みのリクエスト
 
 `request` はブラウザの Cookie を送信しません。テストでサインインしたユーザーとして API を呼び出すには、
-ブラウザがその URL 向けに保持している Cookie をヘッダーで送信します。`browser` には Web ターゲットが必要です。
+ブラウザがその URL 向けに保持している Cookie をヘッダーで送信します。`context.cookies()` には Web ターゲットが必要です。
 
 ```ts title="tests/orders-api.e2e.ts"
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/web';
 
-test('lists my orders', async ({ app, browser, request }) => {
-  await app.open('/sign-in');
+test('lists my orders', async ({ context, request, screen }) => {
+  await screen.navigate('/sign-in');
   // ...sign in through the UI...
-  const cookies = await browser.cookies('/api/orders');
+  const cookies = await context.cookies('/api/orders');
   const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
   expect(await request.get('/api/orders', { headers })).toBeOK();
 });
 ```
 
-[`browser.cookies(url)`](/reference/web#cookies) は、ブラウザがその URL に送信する Cookie だけを
+[`context.cookies(url)`](/reference/web#cookies) は、ブラウザがその URL に送信する Cookie だけを
 返すため、サインインプロバイダーなど別サイトの Cookie がヘッダーに混ざることはありません。URL を
 省略すると、ブラウザのすべての Cookie を返します。
 
@@ -77,18 +113,18 @@ Web ターゲットでは、API テストであってもブラウザコンテキ
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', spiVersion: 1, platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
 
 export default {
-  targets: [{ name: 'api', engine: empty }],
+  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
 } satisfies E2EConfig;
 ```
 
-このターゲットには開くアプリがありません。たとえば環境変数などから取得した絶対 URL を `request` に渡します。
+`app.url` と [`app.command`](/reference/config#command) は他のターゲットと同じように動作します。
+e2e はコマンドを起動し、URL が応答するのを待ち、`request` のパスをその URL に対して解決します。
+`app.url` がない場合は、絶対 URL を `request` に渡してください。
 
-```ts
-const response = await request.get(`${process.env.API_URL}/api/users`);
-```
+このターゲットには画面がないため、`app.open()` や `screen` は失敗します。
 
 ## 次のステップ
 

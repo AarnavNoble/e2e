@@ -7,7 +7,7 @@ description: "--changed-since を使ったテストフィルターでプルリ�
 
 import { Video } from '../snippets/video.jsx';
 
-`--changed-since <ref>` を指定すると、テストフィルターがその ref 以降の変更では影響を受けないテストを除外し、失敗する可能性の高いテストのファイルから開始します。デシジョンフィルターは、Jev などの[デシジョンモデル](/decision-models)に各テストについて質問します。`main` やローカルでの実行のように、このフラグを指定しなければすべてのテストが実行されます。
+`--changed-since <ref>` を指定すると、テストフィルターがその ref 以降の変更では影響を受けないテストを除外し、失敗する可能性の高いテストのファイルから開始します。デシジョンフィルターは、Jev などの[デシジョンモデル](/decision-models)に各テストについて質問します。CI がすでにプルリクエストの差分からテストファイルを選んでいる場合は、[その選択を JSON で渡せます](#use-a-selection-from-ci)。
 
 <Video>
   <video src="/images/filters.mp4" aria-label="2 つの実行を並べて表示しています。--changed-since を使う実行では、デシジョンフィルターが 27 件中 25 件を除外し、12 秒で成功します。全テストの実行は 30 秒後も続いています。" muted loop playsInline controls />
@@ -91,13 +91,13 @@ bunx e2e list --changed-since origin/main
 
 ## 常に実行されるもの
 
-- `--changed-since` が指定されていない場合（またはマージベース以降に変更がない場合）のスイート全体。
+- `--changed-since` が指定されていない場合（またはマージベース以降に変更がない場合）の選択されたすべてのテスト。
 - `--last-failed` による再実行と、2 回目以降の `--watch` による再実行。
 
 デシジョンフィルターは、次のテストも常に実行します。
 
 - テストファイル、セットアップファイル、または保存済みスクリーンショットが変更されたテスト。
-- `e2e.config.*` や依存関係のロックファイル（`pnpm-lock.yaml`、`Podfile.lock`、`gradle.lockfile`、`Gemfile.lock`、`go.sum`、`Cargo.lock`、`libs.versions.toml` など）が変更された場合のスイート全体。
+- `e2e.config.*` や依存関係のロックファイル（`pnpm-lock.yaml`、`Podfile.lock`、`gradle.lockfile`、`Gemfile.lock`、`go.sum`、`Cargo.lock`、`libs.versions.toml` など）が変更された場合の選択されたすべてのテスト。
 
 フィルターが例外を投げる、不正な結果を返す、または 5 分でタイムアウトした場合、e2e は警告を出力し、そのフィルターは何も除外しません（チェーンの後続フィルターは引き続き実行されます）。他の CI サービスでは、マージベースを取得できるだけの git 履歴を fetch したうえで、プルリクエストのビルドに `--changed-since origin/main` を渡してください（[GitLab](/ci/gitlab#run-only-affected-tests) を参照）。`--shard` を使う場合、各シャードは自身の担当分だけをフィルタリングします。
 
@@ -145,6 +145,35 @@ on:
 # ...
       - run: npx e2e run ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'all-tests') && format('--changed-since origin/{0}', github.base_ref) || '' }}
 ```
+
+## CI で選択したテストを使う
+
+CI ジョブから、プルリクエストの影響を受けるテストファイルをプロジェクトルートの `selection.json` に書き出します。`e2e list --reporter json` が出力する `file` パスをそのままコピーしてください。
+
+```json title="selection.json"
+{ "include": ["tests/login.e2e.ts", "tests/checkout.e2e.ts"] }
+```
+
+git 履歴やデシジョンモデルなしで、選択したテストをプレビューして実行できます。CI では除外されたファイルの `.only` チェックがスキップされます。先にスイート全体をチェックしたい場合は、ファイル引数や `--selection` を付けずに `e2e list` を実行してください。
+
+<CodeGroup>
+```bash npm
+npx e2e list --selection selection.json
+npx e2e run --selection selection.json
+```
+
+```bash pnpm
+pnpm exec e2e list --selection selection.json
+pnpm exec e2e run --selection selection.json
+```
+
+```bash bun
+bunx e2e list --selection selection.json
+bunx e2e run --selection selection.json
+```
+</CodeGroup>
+
+空のリストはテストを 1 件も選択しません。空のリストを想定している場合は、[`--pass-with-no-tests`](/reference/cli#flags) を渡してください。コードからは、同じオブジェクトを `selection` として [`list` と `run`](/reference/runner#list) に渡します。
 
 ## 独自に実装する
 
@@ -206,7 +235,7 @@ export default {
 - 非同期処理には `signal` を渡し、プロンプトをモデルに送る前に `redact` を通してください。`redact` は静的なシークレットと認証情報のパスワード（その 8 文字以上の部分文字列を含む）をマスキングしますが、シークレットプロバイダーが返す値はそのまま通過します。
 - ワーカープロセスも設定ファイルをインポートするため、フィルタリング処理はモジュールのトップレベルではなく `filter()` の中に入れてください。
 
-型は [`TestFilter`](/reference/config#filters) を参照してください。
+すべてのフィールドは [`filters`](/reference/config#filters) を参照してください。
 
 ## 次のステップ
 

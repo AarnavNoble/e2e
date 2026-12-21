@@ -18,8 +18,8 @@ description: "了解 e2e 中的自修复测试如何工作：当 UI 变化时，
 ```ts title="tests/checkout.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('applies a discount code', async ({ app, agent, screen }) => {
-  await app.open('/checkout');
+test('applies a discount code', async ({ agent, screen }) => {
+  await screen.navigate('/checkout');
   await agent.act('apply the discount code SUMMER');
   await expect(screen.getByRole('status')).toHaveText('10% off');
 });

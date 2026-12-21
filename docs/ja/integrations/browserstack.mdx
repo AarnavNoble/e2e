@@ -63,7 +63,7 @@ export default {
 BrowserStack が実行ごとに 1 回取得する `https` URL、またはローカルパスを指定します。
 ローカルパスは `e2e.config.ts` のあるディレクトリを基準に解決され、アップロードされます。
 Android では `.apk` または `.aab`、iOS では署名済みの `.ipa` を使ってください。
-ターゲットの `app.appPath` は指定せず、`app.open()` 用の `app.bundleId` は残します。
+ターゲットの `app.appPath` は指定せず、どのアプリを起動するかをテストが認識できるよう `app.bundleId` は残します。
 
 `appiumVersion` を設定してください。指定しない場合、BrowserStack はデフォルトの Appium 1.x を使います。
 このバージョンには、ディープリンクやハードウェアボタンが使う `mobile:` コマンドがありません。
@@ -130,4 +130,4 @@ BrowserStack のセッション録画へのリンクが付きます。録画は�
   ダッシュボードでは `build` と `sessionName` でセッションを探してください。
 - デバイス設定（権限、位置情報、ネットワーク、外観）、システムアラート、agent-device 経由の録画とデバイスログ、
   ポートリバースは利用できません。ログは BrowserStack ダッシュボードで確認し、ネットワーク内のサーバーへの接続には BrowserStack Local を使ってください。
-- Android では、`press('Backspace')` と `device.keyboard.press('Backspace')` が `UNSUPPORTED_CAPABILITY` で失敗します。これらのデバイスは WebDriver 経由でテキストを受け取り、agent-device は削除キーを送信しません。`clear()` または `fill()` を使ってください。
+- Android では、`press('Backspace')` と `screen.keyboard.press('Backspace')` が `UNSUPPORTED_CAPABILITY` で失敗します。これらのデバイスは WebDriver 経由でテキストを受け取り、agent-device は削除キーを送信しません。`clear()` または `fill()` を使ってください。

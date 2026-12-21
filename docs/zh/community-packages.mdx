@@ -17,6 +17,18 @@ description: "查找扩展 e2e 的第三方工具、引擎和报告器，并提�
 
 [npm](https://www.npmjs.com/package/e2e-cige) · [仓库和配置](https://github.com/vivekkrishna/cige)
 
+### `e2e-cost`
+
+一个报告器，从 `report.json` 读取每个智能体步骤的模型用量和回放缓存结果，跨运行保留历史记录，并生成包含每个测试和步骤的 AI 费用、`agent.act` 回放率以及持续未命中缓存的步骤的报告。每项发现都会附带修复建议，并内置用于分析已保存报告的 `e2e-cost analyze` CLI。
+
+```ts
+reporters: ['list', costReporter({ runsPerDay: 30 })],
+```
+
+维护者：[Pratik Mahalle](https://github.com/pratik-mahalle)。版本 `0.1.1`（发布于 2026 年 12 月 9 日）声明要求 `e2e >=0.26.0 <1`。
+
+[npm](https://www.npmjs.com/package/e2e-cost) · [仓库和配置](https://github.com/pratik-mahalle/e2e-cost)
+
 ### `@appduct/e2e`
 
 通过 MCP 从测试夹具或智能体步骤中调用应用的 Appduct 工具。支持网页端、iOS 模拟器和 Android 模拟器测试目标。

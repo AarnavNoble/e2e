@@ -64,12 +64,13 @@ Look at: `tests/todos.e2e.ts:15`
 
 ## Steps
 
-1. ✓ `app.open` `/todos` (37ms in beforeEach) — `tests/todos.e2e.ts:4`
+1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
    - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
-   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - ✗ `POST /api/todos` 500 (42ms)
+     - body: `{"error":"database unavailable"}`
    - screen: 6 changes since step 1 at `/todos`, 38 nodes
      - `added listitem "Milk Delete Milk" testid="todo"`
      - `added checkbox "Milk"`
@@ -122,7 +123,7 @@ What the app logged, oldest first, with the step it happened in.
 
 <a id="artifacts" /><a id="console-output" />
 
-スクリーンショット、動画、ダウンロードファイルはテストのディレクトリに保存されます。一覧は
+スクリーンショット、動画、ダウンロードファイル、およびアプリのコンソール出力と未キャッチエラーはテストのディレクトリに保存されます。一覧は
 [実行で記録される内容](/reference/config#what-a-run-captures) にあります。テスト内の `console.log` は
 実行中に [テスト名を見出しとして](/reference/reporters#console-output) 出力されます。
 
@@ -189,8 +190,8 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 
-test('pays with a card', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('pays with a card', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await screen.pause();
 });
 ```
@@ -204,7 +205,7 @@ test('pays with a card', async ({ app, screen }) => {
 
 ## モデルに送られた内容を確認する
 
-`agent.act` や `agent.assert` ステップをライブで再実行し、エージェントの動作を記録します。
+`ai@^7.1.4` とあわせて [`@e2e-dev/otel`](/reference/cli#output) をインストールし、`agent.act` や `agent.assert` ステップをライブで再実行してモデル呼び出しを記録します。
 
 <CodeGroup>
 ```bash npm
@@ -224,8 +225,8 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 プロンプトキャッシュの割合、およびプロバイダーが返す場合はコストを表示します。
 [デバッグ出力](/reference/cli#debug-output) を参照してください。
 
-`--ai-trace` はすべてのモデル呼び出しを `.e2e/ai-trace.json` に書き出します。[出力](/reference/cli#output)
-の手順に従い unbox-ai で読むと、プロンプトとツール呼び出しを確認できます。リプレイされたステップは
+`--ai-trace` はすべてのモデル呼び出しを OpenTelemetry スパンとして `.e2e/ai-trace.json` に書き出します。
+[出力](/reference/cli#output) に示すように OpenTelemetry バックエンドへ送信すると、プロンプトとツール呼び出しを確認できます。リプレイされたステップは
 モデルを呼び出さず AI トレースを残さないため、`--no-cache` を付けることでフロー全体をトレースし、
 古い [記録](/cache) の影響も除外できます。モデルが見る内容と実行できる操作は
 [エージェントステップ](/agent-steps) で解説しています。

@@ -1,6 +1,6 @@
 ---
 title: 从 Cypress 迁移
-description: 用异步测试替换 Cypress 命令链，并保留你的 data-cy 属性。
+description: "通过用异步 TypeScript 测试替换命令链、保留 data-cy 属性并映射每个 Cypress 命令，从 Cypress 迁移到 e2e。"
 "og:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
 ---
@@ -9,15 +9,15 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `将这个项目的 Cypress 测试迁移到 e2e，每次迁移一个测试文件。文档：\`https://e2e.com/docs/migrate/cypress.md\`
 
-1. 阅读上面的迁移指南。它给出了 Cypress 配置、命令和断言到 e2e 的映射，并列出了 e2e 尚未提供的功能。
-2. 如果项目没有 e2e 配置（\`e2e.config.ts\`、\`.mts\`、\`.js\` 或 \`.mjs\`），运行 \`npx e2e init --yes\`（或对应的 pnpm 或 bun 命令）。它会写入配置和示例测试，此时还不会安装任何内容。
-3. 阅读 e2e 技能（\`npx e2e guide\` 输出技能内容，\`npx e2e guide <topic>\` 输出指定主题），并在以下每个步骤中遵循它。
-4. 如果运行了 init，询问我希望通过哪种方式为智能体步骤提供模型：ChatGPT、GitHub Copilot、OpenCode Console 或 SuperGrok 订阅、API 密钥，还是本地模型。使用对应提供方的包进行配置。如果需要登录，给我 \`npx e2e login\` 命令，并等待我确认。
+1. 阅读迁移指南。
+2. 保留我已选择或已配置的提供方。如果我尚未选择，在提供本地模型或 API 访问选项之前，先询问要使用哪种登录方式（Claude Code、Codex、GitHub Copilot 或其他订阅）。在配置或编写测试前停止并等待我的回复。仅在明确要求时才只使用定位器，即使没有 API 密钥也是如此。
+3. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id>\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。
+4. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
 5. 将 \`cypress.config.*\` 迁移到 e2e 配置：将 \`baseUrl\` 和开发服务器命令设为测试目标的 \`app\`；如果测试文件通过 \`data-cy\` 选择元素，设置 \`web({ testIdAttribute: 'data-cy' })\`，让 \`screen.getByTestId\` 读取它。两个测试套件并行运行期间，保留 Cypress 的安装。
 6. 安装依赖项。
 7. 列出 Cypress 端到端测试文件，询问我先迁移哪一个。建议选择经常失败或使用 \`cy.wait(ms)\` 等待的文件。组件测试在 e2e 中没有对应功能，留在 Cypress 中。
 8. 根据指南中的表格，将该测试文件改写为 \`tests/\` 下的 \`.e2e.ts\` 文件（e2e 默认运行 \`tests/**/*.e2e.ts\`），每行一个带 await 的调用。迁移测试前，检查“e2e 尚未提供的功能”：使用“当前替代方式”中的方法，或将测试留在 Cypress 中并说明原因。原来 \`cy.contains\` 匹配文本片段的地方，传入 \`{ exact: false }\`。将每个 \`cy.wait(ms)\` 替换为对测试所等待状态的断言。
-9. 使用 \`app.open()\` 和定位器断言，让导航和最终断言保持确定性。对于经常失败的一连串脚本交互，建议改为一个 \`agent.act\` 目标。
+9. 以 \`screen.navigate()\` 开始。使用智能体步骤时，优先用 \`agent.act\` 处理用户流程。以定位器断言结尾。
 10. 使用 \`npx e2e run <file>\` 运行新文件，并持续修复直到通过。在我确认可以删除前，保留 Cypress 测试文件。
 11. 总结哪些测试已迁移、哪些留在 Cypress 中，以及原因。`;
 
@@ -29,7 +29,7 @@ e2e 用在 Node 中运行的异步 TypeScript 测试替换 Cypress 命令链。�
 
 </SetupPrompt>
 
-对于跨多个会话的迁移，[`migrate-to-e2e` 技能](/coding-agents#migrate-an-existing-suite)会将已迁移内容记录在进度文件中，并保持旧测试套件运行，直到你逐个停用测试。
+对于跨多个会话的迁移，请安装 [`e2e` 技能](/migrate#let-an-agent-migrate-the-suite)，让智能体在保持旧测试套件通过的同时，每次继续迁移一部分。
 
 ## 迁移配置
 
@@ -39,10 +39,10 @@ e2e 用在 Node 中运行的异步 TypeScript 测试替换 Cypress 命令链。�
 | --- | --- |
 | `baseUrl`、`start-server-and-test` | 测试目标上的 `app: { url, command }`，参阅[启动应用](/web#starting-your-app) |
 | `data-cy` 选择器 | `web({ testIdAttribute: 'data-cy' })`，然后使用 `screen.getByTestId` |
-| `viewportWidth`、`viewportHeight`、`cy.visit(url, { auth, headers })` | `web({ viewport, basicAuth, headers })` |
-| `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`，只接受数字 |
-| `env`、`Cypress.env()`、`cypress.env.json` | `process.env`；登录信息放入 `credentials` 和 `secrets`，参阅[身份验证](/authentication) |
-| `cypress run --browser firefox` | 配置了 `web({ browser: 'firefox' })` 的测试目标，通过 `--target <name>` 运行 |
+| `viewportWidth`、`viewportHeight`、`cy.visit(url, { auth, headers })` | `web({ viewport, headers })` 和 `app: { url, basicAuth }` |
+| `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`，仅接受数字 |
+| `env`、`Cypress.env()`、`cypress.env.json` | `process.env`；登录值放入 `credentials` 和 `secrets`，参阅[身份验证](/authentication) |
+| `cypress run --browser firefox` | 使用 `web({ browser: 'firefox' })` 的测试目标，通过 `--target <name>` 运行 |
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -76,8 +76,8 @@ import { describe, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 describe('todos', () => {
-  test('completes one', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('completes one', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await expect(screen.getByTestId('todo')).toHaveCount(2);
     await agent.act('complete "Buy milk"');
@@ -90,31 +90,31 @@ describe('todos', () => {
 
 | Cypress | e2e |
 | --- | --- |
-| `cy.visit(path)`、`cy.reload()`、`cy.viewport(w, h)`、`cy.setCookie()` | `app.open(path)`、`browser.reload()`、`browser.setViewport({ width, height })`、`browser.setCookies()` |
-| `cy.screenshot()`、`cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`、`locator.screenshot('label')` |
+| `cy.visit(path)`、`cy.reload()`、`cy.viewport(w, h)`、`cy.setCookie()` | `screen.navigate(path)`、`screen.reload()`、`context.setViewport({ width, height })`、`context.setCookies()` |
+| `cy.screenshot()`、`cy.get(selector).screenshot()` | `screen.screenshot('label', { fullPage: true })`、`locator.screenshot('label')` |
 | `cy.get('[data-cy=x]')`、`.find('[data-cy=x]')` | `screen.getByTestId('x')`、`row.getByTestId('x')` |
-| `cy.get('css')` | `browser.locator('css')`，仅限网页端；优先使用角色或标签 |
-| `.find('css')` | `browser.locator('css', { within: subject })`，其中 `subject` 是一个定位器 |
+| `cy.get('css')` | `screen.locator('css')`，仅限网页端；优先使用角色或标签 |
+| `.find('css')` | `screen.locator('css', { within: subject })`，其中 `subject` 是一个定位器 |
 | `cy.contains('text')`、`cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`、`screen.getByRole('listitem').filter({ hasText: 'text' })` |
 | `.click()`、`.dblclick()`、`.clear()`、`.check()`、`.uncheck()`、`.focus()`、`.blur()`、`.first()`、`.last()`、`.scrollIntoView()` | 相同 |
 | `.rightclick()`、`.eq(n)`、`.selectFile(path)` | `.secondaryTap()`、`.nth(n)`、`.setInputFiles(path)` |
-| `.selectFile({ contents: Cypress.Buffer.from('...'), fileName, mimeType })` | `.setInputFiles({ name: fileName, mimeType, buffer: Buffer.from('...') })`。`name` 和 `mimeType` 为必填项，不支持 `lastModified` |
-| `cy.scrollTo('bottom')`、`cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`、`screen.getByTestId('feed').scrollTo('right')`。仅支持滚动到边缘：对于 `cy.scrollTo(0, 500)` 这类指定位置，请使用 `browser.evaluate(() => { scrollTo(0, 500); return null; })` |
-| `.type('text')`、`.type('{enter}')`、`.clear().type('text')` | `.pressSequentially('text')` 通过键盘事件追加文本、`.press('Enter')`、`.fill('text')` |
-| `.select('Pro')` | `.selectOption('Pro')` 匹配标签；按值需使用 `{ value: 'pro' }`，按索引需使用 `{ index: 1 }` |
+| `.selectFile({ contents: Cypress.Buffer.from('...'), fileName, mimeType })` | `.setInputFiles({ name: fileName, mimeType, buffer: Buffer.from('...') })`。`name` 和 `mimeType` 为必填项，且不接受 `lastModified` |
+| `cy.scrollTo('bottom')`、`cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`、`screen.getByTestId('feed').scrollTo('right')`。仅支持边缘位置：对于 `cy.scrollTo(0, 500)` 这类坐标位置，使用 `screen.evaluate(() => { scrollTo(0, 500); return null; })` |
+| `.type('text')`、`.type('{enter}')`、`.clear().type('text')` | `.pressSequentially('text')` 触发按键事件并追加内容，`.press('Enter')`，`.fill('text')` |
+| `.select('Pro')` | `.selectOption('Pro')` 按标签匹配；按值匹配需要 `{ value: 'pro' }`，按索引匹配需要 `{ index: 1 }` |
 | `.should('be.visible')`、`be.checked`、`be.disabled`、`be.focused`、`exist` | `await expect(locator).toBeVisible()`、`toBeChecked()`、`toBeDisabled()`、`toBeFocused()`、`toBeAttached()` |
-| `.should($el => ...)` | 多个断言使用 [`expect(fn).toPass()`](/reference/expect#retrying-a-block)。单个变化中的值使用 [`expect.poll`](/reference/expect#polling-a-value) |
+| `.should($el => ...)` | 对多条断言使用 [`expect(fn).toPass()`](/reference/expect#retrying-a-block)。对单个变化的值使用 [`expect.poll`](/reference/expect#polling-a-value) |
 | `have.text`、`contain`、`have.value`、`have.attr`、`have.length`、`not.exist` | `toHaveText`、`toContainText`、`toHaveValue`、`toHaveAttribute`、`toHaveCount(n)`、`toHaveCount(0)` |
-| `cy.url().should('include', p)`、`cy.title()` | `expect(browser).toHaveURL(/p/)`、`expect(browser).toHaveTitle(t)` |
-| `Cypress.browser.name`、`.family`、`Cypress.isBrowser('firefox')`、`Cypress.browser.version` | [`browser.name`](/reference/web#metadata)、`browser.name === 'firefox'`、`browser.version`。Chrome、Edge 和 Electron 都是 `chromium`。要跳过测试，在测试体中使用 `test.skip(browser.name === 'firefox', reason)` |
+| `cy.url().should('include', p)`、`cy.title()` | `expect(screen).toHaveURL(/p/)`、`expect(screen).toHaveTitle(t)` |
+| `Cypress.browser.name`、`.family`、`Cypress.isBrowser('firefox')`、`Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.browser === 'firefox'`、`context.metadata.version`。Chrome、Edge 和 Electron 均为 `chromium`。要跳过测试，在测试体中使用 `test.skip(context.metadata.browser === 'firefox', reason)` |
 | `Cypress.platform`、`Cypress.arch` | `process.platform`、`process.arch`。测试在 Node 中运行 |
-| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`，相对应用 URL 解析的 URL glob |
-| `cy.intercept('POST', '/api/users', body)` | `browser.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
-| `cy.on('window:confirm')`、`cy.on('window:alert')` | 操作前调用 `await browser.onDialog('accept')`，取消则使用 `'dismiss'` |
+| `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`，相对应用 URL 解析的 URL glob |
+| `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
+| `cy.on('window:confirm')`、`cy.on('window:alert')` | 在操作前调用 `await context.onDialog('accept')`，取消则传入 `'dismiss'` |
 | `cy.session` | `test.setup` 和 `{ session }` |
-| `cy.request(method, url, body)` | `request.fetch(url, { method, json: body })`，字符串请求体使用 `{ body }`。`cy.request` 会在非 2xx/3xx 状态码时失败，而 `request` 不会，因此需要检查 `response.status`。参阅 [`request`](/reference/request) |
-| `cy.task`、`cy.exec`、`cy.fixture` | Node 代码：`fs`、你的数据库客户端、`import data from './fixture.json'` |
-| `Cypress.Commands.add` | 一个函数，或通过 `test.extend` 定义的测试夹具 |
+| `cy.request(method, url, body)` | `request.fetch(url, { method, json: body })`，字符串请求体使用 `{ body }`。`cy.request` 遇到 2xx 和 3xx 之外的状态码会失败，而 `request` 不会，因此需要检查 `response.status`。参阅 [`request`](/reference/request) |
+| `cy.task`、`cy.exec`、`cy.fixture` | 直接写 Node 代码：`fs`、你的数据库客户端、`import data from './fixture.json'` |
+| `Cypress.Commands.add` | 普通函数，或通过 `test.extend` 定义的测试夹具 |
 
 ## e2e 尚未提供的功能
 
@@ -124,28 +124,28 @@ describe('todos', () => {
 
 | Cypress | 当前替代方式 |
 | --- | --- |
-| `.filter('css')`、`.not('css')` | 编写单个选择器：`browser.locator('li.active')`、`browser.locator('li:not(.disabled)')` |
-| `.invoke()`、`.its()`、`.then($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()` 或 `browser.evaluate`；用 `expect.poll` 包装以重试 |
-| `have.class`、`have.css`、`have.prop`、`be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`、用于空输入框或无文本节点的 `expect(locator).toBeEmpty()`（Cypress 的 `be.empty` 指没有子节点），或 `expect.poll(() => browser.evaluate(...))` |
-| `.trigger()` | `hover()`、`dragTo()`；其他合成事件使用 `browser.evaluate` |
-| `cy.intercept({ headers })` 和其他请求头匹配器 | 在处理函数中检查 `route.request.headers`，否则调用 `route.fallback()` |
-| `cy.wait('@alias')`、`.its('request.body')`、`@alias.all` | 在操作前用模式或谓词启动 `browser.waitForResponse` 或 `browser.waitForRequest`，然后解析 `response.request` 或返回的 `WebRequest` 上的原始 `postData` 字符串。对于 `@alias.all`，在 `browser.route` 处理函数中记录每次请求 |
-| `Cypress.on('uncaught:exception')` | 应用错误不会使测试失败。要让它导致失败，在 `browser.addInitScript` 中收集 `window.onerror`，然后用 `browser.evaluate` 断言列表为空 |
-| `--browser chrome`、`edge`、`electron`、`before:browser:launch` | `web({ browser: 'chromium' })`，或使用 `web({ connect: { cdpEndpoint } })` 连接你自己的 Chrome |
-| `cypress open`、时间回溯快照 | `npx e2e run --headed --watch`，或 `--step`；[追踪记录页面](/debugging#traces)会在运行后显示每个步骤 |
-| 操作应用的 `before()` 和 `after()` | 在 `beforeEach` 中准备 UI，在 `afterEach` 中清理；在保存会话的顶层 `test.setup` 中登录 |
-| `cy.clock(now)`、`cy.tick(ms)` | 调用 `browser.clock.install({ time })`，再通过 `browser.clock.pauseAt()` 暂停在之后的时间以停止计时器；使用 `browser.clock.runFor(ms)` 推进时间 |
-| 携带浏览器 Cookie 的 `cy.request()` | 在 `request` 调用的 `cookie` 请求头中发送 `browser.cookies(url)`，参阅[已登录请求](/api-testing#signed-in-requests) |
+| `.filter('css')`、`.not('css')` | 写成单个选择器：`screen.locator('li.active')`、`screen.locator('li:not(.disabled)')` |
+| `.invoke()`、`.its()`、`.then($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()` 或 `screen.evaluate`；用 `expect.poll` 包装以实现重试 |
+| `have.class`、`have.css`、`have.prop`、`be.empty` | `expect(locator).toHaveClass(/regexp/)`、`expect(locator).toBeEmpty()` 用于空输入字段或无文本节点（Cypress 的 `be.empty` 表示无子节点），或 `expect.poll(() => screen.evaluate(...))` |
+| `.trigger()` | `hover()`、`dragTo()`；其他合成事件使用 `screen.evaluate` |
+| `cy.intercept({ headers })` 及其他请求头匹配器 | 在处理函数中检查 `route.request.headers`，不匹配时调用 `route.fallback()` |
+| `cy.wait('@alias')`、`.its('request.body')`、`@alias.all`、`{ times: n }` | 在操作前调用 [`context.trackRequests(pattern)`](/reference/web#trackrequests)，操作后调用 `await tracker.waitFor()`（基于游标，能看到已完成的请求）；使用 `tracker.requests()` / `tracker.at(n - 1)` 替代 `@alias.all` / 从 1 开始计数的 `@alias.n`，使用 `await expect.poll(() => tracker.count).toBe(n)` 校验调用次数。解析 `entry.postData` 获取请求体。对于 `{ times: n }`，将 `{ times }` 传给 [`context.route`](/reference/web#route)。 |
+| `Cypress.on('uncaught:exception')` | 应用错误默认不会导致测试失败。设置 [`failOnAppError: true`](/reference/config#failonapperror) 可像 Cypress 一样失败，并对处理函数原本返回 `false` 的测试设置 `failOnAppError: false`。参阅 [`app.errors`](/reference/app#errors) |
+| `--browser chrome`、`edge`、`electron`、`before:browser:launch` | `web({ browser: 'chromium' })`，或通过 `web({ connect: { cdpEndpoint } })` 连接到你自己的 Chrome |
+| `cypress open`、时间旅行快照 | `npx e2e run --headed --watch` 或 `--step`；运行后可在[追踪记录页面](/debugging#traces)查看每个步骤 |
+| 驱动应用的 `before()` 和 `after()` | UI 准备工作放在 `beforeEach`，清理放在 `afterEach`；登录放在保存会话的顶层 `test.setup` |
+| `cy.clock(now)`、`cy.tick(ms)` | 先调用 `context.clock.install({ time })`，再对稍后时间调用 `context.clock.pauseAt()` 以停止定时器；推进时间使用 `context.clock.runFor(ms)` |
+| 携带浏览器 Cookie 的 `cy.request()` | 在 `request` 调用的 `cookie` 请求头中发送 `context.cookies(url)`，参阅[带登录态的请求](/api-testing#signed-in-requests) |
 
 ### 暂未提供
 
 | Cypress | 当前替代方式 |
 | --- | --- |
-| `supportFile`、`blockHosts` | 每个文件都导入通过 `test.extend` 定义的共享 `test`；在其中使用 `browser.route` 中止对指定主机的请求 |
-| `cypress run --record --parallel`、Cypress Cloud | 在每个 CI 作业中使用 `--shard`，使用 `junit` 和 `github()` 报告器，并将 `.e2e` 作为产物上传 |
-| `cy.visit()` 在 4xx 或 5xx 页面上失败 | `app.open` 会忽略状态码。对页面内容进行断言 |
-| `cy.stub()`、`cy.spy()`、`cy.clearLocalStorage()` | 在 `browser.addInitScript` 中包装函数；通过 `browser.evaluate` 读取调用或清除存储 |
-| `.selectFile(file, { action: 'drag-drop' })` | 在拖放区域的文件输入框或打开文件选择器的控件上调用 `.setInputFiles(path)` 或内存表单。这会跳过拖放处理函数：如果要测试拖放本身，或拖放区域既没有文件输入框也没有选择器控件，请将该测试留在 Cypress 中 |
+| `supportFile`、`blockHosts` | 通过 `test.extend` 导出共享 `test` 供所有文件导入，并在其中使用 `context.route` 中止对应主机 |
+| `cypress run --record --parallel`、Cypress Cloud | 在每个 CI 作业上使用 `--shard`，配合 `junit` 和 `github()` 报告器，并将 `.e2e` 作为产物上传 |
+| `cy.visit()` 在 4xx 或 5xx 页面上失败 | `screen.navigate` 会忽略状态码。请对页面内容进行断言 |
+| `cy.stub()`、`cy.spy()`、`cy.clearLocalStorage()` | 在 `context.addInitScript` 中包装函数；使用 `screen.evaluate` 读取调用记录或清空存储 |
+| `.selectFile(file, { action: 'drag-drop' })` | 在拖放区域的文件输入框或打开文件选择器的控件上调用 `.setInputFiles(path)` 或内存文件形式。这会跳过 drop 事件处理器：如果要测试拖放本身，或拖放区域既没有文件输入框也没有选择器控件，请将该测试留在 Cypress 中 |
 
 ### 不计划支持
 
@@ -153,28 +153,28 @@ describe('todos', () => {
 | --- | --- |
 | `cy.wait(ms)` | 对测试所等待的状态使用定位器断言 |
 | `it`、`context`、`specify`、`xit` | `test`、`describe`、`test.skip` |
-| chai 的 `expect(x).to...`、`assert.*` | `expect(value)` 上的 `toEqual`、`toStrictEqual`、`toContain`、`toMatchObject`、`toBeInstanceOf`、`toThrow`，或自行导入 `chai` |
-| `cy.window()`、`cy.document()`、`onBeforeLoad(win)` | 使用 JSON 值的 `browser.evaluate` 和 `browser.addInitScript`。测试在 Node 中运行，而非页面中 |
+| chai `expect(x).to...`、`assert.*` | 在 `expect(value)` 上使用 `toEqual`、`toStrictEqual`、`toContain`、`toMatchObject`、`toBeInstanceOf`、`toThrow`，或自行导入 `chai` |
+| `cy.window()`、`cy.document()`、`onBeforeLoad(win)` | 使用带 JSON 值的 `screen.evaluate` 和 `context.addInitScript`。测试在 Node 中运行，而不是在页面中运行 |
 | Mocha 报告器、`reporterOptions` | `list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`、`htmlReporter()`、`github()`，或你自己的[报告器](/reference/reporters) |
-| Cucumber `.feature` 文件、`file:preprocessor` | 将功能描述改写为测试。TypeScript 不需要预处理器 |
-| 组件测试 | 保留在 Cypress 中。e2e 测试的是正在运行的应用 |
-| `.parent()`、`.closest()`、`.siblings()`、`.next()` | 定位祖先元素并缩小范围：`card.filter({ has: child })` |
-| `{ force: true }` | 操作可见标签，或使用会跳过可操作性检查的 `tap({ position })` |
+| Cucumber `.feature` 文件、`file:preprocessor` | 将特性文件改写为测试。TypeScript 无需预处理器 |
+| 组件测试 | 留在 Cypress 中。e2e 测试的是运行中的应用 |
+| `.parent()`、`.closest()`、`.siblings()`、`.next()` | 定位祖先节点并缩小范围：`card.filter({ has: child })` |
+| `{ force: true }` | 操作可见标签，或使用 `tap({ position })`，它会跳过可操作性检查 |
 
 ## 有意保留的差异
 
-- 没有命令链。在 Cypress 使用 `.as()`、`.within()` 或 `.then()` 的地方，等待每次调用，并将定位器或值保存在变量中。
-- [定位器](/reference/screen)采用严格匹配。对多个匹配项执行操作或单节点断言会以 `LOCATOR_AMBIGUOUS` 失败。使用 `.filter()`、`.first()` 或 `.nth()` 缩小范围，或遍历 `await locator.all()`。
-- 查询中的字符串匹配完整文本。`{ exact: false }` 可匹配文本片段且不区分大小写。`cy.contains` 区分大小写并取第一个匹配项，因此请传入 RegExp 或添加 `.first()`。
-- 文本匹配器比较渲染后的文本。CSS `text-transform` 会生效，隐藏的子元素会被排除，参阅[定位器读取](/reference/screen#locator-reads)。
-- 对话框不会自动被接受。没有处理函数的 `alert` 或 `confirm` 会使下一步失败，而 Cypress 会接受它。
+- 没有命令链。每次调用都使用 `await`，并用变量保存定位器或返回值，以替代 Cypress 的 `.as()`、`.within()` 或 `.then()`。
+- [定位器](/reference/screen)采用严格匹配。对多个匹配项执行操作或单节点断言时会以 `LOCATOR_AMBIGUOUS` 失败。请使用 `.filter()`、`.first()` 或 `.nth()` 缩小范围，或遍历 `await locator.all()`。
+- 查询中的字符串默认匹配完整文本。`{ exact: false }` 会不区分大小写地匹配文本片段。`cy.contains` 区分大小写且取第一个匹配项，因此可传入正则表达式或追加 `.first()`。
+- 文本匹配器比较的是渲染后的文本。会应用 CSS `text-transform`，并忽略隐藏的子节点，参阅[定位器读取](/reference/screen#locator-reads)。
+- 不会自动接受对话框。未设置处理函数的 `alert` 或 `confirm` 会导致下一步失败，而 Cypress 会自动接受。
 
-## 默认值差异
+## 不同的默认值
 
 | 设置 | Cypress | e2e |
 | --- | --- | --- |
 | 视口 | 1000 × 660 | 1280 × 720 |
-| 操作和断言超时 | `defaultCommandTimeout`，4 秒 | `actionTimeout` 30 秒，`assertionTimeout` 5 秒 |
+| 操作与断言超时 | `defaultCommandTimeout`，4 秒 | `actionTimeout` 30 秒，[`expect.timeout`](/reference/config#expect-timeout) 5 秒 |
 | CI 中的重试次数 | `0` | `1` |
 
 ## 下一步
@@ -183,7 +183,7 @@ describe('todos', () => {
   <Card title="核心概念" icon="pen-to-square" href="/core-concepts">
     使用目标、断言和定位器代替脚本化选择器。
   </Card>
-  <Card title="操作浏览器" icon="globe" href="/reference/web#the-browser">
-    路由、对话框、下载、iframe 和页面求值。
+  <Card title="网页端引擎参考" icon="globe" href="/reference/web#the-browser">
+    路由拦截、对话框、下载、iframe 和页面求值。
   </Card>
 </CardGroup>

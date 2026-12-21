@@ -1,12 +1,12 @@
 ---
 title: モバイル
-description: "@e2e-dev/mobile の API リファレンス。iOS シミュレーター、Android エミュレーター、接続した実機向けのエンジンオプションと device フィクスチャを説明します。"
+description: "@e2e-dev/mobile の API リファレンスです。iOS シミュレーター、Android エミュレーター、接続した実機向けのエンジンオプションと context 上のデバイスメソッドを解説します。"
 "og:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
 "twitter:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
 keywords: [iOS, Android]
 ---
 
-`@e2e-dev/mobile` は、iOS シミュレーター、Android エミュレーター、接続した実機を [agent-device](https://github.com/callstack/agent-device) 経由で操作するエンジンです。`device` フィクスチャを提供します。`agent`、`app`、`screen`、`expect` はほかの環境と同じように使えます。このページでは、デバイスのターゲットに固有の機能を説明します。
+`@e2e-dev/mobile` は、iOS シミュレーター、Android エミュレーター、接続した実機を [agent-device](https://github.com/callstack/agent-device) 経由で操作するエンジンです。`context` に `context.setLocale()` などのデバイスメソッドを、`app` に `app.install()` などのインストール操作を追加します。`agent`、`screen`、`expect` は他の環境と同じように使えます。このページでは、デバイスのターゲットに固有の機能を説明します。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -23,15 +23,15 @@ export default {
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/mobile';
 
-test('General opens in dark mode', async ({ app, device, screen }) => {
-  await device.setAppearance('dark');
+test('General opens in dark mode', async ({ app, screen, context }) => {
+  await context.setAppearance('dark');
   await app.open();
   await screen.getByText('General').tap();
   await expect(screen.getByText('About')).toBeVisible();
 });
 ```
 
-- `device` に型を付けるには、`@e2e-dev/mobile` から `test` をインポートします。Web でも動くスイートでは、`platforms: ['ios', 'android']` を宣言してください。
+- `context` に型を付けるには、`@e2e-dev/mobile` から `test` をインポートします。Web でも動くスイートでは、`platforms: ['ios', 'android']` を宣言してください。
 - `e2e init` で **Mobile** を選ぶと、設定アプリのサンプルとともにパッケージを追加します。iOS には Xcode とシミュレーター、Android には Android SDK とエミュレーターが必要です。
 - パッケージには互換性のあるバージョンの `agent-device` が含まれるため、別途インストールする必要はありません。
 
@@ -39,7 +39,7 @@ test('General opens in dark mode', async ({ app, device, screen }) => {
 
 ### エンジン
 
-`mobile(options)` は、1 つのプラットフォーム用のエンジンを作成します。テストするプラットフォームごとに作成してください。特定のプラットフォームに固有のラベルや操作を使うテストには、`platforms: ['ios']` または `platforms: ['android']` を指定します。
+`mobile(options)` は 1 つのプラットフォーム用のエンジンを作成します。テストするプラットフォームごとに作成し、プラットフォーム固有のラベルや操作を使うテストには `platforms: ['ios']` または `platforms: ['android']` を指定してください。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -65,28 +65,32 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`mobile()` は `MobileOptions` を受け取り、どのデバイスをどう操作するかを設定します。テスト対象のアプリはエンジンのオプションではなく、ターゲットの `app` です。[テスト対象のアプリ](#the-app-under-test)を参照してください。
+`mobile()` は `MobileOptions` を受け取り、どのデバイスをどのように操作するかを設定します。テスト対象のアプリはエンジンのオプションではなくターゲットの `app` です。[テスト対象のアプリ](#the-app-under-test)を参照してください。
+
+すべての任意オプションは `undefined` も受け付けるため、`process.env` から直接読み取った値に条件付きスプレッドは不要です。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 空の `device` リスト、空白の `device` 名、または空白・文字列以外のリスト項目。 |
+| `INVALID_CONFIG` | 文字列、リスト、有効なプロバイダーのいずれでもない `device` 値（空でない `name` がない、`acquire()` または `release()` がない、または `record` が関数でないプロバイダー）。 |
+| `INVALID_CONFIG` | `platform` が未指定、または `'ios'`・`'android'` 以外（大文字小文字を区別します）。 |
+| `INVALID_CONFIG` | 指定された `snapshot` が `'full'`・`'interactive'` 以外、または指定された `videoTouches` が真偽値以外。 |
+| `INVALID_CONFIG` | `platform: 'ios'` に `coordinates` が指定された、または Android で `'dp'`・`'px'` 以外が指定された。 |
+| `INVALID_CONFIG` | `mobile({ app })` や以前のアプリオプションなど、`mobile()` が受け付けないオプション。タイポと思われる場合は最も近い既知オプションを、そうでなければ全オプションをメッセージに列挙します。 |
+| `INVALID_CONFIG` | `settle` または `transition` が非負の整数ミリ秒でない場合（`settle` は `false` も可）。 |
+
+<Fold>
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`platform`](#platform) | `'ios' \| 'android'` | 必須 |
 | [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | 起動済みの全デバイス |
-| [`session`](#session) | `string` | `e2e-<target name>` |
+| [`session`](#session) | `string` | `'e2e'` |
 | [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`coordinates`](#coordinates) | `'dp' \| 'px'` | Android では `'dp'` |
 | [`settle`](#settle) | `number \| false` | `150` |
 | [`transition`](#transition) | `number` | `500` |
 | [`videoTouches`](#videotouches) | `boolean` | `false` |
-
-省略可能な値はすべて `undefined` も受け付けるため、`process.env` から読んだ値をそのまま渡せます。条件付きのスプレッドは不要です。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `INVALID_CONFIG` | `device` のリストが空、`device` の名前が空白のみ、またはリスト内に空白のみや文字列以外の値がある場合。 |
-| `INVALID_CONFIG` | `device` が文字列、リスト、有効なプロバイダーのいずれでもない場合。プロバイダーの `name` が空、`acquire()` または `release()` がない、`record` が関数ではない場合も該当します。 |
-| `INVALID_CONFIG` | `platform` がないか、`'ios'` または `'android'` ではない場合。大文字・小文字を区別します。 |
-| `INVALID_CONFIG` | 指定した `snapshot` が `'full'` または `'interactive'` ではないか、`videoTouches` が真偽値ではない場合。 |
-| `INVALID_CONFIG` | `mobile({ app })` などの古いアプリ設定を含め、`mobile()` が受け付けないオプションがある場合。タイプミスと思われる場合は最も近い既知のオプションを、それ以外は全オプションを一覧表示します。 |
-| `INVALID_CONFIG` | `settle` または `transition` が、0 以上の整数のミリ秒数ではない場合。`settle` は `false` も受け付けます。 |
 
 #### `platform`
 
@@ -111,16 +115,25 @@ mobile({ platform: 'android', device: 'emulator-5554' });
 mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
 ```
 
-- 文字列を指定すると、シミュレーターやエミュレーターの名前、シミュレーターの UDID、エミュレーターのシリアル（`emulator-5554`）、または接続した実機の名前や `agent-device devices --platform <platform>` が一覧する ID（iOS では UDID、Android では adb シリアル）でデバイスを選びます。
-- リストを指定するとプールになります。エンジンはエントリーごとに 1 つのワーカーを宣言し、ワーカースロット `n` が `n` 番目のデバイスを操作するため、`workers` をプールサイズ以上にするとターゲットのファイルをすべてのデバイスで並列実行します。
-- `device` を省略すると、[`prepare`](#boot-and-prepare) 時点でそのプラットフォームの起動済みデバイスのうち、ほかの agent-device セッションが保持していないものがすべて、実行のスロット数までプールに入ります。USB またはネットワークで到達可能なペアリング済みの iPhone や iPad も起動済みとして扱います。起動済みのデバイスがすべて保持されている場合、`prepare` は失敗します。
-- 起動済みのデバイスがない場合、agent-device が停止中のデバイスを 1 台起動します。iOS では Apple TV より iPad、iPad より iPhone を優先し、Android では TV よりスマートフォンやタブレットを優先します。次に新しい OS、次に名前順で選びます。停止中の Android エミュレーターは OS バージョンを報告しないため、名前で決まります。
-- `DeviceProvider` を指定すると、代わりにホスト型デバイスをリースします。`prepare` でワーカースロットごとに 1 台ずつリースし、実行が終わるまで各リースを保持します。
-- `device.closeApp()` は agent-device セッションを終了するため、ほかのセッションがそのデバイスを使えるようになります。
-- 各 `device` エントリーが別々のデバイスを指す限り、2 つのワーカーが同じデバイスを操作することはありません。
-- `device` を省略した場合、手動で操作しているものなど、どのセッションも保持していない起動済みデバイスもプールに入ります。使わせたくないデバイスがある場合は、使用するデバイスを名前で指定してください。
-- 実行の準備中にプール内のデバイスを別の agent-device セッションが確保した場合、次に空いているデバイスへ切り替えます。空きがなければ、複数ワーカーの実行ではワーカーを 1 つ減らして続行します。名前で指定したデバイスやプロバイダーのリースは切り替えません。
-- [ホスト型デバイス](/mobile#hosted-devices)に `DeviceProvider` の契約と実装例があります。
+- 文字列を指定すると、名前・シミュレーター UDID・エミュレーターシリアル（`emulator-5554`）でシミュレーターやエミュレーターを、または名前や `agent-device devices --platform <platform>` が表示する ID（iOS では UDID、Android では adb シリアル）で接続済み実機を選択します。
+- 配列はプールになります。エンジンは各エントリーにつき 1 ワーカーを宣言し、ワーカースロット `n` が `n` 番目のデバイスを操作するため、`workers` をプールサイズ以上にするとターゲットのテストファイルを全デバイスで同時実行できます。
+- `device` を省略すると、[プロビジョニング](#boot-and-prepare)時点で他の agent-device セッションが保持していない対象プラットフォームの起動済み全デバイス（実行スロット数まで）がプールになります。USB またはネットワークで到達可能なペアリング済みの iPhone・iPad も起動済みとして数えます。起動済みの全デバイスが他で保持されている場合、プロビジョニングは失敗します。プロビジョニングでは、選択された各デバイスについて名前と異なる場合は ID 付きでログ出力し、実行スロット数より多くのデバイスが起動している場合はその他の空き起動済みデバイスも列挙します。CI（`CI=true`）で、この実行が必要とする数（`min(workers, 実行可能な作業単位数)`。そのため `fullyParallel` なしの単一ファイル実行、小さいシャード、`--last-failed` リトライ、スタンドアロン `launch()` など実行可能な作業単位が少ない場合は `workers` より少ないスロット数になります）より多くの空き起動済みデバイスが一致し、かつ `device` も `--device`（`E2E_DEVICE`）も設定されていない場合、プロビジョニングは `INVALID_CONFIG` で失敗し、一致したデバイス一覧を表示します。
+- 起動済みのデバイスがない場合、agent-device は停止中のデバイスを 1 台起動します。iOS では iPhone > iPad > Apple TV、Android ではスマートフォン・タブレット > TV の優先順で、次に最新 OS、最後に名前順で選びます。停止中の Android エミュレーターは OS バージョンを報告しないため名前順で決まります。
+- `DeviceProvider` を渡すと代わりにホスト型デバイスをリースします。プロビジョニング時にワーカースロットごとに 1 台リースし、実行終了まで各リースを保持します。別ターゲットでの起動は破棄されるまで独自のデバイスをリースします。プロビジョニングが途中で失敗した場合、ウォームアップ済みのセッションを閉じて取得済みのリースを解放します。
+- `app.close()` は agent-device セッションを終了するため、別のセッションがそのデバイスを使えるようになります。
+- `device` の各エントリーが異なるデバイスを指している限り、2 つのワーカーが同じデバイスを操作することはありません。
+- `device` を省略した場合、手動で使っているデバイスなど何も保持していない起動済みデバイスもプールに含まれます。実行から除外したい場合は `device` を明示してください。
+- 準備中に別の agent-device セッションに確保されたプール内のデバイスは、次の空きデバイスに差し替えられます。空きがない場合、複数ワーカーの実行は 1 ワーカー減らして続行します。明示指定したデバイスやプロバイダーのリースは差し替えられません。
+- `DeviceProvider` の契約と実装例は[ホスト型デバイス](/mobile#hosted-devices)を参照してください。
+
+[`launch` フィクスチャ](/reference/context#launch)では、名前・シミュレーター UDID・Android シリアルで別のローカルデバイスを選択できます。このオーバーライドはこのクライアントに限り `--device` より優先されます。
+
+```ts
+const buyer = await launch({ name: 'buyer', overrides: { device: 'iPhone 17 Pro' } });
+await buyer.app.open();
+```
+
+オーバーライドなしの場合、同じターゲットの 2 つ目のクライアントは設定済みプールまたは起動済みデバイスから別の空きデバイスを使い、そのデバイスのアプリデータを保持します。他のワーカー用に予約されたデバイスは、ワーカーの再起動中も含めターゲットをまたいで利用不可のままになります。各起動は専用クライアントがまだ保持しているデバイスを確認します。空きデバイスがない場合やリース済みプール上での同一ターゲット起動は `UNSUPPORTED_CAPABILITY` で失敗します。
 
 #### `session`
 
@@ -129,12 +142,39 @@ readonly session?: string | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios', session: 'checkout' }); // default: e2e-<target name>
+mobile({ platform: 'ios', session: 'checkout' }); // default: e2e
 ```
 
-- 名前はワーカースロットの前に付きます。スロット `n` は `<session>-<n>`（デフォルトは `e2e-<target name>-<n>`）でデバイスを操作します。
-- 1 つのセッションで同時に動かせる実行は 1 つだけです。同じセッションで並列実行するとタップが混ざります。
-- このオプションを省略した場合、`launch()` のホストは `e2e-<target name>-<host token>-<n>` という独自のセッションで操作します。
+ターゲットが開く agent-device セッション名の接頭辞、またはアタッチ先の開いているセッションです。
+
+- スロット `n` は `<session>-h<host>-p<pid>-<run id>-t<target>-<n>`（デフォルトは `e2e-h<host>-p<pid>-<run id>-t<target>-<n>`）でデバイスを操作します。`<host>` はマシンホスト名の短いハッシュ、`<target>` はターゲット名の短いハッシュであり、1 回の実行内の 2 つのモバイルターゲットがセッションを共有することはありません。同じターゲット上の追加クライアントは、ワーカー自身の pid が所有するワーカーセッション名に `-ctx-<id>` を付けた名前を使います。
+- 各実行および各スタンドアロン `launch()` ホストは固有の run id を持つため、`session` を設定してもセッションを共有しません。プロセスが強制終了されて開いたセッションが残った場合、同じマシンでの次回実行時に、所有者 pid が消滅している同じ形式のセッションを閉じます。共有デーモン上で別マシンが付けたセッションはそのまま残します。
+- デフォルトの `session` 接頭辞では、ローカルデーモンが準備済みセッションのクローズを拒否するかクローズがタイムアウトした場合、`e2e run` のクリーンアップとスタンドアロンの破棄のどちらも `ENGINE_FAILURE` で失敗します。エラーにはデーモンがクローズを確認できなかった各セッション名が表示されます。デバイスを解放するには `npx agent-device close --session <name>` を実行してください。独自の接頭辞またはリース済みデバイスの場合、クリーンアップが成功したときにクローズがタイムアウトした各セッション名をログに出力します。
+
+##### 開いているセッションにアタッチする
+
+```bash
+AGENT_DEVICE_SESSION=qa e2e run --target ios
+```
+
+ローカルターゲットは、すでに開いている agent-device セッション内で実行でき、デーモンの起動・差し替え、デバイスの起動、実行終了時のセッションクローズを行いません。セッションは次の 2 通りのいずれかで指定します。
+
+- agent-device 自身の環境変数である `AGENT_DEVICE_SESSION`。空白値は無視されます。
+- `AGENT_DEVICE_SESSION` が未設定で、実行中のデーモンに対象プラットフォーム上でその名前またはアドレスの開いたセッションがある場合の `session`。それ以外の場合、またはデーモンが起動していない場合は、上記の接頭辞として扱われます。
+
+`AGENT_DEVICE_SESSION` は `session` より優先されます。プロバイダーがデバイスをリースするターゲットは決してアタッチしません。
+
+- セッションは `cwd:<hash>:default` のようなアドレスで指定するか、同じ名前の開いたセッションが 1 つだけのときは名前で指定します（`agent-device session list`）。
+- ターゲットは 1 ワーカーで、`device` の代わりにそのセッションのデバイス上で実行されます。`E2E_DEVICE`（`--device`）や起動時の `overrides.device` も指定されている場合は、そのデバイスと一致している必要があります。
+- `app.open()` はセッション内でアプリを再起動します。[`app.close()`](#close) はアプリを閉じるとセッション全体が終わるため失敗します。セッションの所有者がすでに動画を録画している場合、動画開始は相手の録画を止めずに失敗します。
+- [`launch` フィクスチャ](/reference/context#launch)による 2 つ目のクライアントは、引き続き独自のセッションで別の空きデバイスを使います。
+- 1 つのプロセス内で特定の開いたセッションに同時にアタッチできるのは 1 つのターゲットまたはセッションだけです。プロセス間では 2 つ目を止めないため、一度に 1 つの実行または MCP セッションだけをアタッチしてください。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `ENGINE_FAILURE` | `AGENT_DEVICE_SESSION` が開いていないセッションを指しているかデーモンが応答しない場合、または指定した名前が複数の開いたセッションに一致した場合。 |
+| `INVALID_CONFIG` | セッションが別プラットフォーム上にある場合、e2e 自身が開いたセッションである場合、または `E2E_DEVICE` や起動時の `overrides.device` がセッション以外のデバイスを指している場合。 |
+| `UNSUPPORTED_CAPABILITY` | 同じ実行内の別ターゲットがそのセッションのデバイスをすでに操作している場合、または同じプロセス内の別ターゲット・セッションがすでにそのセッションにアタッチしている場合。 |
 
 #### `snapshot`
 
@@ -146,7 +186,23 @@ readonly snapshot?: 'full' | 'interactive' | undefined;
 mobile({ platform: 'android', snapshot: 'interactive' }); // default: 'full'
 ```
 
-観測が取得する内容です。`'full'` は静的テキストも含めるため、判定で値を読み取れます。`'interactive'` は操作可能なノードだけを保持し、長いリストがある画面ではコストが下がります。
+観測が取得する範囲です。`'full'` は静的なテキストも含むため、ジャッジが値を読み取れます。`'interactive'` は操作可能なノードだけを保持するため、長いリストがある画面で軽量です。
+
+#### `coordinates`
+
+Android における要素ボックス、`screen.viewport()`、スクリーンショットのクリップ、座標、`context.unstable_raw`、`unstable_deviceSession()` の座標単位を設定します。Android 専用です。iOS は常にポイントを使うため、`platform: 'ios'` で `coordinates` を渡すと型チェックに失敗し、実行時も `INVALID_CONFIG` をスローします。
+
+```ts
+readonly coordinates?: 'dp' | 'px' | undefined;
+```
+
+```ts
+mobile({ platform: 'android', coordinates: 'px' }); // default: 'dp'
+```
+
+- `'dp'`（デフォルト）は iOS のポイントと揃う密度非依存ピクセルを使います。agent-device デーモン 0.21.47 以降が必要です。古いデーモンは起動時にアップグレードと `coordinates: 'px'` を案内して `UNSUPPORTED_CAPABILITY` で失敗します。
+- `'px'` は同じサーフェスを物理ピクセルのままにします。Revyl Android、agent-device 0.21.47 より古いデーモン、またはピクセルベースのスイートを移行中の場合に使ってください。
+- `'dp'` の下では、ディスプレイ密度を報告しないデバイスはすべての画面読み取りと座標操作で `coordinates: 'px'` を案内しつつ `UNSUPPORTED_CAPABILITY` で失敗します。
 
 #### `settle`
 
@@ -158,9 +214,9 @@ readonly settle?: number | false | undefined;
 mobile({ platform: 'ios', settle: 300 }); // default: 150
 ```
 
-- タップ、入力、画面スクロール、戻る操作の後、エージェントが再度観測する前に UI が静止するのを待つ時間（ミリ秒）です。`false` にすると待機しません。
-- 動作が遅いデバイスや段階的に安定するアプリでは値を上げ、最初の再観測だけ残したい場合は `0` に下げてください。
-- `device.back()` を除き、テストのステップは安定を待ちません。結果は `expect` が検証し、まだ移動中のコントロールは [`transition`](#transition) が扱います。
+- タップ、入力、画面スクロール、戻る操作のあと、エージェントが再観測する前に UI が静止していなければならない時間（ミリ秒）です。`false` で待機をスキップします。
+- 遅いデバイスや段階的に安定するアプリでは上げ、最初の再観測だけを残したい場合は `0` に下げてください。
+- `screen.back()` と `scrollIntoView` のドラッグを除き、テストステップは settle を行いません。他のステップは `expect` が検証し、表示途中のコントロールは [`transition`](#transition) が処理します。
 
 #### `transition`
 
@@ -172,19 +228,20 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
-出現直後または移動直後のコントロールを操作する前の待機時間（ミリ秒）です。遷移が遅い場合は値を上げてください。
+現れたばかり、または移動したばかりのコントロールを操作する前の待機時間（ミリ秒）です。遷移が遅い場合は増やしてください。
 
-- 移動していないコントロールを即座に操作するのは、キーボードの表示状態が変わっていない場合だけです。キーボードの開閉にも残りの待機時間を使います。
-- テスト内の画面スワイプは、残りの待機時間が過ぎてからスクロールします。
-- テスト内の画面上の点へのアクション（`screen.tapAt`、`screen.doubleTapAt`、`screen.swipe({ from, to })`）も、直前のアクション以降に画面を読み取っていなければ、残りの待機時間が過ぎてから実行します。テストは画面を見ずに点を選んでおり、点には移動を確認できるコントロールがないため、画面を見ない点へのアクションが続くと、画面が静止していてもその間で待機します。
-- 直前のアクションの後の読み取りから決めた点は、すぐに実行します。パーセンテージ（ビューポートを読み取ります）、`tap({ position })`、`click({ position })`、再生された `tap_at` と `swipe_at` が該当します。
-- この待機はアクションのタイムアウトに含まれます。残りの待機時間、またはその後のスワイプの `duration` に足りないタイムアウトは `ACTION_FAILED` で失敗し、何も送信しません。
+- 移動していないコントロールは、キーボードの表示状態が変わっていない場合に限り即座に操作されます。キーボードの開閉でも残り予算が使われます。
+- iOS では、`focus()` と `pressSequentially()` は移動していない同じテキストフィールド上でも、フォーカスが落ち着くまで残りの遷移時間を待機することがあります。
+- テスト内の画面スワイプは残り予算を使い切って待機します。`screen.scrollUntilVisible()` 内の反復スワイプはその待機の上限を 500 ms に抑えます。後続のタップは引き続き `transition` を使います。
+- 前回の操作以降に画面を一度も読み取っていない場合、テストの画面座標操作（`screen.tapAt`、`screen.doubleTapAt`、`screen.swipe({ from, to })`）も残り予算を待機します。テストが画面を見ずに座標を選んでおり、座標には移動を調べるコントロールがないため、連続する画面読み取りなしの座標操作は静止画面でも間に待機が入ります。
+- 前回の操作後に画面を読み取って決めた座標は即座に実行されます。パーセンテージ指定（ビューポートを読み取る）、`tap({ position })`、`click({ position })`、およびリプレイされた `tap_at`・`swipe_at` が該当します。
+- この待機は操作のタイムアウトに含まれます。残り予算、またはその後のスワイプの `duration` に対してタイムアウトが短すぎる場合は、何も送信せず `ACTION_FAILED` で失敗します。
 
-待機中にコントロールが変わった場合、アクションは自身のタイムアウト内で対象を探し直してから操作します。
+待機中にコントロールが変化した場合、操作はタイムアウト内で再度検索してから実行します。
 
-[`device`](#device) の `back`、`home`、`pressRemote`、`pressButton`、`shake`、`lock`、`unlock`、`alert`、`dismissKeyboard`、`keyboard.type`、`keyboard.press`、`setOrientation`、`fold` は画面を変えるため、タップと同じくこの待機時間の対象となるアクションとして数えます。それらが表示した画面とともに現れるコントロールには、この時間が過ぎてから次のアクションを行います。
+[`context`](#device) 上の `back`、`home`、`pressRemote`、`pressButton`、`shake`、`lock`、`unlock`、`alert`、`setOrientation`、`fold`、および `screen.keyboard` の `type`、`press`、`dismiss` は画面を変えるため、タップと同様にこの予算の操作として数えられます。これらが表示する画面で現れるコントロールは、次の操作が当たる前に予算分の待機を行います。
 
-`fill` と `clear` は、フィールドがない、機密状態が変わった、取得が不完全な場合は、入力前に `NODE_STALE` を返し、新しい観測を得てから再試行します。入力欄ではない対象は `UNSUPPORTED_CAPABILITY` を返します。iOS の `other` は、プラットフォームが分類できなかった要素の型です。値またはテキストだけを持つ場合は入力対象になります。Compose Multiplatform や Flutter の独自描画フィールドが、そのように報告されることがあるためです。
+欠落しているフィールド、機密状態が変わったフィールド、または不完全にキャプチャされたフィールドへの `fill` と `clear` は、入力前に `NODE_STALE` を返して最新観測後にリトライします。入力対象外の要素は `UNSUPPORTED_CAPABILITY` を返します。iOS の `other`（プラットフォームが分類しなかった要素種別）は、独自に描画されたフィールド（Compose Multiplatform、Flutter）のように値を持つかテキストのみを持つ場合に入力対象になります。
 
 #### `videoTouches`
 
@@ -196,11 +253,11 @@ readonly videoTouches?: boolean | undefined;
 mobile({ platform: 'ios', videoTouches: true }); // default: false
 ```
 
-エンジンが agent-device 経由で録画する動画に、テストがタップした位置のタッチインジケーターを描画するかどうかを指定します。`true` にすると、録画の停止時にインジケーターを描画する処理が加わります。この処理は、[`retain-on-failure`](/reference/config#video) によって後から破棄される動画を含め、この方法で録画するすべての試行で実行され、試行の `cleanupTimeout` に含まれます。デバイスプロバイダー自身の録画では、このオプションは無視されます。
+エンジンが agent-device 経由で録画した動画に、テストがタップした場所のタッチインジケーターを描画するかどうかです。`true` にすると録画停止時にインジケーターを描画するパスが追加されます。この方法で録画されたすべての試行（[`retain-on-failure`](/reference/config#video) によって後から破棄される動画を含む）で実行され、試行の `cleanupTimeout` に計上されます。デバイスプロバイダー独自の録画ではこのオプションは無視されます。
 
 #### テスト対象のアプリ
 
-アプリはターゲットの `app` に設定します。`bundleId`、`appPath`、`launchArguments`、`permissions`、`identity`、`environment` は、[テスト対象のアプリ](/reference/config#the-app-under-test)で説明しています。
+アプリはターゲットの `app` で設定します。`bundleId`、`appPath`、`launchArguments`、`permissions`、`identity`、`environment` は[テスト対象のアプリ](/reference/config#the-app-under-test)に記載されています。
 
 ```ts title="e2e.config.ts"
 export default {
@@ -208,21 +265,23 @@ export default {
 } satisfies E2EConfig;
 ```
 
-- デバイスのターゲットには、`app.bundleId` または `app.appPath` が必要です。
-- `app.open()` はターゲットのアプリを新たに起動します。試行自体は何も起動しないため、テストは前のテストが残したアプリの状態から始まります。
-- ターゲットに [`app.linkBase`](/reference/config#linkbase) があれば、`app.open(path)` はパスをアプリ内のリンクとして開きます。なければ `app.open` にパスは渡せず、リンクは [`device.openLink`](#openlink) で開きます。
-- `app.appPath` は、スイートの実行対象となるビルドです。エンジンが自動でインストールすることはありません。インストールするには、スイートの必要な箇所で [`device.installApp()`](#installapp) を呼びます。デバイスプロバイダーは、リースしたデバイスにビルドをインストールします。
-- `bundleId` がなければ、インストールしたビルドのバンドル ID またはパッケージ名が、`app.open()` で起動するアプリになります。
-- パスにバージョンを含む、ブランチごとにバンドル ID のサフィックスが付くなど、ビルドごとにビルドのパスやバンドル ID が変わる場合は、名前が変わっても記録を再利用できるように `identity` を宣言してください。
+- デバイスターゲットには `app.bundleId` または `app.appPath` が必要です。
+- アプリが自動で起動することはありません。テストは最初に [`app.open()`](#open) または [`screen.navigate(url)`](#navigate) を呼び出します。それ以前の画面読み取りは `APP_NOT_OPEN` で失敗します。
+- [`screen.navigate(url)`](#navigate) は、ターゲットが [`app.linkBase`](/reference/config#linkbase) を宣言していればパスをアプリ内リンクとして開き、Web リンクやディープリンクはそのまま開きます。このテストでまだアプリを起動していなければ先に起動します。
+- `app.appPath` はスイートが対象とするビルドです。エンジンが自動でインストールすることはなく、スイートが指定したタイミングで [`app.install()`](#install) がインストールします。デバイスプロバイダーはリースしたデバイスにインストールします。
+- `bundleId` がない場合、インストールされたバンドル ID またはパッケージ名がテストで起動するアプリになります。
+- ビルドごとにビルドパスやバンドル ID が変わる場合（パスにバージョンが含まれる、ブランチごとのバンドル ID サフィックスが付くなど）は、リネームをまたいで録画を維持できるよう `identity` を宣言してください。
 
-| エラー | 発生条件 |
+| スローするエラー | 条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 設定の読み込み時に、`app.bundleId` と `app.appPath` がどちらもない、未対応の `app.url` がある、`bundleId` にリンクがある（テストでは `device.openLink` を使います）、未知の権限名がある、Android ターゲットのオブジェクトに `AppleLocale` などの Apple 起動引数や `am start` が扱えないリスト項目がある場合。 |
-| `UNSUPPORTED_CAPABILITY` | `app.bundleId` のないターゲットで、ビルドのインストール前に `app.open()`、`app.restart()`、`app.clearState()` を呼んだ場合。 |
+| `INVALID_CONFIG` | 設定読み込み時: `app.bundleId` と `app.appPath` の両方がない、`app.url` が指定されている（未対応）、`bundleId` にリンクが入っている（テストは `screen.navigate` で開きます）、未知の権限名、または Android ターゲットのオブジェクト内に `AppleLocale` などの Apple 起動引数や `am start` が運べない配列項目がある。 |
+| `UNSUPPORTED_CAPABILITY` | `app.bundleId` のないターゲットでビルドをインストールする前に `app.open()`（`restart: true` を含む）または `context.storage.clear()` を呼んだ場合。物理 iPhone では、`context.storage.clear()` と権限を設定する起動はアプリのインストール確認より前に失敗します。 |
+| `TEST_SETUP_FAILED` | 固定されたアプリが存在しないとデバイスが報告したときの `app.open()`（`restart: true` を含む）または `context.storage.clear()`。権限なしの物理 iPhone 再起動での存在しないドット区切りバンドル ID、および状態クリアや権限設定時の iOS シミュレーターが含まれます。 |
+| `ENGINE_FAILURE` | iOS シミュレーターでは、設定する権限がない場合に `app.open()` がインストール確認なしでドット区切りバンドル ID を起動することがあります。アプリが存在しない場合、起動は失敗します。 |
 
 #### 起動引数と権限
 
-`app.launchArguments` と `app.permissions` は、指定アプリを新たに起動するたびに適用します。対象は `app.open()`、`app.restart()`、`app.clearState()` です。`app.clearState()` はデータとともに権限もリセットします。
+`app.launchArguments` と `app.permissions` は、固定されたアプリのすべての新規起動（`app.open()` および `screen.navigate()` が行う起動）に適用されます。`context.storage.clear()` はデータとともに権限をリセットします。
 
 ```ts title="e2e.config.ts"
 export default {
@@ -240,11 +299,11 @@ export default {
 } satisfies E2EConfig;
 ```
 
-- iOS は引数をアプリのプロセス（`ProcessInfo.processInfo.arguments`）に渡します。Android は `am start` に追加するため、`['--ez', 'e2e', 'true']` は真偽値の Intent extra になります。
-- オブジェクトを使うと、各引数に名前を付けられます。
-  - iOS では、各エントリーが `NSUserDefaults` の読み取る形式で `-name value` になります。`(draft)`、`a b`、`//cdn` のようにパーサーが plist やコメントとして解釈しうる文字列には引用符が付きます。`ProcessInfo.processInfo.arguments` を読むアプリは、`false` が `NO` になり引用符も含まれたこの形式を受け取ります。アプリが `ProcessInfo.processInfo.arguments` を読む場合は、代わりにリスト形式（`launchArguments: ['-flag', 'false', '-title', 'a b']`）を使ってください。
-  - Android では、各エントリーが値の型に応じた `am start` の extra になります。アプリは対応する `Intent` のゲッターで読み取ります。`1.0` のような整数は `int` になります。Android は Apple 引数を読まないため、Android ターゲットのオブジェクトに `AppleLanguages` や `AppleLocale` があると `INVALID_CONFIG` で失敗します。文字列のリストはそのまま `am start` に渡されます。
-- Android では、オブジェクト内のリストが空の場合、または項目が空・カンマを含む・バックスラッシュで終わる場合に `INVALID_CONFIG` で失敗します。
+- iOS は引数をアプリプロセス（`ProcessInfo.processInfo.arguments`）に渡します。Android は `am start` に追加するため、`['--ez', 'e2e', 'true']` は真偽値の Intent extra になります。
+- オブジェクト形式では各引数に名前を付けられます。
+  - iOS では、各エントリーが `NSUserDefaults` の読む `-name value` 形式になります。`(draft)`、`a b`、`//cdn` のようにパーサーが plist やコメントとして解釈しうる文字列は引用符で囲まれます。`ProcessInfo.processInfo.arguments` を読むアプリはこの形式（`false` は `NO`、引用符付き）を受け取ります。`ProcessInfo.processInfo.arguments` を読む場合は、代わりに配列形式（`launchArguments: ['-flag', 'false', '-title', 'a b']`）を使ってください。
+  - Android では、各エントリーが値の型に応じた `am start` の extra になり、アプリは対応する `Intent` のゲッターで読み取ります。`1.0` のような整数値は `int` になります。Android は Apple の引数を読まないため、Android ターゲットのオブジェクトに `AppleLanguages` や `AppleLocale` を指定すると `INVALID_CONFIG` で失敗します。文字列の配列はそのまま `am start` に渡されます。
+- Android では、オブジェクト内の配列が空の場合、または要素が空・カンマを含む・バックスラッシュで終わる場合に `INVALID_CONFIG` で失敗します。
 
 | 値 | iOS | Android |
 | --- | --- | --- |
@@ -256,130 +315,263 @@ export default {
 | `-1` | `-name "-1"` | `--ei name -1` |
 | `['fr', 'de']` | `-name (fr, de)` | `--esa name fr,de` |
 
-- 各権限の状態は `grant`、`deny`、`reset` です。`reset` は未確認の状態に戻すため、OS が再度確認します。iOS の `deny` は拒否を記録して確認画面を出さずにアプリへ拒否を返し、Android では権限を取り消すため、アプリが再度要求すると OS が確認画面を出します。
-- `permissions: 'all'` は、プラットフォームが設定できるすべての権限を許可します。マップの代わりに使います。一部の権限を拒否またはリセットしたい場合は、権限を個別に指定してください。
-  - Android では、アプリのマニフェストが宣言するすべての実行時権限を許可します。`INTERNET` のように実行時に付与できない権限はスキップするため、対象がないアプリは変更なしで起動します。
-  - iOS シミュレーターでは、ランタイムが設定できるすべてのプライバシーサービスを許可し、位置情報は `always` にします。シミュレーターは通知を拒否するため、通知のプロンプトは `device.alert('accept')` で許可してください。
-- [`prepare`](#boot-and-prepare) での起動は起動引数を渡さず、権限にも触れません。
-- [`device.openApp(app, { relaunch: true, launchArguments, permissions })`](#openapp) は、任意のアプリの 1 回の起動について同じことを行います。
+- 権限は `camera`、`microphone`、`photos`、`contacts`、`notifications`、`calendar`、`location`、`reminders`、`motion`、`siri`、`media-library` です。
+- 各権限は `grant`、`deny`、`reset` のいずれかです。`reset` は未確認状態に戻し、OS が再度確認するようにします。`deny` は iOS ではプロンプトなしで拒否済みとして記録され、Android では取り消しとなりアプリが再度要求すると OS が確認を出します。
+- `permissions: 'all'` はプラットフォームが設定できるすべての権限を許可します。マップ形式の代わりに指定し、一部を拒否またはリセットしたい場合は権限名を列挙してください。
+  - Android では、アプリのマニフェストが宣言する各ランタイム権限が対象です。`INTERNET` のように実行時に付与できない権限はスキップされるため、対象権限を宣言していないアプリは何も変更されずに起動します。
+  - iOS シミュレーターでは、ランタイムが設定できる各プライバシーサービス（位置情報は `always`）が対象です。シミュレーターは通知を拒否するため、通知プロンプトは `context.alert('accept')` で許可してください。
+- [`app.open({ launchArguments, permissions })`](#open) はその 1 回の起動だけこれらを置き換えます。
 
-| エラー | 発生条件 |
+| スローするエラー | 条件 |
 | --- | --- |
-| `INVALID_CONFIG` | `app.permissions` に `DevicePermission` 以外の権限名、または `grant`、`deny`、`reset` 以外の状態がある場合。権限名がタイプミスと思われる場合は、最も近い名前を示します。デバイスコマンドの実行前に失敗します。 |
-| `INVALID_ARGUMENT` | `device.openApp` で同じ誤りがある場合。 |
+| `INVALID_CONFIG` | `app.permissions` で `DevicePermission` 以外の権限名（タイポと思われる場合は最も近い名前を案内）、または `grant`・`deny`・`reset` 以外の状態。デバイスコマンド実行前に失敗します。 |
+| `INVALID_ARGUMENT` | `app.open` での同じ条件。 |
 
 #### 起動と準備
 
-デバイスは、実行ごとに 1 回、実行時間の計測開始前の `prepare` で起動します。そのため、CI でのコールドブートは `launchTimeout` に含まれません。
+スケジュールされた各ターゲットについて、ランナーの `prepare` ステップは実行時計の開始前にエンジンの [`provision()` フック](/reference/engine#provision) を呼び出してデバイスを起動します。CI でのコールドブートは `launchTimeout` に計上されません。別ターゲットでの起動はテスト実行中にテスト期限内でデバイスをプロビジョニングします。
 
-- iOS では、`prepare` が各デバイスの自動化ランナーを起動します。
-- その後、両プラットフォームとも、各デバイスでターゲットの `app.bundleId` を 1 回開きます。スイート自身がインストールするビルドは、最初の `app.open()` で起動します。
-- デバイスが起動できない場合や、ランナーが使用中、応答不能、監視タイマー超過の場合は、`prepare` で実行を終了します。
-- それ以外の理由でランナーが起動しない場合は、ログに記録して最初の試行に処理を委ねます。そのデバイスでは、この段階でアプリを開きません。
+- iOS では、`provision()` がすべてのデバイスで自動化ランナーを起動します。
+- アプリを起動するにはテスト内で `app.open()` を呼び出してください。それ以前の画面読み取りは `APP_NOT_OPEN` で失敗します。
+- 再利用されたデバイスでは、アプリが開くまで自動動画に前回のフォアグラウンドアプリが映ることがあります。
+- 起動できないデバイス、またはビジー・停止・ウォッチドッグ超過のランナーは、初期プロビジョニング中に実行全体を終了させます。
+- 他の理由で起動しないランナーはログに記録され、最初の試行に委ねられます。
 
-各デバイスについて、失敗したステップも含め、準備の各ステップの所要時間を 1 行で記録します。項目は `boot`、`iOS runner`（自動化ランナーの起動、iOS のみ）、`open <app>`（開く操作を省略した場合はなし）です。コールド状態の iOS シミュレーターでは次のようになります。
+各デバイスは失敗したステップを含め、準備ステップの所要時間を 1 行でログ出力します（`boot`、および iOS のみ自動化ランナー起動の `iOS runner`）。コールド状態の iOS シミュレーターの例は次のとおりです。
 
 ```text
 ℹ booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
-ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s, open dev.e2e.benchmark 9.2s
+ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s
 ```
 
-通常のアプリ起動失敗は独立した行（`<device>: <app> did not open (<reason>); the first attempt opens it`）に記録し、実行を続けます。
-
 <Note>
-処理中のタップ、ダブルタップ、連続タップ、フォーカス、チェック、チェック解除は、ステップが完了を待つのをやめた場合や実行が中断された場合にキャンセルします。すでにデバイスに送信した入力は、その後に完了することがあります。ほかのコマンドは、呼び出し元のタイムアウト後も続くことがあり、次の試行はそれらの完了を待ちます。
+待機中のタップ、ダブルタップ、マルチタップ、フォーカス、チェック、チェック解除は、ステップが待機を止めたときや実行が割り込まれたときにキャンセルされます。すでにデバイスへ送信済みの入力はそのまま完了する場合があります。その他のコマンドは呼び出し元のタイムアウトを超えて動き続けることがあり、次の試行がその完了を待ちます。
 </Note>
 
 #### 機能
 
-| 契約のメンバー | デバイスでの動作 |
+| 契約メンバー | デバイス上の動作 |
 | --- | --- |
-| `observe` | 矩形情報付きのアクセシビリティツリー。[ロール](#roles)の表に従って要素の型をロールに対応付けます。`Switch`、`CheckBox`、Android の `RadioButton` は、デバイスが報告する `checked` 状態を持ちます。`SecureTextField` と、Android で `password` フラグが付いたフィールドは、機密の `textbox` です。iOS のフィールドはラベルと同じ値も保持します（ラベルのないフィールドにはテキストから名前を付けます）。Android がテキストビューのラベルを値にも重複して報告した場合は、値の方を除きます。アクセシビリティ識別子（iOS）またはリソース ID（Android）がノードの `testId` です。Android のノード名には、アプリが設定した content description（React Native の `accessibilityLabel`）、なければテキストを使います。`text` は表示内容なので、ラベル付きテキストビューや入力済みフィールドは、`getByLabel` ではラベル、`getByText` ではテキストで見つかります。ノードには `label`、`resource-id`、`class`、および Android の `content-desc` 属性も付きます（[`getAttribute`](/reference/screen#getattribute) を参照）。フィールドのヒントは、表示中かどうかにかかわらず `placeholder` 属性です。Compose Multiplatform は iOS でプレースホルダーを報告しません。空のフィールドは、描画するテキストをラベルに追加し（`Name, Ada Lovelace`）、1 つの `StaticText` の子を持ちます。そのテキストをフィールドの `placeholder` とし、子は除外します。空のフィールドには値がありません。値が前後の空白を除いたプレースホルダーと等しい iOS フィールドは、実際に同じ文字列を入力した場合も含めて空と読みます。Android の `rect` とすべての座標は画面の物理ピクセルで、画面密度はまだ適用していません。Android のステータスバーとナビゲーションバーは除外します。通知シェード、システムダイアログ、ヘッドアップ通知など左右端から内側にあるポップアップは残します。要求された場合は、すべての機密ノードの範囲を黒く塗った画像を返します。 |
-| `perform` | `tap`、`doubleTap`、`multiTap`、`longPress`、`fill`、`clear`、`hover`、`check`、`uncheck`、`press`（`Enter`、`Space`、`Backspace`、または 1 文字）、`swipe`、`scrollTo`、`dragTo`、編集可能なフィールドへの `focus`。`scrollTo` は、内容が変わらなくなるまでノード（ルートの場合は画面）をドラッグします。`switch` や `checkbox` のタップは最も内側のコントロールを操作します。`check` と `uncheck` には `checked` 状態が必要です。両プラットフォームの switch と、Android のネイティブ `CheckBox` はこれを報告します。React Native のチェックボックスやラジオボタンは、アプリが `accessibilityState.checked` を設定した場合だけ報告します。状態のないコントロールは `UNSUPPORTED_CAPABILITY` になるため、代わりにタップしてください。`doubleTap` は 2 回押す操作で、iOS では 284〜285 ms 間隔です。300 ms 以下の検出期間を持つ実装では、2 回の単独タップと判定されることがあります。`multiTap` は `doubleTap` と同じ間隔で `count` 回押す操作のため、同じく短い検出期間の注意点が当てはまります。200 を超える `count` は、押す前に `UNSUPPORTED_CAPABILITY` になります。iOS では 1 回の押下に約 285 ms かかり、200 回で約 1 分と既定のアクションタイムアウト（30 秒）を超えるため、大きな `count` には長めの `timeout` を渡してください。`longPress` はテストで `duration` を渡さない限り 1 秒押し続けます。`blur`、`selectOption`、`setInputFiles`、`scrollIntoView`、`secondaryTap`、`tapModifiers` は宣言していないため、`tap`、`doubleTap`、`multiTap` に `modifiers` を渡すと `UNSUPPORTED_CAPABILITY` です。 |
-| `performAt` | ノードを指定しない画面座標での `tap`、`doubleTap`、`longPress`、`swipeTo`。`screen.tapAt`、`screen.doubleTapAt`、`tap({ position })`、`screen.swipe({ from, to })`、エージェントの `tap_at` でツリーにないコントロールも操作でき、エージェントの `swipe_at` は 2 つの画面座標間をスワイプします。iOS でソフトキーボードが開いている間、`duration` なしの `screen.swipe({ from, to })` はキーボードより上にとどまる必要があり、そうでない場合は何も送信する前に `ACTION_FAILED` で失敗します。`duration` を指定すると、インタラクティブなキーボード解除のテストに必要なように、キーボードを横切る経路も含めて指定どおりに送信します。座標だけの `hover`、`secondaryTap`、`dragTo` はないため、`hover_at` にはツリー内のコントロールが必要です。 |
-| `keyboard` | フォーカス中のフィールドへの `type` と `press`。エージェントの対象なしの `type` と `press`、`type_at` と `press_at` のフォールバック、および `dismiss`（エージェントの `dismiss_keyboard`）で使います。 |
-| `locate` | すべての `screen` クエリ。テキストとラベルのクエリは最も内側の一致を返します。Android のテスト ID クエリは、文字列でも RegExp でも、画面上に完全な ID との一致がなければ `<package>:id/` 接頭辞を除いたリソース ID にも一致します。フレームワークの `android` 以外の全パッケージが対象です。`screen.locator('id=…')` は agent-device のセレクターで、完全な ID を指定します。 |
-| `validateApp` | `app.bundleId` または `app.appPath` が必須です。`app.url` は現時点では拒否し、そのプラットフォームのデバイスからこのマシンへ接続する方法を案内します。 |
-| `session` | `back`、`restart`、`reset`、`openLink`。`openLink` は `app.linkBase` のあるターゲットで `app.open(path)` から使います。`open` はありません。パスなしの `app.open()` は `restart` で指定アプリを新たに起動します。エージェントの `navigate` は使えず、ディープリンクや Web リンクは `device.openLink(url)` で開きます。 |
-| `artifacts` | マスキング済みのスクリーンショットを `screenshots/NNN-<label>.png` に保存します。マスキングできない場合は書き込まずに失敗します。試行の[動画モード](/reference/config#video)が録画する場合は、`video/video.mp4` またはデバイスプロバイダー自身の録画を保存します。 |
-| `location` | リプレイキャッシュの基準となる `<bundle id> / <screen title>`。タイトルは、iOS ではナビゲーションバー、Android ではツールバーのものです。 |
-| `state` | 宣言していません。`test.setup` と `session:` は使えません。 |
+| `observe` | 境界付きのアクセシビリティツリー。要素種別は[ロール](#roles)にマッピングされ、iOS の accessibility identifier と Android のリソース ID は `testId` にマッピングされます。ノードは [`getAttribute`](/reference/screen#getattribute) 経由で `label`、`placeholder`、`resource-id`、`class`、および Android の `content-desc` を公開します。Android の座標はデフォルトで iOS ポイントと揃う dp、[`coordinates: 'px'`](#coordinates) 指定時は物理ピクセルを使います。スクリーンショットは機密フィールドをマスキングします。 |
+| `perform` | `tap`、`doubleTap`、`multiTap`（`count: 200` まで）、`longPress`（デフォルト 1 秒）、`fill`、`clear`、`hover`、`check`、`uncheck`（報告された `checked` 状態が必要。なければ `UNSUPPORTED_CAPABILITY`。タップ後に新しい状態を確認します。[`check`](/reference/screen#check) を参照）、`press`（`Enter`、`Space`、`Backspace`、または 1 文字）、`swipe`（時間指定ドラッグ）、`scrollTo`、`scrollIntoView`（[スクロール](#scrolling)を参照）、`dragTo`、および編集可能フィールド上の `focus`。未対応: `blur`、`selectOption`、`setInputFiles`、`secondaryTap`、キー `modifiers`。 |
+| `performAt` | 画面座標での `tap`、`doubleTap`、`longPress`、`swipeTo`（`screen.tapAt`、`screen.doubleTapAt`、`tap({ position })`、`screen.swipe({ from, to })`）。Android では [`coordinates: 'px'`](#coordinates) が未設定なら dp 単位です。座標指定での `hover`、`secondaryTap`、`dragTo` はありません。 |
+| `keyboard` | フォーカス中のフィールドへの `type` と `press`、エージェントのターゲットなし `type`・`press` および `type_at`・`press_at` のフォールバック、エージェントの `dismiss_keyboard` に対応する `dismiss`。 |
+| `locate` | すべての `screen` クエリ。テキストクエリとラベルクエリは最も内側の一致を返します。Android では、文字列または `RegExp` のテスト ID クエリについて、画面上に完全な ID と一致するものがない場合、フレームワークの `android` を除く任意のパッケージで `<package>:id/` 接頭辞を除いたリソース ID にも一致します。`screen.locator('id=…')` は agent-device のセレクターであり、完全な ID を受け取ります。 |
+| `validate` | `app.bundleId` または `app.appPath` を必須とし、現時点ではプラットフォームのデバイスからこのマシンへ到達する方法の案内付きで `app.url` を拒否します。 |
+| `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` は固定アプリ内でリンクを開きます。`openApp` はアプリを起動または前面に出し、`{ restart: true }` で新しいプロセスを開始します。`closeApp` はストレージを保ったままアプリを終了します。`reset` はストレージをクリアします。 |
+| `artifacts` | `screenshots/NNN-<label>.png` に保存される秘匿済みスクリーンショット（秘匿できないスクリーンショットは書き込まず失敗します）。試行の [`video` モード](/reference/config#video) が録画する場合は `video/video.mp4` またはデバイスプロバイダー独自の録画。 |
+| `location` | リプレイキャッシュのアンカーとなる `<bundle id> / <screen title>`。iOS はナビゲーションバーのタイトルを使います。ナビゲーションバーがない場合、画面の上部 3 分の 1 から始まる場合に限り最初に描画された見出しを使います。Android はツールバーのタイトルを使います。 |
+| `storage` | 対応するローカルデバイスに組み込み。ホスト型プロバイダーは `DeviceProvider.storage`（`get`、`set`、`clear`）でオプトインします。 |
 
-### デバイス
+### セッションストレージ
 
-`device` フィクスチャは、決定論的にデバイスを管理します。テストから直接呼び、デバイスの状態を準備または確認します。
+逆 DNS 形式の `app.bundleId` を設定し、復元の前にすべてのワーカーデバイスへアプリをインストールしてください。復元は `app.install()` を呼ぶフィクスチャより前に実行されます。プロバイダーは古い画面参照を無効化するため、`set` で最初に書き込む前に `context.onMutate?.()` を呼び出す必要があります。[クリーンアップ](#storage-cleanup)はプロバイダー呼び出しの失敗時にも適用されます。
 
-```ts
-test('offline banner', { platforms: ['android'] }, async ({ app, device, screen }) => {
-  await app.open();
-  await device.setNetwork('offline');
-  await expect(screen.getByText('You are offline')).toBeVisible();
-  await device.setNetwork('online');
-});
-```
+ローカルスナップショットはメモリ上の `.tar.gz` Blob を使い、ペイロード上限は 128 MiB、マニフェストと tar のオーバーヘッド用に 1 MiB の余裕、圧縮後上限は 64 MiB です。物理 iOS デバイス、macOS 以外の iOS ホスト、`AGENT_DEVICE_DAEMON_BASE_URL` で選択されたリモートデーモン、およびストレージを持たないプロバイダーではこの機能が省略されます。[アタッチされた agent-device セッション](#session)でも、すでに開いているデバイス上のデータをクリーンアップが消去してしまうため保存と復元は省略されます。
+
+- **iOS:** 専用のシミュレーターを使ってください。キャプチャは稼働中のアプリコンテナー、App Groups、環境設定を読み取り、データベースには `sqlite3 .backup` を使います。復元は**シミュレーターのキーチェーン全体**を置き換え、クリーンアップがそれをリセットします。クリーンアップが完了するまでアプリはインストールしたままにしてください。アンインストールするとワーカーが App Group のクリーンアップを検証できず再利用をブロックします。クリーンアップを再試行する前に同じビルドを再インストールしてください。
+- **Android:** ユーザー 0 がアクティブである必要があります。キャプチャはアプリを停止し、`cache`・`code_cache`・`lib` を除いた `/data/data/<package>` を `run-as` または root 経由で読み取ります。保存は最後に行うか、あとで `app.open()` を再度呼び出してください。復元とクリーンアップは `pm clear` を使わずに `lib` を除くすべてのトップレベルエントリーを置き換えます。権限と Keystore の鍵はデバイスに残ります。Keystore 暗号化を使う場合は `workers: 1` にしてください。外部ストレージ、`/data/user_de/0/<package>`、`AccountManager` アカウントはキャプチャもクリアもされません。
+
+</Fold>
+
+### ストレージのクリーンアップ
+
+エンジンはプロバイダーの `get()` や `set()` を呼び出す前にクリーンアップをスケジュールします。読み取り失敗や部分的な書き込みでも再利用前に `clear()` が必要です。プロバイダーが不正なスナップショットを `ConfigurationError('SESSION_INVALID')` で拒否した場合、エンジンはそのコードを保持し、プロバイダーのメッセージを置き換えます。
+
+ストレージ操作の前に、ワーカーは OS の一時ディレクトリにレシートを書き込みます。ここにはスナップショット本体ではなく、保留中の作業とクリーンアップが必要なアプリが記録されます。代替ワーカーはデバイスを再利用する前にそれらのアプリをクリアします。クリーンアップに失敗すると、ワーカーは `ENGINE_FAILURE` で起動に失敗し、次回起動時にクリーンアップを再試行します。レシートが読み取れない場合や以前のワーカーが操作を保留したままにした場合、そのスロットはこの実行では再利用できません。操作が停止していることを確認し、デバイスをクリーンアップしてから新しい実行を開始してください。
+
+### アプリ
+
+固定されたアプリの起動と終了には `app.open()` と `app.close()` を使います。ビルドの管理には `app.install()`、`app.uninstall()`、`app.isInstalled()` を使います。
+
+<Fold>
 
 | メンバー | 戻り値 |
 | --- | --- |
-| [`unstable_raw`](#unstable_raw) | `DeviceSession` |
-| [`locator`](#locator) | `Locator` |
-| [`setNetwork`](#setnetwork) | `Promise<void>` |
-| [`setAirplaneMode`](#setairplanemode) | `Promise<void>` |
-| [`setPermission`](#setpermission) | `Promise<void>` |
-| [`setLocation`](#setlocation) | `Promise<void>` |
-| [`clearLocation`](#clearlocation) | `Promise<void>` |
-| [`setAppearance`](#setappearance) | `Promise<void>` |
-| [`setOrientation`](#setorientation) | `Promise<void>` |
-| [`fold`](#fold) | `Promise<void>` |
-| [`setBiometrics`](#setbiometrics) | `Promise<void>` |
-| [`enrollBiometrics`](#enrollbiometrics) | `Promise<void>` |
-| [`installApp`](#installapp) | `Promise<InstalledApp>` |
-| [`uninstallApp`](#uninstallapp) | `Promise<boolean>` |
-| [`isAppInstalled`](#isappinstalled) | `Promise<boolean>` |
-| [`openApp`](#openapp) | `Promise<void>` |
-| [`openLink`](#openlink) | `Promise<void>` |
-| [`closeApp`](#closeapp) | `Promise<void>` |
-| [`clearKeychain`](#clearkeychain) | `Promise<void>` |
-| [`foregroundApp`](#foregroundapp) | `Promise<ForegroundApp>` |
-| [`viewport`](#viewport) | `Promise<ViewportSize>` |
-| [`home`](#home) | `Promise<void>` |
-| [`back`](#back) | `Promise<void>` |
-| [`pressRemote`](#pressremote) | `Promise<void>` |
-| [`pressButton`](#pressbutton) | `Promise<void>` |
-| [`shake`](#shake) | `Promise<void>` |
-| [`lock`](#lock) | `Promise<void>` |
-| [`unlock`](#unlock) | `Promise<void>` |
-| [`alert`](#alert) | `Promise<void>` |
-| [`dismissKeyboard`](#dismisskeyboard) | `Promise<void>` |
-| [`isKeyboardShown`](#iskeyboardshown) | `Promise<boolean>` |
-| [`keyboard`](#keyboard) | `{ type, press }` |
-| [`clipboard`](#clipboard) | `Promise<string>` |
-| [`setClipboard`](#setclipboard) | `Promise<void>` |
+| [`open`](#open) | `Promise<void>` |
+| [`close`](#close) | `Promise<void>` |
+| [`install`](#install) | `Promise<InstalledApp>` |
+| [`uninstall`](#uninstall) | `Promise<boolean>` |
+| [`isInstalled`](#isinstalled) | `Promise<boolean>` |
 
-すべての非同期メソッドは `device.<method>` ステップとして記録し、`config.actionTimeout` で制限します。画面を変えるメソッドは [`transition`](#transition) の待機時間の対象となるアクションとして数えます（その一覧は `transition` の項目にあります）。
+<a id="openapp" />
 
-| エラー | 発生条件 |
+#### `open`
+
+```ts
+open(options?: MobileAppOpenOptions): Promise<void>;
+```
+
+```ts
+await app.open();
+await app.open({ restart: true, permissions: { camera: 'deny' } });
+await app.open({ app: 'com.apple.Preferences' });
+await app.open(); // return to the pinned app
+```
+
+- あるアプリに対する最初の呼び出しは、以前のテストが起動したままにしていても新規起動します。以降の呼び出しは、`context.home()` のあとなど実行中のアプリを前面に出します。
+- `restart: true` は実行中のアプリを終了し、データを保持したまま再起動します。
+- `launchArguments` と `permissions` は、新規起動時にターゲットの `app.launchArguments` と `app.permissions` を置き換えます。アプリが実行中の場合は `restart: true` が必要です。
+- `timeout` は起動と、`app.open()` が戻る前にアプリが読み取り可能であることを確認する初期アクセシビリティスナップショットの制限時間です。省略時は [`timeout`](/reference/config#timeout) が使われます。予算内に画面を読み取れないアプリは `app.open()` が失敗します。クラッシュするアプリが速やかに失敗するよう、未起動エラーの繰り返しは 10 秒でリトライを打ち切ります。
+- パスやディープリンクを開くには `screen.navigate(path)` を使ってください。`app.open()` に文字列を渡すと `INVALID_ARGUMENT` がスローされます。
+- クリア済みのデータで開始するには、`await context.storage.clear()` のあとに `await app.open()` を呼び出します。
+- バンドル ID、パッケージ名、または表示名を `app` に渡すと、その呼び出しで別のインストール済みアプリを開けます。そのアプリにも同じ再起動ルールが適用され、渡した引数と権限だけが適用されます。`app.close()`、`context.storage.clear()`、`app.install()`、および引数なしの `app.open()` は引き続きターゲットのアプリを使います。
+
+| スローするエラー | 条件 |
 | --- | --- |
-| `APP_NOT_OPEN` | セッションが失われた場合。 |
-| `ACTION_FAILED` | `actionTimeout` に達した場合。 |
-| `UNSUPPORTED_CAPABILITY` | プラットフォームがコマンドを実行できない場合。 |
-| `ENGINE_FAILURE` | それ以外のエラー。agent-device のメッセージを伴います。デバイス自身が報告するタイムアウト（起動やランナー接続など）は、元の説明とヒントを保持します。使用中または応答不能の iOS 自動化ランナーは、その状態と復旧方法を示します（[トラブルシューティング](/mobile#troubleshooting)を参照）。 |
+| `POLICY_DENIED` | アプリ ID が `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:`、`intent:`、`content:` リンクの場合。 |
+| `INVALID_ARGUMENT` | アプリ ID にその他のリンクを指定した場合、アプリ実行中に `restart: true` なしで起動オプションを渡した場合、不正な権限名・状態、または不正な[起動引数](#launch-arguments-and-permissions)。 |
+| `UNSUPPORTED_CAPABILITY` | `app.bundleId` が固定されておらずビルドも未インストールの場合、または物理 iPhone で権限を設定した場合。 |
+| `TEST_SETUP_FAILED` | アプリが存在しないとデバイスが報告した場合。プラットフォームの違いは[テスト対象のアプリ](#the-app-under-test)を参照してください。 |
+| `ENGINE_FAILURE` | インストール確認なしで存在しないドット区切り iOS バンドル ID を起動した場合、または起動後にデバイスが使用可能なアクセシビリティツリーを読み取れなかった場合。 |
 
-#### `unstable_raw`
+<a id="closeapp" />
+
+#### `close`
 
 ```ts
-readonly unstable_raw: DeviceSession;
+close(options?: ActionOptions): Promise<void>;
 ```
 
 ```ts
-const { client, selection } = device.unstable_raw;
-await client.apps.list(selection);
+await app.close();
+await app.open(); // launches fresh, on its first screen
 ```
 
-`client` の型は、`@e2e-dev/mobile` がエクスポートする `DeviceSessionClient` です。ワーカーがセッションを破棄した後に `unstable_raw` または `client` を読むと、`INVALID_STATE` をスローします。
+- このコンテキストが固定アプリを起動していれば、別のアプリが前面に出ていても固定アプリを終了します。セッションを終了し、アプリデータは保持します。
+- 次に `app.open()` または `screen.navigate()` が呼ばれるまで、画面読み取りと [`context.foregroundApp()`](#foregroundapp) は `APP_NOT_OPEN` で失敗します。
 
-- ここにあるメソッドでカバーされない処理に使います。
-- `client` 経由の呼び出しは e2e を通しません。ステップにならないためレポートやトレースに含まれず、エージェントのキャッシュでもリプレイしません。引数は秘匿されずにドライバーへ渡り、呼び出し後に画面の安定も待ちません。
-- 不安定な API であり、どのリリースでも変更または削除される可能性があります。
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | ターゲットが[アタッチされたセッション](#session)で動いており、アプリを閉じるとセッション全体が終了してしまう場合。新しいプロセスにするには `app.open({ restart: true })` を使ってください。 |
+
+<a id="installapp" />
+
+#### `install`
+
+```ts
+install(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
+```
+
+```ts
+await app.install(); // the target's app.appPath
+await app.install('./build/MyApp.app', { reinstall: true });
+await app.open({ launchArguments: ['--onboarding'] });
+```
+
+- ビルドは iOS の `.app` バンドルまたは Android の `.apk` です。
+- エンジンが自動でインストールすることはないため、`app.open()` の前にフィクスチャまたはテストでデバイスごとに 1 回呼び出してください。
+- `reinstall: true` は先にアプリを削除するためデータなしで開始します。通常のインストールはバイナリを置き換えてデータを保持します。
+- オプションの `app` はビルドのバンドル ID またはパッケージ名で、デフォルトは固定されたアプリです。`reinstall` にはこれが必要です。
+- リモートデーモンは、ランナー側にビルドが存在する場合はアップロードを受け取ります。そうでなければ自身のファイルシステム上の絶対パスを確認し、ビルドがなければインストールエラーを報告します。
+- 解決される ID は、agent-device がビルドから読み取ったバンドル ID・パッケージ名、または渡された `app` です。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_STATE` | パスが渡されずターゲットに `app.appPath` もない場合、または `reinstall: true` で `app` が渡されずアプリも固定されていない場合（`app.bundleId` がなくビルドも未インストール）。 |
+| `INVALID_ARGUMENT` | 明示パスが空または空白の場合、または必須のランナー側ビルドが存在しない場合。相対パスはプロジェクトルート基準で解決されます。デバイスコマンド実行前に失敗します。 |
+| `ENGINE_FAILURE` | agent-device が ID を報告せず `app` も渡されなかった場合。[トラブルシューティング](/mobile#troubleshooting)を参照してください。 |
+
+<a id="uninstallapp" />
+
+#### `uninstall`
+
+```ts
+uninstall(app?: string): Promise<boolean>;
+```
+
+```ts
+expect(await app.uninstall()).toBe(true);
+expect(await app.isInstalled('com.example.app')).toBe(false);
+await app.install(); // a fresh install, for a first-launch flow
+await app.open();
+```
+
+- `app` はバンドル ID またはパッケージ名です。省略時は固定されたアプリが削除されます。
+- アプリがインストールされていたかどうかを返すため、存在しないアプリを削除しても成功します。
+- ターゲットに `app.bundleId` がない場合、`install` で固定されたビルドを削除すると固定が解除され、再起動するには再度インストールが必要になります。
+- 画面に表示中のアプリを削除するとデバイスはホーム画面に戻り、それ以前に解決されたロケーターは何も指さなくなります。テストを続けるには `app.install()` で再インストールし、`app.open()` を呼び出してください。
+- 削除状態はそのデバイスで後から実行されるテストにも引き継がれます。テスト終了前に `finally` ブロックで再インストールしないと、そのデバイスでアプリを開く後続テストの起動が失敗します。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `APP_NOT_OPEN` | `app` が渡されず、固定されたアプリもない場合（`app.bundleId` がなくビルドも未インストール）。 |
+
+<a id="isappinstalled" />
+
+#### `isInstalled`
+
+```ts
+isInstalled(app?: string): Promise<boolean>;
+```
+
+```ts
+expect(await app.isInstalled('com.example.companion')).toBe(true);
+```
+
+- `app` はバンドル ID またはパッケージ名です。省略時は固定されたアプリを確認します。
+- システムアプリも対象です。Android では起動可能なアプリのみが対象になります。
+- デバイスが表示するアプリの表示名でも一致します。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `APP_NOT_OPEN` | `app` が渡されず、固定されたアプリもない場合。 |
+
+</Fold>
+
+### スクリーン
+
+リンク、ナビゲーション、agent-device セレクター、ソフトキーボードには `screen` を使います。
+
+各メソッドは `config.actionTimeout` で制限され、[デバイスメソッド](#device)と同様に失敗します。
+
+<Fold>
+
+| メンバー | 戻り値 |
+| --- | --- |
+| [`navigate`](#navigate) | `Promise<void>` |
+| [`back`](#back) | `Promise<void>` |
+| [`locator`](#locator) | `Locator` |
+| [`viewport`](#viewport) | `Promise<ViewportSize>` |
+| [`keyboard`](#keyboard) | `MobileKeyboard` |
+| [`keyboard.dismiss`](#keyboard-dismiss) | `Promise<void>` |
+| [`keyboard.isShown`](#keyboard-isshown) | `Promise<boolean>` |
+
+<a id="openlink" />
+
+#### `navigate`
+
+```ts
+navigate(url: string, options?: MobileNavigateOptions): Promise<void>;
+```
+
+```ts
+await screen.navigate('myapp://orders/42');
+await expect(screen.getByText('Order #42')).toBeVisible();
+```
+
+- 任意のスキームのディープリンク（`myapp://orders/42`）、Web リンク（`https://...`）、または [`app.linkBase`](/reference/config#linkbase) に結合されるパスを、`app` オプション（デフォルトは固定されたアプリ）で開きます。Android で指定がない場合は OS がリンクをルーティングします。
+- `timeout` で制限されます。省略時は [`timeout`](/reference/config#timeout) が使われます。
+- このテストで固定アプリをまだ起動していない場合、まずターゲットの権限と起動引数で新規起動してからリンクを開きます。
+- iOS は Web リンクでアプリを起動してから URL を開きます。アプリが処理しない Web リンクは Safari に移り、次の観測でアプリに戻ります。Android はそのパッケージ上でリンクを起動します。
+- レポートには、ログイン情報やマジックリンクのトークンが含まれうる userinfo（`user:password@` や `token@`）、クエリ、フラグメントを除いたリンクが表示されます。
+- エージェントの `navigate` 操作は `http:`、`https:`、およびリンクベース自身のスキームのみを受け付けます。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `POLICY_DENIED` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:`、`intent:`、`content:` リンク。 |
+| `APP_URL_REQUIRED` | `app.linkBase` のないターゲットでのパス指定。 |
+| `INVALID_ARGUMENT` | URL として解釈できない文字列。マジックリンクのトークンを含む可能性があるため、メッセージには入力のどの部分も含めません。 |
+| `TEST_SETUP_FAILED` | リンク先に選ばれたアプリが存在しないとデバイスが報告した場合。iOS シミュレーターでは OS が独自のスキームを処理するため、リンクを開く処理自体はアプリの有無を確認しません。物理 iPhone では表示名での起動時に確認されます。 |
+| `ENGINE_FAILURE` | Android、Web リンク時の iOS シミュレーター、または物理 iPhone で、存在しないドット区切りパッケージ・バンドル ID に結び付けられたリンク。 |
+
+#### `back`
+
+```ts
+back(options?: ActionOptions): Promise<void>;
+```
+
+操作タイムアウトまたは `timeout` 内で、システムの戻るジェスチャーや戻るボタンと同様に 1 回戻ります。
 
 #### `locator`
 
@@ -388,535 +580,28 @@ locator(selector: string): Locator;
 ```
 
 ```ts
-await expect(device.locator('role=navigation-bar id=About')).toBeVisible();
-await expect(device.locator('role=text label="iOS Version"')).toHaveText('iOS Version');
-await device.locator('id=SW_VERSION_SPECIFIER role=button').tap();
+await expect(screen.locator('role=navigation-bar id=About')).toBeVisible();
+await expect(screen.locator('role=text label="iOS Version"')).toHaveText('iOS Version');
+await screen.locator('id=SW_VERSION_SPECIFIER role=button').tap();
 ```
 
-`screen` クエリでは指定できないノードに使います。ほかのロケーターと同じくポーリングし、厳密に一致を判定します。
+`screen` クエリで指定できないノードに使います。他のロケーターと同様にポーリングし、strict に動作します。
 
-セレクターの指定項目とルールは、`agent-device
-find ... list` が使う agent-device のものです。
+セレクターの条件語とルールは agent-device のもの（`agent-device find ... list` が適用するもの）です。
 
-- 指定項目: `id`、`role`、`text`、`label`、`value`、`appname`、`windowtitle`。フラグは `visible`、`hidden`、`editable`、`selected`、`focused`、`enabled`、`hittable` です。
-- `role` は `agent-device snapshot` が表示する agent-device の種別です。`button`、`text`、`text-field`、`navigation-bar`、`scroll-area`、`switch`、`image` などで、`getByRole` のロール（`textbox`）ではありません。
-- テキストは連続する空白をまとめ、大文字・小文字を区別せずに比較します。
-- `visible` は、ノードをヒットできるか、空ではないフレームを持つことを意味します。`hidden` はその逆です。
-- `text` は、ラベル、値、識別子のうち最初の空でないものを読みます。
+- 条件語: `id`、`role`、`text`、`label`、`value`、`appname`、`windowtitle`、およびフラグ `visible`、`hidden`、`editable`、`selected`、`focused`、`enabled`、`hittable`。
+- `role` には `agent-device snapshot` が出力する agent-device の種別（`button`、`text`、`text-field`、`navigation-bar`、`scroll-area`、`switch`、`image`）を指定します。`getByRole` のロール（`textbox`）ではありません。
+- テキスト条件語は空白を折りたたんだうえで大小文字を区別せずに比較します。
+- `visible` はノードがヒット可能または空でないフレームを持つことを意味し、`hidden` はその逆です。
+- `text` は空でない最初のラベル、値、または識別子を読み取ります。
 
 <Note>
-複数ノードに一致するセレクターへのアクションは失敗します。曖昧な `||` の選択肢を飛ばす agent-device のアクションとは異なります。
+複数のノードに一致するセレクターへの操作は失敗します（agent-device の操作があいまいな `||` 候補をスキップするのとは異なります）。
 </Note>
-
-#### `setNetwork`
-
-```ts
-setNetwork(state: 'online' | 'offline'): Promise<void>;
-```
-
-```ts
-await device.setNetwork('offline');
-await device.setNetwork('online');
-```
-
-- Android デバイスの Wi-Fi を切り替えます。モバイルデータ通信はオンのままなので、エミュレーターはモバイル回線へ切り替えます。両方を遮断するには [`setAirplaneMode(true)`](#setairplanemode) を使ってください。
-- iOS では `online` は何も送信しないため、Android と共有するクリーンアップフックがそのまま通ります。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | iOS で `offline` を指定した場合。 |
-
-#### `setAirplaneMode`
-
-```ts
-setAirplaneMode(enabled: boolean): Promise<void>;
-```
-
-```ts
-await device.setAirplaneMode(true);
-```
-
-- Android 11 以降で、Wi-Fi とモバイルデータ通信をまとめて切り替えます。
-- iOS では `false` は何も送信しません。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | iOS で `true` を指定した場合。 |
-
-#### `setPermission`
-
-```ts
-setPermission(permission: DevicePermission, state: PermissionState): Promise<void>;
-```
-
-```ts
-await device.setPermission('location', 'deny');
-await app.open();
-```
-
-- 指定アプリの権限を 1 つ設定します。アプリは起動していなくてもかまいません。
-- iOS では変更時に、Android では取り消し時に実行中のアプリが終了するため、テスト開始時の `app.open()` より前に呼んでください。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `INVALID_ARGUMENT` | `DevicePermission` にない権限名、または `grant`、`deny`、`reset` 以外の状態の場合。権限名がタイプミスと思われる場合は最も近い名前を示します。デバイスコマンドの実行前に失敗します。 |
-
-#### `setLocation`
-
-```ts
-setLocation(coordinates: { latitude: number; longitude: number }): Promise<void>;
-```
-
-```ts
-await device.setLocation({ latitude: 52.23, longitude: 21.01 });
-```
-
-Android では、先に位置情報サービスをオンにします。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `INVALID_ARGUMENT` | 緯度が -90〜90 の範囲外、経度が -180〜180 の範囲外、またはいずれかが有限数でない場合。デバイスコマンドの実行前に失敗します。 |
-
-#### `clearLocation`
-
-```ts
-clearLocation(): Promise<void>;
-```
-
-```ts
-await device.clearLocation();
-```
-
-Android では、次に `setLocation` を呼ぶまで位置情報サービスはオフのままです。
-
-#### `setAppearance`
-
-```ts
-setAppearance(mode: 'light' | 'dark'): Promise<void>;
-```
-
-```ts
-await device.setAppearance('dark');
-```
-
-#### `setOrientation`
-
-```ts
-setOrientation(orientation: DeviceOrientation): Promise<void>;
-```
-
-```ts
-await device.setOrientation('landscape-left');
-```
-
-- `'portrait'`、`'portrait-upside-down'`、`'landscape-left'`、`'landscape-right'` のいずれかです。
-
-#### `fold`
-
-```ts
-fold(pose: FoldPose): Promise<void>;
-```
-
-```ts
-await device.fold('half-open');
-```
-
-- 折りたたみ式のシミュレーターまたはエミュレーターで動作します。`closed` は外側ディスプレイ、`half-open` と `open` は内側ディスプレイを点灯します。
-- iPhone Duo では通常 10〜16 秒後に完了し、`half-open` は 130° のブック形状になります。
-- 折りたたみ式の Android エミュレーターでは数秒以内に完了し、`half-open` はプロファイル固有の角度（Pixel の折りたたみ端末では 90°）になります。カバーディスプレイへ折りたたむと、表示されるロック画面を解除します。
-- アプリウィンドウのサイズが変わるため、次の観測では新しい画面を読み取ります。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | デバイスにヒンジがない場合。 |
-
-#### `setBiometrics`
-
-```ts
-setBiometrics(sensor: BiometricSensor, result: 'match' | 'nonmatch'): Promise<void>;
-```
-
-```ts
-await device.setBiometrics('faceid', 'nonmatch');
-```
-
-- 開いているアプリに対して生体認証を 1 回シミュレートします。
-- `faceid` と `touchid` は iOS シミュレーターで動作します。`fingerprint` は Android エミュレーターと、`cmd fingerprint` を公開している実機で動作します。
-- Android アプリのプロンプトがタッチを受け取るのは、デバイスに画面ロックと登録済み指紋が設定されている場合だけです。これらは [`enrollBiometrics`](#enrollbiometrics) では設定できません。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | iOS の `fingerprint`、Android または iOS 実機の `faceid` と `touchid`、`cmd fingerprint` のない Android 端末の `fingerprint`。 |
-
-#### `enrollBiometrics`
-
-```ts
-enrollBiometrics(sensor: 'faceid' | 'touchid', enrolled: boolean): Promise<void>;
-```
-
-```ts
-await device.enrollBiometrics('touchid', true);
-```
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Android または iOS 実機で呼び出した場合。 |
-
-#### `installApp`
-
-```ts
-installApp(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
-```
-
-```ts
-await device.installApp(); // the target's app.appPath
-const { app } = await device.installApp('./build/MyApp.app', { reinstall: true });
-await device.openApp(app);
-```
-
-- ビルドは iOS の `.app` バンドルまたは Android の `.apk` です。
-- エンジンが自動でインストールすることはないため、フィクスチャまたはテスト内でデバイスごとに 1 回呼び出してください。
-- `reinstall: true` は先にアプリを削除するため、データのない状態で起動します。通常のインストールはバイナリだけを置き換え、データを保持します。
-- オプションの `app` はビルドのバンドル ID またはパッケージ名で、デフォルトは指定アプリです。`reinstall` にはこの値が必要です。
-- リモートデーモンは、ランナー側にビルドが存在する場合はアップロードを受け取ります。存在しない場合は自身のファイルシステム上の絶対パスを確認し、見つからなければインストールエラーを報告します。
-- 解決する ID は、agent-device がビルドから読んだバンドル ID またはパッケージ名、または渡した `app` です。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `INVALID_STATE` | パスを渡さずターゲットにも `app.appPath` がない場合、または `reinstall: true` で `app` を渡さず指定アプリもない場合（`app.bundleId` がなく、ビルドもまだ未インストール）。 |
-| `INVALID_ARGUMENT` | 明示的に渡したパスが空または空白のみの場合、あるいは必要なランナー側のビルドが見つからない場合。相対パスはプロジェクトルートから解決します。デバイスコマンドの実行前に失敗します。 |
-| `ENGINE_FAILURE` | agent-device が ID を報告せず、`app` も渡されていない場合。[トラブルシューティング](/mobile#troubleshooting)を参照してください。 |
-
-#### `uninstallApp`
-
-```ts
-uninstallApp(app?: string): Promise<boolean>;
-```
-
-```ts
-expect(await device.uninstallApp()).toBe(true);
-expect(await device.isAppInstalled('com.example.app')).toBe(false);
-await device.installApp(); // a fresh install, for a first-launch flow
-```
-
-- `app` はバンドル ID またはパッケージ名です。省略すると指定アプリを削除します。
-- アプリがインストールされていたかどうかを返すため、存在しないアプリを削除しても成功します。
-- ターゲットに `app.bundleId` がない場合、`installApp` で固定したビルドを削除すると固定が解除され、`app.open()` には再インストールが必要になります。
-- 画面に表示中のアプリを削除すると、デバイスはホーム画面に戻り、それ以前に解決したロケーターは何も指さなくなります。テストを続けるには `device.installApp()` で再インストールしてから `device.openApp(app)` で開いてください。
-- アプリを削除した状態は、そのデバイスで後から実行するテストにも残ります。テストが終わる前に、`finally` ブロックでアプリを再インストールしてください。そうしないと、そのデバイスで後からアプリを開くテストが `app.open()` で失敗します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `APP_NOT_OPEN` | `app` を渡さず、対象アプリも決まっていない場合（`app.bundleId` がなく、ビルドもまだ未インストール）。 |
-
-#### `isAppInstalled`
-
-```ts
-isAppInstalled(app?: string): Promise<boolean>;
-```
-
-```ts
-expect(await device.isAppInstalled('com.example.companion')).toBe(true);
-```
-
-- `app` はバンドル ID またはパッケージ名です。省略すると指定アプリを確認します。
-- システムアプリも対象です。Android では起動可能なアプリだけが対象です。
-- デバイスが一覧に出すアプリの表示名でも一致します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `APP_NOT_OPEN` | `app` を渡さず、対象アプリも決まっていない場合。 |
-
-#### `openApp`
-
-```ts
-openApp(app: string, options?: OpenAppOptions): Promise<void>;
-```
-
-```ts
-await device.openApp('Settings');
-await device.openApp('com.example.app', { relaunch: true, permissions: { camera: 'grant' } });
-await device.openApp('com.example.app', { relaunch: true, launchArguments: { AppleLocale: 'fr_FR' } });
-```
-
-- `app` はバンドル ID、パッケージ名、または表示名です。
-- `relaunch: true` は先にアプリを終了して新たに起動します。省略した場合、実行中のアプリはそのまま前面に出します。
-- `launchArguments` と `permissions` はこの起動だけに適用します。指定アプリを再起動するときは、ターゲットの `app.launchArguments` と `app.permissions` を置き換えます（指定しなければターゲットの設定を適用します）。`relaunch` なしの起動ではターゲットの設定はいずれも適用されず、呼び出しで渡したものだけを適用します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `POLICY_DENIED` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` のリンク。 |
-| `INVALID_ARGUMENT` | それ以外のリンク（`openLink` を案内）、無効な権限名や状態、宣言された形式外の `launchArguments`、または Android が扱えない `launchArguments`（[起動引数と権限](#launch-arguments-and-permissions)を参照）。 |
-
-#### `openLink`
-
-```ts
-openLink(url: string, options?: { app?: string }): Promise<void>;
-```
-
-```ts
-await device.openLink('myapp://orders/42');
-await expect(screen.getByText('Order #42')).toBeVisible();
-```
-
-- ディープリンク（`myapp://orders/42`）または Web リンク（`https://...`）を `app`（デフォルトは指定アプリ）で開き、その後セッションはそのアプリを観測します。
-- iOS は Web リンクのためにアプリを起動してから URL を開きます。アプリが受け取らない Web リンクは Safari で開かれ、次の観測でアプリに戻ります。Android はそのパッケージでリンクを開きます。
-- アプリを指定しない場合、Android は検証済み App Links の所有アプリまたはブラウザへリンクを送り、セッションはそれを受け取ったパッケージを追跡します。
-- レポートでは、ログイン情報やマジックリンクのトークンが入り得る userinfo（`user:password@` または `token@`）、クエリ、フラグメントを除いて表示します。パースできない文字列は、入力どおりには表示せず `<link>` と表示します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `POLICY_DENIED` | `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` のリンク。 |
-| `INVALID_ARGUMENT` | iOS でアプリを指定しない場合。 |
-| `INVALID_ARGUMENT` | 絶対 URL としてパースできない文字列。クエリ、パス、userinfo にマジックリンクのトークンが含まれる可能性があるため、メッセージには入力の一部も表示しません。 |
-
-#### `closeApp`
-
-```ts
-closeApp(): Promise<void>;
-```
-
-```ts
-await device.closeApp();
-await device.openApp('com.example.app'); // launches fresh, on its first screen
-```
-
-- セッションのアプリを終了し、セッションを閉じます。
-- 次の `openApp` までは画面を観測できず、screen クエリと [`foregroundApp`](#foregroundapp) は `APP_NOT_OPEN` で失敗します。
-
-#### `clearKeychain`
-
-```ts
-clearKeychain(): Promise<void>;
-```
-
-```ts
-await device.clearKeychain();
-await app.open(); // see it signed out
-```
-
-iOS シミュレーターのキーチェーンをすべてのアプリについてリセットします。セッショントークンや Firebase のサインインなど、`app.clearState()` が残す情報も消去します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Android の場合。デバイスコマンドを実行する前に失敗します。 |
-
-#### `foregroundApp`
-
-```ts
-foregroundApp(): Promise<ForegroundApp>;
-```
-
-```ts
-const { name, bundleId } = await device.foregroundApp();
-```
-
-iOS はデバイスではなくセッションから応答するため、`home()` の後でもセッションが開いたアプリを返します。Android はデバイスのフォアグラウンドアクティビティを読み取ります。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `APP_NOT_OPEN` | `closeApp` でセッションを終了した場合。 |
-
-#### `viewport`
-
-```ts
-viewport(): Promise<ViewportSize>;
-```
-
-画面タップの座標空間での `{ width, height }` を呼び出しごとに新しく読み取って返します。`ViewportSize` は `@e2e-dev/mobile` からエクスポートします。
-
-```ts
-const { width, height } = await device.viewport();
-await screen.tapAt({ x: width / 2, y: height / 2 });
-```
-
-| エラー | 発生条件 |
-| --- | --- |
-| `ENGINE_FAILURE` | デバイスの画面サイズを取得できない場合。 |
-
-#### `home`
-
-```ts
-home(): Promise<void>;
-```
-
-```ts
-await device.home();
-```
-
-#### `back`
-
-```ts
-back(): Promise<void>;
-```
-
-```ts
-await device.back();
-```
-
-#### `pressRemote`
-
-```ts
-pressRemote(key: RemoteKey): Promise<void>;
-```
-
-```ts
-await device.pressRemote('down');
-await device.pressRemote('select');
-await device.pressRemote('play-pause');
-```
-
-多くの Android TV リモコンには再生と一時停止を切り替える Play ボタンが 1 つあり、それが `play-pause` です。`play` は専用の再生キーです。
-
-ボタン一覧は `RemoteKey` にあります。Apple TV では、`back` と `menu` は同じ Siri Remote ボタンです。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `INVALID_ARGUMENT` | `key` が `RemoteKey` の名前でない場合。 |
-| `UNSUPPORTED_CAPABILITY` | デバイスが Android TV または Apple TV でない場合、または Apple TV が対応していないボタンの場合。Apple TV は `up`、`down`、`left`、`right`、`select`、`back`、`menu`、`home` に対応します。Android TV はすべてのボタンに対応します。 |
-
-#### `pressButton`
-
-```ts
-pressButton(button: HardwareButton): Promise<void>;
-```
-
-```ts
-await device.pressButton('volume-up');
-await expect(screen.getByRole('slider', { name: 'Media' })).toBeVisible();
-```
-
-ボタン押下を送信すると音量レベルや画面状態を返さずに完了するため、次の画面表示でアサーションしてください。Android のエミュレーターと実機は 3 つのボタンすべてに対応し、iPhone と iPad の実機は音量ボタンに対応します。
-
-Android では音量ボタンを押すとアプリの上にシステム音量パネルが開くため、数秒後にパネルが閉じるまで次の読み取りにスライダーが表示されます。`power` は画面をオフにし、再びオンになるまで画面を読み取れなくなります（読み取りやアクションがタイムアウトします）。`power` を素早く 2 回押すと、アプリを起こす代わりに端末の 2 回押しショートカット（標準エミュレーターではカメラ起動）が発動することがあります。画面をロックし、デバイスがロック状態を報告するまで待つには、[`lock`](#lock) と [`unlock`](#unlock) を使ってください。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `INVALID_ARGUMENT` | `button` が 3 つの名前のいずれでもない場合。デバイスには何も送信しません。 |
-| `UNSUPPORTED_CAPABILITY` | デバイスがそのボタンを押せない場合。iOS シミュレーター、Android TV、iPhone や iPad の `power`、または WebDriver バックエンドがそのボタンを公開していないホスト型デバイスが該当します。 |
-
-#### `shake`
-
-```ts
-shake(): Promise<void>;
-```
-
-```ts
-await device.shake();
-await expect(screen.getByText('Report a problem')).toBeVisible();
-```
-
-シェイクを送信すると完了します。アプリは実機でのシェイクと同じようにこのシェイクを受け取ります。React Native の開発ビルドは開発メニューを開き、シェイクのハンドラーを持つアプリはそれを実行します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | agent-device がシェイクできないデバイスの場合。実機、TV やウォッチのターゲット、プロバイダーが独自のバックエンド（WebDriver セッションやプロバイダー所有の iOS シミュレーターなど）で操作するデバイスが該当します。 |
-| `ENGINE_FAILURE` | Android エミュレーターのコンソールがシェイクを拒否した場合。加速度センサーのないイメージがこれに該当します。 |
-
-#### `lock`
-
-```ts
-lock(): Promise<void>;
-```
-
-```ts
-try {
-  await device.lock();
-} finally {
-  await device.unlock();
-}
-await expect(screen.getByText('Welcome back')).toBeVisible();
-```
-
-- デバイスが画面のロックを報告すると完了します。すでにロックされている画面はそのままロックを維持します。
-- PIN、パターン、パスワード、パスコードを求めるロックでもロック自体はできますが、`unlock()` がそれを拒否するため、手動で解除するまでデバイスがロックされたままになります。Android ではスワイプ、iOS ではパスコードなしにしてください。
-
-Appium の `lock(seconds)` のように一定時間画面をロックするには、`lock()` と `unlock()` の間で待機します。
-
-iPhone 17 Pro のように常時表示ディスプレイを備えた iPhone シミュレーターでは、デバイスがロック解除を報告しても `unlock()` の後にディスプレイが消灯したままになることがあります。タップや画面読み取りは引き続き動作しますが、スクリーンショットにはディスプレイ消灯前の最後のフレームが写り、iOS 26.5 ではその後の実行中、そのシミュレーターでのすべての `fill` が読み戻しに失敗します。iPhone 16e など常時表示ディスプレイのない iPhone は影響を受けません。
-
-エンジンが自動でデバイスのロックを解除することはありません。画面をロックした状態でテストが失敗すると、そのデバイス上の次のテストでもロックされたままになるため、`finally` ブロックまたは `afterEach` でロックを解除してください。どちらのメソッドもアプリセッション上で動作するため、[`closeApp`](#closeapp) の後は `openApp` でアプリを開くまで `APP_NOT_OPEN` で失敗します。アプリを閉じる前にロックを解除してください。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | agent-device がロックできないデバイスの場合。iPhone や iPad の実機、Android TV や Apple TV、ロックコマンドを持たない独自バックエンド経由のプロバイダーデバイスが該当します。 |
-| `UNSUPPORTED_CAPABILITY` | Android 16 以降で、Android デバイスの画面ロックが「なし」に設定されている場合。メッセージにその旨を示します。設定 > セキュリティでスワイプなどの画面ロックを設定してください。 |
-| `ACTION_FAILED` | デバイスが画面ロックを報告する前に `actionTimeout` に達した場合。PIN、パターン、パスワードを設定し「電源ボタンですぐにロックする」がオフの Android デバイスでは、キーガードが「画面消灯後の自動ロック」（最大 1 分）を待ちます。`actionTimeout` を延ばすか、その設定をオンにしてください。 |
-| `ENGINE_FAILURE` | デバイスが画面ロックを報告しなかった場合（Android では 5 秒に加えて「画面消灯後の自動ロック」の遅延、最大 1 分以内）。Android 11〜15 で画面ロックが「なし」の場合は `still reports the keyguard hidden` のメッセージでこのエラーになり、ディスプレイは消灯したままになります。 |
-| `ENGINE_FAILURE` | Android 10 以下で画面がロック解除されている場合。agent-device がロック種別を読み取れず（`Unable to read the screen lock type`）、キーも送信しません。 |
-
-#### `unlock`
-
-```ts
-unlock(): Promise<void>;
-```
-
-```ts
-await device.unlock();
-```
-
-- デバイスが画面のロック解除を報告すると完了します。アプリを前面に出すことはしないため、次に期待する画面を確認してください。
-- 画面がロックされていなくても、消灯しているディスプレイは点灯します。すでに点灯してロック解除されている画面はそのままです。常時表示ディスプレイを備えた iPhone シミュレーターの例外は [`lock`](#lock) を参照してください。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | ロックが PIN、パターン、パスワード、パスコードを求める場合。メッセージにその種別を示します。手動でロックを解除するか、認証情報を削除してください。 |
-| `UNSUPPORTED_CAPABILITY` | agent-device がロックできないデバイスの場合。iPhone や iPad の実機、Android TV や Apple TV、ロックコマンドを持たない独自バックエンド経由のプロバイダーデバイスが該当します。画面ロックが「なし」の Android デバイスは拒否されず、`unlock()` で画面を起こします。 |
-| `ENGINE_FAILURE` | ロック解除後もデバイスが画面ロック中と報告し続けた場合。 |
-| `ENGINE_FAILURE` | Android 10 以下で画面がロックされている場合。agent-device がロック種別を読み取れず（`Unable to read the screen lock type`）、キーも送信しません。 |
-
-#### `alert`
-
-```ts
-alert(action: 'accept' | 'dismiss'): Promise<void>;
-```
-
-```ts
-await device.alert('accept');
-```
-
-#### `dismissKeyboard`
-
-```ts
-dismissKeyboard(): Promise<void>;
-```
-
-```ts
-await device.dismissKeyboard();
-```
-
-- Android はキーボードを直接閉じます。iOS にはそのような呼び出しがないため、ユーザーが閉じるのと同じように、スクロールビューがキーボード解除として扱う短いドラッグを横方向、縦方向の順で行います。
-- 各ドラッグは、アクセシビリティツリー内のどのコントロールにも重ならない位置から始めます。押下可能なテキストなど、ツリーに含まれないコントロールには当たることがあります。
-- 失敗時は、アプリ自身の完了ボタンや閉じるコントロール、またはフィールドでの Enter 押下といった代替手段をメッセージに示します。
-- [`screen.keyboard.dismiss()`](/reference/screen#screen-keyboard-dismiss) も同じ動作をします。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | キーボードより上のすべての点（画面にスクロールビューがあれば、その中）がコントロール上にある場合、agent-device がキーボード表示中と報告したもののフレームも画面上のキーボード要素もない場合、または 2 回のドラッグ後もキーボードが残る場合。 |
-
-#### `isKeyboardShown`
-
-```ts
-isKeyboardShown(): Promise<boolean>;
-```
-
-```ts
-await screen.getByTestId('email-input').fill('jane@example.com');
-await device.dismissKeyboard();
-await expect.poll(() => device.isKeyboardShown()).toBe(false);
-```
-
-- 現時点の画面を読み取るため、キーボードを開閉するアクションの直後には `expect.poll` でポーリングしてください。
-- ポーリングはエラーの後も再読み取りします。`ENGINE_FAILURE` はキーボードが落ち着けば解消します。キーボードをまったく読み取れないプロバイダーなどで `UNSUPPORTED_CAPABILITY` が続く場合、ポーリングはタイムアウトまで待ってから失敗します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `ENGINE_FAILURE` | キーボードがスライドして出入りしている間やツリーがまだ不完全な間など、キャプチャーがまだ判定できない場合。もう一度読み取ってください。`expect.poll` は自動で読み直します。 |
-| `UNSUPPORTED_CAPABILITY` | ツリーに画面上に描画されたキーボードやキーがなく（サジェストバーだけではキーボードとみなしません）、agent-device もキーボードがないことを証明していない場合。たとえば、入力メソッドのウィンドウを含まない Android のキャプチャー、キーボードのプローブを持たない WebDriver プロバイダー、キーボードの読み取り結果がまったくない場合です。メッセージに理由が示されます。 |
 
 #### `keyboard`
 
-ロケーターを使わずに、フォーカス中のフィールドへ入力します。
+ロケーターなしで、フォーカスを持っているフィールドに入力します。
 
 ```ts
 /**
@@ -941,18 +626,522 @@ readonly keyboard: {
 
 ```ts
 await screen.getByTestId('email-input').tap();
-await device.keyboard.type('jane@example.co');
-await device.keyboard.press('Backspace');
-await device.keyboard.press('Enter');
+await screen.keyboard.type('jane@example.co');
+await screen.keyboard.press('Backspace');
+await screen.keyboard.press('Enter');
 ```
 
-ツリーに含まれるフィールドでは `locator.press` も同じキーを受け取ります。`fill` で入力できるフィールド（ピッカーの `combobox` を除く）にフォーカスがない場合、先にフィールドをタップします。こうしたフィールドが無効な場合はタップしてもフォーカスを得ないため、フォーカスのない無効なフィールドに文字・`Space`・`Enter` を渡すと、何も送信せずに `ACTION_FAILED` になります（キーがフォーカスを保持している別のフィールドに届いてしまうためです）。`Backspace` は、有効で編集可能な `textbox`、`searchbox`、`combobox` 以外のコントロールでは拒否されます（フォーカスを保持している別のフィールドで削除が起きてしまうためです）。これには未分類の iOS 要素（Compose Multiplatform や Flutter のフィールドが報告するロール `other`）も含まれます。フィールドではなくテキストのコンテナである可能性があるため、そちらには `fill` または `clear` を使ってください。
+`locator.press` はツリー上のフィールドに対して同じキーを受け付けます。ピッカーの `combobox` を除き、`fill` が入力できるフィールドにフォーカスがない場合は先にタップします。無効化されたフィールドはタップしてもフォーカスを得られないため、フォーカスを持たないフィールドへの文字・`Space`・`Enter` の `press` は何も送信せず `ACTION_FAILED` で失敗します（さもないとフォーカスを保持している別のフィールドにキーが入ってしまうためです）。同じ理由で、有効かつ編集可能な `textbox`、`searchbox`、`combobox` 以外のコントロールへの `Backspace` は拒否されます。これには未分類の iOS 要素（Compose Multiplatform や Flutter のフィールドが読み取られる `other` ロール）も含まれます。フィールドではなくテキストコンテナーの可能性があるため、それらには `fill` または `clear` を使ってください。
 
-| エラー | 発生条件 |
+| スローするエラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | `type` に文字列以外を渡した場合、または `press` に[キー文法](/reference/engine#keys)外の文字列を渡した場合。 |
-| `ACTION_FAILED` | `locator.press` が、先にタップするフィールド（ピッカーの `combobox` を除く `fill` で入力できるフィールド）のうち、フォーカスのない無効なフィールドに文字・`Space`・`Enter` を渡した場合。何もタップも送信もしません。そこでの `Backspace` は引き続き `UNSUPPORTED_CAPABILITY` です。 |
-| `UNSUPPORTED_CAPABILITY` | `press` に修飾キー、または `Enter`・`Space`・`Backspace` 以外の名前付きキー（`Tab`、`Escape`、矢印キーなど）を渡した場合。またはクラウドプロバイダー（BrowserStack、TestMu AI、Revyl）が agent-device 経由でリースした Android デバイスで `press` に `Backspace` を渡した場合（agent-device が削除キーを送信しないため）。何も送信されません。Revyl の iOS デバイスでは、座標指定でのみテキストを入力するため、`type` と、文字・`Space`・`Backspace` を渡した `press` も失敗します（`locator.press` の場合、その時点でフィールドへのフォーカス用タップはすでに実行されています）。 |
+| `INVALID_ARGUMENT` | `type` に文字列以外が渡された場合、または `press` に[キーの文法](/reference/engine#keys)外の文字列が渡された場合。 |
+| `ACTION_FAILED` | 文字、`Space`、`Enter` を伴う `locator.press` が、フォーカスを持たない無効化フィールド（ピッカーの `combobox` を除く `fill` 可能な任意のフィールド）を対象とした場合。タップも送信も行われません。そこでの `Backspace` は引き続き `UNSUPPORTED_CAPABILITY` になります。 |
+| `UNSUPPORTED_CAPABILITY` | `press` に修飾キー、または `Enter`・`Space`・`Backspace` 以外の名前付きキー（`Tab`、`Escape`、矢印キーなど）が渡された場合。またはクラウドプロバイダーが agent-device 経由でリースする Android デバイス（BrowserStack、TestMu AI、Revyl）で `press` に `Backspace` が渡された場合（agent-device が削除キーを送らないため何も送信されません）。または有効かつ編集可能なフィールド以外のコントロールに対する `locator.press('Backspace')`（タップも送信も行われません）。Revyl iOS デバイスでは、Revyl が座標指定でしかテキスト入力できないため、`type` および文字・`Space`・`Backspace` の `press` も失敗します（`locator.press` の場合はすでにフォーカス用タップが行われています）。 |
+
+<a id="dismisskeyboard" />
+#### `keyboard.dismiss`
+
+```ts
+dismiss(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.keyboard.dismiss();
+```
+
+- Android はキーボードを直接非表示にします。iOS では、e2e が短い水平・垂直ドラッグを試します。スクロールビュー内でキーボードが消えない場合は、キーボードの上から下向きにドラッグします。これによりコンテンツがスクロールすることがあります。
+- リスト行しか利用できない場合、e2e は短いドラッグをスキップし、ボタン・フィールド・その他の可視コントロールを避けた位置から下向きドラッグを開始します。押下可能なテキストなどアクセシビリティツリーに現れないコントロールには当たる可能性があります。
+- キーボードが消えない場合は、アプリの「完了」や閉じるコントロールをタップするか、送信したい場合はフィールドで Enter を押してください。
+- キーボードが表示されていない場合は何もしません。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `ENGINE_FAILURE` | 下向きドラッグ後もキーボードが移動中であるか、画面キャプチャが不完全な場合。[`keyboard.isShown()`](#keyboard-isshown) をポーリングして再確認してください。 |
+| `UNSUPPORTED_CAPABILITY` | キーボードより上（スクロールビューがある場合はその内側）に安全な開始位置がない場合、キーボードが表示されているが境界が不明な場合、ドラッグ後も表示されたままの場合、または下向きドラッグ後にデバイスが状態を報告できない場合。 |
+
+<a id="iskeyboardshown" />
+#### `keyboard.isShown`
+
+```ts
+isShown(): Promise<boolean>;
+```
+
+```ts
+await screen.getByTestId('email-input').fill('jane@example.com');
+await screen.keyboard.dismiss();
+await expect.poll(() => screen.keyboard.isShown()).toBe(false);
+```
+
+- 現時点の画面をそのまま読み取るため、キーボードを開閉する操作の直後は `expect.poll` でポーリングしてください。
+- ポーリングは任意のエラーのあとに再読み取りします。`ENGINE_FAILURE` はキーボードが落ち着けば解消しますが、キーボードをまったく読み取れないプロバイダーのように `UNSUPPORTED_CAPABILITY` が継続する場合は、タイムアウト全体を使い切ってから失敗します。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `ENGINE_FAILURE` | キーボードの開閉アニメーション中やツリーがまだ不完全な状態など、キャプチャがまだ応答できない場合。再読み取りしてください（`expect.poll` が自動で行います）。 |
+| `UNSUPPORTED_CAPABILITY` | ツリー上にキーボードやキーが描画されておらず（変換候補バー単体は該当しません）、かつ agent-device がキーボード不在を証明できなかった場合（入力メソッドのウィンドウを含まない Android キャプチャ、キーボード検査を持たない WebDriver プロバイダー、キーボード読み取り自体がない環境など）。メッセージに理由が表示されます。 |
+
+#### `viewport`
+
+```ts
+viewport(): Promise<ViewportSize>;
+```
+
+`screen.viewport()` は画面タップと同じ座標空間での `{ width, height }` を毎回新しく読み取って返します。iOS では正確なポイント、Android では整数の dp（[`coordinates: 'px'`](#coordinates) 指定時は物理ピクセル）を返します。`ViewportSize` は `@e2e-dev/mobile` からエクスポートされます。
+
+```ts
+const { width, height } = await screen.viewport();
+await screen.tapAt({ x: width / 2, y: height / 2 });
+```
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `ENGINE_FAILURE` | デバイスの画面サイズを特定できない場合。 |
+
+</Fold>
+
+### デバイス
+
+デバイスの状態を読み取ったり変更したりするには `context` を使います。`context.metadata` からシミュレーター UDID または Android シリアル（`deviceId`）、名前（`deviceName`）、agent-device セッション（`session`）を取得できます。プラットフォームは `context.platform` から読み取ります。
+
+```ts
+test('offline banner', { platforms: ['android'] }, async ({ app, screen, context }) => {
+  await app.open();
+  await context.setNetwork('offline');
+  await expect(screen.getByText('You are offline')).toBeVisible();
+  await context.setNetwork('online');
+});
+```
+
+すべての非同期メソッドは `context.<method>` という名前のステップとして記録され、`config.actionTimeout` で制限されます。画面を変えるメソッドは [`transition`](#transition) 予算の操作として数えられます（一覧は同セクションを参照してください）。[`foregroundApp()`](#foregroundapp) 以外のデバイスメソッドは、アプリを起動せずに `app.open()` より前に実行できます。画面の読み取りには引き続き `app.open()` または `screen.navigate()` が必要です。[`app.close()`](#close) のあとは、アクティブなセッションを必要とするメソッドはアプリが再び開くまで `APP_NOT_OPEN` で失敗します。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `APP_NOT_OPEN` | セッションが失われた場合。 |
+| `ACTION_FAILED` | `actionTimeout` を超過した場合。 |
+| `UNSUPPORTED_CAPABILITY` | プラットフォームがそのコマンドを実行できない場合。 |
+| `ENGINE_FAILURE` | その他すべて（agent-device のメッセージ付き）。デバイス自身が報告するタイムアウト（起動やランナー接続など）はそのテキストとヒントを保持します。ビジーまたは停止した iOS 自動化ランナーはその旨と復旧方法を示します（[トラブルシューティング](/mobile#troubleshooting)を参照）。 |
+
+<Fold>
+
+| メンバー | 戻り値 |
+| --- | --- |
+| [`unstable_raw`](#unstable_raw) | `DeviceSession` |
+| [`setNetwork`](#setnetwork) | `Promise<void>` |
+| [`setAirplaneMode`](#setairplanemode) | `Promise<void>` |
+| [`setPermission`](#setpermission) | `Promise<void>` |
+| [`setLocation`](#setlocation) | `Promise<void>` |
+| [`clearLocation`](#clearlocation) | `Promise<void>` |
+| [`setAppearance`](#setappearance) | `Promise<void>` |
+| [`setLocale`](#setlocale) | `Promise<void>` |
+| [`setOrientation`](#setorientation) | `Promise<void>` |
+| [`fold`](#fold) | `Promise<void>` |
+| [`setBiometrics`](#setbiometrics) | `Promise<void>` |
+| [`enrollBiometrics`](#enrollbiometrics) | `Promise<void>` |
+| [`clearKeychain`](#clearkeychain) | `Promise<void>` |
+| [`foregroundApp`](#foregroundapp) | `Promise<ForegroundApp>` |
+| [`home`](#home) | `Promise<void>` |
+| [`pressRemote`](#pressremote) | `Promise<void>` |
+| [`pressButton`](#pressbutton) | `Promise<void>` |
+| [`shake`](#shake) | `Promise<void>` |
+| [`lock`](#lock) | `Promise<void>` |
+| [`unlock`](#unlock) | `Promise<void>` |
+| [`isLocked`](#islocked) | `Promise<boolean>` |
+| [`alert`](#alert) | `Promise<void>` |
+| [`clipboard`](#clipboard) | `Promise<string>` |
+| [`setClipboard`](#setclipboard) | `Promise<void>` |
+
+#### `unstable_raw`
+
+```ts
+readonly unstable_raw: DeviceSession;
+```
+
+```ts
+const { client, selection } = context.unstable_raw;
+await client.apps.list(selection);
+```
+
+`client` の型は `@e2e-dev/mobile` からエクスポートされる `DeviceSessionClient` です。Android ではターゲットの [`coordinates`](#coordinates) 単位を使います。ワーカーがセッションを破棄したあとに `unstable_raw` や `client` を読むと `INVALID_STATE` をスローします。
+
+- `platform`、`deviceId`（シミュレーター UDID または Android シリアル）、`deviceName`、`session`、`selection`、`client` を保持します。ワーカーセッションでは `session` は `e2e-h<host>-p<pid>-<run id>-t<target>-<worker slot>`（[`session`](#session) オプション指定時は `<session>-h<host>-p<pid>-<run id>-t<target>-<worker slot>`）で、別デバイスで開いた 2 つ目のコンテキストには `-ctx-<id>` が付きます。自前で組み立てず、返された `session` 値を使ってください。`selection` は `platform` と、解決されたデバイスバインディングに含まれる場合に `device`（名前）、`udid`（シミュレーター UDID）、または `serial`（Android シリアル）を保持します。アプリ起動前に実行できる呼び出しにスプレッドして渡してください。
+- ここにあるメソッドでカバーされない操作に使います。
+- `client` 経由の呼び出しは e2e をバイパスします。ステップにならないためレポートやトレースには含まれず、エージェントのキャッシュでもリプレイされません。引数は秘匿されずにドライバーへ届き、呼び出し後の画面静止待機も行われません。
+- 不安定な API であり、どのリリースでも変更または削除される可能性があります。
+
+#### `setNetwork`
+
+```ts
+setNetwork(state: 'online' | 'offline'): Promise<void>;
+```
+
+```ts
+await context.setNetwork('offline');
+await context.setNetwork('online');
+```
+
+- Android デバイスの Wi-Fi を切り替えます。モバイルデータ通信はオンのままなので、エミュレーターはアプリをセルラー接続へ切り替えます。両方を切るには [`setAirplaneMode(true)`](#setairplanemode) を使ってください。
+- iOS では `online` は何も送信しないため、Android と共通のクリーンアップフックがそのまま通ります。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | iOS での `offline`。 |
+
+#### `setAirplaneMode`
+
+```ts
+setAirplaneMode(enabled: boolean): Promise<void>;
+```
+
+```ts
+await context.setAirplaneMode(true);
+```
+
+- Android 11 以降で Wi-Fi とモバイルデータ通信をまとめて切り替えます。
+- iOS では `false` は何も送信しません。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | iOS での `true`。 |
+
+#### `setPermission`
+
+```ts
+setPermission(permission: DevicePermission, state: PermissionState): Promise<void>;
+```
+
+```ts
+await context.setPermission('location', 'deny');
+await screen.getByText('Find stores').tap(); // the app launches here
+```
+
+- 固定されたアプリの 1 つの権限を設定します。アプリが実行中である必要はありません。
+- `permission` は[起動引数と権限](#launch-arguments-and-permissions)にある名前を受け付けます。
+- iOS では変更時に、Android では取り消し時に実行中のアプリが終了するため、アプリを起動するテストの最初の画面操作より前に呼び出してください。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `DevicePermission` 以外の権限名（タイポと思われる場合は最も近い名前を案内）、または `grant`・`deny`・`reset` 以外の状態。デバイスコマンド実行前に失敗します。 |
+| `UNSUPPORTED_CAPABILITY` | 物理 iPhone。アプリのインストール確認より前に失敗します。 |
+| `TEST_SETUP_FAILED` | Android または iOS シミュレーターで固定されたアプリが存在しない場合。 |
+
+#### `setLocation`
+
+```ts
+setLocation(coordinates: { latitude: number; longitude: number }): Promise<void>;
+```
+
+```ts
+await context.setLocation({ latitude: 52.23, longitude: 21.01 });
+```
+
+Android では先に位置情報サービスをオンにします。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 緯度が -90〜90 の範囲外、経度が -180〜180 の範囲外、またはどちらかが有限数でない場合。デバイスコマンド実行前に失敗します。 |
+
+#### `clearLocation`
+
+```ts
+clearLocation(): Promise<void>;
+```
+
+```ts
+await context.clearLocation();
+```
+
+Android では次に `setLocation` を呼ぶまで位置情報サービスはオフのままになります。
+
+#### `setAppearance`
+
+```ts
+setAppearance(mode: 'light' | 'dark'): Promise<void>;
+```
+
+```ts
+await context.setAppearance('dark');
+```
+
+#### `setLocale`
+
+```ts
+setLocale(locale: string): Promise<void>;
+```
+
+```ts
+await context.setLocale('fr-FR');
+await app.open();
+await screen.getByText('Réglages').waitFor();
+```
+
+- デバイス全体の言語と地域を設定するため、その上のすべてのアプリが変わります。iOS シミュレーターでは `AppleLanguages` と `AppleLocale` を設定し、Android 8.0 以降ではシステムのロケール一覧を設定します。
+- ロケールは言語、任意の文字体系、任意の地域からなる BCP 47 タグです（`'fr-FR'`、`'ja'`、`'zh-Hans-CN'`）。e2e が正規の大文字小文字に揃えるため、`'fr-fr'` は `'fr-FR'` になります。
+- iOS アプリは起動時にロケールを読み取るため、`app.open()` の前に `setLocale` を呼ぶか、`app.open({ restart: true })` で再起動してください。Android は実行中のアプリにも即座に適用します。
+- テスト終了時、e2e はテストで最初に `setLocale` を呼ぶ前にデバイスが持っていたロケールを復元し、元がなかった場合はリセットします。serial グループのメンバーは 1 つの試行を共有するため、グループ終了時に復元されます。
+- 復元では 1 つのロケールだけを戻します。iOS では元の地域設定（`AppleLocale`）が唯一の言語にもなるため、`AppleLanguages` が `['en-GB']` で `AppleLocale` が `en_US` だった場合は `en-US` として戻ります。Android ではシステム一覧の先頭ロケールが戻ります。
+- 復元に失敗するとテストのクリーンアップ失敗になります。e2e はそのデバイスで次のテストを開始する前に再試行し、再び失敗すると次のテストが開始に失敗します。代わりにワーカーが停止する場合はもう一度だけ試行し、失敗すると実行エラーになります。
+- アプリは同梱している言語のみを表示します。それ以外のロケールでは開発時のデフォルト言語にフォールバックします。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `'en_US'` やバリアント・拡張を含むタグなど、言語・文字体系・地域のタグではない値。デバイスコマンド実行前に失敗します。 |
+| `UNSUPPORTED_CAPABILITY` | 物理 iPhone・iPad、Android 8.0 未満、またはロケール変更できないバックエンド経由でプロバイダーが操作するデバイス。 |
+
+#### `setOrientation`
+
+```ts
+setOrientation(orientation: DeviceOrientation): Promise<void>;
+```
+
+```ts
+await context.setOrientation('landscape-left');
+```
+
+- `'portrait'`、`'portrait-upside-down'`、`'landscape-left'`、`'landscape-right'` のいずれかを指定します。
+
+#### `fold`
+
+```ts
+fold(pose: FoldPose): Promise<void>;
+```
+
+```ts
+await context.fold('half-open');
+```
+
+- 折りたたみ式のシミュレーターまたはエミュレーターで動作します。`closed` は外側ディスプレイ、`half-open` と `open` は内側ディスプレイを点灯します。
+- iPhone Duo では通常 10〜16 秒後に解決し、`half-open` は 130° のブック形状になります。
+- 折りたたみ式 Android エミュレーターでは数秒以内に解決し、`half-open` はプロファイル固有の角度（Pixel 折りたたみ機種では 90°）になります。カバーディスプレイへ折りたたむと、表示されたロック画面を閉じます。
+- アプリウィンドウのサイズが変わるため、次の観測は新しい画面を読み取ります。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | デバイスにヒンジがない場合。 |
+
+#### `setBiometrics`
+
+```ts
+setBiometrics(sensor: BiometricSensor, result: 'match' | 'nonmatch'): Promise<void>;
+```
+
+```ts
+await context.setBiometrics('faceid', 'nonmatch');
+```
+
+- 開いているアプリに対して生体認証を 1 回シミュレートします。
+- `faceid` と `touchid` は iOS シミュレーターで動作します。`fingerprint` は Android エミュレーターおよび `cmd fingerprint` を公開する実機で動作します。
+- Android アプリのプロンプトは、デバイスに画面ロックと登録済み指紋が設定されて初めてタッチを読み取ります。これは [`enrollBiometrics`](#enrollbiometrics) では設定できません。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | iOS での `fingerprint`、Android または物理 iOS デバイスでの `faceid`・`touchid`、または `cmd fingerprint` のない Android 実機での `fingerprint`。 |
+
+#### `enrollBiometrics`
+
+```ts
+enrollBiometrics(sensor: 'faceid' | 'touchid', enrolled: boolean): Promise<void>;
+```
+
+```ts
+await context.enrollBiometrics('touchid', true);
+```
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Android または物理 iOS デバイスでの任意の呼び出し。 |
+
+#### `clearKeychain`
+
+```ts
+clearKeychain(): Promise<void>;
+```
+
+```ts
+await context.clearKeychain();
+await app.open({ restart: true }); // see it signed out
+```
+
+iOS シミュレーターの全アプリのキーチェーンをリセットします。セッショントークンや Firebase のサインイン状態など、`context.storage.clear()` が残すデータが消去されます。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | Android（デバイスコマンド実行前に失敗します）。 |
+
+#### `foregroundApp`
+
+```ts
+foregroundApp(): Promise<ForegroundApp>;
+```
+
+```ts
+const { name, bundleId } = await context.foregroundApp();
+```
+
+iOS はデバイスではなくセッションから応答するため、`home()` のあとでもセッションが開いたアプリを返します。Android はデバイスのフォアグラウンドアクティビティを読み取ります。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `APP_NOT_OPEN` | `app.close()` によってセッションが終了している場合。 |
+
+#### `home`
+
+```ts
+home(): Promise<void>;
+```
+
+```ts
+await context.home();
+```
+
+#### `pressRemote`
+
+```ts
+pressRemote(key: RemoteKey): Promise<void>;
+```
+
+```ts
+await context.pressRemote('down');
+await context.pressRemote('select');
+await context.pressRemote('play-pause');
+```
+
+ほとんどの Android TV リモコンにあるトグル式の再生ボタンは `play-pause` です。`play` は専用の再生キーです。
+
+`key` は `up`、`down`、`left`、`right`、`select`、`back`、`menu`、`home`、`play`、`pause`、`play-pause`、`stop`、`rewind`、`fast-forward`、`next`、`previous` のいずれかです。Apple TV では `back` と `menu` は同じ Siri Remote ボタンになります。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `key` が `RemoteKey` の名前でない場合。 |
+| `UNSUPPORTED_CAPABILITY` | デバイスが Android TV でも Apple TV でもない場合、または Apple TV が受け付けないボタン（Apple TV は `up`、`down`、`left`、`right`、`select`、`back`、`menu`、`home` に対応。Android TV は全ボタンに対応）。 |
+
+#### `pressButton`
+
+```ts
+pressButton(button: HardwareButton): Promise<void>;
+```
+
+```ts
+await context.pressButton('volume-up');
+await expect(screen.getByRole('slider', { name: 'Media' })).toBeVisible();
+```
+
+`button` は `volume-up`、`volume-down`、`power` のいずれかです。押下送信時点で音量レベルや画面状態を返さずに解決するため、次に画面へ表示される内容でアサーションしてください。Android エミュレーターと実機は 3 つすべてに、物理 iPhone・iPad は音量ボタンに対応します。
+
+Android では音量ボタンを押すとアプリの上にシステム音量パネルが開くため、数秒後に自動で隠れるまで次の読み取りにはそのスライダーが表示されます。`power` は画面をオフにし、再びオンになるまで画面を読み取れなくなります（読み取りや操作はタイムアウトします）。`power` を素早く 2 回押すと、アプリを起こす代わりに標準エミュレーターではカメラを開くダブルプレスショートカットが発動することがあります。画面をロックし、デバイスがロック状態を報告するまで待つには [`lock`](#lock)、続けて [`unlock`](#unlock) を使ってください。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `button` が 3 つの名前のいずれでもない場合。デバイスには何も送信されません。 |
+| `UNSUPPORTED_CAPABILITY` | デバイスがそのボタンを押せない場合（iOS シミュレーター、Android TV、iPhone・iPad での `power`、または WebDriver バックエンドがボタンを公開していないホスト型デバイス）。 |
+
+#### `shake`
+
+```ts
+shake(): Promise<void>;
+```
+
+```ts
+await context.shake();
+await expect(screen.getByText('Report a problem')).toBeVisible();
+```
+
+シェイク送信時点で解決します。アプリは実機と同じようにシェイクを受け取ります（React Native の開発ビルドなら開発メニューを開き、シェイクハンドラーを持つアプリならそれを実行します）。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | agent-device がシェイクできないデバイス（実機、TV・ウォッチターゲット、または WebDriver セッションやプロバイダー独自の iOS シミュレーターなど独自バックエンド経由でプロバイダーが操作するデバイス）。 |
+| `ENGINE_FAILURE` | 加速度センサーのないイメージのように、Android エミュレーターのコンソールがシェイクを拒否した場合。 |
+
+#### `lock`
+
+```ts
+lock(): Promise<void>;
+```
+
+```ts
+try {
+  await context.lock();
+} finally {
+  await context.unlock();
+}
+await expect(screen.getByText('Welcome back')).toBeVisible();
+```
+
+- デバイスが画面ロックを報告したら解決します。すでにロックされている画面はロックされたままになります。
+- PIN、パターン、パスワード、またはパスコードを求めるロックでもロックはされますが、`unlock()` が拒否するため手動で解除するまでロックされたままになります。Android ではスワイプ、iOS ではパスコードなしを使ってください。
+
+Appium の `lock(seconds)` のように一定時間画面をロックするには、`lock()` と `unlock()` の間で待機してください。
+
+iPhone 17 Pro のように常時表示ディスプレイを持つ iPhone シミュレーターでは、デバイスがロック解除を報告しても `unlock()` がディスプレイをオフのままにすることがあります。タップや画面読み取りは動作しますが、スクリーンショットはディスプレイ消灯前の最後のフレームになり、iOS 26.5 ではその実行の残り期間中、そのシミュレーターでの後続のすべての `fill` が読み戻しに失敗します。iPhone 16e のように常時表示ディスプレイのない iPhone は影響を受けません。
+
+エンジンが自動でロック解除することはありません。画面がロックされたままテストが失敗すると、そのデバイス上の次のテストでもロックされたままになるため、`finally` ブロックまたは `afterEach` でロック解除してください。どちらのメソッドもアプリセッション上で動作します。[`app.close()`](#close) のあとは `app.open()` または `screen.navigate()` でアプリを開くまで `APP_NOT_OPEN` で失敗するため、アプリを閉じる前にロック解除してください。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | agent-device がロックできないデバイス（物理 iPhone・iPad、Android TV・Apple TV、またはロックコマンドを持たない独自バックエンド経由でプロバイダーが操作するデバイス）。 |
+| `UNSUPPORTED_CAPABILITY` | Android 16 以降で Android デバイスの画面ロックが「なし」に設定されている場合。メッセージにその旨が表示されます。「設定 > セキュリティ」で「スワイプ」など別の画面ロックを設定してください。 |
+| `ACTION_FAILED` | デバイスが画面ロックを報告する前に `actionTimeout` が切れた場合。PIN・パターン・パスワードが設定され「電源ボタンですぐにロックする」がオフの Android デバイスでは、キーガードが最大 1 分の「画面消灯後にロック」を待機します。`actionTimeout` を上げるか、その設定をオンにしてください。 |
+| `ENGINE_FAILURE` | デバイスが画面ロックを報告しなかった場合（Android では 5 秒に加えて最大 1 分の「画面消灯後にロック」遅延）。画面ロックが「なし」の Android 11〜15 では `still reports the keyguard hidden` のメッセージでこの失敗になり、ディスプレイはオフのままになります。 |
+| `ENGINE_FAILURE` | ロック解除状態の Android 10 以前: agent-device がロック種別を読み取れず（`Unable to read the screen lock type`）、キーも送信されません。 |
+
+#### `unlock`
+
+```ts
+unlock(): Promise<void>;
+```
+
+```ts
+await context.unlock();
+```
+
+- デバイスが画面のロック解除を報告したら解決します。アプリを前面に出すことはしないため、次に期待する画面を確認してください。
+- 画面がロックされていなくても、消灯しているディスプレイは点灯します。点灯中のロック解除済み画面はそのままです。常時表示ディスプレイ付き iPhone シミュレーターの例外は [`lock`](#lock) を参照してください。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | ロックが PIN、パターン、パスワード、またはパスコードを求める場合。メッセージに種別が表示されます。手動で解除するか認証情報を削除してください。 |
+| `UNSUPPORTED_CAPABILITY` | agent-device がロックできないデバイス（物理 iPhone・iPad、Android TV・Apple TV、またはロックコマンドを持たない独自バックエンド経由でプロバイダーが操作するデバイス）。画面ロックが「なし」の Android デバイスは拒否されず、`unlock()` が画面を起こします。 |
+| `ENGINE_FAILURE` | ロック解除後もデバイスが画面ロック中と報告し続けた場合。 |
+| `ENGINE_FAILURE` | ロック状態の Android 10 以前: agent-device がロック種別を読み取れず（`Unable to read the screen lock type`）、キーも送信されません。 |
+
+#### `isLocked`
+
+```ts
+isLocked(): Promise<boolean>;
+```
+
+```ts
+try {
+  await context.lock();
+  expect(await context.isLocked()).toBe(true);
+} finally {
+  await context.unlock();
+}
+expect(await context.isLocked()).toBe(false);
+```
+
+- スマートフォン・タブレットでは Android のキーガード状態、iOS シミュレーターでは SpringBoard のロック状態を読み取り、ロック中なら `true`、解除中なら `false` を返します。
+- デバイス上の状態は一切変更せず、[`transition`](#transition) 予算の操作にも数えられません。
+- 画面ロックが「なし」の Android デバイスや、ロックせずにディスプレイが消灯した iOS シミュレーターなど、ロック画面が出ていない場合は `false` を返します。
+- `lock` や `unlock` と同様にアプリセッション上で動作します。[`app.close()`](#close) のあとは `app.open()` または `screen.navigate()` でアプリを開くまで `APP_NOT_OPEN` で失敗します。
+
+| スローするエラー | 条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | agent-device がロックできないデバイス（物理 iPhone・iPad、Android TV・Apple TV、またはロック画面状態の取得に対応していない独自バックエンド経由でプロバイダーが操作するデバイス）、またはプロバイダーが 0.21.47 より古い agent-device デーモンを実行している場合。 |
+| `ENGINE_FAILURE` | デバイスがロック状態を報告できなかったか、ロック・解除以外の状態を報告した場合。 |
+
+#### `alert`
+
+```ts
+alert(action: 'accept' | 'dismiss'): Promise<void>;
+```
+
+```ts
+await context.alert('accept');
+```
+
+iOS では英語のラベルでボタンを選ぶため、他言語のアラートや認識できないボタンを持つアラートでは失敗することがあります。
 
 #### `clipboard`
 
@@ -961,12 +1150,12 @@ clipboard(): Promise<string>;
 ```
 
 ```ts
-const copied = await device.clipboard();
+const copied = await context.clipboard();
 ```
 
-| エラー | 発生条件 |
+| スローするエラー | 条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Android のビルドに、クリップボードサービスのシェルコマンドがない場合。 |
+| `UNSUPPORTED_CAPABILITY` | Android ビルドにクリップボードサービス用のシェルコマンドがない場合。 |
 
 #### `setClipboard`
 
@@ -975,74 +1164,91 @@ setClipboard(text: string): Promise<void>;
 ```
 
 ```ts
-await device.setClipboard('SAVE20');
+await context.setClipboard('SAVE20');
 ```
 
-| エラー | 発生条件 |
+| スローするエラー | 条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | Android のビルドに、クリップボードサービスのシェルコマンドがない場合。 |
+| `UNSUPPORTED_CAPABILITY` | Android ビルドにクリップボードサービス用のシェルコマンドがない場合。 |
+
+</Fold>
 
 ### エージェントのツール
 
-`@e2e-dev/mobile/tools` の `mobileTools(...engines)` は、エージェントの `tools` にデバイスのツールを追加します。
+`@e2e-dev/mobile/tools` の `mobileTools(...engines)` は、エージェントの `tools` にデバイスツールを追加します。
 
 ```ts
 tools: mobileTools(iphone, pixel),
 ```
 
-- エンジンを少なくとも 1 つ渡します。すべてのデバイスエンジンを 1 回の呼び出しで渡してください。ツールは現在の試行のエンジンを使います。
+- 少なくとも 1 つのエンジンを受け取ります。すべてのデバイスエンジンを 1 回の呼び出しで渡してください。ツールは現在の試行のエンジンを使います。
 
-| ツール | リプレイ | 用途 |
+| ツール | リプレイ | 目的 |
 | --- | --- | --- |
-| `open_app` | 中断 | ID でアプリを前面に出します。必要に応じて再起動もできます。ID なしではターゲットのアプリに戻ります。リンクは `device.openApp` と同じく拒否します。 |
-| `alert` | 中断 | システムアラートを承認または閉じます。ツリーにボタンがあれば、リプレイ可能なタップを優先してください。 |
+| `open_app` | gap | ID でアプリを前面に出します（任意で再起動）。ID を省略するとターゲットのアプリに戻ります。リンクには `screen.navigate()` を使ってください。 |
+| `alert` | gap | システムアラートを許可または閉じます。タップがリプレイできる一覧上のボタンを優先してください。 |
 
-`tvTools(...engines)` は、Android TV または Apple TV を操作するエンジン向けに TV リモコンを追加します。独立したパックになっているため、TV を含まない設定ではリモコンを提供しません。
+`tvTools(...engines)` は Android TV や Apple TV を操作するエンジン向けに TV リモコンを追加します。独立したパックなので、TV のない設定ではリモコンは提供されません。
 
 ```ts
 tools: { ...mobileTools(tv), ...tvTools(tv) },
 ```
 
-ツールはプラットフォームごとに提供されます。スマートフォンターゲットが TV と同じプラットフォームを共有する場合は、`tvTools` を[名前付きエージェント](/reference/config#agents)に置き、TV のテストでそのエージェントを選択してください。
+ツールはプラットフォーム単位で提供されます。スマートフォンのターゲットが TV と同じプラットフォームを共有する場合は、`tvTools` を[名前付きエージェント](/reference/config#agents)に置き、TV のテストでそれを選択してください。
 
-| ツール | リプレイ | 用途 |
+| ツール | リプレイ | 目的 |
 | --- | --- | --- |
-| `tv_remote` | 中断 | `key` で指定した[リモコンボタン](#pressremote)を 1 回の呼び出しで最大 20 `times` 押します。 |
+| `tv_remote` | gap | `key` で[リモコンボタン](#pressremote)を押します。1 回の呼び出しで最大 20 回（`times`）まで指定できます。 |
 
-`foldTools(...engines)` は、iPhone Duo シミュレーターや折りたたみ式の Android エミュレーターなどの折りたたみ端末を操作するエンジン向けにヒンジ操作を追加します。エージェントの `tools` に含めると、`agent.act`、`e2e explore`、MCP サーバーの `call` からデバイスを折りたためます。
+`foldTools(...engines)` は、iPhone Duo シミュレーターや折りたたみ式 Android エミュレーターなどの折りたたみデバイスを操作するエンジン向けにヒンジ操作を追加します。エージェントの `tools` に含めると、`agent.act`、`e2e explore`、MCP サーバーの `call` からデバイスを折りたためます。
 
 ```ts
 tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 ```
 
-- `tvTools` と同じく、ツールはプラットフォームごとに提供されます。ヒンジのないデバイスが折りたたみ端末と同じプラットフォームを共有する場合は、`foldTools` を[名前付きエージェント](/reference/config#agents)に置き、折りたたみ端末のテストでそのエージェントを選択してください。
-- エンジンが姿勢をリセットすることはないため、エージェントが残した姿勢は次のテストに引き継がれます。[`device.fold`](#fold) と同様に、`afterEach` で元に戻してください。
+- `tvTools` と同様にツールはプラットフォーム単位で提供されます。ヒンジのないデバイスが折りたたみデバイスと同じプラットフォームを共有する場合は、`foldTools` を[名前付きエージェント](/reference/config#agents)に置き、折りたたみテストで選択してください。
+- エンジンが姿勢を自動で戻すことはないため、エージェントが残した姿勢は次のテストに引き継がれます。[`context.fold`](#fold) と同様に `afterEach` で戻してください。
 
-| ツール | リプレイ | 用途 |
+| ツール | リプレイ | 目的 |
 | --- | --- | --- |
-| `fold` | 中断 | デバイスをヒンジの [`pose`](#fold)（`closed`、`half-open`、`open`）にします。ヒンジのないデバイスでは `UNSUPPORTED_CAPABILITY` で失敗します。 |
+| `fold` | gap | デバイスをヒンジの [`pose`](#fold)（`closed`、`half-open`、`open`）にします。ヒンジのないデバイスでは `UNSUPPORTED_CAPABILITY` で失敗します。 |
 
-| エラー | 発生条件 |
+| スローするエラー | 条件 |
 | --- | --- |
-| `INVALID_STATE` | `mobile()` が返したものではないエンジン。設定内では読み込みが `CONFIG_LOAD_FAILED` で失敗し、メッセージにこのエラーも含めます。 |
+| `INVALID_STATE` | `mobile()` が返したものではないエンジン。設定内ではこのメッセージを含む `CONFIG_LOAD_FAILED` として読み込みに失敗します。 |
 
-組み込みエージェントのステップ中にツールが失敗すると、呼び出しの結果として `Tool "<name>" failed: <message>` をモデルに返し、ステップは続行します。`open_app` は、アプリ名を指定せず、ターゲットに `app.bundleId` もなく、`app.appPath` のビルドがまだインストールされていない場合（`device.installApp()` もデバイスプロバイダーによるインストールもない）、`INVALID_STATE` で失敗します。未インストールのアプリやリンクを指定すると `INVALID_ARGUMENT`、禁止スキームのリンクなら `POLICY_DENIED` です。デバイスの試行が動いていない場合、または 1 つのワーカーで複数のデバイス試行が動いている場合は、どのツールも `INVALID_STATE` になります。
+組み込みエージェントのステップ中に失敗したツールは `Tool "<name>" failed: <message>` をモデルに返し、ステップは続行します。デバイス試行が実行されていない場合、または 1 つのワーカー内で複数実行されている場合、どのツールも `INVALID_STATE` で失敗します。
 
-標準の操作にはツールパックは不要です。エンジンが宣言するアクションにより、エージェントは次を使えます。
+`open_app` のデフォルトは `relaunch: false` です。`app.permissions` は、モデルが `app` を省略した場合でも固定 ID を明示した場合でも、固定アプリを再起動するときにのみ適用されます。
 
-- `tap`、`double_tap`、`long_press`、`hover`、`type`、`press`、`check`、`scroll`、`drag`、`text` による `scroll_to`（そのテキストの行が描画されるまで一覧を送る）、`back`、`dismiss_keyboard`。
-- 画像ツールの `screenshot`、`tap_at`、`hover_at`（ツリー内のコントロールのみ）、`drag_at`（ツリー内の異なる 2 コントロール間のみ）、`swipe_at`（2 つの座標間をスワイプ、記録・リプレイ対象）、`type_at`、`press_at`。座標操作では、アクセシビリティツリーにないコントロールもタップできます。
+| スローするエラー | 条件 |
+| --- | --- |
+| `INVALID_STATE` | モデルが `app` を省略し、ターゲットに `app.bundleId` がなく、ビルドもインストールされていない場合。 |
+| `POLICY_DENIED` | 禁止されたスキームのリンク。 |
+| `INVALID_ARGUMENT` | その他のリンク、またはモデルが指定したアプリが存在しないとデバイスが報告した場合。 |
+| `TEST_SETUP_FAILED` | モデルが `app` を省略し、固定されたアプリが存在しないとデバイスが報告した場合。 |
+| `UNSUPPORTED_CAPABILITY` | 物理 iPhone で権限を設定する再起動。インストール確認より前に失敗します。 |
+| `ENGINE_FAILURE` | モデルがアプリを指定したか省略したかにかかわらず、`relaunch: true` なしでの存在しないドット区切り iOS バンドル ID。シミュレーターでは設定する権限がない再起動にも当てはまります。 |
+
+存在しないドット区切りバンドル ID について、再起動は物理 iPhone では権限変更なしのとき、シミュレーターでは権限設定ありのときにインストール確認を行います。この確認に失敗すると、モデルが `app` を省略していれば `TEST_SETUP_FAILED`、`app` を指定していれば `INVALID_ARGUMENT` になります。
+
+文法の操作にはツールパックは不要です。エンジンの宣言された操作によって、エージェントには次が提供されます。
+
+- `tap`、`double_tap`、`long_press`、`hover`、`type`、`press`、`check`、`scroll`、`drag`、`text`（一致する行が現れるまでリストをページ送り）またはノード ID による `scroll_to`、`navigate`（Web URL、または `app.linkBase` がある場合は相対パスやリンクベース自身のスキームのリンクを開きます。`tel:`、`sms:`、その他のスキームは拒否されます）、`back`、`dismiss_keyboard`。
+- ピクセルツールの `screenshot`、`tap_at`、`hover_at`（一覧上のコントロールのみ）、`drag_at`（一覧上の異なる 2 つのコントロール間のみ）、`swipe_at`（2 つの座標間、記録・リプレイ対象）、`type_at`、`press_at`。座標操作はアクセシビリティツリーにないコントロールもタップできます。
 - ステップが宣言したシークレットだけを入力する `type_secret`。
 
-デバイスには `right_click`、`select`、ノード ID による `scroll_to`、`upload`、`navigate` はなく、`select_at` も提供しません。
+デバイスでは `right_click`、`select`、`upload` はなく、`select_at` も提供されません。
 
 <Note>
-エンジンがマスキングを確認できない画像は、`MASKING_UNPROVEN` として送信を差し止めます。アクセシビリティ情報の取得失敗では、引き続き観測を停止します。
+エンジンがマスキングを証明できないピクセルは `MASKING_UNPROVEN` として差し止められます。アクセシビリティキャプチャの失敗は引き続き観測を停止させます。
 </Note>
+
+<Fold>
 
 #### `unstable_deviceSession`
 
-`@e2e-dev/mobile/tools` の `unstable_deviceSession(...engines)` は、e2e がまだラップしていない機能のために、実行中の試行の `DeviceSession`（テストが [`device.unstable_raw`](#unstable_raw) から読むものと同じオブジェクト）をカスタムツールに渡します。`client` の型は `DeviceSessionClient` です。以下の例では、現在のドライバーが `settings.update` に対応していることを前提としています。
+`@e2e-dev/mobile/tools` の `unstable_deviceSession(...engines)` は、e2e がまだラップしていない機能のために、実行中の試行の `DeviceSession`（テストが [`context.unstable_raw`](#unstable_raw) から読むものと同じオブジェクト）をカスタムツールに渡します。その `client` の型は `DeviceSessionClient` です。次の例は現在のドライバーが `settings.update` に対応していることを前提としています。
 
 ```ts
 import { tool } from 'ai';
@@ -1066,20 +1272,22 @@ const mobileData = defineTool(
 tools: { ...mobileTools(iphone, pixel), mobileData },
 ```
 
-- `mobileTools` と同じく、設定で宣言したすべてのデバイスエンジンを渡してください。試行の外では `INVALID_STATE` をスローします。
-- エンジン自身の呼び出しと同じように、呼び出しに `selection` をスプレッドしてください。セッションでアプリを開く前でも、ワーカーのデバイスに到達できます。
-- クライアントの呼び出しはステップになりません。レポートに表示するのはツール呼び出しであり、クライアントが実行した内容ではありません。キャッシュのリプレイでも `mutates: true` のツールはライブ実行します。
-- `unstable_raw` と同じく、クライアントの呼び出しは e2e の保護処理を通りません。ツールが返すスナップショットやスクリーンショットは、シークレットの入力後であっても秘匿もマスキングもされません。呼び出し後に画面の安定も待ちません。デバイスを変更する呼び出しを行うツールは、`mutates: true` を宣言する必要があります。
-- `unstable_raw` と同じく、どのリリースでも変更される可能性があります。
+- `mobileTools` と同様に、設定が宣言するすべてのデバイスエンジンを渡してください。試行の外では `INVALID_STATE` をスローします。
+- エンジン自身の呼び出しと同様、セッションがアプリを開く前でもワーカーのデバイスに届くよう、`selection` を呼び出しにスプレッドしてください。
+- クライアント呼び出しはステップになりません。レポートにはクライアントが行ったことではなくツール呼び出しが表示され、キャッシュリプレイは `mutates: true` のツールをライブ実行します。
+- `unstable_raw` と同様、クライアント呼び出しは e2e のガードをスキップします。Android では `client` がターゲットの [`coordinates`](#coordinates) 単位を使います。ツールが返すスナップショットやスクリーンショットはシークレット入力後であっても秘匿・マスキングされず、呼び出し後の画面静止待機も行われません。デバイスを変更する呼び出しを行うツールは `mutates: true` を宣言する必要があります。
+- `unstable_raw` と同様、どのリリースでも変更される可能性があります。
+
+</Fold>
 
 ## ロール
 
-デバイスの `getByRole` は、各要素型に対応するロールで検索します。表にない型は、小文字のケバブケース（`picker-wheel`）で自身の名前を維持するため、その名前が `getByRole` のロール（`group`、`table` など）でもある場合にだけ一致します。プラットフォームが編集可能と報告するノードは、すでに `combobox` に対応している場合を除き、`textbox` になります。
+デバイス上の `getByRole` は、各要素種別がマッピングされるロールに一致します。一覧にない種別は自身の名前を小文字の kebab-case（`picker-wheel`）で保持するため、その名前が `getByRole` のロール（`group`、`table`）である場合にのみ一致します。プラットフォームが編集可能と報告するノードは、すでに `combobox` にマッピングされていない限り `textbox` になります。
 
 | ロール | iOS | Android |
 | --- | --- | --- |
 | `button` | `Button` | `Button`, `ImageButton`, `MaterialButton` |
-| `link` | `Link` | React Native の `role="link"`（下記を参照） |
+| `link` | `Link` | React Native の `role="link"`（下記参照） |
 | `textbox` | `TextField`, `SearchField`, `TextView`, `SecureTextField` | `EditText`, `AutoCompleteTextView`, `TextInputEditText`, `SearchView` |
 | `combobox` | | `Spinner` |
 | `switch` | `Switch`, `Toggle` | `Switch`, `SwitchCompat`, `SwitchMaterial`, `ToggleButton` |
@@ -1091,12 +1299,12 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | `progressbar` | `ProgressIndicator` | `ProgressBar` |
 | `status` | `ActivityIndicator` | |
 | `image` | `Image`, `ImageView` | `ImageView` |
-| `heading` | `Heading`, `Header` | 見出しのフラグが付いたビュー |
+| `heading` | `Heading`, `Header` | 見出しフラグが付いたビュー |
 | `list` | | `RecyclerView`, `ListView`, `AbsListView`（React Native の `FlatList`）, `GridView` |
 | `listitem` | `Cell`, `ListItem`, `TableCell`, `CollectionCell` | |
 | `row` | `TableRow` | |
 | `tablist` | `TabBar`, `TabGroup`, `SegmentedControl` | `TabLayout`, `TabWidget`, `BottomNavigationView` |
-| `tab` | `Tab`, `TabBarItem`, `TabBarButton`、および `TabBar` または `SegmentedControl` 内の `Button`（間に `Other` ラッパーがあっても可） | `TabLayout$TabView`, `BottomNavigationItemView` |
+| `tab` | `Tab`, `TabBarItem`, `TabBarButton`, および途中に任意の `Other` ラッパーを挟む `TabBar`・`SegmentedControl` 内の `Button` | `TabLayout$TabView`, `BottomNavigationItemView` |
 | `menu` | `Menu` | |
 | `menubar` | `MenuBar` | |
 | `menuitem` | `MenuItem`, `MenuBarItem`, `MenuButton` | |
@@ -1104,47 +1312,55 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | `alert` | `Alert` | |
 | `dialog` | `Dialog`, `Sheet`, `ActionSheet` | |
 | `navigation` | `NavigationBar` | |
-| `group` | | `ScrollView`, `ViewGroup`, `View`, `ComposeView`, `ViewFactoryHolder`, `CardView`、その他すべての `*Layout` |
+| `group` | | `ScrollView`, `ViewGroup`, `View`, `ComposeView`, `ViewFactoryHolder`, `CardView`, およびその他の `*Layout` |
 
-React Native は、プラットフォームに対応する型がないロールを、iOS ではアクセシビリティの値（`checkbox, unchecked`）、Android ではロールの説明（`Tab List`）に書き込みます。次の説明を持つノードは、型から決まるロールの代わりにそのロールを使います。`alert`、`checkbox`、`combo box`、`menu`、`menu bar`、`menu item`、`progress bar`、`radio button`、`radio group`、`scroll bar`、`spin button`、`switch`、`tab`、`tab list`、`timer`、`tool bar`。`scroll bar` と `timer` が与える `scrollbar` と `timer` は、`getByRole` のロールではありません。iOS では `Other` だけがこれらを持ち、ロールに続く状態の語から `checked` と `expanded` を設定します。それらの後に残る部分だけがノードの値になります。
+React Native はプラットフォームに対応する種別のないロールを、iOS ではアクセシビリティ値（`checkbox, unchecked`）に、Android ではロール説明（`Tab List`）に書き込みます。次の説明を持つノードは、元の種別の代わりにそのロールを採用します: `alert`、`checkbox`、`combo box`、`menu`、`menu bar`、`menu item`、`progress bar`、`radio button`、`radio group`、`scroll bar`、`spin button`、`switch`、`tab`、`tab list`、`timer`、`tool bar`。`scroll bar` と `timer` が与える `scrollbar` と `timer` のロールは `getByRole` のロールではありません。iOS では `Other` だけがこれを含み、ロールの後ろの状態語が `checked` と `expanded` を設定し、さらにその後ろの部分だけがノードの `value` になります。
 
-Android では、expo-router の `Link` が設定する React Native の `role="link"` が `link` になり、`Text` のリンクは 1 件として一致します。React Native 0.84 より前では、iOS で `accessibilityLabel` により別の名前が付いている場合でも、Android では `Text` のリンクにそのテキストから名前が付きます。
+Android では、expo-router の `Link` が設定する React Native の `role="link"` が `link` になり、`Text` リンクは 1 回だけ一致します。React Native 0.84 より前では、iOS で `accessibilityLabel` により別の名前が付いている場合でも、Android は `Text` リンクにそのテキストで名前を付けます。
 
-React Native は Android の説明をデバイスの言語で書き込むため、`Link` がフランス語の `Lien` になるなど、上の語に一致しない言語のデバイスでは、ノードは元の型のロールを保持します。
+React Native は Android の説明をデバイスの言語で書き込むため、`Link` がフランス語の `Lien` になるなど上記の語と一致しない言語設定のデバイスでは、ノードは元の種別のロールを保ちます。
 
-iOS の `StaticText` と `Text`、Android の `TextView` は `text`、Android の `WebView` は `document` です。どちらも `getByRole` のロールではありません。テキストは `getByText` で探してください。
+iOS の `StaticText`・`Text` と Android の `TextView` は `text`、Android の `WebView` は `document` です。いずれも `getByRole` のロールではないため、テキストの検索には `getByText` を使ってください。
 
 ## 可視性
 
-デバイスのノードは、プラットフォームが画面外と報告した場合や、ソフトウェアキーボードが中心を覆う場合に非表示になります。そのため、`toBeVisible()`、`scrollUntilVisible`、`getByRole` は、キーボードの下のフィールドを、スクロールで画面外になったフィールドと同じように扱います。キーボード自身のキー、候補バー、ドック、フォーカス中のフィールドは可視のままです。
+デバイスノードは、プラットフォームが画面外と報告した場合、またはソフトキーボードがその中央を覆っている場合に非表示になります。したがって `toBeVisible()`、`scrollUntilVisible`、`getByRole` は、キーボードの下にあるフィールドを画面外にスクロールされたフィールドと同様に扱います。キーボード自身のキー、変換候補バー、ドック、およびフォーカス中のフィールドは表示状態のままです。
 
-- 中心がキーボードの下にあるコンテナでも、子が 1 つでもキーボードより上に表示されていれば可視のままです。
-- キーボードが押し上げたフッターなど、ほかのビューの下にあるノードは非表示とはみなしません。タップ時に agent-device が覆う要素を見つけると `ACTION_FAILED` になり、メッセージにその要素を示します。キーボードの下へのタップも同様に失敗します。覆っている要素を閉じるか、対象が隠れない位置までスクロールしてください。
+- 中央がキーボードの下にあるコンテナーでも、子要素の 1 つがキーボードより上に表示されている間は表示状態のままになります。
+- キーボードによって押し上げられたフッターなど別のビューの下にあるノードは非表示にはなりません。agent-device が覆っている要素を見つけた場合、そのタップは `ACTION_FAILED` で失敗し、メッセージに覆っている要素名が表示されます。キーボードの下へのタップも同じように失敗します。覆っている要素を閉じるか、対象が見える位置までスクロールしてください。
+
+## スクロール
+
+- スクロールコンテナーは、表示されているスクロールビュー、テーブル、コレクションビュー、Android のリスト（`RecyclerView`、`ListView`、`GridView`）、または Android がスクロール可能とマークした任意のビューです。
+- 画面スワイプは画面中央の下にある最小のスクロールコンテナーをスクロールし、なければ画面全体をスクロールします。縦方向の画面スワイプでも、Android の `HorizontalScrollView` を除き中央下にある横カルーセルに当たることがあります。その場合は代わりに縦リストに対して `locator.swipe()` を呼び出してください。
+- `scrollIntoView` は、上端または下端で切れている要素を、最も近いスクロールコンテナーの中央へ向けて縦方向にドラッグします。コンテナーより背の高い要素は、コンテナーを満たす位置までだけ移動します。
+- すでにコンテナー内に収まっている要素は、固定ヘッダーやフッターに覆われていても移動しません。スクロールコンテナーの外にある要素も移動せず、すでに先頭にあるリストでプルリフレッシュが発動することもありません。
+- `scrollIntoView` は縦方向にしか移動しないため、横方向に切れている要素はそのままです。iOS では横カルーセル内の要素は外側の縦リストではなくカルーセルを対象にするため移動しません。
+- ソフトキーボードの背後にある要素は切れているとみなされ、デバイスがキーボードの境界を報告しない場合を除き、キーボードの上までスクロールされます。
 
 ## 録画のクリーンアップ
 
-録画の停止に失敗した場合、クリーンアップで停止を再試行します。デバイスプロバイダーの録画では、試行終了時、そのワーカーでの次の試行の前、ワーカー破棄時に再試行します。次の試行は、プロバイダーが停止を確認してから開始します。停止待機の失敗やキャンセルは、その試行の開始を阻止します。
+録画の停止に失敗した場合、クリーンアップは停止をリトライします。デバイスプロバイダーの録画では、試行終了時、そのワーカーでの次の試行の前、およびワーカー破棄時にリトライが行われます。次の試行はプロバイダーが停止を確認したあとにのみ開始し、停止待機が失敗またはキャンセルされるとその試行は開始しません。
 
-再試行によって回収できた録画は、レポートには加えません。ファイルは元の試行の動画ディレクトリに残ることがあり、返された URL は破棄します。必須の動画で最初の停止が失敗した場合、クリーンアップの失敗という結果は変わりません。
+リトライで回復した録画はレポートには追加されません。ファイルが元の試行の video ディレクトリに残ることはあり、返された URL は破棄されます。必須の動画で最初の停止に失敗した場合はクリーンアップ失敗のままになります。
 
-録画ハンドルはワーカー終了後には残りません。プロバイダーは、リース解放時に残っている外部の録画をすべてクリーンアップする必要があります。agent-device セッションを閉じてもクラウド録画が停止する保証はなく、停止コールバックが失敗した場合は録画が停止したとは確認できません。
+録画ハンドルはワーカー終了をまたいで存続しません。agent-device セッションを閉じてもクラウド録画の停止は保証されず、失敗した停止コールバックも録画停止を確認したことにはならないため、プロバイダーはリース解放時に残っている外部録画をすべてクリーンアップする必要があります。
 
 ## デバイスのリプレイキャッシュ
 
-リプレイキャッシュは、デバイスが報告する [`location`](#capabilities)、つまり `<bundle id> / <screen title>` を基準にします。`com.apple.Preferences / General` で記録したステップは、設定アプリで再び General を表示したときだけリプレイします。
+リプレイキャッシュはデバイスが報告する [`location`](#capabilities)（`<bundle id> / <screen title>`）をアンカーにします。`com.apple.Preferences / General` で記録されたステップは、設定アプリが再び General 画面にあるときだけリプレイされます。[Revyl](/integrations/revyl) のようにシミュレーターのツリーをアクセシビリティサービス経由で読み取る環境にはナビゲーションバーがないため、画面の上部 3 分の 1 から始まる場合に限り最初に描画された見出しが画面タイトルになります。
 
 ```ts
-await app.open();
 await screen.getByText('General').tap();
 await agent.act('Open About and read the iOS version');
 ```
 
-- `open_app` など、状態を変更するプロジェクトツールの呼び出しはリプレイを終了します。
-- ステップが同じ画面から始まるように、`app.bundleId` を宣言し、先に `app.open()` を呼んでください。
-- アプリの切り替えは、ステップの途中ではなくステップ間に `device` フィクスチャで行います。
-- [`device.openLink`](#openlink) の後に記録したステップは、リンクが再び同じ画面に到達したときにリプレイします。
-- [`app.identity`](/reference/config#identity) を宣言すると、location はテスト対象のアプリをバンドル ID ではなくその識別情報で表します。そのため、`com.example.app.pr123` のようにバンドル ID が異なるビルドでも記録をリプレイします。ほかのアプリは自身のバンドル ID のままです。
+- `open_app` のような状態を変更するプロジェクトツール呼び出しはリプレイを終了します。
+- 各テストがアプリを新規起動して同じ画面からステップを始められるよう、`app.bundleId` を宣言してください。
+- アプリの切り替えはステップ間で行ってください。
+- [`screen.navigate(url)`](#navigate) のあとに記録されたステップは、リンクが再び同じ画面に着地したときにリプレイされます。
+- [`app.identity`](/reference/config#identity) を指定すると、ロケーションはテスト対象アプリをバンドル ID ではなくその `identity` で表すため、`com.example.app.pr123` のように別バンドル ID のビルドでも録画をリプレイできます。その他のアプリは自身のバンドル ID のままになります。
 
 ## 関連項目
 
-[モバイル](/mobile)ガイドでは、セットアップ、ホスト型デバイス、トラブルシューティングを説明しています。プラットフォーム共通のライフサイクルメソッドは [`app`](/reference/app) にあります。
+セットアップ、ホスト型デバイス、トラブルシューティングは[モバイル](/mobile)ガイドで解説しています。ポータブルなライフサイクルメソッドは [`app`](/reference/app)、[`screen`](/reference/screen#screen-lifecycle)、[`context`](/reference/context) を参照してください。

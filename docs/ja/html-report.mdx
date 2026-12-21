@@ -108,8 +108,10 @@ bunx e2e report
 [それでも漏えいし得る情報](/security#what-can-still-leak) を参照してください。
 </Warning>
 
-代わりに 1 ファイルだけで共有したい場合は、`htmlReporter({ media: 'embed' })` を設定します。スクリーンショットと動画がページ内に直接埋め込まれるため、録画が増えるほどファイルサイズも大きくなります。ホスト型ブラウザやデバイスサービス側に保存された動画はリンクのまま残ります。`media: 'none'` にするとメディアを省いた軽量なテキストのみのページになります。すべてのオプションは
+代わりに 1 ファイルだけで共有したい場合は、`htmlReporter({ media: 'screenshots' })`（スクリーンショットのみを埋め込み、動画とダウンロードファイルはスキップ）または `htmlReporter({ media: 'embed' })`（スクリーンショットと動画を埋め込むため、録画が増えるほどファイルサイズも大きくなる）を設定します。ホスト型ブラウザやデバイスサービス側に保存された動画はリンクのまま残ります。`media: 'none'` にするとメディアを省いた軽量なテキストのみのページになります。すべてのオプションは
 [`htmlReporter()`](/reference/reporters#htmlreporter) を参照してください。
+
+GitHub Actions では、`@e2e-dev/github` の [`github({ artifact: htmlReport() })`](/github#pull-request-artifacts) に `htmlReport()` を渡すと、インタラクティブなレポートをプルリクエストの **Artifacts** タブへ直接公開できます（デフォルトでスクリーンショットが埋め込まれ、ローカルファイルの受け渡しは不要です）。
 
 ## 次のステップ
 

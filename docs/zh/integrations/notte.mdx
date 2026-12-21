@@ -70,7 +70,7 @@ web({
 
 ## 下载
 
-`browser.waitForDownload` 与本地行为一致。Notte 将浏览器下载的每个文件按网站建议的文件名保存在会话的文件存储中，提供方再将该名称的文件复制到本次尝试的产物中。
+`context.waitForDownload` 与本地行为一致。Notte 将浏览器下载的每个文件按网站建议的文件名保存在会话的文件存储中，提供方再将该名称的文件复制到本次尝试的产物中。
 
 ## 与本地浏览器的区别
 
@@ -78,7 +78,7 @@ web({
 - 浏览器接受 Windows 组合键。`ControlOrMeta` 跟随运行器的系统，因此在 Mac 上会发送浏览器忽略的 `Meta`。对于也会从 Mac 运行的测试，请写 `Control+A`。
 - `setInputFiles` 支持上传最大 50 MB 的文件，不支持文件夹。
 - 应用必须能从 Notte 云端访问，因此无法加载 `localhost` 地址。将 `app.url` 指向已部署或通过隧道暴露的 URL。
-- 与任何按尝试租用的浏览器一样，`app.clearState()` 和保存的[会话](/authentication)不可用。每次尝试本就从全新会话开始。
+- 与任何按尝试租用的浏览器一样，`context.storage.clear()` 和保存的[会话](/authentication)不可用。每次尝试本就从全新会话开始。
 
 ## 下一步
 

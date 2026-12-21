@@ -1,0 +1,307 @@
+---
+title: XCUITest からの移行
+description: アプリのビルドと accessibilityIdentifier の値をそのまま使い、XCUIApplication、クエリ、ジェスチャー、アサーションの対応表を使って Swift の iOS XCUITest スイートを TypeScript の e2e へ移行します。
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `このプロジェクトの XCUITest スイートを、テストクラスごとに e2e へ移行してください。ドキュメント: \`https://e2e.com/docs/migrate/xcuitest.md\` と \`https://e2e.com/docs/mobile.md\`
+
+1. 移行ガイドとモバイルガイドを読んでください。
+2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
+3. e2e のテストは Node 上で動作し、TypeScript で記述します。プロジェクトに \`package.json\` がない場合は、\`.xcodeproj\` または \`.xcworkspace\` の隣に \`e2e/\` フォルダーを作り、テスト用プロジェクトにしてください。
+4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id> --engine mobile\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。生成されたサンプルは対象に合わせて書き換えるか、削除してください。
+5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
+6. Xcode のスキームとテストプランを \`e2e.config.ts\` に移してください。\`PRODUCT_BUNDLE_IDENTIFIER\` とテストのセットアップから \`mobile({ platform: 'ios', device })\` と \`app: { bundleId, appPath, launchArguments, permissions }\` を設定します。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
+7. 依存関係をインストールし、\`npx e2e doctor\`（e2e 0.23.0 以降）を実行して、報告された問題を修正してください。
+8. UI テストターゲット内の \`XCTestCase\` クラスを一覧にし、どれから移行するか私に確認してください。\`waitForExistence\` の待機や壊れやすい要素クエリが頻繁に失敗するフローを提案してください。
+9. そのクラスの各 XCUITest 呼び出しを「e2e にまだない機能」と照合してください。「現在使える方法」または「代わりに使う方法」を使うか、テストを XCUITest に残して理由を説明してください。その後、ガイドの対応表を使い、\`tests/\` 以下の \`.e2e.ts\` ファイルに書き換えてください（e2e はデフォルトで \`tests/**/*.e2e.ts\` を実行します）。自動では起動しないため、\`app.open()\` から始めてください。
+10. \`app.open()\` から始めてください。エージェントステップを使う場合は、ユーザーフローに \`agent.act\` を優先してください。最後はロケーターアサーションで終えてください。
+11. \`.app\` をビルドしてシミュレーターにインストールし、\`npx e2e run <file>\` で新しいファイルを実行して、成功するまで修正してください。UI テストターゲット内の Swift テストは、削除してよいと私が確認するまで残してください。
+12. 移行したテスト、XCUITest に残したテスト、それぞれの理由をまとめてください。`;
+
+e2e は Xcode の UI Testing Bundle を、iOS シミュレーターや接続された iPhone 上で通常の Debug または Release の `.app` ビルドを操作する TypeScript テストに置き換えます。
+既存の `accessibilityIdentifier` の値は `getByTestId` でそのまま使え、
+テストクラスごとに移行する間、両方のスイートで同じシミュレーターを共有できます。
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+複数セッションにわたる移行では、[`e2e` スキル](/migrate#let-an-agent-migrate-the-suite)をインストールしておくと、元のスイートを成功させたまま、エージェントが 1 スライスずつ移植を進められます。
+
+## セットアップの移行
+
+<Note>[モバイルガイド](/mobile)で iOS ターゲットを、[クイックスタート](/quickstart)でモデルを設定してください。モデルが必要なのはエージェントステップだけです。e2e プロジェクトは `.xcodeproj` または `.xcworkspace` の隣の `e2e/` フォルダーに配置します。</Note>
+
+| XCUITest / Xcode | e2e |
+| --- | --- |
+| UI Testing Bundle ターゲット（`*UITests.swift`） | `tests/**/*.e2e.ts` を持つ `e2e/` フォルダー |
+| `PRODUCT_BUNDLE_IDENTIFIER` | ターゲットの `app: { bundleId }` |
+| DerivedData の `.app` ビルド成果物 | `app: { appPath }`。`xcrun simctl install` または `app.install()` でインストール |
+| `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
+| `app.launchArguments` | ターゲットの `app.launchArguments`。`ProcessInfo.processInfo.arguments` 用には文字列のリスト、`UserDefaults` 引数用にはオブジェクト |
+| Test Plan の並列実行（シミュレーターのクローン） | `device: ['iPhone 17', 'iPhone 17 Pro']` プールと `workers` |
+| Test Plan の再実行（失敗時のリトライ） | `e2e.config.ts` の `retries`、またはテストの `{ retries }` |
+| Scheme の Test pre-actions と post-actions | [サービス](/services)、または `e2e run` の前にセットアップスクリプトを実行 |
+
+```ts title="e2e/e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      name: 'ios',
+      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+        permissions: { camera: 'grant', location: 'grant' },
+      },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+## テストを 1 つ書き換える
+
+`waitForExistence` の呼び出しやネストした要素クエリが頻繁に壊れる UI テストから始めます。
+
+```swift title="XCUITest (LoginUITests.swift)"
+import XCTest
+
+final class LoginUITests: XCTestCase {
+    let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-uitesting"]
+        app.launch()
+    }
+
+    func testSignsIn() {
+        let email = app.textFields["email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("ada@example.test")
+
+        let password = app.secureTextFields["password"]
+        password.tap()
+        password.typeText("hunter2")
+
+        app.buttons["Sign in"].tap()
+
+        let welcome = app.staticTexts["welcome"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10))
+        XCTAssertEqual(welcome.label, "Welcome, Ada")
+    }
+}
+```
+
+```ts title="e2e (e2e/tests/login.e2e.ts)"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('email').fill('ada@example.test');
+  await screen.getByTestId('password').fill('hunter2');
+  await screen.getByRole('button', 'Sign in').tap();
+  await expect(screen.getByTestId('welcome')).toHaveText('Welcome, Ada', { timeout: 10_000 });
+});
+```
+
+- アプリは自動では起動しないため、テストは `app.open()` から始めます。
+- 操作は対象要素を待ち、アサーションはリトライするため、`waitForExistence` は不要になります。
+
+スクリプト化した一連のタップが頻繁に壊れる箇所は、1 つの `agent.act` のゴールに置き換えられます。
+[リプレイキャッシュ](/cache)は後続の検証が成功した時点で操作を記録し、次回はモデルを呼ばずに再生します。
+パスワードはモデルに渡されないよう、[認証情報の設定](/authentication)に入れてください。
+
+```ts
+import { credentials } from 'e2e';
+
+const ada = credentials.user('ada');
+await agent.act('sign in as {username}', { params: { username: ada.username, password: ada.password } });
+```
+
+## 各 XCUITest 呼び出しの対応付け
+
+<AccordionGroup>
+<Accordion title="クエリと要素タイプ">
+
+| XCUITest | e2e |
+| --- | --- |
+| `app.buttons["Sign in"]`（ラベルによる指定） | `screen.getByRole('button', 'Sign in')` |
+| `app.buttons["submit-btn"]`（`accessibilityIdentifier` による指定） | `screen.getByTestId('submit-btn')` |
+| `app.textFields["email"]`, `secureTextFields`, `searchFields`, `textViews` | `screen.getByTestId('email')`、または `screen.getByRole('textbox', 'Email')` |
+| `app.staticTexts["Welcome, Ada"]` | `screen.getByText('Welcome, Ada')` |
+| `app.switches["Notifications"]` | `screen.getByRole('switch', 'Notifications')` |
+| `app.sliders["Volume"]`, `app.steppers["Quantity"]` | `screen.getByRole('slider', 'Volume')`、`screen.getByRole('spinbutton', 'Quantity')` |
+| `app.tabBars.buttons["Profile"]`, `segmentedControls.buttons["Week"]` | `screen.getByRole('tab', 'Profile')`、`screen.getByRole('tab', 'Week')` |
+| `app.cells["order-1"]` | `screen.getByTestId('order-1')` または `screen.getByRole('listitem', 'Order 1')` |
+| `app.navigationBars["Settings"]`, `app.alerts["Delete?"]`, `app.sheets["Share"]` | `screen.getByRole('navigation', 'Settings')`、`getByRole('alert', 'Delete?')`、`getByRole('dialog', 'Share')` |
+| `app.otherElements["card"]`, `app.descendants(matching: .any)["card"]` | `screen.getByTestId('card')` |
+| `app.tables["orders"].cells.element(boundBy: 2)` | `screen.getByTestId('orders').getByRole('listitem').nth(2)` |
+| `.firstMatch` | `.first()` |
+| `NSPredicate(format: "label CONTAINS[c] %@", "Ada")` | `screen.getByLabel(/ada/i)` または `screen.getByLabel('Ada', { exact: false })` |
+| `NSPredicate(format: "identifier == %@ AND label == %@", "row", "Total")` | `screen.locator('id=row label="Total"')`（空白を正規化したうえで大小文字を区別せず比較）。`row` がすでに一意なら `screen.getByTestId('row')` と `expect(...).toHaveAttribute('label', 'Total')` |
+
+`getByText`、`getByLabel`、`getByTestId` は、大文字と小文字も含めて文字列全体に一致します。
+`.firstMatch` を付けない XCUITest と同様に、複数要素に一致すると e2e の操作は `LOCATOR_AMBIGUOUS` で失敗します。
+iOS の要素タイプとの完全な対応表は[ロール](/reference/mobile#roles)を参照してください。
+
+</Accordion>
+<Accordion title="アクションとジェスチャー">
+
+| XCUITest | e2e |
+| --- | --- |
+| `.tap()`, `.doubleTap()`, `.tap(withNumberOfTaps: 3, numberOfTouches: 1)` | `.tap()`、`.doubleTap()`、`.tap({ count: 3 })` |
+| `.press(forDuration: 1.5)` | `.longPress({ duration: 1500 })`（デフォルトは 1000 ms） |
+| `.typeText("Ada")` | `.fill('Ada')`（先に消去）または `.pressSequentially('Ada')`（消去せずに入力） |
+| `.typeText("\n")`, `.typeText(XCUIKeyboardKey.delete.rawValue)` | `.press('Enter')`、`.press('Backspace')`。Revyl の iOS では Backspace は [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard) になるため、代わりに短くしたテキストを `.fill()` で入力してください |
+| `app.keys["Return"].tap()` | `screen.keyboard.press('Enter')` |
+| `.swipeUp()`, `.swipeDown()`, `.swipeLeft()`, `.swipeRight()` | `.swipe({ direction: 'down' })`、`'up'`、`'right'`、`'left'`。XCUITest は指の方向、e2e はコンテンツの方向を指定 |
+| `.press(forDuration: 0.5, thenDragTo: target)` | `.dragTo(target)` |
+| `el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()` | `.tap()`。その他の 0〜1 の正規化オフセットは、`el.boundingBox()` の幅と高さを掛けて `.tap({ position: { x, y } })` に渡し、`screen.tapAt({ x, y })` の場合はボックスの `x` と `y` を加算 |
+| セルが表示されるまでループでスワイプ | `list.scrollUntilVisible(el)`、または `list.scrollTo('bottom')` / `scrollTo('top')` |
+| `UIPasteboard.general.string = "SAVE20"` | `context.setClipboard('SAVE20')`、`context.clipboard()` |
+
+</Accordion>
+<Accordion title="アサーション">
+
+| XCUITest | e2e |
+| --- | --- |
+| `XCTAssertTrue(el.waitForExistence(timeout: 10))` | `await expect(el).toBeAttached({ timeout: 10_000 })`（覆われていないことも確認する場合は `toBeVisible`） |
+| `XCTAssertTrue(el.exists)`, `XCTAssertFalse(el.exists)` | `await expect(el).toBeAttached()`、`toBeAttached({ attached: false })` |
+| `XCTAssertTrue(el.isHittable)` | `await expect(el).toBeVisible()`、またはタップ可能性そのものを検証する場合は `await expect(screen.locator('id=... hittable')).toBeAttached()` |
+| `XCTAssertFalse(el.isHittable)` | `await expect(el).toBeHidden()`、表示されたまま無効な場合は `toBeDisabled()`、または `await expect(screen.locator('id=... hittable')).toBeAttached({ attached: false })` |
+| `el.waitForNonExistence(timeout: 5)` | `await expect(el).toBeAttached({ attached: false, timeout: 5_000 })`（キーボードに覆われ得る場合はテスト ID、ラベル、テキストのロケーターを使用） |
+| `XCTAssertEqual(el.label, "Welcome")` | `await expect(el).toHaveAccessibleName('Welcome')` または `toHaveText('Welcome')` |
+| `XCTAssertEqual(el.value as? String, "ada@example.test")` | `await expect(el).toHaveValue('ada@example.test')` |
+| `XCTAssertEqual(el.value as? String, "1")`（スイッチに対して） | `await expect(el).toBeChecked()` |
+| `XCTAssertTrue(el.isEnabled)`, `XCTAssertFalse(el.isEnabled)` | `await expect(el).toBeEnabled()`、`toBeDisabled()` |
+| `XCTAssertTrue(el.isSelected)` | `await expect(el).toBeSelected()` |
+| `XCTAssertEqual(app.cells.count, 5)` | `await expect(screen.getByRole('listitem')).toHaveCount(5)` |
+| `XCTNSPredicateExpectation`, `wait(for:timeout:)` | `await expect.poll(async () => ...).toBe(...)` |
+| `XCTAttachment(screenshot: app.screenshot())` | `screen.screenshot('label')`、`locator.screenshot('label')`。比較には [`toHaveScreenshot`](/visual-testing) |
+
+</Accordion>
+<Accordion title="アプリ、デバイス、ライフサイクル">
+
+| XCUITest | e2e |
+| --- | --- |
+| `app.launch()` | `await app.open()`（テスト途中で新しく起動し直す場合は `app.open({ restart: true })`） |
+| `app.activate()` | `await app.open()` |
+| `app.terminate()` | `await app.close()` |
+| `XCUIApplication(bundleIdentifier: "com.apple.Preferences").launch()` | `await app.open({ app: 'com.apple.Preferences', restart: true })` |
+| `app.open(URL(string: "myapp://orders/42")!)` | `await screen.navigate('myapp://orders/42')` |
+| `XCUIDevice.shared.orientation = .landscapeLeft` | `await context.setOrientation('landscape-left')` |
+| `XCUIDevice.shared.press(.home)` | `await context.home()` |
+| `XCUIDevice.shared.press(.volumeUp)` | `await context.pressButton('volume-up')`（物理 iPhone または iPad のみ） |
+| `XCUIDevice.shared.appearance = .dark` | `await context.setAppearance('dark')` |
+| `XCUIDevice.shared.location = XCUILocation(...)` | `await context.setLocation({ latitude, longitude })` |
+| `app.resetAuthorizationStatus(for: .camera)` | `app.open()` の前に `await context.setPermission('camera', 'reset')` |
+| `addUIInterruptionMonitor(...)` | `await context.alert('accept' \| 'dismiss')`、または事前に `app.permissions` を設定 |
+| `setUp()` / `tearDown()`, `class func setUp()` | `beforeEach` / `afterEach`、`beforeAll` / `afterAll`（`beforeAll` が受け取るのはワーカーフィクスチャのみ） |
+| `XCTContext.runActivity(named:)` | `await test.step('name', async () => { ... })` |
+| `XCTSkip("reason")` | `test.skip('reason')` |
+
+</Accordion>
+</AccordionGroup>
+
+## CI での実行
+
+`xcodebuild test` の代わりに `xcodebuild build` でシミュレーター用の `.app` をビルドし、起動済みのシミュレーターにインストールして e2e を実行します。
+GitHub Actions の完全なワークフローは[モバイルのジョブ](/ci#mobile-jobs)を参照してください。
+
+<CodeGroup>
+```bash npm
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && npx e2e run --target ios --device "$UDID" --reporter list,junit
+```
+
+```bash pnpm
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && pnpm exec e2e run --target ios --device "$UDID" --reporter list,junit
+```
+
+```bash bun
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && bunx e2e run --target ios --device "$UDID" --reporter list,junit
+```
+</CodeGroup>
+
+## e2e にまだない機能
+
+「実装予定」の項目はロードマップにあり、「未対応」の項目は時期が未定です。「実装予定なし」は意図的に対象外としています。
+[`unstable_raw`](/reference/mobile#unstable_raw) 経由の呼び出しはステップではないため、レポートに記録されず、シークレットの秘匿も行われません。
+
+### 実装予定
+
+| XCUITest | 現在使える方法 |
+| --- | --- |
+| `app.launchEnvironment` | `app.launchArguments` にフラグを渡し、アプリ側で `ProcessInfo.processInfo.arguments` を読み取る |
+| `pickerWheels.adjust(toPickerWheelValue:)`, `sliders.adjust(toNormalizedSliderPosition:)` | `screen.swipe({ from, to })` でスワイプして `.inputValue()` を読み取るか、`agent.act` のゴールを使用 |
+| `pinch(withScale:velocity:)`, `rotate(_:withVelocity:)`, `twoFingerTap()` | [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.interactions.pinch()` または `client.interactions.gesture()` |
+| `app.state`（`.runningBackground`、`.notRunning`） | 一部のみ対応: インストールの有無は `app.isInstalled()`。iOS では `context.foregroundApp()` が最前面のアプリではなくセッションが開いたアプリを返すため、フォアグラウンドとバックグラウンドの状態に相当するものはありません |
+| 通知センターやアラート用の SpringBoard（`com.apple.springboard`） | `context.home()`、`context.alert('accept' \| 'dismiss')`、または上端からの `screen.swipe({ from, to })`。通知の送信は Node から `xcrun simctl push` を実行 |
+| `health`、`homekit`、`speech`、`userTracking` の `resetAuthorizationStatus` | プロンプトのボタンをタップするか、`context.alert('accept')` |
+| `.xcresult` 内のシステムログとクラッシュログ | CI ステップやフックから `xcrun simctl spawn <udid> log stream` を実行 |
+
+### 未対応
+
+| XCUITest | 現在使える方法 |
+| --- | --- |
+| `measure(metrics: [XCTApplicationLaunchMetric(), XCTMemoryMetric(), XCTCPUMetric()])` | パフォーマンスのベンチマークは XCTest に残す |
+| `XCUIDevice.shared.siriService` | Siri の音声クエリテストは XCUITest に残す |
+| `XCUIElement.debugDescription` のツリーダンプ | `screen.tree()` がツリーをテキストで返し、[`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.capture.snapshot()` がノードを返します |
+| `app.wait(for: .runningForeground, timeout:)` | アプリ内の可視要素に対してアサーションを実行。iOS では `home()` の後でも `context.foregroundApp()` がセッションの開いたアプリ名を返すため、ポーリングしても意味がありません |
+| シミュレーター上の `XCUIDevice.shared.press(.volumeUp)` / `.volumeDown` | `context.pressButton()` は物理 iPhone または iPad で動作し、シミュレーターでは `UNSUPPORTED_CAPABILITY` を投げます |
+| 物理 iPhone 上での位置情報、外観、クリップボードのシミュレーション | シミュレーターでテストを実行。[実機](/mobile#physical-devices)を参照 |
+| 任意のファイル（JSON、ログ）用の `XCTAttachment` | テスト内でファイルを書き出すか、独自の[レポーター](/reference/reporters#custom-reporters)を使用 |
+
+### 実装予定なし
+
+| XCUITest | 代わりに使う方法 |
+| --- | --- |
+| Xcode UI Testing Bundle 内の Swift または Objective-C テスト | Xcode プロジェクトの隣の `e2e/` フォルダー内の TypeScript テスト |
+| `continueAfterFailure = true` | 失敗を記録しつつ続行したいアサーションに [`expect.soft`](/reference/expect#soft-assertions) を使用 |
+| `addUIInterruptionMonitor` のバックグラウンドハンドラー | インラインの `context.alert('accept' \| 'dismiss')`、またはプロンプトを出さないための `app.permissions` |
+| 複合的な `NSPredicate` クエリ（`CONTAINS`、`MATCHES`、`AND`、`OR`） | `getBy*` クエリを `.filter({ has, hasText })` で連結するか、`RegExp` を渡す |
+| すべてのタップに使う `coordinate(withNormalizedOffset:)` | ロケーターを優先し、アクセシビリティツリーにないコントロールにのみ `screen.tapAt({ x, y })` を使用 |
+| `.xcresult` バンドル | CI には `--reporter list,junit`、または [`htmlReporter()`](/reference/reporters#htmlreporter) |
+| Xcode UI Test Recorder | `screen.debug()`、またはコーディングエージェントのライブセッション用の [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) |
+
+## 意図的な違い
+
+- e2e は自動では何もインストールしません。実行前に `.app` をインストールするか、フィクスチャ内でデバイスごとに 1 回 `app.install()` を呼び出してください。
+- e2e は XCUITest の静止状態チェックのようにアプリのメインキューやアニメーションがアイドルになるのを待ちません。操作は対象を待ち、アサーションはリトライします。コントロールの表示に時間がかかる場合は [`transition`](/reference/mobile#transition) を、エージェントの操作では [`settle`](/reference/mobile#settle) を増やしてください。
+- [ロケーター](/reference/screen)は厳密で、複数一致すると `LOCATOR_AMBIGUOUS` で失敗します。`.filter()`、`.first()`、`.nth()` で絞り込んでください。
+- `test.setup` と `{ session }` は macOS 上のローカル iOS シミュレーターで動作します。クリーンアップでキーチェーン全体がリセットされるため、専用のシミュレーターを使用してください。ホスト型シミュレーターと物理 iOS デバイスには、`storage` を実装した `DeviceProvider` が必要です。[Web との違い](/mobile#what-differs-from-the-web)を参照してください。
+- 後から Android ターゲットを追加すれば、同じロールベースのテストを両プラットフォームで実行できます。
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="モバイル" icon="mobile-screen" href="/mobile">
+    iOS アプリ、シミュレーター、実機を設定します。
+  </Card>
+  <Card title="モバイルエンジンリファレンス" icon="book" href="/reference/mobile">
+    すべてのオプション、`context` のデバイス用メソッド、ツールパックを確認できます。
+  </Card>
+</CardGroup>

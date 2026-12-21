@@ -1,0 +1,183 @@
+---
+title: Argent Cloud で iOS アプリをテストする
+sidebarTitle: Argent Cloud
+description: "@e2e-dev/argent-cloud を使い、Argent Cloud のホスト型 iOS シミュレーターで e2e モバイルアプリのテストを実行します。アプリのインストールと各マシンの解放まで自動で行います。"
+---
+
+`@e2e-dev/argent-cloud` は、[Argent Cloud](https://argent.swmansion.com) のシミュレーターで iOS テストを実行します。
+各ワーカーには、アプリがインストールされた専用のクラウドマシンとシミュレーターが割り当てられます。
+マシンは実行の終了時に解放されます。
+
+## 要件
+
+- Argent Cloud の API キー。
+- Apple シリコン搭載の Mac、または glibc 2.35 以降の x86_64 もしくは arm64 Linux（Ubuntu 22.04 など）。テストの実行に Xcode は不要です。Intel Mac には対応していません。
+- iOS シミュレーター用にビルドされたアプリ。
+
+## セットアップ
+
+<Steps>
+  <Step title="パッケージをインストールする">
+  <CodeGroup>
+  ```bash npm
+  npm install --save-dev e2e @e2e-dev/mobile @e2e-dev/argent-cloud
+  ```
+
+  ```bash pnpm
+  pnpm add -D e2e @e2e-dev/mobile @e2e-dev/argent-cloud
+  ```
+
+  ```bash bun
+  bun add -d e2e @e2e-dev/mobile @e2e-dev/argent-cloud
+  ```
+  </CodeGroup>
+  </Step>
+
+  <Step title="API キーを設定する">
+  e2e を実行する環境に `ARGENT_CLOUD_API_KEY` を設定します。
+
+  ```bash
+  export ARGENT_CLOUD_API_KEY=<your key>
+  ```
+
+  CI ではキーをシークレットとして保存してください。設定がない場合、実行は `INVALID_CONFIG` で失敗します。
+  </Step>
+
+  <Step title="シミュレーター用にアプリをビルドする">
+  Mac などで iOS シミュレーター用の `.app` をビルドします。
+
+  ```bash
+  xcodebuild build -scheme HelloApp -sdk iphonesimulator \
+    -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+  ```
+
+  アプリは `build/Build/Products/Debug-iphonesimulator/HelloApp.app` に出力されます。
+  </Step>
+
+  <Step title="ターゲットの接続先を Argent Cloud に設定する">
+  モバイルエンジンに `device: argent()` を設定し、`appPath` にビルドのパスを指定します。
+  次の設定は、[with-swiftui サンプル](https://github.com/e2e-inc/e2e/tree/main/examples/with-swiftui)のアプリを実行します。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+import { argent } from '@e2e-dev/argent-cloud';
+
+export default {
+  targets: [{
+    name: 'ios',
+    engine: mobile({ platform: 'ios', device: argent() }),
+    app: {
+      bundleId: 'dev.e2e.examples.swiftui',
+      appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
+    },
+  }],
+  workers: 2,
+} satisfies E2EConfig;
+```
+  </Step>
+
+  <Step title="テストを実行する">
+  <CodeGroup>
+  ```bash npm
+  npx e2e run
+  ```
+
+  ```bash pnpm
+  pnpm exec e2e run
+  ```
+
+  ```bash bun
+  bunx e2e run
+  ```
+  </CodeGroup>
+
+  そのマシンでの初回実行時には、agent-device の iOS ランナーが GitHub からダウンロードされます。
+  2 回目以降はすぐに開始します。
+  </Step>
+</Steps>
+
+## アプリのフローをテストする
+
+安定したテスト ID を使ってフォームに入力し、結果を確認します。
+次のテストでは、空のまま送信した後に入力を修正し、挨拶のスクリーンショットを保存します。
+
+```ts title="tests/greeting.e2e.ts"
+import { expect } from 'e2e';
+import { test } from '@e2e-dev/mobile';
+
+test('greets the name you type', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('greet').tap();
+  await expect(screen.getByTestId('error')).toHaveText('enter a name first.');
+
+  await screen.getByTestId('name').fill('Ada');
+  await screen.getByTestId('greet').tap();
+  await expect(screen.getByTestId('greeting')).toHaveText('hello, Ada!');
+  await screen.screenshot('greeting');
+});
+```
+
+## デバイスオプションを選ぶ
+
+| オプション | デフォルト | 用途 |
+| --- | --- | --- |
+| `device` | 起動済みの iPhone、なければ最新 iOS の最初の iPhone | リースするシミュレーター名（`'iPhone 17 Pro'` など）。 |
+| `acquireTimeout` | `600` | 空きマシンを待機する秒数。 |
+| `reversePorts` | なし | シミュレーターから到達できるようにするローカルポート（Metro の `8081` など）。 |
+| `argentCloud` | `ARGENT_CLOUD_BIN`、なければインストール済みのクライアント | `argent-cloud` 実行ファイルのパス。 |
+
+## CI で実行する
+
+- `ARGENT_CLOUD_API_KEY` をシークレットとして保存します。
+- 各ジョブでダウンロードを省けるよう、ジョブ間でランナーをキャッシュします。
+  - macOS: `~/Library/Caches/e2e-argent/runner-*`
+  - Linux: `$XDG_CACHE_HOME/e2e-argent/runner-*`（デフォルトは `~/.cache/e2e-argent/runner-*`）
+
+  キャッシュするのは `runner-*` ディレクトリのみにしてください。その隣にある `logs` ディレクトリには失敗したリースのログが保存され、テスト時のデバイス状態が含まれる場合があります。
+
+## トラブルシューティング
+
+<Accordion title="初回実行時に github.com からダウンロードできない">
+そのマシンでの初回実行時には、agent-device の iOS ランナーが GitHub からダウンロードされます。
+このランナーは [agent-device](https://github.com/callstack/agent-device) が提供するもので、npm パッケージではなく GitHub リリースでのみ配布されています（Argent Cloud クライアントは npm から取得されます）。ファイアウォール環境では、マシンをリースする前に `argent() could not download` で始まるエラーで実行が停止します。
+
+解決するには、次のいずれかを行ってください。
+
+- `github.com` と `release-assets.githubusercontent.com` へのアクセスを許可します。
+- プロキシ環境では `HTTPS_PROXY` と `NODE_USE_ENV_PROXY=1` を設定します。`NODE_USE_ENV_PROXY` を設定しないと、Node はダウンロードにプロキシを使いません。
+- すでにテストを実行したマシンからランナーをコピーします。
+  - macOS: `~/Library/Caches/e2e-argent/runner-*`
+  - Linux: `$XDG_CACHE_HOME/e2e-argent/runner-*`（デフォルトは `~/.cache/e2e-argent/runner-*`）
+</Accordion>
+
+## 仕組み
+
+<Accordion title="Argent Cloud クライアント">
+プロバイダーは、Argent Cloud のクライアントである `argent-cloud` を通じて Argent Cloud と通信します。
+
+- クライアントは `argent-cloud` npm パッケージから提供され、`@e2e-dev/argent-cloud` が動作確認済みのバージョンで一緒にインストールされます。お使いのプラットフォーム向けのバイナリはオプショナル依存関係のため、`--omit=optional` を付けてインストールしないでください。
+- `@e2e-dev/argent-cloud` は Apache-2.0 ライセンスですが、`argent-cloud` は Software Mansion のプロプライエタリソフトウェアであり、Argent および Argent Cloud での使用に限り許諾されています。詳細は[ライセンス](https://www.npmjs.com/package/argent-cloud?activeTab=code)を参照してください。
+- agent-device の iOS ランナーは初回利用時に github.com からダウンロードされ、`@e2e-dev/argent-cloud` が対象 agent-device バージョン向けに固定した sha256 と照合されたうえで、上記のキャッシュディレクトリに保存されます。
+- 別のビルドを使う場合は、`ARGENT_CLOUD_BIN` にそのパスを設定してください。プロバイダーは `PATH` から `argent-cloud` を検索しません。
+</Accordion>
+
+<Accordion title="マシンとクリーンアップ">
+- テストを実行する各ワーカーには、専用の `argent-cloud` セッション、1 台の Argent Cloud マシン、およびテストランナー上の専用 agent-device デーモンが割り当てられます。
+- プロバイダーはモバイルエンジンと同じ agent-device バージョンを使用し、マシンをリースする前にその一致を確認します。
+- すべてのマシンは実行の終了時または中断時に解放されます。テストランナーのプロセスが先に終了した場合や、解放処理でログアウトできなかった場合は、ウォッチドッグがマシンを解放します。
+- リースに失敗した場合、そのログはキャッシュ内の `logs` ディレクトリに、自分のユーザーのみ読み取り可能な権限で保存されます。最新の 20 件が保持されます。
+- 完全な Xcode を指す場合を除き、`DEVELOPER_DIR` は未設定のままにしてください。Xcode がない場合、プロバイダーは代替の仕組みを使います。
+</Accordion>
+
+## 次のステップ
+
+<CardGroup cols={2}>
+  <Card title="モバイルテスト" icon="mobile-screen" href="/mobile">
+    アプリの起動、権限、モバイルのロケーターを設定します。
+  </Card>
+  <Card title="モバイル API" icon="code" href="/reference/mobile">
+    device フィクスチャとプロバイダーの契約を確認します。
+  </Card>
+</CardGroup>

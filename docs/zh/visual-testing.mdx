@@ -19,8 +19,8 @@ import { Video } from '../snippets/video.jsx';
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('checkout looks right', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('checkout looks right', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await expect(screen).toHaveScreenshot('checkout.png');
   await expect(screen.getByRole('button', 'Pay')).toHaveScreenshot('pay-button.png');
 });
@@ -103,7 +103,7 @@ ignoreSnapshots: process.platform !== 'linux',
 
 ## 比较失败时
 
-匹配器会持续截图，直到有一张匹配，或断言超时（`assertionTimeout`，5 秒）。如果不匹配，失败信息会给出差异像素数，并在测试结果中提供三张图像：用红色标出变化像素的 `-diff`、`-actual` 和 `-expected`。
+匹配器会持续截图，直到有一张匹配，或断言超时（[`expect.timeout`](/reference/config#expect-timeout)，5 秒）。如果不匹配，失败信息会给出差异像素数，并在测试结果中提供三张图像：用红色标出变化像素的 `-diff`、`-actual` 和 `-expected`。
 
 ```text
 2173 pixels (0.24% of the image) differ from tests/home.e2e.ts-snapshots/screen-web-darwin.png; run with --update-snapshots to keep this run's
@@ -128,11 +128,12 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `threshold` | `0.2` | 单个像素的颜色允许偏差多少仍被视为相同，范围为 0 到 1 |
 | `maxDiffPixels` | `0` | 允许不同的像素数量 |
 | `maxDiffPixelRatio` | `0` | 允许不同的像素比例，范围为 0 到 1 |
+| `scale` | `'css'` | `'css'` 按每个 CSS 像素或逻辑点捕获一个图像像素；`'device'` 保留原生设备像素而不缩放 |
 | `mask` | 无 | 比较前覆盖的定位器，用于遮住多次运行之间会变化的内容 |
 | `maskColor` | `#ff00ff` | 遮罩矩形的颜色 |
-| `timeout` | `assertionTimeout` | 断言时间预算，单位为毫秒 |
+| `timeout` | `expect.timeout` | 断言时间预算，单位为毫秒 |
 
-要为每次调用设置容差，请将其放入配置中。调用中设置的选项会覆盖它：
+要为每次调用设置默认值，请将其放入配置中。调用中设置的选项会覆盖它：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';

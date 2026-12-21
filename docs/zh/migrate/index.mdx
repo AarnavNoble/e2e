@@ -1,10 +1,14 @@
 ---
 title: 迁移到 e2e
 sidebarTitle: 概览
-description: "逐个测试将 Playwright、Cypress、Selenium、Appium、Detox、Maestro 或 TesterArmy 测试套件手动或借助编码智能体迁移到 e2e。"
+description: "逐个测试将 Playwright、Cypress、Selenium、Appium、Detox、Espresso、Maestro、XCUITest 或 TesterArmy 测试套件迁移到 e2e。配置前可选择现有订阅、其他提供方或仅使用定位器。"
 ---
 
 迁移指南将某个测试运行器的配置、API 和命令映射到 e2e。它也会列出 e2e 尚未具备的功能：哪些已有计划、哪些没有时间表、哪些是 e2e 有意不提供的功能，并在存在替代方案时说明。没有替代方案的测试应保留在旧运行器中。逐个迁移测试时，保持旧测试套件已安装，让两个测试套件都始终通过。
+
+对于智能体步骤，你可以使用现有的[订阅](/subscriptions)（如 Claude Code、Codex 或 GitHub Copilot），无需单独的 API 密钥。本地模型或 API 密钥同样适用。
+
+如果你借助编码智能体进行迁移，请让它保留你已选择或已配置的提供方。如果你尚未选择，智能体应先询问要使用哪种登录方式，并等待你回复后再编写配置或测试。如需跳过智能体设置，请明确要求仅使用定位器。
 
 ## 选择你的运行器
 
@@ -24,8 +28,14 @@ description: "逐个测试将 Playwright、Cypress、Selenium、Appium、Detox�
   <Card title="Detox" icon="/images/integrations/detox.png" href="/migrate/detox">
     移动端。保留应用构建和 testID，无需 Detox 框架。
   </Card>
+  <Card title="Espresso" icon="/images/integrations/espresso.png" href="/migrate/espresso">
+    Android。保留现有的 APK 和视图 ID，无需 instrumentation APK 或 IdlingResource。
+  </Card>
   <Card title="Maestro" icon="/images/integrations/maestro.svg" href="/migrate/maestro">
     移动端。将 YAML 流程改为 TypeScript 测试。
+  </Card>
+  <Card title="XCUITest" icon="/images/integrations/xcuitest.png" href="/migrate/xcuitest">
+    iOS。Swift UI 测试改为 TypeScript 测试，保留现有的 `.app` 构建和标识符。
   </Card>
   <Card title="TesterArmy" icon="/images/integrations/testerarmy.png" href="/migrate/testerarmy">
     网页端和移动端。将已保存的测试改为仓库中的智能体步骤。
@@ -47,28 +57,11 @@ e2e 测试在 Node 中运行，默认使用 TypeScript。对于 [JavaScript](/re
 
 ## 让智能体迁移测试套件
 
-要用编码智能体迁移一个测试，请复制对应运行器指南顶部的智能体提示词。如果迁移需要跨越多次会话，请安装 `migrate-to-e2e` 技能，[e2e 插件](/coding-agents#install-the-skill)也附带了该技能：
+复制对应运行器指南顶部的智能体提示词，或安装 `e2e` 技能（`npx e2e init` 或 `npx skills add e2e-inc/e2e`），然后让编码智能体每次迁移一部分测试套件。
 
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-</CodeGroup>
-
-然后让智能体运行 `/migrate-to-e2e`。它每次会话迁移一部分测试套件，旧测试套件会与新测试并行继续运行，因此你可以在任意会话后暂停。
-
-- 它会先阅读你所用运行器的迁移指南，然后迁移你选择的部分，并在每个测试目标上将每个已迁移测试运行 3 次。
-- `MIGRATION.md` 文件会记录进度，供下一次会话继续。
-- 它会先征求你的同意，仅在你同意后在应用中植入一个临时错误（例如错误的结账总额），并检查两个测试套件是否都会因此失败。
-- 只有在你确认后，它才会删除旧测试。
+- `e2e` 技能会引导智能体查阅 `node_modules/e2e/docs/migrate/` 下与你所用运行器对应的内置迁移指南。
+- 保持旧测试套件与新 e2e 测试并行运行，确保每次迁移一部分后两个测试套件都保持通过。
+- 只有在你确认迁移后的测试已经替代旧测试后，再删除旧测试。
 
 ## 从没有指南的运行器迁移
 

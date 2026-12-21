@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: "几分钟内安装 e2e 并运行你的第一个端到端测试：向 Claude Code 或 Cursor 等编码智能体发送一条提示词，或使用 npx e2e init 按步骤配置。"
+description: "通过编码智能体或 npx e2e init 配置 e2e。在编写第一个测试前，选择现有订阅、其他提供方或仅使用定位器。"
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `在这个项目中配置 e2e 端到端测试。文档：\`https://e2e.com/docs/quickstart.md\`
 
-1. 运行 \`npx e2e init --yes\`（或根据项目使用对应的 pnpm 或 bun 命令）。它会写入使用 Vercel AI Gateway 的网页端配置、示例测试、e2e 技能、在 \`AGENTS.md\` 和 \`CLAUDE.md\` 中指向该技能的一行说明，以及 MCP 配置。此时还不会安装任何内容。
-2. 阅读 e2e 技能（\`npx e2e guide\` 输出技能内容，\`npx e2e guide <topic>\` 输出指定主题），并在以下每个步骤中遵循它。
-3. 将测试目标指向这个应用。对于网页应用，设置其 URL 和启动开发服务器的命令。对于 iOS 或 Android 应用，将 @e2e-dev/web 替换为 @e2e-dev/mobile，并将示例测试改写为使用移动端引擎。
-4. 询问我希望通过哪种方式为智能体步骤提供模型：ChatGPT、GitHub Copilot、OpenCode Console 或 SuperGrok 订阅、API 密钥，还是本地模型。使用对应提供方的包进行配置。如果需要登录，给我 \`npx e2e login\` 命令，并等待我确认。
-5. 安装依赖项，运行示例测试，修复配置错误，直到测试通过。
-6. 为这个应用最重要的用户流程编写一个测试，运行并反复修改，直到测试通过。`;
+1. 保留我已选择或已配置的提供方。如果我尚未选择，先询问要使用哪种登录方式（Claude Code、Codex、GitHub Copilot 或其他订阅），再提供本地模型或 API 访问选项。在配置或编写测试前先停下来等待我的回复。只有在明确要求时才仅使用定位器，即使没有 API 密钥也是如此。
+2. 如需新建配置，运行 \`npx e2e init --yes --gateway <id>\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。对于 iOS 或 Android，添加 \`--engine mobile\`。
+3. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。按需配置提供方并安装缺失的依赖项。如果需要我登录，先展示命令并等待我完成。
+4. 将测试目标指向这个应用。对于网页端，设置 URL 和开发服务器命令。对于移动端，将 Settings 示例调整为这个应用。
+5. 运行示例并修复配置错误，直到测试通过。
+6. 为主要用户流程编写测试。智能体步骤优先使用 \`agent.act\`。使用定位器断言验证结果，并反复运行直到测试通过。`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -63,7 +63,7 @@ export const setupPrompt = `在这个项目中配置 e2e 端到端测试。文�
   ```
   </CodeGroup>
 
-  选择 **Web** 或 **Mobile**，然后选择订阅、模型提供方，或选择 **Skip for now** 以编写不使用 AI 的测试。向导会写入配置和示例测试，添加依赖项，并提供配置编码智能体的选项。已有文件会保留。
+  选择 **Web** 或 **Mobile**，然后选择订阅、模型提供方，或选择 **Skip for now** 以编写不使用 AI 的测试。向导会写入配置、带类型的 `tests/e2e-fixtures.ts`（[`createTest`](/reference/test#createtest)）和示例测试，添加依赖项，并提供配置编码智能体的选项。已有配置和测试会保留。
 
   <Tabs>
     <Tab title="网页端">
@@ -73,23 +73,31 @@ export const setupPrompt = `在这个项目中配置 e2e 端到端测试。文�
     这个配置使用 Vercel AI Gateway。向导会配置你选择的提供方。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -101,20 +109,28 @@ test('app opens', async ({ app, browser }) => {
     这个配置使用 Vercel AI Gateway。对于 Android，向导会设置 `platform: 'android'` 和 `app: { bundleId: 'com.android.settings' }`。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -190,11 +206,11 @@ test('Settings opens', async ({ app, screen }) => {
 <Tabs>
   <Tab title="网页端">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -207,19 +223,19 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="移动端（iOS）">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` 会全新启动应用，让每个测试从干净状态开始，而不是接着上一个测试的状态继续。`device.locator` 接受 [agent-device 选择器](/mobile#control-the-device)。
+  每个测试在执行第一步前都会全新启动应用，从干净状态开始，而不是接着上一个测试的状态继续。`screen.locator` 接受 [agent-device 选择器](/mobile#control-the-device)。
   </Tab>
 </Tabs>
 

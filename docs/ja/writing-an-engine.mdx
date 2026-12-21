@@ -1,13 +1,13 @@
 ---
 title: エンジンを作る
-description: 別の UI プラットフォーム向けに、e2e のエンジン契約を実装します。
+description: "`defineEngine` で `e2e/engine` 契約を実装し、`screen`、`app`、エージェントの呼び出しをデスクトップアプリやテレビなどの別の UI プラットフォームにつなぎます。"
 "og:image": "https://e2e.com/docs/images/og/writing-an-engine.png?v=093c02efc1"
 "twitter:image": "https://e2e.com/docs/images/og/writing-an-engine.png?v=093c02efc1"
 ---
 
 エンジンは、`e2e/engine` の契約を通して、`screen`、`app`、エージェントの呼び出しを UI プラットフォームにつなぎます。デスクトップアプリ、テレビ、その他のプラットフォームをテストしたい場合に実装します。`@e2e-dev/web` と `@e2e-dev/mobile` も同じ公開 `defineEngine` API を使っており、完全な実装例として参照できます。
 
-このページでは、ランナーのプロセス内で動く TypeScript のエンジンを作ります。別のプロセスや言語で動かすには、[エンジンサーバー](/reference/engine)を参照してください。
+このページでは、ランナーが自身のプロセス内で呼び出す TypeScript のエンジンを作ります。
 
 エンジンが扱うのはユーザーインターフェースだけです。受信箱、データベース、テスト API には、[`test.extend`](/reference/test#your-own-fixtures) でフィクスチャを作ってください。
 
@@ -24,59 +24,64 @@ description: 別の UI プラットフォーム向けに、e2e のエンジン�
 
 ## エンジンの構造
 
-エンジンは、`defineEngine` で作ったハンドルとして返します。`defineEngine` は、設定の読み込み時にマニフェストを検証し、エンジンの機能を決定します。
+推論された型を保持するため、`defineEngine` からエンジンを返します。ランナーは `provision()` が返したリソースをワーカーへ送る前に JSON として安全か検証します。エンジン自体が持つのは静的な情報とライフサイクルだけです。すべての操作は `runtime.launch()` が返すハンドルのメンバーであり、そのハンドルが宣言する内容によってターゲットが開いている間にできることが決まります。
 
 <Note>
 型とヘルパーは `@e2e-dev/core/engine` だけからインポートしてください。内部サブパスはありません。エンジン、ランナー、[@e2e-dev/core](/core) のプログラムが同じエラークラスを共有できるよう、`@e2e-dev/core` を peer 依存として宣言します。`e2e/engine` も同じモジュールを再エクスポートするため、それをインポートして `e2e` を peer 依存にするエンジンも、ランナー上で動きます。
 </Note>
 
-次のひな形は、プラットフォーム用の `createClient` アダプターがあることを前提としています。ノードは[セマンティックツリーのルール](#nodes-and-refs)に従う必要があります。
+次のひな形は、プラットフォーム用の `connectDevice` アダプターがあることを前提としています。ノードは[セマンティックツリーのルール](#nodes-and-refs)に従う必要があります。
 
 ```ts title="src/index.ts" expandable
-import { ConfigurationError, defineEngine, resolveExpression, type EngineHandle } from '@e2e-dev/core/engine';
+import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }): EngineHandle {
-  const client = createClient(options);
-  let bundleId = '';
+export function hyperdrive(options: { device: string }) {
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
-    spiVersion: 1,
     platform: 'ios',
-    validateApp(app, { targetName }) {
-      if (app.bundleId === undefined) {
-        throw new ConfigurationError('INVALID_CONFIG', `target "${targetName}" needs app.bundleId`);
-      }
+    validate(app, { fileApp }) {
+      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
+      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
+      return { appIdentity: app['bundleId'] };
     },
-    async init(info) {
-      bundleId = info.app.bundleId!;
-      await client.boot();
-    },
-    async dispose(context) { await client.shutdown({ signal: context.signal }); },
-    async observe() {
-      const screen = await client.snapshot();
+    async start({ app, signal }) {
+      const device = await connectDevice(options.device, { signal });
+      const bundleId = String(app.declared['bundleId']);
       return {
-        location: screen.title,
-        // One root with a stable id: `perform(root, swipe)` is the viewport swipe.
-        root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
-        viewport: screen.viewport,
+        async launch({ signal, onEvent }) {
+          const session = await device.createSession({ signal });
+          session.onLog((text) => onEvent?.({ type: 'console', level: 'info', text }));
+          return {
+            async observe() {
+              const screen = await session.snapshot();
+              return {
+                location: screen.title,
+                // One root with a stable id: `perform(root, swipe)` is the viewport swipe.
+                root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
+                viewport: screen.viewport,
+              };
+            },
+            async locate(expression) {
+              const screen = await session.snapshot();
+              return resolveExpression(expression, screen.nodes);
+            },
+            actions: { kinds: ['tap', 'fill', 'swipe'] },
+            async perform(ref, action) {
+              switch (action.kind) {
+                case 'tap': return session.tap(ref.id);
+                case 'fill': return session.type(ref.id, action.value);
+                case 'swipe': return session.scroll(ref.id === 'root' ? undefined : ref.id, action.direction);
+              }
+            },
+            async back() { await session.back(); },
+            async openApp(options, call) { await session.open(bundleId, options, { signal: call.signal }); },
+            async closeApp(call) { await session.quit({ signal: call.signal }); },
+            async dispose() { await session.close(); },
+          };
+        },
+        async dispose() { await device.disconnect(); },
       };
-    },
-    async locate(expression) {
-      const screen = await client.snapshot();
-      return resolveExpression(expression, screen.nodes);
-    },
-    actions: ['tap', 'fill', 'swipe'],
-    async perform(ref, action) {
-      switch (action.kind) {
-        case 'tap': return client.tap(ref.id);
-        case 'fill': return client.type(ref.id, action.value);
-        case 'swipe': return client.scroll(ref.id === 'root' ? undefined : ref.id, action.direction);
-      }
-    },
-    session: {
-      async back() { await client.back(); },
-      async restart() { await client.relaunch(bundleId); },
     },
   });
 }
@@ -86,135 +91,159 @@ export function hyperdrive(options: { device: string }): EngineHandle {
 targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { bundleId: 'com.example.app' } }],
 ```
 
-- `version` は必須です。レポートに表示され、保存済みセッションは保存時と同じバージョンでだけ復元されます。リプレイキャッシュのキーには含まれません。
-- `locate` は `screen` の検索に応答します。エクスポートされている `resolveExpression` は、標準の検索ルールをセマンティックツリーに適用します。
-- テスト対象アプリは、エンジンオプションではなくターゲットの `app` です。`validateApp` が設定読み込み時に検証します。`prepare` と `init` には `info.app` として渡ります。
+- `version` は必須です。レポートに名前が記録され、保存済みセッションは保存したバージョンでのみ復元されます。リプレイキャッシュのキーには使いません。
+- すべての操作は `launch` が返すハンドルのメンバーであり、最後に `EngineCall`（`signal`、`timeoutMs`、`origin`、`screenId`）を受け取ります。アプリセッションなど操作間で共有する状態は、ハンドルのクロージャーまたはクラスインスタンスに保持します。
+- ランナーはハンドルを開く際に機能グループを検証します（たとえば `perform` と `actions` の組、`get` と `set` の両方を備えた `storage`、`screenshot` と動画フックの組を備えた `artifacts`）。不完全なグループは `ENGINE_FAILURE` で失敗します。ハンドルではなくエンジン側に操作を宣言すると、設定の読み込み時に `INVALID_CONFIG` になります。
+- `locate` は `screen` のクエリに応答します。エクスポートされている `resolveExpression` は、セマンティックツリーに標準のクエリルールを適用します。
+- テスト対象のアプリは、エンジンオプションではなくターゲットの `app` で指定します。`validate` が設定読み込み時に検証し、ランナーはそのエラーにターゲット名を前置します。`provision` と `start` には `app` として渡され、検証したフィールドは `app.declared` の下に入ります。
 
-## 対応機能
+## 機能
 
-実装した任意のメソッドによって、エンジンの対応機能が決まります。存在しない機能を呼び出すと、`UNSUPPORTED_CAPABILITY` で失敗します。まずは次を実装してください。
+ハンドルが実装する任意メンバーによって、ターゲットができることが決まります。未実装のメンバーを呼び出すと `UNSUPPORTED_CAPABILITY` で失敗します。カメラのない 2 台目のデバイスのように、同じエンジンの 2 つのハンドルで機能が異なっていても構いません。まず次から実装します。
 
-| メンバー | 使えるようになる機能 |
+| メンバー | 有効になる機能 |
 | --- | --- |
-| `observe(context, options?)` | エージェントの観測とリプレイキャッシュ |
-| `perform(ref, action, context)` + `actions` | 宣言した種類のノード操作。`swipe` による表示領域のスクロールも含む |
-| `locate(expression, context)` | `screen`、`Locator`、`expect(locator)` |
-| `validateApp(app, info)` | 設定読み込み時のターゲットの `app` の検証。プラットフォームに必要なフィールドがない、または扱えないフィールドがある場合、`info.targetName` を示す `INVALID_CONFIG` を投げます。[リファレンス](/reference/engine#app) |
-| `session.{open?,back?,resize?,switchTab?,closeTab?,restart?,reset?}` | `app.open()`、`app.back()`、`app.restart()`、`app.clearState()`、およびエージェントの `navigate`、`back`、`resize_viewport`、`switch_tab`、`close_tab` |
+| `observe(options, call)` | エージェントの観測とリプレイキャッシュ |
+| `perform(ref, action, call)` + `actions` | 宣言した種類のノード操作（`swipe` によるビューポートのスクロールを含む） |
+| `locate(expression, call)` | `screen`、`Locator`、`expect(locator)` |
+| `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`、およびエージェントの `navigate`、`back`、`resize_viewport` アクション |
+| `info(call)` | `{ device: 'iPhone 16' }` のような、トレースページに表示するデバイスやブラウザの情報 |
 
-ポインター操作、キーボード、状態の保存、アーティファクト、追加フィクスチャも任意の機能です。`actions`、`location`、`pointer`、`keyboard` には `observe` が必要です。エージェントには、宣言した種類で有効になるツールだけが渡されます。[エンジンリファレンス](/reference/engine#capabilities)には、すべてのメンバーと、各種類が有効にするツールを記載しています。
+`validate(app, options)` はハンドルではなくエンジンに配置します。設定読み込み時にターゲットの `app` を検証し、プラットフォームに必要なフィールドが欠けている場合や駆動できないフィールドがある場合は `INVALID_CONFIG` を投げます。
 
-エージェントとロケーターの操作は、どちらも `LocatorAction` として `perform` に届きます。宣言済みの操作を特定のノードで実行できない場合は、`UNSUPPORTED_CAPABILITY` を投げてください。
+ポインター操作、`keyboard`、`screens`、`storage`、`artifacts`、`extend` もハンドルの任意メンバーです。`perform`、`locate`、`performAt`、`keyboard`、`screens` には `observe` が必要です。エージェントに提供されるのは、宣言した種類で有効になるツールだけです。すべてのメンバーと各種類が有効にするツールの一覧は、[`e2e/engine` の `EngineSessionHandle`](/reference/engine#enginesessionhandle) を参照してください。
 
-`session.open` には、ランナーが解決済みの URL が渡ります。`restart` または `reset` の後、ランナーは `open` を通して設定済みアドレスを開き直します。エンジンに `open` がない場合は、それらのフック内でアプリを再起動してください。
+エージェントとロケーターの操作は、どちらも `LocatorAction` として `perform` に届きます。特定のノードで宣言済みの操作を実行できない場合は、`UNSUPPORTED_CAPABILITY` を投げてください。
+
+`navigate` はテストやエージェントが書いたままの `{ url }` を受け取ります。エンジンは相対パスを `app.base`（または独自のリンクベース）に対して解決し、プラットフォームの URL スキームルールを適用します。
+
+`app.open()` と `app.close()` のために、ハンドルに `openApp(options, call)` と `closeApp(call)` を実装します。テストがアプリを開くか遷移するまで、アプリは閉じたままにします。すでに起動しているアプリは、`options.restart` が true でない限り前面に出し、true の場合は再起動します。終了や再起動でもストレージは保持してください。すべての画面読み取りと操作でアプリの状態を確認し、閉じている場合はリトライ不可の `EngineError`（コード `INVALID_STATE`）を投げます。コアはこれを `APP_NOT_OPEN` として報告します。
 
 ## ライフサイクル
 
-| フック | 実行タイミング | 用途 |
-| --- | --- | --- |
-| `prepare` | 実行するテストがある場合、ランナープロセス内でターゲットごとに 1 回 | ランタイムのインストール。返した `env` は全ワーカーに渡る |
-| `init` | ワーカーごとに、最初の試行の前に 1 回 | デバイスの起動。dispose 済みのエンジンでも動くこと |
-| `startAttempt` | 各試行の前 | テスト用 UI の作成 |
-| `settleAttempt` | テスト本体の後と、後処理の後 | ダイアログハンドラーなど、どのステップも待機しなかったテストコールバックのエラーを投げる |
-| `endAttempt` | 各試行の後。開始に失敗した場合も含む | テスト用 UI の片付け。何度実行しても問題ないこと |
-| `dispose` | ワーカー終了時。`init` が実行されなかった場合も含む | ワーカーのリソースの解放 |
-| `finish` | `prepare` が実行された場合、最後のワーカーが終了した後、ターゲットごとに 1 回 | `prepare` が取得したリソースの解放 |
+任意の `provision` フックはリソースを確保します。`start` は、隔離されたハンドルを起動できる `EngineRuntime` を返します。各ハンドルはそのコンテキストが閉じるときに閉じ、ランタイムはその所有者が終了するときに閉じます。
 
-起動するプロセスには `info.env` を使い、進捗の報告には `info.log` を使います。各フックの引数と予算は[エンジンリファレンス](/reference/engine#lifecycle)を参照してください。
+| フック | タイミング | 用途 |
+| --- | --- | --- |
+| `provision(options)` | スケジュールされたターゲットごとに 1 回、および別ターゲットでの起動ごと | ランタイムのインストール、デバイスプールの構築、クラウドリソースのリース。確保分として `resources` に最大 `demand` 件のエントリーを返す。同時に動かすランタイム数を制限するには `limit` を返す |
+| `start(options)` | ランタイムごとに 1 回 | デバイスまたはブラウザプロセスの起動。`{ launch, dispose }` を返す |
+| `runtime.launch(options)` | テスト自身のコンテキストを含むクライアントごとに 1 回 | 独自のストレージを持つ隔離されたハンドル（ブラウザコンテキストやアプリインスタンス）と、その上の操作を作成する |
+| `handle.flush(call)` | ランナーが失敗の証跡を取得し判定を確定する前 | ダイアログコールバックなど、進行中のバックグラウンドハンドラーの完了を待つ |
+| `handle.dispose(options)` | コンテキストの終了時 | `launch` が作成したものを閉じる。べき等にする |
+| `runtime.dispose(options)` | ランタイムの所有者が閉じるとき | `start` が起動したものを閉じる。`reuseSignal` が中断されていない間は、後続ワーカーのためにリースを保持する |
+| `provision` の結果の `dispose(options)` | それらのリソースを使う最後のランタイムが閉じた後 | `provision` が確保したものを解放する |
+
+各ランタイムは自身の確保分を `start({ resource })` として受け取り、交代したワーカーも同じものを受け取ります。エントリーはワーカープロセスに渡されるため、JSON としてシリアライズできる値にしてください。途中で失敗した `provision` は、例外を投げる前にリース済みのリソースを解放します。`beforeAll` フックではハンドルを開きません。
+
+エンジンからの報告は呼び出し外で例外を投げるのではなく、ひとつのコールバック `onEvent(event)` を通して行います。
+
+| イベント | 渡されるフック | 内容 |
+| --- | --- | --- |
+| `{ type: 'notice', message }` | `doctor`, `provision`, `start`, `launch` | レポーター向けの 1 行の進捗メッセージ。シークレットを含めない |
+| `console`, `pageError`, `network`, `system`, `navigation`, `download`、および `launch` が `traced` を設定した場合の `snapshot` | `launch` | アプリ側で自発的に起きた事象 |
+| `{ type: 'error', error }` | `launch` | 例外を投げるルートハンドラーや未処理のネイティブダイアログなど、どのステップも await していない失敗。最初の 1 件で試行が失敗する |
+
+各フックのオプションと予算は、[`e2e/engine` のライフサイクル](/reference/engine#lifecycle)を参照してください。
 
 ## ノードと参照
 
-`observe` は `SemanticNode` ツリーを返し、`locate` は一致するノードを返します。各ノードには、UI の存続期間を通して一意な ID を付けてください。ランナーがリビジョンを割り当て、参照が古くなっていないか確認します。
+`observe` は `SemanticNode` ツリーを返し、`locate` は一致するノードを返します。各ノードには、UI の生存期間を通して一意な ID を付与してください。リビジョンの割り当てと古さの判定はランナーが行います。
 
-- ルート ID は観測間で固定します。エージェントの `scroll` と `screen.swipe()` は、`perform(root, { kind: 'swipe' })` を呼び出します。他のノードへの swipe は、そのノード内をスクロールします。
-- `perform` が `{ id, revision }` を受け取ったら、ID からノードを探します。存在しなければ `NODE_STALE` を投げてください。
-- `locate` の読み取り中に一致要素が UI から消えた場合は、リトライ可能な `NODE_STALE` を投げます。削除済みの要素から読んだノードを返さないでください。削除済みの要素はサイズがないため、置き換え後の要素が画面にあっても `toBeHidden` が成功してしまいます。ランナーは呼び出し元の制限時間内に再解決します。
-- プラットフォームが無制限のツリーを返す可能性がある場合は、スナップショットのサイズを制限します。その制限でノードを省略したら、`truncated` を設定します。
-- ノード名には、プラットフォームのアクセシブルネームを使います。
-- テスト用識別子は `testId` に入れます。ドキュメントの属性、iOS の accessibility identifier、Android のリソース ID、デスクトップの automation ID などです。`testId` の検索は、このフィールドだけを照合します。
+- ルートの ID は観測間で固定してください。エージェントの `scroll` と `screen.swipe()` は `perform(root, { kind: 'swipe' })` を呼び出します。他のノードに対するスワイプは、そのノードの内部をスクロールします。
+- `perform` が `{ id, revision }` を受け取ったら、その ID を検索します。ノードがすでに存在しない場合は `NODE_STALE` を投げてください。
+- `locate` が読み取り中に一致ノードが UI から消えた場合は、リトライ可能な `NODE_STALE` を投げてください。消えた要素から読み取ったノードは絶対に返さないでください。削除された要素はサイズを持たないため、置き換え後の要素が画面上にあるのに `toBeHidden` が通ってしまいます。ランナーは呼び出し側の期限内で再検索します。
+- プラットフォームが際限なく大きなツリーを返す可能性がある場合はスナップショットのサイズを制限し、ノードを切り詰めたときは `truncated` を設定します。
+- ノードにはプラットフォームのアクセシブル名を使います。
+- テスト用識別子（ドキュメントの属性、iOS の accessibility identifier、Android の resource id、デスクトップの automation id）は `testId` に入れます。`testId` クエリはそのフィールドだけを照合します。
 
-観測の任意の `location`（URL や画面タイトルなど）は、モデルとレポートに渡り、リプレイキャッシュエントリーの基準になります。
+観測の任意の `location`（URL や画面タイトルなど）はモデルとレポートに渡され、リプレイキャッシュのエントリーを紐づけます。
 
 ## キーボード
 
-エージェントがフォーカスしたコントロールに入力するには、`keyboard` を実装します。`keyboard.type` は、プラットフォームのキーボード経路を通す必要があります。ブラウザなら文字ごとの `keydown`、`keypress`、`input`、`keyup`、デバイスならデバイスのキーボードを使い、人が入力したときと同じイベントをアプリに届けます。キー入力なしで値だけを設定する実装は契約に適合しません。
+エージェントがフォーカスしたコントロールへ入力するため、`keyboard` を実装します。`keyboard.type({ text, replace }, call)` はプラットフォームのキーボード経路を通す必要があり、アプリが人の入力と同じキーイベント（ブラウザでは文字ごとの `keydown`、`keypress`、`input`、`keyup`、デバイスではデバイスのキーボード）を受け取るようにしてください。キー入力を経ずに値を直接設定する実装は契約に違反します。
 
-- 編集可能なコントロールにフォーカスがなければ、`NOT_ACTIONABLE` を投げます。
-- 画面キーボードのないプラットフォームでは、`dismiss` を省略します。
-- `locator.pressSequentially` は、`focus` 操作の後に同じフックを使います。
+- キー入力を受け付ける要素にフォーカスがない場合は `NOT_ACTIONABLE` を投げます（エンジン側で編集可能フィールドを必須にしても構いません。`replace: true` では常に必須です）。
+- オンスクリーンキーボードがないプラットフォームでは `dismiss` を省略します。
+- `locator.pressSequentially` は `focus` 操作の後に同じフックを使います。
 
-`press` では、エクスポートされた `parseKey` で `Enter` や `ControlOrMeta+a` などのキーを読み取ります。ランナーは不正な表記を `INVALID_ARGUMENT` で拒否します。有効なキーをプラットフォームに対応付け、送れないキーには `UNSUPPORTED_CAPABILITY` を投げてください。[キーの文法](/reference/engine#keys)を参照してください。
+`press` では、`Enter` や `ControlOrMeta+a` のような `key` オプションを、エクスポートされている `parseKey` で読み取ります。ランナーは無効な表記を `INVALID_ARGUMENT` で拒否します。有効なキーをプラットフォームにマッピングし、送信できないキーには `UNSUPPORTED_CAPABILITY` を投げてください。[キー文法](/reference/engine#keys)を参照してください。
 
-## 画像だけで操作する UI
+## ビジョン専用サーフェス
 
-セマンティックツリーのない UI では、`observe` から子を持たない `root` と `pixels` を返します。`performAt` を実装し、対応する種類を `pointerActions` に宣言します。
+セマンティックツリーを持たない UI では、`observe` から子のない `root` と `pixels` を返します。`performAt` を実装し、その種類を `pointerActions: { kinds }` で宣言してください。
 
-エージェントは `tap_at` などのツールで操作します。その座標に列挙済みのノードがない場合、ランナーは座標を `performAt` に渡します。座標操作は、記録時と同じビューポートサイズでだけ再生されます。
+エージェントは `tap_at` などのツールで操作し、ランナーはその座標に一覧上のノードがない場合に座標を `performAt` に渡します。座標操作は、記録時と同じビューポートサイズでのみリプレイされます。
 
 ## シークレットを扱う
 
-シークレットの入力は、`sensitive: true` を持つ `fill` 操作としてエンジンに届きます。専用の機能フラグはありません。エージェントの `type_secret` では、ランナーが認証情報、観測結果、フィールドを確認済みです。テストの `fill(secret)` はこれらの[確認](/reference/security#secret-fills)を省略します。入力を安全に処理するか、`UNSUPPORTED_CAPABILITY` を投げてください。その後のスクリーンショットも、[機密フィールドをマスキングして](/reference/security#screenshots-after-a-secret-fill)モデルに渡されます。
+シークレットの入力は、別の機能フラグなしで `sensitive: true` の付いた `fill` 操作としてエンジンに届きます。エージェントの `type_secret` では、ランナーがすでに認証情報、観測結果、フィールドを検証済みです。テストの `fill(secret)` ではこれらの[検証](/reference/security#secret-fills)を省略します。安全に入力を処理するか、`UNSUPPORTED_CAPABILITY` を投げてください。入力後のスクリーンショットも、[機密フィールドをマスキング](/reference/security#screenshots-after-a-secret-fill)した状態でモデルへ送られます。
 
-エンジンがアプリに送るパスワードなど、エンジンオプションでもシークレットを受け取れます。
+ターゲットの `app` が `basicAuth` を宣言している場合、`launch` は解決済みの `basicAuth: { username, password }` を受け取ります。ランナーはパスワードと `username:password` の base64 表現を秘匿対象として登録済みなので、そのままアプリへ渡してください。契約上、エンジンが `secrets.get()` ハンドルを解決する手段は他にありません。エンジンオプションに渡された場合は、`isSecret` で検出して `INVALID_CONFIG` で拒否してください。
 
-1. `string | Secret` を受け取ります。`@e2e-dev/core/engine` の `isSecret` で区別します。
-2. 各ハンドルをエンジンの `secrets` に列挙します。存在しないシークレット名は、設定読み込み時に拒否されます。
-3. `startAttempt` 内で `context.resolveSecret(secret)` を使って値を読み取ります。
+## ストレージは認証情報として扱う
 
-ランナーは解決した時点から値を秘匿します。エンコード済みヘッダーなど、別の形式でアプリに渡す場合は、`resolveSecret(secret, { derived })` からその形式を返すと、同じ名前で秘匿できます。この秘匿が保護するのはテキストだけです。エンジンがシークレットを解決したセッションでも、スクリーンショットは引き続き残ります。
-
-## 状態も認証情報として扱う
-
-`state` のスナップショットには Cookie やトークンが含まれる可能性があります。ランナーは実行ごとに暗号化し、実行、ターゲット、エンジン、アプリに結び付け、終了後に削除します。スナップショットを永続化、キャッシュ、ログ出力したり、エラーに含めたりしないでください。`restore` は、アプリの永続状態全体を置き換える必要があります。既存の状態へマージしてはいけません。
+`storage.get` は、Cookie、トークン、アプリコンテナなど、ハンドルの永続状態を `Blob` として `{ data, expiresAt? }` で返します。ランナーは実行ごとにそれを暗号化し、エンジン・バージョン・プラットフォーム・アプリに紐づけ、実行終了後に削除します。永続化、キャッシュ、ログ出力、エラーへの埋め込みはしないでください。`storage.set` はマージではなく、アプリの永続状態全体を置き換える必要があります。同じバイト列が [`context.storage.get()`](/reference/context)、`set()`、[@e2e-dev/core](/core) の `launch(engine, { storage })` の基盤になります。
 
 ## エラー
 
-[エンジンリファレンス](/reference/engine)のコードを使って `EngineError` を投げます。
+[`EngineError`](/reference/engine#engineerror) に該当するコードを指定して投げます。
 
 - リトライ可能にできるのは `NODE_STALE` と `FRAME_NOT_FOUND` だけです。
-- 操作がすでに反映された可能性がある場合は、ランナーが繰り返さないよう `ACTION_MAY_HAVE_COMMITTED` を使います。
+- 操作がすでに反映された可能性がある場合は `ACTION_MAY_HAVE_COMMITTED` を使い、ランナーが再実行しないようにします。`call.signal` が中断されたときは、`isTimeoutReason(call.signal.reason)` でタイムアウトとキャンセルを区別してください。
 - `INVALID_STATE` は `APP_NOT_OPEN` になり、`UNSUPPORTED_CAPABILITY` は設定エラーになります。
 - 未知のエラーはインフラ障害になります。
 
-## エンジンが提供するフィクスチャ
+## テスト API を拡張する
 
-エンジンは `browser` や `device` のようなフィクスチャを提供できます。テストから見ると、これらは[組み込みフィクスチャ](/reference/test#fixtures)です。各メソッドを `context.fixture` で包むと、呼び出しごとに独自のアーティファクトと失敗情報を持つ `<fixture>.<method>` ステップとして記録できます。フィクスチャは、テストと同じランナープロセス内で動きます。
+ハンドルの `extend(step, screen)` を使うと、テストの `context` や各 `screen` にメンバー（`context.setNetwork()` や `screen.url()` など）を追加したり、エージェント向けツールを追加したりできます。メンバーはテストと同じプロセスで実行されます。各メソッドは `step` で構築してください。これにより呼び出しが独自の予算を持つステップとして記録され、`run` の第 1 引数に `EngineCall` が渡されます。
 
 ```ts
-fixtures: {
-  device: (context) => context.fixture('device', {
-    async setNetwork(state: 'online' | 'offline') { await client.network(state); },
-    async home() { await client.home(); },
-  }, {
-    setNetwork: { kind: 'resource', label: (state) => state },
-    home: { kind: 'resource' },
-  }),
+extend(step) {
+  return {
+    context: {
+      setNetwork: step({ name: 'context.setNetwork', label: (state: 'online' | 'offline') => state }, (call, state) => session.network(state, call.signal)),
+      home: step({ name: 'context.home' }, (call) => session.home(call.signal)),
+    },
+    metadata: { deviceName: session.deviceName },
+  };
 },
 ```
 
+`context` のメンバーはコアのメンバーと並んでテストの `context` に生えるため、テストでは `context.home()` のように呼び出せます。`extend(step, screen)` の `screen` は `ScreenScope`（`navigate`、`back`、`screenshot` を除く、フォーカス中画面のクエリと入力）です。`metadata` はデバイス名のようなプレーン値で、テストからは `context.metadata` として読み取ります。プロジェクトに複数のエンジンがある場合、テストは `context.platform` で絞り込んで特定のエンジンのメンバーにアクセスします。
+
+メンバーの型はハンドルの `extend` の戻り値の型から推論されます。プロジェクト設定に対して書くテストでは、独自の型定義なしでそのまま利用できます。
+
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
-import type { Device } from 'e2e-engine-hyperdrive';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{ device: Device }>();
+export const test = base.extend<{}, {}, typeof config>();
 ```
 
-フィクスチャコンテキストは、URL ポリシーの確認、タイムアウト、予算、アーティファクト、ロケーターとアサーションのファクトリーも提供します。たとえば `expect(fixture)` 用の `expectable(target, factory)` があります。[エンジンリファレンス](/reference/engine#extensions)を参照してください。
+`@e2e-dev/core/engine` は、これらのメンバー向けに次のヘルパーをエクスポートしています。
+
+| ヘルパー | 用途 |
+| --- | --- |
+| `customLocator(screen, expression)` | `locate` にそのまま届く `{ kind: 'custom', type, value }` 式を使った独自クエリ用の `Locator` を返す |
+| `scopeScreen(screen, wrap)` | 各クエリをカスタム式で包み、WebView などの内部で実行される `getBy*` クエリ（`ScreenQueries`）を返す |
+
+`navigate` と `back` はセッションハンドル上に実装します。画面拡張でコアのメンバーを置き換えることはできません。`agentTools` は、モデルが呼び出す名前をキーにした `defineTool` 値のレコードです。独自のキーを持つエンジンは、各画面の `screen.keyboard` を構築する `keyboard(core, step)` フックを返します（たとえばコアに `isShown` を添えたものや、あらゆるキー名を受け取るブラウザ向けのものなど）。デバイスの `install` のようなアプリメンバーは `app` から追加します。`app.open()` のオプションは `openApp` で検証してください。
+
+`launch()` とランナーの間で型を共有するには、エンジンが公開する `app`、`screen`、`metadata`、メソッドで `ContextBase` を拡張し、`EngineExtensionOf<YourContext>` を `defineEngine` の 3 番目の型引数として渡します。ランナーはそのコンテキストからフィクスチャを導出します。[`e2e/engine` の `extend`](/reference/engine#extensions) を参照してください。
 
 ## タブ、ウィンドウ、2 人目のユーザー
 
-タブやウィンドウを持つエンジンは、`list`、`activate`、`close`、および任意の `open` を備えた `screens` を宣言します。これにより、テストは [`context.screens()`](/reference/context) を通じて各画面へアクセスでき、`screen` は最初の画面のままになります。各呼び出しは `OperationContext.screen` に、`list` が返した ID または `FIRST_SCREEN` を指定します。画面に `FIRST_SCREEN` の値である `first` という ID を付けてはいけません。その画面をアクティブにせずに読み取りや操作を行ってください。`screen` が指定されていない場合、エージェントの呼び出しと同様にアクティブな画面へ送られます。
+タブやウィンドウを持つエンジンは、`list`、`focus`、`close`、および任意の `open` を備えた `screens` を宣言します。するとテストは [`context.screens()`](/reference/context) から各画面にアクセスでき、`screen` は最初の画面を指し続けます。エージェントには `switch_tab` と `close_tab` が提供されます。
 
-さらに 2 つの任意メンバーがこれを拡張します。
+各呼び出しは `call.screenId` で対象の画面を指定します。これは `list` が返した ID、または `FIRST_SCREEN` です。画面に `first` という ID を付けないでください（`FIRST_SCREEN` の値そのものです）。フォーカスを移さずに、指定された画面を読み取りまたは操作してください。`screenId` がない場合、エージェントの呼び出しと同様にフォーカス中の画面が対象になります。
 
-- `members: { context?, screen? }` は、新しいフィクスチャを作る代わりに、ブラウザタブの `url()` のようなメソッドを `context` や各画面に追加します。
-- `sibling()` は同じオプションで新しいハンドルを返し、`context.create()` が隔離された 2 人目のユーザーを開けるようにします。
+`list` からは `{ screens, primaryId, activeId }` を返します。メインウィンドウが閉じてポップアップだけが残っている場合は `primaryId` を省略します。`screen` や `keyboard` からのステップにはすでに正しい `call.screenId` が渡されます。アプリの再起動で最初の画面が入れ替わることがあるため、`FIRST_SCREEN` は呼び出しごとに解決してください。
 
-3 つとも追加的であり、`spiVersion` は `1` のままです。[`e2e/engine` の画面](/reference/engine#screens)を参照してください。
+[`launch` フィクスチャ](/reference/context#launch)は、同じターゲット上で `runtime.launch()` を再度呼び出します。別のターゲットには別のランタイムが使われます。`overrides` は新しいハンドルだけに適用してください。ランタイムに別のクライアントを受け入れる余地がない場合は `UNSUPPORTED_CAPABILITY` を投げます。デバイスプールでは、他のターゲットがワーカーに割り当て済みのデバイスを避けられるよう、[`provision`](/reference/engine#provision) から `reservedResources` を返してください。
 
 ## ツールセットを公開する
 
-操作セットにないプラットフォーム固有の操作は、`defineTool` で作った[プロジェクトツール](/tools)として公開します。`@e2e-dev/mobile/tools` と同様に `platforms` を設定し、対応するターゲットだけに表示されるようにしてください。
+操作セットにないプラットフォーム固有の操作は、`defineTool` で作った[プロジェクトツール](/tools)として公開します。`@e2e-dev/mobile/tools` と同様に `platforms` を設定し、対応するターゲットだけに表示されるようにしてください。ハンドルを必要とするツールは `extend` の `agentTools` に入れます。
 
 ## パッケージ名で開けるようにする
 
@@ -239,8 +268,8 @@ open_session {engine: {package: "kiosk-engine", options: {lane: 2}}}
 ## 次のステップ
 
 <CardGroup cols={2}>
-  <Card title="エンジン契約" icon="gear" href="/reference/engine">
-    `e2e/engine` のすべての型とフックを確認します。
+  <Card title="e2e/engine" icon="book" href="/reference/engine">
+    契約のすべての型、フック、エラーコードを確認します。
   </Card>
   <Card title="モバイルエンジンリファレンス" icon="mobile-screen" href="/reference/mobile">
     完全なデバイスエンジンの実装と併せて読みます。

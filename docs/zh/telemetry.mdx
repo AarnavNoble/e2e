@@ -7,6 +7,8 @@ description: "了解 e2e CLI 发送哪些匿名使用数据、绝不发送什么
 
 `e2e` CLI 会发送匿名使用数据：用户使用哪些命令、引擎和功能，以及运行在哪些环节失败。遥测默认开启，只发送计数和版本，绝不发送测试内容、应用内容或凭据。
 
+Claude Code 插件的 MCP 服务器默认关闭遥测。要选择加入，请运行 `/plugin configure e2e@e2e`，打开 **Share anonymous e2e MCP usage data?** 并重启 Claude Code。如果你之前选择过 **Yes**，请打开新开关重新选择加入。下方的退出方式仍然有效。
+
 ## 退出遥测
 
 以下任一种方式都可关闭遥测：
@@ -57,9 +59,9 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 
 ## 发送的内容
 
-每个命令都会发送一个 `e2e_cli_session` 事件。`run` 和 `explore` 还会发送 `e2e_run_completed`；`init` 发送 `e2e_init_completed`（`explore` 先运行初始化向导时也会发送）；`upgrade` 发送 `e2e_upgrade_completed`；`mcp` 为每个 MCP 会话发送一个 `e2e_mcp_session`。任何命令使用 `--help` 和 `--version` 时都不发送任何内容。`e2e/runner` 中的 `run()` 和 `explore()` 不发送会话事件，只在每次调用返回报告时发送一个 `e2e_run_completed`。
+每个命令都会发送一个 `e2e_cli_session` 事件。`run` 和 `explore` 还会发送 `e2e_run_completed`；`init` 发送 `e2e_init_completed`（`explore` 先运行初始化向导时也会发送）；`upgrade` 发送 `e2e_upgrade_completed`；`mcp` 为每个 MCP 会话发送一个 `e2e_mcp_session`；`e2e session` 守护进程为每个会话发送一个 `e2e_session`。任何命令使用 `--help` 和 `--version` 时都不发送任何内容。`e2e/runner` 中的 `run()` 和 `explore()` 不发送会话事件，只在每次调用返回报告时发送一个 `e2e_run_completed`。
 
-命令、`run()` 或 `explore()` 结束时，事件会在同一个请求中发送，截止时限为两秒。`e2e mcp` 为每个会话事件单独发送请求，`e2e run --watch` 则在每次运行结束时发送该次运行的事件。
+命令、`run()` 或 `explore()` 结束时，事件会在同一个请求中发送，截止时限为两秒。`e2e mcp` 和 `e2e session` 守护进程为每个会话事件单独发送请求，`e2e run --watch` 则在每次运行结束时发送该次运行的事件。
 
 事件只包含以下属性。不是大写标记的错误代码会作为 `OTHER` 发送。引擎、平台、模型、机群或 MCP 客户端名称，以及 MCP 客户端版本，如果不是仅由字母、数字、点、连字符和下划线组成的简单标记，都会作为 `other` 发送。不符合 semver 的引擎版本会作为 `unversioned` 发送。在操作和工具调用计数中，项目自有工具统一计为 `tool`，其他任何名称计为 `other`。
 
@@ -151,7 +153,7 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `config_agents`, `config_custom_executor`, `config_separate_judge`, `config_project_tools` | 配置了多少智能体、其中是否有使用自定义执行器或独立判定模型的智能体，以及它们声明了多少个不同的项目工具 |
 | `config_credentials`, `config_secrets` | 配置了多少凭据和机密值 |
 | `config_cache_mode`, `config_cache_store`, `config_cache_strict` | `off`、`read-only` 或 `read-write`；`file` 或 `custom`；是否开启严格回放 |
-| `config_reporters`, `config_custom_reporters`, `config_artifact_store` | 内置报告器 ID（`list`、`dot`、`json`、`junit`、`markdown`）、配置添加的报告器对象数量，以及是否设置了产物存储 |
+| `config_reporters`, `config_custom_reporters`, `config_artifact_store` | 内置报告器 ID（`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`）、配置添加的报告器对象数量，以及是否设置了产物存储 |
 | `config_filters` | 配置声明的测试过滤器数量 |
 | `config_trace_modes`, `config_video_modes` | 各测试目标中不同的录制模式（`off`、`on`、`retain-on-failure`、`on-first-retry`、`on-all-retries`） |
 | `config_app_commands`, `config_environments` | 多少测试目标启动应用命令，以及不同的应用环境（`test`、`staging`、`production`） |
@@ -181,6 +183,11 @@ CLI 会以 `[telemetry] {...}` 格式将确切的载荷输出到标准错误，�
 | `duration_ms`, `sessions_open` | 会话持续时间，以及它打开时还有多少其他会话处于打开状态 |
 | `calls_total`, `calls_failed`, `calls` | 工具调用数、失败调用数，以及按会话自身工具名称统计的调用数：`{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |
 | `error_codes` | 每个运行器代码导致调用失败的次数：`{"LOCATOR_NOT_FOUND": 2}`，最多 20 个代码 |
+
+</Accordion>
+<Accordion title="e2e_session，每个 CLI 会话一次">
+
+当每个到达会话宿主的 `e2e session open` 关闭或在宿主处打开失败时，`e2e session` 守护进程会发送一次该事件。前台 `e2e session` 子命令会丢弃 `e2e_cli_session`。该事件拥有 `e2e_mcp_session` 除 `client` 和 `client_version` 外的所有属性；对于 `e2e session close`（包括 `close --all`），`ended_by` 为 `agent`，守护进程关闭时则为 `server`。守护进程会遵循项目配置中的 `telemetry: false`（附加到暂停中的测试时也遵循该测试的配置），以及守护进程环境变量和已保存偏好设置的[退出方式](#opt-out)。在附加场景下，如果配置加载失败或加载耗时超过两秒，则会跳过该事件。
 
 </Accordion>
 </AccordionGroup>

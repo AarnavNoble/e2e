@@ -11,8 +11,8 @@ description: "e2e の test API リファレンス。テスト、セットアッ�
 import { beforeEach, describe, expect, test } from 'e2e';
 
 describe('checkout', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => {
-    await app.open('/checkout');
+  beforeEach(async ({ screen }) => {
+    await screen.navigate('/checkout');
   });
 
   test('pays with a saved card', { retries: 2 }, async ({ screen }) => {
@@ -25,6 +25,16 @@ describe('checkout', { tags: ['billing'] }, () => {
 ## リファレンス
 
 ### メンバー
+
+`describe` と 4 つのフックはトップレベルからもエクスポートされます。`test.describe`、`test.beforeEach` などと同じ関数です。`import { describe, beforeEach, test } from 'e2e'` のように使えます。
+
+- `e2e` からインポートしたテストごとのフックには、すべてのエンジンが持つ[組み込みフィクスチャ](#fixtures)の型が付きます。
+- `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` は、それぞれの `context`（Web の `context.cookies()` やデバイスの `context.setLocale()` など）と `screen` の型を付けた `test`、`describe`、4 つのフックをエクスポートします。テストファイルは 1 つのインポート元から登録できます。
+- 独自のフィクスチャで拡張した `test` では、`test.beforeEach` を通して登録したフックから、それらのフィクスチャを使えます。
+
+モジュールの評価中以外にテスト、グループ、フックを登録すると、`COLLECTION_ERROR` をスローします。
+
+<Fold>
 
 | メンバー | 戻り値 |
 | --- | --- |
@@ -43,19 +53,12 @@ describe('checkout', { tags: ['billing'] }, () => {
 | [`test.only`](#test-only) | `TestCase` |
 | [`test.setup`](#test-setup) | `TestCase` |
 | [`test.extend`](#test-extend) | `TestAPI` |
+| [`createTest`](#createtest) | `TestAPI` |
 | [`describe`](#describe) | `void` |
 | [`describe.fail`](#describe-fail) | `void` |
 | [`describe.configure`](#describe-configure) | `void` |
 | [`describe.only`](#describe-only) | `void` |
 | [フック](#hooks) | `void` |
-
-`describe` と 4 つのフックはトップレベルからもエクスポートされます。`test.describe`、`test.beforeEach` などと同じ関数です。`import { describe, beforeEach, test } from 'e2e'` のように使えます。
-
-- `e2e` からインポートしたテストごとのフックには、すべてのエンジンが持つ[組み込みフィクスチャ](#fixtures)の型が付きます。
-- `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop`、`@e2e-dev/electron` は、それぞれ `browser`、`device`、`desktop`、`electron` フィクスチャの型を付けた `test`、`describe`、4 つのフックをエクスポートします。テストファイルは 1 つのインポート元から登録できます。
-- 独自のフィクスチャで拡張した `test` では、`test.beforeEach` を通して登録したフックから、それらのフィクスチャを使えます。
-
-モジュールの評価中以外にテスト、グループ、フックを登録すると、`COLLECTION_ERROR` をスローします。
 
 #### `test`
 
@@ -65,13 +68,13 @@ describe('checkout', { tags: ['billing'] }, () => {
 import { describe, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open();
-  await expect(browser).toHaveURL('/');
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveURL('/');
 });
 
-test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ app }) => {
-  await app.open('/checkout');
+test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ screen }) => {
+  await screen.navigate('/checkout');
 });
 ```
 
@@ -79,25 +82,28 @@ test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ 
 
 | エラー | 発生条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | 同じファイルの 2 つのテストで、グループのタイトルとテスト自身のタイトルをつないだタイトルパスが重複する場合。 |
+| `COLLECTION_ERROR` | 同じファイルの 2 つのテストで、有効な [`platforms`](#platforms) または [`targets`](#targets) リストが互いに素でないのに、タイトルパス（グループのタイトル、続けてテスト自身のタイトル）が重複する場合。収集時はターゲットのプラットフォームを解決せず、対応するオプションリスト同士を比較します。 |
 
 #### `test.skip`
 
 スキップするテストを登録するか、実行中のテストをスキップします。
 
 ```ts
-test.skip('exports a PDF', async ({ app }) => {}); // at registration
+test.skip('exports a PDF', async ({ screen }) => {}); // at registration
 test.skip(organizations.length < 2, 'a single organization'); // inside a body
 test.skip('not on this tenant'); // inside a body, always
 ```
 
 - デフォルトでは、スキップしたテストは終了コードに影響しません。
-- オプションで収集時にスキップするには、[`skip`](#skip) を使います。
+- オプションで収集時にスキップするには、[`skip`](#skip) オプションを使います。
 - 登録時の戻り値は `TestCase`、テスト本体内では `void` です。
 
-テスト本体内で、実行時に判明する条件に対して呼び出す場合：
+`test.skip`、`test.fixme`、`test.fail`、`test.slow` は、実行時の条件が真と評価されるか（truthy か）を判定します。
 
-- 条件が true なら、Playwright と同じく例外をスローします。呼び出し以降の処理は実行しません。
+- 条件が真と評価される値（truthy）なら、`test.skip` は例外をスローしてテストをスキップします。呼び出し以降の処理は実行しません。
+- 偽と評価される値（falsy）なら何もしません。TypeScript は `boolean` を求めますが、JavaScript では `0` や未設定の環境変数なども受け付けます。
+- 文字列 1 つまたは `undefined` は常に理由として扱うため、呼び出すとスキップします。Playwright は `test.skip(undefined)` と `test.skip('')` を何もしない呼び出しとして扱います。
+- Promise は await し、関数は呼び出してから、その結果を条件として渡してください。
 - それまでに失敗がなければ、理由 `reason` とともに `skipped` と報告し、リトライしません。
 - それ以前のステップは、実行結果のままレポートに残ります。
 - 呼び出し前に `expect.soft` が失敗していれば、Playwright と同じく試行は失敗します。試行は `failed` となり、ソフトアサーションの失敗をエラーとして、スキップ理由を `skip` として保持します。通常の失敗と同じようにリトライします。
@@ -107,8 +113,9 @@ test.skip('not on this tenant'); // inside a body, always
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | セットアップテストで、条件が true か条件なしで呼び出した場合。他のテストがそのセッションに依存するため、セットアップテストはスキップできません。 |
-| `INVALID_ARGUMENT` | スキップしなかったテストの後、`afterEach` フックやテストスコープのフィクスチャの後処理で、条件が true か条件なしで呼び出した場合。テストの判定はすでに決まっています。Playwright はこの場合、成功したテストをスキップ扱いにします。失敗の後は失敗をそのまま残しますが、期待されるステータスはスキップに変わるため、`test.fail()` で予期した失敗は予期しない失敗になります。失敗したソフトアサーションや後処理などの先行するエラーがない、スキップしたテストの後では、呼び出しはエラーを記録しませんが、そのフックや後処理の残りは実行されません。 |
+| `INVALID_ARGUMENT` | セットアップテストで、真と評価される条件か条件なしで呼び出した場合。他のテストがそのセッションに依存するため、セットアップテストはスキップできません。 |
+| `INVALID_ARGUMENT` | 実行中のテスト、そのフック、またはそのフィクスチャ内で、条件に Promise または関数を渡した場合。 |
+| `INVALID_ARGUMENT` | スキップしなかったテストの後、`afterEach` フックやテストスコープのフィクスチャの後処理で、真と評価される条件か条件なしで呼び出した場合。テストの判定はすでに決まっています。Playwright はこの場合、成功したテストをスキップ扱いにします。失敗の後は失敗をそのまま残しますが、期待されるステータスはスキップに変わるため、`test.fail()` で予期した失敗は予期しない失敗になります。失敗したソフトアサーションや後処理などの先行するエラーがない、スキップしたテストの後では、呼び出しはエラーを記録しませんが、そのフックや後処理の残りは実行されません。 |
 | `COLLECTION_ERROR` | 条件付きの形式をテスト本体の外で呼び出した場合。 |
 | `COLLECTION_ERROR` | 登録時の形式を直列実行グループ内で呼び出した場合。代わりに直列実行の `describe` に [`skip`](#skip) を設定します。 |
 
@@ -134,7 +141,7 @@ test.todo('add checkout coverage');
 fixme と印を付けたスキップするテストを登録するか、実行中のテストを fixme としてスキップします。
 
 ```ts
-test.fixme('exports a PDF', async ({ app }) => {}); // at registration
+test.fixme('exports a PDF', async ({ screen }) => {}); // at registration
 test.fixme(platform === 'android', 'crashes on Android'); // inside a body
 test.fixme(); // inside a body, always
 ```
@@ -146,8 +153,9 @@ test.fixme(); // inside a body, always
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | セットアップテストで、条件が true か条件なしで呼び出した場合。他のテストがそのセッションに依存するため、セットアップテストはスキップできません。 |
-| `INVALID_ARGUMENT` | スキップしなかったテストの後、`afterEach` フックやテストスコープのフィクスチャの後処理で、条件が true か条件なしで呼び出した場合。`test.skip` と同じです。 |
+| `INVALID_ARGUMENT` | セットアップテストで、真と評価される条件か条件なしで呼び出した場合。他のテストがそのセッションに依存するため、セットアップテストはスキップできません。 |
+| `INVALID_ARGUMENT` | 実行中のテスト、そのフック、またはそのフィクスチャ内で、条件に Promise または関数を渡した場合。 |
+| `INVALID_ARGUMENT` | スキップしなかったテストの後、`afterEach` フックやテストスコープのフィクスチャの後処理で、真と評価される条件か条件なしで呼び出した場合。`test.skip` と同じです。 |
 | `COLLECTION_ERROR` | 条件付きの形式をテスト本体の外で呼び出した場合。収集時には `test.fixme(title, fn)` を使います。 |
 | `COLLECTION_ERROR` | 登録時の形式を直列実行グループ内で呼び出した場合。代わりに直列実行の `describe` に [`skip`](#skip) を設定します。 |
 
@@ -156,8 +164,8 @@ test.fixme(); // inside a body, always
 `test(title, fn)` と同じようにテストを 1 つ登録する関数を返します。条件が真と評価される場合、そのテストをスキップします。
 
 ```ts
-test.skipIf(process.platform === 'win32')('watches files', async ({ app }) => {});
-test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
+test.skipIf(process.platform === 'win32')('watches files', async ({ screen }) => {});
+test.skipIf(process.env.CI)('opens the system dialog', async ({ screen }) => {});
 ```
 
 - 条件はファイルの収集中、この呼び出し時に 1 回だけ読み取ります。`process.platform` や環境変数など、その時点でわかる値を使ってください。実行時にわかる条件には、本体内で [`test.skip(condition, reason)`](#test-skip) を呼び出します。
@@ -176,7 +184,7 @@ test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
 `test(title, fn)` と同じようにテストを 1 つ登録する関数を返します。条件が偽と評価される場合、そのテストをスキップします。
 
 ```ts
-test.runIf(process.platform === 'linux')('reads inotify events', async ({ app }) => {});
+test.runIf(process.platform === 'linux')('reads inotify events', async ({ screen }) => {});
 ```
 
 `test.runIf(condition)` は `test.skipIf(!condition)` と同じです。[`test.skipIf`](#test-skipif) のルールがすべて適用されます。
@@ -186,8 +194,8 @@ test.runIf(process.platform === 'linux')('reads inotify events', async ({ app })
 `test(title, fn)` と同じようにテストを登録する関数を返します。行ごとに 1 つ、行の順にテストを登録します。同じ手順を別のデータで実行するときに使います。
 
 ```ts
-test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { app }) => {
-  await app.open();
+test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { screen }) => {
+  await screen.navigate('/');
   // ...
 });
 
@@ -241,15 +249,16 @@ test.for([
 失敗を期待するテストを登録するか、実行中のテストにその印を付けます。
 
 ```ts
-test.fail('shows the cart badge', async ({ app, screen }) => {}); // at registration
+test.fail('shows the cart badge', async ({ screen }) => {}); // at registration
 test.fail(platform === 'web', 'tap on a display: contents element'); // inside a body
 test.fail('known gap'); // inside a body, always
-test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); // by option
+test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {}); // by option
 ```
 
 グループ内のすべてのテストに印を付けるには、[`describe.fail`](#describe-fail) を使います。
 
 - 呼び出し後もテスト本体は続行します。`beforeEach` フックから印を付けることもできます。
+- [`test.skip`](#test-skip) と同じく、偽と評価される条件では何もしません。文字列 1 つまたは `undefined` は、常にそのテストを失敗予定として印を付けます。
 - アサーションやアクションの失敗、スローされたエラー、タイムアウトは、テストを `passed` にします。レポートには理由とエラーが残ります。
 - 成功した場合は `UNEXPECTED_PASS` で `failed` になります。原因が修正されたら印を外してください。
 - インフラのエラー、中断、`beforeAll` や `afterAll` の失敗、`INVALID_ARGUMENT` のような API の誤用は、引き続きテストを失敗させます。
@@ -258,7 +267,8 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); 
 
 | エラー | 発生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | セットアップテスト、直列実行グループのメンバー、`afterEach` フック、フィクスチャの後処理で、条件が true の場合。 |
+| `INVALID_ARGUMENT` | 実行中のテスト、そのフック、またはそのフィクスチャ内で、条件に Promise または関数を渡した場合。 |
+| `INVALID_ARGUMENT` | セットアップテスト、直列実行グループのメンバー、`afterEach` フック、フィクスチャの後処理で、真と評価される条件を指定した場合。 |
 | `COLLECTION_ERROR` | 条件付きの形式をテスト本体の外で呼び出した場合、または直列実行グループ内で `fail` オプションを使った場合。 |
 
 #### `test.setTimeout`
@@ -266,9 +276,9 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); 
 実行中のテストのタイムアウトをテスト本体または `beforeEach` フックから変更します。`beforeAll` フックの中では、そのフック自身のタイムアウトを変更します。
 
 ```ts
-test('imports a large file', async ({ app }) => {
+test('imports a large file', async ({ screen }) => {
   test.setTimeout(180_000);
-  await app.open('/import');
+  await screen.navigate('/import');
 });
 ```
 
@@ -288,9 +298,9 @@ test('imports a large file', async ({ app }) => {
 Playwright の `test.slow()` と同じく、実行中のテストのタイムアウトを 3 倍にします。テスト本体または `beforeEach` フックから呼び出します。`beforeAll` フックから呼び出すと、そのフックのタイムアウトを 3 倍にします。
 
 ```ts
-test('imports a large file', async ({ app }) => {
+test('imports a large file', async ({ screen }) => {
   test.slow();
-  await app.open('/import');
+  await screen.navigate('/import');
 });
 test('renders the report', async ({ platform }) => {
   test.slow(platform === 'ios', 'the simulator renders slowly');
@@ -299,11 +309,12 @@ test('renders the report', async ({ platform }) => {
 
 - その時点で有効なタイムアウトを 3 倍にします。[`test.setTimeout`](#test-settimeout) と同じく試行の開始から数え、その規則に従います。`test.setTimeout(10_000)` の後なら 30 秒になります（上限は 2147483647 ミリ秒）。
 - Playwright と同じく、1 回の試行で効くのは 1 回だけです。本体や `beforeEach` フックでの 2 回目以降の呼び出しは何もしません。後から `test.setTimeout` を呼ぶとタイムアウトは置き換わります。
-- 条件が偽なら何もしません。理由は読み手のためのもので、レポートには残りません。
+- [`test.skip`](#test-skip) と同じく、偽と評価される条件では何もしません。文字列 1 つまたは `undefined` は、初回の呼び出しで常にタイムアウトを 3 倍にします。レポートには理由を含めません。
 - `test.slow(title, fn)` はありません。本体の最初で `test.slow()` を呼ぶか、`timeout` を渡してください。
 
 | エラー | 発生条件 |
 | --- | --- |
+| `INVALID_ARGUMENT` | テスト本体またはフック内で、条件に Promise または関数を渡した場合。 |
 | `INVALID_ARGUMENT` | `afterEach` フック、`afterAll` フック、フィクスチャの後処理から呼び出した場合。テストやフックの終了後も動き続けているコードから呼び出した場合も同様です。 |
 | `COLLECTION_ERROR` | 実行中のテストやフックの外で呼び出した場合（条件が偽でも同様）、または `test.slow(title, fn)`。そこでは `timeout` オプションを使ってください。 |
 
@@ -312,7 +323,8 @@ test('renders the report', async ({ platform }) => {
 任意の名前を付けた 1 つのステップとして関数を実行します。レポートにはその名前が表示され、関数内で行われた呼び出しがその下にネストされます。
 
 ```ts
-test('buys a ticket', async ({ screen }) => {
+test('buys a ticket', async ({ app, screen }) => {
+  await app.open();
   await test.step('Log in as test user', async () => {
     await screen.getByLabel('Email').fill('ada@example.com');
     await screen.getByRole('button', 'Log in').tap();
@@ -326,7 +338,7 @@ test('buys a ticket', async ({ screen }) => {
 - 関数が例外をスローすると、ステップは失敗になり、エラーはテストに伝わります。続行したい場合はキャッチしてください。
 - テスト本体、`beforeEach` や `afterEach` フック、またはフィクスチャから呼び出します。`beforeAll` や `afterAll` フック、ワーカーフィクスチャでは関数は実行されますが、レポートにステップは記録されません。
 - フィクスチャ内では、`use()` の前または後に呼び出します。テストスコープのフィクスチャで `use()` を囲むように `test.step` を呼ぶと、テストは `STEP_NOT_AWAITED` で失敗します。
-- 内部で [`expect.soft`](/reference/expect#soft-assertions) が失敗しても、ステップ自体は失敗になりません。内部で `test.skip()` を呼ぶとテストがスキップされ、ステップは成功になります。
+- 内部で [`expect.soft`](/reference/expect#soft-assertions) が失敗しても、ステップ自体は失敗になりません。ステップ内で `test.skip()` を呼ぶと、ステップは失敗せずに終了します。テストやフック自体は、スキップ以外の判定後の後処理でのスキップ拒否を含め、引き続き [`test.skip()` のルール](#test-skip)に従います。
 - [`e2e run --step`](/reference/cli#e2e-run) は `test.step` 自体ではなく、その内部の各呼び出しの前で停止します。
 
 | エラー | 発生条件 |
@@ -340,12 +352,12 @@ test('buys a ticket', async ({ screen }) => {
 ローカルで実行対象を絞るテストを 1 つ登録します。
 
 ```ts
-test.only('pays', async ({ app }) => {
-  await app.open('/checkout');
+test.only('pays', async ({ screen }) => {
+  await screen.navigate('/checkout');
 });
 ```
 
-ほかのテストは `filtered` と報告します。CI でこの指定があると、`ONLY_IN_CI` で実行が失敗します。グループ内のすべてのテストに絞るには [`describe.only`](#describe-only) を使います。
+ほかのテストは `filtered` と報告します。ファイル引数と `--selection` は、どのテストに絞れるかを制限します。CI では、その範囲内に対象を絞ったテストがあると、`ONLY_IN_CI` で実行が失敗します。グループ内のすべてのテストに絞るには [`describe.only`](#describe-only) を使います。
 
 #### `test.setup`
 
@@ -354,8 +366,8 @@ test.only('pays', async ({ app }) => {
 ```ts
 import { credentials } from 'e2e';
 
-test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, session }) => {
-  await app.open('/login');
+test.setup('authenticate', { sessions: ['member'] }, async ({ screen, session }) => {
+  await screen.navigate('/login');
   await screen.getByLabel('Email').fill(credentials.user('member').username);
   await screen.getByLabel('Password').fill(credentials.user('member').password);
   await screen.getByRole('button', 'Sign in').tap();
@@ -365,7 +377,7 @@ test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, sessi
 
 - `test.setup` は `describe` 内ではなく、トップレベルに置きます。
 - [`sessions`](#sessions) オプションで名前を宣言します。
-- テストは `session` オプションで保存済みセッションを利用します。
+- テストは [`session`](#session) オプションで保存済みセッションを利用します。
 - セットアップの本体には、追加のフィクスチャ `session` が渡されます。
 
 ```ts
@@ -384,17 +396,37 @@ export interface SetupSession {
 
 ```ts
 import { test as base } from 'e2e';
-import type { Device } from '@e2e-dev/mobile';
+import type { MobileFixtures } from '@e2e-dev/mobile';
 
-export const test = base.extend<{ device: Device }>(); // types only
+export const test = base.extend<MobileFixtures>(); // types only
 ```
 
-- 引数なしの `extend` は型だけを絞り込みます。実行時には同じ `test` を返し、エンジンが提供する組み込みフィクスチャの型を付けます。実行時のフィクスチャは、引き続きターゲットのエンジンから解決します。グローバルな `declare module` による拡張なしで、デバイス、デスクトップ、Web の API に型を付けられます。
+- 引数なしの `extend` は型だけを絞り込み、実行時には同じ `test` を返します。ランナーはエンジンのコンテキスト型から `app`、`screen`、`context` を導出します。エンジンは [`launch`](/reference/context#launch) のオーバーロードを特殊化することもできます。その他の絞り込みは元のフィクスチャと互換性を保つ必要があります。フィクスチャの型はエンジンパッケージのメインエントリーからインポートしてください。`/engine` エントリーは自動化用の型をエクスポートします。
 - 定義を渡すと、独自のフィクスチャを追加します。[独自のフィクスチャ](#your-own-fixtures)を参照してください。
 - 型引数は次の順序で指定します。
   1. テストフィクスチャ。
-  2. [ワーカーフィクスチャ](#worker-fixtures)。`beforeAll` と `afterAll` でも利用できます。`@e2e-dev/mobile` の `device`、`app`、`screen` はここに型指定されています。
+  2. [ワーカーフィクスチャ](#worker-fixtures)。`beforeAll` と `afterAll` でも利用できます。
   3. 設定の型（`typeof config`）。設定からフィクスチャの型を導出するために使います。[ターゲットをまたいだエンジンフィクスチャ](#engine-fixtures-across-targets)を参照してください。
+
+#### `createTest`
+
+`config` に紐づいた `test` 関数を返します。`config` 内のすべてのターゲットと [`services`](/reference/config#services) エントリーのテストフィクスチャ・ワーカーフィクスチャの型が付きます。
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+```
+
+- `test.extend<{}, {}, typeof config>()` を書かずに、`config` からターゲット、プラットフォーム、サービスの型を直接推論します。ターゲットの型が推論されるよう、`e2e.config.ts` は [`defineConfig`](/reference/config#defineconfig) または `as const satisfies E2EConfig` で書いてください。
+- 推論されたエンジンおよびサービスのフィクスチャの上に独自のフィクスチャを追加するには、返された `test` に `.extend(...)` をつなげます。
+- 共有パッケージからフィクスチャを公開する場合は、`dependencies` または `peerDependencies` に `@e2e-dev/core` を含めてください。これにより、pnpm 環境でも TypeScript がパッケージの型宣言内でエンジンの型を参照できます。
+- `--config` で別の設定を読み込むと、このフィクスチャからテストやフックを収集する際に `COLLECTION_ERROR` をスローします。元の設定を新しいオブジェクトにスプレッドする CI 用設定も該当します。同じオブジェクトを変更して別ファイルから再エクスポートすることも避けてください。ランナーは 2 つのエクスポートを区別できず、フィクスチャの型と実行するターゲットが食い違う可能性があります。CI 用の上書きには 1 つの設定内で `process.env.CI` を使ってください。
+- 長時間稼働する `e2e/runner` プロセスでは、不一致エラーやインライン設定での実行の後に一致する設定ファイルで実行する前にプロセスを再起動してください（CLI、`--watch`、`e2e mcp` には影響しません）。
+- 設定は `import config from '../e2e.config.js'` のようにプレーンなパスでインポートしてください（クエリ文字列やハッシュがあると、設定ファイルでの実行時にチェックに失敗します）。
+- 生成されるプロジェクト構成については [`e2e init`](/reference/cli#e2e-init) を参照してください。
 
 #### `describe`
 
@@ -470,14 +502,14 @@ describe.only('checkout', () => {
     test('refunds a card', async ({ screen }) => {}); // runs
   });
 });
-test('signs in', async ({ app }) => {}); // filtered
+test('signs in', async ({ screen }) => {}); // filtered
 describe('checkout', { only: true }, () => {}); // the same, by option
 ```
 
 - 対象を絞ったグループと `test.only` は併用できます。対象のテストはすべて実行し、ほかのテストは `filtered` と報告します。
 - 対象を絞ったグループの内側に `test.only` や `describe.only` があると、Playwright と同じくそのグループの対象が狭まり、グループ内では内側で対象にしたテストだけを実行します。
 - 対象を絞ったグループ内のスキップしたテストも対象のままで、`explicit`、`fixme`、`todo` のうち自身のスキップ原因で報告します。
-- 対象を絞ったグループがあると、CI では `ONLY_IN_CI` で実行が失敗します。
+- CI は [`test.only`](#test-only) と同じ範囲で対象を絞ったグループを検査します。
 - 直列実行グループはグループ全体を対象にできます。
 
 | エラー | 発生条件 |
@@ -485,7 +517,13 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | `COLLECTION_ERROR` | グループが serial グループの内側にある場合。 |
 | `COLLECTION_ERROR` | `describe.only` に `only` オプションを指定した場合。型エラーにもなります。 |
 
+</Fold>
+
 ### フック
+
+フックの順序はファイル内の位置ではなく、スコープの入れ子関係で決まります。テストより後に宣言したフックも、そのテストに適用されます。
+
+<Fold>
 
 | フック | 実行タイミング |
 | --- | --- |
@@ -494,15 +532,13 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | [`beforeAll`](#beforeall) | スイートのインスタンスごとに 1 回 |
 | [`afterAll`](#afterall) | スコープ内の最後のテスト後 |
 
-フックの順序はファイル内の位置ではなく、スコープの入れ子関係で決まります。テストより後に宣言したフックも、そのテストに適用されます。
-
 #### `beforeEach`
 
 テストの各試行を準備するフックを登録します。
 
 ```ts
-test.beforeEach(async ({ app }) => {
-  await app.open('/');
+test.beforeEach(async ({ screen }) => {
+  await screen.navigate('/');
 });
 ```
 
@@ -515,8 +551,8 @@ test.beforeEach(async ({ app }) => {
 テストの各試行を後処理するフックを登録します。
 
 ```ts
-test.afterEach(async ({ app }) => {
-  await app.screenshot('after');
+test.afterEach(async ({ screen }) => {
+  await screen.screenshot('after');
 });
 ```
 
@@ -530,9 +566,8 @@ test.afterEach(async ({ app }) => {
 スイートのインスタンスを準備するフックを登録します。そのインスタンスで初めてスコープに入るときに、1 回実行します。
 
 ```ts
-test.beforeAll(async ({ database, device }) => {
+test.beforeAll(async ({ database }) => {
   await database.seed();
-  await device.setPermission('camera', 'deny'); // a mobile target
 });
 ```
 
@@ -540,12 +575,10 @@ test.beforeAll(async ({ database, device }) => {
 
 受け取るのは[ワーカーフィクスチャ](#worker-fixtures)だけです。
 
-- そのターゲットでスコープがワーカーになる[組み込みフィクスチャ](#fixtures)。`platform`、`services` と、モバイルターゲットでは `device`、`app`、`screen` です。
+- スコープがワーカーになる[組み込みフィクスチャ](#fixtures)（`platform` と `services`）。
 - フックの登録に使った `test` のワーカーフィクスチャ。フックが指定したものと、`auto: true` で宣言したものをセットアップします。
 
-ブラウザターゲットでは、`browser`、`app`、`screen` はテストフィクスチャです。UI のセットアップは `beforeEach` に置いてください。
-
-モバイルターゲットでは、`beforeAll` と `afterAll` フックは何も起動しません。エンジンを開けない場合や、実行が中断された場合も、フックは実行します。その場合、`device`、`app`、`screen` を読み取ると、理由を示す例外をスローします。オープンに失敗した場合は、フェーズ `launch` の 1 件の実行エラーになります。
+`screen` と `context` はすべてのターゲットでテストフィクスチャのため、スイートのフックがアプリを開くことはありません。UI のセットアップは `beforeEach` に置くか、構築した状態を [`test.setup`](#test-setup) で保存してください。
 
 スイートのフックが実行したステップは、どのテストの記録にも含まれません。失敗した場合、エラーにはそのフックのスコープが示されます。
 
@@ -568,20 +601,19 @@ afterAll(async () => {
 
 失敗した後も、テストが入ったすべてのスコープ（`beforeAll` がないスコープも含む）で `afterAll` を実行します。ワーカー自体が強制終了された場合は実行できません。[`beforeAll`](#beforeall) と同じフィクスチャを受け取り、`cleanupTimeout` 以内に完了する必要があります。例外をスローすると、`beforeAll` と同じく `HOOK_FAILED` になります。
 
-#### イベントループのブロック
-
-フィクスチャ、`beforeEach`、テスト本体、`afterEach` の `while (true) {}` などでワーカーのイベントループをブロックするテストは、そのワーカー自身ではタイムアウトできません。
-
-- テストのタイムアウトからさらに `cleanupTimeout`（最低 5 秒）が過ぎてもワーカーが応答しなければ、ランナーが強制終了します。
-- その試行は、先行する試行の後に、`TEST_TIMEOUT` を伴う `timed-out` として報告します。アーティファクトはなく、リトライしません。
-- ファイル内の残りのテストは、新しいワーカーで実行します。直列実行グループでは、その後のメンバーをスキップします。
-- `beforeAll` または `afterAll` がブロックした場合は、実行全体が停止したままになります。
-
-<Note>
-テスト開始時にデバッガーが接続されているワーカー（エディターの自動接続や `NODE_OPTIONS=--inspect=0` など）は、この仕組みでは強制終了しません。ブレークポイントで停止したままにできるためです。インライン設定やメモリー上のテストによるプログラムからの実行は、ランナー自身のプロセスで動き、強制終了できるワーカーがありません。イベントループをブロックすると、そのまま停止します。
-</Note>
+</Fold>
 
 ### オプション
+
+`test` は `serial` と `parallel` 以外を受け付けます。`describe` はすべてのオプションを受け付けます。`test.setup` では保存するセッションを列挙する `sessions` が必須で、`session`、`only`、`skip`、`fail` は受け付けません。
+
+優先順位は、テスト、最も近いグループ、外側のグループ、設定、組み込みのデフォルト値の順です。[直列実行グループ](#serial)内では、グループの `retries`、`trace`、`video` を適用します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | その呼び出しが受け付けないオプションキーがある場合（`{ timout: 1000 }`）。タイプミスと思われる場合は最も近い既知のキーを、それ以外は受け付けるすべてのキーをエラーに表示します。 |
+
+<Fold>
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
@@ -593,29 +625,22 @@ afterAll(async () => {
 | [`only`](#only) | `boolean` | - |
 | [`platforms`](#platforms) | `readonly string[]` | - |
 | [`targets`](#targets) | `readonly string[]` | すべてのターゲット |
-| `session` | `string` | - |
+| [`session`](#session) | `string` | - |
 | [`agentContext`](#agentcontext) | `string` | - |
 | [`agent`](#agent) | `string \| readonly string[]` | 実行全体のエージェント |
 | [`trace`](#trace) | `RecordingMode` | 実行全体の設定 |
 | [`video`](#video) | `RecordingMode` | 実行全体の設定 |
+| [`failOnAppError`](#failonapperror) | `boolean` | ターゲットの設定 |
 | [`serial`](#serial) | `boolean` | - |
 | [`parallel`](#parallel) | `boolean` | - |
 | [`sessions`](#sessions) | `readonly string[]` | - |
-
-`test` は `serial` と `parallel` 以外を受け付けます。`describe` はすべてのオプションを受け付けます。`test.setup` では保存するセッションを列挙する `sessions` が必須で、`session`、`only`、`skip`、`fail` は受け付けません。
-
-優先順位は、テスト、最も近いグループ、外側のグループ、設定、組み込みのデフォルト値の順です。[直列実行グループ](#serial)内では、グループの `retries`、`trace`、`video` を適用します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `COLLECTION_ERROR` | その呼び出しが受け付けないオプションキーがある場合（`{ timout: 1000 }`）。タイプミスと思われる場合は最も近い既知のキーを、それ以外は受け付けるすべてのキーをエラーに表示します。 |
 
 #### `timeout`
 
 試行の期限までの時間をミリ秒で指定します。最も内側の指定を優先します。
 
 ```ts
-test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // default: config.timeout
+test('imports a large file', { timeout: 300_000 }, async ({ screen }) => {}); // default: config.timeout
 ```
 
 `timeout` は正の安全な整数で、最大 2147483647（約 24 日）です。
@@ -625,7 +650,7 @@ test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // de
 失敗したテストをリトライする回数です。
 
 ```ts
-test('checks out', { retries: 2 }, async ({ app }) => {}); // default: config.retries
+test('checks out', { retries: 2 }, async ({ screen }) => {}); // default: config.retries
 ```
 
 0〜10 の整数で指定します。どの失敗がリトライ対象になるかは [`retries`](/reference/config#retries) を参照してください。
@@ -645,7 +670,7 @@ describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
 収集時にテストをスキップします。文字列は理由になります。どれかの階層に真と評価される値があればスキップします。実行時の `test.skip` を含むスキップ理由は、報告前にシークレットの秘匿とサニタイズを行い、UTF-8 で 8,192 バイトに制限します。
 
 ```ts
-test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ app }) => {});
+test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ screen }) => {});
 ```
 
 #### `fail`
@@ -653,7 +678,7 @@ test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ app }) 
 テストの失敗を期待します。[`test.fail`](#test-fail) を参照してください。文字列は理由になります。いずれかの階層で `true` または任意の文字列を指定すると印が付き、最も内側の理由が優先されます。直列実行グループ自体、その内側、または外側では使えません。
 
 ```ts
-test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {});
+test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {});
 describe('legacy checkout', { fail: 'old payment form' }, () => {});
 ```
 
@@ -662,7 +687,7 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 ローカルでこのテスト、またはグループ内のすべてのテストに実行対象を絞ります（[`describe.only`](#describe-only) を参照）。CI では `ONLY_IN_CI` で拒否します。
 
 ```ts
-test('pays', { only: true }, async ({ app }) => {});
+test('pays', { only: true }, async ({ screen }) => {});
 describe('checkout', { only: true }, () => {});
 ```
 
@@ -671,8 +696,10 @@ describe('checkout', { only: true }, () => {});
 テストを実行するプラットフォームです。それ以外のターゲットではスキップします。最も内側の指定を優先します。
 
 ```ts
-test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
+test('uses Face ID', { platforms: ['ios'] }, async ({ screen }) => {});
 ```
+
+- 同じファイル内で互いに素な `platforms` を持つテストは、タイトルパスを共有できます。
 
 #### `targets`
 
@@ -684,7 +711,7 @@ describe('developer tools', { targets: ['devtools'] }, () => {});
 ```
 
 - `platforms` も同時に指定した場合、両方に一致するターゲットでのみ実行します。
-- `targets` はフィクスチャの型を変えません。型を絞るには `platforms` を追加してください。
+- テストでは、`targets` によって [`services`](#services) を含む[フィクスチャの型が選択したターゲットに絞り込まれます](#engine-fixtures-across-targets)。`test.each`、`test.for`、`test.skipIf`、`test.runIf`、`test.setup` でも同様です。`name` のないターゲットはエンジンのプラットフォームで一致します。
 - 選択されたテストが依存する `test.setup` は、そのテストのターゲットでも実行される必要があります。
 
 | エラー | 発生条件 |
@@ -696,7 +723,7 @@ describe('developer tools', { targets: ['devtools'] }, () => {});
 セットアップテストが保存したセッションです。テスト本体の実行前に復元します。
 
 ```ts
-test('sees the dashboard', { session: 'member' }, async ({ app }) => {});
+test('sees the dashboard', { session: 'member' }, async ({ screen }) => {});
 ```
 
 [`test.setup`](#test-setup) を参照してください。
@@ -742,7 +769,8 @@ test('checkout', { trace: 'retain-on-failure' }, async ({ agent }) => {});
 実行全体の設定に代えて、このテストのどの試行で動画を記録するかを指定します。
 
 ```ts
-test('checkout', { video: 'on' }, async ({ agent }) => {
+test('checkout', { video: 'on' }, async ({ app, agent }) => {
+  await app.open();
   await agent.act('Buy the first product in the catalog');
 });
 ```
@@ -752,7 +780,27 @@ test('checkout', { video: 'on' }, async ({ agent }) => {
 
 | エラー | 発生条件 |
 | --- | --- |
-| `UNSUPPORTED_ARTIFACT` | いずれかの試行を録画するモードで、ターゲットのエンジンが録画に対応しない場合。テスト開始前に、該当テスト名を示して失敗します。 |
+| `UNSUPPORTED_CAPABILITY` | 動画を記録する試行を開始するときに、ハンドルが `artifacts.startVideo` を実装していない場合。 |
+
+#### `failOnAppError`
+
+実行全体の [`failOnAppError`](/reference/config#failonapperror) に代えて、アプリが未捕捉のエラーをスローしたときにテストを失敗させるかどうかを指定します。
+
+```ts
+test.describe('checkout', { failOnAppError: true }, () => {
+  test('pays', async ({ app }) => {});
+
+  test('shows the planted bug', { failOnAppError: false }, async ({ app }) => {});
+});
+```
+
+- 最も内側の値がターゲットや設定の値より優先されます。
+- 直列実行グループの各メンバーは独自の値を保持します。
+
+| エラー | 発生条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | 値が `true` でも `false` でもない場合。 |
+| `UNSUPPORTED_CAPABILITY` | `true` かつターゲットのセッションがエラーを報告しない場合。オフにするか、[`targets`](#targets) または [`platforms`](#platforms) でそのターゲットからテストを外してください。`true` かつクライアントのセッションがエラーを報告しない場合に [`launch`](/reference/context#launch) からも発生します。 |
 
 #### `serial`
 
@@ -773,7 +821,7 @@ describe('checkout', { serial: true }, () => {
 | エラー | 発生条件 |
 | --- | --- |
 | `COLLECTION_ERROR` | メンバーが `retries`、`trace`、`video`、`session`、`sessions`、`platforms`、`targets`、`skip`、`only`、または入れ子の `serial` を指定した場合。 |
-| `COLLECTION_ERROR` | グループ内の `describe` が `targets` を指定した場合。 |
+| `COLLECTION_ERROR` | グループ内の `describe` が `trace`、`video`、`session`、`sessions`、`platforms`、`targets`、`skip`、`only`、`fail` のいずれかを指定した場合。 |
 | `COLLECTION_ERROR` | メンバーが `test.skip(title, fn)`、`test.todo(title)`、`test.skipIf`、`test.runIf`、または `test.fixme(title, fn)` で登録された場合。 |
 
 #### `parallel`
@@ -807,11 +855,11 @@ describe('reports', { parallel: true }, () => {
 
 同じ名前で 2 つの用途があります。`test` ではテストが追加のコンテキストを開始するセッションを列挙し、`test.setup` ではセットアップが保存するセッションを列挙します。
 
-`test` と `describe` では、[`context.create({ name, session })`](/reference/context#create) で追加のコンテキストを開始するための保存済みセッションを指定します。`session` と同様に、それらのセットアップテストが先に実行されます。最も内側の指定を優先します。
+`test` と `describe` では、[`launch({ name, session })`](/reference/context#launch) で追加のコンテキストを開始するための保存済みセッションを指定します。[`session`](#session) と同様に、それらのセットアップテストが先に実行されます。最も内側の指定を優先します。
 
 ```ts
-test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
 });
 ```
 
@@ -827,44 +875,53 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 | --- | --- |
 | `COLLECTION_ERROR` | セッション名の配列でない値、重複した名前、またはどのセットアップテストも保存しない名前が指定された場合。 |
 
+</Fold>
+
 ### フィクスチャ
 
-組み込みフィクスチャは、`test.extend` なしで `test` が持つフィクスチャです。すべてのエンジンに共通する 7 つと、ターゲットのエンジンが提供するものがあります。それぞれに、エンジンごとのスコープがあります。
+すべてのエンジンは、`test.extend` なしで次の組み込みフィクスチャを提供します。エンジンは `context`、`screen`、`app` にメソッドを追加します。たとえば、Web は `context.cookies()` と `screen.evaluate()` を、モバイルは `context.setLocale()` を、Electron は `app.evaluate()` を追加します。
 
-| 組み込みフィクスチャ | 型 | Web | モバイル |
-| --- | --- | --- | --- |
-| [`agent`](/reference/agent) | `Agent` | テスト | テスト |
-| [`app`](/reference/app) | `App` | テスト | ワーカー |
-| [`screen`](/reference/screen) | `Screen` | テスト | ワーカー |
-| [`context`](/reference/context) | `Context` | テスト | テスト |
-| `platform` | `string` | ワーカー | ワーカー |
-| [`request`](/reference/request) | `APIRequest` | テスト | テスト |
-| [`services`](#services) | `Record<string, unknown>` | ワーカー | ワーカー |
-| [`session`](#test-setup) | `SetupSession` | テスト | テスト |
-| [`browser`](/reference/web) | `Browser` | テスト | - |
-| [`device`](/reference/mobile#device) | `Device` | - | ワーカー |
+| 組み込みフィクスチャ | 型 | スコープ |
+| --- | --- | --- |
+| [`agent`](/reference/agent) | `Agent` | テスト |
+| [`screen`](/reference/screen) | `Screen` | テスト |
+| [`app`](/reference/app) | `App` | テスト |
+| [`context`](/reference/context) | `Context` | テスト |
+| [`launch`](/reference/context#launch) | `LaunchFixture` | テスト |
+| `platform` | `string` | ワーカー |
+| [`request`](/reference/request) | `APIRequest` | テスト |
+| [`services`](#services) | `Record<string, unknown>` | ワーカー |
+| [`session`](#test-setup) | `SetupSession` | テスト |
+
+- `screen` は、テスト全体を通してそのテストのコンテキストの最初の画面です。
+- `platform` はターゲットのプラットフォームラベル（`web`、`ios`、`android`、またはエンジン独自の文字列）です。
+- `request` のパスはアプリの URL を基準に解決します。
+
+`app` はアプリの起動と終了を行います。テストでは、最初の画面読み取りや操作の前に `app.open()` または `screen.navigate()` を呼び出してください。0.27.0 で削除された呼び出しについては、[app の移行表](/reference/app#migration)を参照してください。
+
+モバイルを含め、すべてのエンジンで `app`、`context`、`screen` を使います。エンジンは `browser`、`device`、`electron`、`desktop` フィクスチャを提供しなくなりました。これらの名前は `test.extend()` で独自に定義できます。
 
 スコープによって、組み込みフィクスチャを使えるコードが決まります。
 
 - テストフィクスチャは、1 回のテスト試行に属します。テスト本体、`beforeEach`、`afterEach` が受け取ります。
 - ワーカーフィクスチャは、テストより長く存続します。`beforeAll`、`afterAll`、[ワーカーフィクスチャ](#worker-fixtures)も受け取ります。
 
-独自のエンジンでは、[`isolation`](/reference/engine#lifecycle) でスコープを設定します。
-
 `session` は `test.setup` の本体だけに渡されます。それ以外のフィクスチャは、[独自のフィクスチャ](#your-own-fixtures)です。
 
-エンジン固有のフィクスチャは、そのフィクスチャを持たないエンジンのターゲットでは `undefined` になります。[ターゲットをまたいだエンジンフィクスチャ](#engine-fixtures-across-targets)を参照してください。
+1 つのプラットフォーム固有のメソッドを使う前に、`context.platform` を確認してください。[ターゲットをまたいだエンジンフィクスチャ](#engine-fixtures-across-targets)を参照してください。
 
-テスト本体、フック、フィクスチャ関数は、最初の引数の分割代入で、使うフィクスチャを指定します（`async ({ app, screen }) => {}`）。[`test.each`](#test-each) や [`test.for`](#test-for) の本体は、行のあとの引数で指定します。
+テスト本体、フック、フィクスチャ関数は、最初の引数の分割代入で、使うフィクスチャを指定します（`async ({ screen, context }) => {}`）。[`test.each`](#test-each) や [`test.for`](#test-for) の本体は、行のあとの引数で指定します。
 
 | エラー | 発生条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | ターゲットで実行するテスト、またはそのフックが、設定内のどのターゲットにもないフィクスチャを指定した場合。テストはひとつも実行されません。 |
-| `COLLECTION_ERROR` | テスト本体、フック、フィクスチャ関数が、オブジェクト全体（`async (fixtures) => {}`）、残余プロパティ（`{ app, ...rest }`）、または計算プロパティを受け取る場合。パラメーターを読み取れないバインド済み関数（`fn.bind()`）の場合も同様です。 |
+| `COLLECTION_ERROR` | `beforeAll` または `afterAll` フック、あるいはワーカーフィクスチャがテストフィクスチャ（`screen` や `context` など）を指定した場合。または、タイプミスなど、組み込みフィクスチャでも[独自のフィクスチャ](#your-own-fixtures)でもない名前を指定した場合。テストはひとつも実行されません。 |
+| `COLLECTION_ERROR` | テスト本体、フック、フィクスチャ関数が、オブジェクト全体（`async (fixtures) => {}`）、残余プロパティ（`{ screen, ...rest }`）、または計算プロパティを受け取る場合。パラメーターを読み取れないバインド済み関数（`fn.bind()`）の場合も同様です。 |
 
 <Note>
-組み込みフィクスチャは遅延取得します。パラメーターリストで分割代入すると、テスト本体の最初の文より前に取得します。[独自のフィクスチャ](#your-own-fixtures)は、最初の `beforeEach` より前にセットアップします。
+アプリは自動的には開きません。テストでは最初に [`app.open()`](/reference/app#open) または `screen.navigate()` を呼び出してください。それより前の画面読み取りや操作は `APP_NOT_OPEN` で失敗します。[`request`](/reference/request) だけを呼ぶテストはアプリを開きません。[独自のフィクスチャ](#your-own-fixtures)は、最初の `beforeEach` より前にセットアップします。
 </Note>
+
+<Fold>
 
 #### `services`
 
@@ -876,10 +933,10 @@ import type config from '../e2e.config.ts';
 
 const test = base.extend<{}, {}, typeof config>();
 
-test('signing up sends one welcome email', async ({ app, screen, services }) => {
+test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
 
-  await app.open('/');
+  await screen.navigate('/');
   await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -891,6 +948,14 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 ```
 
 すべてのワーカーが各サービスの 1 つのインスタンスを共有するため、テストは他のテストが作成した状態を観測できます。
+
+[`autoStart: false`](/reference/config#services) のサービスは、[`needs`](/reference/config#needs) にそのサービスを列挙したターゲットでのみ利用でき、それ以外のターゲットでは `undefined` になります。
+
+```ts
+test('charges a card', { targets: ['shop'] }, async ({ services }) => {
+  await services.payments.charge(100);
+});
+```
 
 | エラー | 発生条件 |
 | --- | --- |
@@ -906,15 +971,16 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 import { test as base } from '@e2e-dev/web';
 
 export const test = base.extend<{ workspace: Workspace }>({
-  workspace: async ({ browser }, use) => {
+  workspace: async ({ context }, use) => {
     const workspace = await createWorkspace();
-    await signIn(browser, workspace);
+    await signIn(context, workspace);
     await use(workspace); // the hooks and the body run here
     await workspace.cleanup(); // teardown, after the body even when it failed
   },
 });
 
 test('renames the workspace', async ({ workspace, screen }) => {
+  await screen.navigate('/settings');
   await screen.getByLabel('Name').fill(`${workspace.name} (renamed)`);
 });
 ```
@@ -968,43 +1034,42 @@ export const test = base.extend<{}, { database: Database }>({
 - セットアップは、テストまたはスイートのフックが、そのフィクスチャか、それを指定するフィクスチャを初めて指定したときに、そのテストまたはフックのタイムアウト内で実行します。セットアップに失敗すると、そのテストまたはフックが失敗し、次のテストまたはフックが改めてセットアップします。
 - `[fn, { scope: 'worker', auto: true }]` は、指定の有無にかかわらず、その `test` から登録した最初のテストまたはスイートのフックでセットアップします。
 - 後処理は、ワーカーの終了時、エンジンを破棄する前に、最後にセットアップしたものから順に実行します。それぞれに `cleanupTimeout` があります。例外をスローした後処理は、フェーズ `cleanup` の実行エラーになります。
-- 参照できるのはワーカーフィクスチャだけです。そのターゲットでスコープがワーカーになる[組み込みフィクスチャ](#fixtures)、拡張元の `test` のワーカーフィクスチャ、同じ呼び出しで宣言したワーカーフィクスチャです。テストフィクスチャを指定すると `COLLECTION_ERROR` になります。
-- モバイルターゲットでは、ワーカーフィクスチャが受け取った `device`、`app`、`screen` は、呼び出した時点で実行中のテストまたはフックの中で動作します。フィクスチャがそのいずれかを指定していれば、後処理でもデバイスを操作できます。
+- 参照できるのはワーカーフィクスチャだけです（`platform`、`services`、拡張元の `test` のワーカーフィクスチャ、同じ呼び出しで宣言したワーカーフィクスチャ）。`screen` や `context` のようなテストフィクスチャを指定すると `COLLECTION_ERROR` になります。
 - 共有するワーカーフィクスチャは、テストファイルからインポートするモジュールに置いてください。Node.js では、失敗後のモジュール再読み込みやフック登録のためにランナーが値を再利用できるよう、フィクスチャの登録を同期的に保ってください。フィクスチャのモジュールやその依存先にトップレベル `await` があると、先のインスタンスが有効なまま再読み込み時にもう一度セットアップが走ることがあります。非同期のセットアップはフィクスチャ関数の中で `await` してください。保持されるのはフィクスチャの値だけで、モジュールの変数ではありません。フックを登録するモジュールは、それをインポートするテストファイルごとに再評価されるため、共有する状態はフィクスチャの値を通してテストに渡してください。
 - 別のワーカーフィクスチャを指定するワーカーフィクスチャは、そのフィクスチャを `extend` で上書きする `test` ごとに（直接でも中間のフィクスチャ経由でも）別々のインスタンスを持ちます。`account` から作られる `client` は、`test` 用と `adminTest = test.extend({ account })` 用にそれぞれ 1 回ずつセットアップされ、各テストは自身のアカウントのクライアントを受け取ります。チェーン上で指定するすべてのフィクスチャを共有するテスト同士は、同じインスタンスを共有します。
-- Node.js では、同じ ES モジュールを異なる URL クエリやフラグメント付きでインポートすると、それぞれ独自のフィクスチャインスタンスを持ちます。同じプロセス内の古いバージョンの e2e が先にモジュールローダーを登録していた場合、ワーカーフィクスチャはファイルパス単位で管理されるため、それらのインポートが 1 つのインスタンスを共有することがあります。0.25.0 以降の古いバージョンの e2e の `test.extend` で宣言されたフィクスチャでも、どちらのバージョンがローダーを登録したかにかかわらず同様です。また、このバージョンのローダーが登録されている状態で 0.18.0 以降の古いバージョンの e2e が設定を読み込み、その後に登録されたモジュールの `resolve` フックが設定ファイルのインポート自体を応答（`shortCircuit: true`）した場合、後からの設定の再読み込みでは設定がインポートするファイルが初回読み込み時のまま保持されます。
+- Node.js では、同じ ES モジュールを異なる URL クエリやフラグメント付きでインポートすると、それぞれ独自のフィクスチャインスタンスを持ちます。
 - Node.js では、別のモジュールの `resolve` フックが読み込みごとにモジュールの URL を異なる形に変更すると、先のインスタンスが有効なままフィクスチャが再度セットアップされることがあります。それを指定する各ワーカーフィクスチャも再度セットアップされます。ランナーはモジュールを再読み込みする際に独自のクエリパラメーターを追加するため、ランナーのローダーの後に登録されたフックがクエリのない URL に `?name=1`、クエリのある URL に `&name=1` を末尾付加すると、読み込みごとに `./db.ts#primary` のフラグメントが変わってしまいます。パラメーターはフラグメントの前に配置される `URL.searchParams` を使って設定してください。
 - Bun では、ワーカーフィクスチャはインポートするヘルパーモジュール内で宣言してください。テストファイル内で宣言したワーカーフィクスチャは、Bun がファイルを再読み込みするたびに新しいインスタンスが作られ、古いインスタンスはワーカーの終了までセットアップされたまま残ります。
 - 型引数なしの `extend({ ... })` は、テストフィクスチャだけを推論します。
 
 #### ターゲットをまたいだエンジンフィクスチャ
 
-Web では `device` は `undefined` になるため、`device` を使うテストも Web で実行できます。Web における `device` のスコープは次のとおりです。
+Web では `context.clearKeychain` は `undefined` になるため、これを確認するテストも Web で実行できます。すべてのターゲットのフィクスチャは、[`createTest`](#createtest) または [`test.extend`](#test-extend) の 3 番目の型引数によって `e2e.config.ts` から推論されます。
 
-- そのフィクスチャを持つすべてのエンジンで `isolation: 'worker'` が設定されている場合は `worker`。
-- それ以外は `test`。
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
 
-すべてのターゲットのフィクスチャは、[`test.extend`](#test-extend) の 3 番目の型引数で型付けします。
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+```
 
-```ts
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+```ts title="tests/sign-out.e2e.ts"
+import { test } from './e2e-fixtures.js';
 
-export const test = base.extend<{}, {}, typeof config>();
-
-test('signs out', async ({ app, platform, device }) => {
-  if (platform === 'ios') {
-    await device.clearKeychain();
+test('signs out', async ({ context }) => {
+  if (context.platform === 'ios') {
+    await context.clearKeychain();
   }
 
-  await app.clearState();
+  await context.storage.clear();
 });
 ```
 
-- フィクスチャは `platform` で判別できる、ターゲットごとに 1 メンバーのユニオン型になります。各メンバーにはそのターゲットのエンジンのフィクスチャが含まれ、他のターゲットだけが持つフィクスチャは `undefined` と型付けされます。
-- ターゲットのエンジンフィクスチャ、`app`、`screen` は、そのエンジンで `isolation: 'worker'` が設定されていればワーカーフィクスチャ、そうでなければテストフィクスチャになります。
-- エンジンファクトリーがプラットフォーム型を `string` にしているなど、ターゲットのプラットフォーム型が `string` の場合、`platform` のチェックではフィクスチャの型を絞り込めません。代わりにフィクスチャ自体をチェックしてください（`device !== undefined`）。
-- テストに `platforms` を指定すると、フィクスチャはそのテストを実行するターゲット向けに型付けされます。`platforms: ['ios']` を指定すると、`device` は `Device` 型になります。`describe` の `platforms` は型を変更しません。
+- フィクスチャは、ターゲットごとに 1 メンバーのユニオン型になります。各メンバーには、そのターゲットのエンジンの `context` と `screen` が含まれます。フィクスチャを絞り込むには `platform` を確認します。コンテキストだけを絞り込むには `context.platform` または `context.target` を確認します。
+- [`launch({ name })`](/reference/context#launch) は、そのテストのエンジンのメソッドを持つコンテキストを返します。設定済みの `target` 名を渡すと、代わりにそのターゲットからコンテキストのメソッドと許可される `overrides` を推論します。テストが複数のエンジンで実行され得る場合は、エンジン固有のオーバーライドを使う前にフィクスチャを絞り込むか、具体的なターゲット名を渡してください。
+- エンジンファクトリーがプラットフォーム型を `string` にしているなど、ターゲットのプラットフォーム型が `string` の場合、`platform` のチェックではフィクスチャの型を絞り込めません。代わりにメンバーをチェックしてください（`'clearKeychain' in context`）。
+- テストに `platforms` と `targets` を指定すると、フィクスチャの型は両方のフィルターに一致するターゲットに絞り込まれます。`platforms: ['ios']` では `context` はモバイルのコンテキストメソッドを持ち、`targets: ['shop']` では `launch` で `target: 'shop'` の保存済みセッションを復元できます。`flag ? { targets: ['shop'] as const } : {}` のように省略され得るフィルターでは、すべてのターゲットが候補に残ります。どちらのオプションも `describe` では型を絞り込みません。
 - `const config: E2EConfig` のような型注釈を付けると、`typeof config` は単なる `E2EConfig` になります。その型で `test.extend<{}, {}, typeof config>()` を呼び出すと、ターゲットの型が推論されないため型エラーになります。設定の推論型を保つには、`as const satisfies E2EConfig` または `defineConfig` を使ってください。
 
 #### フィクスチャの拡張
@@ -1013,18 +1078,21 @@ test('signs out', async ({ app, platform, device }) => {
 
 ```ts
 export const test = base.extend({
-  app: async ({ app }, use) => {
-    await app.open('/dashboard');
-    await use(app); // tests, hooks, and other fixtures get this value
+  screen: async ({ screen }, use) => {
+    await screen.navigate('/dashboard');
+    await use(screen); // tests, hooks, and other fixtures get this value
   },
 });
 ```
 
 - 関数の中では、自身の名前は拡張元のフィクスチャを指します。組み込みフィクスチャ、または同じ名前の前のフィクスチャです。自身の名前を指定しない関数は、そのフィクスチャを置き換えます。
 - そのフィクスチャを指定したテスト、フック、ほかのフィクスチャは、`use` に渡した値を受け取ります。ランナー自身による組み込みフィクスチャの扱いは変わりません。
+- `screen` や `agent` の上書きは、テスト自身の [`context`](/reference/context#app-screen-agent) が保持する値にも反映され、`context` を指定したコードがそれをセットアップします。これらの上書き自身が `context` を指定する場合、そのコンテキストには自身が指定した上書きだけが入り、残りは組み込みフィクスチャになります。`context` を指定するフィクスチャには `context` を必要とする上書きは渡されないため、`screen` の上書きが使う `context` のメンバーをラップできます。
 - スコープと `auto` は、他のフィクスチャと同じくそのオプションで決まります。オプションを省略すると、拡張元のフィクスチャがワーカーフィクスチャや `auto` であっても、指定したコードのためにセットアップされるテストフィクスチャになります。
-- `device` の上書きをワーカーごとに 1 回実行し `beforeAll` でも使うには、`{ scope: 'worker' }` を渡します。他のワーカーフィクスチャと同様にテストフィクスチャは使えないため、Web 上の `app` のように拡張元のフィクスチャがテストフィクスチャであるターゲットでは失敗します。
+- `screen` のようなテストフィクスチャの上書きはワーカーフィクスチャにできません。ワーカーフィクスチャはテストフィクスチャを使えないためです。
 - 型は引き継ぎます。型引数なしで定義してください。`extend` の型引数は新しいフィクスチャのためのものです。
 - 一部のターゲットだけがそのフィクスチャを持つ場合でも、その他のターゲットでもそのフィクスチャ名に `undefined` が渡されて関数が呼ばれます。
 - 新しいフィクスチャも同時に追加する `extend` 呼び出しでは、ワーカーフィクスチャの上書きは `{ scope: 'worker' }` を付けて宣言します。
 - オプションを付けた場合、ワーカーフィクスチャの上書きはそのスコープにかかわらずワーカーフィクスチャのみで型付けされます。オプションを付けない場合はすべてのフィクスチャを受け取ります。
+
+</Fold>

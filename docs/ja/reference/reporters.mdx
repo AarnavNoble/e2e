@@ -26,6 +26,17 @@ export default {
 
 ### 組み込みレポーター
 
+| 投げるエラー | 発生条件 |
+| --- | --- |
+| `INVALID_CONFIG` | `reporters` が配列でない場合。 |
+| `INVALID_CONFIG` | `list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf` 以外の ID を指定した場合。 |
+| `INVALID_CONFIG` | `junit()` の代わりに `junit` と書くなど、ファクトリーを呼び出していない場合。 |
+| `INVALID_CONFIG` | エントリーが ID でも、`name` と 1 つ以上のフックを持つオブジェクトでもない場合。 |
+| `INVALID_CONFIG` | `list` と `dot` のように、[インタラクティブ](#interactive)なレポーターが複数ある場合。 |
+| `INVALID_CONFIG` | `json` と併用する `list`、`dot`、`line` に `stream: 'stdout'` を指定した場合。 |
+
+<Fold>
+
 | レポーター | 説明 |
 | --- | --- |
 | [`list`](#list) | ターミナルの進捗と実行サマリー |
@@ -37,15 +48,6 @@ export default {
 | [`ctrf`](#ctrf) | `<output>/ctrf.json` に書き込み |
 | [`github()`](#github) | プルリクエストのコメントとジョブサマリー |
 | [`htmlReporter()`](#htmlreporter) | `<output>/report.html` に書き込み |
-
-| 投げるエラー | 発生条件 |
-| --- | --- |
-| `INVALID_CONFIG` | `reporters` が配列でない場合。 |
-| `INVALID_CONFIG` | `list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf` 以外の ID を指定した場合。 |
-| `INVALID_CONFIG` | `junit()` の代わりに `junit` と書くなど、ファクトリーを呼び出していない場合。 |
-| `INVALID_CONFIG` | エントリーが ID でも、`name` と 1 つ以上のフックを持つオブジェクトでもない場合。 |
-| `INVALID_CONFIG` | `list` と `dot` のように、[インタラクティブ](#interactive)なレポーターが複数ある場合。 |
-| `INVALID_CONFIG` | `json` と併用する `list`、`dot`、`line` に `stream: 'stdout'` を指定した場合。 |
 
 #### `list`
 
@@ -162,36 +164,45 @@ reporters: ['list', 'ctrf'],
 - `junit.xml` の `run` スイートを除いた各 `<testcase>` につき 1 件の CTRF テストになります。`name` はテストファイルで始まり、`testId` は毎回変わらない結果 ID です。`name` はファイルとタイトルを ` > ` で連結するため、` > ` を含むタイトルでは別のテストと同じ文字列になることがあります。`testId` で常に区別できます。
 - `filePath` と `line` はテストの宣言箇所を指します。テストファイルがインポートしたモジュールで宣言されている場合は、そのモジュールを指します。`suite` はテストファイルで始まり、`summary.suites` はテストファイル数を数えます。
 - 各テストは 1 回の試行、つまり判定に到達した最後の試行を表します。それ以前の試行は `retryAttempts` に入り、その後に実行が打ち切ったリトライは `extra` で件数だけを記録します。失敗後に成功したテストには `flaky: true` が付きます。
+- マージされたセットアップでは、CTRF はマージ後の判定に到達した最小番号のシャードを使います。`report.json` にはすべてのシャードの試行が残ります。
 - [直列グループ](/reference/test#serial)では、グループがリトライするとテストも再実行されるため、毎回成功しても `retries` が付きます。`retries` を不安定さとみなすツールは不安定として数えますが、`flaky` は未設定のままです。リトライでスキップされたテストは、そのスキップされた試行を表し、所要時間や添付ファイルは持たず、実際に実行した試行が `retryAttempts` に入ります。`retries + 1` 回実行したと数えるツールは、スキップされた試行も数えます。
 - `status` は CTRF の `passed`、`failed`、`skipped`、`other` のいずれかです。`rawStatus` は e2e 独自の値を保ちます（`timed-out` は `failed`、`interrupted` は `other`）。
 - 失敗した `afterAll` などの実行エラーは `results.errors` に入り、テストとしては数えません。失敗したテスト数だけを見るツールではこのような実行も成功と判定されるため、終了コードで[ジョブをゲート](/ci#gate-pull-requests)してください。
-- 添付ファイルには、失敗時の画面などのスクリーンショット、動画、ログを、ホスト型 URL、アーティファクトストアの `http(s)` 参照、プロジェクトルート（設定時は `$CI_PROJECT_DIR`）からのパスの順でリンクします。その外のファイルとすべてのダウンロードは含めません。直列グループのテストは、自身のファイルと、動画など単一のテストに属さないグループのファイルだけを列挙します。テストが `launch()` で開いた 2 つ目のセッションの動画はグループのファイルとして扱います。打ち切られたリトライや、どのテストも実行されなかったグループ試行のファイルは `report.json` にだけ入ります。
+- 添付ファイルには、失敗時の画面などのスクリーンショット、動画、ログを、ホスト型 URL、アーティファクトストアの `http(s)` 参照、プロジェクトルート（設定時は `$CI_PROJECT_DIR`）からのパスの順でリンクします。その外のファイルとすべてのダウンロードは含めません。直列グループのテストは、自身のファイルと、動画など単一のテストに属さないグループのファイルだけを列挙します。テストが `launch({ name })` で作成したコンテキストの動画はグループのファイルとして扱います。打ち切られたリトライや、どのテストも実行されなかったグループ試行のファイルは `report.json` にだけ入ります。
 - レポートからコピーするテキストはすべて、実行のシークレット秘匿をもう一度通します。秘匿によって変わるリンクは除外します。
 - 各ステップの e2e ステータスや実行のモデルトークン数・コストなど、CTRF にフィールドがないデータは、各 `extra` の `e2e-inc.e2e` キーに入ります。
 
 #### `github()`
 
-`@e2e-dev/github` は GitHub Actions から実行結果を 1 つのプルリクエストコメントとして投稿し、再実行時に更新します。同じテキストをジョブサマリーにも書き込みます。
+`@e2e-dev/github` は GitHub Actions から実行結果を 1 つのプルリクエストコメントとして投稿し、再実行時に更新します。同じテキストをジョブサマリーにも書き込み、プルリクエストの **Artifacts** タブに HTML または Markdown レポートを公開できます。
 
 ```ts
 import { github } from '@e2e-dev/github';
+import { htmlReport } from '@e2e-dev/html-reporter';
 
-const reporter = github({ key: 'chromium' });
+const reporter = github({ key: 'chromium', artifact: htmlReport() });
 ```
 
-- `key` は、マトリックスなどでワークフロー、ジョブ、プロジェクトが同じ場合に、各ジョブのコメントを区別します。指定しなければ、同じジョブのマトリックス実行はコメントを共有し、最後に完了した結果が残ります。再実行時に古いコメントを見つける必要があるため、実行 ID は使わないでください。キーは `e2e chromium: 77 passed` のように、コメントの見出しにも使います。
+- `key` は、マトリックスなどでワークフロー、ジョブ、プロジェクトが同じ場合に、各ジョブのコメント（およびプルリクエストのアーティファクト）を区別します。指定しなければ、同じジョブのマトリックス実行はコメントを共有し、最後に完了した結果が残ります。再実行時に古いコメントを見つける必要があるため、実行 ID は使わないでください。キーは `e2e chromium: 77 passed` のように、コメントの見出しにも使います。
+- `comment` のデフォルトは `true` です。`comment: false` を設定するとプルリクエストコメントをスキップします（ジョブサマリーと設定済みの `artifact` は残ります）。
+- `artifact` は、プルリクエストの **Artifacts** タブにドキュメントを公開し、判明している場合はプルリクエストの head コミットに関連付けます。
+  - `'markdown'`: 組み込みの Markdown サマリーを公開します（`type: 'generic'`）。
+  - `(run, signal) => { format: 'html' | 'markdown', body, name? } | undefined`: `@e2e-dev/html-reporter` の `htmlReport()` のようなレンダラー関数、または独自の HTML や Markdown を描画する関数です（`undefined` を返すと公開をスキップします）。統合済みの `--last-failed` 実行を受け取るため、再実行時もコメントと内容が一致します。
+  - `{ report, name? }`: `'markdown'` またはレンダラーに明示的なアーティファクト名を組み合わせます（レンダラーが返す `name` より優先されます）。明示的な名前は GitHub のルールに従う必要があります（1〜231 個の Unicode 文字、文字または数字で始まり、文字・数字・結合記号で終わり、文字・数字・文字や数字に付く結合記号・スペース・ピリオド・ハイフン・アンダースコアのみを使用し、ASCII 数字のみで構成されないこと）。
+  - デフォルトの名前は HTML（`e2e report`）と Markdown（`e2e summary`）を区別し、`e2e explore` 実行を分け、`key`（`key` が未設定かつジョブ名が `e2e` でない場合は Actions のジョブ名）を末尾に付けます。同じ `key` を共有するジョブは、それぞれ別の `artifact.name` を設定しない限りアーティファクト名を共有します。
+  - コメントとアーティファクトは独立して実行するため、一方でエラーが起きても他方を隠さずに自身のサマリー行を表示します。
 - トークン、イベント、リポジトリを読み取るのは実行終了時です。設定の読み込み時には読みません。
-- `--last-failed` では、再実行を [`lastRun`](#onrunfinished) に統合して、両方の実行を 1 つのコメントに表示します。
+- `--last-failed` では、再実行を [`lastRun`](#onrunfinished) に統合して、すべての実行を 1 つのコメントと 1 つのアーティファクトに表示します。
 - 設定と権限については[プルリクエストのコメント](/github)を参照してください。
 
 #### `htmlReporter()`
 
-`@e2e-dev/html-reporter` は、ブラウザで開ける 1 枚のページに実行結果を書き込みます。ファイルごとのテスト一覧、状態のタブ、検索ボックスに加え、各テストの試行、エラー、ステップ、スクリーンショット、動画を表示します。設定方法とスクリーンショットは [HTML レポート](/html-report)を参照してください。
+`@e2e-dev/html-reporter` は、ブラウザで開ける 1 枚のページに実行結果を書き込みます。ファイルごとのテスト一覧、状態のタブ、検索ボックスに加え、各テストの試行、エラー、ステップ、スクリーンショット、動画を表示します。[`github({ artifact })`](#github) 向けに同じページをメモリ上で描画する `htmlReport()` もエクスポートしています。設定方法とスクリーンショットは [HTML レポート](/html-report)を参照してください。
 
 ```ts
 import { htmlReporter } from '@e2e-dev/html-reporter';
 
-const reporter = htmlReporter({ media: 'embed' });
+const reporter = htmlReporter({ media: 'screenshots' });
 ```
 
 - [`reportFiles`](#reportfiles) で、レポートドキュメントを埋め込んだ `report.html` をレポートと同じディレクトリに書き込みます。ページはサーバーなしでディスクから開けるほか、[`npx e2e report`](/reference/cli#e2e-report) でも開けます。
@@ -201,15 +212,19 @@ const reporter = htmlReporter({ media: 'embed' });
   | `media` | ページの内容 | 共有方法 |
   |---|---|---|
   | `'link'`（デフォルト） | `<output>/results/` から相対パスでリンクします | 出力ディレクトリ全体を 1 つの CI 成果物としてまとめます |
-  | `'embed'` | メディアを含む、1 ファイルで完結するレポートです | ファイルを送ります。デバイスの動画は 1 分あたり数十 MB になります |
+  | `'screenshots'` | スクリーンショットファイルのみを埋め込み、動画・ダウンロード・ログファイルを省きます（レポート内の秘匿済み `appLog` エントリーは残ります） | ファイルを送ります |
+  | `'embed'` | 対象ファイルをすべて埋め込む、1 ファイルで完結するレポートです | ファイルを送ります。デバイスの動画は 1 分あたり数十 MB になります |
   | `'none'` | メディアを除き、テキストだけを表示します | ファイルを送ります |
 
   ダウンロードリンクはファイルを開かず、保存します。PDF や zip など、ランナーがシークレットを検査できなかったダウンロードは、埋め込みページに含めません。ホスト型ブラウザやデバイスのサービスが保存する動画は、リンクのままにします。
+- `htmlReport({ media?, name? })` は、`github({ artifact: htmlReport() })` のようなインメモリの利用元向けにレンダラー関数を返します。`media` は `'screenshots'`（デフォルト）、`'embed'`、`'none'` を受け付け、実行がレポートを書き込まなかった場合は `undefined` を返します。
 - `outputFile` を指定すると、プロジェクトルートからのパスで別の場所にページを保存できます（プロジェクトルートから実行する場合は、そのパスを `e2e report <path>` に渡してください）。
 - ページに表示するのは、そのページを作成した実行だけです。`--last-failed` の後は、引き継いだ失敗を除く再実行のテストを表示します。`e2e explore` では探索を表示しますが、発見事項は含めません。
 - 複数のターゲットを選択した実行では、ターゲットのタブを表示します。選択は URL に含まれるため、絞り込んだ表示はリンクとしてもそのまま使えます。
 - テストファイルがプロジェクト内にあれば、各ステップの周辺の数行をページに保存するため、共有したレポートにも表示します。
 - 失敗した試行のエラーにある **copy prompt** は、コーディングエージェント向けに失敗内容をコピーします。エラー、ステップ、失敗したステップの操作、存在するトレースページ、画面ツリー、スクリーンショット、動画のプロジェクトルートからのパスを含めます。
+
+</Fold>
 
 ### カスタムレポーター
 
@@ -237,15 +252,6 @@ export default {
 } satisfies E2EConfig;
 ```
 
-| メンバー | 型 |
-| --- | --- |
-| [`name`](#name) | `string` |
-| [`interactive`](#interactive) | `boolean` |
-| [`onEvent`](#onevent) | `(event: RunEvent) => void` |
-| [`reportFiles`](#reportfiles) | `(run, signal) => ReportFile[]` |
-| [`onRunFinished`](#onrunfinished) | `(run, signal) => Promise<…>` |
-| [`onSummary`](#onsummary) | `(rows, run) => void` |
-
 ```ts
 interface Reporter {
   readonly name: string;
@@ -256,6 +262,19 @@ interface Reporter {
   onSummary?(rows: ReporterSummary, run: FinishedRun): void;
 }
 ```
+
+キャッシュされたステップは、記録に情報がある場合に `report.json` とトレースページで `cache.recordedBy: { provider, model }` を公開します。古い記録では省略されます。コンソールには、そのモデルが設定済みのモデルと異なる場合にのみ `replayed · recorded with provider/model` を表示します。マルチエージェント実行や、モデルが実行ヘッダーに含まれない固定エージェントでは表示しません。
+
+<Fold>
+
+| メンバー | 型 |
+| --- | --- |
+| [`name`](#name) | `string` |
+| [`interactive`](#interactive) | `boolean` |
+| [`onEvent`](#onevent) | `(event: RunEvent) => void` |
+| [`reportFiles`](#reportfiles) | `(run, signal) => ReportFile[]` |
+| [`onRunFinished`](#onrunfinished) | `(run, signal) => Promise<…>` |
+| [`onSummary`](#onsummary) | `(rows, run) => void` |
 
 キャッシュしたステップは、記録に含まれていれば、`report.json` とトレースページで `cache.recordedBy: { provider, model }` を公開します。古い記録では省略します。コンソールに `replayed · recorded with provider/model` を表示するのは、その識別情報が設定したモデルと異なる場合だけです。複数エージェントの実行や、実行ヘッダーにモデルが載らない固定エージェントでは表示しません。
 
@@ -396,7 +415,7 @@ type ReporterSummary = readonly { label: string; text: string }[];
 <a id="merged-shard-reports" />
 ##### マージされたシャードレポート
 
-- [`e2e merge-reports`](/reference/cli#e2e-merge-reports) が生成したレポートには `run.shard` がありません。代わりに `run.merge` に、元のシャードの所要時間の合計である `shardDurationMs` と、インデックス昇順の `shards` が入ります。各要素には、元のシャードの `index`、`id`、`status`、`exitCode`、`configDigest` に加え、そのシャードが持っていた場合は `ci`、`changes`、`filters` が入ります。統合後レポート自身の `run.ci` は `e2e merge-reports` を実行したジョブの CI 実行情報で、CI 外で実行した場合は省略されます。
+- [`e2e merge-reports`](/reference/cli#e2e-merge-reports) が生成したレポートには `run.shard` がありません。代わりに `run.merge` に、元のシャードの所要時間の合計である `shardDurationMs` と、インデックス昇順の `shards` が入ります。各要素には、元のシャードの `index`、`id`、`status`、`exitCode`、`configDigest` に加え、そのシャードが持っていた場合は `ci`、`changes`、`filters`、[`systemLoad`](#system-load) が入ります。統合後レポート自身の `run.ci` は `e2e merge-reports` を実行したジョブの CI 実行情報で、CI 外で実行した場合は省略されます。
 - 各試行には元の `shard` インデックスが付きます。1 つのシャードに属するテスト結果にも `shard` が付きます。共有セットアップについては、各試行のインデックスを参照してください。マージされたレポートに `--last-failed` の再実行を統合しても、`run.merge` は保持されます。
 
 <a id="test-filters" />
@@ -420,6 +439,8 @@ onSummary(rows) {
 すべての `onRunFinished` が終わるか打ち切られた後、最後に実行されます。2 回目の Ctrl-C の後も実行されます。
 
 出力はここで行います。レポーターが[インタラクティブ](#interactive)でない限り、`onSummary` が書き込んだ内容は秘匿されます。内容は stdout を含めて書き込み先のストリームに出力されるため、レポーターは独自のドキュメントを stdout に出力できます。`json` と併用すると stdout には JSON レポートだけが出力され、他のレポーターが stdout に書き込んだ内容は stderr に出力されます。
+
+</Fold>
 
 ## イベント
 
@@ -447,7 +468,7 @@ type RunEventFact =
   | { type: 'run-error'; error: SerializedError }
   | { type: 'run-interrupted'; mode: 'graceful' | 'forced' }
   | { type: 'run-stopped'; failures; limit }
-  | { type: 'run-finished'; status; exitCode; durationMs?; reportPath?; aiTracePath?; traces? };
+  | { type: 'run-finished'; status; exitCode; durationMs?; reportPath?; aiTracePath?; traces?; systemLoad? };
 ```
 
 - 最初が `run-started` です。`run-finished` の後に来るのは 2 種類だけです。レポーターが `run-finished` の処理中に出力した内容である `output` と、レポーターの終了処理中に Ctrl-C が届いた場合の `run-interrupted` です。
@@ -465,7 +486,7 @@ type RunEventFact =
 - `plan` は非推奨です。直後に同じ `total` と `files` で発生する `collected` を使用してください。削除は 2027 年 4 月 1 日以降です。
 - `output` は[出力](#output)、`paused` と `resumed` は[一時停止](#pauses)を参照してください。
 - `run-hold` は、実行中のすべてのワーカーが一時停止されている区間の開始時と終了時に発行します。`heldMs` は、実行中のすべてのワーカーが一時停止されていた完了済み区間の合計時間（ミリ秒）です。`heldSince` は現在の区間の開始時刻（Unix ミリ秒）で、そのような区間が開いていないときは `null` です。
-- `run-finished` の `durationMs` はレポートの `run.durationMs` と一致します。
+- `run-finished` の `durationMs` と [`systemLoad`](#system-load) はレポートの `run.durationMs` と `run.systemLoad` に一致します。
 - `test-finished` は、すべての試行の成果物を含む完全な結果記録を持ちます。
 - `explore` は `e2e explore` の実行時だけ発生します。`started`、`planning`、`step-started`、`step-finished`、`finding`、`finished` があります。すべての記録はレポートの `run.explore` にあります。
 - すべてのレポーターが同じイベントオブジェクトを受け取ります。イベント自身のフィールドは凍結されており、含まれるレコードは共有されます。変更したい内容はコピーしてください。
@@ -555,7 +576,7 @@ type StepProgress = (
 - リトライには新しい試行 ID と、より大きい試行インデックスを割り当てます。ステップのインデックスは再び 0 から始まります。
 - 直列グループのメンバーは、グループの試行 ID とインデックスを共有します。各メンバーのステップ ID は区別されます。
 - ネストしたステップも含め、start、activity、event、replay、end フェーズを対応づけるには `stepId` を使います。
-- `actor` は、ステップを実行したセッションがテスト自身のものでない場合に、その名前を示します。テストが [`context.create()`](/reference/context#create) で開いたセッションです。
+- `actor` は、ステップを実行したコンテキストがテスト自身のものでない場合に、その名前を示します。テストが [`launch({ name })`](/reference/context#launch) で作成したコンテキストです。
 - `parentStepId` は、そのステップを囲む [`test.step`](/reference/test#test-step) の `stepId` です。`test.step` 自身も kind が `step`、api が `test.step`、ラベルがそのタイトルのステップです。
 - 古いイベントストリームもレポーターが受け取れるように、型上の `identity` は省略可能です。
 
@@ -637,9 +658,13 @@ jq '.run.results[] | select(.status != "passed") | .attempts[-1] | select(. != n
 | --- | --- |
 | `error` | コード、メッセージ、ソース行、アサーションの詳細 |
 | `failure` | 画面とスクリーンショットの成果物、およびロケーター候補 |
-| `steps` | 失敗に至った呼び出し。各ステップの `events` は、実行内容（`engine`）、ポーリング内容（`poll`）、アプリの遷移先（`navigation`）を保持します。エージェントステップには `cache` と直近のモデルターンが加わります。`observationTruncated: true` は、1 回以上のセマンティック観測が不完全だったことを示します。 |
+| `steps` | 失敗に至った呼び出し。各ステップの `events` は、実行内容（`engine`）、ポーリング内容（`poll`）、アプリの遷移先（`navigation`）、およびトレース有効な実行ではその間に観測されたネットワークリクエスト（`network`）を保持します。エージェントステップには `cache` と直近のモデルターンが加わります。`observationTruncated: true` は、1 回以上のセマンティック観測が不完全だったことを示します。 |
 | `appLog` | アプリが出力したログ。各行の `step` は対応するステップの `index` で、最初のステップの前は省略します。 |
 | `artifacts` | 記録したファイル |
+
+`web()` では、`appLog` は未捕捉の例外、失敗したリクエスト、HTTP 5xx レスポンスをエラーとして記録します。HTTP 4xx レスポンスは警告として記録します。`/favicon.ico` の 404 レスポンスと、ブラウザがキャンセルと報告したリクエスト（`net::ERR_ABORTED`、`NS_BINDING_ABORTED`、または `cancelled` を含むエラー）は除外します。
+
+コンソール出力については、`web()` は `log`、`info`、`warn`、`error`、および失敗した `assert` 呼び出しを記録します。`debug` などの他のメソッドや、`Failed to load resource:` で始まるコンソールメッセージは除外します。
 
 直列グループのテストには個別の `attempts` がありません。結果は `run.serialGroups` にあり、各試行の各テストにつき 1 つのメンバーが入ります。実行が中断されたリトライやメンバーに到達しなかったリトライには `cutRetry: true` が付き、判定を持たないため除外してください。
 
@@ -650,6 +675,28 @@ jq '.run.serialGroups[] | (.attempts | map(select(.cutRetry != true)) | last).me
 
 - [`FinishedRun`](#onrunfinished) は同じドキュメントを `run.report` としてレポーターに渡します。
 - `artifacts` が指すファイルの一覧は[実行が記録する内容](/reference/config#what-a-run-captures)を参照してください。
+
+### システム負荷
+
+テストの実行中、e2e はマシンの負荷をサンプリングします。結果は `run.systemLoad` に入り、サンプルが取得されなかった場合は省略されます。負荷が高くタイムアウトや不安定なテストのリスクがあった場合は `warning` にその理由が入り、ターミナルサマリー、Markdown レポート、HTML レポートに同じ警告を表示します。[`workers`](/reference/config#workers) を減らすか、実行を[シャード分割](/ci#sharding)するか、より大きいマシンを使ってください。
+
+```bash
+jq '.run.systemLoad' .e2e/report.json
+```
+
+| フィールド | 内容 |
+| --- | --- |
+| `workers` | 同時に実行した最大ワーカー数 |
+| `cpus` | 実行で利用可能な CPU 数 |
+| `samples` | テスト実行中に取得したサンプル数 |
+| `saturatedPercent` | マシンが飽和状態だったサンプルの割合（0〜100） |
+| `peakCpuPercent` | 最大 CPU 使用率（0〜100） |
+| `peakEventLoopDelayMs` | サンプルごとの最大 p99 イベントループ遅延（ミリ秒） |
+| `peakMemoryPercent` | 最大メモリ使用率（0〜100、判明している場合） |
+| `peakCgroupThrottledPercent` | スロットリングされた CPU クォータ期間の最大割合（0〜100、CPU クォータがあるコンテナ内） |
+| `warning` | 負荷が失敗リスクを生じた理由（最大 1024 文字）。リスクがなかった場合は省略します。 |
+
+[マージされたレポート](#merged-shard-reports)では、各シャードの `systemLoad` が `run.merge.shards` の各エントリーに残ります。`--last-failed` の再実行を統合するとき、以前の実行に警告があり再実行に警告がない場合は、以前の実行の `systemLoad` を保持します。
 
 ## `--reporter` とレポーターオブジェクトの関係
 

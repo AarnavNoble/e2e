@@ -54,10 +54,11 @@ export default {
 テストでは通常どおり `agent.act` と `agent.assert` を呼び出します。
 
 ```ts title="tests/todos.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen, agent }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen, agent }) => {
+  await screen.navigate('/todos');
   await agent.act('Add a todo named Buy coffee.');
   await expect(screen.getByTestId('todo')).toContainText('Buy coffee');
   await agent.assert('The todo list contains Buy coffee.');
@@ -104,7 +105,7 @@ const executor = decisionExecutor({
 
 デシジョンモデルが `type` を選ぶと、テキストモデルがゴール、パラメーター、フィールドのラベル、ページのテキストを基に値を作成します。エグゼキューターは、その文字列をそのまま入力します。ゴールに値が含まれていない場合は何も入力せず、デシジョンモデルが選び直します。`upload` では、テキストモデルがゴールやパラメーターに指定されたプロジェクト相対パスを列挙し、ランナーがそれぞれを許可します。モデルの出力をセレクター、URL、キーとして使うことはありません。
 
-パスワードフィールドはテキストモデルに渡されません。シークレットを入力できるのは `typeSecret` だけで、宣言済みのハンドルを使います。
+パスワードフィールドは、ページスクリプトが e2e から隠していない限りテキストモデルに渡されません。隠されている場合はテキストモデルにその値が見え、`type` で入力できます（[秘匿の対象外](/reference/security#where-redaction-stops)）。設定済みのシークレットを入力できるのは `typeSecret` だけで、宣言済みのハンドルを使います。
 
 テキストモデルは `waitFor` と `extract` にも応答します。`textModel` の代わりに、`agents` のエントリーに `model` を設定してもかまいません。どちらもない場合、エグゼキューターは `type`、`upload`、`tap_at`、`type_at` を選択肢に含めません。
 
@@ -177,7 +178,7 @@ const executor = decisionExecutor({
 
 ## 制限事項
 
-- `navigate` ツールはありません。アプリ内のリンクをクリックし、URL はテストコード（`app.open`、`browser.goto`）に記述してください。
+- `navigate` ツールはありません。アプリ内のリンクをクリックし、URL はテストコード（`screen.navigate`）に記述してください。
 - 複数選択の `listbox` と `scrollUntil` には対応しておらず、`type_at` は描画されたフィールドを先に消去しないため、空のフィールドに向いています。
 - テキストモデルにはスクリーンショットが見えないため、キャンバス上の指示など描画されたピクセルにしか存在しない指示は読めません。
 - すべてのデシジョン呼び出しとテキスト呼び出しが `maxModelCalls` に加算されます。

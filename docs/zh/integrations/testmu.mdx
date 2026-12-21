@@ -77,7 +77,7 @@ export default {
 
 `device` 和 `osVersion` 必须与 TestMu AI 目录中的值完全一致，具体见[能力配置生成器](https://www.lambdatest.com/capabilities-generator)：虚拟 iOS 设备使用 `18.0`，iOS 真机使用 `18`，Android 使用 `14`。真机和虚拟设备有各自的目录。
 
-`app` 是 TestMu AI 为每个会话安装的构建产物：可以是 `lt://` 应用 ID、`https` URL，或相对于 `e2e.config.ts` 所在目录解析并上传的本地路径。Android 使用 `.apk` 或 `.aab`，iOS 模拟器使用压缩为 zip 的 `.app`，iOS 真机使用已签名的 `.ipa`。省略测试目标的 `app.appPath`，保留 `app.bundleId` 供 `app.open()` 使用。
+`app` 是 TestMu AI 为每个会话安装的构建产物：可以是 `lt://` 应用 ID、`https` URL，或相对于 `e2e.config.ts` 所在目录解析并上传的本地路径。Android 使用 `.apk` 或 `.aab`，iOS 模拟器使用压缩为 zip 的 `.app`，iOS 真机使用已签名的 `.ipa`。省略测试目标的 `app.appPath`，保留 `app.bundleId`，让测试知道要启动哪个应用。
 
 <Accordion title="测试示例">
 
@@ -184,10 +184,10 @@ testmuBrowsers({
 - **设备上的运行器被停止。** 如果运行器在释放设备之前被终止，就不会再有命令发送到会话。TestMu AI 的[空闲超时](https://www.lambdatest.com/support/docs/desired-capabilities-in-appium/)（默认为 120 秒）会在最后一条命令后约三分钟结束会话。
 - **无法确认释放会导致运行失败。** 当 agent-device 无法确认已结束设备会话时，即使所有测试都通过，释放操作也会导致运行失败：这会在 TestMu AI 会话清理失败（剩余 `cleanupTimeout` 超过 20 秒时）、守护进程停止后仍未确认结束，或守护进程在运行期间退出时发生。在 Windows 上，在停止守护进程前结束会话也需要剩余 `cleanupTimeout` 超过 20 秒（建议保留默认的 30 秒）。通过 `build` 和 `sessionName` 在控制台中查找会话。
 - **设备设置和日志。** 不支持设备设置（权限、位置、网络、外观）、系统提示框、通过 agent-device 录制和读取设备日志，以及端口反向转发。在 TestMu AI 控制台中读取日志，并使用 TestMu AI Tunnel 访问你所在网络上的服务器。
-- **Android 设备上的 Backspace。** `press('Backspace')` 和 `device.keyboard.press('Backspace')` 会报错 `UNSUPPORTED_CAPABILITY`：这些设备通过 WebDriver 接收文本输入，而 agent-device 在此不发送退格键。请使用 `clear()` 或 `fill()`。
+- **Android 设备上的 Backspace。** `press('Backspace')` 和 `screen.keyboard.press('Backspace')` 会报错 `UNSUPPORTED_CAPABILITY`：这些设备通过 WebDriver 接收文本输入，而 agent-device 在此不发送退格键。请使用 `clear()` 或 `fill()`。
 - **浏览器连接限时 60 秒。** 网页端引擎最多等待 60 秒，让浏览器会话接受 CDP 连接。更短的 `launchTimeout` 会提前结束等待，但更长的值不会延长等待。超过该时间仍在排队或准备中的会话会以 `LAUNCH_TIMEOUT` 失败；当 `launchTimeout` 超过 60 秒时，则以 `ENGINE_FAILURE` 失败。
 - **浏览器连接中断。** 浏览器会话无法恢复，因此连接中断会导致尝试失败。
-- **浏览器下载。** TestMu AI 的浏览器将下载文件保存在其自己的机器上，因此 `browser.waitForDownload` 会以 `ENGINE_FAILURE` 失败。请改为对下载链接或请求进行断言。
+- **浏览器下载。** TestMu AI 的浏览器将下载文件保存在其自己的机器上，因此 `context.waitForDownload` 会以 `ENGINE_FAILURE` 失败。请改为对下载链接或请求进行断言。
 
 ## 下一步
 

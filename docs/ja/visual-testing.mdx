@@ -19,8 +19,8 @@ import { Video } from '../snippets/video.jsx';
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('checkout looks right', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('checkout looks right', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await expect(screen).toHaveScreenshot('checkout.png');
   await expect(screen.getByRole('button', 'Pay')).toHaveScreenshot('pay-button.png');
 });
@@ -74,7 +74,7 @@ bunx e2e run --update-snapshots
 
 スクリーンショットは、CI で描画するのと同じマシンで撮影してください。Web と Android では Linux ランナー、iOS では同じシミュレーターを備えた macOS ランナーを使います。
 
-`--update-snapshots` がない CI 実行は、プロジェクトに書き込みません。スクリーンショットがない場合、テストは失敗し、撮影した画像がテスト結果内の `snapshots/<path in the project>` に保存されます。これをダウンロードしてコミットできます。一度にすべて書き出すには、テストジョブと同様のジョブで `--update-snapshots` を実行します。
+`--update-snapshots` がない CI 実行は、リポジトリに書き込みません。スクリーンショットがない場合、テストは失敗し、新しい画像が `.e2e/results/.../snapshots/` に保存されるので、ダウンロードしてコミットできます。すべてのベースラインを一度に再生成するには、`--update-snapshots` を実行する手動ワークフローを追加します。
 
 ```yaml title=".github/workflows/screenshots.yml"
 name: Update screenshots
@@ -103,7 +103,7 @@ ignoreSnapshots: process.platform !== 'linux',
 
 ## 比較が失敗した場合
 
-マッチャーは、一致するスクリーンショットが得られるか、アサーションのタイムアウト（`assertionTimeout`、5 秒）に達するまで撮影を続けます。一致しなかった場合、失敗メッセージには、異なるピクセル数と、テスト結果に保存された 3 枚の画像（変化したピクセルを赤で示す `-diff`、`-actual`、`-expected`）が示されます。
+マッチャーは、一致するスクリーンショットが得られるか、アサーションのタイムアウト（[`expect.timeout`](/reference/config#expect-timeout)、5 秒）に達するまで撮影を続けます。一致しなかった場合、失敗メッセージには、異なるピクセル数と、テスト結果に保存された 3 枚の画像（変化したピクセルを赤で示す `-diff`、`-actual`、`-expected`）が示されます。
 
 ```text
 2173 pixels (0.24% of the image) differ from tests/home.e2e.ts-snapshots/screen-web-darwin.png; run with --update-snapshots to keep this run's
@@ -128,11 +128,12 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `threshold` | `0.2` | 1 ピクセルの色が変わっても同じとみなせる範囲。0〜1 |
 | `maxDiffPixels` | `0` | 異なっていてよいピクセル数 |
 | `maxDiffPixelRatio` | `0` | 異なっていてよいピクセルの割合。0〜1 |
+| `scale` | `'css'` | `'css'` は CSS ピクセルまたは論理ポイントごとに 1 画像ピクセルを取得します。`'device'` は縮小せずネイティブデバイスピクセルをそのまま保持します |
 | `mask` | なし | 実行ごとに変わる内容を比較前に塗りつぶすロケーター |
 | `maskColor` | `#ff00ff` | マスク領域の色 |
-| `timeout` | `assertionTimeout` | アサーションの制限時間。ミリ秒単位 |
+| `timeout` | `expect.timeout` | アサーションの制限時間。ミリ秒単位 |
 
-すべての呼び出しに許容差を設定するには、設定ファイルに記述します。呼び出し側で指定したオプションが優先されます。
+すべての呼び出しにデフォルト値を設定するには、設定ファイルに記述します。呼び出し側で指定したオプションが優先されます。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';

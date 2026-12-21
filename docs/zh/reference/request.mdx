@@ -3,7 +3,7 @@ title: request
 description: "request 测试夹具 API 参考：从测试中发送 HTTP 请求，每次调用都作为一个步骤记录在报告中，涵盖 URL、超时和 Cookie。"
 ---
 
-`request` 测试夹具从测试中发送 HTTP 请求。路径相对于测试目标的应用 URL 解析。每次调用都是报告中的一个步骤，读取完整个响应体后才结束。
+`request` 测试夹具从测试中发送 HTTP 请求。路径相对于测试目标的应用 URL 解析。每次调用都是报告中的一个步骤，除非设置了 `integrity`，否则在收到响应头时即结束。
 
 ```ts title="tests/orders.e2e.ts"
 import { expect, test } from 'e2e';
@@ -17,17 +17,19 @@ test('creates an order', async ({ request }) => {
 
 ## 参考
 
+每个方法都接受 URL 和[选项](#options)，并返回 Fetch [`Response`](#response)。
+
+<Fold>
+
 | 方法 | 返回值 |
 | --- | --- |
-| [`fetch`](#fetch) | `Promise<WebResponse>` |
-| [`get`](#shorthands) | `Promise<WebResponse>` |
-| [`post`](#shorthands) | `Promise<WebResponse>` |
-| [`put`](#shorthands) | `Promise<WebResponse>` |
-| [`patch`](#shorthands) | `Promise<WebResponse>` |
-| [`delete`](#shorthands) | `Promise<WebResponse>` |
-| [`head`](#shorthands) | `Promise<WebResponse>` |
-
-每个方法都接受 URL 和[选项](#options)，并返回 [`WebResponse`](#webresponse)。
+| [`fetch`](#fetch) | `Promise<Response>` |
+| [`get`](#shorthands) | `Promise<Response>` |
+| [`post`](#shorthands) | `Promise<Response>` |
+| [`put`](#shorthands) | `Promise<Response>` |
+| [`patch`](#shorthands) | `Promise<Response>` |
+| [`delete`](#shorthands) | `Promise<Response>` |
+| [`head`](#shorthands) | `Promise<Response>` |
 
 ### `fetch`
 
@@ -37,7 +39,7 @@ test('creates an order', async ({ request }) => {
 const removed = await request.fetch('/api/orders/7', { method: 'DELETE' });
 ```
 
-可以指定任意 HTTP 方法名，但不支持 `CONNECT`、`TRACE` 和 `TRACK`。e2e 会将方法名转为大写后发送。
+Fetch 会将 `DELETE`、`GET`、`HEAD`、`OPTIONS`、`POST` 和 `PUT` 转为大写，其他方法保留原始大小写。如果你的服务器期望 `PATCH`，请使用 `request.patch()` 或 `method: 'PATCH'`。该测试夹具拒绝任意大小写的 `CONNECT`、`TRACE` 和 `TRACK`，也会拒绝运行时在上述六个标准方法之外自行改写的方法（例如 Bun 1.4.3 会将 `patch` 改为 `PATCH`、将 `Purge` 改为 `GET`）。
 
 ### 快捷方法
 
@@ -53,65 +55,120 @@ const found = await request.get('/api/orders?reference=r1');
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
-| `headers` | `Record<string, string>` | - |
+| `headers` | 对象、`Headers` 或条目序列 | - |
+| `params` | 对象、`URLSearchParams` 或字符串 | - |
 | `json` | `unknown` | - |
-| `body` | `string` | - |
+| `body` | 文本、表单、`Blob`、字节或流 | - |
+| `duplex` | `'half'` | - |
+| `referrer` | `string` | `'about:client'` |
+| `referrerPolicy` | Fetch referrer 策略 | `''` |
+| `cache` | 除 `'only-if-cached'` 外的 Fetch 缓存模式 | `'default'` |
+| `integrity` | `string` | `''` |
+| `keepalive` | `boolean` | `false` |
+| `priority` | `'auto'` \| `'high'` \| `'low'` | `'auto'` |
 | `timeout` | `number` | `actionTimeout` |
 | `redirect` | `'follow' \| 'manual' \| 'error'` | `'follow'` |
+| `signal` | `AbortSignal` | - |
 | `method` | `string` | `'GET'` |
 
+- `headers` 接受普通对象、`Headers` 实例，或 `[name, value]` 对的可迭代对象（如 `Map`）。值会转为字符串，因此 `{ 'x-n': 1 }` 会发送 `x-n: 1`。如需跳过某个请求头，请省略该键。TypeScript 会拒绝 `null` 和 `undefined` 值；在运行时它们仍会变成文本 `null` 或 `undefined`。将 `Secret` 句柄作为值会以 `INVALID_ARGUMENT` 失败。请求头名称不区分大小写。`request` 会像 `fetch` 一样按顺序连接重复的值，例如 `{ 'X-Tag': 'a', 'x-tag': 'b' }` 会发送 `X-Tag: a, b`。Cookie 使用 `; ` 而非 `, ` 连接。
+- `params` 在 URL 已有查询参数之后追加查询参数，且不会对已有查询参数再次编码。`params` 接受值为字符串、有限数字或布尔值的对象，存在重复参数名时可传 `URLSearchParams`，也可传如 `'page=2&q=shoes'` 的查询字符串（会去掉一个前导 `?`）。仅包含制表符和换行符时不会添加分隔符。`params` 会对对象或 `URLSearchParams` 编码，而将查询字符串作为文本追加。在查询字符串中，`%20` 和 `+` 会保持原样，空格、`#` 或非 ASCII 字符仍会进行百分号编码。
 - `json` 以 JSON 格式发送；除非 `headers` 设置了内容类型，否则使用 `content-type: application/json`。只接受可安全表示为 JSON 的值：普通对象、数组、字符串、有限数字、布尔值和 `null`。值为 `undefined` 的键、`Date` 和 `secrets.get()` 句柄会被拒绝。
-- `body` 原样发送；除非 `headers` 设置了内容类型，否则使用 `content-type: text/plain;charset=UTF-8`。`json` 和 `body` 只能传一个。尚不支持表单、multipart 和二进制请求体。
+- `body` 原样发送。`json` 和 `body` 只能传一个。除非 `headers` 已设置内容类型，否则由其类型决定内容类型：
+
+  | `body` | `content-type` |
+  | --- | --- |
+  | 字符串 | `text/plain;charset=UTF-8` |
+  | `URLSearchParams` | `application/x-www-form-urlencoded;charset=UTF-8` |
+  | `FormData` | 带边界的 `multipart/form-data` |
+  | `Blob` | 其 `type`，或无 |
+  | `ArrayBuffer`、类型化数组（如 `Buffer`）或 `DataView` | 无 |
+  | `ReadableStream` 或异步可迭代对象 | 无 |
+
+  当请求体为 `FormData` 时，在 `headers` 中设置 `content-type` 会被拒绝，因为只有 fetch 知道边界值。表单或字节数据会按调用时的快照发送，调用后再修改它们不会产生影响。
+- 上传 `ReadableStream` 或字节／文本块的异步可迭代对象时，请设置 `duplex: 'half'`。流没有默认内容类型。Fetch 只会读取流一次。在 `redirect: 'follow'` 下，遇到 301、302、307 或 308 重定向会使调用失败；只有 303 会作为无请求体的 GET 跟随重定向。流式上传请关闭 `keepalive`。如果上传流在调用返回前抛出异常，`error.cause` 会保存原始错误，但报告中不会包含它。
+- `referrer` 接受绝对 URL、`'about:client'` 或 `''`（不发送 referrer）。`referrerPolicy` 控制放入 `Referer` 请求头的 URL 信息量。
+- 测试夹具会将 `cache`、`integrity`、`keepalive` 和 `priority` 传递给运行时的 Fetch。在 Node.js 上，`cache: 'no-store'` 会设置 cache-control 请求头。`integrity` 接受以空格分隔的 base64 摘要列表，例如 `sha256-<base64>`。不包含有效 `sha256`、`sha384` 或 `sha512` 摘要的非空列表会以 `INVALID_ARGUMENT` 失败；摘要不匹配会以 `ACTION_FAILED` 失败。在 Bun 1.4.3 上，由于 Bun 会忽略它们，`request` 会拒绝完整性检查、显式 referrer URL 和非空 referrer 策略。该测试夹具不接受 `credentials` 或 `mode`。
 - `timeout` 以毫秒为单位，最大为 2147483647。`0` 表示不设置独立超时，仅由当前测试或钩子的预算限制调用。
-- `redirect` 设置重定向处理方式。`'follow'` 跟随重定向；`'manual'` 原样返回 3xx 响应，包含 `location` 和 `set-cookie` 响应头；`'error'` 在服务器重定向时使调用报错 `ACTION_FAILED`。
-- `method` 仅适用于 `fetch`。
+- `redirect` 设置重定向处理方式。`'follow'` 跟随重定向；`'manual'` 原样返回 3xx 响应，包含 `location` 和 `set-cookie` 响应头；`'error'` 在服务器重定向时使调用以 `ACTION_FAILED` 失败。
+- 已中止的 `signal` 会阻止请求启动。中止挂起中的调用会以 [`kind: 'aborted'`](#telling-failures-apart) 拒绝。调用解析后再中止会取消响应体及其副本，挂起的读取会以 `AbortError` 拒绝，其 `cause` 保存 `signal.reason`。
+- 只有 `fetch` 接受 `method` 选项。
+
+### `Response`
+
+除非设置了 `integrity`，每个 `request` 方法都会在收到响应头时返回一个 Fetch `Response`。你可以在数据到达时流式读取下载内容或事件流。
+
+```ts
+const response = await request.get('/api/orders');
+expect(response).toBeOK();
+const copy = response.clone();
+const orders = await response.json();
+const text = await copy.text();
+```
+
+- 状态码为 200 到 299 时 `ok` 为 `true`。`statusText` 保存服务器返回的状态短语，未发送时为空字符串。
+- `redirect` 为 `'follow'` 时，`url` 是重定向后的 URL；为 `'manual'` 时，则是请求的 URL。`request` 测试夹具在 `'follow'` 和 `'manual'` 下均会省略 URL 片段（fragment）。
+- `redirected` 表示 Fetch 是否跟随了重定向。`type` 保存运行时报告的响应类型。
+- `headers` 是 `Headers` 对象。可通过 `headers.get('content-type')` 读取单个响应头，或调用 `headers.getSetCookie()` 获取各个 Cookie。
+- `body` 是字节 `ReadableStream`，在 `HEAD` 等响应上为 `null`。非空响应体只能通过流或 `text()`、`json()`、`arrayBuffer()`、`bytes()`、`blob()`、`formData()` 读取一次，第二次读取会以 `TypeError` 拒绝。可通过 `bodyUsed` 检查是否已开始读取。
+- 读取前调用 `clone()` 可创建独立副本。未读取的副本可能会缓存整个响应体，因此请避免克隆大型下载。
+- 收到响应头后连接断开会使响应体读取拒绝。无效 JSON 会抛出 `SyntaxError` 且不引用响应体内容。Fetch 的 `json()` 不接受类型参数：请将 `response.json<T>()` 替换为 `response.json()`，并使用 [`toMatchSchema`](/reference/expect#matching-a-schema) 验证结果。
 
 ### `WebResponse`
 
-`request` 返回的 HTTP 响应。网页端引擎的 `route.fetch()` 返回同一类型。[`browser.waitForResponse`](/reference/web#waitforresponse) 返回 `PageResponse`，它在 `WebResponse` 上增加 `request`。
+浏览器的 `route.fetch()` 返回 `WebResponse`。[`context.waitForResponse`](/reference/web#waitforresponse) 返回带有 `request` 字段的 `WebResponse`。两者均保留可重复调用的 `body()`、`text()` 和 `json<T>()` 方法，读取响应体失败时会以 `ACTION_FAILED` 拒绝。它们的 `headers` 使用小写键名。`route.fetch()` 使用换行符连接 Cookie，而 `waitForResponse` 会省略它们。请随 `e2e` 一同升级 `@e2e-dev/web`，以确保两个方法都提供所需的 `ok` 和 `statusText` 字段。
 
-| 成员 | 类型 |
-| --- | --- |
-| `status` | `number` |
-| `url` | `string` |
-| `headers` | `Record<string, string>` |
-| `body()` | `Promise<Buffer>` |
-| `text()` | `Promise<string>` |
-| `json<T>()` | `Promise<T>` |
-
-- `redirect` 为 `'follow'` 时，`url` 是重定向后的 URL；为 `'manual'` 时，则是请求的 URL。
-- `headers` 的名称均为小写。多个 `set-cookie` 值以 `\n` 连接。`browser.waitForResponse` 会省略 Cookie 响应头。
-- 如果无法读取响应体，`request` 调用本身会以 `ACTION_FAILED` 拒绝。如果 `route.fetch()` 或 `browser.waitForResponse()` 返回的响应无法读取响应体，其 `body()`、`text()` 和 `json()` 方法会以 `ACTION_FAILED` 拒绝。`browser.waitForResponse()` 可能在响应体传输完成前返回，因此这些方法可能仍需等待。
-- `text()` 将响应体按 UTF-8 解码。如果响应体不是有效的 JSON，`json()` 会以 `SyntaxError` 拒绝。解析结果在未指定类型时类型为 `unknown`。指定的类型不会被检查，请使用 [`toMatchSchema`](/reference/expect#matching-a-schema) 验证。
-- 使用 [`toBeOK`](/reference/expect#tobeok) 检查 2xx 状态，或用值匹配器检查具体状态，例如 `expect(response.status).toBe(201)`。
+</Fold>
 
 ## URL
 
-路径相对于测试目标的 `app.url` 解析，规则与 [`app.open`](/reference/app#open) 相同。绝对 `http` 或 `https` URL 在任何测试目标上都会访问其指定地址。
+路径相对于测试目标的 `app.url` 解析，规则与 [`screen.navigate`](/reference/screen) 相同。绝对 `http` 或 `https` URL 在任何测试目标上都会访问其指定地址。
 
 - 以 `/` 开头的路径从源站根目录开始。若 `app.url` 为 `https://example.com/shop`，`/api/orders` 会访问 `https://example.com/api/orders`。要保留基础路径，请写 ``request.get(`${app.baseUrl}/api/orders`)``。
 - 调用在运行器进程中执行，使用运行器所在的网络。运行器无法访问的应用，`request` 也无法访问，例如位于虚拟机中、运行器只能操作其中浏览器的应用。
-- 网页端引擎的 `headers` 和 `basicAuth` 选项只作用于浏览器。请在调用的 `headers` 中传入相同的值。
+- 网页端引擎的 `headers` 和应用的 `basicAuth` 只作用于浏览器。请在调用的 `headers` 中传入相同的值。
 
 | 错误 | 触发条件 |
 | --- | --- |
 | `APP_URL_REQUIRED` | URL 是路径，但测试目标未声明 `app.url`。 |
-| `POLICY_DENIED` | URL 格式不正确，或协议不是 `http`、`https`，包括 `about:blank`。`json` 中包含 `Secret` 也会触发此错误。 |
-| `INVALID_ARGUMENT` | URL 不是非空字符串或包含凭据（`https://user:pass@...`）；选项类型错误，或使用了 `request` 不接受的选项，例如 Playwright 的 `data` 或 `params`；`headers` 不是普通对象；请求头名称或值无效；请求头为 `content-length`、`host`、`sec-fetch-mode`、`expect`、`keep-alive`、`transfer-encoding` 或 `upgrade`；`connection` 既不是 `close` 也不是 `keep-alive`；将 `accept-encoding` 与 `range` 同时使用；同时设置 `json` 和 `body`；`json` 不能安全表示为 JSON；`GET` 或 `HEAD` 请求带有请求体；`timeout` 为负数或超过 2147483647；`redirect` 不是 `'follow'`、`'manual'` 或 `'error'`；方法不是 HTTP 方法名，或是 `CONNECT`、`TRACE`、`TRACK`。 |
+| `POLICY_DENIED` | URL 格式不正确，或协议不是 `http` 或 `https`（包括 `about:blank`）。在 `json` 或 `params` 中、作为 `body`，或作为整个 `params` 或 `headers` 传入 `Secret` 也会触发此错误。 |
+| `INVALID_ARGUMENT` | URL 不是非空字符串或包含凭据（`https://user:pass@...`）；运行时会改写方法或忽略显式完整性检查、referrer URL 或非空 referrer 策略；选项值无效或传入了 `request` 不接受的选项（例如 Playwright 的 `data` 或 `multipart`）；`headers` 不是普通对象、`Headers` 或 `[name, value]` 对的可迭代对象；请求头名称或值无效；请求头为 `content-length`、`host`、`sec-fetch-mode`、`expect`、`keep-alive`、`transfer-encoding` 或 `upgrade`；`connection` 既不是 `close` 也不是 `keep-alive`；将 `accept-encoding` 与 `range` 同时使用；搭配 `FormData` 请求体使用 `content-type` 请求头；`params` 不是普通对象、`URLSearchParams` 或字符串；参数值不是字符串、有限数字或布尔值；同时设置 `json` 和 `body`；`json` 不能安全表示为 JSON；`body` 不属于支持的类型、其缓冲区已分离，或流缺少 `duplex: 'half'` 或启用了 `keepalive`；`GET` 或 `HEAD` 请求带有请求体；`timeout` 为负数或超过 2147483647；`redirect` 不是 `'follow'`、`'manual'` 或 `'error'`；`signal` 不是 `AbortSignal`；方法不是 HTTP 方法名，或是 `CONNECT`、`TRACE`、`TRACK`。 |
 
 ## 步骤和超时
 
-每次调用都是类型为 `resource` 的步骤，以方法和路径作为标签，例如 `POST /api/orders`。标签不包含查询字符串。如果路径属于其他源站，标签也会显示源站。
+每次调用都是类型为 `resource` 的步骤，以方法和路径作为标签，例如 `POST /api/orders`。标签不包含查询字符串（包括 `params`）。如果路径属于其他源站，标签也会显示源站。
 
 被上述检查拒绝的调用仍会记录为失败步骤，其 Promise 会拒绝；方法本身不会同步抛出异常。如果被拒绝的是方法或 URL，步骤没有标签，错误消息也不会引用 URL 或请求头的值。
 
-调用同时受自身 `timeout` 和调用代码的预算限制。`timeout` 默认使用 `actionTimeout`，即 30000 毫秒；在测试体中使用测试超时，在 `afterEach` 钩子中使用清理超时。任一预算耗尽时，e2e 都会中止请求。测试时间耗尽时会以通常的超时错误失败。
-
-| 错误 | 触发条件 |
-| --- | --- |
-| `ACTION_FAILED` | 调用超过 `timeout`，服务器在 `redirect: 'error'` 时重定向，或网络失败，包括服务器拒绝连接、主机无法解析或无法读取响应体。 |
+调用会等待响应头到达，直到自身 `timeout` 或测试／钩子预算耗尽。默认超时为 `actionTimeout`（30000 毫秒）。设置 `integrity` 时，超时还涵盖读取并校验完整响应体。否则响应体可以超出步骤存活，但仍受测试超时约束。当一次尝试结束时，e2e 会取消未完成的上传和响应体（包括副本）。请在测试结束前完成或取消后台读取器，并 `await` 挂起的读取；未处理的 Promise 拒绝会导致运行失败。
 
 e2e 不会重试调用。要重试读取，请使用 [`expect.poll`](/reference/expect#polling-a-value) 包装。
+
+### 区分失败类型
+
+当调用以 `ACTION_FAILED` 拒绝时，请检查 `APIRequestError.kind`。无效选项以及测试或钩子预算耗尽会保留各自的错误码。
+
+| `kind` | 触发条件 |
+| --- | --- |
+| `'network'` | 连接、上传或完整性检查失败。 |
+| `'redirect'` | 在 `redirect: 'error'` 下服务器返回 301、302、303、307 或 308。 |
+| `'timeout'` | 调用超过自身 `timeout`。 |
+| `'aborted'` | 调用方的 `signal` 中止，包括由 `AbortSignal.timeout()` 创建的信号。 |
+
+被拒绝的重定向会在任何完整性检查之前失败。除非设置了 `integrity`，否则错误消息包含 HTTP 状态码。
+
+中止时，`error.cause` 保存原始的 `signal.reason`。e2e 不会将其写入失败消息和报告。如果你自行记录该原因或将其传给其他断言库，它可能会出现在报告中。
+
+```ts
+import type { APIRequestError } from 'e2e';
+
+const signal = AbortSignal.timeout(1_000);
+try {
+  await request.get('/api/export', { signal });
+} catch (error) {
+  if ((error as APIRequestError).kind !== 'aborted') throw error;
+}
+```
 
 ## Cookie 和作用域
 

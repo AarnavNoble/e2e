@@ -34,13 +34,13 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 テストの最後には必ずアサーションを置いてください。`read-write` モードでは、後続の検証チェックが
 成功した場合にのみ、テスト終了時に `agent.act` の記録が保存されます。最後の 1 つのチェックで、
-それ以前のすべての `agent.act` が確定されます。
+それ以前の完了済みの `agent.act` がすべて確定されます。
 
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('adds an item', async ({ app, agent, screen }) => {
-  await app.open('/cart');
+test('adds an item', async ({ agent, screen }) => {
+  await screen.navigate('/cart');
 
   await agent.act('add one item to the cart');
 
@@ -51,8 +51,8 @@ test('adds an item', async ({ app, agent, screen }) => {
 | 検証として数えるもの | 数えないもの |
 | --- | --- |
 | `expect(locator).toHaveText(...)` などのロケーターマッチャー | 通常の値に対する `expect(value).toBe(...)` |
-| `expect(browser).toHaveURL(...)` などのエンジンアサーション | `expect.poll(...)` |
-| `locator.waitFor()`、`browser.waitForURL()` | `locator.textContent()` などの読み取り |
+| `expect(screen).toHaveURL(...)` などのエンジンアサーション | `expect.poll(...)` |
+| `locator.waitFor()`、`screen.waitForURL()` | `locator.textContent()` などの読み取り |
 | `agent.assert(...)`、`agent.waitFor(...)` | `agent.extract(...)`、別の `act`、試行自体の成功 |
 
 JSON レポートでは、`step.cache.write` にエントリーへの処理結果が記録されます。
@@ -89,7 +89,7 @@ JSON レポートでは、`step.cache.write` にエントリーへの処理結�
 - テスト、`describe` ブロック、またはターゲットの名前を変える、あるいはテストファイルを移動する。
 - 指示のテキストや通常のパラメーターを変える。
 - 別のエージェントに切り替える、または `context` / `agentContext` を変える。
-- エンジンを切り替える、または `projectId` や `app.identity` を変える。
+- エンジンを切り替える、または `projectId`、`app.identity`、`app.environment` を変える。
 
 モデルの切り替えやエンジンのアップグレードでは、キャッシュは**無効化されません**。新しいモデルの
 パフォーマンスを試したい場合は `--no-cache` を使ってください。
@@ -107,11 +107,16 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 
 フローで入力または表示するデータには `unique()` を使い、フローの分岐を変える値（プラン名など）には
 通常のパラメーターを使います。`unique()` の値を別のパラメーター値の中で再利用しないでください。
-再利用すると、e2e はそのステップの記録をスキップします。
+再利用すると、e2e はそのステップの記録をスキップします。読み取り専用のプロジェクトツールの出力で
+`unique()` がどのように照合されるかについては、[キャッシュされた実行](/tools#cached-runs) を参照してください。
 
-デプロイごとに変わるプレビュー URL では、[`app.identity`](/reference/config#the-app-under-test) を
-設定しておくと、プレビューをまたいで記録が有効に保たれます。モバイルデバイスでは、リプレイは
-[画面タイトル](/reference/mobile#replay-cache-on-a-device) で画面を識別します。
+デプロイごとに変わるプレビュー URL では、安定した [`app.identity`](/reference/config#identity) を
+設定してください。`localhost` の記録を再利用するには、ローカルでも同じアイデンティティを使い、
+プレビュー側で [`app.environment`](/reference/config#environment) を `'test'` に設定します。
+両方の実行でキャッシュを共有する場合は、ローカルの記録が上書きまたは削除されないよう、プレビュー側で
+[`cache: 'read-only'`](#modes) を使ってください。
+
+モバイルデバイスでは、リプレイは [画面タイトル](/reference/mobile#replay-cache-on-a-device) で画面を識別します。
 
 ## 修正しながらテストを再実行する
 
@@ -154,8 +159,8 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 無視されます。たとえば `/orders/42?t=1727780000` と `/orders/7?t=1727780999` は同じルートとして一致しますが、
 `?tab=notes` と `?tab=billing`、あるいは `/products/a` と `/products/b` は別のルートとして扱われます。
 
-アプリ自身のオリジン上のページはパスのみで比較されるため、同じ `app.identity` を共有するプレビュー URL
-間でも記録が使えます。
+アプリ自身のオリジン上のページはパスのみで比較されるため、同じ `app.identity` と `app.environment` を
+共有するプレビュー URL 間でも記録が使えます。
 </Accordion>
 
 <Accordion title="終了チェックで画面を検証する方法">

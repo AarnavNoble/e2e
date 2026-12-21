@@ -1,13 +1,17 @@
 ---
 title: e2e への移行
 sidebarTitle: 概要
-description: Playwright、Cypress、Selenium、Appium、Detox、Maestro、TesterArmy のスイートを、テストごとに e2e へ移行します。
+description: "Playwright、Cypress、Selenium、Appium、Detox、Espresso、Maestro、XCUITest、TesterArmy のテストスイートを 1 つずつ e2e へ移行します。セットアップ前に既存のサブスクリプション、別のプロバイダー、またはロケーターのみを選択できます。"
 ---
 
 移行ガイドでは、各テストランナーの設定、API、コマンドと e2e の対応関係を説明します。
 e2e にまだない機能についても、実装予定のもの、時期が未定のもの、意図的に対象外としているものを区別し、
 代替手段がある場合は紹介します。代替手段のないテストは、元のランナーに残してください。
 元のスイートをインストールしたまま、テストを 1 つずつ移行し、両方のスイートが成功する状態を維持します。
+
+エージェントステップには、別途 API キーを用意しなくても Claude Code、Codex、GitHub Copilot などの既存の[サブスクリプション](/subscriptions)を利用できます。ローカルモデルや API キーも使用できます。
+
+コーディングエージェントで移行する場合は、選択済みまたは設定済みのプロバイダーをそのまま維持させてください。まだ選んでいない場合、エージェントは設定やテストを書く前に、どのログインを使うかを尋ねて回答を待つ必要があります。エージェントのセットアップを省略したい場合は、ロケーターのみを使うよう明示的に指示してください。
 
 ## 移行元のランナーを選ぶ
 
@@ -27,8 +31,14 @@ e2e にまだない機能についても、実装予定のもの、時期が未�
   <Card title="Detox" icon="/images/integrations/detox.png" href="/migrate/detox">
     モバイル向け。アプリのビルドと testID を引き続き使い、Detox フレームワークは不要になります。
   </Card>
+  <Card title="Espresso" icon="/images/integrations/espresso.png" href="/migrate/espresso">
+    Android 向け。既存の APK とビュー ID をそのまま使い、インストルメンテーション APK や IdlingResource は不要になります。
+  </Card>
   <Card title="Maestro" icon="/images/integrations/maestro.svg" href="/migrate/maestro">
     モバイル向け。YAML のフローを TypeScript のテストに書き換えます。
+  </Card>
+  <Card title="XCUITest" icon="/images/integrations/xcuitest.png" href="/migrate/xcuitest">
+    iOS 向け。Swift の UI テストを TypeScript のテストに書き換えます。既存の `.app` ビルドと識別子はそのまま使えます。
   </Card>
   <Card title="TesterArmy" icon="/images/integrations/testerarmy.png" href="/migrate/testerarmy">
     Web・モバイル向け。保存済みのテストを、リポジトリ内のエージェントステップに移します。
@@ -52,28 +62,11 @@ Java、Python、ネイティブのスイートの場合は、専用の `package.
 
 ## エージェントにスイートの移行を任せる
 
-コーディングエージェントでテストを 1 つ移行する場合は、移行元ランナーのガイド冒頭にあるエージェント用プロンプトをコピーします。複数のセッションにわたる移行には、`migrate-to-e2e` スキルをインストールします。このスキルは [e2e プラグイン](/coding-agents#install-the-skill)にも含まれています。
+移行元ランナーのガイド冒頭にあるエージェント用プロンプトをコピーするか、`e2e` スキル（`npx e2e init` または `npx skills add e2e-inc/e2e`）をインストールして、コーディングエージェントに 1 スライスずつ移植を依頼します。
 
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-</CodeGroup>
-
-その後、エージェントに `/migrate-to-e2e` を依頼します。1 セッションにつき 1 スライスずつスイートを移行し、元のスイートも新しいテストと並行して動き続けるため、どのセッションの後でも中断できます。
-
-- まず移行元ランナーの移行ガイドを読み、指定したスライスを移植して、移植した各テストをすべてのターゲットで 3 回実行します。
-- 次のセッションのために `MIGRATION.md` ファイルへ進捗を記録します。
-- 事前に確認し、同意を得た場合のみ、誤ったチェックアウト合計金額のような一時的なバグをアプリに仕込んで、両方のスイートがそれで失敗するかを確認します。
-- 元のテストを削除するのは、確認を得たときだけです。
+- `e2e` スキルは、移行元ランナーに対応する `node_modules/e2e/docs/migrate/` 配下の同梱移行ガイドをエージェントに参照させます。
+- 新しい e2e テストと並行して元のスイートも動かし続け、各スライスの完了後に両方のスイートが成功する状態を保ちます。
+- 元のテストを削除するのは、移植後のテストで置き換えられることを確認したときだけです。
 
 ## ガイドがないランナーから移行する
 

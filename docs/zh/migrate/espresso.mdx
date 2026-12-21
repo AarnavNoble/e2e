@@ -1,0 +1,306 @@
+---
+title: 从 Espresso 迁移
+description: "保留现有的 APK 和视图 ID，将 Android Espresso 测试迁移到 e2e，并提供 Espresso 匹配器、操作、断言和规则到 e2e 的映射表。"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `将这个项目的 Android Espresso 测试迁移到 e2e，每次迁移一个测试类。文档：\`https://e2e.com/docs/migrate/espresso.md\` 和 \`https://e2e.com/docs/mobile.md\`
+
+1. 阅读迁移指南和移动端指南。
+2. 保留我已选择或已配置的提供方。如果我尚未选择，在提供本地模型或 API 访问选项之前，先询问要使用哪种登录方式（Claude Code、Codex、GitHub Copilot 或其他订阅）。在配置或编写测试前停止并等待我的回复。仅在明确要求时才只使用定位器，即使没有 API 密钥也是如此。
+3. e2e 测试在 Node 中运行，默认使用 TypeScript，也可以使用 JavaScript。在 Android 项目旁的 \`e2e/\` 文件夹中创建测试项目。
+4. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id> --engine mobile\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。按需调整或删除生成的示例测试。
+5. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
+6. 将 Android 构建和 instrumentation 配置迁移到 \`e2e/e2e.config.ts\`：将生成的测试目标替换为使用 \`mobile({ platform: 'android' })\` 和 \`app: { bundleId, appPath, launchArguments, permissions }\` 的 Android 测试目标。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
+7. 安装依赖项，然后运行 \`npx e2e doctor\`（e2e 0.23.0 或更高版本），并修复它报告的问题。
+8. 列出 \`androidTest/\` 下的 Espresso 测试类，询问我要先迁移哪一个。建议选择依赖 \`IdlingResource\` 或脆弱匹配器链的端到端用户流程。
+9. 对照“e2e 尚未提供的功能”检查该类中的每个 Espresso 调用。使用“当前替代方式”或“替代方式”中的条目，或将白盒测试（如 \`FragmentScenario\`、进程内 DI 桩实现或 \`espresso-intents\`）保留在 Espresso 中并告诉我原因。将该测试改写为 \`e2e/tests/\` 下的 \`.e2e.ts\` 文件，并以 \`app.open()\` 开始。
+10. 以 \`app.open()\` 开始。使用智能体步骤时，优先用 \`agent.act\` 处理用户流程。以定位器断言结尾。
+11. 使用 \`./gradlew installDebug\` 构建并安装调试 APK，用 \`npx e2e run <file>\` 运行新文件，持续修复直到通过。在我确认可以删除之前，保留 Espresso 测试。
+12. 总结哪些测试已迁移、哪些仍保留在 Espresso 中，以及原因。`;
+
+e2e 在模拟器或已连接的手机上，从应用进程外部测试你的 Android 应用，直接使用普通的调试或发布 APK，无需 instrumentation APK 或 `IdlingResource` 代码。你的 `R.id.*` 视图 ID 可直接配合 `getByTestId` 使用；在逐个测试类迁移期间，两个测试套件可以共用同一个模拟器。
+
+示例使用 Kotlin。Java 编写的 Espresso 测试按相同方式映射。
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+对于跨多个会话的迁移，请安装 [`e2e` 技能](/migrate#let-an-agent-migrate-the-suite)，让智能体在保持旧测试套件通过的同时，每次继续迁移一部分。
+
+## 迁移配置
+
+<Note>按[移动端指南](/mobile)配置 Android 测试目标，按[快速开始](/quickstart)配置模型。只有智能体步骤需要模型。将 e2e 项目放在 Android 应用旁的 `e2e/` 文件夹中。</Note>
+
+| Espresso / Gradle | e2e |
+| --- | --- |
+| `build.gradle.kts` 中的 `applicationId` | 测试目标上的 `app: { bundleId }` |
+| 调试或发布 APK（`app-debug.apk`） | `app: { appPath }`。无需构建或安装 `androidTest` APK |
+| `testInstrumentationRunnerArguments` | 应用读取的值移至 `app.launchArguments`（extra 名称到值的对象，或 `am start` 标志列表，从启动 `Intent` 中读取）。运行器控制项分别映射：过滤对应 `--tag` 或 `--grep`，分片对应 `e2e run --shard <index>/<total>`，`clearPackageData` 对应 `context.storage.clear()` |
+| `GrantPermissionRule.grant(...)` | `app.permissions: { camera: 'grant' }`，或使用 `app.permissions: 'all'` 授予清单中声明的所有运行时权限 |
+| `clearPackageData: true`（Test Orchestrator） | 在测试开始时、调用 `app.open()` 之前调用 `context.storage.clear()` |
+| `ANDROID_SERIAL` 或已连接设备 | `mobile({ platform: 'android', device: 'emulator-5554' })` |
+| Gradle Managed Devices、并行设备 | `device: ['emulator-5554', 'emulator-5556']` 配合 `workers: 2`，或使用[托管设备提供方](/mobile#hosted-devices)；跨 CI 作业拆分使用 `--shard <index>/<total>` |
+| `ActivityScenarioRule(MainActivity::class.java)` | 在测试或 `beforeEach` 中调用 `app.open()` |
+
+```ts title="e2e/e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      name: 'android',
+      engine: mobile({ platform: 'android' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: '../app/build/outputs/apk/debug/app-debug.apk',
+        launchArguments: { e2e: true },
+        permissions: { notifications: 'grant' },
+      },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+如果要在不重新安装 APK 的情况下重复引导流程，请在首次启动前清除已安装应用的数据。`context.storage.clear()` 会使应用处于关闭状态，因此首次启动可以带上测试的 Intent extra。测试的 Intent extra 会替换测试目标上的 `launchArguments`，因此请一并传入仍需保留的 extra。
+
+```ts
+await context.storage.clear();
+await app.open({ launchArguments: { e2e: true, deviceId: 'test-device' } });
+```
+
+## 改写一个测试
+
+从依赖 `IdlingResource` 或脆弱匹配器链的端到端流程开始。
+
+```kotlin title="Espresso"
+@RunWith(AndroidJUnit4::class)
+class LoginTest {
+    @get:Rule
+    val activityRule = ActivityScenarioRule(MainActivity::class.java)
+
+    @Test
+    fun signsIn() {
+        onView(withId(R.id.email)).perform(typeText("ada@example.test"), closeSoftKeyboard())
+        onView(withId(R.id.password)).perform(typeText("hunter2"), closeSoftKeyboard())
+        onView(withId(R.id.sign_in)).perform(click())
+        onView(withText("Welcome, Ada")).check(matches(isDisplayed()))
+    }
+}
+```
+
+```ts title="e2e/tests/login.e2e.ts"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('email').fill('ada@example.test');
+  await screen.getByTestId('password').fill('hunter2');
+  await screen.keyboard.dismiss();
+  await screen.getByTestId('sign_in').tap();
+  await expect(screen.getByText('Welcome, Ada')).toBeVisible({ timeout: 10_000 });
+});
+```
+
+- 应用不会自动启动，因此测试以 `app.open()` 开始。
+- 操作会等待视图就绪，断言会自动重试，因此不再需要 `IdlingResource`。当软键盘可能遮挡下一个控件时，保留 `screen.keyboard.dismiss()`。
+
+如果一连串脚本化的点击操作经常失效，可以用一个 `agent.act` 目标替代。后续检查通过后，[回放缓存](/cache)会记录其操作，下次运行无需调用模型即可直接回放。密码应放在[配置的凭据](/authentication)中，模型永远看不到密码：
+
+```ts
+import { credentials } from 'e2e';
+
+const ada = credentials.user('ada');
+await agent.act('sign in as {username}', { params: { username: ada.username, password: ada.password } });
+```
+
+## 改写匹配器
+
+| Espresso（`ViewMatchers`） | e2e |
+| --- | --- |
+| `withId(R.id.email)` | `screen.getByTestId('email')`。`<package>:id/` 前缀可省略；对于 `android.R.id.button1` 等 Android 框架 ID，传入 `'android:id/button1'` |
+| `withText("Sign in")`、`withText(R.string.sign_in)` | `screen.getByText('Sign in')`。e2e 匹配渲染后的文本，而非资源常量 |
+| `withText(containsString("Welcome"))` | `screen.getByText('Welcome', { exact: false })`，或 `screen.getByText(/Welcome/)` |
+| `withContentDescription("Close")` | `screen.getByLabel('Close')` |
+| `withHint("Email")` | `screen.getByPlaceholder('Email')` |
+| `isAssignableFrom(Button::class.java)` | `screen.getByRole('button')`，或 `screen.getByRole('button', 'Sign in')` |
+| `allOf(withId(R.id.item), hasDescendant(withText("Milk")))` | 精确匹配使用 `screen.getByTestId('item').filter({ has: screen.getByText('Milk') })`，不区分大小写的子串匹配使用 `.filter({ hasText: 'Milk' })` |
+| `allOf(withId(R.id.delete), isDescendantOfA(withId(R.id.row)))` | `screen.getByTestId('row').getByTestId('delete')` |
+| `allOf(withText("Delete"), isDisplayed())` | `screen.getByText('Delete', { visible: true })` |
+| 自定义 `withIndex(matcher, 2)` 辅助函数 | `.nth(2)`；第一个匹配项使用 `.first()` |
+| Jetpack Compose 的 `Modifier.testTag("name")` | `screen.getByTestId('name')`，并在根 composable 上设置 `semantics { testTagsAsResourceId = true }` |
+
+- `getByText`、`getByLabel` 和 `getByTestId` 默认区分大小写并匹配整个字符串。可以传入 `RegExp`，或传入 `{ exact: false }` 以不区分大小写地匹配文本或标签的子串。
+- 与 Espresso 的 `AmbiguousViewMatcherException` 类似，e2e 操作要求唯一匹配，匹配多个时会以 `LOCATOR_AMBIGUOUS` 失败。请用 `.filter()`、`.first()` 或 `.nth()` 缩小范围。
+- 对于查询方法无法表达的选择器，可使用 agent-device 的选择器语法，例如 `screen.locator('role=text label="Total"')`。
+
+## 映射每个调用
+
+<AccordionGroup>
+<Accordion title="ViewActions 与手势">
+
+| Espresso | e2e |
+| --- | --- |
+| `click()`、`doubleClick()`、`longClick()` | `.tap()`、`.doubleTap()`、`.longPress()` |
+| `typeText("a")` | `.pressSequentially('a')`，如果应用依赖逐字符按键事件则使用 `.pressSequentially('a', { delay: 50 })` |
+| `typeTextIntoFocusedView("a")` | `screen.keyboard.type('a')` |
+| `replaceText("a")`、`clearText()` | `.fill('a')`、`.clear()` |
+| `pressImeActionButton()`、`pressKey(KeyEvent.KEYCODE_ENTER)`、`pressKey(KeyEvent.KEYCODE_DEL)` | `.press('Enter')`、`.press('Backspace')`。在 BrowserStack、TestMu AI 或 Revyl 的 Android 设备上，Backspace 会报 [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard)：在这些设备上请用 `.fill()` 填入较短的文本 |
+| `closeSoftKeyboard()` | `screen.keyboard.dismiss()` |
+| `Espresso.pressBack()`、`pressBackUnconditionally()` | `screen.back()` |
+| `scrollTo()` | `screen.scrollUntilVisible(locator)` |
+| `swipeUp()`、`swipeDown()`、`swipeLeft()`、`swipeRight()` | `.swipe({ direction: 'down' \| 'up' \| 'right' \| 'left' })`。Espresso 指定手指移动方向，e2e 指定内容滚动方向 |
+| `RecyclerViewActions.scrollTo(hasDescendant(withText("x")))` | `list.scrollUntilVisible(screen.getByText('x'))` |
+| `RecyclerViewActions.actionOnItemAtPosition(n, click())` | 滚动到稳定的条目 ID 或唯一文本（`const row = screen.getByText('Item 12'); await list.scrollUntilVisible(row); await row.tap()`）。`.nth(n)` 仅按当前已挂载的行编号，复用列表滚动时索引会变化 |
+| `DrawerActions.open()`、`DrawerActions.close()` | 点击导航按钮，或从左侧边缘执行 `screen.swipe({ from, to })` |
+| `Espresso.openActionBarOverflowOrOptionsMenu()` | 点击更多选项按钮（`screen.getByLabel('More options').tap()`） |
+| `onData(...)`（`AdapterView`） | `list.scrollUntilVisible(screen.getByText('...'))` |
+
+</Accordion>
+<Accordion title="ViewAssertions 与匹配器">
+
+| Espresso | e2e |
+| --- | --- |
+| `check(matches(isDisplayed()))` | `await expect(locator).toBeVisible()` |
+| `check(matches(not(isDisplayed())))` | `await expect(locator).toBeHidden()`。与 Espresso 不同，节点不存在时 `toBeHidden()` 也会通过（Android 会从无障碍树中移除 `GONE` 和 `INVISIBLE` 视图）；请先对同一屏幕上的可见地标断言，若确实需要验证“已挂载但隐藏”，请将该检查留在 Espresso 中 |
+| `check(doesNotExist())` | `await expect(locator).toBeAttached({ attached: false })` |
+| `check(matches(withText("t")))` | `await expect(locator).toHaveText('t')` |
+| `check(matches(withText(containsString("t"))))` | `await expect(locator).toContainText('t')` |
+| `check(matches(isEnabled()))`、`not(isEnabled())` | `await expect(locator).toBeEnabled()`、`await expect(locator).toBeDisabled()` |
+| `check(matches(isChecked()))`、`isNotChecked()` | `await expect(locator).toBeChecked()`、`await expect(locator).toBeChecked({ checked: false })` |
+| `check(matches(isSelected()))` | `await expect(locator).toBeSelected()` |
+| `check(matches(withContentDescription("l")))` | `await expect(locator).toHaveAccessibleName('l')` |
+| `check(matches(withEffectiveVisibility(Visibility.VISIBLE)))` | `await expect(locator).toBeVisible()` |
+
+</Accordion>
+<Accordion title="Activity、规则与设备">
+
+| Espresso / JUnit | e2e |
+| --- | --- |
+| `ActivityScenario.launch(MainActivity::class.java)` | `app.open()` |
+| 带深度链接 URI 的 `ActivityScenario.launch(intent)` | `screen.navigate('myapp://orders/42')` |
+| 带 extra 的 `ActivityScenario.launch(intent)` | `app.open({ restart: true, launchArguments: { ... } })` |
+| `scenario.recreate()` | 要测试配置变更，可通过 `context.setOrientation('landscape-left')` 旋转再转回。需要验证 Activity 重建与状态恢复的测试请留在 Espresso 中。 |
+| `GrantPermissionRule.grant(...)` | 测试目标上的 `app.permissions`，或在 `app.open()` 前调用 `context.setPermission('location', 'grant')` |
+| `UiDevice.pressHome()`、`UiDevice.pressBack()` | `context.home()`、`screen.back()` |
+| `UiDevice.takeScreenshot()` | `screen.screenshot('label')`，或用于[视觉对比](/visual-testing)的 `await expect(screen).toHaveScreenshot('name.png')` |
+| `@Before`、`@After`、`@BeforeClass` | `beforeEach`、`afterEach`、`beforeAll` |
+| JUnit `@Category`、自定义注解（`-e annotation ...`） | 测试上的 `{ tags: ['smoke'] }` 配合 `--tag smoke` |
+| Gradle XML 测试报告 | `--reporter list,junit`（写入 `.e2e/junit.xml`），或 [`htmlReporter()`](/reference/reporters#htmlreporter) |
+
+</Accordion>
+</AccordionGroup>
+
+## 权限与深度链接
+
+在 `app.open()` 前设置权限。每个测试都需要的权限放在 `app.permissions` 中。
+
+```kotlin title="Espresso"
+@get:Rule
+val permissionRule: GrantPermissionRule =
+    GrantPermissionRule.grant(Manifest.permission.ACCESS_FINE_LOCATION)
+
+@Test
+fun opensOrderFromDeepLink() {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("myapp://orders/42"))
+    ActivityScenario.launch<MainActivity>(intent).use {
+        onView(withId(R.id.order_title)).check(matches(withText("Order #42")))
+    }
+}
+```
+
+```ts title="e2e/tests/order-link.e2e.ts"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('opens an order from a deep link', async ({ app, context, screen }) => {
+  await context.setPermission('location', 'grant');
+  await app.open();
+  await screen.navigate('myapp://orders/42');
+  await expect(screen.getByTestId('order_title')).toHaveText('Order #42');
+});
+```
+
+## 在 CI 中运行
+
+构建并安装调试或发布 APK，然后从 `e2e/` 运行测试套件。CI 中的模拟器配置参阅[移动端作业](/ci#mobile-jobs)。
+
+<CodeGroup>
+```bash npm
+./gradlew installDebug
+cd e2e && npx e2e run --target android --reporter list,junit
+```
+
+```bash pnpm
+./gradlew installDebug
+cd e2e && pnpm exec e2e run --target android --reporter list,junit
+```
+
+```bash bun
+./gradlew installDebug
+cd e2e && bunx e2e run --target android --reporter list,junit
+```
+</CodeGroup>
+
+## e2e 尚未提供的功能
+
+“已计划”中的条目已列入路线图，“尚未支持”中的条目暂无日期。“不计划支持”中的条目是有意不提供的。通过 [`unstable_raw`](/reference/mobile#unstable_raw) 发起的调用不算步骤，因此会跳过报告和机密值脱敏。
+
+### 已计划
+
+| Espresso | 当前替代方式 |
+| --- | --- |
+| `PickerActions.setDate()`、`setTime()` | 滑动选择器并读取 `.inputValue()`，或使用 `agent.act` 目标 |
+| 除 `KEYCODE_ENTER` 和 `KEYCODE_DEL` 之外按键的 `pressKey()`（如 `KEYCODE_TAB`、`KEYCODE_DPAD_*` 或 `KEYCODE_SEARCH`） | `.press()` 接受 `Enter`、`Space`、`Backspace` 或单个字符。在 Android TV 上，`context.pressRemote()` 发送方向键 |
+| `DevicePermission` 之外的 Android 权限 | `app.permissions: 'all'` 会授予清单中声明的所有运行时权限，或在运行前执行 `adb shell pm grant` |
+| 启动非入口 Activity（`ActivityScenario.launch(DetailActivity::class.java)`） | `screen.navigate(url)`，或通过 [`unstable_raw`](/reference/mobile#unstable_raw) 调用 `client.apps.open` |
+| 禁用动画（`testOptions.animationsDisabled = true`） | 在 CI 中运行 `adb shell settings put global ...`，或通过 [`unstable_raw`](/reference/mobile#unstable_raw) 调用 `client.settings.update` |
+| 失败时收集 Logcat | 在 CI 步骤或钩子中运行 `adb logcat` |
+
+### 尚未支持
+
+| Espresso | 当前替代方式 |
+| --- | --- |
+| `espresso-web`（`onWebView().withElement(...)`、`WebView` 内的 CSS 或 XPath） | 使用 `getByText` 和 `getByRole` 查询 WebView 的无障碍文本和角色，或使用 `agent.act` 目标 |
+| `isDisplayingAtLeast(90)` | `.toBeVisible()` 检查平台的可见性标志，而非面积百分比。比较 `.boundingBox()` |
+| 检查 `Toast` 消息 | 如果你的 API 级别在无障碍树中暴露了它，使用 `screen.getByText(...)`；否则对结果屏幕状态断言 |
+| `AccessibilityChecks.enable()`（Accessibility Test Framework 规则） | 将自动化无障碍审计留在 Espresso 中，或作为单独的 Gradle 检查运行 |
+| 用 Kotlin 或 Java 编写的测试 | e2e 测试在 Node 中运行。在应用旁的 `e2e/` 文件夹中用 TypeScript 编写 |
+
+### 不计划支持
+
+| Espresso | 替代方式 |
+| --- | --- |
+| `IdlingResource`、`CountingIdlingResource`、`IdlingRegistry` | 迁移到 e2e 时省略它们（在停用剩余 Espresso 测试之前，保留应用中共享的 `IdlingResource` 注册）。操作和断言从应用进程外部等待和重试，无需主线程同步 |
+| `espresso-intents`（`Intents.intended()`、`Intents.intending()`） | 测试真实导航或对后端打桩。封闭的 Intent 打桩测试留在 Espresso 中 |
+| `FragmentScenario`、进程内 Hilt 或 Dagger 桩实现、`Room` 内存测试数据库 | 将组件测试和白盒测试留在 Espresso 或 Robolectric 中。在真实构建上用 e2e 测试完整应用流程 |
+| 在 Java 适配器对象上使用自定义 `Hamcrest` 匹配器的 `onData()` | e2e 读取渲染后的无障碍树，而非 Java 模型对象。请按可见文本、标签或资源 ID 匹配 |
+| `hasSibling()`、`withParent()`、`withChild()` 布局层级匹配器 | 使用链式查询 `screen.getByTestId('row').getByText('Delete')` 或 `.filter({ has })` |
+| `hasErrorText()`、`hasTextColor()`、`hasBackground()` 视图属性检查 | 用 `getByText()` 断言可见错误文本，或用 [`toHaveScreenshot`](/visual-testing) 进行视觉检查 |
+| `testInstrumentationRunner`、Android Test Orchestrator（`ANDROIDX_TEST_ORCHESTRATOR`） | 无需使用。当测试需要干净状态时，先调用 `context.storage.clear()`，再调用 `app.open()` |
+
+## 有意保留的差异
+
+- e2e 从应用进程外部测试你的真实 APK。将白盒测试（Fragment 测试、进程内 DI 桩实现、`espresso-intents`）留在 Espresso 中，将完整应用的用户流程迁移到 e2e。
+- e2e 不会等待主线程空闲。操作会等待，断言会重试。对于尚未出现的控件，提高 [`transition`](/reference/mobile#transition)；对于智能体操作，提高 [`settle`](/reference/mobile#settle)。
+- 引擎不会自动安装任何内容。请使用 `./gradlew installDebug` 安装 APK，或在带 `auto: true` 的测试夹具中为每台设备调用一次 `app.install()`。
+- [定位器](/reference/screen)采用严格匹配。对多个匹配项执行操作会以 `LOCATOR_AMBIGUOUS` 失败。请用 `.filter()`、`.first()` 或 `.nth()` 缩小范围。
+- `test.setup` 和 `{ session }` 适用于当前处于用户 0 且使用可调试构建或具备 root 权限的本地 Android 模拟器和设备。托管设备需要实现 `storage` 的 `DeviceProvider`。参阅[与网页端的差异](/mobile#what-differs-from-the-web)。
+
+## 下一步
+
+<CardGroup cols={2}>
+  <Card title="移动端" icon="mobile-screen" href="/mobile">
+    配置你的应用、模拟器和托管设备。
+  </Card>
+  <Card title="移动端引擎参考" icon="book" href="/reference/mobile">
+    全部选项、`context` 上的设备方法和智能体工具。
+  </Card>
+</CardGroup>

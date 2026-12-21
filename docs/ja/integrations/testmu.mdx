@@ -91,7 +91,7 @@ iOS 仮想デバイスは `18.0`、iOS 実機は `18`、Android は `14` など�
 `lt://` アプリ ID、`https` URL、またはローカルパスを指定します。
 ローカルパスは `e2e.config.ts` のあるディレクトリを基準に解決され、アップロードされます。
 Android では `.apk` または `.aab`、iOS シミュレーターでは zip 圧縮した `.app`、iOS 実機では署名済みの `.ipa` を使います。
-ターゲットの `app.appPath` は指定せず、`app.open()` 用の `app.bundleId` は残してください。
+ターゲットの `app.appPath` は指定せず、どのアプリを起動するかをテストが認識できるよう `app.bundleId` は残してください。
 
 <Accordion title="テストの例">
 
@@ -222,14 +222,14 @@ testmuBrowsers({
 - **デバイス設定とログ。** デバイス設定（権限、位置情報、ネットワーク、外観）、システムアラート、
   agent-device 経由の録画とデバイスログ、ポートリバースは利用できません。
   ログは TestMu AI ダッシュボードで確認し、ネットワーク内のサーバーへの接続には TestMu AI Tunnel を使ってください。
-- **Android デバイスでの Backspace。** `press('Backspace')` と `device.keyboard.press('Backspace')` は `UNSUPPORTED_CAPABILITY` で失敗します。これらのデバイスは WebDriver 経由でテキストを受け取り、agent-device は削除キーを送信しません。`clear()` または `fill()` を使ってください。
+- **Android デバイスでの Backspace。** `press('Backspace')` と `screen.keyboard.press('Backspace')` は `UNSUPPORTED_CAPABILITY` で失敗します。これらのデバイスは WebDriver 経由でテキストを受け取り、agent-device は削除キーを送信しません。`clear()` または `fill()` を使ってください。
 - **ブラウザ接続は最大 60 秒。** Web エンジンは、ブラウザセッションが CDP 接続を受け付けるまで最大 60 秒待ちます。
   `launchTimeout` が短ければ待機は早く終わりますが、長くしてもこの上限は延びません。
   それ以降もキュー待ちやプロビジョニング中のセッションは `LAUNCH_TIMEOUT` で失敗します。
   `launchTimeout` が 60 秒を超えている場合は `ENGINE_FAILURE` になります。
 - **ブラウザ接続の切断。** ブラウザセッションは再開できないため、接続が切れると試行が失敗します。
 - **ブラウザのダウンロード。** TestMu AI のブラウザは自身のマシンにダウンロードを保存するため、
-  `browser.waitForDownload` は `ENGINE_FAILURE` で失敗します。代わりにダウンロードリンクやリクエストを検証してください。
+  `context.waitForDownload` は `ENGINE_FAILURE` で失敗します。代わりにダウンロードリンクやリクエストを検証してください。
 
 ## 次のステップ
 

@@ -7,7 +7,7 @@ description: "使用测试过滤器和 --changed-since 加速 CI，只运行拉�
 
 import { Video } from '../snippets/video.jsx';
 
-使用 `--changed-since <ref>` 时，测试过滤器会排除自该引用以来的变更不会影响的测试，并优先启动最可能失败的测试所在的文件。决策过滤器会就每个测试询问一个[决策模型](/decision-models)，例如 Jev。不使用该标志时，例如在 `main` 分支上或本地运行时，会运行所有测试。
+使用 `--changed-since <ref>` 时，测试过滤器会排除自该引用以来的变更不会影响的测试，并优先启动最可能失败的测试所在的文件。决策过滤器会就每个测试询问一个[决策模型](/decision-models)，例如 Jev。如果 CI 已经根据拉取请求的差异挑选了测试文件，你可以[将该选择列表作为 JSON 传入](#use-a-selection-from-ci)。
 
 <Video>
   <video src="/images/filters.mp4" aria-label="并排展示两次运行。使用 --changed-since 时，决策过滤器排除了 27 个测试中的 25 个，运行在 12 秒内通过。完整运行在 30 秒后仍未结束。" muted loop playsInline controls />
@@ -91,13 +91,13 @@ bunx e2e list --changed-since origin/main
 
 ## 哪些测试始终运行
 
-- 未传入 `--changed-since`（或自合并基点以来没有任何变更）时的完整测试套件。
+- 未传入 `--changed-since`（或自合并基点以来没有任何变更）时的所有选中的测试。
 - `--last-failed` 重新运行以及后续的 `--watch` 重新运行。
 
 决策过滤器也始终会运行：
 
 - 测试文件、准备文件或已存储截图发生变化的任何测试。
-- 每当 `e2e.config.*` 或依赖锁文件（例如 `pnpm-lock.yaml`、`Podfile.lock`、`gradle.lockfile`、`Gemfile.lock`、`go.sum`、`Cargo.lock` 或 `libs.versions.toml`）发生变化时的完整测试套件。
+- 每当 `e2e.config.*` 或依赖锁文件（例如 `pnpm-lock.yaml`、`Podfile.lock`、`gradle.lockfile`、`Gemfile.lock`、`go.sum`、`Cargo.lock` 或 `libs.versions.toml`）发生变化时的所有选中的测试。
 
 如果过滤器抛出异常、返回无效结果或在 5 分钟后超时，e2e 会记录警告，该过滤器不会排除任何测试（链中的后续过滤器仍会运行）。在其他 CI 服务上，请在 PR 构建中传入 `--changed-since origin/main`，并获取足够计算合并基点的 git 历史（参阅 [GitLab](/ci/gitlab#run-only-affected-tests)）。使用 `--shard` 时，每个分片只过滤自己的那一部分。
 
@@ -145,6 +145,35 @@ on:
 # ...
       - run: npx e2e run ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'all-tests') && format('--changed-since origin/{0}', github.base_ref) || '' }}
 ```
+
+## 使用 CI 提供的选择列表
+
+让你的 CI 作业将拉取请求影响的测试文件写入项目根目录中的 `selection.json`。请从 `e2e list --reporter json` 中复制精确的 `file` 路径。
+
+```json title="selection.json"
+{ "include": ["tests/login.e2e.ts", "tests/checkout.e2e.ts"] }
+```
+
+无需 git 历史或决策模型，即可预览并运行该选择列表。CI 会跳过被排除文件中的 `.only` 检查。要首先检查整个测试套件，请在不带文件参数或 `--selection` 的情况下运行 `e2e list`。
+
+<CodeGroup>
+```bash npm
+npx e2e list --selection selection.json
+npx e2e run --selection selection.json
+```
+
+```bash pnpm
+pnpm exec e2e list --selection selection.json
+pnpm exec e2e run --selection selection.json
+```
+
+```bash bun
+bunx e2e list --selection selection.json
+bunx e2e run --selection selection.json
+```
+</CodeGroup>
+
+空列表不会选中任何测试。如果你预期列表可能为空，请传入 [`--pass-with-no-tests`](/reference/cli#flags)。在代码中，将同一对象作为 `selection` 传给 [`list` 和 `run`](/reference/runner#list)。
 
 ## 编写自己的过滤器
 
@@ -206,7 +235,7 @@ export default {
 - 将 `signal` 传给所有异步操作，并在发送提示词给模型前先通过 `redact` 处理。`redact` 会遮蔽静态机密值和凭据密码（包括其中任意 8 个及以上字符的子串），但机密值提供方返回的值会原样通过。
 - 将过滤逻辑放在 `filter()` 内而非模块顶层，因为工作进程也会导入你的配置文件。
 
-类型定义请参阅 [`TestFilter`](/reference/config#filters)。
+所有字段请参阅 [`filters`](/reference/config#filters)。
 
 ## 下一步
 

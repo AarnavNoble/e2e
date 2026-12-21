@@ -10,7 +10,8 @@ description: "e2e 中 expect 的 API 参考，涵盖重试定位器断言、截�
 ```ts title="tests/checkout.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('checkout summary', async ({ screen }) => {
+test('checkout summary', async ({ app, screen }) => {
+  await app.open();
   await expect(screen.getByRole('heading', 'Checkout')).toBeVisible();
   await expect(screen.getByTestId('line-item')).toHaveCount(2);
   const total = await screen.getByTestId('total').textContent();
@@ -23,8 +24,7 @@ test('checkout summary', async ({ screen }) => {
 | 调用 | 返回值 |
 | --- | --- |
 | [`expect(locator, message?)`](#locator-matchers) | `AsyncExpectation` |
-| [`expect(screen, message?)`](#screenshot-matchers) | `ScreenExpectation` |
-| [`expect(fixture)`](#browser-matchers) | 引擎的匹配器集合 |
+| [`expect(screen, message?)`](#screenshot-matchers) | `ScreenExpectation`，以及[窗口和浏览器匹配器](#browser-matchers) |
 | [`expect(value, message?)`](#value-matchers) | `ValueExpectation<T>` |
 | [`expect.poll(read, options?)`](#polling-a-value) | `PollExpectation<T>` |
 | [`expect(fn).toPass(options?)`](#retrying-a-block) | `Promise<void>` |
@@ -33,7 +33,7 @@ test('checkout summary', async ({ screen }) => {
 
 `expect` 根据参数本身的类型进行区分：
 
-- 引擎提供的内置测试夹具可以提供匹配器，例如 `expect(browser).toHaveURL()`。引擎通过 [`expectable`](/reference/engine#extensions) 附加这些匹配器。
+- `screen` 拥有截图匹配器。带窗口的屏幕（桌面端、Electron 和浏览器）还拥有 `toHaveTitle`，带 URL 的屏幕（网页端和 Electron）还拥有 `toHaveURL`（[窗口和浏览器匹配器](#browser-matchers)）。
 - 其他所有参数都使用值匹配器，包括 Promise。请先等待 Promise 完成，再将其结果传给 `expect`，或通过 [`resolves` 和 `rejects`](#resolves-and-rejects) 检查其结算结果。
 
 ### 定位器匹配器
@@ -47,6 +47,8 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 // ASSERTION_FAILED: the cart is empty: expect.toBeVisible failed
 // locator: getByTestId("cart-empty")
 ```
+
+<Fold>
 
 | 匹配器 | 说明 |
 | --- | --- |
@@ -66,6 +68,7 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 | [`toContainText`](#tohavetext-and-tocontaintext) | 等待规范化后的文本包含指定内容 |
 | [`toHaveValue`](#tohavevalue) | 等待控件的值 |
 | [`toHaveAttribute`](#tohaveattribute) | 等待属性 |
+| [`toHaveClass`](#tohaveclass) | 等待节点的 `class` 属性 |
 | [`toHaveCount`](#tohavecount) | 等待匹配项数量精确相等 |
 | [`toHaveAccessibleName`](#tohaveaccessiblename) | 等待无障碍名称 |
 | [`toHaveRole`](#tohaverole) | 等待角色 |
@@ -194,6 +197,17 @@ await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 取反时，只要存在该有序子序列，`toContainText([...])` 就会失败，因此只要有任意匹配项包含 `Deleted`，`not.toContainText(['Deleted'])` 就会失败。
 </Note>
 
+两种列表形式都会检查顺序。若要不限顺序地检查完整列表中的精确规范化字符串，请用 [`allTextContents()`](/reference/screen#alltextcontents) 读取目标列表中的每一行，并用 [`toEqual`](#toequal) 比较排序后的副本。每个字符串都必须出现预期次数。这种比较会拒绝多余的行，且不匹配子串或正则表达式。
+
+`allTextContents()` 不会等待。请先等待页面确认当前列表已加载完成。仅轮询列表行可能在最后一批数据到达之前就通过。在下面的示例中，`Items loaded` 仅在该批次到达后才出现。单次读取可能会漏掉分页或虚拟化列表中的行。
+
+```ts
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
+expect([...actual].sort()).toEqual(['Beta', 'Alpha'].sort());
+```
+
 #### `toHaveValue`
 
 等待控件的值，按原样比较。
@@ -207,6 +221,7 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
 - `contenteditable` 编辑器的值是其渲染文本，同样原样保留。空编辑器读取为 `''`。
 - 平台报告没有值的控件，例如设备上已清空的字段，读取为 `''`。
 - 在网页端，不是原生表单控件或编辑器的 `slider`、`spinbutton`、`progressbar`、`meter` 或 `scrollbar` 会读取其 `aria-valuetext`，否则读取 `aria-valuenow`，并跳过空白值。两者都没有时，带有 `value` 属性的原生 `<progress>` 或 `<meter>` 读取浏览器内置的 `.value`，并限定在其范围内。没有这些值的 `slider` 或 `spinbutton` 读取为 `''`，而没有这些值的其他控件（例如不确定状态的 `<progress>`）则没有值并会被拒绝。
+- 在网页端，不是原生表单控件或编辑器的 `textbox` 或 `searchbox` 会读取其渲染文本。此类 `combobox` 会读取其内容的文本，因此仅选择型的组合框会读取其显示的选项。
 - 在设备上，节点读取平台报告的无障碍值。当非可编辑节点的值重复其标签时，Android 会舍弃该值。
 - 其他没有值的节点（例如标题或链接）无论是否取反，都不会满足 `toHaveValue`。消息为 `no value (not a form control)`。
 
@@ -218,6 +233,23 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
 await expect(screen.getByRole('link', 'Help')).toHaveAttribute('target');
 await expect(screen.getByRole('link', 'Help')).toHaveAttribute('href', '/help');
 ```
+
+名称不区分大小写，与 [`getAttribute`](/reference/screen#getattribute) 的读取方式一致。
+
+#### `toHaveClass`
+
+等待匹配项的 `class` 属性匹配：字符串对应规范化后的整个类名列表，`RegExp` 则对该列表进行测试。
+
+```ts
+await expect(screen.locator('.card')).toHaveClass('card active');
+await expect(screen.locator('.card')).toHaveClass(/active/);
+```
+
+- 不支持 DOM class 的测试目标会对正向和取反检查立即以 `UNSUPPORTED_CAPABILITY` 拒绝。
+- 它会轮询节点：定位器暂时没有匹配项时，无论是否取反，都会继续轮询，直到断言超时。
+- 存在歧义的定位器会立即因 `LOCATOR_AMBIGUOUS` 失败。
+- 读取安全字段会以 `POLICY_DENIED` 被拒绝，取反时也如此。
+- 它读取 `class` 属性，因此 `''` 匹配 `class=""`，但不匹配完全没有 `class` 属性的元素。Playwright 的 `toHaveClass('')` 接受这两种情况。
 
 #### `toHaveCount`
 
@@ -251,9 +283,13 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 - 在网页端，编辑宿主（`contenteditable`）无论标签是什么，都会读取为 `textbox`，但 `getByRole` 会按其标签对应的角色查找它。
 - 语义树中没有角色的节点，例如包含文本的 `<div>`，会导致匹配失败，失败消息为 `no role`。
 
+</Fold>
+
 ### 截图匹配器
 
 `expect(screen)` 和 `expect(locator)` 在所有能捕获像素的引擎上，将内容与已存储的 PNG（默认位于测试文件旁）比较。[视觉比较](/visual-testing)指南介绍了操作流程。
+
+<Fold>
 
 | 匹配器 | 说明 |
 | --- | --- |
@@ -262,7 +298,7 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 
 #### `toHaveScreenshot`
 
-等待屏幕或定位器的唯一匹配项与已存储截图一致：截图名称由 `name` 指定，或采用测试名称。在由 [`context.create()`](/reference/context) 创建的上下文中，默认名称包含测试标题和上下文名称。
+等待屏幕或定位器的唯一匹配项与已存储截图一致：截图名称由 `name` 指定，或采用测试名称。在由 [`launch({ name })`](/reference/context#launch) 创建的上下文中，默认名称包含测试标题和上下文名称。要检查框架内的内容，请将该框架中的定位器传给 `expect()`。框架本身没有截图匹配器。
 
 ```ts
 await expect(screen).toHaveScreenshot('home.png');
@@ -287,8 +323,8 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 读取屏幕之前：名称包含路径分隔符、使用匹配器不接受的选项（Playwright 的 `animations`、`caret`、`scale`）、在定位器上使用 `fullPage` 或 `clip`、值超出范围，或对作用域限定在框架内的 screen 调用 `expect`。请改为比较框架内的定位器。首次读取之后：`clip` 区域内不包含视口的任何部分 |
-| `UNSUPPORTED_CAPABILITY` | 在未声明 [`fullPageScreenshots`](/reference/engine#capabilities) 的引擎上使用 `fullPage`，在读取屏幕之前抛出 |
+| `INVALID_ARGUMENT` | 读取屏幕之前：名称包含路径分隔符、使用匹配器不接受的选项（Playwright 的 `animations`、`caret`）、在定位器上使用 `fullPage` 或 `clip`，或值超出范围。首次读取之后：`clip` 区域内不包含视口的任何部分 |
+| `UNSUPPORTED_CAPABILITY` | 在无法捕获视口之外区域的引擎（例如移动端和桌面端）上使用 `fullPage` |
 | `ASSERTION_FAILED` | 已存储截图缺失、不同或在同次运行中写入，如上表所示 |
 | `POLICY_DENIED` | 引擎无法证明屏幕上的每个安全字段都已被遮蔽 |
 
@@ -299,6 +335,7 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 | `threshold` | `number` | `0.2` |
 | `maxDiffPixels` | `number` | `0` |
 | `maxDiffPixelRatio` | `number` | `0` |
+| `scale` | `'css' \| 'device'` | `'css'` |
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
 | `timeout` | `number` | `config.expect.timeout` |
@@ -308,7 +345,8 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 - `threshold` 表示单个像素颜色可偏移且仍视为相同的程度，范围为 0（完全一致）到 1。
 - `maxDiffPixels` 表示允许存在差异的像素数量。
 - `maxDiffPixelRatio` 表示允许存在差异的像素比例，范围为 0 到 1。
-- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) 设置默认的 `threshold`，以及在调用两者都未指定时的默认 `maxDiffPixels` 和 `maxDiffPixelRatio`。
+- `scale` 选择捕获的像素密度。`'css'`（默认）为每个 CSS 像素或逻辑点捕获一个图像像素，并对高密度捕获进行降采样（iOS 默认为 1x 点，Android 默认为 1x dp，或在 Android 上设置了 [`coordinates: 'px'`](/reference/mobile#coordinates) 时为设备像素）。`'device'` 在所有按设备缩放比例捕获观察结果的平台上保留原生设备像素，不进行降采样。
+- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot) 设置默认的 `threshold` 和 `scale`，以及在调用两者都未指定时的默认 `maxDiffPixels` 和 `maxDiffPixelRatio`。
 - `mask` 列出在比较前涂抹遮挡的定位器，适用于每次运行都会变化的内容。
 - `maskColor` 是 `mask` 遮挡框的颜色，格式为 `#rrggbb`。
 - `timeout` 是断言的时间预算，单位为毫秒。
@@ -316,57 +354,54 @@ await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 类型为 `ScreenshotOptions`。
 
 - `fullPage` 比较整个可滚动页面。网页端和 Electron 引擎声明了该能力；移动端和桌面端引擎未声明。无论页面滚动多远，遮挡框都会落在其定位器在页面上的实际位置。
-- `clip` 以 CSS 像素比较一个矩形区域，从视口左上角起算；配合 `fullPage` 时从页面左上角起算。超出截图范围的部分会被忽略。区域内不包含视口任何部分的 `clip` 会立即触发 `INVALID_ARGUMENT`；超出页面底部的区域会持续重试直到超时，因为页面可能仍在增长。
+- `clip` 以视口的逻辑单位（网页端为 CSS 像素，iOS 和 macOS 为点，Android 为 dp，除非设置了 [`coordinates: 'px'`](/reference/mobile#coordinates)）比较一个矩形区域，从视口左上角起算；配合 `fullPage` 时从页面左上角起算。超出截图范围的部分会被忽略。区域内不包含视口任何部分的 `clip` 会立即触发 `INVALID_ARGUMENT`；超出页面底部的区域会持续重试直到超时，因为页面可能仍在增长。
+
+</Fold>
 
 ### browser 匹配器
 
-由 `@e2e-dev/web` 提供；`BrowserExpectation` 类型从该包导出。每次匹配器调用都会记录为一个 `expect.<matcher>` 断言步骤。
+在带窗口的屏幕（网页端、Electron 和桌面端）上，`expect(screen)` 检查当前选中的标签页或窗口。`toHaveTitle` 在所有带窗口的屏幕上都可用，`toHaveURL` 在带有 URL 的屏幕（网页端和 Electron）上可用。每个匹配器都会记录为一个断言步骤，包括其所有轮询。
+
+任何其他选项键都会导致 `INVALID_ARGUMENT`，例如 `toHaveTitle` 上的 `ignoreCase`，Playwright 同样不接受它。
+
+<Fold>
 
 | 匹配器 | 说明 |
 | --- | --- |
 | [`toHaveURL`](#tohaveurl) | 等待当前 URL |
 | [`toHaveTitle`](#tohavetitle) | 等待当前标题 |
-| [`toHaveClass`](#tohaveclass) | 等待目标元素的 `class` |
-
-任何其他选项键都会导致 `INVALID_ARGUMENT`，例如 `toHaveTitle` 上的 `ignoreCase`，Playwright 同样不接受它。
 
 #### `toHaveURL`
 
 等待当前 URL 匹配。
 
 ```ts
-await expect(browser).toHaveURL('/dashboard');
-await expect(browser).toHaveURL(/\/orders\/\d+$/);
+await expect(screen).toHaveURL('/dashboard');
+await expect(screen).toHaveURL(/\/orders\/\d+$/);
 ```
 
-- 相对字符串根据基础 URL 解析，并在规范化后精确匹配。与 Playwright 一样，`*` 和 `{` 在这里按字面匹配；glob 请使用 [`browser.waitForURL`](/reference/web#waitforurl)。
+- 相对字符串根据基础 URL 解析，并在规范化后精确匹配。与 Playwright 一样，`*` 和 `{` 在这里按字面匹配；glob 请使用 [`screen.waitForURL`](/reference/web#waitforurl)。
 - `RegExp` 对完整 URL 进行测试。
 - 其他值，例如谓词函数，会导致 `INVALID_ARGUMENT`。
 - 与定位器匹配器一样，它接受 Playwright 的 `ignoreCase`（[文本匹配](#text-matching)）。
 
 #### `toHaveTitle`
 
-等待当前标题匹配。
+等待浏览器标签页、Electron 窗口和桌面端窗口的当前标题匹配。
 
 ```ts
-await expect(browser).toHaveTitle(/Dashboard/);
+await expect(screen).toHaveTitle(/Dashboard/);
 ```
 
-#### `toHaveClass`
-
-等待目标元素的 `class` 属性匹配：字符串对应规范化后的整个类名列表，`RegExp` 则对该列表进行测试。
-
-```ts
-await expect(browser).toHaveClass(browser.locator('.card'), 'card active');
-```
-
-- 它也会轮询节点：目标暂时没有匹配项时，会继续轮询，而不是立即失败，直到断言超时。
-- 存在歧义的目标仍会立即因 `LOCATOR_AMBIGUOUS` 失败。
-- 它读取 `class` 属性，因此 `''` 匹配 `class=""`，但不匹配完全没有 `class` 属性的元素。Playwright 的 `toHaveClass('')` 接受这两种情况。
+</Fold>
 
 ### 值匹配器
 
 `expect(value)` 同步运行，不会重试。对于仍可能变化的值，请使用[轮询值](#polling-a-value)。
+
+匹配器无法判断其值时，会像不匹配一样以 `ASSERTION_FAILED` 失败。例如，对数字调用 `toContain`，或对没有数字类型 `length` 的值调用 `toHaveLength`。因此，在 `expect.poll` 下，尚未达到最终结构的值只算作又一次失败的采样。
+
+<Fold>
 
 | 匹配器 | 说明 |
 | --- | --- |
@@ -389,8 +424,6 @@ await expect(browser).toHaveClass(browser.locator('.card'), 'card active');
 | [`toMatchSchema`](#matching-a-schema) | Standard Schema 校验 |
 | [`toBeOK`](#tobeok) | 响应状态码为 2xx |
 
-匹配器无法判断其值时，会像不匹配一样以 `ASSERTION_FAILED` 失败。例如，对数字调用 `toContain`，或对没有数字类型 `length` 的值调用 `toHaveLength`。因此，在 `expect.poll` 下，尚未达到最终结构的值只算作又一次失败的采样。
-
 #### `toBe`
 
 使用 `Object.is` 比较。
@@ -401,14 +434,14 @@ expect(status).toBe('paid');
 
 #### `toEqual`
 
-像 Jest 一样递归比较结构相等性。
+递归比较值。
 
 ```ts
 expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 ```
 
 - 基本类型使用 `Object.is` 比较，因此 `NaN` 等于 `NaN`，而 `0` 不等于 `-0`。
-- 数组和普通对象按内容比较，`Date` 按时间比较，`RegExp` 按源模式和标志比较，`Map` 和 `Set` 按条目比较。
+- 数组和普通对象按内容比较，`Date` 按时间比较，`RegExp` 按源模式和标志比较，`Map` 和 `Set` 按条目比较。每个条目都必须与另一个集合中不同的条目匹配，顺序不限。
 - 值为 `undefined` 的属性视为不存在，稀疏数组与对应位置包含 `undefined` 的数组相等。
 - 不比较类类型：类实例与具有相同属性的普通对象相等。[`toStrictEqual`](#tostrictequal) 会比较它们。
 
@@ -437,6 +470,7 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
 
 - 忽略 `expected` 未列出的属性。
 - `expected` 中的数组与相同长度的数组逐元素匹配，每个元素仍按子集规则匹配。
+- `expected` 中的 `RegExp` 匹配具有相同源模式和标志的另一个 `RegExp`。若要测试字符串，请使用 `expect.stringMatching(/^paid$/)`。
 - 两边都必须是对象；任意一边为基本类型都会被拒绝。
 
 #### `toBeTruthy` 和 `toBeFalsy`
@@ -612,7 +646,7 @@ expect(users.map((user) => user.name)).toContain('Ada');
 
 #### `toBeOK`
 
-要求一个状态码为 2xx（200 到 299）的 [`WebResponse`](/reference/request#webresponse)。它接受 `request`、`browser.waitForResponse` 和 `route.fetch()` 的返回值。
+要求来自 `request` 的 Fetch [`Response`](/reference/request#response) 或来自 `context.waitForResponse`、`route.fetch()` 的 [`WebResponse`](/reference/request#webresponse) 的状态码在 200 到 299 之间。
 
 ```ts
 const created = await request.post('/api/orders', { json: { sku: 'A1' } });
@@ -621,9 +655,17 @@ expect(created).toBeOK();
 ```
 
 - 失败消息会注明状态码以及 `response.url` 的源和路径，不含凭据、查询参数或片段。不是绝对 `http` 或 `https` 的 URL 会被省略。绝不会读取响应体。
-- 状态码数字以及其他非 `WebResponse` 类型无法通过编译；在 `strictNullChecks` 下，`WebResponse | undefined` 也无法通过编译。类型为 `any` 的值可以通过编译。在泛型辅助函数中，请将参数类型声明为 `WebResponse`：`R extends WebResponse` 无法通过编译。
+- 请传入响应对象本身。状态码数字无法通过编译；在 `strictNullChecks` 下，`Response | undefined` 也无法通过编译。类型为 `any` 的值可以通过编译。在泛型辅助函数中，请将参数类型声明为 `Response | WebResponse`。
 - 运行时，具有数字类型 `status` 和字符串类型 `url` 的对象会作为响应进行检查。缺少任一字段或字段类型不符的值会以 `ASSERTION_FAILED` 失败，取反时也如此。
-- 要等待 2xx 状态码，请轮询该调用：`await expect.poll(() => request.get('/api/jobs/7')).toBeOK()`。
+- 要在支持 `HEAD` 的端点上轮询 2xx 状态码，请使用 `await expect.poll(() => request.head('/api/jobs/7')).toBeOK()`。如果需要使用 `GET` 但只检查状态码，请在返回响应前取消每个响应体，避免重试留下未关闭的流。
+
+  ```ts
+  await expect.poll(async () => {
+    const response = await request.get('/api/jobs/7');
+    await response.body?.cancel();
+    return response;
+  }).toBeOK();
+  ```
 
 #### 失败消息
 
@@ -634,11 +676,13 @@ expect(created, 'the company exists through the API').toBeTruthy();
 // ASSERTION_FAILED: the company exists through the API: expected undefined to be truthy
 ```
 
-[定位器](#locator-matchers)或 `screen` 断言以同样的方式接受消息。`browser` 断言不接受消息，其失败信息会注明匹配器。
+[定位器](#locator-matchers)或 `screen` 断言以同样的方式接受消息，包括 browser 匹配器。
 
 #### 未包含的功能
 
 `toBeNaN` 和 `expect.extend` 不属于 `expect`。`toBe(NaN)` 对 `NaN` 会通过，自定义匹配器可以用调用 `expect` 的辅助函数替代。
+
+</Fold>
 
 ### 非对称匹配器
 
@@ -671,12 +715,15 @@ expect(response).toHaveProperty('body.total', expect.any(Number));
 - 匹配器可以嵌套：`objectContaining` 的样本可以包含 `expect.any`。
 - 字符串形式的 `toContain` 不接受它们；参阅 [`toContain`](#tocontain)。
 
+<Fold>
+
 ### 软断言
 
 `expect.soft(actual, message?)` 接受与 `expect(actual, message?)` 相同的参数，并返回相同的匹配器。软匹配器失败时不会抛出异常：失败保留在当前尝试中，测试体继续执行。
 
 ```ts
-test('checkout summary', async ({ agent, screen }) => {
+test('checkout summary', async ({ app, agent, screen }) => {
+  await app.open();
   await agent.act('add the "Pro" plan to the cart and open the summary');
   expect.soft(await screen.getByTestId('subtotal').textContent()).toBe('$40.00');
   expect.soft(await screen.getByTestId('tax').textContent()).toBe('$8.00');
@@ -728,7 +775,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 | `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
 
-- `timeout` 是以毫秒为单位的截止时间，必须是大于或等于 0 的有限数字。在测试体内受测试截止时间限制，在 `afterEach` 期间受钩子的 `cleanupTimeout` 限制。在 `beforeAll`、`afterAll` 和工作进程测试夹具清理中，受钩子截止时间限制。`0` 表示一直轮询到该上限，因此在测试、钩子或托管会话之外使用会导致 `INVALID_CONFIG`。最大超时为 2147483647 毫秒。托管会话（`openHost()`）同样默认使用 `config.expect.timeout`。
+- `timeout` 是以毫秒为单位的截止时间，必须是大于或等于 0 的有限数字。在测试体内受测试截止时间限制，在 `afterEach` 期间受钩子的 `cleanupTimeout` 限制。在 `beforeAll`、`afterAll` 和工作进程测试夹具清理中，受钩子截止时间限制。`0` 表示一直轮询到该上限，因此在测试或钩子之外使用会导致 `INVALID_CONFIG`。最大超时为 2147483647 毫秒。
 - `interval` 是两次读取之间的暂停时间，单位为毫秒，必须是大于 0 的有限数字。该选项已弃用：请改为传入 `intervals: [<ms>]`。它最早将于 2027 年 4 月 1 日移除。
 - `intervals` 是非空的暂停时间列表，单位为毫秒。每一项必须是正的安全整数。暂停时间按顺序使用，最后一项会重复使用。
 - `message` 是超时错误中的额外一行，位于匹配器行之后。
@@ -737,7 +784,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 
 - 每次采样都会调用 `read` 并运行匹配器。匹配器失败或 `read` 抛出异常都算一次失败采样，除非 `read` 调用了 `test.skip()` 或 `test.fixme()`；挂起的 `read` 会在截止时间被中止。这两个调用都会结束轮询并将测试标记为已跳过。
 - `toMatchSchema` 会解析为通过校验的那次读取所对应的 schema 输出。
-- 尝试被取消时，循环以 `CANCELLED` 停止。到达尝试截止时间时，测试或托管会话会以 `TEST_TIMEOUT` 失败。如果有采样失败，最后一次失败会记录在测试体或托管会话的 `secondaryErrors` 下。对于测试套件钩子或工作进程测试夹具清理，最后一次失败会包含在超时消息中。进行中的 `read` 会被放弃，而不会被停止：它启动的工作可以继续，但正在运行的步骤会被取消，后续步骤调用会被拒绝。
+- 尝试被取消时，循环以 `CANCELLED` 停止。到达尝试截止时间时，测试会以 `TEST_TIMEOUT` 失败。如果有采样失败，最后一次失败会记录在测试体的 `secondaryErrors` 下。对于测试套件钩子或工作进程测试夹具清理，最后一次失败会包含在超时消息中。进行中的 `read` 会被放弃，而不会被停止：它启动的工作可以继续，但正在运行的步骤会被取消，后续步骤调用会被拒绝。
 - `expect.poll` 不会记录为报告步骤；超时只会表现为测试失败。
 
 到达截止时间时，它会抛出 `ASSERTION_FAILED`，依次给出匹配器、提供的 `message`，以及最后一次采样：最后的匹配器失败、最后的 `read` 错误，或 `no read completed`。
@@ -779,7 +826,7 @@ await expect(async () => {
 | `timeout` | `number` | [`config.expect.toPass.timeout`](/reference/config#expect-topass)，或 `0` |
 | `intervals` | `readonly number[]` | [`config.expect.toPass.intervals`](/reference/config#expect-topass)，或 `[100, 250, 500, 1000]` |
 
-- `timeout` 是以毫秒为单位的截止时间，范围为 0 到 2147483647。为 `0` 时不设独立超时，代码块会持续重试直到测试或钩子截止时间。在测试、钩子或托管会话（`openHost()`）之外，必须提供正的 `timeout`。
+- `timeout` 是以毫秒为单位的截止时间，范围为 0 到 2147483647。为 `0` 时不设独立超时，代码块会持续重试直到测试或钩子截止时间。在测试或钩子之外，必须提供正的 `timeout`。
 - `intervals` 是各次尝试之间的暂停时间列表，单位为毫秒。每一项必须是正的安全整数。最后一项会重复使用。
 
 每次尝试都会调用该代码块并等待其完成。
@@ -807,7 +854,7 @@ last: expected 202 to be 200
 
 如果没有任何一次尝试完成，最后一行是 `last: no try completed`；对于 `.not.toPass()`，则是 `last: the block passed`。
 
-未设置 `timeout` 时，始终无法通过的代码块会运行直到测试超时。此时错误为 `TEST_TIMEOUT`，在钩子中则为钩子的超时错误。如果有尝试失败，代码块的最后一次错误会记录在测试体或托管会话的 `secondaryErrors` 下。对于测试套件钩子或工作进程测试夹具清理，最后一次错误会包含在超时消息中。
+未设置 `timeout` 时，始终无法通过的代码块会运行直到测试超时。此时错误为 `TEST_TIMEOUT`，在钩子中则为钩子的超时错误。如果有尝试失败，代码块的最后一次错误会记录在测试体的 `secondaryErrors` 下。对于测试套件钩子或工作进程测试夹具清理，最后一次错误会包含在超时消息中。
 
 | 抛出错误 | 触发条件 |
 | --- | --- |
@@ -817,6 +864,8 @@ last: expected 202 to be 200
 | `CANCELLED` | 尝试被取消或超时 |
 | `STEP_NOT_AWAITED` | 启动该调用的阶段已返回，而调用仍在运行 |
 | `HOOK_FAILED` | `beforeAll` 或 `afterAll` 钩子已返回，而其调用仍在运行 |
+
+</Fold>
 
 ## 行为
 

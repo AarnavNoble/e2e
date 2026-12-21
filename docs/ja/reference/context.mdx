@@ -1,16 +1,16 @@
 ---
 title: context
-description: "e2e の context フィクスチャの API リファレンス。テスト専用のアプリクライアント、スクリーンとしてのタブやウィンドウ、2 人目のユーザー向けの context.create() を説明します。"
+description: "e2e の context フィクスチャの API リファレンス。テスト専用のアプリクライアント、スクリーンとしてのタブやウィンドウ、追加ユーザー向けの launch フィクスチャを説明します。"
 ---
 
-`context` フィクスチャは、アプリに対する 1 つの分離されたクライアントを表します。Web ではブラウザコンテキスト、Electron とデスクトップではアプリプロセス、デバイスではアプリそのものです。テストが受け取る `app`、`screen`、`agent` を保持し、タブやウィンドウを持つエンジンではアプリが開いた他のすべてのスクリーンも管理します。
+`context` フィクスチャは、アプリに対する 1 つの分離されたクライアントを表します。Web ではブラウザコンテキスト、Electron とデスクトップではアプリプロセス、デバイスではアプリそのものです。テストが受け取る `app`、`screen`、`agent`、アプリのストレージ、エンジン固有のメンバー（ブラウザの `context.cookies()`、デバイスの `context.setLocale()` など）を保持し、タブやウィンドウを持つエンジンではアプリが開いた他のすべてのスクリーンも管理します。
 
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByRole('button', 'Confirm').tap();
   await expect(screen.getByRole('status')).toHaveText('Paid');
@@ -23,37 +23,127 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 
 ### Context
 
+`screens`、`waitForScreen`、`newScreen` は、[それらを備えるエンジン](#what-each-engine-has)でのみ存在します。
+
+<Fold>
+
 | メンバー | 戻り値 |
 | --- | --- |
 | [`name`, `target`](#name-target) | `string` |
-| [`app`, `screen`, `agent`](#screen-agent) | `App`, `Screen`, `Agent` |
+| [`platform`](#platform) | `string`（ターゲットのプラットフォームラベル） |
+| [`metadata`](#metadata) | エンジン固有（`WebMetadata` など） |
+| [`app`, `screen`, `agent`](#app-screen-agent) | `App`, `Screen`, `Agent` |
+| [`storage`](#storage) | `ContextStorage` |
+| [エンジン固有のメンバー](#engine-members) | エンジン固有 |
 | [`screens`](#screens) | `Promise<readonly WindowScreen[]>` |
 | [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
 | [`newScreen`](#newscreen) | `Promise<WebScreen>` |
-| [`create`](#create) | `Promise<this>` |
-| [`close`](#dispose) | `Promise<void>` |
+| [`dispose`](#dispose) | `Promise<void>` |
 
-`screens`、`waitForScreen`、`newScreen` は、[それらを備えるエンジン](#what-each-engine-has) でのみ存在します。
+#### `storage`
+
+コンテキストの永続化されたストレージを 1 つの不透明な `Blob` として扱います。ブラウザでは Cookie とローカルストレージ、デバイスではアプリデータです。
+
+```ts
+const saved = await context.storage.get();
+await context.storage.set(saved); // a context of the same engine and app
+await context.storage.clear();
+```
+
+| メソッド | 動作 |
+| --- | --- |
+| `get()` | ストレージを読み取ります。 |
+| `set(storage)` | ストレージ全体を `get()` が返した内容で置き換え、アプリを閉じた状態にします。Web で復元に失敗した場合、開いているタブは維持されます。 |
+| `clear()` | ストレージを消去し、アプリを閉じた状態にします。iOS ではキーチェーン項目は残ります。リセットに対応していない場合、アプリは開いたままになります。 |
+
+`set` と `clear` の後はアプリが閉じたままになるため、続けて [`app.open()`](/reference/app#open) を呼び出してください。
+
+```ts
+await context.storage.clear();
+await app.open();
+```
+
+- `get` と `set` は Web と[対応するモバイルデバイス](/reference/mobile#session-storage)で動作します。ローカルの Android デバイスでは、`get` はアプリを停止します。[永続的な Web コンテキスト](/reference/web#recovering-a-cdp-transport)や非対応ターゲットでは `UNSUPPORTED_CAPABILITY` で失敗します。
+- `get`、`set`、`clear` には [`timeout`](/reference/config#timeout) が適用されます。
+
+| 送出エラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | `set` に `Blob` 以外を渡した場合。 |
+| `SESSION_INVALID` | `set` にエンジンが書き出したストレージを含まない `Blob` を渡した場合。 |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | 操作またはエンジンが失敗した場合。 |
+| `UNSUPPORTED_CAPABILITY` | ストレージを持たないエンジンで `get` または `set` を呼んだ場合、リセット非対応のエンジンで `clear` を呼んだ場合、または `app.bundleId` のないデバイスでビルドがまだインストールされていない場合。 |
+
+<Warning>
+この Blob には認証情報が含まれます。ログやバージョン管理に含めないでください。
+直列グループ内で `storage.clear()` を呼ぶとグループが依存する共有状態を破壊するため、通常のグループの `beforeEach` で使用してください。
+</Warning>
+
+#### エンジン固有のメンバー
+
+ターゲットのエンジンがコンテキストに直接追加するメンバーです。ブラウザの `context.cookies()` やデバイスの `context.setLocale()` のように、`screen` 以外でプラットフォームを決定論的に制御します。
+
+| エンジン | メンバー | リファレンス |
+| --- | --- | --- |
+| `web()` | ルート、Cookie、ダイアログ、ダウンロード | [ブラウザ](/reference/web#the-browser) |
+| `mobile()` | デバイス設定、ハードウェアキー | [デバイス](/reference/mobile#device) |
+| `desktop()` | なし | [デスクトップ](/reference/desktop#context-members) |
+| `electron()` | ダイアログ、ダウンロード | [Electron](/reference/electron#context-members) |
+
+```ts
+test('exports a report', async ({ screen, context }) => {
+  await screen.navigate('/reports');
+  const file = await context.waitForDownload(() => screen.getByRole('button', 'Export').tap());
+  expect(file.suggestedFilename).toBe('report.csv');
+});
+```
+
+エンジンが追加していないメンバーは、そのターゲットでは `undefined` です。[`launch`](#launch) で開いたコンテキストは独自のメンバーを持ちます。複数エンジンのターゲットを含む設定では、[`platform`](#platform) を確認して `context` の型を特定のエンジンのメンバーに絞り込めます。
+
+#### `platform`
+
+ターゲットのプラットフォームラベルです。`web`、`ios`、`android`、`electron`、`macos`、`windows`、またはエンジン独自の文字列になります。複数エンジンのターゲットを含む設定では、これを確認して `context` をそのエンジンのメンバーに絞り込めます。
+
+```ts
+if (context.platform === 'ios' || context.platform === 'android') {
+  await context.setLocale('fr-FR');
+}
+```
+
+#### `metadata`
+
+エンジンが報告する、コンテキストの実行環境に関する情報です。読み取るたびに最新の値を返すため、ブラウザのバージョンなど後から判明する値も分かり次第取得できます。
+
+| エンジン | `metadata` |
+| --- | --- |
+| `web()` | `{ browser, version }`: `'chromium'`、`'firefox'`、または `'webkit'` と、実行中のブラウザが報告するバージョン |
+| `mobile()` | `{ deviceId, deviceName, session }`: シミュレーターの UDID または Android のシリアル、デバイス名、agent-device セッション |
+| `desktop()` | `{ driverVersion }`: ドライバーのバージョン |
+| `electron()` | `{ version, chromium }`: Electron と Chromium のバージョン（判明するまで `undefined`） |
+
+何も報告しないエンジンでは空になります。
 
 #### `name`, `target`
 
-`name` はテスト自身のコンテキストでは `default`、テストが [`create`](#create) で作成したコンテキストでは指定した名前になります。`target` はそのコンテキストが実行されている設定ターゲットの名前です。
+テスト自身のコンテキストの `name` は `default`、追加コンテキストでは [`launch`](#launch) に渡した名前になります。`target` はそのコンテキストが実行されている設定ターゲットの名前です。
+
+<a id="screen-agent" />
 
 #### `app`, `screen`, `agent`
 
-そのコンテキスト自身の [`app`](/reference/app)、[`screen`](/reference/screen)、[`agent`](/reference/agent) です。テスト自身のコンテキストでは、同名のフィクスチャと同一のオブジェクトです。
+そのコンテキスト自身の [`app`](/reference/app)、[`screen`](/reference/screen)、[`agent`](/reference/agent) です。テスト自身のコンテキストでは、[`test.extend()` による上書き](/reference/test#extending-a-fixture)を含め、同名のフィクスチャと同一のオブジェクトです。`context` を指定したコードは、それらを直接指定したときと同様に上書きをセットアップします（そのコードを必要とする上書きを除く。たとえば `context` のメンバーをラップするフィクスチャと、そのフィクスチャを使う `screen` の上書きは循環にならず、フィクスチャの `context` は組み込みの `screen` を保持します）。[`launch`](#launch) で開いたコンテキストは独自の組み込みフィクスチャを持ちます。組み込みの `app` と `context.app` は同じ[ライフサイクルメソッド](/reference/app)を共有します。
 
 ```ts
-test('same objects', async ({ screen, context }) => {
+test('same objects', async ({ app, screen, context }) => {
+  expect(context.app).toBe(app);
   expect(context.screen === screen).toBe(true);
 });
 ```
 
-`screen` はテスト全体を通じて、そのコンテキストの [最初のスクリーン](#which-screen-a-call-goes-to) を指し続けます。
+`screen` はテスト全体を通じて、そのコンテキストの[最初のスクリーン](#which-screen-a-call-goes-to)を指し続けます。
 
 #### `screens`
 
-開いているスクリーンを返します。先頭が `screen` で、そのあとに開かれた順で他のスクリーンが続きます。スクリーンが開くまで待機はしません。エンジンが一覧を取得できなかった場合は、`waitForScreen`、`screen.title`、`screen.isClosed` と同様にタイムアウトまでリトライします。
+物理ウィンドウを返します。プライマリウィンドウが開いていればそれを先頭に、残りは開かれた順で続きます。一覧に含まれるウィンドウは再起動後も同一性を保ちます。古いウィンドウは閉じたままになり、`context.screen` は置き換え後のウィンドウに追従します。スクリーンが開くまで待機はしません。エンジンが一覧を取得できなかった場合は、`waitForScreen`、`screen.title`、`screen.isClosed` と同様にタイムアウトまでリトライします。
 
 ```ts
 const all = await context.screens();
@@ -61,12 +151,12 @@ const [receipt] = await context.screens({ title: /^Receipt/ });
 ```
 
 - `title` はタイトルでスクリーンを絞り込みます。文字列はタイトル全体との完全一致、`RegExp` は正規表現で照合します。
-- `url` も同様に URL で絞り込みます。デスクトップウィンドウには URL がないため、どれにも一致しません。
+- `url` も同様に URL で絞り込みます。デスクトップウィンドウには URL がないため、`{ url: /.*/ }` でもどれにも一致しません。デスクトップウィンドウを探すには `title` を使ってください。
 - 同じスクリーンはテスト全体を通じて同一のオブジェクトになるため、`===` で 2 つの結果を比較できます。
 
 | 送出エラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | `title` と `url` 以外のオプションが指定された、または値が文字列でも `RegExp` でもない。 |
+| `INVALID_ARGUMENT` | `title` と `url` 以外のオプションが指定された、または値が文字列でも `RegExp` でもない場合。 |
 
 #### `waitForScreen`
 
@@ -79,14 +169,14 @@ const settings = await context.waitForScreen(
 );
 ```
 
-- 新しいスクリーンは [アクティブなスクリーン](#which-screen-a-call-goes-to) にはならず、`screen` も最初のスクリーンのまま変わりません。
+- 新しいスクリーンは[アクティブなスクリーン](#which-screen-a-call-goes-to)にはならず、`screen` も最初のスクリーンのまま変わりません。
 - トリガー実行前には開いていなかった最初のスクリーンを取得し、トリガーの完了後も待機を続けます。
 - タイムアウトは呼び出し時点から計測され、トリガー自身の実行時間も含まれます。
 - 印刷ダイアログやサインインポップアップのように、開いた直後に自動で閉じるスクリーンは捕捉できません。
 - トリガーが例外を投げた場合は、そのエラーで失敗します。
 - `context.waitForScreen` という名前のステップとして記録されます。
 
-アプリが自律的に開くスクリーンを待つ場合は、トリガーの代わりに [マッチャー](#screens) を渡します。すでに開いているものを含め、最初に一致した開いているスクリーンで解決し、見つからなければ開くまで待機します。
+アプリが自律的に開くスクリーンを待つ場合は、トリガーの代わりに[マッチャー](#screens)を渡します。すでに開いているものを含め、最初に一致した開いているスクリーンで解決し、見つからなければ開くまで待機します。デスクトップでは、`title` が一致しても `url` を含むマッチャーは常にタイムアウトします。
 
 ```ts
 const updates = await context.waitForScreen({ title: 'Updates' });
@@ -95,79 +185,100 @@ const docs = await context.waitForScreen({ url: /\/docs\// });
 
 | 送出エラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 第 1 引数が関数でも `title` または `url` を持つマッチャーでもない、あるいは `timeout` 以外のオプションが指定された。 |
-| `ACTION_FAILED` | 時間内に新しいスクリーン、または条件に一致するスクリーンが開かなかった。マッチャー指定時は、開いているスクリーンのタイトル一覧がメッセージに含まれます。 |
+| `INVALID_ARGUMENT` | 第 1 引数が関数でも `title` または `url` を持つマッチャーでもない、あるいは `timeout` 以外のオプションが指定された場合。 |
+| `ACTION_FAILED` | 時間内に新しいスクリーン、または条件に一致するスクリーンが開かなかった場合。マッチャー指定時は、開いているスクリーンのタイトル一覧がメッセージに含まれます。 |
 
 #### `newScreen`
 
-Web 専用です。コンテキストの Cookie とストレージを共有する空のタブを開きます。アクティブなタブにも `screen` にもなりません。
+Web 専用です。コンテキストの Cookie とストレージを共有するタブを、空または指定した `url` で開きます。バックグラウンドで開きます。先に `app.open()` または `screen.navigate()` を呼び出さないと、`APP_NOT_OPEN` で失敗します。
 
 ```ts
-const second = await context.newScreen();
-await second.goto('/settings');
+const second = await context.newScreen('/settings');
 ```
 
-#### `create`
+<a id="dispose" />
 
-同じターゲット上にテストの別コンテキストを作成します。独自の Cookie、ストレージ、アプリデータを持つ 2 人目のユーザーとして扱えます。
+#### `dispose`
+
+[`launch`](#launch) で開いたコンテキストを完全に解放し、その上で進行中の呼び出しをキャンセルして `CANCELLED` で失敗させます。複数回呼び出しても同じ Promise を返します。`await using` を使うとブロックの終わりで自動的に閉じます。コンテキストを維持したままアプリだけを閉じるには、[`app.close()`](/reference/app#close) を呼び出してください。
 
 ```ts
-test('two users', { sessions: ['reviewer'] }, async ({ context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
-  await reviewer.app.open('/inbox');
-  await reviewer.screen.getByRole('link', 'Drafts').tap();
+await using reviewer = await launch({ name: 'reviewer' });
+await reviewer.dispose(); // or let await using do it
+```
+
+| 送出エラー | 条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | テスト自身のコンテキストに対して呼び出した場合（テスト終了時に閉じられます）。 |
+
+</Fold>
+
+<Fold>
+
+<a id="create" />
+
+### `launch`
+
+テストに別のユーザーを追加するには `launch` フィクスチャを要求します。テスト自身の `context` が 1 人目のユーザーです。同じ Cookie でタブを開く場合は [`context.newScreen()`](#newscreen) を使ってください。
+
+```ts
+test('two users', { sessions: ['reviewer'] }, async ({ context: author, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await author.screen.navigate('/drafts');
+  await reviewer.screen.navigate('/inbox');
+});
+```
+
+設定済みのターゲット名を渡すと、同じテスト内で別のアプリを操作できます。[`createTest(config)`](/reference/test#createtest) を使うと、指定したターゲットからコンテキストのメソッドや許可される `overrides` を TypeScript が推論します。
+
+```ts
+test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
+  const phone = await launch({ name: 'buyer', target: 'ios' });
+  await screen.navigate('/login');
+  await phone.app.open();
+  await phone.screen.getByRole('button', 'Approve').tap();
+  await expect(screen.getByText('Welcome')).toBeVisible();
 });
 ```
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | `name` | `string` | 必須 |
+| `target` | `string` | テストのターゲット |
+| `overrides` | エンジン固有のオブジェクト | エンジンのデフォルト |
+| `signal` | `AbortSignal` | - |
 | `session` | `string` | - |
+| `storage` | `Blob` | - |
 
-- `name` はレポート上でコンテキストを識別する名前です。1〜64 文字の ASCII 英数字、`_`、`.`、`-` で構成し、そのテストで開いているコンテキストの中で一意である必要があります。大文字・小文字は区別されないため `Reviewer` と `reviewer` は同じ名前として扱われ、`default`、`video`、`launch-<n>` は拒否されます。
-- `session` はセットアップテストが保存したセッションです。セットアップテストを先に実行するため、テストの [`sessions`](/reference/test#sessions) または `session` オプションにその名前を列挙しておく必要があります。`session` を省略するとサインアウト状態で開始します。
-- Web エンジンでは、テスト自身のブラウザ内に 2 つ目のブラウザコンテキストを作成します。新しいブラウザは起動せず、ブラウザプロバイダーからのリースも発生しません。Electron では 2 つ目のアプリプロセスになります。ターゲットに設定されたアプリをそのまま使用し、アプリ起動コマンドは新たに実行しません。
-- 独自の `app`、`screen`、`agent` を持ち、テストのコンテキストと同じスクリーンメンバーを備えます。`browser` や `electron` フィクスチャは持たないため、各スクリーンの `url` や `evaluate`（Web ではさらに `goto`）を使ってください。
-- レポートではそのコンテキストのステップが `name` の下に一覧表示されます。テストで動画を録画している場合、動画は `video/<name>.webm`（後続パートは `video/<name>~part<n>.webm`）として保存されます。エージェントステップのリプレイ記録も個別に保持されます。
-- コンテキストを閉じたあとに同じ名前を再利用した場合、ファイルが混ざらないよう `<name>~2`、`<name>~3` のように分けて保存されます。
-- テストの終了時に自動で閉じます。[`close`](#dispose) で先に閉じることもできます。
+- `name` には 1〜64 文字の ASCII 英数字、`_`、`.`、`-` を使用します。ドットのみの名前、`default`、`video` は予約されています。大文字・小文字は区別されず、[`dispose()`](#dispose) の後も含め 1 回のテスト試行の全ターゲットを通じて一意である必要があります。同じ名前で再試行できるのは、エンジンがセッションを開く前に失敗した場合だけです。セッションが開かれた後は、クライアントのセットアップに失敗しても録画が残ることがあります。名前にシークレットを含めないでください。既知のシークレットを含む名前はランナーが拒否します。
+- 同じターゲットでは、クライアントはエンジンランタイムを共有します。デフォルトでは、ローカルの Web クライアントは Cookie とストレージを分離した状態で 1 つのブラウザを共有します。`scope: 'attempt'` のプロバイダーはクライアントごとにブラウザをリースします。`app` を備えた [smol](/integrations/smol) のようなプロバイダーはブラウザごとにアプリのコピーも実行します。Electron は別のアプリプロセスを起動します。モバイルはローカルプールの別の空きデバイスを使用し、[`session` または `storage` を渡してスナップショットを復元](/reference/mobile#session-storage)しない限り、そのデバイスのアプリデータを維持します。
+- 別のターゲットには独自のランタイムが割り当てられます。起動時間をテストのタイムアウトに見込んでください。この起動ではそのターゲットのセットアップテストはスキップされ、`app.command` を持つターゲットは拒否されます。そのターゲット用のサーバーは別途起動してください。
+- このクライアント専用の設定は `overrides` にプレーンな JSON オブジェクトとして渡します。[Web](/reference/web#per-context-options) は `viewport`、`locale`、`timezoneId`、およびローカルブラウザ向けの `dedicatedProcess` を受け付けます。[ローカルモバイルターゲット](/reference/mobile#device-option)では、`device` を渡して空きデバイスを選べます。
+- `signal` を使うと、このクライアントの起動および以降の操作をキャンセルできます。
+- テスト自身のターゲットでは、`session` にテストの [`sessions`](/reference/test#sessions) または `session` オプションに列挙した保存済みセッションを指定して復元できます。代わりに、同じエンジンとアプリから得た[ストレージ Blob](/reference/core#storage) を `storage` として渡すこともできます。どちらも指定しない場合、新しいブラウザコンテキストはサインアウト状態で開始します。
 
-| 送出エラー | 条件 |
-| --- | --- |
-| `INVALID_ARGUMENT` | 上記のルールに違反する、またはすでに開いているコンテキストと重複する `name`、未知のオプション、あるいは名前として不正な `session`。 |
-| `INVALID_CONFIG` | `session` に指定されたセッション名が、テストの `sessions` にも `session` にも含まれていない。 |
-| `UNSUPPORTED_CAPABILITY` | テストあたり 1 コンテキストのみ対応のエンジン（デスクトップ、モバイル、および `connect.reconnectEndpoint` を使う Web ターゲット、`scope: 'attempt'` のブラウザプロバイダー、または `app` 付きの [smol](/integrations/smol) のように各ブラウザの隣でアプリを起動するプロバイダー）。また、`beforeAll`・`afterAll` フック内、およびテストによるクローズが行われない `e2e mcp` や [`openHost`](/reference/runner) セッションでも発生します。 |
+各クライアントは独自の `app`、`screen`、`agent`、`storage` およびエンジン固有のメンバーを持ちます。操作の前にアプリを開くかナビゲートしてください。`e2e run` では、タイムアウト時を含めてテストがすべてのクライアントを閉じます。ランナーが切断された場合、ワーカーは終了前に最大 `cleanupTimeout` までクライアントのクリーンアップを待ちます。[MCP](/reference/mcp#running-a-test) では、`open_session {test}` が `launch` 付きでテストを実行し、`close_session` が残りのクライアントを閉じます。対話的な `run_code` には `launch` フィクスチャはありません。単独の [`launch` インポート](/reference/core#launch)は独自のライフタイムを持ち、テストレポートには含まれません。
 
-#### `close`
-
-`create` で作成したコンテキストを閉じ、その上で実行中の呼び出しをキャンセルします（キャンセルされた呼び出しは `CANCELLED` で失敗します）。2 回閉じても何も起きません。
-
-```ts
-await reviewer.close();
-```
+CLI レポートは各クライアントのステップにその名前を付けます。スクリーンショット、ダウンロード、手動録画は試行ディレクトリ内の `contexts/<name>/` 以下に保存され、クライアントの[アプリログ](/reference/config#app-log-files)は `logs/<name>.jsonl` に保存されます。テストの動画ポリシーも各クライアントの動画に適用され、`video/<name>.webm`（後続パートは `video/<name>~part<n>.webm`）として保存されます。クライアント名が 3 桁以上の数字のみの場合、ランナーはファイル名のクライアント名の前に `~` を挿入します（たとえば `001` は通常 `video/~001.webm` になります）。直列テストでは試行 ID のプレフィックスを維持します。ランナーは `CON` や末尾のドットなどの名前をディスク上でエスケープするため、パスはレポートから読み取ってください。リプレイは名前、両方のターゲット、およびエンジンのリプレイ設定を使用するため、1 つの起動をスキップしても他のクライアントの記録はそのまま残ります。
 
 | 送出エラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | テスト自身のコンテキストに対して呼び出した場合（テスト自身のコンテキストはテスト終了時に閉じます）。 |
+| `INVALID_ARGUMENT` | 名前が未指定・不正・再利用されている、未知のオプション、`signal`・`storage`・`session`・`overrides` が不正、または `session` と `storage` の両方を指定した場合。 |
+| `UNKNOWN_TARGET` | その名前の設定ターゲットが存在しない場合。 |
+| `INVALID_CONFIG` | テストにそのセッションが列挙されていない場合。 |
+| `UNSUPPORTED_CAPABILITY` | エンジンが追加クライアントを開けない、リソースがすでに予約されている、または別ターゲットが `app.command` を宣言しているか保存済みセッションの復元を求められた場合。テストで [`failOnAppError`](/reference/config#failonapperror) が有効なのにクライアントのエンジンがエラーを報告しない場合も含みます。 |
+| `ENGINE_FAILURE` | 別のクライアントが最後のランタイムスロットを一時的に占有しているか、キャンセルされた予約がまだ解放中の場合。設定されていればテストはリトライできます。 |
+| `POLICY_DENIED` | `overrides` に `Secret` が含まれている場合。 |
+| `CANCELLED` | 起動中に `signal` が中断されたか、テストフェーズが終了した場合。 |
+| `SESSION_MISMATCH`, `SESSION_EXPIRED`, `SESSION_INVALID` | [ストレージ Blob](/reference/core#storage) が別のアプリまたはエンジンのものである、期限切れである、または不正なデータを含んでいる場合。 |
+
+</Fold>
 
 ### スクリーン
 
-スクリーンは Web ではタブ、Electron とデスクトップではウィンドウ、デバイスではアプリを表します。コンテキストの各スクリーンは [`screen` API](/reference/screen) 全体を備え、タブやウィンドウを持つエンジンではさらに次のメンバーを持ちます（各メンバーの有無は [各エンジンが備えるメンバー](#what-each-engine-has) を参照）。
+スクリーンは Web ではタブ、Electron とデスクトップではウィンドウ、デバイスではアプリを指します。コンテキストの各スクリーンは [`screen` API](/reference/screen) 全体を持ち、タブやウィンドウを持つエンジンでは[対応するエンジン](#what-each-engine-has)ごとに次のメンバーも備えます。
 
-| メンバー | 戻り値 |
-| --- | --- |
-| [`title`](#screen-title) | `Promise<string>` |
-| [`isClosed`](#screen-isclosed) | `Promise<boolean>` |
-| [`isActive`](#screen-isactive) | `Promise<boolean>` |
-| [`activate`](#screen-activate) | `Promise<void>` |
-| [`close`](#screen-close) | `Promise<void>` |
-| [`url`](#screen-url) | `Promise<string>` |
-| [`goto`](/reference/screen#screen-navigate) | `Promise<void>` |
-| [`locator`](#screen-locator) | `Locator` |
-| [`evaluate`](#screen-evaluate) | `Promise<T>` |
-| [`reload`](#screen-reload) | `Promise<void>` |
-
-すべての呼び出しはバックグラウンドのまま対象のスクリーンに届きます。アクティブにするのは `activate()` だけです。`screen` フィクスチャ自身もこれらのメンバーを持ちます。
+すべての呼び出しはバックグラウンドでそのスクリーンに対して実行されます。アクティブにするのは `activate()` だけです。`screen` フィクスチャもこれらのメンバーを持ちます。
 
 ```ts
 const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
@@ -176,70 +287,125 @@ await popup.getByRole('button', 'Print').tap();
 await popup.close();
 ```
 
+<Fold>
+
+| メンバー | 戻り値 |
+| --- | --- |
+| [`title`](#screen-title) | `Promise<string>` |
+| [`isClosed`](#screen-isclosed) | `Promise<boolean>` |
+| [`isActive`](#screen-isactive) | `Promise<boolean>` |
+| [`activate`](#screen-activate) | `Promise<void>` |
+| [`close`](#screen-close) | `Promise<void>` |
+| [`logs`, `errors`](#screen-logs-and-screen-errors) | `LogStream<LogEntry>`, `LogStream<AppError>` |
+| [`url`](#screen-url) | `Promise<string>` |
+| [`waitForURL`](#screen-waitforurl) | `Promise<void>` |
+| [`locator`](#screen-locator) | `Locator` |
+| [`evaluate`](#screen-evaluate) | `Promise<T>` |
+| [`reload`](#screen-reload) | `Promise<void>` |
+| [`forward`](#screen-forward) | `Promise<void>` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+
 #### `screen.title`
 
-ユーザーに見えるタイトル（ドキュメントのタイトル、またはウィンドウのタイトルバー）を返します。スクリーンが閉じたあとは `ACTION_FAILED`（`the screen has closed; context.screens() lists the open ones`）で失敗します。
+ドキュメントタイトルまたはウィンドウタイトルです。Web と Electron では、読み取りはこのスクリーンのみを対象とします。レンダラーがアクションタイムアウトを超えると `ACTION_FAILED` になります。アプリが開いていない場合、`title()` は `APP_NOT_OPEN` で失敗します。アプリは開いているがこのスクリーンが閉じている場合は `ACTION_FAILED` で失敗します。
 
 #### `screen.isClosed`
 
-スクリーンがすでに閉じているかどうかを返します。
+スクリーンが閉じているかどうかを返します。
 
 #### `screen.isActive`
 
-このスクリーンが [アクティブなスクリーン](#which-screen-a-call-goes-to) かどうかを返します。閉じたあとは `false` になります。
+[アクティブなスクリーン](#which-screen-a-call-goes-to)かどうかを返します。閉じると `false` になります。
 
 #### `screen.activate`
 
-このスクリーンを [アクティブなスクリーン](#which-screen-a-call-goes-to) にします。Electron ではウィンドウを前面にも出します。`@e2e-dev/web` の headed ブラウザでは表示中のタブはそのままで、デスクトップでもウィンドウの前後位置は変わりません。`screen.activate` という名前のステップとして記録されます。
+このスクリーンを[アクティブなスクリーン](#which-screen-a-call-goes-to)にします。Electron ではウィンドウも前面に表示します。`@e2e-dev/web` の headed ブラウザでは表示中のタブは変わらず、デスクトップでもウィンドウの重ね順は変わりません。`screen.activate` という名前のステップとして記録されます。
 
 #### `screen.close`
 
-スクリーンを閉じます。すでに閉じているスクリーンに対しては何もしません。`screen.close` という名前のステップとして記録されます。
+スクリーンを閉じます。すでに閉じているスクリーンに対して呼んでも何もしません。`screen.close` という名前のステップとして記録されます。
+
+#### `screen.logs` と `screen.errors`
+
+テスト試行中のこのタブまたはウィンドウからのコンソールメッセージと未キャッチのエラーを古い順に収集します。どちらのストリームも、すべてのスクリーンからエントリーを収集する [`app.logs`](/reference/app#logs) と [`app.errors`](/reference/app#errors) と同じ `snapshot()`、`watch()`、`subscribe()` メソッド、件数上限、シークレット秘匿の仕組みを共有します。
+
+```ts
+const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
+await expect(popup.getByText('Paid')).toBeVisible();
+expect(await popup.errors.snapshot()).toEqual([]);
+```
+
+- アクティブなスクリーンを切り替えずにバックグラウンドで読み取ります。
+- タブやウィンドウが閉じた後も記録済みエントリーを保持します。
+- タブ内の iframe や専用ワーカーからのエントリーも含みます。Service Worker は単一のタブ外で動作するため、そのコンソールメッセージは `app.logs` にのみ現れます。
+- Electron では、メインプロセスのコンソール出力は `app.logs` にのみ現れます。別サイトのワーカーやフレームはログやエラーを報告しません。
+- デスクトップなど、ログやエラーに対応していないエンジンでは `UNSUPPORTED_CAPABILITY` をスローします。
 
 #### `screen.url`
 
 Web と Electron 専用です。ページの現在の URL を返します。
 
-#### `screen.goto`
+#### `screen.waitForURL`
 
-Web 専用です。[`browser.goto`](/reference/web#goto) がアクティブなタブを遷移させるのと同じオプションで、このタブを遷移させます。
+Web と Electron 専用です。このスクリーンの URL が条件に一致するまで待機します。文字列は `app.url` に対する URL グロブとして、または `RegExp` で指定します。Electron では絶対 URL または `RegExp` を受け付けます。テストのタイムアウト、または独自の `timeout` オプションが上限になります。
+
+```ts
+await screen.getByRole('button', 'Pay').tap();
+await screen.waitForURL('**/receipt');
+```
 
 #### `screen.locator`
 
-Web と Electron 専用です。ロール、ラベル、テキスト、テスト ID のいずれでも指定できない要素に対する、このスクリーン上の CSS ロケーターを返します。Web では [`browser.locator`](/reference/web#locator) と同様に XPath と `{ within }` も受け取ります。
+Web と Electron 専用です。ロール、ラベル、テキスト、テスト ID のいずれでも指定できない要素向けの、このスクリーン上の CSS ロケーターです。Web では XPath と `{ within }` も受け付けます。[`locator`](/reference/web#locator) を参照してください。
 
 #### `screen.evaluate`
 
-Web と Electron 専用です。このスクリーンのページ内で信頼済みテストコードを実行し、JSON で値を受け渡します。Web では [`browser.evaluate`](/reference/web#evaluate)、Electron では [ウィンドウの `evaluate`](/reference/electron#windows-and-the-active-window) のルールに従います。
+Web と Electron 専用です。スクリーンのページ内で信頼できるテストコードを実行します。入出力は JSON で、Web では [`screen.evaluate`](/reference/web#evaluate)、Electron では[ウィンドウの `evaluate`](/reference/electron#windows-and-the-active-window) のルールに従います。
 
 #### `screen.reload`
 
-Electron 専用です。ウィンドウのドキュメントを再読み込みし、読み込み完了後に解決します。
+Web と Electron 専用です。ページを再読み込みし、読み込み完了まで待機します。この呼び出しだけデフォルトを上書きするには `{ timeout }` を渡します。
 
 ```ts
-const theme = await popup.evaluate(() => localStorage.getItem('theme'));
+await popup.reload();
 ```
+
+#### `screen.forward`
+
+Web 専用です。タブの履歴を 1 つ進みます。逆方向は [`screen.back()`](/reference/screen#screen-back) です。
+
+#### `screen.keyboard`, `screen.mouse`
+
+Web と Electron では、[`screen.keyboard`](/reference/screen#keyboard) に `down(key)`、`up(key)`、`insertText(text)` が追加されます。`screen.mouse` を使うと、ビューポートの CSS ピクセル単位で `move`、`wheel`、`down`、`up` によるポインター入力を送れます。
+
+```ts
+await screen.keyboard.down('Shift');
+await screen.mouse.move(120, 300);
+await screen.mouse.down();
+await screen.mouse.move(420, 300);
+await screen.mouse.up();
+await screen.keyboard.up('Shift');
+```
+
+</Fold>
 
 ## 呼び出しがどのスクリーンに届くか
 
-- `screen` と `app` はテスト全体を通じて最初のスクリーン（直近の起動、再起動、または `app.clearState()` のあとにアプリが最初に表示したタブやウィンドウ）に固定されます。ポップアップや 2 つ目のウィンドウが開いても移動しません。別のスクリーンがアクティブなときに `screen` 上のロケーターやアサーションが要素を見つけられなかった場合、エラーメッセージに `context.waitForScreen()` と `context.screens()` を案内するヒントが含まれます。
-- `context.screens()`、`waitForScreen()`、`newScreen()` から得たスクリーンは、どのスクリーンがアクティブかに関係なく、常にそのスクリーン自身を読み取り・操作します。
-- エージェント、エンジン固有のフィクスチャ（`browser`、`electron`、`desktop`）、およびそれらに対するマッチャー（`expect(browser).toHaveURL()` など）はアクティブなスクリーンを対象に動作します。`activate()` またはエージェントの `switch_tab` で切り替えない限り、最初のスクリーンがアクティブです。
-- 他のスクリーンが開いている状態で最初のスクリーンが閉じると、`screen` と `app` の呼び出しは `ACTION_FAILED` で失敗します。代わりに別のスクリーンを読み取ることはありません。`app.restart()` を呼ぶと新しい最初のスクリーンが開始されます。他のスクリーンをすべて閉じた場合も同様で、次に開くスクリーンが新しい最初のスクリーンになります。
-- ロケーターはそれを作成したスクリーンに属します。別のスクリーンのメソッドに渡すと `INVALID_LOCATOR` になります。`browser.locator()` のようにエンジンフィクスチャから作成したロケーターはどのスクリーンでも使えます。
+- `screen` はテスト全体を通じて、最後にアプリを起動した `app.open()` 以降にアプリが表示した最初のタブまたはウィンドウを指し続けます。ポップアップや 2 つ目のウィンドウは独自のスクリーンを持ちます。別のスクリーンがアクティブなときに `screen` 上のロケーターやアサーションが何も見つけられなかった場合、エラーメッセージに `context.waitForScreen()` と `context.screens()` を案内するヒントが付きます。
+- `context.screens()`、`waitForScreen()`、`newScreen()` で取得したスクリーンは、どのスクリーンがアクティブであっても自分自身に対して読み取りと操作を行います。
+- [動画録画](/reference/screen#screen-startrecording)は、バックグラウンドタブから開始した場合でもアクティブなスクリーンに追従します。
+- エージェントはアクティブなスクリーンに対して操作を行います。アサーションは `expect()` に渡したスクリーンを確認します。
+- 別のスクリーンが開いている状態で最初のスクリーンが閉じると、`screen` の呼び出しは `ACTION_FAILED` で失敗します。代わりに別のスクリーンを読むことはありません。Web では、`app.open()` または `screen.navigate(url)` が他のタブを開いたまま新しい最初のタブを開きます。
+- ロケーターはそれを作成したスクリーンに属します。別のスクリーンのメソッドに渡すと `INVALID_LOCATOR` になります。異なるスクリーンのロケーターを `filter({ has })` や `or()` で組み合わせる場合も同様です。両方のロケーターを同じスクリーンオブジェクトから作成してください。`context.screen` と一覧の先頭スクリーンが同じタブを指していても、再起動をまたいでアプリに追従するのは `context.screen` だけです。
 
-エンジンフィクスチャのタブ・ウィンドウ操作ハンドルは非推奨で、2027 年 6 月 7 日より前に削除されることはありません。
+タブごとにスクリーンを使用してください。
 
-| 非推奨 | 代わりに使う API |
+| 削除された API | 置き換え先 |
 | --- | --- |
-| `browser.tabs()`, `electron.windows()`, `desktop.windows()` | `context.screens()` |
-| `browser.waitForPopup()`, `electron.waitForWindow()`, `desktop.waitForWindow()` | `context.waitForScreen(trigger)`（エージェントやエンジンフィクスチャで操作する必要がある場合は続けて `activate()`） |
-| `electron.window()`, `desktop.window()` | `context.waitForScreen({ title, url })` |
-| `browser.newTab()` | `context.newScreen()`、続けて `activate()` |
-| `electron.activeWindow()` | スクリーン上の `isActive()` |
-| `BrowserTab`, `ElectronWindow`, `DesktopWindow`, `WindowMatcher` | `WebScreen`, `ElectronScreen`, `WindowScreen`, `ScreenMatcher` |
-
-タブやウィンドウを待つ非推奨の呼び出しは、対象を自動的にアクティブにします。`context.waitForScreen()` はアクティブにしません。
+| `browser.tabs()` | `context.screens()` |
+| `browser.waitForPopup()` | `context.waitForScreen(trigger)` の後、タブを切り替えるなら `activate()` |
+| `browser.newTab()` | `context.newScreen()` の後、`activate()` |
+| `BrowserTab` | `WebScreen` |
 
 ポップアップ内でエージェントを動作させるには、先にアクティブにします。
 
@@ -254,19 +420,32 @@ await agent.act('Pay with the saved card');
 | メンバー | Web | Electron | Desktop | Mobile |
 | --- | --- | --- | --- | --- |
 | `context.screens`, `context.waitForScreen` | あり | あり | あり | - |
+| `screen.navigate` | あり | - | - | あり |
+| `screen.back` | あり | あり | - | あり |
 | `context.newScreen` | あり | - | - | - |
-| スクリーン上の `title`, `isClosed`, `isActive`, `activate`, `close` | あり | あり | あり | - |
-| スクリーン上の `url`, `locator`, `evaluate` | あり | あり | - | - |
-| スクリーン上の `goto` | あり | - | - | - |
-| スクリーン上の `reload` | - | あり | - | - |
-| スクリーン上の [`keyboard.dismiss`](/reference/screen#screen-keyboard-dismiss) | - | - | - | あり |
-| `context.create` | あり | あり | - | - |
-| `context.create({ session })` | あり | - | - | - |
+| スクリーンの `title`, `isClosed`, `isActive`, `activate`, `close` | あり | あり | あり | - |
+| スクリーンの `url`, `waitForURL`, `evaluate` | あり | あり | - | - |
+| スクリーンの `locator` | あり | あり | - | あり |
+| スクリーンの `reload`, `keyboard.down`, `keyboard.up`, `mouse` | あり | あり | - | - |
+| スクリーンの `keyboard.insertText` | Web | あり | - | - |
+| スクリーンの `forward` | あり | - | - | - |
+| スクリーンの `logs`, `errors` | あり | あり | - | - |
+| スクリーンの [`keyboard.dismiss`, `keyboard.isShown`](/reference/mobile#screen) | - | - | - | あり |
+| `context.storage.get`, `context.storage.set` | あり | - | - | [対応デバイスであり](/reference/mobile#session-storage) |
+| 同一ターゲットでの [`launch({ name })`](#launch) | あり | あり | - | あり |
+| `launch({ name, session })` | あり | - | - | [対応ローカルデバイスであり](/reference/mobile#session-storage) |
 
-エンジンのパッケージから `test` をインポートしている場合、`-` のメンバーは型エラーになります。例外として `context.create({ session })` は Electron でもコンパイルは通りますが、Electron ではセットアップテストでセッションを保存できません。新しいブラウザコンテキストを作れない Web ターゲットでの `context.create()` や、テスト自身のコンテキストに対する `close()` はコンパイルは通り、実行時に失敗します。
+ハイフン（`-`）は通常、エンジンの `test` または [`createTest`](/reference/test#createtest) で型エラーになることを意味します。一部の呼び出しはコンパイルを通り、実行時に失敗します。
 
-モバイルターゲットのスクリーンは 1 つだけです。Electron とデスクトップエンジンはセッションを保存しません。
+- `screen.navigate()` は Electron とデスクトップで `UNSUPPORTED_CAPABILITY` をスローします。デスクトップでは `screen.back()` も同様です。
+- `context.storage.get()` と `context.storage.set()` は Electron、デスクトップ、および非対応モバイルデバイスで `UNSUPPORTED_CAPABILITY` をスローします。
+- `launch({ name, session })` はセッションを保存できない Electron と、リースされたデバイスで失敗します。2 つ目のモバイルコンテキストにはローカルプール内の別の空きデバイスが必要です。
+- `launch({ name })` は新しいブラウザコンテキストを持たない Web ターゲットで失敗します。
+- `dispose()` はテスト自身のコンテキストでは失敗します。
+- スクリーンの `logs` と `errors` はデスクトップで `UNSUPPORTED_CAPABILITY` をスローします。
 
-## 関連ページ
+モバイルターゲットのスクリーンは 1 つです。Electron とデスクトップエンジンはセッションを保存しません。
 
-すべてのスクリーン共通のクエリとアクションは [`screen`](/reference/screen) を参照してください。`browser` フィクスチャのタブメソッドは [タブ](/reference/web#tabs)、2 人目のユーザーを使う例は [認証](/authentication#two-users-in-one-test) にあります。
+## 関連項目
+
+[`screen`](/reference/screen) にはすべてのスクリーン共通のクエリとアクションがあります。ブラウザのタブ操作については[タブ](/reference/web#tabs)、2 人目のユーザーについては[認証](/authentication#two-users-in-one-test)を参照してください。

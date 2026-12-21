@@ -1,6 +1,6 @@
 ---
 title: Selenium からの移行
-description: ロケーター、自動リトライするアサーション、エージェントのゴールを使い、Selenium のフローを TypeScript に書き換えます。
+description: 各 WebDriver 呼び出しの対応表を使い、ロケーター、自動リトライするアサーション、エージェントのゴールで Selenium のフローを TypeScript に書き換えます。
 "og:image": "https://e2e.com/docs/images/og/migrate/selenium.png?v=32737f50da"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/selenium.png?v=32737f50da"
 ---
@@ -9,16 +9,16 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `このプロジェクトの Selenium テストを、1 フローずつ e2e に移行してください。ドキュメント: \`https://e2e.com/docs/migrate/selenium.md\`
 
-1. 上記の移行ガイドを読んでください。Selenium の設定と WebDriver 呼び出しに対応する e2e の機能と、e2e にまだない機能が載っています。
-2. e2e のテストは TypeScript です。Selenium のスイートが Java、Python、その他の言語なら、新しいテストプロジェクトの場所を私に確認してください。たとえば、独自の \`package.json\` を持つ \`e2e/\` フォルダーです。
-3. そのプロジェクトに e2e 設定（\`e2e.config.ts\`、\`.mts\`、\`.js\`、\`.mjs\`）がなければ、そこで \`npx e2e init --yes\`（または pnpm、bun の同等のコマンド）を実行してください。設定とサンプルテストを書き出しますが、この時点では何もインストールしません。
-4. e2e スキルを読み、以降のすべての手順で従ってください。\`npx e2e guide\` でスキル全体、\`npx e2e guide <topic>\` で各トピックを表示できます。
-5. init を実行した場合は、エージェントのステップに使うモデルを私に確認してください。ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok のサブスクリプション、API キー、ローカルモデルから選びます。対応するプロバイダーパッケージで設定してください。サインインが必要なら、\`npx e2e login\` のコマンドを示し、私の確認を待ってください。
+1. 移行ガイドを読んでください。
+2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
+3. e2e のテストは TypeScript です。Selenium のスイートが Java、Python、その他の言語なら、新しいテストプロジェクトの場所を私に確認してください。たとえば、独自の \`package.json\` を持つ \`e2e/\` フォルダーです。
+4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id>\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。
+5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
 6. 各 \`driver.get\` が使う URL を、ターゲットの \`app\` に設定してください。スイートがアプリを起動している場合は、そのコマンドも設定してください。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
 7. 依存関係をインストールしてください。
 8. ページオブジェクトとそれを使うフローを一覧にし、最初に移すものを私に確認してください。1 つのページオブジェクトと、それに関連するフローを提案してください。
 9. ガイドの表を使い、それらのフローを \`tests/\` 内の \`.e2e.ts\` に書き換えてください（e2e のデフォルトは \`tests/**/*.e2e.ts\` です）。移す前に「e2e にまだない機能」を確認してください。必要な呼び出しが載っていれば、「現在使える方法」を採用するか、そのフローを Selenium に残して理由を説明してください。CSS や XPath より、ロール、ラベル、テスト ID のクエリを優先してください。すべての待機と \`Thread.sleep\` をロケーターアサーションに置き換えてください。複数ノードに一致するクエリは絞り込んでください。ページオブジェクトの準備コードはフィクスチャにしてください。
-10. ページ遷移と最終的な検証は、\`app.open()\` とロケーターアサーションで決定論的に保ってください。決め打ちの操作列が頻繁に壊れる箇所には、代わりに \`agent.act\` のゴールを提案してください。
+10. \`screen.navigate()\` から始めてください。エージェントステップを使う場合は、ユーザーフローに \`agent.act\` を優先してください。最後はロケーターアサーションで終えてください。
 11. \`npx e2e run <file>\` で新しいファイルを実行し、成功するまで修正してください。削除してよいと私が確認するまで、Selenium のテストは残してください。
 12. 移したフロー、Selenium に残したフロー、それぞれの理由をまとめてください。`;
 
@@ -30,7 +30,7 @@ e2e は Selenium のスイートを TypeScript のテストに置き換えます
 
 </SetupPrompt>
 
-複数セッションにわたる移行では、[`migrate-to-e2e` スキル](/coding-agents#migrate-an-existing-suite)が移行状況を進捗ファイルに記録し、各テストを廃止するまで旧スイートを動かし続けます。
+複数セッションにわたる移行では、[`e2e` スキル](/migrate#let-an-agent-migrate-the-suite)をインストールしておくと、元のスイートを成功させたまま、エージェントが 1 スライスずつ移植を進められます。
 
 ## 設定を移す
 
@@ -41,7 +41,7 @@ e2e は Selenium のスイートを TypeScript のテストに置き換えます
 | 各 `driver.get` の URL | ターゲットの `app: { url }` に設定し、以後は相対パス |
 | スクリプトでアプリを起動 | `app: { url, command }`。[アプリの起動](/web#starting-your-app)を参照 |
 | ブラウザごとのドライバー | `web({ browser })` のビルドごとにターゲットを作成。Chrome、Edge、Safari ではなく `chromium`、`firefox`、`webkit` |
-| Selenium Grid | 並列実行には `workers`、ホスト型 Chromium には[ブラウザプロバイダー](/reference/web) |
+| Selenium Grid | 並列実行には `workers`、ホスト型 Chromium には[ブラウザプロバイダー](/reference/web#hosted-browsers) |
 | `System.getenv` からのパスワード | 設定の `credentials` または `secrets`。[認証](/authentication)を参照 |
 
 ## フローを 1 つ書き換える
@@ -61,13 +61,13 @@ assertEquals("Welcome back, admin!",
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test('signs in', async ({ app, screen, browser }) => {
+test('signs in', async ({ screen, context }) => {
   const admin = credentials.user('admin');
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status')).toHaveText('Welcome back, admin!');
 });
 ```
@@ -76,25 +76,28 @@ test('signs in', async ({ app, screen, browser }) => {
 
 | Selenium | e2e |
 | --- | --- |
-| `driver.get(url)`, `navigate().back()`, `.forward()`, `.refresh()` | `app.open(path)`、`app.back()`、`browser.forward()`、`browser.reload()` |
-| `getCurrentUrl()`, `getTitle()`, `manage().addCookie`, `getScreenshotAs` | `browser.url()`、`browser.title()`、`browser.setCookies`、`app.screenshot('label')` |
-| `element.getScreenshotAs()`, `getFullPageScreenshotAs()` | `locator.screenshot('label')`、`app.screenshot('label', { fullPage: true })` |
-| `By.id('x')` | `browser.locator('#x')`。ID に `:`、`.`、`$` があるか、数字で始まる場合は `'[id="x"]'` |
-| `By.name`, `By.cssSelector`, `By.xpath` | `browser.locator('[name="x"]')`、`browser.locator('css or xpath')` |
+| `driver.get(url)`, `navigate().back()`, `.forward()`, `.refresh()` | `screen.navigate(path)`、`screen.back()`、`screen.forward()`、`screen.reload()` |
+| `getCurrentUrl()`, `getTitle()`, `manage().addCookie`, `getScreenshotAs` | `screen.url()`、`screen.title()`、`context.setCookies`、`screen.screenshot('label')` |
+| `element.getScreenshotAs()`, `getFullPageScreenshotAs()` | `locator.screenshot('label')`、`screen.screenshot('label', { fullPage: true })` |
+| `By.id('x')` | `screen.locator('#x')`。ID に `:`、`.`、`$` があるか、数字で始まる場合は `'[id="x"]'` |
+| `By.name`, `By.cssSelector`, `By.xpath` | `screen.locator('[name="x"]')`、`screen.locator('css or xpath')` |
 | `By.linkText`, `By.partialLinkText` | `screen.getByRole('link', { name })`、`name: /part/` |
 | `findElements(...).size()`, `.get(n)` | `await locator.count()`、`locator.nth(n)` |
-| `element.findElement(By.cssSelector)`、WebdriverIO の `$('a').$('b')` | `browser.locator('b', { within: a })`（`a` はロケーター） |
+| `element.findElement(By.cssSelector)`、WebdriverIO の `$('a').$('b')` | `screen.locator('b', { within: a })`（`a` はロケーター） |
 | `.click()`, `.clear()`, `Actions.moveToElement`, `Actions.dragAndDrop` | `.tap()`、`.clear()`、`.hover()`、`.dragTo(target)` |
 | `.sendKeys('text')` | `.fill('text')` は内容を置換、`.pressSequentially('text')` は追記 |
 | `.sendKeys(Keys.ENTER)`, `Actions.keyDown(CONTROL).sendKeys('a')` | `.press('Enter')`、`.press('ControlOrMeta+a')` |
 | ファイル入力の `.sendKeys(path)`、`new Select(el).selectByVisibleText` | `.setInputFiles(path)`、`.selectOption({ label })` |
 | `.getText()`, `.isDisplayed()`, `.getDomAttribute(name)` | `.textContent()`、`.isVisible()`、`.getAttribute(name)` |
 | `.getAttribute('value')`, `.getAttribute('checked')` | `.inputValue()`、`.isChecked()`。e2e の `.getAttribute()` はプロパティではなく DOM 属性を読む |
-| `wait.until(visibilityOf(...))`, `textToBe(...)`, `urlContains(...)` | `expect(locator).toBeVisible()`、`.toHaveText(...)`、`expect(browser).toHaveURL(/.../)` |
-| `switchTo().frame()`, `switchTo().alert().accept()` | `browser.frameLocator('#frame')`、操作前に `browser.onDialog('accept')` |
+| `wait.until(visibilityOf(...))`, `textToBe(...)`, `urlContains(...)` | `expect(locator).toBeVisible()`、`.toHaveText(...)`、`expect(screen).toHaveURL(/.../)` |
+| `switchTo().frame()`, `switchTo().alert().accept()` | `screen.frameLocator('#frame')`、操作前に `context.onDialog('accept')` |
 | `switchTo().window(handle)`, `getWindowHandles()`, `switchTo().newWindow()` | 切り替えは不要で、各タブを 1 つの画面として直接操作できます。`context.screens()`、`context.newScreen()`、アプリが開くタブには `context.waitForScreen(() => trigger)`。[タブ](/reference/web#tabs)を参照 |
-| 1 テストに 2 つのドライバー、WebdriverIO の `multiremote` | テストに `sessions: ['reviewer']` を指定して `await context.create({ name: 'reviewer', session: 'reviewer' })`。[1 つのテストで 2 人のユーザーを使う](/authentication#two-users-in-one-test)を参照 |
-| `executeScript(script, args)` | `browser.evaluate(fn, arg)`。入出力は JSON のみ |
+| 1 テストに 2 つのドライバー、WebdriverIO の `multiremote` | テストに `sessions: ['reviewer']` を指定して `await launch({ name: 'reviewer', session: 'reviewer' })`。[1 つのテストで 2 人のユーザーを使う](/authentication#two-users-in-one-test)を参照 |
+| `getCapabilities().getBrowserName()`, `getBrowserVersion()`, WebdriverIO `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata)（ブランド名ではなく `chromium`、`firefox`、`webkit` のいずれか）と `context.metadata.version` |
+| `getCapabilities().getPlatformName()` | ランナーのマシン上のブラウザには `process.platform`、ホスト型ブラウザには `screen.evaluate(() => navigator.platform)` |
+| `executeScript(script, args)` | `screen.evaluate(fn, arg)`。入出力は JSON のみ |
+| `manage().logs().get('browser')` | コンソール出力は [`app.logs`](/reference/app#logs)、未捕捉エラーは [`app.errors`](/reference/app#errors) で `snapshot()` を呼び出します。`snapshot()` を呼んでも保存済みエントリーは保持されます |
 | ページオブジェクト | `test.extend` のフィクスチャ、または `agent.act` のゴール。[ページオブジェクト](/page-object-model)を参照 |
 
 ## e2e にまだない機能
@@ -105,19 +108,19 @@ test('signs in', async ({ app, screen, browser }) => {
 
 | Selenium | 現在使える方法 |
 | --- | --- |
-| `executeScript(script, element)`, `getDomProperty`, `getCssValue` | `.tap()` や `.scrollIntoView()` などのロケーターアクション、または CSS セレクターを渡す `browser.evaluate` |
+| `executeScript(script, element)`, `getDomProperty`, `getCssValue` | `.tap()` や `.scrollIntoView()` などのロケーターアクション、または CSS セレクターを渡す `screen.evaluate` |
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | フラグを指定して Chrome または Edge を起動し、`web({ connect })` で接続 |
 | `@BeforeSuite`、`@AfterSuite`、pytest のセッションスコープのフィクスチャ、WebdriverIO の `onPrepare` | 実行ごとに 1 回なら、`app.command` が起動するスクリプト、または `e2e run` を囲むラッパー。ファイルごとなら `beforeAll` と `afterAll`。サインインはセッションを保存するトップレベルの `test.setup` |
-| Web 用の BrowserStack または Sauce Labs | ベンダーに CDP エンドポイントがあれば、独自の[ブラウザプロバイダー](/reference/web) |
-| `manage().logs()`、リクエストリスナー、位置情報 | `browser.addInitScript` でページを変更し、`browser.route` でリクエストを記録 |
-| `setNetworkConditions` | オフラインには `browser.route` でリクエストを中断。帯域制限や遅延を再現する機能はないため、それらのテストは Selenium に残す |
+| Web 用の BrowserStack または Sauce Labs | ベンダーに CDP エンドポイントがあれば、独自の[ブラウザプロバイダー](/reference/web#write-a-provider) |
+| リクエストリスナー、位置情報 | `context.addInitScript` で位置情報をスタブ化。ネットワークリクエストリスナー（Selenium のネットワークリスナー、`wdio mock.calls`）には [`context.trackRequests()`](/reference/web#trackrequests) を使用 |
+| `setNetworkConditions` | オフラインには [`context.setNetwork('offline')`](/reference/web#setnetwork)。帯域制限や遅延を再現する機能はないため、それらのテストは Selenium に残す |
 
 ### 未対応
 
 | Selenium | 現在使える方法 |
 | --- | --- |
 | `new RemoteWebDriver(gridUrl)`、リモートノード上の Firefox または Safari | `web({ connect })` で CDP エンドポイントに接続。`firefox` と `webkit` のターゲットはローカルで実行 |
-| `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `browser.evaluate`。例: `() => localStorage.getItem('k')` |
+| `getPageSource()`, `getLocalStorage()`, `getSessionStorage()` | `screen.evaluate`。例: `() => localStorage.getItem('k')` |
 | Java、Python、C#、Ruby のバインディング | テストは TypeScript または JavaScript |
 
 ### 実装予定なし
@@ -126,7 +129,7 @@ test('signs in', async ({ app, screen, browser }) => {
 | --- | --- |
 | Cucumber の feature ファイル | 各シナリオをテストに書き換え。1 ステップを 1 つの `agent.act` のゴールにできることが多い |
 | `Thread.sleep`, `Actions.pause`, `wait.until(elementToBeClickable(...))` | 待ちたい状態へのロケーターアサーション。各アクションは対象のノードを待つ |
-| ダイアログが開いた後の `switchTo().alert()`、`alertIsPresent()` | ダイアログを開く操作の前に `browser.onDialog(handler)` |
+| ダイアログが開いた後の `switchTo().alert()`、`alertIsPresent()` | ダイアログを開く操作の前に `context.onDialog(handler)` |
 | 実際の Safari、IE モード | Safari に最も近いビルドは `webkit`。IE モードのテストは Selenium に残す |
 | `executeCdpCommand`、`DevTools.send`、ドライバーを受け取る SDK | Selenium に残す。生のドライバー呼び出しは記録も秘匿もされない |
 | Allure レポート | `junit` レポーターの XML を Allure に渡すか、`htmlReporter()` を使用 |
@@ -134,7 +137,7 @@ test('signs in', async ({ app, screen, browser }) => {
 ## 意図的に異なる点
 
 - `findElement` は最初の一致を選びます。e2e は複数一致すると `LOCATOR_AMBIGUOUS` で失敗するため、`.filter()`、`.first()`、`.nth()` で絞り込んでください。
-- 暗黙の待機設定はありません。アクションとアサーションが、それぞれ `actionTimeout` と `assertionTimeout` まで待ちます。
+- 暗黙の待機設定はありません。アクションとアサーションが、それぞれ `actionTimeout` と [`expect.timeout`](/reference/config#expect-timeout) まで待ちます。
 - 各テストには共有ドライバーではなく、新しいブラウザコンテキストを用意します。サインインを 1 回で済ませるには、`test.setup` と `{ session }` を使います。[認証](/authentication)を参照してください。
 - ページのサイズは `setSize` や `maximize()` ではなく、`web({ viewport })` で決まります。
 

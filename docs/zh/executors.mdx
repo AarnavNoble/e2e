@@ -142,7 +142,7 @@ export default {
 
 `act` 和 `assert` 会携带智能体的 `maxSteps`、`maxModelCalls` 和 `timeout` 到达 `runStep`。对于 `assert`，只有执行器声明了 `vision: true` 时，`vision` 才会通过 `ctx.step.vision` 传入；否则调用以 `UNSUPPORTED_CAPABILITY` 失败。`screenshot` 仍会在你返回判定结果后附加证据。
 
-`act` 调用的 `tools` 遵循相同规则：只有执行器声明了 `tools: true` 时，它们才会通过 `ctx.step.tools` 传入。使用 `createProjectTools(ctx, ctx.step.tools ?? {})` 向你的模型提供这些工具，以便在步骤的用量统计下运行它们。
+`act` 调用的 `tools` 遵循相同规则：只有执行器声明了 `tools: true` 时，它们才会通过 `ctx.step.tools` 传入。使用 `createProjectTools(ctx, ctx.step.tools ?? {})` 向你的模型提供这些工具，以便在步骤的用量统计下运行它们，并让只读调用遵循与内置智能体相同的[缓存运行规则](/tools#cached-runs)进行回放。当返回的工具带有 `toModelOutput` 时，调用它来渲染供模型读取的结果。
 
 `waitFor` 和 `extract` 使用内置判定，调用智能体的 `judge` 或 `model`。如果两者都未配置，它们会调用执行器可选的 `answer(question)`：e2e 会以文本形式发送脱敏后的屏幕和指令，在调用要求 `vision` 时通过 `images` 附带截图，并检查返回的 JSON。没有 `answer` 时，它们会以 `MODEL_UNAVAILABLE` 失败。JSON 可以直接返回，也可以放在标记为 `json` 或未标记的代码围栏中。标记也可以是 `jsonc`，且两种标记均不区分大小写，例如 `JSON`。`jsonc` 标记不允许注释：包含注释的回复无法通过检查。
 
@@ -170,39 +170,15 @@ const own: StepExecutor = {
 
 默认值 `'inherit'` 遵循配置的缓存模式：已录制的步骤会直接回放，不调用 `runStep`。`'off'` 从不回放或录制。如果执行器自身的历史或内存才是权威来源，请使用此值。
 
-回放中途停止时，运行器会调用 `runStep`，并通过 `ctx.replayedPrefix` 提供已回放的操作及停止原因。请从当前屏幕继续，不要重复这些操作。
+回放中途停止时，e2e 会调用 `runStep`，并通过 `ctx.replayedPrefix` 列出已回放的操作及停止原因。请从当前屏幕继续，不要重复这些操作。当回放运行了来自 `ctx.step.tools` 的只读工具时，只要工具输出不含机密值，`ctx.replayedPrefix.replayedActions` 中每次调用的条目都会包含该工具精简后的 JSON 输出。
 
-缓存记录步骤通过 `ctx.actions` 执行的操作。会修改状态的工具调用会留下一个空缺，由执行器在回放时补齐。条目的键由配置的智能体及其上下文决定，而非执行器，因此更换智能体的执行器会保留其条目。
+缓存记录通过 `ctx.actions`（包括来自 `createGrammarTools` 的工具）执行的操作，以及通过 `createProjectTools(ctx, ctx.step.tools ?? {})` 提供的 `ctx.step.tools` 中的只读工具（包括 `claudeCode()` 和 `codex()` 等 `@e2e-dev/acp` 执行器）。缓存仅按名称决定执行器的只读工具调用能否回放。如果用 `createProjectTools` 包装的只读工具与 `agent.act` 调用或智能体配置中的某个工具同名，缓存会将其记录为该工具的调用，回放时会运行步骤中同名的工具。执行器自带的任何其他工具都会在首次调用时以空缺结束录制，无论其 `mutates` 为何值：包括使用其他名称的工具、来自 `extend({ tools })` 的工具、直接的 `ctx.budgets.runTool` 调用，或添加到 `createToolLoopExecutor` 的任何其他工具。带有自定义执行器的智能体没有配置的 `tools`，因此只有 `agent.act` 工具可以匹配。条目的键由配置的智能体及其上下文决定，而非执行器，因此更换智能体的执行器会保留其条目。
 
 ## 自行驱动页面
 
-在网页端引擎上，`@e2e-dev/web` 中的 `surfaceOf(handle)` 可提供当前尝试的 `Page` 和 `BrowserContext`。在没有活跃尝试时，或在没有测试目标运行的句柄上，两个访问器都会抛出 `INVALID_STATE`；未打开页面时，`page()` 也会抛出该错误。
+在自定义执行器中请使用 `ctx.actions`。它的 `ctx` 描述的是智能体步骤，不暴露 Playwright 页面。
 
-```ts
-import type { E2EConfig, StepExecutor } from 'e2e';
-import { web, surfaceOf } from '@e2e-dev/web';
-
-const engine = web();
-const own: StepExecutor = {
-  name: 'own-tools',
-  version: '1',
-  cache: 'off',
-  async runStep(ctx) {
-    const page = surfaceOf(engine)!.page();   // the page app.open() navigated
-    await ctx.budgets.runTool({ name: 'click', mutates: true }, () =>
-      page.getByRole('button', { name: 'Save' }).click(),
-    );
-    return { status: 'passed', summary: 'saved' };
-  },
-};
-
-export default {
-  targets: [{ engine, app: { url: 'http://localhost:3000' } }],
-  agents: { default: { executor: own } },
-} satisfies E2EConfig;
-```
-
-直接调用 Playwright 会跳过操作授权和回放缓存，也不会留下产物。步骤截止时间和判定记录仍然生效。
+如果需要在 Firefox 或 WebKit 测试中直接访问 Playwright，请将测试的 `context` 传给 [`surfaceOf(context)`](/reference/web#surfaceof)（在直接通过 CDP 驱动浏览器的 Chromium 上返回 `undefined`）。一个引擎可以同时服务多个上下文，因此仅凭引擎本身无法确定对应的页面。直接调用 Playwright 会绕过操作授权和回放。
 
 ## 提供方密钥
 

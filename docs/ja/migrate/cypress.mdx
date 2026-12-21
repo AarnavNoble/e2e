@@ -1,6 +1,6 @@
 ---
 title: Cypress からの移行
-description: data-cy 属性を維持しながら、Cypress のコマンドチェーンを非同期テストに置き換えます。
+description: data-cy 属性を維持しながら、Cypress のコマンドチェーンを非同期の TypeScript テストに置き換え、各 Cypress コマンドを対応付けます。
 "og:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/cypress.png?v=e4e71f42dc"
 ---
@@ -9,15 +9,15 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `このプロジェクトの Cypress テストを、spec を 1 つずつ e2e に移行してください。ドキュメント: \`https://e2e.com/docs/migrate/cypress.md\`
 
-1. 上記の移行ガイドを読んでください。Cypress の設定、コマンド、アサーションと e2e の対応、および e2e にまだない機能が載っています。
-2. プロジェクトに e2e 設定（\`e2e.config.ts\`、\`.mts\`、\`.js\`、\`.mjs\`）がなければ、\`npx e2e init --yes\`（または pnpm、bun の同等のコマンド）を実行してください。設定とサンプルテストを書き出しますが、この時点では何もインストールしません。
-3. e2e スキルを読み、以降のすべての手順で従ってください。\`npx e2e guide\` でスキル全体、\`npx e2e guide <topic>\` で各トピックを表示できます。
-4. init を実行した場合は、エージェントのステップに使うモデルを私に確認してください。ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok のサブスクリプション、API キー、ローカルモデルから選びます。対応するプロバイダーパッケージで設定してください。サインインが必要なら、\`npx e2e login\` のコマンドを示し、私の確認を待ってください。
+1. 移行ガイドを読んでください。
+2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
+3. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id>\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。
+4. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
 5. \`cypress.config.*\` を e2e の設定に移してください。\`baseUrl\` と開発サーバーのコマンドはターゲットの \`app\` にします。spec が \`data-cy\` で要素を選ぶ場合は、\`web({ testIdAttribute: 'data-cy' })\` を設定し、\`screen.getByTestId\` で読めるようにしてください。両方のスイートを動かす間は、Cypress をインストールしたままにしてください。
 6. 依存関係をインストールしてください。
 7. Cypress の E2E spec を一覧にして、最初に移すものを私に確認してください。よく壊れるものや、\`cy.wait(ms)\` で待機するものを提案してください。コンポーネントテストに対応する e2e の機能はないため、Cypress に残してください。
 8. ガイドの表を使い、その spec を \`tests/\` 内の \`.e2e.ts\` に書き換えてください（e2e のデフォルトは \`tests/**/*.e2e.ts\` です）。各行で 1 つの呼び出しを await してください。移す前に「e2e にまだない機能」を確認し、「現在使える方法」を採用するか、テストを Cypress に残して理由を説明してください。\`cy.contains\` が部分一致していた箇所には \`{ exact: false }\` を渡してください。各 \`cy.wait(ms)\` を、待っている状態へのアサーションに置き換えてください。
-9. ページ遷移と最終的な検証は、\`app.open()\` とロケーターアサーションで決定論的に保ってください。決め打ちの操作列が頻繁に壊れる箇所には、代わりに \`agent.act\` のゴールを提案してください。
+9. \`screen.navigate()\` から始めてください。エージェントステップを使う場合は、ユーザーフローに \`agent.act\` を優先してください。最後はロケーターアサーションで終えてください。
 10. \`npx e2e run <file>\` で新しいファイルを実行し、成功するまで修正してください。削除してよいと私が確認するまで、Cypress の spec は残してください。
 11. 移したテスト、Cypress に残したテスト、それぞれの理由をまとめてください。`;
 
@@ -29,7 +29,7 @@ e2e は、Cypress のコマンドチェーンを、Node 上で動く非同期の
 
 </SetupPrompt>
 
-複数セッションにわたる移行では、[`migrate-to-e2e` スキル](/coding-agents#migrate-an-existing-suite)が移行状況を進捗ファイルに記録し、各テストを廃止するまで旧スイートを動かし続けます。
+複数セッションにわたる移行では、[`e2e` スキル](/migrate#let-an-agent-migrate-the-suite)をインストールしておくと、元のスイートを成功させたまま、エージェントが 1 スライスずつ移植を進められます。
 
 ## 設定を移す
 
@@ -39,7 +39,7 @@ e2e は、Cypress のコマンドチェーンを、Node 上で動く非同期の
 | --- | --- |
 | `baseUrl`, `start-server-and-test` | ターゲットの `app: { url, command }`。[アプリの起動](/web#starting-your-app)を参照 |
 | `data-cy` セレクター | `web({ testIdAttribute: 'data-cy' })` を設定し、`screen.getByTestId` を使用 |
-| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, basicAuth, headers })` |
+| `viewportWidth`, `viewportHeight`, `cy.visit(url, { auth, headers })` | `web({ viewport, headers })` と `app: { url, basicAuth }` |
 | `retries: { runMode: 2, openMode: 0 }` | `retries: process.env.CI ? 2 : 0`。数値のみ |
 | `env`, `Cypress.env()`, `cypress.env.json` | `process.env`。サインインの値は `credentials` と `secrets`。[認証](/authentication)を参照 |
 | `cypress run --browser firefox` | `web({ browser: 'firefox' })` のターゲットを作り、`--target <name>` で実行 |
@@ -76,8 +76,8 @@ import { describe, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 describe('todos', () => {
-  test('completes one', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('completes one', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await expect(screen.getByTestId('todo')).toHaveCount(2);
     await agent.act('complete "Buy milk"');
@@ -90,27 +90,27 @@ describe('todos', () => {
 
 | Cypress | e2e |
 | --- | --- |
-| `cy.visit(path)`, `cy.reload()`, `cy.viewport(w, h)`, `cy.setCookie()` | `app.open(path)`、`browser.reload()`、`browser.setViewport({ width, height })`、`browser.setCookies()` |
-| `cy.screenshot()`, `cy.get(selector).screenshot()` | `app.screenshot('label', { fullPage: true })`、`locator.screenshot('label')` |
+| `cy.visit(path)`, `cy.reload()`, `cy.viewport(w, h)`, `cy.setCookie()` | `screen.navigate(path)`、`screen.reload()`、`context.setViewport({ width, height })`、`context.setCookies()` |
+| `cy.screenshot()`, `cy.get(selector).screenshot()` | `screen.screenshot('label', { fullPage: true })`、`locator.screenshot('label')` |
 | `cy.get('[data-cy=x]')`, `.find('[data-cy=x]')` | `screen.getByTestId('x')`、`row.getByTestId('x')` |
-| `cy.get('css')` | Web 専用の `browser.locator('css')`。ロールやラベルを優先 |
-| `.find('css')` | `browser.locator('css', { within: subject })`（`subject` はロケーター） |
+| `cy.get('css')` | `screen.locator('css')`（Web 専用）。ロールやラベルを優先 |
+| `.find('css')` | `screen.locator('css', { within: subject })`（`subject` はロケーター） |
 | `cy.contains('text')`, `cy.contains('li', 'text')` | `screen.getByText('text', { exact: false })`、`screen.getByRole('listitem').filter({ hasText: 'text' })` |
 | `.click()`, `.dblclick()`, `.clear()`, `.check()`, `.uncheck()`, `.focus()`, `.blur()`, `.first()`, `.last()`, `.scrollIntoView()` | 同じ |
 | `.rightclick()`, `.eq(n)`, `.selectFile(path)` | `.secondaryTap()`、`.nth(n)`、`.setInputFiles(path)` |
 | `.selectFile({ contents: Cypress.Buffer.from('...'), fileName, mimeType })` | `.setInputFiles({ name: fileName, mimeType, buffer: Buffer.from('...') })`。`name` と `mimeType` は必須で、`lastModified` は拒否されます |
-| `cy.scrollTo('bottom')`, `cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`、`screen.getByTestId('feed').scrollTo('right')`。端への移動のみ。`cy.scrollTo(0, 500)` のような位置指定には `browser.evaluate(() => { scrollTo(0, 500); return null; })` を使用 |
+| `cy.scrollTo('bottom')`, `cy.get('.feed').scrollTo('right')` | `screen.scrollTo('bottom')`、`screen.getByTestId('feed').scrollTo('right')`。端への移動のみ。`cy.scrollTo(0, 500)` のような位置指定には `screen.evaluate(() => { scrollTo(0, 500); return null; })` を使用 |
 | `.type('text')`, `.type('{enter}')`, `.clear().type('text')` | キーイベント付きで追記する `.pressSequentially('text')`、`.press('Enter')`、`.fill('text')` |
 | `.select('Pro')` | `.selectOption('Pro')` はラベルと照合。値なら `{ value: 'pro' }`、インデックスなら `{ index: 1 }` |
 | `.should('be.visible')`, `be.checked`, `be.disabled`, `be.focused`, `exist` | `await expect(locator).toBeVisible()`、`toBeChecked()`、`toBeDisabled()`、`toBeFocused()`、`toBeAttached()` |
 | `.should($el => ...)` | 複数のアサーションには [`expect(fn).toPass()`](/reference/expect#retrying-a-block)、変化中の単一の値には [`expect.poll`](/reference/expect#polling-a-value) を使用 |
 | `have.text`, `contain`, `have.value`, `have.attr`, `have.length`, `not.exist` | `toHaveText`、`toContainText`、`toHaveValue`、`toHaveAttribute`、`toHaveCount(n)`、`toHaveCount(0)` |
-| `cy.url().should('include', p)`, `cy.title()` | `expect(browser).toHaveURL(/p/)`、`expect(browser).toHaveTitle(t)` |
-| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`browser.name`](/reference/web#metadata)、`browser.name === 'firefox'`、`browser.version`。Chrome、Edge、Electron はすべて `chromium`。スキップするにはテスト本体で `test.skip(browser.name === 'firefox', reason)` |
+| `cy.url().should('include', p)`, `cy.title()` | `expect(screen).toHaveURL(/p/)`、`expect(screen).toHaveTitle(t)` |
+| `Cypress.browser.name`, `.family`, `Cypress.isBrowser('firefox')`, `Cypress.browser.version` | [`context.metadata.browser`](/reference/web#metadata)、`context.metadata.browser === 'firefox'`、`context.metadata.version`。Chrome、Edge、Electron はすべて `chromium`。スキップするにはテスト本体で `test.skip(context.metadata.browser === 'firefox', reason)` |
 | `Cypress.platform`, `Cypress.arch` | `process.platform`、`process.arch`。テストは Node で実行 |
-| `cy.intercept('/api/users', body)` | `browser.route('**/api/users', route => route.fulfill({ json: body }))`。アプリの URL を基準に解決される URL の glob |
-| `cy.intercept('POST', '/api/users', body)` | `browser.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
-| `cy.on('window:confirm')`, `cy.on('window:alert')` | 操作前に `await browser.onDialog('accept')`。キャンセルには `'dismiss'` |
+| `cy.intercept('/api/users', body)` | `context.route('**/api/users', route => route.fulfill({ json: body }))`。アプリの URL を基準に解決される URL の glob |
+| `cy.intercept('POST', '/api/users', body)` | `context.route({ method: 'POST', url: '**/api/users' }, route => route.fulfill({ json: body }))` |
+| `cy.on('window:confirm')`, `cy.on('window:alert')` | 操作前に `await context.onDialog('accept')`。キャンセルには `'dismiss'` |
 | `cy.session` | `test.setup` と `{ session }` |
 | `cy.request(method, url, body)` | `request.fetch(url, { method, json: body })`。文字列の場合は `{ body }`。`cy.request` は 2xx と 3xx 以外のステータスで失敗しますが `request` は失敗しないため、`response.status` を確認してください。[`request`](/reference/request) を参照 |
 | `cy.task`, `cy.exec`, `cy.fixture` | Node のコード: `fs`、データベースクライアント、`import data from './fixture.json'` |
@@ -124,27 +124,27 @@ describe('todos', () => {
 
 | Cypress | 現在使える方法 |
 | --- | --- |
-| `.filter('css')`, `.not('css')` | 単一のセレクターを記述: `browser.locator('li.active')`、`browser.locator('li:not(.disabled)')` |
-| `.invoke()`, `.its()`, `.then($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()`、それ以外は `browser.evaluate`。リトライには `expect.poll` で包む |
-| `have.class`, `have.css`, `have.prop`, `be.empty` | `expect(browser).toHaveClass(locator, /regexp/)`、空のフィールドやテキストのないノードには `expect(locator).toBeEmpty()`（Cypress の `be.empty` は子ノードなしを意味します）、それ以外は `expect.poll(() => browser.evaluate(...))` |
-| `.trigger()` | `hover()`、`dragTo()`。その他の合成イベントには `browser.evaluate` |
+| `.filter('css')`, `.not('css')` | 単一のセレクターを記述: `screen.locator('li.active')`、`screen.locator('li:not(.disabled)')` |
+| `.invoke()`, `.its()`, `.then($el => ...)` | `getAttribute()`、`textContent()`、`inputValue()`、それ以外は `screen.evaluate`。リトライには `expect.poll` で包む |
+| `have.class`, `have.css`, `have.prop`, `be.empty` | `expect(locator).toHaveClass(/regexp/)`、空のフィールドやテキストのないノードには `expect(locator).toBeEmpty()`（Cypress の `be.empty` は子ノードなしを意味します）、それ以外は `expect.poll(() => screen.evaluate(...))` |
+| `.trigger()` | `hover()`、`dragTo()`。その他の合成イベントには `screen.evaluate` |
 | `cy.intercept({ headers })` など、ヘッダーのマッチャー | ハンドラー内で `route.request.headers` を確認し、対象外なら `route.fallback()` |
-| `cy.wait('@alias')`, `.its('request.body')`, `@alias.all` | 操作前にパターンまたは述語で `browser.waitForResponse` や `browser.waitForRequest` を開始し、`response.request` や返された `WebRequest` の生の `postData` 文字列をパース。`@alias.all` には `browser.route` ハンドラーで各リクエストを記録 |
-| `Cypress.on('uncaught:exception')` | アプリのエラーだけではテストは失敗しません。失敗させるには、`browser.addInitScript` で `window.onerror` を収集し、`browser.evaluate` で一覧が空だと検証 |
+| `cy.wait('@alias')`, `.its('request.body')`, `@alias.all`, `{ times: n }` | 操作前に [`context.trackRequests(pattern)`](/reference/web#trackrequests) を呼び出し、操作後に `await tracker.waitFor()` で待機（カーソルベースのため、すでに完了したリクエストも検出）。`@alias.all` / 1 始まりの `@alias.n` には `tracker.requests()` / `tracker.at(n - 1)`、呼び出し回数の確認には `await expect.poll(() => tracker.count).toBe(n)` を使用。リクエストボディには `entry.postData` をパース。`{ times: n }` には [`context.route`](/reference/web#route) に `{ times }` を渡す |
+| `Cypress.on('uncaught:exception')` | アプリのエラーはデフォルトではテストを失敗させません。Cypress のように失敗させるには [`failOnAppError: true`](/reference/config#failonapperror) を設定し、ハンドラーが `false` を返していたテストには `failOnAppError: false` を指定してください。[`app.errors`](/reference/app#errors) を参照 |
 | `--browser chrome`, `edge`, `electron`, `before:browser:launch` | `web({ browser: 'chromium' })`、または自分で起動した Chrome に `web({ connect: { cdpEndpoint } })` で接続 |
 | `cypress open`、タイムトラベル用のスナップショット | `npx e2e run --headed --watch` または `--step`。[トレースページ](/debugging#traces)で実行後に各ステップを確認 |
 | アプリを操作する `before()` と `after()` | UI の準備は `beforeEach`、後処理は `afterEach`。サインインはセッションを保存するトップレベルの `test.setup` |
-| `cy.clock(now)`, `cy.tick(ms)` | `browser.clock.install({ time })` の後、後の時刻で `browser.clock.pauseAt()` してタイマーを停止。進めるには `browser.clock.runFor(ms)` |
-| ブラウザの Cookie を使う `cy.request()` | `request` 呼び出しの `cookie` ヘッダーに `browser.cookies(url)` を送信。[認証済みのリクエスト](/api-testing#signed-in-requests)を参照 |
+| `cy.clock(now)`, `cy.tick(ms)` | `context.clock.install({ time })` の後、後の時刻で `context.clock.pauseAt()` してタイマーを停止。進めるには `context.clock.runFor(ms)` |
+| ブラウザの Cookie を使う `cy.request()` | `request` 呼び出しの `cookie` ヘッダーに `context.cookies(url)` を送信。[認証済みのリクエスト](/api-testing#signed-in-requests)を参照 |
 
 ### 未対応
 
 | Cypress | 現在使える方法 |
 | --- | --- |
-| `supportFile`, `blockHosts` | `test.extend` で共有の `test` を作り、全ファイルからインポート。その中で `browser.route` を使い、対象ホストへのリクエストを中断 |
+| `supportFile`, `blockHosts` | `test.extend` で共有の `test` を作り、全ファイルからインポート。その中で `context.route` を使い、対象ホストへのリクエストを中断 |
 | `cypress run --record --parallel`、Cypress Cloud | CI ジョブごとの `--shard`、`junit` と `github()` レポーター、`.e2e` をアーティファクトとしてアップロード |
-| 4xx や 5xx のページで失敗する `cy.visit()` | `app.open` はステータスを無視。ページ内容を検証 |
-| `cy.stub()`, `cy.spy()`, `cy.clearLocalStorage()` | `browser.addInitScript` で関数をラップし、`browser.evaluate` で呼び出しを読むかストレージを消去 |
+| 4xx や 5xx のページで失敗する `cy.visit()` | `screen.navigate` はステータスを無視。ページ内容を検証 |
+| `cy.stub()`, `cy.spy()`, `cy.clearLocalStorage()` | `context.addInitScript` で関数をラップし、`screen.evaluate` で呼び出しを読むかストレージを消去 |
 | `.selectFile(file, { action: 'drag-drop' })` | ドロップゾーンのファイル入力またはファイル選択を開くコントロールに対して、`.setInputFiles(path)` またはインメモリー形式を使用。ドロップハンドラーはスキップされるため、ドロップ自体をテストする場合や、どちらもないドロップゾーンの場合はテストを Cypress に残す |
 
 ### 実装予定なし
@@ -154,7 +154,7 @@ describe('todos', () => {
 | `cy.wait(ms)` | 待ちたい状態へのロケーターアサーション |
 | `it`, `context`, `specify`, `xit` | `test`、`describe`、`test.skip` |
 | chai の `expect(x).to...`、`assert.*` | `expect(value)` の `toEqual`、`toStrictEqual`、`toContain`、`toMatchObject`、`toBeInstanceOf`、`toThrow`、または自分で `chai` をインポート |
-| `cy.window()`, `cy.document()`, `onBeforeLoad(win)` | JSON 値を使う `browser.evaluate` と `browser.addInitScript`。テストはページ内ではなく Node で実行 |
+| `cy.window()`, `cy.document()`, `onBeforeLoad(win)` | JSON 値を使う `screen.evaluate` と `context.addInitScript`。テストはページ内ではなく Node で実行 |
 | Mocha レポーター、`reporterOptions` | `list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`、`htmlReporter()`、`github()`、または独自の[レポーター](/reference/reporters) |
 | Cucumber の `.feature` ファイル、`file:preprocessor` | フィーチャーをテストに書き換え。TypeScript にプリプロセッサーは不要 |
 | コンポーネントテスト | Cypress に残す。e2e は実行中のアプリをテスト |
@@ -174,7 +174,7 @@ describe('todos', () => {
 | 設定 | Cypress | e2e |
 | --- | --- | --- |
 | ビューポート | 1000 × 660 | 1280 × 720 |
-| アクションとアサーションのタイムアウト | `defaultCommandTimeout`、4 秒 | `actionTimeout` 30 秒、`assertionTimeout` 5 秒 |
+| アクションとアサーションのタイムアウト | `defaultCommandTimeout`、4 秒 | `actionTimeout` 30 秒、[`expect.timeout`](/reference/config#expect-timeout) 5 秒 |
 | CI でのリトライ | `0` | `1` |
 
 ## 次のステップ
@@ -183,7 +183,7 @@ describe('todos', () => {
   <Card title="基本概念" icon="pen-to-square" href="/core-concepts">
     決め打ちのセレクターに代わる、ゴール、アサーション、ロケーター。
   </Card>
-  <Card title="ブラウザの操作" icon="globe" href="/reference/web#the-browser">
+  <Card title="Web エンジンリファレンス" icon="globe" href="/reference/web#the-browser">
     ルート、ダイアログ、ダウンロード、iframe、ページ内のコード実行。
   </Card>
 </CardGroup>

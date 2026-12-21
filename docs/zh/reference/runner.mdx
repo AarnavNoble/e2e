@@ -36,6 +36,8 @@ console.log(result.status, result.report.run.summary);
 
 ### 函数
 
+<Fold>
+
 | 函数 | 返回值 |
 | --- | --- |
 | [`run`](#run) | `Promise<RunResult>` |
@@ -59,11 +61,12 @@ process.exitCode = result.exitCode;
 | `cwd` | `'apps/web'` | `string` | 当前工作目录 |
 | `config` | `'e2e.ci.config.ts'` | `string \| E2EConfig` | 自动发现的 `e2e.config.ts` |
 | `files` | `['tests/signup.e2e.ts:12']` | `readonly string[]` | 配置的测试套件 |
-| `changedSince` | `'origin/main'` | `string` | - |
-| `sinceLastRun` | `true` | `boolean` | - |
+| `selection` | `{ include: ['tests/signup.e2e.ts'] }` | `{ include: readonly string[] } \| string` | - |
+| `targets`、`tags`、`grep` 及其他 [`list` 选项](#list) | `{ grep: [/checkout/] }` | 与 `list` 相同 | - |
 | `interruptSignal` | `controller.signal` | `AbortSignal` | - |
 | `onEvent` | `(event) => {}` | `RunEventSink` | - |
 
+- `run` 支持所有 [`list` 选项](#list)来选择测试，名称和含义完全相同。
 - `files` 接受路径、glob 模式、文件名或 `file:line`。
 - `changedSince` 与 [`--changed-since`](/filters) 的行为相同。
 - `sinceLastRun` 与 [`--since-last-run`](/reference/cli#since-last-run) 的行为相同。
@@ -156,7 +159,7 @@ console.log(result.status, result.explore.ended, result.explore.findings.length)
 | `explore.steps` | 智能体规划并执行的每个步骤及其状态：`passed`、`failed`、`blocked` 或 `exhausted`。 |
 | `explore.findings` | 每项发现：`kind`、1 至 5 的 `severity`、`title`、`expected`、`actual` 和 `reproduction`。`issue` 会使运行失败，`warning` 不会。 |
 
-探索开始后，发现、失败和中断都会兑现 Promise，其状态包含在报告中。无法启动探索的选项或配置会提前拒绝 Promise，与对应的 `e2e explore` 标志一致。使用 [`isE2EError`](#ise2eerror) 识别这些错误。
+探索开始后，发现、失败和中断都会兑现 Promise，其状态包含在报告中。无法启动探索的选项或配置会提前拒绝 Promise，与对应的 `e2e explore` 标志一致。使用 [`isE2EError`](#ise2eerror) 识别这些错误。它们经过脱敏且不携带原始 `cause`。
 
 | 抛出错误 | 发生条件 |
 | --- | --- |
@@ -196,6 +199,7 @@ for (const pair of pairs) {
 | `targets` | `['web']` | `readonly string[]` | - |
 | `cwd` | `'apps/web'` | `string` | 当前工作目录 |
 | `files` | `['tests/', 'signup.e2e.ts:12']` | `readonly string[]` | 配置的测试套件 |
+| `selection` | `'selection.json'` | `{ include: readonly string[] } \| string` | - |
 | `tags`、`tagMode`、`excludeTags` | `{ tags: ['smoke'], tagMode: 'all' }` | `readonly string[]`、`'any' \| 'all'` | - |
 | `grep`、`grepInvert` | `[/checkout/]` | `readonly RegExp[]` | - |
 | `lastFailed` | `true` | `boolean` | - |
@@ -208,6 +212,7 @@ for (const pair of pairs) {
 
 - `targets`、`tags`、`tagMode`、`excludeTags` 和 `shard` 分别对应 `--target`、`--tag`、`--tag-mode`、`--exclude-tag` 和 `--shard index/total` 标志。
 - `files` 是通过位置参数选择文件的方式：路径、glob 模式、文件名和 `file:line`。
+- `selection` 接受 [JSON 选择列表](/filters#use-a-selection-from-ci)或其相对于项目根目录的路径。`list({ selection })` 和 `run({ selection })` 都会将精确的 `include` 路径与 `files` 取交集。即使设置了 `passWithNoTests`，未知文件也会触发 `INVALID_CONFIG`。
 - `grep` 和 `grepInvert`：测试的 describe 标题和测试标题用空格连接后，必须匹配至少一个 `grep` 模式，且不匹配任何 `grepInvert` 模式。
 - `lastFailed` 仅保留上次运行未通过的测试，从 `output` 下的 `report.json` 读取。
 - `sinceLastRun` 与 `--since-last-run` 的行为相同。它会在 git 中记录工作树，但不会写入 `since-last-run.json`。
@@ -260,3 +265,5 @@ if (isE2EError(error) && error.code === 'NO_TESTS') process.exitCode = 0;
 ```
 
 跨包副本时，`instanceof` 可能无法识别 e2e 错误，因此应使用 `isE2EError`。`ConfigurationError` 和 `isE2EError` 都由 `e2e/runner` 导出。
+
+</Fold>

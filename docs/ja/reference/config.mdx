@@ -24,6 +24,8 @@ export default {
 
 ## リファレンス
 
+<Fold>
+
 ### `defineConfig`
 
 `defineConfig` は渡された設定オブジェクトをそのまま返します。同じ設定内の他のオプションに依存するオプションにも型が付くよう、`satisfies E2EConfig` の代わりに使用してください。
@@ -47,48 +49,18 @@ export default defineConfig({
 });
 ```
 
-- `satisfies E2EConfig` と同じく、エディターで全キーが補完され、未知のトップレベルキーは型エラーになります。
+- `satisfies E2EConfig` と同じく、エディターで全キーが補完され、未知のトップレベルキーやターゲットキーは型エラーになります（変数に入れたターゲットも含みます）。
 - 設定の推論された型はそのまま維持されるため、`typeof config` は引き続き [`test.extend`](/reference/test#test-extend) の型引数として使えます。
 - 以下のすべての規則は `defineConfig` の呼び出し時ではなく、ランナーが設定を解決するときに適用されます。
 
 ```ts
-export function defineConfig<
-  const Config extends E2EConfig<ServiceValues<Services>>,
-  Services extends Readonly<Record<string, Service | undefined>> = {},
->(config: Config & { readonly services?: Services } & { readonly [Key in Exclude<keyof Config, keyof E2EConfig>]: never }): Config;
+// Simplified: the parameter's full type also applies the checks above.
+export function defineConfig<const Config extends E2EConfig>(config: Config): Config;
 ```
 
-### トップレベル
+</Fold>
 
-| オプション | 型 | デフォルト |
-| --- | --- | --- |
-| [`projectId`](#projectid) | `string` | `package.json` の名前 |
-| [`targets`](#targets) | `Target[]` | 必須 |
-| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
-| [`timeout`](#timeout) | `number` | `120000` |
-| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
-| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`expect`](#expect) | `object` | [デフォルトを参照](#expect) |
-| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
-| [`retries`](#retries) | `number` | `0`、CI では `1` |
-| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
-| [`maxDuration`](#maxduration) | `number` | - |
-| [`workers`](#workers) | `number` | コア数の半分、CI では `1` |
-| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
-| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
-| [`output`](#output) | `string` | `'.e2e'` |
-| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | テストファイルの隣 |
-| [`artifacts`](#artifacts) | `ArtifactsConfig` | ローカルのみ |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
-| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`、モデルなし |
-| [`filters`](#filters) | `TestFilter[]` | - |
-| [`services`](#services) | `Record<string, Service \| undefined>` | - |
-| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`、CI では `'read-only'` |
-| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
-| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
-| [`telemetry`](#telemetry) | `boolean` | `true` |
-| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
+### トップレベル
 
 - どの階層でも未知のキーは `INVALID_CONFIG` です。トップレベルの `app` キーはありません。各ターゲットで[テスト対象のアプリ](#the-app-under-test)を宣言します。
 - [`expect.toHaveScreenshot`](#expect-tohavescreenshot) の小数値を除き、すべての数値は安全な整数である必要があります。
@@ -102,6 +74,39 @@ export default {
   ...(process.env.CACHE_URL === undefined ? {} : { cache: { store: createStore(process.env.CACHE_URL) } }),
 } satisfies E2EConfig;
 ```
+
+<Fold>
+
+| オプション | 型 | デフォルト |
+| --- | --- | --- |
+| [`projectId`](#projectid) | `string` | `package.json` の名前 |
+| [`targets`](#targets) | `Target[]` | 必須 |
+| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
+| [`timeout`](#timeout) | `number` | `120000` |
+| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
+| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
+| [`expect`](#expect) | `object` | [デフォルトを参照](#expect) |
+| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
+| [`retries`](#retries) | `number` | `0`、CI では `1` |
+| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
+| [`failOnAppError`](#failonapperror) | `boolean` | `false` |
+| [`maxDuration`](#maxduration) | `number` | - |
+| [`workers`](#workers) | `number` | コア数の半分、CI では `1` |
+| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
+| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
+| [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | テストファイルの隣 |
+| [`artifacts`](#artifacts) | `ArtifactsConfig` | ローカルのみ |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
+| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`、モデルなし |
+| [`filters`](#filters) | `TestFilter[]` | - |
+| [`services`](#services) | `ServiceMap` | - |
+| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`、CI では `'read-only'` |
+| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
+| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
+| [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 #### `projectId`
 
@@ -206,18 +211,20 @@ expect: {
 
 #### `expect.toHaveScreenshot`
 
-すべての [`toHaveScreenshot`](/reference/expect#screenshot-matchers) 呼び出しのデフォルト許容誤差です。
+すべての [`toHaveScreenshot`](/reference/expect#screenshot-matchers) 呼び出しのデフォルト許容誤差とピクセルスケールです。
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | `threshold` | `number` | `0.2` |
 | `maxDiffPixels` | `number` | 未設定 |
 | `maxDiffPixelRatio` | `number` | 未設定 |
+| `scale` | `'css' \| 'device'` | `'css'` |
 
 - どちらの予算も未設定の場合、1 ピクセルの差分も許容されません。両方設定した場合は、小さいほうが適用されます。
 - `threshold` と `maxDiffPixelRatio` は 0 から 1 の数値です。
 - `maxDiffPixels` は 0 以上の整数です。
-- 呼び出し側の `threshold` は設定の値を置き換えます。呼び出し側で `maxDiffPixels` または `maxDiffPixelRatio` を指定した場合、設定側のどちらも使われません。
+- `scale` は `'css'` または `'device'` です。`'css'` は CSS ピクセルまたは論理ポイントあたり 1 画像ピクセルをキャプチャし、`'device'` は縮小せずデバイスのネイティブピクセルをそのまま保持します。
+- 呼び出し側の `threshold` と `scale` は設定の値を置き換えます。呼び出し側で `maxDiffPixels` または `maxDiffPixelRatio` を指定した場合、設定側のどちらも使われません。
 
 #### `assertionTimeout`
 
@@ -245,6 +252,7 @@ retries: 2, // default: 1 in CI, else 0
 
 - 0〜10 です。
 - 失敗またはタイムアウトした試行は、テスト、エンジン、デバイス、アプリ、モデルプロバイダーのいずれが失敗したかにかかわらずリトライされます。その後にパスしたテストは `flaky` になります。
+- 起動が保留のままタイムアウトした場合や、コンテキストのクローズに失敗した場合、ランナーは次の試行のために新しいエンジンランタイムを起動します。
 - リトライされないもの: 同じように再失敗する設定エラー（終了コード 2）、ワーカー上で起動できなかったエンジン、[`HOOK_FAILED`](/reference/test#hooks) のスイートフック失敗、[想定内の失敗](/reference/test#test-fail)、ワーカープロセスがクラッシュまたはハングした試行。
 
 #### `failOnSkippedFailure`
@@ -262,6 +270,22 @@ failOnSkippedFailure: true, // default: false
 <Note>
 `expect.soft` の失敗後のスキップは、このオプションに関係なく[試行を失敗にします](/reference/test#members)。
 </Note>
+
+#### `failOnAppError`
+
+テスト実行中にアプリが未捕捉のエラーを投げた場合、テストを `APP_ERROR` で失敗にします。
+
+```ts
+failOnAppError: true, // default: false
+```
+
+- テスト自身のコンテキストと、[`launch`](/reference/context#launch) で開いたすべてのクライアントにおいて、[`app.errors`](/reference/app#errors) が読み取るエラーを数えます。`console.error` は含めません。
+- e2e はテスト本体、`afterEach` フック、フィクスチャの後処理が終わった後に確認し、テストが開いたままにしたクライアントを先に閉じます。その確認より後に届いたエラーは数えないため、最後のステップで非同期処理を開始するテストでは、その結果を待つアサーションで終えてください。すでに失敗、スキップ、タイムアウト、または中断となったテストはそのままの結果を維持します。テスト本体中にアプリがエラーを投げた場合、失敗スクリーンショットは後処理前、テスト本体終了時点の画面を写します。
+- メッセージにはエラー件数を示し、最初の 3 件をシークレット秘匿済みで引用します。
+- [`retries`](#retries) の下でリトライされ、[`test.fail`](/reference/test#test-fail) を付けたテストは成功になります。直列グループの各メンバーは、それぞれ自身のエラーで確認します。
+- ターゲットの `failOnAppError` は設定の値より優先され、テストやグループの [`failOnAppError`](/reference/test#failonapperror) は両方より優先されます。
+- `@e2e-dev/mobile` のようにエンジンがエラーを報告しないターゲットでは、このオプションが有効なテストは `UNSUPPORTED_CAPABILITY` で失敗します。そのようなターゲット上のクライアントを `launch` で開いた場合も同様です。
+- `e2e mcp` の `open_session { test }` にも適用されます。[テストの実行](/reference/mcp#running-a-test)を参照してください。
 
 #### `maxDuration`
 
@@ -289,6 +313,8 @@ workers: 4, // default: 1 in CI, else half the cores
 - ローカルのデフォルトは `max(1, floor(availableParallelism() / 2))` です。
 - エンジンがより低い上限を設ける場合があります。
 - ワーカーが複数の場合、各ターゲットのファイルは[所要時間の履歴](/ci#cache-the-timings-history)の長い順に開始します。`--changed-since` では、[関連性の高いファイルから先に開始します](/filters#start-the-likeliest-first)。
+- 実行するワーカー数に対してマシンの負荷が高すぎる場合、e2e は警告を出します。[システム負荷](/reference/reporters#system-load)を参照してください。
+- ホストメモリとコンテナ上限の両方が 1 GiB を超える場合、Node.js ワーカープロセスは `--max-semi-space-size=8` を使用します。上限を上書きするには、e2e 起動前に `NODE_OPTIONS` で `--max-semi-space-size` を設定してください。たとえば `NODE_OPTIONS=--max-semi-space-size=16` はセミスペースあたり 16 MiB に設定します。`NODE_OPTIONS` で `--max-heap-size` を受け付ける Node.js バージョンでは、それを設定した場合も e2e の 8 MiB 上限の適用を抑止します。
 
 #### `fullyParallel`
 
@@ -378,6 +404,8 @@ ignoreSnapshots: process.platform !== 'linux', // default: false
 - リプレイキャッシュはこれをパスとして扱います。直前の `agent.act` の記録は検証済みとして保持されます。
 - [`--since-last-run`](/reference/cli#since-last-run) はこのオプションが有効な実行のパスを別管理するため、次に無効で実行するとそれらのテストが再実行されます。
 
+</Fold>
+
 ### targets
 
 ターゲットは、テストを実行する対象に名前を付けたものです。テスト対象のアプリと、それを操作する[エンジン](#engine)で構成します。`targets` は必須で、1 つ以上必要です。
@@ -389,17 +417,21 @@ targets: [
 ],
 ```
 
+- `{ engine: web(), app: { url } }` だけで完全なターゲットになります。
+- テストの `platforms` にそのターゲットのプラットフォームが含まれていないか、[`targets`](/reference/test#targets) にその名前が含まれていなければ、そのターゲットではスキップします。選択したテストが依存する `test.setup` は、そのターゲットで実行可能でなければならず、そうでなければ選択は `COLLECTION_ERROR` で失敗します。
+
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`name`](#name) | `string` | プラットフォーム |
-| [`engine`](#engine) | `EngineHandle` | 必須 |
+| [`engine`](#engine) | `Engine` | 必須 |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
+| [`needs`](#needs) | `ServiceNeeds` | `{}` |
 | [`trace`](#trace) | `RecordingMode` | 設定の `trace` |
 | [`video`](#video) | `RecordingMode` | 設定の `video` |
 | [`fullyParallel`](#fullyparallel) | `boolean` | 設定の値 |
+| [`failOnAppError`](#failonapperror) | `boolean` | 設定の値 |
 
-- `{ engine: web(), app: { url } }` だけで完全なターゲットになります。
-- テストの `platforms` にそのターゲットのプラットフォームが含まれていないか、[`targets`](/reference/test#targets) にその名前が含まれていなければ、そのターゲットではスキップします。選択したテストが依存する `test.setup` は、そのターゲットで実行可能でなければならず、そうでなければ選択は `COLLECTION_ERROR` で失敗します。
+<Fold>
 
 #### `name`
 
@@ -414,13 +446,36 @@ name: 'chromium', // default: the platform
 
 #### `engine`
 
-対象を操作するエンジンです。`web(...)`、`mobile(...)`、任意の `defineEngine` ハンドルを指定できます。
+対象を操作するエンジンです。`web(...)`、`mobile(...)`、任意の `Engine`（`defineEngine` で作成したものなど）を指定できます。
 
 ```ts
 engine: web({ browser: 'firefox' }),
 ```
 
 各ターゲットは、そのエンジンが宣言するプラットフォームを使います。
+
+#### `needs`
+
+このターゲットが使用する [`services`](#services) を、`services` での名前をキーにして指定します。`autoStart: false` のサービスは、テストを実行するターゲットが `needs` に列挙したとき、または起動するサービスがそれを必要とするときだけ起動します。
+
+```ts
+targets: [
+  { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+  { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+],
+```
+
+- `services` に入れたものと同じサービスオブジェクトを、同じキーで渡してください。`{ ...payments }` のようなコピーは一致しません。
+- ターゲットからは、`autoStart: true` のサービスと、自身が `needs` に列挙した `autoStart: false` のサービスが見えます。それ以外の `autoStart: false` のサービスは、同じ実行内で別のターゲットやサービスが起動していても、そのターゲットのテスト、`env` 関数、ツール関数では `undefined` になります。列挙したサービスが必要とするサービスは自動的には公開されないため、ターゲットで使うならそちらも列挙してください。
+- デフォルトの `autoStart: true` のサービスを列挙しても構いませんが、実行時の動作は変わりません。
+- `--target` でターゲットが除外された場合や、実行するテストが 0 件の場合、e2e はそのターゲットのために `needs` のサービスを起動しません。
+- 条件付きでサービスを含めるには、`needs: enabled ? { payments } : {}` と書いてください。`...(enabled ? { needs: { payments } } : {})` のような条件付きスプレッドや `needs: enabled ? { payments } : undefined` では、`env` 関数やツール関数でサービスが定義済みとして型付けされたままになる場合があります。
+
+| 投げるエラー | 発生条件 |
+| --- | --- |
+| `INVALID_CONFIG` | 設定読み込み時に、`needs` がオブジェクトでない、値が `defineService` のサービスでない、キーが `services` 内のサービス名と一致しない、`services` にそのキーがないか `undefined` になっている、または値が `services` のそのキーに格納されたオブジェクトそのものでない（コピーなど）場合。 |
+
+</Fold>
 
 ### テスト対象のアプリ
 
@@ -450,9 +505,24 @@ targets: [
 ],
 ```
 
+各エンジンは設定の読み込み時にキーを検証し、エラー時はターゲット名付きの `INVALID_CONFIG` を返します。`app` のあるターゲットには[エンジン](#engine)が必要です。
+
+- `web()` ターゲットは `app.url` が必要で、`bundleId`、`appPath`、`launchArguments` を拒否します。
+- `mobile()` ターゲットは `app.bundleId` または `app.appPath` が必要です。モバイルターゲットの `app.url` はまだ未対応です。
+- `desktop()` ターゲットは `app.bundleId` または `app.appPath` が必要で、`app.url` と `app.permissions` を拒否します。両方指定した場合は `appPath` のビルドを起動し、`bundleId` でそのビルドを指定している必要があります（macOS ではバンドル ID、Windows では `.exe` の有無や大文字・小文字を問わない実行ファイル名）。
+- `app.linkBase` は `mobile()` でのみ利用できます。ほかの組み込みエンジンでは拒否されます。
+- `app` または `app.command` の未知のキーは、近い候補を示して失敗します。
+
+<Note>
+古い指定方法は未知のキーとして、設定の読み込み時に `INVALID_CONFIG` で失敗します。`web({ url })` と `web()`、`mobile()` のその他のアプリオプション、`mobile({ app })`（現在は `app.bundleId`）、ターゲットに直接置いたアプリのキー、トップレベルの `app` または `url` が該当します。
+</Note>
+
+<Fold>
+
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`url`](#url) | `string` | - |
+| [`basicAuth`](#basicauth) | `{ username: string; password: string \| Secret }` | - |
 | [`bundleId`](#bundleid) | `string` | - |
 | [`appPath`](#apppath) | `string` | - |
 | [`linkBase`](#linkbase) | `string` | - |
@@ -463,21 +533,9 @@ targets: [
 | [`command`](#command) | `CommandConfig` | - |
 | [`readyUrl`](#readyurl) | `string` | `url` |
 
-各エンジンは設定の読み込み時にキーを検証し、エラー時はターゲット名付きの `INVALID_CONFIG` を返します。`app` のあるターゲットには[エンジン](#engine)が必要です。
-
-- `web()` ターゲットは `app.url` が必要で、`bundleId`、`appPath`、`launchArguments` を拒否します。
-- `mobile()` ターゲットは `app.bundleId` または `app.appPath` が必要です。モバイルターゲットの `app.url` はまだ未対応です。
-- `desktop()` ターゲットは `app.bundleId` または `app.appPath` が必要で、`app.url` と `app.permissions` を拒否します。両方指定した場合は `appPath` のビルドを起動し、`bundleId` でそのビルドを指定している必要があります（macOS ではバンドル ID、Windows では `.exe` の有無や大文字・小文字を問わない実行ファイル名）。
-- `app.linkBase` には `mobile()` など、リンクを開けるエンジンが必要です。
-- `app` または `app.command` の未知のキーは、近い候補を示して失敗します。
-
-<Note>
-古い指定方法は未知のキーとして、設定の読み込み時に `INVALID_CONFIG` で失敗します。`web({ url })` と `web()`、`mobile()` のその他のアプリオプション、`mobile({ app })`（現在は `app.bundleId`）、ターゲットに直接置いたアプリのキー、トップレベルの `app` または `url` が該当します。
-</Note>
-
 #### `url`
 
-ベース URL です。`app.open()` はこの URL を開き、相対指定のナビゲーションはこれを基準に解決します。
+ベース URL です。`screen.navigate('/')` のような相対指定のナビゲーションはこれを基準に解決します。
 
 ```ts
 url: 'http://localhost:3000',
@@ -495,7 +553,28 @@ url: 'http://localhost:3000',
 | `INVALID_APP_URL` | `localhost` を含め、`127.0.0.1` と `[::1]` 以外のホストにポート `0` を指定した場合。 |
 | `INVALID_APP_URL` | ホストを持つ `file:` URL、またはディレクトリを指す `file:` URL。 |
 | `INVALID_CONFIG` | ポート 0 の `url` に、起動するもの（`app.command`）がない場合。 |
-| `INVALID_CONFIG` | ブラウザプロバイダー、`connect`、`headers`、`basicAuth` を指定した `web()` ターゲット、または `fileApps` を宣言していないエンジンでの `file:` URL。 |
+| `INVALID_CONFIG` | ブラウザプロバイダー、`connect`、`headers`、`basicAuth` を指定した `web()` ターゲット、または[ファイルを拒否する](/reference/engine#validate)エンジンでの `file:` URL。 |
+
+#### `basicAuth`
+
+`url` のオリジン向けの HTTP Basic 認証情報です。ブラウザはそのオリジンからの `401` チャレンジにこの認証情報で応答します。
+
+```ts
+import { secrets } from 'e2e';
+
+app: {
+  url: 'https://staging.example.com',
+  basicAuth: { username: 'staging', password: secrets.get('stagingPassword') },
+},
+```
+
+- `password` には文字列または [`secrets.get(name)`](#secrets-in-app-basicauth) ハンドルを指定します。通常の文字列は `<target>.basicAuth.password` というシークレットとして登録されるため、設定済みのシークレットと同様に秘匿されます。
+- エンジンには各テストのコンテキストが開くときに解決済みのパスワードが渡され、そこから生成される `Authorization` ヘッダーの Base64 認証情報も秘匿されます。
+- [`web()`](/reference/web#basicauth) はこの認証情報を送信し、`credentialOrigins` に列挙されたオリジンにも送信します。
+
+| 投げるエラー | 発生条件 |
+| --- | --- |
+| `INVALID_CONFIG` | `url` がない、`file:` URL である、`username` が空か `:` を含む、`password` が空、未知のキーがある、`secrets.get()` の名前が `secrets` エントリーに存在しない、または平文のパスワードが短すぎて秘匿できない場合。 |
 
 #### `bundleId`
 
@@ -505,7 +584,7 @@ url: 'http://localhost:3000',
 bundleId: 'com.example.app',
 ```
 
-リンクは `INVALID_CONFIG` です。テスト内では `device.openLink` で開いてください。
+リンクは `INVALID_CONFIG` です。テスト内では `screen.navigate` で開いてください。
 
 #### `appPath`
 
@@ -519,31 +598,31 @@ appPath: './build/App.app',
 
 #### `linkBase`
 
-デバイスターゲットで `app.open(path)` が開く先です。パスをリンクの基点に結合し、指定アプリでそのリンクを開きます。
+デバイスターゲットで `screen.navigate(path)` が開く先です。パスをリンクの基点に結合し、指定アプリでそのリンクを開きます。
 
 ```ts
-linkBase: 'https://shop.example.com', // app.open('/orders/42') opens https://shop.example.com/orders/42
-linkBase: 'shopapp://', // app.open('/orders/42') opens shopapp://orders/42
+linkBase: 'https://shop.example.com', // screen.navigate('/orders/42') opens https://shop.example.com/orders/42
+linkBase: 'shopapp://', // screen.navigate('/orders/42') opens shopapp://orders/42
 ```
 
 - 基点とパスをスラッシュ 1 つで結合します。スキームだけ（`shopapp://`）の後には追加しません。
-- `app.open` に渡した絶対リンクは、アプリ独自のスキームも含め、そのまま開きます。`file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` のリンクは `POLICY_DENIED` です。
-- `linkBase` がなければ、デバイスの `app.open()` はアプリを起動し、パスは受け付けません（`APP_URL_REQUIRED`）。
+- `screen.navigate` に渡した絶対リンクは、[モバイルエンジンが拒否するスキーム](/reference/mobile#navigate)を除き、そのまま開きます。エージェントの `navigate` 操作が受け付けるのは、`http:`、`https:`、およびリンク基点自身のスキームだけです。
+- `linkBase` がなければ、デバイスの `screen.navigate(path)` は絶対リンクだけを受け付けます（パスを指定すると `APP_URL_REQUIRED`）。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | エンジンがリンクを開けない（`web()` ターゲット）、値が絶対 URL またはスキームでない、クエリやフラグメントがある（空の `?`、`#` も含む）、前後に空白がある、または `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` を指定した場合。 |
-| `POLICY_DENIED` | `app.open` に、これらのスキームを持つ絶対リンクを渡した場合。 |
+| `INVALID_CONFIG` | エンジンがリンクを開けない（`web()` ターゲット）、ターゲットが `app.url` を宣言している、値が絶対 URL またはスキームでない、クエリやフラグメントがある（空の `?`、`#` も含む）、前後に空白がある、または `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` を指定した場合。 |
+| `POLICY_DENIED` | `screen.navigate` に、`http:`、`https:`、リンク基点自身のスキーム以外のリンク、または認証情報（`user:pass@`）を含むリンクを渡した場合。 |
 
 #### `identity`
 
 リプレイキャッシュとセッションのエントリーのキーに使う、安定した識別情報です。
 
 ```ts
-identity: 'checkout-web', // default: the URL's origin and base path, else bundleId, else appPath
+identity: 'checkout-web', // default: the URL's origin and base path (a file: URL whole), else bundleId, else appPath
 ```
 
-プレビュー URL、バージョン付きのビルドパス、ブランチごとにバンドル ID が異なるビルドをまたいでエントリーを再利用するには、安定した値を設定してください。[空きポート](#free-ports)を使う場合、デフォルト値は実行が選ぶポートではなく宣言した `:0` から導出します。
+`file:` URL にはオリジンがないため、デフォルトは URL 全体になります。プレビュー URL、バージョン付きのビルドパス、ブランチごとにバンドル ID が異なるビルドをまたいでエントリーを再利用するには、安定した値を設定してください。[空きポート](#free-ports)を使う場合、デフォルト値は実行が選ぶポートではなく宣言した `:0` から導出します。
 
 <Note>
 異なるアプリには異なる識別情報が必要です。同じ識別情報を共有すると、アプリをまたいで記録をリプレイします。
@@ -562,7 +641,7 @@ environment: 'staging', // default: 'test' for a local host or no URL, else 'pro
 
 #### `launchArguments`
 
-`app.open()`、`app.restart()`、`app.clearState()` による新規起動のたびにアプリへ渡す引数です。引数そのものの文字列リスト、または引数名から値へのオブジェクトを指定します。iOS と macOS では各エントリーが `-name value` になります。Android では値の型に応じた `am start` の extra になります。
+`app.open()` と `app.open({ restart: true })` による新規起動のたびにアプリへ渡す引数です。引数そのものの文字列リスト、または引数名から値へのオブジェクトを指定します。iOS と macOS では各エントリーが `-name value` になります。Android では値の型に応じた `am start` の extra になります。
 
 ```ts
 launchArguments: ['-e2e', 'YES'],
@@ -631,19 +710,19 @@ command: {
 | `log` | `'.e2e/logs/app.log'` | 出力を破棄 |
 | `reuseExisting` | `true` | `false` |
 
-- `executable` は `PATH` で解決し、シェルには解釈させません。
+- `executable` は `PATH` で解決し、シェルには解釈させません。ネイティブ Windows では、通常これにより `npm`、`npx`、`pnpm` は使えません。これらはシェル経由でしか起動できない `.cmd` コマンドシムとしてインストールされるためです。`executable: 'npm'` は `spawn npm ENOENT` で、`'npm.cmd'` は `spawn EINVAL` で失敗します。`executable: 'node', args: ['server.mjs']` のように `node` とスクリプトでサーバーを起動するか、[クイックスタート](/quickstart)が勧めるように WSL 内で実行してください。
 - `args` はそのまま渡します。`args` と `env` の値にある `{port}` は、`url` のポートに展開します。
 - `cwd` はプロジェクトルートから解決します。
 - 子プロセスが継承するのは、`PATH`、`HOME`、一時ディレクトリの変数、`inheritEnv` に一致する変数、`command.env` だけです。アプリに必要なものを明示的に渡してください。
 - `inheritEnv` には完全な名前、または `*` で終わる接頭辞（`'STRIPE_*'`）を指定します。設定済みの変数だけをコピーし、継承した値より `env` が優先されます。
 - `args` の各要素と `env` の各値は文字列です。`undefined` の `env` 値は取り除きます。
-- `env` には、テスト内で使えるものと同じ [`services`](#services) の値（`{ services }`）を受け取る同期または非同期の関数を指定できます（例: `env: ({ services }) => ({ EMAIL_API_URL: services.email.url })`）。サービス起動後、どのアプリコマンドよりも前に、1 回の実行につき 1 回、1 つの `e2e mcp` セッションにつき 1 回、1 つの `openHost` ホストにつき 1 回、かつそれを共有するすべてのターゲットに対して 1 回だけ呼ばれます。戻り値の扱いは `env` オブジェクトと同じです。
+- `env` には、そのターゲットのテスト内で使えるものと同じ [`services`](#services) の値（`{ services }`）を受け取る同期または非同期の関数を指定できます（例: `env: ({ services }) => ({ EMAIL_API_URL: services.email.url })`）。e2e はサービス起動後、どのアプリコマンドを起動するよりも前に、コマンドを共有するターゲットが見るサービスの組み合わせごとに 1 回呼び出します。それらのターゲットがすべて同じサービスを見る場合は 1 回の実行につき 1 回、また `e2e mcp` セッションにつき 1 回です。返されたオブジェクトは静的な `env` オブジェクトと同様に扱います。
 - `reuseExisting` が有効ですでにプロセスが動いている場合も、関数は実行されますが、そのプロセスには戻り値の変数は渡されず、通知が表示されます。アプリが使うサービスには固定ポートを与え、同じ値でアプリを起動してください。
 - `startupTimeout` は `env` 関数に適用され、次に [`readyUrl`](#readyurl) の準備完了チェックにもそれぞれ全時間分が適用されます。
 - `shutdownTimeout` は強制終了までの猶予時間です。
 - `e2e run` で準備完了後にコマンドが終了した場合、依存ターゲットに未完了の処理があれば、実行を `APP_UNREACHABLE` で失敗にします。終了コード 0 とシグナルによる終了も含みます。該当ターゲットだけで実行中のテストを中断し、待機中のテストをスキップします。処理を終えたターゲットは、その終了を無視します。
 - `log` にはプロセスの stdout と stderr を追記します。プロジェクトルートから解決し、その内側にある必要があります。
-- `log` がある場合、起動タイムアウトとコマンド終了のエラーには、コマンド開始後に追記された行を引用します。40 行以内かつ 8 KiB 以内なら全体を引用します。それ以外は両端から最大 20 行ずつを残し、間に `[startup output omitted]` を入れます。8 KiB を超えるログでは、最初と最後の 4 KiB から行を取ります。空または読み取り不能なら `no output in <log>` を表示します。共有ログには他プロセスの行も含まれることがあります。引用内では、4 文字以上の `command.env` と `inheritEnv` の値を `<secret:NAME>` マーカーに置き換えます。プロセスの生成に失敗した場合は、代わりにそのエラーを報告します。
+- `log` がある場合、起動タイムアウトとコマンド終了のエラーには、コマンド開始後に追記された行を引用します。空行は除外し、サイズは引用テキストで数えます。40 行以内かつ 8 KiB 以内なら全体を引用します。それ以外は両端から最大 20 行ずつを残し、間に `[startup output omitted]` を入れ、8 KiB を超える場合は各端も 4 KiB 以内に収めます。2 MiB を超えるログは最初と最後の 1 MiB だけを読みます。空または読み取り不能なら `no output in <log>` を表示します。共有ログには他プロセスの行も含まれることがあります。引用内では、4 文字以上の `command.env` と `inheritEnv` の値、およびその時点までに解決された設定済みシークレット（複数行にわたる値を含む）を `<secret:NAME>` マーカーに置き換えます。ターミナルの色やその他の制御シーケンスは先に除去します。1 KiB を超えるペイロードを持つ OSC シーケンスなど、除去できない制御シーケンスを含むログは、シーケンスに隠れた値が漏えいするおそれがあるため `[startup output withheld: it holds a terminal sequence that could not be stripped]` として報告します。プロセスの生成に失敗した場合は、代わりにそのエラーを報告します。
 - `reuseExisting` は、コマンド開始前に準備完了確認の URL が応答する場合、そのプロセスを使います。起動も停止も行いません。CI では通知してこの設定を無視し、常にコマンドを起動します。
 - 同じコマンドを宣言するターゲットは 1 プロセスを共有し、最初に宣言したターゲットの `readyUrl` で準備完了を確認します。`env` 関数を持つコマンドは、関数が返す変数で比較します。
 - ランナーは、自身が起動していないプロセスを終了しません。
@@ -685,15 +764,15 @@ import { pathToFileURL } from 'node:url';
 app: { url: pathToFileURL('dist/index.html').href },
 ```
 
-- ナビゲーションで許可される `file:` URL は、そのファイルのあるディレクトリまたはその配下のファイルだけです（例: `app.open('pages/about.html')`）。シンボリックリンクを解決したうえで、その範囲外のファイルや任意のディレクトリは `POLICY_DENIED` になります。`/` で始まるパスはディスクのルートを指すため、相対パスで書いてください。
+- ナビゲーションで許可される `file:` URL は、そのファイルのあるディレクトリまたはその配下のファイルだけです（例: `screen.navigate('pages/about.html')`）。シンボリックリンクを解決したうえで、その範囲外のファイルや任意のディレクトリは `POLICY_DENIED` になります。`/` で始まるパスはディスクのルートを指すため、相対パスで書いてください。
 - そのディレクトリがエージェントの読み取り可能範囲になります。`.env` の隣にあるプロジェクトルートではなく、アプリだけを置いたフォルダにファイルを配置してください。[ナビゲーション](/reference/security#navigation)を参照してください。
-- ファイルにはサイトもオリジンもありません。別のドキュメントを読み込むフレームは観測に含めず、`environment` のデフォルトは `'test'` になります。
+- ファイルにはサイトもオリジンもなく、`environment` のデフォルトは `'test'` になります。観測がフレームを読むのは、ブラウザがそれを blank または `srcdoc` として表示している間だけです（ページが書き込んだ blank フレームも含みますが、Firefox ではページの URL で表示されるため除外されます）。別のファイルを読み込むフレームは、ページの読み取り中にそこへ遷移した場合も含めて観測から除外されます。
 - エージェントはツリーだけで動作し、スクリーンショットは送信されません。`vision: true` の `agent.assert` はツリーから判定し、`vision: 'only'` は `POLICY_DENIED` になります。`agent.assert` も失敗時もスクリーンショットを保持しません。
 - 併用する `command` には `readyUrl` が必要です。ファイルはポーリングに応答しないためです。
-- ブラウザプロバイダーまたは `connect` を使う `web()` ターゲットでは拒否されます。エンジンがファイルアプリを開くのは、[対応を宣言している](/reference/engine#capabilities)場合だけです。
+- ブラウザプロバイダーまたは `connect` を使う `web()` ターゲットでは拒否され、ほかのすべての組み込みエンジンでも同様に拒否されます。コアはどのエンジンに対してもファイルを受け付け、開けないエンジンが[拒否](/reference/engine#validate)します。
 - `agent.act` の記録はファイルの絶対パスをキーにするため、ファイルが同じパスにある環境でのみリプレイできます。
 
-ブラウザエンジンの [`headers`](/reference/web#headers) と [`basicAuth`](/reference/web#basicauth) の適用範囲はさらに狭く、`url` のオリジン（スキーム、ホスト、ポート。実行時の空きポートも含む）と、追加で列挙したオリジンです。[リクエストの認証情報](/reference/security#request-credentials)を参照してください。
+ブラウザエンジンの [`headers`](/reference/web#headers) と [`basicAuth`](#basicauth) の適用範囲はさらに狭く、`url` のオリジン（スキーム、ホスト、ポート。実行時の空きポートも含む）と、追加で列挙したオリジンです。[リクエストの認証情報](/reference/security#request-credentials)を参照してください。
 
 #### 空きポート
 
@@ -709,7 +788,11 @@ app: {
 
 - `localhost:0` は [`INVALID_APP_URL`](#url) です。コマンドがバインドするアドレスを書いてください。
 - ポート `0` を要求する各ターゲットには、固有のポートとプロセスを割り当てます。固定ポートで同じコマンドを宣言する 2 つのターゲットは、1 つを共有します。
-- テストは割り当て後の URL を [`app.baseUrl`](/reference/app) から読み取れます。
+- テストは割り当て後の URL を [`app.baseUrl`](/reference/web#baseurl) から読み取れます。
+
+</Fold>
+
+<Fold>
 
 ### output
 
@@ -733,7 +816,7 @@ output: 'test-results/e2e', // default: '.e2e'
 | `since-last-run.json` | [`--since-last-run`](/reference/cli#since-last-run) 実行が書き込みます（全テストが除外された場合も含む）。パスまたはスキップしたすべてのテストと、実行時の作業ツリーを記録します。フラグなしの実行では、失敗したテスト、未到達のテスト、クリーンアップに失敗したテストをここから取り除きます |
 | `videos/<session>/` | [`e2e mcp`](/reference/mcp#recording) セッションの録画 |
 
-- テスト開始前に停止した実行は、ここに何も書き込みません（`NO_TESTS`、収集エラー、`UNSUPPORTED_ARTIFACT`、`NO_LAST_RUN`、アプリコマンドの起動失敗、中断）。`since-last-run.json` だけは引き続き書き込みます。前回の `report.json`、`ai-trace.json`、`results/` はそのままなので、`--last-failed` は最後にテストを実行した結果を読み続けます。
+- テスト開始前に停止した実行は、ここに何も書き込みません（`NO_TESTS`、収集エラー、`NO_LAST_RUN`、アプリコマンドの起動失敗、中断）。`since-last-run.json` だけは引き続き書き込みます。前回の `report.json`、`ai-trace.json`、`results/` はそのままなので、`--last-failed` は最後にテストを実行した結果を読み続けます。
 - `e2e mcp` セッションは試行の成果物を `results/mcp/` に書き込み、そこを消去しません。
 - リプレイキャッシュは `output` にかかわらず [`cache.dir`](#dir) に残ります。
 - `e2e init` が `.gitignore` に追加するのは、デフォルトの `.e2e/` パスだけです。`output` を別の場所にした場合、自分でそのディレクトリを `.gitignore` に追加してください。
@@ -746,6 +829,8 @@ output: 'test-results/e2e', // default: '.e2e'
 - `tests` glob が走査するディレクトリを含むもの（デフォルトの `tests/**/*.e2e.ts` に対する `output: 'tests'` など）。
 
 パスはシンボリックリンクを解決して比較します。リンク先がまだ存在しないシンボリックリンクも含みます。
+
+</Fold>
 
 ### artifacts
 
@@ -762,17 +847,19 @@ artifacts: {
 },
 ```
 
-| メンバー | 戻り値 |
-| --- | --- |
-| [`store.put`](#put) | `Promise<{ ref }>` |
-| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
-
 - 記録するものは [`trace` と `video`](#recording) で選びます。失敗時のスクリーンショットと画面テキストは、エンジンが対応していればランナーが取得します。
 - 各ワーカーは設定モジュールから自身のストアを作成します。
 - `put` や `putLink` が失敗しても、実行を失敗にはしません。
 - 試行は各呼び出しを最大 5 分待ちます。その後は呼び出しの `signal` を中止し、`ref` を記録せず次へ進むため、ハングしたストアがテストを遅延させるのは最大 5 分です。リトライはその時間内で行います。
 
 削除済みの形式（種類のリスト、`artifacts.kinds`、`artifacts.trace`、`artifacts.video`）は、置き換え先の `trace` モードや `video` オプションを示して `INVALID_CONFIG` で失敗します。
+
+<Fold>
+
+| メンバー | 戻り値 |
+| --- | --- |
+| [`store.put`](#put) | `Promise<{ ref }>` |
+| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
 
 #### `put`
 
@@ -788,6 +875,7 @@ async put(artifact, { signal }) {
 - `artifact.file` はファイルの絶対パスです。長い動画がメモリに載らないよう、ここからストリームで読み取ります。
 - `artifact.bytes` は非推奨です。初回アクセス時にファイル全体を同期的に読み込みます。削除は 2027 年 4 月 1 日以降です。
 - `artifact.redaction` はレポートのラベルです。ランナーが秘匿を保証できるものだけを外部に出すストアでは、`incomplete` の成果物（動画や、ランナーが書き換えていないダウンロード）を渡さないようにします。
+- `artifact.path` は `/` 区切りのレポート相対パスで、同じテストの実行間で安定しています。`stepId` は成果物を生成したときに実行中だったステップ（あれば）、`startedAt` は動画セグメントなどの時間ベース成果物の記録開始時刻です。
 
 #### `putLink`
 
@@ -800,6 +888,7 @@ async putLink(link, { signal }) {
 ```
 
 - 省略可能です。試行が録画を停止した後、リンクごとに呼び出します。
+- `link.url` はサービスが録画を提供する `http(s)` URL、`link.startedAt` は録画開始時刻の ISO タイムスタンプです。`link.redaction` は常に `incomplete`（録画は何もマスキングしません）、`link.stepId` は録画が登録されたときに実行中だったステップ（あれば）です。
 - 返した `ref` は、レポートの成果物の `url` と並べて保存します。
 - `retain-on-failure` で成功した試行のリンクは、レポートにも含めないため、ここにも渡しません。
 
@@ -810,15 +899,35 @@ async putLink(link, { signal }) {
 ```text
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/trace.md
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screen-at-failure.txt
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/logs/default.jsonl
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screenshots/001-failure.png
 ```
 
 | 成果物 | 記録するタイミング |
 | --- | --- |
-| スクリーンショット | 失敗した試行では、エンジンが対応していれば 1 枚取得します。組み込みの `agent.assert` は `screenshot: false` でない限り、どちらの判定後にも 1 枚取得します。`app.screenshot('label')` は要求時に 1 枚、`locator.screenshot('label')` は 1 要素を取得します。マスキングするのは機密フィールドだけです。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。 |
-| ダウンロード | `browser.waitForDownload` で保存したファイル（種類 `download`）。アプリが返した内容のままです。ランナーがシークレットをマスキングする条件は[ダウンロード](/reference/security#downloads)を参照してください。 |
+| スクリーンショット | 失敗した試行では、エンジンが対応していれば 1 枚取得します。組み込みの `agent.assert` は `screenshot: false` でない限り、どちらの判定後にも 1 枚取得します。`screen.screenshot('label')` は要求時に 1 枚、`locator.screenshot('label')` は 1 要素を取得します。マスキングするのは機密フィールドだけです。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。 |
+| ダウンロード | `context.waitForDownload` で保存したファイル（種類 `download`）。アプリが返した内容のままです。ランナーがシークレットをマスキングする条件は[ダウンロード](/reference/security#downloads)を参照してください。 |
 | 動画 | [`video`](#video) モードがその試行を録画するとき。動画は何もマスキングしません。[秘匿の限界](/reference/security#where-redaction-stops)を参照してください。 |
 | エージェントの記録 | [`--debug`](/reference/cli#debug-output) を付けたとき、計画されたエージェントステップごとに 1 つ。 |
+| アプリログ | 試行が[トレース](#trace)を残し、かつ [`app.logs`](/reference/app#logs) または [`app.errors`](/reference/app#errors) のエントリーを保持しているとき（種類 `log`）。[アプリログファイル](#app-log-files)を参照してください。 |
+
+#### アプリログファイル
+
+[トレース](#trace)を残す試行が終了すると、e2e は `app.logs` と `app.errors` が保持した内容を、古い順に 1 行 1 JSON オブジェクトとして書き出します（`kind` で両者を区別します）。デフォルトの `retain-on-failure` では、成功した試行はファイルを書き出しません。
+
+```text
+{"kind":"log","at":"2026-01-01T10:00:00.000Z","level":"info","text":"ready","location":{"url":"https://shop.test/app.js","line":3,"column":7}}
+{"kind":"error","at":"2026-01-01T10:00:01.000Z","name":"TypeError","message":"x is undefined","stack":"TypeError: x is undefined\n    at f (app.js:1:1)"}
+```
+
+- テスト自身のエントリーは `logs/default.jsonl` に入ります。[`launch` フィクスチャ](/reference/context#launch)が開いた各クライアントには `logs/<name>.jsonl` が作られ、成果物の `actor` にその名前が付きます。トレースページから各ファイルへリンクします。
+- エントリーを 1 件も保持していない試行はファイルを書き出しません。そのパスにすでにファイルがある場合、e2e は既存ファイルを残し、代わりに `<name>~copy2.jsonl` を書き出します。
+- 直列グループのメンバーは 1 つのディレクトリを共有するため、各メンバーのファイルには固有の接頭辞が付きます。パスはレポートから読み取ってください。メンバーのトレースページはそのメンバー自身のファイルだけにリンクし、ファイルは自身の試行がトレースを残すときに書き出します。したがって `retain-on-failure` では、後続メンバーが失敗しても成功したメンバーはファイルを書き出しません。
+- [`e2e mcp`](/reference/mcp#running-a-test) セッションはトレースを残さないため、ファイルを書き出しません。
+- すべてのテキストフィールドは、エントリー到着後に判明したものや、すでに閉じたクライアントのものを含め、試行終了時点で既知のシークレットで秘匿されます。長いフィールドは [`app.logs`](/reference/app#logs) と同様に切り詰めます。
+- ファイルのメディアタイプは `application/x-ndjson`、`redaction: 'complete'` となるため、[`artifacts.store`](#artifacts) や [`ctrf`](/reference/reporters#ctrf) レポーターには他のファイルと同様に渡されます。
+
+</Fold>
 
 ### 記録
 
@@ -832,11 +941,6 @@ targets: [
   { name: 'firefox', engine: web({ browser: 'firefox' }), app: { url }, video: 'on-first-retry' },
 ],
 ```
-
-| オプション | 型 | デフォルト |
-| --- | --- | --- |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
 
 ```ts
 export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry' | 'on-all-retries';
@@ -869,6 +973,13 @@ export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry
 'retries' }` は `'on-all-retries'` に相当します。
 </Note>
 
+<Fold>
+
+| オプション | 型 | デフォルト |
+| --- | --- | --- |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
+
 #### `trace`
 
 トレースページを残すテストを指定します。
@@ -894,10 +1005,10 @@ video: 'retain-on-failure', // default: 'off'
 
 #### 録画できないエンジン
 
-動画を録画できないエンジンの扱いは、`video` モードを設定した場所でテスト開始前に決まります。
+動画を録画できないエンジンの扱いは、`video` モードを設定した場所に応じて、各試行のハンドルが開くときに決まります。
 
-- 設定のトップレベルまたは `--video` で指定した場合、録画できるエンジンのターゲットに適用します。計画時に録画できないターゲットを 1 つの通知にまとめ、動画なしで実行します。
-- ターゲット、またはそこで動くテストで指定した場合、モードは必須要件です。録画できないターゲットがあれば `UNSUPPORTED_ARTIFACT` で実行を失敗にし、ターゲット名と、テストの指定ならテスト名も示します。
+- 設定のトップレベルまたは `--video` で指定した場合、ハンドルが動画を録画できるターゲットに適用します。`artifacts.startVideo` を持たないターゲットは動画なしで実行し、ターゲットごとに 1 つの通知を表示します。
+- ターゲット、またはそこで動くテストで指定した場合、モードは必須要件です。`artifacts.startVideo` を持たないハンドルでは、その試行が `UNSUPPORTED_CAPABILITY` で失敗します。
 
 いずれかの試行で実際に録画するモードだけが対象です。全テストが `off`、または `retries: 0` のリトライ用モードに解決される実行では、エンジンに録画を要求しません。
 
@@ -923,7 +1034,7 @@ video: 'retain-on-failure', // default: 'off'
 
 | パート | 内容 |
 | --- | --- |
-| Steps | アクションが対象としたノード、アサーションが待機中に読み取った値、リプレイキャッシュの判断、アプリのログ出力、ページの遷移先、前のステップからの画面の変化 |
+| Steps | アクションが対象としたノード、アサーションが待機中に読み取った値、リプレイキャッシュの判断、アプリのログ出力、ページの遷移先、タイミングと秘匿済みの 4xx/5xx レスポンスボディ付きのネットワークリクエスト（連続する同一のポーリングはまとめられ、トレースを保持しない試行ではボディを除いたリクエスト情報が `report.json` に残ります）、前のステップからの画面の変化 |
 | App log | コンソール出力、未捕捉の例外、失敗したリクエスト、4xx および 5xx レスポンスをステップごとに記録。エラーと警告を優先して最大 50 行。1 回の試行ではエラー・警告を最大 200 行、その他の行を最大 100 行保持します |
 | The agent's last turns | エージェントの直近のモデルターン |
 | Screen at failure | 最大 5 秒で取得したスクリーンショットとセマンティックツリー。時間内に応答しないアプリには画面セクションは付きません |
@@ -931,6 +1042,8 @@ video: 'retain-on-failure', // default: 'off'
 - リンクが機能するよう、エディターの Markdown プレビューで開いてください。[実行のデバッグ](/debugging#traces)にページの例があります。
 - アクション後の `screen: unchanged` は、アクションに目に見える変化がなかったことを意味します。
 - Web では、ステップの画面はアクション後に残った画面です。デバイスでは、そのステップが操作した画面です。
+
+</Fold>
 
 ### agents
 
@@ -959,6 +1072,23 @@ export default {
 } satisfies E2EConfig;
 ```
 
+- `e2e run --agent <name>`、テストやグループのオプション、`agent.*` の呼び出しで別のものを選ばなければ、テストは `default` エージェントを使います。`{ agent: ['buyer', 'admin'] }` のテストは、各エージェントで 1 回ずつ実行します。
+- 設定にエージェントの宣言がなくても `default` は存在しますが、モデルはありません。
+- エージェント同士で継承はしません。エントリーで省略したキーには組み込みのデフォルトを使います。上の `ux` は `default` の `context` を受け取りません。
+- `undefined` を設定したエントリーは、そのエージェントを省略した扱いになります。
+- 各ワーカーはこの設定モジュールから、自身のエージェントを作成します。
+- 名前には ASCII の英字、数字、`_`、`-`、`.` を使えます。成果物のパス要素になるため、ドットだけにはできません。
+
+| 投げるエラー | 発生条件 |
+| --- | --- |
+| `INVALID_CONFIG` | `--agent` フラグで未知のエージェント名を指定した場合。 |
+| `COLLECTION_ERROR` | テストまたはグループで未知のエージェント名を指定した場合。 |
+| `INVALID_ARGUMENT` | 呼び出しで未知のエージェント名を指定した場合。 |
+
+[エージェントとペルソナ](/agents)を参照してください。
+
+<Fold>
+
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`model`](#model) | `ModelInstance` | - |
@@ -975,24 +1105,9 @@ export default {
 | [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
 | [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
 
-- `e2e run --agent <name>`、テストやグループのオプション、`agent.*` の呼び出しで別のものを選ばなければ、テストは `default` エージェントを使います。`{ agent: ['buyer', 'admin'] }` のテストは、各エージェントで 1 回ずつ実行します。
-- 設定にエージェントの宣言がなくても `default` は存在しますが、モデルはありません。
-- エージェント同士で継承はしません。エントリーで省略したキーには組み込みのデフォルトを使います。上の `ux` は `default` の `context` を受け取りません。
-- `undefined` を設定したエントリーは、そのエージェントを省略した扱いになります。
-- 各ワーカーはこの設定モジュールから、自身のエージェントを作成します。
-- 名前には ASCII の英字、数字、`_`、`-`、`.` を使えます。成果物のパス要素になるため、ドットだけにはできません。
-
-| 投げるエラー | 発生条件 |
-| --- | --- |
-| `INVALID_CONFIG` | `--agent` フラグで未知のエージェント名を指定した場合。 |
-| `COLLECTION_ERROR` | テストまたはグループで未知のエージェント名を指定した場合。 |
-| `INVALID_ARGUMENT` | 呼び出しで未知のエージェント名を指定した場合。 |
-
-[エージェントとペルソナ](/agents)を参照してください。
-
 #### `model`
 
-AI SDK のモデルインスタンスです。暗黙のデフォルトはありません。
+`LanguageModelV2` 以降の AI SDK モデルインスタンスです。トランスポートと認証情報はプロバイダーが処理します。暗黙のデフォルトはありません。
 
 ```ts
 model: gateway('openai/gpt-6-luna-fast'),
@@ -1012,7 +1127,7 @@ model: gateway('openai/gpt-6-luna-fast'),
 - 文字列を指定すると、使うべきコンストラクターを示す `INVALID_CONFIG` になります。
 - エージェントが `default` のモデルにフォールバックすることはありません。[解決順序](#resolution-order)を参照してください。
 
-[モデル](/models)と `ModelInstance` を参照してください。
+[モデル](/models)を参照してください。
 
 #### `judge`
 
@@ -1174,6 +1289,10 @@ OpenAI と Azure OpenAI の Responses 呼び出しには、ここで指定しな
 | トップレベルの `limits.maxAgentContextBytes` | 各エージェントの `maxContextBytes` |
 | トップレベルの `limits.maxLedgerBytes`、`maxEventsPerStep` | 削除済み。ランナーがそれぞれ 8192 バイト、1000 イベントに固定します |
 
+</Fold>
+
+<Fold>
+
 ### filters
 
 変更の影響を受けないテストを除外する[テストフィルター](/filters)です。`--changed-since` を渡した実行で、順番に適用します。各フィルターは、直前のフィルターが残したテストを判定します。
@@ -1191,6 +1310,33 @@ export default {
 ```
 
 常に実行するテストは[テストフィルター](/filters#what-always-runs)を参照してください。`name` はターゲット名の規則に従い、最大 256 文字で、`filters` 内で一意である必要があります。
+
+フィルターは `{ name, filter(tests, context) }` の形です。`filter` はテストごとの `TestFilterCandidate` と、`changes` に `TestFilterChanges` を持つ `TestFilterContext` を受け取り、`TestFilterResult`（またはそれを解決する Promise）を返します。
+
+| フィールド | 説明 |
+| --- | --- |
+| `TestFilter.name` | レポートとエラーでフィルターを識別する名前です。 |
+| `TestFilterCandidate.id` | レポートの `testId` であり、`exclude` と `relevance` のキーになります。 |
+| `TestFilterCandidate.file` | テストファイルのプロジェクトルート相対パスです。 |
+| `TestFilterCandidate.titlePath` | describe のタイトル、その後にテストタイトルが続きます。 |
+| `TestFilterCandidate.tags` | describe 階層のタグ、その後にテスト自身のタグが続きます。 |
+| `TestFilterCandidate.setupFile` | テストのセッションを保存するセットアップテストファイルのプロジェクト相対パスです。なければ省略されます。 |
+| `TestFilterCandidate.setupFiles` | テストの `session` と各 [`sessions`](/reference/test#sessions) を保存するセットアップテストファイルのプロジェクト相対パスです。1 つもなければ省略されます。 |
+| `TestFilterContext.projectRoot` | プロジェクトルートの絶対パスです。`changes.root` と同様にディスク上の表記を使います。 |
+| `TestFilterContext.configFile` | 実行が読み込んだ設定ファイルで、`changes.files` と同様に `changes.root` 相対です。設定オブジェクトやリポジトリ外のファイルでは `undefined` です。 |
+| `TestFilterContext.signal` | 実行が中断されたとき、または 5 分経過して `TimeoutError` になったときに中止されます。 |
+| `TestFilterContext.log` | 進捗を 1 行出力します。 |
+| `TestFilterContext.redact` | `text` 内の固定値シークレットと認証情報パスワード、およびそれらの 8 文字以上の連続部分をすべて置換します。 |
+| `TestFilterChanges.base` | `--changed-since` の参照と `HEAD` のマージベースです。 |
+| `TestFilterChanges.root` | リポジトリルートの絶対パスです。`projectRoot` と同様にディスク上の表記を使います。 |
+| `TestFilterChanges.files` | 未コミット・未追跡ファイルを含む、変更された全ファイルのリポジトリ相対 POSIX パスです。ソート済みで、空になることはありません。 |
+| `TestFilterResult.exclude` | 除外するテストを `id` をキーにして指定し、値にはレポートに表示される空でない理由を入れます。このフィルターに渡されていない収集済みテストの `id` は無視され、それ以外の不明な ID はフィルター失敗になります。 |
+| `TestFilterResult.relevance` | この変更で各テストが失敗する可能性を、`exclude` と同じく `id` をキーに 0〜1 で指定します。範囲外のスコアはフィルター失敗になります。各ターゲットは 75%、50%、25% の区分で可能性の高いファイルから開始し、ターゲット同士は最も高いファイルの区分順（同率は設定順）で並びます。どのフィルターもスコアを付けなかったテストは 0 として扱い、複数のフィルターがスコアを付けたテストは最高値を採用します。 |
+| `TestFilterResult.note` | 判定全体に関する 1 行のメモです。 |
+
+`TestFilter`、`TestFilterCandidate`、`TestFilterContext`、`TestFilterChanges`、`TestFilterResult` は `e2e` からエクスポートされます。
+
+例外を投げたフィルター、不正な結果を返したフィルター、または 5 分を超えたフィルターは何も除外せず、その旨を警告します。投げたエラーに `TestFilterResult` と同じ形式の `relevance` を載せることができ、その場合も実行は可能性の高いファイルから開始します。[自作する](/filters#write-your-own)を参照してください。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
@@ -1221,26 +1367,55 @@ export default defineConfig({
 });
 ```
 
-`start` は非同期ジェネレーターです。その中で依存先を起動し、テストに渡したい値を 1 回だけ `yield` して、`yield` の後で依存先を停止します。`yield` の後のコードは、サービスが不要になったときに実行されます。`start` には `{ signal }` が渡され、起動または停止に時間がかかりすぎたときに中断されます（`ServiceStartContext` を参照）。
+`start` は非同期ジェネレーターです。その中で依存先を起動し、テストに渡したい値を 1 回だけ `yield` して、`yield` の後で依存先を停止します。`yield` の後のコードは、サービスが不要になったときに実行されます。`start` には `{ signal }` が渡され、起動がキャンセルされたとき、`startupTimeout` 以内に `yield` しないとき、`yield` の後のコードが `shutdownTimeout` 以内に終わらないとき、また `e2e run` や `e2e explore` のテスト実行中またはサービス停止中に 2 回目の Ctrl+C が押されたときに中断されます。
 
 サービス上の `startupTimeout` と `shutdownTimeout` は、起動（デフォルト 60000）と停止（デフォルト 10000）の制限時間をミリ秒で指定します。
 
+`autoStart: false` を設定すると、ターゲットまたは別のサービスが [`needs`](#needs) に列挙したときだけサービスを起動し、列挙したターゲットにだけその値を公開します。デフォルトの `autoStart` は `true` で、すべてのターゲットに対して起動します。
+
+```ts
+const payments = defineService({
+  autoStart: false,
+  async *start() {
+    yield { url: 'http://127.0.0.1:4010' };
+  },
+});
+```
+
 サービスのライフサイクル:
 
-- `e2e run` と `e2e explore`: すべてのアプリコマンドより前にキー順で起動し、アプリコマンド停止後に逆順で停止します。
-- `e2e mcp`: ある設定ファイルに対する最初のセッションで起動し、そのファイルに対する最後のセッションが閉じたときに停止します。
-- `openHost`: ホストが開いたときに起動し、`host.close()` で停止します。
+- `e2e run` と `e2e explore`: すべてのアプリコマンドより前に 1 つずつ起動します。各サービスは自身の `needs` にあるサービスの後に起動し、同順位は `services` のキー順に従います。アプリコマンドの停止後、起動と逆順で停止します。
+- `e2e mcp`: ある設定ファイル上で、そのサービスを直接または別サービスの `needs` 経由で使うターゲットに対する最初のセッションが開いたときに起動します。そのサービスを必要とするすべてのサービス、それを使うすべてのセッション、およびそれを読んだすべてのアプリコマンドが停止した後に停止します。
 
-サービスの起動に失敗した場合、すでに起動済みのサービスはすべて停止されます。`undefined` を設定したエントリーは何も起動せず、テスト内での値も `undefined` になります。
+サービスの起動に失敗した場合、e2e はすでに起動済みのサービスをすべて停止します。`undefined` を設定したエントリーは何も起動せず、テスト内での値も `undefined` になります。
+
+サービスは自身が使うサービスを [`needs`](#needs) に、`services` での名前をキーにして列挙できます。`start` はそれらの値を `services` で受け取ります。
+
+```ts
+const seed = defineService({
+  needs: { inbox },
+  async *start({ services }) {
+    yield { inboxUrl: services.inbox.url };
+  },
+});
+```
+
+- `services` にはテストが受け取るものと同じコピーが入るため、`yield` した関数は非同期関数になります。
+- `needs` に列挙したすべてのサービスは、`autoStart: false` でもこのサービスより前に起動し、`start` 内で `undefined` になりません。また、このサービスが停止した後に停止するため、`yield` の後のクリーンアップコードからも引き続き呼び出せます。
+- 条件付きでサービスを含めるには、`needs: enabled ? { inbox } : {}` と書いてください。`defineService` は条件付きスプレッドや `needs: enabled ? { inbox } : undefined` を拒否します。
 
 各サービスのインスタンスは 1 つだけ作成され、全ワーカーで共有されます。値はテスト内の [`services` フィクスチャ](/reference/test#services)、`app.command` の [`env` 関数](#command)の引数、および [`tools`](#tools) 関数から利用できます。完全な例は[サービス](/services)を参照してください。
 
 | 投げるエラー | 発生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 設定読み込み時に `services` がプレーンオブジェクトでない、エントリーが `start` 関数を持つプレーンオブジェクトでない、またはエントリーに未知のキーがある場合。 |
+| `INVALID_CONFIG` | 設定読み込み時に、`services` がプレーンオブジェクトでない、エントリーが `start` 関数を持つプレーンオブジェクトでない、エントリーに未知のキーがある、`autoStart` が真偽値でない、`needs` がターゲットの `needs` と同じ規則に違反している、1 つのサービスが 2 つの名前で登録されている、またはサービス同士が循環参照している場合。 |
 | `SERVICE_START_FAILED` | `start` が例外を投げる、`yield` せずに終了する、非同期ジェネレーターでない、または `startupTimeout` 以内に `yield` しない場合。 |
 | `INVALID_SERVICE_VALUE` | `yield` した値がプレーンオブジェクトでない、独自クラスのインスタンスのようにコピーできない値を含む、または Map や Set の中に関数を含む場合。[サービスが yield できる値](/services#what-a-service-can-yield)を参照してください。 |
 | `SERVICE_STOP_FAILED` | `yield` の後のコードが例外を投げる、2 回目の `yield` を行う、またはサービスの `shutdownTimeout` 以内に終了しない場合。 |
+
+`defineService` はサービスをそのまま返します。テストへコピーできない値を `yield` すると型エラーになります。`start` 内の `services` が `needs` から型付けされるよう、`services` 内にインラインで書くのではなく `defineService` でサービスを定義してください。
+
+</Fold>
 
 ### credentials
 
@@ -1252,11 +1427,6 @@ credentials: {
 },
 ```
 
-| フィールド | 型 |
-| --- | --- |
-| [`username`](#username) | `string` |
-| [`password`](#password) | `string \| SecretProvider` |
-
 - 認証情報とシークレットは別の名前空間です。`secrets.get(name)` が返すのは `secrets` のエントリーだけです。認証情報のパスワードには `credentials.user(name).password` でだけアクセスできます。
 - エージェント、リプレイキャッシュ、レポートは、そのパスワードを `<name>.password` というシークレット名（`<secret:admin.password>`）で扱います。そのため `credentials.admin` と `secrets.admin` は両方存在できます。
 - `undefined` を設定したエントリーは、`E2E_USER_<NAME>_USERNAME` と `E2E_USER_<NAME>_PASSWORD` からユーザー名とパスワードを取得します。
@@ -1267,6 +1437,13 @@ credentials: {
 | `INVALID_CONFIG` | `svc-a` と `svc_a` のように、2 つの認証情報の名前が同じ `E2E_USER_<NAME>_*` 上書き変数になる場合（[環境変数](/reference/environment)を参照）。 |
 
 [認証](/authentication)を参照してください。
+
+<Fold>
+
+| フィールド | 型 |
+| --- | --- |
+| [`username`](#username) | `string` |
+| [`password`](#password) | `string \| SecretProvider` |
 
 #### `username`
 
@@ -1302,6 +1479,8 @@ const admin = credentials.user('admin');
 - ユーザー名は通常の文字列です。パスワードは、テストコードから値を読めない不透明な `Secret` で、`locator.fill` と `agent.act` のパラメーターだけが受け取れます。
 - 未設定の名前は `AUTH_CREDENTIAL_UNAVAILABLE` を投げます。
 
+</Fold>
+
 ### secrets
 
 API キー、トークン、環境から取得する値など、モデルに見せてはいけない名前付きの値です。
@@ -1324,29 +1503,35 @@ secrets: {
 
 [パスワード以外のシークレット](/authentication#secrets-that-are-not-passwords)を参照してください。
 
+<Fold>
+
 #### `secrets.get()`
 
-設定済みエントリーの不透明な `Secret` を返します。
+`config.secrets` 内のエントリーに対する、名前による不透明な `Secret` 参照を返します。
 
 ```ts
 await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 ```
 
-- 平文を取得する手段はなく、`locator.fill` と `agent.act` のパラメーターだけが受け取れます。
-- ランナーはフィールドに入力し、すべての観測で値をマスキングし、ログ、トレース、レポートでは秘匿します。
-- 未設定の名前は `SECRET_UNAVAILABLE` を投げます。
+- `name` はエントリー名、または認証情報のパスワードでは `<credential>.password` です。`purpose` はエージェントが入力できる場所を示し、`password` はパスワードフィールドのみ、`generic-secret`（API キー、トークン、環境からの任意の値）は任意の編集可能な入力欄に入れられます。`locator.fill` はこれを確認しません。
+- 平文を取得する手段はなく、`locator.fill`、`agent.act`・`agent.assert`・`agent.waitFor` の `params`、および `app.basicAuth.password` だけが受け取れます。
+- `locator.fill`、`agent.act`、`app.basicAuth` は実行中の `config.secrets` に対して参照を解決し、すべての観測で値をマスキングし、ログ、トレース、レポートでは秘匿します。`agent.assert` と `agent.waitFor` の `params` はその名前が設定されていることだけを確認し、シークレットは入力しません。
+- 未設定の名前（`credentials.user(name).password` で取得する認証情報のパスワードも含みます）は、テストステップで使われたときに `SECRET_UNAVAILABLE` を投げます。
+- 参照を文字列や JSON に変換（テンプレートリテラル、`String()`、`+`、`JSON.stringify`）すると `INVALID_CONFIG` を投げます。
 
-#### エンジンオプション内のシークレット
+#### `app.basicAuth` 内のシークレット
 
-実行が始まる前の `e2e.config.ts` の評価中は、`secrets.get(name)` は名前による参照を返します。エンジンオプションはこの参照を保持できます。
+`secrets.get(name)` は、[`app.basicAuth`](#basicauth) が保持できる名前による参照を返します。
 
 ```ts
-engine: web({ basicAuth: { username, password: secrets.get('previewPassword') } }),
+app: { url, basicAuth: { username, password: secrets.get('previewPassword') } },
 ```
 
-- エンジンが参照を宣言します。その名前の `secrets` エントリーがなければ、設定の読み込みは `INVALID_CONFIG` で失敗します。認証情報のパスワードは対象外なので、エンジンオプションに必要な値は `secrets` に宣言してください。
-- エンジンは試行の開始ごとに値を解決するため、プロバイダーも毎回動きます。その値は試行の秘匿対象に登録します。ページではなくエンジンに渡すため、フィールド入力に伴うスクリーンショットの制約は適用しません。
-- 参照は値ではありません。文字列化（テンプレートリテラル、`String()`、`+`、`JSON.stringify`）すると `INVALID_CONFIG` を投げます。`app.command` の `args` 要素や `env` 値に参照を渡した場合も同じです。これらは文字列とプレースホルダーだけを受け取ります。アプリの API キーなど、文字列として必要な値は、自分で `process.env` から読み取ってください。
+- その名前の `secrets` エントリーがなければ、設定の読み込みは `INVALID_CONFIG` で失敗します。認証情報のパスワードは対象外なので、値は `secrets` に宣言してください。
+- e2e は各テストのコンテキストが開くたびに値を解決するため、プロバイダーも毎回動きます。その値は試行の秘匿対象に登録します。ページではなくエンジンに渡すため、フィールド入力に伴うスクリーンショットの制約は適用しません。
+- `app.command` の `args` 要素や `env` 値は文字列とプレースホルダーだけを受け取るため、そこに `secrets.get()` 参照を渡すと `INVALID_CONFIG` を投げます。アプリの API キーなど、文字列として必要な値は、自分で `process.env` から読み取ってください。
+
+</Fold>
 
 ### cache
 
@@ -1356,14 +1541,16 @@ engine: web({ basicAuth: { username, password: secrets.get('previewPassword') } 
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
 ```
 
+文字列だけの指定は `{ mode }` の省略形です。例: `cache: 'read-only'`。[キャッシュ](/cache)を参照してください。
+
+<Fold>
+
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
 | [`mode`](#mode) | `CacheMode` | `'read-write'`、CI では `'read-only'` |
 | [`store`](#store) | `CacheStore` | `dir` のファイルストア |
 | [`dir`](#dir) | `string` | `'.e2e/cache'` |
 | [`strict`](#strict) | `boolean` | `false` |
-
-文字列だけの指定は `{ mode }` の省略形です。例: `cache: 'read-only'`。[キャッシュ](/cache)を参照してください。
 
 #### `mode`
 
@@ -1393,6 +1580,8 @@ cache: { store: createStore(cacheUrl) },
 - 各ワーカーが自身のストアを作成します。
 - `writable` で自身の書き込み可否を示すため、CI で読み取り専用へ変更される対象からは除外します。
 - `--cache-dir` との併用は `INVALID_CONFIG` で、`E2E_CACHE_DIR` は無視します。
+- `write` は 1 つのトレースを永続化して `{ bytes: number }` を返し、書き込まなかった場合は `undefined` を返します。
+- `delete` は省略可能で、ベストエフォートで 1 エントリーを削除します。リプレイしたフローや直前に記録したフローが失敗した試行に関係しているときにランナーが呼び出し、次回の成功時に再記録されるようにします。`delete` を持たないストアでは、次に確定した書き込みが行われるまで古いまま残ります。
 
 `CacheStore`、`CacheReadResult`、`TraceEntry`、`ActionTrace` は `e2e` からエクスポートします。
 
@@ -1418,7 +1607,7 @@ cache: { strict: true }, // default: false
 - 有効な場合、その実行はキャッシュに書き込みません。
 - `mode: 'off'` との併用は `INVALID_CONFIG` です。`--no-cache` は引き続き、このオプションを設定した設定ファイルより優先されます。
 - `agent.assert`、`agent.waitFor`、`agent.extract` は引き続きモデルを呼び出します。
-- キャッシュが使われる場面にのみ適用されます。`e2e explore`、`e2e mcp` セッション（[`open_session {test}`](/reference/mcp#running-a-test) を除く）、`openHost` セッションはキャッシュを使わないため、引き続き `agent.act` をライブ実行します。
+- キャッシュが使われる場面にのみ適用されます。`e2e explore` と `e2e mcp` セッション（[`open_session {test}`](/reference/mcp#running-a-test) を除く）はキャッシュを使わないため、引き続き `agent.act` をライブ実行します。
 - `cache: 'off'` の[エグゼキューター](/executors)は、`act` ステップを `REPLAY_MISSING` で失敗させます。
 
 [古くなった記録で失敗させる](/cache#fail-on-a-stale-recording)を参照してください。
@@ -1426,6 +1615,8 @@ cache: { strict: true }, // default: false
 #### リプレイキャッシュのコミット
 
 `e2e init` は `.gitignore` に `.e2e/cache/` を追加するため、エントリーのコミットは任意です。CI やチームメンバーとリプレイを共有するには、その行を削除してください。CI は `cache: 'read-write'` を設定しない限り `read-only` のままです。[キャッシュ](/cache#commit-the-replay-cache)を参照してください。
+
+</Fold>
 
 ## 実行の上限
 
@@ -1449,13 +1640,13 @@ cache: { strict: true }, // default: false
 
 | 設定 | 順序 |
 | --- | --- |
-| ベース URL | ターゲットの `app.url`。なければ最初のナビゲーションで `APP_URL_REQUIRED` です。ランナーは `APP_URL` を読まず、生成された設定自身が読みます |
-| 組み込みエージェントのモデル | `agents.<name>.model`。なければ `agent` 取得時に `MODEL_UNAVAILABLE` です。`default` のモデルにはフォールバックしません |
+| ベース URL | ターゲットの `app.url`。`web()` では設定読み込み時に必須（なければ `INVALID_CONFIG`）。`app.url` のないデバイス上の `screen.navigate(path)` では [`app.linkBase`](#linkbase)。固定されたモバイル、Electron、デスクトップアプリは最初の画面操作の前に URL なしで起動します |
+| 組み込みエージェントのモデル | `agents.<name>.model`。ライブ呼び出しに必須 |
 | カスタムエグゼキューターのモデル | `agents.<name>.model`、なければエグゼキューターが持ち込むモデル。異なる 2 つの値があれば `INVALID_CONFIG` です |
 | モデルの認証情報 | プロバイダーパッケージ固有の変数、または作成時に渡したキー。プロバイダーが最初のモデル呼び出し時に読みます |
 | 認証情報のユーザー名とパスワード | `E2E_USER_*` 変数、次に設定値 |
 
-組み込みエージェントは、実行ごとに 1 回、`agent` フィクスチャを初めて取得するときにモデルの未設定を確認し、未設定なら終了コード 2 で実行を止めます。カスタム[エグゼキューター](#executor)は、モデルなしで `act` と `assert` を実装できます。エグゼキューターが[自身で判定に回答する](/executors#what-the-executor-handles)場合を除き、`waitFor` と `extract` には引き続きモデルが必要です。
+モデルがなくても、組み込みエージェントは記録をリプレイできます。最初のライブ呼び出しで `MODEL_UNAVAILABLE`（終了コード 2）により実行が停止します。キャッシュが無効な場合、この確認はエージェント選択時に行われます。カスタム[エグゼキューター](#executor)は、モデルなしで `act` と `assert` を実装できます。エグゼキューターが[自身で判定に回答する](/executors#what-the-executor-handles)場合を除き、`waitFor` と `extract` には引き続きモデルが必要です。
 
 ### CI
 

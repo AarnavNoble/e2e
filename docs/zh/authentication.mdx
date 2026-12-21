@@ -29,15 +29,15 @@ import { Video } from '../snippets/video.jsx';
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, browser }) => {
+test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ screen, session, context }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toContainText('admin');
 
   await session.save('admin');
@@ -51,10 +51,10 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, browser }) => {
-  await app.open('/dashboard');
+test('the dashboard opens directly', { session: 'admin' }, async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toHaveText(
     'Welcome back, admin!',
   );
@@ -76,11 +76,15 @@ test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen,
 | 每个会话名只能由一个准备测试声明 | 收集错误 |
 | 准备测试函数体必须保存它声明的每个名称 | 会话契约失败 |
 | 不要保存未声明的会话名 | 会话契约失败 |
-| 测试目标的引擎必须支持保存和恢复状态 | 测试运行前发生收集错误（按尝试租用的云浏览器无法保存会话） |
+| 测试目标的引擎必须支持保存和恢复状态 | 保存时准备测试因 `UNSUPPORTED_CAPABILITY` 失败（按尝试租用的云浏览器和不支持 `storage` 的托管移动端 `DeviceProvider` 无法保存会话） |
 
 如果准备测试失败，依赖其会话的测试会被跳过，而独立测试会继续运行。
 
-在浏览器中，会话捕获 Cookie、localStorage 和 IndexedDB（不包含服务器或数据库状态）。恢复会话不会打开页面，因此仍需在每个测试开头调用 `app.open()`。会话只在一次运行中有效，在磁盘上使用仅保存在内存中的密钥加密，并在清理时删除。参阅[会话](/reference/security#sessions)。
+在浏览器中，会话捕获 Cookie、localStorage 和 IndexedDB（不包含服务器或数据库状态）。在本地移动模拟器上，会话捕获应用的持久化数据：在 iOS 上包括应用容器、App Groups、偏好设置和模拟器级钥匙串（请使用专用测试模拟器）；在 Android 上包括可调试构建或已 root 模拟器上的 `/data/data/<package>`（Android Keystore 密钥绑定到设备，因此使用 Keystore 加密的应用需要设置 `workers: 1`）。使用会话的移动端测试目标需要在每个工作进程设备上预先安装反向 DNS 格式的 `app.bundleId`，并且单次尝试中保存或恢复的状态会在该次尝试结束时被清除。
+
+恢复会话不会打开页面或启动应用。请在每个测试开头调用网页端的 `screen.navigate()` 或移动端的 `app.open()`。在本地 Android 设备上，`session.save()` 会停止应用以获取一致的快照。请在 `test.setup` 末尾保存会话，或在执行后续断言前再次调用 `app.open()`。
+
+会话只在一次运行中有效，在磁盘上使用仅保存在内存中的密钥加密，并在清理时删除。参阅[会话](/reference/security#sessions)。
 
 ## 凭据
 
@@ -175,7 +179,7 @@ await agent.act('Connect Stripe with the given key', {
 
 `secrets` 条目可以填入任何可编辑的输入框，请求未配置的机密值会导致步骤失败。由于普通输入框不像密码字段那样会被遮盖，只要值在输入框中可见，截图（包括发送给模型的截图）就会显示该值。`credentials.admin` 和 `secrets.admin` 位于不同的命名空间中。
 
-你也可以将 `secrets.get()` 传给支持它的引擎选项，例如 [`basicAuth`](/web#protected-previews)。参阅[引擎选项中的机密值](/reference/security#secrets-in-app-basicauth)。
+你也可以将 `secrets.get()` 传给应用的 [`basicAuth`](/web#protected-previews)。参阅 [`app.basicAuth` 中的机密值](/reference/security#secrets-in-app-basicauth)。
 
 ## 为单次运行覆盖值
 
@@ -216,16 +220,16 @@ import { expect, credentials } from 'e2e';
 
 const PERSONAS = ['buyer', 'admin'] as const;
 
-test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, browser }) => {
+test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ screen, session, context }) => {
   for (const name of PERSONAS) {
     const user = credentials.user(name);
-    await app.open('/login');
+    await screen.navigate('/login');
     await screen.getByLabel('Username').fill(user.username);
     await screen.getByLabel('Password').fill(user.password);
     await screen.getByRole('button', 'Sign in').tap();
-    await expect(browser).toHaveURL('/dashboard');
+    await expect(screen).toHaveURL('/dashboard');
     await session.save(name);
-    await app.open('/logout');
+    await screen.navigate('/logout');
   }
 });
 ```
@@ -238,8 +242,8 @@ import { describe, test } from '@e2e-dev/web';
 
 for (const persona of ['buyer', 'admin'] as const) {
   describe(`checkout as ${persona}`, { agent: persona, session: persona, tags: [persona] }, () => {
-    test('pays for one item', async ({ app, agent }) => {
-      await app.open('/cart');
+    test('pays for one item', async ({ agent, screen }) => {
+      await screen.navigate('/cart');
       await agent.act('pay for the item in the cart');
       await agent.assert('the order confirmation is shown');
     });
@@ -254,16 +258,16 @@ for (const persona of ['buyer', 'admin'] as const) {
 
 ## 在一个测试中使用两个用户
 
-`context.create()` 向测试添加第二个用户：同一浏览器中的另一个浏览器上下文，拥有独立的 Cookie、`app`、`screen` 和 `agent`。指定它起步所用的已保存会话，并在测试的 `sessions` 选项中列出该会话，使其准备测试先运行。
+使用 `launch` 测试夹具添加第二个用户，该用户拥有独立的 `screen` 和 `agent`。在 `sessions` 中列出第二个用户已保存的会话，使其准备测试先运行，然后将该会话传给 `launch`。
 
 ```ts title="tests/review.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ app, screen, context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
-  await app.open('/documents/42');
-  await reviewer.app.open('/documents/42');
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await screen.navigate('/documents/42');
+  await reviewer.screen.navigate('/documents/42');
 
   await screen.getByLabel('Comment').fill('Ready for review');
   await screen.getByRole('button', 'Post').tap();
@@ -272,11 +276,10 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 });
 ```
 
-- 不指定 `session` 时，新上下文以未登录状态启动。
-- 报告会在 `name` 下记录它的步骤和视频，且它随测试结束而关闭。
-- 适用于网页端和 Electron 测试目标。Electron 不保存会话，因此其第二个应用进程从空白数据开始。在桌面端或移动端测试目标上，请改为[在测试内打开第二个宿主](/core)。
+- 除非传入 `session` 或 `storage`，否则浏览器上下文以未登录状态启动。
+- 在移动端，新上下文会从本地设备池中占用另一台空闲设备。传入 `session` 可在该设备上[恢复应用数据](/reference/mobile#session-storage)。未传入 `session` 或 `storage` 时，它会保留设备上已有的应用数据。
 
-名称规则和错误请参阅 [`context.create`](/reference/context#create)。
+报告会在 `reviewer` 下记录审阅者的步骤和视频。测试会自动关闭两个上下文。名称规则、支持的引擎以及如何在另一个测试目标上启动，请参阅 [`launch` 参考](/reference/context#launch)。
 
 ## 下一步
 

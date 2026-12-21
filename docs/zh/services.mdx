@@ -101,9 +101,9 @@ export default defineConfig({
 });
 ```
 
-服务按键的顺序在所有应用命令之前启动，并在应用命令结束后按相反顺序停止。
+每个服务会在它[依赖的服务](#use-a-service-in-another-service)之后启动，没有依赖关系时按 `services` 中的键顺序启动。服务按启动的相反顺序停止。
 
-每次运行只调用一次 `env` 函数，时机在服务启动之后、任何应用命令启动之前。其他 `env` 规则见配置参考中的 [`command`](/reference/config#command)。
+`env` 函数在服务启动之后、任何应用命令启动之前运行。完整的 `env` 规则见配置参考中的 [`command`](/reference/config#command)。
 
 这里请使用 [`defineConfig`](/reference/config#defineconfig)，而不是 `satisfies E2EConfig`，这样 `env` 中的 `services` 类型就能从配置推导出来。
 
@@ -124,10 +124,10 @@ export const test = base.extend<{}, {}, typeof config>({});
 import { expect } from 'e2e';
 import { test } from './fixtures.ts';
 
-test('signing up sends one welcome email', async ({ app, screen, services }) => {
+test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
 
-  await app.open('/');
+  await screen.navigate('/');
   await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -138,9 +138,81 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 });
 ```
 
-每个工作进程都会收到产出数据的副本。产出的函数在测试中都会变成异步函数，因此 `services.email.createInbox()` 返回一个 Promise。测试调用它时，启动服务的进程执行实际函数，并返回结果的副本。在 `e2e run` 中是运行器进程，在 `e2e mcp` 中是服务器进程。
+每个工作进程都会收到产出数据的副本。产出的函数在测试中都会变成异步函数，因此 `services.email.createInbox()` 返回一个 Promise。
 
-在 `e2e run` 和 `e2e explore` 中，所有工作进程共享同一个服务实例，因此一个测试可以看到其他测试发送的邮件。如果在测试之间重置共享服务，例如在 `afterEach` 中清空所有邮件，也会清除其他工作进程中并行测试的数据。请让服务为每个测试分配唯一 ID，并按 ID 隔离数据。在上面的测试中，`createInbox()` 返回地址唯一的收件箱，测试只读取发往该地址的邮件。
+在 `e2e run` 和 `e2e explore` 中，所有工作进程共享同一个服务实例，因此一个测试可以看到其他测试发送的邮件。如果在测试之间重置共享服务（例如在 `afterEach` 中清空所有邮件），也会清除其他工作进程中并行测试的数据。请让服务为每个测试分配唯一 ID，并按 ID 隔离数据。在上面的测试中，`createInbox()` 返回地址唯一的收件箱，测试只读取发往该地址的邮件。
+
+## 为部分测试目标启动服务
+
+如果只有部分测试目标使用某个服务，请在该服务上设置 `autoStart: false`，并在这些测试目标的 [`needs`](/reference/config#needs) 中列出它：
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/email.ts';
+import { startPayments } from './services/payments.ts';
+
+const payments = defineService({
+  autoStart: false,
+  async *start({ signal }) {
+    const server = await startPayments({ signal });
+
+    yield { url: server.url, charges: (orderId: string) => server.charges(orderId) };
+
+    await server.close();
+  },
+});
+
+export default defineConfig({
+  services: { email, payments },
+  targets: [
+    { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+    { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+  ],
+});
+```
+
+在这里，`payments` 只在运行 `shop` 测试时启动，因此 `e2e run --target blog` 会跳过它。在 `blog` 上，即使 `shop` 测试同时运行，`services.payments` 也是 `undefined`。
+
+## 在另一个服务中使用服务
+
+如果一个服务使用其他服务，请在其 `needs` 中列出它们。e2e 会先启动这些服务（即使设置了 `autoStart: false`），并在依赖它们的服务停止后再停止它们。`start` 会在 `services` 中获取它们的值：
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startBackend } from './services/backend.ts';
+
+const backend = defineService({
+  autoStart: false,
+
+  async *start({ signal }) {
+    const server = await startBackend({ signal });
+
+    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
+
+    await server.close();
+  },
+});
+
+const seed = defineService({
+  needs: { backend },
+  autoStart: false,
+
+  async *start({ services }) {
+    yield { user: await services.backend.createUser('ada') };
+  },
+});
+
+export default defineConfig({
+  services: { backend, seed },
+  targets: [{ name: 'shop', engine: web(), needs: { seed }, app: { url: 'http://localhost:3000' } }],
+});
+```
+
+`start` 会收到与测试相同的副本，因此 `createUser` 是异步函数。
+
+测试目标可以看到所有 `autoStart: true` 的服务，以及自身在 `needs` 中列出的服务。在这里，`shop` 测试可以读取 `services.seed`，而 `services.backend` 为 `undefined`，因为 `shop` 没有列出它。
 
 ## 在智能体工具中使用服务
 
@@ -172,7 +244,7 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 - 在 `e2e run`、`e2e explore` 或 `e2e mcp` 中按下 Ctrl+C。
 - 在 `e2e mcp` 中取消了 `open_session` 调用，且没有其他会话在等待同一组服务。
 
-启动被取消或超时到期时，传给 `start` 的 `signal` 会中止。完整列表请参阅 [`ServiceStartContext`](/reference/config#services)。
+启动被取消或超时到期时，传给 `start` 的 `signal` 会中止。完整列表请参阅 [`services`](/reference/config#services)。
 
 ## 服务失败时
 
@@ -184,7 +256,9 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 ## e2e mcp 中的服务
 
-`e2e mcp` 在某个配置文件的第一个会话打开时启动其服务，在最后一个会话关闭时停止。使用该文件的所有会话共享这些服务。如果会话仍然打开时修改配置，正在运行的服务不会变化。只有该文件的最后一个会话关闭，并打开新会话后，服务修改才会生效。
+`e2e mcp` 会在同一配置文件的所有会话之间共享服务。每个服务在首个使用它的会话打开时启动，并在最后一个使用它的会话关闭时停止。完整的生命周期规则请参阅 [`services`](/reference/config#services)。
+
+如果会话仍然打开时修改配置，正在运行的服务不会变化。新会话会按现状接入正在运行的服务，修改会在最后一个使用该服务的会话关闭且新会话打开后生效。
 
 ## 运行本地 API 模拟器
 

@@ -71,7 +71,7 @@ test('corrects an empty submission', async ({ app, screen }) => {
   await screen.getByTestId('greet').click();
   await expect(screen.getByText('Hello, Ada!', { exact: true })).toBeVisible();
   await expect(screen.getByText('Enter a name first.', { exact: true })).not.toBeVisible();
-  await app.screenshot('greeting');
+  await screen.screenshot('greeting');
 });
 ```
 
@@ -105,7 +105,7 @@ bunx e2e run --video
 | `android.model` | 由 Limrun 选择 | `phone` 或 `tablet`。 |
 | `android.osVersion` | `15` | 请求的 Android 主版本号，作为调度参考。 |
 
-每个工作进程都会在测试运行器上获得一个隔离的 agent-device 守护进程和一个 Limrun 实例。守护进程使用 agent-device 的 Limrun 驱动来控制应用和录制。集成包固定使用与移动端引擎相同的 agent-device 版本，并在分配设备前检查版本。
+每个工作进程都会在测试运行器上获得一个隔离的 agent-device 守护进程和一个 Limrun 实例。守护进程会从自己的主目录加载 agent-device 的 Limrun 插件（`@agent-device/limrun`）来控制应用和录制，因此不会向 `~/.agent-device` 安装任何内容。集成包固定使用与移动端引擎相同的 agent-device 及插件版本，并在分配设备前检查两者。
 
 设备必须在五分钟内就绪并完成安装。准备失败后，提供方会执行清理；运行结束或中断时，引擎会释放所有已获取的设备。其他测试目标运行期间，提供方会续租空闲驱动的租约。守护进程会在命令间隙保持活跃设备运行；如果运行器消失，硬超时仍是最长存活时间上限。请将超时时间设得比运行时长更长。
 
@@ -124,6 +124,6 @@ Limrun 的 iOS 传输层会以 `UNSUPPORTED_CAPABILITY` 拒绝 `locator.press('E
     配置应用启动、权限和移动端定位器。
   </Card>
   <Card title="移动端 API" icon="code" href="/reference/mobile">
-    查阅设备测试夹具和提供方契约。
+    查阅 `context` 上的设备方法和提供方契约。
   </Card>
 </CardGroup>

@@ -1,6 +1,6 @@
 ---
 title: 从 Selenium 迁移
-description: 使用定位器、可重试的断言和智能体目标，以 TypeScript 改写 Selenium 流程。
+description: "通过用 TypeScript 改写流程，借助定位器、可重试的断言和智能体目标，从 Selenium WebDriver 迁移到 e2e，并提供每个 WebDriver 调用的映射表。"
 "og:image": "https://e2e.com/docs/images/og/migrate/selenium.png?v=32737f50da"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/selenium.png?v=32737f50da"
 ---
@@ -9,16 +9,16 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `将这个项目的 Selenium 测试迁移到 e2e，每次迁移一个流程。文档：\`https://e2e.com/docs/migrate/selenium.md\`
 
-1. 阅读上面的迁移指南。它给出了 Selenium 配置和 WebDriver 调用到 e2e 的映射，并列出了 e2e 尚未提供的功能。
-2. e2e 测试使用 TypeScript。如果 Selenium 测试套件使用 Java、Python 或其他语言，询问我应将新测试项目放在哪里，例如带有独立 \`package.json\` 的 \`e2e/\` 文件夹。
-3. 如果该项目没有 e2e 配置（\`e2e.config.ts\`、\`.mts\`、\`.js\` 或 \`.mjs\`），在其中运行 \`npx e2e init --yes\`（或对应的 pnpm 或 bun 命令）。它会写入配置和示例测试，此时还不会安装任何内容。
-4. 阅读 e2e 技能（\`npx e2e guide\` 输出技能内容，\`npx e2e guide <topic>\` 输出指定主题），并在以下每个步骤中遵循它。
-5. 如果运行了 init，询问我希望通过哪种方式为智能体步骤提供模型：ChatGPT、GitHub Copilot、OpenCode Console 或 SuperGrok 订阅、API 密钥，还是本地模型。使用对应提供方的包进行配置。如果需要登录，给我 \`npx e2e login\` 命令，并等待我确认。
+1. 阅读迁移指南。
+2. 保留我已选择或已配置的提供方。如果我尚未选择，在提供本地模型或 API 访问选项之前，先询问要使用哪种登录方式（Claude Code、Codex、GitHub Copilot 或其他订阅）。在配置或编写测试前停止并等待我的回复。仅在明确要求时才只使用定位器，即使没有 API 密钥也是如此。
+3. e2e 测试使用 TypeScript。如果 Selenium 测试套件使用 Java、Python 或其他语言，询问我应将新测试项目放在哪里，例如带有独立 \`package.json\` 的 \`e2e/\` 文件夹。
+4. 如需新建配置，在测试项目中运行 \`npx e2e init --yes --gateway <id>\`（或对应的 pnpm 或 bun 命令）。从 \`e2e init --help\` 中选择 \`<id>\`，或使用 \`--gateway none\` 仅启用定位器。
+5. 遵循 e2e 技能（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\` 或 \`node_modules/e2e/skills/e2e/SKILL.md\`）。对于新的提供方，完成配置并显示所需的登录命令。如果提示需要登录，等待我完成登录。
 6. 将测试目标的 \`app\` 设为各个 \`driver.get\` 使用的 URL；如果测试套件负责启动应用，还要设置启动命令。将密码和令牌移入 \`credentials\` 或 \`secrets\`。
 7. 安装依赖项。
 8. 列出页面对象和使用它们的流程，询问我先迁移哪些。建议选择一个页面对象及其流程。
 9. 根据指南中的表格，将这些流程改写为 \`tests/\` 下的 \`.e2e.ts\` 文件（e2e 默认运行 \`tests/**/*.e2e.ts\`）。迁移流程前先检查“e2e 尚未提供的功能”。如果其中列出了该流程需要的调用，使用“当前替代方式”中的方法，或将流程留在 Selenium 中并说明原因。优先使用角色、标签和测试 ID 查询，而不是 CSS 和 XPath。将每个等待和 \`Thread.sleep\` 替换为定位器断言。缩小匹配多个节点的查询范围。将页面对象的准备代码改为测试夹具。
-10. 使用 \`app.open()\` 和定位器断言，让导航和最终断言保持确定性。对于经常失败的一连串脚本交互，建议改为一个 \`agent.act\` 目标。
+10. 以 \`screen.navigate()\` 开始。使用智能体步骤时，优先用 \`agent.act\` 处理用户流程。以定位器断言结尾。
 11. 使用 \`npx e2e run <file>\` 运行新文件，并持续修复直到通过。在我确认可以删除前，保留 Selenium 测试。
 12. 总结哪些流程已迁移、哪些留在 Selenium 中，以及原因。`;
 
@@ -30,7 +30,7 @@ e2e 用 TypeScript 测试替换 Selenium 测试套件。定位器按角色和标
 
 </SetupPrompt>
 
-对于跨多个会话的迁移，[`migrate-to-e2e` 技能](/coding-agents#migrate-an-existing-suite)会将已迁移内容记录在进度文件中，并保持旧测试套件运行，直到你逐个停用测试。
+对于跨多个会话的迁移，请安装 [`e2e` 技能](/migrate#let-an-agent-migrate-the-suite)，让智能体在保持旧测试套件通过的同时，每次继续迁移一部分。
 
 ## 迁移配置
 
@@ -41,7 +41,7 @@ e2e 用 TypeScript 测试替换 Selenium 测试套件。定位器按角色和标
 | 每个 `driver.get` 中的 URL | 测试目标上的 `app: { url }`，之后使用相对路径 |
 | 在脚本中启动应用 | `app: { url, command }`，参阅[启动应用](/web#starting-your-app) |
 | 每个浏览器一个驱动 | 每种 `web({ browser })` 构建对应一个测试目标，使用 `chromium`、`firefox` 或 `webkit`，而非 Chrome、Edge 或 Safari |
-| Selenium Grid | 通过 `workers` 并行运行，通过[浏览器提供方](/reference/web)使用托管 Chromium |
+| Selenium Grid | 通过 `workers` 并行运行，通过[浏览器提供方](/reference/web#hosted-browsers)使用托管 Chromium |
 | 来自 `System.getenv` 的密码 | 配置中的 `credentials` 或 `secrets`，参阅[身份验证](/authentication) |
 
 ## 改写一个流程
@@ -61,13 +61,13 @@ assertEquals("Welcome back, admin!",
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test('signs in', async ({ app, screen, browser }) => {
+test('signs in', async ({ screen, context }) => {
   const admin = credentials.user('admin');
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status')).toHaveText('Welcome back, admin!');
 });
 ```
@@ -76,25 +76,28 @@ test('signs in', async ({ app, screen, browser }) => {
 
 | Selenium | e2e |
 | --- | --- |
-| `driver.get(url)`、`navigate().back()`、`.forward()`、`.refresh()` | `app.open(path)`、`app.back()`、`browser.forward()`、`browser.reload()` |
-| `getCurrentUrl()`、`getTitle()`、`manage().addCookie`、`getScreenshotAs` | `browser.url()`、`browser.title()`、`browser.setCookies`、`app.screenshot('label')` |
-| `element.getScreenshotAs()`、`getFullPageScreenshotAs()` | `locator.screenshot('label')`、`app.screenshot('label', { fullPage: true })` |
-| `By.id('x')` | `browser.locator('#x')`，ID 包含 `:`、`.`、`$` 或以数字开头时使用 `'[id="x"]'` |
-| `By.name`、`By.cssSelector`、`By.xpath` | `browser.locator('[name="x"]')`、`browser.locator('css or xpath')` |
+| `driver.get(url)`、`navigate().back()`、`.forward()`、`.refresh()` | `screen.navigate(path)`、`screen.back()`、`screen.forward()`、`screen.reload()` |
+| `getCurrentUrl()`、`getTitle()`、`manage().addCookie`、`getScreenshotAs` | `screen.url()`、`screen.title()`、`context.setCookies`、`screen.screenshot('label')` |
+| `element.getScreenshotAs()`、`getFullPageScreenshotAs()` | `locator.screenshot('label')`、`screen.screenshot('label', { fullPage: true })` |
+| `By.id('x')` | `screen.locator('#x')`，ID 包含 `:`、`.`、`$` 或以数字开头时使用 `'[id="x"]'` |
+| `By.name`、`By.cssSelector`、`By.xpath` | `screen.locator('[name="x"]')`、`screen.locator('css or xpath')` |
 | `By.linkText`、`By.partialLinkText` | `screen.getByRole('link', { name })`、`name: /part/` |
 | `findElements(...).size()`、`.get(n)` | `await locator.count()`、`locator.nth(n)` |
-| `element.findElement(By.cssSelector)`、WebdriverIO 的 `$('a').$('b')` | `browser.locator('b', { within: a })`，其中 `a` 是一个定位器 |
+| `element.findElement(By.cssSelector)`、WebdriverIO 的 `$('a').$('b')` | `screen.locator('b', { within: a })`，其中 `a` 是一个定位器 |
 | `.click()`、`.clear()`、`Actions.moveToElement`、`Actions.dragAndDrop` | `.tap()`、`.clear()`、`.hover()`、`.dragTo(target)` |
 | `.sendKeys('text')` | `.fill('text')` 替换内容，`.pressSequentially('text')` 追加内容 |
 | `.sendKeys(Keys.ENTER)`、`Actions.keyDown(CONTROL).sendKeys('a')` | `.press('Enter')`、`.press('ControlOrMeta+a')` |
 | 文件输入框上的 `.sendKeys(path)`、`new Select(el).selectByVisibleText` | `.setInputFiles(path)`、`.selectOption({ label })` |
 | `.getText()`、`.isDisplayed()`、`.getDomAttribute(name)` | `.textContent()`、`.isVisible()`、`.getAttribute(name)` |
 | `.getAttribute('value')`、`.getAttribute('checked')` | `.inputValue()`、`.isChecked()`。e2e 的 `.getAttribute()` 读取 DOM 特性，而非属性 |
-| `wait.until(visibilityOf(...))`、`textToBe(...)`、`urlContains(...)` | `expect(locator).toBeVisible()`、`.toHaveText(...)`、`expect(browser).toHaveURL(/.../)` |
-| `switchTo().frame()`、`switchTo().alert().accept()` | `browser.frameLocator('#frame')`、在操作前调用 `browser.onDialog('accept')` |
+| `wait.until(visibilityOf(...))`、`textToBe(...)`、`urlContains(...)` | `expect(locator).toBeVisible()`、`.toHaveText(...)`、`expect(screen).toHaveURL(/.../)` |
+| `switchTo().frame()`、`switchTo().alert().accept()` | `screen.frameLocator('#frame')`、在操作前调用 `context.onDialog('accept')` |
 | `switchTo().window(handle)`、`getWindowHandles()`、`switchTo().newWindow()` | 无需切换：每个标签页都是可以直接驱动的屏幕。使用 `context.screens()`、`context.newScreen()`，对于应用打开的标签页使用 `context.waitForScreen(() => trigger)`，参阅[标签页](/reference/web#tabs) |
-| 一个测试中使用两个驱动、WebdriverIO 的 `multiremote` | 在测试上设置 `sessions: ['reviewer']`，然后调用 `await context.create({ name: 'reviewer', session: 'reviewer' })`，参阅[在一个测试中模拟两个用户](/authentication#two-users-in-one-test) |
-| `executeScript(script, args)` | `browser.evaluate(fn, arg)`，输入和输出仅限 JSON |
+| 一个测试中使用两个驱动、WebdriverIO 的 `multiremote` | 在测试上设置 `sessions: ['reviewer']`，然后调用 `await launch({ name: 'reviewer', session: 'reviewer' })`。参阅[在一个测试中模拟两个用户](/authentication#two-users-in-one-test) |
+| `getCapabilities().getBrowserName()`、`getBrowserVersion()`、WebdriverIO 的 `browser.capabilities` | [`context.metadata.browser`](/reference/web#metadata)，值为 `chromium`、`firefox` 或 `webkit`（而非浏览器品牌名），以及 `context.metadata.version` |
+| `getCapabilities().getPlatformName()` | 运行器所在机器上的浏览器使用 `process.platform`；托管浏览器使用 `screen.evaluate(() => navigator.platform)` |
+| `executeScript(script, args)` | `screen.evaluate(fn, arg)`，输入和输出仅限 JSON |
+| `manage().logs().get('browser')` | 在 [`app.logs`](/reference/app#logs) 上调用 `snapshot()` 获取控制台输出，在 [`app.errors`](/reference/app#errors) 上调用 `snapshot()` 获取未捕获错误。调用 `snapshot()` 会保留已存储的条目 |
 | 页面对象 | 通过 `test.extend` 定义的测试夹具，或 `agent.act` 的目标，参阅[页面对象](/page-object-model) |
 
 ## e2e 尚未提供的功能
@@ -105,19 +108,19 @@ test('signs in', async ({ app, screen, browser }) => {
 
 | Selenium | 当前替代方式 |
 | --- | --- |
-| `executeScript(script, element)`、`getDomProperty`、`getCssValue` | `.tap()` 或 `.scrollIntoView()` 等定位器操作，或配合 CSS 选择器使用 `browser.evaluate` |
+| `executeScript(script, element)`、`getDomProperty`、`getCssValue` | `.tap()` 或 `.scrollIntoView()` 等定位器操作，或配合 CSS 选择器使用 `screen.evaluate` |
 | `ChromeOptions.addArguments`、`setBinary`、`Proxy`、`acceptInsecureCerts` | 使用这些标志启动 Chrome 或 Edge，再通过 `web({ connect })` 连接 |
 | `@BeforeSuite`、`@AfterSuite`、pytest 会话作用域测试夹具、WebdriverIO 的 `onPrepare` | 每次运行执行一次：`app.command` 启动的脚本，或包装 `e2e run` 的脚本。每个文件执行一次：`beforeAll` 和 `afterAll`。登录：保存会话的顶层 `test.setup` |
 | 网页端的 BrowserStack 或 Sauce Labs | 如果厂商提供 CDP 端点，使用你自己的[浏览器提供方](/reference/web#write-a-provider) |
-| `manage().logs()`、请求监听器、地理位置 | 在 `browser.addInitScript` 中修改页面，在 `browser.route` 中记录请求 |
-| `setNetworkConditions` | 离线场景可在 `browser.route` 中中止请求。不支持带宽限制或延迟，请将这些测试留在 Selenium 中 |
+| 请求监听器、地理位置 | 在 `context.addInitScript` 中模拟地理位置。对于网络请求监听器（Selenium 网络监听器、`wdio mock.calls`），请使用 [`context.trackRequests()`](/reference/web#trackrequests) |
+| `setNetworkConditions` | 离线场景请使用 [`context.setNetwork('offline')`](/reference/web#setnetwork)。不支持带宽限制或延迟，请将这些测试留在 Selenium 中 |
 
 ### 暂未提供
 
 | Selenium | 当前替代方式 |
 | --- | --- |
 | `new RemoteWebDriver(gridUrl)`、远程节点上的 Firefox 或 Safari | 使用 `web({ connect })` 连接 CDP 端点。在本地运行 `firefox` 和 `webkit` 测试目标 |
-| `getPageSource()`、`getLocalStorage()`、`getSessionStorage()` | `browser.evaluate`，例如 `() => localStorage.getItem('k')` |
+| `getPageSource()`、`getLocalStorage()`、`getSessionStorage()` | `screen.evaluate`，例如 `() => localStorage.getItem('k')` |
 | Java、Python、C# 或 Ruby 绑定 | 测试使用 TypeScript 或 JavaScript |
 
 ### 不计划支持
@@ -126,7 +129,7 @@ test('signs in', async ({ app, screen, browser }) => {
 | --- | --- |
 | Cucumber 功能文件 | 将每个场景改写为测试。一个步骤通常适合对应一个 `agent.act` 目标 |
 | `Thread.sleep`、`Actions.pause`、`wait.until(elementToBeClickable(...))` | 对所等待的状态使用定位器断言。每个操作都会等待其节点 |
-| 对话框打开后调用 `switchTo().alert()`、`alertIsPresent()` | 在打开对话框的操作前调用 `browser.onDialog(handler)` |
+| 对话框打开后调用 `switchTo().alert()`、`alertIsPresent()` | 在打开对话框的操作前调用 `context.onDialog(handler)` |
 | 真正的 Safari、IE 模式 | `webkit` 是最接近 Safari 的构建。将 IE 模式测试留在 Selenium 中 |
 | `executeCdpCommand`、`DevTools.send`、接收驱动的 SDK | 将这些测试留在 Selenium 中。原始驱动调用不会被记录或脱敏 |
 | Allure 报告 | 将 `junit` 报告器的 XML 交给 Allure，或使用 `htmlReporter()` |
@@ -134,7 +137,7 @@ test('signs in', async ({ app, screen, browser }) => {
 ## 有意保留的差异
 
 - `findElement` 取第一个匹配项。e2e 在匹配多个节点时会以 `LOCATOR_AMBIGUOUS` 失败，因此请使用 `.filter()`、`.first()` 或 `.nth()` 缩小范围。
-- 没有隐式等待。操作和断言会自行等待，最长分别为 `actionTimeout` 和 `assertionTimeout`。
+- 没有隐式等待。操作和断言会自行等待，最长分别为 `actionTimeout` 和 [`expect.timeout`](/reference/config#expect-timeout)。
 - 每个测试都会获得新的浏览器上下文，而非共享驱动。要只登录一次，请使用 `test.setup` 和 `{ session }`，参阅[身份验证](/authentication)。
 - 页面尺寸来自 `web({ viewport })`，而非 `setSize` 或 `maximize()`。
 

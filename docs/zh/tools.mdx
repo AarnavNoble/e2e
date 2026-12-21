@@ -67,9 +67,7 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 });
 ```
 
-智能体仅在这次调用中同时获得这些工具和已配置的工具。这里传入的工具会替换同名的已配置工具，包括[服务工厂](#use-a-service-from-a-tool)。这里应传入 `defineTool` 的返回值，而不是工厂函数：测试会从自身的 `services` 测试夹具读取服务。自定义执行器必须[声明 `tools: true`](/executors#what-the-executor-handles) 才能接收它们。
-
-智能体在工具返回某个值（或因该值失败）后输入该值时，不会[回放](/cache#limits-and-gaps)：步骤的这一部分每次运行都会实时执行。`e2e` 0.27.0 之前的版本会回放录制的值，而且这些版本生成的录制仍会如此。要重新录制该步骤，请删除[缓存目录](/reference/config#cache)中对应的文件，或删除自定义 `cache.store` 中的对应条目。`npx e2e cache clear` 会删除目录中的所有文件。对于多次运行之间保持不变的值，请改用 `params` 传入。
+智能体仅在这次调用中同时获得这些工具和已配置的工具。这里传入的工具会替换同名的已配置工具，包括[服务工厂](#use-a-service-from-a-tool)。这里应传入 `defineTool` 的返回值，而不是工厂函数：测试会从自身的 `services` 测试夹具读取服务。自定义执行器必须[声明 `tools: true`](/executors#what-the-executor-handles) 才能接收它们。这里传入的只读工具在[缓存运行](#cached-runs)中会像已配置工具一样回放。
 
 ## 声明工具的行为
 
@@ -78,8 +76,47 @@ await agent.act('seed the cart with SKU {sku}, then check out', {
 | 注解 | 含义 |
 | --- | --- |
 | `mutates: true` | 更改状态。调用会在执行前占用步骤操作预算中的一个名额，无论成功与否，并与其他操作按顺序运行。[回放缓存](/cache)无法回放它，因此智能体会实时执行步骤的这一部分。 |
-| `mutates: false` | 只读。运行时不占用操作名额，可以观察屏幕。 |
+| `mutates: false` | 只读。运行时不占用操作名额，可以观察屏幕。[缓存运行](#cached-runs)会再次运行它。 |
 | `platforms: ['ios', 'android']` | 仅在这些平台上提供工具。省略后会在所有测试目标上提供工具。 |
+
+## 缓存运行
+
+调用只读工具（`mutates: false`）的步骤可以从[缓存](/cache#limits-and-gaps)回放，无需调用模型。
+
+回放时，e2e 会使用录制的输入再次运行该工具，并将新输出与录制的输出进行比较。如果输出匹配，回放会继续，包括智能体根据该输出输入的录制文本。如果输出发生变化、工具抛出错误或输出无法缓存，回放会将步骤的其余部分交接给智能体，或在 [`cache.strict`](/cache#fail-on-a-stale-recording) 模式下因 `REPLAY_MISSING` 失败。如果录制的工具被重命名、移除、改为 `mutates: true`，或其 schema 拒绝了录制的输入，回放会以过期状态停止（`action-failed`）。在 `read-write` 运行中，一旦运行通过且步骤得到确认，录制内容就会被替换。
+
+发生交接时，智能体会获得每个已经运行的只读工具的输出，包括发生变化的输出。智能体绝不会收到包含机密值的工具输出，即使该值在回放稍后才成为机密值。如果工具返回时输出包含已配置的机密值，回放会在该调用处停止。在 `read-write` 模式下，一旦运行通过且步骤得到确认，变化的输出会替换录制内容。如果录制的工具在回放期间抛出错误，当步骤失败，或当步骤通过但智能体没有再次调用该工具时，e2e 会保留现有条目。如果智能体在交接后自行调用了该工具，一旦运行通过且步骤得到确认，新录制内容会在 `read-write` 模式下替换旧条目。如果工具在录制期间抛出错误，或返回无法缓存的输出，e2e 只录制到该调用为止。
+
+请保持只读工具无副作用（没有游标、“标记为已读”或向前推进的状态），且仅依赖其输入。回放会向 `execute` 传入空的 `messages` 数组，并在前一个操作完成后立即调用工具，因此读取其他系统的工具必须等待前一个操作触发的数据就绪。每次运行都返回新值的工具（例如一次性验证码）每次运行都会交接给智能体，并在 `read-write` 模式下于运行通过且步骤确认后替换录制内容。
+
+<Accordion title="示例：等待一次性验证码">
+```ts
+const readCode = defineTool(
+  tool({
+    description: 'Read the sign-in code last sent to an address',
+    inputSchema: z.object({ address: z.string() }),
+    execute: async ({ address }) => {
+      const message = await inbox.waitForCodeSince(address, inbox.lastSendTime(address));
+      return { code: message.code };
+    },
+  }),
+  { mutates: false },
+);
+```
+
+该收件箱服务记录上一次发送验证码的时间，并等待之后收到的邮件，因此它的输入始终是地址，再次调用时会返回同一封邮件。直接返回最新邮件的工具可能会误返回上一次运行的邮件。
+</Accordion>
+
+要让只读工具保持可回放：
+
+- **使用稳定的普通 JSON 输入。** 传入在多次运行间保持不变的值，例如指令中的文本或 [`unique()`](/reference/agent#unique) 参数。以数字形式传入的 `unique()` 值会使该调用成为缺口，请以文本形式传入以保持步骤可回放。输入必须是最多 16 KB 的普通 JSON，每个字符串不超过 4,096 个字符，不包含类实例（例如 `Date`），也不包含从屏幕、截图或当前日期读取的值。否则 e2e 会将该调用记录为缺口并在此停止录制。
+- **返回稳定的普通 JSON 输出。** 省略每次运行都会变化且与步骤无关的字段，例如时间戳或生成的 ID。工具输出中的 [`unique()`](/reference/agent#unique) 值只有在作为完整字符串时才会跨运行匹配，作为较长字符串的一部分（如 `order-<id>`）时不会匹配。包含已配置机密值，或包含 JSON 无法表示的值（如循环引用或 `bigint`）的输出，会使该调用成为缺口。
+- **避免会强制产生缺口的选项和模式。** 对于带有 `needsApproval` 或 `toModelOutput` 的工具、没有 `inputSchema` 的工具、没有 `validate` 的 `jsonSchema()` schema、与操作或变更工具同时运行的调用，以及[自定义执行器](/executors#replay-cache)自带的工具，e2e 会将该调用记录为缺口并在此停止录制。
+
+<Accordion title="输入、输出与 schema 边界情况">
+- **仅限普通 JSON。** 传入和返回普通 JSON，以便 e2e 存储调用。返回 `undefined` 会存储为 `null`。
+- **无法存储的调用。** 如果 `inputSchema` 在检查输入时抛出错误，调用仍会执行，但 e2e 会在此停止录制。任何 e2e 无法存储的调用都会以缺口结束录制，并在此处将步骤交接给模型。
+</Accordion>
 
 ## 在工具中使用服务
 
@@ -118,7 +155,7 @@ export default defineConfig({
 
 请同步返回 `defineTool` 的值，并在 `execute` 内部调用服务。e2e 可能会多次调用该函数，因此不要在其中启动任何内容或保存状态。
 
-如果某个步骤调用了读取 `services` 的工具，它只会从[缓存](/cache#limits-and-gaps)回放到该次调用之前，以便智能体实时运行该工具并读取最新数据，即使设置了 `mutates: false` 也是如此。在 `cache.strict` 模式下，该调用会像任何其他缺口一样导致步骤因 `REPLAY_MISSING` 失败。
+[缓存运行](#cached-runs)会再次运行该工具，因此它会从服务读取最新数据。
 
 只返回该步骤所需的内容，例如邮件主题而非整封邮件。配置中的机密值在工具结果中匹配到的位置会被脱敏，但其他服务数据会以明文形式传给模型。
 
@@ -176,6 +213,7 @@ const captureEvidence = defineTool(
 - `observe()` 返回脱敏后的文本快照。`tree: true` 添加节点树，`pixels: true` 添加经过遮罩处理的截图，遵循内置智能体的规则。
 - 在 `mutates: true` 的工具中，`observe()` 会失败并报 `POLICY_DENIED`。请在单独的只读工具中观察。
 - `attachScreenshot(pixels, label)` 将图像添加到步骤的产物中，并返回其产物 ID。重复使用同一标签会生成带编号的文件（`evidence-2.png`）。
+- [缓存运行](#cached-runs)会再次运行该工具，而它返回的 `evidence` ID 每次运行都会变化，因此回放会在该处停止。返回一个稳定的值（例如 `{ saved: true }`）即可让步骤保持可回放。
 
 ## 设备工具包
 

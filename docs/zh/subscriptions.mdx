@@ -335,6 +335,7 @@ export default {
 | 选项 | 作用 |
 | --- | --- |
 | `model` | 从智能体的 ACP 会话选项中选择精确 ID。`devin()` 接受 CLI 模型名称和别名。省略时由智能体自行选择。 |
+| `effort` | 选择智能体的 `thought_level` 选项提供的推理强度值，在 `model` 之后生效。省略时由智能体自行选择。 |
 | `args` | 在 `acp()` 中向命令传入参数。在 `devin()` 和 `antigravity()` 中，用于在 `acp` 之前传入全局 CLI 参数。 |
 | `env` | 为智能体进程添加或覆盖环境变量。 |
 | `system` | 为智能体的第一个步骤向其规则追加指令。 |
@@ -405,7 +406,7 @@ e2e 为 ACP 会话提供一个临时工作目录，且不提供 ACP 文件系统
   <Accordion title="限制">
   - Agent Client Protocol 不报告模型请求。每轮提示词按一次模型调用计入 `maxModelCalls`；智能体提供 token 用量和费用时，也会记录。`maxSteps` 和步骤超时限制该轮交互。
   - `waitFor` 和 `extract` 在 agents 条目配置了 `judge` 或 `model` 时使用它们运行。否则，智能体会在每次测试尝试的第二个无工具会话中回答它们。在该模式下，`vision` 需要支持在提示词中接收图像的智能体。
-  - 包含 `executor` 的 agents 条目不接受 `tools`，因此智能体无法获得通过 `defineTool` 定义的项目工具。
+  - 包含 `executor` 的 agents 条目不接受 `tools`，因此智能体无法获得通过 `defineTool` 定义的项目工具。请改为将它们传给 [`agent.act`](/tools#pass-a-tool-to-one-call)，每个工具都使用 `z.object()` 作为 `inputSchema`。
   </Accordion>
 </AccordionGroup>
 

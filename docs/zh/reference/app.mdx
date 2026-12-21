@@ -1,194 +1,210 @@
 ---
 title: app
-description: "适用于所有平台的 app 测试夹具 API 参考：用于打开、重启和重置被测应用，以及截图和录屏。"
+description: "e2e 中 app 测试夹具的 API 参考：打开、关闭和重启被测应用。"
 "og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 "twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 ---
 
-`app` 测试夹具用于打开、重启和重置被测应用，以及截图和录屏。每个测试目标都提供它。引擎无法执行的方法会以 `UNSUPPORTED_CAPABILITY` 失败。
+`app` 测试夹具代表测试 [`context`](/reference/context) 中的被测应用：网页端为浏览器的标签页，设备上为固定的应用，以及 Electron 或桌面应用。应用不会自行打开：测试在读取或操作屏幕前，必须先调用 `app.open()` 或 `screen.navigate()`。`app.logs` 和 `app.errors` 收集应用所有屏幕的控制台输出和未捕获错误。如需针对单个标签页或窗口，请使用 [`screen.logs` 和 `screen.errors`](/reference/context#screen-logs-and-screen-errors)。
 
-在带有标签页或窗口的引擎上，无论哪个标签页或窗口处于活动状态，`open`、`back` 和 `screenshot` 都会作用于[第一个屏幕](/reference/context#which-screen-a-call-goes-to)，也就是 `screen` 读取的那个屏幕。
-
-```ts title="tests/billing.e2e.ts"
+```ts title="tests/settings.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('billing page', async ({ app, screen }) => {
-  await app.open('/settings/billing');
-  await expect(screen.getByRole('heading', { name: 'Billing' })).toBeVisible();
-  await app.screenshot('billing');
+test('settings open', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByRole('link', 'Settings').tap();
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
 });
 ```
+
+`app` 测试夹具和 `context.app` 是同一个对象。已移除的方法请参阅[从 0.26 迁移](#migration)。
 
 ## 参考
 
+<Fold>
+
 | 成员 | 返回值 |
 | --- | --- |
-| [`baseUrl`](#baseurl) | `string \| undefined` |
 | [`open`](#open) | `Promise<void>` |
-| [`restart`](#restart) | `Promise<void>` |
-| [`clearState`](#clearstate) | `Promise<void>` |
-| [`back`](#back) | `Promise<void>` |
-| [`screenshot`](#screenshot) | `Promise<string>` |
-| [`startRecording`](#startrecording) | `Promise<void>` |
-| [`stopRecording`](#stoprecording) | `Promise<[RecordedVideo, ...RecordedVideo[]]>` |
-
-`open`、`restart` 和 `clearState` 受 `timeout` 限制，其他方法受 `actionTimeout` 限制。两者都来自[配置](/reference/config)：`timeout` 默认为 120000 ms，`actionTimeout` 默认为 30000 ms。两者均不能超过测试剩余的超时时间。`app` 方法不接受单次调用的超时选项。
-
-### `baseUrl`
-
-测试目标应用解析后的基础 URL。
-
-```ts
-const health = await fetch(`${app.baseUrl}/api/health`);
-```
-
-- 不含末尾斜杠，因此 `${app.baseUrl}/path` 拼接后只有一个斜杠。
-- 当 `app.url` 声明端口为 `0` 时，`baseUrl` 包含本次运行分配的端口。
-- 在未声明 `app.url` 的测试目标上，它为 `undefined`。使用 `@e2e-dev/web` 中的 `test` 时，其类型为 `string`：`web()` 测试目标始终声明 `app.url`。
+| [`close`](#close) | `Promise<void>` |
+| [`logs`](#logs) | `LogStream<LogEntry>` |
+| [`errors`](#errors) | `LogStream<AppError>` |
+| [引擎的专属成员](#engine-members) | 依引擎而定 |
 
 ### `open`
 
-打开应用：可以使用声明的 URL、相对于它的路径，或任何绝对 `http(s)` URL。
+打开应用。在网页端，首次调用会打开 `app.url`。再次调用会激活第一个标签页并保留其当前 URL。要返回首页，请调用 `screen.navigate('/')`。
+
+在移动端，[`app.open({ app })`](/reference/mobile#open) 在单次调用中打开另一个已安装的应用。不带参数的 `app.open()` 会将固定的应用切到前台。在 Electron 和桌面端，如果应用已在运行，该方法会直接返回而不改变焦点。
 
 ```ts
-await app.open(); // the target's app.url
-await app.open('/settings/billing'); // a path relative to app.url
-await app.open('https://example.com/login'); // any http(s) URL
-```
-
-在没有 URL 的设备测试目标上，`open()` 会重新启动指定应用。如果测试目标声明了 [`app.linkBase`](/reference/config#linkbase)，路径会作为应用内链接打开；未声明时则为 `APP_URL_REQUIRED`。设置链接基础地址后，绝对链接会按原样打开，包括自定义应用协议。
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `APP_URL_REQUIRED` | 在未声明 `app.url`（设备上为 `app.linkBase`）的测试目标上使用路径。 |
-| `POLICY_DENIED` | URL 的协议不是 `http:` 或 `https:`。允许 `about:blank`。在 [`app.url` 为文件](/reference/config#a-file-as-the-app)的测试目标上，位于该文件目录之外的 `file:` URL，或指向目录的 `file:` URL。在设有 `app.linkBase` 的设备上，链接的协议为 `file:`、`data:`、`javascript:`、`view-source:`、`blob:` 或 `filesystem:`。 |
-| `APP_UNREACHABLE` | 无法访问应用 URL。 |
-| `ACTION_FAILED` | 操作失败或超时。 |
-| `UNSUPPORTED_CAPABILITY` | 有 URL 的测试目标没有 `session.open`，或无 URL 的测试目标没有 `session.restart`。在没有 `app.bundleId` 的设备上，还包括尚未安装测试目标的构建产物（[移动端](/reference/mobile#the-app-under-test)）。 |
-
-### `restart`
-
-重新创建执行上下文，并保留持久化状态。然后，如果测试目标声明了基础 URL，则在该 URL 重新打开应用。
-
-```ts
-await app.restart();
-```
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `ACTION_FAILED`、`ENGINE_FAILURE` | 操作或引擎失败。 |
-| `UNSUPPORTED_CAPABILITY` | 没有 `session.restart`，或在没有 `app.bundleId` 的设备上尚未安装构建产物。 |
-
-### `clearState`
-
-清除持久化的客户端状态，并重新创建执行上下文。然后，如果测试目标声明了基础 URL，则在该 URL 重新打开应用。
-
-```ts
-test.beforeEach(async ({ app }) => {
-  await app.clearState();
-});
-```
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `ACTION_FAILED`、`ENGINE_FAILURE` | 操作或引擎失败。 |
-| `UNSUPPORTED_CAPABILITY` | 没有 `session.reset`，或在没有 `app.bundleId` 的设备上尚未安装构建产物。 |
-
-<Warning>
-在串行组内调用 `clearState` 会破坏该组依赖的共享状态。请改为在普通组的 `beforeEach` 中使用它。
-</Warning>
-
-### `back`
-
-后退导航一次。
-
-```ts
-await app.back();
-```
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `APP_NOT_OPEN` | 尚未运行 `app.open()`，或引擎报告状态无效。 |
-| `ACTION_FAILED` | 操作失败或超时。 |
-| `UNSUPPORTED_CAPABILITY` | 没有 `session.back`。 |
-
-### `screenshot`
-
-截取经过脱敏的证据截图并返回其路径：可以是视口、整个页面，或两者的局部区域。
-
-```ts
-const shot = await app.screenshot('after-checkout');
-const page = await app.screenshot('receipt', { fullPage: true });
-const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
+await app.open();
+await app.open({ restart: true }); // start the running app fresh, data kept
+await app.open({ timeout: 60_000 }); // default: the config's timeout
 ```
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
-| `fullPage` | `boolean` | `false` |
-| `clip` | `{ x, y, width, height }` | - |
+| `restart` | `boolean` | `false` |
+| `timeout` | `number` | 配置中的 [`timeout`](/reference/config#timeout) |
 
-- `fullPage` 截取整个可滚动页面。这需要引擎声明 [`fullPageScreenshots`](/reference/engine#capabilities)：网页端和 Electron 引擎支持，移动端和桌面端引擎不支持。
-- `clip` 保留以 CSS 像素计量的一个矩形区域，从视口左上角起算，或在启用 `fullPage` 时从页面左上角起算。超出截图范围的部分会被忽略。截取视口的局部区域无需能力标志：只要引擎支持观察并输出 PNG 截图，e2e 就会按截图本身的像素密度从引擎截图中裁剪。
-
-- 文件是位于 `screenshots/` 下的本次尝试产物。返回的路径为绝对路径。报告记录相对于产物根目录的路径。
-- `list` 报告器的摘要在 `Screenshots` 行中最多列出 10 个文件，剩余文件显示数量。该行也包含 [`locator.screenshot`](/reference/screen#screenshot) 生成的文件。
-- `label` 用作步骤名称，并加入文件名。
-- 页面导航期间截取的截图会捕获当时显示的文档。
+- `restart: true` 会保留现有数据并重新启动应用。在网页端，它会把所有标签页替换为同一个浏览器上下文中位于 `app.url` 的单个标签页。其他引擎会退出并重新启动应用。
+- 除上述选项外，各引擎还接受各自的专属选项：移动端的 [`launchArguments` 和 `permissions`](/reference/mobile#app)，Electron 的 [`launchArguments`、`env` 和 `cwd`](/reference/electron#app)。这些选项仅在启动时生效，因此在应用已运行且未传入 `restart: true` 时传入它们会触发 `INVALID_ARGUMENT`。
+- 要在网页端打开路径或在设备上打开链接，请改用 [`screen.navigate()`](/reference/screen#screen-navigate)。它同样会打开应用。
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 未知选项、`clip` 不是尺寸为正数的矩形，或 `clip` 与视口或页面没有交集。 |
-| `UNSUPPORTED_CAPABILITY` | 引擎不支持截图、在未声明 `fullPageScreenshots` 的引擎上使用 `fullPage`、在不支持 `observe` 或截图格式不是 PNG 的引擎上使用 `clip`，或在 Electron 上整页截图单边超过 16384 个图像像素（请改用 `clip` 裁剪）。 |
-| `POLICY_DENIED` | 在 iOS 和 Android 上，屏幕上的安全字段没有可供遮蔽的边界。在 Chromium 中，页面上的某个框架无法遮盖（例如持续繁忙的第三方小组件），或页面在截图过程中发生了变化。整张截图都会被扣留。 |
-| `ENGINE_FAILURE` | 截图失败。 |
+| `INVALID_ARGUMENT` | 传入路径、未知选项，或在应用已运行且未传入 `restart: true` 时传入启动选项。 |
+| `APP_URL_REQUIRED` | 在浏览器上没有可打开的 `app.url`。 |
+| `APP_UNREACHABLE` | 在浏览器上 `app.url` 无响应。 |
+| `ACTION_FAILED`、`ENGINE_FAILURE` | 操作或引擎失败。 |
+| `UNSUPPORTED_CAPABILITY` | 在没有 `app.bundleId` 的设备上，尚未安装构建产物（[移动端](/reference/mobile#the-app-under-test)）。 |
 
-<Note>
-截图只会遮蔽安全字段，填入 `Secret` 后也是如此。应用在其他位置显示的机密值会出现在图像中。参阅[填入机密值之后的截图](/reference/security#screenshots-after-a-secret-fill)。
-</Note>
+### `close`
 
-### `startRecording`
-
-开始录屏，直到调用 `stopRecording`。
+关闭应用并保留上下文。下一次调用 `app.open()` 会重新启动应用。
 
 ```ts
-test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
-  await app.open();
-  await app.startRecording({ name: 'dialog' });
-  await screen.getByRole('button', 'Open').tap();
-  await expect(screen.getByRole('dialog')).toBeVisible();
-  const [video] = await app.stopRecording();
+await app.close();
+await app.open(); // a fresh start, storage kept
+```
+
+| 引擎 | `close()` |
+| --- | --- |
+| `web()` | 关闭所有标签页。Cookie、存储、路由、对话框处理程序和初始化脚本均会保留。`screen.navigate()` 会重新打开同一个 `screen`。 |
+| `mobile()` | 终止固定的应用，即使前台是其他应用。其数据会保留。 |
+| `electron()` | 退出应用。其 `userDataDir` 会保留。 |
+| `desktop()` | 退出应用。 |
+
+- 接受 `{ timeout }`。
+- 关闭未打开的应用不会执行任何操作。
+- 关闭后，在应用重新打开之前，所有屏幕读取和操作都会以 `APP_NOT_OPEN` 失败。在网页端，`screen.isClosed()` 为 `true`。
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `ACTION_FAILED`、`ENGINE_FAILURE` | 操作或引擎失败。 |
+| `UNSUPPORTED_CAPABILITY` | 引擎无法关闭应用，或在桌面端会话附加到了已运行的实例。 |
+
+### `logs`
+
+收集本次尝试期间应用在所有标签页或窗口中的控制台输出，按从旧到新排序。
+
+```ts
+await screen.navigate('/checkout');
+const afterOpen = app.logs.watch();
+
+await screen.getByRole('button', 'Place order').tap();
+await expect(screen.getByText('Order placed')).toBeVisible();
+
+const errors = (await afterOpen.snapshot()).filter((entry) => entry.level === 'error');
+expect(errors).toEqual([]);
+```
+
+`LogStream<T>` 提供三个方法：
+
+- `snapshot()` 返回包含流中截至目前所有条目的新数组，按从旧到新排序。每次调用都会记录一个 `app.logs.snapshot` 步骤。
+- `watch()` 返回一个新流，仅收集此次调用之后到达的条目。
+- `subscribe(listener, { signal }?)` 会先按从旧到新依次将流中已有条目传给 `listener`，再在新条目到达时继续调用它。调用返回的函数、`signal` 中止或本次尝试结束时会停止订阅。已有条目会在 `subscribe()` 返回后立即送达，因此监听器可以在收到第一条记录时就调用返回的函数。每个监听器都会按照流中保存的顺序接收条目，即使监听器自身也输出日志。调用 `watch().subscribe(...)` 可仅接收新条目。e2e 会忽略 `listener` 抛出的错误或拒绝的 Promise，因此失败的监听器不会阻塞后续条目或导致本次尝试失败。
+
+```ts
+const warnings: string[] = [];
+const stop = app.logs.subscribe((entry) => {
+  if (entry.level === 'warning') warnings.push(entry.text);
 });
+
+await screen.getByRole('button', 'Sync').tap();
+await expect(screen.getByText('Synced')).toBeVisible();
+stop();
+expect(warnings).toEqual([]);
 ```
 
-- 同一时间只能进行一次录制。请在测试上设置 `video: 'off'`：测试的[视频](/reference/config#video)正在录制时，启动录制会失败。这包括 `--video`、`retain-on-failure`，以及 `on-first-retry` 录制的重试。
-- `name` 是文件名主干，默认为 `recording`。
-- 测试结束时仍在进行的录制会被停止并保留。
-- 与测试的视频一样，录制不会遮蔽任何内容。
+行为说明：
 
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | 测试的视频正在录制，或引擎不支持录制视频。 |
-| `INVALID_ARGUMENT` | 已有另一次录制正在进行。 |
+- 收集当前上下文中所有标签页和窗口（包括已关闭的）的条目，跨导航、`app.open({ restart: true })`、`app.close()` 和 `context.storage.clear()` 均持续生效。如需针对单个标签页或窗口，请使用 [`screen.logs`](/reference/context#screen-logs-and-screen-errors)。
+- 在调用 `app.open()` 之前，`snapshot()` 返回 `[]`，不会抛出 `APP_NOT_OPEN`。
+- 最多保留 500 条 `error` 和 `warning` 条目，以及 500 条 `info` 和 `debug` 条目。超出各自上限时，会丢弃该组中最旧的条目，避免冗长输出挤掉错误记录。
+- `at` 是 e2e 收到该条目时的 ISO 8601 时间戳。`location` 在可用时包含来源 `url`（URL、文件路径或如 `node:...` 的运行时名称）以及从 1 开始的 `line` 和 `column` 编号。
+- e2e 会在条目到达时、每次调用 `snapshot()` 时，以及将条目传给 `subscribe()` 监听器之前，使用本次尝试的机密值对 `text` 和 `location.url` 进行脱敏，以覆盖测试后续才获知的机密值。
+- 在首次脱敏后，e2e 会在条目到达时将长度超过 65,536 个字符的 `text` 或 `location.url` 截断，使其以 `…[cut: <n> more characters]` 结尾且总长不超过 65,536 个字符。如果测试后续获知的机密值在截断后仍保留了前 8 个及以上字符（或长度小于 16 的机密值保留了一半），同样会被遮蔽。
+- 每次尝试、重试、串行组成员以及通过 [`launch` 测试夹具](/reference/context#launch)打开的上下文都会从空流开始。
+- 当保留[追踪记录](/reference/config#trace)的尝试结束时，e2e 会将 `logs` 和 `errors` 保留的内容写入[按客户端划分的文件](/reference/config#app-log-files)。
+- 条目为异步到达。调用 `snapshot()` 前，请先等待预期的 UI 变化，或使用 [`expect.poll`](/reference/expect#polling-a-value)。
+- 浏览器相关行为请参阅[控制台日志与错误](/reference/web#console-logs-and-errors)。在 Electron 上，`app.logs` 还包含带 `[main] ` 前缀的主进程控制台输出，`app.errors` 包含渲染进程崩溃。请参阅 [Electron 控制台日志与错误](/reference/electron#console-logs-and-errors)。
 
-### `stopRecording`
+### `errors`
 
-停止录制，并按播放顺序返回视频。
+收集本次尝试期间应用在所有标签页或窗口中的未捕获错误和未处理的 Promise 拒绝，按从旧到新排序。
 
 ```ts
-const [video] = await app.stopRecording();
-if ('path' in video) console.log(video.path);
+await screen.navigate('/checkout');
+await screen.getByRole('button', 'Place order').tap();
+await expect(screen.getByText('Order placed')).toBeVisible();
+expect(await app.errors.snapshot()).toEqual([]);
 ```
 
-- 视频是本次尝试的 `recordings/` 下的文件（`path` 为绝对路径），命名为 `001-<name>.<ext>`；如果托管浏览器或设备保管录制，则为 `url`。
-- 通常只有一个视频。网页端录屏则会为显示过的每个页面各写入一个视频：切换活动标签页或替换页面（`app.restart()`、`app.clearState()`）时会开始新视频。
-- 每个视频都包含 `startedAt`，即开始录制时的 ISO 时间戳。`url` 视频是带有 `mediaType` 的 `http(s)` URL：`video/mp4`，或播放器页面对应的 `text/html`。
-- 该步骤在追踪记录中链接到每个视频。
+- 与 [`logs`](#logs) 共享相同的 `snapshot()`、`watch()`、`subscribe()` 行为、机密值脱敏以及每次尝试从空流开始的机制。
+- 最多保留 500 条错误，超出上限后丢弃最旧的条目。
+- e2e 会对 `name`、`message` 和 `stack` 进行脱敏，并按与日志条目 `text` 相同的方式在 65,536 个字符处截断每个字段。缺失的 `name` 或 `stack` 默认为 `''`。
+- 除非开启了 [`failOnAppError`](/reference/config#failonapperror)，否则未捕获错误不会导致测试失败。若只让单个测试因此失败，请在其选项中传入 [`{ failOnAppError: true }`](/reference/test#failonapperror)。若只针对部分错误失败，请过滤 `await app.errors.snapshot()` 后再对剩余结果断言。
+
+`logs` 和 `errors` 抛出的错误：
 
 | 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 当前没有正在进行的录制。 |
-| `ENGINE_FAILURE` | 引擎未写入任何视频。 |
+| `UNSUPPORTED_CAPABILITY` | 测试目标的引擎不支持 `app.logs` 或 `app.errors`（例如 `@e2e-dev/mobile` 和 `@e2e-dev/desktop`）。 |
+| `INVALID_ARGUMENT` | 向 `snapshot()` 或 `watch()` 传入了参数，或向 `subscribe()` 传入了非函数的监听器、未知选项或非 `AbortSignal` 的 `signal`。 |
 
-## 相关内容
+<a id="baseurl" />
 
-仅限浏览器的操作位于 [`browser`](/reference/web) 测试夹具上，设备操作位于 [`device`](/reference/mobile) 上。
+### 引擎成员
+
+各测试目标的引擎为 `app` 添加的成员：
+
+| 引擎 | 成员 | 参考 |
+| --- | --- | --- |
+| `web()` | `baseUrl` | [网页端](/reference/web#app) |
+| `mobile()` | `install`、`uninstall`、`isInstalled` | [移动端](/reference/mobile#app) |
+| `electron()` | `userDataDir`、`evaluate`、`menu` | [Electron](/reference/electron#app) |
+
+`app.baseUrl` 是测试目标的 `app.url`（带有本次运行的端口且不含末尾斜杠），用于在浏览器之外发起请求：
+
+```ts
+const health = await request.get(`${app.baseUrl}/api/health`);
+```
+
+</Fold>
+
+## 当应用未打开时
+
+在所有引擎上，在首次调用 `app.open()` 或 `screen.navigate()` 之前，以及调用 `app.close()` 之后，所有屏幕读取和操作都会立即以 `APP_NOT_OPEN` 失败。`context.storage.clear()` 和 `context.storage.set()` 会关闭正在运行的应用并使其保持关闭状态，因此在调用它们之后需要再调用 `app.open()`。
+
+```ts
+await context.storage.clear();
+await app.open();
+```
+
+<a id="restart" />
+<a id="clearstate" />
+<a id="back" />
+<a id="screenshot" />
+<a id="startrecording" />
+<a id="stoprecording" />
+
+<a id="deprecated-members" />
+
+## 迁移
+
+在 `e2e` 0.27.0 中，`app.open()` 改为接受选项对象。在运行时传入路径会抛出 `INVALID_ARGUMENT`。Electron 和桌面端会以 `UNSUPPORTED_CAPABILITY` 拒绝 `screen.navigate()`。桌面端同样会拒绝 `screen.back()`。
+
+在浏览器上，`screen` 始终指向第一个标签页。如需操作其他标签页，请在 `context.waitForScreen()` 或 `context.newScreen()` 返回的屏幕上调用 `navigate()` 或 `back()`，或从 `context.screens()` 中选取。
+
+| 从 `App` 移除的成员 | 替代方案 |
+| --- | --- |
+| `app.open(path)`（浏览器中的活动标签页） | 在网页端和移动端使用 [`screen.navigate(path)`](/reference/screen#screen-navigate)。 |
+| `app.restart()` | `app.open({ restart: true })` |
+| `app.clearState()` | [`context.storage.clear()`](/reference/context#storage)，然后调用 `app.open()` |
+| `app.back()`（浏览器中的活动标签页） | 在网页端、Electron 和移动端使用 [`screen.back()`](/reference/screen#screen-back)。 |
+| `app.screenshot()` | [`screen.screenshot()`](/reference/screen#screen-screenshot) |
+| `app.startRecording()` | [`screen.startRecording()`](/reference/screen#screen-startrecording) |
+| `app.stopRecording()` | [`screen.stopRecording()`](/reference/screen#screen-stoprecording) |
+| `app.baseUrl` | 仅在 `WebApp` 上可用。请从 `@e2e-dev/web` 导入 `test` 或使用 `createTest(config)`。 |

@@ -82,7 +82,7 @@ test('corrects an empty submission', async ({ app, screen }) => {
   await screen.getByTestId('greet').click();
   await expect(screen.getByText('Hello, Ada!', { exact: true })).toBeVisible();
   await expect(screen.getByText('Enter a name first.', { exact: true })).not.toBeVisible();
-  await app.screenshot('greeting');
+  await screen.screenshot('greeting');
 });
 ```
 
@@ -120,8 +120,8 @@ bunx e2e run --video
 | `android.osVersion` | `15` | スケジューリングの参考情報として指定する Android のメジャーバージョン。 |
 
 各ワーカーには、テストランナー上で隔離された agent-device デーモンと、1 つの Limrun インスタンスが割り当てられます。
-デーモンは agent-device の Limrun ドライバーでアプリの操作と録画を行います。
-この連携は、モバイルエンジンと同じ agent-device バージョンに固定されており、割り当て前にその一致を確認します。
+デーモンは独自のホームディレクトリから agent-device の Limrun プラグイン（`@agent-device/limrun`）を読み込んでアプリの操作と録画を行うため、`~/.agent-device` には何もインストールされません。
+この連携は、モバイルエンジンと同じ agent-device およびプラグインのバージョンに固定されており、割り当て前に両者の一致を確認します。
 
 デバイスは 5 分以内に準備とインストールを完了する必要があります。
 セットアップに失敗するとプロバイダーが後片付けを行い、実行の終了時や中断時にはエンジンが取得済みのすべてのデバイスを解放します。
@@ -147,6 +147,6 @@ Limrun の iOS トランスポートは、`locator.press('Enter')` などのキ�
     アプリの起動、権限、モバイルのロケーターを設定します。
   </Card>
   <Card title="モバイル API" icon="code" href="/reference/mobile">
-    device フィクスチャとプロバイダーの契約を確認します。
+    `context` のデバイスメソッドとプロバイダーの契約を確認します。
   </Card>
 </CardGroup>

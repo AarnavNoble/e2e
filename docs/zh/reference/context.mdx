@@ -1,16 +1,16 @@
 ---
 title: context
-description: "e2e 中 context 测试夹具的 API 参考：测试专属的应用客户端、以屏幕形式表示的标签页与窗口，以及用于第二个用户的 context.create()。"
+description: "e2e 中 context 测试夹具的 API 参考：测试专属的应用客户端、以屏幕形式表示的标签页与窗口，以及用于添加其他用户的 launch 测试夹具。"
 ---
 
-`context` 测试夹具代表应用的一个隔离客户端：网页端是浏览器上下文，Electron 和桌面端是应用进程，移动端则是设备上的应用。它持有测试获取到的 `app`、`screen` 和 `agent`，在支持标签页或窗口的引擎上，也包含应用打开的所有其他屏幕。
+`context` 测试夹具代表应用的一个隔离客户端：网页端是浏览器上下文，Electron 和桌面端是应用进程，移动端则是设备上的应用。它持有测试获取到的 `app`、`screen` 和 `agent`、应用的存储、引擎添加的成员（如浏览器上的 `context.cookies()`、设备上的 `context.setLocale()`），以及在支持标签页或窗口的引擎上应用打开的所有其他屏幕。
 
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByRole('button', 'Confirm').tap();
   await expect(screen.getByRole('status')).toHaveText('Paid');
@@ -23,28 +23,117 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 
 ### Context
 
+`screens`、`waitForScreen` 和 `newScreen` 仅在[支持它们的引擎](#what-each-engine-has)上存在。
+
+<Fold>
+
 | 成员 | 返回值 |
 | --- | --- |
 | [`name`, `target`](#name-target) | `string` |
-| [`app`, `screen`, `agent`](#screen-agent) | `App`, `Screen`, `Agent` |
+| [`platform`](#platform) | `string`，测试目标的平台标签 |
+| [`metadata`](#metadata) | 依引擎而定，例如 `WebMetadata` |
+| [`app`, `screen`, `agent`](#app-screen-agent) | `App`、`Screen`、`Agent` |
+| [`storage`](#storage) | `ContextStorage` |
+| [引擎的专属成员](#engine-members) | 依引擎而定 |
 | [`screens`](#screens) | `Promise<readonly WindowScreen[]>` |
 | [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
 | [`newScreen`](#newscreen) | `Promise<WebScreen>` |
-| [`create`](#create) | `Promise<this>` |
-| [`close`](#dispose) | `Promise<void>` |
+| [`dispose`](#dispose) | `Promise<void>` |
 
-`screens`、`waitForScreen` 和 `newScreen` 仅在[支持它们的引擎](#what-each-engine-has)上存在。
+#### `storage`
+
+上下文的持久化存储，以单个不透明 `Blob` 表示：浏览器上为 Cookie 和本地存储，设备上为应用数据。
+
+```ts
+const saved = await context.storage.get();
+await context.storage.set(saved); // a context of the same engine and app
+await context.storage.clear();
+```
+
+| 方法 | 作用 |
+| --- | --- |
+| `get()` | 读取存储。 |
+| `set(storage)` | 用 `get()` 返回的内容替换整个存储，并使应用保持关闭状态。网页端恢复失败时会保留当前打开的标签页。 |
+| `clear()` | 清除存储并使应用保持关闭状态。在 iOS 上，钥匙串项目会保留。如果引擎不支持重置，应用将保持打开状态。 |
+
+调用 `set` 和 `clear` 后应用会保持关闭状态：请紧接着调用 [`app.open()`](/reference/app#open)。
+
+```ts
+await context.storage.clear();
+await app.open();
+```
+
+- `get` 和 `set` 可用于网页端以及[受支持的移动设备](/reference/mobile#session-storage)。在本地 Android 设备上，`get` 会停止应用。在[持久化网页上下文](/reference/web#recovering-a-cdp-transport)或不支持的测试目标上，它们会以 `UNSUPPORTED_CAPABILITY` 失败。
+- `get`、`set` 和 `clear` 受 [`timeout`](/reference/config#timeout) 限制。
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 传入 `set` 的参数不是 `Blob`。 |
+| `SESSION_INVALID` | 传入 `set` 的 `Blob` 不包含该引擎写入的存储数据。 |
+| `ACTION_FAILED`、`ENGINE_FAILURE` | 操作或引擎失败。 |
+| `UNSUPPORTED_CAPABILITY` | 在不支持存储的引擎上调用 `get` 或 `set`，在不支持重置的引擎上调用 `clear`，或在没有 `app.bundleId` 的设备上尚未安装构建产物。 |
+
+<Warning>
+该 Blob 包含凭据。请勿将其写入日志或提交到版本控制中。在串行组内调用 `storage.clear()` 会破坏该组依赖的共享状态：请改为在普通组的 `beforeEach` 中使用。
+</Warning>
+
+#### 引擎成员
+
+测试目标的引擎直接平铺添加到上下文上的成员：用于与 `screen` 并行的确定性平台控制，例如浏览器上的 `context.cookies()` 和设备上的 `context.setLocale()`。
+
+| 引擎 | 成员 | 参考 |
+| --- | --- | --- |
+| `web()` | 路由、Cookie、对话框、下载 | [浏览器](/reference/web#the-browser) |
+| `mobile()` | 设备设置、硬件按键 | [设备](/reference/mobile#device) |
+| `desktop()` | 无 | [桌面端](/reference/desktop#context-members) |
+| `electron()` | 对话框、下载 | [Electron](/reference/electron#context-members) |
+
+```ts
+test('exports a report', async ({ screen, context }) => {
+  await screen.navigate('/reports');
+  const file = await context.waitForDownload(() => screen.getByRole('button', 'Export').tap());
+  expect(file.suggestedFilename).toBe('report.csv');
+});
+```
+
+在未添加该成员的引擎测试目标上，该成员为 `undefined`。通过 [`launch`](#launch) 打开的上下文拥有自己独立的成员。在包含多个引擎测试目标的配置中，可通过检查 [`platform`](#platform) 将 `context` 的类型收窄到单个引擎的成员。
+
+#### `platform`
+
+测试目标的平台标签：`web`、`ios`、`android`、`electron`、`macos`、`windows`，或引擎自定义的字符串。在包含多个引擎测试目标的配置中，检查它可以把 `context` 的类型收窄为对应引擎的成员：
+
+```ts
+if (context.platform === 'ios' || context.platform === 'android') {
+  await context.setLocale('fr-FR');
+}
+```
+
+#### `metadata`
+
+由引擎报告的上下文运行环境信息。每次读取都会获取当前值，因此引擎较晚获知的值（例如浏览器版本）在已知后即可读到。
+
+| 引擎 | `metadata` |
+| --- | --- |
+| `web()` | `{ browser, version }`：`'chromium'`、`'firefox'` 或 `'webkit'`，以及运行中浏览器报告的版本 |
+| `mobile()` | `{ deviceId, deviceName, session }`：模拟器 UDID 或 Android 序列号、设备名称以及其 agent-device 会话 |
+| `desktop()` | `{ driverVersion }`：驱动程序的版本 |
+| `electron()` | `{ version, chromium }`：Electron 和 Chromium 的版本，已知前为 `undefined` |
+
+不报告任何元数据的引擎会将其留空。
 
 #### `name`, `target`
 
-测试自带的上下文其 `name` 为 `default`，通过 [`create`](#create) 创建的上下文其 `name` 为传入的名称。`target` 是该上下文所运行的配置测试目标名称。
+测试自带上下文的 `name` 为 `default`。每个额外上下文的 `name` 为你传给 [`launch`](#launch) 的名称。`target` 是运行该上下文的配置测试目标名称。
+
+<a id="screen-agent" />
 
 #### `app`, `screen`, `agent`
 
-该上下文专属的 [`app`](/reference/app)、[`screen`](/reference/screen) 和 [`agent`](/reference/agent)。在测试自带的上下文上，它们与同名测试夹具是同一对象。
+该上下文专属的 [`app`](/reference/app)、[`screen`](/reference/screen) 和 [`agent`](/reference/agent)。在测试自带的上下文上，它们与同名测试夹具是同一对象，包括通过 [`test.extend()` 覆盖的版本](/reference/test#extending-a-fixture)。声明使用 `context` 的代码会像直接声明它们一样触发其覆盖项的初始化，但需要该代码的覆盖项除外：包装 `context` 成员的测试夹具与声明使用该测试夹具的 `screen` 覆盖项之间不会构成循环，且该测试夹具看到的上下文持有内置 `screen`。通过 [`launch`](#launch) 打开的上下文拥有自己独立的内置测试夹具。内置 `app` 与 `context.app` 共享相同的[生命周期方法](/reference/app)。
 
 ```ts
-test('same objects', async ({ screen, context }) => {
+test('same objects', async ({ app, screen, context }) => {
+  expect(context.app).toBe(app);
   expect(context.screen === screen).toBe(true);
 });
 ```
@@ -53,7 +142,7 @@ test('same objects', async ({ screen, context }) => {
 
 #### `screens`
 
-返回当前所有已打开的屏幕：`screen` 排在第一位，其余按打开顺序排列。该方法不会等待屏幕打开。如果引擎暂时无法列举屏幕，会持续重试直到调用超时；`waitForScreen`、`screen.title` 和 `screen.isClosed` 也是如此。
+返回所有物理窗口：如果主窗口已打开则排在第一位，其余按打开顺序排列。列出的窗口在重启后保持其身份；旧窗口保持关闭，而 `context.screen` 会跟随新替换的窗口。该方法不会等待屏幕打开。如果引擎暂时无法列举屏幕，会持续重试直到调用超时；`waitForScreen`、`screen.title` 和 `screen.isClosed` 也是如此。
 
 ```ts
 const all = await context.screens();
@@ -61,10 +150,10 @@ const [receipt] = await context.screens({ title: /^Receipt/ });
 ```
 
 - `title` 按标题筛选屏幕：字符串需完全匹配整个标题，`RegExp` 按正则测试。
-- `url` 以同样方式按 URL 筛选。桌面窗口没有 URL，因此不匹配任何 `url` 条件。
+- `url` 以同样方式按 URL 筛选。桌面窗口没有 URL，因此即使 `{ url: /.*/ }` 也不会匹配任何窗口。查找桌面窗口请使用 `title`。
 - 在整个测试期间，同一个屏幕始终是同一个对象，因此可以直接用 `===` 比较两次返回的结果。
 
-| 抛出错误 | 触发条件 |
+| 抛出的错误 | 触发条件 |
 | --- | --- |
 | `INVALID_ARGUMENT` | 传入了除 `title` 和 `url` 之外的选项，或选项值既不是字符串也不是 `RegExp`。 |
 
@@ -81,93 +170,114 @@ const settings = await context.waitForScreen(
 
 - 新屏幕不会成为[活动屏幕](#which-screen-a-call-goes-to)，`screen` 仍保持为首个屏幕。
 - 它会返回触发函数运行前尚未打开的第一个新屏幕，并在触发函数返回后继续等待。
-- 超时从调用开始计时，包含触发函数自身的耗时。
+- 超时从调用开始计时，并包含触发函数自身的耗时。
 - 打开后立即自行关闭的屏幕（例如打印或登录弹窗）会被错过。
-- 如果触发函数抛出异常，会直接以其原始错误失败。
-- 该调用会记录为一个名为 `context.waitForScreen` 的步骤。
+- 如果触发函数抛出异常，会以其自身错误失败。
+- 该操作会记录为名为 `context.waitForScreen` 的步骤。
 
-对于应用自行打开的屏幕，可传入[匹配器](#screens)代替触发函数。它会解析为第一个匹配的已打开屏幕（包括调用时已打开的屏幕），否则等待符合条件的屏幕打开。
+对于应用自行打开的屏幕，可传入[匹配条件](#screens)而非触发函数。它会解析为第一个匹配的已打开屏幕（包括调用前已打开的），并等待匹配的屏幕打开。在桌面端，带 `url` 的匹配条件始终会超时，即使 `title` 匹配。
 
 ```ts
 const updates = await context.waitForScreen({ title: 'Updates' });
 const docs = await context.waitForScreen({ url: /\/docs\// });
 ```
 
-| 抛出错误 | 触发条件 |
+| 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 第一个参数既不是函数，也不是包含 `title` 或 `url` 的匹配器；或传入了除 `timeout` 之外的选项。 |
-| `ACTION_FAILED` | 未在规定时间内出现新屏幕或匹配屏幕。使用匹配器时，错误消息会列出当前所有已打开屏幕的标题。 |
+| `INVALID_ARGUMENT` | 第一个参数既不是函数，也不是包含 `title` 或 `url` 的匹配条件；或传入了除 `timeout` 之外的选项。 |
+| `ACTION_FAILED` | 在超时前未打开新屏幕或匹配的屏幕。使用匹配条件时，错误消息会列出当前已打开屏幕的标题。 |
 
 #### `newScreen`
 
-仅支持网页端。打开一个共享当前上下文 cookie 与存储的空白标签页。它既不会成为活动标签页，也不会成为 `screen`。
+仅限网页端。使用当前上下文的 Cookie 和存储打开一个新标签页，可为空白页或指定 `url`。新标签页会在后台打开。必须先调用 `app.open()` 或 `screen.navigate()`，否则调用会以 `APP_NOT_OPEN` 失败。
 
 ```ts
-const second = await context.newScreen();
-await second.goto('/settings');
+const second = await context.newScreen('/settings');
 ```
 
-#### `create`
+<a id="dispose" />
 
-在同一测试目标上为当前测试创建另一个上下文：相当于第二个用户，拥有独立的 cookie、存储和应用数据。
+#### `dispose`
+
+永久释放通过 [`launch`](#launch) 打开的上下文，并取消其上挂起的调用（这些调用会以 `CANCELLED` 失败）。重复调用会返回同一个 Promise。使用 `await using` 可在代码块结束时自动关闭它。如需关闭应用但保留上下文，请调用 [`app.close()`](/reference/app#close)。
 
 ```ts
-test('two users', { sessions: ['reviewer'] }, async ({ context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
-  await reviewer.app.open('/inbox');
-  await reviewer.screen.getByRole('link', 'Drafts').tap();
+await using reviewer = await launch({ name: 'reviewer' });
+await reviewer.dispose(); // or let await using do it
+```
+
+| 抛出的错误 | 触发条件 |
+| --- | --- |
+| `INVALID_ARGUMENT` | 在测试自带的上下文上调用（该上下文随测试结束而关闭）。 |
+
+</Fold>
+
+<Fold>
+
+<a id="create" />
+
+### `launch`
+
+请求 `launch` 测试夹具即可在测试中添加另一位用户。测试自带的 `context` 是第一位用户。如需打开共享同一组 Cookie 的标签页，请使用 [`context.newScreen()`](#newscreen)。
+
+```ts
+test('two users', { sessions: ['reviewer'] }, async ({ context: author, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await author.screen.navigate('/drafts');
+  await reviewer.screen.navigate('/inbox');
+});
+```
+
+传入已配置的测试目标名称即可在同一个测试中驱动另一个应用。配合 [`createTest(config)`](/reference/test#createtest)，TypeScript 会根据所指定的测试目标推断上下文方法和允许的 `overrides`。
+
+```ts
+test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
+  const phone = await launch({ name: 'buyer', target: 'ios' });
+  await screen.navigate('/login');
+  await phone.app.open();
+  await phone.screen.getByRole('button', 'Approve').tap();
+  await expect(screen.getByText('Welcome')).toBeVisible();
 });
 ```
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
 | `name` | `string` | 必填 |
+| `target` | `string` | 当前测试的测试目标 |
+| `overrides` | 引擎专属对象 | 引擎默认值 |
+| `signal` | `AbortSignal` | - |
 | `session` | `string` | - |
+| `storage` | `Blob` | - |
 
-- `name` 是该上下文在报告中的名称。长度须为 1 到 64 个 ASCII 字母、数字、`_`、`.` 或 `-`，且在测试当前已打开的上下文中唯一。名称比较不区分大小写：`Reviewer` 与 `reviewer` 视为同一名称，且拒绝使用 `default`、`video` 和 `launch-<n>`。
-- `session` 是准备测试保存的会话名称。测试必须在 [`sessions`](/reference/test#sessions) 或 `session` 选项中列出该会话，以确保准备测试先运行。不传 `session` 时，上下文以未登录状态启动。
-- 在网页端引擎上，新上下文是测试所在浏览器中的第二个浏览器上下文：不会启动第二个浏览器，浏览器提供方也不会额外租用实例。在 Electron 上会启动第二个应用进程。它沿用测试目标配置的应用，不会重新启动应用命令。
-- 它拥有专属的 `app`、`screen` 和 `agent`，以及与测试上下文相同的屏幕成员。它没有 `browser` 或 `electron` 测试夹具：请使用其屏幕上的 `url` 和 `evaluate`，在网页端还可使用 `goto`。
-- 报告会将它的步骤归类在 `name` 下。如果测试录制视频，其视频保存为 `video/<name>.webm`，后续分段为 `video/<name>~part<n>.webm`。它的智能体步骤也有各自独立的录制记录。
-- 上下文关闭后再次使用同一名称时，文件会分别保存为 `<name>~2`、`<name>~3` 等。
-- 它会在测试结束时关闭，也可通过 [`close`](#dispose) 提前关闭。
+- `name` 使用 1 到 64 个 ASCII 字母、数字、`_`、`.` 或 `-`。纯点号组成的名称、`default` 和 `video` 为保留名称。名称在同一次测试尝试的所有测试目标间不区分大小写且必须唯一，即使已调用 [`dispose()`](#dispose) 亦然。仅当引擎在打开会话前就失败时，才可用同一名称重试；已打开的会话即使客户端准备失败也可能留下录制。请勿在名称中包含机密值，运行器会拒绝包含已知机密值的名称。
+- 在同一测试目标上，各客户端共享引擎运行时。默认情况下，本地网页端客户端共享同一个浏览器，但各自拥有独立的 Cookie 和存储。使用 `scope: 'attempt'` 的提供方会为每个客户端租用独立浏览器。配置了 `app` 的提供方（例如 [smol](/integrations/smol)）还会为每个浏览器运行一份应用实例。Electron 会启动另一个应用进程。移动端会使用本地设备池中的另一台空闲设备，除非传入 `session` 或 `storage` 来[恢复快照](/reference/mobile#session-storage)，否则会保留该设备上的应用数据。
+- 不同的测试目标会获得自己的运行时。请在测试超时中为启动时间留出余量。`launch` 会跳过该测试目标的准备测试，并拒绝声明了 `app.command` 的测试目标，请为该测试目标单独启动服务。
+- 通过 `overrides` 传入仅作用于此客户端的普通 JSON 对象。[网页端](/reference/web#per-context-options)接受 `viewport`、`locale`、`timezoneId`，以及本地浏览器下的 `dedicatedProcess`。在[本地移动端测试目标](/reference/mobile#device-option)上，可传入 `device` 选择一台空闲设备。
+- 使用 `signal` 取消该客户端的打开及后续操作。
+- 在测试自身的测试目标上，`session` 会恢复测试的 [`sessions`](/reference/test#sessions) 或 `session` 选项中列出的已保存会话。也可以通过 `storage` 传入来自相同引擎和应用的 [storage Blob](/reference/core#storage)。若两者均未提供，全新的浏览器上下文会以未登录状态启动。
 
-| 抛出错误 | 触发条件 |
+每个客户端都拥有自己的 `app`、`screen`、`agent`、`storage` 和引擎成员。交互前请先打开应用或导航。在 `e2e run` 中，测试会关闭其所有客户端，即使发生超时也是如此。如果运行器断开连接，工作进程在退出前最多会等待 `cleanupTimeout` 以完成客户端清理。在 [MCP](/reference/mcp#running-a-test) 中，`open_session {test}` 会结合 `launch` 运行测试，`close_session` 会关闭剩余客户端。交互式 `run_code` 没有 `launch` 测试夹具。独立导入的 [`launch`](/reference/core#launch) 拥有自己的生命周期，不会计入测试报告。
+
+CLI 报告会用名称标注每个客户端的步骤。截图、下载和手动录制保存在尝试目录的 `contexts/<name>/` 下，客户端的[应用日志](/reference/config#app-log-files)保存在 `logs/<name>.jsonl`。测试的视频策略同样适用于每个客户端的视频，保存为 `video/<name>.webm`，后续分段命名为 `video/<name>~part<n>.webm`。当客户端名称由三个或更多数字组成时，运行器会在文件名中的客户端名称前插入 `~`；例如 `001` 通常记录到 `video/~001.webm`。串行测试会保留尝试 ID 前缀。由于运行器会在磁盘上转义如 `CON` 和末尾点号之类的名称，请从报告中读取路径。回放会结合名称、两个测试目标以及引擎的回放设置，因此跳过某次 `launch` 会保留其他客户端的记录。
+
+| 抛出的错误 | 触发条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | `name` 违反上述规则或与已打开的上下文重名、传入未知选项，或 `session` 不是有效名称。 |
-| `INVALID_CONFIG` | `session` 指定的会话既未列在测试的 `sessions` 中，也未列在 `session` 中。 |
-| `UNSUPPORTED_CAPABILITY` | 引擎每个测试仅支持单个上下文：桌面端、移动端，以及使用 `connect.reconnectEndpoint`、`scope: 'attempt'` 浏览器提供方，或在每个浏览器旁运行应用的提供方（例如带 `app` 的 [smol](/integrations/smol)）的网页端测试目标。此外在 `beforeAll` 或 `afterAll` 钩子中，以及在 `e2e mcp` 或 [`openHost`](/reference/runner) 会话中（没有测试负责关闭该上下文）也会抛出此错误。 |
+| `INVALID_ARGUMENT` | 缺失、无效或重复使用的 `name`；未知选项；无效的 `signal`、`storage`、`session` 或 `overrides`；或同时传入了 `session` 和 `storage`。 |
+| `UNKNOWN_TARGET` | 没有配置该名称的测试目标。 |
+| `INVALID_CONFIG` | 测试未列出该会话。 |
+| `UNSUPPORTED_CAPABILITY` | 引擎无法打开另一个客户端、资源已被占用，或不同测试目标声明了 `app.command` 或被要求恢复已保存会话。当测试开启了 [`failOnAppError`](/reference/config#failonapperror) 且该客户端的引擎不支持报告错误时也会抛出。 |
+| `ENGINE_FAILURE` | 另一个客户端暂时占用了最后一个运行时槽位，或已取消的预留仍在释放中。如已配置重试，测试可以进行重试。 |
+| `POLICY_DENIED` | `overrides` 中包含 `Secret`。 |
+| `CANCELLED` | 启动期间 `signal` 中止或测试阶段结束。 |
+| `SESSION_MISMATCH`、`SESSION_EXPIRED`、`SESSION_INVALID` | [storage Blob](/reference/core#storage) 属于不同的应用或引擎、已过期或包含无效数据。 |
 
-#### `close`
-
-关闭由 `create` 创建的上下文，并取消其上仍在运行的所有调用（这些调用会以 `CANCELLED` 失败）。重复关闭不会执行任何操作。
-
-```ts
-await reviewer.close();
-```
-
-| 抛出错误 | 触发条件 |
-| --- | --- |
-| `INVALID_ARGUMENT` | 在测试自带的上下文上调用（它会随测试结束自动关闭）。 |
+</Fold>
 
 ### 屏幕
 
-屏幕在网页端是标签页，在 Electron 和桌面端是窗口，在移动端是设备上的应用。上下文中的每个屏幕都拥有完整的 [`screen` API](/reference/screen)，在支持标签页或窗口的引擎上还提供以下成员（具体支持情况见[各引擎支持情况](#what-each-engine-has)）：
+屏幕在网页端是一个标签页，在 Electron 和桌面端是一个窗口，在设备上则是应用本身。上下文的每个屏幕都拥有完整的 [`screen` API](/reference/screen)，并在[支持标签页或窗口的引擎](#what-each-engine-has)上提供以下成员：
 
-| 成员 | 返回值 |
-| --- | --- |
-| [`title`](#screen-title) | `Promise<string>` |
-| [`isClosed`](#screen-isclosed) | `Promise<boolean>` |
-| [`isActive`](#screen-isactive) | `Promise<boolean>` |
-| [`activate`](#screen-activate) | `Promise<void>` |
-| [`close`](#screen-close) | `Promise<void>` |
-| [`url`](#screen-url) | `Promise<string>` |
-| [`goto`](/reference/screen#screen-navigate) | `Promise<void>` |
-| [`locator`](#screen-locator) | `Locator` |
-| [`evaluate`](#screen-evaluate) | `Promise<T>` |
-| [`reload`](#screen-reload) | `Promise<void>` |
-
-每次调用都会在后台直接作用于该屏幕。只有 `activate()` 会将其设为活动屏幕。`screen` 测试夹具同样具备这些成员。
+每次调用都会在后台直接作用于该屏幕。只有调用 `activate()` 才会使其成为活动屏幕。`screen` 测试夹具同样拥有这些成员。
 
 ```ts
 const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
@@ -176,72 +286,127 @@ await popup.getByRole('button', 'Print').tap();
 await popup.close();
 ```
 
+<Fold>
+
+| 成员 | 返回值 |
+| --- | --- |
+| [`title`](#screen-title) | `Promise<string>` |
+| [`isClosed`](#screen-isclosed) | `Promise<boolean>` |
+| [`isActive`](#screen-isactive) | `Promise<boolean>` |
+| [`activate`](#screen-activate) | `Promise<void>` |
+| [`close`](#screen-close) | `Promise<void>` |
+| [`logs`, `errors`](#screen-logs-and-screen-errors) | `LogStream<LogEntry>`、`LogStream<AppError>` |
+| [`url`](#screen-url) | `Promise<string>` |
+| [`waitForURL`](#screen-waitforurl) | `Promise<void>` |
+| [`locator`](#screen-locator) | `Locator` |
+| [`evaluate`](#screen-evaluate) | `Promise<T>` |
+| [`reload`](#screen-reload) | `Promise<void>` |
+| [`forward`](#screen-forward) | `Promise<void>` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`、`WebMouse` |
+
 #### `screen.title`
 
-用户看到的标题：文档标题或窗口标题栏。屏幕关闭后调用会以 `ACTION_FAILED` 失败：`the screen has closed; context.screens() lists the open ones`。
+文档标题或窗口标题。在网页端和 Electron 上，该读取仅针对当前屏幕。如果渲染进程超过操作超时时间，会触发 `ACTION_FAILED`。如果应用未打开，`title()` 会以 `APP_NOT_OPEN` 失败。如果应用已打开但该屏幕已关闭，则会以 `ACTION_FAILED` 失败。
 
 #### `screen.isClosed`
 
-屏幕是否已关闭。
+返回该屏幕是否已关闭。
 
 #### `screen.isActive`
 
-是否为当前的[活动屏幕](#which-screen-a-call-goes-to)。关闭后返回 `false`。
+返回该屏幕是否为[活动屏幕](#which-screen-a-call-goes-to)。关闭后返回 `false`。
 
 #### `screen.activate`
 
-将其设为[活动屏幕](#which-screen-a-call-goes-to)。Electron 还会将其置于前台。`@e2e-dev/web` 的有头模式浏览器会继续显示原先展示的标签页，桌面端则保持窗口位置不变。该调用会记录为一个名为 `screen.activate` 的步骤。
+将此屏幕设为[活动屏幕](#which-screen-a-call-goes-to)。Electron 还会将该窗口置于前台。`@e2e-dev/web` 的有头模式浏览器会继续显示原先显示的标签页，桌面端则保持窗口位置不变。该操作会记录为名为 `screen.activate` 的步骤。
 
 #### `screen.close`
 
-关闭该屏幕。关闭已关闭的屏幕不会执行任何操作。该调用会记录为一个名为 `screen.close` 的步骤。
+关闭该屏幕。对已关闭的屏幕再次调用不会执行任何操作。该操作会记录为名为 `screen.close` 的步骤。
+
+#### `screen.logs` 和 `screen.errors`
+
+收集本次测试尝试期间此标签页或窗口的控制台消息和未捕获错误，按从旧到新排序。两个流与收集所有屏幕条目的 [`app.logs`](/reference/app#logs) 和 [`app.errors`](/reference/app#errors) 共享相同的 `snapshot()`、`watch()`、`subscribe()` 方法、条目上限和机密值脱敏机制。
+
+```ts
+const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
+await expect(popup.getByText('Paid')).toBeVisible();
+expect(await popup.errors.snapshot()).toEqual([]);
+```
+
+- 在后台读取，不会切换活动屏幕。
+- 标签页或窗口关闭后仍会保留已记录的条目。
+- 包含该标签页的 iframe 和专用 Worker 的条目。Service Worker 运行在任何单个标签页之外，因此其控制台消息仅出现在 `app.logs` 中。
+- 在 Electron 上，主进程控制台输出仅出现在 `app.logs` 中。来自其他站点的 Worker 和 frame 不会报告日志或错误。
+- 在不支持日志或错误的引擎（如桌面端）上抛出 `UNSUPPORTED_CAPABILITY`。
 
 #### `screen.url`
 
-网页端和 Electron。页面当前的 URL。
+网页端和 Electron。返回页面的当前 URL。
 
-#### `screen.goto`
+#### `screen.waitForURL`
 
-网页端。导航该标签页，行为与选项均与导航活动标签页的 [`browser.goto`](/reference/web#goto) 相同。
+网页端和 Electron。等待该屏幕的 URL 匹配：传入字符串时作为相对于 `app.url` 的 URL glob，或传入 `RegExp`。Electron 接受绝对 URL 或 `RegExp`。受测试超时或自身的 `timeout` 选项限制。
+
+```ts
+await screen.getByRole('button', 'Pay').tap();
+await screen.waitForURL('**/receipt');
+```
 
 #### `screen.locator`
 
-网页端和 Electron。在此屏幕上创建 CSS 定位器，用于定位没有角色、标签、文本或测试 ID 的元素。在网页端也支持 XPath 和 `{ within }`，与 [`browser.locator`](/reference/web#locator) 一致。
+网页端和 Electron。该屏幕上的 CSS 定位器，适用于没有角色、标签、文本或测试 ID 的元素。在网页端还支持 XPath 和 `{ within }`：请参阅 [`locator`](/reference/web#locator)。
 
 #### `screen.evaluate`
 
-网页端和 Electron。在该屏幕的页面中运行受信任的测试代码，输入输出均为 JSON，规则与网页端的 [`browser.evaluate`](/reference/web#evaluate) 以及 Electron 上[窗口的 `evaluate`](/reference/electron#windows-and-the-active-window) 相同。
+网页端和 Electron。在该屏幕的页面中运行受信任的测试代码，输入输出均为 JSON，遵循网页端 [`screen.evaluate`](/reference/web#evaluate) 和 Electron [窗口 `evaluate`](/reference/electron#windows-and-the-active-window) 的规则。
 
 #### `screen.reload`
 
-仅限 Electron。重新加载窗口文档，并在加载完成后返回。
+网页端和 Electron。重新加载页面并等待其重新加载完成。可传入 `{ timeout }` 覆盖本次调用的默认超时。
 
 ```ts
-const theme = await popup.evaluate(() => localStorage.getItem('theme'));
+await popup.reload();
 ```
 
-## 调用作用于哪个屏幕
+#### `screen.forward`
 
-- `screen` 和 `app` 在整个测试期间始终停留在首个屏幕：即自上次启动、重启或 `app.clearState()` 以来应用显示的第一个标签页或窗口。弹窗或第二个窗口绝不会改变它们的指向。如果其他屏幕处于活动状态而 `screen` 上的定位器或断言找不到元素，错误消息会附带提示，指向 `context.waitForScreen()` 和 `context.screens()`。
-- 通过 `context.screens()`、`waitForScreen()` 或 `newScreen()` 获取的屏幕始终只读取并操作自身，无论当前哪个屏幕处于活动状态。
-- 智能体、引擎自身的测试夹具（`browser`、`electron`、`desktop`）以及针对它们的匹配器（例如 `expect(browser).toHaveURL()`）作用于活动屏幕。在调用 `activate()` 或智能体执行 `switch_tab` 之前，活动屏幕就是首个屏幕。
-- 如果首个屏幕在仍有其他屏幕打开时关闭，`screen` 和 `app` 上的调用会以 `ACTION_FAILED` 失败，绝不会转而读取其他屏幕。调用 `app.restart()` 会开启新的首个屏幕；关闭其余所有屏幕后，下一个打开的屏幕也会成为新的首个屏幕。
-- 定位器归属于创建它的屏幕。将其传给另一个屏幕的方法会抛出 `INVALID_LOCATOR`。来自引擎测试夹具的定位器（例如 `browser.locator()`）可用于任意屏幕。
+仅限网页端。在标签页的历史记录中前进一次。反向导航请使用 [`screen.back()`](/reference/screen#screen-back)。
 
-引擎测试夹具上的标签页与窗口句柄已弃用，最早将于 2027 年 6 月 7 日移除：
+#### `screen.keyboard`, `screen.mouse`
 
-| 已弃用 | 替代用法 |
+在网页端和 Electron 上，[`screen.keyboard`](/reference/screen#keyboard) 额外提供 `down(key)`、`up(key)` 和 `insertText(text)`。使用 `screen.mouse` 可通过 `move`、`wheel`、`down` 和 `up` 以视口 CSS 像素发送指针输入。
+
+```ts
+await screen.keyboard.down('Shift');
+await screen.mouse.move(120, 300);
+await screen.mouse.down();
+await screen.mouse.move(420, 300);
+await screen.mouse.up();
+await screen.keyboard.up('Shift');
+```
+
+</Fold>
+
+## 调用会作用于哪个屏幕
+
+- 在整个测试期间，`screen` 始终指向首个屏幕：即自上次启动应用的 `app.open()` 以来应用显示的第一个标签页或窗口。弹窗或第二个窗口拥有各自独立的屏幕。当另一个屏幕处于活动状态、而 `screen` 上的定位器或断言找不到任何内容时，其错误信息会提示使用 `context.waitForScreen()` 和 `context.screens()`。
+- 通过 `context.screens()`、`waitForScreen()` 或 `newScreen()` 获取的屏幕始终只读取和操作自身，无论当前活动的是哪个屏幕。
+- [视频录制](/reference/screen#screen-startrecording)始终跟随活动屏幕，即使你是在后台标签页上启动的。
+- 智能体作用于活动屏幕。断言则检查你传给 `expect()` 的屏幕。
+- 当首个屏幕关闭而其他屏幕仍打开时，`screen` 上的调用会以 `ACTION_FAILED` 失败，绝不会转而读取其他屏幕。在网页端，`app.open()` 或 `screen.navigate(url)` 会打开一个新的首个标签页并保留其他标签页。
+- 定位器归属于创建它的屏幕。将其传给另一个屏幕的方法会触发 `INVALID_LOCATOR`。使用 `filter({ has })` 或 `or()` 组合来自不同屏幕的定位器也是如此，两个定位器必须从同一个屏幕对象构建。即使 `context.screen` 与列出的第一个屏幕指向同一个标签页，也只有 `context.screen` 会在应用重启后继续跟随新页面。
+
+为每个标签页使用独立的屏幕对象。
+
+| 已移除 | 替代方案 |
 | --- | --- |
-| `browser.tabs()`、`electron.windows()`、`desktop.windows()` | `context.screens()` |
-| `browser.waitForPopup()`、`electron.waitForWindow()`、`desktop.waitForWindow()` | `context.waitForScreen(trigger)`，若需要智能体或引擎测试夹具作用于该屏幕再调用 `activate()` |
-| `electron.window()`、`desktop.window()` | `context.waitForScreen({ title, url })` |
-| `browser.newTab()` | `context.newScreen()`，随后调用 `activate()` |
-| `electron.activeWindow()` | 在屏幕上调用 `isActive()` |
-| `BrowserTab`、`ElectronWindow`、`DesktopWindow`、`WindowMatcher` | `WebScreen`、`ElectronScreen`、`WindowScreen`、`ScreenMatcher` |
+| `browser.tabs()` | `context.screens()` |
+| `browser.waitForPopup()` | `context.waitForScreen(trigger)`，然后调用 `activate()` 切换标签页 |
+| `browser.newTab()` | `context.newScreen()`，然后调用 `activate()` |
+| `BrowserTab` | `WebScreen` |
 
-已弃用的等待标签页或窗口的方法会同时将其设为活动屏幕；`context.waitForScreen()` 则不会。
-
-要让智能体在弹窗中操作，请先激活该弹窗：
+要让智能体在弹窗中操作，请先激活它：
 
 ```ts
 const popup = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
@@ -249,24 +414,37 @@ await popup.activate();
 await agent.act('Pay with the saved card');
 ```
 
-## 各引擎支持情况
+## 各引擎支持的成员
 
 | 成员 | 网页端 | Electron | 桌面端 | 移动端 |
 | --- | --- | --- | --- | --- |
-| `context.screens`、`context.waitForScreen` | 支持 | 支持 | 支持 | - |
-| `context.newScreen` | 支持 | - | - | - |
-| 屏幕上的 `title`、`isClosed`、`isActive`、`activate`、`close` | 支持 | 支持 | 支持 | - |
-| 屏幕上的 `url`、`locator`、`evaluate` | 支持 | 支持 | - | - |
-| 屏幕上的 `goto` | 支持 | - | - | - |
-| 屏幕上的 `reload` | - | 支持 | - | - |
-| 屏幕上的 [`keyboard.dismiss`](/reference/screen#screen-keyboard-dismiss) | - | - | - | 支持 |
-| `context.create` | 支持 | 支持 | - | - |
-| `context.create({ session })` | 支持 | - | - | - |
+| `context.screens`、`context.waitForScreen` | 是 | 是 | 是 | - |
+| `screen.navigate` | 是 | - | - | 是 |
+| `screen.back` | 是 | 是 | - | 是 |
+| `context.newScreen` | 是 | - | - | - |
+| 屏幕上的 `title`、`isClosed`、`isActive`、`activate`、`close` | 是 | 是 | 是 | - |
+| 屏幕上的 `url`、`waitForURL`、`evaluate` | 是 | 是 | - | - |
+| 屏幕上的 `locator` | 是 | 是 | - | 是 |
+| 屏幕上的 `reload`、`keyboard.down`、`keyboard.up`、`mouse` | 是 | 是 | - | - |
+| 屏幕上的 `keyboard.insertText` | 网页端 | 是 | - | - |
+| 屏幕上的 `forward` | 是 | - | - | - |
+| 屏幕上的 `logs`、`errors` | 是 | 是 | - | - |
+| 屏幕上的 [`keyboard.dismiss`、`keyboard.isShown`](/reference/mobile#screen) | - | - | - | 是 |
+| `context.storage.get`、`context.storage.set` | 是 | - | - | [是，仅限受支持设备](/reference/mobile#session-storage) |
+| 同一测试目标上的 [`launch({ name })`](#launch) | 是 | 是 | - | 是 |
+| `launch({ name, session })` | 是 | - | - | [是，仅限受支持的本地设备](/reference/mobile#session-storage) |
 
-从引擎包导入 `test` 时，标记为 `-` 的成员会产生类型错误，唯有一处例外：`context.create({ session })` 在 Electron 上可通过编译，但 Electron 上没有准备测试可以保存会话以供指定。在未启用全新浏览器上下文的网页端测试目标上调用 `context.create()`，或在测试自带的上下文上调用 `close()`，会在编译时通过、运行时失败。
+短横线通常表示使用对应引擎的 `test` 或 [`createTest`](/reference/test#createtest) 时会产生类型错误。少数调用可以通过编译，但在运行时失败。
+
+- `screen.navigate()` 在 Electron 和桌面端抛出 `UNSUPPORTED_CAPABILITY`。在桌面端，`screen.back()` 也是如此。
+- `context.storage.get()` 和 `context.storage.set()` 在 Electron、桌面端和不受支持的移动设备上抛出 `UNSUPPORTED_CAPABILITY`。
+- `launch({ name, session })` 在无法保存会话的 Electron 以及租用设备上会失败。第二个移动端上下文需要本地设备池中的另一台空闲设备。
+- `launch({ name })` 在没有独立浏览器上下文的网页端测试目标上会失败。
+- `dispose()` 在测试自带的上下文上会失败。
+- 屏幕上的 `logs` 和 `errors` 在桌面端抛出 `UNSUPPORTED_CAPABILITY`。
 
 移动端测试目标只有一个屏幕。Electron 和桌面端引擎不保存会话。
 
 ## 相关内容
 
-[`screen`](/reference/screen) 介绍了所有屏幕通用的查询与操作。[标签页](/reference/web#tabs) 介绍了 `browser` 测试夹具的标签页方法，[身份验证](/authentication#two-users-in-one-test) 演示了在同一测试中使用第二个用户。
+[`screen`](/reference/screen) 包含所有屏幕通用的查询和操作。[标签页](/reference/web#tabs)涵盖浏览器的标签页方法，[身份验证](/authentication#two-users-in-one-test)展示了如何在单个测试中使用两位用户。

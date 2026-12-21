@@ -51,6 +51,10 @@ $ npx e2e --version
 
 ### 命令
 
+未列出默认值的选项，只有显式传入时才启用。
+
+<Fold>
+
 | 命令 | 说明 |
 | --- | --- |
 | [`e2e init`](#e2e-init) | 生成项目脚手架 |
@@ -58,6 +62,7 @@ $ npx e2e --version
 | [`e2e logout`](#e2e-logout) | 清除已保存的登录信息 |
 | [`e2e models`](#e2e-models) | 列出已保存登录信息可用的模型 |
 | [`e2e mcp`](#e2e-mcp) | 通过 MCP 提供实时会话 |
+| [`e2e session`](#e2e-session) | 从 CLI 驱动实时会话 |
 | [`e2e run`](#e2e-run) | 运行测试 |
 | [`e2e explore`](#e2e-explore) | 围绕目标探索应用 |
 | [`e2e list`](#e2e-list) | 输出运行所选的测试 |
@@ -69,11 +74,11 @@ $ npx e2e --version
 | [`e2e feedback`](#e2e-feedback) | 向 e2e 团队发送反馈 |
 | [`e2e telemetry`](#e2e-telemetry) | 显示或切换使用遥测 |
 
-未列出默认值的选项，只有显式传入时才启用。
-
 #### `e2e init`
 
 生成项目脚手架，并将 `e2e` 添加到 `devDependencies`。跳过已有的配置和测试文件。
+
+对于新配置，未传入 `--gateway` 而使用 `--yes` 时会选择 Vercel AI Gateway。编码智能体应先询问要使用哪个登录方式并等待你的选择。传入 `--gateway codex`、`--gateway claude-code` 或 `--gateway copilot` 可使用已有登录。如果只需要定位器，请选择 `--gateway none`。
 
 <CodeGroup>
 ```bash npm
@@ -142,10 +147,11 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | 创建的文件 | 内容 |
 | --- | --- |
 | `package.json` | 不存在时创建为私有 ESM 包；已存在时只添加缺少的依赖项和脚本。同系列包（`@e2e-dev/core`、`@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/electron`、`@e2e-dev/desktop`）使用随 CLI 发布版本的脱字符版本范围；CLI 为预发布版本时，使用该精确版本。如果不存在，则添加运行 `e2e run` 的 `test:e2e` 脚本 |
-| `e2e.config.ts` | 每个所选引擎一个测试目标，应用位于其 `app` 中。Playwright 将 `APP_URL`（默认 `http://localhost:3000`）读入 `app.url`，并在注释中展示 `app.command`。在 Next.js 或 Vite 应用中，则会改为设置 `app.url` 和 `app.command`；参阅 [Next.js 应用](#nextjs-apps)和 [Vite 应用](#vite-apps)。移动端在 iOS 上设置 `app: { bundleId: 'Settings' }`，在 Android 上使用 `com.android.settings`，并设置 `workers: 1`。桌面端设置 `app: { bundleId: 'com.apple.calculator' }`。选择网关时，`agents.default` 为 `{ model, system }` |
-| `tests/example.e2e.ts` | 仅在生成新配置时创建。一个在任意页面上都能通过的应用打开测试，以及一段注释掉的智能体测试。设备配置则使用“设置”应用检查，桌面端则使用计算器检查。选择多个引擎时，改为每个引擎生成一个文件，例如 `tests/web.e2e.ts` 和 `tests/electron.e2e.ts`，每个测试的 `platforms` 设为各自测试目标的平台，以便其他测试目标跳过它 |
+| `e2e.config.ts` | 使用 `defineConfig` 写入，每个所选引擎一个测试目标，应用位于其 `app` 中。Playwright 将 `APP_URL`（默认 `http://localhost:3000`）读入 `app.url`，并在注释中展示 `app.command`。在 Next.js 或 Vite 应用中，则会改为设置 `app.url` 和 `app.command`；参阅 [Next.js 应用](#nextjs-apps)和 [Vite 应用](#vite-apps)。移动端在 iOS 上设置 `app: { bundleId: 'Settings' }`，在 Android 上使用 `com.android.settings`，并设置 `workers: 1`。桌面端设置 `app: { bundleId: 'com.apple.calculator' }`。选择网关时，`agents.default` 为 `{ model, system }` |
+| `tests/e2e-fixtures.ts` | 仅在生成新配置时创建。对 `../e2e.config.js` 调用 [`createTest(config)`](/reference/test#createtest)，并导出根据配置的测试目标和服务推断类型的 `test`、`describe`、`beforeEach`、`afterEach`、`beforeAll` 和 `afterAll` |
+| `tests/example.e2e.ts` | 仅在生成新配置时创建。从 `./e2e-fixtures.js` 导入 `test`，从 `e2e` 导入 `expect`。一个在任意页面上都能通过的应用打开测试，以及一段注释掉的智能体测试。设备配置则使用“设置”应用检查，桌面端则使用计算器检查。选择多个引擎时，改为每个引擎生成一个文件，例如 `tests/web.e2e.ts` 和 `tests/electron.e2e.ts`，每个测试的 `platforms` 设为各自测试目标的平台，以便其他测试目标跳过它 |
 | `.gitignore` | 追加 `node_modules/`、`.e2e/results/`、`.e2e/cache/`、`.e2e/sessions/`、`.e2e/report.json`、`.e2e/ai-trace.json`、`.e2e/timings.json`、`.e2e/junit.xml`、`.e2e/summary.md`、`.e2e/ctrf.json`、`.e2e/logs/` 和 `.e2e/videos/`。是否提交缓存由你选择；参阅[提交回放缓存](/cache#commit-the-replay-cache) |
-| `.agents/skills/e2e/`、`.claude/skills/e2e/` | `SKILL.md`，以及每个 `e2e guide` 主题对应的 `references/<topic>.md`。同时选择两个位置时，Claude Code 目录为指向副本的相对符号链接（`../../.agents/skills/e2e`） |
+| `.agents/skills/e2e/`、`.claude/skills/e2e/` | `SKILL.md`，指向 `node_modules/e2e/docs/` 下随包附带的文档。同时选择两个位置时，Claude Code 目录为指向副本的相对符号链接（`../../.agents/skills/e2e`） |
 | `AGENTS.md`、`CLAUDE.md` | 技能位于 `.agents/skills/` 时，向 `AGENTS.md` 追加 `End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.`；位于 `.claude/skills/` 时，向 `CLAUDE.md` 追加包含 `.claude/skills/e2e/SKILL.md` 的同一行。文件不存在时创建；已有文件的其余内容保持不变。使用 `--skills none` 时均不修改 |
 | `.mcp.json`、`.cursor/mcp.json`、`.codex/config.toml` | 使用项目的包管理器注册 `e2e mcp`（`npx e2e mcp`、`pnpm exec e2e mcp`、`yarn exec e2e mcp`、`bunx e2e mcp`），不更改其他服务器 |
 | `.github/workflows/e2e.yml`、`.gitlab-ci.yml` | 使用 `--ci` 时，为测试目标运行的每个平台创建一个作业。文件位于仓库根目录，项目在子文件夹中时也一样。参阅 [CI 流水线](#ci-pipeline) |
@@ -258,6 +264,64 @@ permissions:
 - **保留副本。** 设置 `skills: false`。等待批准的提示行会消失。
 - **让 pnpm 链接它。** 请使用 pnpm 12.18 或更高版本：较早版本会将链接命名为 `pnpm-e2e-e2e`，而不是 `AGENTS.md` 中指明的 `e2e`。删除 `.agents/skills/e2e` 和 `.claude/skills/e2e`，然后设置 `skills: true` 或运行 `pnpm approve`。每次安装都会将技能链接到根目录的技能文件夹中，并将该链接添加到其 `.gitignore`，从而使技能随每次 `e2e` 升级自动更新。在首次安装之前，技能是不存在的：读取新克隆仓库的智能体在该路径下找不到任何内容。
 - **同时存在副本和链接。** 如果副本仍在原处，pnpm 会在旁边将技能链接为 `pnpm-e2e-e2e`，导致智能体加载两个 `e2e` 技能。`init` 和 `upgrade` 会对此发出警告：删除副本，然后运行 `pnpm install --force` 将链接重命名为 `e2e`。这两个命令都会保留 pnpm 的链接。
+
+<a id="plugins-and-skill-registries" />
+
+##### 插件与技能注册表
+
+e2e 插件会在多个项目间安装 `e2e` 和 `create-verification-skill` 技能。Claude Code 会在其插件缓存中安装固定版本的 e2e CLI，你的项目依赖项保持不变。Claude Code、Codex 和 Grok Build 将 e2e 仓库作为市场使用。Cursor 则从其本地插件目录加载该插件。
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace add e2e-inc/e2e
+claude plugin install e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace add e2e-inc/e2e
+codex plugin add e2e@e2e
+```
+
+```bash Cursor
+repo=$(mktemp -d)
+git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
+mkdir -p ~/.cursor/plugins/local
+rm -rf ~/.cursor/plugins/local/e2e
+cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
+```
+</CodeGroup>
+
+- 安装后请启动新会话。在 Cursor 中，请运行 **Developer: Reload Window**。
+- 在 Cursor Teams 和 Enterprise 上，本地插件需要管理员开启 **Allow Local Plugin Imports** 设置，或由管理员将 `e2e-inc/e2e` 导入为团队市场。
+- 在插件名称下调用 `create-verification-skill`：在 Claude Code 中为 `/e2e:create-verification-skill`，在 Codex 中为 `$e2e:create-verification-skill`，在 Cursor 中为 `/create-verification-skill`。
+- 该插件还会添加 [MCP 服务器](/reference/mcp#setup)。
+
+插件与 CLI 各自独立维护版本。要更新插件，请运行以下命令并启动新会话。在 Cursor 中，重新运行安装命令即可。
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace update e2e
+claude plugin update e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace upgrade e2e
+```
+</CodeGroup>
+
+这些技能也发布在 [ClawHub](https://clawhub.ai/) 的 `@e2e` 下，供 OpenClaw 使用。Hermes Agent 可将该仓库作为 tap 读取：
+
+<CodeGroup>
+```bash OpenClaw
+openclaw skills install @e2e/e2e
+openclaw skills install @e2e/create-verification-skill
+```
+
+```bash Hermes
+hermes skills tap add e2e-inc/e2e
+hermes skills install e2e-inc/e2e/e2e
+```
+</CodeGroup>
 
 ##### 重新运行 init
 
@@ -390,106 +454,6 @@ bunx e2e models openai    # one provider
 
 参阅[选择模型](/subscriptions#pick-a-model)。
 
-#### `e2e guide`
-
-输出 `init` 安装的技能；`npx skills add e2e-inc/e2e` 安装的是同一个技能。参阅[编码智能体](/coding-agents)。
-
-<CodeGroup>
-```bash npm
-npx e2e guide            # the overview
-npx e2e guide setup      # one topic
-```
-
-```bash pnpm
-pnpm exec e2e guide            # the overview
-pnpm exec e2e guide setup      # one topic
-```
-
-```bash bun
-bunx e2e guide            # the overview
-bunx e2e guide setup      # one topic
-```
-</CodeGroup>
-
-| 选项 | 说明 |
-| --- | --- |
-| `[topic]` | `setup`、`writing-tests`、`agent`、`running`、`explore`、`debugging`、`mcp` 或 `bug-bash` 之一。默认：概览。未知主题会以退出码 2 退出，并列出有效主题。 |
-
-指南内容输出到 stdout，并在 stderr 输出一行标明其版本号。该版本号随项目而定：
-
-| 项目情况 | `guide` 输出 |
-| --- | --- |
-| 安装的 e2e 版本与当前运行的 CLI 不同 | 已安装版本的指南与主题 |
-| 安装的版本早于指南随包发布之前的版本 | 当前 CLI 的指南，并说明已安装版本不包含指南 |
-| 声明的版本或版本范围不包含当前 CLI，且尚未安装 | 当前 CLI 的指南，以及用于输出项目对应指南的命令 |
-| 安装的版本不在其 `package.json` 版本范围内 | 范围包含当前 CLI 时输出当前 CLI 的指南，否则输出已安装版本的指南，并提示重新安装 |
-
-版本范围按 npm 的规则解析。dist-tag、工作区链接或别名不指定版本号，因此该提示行不会附加说明。使用版本范围时请先安装：锁文件会确定具体版本，而 `npx "e2e@^0.23.0" guide` 会输出该范围内的最新版本。
-
-```text
-Guide for e2e 0.24.0, but package.json declares e2e 0.23.0 and no installed copy was found. For the matching guide, run `npm install` and then `npm exec -- e2e guide`, or run `npx e2e@0.23.0 guide`.
-```
-
-<a id="plugins-and-skill-registries" />
-
-##### 插件与技能注册表
-
-e2e 插件会在多个项目间安装 `e2e`、`create-verification-skill`、`migrate-to-e2e` 和 `desktop-computer-use` 技能，而不安装 npm 包。e2e 仓库本身可作为 Claude Code 和 Codex 的插件市场，也可供读取 Claude Code 文件的 Grok Build 使用。Cursor 则从其本地插件目录加载该插件。
-
-<CodeGroup>
-```bash Claude
-claude plugin marketplace add e2e-inc/e2e
-claude plugin install e2e@e2e
-```
-
-```bash Codex
-codex plugin marketplace add e2e-inc/e2e
-codex plugin add e2e@e2e
-```
-
-```bash Cursor
-repo=$(mktemp -d)
-git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
-mkdir -p ~/.cursor/plugins/local
-rm -rf ~/.cursor/plugins/local/e2e
-cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
-```
-</CodeGroup>
-
-- 安装后请启动新会话。在 Cursor 中，请运行 **Developer: Reload Window**。
-- 在 Cursor Teams 和 Enterprise 上，本地插件需要管理员开启 **Allow Local Plugin Imports** 设置，或由管理员将 `e2e-inc/e2e` 导入为团队市场。
-- 在插件名称下调用其他技能：在 Claude Code 中为 `/e2e:<skill>`，在 Codex 中为 `$e2e:<skill>`，在 Cursor 中为 `/<skill>`。
-- 该插件还会添加 [MCP 服务器](/reference/mcp#setup)。
-
-插件版本与 e2e 发布版本保持一致。要更新插件，请运行以下命令并启动新会话。在 Cursor 中，重新运行安装命令即可。
-
-<CodeGroup>
-```bash Claude
-claude plugin marketplace update e2e
-claude plugin update e2e@e2e
-```
-
-```bash Codex
-codex plugin marketplace upgrade e2e
-```
-</CodeGroup>
-
-这些技能也发布在 [ClawHub](https://clawhub.ai/) 的 `@e2e` 下，供 OpenClaw 使用。Hermes Agent 可将该仓库作为 tap 读取：
-
-<CodeGroup>
-```bash OpenClaw
-openclaw skills install @e2e/e2e
-openclaw skills install @e2e/create-verification-skill
-openclaw skills install @e2e/migrate-to-e2e
-openclaw skills install @e2e/desktop-computer-use
-```
-
-```bash Hermes
-hermes skills tap add e2e-inc/e2e
-hermes skills install e2e-inc/e2e/e2e
-```
-</CodeGroup>
-
 #### `e2e mcp`
 
 通过 stdio 提供 MCP 服务器，让编码智能体获得应用上的实时会话。
@@ -516,6 +480,55 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 | `--max-sessions <n>` | 同时打开的会话数，每个会话使用独立的浏览器或设备，范围为 1 至 16。默认：4。在 [Bun](#bun) 上为 1。 |
 
 [MCP 服务器](/reference/mcp)页面完整介绍了这些选项，以及工具和会话规则。
+
+#### `e2e session`
+
+无需启动 MCP 服务器，直接从 CLI 驱动实时应用会话。
+
+首次运行 `open` 会为项目配置（无配置时为当前目录）启动一个后台守护进程，监听用户私有的 Unix 套接字或 Windows 命名管道。后续的 `list`、`tools`、`call` 和 `close` 命令会与该守护进程通信，并使用守护进程写入用户私有会话目录元数据中的 Bearer 令牌进行身份验证。当不再有任何会话、进行中的请求或客户端连接时，守护进程会自动退出，并关闭 30 分钟无人使用的独立会话。
+
+<CodeGroup>
+```bash npm
+npx e2e session open [--target <name>] [--headed]
+npx e2e session open --engine @e2e-dev/web --url http://localhost:3000
+npx e2e session list [--all] [--json]
+npx e2e session tools [tool] [--session <id>] [--json]
+npx e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+npx e2e session close [--session <id>] [--all]
+```
+
+```bash pnpm
+pnpm exec e2e session open [--target <name>] [--headed]
+pnpm exec e2e session open --engine @e2e-dev/web --url http://localhost:3000
+pnpm exec e2e session list [--all] [--json]
+pnpm exec e2e session tools [tool] [--session <id>] [--json]
+pnpm exec e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+pnpm exec e2e session close [--session <id>] [--all]
+```
+
+```bash bun
+bunx e2e session open [--target <name>] [--headed]
+bunx e2e session open --engine @e2e-dev/web --url http://localhost:3000
+bunx e2e session list [--all] [--json]
+bunx e2e session tools [tool] [--session <id>] [--json]
+bunx e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+bunx e2e session close [--session <id>] [--all]
+```
+</CodeGroup>
+
+| 子命令 | 说明 |
+| --- | --- |
+| `open` | 在 `e2e.config.ts` 中的测试目标、暂停的测试（`--attach <id>`）或无需配置的引擎包（`--engine` 配合 `--url` 或 `--app <json>`）上打开会话。还接受 `--config`、`--target`、`--headed`、`--path`、`--test` 和 `--json`。 |
+| `list` | 列出当前作用域内打开的会话。`list --json` 会为每个会话包含 `scope`。`--all` 会查询所有存活的守护进程，在文本输出中增加 `SCOPE` 列，并在无法查询某个守护进程时于 JSON 中包含 `skipped`。`--all` 不能与 `--config` 同时使用。 |
+| `tools [tool]` | 列出打开会话的配置和引擎可用的全部工具，或输出单个工具的完整说明与 JSON Schema。传入 `--json` 可获得机器可读的输出。 |
+| `call <tool> [args]` | 根据工具的 schema 校验参数，运行工具并输出脱敏后的结果。可传入 JSON 对象或 `-` 从 stdin 读取 JSON；对于 `run_code` 等多行值（与 `e2e mcp` 一样在守护进程或暂停的测试工作进程中不受限制地执行），可传入 `--file <field=path>`（或 `field=-` 从 stdin 读取）。`screenshot` 返回的内联图像会以 `0600` 权限保存到 `--out <path>`（客户端侧路径，不同于 `screenshot` 相对于项目的 `path` 参数）或会话产物目录，并输出为文件路径。 |
+| `close` | 关闭单个会话（或使用 `--all` 关闭所有打开的会话，该选项不能与 `--session` 同时使用，并会停止守护进程），同时保存正在进行的录制。独立会话会停止其引擎、应用进程和服务；附加会话只会分离并保持测试暂停。 |
+
+守护进程会保留启动它的那次 `open` 时的环境变量，因此之后导出的环境变量只有在通过 `e2e session close --all`（如果打开时使用了 `--config`，需传入相同的 `--config`）停止守护进程后才会生效。每个守护进程最多同时打开 4 个会话（在 Bun 上为 1 个）。`open` 会在启动守护进程前拒绝冲突的标志组合：`--attach` 与其他测试目标标志、`--engine` 与 `--config`、`--target` 或 `--test`、未传入 `--engine` 时的 `--app` 或 `--url`，以及 `--path` 与 `--test`。`E2E_SESSION_DIR` 可将守护进程的套接字、元数据和脱敏后的崩溃日志移出默认的用户私有临时目录（正常退出时会删除日志，崩溃时会保留）。
+
+使用 `--json` 时，每个子命令都会向 stdout 输出一个包含 `ok` 的 JSON 对象。来自命令、其标志或 `call` 所运行工具的失败都会输出 `{ "ok": false, "code", "category", "message" }`；命令拒绝的标志或参数错误码为 `INVALID_ARGUMENT`。在到达打开的会话后失败的 `call` 还会附带 `sessionId` 和 `content`。`tools --json` 输出 `{ ok, sessionId, target, tools }`，查询单个工具时输出 `{ ok, sessionId, target, tool }`，其中每个工具包含 `name`、`description`、`signature`、`readOnly`、`project` 和 `inputSchema`。当没有打开的会话时，`close --json` 会输出 `closed: false`。
+
+在进行中的 `call` 期间收到 `SIGINT` 会关闭客户端套接字、中止守护进程中的当前调用，并以退出码 `130` 退出，同时保持会话打开。退出码 `130` 仅表示 CLI 已中断，并不表示未让出执行权的 `run_code` 已停止；如果后续命令超时，错误消息会给出需要手动停止的守护进程 PID。工具操作失败以及 `run_code` 中的 JavaScript 语法错误（`INVALID_ARGUMENT`，类别为 `test`）以退出码 `1` 退出。配置错误、参数校验错误或会话缺失错误以退出码 `2` 退出。守护进程或引擎基础设施故障以退出码 `3` 退出。
 
 #### `e2e run`
 
@@ -603,6 +616,7 @@ e2e run [files...]
 | --- | --- |
 | `--config <path>` | 显式配置路径。默认：最近的 `e2e.config.ts`、`.mts`、`.js` 或 `.mjs`（参阅[加载](/reference/config#loading)）。文件不存在时报 `CONFIG_NOT_FOUND`。 |
 | `--target <ids>` | 按名称选择测试目标，以逗号分隔或重复传入。默认：所有配置的测试目标。只启动所选测试目标的应用命令。未知 ID 会报 `UNKNOWN_TARGET`。 |
+| `--selection <file>` | 将本次运行缩小到包中 `schema/selection-v1.schema.json` 描述的 [UTF-8 JSON 选择集](/filters#use-a-selection-from-ci)。文档路径及其 `include` 条目相对于项目根目录解析。每个条目必须与发现的 `file` 完全匹配，包括大小写和正斜杠。文档缺失或无效、包含额外键或未知文件会报 `INVALID_CONFIG`。空数组不选择任何测试。文件参数和其他过滤器会进一步缩小选择范围。所需的准备测试仍会运行。 |
 | `--tag <tags>` | 仅选择带有所列标签的测试，以逗号分隔或重复传入：匹配任意标签，使用 `--tag-mode all` 时则必须匹配全部标签。 |
 | `--tag-mode <mode>` | 多个标签的组合方式：`any` 或 `all`。默认：`any`。 |
 | `--exclude-tag <tags>` | 排除带有任意所列标签的测试，以逗号分隔或重复传入，无论 `--tag` 或位置参数选择了什么。只要串行组中任意成员被选中，整个组仍会运行；要排除整个流程，请为串行 `describe` 添加标签。 |
@@ -619,13 +633,13 @@ e2e run [files...]
 | 选项 | 说明 |
 | --- | --- |
 | `--headed` | 引擎支持时显示 UI。 |
-| `--device <name>` | 本次运行中，所选移动测试目标改在指定的模拟器或真机上运行，覆盖其 `device` 选项。可以用设备名称、iOS 模拟器 UDID 或 Android 模拟器序列号（`emulator-5554`）指定。它只作用于选中的测试目标中可以指定设备的那一个；其他选中的测试目标（`web()`，或由提供方租用设备的测试目标）仍按配置运行。选中了多个可以指定设备的测试目标时，用 `--target` 选出一个，否则运行以 `TARGET_REQUIRED` 失败。一个都没有时，它是 `UNSUPPORTED_CAPABILITY`。`e2e login --device` 是另一个参数。 |
+| `--device <name>` | 将 [`E2E_DEVICE`](/reference/environment#engines) 设为设备名称、iOS 模拟器 UDID 或 Android 模拟器序列号（`emulator-5554`）。这会覆盖所有选中的本地移动端测试目标的 `device`。使用 `--target` 以避免将 iOS 名称传给 Android 或反之。其他测试目标（包括租用设备）按配置运行。独立调用 `launch(mobile(...))` 也会读取 `E2E_DEVICE`，若其他会话占用了该设备则会失败。在同一测试目标上，[`launch` 测试夹具](/reference/mobile#device-option)会选用另一台空闲的已配置或已启动设备。传入 `overrides: { device }` 可指定特定设备。`e2e login --device` 是另一个标志。 |
 | `--agent <names>` | 让未固定智能体的测试针对每个所选智能体运行一次，以逗号分隔或重复传入。默认：`default`。对于带有 `{ agent }` 的测试，如果名称有交集，则选择共同名称，否则保留测试自身的设置。未知名称会报 `INVALID_CONFIG`。 |
 | `--retries <n>` | 替代 `config.retries`；范围为 0–10 的整数。默认：配置值。 |
 | `--workers <n>` | 替代 `config.workers`；范围为 1–1024 的整数。默认：配置值。 |
 | `--fully-parallel` | 在每个测试目标上并行运行同一文件中的测试，覆盖配置和测试目标上的 [`fullyParallel`](/reference/config#fullyparallel)。 |
 | `--action-timeout <ms>` | 替代本次运行的 [`actionTimeout`](/reference/config#actiontimeout)；范围为 1–2147483647 的整数，其他值属于用法错误，退出码为 2。默认：配置值，否则为 `30000`。调用自身的 `timeout` 仍优先。 |
-| `--assertion-timeout <ms>` | 替代本次运行的 [`assertionTimeout`](/reference/config#assertiontimeout)；范围为 1–2147483647 的整数，其他值属于用法错误，退出码为 2。默认：配置值，否则为 `5000`。匹配器自身的 `timeout` 仍优先。 |
+| `--assertion-timeout <ms>` | 替代本次运行的 [`expect.timeout`](/reference/config#expect-timeout)；范围为 1–2147483647 的整数，其他值属于用法错误，退出码为 2。默认：配置值，否则为 `5000`。匹配器自身的 `timeout` 仍优先。 |
 | `--max-failures <n>` | 当失败或超时的测试达到此数量（至少为 1）时停止运行。其他工作进程中正在运行的测试以 `interrupted` 结束。尚未启动的测试，包括触发限制的测试所在文件中的其余测试，都会被跳过，原因为 `failure-limit`，说明为 `run stopped after 3 failures (--max-failures 3)`。以失败自身的退出码 1 退出，而不是 130。 |
 | `--max-duration <ms>` | 覆盖单次运行的 [`maxDuration`](/reference/config#maxduration)；范围为 1–2147483647 的整数。默认：配置值。以退出码 1 退出，而不是 130。 |
 | `--repeat-each <n>` | 将每个所选测试运行指定次数，至少为 1。默认：`1`。每次运行都有独立结果，`repeat` 从 0 到 `n - 1`，并有独立的 `id`。list 报告器将后续运行标为 `(repeat #1)`、`(repeat #2)`，并将产物放入 `repeat-<n>` 目录。准备测试只运行一次。启用回放缓存时，首次运行会录制，后续运行会回放；添加 `--no-cache` 可在每次运行时调用模型。`list` 摘要会添加 `Repeats` 行（`1 of 2 tests passed all 5 runs`），并为未能每次都通过的测试各列一行，指出失败的运行。`markdown` 页面显示相同统计。 |
@@ -640,14 +654,14 @@ e2e run [files...]
 
 | 选项 | 说明 |
 | --- | --- |
-| `--reporter <ids>` | 替代 `config.reporters` 中的内置报告器，以逗号分隔：`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`。默认：配置值。配置中已配置的内置报告器，例如 `junit({ outputFile })`，保留其选项。与 `json` 同时使用时，`list`、`dot` 和 `line` 输出到 stderr。`list`、`dot`、`line` 中任意两个同时使用会报 `INVALID_CONFIG`。配置中的[其他报告器](/reference/reporters)仍会运行。 |
+| `--reporter <ids>` | 替代 `config.reporters` 中的内置报告器，以逗号分隔或重复传入：`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`。默认：配置值。配置中已配置的内置报告器，例如 `junit({ outputFile })`，保留其选项。与 `json` 同时使用时，`list`、`dot` 和 `line` 输出到 stderr。`list`、`dot`、`line` 中任意两个同时使用（无论在同一个标志还是两个标志中）会报 `INVALID_CONFIG`。配置中的[其他报告器](/reference/reporters)仍会运行。 |
 | `--output <dir>` | 本次运行的结果目录，覆盖配置的 [`output`](/reference/config#output)：包含报告、报告器文件、AI 追踪记录、`results/` 和 `sessions/`。默认：配置值，否则为 `.e2e`。相对于项目根目录解析，必须是根目录内的目录，不能是根目录本身；根目录及其他运行不能占用的目录（见链接中的列表）会报 `INVALID_CONFIG`。测试开始后会清空 `results/`；`--last-failed` 重新运行会保留上一份报告引用的内容。 |
 | `--cache-dir <dir>` | 本次运行的回放缓存目录，优先于 [`E2E_CACHE_DIR`](/reference/environment#replay-cache) 和 [`cache.dir`](/reference/config#cache)。默认：`E2E_CACHE_DIR`，否则为 `cache.dir`，再否则为 `.e2e/cache`。相对于项目根目录解析；`~` 或开头的 `~/` 表示主目录。缓存模式保持配置中的设置。与自定义 `cache.store` 一起使用会报 `INVALID_CONFIG`。 |
 | `--timings <file>` | 运行结束时更新的[耗时历史](/ci#cache-the-timings-history)，覆盖 `<output>/timings.json`。使用多个工作进程时，先启动没有耗时记录的文件，再按耗时从长到短启动其余文件。相对于项目根目录解析。文件缺失或无效视为没有历史记录，绝不报错。 |
 | `--debug` | 运行后将阶段耗时和智能体步骤表输出到 stderr；参阅[调试输出](#debug-output)。 |
 | `--ai-trace` | 将每次模型调用记录到 `<output>/ai-trace.json`；参阅[输出](#output)。 |
 | `--trace [mode]` | 哪些测试保留追踪记录页面（`<output>/results/<test>/trace.md`）：`off`、`on`、`retain-on-failure`、`on-first-retry` 或 `on-all-retries`。默认：配置值。`--trace off` 不会为未单独设置 `trace` 的测试写入页面。参阅 [trace](/reference/config#trace)。 |
-| `--video [mode]` | 哪些尝试录制视频（浏览器引擎使用 WebM，设备引擎使用 MP4），模式与 `--trace` 相同。默认：配置值。只有引擎支持录制的测试目标才会获得视频；运行会在一条通知中列出其他测试目标。参阅 [video](/reference/config#video)。 |
+| `--video [mode]` | 哪些尝试录制视频（浏览器引擎使用 WebM，设备引擎使用 MP4），模式与 `--trace` 相同。默认：配置值。只有引擎支持录制的测试目标才会获得视频；运行会为其他每个测试目标输出一条通知。参阅 [video](/reference/config#video)。 |
 
 `--trace` 和 `--video` 覆盖配置和每个测试目标的值；测试自身的 `trace` 或 `video` 仍优先。只传标志等同于 `on`：单独传 `--trace` 会为每个测试保留页面。该值可选，但会贪婪读取：`--trace tests/a.e2e.ts` 会将文件当作模式读取并失败。请写成 `--trace=<mode>`，或将测试文件放在标志之前。
 
@@ -660,7 +674,7 @@ e2e run [files...]
 - 如果某个测试记录的 tree 与当前工作树一致，它会被排除。报告和摘要会将 `since-last-run` 标为排除它的过滤器。排除后没有剩余测试的运行视为通过。
 - 其他所有选中的测试都会运行：在其他文件状态下通过的、未通过的、未到达的或新增的测试。因此只要有任何编辑，此前通过的所有测试都会重新运行。
 - 不会调用任何配置的[测试过滤器](/filters)，报告中也没有 `run.changes`。若想按更改可能影响的范围缩小运行范围，请传入 `--changed-since`。
-- 当测试通过（包括重试通过，以及 `--repeat-each` 的每一次重复均通过）或主动跳过自身时，它会进入记录，或更新为本次运行的 tree。当测试未通过、其外层的 `beforeAll` 或 `afterAll` 失败、其清理逻辑或其串行组的清理失败、保存其会话的准备测试需要重新运行、在 [`failOnSkippedFailure`](/reference/config#failonskippedfailure) 下于失败后主动跳过自身，或收集阶段不再找到该测试时，它会从记录中移除。无论是否带有该标志，只要运行以非测试承载的错误结束（例如未处理的 rejection、引擎准备失败或无法写入报告），都会将本次选中的所有测试从记录中移除。被 `--max-duration` 停止的运行会保留此前已通过的测试。不带该标志的运行不会向记录添加任何内容，但会移除它看到失败或未到达的测试。开启 [`ignoreSnapshots`](/reference/config#ignoresnapshots) 的运行会维护一份独立记录，因此它的通过结果不会排除需要对比快照的运行中的任何测试。
+- 当测试通过（包括重试通过，以及 `--repeat-each` 的每一次重复均通过）或主动跳过自身时，它会进入记录，或更新为本次运行的 tree。当测试未通过、其外层的 `beforeAll` 或 `afterAll` 失败、其清理逻辑或其串行组的清理失败、保存其会话的准备测试需要重新运行、在 [`failOnSkippedFailure`](/reference/config#failonskippedfailure) 下于失败后主动跳过自身，或收集阶段不再找到该测试时，它会从记录中移除。无论是否带有该标志，只要运行以非测试承载的错误结束（例如未处理的 rejection、引擎准备失败或无法写入报告），都会将本次选中的所有测试从记录中移除。被 `--max-duration` 停止的运行会保留此前已通过的测试。不带该标志的运行不会向记录添加任何内容，但会移除它看到失败或未到达的测试。开启 [`ignoreSnapshots`](/reference/config#ignoresnapshots) 的运行会维护一份独立记录，因此它的通过结果不会排除需要对比快照的运行中的任何测试。对于每组开启了 [`failOnAppError`](/reference/config#failonapperror) 的测试目标集合，运行也会维护一份独立记录，因此为某个测试目标开启或关闭该选项都会重新运行所有测试。
 - 本次运行未选中的测试（例如受 `--grep`、位置参数、`--target` 或 `--last-failed` 限制）会保留它原有的 tree，因此只要之后文件发生更改，后续运行仍会运行它。
 - 只看文件变化。被 git 忽略的文件不会进入任何 tree，输出目录和[缓存](/reference/config#cache)目录下的任何内容也不会进入，因此修改被忽略的 `.env`、环境变量、`--retries` 等运行标志或已部署的应用不会触发任何测试运行。子模块或嵌套仓库按其提交计算：其中的编辑只有在提交后才会计入变化。
 - 项目必须位于 git 仓库中，且 `git add` 必须能接纳每个文件，否则会报 `SINCE_LAST_RUN_UNAVAILABLE`。该运行不会改动暂存区和当前分支。
@@ -673,19 +687,21 @@ e2e run [files...]
 - 失败的 `beforeAll` 或 `afterAll` 在该测试目标上、其 describe 或文件中选中的每个测试；对于准备测试，则包括使用其会话的测试。如果重新运行再次执行该钩子且仍然失败，会再次报告。若重新运行执行其作用域内的任意测试且钩子未失败，则该失败被视为已解决。
 - 因其他过滤器（`--grep`、`--tag`、`--target`、`--agent`、位置参数）被排除在重新运行之外的测试，仍待处理。重新运行的报告会在 `run.carried` 下保留其上次结果，以及作用域涵盖它的钩子失败信息。下次 `--last-failed` 会再次选择它，[`@e2e-dev/github`](/github) 页面会一直保持红色，直到它通过。重新运行自身的退出码和摘要只统计实际运行的内容。
 - 重新运行会保留先前运行引用的产物，并将新产物写入每个测试的 `rerun-<n>/` 下，避免任何尝试覆盖先前尝试的文件。
-- 在自身报告旁，重新运行还会写入 `report-with-reruns.json`：将首次运行以及此后的每次重新运行合并为一份 report-1 文档，与 `report.json` 共享同一个运行 ID。它保留首次运行的通过结果，以及每个测试在历次运行中的所有尝试，因此先失败后通过的测试会标记为 `flaky`。如果过滤器排除了被 `--max-failures` 跳过的测试，即使重新运行耗尽了步骤预算，合并报告也会显示 `failed`。历史记录会丢弃收集阶段确认已被移除的测试。不带 `--last-failed` 的运行会删除该历史文件。
+- 在自身报告旁，重新运行还会写入 `report-with-reruns.json`：将首次运行以及此后的每次重新运行合并为一份 report-1 文档，与 `report.json` 共享同一个运行 ID。它保留首次运行的通过结果，以及每个测试在历次运行中的所有尝试，因此先失败后通过的测试会标记为 `flaky`。如果过滤器排除了被 `--max-failures` 跳过的测试，即使重新运行耗尽了步骤预算，合并报告也会显示 `failed`。历史记录会丢弃收集阶段确认已被移除的测试以及配置中已移除的测试目标。使用 `--target` 过滤时会保留其他测试目标的历史记录。不带 `--last-failed` 的运行会删除该历史文件。
 - 测试按测试目标和智能体分别标识。
 - 没有报告时会报 `NO_LAST_RUN`。上次运行没有失败时，不选择任何测试：除非使用 `--pass-with-no-tests`，否则会报 `NO_TESTS`。
 
-超出范围的 `--retries` 和 `--workers` 会在任何操作开始前报 `INVALID_CONFIG`，与配置值的行为一样。`--target`、`--tag`、`--exclude-tag` 和 `--agent` 对每个名称只取一次。空值（`--tag ''`，或变量未设置时的 `--tag "$TAGS"`）属于用法错误，退出码为 2，绝不会扩大选择范围。空的 `--reporter` 也属于同样的用法错误，不会导致运行时没有报告器。数值标志（`--retries`、`--workers`、`--max-failures`、超时时间）只接受十进制数字：空值（变量未设置时的 `--retries "$RETRIES"`）、`0x1` 或 `1e3` 都属于同样的用法错误，绝不会被解析为其他数字。
+超出范围的 `--retries` 和 `--workers` 会在任何操作开始前报 `INVALID_CONFIG`，与配置值的行为一样。`--target`、`--tag`、`--exclude-tag`、`--agent` 和 `--reporter` 对每个名称只取一次。空值（`--tag ''`，或变量未设置时的 `--tag "$TAGS"`）属于用法错误，退出码为 2，绝不会扩大选择范围。空的 `--reporter` 也属于同样的用法错误，不会导致运行时没有报告器。数值标志（`--retries`、`--workers`、`--max-failures`、超时时间）只接受十进制数字：空值（变量未设置时的 `--retries "$RETRIES"`）、`0x1` 或 `1e3` 都属于同样的用法错误，绝不会被解析为其他数字。
 
-过滤器只会缩小范围，并依次应用：位置参数，然后是 `.only`、`--tag`、`--exclude-tag`、`--grep`、`--grep-invert`、`--last-failed`，再是平台和能力规则，最后是 `--shard`。如果没有剩余测试可运行，`NO_TESTS` 会统计每个过滤器移除的测试数量，并列出标签和模式。它会标记没有任何测试声明的标签，并给出最接近的已声明标签。使用 `--changed-since` 时，配置的[测试过滤器](/filters)最后运行。
+文件参数和 `--selection` 会先缩小文件和行范围，随后 e2e 再检查 `.only`。CI 只会拒绝该集合内的聚焦测试。接着，e2e 依次应用 `--tag`、`--exclude-tag`、`--grep`、`--grep-invert`、`--last-failed`、平台和能力规则，最后是 `--shard`。如果没有剩余测试可运行，`NO_TESTS` 会统计每个过滤器移除的测试数量，并列出标签和模式。它会标记没有任何测试声明的标签，并给出最接近的已声明标签。使用 `--changed-since` 时，配置的[测试过滤器](/filters)最后运行。
 
 <a id="debug-output" />
 
 ##### 调试输出
 
 `--debug` 向 stderr 追加两张表。阶段耗时汇总运行器和所有工作进程的数据。智能体步骤表按执行顺序列出每个智能体步骤：各阶段耗时、模型调用次数、令牌数，以及提供方报告的费用（如果有）。
+
+在移动端，可以将 `mobile.wait.transition` 和 `mobile.wait.stability` 与 `mobile.launch`、`mobile.snapshot`、`mobile.swipe` 及其他输入（`mobile.input`）进行对比。swipe 计数统计的是已分发的滑动命令。`mobile.relocate` 包含用于重新查找控件的快照，因此将这些行相加会重复计算部分时间。
 
 ```console
 $ npx e2e run --debug
@@ -695,7 +711,7 @@ $ npx e2e run --debug
   scheduler               1   11.8s   11.8s   11.8s
   test.body               6   10.1s   1.7s    3.9s
   session.launch          6    1.1s   183ms   410ms
-  engine.prepare          1   612ms   612ms   612ms
+  engine.start            1   612ms   612ms   612ms
   collect                 1   420ms   420ms   420ms
   config.load             1   118ms   118ms   118ms
   realm.import            1    96ms    96ms    96ms
@@ -732,7 +748,7 @@ $ npx e2e run --debug
 - [`trace`](/reference/config#trace) 模式保留的追踪记录页面，位于 `results/` 下各测试的目录中；
 - 报告旁的报告器文件。
 
-在测试开始前停止的运行不会写入上述文件，并保留上次运行的文件。包括配置或收集错误、`NO_TESTS`、`NO_LAST_RUN`、`UNSUPPORTED_ARTIFACT`、应用命令启动失败，以及中断。其错误通过终端和退出码体现。无法写入 `junit.xml`、`summary.md` 或 `ctrf.json` 时，只会在 stderr 输出一行，绝不会成为运行错误。
+在测试开始前停止的运行不会写入上述文件，并保留上次运行的文件。包括配置或收集错误、`NO_TESTS`、`NO_LAST_RUN`、应用命令启动失败，以及中断。其错误通过终端和退出码体现。无法写入 `junit.xml`、`summary.md` 或 `ctrf.json` 时，只会在 stderr 输出一行，绝不会成为运行错误。
 
 `list`、`dot` 和 `line` 报告器在 `Run Errors` 下输出运行错误。不使用其中任何一个，也没有其他[交互式](/reference/reporters#interactive)报告器时，每个运行错误都会以 `CODE: message` 输出到 stderr，使用 `json` 时也如此。
 
@@ -743,24 +759,52 @@ $ npx e2e run --debug
 - `interrupted` 表示运行在测试得出判定前将其停止（信号、`--max-failures`、`--max-duration`，或 `MODEL_UNAVAILABLE` 等运行级错误），绝不算失败。
 - `executed` 表示至少执行过一次尝试的所选结果。当串行组的某次尝试执行到一个成员时，该成员就算执行过一次：测试主体已开始，包括调用 `test.skip()` 或 `test.fixme()` 的主体，或该尝试在该成员处失败，例如启动时失败。因钩子失败、前序测试失败或运行中断而未能启动的成员不计入。
 
-使用 `--ai-trace` 时，运行还会写入 `<output>/ai-trace.json`，这是一个 AI SDK devtools 数据库。每个智能体步骤对应一次运行，每次模型往返调用对应一个条目：包含确切提示词、工具定义、响应、用量和提供方元数据。其中的观察结果已脱敏，内联图像和文件字节替换为字节数。使用 [unbox-ai](https://github.com/e2e-inc/unbox-ai) 读取它以查看提示词、工具调用和令牌用量：
+使用 `--ai-trace` 时，运行会将 [OpenTelemetry](https://opentelemetry.io) 追踪记录以单行 OTLP JSON 的形式写入 `<output>/ai-trace.json`。模型调用遵循 [GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai)。
+
+请安装 `@e2e-dev/otel` 和 `ai@^7.1.4` 以使用 `--ai-trace`。运行器仅在你启用 AI 追踪时加载记录器。如果缺少该包，命令会在测试开始前以退出码 2 退出。进程内运行会排除宿主发起的无关调用。
 
 <CodeGroup>
 ```bash npm
-npx unbox-ai runs .e2e/ai-trace.json
-npx unbox-ai summary .e2e/ai-trace.json --run 0
+npm install -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash pnpm
-pnpm dlx unbox-ai runs .e2e/ai-trace.json
-pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
+pnpm add -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash bun
-bunx unbox-ai runs .e2e/ai-trace.json
-bunx unbox-ai summary .e2e/ai-trace.json --run 0
+bun add -d @e2e-dev/otel ai@^7.1.4
 ```
 </CodeGroup>
+
+每次调用模型的测试尝试都会生成一条追踪记录。
+
+| Span | 包含内容 |
+| --- | --- |
+| `<test title>` | 本次尝试。命名智能体会追加 ` · as <agent>`。重试会追加 ` · attempt <n>`，从 2 开始。 |
+| `agent.act "<label>"` 及其他智能体步骤 | 单个步骤。 |
+| `invoke_agent <functionId>` 或 `invoke_agent <model>` | 一次生成，包含其首个提示词、最终输出和总令牌用量。设置了 `telemetry.functionId` 时使用该名称，否则使用模型 ID。 |
+| `step <n>` | 一次生成中的一轮：一次模型调用及其请求的工具。 |
+| `chat <model>` | 一次模型调用，包含系统指令、输入与输出消息、工具定义、令牌用量、结束原因和提供方元数据。引用来源出现在 `ai.response.sources` 中。 |
+| `execute_tool <tool>` | 智能体运行的单个工具，包含其参数和结果。 |
+
+要按顺序列出 span 并读取一次模型响应，请将 `SPAN_ID` 设为第一条命令输出中某个 `chat` span 的 ID。
+
+```bash
+jq -r '[.resourceSpans[].scopeSpans[].spans[]] | sort_by(.startTimeUnixNano | tonumber)[] | [.spanId, .name, (.status.code // 0)] | @tsv' .e2e/ai-trace.json
+jq -r --arg id "$SPAN_ID" '.resourceSpans[].scopeSpans[].spans[] | select(.spanId == $id) | .attributes[] | select(.key == "gen_ai.output.messages") | .value.stringValue' .e2e/ai-trace.json
+```
+
+测试的每个 span 都带有 `e2e.test.title`、`e2e.test.id`、`e2e.test.attempt`（从 0 开始）和 `e2e.target`。步骤的 span 还会附带 `e2e.step.api` 和 `e2e.step.label`。内联图像和文件字节会替换为字节数。
+
+e2e 会对属性名、JSON 键和文本中的机密值进行脱敏。如果两个名称脱敏后变得相同，e2e 会为第二个追加 ` (2)`，以保留两个值。它会跳过 OTLP 导出器无法安全编码的数值属性，并将无法读取的结构化值替换为 `[content omitted]`。如果无法写入追踪记录，运行会报告 `REPORT_WRITE_FAILED`，但仍会写入测试报告。
+
+要将追踪记录加载到查看器中，请将该文件 POST 到其 OTLP/HTTP JSON 接收端点。
+
+```bash
+curl -X POST -H 'Content-Type: application/json' \
+  --data-binary @.e2e/ai-trace.json http://localhost:4318/v1/traces
+```
 
 - 回放的步骤不会调用模型，也不会留下 AI 追踪记录。添加 `--no-cache` 可以追踪整个流程或排查过期的[录制](/cache)。
 - [测试过滤器](/filters)的模型调用不会被记录。
@@ -801,7 +845,7 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
 | --- | --- |
 | `a`、`enter` | 命令行选中的全部测试，并清除 `p` 和 `t` 过滤器 |
 | `r` | 在 `p` 和 `t` 过滤器下再次运行所选测试 |
-| `f` | 上次运行未通过的测试，像 `--last-failed` 一样从报告读取，无论位于何处；位置参数和 `p` 过滤器不会缩小范围 |
+| `f` | 像 `--last-failed` 一样重试上次报告中的失败测试。它会忽略文件参数和 `p` 过滤器。如果当前的 `--selection` 排除了所有失败测试，则本次重试不运行任何测试 |
 | `u` | 使用 `--update-snapshots` 运行当前所选测试 |
 | `p` | 提示输入位置参数（文件、简短名称、glob），用于后续运行的选择；留空则清除 |
 | `t` | 提示输入标题模式，解析方式与 `--grep` 相同（`/refund/i` 可添加标志）；留空则清除 |
@@ -844,7 +888,7 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 ```text
  ❯ |web| tests/checkout.e2e.ts 0/1
    └── pays with a card (k3f9)
-       ✓ app.open "/checkout" 412ms
+       ✓ screen.navigate "/checkout" 412ms
        ⏸ step 2  locator.fill "getByLabel("Email")"  tests/checkout.e2e.ts:9
 
  Test Files  0 passed (1)
@@ -910,7 +954,7 @@ bunx e2e run --step next
 </CodeGroup>
 
 ```text
-✓ app.open "/checkout" 124ms
+✓ screen.navigate "/checkout" 124ms
 Paused (k3f9) before step 2 of pays with a card [web]:
   locator.fill "getByLabel("Email")" (tests/checkout.e2e.ts:9)
 Screen:
@@ -938,7 +982,7 @@ Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e
 
 信号会逐次升级处理力度。
 
-1. 第一次 `SIGINT` 或 `SIGTERM` 会中断运行。正在运行的测试以 `interrupted` 结束；其 `afterEach` 钩子和会话关闭会在清理预算内执行。尚未启动的测试会被跳过，原因为 `infrastructure-unavailable`，说明为 `run interrupted before execution`。因此报告会列出所有计划测试，`--last-failed` 会重新运行被中断和未启动的测试。运行器写入报告，并以退出码 130 退出。在任何测试开始前发生中断（收集期间、引擎 `prepare` 期间或应用启动期间）时，不会写入报告，并保留上一份报告。
+1. 第一次 `SIGINT` 或 `SIGTERM` 会中断运行。正在运行的测试以 `interrupted` 结束；其 `afterEach` 钩子和会话关闭会在清理预算内执行。尚未启动的测试会被跳过，原因为 `infrastructure-unavailable`，说明为 `run interrupted before execution`。因此报告会列出所有计划测试，`--last-failed` 会重新运行被中断和未启动的测试。运行器写入报告，并以退出码 130 退出。在任何测试开始前发生中断（收集期间、引擎 `start` 期间或应用启动期间）时，不会写入报告，并保留上一份报告。
 2. 第二次信号会强制停止。工作进程立即释放引擎，并在清理预算耗尽后被终止。仍会写入报告；启用 `junit`、`markdown` 和 `ctrf` 报告器时，也会写入 `junit.xml`、`summary.md` 和 `ctrf.json`。报告器文件和 `onRunFinished` 共享额外 5 秒，超时后仍在运行的报告器调用会被放弃，尚未返回的文件不会写入。
 3. 第三次信号会先终止本次运行启动的所有应用命令的进程组，然后立即退出。通过 `reuseExisting` 连接的进程保持不变。
 
@@ -1059,7 +1103,7 @@ bunx e2e list --since-last-run
 | 选项 | 说明 |
 | --- | --- |
 | `[files...]` | 与 [`run`](#positional-arguments) 相同。 |
-| `--config`、`--target`、`--tag`、`--tag-mode`、`--exclude-tag`、`--grep`、`--grep-invert`、`--changed-since`、`--since-last-run`、`--last-failed`、`--shard`、`--pass-with-no-tests` | 与 [`run`](#flags) 相同。`--last-failed` 读取配置的 [`output`](/reference/config#output) 下的 `report.json`。传入 `--changed-since` 时，[测试过滤器](/filters)像 `run` 中一样运行，其输出写入 stderr。[`--since-last-run`](#since-last-run) 不会调用任何已配置的过滤器。 |
+| `--config`、`--target`、`--selection`、`--tag`、`--tag-mode`、`--exclude-tag`、`--grep`、`--grep-invert`、`--changed-since`、`--since-last-run`、`--last-failed`、`--shard`、`--pass-with-no-tests` | 与 [`run`](#flags) 相同。`--last-failed` 读取配置的 [`output`](/reference/config#output) 下的 `report.json`。传入 `--changed-since` 时，[测试过滤器](/filters)像 `run` 中一样运行，其输出写入 stderr。[`--since-last-run`](#since-last-run) 不会调用任何已配置的过滤器。 |
 | `--reporter <id>` | `list` 或 `json`。默认：`list`。 |
 
 | 报告器 | 写入内容 |
@@ -1108,12 +1152,12 @@ bunx e2e doctor --target web --headed
 | --- | --- |
 | `node` | `pass`：Node.js 或 Bun 版本。在不支持的运行时上，`--json` 仍会输出报告，其中 `node` 为 `fail`。 |
 | `config` | `pass` 时包含 `path` 和 `targets`（`name`、`platform`、`engine`），或 `fail` 并包含 `CONFIG_*` 或 `UNKNOWN_TARGET` 错误码。失败的 `config` 是最后一项检查。 |
-| 引擎检查，带有 `target` | 测试目标引擎报告的内容，例如网页端引擎的 `browser`：已安装时为 `pass`，首次运行会下载时为 `warn`，在 Linux 上已安装的 chromium 或 firefox 无法解析其系统库时为 `fail`（提示信息会列出缺少的库和 [`--with-deps` 安装命令](/reference/web#installing-browsers)），使用浏览器提供方或 `connect` 时为 `skip`；或移动端引擎的 agent-device 检查（`agent-device`、`toolchain`、`ios-runner-cache`、每个已配置设备的 `device`、`target-app`）和 `app-path`，使用设备提供方时只包含 `device`，状态为 `skip`。在 iOS 上，`app-path` 还会读取 `.app` 包的 `Info.plist`，当驱动模拟器的测试目标拿到真机构建时（所有 `*Simulator` 平台均算在内，包括 tvOS 和 visionOS，提示信息会指出构建时应使用的 SDK），或当其 `CFBundleIdentifier`、显示名称和包名称全部与 `app.bundleId` 不一致时，会判定为 `fail`。引擎不报告内容时，不添加检查项。引擎没有 `doctor` 钩子时，`engine` 为 `skip`；钩子抛出错误、超时或返回格式错误的检查项时为 `fail`。 |
-| `model`，带有 `agent` | `model` 和 `judge` 以 `provider` 和 `modelId` 表示，使用 AI SDK 实例报告的名称。使用 [`e2e login`](/subscriptions) 的模型，根据已保存的登录信息或提供方的 API 密钥变量显示 `pass` 或 `fail`；智能体的模型读取同一个登录信息时，会设置 `login`。对于未设置密钥变量（`AI_GATEWAY_API_KEY` 或 `VERCEL_OIDC_TOKEN`；`OPENROUTER_API_KEY`）的 Vercel AI Gateway 或 OpenRouter 模型，显示 `warn`：调用该模型的智能体步骤会报 `MODEL_UNAVAILABLE`，除非模型通过其他方式获取密钥（例如构造时传入密钥或已关联的 Vercel 项目）。其他模型为 `unknown`，因为模型自行读取凭据。使用 `--check-model` 时，所有模型都回答则为 `pass`，否则为 `fail` 并包含错误码；智能体同时有两种模型时，消息前加 `model:` 或 `judge:`。智能体没有模型时为 `skip`。自定义执行器自带智能体且未声明模型或判定模型时，为带有 `executor` 的 `unknown`；它声明的任何模型都像智能体模型一样检查。 |
+| 引擎检查，带有 `target` | 引擎报告的特定于测试目标的检查项（例如 `web()` 的浏览器安装与 Linux 系统库，或 `mobile()` 的工具链、设备和应用包检查）。使用远程提供方或引擎没有 doctor 钩子时为 `skip`。 |
+| `model`，带有 `agent` | 检查已配置的 `model` 和 `judge` 凭据（[`e2e login`](/subscriptions) 订阅为 `pass`/`fail`，缺少网关或 OpenRouter 密钥为 `warn`，自定义提供方或执行器为 `unknown`，未配置模型时为 `skip`）。使用 `--check-model` 时，会发送实时测试提示词并报告 `pass` 或 `fail`。 |
 
 默认情况下，doctor 为每项检查输出一行：标记、检查 ID、方括号中的测试目标或智能体，以及详情。最后一行说明是否可以开始运行，并统计警告数量。
 
-使用 `--json` 时，将 `doctor-1` 报告输出到 stdout：`{ "schemaVersion": "doctor-1", "version", "ok", "checks": [...] }`。每项检查包含 `id`、`status`（`pass`、`warn`、`fail`、`skip` 或 `unknown`），以及适用时的 `target`、`agent`、`code`、`message` 和上表中的字段。JSON Schema 随包提供，位于 `schema/doctor-v1.schema.json`。
+使用 `--json` 时，将 `doctor-1` 报告输出到 stdout：`{ "schemaVersion": "doctor-1", "version", "ok", "checks": [...] }`。每项检查包含 `id`、`status`（`pass`、`warn`、`fail`、`skip` 或 `unknown`），以及适用时的 `target`、`agent`、`code`、`message`，以及 `schema/doctor-v1.schema.json` 中定义的特定检查项字段。
 
 | 退出码 | 触发条件 |
 | --- | --- |
@@ -1348,7 +1392,7 @@ e2e merge-reports <directories...> --output <dir>
 | --- | --- |
 | `--output <dir>` | 必填。用于存放 `report.json`、复制的本地产物、追踪记录页面和报告器输出的新目录。相对于项目根目录解析。使用 `--config` 时，项目根目录为包含该配置的目录。 |
 | `--config <path>` | 用于加载运行完成报告器的配置。默认为最近的配置（如果存在）。配置位于子目录中时，报告器使用该目录或其上级中最近的默认配置作为源代码和追踪记录路径的根目录。 |
-| `--reporter <ids>` | 以逗号分隔的运行完成报告器（`json`、`junit`、`markdown` 或 `ctrf`）。覆盖配置中的内置选项，并保留已配置的第三方报告器。`list`、`dot` 和 `line` 根据运行的实时事件输出，因此该标志会拒绝它们。配置中指定的此类报告器仍会加载，但只会输出其他报告器写入文件的位置。 |
+| `--reporter <ids>` | 以逗号分隔或重复传入的运行完成报告器（`json`、`junit`、`markdown` 或 `ctrf`）。覆盖配置中的内置选项，并保留已配置的第三方报告器。`list`、`dot` 和 `line` 根据运行的实时事件输出，因此该标志会拒绝它们。配置中指定的此类报告器仍会加载，但只会输出其他报告器写入文件的位置。 |
 
 报告器必须实现运行完成钩子。该命令只读取已完成的报告，不会重放实时事件。其终端判定结果输出到 stderr，以便 JSON 报告器可以将文档单独输出到 stdout。
 
@@ -1387,6 +1431,8 @@ bunx e2e report --output out
 | `--output <dir>` | 包含 `report.html` 的结果目录（默认：配置中的 `output`，否则为 `.e2e`） |
 
 - 如果 [`htmlReporter({ outputFile })`](/reference/reporters#htmlreporter) 将页面写入了其他位置，请将该路径作为 `[path]` 传入；`e2e report` 只检查 `<output>/report.html`。
+
+</Fold>
 
 ## 退出码
 

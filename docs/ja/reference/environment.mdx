@@ -81,6 +81,13 @@ CI モードを有効にします。
 - 独自の `cache.store` はこの値を無視します。
 - キャッシュモードは設定どおりのままです。`--no-cache` を指定すれば引き続きキャッシュを無効にできます。
 
+### セッション
+
+| 変数 | 例 | 判定 | 効果 |
+| --- | --- | --- | --- |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | `e2e session` がソケット、ベアラー・トークンのメタデータ、秘匿済みクラッシュログを保存するディレクトリです。デフォルトは POSIX では `$TMPDIR/e2e-session-<uid>`、Windows では `%LOCALAPPDATA%\e2e\sessions` です。POSIX では所有者が自分かつモード `0700` の実ディレクトリである必要があり、満たさない場合コマンドは `POLICY_DENIED` で失敗します |
+| `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | `E2E_SESSION_DIR` が未設定のときに Windows で `e2e session` が使う既定の親ディレクトリ（`%LOCALAPPDATA%\e2e\sessions`）です |
+
 ### 診断
 
 | 変数 | 例 | 判定 | 効果 |
@@ -90,7 +97,7 @@ CI モードを有効にします。
 | `TERM` | `TERM=dumb` | value | `dumb` の場合、CI と同様に `e2e init` のロゴをアニメーションなしで表示します |
 | `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | `git` がプロジェクトルートを読み取れない場合、レポートの `run.git` に記録するコミットとブランチです。`GITHUB_HEAD_REF` が `GITHUB_REF_NAME` より優先されます |
 | `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`, `BUILDKITE` | `GITLAB_CI=true` | `true` | レポートの `run.ci` に記録する CI プロバイダーと、各プロバイダー独自の環境変数から取得する実行 ID、ジョブ、実行ページ、プルリクエスト、および GitHub Actions の実行試行回数です。`run-started` にも含まれます |
-| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node 自体のデバッグ出力です。`child_process` を有効にすると、実行が起動するすべてのプロセスの環境変数を出力し、`net` では API キーを含む `node:http` リクエストのヘッダーを出力します。e2e が書き込む出力では e2e のシークレットと[プロバイダーキー](/reference/security#provider-keys)だけがそこで秘匿されますが、`openHost` を呼び出すプログラムでは独自の標準エラー出力がそのまま残ります。`e2e run`、`e2e mcp`、`openHost` は標準エラー出力に 1 回だけ警告を出して続行します。`acp()` が起動するエージェントにはこの変数は渡されません |
+| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node 自体のデバッグ出力です。`child_process` を有効にすると、実行が起動するすべてのプロセスの環境変数を出力し、`net` では API キーを含む `node:http` リクエストのヘッダーを出力します。e2e が書き込む出力では e2e のシークレットと[プロバイダーキー](/reference/security#provider-keys)だけがそこで秘匿されます。`e2e run` と `e2e mcp` は標準エラー出力に 1 回だけ警告を出して続行します。`acp()` が起動するエージェントにはこの変数は渡されません |
 
 `--debug` と `--ai-trace` は環境変数ではなくフラグです。[CLI](/reference/cli#e2e-run) を参照してください。
 
@@ -148,8 +155,11 @@ CI モードを有効にします。
 
 | 変数 | 例 | 判定 | 効果 |
 | --- | --- | --- | --- |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright のブラウザキャッシュです。エンジンの `prepare` フックがこの設定に従います |
+| `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | すべての `mobile()` ターゲットが `device` オプションの代わりに実行する、単一のローカルシミュレーター、エミュレーター、または実機を名前または ID で指定します。プロバイダーからデバイスをリースするターゲットでは無視されます。`e2e run --device` が設定します |
+| `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | agent-device 独自の変数です。`@e2e-dev/mobile` もこれを読み取り、すべてのローカル `mobile()` ターゲットを、すでに開いているその agent-device セッション内（名前またはアドレス指定）の 1 ワーカーで実行し、終了後もセッションを開いたままにします。ターゲットの [`session`](/reference/mobile#session) オプションより優先されます。空の値は無視され、プロバイダーからデバイスをリースするターゲットでも無視されます |
+| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright のブラウザキャッシュです。エンジンの `provision` フックがこの設定に従います |
 | `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | エンジンがブラウザをインストールするときのデフォルトは `1` で、キャッシュ内のほかのブラウザを残します。`0` ならインストール時にそれらを削除できます |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | `@e2e-dev/web`（Chromium）と `@e2e-dev/electron` が `.webm` 動画録画のエンコードに使う VP9 対応の `ffmpeg` 実行ファイルです。未設定の場合、エンジンはキャッシュ済みの固定ビルド、`PATH`、Playwright がインストールした ffmpeg（`@e2e-dev/web`）の順に探し、なければ初回録画時に GitHub Releases から固定ビルドをダウンロードします |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | `@e2e-dev/kernel` の `kernel()` がブラウザを作成する API キーです。未設定の場合、ブラウザのリースに失敗します。[Kernel](/integrations/kernel) を参照してください |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | `@e2e-dev/notte` の `notte()` がセッションを開始する API キーです。未設定の場合、ブラウザのリースに失敗します。[Notte](/integrations/notte) を参照してください |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | `notte()` が呼び出す Notte API の URL です。デフォルトは `https://api.notte.cc` です |
@@ -159,6 +169,11 @@ CI モードを有効にします。
 | `HOME`, `USERPROFILE` | `HOME=/home/ada` | value | `EXPO_TOKEN` がない場合に `expoSimulators()` が eas-cli のログイン情報を探す場所です。Windows では `USERPROFILE`、それ以外では `HOME`、未設定の場合は OS ユーザーのホームを使います |
 | `LIMRUN_API_KEY` | `LIMRUN_API_KEY=<key>` | value | `@e2e-dev/limrun` の `limrun()` がデバイスをリースする API キーです。未設定の場合、リースは `INVALID_CONFIG` で失敗します。[Limrun](/integrations/limrun) を参照してください |
 | `LIMRUN_BASE_URL` | `LIMRUN_BASE_URL=<url>` | value | Limrun API のホストです。デフォルトは `https://api.limrun.com` です |
+| `ARGENT_CLOUD_API_KEY` | `ARGENT_CLOUD_API_KEY=<key>` | value | `@e2e-dev/argent-cloud` の `argent()` がマシンをリースする API キーです。未設定の場合、リースは `INVALID_CONFIG` で失敗します。[Argent Cloud](/integrations/argent) を参照してください |
+| `ARGENT_CLOUD_URL` | `ARGENT_CLOUD_URL=<url>` | value | `argent()` がマシンをリースする Argent Cloud ルーターです。デフォルトは `argent-cloud` に組み込まれている `https://cloud.argent.swmansion.com:3000` です |
+| `XDG_CACHE_HOME` | `XDG_CACHE_HOME=~/.cache` | value | Linux で `argent()` が agent-device の iOS ランナーと失敗したリースのログを保存する場所（`$XDG_CACHE_HOME/e2e-argent`）です。デフォルトは `~/.cache/e2e-argent` です。macOS では `~/Library/Caches/e2e-argent` になります。[Argent Cloud](/integrations/argent#run-in-ci) を参照してください |
+| `DEVELOPER_DIR` | `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` | value | `argent()` が agent-device に伝える Xcode の場所です。Xcode のないディレクトリを指定すると、リースは `INVALID_CONFIG` で失敗します。未設定でマシンに Xcode がない場合、`argent()` は代替パスを使います |
+| `ARGENT_CLOUD_BIN` | `ARGENT_CLOUD_BIN=/opt/bin/argent-cloud` | value | `argentCloud` オプションが未設定のときに `argent()` が実行する `argent-cloud` 実行ファイルです。デフォルトでは `@e2e-dev/argent-cloud` が依存する `argent-cloud` パッケージのものを使い、`PATH` は検索しません。相対パスはプロジェクトルートを基準に解決します。実行ファイルでないパスや、マシンのプラットフォーム向けクライアントがない場合は、リースが `INVALID_CONFIG` で失敗します |
 | `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` | `BROWSERSTACK_USERNAME=acme_AbC123` | value | `@e2e-dev/browserstack` の `browserstack()` がデバイスをリースする BrowserStack のユーザー名とアクセスキーです。どちらかが未設定の場合、デバイスのリースに失敗します。[BrowserStack](/integrations/browserstack) を参照してください |
 | `BROWSERSTACK_API_ENDPOINT` | `BROWSERSTACK_API_ENDPOINT=<url>` | value | `browserstack()` が `https` のビルドをアップロードし、セッションの録画を取得する App Automate API のベース URL です。デフォルトは `https://api-cloud.browserstack.com/app-automate` です。http(s) URL でない値や、ユーザー名またはパスワードを含む値は `INVALID_CONFIG` で失敗します |
 | `LT_USERNAME`, `LT_ACCESS_KEY` | `LT_USERNAME=acme` | value | `@e2e-dev/testmu` の `testmu()` がデバイスをリースする TestMu AI のユーザー名とアクセスキーです。どちらかが未設定の場合、デバイスのリースに失敗します。`@e2e-dev/testmu/web` の `testmuBrowsers()` はこれらを各ブラウザセッションの CDP URL にのみ含め、どちらかが未設定ならブラウザのリースに失敗します。[TestMu AI](/integrations/testmu) を参照してください |
@@ -169,8 +184,6 @@ CI モードを有効にします。
 | `E2B_DOMAIN` | `E2B_DOMAIN=e2b.example.com` | value | プロバイダーがサンドボックスを作成する E2B ドメインです。デフォルトは `e2b.app` です。専用の E2B クラスターを使う場合に設定します |
 | `E2B_API_URL` | `E2B_API_URL=<url>` | value | プロバイダーが呼び出す E2B API の URL です。デフォルトは `https://api.<E2B_DOMAIN>` です |
 | `E2B_SANDBOX_URL` | `E2B_SANDBOX_URL=<url>` | value | プロバイダーがサンドボックスのコマンドやアップロードを送信する URL です。デフォルトでは E2B SDK が `E2B_DOMAIN` から組み立てます。e2e を起動するシェルが設定している場合、実行環境にも同じ値が必要です。異なる場合、リースは `INVALID_CONFIG` で失敗します |
-| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | `@e2e-dev/web` がワーカー向けに設定します。手動で設定しないでください |
-| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | `@e2e-dev/mobile` がワーカー向けに設定します。手動で設定しないでください |
 
 #### `EXPO_TOKEN`
 
@@ -183,4 +196,4 @@ CI モードを有効にします。
 
 アプリの `command` には `PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`SystemRoot`、`COMSPEC` に加えて、`command.inheritEnv` に一致する変数と、`command.env` で設定した値を渡します。
 
-`APP_URL` を読み取るのは、ひな形として生成された設定モジュールであり、ランナーではありません。開発サーバーでも必要な場合は、`command.env` を通して渡してください。
+`APP_URL` を読み取るのは汎用 Web のひな形であり、ランナーではありません。`e2e init` が検出した Next.js や Vite のアプリを起動できる場合、代わりにリテラルの `app.url` を書き込みます。開発サーバーで `APP_URL` が必要な場合は、`command.env` を通して渡してください。

@@ -27,13 +27,13 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 ## 何时写入录制记录
 
-请始终在测试结束时添加断言。在 `read-write` 模式下，只有当后续验证检查通过时，e2e 才会在测试结束时保存 `agent.act` 录制记录。末尾的一次检查可以确认它之前的所有 `agent.act`。
+请始终在测试结束时添加断言。在 `read-write` 模式下，只有当后续验证检查通过时，e2e 才会在测试结束时保存 `agent.act` 录制记录。末尾的一次检查可以确认它之前所有已完成的 `agent.act`。
 
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('adds an item', async ({ app, agent, screen }) => {
-  await app.open('/cart');
+test('adds an item', async ({ agent, screen }) => {
+  await screen.navigate('/cart');
 
   await agent.act('add one item to the cart');
 
@@ -44,8 +44,8 @@ test('adds an item', async ({ app, agent, screen }) => {
 | 视为验证 | 不视为验证 |
 | --- | --- |
 | `expect(locator).toHaveText(...)` 和其他定位器匹配器 | 针对普通值的 `expect(value).toBe(...)` |
-| `expect(browser).toHaveURL(...)` 和其他引擎断言 | `expect.poll(...)` |
-| `locator.waitFor()`、`browser.waitForURL()` | `locator.textContent()` 和其他读取操作 |
+| `expect(screen).toHaveURL(...)` 和其他引擎断言 | `expect.poll(...)` |
+| `locator.waitFor()`、`screen.waitForURL()` | `locator.textContent()` 和其他读取操作 |
 | `agent.assert(...)`、`agent.waitFor(...)` | `agent.extract(...)`、另一个 `act`，或仅仅通过 |
 
 在 JSON 报告中，`step.cache.write` 记录了条目的处理结果：
@@ -74,7 +74,7 @@ test('adds an item', async ({ app, agent, screen }) => {
 - 重命名测试、它的 `describe` 块或测试目标，或移动测试文件，
 - 更改指令文本或普通参数，
 - 切换到另一个智能体，或更改其 `context` / `agentContext`，
-- 切换引擎，或更改 `projectId` 或 `app.identity`。
+- 切换引擎，或更改 `projectId`、`app.identity` 或 `app.environment`。
 
 切换模型或升级引擎**不会**使你的缓存失效。如果你想测试新模型的表现，请使用 `--no-cache`。
 
@@ -88,9 +88,11 @@ await agent.act('create a company named {name}', { params: { name: unique(name) 
 await expect(screen.getByRole('heading', { name })).toBeVisible();
 ```
 
-对流程输入或显示的数据使用 `unique()`，对会改变流程分支的值（例如套餐名称）使用普通参数。不要在另一个参数的值中复用 `unique()` 的值，否则 e2e 会跳过录制该步骤。
+对流程输入或显示的数据使用 `unique()`，对会改变流程分支的值（例如套餐名称）使用普通参数。不要在另一个参数的值中复用 `unique()` 的值，否则 e2e 会跳过录制该步骤。关于 `unique()` 在只读项目工具输出中的匹配方式，请参阅[缓存运行](/tools#cached-runs)。
 
-对于每次部署都会变化的预览 URL，请设置 [`app.identity`](/reference/config#the-app-under-test)，让录制记录在各个预览环境之间保持有效。在移动设备上，回放通过[屏幕标题](/reference/mobile#replay-cache-on-a-device)识别屏幕。
+对于每次部署都会变化的预览 URL，请设置稳定的 [`app.identity`](/reference/config#identity)。要复用 `localhost` 的录制记录，请在本地使用相同的标识，并在预览环境中将 [`app.environment`](/reference/config#environment) 设为 `'test'`。如果两次运行共享同一缓存，请在预览环境中使用 [`cache: 'read-only'`](#modes)，以防覆盖或删除本地录制记录。
+
+在移动设备上，回放通过[屏幕标题](/reference/mobile#replay-cache-on-a-device)识别屏幕。
 
 ## 修复测试时重新运行
 
@@ -115,7 +117,7 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 <Accordion title="如何判定同一路由">
 路由包含源、路径和查询参数，忽略动态 ID、令牌、时间戳和片段。例如，`/orders/42?t=1727780000` 和 `/orders/7?t=1727780999` 会匹配为同一路由，而 `?tab=notes` 与 `?tab=billing`，或 `/products/a` 与 `/products/b` 则视为不同路由。
 
-与应用同源的页面仅按路径比较，因此录制记录可以在共享同一 `app.identity` 的预览 URL 之间通用。
+与应用同源的页面仅按路径比较，因此录制记录可以在共享同一 `app.identity` 和 `app.environment` 的预览 URL 之间通用。
 </Accordion>
 
 <Accordion title="结束检查如何验证屏幕">
@@ -174,19 +176,22 @@ bunx e2e run --no-cache
 
 ### 限制和缺口
 
-如果步骤执行了超过 50 个操作、输入了超过 4,096 个字符的字符串（或直接输入了已注册的机密值），或与没有可用描述的控件交互，录制记录就会标记为 `truncated`。
+如果步骤执行了超过 50 个操作、输入了超过 4,096 个字符的字符串（或直接输入了已注册的机密值）、与没有可用描述的控件交互，或在某个名称包含运行读取屏幕后才获知的机密值（位于回放比较的 80 个字符内）的容器中执行了操作，录制记录就会标记为 `truncated`。
 
-某些操作无法安全回放，会标记为 `gap`，转由实时智能体处理：
+某些操作无法安全回放，会标记为 `gap`。录制会在第一个缺口处停止，e2e 不会保存其后的内容，回放也会在该处将步骤交由实时智能体处理。缺口包括：
 
-- 调用会修改状态的[项目工具](/tools)，或读取 [`services`](/tools#use-a-service-from-a-tool) 的工具，
-- 输入智能体从屏幕上读取的值（例如新生成的一次性验证码或令牌）、根据当前日期推算的值，或从截图中读取的值，
-- 输入[工具](/tools)在该步骤中返回或失败时带出的值。当某步骤的工具返回超过 1,024 个不同的值、单个超过 16,384 个字符的字符串，或无法序列化为 JSON 的结果后，指令和 `params` 中未明确写出的所有输入值都会成为缺口。
+- 会修改状态的[项目工具](/tools)、无法回放调用的只读项目工具（[缓存运行](/tools#cached-runs)），或[自定义执行器](/executors#replay-cache)自带的工具，
+- 输入智能体从屏幕上读取的值（例如新生成的一次性验证码或令牌）、根据当前日期推算的值，或从截图中读取的值。
 
-通过指令或 `params` 传入的值会正常回放。智能体自行组合的值也可以回放，除非该步骤的工具结果过大而无法完整保留。在一次性验证码字段中，或在显示过此类字段的步骤里的已聚焦字段中，只有在指令或 `params` 中明确写出的 2 个及以上字符的完整值才会回放；跨多个单独数字框输入的验证码从第一个字符起就是缺口。
+在 `--strict-cache` 下，任何此类缺口都会以 `REPLAY_MISSING` 失败。
+
+在 `e2e` 0.27.0 之前生成的录制记录会跳过只读工具，并在不调用工具的情况下回放基于其输出的文本。要重新录制某个步骤，请删除其在[缓存目录](/reference/config#cache)下的文件、在自定义 `cache.store` 中移除其条目，或运行 `e2e cache clear`。较旧版本的 `e2e` 会将包含工具调用的录制记录视为无效条目（在 `--strict-cache` 下报 `REPLAY_STALE`）。
+
+通过指令或 `params` 传入的值会正常回放，智能体自行组合的值也是如此。在一次性验证码字段中，或在显示过此类字段的步骤里的已聚焦字段中，只有在指令或 `params` 中明确写出的 2 个及以上字符的完整值才会回放；跨多个单独数字框输入的验证码从第一个字符起就是缺口。
 
 ## 录制记录包含什么
 
-每个条目都是 `.e2e/cache/` 下的一个 JSON 文件，包含已录制的操作、目标描述、输入的文本、简短摘要以及预期的结束状态检查。录制记录绝不会保存提示词、对话记录、截图、DOM 树或机密值（机密值填充仅保存机密值的名称）。
+每个条目都是 `.e2e/cache/` 下的一个 JSON 文件，包含已录制的操作、目标描述、输入的文本、简短摘要以及预期的结束状态检查。对于只读[项目工具](/tools#cached-runs)调用，它会保存工具名称、输入以及输出的哈希值（而非输出本身）。录制记录绝不会保存提示词、对话记录、截图、DOM 树或机密值（机密值填充仅保存机密值的名称）。
 
 <Warning>
 非机密输入值会按原样保存。提交或共享缓存前，请先审查缓存差异。参阅[缓存信任](/reference/security#cache-trust)。
@@ -226,7 +231,7 @@ E2E_CACHE_DIR=~/.cache/my-app/e2e npx e2e run
 
 `e2e init` 会将 `.e2e/cache/` 添加到 `.gitignore`。要在团队和 CI 之间共享录制记录，请删除该行并提交 `.e2e/cache/`。CI 默认使用 `read-only`，因此它会回放已提交的条目而不修改它们。
 
-本地运行会保持你的 git diff 干净：只有在步骤首次录制、UI 变化后完成自修复、条目被移除，或 `e2e` 升级改变了缓存键格式时，e2e 才会重写缓存文件。
+本地运行会保持你的 git diff 干净：只有在步骤首次录制、UI 或工具输出变化后完成自修复、条目被移除，或 `e2e` 升级改变了缓存键格式时，e2e 才会重写缓存文件。
 
 ## 录制记录过期时使测试失败
 
@@ -252,6 +257,7 @@ CI=1 bunx e2e run --strict-cache
 | 不再匹配应用，或其缓存键已改变 | 以 `REPLAY_STALE` 失败。 |
 | 不存在，或存储无法读取 | 以 `REPLAY_MISSING` 失败。 |
 | 包含 `gap` 或为 `truncated`（[限制和缺口](#limits-and-gaps)） | 以 `REPLAY_MISSING` 失败。 |
+| 停在抛出异常、输出变化或返回不可缓存输出的只读[项目工具](/tools#cached-runs)处 | 以 `REPLAY_MISSING` 失败。 |
 
 这两种失败都会直接以退出码 2 退出且不重试，严格模式也绝不会写入或删除缓存文件。只有内置的文件存储能够区分缓存键变更：使用自定义 `cache.store` 时，该步骤会按缺失失败。关闭缓存时传入 `--strict-cache` 会报配置错误。
 
@@ -261,6 +267,8 @@ CI=1 bunx e2e run --strict-cache
 2. 提交新增或更新后的缓存文件。
 
 无论重新录制多少次，带有 `gap` 或 `truncated` 录制记录的步骤都无法在严格模式下运行。请通过 `params` 传入其输入的值、将其拆分为更小的目标，或改用 `screen` 调用来驱动该部分。
+
+当步骤停在只读工具处时，错误会指出工具名称和原因（输出变化、抛出异常或输出不可缓存），不会打印输出或错误消息。请让工具在每次运行时返回相同的数据；如果变化是永久性的，请重新录制该步骤，或将该测试从严格运行中排除。
 
 <Note>
 `agent.assert`、`agent.waitFor` 和 `agent.extract` 永远不会被录制，因此它们在严格模式下也会调用各自的模型。仅使用 `agent.act` 和 `expect` 的运行在 CI 中不需要模型密钥。

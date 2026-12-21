@@ -7,6 +7,8 @@ description: "e2e CLI が送信する匿名の利用データ、送信しない�
 
 `e2e` CLI は、利用されているコマンド、エンジン、機能、実行が失敗する箇所について、匿名の利用データを送信します。テレメトリーはデフォルトで有効です。送るのは件数やバージョンで、テスト内容、アプリの内容、認証情報は送信しません。
 
+Claude Code プラグインの MCP サーバーでは、テレメトリーはデフォルトで無効です。オプトインするには、`/plugin configure e2e@e2e` を実行し、**Share anonymous e2e MCP usage data?** をオンにして Claude Code を再起動してください。以前に **Yes** を選択していた場合も、再度オプトインするには新しいスイッチをオンにしてください。以下の無効化設定は引き続き適用されます。
+
 ## 無効にする
 
 次のいずれかで、テレメトリーを無効にできます。
@@ -57,9 +59,9 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 
 ## 送信する情報
 
-各コマンドは `e2e_cli_session` イベントを 1 つ送ります。加えて、`run` と `explore` は `e2e_run_completed`、`init` は `e2e_init_completed`（先に init ウィザードを動かす `explore` も同様）、`upgrade` は `e2e_upgrade_completed` を送ります。`mcp` は MCP セッションごとに `e2e_mcp_session` を 1 つ送ります。`--help` と `--version` は、どのコマンドでも何も送りません。`e2e/runner` の `run()` と `explore()` はセッションイベントを送らず、レポートを返す呼び出しごとに `e2e_run_completed` を 1 つだけ送ります。
+各コマンドは `e2e_cli_session` イベントを 1 つ送ります。加えて、`run` と `explore` は `e2e_run_completed`、`init` は `e2e_init_completed`（先に init ウィザードを動かす `explore` も同様）、`upgrade` は `e2e_upgrade_completed` を送り、`mcp` は MCP セッションごとに `e2e_mcp_session` を 1 つ、`e2e session` デーモンはセッションごとに `e2e_session` を 1 つ送ります。`--help` と `--version` は、どのコマンドでも何も送りません。`e2e/runner` の `run()` と `explore()` はセッションイベントを送らず、レポートを返す呼び出しごとに `e2e_run_completed` を 1 つだけ送ります。
 
-コマンド、`run()`、`explore()` の終了時に、イベントをひとつのリクエストにまとめ、2 秒の期限で送信します。`e2e mcp` はセッションイベントごとに別のリクエストを送り、`e2e run --watch` は各実行の終了時にそのイベントを送ります。
+コマンド、`run()`、`explore()` の終了時に、イベントをひとつのリクエストにまとめ、2 秒の期限で送信します。`e2e mcp` と `e2e session` デーモンはセッションイベントごとに別のリクエストを送り、`e2e run --watch` は各実行の終了時にそのイベントを送ります。
 
 イベントに含まれるのは、以下のプロパティだけです。大文字のトークンでないエラーコードは `OTHER` として送ります。エンジン、プラットフォーム、モデル、フリート、MCP クライアントの名前と、MCP クライアントのバージョンは、英字、数字、ドット、ハイフン、アンダースコアだけのトークンでなければ `other` として送ります。semver でないエンジンバージョンは `unversioned` として送ります。操作数とツール呼び出し数では、プロジェクトツールをまとめて `tool`、その他の未知の名前を `other` として数えます。
 
@@ -151,7 +153,7 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `config_agents`, `config_custom_executor`, `config_separate_judge`, `config_project_tools` | 設定済みエージェント数、カスタムエグゼキューターまたは専用ジャッジモデルを持つものがあるか、宣言された異なるプロジェクトツールの数 |
 | `config_credentials`, `config_secrets` | 設定済みの認証情報とシークレットの数 |
 | `config_cache_mode`, `config_cache_store`, `config_cache_strict` | `off`、`read-only`、`read-write`; `file`、`custom`; 厳格なリプレイが有効か |
-| `config_reporters`, `config_custom_reporters`, `config_artifact_store` | 組み込みレポーターの ID（`list`、`dot`、`json`、`junit`、`markdown`）、設定で追加したレポーターオブジェクト数、アーティファクトストアが設定されているか |
+| `config_reporters`, `config_custom_reporters`, `config_artifact_store` | 組み込みレポーターの ID（`list`、`dot`、`line`、`json`、`junit`、`markdown`、`ctrf`）、設定で追加したレポーターオブジェクト数、アーティファクトストアが設定されているか |
 | `config_filters` | 設定に宣言されたテストフィルター数 |
 | `config_trace_modes`, `config_video_modes` | ターゲット全体で使われる異なる記録モード（`off`、`on`、`retain-on-failure`、`on-first-retry`、`on-all-retries`） |
 | `config_app_commands`, `config_environments` | アプリコマンドを起動するターゲット数と、異なるアプリ環境（`test`、`staging`、`production`） |
@@ -181,6 +183,11 @@ CLI は、実際のペイロードを `[telemetry] {...}` として標準エラ�
 | `duration_ms`, `sessions_open` | セッションの存続時間と、開始時に開いていた他のセッション数 |
 | `calls_total`, `calls_failed`, `calls` | ツール呼び出し数、失敗数、セッション固有のツール名別の回数: `{"observe": 4, "tap": 9, "locate": 2, "screenshot": 1}` |
 | `error_codes` | 各ランナーコードによる呼び出し失敗数: `{"LOCATOR_NOT_FOUND": 2}`。最大 20 コード |
+
+</Accordion>
+<Accordion title="e2e_session（CLI セッションごとに 1 回）">
+
+`e2e session` デーモンは、セッションホストに到達した `e2e session open` ごとに、セッションが閉じたとき、またはホスト側でオープンが失敗したときに 1 回送信します。フォアグラウンドの `e2e session` サブコマンドは `e2e_cli_session` を破棄します。このイベントは、`e2e_mcp_session` から `client` と `client_version` を除いたプロパティを持ちます。`ended_by` は `e2e session close`（`close --all` を含む）の場合は `agent`、デーモン終了時は `server` になります。デーモンは、プロジェクト設定（アタッチ時は一時停止中テストの設定も含む）の `telemetry: false` に加え、デーモンの環境変数や保存済み設定による[無効化](#opt-out)に従います。アタッチ時は、設定の読み込みに失敗した場合や読み込みに 2 秒以上かかった場合、イベントを送信しません。
 
 </Accordion>
 </AccordionGroup>

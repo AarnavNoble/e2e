@@ -215,11 +215,11 @@ Bug Bash 会同时运行多个 `e2e explore` 会话，每个会话负责应用�
 - 每个探索会话都会发起模型调用，并在结束时打印其 token 用量、费用和耗时。
 - 不要在共享或生产站点上修改数据。
 
-其余准备工作（例如准备测试账号和登录）由智能体按照技能说明完成。
+其余准备工作（例如准备测试账号和登录）由智能体使用 `e2e` 技能和内置的 `node_modules/e2e/docs/explore.mdx` 完成。
 
 ### 安装技能
 
-编码智能体根据 [`e2e` 技能](/coding-agents)运行 Bug Bash，该技能由 `e2e init` 安装。如果要在不运行 `init` 的情况下安装它：
+安装 [`e2e` 技能](/coding-agents)，让编码智能体遵循 Bug Bash 流程（`e2e init` 会自动安装它）。如果要在不运行 `init` 的情况下安装它：
 
 <CodeGroup>
 ```bash npm
@@ -263,8 +263,6 @@ Bug bash the checkout and account settings on this branch.
 <Warning>
 视频不会进行遮蔽处理。如果探索器输入了密码，请在分享前检查视频。
 </Warning>
-
-要阅读完整流程，请运行 `npx e2e guide bug-bash`。
 
 ### 复现测试
 

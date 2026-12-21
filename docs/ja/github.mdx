@@ -144,6 +144,38 @@ Evidence: [screenshot](https://github.com/acme/shop/actions/runs/123#artifacts)
 
 最初の実行で完了しなかったテストを再実行から除外した場合は、⏹️ を表示します。再実行自身の終了コードは、実際に再実行したものだけで決まります。各試行の証拠へのリンクは、その試行自身のファイルを指します。
 
+## プルリクエストのアーティファクト
+
+`github()` に `artifact` を渡すと、同じ `pull-requests: write` 権限と `GITHUB_TOKEN` を使って、プルリクエストの **Artifacts** タブにレポートを公開できます。[`@e2e-dev/html-reporter`](/html-report) の `htmlReport()` を使うと、インタラクティブな HTML レポート（`type: 'embedded_html'`）を公開できます。
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { htmlReport } from '@e2e-dev/html-reporter';
+import { github } from '@e2e-dev/github';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  reporters: ['list', github({ artifact: htmlReport() })],
+} satisfies E2EConfig;
+```
+
+`htmlReport()` はページをメモリー上でレンダリングするためディスク上のファイルは不要で、デフォルトの `media: 'screenshots'` により、動画、ダウンロード、ログのアーティファクトファイルを省いてスクリーンショットファイルだけを埋め込みます（レポートドキュメントに記録された秘匿済みの `appLog` エントリーは、引き続き App log パネルに表示されます）。ワークフローのアーティファクトとして `.e2e/report.html` や動画も残したい場合は、デフォルトのリンク形式メディアのまま `reporters` に `htmlReporter()` を併用できます。
+
+- **組み込みの Markdown アーティファクト:** `artifact: 'markdown'` を渡すと、同じ Markdown サマリーを `generic` のプルリクエストアーティファクトとして公開します。
+- **独自の HTML または Markdown アーティファクト:** `(run, signal) => ({ format: 'html' | 'markdown', body, name? })` の関数を渡せます（`undefined` を返すと公開をスキップします）。`--last-failed` による再実行では、`run` に統合済みの結果が入っているため、アーティファクトはコメントと一致します。
+- **独自の名前:** `artifact: { report: htmlReport(), name: 'Checkout E2E' }` または `htmlReport({ name: 'Checkout E2E' })` のように指定します。明示的な名前がない場合、レポーターは HTML アーティファクトを `e2e report`（Markdown は `e2e summary`）と名付け、マトリックスジョブや複数ジョブのワークフローで重複しないよう `key` または Actions のジョブ名を末尾に付けます。同じ `key` を共有するジョブはアーティファクト名も共有するため、別々のレポートにしたい場合はジョブごとに異なる `artifact.name` を設定してください。
+- **コメントなしでアーティファクトだけ公開する:** `artifact` と合わせて `comment: false` を設定します。
+- **独立した失敗処理:** コメントとアーティファクトは独立して実行されるため、一方のエラーで他方のサマリー行が隠れることはありません。
+
+<Warning>
+HTML のプルリクエストアーティファクトには、レポート全体、秘匿済みのテストコードフレーム、そして（`media: 'screenshots'` または `'embed'` では）未秘匿のスクリーンショットや動画のピクセルが含まれます。プッシュのたびにプルリクエストへ新しいバージョンが追加されます。公開リポジトリでアーティファクトを公開する前に、テストが画面に表示する内容を確認してください。テキストのみの HTML にするには `htmlReport({ media: 'none' })` を使ってください。
+</Warning>
+
+<Note>
+GitHub Pull Request Artifacts は github.com でパブリックプレビュー中です。レビュアーは GitHub Feature Preview で「Pull Request Artifacts」を有効にすると **Artifacts** タブを確認できます。`comment: false` を設定しない限り、レポーターは引き続きプルリクエストへのコメントも並行して投稿します。
+</Note>
+
 ## マトリックスジョブ
 
 レポーターは、プロジェクト、ワークフロー、ジョブで自分のコメントを見つけます。マトリックスジョブではそれらが共通するため、各エントリーに固有の `key` を指定してください。
@@ -169,6 +201,7 @@ reporters: ['list', github({ key: process.env.MATRIX_BROWSER })],
 | 状況 | 動作 |
 | --- | --- |
 | GitHub Actions 上ではない | 何も書き込みません。その旨を表示します。 |
+| 中断された実行（Ctrl-C または CI によるキャンセル） | ジョブサマリーに書き込みます。キャンセルされた実行で上書きされないよう、プルリクエストのコメントはそのまま残します。マージされたレポートがスキップされるのは、すべてのシャードが中断された場合だけです。 |
 | `push`、`schedule`、`workflow_dispatch` の実行 | ジョブサマリーに書き込みます。コメント先のプルリクエストはありません。 |
 | ステップの `env` に `GITHUB_TOKEN` がない | ジョブサマリーに書き込みます。追加すべき行を表示します。レポーターは `GH_TOKEN` も読み取ります。 |
 | フォークからの `pull_request` イベント | トークンが読み取り専用なので投稿に失敗します。理由を表示します。 |

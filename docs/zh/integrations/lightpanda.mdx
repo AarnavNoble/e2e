@@ -6,7 +6,7 @@ description: 使用 @e2e-dev/lightpanda 的 lightpanda() 浏览器提供方，�
 "twitter:image": "https://e2e.com/docs/images/og/integrations/lightpanda.png?v=b97a3ebae4"
 ---
 
-[Lightpanda](https://lightpanda.io) 是从零编写的开源无头浏览器，不依赖 Chromium。它在几毫秒内启动，内存占用仅为 Chrome 的一小部分，并支持 Chrome DevTools Protocol。`@e2e-dev/lightpanda` 中的 `lightpanda()` 是它的[浏览器提供方](/reference/web)：每个工作进程槽位都有自己的 `lightpanda serve`，在运行开始时通过空闲端口启动，运行结束时停止。测试和 CI 保持不变；配置中只需修改测试目标的 `browser`。
+[Lightpanda](https://lightpanda.io) 是从零编写的开源无头浏览器，不依赖 Chromium。它在几毫秒内启动，内存占用仅为 Chrome 的一小部分，并支持 Chrome DevTools Protocol。`@e2e-dev/lightpanda` 中的 `lightpanda()` 是它的[浏览器提供方](/reference/web#hosted-browsers)：每个工作进程槽位都有自己的 `lightpanda serve`，在运行开始时通过空闲端口启动，运行结束时停止。测试和 CI 保持不变；配置中只需修改测试目标的 `browser`。
 
 Lightpanda 没有布局引擎。它构建 DOM、运行 JavaScript，并暴露引擎读取的无障碍树，供定位器、断言和[智能体步骤](/agent-steps)使用。依赖节点绘制位置的功能会有不同的行为；迁移测试套件前，请参阅[不支持的功能](#what-does-not-work)。
 
@@ -83,14 +83,14 @@ docker run -d --name lightpanda -p 127.0.0.1:9222:9222 lightpanda/browser:nightl
 | 选项 | 默认值 | 含义 |
 | --------------- | ------------------------------- | ------- |
 | `binary` | `LIGHTPANDA_PATH`，否则自动查找 | 要启动的二进制文件：路径或 `PATH` 中的名称。 |
-| `loadResources` | `[]` | 服务器获取的子资源：`iframe`、`image`、`stylesheet`。参阅[获取更多页面资源](#fetch-more-of-the-page)。 |
+| `loadResources` | `['stylesheet']` | 服务器获取的子资源：`iframe`、`image`、`stylesheet`。参阅[获取更多页面资源](#fetch-more-of-the-page)。 |
 | `args` | `[]` | 额外的 `lightpanda serve` 标志，放在提供方设置的标志之后。 |
 
 提供方在本次运行中为每个工作进程槽位租用一个服务器；它不支持 `scope: 'attempt'`，因为 Lightpanda 不暴露按尝试租用时重新连接所需的默认上下文标识。如果服务器在十秒内未在其端口上响应，或二进制文件提前退出，租用会失败，并在消息中附上标准错误输出。
 
 ## 获取更多页面资源
 
-`lightpanda serve` 默认不请求任何子资源：没有图片、外部样式表或 iframe。使用 `loadResources` 可以逐项启用，对应服务器的 `--load-resources`：
+`lightpanda serve` 默认不请求任何子资源：没有图片、外部样式表或 iframe。提供方默认会请求样式表，`loadResources` 用于设置资源列表，对应服务器的 `--load-resources`。传入列表会替换该默认值，因此需要保留其中的 `stylesheet`，而 `[]` 表示不获取任何子资源：
 
 ```ts
 web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
@@ -100,14 +100,16 @@ web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
 
 ## 支持的功能
 
-使用 2026 年 10 月中旬的 Lightpanda nightly 运行 e2e testbed 的本地测试套件时，以下功能无需修改即可通过：
+在 Lightpanda 1.0.4 上运行 e2e testbed 的本地测试套件时，以下功能无需修改即可通过：
 
-- `app.open`、`app.back`，以及 `expect(browser).toHaveURL` 和 `toHaveTitle`。
+- `screen.navigate`、`screen.back`，以及 `expect(screen).toHaveURL` 和 `toHaveTitle`。
 - 所有 `screen` 查询（`getByRole`、`getByLabel`、`getByText`、`getByTestId`、过滤器、`nth`）及其操作：`tap`、`fill`、`check`、`select`、`press` 和键盘输入。
 - 对文本、值、数量和状态的轮询断言。
-- `browser.route` 模拟和请求等待。
-- 打开页面后，在测试中调用 `browser.setCookies`。
-- `app.screenshot` 和失败时的截图。Lightpanda 生成的是 DOM 的简化渲染图，并非 Chrome 中的页面效果。
+- `context.route` 模拟和请求等待。
+- 使用 `context.waitForDownload` 进行[下载](/reference/web#waitfordownload)。
+- 在测试中调用 `context.setCookies`。
+- [会话](/authentication)：在 `test.setup` 中使用 `session.save`，以及在测试上设置 `session:`。
+- `screen.screenshot` 和失败时的截图。Lightpanda 生成的是 DOM 的简化渲染图，并非 Chrome 中的页面效果。
 - 智能体步骤：`agent.act`、`agent.assert`、`agent.extract` 和 `agent.waitFor` 读取屏幕树，Lightpanda 完整提供该树。testbed 智能体测试套件中依靠树的流程（待办事项、向导、登录、悬停、上下文菜单、长按、上传）能够通过；失败的部分涉及 canvas 绘制、拖动或首屏之外的内容。基于像素的判定看到的是简化渲染图，因此应让智能体使用树。
 
 如果测试断言的是用户看到的内容，而非内容的绘制位置，就可以原样迁移。
@@ -118,13 +120,12 @@ web({ browser: lightpanda({ loadResources: ['stylesheet', 'iframe'] }) })
 
 | 功能 | 实际行为 | 原因 |
 | ------- | ------------ | --- |
-| [会话](/authentication)（在 `test.setup` 中使用 `session.save`，在测试上设置 `session:`） | 初始化通过且会话已保存，但恢复会话的测试打开后处于未登录状态。 | 在上下文的首个页面创建之前设置的 Cookie 会被丢弃。改为在测试中调用 `app.open` 后，通过 `browser.setCookies` 设置。 |
-| [对话框](/reference/web) | `browser.onDialog` 执行后，测试以 `ENGINE_FAILURE` 失败：`Page.handleJavaScriptDialog` 报告没有对话框。 | Lightpanda 在客户端有机会响应之前，自行响应了 `alert`、`confirm`（`false`）和 `prompt`（`null`）。 |
-| [下载](/reference/web) | `browser.waitForDownload` 超时。 | CDP 不发送下载事件。 |
-| [Iframe](/reference/web) | `frameLocator` 找不到任何内容。 | 默认不加载 iframe。`loadResources: ['iframe']` 会加载它们，之后查询和填充可以工作，但主页面中监听 iframe 所创建元素的监听器不会触发。 |
-| 拖动：`screen.swipe`、`locator.swipeTo`，以及按住按钮时的 `browser.mouse` 移动 | `ENGINE_FAILURE`，指出 `Input.setInterceptDrags`。 | Playwright 拖动时需要此命令，而 Lightpanda 尚未实现。 |
-| `browser.setViewport` | 页面测量到新尺寸，但 `resize` 监听器始终不运行。 | 没有分发 `resize` 事件。 |
-| [媒体模拟](/reference/web)：`colorScheme`、`reducedMotion`、`browser.emulateMedia` | 页面始终报告 `light` 和完整动画。 | `Emulation.setEmulatedMedia` 不会改变 `matchMedia` 的返回值。 |
+| [对话框](/reference/web#ondialog) | `context.onDialog` 执行后，测试以 `ENGINE_FAILURE` 失败：`Page.handleJavaScriptDialog` 报告没有对话框。 | Lightpanda 在客户端有机会响应之前，自行响应了 `alert`、`confirm`（`false`）和 `prompt`（`null`）。 |
+| 通过打开隐藏文件输入框的按钮进行[文件上传](/reference/screen#setinputfiles) | 在按钮上调用 `setInputFiles` 会在操作超时后失败：点击不会打开文件选择器。直接在输入框上调用 `setInputFiles` 可以工作。 | Lightpanda 接受 `Page.setInterceptFileChooserDialog`，但从不发送 `Page.fileChooserOpened`。 |
+| [Iframe](/reference/web#framelocator) | `frameLocator` 找不到任何内容。 | 默认不加载 iframe。`loadResources: ['stylesheet', 'iframe']` 会加载它们，之后查询和填充可以工作，但主页面中监听 iframe 所创建元素的监听器不会触发。 |
+| 拖放：`locator.swipeTo`，或沿 `screen.swipe` 路径拖到放置目标 | 指针会移动，但不会放下任何内容：被拖动的节点停留在原处。 | Lightpanda 中的鼠标输入目前还不会触发 HTML 拖动。 |
+| `context.setViewport` | 页面测量到新尺寸，但 `resize` 监听器始终不运行。 | 没有分发 `resize` 事件。 |
+| [媒体模拟](/reference/web#media-emulation)：`colorScheme`、`reducedMotion`、`context.emulateMedia` | 页面始终报告 `light` 和完整动画。 | `Emulation.setEmulatedMedia` 不会改变 `matchMedia` 的返回值。 |
 | 滚动：`scrollIntoView`、`scrollUntilVisible`，以及对“视口之外”节点的操作 | 滚动没有效果，等待元素可操作时可能超时。 | 没有布局，就没有可移动的滚动位置。简化渲染会将所有块堆叠成一列，因此比 Chrome 有更多页面内容位于首屏之外，而这些内容无法访问。 |
 | `<canvas>` 内容：通过 2D 上下文绘制的标记、键盘或图表 | 截图中没有绘制内容，canvas 也不占空间。智能体的像素层（`tap_at`、`type_at`、视觉判定）看不到任何内容。 | `getContext('2d')` 返回的上下文不会记录绘制器绘制的任何内容。 |
 

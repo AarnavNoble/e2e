@@ -20,8 +20,8 @@ description: "了解 e2e 中的三种测试步骤（智能体目标、AI 断言�
 ```ts title="tests/add-todo.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen }) => {
+  await screen.navigate('/todos');
   await screen.getByLabel('New todo').fill('Buy milk');
   await screen.getByRole('button', 'Add').tap();
 
@@ -36,8 +36,8 @@ test('adds a todo', async ({ app, screen }) => {
 import { describe, test, expect } from 'e2e';
 
 describe('todos', () => {
-  test('the Done filter shows only completed todos', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('the Done filter shows only completed todos', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await agent.act('complete "Buy milk"');
     await agent.waitFor('"Buy milk" is completed and "Walk the dog" is open');
@@ -57,7 +57,7 @@ describe('todos', () => {
 `agent.act` 接收一条自然语言指令，执行达成目标所需的交互，如果无法达成则抛出错误。你只需描述用户的意图（例如使用折扣码），智能体会自行判断该操作哪些控件：
 
 ```ts
-await app.open('/checkout');
+await screen.navigate('/checkout');
 await agent.act('apply the discount code SUMMER');
 ```
 
@@ -126,6 +126,7 @@ await expect(screen.getByRole('status')).toHaveText('10% off');
 使用 `describe` 为测试分组，并在分组或测试上设置 `tags`、`retries` 或 `timeout`。[测试参考](/reference/test)列出了全部选项。
 
 - **从尽量接近被测屏幕的位置开始。** 每个测试都在各自的尝试中运行，因此可以在[测试夹具](/fixtures)中创建数据、恢复[已保存的会话](/authentication)、直接打开 URL，或在移动端使用[深度链接](/mobile#control-the-device)。
+- **由测试打开应用。** `app.open()` 会启动应用，`screen.navigate(url)` 会打开页面或深度链接。在这两者之前执行 `screen` 或 `agent` 步骤会因 `APP_NOT_OPEN` 而失败。`app.open({ restart: true })` 会重新启动应用，`context.storage.clear()` 会以空数据状态关闭应用。
 - **复用重复部分。** 重复使用的定位器存为 `const`，准备逻辑放进钩子或测试夹具，多个测试共同操作的屏幕则封装为[页面对象](/page-object-model)。
 - **串联有依赖关系的测试**：在 `describe` 上设置 [`{ serial: true }`](/reference/test#serial)，它们会在同一个工作进程中按顺序运行并一起重试。
 

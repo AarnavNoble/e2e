@@ -11,7 +11,7 @@ keywords: [browser, Chromium, Firefox, WebKit, Safari]
 
 ## アプリを起動する
 
-ターゲットの `app` にアプリの URL を設定します。`app.open('/path')` は、その URL を基準に解決されます。
+ターゲットの `app` にアプリの URL を設定します。`screen.navigate('/path')` は、その URL を基準に解決されます。
 
 ```ts title="Target fragment"
 engine: web(),
@@ -116,11 +116,7 @@ ngrok では `'ngrok-skip-browser-warning': '1'` を使います。
 `headers` を設定すると、ブラウザの HTTP キャッシュが無効になり、Service Worker がブロックされます。
 </Note>
 
-HTTP Basic 認証には `basicAuth` を使います。
-ブラウザは、`app.url` のオリジンと `credentialOrigins` の各オリジンからの `401` チャレンジに応答します。
-WebKit では、これらのオリジンのいずれかがデフォルトポート（ポートを省略した `https://` URL など）を使うか、
-IPv6 ホストを持つ場合、どのオリジンからのチャレンジにも応答します。
-パスワードを `secrets` に宣言し、`secrets.get(name)` で渡してください。
+HTTP Basic 認証には `app.basicAuth` を使います。`app.url` と `credentialOrigins` に含まれるオリジンからの `401` に応答します（WebKit では、それらのいずれかがデフォルトポートまたは IPv6 ホストを使う場合、すべてのオリジンに応答します）。パスワードを `secrets` に宣言し、`secrets.get(name)` で渡すと、e2e はレポート、ログ、モデルの入力からその値を除きます。
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -130,24 +126,23 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-エンジンは各試行の開始時にシークレットを解決し、ランナーはレポート、ログ、エージェントの入力からその値を除きます。
-未宣言の名前は、設定の読み込み時に `INVALID_CONFIG` で失敗します。
-通常の文字列のパスワードも使えますが、e2e が秘匿するのは `secrets.get` のパスワードだけです。
+通常の文字列のパスワードも使用でき、同じように秘匿されます。
 
 ## ビューポート
 
 ターゲットにビューポートを設定すると、そのサイズでスイートを実行できます。
-テスト中に `browser.setViewport()` を呼ぶこともできます。
+テスト中に `context.setViewport()` を呼ぶこともできます。
 エージェントは [`resize_viewport`](/reference/agent#action-tools) ツールでサイズを変更します。
 
 ### ターゲットごとに 1 つのサイズを設定する
@@ -201,29 +196,29 @@ headed 実行や、ライブビューの隅に 1280 × 720 のページが表示
 
 ローカルの headed 起動では、小さなウィンドウが開きます。
 ホスト型ブラウザでは、サービスに要求したウィンドウサイズを使います。
-`browser.setViewport` も引き続き使えます。
+`context.setViewport` も引き続き使えます。
 
 ### テスト中にサイズを変更する
 
-`browser.setViewport` は、試行の残りの期間でページのサイズを変更します。
-`app.restart()` や `app.clearState()` の後も維持されます。
+`context.setViewport` は、試行の残りの期間でページのサイズを変更します。
+`app.open({ restart: true })` や `context.storage.clear()` の後も維持されます。
 1 つのテストでサイズ変更前後のレイアウトを確認するときに使います。
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-`app.open` の前に呼ぶと、最初にデスクトップサイズで描画せず、指定したサイズで最初のページを読み込めます。
+`screen.navigate` の前に呼ぶと、最初にデスクトップサイズで描画せず、指定したサイズで最初のページを読み込めます。
 
 ### エージェントに見える内容
 
@@ -237,8 +232,8 @@ test('the menu collapses on a narrow screen', async ({ app, screen, browser }) =
 すべてのブラウザターゲットのプラットフォームは `web` なので、`platforms` でビューポートを選ぶことはできません。代わりにテストまたは `describe` で [`targets`](/reference/test#targets) にターゲット名を指定します。
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
@@ -247,7 +242,7 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 
 狭いビューポートでテストできるのはレスポンシブレイアウトだけです。
 ブラウザは引き続きデスクトップブラウザで、スケール係数は 1、ポインターとユーザーエージェントも通常のデスクトップ用です。
-タッチ操作はエミュレートしません。シミュレーターやエミュレーターでのテストには [モバイルエンジン](/mobile) を使います。
+Chromium でタッチスクリーンをエミュレートするには [`web({ touchscreen: true })`](/reference/web#touchscreen) を使い、シミュレーターやエミュレーターでのテストには[モバイルエンジン](/mobile)を使います。
 ダークモードと視差効果の低減については、[メディアエミュレーション](/reference/web#media-emulation)を参照してください。
 
 動画は録画開始時のページサイズを保持します。
@@ -285,8 +280,8 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
   await checkout.getByRole('button', 'Confirm').tap();
@@ -296,9 +291,9 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 });
 ```
 
-ポップアップには `screen` のすべてのクエリとアクションに加えて、`title()`、`url()`、`goto()`、`evaluate()`、`close()` があります。バックグラウンドで動作するため、タブの切り替えは起きません。`context.screens()` で開いているタブを一覧でき、`context.newScreen()` で空のタブを開けます。
+ポップアップには `navigate()`、`keyboard`、`evaluate()` といった `screen` のすべての機能に加えて、`title()`、`url()`、`close()` があります。バックグラウンドで動作するため、タブの切り替えは起きません。`context.screens()` で開いているタブを一覧でき、`context.newScreen(url)` で新しいタブ（URL を省略すると空のタブ）を開けます。
 
-エージェントと `browser` はアクティブタブ（依然として最初のタブ）に対して動作します。ポップアップ内で `agent.act` を実行する場合は、先に `checkout.activate()` を呼んでください。詳しくは [`context` リファレンス](/reference/context) を参照してください。
+エージェントはアクティブタブに対して動作します。ここでは最初のタブのままです。ポップアップ内で `agent.act` を実行する場合は、先に `checkout.activate()` を呼んでください。詳しくは [`context` リファレンス](/reference/context) を参照してください。
 
 ## 次のステップ
 

@@ -66,7 +66,7 @@ export default {
 
 Chromium、导航、定位器、网络路由、Cookie、截图和网页端引擎的屏幕录制视频均使用 CDP。CDP 授权请求头用于对浏览器连接进行身份验证，不会成为页面请求头。
 
-在 Browser Run 上调用 `browser.back()` 或 `browser.forward()` 后，历史记录导航可能在等待页面的 `load` 事件时超时。
+在 Browser Run 上调用 `screen.back()` 或 `screen.forward()` 后，历史记录导航可能在等待页面的 `load` 事件时超时。
 
 不支持远程文件下载。Browser Run 没有提供可供提供方读取的浏览器文件系统 API。Cloudflare 原生会话录制不会附加到报告中。
 启用[视频](/reference/config#video)后，网页端引擎会为每次尝试录制 WebM 屏幕视频。

@@ -116,9 +116,9 @@ CI ランナーや共有マシンでは `EXPO_TOKEN` を設定してください
 
 | 方法 | `expoSimulators()` | ターゲットの `app` |
 | --- | --- | --- |
-| Expo Build のビルド | `buildId`: シミュレーター用ビルド（`eas.json` の `"ios": { "simulator": true }`）または APK。Expo がセッションの準備完了前にインストールして起動します。ビルドは Expo の外に出ません。 | `app.open()` が起動対象を認識できるように `bundleId` を指定します。`appPath` を指定するとリースの取得が失敗します。 |
+| Expo Build のビルド | `buildId`: シミュレーター用ビルド（`eas.json` の `"ios": { "simulator": true }`）または APK。Expo がセッションの準備完了前にインストールして起動します。ビルドは Expo の外に出ません。 | テストが起動対象を認識できるように `bundleId` を指定します。`appPath` を指定するとリースの取得が失敗します。 |
 | URL | `applicationArchiveUrl`: Expo が同様にダウンロードしてインストールするアプリアーカイブ。 | `bundleId` を指定し、`appPath` は指定しません。 |
-| ローカルのビルド | どちらも指定しません。 | `appPath`。プロバイダーがセッションのデーモン経由で各シミュレーターにビルドをアップロードしてインストールします。そのビルドに対して `device.installApp()` も呼ぶことは避けてください。2 回アップロードされてしまいます。 |
+| ローカルのビルド | どちらも指定しません。 | `appPath`。プロバイダーがセッションのデーモン経由で各シミュレーターにビルドをアップロードしてインストールします。そのビルドに対して `app.install()` も呼ぶことは避けてください。2 回アップロードされてしまいます。 |
 
 ## オプション
 
@@ -128,14 +128,16 @@ CI ランナーや共有マシンでは `EXPO_TOKEN` を設定してください
 | `buildId` | なし | [アプリのインストール](#install-the-app)を参照してください。 |
 | `applicationArchiveUrl` | なし | [アプリのインストール](#install-the-app)を参照してください。 |
 | `device` | Expo が選択 | iOS デバイス名または UDID（`'iPhone 17 Pro'`）、あるいは Android AVD のハードウェアプロファイル（`'pixel_9'`）。 |
+| `systemImage` | Expo が選択 | Android 専用。エミュレーターが起動するシステムイメージパッケージを `sdkmanager` の形式で指定します（`'system-images;android-36;google_apis;x86_64'`）。`device` と組み合わせることも、単独で使うこともできます。 |
 | `maxIdleTimeMinutes` | `10` | agent-device のコマンドがないまま Expo がセッションを停止するまでの分数。実行が異常終了した場合もセッションが停止します。`maxDurationMinutes` が短い場合、デフォルト値はその値から 1 を引いた値に下がります。 |
 | `maxDurationMinutes` | アカウントの上限 | 準備完了後にセッションを実行できる分数。Expo の上限は 40 分、高優先度プランでは 115 分です。 |
-| `agentDeviceVersion` | エンジンのバージョン | セッションのデーモンが使う agent-device バージョン。デフォルトは `@e2e-dev/mobile` がクライアント用として報告するバージョンです。 |
+| `agentDeviceVersion` | エンジンのバージョン | セッションのデーモンが使う agent-device バージョン。デフォルトは `@e2e-dev/mobile` がクライアント用として報告するバージョンです。Android の dp 座標には `0.21.47` 以上が必要なため、古いバージョンを固定する場合は `mobile()` に [`coordinates: 'px'`](/reference/mobile#coordinates) を設定してください。 |
 | `tags` | `[]` | 実行自身のタグに加えて、各セッションに付けるタグ。 |
 
-不明なオプション、`buildId` と `applicationArchiveUrl` の併用、
+不明なオプション、`buildId` と `applicationArchiveUrl` の併用、空の `systemImage`、
 同時に指定した `maxDurationMinutes` 以上の `maxIdleTimeMinutes` は、
 設定読み込み時に `INVALID_CONFIG` で失敗します。両方の分数制限は、0 以上の整数で指定してください。
+iOS ターゲットに `systemImage` を指定すると、セッション開始前にリースの取得が `INVALID_CONFIG` で失敗します。
 
 ## セッション
 

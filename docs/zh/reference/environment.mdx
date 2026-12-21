@@ -81,6 +81,13 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 - 自定义 `cache.store` 会忽略它。
 - 缓存模式保持配置中的设置，`--no-cache` 仍会关闭缓存。
 
+### 会话
+
+| 变量 | 示例 | 读取条件 | 作用 |
+| --- | --- | --- | --- |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | `e2e session` 存放套接字、bearer-token 元数据和已脱敏崩溃日志的目录；POSIX 上默认为 `$TMPDIR/e2e-session-<uid>`，Windows 上默认为 `%LOCALAPPDATA%\e2e\sessions`。在 POSIX 上，该路径必须是归你所有且权限为 `0700` 的真实目录，否则命令会报 `POLICY_DENIED` |
+| `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | 未设置 `E2E_SESSION_DIR` 时，`e2e session` 在 Windows 上的默认父目录（`%LOCALAPPDATA%\e2e\sessions`） |
+
 ### 诊断
 
 | 变量 | 示例 | 读取条件 | 作用 |
@@ -90,7 +97,7 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `TERM` | `TERM=dumb` | value | `dumb` 让 `e2e init` 显示静态标志，不播放动画，与 CI 中一样 |
 | `GITHUB_SHA`、`GITHUB_HEAD_REF`、`GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | 当 `git` 无法读取项目根目录时，报告在 `run.git` 下记录的提交和分支。`GITHUB_HEAD_REF` 优先于 `GITHUB_REF_NAME` |
 | `GITHUB_ACTIONS`、`GITLAB_CI`、`CIRCLECI`、`BUILDKITE` | `GITLAB_CI=true` | `true` | 报告在 `run.ci` 下记录的 CI 提供方，包含从该提供方自身变量读取的运行 ID、作业、运行页面和拉取请求（PR），在 GitHub Actions 上还包含运行尝试次数。`run-started` 也会携带它 |
-| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node 自身的调试输出。启用 `child_process` 时，Node 会输出运行所启动的每个进程的环境变量；启用 `net` 时，会输出 `node:http` 请求的请求头（包括 API 密钥）。在 e2e 写入的输出中，机密值和[提供方密钥](/reference/security#provider-keys)会被脱敏，其余内容不会；调用 `openHost` 的程序保留自己的 stderr。`e2e run`、`e2e mcp` 和 `openHost` 会在 stderr 上警告一次并继续。`acp()` 启动的智能体绝不会收到此变量 |
+| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node 自身的调试输出。启用 `child_process` 时，Node 会输出运行所启动的每个进程的环境变量；启用 `net` 时，会输出 `node:http` 请求的请求头（包括 API 密钥）。在 e2e 写入的输出中，机密值和[提供方密钥](/reference/security#provider-keys)会被脱敏，其余内容不会。`e2e run` 和 `e2e mcp` 会在 stderr 上警告一次并继续。`acp()` 启动的智能体绝不会收到此变量 |
 
 `--debug` 和 `--ai-trace` 是标志，不是变量；参阅 [CLI](/reference/cli#e2e-run)。
 
@@ -148,8 +155,11 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 
 | 变量 | 示例 | 读取条件 | 作用 |
 | --- | --- | --- | --- |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright 的浏览器缓存，引擎的 `prepare` 钩子会遵循此设置 |
+| `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | 每个 `mobile()` 测试目标运行的唯一本地模拟器或手机（按名称或 ID 指定），替代其 `device` 选项。由提供方租用设备的测试目标会忽略它。`e2e run --device` 会设置此变量 |
+| `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | agent-device 自身的变量。`@e2e-dev/mobile` 也会读取它：每个本地 `mobile()` 测试目标都在该已打开的 agent-device 会话中运行（按名称或地址指定），使用单个工作进程，并在结束后保持会话打开。它优先于测试目标的 [`session`](/reference/mobile#session) 选项。为空时忽略，由提供方租用设备的测试目标也会忽略它 |
+| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright 的浏览器缓存，引擎的 `provision` 钩子会遵循此设置 |
 | `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | 引擎安装浏览器时默认为 `1`，保留缓存中的其他浏览器。`0` 允许安装过程移除它们 |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | `@e2e-dev/web`（Chromium）和 `@e2e-dev/electron` 用来编码 `.webm` 视频录制的支持 VP9 的 `ffmpeg` 可执行文件。未设置时，引擎依次检查缓存的固定版本构建、`PATH`、Playwright 安装的 ffmpeg（`@e2e-dev/web`），最后在首次录制时从 GitHub Releases 下载固定版本构建 |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | `@e2e-dev/kernel` 的 `kernel()` 创建浏览器所用的 API 密钥。未设置时，浏览器租用失败。参阅 [Kernel](/integrations/kernel) |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | `@e2e-dev/notte` 的 `notte()` 启动会话所用的 API 密钥。未设置时，浏览器租用失败。参阅 [Notte](/integrations/notte) |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | `notte()` 调用的 Notte API URL。默认 `https://api.notte.cc` |
@@ -159,6 +169,11 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `HOME`、`USERPROFILE` | `HOME=/home/ada` | value | 没有 `EXPO_TOKEN` 时，`expoSimulators()` 查找 eas-cli 登录信息的位置：Windows 上使用 `USERPROFILE`，其他系统使用 `HOME`，未设置时使用操作系统用户的主目录 |
 | `LIMRUN_API_KEY` | `LIMRUN_API_KEY=<key>` | value | `@e2e-dev/limrun` 的 `limrun()` 租用设备所用的 API 密钥。未设置时，租用失败并报 `INVALID_CONFIG`。参阅 [Limrun](/integrations/limrun) |
 | `LIMRUN_BASE_URL` | `LIMRUN_BASE_URL=<url>` | value | Limrun API 主机。默认 `https://api.limrun.com` |
+| `ARGENT_CLOUD_API_KEY` | `ARGENT_CLOUD_API_KEY=<key>` | value | `@e2e-dev/argent-cloud` 的 `argent()` 租用机器所用的 API 密钥。未设置时，租用失败并报 `INVALID_CONFIG`。参阅 [Argent Cloud](/integrations/argent) |
+| `ARGENT_CLOUD_URL` | `ARGENT_CLOUD_URL=<url>` | value | `argent()` 租用机器所用的 Argent Cloud 路由器。默认 `https://cloud.argent.swmansion.com:3000`，内置于 `argent-cloud` |
+| `XDG_CACHE_HOME` | `XDG_CACHE_HOME=~/.cache` | value | Linux 上 `argent()` 存放 agent-device 的 iOS 运行器和失败租用日志的目录，为 `$XDG_CACHE_HOME/e2e-argent`；默认 `~/.cache/e2e-argent`。macOS 上为 `~/Library/Caches/e2e-argent`。参阅 [Argent Cloud](/integrations/argent#run-in-ci) |
+| `DEVELOPER_DIR` | `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` | value | `argent()` 报告给 agent-device 的 Xcode 路径。如果指向不含 Xcode 的目录，租用失败并报 `INVALID_CONFIG`。未设置且机器上没有 Xcode 时，`argent()` 使用替代项 |
+| `ARGENT_CLOUD_BIN` | `ARGENT_CLOUD_BIN=/opt/bin/argent-cloud` | value | 未设置 `argentCloud` 选项时，`argent()` 运行的 `argent-cloud` 可执行文件。默认使用 `@e2e-dev/argent-cloud` 依赖的 `argent-cloud` 包中的可执行文件，不搜索 `PATH`。相对路径相对于项目根目录解析。路径不是可执行文件，或当前平台没有对应客户端时，租用失败并报 `INVALID_CONFIG` |
 | `BROWSERSTACK_USERNAME`、`BROWSERSTACK_ACCESS_KEY` | `BROWSERSTACK_USERNAME=acme_AbC123` | value | `@e2e-dev/browserstack` 的 `browserstack()` 租用设备所用的 BrowserStack 用户名和访问密钥。缺少任意一个都会导致设备租用失败。参阅 [BrowserStack](/integrations/browserstack) |
 | `BROWSERSTACK_API_ENDPOINT` | `BROWSERSTACK_API_ENDPOINT=<url>` | value | `browserstack()` 上传 `https` 构建和查询会话录制内容所用的 App Automate API 基础 URL。默认 `https://api-cloud.browserstack.com/app-automate`。值不是 http(s) URL，或包含用户名或密码时，会失败并报 `INVALID_CONFIG` |
 | `LT_USERNAME`、`LT_ACCESS_KEY` | `LT_USERNAME=acme` | value | `@e2e-dev/testmu` 的 `testmu()` 租用设备所用的 TestMu AI 用户名和访问密钥。缺少任意一个都会导致设备租用失败。`@e2e-dev/testmu/web` 的 `testmuBrowsers()` 只将它们放入每个浏览器会话的 CDP URL 中，缺少任意一个都会导致浏览器租用失败。参阅 [TestMu AI](/integrations/testmu) |
@@ -169,8 +184,6 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 | `E2B_DOMAIN` | `E2B_DOMAIN=e2b.example.com` | value | 提供方创建沙箱所用的 E2B 域名。默认 `e2b.app`。使用专用 E2B 集群时设置 |
 | `E2B_API_URL` | `E2B_API_URL=<url>` | value | 提供方调用的 E2B API URL。默认 `https://api.<E2B_DOMAIN>` |
 | `E2B_SANDBOX_URL` | `E2B_SANDBOX_URL=<url>` | value | 提供方发送沙箱命令和上传内容的 URL。默认由 E2B SDK 根据 `E2B_DOMAIN` 构建。如果启动 e2e 的 shell 设置了它，运行环境必须设置相同的值，否则租用失败并报 `INVALID_CONFIG` |
-| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | 由 `@e2e-dev/web` 为其工作进程设置。不要手动设置 |
-| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | 由 `@e2e-dev/mobile` 为其工作进程设置。不要手动设置 |
 
 #### `EXPO_TOKEN`
 
@@ -183,4 +196,4 @@ OpenCode Console 服务账户 API 密钥或 OpenCode Go 订阅 API 密钥。`ope
 
 应用的 `command` 会接收 `PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`SystemRoot` 和 `COMSPEC`，以及 `command.inheritEnv` 匹配的变量和 `command.env` 设置的所有变量。
 
-读取 `APP_URL` 的是脚手架生成的配置模块，而不是运行器。如果开发服务器也需要它，请通过 `command.env` 传入。
+读取 `APP_URL` 的是通用网页端脚手架，而不是运行器。当 `e2e init` 能启动检测到的 Next.js 或 Vite 应用时，会直接写入字面量 `app.url`。如果开发服务器需要 `APP_URL`，请通过 `command.env` 传入。

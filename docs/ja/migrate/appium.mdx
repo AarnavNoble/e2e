@@ -1,29 +1,29 @@
 ---
 title: Appium からの移行
-description: Appium と WebdriverIO のモバイルテストを、ロケーター、デバイス操作、エージェントのゴールを使う TypeScript に移行します。
+description: ケイパビリティとセレクターを、ロケーター、デバイス操作、エージェントのゴールを使う TypeScript テストに移植して、Appium と WebdriverIO のモバイルテストを e2e へ移行します。
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `このプロジェクトの Appium テストを、1 つずつ e2e へ移行してください。ドキュメント: \`https://e2e.com/docs/migrate/appium.md\` と \`https://e2e.com/docs/mobile.md\`
 
-1. 上記の移行ガイドを読んでください。Appium のケイパビリティ、セレクター、コマンドと e2e の対応関係、および e2e にまだない機能が載っています。モバイルガイドではデバイスとアプリのビルドを説明しています。
-2. e2e のテストは Node 上で動作し、デフォルトでは TypeScript、または JavaScript で記述します。Appium スイートが Java、Python など別の言語の場合や、プロジェクトに \`package.json\` がない場合は、アプリの隣に \`e2e/\` フォルダーを作り、テスト用プロジェクトにしてください。
-3. テストプロジェクトに e2e の設定（\`e2e.config.ts\`、\`.mts\`、\`.js\`、\`.mjs\`）がなければ、そこで \`npx e2e init --yes --engine mobile\`（または pnpm、bun の同等コマンド）を実行してください。このマシンのプラットフォーム用のターゲットを 1 つ持つモバイル設定と、設定アプリに対するサンプルテストを作りますが、この時点では何もインストールしません。\`tests/example.e2e.ts\` を対象アプリ用に書き換えるか、削除してください。
-4. e2e スキルを読み、以降のすべての手順で従ってください。\`npx e2e guide\` でスキル、\`npx e2e guide <topic>\` で各トピックを表示できます。
-5. init を実行した場合は、エージェントステップに使うモデルを私に確認してください。ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok のサブスクリプション、API キー、ローカルモデルから選びます。対応するプロバイダーパッケージで設定し、ログインが必要なら \`npx e2e login\` コマンドを示して、私の確認を待ってください。
+1. 移行ガイドとモバイルガイドを読んでください。
+2. 私が選択済み、または設定済みのプロバイダーをそのまま維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログインを使うか（Claude Code、Codex、GitHub Copilot、またはその他のサブスクリプション）を私に確認してください。セットアップやテストの記述に進む前に、私の返答を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使用してください。
+3. e2e のテストは Node 上で動作し、デフォルトでは TypeScript、または JavaScript で記述します。Appium スイートが Java、Python など別の言語の場合や、プロジェクトに \`package.json\` がない場合は、アプリの隣に \`e2e/\` フォルダーを作り、テスト用プロジェクトにしてください。
+4. 新しく設定を作る場合は、テストプロジェクトで \`npx e2e init --yes --gateway <id> --engine mobile\`（または pnpm、bun の同等コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定します。生成されたサンプルは対象に合わせて書き換えるか、削除してください。
+5. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。新しいプロバイダーの場合は設定し、必要なログインコマンドを示してください。サインインを求められたら私の完了を待ってください。
 6. ガイドの表を使い、ケイパビリティを e2e の設定に移してください。プラットフォームごとに \`mobile({ platform, device })\` を使うターゲットを作り、それぞれに \`app: { bundleId, appPath, launchArguments, permissions }\` を設定します。パスワードとトークンは \`credentials\` または \`secrets\` に移してください。
 7. 依存関係をインストールし、\`npx e2e doctor\`（e2e 0.23.0 以降）を実行して、報告された問題を修正してください。
 8. Appium テストを一覧にし、どれから移行するか私に確認してください。XPath セレクターや明示的な待機が頻繁に壊れるテストを提案してください。
-9. そのテストを \`tests/\` 以下の \`.e2e.ts\` に書き換えてください（e2e はデフォルトで \`tests/**/*.e2e.ts\` を実行します）。アプリは自動では起動しないため、\`app.open()\` から始めてください。ガイドの「セレクターの書き換え」に従ってください。XPath は移植できず、e2e は複数一致で失敗します。移行前に、使われている各ケイパビリティとコマンドを「e2e にまだない機能」と照合してください。「現在使える方法」を使うか、そのテストを Appium に残して理由を説明してください。
-10. 起動と最終的な検証は、\`app.open()\` とロケーターのアサーションで決定論的に保ってください。スクリプト化した一連のタップが頻繁に壊れる箇所には、代わりに \`agent.act\` のゴールを提案してください。
+9. そのテストを \`tests/\` 以下の \`.e2e.ts\` に書き換えてください（e2e はデフォルトで \`tests/**/*.e2e.ts\` を実行します）。各テストは \`await app.open()\` から始めてください。ガイドの「セレクターの書き換え」に従ってください。XPath は移植できず、e2e は複数一致で失敗します。移行前に、使われている各ケイパビリティとコマンドを「e2e にまだない機能」と照合してください。「現在使える方法」を使うか、そのテストを Appium に残して理由を説明してください。
+10. エージェントステップを使う場合は、ユーザーフローに \`agent.act\` を優先してください。最後はロケーターアサーションで終えてください。
 11. アプリをビルドしてインストールし、各プラットフォームのターゲットで \`npx e2e run <file>\` を実行して、成功するまで修正してください。Appium テストは、削除してよいと私が確認するまで残してください。
 12. 移行したテスト、Appium に残したテスト、それぞれの理由をまとめてください。`;
 
 e2e は Appium サーバー、ドライバー、クライアントライブラリを、1 つの Node パッケージに置き換えます。
 `@e2e-dev/mobile` は、同梱の [agent-device](https://github.com/callstack/agent-device) を通じて
 iOS シミュレーター、Android エミュレーター、接続された実機を操作します。
-ケイパビリティは `e2e.config.ts` のターゲットに、`driver` コマンドは `app` と `device` フィクスチャに移します。
+ケイパビリティは `e2e.config.ts` のターゲットに、`driver` コマンドは `app` と `context` フィクスチャに移します。
 アプリのビルドとアクセシビリティ ID はそのまま使えます。
 
 例では WebdriverIO を使っています。Java や Python のクライアントでも対応関係は同じです。
@@ -34,7 +34,7 @@ iOS シミュレーター、Android エミュレーター、接続された実�
 
 </SetupPrompt>
 
-複数のセッションにわたる移行では、[`migrate-to-e2e` スキル](/coding-agents#migrate-an-existing-suite)が移行済みの内容を進捗ファイルに記録し、各テストを廃止するまで元のスイートを動かし続けます。
+複数セッションにわたる移行では、[`e2e` スキル](/migrate#let-an-agent-migrate-the-suite)をインストールしておくと、元のスイートを成功させたまま、エージェントが 1 スライスずつ移植を進められます。
 
 ## ケイパビリティの移行
 
@@ -46,11 +46,12 @@ iOS シミュレーター、Android エミュレーター、接続された実�
 | `appium:deviceName`, `appium:udid` | `mobile({ device: 'iPhone 17' })`。名前、シミュレーターの UDID、`emulator-5554` などのシリアル。実機は名前で指定 |
 | `appium:app` | `app: { appPath }`。ビルドは自分でインストールします。[対象アプリの指定](/mobile#point-at-your-app)を参照 |
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`。`app.open()` が起動するアプリ |
-| `appium:processArguments`, `appium:optionalIntentArguments` | 文字列のリストである `app.launchArguments` |
+| `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`。文字列のリスト、または引数名から値へのオブジェクト |
 | `appium:permissions` | `app.permissions: { camera: 'grant' }`。各 [`DevicePermission`](/reference/mobile#launch-arguments-and-permissions) 名に `grant`、`deny`、`reset` を指定 |
-| `appium:noReset` | デフォルトは `true` で、アプリのデータは消去しません。`false` に相当する動作には、テスト開始時に `app.clearState()` を呼ぶ |
-| `appium:fullReset` | `device.installApp(path, { reinstall: true })` |
-| `appium:newCommandTimeout`、WebDriverAgent のタイムアウト | 不要。操作には `actionTimeout`、アサーションには `assertionTimeout`、テストには `timeout` |
+| `appium:autoGrantPermissions` (Android) | `app.permissions: 'all'`。アプリが宣言しているすべての実行時権限を許可 |
+| `appium:noReset` | デフォルトは `true` で、アプリのデータは消去しません。`false` に相当する動作には、テスト開始時に `context.storage.clear()` を呼んでから `app.open()` を実行します。データリセットがない物理 iPhone では `app.install(path, { reinstall: true })` で再インストールします |
+| `appium:fullReset` | `app.install(path, { reinstall: true })` |
+| `appium:newCommandTimeout`、WebDriverAgent のタイムアウト | 不要。操作には `actionTimeout`、アサーションには [`expect.timeout`](/reference/config#expect-timeout)、テストには `timeout` |
 | `bstack:options`, `lt:options` | デバイスプロバイダーの [`browserstack()`](/integrations/browserstack) または [`testmu()`](/integrations/testmu) |
 | ホスト型デバイスの `appium:platformVersion`、`appium:language`、`appium:locale` | `browserstack()` と `testmu()` の `osVersion`、`language`、`locale`。[`limrun()`](/integrations/limrun) の `android.osVersion` |
 | 複数のケイパビリティ、`maxInstances` | プラットフォームごとのターゲット、`workers`、デバイスごとに 1 ワーカーを割り当てる `device` リスト |
@@ -139,7 +140,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `-ios predicate string:label == "Sign in"`, `android=new UiSelector().text("Sign in")` | `screen.getByText('Sign in')` または `getByLabel('Sign in')` |
 | `-ios class chain`、クラス名（`XCUIElementTypeButton`、`android.widget.Button`） | `screen.getByRole('button', 'Sign in')` |
 | `$$(selector)[2]` | `.nth(2)`。`.all()` はすべての一致を返します |
-| クエリで表現できないセレクター | `device.locator('role=text label="Total"')`。agent-device のセレクター構文 |
+| クエリで表現できないセレクター | `screen.locator('role=text label="Total"')`。agent-device のセレクター構文 |
 
 - `getByText`、`getByLabel`、`getByTestId` は、大文字と小文字も含めて文字列全体に一致します。
   `RegExp` を渡すか、テキストやラベルを大文字と小文字を区別せず部分一致させるには `{ exact: false }` を指定します。
@@ -150,7 +151,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 
 ## 各コマンドの対応付け
 
-`device` の呼び出しはデバイスでのみ実行できます。Web でも実行するスイートでは、対象のテストに `platforms: ['ios', 'android']` を宣言します。
+`context` のデバイス呼び出しはデバイスでのみ実行できます。Web でも実行するスイートでは、対象のテストに `platforms: ['ios', 'android']` を宣言します。
 
 <AccordionGroup>
 <Accordion title="要素とジェスチャー">
@@ -162,15 +163,22 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `.setValue(t)`, `.clearValue()` | 内容を置き換える `.fill(t)` と `.clear()` |
 | `.addValue(t)` | カーソル位置で 1 文字ずつ入力する `.pressSequentially(t)` |
 | `driver.keys('Enter')`, `pressKeyCode(66)`, `driver.keys('Backspace')`, `pressKeyCode(67)` | フィールドに対する `.press('Enter')`、`.press('Backspace')`。BrowserStack、TestMu AI、Revyl の Android デバイスおよび Revyl の iOS では、Backspace は [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard) になるため、代わりに短くしたテキストを `.fill()` で入力してください |
-| `driver.keys(text)`, `mobile: type`, `driver.getActiveElement().sendKeys()` | フォーカス中のフィールドに対する `device.keyboard.type(text)`、1 キーなら `device.keyboard.press(key)`。座標指定でしかテキストを入力しない Revyl では使えないため、フィールドに `.fill()` を使ってください |
+| `driver.keys(text)`, `mobile: type`, `driver.getActiveElement().sendKeys()` | フォーカス中のフィールドに対する `screen.keyboard.type(text)`、1 キーなら `screen.keyboard.press(key)`。座標指定でしかテキストを入力しない Revyl では使えないため、フィールドに `.fill()` を使ってください |
 | `.getText()`, `.getValue()`, `.getAttribute('value')` | `.textContent()`、`.inputValue()` |
 | `.isDisplayed()`, `.isEnabled()`, `.getAttribute('checked')` | `.isVisible()`、`.isEnabled()`、`.isChecked()` |
+| `.getAttribute('label')` | `.getAttribute('label')`。各属性の読み取り内容は [`getAttribute`](/reference/screen#getattribute) を参照 |
+| `.getAttribute('resource-id')`、iOS の `.getAttribute('name')` | `.getAttribute('resource-id')`。識別子のない iOS 要素には値がなく、`label` を読み取ります。iOS デバイスクラウドでは `resource-id` と `label` が互いの値を返すことがあります |
+| Android の `.getAttribute('name')`、`.getAttribute('text')` | `.textContent()`。コンテンツの説明のみを持つノードではその説明を読み取ります |
+| `.getAttribute('class')`、iOS の `.getAttribute('type')`、`.getTagName()` | `.getAttribute('class')`。iOS では `XCUIElementType` 接頭辞が除かれ、`XCUIElementTypeButton` ではなく `Button` になります |
+| `.getAttribute('content-desc')` | `.getAttribute('content-desc')`（Android のみ） |
+| `.getAttribute('hint')` | `.getAttribute('placeholder')` |
 | `.isExisting()` | `(await locator.count()) > 0` |
 | `.getLocation()`, `.getSize()` | `.boundingBox()` |
 | `.waitForDisplayed({ timeout })` | `await expect(locator).toBeVisible({ timeout })` または `locator.waitFor()` |
 | `.waitForDisplayed({ reverse: true })` | `await expect(locator).toBeHidden()` |
 | `mobile: swipeGesture`, `mobile: swipe`, `driver.swipe({ direction: 'up' })` | `locator.swipe({ direction: 'down' })` または `screen.swipe(...)`。e2e は指ではなく、コンテンツを進める方向を指定 |
 | `mobile: scrollGesture`、要素までの `mobile: scroll`、`.scrollIntoView()` | `screen.scrollUntilVisible(locator)` |
+| `UiScrollable` の `scrollToEnd()`、`scrollToBeginning()` | `list.scrollTo('bottom')`、`list.scrollTo('top')` |
 | `.dragAndDrop(target)`、要素を終点とするドラッグ | `locator.dragTo(target)` |
 | 2 点間の `performActions` スワイプ | `screen.swipe({ from: { x, y }, to: { x, y } })` |
 | 座標へのタップ | `screen.tapAt({ x, y })`。要素内では `.tap({ position: { x, y } })` |
@@ -180,31 +188,32 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 
 | Appium | e2e |
 | --- | --- |
-| セッション開始時の起動 | `app.open()`。ターゲットのアプリを新しく起動 |
-| `driver.activateApp(id)` | `device.openApp(id)`。`{ relaunch: true }` で再起動 |
-| テスト対象アプリへの `driver.terminateApp(id)` | `device.closeApp()`。セッションが終わるため、次にアプリを開く |
-| `terminateApp` の後に `activateApp` | `app.restart()` |
-| `mobile: clearApp`, `driver.installApp(path)` | `app.clearState()`、`device.installApp(path)` |
-| `driver.removeApp(id)`, `driver.isAppInstalled(id)` | `device.uninstallApp(id)`、`device.isAppInstalled(id)`。どちらも真偽値を返します |
-| `driver.background(seconds)` | `device.home()` の後に `device.openApp(id)` |
-| `driver.url('myapp://x')`, `mobile: deepLink` | `device.openLink('myapp://x')` |
-| `driver.back()`、`driver.hideKeyboard()`、Home 用の `pressKeyCode` | `app.back()`、`device.dismissKeyboard()`、`device.home()` |
-| `volumeUp` または `volumeDown` を指定した `mobile: pressButton`、電源または音量用の `pressKeyCode` | [`device.pressButton('volume-up')`](/reference/mobile#pressbutton)、`'volume-down'`、`'power'`。iOS シミュレーターでは使用不可 |
-| `driver.lock()`, `driver.unlock()`, `mobile: lock`, `mobile: unlock` | [`device.lock()`](/reference/mobile#lock)、[`device.unlock()`](/reference/mobile#unlock)。Android 11 以降、または iOS シミュレーター。`lock(seconds)` には両者の間で待機 |
-| `driver.isKeyboardShown()` | `device.isKeyboardShown()`。現在の画面をそのまま読むので、キーボードを開閉する操作の直後は `expect.poll` でポーリングする |
+| セッション開始時の起動 | 最初の `screen` または `agent` ステップの前に `await app.open()` を呼び出す |
+| `driver.activateApp(id)` | `app.open()`。`{ restart: true }` で再起動 |
+| テスト対象アプリへの `driver.terminateApp(id)` | `app.close()`。セッションが終わるため、次にアプリを開く |
+| `terminateApp` の後に `activateApp` | `app.open({ restart: true })` |
+| `mobile: clearApp`, `driver.installApp(path)` | `context.storage.clear()`、`app.install(path)` |
+| `driver.removeApp(id)`, `driver.isAppInstalled(id)` | `app.uninstall(id)`、`app.isInstalled(id)`。どちらも真偽値を返します |
+| `driver.background(seconds)` | `context.home()` の後に `app.open()` |
+| `driver.url('myapp://x')`, `mobile: deepLink` | `screen.navigate('myapp://x')` |
+| `driver.back()`、`driver.hideKeyboard()`、Home 用の `pressKeyCode` | `screen.back()`、`screen.keyboard.dismiss()`、`context.home()` |
+| `volumeUp` または `volumeDown` を指定した `mobile: pressButton`、電源または音量用の `pressKeyCode` | [`context.pressButton('volume-up')`](/reference/mobile#pressbutton)、`'volume-down'`、`'power'`。iOS シミュレーターでは使用不可 |
+| `driver.lock()`, `driver.unlock()`, `mobile: lock`, `mobile: unlock` | [`context.lock()`](/reference/mobile#lock)、[`context.unlock()`](/reference/mobile#unlock)。Android 11 以降、または iOS シミュレーター。`lock(seconds)` には両者の間で待機 |
+| `driver.isLocked()`, `mobile: isLocked` | [`context.isLocked()`](/reference/mobile#islocked)。Android のスマートフォンまたはタブレット、あるいは iOS シミュレーター |
+| `driver.isKeyboardShown()` | `screen.keyboard.isShown()`。現在の画面をそのまま読むので、キーボードを開閉する操作の直後は `expect.poll` でポーリングする |
 | `driver.getPageSource()` | `screen.tree()`。表示するなら `screen.debug()` |
-| `driver.getWindowSize()` | [`device.viewport()`](/reference/mobile#viewport)。CSS ピクセルの `{ width, height }` |
-| `driver.takeScreenshot()`, `element.takeScreenshot()` | `app.screenshot('label')`、`locator.screenshot('label')`。機密フィールドはマスキング |
-| `startRecordingScreen()`, `stopRecordingScreen()` | `app.startRecording()`、`app.stopRecording()`、または `npx e2e run --video` |
-| `mobile: setPermission`, `mobile: changePermissions` | `app.open()` の前に `device.setPermission('camera', 'grant')`。1 回につき 1 つ |
-| `driver.acceptAlert()`, `driver.dismissAlert()` | `device.alert('accept')`、`device.alert('dismiss')` |
-| `driver.setGeoLocation({ latitude, longitude })` | `device.setLocation({ latitude, longitude })` |
-| `driver.setOrientation('LANDSCAPE')`, `mobile: setAppearance` | `device.setOrientation('landscape-left')`、`device.setAppearance('dark')` |
-| `driver.setClipboard(t)`, `driver.getClipboard()` | `device.setClipboard(t)`、`device.clipboard()`。Appium は base64 を使うが、e2e はプレーンテキスト |
-| `driver.toggleWiFi(false)`, `wifi: false` を指定した `mobile: setConnectivity` | `device.setNetwork('offline')`。Wi-Fi のみ、Android のみ |
-| `driver.toggleAirplaneMode()`、`airplaneMode: true` を指定した `mobile: setConnectivity` | `device.setAirplaneMode(true)`。Wi-Fi と携帯回線、Android 11 以降 |
-| `mobile: enrollBiometric`, `mobile: sendBiometricMatch`, `driver.fingerPrint(1)` | `device.enrollBiometrics('faceid', true)`、`device.setBiometrics('faceid', 'match')`、または `'fingerprint'` |
-| `mobile: clearKeychains` | `device.clearKeychain()`。iOS シミュレーターのみ |
+| `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport)。iOS ではポイント、Android ではデフォルトで[密度非依存ピクセル（dp）](/reference/mobile#coordinates)の `{ width, height }` |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`、`locator.screenshot('label')`。機密フィールドはマスキング |
+| `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`、`screen.stopRecording()`、または `npx e2e run --video` |
+| `mobile: setPermission`, `mobile: changePermissions` | アプリ起動前に `context.setPermission('camera', 'grant')`。1 回につき 1 つ |
+| `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`、`context.alert('dismiss')` |
+| `driver.setGeoLocation({ latitude, longitude })` | `context.setLocation({ latitude, longitude })` |
+| `driver.setOrientation('LANDSCAPE')`, `mobile: setAppearance` | `context.setOrientation('landscape-left')`、`context.setAppearance('dark')` |
+| `driver.setClipboard(t)`, `driver.getClipboard()` | `context.setClipboard(t)`、`context.clipboard()`。Appium は base64 を使うが、e2e はプレーンテキスト |
+| `driver.toggleWiFi(false)`, `wifi: false` を指定した `mobile: setConnectivity` | `context.setNetwork('offline')`。Wi-Fi のみ、Android のみ |
+| `driver.toggleAirplaneMode()`、`airplaneMode: true` を指定した `mobile: setConnectivity` | `context.setAirplaneMode(true)`。Wi-Fi と携帯回線、Android 11 以降 |
+| `mobile: enrollBiometric`, `mobile: sendBiometricMatch`, `driver.fingerPrint(1)` | `context.enrollBiometrics('faceid', true)`、`context.setBiometrics('faceid', 'match')`、または `'fingerprint'` |
+| `mobile: clearKeychains` | `context.clearKeychain()`。iOS シミュレーターのみ |
 | `driver.isIOS`, `driver.isAndroid` | テストの `{ platforms: ['ios'] }`、または `platform` フィクスチャ |
 
 </Accordion>
@@ -216,7 +225,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `toExist()`, `toBeElementsArrayOfSize(n)` | `toBeAttached()`、`toHaveCount(n)` |
 | `toHaveText(t)`, `toHaveText(t, { containing: true })` | `toHaveText(t)`、`toContainText(t)` |
 | `toHaveValue`, `toBeEnabled`, `toBeDisabled`, `toBeSelected`, `toBeChecked` | 同じ |
-| `@wdio/visual-service` の画面比較 | `await expect(screen).toHaveScreenshot('name.png')`。[画像比較](/visual-testing)を参照 |
+| `@wdio/visual-service` の画面比較 | `await expect(screen).toHaveScreenshot('name.png')`。[ビジュアルテスト](/visual-testing)を参照 |
 | `remote()`, `deleteSession()` | 呼び出し不要。ランナーがワーカーごとに 1 つのデバイスセッションを開閉 |
 | `wdio.conf.ts` の `specs` | `tests`。デフォルトは `tests/**/*.e2e.ts` |
 | `specFileRetries`、Mocha の `retries` | 設定の `retries`、またはテストの `{ retries }` |
@@ -247,10 +256,9 @@ await expect($('~order-title')).toHaveText('Order #42');
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-test('opens an order from a link', async ({ app, device, screen }) => {
-  await device.setPermission('location', 'grant');
-  await app.open();
-  await device.openLink('myapp://orders/42');
+test('opens an order from a link', async ({ context, screen }) => {
+  await context.setPermission('location', 'grant');
+  await screen.navigate('myapp://orders/42');
   await expect(screen.getByText('Order #42')).toBeVisible();
 });
 ```
@@ -289,12 +297,12 @@ bunx e2e run --target ios --reporter list,junit
 
 | Appium | 現在使える方法 |
 | --- | --- |
-| `appium:autoGrantPermissions`、一覧にない Android 権限、iOS の位置情報 `always` | `app.permissions` に各権限を列挙するか、実行前に `adb shell pm grant`。iOS の位置情報 `always` はプロンプトのボタンをタップ |
+| 一覧にない Android 権限、iOS の位置情報 `always` | `app.permissions: 'all'` で Android アプリが宣言しているすべての実行時権限と、iOS シミュレーターの位置情報 `always` を許可。または実行前に `adb shell pm grant` を実行し、物理 iPhone ではプロンプトのボタンをタップ |
 | `browserstack()` や `testmu()` デバイスの設定とアラート | プロンプトを UI としてタップ。それらのテストはローカルデバイスで実行 |
 | `bstack:options.local`, `lt:options.tunnel` | ホスト型デバイスからアクセスできるバックエンドをアプリに指定 |
-| `appium:appActivity`, `appWaitActivity`, `startActivity()` | `device.openLink(url)`、または [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.apps.open` |
+| `appium:appActivity`, `appWaitActivity`, `startActivity()` | `screen.navigate(url)`、または [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.apps.open` |
 | `appium:processArguments.env` | 起動引数を渡し、アプリ内で読み取る |
-| ローカルデバイスの `appium:language`、`appium:locale` | iOS では `app.launchArguments: ['-AppleLanguages', '(fr)', '-AppleLocale', 'fr_FR']`。[別の言語でアプリを実行する](/mobile#run-the-app-in-another-language)を参照。Android では実行前にデバイスの言語を設定 |
+| ローカルデバイスの `appium:language`、`appium:locale`、`mobile: configureLocalization` | iOS シミュレーターまたは Android デバイスでは、アプリ起動前に `context.setLocale('fr-FR')` を実行。物理 iPhone では `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`。[別の言語でアプリを実行する](/mobile#run-the-app-in-another-language)を参照 |
 | `appium:disableWindowAnimation`, `reduceMotion` | Android では [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.settings.update` |
 
 </Accordion>
@@ -302,10 +310,9 @@ bunx e2e run --target ios --reporter list,junit
 
 | Appium | 現在使える方法 |
 | --- | --- |
-| ラベル、ID、クラス用の `.getAttribute()`、`.isSelected()`、`.getTagName()` | ラベルには `toHaveAccessibleName`、選択状態には `toBeSelected`。ID、クラス、タグ名の読み取りはありません |
-| 66 と 67 以外のコードに対する `pressKeyCode(code)`、`longPressKeyCode()`、Tab・DPAD・SEARCH など他のキーに対する `mobile: pressKey` | `.press()` は `Enter`、`Space`、`Backspace`、1 文字を受け付けます。TV では `device.pressRemote()` で D-pad を送れます |
-| `driver.getWindowRect()`, `getWindowSize()`, `mobile: deviceInfo` | 方向を指定してスワイプするか、全画面要素の `.boundingBox()` を読み取る |
-| `UiScrollable` の `scrollToEnd()`、`scrollToBeginning()` | `allTextContents()` が変わらなくなるまで `locator.swipe({ direction: 'down' })` を繰り返す。先頭へは `'up'` |
+| `.isSelected()` | 選択状態には `toBeSelected` |
+| 66 と 67 以外のコードに対する `pressKeyCode(code)`、`longPressKeyCode()`、Tab・DPAD・SEARCH など他のキーに対する `mobile: pressKey` | `.press()` は `Enter`、`Space`、`Backspace`、1 文字を受け付けます。TV では `context.pressRemote()` で D-pad を送れます |
+| `driver.getWindowRect()`, `mobile: deviceInfo` | `screen.viewport()` はサイズのみを返します。ウィンドウ位置や詳細なデバイス情報に相当するものはありません |
 | `mobile: selectPickerWheelValue`、日付・時刻ピッカー、スライダー値 | ホイールをスワイプして `.inputValue()` を読み取るか、`agent.act` のゴールを使用 |
 | `mobile: pinchOpenGesture`、`mobile: pinch`、座標への `mobile: dragGesture`、`mobile: dragFromToForDuration` | [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.interactions.pinch` または `.drag` |
 
@@ -315,12 +322,11 @@ bunx e2e run --target ios --reporter list,junit
 | Appium | 現在使える方法 |
 | --- | --- |
 | `driver.getLogs('logcat')`, `'syslog'`, `'crashlog'` | フックから `adb logcat` または `xcrun simctl spawn <udid> log stream` を実行 |
-| `driver.queryAppState(id)` | 一部のみ対応: インストールの有無は `device.isAppInstalled(id)`、前面のアプリは `device.foregroundApp()`。バックグラウンドの実行状態に相当するものはありません |
-| `driver.lock()`、`unlock()`、電源・音量ボタン | [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.command.hardwareButton` |
+| `driver.queryAppState(id)` | 一部のみ対応: インストールの有無は `app.isInstalled(id)`、前面のアプリは `context.foregroundApp()`。バックグラウンドの実行状態に相当するものはありません |
 | `driver.openNotifications()`, `mobile: pushNotification` | 上端からの `screen.swipe({ from, to })`。Node からの `xcrun simctl push` |
 | `driver.pushFile()`, `pullFile()`, `pullFolder()` | Node から `adb push`、`adb pull`、`xcrun simctl addmedia`。ローカルデバイスのみ |
 | `driver.getAlertText()` | iOS は `screen.getByRole('alert').textContent()`、Android は `getByText` |
-| `onPrepare` や `afterTest` などの `wdio.conf.ts` フック | `afterEach`、フィクスチャ、または[カスタムレポーター](/reference/reporters#custom-reporters) |
+| `onPrepare` や `afterTest` などの `wdio.conf.ts` フック | `afterEach`、フィクスチャ、または独自の[レポーター](/reference/reporters#custom-reporters) |
 
 </Accordion>
 </AccordionGroup>
@@ -329,13 +335,13 @@ bunx e2e run --target ios --reporter list,junit
 
 | Appium | 現在使える方法 |
 | --- | --- |
-| `appium:autoAcceptAlerts`, `appium:autoDismissAlerts` | `app.permissions` を設定するか `device.alert('accept')` を呼ぶ |
+| `appium:autoAcceptAlerts`, `appium:autoDismissAlerts` | `app.permissions` を設定するか `context.alert('accept')` を呼ぶ |
 | WebView コンテキスト: `getContexts()`、`switchContext()`、CSS セレクター、`execute(js)` | `getByText` と `getByRole` で WebView のアクセシビリティノードを検索 |
 | モバイル Web: `browserName: 'Safari'` または `'Chrome'` | [スマートフォンのビューポート](/web#viewports)を使う `web()` ターゲット。レイアウトのみ |
-| `appium:unlockType`, `unlockKey` | デバイスをロック解除したままにする |
+| `appium:unlockType`, `unlockKey` | デバイスをロック解除したままにする。`context.unlock()` は PIN やパスコードを入力しません |
 | XML 形式の `driver.getPageSource()` | XML 出力はありません。`screen.tree()` はツリーをテキストで返し、[`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.capture.snapshot()` はノードを返します。XML を使う処理は Appium に残す |
 | 複数の指や経由点を使う `performActions()` | 単一のジェスチャー、または [`unstable_raw`](/reference/mobile#unstable_raw) 経由の `client.interactions.gesture` |
-| `mobile: shell`, `getPerformanceData()` | `device.unstable_raw.deviceId` を使い、Node から `adb` や `simctl` を実行。ローカルデバイスのみ |
+| `mobile: shell`, `getPerformanceData()` | `context.metadata.deviceId` を使い、Node から `adb` や `simctl` を実行。ローカルデバイスのみ |
 | iPhone 上の `mobile: setSimulatedLocation`、`mobile: setAppearance`、`mobile: setPasteboard` | シミュレーターでテストを実行。[実機](/mobile#physical-devices)を参照 |
 | `gpsLocation`、`uploadMedia` など、その他の `bstack:options` キー | - |
 | ローカルデバイスの `appium:platformVersion`、実機の `appium:udid` | そのバージョンで動くシミュレーターやエミュレーターを名前で指定。実機は `device` に名前を指定 |
@@ -352,7 +358,7 @@ bunx e2e run --target ios --reporter list,junit
 | `usePrebuiltWDA` などの WebDriverAgent ケイパビリティ | 設定不要。agent-device が独自のランナーをビルドして署名 |
 | 複合的な `-ios predicate string` の条件、`UiSelector` フラグ、`fromParent()` | `filter({ has })` または `RegExp` を使う `getBy*` クエリ |
 | Gherkin の feature ファイル | シナリオごとに 1 テスト。ステップには `agent.act` のゴールを使用可能 |
-| 保存済みセッション、`test.setup` と `{ session }` | テストごとにログインするか、アプリに初期データを投入。デバイスには保存するセッションがありません。[Web との違い](/mobile#what-differs-from-the-web)を参照 |
+| 保存済みセッション、`test.setup` と `{ session }` | ローカルの iOS シミュレーター、ローカルの Android エミュレーターと実機、`storage` を実装した `DeviceProvider` で動作します。物理 iOS デバイスや `storage` のないプロバイダーではテストごとにサインインします。[Web との違い](/mobile#what-differs-from-the-web)を参照 |
 | デバイスのグリッドやハブ、その他のデバイスクラウド | ホスト型プロバイダー、または自作の `DeviceProvider` |
 | `sauce:options` | [`DeviceProvider`](/mobile#hosted-devices) を実装 |
 | Appium Inspector | `screen.debug()`、またはコーディングエージェントのライブセッション用の [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) |
@@ -368,6 +374,6 @@ bunx e2e run --target ios --reporter list,junit
     アプリ、デバイス、ホスト型デバイスを設定します。
   </Card>
   <Card title="モバイルエンジンリファレンス" icon="book" href="/reference/mobile">
-    すべてのオプション、`device` フィクスチャ、エージェントツールを確認できます。
+    すべてのオプション、`context` のデバイス用メソッド、エージェントツールを確認できます。
   </Card>
 </CardGroup>

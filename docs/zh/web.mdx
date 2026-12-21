@@ -10,7 +10,7 @@ keywords: [browser, Chromium, Firefox, WebKit, Safari]
 
 ## 启动应用
 
-在测试目标的 `app` 中设置应用 URL。`app.open('/path')` 会基于它解析路径：
+在测试目标的 `app` 中设置应用 URL。`screen.navigate('/path')` 会基于它解析路径：
 
 ```ts title="Target fragment"
 engine: web(),
@@ -104,7 +104,7 @@ app: {
 设置 `headers` 会关闭浏览器的 HTTP 缓存并阻止 Service Worker。
 </Note>
 
-对于 HTTP 基本身份验证，使用 `basicAuth`。它会响应来自 `app.url` 以及 `credentialOrigins` 中任意源的 `401`（在 WebKit 上，如果其中之一使用默认端口或 IPv6 主机，则会响应任意源）。在 `secrets` 中声明密码并传入 `secrets.get(name)`，这样 e2e 就不会让它出现在报告、日志和模型输入中：
+对于 HTTP 基本身份验证，设置 `app.basicAuth`。它会响应来自 `app.url` 以及 `credentialOrigins` 中任意源的 `401`（在 WebKit 上，如果其中之一使用默认端口或 IPv6 主机，则会响应任意源）。在 `secrets` 中声明密码并传入 `secrets.get(name)`，这样 e2e 就不会让它出现在报告、日志和模型输入中：
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -114,21 +114,22 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-普通字符串密码也可使用，但只有 `secrets.get()` 密码会被脱敏。
+普通字符串密码同样可用，并且会以相同方式脱敏。
 
 ## 视口
 
-在测试目标上设置视口，以该尺寸运行测试套件；也可以在测试中调用 `browser.setViewport()`。智能体通过 [`resize_viewport`](/reference/agent#action-tools) 工具调整尺寸。
+在测试目标上设置视口，以该尺寸运行测试套件；也可以在测试中调用 `context.setViewport()`。智能体通过 [`resize_viewport`](/reference/agent#action-tools) 工具调整尺寸。
 
 ### 每个测试目标使用一种尺寸
 
@@ -173,27 +174,27 @@ export default {
 { name: 'window', engine: web({ viewport: null }), app }
 ```
 
-本地有头模式启动时会打开一个小窗口。托管浏览器使用你向服务请求的窗口尺寸。`browser.setViewport` 仍然有效。
+本地有头模式启动时会打开一个小窗口。托管浏览器使用你向服务请求的窗口尺寸。`context.setViewport` 仍然有效。
 
 ### 在测试中调整尺寸
 
-`browser.setViewport` 会调整页面尺寸，并在本次尝试剩余期间保持该尺寸，即使调用 `app.restart()` 和 `app.clearState()` 后也是如此。当一个测试要检查调整尺寸前后的布局时，可以使用它：
+`context.setViewport` 会调整页面尺寸，并在本次尝试剩余期间保持该尺寸，即使调用 `app.open({ restart: true })` 和 `context.storage.clear()` 后也是如此。当一个测试要检查调整尺寸前后的布局时，可以使用它：
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-在 `app.open` 之前调用它，即可按该尺寸加载首个页面，避免先以桌面尺寸渲染。
+在 `screen.navigate` 之前调用它，即可按该尺寸加载首个页面，避免先以桌面尺寸渲染。
 
 ### 智能体看到的内容
 
@@ -206,15 +207,15 @@ test('the menu collapses on a narrow screen', async ({ app, screen, browser }) =
 `platforms` 不能选择视口，因为每个浏览器测试目标的平台都是 `web`。请改为在测试或 `describe` 上使用 [`targets`](/reference/test#targets) 指定测试目标：
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
 
 ### 限制
 
-窄视口只测试响应式布局。浏览器仍然是桌面浏览器：缩放因子为 1，使用桌面指针和通常的用户代理，不模拟触摸。要在模拟器上测试，请使用[移动端引擎](/mobile)。深色模式和减少动态效果见[媒体模拟](/reference/web#media-emulation)。
+窄视口只测试响应式布局。浏览器仍然是桌面浏览器：缩放因子为 1，使用桌面指针和通常的用户代理。在 Chromium 上可使用 [`web({ touchscreen: true })`](/reference/web#touchscreen) 模拟触摸屏，或使用[移动端引擎](/mobile)在模拟器上测试。深色模式和减少动态效果见[媒体模拟](/reference/web#media-emulation)。
 
 视频会保持录制开始时的页面尺寸。设置 `web({ screencast: { size } })` 可使用固定尺寸。支持录制的浏览器提供方，例如 [Kernel](/integrations/kernel#recordings)，则会录制整个屏幕。
 
@@ -245,8 +246,8 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
   await checkout.getByRole('button', 'Confirm').tap();
@@ -256,9 +257,9 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 });
 ```
 
-弹窗拥有 `screen` 的所有查询和操作，以及 `title()`、`url()`、`goto()`、`evaluate()` 和 `close()`。它在后台运行，不会切换标签页。`context.screens()` 列出所有打开的标签页，`context.newScreen()` 打开一个空白标签页。
+弹窗拥有 `screen` 的所有能力（例如 `navigate()`、`keyboard` 和 `evaluate()`），以及 `title()`、`url()` 和 `close()`。它在后台运行，不会切换标签页。`context.screens()` 列出所有打开的标签页，`context.newScreen(url)` 打开一个标签页（不传 URL 时为空白页）。
 
-智能体和 `browser` 操作当前活动标签页，默认仍是第一个标签页。要让 `agent.act` 在弹窗中工作，请先调用 `checkout.activate()`。参阅 [`context` 参考](/reference/context)。
+智能体操作当前活动标签页，默认仍是第一个标签页。要让 `agent.act` 在弹窗中工作，请先调用 `checkout.activate()`。参阅 [`context` 参考](/reference/context)。
 
 ## 下一步
 

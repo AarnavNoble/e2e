@@ -1,41 +1,55 @@
 ---
 title: e2e/engine
-description: "e2e/engine 的 API 参考，涵盖使用 defineEngine、观察、操作、生命周期钩子和测试夹具构建引擎的契约。"
+description: "e2e/engine 的 API 参考，构建引擎的契约，涵盖 defineEngine、观察、操作、provision、start 和 launch 生命周期，以及扩展。"
 "og:image": "https://e2e.com/docs/images/og/reference/engine.png?v=d82cf186db"
 "twitter:image": "https://e2e.com/docs/images/og/reference/engine.png?v=d82cf186db"
 ---
 
-`e2e/engine` 是引擎为操作浏览器或模拟器等用户界面而实现的契约。[`defineEngine`](#defineengine) 会将实现转换为可用于配置中 `targets` 的句柄。运行器在自己的进程中通过[引擎协议](/reference/engine)驱动它；参阅[引擎](/engines)。对于 API 或数据库等 UI 之外的资源，请使用 `test.extend` 测试夹具。`@e2e-dev/core/engine` 是同一个模块：发布的引擎从该入口导入，并将 `@e2e-dev/core` 声明为对等依赖项，这样它既能在运行器下运行，也能在 [@e2e-dev/core](/core) 下运行。
+`e2e/engine` 是引擎为操作浏览器或模拟器等用户界面而实现的契约。[`defineEngine`](#defineengine) 会将实现转换为可用于配置中 `targets` 的句柄。运行器会在其工作进程中直接调用引擎。参阅[引擎](/engines)。对于 API 或数据库等 UI 之外的资源，请使用 `test.extend` 测试夹具。`@e2e-dev/core/engine` 是同一个模块：发布的引擎从该入口导入，并将 `@e2e-dev/core` 声明为对等依赖项，这样它既能在运行器下运行，也能在 [@e2e-dev/core](/core) 下运行。
 
-以下示例假设该平台有一个 `connect` 适配器：
+<Note>
+本页描述引擎契约 2。早期版本仅支持基于契约 1 构建的引擎，其钩子和成员有所不同。
+</Note>
+
+以下示例假设该平台有一个 `connect` 适配器，且其会话包含 `dispose` 方法：
 
 ```ts title="src/index.ts"
-import { defineEngine, resolveExpression, type EngineHandle } from 'e2e/engine';
+import { defineEngine, resolveExpression, type Engine } from 'e2e/engine';
 import { connect } from './client.ts';
 
-export interface KioskEngine extends EngineHandle {}
+export interface KioskEngine extends Engine<undefined, 'kiosk'> {}
 
 export function kiosk(options: { host: string }): KioskEngine {
-  const client = connect(options.host);
   return defineEngine({
     name: 'kiosk',
     version: '1.0.0',
-    spiVersion: 1,
     platform: 'kiosk',
-    async observe() {
-      const screen = await client.snapshot();
+    async start({ signal }) {
+      const client = await connect(options.host, { signal });
       return {
-        root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
-        viewport: screen.viewport,
+        async launch() {
+          const session = await client.openSession();
+          return {
+            async observe() {
+              const screen = await session.snapshot();
+              return {
+                root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
+                viewport: screen.viewport,
+              };
+            },
+            async locate(expression) {
+              const screen = await session.snapshot();
+              return resolveExpression(expression, screen.nodes);
+            },
+            actions: { kinds: ['tap'] },
+            async perform(ref) {
+              await session.tap(ref.id);
+            },
+            dispose: () => session.dispose(),
+          };
+        },
+        dispose: () => client.close(),
       };
-    },
-    async locate(expression) {
-      const screen = await client.snapshot();
-      return resolveExpression(expression, screen.nodes);
-    },
-    actions: ['tap'],
-    async perform(ref) {
-      await client.tap(ref.id);
     },
   });
 }
@@ -54,217 +68,187 @@ export default {
 
 ### defineEngine
 
-校验引擎规范、冻结规范、计算其[能力](#capabilities)，并返回带类型标记的句柄。`isEngineHandle` 可将此类句柄与其他值区分开。
+原样返回引擎，并保留推断出的 `Resource`、`Platform`、`Extension` 和 `Options` 类型。测试目标具备的能力会在每个[会话句柄](#enginesessionhandle)打开时读取。
 
 ```ts
-import { defineEngine, isEngineHandle, type EngineHandle } from 'e2e/engine';
+import { defineEngine, type Engine } from 'e2e/engine';
 
 export function defineEngine<
-  Fixtures extends object = {},
+  Resource = undefined,
   Platform extends string = string,
-  Isolation extends EngineIsolation = EngineIsolation,
->(spec: Engine & { readonly platform: Platform; readonly isolation?: Isolation }): EngineHandle<Fixtures, Platform, Isolation>;
-export function isEngineHandle(value: unknown): value is EngineHandle;
-
-export interface EngineHandle<
-  Fixtures extends object = {},
-  Platform extends string = string,
-  Isolation extends EngineIsolation = EngineIsolation,
-> extends Engine {
-  readonly capabilities: ReadonlySet<EngineCapability>;
-  readonly platform: Platform;
-  readonly isolation?: Isolation;
-}
+  Extension extends EngineExtension = EngineExtension,
+  Options extends object = object,
+>(engine: Engine<Resource, Platform, Extension, Options>): Engine<Resource, Platform, Extension, Options>;
 ```
 
-句柄上的每个函数都绑定到其来源规范，因此类实例与对象字面量一样，都可以作为实现主体。
+对象字面量和类实例都可以直接使用。
 
-`Fixtures` 定义引擎的 [`fixtures`](#extensions) 所提供的测试夹具类型，例如 `{ browser: Browser }`。对于其中声明的每个测试夹具，编译器都要求 `fixtures` 中存在返回该测试夹具的工厂；`screen`、`app` 和 `platform` 不需要，因为每个会话都包含它们。运行时不会检查这一点。有了它，[`@e2e-dev/core`](/core) 的 `launch` 无需手写类型参数就能推导会话的测试夹具类型：从工厂返回 `defineEngine<{ device: Device }>(...)` 即可。
-
-`Platform` 和 `Isolation` 是规范中 `platform` 和 `isolation` 的字面量类型，例如 `'ios'` 和 `'worker'`。当[配置的测试夹具具有类型](/reference/test#engine-fixtures-across-targets)时，需要它们来区分不同测试目标。如果你传入了 `Fixtures`，请一并传入全部三个类型参数以保留字面量类型：`defineEngine<{ device: Device }, 'ios', 'worker'>(...)`。然后在规范中设置相同的 `platform`，并在 `'worker'` 时设置 `isolation: 'worker'`。
-
-请像上面的 `KioskEngine` 一样，从工厂返回自己的接口。这样，推导类型的配置文件就能通过你的包名引用该类型。如果直接返回 `EngineHandle`，设置了 `declaration: true` 的 pnpm 项目可能会因 TS2883 报错。
-
-为了在你的接口上保留字面量类型，请像 `WebEngine` 和 `MobileEngine` 那样，为它添加默认值为 `string` 和 `EngineIsolation` 的 `Platform` 和 `Isolation` 类型参数。然后在工厂的返回类型中写明字面量：`web(): WebEngine<'web', 'attempt'>`。
-
-当规范违反以下任一规则时，`defineEngine` 会抛出 `INVALID_CONFIG`：
-
-| 成员 | 拒绝条件 |
+| 参数 | 类型 |
 | --- | --- |
-| 规范本身 | 不是对象。 |
-| `name` | 缺失或为空。 |
-| `version` | 缺失或为空。 |
-| `spiVersion` | 不是 `1`。 |
-| `platform` | 缺失或为空。 |
-| `workers` | 不是正的安全整数。 |
-| `observe`、`viewportIntersection`、`locate`、`perform`、`performAt`、`prepare`、`finish`、`doctor`、`init`、`startAttempt`、`settleAttempt`、`endAttempt`、`dispose`、`validateApp` | 不是函数。 |
-| 任何其他顶层键 | 对象字面量中出现此类键，包括 `app`：应在测试目标上声明应用，并在 `validateApp` 中检查。不会检查类实例的自有字段。 |
-| `perform`、`locate`、`performAt`、`keyboard` | 已声明，但未声明 `observe`。 |
-| `viewportIntersection` | 已声明，但未声明 `locate`。 |
-| `perform`、`actions` | 只声明了其中一个。`actions` 列表为空、包含重复的种类，或指定了 `KNOWN_LOCATOR_ACTION_KINDS` 之外的种类。 |
-| `performAt`、`pointerActions` | 只声明了其中一个。`pointerActions` 列表为空、包含重复的种类，或指定了 `POINTER_ACTION_KINDS` 之外的种类。 |
-| `tapModifiers` | 不是布尔值，或设为 `true` 但未声明 `perform`。 |
-| `selectsDevice` | 不是布尔值，或设为 `true` 但未声明 `prepare`。 |
-| `grantsAllPermissions` | 不是布尔值。 |
-| `launchArgumentValues` | 不是布尔值。 |
-| `fileApps` | 不是布尔值。 |
-| `fullPageScreenshots` | 不是布尔值，或设为 `true` 但未声明 `artifacts`。 |
-| `isolation` | 不是 `'attempt'` 或 `'worker'`。 |
-| `keyboard`、`state`、`artifacts`、`session` | 包含未知键或非函数成员。`keyboard` 缺少 `type` 和 `press`；`state` 未同时包含 `capture` 和 `restore`；`artifacts` 缺少 `screenshot`；声明了 `startVideo` 却没有 `stopVideo`，或反之。 |
-| `secrets` | 不是由 `secrets.get()` 句柄组成的数组。 |
-| `fixtures` | 不是对象，某个测试夹具不是工厂函数，或测试夹具名称不是小驼峰标识符，或遮蔽了 `agent`、`app`、`screen`、`platform`、`request`、`services` 或 `session`。 |
+| `Resource` | 可选的预留资源，由 [`provision`](#provision) 传递给 [`start`](#start)。 |
+| `Platform` | `platform` 的字面量类型，例如 `'ios'`。它在[为配置中的测试夹具标注类型](/reference/test#engine-fixtures-across-targets)时用于区分不同测试目标，同时也是 `context.platform` 的类型。 |
+| `Extension` | [`extend`](#extensions) 的返回类型。TypeScript 会从钩子中推断出成员。要显式声明完整的上下文，请传入 `EngineExtensionOf<MyContext>`。 |
+| `Options` | [测试夹具](/reference/context#launch)和[独立启动](/reference/core#launch)所接受的 `overrides`。在 `runtime.launch` 中对其进行校验和应用。 |
 
-<Note>
-`artifacts.startTrace` 和 `artifacts.stopTrace` 不属于该契约。声明了它们的引擎仍可通过校验；运行器不会调用它们。
-</Note>
+`defineEngine` 会从引擎中推断这些类型参数。你也可以显式传入它们以命名自己的类型，就像网页端引擎所做的那样：`defineEngine<WebResource, 'web', WebExtension, WebLaunchOptions>(...)`。
+
+请从工厂函数返回你自己的接口，如上面的 `KioskEngine` 所示。这样，推导类型的配置就会引用你的包名。在设置了 `declaration: true` 的 pnpm 项目中，直接返回裸露的 `Engine` 可能会触发 TS2883 错误。要在接口上保留字面量平台类型，请像 `MobileEngine` 一样为其提供默认值为 `string` 的 `Platform` 类型参数，并在工厂函数的返回类型中填入字面量。
 
 ### Engine
 
-一个测试目标的实现主体。除 `name`、`version`、`spiVersion` 和 `platform` 外，所有成员都是可选的；引擎实现的成员决定其[能力](#capabilities)。
+单个测试目标的主体：静态信息、运行准备以及 `start`。除 `name`、`version` 和 `platform` 之外，所有成员均为可选。没有 `start` 的引擎会打开只声明了 `dispose` 的句柄，适用于不操作 UI 的测试：
+
+```ts
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
+```
 
 | 成员 | 类型 |
 | --- | --- |
 | `name` | `string` |
 | `version` | `string` |
-| `spiVersion` | `1` |
 | `platform` | `string` |
-| `workers` | `number` |
-| [`observe`](#observation) | 方法 |
-| [`viewportIntersection`](#viewport-intersection) | 方法 |
-| [`perform`、`actions`](#actions) | 方法、种类 |
-| [`locate`](#capabilities) | 方法 |
-| [`performAt`、`pointerActions`](#pointer-actions) | 方法、种类 |
-| [`tapModifiers`](#capabilities) | `boolean` |
-| [`selectsDevice`](#capabilities) | `boolean` |
-| [`grantsAllPermissions`](#capabilities) | `boolean` |
-| [`launchArgumentValues`](#engineapp) | `boolean` |
-| [`fileApps`](#capabilities) | `boolean` |
-| [`fullPageScreenshots`](#capabilities) | `boolean` |
-| [`keyboard`](#keyboard) | `EngineKeyboard` |
-| [`screens`](#screens) | `EngineScreens` |
-| [`fixtures`](#extensions) | 工厂 |
-| [`members`](#context-and-screen-members) | 工厂 |
-| [`sibling`](#launch) | 方法 |
-| [`isolation`](#lifecycle) | `'attempt' \| 'worker'` |
-| [`state`](#storage) | `EngineStateCapability` |
-| [`artifacts`](#artifacts) | `EngineArtifacts` |
-| [`validateApp`](#app) | 方法 |
-| [`secrets`](#launch) | `Secret[]` |
-| [`session`](#navigation) | `EngineSession` |
-| [`prepare`、`finish`、`doctor`、`init`、`startAttempt`、`settleAttempt`、`endAttempt`、`dispose`](#lifecycle) | 钩子 |
+| [`validate`](#validate) | method |
+| [`doctor`](#doctor) | method |
+| `replayProfile` | method |
+| [`provision`](#provision) | method |
+| [`start`](#start) | method |
 
 ```ts
-export interface Engine {
+export interface Engine<Resource = unknown, Platform extends string = string, Extension extends EngineExtension = EngineExtension, Options extends object = object> {
   readonly name: string;
   readonly version: string;
-  readonly spiVersion: EngineSpiVersion;
-  readonly platform: string;
-  readonly workers?: number;
-  observe?(context: OperationContext, options?: EngineObserveOptions): Promise<EngineSnapshot>;
-  viewportIntersection?(ref: NodeRef, context: OperationContext): Promise<ViewportIntersection>;
-  perform?(ref: NodeRef, action: LocatorAction, context: OperationContext): Promise<void>;
-  readonly actions?: readonly LocatorActionKind[];
-  locate?(
-    expression: LocatorExpression,
-    context: OperationContext,
-  ): Promise<readonly SemanticNode[]>;
-  performAt?(point: ViewportPoint, action: PointerAction, context: OperationContext): Promise<void>;
-  readonly pointerActions?: readonly PointerActionKind[];
-  readonly tapModifiers?: boolean;
-  readonly selectsDevice?: boolean;
-  readonly grantsAllPermissions?: boolean;
-  readonly launchArgumentValues?: boolean;
-  readonly fileApps?: boolean;
-  readonly fullPageScreenshots?: boolean;
-  readonly keyboard?: EngineKeyboard;
-  readonly screens?: EngineScreens;
-  readonly fixtures?: Readonly<Record<string, EngineFixtureFactory>>;
-  readonly members?: {
-    readonly context?: EngineFixtureFactory;
-    readonly screen?: EngineFixtureFactory;
-  };
-  sibling?(): EngineHandle;
-  readonly isolation?: EngineIsolation;
-  readonly state?: EngineStateCapability;
-  readonly artifacts?: EngineArtifacts;
-  validateApp?(app: EngineAppDeclaration, info: EngineAppCheckInfo): void;
-  readonly secrets?: readonly Secret[];
-  readonly session?: EngineSession;
-  prepare?(info: EnginePrepareInfo): Promise<void | EnginePrepareResult>;
-  finish?(info: EngineFinishInfo): Promise<void>;
-  doctor?(info: EngineDoctorInfo): Promise<readonly EngineDoctorCheck[]>;
-  init?(info: EngineInitInfo): Promise<void>;
-  startAttempt?(context: EngineAttemptContext): Promise<void>;
-  settleAttempt?(context: EngineCleanupContext): Promise<void>;
-  endAttempt?(context: EngineCleanupContext): Promise<void>;
-  dispose?(context: EngineDisposeContext): Promise<void>;
+  readonly platform: Platform;
+  validate?(app: EngineAppDeclaration, options: EngineValidateOptions): EngineValidateResult | void;
+  doctor?(options: EngineDoctorOptions): Promise<readonly EngineDoctorCheck[]>;
+  replayProfile?(overrides?: Options): object | undefined;
+  provision?(options: EngineProvisionOptions): Promise<EngineProvisionResult<Resource>>;
+  start?(options: EngineStartOptions<Resource>): Promise<EngineRuntime<Extension, Options>>;
 }
 ```
 
-没有单独小节的成员：
+没有独立小节的成员如下：
 
 | 成员 | 说明 |
 | --- | --- |
 | `name` | 显示在诊断信息中。 |
-| `version` | 记录在报告和会话中。已保存的会话不会跨引擎版本恢复；缓存的追踪记录会跨版本回放并重新查找节点。 |
-| `spiVersion` | 契约版本。新增可选成员不会递增该版本；更改必需语义时会递增。 |
-| `platform` | 平台标签：`web`、`ios`、`android` 或引擎自定义的标签。测试通过 `platforms` 按其过滤，工具包按其限定作用域；测试执行框架不对任何值附加语义。测试目标会继承该值。 |
-| `workers` | 该测试目标最多可获得的工作进程数，例如设备池中的设备数。即使 `config.workers` 更高，该上限仍然生效。如果引擎没有并发限制，请省略此项。 |
-| `locate` | 立即将单个表达式解析为其当前匹配的节点，仅执行一次。轮询、严格性和过期检查由测试执行框架负责。 |
+| `version` | 记录在报告和会话中。已保存的会话绝不会跨引擎版本恢复；已缓存的追踪记录则会跨版本回放并重新查找节点。 |
+| `platform` | 平台标签：`web`、`ios`、`android`，或引擎自定义的值。测试通过 `platforms` 按该值筛选，通过 `context.platform` 读取它，工具包也按它划分作用域；测试执行框架不对任何具体值赋予特殊含义。测试目标会继承该值。 |
 
-#### `OperationContext`
+使用 `replayProfile(overrides)` 来标识会改变智能体所见内容的设置。在应用引擎默认值和调用方的覆盖项之后，返回一个仅包含非机密值的纯对象。对于默认设置，返回 `undefined`。如果省略该钩子，core 会使用启动覆盖项。网页端引擎会排除 `dedicatedProcess`。移动端引擎会排除 `device`，以便本地设备 ID 在不同机器之间可以不同。如果需要为不同设备保留独立的录制，请使用不同的测试目标名称。该钩子仅影响智能体回放，不会限制存储迁移。
 
-每次引擎调用都会携带的信息：预算、运行与尝试 ID，以及当前执行操作的主体。
+### EngineSessionHandle
+
+[`runtime.launch()`](#launch) 返回的单个隔离句柄，以及其上的所有操作。只有 `dispose` 是必填的；句柄实现的成员决定了测试目标在打开期间具备的功能，即其[能力](#capabilities)。同一个引擎的两个句柄可能会有所不同，例如第二台设备没有摄像头。每个操作都将 [`EngineCall`](#enginecall) 作为最后一个参数。
+
+| 成员 | 类型 |
+| --- | --- |
+| [`observe`](#observation) | method |
+| `locate` | method |
+| [`perform`, `actions`](#actions) | method, `EngineActions` |
+| [`performAt`, `pointerActions`](#pointer-actions) | method, `EnginePointerActions` |
+| [`measureViewportIntersection`](#viewport-intersection) | method |
+| [`info`](#info) | method |
+| [`navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset`](#navigation) | methods |
+| [`flush`](#flush) | method |
+| [`keyboard`](#keyboard) | `EngineKeyboard` |
+| [`screens`](#screens) | `EngineScreens` |
+| [`storage`](#storage) | `EngineStorage` |
+| [`artifacts`](#artifacts) | `EngineArtifacts` |
+| [`logs`, `errors`](#events) | `boolean` |
+| [`extend`](#extensions) | method |
+| [`dispose`](#dispose) | method |
 
 ```ts
-export interface OperationContext {
+export interface EngineSessionHandle<Extension extends EngineExtension = EngineExtension> extends EngineDisposable {
+  observe?(options: EngineObserveOptions, call: EngineCall): Promise<EngineSnapshot>;
+  locate?(expression: LocatorExpression, call: EngineCall): Promise<readonly SemanticNode[]>;
+  perform?(ref: NodeRef, action: LocatorAction, call: EngineCall): Promise<void>;
+  readonly actions?: EngineActions;
+  performAt?(point: ViewportPoint, action: PointerAction, call: EngineCall): Promise<void>;
+  readonly pointerActions?: EnginePointerActions;
+  measureViewportIntersection?(ref: NodeRef, call: EngineCall): Promise<ViewportIntersection>;
+  info?(call: EngineCall): Promise<Readonly<Record<string, string>>>;
+  navigate?(options: EngineNavigateOptions, call: EngineCall): Promise<void>;
+  back?(call: EngineCall): Promise<void>;
+  resize?(size: ViewportSize, call: EngineCall): Promise<void>;
+  openApp?(options: unknown, call: EngineCall): Promise<void>;
+  closeApp?(call: EngineCall): Promise<void>;
+  reset?(call: EngineCall): Promise<void>;
+  flush?(call: EngineCall): Promise<void>;
+  readonly keyboard?: EngineKeyboard;
+  readonly screens?: EngineScreens;
+  readonly storage?: EngineStorage;
+  readonly artifacts?: EngineArtifacts;
+  readonly domClasses?: boolean;
+  readonly logs?: boolean;
+  readonly errors?: boolean;
+  extend?(step: EngineStepFactory, screen: ScreenScope): Extension;
+}
+```
+
+`locate` 立即将单个表达式解析为当前匹配的节点，仅执行一次。轮询、严格模式和陈旧节点检测由测试执行框架负责。
+
+运行器会在句柄打开时读取其声明的成员，并在句柄上调用每个成员，因此类实例同样适用。如果句柄不是带有 `dispose` 方法的对象，当前尝试会以 `ENGINE_FAILURE` 失败；如果句柄只声明了一半的能力，也会同样失败，随后测试执行框架会将其关闭：有 `perform` 但没有包含至少一种类型的 `actions`、有 `performAt` 但没有包含至少一种类型的 `pointerActions`（或两组声明中缺少对应方法）、`keyboard` 缺少 `type` 或 `press`、`screens` 缺少 `list`、`focus` 或 `close`、`storage` 缺少 `get` 或 `set`、`artifacts` 缺少 `screenshot`、有 `startVideo` 但没有 `stopVideo`，或 `logs`/`errors` 不是布尔值。
+
+#### `EngineCall`
+
+每个操作作为最后一个参数接收的对象：包含时间预算、调用来源和目标屏幕。
+
+```ts
+export interface EngineCall {
   readonly signal: AbortSignal;
   readonly timeoutMs: number;
-  readonly runId: string;
-  readonly attemptId: string;
   readonly origin: 'test' | 'agent';
-  readonly screen?: string;
+  readonly screenId?: string;
 }
+
+export function isTimeoutReason(reason: unknown): boolean;
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `screen` | 调用读取或操作的[屏幕](#screens)：`screens.list` 给出的 ID，或 `FIRST_SCREEN`。省略时调用发送到当前活动屏幕。只有声明了 `screens` 的引擎才会收到该字段。 |
-| `signal` | 当尝试或运行该调用的钩子结束时中止。它不会在 `timeoutMs` 到期时中止：你需要自行按该预算限制每次调用。 |
-| `timeoutMs` | 调用开始时剩余的操作预算。等待型调用的最后一次定位或读取可能获得超出其截止时间剩余量的预算：最长可达它此前见过的最慢一次耗时。 |
-| `origin` | `'test'` 表示测试自身的确定性步骤，`'agent'` 表示智能体在观察到的屏幕上执行操作。确定性步骤会用 `expect` 验证结果，因此引擎可以在目标静止后立即操作。智能体会在操作后立刻读取屏幕，因此引擎可以先等待过渡结束。 |
+| `signal` | 当调用预算耗尽，或当本次尝试及运行该调用的钩子被取消时中止。超时时，其 `reason` 是错误码为 `OPERATION_TIMEOUT` 的 `EngineError`，`isTimeoutReason` 可以识别来自任意契约副本的此类原因。请区分超时与取消；如果输入已经派发，仍应抛出 `ACTION_MAY_HAVE_COMMITTED`。 |
+| `timeoutMs` | 调用开始时剩余的时间预算，作为接受毫秒级超时的 API 的参考提示。等待型调用的最后一次定位或读取可能会获得超出截止时间的额外宽限：最长可达它此前见过的最慢一次耗时。该值始终有限，最大为 2147483647 ms。 |
+| `origin` | `'test'` 表示测试自身的确定性步骤，`'agent'` 表示智能体在它观察到的屏幕上执行操作。确定性步骤会用 `expect` 验证结果，因此引擎可以在目标静止后立即执行；智能体会在操作后立即读取屏幕，因此引擎可以先等待过渡动画结束。 |
+| `screenId` | 本次调用读取或操作的[屏幕](#screens)：`screens.list` 返回的 id，或 `FIRST_SCREEN`。省略时，调用会作用于当前获得焦点的屏幕。只有声明了 `screens` 的句柄才会收到该字段。 |
+
+```ts
+const reason = call.signal.reason;
+throw isTimeoutReason(reason)
+  ? new EngineError('OPERATION_TIMEOUT', 'the tap did not finish in time', { retryable: false })
+  : new EngineError('CANCELLED', 'the tap was cancelled', { retryable: false });
+```
 
 ### 能力
 
-引擎实现的成员决定其能力。`screen`、`Locator` 或 `app` 调用如果需要某项缺失的能力，会以 `UNSUPPORTED_CAPABILITY` 失败。[测试 API](#test-apis) 列出了各项功能所需的成员。以下两种缺失情况的处理方式不同：
+会话句柄实现的成员决定了测试目标的能力，在句柄打开时读取。如果 `screen`、`Locator` 或 `app` 调用需要某个缺失的成员，会以 `UNSUPPORTED_CAPABILITY` 失败。[测试 API](#test-apis) 列出了各项 API 所需的成员。以下两类缺失会在句柄打开时即被发现：
 
-- 如果选中的测试使用 `test.setup` 会话，而引擎没有 `state`，则会在初始化运行前产生收集错误。
-- 如果引擎不支持视频录制，设置 `video` 模式会输出提示，且不会录制视频。
+- 使用了 `test.setup` 会话的测试，在没有 `storage` 的句柄上会直接以 `UNSUPPORTED_CAPABILITY` 失败。
+- 在不支持视频录制的句柄上配置 `video` 模式时，若由测试目标或测试显式设置则尝试失败；若由全局配置或 `--video` 设置则不录制视频。
 
-| 成员 | 能力 | 依赖 | 启用的功能 |
-| --- | --- | --- | --- |
-| `observe` | `observation` | - | 判定层、提示词快照、追踪记录回放、视口滑动使用的根节点。 |
-| `perform` + `actions` | `actions` | `observe` | 已声明种类的节点操作，带有平台可操作性检查。 |
-| `locate` | `location` | `observe` | `screen`、`Locator`、`expect(locator)`。 |
-| `viewportIntersection` | `viewport-intersection` | `locate` | `expect(locator).toBeInViewport()`。 |
-| `tapModifiers: true` | - | `perform` | `tap`、`doubleTap`、`multiTap` 和 `secondaryTap` 的 `modifiers`。 |
-| `selectsDevice: true` | - | `prepare` | `e2e run --device`，由 `prepare` 绑定指定的设备。未声明时，运行器会在准备任何内容前为该测试目标拒绝此标志。 |
-| `grantsAllPermissions: true` | - | - | `app.permissions: 'all'`，引擎以 `EngineAppInfo.allPermissions` 接收。未声明时，加载配置会拒绝 `'all'`。 |
-| `launchArgumentValues: true` | - | - | 对象形式的 `app.launchArguments`，位于 `EngineAppInfo.launchArgumentValues` 中。 |
-| `fileApps: true` | - | - | `app.url` 为 `file:` URL 的测试目标，从测试执行框架所在机器的磁盘读取。调用 `validateApp` 时会传入 `fileApp: true`。未声明时，加载配置会拒绝文件 `app.url`。 |
-| `fullPageScreenshots: true` | - | `artifacts` | `app.screenshot({ fullPage })` 和 `expect(screen).toHaveScreenshot({ fullPage })`，并遮蔽页面上的每个安全字段。视口的 `clip` 无需此标志：由测试执行框架自行裁剪。 |
-| `performAt` + `pointerActions` | `pointer` | `observe` | 在视口坐标点上执行一次指针操作，无需对应节点。 |
-| `keyboard.{type,press,dismiss?}` | `keyboard` | `observe` | 向当前焦点所在位置输入。 |
-| `screens.{list,activate,close,open?}` | `screens` | `observe` | `context.screens()`、`context.waitForScreen()`、每个屏幕的窗口成员，以及带 `open` 时的 `context.newScreen()`。参阅[屏幕](#screens)。 |
-| `fixtures.<name>` | `<name>` | - | 引擎提供的测试夹具。 |
-| `state` | `state` | - | `test.setup` 会话和 `session:` 选项。 |
-| `artifacts` | `artifacts` | - | 截图和视频。 |
-| `validateApp` | - | - | 在加载配置时检查测试目标的 `app`。 |
-| `session` | - | - | `app` 的操控方法，以及智能体的 `navigate`、`back`、`resize_viewport`、`switch_tab` 和 `close_tab` 动作。 |
+| 成员 | 依赖项 | 解锁的功能 |
+| --- | --- | --- |
+| `observe` | - | 判定层、提示词快照、追踪记录回放、视口滑动的根节点。 |
+| `perform` + `actions` | `observe` | 声明类型的节点操作，附带平台可操作性检查。 |
+| `actions.modifiers: true` | `perform` | `tap`、`doubleTap`、`multiTap` 和 `secondaryTap` 上的 `modifiers`。 |
+| `locate` | `observe` | `screen`、`Locator`、`expect(locator)`。 |
+| `measureViewportIntersection` | `locate` | `expect(locator).toBeInViewport()`。 |
+| `performAt` + `pointerActions` | `observe` | 在视口坐标点执行单个指针操作，无需依赖节点。 |
+| `keyboard.{type,press,dismiss?}` | `observe` | 向当前获得焦点的元素输入内容。 |
+| `screens.{list,focus,close,open?}` | `observe` | `context.screens()`、`context.waitForScreen()`、每个屏幕的窗口成员，以及声明 `open` 时的 `context.newScreen()`。参阅[屏幕](#screens)。 |
+| `storage.{get,set}` | - | `test.setup` 会话以及 `session:` 选项。 |
+| `artifacts` | - | 截图和视频。 |
+| `navigate`, `back`, `resize`, `openApp`, `closeApp`, `reset` | - | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`，以及智能体的 `navigate`、`back` 和 `resize_viewport` 动作。参阅[导航](#navigation)。 |
+| `flush` | - | 在得出判定结果前等待后台处理程序完成。参阅 [`flush`](#flush)。 |
+| `info` | - | 显示在追踪页面上的句柄信息。 |
+| `domClasses: true` | - | `expect(locator).toHaveClass()` 读取 DOM 的 `class` 属性。 |
+| `logs: true` | - | [`app.logs`](/reference/app#logs) 和 [`screen.logs`](/reference/context#screen-logs-and-screen-errors)，从句柄的 `console` [事件](#events)中读取。 |
+| `errors: true` | - | [`app.errors`](/reference/app#errors) 和 [`screen.errors`](/reference/context#screen-logs-and-screen-errors)，从句柄的 `pageError` [事件](#events)中读取。 |
+| `extend` | - | `context` 和每个屏幕上的扩展成员，以及智能体工具。参阅[扩展](#extensions)。 |
 
 #### 视口相交
 
-`viewportIntersection(ref, context)` 为 [`toBeInViewport`](/reference/expect#tobeinviewport) 测量已定位节点有多少部分位于视口内，且不滚动或改变应用状态。请按视口以及每个裁剪祖先（例如滚动容器、`overflow: hidden` 或 frame）裁剪边界框。
+`measureViewportIntersection(ref, call)` 用于为 [`toBeInViewport`](/reference/expect#tobeinviewport) 测量已定位节点位于视口内的比例，且不触发滚动或改变应用状态。需要将边界框按视口以及每个裁剪祖先（例如滚动容器、`overflow: hidden` 或 frame）进行裁剪。
 
 ```ts
 export interface ViewportIntersection {
@@ -273,246 +257,241 @@ export interface ViewportIntersection {
 }
 ```
 
-`intersects` 表示边界框是否有正面积位于视口内：没有边界框或边界框为空的节点应为 `false`。`ratio` 是视口内面积占整个边界框的比例，范围从 0 到 1。如果平台只报告边界框的可见部分，请省略此字段。
+`intersects` 表示边界框是否有正面积位于视口内：没有边界框或为空的节点为 `false`。`ratio` 表示视口内面积占整个边界框的比例，范围为 0 到 1。如果平台只报告边界框的可见部分，请省略该字段。
 
-在没有 `ratio` 时，带有 `ratio > 0` 的 `toBeInViewport` 会以 `UNSUPPORTED_CAPABILITY` 失败。如果节点不再绑定，请抛出可重试的 `NODE_STALE`；如果平台无法报告节点的边界或屏幕位置，请抛出 `UNSUPPORTED_CAPABILITY`。`ratio` 大于 `0` 当且仅当 `intersects` 为 `true`。如果返回值不符合该结构，测试执行框架会以 `ENGINE_FAILURE` 使步骤失败。
+没有 `ratio` 时，带有 `ratio > 0` 的 `toBeInViewport` 会以 `UNSUPPORTED_CAPABILITY` 失败。如果节点不再有效，请抛出可重试的 `NODE_STALE`；如果平台无法报告节点边界或屏幕位置，请抛出 `UNSUPPORTED_CAPABILITY`。当且仅当 `intersects` 为 `true` 时，`ratio` 才大于 `0`。如果返回值不符合此结构，测试执行框架会使该步骤以 `ENGINE_FAILURE` 失败。
 
 #### 智能体动作
 
-智能体只会向模型提供引擎声明所启用的动作。未声明的动作不会出现在工具集中。
+智能体只会向模型提供句柄声明所解锁的动作。未声明的动作不会出现在工具集中。
 
-| 动作 | 所需成员 |
+| 动作 | 所需能力 |
 | --- | --- |
-| `tap` | `actions` 中的 `tap` 种类 |
+| `tap` | `actions.kinds` 中的 `tap` 类型 |
 | `double_tap` | `doubleTap` |
 | `long_press` | `longPress` |
 | `right_click` | `secondaryTap` |
 | `hover` | `hover` |
-| `type` | `fill`；不指定操作对象时需要 `keyboard` |
+| `type` | `fill`；不指定目标时为 `keyboard` |
 | `type_secret` | `fill` |
-| `press` | `press`；不指定操作对象时需要 `keyboard` |
+| `press` | `press`；不指定目标时为 `keyboard` |
 | `select` | `selectOption` |
-| `check` | 同时需要 `check` 和 `uncheck`，因为它是设置状态，而非切换状态 |
-| `scroll`、`scroll_to({ text })` | `swipe` |
+| `check` | 同时需要 `check` 和 `uncheck`，因为它设置具体状态而非切换状态 |
+| `scroll`, `scroll_to({ text })` | `swipe` |
 | `scroll_to({ target })` | `scrollIntoView` |
 | `drag` | `dragTo` |
 | `upload` | `setInputFiles` |
-| `navigate` | `session.open` |
-| `back` | `session.back` |
-| `resize_viewport` | `session.resize` |
-| `switch_tab` | `session.switchTab` |
-| `close_tab` | `session.closeTab` |
-| `tap_at`、`hover_at` | `actions` 或 `pointerActions` 中的 `tap` 或 `hover` 种类 |
-| `drag_at` | `actions` 或 `pointerActions` 中的 `dragTo` 种类 |
-| `swipe_at` | `pointerActions` 中的 `swipeTo` 种类，且未在其中声明 `dragTo` |
+| `navigate` | `navigate` |
+| `back` | `back` |
+| `resize_viewport` | `resize` |
+| `switch_tab`, `close_tab` | `screens` |
+| `tap_at`, `hover_at` | `actions.kinds` 或 `pointerActions.kinds` 中的 `tap` 或 `hover` 类型 |
+| `drag_at` | `actions.kinds` 或 `pointerActions.kinds` 中的 `dragTo` 类型 |
+| `swipe_at` | `pointerActions.kinds` 中有 `swipeTo` 类型，且其中没有 `dragTo` |
 | `type_at` | `fill` 或 `keyboard` |
 | `press_at` | `press` 或 `keyboard` |
 | `select_at` | `selectOption` |
 | `dismiss_keyboard` | `keyboard.dismiss` |
 
-- `clear` 和 `focus` 不会启用任何动作。
-- `tap_at` 和 `hover_at` 通过 `performAt` 执行（使用 `tap` 和 `hover` 指针种类）。如果没有对应种类，当坐标点落在语义树列出的节点上时，会通过 `perform` 执行。
-- `drag_at` 通过 `performAt` 执行，使用 `dragTo` 指针种类，并将第二个坐标点作为 `target`。如果没有该种类，当两个坐标点落在两个不同的已列出节点上时，会通过 `perform` 执行。
-- `swipe_at` 通过 `performAt` 执行，使用 `swipeTo` 指针种类，并将第二个坐标点作为 `target`。如果引擎同时声明了 `dragTo` 指针种类，则只会启用 `drag_at`。
-- `type_at`、`press_at` 和 `select_at` 在坐标点落在语义树列出的节点上时，通过 `perform` 执行。在其他位置，`type_at` 和 `press_at` 会回退到 `keyboard`。
+- `clear` 和 `focus` 不会解锁任何智能体动作。
+- `tap_at` 和 `hover_at` 通过 `performAt`（`tap` 和 `hover` 指针类型）执行。如果没有对应的指针类型，则在坐标落于语义树列出的节点上时改走 `perform`。
+- `drag_at` 通过 `performAt` 的 `dragTo` 指针类型执行，第二个坐标作为其 `target`。如果没有该指针类型，则在两个坐标分别落于语义树中两个不同节点上时改走 `perform`。
+- `swipe_at` 通过 `performAt` 的 `swipeTo` 指针类型执行，第二个坐标作为其 `target`。如果引擎同时声明了 `dragTo` 指针类型，则仅提供 `drag_at`。
+- `type_at`、`press_at` 和 `select_at` 在坐标落于语义树列出的节点上时通过 `perform` 执行。其他情况下，`type_at` 和 `press_at` 会回退到 `keyboard`。
+- `switch_tab` 和 `close_tab` 按 `screens.list` 返回的顺序对标签页编号，并通过 `screens.focus` 和 `screens.close` 执行。
 
 #### 测试 API
 
-各个引擎成员支持的测试 API。调用未声明种类的 `screen` 或 `Locator` 方法，或在没有 `tapModifiers` 的情况下传入 `modifiers`，都会在到达引擎前以 `UNSUPPORTED_CAPABILITY` 失败。
+每个句柄成员所支撑的面向测试的 API。如果调用了未声明类型的 `screen` 或 `Locator` 方法，或在未声明 `actions.modifiers` 的句柄上传递了 `modifiers`，调用在到达引擎前就会以 `UNSUPPORTED_CAPABILITY` 失败。
 
-| API | 所需成员 |
+| API | 所需能力 |
 | --- | --- |
-| `screen`、`Locator`、`expect(locator)` | `locate` |
-| `screen` 和 `Locator` 操作 | `perform`，各操作仅限于 `actions` 中列出的种类 |
-| `screen.swipe()` | 在观察结果根节点上执行 `swipe` 的 `perform` |
-| 点击时使用 `modifiers`（`row.click({ modifiers: ['Shift'] })`） | `tapModifiers: true`；点击期间保持按键按下 |
-| `screen.tapAt`、`tap({ position })` | 支持 `tap` 指针种类的 `performAt` |
-| `screen.doubleTapAt` | 支持 `doubleTap` 指针种类的 `performAt` |
-| `screen.swipe({ from, to })` | 支持 `swipeTo` 指针种类的 `performAt` |
-| `locator.pressSequentially` | `focus` 操作和 `keyboard`；测试执行框架依次组合调用 `focus` 和 `keyboard.type` |
-| `test.setup` 会话、`session:` 选项 | `state` |
-| `app.screenshot()`、断言证据、失败截图 | `artifacts` |
-| `locator.screenshot()` | `artifacts`，以及 `observe` 和 `locate`；如果声明了 `scrollIntoView` 操作，也会使用它 |
-| `app.screenshot({ clip })` | `artifacts`，以及 `observe` |
-| `app.screenshot({ fullPage })`、`toHaveScreenshot({ fullPage })` | `fullPageScreenshots: true` |
-| 来自配置、测试目标、测试或 `--video` 的除 `off` 外的所有 [`video` 模式](/reference/config#recording) | `artifacts` |
-| `app.open()` | `session.open`；对于没有应用 URL 的测试目标，使用 `session.restart`；对于配置了 `app.linkBase` 的测试目标中的路径，使用 `session.openLink` |
-| `app.back()` | `session.back` |
-| `app.restart()` | `session.restart` |
-| `app.clearState()` | `session.reset` |
+| `screen`, `Locator`, `expect(locator)` | `locate` |
+| `screen` 和 `Locator` 操作 | `perform`，且仅限 `actions.kinds` 中列出的类型 |
+| `screen.swipe()` | 在观察根节点上执行 `perform` 的 `swipe` |
+| 点击时的 `modifiers`（`row.click({ modifiers: ['Shift'] })`） | `actions.modifiers: true`；点击期间按住这些修饰键 |
+| `screen.tapAt`, `tap({ position })` | `performAt` 的 `tap` 指针类型 |
+| `screen.doubleTapAt` | `performAt` 的 `doubleTap` 指针类型 |
+| `screen.swipe({ from, to })` | `performAt` 的 `swipeTo` 指针类型 |
+| `locator.pressSequentially` | `focus` 操作与 `keyboard`；测试执行框架会按顺序组合 `focus` 和 `keyboard.type` |
+| `test.setup` 会话、`session:` 选项、`context.storage.get()` 和 `set()` | `storage` |
+| `screen.screenshot()`、断言证据、失败截图 | `artifacts` |
+| `locator.screenshot()` | `artifacts`，配合 `observe` 和 `locate`；若声明了 `scrollIntoView` 操作则一并使用 |
+| `screen.screenshot({ clip })` | `artifacts`，配合 `observe` |
+| `screen.screenshot({ fullPage })`, `toHaveScreenshot({ fullPage })` | 能够截取整页的 `artifacts`；不支持的引擎应抛出 `UNSUPPORTED_CAPABILITY` |
+| 来自配置、测试目标、测试或 `--video` 中除 `off` 以外的所有 [`video` 模式](/reference/config#recording) | `artifacts` |
+| `screen.navigate(url)`, `screen.back()` | 句柄的 [`navigate` 和 `back` 钩子](#navigation) |
+| `app.open(options)` | `openApp(options, call)` |
+| `app.close()` | `closeApp` |
+| `app.logs`, `screen.logs` | `logs: true` |
+| `app.errors`, `screen.errors` | `errors: true` |
+| `context.storage.clear()` | `reset` |
 
-#### `engine.capabilities`
-
-计算得到的能力名称 `ReadonlySet`。
-
-```ts
-const engine = kiosk({ host: 'kiosk.local' });
-engine.capabilities.has('location'); // true: the engine implements locate
-```
-
-```ts
-export type EngineCapability =
-  | 'observation'
-  | 'viewport-intersection'
-  | 'actions'
-  | 'location'
-  | 'pointer'
-  | 'keyboard'
-  | 'state'
-  | 'artifacts'
-  | (string & {});
-```
+对于带有 `app.url` 的测试目标，`e2e explore` 会调用 `openApp`，或在未提供时回退到 `navigate`。如果两个钩子都不存在，则会在首次观察前以 `UNSUPPORTED_CAPABILITY` 失败。
 
 #### 键盘
 
 ```ts
 export interface EngineKeyboard {
-  type(text: string, options: { readonly replace: boolean }, context: OperationContext): Promise<void>;
-  press(key: string, context: OperationContext): Promise<void>;
-  dismiss?(context: OperationContext): Promise<void>;
+  type(options: EngineTypeOptions, call: EngineCall): Promise<void>;
+  press(options: EnginePressOptions, call: EngineCall): Promise<void>;
+  dismiss?(call: EngineCall): Promise<void>;
+}
+
+export interface EngineTypeOptions {
+  readonly text: string;
+  readonly replace?: boolean;
+}
+
+export interface EnginePressOptions {
+  readonly key: string;
+  readonly modifiers?: readonly KeyModifier[];
 }
 ```
 
-向当前焦点所在位置输入，无需对应节点。焦点归应用所有：测试执行框架会先点击，或由模型判断该字段已经持有焦点。
+向当前获得焦点的元素输入内容，无需依赖节点。焦点归应用所有：可能是测试执行框架先点击了该元素，也可能是模型判断该输入框已获得焦点。
 
 | 成员 | 说明 |
 | --- | --- |
-| `type` | 像真人打字一样，通过平台的键盘路径将 `text` 输入到聚焦字段中。如果平台存在键盘事件，应用必须收到这些事件：不触发按键就直接设置值不符合契约，因为 `locator.pressSequentially` 和智能体的 `type` 依赖应用像响应用户一样作出反应。启用 `replace` 时，先清空该字段。 |
-| `press` | 将[按键语法](#keys)中的一个按键发送到当前持有焦点的元素。测试执行框架已经校验过按键的格式。 |
-| `dismiss` | 隐藏屏幕键盘。没有屏幕键盘的平台请保持其为 `undefined`。 |
+| `type` | 通过平台的键盘路径将 `options.text` 输入到当前获得焦点的控件中（在支持的引擎上，当没有控件报告焦点时则直接输入到主窗口）。在存在按键事件的平台上，应用必须收到这些事件：不经按键直接设置值不符合规范，因为 `locator.pressSequentially` 和智能体的 `type` 依赖于应用像响应真实用户一样做出反应。带有 `replace` 时，先清空当前获得焦点的可编辑字段。 |
+| `press` | 按住 `modifiers`，向当前获得焦点的对象发送[按键语法](#keys)中的单个按键。测试执行框架已提前校验过按键格式。 |
+| `dismiss` | 隐藏屏幕键盘。在没有屏幕键盘的平台上请留空（`undefined`）。 |
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `NOT_ACTIONABLE` | 调用 `type` 时，当前没有可接受文本的元素持有焦点。 |
-| `UNSUPPORTED_CAPABILITY` | 调用 `press` 时传入了界面无法发送的按键。 |
+| `NOT_ACTIONABLE` | 调用 `type` 时，当前获得焦点的对象无法接收按键输入（例如网页端没有可编辑字段，或桌面端是禁用控件、状态栏项、无窗口应用，或在非可编辑字段上使用了 `replace: true`）。 |
+| `UNSUPPORTED_CAPABILITY` | 调用 `press` 时传入了当前界面无法派发的按键。 |
 
 ### 生命周期
 
-运行器围绕工作进程和尝试调用的钩子。每个钩子都是可选的。下方各钩子的条目说明了其契约。
+每个运行时可以打开一个或多个隔离句柄。大多数引擎只需要 `start` 和 `runtime.launch`。如果需要让下载或资源预留在运行时重启后依然保留，请添加 `provision`。公开的 `prepare(engine)` 会同步返回一个延迟初始化的所有者对象。在首次调用 `launch(owner)` 时，core 会等待引擎的 `start` 钩子以启动运行时；后续的启动会复用该运行时。
 
-`init` 和 `startAttempt` 在 `launchTimeout` 内运行。`finish`、`settleAttempt`、`endAttempt` 和 `dispose` 在 `cleanupTimeout` 内运行。`prepare` 没有超时限制。两个时间预算都来自[配置](/reference/config)。
-
-| 钩子 | 运行时机 |
-| --- | --- |
-| [`prepare(info)`](#provision) | 每个测试目标一次，在任何工作进程启动前 |
-| [`finish(info)`](#dispose) | 测试目标的最后一个工作进程退出后 |
-| [`doctor(info)`](#doctor) | `e2e doctor` 中每个测试目标一次，测试运行期间不调用 |
-| [`init(info)`](#start) | 每个工作进程一次，在其第一个步骤之前 |
-| [`startAttempt(context)`](#launch) | 每次尝试之前 |
-| [`settleAttempt(context)`](#flush) | 测试体结束后，以及拆除阶段结束后 |
-| [`endAttempt(context)`](#dispose) | 每次尝试之后 |
-| [`dispose(context)`](#dispose) | 工作进程关闭时 |
-
-#### `prepare`
-
-在运行器进程中，每个测试目标运行一次，时机在收集之后、工作进程和应用命令启动以及运行计时开始之前。
+释放句柄、运行时或预留资源会结束其生命周期。要在同一个句柄上停止应用并重新打开，请使用 `app.close()` 和 `app.open()`。
 
 ```ts
-async prepare(info) {
-  if (info.slots === 0) return; // nothing runs on this target
-  info.log('booting devices');
-  const devices = await pool.boot(info.slots, { signal: info.signal });
-  return { workers: devices.length, env: { KIOSK_DEVICES: devices.join(',') } };
+const provisioned = await engine.provision?.({ demand, ...options });
+const runtime = await engine.start({ resource: provisioned?.resources?.[i], ...options });
+const handle = await runtime.launch({ onEvent, signal });
+await handle.observe?.({}, call); // every operation is a handle member, call last
+await handle.dispose({ signal });
+await runtime.dispose({ signal });
+await provisioned?.dispose?.({ signal });
+```
+
+| 钩子 | 运行时机 | 时间预算 |
+| --- | --- | --- |
+| [`provision(options)`](#provision) | 每个计划执行的测试目标运行一次，以及每次在另一测试目标上启动时运行一次 | 工作进程启动前无超时；测试期间适用测试截止时间。 |
+| [`doctor(options)`](#doctor) | 在 `e2e doctor` 中每个测试目标运行一次，测试运行期间从不调用 | 30 秒 |
+| [`start(options)`](#start) | 每个运行时运行一次，在其首个句柄打开之前 | `launchTimeout` |
+| [`runtime.launch(options)`](#launch) | 每个客户端运行一次，包括测试自身的上下文 | `launchTimeout` |
+| [`handle.flush(call)`](#flush) | 在测试主体结束后运行一次，清理阶段结束后再运行一次 | `cleanupTimeout` |
+| [`handle.dispose(options)`](#dispose) | 上下文关闭时 | `cleanupTimeout` |
+| [`runtime.dispose(options)`](#dispose) | 运行时所有者关闭时 | `cleanupTimeout` |
+| [`provisioned.dispose(options)`](#dispose) | 最后一个使用这些资源的运行时关闭之后 | `cleanupTimeout` |
+
+各项超时在[配置](/reference/config)中设置。
+
+#### `provision`
+
+运行器会在收集测试之后，以及工作进程、应用命令和运行计时器启动之前，为每个计划执行的测试目标调用一次可选的 `provision` 钩子。在另一个测试目标上的[测试内启动](/reference/context#launch)会以 `demand: 1` 为自己预备运行时。独立自动化和 MCP 会话同样使用 `demand: 1`。
+
+```ts
+async provision({ demand, signal, onEvent }) {
+  onEvent({ type: 'notice', message: 'booting devices' });
+  const devices = await pool.boot(demand, { signal });
+  return {
+    resources: devices.map((device) => ({ udid: device.udid })),
+    dispose: ({ signal }) => pool.release({ signal }),
+  };
 },
 ```
 
-- 在这里下载依赖项或启动设备，并通过 `info.log` 报告进度。
-- 如果本次运行没有任何测试需要执行（测试过滤器未匹配到任何测试，或在空选择上使用了 `--pass-with-no-tests`），不会准备任何测试目标，因此也不会调用 `finish`。
+- 在此下载依赖项、启动设备或租用云端资源，并通过 `onEvent` 以 `notice` 事件报告进度。
+- 预留资源时，在 `resources` 中最多返回 `demand` 项。运行器会为每个运行时分配一项，并将并发度限制为返回的资源数量。没有需要分配的资源时省略 `resources`。
+- 运行器会检查每一项是否能以 JSON 形式跨进程传递。独立自动化则可以在同一进程中保留活动对象。
+- 如果 `provision` 在中途抛出错误，必须在重新抛出前自行释放已部分租用的资源。
+- 如果本次运行没有可执行的测试（例如筛选后为空，或对空集合使用 `--pass-with-no-tests`），则不会准备任何测试目标。
 
-失败会在任何测试开始前结束运行：
+对于计划执行的测试目标，预备失败会在任何测试运行之前直接终止整个运行。
 
-| 抛出的错误 | 转换结果 |
+| 抛出的内容 | 转换为 |
 | --- | --- |
-| 运行器错误类，例如引擎无法支持某个选项时抛出的 `ConfigurationError` | 保留相同代码。 |
-| 代码为 `CANCELLED` 的 `EngineError` | 取消。 |
-| 任何其他 `EngineError` 或普通 `Error` | infrastructure 类别的错误 `ENGINE_FAILURE`。 |
+| 运行器错误类，例如针对引擎无法满足的选项抛出的 `ConfigurationError` | 保持相同错误码。 |
+| 错误码为 `CANCELLED` 的 `EngineError` | 取消（cancellation）。 |
+| 其他任何 `EngineError` 或普通 `Error` | 基础设施错误 `ENGINE_FAILURE`。 |
+| 无效的返回值，或对计划任务没有可用容量（`limit: 0` 或空的 `resources`） | 基础设施错误 `ENGINE_FAILURE`。 |
+| 已被同一引擎预留的 ID，或 `limit: 0` 时的独立启动 | 配置错误 `UNSUPPORTED_CAPABILITY`。 |
 
 ```ts
-export interface EnginePrepareResult {
-  readonly workers?: number;
-  readonly env?: Readonly<Record<string, string>>;
-}
-
-export interface EngineHostIdentity {
-  readonly hostId?: string | undefined;
-}
-
-export interface EnginePrepareInfo extends EngineHostIdentity {
+export interface EngineProvisionOptions {
+  readonly reservedResources?: readonly string[] | undefined;
+  readonly overrides?: object | undefined;
   readonly runId: string;
   readonly targetName: string;
+  readonly app: EngineApp;
   readonly projectRoot: string;
-  readonly app: EngineAppInfo;
-  readonly slots: number;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly signal: AbortSignal;
   readonly headed: boolean;
-  readonly device?: string;
-  readonly log: (line: string) => void;
+  readonly demand: number;
+  readonly signal: AbortSignal;
+  readonly onEvent: (event: EngineNoticeEvent) => void;
+}
+
+export interface EngineNoticeEvent {
+  readonly type: 'notice';
+  readonly message: string;
+}
+
+export interface EngineProvisionResult<Resource> extends Partial<EngineDisposable> {
+  readonly reservedResources?: readonly string[] | undefined;
+  readonly resources?: readonly Resource[];
+  readonly limit?: number;
 }
 ```
+
+只能返回 `resources`、`reservedResources`、`limit` 和 `dispose`；未知字段会导致准备失败。要跨测试目标预留设备，请在 `reservedResources` 中返回它们的 ID。后续针对同一引擎名称的 `provision` 调用会收到这些 ID。工作进程在重启后仍会保留其预留；独立客户端则在释放时归还。在选择另一台设备之前，请从 [`start`](#start) 中调用 `getReservedResources(signal)` 以获取当前应跳过的 ID。
+
+`limit` 是一个非负整数，用于限制该测试目标同时运行的运行时数量上限。例如，`return { limit: 1 }` 会将桌面端限制为单个运行时。当引擎没有已知上限时省略该字段。计划执行的工作进程在整个运行期间都会占用其槽位。如果这些工作进程已占满上限，独立启动会以 `UNSUPPORTED_CAPABILITY` 失败；如果是另一个独立运行时占用了最后一个槽位，或已取消的预留仍在释放中，则启动会以可重试的 `ENGINE_FAILURE` 失败。引擎仍须自行保证相互独立的多次运行之间的独占性。
 
 | 字段 | 说明 |
 | --- | --- |
-| `result.workers` | 为本次运行降低测试目标的工作进程上限，范围从 `1` 到 `info.slots`。 |
-| `result.env` | 在运行环境之上，为该测试目标启动的每个工作进程附加的环境变量：`prepare` 通过它把准备好的资源传递给每个工作进程的 `init`。发生冲突时，以运行自身的变量为准。 |
-| `info.hostId` | 当 `launch()` 宿主持有测试目标时设置：一个其他宿主没有的令牌。不同宿主的测试目标名称可能相同，因此按测试目标命名其所持资源（例如设备会话）的引擎应附加该值以区分不同宿主。`init` 和 `finish` 也会收到它。 |
-| `info.projectRoot` | 配置中相对路径的解析基准目录，与 [`init`](#start) 中的一致。 |
-| `info.app` | 测试目标声明的应用，与 `init` 收到的一致：设备可在此安装或预热它。 |
-| `info.slots` | 运行将为该测试目标启动的工作进程槽位，从 `0` 到 `slots - 1`：取运行的工作进程上限、引擎声明的 `workers` 以及为该测试目标选中的工作单元数三者中的最小值。当其他测试目标有任务而当前测试目标没有任务时为 `0`。请正好为这些槽位准备资源，`init` 随后即可直接使用。 |
-| `info.env` | 运行的环境变量：每个工作进程启动时使用的环境。宿主传给运行的环境可能与运行器进程自身的不同，因此解析路径和启动子进程时应基于该值，而不是 `process.env`。 |
-| `info.signal` | 仅在收到中断时中止。 |
-| `info.headed` | 运行是否要求显示可见界面（`--headed`）。 |
-| `info.device` | `e2e run --device` 为该测试目标指定的设备名称或 ID：用于替代配置中的设备。仅声明了 `selectsDevice` 的引擎会收到它。 |
-| `info.log` | 报告一行进度信息。运行器会将其作为 `notice` 运行事件流式发送到报告器和每个宿主输出端。 |
-
-#### `finish`
-
-在运行器进程中，每次运行、每个测试目标执行一次，时机在该测试目标的所有工作进程退出后。用于释放 `prepare` 为本次运行获取的资源，例如租用的云端设备。只要调用过 `prepare`，无论以何种路径退出都会运行它，且中断不会取消它。失败会成为清理阶段的运行错误。
-
-```ts
-async finish(info) {
-  await pool.release({ signal: info.signal });
-},
-```
-
-所有已准备测试目标的 `finish` 钩子共享一个 `cleanupTimeout`。
-
-```ts
-export interface EngineFinishInfo extends EngineCleanupContext, EngineHostIdentity {
-  readonly runId: string;
-  readonly targetName: string;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly log: (line: string) => void;
-}
-```
-
-`info.env` 是运行的环境变量，与 `prepare` 看到的一致。`info.log` 报告一行进度信息，流式传输方式与 `prepare` 相同。
+| `runId` | 不透明的运行 ID，供云端提供方用于构建名称和清理台账。 |
+| `targetName` | 正在准备的测试目标名称，供云端提供方用于标签和日志。 |
+| `app` | 测试目标声明的应用；参阅 [`EngineApp`](#engineapp)。设备会在此安装或预热该应用。 |
+| `projectRoot` | 配置中相对路径的解析基准目录：配置文件所在目录，或以编程方式配置时为本次运行的 `cwd`。解析指向文件的引擎选项（例如待安装包路径）时请以此为基准，切勿使用 `process.cwd()`，因为进程内运行不会更改它。 |
+| `headed` | 本次运行是否要求显示可见界面（`--headed`）。 |
+| `demand` | 请求的最大运行时数量，受限于待执行工作量和运行器并发度。为 0 表示仅做预检。 |
+| `reservedResources` | 本次运行中已为该引擎预留的 ID 列表。 |
+| `overrides` | 独立启动的设置，例如指定的本地设备。 |
+| `signal` | 在中断或取消独立启动时中止。 |
+| `onEvent` | 以 `{ type: 'notice', message }` 报告单行进度。运行器会将其作为 `notice` 运行事件流式发送到报告器和所有宿主接收器。 |
+| `result.resources` | 每个运行时一个 `Resource`，最多不超过 `demand`。 |
+| `result.reservedResources` | 本次调用预留的 ID，每一项必须是非空字符串。 |
+| `result.limit` | 该测试目标最多可同时运行的运行时数量；省略表示无限制。 |
+| `result.dispose` | 释放 `provision` 所预备的资源。参阅 [`dispose`](#dispose)。 |
 
 #### `doctor`
 
-当 [`e2e doctor`](/reference/cli#e2e-doctor) 检查项目时，每个测试目标运行一次，测试运行期间不调用。报告在这台机器上运行所需的条件，以及是否满足。每条发现都会成为该测试目标下的一项检查。如果没有该钩子，测试目标会得到一项状态为 `skip` 的 `engine` 检查。
+当 [`e2e doctor`](/reference/cli#e2e-doctor) 检查项目时为每个测试目标运行一次，在测试运行期间从不调用。用于报告本机运行所需的环境及其就绪情况。每条检查结果都会成为该测试目标下的一项检查。如果未实现此钩子，该测试目标会得到一项状态为 `skip` 的 `engine` 检查。
 
 ```ts
-async doctor(info) {
-  const sdk = await findToolchain(info.env);
+async doctor({ signal }) {
+  const sdk = await findToolchain({ signal });
   if (sdk === undefined) return [{ id: 'toolchain', status: 'fail', message: 'install the toolchain' }];
   return [{ id: 'toolchain', status: 'pass', message: `toolchain ${sdk.version}` }];
 },
 ```
 
-请保持只读且快速：凡是可以通过查询确认的事项，都不要安装、启动、租用或拉起任何资源，也不要调用 `prepare`。无法判断的检查不要猜测，直接不报告即可。
+请保持其只读且快速：绝不要安装、启动、租用或拉起任何可以通过查询确认的东西，也绝不要调用 `provision`。无法判断的检查不要猜测，直接省略即可。
 
-`e2e doctor` 为该钩子提供 30 秒，包括启动协议引擎服务器的时间。抛出错误、超时、返回非 `EngineDoctorCheck` 的结果，或使用 `e2e doctor` 自身占用的 ID（`node`、`config`、`engine`、`model`），都会转为一项状态为 `fail` 的 `engine` 检查。`info.signal` 会在 30 秒到期或 `e2e doctor` 被中断时中止。请在中止后 5 秒内返回，届时连接会关闭。
+`e2e doctor` 为该钩子分配 30 秒超时。抛出错误、超时、返回非 `EngineDoctorCheck` 格式的结果，或使用了 `e2e doctor` 自身保留的 id（`node`、`config`、`engine`、`model`），都会被记为状态为 `fail` 的 `engine` 检查。`signal` 会在 30 秒到达或 `e2e doctor` 被中断时中止，请在 5 秒内返回。
 
 ```ts
-export interface EngineDoctorInfo {
-  readonly targetName: string;
+export interface EngineDoctorOptions {
+  readonly app: EngineApp;
   readonly projectRoot: string;
-  readonly app: EngineAppInfo;
-  readonly env: Readonly<Record<string, string | undefined>>;
   readonly headed: boolean;
   readonly signal: AbortSignal;
-  readonly log: (line: string) => void;
+  readonly onEvent: (event: EngineNoticeEvent) => void;
 }
 
 export interface EngineDoctorCheck {
@@ -524,166 +503,236 @@ export interface EngineDoctorCheck {
 
 | 字段 | 说明 |
 | --- | --- |
-| `info.projectRoot` | 配置中相对路径的解析基准目录，与 [`init`](#start) 中的一致。 |
-| `info.app` | 测试目标声明的应用，与 `prepare` 收到的一致。 |
-| `info.env` | 测试运行将使用的环境变量。 |
-| `info.headed` | 测试运行是否会显示界面（`--headed`）。 |
-| `info.log` | 报告一行进度信息；`e2e doctor` 会将其打印到 stderr。 |
-| `id` | 被检查项的名称，使用短横线命名法：`browser`、`toolchain`。 |
-| `status` | `pass`；`warn` 表示测试运行能自行处理但会变慢的情况（例如首次运行下载）；`fail` 表示会阻止运行的问题；`skip` 表示不适用于该测试目标的检查。 |
-| `message` | 一行说明：发现了什么，以及未通过时应如何处理。 |
+| `app` | 测试目标声明的应用，与 `provision` 收到的一致。 |
+| `projectRoot` | 配置中相对路径的解析基准目录，与 [`provision`](#provision) 一致。 |
+| `headed` | 本次运行是否会显示界面（`--headed`）。 |
+| `onEvent` | 以 `{ type: 'notice', message }` 报告单行进度；`e2e doctor` 会将其打印到 stderr。 |
+| `id` | 被检查项目的 kebab-case 标识，例如 `browser`、`toolchain`。 |
+| `status` | `pass` 表示通过；`warn` 表示运行能自行处理但会变慢的问题（如首次运行下载）；`fail` 表示会阻止运行的问题；`skip` 表示该检查不适用于此测试目标。 |
+| `message` | 单行说明：发现了什么，以及未通过时应如何处理。 |
 
-#### `init`
+#### `start`
 
-每个工作进程运行一次，在第一个步骤之前。应在这里启动设备，不要占用步骤的时间预算。
+启动一个 `EngineRuntime`，例如浏览器进程或设备连接。运行器会为每个工作进程启动一个运行时。同一测试目标上的额外客户端会共享该运行时；在其他测试目标上的每次启动都会各自启动一个运行时。独立的 `launch()` 或 MCP 会话也会启动自己的运行时；基于已准备引擎的多次启动则共享一个运行时。请在首个句柄打开前在此启动设备。
 
 ```ts
-async init(info) {
-  const device = info.env.KIOSK_DEVICES?.split(',')[info.workerSlot];
-  info.log(`slot ${info.workerSlot}: ${device}`);
+async start({ resource, signal, onEvent }) {
+  const device = await connectDevice(resource?.udid, { signal });
+  onEvent({ type: 'notice', message: `driving ${device.name}` });
+  return {
+    launch: (options) => openHandle(device, options), // resolves to an EngineSessionHandle
+    dispose: ({ signal }) => device.disconnect({ signal }),
+  };
 },
 ```
 
-`init` 不会收到应用 URL；URL 只通过 `session.open` 传入。失败会被视为 infrastructure 类别的错误。同一个句柄在 `dispose` 之后可能被再次启动，因此 `init` 在已释放的引擎上必须与在全新引擎上表现一致。
+- 在启动超时（`launchTimeout`）内运行，且绝不计入步骤预算。共享工作进程运行时的启动信号会在中断或启动超时时中止。
+- 启动失败会在该工作进程内被缓存：该工作进程上的每次尝试都会以相同原因失败，且不会重试。
+- `start` 不会提前获知要打开的 URL；URL 仅通过 [`navigate`](#navigation) 传入。
+- 请从 `resource` 读取 `provision` 预备的资源，切勿通过 `process.env` 传递：进程内工作进程与运行器及其他所有测试目标共享同一进程。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `ENGINE_FAILURE`（由测试执行框架抛出） | `start` 返回了非 `{ launch, dispose }` 结构的值。 |
+| `LAUNCH_TIMEOUT`（由测试执行框架抛出） | `start` 超过启动超时时间。 |
 
 ```ts
-export interface EngineInitInfo extends EngineHostIdentity {
-  readonly runId: string;
-  readonly targetName: string;
+export interface EngineStartOptions<Resource> {
+  readonly overrides?: object | undefined;
+  readonly getReservedResources?: (signal: AbortSignal) => Promise<readonly string[]>;
+  readonly app: EngineApp;
   readonly projectRoot: string;
-  readonly app: EngineAppInfo;
-  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly resource?: Resource;
   readonly headed: boolean;
-  readonly liveSession?: boolean | undefined;
-  readonly workerSlot: number;
   readonly signal: AbortSignal;
-  readonly log: (line: string) => void;
+  readonly onEvent: (event: EngineNoticeEvent) => void;
+}
+
+export interface EngineRuntime<Extension extends EngineExtension = EngineExtension, Options extends object = object> extends EngineDisposable {
+  launch(options: EngineLaunchOptions<Options>): Promise<EngineSessionHandle<Extension>>;
 }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `projectRoot` | 配置中相对路径的解析基准目录：配置文件所在目录，或编程式配置下运行的 `cwd`。如果引擎选项指定了文件（例如要安装的构建包），请相对该目录解析，切勿相对 `process.cwd()` 解析，因为进程内运行不会改变后者。 |
-| `app` | 测试目标声明的应用；参阅 [`EngineAppInfo`](#engineapp)。 |
-| `env` | 当前工作进程的环境变量：运行环境加上该测试目标的 `prepare` 返回结果中的 `env`。请从这里读取 `prepare` 准备的资源，切勿读取 `process.env`：进程内工作进程与运行器及其他测试目标共享同一个进程。 |
-| `headed` | 运行是否要求显示可见界面（`--headed`）。 |
-| `liveSession` | 当工作进程为编码智能体驱动的实时会话（`e2e mcp`）提供服务时为 `true`，在测试运行（`e2e run`、`openHost`、`launch()` 宿主或先运行测试的 `open_session {test}`）中绝不为 `true`。引擎可以为实时会话提供测试中不允许的能力，例如驱动用户已经打开的应用。旧版测试执行框架会省略该字段：缺失时视为测试运行。 |
-| `workerSlot` | 当前工作进程在该测试目标所有工作进程中的 0 起始槽位编号：工作进程启动时可用的最小槽位，因此替代工作进程会接管已退出工作进程的槽位。拥有多个设备的引擎会为每个槽位分配各自独立的设备。`config.workers` 限制了测试目标可达到的槽位数。 |
-| `signal` | 收到中断或 `init` 超出启动超时时中止；`init` 必须及时停止。 |
-| `log` | 报告一行进度信息。运行器会将其作为 `notice` 运行事件流式发送到报告器和每个宿主输出端，并附带测试目标和工作进程槽位前缀。适合记录仅在工作进程启动后才产生的信息，例如托管浏览器的实时查看 URL。`init` 之后记录的日志在工作进程存活期间仍会送达，进程退出后会被丢弃。该行会原样显示，因此切勿在其中包含令牌或其他机密值。 |
+| `app` | 测试目标声明的应用；参阅 [`EngineApp`](#engineapp)。 |
+| `projectRoot` | 配置中相对路径的解析基准目录，与 [`provision`](#provision) 一致。 |
+| `overrides` | 独立运行时的设置。共享运行时使用引擎默认值。 |
+| `getReservedResources` | 返回当前已为该引擎预留的 ID 列表。每次需要额外资源时，请传入启动信号调用它。 |
+| `resource` | 来自 `provision` 的单个预留资源。替代工作进程会获得相同的预留资源。没有预留资源的引擎会省略该字段。 |
+| `headed` | 本次运行是否要求显示可见界面（`--headed`）。 |
+| `signal` | 在中断或 `start` 超过启动超时时中止；`start` 必须及时停止。 |
+| `onEvent` | 以 `{ type: 'notice', message }` 报告单行进度。运行器会将其作为带测试目标名称的 `notice` 运行事件流式发送到报告器和所有宿主接收器。在 `e2e run` 中，该行会以工作进程槽位开头，例如 `worker 1: booted`。适用于报告仅在工作进程启动后才产生的信息，例如托管浏览器的实时观看 URL。该行会原样显示，切勿在其中包含令牌或其他机密值。 |
 
-#### `startAttempt`
+#### `launch`
 
-在每次尝试之前运行，为每个测试建立隔离环境，再由 [`endAttempt`](#dispose) 拆除。
+`runtime.launch(options)` 会打开一个隔离的客户端句柄（例如浏览器上下文或应用实例），拥有独立的 Cookie、存储和应用数据，并返回操作它的 [`EngineSessionHandle`](#enginesessionhandle)。每次调用 [`launch` 测试夹具](/reference/context#launch) 都会打开另一个句柄。同一个运行时上可以同时打开多个句柄。core 会在每个上下文结束时将其关闭。
 
 ```ts
-async startAttempt(context) {
-  const password = await context.resolveSecret(options.password);
-  await client.openContext({ password, signal: context.signal });
-  context.environment({ device: 'Kiosk 2', os: 'KioskOS 4.1' });
+launch: async ({ basicAuth, onEvent, signal }) => {
+  const session = await client.openSession({ basicAuth, signal });
+  session.on('console', (line) => onEvent?.({ type: 'console', level: line.level, text: line.text }));
+  session.on('handlerError', (error) => onEvent?.({ type: 'error', error }));
+  return {
+    logs: true,
+    observe: (options, call) => session.snapshot(call.signal),
+    dispose: ({ signal }) => session.close({ signal }),
+  };
 },
 ```
 
-失败或超时时，`context.signal` 会中止，并运行 `endAttempt`。
-
-请在规范的 `secrets` 中列出引擎选项持有的 `secrets.get()` 句柄，例如基本身份验证密码。加载配置时会检查每个句柄是否对应已配置的机密值，否则以 `INVALID_CONFIG` 失败。只有列出的句柄才能通过 `context.resolveSecret` 解析。
-
-<Warning>
-`resolveSecret` 返回的值仅在文本层面受到保护。报告、日志和观察结果会对其脱敏，本次尝试的文本下载文件也会被重写，但如果页面在安全字段之外显示该值，截图不会对其进行遮罩处理。
-</Warning>
+- core 会在句柄打开时校验其返回结构。违反[句柄规则](#enginesessionhandle)的句柄会导致 `ENGINE_FAILURE`。
+- 失败或超时时，`signal` 会中止且 core 不会执行任何关闭操作：`launch` 尚未返回的句柄由引擎自行释放。
+- 当无法再容纳新句柄时，请抛出 `UNSUPPORTED_CAPABILITY`。
 
 ```ts
-export interface EngineAttemptContext {
-  readonly attemptId: string;
-  readonly artifactsDir: string;
-  readonly resolveSecret: (secret: Secret, options?: ResolveSecretOptions) => Promise<string>;
+export interface EngineLaunchOptions<Options extends object = object> {
+  readonly overrides?: Options;
+  readonly id?: string;
+  readonly basicAuth?: { readonly username: string; readonly password: string };
+  readonly traced?: boolean;
+  readonly onTiming?: (phase: string, durationMs: number) => void;
+  readonly onEvent?: (event: EngineEvent) => void;
   readonly signal: AbortSignal;
-  readonly appLog: (entry: AppLogEntry) => void;
-  readonly navigation: (line: string) => void;
-  readonly screen?: (snapshot: EngineSnapshot) => void;
-  readonly environment: (facts: Readonly<Record<string, string>>) => void;
-}
-
-export interface AppLogEntry {
-  readonly source: 'console' | 'error' | 'network' | 'system';
-  readonly level: 'error' | 'warning' | 'info';
-  readonly text: string;
-}
-
-export interface ResolveSecretOptions {
-  readonly derived?: (plaintext: string) => readonly string[] | Promise<readonly string[]>;
 }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `artifactsDir` | 本次尝试所有产物写入的绝对目录路径。 |
-| `resolveSecret` | 解析引擎在 `secrets` 中声明的机密值明文，供引擎自行传给应用的选项使用。提供方会在每次调用时重新执行。该值以及 `options.derived` 从中计算出的所有值，都会在调用完成前加入本次尝试的脱敏集合。 |
-| `options.derived` | 返回应用实际看到的该值的变形形式，以同一机密值名称进行脱敏：例如 `Authorization: Basic` 请求头中的 base64 编码 `user:password`，否则回显请求头的页面可能会暴露它。 |
-| `signal` | 随尝试一起中止，且在 `startAttempt` 失败或超出启动超时时立即中止：仍在运行的钩子届时必须停止。 |
-| `appLog` | 报告应用在尝试期间自行产生的事件：控制台输出、未捕获异常或失败的请求。测试执行框架会对文本脱敏，并在追踪记录页面上将其归属到正在运行的步骤。可在 `startAttempt` 开始到 `endAttempt` 之间调用。超出单次尝试上限的条目会被丢弃。 |
-| `entry.source` | 应用的 `console`、未捕获的 `error`、`network`，或应用运行的 `system`（例如崩溃或操作系统日志）。 |
-| `entry.text` | 单行文本，例如 `GET /api/todos 500`；测试执行框架会对其进行截断。 |
-| `navigation` | 用单行报告应用自行跳转到的位置，例如 `navigated to /login`：并非由引擎发起的导航、标签页或 frame。显示在正在运行的步骤下方。 |
-| `screen` | 向测试执行框架提供用于追踪记录的屏幕快照：`locate` 匹配时捕获的快照，或在操作之后立即读取的快照。操作后的读取位于操作路径上，因此应限制耗时，在开销较大时跳过；它永远不会导致操作失败。其中的引用不能用于 `perform`。当尝试不保留追踪记录时该字段不存在。 |
-| `environment` | 报告本次尝试的运行环境，例如 `{ device: 'iPhone 16', os: 'iOS 26.0' }`，用于追踪记录页面。后续调用会补充并覆盖先前的信息。 |
+| `overrides` | 传递给 `launch` 测试夹具或 `launch(engine, { overrides })` 的[单客户端设置](/reference/web#per-context-options)。仅应用于当前句柄。 |
+| `id` | 用于租约和录制的不透明客户端 ID。当运行器打开测试自身的句柄时，该值与报告中的尝试 ID 一致。 |
+| `basicAuth` | 当测试目标的应用声明了 [`basicAuth`](/reference/config#the-app-under-test) 时，针对 `app.origin` 解析出的 HTTP Basic 凭据。测试执行框架已提前将密码及 `username:password` 的 base64 形式注册为脱敏内容，因此页面回显的请求头也会被脱敏。但若页面在非安全输入框之外直接显示密码，截图不会对其进行遮罩。 |
+| `traced` | 表示句柄会记录追踪记录：引擎可以发送 `snapshot` 事件。 |
+| `onTiming` | 启用 [`--debug`](/reference/cli#debug-output) 时，以毫秒为单位记录单个已完成阶段的耗时。请使用固定名称（如 `mobile.snapshot`），切勿在阶段名称中包含参数或应用内容。 |
+| `onEvent` | 报告应用自主产生的事件、进度，以及未被任何步骤等待的异步路径上的失败。参阅[事件](#events)。 |
+| `signal` | 随本次尝试中止，或在 `launch` 超过启动超时时中止。 |
 
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `SECRET_UNAVAILABLE` | `resolveSecret` 收到了引擎未声明的机密值。 |
+#### 事件
 
-#### `settleAttempt`
-
-在测试体结束后运行，并在拆除阶段结束后、判定结果前再次运行。它用于报告没有任何步骤等待的执行路径中的失败，例如请求拦截器或原生对话框处理器中的失败。等待仍在运行的处理器完成，然后抛出其错误：尝试会像步骤失败一样随之失败，已分类的错误会保留其错误码。每个失败只报告一次。
+`onEvent` 报告句柄打开期间应用自主产生的活动。从 `launch` 开始直至句柄关闭前都可以调用它。测试执行框架会对每段文本进行脱敏，并在追踪页面上将其归属到当时正在运行的步骤下展示。
 
 ```ts
-async settleAttempt() {
+export type EngineEvent =
+  | EngineNoticeEvent
+  | ({ readonly type: 'console'; readonly level: LogLevel; readonly text: string; readonly location?: LogLocation } & EngineLogOrigin)
+  | ({
+      readonly type: 'pageError';
+      readonly text?: string;
+      readonly error?: { readonly name: string; readonly message: string; readonly stack: string };
+    } & EngineLogOrigin)
+  | {
+      readonly type: 'network';
+      readonly method: string;
+      readonly url: string;
+      readonly status?: number;
+      readonly statusText?: string;
+      readonly error?: string;
+      readonly resourceType?: string;
+      readonly durationMs?: number;
+      readonly startedAt?: string;
+      readonly contentType?: string;
+      readonly responseBytes?: number;
+      readonly responseBody?: string;
+    }
+  | { readonly type: 'system'; readonly level: 'error' | 'warning' | 'info'; readonly text: string }
+  | { readonly type: 'navigation'; readonly line: string }
+  | { readonly type: 'download'; readonly data: Blob; readonly suggestedFilename?: string }
+  | { readonly type: 'snapshot'; readonly snapshot: EngineSnapshot }
+  | { readonly type: 'error'; readonly error: unknown };
+
+export interface EngineLogOrigin {
+  readonly screenId?: string;
+  readonly firstScreen?: boolean;
+  readonly traceOnly?: boolean;
+}
+
+export type LogLevel = 'error' | 'warning' | 'info' | 'debug';
+
+export interface LogLocation {
+  readonly url: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+```
+
+| 事件 | 报告内容 |
+| --- | --- |
+| `notice` | 单行进度信息，例如设备租用状态。它的去向与 `start` 的通知一致，在 `e2e run` 中带有相同的工作进程前缀，且会先按当前会话的机密值脱敏。 |
+| `console` | 来自应用的控制台消息。当句柄声明 `logs` 时，会填充 `app.logs` 和 `screen.logs`。 |
+| `pageError` | 来自应用的未捕获错误。当句柄声明 `errors` 时，会填充 `app.errors` 和 `screen.errors`。 |
+| `network` | 观察到的网络请求：失败的请求（`error`）、返回错误状态码的请求，或（启用 `traced` 时）已完成的 API/文档请求，可附带可选的 `resourceType`、`durationMs`、`startedAt`、`contentType` 和 `responseBytes`，以及仅限 4xx/5xx 响应的原始 `responseBody`（core 会丢弃 2xx/3xx 和无状态码错误的 `responseBody`）；成功的静态资源和超出网络配额的事件会被省略。连续相同的重复请求会折叠合并，且 core 会先去除 URL 中的用户信息、查询字符串和片段，并在截断前通过机密值账本对 `method`、URL、`statusText`、`error`、`resourceType`、`contentType` 和 `responseBody` 进行脱敏；报告的失败请求和 4xx/5xx 响应也会在配额范围内进入本次尝试的 `appLog`（存在时包含 `statusText`）。 |
+| `system` | 应用所在系统的信息，例如崩溃或操作系统日志。 |
+| `navigation` | 应用自主发生的跳转，格式为单行文本，例如 `navigated to /login`：包括非引擎发起的导航、标签页或 frame。显示在当时正在运行的步骤下方。 |
+| `download` | 应用下载的文件，以 `Blob` 形式提供。core 会将其写入本次尝试的目录，文本文件会先脱敏；参阅[脱敏](#redaction)。`node:fs` 的 `openAsBlob(file)` 可在不将文件读入内存的情况下移交磁盘文件；请保留该文件直至句柄被释放。core 仅保留 `suggestedFilename` 中已知的扩展名。 |
+| `snapshot` | 供追踪记录使用的屏幕快照：`locate` 匹配时捕获的快照，或操作后立即读取的快照。该读取位于操作路径上，因此请为其设限并在开销过大时跳过；它绝不会导致操作失败。其中的 ref 不可用于 `perform`。仅在设置了 `traced` 时发送。 |
+| `error` | 未被任何步骤等待的异步路径上发生的失败。参阅 [`flush`](#flush)。 |
+
+- 格式不符或文本为空的事件会被丢弃。
+- 追踪记录每次尝试最多保留 200 条错误与警告加上 100 条 `info` 日志，超出部分会被丢弃，以免冗长输出淹没错误信息。`app.logs` 和 `app.errors` 各自维护独立的上限。参阅 [`app.logs`](/reference/app#logs)。
+- 独立程序可通过 [`onEvent`](/reference/core#onevent) 接收除 `download` 和 `snapshot` 之外的所有事件。请在 `launch(engine, { onEvent })` 上设置，或在共享引擎的 `prepare(engine, { onEvent })` 上设置。
+
+`console` 和 `pageError` 事件的字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `level` | `'debug'` 条目仅进入 `app.logs` 和 `screen.logs`，追踪页面会跳过它们。 |
+| `text` | 完整的消息行。追踪记录会截断过长的行，而 `app.logs` 最多保留 65,536 个字符。设置了 `error` 的 `pageError` 可以省略 `text`，e2e 会使用 `name: message` 加上顶层堆栈帧为追踪记录和 `onEvent` 生成文本。 |
+| `location` | `console` 日志行的源码位置，包含 `url` 以及可选的从 1 开始的 `line` 和 `column` 编号。 |
+| `error` | `app.errors` 返回的结构化 `{ name, message, stack }` 对象。省略时，`message` 回退为 `text`，`name` 和 `stack` 默认为 `''`。 |
+| `screenId` | 产生该事件的屏幕的 `EngineScreen.id`，用于填充 `screen.logs` 和 `screen.errors`。省略时，该条目仅出现在 `app.logs` 和 `app.errors` 中。 |
+| `firstScreen` | 暂定字段，后续版本可能会调整。对于初始屏幕（`FIRST_SCREEN`）从句柄打开到屏幕关闭期间产生的所有事件，请与 `screenId` 一同设为 `true`。core 仅凭此标志匹配测试自身的 `screen`，因此只发送 `screenId` 而未设置该标志的引擎，在该屏幕上读取 `screen.logs` 和 `screen.errors` 时会得到空结果且不报错。 |
+| `traceOnly` | 为 `true` 时，该事件仅出现在追踪页面（例如引擎通知），不进入 `app.logs` 和 `app.errors`。 |
+
+如果 `console` 或 `pageError` 事件包含格式错误的字段、在没有 `screenId` 的情况下设置了 `firstScreen`，或将 `'first'` 用作 `screenId`，e2e 会将其丢弃。向 `onEvent` 转发时也仅保留上述字段。
+
+#### `flush`
+
+`error` 事件用于报告未被任何步骤等待的异步路径上的失败，例如抛出异常的请求拦截器、对话框处理程序或未处理的原生对话框。每次失败请在发生时报告一次。core 会为测试暂存该错误：下一个到达句柄的步骤会在引擎看到该步骤之前先以该错误失败；同样，在事件到达期间恰好失败的步骤也会以该错误失败，因为该事件正是其根因。这涵盖了句柄自身的操作以及引擎通过 [`step`](#steps) 构建的步骤。通过 `step` 构建的验证型步骤（断言，或设置了 `verifies: true`）在运行期间只要收到该事件也会立即失败，即便其读取结果已经匹配：core 会中止其 `call.signal`，使其中的等待立即结束。不要在你自己的轮询循环中手动检查失败。core 自身的读取（`info`、`flush`、本次尝试的视频、失败证据）不受其影响，以 `ACTION_MAY_HAVE_COMMITTED` 失败的调用也不受其影响。如果后续已无步骤，本次尝试会在结算时以第一个收到的错误失败，其余错误会被丢弃。已分类的错误会保留其错误码，但可重试的错误在到达步骤时会变为不可重试，以免被重试循环吞掉。不要在引擎中暂存失败以待后续调用抛出：core 已经负责处理这一点。
+
+`flush(call)` 会等待仍在运行的后台处理程序完成，以便它们报告的失败能在 core 捕获失败证据并锁定判定结果前送达。core 会在测试主体结算后调用它，并在清理阶段结束后再次调用，均计入清理预算；但如果已有已报告的失败在等待处理，则不会调用，因为该失败本身就是最终判定。请始终以 `error` 事件报告失败，绝不要从 `flush` 中直接抛出异常。
+
+```ts
+async flush() {
   const running = [...dialogHandlers];
   dialogHandlers.clear();
-  await Promise.all(running); // rethrows a handler's failure
+  await Promise.allSettled(running); // each handler reported its failure as an error event
 },
 ```
 
-#### `endAttempt`
+#### `info`
 
-在每次尝试之后运行，拆除 `startAttempt` 建立的环境。失败会将清理标记为失败；测试保留原有状态。它必须是幂等的，并且在 `startAttempt` 失败后也能安全调用。
-
-```ts
-async endAttempt(context) {
-  await client.closeContext({ signal: context.signal });
-},
-```
+`info(call)` 返回句柄所运行环境的事实信息，例如 `{ device: 'iPhone 16', os: 'iOS 26.0' }` 或 `{ browser: 'chromium 141' }`，用于显示在追踪页面上。core 会在 `launch` 之后立即调用一次，并在每次尝试结算时再次调用，从而让应用运行后才产生的信息（例如页面的 User-Agent）也能进入追踪记录。后返回的值会替换先前的值。每次调用限时 5 秒；失败或超时则会忽略这些信息。测试执行框架会对其进行脱敏与截断，最多保留 8 项。
 
 #### `dispose`
 
-每个工作进程在调用过 `init` 后运行一次。即使 `init` 失败也会运行，因此必须容忍仅部分初始化的引擎。从未调用过 `init` 的工作进程不会调用 `dispose`。失败会成为运行错误。
-
-有效的 `context.reuseSignal` 允许为替代工作进程保留本次运行拥有的、由 `prepare` 和 `finish` 管理的可复用资源。如果信号缺失或已中止，则必须执行最终清理。最终关闭、强制中断或父进程断开连接都会撤销该权限；请在释放操作结束前持续监听权限撤销。`reuseSignal` 不会取消清理，清理仍受 `context.signal` 和 `context.timeoutMs` 限制。
-
-清理会在清理预算内尽力完成。工作进程退出后，或获得复用权限的释放操作结束后，运行器不保证执行清理。
+每个阶段都以 `dispose(options)` 结束：`launch` 返回的句柄、`start` 返回的运行时，以及 `provision` 返回的结果。每个实现都必须幂等，且在部分启动失败后仍可安全调用。
 
 ```ts
-async dispose(context) {
-  await client.shutdown({ signal: context.signal });
-},
-```
-
-```ts
-export interface EngineCleanupContext {
-  readonly signal: AbortSignal;
-  readonly timeoutMs: number;
+export interface EngineDisposable {
+  dispose(options: EngineDisposeOptions): Promise<void>;
 }
 
-export interface EngineDisposeContext extends EngineCleanupContext {
+export interface EngineDisposeOptions {
+  readonly signal: AbortSignal;
+  readonly timeoutMs?: number;
   readonly reuseSignal?: AbortSignal;
 }
 ```
 
-`EngineCleanupContext` 是单个清理钩子（`settleAttempt`、`endAttempt`、`dispose`）的预算：`signal` 在清理预算耗尽时中止，`timeoutMs` 是调用开始时剩余的预算。
+| 关闭对象 | 时机 | 失败后果 |
+| --- | --- | --- |
+| 句柄 | 其上下文关闭，或句柄打开后启动过程失败。 | 标记清理失败；测试保留自身状态。 |
+| 运行时 | `start` 解析后运行时所有者关闭。如果 `start` 抛出错误，它必须自行清理已获取的资源。 | 记为一次运行错误。 |
+| `provision` 结果 | 最后一个运行时关闭之后（如果 `provision` 返回了 `dispose` 方法）。中断绝不会取消它。 | 记为清理阶段的运行错误。 |
+
+- 每次关闭都在 `cleanupTimeout` 内执行；所有测试目标的 `provision` 结果共享一份清理超时。`signal` 会在预算耗尽或第二次按下 Ctrl+C 时中止。忽略其信号的关闭操作会在截止时间被放弃并报 `CLEANUP_TIMEOUT`。
+- `timeoutMs` 是关闭开始时剩余的时间预算，便于关闭逻辑合理分配时间（例如在慢步骤后为释放租约预留时间）。core 始终会提供该字段。
+- 当工作进程被回收以供接管同一 `Resource`（例如租用的云端设备）的替代工作进程使用时，会传入 `reuseSignal`。在它未中止期间，请仅关闭本地连接而不释放底层租约。当复用许可被撤销时（运行结束、第二次按下 Ctrl+C、父进程断开连接），它会中止：请在关闭完成前持续监听它，一旦中止就释放租约。它绝不会取消清理本身。最终关停时绝不会传入该信号。
+- 清理是在清理预算内的尽力而为操作。运行器不保证工作进程退出后的清理。
 
 ### 观察
 
-`observe` 返回被测界面的一份最新语义快照。
+`observe(options, call)` 返回被测界面的一份最新语义快照。
 
 | 字段 | 类型 |
 | --- | --- |
@@ -692,16 +741,16 @@ export interface EngineDisposeContext extends EngineCleanupContext {
 | `viewport` | `ViewportSize` |
 | [`truncated`](#truncated-trees) | `boolean` |
 | `keyboardVisible` | `boolean` |
-| `tabs` | `{ count, active }` |
+| `screens` | `{ count, active }` |
 | [`treeUnavailable`](#pixel-fallback) | `true` |
 | `pixels` | `ObservationPixels` |
 | `maskedRegionCount` | `number` |
 
-存在多个标签页时，`tabs` 报告已打开标签页的信息：`count`，以及 `root` 读取的标签页按打开顺序排列、从零开始的位置。只有一个标签页时省略它。
+按界面当前状态返回快照。运行器会生成版本号（revision）并将其标记到每个 ref 上；运行器还负责机密值脱敏和观察结果的字节预算。有效的空树可以只包含无子节点的根节点并附带 `pixels`。
 
-返回界面的当前状态。运行器会生成修订版本，并将其附加到每个引用上；它还负责机密值脱敏和观察字节预算。有效的空树可以只有一个无子节点的根节点，并包含 `pixels`。
+`screens` 是可选字段。多屏幕引擎在打开两个或以上屏幕时设置该字段：包含 `count`（屏幕总数）和 `active`（`root` 所读取的屏幕在 [`screens.list`](#screens) 返回顺序中的零基索引）。仅打开一个屏幕时省略该字段；移动端等单屏幕引擎从不设置它。测试执行框架不会主动枚举屏幕来补全此字段，因此声明了 `screens` 组但省略该字段的引擎仍然会向模型提供 `switch_tab` 和 `close_tab`，只是不会显示 `tab N of M` 行，也不会提示有新标签页打开。
 
-`maskedRegionCount` 是截图中被遮罩的区域数量；测试执行框架会检查它是否覆盖每个安全节点。被请求像素但无法遮蔽屏幕上每个安全节点的引擎应省略 `pixels`，并仍报告它能遮蔽的区域数量。即使树中没有安全节点，带有计数却没有 `pixels` 的快照也总是被视为已扣留，因为只读取了部分的树可能会遗漏安全节点：此时 `toHaveScreenshot` 会以 `POLICY_DENIED` 失败，智能体则会读到 `MASKING_UNPROVEN`，而不是缺失截图。
+`maskedRegionCount` 是截图中已遮罩的区域数量；测试执行框架会检查该数量是否覆盖了每个安全节点。当引擎被要求提供像素但无法遮罩屏幕上的所有安全节点时，请省略 `pixels`，并仍报告能够遮罩的区域数量。有计数却没有 `pixels` 的情况一律视为被扣留，即便语义树中不含安全节点也是如此，因为仅部分读取的树可能漏掉了安全节点：`toHaveScreenshot` 会以 `POLICY_DENIED` 失败，智能体则会看到 `MASKING_UNPROVEN`，而不是“缺少截图”。
 
 ```ts
 export interface EngineSnapshot {
@@ -710,10 +759,18 @@ export interface EngineSnapshot {
   readonly viewport: ViewportSize;
   readonly truncated?: boolean;
   readonly keyboardVisible?: boolean;
-  readonly tabs?: { readonly count: number; readonly active: number };
+  readonly screens?: { readonly count: number; readonly active: number };
   readonly treeUnavailable?: true;
   readonly pixels?: ObservationPixels;
   readonly maskedRegionCount?: number;
+}
+
+export interface ObservationPixels {
+  readonly data: Uint8Array;
+  readonly mediaType: 'image/png';
+  readonly logicalWidth?: number;
+  readonly scale?: number;
+  readonly scroll?: { readonly x: number; readonly y: number };
 }
 
 export interface EngineObserveOptions {
@@ -721,30 +778,35 @@ export interface EngineObserveOptions {
   readonly pixelFallback?: boolean;
   readonly comparable?: boolean;
   readonly fullPage?: boolean;
+  readonly scale?: 'css' | 'device';
 }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `location` | 界面当前所处的位置，以平台理解的不透明地址表示：文档平台上的 URL、设备上的前台界面或 activity、桌面端的前台窗口。测试执行框架会将其展示给模型和报告，以其锚定追踪记录回放，并且仅在它可解析为 URL 时对其应用源策略。如果平台没有当前位置的概念，请省略它。 |
-| `root` | 引擎生成的单个根节点下的语义树。根节点的 ID 在该界面的多次观察之间必须保持稳定：`perform(root, swipe)` 就是视口滑动，测试执行框架可能会使用较早一次观察（甚至在 `restart` 或 `reset` 之前）中的引用来调用它。因此根节点滑动绝不能依赖那次观察中的实时句柄。包含多个顶层元素的平台（例如设备的多个窗口）应将它们包装在自己的根节点下。 |
-| `viewport` | 用于度量 `SemanticNode.rect` 和 `ViewportPoint` 的视口，单位为 CSS 像素。 |
-| `keyboardVisible` | 引擎独立于 `root` 测得的屏幕键盘是否正在显示。测得未显示时设为 `false`；仅在引擎未测量时省略。 |
-| `pixels` | 经过遮罩处理的像素（在请求且可生成时提供）；否则省略。 |
-| `options.pixels` | 请求与语义树同一修订版本的视口遮罩像素，或在启用 `fullPage` 时请求整个页面的遮罩像素。 |
-| `options.pixelFallback` | 允许使用[像素回退](#pixel-fallback)。 |
-| `options.comparable` | 像素将与已保存的截图进行比对：在平台支持的情况下，将状态栏时钟和电量等系统界面元素固定为恒定状态。 |
-| `options.fullPage` | 配合 `pixels` 使用，捕获整个可滚动页面而不仅是视口。请遮蔽页面上的每个安全字段，并在 `maskedRegionCount` 中全部计入：测试执行框架会将该计数与树中的安全节点比对，因此只读到视口范围的树无法证明视口下方已遮罩。只有声明了 `fullPageScreenshots` 的引擎才会收到该选项。 |
+| `location` | 界面当前所处位置，为平台可理解的不透明地址：文档平台上为 URL，设备上为前台屏幕或 Activity，桌面端为前景窗口。测试执行框架会将其展示给模型和报告，用它作为追踪记录回放的锚点，且仅在它能解析为 URL 时应用源策略。平台没有“当前位置”概念时请省略。 |
+| `root` | 由引擎生成的单个根节点及其子树。根节点的 id 在同一界面的多次观察之间必须保持稳定：`perform(root, swipe)` 即为视口滑动，测试执行框架会使用较早一次观察中的 ref（甚至可能是 `restart` 或 `reset` 之前的观察）来寻址它。因此根滑动不能依赖那次观察产生的活动句柄。存在多个顶层元素的平台（如设备的多个窗口）应将它们包裹在一个自有根节点下。 |
+| `viewport` | 平台逻辑单位下的视口尺寸：浏览器中为 CSS 像素，iOS 和 macOS 上为点（points），Android 上为 dp 或物理像素。`SemanticNode.rect`、`ViewportPoint` 和 `Engine.performAt` 均使用同一单位。 |
+| `keyboardVisible` | 引擎在 `root` 之外单独测得的屏幕键盘是否可见。测得不可见时设为 `false`；仅在引擎未测量时省略。 |
+| `pixels` | 经过遮罩的像素数据（当请求且可生成时提供，否则省略）。 |
+| `pixels.data` | PNG 字节数据。e2e 会从 PNG 头部读取图像尺寸；缺少可读 PNG 头部的字节会导致本次观察以 `ENGINE_FAILURE` 失败。 |
+| `pixels.logicalWidth` | 图像对应的逻辑宽度（网页端为 CSS 像素，原生端为点）。e2e 会用图像像素宽度除以它来计算缩放比。默认为 `viewport.width`。 |
+| `pixels.scale` | 每逻辑单位对应的图像像素数，供已知缩放比的引擎使用（如显示器的缩放系数）。设为有限正数时，e2e 不会再读取 `logicalWidth`。 |
+| `options.pixels` | 请求与语义树同一版本的已遮罩视口像素（配合 `fullPage` 时为整页像素）。 |
+| `options.pixelFallback` | 允许[像素回退](#pixel-fallback)。 |
+| `options.comparable` | 表示像素将与已保存的截图对比：在平台支持时，将状态栏时钟、电量等系统界面元素固定为恒定状态。 |
+| `options.fullPage` | 配合 `pixels` 使用，截取整个可滚动页面而非仅视口。必须遮罩页面上的所有安全字段并将总数计入 `maskedRegionCount`：测试执行框架会将该计数与语义树中的安全节点核对，因此只读到视口范围的语义树无法证明视口下方已遮罩。界面无法截取视口之外的内容时，请抛出 `UNSUPPORTED_CAPABILITY`。 |
+| `options.scale` | 配合 `pixels` 使用，指定期望的截图像素密度：`'css'`（默认）表示每逻辑像素对应 1 个图像像素，`'device'` 表示原生设备像素。始终按原生密度截图的引擎可以忽略该偏好，并通过 `pixels.scale` 或 `pixels.logicalWidth` 报告实际比例；请求 `'css'` 时，`toHaveScreenshot` 仍会将其下采样到 CSS 像素。 |
 
-整页像素会将 `ObservationPixels.scroll` 设为页面已滚动的距离（CSS 像素），并将 `scale` 设为页面每个 CSS 像素对应的图像像素数。测试执行框架会按 `scroll` 偏移每个节点的矩形框，以便在页面上放置遮罩。
+整页像素会将 `ObservationPixels.scroll` 设为页面当前的滚动偏移量（以逻辑单位计），并将 `logicalWidth` 设为页面宽度，或将 `scale` 设为每逻辑单位对应的图像像素数。测试执行框架会将每个节点的 rect 按 `scroll` 偏移，以便在页面上正确放置遮罩。
 
 #### 截断的树
 
-当 `root` 遗漏了界面上的节点时设置 `truncated`：例如引擎达到节点数上限或深度限制而停止读取，或无法进入子文档。测试执行框架会告知模型该列表不完整，并且绝不把这样的屏幕判定为未变化。完整读取语义树时省略它或设为 `false`。
+当 `root` 遗漏了界面上实际存在的节点时（例如引擎触及节点数上限或深度限制而停止读取，或无法进入子文档），请设置 `truncated`。测试执行框架会告知模型该列表不完整，且绝不会把这样的屏幕判定为未变化。完整读取的树请省略该字段或设为 `false`。
 
 #### 像素回退
 
-语义捕获超时时，引擎可以返回经过遮罩处理的像素来替代语义树，但仅限于 `pixelFallback` 为 true，且无需该次捕获也能证明截图已正确遮罩的情况。
+当语义捕获超时时，引擎可以返回已遮罩的像素来代替语义树，但前提是 `pixelFallback` 为 `true`，且引擎不依赖该语义捕获也能证明截图遮罩完整。
 
 ```ts
 return {
@@ -755,59 +817,117 @@ return {
 };
 ```
 
-- 返回 `treeUnavailable: true`、最新的 `pixels`，以及只包含稳定 `ref` 的 `root`。该引用支持视口操作，但不提供语义节点证据。停用之前的节点引用。
-- 该标志用于区分语义证据缺失和有效的空树。绝不能据此推断某项内容不存在。
-- 如果没有权限、像素或独立的遮罩证明，继续传播捕获失败。取消、策略拒绝和严重引擎故障也应继续传播。
-- 运行器允许 `act` 以及设置了 `vision: true` 或 `'only'` 的判定使用回退。即使最初的观察只请求语义树，也会包含截图。
-- 丢失语义证据的步骤无法录制追踪记录，也无法通过回放追踪记录完成。
-- 如果引擎的遮罩依赖语义捕获，就无法提供这种回退。
+- 返回 `treeUnavailable: true`、最新的 `pixels`，以及仅包含稳定 `ref` 的 `root`。该 ref 支持视口级操作，不提供任何语义节点证据。同时使此前的节点 ref 失效。
+- 该标志用于区分“缺少语义证据”与“有效的空树”。切勿据此推断界面上不存在元素。
+- 如果未获允许、没有像素，或无法独立证明遮罩完整，请直接传播捕获失败。取消、策略拒绝以及引擎硬故障同样应直接传播。
+- 运行器允许 `act` 以及 `vision: true` 或 `'only'` 的判定使用回退，即使最初的观察只请求了语义树，也会附带该截图。
+- 失去语义证据的步骤不能录制追踪记录，也不能通过回放追踪记录完成。
+- 遮罩依赖于语义捕获的引擎无法提供此回退机制。
 
-运行器会在运行时检查结构：
+运行器会在运行时校验其结构：
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | 回退未包含获准使用的像素。 |
-| `INVALID_STATE` | 回退的根节点携带语义字段。 |
+| `UNSUPPORTED_CAPABILITY` | 回退时未提供获允许的像素。 |
+| `INVALID_STATE` | 回退的根节点携带了语义字段。 |
+
+#### 语义节点
+
+`SemanticNode` 携带 `ref`，以及在平台支持时的 `role`、`name`、`text`、`value`、`selection`、`testId`、`inputPurpose`、`states`、`level`、`attributes`、`rect`、`origin`、`selector`、`framePath`、`childrenOutOfView` 和 `children`。`states` 包含平台报告的状态标志，取值范围为 `checked`、`disabled`、`selected`、`expanded`、`pressed`、`focused`、`hidden`、`secure`、`readonly` 和 `empty`。
+
+| 字段 | 说明 |
+| --- | --- |
+| `ref` | 仅对产生它的那次观察有效。 |
+| `value` | 当前输入值。绝不对安全字段报告。 |
+| `selection` | 节点内当前选中的文本，适用于平台报告选区信息的已聚焦输入框或可编辑宿主。选区折叠时省略，且绝不对安全字段报告。 |
+| `testId` | 节点的测试 ID（若平台提供）：文档平台上为项目配置的 test-id 属性值，iOS 上为无障碍标识符，Android 上为资源 ID，桌面端为自动化 ID。`testId` 查询基于此字段解析。引擎也可以在不带平台命名空间前缀的情况下匹配该 ID。 |
+| `inputPurpose` | 字段接收的输入类型，用于决定哪些机密值可以填入：`username`、`password`、`one-time-code`、`generic-secret` 或 `none`。 |
+| `states.pressed` | 切换按钮的按下状态。 |
+| `states.secure` | 标记其值绝不会被观察的安全字段。 |
+| `states.expanded` | 仅在平台报告展开状态时存在：省略表示该节点不可展开或平台未报告，而非表示折叠，因此角色查询的 `expanded: false` 会跳过它，与 Playwright 的角色选择器一致。移动端引擎仅从 React Native 的 iOS 无障碍值中读取该状态，因此 Android 下拉框或原生 iOS 折叠项没有该字段。 |
+| `states.readonly` | 仅存在于具有只读状态且平台知晓该状态的节点上（如 Android）：省略表示没有可读取的只读状态，而非 `false`。在网页端，其语义与 Playwright 的 `getReadonly` 一致：input、textarea 或 select 看其 `readonly` 属性，ARIA 角色支持 `aria-readonly` 的元素看该属性，其他可编辑宿主为 `false`。 |
+| `states.empty` | 节点是否为空。在网页端，其语义与 Playwright 的 `toBeEmpty` 一致：input 或 textarea 看其原始值，其他元素看去首尾空白后的文本内容。在设备上，文本字段看其值，其他节点看其子树中的文本和值。请在 `locate` 返回的节点上报告该字段，切勿在观察快照中报告，也绝不对安全字段报告：省略表示引擎未提供。 |
+| `level` | 标题节点的层级（文档平台上为 `1` 到 `6`），或列表项、行、树节点声明的层级。其他情况省略。 |
+| `attributes` | 平台属性：`getAttribute` 读取的内容。对于平台不区分大小写读取的属性名（例如 HTML 属性），请以小写形式报告：`getAttribute` 会先按原样查找，再按小写查找。 |
+| `rect` | 每个节点在顶层视口逻辑单位下的边界框，与 `ViewportPoint` 处于同一坐标空间。按子文档自身视口测量坐标的引擎，在报告前必须加上边界元素的偏移量。 |
+| `origin` | 当节点内偏移量的基准点不是 `rect` 的左上角时，在 `rect` 坐标空间中指定该基准点：例如文档元素的内边距框（位于边框之内），或被 frame 裁剪掉 `rect` 时的原始框左上角。`tap({ position })` 会将偏移量加到此点上。 |
+| `selector` | 在平台支持时，于所属文档内定位该节点的平台选择器。它是结构化的而非语义化的：在节点因内容变化而改名后仍可保持有效，运行器可能会保存它以便在后续运行中重新找到节点。它绝不是节点身份的一部分，因此使用前仍会校验解析结果。请锚定在标识该节点或其祖先的属性上；宁可省略，也不要生成一直追溯到文档根的位置路径，因为节点上方插入任何内容都会使此类路径失效。 |
+| `framePath` | 外层嵌套文档链，由每个边界节点的选择器按从外到内排列组成。主文档中的节点省略此字段。 |
+| `childrenOutOfView` | 引擎因完全处于视口之外而未列入 `children` 的子节点数量，例如滚动出屏幕的长列表行；滚动后它们会出现在后续观察中。所有已读取的子节点均列出时省略。测试执行框架会在节点行上显示 `(1125 more out of view)`，以免模型误把列出的行当成完整列表。 |
+
+#### 观察字段长度限制
+
+| 常量 | 值 | 截断对象 |
+| --- | --- | --- |
+| `OBSERVED_NAME_LIMIT` | 256 | `name` |
+| `OBSERVED_TEXT_LIMIT` | 512 | `text`，以及引擎会截断的任何 `value` 或 `selection` |
+
+- 会截断观察字段的引擎应恰好在其上限处截断。长度正好等于上限的字段可能已被截断；更短的字段，或引擎完整保留的更长字段，均为完整值。
+- 保留开头，截断结尾。
+- 单节点读取不受此限制，始终携带完整值。
 
 ### 操作
 
-`perform` 在节点上执行一次 `LocatorAction`；`performAt` 在视口坐标点上执行一次 `PointerAction`。引擎通过 `actions` 和 `pointerActions` 声明支持的种类。
+`perform` 在节点上执行单个 `LocatorAction`；`performAt` 在视口坐标点执行单个 `PointerAction`。句柄在 `actions.kinds` 和 `pointerActions.kinds` 中声明其支持的类型。
 
-| 种类 | 字段 | `actions` | `pointerActions` |
+```ts
+export interface EngineActions {
+  readonly kinds: readonly LocatorActionKind[];
+  readonly modifiers?: boolean;
+}
+
+export interface EnginePointerActions {
+  readonly kinds: readonly PointerActionKind[];
+}
+```
+
+`actions.modifiers` 表示点击类操作（`tap`、`doubleTap`、`multiTap`、`secondaryTap`）支持 `modifiers`。在未声明该字段的句柄上，测试执行框架会在派发前拒绝 `modifiers`。
+
+| 类型 | 字段 | `actions.kinds` | `pointerActions.kinds` |
 | --- | --- | --- | --- |
-| `tap` | 节点上的 `modifiers?` | 是 | 是 |
-| `doubleTap` | 节点上的 `modifiers?` | 是 | 是 |
-| `multiTap` | `count`（3 次及以上）、`modifiers?`；`tap({ count })` | 是 | - |
-| `secondaryTap` | 节点上的 `modifiers?` | 是 | 是 |
-| `longPress` | `durationMs?` | 是 | 是 |
-| `fill` | `value`、`sensitive` | 是 | - |
-| `clear` | - | 是 | - |
-| `press` | `key` | 是 | - |
-| `check` | - | 是 | - |
-| `uncheck` | - | 是 | - |
-| `focus` | - | 是 | - |
-| `blur` | - | 是 | - |
-| `hover` | - | 是 | 是 |
-| `scrollIntoView` | - | 是 | - |
-| `selectOption` | `value` | 是 | - |
-| `setInputFiles` | `paths`；空值会清空输入 | 是 | - |
-| `setInputFilePayloads` | 包含 `name`、`mimeType` 和 `Uint8Array` 类型 `buffer` 的 `files`。空 `files` 数组会清空输入。当引擎声明了此操作但未声明 `setInputFiles` 时，运行器会用它来清空输入。 | 是 | - |
-| `dragTo` | `target`：`NodeRef` 或 `ViewportPoint` | 是 | 是 |
-| `swipe` | `direction`、`momentum?` | 是 | 是 |
-| `scrollTo` | `edge`：`'top'`、`'bottom'`、`'left'` 或 `'right'`。不在 SPI v1 中，需显式列出。 | 是 | - |
-| `swipeTo` | `target`、`durationMs?` | - | 是 |
+| `tap` | 节点上支持 `modifiers?`，来自 `click()` 时带 `pointer?: 'mouse'` | yes | yes |
+| `doubleTap` | 节点上支持 `modifiers?`，来自 `dblclick()` 或 `click({ count: 2 })` 时节点上带 `pointer?: 'mouse'` | yes | yes |
+| `multiTap` | `count`（3 或以上）、`modifiers?`，来自 `click({ count })` 时带 `pointer?: 'mouse'` | yes | - |
+| `secondaryTap` | 节点上支持 `modifiers?` | yes | yes |
+| `longPress` | `durationMs?` | yes | yes |
+| `fill` | `value`, `sensitive` | yes | - |
+| `clear` | - | yes | - |
+| `press` | `key` | yes | - |
+| `check` | - | yes | - |
+| `uncheck` | - | yes | - |
+| `focus` | - | yes | - |
+| `blur` | - | yes | - |
+| `hover` | - | yes | yes |
+| `scrollIntoView` | - | yes | - |
+| `selectOption` | `value` | yes | - |
+| `setInputFiles` | `paths`；为空时清空输入框 | yes | - |
+| `setInputFilePayloads` | `files`，包含 `name`、`mimeType` 和 `Uint8Array` 类型的 `buffer`。空的 `files` 数组会清空输入框。当引擎声明此操作但未声明 `setInputFiles` 时，运行器会用它来清空。 | yes | - |
+| `dragTo` | `target`：`NodeRef` 或 `ViewportPoint` | yes | yes |
+| `swipe` | `direction`, `distance`, `durationMs`, `continuation?` | yes | yes |
+| `scrollTo` | `edge`：`'top'`、`'bottom'`、`'left'` 或 `'right'`。不在 `LOCATOR_ACTION_KINDS` 中，因此需显式列出。 | yes | - |
+| `swipeTo` | `target`, `durationMs?` | - | yes |
 
-操作语法是封闭的。超出它的功能都应使用智能体侧的 `defineTool`。
+这套操作语法是封闭的。超出此范围的能力应通过智能体侧的 `defineTool`，或通过引擎在 [`extend`](#agent-tools) 中添加的智能体工具来提供。
 
 #### 定位器操作
 
+`swipe` 沿 `direction` 滚动目标边界框的 `distance` 比例（大于 `0` 且不超过 `1`）。在定位器上，目标即节点本身；在观察根节点上，滚动视口或其中心下方的滚动容器。触控引擎按 `durationMs` 持续执行拖拽，滚轮引擎忽略该字段。测试执行框架始终会设置这两个字段。`screen.swipe()` 和智能体的 `scroll` 默认使用 `0.5` 和 `400` ms，而 `scrollUntilVisible()` 和 `scroll_to` 默认使用 `SCROLL_STEP`。
+
+当 `swipe` 或 `scrollIntoView` 在发出任何输入前超时，请抛出 `OPERATION_TIMEOUT`。如果输入可能已经发出，请抛出带有 `OPERATION_TIMEOUT` `cause` 的 `ACTION_MAY_HAVE_COMMITTED`。如果因剩余时间不足以完成手势而提前拒绝，请在两种情况下都附加 `OPERATION_TIMEOUT` `cause`：未发出输入时抛出 `OPERATION_TIMEOUT`，已发出部分输入时抛出 `ACTION_MAY_HAVE_COMMITTED`。在 `swipe` 上，`scrollUntilVisible()` 会将上述情况一律视为自身超时到期。
+
+当 `scrollUntilVisible()` 或智能体的 `scroll_to({ text })` 调用 `scrollIntoView` 时，会将 `timeoutMs` 上限设为 10 秒。如果该调用抛出上述任一超时错误或 `NOT_ACTIONABLE`，搜索逻辑会重新读取目标，只要目标仍然可见即判定成功。`scroll_to({ target })` 则使用常规的操作超时。
+
+`scrollUntilVisible()` 和 `scroll_to({ text })` 在找到目标后会调用 `scrollIntoView`，即使首次检查就已匹配也是如此。当节点已完全位于视野内时请保持不动。例如，网页端引擎仅在节点有部分超出视口时滚动，移动端引擎仅在边缘裁切到节点时才将其拖向容器中央。
+
+只有 `screen.scrollUntilVisible()` 中的重复视口滑动才会设置 `continuation: true`，以便引擎缩短两次滑动之间的等待。
+
 ```ts
-async perform(ref, action, context) {
+async perform(ref, action, call) {
   switch (action.kind) {
     case 'tap':
-      return client.tap(ref.id, { signal: context.signal });
+      return session.tap(ref.id, { signal: call.signal });
     case 'swipe':
-      return client.scroll(ref.id === rootId ? undefined : ref.id, action.direction);
+      return session.scroll(ref.id === rootId ? undefined : ref.id, action.direction);
     default:
       throw new EngineError('UNSUPPORTED_CAPABILITY', `kiosk cannot ${action.kind}`, { retryable: false });
   }
@@ -817,13 +937,19 @@ async perform(ref, action, context) {
 ```ts
 export type LocatorAction =
   | {
-      readonly kind: 'tap' | 'doubleTap' | 'secondaryTap';
+      readonly kind: 'tap' | 'doubleTap';
+      readonly modifiers?: readonly KeyModifier[];
+      readonly pointer?: 'mouse';
+    }
+  | {
+      readonly kind: 'secondaryTap';
       readonly modifiers?: readonly KeyModifier[];
     }
   | {
       readonly kind: 'multiTap';
       readonly count: number;
       readonly modifiers?: readonly KeyModifier[];
+      readonly pointer?: 'mouse';
     }
   | {
       readonly kind:
@@ -845,15 +971,21 @@ export type LocatorAction =
       readonly files: readonly { readonly name: string; readonly mimeType: string; readonly buffer: Uint8Array }[];
     }
   | { readonly kind: 'dragTo'; readonly target: NodeRef }
-  | {
-      readonly kind: 'swipe';
-      readonly direction: ScrollDirection;
-      readonly momentum?: Momentum;
-    }
+  | SwipeAction
   | {
       readonly kind: 'scrollTo';
       readonly edge: ScrollEdge;
     };
+
+export type SwipeAction = {
+  readonly kind: 'swipe';
+  readonly direction: ScrollDirection;
+  readonly distance: number;
+  readonly durationMs: number;
+  readonly continuation?: true;
+};
+
+export const SCROLL_STEP = { distance: 0.65, durationMs: 800 } as const;
 
 export type LocatorActionKind = LocatorAction['kind'];
 
@@ -875,43 +1007,40 @@ export const LOCATOR_ACTION_KINDS = [
   'dragTo',
   'swipe',
 ] as const satisfies readonly LocatorActionKind[];
-
-export const KNOWN_LOCATOR_ACTION_KINDS = [...LOCATOR_ACTION_KINDS, 'blur', 'setInputFilePayloads', 'multiTap', 'scrollTo'] as const satisfies readonly LocatorActionKind[];
 ```
 
-- `perform` 在最新观察或 `locate` 返回的引用上执行操作，并应用平台的可操作性检查。智能体工具和定位器操作都会调用它。
-- 在观察结果根节点上执行 `swipe` 即视口滑动。智能体的 `scroll` 动作和 `screen.swipe()` 都会作为 `perform(root, swipe)` 传入。
-- `multiTap` 是连续点击 `count` 次：在浏览器中是一次连续多击，在设备上按设备节奏连按。两次点击应使用 `doubleTap`。
-- `scrollTo` 将容器滚动到其某条边缘的尽头。在节点上，如果该节点沿边缘所在轴可滚动，则滚动该节点，否则滚动沿该轴可滚动的最近祖先；无法判断哪个节点可滚动的引擎可在节点自身的边界框内拖动。在观察结果根节点上，则滚动屏幕的主滚动内容，否则滚动视口中心下方的内容。一旦容器无法继续向 `edge` 滚动即完成；如果已经到达边缘或沿该轴无可滚动内容则立即完成；操作预算耗尽时停止。
-- `LOCATOR_ACTION_KINDS` 包含 SPI v1 的操作种类；较新的种类需显式列出。`KNOWN_LOCATOR_ACTION_KINDS` 包含当前版本核心支持的所有种类：检查操作种类时请使用它。
+- `perform` 对最新一次观察或 `locate` 返回的 ref 执行操作，并带有平台的可操作性检查。智能体工具和定位器操作都会调用它。
+- 在观察根节点上执行的 `swipe` 即为视口滑动。智能体的 `scroll` 动作和 `screen.swipe()` 都会以 `perform(root, swipe)` 形式到达。
+- `multiTap` 表示连续 `count` 次点击：在浏览器中为单次多击，在设备上为按设备节奏的连续点击。两次点击为 `doubleTap`。
+- `click()` 和 `dblclick()` 会在 `tap`、`doubleTap` 和 `multiTap` 上发送 `pointer: 'mouse'`，而 `tap()` 和 `doubleTap()` 会省略该字段。模拟触摸屏的引擎应据此发送鼠标点击；其他引擎可以忽略该字段。
+- `scrollTo` 将容器滚动到指定边缘的尽头。在节点上，如果该节点本身沿边缘所在轴可滚动则滚动该节点，否则滚动其最近的可滚动祖先；无法判断哪个节点可滚动的引擎则在节点自身边界框内拖拽。在观察根节点上，滚动屏幕的主滚动内容，否则滚动视口中心下方的内容。当容器无法继续向 `edge` 滚动时立即完成；如果已在尽头或沿该轴无可滚动内容则立刻完成；操作预算耗尽时停止。
+- `LOCATOR_ACTION_KINDS` 仅包含第一版契约中的类型；较新的类型（`blur`、`setInputFilePayloads`、`multiTap`、`scrollTo`）需要显式列出。
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `NODE_STALE`，可重试 | 引用不再绑定到节点。 |
-| `ACTION_MAY_HAVE_COMMITTED` | 输入可能已经到达应用。运行器不会重复此类操作，以保证追踪记录回放安全。 |
-| `UNSUPPORTED_CAPABILITY` | 某个已声明的种类无法用于当前特定节点，例如对状态未知的开关执行 `check`。 |
+| `NODE_STALE`（可重试） | 该 ref 不再有效。 |
+| `ACTION_MAY_HAVE_COMMITTED` | 输入可能已经送达应用。运行器绝不会重复执行此类操作，以确保追踪记录回放的安全性。 |
+| `UNSUPPORTED_CAPABILITY` | 已声明的类型无法作用于当前这个特定节点，例如对状态未知的开关执行 `check`。 |
 
 #### 指针操作
 
-没有可用的语义节点时，指针操作使用视口坐标。
+当没有可用的语义节点时，指针操作使用视口坐标执行。
 
-- `dragTo` 结束于另一个坐标点。
-- `swipe` 从给定坐标点开始滚动手势。
-- `swipeTo` 是唯一没有节点形式的种类：手指从该点移动到 `target` 的路径，在设备上是触摸滑动，在文档平台上是指针拖动。它不同于 `dragTo`，后者会在拖动前先按住。
-- 坐标点以 `SemanticNode.rect` 的 CSS 像素为单位。按给定的坐标点派发指针事件：测试执行框架已经将智能体的坐标点限制在视口内，并校验了测试传入的坐标点。
-- 如果已声明的种类无法在该特定坐标点上交付，抛出 `UNSUPPORTED_CAPABILITY`。
-- `POINTER_ACTION_KINDS` 是指针种类的封闭列表。
+- `dragTo` 在另一个坐标点结束。
+- `click({ position })` 会在 `tap` 上发送 `pointer: 'mouse'`，而 `tap({ position })` 和 `screen.tapAt()` 会省略该字段。模拟触摸屏的引擎应据此发送鼠标点击；其他引擎可以忽略该字段。
+- `swipe` 从给定坐标点发起滚动手势。
+- `swipeTo` 是唯一没有节点形式的操作类型：表示手指从起点到 `target` 的路径，在设备上为触控滑动，在文档平台上为指针拖拽。它不同于 `dragTo`，后者在某些平台上会在拖拽前先按住。
+- 坐标点采用与 `SemanticNode.rect` 相同的逻辑单位。请直接按给定坐标派发指针事件：测试执行框架已将智能体的坐标限制在视口内，并校验了测试传入的坐标。
+- 如果界面无法在当前特定坐标点派发某个已声明的类型，请抛出 `UNSUPPORTED_CAPABILITY`。
+- `POINTER_ACTION_KINDS` 是封闭的指针操作类型列表。
 
 ```ts
 export type PointerAction =
-  | { readonly kind: 'tap' | 'doubleTap' | 'secondaryTap' | 'hover' }
+  | { readonly kind: 'tap'; readonly pointer?: 'mouse' }
+  | { readonly kind: 'doubleTap' | 'secondaryTap' | 'hover' }
   | { readonly kind: 'longPress'; readonly durationMs?: number }
   | { readonly kind: 'dragTo'; readonly target: ViewportPoint }
-  | {
-      readonly kind: 'swipe';
-      readonly direction: ScrollDirection;
-      readonly momentum?: Momentum;
-    }
+  | Omit<SwipeAction, 'continuation'>
   | {
       readonly kind: 'swipeTo';
       readonly target: ViewportPoint;
@@ -934,7 +1063,7 @@ export const POINTER_ACTION_KINDS = [
 
 #### 按键
 
-所有引擎共享的 `press` 按键语法及其解析器。
+`press` 所用的按键语法（所有引擎共享）及其解析器。
 
 ```ts
 parseKey('Control+a'); // { modifiers: ['Control'], key: { kind: 'char', char: 'a' } }
@@ -945,7 +1074,7 @@ parseKey('Ctrl+a'); // undefined: Ctrl is not a modifier of the grammar
 ```ts
 export type Key = string;
 
-export const KEY_MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta', 'ControlOrMeta'] as const;
+export type KeyModifier = 'Shift' | 'Control' | 'Alt' | 'Meta' | 'ControlOrMeta';
 
 export const KEY_NAMES = [
   'Enter',
@@ -985,163 +1114,164 @@ export interface ParsedKey {
 export function parseKey(key: string): ParsedKey | undefined;
 ```
 
-- 按键由零个或多个修饰键和一个主键组成，以 `+` 连接：`Control+a`、`Shift+Tab`、`Enter`、`$`。
-- 修饰键为 `KEY_MODIFIERS` 中的成员。`ControlOrMeta` 在 Windows 和 Linux 上为 Control，在 macOS 上为 Meta。
-- 主键为 `KEY_NAMES` 中的命名键，或任意单个可打印字符（`a`、`A`、`1`、`$`），按其自身字符输入。
-- 不支持某个按键的平台应进行映射或抛出 `UNSUPPORTED_CAPABILITY`。绝不重新解释拼写。
-- `parseKey` 是唯一的解析器，引擎无需自行实现。`ParsedKey.modifiers` 保持书写顺序。
+- 一个按键由零个或多个修饰键加一个主键组成，用 `+` 连接：`Control+a`、`Shift+Tab`、`Enter`、`$`。
+- 修饰键即 `KeyModifier` 中的值。`ControlOrMeta` 在 Windows 和 Linux 上为 Control，在 macOS 上为 Meta。
+- 主键为 `KEY_NAMES` 中的名称，或任意单个可打印字符（`a`、`A`、`1`、`$`），按字符本身输入。
+- 平台不支持某个按键时，应进行映射或抛出 `UNSUPPORTED_CAPABILITY`，绝不重新解释拼写。
+- `parseKey` 是唯一的解析器，引擎无需自行实现。`ParsedKey.modifiers` 会保留书写顺序。
 
 ### 应用
 
-被测应用在测试目标上声明（`targets: [{ engine, app }]`，参阅[被测应用](/reference/config#the-app-under-test)）；引擎只负责操作它。测试执行框架会检查每个字段的结构，然后在加载配置时将声明传给 [`validateApp`](#validate)。
+被测应用声明在测试目标上（`targets: [{ engine, app }]`，参阅[被测应用](/reference/config#the-app-under-test)）；引擎只负责驱动它。测试执行框架会校验每个字段的结构，然后在加载配置时将声明交给 [`validate`](#validate)。
 
-| 测试目标字段 | 传递给引擎的形式 |
+| 测试目标字段 | 传入引擎的形式 |
 | --- | --- |
-| `url` | 仅传给 `validateApp`。测试执行框架通过 `session.open` 打开它。 |
-| `url` 的源，使用本次运行的端口 | `prepare` 和 `init` 中的 `info.app.origin` |
-| `url` 的站点 | `prepare` 和 `init` 中的 `info.app.site` |
-| `bundleId`、`appPath`、`launchArguments`、`permissions` | 按测试目标声明的原样传给 `validateApp`，以及 `prepare` 和 `init` 中的 `info.app`；以对象形式声明的 `launchArguments` 会以 `launchArgumentValues` 传入 |
-| `command`、`readyUrl` | 不会传给引擎。由运行器启动应用。 |
+| `url` | `validate`，以及 `app.declared.url`。浏览器引擎会在 `openApp` 中打开它。 |
+| `url` 的源（采用本次运行的端口） | `provision`、`start` 和 `doctor` 中的 `app.origin` |
+| `url` 的站点 | `provision`、`start` 和 `doctor` 中的 `app.site` |
+| `basicAuth` | `validate`，并在 [`launch`](#launch) 中解析后传入 |
+| `bundleId`, `appPath`, `linkBase`, `launchArguments`, `permissions` | `validate`，以及 `app.declared`（保持测试目标声明的原样） |
+| `command`, `readyUrl` | 从不传入。运行器自行启动应用。 |
 
-`CommandConfig` 从 `e2e` 导出，而非 `e2e/engine`。
+`CommandConfig` 从 `e2e` 导出，而不是从 `e2e/engine` 导出。
 
-#### `validateApp`
+#### `validate`
 
-在加载配置时同步检查声明的应用。
+在加载配置时同步校验声明的应用。
 
 ```ts
-validateApp(app, { targetName }) {
-  if (app.url === undefined) {
-    throw new ConfigurationError('INVALID_CONFIG', `target "${targetName}" needs app.url`);
-  }
+validate(app, { fileApp }) {
+  if (app.url === undefined) throw new ConfigurationError('INVALID_CONFIG', 'kiosk needs app.url');
+  if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'kiosk cannot open a file from this machine');
 },
 ```
 
-- 对引擎服务的每个测试目标都会运行；对于未声明 `app` 的测试目标，传入 `{}`。
-- `@e2e-dev/web` 要求提供 `url`；`@e2e-dev/mobile` 要求提供 `bundleId` 或 `appPath`，并拒绝 `url`。
-- 当应用的 `url` 指向运行器磁盘上的文件时，会设置 `info.fileApp`；只有声明了 `fileApps` 的引擎才会收到它。测试执行框架会基于该磁盘检查每次文件导航，因此如果界面无法读取该磁盘（例如位于另一台机器上的浏览器），请在此拒绝它，或者不要声明 `fileApps`。
+- 会为引擎服务的每个测试目标运行；未声明 `app` 的测试目标传入 `{}`。core 会先校验 `url`、`basicAuth` 以及每个字段的结构；平台需要哪些字段则由引擎决定。
+- 此处 `basicAuth.password` 是占位符，因此错误消息绝不会泄露密码。真实密码会在 [`launch`](#lifecycle) 时传入。
+- `@e2e-dev/web` 要求提供 `url`；`@e2e-dev/mobile` 要求提供 `bundleId` 或 `appPath` 并拒绝 `url`。
+- 独立启动会在启动前将首个客户端的 `options.overrides` 传入此处。请在不修改共享运行时默认值的前提下校验它们。
+- 当应用的 `url` 指向运行器磁盘上的文件时，会设置 `options.fileApp`。core 默认允许文件应用，并对每次文件导航做磁盘范围校验；因此在无法读取该磁盘的界面（如另一台机器上的浏览器）上，请在此拒绝它。测试执行框架仅检查快照的 `location`，因此 `observe` 必须报告所读取顶层文档的 location，且除非读取到的子文档与读取后浏览器显示的 URL 都属于该应用，否则请省略该子文档。读取前获取的 URL 不具备决定作用。
+- `launchArguments` 按测试目标声明的原样（列表或对象）传入，`permissions` 以映射表或 `'all'` 传入。请拒绝平台无法支持的形式。
+- 当应用没有 `url` 时，返回 `{ appIdentity }` 来绑定已保存的会话和已缓存的追踪记录：应为一个稳定的非机密标识，例如 bundle id 或解析后的构建路径。测试目标自身的 `app.identity` 优先级最高，其次是其 URL。
+- 测试执行框架会在错误消息前加上测试目标名称。运行器错误类会保留其错误码；其他任何错误都会转为 `INVALID_CONFIG`。
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_CONFIG` | 缺少平台需要的字段，或引擎无法支持某个字段。消息中应注明 `info.targetName`。 |
+| `INVALID_CONFIG` | 缺少平台所需字段，或引擎无法处理某个字段。测试执行框架抛出：`appIdentity` 不是非空字符串。 |
 
 ```ts
-export type EngineAppDeclaration = EngineAppInfo & {
+export interface EngineAppDeclaration {
   readonly url?: string;
-};
+  readonly basicAuth?: EngineBasicAuth;
+  readonly [field: string]: unknown;
+}
 
-export interface EngineAppCheckInfo {
-  readonly targetName: string;
+export interface EngineBasicAuth {
+  readonly username: string;
+  readonly password: string | Secret;
+}
+
+export interface EngineValidateOptions {
+  readonly overrides?: object | undefined;
   readonly fileApp?: boolean;
 }
 
+export interface EngineValidateResult {
+  readonly appIdentity?: string;
+}
+
 export type AppPermissionState = 'grant' | 'deny' | 'reset';
-
-export type LaunchArgumentValue = string | number | boolean | readonly string[];
-
-export type LaunchArguments = readonly string[] | Readonly<Record<string, LaunchArgumentValue | undefined>>;
-
-export type LaunchArgumentValues = Readonly<Record<string, LaunchArgumentValue>>;
-
-export type ResolvedLaunchArguments = readonly string[] | LaunchArgumentValues;
 ```
 
-#### `EngineAppInfo`
+`LaunchArgumentValue` 和 `LaunchArguments` 从 `@e2e-dev/core` 和 `e2e` 导出。
 
-解析后的应用，以 `EnginePrepareInfo.app` 和 `EngineInitInfo.app` 的形式传入：包括 URL 的源和站点，以及测试目标原样声明的设备字段。将引擎注入的凭据限定在精确的源上。使用 [`sameSite`](#site-helpers) 将站点约束应用于观察到的框架。
+| 字段 | 说明 |
+| --- | --- |
+| `bundleId` | 要启动的已安装应用。 |
+| `appPath` | 要安装的构建产物路径，相对于 `projectRoot`。 |
+| `launchArguments` | 字符串列表，或移除了所有 `undefined` 属性的 `LaunchArgumentValue` 对象。iOS 或 macOS 引擎会将对象格式转换为用户默认设置（`-name value`）；其他平台的引擎则按自身方式处理。 |
+| `permissions` | 应用按名称持有的权限：`'grant'` 表示已授予，`'deny'` 表示已拒绝，`'reset'` 表示尚未请求（从而让操作系统重新询问）。各状态在平台上的具体含义由引擎决定；设备会在每次全新启动前设置这些权限。`'all'` 表示授予引擎能够授予的所有权限。 |
+
+#### `EngineApp`
+
+`provision`、`start` 和 `doctor` 接收到的已解析应用：包含规范化后的 URL、其源和站点，以及 `validate` 通过的原始声明（保留所有相对路径的原样写法）。测试中编写的 URL 请基于 `base` 解析。引擎注入的凭据请限定到精确的 `origin`。观察到的 frame 请使用 [`sameSite`](#site-helpers) 检查站点归属。
 
 ```ts
-if (new URL(request.url).origin === info.app.origin) request.headers.set('x-api-key', key);
+const { url } = resolveNavigationUrl(written, app.base);
+if (new URL(request.url).origin === app.origin) request.headers.set('x-api-key', key);
 ```
 
 ```ts
-export interface EngineAppInfo {
+export interface EngineApp {
   readonly origin?: string;
+  readonly base?: NormalizedBaseUrl;
   readonly site?: string;
-  readonly bundleId?: string;
-  readonly appPath?: string;
-  readonly launchArguments?: readonly string[];
-  readonly launchArgumentValues?: LaunchArgumentValues;
-  readonly permissions?: Readonly<Record<string, AppPermissionState>>;
-  readonly allPermissions?: true;
+  readonly declared: EngineAppDeclaration;
+}
+
+export interface NormalizedBaseUrl {
+  readonly href: string;
+  readonly origin: string;
+  readonly basePath: string;
 }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `origin` | 应用 URL 在本次运行端口上的源（`scheme://host:port`，按 `URL.origin` 序列化）。当应用没有 URL 或其 URL 为文件时省略，在运行尚未分配空闲端口时（`e2e doctor`）也省略。 |
-| `site` | 应用 URL 的可注册域名，由 `siteOf` 读取。当应用没有 URL 或其 URL 为文件时省略。 |
-| `bundleId` | 要启动的已安装应用。 |
-| `appPath` | 要安装的构建包，相对 `projectRoot` 解析。 |
-| `permissions` | 应用持有的权限，按名称指定：`'grant'` 表示已授予，`'deny'` 表示已拒绝，`'reset'` 表示尚未请求，因此操作系统会再次询问。各状态在平台上的具体含义由引擎决定；设备引擎会在每次全新启动前设置它们。 |
-| `allPermissions` | `app.permissions: 'all'`：授予引擎能够授予的所有权限，替代 `permissions`。 |
+| `base` | core 规范化后、采用本次运行端口的应用 `url`：[`resolveNavigationUrl`](#resolvenavigationurl) 据此解析相对 URL。文件应用同样拥有该字段，其 `origin` 为 `file://`。当应用没有 URL，或尚未为自由端口分配端口时省略。 |
+| `origin` | 应用 URL 在本次运行端口上的源（`scheme://host:port`，与 `URL.origin` 序列化形式一致）。当应用没有 URL、其 URL 为文件，或尚未为自由端口分配端口（`e2e doctor`）时省略。 |
+| `site` | 应用 URL 的可注册域名。当应用没有 URL 或其 URL 为文件时省略。 |
+| `declared` | 通过 [`validate`](#validate) 校验的应用声明。 |
 
-测试执行框架只会设置 `launchArguments` 和 `launchArgumentValues` 中的一个，绝不会同时设置。在未声明 `launchArgumentValues: true` 的引擎上使用对象形式会在加载配置时以 `INVALID_CONFIG` 失败。同时支持两种形式的引擎应读取其中存在的那一项，并将对象转换为其平台启动命令的格式。iOS 或 macOS 引擎可使用 `appleUserDefaults` 进行转换：
+### 导航
 
-```ts
-const launchArguments = info.app.launchArgumentValues ?? info.app.launchArguments;
-const args = launchArguments === undefined ? [] : appleUserDefaults(launchArguments);
-```
+支撑 `app.open()`、`app.close()`、`context.storage.clear()`，以及智能体的 `navigate`、`back` 和 `resize_viewport` 动作的控制钩子。`screen.navigate()` 和 `screen.back()` 使用句柄的 `navigate` 和 `back` 钩子；在屏幕扩展中定义这两个方法会抛出 `INVALID_CONFIG`。
 
-其他平台的引擎需自行转换该对象。
-
-### 会话
-
-通用 `app` 测试夹具以及智能体的 `navigate`、`back`、`resize_viewport`、`switch_tab` 和 `close_tab` 动作背后的操控钩子。
-
-| 钩子 | 支持的功能 |
+| 钩子 | 支撑的功能 |
 | --- | --- |
-| `open(url)` | `app.open()`、智能体的 `navigate` 动作，以及 `restart` 和 `reset` 后的重新打开 |
-| `openLink(url)` | 配置了 `app.linkBase` 的测试目标上的 `app.open(path)` |
-| `back()` | `app.back()`、智能体的 `back` 动作 |
-| `resize(size)` | 智能体的 `resize_viewport` 动作 |
-| `switchTab(index)` | 智能体的 `switch_tab` 动作 |
-| `closeTab(index)` | 智能体的 `close_tab` 动作 |
-| `restart()` | `app.restart()` |
-| `reset()` | `app.clearState()` |
+| `navigate({ url }, call)` | 智能体的 `navigate` 动作和 `screen.navigate()` |
+| `back(call)` | `screen.back()` 和智能体的 `back` 动作 |
+| `resize(size, call)` | 智能体的 `resize_viewport` 动作 |
+| `openApp(options, call)` | `app.open(options)`，包括 `app.open({ restart: true })` |
+| `reset(call)` | `context.storage.clear()` |
+| `closeApp(call)` | `app.close()` |
 
 ```ts
-session: {
-  async back(context) { await client.back({ signal: context.signal }); },
-  async restart(context) { await client.relaunch(bundleId, { signal: context.signal }); },
+async back(call) {
+  await session.back({ signal: call.signal });
+},
+async openApp(options, call) {
+  await session.open(bundleId, options, { signal: call.signal });
+},
+async closeApp(call) {
+  await session.quit({ signal: call.signal });
 },
 ```
 
 ```ts
-export interface EngineSession {
-  open?(url: string, context: OperationContext): Promise<void>;
-  openLink?(url: string, context: OperationContext): Promise<void>;
-  back?(context: OperationContext): Promise<void>;
-  resize?(size: ViewportSize, context: OperationContext): Promise<void>;
-  switchTab?(index: number, context: OperationContext): Promise<void>;
-  closeTab?(index: number, context: OperationContext): Promise<void>;
-  restart?(context: OperationContext): Promise<void>;
-  reset?(context: OperationContext): Promise<void>;
+export interface EngineNavigateOptions {
+  readonly url: string;
+  readonly options?: unknown;
 }
 ```
 
 | 钩子 | 说明 |
 | --- | --- |
-| `open` | 打开测试执行框架已根据基础 URL 和源策略解析好的单个 URL。没有可寻址位置的界面请省略此钩子。 |
-| `openLink` | 在被测应用中打开链接，类似于深度链接或通用链接。传入的链接已完成拼接并检查过协议。这是设备引擎的钩子：缺少该钩子的引擎对应的测试目标无法声明 `linkBase`。 |
-| `back` | 在界面历史记录中后退一次。 |
-| `resize` | 将视口设置为 CSS 像素单位的 `size`，对当前页面及本次尝试后续打开的每个页面生效。 |
-| `switchTab` | 显示索引为 `index` 的已打开标签页，按标签页打开顺序从零开始计数，与 `EngineSnapshot.tabs` 的计数方式一致。之后的每次观察和操作都针对该标签页执行。请与快照中的 `tabs` 一并声明。 |
-| `closeTab` | 关闭索引为 `index` 的已打开标签页，计数方式与 `switchTab` 一致。如果关闭的是当前显示的标签页，引擎应显示另一个标签页，例如打开它的那个标签页。 |
-| `restart` | 重建执行上下文，保留持久化状态。 |
-| `reset` | 清除持久化的客户端状态并重建执行上下文。 |
+| `navigate` | 按测试或智能体传入的形式打开 `url`：路径、绝对 URL，或指向被测应用的链接。core 会从 `screen.navigate(url, options)` 中剥离 `timeout`，并将剩余的引擎特有键通过 `options` 转发；请在钩子中校验它们（如果引擎不接受选项，则拒绝未知选项）。引擎负责解析 `url` 并执行自身的协议策略：浏览器引擎使用 [`resolveNavigationUrl`](#resolvenavigationurl)，设备引擎基于其链接基准解析。遇到没有解析基准的相对路径请抛出 `APP_URL_REQUIRED`，遇到被拒绝的协议请抛出 `POLICY_DENIED`，目标无响应时请抛出 `EngineError('APP_UNREACHABLE', reason, { retryable: false })` 以便 core 附加恢复提示。没有可寻址位置的界面请省略此钩子。 |
+| `back` | 在界面历史记录中后退一步。 |
+| `resize` | 将当前屏幕以及此后打开的所有屏幕的视口设为 `size`（单位为 CSS 像素）。 |
+| `openApp` | 启动应用或将其切至前台。传入 `{ restart: true }` 时，在保留相同存储的情况下重启应用。浏览器会替换现有标签页并打开配置的 URL。 |
+| `reset` | 清除持久化存储并使应用保持关闭状态。如果不支持重置，应在关闭应用前直接拒绝。 |
+| `closeApp` | 关闭应用并保留句柄：浏览器关闭所有标签页，其他平台退出应用进程。存储会保留给下一次 `app.open()`。未实现此钩子时，`app.close()` 会抛出 `UNSUPPORTED_CAPABILITY`。 |
 
-- 在可寻址界面上，`restart` 和 `reset` 不会打开任何页面。它们结束于一个不显示任何位置的全新界面，当测试目标有地址时，由测试执行框架通过 `open` 重新打开应用。
-- 没有 `open` 的界面（例如固定了某个应用的设备）会在 `restart` 和 `reset` 内部自行重新启动应用。
-- 节点操作绝不放在这里；它们属于 `perform`。
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `ACTION_FAILED`（模型会读取该错误） | 调用 `switchTab` 或 `closeTab` 时索引没有对应的已打开标签页，或对最后一个已打开标签页调用 `closeTab`。 |
+- 在调用 `app.open()` 或 `screen.navigate()` 之前请保持应用处于关闭状态，以便测试可以在启动前设置权限或定位信息。
+- core 会校验 `restart` 并使用 `timeout` 设置调用预算，随后将包括 `restart` 在内的其余选项转发给 `openApp`。请在其中校验引擎特有选项，并在你的[上下文类型](#extensions)的 `app.open` 方法上声明它们。
+- 在执行屏幕读取和操作时，请检查实际的标签页、进程或设备会话。应用处于关闭状态时，请抛出错误码为 `INVALID_STATE` 且 `retryable: false` 的 `EngineError`，core 会将其报告为 `APP_NOT_OPEN`。
+- 省略 `openApp` 或 `closeApp` 会使对应调用以 `UNSUPPORTED_CAPABILITY` 失败。
 
 ### 屏幕
 
-具有标签页或窗口的引擎可声明 `screens`，让测试可以通过其 [`context`](/reference/context) 分别操作各个屏幕。这些内容均为可选且增量式扩展：`spiVersion` 仍保持为 `1`。
+包含多个标签页或窗口的句柄应声明 `screens`，以便测试可以通过 [`context`](/reference/context) 分别操作它们。
 
 ```ts
 export const FIRST_SCREEN = 'first';
@@ -1150,83 +1280,65 @@ export interface EngineScreen {
   readonly id: string;
   readonly title: string;
   readonly location?: string;
-  readonly active: boolean;
-  readonly first: boolean;
+}
+
+export interface EngineScreenList {
+  readonly screens: readonly EngineScreen[];
+  readonly primaryId?: string;
+  readonly activeId?: string;
+}
+
+export interface EngineScreenTarget {
+  readonly id: string;
 }
 
 export interface EngineScreens {
-  list(context: OperationContext): Promise<readonly EngineScreen[]>;
-  activate(id: string, context: OperationContext): Promise<void>;
-  close(id: string, context: OperationContext): Promise<void>;
-  open?(context: OperationContext): Promise<EngineScreen>;
+  list(call: EngineCall): Promise<EngineScreenList>;
+  focus(options: EngineScreenTarget, call: EngineCall): Promise<void>;
+  close(options: EngineScreenTarget, call: EngineCall): Promise<void>;
+  open?(call: EngineCall): Promise<EngineScreen>;
+  url?(call: EngineCall): Promise<string>;
+  title?(call: EngineCall): Promise<string>;
 }
 ```
 
 | 钩子 | 作用 |
 | --- | --- |
-| `list` | 按打开顺序返回当前已打开的屏幕。尚未显示任何内容的会话返回空列表。 |
-| `activate(id)` | 将某个屏幕设为活动屏幕，并在有前置概念的平台上将其置前。 |
-| `close(id)` | 关闭某个屏幕。如果关闭的是活动屏幕，由引擎选出下一个活动屏幕。 |
-| `open` | 打开一个空白屏幕，它既不会成为活动屏幕也不会成为首个屏幕。如果只有应用自身能打开屏幕，请省略此项。 |
+| `list` | 按打开顺序返回所有已打开的屏幕。启动前返回 `{ screens: [] }`。对于具名读取（如 `screen.title()`），请检查应用是否正在运行。 |
+| `focus({ id })` | 使指定屏幕成为当前焦点屏幕，并在支持窗口层级的平台上将其置前。 |
+| `close({ id })` | 关闭指定屏幕。如果关闭的是当前焦点屏幕，由引擎将焦点切换至另一个屏幕。 |
+| `url` | 读取选中屏幕的 URL。实现它即可提供 `screen.url()` 和[浏览器匹配器](#expectations)。 |
+| `title` | 直接读取选中屏幕的标题。未实现时，`screen.title()` 使用 `list()` 中的标题。 |
+| `open` | 打开一个空白屏幕，它既不会自动获得焦点，也不会成为首个屏幕。如果仅由应用自身打开屏幕，请省略此钩子。 |
 
-- 声明了 `screens` 的引擎会在每次读取或操作屏幕的调用中遵守 `OperationContext.screen`，而不将该屏幕设为活动屏幕。不针对特定屏幕的调用（例如重启或状态捕获）会忽略它。
-- `FIRST_SCREEN` 指代应用自上次启动、重启或重置后最先显示的屏幕。测试中的 `screen` 和 `app` 在每次调用中都会传入它。每个 `id` 参数同样接受该值。
-- 同一次尝试内绝不复用 `id`，且 `id` 绝不能等于 `FIRST_SCREEN` 的值 `first`。
-- 首个屏幕关闭后保持关闭状态，直到会话没有任何已打开的屏幕，并且发生导航（或在没有屏幕打开时调用 `open`）打开了一个新屏幕。`open` 返回的屏幕绝不会是首个屏幕。
+- 声明了 `screens` 的句柄必须在每次读取或操作屏幕的调用中遵守 `EngineCall.screenId`，且不改变焦点。不针对特定屏幕的调用（如重启或存储读取）会忽略它。
+- `primaryId` 标识默认屏幕，`activeId` 标识当前获得焦点的屏幕。如果没有已打开的屏幕担任对应角色，则省略该字段。
+- `FIRST_SCREEN` 标识自上次启动、重启或重置以来应用最先显示的屏幕。测试的 `screen` 和 `app` 会在每次调用时传入它，所有 `id` 参数同样接受该值。
+- 同一个句柄内绝不复用 `id`，且 `id` 绝不能为 `FIRST_SCREEN` 的值 `'first'`。
+- 关闭首个屏幕绝不会将另一个屏幕提升为首个屏幕。即使还有其他标签页处于打开状态，对首个屏幕执行导航也可以打开替代屏幕。`open` 返回的屏幕绝不是首个屏幕。
+- 当 `list` 抛出可重试错误且调用预算尚未耗尽时（例如读取过程中窗口恰好关闭），测试执行框架会自动重试 `list`。
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `ACTION_FAILED` | 调用指定的屏幕未打开。绝不要改读其他屏幕来替代。 |
-| `ENGINE_FAILURE` | 来自测试执行框架：`list` 或 `open` 返回了 `id` 为 `first` 的屏幕。 |
-| `INVALID_CONFIG` | 来自 `defineEngine`：声明了 `screens` 但没有 `observe`，或声明了 `members.screen` 但没有 `screens`。 |
-
-#### 上下文和屏幕成员
-
-`members` 会向核心 `context` 和每个 `screen` 添加方法，而不必新增测试夹具：例如浏览器屏幕上的 `url` 和 `goto`。`context.newScreen()` 来自 [`screens.open`](#screens)，而不是成员。
-
-```ts title="src/index.ts"
-members: {
-  screen: (context) =>
-    context.fixture('screen', {
-      url: () => client.url(context.operation()),
-    }, { url: { kind: 'resource' } }),
-},
-```
-
-- 每个工厂都像[测试夹具](#extensions)一样，通过 `context.fixture('context', ...)` 或 `context.fixture('screen', ...)` 声明其成员。
-- `screen` 为每个屏幕运行一次，其中的 `context.operation()` 会指定该屏幕。这需要声明 `screens`。
-- 如果成员名称与核心成员重名，会以 `INVALID_CONFIG` 失败。
-- 将 `context` 和 `screen` 添加到 `defineEngine` 及该包 `test` 的测试夹具类型中，以提供类型定义。
-
-#### `sibling`
-
-`sibling()` 返回带有相同选项的同一引擎的新句柄。其上的宿主不与当前宿主共享 Cookie、存储或应用数据，并且两者可同时运行。`context.create()` 会将它创建的上下文托管在这样一个句柄上。没有 `sibling` 时，`context.create()` 会以 `UNSUPPORTED_CAPABILITY` 失败。该句柄可以复用用于隔离两者的底层资源，就像网页端引擎那样：它的 sibling 会在第一个句柄的浏览器上打开新的浏览器上下文。
-
-```ts title="src/index.ts"
-export function hyperdrive(options: HyperdriveOptions = {}) {
-  return defineEngine({
-    // ...
-    sibling: () => hyperdrive(options),
-  });
-}
-```
-
-它在持有句柄的进程中运行，绝不跨越[引擎协议](/reference/engine)：请将其传给 `connectEngine`。如果 sibling 的引擎名称、版本或平台不同，会以 `INVALID_CONFIG` 失败。
+| `ACTION_FAILED` | 调用指向了尚未打开的屏幕。切勿擅自改为读取其他屏幕。测试执行框架抛出：`switch_tab` 或 `close_tab` 的索引没有对应的已打开标签页，或对最后一个打开的标签页执行 `close_tab`。 |
+| `ENGINE_FAILURE` | 测试执行框架抛出：`list` 或 `open` 返回了 `id` 为 `'first'` 的屏幕。 |
+| `ENGINE_FAILURE` | 测试执行框架在句柄打开时抛出：声明了 `screens` 但未声明 `observe`。 |
 
 ### 错误
 
-引擎抛出的 `EngineError` 使用封闭集合中的一个代码。运行器将每个代码映射为测试看到的错误。
+引擎抛出带有限定错误码集合之一的 `EngineError`。运行器会将每个错误码映射为测试最终看到的错误。
 
-| 代码 | 运行器映射 | 可重试 |
+| 错误码 | 运行器映射 | 可重试 |
 | --- | --- | --- |
-| `NODE_STALE` | 重新解析，然后为 `LOCATOR_NOT_FOUND` | 是 |
-| `FRAME_NOT_FOUND` | 重新解析，然后为 `LOCATOR_NOT_FOUND` | 是 |
+| `NODE_STALE` | 重新解析，失败则报 `LOCATOR_NOT_FOUND` | 是 |
+| `FRAME_NOT_FOUND` | 重新解析，失败则报 `LOCATOR_NOT_FOUND` | 是 |
 | `FRAME_AMBIGUOUS` | `LOCATOR_AMBIGUOUS` | 否 |
-| `NOT_ACTIONABLE`、`ACTION_MAY_HAVE_COMMITTED`、`OPERATION_TIMEOUT` | `ACTION_FAILED` | 否 |
-| `CANCELLED` | infrastructure 类别的错误 `CANCELLED` | 否 |
-| `UNSUPPORTED_CAPABILITY` | configuration 类别的错误 `UNSUPPORTED_CAPABILITY` | 否 |
+| `NOT_ACTIONABLE`, `ACTION_MAY_HAVE_COMMITTED`, `OPERATION_TIMEOUT` | `ACTION_FAILED` | 否 |
+| `CANCELLED` | 基础设施错误 `CANCELLED` | 否 |
+| `UNSUPPORTED_CAPABILITY` | 配置错误 `UNSUPPORTED_CAPABILITY` | 否 |
 | `INVALID_STATE` | `APP_NOT_OPEN` | 否 |
-| `ENGINE_FAILURE`、任何非 `EngineError` 错误 | infrastructure 类别的错误 `ENGINE_FAILURE` | 否 |
+| `APP_UNREACHABLE` | 基础设施错误 `APP_UNREACHABLE`（core 会附加 `app.url` / `app.command` 提示） | 否 |
+| `ENGINE_FAILURE`、任意非 `EngineError` | 基础设施错误 `ENGINE_FAILURE` | 否 |
 
 #### `EngineError`
 
@@ -1241,55 +1353,48 @@ export class EngineError extends Error {
   readonly retryable: boolean;
 }
 
-export const ENGINE_ERROR_CODES = [
-  'NODE_STALE',
-  'FRAME_NOT_FOUND',
-  'FRAME_AMBIGUOUS',
-  'NOT_ACTIONABLE',
-  'ACTION_MAY_HAVE_COMMITTED',
-  'OPERATION_TIMEOUT',
-  'CANCELLED',
-  'UNSUPPORTED_CAPABILITY',
-  'INVALID_STATE',
-  'ENGINE_FAILURE',
-] as const;
-
-export type EngineErrorCode = (typeof ENGINE_ERROR_CODES)[number];
-
-export const RETRYABLE_ENGINE_ERROR_CODES: ReadonlySet<EngineErrorCode> = new Set([
-  'NODE_STALE',
-  'FRAME_NOT_FOUND',
-]);
+export type EngineErrorCode =
+  | 'NODE_STALE'
+  | 'FRAME_NOT_FOUND'
+  | 'FRAME_AMBIGUOUS'
+  | 'NOT_ACTIONABLE'
+  | 'ACTION_MAY_HAVE_COMMITTED'
+  | 'OPERATION_TIMEOUT'
+  | 'CANCELLED'
+  | 'UNSUPPORTED_CAPABILITY'
+  | 'INVALID_STATE'
+  | 'APP_UNREACHABLE'
+  | 'ENGINE_FAILURE';
 ```
 
-`retryable` 表示运行器是否可以重新解析并重试。只有 `RETRYABLE_ENGINE_ERROR_CODES` 中的代码才允许可重试，因为它们都描述可重复的读取。任何其他声明为可重试的错误都会被强制转为不可重试的 `ENGINE_FAILURE`。
+`retryable` 指示运行器是否可以重新解析并重试。只有 `NODE_STALE` 和 `FRAME_NOT_FOUND` 允许设为可重试，因为这两者都描述可重复执行的读取。将其他错误码标记为可重试会被强制转为不可重试的 `ENGINE_FAILURE`。
 
 #### 截止时间附近的超时
 
-等待调用中，如果已有一次定位或读取完成，后续定位或读取开始时距离截止时间不足 100 ms，或剩余时间短于此前已完成的最慢一次定位或读取的耗时，那么它产生的 `OPERATION_TIMEOUT` 会改为结束等待：
+如果一次定位或读取在之前已经有至少一次成功完成之后发起，且发起时距离等待型调用的截止时间不足 100 ms（或不足此前最慢一次已完成定位或读取的耗时），则它抛出的 `OPERATION_TIMEOUT` 会直接结束等待：
 
-| 等待中的调用 | 失败错误 |
+| 等待型调用 | 失败为 |
 | --- | --- |
-| 操作、`waitFor` | `LOCATOR_NOT_FOUND`，以该超时作为原因 |
-| 断言 | `ASSERTION_FAILED`，以该超时作为原因 |
+| 操作、`waitFor` | `LOCATOR_NOT_FOUND`，并将超时作为其 cause |
+| 断言 | `ASSERTION_FAILED`，并将超时作为其 cause |
 
-[`pollCondition`](#pollcondition) 按这些规则轮询。
+[`pollCondition`](#pollcondition) 按这些规则进行轮询。
 
 #### 运行器错误类
 
-引擎提供的测试夹具方法抛出的 `EngineError` 会按上表映射，因此，基于已结束会话的测试夹具会像观察操作一样报告 `APP_NOT_OPEN`。方法也可以使用同一入口导出的运行器自身错误类，让步骤失败。
+由 [`extend`](#extensions) 构建的步骤抛出的 `EngineError` 会按上表映射，因此对已关闭句柄调用扩展成员会像观察一样报告 `APP_NOT_OPEN`。步骤也可以直接抛出运行器自身的错误类，它们从同一入口导出。
 
 ```ts
 throw new TestError('ASSERTION_FAILED', 'expected the receipt to print');
 ```
 
-`E2EError` 本身不导出；请构造这三个类中的一个。它的 `category` 决定退出码，`code` 标明原因。
+`E2EError` 本身不对外导出；请构造以下三者之一。其 `category` 决定退出码，`code` 标识具体原因。
 
 | 类 | 用途 |
 | --- | --- |
 | `TestError` | 测试失败：`ASSERTION_FAILED`、`INVALID_LOCATOR`、`ACTION_FAILED` 等。 |
 | `ConfigurationError` | `POLICY_DENIED`、`APP_URL_REQUIRED`、`UNSUPPORTED_CAPABILITY` 等。 |
-| `InfrastructureError` | 界面本身失败：`BROWSER_INSTALL_FAILED` 等。 |
+| `InfrastructureError` | 被测界面自身故障：`BROWSER_INSTALL_FAILED` 等。 |
 
 ```ts
 declare class E2EError extends Error {
@@ -1309,7 +1414,7 @@ export class InfrastructureError extends E2EError {
 }
 ```
 
-要检查捕获到的错误，请使用 `isE2EError` 并读取它的 `category` 和 `code`。当错误由另一份 `@e2e-dev/core`（例如设备提供方包加载的那一份）抛出时，`instanceof` 会匹配失败。
+要检查捕获到的错误，请使用 `isE2EError` 并读取其 `category` 和 `code`。`instanceof` 无法识别由另一份 `@e2e-dev/core` 副本（例如设备提供方包所加载的副本）抛出的错误。
 
 ```ts
 import { isE2EError } from '@e2e-dev/core/engine';
@@ -1319,30 +1424,30 @@ if (isE2EError(error) && error.category === 'configuration') throw error;
 
 ### 共享语义
 
-用于每个引擎都需要复现的语义的辅助函数。请直接导入它们，不要维护自己的副本。
+供所有引擎复用的公共语义辅助函数。请直接导入使用，而不要自行复制实现。
 
-| 导出 | 返回值 |
+| 导出项 | 返回值 |
 | --- | --- |
-| [`matchesText`、`toTextPattern`、`describePattern`](#text-patterns) | `boolean`、`TextPattern`、`string` |
-| [`resolveExpression`、`expressionSelectors`](#resolveexpression) | `SemanticNode[]`、`readonly string[]` |
-| `shownText` | `string \| undefined` |
+| [`matchesText`, `toTextPattern`, `describePattern`](#text-patterns) | `boolean`, `TextPattern`, `string` |
+| [`resolveExpression`](#resolveexpression) | `SemanticNode[]` |
 | [`urlMatches`](#urlmatches) | `boolean` |
-| [`siteOf`、`sameSite`](#site-helpers) | `string`、`boolean` |
-| `isRefusedLinkScheme` | `boolean` |
-| [`pollCondition`、`Deadline`](#pollcondition) | `Promise<void>`、`Deadline` |
+| [`resolveNavigationUrl`](#resolvenavigationurl) | `{ url }` |
+| [`sameSite`](#site-helpers) | `boolean` |
+| [`pollCondition`, `Deadline`](#pollcondition) | `Promise<void>`, `Deadline` |
 | [`validateJsonValue`](#validatejsonvalue) | `void` |
 | [`rejectUnknownKeys`](#rejectunknownkeys) | `void` |
-| `checkLaunchArguments` | `ResolvedLaunchArguments \| undefined` |
-| `appleUserDefaults` | `readonly string[]` |
 | [`rejectUnknownOptions`](#rejectunknownoptions) | `void` |
-| `obj` | `WithoutUndefined<T>` |
-| [`raceAbort`、`withTimeout`、`sleep`、`withinCleanupBudget`](#timing-helpers) | `Promise<T>`、`Promise<T>`、`Promise<void>`、`Promise<void>` |
+| [`raceAbort`, `callAborted`, `withTimeout`, `sleep`, `withinCleanupBudget`](#timing-helpers) | `Promise<T>`, `EngineError`, `Promise<T>`, `Promise<void>`, `Promise<void>` |
+| [`CallBudget`, `waitDeadline`, `translateCallFailure`](#callbudget) | `CallBudget`, `Deadline`, `Error` |
 | [`isSecret`](#issecret) | `boolean` |
-| `isProviderRecording`、`stopProviderRecording` | `boolean`、`Promise<VideoSegment>` |
+| `OperationQueue` | 在同一队列上调用 `queue.run(work, signal?)` 以按顺序执行异步函数。中止会跳过等待中的调用；已在运行中的任务会一直执行至结束。 |
+| `guardKeyboard(keyboard, owner?)` | 返回一个会以 `POLICY_DENIED` 拒绝机密值参数的键盘封装。`owner` 默认为 `screen`。 |
+| `timeoutOption(options)` | 经校验的毫秒级 `timeout`，省略时返回 `undefined`。 |
+| `navigationLabel(input, base?)` | 去除 URL 凭据、查询参数和片段后的步骤标签。 |
 
 #### 文本模式
 
-供 `locate` 和文本匹配器使用的 `TextPattern` 匹配。
+用于 `locate` 和文本匹配器的 `TextPattern` 匹配工具。
 
 ```ts
 export function toTextPattern(match: TextMatch, options?: { exact?: boolean }): TextPattern;
@@ -1356,13 +1461,13 @@ matchesText('Order total', pattern); // true
 describePattern(pattern); // '/total/i'
 ```
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | `toTextPattern` 收到的 `match` 既不是字符串，也不是 `RegExp`。 |
+| `INVALID_ARGUMENT` | `toTextPattern` 收到的 `match` 既不是字符串也不是 `RegExp`。 |
 
 #### `resolveExpression`
 
-`locate` 的参考实现。按文档顺序，在语义树上解析一个 `LocatorExpression`。
+参考 `locate` 实现。按文档顺序在语义树上解析单个 `LocatorExpression`。
 
 ```ts
 export function resolveExpression(
@@ -1371,50 +1476,65 @@ export function resolveExpression(
   options?: ResolveExpressionOptions,
 ): SemanticNode[];
 
-export function expressionSelectors(expression: LocatorExpression): readonly string[];
+export interface ResolveExpressionOptions {
+  readonly custom?: (
+    expression: CustomLocatorExpression,
+    candidates: readonly SemanticNode[],
+    resolve: (expression: LocatorExpression) => readonly SemanticNode[],
+  ) => readonly SemanticNode[];
+  readonly textQuery?: 'nameOrText' | 'text';
+  readonly offTree?: (node: SemanticNode) => boolean;
+  readonly roleHidden?: (node: SemanticNode) => boolean;
+  readonly mixed?: (node: SemanticNode) => boolean;
+  readonly labels?: (node: SemanticNode) => readonly string[] | undefined;
+}
 ```
 
 ```ts
 async locate(expression) {
-  const screen = await client.snapshot();
+  const screen = await session.snapshot();
   return resolveExpression(expression, screen.nodes);
 },
 ```
 
-- `text` 匹配节点的 `text`，当 `text` 省略或为空白时匹配其 `name`（`shownText`）；`label` 匹配 `name`。
-- `filter` 的 `hasText` 读取 `name`、`text` 和 `value`，因此它会保留被 `text` 查询跳过的节点。
-- 当容器重复包含后代节点的文本时，`text` 和 `label` 返回最内层的匹配。
-- 使用 `textQuery: 'text'` 时，`text` 查询只匹配 `text`，与浏览器行为一致，适用于携带每个元素文本的语义树。此时限定作用域的文本查询在文本属于作用域元素自身时也会返回该作用域元素。
-- 使用 `offTree` 时，`role` 查询会排除该选项返回 `true` 的每个节点：即不在无障碍树中但仍渲染的节点，例如网页端 `aria-hidden` 下的节点。其他查询种类和 `visible` 仍会保留它。
-- 语义树包含全部信息的引擎（设备、桌面应用）会调用它。浏览器引擎则用自身的查询引擎响应，其中 `text` 只读取文本内容，从不读取无障碍名称。
-- `selector` 表达式需要 `selector` 选项，该选项同步返回结果。带有 `scope` 时，该选项在一次调用中收到作用域匹配节点的后代。选择器语言为异步的引擎（例如 DevTools 查询、设备守护进程）应先查询 `expressionSelectors(expression)` 返回的每个选择器（包括作用域的），再基于这些结果回答。
-- `frame` 表达式会产生 `FRAME_NOT_FOUND`。
-- `union` 表达式按文档顺序匹配任一分支，不返回重复节点。
+- `text` 匹配节点的 `text`，在 `text` 省略或为空白时回退匹配 `name`；`label` 匹配 `name`。
+- `filter` 的 `hasText` 会同时读取 `name`、`text` 和 `value`，因此它可能保留被 `text` 查询跳过的节点。
+- 当容器回显后代文本时，`text` 和 `label` 仅返回最内层的匹配节点。
+- 设置 `textQuery: 'text'` 时，`text` 查询仅匹配 `text`（与浏览器行为一致），适用于每个元素都带有自身文本的树。限定作用域的文本查询在作用域元素自身包含该文本时也会将其纳入结果。
+- 设置 `offTree` 时，除 `states.hidden === true` 的节点外，`role` 查询还会排除该回调返回 `true` 的节点。其他查询类型会保留此类节点。
+- 设置 `roleHidden` 时，`role` 查询改用该回调而非 `states.hidden` 来判断隐藏状态（两者同时提供时 `offTree` 仍为叠加效果）：在网页端，这代表不在无障碍树中、处于 `aria-hidden` 下或被样式隐藏的节点，而没有边界框的节点仍会保留。其他查询类型保留此类节点，`visible` 则仍读取 `states.hidden`。
+- 设置 `mixed` 时，请求 `checked` 或 `pressed` 的 `role` 查询无论请求何种布尔值都会跳过该回调返回 `true` 的节点。在网页端，这对应 indeterminate 状态的复选框或单选框，或 `aria-checked`/`aria-pressed` 为 `mixed` 的元素，Playwright 的角色选择器同样将它们视为既非选中也非未选中。
+- 设置 `labels` 时，`label` 查询会匹配回调为节点返回的字符串而非其 `name`。在网页端，这些字符串依次来自各个 `aria-labelledby` 目标，否则来自 `aria-label`，否则来自各个关联的 `<label>`，因此由自身文本命名的按钮不会匹配。它还会保留所有匹配项而不仅是最内层。未提供 `labels` 时，`label` 查询匹配 `name`（在设备或桌面应用中即无障碍标签）。
+- 语义树即全部事实的引擎（设备、桌面应用）可直接调用该函数。浏览器引擎则使用自身的查询引擎，其中 `text` 只读取文本内容而绝不读取无障碍名称。
+- [`custom`](#custom-locator-nodes) 节点需要提供 `custom` 选项，该回调需按文档顺序同步返回其在 `candidates` 中定位到的节点。`candidates` 是在一次调用中由节点 `scope` 匹配到的所有后代节点，或无 `scope` 时的全部节点。`resolve` 会在每个作用域匹配项内单独解析另一个表达式（如节点的 `source`）并按文档顺序合并（无 `scope` 时则在全部范围内解析）。未提供该选项时，遇到自定义节点会抛出 `UNSUPPORTED_CAPABILITY`。
+- `union` 表达式按文档顺序匹配任一分支，且不包含重复节点。
 
-#### `shownText`
+#### 自定义定位器节点
 
-`text` 查询用于读取节点的字符串：它的 `text`，或在 `text` 省略或为空白时的 `name`。
+`LocatorExpression` 包含 `query`、`filter`、`index`、`union` 四种类型，以及一个开放节点 `custom`，用于表达共享词汇表未涵盖的内容：例如平台选择器，或嵌套文档/WebView 内的查询。`query` 节点的类型为 `role`、`label`、`placeholder`、`text`、`displayValue` 或 `testId`。
 
-```ts
-export function shownText(node: Pick<SemanticNode, 'name' | 'text'>): string | undefined;
-```
+| `custom` 字段 | 说明 |
+| --- | --- |
+| `type` | 引擎为此类节点定义的名称，例如 `selector` 或 `frame`。 |
+| `value` | 节点的负载数据，为 JSON 值。 |
+| `source` | 此节点包裹的表达式，例如 frame 或 WebView 内部的查询。 |
+| `scope` | 此节点运行的作用域，从该作用域匹配的每个节点开始解析。 |
 
-```ts
-shownText({ name: 'Words', text: '5' }); // '5'
-shownText({ name: 'Close' }); // 'Close'
-```
+- core 会原样将自定义节点传给 `locate`，绝不读取 `type` 或 `value`，但会遍历 `source` 和 `scope` 以生成描述、执行脱敏和缺失检查。
+- 带有 `scope` 的节点会从作用域匹配的每个节点出发解析，就像平台链式拼接多个选择器一样。网页端引擎的 `screen.locator(selector, { within })` 通过 [`customLocator`](#context-and-screen-members) 构建此类节点，`resolveExpression` 则会将作用域的后代传给其 `custom` 回调。
+- 自行解析表达式的引擎必须遵守每个 `scope`：忽略它会导致在整个屏幕范围内匹配。
 
-自行实现文本匹配的引擎应调用它，使其 `getByText` 与 `resolveExpression` 保持一致。
+带有 `visible: true` 的 `SemanticQuery` 必须只匹配 `states.hidden` 不为 `true` 的节点（省略 `states.hidden` 的已存在节点视为可见）。请使用与引擎在 `SemanticNode` 上报告的相同判断逻辑，确保 `getByText('x', { visible: true })` 与 `toBeVisible()` 永不矛盾。无论该查询处于表达式中的何处（包括在 scope、filter 或 index 之下），都必须应用此规则。
 
 #### `urlMatches`
 
-以 `toHaveURL` 的方式比较当前 URL 与预期 URL。
+类似 `toHaveURL` 的当前 URL 与期望 URL 对比函数。
 
 ```ts
 export function urlMatches(
   current: string,
   expected: string | RegExp,
-  baseHref: string,
+  baseHref?: string,
   ignoreCase?: boolean,
 ): boolean;
 ```
@@ -1423,59 +1543,70 @@ export function urlMatches(
 urlMatches('https://shop.test/cart', '/cart', 'https://shop.test/'); // true
 ```
 
-`ignoreCase` 的行为与定位器匹配器中的相同。
+`ignoreCase` 的行为与定位器匹配器一致。
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | `expected` 既不是字符串，也不是 `RegExp`，与 `toTextPattern` 相同。 |
+| `INVALID_ARGUMENT` | `expected` 既不是字符串也不是 `RegExp`（与 `toTextPattern` 一致）。 |
+
+#### `resolveNavigationUrl`
+
+用于测试或智能体导航 URL 的浏览器解析规则，适用于 `navigate` 以及自主发起导航的扩展成员（如 `screen.navigate`）。基于应用的基准 URL [`EngineApp.base`](#engineapp) 解析 `input`，并拒绝除 `http:`、`https:` 和精确的 `about:blank` 之外的所有协议。
+
+```ts
+export function resolveNavigationUrl(input: string, base: NormalizedBaseUrl | undefined): { url: string };
+```
+
+```ts
+const { url } = resolveNavigationUrl('/cart', app.base);
+```
+
+- 允许任意 `http(s)` 源：毕竟用户点击链接同样可以跳转到其他源。
+- 仅当基准 URL 本身是文件时才允许 `file:` URL，且仅限该文件所在目录或其子目录中的文件，绝不允许目录本身。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `APP_URL_REQUIRED` | 传入相对路径 `input` 但没有 `base`。 |
+| `POLICY_DENIED` | URL 格式错误、协议被拒绝，或文件超出允许目录范围。 |
 
 #### 站点辅助函数
 
-`siteOf` 读取主机名的可注册域名，即 `EngineAppInfo.site` 采用的形式。`sameSite` 判断 URL 是否属于某个站点。
+`sameSite` 用于判断某个 URL 是否属于某个站点（即可注册域名，例如 [`EngineApp.site`](#engineapp)）。
 
 ```ts
-export function siteOf(hostname: string): string;
 export function sameSite(url: string | URL, site: string): boolean;
-```
-
-#### `isRefusedLinkScheme`
-
-判断链接的协议是否属于应用链接不得使用的协议：`file:`、`data:`、`javascript:`、`view-source:`、`blob:` 或 `filesystem:`。打开应用链接（`session.openLink`）的引擎会以 `POLICY_DENIED` 拒绝这些协议，与 `app.open` 配合 `app.linkBase` 时的行为相同。
-
-```ts
-export function isRefusedLinkScheme(protocol: string): boolean;
-```
-
-```ts
-if (isRefusedLinkScheme(new URL(link).protocol)) throw new ConfigurationError('POLICY_DENIED', 'refused link scheme');
 ```
 
 #### `pollCondition`
 
-断言轮询：持续轮询直到某次读取观察到条件成立，或在取反时观察到条件不成立。
+断言轮询：持续等待直到读取结果满足条件，或（在取反时）不满足条件。
 
 ```ts
 export function pollCondition(options: PollConditionOptions): Promise<void>;
 ```
 
 ```ts
-const deadline = new Deadline(context.timeouts.assertion);
-await pollCondition({
-  deadline,
-  signal: context.signal,
-  negated: false,
-  evaluate: async () => (await read(context.operation(deadline.remaining()))) === 'Paid',
-  onTimeout: (cause) => new TestError('ASSERTION_FAILED', 'status never became Paid', { cause }),
+const toHaveStatus = step({ name: 'kiosk.toHaveStatus', kind: 'assertion', timeout: 'assertion' }, async (call, expected: string) => {
+  const deadline = new Deadline(call.timeoutMs);
+  await pollCondition({
+    deadline,
+    signal: call.signal,
+    negated: false,
+    evaluate: async () => (await read({ ...call, timeoutMs: Math.max(1, deadline.remaining()) })) === expected,
+    onTimeout: (cause) => new TestError('ASSERTION_FAILED', `status never became ${expected}`, { cause }),
+  });
 });
 ```
 
-- 用 `deadline` 限制 `evaluate` 发起的每次读取（`context.operation(deadline.remaining())`）。使用操作超时时间的读取可能超过断言自身的超时时间。
-- 它在 0、20 和 50 ms 时读取，然后在从开始时刻起每隔 100 ms 的整数倍时间点读取。操作和 `waitFor` 也以同样的方式等待节点。
-- `evaluate` 产生的 `OPERATION_TIMEOUT` 会按[截止时间附近的超时](#timeouts-at-a-deadline)中的规则结束轮询。`onTimeout(cause)` 用它构造失败错误。
+- 请用 `deadline` 约束 `evaluate` 中的每次读取。按操作超时运行的读取可能会超过断言自身的超时。
+- 当条件暂时无法评估时，`evaluate` 可以返回 `undefined`：无论是否取反，轮询都会继续等待。
+- 它会在开始后的 0、20、50 ms 处读取，之后每隔 100 ms 读取一次。操作和 `waitFor` 等待节点的方式与此相同。
+- `evaluate` 抛出的 `OPERATION_TIMEOUT` 会按[截止时间附近的超时](#timeouts-at-a-deadline)中的规则结束轮询，并由 `onTimeout(cause)` 构造失败错误。
+- 当至少完成过一次读取后，`signal` 因调用预算耗尽而中止时，轮询同样以 `onTimeout` 结束，而非裸超时。调用的信号会在同等预算的截止时间到达那一刻中止。
 
 #### `validateJsonValue`
 
-检查值是否为纯 JSON。
+校验某个值是否为纯 JSON。
 
 ```ts
 export function validateJsonValue(value: unknown, label: string, rules?: JsonValueRules): void;
@@ -1485,17 +1616,17 @@ export function validateJsonValue(value: unknown, label: string, rules?: JsonVal
 validateJsonValue(result, 'kiosk.evaluate result', { maxDepth: 32 });
 ```
 
-- 顶层的 `undefined` 可以通过。
-- `rules.onSecret` 用自己的错误替代 `Secret` 引发的 `POLICY_DENIED`；`rules.maxDepth` 限制嵌套深度。
+- 顶层 `undefined` 可以通过校验。
+- `rules.onSecret` 可用自定义错误替换遇到 `Secret` 时抛出的 `POLICY_DENIED`；`rules.maxDepth` 限制嵌套深度上限。
 
-| 抛出的错误 | 触发条件 |
+| 抛出错误 | 发生条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 包含非有限数字、循环引用、非普通对象或数组的对象，或内部包含函数、symbol、bigint、`undefined`。消息中会注明 `label`。 |
-| `POLICY_DENIED` | 遇到 `Secret`，除非 `rules.onSecret` 抛出自己的错误。 |
+| `INVALID_ARGUMENT` | 非有限数字、循环引用、非纯对象或非数组的对象，或内部包含函数、symbol、bigint 或 `undefined`。错误消息会包含 `label`。 |
+| `POLICY_DENIED` | 包含 `Secret`（除非 `rules.onSecret` 抛出了自定义错误）。 |
 
 #### `rejectUnknownKeys`
 
-遇到 `value` 中第一个不属于 `keys` 的自有键时抛出错误：这是运行器检查自身配置对象的方式，可用于引擎工厂的选项。
+当 `value` 中存在不在 `keys` 中的自有键时，针对第一个未知键抛出错误：运行器对自身配置对象执行的就是这项检查，适用于校验引擎工厂的选项。
 
 ```ts
 export function rejectUnknownKeys(
@@ -1511,49 +1642,12 @@ rejectUnknownKeys('web()', options, ['browser', 'viewport']);
 // web() has unknown key "viewprt"; did you mean "viewport"?
 ```
 
-- 如果某个已知键看起来可能是拼写错误的正确形式，消息会指出最接近的已知键，否则列出所有已知键。
-- 对于测试传给测试夹具方法的对象，将 `code` 设为 `'INVALID_ARGUMENT'`。
-
-#### `checkLaunchArguments`
-
-运行器对测试目标的 `app.launchArguments` 执行的结构检查，可用于测试手动请求的启动，例如 `device.openApp(app, { launchArguments })`。返回移除所有值为 `undefined` 的对象属性后的参数，或抛出错误；列表中的 `undefined` 项会像其他非字符串项一样被拒绝。
-
-```ts
-export function checkLaunchArguments(
-  label: string,
-  declared: unknown,
-  code?: 'INVALID_CONFIG' | 'INVALID_ARGUMENT', // default: 'INVALID_CONFIG'
-): ResolvedLaunchArguments | undefined;
-```
-
-```ts
-const launchArguments = checkLaunchArguments('device.openApp({ launchArguments })', options.launchArguments, 'INVALID_ARGUMENT');
-// device.openApp({ launchArguments }).env must be a string, number, boolean, or array of strings, got null
-```
-
-- 列表存放字符串。对象将非空名称映射到字符串、绝对值小于 2^53 的有限数字、布尔值或字符串列表。名称不得包含控制字符，且内部除空格外不得有其他空白字符。任何位置都不得包含 NUL 字符。
-- 对象的参数名不得以连字符开头：请写 `AppleLocale`，而不是 `-AppleLocale`。引擎会添加连字符，因此以连字符开头的名称会失败。
-- 引擎在该检查之后使用相同的 `code` 追加其平台的规则。
-
-#### `appleUserDefaults`
-
-将启动参数转换为 iOS 或 macOS 应用的进程参数。列表保持不变。对象中的每个条目都会转换为 `NSUserDefaults` 可读取的 `-name value` 形式。将结果传给启动命令即可。
-
-```ts
-export function appleUserDefaults(launchArguments: ResolvedLaunchArguments): readonly string[];
-```
-
-```ts
-appleUserDefaults({ AppleLanguages: ['fr', 'en-GB'], e2e: true, offset: -1, mode: '(draft)' });
-// ['-AppleLanguages', '(fr, en-GB)', '-e2e', 'YES', '-offset', '"-1"', '-mode', '"(draft)"']
-```
-
-- 布尔值转换为 `YES` 或 `NO`。列表转换为旧式 plist 数组。
-- 当字符串或数字仅包含字母、数字和 `_ $ / : . -` 且不以 `-` 或 `//` 开头时，直接裸写。其他值会加引号，并对 `\` 和 `"` 进行转义。该规则同样适用于列表中的每一项，因此 `{ cdn: ['//cdn.example'] }` 会转换为 `-cdn ("//cdn.example")`。
+- 如果存在可能的拼写相近键，错误消息会提示最接近的已知键；否则列出所有已知键。
+- 对于测试传递给扩展成员的对象，请将 `code` 设为 `'INVALID_ARGUMENT'`。
 
 #### `rejectUnknownOptions`
 
-拒绝测试夹具方法或匹配器不接受的选项键，让 JavaScript 调用方传入不支持的选项时失败，而不是按默认值运行。
+拒绝扩展成员或匹配器不接受的选项键，防止 JavaScript 调用方传入不受支持的选项时静默回退为默认行为。
 
 ```ts
 export function rejectUnknownOptions(
@@ -1568,25 +1662,17 @@ export function rejectUnknownOptions(
 rejectUnknownOptions('kiosk.print', options, ['copies']);
 ```
 
-- 对于定位器选项，将 `code` 设为 `INVALID_LOCATOR`。
-- `options` 必须是普通对象或 `undefined`；类实例或数组会被拒绝。
-- 不可枚举的自有键也计入检查。
-
-#### `obj`
-
-移除值为 `undefined` 的键，使由可选输入构造的结果符合精确可选属性类型。
-
-```ts
-obj({ a: 1, b: undefined, c: 3 }); // { a: 1, c: 3 }
-```
+- 对于定位器选项，请将 `code` 设为 `'INVALID_LOCATOR'`。
+- `options` 必须是纯对象或 `undefined`；类实例或数组会被拒绝。
+- 不可枚举的自有键同样计为键。
 
 #### 时间辅助函数
 
 ```ts
 export function raceAbort<T>(work: Promise<T> | (() => Promise<T>), signal: AbortSignal, label: string): Promise<T>;
+export function callAborted(signal: AbortSignal, label: string): EngineError;
 export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => Error): Promise<T>;
 export function sleep(ms: number, signal?: AbortSignal): Promise<void>;
-export function stepTimeout(timeout: unknown, api: string): number | undefined;
 export function withinCleanupBudget(
   promise: Promise<unknown>,
   budget: { readonly signal: AbortSignal; readonly timeoutMs: number },
@@ -1594,113 +1680,166 @@ export function withinCleanupBudget(
 ```
 
 ```ts
-await raceAbort(() => client.tap(ref.id), context.signal, 'kiosk tap');
-const operation = context.operation(stepTimeout(options?.timeout, 'kiosk.print'));
+await raceAbort(() => session.tap(ref.id), call.signal, 'kiosk tap');
 ```
 
-- `raceAbort` 在 `signal` 中止时放弃等待。传入一个延迟执行函数，以便在派发前检查取消状态。
-- `withTimeout` 让 Promise 与超时竞争，并抛出 `onTimeout` 构造的错误。
-- `sleep` 等待 `ms`，并在 `signal` 中止时立即拒绝：如果信号携带的中止原因是运行器错误则以该错误拒绝，否则以 `CANCELLED` 拒绝。等待某个条件时请改用 `pollCondition`。
-- `stepTimeout` 将调用自身的 `timeout` 选项转换为 `context.operation` 的预算：`0` 表示等待到测试超时，在 `afterEach` 中则等待到 `cleanupTimeout`；负值、`NaN` 或无限值会产生 `INVALID_ARGUMENT`。
-- `withinCleanupBudget` 永远不会拒绝。Promise 结束时（包括失败）、`signal` 中止时，或经过 `timeoutMs` 时，它都会完成。
+- `raceAbort` 在 `signal` 中止时放弃等待，并抛出 `callAborted` 根据中止原因构造的错误；即使 `work` 先行以自身的 `CANCELLED`（例如共享同一信号的 `sleep`）拒绝也是如此。传入无参函数（thunk）可在派发前先检查是否已取消。
+- `callAborted` 为信号已中止的调用构造错误：预算耗尽时返回 `OPERATION_TIMEOUT`（来自任意契约副本的 `OPERATION_TIMEOUT` 原因——若来自当前副本则原样返回——或 `AbortSignal.timeout` 的 `TimeoutError`），否则返回 `CANCELLED`。
+- `withTimeout` 将 Promise 与超时竞态，超时后抛出 `onTimeout` 构造的错误。
+- `sleep` 等待 `ms` 毫秒，在 `signal` 中止时立即拒绝：若中止原因是运行器错误则原样抛出，否则抛出 `CANCELLED`。等待条件成立请改用 `pollCondition`。
+- `withinCleanupBudget` 绝不会拒绝。当 Promise 结束（包括失败）、`signal` 中止或 `timeoutMs` 到期时即解析。
+
+#### `CallBudget`
+
+单次调用的预算管理：包含截止时间、每次输入前的检查，以及是否已有输入发出（据此决定失败的上报方式）。
+
+```ts
+export class CallBudget {
+  constructor(call: EngineCall, label: string, translate?: CallFailureTranslation);
+  readonly call: EngineCall;
+  readonly label: string;
+  readonly deadline: Deadline;
+  readonly waits: Deadline;
+  readonly sent: boolean;
+  live(): boolean;
+  check(): void;
+  send<T>(input: () => Promise<T>): Promise<T>;
+  withdraw(): () => void;
+  run<T>(work: () => Promise<T>): Promise<T>;
+}
+export type CallFailureTranslation = (cause: unknown, label: string, committed: boolean) => Error;
+export function translateCallFailure(cause: unknown, label: string, committed: boolean): Error;
+export function waitDeadline(timeoutMs: number): Deadline;
+```
+
+```ts
+async tap(ref: NodeRef, call: EngineCall) {
+  const budget = new CallBudget(call, 'kiosk tap', kioskTranslate);
+  return budget.run(async () => {
+    const node = await session.find(ref.id); // nothing sent yet: a timeout here is OPERATION_TIMEOUT
+    await budget.send(() => session.tap(node));
+  });
+}
+```
+
+| 成员 | 说明 |
+| --- | --- |
+| `deadline` | 调用结束的截止时间。 |
+| `waits` | 略早于 `deadline`（`waitDeadline`），供调用内部的等待使用，使其能够报告所等待的具体内容，而非裸超时。 |
+| `check()` | 调用被取消时抛出 `CANCELLED`，预算耗尽时抛出 `OPERATION_TIMEOUT`。`live()` 执行相同检查但不抛出异常。 |
+| `send(input)` | 先检查，再执行一次输入。此后 `sent` 变为 `true`，超时、取消或可重试失败都会转为 `ACTION_MAY_HAVE_COMMITTED`，运行器绝不会重试它。 |
+| `withdraw()` | 撤销 `send` 的已发送标记，用于最终确认未送达任何目标的输入（例如被拒绝）；返回一个用于重新标记已发送的函数。仅适用于调用中的第一次输入。 |
+| `run(work)` | 先检查，然后在截止时间和调用信号约束下执行 `work`，并在失败时将错误与 `sent` 交给 `translate`。 |
+
+`translate` 默认为 `translateCallFailure`：它会原样保留运行器错误以及来自任意契约副本的 `EngineError`，应用 `send` 所述的规则，并将其他错误转为 `ENGINE_FAILURE`（若输入已发出则转为 `ACTION_MAY_HAVE_COMMITTED`）。拥有自有错误类型（例如底层协议的“节点已消失”）的引擎应先映射这些错误，再将其余错误交给 `translateCallFailure`。
 
 #### `isSecret`
 
-对于既接受 `secrets.get()` 句柄也接受字符串的选项，用它区分两者。
+区分 `secrets.get()` 句柄与普通字符串，供必须拒绝无法保护的机密值的成员使用（例如不针对特定输入框的键盘输入）。
 
 ```ts
-const password = isSecret(options.password)
-  ? await context.resolveSecret(options.password)
-  : options.password;
+if (isSecret(text)) throw new ConfigurationError('POLICY_DENIED', 'kiosk.keyboard.type cannot take a secret: fill it into a field');
 ```
 
-### 状态
+#### `keyLabel`
 
-与平台无关的状态捕获和恢复，为 `test.setup` 会话和 `session:` 选项提供支持。
-
-| 成员 | 功能 |
-| --- | --- |
-| `capture(context)` | 将界面的持久化状态捕获为 `EngineState`。 |
-| `restore(state, context)` | 用 `state` 替换界面的全部持久化状态。 |
+用于已按下按键的步骤标签，与 core 的 `screen.keyboard.press` 记录方式一致。将其传给你自己的 `press` 步骤，避免一连串单键按压把输入的值拼写进报告中。
 
 ```ts
-state: {
-  async capture(context) {
-    return { format: 'kiosk-storage', version: 1, data: await client.exportStorage(context) };
+press: step({ name: 'screen.keyboard.press', label: keyLabel }, (call, key: string) => kiosk.press(key, call)),
+```
+
+- 具名按键（`Enter`、`ArrowDown`、`KeyA`、`F12`、`ShiftLeft`）或由修饰键与单个按键组成的组合键（`Shift+Tab`、`ControlOrMeta+a`）按原样显示。
+- 其他所有内容（例如单个字符，或类似 `Hunter22` 的首字母大写词）按长度显示：`1 char`、`8 chars`。
+- 非字符串值标记为 `''`，确保机密值句柄绝不会被转为文本。
+
+### 存储
+
+平台无关的持久化存储，支撑 `test.setup` 会话、`session:` 选项和 [`context.storage`](/reference/context)。
+
+| 成员 | 作用 |
+| --- | --- |
+| `get(call)` | 将句柄的持久化存储读取为 `EngineStorageData`。 |
+| `set(storage, call)` | 用 `get` 返回的数据完全替换句柄的持久化存储。 |
+
+```ts
+storage: {
+  async get(call) {
+    const bytes = await session.exportStorage({ signal: call.signal });
+    return { data: new Blob([bytes]) };
   },
-  async restore(state, context) {
-    await client.replaceStorage(state.data, context);
+  async set(storage, call) {
+    await session.replaceStorage(new Uint8Array(await storage.data.arrayBuffer()), { signal: call.signal });
   },
 },
 ```
 
 <Warning>
-快照就是凭据，包含用于在被测应用中进行身份验证的 Cookie、令牌和存储。引擎不得自行持久化、缓存或记录快照，不得在错误消息中回显快照内容，且必须将 `restore` 视为替换，绝不能合并，以免恢复的会话泄漏到下一次尝试。
+存储属于凭据：它包含用于对被测应用进行身份验证的 Cookie、令牌和应用数据。引擎绝不能自行持久化、缓存或记录这些数据，绝不能在错误消息中回显其内容，且必须将 `set` 实现为完全替换而非合并，以免已恢复的会话泄漏到下一次尝试中。
 </Warning>
 
 ```ts
-export interface EngineState {
-  readonly format: string;
-  readonly version: number;
-  readonly data: unknown;
+export interface EngineStorageData {
+  readonly data: Blob;
   readonly expiresAt?: string;
 }
 
-export interface EngineStateCapability {
-  capture(context: OperationContext): Promise<EngineState>;
-  restore(state: EngineState, context: OperationContext): Promise<void>;
+export interface EngineStorage {
+  get(call: EngineCall): Promise<EngineStorageData>;
+  set(storage: EngineStorageData, call: EngineCall): Promise<void>;
 }
 ```
 
-准备测试会捕获一份快照，普通测试则在启动时恢复它。从 `capture` 返回的那一刻起，快照归测试执行框架所有。它会在静态存储时加密快照，将其绑定到运行、测试目标、引擎和应用身份，并在运行结束时删除它。它绝不会记录、报告、摘要计算快照，也不会将其发送给模型。
+准备测试会读取存储；普通测试则在句柄打开后立即在启动预算内恢复它。从 `get` 返回那一刻起，这些字节归测试执行框架管理。框架会使用每次运行独立的密钥对其进行静态加密，将其绑定到引擎、引擎版本、平台和应用标识，并在运行结束后删除；绝不会记录、报告、计算摘要或将其发送给模型。`context.storage.get()` 会将这些字节原样交给测试或程序，`context.storage.set()` 和 `launch(engine, { storage })` 则将其传回给 `set`。
 
 | 字段 | 说明 |
 | --- | --- |
-| `format` | 引擎定义的格式名称。 |
-| `version` | 格式版本。配合 `format`，可让引擎拒绝无法再读取的快照。 |
-| `data` | 测试执行框架从不检查的不透明 JSON。 |
-| `expiresAt` | 引擎所知的状态最早失效时刻（如已知）。 |
+| `data` | 不透明字节的 `Blob`，测试执行框架绝不检查其内容。建议在其中写入格式标记，以便引擎拒绝已无法读取的旧格式存储。 |
+| `expiresAt` | 如果引擎知道存储何时失效，可提供 ISO-8601 时间戳。超过该时间后，会话存储将拒绝使用它。 |
 
 ### 产物
 
-捕获证据：截图保存在尝试目录下，视频保存在该目录或提供方处。
+证据捕获：截图，以及由引擎录制或由提供方保存的视频。
 
 | 成员 | 返回值 |
 | --- | --- |
-| `screenshot(label, context, options?)` | `Promise<string>` |
-| [`startVideo(context)`](#videos) | `Promise<void>` |
-| [`stopVideo(context)`](#videos) | `Promise<readonly VideoSegment[]>` |
+| `screenshot(options, call)` | `Promise<Blob>` |
+| [`startVideo(call)`](#videos) | `Promise<void>` |
+| [`stopVideo(call)`](#videos) | `Promise<readonly VideoSegment[]>` |
 
-`screenshot` 是必需的，返回其写入文件的路径。截图应已脱敏：在源头遮蔽安全字段。所有路径都相对于引擎在 `startAttempt` 中收到的尝试产物目录。只有声明了 `fullPageScreenshots` 的引擎才会收到 `options`：按视口截图相同的像素密度截取整个页面，并可按页面 CSS 像素中的 `clip` 裁剪。请遮蔽页面上的每个安全字段，而不仅是视口内的字段；如果 `clip` 完全不在页面上，请抛出 `TestError('INVALID_ARGUMENT')`。
+`screenshot` 为必填项，返回类型为 `image/png` 的 PNG `Blob`；文件命名和写入由测试执行框架负责。截图必须已脱敏：请在源头遮罩所有安全字段。带有 `options.fullPage` 时，以视口截图相同的像素密度截取整个页面，并在提供了 `options.clip` 时按页面的 CSS 像素裁剪。必须遮罩整个页面上的所有安全字段，而不仅限视口内的字段。针对视口的 `clip` 不会携带 `fullPage`，由测试执行框架自行裁剪。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | 界面不支持 `fullPage` 截图。 |
+| `INVALID_ARGUMENT`（作为 `TestError`） | `clip` 区域完全不在页面内。 |
+| `ENGINE_FAILURE`（由测试执行框架抛出） | `screenshot` 返回了非空 `Blob` 之外的值。 |
 
 ```ts
 artifacts: {
-  async screenshot(_label, context) {
-    // The label comes from test code, so it never becomes part of the path.
-    shots += 1;
-    const path = `screenshots/${String(shots).padStart(3, '0')}.png`;
-    await client.capture(join(artifactsDir, path), context);
-    return path;
+  async screenshot(_options, call) {
+    const png = await session.capturePng({ signal: call.signal });
+    return new Blob([png], { type: 'image/png' });
   },
 },
 ```
 
 ```ts
 export interface EngineArtifacts {
-  screenshot(label: string | undefined, context: OperationContext, options?: EngineScreenshotOptions): Promise<string>;
-  startVideo?(context: OperationContext): Promise<void>;
-  stopVideo?(context: OperationContext): Promise<readonly VideoSegment[]>;
+  screenshot(options: EngineScreenshotOptions, call: EngineCall): Promise<Blob>;
+  startVideo?(call: EngineCall): Promise<void>;
+  stopVideo?(call: EngineCall): Promise<readonly VideoSegment[]>;
 }
 
 export interface EngineScreenshotOptions {
-  readonly fullPage: true;
+  readonly fullPage?: boolean;
   readonly clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 }
 
 export type VideoSegment = VideoFile | VideoLink;
 
 export interface VideoFile {
-  readonly path: string;
+  readonly data: Blob;
   readonly startedAt: string;
 }
 
@@ -1713,241 +1852,232 @@ export interface VideoLink {
 
 #### 视频
 
-对于[视频模式](/reference/config#video)要求录制的尝试，以及每次 [`app.startRecording()`](/reference/app#startrecording) 调用，运行器都会调用 `startVideo`，因此一次尝试可能多次开始和停止录制，但绝不会重叠。它会在下次开始前移动停止操作返回的文件。
+运行器会为启用了录制的[视频模式](/reference/config#video)的尝试以及每次 [`screen.startRecording()`](/reference/screen#screen-startrecording) 调用 `startVideo`，因此同一个句柄可能会多次开始和停止录制，但绝不会重叠。运行器会在下一次开始之前写出上一次停止返回的视频文件。
 
-- `startVideo` 在 `startAttempt` 和所有会话恢复之后运行，使用启动预算。
-- `stopVideo` 在 `endAttempt` 之前运行，使用清理预算。
-- 显式设置视频模式时，`startVideo` 失败会导致启动失败，`stopVideo` 失败会导致清理失败。使用默认模式时，任一操作失败都会静默丢弃视频。
-- 运行器决定保留哪些录制，并删除尝试不保留的文件。
-- 尚无内容可显示的界面（例如尚未打开页面）可以推迟捕获，直到有内容可显示为止。每个片段都会标明其开始时间。
-- `stopVideo` 按顺序返回写入的每个片段。通常情况下只有一个片段。录制与页面绑定的界面会为本次尝试显示过的每个页面返回一个片段，因为重启或重置状态会打开新页面。从未显示过任何内容的尝试返回空数组。
+- `startVideo` 在 `launch` 以及任何会话恢复之后运行，计入启动预算。
+- `stopVideo` 在句柄关闭之前运行，计入清理预算。
+- 当视频模式被显式设置时，`startVideo` 失败会导致启动失败，`stopVideo` 失败会导致清理失败。在默认模式下，任一方法失败都会静默丢弃视频。
+- 运行器决定保留哪些录制，并删除当前尝试无需保留的文件。
+- 如果界面尚未有任何可显示内容（例如尚未打开页面），可以推迟捕获直至有内容为止。每个视频分段都会标明其开始时间。
+- `stopVideo` 按顺序返回所有已写入的分段。常见情况是返回 1 个分段。录制绑定到单个页面的界面会为句柄展示过的每个页面返回一个分段，因为重启或存储重置会打开新页面。从未显示过任何内容的句柄返回空数组。
 
-| 片段字段 | 说明 |
+| 分段字段 | 说明 |
 | --- | --- |
-| `path` | `VideoFile` 的路径，相对于尝试产物目录。如果路径是绝对路径或超出了该目录，停止操作会以 `ENGINE_FAILURE` 失败。 |
-| `url` | `VideoLink` 的 `http(s)` URL，指向托管服务保存的录制。报告会链接到它，运行器绝不下载它。 |
-| `mediaType` | 该 URL 提供的内容的媒体类型：`video/mp4`，或播放器页面的 `text/html`。 |
-| `startedAt` | 片段开始录制的时间，ISO 时间戳格式。其第一帧位于该时刻或紧随其后。 |
-
-#### 提供方录制
-
-从托管服务租用浏览器或设备的引擎，可以让服务录制尝试以替代自行捕获，就像 [`BrowserProvider.record`](/reference/web#recording-on-the-provider) 和 [`DeviceProvider.record`](/mobile#hosted-devices) 那样。`stopProviderRecording` 将提供方的录制转换为 `VideoSegment`。
-
-```ts
-async stopVideo(context) {
-  if (recording === undefined) return [];
-  return [await stopProviderRecording(recording, { artifactsDir, provider: 'browser provider "kernel"', leaseId, signal: context.signal })];
-},
-```
-
-- `isProviderRecording(value)` 判断提供方的 `record` 返回结果是否为录制对象：包含可解析的 `startedAt` 和 `stop`。保存录制对象前应先检查，让格式错误的录制在开始时就失败并指明名称，而不是到停止时才失败。
-- `stopProviderRecording` 创建本次尝试的 `video` 目录，并将该目录传给 `stop`。文件必须是该目录下已存在文件的普通文件名；链接必须是带媒体类型的 `http(s)` URL。
-- 它返回 `{ path: 'video/<file>', startedAt }` 或 `{ url, mediaType, startedAt }`，供 `stopVideo` 返回。
-- target 参数的类型以 `ProviderRecordingTarget` 导出。
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `ENGINE_FAILURE` | `stop` 抛出错误或返回其他内容。消息中会注明提供方和租约。 |
-
-```ts
-export interface ProviderRecordContext {
-  readonly runId: string;
-  readonly targetName: string;
-  readonly attemptId: string;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly signal: AbortSignal;
-}
-
-export interface ProviderRecording {
-  readonly startedAt: string;
-  stop(context: ProviderRecordingStopContext): Promise<ProviderRecordingResult>;
-}
-
-export interface ProviderRecordingStopContext {
-  readonly dir: string;
-  readonly signal: AbortSignal;
-}
-
-export type ProviderRecordingResult =
-  | { readonly file: string }
-  | { readonly url: string; readonly mediaType: string };
-
-export function isProviderRecording(value: unknown): value is ProviderRecording;
-
-export function stopProviderRecording(
-  recording: ProviderRecording,
-  target: {
-    readonly artifactsDir: string;
-    readonly provider: string;
-    readonly leaseId: string;
-    readonly signal: AbortSignal;
-  },
-): Promise<VideoSegment>;
-```
-
-| 字段 | 说明 |
-| --- | --- |
-| `ProviderRecordContext` | 每次录制视频的尝试传给提供方 `record` 的上下文。其 `env` 是运行的环境变量，与提供方 `acquire` 看到的一致。其 `signal` 在尝试取消或启动预算耗尽时中止。 |
-| `ProviderRecording.startedAt` | 录制开始的时间，ISO 时间戳格式。其第一帧位于该时刻或紧随其后。 |
-| `ProviderRecordingStopContext` | 每次录制传给 `stop` 的上下文。`dir` 是已创建的绝对目录，以文件形式写入的录制放入其中。`signal` 在清理预算耗尽时中止。 |
-| `target.artifactsDir` | 尝试产物的绝对目录路径。 |
-| `target.provider` | 错误消息中使用的提供方名称：`browser provider "kernel"`。 |
+| `data` | `VideoFile` 的视频数据，类型为 `video/webm` 或 `video/mp4`，据此决定文件扩展名。测试执行框架会将其写入本次尝试的目录。`node:fs` 的 `openAsBlob(file, { type: 'video/webm' })` 可在不读入内存的情况下移交磁盘文件；请保留该文件直至句柄被释放。 |
+| `url` | `VideoLink` 的 `http(s)` URL，用于托管服务保存的录制。报告会直接链接到它，运行器绝不下载。 |
+| `mediaType` | 该 URL 提供内容的媒体类型：`video/mp4`，或播放器页面的 `text/html`。 |
+| `startedAt` | 该分段开始录制的 ISO 时间戳。第一帧位于该时间点或紧随其后。 |
 
 #### 脱敏
 
-- 视频不会进行遮罩处理，并携带 `redaction: 'incomplete'`。
-- 引擎附加的 `download` 是应用的原始字节。当会话已知某个机密值时，运行器会重写文本下载文件（`.txt`、`.csv`、`.json`、`.html`），并标为 `complete`。
-- 其他所有下载文件都保留原始字节，并携带 `redaction: 'incomplete'`。
+- 视频未经遮罩，并带有 `redaction: 'incomplete'` 标记。
+- `download` 事件报告的文件是应用产出的原始字节。当会话知晓机密值时，运行器会重写文本类文件（`.txt`、`.csv`、`.json`、`.html`）并将其标记为 `complete`。
+- 其他所有下载文件保留原始字节并带有 `redaction: 'incomplete'` 标记。
 
-### 引擎提供的测试夹具
+### 扩展
 
-引擎通过 `fixtures` 为测试夹具提供具名接口。每个键都会成为一个测试夹具名称和能力名称。对测试来说，它与 `app` 和 `screen` 一样是[内置测试夹具](/reference/test#fixtures)。
+句柄的 `extend(step, screen)` 为自动化上下文、其应用以及每个屏幕添加平台操作。运行器在测试中将这些同一批对象暴露为 `context`、`app` 和 `screen`。请为 context、app 和 screen 扩展返回纯对象，core 会复制它们的自有属性。引擎还可以报告 `context.metadata` 并向智能体提供工具。
 
 ```ts title="src/index.ts"
-fixtures: {
-  printer: (context) =>
-    context.fixture(
-      'printer',
-      {
-        async print(text: string): Promise<void> {
-          await client.print(text, context.operation());
-        },
+import { defineEngine } from 'e2e/engine';
+
+defineEngine({
+  // ...
+  async start() {
+    return {
+      async launch() {
+        const session = await openKiosk();
+        return {
+          // ...operations
+          extend(step) {
+            return {
+              context: {
+                print: step({ name: 'kiosk.print', label: (text: string) => text }, (call, text: string) => session.print(text, { signal: call.signal })),
+              },
+              metadata: { kiosk: session.model },
+            };
+          },
+          dispose: () => session.close(),
+        };
       },
-      { print: { kind: 'resource', label: (text) => text } },
-    ),
-},
-```
-
-```ts title="tests/receipt.e2e.ts"
-import { test as base } from 'e2e';
-
-const test = base.extend<{ printer: { print(text: string): Promise<void> } }>();
-
-test('prints a receipt', { platforms: ['kiosk'] }, async ({ printer }) => {
-  await printer.print('Order 42');
+      dispose: async () => {},
+    };
+  },
 });
 ```
 
-工厂每次尝试运行一次，并接收 `EngineFixtureContext`：
+```ts title="tests/receipt.e2e.ts"
+test('prints a receipt', { platforms: ['kiosk'] }, async ({ context }) => {
+  await context.print('Order 42');
+});
+```
 
-| 成员 | 用途 |
-| --- | --- |
-| `targetName` | 测试夹具服务的测试目标。 |
-| [`fixture(name, surface, operations)`](#steps) | 声明哪些方法会作为步骤记录。 |
-| `app` | 解析后的应用，以及根据基础 URL 解析导航目标的 `resolveUrl(url)`。 |
-| `timeouts` | `test`、`action` 和 `assertion` 的时间预算。 |
-| `signal` | 当前运行阶段的信号：在 `beforeEach` 和测试体期间为尝试的信号，随后每个 `afterEach` 钩子都有新的信号，以便测试体超时后拆除阶段仍能驱动应用。请在每次调用时读取；如果工厂只捕获一次，到拆除阶段时该信号已失效。 |
-| `operation(timeoutMs?)` | 每次调用对应的 `OperationContext`：操作超时（或传入的超时）加上尝试信号。 |
-| `attachArtifact(kind, relativePath)` | 注册当前步骤在尝试产物目录下生成的文件。如果路径是绝对路径或超出了该目录，会抛出 `ENGINE_FAILURE`。 |
-| `attachViewport(viewport)` | 记录当前步骤设置的视口。 |
-| `locator(expression)` | 从原始表达式（例如平台选择器）创建公共定位器。 |
-| `expressionOf(api, locator)` | 读取测试定位器背后的表达式。 |
-| `screen(scope)` | 创建屏幕作用域，其每次查询都会被 `scope` 包装，例如嵌套文档。 |
-| [`expectable(target, factory)`](#expectations) | 让 `expect(fixture)` 返回匹配器。 |
-
-| 抛出的错误 | 触发条件 |
-| --- | --- |
-| `INVALID_CONFIG` | 测试首次使用工厂时，工厂返回普通接口，而非通过 `context.fixture` 声明的接口。 |
-| `APP_URL_REQUIRED` | 在未声明 URL 的测试目标上调用 `app.resolveUrl`。 |
-| `POLICY_DENIED` | `app.resolveUrl` 使用 `http:` 和 `https:` 以外的协议（`about:blank` 除外）。 |
-| `INVALID_LOCATOR` | 调用 `expressionOf` 时传入的值不是 e2e 定位器，或来自另一个测试目标的屏幕或另一个引擎会话。消息中会注明 `api`。 |
+core 可能会在同一次尝试中以及跨复用同一句柄的多次尝试中多次调用 `extend`，因此请将状态保存在句柄上，而不是 `extend` 闭包里。这里的 `step` 绑定到了该次调用的步骤记录器和时间预算。`screen` 是指向上下文当前焦点屏幕（在调用实际运行时的焦点屏幕）的 `ScreenScope`：包含屏幕的查询和输入方法，不含 `navigate`、`back` 和 `screenshot`。`context` 成员可以通过 [`customLocator`](#context-and-screen-members) 在其上构建定位器。
 
 ```ts
-export type EngineFixtureFactory = (context: EngineFixtureContext) => object;
-
-export interface EngineFixtureContext {
-  readonly targetName: string;
-  fixture<T extends object>(name: string, surface: T, operations: FixtureOperations<T>): T;
-  readonly app: EngineAppInfo & {
-    resolveUrl(url: string): string;
-  };
-  readonly timeouts: {
-    readonly test: number;
-    readonly action: number;
-    readonly assertion: number;
-  };
-  readonly signal: AbortSignal;
-  operation(timeoutMs?: number): OperationContext;
-  attachArtifact(
-    kind: 'screenshot' | 'video' | 'download' | 'log',
-    relativePath: string,
-  ): void;
-  attachViewport(viewport: { width: number; height: number; scale: number }): void;
-  locator(expression: LocatorExpression): Locator;
-  expressionOf(api: string, locator: Locator): LocatorExpression;
-  screen(scope: (expression: LocatorExpression) => LocatorExpression): Screen;
-  expectable<T extends object, E extends object>(target: T, factory: () => E): T & Expectable<E>;
+export interface EngineExtension {
+  readonly app?: object;
+  readonly context?: object;
+  readonly metadata?: object;
+  readonly screen?: (screen: Screen, step: EngineStepFactory) => Record<string, unknown>;
+  readonly keyboard?: (core: Keyboard, step: EngineStepFactory) => Keyboard;
+  readonly agentTools?: Readonly<Record<string, AgentTool>>;
 }
 ```
 
-#### 测试夹具隔离
+| 成员 | 说明 |
+| --- | --- |
+| `context` | 平铺复制到测试的 `context` 以及 `launch()` 返回的上下文上的成员，例如 `context.cookies()` 或 `context.setLocale()`。 |
+| `app` | 平铺复制到 `app` 上、与 `open` 和 `close` 并列的成员，例如 `app.baseUrl` 或 `app.install()`。请实现你的应用类型添加到 `App` 上的每个必填方法。 |
+| [`screen`](#context-and-screen-members) | 复制到句柄每个屏幕上的成员。`navigate` 和 `back` 请实现在会话句柄上。 |
+| `keyboard` | 基于 core 的键盘（`core`）构建每个屏幕的 `screen.keyboard`：可以在 core 键盘旁附加引擎自有方法（如设备的 `isShown`），也可以替换为引擎自有的键盘实现（如接受所有键名的浏览器键盘）。省略时，屏幕使用 core 的键盘。 |
+| [`agentTools`](#agent-tools) | 在内置语法之外提供给智能体的平台专用工具。 |
 
-`isolation` 声明一次尝试所做的更改是否会保留到下一次尝试。它决定由该引擎支撑的内置测试夹具的作用域：引擎提供的测试夹具、`app` 和 `screen`。
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `ENGINE_FAILURE` | `extend` 返回了非对象，或返回了包含未知钩子（如 `aliases`）的纯对象。类实例可以保留额外状态。`app`、`context`、`metadata` 和 `agentTools` 钩子必须是纯对象；`screen` 和 `keyboard` 钩子必须是函数。 |
+| `INVALID_CONFIG` | 成员与核心成员重名（例如 `context` 上的 `platform`、`metadata`、`app`、`storage`、`screens` 或 `dispose`，或 `app` 上的 `open` 和 `close`）；`screen` 或 `keyboard` 返回了非对象；或智能体工具未通过项目工具的同等校验。 |
 
+使用 `EngineExtensionOf<C, MultiContext>` 可以一次性声明完整的上下文类型。
 ```ts
-defineEngine({ name: 'device', /* ... */ isolation: 'worker' });
+import type { ContextBase, EngineExtensionOf } from '@e2e-dev/core/engine';
+
+interface KioskContext extends ContextBase<'kiosk', { kiosk: string }> {
+  print(text: string): Promise<void>;
+}
+
+type KioskExtension = EngineExtensionOf<KioskContext>;
 ```
 
-| 值 | 含义 | 测试夹具作用域 |
-| --- | --- | --- |
-| `'attempt'`（默认） | `startAttempt` 为每次尝试提供全新的界面，例如浏览器上下文。 | 测试作用域的测试夹具。`beforeAll` 和 `afterAll` 无法读取它们。 |
-| `'worker'` | 一次尝试所做的更改会保留。设备会保留权限和已安装的应用。 | [工作进程测试夹具](/reference/test#worker-fixtures)。`beforeAll`、`afterAll` 和工作进程测试夹具可以得到它们。 |
+将 `KioskExtension` 作为 `defineEngine` 的第三个类型参数传入。此时 `context` 钩子必须提供 `print`，`metadata` 必须提供 `kiosk`。如果平台在 `app` 或 `screen` 上添加了成员，请在 `KioskContext` 上声明更具体的 `app` 或 `screen` 类型。对于多窗口句柄，请继承 `WindowScreens<MyWindow>` 并声明 `readonly screen: MyWindow`。在类型推断模式下，实现了 `observe` 和 `screens` 的句柄会自动为上下文提供窗口方法；当返回句柄上要求存在 `screens.open` 时，TypeScript 会暴露 `newScreen()`。如果你在具名上下文上声明了 `newScreen(url?: string): Promise<MyWindow>`，则每个句柄都必须实现 `screens.open`。同理，带有 `url()` 的窗口要求实现 `screens.url`。
 
-`@e2e-dev/mobile` 声明 `'worker'`。在这样的引擎上：
+`MultiContext` 默认为 `true`。对于单客户端运行时，请使用 `EngineExtensionOf<KioskContext, false>`，这样[测试的测试夹具类型](/reference/test#engine-fixtures-across-targets)在调用 `launch()` 时就会要求显式指定 `target`。
 
-- 每一轮测试套件钩子都在它自己的一次简短尝试中运行（先 `startAttempt`，再 `endAttempt`）。工作进程结束时，工作进程测试夹具的清理也是如此。让 `startAttempt` 不启动任何内容。
-- 在串行分组中，或在 `e2e mcp` 会话运行的测试中，钩子在已经打开的尝试上运行。引擎同一时间只运行一次尝试。
-- 当这次尝试无法打开，或运行被中断时，钩子会在没有这些内置测试夹具的情况下运行。参阅 [`beforeAll`](/reference/test#beforeall)。
+#### 步骤
+
+`step(options, run)` 构建每次调用记录一个步骤的成员。步骤在 `run` 开始前打开，因此同步与异步工作产生的附件和失败都会归属到该步骤。`run` 先接收受该步骤预算约束的 [`EngineCall`](#enginecall)，再接收成员的原始参数。
 
 ```ts
-export type EngineIsolation = 'attempt' | 'worker';
-```
+export type EngineStepFactory = <Args extends unknown[], Result>(
+  options: EngineStepOptions<Args>,
+  run: (call: EngineCall, ...args: Args) => Promise<Result>,
+) => (...args: Args) => Promise<Result>;
 
-#### 声明操作
+type EngineStepBudget = 'action' | 'assertion' | 'lifecycle' | 'navigation' | 'test' | number | false;
 
-`context.fixture(name, surface, operations)` 声明哪些方法会作为步骤记录。每个操作接受：
-
-| 字段 | 值 | 默认值 |
-| --- | --- | --- |
-| `kind` | `'resource'` 或 `'assertion'` | 必填 |
-| `label` | `(...args) => string` | 无 |
-| `timeout` | 毫秒数、根据参数计算的函数，或在方法自行管理截止时间时设为 `false` | `actionTimeout` |
-| `verifies` | `boolean` | 断言为 `true` |
-
-- 只有声明的异步方法会被记录。同步访问器原样透传并保持其标识不变。
-- 参数仅通过 `label` 进入报告。
-- 等待操作也可以设置 `verifies`。
-- 嵌套映射用于描述命名空间。
-- 记录功能会原地装饰对象，因此每次调用工厂时都应创建新的接口对象。
-- 运行器在调用声明的方法前就会开启步骤，因此同步和异步工作产生的附件与失败都会归属于同一个步骤。步骤关闭后才到达的工作不能附加到后续步骤。
-- 使用 `test.extend<{ name: Type }>()` 为测试夹具定义类型。
-
-```ts
-export interface FixtureOperation<Args extends unknown[] = unknown[]> {
-  readonly kind: 'resource' | 'assertion';
+export interface EngineStepOptions<Args extends unknown[]> {
+  readonly name: string;
+  readonly kind?: 'resource' | 'assertion';
   readonly label?: (...args: Args) => string;
-  readonly timeout?: number | false | ((...args: Args) => number | undefined);
+  readonly viewport?: (...args: Args) => { readonly width: number; readonly height: number; readonly scale: number } | undefined;
+  readonly timeout?: EngineStepBudget | ((...args: Args) => EngineStepBudget | undefined);
   readonly verifies?: boolean;
 }
-
-export type FixtureOperations<T extends object> = {
-  readonly [Key in keyof T]?: T[Key] extends (...args: infer Args) => Promise<unknown>
-    ? FixtureOperation<Args>
-    : T[Key] extends object ? FixtureOperations<T[Key]> : never;
-};
 ```
+
+| 选项 | 取值 | 默认值 |
+| --- | --- | --- |
+| `name` | 点分隔的小驼峰标识符，例如 `screen.navigate` | 必填 |
+| `kind` | `'resource'` 或 `'assertion'` | `'resource'` |
+| `label` | `(...args) => string` | 无 |
+| `viewport` | 接收参数并返回成功后需记录的视口对象的函数，或返回 `undefined` | 无 |
+| `timeout` | `'action'`、`'assertion'`、`'lifecycle'`（`launch(engine, { timeout })` 或配置超时，以测试剩余时间为上限）、`'navigation'`（默认为 lifecycle）、`'test'`（测试剩余时间，或在 `launch(engine)` 等无截止时间会话中为操作超时）、毫秒数、`false`，或返回上述值之一的函数，例如 `(url, options) => options?.timeout ?? 'navigation'` | `'action'` |
+| `verifies` | `boolean` | 断言为 `true` |
+
+- 调用方触发步骤时，core 会读取 `viewport` 并仅复制 `width`、`height` 和 `scale`。如果宽高均为正整数且缩放比为有限正数，步骤成功时就会记录这份副本。如果回调抛出异常或返回无效视口，步骤会不带视口元数据继续运行。
+- `name` 是该步骤在报告和追踪记录中的 API 名称。不符合格式时，调用 `step` 会立即抛出 `INVALID_CONFIG`。
+- `timeout: false` 表示步骤自行管理截止时间，仅受当前运行阶段总超时约束。返回 `undefined` 的函数会回退为操作超时，因此 `(options) => options?.timeout` 可直接透传调用自身的 `timeout` 选项。
+- 数值表示毫秒数。`0` 表示一直等待至测试超时（或在 `afterEach` 中为 `cleanupTimeout`）。负数、`NaN` 或无穷大都会使调用以 `INVALID_ARGUMENT` 失败。
+- 如果步骤的参数会在常规操作之外增加耗时（例如逐字符输入延迟），请在 `timeout` 函数中为这些情况返回 `'test'`。
+- 超出预算的步骤以 `ACTION_FAILED` 失败，被尝试取消的步骤以 `CANCELLED` 失败。它抛出的 `EngineError` 会按[错误表](#errors)映射。
+- 未使用 `step` 构建的成员不会被记录为步骤。同步访问器原样透传。
+- 等待类步骤也可以设置 `verifies`。
+
+#### 上下文和屏幕成员
+
+`screen(screen, step)` 为每个标签页添加成员（例如 `reload()`）。`screen` 和 `keyboard` 钩子会收到绑定到对应屏幕的步骤工厂。请在步骤内部使用 `call.screenId`。物理窗口会保持其 ID；对于 `FIRST_SCREEN` 则请在操作运行时动态解析，因为应用重启可能会替换默认标签页。
+
+实现 [`screens.open`](#screens) 即可提供 `context.newScreen()`。
+
+```ts title="src/index.ts"
+extend(step) {
+  return {
+    screen: (screen, step) => ({
+      reload: step({ name: 'screen.reload', timeout: 'navigation' }, (call) => session.reload(call)),
+    }),
+  };
+},
+```
+
+- 句柄的每个屏幕都会获得这些成员：单屏幕句柄上是上下文自身的屏幕，声明了 `screens` 的句柄上是每个标签页或窗口。
+- 与核心成员重名会导致 `INVALID_CONFIG`。
+- `screen.keyboard` 来自与 `screen` 并列的 `keyboard` 钩子，使用该屏幕的 `step` 为每个屏幕各构建一次。
+
+```ts title="src/index.ts"
+extend(step) {
+  return {
+    keyboard: (core, step) => ({
+      ...core,
+      isShown: step({ name: 'screen.keyboard.isShown' }, (call) => session.keyboardShown(call)),
+    }),
+  };
+},
+```
+
+使用 `app` 在 `app.open()` 和 `app.close()` 旁添加成员。
+
+```ts title="src/index.ts"
+extend(step) {
+  return {
+    app: {
+      install: step({ name: 'app.install' }, (call, path?: string) => session.install(path, call)),
+    },
+  };
+},
+```
+
+从 `e2e/engine` 导入的 `customLocator` 和 `scopeScreen` 用于为引擎自身的 [`custom`](#custom-locator-nodes) 表达式节点构建定位器（例如 CSS 选择器或 frame 内查询）：
+
+```ts
+export function customLocator(screen: ScreenQueries, expression: CustomLocatorExpression): Locator;
+export function scopeScreen(screen: ScreenQueries, wrap: (expression: LocatorExpression) => CustomLocatorExpression): ScreenQueries;
+```
+
+`ScreenQueries` 是屏幕、定位器和作用域共享的 `getBy*` 查询集合。`scopeScreen` 只返回这些查询，因此作用域不包含视口输入、滚动、语义树、暂停或键盘方法。
+
+```ts
+screen: (screen) => ({
+  locator: (selector: string) => customLocator(screen, { kind: 'custom', type: 'selector', value: selector }),
+  frameLocator: (selector: string) =>
+    scopeScreen(screen, (expression) => ({ kind: 'custom', type: 'frame', value: selector, source: expression })),
+}),
+```
+
+- 当 `screen` 是定位器时，`customLocator` 在该定位器范围内运行；当它是作用域屏幕时，则通过该屏幕的作用域运行。
+- `scopeScreen` 返回一个新的屏幕查询对象，其每次查询都会在 `screen` 原有作用域之上再用 `wrap` 包裹一层。
+
+| 抛出错误 | 发生条件 |
+| --- | --- |
+| `INVALID_LOCATOR` | 向 `customLocator` 或 `scopeScreen` 传入了非 e2e 创建的屏幕或定位器。 |
 
 #### 期望
 
-`expectable` 附加一个期望接口，让 `expect(fixture)` 返回它。使用 `context.fixture('expect', matchers, operations)` 声明匹配器的记录行为。测试执行框架会将每次匹配器调用记录为名为 `expect.<matcher>` 的断言步骤；工厂只决定这些匹配器的含义。
+实现 [`screens.url`](#screens) 即可启用运行器的[浏览器匹配器](/reference/expect#browser-matchers)。运行器会基于 `app.url` 解析相对 URL。对于没有基准 URL 的窗口，请使用绝对 URL 或正则表达式。
+
+如果列出窗口时可能返回占位标题，请实现 `screens.title`。直接读取和断言共用同一套钩子，每次调用只读取一次。在导航期间，如果值暂时不可用，请抛出可重试的 `EngineError`，运行器会在断言超时内重试。
+
+如需自定义检查，请通过屏幕或上下文暴露相应值，并在测试中使用 [`expect.poll()`](/reference/expect#polling-a-value)。
+
+#### 智能体工具
+
+`agentTools` 在内置语法之外向智能体提供平台专用工具，键为模型调用工具时使用的名称，值为 `defineTool` 的返回值（与智能体的 `tools` 一致）。每个工具都会接受与项目工具相同的校验。如果名称与已配置的智能体工具冲突，则会抛出 `INVALID_CONFIG`。
 
 ```ts
-const printer = context.expectable(surface, () =>
-  context.fixture('expect', matchers, { toHavePrinted: { kind: 'assertion' } }),
-);
-return context.fixture('printer', printer, { print: { kind: 'resource' } });
+extend() {
+  return { agentTools: { open_app: openAppTool(session) } };
+},
 ```
 
 ## 相关内容
 
-[引擎](/engines)比较了构建引擎的不同方式。[编写引擎](/writing-an-engine)逐步介绍 `defineEngine`，[引擎服务器](/reference/engine)则介绍如何在其他进程、机器中运行引擎，或使用其他语言实现引擎。`@e2e-dev/web`（[参考](/reference/web)）和 `@e2e-dev/mobile`（[参考](/reference/mobile)）都使用同一个公共 `defineEngine` 实现此契约。
+[引擎](/engines)对比了构建引擎的不同方式。[编写引擎](/writing-an-engine)逐步讲解了 `defineEngine` 的用法。`@e2e-dev/web`（[参考](/reference/web)）和 `@e2e-dev/mobile`（[参考](/reference/mobile)）均使用相同的公开 `defineEngine` 实现了本契约。

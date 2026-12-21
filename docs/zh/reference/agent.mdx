@@ -1,6 +1,6 @@
 ---
 title: agent
-description: 执行智能体操作、检查条件并提取结构化数据。
+description: "agent 测试夹具的 API 参考，涵盖 agent.act、agent.assert、agent.waitFor 和 agent.extract，以及它们的预算、操作工具和视觉能力。"
 "og:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
 "twitter:image": "https://e2e.com/docs/images/og/reference/agent.png?v=9a239b0466"
 ---
@@ -10,16 +10,21 @@ description: 执行智能体操作、检查条件并提取结构化数据。
 ```ts title="tests/team.e2e.ts"
 import { test } from 'e2e';
 
-test('invite a teammate', async ({ agent }) => {
+test('invite a teammate', async ({ app, agent }) => {
+  await app.open();
   await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
   await agent.waitFor('the members list shows ada@example.test');
   await agent.assert('ada@example.test is listed as an editor');
 });
 ```
 
-内置智能体需要已配置的模型。如果没有模型，首次获取 `agent` 测试夹具时会记录一个运行级别的 `MODEL_UNAVAILABLE`，并停止运行（退出码为 2）。[自定义执行器](/executors)可以在没有模型的情况下运行 `act` 和 `assert`；`waitFor` 和 `extract` 仍需要模型。
+内置智能体可以在没有模型的情况下回放已记录的 `act` 步骤。如果没有配置模型，首次需要实时模型的调用会以 `MODEL_UNAVAILABLE`（退出码 2）停止运行。关闭缓存时，该检查会在选择智能体时执行。[自定义执行器](/executors)可以在没有模型的情况下运行 `act` 和 `assert`；`waitFor` 和 `extract` 仍需要模型，除非执行器[自行处理它们](/executors#what-the-executor-handles)。
 
 ## 参考
+
+[预算](#budgets)列出每个方法的默认超时、模型调用次数和操作步骤数。每个方法都接受 `agent`：已配置智能体的名称（`agents.<name>`），用于在这一次调用中替代测试使用的智能体。
+
+<Fold>
 
 | 方法 | 返回值 |
 | --- | --- |
@@ -28,9 +33,7 @@ test('invite a teammate', async ({ agent }) => {
 | [`agent.waitFor`](#agent-waitfor) | `Promise<void>` |
 | [`agent.extract`](#agent-extract) | `Promise<InferOutput<Schema>>` |
 
-[预算](#budgets)列出每个方法的默认超时、模型调用次数、操作步骤数，以及降低这些值的规则。每个方法都接受 `agent`：已配置智能体的名称（`agents.<name>`），用于在这一次调用中替代测试使用的智能体。
-
-### agent.act
+### `agent.act`
 
 规划并执行一个受限的多操作流程。判定通过时，Promise 以 `ActResult` 完成。失败或受阻时抛出 [`AgentError`](#agenterror)，其 `code` 和 `blocked` 标志说明原因。
 
@@ -44,8 +47,20 @@ const { summary, cache } = await agent.act('Sign in', {
 ```
 
 - `instruction` 经 NFC 规范化后为 1 到 8192 个 UTF-8 字节。
-- `ActResult` 包含步骤的 `summary`、消耗的 `modelCalls` 和 `actions`，以及 `cache`，说明[回放缓存](/cache)如何参与。
+- `ActResult` 包含步骤的 `summary`、消耗的 `modelCalls` 和 `actions`，以及 `cache`（说明[回放缓存](/cache)如何参与）。当缓存完成该步骤时，`summary` 为回放的摘要，且 `modelCalls` 为 0。`actions` 统计语法操作和变更型工具调用。该步骤关闭缓存时，`cache` 不存在。
 - 智能体通过[操作工具](#action-tools)执行操作，并通过[像素工具](#pixel-tools-screenshot-and-the-point-verbs)自行请求截图。
+
+| `cache` 字段 | 说明 |
+| --- | --- |
+| `mode` | `self-finalized`：完整追踪记录已回放，步骤以零次模型调用通过。`agent-concluded`：回放了前缀并将步骤交给执行器继续。`missed`：执行器从头运行了该步骤，或在 [`cache.strict`](/reference/config#strict) 下步骤未到达执行器即失败。 |
+| `reason` | 未命中或移交的原因，`self-finalized` 时不存在。各项说明见[步骤未回放的原因](/cache#why-a-step-was-not-replayed)。 |
+| `derived` | 当 `gap` 发生在输入值处，或发生在输入来自屏幕、截图或当前日期的只读[项目工具](/tools#cached-runs)处时存在。指明将该值标记为本次运行专属的规则（`pixels`、`whole-node`、`minted-token` 或 `date`）。 |
+| `notRecorded` | 实时运行并通过的步骤未被记录的原因。`param-collision`：某个 `unique()` 值等于另一参数的值、包含在另一参数的值中，或是另一参数值的编码形式。 |
+| `replayedActions` | 回放在完成或移交前运行了多少个已记录操作。 |
+| `totalActions` | 所查阅的缓存条目包含多少个已记录操作。 |
+| `entry` | 步骤的缓存键，也是其条目文件的名称（在文件存储中为 `<cache.dir>/<entry>.json`）。 |
+| `detail` | 回放停止在哪个已记录操作及其出错原因，或记录开始时的屏幕与本次步骤开始时的屏幕对比。 |
+| `recordedBy` | 记录所查阅条目时配置的模型。较旧的条目中不存在。 |
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
@@ -58,21 +73,23 @@ const { summary, cache } = await agent.act('Sign in', {
 | `onAction` | `ActionHook` | 无 |
 | `onBeforeAction` | `BeforeActionHook` | 无 |
 
-`params` 的值来自你的代码，绝不来自模型。每次运行都不同的值应使用 [`unique()`](#unique) 包装。模型只能看到 `Secret` 的名称和用途。运行器填入机密值之前，会检查模型选择的字段：必须是已启用、可编辑的输入框，密码还必须填入密码字段。`locator.fill` 不执行此检查，因为字段由你的代码选择。
+相同的选项也适用于[启动的上下文](/core#replay-recorded-steps)。向 `launch` 传入 `name` 可按流程区分记录。
+
+`params` 的值来自你的代码，绝不来自模型。它们必须是 JSON 安全的，大小不超过 64 KiB，嵌套深度不超过 32 层。每次运行都不同的值应使用 [`unique()`](#unique) 包装。模型只能看到 `Secret` 的名称和用途。`Secret` 只会填入已启用、可编辑的输入框，密码只会填入密码字段。`locator.fill` 不执行此检查。
 
 `onAction` 在步骤完成每个操作、屏幕稳定之后，且下一个操作开始之前运行。这包括[回放缓存](/cache)回放的操作。步骤会等待它完成，其耗时计入 `timeout`。只用它观察，不要用它操作应用。如果它抛出异常，步骤会失败，消息以 `agent.act onAction failed` 开头。其中的检查不会确认步骤的记录。
 
 | 事件字段 | 说明 |
 | --- | --- |
 | `index` | 在步骤操作预算中从 1 开始的位置。失败的尝试也会占用一个编号。 |
-| `action` | `ActionName`，或变更型项目工具的 `tool:<name>`。 |
+| `action` | `ActionName`（驼峰命名的语法操作，而不是蛇形命名的[操作工具](#action-tools)名称；例如 `double_tap` 发出 `doubleTap`，`right_click` 发出 `secondaryTap`），或变更型项目工具的 `tool:<name>`。 |
 | `summary` | 该操作执行的内容，机密值已脱敏。 |
 | `source` | 执行器选择该操作时为 `model`，缓存回放该操作时为 `replay`。 |
 
 ```ts
 await agent.act('open settings and turn on dark mode', {
   onAction: async ({ index, action }) => {
-    await app.screenshot(`${index} ${action}`);
+    await screen.screenshot(`${index} ${action}`);
   },
 });
 ```
@@ -87,12 +104,12 @@ await agent.act('move the pin to Warsaw', {
 });
 ```
 
-`onBeforeAction` 在每个操作之前运行，也包括回放的操作，其 `index` 与该操作的 `onAction` 收到的相同。用它捕获操作开始前的屏幕。步骤会等待它完成，但不会先等待屏幕稳定。如果它抛出异常，步骤会在执行操作前失败，消息以 `agent.act onBeforeAction failed` 开头。操作仍可能在它之后失败，此时不会调用 `onAction`。
+`onBeforeAction` 在每个操作之前运行，也包括回放的操作，其 `index` 和 `source` 与该操作的 `onAction` 收到的相同。用它捕获操作开始前的屏幕。步骤会等待它完成，但不会先等待屏幕稳定。如果它抛出异常，步骤会在执行操作前失败，消息以 `agent.act onBeforeAction failed` 开头。操作仍可能在它之后失败，此时不会调用 `onAction`。
 
 ```ts
 await agent.act('open settings and turn on dark mode', {
   onBeforeAction: async ({ index }) => {
-    await app.screenshot(`before ${index}`);
+    await screen.screenshot(`before ${index}`);
   },
 });
 ```
@@ -123,7 +140,7 @@ await agent.act('open settings and turn on dark mode', {
 | `INVALID_ARGUMENT` | 指令格式错误、`params` 过大、未知选项、`onAction` 或 `onBeforeAction` 不是函数、`tools` 条目不是来自 `defineTool` 或使用了保留名称，或预算超过配置限制。未知的 `agent` 名称会在步骤开始前失败。 |
 | `UNSUPPORTED_CAPABILITY` | 传入了 `act` 不接受的 `schema` 或 `vision`，或将 `tools` 用于未声明 `tools: true` 的执行器。 |
 
-### agent.assert
+### `agent.assert`
 
 检查一次新的观察结果，默认不轮询。
 
@@ -147,7 +164,7 @@ await agent.assert('the table lists {name}', { params: { name } });
 | `vision` | [`VisionMode`](#vision) | `false` |
 | `agent` | `string` | 测试使用的智能体 |
 
-`screenshot` 控制判定后附加的证据，无论判定通过还是失败。`vision` 控制判定前向模型展示的内容。设置 `screenshot: false` 时不捕获证据。
+`screenshot` 控制判定后作为证据附加的已脱敏截图，无论判定通过还是失败。`vision` 控制判定前向模型展示的内容。设置 `screenshot: false` 时不捕获证据。
 
 `params` 遵循 [`agent.act`](#agent-act) 的规则，无效参数会抛出 `INVALID_ARGUMENT`。`Secret` 参数只以名称传给判定，绝不传递其值。要检查屏幕上是否显示机密值，请使用定位器断言。
 
@@ -157,10 +174,7 @@ await agent.assert('the table lists {name}', { params: { name } });
 | `ASSERTION_FAILED` | 判定为假。 |
 | `ASSERTION_INCONCLUSIVE` | 屏幕未显示足够的信息，无法判定。 |
 
-两者都携带解释，并在允许时携带截图路径。仅依据语义树作出的不确定判定会在消息中添加视觉提示：
-
-- 提示内容为 `pass vision: true when the answer is in pixels`。在本次尝试中的某个步骤收到像素之前，它会以条件形式表述（`if the engine captures pixels, ...`）。
-- 当引擎声明不支持截图捕获，或先前步骤的像素请求已降级时，不会给出提示，因为此时 `vision: true` 无法补充证据。
+两者都携带解释，并在允许时携带截图路径。仅依据语义树作出的不确定判定会在消息中添加提示，建议传入 `vision: true`，除非引擎声明不支持截图捕获，或先前步骤的像素请求已降级。
 
 <Note>
 自定义 `StepExecutor` 自行判定断言，`assert` 仅携带执行器的解释，不附带视觉提示。它遵循 `screenshot` 设置，因为运行器会在判定后捕获该证据。当执行器声明 `vision: true` 时，它会通过 `step.vision` 接收 `vision`；否则 `vision` 会触发 `UNSUPPORTED_CAPABILITY`。其预算和超时见[预算](#budgets)。
@@ -168,7 +182,7 @@ await agent.assert('the table lists {name}', { params: { name } });
 
 #### 视口探索
 
-设置 `explore: true` 后，`agent.assert` 可以滚动当前屏幕，并综合多个视口的证据。这适用于列表在平板上能完整显示，但在手机上需要滚动的情况。
+设置 `explore: true` 后，`agent.assert` 可以滚动当前屏幕，并综合多个视口的证据。
 
 ```ts
 await agent.assert('Settings lists HOS Settings, Account, Language and Theme', {
@@ -180,13 +194,13 @@ await agent.assert('Settings lists HOS Settings, Account, Language and Theme', {
 
 探索提供 `observe`、`scroll`、`scroll_to`，以及声明了 `mutates: false` 的项目工具。当 `vision` 为 `true` 或 `'only'` 时，内置执行器还会提供 `screenshot`；默认只使用语义树。其他操作会被拒绝。视口会停留在探索结束的位置。
 
-默认为 10 次滚动操作和 6 次模型调用，且分别受所选智能体的配置限制约束。覆盖值可以超过 10/6 的默认值，但不能超过配置限制。截止时间默认为 `judgmentTimeout`。未设置 `explore: true` 时传入 `maxSteps` 或 `maxModelCalls` 会抛出 `INVALID_ARGUMENT`。即使配置了 `judge`，内置执行器也会使用 `agents.<name>.model`。
+`maxSteps` 和 `maxModelCalls` 可以超过各自的默认值 10 和 6，最高可达所选智能体的配置限制。未设置 `explore: true` 时传入其中任意一个都会抛出 `INVALID_ARGUMENT`。即使配置了 `judge`，内置执行器也会使用 `agents.<name>.model`。
 
 发现矛盾时为 `ASSERTION_FAILED`；在时间或操作／模型预算内未获得足够证据时为 `ASSERTION_INCONCLUSIVE`。
 
 对于随时间变化的条件，使用 `waitFor`；对于当前屏幕其他位置的内容，使用 `explore`。
 
-### agent.waitFor
+### `agent.waitFor`
 
 轮询自然语言条件，直到判定成立。
 
@@ -195,8 +209,8 @@ await agent.waitFor('the upload progress reports completion', { interval: 500 })
 ```
 
 - 立即观察并判定，在首次判定成立时成功。
-- 判定为假或不确定后，每隔 500 ms（如果 `interval` 更短，则按该间隔）观察一次，不调用模型。只有屏幕或其位置与上次判定时不同，才会再次判定；启用 `vision` 时也包括像素变化。在 `vision: 'only'` 下，仅位置变化不算，因为该模式不会向模型展示位置。
-- 如果变化之前的一个 `interval` 内屏幕未变化，或自等待开始以来从未变化，则一发现变化就立即判定。当屏幕持续变化时（如进度计数器、时钟），两次判定之间至少间隔一个 `interval`。
+- 判定为假或不确定后，只有屏幕或其位置与上次判定时不同才会再次判定；启用 `vision` 时也包括像素变化。在 `vision: 'only'` 下，仅位置变化不算。
+- 当屏幕持续变化时（如进度计数器、时钟），每个 `interval` 最多判定一次。
 - 判定遵循 [`agent.assert`](#agent-assert) 的规则：多个位置显示的值只有在所有实例一致时才算成立。
 
 | 选项 | 类型 | 默认值 |
@@ -218,7 +232,7 @@ await agent.waitFor('the upload progress reports completion', { interval: 500 })
 
 `STEP_TIMEOUT` 和 `STEP_BUDGET_EXHAUSTED` 携带最后一次判定。如果该轮判定不确定，它们会添加与 `agent.assert` 相同的视觉提示。
 
-### agent.extract
+### `agent.extract`
 
 从一次新的观察结果中读取结构化输出，根据 `schema` 验证，并返回通过验证的值。它不会执行任何应用操作。
 
@@ -230,7 +244,7 @@ const summary = await agent.extract('the workspace name and plan', {
 });
 ```
 
-- 当 schema 有 JSON Schema 投影时（zod 支持），模型会收到其结构：类型、字段、必填字段和允许的字面量。`min`、`max`、长度、模式和格式等值规则保留在你的 schema 中，由 schema 判断模型读取的值是否有效。
+- 当 schema 有 JSON Schema 投影时（zod 支持），模型会收到其结构：类型、字段、必填字段和允许的字面量。模型不会收到 `min`、`max`、长度、模式和格式等值规则；这些规则仍由你的 schema 检查。
 - 模型可以回答屏幕未显示该数据。这会抛出 `ASSERTION_INCONCLUSIVE` 并说明缺失内容，而不是返回 `""` 或 `0` 等占位符。要接受缺失作为答案，请在指令和 schema 中明确说明（使用 `'the phone number, or null when none is shown'` 和 `z.string().nullable()`）。
 
 | 选项 | 类型 | 默认值 |
@@ -246,6 +260,8 @@ const summary = await agent.extract('the workspace name and plan', {
 | `ASSERTION_INCONCLUSIVE` | 屏幕未显示该数据。 |
 | `MODEL_OUTPUT_INVALID` | 修复轮次后验证仍失败。 |
 
+</Fold>
+
 ## 预算
 
 模型调用次数统计每次模型请求，包括修复轮次。操作步骤数统计已提交的引擎操作。测试剩余的超时时间会限制每个超时。
@@ -260,13 +276,12 @@ const summary = await agent.extract('the workspace name and plan', {
 
 - `actionTimeout` 限制引擎操作，不限制模型调用。
 - 每次调用的预算（`maxSteps`、`maxModelCalls`）只能降低配置限制。它们必须是正整数，且不能超过相应限制；更大的值会触发 `INVALID_ARGUMENT`。
-- 所有时长均以毫秒为单位。
 
 不探索时，`assert` 行描述的是内置智能体。自定义 `executor` 运行不探索的断言时，使用智能体的 `maxSteps` 和 `maxModelCalls`，并以 `config.timeout` 作为默认截止时间。无论使用哪个执行器，探索断言都使用受限的默认值和 `judgmentTimeout`。其中 `vision` 和 `screenshot` 的行为见 [`agent.assert`](#agent-assert) 下的说明。
 
 ## 操作工具
 
-内置智能体为测试目标引擎声明的每个动作提供一个工具，未声明的动作则不提供工具。以节点为对象的工具从最新观察结果中取得节点 ID。每个工具都返回屏幕变化，并记录到[回放缓存](/cache)中；如果有节点，也会一并记录。在声明了 `tapModifiers` 的引擎上，`tap`、`double_tap` 和 `right_click` 接受 `modifiers`（`Shift`、`Control`、`Alt`、`Meta`、`ControlOrMeta`），在点击时按住这些键，例如通过 Shift 点击扩展选择范围。
+内置智能体为测试目标引擎声明的每个动作提供一个工具，未声明的动作则不提供工具。以节点为对象的工具从最新观察结果中取得节点 ID。每个工具都返回屏幕变化，并记录到[回放缓存](/cache)中；如果有节点，也会一并记录。在 `actions` 声明了 `modifiers` 的引擎上，`tap`、`double_tap` 和 `right_click` 接受 `modifiers`（`Shift`、`Control`、`Alt`、`Meta`、`ControlOrMeta`），在点击时按住这些键，例如通过 Shift 点击扩展选择范围。
 
 | 工具 | 引擎操作 | 作用 |
 | --- | --- | --- |
@@ -280,8 +295,8 @@ const summary = await agent.extract('the workspace name and plan', {
 | `press({ target?, key, times? })` | `press`；没有 `target` 时为 `keyboard` | 向节点或获得焦点的控件发送一个按键，单次调用最多 20 次。每次按键算一个操作；指定对象时，首次按键发送给该节点，其余发送给当前获得焦点的控件，因此重复 `Tab` 会继续移动焦点。 |
 | `select({ target, value })` | `selectOption` | 按可见标签选择选项。 |
 | `check({ target, checked? })` | `check` 和 `uncheck` | 将复选框、开关或单选按钮设为指定状态（默认为 `true`）。已处于该状态的控件保持不变，而轻点会切换状态。 |
-| `scroll({ direction, target?, times? })` | `swipe` | 滚动视口或一个可滚动节点，每次调用最多 20 屏。 |
-| `scroll_to({ target })` 或 `scroll_to({ text, direction?, target? })` | `scrollIntoView`；有 `text` 时为 `swipe` | 仅有 `target` 时，将语义树中列出但位于可视区域上方或下方的节点带入视口。有 `text` 时，沿 `direction`（默认向下）逐屏翻动列表（`target`，否则为视口），直到出现含该文本的节点，然后在引擎支持时将其带入视口。这适用于长列表或窗口化列表深处、语义树尚未渲染的行。节点标签必须等于该文本，或包含该文本且两侧不与其他字符组成单词，因此 `Row 12` 不会在 `Row 120` 处停止。当 `target` 指定列表时，节点必须在该列表内，因此其他位置文字相同的标题不会结束翻页。无论翻动多少屏都计为一次操作，最多 800 屏；屏幕停止移动或达到上限时会返回 `LOCATOR_NOT_FOUND`。每种形式仅在支持相应操作类型时提供。 |
+| `scroll({ direction, target?, times? })` | `swipe` | 将 `target` 滚动其自身尺寸的一半，每次调用最多 20 次。未指定 `target` 时，滚动屏幕中心下方的容器；若无此类容器，则滚动屏幕本身。 |
+| `scroll_to({ target })` 或 `scroll_to({ text, direction?, target? })` | `scrollIntoView`，有 `text` 时为 `swipe` | 仅有 `target` 时，将已列出的节点带入视口。有 `text` 时，沿 `direction`（默认为 `'down'`）翻动 `target` 或屏幕，直到某个节点的标签以完整标签或整词形式匹配 `text`，因此 `Row 12` 不会匹配 `Row 120`。指定 `target` 时，匹配项必须位于其内部，随后将匹配项带入视口。如果匹配项持续移动，最多尝试 10 秒后停止；若此时匹配项在视口中可见，仍视为成功。最多翻动 800 屏仍计为一次操作，并支持动态追加项目的列表。如果滚动停滞或达到上限，会以 `LOCATOR_NOT_FOUND` 失败。每种形式仅在引擎支持相应操作时提供。 |
 | `drag({ target, to })` | `dragTo` | 将一个节点拖放到另一个节点上，用于排序、看板列和放置区域。 |
 | `upload({ target, files })` | `setInputFiles` | 将文件附加到文件输入框，或打开原生文件选择器的可见控件。路径相对于项目，或指定一个 `sample:` 文件；见下文的策略。 |
 | `navigate({ url })` | `session.open` | 打开 URL 或相对于应用的路径。 |
@@ -292,25 +307,21 @@ const summary = await agent.extract('the workspace name and plan', {
 | `observe()` | | 再次观察，并报告与模型上次收到的屏幕相比的变化。 |
 | `dismiss_keyboard()` | `keyboard.dismiss` | 隐藏屏幕键盘。仅适用于设备引擎。 |
 
-`scroll_to({ text })` 在每屏发生可见滚动后读取一次；否则会在最多一秒内反复读取，与静止观察时的节奏相同，然后才认定该屏已停止。滚动到底部时追加内容的列表会继续翻页。其他文本旁单个时间值（`12:05`）的变化不算列表移动。在设备上，下一次观察会检查稳定性，不会等待第二次滚动效果。支持 `scrollIntoView` 的引擎仍会等待最终调整，将匹配节点带入视口。回放遵循相同规则。
-
 `upload` 接受模型提供的路径，但由运行器决定是否允许：
 
 - 每个路径都相对于项目根目录解析，与 `locator.setInputFiles` 相同。
 - 项目之外的路径（包括通过符号链接访问）、隐藏文件，或 `.env`、`.git`、`.e2e` 等隐藏目录下的文件，都会被拒绝，错误为 `POLICY_DENIED`。
-- 未指向普通文件的路径会触发 `INVALID_ARGUMENT`，这是模型可读取并纠正的普通操作失败。
+- 未指向普通文件的路径会触发 `INVALID_ARGUMENT`。
 - `sample:photo.png`、`sample:photo.jpg`、`sample:document.pdf`、`sample:notes.txt`、`sample:table.csv` 和 `sample:empty.txt` 指定 e2e 自带的小文件，使智能体在项目没有可用文件时也能尝试上传。工具会列出这些文件。
 - 每次拒绝和最终允许都会成为步骤中名为 `upload.path` 的 `policy` 事件。在所有路径通过之前，不会向引擎发送任何内容。
 
-在支持键盘的引擎上（包括浏览器和设备引擎），`type` 和 `press` 可以省略 `target`，对获得焦点的字段操作。此时 `type` 在光标处插入文本；`replace: true` 会先清空。没有可编辑字段获得焦点时，浏览器引擎会拒绝输入。它也会检查 shadow root 和 frame 内获得焦点的元素，因此焦点在其中的按钮上时同样会拒绝。当操作关闭了屏幕键盘，结果会说明这一点。在触摸屏上，该次轻点往往只关闭了键盘，模型会再次操作控件。
+在支持键盘的引擎上（包括浏览器和设备引擎），`type` 和 `press` 可以省略 `target`，对获得焦点的字段操作。此时 `type` 在光标处插入文本；`replace: true` 会先清空。没有可编辑字段获得焦点时（包括 shadow root 和 frame 内），浏览器引擎会拒绝输入。
 
-当引擎报告获得焦点的字段中有选中文本时，模型读取的屏幕会在值后以 `selection="..."` 列出它。网页端引擎支持 input、textarea 和 `contenteditable` 编辑器；安全字段不会报告选中文本。如果字段的值或文本包含已注册的机密值，运行器会移除选中文本。对于因长度限制被截断的字段，如果选中文本不在显示部分内，也会移除。因此，机密值中的选中字符永远不会传给模型。使用 `press` 发送 `Shift+ArrowLeft` 会显示选中的内容，`times` 可以在一次调用中重复按键。这样智能体只需再一轮，就能将选择范围精确扩展到所需的词，再进行格式化或替换。
+当引擎报告获得焦点的字段中有选中文本时，模型读取的屏幕会在值后以 `selection="..."` 列出它。网页端引擎支持 input、textarea 和 `contenteditable` 编辑器。安全字段不会报告选中文本；如果字段的值或文本包含已注册的机密值，也会将其移除，因此机密值中的选中字符永远不会传给模型。
 
-各种轻点变体被有意设计为独立工具，而不是 `tap` 的选项。如果作为可选的 `kind` 提供，模型会在普通按钮上填写它（例如双击“保存”），而双击提交按钮会提交两次。独立工具必须被主动选择，每个工具也会说明哪些场景应改用普通轻点。
+移动端引擎声明了 `hover`、`doubleTap`、`longPress`、`check`、`uncheck`、`dragTo`、`scrollIntoView` 和 `session.back`。因此智能体拥有 `hover`、`double_tap`、`long_press`、`check`、`drag`、按节点 ID 的 `scroll_to` 和 `back`。它们的 `swipeTo` 指针操作添加了 `swipe_at`。它们未声明 `secondaryTap`、`selectOption` 或 `setInputFiles`。
 
-移动端引擎声明了 `hover`、`doubleTap`、`longPress`、`check`、`uncheck`、`dragTo` 和 `session.back`。因此设备提供 `hover`、`double_tap`、`long_press`、`check`、`drag` 和 `back`。它们的 `swipeTo` 指针类型添加了 `swipe_at`。它们未声明 `secondaryTap`、`selectOption`、`scrollIntoView` 或 `setInputFiles`。
-
-网页应用打开的标签页会留在后台。打开它的操作结果会显示 `The app opened a new tab (tab 2 of 2). The screen still shows tab 1; use switch_tab to see it.`。打开多个标签页时，每个屏幕标题都会标明标签页（`tab 1 of 2`）。`switch_tab` 显示另一个标签页并发送其完整屏幕。`close_tab` 关闭一个标签页；如果关闭的是当前显示的标签页，屏幕会返回打开它的标签页，如果那个标签页也已关闭，则返回最近显示的标签页。两者都按相同标签页编号从缓存回放。标签页在其第一个页面加载时获得编号，因此当一个操作打开两个标签页，而后续运行中页面加载顺序不同，这两个编号就会交换。
+网页应用打开的标签页会留在后台，直到 `switch_tab` 将其显示。打开多个标签页时，每个屏幕标题都会标明标签页（`tab 1 of 2`）。当 `close_tab` 关闭当前显示的标签页时，屏幕会返回打开它的标签页，如果那个标签页也已关闭，则返回最近显示的标签页。两者都按相同标签页编号从缓存回放。标签页在其第一个页面加载时获得编号，因此当一个操作打开两个标签页，而后续运行中页面加载顺序不同，这两个编号就会交换。
 
 ## 像素工具：截图和坐标操作
 
@@ -334,16 +345,14 @@ const summary = await agent.extract('the workspace name and plan', {
 - `tap_at` 要求引擎的 `actions` 或 `pointerActions` 包含 `tap`，`hover_at` 要求包含 `hover`，`drag_at` 要求包含 `dragTo`。缺少相应指针类型时，坐标必须落在已列出的控件上，且 `drag_at` 的两个坐标必须落在两个不同的已列出控件上。否则调用会以 `UNSUPPORTED_CAPABILITY` 失败。
 - 仅基于坐标的轻点、悬停、拖动或滑动，只会在与记录时大小相同的视口上回放，或在包含该点的已列出节点内部的相同位置回放。拖动的两个坐标都按此方式定位。滑动按此方式定位起点，并从该起点保持相同的路径。
 - 开始使用截图后，操作后的等待也会检测像素变化，包括画布重绘。
-- 截图最长边为 768 px。旧图像会分批移除，保留最新两张。
+- 截图最长边为 768 px。
 - 发送过像素的步骤会记录 `visionInput: true` 和 `metrics.pixelBytes`。
 
-如果语义捕获超时，能独立证明遮挡有效的引擎可以返回新截图，并明确警告语义树不可用。每次语义信息不可用的 `act` 观察都会包含该图像和警告。此时先前的节点 ID 无效，下一次成功捕获语义信息时会重新展示完整语义树。截图显示当前视口；语义树不可用并不能证明控件或消息不存在。
-
-如果语义捕获失败，追踪记录回放会停止。即使语义树稍后恢复，该步骤也无法记录新的追踪条目。
+如果语义捕获超时，能独立证明遮挡有效的引擎可以返回新截图并附带语义树不可用的警告，`act` 会据此继续执行。追踪记录回放会停止，且即使语义树稍后恢复，该步骤也无法记录新的追踪条目。
 
 ## 视觉
 
-`assert`、`waitFor` 和 `extract` 接受 `vision`；`act` 通过[像素工具](#pixel-tools-screenshot-and-the-point-verbs)自行请求截图。截图会发送给请求它的模型，因此该模型必须接受图像：判定使用判定模型（否则使用 `model`），`act` 使用 `model`。
+`assert`、`waitFor` 和 `extract` 接受 `vision`；`act` 通过[像素工具](#pixel-tools-screenshot-and-the-point-verbs)自行请求截图。截图会发送给请求它的模型，因此该模型必须接受图像：判定使用判定模型（或 `model`），`act` 使用 `model`。
 
 ```ts
 await agent.assert('no overlay covers the checkout form', { vision: 'only' }); // default: false
@@ -357,7 +366,7 @@ await agent.assert('no overlay covers the checkout form', { vision: 'only' }); /
 
 视觉检查使用 `'only'`，例如检查遮罩层是否盖住表单，或图表显示是否正确。截图只显示当前视口，因此请先滚动到相关内容。
 
-浏览器引擎的语义树不包含[来自其他站点的 frame](/reference/web) 的内容。要判定这类内容，使用 `true` 或 `'only'`。
+浏览器引擎的语义树不包含[来自其他站点的 frame](/reference/web#framelocator) 的内容。要判定这类内容，使用 `true` 或 `'only'`。
 
 以下情况不会发送像素，只发送语义树：
 
@@ -366,9 +375,9 @@ await agent.assert('no overlay covers the checkout form', { vision: 'only' }); /
 
 在 `'only'` 模式下，这些情况会改为以 `POLICY_DENIED` 失败。
 
-设置 `vision: true` 或 `'only'` 时，如果引擎能独立证明遮挡有效，可恢复的语义捕获失败可以改用新截图。设置 `vision: false` 时，捕获失败会在任何模型调用之前停止判定：缺失语义树无法支持关于空屏幕的判定。
+设置 `vision: true` 或 `'only'` 时，如果引擎能独立证明遮挡有效，可恢复的语义捕获失败可以改用新截图。设置 `vision: false` 时，捕获失败会在任何模型调用之前停止判定。
 
-如果在判定前捕获失败，报告会记录零次模型调用，并省略 `observationRevision` 和 `explanation`。步骤错误会说明捕获失败的原因。被封闭语法拒绝的回答会成为步骤上的 `schema` 事件，并获得一次修复轮次。如果修复后的回答仍被拒绝，步骤会以 `MODEL_OUTPUT_INVALID` 失败，其 `explanation` 为拒绝原因。
+如果在判定前捕获失败，报告会记录零次模型调用，并省略 `observationRevision` 和 `explanation`。步骤错误会说明捕获失败的原因。格式错误的回答会成为步骤上的 `schema` 事件，并获得一次修复轮次。如果修复后的回答仍被拒绝，步骤会以 `MODEL_OUTPUT_INVALID` 失败，其 `explanation` 为拒绝原因。
 
 ## unique
 

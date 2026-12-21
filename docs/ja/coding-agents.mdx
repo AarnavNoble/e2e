@@ -30,8 +30,8 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex、Cursor、OpenCode など `.agents/skills` を読むエージェント |
 | `.claude/skills/e2e/` | Claude Code。両方をインストールした場合は `.agents/skills/e2e/` へのシンボリックリンクです。 |
 
-`init` は `SKILL.md` とトピック別リファレンスをそこに書き込み、
-[`e2e upgrade`](/reference/cli#e2e-upgrade) がそれらを最新に保ちます。また、
+`init` は `SKILL.md` をそこに書き込み、
+[`e2e upgrade`](/reference/cli#e2e-upgrade) がそれを最新に保ちます。また、
 `AGENTS.md`（および `.claude/skills` のパスで `CLAUDE.md`）に必要に応じてファイルを作成した上で
 参照先を追加するため、「チェックアウトのテストを追加して」のようなプロンプトでスキルが読み込まれます。
 
@@ -40,10 +40,11 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 ```
 
 `init` を使わない場合は、`npx skills add e2e-inc/e2e` でスキルをインストールしてその行を
-自分で追加するか、`npx e2e guide [topic]` でスキルを表示します。パッケージにはオフライン用の
-ドキュメントも `node_modules/e2e/docs/` に同梱されています。
+自分で追加するか、`node_modules/e2e/skills/e2e/SKILL.md` を直接読んでください。
+スキルには自明でないルールがまとめられており、`node_modules/e2e/docs/` にオフライン同梱されている
+完全なドキュメントを参照します。
 
-Claude Code、Codex、Cursor では、4 つの e2e スキルを
+Claude Code、Codex、Cursor では、2 つの e2e スキルと MCP サーバーを
 [プラグイン](/reference/cli#plugins-and-skill-registries) としてインストールすることもでき、
 pnpm ではコピーを保持する代わりに [スキルをリンク](/reference/cli#skills-linked-by-pnpm) できます。
 
@@ -137,12 +138,13 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 各テストは 1 つの動作を確認します。開始状態を整え、1 つのゴールに向けて操作し、最後に結果を確認します。
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -161,9 +163,9 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
   操作は対象を待ち、`expect` はタイムアウトまでリトライします。
 - **ユーザーごとに別のセッションを使い、テストにシークレットを書かない。**
   [セットアップテスト](/authentication) が `credentials.user(name)` でサインインしてそのユーザーの
-  セッションを保存します。チャットのようなフローでは
-  [2 つ目のセッションを開き](/reference/context#create)、`launch({ secrets })` でシークレットを
-  渡します。
+  セッションを保存します。チャットテストではオプションに `sessions: ['reviewer']` を指定し、
+  [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch) で
+  2 人目のユーザーのセッションを復元します。
 
 修正を繰り返す間、エージェントは `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000` のように
 編集中のテストだけを行番号で実行するため、誤ったロケーターが 30 秒ではなく 5 秒で失敗します。
@@ -189,9 +191,10 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 - **失敗した画面そのもの。** `open_session {test: "tests/checkout.e2e.ts:12"}` で
   [セッション内でテストを実行](/reference/mcp#running-a-test) し、失敗した箇所で停止します。
   エージェントはその場で該当行を修正します。
-- **個々のモデル呼び出し。** エージェントは `--ai-trace --no-cache` で再実行し、生の
-  `ai-trace.json` ではなく [unbox-ai](/debugging#agent-steps) で出力を読みます。生のファイルは
-  ターンごとにプロンプトを繰り返すため、数 MB になることがあります。
+- **個々のモデル呼び出し。** `@e2e-dev/otel` をインストールしている場合、エージェントは
+  `--ai-trace --no-cache` で再実行し、`ai-trace.json` の
+  [OpenTelemetry スパン](/reference/cli#output) を `jq` でクエリします。生のファイルは
+  ターンごとにプロンプトを繰り返して数 MB になることがあるため、直接読むことはありません。
 
 ## アプリ専用の検証スキルを生成する
 
@@ -201,6 +204,7 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 `npx skills add e2e-inc/e2e --skill create-verification-skill` でインストールし、エージェントに
 `/create-verification-skill` を依頼してください。プラグインでインストールした場合、Claude Code では
 `/e2e:create-verification-skill`、Codex では `$e2e:create-verification-skill` になります。
+`disable-model-invocation: true` が設定されるため、呼び出されたときにのみ読み込まれます。
 
 生成されたスキルには、設定に基づく起動コマンドと doctor コマンド、アプリを操作する 2 つの方法
 （ライブの `e2e mcp` セッションとテスト）、検証で残す根拠、そして機能ごとに 1 つの `e2e explore`
@@ -211,13 +215,13 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 
 ## 既存のスイートを移行する
 
-`migrate-to-e2e` スキルは、Playwright、Cypress、Selenium、Appium、Detox、Maestro、TesterArmy の
-スイートを、古いスイートを動かし続けたままセッションごとに一部ずつ e2e に移行します。
+`e2e` スキルは、ランナーに同梱された `node_modules/e2e/docs/migrate/` 配下の移行ガイドをエージェントに
+直接参照させ、古いスイートを e2e と並行して動かし続けたまま少しずつ移行します。
 [エージェントにスイートの移行を任せる](/migrate#let-an-agent-migrate-the-suite) を参照してください。
 
 ## デスクトップアプリを操作する
 
-`desktop-computer-use` スキルを使うと、「計算機を開いて 12 × 34 を計算して」のように、エージェントにコンピューター上のネイティブアプリを操作させられます。エージェントはプロジェクトや設定なしで `e2e mcp` 経由でアプリを開き、アクセシビリティツリーからコントロールをテキストとして読み取って操作します。ほとんどのアプリでは、その間もポインターとキーボードを自由に使えます。プラグインまたは `npx skills add e2e-inc/e2e --skill desktop-computer-use` でインストールしてください。[デスクトップエンジン](/desktop)が対応する環境で動作し、最初のセッションで `~/.e2e/engines` にエンジンを一度インストールするようエージェントに指示します。
+（プラグインまたはクライアント設定を通じて）`e2e mcp` を登録すると、「計算機を開いて 12 × 34 を計算して」のように、e2e のプロジェクトや設定なしでエージェントにコンピューター上のネイティブアプリを操作させられます。MCP サーバーの指示により、エージェントは `open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}` を呼び出し、アクセシビリティツリーからコントロールをテキストとして読み取って操作します。ほとんどのアプリでは、その間もポインターとキーボードを自由に使えます。[デスクトップエンジン](/desktop) が対応する環境で動作し、最初のセッションで `~/.e2e/engines` にエンジンを一度インストールするようエージェントに指示します。
 
 ボタン、リスト、フォーム、設定画面など、コントロールで構成されたアプリに適しています。スプレッドシートのセルグリッドやデザインキャンバスなど、アプリが独自に描画する内容はアクセシビリティツリーには含まれません。macOS では、バックグラウンドのアプリは太字や保存などのコマンドを無効にするため、ドキュメントを編集するときにエージェントはアプリを前面に出します。その間もポインターは自由に使えますが、キーボード入力は前面にあるそのアプリへ届きます。
 

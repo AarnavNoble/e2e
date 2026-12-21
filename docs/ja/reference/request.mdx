@@ -3,7 +3,7 @@ title: request
 description: "テストから HTTP リクエストを送信し、各呼び出しをレポートのステップとして記録する request フィクスチャの API リファレンスです。URL、タイムアウト、Cookie についても説明します。"
 ---
 
-`request` フィクスチャはテストから HTTP リクエストを送信します。パスはターゲットのアプリ URL を基準に解決します。各呼び出しはレポートのステップとなり、レスポンスボディ全体を読み終えた時点で終了します。
+`request` フィクスチャはテストから HTTP リクエストを送信します。パスはターゲットのアプリ URL を基準に解決します。各呼び出しはレポートのステップとなり、`integrity` を指定しない限りレスポンスヘッダーが到着した時点で終了します。
 
 ```ts title="tests/orders.e2e.ts"
 import { expect, test } from 'e2e';
@@ -17,27 +17,29 @@ test('creates an order', async ({ request }) => {
 
 ## リファレンス
 
+すべてのメソッドは URL と[オプション](#options)を受け取り、Fetch の [`Response`](#response) を返します。
+
+<Fold>
+
 | メソッド | 戻り値 |
 | --- | --- |
-| [`fetch`](#fetch) | `Promise<WebResponse>` |
-| [`get`](#shorthands) | `Promise<WebResponse>` |
-| [`post`](#shorthands) | `Promise<WebResponse>` |
-| [`put`](#shorthands) | `Promise<WebResponse>` |
-| [`patch`](#shorthands) | `Promise<WebResponse>` |
-| [`delete`](#shorthands) | `Promise<WebResponse>` |
-| [`head`](#shorthands) | `Promise<WebResponse>` |
-
-すべてのメソッドは URL と[オプション](#options)を受け取り、[`WebResponse`](#webresponse) を返します。
+| [`fetch`](#fetch) | `Promise<Response>` |
+| [`get`](#shorthands) | `Promise<Response>` |
+| [`post`](#shorthands) | `Promise<Response>` |
+| [`put`](#shorthands) | `Promise<Response>` |
+| [`patch`](#shorthands) | `Promise<Response>` |
+| [`delete`](#shorthands) | `Promise<Response>` |
+| [`head`](#shorthands) | `Promise<Response>` |
 
 ### `fetch`
 
-`options.method` で指定したメソッドでリクエストを送ります。デフォルトは `GET` です。
+`options.method` で指定したメソッドでリクエストを送信します。デフォルトは `GET` です。
 
 ```ts
 const removed = await request.fetch('/api/orders/7', { method: 'DELETE' });
 ```
 
-`CONNECT`、`TRACE`、`TRACK` を除き、任意の HTTP メソッド名を指定できます。e2e は大文字にして送信します。
+Fetch は `DELETE`、`GET`、`HEAD`、`OPTIONS`、`POST`、`PUT` を大文字に変換します。それ以外のメソッドは大文字・小文字をそのまま維持します。サーバーが `PATCH` を期待する場合は、`request.patch()` または `method: 'PATCH'` を使用してください。このフィクスチャは、大文字・小文字を問わず `CONNECT`、`TRACE`、`TRACK` を拒否します。また、上記 6 つの標準メソッド以外でランタイムが変更してしまうメソッドも拒否します（たとえば Bun 1.4.3 では `patch` が `PATCH`、`Purge` が `GET` に変わります）。
 
 ### 短縮メソッド
 
@@ -53,65 +55,120 @@ const found = await request.get('/api/orders?reference=r1');
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
-| `headers` | `Record<string, string>` | - |
+| `headers` | オブジェクト、`Headers`、またはエントリー列 | - |
+| `params` | オブジェクト、`URLSearchParams`、または文字列 | - |
 | `json` | `unknown` | - |
-| `body` | `string` | - |
+| `body` | テキスト、フォーム、`Blob`、バイト列、またはストリーム | - |
+| `duplex` | `'half'` | - |
+| `referrer` | `string` | `'about:client'` |
+| `referrerPolicy` | Fetch のリファラーポリシー | `''` |
+| `cache` | `'only-if-cached'` を除く Fetch のキャッシュモード | `'default'` |
+| `integrity` | `string` | `''` |
+| `keepalive` | `boolean` | `false` |
+| `priority` | `'auto'` \| `'high'` \| `'low'` | `'auto'` |
 | `timeout` | `number` | `actionTimeout` |
 | `redirect` | `'follow' \| 'manual' \| 'error'` | `'follow'` |
+| `signal` | `AbortSignal` | - |
 | `method` | `string` | `'GET'` |
 
-- `json` は JSON として送信します。`headers` で指定しない限り、`content-type: application/json` を使います。JSON で安全に表現できるプレーンオブジェクト、配列、文字列、有限の数値、真偽値、`null` のみを受け取ります。値が `undefined` のキー、`Date`、`secrets.get()` のハンドルは拒否します。
-- `body` はそのまま送信します。`headers` で指定しない限り、`content-type: text/plain;charset=UTF-8` を使います。`json` と `body` はどちらか一方だけを渡します。フォーム、マルチパート、バイナリのボディは未対応です。
+- `headers` はプレーンオブジェクト、`Headers` インスタンス、または `Map` のような `[name, value]` ペアの反復可能オブジェクトを受け付けます。値は文字列に変換されるため、`{ 'x-n': 1 }` は `x-n: 1` を送信します。ヘッダーを省略するにはキーを含めないでください。TypeScript では `null` と `undefined` の値は拒否されますが、実行時にはそのまま文字列 `null` や `undefined` になります。値に `Secret` ハンドルを渡すと `INVALID_ARGUMENT` で失敗します。ヘッダー名は大文字・小文字を区別しません。`request` は `fetch` と同様に重複した値を順に結合します（たとえば `{ 'X-Tag': 'a', 'x-tag': 'b' }` は `X-Tag: a, b` を送信します）。Cookie では `, ` の代わりに `; ` を使います。
+- `params` は URL にすでにあるクエリの後ろにクエリパラメーターを追加します。元のクエリは再エンコードされません。`params` には文字列・有限の数値・真偽値のオブジェクト、同名キーを繰り返す場合は `URLSearchParams`、または `'page=2&q=shoes'` のようなクエリ文字列（先頭の `?` が 1 つあれば取り除かれます）を渡せます。タブや改行だけでは区切りになりません。`params` はオブジェクトや `URLSearchParams` をエンコードし、クエリ文字列はテキストとして追加します。クエリ文字列内の `%20` と `+` はそのまま残りますが、空白、`#`、非 ASCII 文字はパーセントエンコードされます。
+- `json` は JSON として送信します。`headers` でコンテンツタイプを指定しない限り、`content-type: application/json` を使います。JSON で安全に表現できる値（プレーンオブジェクト、配列、文字列、有限の数値、真偽値、`null`）のみを受け付けます。値が `undefined` のキー、`Date`、`secrets.get()` のハンドルは拒否されます。
+- `body` はそのまま送信します。`json` と `body` の両方は渡せません。`headers` で指定しない限り、型に応じて次のコンテンツタイプが設定されます。
+
+  | `body` | `content-type` |
+  | --- | --- |
+  | 文字列 | `text/plain;charset=UTF-8` |
+  | `URLSearchParams` | `application/x-www-form-urlencoded;charset=UTF-8` |
+  | `FormData` | 境界付きの `multipart/form-data` |
+  | `Blob` | その `type`（なければ指定なし） |
+  | `ArrayBuffer`、`Buffer` などの型付き配列、`DataView` | なし |
+  | `ReadableStream` または非同期反復可能オブジェクト | なし |
+
+  `FormData` ボディでは、`headers` に `content-type` を指定すると拒否されます（境界を知っているのは fetch だけだからです）。フォームやバイト列は呼び出し時点の内容で送信されるため、後から変更しても影響しません。
+- `ReadableStream` やバイト・テキストチャンクの非同期反復可能オブジェクトをアップロードするには `duplex: 'half'` を設定してください。ストリームにデフォルトのコンテンツタイプはありません。Fetch はストリームを 1 回だけ読み取ります。`redirect: 'follow'` では、301、302、307、308 のリダイレクトは呼び出しの失敗になります。ボディなしの GET として追従するのは 303 だけです。ストリームアップロードでは `keepalive` をオフのままにしてください。呼び出しが返る前にアップロードストリームが例外をスローした場合、`error.cause` に元のエラーが入ります（レポートでは省略されます）。
+- `referrer` は絶対 URL、`'about:client'`、またはリファラーなしの `''` を受け付けます。`referrerPolicy` は URL のうちどこまでを `Referer` ヘッダーに含めるかを制御します。
+- このフィクスチャは `cache`、`integrity`、`keepalive`、`priority` をランタイムの Fetch に渡します。Node.js では `cache: 'no-store'` がキャッシュ制御ヘッダーを設定します。`integrity` には `sha256-<base64>` のような base64 ダイジェストを空白区切りで渡します。有効な `sha256`、`sha384`、`sha512` ダイジェストを含まない空でないリストは `INVALID_ARGUMENT` で失敗します。不一致は `ACTION_FAILED` で失敗します。Bun 1.4.3 は整合性チェック、明示的なリファラー URL、空でないリファラーポリシーを無視するため、`request` はそれらを拒否します。このフィクスチャは `credentials` と `mode` を受け付けません。
 - `timeout` はミリ秒単位で、上限は 2147483647 です。`0` では独自のタイムアウトを設定せず、実行中のテストまたはフックの予算だけが呼び出しを制限します。
 - `redirect` はリダイレクトの処理方法です。`'follow'` は追従し、`'manual'` は `location` と `set-cookie` ヘッダーを含む 3xx レスポンスをそのまま返します。`'error'` はサーバーがリダイレクトすると `ACTION_FAILED` で呼び出しを失敗させます。
-- `method` は `fetch` のみのオプションです。
+- すでに中断された `signal` はリクエストの開始を防ぎます。進行中の呼び出しを中断すると [`kind: 'aborted'`](#telling-failures-apart) で reject されます。呼び出しの解決後に中断するとボディとそのクローンがキャンセルされ、待機中の読み取りは `cause` に `signal.reason` を持つ `AbortError` で reject されます。
+- `method` オプションを受け付けるのは `fetch` だけです。
+
+### `Response`
+
+すべての `request` メソッドは、`integrity` を指定しない限りヘッダー到着時に Fetch の `Response` を返します。ダウンロードやイベントストリームはデータの到着に合わせて読み取れます。
+
+```ts
+const response = await request.get('/api/orders');
+expect(response).toBeOK();
+const copy = response.clone();
+const orders = await response.json();
+const text = await copy.text();
+```
+
+- `ok` はステータスコード 200〜299 で `true` です。`statusText` はサーバーのリーズンフレーズ（未送信なら空文字列）を保持します。
+- `url` は、`redirect` が `'follow'` ならリダイレクト後の URL、`'manual'` ならリクエストした URL です。`request` フィクスチャは `'follow'` と `'manual'` のどちらでも URL フラグメントを省略します。
+- `redirected` は Fetch がリダイレクトに追従したかどうかを報告します。`type` はランタイムが報告するレスポンス種別です。
+- `headers` は `Headers` オブジェクトです。ヘッダーを読むには `headers.get('content-type')`、個別の Cookie を取得するには `headers.getSetCookie()` を呼び出してください。
+- `body` はバイトの `ReadableStream`、または `HEAD` などのレスポンスでは `null` です。`null` でないボディは、ストリーム経由または `text()`、`json()`、`arrayBuffer()`、`bytes()`、`blob()`、`formData()` で 1 回だけ読み取れます。2 回目の読み取りは `TypeError` で reject されます。読み取りが始まっているかは `bodyUsed` で確認してください。
+- 独立したコピーを作るには読み取り前に `clone()` を呼び出します。未読のコピーはボディ全体をバッファリングすることがあるため、大きなダウンロードのクローンは避けてください。
+- ヘッダー到着後に接続が切れるとボディの読み取りが reject されます。不正な JSON はボディを引用せずに `SyntaxError` をスローします。Fetch の `json()` は型引数を取りません。`response.json<T>()` は `response.json()` に置き換え、結果を [`toMatchSchema`](/reference/expect#matching-a-schema) で検証してください。
 
 ### `WebResponse`
 
-`request` が返す HTTP レスポンスです。Web エンジンの `route.fetch()` も同じ型を返します。[`browser.waitForResponse`](/reference/web#waitforresponse) は、`WebResponse` に `request` を追加した `PageResponse` を返します。
+ブラウザの `route.fetch()` は `WebResponse` を返します。[`context.waitForResponse`](/reference/web#waitforresponse) は `request` フィールド付きの `WebResponse` を返します。どちらも繰り返し呼び出せる `body()`、`text()`、`json<T>()` メソッドを備え、ボディの読み取りに失敗すると `ACTION_FAILED` で reject されます。ヘッダーキーは小文字です。`route.fetch()` は Cookie を改行で結合し、`waitForResponse` は Cookie を省略します。どちらのメソッドも必須の `ok` と `statusText` フィールドを提供するよう、`e2e` と合わせて `@e2e-dev/web` もアップグレードしてください。
 
-| メンバー | 型 |
-| --- | --- |
-| `status` | `number` |
-| `url` | `string` |
-| `headers` | `Record<string, string>` |
-| `body()` | `Promise<Buffer>` |
-| `text()` | `Promise<string>` |
-| `json<T>()` | `Promise<T>` |
-
-- `url` は、`redirect` が `'follow'` ならリダイレクト後の URL、`'manual'` ならリクエストした URL です。
-- `headers` の名前は小文字です。複数の `set-cookie` の値は `\n` で結合します。`browser.waitForResponse` では Cookie ヘッダーを除外します。
-- ボディを読み取れない場合、`request` の呼び出し自体が `ACTION_FAILED` で reject されます。`route.fetch()` または `browser.waitForResponse()` がボディを読み取れないレスポンスを返した場合、その `body()`、`text()`、`json()` メソッドが `ACTION_FAILED` で reject されます。`browser.waitForResponse()` はボディの受信完了前に返ることがあるため、これらのメソッドはボディの完了を待つ場合があります。
-- `text()` はボディを UTF-8 でデコードします。`json()` はボディが有効な JSON でない場合に `SyntaxError` で reject されます。解析された値の型は、型を指定しない限り `unknown` です。指定した型の検証は行わないため、[`toMatchSchema`](/reference/expect#matching-a-schema) で確認してください。
-- 2xx のステータスは [`toBeOK`](/reference/expect#tobeok) で、特定の値は `expect(response.status).toBe(201)` などの値マッチャーで確認します。
+</Fold>
 
 ## URL
 
-パスは [`app.open`](/reference/app#open) と同様に、ターゲットの `app.url` を基準に解決します。絶対 `http` または `https` URL は、どのターゲットでも指定先にアクセスします。
+パスは [`screen.navigate`](/reference/screen) と同様に、ターゲットの `app.url` を基準に解決します。絶対 `http` または `https` URL は、どのターゲットでも指定先にアクセスします。
 
 - 先頭の `/` はオリジンを基準にします。`app.url` が `https://example.com/shop` の場合、`/api/orders` は `https://example.com/api/orders` になります。ベースパスを保持するには ``request.get(`${app.baseUrl}/api/orders`)`` と書きます。
 - 呼び出しはランナーのプロセスで、ランナーのネットワークを使って実行されます。ランナーがブラウザだけを操作する仮想マシン内のアプリなど、ランナーから到達できないアプリには `request` もアクセスできません。
-- Web エンジンの `headers` と `basicAuth` オプションはブラウザだけに適用されます。同じ値を呼び出しの `headers` に渡してください。
+- Web エンジンの `headers` とアプリの `basicAuth` はブラウザだけに適用されます。同じ値を呼び出しの `headers` に渡してください。
 
-| エラー | 発生条件 |
+| 送出エラー | 条件 |
 | --- | --- |
 | `APP_URL_REQUIRED` | URL がパスで、ターゲットに `app.url` が宣言されていない場合。 |
-| `POLICY_DENIED` | URL が不正、またはスキームが `http` と `https` 以外の場合。`about:blank` も含みます。`json` に `Secret` がある場合も該当します。 |
-| `INVALID_ARGUMENT` | URL が空でない文字列ではない、または認証情報（`https://user:pass@...`）を含む場合。オプションの型が不正、または Playwright の `data` や `params` など `request` が受け取らないオプションの場合。`headers` がプレーンオブジェクトではない、ヘッダー名や値が不正、`content-length`、`host`、`sec-fetch-mode`、`expect`、`keep-alive`、`transfer-encoding`、`upgrade` を指定した場合。`connection` が `close` と `keep-alive` 以外の場合。`accept-encoding` と `range` を併用した場合。`json` と `body` の両方を設定した、`json` が JSON で安全に表現できない、`GET` や `HEAD` にボディがある場合。`timeout` が負数または 2147483647 を超える、`redirect` が `'follow'`、`'manual'`、`'error'` 以外、メソッドが HTTP メソッド名ではない、または `CONNECT`、`TRACE`、`TRACK` の場合。 |
+| `POLICY_DENIED` | URL が不正、またはスキームが `http` と `https` 以外（`about:blank` を含む）の場合。`json` や `params` 内の `Secret`、`body` としての `Secret`、または `params` や `headers` 全体として渡された `Secret` も該当します。 |
+| `INVALID_ARGUMENT` | URL が空でない文字列でないか認証情報（`https://user:pass@...`）を含む、ランタイムがメソッドを変更するか明示的な整合性チェック・リファラー URL・空でないリファラーポリシーを無視する、オプションの値が不正または `request` が受け付けないオプション（Playwright の `data` や `multipart` など）である、`headers` がプレーンオブジェクト・`Headers`・`[name, value]` ペアの反復可能オブジェクトのいずれでもない、ヘッダー名や値が不正、`content-length`・`host`・`sec-fetch-mode`・`expect`・`keep-alive`・`transfer-encoding`・`upgrade` ヘッダーを指定した、`close` と `keep-alive` 以外の `connection` ヘッダーを指定した、`accept-encoding` と `range` を併用した、`FormData` ボディに `content-type` ヘッダーを指定した、`params` がプレーンオブジェクト・`URLSearchParams`・文字列のいずれでもない、パラメーターが文字列・有限の数値・真偽値のいずれでもない、`json` と `body` を両方設定した、`json` が JSON セーフでない、`body` が対応する型のいずれでもないかバッファがデタッチされている、ストリームに `duplex: 'half'` がないか `keepalive` を使っている、`GET` や `HEAD` リクエストにボディがある、`timeout` が負数または 2147483647 を超える、`redirect` が `'follow'`・`'manual'`・`'error'` 以外、`signal` が `AbortSignal` でない、あるいはメソッドが HTTP メソッド名でないか `CONNECT`・`TRACE`・`TRACK` の場合。 |
 
 ## ステップとタイムアウト
 
-各呼び出しは種類が `resource` のステップとなり、`POST /api/orders` のようにメソッドとパスでラベル付けされます。ラベルにはクエリ文字列を含めません。別オリジンのパスではオリジンも表示します。
+各呼び出しは種類が `resource` のステップとなり、`POST /api/orders` のようにメソッドとパスでラベル付けされます。ラベルには `params` を含めクエリ文字列を含めません。別オリジンのパスではオリジンも表示します。
 
-検証で拒否された呼び出しも失敗したステップとして記録され、Promise が reject されます。メソッド自体が同期的に例外を投げることはありません。メソッドや URL が拒否された場合、ステップにラベルは付かず、エラーメッセージに URL やヘッダー値を引用することもありません。
+これらの検証で拒否された呼び出しも失敗したステップとして記録され、Promise が reject されます。メソッド自体が同期的にスローすることはありません。メソッドや URL が拒否された場合、ステップにラベルは付かず、エラーメッセージに URL やヘッダー値を引用することもありません。
 
-呼び出しは `timeout`（デフォルトは `actionTimeout` の 30000 ミリ秒）と、呼び出し元の予算の両方に制限されます。テスト本体ではテストのタイムアウト、`afterEach` フックではクリーンアップのタイムアウトです。どちらかが尽きると e2e はリクエストを中断します。時間切れのテストは通常のタイムアウトエラーで失敗します。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `ACTION_FAILED` | 呼び出しが `timeout` を超えた、`redirect: 'error'` でサーバーがリダイレクトした、または接続拒否、ホストの名前解決失敗、レスポンスボディの読み取り失敗などのネットワークエラーが発生した場合。 |
+呼び出しは、`timeout` またはテスト・フックの予算が尽きるまでヘッダーを待ちます。デフォルトは `actionTimeout`（30000 ms）です。`integrity` を指定した場合、レスポンスボディ全体の読み取りと検証もタイムアウトに含まれます。それ以外では、テストのタイムアウトが適用されつつも、ボディの読み取りはステップ終了後も続けられます。試行が終了すると、e2e はクローンを含め未完了のアップロードとレスポンスボディをキャンセルします。バックグラウンドの読み取り処理はテスト終了前に完了またはキャンセルし、待機中の読み取りを await してください。未処理の rejection があると実行は失敗します。
 
 e2e は呼び出しをリトライしません。読み取りをリトライするには、[`expect.poll`](/reference/expect#polling-a-value) で包んでください。
+
+### 失敗の種類を見分ける
+
+呼び出しが `ACTION_FAILED` で reject された場合は `APIRequestError.kind` を確認します。不正なオプションやテスト・フックの予算超過では、それぞれのエラーコードが維持されます。
+
+| `kind` | 発生条件 |
+| --- | --- |
+| `'network'` | 接続、アップロード、または整合性チェックが失敗した場合。 |
+| `'redirect'` | `redirect: 'error'` でサーバーが 301、302、303、307、または 308 を返した場合。 |
+| `'timeout'` | 呼び出しが自身の `timeout` を超えた場合。 |
+| `'aborted'` | `AbortSignal.timeout()` によるものを含め、呼び出し元の `signal` が中断された場合。 |
+
+拒否されたリダイレクトは整合性チェックより前に失敗します。`integrity` を指定しない限り、メッセージには HTTP ステータスが含まれます。
+
+中断時、`error.cause` には元の `signal.reason` が保持されます。e2e は失敗メッセージやレポートからこれを省略します。理由を自分でログ出力したり別のアサーションライブラリに渡したりすると、レポートに現れることがあります。
+
+```ts
+import type { APIRequestError } from 'e2e';
+
+const signal = AbortSignal.timeout(1_000);
+try {
+  await request.get('/api/export', { signal });
+} catch (error) {
+  if ((error as APIRequestError).kind !== 'aborted') throw error;
+}
+```
 
 ## Cookie とスコープ
 

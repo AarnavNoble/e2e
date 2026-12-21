@@ -55,12 +55,13 @@ Look at: `tests/todos.e2e.ts:15`
 
 ## Steps
 
-1. ✓ `app.open` `/todos` (37ms in beforeEach) — `tests/todos.e2e.ts:4`
+1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
    - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
-   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - ✗ `POST /api/todos` 500 (42ms)
+     - body: `{"error":"database unavailable"}`
    - screen: 6 changes since step 1 at `/todos`, 38 nodes
      - `added listitem "Milk Delete Milk" testid="todo"`
      - `added checkbox "Milk"`
@@ -107,7 +108,7 @@ What the app logged, oldest first, with the step it happened in.
 
 <a id="artifacts" /><a id="console-output" />
 
-截图、视频和下载文件都保存在该测试的目录中。[运行会捕获什么](/reference/config#what-a-run-captures)列出了全部文件。测试中的 `console.log` 会在运行期间打印在[标有测试名称的标题下](/reference/reporters#console-output)。
+截图、视频、下载文件，以及应用的控制台记录和未捕获错误都保存在该测试的目录中。[运行会捕获什么](/reference/config#what-a-run-captures)列出了全部文件。测试中的 `console.log` 会在运行期间打印在[标有测试名称的标题下](/reference/reporters#console-output)。
 
 ## 现场观察运行过程
 
@@ -162,8 +163,8 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 
-test('pays with a card', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('pays with a card', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await screen.pause();
 });
 ```
@@ -174,7 +175,7 @@ test('pays with a card', async ({ app, screen }) => {
 
 ## 查看发送给模型的内容
 
-实时重新运行 `agent.act` 或 `agent.assert` 步骤，并记录智能体的执行过程：
+安装 [`@e2e-dev/otel`](/reference/cli#output) 和 `ai@^7.1.4`，然后实时重新运行 `agent.act` 或 `agent.assert` 步骤以记录模型调用。
 
 <CodeGroup>
 ```bash npm
@@ -192,7 +193,7 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 
 `--debug` 会打印一张表格，每行对应一个智能体步骤：耗时、模型调用次数、token 用量、提示词缓存占比，以及提供方上报的费用。参阅[调试输出](/reference/cli#debug-output)。
 
-`--ai-trace` 会将每次模型调用写入 `.e2e/ai-trace.json`。按照[输出](/reference/cli#output)中的方式使用 unbox-ai 阅读它，以查看提示词和工具调用。回放的步骤不会调用模型，也不会产生 AI 追踪记录，因此 `--no-cache` 可以追踪整个流程并排除过期的[录制记录](/cache)。[智能体步骤](/agent-steps)解释了模型能看到什么以及可以执行哪些操作。
+`--ai-trace` 会将每次模型调用作为 OpenTelemetry span 写入 `.e2e/ai-trace.json`。按照[输出](/reference/cli#output)中的方式将该文件发送到 OpenTelemetry 后端，即可查看提示词和工具调用。回放的步骤不会调用模型，也不会产生 AI 追踪记录，因此 `--no-cache` 可以追踪整个流程并排除过期的[录制记录](/cache)。[智能体步骤](/agent-steps)解释了模型能看到什么以及可以执行哪些操作。
 
 ## 下一步
 

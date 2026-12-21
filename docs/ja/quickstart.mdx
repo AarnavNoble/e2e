@@ -1,6 +1,6 @@
 ---
 title: クイックスタート
-description: "Claude Code や Cursor などのコーディングエージェントへの 1 つのプロンプト、または npx e2e init を使った手順に沿って、e2e をインストールして数分で最初のエンドツーエンドテストを実行します。"
+description: "コーディングエージェントまたは npx e2e init で e2e をセットアップします。最初のテストを書く前に、既存のサブスクリプション、別のプロバイダー、またはロケーターのみの構成を選べます。"
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `このプロジェクトに e2e のエンドツーエンドテストを導入してください。ドキュメント: \`https://e2e.com/docs/quickstart.md\`
 
-1. \`npx e2e init --yes\` を実行してください。プロジェクトで pnpm や bun を使っている場合は、それに対応するコマンドを使ってください。Vercel AI Gateway を使う Web 用の設定、サンプルテスト、e2e スキル、そのスキルを指す \`AGENTS.md\` と \`CLAUDE.md\` の 1 行、MCP の設定が生成されます。この時点では依存関係はインストールされません。
-2. e2e スキルを読み、以降の作業ではその指示に従ってください。\`npx e2e guide\` でスキルを、\`npx e2e guide <topic>\` で各トピックを表示できます。
-3. テストのターゲットにこのアプリを設定してください。Web アプリなら URL と開発サーバーの起動コマンドを指定します。iOS または Android アプリなら、@e2e-dev/web を @e2e-dev/mobile に置き換え、サンプルテストをモバイルエンジン用に書き直してください。
-4. エージェントステップで使うモデルを私に確認してください。ChatGPT、GitHub Copilot、OpenCode Console、SuperGrok のサブスクリプション、API キー、ローカルモデルから選び、対応するプロバイダーパッケージで設定してください。サインインが必要な場合は、実行する \`npx e2e login\` コマンドを私に伝え、完了の返事を待ってください。
-5. 依存関係をインストールし、サンプルテストを実行してください。セットアップに問題があれば、テストが成功するまで修正してください。
-6. このアプリで最も重要なユーザーフローのテストを 1 つ作成し、成功するまで実行と修正を繰り返してください。`;
+1. 私が選んだ、または設定済みのプロバイダーを維持してください。まだ選んでいない場合は、ローカルモデルや API アクセスを提案する前に、どのログイン（Claude Code、Codex、GitHub Copilot、その他のサブスクリプション）を使うか尋ねてください。セットアップやテスト作成の前に手を止め、私の返事を待ってください。API キーがなくても、明示的に依頼された場合のみロケーターのみを使ってください。
+2. 新しい設定を作成する場合は、\`npx e2e init --yes --gateway <id>\`（または pnpm / bun の対応コマンド）を実行してください。\`<id>\` は \`e2e init --help\` から選び、ロケーターのみの場合は \`--gateway none\` を指定してください。iOS または Android の場合は \`--engine mobile\` を追加してください。
+3. e2e スキル（\`.agents/skills/e2e/SKILL.md\`、\`.claude/skills/e2e/SKILL.md\`、または \`node_modules/e2e/skills/e2e/SKILL.md\`）に従ってください。必要に応じてプロバイダーを設定し、不足している依存関係をインストールしてください。サインインが必要な場合は、コマンドを表示して私を待ってください。
+4. ターゲットにこのアプリを指定してください。Web の場合は URL と開発サーバーの起動コマンドを設定してください。モバイルの場合は、設定アプリのサンプルをこのアプリに合わせて書き換えてください。
+5. サンプルを実行し、テストが成功するまでセットアップエラーを修正してください。
+6. 主要なユーザーフローをテストしてください。エージェントステップには \`agent.act\` を優先的に使ってください。ロケーターのアサーションで結果を確認し、テストが成功するまで実行してください。`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -69,8 +69,8 @@ Web テストには [Bun](/reference/cli#bun) 1.4.3 以降も使えます。Wind
 
   **Web** または **Mobile** を選びます。
   次にサブスクリプションかモデルプロバイダーを選びます。AI を使わないテストなら **Skip for now** を選んでください。
-  ウィザードが設定ファイルとサンプルテストを作成し、依存関係を追加します。
-  コーディングエージェントのセットアップも選べます。既存のファイルは保持されます。
+  ウィザードが設定ファイル、型付きの `tests/e2e-fixtures.ts`（[`createTest`](/reference/test#createtest)）、サンプルテストを作成し、依存関係を追加します。
+  コーディングエージェントのセットアップも選べます。既存の設定とテストは保持されます。
 
   <Tabs>
     <Tab title="Web">
@@ -82,23 +82,31 @@ Web テストには [Bun](/reference/cli#bun) 1.4.3 以降も使えます。Wind
     この例では Vercel AI Gateway を使います。ウィザードを使う場合は、選んだプロバイダーに合わせて設定されます。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -113,20 +121,28 @@ test('app opens', async ({ app, browser }) => {
     `platform: 'android'` と `app: { bundleId: 'com.android.settings' }` を設定します。
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -209,11 +225,11 @@ test('Settings opens', async ({ app, screen }) => {
 <Tabs>
   <Tab title="Web">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -226,20 +242,20 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="モバイル (iOS)">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` はアプリを起動し直します。省略すると、前のテストが終了したときのデバイスの状態を引き継ぎます。
-  `device.locator` には [agent-device のセレクター](/mobile#control-the-device) を指定します。
+  各テストは最初のステップの前にアプリを新しく起動するため、前のテストが終了した状態を引き継がずクリーンに開始されます。
+  `screen.locator` には [agent-device のセレクター](/mobile#control-the-device) を指定します。
   </Tab>
 </Tabs>
 

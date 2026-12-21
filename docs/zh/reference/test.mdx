@@ -11,8 +11,8 @@ description: "e2e 中 test 的 API 参考，用于声明测试、准备测试、
 import { beforeEach, describe, expect, test } from 'e2e';
 
 describe('checkout', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => {
-    await app.open('/checkout');
+  beforeEach(async ({ screen }) => {
+    await screen.navigate('/checkout');
   });
 
   test('pays with a saved card', { retries: 2 }, async ({ screen }) => {
@@ -25,6 +25,16 @@ describe('checkout', { tags: ['billing'] }, () => {
 ## 参考
 
 ### 成员
+
+`describe` 和四个钩子也作为顶层导出提供，与 `test.describe`、`test.beforeEach` 等是相同的函数：`import { describe, beforeEach, test } from 'e2e'`。
+
+- 从 `e2e` 导入的单测试钩子使用所有引擎都有的[内置测试夹具](#fixtures)类型。
+- `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` 和 `@e2e-dev/electron` 导出 `test`、`describe` 和全部四个钩子，类型包含各自的 `context`（例如网页端上的 `context.cookies()` 或设备上的 `context.setLocale()`）和 `screen`，因此测试文件通过一次导入即可注册。
+- 使用自己的测试夹具扩展的 `test`，可通过 `test.beforeEach` 注册能访问这些测试夹具的钩子。
+
+在模块求值之外注册测试、分组或钩子会抛出 `COLLECTION_ERROR`。
+
+<Fold>
 
 | 成员 | 返回值 |
 | --- | --- |
@@ -43,19 +53,12 @@ describe('checkout', { tags: ['billing'] }, () => {
 | [`test.only`](#test-only) | `TestCase` |
 | [`test.setup`](#test-setup) | `TestCase` |
 | [`test.extend`](#test-extend) | `TestAPI` |
+| [`createTest`](#createtest) | `TestAPI` |
 | [`describe`](#describe) | `void` |
 | [`describe.fail`](#describe-fail) | `void` |
 | [`describe.configure`](#describe-configure) | `void` |
 | [`describe.only`](#describe-only) | `void` |
 | [钩子](#hooks) | `void` |
-
-`describe` 和四个钩子也作为顶层导出提供，与 `test.describe`、`test.beforeEach` 等是相同的函数：`import { describe, beforeEach, test } from 'e2e'`。
-
-- 从 `e2e` 导入的单测试钩子使用所有引擎都有的[内置测试夹具](#fixtures)类型。
-- `@e2e-dev/web`、`@e2e-dev/mobile`、`@e2e-dev/desktop` 和 `@e2e-dev/electron` 导出 `test`、`describe` 和全部四个钩子，类型包含各自的 `browser`、`device`、`desktop` 或 `electron` 测试夹具，因此测试文件通过一次导入即可注册。
-- 使用自己的测试夹具扩展的 `test`，可通过 `test.beforeEach` 注册能访问这些测试夹具的钩子。
-
-在模块求值之外注册测试、分组或钩子会抛出 `COLLECTION_ERROR`。
 
 #### `test`
 
@@ -65,13 +68,13 @@ describe('checkout', { tags: ['billing'] }, () => {
 import { describe, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open();
-  await expect(browser).toHaveURL('/');
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveURL('/');
 });
 
-test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ app }) => {
-  await app.open('/checkout');
+test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ screen }) => {
+  await screen.navigate('/checkout');
 });
 ```
 
@@ -79,14 +82,14 @@ test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ 
 
 | 抛出 | 条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | 同一文件中的两个测试具有相同标题路径：各层分组标题，最后是测试自身的标题。 |
+| `COLLECTION_ERROR` | 同一文件中的两个测试具有相同标题路径（各层分组标题，最后是测试自身的标题），除非它们生效的 [`platforms`](#platforms) 或 [`targets`](#targets) 列表互不相交。收集阶段仅比较同类型选项列表，不会解析测试目标的平台。 |
 
 #### `test.skip`
 
 注册一个跳过的测试，或跳过正在运行的测试。
 
 ```ts
-test.skip('exports a PDF', async ({ app }) => {}); // at registration
+test.skip('exports a PDF', async ({ screen }) => {}); // at registration
 test.skip(organizations.length < 2, 'a single organization'); // inside a body
 test.skip('not on this tenant'); // inside a body, always
 ```
@@ -95,9 +98,12 @@ test.skip('not on this tenant'); // inside a body, always
 - 要通过选项在收集阶段跳过测试，使用 [`skip`](#skip) 选项。
 - 注册时返回 `TestCase`；在测试主体中返回 `void`。
 
-在测试主体中，针对运行时才知道的条件：
+`test.skip`、`test.fixme`、`test.fail` 和 `test.slow` 会检查运行时条件是否为真值。
 
-- 条件为真时，该调用会像 Playwright 一样抛出异常。调用之后的内容都不会执行。
+- 条件为真值时，`test.skip` 会抛出异常以跳过测试。调用之后的内容都不会执行。
+- 假值条件不做任何事。TypeScript 要求传入 `boolean`，但 JavaScript 也接受 `0` 或未设置的环境变量等值。
+- 单独的字符串或 `undefined` 始终被视为原因，因此调用会跳过测试。Playwright 会将 `test.skip(undefined)` 和 `test.skip('')` 视为空操作。
+- 将 Promise 或函数的结果作为条件传入之前，请先 await Promise 或调用函数。
 - 如果此前没有失败，测试会报告为 `skipped`，附带 `reason`，且不重试。
 - 此前的步骤按实际执行情况保留在报告中。
 - 与 Playwright 一样，调用前失败的 `expect.soft` 仍会导致本次尝试失败。尝试状态为 `failed`，错误为软断言失败，跳过原因保存在 `skip` 中。它与其他失败一样会重试。
@@ -107,8 +113,9 @@ test.skip('not on this tenant'); // inside a body, always
 
 | 抛出 | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 在准备测试中调用，且条件为真或未给出条件。准备测试不能跳过，因为其他测试依赖它的会话。 |
-| `INVALID_ARGUMENT` | 在未跳过的测试之后，于 `afterEach` 钩子或测试作用域的测试夹具清理中使用真条件或未给出条件，此时测试结果已经确定。Playwright 则会把通过的测试标记为跳过；失败后会保留该失败，但仍把预期状态改为跳过，因此 `test.fail()` 预期的失败会变成意外失败。在已跳过且此前没有错误（例如失败的软断言或清理）的测试之后，该调用不记录错误，但该钩子或清理中其后的代码不会运行。 |
+| `INVALID_ARGUMENT` | 在准备测试中调用，且条件为真值或未给出条件。准备测试不能跳过，因为其他测试依赖它的会话。 |
+| `INVALID_ARGUMENT` | 在正在运行的测试、其钩子或其测试夹具中传入 Promise 或函数作为条件。 |
+| `INVALID_ARGUMENT` | 在未跳过的测试之后，于 `afterEach` 钩子或测试作用域的测试夹具清理中使用真值条件或未给出条件，此时测试结果已经确定。Playwright 则会把通过的测试标记为跳过；失败后会保留该失败，但仍把预期状态改为跳过，因此 `test.fail()` 预期的失败会变成意外失败。在已跳过且此前没有错误（例如失败的软断言或清理）的测试之后，该调用不记录错误，但该钩子或清理中其后的代码不会运行。 |
 | `COLLECTION_ERROR` | 在测试主体之外使用条件形式。 |
 | `COLLECTION_ERROR` | 在串行分组内使用注册形式。请改为在串行 `describe` 上设置 [`skip`](#skip)。 |
 
@@ -134,7 +141,7 @@ test.todo('add checkout coverage');
 注册一个标记为 fixme 的跳过测试，或将正在运行的测试作为 fixme 跳过。
 
 ```ts
-test.fixme('exports a PDF', async ({ app }) => {}); // at registration
+test.fixme('exports a PDF', async ({ screen }) => {}); // at registration
 test.fixme(platform === 'android', 'crashes on Android'); // inside a body
 test.fixme(); // inside a body, always
 ```
@@ -146,8 +153,9 @@ test.fixme(); // inside a body, always
 
 | 抛出 | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 在准备测试中调用，且条件为真或未给出条件。准备测试不能跳过，因为其他测试依赖它的会话。 |
-| `INVALID_ARGUMENT` | 在未跳过的测试之后，于 `afterEach` 钩子或测试作用域的测试夹具清理中调用，且条件为真或未给出条件，与 `test.skip` 相同。 |
+| `INVALID_ARGUMENT` | 在准备测试中调用，且条件为真值或未给出条件。准备测试不能跳过，因为其他测试依赖它的会话。 |
+| `INVALID_ARGUMENT` | 在正在运行的测试、其钩子或其测试夹具中传入 Promise 或函数作为条件。 |
+| `INVALID_ARGUMENT` | 在未跳过的测试之后，于 `afterEach` 钩子或测试作用域的测试夹具清理中调用，且条件为真值或未给出条件，与 `test.skip` 相同。 |
 | `COLLECTION_ERROR` | 在测试主体之外使用条件形式。在收集阶段请使用 `test.fixme(title, fn)`。 |
 | `COLLECTION_ERROR` | 在串行分组内使用注册形式。请改为在串行 `describe` 上设置 [`skip`](#skip)。 |
 
@@ -156,8 +164,8 @@ test.fixme(); // inside a body, always
 返回一个注册单个测试的函数，类似 `test(title, fn)`，条件为真值时跳过。
 
 ```ts
-test.skipIf(process.platform === 'win32')('watches files', async ({ app }) => {});
-test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
+test.skipIf(process.platform === 'win32')('watches files', async ({ screen }) => {});
+test.skipIf(process.env.CI)('opens the system dialog', async ({ screen }) => {});
 ```
 
 - 条件只在文件收集期间调用时读取一次。使用当时已知的值，例如 `process.platform` 或环境变量。对于运行时才知道的条件，在主体中调用 [`test.skip(condition, reason)`](#test-skip)。
@@ -176,7 +184,7 @@ test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
 返回一个注册单个测试的函数，类似 `test(title, fn)`，条件为假值时跳过。
 
 ```ts
-test.runIf(process.platform === 'linux')('reads inotify events', async ({ app }) => {});
+test.runIf(process.platform === 'linux')('reads inotify events', async ({ screen }) => {});
 ```
 
 `test.runIf(condition)` 等同于 `test.skipIf(!condition)`。[`test.skipIf`](#test-skipif) 的全部规则都适用。
@@ -186,8 +194,8 @@ test.runIf(process.platform === 'linux')('reads inotify events', async ({ app })
 返回一个函数，像 `test(title, fn)` 一样按行的顺序为每一行注册一个测试。用于以不同数据执行相同步骤。
 
 ```ts
-test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { app }) => {
-  await app.open();
+test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { screen }) => {
+  await screen.navigate('/');
   // ...
 });
 
@@ -241,15 +249,16 @@ test.for([
 注册一个预期失败的测试，或标记正在运行的测试。
 
 ```ts
-test.fail('shows the cart badge', async ({ app, screen }) => {}); // at registration
+test.fail('shows the cart badge', async ({ screen }) => {}); // at registration
 test.fail(platform === 'web', 'tap on a display: contents element'); // inside a body
 test.fail('known gap'); // inside a body, always
-test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); // by option
+test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {}); // by option
 ```
 
 要标记一个分组中的所有测试，请使用 [`describe.fail`](#describe-fail)。
 
 - 调用后主体继续执行。`beforeEach` 钩子也可以标记测试。
+- 与 [`test.skip`](#test-skip) 一样，假值条件不做任何事。单独的字符串或 `undefined` 始终将测试标记为预期失败。
 - 断言失败、操作失败、抛出错误或超时会使测试状态为 `passed`。报告保留原因和错误。
 - 通过则使测试以 `UNEXPECTED_PASS` 变为 `failed`。原因修复后应移除标记。
 - 基础设施错误、中断、失败的 `beforeAll` 或 `afterAll`，以及 `INVALID_ARGUMENT` 等 API 误用，仍会使测试失败。
@@ -258,7 +267,8 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); 
 
 | 抛出 | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 在准备测试、串行分组成员、`afterEach` 钩子或测试夹具清理中使用真条件。 |
+| `INVALID_ARGUMENT` | 在正在运行的测试、其钩子或其测试夹具中传入 Promise 或函数作为条件。 |
+| `INVALID_ARGUMENT` | 在准备测试、串行分组成员、`afterEach` 钩子或测试夹具清理中使用真值条件。 |
 | `COLLECTION_ERROR` | 在测试主体之外使用条件形式，或在串行分组中使用 `fail` 选项。 |
 
 #### `test.setTimeout`
@@ -266,21 +276,21 @@ test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); 
 从测试主体或 `beforeEach` 钩子中更改正在运行的测试的超时；在 `beforeAll` 钩子中则更改该钩子自身的超时。
 
 ```ts
-test('imports a large file', async ({ app }) => {
+test('imports a large file', async ({ screen }) => {
   test.setTimeout(180_000);
-  await app.open('/import');
+  await screen.navigate('/import');
 });
 ```
 
 - 新的超时与 [`timeout`](#timeout) 选项一样从本次尝试开始时计算，并在本次尝试中替换该选项。重试会重新从选项的值开始。
 - 如果超时短于已经花费的时间，测试会立即超时。
 - 在 `beforeAll` 钩子中，它替换该钩子的超时（配置中的 `timeout`），从钩子开始时计算。测试保留各自的超时。
-- `afterEach` 钩子、`afterAll` 钩子和夹具清理按 `cleanupTimeout` 运行，因此不能更改超时。
+- `afterEach` 钩子、`afterAll` 钩子和测试夹具清理按 `cleanupTimeout` 运行，因此不能更改超时。
 - 没有表示不限时的 `0`。请改为传入一个较大的值。
 
-| 错误 | 触发条件 |
+| 抛出 | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 超时不是以毫秒为单位的正安全整数、大于 2147483647，或从 `afterEach` 钩子、`afterAll` 钩子、夹具清理中调用；或从测试或钩子结束后仍在运行的代码中调用。 |
+| `INVALID_ARGUMENT` | 超时不是以毫秒为单位的正安全整数、大于 2147483647，或从 `afterEach` 钩子、`afterAll` 钩子、测试夹具清理中调用；或从测试或钩子结束后仍在运行的代码中调用。 |
 | `COLLECTION_ERROR` | 在正在运行的测试或钩子之外调用。此时请使用 `timeout` 选项。 |
 
 #### `test.slow`
@@ -288,9 +298,9 @@ test('imports a large file', async ({ app }) => {
 与 Playwright 的 `test.slow()` 一样，将正在运行的测试的超时乘以 3。从测试主体或 `beforeEach` 钩子中调用；在 `beforeAll` 钩子中调用则将该钩子的超时乘以 3。
 
 ```ts
-test('imports a large file', async ({ app }) => {
+test('imports a large file', async ({ screen }) => {
   test.slow();
-  await app.open('/import');
+  await screen.navigate('/import');
 });
 test('renders the report', async ({ platform }) => {
   test.slow(platform === 'ios', 'the simulator renders slowly');
@@ -299,11 +309,12 @@ test('renders the report', async ({ platform }) => {
 
 - 它将当前生效的超时乘以 3，与 [`test.setTimeout`](#test-settimeout) 一样从本次尝试开始时计算，并遵循其规则。在 `test.setTimeout(10_000)` 之后得到 30 秒，上限为 2147483647 毫秒。
 - 与 Playwright 一样，每次尝试只生效一次：在主体或 `beforeEach` 钩子中再次调用不会做任何事。之后调用 `test.setTimeout` 仍会替换超时。
-- 条件为假时不做任何事。原因只供读者参考，不会写入报告。
+- 与 [`test.skip`](#test-skip) 一样，假值条件不做任何事。单独的字符串或 `undefined` 在首次调用时始终将超时乘以 3。报告会省略原因。
 - 没有 `test.slow(title, fn)`。请在主体开头调用 `test.slow()`，或传入 `timeout`。
 
 | 抛出 | 条件 |
 | --- | --- |
+| `INVALID_ARGUMENT` | 在测试主体或钩子中传入 Promise 或函数作为条件。 |
 | `INVALID_ARGUMENT` | 从 `afterEach` 钩子、`afterAll` 钩子、测试夹具清理中调用；或从测试或钩子结束后仍在运行的代码中调用。 |
 | `COLLECTION_ERROR` | 在正在运行的测试或钩子之外调用（即使条件为假），或使用 `test.slow(title, fn)`。此时请使用 `timeout` 选项。 |
 
@@ -312,7 +323,8 @@ test('renders the report', async ({ platform }) => {
 以自定义名称将函数作为一个步骤运行。报告会显示该名称，并将该函数发起的调用嵌套在其下。
 
 ```ts
-test('buys a ticket', async ({ screen }) => {
+test('buys a ticket', async ({ app, screen }) => {
+  await app.open();
   await test.step('Log in as test user', async () => {
     await screen.getByLabel('Email').fill('ada@example.com');
     await screen.getByRole('button', 'Log in').tap();
@@ -326,7 +338,7 @@ test('buys a ticket', async ({ screen }) => {
 - 当函数抛出错误时，该步骤会失败，错误继续向上抛给测试。捕获该错误即可继续执行。
 - 可在测试主体、`beforeEach` 或 `afterEach` 钩子、或测试夹具中调用。在 `beforeAll` 或 `afterAll` 钩子或工作进程测试夹具中，函数仍会运行，但报告中不会记录该步骤。
 - 在测试夹具中，请在 `use()` 之前或之后调用。在测试作用域的测试夹具中，将 `use()` 包裹在 `test.step` 内会导致测试以 `STEP_NOT_AWAITED` 失败。
-- 内部失败的 [`expect.soft`](/reference/expect#soft-assertions) 不会导致该步骤失败。在内部调用 `test.skip()` 会跳过测试，该步骤则通过。
+- 内部失败的 [`expect.soft`](/reference/expect#soft-assertions) 不会导致该步骤失败。在步骤内调用 `test.skip()` 会结束该步骤且不使其失败。测试或钩子仍遵循 [`test.skip()` 规则](#test-skip)，包括在得出非跳过判定结果后的清理阶段拒绝跳过。
 - [`e2e run --step`](/reference/cli#e2e-run) 会在其内部的每次调用之前暂停，而不是在 `test.step` 本身之前暂停。
 
 | 抛出 | 条件 |
@@ -340,12 +352,12 @@ test('buys a ticket', async ({ screen }) => {
 注册一个在本地单独运行的测试。
 
 ```ts
-test.only('pays', async ({ app }) => {
-  await app.open('/checkout');
+test.only('pays', async ({ screen }) => {
+  await screen.navigate('/checkout');
 });
 ```
 
-其他测试报告为 `filtered`。CI 运行中包含此类测试时会以 `ONLY_IN_CI` 失败。要单独运行一个分组中的所有测试，请使用 [`describe.only`](#describe-only)。
+其他测试报告为 `filtered`。文件参数和 `--selection` 会限制哪些测试可以单独运行。在 CI 中，该集合内包含单独运行的测试时会以 `ONLY_IN_CI` 失败。要单独运行一个分组中的所有测试，请使用 [`describe.only`](#describe-only)。
 
 #### `test.setup`
 
@@ -354,8 +366,8 @@ test.only('pays', async ({ app }) => {
 ```ts
 import { credentials } from 'e2e';
 
-test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, session }) => {
-  await app.open('/login');
+test.setup('authenticate', { sessions: ['member'] }, async ({ screen, session }) => {
+  await screen.navigate('/login');
   await screen.getByLabel('Email').fill(credentials.user('member').username);
   await screen.getByLabel('Password').fill(credentials.user('member').password);
   await screen.getByRole('button', 'Sign in').tap();
@@ -365,7 +377,7 @@ test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, sessi
 
 - `test.setup` 必须位于顶层，不能放在 `describe` 内。
 - [`sessions`](#sessions) 选项声明名称。
-- 测试通过 `session` 选项使用已保存的会话。
+- 测试通过 [`session`](#session) 选项使用已保存的会话。
 - 准备测试主体会获得一个额外测试夹具 `session`：
 
 ```ts
@@ -384,17 +396,37 @@ export interface SetupSession {
 
 ```ts
 import { test as base } from 'e2e';
-import type { Device } from '@e2e-dev/mobile';
+import type { MobileFixtures } from '@e2e-dev/mobile';
 
-export const test = base.extend<{ device: Device }>(); // types only
+export const test = base.extend<MobileFixtures>(); // types only
 ```
 
-- 不传参数时，`extend` 只细化类型：返回同一个运行时 `test`，类型包含引擎提供的内置测试夹具。它们在运行时仍从测试目标的引擎解析。这样可为设备端、桌面端或网页端接口提供类型，无需全局 `declare module` 扩展。
+- 不传参数时，`extend` 只细化类型：返回同一个运行时 `test`。运行器从引擎的上下文类型推导 `app`、`screen` 和 `context`。引擎还可以特化 [`launch`](/reference/context#launch) 的重载。其他细化必须与原测试夹具保持兼容。请从引擎包的主入口导入测试夹具类型。其 `/engine` 入口导出的是自动化类型。
 - 传入定义时，添加你自己的测试夹具。参阅[自己的测试夹具](#your-own-fixtures)。
 - 类型参数依次为：
   1. 测试作用域的测试夹具。
-  2. [工作进程测试夹具](#worker-fixtures)，可在 `beforeAll` 和 `afterAll` 中使用。`@e2e-dev/mobile` 中的 `device`、`app` 和 `screen` 在此处提供类型。
+  2. [工作进程测试夹具](#worker-fixtures)，可在 `beforeAll` 和 `afterAll` 中使用。
   3. 配置的类型（`typeof config`），用于为配置中的测试夹具提供类型。参阅[跨测试目标的引擎测试夹具](#engine-fixtures-across-targets)。
+
+#### `createTest`
+
+返回一个绑定到 `config` 的 `test` 函数，其类型包含 `config` 中每个测试目标和每个 [`services`](/reference/config#services) 条目的测试作用域和工作进程测试夹具。
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+```
+
+- 直接从 `config` 推断测试目标、平台和服务类型，无需编写 `test.extend<{}, {}, typeof config>()`。请使用 [`defineConfig`](/reference/config#defineconfig) 或 `as const satisfies E2EConfig` 编写 `e2e.config.ts`，以保留推断出的测试目标类型。
+- 在返回的 `test` 上链式调用 `.extend(...)`，可在推断出的引擎和服务测试夹具之上添加自定义测试夹具。
+- 如果你从共享包中发布该测试夹具，请在包的 `dependencies` 或 `peerDependencies` 中列出 `@e2e-dev/core`。这样在使用 pnpm 时，TypeScript 才能在该包的声明文件中引用引擎类型。
+- 如果 `--config` 加载了不同的配置，从该测试夹具收集测试或钩子会抛出 `COLLECTION_ERROR`。这包括将原配置展开到新对象中的 CI 配置。请避免修改并在另一个文件中重新导出同一个对象。运行器无法区分这两个导出，测试夹具类型可能会与实际运行的测试目标不一致。请在单个配置中使用 `process.env.CI` 处理 CI 覆盖。
+- 在长期运行的 `e2e/runner` 进程中，发生不匹配错误或使用内联配置运行后，请先重启，再使用匹配的配置文件运行（不影响 CLI、`--watch` 或 `e2e mcp`）。
+- 请使用普通路径导入配置，例如 `import config from '../e2e.config.js'`（带查询字符串或哈希在配合配置文件运行时会无法通过检查）。
+- 生成的项目布局见 [`e2e init`](/reference/cli#e2e-init)。
 
 #### `describe`
 
@@ -470,14 +502,14 @@ describe.only('checkout', () => {
     test('refunds a card', async ({ screen }) => {}); // runs
   });
 });
-test('signs in', async ({ app }) => {}); // filtered
+test('signs in', async ({ screen }) => {}); // filtered
 describe('checkout', { only: true }, () => {}); // the same, by option
 ```
 
 - 单独运行的分组可以与 `test.only` 一起使用：所有单独运行的测试都会运行，其余测试报告为 `filtered`。
 - 单独运行的分组内部若还有 `test.only` 或 `describe.only`，该分组的范围会像 Playwright 一样收窄：该分组中只运行内部单独运行的测试。
 - 单独运行的分组中被跳过的测试仍属于单独运行的范围，并以自身的跳过原因（`explicit`、`fixme` 或 `todo`）报告。
-- CI 运行中包含单独运行的分组时会以 `ONLY_IN_CI` 失败。
+- CI 在与 [`test.only`](#test-only) 相同的作用域内检查单独运行的分组。
 - 串行分组可以整体单独运行。
 
 | 抛出 | 条件 |
@@ -485,7 +517,13 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | `COLLECTION_ERROR` | 分组位于串行分组内部。 |
 | `COLLECTION_ERROR` | 在 `describe.only` 上设置 `only` 选项。这也是类型错误。 |
 
+</Fold>
+
 ### 钩子
+
+钩子顺序由作用域嵌套决定，而非在文件中的位置，因此在测试之后声明的钩子仍适用于该测试。
+
+<Fold>
 
 | 钩子 | 执行时机 |
 | --- | --- |
@@ -494,15 +532,13 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | [`beforeAll`](#beforeall) | 每个测试套件实例一次 |
 | [`afterAll`](#afterall) | 作用域中最后一个测试之后 |
 
-钩子顺序由作用域嵌套决定，而非在文件中的位置，因此在测试之后声明的钩子仍适用于该测试。
-
 #### `beforeEach`
 
 注册测试尝试的准备钩子。
 
 ```ts
-test.beforeEach(async ({ app }) => {
-  await app.open('/');
+test.beforeEach(async ({ screen }) => {
+  await screen.navigate('/');
 });
 ```
 
@@ -515,8 +551,8 @@ test.beforeEach(async ({ app }) => {
 注册测试尝试的清理钩子。
 
 ```ts
-test.afterEach(async ({ app }) => {
-  await app.screenshot('after');
+test.afterEach(async ({ screen }) => {
+  await screen.screenshot('after');
 });
 ```
 
@@ -530,9 +566,8 @@ test.afterEach(async ({ app }) => {
 注册测试套件实例的准备钩子。每个测试套件实例在首次进入该作用域时执行一次。
 
 ```ts
-test.beforeAll(async ({ database, device }) => {
+test.beforeAll(async ({ database }) => {
   await database.seed();
-  await device.setPermission('camera', 'deny'); // a mobile target
 });
 ```
 
@@ -540,12 +575,10 @@ test.beforeAll(async ({ database, device }) => {
 
 它只接收[工作进程测试夹具](#worker-fixtures)：
 
-- 在测试目标上作用域为工作进程的[内置测试夹具](#fixtures)：`platform`、`services`，以及移动端测试目标上的 `device`、`app` 和 `screen`。
+- 作用域为工作进程的[内置测试夹具](#fixtures)：`platform` 和 `services`。
 - 注册它所用的 `test` 的工作进程测试夹具。其中，它列出的测试夹具会被准备，用 `auto: true` 声明的测试夹具也会被准备。
 
-在浏览器测试目标上，`browser`、`app` 和 `screen` 是测试作用域的测试夹具。请把 UI 准备放在 `beforeEach` 中。
-
-在移动端测试目标上，`beforeAll` 和 `afterAll` 钩子不会启动任何内容。当引擎无法为它们打开，或运行被中断时，钩子仍会运行。此时读取 `device`、`app` 或 `screen` 会抛出带有原因的错误。打开失败是 `launch` 阶段的一条运行错误。
+在所有测试目标上，`screen` 和 `context` 都是测试作用域的测试夹具，因此测试套件钩子绝不会打开应用。请将 UI 准备放在 `beforeEach` 中，或使用 [`test.setup`](#test-setup) 保存其构建的状态。
 
 测试套件钩子执行的步骤不属于任何测试的记录。失败时会指出钩子的作用域。
 
@@ -568,20 +601,19 @@ afterAll(async () => {
 
 失败后，`afterAll` 仍会为测试进入过的每个作用域运行，包括没有 `beforeAll` 的作用域。当工作进程本身被终止时无法运行。它接收的测试夹具与 [`beforeAll`](#beforeall) 相同，并且要在 `cleanupTimeout` 内完成。与 `beforeAll` 一样，抛出异常会产生 `HOOK_FAILED`。
 
-#### 事件循环被阻塞
-
-如果测试阻塞了工作进程的事件循环（例如在测试夹具、`beforeEach`、主体或 `afterEach` 中执行 `while (true) {}`），该工作进程无法自行使其超时。
-
-- 测试超时后再经过 `cleanupTimeout`（至少 5 s），工作进程仍未响应时，运行器会将其终止。
-- 该次尝试会报告为 `timed-out`，错误为 `TEST_TIMEOUT`，没有产物，排在此前的尝试之后，且不重试。
-- 文件中的其余测试在新的工作进程中运行。在串行分组中，后续成员会被跳过。
-- 阻塞的 `beforeAll` 或 `afterAll` 仍会使运行挂起。
-
-<Note>
-如果工作进程在测试开始时已连接调试器（编辑器自动附加，或 `NODE_OPTIONS=--inspect=0`），就绝不会以这种方式被终止，因此可以保持断点暂停。使用内联配置或内存中测试的编程式运行在运行器自身进程中执行，没有可终止的工作进程：阻塞事件循环会使其挂起。
-</Note>
+</Fold>
 
 ### 选项
+
+`test` 接受除 `serial` 和 `parallel` 外的所有选项。`describe` 接受所有选项。`test.setup` 要求提供 `sessions`，用于列出要保存的会话，且不接受 `session`、`only`、`skip` 或 `fail`。
+
+解析顺序为：测试、最近的分组、外层分组、配置、内置默认值。在[串行分组](#serial)中，使用分组的 `retries`、`trace` 和 `video`。
+
+| 抛出 | 条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | 传入了调用不接受的选项键（`{ timout: 1000 }`）。如果很可能是拼写错误，错误消息会指出最接近的已知键；否则列出该调用接受的所有键。 |
+
+<Fold>
 
 | 选项 | 类型 | 默认值 |
 | --- | --- | --- |
@@ -593,29 +625,22 @@ afterAll(async () => {
 | [`only`](#only) | `boolean` | - |
 | [`platforms`](#platforms) | `readonly string[]` | - |
 | [`targets`](#targets) | `readonly string[]` | 所有测试目标 |
-| `session` | `string` | - |
+| [`session`](#session) | `string` | - |
 | [`agentContext`](#agentcontext) | `string` | - |
 | [`agent`](#agent) | `string \| readonly string[]` | 运行使用的智能体 |
 | [`trace`](#trace) | `RecordingMode` | 运行的设置 |
 | [`video`](#video) | `RecordingMode` | 运行的设置 |
+| [`failOnAppError`](#failonapperror) | `boolean` | 测试目标的设置 |
 | [`serial`](#serial) | `boolean` | - |
 | [`parallel`](#parallel) | `boolean` | - |
 | [`sessions`](#sessions) | `readonly string[]` | - |
-
-`test` 接受除 `serial` 和 `parallel` 外的所有选项。`describe` 接受所有选项。`test.setup` 要求提供 `sessions`，用于列出要保存的会话，且不接受 `session`、`only`、`skip` 或 `fail`。
-
-解析顺序为：测试、最近的分组、外层分组、配置、内置默认值。在[串行分组](#serial)中，使用分组的 `retries`、`trace` 和 `video`。
-
-| 抛出 | 条件 |
-| --- | --- |
-| `COLLECTION_ERROR` | 传入了调用不接受的选项键（`{ timout: 1000 }`）。如果很可能是拼写错误，错误消息会指出最接近的已知键；否则列出该调用接受的所有键。 |
 
 #### `timeout`
 
 尝试的截止时间，以毫秒为单位。最内层设置优先。
 
 ```ts
-test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // default: config.timeout
+test('imports a large file', { timeout: 300_000 }, async ({ screen }) => {}); // default: config.timeout
 ```
 
 `timeout` 必须是正的安全整数，最大为 2147483647（约 24 天）。
@@ -625,7 +650,7 @@ test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // de
 失败测试的重试次数。
 
 ```ts
-test('checks out', { retries: 2 }, async ({ app }) => {}); // default: config.retries
+test('checks out', { retries: 2 }, async ({ screen }) => {}); // default: config.retries
 ```
 
 取值为 0 到 10 的整数。哪些失败会重试见 [`retries`](/reference/config#retries)。
@@ -645,7 +670,7 @@ describe('checkout', { tags: ['billing', 'smoke'] }, () => {});
 在收集阶段跳过测试。字符串表示原因。任意一层为真值都会跳过。跳过原因（包括运行时 `test.skip` 的原因）在报告前会进行机密值脱敏和清理，并限制为 8,192 个 UTF-8 字节。
 
 ```ts
-test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ app }) => {});
+test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ screen }) => {});
 ```
 
 #### `fail`
@@ -653,7 +678,7 @@ test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ app }) 
 预期测试失败；参阅 [`test.fail`](#test-fail)。字符串表示原因。任意一层设为 `true` 或任何字符串都会标记，最内层的原因优先。不允许用于串行分组上、串行分组内部或串行分组外层。
 
 ```ts
-test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {});
+test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {});
 describe('legacy checkout', { fail: 'old payment form' }, () => {});
 ```
 
@@ -662,7 +687,7 @@ describe('legacy checkout', { fail: 'old payment form' }, () => {});
 在本地单独运行该测试，或分组中的所有测试（见 [`describe.only`](#describe-only)）。CI 会以 `ONLY_IN_CI` 拒绝。
 
 ```ts
-test('pays', { only: true }, async ({ app }) => {});
+test('pays', { only: true }, async ({ screen }) => {});
 describe('checkout', { only: true }, () => {});
 ```
 
@@ -671,8 +696,10 @@ describe('checkout', { only: true }, () => {});
 测试运行的平台。其他测试目标跳过该测试。最内层设置优先。
 
 ```ts
-test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
+test('uses Face ID', { platforms: ['ios'] }, async ({ screen }) => {});
 ```
+
+- 同一文件中 `platforms` 互不相交的测试可以共享标题路径。
 
 #### `targets`
 
@@ -684,7 +711,7 @@ describe('developer tools', { targets: ['devtools'] }, () => {});
 ```
 
 - 同时指定 `platforms` 时，测试仅在同时满足两者的测试目标上运行。
-- `targets` 不会更改测试夹具类型。如需类型细化，请添加 `platforms`。
+- 在测试上，`targets` 会将[测试夹具类型收窄](#engine-fixtures-across-targets)到所选的测试目标，包括 [`services`](#services)。这同样适用于 `test.each`、`test.for`、`test.skipIf`、`test.runIf` 和 `test.setup`。未设置 `name` 的测试目标按其引擎的平台匹配。
 - 所选测试依赖的 `test.setup` 必须在该测试的测试目标上运行。
 
 | 抛出 | 条件 |
@@ -696,7 +723,7 @@ describe('developer tools', { targets: ['devtools'] }, () => {});
 准备测试保存的会话，在主体运行前恢复。
 
 ```ts
-test('sees the dashboard', { session: 'member' }, async ({ app }) => {});
+test('sees the dashboard', { session: 'member' }, async ({ screen }) => {});
 ```
 
 参阅 [`test.setup`](#test-setup)。
@@ -742,7 +769,8 @@ test('checkout', { trace: 'retain-on-failure' }, async ({ agent }) => {});
 指定测试的哪些尝试录制视频，替代运行的设置。
 
 ```ts
-test('checkout', { video: 'on' }, async ({ agent }) => {
+test('checkout', { video: 'on' }, async ({ app, agent }) => {
+  await app.open();
   await agent.act('Buy the first product in the catalog');
 });
 ```
@@ -752,7 +780,27 @@ test('checkout', { video: 'on' }, async ({ agent }) => {
 
 | 抛出 | 条件 |
 | --- | --- |
-| `UNSUPPORTED_ARTIFACT` | 在任何测试开始之前，错误会指出测试名称：模式要求在某次尝试中录制，但测试目标的引擎无法录制视频。 |
+| `UNSUPPORTED_CAPABILITY` | 当某次会录制视频的尝试启动时，句柄未实现 `artifacts.startVideo`。 |
+
+#### `failOnAppError`
+
+当应用抛出未捕获错误时测试是否失败，替代运行的 [`failOnAppError`](/reference/config#failonapperror)。
+
+```ts
+test.describe('checkout', { failOnAppError: true }, () => {
+  test('pays', async ({ app }) => {});
+
+  test('shows the planted bug', { failOnAppError: false }, async ({ app }) => {});
+});
+```
+
+- 最内层的值优先于测试目标和配置的值。
+- 串行分组中的每个成员保留各自的值。
+
+| 抛出 | 条件 |
+| --- | --- |
+| `COLLECTION_ERROR` | 值不是 `true` 或 `false`。 |
+| `UNSUPPORTED_CAPABILITY` | 值为 `true` 且测试目标的会话不报告错误。请将其关闭，或通过 [`targets`](#targets) 或 [`platforms`](#platforms) 让该测试不在该测试目标上运行。当值为 `true` 且客户端会话不报告错误时，[`launch`](/reference/context#launch) 也会抛出此错误。 |
 
 #### `serial`
 
@@ -773,7 +821,7 @@ describe('checkout', { serial: true }, () => {
 | 抛出 | 条件 |
 | --- | --- |
 | `COLLECTION_ERROR` | 成员设置了 `retries`、`trace`、`video`、`session`、`sessions`、`platforms`、`targets`、`skip`、`only` 或嵌套的 `serial`。 |
-| `COLLECTION_ERROR` | 分组内的 `describe` 设置了 `targets`。 |
+| `COLLECTION_ERROR` | 分组内的 `describe` 设置了 `trace`、`video`、`session`、`sessions`、`platforms`、`targets`、`skip`、`only` 或 `fail`。 |
 | `COLLECTION_ERROR` | 成员通过 `test.skip(title, fn)`、`test.todo(title)`、`test.skipIf`、`test.runIf` 或 `test.fixme(title, fn)` 注册。 |
 
 #### `parallel`
@@ -807,11 +855,11 @@ describe('reports', { parallel: true }, () => {
 
 同一个名称，两种用途：在 `test` 上用于列出测试从中启动上下文的会话，在 `test.setup` 上用于列出准备测试要保存的会话。
 
-在 `test` 和 `describe` 上：测试通过 [`context.create({ name, session })`](/reference/context#create) 从中启动更多上下文的已保存会话。对应的准备测试会先运行，与 `session` 相同。最内层的列表优先。
+在 `test` 和 `describe` 上：测试通过 [`launch({ name, session })`](/reference/context#launch) 从中启动更多上下文的已保存会话。对应的准备测试会先运行，与 [`session`](#session) 相同。最内层的列表优先。
 
 ```ts
-test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
 });
 ```
 
@@ -827,44 +875,53 @@ test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }
 | --- | --- |
 | `COLLECTION_ERROR` | 值不是会话名称列表、包含重复名称，或指定了没有任何准备测试保存的名称。 |
 
+</Fold>
+
 ### 测试夹具
 
-内置测试夹具是 `test` 不需要 `test.extend` 就有的测试夹具：所有引擎都有的七个，以及测试目标的引擎提供的测试夹具。每个内置测试夹具在每个引擎上都有一个作用域。
+无需 `test.extend`，每个引擎都会提供以下内置测试夹具。引擎会为 `context`、`screen` 和 `app` 添加方法。例如，网页端添加了 `context.cookies()` 和 `screen.evaluate()`，移动端添加了 `context.setLocale()`，Electron 添加了 `app.evaluate()`。
 
-| 内置测试夹具 | 类型 | 网页端 | 移动端 |
-| --- | --- | --- | --- |
-| [`agent`](/reference/agent) | `Agent` | 测试 | 测试 |
-| [`app`](/reference/app) | `App` | 测试 | 工作进程 |
-| [`screen`](/reference/screen) | `Screen` | 测试 | 工作进程 |
-| [`context`](/reference/context) | `Context` | 测试 | 测试 |
-| `platform` | `string` | 工作进程 | 工作进程 |
-| [`request`](/reference/request) | `APIRequest` | 测试 | 测试 |
-| [`services`](#services) | `Record<string, unknown>` | 工作进程 | 工作进程 |
-| [`session`](#test-setup) | `SetupSession` | 测试 | 测试 |
-| [`browser`](/reference/web) | `Browser` | 测试 | - |
-| [`device`](/reference/mobile#device) | `Device` | - | 工作进程 |
+| 内置测试夹具 | 类型 | 作用域 |
+| --- | --- | --- |
+| [`agent`](/reference/agent) | `Agent` | 测试 |
+| [`screen`](/reference/screen) | `Screen` | 测试 |
+| [`app`](/reference/app) | `App` | 测试 |
+| [`context`](/reference/context) | `Context` | 测试 |
+| [`launch`](/reference/context#launch) | `LaunchFixture` | 测试 |
+| `platform` | `string` | 工作进程 |
+| [`request`](/reference/request) | `APIRequest` | 测试 |
+| [`services`](#services) | `Record<string, unknown>` | 工作进程 |
+| [`session`](#test-setup) | `SetupSession` | 测试 |
+
+- `screen` 在整个测试期间都是该测试上下文的第一个屏幕。
+- `platform` 是测试目标的平台标签：`web`、`ios`、`android`，或引擎自定义的字符串。
+- `request` 路径会基于应用 URL 解析。
+
+`app` 用于打开和关闭应用：测试在首次屏幕读取或操作之前调用 `app.open()` 或 `screen.navigate()`。在 0.27.0 中移除的调用见 [app 迁移表](/reference/app#migration)。
+
+在所有引擎（包括移动端）上都使用 `app`、`context` 和 `screen`。引擎不再提供 `browser`、`device`、`electron` 或 `desktop` 测试夹具。你可以用 `test.extend()` 自定义这些名称。
 
 作用域决定哪些代码可以使用内置测试夹具：
 
 - 测试作用域的测试夹具属于一次测试尝试。测试主体、`beforeEach` 和 `afterEach` 可以得到它。
 - 工作进程测试夹具比测试存在得更久。`beforeAll`、`afterAll` 和[工作进程测试夹具](#worker-fixtures)也可以得到它。
 
-你自己的引擎通过 [`isolation`](/reference/engine#lifecycle) 设置作用域。
-
 `session` 仅用于 `test.setup` 主体。其余测试夹具都是[你自己的测试夹具](#your-own-fixtures)。
 
-在引擎没有该测试夹具的测试目标上，引擎测试夹具为 `undefined`。参阅[跨测试目标的引擎测试夹具](#engine-fixtures-across-targets)。
+在使用特定平台的方法之前，请先检查 `context.platform`。参阅[跨测试目标的引擎测试夹具](#engine-fixtures-across-targets)。
 
-测试主体、钩子和测试夹具函数通过解构第一个参数来列出它们使用的测试夹具：`async ({ app, screen }) => {}`。[`test.each`](#test-each) 或 [`test.for`](#test-for) 的主体在行之后的那个参数中列出它们。
+测试主体、钩子和测试夹具函数通过解构第一个参数来列出它们使用的测试夹具：`async ({ screen, context }) => {}`。[`test.each`](#test-each) 或 [`test.for`](#test-for) 的主体在行之后的那个参数中列出它们。
 
 | 抛出 | 条件 |
 | --- | --- |
-| `COLLECTION_ERROR` | 在某个测试目标上运行的测试或它的钩子列出了配置中任何测试目标都没有的测试夹具。此时不会运行任何测试。 |
-| `COLLECTION_ERROR` | 测试主体、钩子或测试夹具函数接收整个对象（`async (fixtures) => {}`）、剩余属性（`{ app, ...rest }`）或计算属性，或者是无法读取参数的绑定函数（`fn.bind()`）。 |
+| `COLLECTION_ERROR` | `beforeAll` 或 `afterAll` 钩子或工作进程测试夹具列出了测试作用域的测试夹具（例如 `screen` 或 `context`）；或者任何地方列出了既非内置测试夹具也非[你自己的测试夹具](#your-own-fixtures)的名称（例如拼写错误）。此时不会运行任何测试。 |
+| `COLLECTION_ERROR` | 测试主体、钩子或测试夹具函数接收整个对象（`async (fixtures) => {}`）、剩余属性（`{ screen, ...rest }`）或计算属性，或者是无法读取参数的绑定函数（`fn.bind()`）。 |
 
 <Note>
-内置测试夹具按需获取。在参数列表中解构会在主体第一条语句之前获取它们。[你自己的测试夹具](#your-own-fixtures)会在第一个 `beforeEach` 之前准备。
+没有任何东西会自动打开应用：测试需要先调用 [`app.open()`](/reference/app#open) 或 `screen.navigate()`，在此之前进行屏幕读取或操作会以 `APP_NOT_OPEN` 失败。只调用 [`request`](/reference/request) 的测试绝不会打开应用。[你自己的测试夹具](#your-own-fixtures)会在第一个 `beforeEach` 之前准备。
 </Note>
+
+<Fold>
 
 #### `services`
 
@@ -876,10 +933,10 @@ import type config from '../e2e.config.ts';
 
 const test = base.extend<{}, {}, typeof config>();
 
-test('signing up sends one welcome email', async ({ app, screen, services }) => {
+test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
 
-  await app.open('/');
+  await screen.navigate('/');
   await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -891,6 +948,14 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 ```
 
 所有工作进程共享每个服务的同一个实例，因此一个测试可以观察到其他测试创建的状态。
+
+设置了 [`autoStart: false`](/reference/config#services) 的服务仅在 [`needs`](/reference/config#needs) 中列出它的测试目标上可用，在所有其他测试目标上读取为 `undefined`。
+
+```ts
+test('charges a card', { targets: ['shop'] }, async ({ services }) => {
+  await services.payments.charge(100);
+});
+```
 
 | 抛出 | 条件 |
 | --- | --- |
@@ -906,15 +971,16 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 import { test as base } from '@e2e-dev/web';
 
 export const test = base.extend<{ workspace: Workspace }>({
-  workspace: async ({ browser }, use) => {
+  workspace: async ({ context }, use) => {
     const workspace = await createWorkspace();
-    await signIn(browser, workspace);
+    await signIn(context, workspace);
     await use(workspace); // the hooks and the body run here
     await workspace.cleanup(); // teardown, after the body even when it failed
   },
 });
 
 test('renames the workspace', async ({ workspace, screen }) => {
+  await screen.navigate('/settings');
   await screen.getByLabel('Name').fill(`${workspace.name} (renamed)`);
 });
 ```
@@ -968,43 +1034,42 @@ export const test = base.extend<{}, { database: Database }>({
 - 测试或测试套件钩子第一次列出它，或第一次列出某个列出了它的测试夹具时，准备就会运行，并计入该测试或钩子的超时。准备失败会使该测试或钩子失败，下一个测试或钩子会重新准备这个测试夹具。
 - `[fn, { scope: 'worker', auto: true }]` 会为通过它的 `test` 注册的第一个测试或测试套件钩子准备它，无论是否被列出。
 - 清理在工作进程结束时、引擎释放之前运行，最后准备的最先清理。每次清理都有 `cleanupTimeout`。抛出异常的清理是 `cleanup` 阶段的一条运行错误。
-- 它只能看到工作进程测试夹具：在测试目标上作用域为工作进程的[内置测试夹具](#fixtures)、它所扩展的 `test` 的工作进程测试夹具，以及同一次调用中声明的工作进程测试夹具。列出测试作用域的测试夹具会产生 `COLLECTION_ERROR`。
-- 在移动端测试目标上，它的 `device`、`app` 和 `screen` 会在它调用它们时正在运行的测试或钩子中执行操作。当该测试夹具列出了其中之一时，它的清理仍可操作设备。
+- 它只能看到工作进程测试夹具：`platform`、`services`、它所扩展的 `test` 的工作进程测试夹具，以及同一次调用中声明的工作进程测试夹具。列出测试作用域的测试夹具（例如 `screen` 或 `context`）会产生 `COLLECTION_ERROR`。
 - 将共享的工作进程测试夹具放在测试文件导入的模块中。在 Node.js 上，请保持测试夹具注册为同步执行，以便运行器在失败后或为注册钩子重新加载模块时复用其值。测试夹具模块或其某个依赖项中的顶层 `await` 可能会导致在重新加载时再次准备，而先前的实例仍处于活动状态。请在测试夹具函数内部等待异步准备。只有测试夹具的值会被保留，模块的变量不会：注册钩子的模块会为每个导入它的测试文件重新求值，因此请通过测试夹具的值向测试传递共享状态。
 - 列出另一个工作进程测试夹具的工作进程测试夹具，会为每个使用 `extend` 覆盖该测试夹具（直接覆盖或通过中间测试夹具覆盖）的 `test` 获得独立实例。基于 `account` 构建的 `client` 会为 `test` 准备一次，也会为 `adminTest = test.extend({ account })` 准备一次，每个测试都会获得各自账户的客户端。链中共享它所列出的所有测试夹具的测试会共享同一个实例。
-- 在 Node.js 上，带不同 URL 查询参数或片段的同一 ES 模块导入各自获得独立的工作进程测试夹具实例。如果同一进程中的旧版本 e2e 先注册了模块加载器，工作进程测试夹具会按文件路径区分，这些导入可能会共享同一个实例。对于使用 0.25.0 或更高版本的旧版 e2e 中的 `test.extend` 声明的测试夹具也是如此，无论哪个版本注册了加载器。如果 0.18.0 或更高版本的旧版 e2e 在当前版本的加载器已注册时加载配置，且在其之后注册的模块 `resolve` 钩子自行响应了配置文件的导入（`shortCircuit: true`），之后再次加载配置时会保留首次加载时该配置导入的文件。
+- 在 Node.js 上，带不同 URL 查询参数或片段的同一 ES 模块导入各自获得独立的工作进程测试夹具实例。
 - 在 Node.js 上，如果另一个模块 `resolve` 钩子在前后两次加载中以不同方式修改了模块的 URL，可能会导致先前的实例仍处于活动状态时再次准备该测试夹具。每个列出它的工作进程测试夹具也会再次准备。运行器在重新加载模块时会添加自己的查询参数，因此注册在运行器加载器之后的钩子如果对没有查询参数的 URL 追加 `?name=1`、对已有查询参数的 URL 追加 `&name=1`，就会在两次加载之间改变 `./db.ts#primary` 的片段。请通过 `URL.searchParams` 设置参数，这会将参数保留在片段之前。
 - 在 Bun 上，请在导入的辅助模块中声明工作进程测试夹具。在测试文件中声明的工作进程测试夹具会在 Bun 每次重新加载该文件时获得新实例，而旧实例会一直保持已准备状态直到工作进程结束。
 - 不带类型参数的 `extend({ ... })` 只会推断出测试作用域的测试夹具。
 
 #### 跨测试目标的引擎测试夹具
 
-在网页端，`device` 为 `undefined`，因此使用 `device` 的测试也可以在网页端运行。在网页端，`device` 的作用域为：
+在网页端，`context.clearKeychain` 为 `undefined`，因此检查它的测试也可以在网页端运行。每个测试目标的测试夹具都会通过 [`createTest`](#createtest) 或 [`test.extend`](#test-extend) 的第三个类型参数从 `e2e.config.ts` 推断出来：
 
-- 如果每个提供该测试夹具的引擎都设置了 `isolation: 'worker'`，则为 `worker`。
-- 否则为 `test`。
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
 
-所有测试目标的测试夹具类型都通过 [`test.extend`](#test-extend) 的第三个类型参数提供：
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+```
 
-```ts
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+```ts title="tests/sign-out.e2e.ts"
+import { test } from './e2e-fixtures.js';
 
-export const test = base.extend<{}, {}, typeof config>();
-
-test('signs out', async ({ app, platform, device }) => {
-  if (platform === 'ios') {
-    await device.clearKeychain();
+test('signs out', async ({ context }) => {
+  if (context.platform === 'ios') {
+    await context.clearKeychain();
   }
 
-  await app.clearState();
+  await context.storage.clear();
 });
 ```
 
-- 测试夹具的类型是一个联合类型，每个测试目标对应一个成员，通过 `platform` 区分。每个成员都包含该测试目标对应引擎的测试夹具。只有其他测试目标才有的测试夹具类型为 `undefined`。
-- 如果测试目标的引擎设置了 `isolation: 'worker'`，该测试目标的引擎测试夹具、`app` 和 `screen` 为工作进程测试夹具，否则为测试作用域的测试夹具。
-- 如果某个测试目标的平台类型是 `string`（例如引擎工厂将其类型标注为 `string`），检查 `platform` 不会收窄测试夹具类型。请改为检查测试夹具本身（`device !== undefined`）。
-- 在测试上设置 `platforms` 时，其测试夹具会按实际运行该测试的测试目标来提供类型。设置 `platforms: ['ios']` 时，`device` 的类型为 `Device`。在 `describe` 上设置 `platforms` 不会改变类型。
+- 测试夹具的类型是一个联合类型，每个测试目标对应一个成员。每个成员都包含该测试目标对应引擎的 `context` 和 `screen`。检查 `platform` 可收窄测试夹具类型。如果只收窄上下文，请检查 `context.platform` 或 `context.target`。
+- [`launch({ name })`](/reference/context#launch) 返回带有该测试对应引擎方法的上下文。传入已配置的 `target` 名称则改为从该测试目标推断上下文方法和允许的 `overrides`。如果测试可能在多个引擎上运行，请先收窄测试夹具或传入具体的测试目标名称，再使用特定于引擎的覆盖选项。
+- 如果某个测试目标的平台类型是 `string`（例如引擎工厂将其类型标注为 `string`），检查 `platform` 不会收窄测试夹具类型。请改为检查成员本身（`'clearKeychain' in context`）。
+- 在测试上，`platforms` 和 `targets` 会将测试夹具类型收窄到同时满足两个筛选条件的测试目标。设置 `platforms: ['ios']` 时，`context` 具有移动端上下文方法。设置 `targets: ['shop']` 时，`launch` 可以在 `target: 'shop'` 上恢复已保存的会话。可能缺失的筛选条件（例如 `flag ? { targets: ['shop'] as const } : {}`）会保留所有可能的测试目标。这两个选项在 `describe` 上都不会收窄类型。
 - 如果使用类似 `const config: E2EConfig` 的类型注解，`typeof config` 就是普通的 `E2EConfig`。用该类型调用 `test.extend<{}, {}, typeof config>()` 会产生类型错误，因为测试目标类型未被推断。请改用 `as const satisfies E2EConfig` 或 `defineConfig` 以保留配置推断出的类型。
 
 #### 扩展测试夹具
@@ -1013,18 +1078,21 @@ test('signs out', async ({ app, platform, device }) => {
 
 ```ts
 export const test = base.extend({
-  app: async ({ app }, use) => {
-    await app.open('/dashboard');
-    await use(app); // tests, hooks, and other fixtures get this value
+  screen: async ({ screen }, use) => {
+    await screen.navigate('/dashboard');
+    await use(screen); // tests, hooks, and other fixtures get this value
   },
 });
 ```
 
 - 在函数内部，它自己的名称指被扩展的测试夹具：内置测试夹具，或更早的同名测试夹具。不列出自身名称的函数会替换该测试夹具。
 - 列出该测试夹具的测试、钩子和其他测试夹具，会得到传给 `use` 的值。运行器自身对内置测试夹具的使用不变。
+- 对 `screen` 或 `agent` 的覆盖也会成为测试自身的 [`context`](/reference/context#app-screen-agent) 所持有的值，列出 `context` 的代码会准备该覆盖。当这些覆盖之一自身列出了 `context` 时，该上下文只包含它自身列出的覆盖，其余部分保留内置测试夹具。列出 `context` 的测试夹具不会收到依赖它的覆盖，因此它可以包装 `screen` 覆盖所使用到的 `context` 成员。
 - 与其他测试夹具一样，它的作用域和 `auto` 由它的选项决定。不带选项时，它是测试作用域的测试夹具，只为列出它的代码准备，即使它扩展的是工作进程测试夹具或 `auto` 测试夹具。
-- 要让 `device` 的覆盖在每个工作进程中运行一次并在 `beforeAll` 中使用，请传入 `{ scope: 'worker' }`。与任何工作进程测试夹具一样，它不能使用测试作用域的测试夹具，因此在被扩展的测试夹具属于测试作用域的测试目标上（例如网页端上的 `app`）会失败。
+- 测试作用域测试夹具（例如 `screen`）的覆盖不能是工作进程测试夹具：工作进程测试夹具不能使用测试作用域的测试夹具。
 - 它也沿用类型。定义时不要传类型参数：`extend` 的类型参数用于新的测试夹具。
 - 如果只有部分测试目标拥有该测试夹具，该函数在其他测试目标上仍会被调用，对应测试夹具名称的值为 `undefined`。
 - 在同时添加新测试夹具的 `extend` 调用中，工作进程测试夹具的覆盖需要声明 `{ scope: 'worker' }`。
 - 带选项时，无论其作用域如何，工作进程测试夹具的覆盖在类型上都只能访问工作进程测试夹具。不带选项时，它可以访问所有测试夹具。
+
+</Fold>

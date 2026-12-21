@@ -1,13 +1,13 @@
 ---
 title: 编写引擎
-description: 为其他 UI 平台实现 e2e 引擎契约。
+description: "使用 defineEngine 实现 e2e/engine 契约，将 screen、app 和智能体调用连接到其他 UI 平台，例如桌面应用或电视。"
 "og:image": "https://e2e.com/docs/images/og/writing-an-engine.png?v=093c02efc1"
 "twitter:image": "https://e2e.com/docs/images/og/writing-an-engine.png?v=093c02efc1"
 ---
 
 引擎通过 `e2e/engine` 契约将 `screen`、`app` 和智能体调用连接到 UI 平台。你可以编写引擎来测试桌面应用、电视或其他平台。`@e2e-dev/web` 和 `@e2e-dev/mobile` 使用相同的公共 `defineEngine` API，可作为完整示例。
 
-本页使用 TypeScript 构建一个在运行器进程中提供服务的引擎。要在其他进程或语言中运行引擎，请参阅[引擎服务器](/reference/engine)。
+本页使用 TypeScript 构建一个引擎，运行器会在自己的进程中调用它。
 
 引擎只驱动用户界面。对于收件箱、数据库或测试 API，请使用 [`test.extend`](/reference/test#your-own-fixtures) 编写测试夹具。
 
@@ -24,59 +24,64 @@ description: 为其他 UI 平台实现 e2e 引擎契约。
 
 ## 引擎的结构
 
-从 `defineEngine` 返回句柄。它会在加载配置时验证清单并计算引擎能力。
+从 `defineEngine` 返回引擎以保留其推导类型。运行器会在将 `provision()` 返回的资源发送到工作进程前，检查它们是否满足 JSON 序列化要求。引擎只持有静态信息和生命周期；每项操作都是 `runtime.launch()` 返回句柄的成员，句柄声明了哪些成员，就决定了测试目标在打开时能执行哪些操作。
 
 <Note>
 只从 `@e2e-dev/core/engine` 导入类型和辅助函数；没有内部子路径。将 `@e2e-dev/core` 声明为对等依赖项，让引擎、运行器和 [@e2e-dev/core](/core) 程序共享同一组错误类。`e2e/engine` 重新导出相同模块，因此从它导入并将 `e2e` 声明为对等依赖项的引擎，仍可在运行器下运行。
 </Note>
 
-以下骨架假设你的平台已有 `createClient` 适配器。其节点必须遵循[语义树规则](#nodes-and-refs)。
+以下骨架假设你的平台已有 `connectDevice` 适配器。其节点必须遵循[语义树规则](#nodes-and-refs)。
 
 ```ts title="src/index.ts" expandable
-import { ConfigurationError, defineEngine, resolveExpression, type EngineHandle } from '@e2e-dev/core/engine';
+import { ConfigurationError, defineEngine, resolveExpression } from '@e2e-dev/core/engine';
 
-export function hyperdrive(options: { device: string }): EngineHandle {
-  const client = createClient(options);
-  let bundleId = '';
+export function hyperdrive(options: { device: string }) {
   return defineEngine({
     name: 'hyperdrive',
     version: '1.0.0',
-    spiVersion: 1,
     platform: 'ios',
-    validateApp(app, { targetName }) {
-      if (app.bundleId === undefined) {
-        throw new ConfigurationError('INVALID_CONFIG', `target "${targetName}" needs app.bundleId`);
-      }
+    validate(app, { fileApp }) {
+      if (fileApp) throw new ConfigurationError('INVALID_CONFIG', 'hyperdrive cannot open a local file');
+      if (typeof app['bundleId'] !== 'string') throw new ConfigurationError('INVALID_CONFIG', 'app.bundleId is required');
+      return { appIdentity: app['bundleId'] };
     },
-    async init(info) {
-      bundleId = info.app.bundleId!;
-      await client.boot();
-    },
-    async dispose(context) { await client.shutdown({ signal: context.signal }); },
-    async observe() {
-      const screen = await client.snapshot();
+    async start({ app, signal }) {
+      const device = await connectDevice(options.device, { signal });
+      const bundleId = String(app.declared['bundleId']);
       return {
-        location: screen.title,
-        // One root with a stable id: `perform(root, swipe)` is the viewport swipe.
-        root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
-        viewport: screen.viewport,
+        async launch({ signal, onEvent }) {
+          const session = await device.createSession({ signal });
+          session.onLog((text) => onEvent?.({ type: 'console', level: 'info', text }));
+          return {
+            async observe() {
+              const screen = await session.snapshot();
+              return {
+                location: screen.title,
+                // One root with a stable id: `perform(root, swipe)` is the viewport swipe.
+                root: { ref: { id: 'root', revision: '' }, role: 'window', children: screen.nodes },
+                viewport: screen.viewport,
+              };
+            },
+            async locate(expression) {
+              const screen = await session.snapshot();
+              return resolveExpression(expression, screen.nodes);
+            },
+            actions: { kinds: ['tap', 'fill', 'swipe'] },
+            async perform(ref, action) {
+              switch (action.kind) {
+                case 'tap': return session.tap(ref.id);
+                case 'fill': return session.type(ref.id, action.value);
+                case 'swipe': return session.scroll(ref.id === 'root' ? undefined : ref.id, action.direction);
+              }
+            },
+            async back() { await session.back(); },
+            async openApp(options, call) { await session.open(bundleId, options, { signal: call.signal }); },
+            async closeApp(call) { await session.quit({ signal: call.signal }); },
+            async dispose() { await session.close(); },
+          };
+        },
+        async dispose() { await device.disconnect(); },
       };
-    },
-    async locate(expression) {
-      const screen = await client.snapshot();
-      return resolveExpression(expression, screen.nodes);
-    },
-    actions: ['tap', 'fill', 'swipe'],
-    async perform(ref, action) {
-      switch (action.kind) {
-        case 'tap': return client.tap(ref.id);
-        case 'fill': return client.type(ref.id, action.value);
-        case 'swipe': return client.scroll(ref.id === 'root' ? undefined : ref.id, action.direction);
-      }
-    },
-    session: {
-      async back() { await client.back(); },
-      async restart() { await client.relaunch(bundleId); },
     },
   });
 }
@@ -87,40 +92,58 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 ```
 
 - `version` 为必填项。报告会记录它，保存的会话只能在保存时所用的版本下恢复。回放缓存的键不包含它。
+- 每项操作都是 `launch` 返回句柄的成员，并在最后一个参数接收 `EngineCall`：`signal`、`timeoutMs`、`origin` 和 `screenId`。操作之间共享的状态（例如应用会话）保存在句柄的闭包或类实例中。
+- 运行器在句柄打开时会检查其能力分组（例如 `perform` 与 `actions` 配对、`storage` 同时包含 `get` 和 `set`，或 `artifacts` 包含 `screenshot` 及成对的视频钩子），不完整的分组会以 `ENGINE_FAILURE` 失败。声明在引擎而非句柄上的操作会在配置加载时报 `INVALID_CONFIG`。
 - `locate` 响应 `screen` 查询。导出的 `resolveExpression` 将标准查询规则应用于语义树。
-- 被测应用是测试目标的 `app`，不是引擎选项。`validateApp` 会在配置加载时检查它。`prepare` 和 `init` 通过 `info.app` 接收它。
+- 被测应用是测试目标的 `app`，不是引擎选项。`validate` 会在配置加载时检查它，运行器会在其错误前加上测试目标名称。`provision` 和 `start` 通过 `app` 接收它，你检查过的字段位于 `app.declared` 下。
 
 ## 能力
 
-你实现的可选方法决定引擎的能力。调用缺失的方法会失败并报 `UNSUPPORTED_CAPABILITY`。从以下方法开始：
+句柄实现的可选成员决定了测试目标的能力。调用缺失的成员会失败并报 `UNSUPPORTED_CAPABILITY`。同一引擎的两个句柄可以拥有不同能力，例如第二台设备没有摄像头。从以下成员开始：
 
 | 成员 | 提供的能力 |
 | --- | --- |
-| `observe(context, options?)` | 智能体观察和回放缓存 |
-| `perform(ref, action, context)` + `actions` | 已声明种类的节点操作，包括通过 `swipe` 滚动视口 |
-| `locate(expression, context)` | `screen`、`Locator` 和 `expect(locator)` |
-| `validateApp(app, info)` | 在配置加载时检查测试目标的 `app`。如果缺少平台需要的字段，或包含平台无法处理的字段，抛出 `INVALID_CONFIG` 并指出 `info.targetName`。[参考](/reference/engine#app) |
-| `session.{open?,back?,resize?,switchTab?,closeTab?,restart?,reset?}` | `app.open()`、`app.back()`、`app.restart()`、`app.clearState()`，以及智能体的 `navigate`、`back`、`resize_viewport`、`switch_tab` 和 `close_tab` 动词 |
+| `observe(options, call)` | 智能体观察和回放缓存 |
+| `perform(ref, action, call)` + `actions` | 已声明种类的节点操作，包括通过 `swipe` 滚动视口 |
+| `locate(expression, call)` | `screen`、`Locator` 和 `expect(locator)` |
+| `navigate`、`back`、`resize`、`openApp`、`closeApp`、`reset` | `screen.navigate()`、`screen.back()`、`app.open()`、`app.close()`、`context.storage.clear()`，以及智能体的 `navigate`、`back` 和 `resize_viewport` 动词 |
+| `info(call)` | 追踪记录页面上关于设备或浏览器的信息，例如 `{ device: 'iPhone 16' }` |
 
-指针操作、键盘、保存的状态、产物和引擎提供的测试夹具也都是可选能力。`actions`、`location`、`pointer` 和 `keyboard` 需要 `observe`。智能体只能获得你声明的种类所提供的工具；[引擎参考](/reference/engine#capabilities)列出了所有成员，以及每种类型提供哪些工具。
+`validate(app, options)` 位于引擎上而非句柄上，用于在配置加载时检查测试目标的 `app`。如果缺少平台需要的字段，或包含平台无法处理的字段，抛出 `INVALID_CONFIG`。
+
+指针操作、`keyboard`、`screens`、`storage`、`artifacts` 和 `extend` 也都是可选的句柄成员。`perform`、`locate`、`performAt`、`keyboard` 和 `screens` 依赖 `observe`。智能体只能获得你声明的种类所提供的工具；[`e2e/engine` 中的 `EngineSessionHandle`](/reference/engine#enginesessionhandle) 列出了所有成员，以及每种类型提供哪些工具。
 
 智能体和定位器的操作都会以 `LocatorAction` 的形式传入 `perform`。当某个节点无法执行已声明的操作时，抛出 `UNSUPPORTED_CAPABILITY`。
 
-`session.open` 接收运行器已经解析好的 URL。在 `restart` 或 `reset` 之后，运行器会通过 `open` 再次打开配置的地址。如果你的引擎没有 `open`，请在这些钩子中重新启动应用。
+`navigate` 接收测试或智能体传入的 `{ url }`；引擎基于 `app.base`（或自身的链接基准）解析相对路径，并执行所属平台的 URL 协议规则。
+
+在句柄上实现 `openApp(options, call)` 和 `closeApp(call)` 以支持 `app.open()` 和 `app.close()`。在测试打开应用或导航之前，保持应用处于关闭状态。除非 `options.restart` 为 true，否则将运行中的应用切到前台；为 true 时重新启动它。关闭和重启时保留存储状态。每次读取或操作屏幕时检查应用状态：如果已关闭，抛出不可重试且错误码为 `INVALID_STATE` 的 `EngineError`。核心会将其报告为 `APP_NOT_OPEN`。
 
 ## 生命周期
 
+可选的 `provision` 钩子负责预留资源。`start` 返回一个可启动隔离句柄的 `EngineRuntime`。每个句柄在其上下文关闭时关闭，运行时在其所属方结束时关闭。
+
 | 钩子 | 调用时机 | 用途 |
 | --- | --- | --- |
-| `prepare` | 有测试需要运行时，在运行器进程中对每个测试目标调用一次 | 安装运行时。它返回的 `env` 会传给每个工作进程 |
-| `init` | 每个工作进程的首次尝试之前调用一次 | 启动设备。对于已释放的引擎，它也必须能正常工作 |
-| `startAttempt` | 每次尝试之前 | 创建测试的 UI |
-| `settleAttempt` | 测试主体之后，以及清理之后再次调用 | 抛出未被任何步骤等待的测试回调错误，例如对话框处理函数的错误 |
-| `endAttempt` | 每次尝试之后，包括启动失败之后 | 清理测试的 UI。使其具有幂等性 |
-| `dispose` | 工作进程关闭时，即使从未运行 `init` | 释放工作进程的资源 |
-| `finish` | 只要运行过 `prepare`，就在最后一个工作进程退出后，对每个测试目标调用一次 | 释放 `prepare` 获取的资源 |
+| `provision(options)` | 每个被调度的测试目标调用一次，并在其他测试目标上每次启动时调用 | 安装运行时、构建设备池、租用云资源。如需预留，在 `resources` 中返回最多 `demand` 个条目。返回 `limit` 以限制同时运行的运行时数量 |
+| `start(options)` | 每个运行时一次 | 启动设备或浏览器进程。返回 `{ launch, dispose }` |
+| `runtime.launch(options)` | 每个客户端一次，包括测试自身的上下文 | 创建一个拥有独立存储的隔离句柄（浏览器上下文或应用实例）及其操作 |
+| `handle.flush(call)` | 在运行器捕获失败证据并确定判定结果之前 | 等待进行中的后台处理函数，例如对话框回调 |
+| `handle.dispose(options)` | 上下文结束时 | 关闭 `launch` 创建的资源。使其具有幂等性 |
+| `runtime.dispose(options)` | 运行时所属方关闭时 | 关闭 `start` 启动的资源。在 `reuseSignal` 尚未中止时，为替代工作进程保留租约 |
+| `provision` 结果上的 `dispose(options)` | 最后一个使用这些资源的运行时关闭后 | 释放 `provision` 获取的资源 |
 
-为启动的进程使用 `info.env`，并使用 `info.log` 报告进度。[引擎参考](/reference/engine#lifecycle)列出了每个钩子的参数和预算。
+每个运行时通过 `start({ resource })` 接收其预留资源，替代工作进程也会收到同一份资源。这些条目会跨进程传给工作进程，因此请保持它们可 JSON 序列化。如果 `provision` 中途失败，应在抛出错误前释放已租用的资源。`beforeAll` 钩子不会打开句柄。
+
+引擎通过单一回调 `onEvent(event)` 向外报告，绝不在调用之外抛出异常：
+
+| 事件 | 提供给 | 携带内容 |
+| --- | --- | --- |
+| `{ type: 'notice', message }` | `doctor`、`provision`、`start`、`launch` | 供报告器显示的一行进度信息。切勿包含机密值 |
+| `console`、`pageError`、`network`、`system`、`navigation`、`download`，以及 `launch` 设置 `traced` 时的 `snapshot` | `launch` | 应用自主产生的事件 |
+| `{ type: 'error', error }` | `launch` | 未被任何步骤等待的失败，例如抛出异常的路由处理函数或未处理的原生对话框。本次尝试会因第一个此类错误而失败 |
+
+[`e2e/engine` 中的生命周期](/reference/engine#lifecycle)列出了每个钩子的选项和预算。
 
 ## 节点和引用
 
@@ -137,17 +160,17 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 
 ## 键盘
 
-实现 `keyboard`，以便在智能体聚焦控件后输入文本。`keyboard.type` 必须经过平台的键盘输入路径，让应用收到与人实际输入相同的按键事件：浏览器中每个字符的 `keydown`、`keypress`、`input` 和 `keyup`，以及设备上的设备键盘输入。仅设置值而不产生按键事件不符合要求。
+实现 `keyboard`，以便在智能体聚焦控件后输入文本。`keyboard.type({ text, replace }, call)` 必须经过平台的键盘输入路径，让应用收到与人实际输入相同的按键事件：浏览器中每个字符的 `keydown`、`keypress`、`input` 和 `keyup`，以及设备上的设备键盘输入。仅设置值而不产生按键事件不符合要求。
 
-- 没有可编辑控件获得焦点时，抛出 `NOT_ACTIONABLE`。
+- 没有任何可接受按键的控件获得焦点时，抛出 `NOT_ACTIONABLE`（引擎可要求必须是可编辑字段；`replace: true` 始终要求可编辑字段）。
 - 没有屏幕键盘的平台应省略 `dismiss`。
 - `locator.pressSequentially` 在 `focus` 操作后使用同一个钩子。
 
-对于 `press`，使用导出的 `parseKey` 解析 `Enter` 或 `ControlOrMeta+a` 等按键。运行器会以 `INVALID_ARGUMENT` 拒绝无效拼写。将有效按键映射到你的平台，对于无法发送的按键，抛出 `UNSUPPORTED_CAPABILITY`。参阅[按键语法](/reference/engine#keys)。
+对于 `press`，使用导出的 `parseKey` 读取 `key` 选项（例如 `Enter` 或 `ControlOrMeta+a`）。运行器会以 `INVALID_ARGUMENT` 拒绝无效拼写。将有效按键映射到你的平台，对于无法发送的按键，抛出 `UNSUPPORTED_CAPABILITY`。参阅[按键语法](/reference/engine#keys)。
 
 ## 仅支持视觉的界面
 
-对于没有语义树的 UI，从 `observe` 返回没有子节点的 `root`，以及 `pixels`。实现 `performAt`，并在 `pointerActions` 中声明其操作种类。
+对于没有语义树的 UI，从 `observe` 返回没有子节点的 `root`，以及 `pixels`。实现 `performAt`，并在 `pointerActions: { kinds }` 中声明其操作种类。
 
 智能体通过 `tap_at` 等工具执行操作；当指定坐标处没有已列出的节点时，运行器会将坐标传给 `performAt`。坐标操作只能在录制时的视口尺寸下回放。
 
@@ -155,66 +178,72 @@ targets: [{ name: 'phone', engine: hyperdrive({ device: 'iPhone 16' }), app: { b
 
 机密值填充以带有 `sensitive: true` 的 `fill` 操作传给引擎，没有单独的能力标志。对于智能体的 `type_secret`，运行器已经检查过凭据、观察结果和字段。测试中的 `fill(secret)` 会跳过这些[检查](/reference/security#secret-fills)。请安全地处理填充，否则抛出 `UNSUPPORTED_CAPABILITY`。之后的截图仍会发送给模型，并[遮罩安全字段](/reference/security#screenshots-after-a-secret-fill)。
 
-引擎选项也可以接收机密值，例如引擎发送给应用的密码：
+当测试目标的 `app` 声明了 `basicAuth` 时，`launch` 会收到已解析好的 `basicAuth: { username, password }`。运行器已经将密码以及 `username:password` 的 base64 形式注册为脱敏项，因此直接按原样发送给应用即可。契约没有为引擎提供其他解析 `secrets.get()` 句柄的方式：在引擎选项中遇到它时，请使用 `isSecret` 检查并抛出 `INVALID_CONFIG`。
 
-1. 接受 `string | Secret`。使用 `@e2e-dev/core/engine` 中的 `isSecret` 区分它们。
-2. 在引擎的 `secrets` 中列出每个句柄。配置加载会拒绝未对应任何机密值的名称。
-3. 在 `startAttempt` 中通过 `context.resolveSecret(secret)` 读取值。
+## 存储就是凭据
 
-运行器从解析出值的那一刻起就会对其脱敏。当应用以另一种形式接收该值，例如编码后的请求头时，通过 `resolveSecret(secret, { derived })` 返回该形式，以便在同一名称下对其脱敏。这只保护文本：引擎解析过机密值的会话仍会保留截图。
-
-## 状态就是凭据
-
-`state` 快照可能包含 Cookie 和令牌。运行器按每次运行加密它，将其绑定到运行、测试目标、引擎和应用，并在运行后删除。不要持久化、缓存或记录快照，也不要将其放入错误中。`restore` 必须替换应用的全部持久化状态，而非合并到已有状态中。
+`storage.get` 返回 `{ data, expiresAt? }`，即句柄的持久化状态（以 `Blob` 形式表示）：Cookie、令牌或应用容器。运行器按每次运行加密它，将其绑定到引擎、版本、平台和应用，并在运行后删除。不要持久化、缓存或记录它，也不要将其放入错误中。`storage.set` 必须替换应用的全部持久化状态，而非合并到已有状态中。同样的字节数据支撑着 [`context.storage.get()`](/reference/context)、`set()`，以及 [@e2e-dev/core](/core) 中的 `launch(engine, { storage })`。
 
 ## 错误
 
-使用[引擎参考](/reference/engine)中的错误码抛出 `EngineError`。
+抛出带有对应错误码的 [`EngineError`](/reference/engine#engineerror)。
 
 - 只有 `NODE_STALE` 和 `FRAME_NOT_FOUND` 可以重试。
-- 当操作可能已经生效时，使用 `ACTION_MAY_HAVE_COMMITTED`，避免运行器重复执行。
-- `INVALID_STATE` 会转换为 `APP_NOT_OPEN`，`UNSUPPORTED_CAPABILITY` 则属于 configuration 类别的错误。
-- 未知错误会转换为 infrastructure 类别的错误。
+- 当操作可能已经生效时，使用 `ACTION_MAY_HAVE_COMMITTED`，避免运行器重复执行。当 `call.signal` 中止时，检查 `isTimeoutReason(call.signal.reason)` 以区分超时与取消。
+- `INVALID_STATE` 会转换为 `APP_NOT_OPEN`，`UNSUPPORTED_CAPABILITY` 则属于配置错误。
+- 未知错误会转换为基础设施失败。
 
-## 引擎提供的测试夹具
+## 扩展测试 API
 
-引擎可以提供 `browser` 或 `device` 等测试夹具。对测试来说，它们是[内置测试夹具](/reference/test#fixtures)。使用 `context.fixture` 包装它们的方法，将每次调用记录为 `<fixture>.<method>` 步骤，并带有独立的产物和失败信息。测试夹具与测试一起在运行器进程中运行。
+句柄的 `extend(step, screen)` 为测试的 `context` 和每个 `screen` 添加成员，并为智能体添加工具，例如 `context.setNetwork()` 或 `screen.url()`。这些成员与测试一起在测试进程中运行。使用 `step` 构建每个方法，它会将调用记录为一个拥有独立预算的步骤，并将 `EngineCall` 作为第一个参数传给 `run`。
 
 ```ts
-fixtures: {
-  device: (context) => context.fixture('device', {
-    async setNetwork(state: 'online' | 'offline') { await client.network(state); },
-    async home() { await client.home(); },
-  }, {
-    setNetwork: { kind: 'resource', label: (state) => state },
-    home: { kind: 'resource' },
-  }),
+extend(step) {
+  return {
+    context: {
+      setNetwork: step({ name: 'context.setNetwork', label: (state: 'online' | 'offline') => state }, (call, state) => session.network(state, call.signal)),
+      home: step({ name: 'context.home' }, (call) => session.home(call.signal)),
+    },
+    metadata: { deviceName: session.deviceName },
+  };
 },
 ```
 
+`context` 成员与核心成员并列位于测试的 `context` 上，因此测试可以直接调用 `context.home()`。`extend(step, screen)` 中的 `screen` 是一个 `ScreenScope`：当前聚焦屏幕的查询和输入，不包含 `navigate`、`back` 和 `screenshot`。`metadata` 是测试通过 `context.metadata` 读取的普通值，例如设备名称。当项目包含多个引擎时，测试可通过 `context.platform` 收窄类型来访问特定引擎的成员。
+
+成员类型由句柄的 `extend` 返回类型推导。基于项目配置编写的测试无需额外类型声明即可获得它们：
+
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
-import type { Device } from 'e2e-engine-hyperdrive';
+import config from '../e2e.config.ts';
 
-export const test = base.extend<{ device: Device }>();
+export const test = base.extend<{}, {}, typeof config>();
 ```
 
-测试夹具上下文还提供 URL 策略检查、超时、预算、产物，以及定位器和断言工厂，例如用于 `expect(fixture)` 的 `expectable(target, factory)`。参阅[引擎参考](/reference/engine#extensions)。
+`@e2e-dev/core/engine` 为这些成员导出了辅助函数：
+
+| 辅助函数 | 用途 |
+| --- | --- |
+| `customLocator(screen, expression)` | 为自定义查询返回 `Locator`，即原样传给 `locate` 的 `{ kind: 'custom', type, value }` 表达式 |
+| `scopeScreen(screen, wrap)` | 返回 `getBy*` 查询（`ScreenQueries`），将每个查询包装为自定义表达式以在特定范围（例如 WebView）内运行 |
+
+在会话句柄上实现 `navigate` 和 `back`。屏幕扩展不能替换核心成员。`agentTools` 是以模型调用名称为键的 `defineTool` 值记录。拥有自有按键的引擎可返回 `keyboard(core, step)` 钩子来构建每个屏幕的 `screen.keyboard`，例如在核心按键旁增加 `isShown`，或支持浏览器中所有按键名称。通过 `app` 添加应用成员（例如设备的 `install`）。在 `openApp` 中校验 `app.open()` 的选项。
+
+要在 `launch()` 与运行器之间共享类型，请使用引擎暴露的 app、screen、metadata 和方法扩展 `ContextBase`。将 `EngineExtensionOf<YourContext>` 作为第三个类型参数传给 `defineEngine`。运行器会从该上下文推导其测试夹具。参阅 [`e2e/engine` 中的 `extend`](/reference/engine#extensions)。
 
 ## 标签页、窗口和第二个用户
 
-具有标签页或窗口的引擎会声明 `screens`，提供 `list`、`activate`、`close`，以及可选的 `open`。测试随后可以通过 [`context.screens()`](/reference/context) 访问每个屏幕，而其 `screen` 始终停留在第一个屏幕上。每次调用都在 `OperationContext.screen` 中指定其屏幕：可以是你的 `list` 返回的 ID，或 `FIRST_SCREEN`。绝不要给屏幕赋予 ID `first`，因为这就是 `FIRST_SCREEN` 的值。读取或操作该屏幕时不要将其设为活动状态。未指定 `screen` 时，调用发往活动屏幕，与智能体的调用相同。
+具有标签页或窗口的引擎会声明 `screens`，提供 `list`、`focus`、`close`，以及可选的 `open`。测试随后可以通过 [`context.screens()`](/reference/context) 访问每个屏幕，而其 `screen` 始终停留在第一个屏幕上。智能体则会获得 `switch_tab` 和 `close_tab`。
 
-还有两个可选成员构建在此之上：
+每次调用都在 `call.screenId` 中指定其屏幕：可以是你的 `list` 返回的 ID，或 `FIRST_SCREEN`。绝不要给屏幕赋予 ID `first`，因为这就是 `FIRST_SCREEN` 的值。读取或操作该屏幕时不要将其设为聚焦状态。未指定 `screenId` 时，调用发往当前聚焦的屏幕，与智能体的调用相同。
 
-- `members: { context?, screen? }` 向 `context` 和每个屏幕添加方法（例如浏览器标签页上的 `url()`），而不必新增测试夹具。
-- `sibling()` 返回一个带有相同选项的新句柄，使 `context.create()` 能够打开第二个隔离的用户。
+从 `list` 返回 `{ screens, primaryId, activeId }`。如果主窗口已关闭而仅剩弹窗，请省略 `primaryId`。来自 `screen` 或 `keyboard` 的步骤已经带有正确的 `call.screenId`。每次调用都应重新解析 `FIRST_SCREEN`，因为重启应用可能会替换它。
 
-这三项都是增量扩展，`spiVersion` 保持为 `1`。参阅 [`e2e/engine` 中的屏幕](/reference/engine#screens)。
+[`launch` 测试夹具](/reference/context#launch)会在同一测试目标上再次调用 `runtime.launch()`。不同的测试目标会获得各自的运行时。仅将 `overrides` 应用于新句柄。如果运行时没有空间容纳另一个客户端，抛出 `UNSUPPORTED_CAPABILITY`。对于设备池，从 [`provision`](/reference/engine#provision) 返回 `reservedResources`，以便其他测试目标跳过已分配给工作进程的设备。
 
 ## 发布工具包
 
-对于操作集中缺少的平台操作，使用 `defineTool` 构建并发布[项目工具](/tools)，设置 `platforms`，使每个工具只在兼容的测试目标上显示，就像 `@e2e-dev/mobile/tools` 一样。
+对于操作集中缺少的平台操作，使用 `defineTool` 构建并发布[项目工具](/tools)，设置 `platforms`，使每个工具只在兼容的测试目标上显示，就像 `@e2e-dev/mobile/tools` 一样。需要访问句柄的工具则放入 `extend` 的 `agentTools` 中。
 
 ## 按名称打开
 
@@ -239,8 +268,8 @@ open_session {engine: {package: "kiosk-engine", options: {lane: 2}}}
 ## 下一步
 
 <CardGroup cols={2}>
-  <Card title="引擎契约" icon="gear" href="/reference/engine">
-    `e2e/engine` 的所有类型和钩子。
+  <Card title="e2e/engine" icon="book" href="/reference/engine">
+    契约的所有类型、钩子和错误码。
   </Card>
   <Card title="移动端引擎参考" icon="mobile-screen" href="/reference/mobile">
     可供对照阅读的完整设备引擎。

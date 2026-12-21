@@ -28,15 +28,15 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex、Cursor、OpenCode 等读取 `.agents/skills` 的智能体 |
 | `.claude/skills/e2e/` | Claude Code。同时安装两者时，这是指向 `.agents/skills/e2e/` 的符号链接。 |
 
-`init` 会将 `SKILL.md` 和各主题参考资料写入上述目录，[`e2e upgrade`](/reference/cli#e2e-upgrade) 会保持它们为最新版本。它还会向 `AGENTS.md`（以及带有 `.claude/skills` 路径的 `CLAUDE.md`）添加指引（必要时创建文件），让类似“为结账添加测试”的提示词能够自动加载该技能：
+`init` 会将 `SKILL.md` 写入上述目录，[`e2e upgrade`](/reference/cli#e2e-upgrade) 会保持它为最新版本。它还会向 `AGENTS.md`（以及带有 `.claude/skills` 路径的 `CLAUDE.md`）添加指引（必要时创建文件），让类似“为结账添加测试”的提示词能够自动加载该技能：
 
 ```md title="AGENTS.md"
 End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.
 ```
 
-不运行 `init` 时，也可以用 `npx skills add e2e-inc/e2e` 安装技能并手动添加该行，或运行 `npx e2e guide [topic]` 输出技能内容。包中还在 `node_modules/e2e/docs/` 下附带了这些文档的离线副本。
+不运行 `init` 时，也可以用 `npx skills add e2e-inc/e2e` 安装技能并手动添加该行，或直接阅读 `node_modules/e2e/skills/e2e/SKILL.md`。技能保存了非显而易见的规则，并指向 `node_modules/e2e/docs/` 中随包附带的完整离线文档。
 
-Claude Code、Codex 和 Cursor 也可以将这四个 e2e 技能作为[插件](/reference/cli#plugins-and-skill-registries)安装，pnpm 还可以[链接技能](/reference/cli#skills-linked-by-pnpm)，无需保留副本。
+Claude Code、Codex 和 Cursor 也可以将这两个 e2e 技能和 MCP 服务器作为[插件](/reference/cli#plugins-and-skill-registries)安装，pnpm 还可以[链接技能](/reference/cli#skills-linked-by-pnpm)，无需保留副本。
 
 ## 让智能体使用应用
 
@@ -118,12 +118,13 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 每个测试检查一种行为：准备初始状态、执行通向一个目标的操作，然后在结尾检查结果。
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -136,7 +137,7 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 
 - **每个测试只测一种行为和一个[目标](/core-concepts#goals)。** 只有在后续步骤需要已知状态时，智能体才会[拆分长流程](/agent-steps#split-a-long-flow-into-goals)。结尾的检查同时也会确认[录制记录](/cache#when-a-recording-is-written)。
 - **命名定位器，不使用固定延时。** 像 `results` 这样在测试中复用两次的定位器会存为 `const`，控件改名时只需修改一处。定位器会自动轮询，操作会等待目标出现，`expect` 会持续重试直到超时。
-- **每个用户使用独立会话，测试中不写机密值。** [准备测试](/authentication)使用 `credentials.user(name)` 登录并保存该用户的会话。像聊天这样的多用户流程会[打开第二个会话](/reference/context#create)，并通过 `launch({ secrets })` 获取机密值。
+- **每个用户使用独立会话，测试中不写机密值。** [准备测试](/authentication)使用 `credentials.user(name)` 登录并保存该用户的会话。聊天测试会在选项中列出 `sessions: ['reviewer']`，并通过 [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch) 恢复第二个用户的会话。
 
 反复修改时，智能体会按行号只运行正在编辑的测试，例如 `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`，这样错误的定位器 5 秒就会失败，而不用等 30 秒。在此期间保持回放缓存开启，测试通过后再去掉 `--action-timeout` 并使用 `--no-cache` 运行一次：参阅[修复测试时重新运行](/cache#rerun-a-test-while-you-fix-it)。
 
@@ -150,21 +151,21 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 
 - **追踪记录中没有的屏幕。** 智能体会在会话中直接打开该 URL，而不会从头重新走一遍流程。
 - **失败时的屏幕本身。** `open_session {test: "tests/checkout.e2e.ts:12"}` 会[在会话中运行测试](/reference/mcp#running-a-test)并停在失败处，让智能体就地修复该行。
-- **单次模型调用。** 智能体会使用 `--ai-trace --no-cache` 重新运行，并通过 [unbox-ai](/debugging#agent-steps) 读取输出，绝不直接打开原始的 `ai-trace.json`：它在各轮次间重复记录提示词，体积可能高达数 MB。
+- **单次模型调用。** 安装 `@e2e-dev/otel` 后，智能体会使用 `--ai-trace --no-cache` 重新运行，并用 `jq` 查询 `ai-trace.json` 中的 [OpenTelemetry span](/reference/cli#output)。它绝不直接读取原始文件，因为该文件会在各轮次间重复记录提示词，体积可能高达数 MB。
 
 ## 为你的应用生成验证技能
 
-`e2e` 技能教授的是框架，不包含你的应用知识。`create-verification-skill` 技能会为你的应用编写一个项目本地的 `.agents/skills/verify-<app>/` 技能，并在完成前测试一次。可以通过插件或 `npx skills add e2e-inc/e2e --skill create-verification-skill` 安装它，然后向智能体请求 `/create-verification-skill`。通过插件安装时，在 Claude Code 中为 `/e2e:create-verification-skill`，在 Codex 中为 `$e2e:create-verification-skill`。
+`e2e` 技能教授的是框架，不包含你的应用知识。`create-verification-skill` 技能会为你的应用编写一个项目本地的 `.agents/skills/verify-<app>/` 技能，并在完成前验证一次。可以通过插件或 `npx skills add e2e-inc/e2e --skill create-verification-skill` 安装它，然后向智能体请求 `/create-verification-skill`。通过插件安装时，在 Claude Code 中为 `/e2e:create-verification-skill`，在 Codex 中为 `$e2e:create-verification-skill`。它设置了 `disable-model-invocation: true`，因此只在被调用时加载。
 
 生成的技能包含从配置中提取的启动和 doctor 命令、驱动应用的两种方式（实时 `e2e mcp` 会话和测试）、验证时需保留的证据，以及包含每个功能对应 `e2e explore` 探索任务的功能地图，使 [Bug Bash](/explore#bug-bashes) 可以基于该地图展开。它基于 poteto 的 pstack 中的 [create-verification-skill](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill)，用 e2e 替代了手写的测试执行框架。
 
 ## 迁移已有测试套件
 
-`migrate-to-e2e` 技能每次会话将 Playwright、Cypress、Selenium、Appium、Detox、Maestro 或 TesterArmy 测试套件迁移一部分到 e2e，同时保留旧测试套件继续运行。参阅[让智能体迁移测试套件](/migrate#let-an-agent-migrate-the-suite)。
+`e2e` 技能会将你的智能体直接指向运行器在 `node_modules/e2e/docs/migrate/` 中内置的迁移指南，并在你分批迁移期间让旧测试套件继续与 e2e 并行运行。参阅[让智能体迁移测试套件](/migrate#let-an-agent-migrate-the-suite)。
 
 ## 使用桌面应用
 
-`desktop-computer-use` 技能让智能体替你操作电脑上的原生应用，例如“打开计算器并计算 12 × 34”。智能体通过 `e2e mcp` 直接打开应用，无需项目或配置，以文本形式从无障碍树读取控件并对其执行操作；在大多数应用中，你的鼠标指针和键盘仍可自由使用。可通过插件安装，或运行 `npx skills add e2e-inc/e2e --skill desktop-computer-use` 安装。它运行在[桌面引擎](/desktop)支持的平台上，首次会话会指示智能体在 `~/.e2e/engines` 中安装一次该引擎。
+注册 `e2e mcp` 后（通过插件或你的客户端配置），智能体无需 e2e 项目或配置即可操作你电脑上的原生应用，例如“打开计算器并计算 12 x 34”。MCP 服务器指令会告诉智能体调用 `open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`，以文本形式从无障碍树读取控件并对其执行操作；在大多数应用中，你的鼠标指针和键盘仍可自由使用。它运行在[桌面引擎](/desktop)支持的平台上，首次会话会指示智能体在 `~/.e2e/engines` 中安装一次该引擎。
 
 它适用于由控件构成的应用：按钮、列表、表单和设置界面。应用自行绘制的内容（例如电子表格的单元格网格或设计画布）不在无障碍树中。在 macOS 上，后台应用会停用“粗体”“保存”等命令，因此智能体在编辑文档时会将应用切到前台：你的鼠标指针仍可自由使用，但在应用处于前台期间，你的键盘输入会发送到该应用。
 

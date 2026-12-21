@@ -76,7 +76,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 test('signing up sends a welcome email', async ({ app, screen }) => {
   const address = `delivered+${randomUUID()}@resend.dev`;
 
-  await app.open('/');
+  await app.open();
   await screen.getByRole('textbox', { name: 'Email' }).fill(address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -144,6 +144,9 @@ expect(email?.html).toContain('Confirm your email');
 ## 下一步
 
 <CardGroup cols={2}>
+  <Card title="Resend 示例" icon="github" href="https://github.com/resend/resend-examples/tree/main/e2e-resend-examples/typescript">
+    由 Resend 维护的 Next.js 邮件验证应用，其测试从真实收件箱读取每个验证码。
+  </Card>
   <Card title="重试代码块" href="/reference/expect#retrying-a-block">
     了解 `toPass()` 如何重试断言，直到通过或测试超时。
   </Card>

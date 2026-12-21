@@ -34,7 +34,9 @@ bunx e2e doctor
 
 ## 指向你的应用
 
-将测试目标的 `app.bundleId` 设为应用的 Bundle ID 或包名。`app.open()`、`app.restart()` 和 `app.clearState()` 会启动该应用。添加 `appPath` 以指定构建，iOS 使用 `.app` 包，Android 使用 `.apk`：
+将测试目标的 `app.bundleId` 设为应用的 Bundle ID 或包名。测试通过 `app.open()` 启动它，通过 `app.open({ restart: true })` 重新启动它。
+
+添加 `appPath` 以指定构建，iOS 使用 `.app` 包，Android 使用 `.apk`：
 
 ```ts
 {
@@ -47,13 +49,13 @@ bunx e2e doctor
 }
 ```
 
-设备测试目标需要 `bundleId`、`appPath` 或两者同时提供。引擎不会自行安装任何内容。为每台设备调用一次 `device.installApp()`，在设置了 [`auto: true`](/fixtures#run-a-fixture-for-every-test) 的[工作进程测试夹具](/fixtures#share-a-fixture-across-a-worker)中调用。未提供路径时，它会安装 `app.appPath`。未提供 `bundleId` 时，`app.open()` 会启动该构建安装的应用。
+设备测试目标需要 `bundleId`、`appPath` 或两者同时提供。引擎不会自行安装任何内容。在设置了 [`auto: true`](/fixtures#run-a-fixture-for-every-test) 的测试夹具中为每台设备调用一次 `app.install()`，并记住已经安装过的设备（`context.metadata.deviceId`）。未提供路径时，它会安装 `app.appPath`。未提供 `bundleId` 时，会启动该构建安装的应用。
 
 在 CI 中运行测试套件，请参阅[移动端作业](/ci#mobile-jobs)。
 
 ### 启动参数和权限
 
-`app.launchArguments` 和 `app.permissions` 会应用于每次重新启动。
+`app.launchArguments` 和 `app.permissions` 会应用于每次全新启动。
 
 ```ts
 app: {
@@ -63,36 +65,35 @@ app: {
 },
 ```
 
-- 启动参数在 iOS 上是进程参数，在 Android 上是 `am start` 参数。
-- 权限会在启动前设置，因此不会出现系统提示。`app.clearState()` 会随数据一起重置权限，再重新设置。
+- 启动参数在 iOS 上是进程参数，在 Android 上是 `am start` 参数。传入对象可按名称指定每个参数，例如 `{ e2e: true }` 在 iOS 上为 `-e2e YES`，在 Android 上为 `--ez e2e true`。参阅[参考](/reference/mobile#launch-arguments-and-permissions)。
+- 权限会在启动前设置，因此不会出现系统提示。调用 `context.storage.clear()` 后，下一次 `app.open()` 会重新应用已配置的权限。
 - iOS 上的 `deny` 会直接拒绝应用请求，不显示提示。在 Android 上，它会撤销权限，因此系统会再次询问。
-- `permissions: 'all'` 授予平台能够设置的所有权限：Android 上应用声明的每项运行时权限，以及 iOS 模拟器上运行时能够设置的每项隐私服务（位置权限为 `always`）。Android 会跳过安装时授予的权限，例如 `INTERNET`。模拟器拒绝设置通知权限，因此请使用 `device.alert('accept')` 接受该提示。
-- 运行前的预热不会传入这两项，所以请在每个测试开始时调用 `app.open()`。
+- `permissions: 'all'` 授予平台能够设置的所有权限：Android 上应用声明的每项运行时权限，以及 iOS 模拟器上运行时能够设置的每项隐私服务（位置权限为 `always`）。Android 会跳过安装时授予的权限，例如 `INTERNET`。模拟器拒绝设置通知权限，因此请使用 `context.alert('accept')` 接受该提示。
+- 每个测试都以 `app.open()` 开始，它会同时应用这两项设置。
 - 选择构建模式的参数会改变应用身份。为每个模式设置独立的 `app.identity`，以区分它们的录制记录。
 
-要为单个测试指定自己的启动选项，请使用 `device.openApp`。它传入的每个选项都会替换测试目标对应的整个值：`permissions: { camera: 'deny' }` 会去掉测试目标的其他权限。重新启动测试目标的应用时，未传入的选项会沿用测试目标的值：
+要为单个测试指定自己的启动选项，请将它们传给 `app.open()`。传入的每个选项都会替换测试目标对应的整个值：`permissions: { camera: 'deny' }` 会去掉测试目标的其他权限。未传入的选项会沿用测试目标的值：
 
 ```ts
-await device.openApp('com.example.app', { relaunch: true, permissions: { camera: 'deny' } });
+await app.open({ permissions: { camera: 'deny' } });
 ```
 
 ### 使用其他语言运行应用
 
-在 iOS 上，启动参数会为本次启动设置应用的语言和地区。设备本身的语言保持不变。为每种语言添加一个测试目标：
+`context.setLocale` 会在 iOS 模拟器或 Android 设备上设置设备的语言和地区，并在测试结束时恢复原设置。请在 `app.open()` 之前调用它，因为 iOS 应用在启动时读取区域设置。
 
 ```ts
-{
-  name: 'ios-fr',
-  engine: mobile({ platform: 'ios' }),
-  app: {
-    bundleId: 'com.example.app',
-    launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' },
-  },
-}
+test('opens Settings in French', async ({ app, screen, context }) => {
+  await context.setLocale('fr-FR');
+  await app.open();
+  await expect(screen.getByText('Réglages')).toBeVisible();
+});
 ```
 
-- 应用必须包含该语言。如果没有，iOS 会显示其开发语言。
-- Android 没有设置语言的启动参数。对于托管设备，在 `browserstack()` 或 `testmu()` 上设置 `language` 和 `locale`。对于本地设备，在运行前设置设备语言。
+- 这会更改整个设备的设置，因此设备上的每个应用都会显示新语言。支持的标签及恢复行为见 [`setLocale`](/reference/mobile#setlocale)。
+- 应用必须包含该语言。如果没有，它会显示其开发语言。
+- 在 iOS 上，启动参数可以为单次应用启动设置语言而不影响设备本身：`app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`。Android 没有此类参数，在 Android 测试目标上设置 `AppleLanguages` 或 `AppleLocale` 会在配置加载时失败。
+- 对于托管设备，请在 `browserstack()` 或 `testmu()` 上设置 `language` 和 `locale`。
 
 ### Expo 开发构建
 
@@ -122,28 +123,28 @@ export default {
 } satisfies E2EConfig;
 ```
 
-- 预热后应用会停留在开发启动器上。每个测试都应以 `app.open()` 开始。
+- 每个测试都以 `app.open()` 开始。
 - 首次启动会等待开发服务器打包应用。为测试的第一次检查设置更长的超时。
-- 在 Android 上，expo-dev-launcher 不读取 `--initialUrl`。请使用 `device.openLink` 和构建的 `exp+<slug>://expo-development-client/?url=<encoded server URL>` 链接打开服务器。
+- 在 Android 上，expo-dev-launcher 不读取 `--initialUrl`。请使用 `screen.navigate()` 和构建的 `exp+<slug>://expo-development-client/?url=<encoded server URL>` 链接打开服务器。
 
 ## 编写设备测试
 
-`screen` 将原生控件映射为 `button`、`textbox`、`listitem` 和 `switch` 等通用角色。使用 `getByTestId` 查询原生元素标识符。
+`screen` 将原生控件映射为 `button`、`textbox`、`listitem` 和 `switch` 等通用角色。使用 `getByTestId` 查询原生元素标识符，使用 `screen.locator()` 查询 agent-device 选择器。
 
 ```ts
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-test('shows the version in dark mode', async ({ agent, app, device, screen }) => {
-  await device.setAppearance('dark');
+test('shows the version in dark mode', async ({ app, agent, screen, context }) => {
+  await context.setAppearance('dark');
   await app.open();
   await agent.act('go to General, then About');
   await expect(screen.getByRole('button', /^iOS Version/)).toBeVisible();
-  await expect(device.locator('role=navigation-bar id=About')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=About')).toBeVisible();
 });
 ```
 
-测试之间，应用会保持上一个测试结束时的状态。设备不支持 `selectOption`、`setInputFiles`、`scrollIntoView`、`secondaryTap`，也不支持 `tap` 和 `doubleTap` 的 `modifiers`。请对原生控件使用点按和滑动。
+测试之间，应用会保持上一个测试结束时的状态。设备不支持 `selectOption`、`setInputFiles`、`secondaryTap`，也不支持 `tap` 和 `doubleTap` 的 `modifiers`。请对原生控件使用点按和滑动。
 
 ### 各框架的测试 ID
 
@@ -166,29 +167,36 @@ test('shows the version in dark mode', async ({ agent, app, device, screen }) =>
 - 在 Flutter 中，用 `MergeSemantics` 包装按钮的 `Semantics`，使 ID 和按钮角色落在同一个节点上。
 - 在 NativeScript 中，`testID` 和 `accessibilityIdentifier` 设置相同的 ID：`getByTestId('login-button')` 在两个平台上都能找到 `<Button text="Login" testID="login-button" />`。`accessibilityLabel` 设置的是名称，而非 ID。在 Android 上，NativeScript 会将它放在文本之前，因此 `<Button text="Help" accessibilityLabel="Open help" />` 的名称为 `Open help. Help`。使用 `getByRole('button', /^Open help/)` 匹配。
 
-## device 测试夹具
+## 控制设备
 
-`device` 无需调用模型即可更改设备设置：网络、权限、外观、应用安装等。每次调用都会作为 `device.<method>` 步骤出现在报告中。[移动端引擎参考](/reference/mobile#device)列出了所有方法。
+设备测试目标上的 `context` 无需调用模型即可更改设备设置：网络、权限、外观等。每次调用（例如 `context.setLocale()`）都会作为 `context.<method>` 步骤出现在报告中。[移动端引擎参考](/reference/mobile#device)列出了所有方法。
 
-`device.locator` 接受 agent-device 选择器，如上面的测试所示，用于 `screen` 查询无法指定的控件。
+`screen.locator` 接受 agent-device 选择器，如上面的测试所示，用于 `screen` 查询无法指定的控件。
 
-`device.installApp` 还可测试升级和全新安装：
+要使用同一个 Android 构建重复新手引导流程，请将 `app.bundleId` 设为已安装的包名。清除其数据后，应用仍保持已安装且关闭的状态。
 
 ```ts
-const { app } = await device.installApp('./build/MyApp.app', { reinstall: true });
-await device.openApp(app);
+await context.storage.clear();
+await app.open();
 ```
 
-`device.uninstallApp(id)` 删除应用，`device.isAppInstalled(id)` 检查应用是否存在；不传 ID 时，两者都使用固定的应用。
-
-`device.openApp` 接受 Bundle ID、包名或显示名称，不能传入链接。`device.openLink` 会将深层链接或网页链接打开到固定的应用，或选项中指定的 `app`，用于魔法链接登录和深层链接路由：
+使用 `app.install` 测试升级和全新安装。
 
 ```ts
-await device.openLink('myapp://orders/42');
+await app.install('./build/app-debug.apk', { reinstall: true });
+await app.open();
+```
+
+`app.uninstall(id)` 删除应用，`app.isInstalled(id)` 检查应用是否存在；不传 ID 时，两者都使用固定的应用。
+
+`screen.navigate` 会将深层链接或网页链接打开到固定的应用（或选项中指定的 `app`），用于魔法链接登录和深层链接路由。如果应用尚未运行，它会先启动应用：
+
+```ts
+await screen.navigate('myapp://orders/42');
 await expect(screen.getByText('Order #42')).toBeVisible();
 ```
 
-`device.setNetwork('offline')` 和 `device.setAirplaneMode(true)` 仅适用于 Android。因为 iOS 模拟器共享宿主 Mac 的网络，在 iOS 上调用它们会抛出不支持该能力的错误。调用 `setNetwork('online')` 或 `setAirplaneMode(false)` 在 iOS 上会安全地不执行任何操作，因此共用的清理钩子仍能通过。
+`context.setNetwork('offline')` 和 `context.setAirplaneMode(true)` 仅适用于 Android。因为 iOS 模拟器共享宿主 Mac 的网络，在 iOS 上调用它们会抛出不支持该能力的错误。调用 `setNetwork('online')` 或 `setAirplaneMode(false)` 在 iOS 上会安全地不执行任何操作，因此共用的清理钩子仍能通过。
 
 在 Android 上，`setNetwork('offline')` 只会关闭 Wi-Fi，应用可能仍通过蜂窝网络保持在线。要让应用离线，请使用 `setAirplaneMode(true)`，它需要 Android 11 或更高版本。引擎不会在测试后恢复网络，因此请在 `afterEach` 中重新开启，测试失败时它也会运行：
 
@@ -196,66 +204,65 @@ await expect(screen.getByText('Order #42')).toBeVisible();
 import { afterEach, test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-afterEach(async ({ device }) => {
-  await device.setAirplaneMode(false);
+afterEach(async ({ context }) => {
+  await context.setAirplaneMode(false);
 });
 
-test('shows the offline banner', { platforms: ['android'] }, async ({ app, device, screen }) => {
+test('shows the offline banner', { platforms: ['android'] }, async ({ app, screen, context }) => {
+  await context.setAirplaneMode(true);
   await app.open();
-  await device.setAirplaneMode(true);
   await expect(screen.getByText('You are offline')).toBeVisible();
 });
 ```
 
-`device.clearKeychain()` 会重置模拟器的钥匙串，而 `app.clearState()` 不会清除它，因此已存储的会话令牌会在下次启动时消失。它仅适用于 iOS。
+`context.clearKeychain()` 会重置模拟器的钥匙串，而 `context.storage.clear()` 不会清除它，因此已存储的会话令牌会在下次启动时消失。它仅适用于 iOS。
 
-对于 `device` 未涵盖的功能，`device.unstable_raw` 提供绑定到测试会话的 [agent-device](https://github.com/callstack/agent-device) 客户端，以及会话名称、设备 ID 和名称，还有可展开到客户端调用中的 `selection`。它是不稳定的 API，可能在任何版本中变化或移除：
+对于 `device` 未涵盖的功能，`context.unstable_raw` 提供绑定到测试会话的 [agent-device](https://github.com/callstack/agent-device) 客户端，以及会话名称、设备 ID 和名称，还有可展开到客户端调用中的 `selection`。它是不稳定的 API，可能在任何版本中变化或移除：
 
 ```ts
-const { client, deviceId } = device.unstable_raw;
+const { client, deviceId } = context.unstable_raw;
 const { nodes } = await client.capture.snapshot({});
 ```
 
 客户端调用不是步骤：报告和追踪记录不会包含它们，智能体缓存不会回放它们，传给它们的机密值不会脱敏，调用后也不会等待屏幕稳定。
 
 <Accordion title="文字大小和动画">
-`device` 没有设置系统文字大小或动画的方法，因此需要通过 `unstable_raw` 设置。在 `app.open()` 之前更改文字大小。运行中的应用可能会保留旧大小，直到重新启动，因此在测试中途更改后请调用 `app.restart()`：
+`device` 没有设置系统文字大小或动画的方法，因此需要通过 `unstable_raw` 设置。在应用启动之前更改文字大小。运行中的应用可能会保留旧大小，直到重新启动，因此在测试中途更改后请调用 `app.open({ restart: true })`：
 
 ```ts
 import { afterEach, test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-afterEach(async ({ app, device }) => {
-  const { client, selection } = device.unstable_raw;
+afterEach(async ({ context }) => {
+  const { client, selection } = context.unstable_raw;
   await client.settings.update({ ...selection, setting: 'text-size', state: 'large' });
 });
 
-test('the checkout button shows at the largest text size', async ({ app, device, screen }) => {
-  const { client, selection } = device.unstable_raw;
+test('the checkout button shows at the largest text size', async ({ app, screen, context }) => {
+  const { client, selection } = context.unstable_raw;
   await client.settings.update({ ...selection, setting: 'text-size', state: 'accessibility-extra-extra-extra-large' });
   await app.open();
   await expect(screen.getByRole('button', 'Checkout')).toBeVisible();
 });
 ```
 
-`text-size` 适用于 iOS 模拟器和 Android；两者默认均为 `large`。`setting: 'animations'` 配合 `state: 'off'` 或 `'on'` 仅适用于 Android，在 iOS 上会失败。在 Android 上，它将窗口、过渡和动画时长缩放设为 0 或 1。这两项设置在测试后仍会保留，因此请在 `afterEach` 中恢复。下一个测试的 `app.open()` 会重新启动应用，所以恢复设置即可。
+`text-size` 适用于 iOS 模拟器和 Android；两者默认均为 `large`。`setting: 'animations'` 配合 `state: 'off'` 或 `'on'` 仅适用于 Android，在 iOS 上会失败。在 Android 上，它将窗口、过渡和动画时长缩放设为 0 或 1。这两项设置在测试后仍会保留，因此请在 `afterEach` 中恢复。下一个测试会重新启动应用，所以恢复设置即可。
 </Accordion>
 
 <Accordion title="为选择器测试添加照片">
-`device` 无法向照片库添加照片，因此请在 `app.open()` 之前从主机添加。在 iOS 模拟器上，可以使用 `xcrun simctl addmedia`，其中 `deviceId` 是模拟器的 UDID。`addmedia` 每次调用都会添加一个副本，而智能体步骤无法区分相同的照片，因此示例会在模拟器自身的数据目录中留下标记文件，只添加一次照片。抹掉模拟器时，标记会随照片库一起删除：
+`device` 无法向照片库添加照片，因此请在应用启动之前从主机添加。在 iOS 模拟器上，可以使用 `xcrun simctl addmedia`，其中 `deviceId` 是模拟器的 UDID。`addmedia` 每次调用都会添加一个副本，而智能体步骤无法区分相同的照片，因此示例会在模拟器自身的数据目录中留下标记文件，只添加一次照片。抹掉模拟器时，标记会随照片库一起删除：
 
 ```ts
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { test, type Device } from '@e2e-dev/mobile';
+import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
 // Put a JPEG named receipt.jpg beside this test.
 const receipt = resolve(import.meta.dirname, 'receipt.jpg');
 
-function addPhotoOnce(device: Device, file: string): void {
-  const { deviceId } = device.unstable_raw;
+function addPhotoOnce(deviceId: string, file: string): void {
   const listing = execFileSync('xcrun', ['simctl', 'list', 'devices', '-j'], { encoding: 'utf8' });
   const { devices } = JSON.parse(listing) as {
     devices: Record<string, { udid: string; dataPath: string }[]>;
@@ -268,8 +275,8 @@ function addPhotoOnce(device: Device, file: string): void {
   writeFileSync(marker, file);
 }
 
-test('attaches the receipt from the photo library', { platforms: ['ios'] }, async ({ app, device, screen }) => {
-  addPhotoOnce(device, receipt);
+test('attaches the receipt from the photo library', { platforms: ['ios'] }, async ({ app, screen, context }) => {
+  addPhotoOnce(context.metadata.deviceId, receipt);
   await app.open();
   await screen.getByLabel('Choose photo').tap();
   await screen.getByRole('image', /^Photo, /).first().tap();
@@ -283,20 +290,20 @@ Android 模拟器需要通过 `adb` 推送文件并执行媒体扫描，其选�
 </Accordion>
 
 <Accordion title="折叠屏模拟器">
-`device.fold(pose)` 会将 iPhone Duo 模拟器或可折叠 Android 模拟器（Pixel Fold 配置或通用的“7.6in Foldable”）设置为某种铰链姿态。`closed` 会点亮外屏，`half-open` 和 `open` 会点亮内屏。在 Duo 上，调用会在铰链到达指定姿态时返回，通常需要 10 到 16 秒，因此请将 `actionTimeout` 保持在 20 秒或更长；其 `half-open` 为 130° 的书本姿态。在 Android 模拟器上，调用会在 Android 提交相应设备状态后于几秒内返回；`half-open` 使用配置自身的角度（Pixel 折叠屏为 90°），折叠到外屏时会关闭模拟器弹出的“向上滑动以继续”锁屏。下一次观察会读取另一块屏幕上的应用。
+`context.fold(pose)` 会将 iPhone Duo 模拟器或可折叠 Android 模拟器（Pixel Fold 配置或通用的“7.6in Foldable”）设置为某种铰链姿态。`closed` 会点亮外屏，`half-open` 和 `open` 会点亮内屏。在 Duo 上，调用会在铰链到达指定姿态时返回，通常需要 10 到 16 秒，因此请将 `actionTimeout` 保持在 20 秒或更长；其 `half-open` 为 130° 的书本姿态。在 Android 模拟器上，调用会在 Android 提交相应设备状态后于几秒内返回；`half-open` 使用配置自身的角度（Pixel 折叠屏为 90°），折叠到外屏时会关闭模拟器弹出的“向上滑动以继续”锁屏。下一次观察会读取另一块屏幕上的应用。
 
 引擎从不重置姿态，因此重试和下一个测试会从上一个测试结束时的姿态开始。请在 `afterEach` 中恢复折叠姿态，测试失败时它也会运行：
 
 ```ts
 import { afterEach, test } from '@e2e-dev/mobile';
 
-afterEach(async ({ device }) => {
-  await device.fold('closed');
+afterEach(async ({ context }) => {
+  await context.fold('closed');
 });
 
-test('the list and the detail split across the fold', async ({ agent, app, device }) => {
+test('the list and the detail split across the fold', async ({ app, agent, context }) => {
   await app.open();
-  await device.fold('half-open');
+  await context.fold('half-open');
   await agent.assert('the list and the detail sit on either side of the fold', { vision: true });
 });
 ```
@@ -312,19 +319,20 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 
 ### 录制过渡过程
 
-[`app.startRecording()` 和 `app.stopRecording()`](/reference/app#startrecording) 会将屏幕的一段过程录制为 `.mp4`。定位器的 `boundingBox()` 返回元素的边界框，单位为点（Android 上为物理像素）。
+[`screen.startRecording()` 和 `screen.stopRecording()`](/reference/screen#screen-startrecording) 会将屏幕的一段过程录制为 `.mp4`。定位器的 `boundingBox()` 返回元素的边界框，iOS 上单位为点，Android 上默认单位为[密度无关像素（dp）](/reference/mobile#coordinates)。
 
 ```ts
 test('the sheet slides up', { video: 'off' }, async ({ app, screen }) => {
   await app.open();
-  await app.startRecording({ name: 'sheet' });
+  await expect(screen.getByRole('button', 'Open sheet')).toBeVisible();
+  await screen.startRecording({ name: 'sheet' });
   await screen.getByRole('button', 'Open sheet').tap();
   await expect(screen.getByText('Sheet title')).toBeVisible();
-  const [video] = await app.stopRecording();
+  const [video] = await screen.stopRecording();
 });
 ```
 
-在 `app.open()` 之后开始录制。在 `device.closeApp()` 之后开始的录制会在停止时结束设备会话，因此之后需要再次打开应用。当 [`videoTouches`](/reference/mobile#videotouches) 为 `true` 时会显示点按，设备提供方自己的录制除外。
+在应用打开后开始录制。在 `app.close()` 之后开始的录制会在停止时结束设备会话，因此之后需要再次打开应用。当 [`videoTouches`](/reference/mobile#videotouches) 为 `true` 时会显示点按，设备提供方自己的录制除外。
 
 ## 多台设备
 
@@ -353,13 +361,48 @@ export default {
 
 测试会在两个测试目标上运行。对于包含平台专用标签或行为的测试，设置 `platforms: ['ios']` 或 `platforms: ['android']`。
 
-要并行运行文件，请提供设备池，并将 `workers` 设为至少等于设备池大小。每台设备分配一个工作进程：
+要在 iOS 上同时运行两个测试文件，请为测试目标提供两台模拟器。每个工作进程会分配到自己的设备。运行前先启动两台设备可节省启动时间。工作进程数量上限适用于所有测试目标。
 
-```ts
-mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] })
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [{
+    name: 'iphone',
+    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
+    app: { bundleId: 'com.example.app' },
+  }],
+  workers: 2,
+} satisfies E2EConfig;
 ```
 
-未指定 `device` 时，引擎会使用已启动的设备，数量不超过工作进程上限。已配对且可通过 USB 或网络访问的 iPhone 或 iPad 视为已启动。如果没有已启动的设备，引擎会启动一台已关机的设备：iOS 上优先 iPhone，其次 iPad，最后 Apple TV；Android 上优先手机或平板，其次电视，然后按操作系统从新到旧、名称顺序选择。两个工作进程不会操作同一台设备。
+未指定 `device` 时，本地运行会使用已启动的设备，数量不超过本次运行的槽位数（`min(workers, runnable work units)`）。在 CI（`CI=true`）中，如果匹配的空闲已启动设备数量多于本次运行所需（较少的可运行工作单元——例如单单元运行、小分片或 `--last-failed` 重试——会使槽位数低于 `workers`），除非设置了 `device` 或 `--device`（`E2E_DEVICE`），否则预配会以 `INVALID_CONFIG` 失败。已配对且可通过 USB 或网络访问的 iPhone 或 iPad 视为已启动。如果没有已启动的设备，引擎会启动一台已关机的设备：iOS 上优先 iPhone，其次 iPad，最后 Apple TV；Android 上优先手机或平板，其次电视，然后按操作系统从新到旧、名称顺序选择。两个工作进程不会操作同一台设备。
+
+要单次在另一台设备上运行，请通过 `--device` 传入设备名称、模拟器 UDID 或模拟器序列号；如果配置包含多个移动端测试目标，请同时通过 `--target` 指定测试目标：`e2e run --target iphone --device 'iPad Pro 13-inch (M5)'`。本次运行会操作这台设备，取代测试目标的 `device`。`--device` 会设置 `E2E_DEVICE`，你也可以自行设置。
+
+## 在打开的 agent-device 会话中运行
+
+测试运行绝不会占用已被其他 agent-device 会话持有的设备。因此，当编码智能体已在自己的会话中打开你的应用时，请在 `AGENT_DEVICE_SESSION` 中指定该会话名称，运行就会在其中执行：
+
+<CodeGroup>
+```bash npm
+npx agent-device session list                   # find the session's name
+AGENT_DEVICE_SESSION=qa npx e2e run --target ios
+```
+
+```bash pnpm
+pnpm exec agent-device session list             # find the session's name
+AGENT_DEVICE_SESSION=qa pnpm exec e2e run --target ios
+```
+
+```bash bun
+bunx agent-device session list                  # find the session's name
+AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
+```
+</CodeGroup>
+
+该测试目标会在单个工作进程上、于该会话的设备中运行，并在运行结束时保持会话打开。`app.close()` 在此处不可用，因为它会结束会话：请使用 `app.open({ restart: true })` 启动全新进程。你也可以在 `mobile({ platform: 'ios', session: 'qa' })` 中指定已打开的会话；参阅 [`session`](/reference/mobile#session)。
 
 ## 智能体工具
 
@@ -435,10 +478,10 @@ ID 是该列表显示的值：在 iOS 上是手机的硬件 UDID（不是 `xcrun
 <Accordion title="手机上不支持的功能">
 某些设备控制需要模拟器。在手机上，它们会失败并返回 agent-device 的消息。
 
-- 在 iPhone 上，所有设备设置都仅限模拟器：`app.permissions`、`device.setPermission`、`app.clearState()`、`device.setLocation`、`device.clearLocation`、`device.setAppearance`、生物识别方法和 `device.clearKeychain`。`device.clipboard`、`device.setClipboard`、`device.fold`、`device.lock` 和 `device.unlock` 也是如此。
-- 要在 iPhone 上从全新状态开始，请使用 `device.installApp(path, { reinstall: true })` 重新安装。设置 `app.bundleId` 或 `app` 选项，让 agent-device 知道要移除哪个应用。
-- 当 `xcrun devicectl list devices` 未列出较旧的 iPhone 时，agent-device 会在不使用 CoreDevice 的情况下操作它。点按、输入和屏幕读取可以使用。安装、`--video`、`device.openLink` 和 `app.launchArguments` 会失败。请通过 Xcode 安装构建并固定 `app.bundleId`。
-- 在 Android 手机上，`device.setLocation` 仅限模拟器。`device.setBiometrics('fingerprint', ...)` 仅在手机提供 `cmd fingerprint` 时可用。
+- 在 iPhone 上，所有设备设置都仅限模拟器：`app.permissions`、`context.setPermission`、`context.storage.clear()`、`context.setLocation`、`context.clearLocation`、`context.setAppearance`、`context.setLocale`、生物识别方法和 `context.clearKeychain`。`context.clipboard`、`context.setClipboard`、`context.fold`、`context.lock`、`context.unlock` 和 `context.isLocked` 也是如此。
+- 要在 iPhone 上从全新状态开始，请使用 `app.install(path, { reinstall: true })` 重新安装。设置 `app.bundleId` 或 `app` 选项，让 agent-device 知道要移除哪个应用。
+- 当 `xcrun devicectl list devices` 未列出较旧的 iPhone 时，agent-device 会在不使用 CoreDevice 的情况下操作它。点按、输入和屏幕读取可以使用。安装、`--video`、通过 `screen.navigate()` 打开链接和 `app.launchArguments` 会失败。请通过 Xcode 安装构建并固定 `app.bundleId`。
+- 在 Android 手机上，`context.setLocation` 仅限模拟器。`context.setBiometrics('fingerprint', ...)` 仅在手机提供 `cmd fingerprint` 时可用。
 - iPhone 上的 `--video` 由每秒约 15 帧的截图组成，并会丢帧。
 </Accordion>
 
@@ -448,7 +491,7 @@ ID 是该列表显示的值：在 iOS 上是手机的硬件 UDID（不是 `xcrun
 
 将 `device` 设为 `DeviceProvider`，即可在服务托管的设备上运行。任何在模拟器或手机旁运行 agent-device 守护进程的服务都适用。提供方会在运行开始时为每个工作进程槽位租用一台设备，并在运行结束时释放。
 
-对于 [Expo Simulators](/integrations/eas)，使用 `@e2e-dev/eas` 的 `expoSimulators()`。对于 [TestMu AI](/integrations/testmu)，使用 `@e2e-dev/testmu` 的 `testmu()`。对于 [BrowserStack](/integrations/browserstack)，使用 `@e2e-dev/browserstack` 的 `browserstack()`。对于 [E2B](/integrations/e2b) 上的 Android，使用 `@e2e-dev/e2b` 的 `e2b()`。对于其他服务，编写一个几十行的提供方即可，例如下方示例中的 `hostedDevices`：
+对于 [Expo Simulators](/integrations/eas)，使用 `@e2e-dev/eas` 的 `expoSimulators()`。对于 [TestMu AI](/integrations/testmu)，使用 `@e2e-dev/testmu` 的 `testmu()`。对于 [BrowserStack](/integrations/browserstack)，使用 `@e2e-dev/browserstack` 的 `browserstack()`。对于 [E2B](/integrations/e2b) 上的 Android，使用 `@e2e-dev/e2b` 的 `e2b()`。对于 [Revyl](/integrations/revyl)，使用 `@e2e-dev/revyl` 的 `revyl()`。对于 [Argent Cloud](/integrations/argent) 上的 iOS，使用 `@e2e-dev/argent-cloud` 的 `argent()`。对于其他服务，编写一个几十行的提供方即可，例如下方示例中的 `hostedDevices`：
 
 ```ts
 mobile({
@@ -459,7 +502,7 @@ mobile({
 
 - 每个工作进程租用自己的会话，服务会在会话运行期间计费。将 `workers` 保持在测试套件能够充分利用的数量。
 - 回放缓存按 `app.bundleId` 生成键，因此本地生成的录制记录也能在托管设备上回放。
-- 租用设备与本地设备一样，在测试计时开始前预热。
+- 租用设备会在测试计时开始前并行预热。
 
 <Accordion title="DeviceProvider 契约">
 ```ts
@@ -469,6 +512,7 @@ export interface DeviceProvider {
   acquire(request: DeviceRequest): Promise<DeviceLease>;
   release(lease: DeviceLease, context: DeviceReleaseContext): Promise<void>;
   record?(lease: DeviceLease, context: ProviderRecordContext): Promise<ProviderRecording>;
+  readonly storage?: DeviceProviderStorage;
 }
 
 export interface DeviceLease {
@@ -494,17 +538,24 @@ export interface DeviceLease {
 - 只有请求包含 `appPath` 时才设置 `installedApp`。否则运行会失败。
 - 要通过租约的守护进程安装请求的 `appPath`，请返回 `@e2e-dev/mobile/lease` 中的 `installLeasedApp(request, lease)`。
 
-**`release`** 会在最后一个工作进程退出后，在 `cleanupTimeout` 内执行，涵盖所有退出路径：失败、中断或 `prepare` 抛出异常。它接收 `acquire` 返回的对象（因此提供方可以在该对象上保留自己的字段），以及带有 `timeoutMs`（`release` 开始时剩余的清理预算，单位为毫秒）的 `context`。只有 `DeviceLease` 字段会传给工作进程。当某个槽位租用失败时，运行会在任何测试开始前结束，引擎仍会释放已经获取的所有租约。如果 `acquire` 或 `release` 抛出 `e2e/engine` 中的 `ConfigurationError`（例如缺少 API 密钥），运行会以配置错误及提供方的错误码（例如 `INVALID_CONFIG`，退出码 2）失败；其他错误均为 `ENGINE_FAILURE`（退出码 3）。
+**`release`** 会在最后一个工作进程退出后，或专用客户端释放时，在 `cleanupTimeout` 内执行。失败或中断时也会执行，包括 `provision()` 抛出异常时。它接收 `acquire` 返回的对象（因此提供方可以在该对象上保留自己的字段），以及带有 `timeoutMs`（`release` 开始时剩余的清理预算，单位为毫秒）的 `context`。只有 `DeviceLease` 字段会传给工作进程。当某个槽位租用失败时，运行会在任何测试开始前结束：引擎会中止仍在租用的槽位的 `signal`，并释放已经获取的所有租约（包括在中止之后才授予的租约）。如果 `acquire` 或 `release` 抛出 `e2e/engine` 中的 `ConfigurationError`（例如缺少 API 密钥），运行会以配置错误及提供方的错误码（例如 `INVALID_CONFIG`，退出码 2）失败；其他错误均为 `ENGINE_FAILURE`（退出码 3）。
 
-**`client`** 是 JSON 格式的 agent-device 客户端配置，会叠加到会话名称和 `daemon` 地址之上。如果租约设置了 `session`、`daemonBaseUrl`、`daemonAuthToken` 或 `daemonTransport`，就会被拒绝。对于 agent-device 自身的设备云运行时，`client` 包含 `leases.allocate` 返回的租约作用域：`tenant`、`runId`、`leaseId`、`leaseBackend` 和 `leaseProvider`。没有作用域的命令会回退到本地设备。`client` 中的 `stateDir` 会将工作进程指向提供方启动的守护进程，因此无需 `daemon` 地址。
+对于包含 `storage` 的提供方，`release` 必须在擦除应用数据之前撤销旧租约的访问权限。工作进程可能未能清除凭据，或者仍有正在进行的写入操作。在擦除成功之前不要复用该设备。
 
-**`record`** 是可选的。当一次尝试录制视频时，工作进程会调用它来代替 agent-device 的屏幕录制。工作进程可能是另一个进程，因此 `record` 只接收租约字段，不接收 `acquire` 保留的状态。它返回 `ProviderRecording`（来自 `e2e/engine` 的类型），其 `stop` 要么将文件写入收到的目录并返回 `{ file }`，保存为 `video/<file>`；要么为服务保管的录制返回 `{ url, mediaType }`，由报告链接。`record` 失败会使尝试的启动失败。`stop` 失败时，会在尝试结束时再试一次。
+**`client`** 是 JSON 格式的 agent-device 客户端配置，会叠加到会话名称和 `daemon` 地址之上。如果租约设置了 `session`、`daemonBaseUrl`、`daemonAuthToken`、`daemonTransport`、`coordinateUnit` 或 `coordinateDensity`，就会被拒绝。对于 agent-device 自身的设备云运行时，`client` 包含 `leases.allocate` 返回的租约作用域：`tenant`、`runId`、`leaseId`、`leaseBackend` 和 `leaseProvider`。没有作用域的命令会回退到本地设备。不含 `daemon` 的租约会附加到本地守护进程（位于 `client.stateDir`，省略 `stateDir` 时位于 agent-device 的默认状态目录）。工作进程绝不会启动提供方的守护进程：请将引擎对应版本的 `agent-device` 添加为依赖项，并在 `acquire` 返回前调用 `ensureDaemon(stateDir ? { stateDir } : undefined)`，就像 `agentDeviceLeases()` 所做的那样。
+
+**`daemon.baseUrl`** 必须使用 https，或在回环地址上使用 http。工作进程会拒绝向其他主机发送明文 http，确保守护进程令牌绝不以未加密方式在网络上传输。访问远程守护进程请使用 https、SSH 隧道或 Tailscale Serve，或设置 `AGENT_DEVICE_ALLOW_INSECURE_TRANSPORT=1` 以允许明文 http。
+
+**`record`** 是可选的。当一次尝试录制视频时，工作进程会调用它来代替 agent-device 的屏幕录制。工作进程可能是另一个进程，因此 `record` 只接收租约字段，不接收 `acquire` 保留的状态。它返回 `ProviderRecording`，其 `stop` 要么将文件写入收到的目录并返回 `{ file }`，保存为 `video/<file>`；要么为服务保管的录制返回 `{ url, mediaType }`，由报告链接。`record` 失败会使尝试的启动失败。`stop` 失败时，会在尝试结束时再试一次。从 `@e2e-dev/mobile` 导入 `ProviderRecording` 和 `ProviderRecordContext`。
+
+**`storage`** 是可选的（`DeviceProviderStorage`：`{ get, set, clear }`）。提供该属性后，在提供方租用的设备上打开的句柄会声明 `storage`（`EngineStorageData`：`{ data: Blob, expiresAt?: string }`），从而支持 `test.setup`、`session.save()`、`{ session }`，以及 `@e2e-dev/core` 中的 `context.storage.get()` / `launch(engine, { app, storage })`。与 `record` 类似，这些钩子在工作进程中运行，仅接收跨进程传递的 `DeviceLease` 字段，以及携带 `platform`、`appId`、`runId`、`targetName`、`env`、`timeoutMs`、`signal` 和 `onMutate` 的 `DeviceStorageContext`。一旦引擎调用了提供方的 `get()` 或 `set()`，在句柄关闭时就会调用 `clear()`，即使钩子失败也是如此。如果清理失败，引擎会在下一次启动或工作进程释放时重试。在更改应用数据前请调用 `context.onMutate?.()`，以便引擎立即使过期的屏幕引用失效。`set()` 必须整体替换应用的持久化存储并保持应用关闭。提供方必须将 `EngineStorageData` 视为凭据：绝不要持久化、缓存、记录它，或在错误消息中回显存储字节。省略 `storage` 则不会在该提供方的租约上声明 `storage`。
 </Accordion>
 
 <Accordion title="示例：会话 API 的提供方">
 典型的会话 API 需要三个请求：创建会话、轮询直到守护进程可访问，以及停止会话。
 
 ```ts title="device-provider.ts" expandable
+import { setTimeout as delay } from 'node:timers/promises';
 import type { DeviceProvider } from '@e2e-dev/mobile';
 
 /**
@@ -512,13 +563,23 @@ import type { DeviceProvider } from '@e2e-dev/mobile';
  * session. Replace the three requests with your service's API.
  */
 export function hostedDevices(options: { serviceUrl: string; image: string }): DeviceProvider {
+  async function stop(id: string, token: string, signal: AbortSignal) {
+    const response = await fetch(`${options.serviceUrl}/sessions/${id}/stop`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    if (!response.ok) throw new Error(`could not stop session ${id}: HTTP ${response.status}`);
+  }
+
   return {
     name: 'hosted-devices',
     async acquire(request) {
       const token = request.env['DEVICE_SERVICE_TOKEN'];
       if (token === undefined || token === '') throw new Error('DEVICE_SERVICE_TOKEN is not set');
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-      // 1. Ask for a device; name the session after the run so it can be found later.
+      // If the run is cancelled during creation, we still need the session ID to stop it.
+      request.signal.throwIfAborted();
       const created = await fetch(`${options.serviceUrl}/sessions`, {
         method: 'POST',
         headers,
@@ -527,30 +588,34 @@ export function hostedDevices(options: { serviceUrl: string; image: string }): D
           image: options.image,
           name: `e2e ${request.runId} ${request.targetName} ${request.slot + 1}/${request.slots}`,
         }),
-        signal: request.signal,
+        signal: AbortSignal.timeout(60_000),
       });
       if (!created.ok) throw new Error(`device service: HTTP ${created.status}`);
       const { id } = (await created.json()) as { id: string };
-      // 2. Wait until the session exposes its agent-device daemon.
-      for (;;) {
-        const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
-        const session = (await response.json()) as { status: string; daemonUrl?: string; daemonToken?: string; viewerUrl?: string };
-        if (session.status === 'ready' && session.daemonUrl !== undefined) {
-          if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
-          return { id, daemon: { baseUrl: session.daemonUrl, authToken: session.daemonToken } };
+      try {
+        for (;;) {
+          request.signal.throwIfAborted();
+          const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
+          if (!response.ok) throw new Error(`device service: HTTP ${response.status}`);
+          const session = (await response.json()) as { status: string; daemonUrl?: string; daemonToken?: string; viewerUrl?: string };
+          if (session.status === 'ready' && session.daemonUrl !== undefined) {
+            if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
+            const auth = session.daemonToken === undefined ? {} : { authToken: session.daemonToken };
+            return { id, daemon: { baseUrl: session.daemonUrl, ...auth } };
+          }
+          if (session.status !== 'starting') throw new Error(`device service: session ${id} is ${session.status}`);
+          await delay(5_000, undefined, { signal: request.signal });
         }
-        if (session.status !== 'starting') throw new Error(`device service: session ${id} is ${session.status}`);
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      } catch (cause) {
+        // Until acquire returns a lease, the engine cannot call release for this session.
+        await stop(id, token, AbortSignal.timeout(30_000)).catch((cleanup: unknown) => {
+          throw new AggregateError([cause, cleanup], `${String(cause)}\n${String(cleanup)}`, { cause });
+        });
+        throw cause;
       }
     },
     async release(lease, context) {
-      // 3. Stop the session; the run waits for this within cleanupTimeout.
-      const token = context.env['DEVICE_SERVICE_TOKEN'] ?? '';
-      await fetch(`${options.serviceUrl}/sessions/${lease.id}/stop`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        signal: context.signal,
-      });
+      await stop(lease.id, context.env['DEVICE_SERVICE_TOKEN'] ?? '', context.signal);
     },
   };
 }
@@ -558,23 +623,28 @@ export function hostedDevices(options: { serviceUrl: string; image: string }): D
 </Accordion>
 
 <Accordion title="示例：agent-device 支持的设备云">
-对于 agent-device 本身支持的设备云，无需自建会话 API。`@e2e-dev/mobile/lease` 的 `agentDeviceLeases()` 会为每个工作进程槽位启动一个 agent-device 守护进程，使用 `env` 中的凭据，根据 `selectors` 分配租约，在运行持有租约期间保持其存活，并在释放时要求 agent-device 确认会话已结束，否则报错。`@e2e-dev/testmu` 的 `testmu()` 对 [TestMu AI](/integrations/testmu) 采用此方式，`@e2e-dev/browserstack` 的 `browserstack()` 对 [BrowserStack](/integrations/browserstack) 也是如此。
+对于 agent-device 本身支持的设备云，无需自建会话 API。`@e2e-dev/mobile/lease` 的 `agentDeviceLeases()` 会为每个工作进程槽位启动一个 agent-device 守护进程，使用 `env` 中的凭据，根据 `selectors` 分配租约，在运行持有租约期间保持其存活，并在释放时要求 agent-device 确认会话已结束，否则报错。`@e2e-dev/testmu` 的 `testmu()` 对 [TestMu AI](/integrations/testmu) 采用此方式，`@e2e-dev/browserstack` 的 `browserstack()` 对 [BrowserStack](/integrations/browserstack) 也是如此，`@e2e-dev/revyl` 的 `revyl()` 对 [Revyl](/integrations/revyl) 同样如此。
+
+当设备云需要 agent-device 提供方插件时，请添加其依赖并传入 `agentDevicePlugin(import.meta.resolve('@agent-device/<plugin>'))`：在 `acquire` 中调用它的 `assertVersion(request.agentDeviceVersion)`，并将它的 `prepareHome` 随租约传入，以便在守护进程的主目录中注册该插件。
 
 ```ts title="device-cloud-provider.ts" expandable
 import type { DeviceProvider } from '@e2e-dev/mobile';
-import { agentDeviceLeases } from '@e2e-dev/mobile/lease';
+import { agentDeviceLeases, agentDevicePlugin } from '@e2e-dev/mobile/lease';
 
 /**
  * Leases devices from a device cloud agent-device itself speaks to. Each
  * worker slot gets its own agent-device daemon, whose runtime for the cloud
  * starts the session when the lease is allocated and ends it on release.
- * `provider` is agent-device's name for the cloud.
+ * `provider` is agent-device's name for the cloud, and `plugin` the entry of
+ * its agent-device plugin: `import.meta.resolve('@agent-device/<plugin>')`.
  */
-export function cloudDevices(options: { provider: string; device: string; osVersion: string; app: string }): DeviceProvider {
+export function cloudDevices(options: { provider: string; plugin: string; device: string; osVersion: string; app: string }): DeviceProvider {
   const leases = agentDeviceLeases({ provider: options.provider, label: options.provider });
+  const plugin = agentDevicePlugin(options.plugin);
   return {
     name: options.provider,
     async acquire(request) {
+      plugin.assertVersion(request.agentDeviceVersion);
       const token = request.env['CLOUD_TOKEN'];
       if (token === undefined || token === '') throw new Error('CLOUD_TOKEN is not set');
       return leases.acquire(request, {
@@ -582,6 +652,8 @@ export function cloudDevices(options: { provider: string; device: string; osVers
         env: { CLOUD_TOKEN: token },
         selectors: { device: options.device, providerOsVersion: options.osVersion, providerApp: options.app },
         summary: `${options.device}, ${request.platform} ${options.osVersion}`,
+        // The daemon loads the plugin from a home of its own.
+        prepareHome: plugin.prepareHome,
       });
     },
     release: (lease, context) => leases.release(lease, context),
@@ -594,24 +666,29 @@ export function cloudDevices(options: { provider: string; device: string; osVers
 
 | 网页端 | 设备端 |
 | --- | --- |
-| `app.open('/path')` 和智能体的 `navigate` 动作 | 没有应用 URL，也没有 `navigate`。`app.open()` 会重新启动 `app.bundleId`，`device.openLink(url)` 会将链接打开到该应用。配置 [`app.linkBase`](/reference/config#linkbase) 后，`app.open('/path')` 会将路径作为链接打开 |
-| `test.setup` 保存会话，`session:` 恢复会话 | 不可用。模拟器没有可移植的会话快照；请为每个测试登录，或预置应用数据 |
+| `screen.navigate('/path')` 和智能体的 `navigate` 动词 | 没有应用 URL。`app.open()` 会全新启动 `app.bundleId`，`screen.navigate(url)` 会将深层链接或网页链接打开到该应用。配置 [`app.linkBase`](/reference/config#linkbase) 后，`screen.navigate('/path')` 会将路径作为链接打开 |
+| `test.setup` 保存会话，`session:` 恢复会话 | 本地 iOS 模拟器（应用容器、App Groups、偏好设置、模拟器全局钥匙串）、本地 Android 模拟器或真机（可调试构建通过 `run-as` 访问 `/data/data/<package>`，或 Google APIs 模拟器通过 root 访问），以及任何实现 `storage` 的 `DeviceProvider`。需要预先安装反向 DNS 格式的 `app.bundleId`。内置本地后端不支持 iOS 真机（带有 `storage` 的 `DeviceProvider` 自行决定支持的设备）；未实现 `storage` 的托管提供方无法保存会话。 |
 | 机密值输入 | `type_secret` 和 `screen.getByLabel(...).fill(secret)` 将已声明的机密值填入安全字段 |
 | `--video` 写入 WebM 屏幕录像 | `--video` 写入设备屏幕 MP4（`videoTouches: true` 显示点按），或保留设备提供方自己的录制 |
-| 缓存以页面路径为锚点 | 缓存以位置 `<bundle id> / <screen title>` 为锚点，标题在 iOS 上读取自导航栏，在 Android 上读取自工具栏 |
+| 缓存以页面路径为锚点 | 缓存以 `<bundle id> / <screen title>` 为锚点。iOS 使用导航栏标题，没有导航栏时使用[顶部标题](/reference/mobile#replay-cache-on-a-device)。Android 使用工具栏标题 |
 
 ### 已知设备限制
 
 - 设备节点仅通过 `getAttribute()` 暴露 `label`、`resource-id`、`class`、`placeholder` 以及 Android 的 `content-desc`。参阅 [`getAttribute`](/reference/screen#getattribute)。
 - iOS 上的 React Native 标签页（`accessibilityRole="tab"`）角色为 `other`。请按测试 ID 或标签查询，并用 `toBeSelected` 断言。复选框、单选按钮和 `toBeChecked` 在两个平台上都可用。
-- 在 iOS 上，普通 React Native `View` 在树中没有子节点，因此对其使用 `filter({ has })` 和限定在其中的查询都匹配不到内容，而 `filter({ hasNot })` 会保留所有此类行，包括你想排除的行。将作用域限定为屏幕的 `ScrollView`（`device.locator('role=scroll-area')`），或为子元素设置测试 ID。
+- 在 iOS 上，普通 React Native `View` 在树中没有子节点，因此对其使用 `filter({ has })` 和限定在其中的查询都匹配不到内容，而 `filter({ hasNot })` 会保留所有此类行，包括你想排除的行。将作用域限定为屏幕的 `ScrollView`（`screen.locator('role=scroll-area')`），或为子元素设置测试 ID。
 - 小于 48dp 的 Jetpack Compose 可点击控件会在树中显示为两个按钮，点按会以 `has no parent-owned touch point` 失败。请将控件设为至少 48dp，即 Android 的最小触摸目标尺寸。
 - 通过 `display: none` 隐藏的元素不会出现在树中，因此 `toBeAttached` 会失败。请断言 `toHaveCount(0)` 或 `toBeHidden`。
-- 中心被软键盘遮住的节点会被视为隐藏，与滚出屏幕的节点相同。键盘按键、建议栏和底栏仍然可见，获得焦点的字段也是如此。只要容器的一个子节点显示在键盘上方，容器就仍然可见。其他被遮挡节点的 `toBeVisible()` 会失败，点按它们会以 `ACTION_FAILED` 失败。请先调用 `device.dismissKeyboard()` 或滚动节点以避开遮挡。参阅[可见性](/reference/mobile#visibility)。
+- 中心被软键盘遮住的节点会被视为隐藏，与滚出屏幕的节点相同。键盘按键、建议栏和底栏仍然可见，获得焦点的字段也是如此。只要容器的一个子节点显示在键盘上方，容器就仍然可见。其他被遮挡节点的 `toBeVisible()` 会失败，点按它们会以 `ACTION_FAILED` 失败。请先调用 `screen.keyboard.dismiss()` 或滚动节点以避开遮挡。参阅[可见性](/reference/mobile#visibility)。
 - iOS 上的 `doubleTap()` 和 `screen.doubleTapAt()` 是间隔约 285 到 335 毫秒的两次点按。请为双击检测器设置至少 350 毫秒的时间窗口。
-- 在 iOS 上，调用 `device.home()` 后，`device.foregroundApp()` 仍会返回会话的应用。请改为检查屏幕。
-- 对于没有剪贴板服务 shell 命令的 Android 构建（例如 Android 16 模拟器），`device.clipboard()` 和 `device.setClipboard()` 会抛出 `UNSUPPORTED_CAPABILITY`。要检查复制结果，请粘贴到字段中再读取该字段。
-- 在 iPhone Duo 上，`--video` 录制的是开始录制时点亮的屏幕。`device.fold` 将应用移到另一块屏幕后，后续视频会变黑。
+- 在 iOS 上，调用 `context.home()` 后，`context.foregroundApp()` 仍会返回会话的应用。请改为检查屏幕。
+- 对于没有剪贴板服务 shell 命令的 Android 构建（例如 Android 16 模拟器），`context.clipboard()` 和 `context.setClipboard()` 会抛出 `UNSUPPORTED_CAPABILITY`。要检查复制结果，请粘贴到字段中再读取该字段。
+- 在 iOS 模拟器上，`test.setup` / `session` 会连同应用容器一起对模拟器的钥匙串数据库做快照。请使用专用的测试模拟器，不要使用登录了个人账号的模拟器。
+- 移动端会话恢复在每次尝试启动时执行，早于调用 `app.install()` 的测试夹具。请将 `app.bundleId` 设为你的 Bundle ID 或包名（不要使用显示名称），并预先在每台工作进程设备上安装好应用（不要在恢复之后的测试夹具中传入 `{ reinstall: true }`）。
+- 保存（`session.save()`）和恢复（`{ session }`）都会在尝试结束时清除应用的持久化状态（在本地 iOS 模拟器上，这也会重置模拟器钥匙串；在本地 Android 设备上，捕获和清理仅覆盖 `/data/data/<package>`，不包含应用专用外部存储、`/data/user_de/0/<package>` 或 Android `AccountManager` 账号，如果应用在那些位置存储了凭据，请单独清理；带有 `storage` 的 `DeviceProvider` 通过 `clear` 定义自己的清理逻辑），因此已登录的凭据不会延续到该工作进程上后续的无会话测试中。
+- 在 Android 上，用户 0 必须处于活动状态。Keystore 密钥与设备绑定且无法导出：使用 `expo-secure-store`、`EncryptedSharedPreferences` 或 `react-native-keychain` 的应用只能在同一台模拟器上解密恢复的会话。请为主设备设置 `workers: 1`，并在通过 [`launch`](/reference/context#launch) 打开的任意第二台设备上单独登录。未加密的存储（`SharedPreferences`、`AsyncStorage`、SQLite、MMKV、WebView）可以跨模拟器迁移。Android 捕获会在归档 `/data/data/<package>` 前停止应用（`am force-stop --user 0`），以确保 SQLite 数据库及其 WAL 文件构成崩溃一致的快照。这会让设备停留在桌面启动器上。请在 `test.setup` 末尾调用 `session.save()`（或在进行后续屏幕断言前再次调用 `app.open()`）。
+- 当 `AGENT_DEVICE_DAEMON_BASE_URL` 将非提供方测试目标指向远程 agent-device 守护进程时，打开的句柄会省略 `storage`，以防本地后端触及错误主机上的设备（导致 `session.save()` 和 `{ session }` 以 `UNSUPPORTED_CAPABILITY` 失败）；对于远程守护进程，请使用实现 `storage` 的 `DeviceProvider`。
+- 在 iPhone Duo 上，`--video` 录制的是开始录制时点亮的屏幕。`context.fold` 将应用移到另一块屏幕后，后续视频会变黑。
 
 ## 故障排查
 
@@ -619,7 +696,9 @@ export function cloudDevices(options: { provider: string; device: string; osVers
 
 **iOS 自动化运行器忙碌或卡住。** 复杂动画或按 Ctrl-C 终止的运行可能会卡住运行器。先尝试重新运行一次；如果问题依旧，使用下方命令停止守护进程并重启模拟器。
 
-**`device.installApp()` 无法检测 Android 包名。** 如果 agent-device 无法读取 APK 清单，请在配置中显式设置 `app.bundleId`，或导出 `ANDROID_HOME` 并重启 agent-device 守护进程。
+**`app.open()` 因缺少应用而以 `TEST_SETUP_FAILED` 失败。** 检查 Bundle ID。如果你的设备提供方不会自动安装构建，请使用设置了 [`auto: true`](/fixtures#run-a-fixture-for-every-test) 的测试级测试夹具在 `app.open()` 前安装应用。为每台设备调用一次 `app.install(path)`，并在安装成功后记住对应的 `context.metadata.deviceId`。如果测试目标设置了 [`app.appPath`](#point-at-your-app)，可省略路径。（[部分 iOS 启动](/reference/mobile#the-app-under-test)仍会报告 `ENGINE_FAILURE`。）
+
+**`app.install()` 无法检测 Android 包名。** 如果 agent-device 无法读取 APK 清单，请在配置中显式设置 `app.bundleId`，或导出 `ANDROID_HOME` 并重启 agent-device 守护进程。
 
 **Android 报告前台内容不足 / iOS 报告应用未运行。** 这通常意味着应用仍在冷启动。正在等待的定位器和 `expect()` 会在冷启动期间持续等待，而 `isVisible()` 或 `count()` 等立即读取会返回没有匹配项。因此，屏幕不可读时 `not.toBeVisible()` 可能会通过，包括应用在渲染前就崩溃的情况。启动后优先使用正向的 `expect(...).toBeVisible()` 检查。
 
@@ -649,7 +728,7 @@ xcrun simctl shutdown <udid> && xcrun simctl boot <udid>
 
 <CardGroup cols={2}>
   <Card title="移动端引擎参考" icon="mobile-screen" href="/reference/mobile">
-    所有选项、`device` 测试夹具和工具包。
+    所有选项、`context` 上的设备方法和工具包。
   </Card>
   <Card title="定位器" icon="crosshairs" href="/core-concepts#locators">
     在任意平台上，通过 `screen` 和 `expect` 执行精确的点按、滑动和检查。

@@ -142,9 +142,9 @@ export default {
 
 `act` と `assert` は、エージェントの `maxSteps`、`maxModelCalls`、`timeout` とともに `runStep` に届きます。`assert` の `vision` は、エグゼキューターが `vision: true` を宣言している場合だけ `ctx.step.vision` に届きます。宣言していなければ、呼び出しは `UNSUPPORTED_CAPABILITY` で失敗します。`screenshot` は、エグゼキューターが返した判定の後にも証拠を添付します。
 
-`act` 呼び出しの `tools` も同じルールに従います。エグゼキューターが `tools: true` を宣言している場合だけ `ctx.step.tools` として届きます。モデルへ提供するには `createProjectTools(ctx, ctx.step.tools ?? {})` を使います。これにより、ステップの使用量管理のもとでツールが実行されます。
+`act` 呼び出しの `tools` も同じルールに従います。エグゼキューターが `tools: true` を宣言している場合だけ `ctx.step.tools` として届きます。モデルへ提供するには `createProjectTools(ctx, ctx.step.tools ?? {})` を使います。これにより、ステップの使用量管理のもとでツールが実行され、読み取り専用の呼び出しは組み込みエージェントと同じ[キャッシュ実行のルール](/tools#cached-runs)で再生されます。返されたツールに `toModelOutput` がある場合は、モデルが読む結果を整形するために呼び出してください。
 
-`waitFor` と `extract` は、エージェントの `judge` または `model` で組み込みの判定を使います。どちらも設定されていない場合は、エグゼキューターの任意の `answer(question)` が呼ばれます。e2e は機密情報を秘匿した画面と指示をテキストとして送り、`vision` が指定されている場合はスクリーンショットを `images` に入れて渡したうえで、返ってきた JSON を検証します。`answer` がない場合は `MODEL_UNAVAILABLE` で失敗します。JSON はそのまま返すことも、`json` タグまたは `jsonc` タグ付き、あるいはタグなしのコードフェンスに入れることもできます。どちらのタグも `JSON` のように大文字・小文字を問いません。ただし `jsonc` タグでもコメントは許可されず、コメントを含む応答は検証に失敗します。
+`waitFor` と `extract` は、エージェントの `judge` または `model` で組み込みの判定を使います。どちらも設定されていない場合は、エグゼキューターの任意の `answer(question)` が呼ばれます。e2e は機密情報を秘匿した画面と指示をテキストとして送り、`vision` が指定されている場合はスクリーンショットを `images` に入れて渡したうえで、返ってきた JSON を検証します。`answer` がない場合は `MODEL_UNAVAILABLE` で失敗します。JSON はそのまま返すことも、`json` タグまたは `jsonc` タグ付き（`JSON` など大文字・小文字を問いません）、あるいはタグなしのコードフェンスに入れることもできます。タグは 3 つのバッククォートの直後にスペースなしで置いてください。```` ``` json ```` で始まる応答や、コメントを含む `jsonc` 応答は検証に失敗します。
 
 ```ts
 const own: StepExecutor = {
@@ -170,39 +170,15 @@ const own: StepExecutor = {
 
 デフォルトの `'inherit'` は設定済みのキャッシュモードに従い、記録済みのステップは `runStep` を呼ばずに再生されます。`'off'` は再生も記録も行いません。エグゼキューター自身の履歴やメモリーを正とする場合に使ってください。
 
-途中でリプレイが止まると、ランナーは再生済みの操作と停止理由を `ctx.replayedPrefix` に入れて `runStep` を呼び出します。それらを繰り返さず、現在の画面から続けてください。
+途中でリプレイが止まると、e2e は再生済みの操作と停止理由を `ctx.replayedPrefix` に入れて `runStep` を呼び出します。それらを繰り返さず、現在の画面から続けてください。リプレイが `ctx.step.tools` の読み取り専用ツールを実行した場合、`ctx.replayedPrefix.replayedActions` にある各呼び出しのエントリーには、シークレットを含まないときに限り、ツールのトリミングされた JSON 出力が含まれます。
 
-キャッシュは、ステップが `ctx.actions` を通して行った操作を記録します。状態を変更するツール呼び出しは記録に空白を残し、再生時にエグゼキューターがその部分を埋めます。エントリーのキーは、エグゼキューターではなく、設定されたエージェントとそのコンテキストです。エージェントのエグゼキューターを変えても、エントリーは保持されます。
+キャッシュは、`ctx.actions` 経由の操作（`createGrammarTools` のツールを含む）と、`createProjectTools(ctx, ctx.step.tools ?? {})` で提供された `ctx.step.tools` の読み取り専用ツールを記録します。これには `claudeCode()` や `codex()` などの `@e2e-dev/acp` エグゼキューターも含まれます。エグゼキューターの読み取り専用ツール呼び出しを再生できるかどうか、キャッシュは名前だけで判定します。`createProjectTools` で包んだ読み取り専用ツールが `agent.act` 呼び出しやエージェント設定のツールと同じ名前を持つ場合、キャッシュはそのツールの呼び出しとして記録し、リプレイではステップ側の同名のツールを実行します。エグゼキューター自身が持ち込んだその他のツールは、`mutates` の値にかかわらず最初の呼び出しで記録に空白を残して終了します。別名のツール、`extend({ tools })` のツール、素の `ctx.budgets.runTool` 呼び出し、`createToolLoopExecutor` に追加したその他のツールがこれに該当します。カスタムエグゼキューターを持つエージェントには設定済みの `tools` がないため、一致し得るのは `agent.act` のツールだけです。エントリーのキーは、エグゼキューターではなく、設定されたエージェントとそのコンテキストです。エージェントのエグゼキューターを変えても、エントリーは保持されます。
 
 ## ページを直接操作する
 
-Web エンジンでは、`@e2e-dev/web` の `surfaceOf(handle)` から現在の試行の `Page` と `BrowserContext` を取得できます。どちらのアクセサーも、アクティブな試行の外や、どのターゲットも実行していないハンドル上では `INVALID_STATE` を投げます。`page()` はページが開かれていない場合にも投げます。
+カスタムエグゼキューターでは `ctx.actions` を使ってください。エグゼキューターの `ctx` はエージェントステップを表すものであり、Playwright のページは公開しません。
 
-```ts
-import type { E2EConfig, StepExecutor } from 'e2e';
-import { web, surfaceOf } from '@e2e-dev/web';
-
-const engine = web();
-const own: StepExecutor = {
-  name: 'own-tools',
-  version: '1',
-  cache: 'off',
-  async runStep(ctx) {
-    const page = surfaceOf(engine)!.page();   // the page app.open() navigated
-    await ctx.budgets.runTool({ name: 'click', mutates: true }, () =>
-      page.getByRole('button', { name: 'Save' }).click(),
-    );
-    return { status: 'passed', summary: 'saved' };
-  },
-};
-
-export default {
-  targets: [{ engine, app: { url: 'http://localhost:3000' } }],
-  agents: { default: { executor: own } },
-} satisfies E2EConfig;
-```
-
-Playwright の直接呼び出しは、操作の認可とリプレイキャッシュを通らず、アーティファクトも残しません。ステップの期限と判定の記録は引き続き適用されます。
+Firefox や WebKit のテストで Playwright に直接アクセスするには、テストの `context` を [`surfaceOf(context)`](/reference/web#surfaceof) に渡します（CDP でブラウザを直接駆動する Chromium では `undefined` を返します）。1 つのエンジンが複数のコンテキストを同時に処理できるため、エンジンだけでは該当するページを特定できません。Playwright の直接呼び出しは、操作の認可とリプレイを通過しません。
 
 ## プロバイダーキー
 

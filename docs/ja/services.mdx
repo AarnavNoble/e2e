@@ -101,9 +101,9 @@ export default defineConfig({
 });
 ```
 
-サービスはすべてのアプリコマンドより先にキーの順序で起動し、アプリコマンドが終了した後に逆順で停止します。
+各サービスは自身が[必要とするサービス](#use-a-service-in-another-service)の後に起動し、依存関係が並んだ場合は `services` のキー順に起動します。停止は起動の逆順です。
 
-`env` 関数は実行ごとに 1 回、サービス起動後かつアプリコマンドの起動前に呼び出されます。`env` のその他のルールは、設定リファレンスの [`command`](/reference/config#command) を参照してください。
+`env` 関数はサービス起動後かつアプリコマンドの起動前に実行されます。`env` の詳細なルールは、設定リファレンスの [`command`](/reference/config#command) を参照してください。
 
 ここでは `satisfies E2EConfig` ではなく [`defineConfig`](/reference/config#defineconfig) を使うと、`env` の `services` の型が設定から推論されます。
 
@@ -124,10 +124,10 @@ export const test = base.extend<{}, {}, typeof config>({});
 import { expect } from 'e2e';
 import { test } from './fixtures.ts';
 
-test('signing up sends one welcome email', async ({ app, screen, services }) => {
+test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
 
-  await app.open('/');
+  await screen.navigate('/');
   await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -139,10 +139,81 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 ```
 
 各ワーカーは `yield` されたデータのコピーを受け取ります。`yield` した関数はテスト内では非同期関数になるため、`services.email.createInbox()` は Promise を返します。
-テストが呼び出すと、サービスを起動したプロセスが実際の関数を実行し、結果のコピーを返します。`e2e run` ではランナープロセス、`e2e mcp` ではサーバーです。
 
 `e2e run` と `e2e explore` では、すべてのワーカーが同じサービスインスタンスを共有するため、他のテストが送ったメールも見えます。
 テスト間で共有サービスをリセットすると、たとえば `afterEach` ですべてのメールを削除すると、他のワーカーで同時に実行中のテストのデータも削除されます。サービスから各テストに一意の ID を渡し、その ID でデータを分離してください。上のテストでは、`createInbox()` が一意のアドレスを持つ受信箱を返し、そのアドレス宛てのメールだけを読みます。
+
+## 一部のターゲットだけでサービスを起動する
+
+一部のターゲットだけでサービスを使う場合は、サービスに `autoStart: false` を設定し、使用するターゲットの [`needs`](/reference/config#needs) に指定します。
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/email.ts';
+import { startPayments } from './services/payments.ts';
+
+const payments = defineService({
+  autoStart: false,
+  async *start({ signal }) {
+    const server = await startPayments({ signal });
+
+    yield { url: server.url, charges: (orderId: string) => server.charges(orderId) };
+
+    await server.close();
+  },
+});
+
+export default defineConfig({
+  services: { email, payments },
+  targets: [
+    { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+    { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+  ],
+});
+```
+
+この場合、`payments` は `shop` のテストを実行するときだけ起動するため、`e2e run --target blog` ではスキップされます。`blog` では、`shop` のテストが同時に実行されている場合でも `services.payments` は `undefined` になります。
+
+## 別のサービスからサービスを使う
+
+サービスが他のサービスを使う場合は、そのサービスの `needs` に指定します。e2e は `autoStart: false` であっても必要なサービスを先に起動し、それらに依存するサービスより後に停止します。`start` は `services` 経由でそれらの値を受け取ります。
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startBackend } from './services/backend.ts';
+
+const backend = defineService({
+  autoStart: false,
+
+  async *start({ signal }) {
+    const server = await startBackend({ signal });
+
+    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
+
+    await server.close();
+  },
+});
+
+const seed = defineService({
+  needs: { backend },
+  autoStart: false,
+
+  async *start({ services }) {
+    yield { user: await services.backend.createUser('ada') };
+  },
+});
+
+export default defineConfig({
+  services: { backend, seed },
+  targets: [{ name: 'shop', engine: web(), needs: { seed }, app: { url: 'http://localhost:3000' } }],
+});
+```
+
+`start` はテストと同じコピーを受け取るため、`createUser` は非同期関数になります。
+
+ターゲットから参照できるのは、すべての `autoStart: true` サービスと自身の `needs` に指定したサービスです。この例では、`shop` のテストは `services.seed` を読み取れますが、`shop` が `backend` を指定していないため `services.backend` は `undefined` になります。
 
 ## エージェントツールでサービスを使う
 
@@ -175,7 +246,7 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 - `e2e run`、`e2e explore`、または `e2e mcp` で Ctrl+C が押されたとき。
 - `e2e mcp` で `open_session` 呼び出しがキャンセルされ、同じサービスを待っている他のセッションがないとき。
 
-起動がキャンセルされたりタイムアウトに達したりすると、`start` に渡された `signal` が中断されます。全一覧は [`ServiceStartContext`](/reference/config#services) を参照してください。
+起動がキャンセルされたりタイムアウトに達したりすると、`start` に渡された `signal` が中断されます。全一覧は [`services`](/reference/config#services) を参照してください。
 
 ## サービスが失敗したとき
 
@@ -187,8 +258,9 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 ## e2e mcp のサービス
 
-`e2e mcp` は、設定ファイルを使う最初のセッションを開くときにそのサービスを起動し、最後のセッションが閉じるときに停止します。同じファイルを使うすべてのセッションで共有します。
-セッションが開いている間に設定を編集しても、実行中のサービスは変わりません。変更は、そのファイルの最後のセッションが閉じ、新しいセッションが開いた後に反映されます。
+`e2e mcp` は、同じ設定ファイルを使うすべてのセッションでサービスを共有します。各サービスは、それを使う最初のセッションが開くときに起動し、最後のセッションが閉じるときに停止します。ライフサイクルの全ルールは [`services`](/reference/config#services) を参照してください。
+
+セッションが開いている間に設定を編集しても、実行中のサービスは変わりません。新しいセッションは実行中のサービスをそのまま利用し、変更はそれを使う最後のセッションが閉じて新しいセッションが開いた後に反映されます。
 
 ## ローカル API エミュレーターを実行する
 

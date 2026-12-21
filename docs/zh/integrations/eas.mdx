@@ -96,9 +96,9 @@ jobs:
 
 | 方式 | `expoSimulators()` | 测试目标的 `app` |
 | --- | --- | --- |
-| Expo Build 的构建 | `buildId`：模拟器构建（在 `eas.json` 中设置 `"ios": { "simulator": true }`）或 APK。Expo 会在会话就绪前安装并启动它。构建始终保留在 Expo 内。 | 设置 `bundleId`，让 `app.open()` 知道启动哪个应用。不要设置 `appPath`，否则租用会失败。 |
+| Expo Build 的构建 | `buildId`：模拟器构建（在 `eas.json` 中设置 `"ios": { "simulator": true }`）或 APK。Expo 会在会话就绪前安装并启动它。构建始终保留在 Expo 内。 | 设置 `bundleId`，让测试知道要启动哪个应用。不要设置 `appPath`，否则租用会失败。 |
 | URL | `applicationArchiveUrl`：应用归档文件，Expo 以同样的方式下载并安装。 | 设置 `bundleId`，不设置 `appPath`。 |
-| 本地构建 | 两个选项都不设置。 | 设置 `appPath`。提供方会通过会话的守护进程将构建上传到每个模拟器并安装。不要再为同一构建调用 `device.installApp()`：这会上传第二次。 |
+| 本地构建 | 两个选项都不设置。 | 设置 `appPath`。提供方会通过会话的守护进程将构建上传到每个模拟器并安装。不要再为同一构建调用 `app.install()`：这会上传第二次。 |
 
 ## 选项
 
@@ -108,12 +108,13 @@ jobs:
 | `buildId` | 无 | 参阅[安装应用](#install-the-app)。 |
 | `applicationArchiveUrl` | 无 | 参阅[安装应用](#install-the-app)。 |
 | `device` | 由 Expo 选择 | iOS 设备名称或 UDID（`'iPhone 17 Pro'`），或 Android AVD 硬件配置（`'pixel_9'`）。 |
+| `systemImage` | 由 Expo 选择 | 仅限 Android。模拟器启动的系统镜像包，按 `sdkmanager` 的命名格式填写（`'system-images;android-36;google_apis;x86_64'`）。可与 `device` 组合使用，也可单独使用。 |
 | `maxIdleTimeMinutes` | `10` | 未收到 agent-device 命令多少分钟后，Expo 会停止会话；这也会停止已崩溃运行的会话。如果 `maxDurationMinutes` 更短，默认值会降为比它少 1 分钟。 |
 | `maxDurationMinutes` | 账户上限 | 会话就绪后可运行的分钟数。Expo 的上限为 40 分钟，高优先级套餐为 115 分钟。 |
-| `agentDeviceVersion` | 引擎的版本 | 会话守护进程的 agent-device 版本。默认为 `@e2e-dev/mobile` 为其客户端报告的版本。 |
+| `agentDeviceVersion` | 引擎的版本 | 会话守护进程的 agent-device 版本。默认为 `@e2e-dev/mobile` 为其客户端报告的版本。Android dp 坐标需要 `0.21.47` 或更高版本，因此固定为更旧版本时，请在 `mobile()` 上设置 [`coordinates: 'px'`](/reference/mobile#coordinates)。 |
 | `tags` | `[]` | 在运行自身的标签之外，为每个会话添加的标签。 |
 
-未知选项、同时设置 `buildId` 和 `applicationArchiveUrl`，或 `maxIdleTimeMinutes` 不小于同时传入的 `maxDurationMinutes`，都会导致配置加载失败并报 `INVALID_CONFIG`。两个分钟限制都必须是非负整数。
+未知选项、同时设置 `buildId` 和 `applicationArchiveUrl`、空白的 `systemImage`，或 `maxIdleTimeMinutes` 不小于同时传入的 `maxDurationMinutes`，都会导致配置加载失败并报 `INVALID_CONFIG`。两个分钟限制都必须是非负整数。在 iOS 测试目标上设置 `systemImage` 会在任何会话启动前导致租用失败并报 `INVALID_CONFIG`。
 
 ## 会话
 

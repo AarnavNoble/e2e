@@ -80,7 +80,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 test('signing up sends a welcome email', async ({ app, screen }) => {
   const address = `delivered+${randomUUID()}@resend.dev`;
 
-  await app.open('/');
+  await app.open();
   await screen.getByRole('textbox', { name: 'Email' }).fill(address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -150,6 +150,9 @@ expect(email?.html).toContain('Confirm your email');
 ## 次のステップ
 
 <CardGroup cols={2}>
+  <Card title="Resend のサンプル" icon="github" href="https://github.com/resend/resend-examples/tree/main/e2e-resend-examples/typescript">
+    Resend が管理する Next.js のメール認証アプリ。実際の受信トレイから認証コードを読み取るテストが含まれています。
+  </Card>
   <Card title="ブロックをリトライする" href="/reference/expect#retrying-a-block">
     アサーションが通るかタイムアウトするまで `toPass()` がリトライする仕組み。
   </Card>

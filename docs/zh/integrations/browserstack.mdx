@@ -54,7 +54,7 @@ export default {
 
 `device` 和 `osVersion` 必须与 BrowserStack 的 App Automate 目录完全一致，按[设备列表](https://www.browserstack.com/list-of-browsers-and-platforms/app_automate)中的格式填写：Android 为 `13.0`，iOS 为 `18`。
 
-`app` 是 BrowserStack 在每个会话中安装的构建产物：可以是之前上传后得到的 `bs://` 应用 ID；BrowserStack 每次运行获取一次的 `https` URL；或相对于 `e2e.config.ts` 所在目录解析并上传的本地路径。Android 使用 `.apk` 或 `.aab`，iOS 使用已签名的 `.ipa`。不要设置测试目标的 `app.appPath`，保留 `app.bundleId` 供 `app.open()` 使用。
+`app` 是 BrowserStack 在每个会话中安装的构建产物：可以是之前上传后得到的 `bs://` 应用 ID；BrowserStack 每次运行获取一次的 `https` URL；或相对于 `e2e.config.ts` 所在目录解析并上传的本地路径。Android 使用 `.apk` 或 `.aab`，iOS 使用已签名的 `.ipa`。不要设置测试目标的 `app.appPath`，保留 `app.bundleId`，让测试知道要启动哪个应用。
 
 设置 `appiumVersion`：未设置时，BrowserStack 会运行默认的 Appium 1.x，它缺少深度链接和硬件按钮使用的 `mobile:` 命令。
 
@@ -105,4 +105,4 @@ test('Wikipedia home screen', async ({ app, screen }) => {
 - 如果运行器在释放设备前被终止，BrowserStack 会在最后一条命令后达到空闲超时时结束会话。
 - 如果 agent-device 无法确认已结束会话，释放操作会导致运行失败，即使所有测试都已通过。这会在 BrowserStack 会话清理失败（剩余 `cleanupTimeout` 超过 20 秒时）、守护进程停止后仍未确认结束，或守护进程在运行期间退出时发生。在 Windows 上，在停止守护进程前结束会话也需要剩余 `cleanupTimeout` 超过 20 秒（建议保留默认的 30 秒）。通过 `build` 和 `sessionName` 在控制台中查找会话。
 - 不支持设备设置（权限、位置、网络、外观）、系统警报、通过 agent-device 录制和读取设备日志，以及端口反向转发。在 BrowserStack 控制台读取日志，使用 BrowserStack Local 访问你网络中的服务器。
-- 在 Android 上，`press('Backspace')` 和 `device.keyboard.press('Backspace')` 会报错 `UNSUPPORTED_CAPABILITY`：这些设备通过 WebDriver 接收文本输入，而 agent-device 在此不发送退格键。请使用 `clear()` 或 `fill()`。
+- 在 Android 上，`press('Backspace')` 和 `screen.keyboard.press('Backspace')` 会报错 `UNSUPPORTED_CAPABILITY`：这些设备通过 WebDriver 接收文本输入，而 agent-device 在此不发送退格键。请使用 `clear()` 或 `fill()`。

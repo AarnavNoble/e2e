@@ -1,194 +1,214 @@
 ---
 title: app
-description: "すべてのプラットフォームで利用でき、テスト対象アプリを開く、再起動する、状態をリセットする操作や、スクリーンショットの撮影と録画を行う app フィクスチャの API リファレンスです。"
+description: "e2e の app フィクスチャの API リファレンス。テスト対象アプリを開く、閉じる、再起動する操作を説明します。"
 "og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 "twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 ---
 
-`app` フィクスチャは、テスト対象のアプリを開く、再起動する、状態をリセットするといった操作に加え、スクリーンショットの撮影と録画を行います。すべてのターゲットで利用できます。エンジンが対応していないメソッドを呼び出すと、`UNSUPPORTED_CAPABILITY` で失敗します。
+`app` フィクスチャは、テストの [`context`](/reference/context) におけるテスト対象アプリです。Web ではブラウザのタブ、デバイスでは固定されたアプリ、Electron、またはデスクトップを指します。自動で開くことはないため、テストでは画面の読み取りや操作を行う前に `app.open()` または `screen.navigate()` を呼び出します。`app.logs` と `app.errors` は、アプリのすべての画面にわたってコンソール出力と未キャッチのエラーを収集します。
+単一のタブやウィンドウを対象にする場合は、[`screen.logs` と `screen.errors`](/reference/context#screen-logs-and-screen-errors) を使用してください。
 
-タブやウィンドウがあるエンジンでは、`open`、`back`、`screenshot` はどのタブやウィンドウがアクティブであっても、`screen` が読み取る[最初の画面](/reference/context#which-screen-a-call-goes-to)に対して動作します。
-
-```ts title="tests/billing.e2e.ts"
+```ts title="tests/settings.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('billing page', async ({ app, screen }) => {
-  await app.open('/settings/billing');
-  await expect(screen.getByRole('heading', { name: 'Billing' })).toBeVisible();
-  await app.screenshot('billing');
+test('settings open', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByRole('link', 'Settings').tap();
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
 });
 ```
+
+`app` フィクスチャと `context.app` は同一のオブジェクトです。
+削除されたメソッドについては、[0.26 からの移行](#migration)を参照してください。
 
 ## リファレンス
 
+<Fold>
+
 | メンバー | 戻り値 |
 | --- | --- |
-| [`baseUrl`](#baseurl) | `string \| undefined` |
 | [`open`](#open) | `Promise<void>` |
-| [`restart`](#restart) | `Promise<void>` |
-| [`clearState`](#clearstate) | `Promise<void>` |
-| [`back`](#back) | `Promise<void>` |
-| [`screenshot`](#screenshot) | `Promise<string>` |
-| [`startRecording`](#startrecording) | `Promise<void>` |
-| [`stopRecording`](#stoprecording) | `Promise<[RecordedVideo, ...RecordedVideo[]]>` |
-
-`open`、`restart`、`clearState` には `timeout` が、それ以外には `actionTimeout` が適用されます。どちらも[設定](/reference/config)で指定し、デフォルトは `timeout` が 120000 ms、`actionTimeout` が 30000 ms です。ただし、いずれもテストの残り時間が上限になります。`app` のメソッドには、呼び出しごとにタイムアウトを指定するオプションはありません。
-
-### `baseUrl`
-
-ターゲットのアプリについて解決されたベース URL です。
-
-```ts
-const health = await fetch(`${app.baseUrl}/api/health`);
-```
-
-- 末尾にスラッシュはないため、`${app.baseUrl}/path` で結合するとスラッシュは 1 つになります。
-- `app.url` にポート `0` を指定した場合、`baseUrl` には実行時に割り当てられたポートが入ります。
-- `app.url` を宣言していないターゲットでは `undefined` です。`@e2e-dev/web` の `test` を使う場合、型は `string` になります。`web()` ターゲットは必ず `app.url` を宣言するためです。
+| [`close`](#close) | `Promise<void>` |
+| [`logs`](#logs) | `LogStream<LogEntry>` |
+| [`errors`](#errors) | `LogStream<AppError>` |
+| [エンジン固有のメンバー](#engine-members) | エンジン固有 |
 
 ### `open`
 
-宣言された URL、その URL からの相対パス、または任意の `http(s)` の絶対 URL を開きます。
+アプリを開きます。Web では、最初の呼び出しで `app.url` を開きます。再度呼び出すと最初のタブをアクティブにし、現在の URL を維持します。ホームへ移動するには `screen.navigate('/')` を呼び出します。
+
+モバイルでは、[`app.open({ app })`](/reference/mobile#open) により 1 回の呼び出しだけ別のインストール済みアプリを開きます。引数なしの `app.open()` は固定されたアプリを前面に表示します。
+Electron とデスクトップでは、アプリがすでに起動している場合はフォーカスを変えずに戻ります。
 
 ```ts
-await app.open(); // the target's app.url
-await app.open('/settings/billing'); // a path relative to app.url
-await app.open('https://example.com/login'); // any http(s) URL
-```
-
-URL を持たないデバイスのターゲットでは、`open()` は指定されたアプリを新たに起動します。ターゲットに [`app.linkBase`](/reference/config#linkbase) が宣言されている場合、パスはアプリ内のリンクとして開きます。宣言されていなければ `APP_URL_REQUIRED` になります。リンクのベースがある場合、絶対リンクはそのまま開きます。アプリ独自のスキームも利用できます。
-
-| エラー | 発生条件 |
-| --- | --- |
-| `APP_URL_REQUIRED` | `app.url`（デバイスでは `app.linkBase`）を宣言していないターゲットでパスを指定した場合。 |
-| `POLICY_DENIED` | URL のスキームが `http:` または `https:` 以外の場合。ただし `about:blank` は許可されます。[`app.url` にファイルを指定した](/reference/config#a-file-as-the-app)ターゲットでは、そのファイルのディレクトリ外の `file:` URL、またはディレクトリを指す URL。`app.linkBase` のあるデバイスでは、リンクのスキームが `file:`、`data:`、`javascript:`、`view-source:`、`blob:`、`filesystem:` の場合。 |
-| `APP_UNREACHABLE` | アプリの URL にアクセスできなかった場合。 |
-| `ACTION_FAILED` | 操作が失敗したか、タイムアウトした場合。 |
-| `UNSUPPORTED_CAPABILITY` | URL のあるターゲットに `session.open` がない場合、または URL のないターゲットに `session.restart` がない場合。`app.bundleId` のないデバイスでは、ターゲットのビルドがまだインストールされていない場合も該当します（[モバイル](/reference/mobile#the-app-under-test)）。 |
-
-### `restart`
-
-永続化された状態を保持したまま、実行コンテキストを作り直します。その後、ターゲットにベース URL が宣言されていれば、その URL でアプリを開き直します。
-
-```ts
-await app.restart();
-```
-
-| エラー | 発生条件 |
-| --- | --- |
-| `ACTION_FAILED`, `ENGINE_FAILURE` | 操作またはエンジンが失敗した場合。 |
-| `UNSUPPORTED_CAPABILITY` | `session.restart` がない場合、または `app.bundleId` のないデバイスでビルドがまだインストールされていない場合。 |
-
-### `clearState`
-
-永続化されたクライアントの状態を消去し、実行コンテキストを作り直します。その後、ターゲットにベース URL が宣言されていれば、その URL でアプリを開き直します。
-
-```ts
-test.beforeEach(async ({ app }) => {
-  await app.clearState();
-});
-```
-
-| エラー | 発生条件 |
-| --- | --- |
-| `ACTION_FAILED`, `ENGINE_FAILURE` | 操作またはエンジンが失敗した場合。 |
-| `UNSUPPORTED_CAPABILITY` | `session.reset` がない場合、または `app.bundleId` のないデバイスでビルドがまだインストールされていない場合。 |
-
-<Warning>
-直列実行グループ内で `clearState` を呼ぶと、グループが依存する共有状態を破壊します。通常のグループの `beforeEach` で使ってください。
-</Warning>
-
-### `back`
-
-1 つ前の画面に戻ります。
-
-```ts
-await app.back();
-```
-
-| エラー | 発生条件 |
-| --- | --- |
-| `APP_NOT_OPEN` | `app.open()` がまだ実行されていないか、エンジンが無効な状態を報告した場合。 |
-| `ACTION_FAILED` | 操作が失敗したか、タイムアウトした場合。 |
-| `UNSUPPORTED_CAPABILITY` | `session.back` がない場合。 |
-
-### `screenshot`
-
-機密フィールドをマスキングした証跡用のスクリーンショットを撮影し、そのパスを返します。ビューポート、ページ全体、またはその一部を撮影できます。
-
-```ts
-const shot = await app.screenshot('after-checkout');
-const page = await app.screenshot('receipt', { fullPage: true });
-const header = await app.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
+await app.open();
+await app.open({ restart: true }); // start the running app fresh, data kept
+await app.open({ timeout: 60_000 }); // default: the config's timeout
 ```
 
 | オプション | 型 | デフォルト |
 | --- | --- | --- |
-| `fullPage` | `boolean` | `false` |
-| `clip` | `{ x, y, width, height }` | - |
+| `restart` | `boolean` | `false` |
+| `timeout` | `number` | 設定の [`timeout`](/reference/config#timeout) |
 
-- `fullPage` はスクロール可能なページ全体を撮影します。[`fullPageScreenshots`](/reference/engine#capabilities) を宣言するエンジンが必要で、Web エンジンと Electron エンジンは対応していますが、モバイルエンジンとデスクトップエンジンは対応していません。
-- `clip` は、ビューポートの左上（`fullPage` 時はページの左上）を基準とした CSS ピクセル単位の矩形を切り出します。スクリーンショットの範囲外の部分は除外されます。ビューポートの切り出しにはフラグは不要で、観測に対応し PNG スクリーンショットを書き出すエンジンであれば、そのスクリーンショットの解像度で e2e が切り出します。
+- `restart: true` は、同じデータを保持したまま新規起動します。Web では、同じブラウザコンテキスト内のすべてのタブを `app.url` の 1 つのタブに置き換えます。他のエンジンではアプリを終了して再起動します。
+- エンジンにはこれら以外の独自オプションもあります。モバイルの [`launchArguments` と `permissions`](/reference/mobile#app)、Electron の [`launchArguments`、`env`、`cwd`](/reference/electron#app) です。これらは起動時に適用されるため、アプリ起動中に `restart: true` なしで渡すと `INVALID_ARGUMENT` になります。
+- Web でパスを開く場合やデバイスでリンクを開く場合は、代わりに [`screen.navigate()`](/reference/screen#screen-navigate) を呼び出してください。これもアプリを開きます。
 
-- ファイルは、試行のアーティファクトとして `screenshots/` 以下に保存されます。戻り値は絶対パスです。レポートにはアーティファクトのルートからの相対パスが記録されます。
-- `list` レポーターのサマリーでは、`Screenshots` 行に最大 10 ファイルの名前を表示し、残りは件数で示します。この行には [`locator.screenshot`](/reference/screen#screenshot) のファイルも含まれます。
-- `label` はステップの名前になり、ファイル名にも含まれます。
-- ページの遷移中に撮影した場合、その時点で表示されているドキュメントを撮影します。
-
-| エラー | 発生条件 |
+| 送出エラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 未知のオプション、正のサイズを持たない矩形の `clip`、またはビューポートやページの内側にまったく入らない `clip` を指定した場合。 |
-| `UNSUPPORTED_CAPABILITY` | エンジンがスクリーンショットに対応していない場合、`fullPageScreenshots` を宣言していないエンジンで `fullPage` を指定した場合、`observe` がないかスクリーンショットが PNG ではないエンジンで `clip` を指定した場合、または Electron でページ全体の画像が 1 辺 16384 ピクセルを超える場合（`clip` を使ってください）。 |
-| `POLICY_DENIED` | iOS および Android で、画面上の機密フィールドにマスキング用の境界情報がない場合。 Chromium では、ビジー状態が続くサードパーティのウィジェットなど、ページ上のフレームをマスキングできない場合や、スクリーンショットの撮影中にページが変化した場合。スクリーンショット全体が保留されます。 |
-| `ENGINE_FAILURE` | 撮影に失敗した場合。 |
+| `INVALID_ARGUMENT` | パス、未知のオプション、またはアプリ起動中に `restart: true` なしで起動オプションを渡した場合。 |
+| `APP_URL_REQUIRED` | ブラウザで開くべき `app.url` がない場合。 |
+| `APP_UNREACHABLE` | ブラウザで `app.url` から応答がない場合。 |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | 操作またはエンジンが失敗した場合。 |
+| `UNSUPPORTED_CAPABILITY` | `app.bundleId` のないデバイスでビルドがまだインストールされていない場合（[モバイル](/reference/mobile#the-app-under-test)）。 |
 
-<Note>
-`Secret` を入力した後も、スクリーンショットでマスキングされるのは機密フィールドだけです。アプリが別の場所にシークレットを表示していれば、画像に写ります。[シークレット入力後のスクリーンショット](/reference/security#screenshots-after-a-secret-fill)を参照してください。
-</Note>
+### `close`
 
-### `startRecording`
-
-`stopRecording` が呼ばれるまで画面を録画します。
+コンテキストを保持したままアプリを閉じます。次の `app.open()` で新しく起動します。
 
 ```ts
-test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
-  await app.open();
-  await app.startRecording({ name: 'dialog' });
-  await screen.getByRole('button', 'Open').tap();
-  await expect(screen.getByRole('dialog')).toBeVisible();
-  const [video] = await app.stopRecording();
+await app.close();
+await app.open(); // a fresh start, storage kept
+```
+
+| エンジン | `close()` |
+| --- | --- |
+| `web()` | すべてのタブを閉じます。Cookie、ストレージ、ルート、ダイアログハンドラー、初期化スクリプトは維持されます。`screen.navigate()` は同じ `screen` を再び開きます。 |
+| `mobile()` | 別のアプリが前面にあっても、固定されたアプリを終了します。データは維持されます。 |
+| `electron()` | アプリを終了します。`userDataDir` は維持されます。 |
+| `desktop()` | アプリを終了します。 |
+
+- `{ timeout }` を受け取ります。
+- 開いていないアプリを閉じても何も起きません。
+- 閉じた後、再びアプリを開くまで画面の読み取りと操作は `APP_NOT_OPEN` で失敗します。Web では `screen.isClosed()` が `true` になります。
+
+| 送出エラー | 条件 |
+| --- | --- |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | 操作またはエンジンが失敗した場合。 |
+| `UNSUPPORTED_CAPABILITY` | エンジンがアプリを閉じられない場合、またはデスクトップでセッションがアタッチしたコピーを閉じようとした場合。 |
+
+### `logs`
+
+試行中のアプリからのコンソール出力を、すべてのタブやウィンドウにわたって古い順に収集します。
+
+```ts
+await screen.navigate('/checkout');
+const afterOpen = app.logs.watch();
+
+await screen.getByRole('button', 'Place order').tap();
+await expect(screen.getByText('Order placed')).toBeVisible();
+
+const errors = (await afterOpen.snapshot()).filter((entry) => entry.level === 'error');
+expect(errors).toEqual([]);
+```
+
+`LogStream<T>` には 3 つのメソッドがあります。
+
+- `snapshot()` は、これまでにストリームに届いたすべてのエントリーを古い順に含む新しい配列を返します。呼び出しごとに `app.logs.snapshot` ステップが記録されます。
+- `watch()` は、この呼び出しより後に届くエントリーだけを収集する新しいストリームを返します。
+- `subscribe(listener, { signal }?)` は、ストリーム内のすべてのエントリーを古い順に `listener` へ渡し、その後は新しいエントリーが届くたびに呼び出します。返された関数を呼び出すか、`signal` が中断されるか、試行が終了すると停止します。既存のエントリーは `subscribe()` が返った直後に届くため、リスナーは最初のエントリーから返された関数を呼び出せます。リスナー内でログを出力した場合でも、すべてのリスナーはストリームが保持する順序でエントリーを受け取ります。新しいエントリーだけを受け取るには `watch().subscribe(...)` を呼び出します。e2e は `listener` がスローまたは reject した内容を無視するため、失敗するリスナーが後続のエントリーをブロックしたり試行を失敗させたりすることはありません。
+
+```ts
+const warnings: string[] = [];
+const stop = app.logs.subscribe((entry) => {
+  if (entry.level === 'warning') warnings.push(entry.text);
 });
+
+await screen.getByRole('button', 'Sync').tap();
+await expect(screen.getByText('Synced')).toBeVisible();
+stop();
+expect(warnings).toEqual([]);
 ```
 
-- 同時に実行できる録画は 1 つです。テストには `video: 'off'` を設定してください。テストの[動画](/reference/config#video)を録画中に開始すると失敗します。`--video`、`retain-on-failure` による録画と、`on-first-retry` で録画されるリトライも対象です。
-- `name` はファイル名の語幹で、デフォルトは `recording` です。
-- テスト終了時に録画が続いている場合は、停止して保存します。
-- テストの動画と同様に、録画では何もマスキングしません。
+動作:
 
-| エラー | 発生条件 |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | テストの動画を録画中の場合、またはエンジンが動画の録画に対応していない場合。 |
-| `INVALID_ARGUMENT` | 別の録画が実行中の場合。 |
+- 現在のコンテキスト内のすべてのタブとウィンドウ（閉じたものを含む）から、ナビゲーション、`app.open({ restart: true })`、`app.close()`、`context.storage.clear()` をまたいでエントリーを収集します。単一のタブやウィンドウを対象にする場合は [`screen.logs`](/reference/context#screen-logs-and-screen-errors) を使用してください。
+- `app.open()` の前では、`snapshot()` は `APP_NOT_OPEN` をスローせず `[]` を返します。
+- `error` と `warning` のエントリーを最大 500 件、`info` と `debug` のエントリーを最大 500 件保持します。各上限を超えると、そのグループの最も古いエントリーから破棄されるため、大量の出力によってエラーが押し出されることはありません。
+- `at` は e2e がエントリーを受信した時刻の ISO 8601 タイムスタンプです。`location` は、利用可能な場合にソースの `url`（URL、ファイルパス、または `node:...` のようなランタイム名）と 1 始まりの `line` および `column` を保持します。
+- e2e は、到着時、各 `snapshot()` 呼び出し時、および `subscribe()` リスナーへ渡す前に、試行のシークレットを使って `text` と `location.url` を秘匿します。これにより、テストの途中で判明したシークレットも対象になります。
+- e2e は、65,536 文字を超える `text` または `location.url` を到着時の最初の秘匿後に切り詰め、末尾が `…[cut: <n> more characters]` になり全体が最大 65,536 文字に収まるようにします。切り詰めによって先頭 8 文字以上（16 文字未満のシークレットの場合は半分以上）だけが残ったシークレットも、後から判明した際にマスキングされます。
+- 各試行、リトライ、直列グループのメンバー、および [`launch` フィクスチャ](/reference/context#launch) で開いたコンテキストは、空のストリームから始まります。
+- [トレース](/reference/config#trace)を保持する試行が終了すると、e2e は `logs` と `errors` が保持していた内容を[クライアントごとのファイル](/reference/config#app-log-files)に書き出します。
+- エントリーは非同期に届きます。`snapshot()` を呼び出す前に、期待する UI の変化を待つか [`expect.poll`](/reference/expect#polling-a-value) を使用してください。
+- ブラウザ固有の動作については[コンソールログとエラー](/reference/web#console-logs-and-errors)を参照してください。Electron では、`app.logs` に `[main] ` が先頭に付いたメインプロセスのコンソール出力も含まれ、`app.errors` にはレンダラーのクラッシュも含まれます。[Electron のコンソールログとエラー](/reference/electron#console-logs-and-errors)を参照してください。
 
-### `stopRecording`
+### `errors`
 
-録画を停止し、再生順に動画を返します。
+試行中のアプリからの未キャッチのエラーと未処理の Promise rejection を、すべてのタブやウィンドウにわたって古い順に収集します。
 
 ```ts
-const [video] = await app.stopRecording();
-if ('path' in video) console.log(video.path);
+await screen.navigate('/checkout');
+await screen.getByRole('button', 'Place order').tap();
+await expect(screen.getByText('Order placed')).toBeVisible();
+expect(await app.errors.snapshot()).toEqual([]);
 ```
 
-- 動画は、試行の `recordings/` 以下に `001-<name>.<ext>` という名前で保存されるファイル（絶対パスの `path`）です。ホスト型ブラウザやデバイス側で録画を保持する場合は `url` になります。
-- 通常は動画が 1 つです。Web のスクリーンキャストでは表示されたページごとに 1 つ書き出され、アクティブなタブが切り替わったりページが置き換わったりしたとき（`app.restart()`、`app.clearState()`）に新しい動画が始まります。
-- 各動画には、録画開始時刻の ISO タイムスタンプである `startedAt` が付きます。`url` の動画は `http(s)` の URL で、`mediaType` は `video/mp4` またはプレーヤーページ用の `text/html` です。
-- トレース内のステップには、各動画へのリンクが付きます。
+- `snapshot()`、`watch()`、`subscribe()` の動作、シークレットの秘匿、試行ごとの空スタートは [`logs`](#logs) と同じです。
+- エラーを最大 500 件保持し、上限を超えると最も古いものから破棄します。
+- e2e は `name`、`message`、`stack` を秘匿し、ログエントリーの `text` と同様に各フィールドを 65,536 文字で切り詰めます。`name` または `stack` がない場合は `''` になります。
+- [`failOnAppError`](/reference/config#failonapperror) が有効でない限り、未キャッチのエラーでテストは失敗しません。1 つのテストだけ失敗させるには、テストオプションに [`{ failOnAppError: true }`](/reference/test#failonapperror) を渡します。一部のエラーだけで失敗させるには、`await app.errors.snapshot()` をフィルタリングして残った項目をアサートします。
 
-| エラー | 発生条件 |
+`logs` と `errors` が送出するエラー:
+
+| 送出エラー | 条件 |
 | --- | --- |
-| `INVALID_ARGUMENT` | 録画が実行されていない場合。 |
-| `ENGINE_FAILURE` | エンジンが動画を書き出さなかった場合。 |
+| `UNSUPPORTED_CAPABILITY` | ターゲットのエンジンが `app.logs` または `app.errors` に対応していない場合（`@e2e-dev/mobile` や `@e2e-dev/desktop` など）。 |
+| `INVALID_ARGUMENT` | `snapshot()` や `watch()` に引数を渡した場合、または `subscribe()` に関数でないリスナー、未知のオプション、`AbortSignal` でない `signal` を渡した場合。 |
 
-## 関連項目
+<a id="baseurl" />
 
-ブラウザ専用の操作は [`browser`](/reference/web) フィクスチャに、デバイスの操作は [`device`](/reference/mobile) にあります。
+### エンジン固有のメンバー
+
+ターゲットのエンジンが `app` に追加するメンバー:
+
+| エンジン | メンバー | リファレンス |
+| --- | --- | --- |
+| `web()` | `baseUrl` | [web](/reference/web#app) |
+| `mobile()` | `install`, `uninstall`, `isInstalled` | [mobile](/reference/mobile#app) |
+| `electron()` | `userDataDir`, `evaluate`, `menu` | [Electron](/reference/electron#app) |
+
+`app.baseUrl` はターゲットの `app.url` に実行時のポートを解決し末尾のスラッシュを除いたもので、ブラウザ外からのリクエストに使います。
+
+```ts
+const health = await request.get(`${app.baseUrl}/api/health`);
+```
+
+</Fold>
+
+## アプリが開いていない場合
+
+すべてのエンジンで、最初の `app.open()` または `screen.navigate()` の前と `app.close()` の後は、画面の読み取りと操作がすべて即座に `APP_NOT_OPEN` で失敗します。
+`context.storage.clear()` と `context.storage.set()` は起動中のアプリを閉じてそのままにするため、後で `app.open()` を呼び出してください。
+
+```ts
+await context.storage.clear();
+await app.open();
+```
+
+<a id="restart" />
+<a id="clearstate" />
+<a id="back" />
+<a id="screenshot" />
+<a id="startrecording" />
+<a id="stoprecording" />
+
+<a id="deprecated-members" />
+
+## 移行
+
+`e2e` 0.27.0 では `app.open()` がオプションを受け取ります。実行時にパスを渡すと `INVALID_ARGUMENT` をスローします。Electron とデスクトップでは `screen.navigate()` が `UNSUPPORTED_CAPABILITY` で拒否されます。デスクトップでは `screen.back()` も拒否されます。
+
+ブラウザでは `screen` は最初のタブに留まります。別のタブに対しては、`context.waitForScreen()` または `context.newScreen()` が返したスクリーン、あるいは `context.screens()` から選んだスクリーンで `navigate()` や `back()` を呼び出してください。
+
+| `App` から削除されたメンバー | 置き換え先 |
+| --- | --- |
+| `app.open(path)`（ブラウザのアクティブなタブ） | Web とモバイルでは [`screen.navigate(path)`](/reference/screen#screen-navigate)。 |
+| `app.restart()` | `app.open({ restart: true })` |
+| `app.clearState()` | [`context.storage.clear()`](/reference/context#storage) の後、`app.open()` |
+| `app.back()`（ブラウザのアクティブなタブ） | Web、Electron、モバイルでは [`screen.back()`](/reference/screen#screen-back)。 |
+| `app.screenshot()` | [`screen.screenshot()`](/reference/screen#screen-screenshot) |
+| `app.startRecording()` | [`screen.startRecording()`](/reference/screen#screen-startrecording) |
+| `app.stopRecording()` | [`screen.stopRecording()`](/reference/screen#screen-stoprecording) |
+| `app.baseUrl` | `WebApp` にのみ存在。`@e2e-dev/web` から `test` をインポートするか、`createTest(config)` を使用してください。 |
