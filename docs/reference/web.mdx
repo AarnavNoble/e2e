@@ -892,6 +892,9 @@ In Chromium, when a tab's renderer crashes, calls on the tab fail at once
 with `ENGINE_FAILURE` until `screen.reload()` or `screen.navigate()` loads a
 new page in it. An action whose input already went out fails with
 `ACTION_FAILED`, since the input may have reached the app.
+Calls through `frameLocator()` into a cross-site iframe whose renderer
+crashed also fail at once with `ENGINE_FAILURE`, until the frame or the page
+loads a new document.
 
 | Throws | When |
 | --- | --- |

@@ -36,7 +36,7 @@ import { measureViewportIntersection as measureInPage } from '../viewport-measur
 import { capturePixels } from './capture.ts';
 import { isDisconnectedError, isNavigationRaceError, isStaleProtocolError, stale } from './errors.ts';
 import { querySelectorAllDeep, queryXPath } from './in-page/node-ops.ts';
-import { newObjectGroup, type CdpPage } from './page.ts';
+import { newObjectGroup, type CdpFrame, type CdpPage } from './page.ts';
 
 export const ROOT_NODE_ID = 'root';
 
@@ -634,6 +634,7 @@ export interface Walked {
   readonly documentOf: Map<string, string>;
   readonly frameDocuments: Map<string, string>;
   readonly frameElements: Set<string>;
+  readonly crashedFrames: Set<string>;
   readonly homes: Map<string, RefHome>;
   readonly shadowOrder: Map<string, number>;
   readonly textMatches: readonly Set<string>[];
@@ -747,6 +748,12 @@ function addAll(into: Set<string>, ids: Iterable<string>): void {
   for (const id of ids) into.add(id);
 }
 
+function isObservedChild(expected: FrameDocument | undefined, selected: ReadonlyMap<string, ReadonlySet<string>>, frameSelectors: readonly string[] | undefined, child: string, childFrame: CdpFrame): boolean {
+  const selector = frameSelectors?.[0];
+  if (selector === undefined || selected.get(selector)?.size !== 1) return false;
+  return expected?.frameId === child && expected.loaderId === childFrame.loaderId && expected.mainWorldId === childFrame.mainWorldId;
+}
+
 export async function walkFrames(walk: Walk, frameId: string, framePath: readonly string[], budget: number, mainDocument?: string, documents?: readonly FrameDocument[]): Promise<Walked> {
   const { page, settings } = walk;
   const { read, ids, location, main, enterFrames, frameSelectors } = await readFrame(walk, frameId, framePath.length, budget, mainDocument);
@@ -754,6 +761,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
   const { homes, selected, textMatches, labelMatches, valued, ariaHidden, mixed, frameElements, labels, ariaReads, documentOfId, shadowOrder } =
     indexDocument(walk, read, ids, frameId, framePath, documents);
   const frameDocuments = new Map<string, string>();
+  const crashedFrames = new Set<string>();
   let nodeCount = nodes.length;
   let truncated = read.truncated;
   let truncatedByLimit = read.truncated;
@@ -766,14 +774,13 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     if (child === null || child === undefined || !enterFrames) continue;
     if (frameSelectors !== undefined && !frameSelectors.some((selector) => selected.get(selector)?.has(ids[index]!) === true)) continue;
     const childFrame = page.frame(child);
+    if (childFrame !== undefined && page.sessionCrashed(childFrame.session)) {
+      crashedFrames.add(ids[index]!);
+      continue;
+    }
     if (childFrame === undefined || childFrame.mainWorldId === undefined) continue;
     if ((walk.mode === 'tree' || walk.observedFrames !== undefined) && !isOnSiteFrame(childFrame.url, settings.site)) continue;
-    if (walk.observedFrames !== undefined) {
-      const expected = walk.observedFrames[framePath.length];
-      const selector = frameSelectors?.[0];
-      if (selector === undefined || selected.get(selector)?.size !== 1) continue;
-      if (expected?.frameId !== child || expected.loaderId !== childFrame.loaderId || expected.mainWorldId !== childFrame.mainWorldId) continue;
-    }
+    if (walk.observedFrames !== undefined && !isObservedChild(walk.observedFrames[framePath.length], selected, frameSelectors, child, childFrame)) continue;
     const depthLimit = walk.mode === 'tree' ? MAX_FRAME_DEPTH : 64;
     if (framePath.length >= depthLimit || budget - nodeCount <= 0 || Date.now() >= walk.deadline) {
       truncated = true;
@@ -806,6 +813,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     frameDocuments.set(ids[index]!, child);
     for (const [id, document] of inner.documentOf) documentOfId.set(id, document);
     for (const [id, document] of inner.frameDocuments) frameDocuments.set(id, document);
+    addAll(crashedFrames, inner.crashedFrames);
     for (const [id, home] of inner.homes) homes.set(id, home);
     for (const [id, root] of inner.shadowOrder) shadowOrder.set(id, root);
     nodeCount += inner.nodeCount;
@@ -848,6 +856,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     documentOf: documentOfId,
     frameDocuments,
     frameElements,
+    crashedFrames,
     homes,
     shadowOrder,
     textMatches,

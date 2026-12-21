@@ -1401,8 +1401,9 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('captures a page whose out-of-process frame crashed, and masks that frame again once it reloads', async () => {
+  it('captures a page whose out-of-process frame crashed and fails locators into that frame at once, until it reloads', async () => {
     const own = await tab('/crashing-frame');
+    const field = frameNode('iframe', selectorNode('input'));
     const shot = async (options: { fullPage?: boolean } = {}) => decodePng(await blobBytes(captureScreenshot(own, options, call(5_000))));
     try {
       await expect.poll(() => own.frames().filter((frame) => frame.mainWorldId !== undefined).length).toBe(2);
@@ -1412,6 +1413,7 @@ describe('CdpPage regressions on real Chromium', () => {
       await crashed;
       expect((await shot()).pixelAt(100, 25)).not.toEqual([255, 0, 0, 255]);
       expect((await shot({ fullPage: true })).width).toBeGreaterThan(0);
+      await expect(nodesOn(own, field)).rejects.toMatchObject({ code: 'ENGINE_FAILURE', retryable: false, message: expect.stringContaining('crashed') });
       await own.evaluateMainWorld<void>(own.mainFrame, `new Promise((resolve) => {
         const frame = document.querySelector('iframe');
         frame.addEventListener('load', () => resolve(), { once: true });
@@ -1419,6 +1421,7 @@ describe('CdpPage regressions on real Chromium', () => {
       })`);
       await expect.poll(() => own.frames().find((frame) => frame.frameId === remote.frameId)?.mainWorldId).toBeDefined();
       expect((await shot()).pixelAt(100, 25)).toEqual([0, 0, 0, 255]);
+      expect(await nodesOn(own, field)).toHaveLength(1);
     } finally {
       await own.close();
     }

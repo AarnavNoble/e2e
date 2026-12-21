@@ -1018,6 +1018,9 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           if (matched.length > 1) throw new EngineError('FRAME_AMBIGUOUS', `${matched.length} frames match ${JSON.stringify(node.selector)}`, { retryable: false });
           const element = matched[0]!;
           if (!read.frameElements.has(element)) throw new TestError('INVALID_LOCATOR', `the frame selector ${JSON.stringify(node.selector)} matches an element that is not an <iframe>`);
+          if (read.crashedFrames.has(element)) {
+            throw new EngineError('ENGINE_FAILURE', `the frame ${JSON.stringify(node.selector)} crashed: reload the page, or load a new document in the frame`, { retryable: false });
+          }
           const iframe = byId.get(element);
           const inner = read.frameDocuments.get(element);
           const documents = (iframe?.children ?? []).filter((child) => inner !== undefined && read.documentOf.get(child.ref.id) === inner);
