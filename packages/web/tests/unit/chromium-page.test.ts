@@ -969,6 +969,42 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('reads a checkbox the click replaced through its locator, unless the box reported its change', async () => {
+    const unchanged = expect.objectContaining({ code: 'NOT_ACTIONABLE', message: expect.stringContaining('checked state did not change') });
+    const cases = [
+      ['a copy after its change', `onchange="this.outerHTML = '<input id=box type=checkbox>'"`, undefined],
+      ['a checked copy from its click handler', `onclick="this.outerHTML = '<input id=box type=checkbox checked>'"`, undefined],
+      ['an unchecked copy after cancelling the click', `onclick="event.preventDefault(); this.outerHTML = '<input id=box type=checkbox disabled>'"`, unchanged],
+      ['a label around a checked copy', `onclick="this.outerHTML = '<label id=box><input type=checkbox checked></label>'"`, undefined],
+      ['a label around a checked copy it keeps re-rendering', `onclick="const end = Date.now() + 100; const render = new MessageChannel(); render.port1.onmessage = () => { document.querySelector('#box').outerHTML = '<label id=box><input type=checkbox checked></label>'; if (Date.now() < end) render.port2.postMessage(0) }; render.port1.onmessage()"`, undefined],
+    ] as const;
+    for (const [replaced, handler, outcome] of cases) {
+      const own = await tab('/plain');
+      try {
+        await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = ${JSON.stringify(`<label><input id="box" type="checkbox" ${handler}> Glass cover</label>`)}`);
+        const failure = await performOnNode(own, registry, (await onlyNode(own, '#box')).ref, { kind: 'check' }, call(1_000)).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        expect(failure, replaced).toEqual(outcome);
+      } finally {
+        await own.close();
+      }
+    }
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `new Promise((loaded) => {
+        document.body.innerHTML = ${JSON.stringify(`<iframe id="consent" srcdoc="<div role=checkbox aria-checked=false onclick='frameElement.remove()'>Agree</div>"></iframe>`)};
+        document.querySelector('#consent').onload = loaded;
+      })`);
+      const [agree] = await nodesOn(own, frameNode('#consent', role('checkbox', 'Agree')));
+      await expect(performOnNode(own, registry, agree!.ref, { kind: 'check' }, call(1_000))).resolves.toBeUndefined();
+      expect(await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#consent')`)).toBeNull();
+    } finally {
+      await own.close();
+    }
+  });
+
   it('cancels a touch tap whose lift the browser refuses, and fails the tap', async () => {
     const own = await tab('/plain');
     try {

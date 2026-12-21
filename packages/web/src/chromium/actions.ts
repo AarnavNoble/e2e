@@ -455,6 +455,7 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
       throw closedFailure();
     }
     let first = true;
+    let current = control;
     await pollCondition({
       deadline: step.deadline,
       signal: step.call.signal,
@@ -463,9 +464,9 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
         const firstRead = first;
         first = false;
         try {
-          return (await op(control, 'readChecked')) === want;
+          return (await op(current, 'readChecked')) === want;
         } catch (cause) {
-          if (control.frameId !== page.mainFrame && !page.isClosed() && (isStaleProtocolError(cause) || isDisconnectedError(cause))) {
+          if (current.frameId !== page.mainFrame && !page.isClosed() && (isStaleProtocolError(cause) || isDisconnectedError(cause))) {
             await page.session.send('Runtime.evaluate', { expression: '0', returnByValue: true }).catch(() => undefined);
           }
           if (tabClosed()) {
@@ -474,8 +475,13 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
             throw closedFailure();
           }
           if (!isStaleProtocolError(cause) && !isDetached(cause)) throw cause;
-          if (firstRead) return true;
-          throw unchanged(' before the control was replaced');
+          if (!firstRead) throw unchanged(' before the control was replaced');
+          if (watch?.reported() === want) return true;
+          const replacement = await replacementOf(step);
+          if (replacement === undefined) return true;
+          current = replacement;
+          first = true;
+          return false;
         }
       },
       onTimeout: () => unchanged(),
@@ -483,6 +489,22 @@ async function setChecked(step: Step, want: boolean): Promise<void> {
   } finally {
     watch?.stop();
   }
+}
+
+async function replacementOf(step: Step): Promise<Step | undefined> {
+  if (step.home.unique === undefined) return undefined;
+  let match: Pick<RefHome, 'frameId' | 'registryId'>;
+  try {
+    match = await currentMatch(step.page, step.registry, step.home, step.deadline, step.call.signal);
+  } catch (cause) {
+    if (cause instanceof EngineError && (cause.code === 'NODE_STALE' || cause.code === 'FRAME_NOT_FOUND' || cause.code === 'FRAME_AMBIGUOUS')) return undefined;
+    throw cause;
+  }
+  const replacement = { ...step, frameId: match.frameId, registryId: match.registryId };
+  return followLabel(replacement).catch((cause: unknown) => {
+    if (isStaleProtocolError(cause) || isDetached(cause)) return replacement;
+    throw cause;
+  });
 }
 
 function isDetached(cause: unknown): boolean {
