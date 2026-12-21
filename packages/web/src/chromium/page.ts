@@ -466,7 +466,7 @@ function buildUserAgentMetadata(userAgent: string): Protocol.Emulation.UserAgent
     platform = 'Linux';
   }
   if (userAgent.includes('ARM')) architecture = 'arm';
-  return { mobile: /\bMobile\b/i.test(userAgent), model: '', architecture, platform, platformVersion };
+  return { mobile: false, model: '', architecture, platform, platformVersion };
 }
 
 export function userAgentOverride(userAgent: string | undefined, locale: string | undefined): Protocol.Emulation.SetUserAgentOverrideRequest | undefined {

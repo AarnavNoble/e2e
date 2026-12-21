@@ -67,15 +67,17 @@ describe.each(browsers)('browser identity in $name', ({ name, installed, inPage 
     });
   }, 60_000);
 
-  it.skipIf(!installed)('keeps the real version when the target overrides the user agent', async () => {
+  it.skipIf(!installed)('keeps the real version and a desktop client hint when the target overrides the user agent with a phone one', async () => {
+    const phone = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
     let real = '';
     await withBrowser({ browser: name }, async (browser) => { real = browser.metadata.version; });
-    await withBrowser({ browser: name, userAgent: 'Custom/1.0' }, async (browser, { opened }) => {
+    await withBrowser({ browser: name, userAgent: phone }, async (browser, { opened }) => {
       await browser.shown.navigate('/');
-      expect(await browser.shown.evaluate(() => navigator.userAgent)).toBe('Custom/1.0');
+      expect(await browser.shown.evaluate(() => navigator.userAgent)).toBe(phone);
+      expect(await browser.shown.evaluate(() => (navigator as Navigator & { userAgentData?: { mobile: boolean } }).userAgentData?.mobile ?? null)).toBe(name === 'chromium' ? false : null);
       expect(browser.metadata.version).toBe(real);
       expect(browser.metadata.browser).toBe(name);
-      await expect(opened.handle.info(call())).resolves.toEqual({ browser: `${name} ${real}`, 'user agent': 'Custom/1.0' });
+      await expect(opened.handle.info(call())).resolves.toEqual({ browser: `${name} ${real}`, 'user agent': phone });
     });
   }, 60_000);
 });

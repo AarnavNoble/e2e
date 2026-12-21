@@ -497,7 +497,10 @@ web({ touchscreen: true }); // default: false
 
 The `User-Agent` every attempt's context sends and `navigator.userAgent`
 reports, for an app that switches into a test mode on a marker in the agent
-string.
+string. On Chromium, a phone agent string does not make the page a mobile
+device: where the page has client hints (a secure context),
+`navigator.userAgentData.mobile` stays `false` and `Sec-CH-UA-Mobile` stays
+`?0`, as on Playwright without `isMobile`.
 
 ```ts
 web({ userAgent: 'Mozilla/5.0 e2e' }); // default: the browser's own
