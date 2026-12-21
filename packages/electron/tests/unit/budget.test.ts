@@ -70,10 +70,15 @@ describe('Budget', () => {
   });
 
   it('ends its waits a little before its own end, so a wait says what it waited for', () => {
-    const budget = new Budget(operation(5000), 'tap');
-    expect(budget.deadline.remaining() - budget.waits.remaining()).toBeGreaterThanOrEqual(249);
-    const short = new Budget(operation(100), 'tap');
-    expect(short.deadline.remaining() - short.waits.remaining()).toBeLessThanOrEqual(11);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const budget = new Budget(operation(5000), 'tap');
+      expect(budget.deadline.remaining() - budget.waits.remaining()).toBe(250);
+      const short = new Budget(operation(100), 'tap');
+      expect(short.deadline.remaining() - short.waits.remaining()).toBe(10);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('translates a vanished node by whether input went out', async () => {
