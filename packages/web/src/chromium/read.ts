@@ -627,6 +627,7 @@ export interface Walked {
   readonly labels: Map<string, readonly string[]>;
   readonly documentOf: Map<string, string>;
   readonly frameDocuments: Map<string, string>;
+  readonly loadingFrames: Set<string>;
   readonly frameElements: Set<string>;
   readonly crashedFrames: Set<string>;
   readonly homes: Map<string, RefHome>;
@@ -643,6 +644,10 @@ class FrameTimeout extends Error {
 }
 
 class OffSiteDocument extends Error {}
+
+function awaitsFirstDocument(walk: Walk, frame: CdpFrame | undefined): boolean {
+  return walk.mode !== 'tree' && frame?.url === '' && frame.loading;
+}
 
 function withinBudget<T>(work: Promise<T>, ms: number, signal: AbortSignal, onTimeout: () => Error): Promise<T> {
   return withTimeout(raceAbort(work, signal, 'read'), Math.max(1, ms), onTimeout);
@@ -756,6 +761,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     indexDocument(walk, read, ids, frameId, framePath, documents);
   const frameDocuments = new Map<string, string>();
   const crashedFrames = new Set<string>();
+  const loadingFrames = new Set<string>();
   let nodeCount = nodes.length;
   let truncated = read.truncated;
   let truncatedByLimit = read.truncated;
@@ -770,6 +776,10 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     const childFrame = page.frame(child);
     if (childFrame !== undefined && page.sessionCrashed(childFrame.session)) {
       crashedFrames.add(ids[index]!);
+      continue;
+    }
+    if (awaitsFirstDocument(walk, childFrame)) {
+      loadingFrames.add(ids[index]!);
       continue;
     }
     if (childFrame === undefined || childFrame.mainWorldId === undefined) continue;
@@ -808,6 +818,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     for (const [id, document] of inner.documentOf) documentOfId.set(id, document);
     for (const [id, document] of inner.frameDocuments) frameDocuments.set(id, document);
     addAll(crashedFrames, inner.crashedFrames);
+    addAll(loadingFrames, inner.loadingFrames);
     for (const [id, home] of inner.homes) homes.set(id, home);
     for (const [id, root] of inner.shadowOrder) shadowOrder.set(id, root);
     nodeCount += inner.nodeCount;
@@ -849,6 +860,7 @@ export async function walkFrames(walk: Walk, frameId: string, framePath: readonl
     labels,
     documentOf: documentOfId,
     frameDocuments,
+    loadingFrames,
     frameElements,
     crashedFrames,
     homes,

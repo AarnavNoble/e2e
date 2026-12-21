@@ -234,6 +234,7 @@ export interface CdpFrame {
   readonly url: string;
   readonly name: string;
   readonly loaderId: string;
+  readonly loading: boolean;
   readonly mainWorldId: number | undefined;
   readonly isolatedWorldId: number | undefined;
 }
@@ -248,6 +249,7 @@ interface FrameState {
   unreachableUrl: string | undefined;
   loadError: string | undefined;
   lifecycle: Set<string>;
+  loading: boolean;
   mainWorldId: number | undefined;
   isolatedWorldId: number | undefined;
   isolated: Promise<number> | undefined;
@@ -1849,7 +1851,7 @@ export class CdpPage {
   private upsertFrame(frameId: string, parentId: string | undefined, session: Session): FrameState {
     let frame = this.frameStates.get(frameId);
     if (frame === undefined) {
-      frame = { frameId, parentId, session, url: '', name: '', loaderId: '', unreachableUrl: undefined, loadError: undefined, lifecycle: new Set(), mainWorldId: undefined, isolatedWorldId: undefined, isolated: undefined, functions: new Map() };
+      frame = { frameId, parentId, session, url: '', name: '', loaderId: '', unreachableUrl: undefined, loadError: undefined, lifecycle: new Set(), loading: false, mainWorldId: undefined, isolatedWorldId: undefined, isolated: undefined, functions: new Map() };
       this.frameStates.set(frameId, frame);
       this.frameChangeCount += 1;
     } else {
@@ -1954,6 +1956,8 @@ export class CdpPage {
         this.changed();
       }),
       session.on('Page.frameStartedLoading', ({ frameId }) => {
+        const frame = this.frameStates.get(frameId);
+        if (frame !== undefined) frame.loading = true;
         if (frameId === this.mainFrameId) {
           this.mainFrameNavigating = true;
           this.changed();
@@ -1999,6 +2003,7 @@ export class CdpPage {
         if (frameId === this.mainFrameId) this.mainFrameNavigating = false;
         const frame = this.frameStates.get(frameId);
         if (frame === undefined) return;
+        frame.loading = false;
         frame.lifecycle.add('DOMContentLoaded');
         frame.lifecycle.add('load');
         this.changed();

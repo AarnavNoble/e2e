@@ -238,6 +238,7 @@ function resizes(width: string, height: string): string {
 
 let server: Server;
 let holdLateBody: ((response: ServerResponse) => void) | undefined;
+let holdResponse: ((response: ServerResponse) => void) | undefined;
 let browser: LaunchedChromium;
 let page: CdpPage;
 let origin: string;
@@ -278,6 +279,10 @@ beforeAll(async () => {
     }
     if (request.url === '/stream') {
       response.write('pending');
+      return;
+    }
+    if (request.url === '/held' && holdResponse !== undefined) {
+      holdResponse(response);
       return;
     }
     if (request.url === '/late-body' && holdLateBody !== undefined) {
@@ -709,6 +714,26 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.evaluateMainWorld<void>(own.mainFrame, `document.querySelector('#b').remove()`);
       await expect(performOnNode(own, registry, field!.ref, { kind: 'fill', value: 'hello', sensitive: false }, call())).rejects.toMatchObject({ code: 'NODE_STALE' });
     } finally {
+      await own.close();
+    }
+  });
+
+  it('reads an iframe still loading its first document as stale, not empty, and reads it once it loads', async () => {
+    const own = await tab('/plain');
+    const held = new Promise<ServerResponse>((resolve) => {
+      holdResponse = resolve;
+    });
+    try {
+      await own.evaluateMainWorld<void>(own.mainFrame, `document.body.append(Object.assign(document.createElement('iframe'), { id: 'late', src: '/held' }))`);
+      const response = await held;
+      await expect.poll(() => own.frames().some((frame) => frame.url === '' && frame.loading)).toBe(true);
+      await expect(nodesOn(own, frameNode('#late', selectorNode('button')))).rejects.toMatchObject({ code: 'NODE_STALE', retryable: true });
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<!doctype html><button>Accept</button><button>Reject</button>');
+      await expect.poll(() => nodesOn(own, frameNode('#late', selectorNode('button'))).then((nodes) => nodes.length, () => -1)).toBe(2);
+    } finally {
+      holdResponse = undefined;
+      void held.then((response) => { if (!response.writableEnded) response.end(); });
       await own.close();
     }
   });

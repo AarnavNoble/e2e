@@ -1023,6 +1023,7 @@ export async function locate(page: CdpPage, requested: LocatorExpression, option
           }
           const iframe = byId.get(element);
           const inner = read.frameDocuments.get(element);
+          if (read.loadingFrames.has(element)) throw stale(`the frame ${JSON.stringify(node.selector)} is still loading its first document`);
           const documents = (iframe?.children ?? []).filter((child) => inner !== undefined && read.documentOf.get(child.ref.id) === inner);
           if (inner === undefined || documents.length === 0) throw new EngineError('FRAME_NOT_FOUND', `the frame ${JSON.stringify(node.selector)} has no document to read yet`, { retryable: true });
           scopeRoots.set(inner, documents);
