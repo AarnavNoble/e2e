@@ -187,17 +187,35 @@ const FRAME_BOX = `function (x, y, hitTest, scrollAlign) {
   if (scrollAlign !== undefined && scrollAlign !== null && !checkHit(measured.point)) {
     this.scrollIntoView({ block: scrollAlign, inline: scrollAlign, behavior: 'instant' });
     measured = measure();
+    const aim = (size) => scrollAlign === 'start' ? Math.min(16, size / 2) : scrollAlign === 'end' ? Math.max(size - 16, size / 2) : size / 2;
     const scrolling = document.scrollingElement ?? document.documentElement;
+    for (let box = above(this); box !== null; box = above(box)) {
+      if (box === scrolling) continue;
+      const flow = getComputedStyle(box);
+      const scrollsX = flow.overflowX !== 'visible' && flow.overflowX !== 'clip' && box.scrollWidth > box.clientWidth;
+      const scrollsY = flow.overflowY !== 'visible' && flow.overflowY !== 'clip' && box.scrollHeight > box.clientHeight;
+      if (!scrollsX && !scrollsY) continue;
+      const rect = box.getBoundingClientRect();
+      const left = rect.left + box.clientLeft;
+      const top = rect.top + box.clientTop;
+      const outX = scrollsX && (measured.point.x < left || measured.point.x >= left + box.clientWidth);
+      const outY = scrollsY && (measured.point.y < top || measured.point.y >= top + box.clientHeight);
+      if (!outX && !outY) continue;
+      box.scrollBy({
+        left: outX ? measured.point.x - left - aim(box.clientWidth) : 0,
+        top: outY ? measured.point.y - top - aim(box.clientHeight) : 0,
+        behavior: 'instant',
+      });
+      measured = measure();
+    }
     const viewW = scrolling?.clientWidth ?? innerWidth;
     const viewH = scrolling?.clientHeight ?? innerHeight;
-    const targetX = scrollAlign === 'start' ? Math.min(16, viewW / 2) : scrollAlign === 'end' ? Math.max(viewW - 16, viewW / 2) : viewW / 2;
-    const targetY = scrollAlign === 'start' ? Math.min(16, viewH / 2) : scrollAlign === 'end' ? Math.max(viewH - 16, viewH / 2) : viewH / 2;
     const outX = measured.point.x < 0 || measured.point.x >= viewW;
     const outY = measured.point.y < 0 || measured.point.y >= viewH;
     if (outX || outY) {
       window.scrollBy({
-        left: outX ? measured.point.x - targetX : 0,
-        top: outY ? measured.point.y - targetY : 0,
+        left: outX ? measured.point.x - aim(viewW) : 0,
+        top: outY ? measured.point.y - aim(viewH) : 0,
         behavior: 'instant',
       });
       measured = measure();

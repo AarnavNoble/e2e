@@ -401,5 +401,17 @@ describe('nested frame locators', () => {
       await handle.perform(btn!.ref, { kind: 'tap' }, operation);
       expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#below')!.contentDocument!.querySelector('#far')!.textContent)).toBe('Reached');
     });
+
+    it('scrolls the panel that clips a tall iframe to the target before tapping inside it', async () => {
+      await page.setContent(`
+        <div id="panel" style="overflow:auto;height:230px;width:420px">
+          <iframe id="tall" title="tall" style="height:2100px;width:400px" srcdoc="${attribute('<button style="margin-top:1350px" onclick="this.textContent = \'Reached\'">Deep</button>')}"></iframe>
+        </div>
+      `);
+      await expect.poll(() => handle.locate(withinFrames(['#tall'], buttonNamed('Deep')), operation).catch(() => [])).toHaveLength(1);
+      const [btn] = await handle.locate(withinFrames(['#tall'], buttonNamed('Deep')), operation);
+      await handle.perform(btn!.ref, { kind: 'tap' }, operation);
+      expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#tall')!.contentDocument!.querySelector('button')!.textContent)).toBe('Reached');
+    });
   });
 });
