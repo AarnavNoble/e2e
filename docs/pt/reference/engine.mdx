@@ -774,6 +774,12 @@ export type EngineEvent =
       readonly status?: number;
       readonly statusText?: string;
       readonly error?: string;
+      readonly resourceType?: string;
+      readonly durationMs?: number;
+      readonly startedAt?: string;
+      readonly contentType?: string;
+      readonly responseBytes?: number;
+      readonly responseBody?: string;
     }
   | { readonly type: 'system'; readonly level: 'error' | 'warning' | 'info'; readonly text: string }
   | { readonly type: 'navigation'; readonly line: string }
@@ -801,7 +807,7 @@ export interface LogLocation {
 | `notice` | Uma linha de progresso, como a reserva de um dispositivo. Vai para onde vão os avisos de `start`, com o mesmo prefixo de worker no `e2e run`, e antes é ocultada com os segredos da sessão. |
 | `console` | Uma mensagem do console do app. Alimenta `app.logs` e `screen.logs` quando o handle declara `logs`. |
 | `pageError` | Um erro não capturado do app. Alimenta `app.errors` e `screen.errors` quando o handle declara `errors`. |
-| `network` | Uma requisição que falhou (`error`) ou recebeu um status de erro. O log do app mostra o método, a URL e o erro ou o status, incluindo a frase de motivo HTTP (`statusText`) quando presente. Status a partir de 400 são avisos. Status a partir de 500 e requisições que falharam são erros. |
+| `network` | Uma requisição de rede observada: que falhou (`error`), respondida com um status de erro ou (quando `traced`) uma requisição de API/documento concluída com `resourceType`, `durationMs`, `startedAt`, `contentType` e `responseBytes` opcionais, mais `responseBody` bruto apenas em respostas 4xx/5xx (o core descarta `responseBody` em 2xx/3xx e em erros sem status); recursos estáticos bem-sucedidos e eventos além das cotas de rede são omitidos. Repetições idênticas consecutivas são agrupadas, e o core remove userinfo, query strings e fragmentos de URL e oculta `method`, URLs, `statusText`, `error`, `resourceType`, `contentType` e `responseBody` pelo registro de segredos antes do corte; falhas relatadas e respostas 4xx/5xx também entram no `appLog` da tentativa (incluindo `statusText` quando presente), sujeitas às cotas dele. |
 | `system` | O sistema em que o app roda, como um crash ou um log do sistema operacional. |
 | `navigation` | Para onde o app foi por conta própria, como uma linha do tipo `navigated to /login`: uma navegação que a engine não iniciou, uma aba, um frame. Aparece sob o passo que estava rodando. |
 | `download` | Um arquivo que o app baixou, como um `Blob`. O core o escreve na pasta da tentativa, um arquivo de texto ocultado antes; veja [Ocultação](#redaction). `openAsBlob(file)` de `node:fs` entrega um arquivo em disco sem lê-lo para a memória; mantenha o arquivo até o handle ser descartado. O core mantém só uma extensão conhecida de `suggestedFilename`. |
@@ -1886,8 +1892,8 @@ async locate(expression) {
   ou `aria-pressed` definido como `mixed`, que o seletor de papel do Playwright
   também trata como nem marcado nem desmarcado.
 - Com `labels`, uma consulta `label` corresponde às strings que o callback
-  retorna para um nó, em vez do `name` dele. Na web, isso inclui
-  `aria-label`, cada alvo de `aria-labelledby` e cada `<label>` associado,
+  retorna para um nó, em vez do `name` dele. Na web, elas vêm de cada alvo de
+  `aria-labelledby`, senão de `aria-label`, senão de cada `<label>` associado,
   então um botão nomeado pelo próprio texto não corresponde. Ela também
   mantém toda correspondência, em vez de só a mais interna. Sem `labels`, uma
   consulta `label` corresponde ao `name`, que em um dispositivo ou em um app

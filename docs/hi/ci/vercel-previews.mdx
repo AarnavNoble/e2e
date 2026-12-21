@@ -1,6 +1,6 @@
 ---
 title: Vercel Previews
-description: GitHub Actions से Vercel के प्रीव्यू और प्रोडक्शन डिप्लॉयमेंट टेस्ट करें, और e2e पास होने तक प्रोडक्शन रिलीज़ रोककर रखें।
+description: "e2e और GitHub Actions के साथ Vercel के हर प्रीव्यू और प्रोडक्शन डिप्लॉयमेंट को टेस्ट करें, और एंड-टू-एंड टेस्ट पास होने तक प्रोडक्शन रिलीज़ रोककर रखें।"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
@@ -73,7 +73,7 @@ export default {
 } satisfies E2EConfig;
 ```
 
-टेस्ट में `app.open('/')` इस्तेमाल करें, ताकि नेविगेशन कॉन्फ़िग किए गए URL पर
+टेस्ट में `screen.navigate('/')` इस्तेमाल करें, ताकि नेविगेशन कॉन्फ़िग किए गए URL पर
 चले।
 
 ### इवेंट और डिप्लॉयमेंट का ऐक्सेस चालू करें

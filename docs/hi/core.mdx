@@ -1,13 +1,13 @@
 ---
 title: ब्राउज़र और डिवाइस ऑटोमेशन
 sidebarTitle: ऑटोमेशन स्क्रिप्ट
-description: "अपनी खुद की स्क्रिप्ट से @e2e-dev/core के ज़रिए ब्राउज़र, iOS या Android ऐप, या Mac ऐप ऑटोमेट करें: e2e इंजन, screen और ऑप्शनल AI एजेंट के साथ, बिना टेस्ट रनर के।"
+description: "अपनी खुद की स्क्रिप्ट से @e2e-dev/core के ज़रिए ब्राउज़र, iOS या Android ऐप, या Mac ऐप ऑटोमेट करें: e2e इंजन, screen, और ऑप्शनल AI एजेंट के साथ, बिना टेस्ट रनर के।"
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
 `@e2e-dev/core` सादे कोड से ब्राउज़र, iOS या Android ऐप, या Mac ऐप चलाता है। यह
-टेस्ट रनर के बिना e2e इंजन, `screen` और एजेंट इस्तेमाल करता है: कोई कॉन्फ़िग
+टेस्ट रनर के बिना e2e इंजन, `screen`, और एजेंट इस्तेमाल करता है: कोई कॉन्फ़िग
 फ़ाइल नहीं, कोई रिपोर्ट नहीं, और कोई `expect` नहीं।
 
 <VideoCard
@@ -23,8 +23,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 | टेस्ट लिखकर लोकल और CI में चलाना, रिपोर्ट के साथ | `e2e`। [क्विकस्टार्ट](/quickstart) देखें। |
 | किसी कोडिंग एजेंट को अपने ऐप पर लाइव सेशन देना | [MCP सर्वर](/coding-agents#let-the-agent-use-the-app) |
 | अपने खुद के प्रोग्राम से ऐप चलाना: स्क्रिप्ट, स्क्रैपर, बॉट, टेस्ट डेटा सेटअप | `@e2e-dev/core` |
-| Playwright Test, Vitest या किसी दूसरे टेस्ट रनर के अंदर e2e के इंजन और एजेंट चलाना | `@e2e-dev/core`। [दूसरे टेस्ट रनर में इस्तेमाल करें](#use-in-another-test-runner) देखें। |
-| किसी टेस्ट के अंदर दूसरा ब्राउज़र या डिवाइस खोलना | `@e2e-dev/core`। [टेस्ट के अंदर होस्ट खोलें](/reference/context#launch) देखें। |
+| Playwright Test, Vitest, या किसी दूसरे टेस्ट रनर के अंदर e2e के इंजन और एजेंट चलाना | `@e2e-dev/core`। [दूसरे टेस्ट रनर में इस्तेमाल करें](#use-in-another-test-runner) देखें। |
+| किसी `e2e` टेस्ट रिपोर्ट में दूसरे यूज़र के स्टेप और वीडियो शामिल करना | [`launch` फ़िक्स्चर](/reference/context#launch)। टेस्ट कॉन्टेक्स्ट को अपने आप बंद कर देता है। |
+
+`launch()` किसी `e2e` टेस्ट के अंदर भी स्वतंत्र रूप से चलता है। इसके स्टेप और
+वीडियो टेस्ट रिपोर्ट से बाहर रहते हैं। हर कॉन्टेक्स्ट को `await using` या
+`await context.dispose()` से बंद करें।
 
 ## इंस्टॉल करें
 
@@ -56,22 +60,21 @@ bun add @e2e-dev/core @e2e-dev/web
 
 ## ब्राउज़र चलाएँ
 
-`launch` इंजन तैयार करता है और एक होस्ट लौटाता है। सेशन उस होस्ट पर एक अलग
-ब्राउज़र कॉन्टेक्स्ट होता है, और उसमें बिल्ट-इन फ़िक्स्चर `screen`, `app` और
-`platform` होते हैं, साथ ही वह फ़िक्स्चर जो इंजन देता है, यहाँ `browser`।
+हर `launch()` एक कॉन्टेक्स्ट खोलता है। वेब पर, इससे आपको अपनी अलग कुकी और लोकल
+स्टोरेज वाला एक ब्राउज़र सेशन मिलता है। नेविगेट करने, पेज पढ़ने, और उस पर इंटरैक्ट
+करने के लिए [`screen`](/reference/screen) इस्तेमाल करें।
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 
 for (const sku of ['A-1001', 'B-2040']) {
-  await using session = await shop.newSession();
-  await session.app.open(`/products/${sku}`);
-  const soldOut = session.screen.getByText('Sold out', { exact: false, visible: true });
+  await context.screen.navigate(`/products/${sku}`);
+  const soldOut = context.screen.getByText('Sold out', { exact: false, visible: true });
   if (await soldOut.isVisible()) continue;
-  const price = await session.screen.getByTestId('sale-price').textContent();
+  const price = await context.screen.getByTestId('sale-price').textContent();
   console.log(sku, price);
 }
 ```
@@ -79,59 +82,95 @@ for (const sku of ['A-1001', 'B-2040']) {
 इसे `node prices.ts` से चलाएँ। Node.js बिना किसी बिल्ड स्टेप के `.ts` फ़ाइल चला
 देता है।
 
-`screen` और `app` वही API हैं जो टेस्ट में होते हैं: [screen](/reference/screen)
-और [app](/reference/app) देखें। `await using` हर सेशन को उसके ब्लॉक के आख़िर में
-बंद करता है, और होस्ट को, उसके ब्राउज़र के साथ, फ़ाइल के आख़िर में। इसके लिए
-Node.js 24 या Bun चाहिए। Node.js 22 पर `finally` के अंदर `close()` कॉल करें:
+Node.js 24 या Bun पर, `await using` ब्लॉक के आख़िर में कॉन्टेक्स्ट बंद कर देता है।
+Node.js 22 पर, `finally` ब्लॉक के अंदर `dispose()` कॉल करें।
 
 ```ts
-const shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
+const context = await launch(web(), { app: { url: 'https://shop.example.com' } });
 try {
-  const session = await shop.newSession();
-  await session.app.open('/products/A-1001');
+  await context.screen.navigate('/products/A-1001');
 } finally {
-  await shop.close(); // closes the open session too
+  await context.dispose();
 }
 ```
 
 | नियम | व्यवहार |
 | --- | --- |
-| मालिकाना हक | हर `launch(web())` कॉल को एक नया इंजन इंस्टेंस पास करें; एक ही इंस्टेंस को दोबारा इस्तेमाल करने पर कॉल फ़ेल होती है। |
-| सेशन | एक समय पर हर होस्ट में एक ही एक्टिव सेशन। `newSession()` कॉल करने से पहले उसे बंद करें, या पैरेलल काम के लिए दूसरा होस्ट लॉन्च करें। |
-| डिवाइस | हर `mobile()` होस्ट अपना खुद का डिवाइस सेशन लेता है। [डिवाइस पर कई होस्ट](#several-hosts-on-devices) देखें। |
-| टाइमआउट | एक्शन, वेट और रीड का डिफ़ॉल्ट 30 सेकंड है; `app.open()` और `app.restart()` का डिफ़ॉल्ट 120 सेकंड है। इन्हें `launch({ timeout })` या `session.setDefaultTimeout(ms)` से बदलें। |
-| कैंसल करना | `launch({ signal })` या `newSession({ signal })` को एक `AbortSignal` पास करें। |
-| Ctrl-C | SIGINT, SIGTERM और SIGHUP पर होस्ट साफ़-सुथरे ढंग से बंद हो जाते हैं ताकि ब्राउज़र और डिवाइस खुले न रह जाएँ। इसे `handleSignals: false` से बंद करें। |
-| फ़ाइलें | स्क्रीनशॉट और डाउनलोड एक temp फ़ोल्डर में जाते हैं जो `close()` पर डिलीट हो जाता है। इन्हें रखने के लिए `artifactsDir` पास करें। |
+| डिवाइस | हर सीधा `launch(mobile(...))` अपना खुद का डिवाइस सेशन लेता है। [डिवाइस पर कई लॉन्च](#several-launches-on-devices) देखें। |
+| ऐप लॉन्च | `context.app.open()` या `screen.navigate()` तक कुछ नहीं खुलता। इससे पहले किया गया कोई भी `screen` रीड या एक्शन `APP_NOT_OPEN` के साथ फ़ेल होता है। |
+| टाइमआउट | एक्शन, वेट, और रीड का डिफ़ॉल्ट 30 सेकंड है। `screen.navigate()` और `app.open()` का डिफ़ॉल्ट 120 सेकंड है। दोनों बदलने के लिए `launch()` में `timeout` पास करें। |
+| कैंसल करना | उस कॉन्टेक्स्ट के ऑपरेशन कैंसल करने के लिए `launch()` में `signal` पास करें। |
+| Ctrl-C | `launch` कोई सिग्नल हैंडलर इंस्टॉल नहीं करता। काम कैंसल करने के लिए अपने खुद के `SIGINT` हैंडलर से सिग्नल अबॉर्ट करें। हर कॉन्टेक्स्ट को `await using` से या `finally` में बंद करें। |
+| फ़ाइलें | इंजन बंद होने पर अस्थायी स्क्रीनशॉट और डाउनलोड हट जाते हैं। उन्हें रखने के लिए `artifactsDir` पास करें। |
 
-[रेफ़रेंस](/reference/core) में हर ऑप्शन की लिस्ट है।
+Ctrl-C पर, बीच में रुकी कॉल `CANCELLED` थ्रो करती है और स्क्रिप्ट के ब्लॉक से
+बाहर निकलते ही `await using` कॉन्टेक्स्ट बंद कर देता है।
 
-### डिवाइस पर कई होस्ट
+```ts
+const stop = new AbortController();
+process.once('SIGINT', () => stop.abort());
+process.once('SIGTERM', () => stop.abort());
+await using context = await launch(web(), { app: { url: 'https://shop.example.com' }, signal: stop.signal });
+await context.app.open();
+```
 
-`session` ऑप्शन के बिना, हर `mobile()` होस्ट अपने डिवाइस को अपने खुद के
-agent-device सेशन में चलाता है, जिसका नाम उसके टारगेट और एक रैंडम टोकन से बनता है
-(`e2e-ios-<token>-0`)। कोई होस्ट कभी उस डिवाइस को नहीं लेता जिसे कोई दूसरा सेशन
-होल्ड कर रहा हो, चाहे वह दूसरा होस्ट हो या `e2e run` का कोई वर्कर।
+### ब्राउज़र शेयर करें
 
-- हर होस्ट के लिए एक खाली डिवाइस बूट करें। टेस्ट के अंदर, रन के वर्कर पहले अपने
+एक ही ब्राउज़र में दो यूज़र चलाने के लिए, शेयर्ड ऐप को एक बार
+`prepare(web(), { app })` में पास करें। पहला `launch()` Chromium शुरू करता है।
+दूसरा अपने खुद के स्टोरेज के साथ एक अलग ब्राउज़र कॉन्टेक्स्ट खोलता है। आप हर यूज़र
+के लिए अलग व्यूपोर्ट भी सेट कर सकते हैं।
+
+```ts
+import { launch, prepare } from '@e2e-dev/core';
+import { web } from '@e2e-dev/web/engine';
+
+const app = { url: 'https://shop.example.com' };
+await using browser = prepare(web(), { app });
+await using alice = await launch(browser, { name: 'alice' });
+await using bob = await launch(browser, {
+  name: 'bob',
+  overrides: { viewport: { width: 390, height: 844 } },
+});
+await alice.screen.navigate('/products/A-1001');
+await bob.screen.navigate('/products/A-1001');
+```
+
+Alice का कॉन्टेक्स्ट बंद करने पर Bob का खुला रहता है। ब्राउज़र और बाकी बचे सभी
+कॉन्टेक्स्ट बंद करने के लिए `await browser.dispose()` कॉल करें या `await using`
+इस्तेमाल करें। [तैयार इंजन पर लॉन्च](/reference/core#prepare) के बीच सिर्फ़
+`name`, `storage`, `signal`, और `overrides` अलग हो सकते हैं।
+
+<a id="several-hosts-on-devices" />
+
+### डिवाइस पर कई लॉन्च
+
+`session` ऑप्शन के बिना, हर सीधा `launch(mobile(...))` अपना खुद का agent-device
+सेशन इस्तेमाल करता है, जिसका नाम लॉन्च की अपनी रन id से बनता है
+(`e2e-h<host>-p<pid>-<run id>-t<target>-0`)। कोई लॉन्च कभी उस डिवाइस को नहीं लेता
+जिसे कोई दूसरा सेशन होल्ड कर रहा हो, चाहे वह दूसरा लॉन्च हो या `e2e run` का कोई
+वर्कर।
+
+- हर लॉन्च के लिए एक खाली डिवाइस बूट करें। टेस्ट के अंदर, रन के वर्कर पहले अपने
   डिवाइस ले लेते हैं: डिफ़ॉल्ट रूप से लोकल रन उतने बूट हुए डिवाइस चलाता है जितने
-  उसके पास वर्कर और टेस्ट फ़ाइलें हैं। `--workers` से एक डिवाइस खाली छोड़ें, या
-  टारगेट के `device` ऑप्शन में रन के डिवाइस के नाम दें।
-- `device` ऑप्शन के बिना, एक ही पल पर खुलने वाले दो होस्ट एक ही बूट हुए डिवाइस को
-  खाली मान सकते हैं। जो हार जाता है वह अगले खाली डिवाइस पर चला जाता है। जब कोई
+  उसके पास वर्कर और टेस्ट फ़ाइलें हैं। लोकल पर `--workers` से एक खाली छोड़ें, या
+  हर टारगेट या लॉन्च के डिवाइस का नाम `device` में दें। CI (`CI=true`) में, कोई
+  अतिरिक्त अनपिन्ड बूट हुआ डिवाइस छोड़ने पर `INVALID_CONFIG` के साथ फ़ेलियर आता
+  है, इसलिए हर टारगेट और लॉन्च पर `device` सेट करें।
+- `device` ऑप्शन के बिना, एक ही पल पर खुलने वाले दो लॉन्च एक ही बूट हुए डिवाइस को
+  खाली पढ़ सकते हैं। जो हार जाता है वह अगले खाली डिवाइस पर चला जाता है। जब कोई
   खाली डिवाइस न बचे, तो उसका लॉन्च फ़ेल हो जाता है। `appPath` वाला टारगेट फिर भी
   टकरा सकता है: अगला पॉइंट देखें।
-- होस्ट अपने डिवाइस को उस पल से होल्ड करता है जब उसका ऐप खुलता है। जो टारगेट
-  सिर्फ़ `appPath` का नाम देता है, वह लॉन्च पर कोई ऐप नहीं खोलता, इसलिए पहले होस्ट
-  के ऐप खोलने से पहले लॉन्च किया गया दूसरा होस्ट वही डिवाइस चुन सकता है। अगला
-  होस्ट लॉन्च करने से पहले हर होस्ट के सेशन पर `device.installApp()` और फिर
-  `app.open()` कॉल करें, या हर होस्ट के डिवाइस का नाम उसके `device` ऑप्शन में दें।
-- जो प्रोग्राम उस होस्ट को बंद किए बिना ख़त्म हो जाए जिस पर उसने ऐप खोला था
-  (`process.exit()`, या kill), उसका डिवाइस होल्ड में ही रह जाता है। यही उस होस्ट
-  के साथ भी होता है जिसका सेशन बंद नहीं हो पाता: उसका `close()` एक एरर थ्रो करता है
-  जिसमें उस सेशन का नाम होता है। बाद के होस्ट और `e2e run` उस डिवाइस को तब तक
-  छोड़ देते हैं जब तक आप एरर में बताए गए सेशन को बंद न कर दें। `SESSION` की जगह
-  वह नाम डालें:
+- लॉन्च अपने डिवाइस को उस पल से होल्ड करता है जब उसका ऐप खुलता है। जो ऐप सिर्फ़
+  `appPath` का नाम देता है, वह `context.app.open()` पर खुलता है, इसलिए उससे पहले
+  किया गया दूसरा लॉन्च वही डिवाइस चुन सकता है। अगला लॉन्च करने से पहले हर
+  कॉन्टेक्स्ट पर `context.app.install()` और `context.app.open()` कॉल करें, या हर
+  लॉन्च के डिवाइस का नाम उसके `device` ऑप्शन में दें।
+- अगर कोई प्रोग्राम किल हो जाए, तो अगला रन अपने आप उन अनाथ लोकल सेशन को बंद कर
+  देता है जिनका ओनर pid जा चुका है। किसी अभी चल रहे प्रोसेस में ऐसा कॉन्टेक्स्ट
+  जिसका `dispose()` अपना सेशन बंद करने में फ़ेल रहे, वह उस सेशन का नाम बताते हुए
+  एरर थ्रो करता है; बाद के रन उस डिवाइस को तब तक छोड़ देते हैं जब तक वह प्रोसेस
+  बंद न हो जाए या आप हाथ से सेशन बंद न कर दें। `SESSION` की जगह वह नाम डालें:
 
 <CodeGroup>
 ```bash npm
@@ -156,119 +195,126 @@ bunx agent-device close --session "SESSION"
 import { launch } from '@e2e-dev/core';
 import { mobile } from '@e2e-dev/mobile/engine';
 
-await using shopApp = await launch(mobile({ platform: 'ios' }), {
+await using context = await launch(mobile({ platform: 'ios' }), {
   app: { bundleId: 'com.example.shop', linkBase: 'https://shop.example.com' },
 });
-await using session = await shopApp.newSession();
-await session.app.open('/products/A-1001');
+await context.screen.navigate('/products/A-1001');
 ```
 
-`app.linkBase` की वजह से `app.open(path)` ऐप के अंदर एक लिंक खोलता है: यहाँ
-यूनिवर्सल लिंक के तौर पर `https://shop.example.com/products/A-1001`, या
-`linkBase: 'shopapp://'` के साथ `shopapp://products/A-1001`। इसके बिना
-`app.open()` ऐप लॉन्च करता है और कोई पाथ नहीं लेता। `linkBase`
+`app.linkBase` से `screen.navigate(path)` ऐप में एक लिंक खोलता है: यहाँ
+यूनिवर्सल लिंक के रूप में `https://shop.example.com/products/A-1001`, या
+`linkBase: 'shopapp://'` के साथ `shopapp://products/A-1001`। इसके बिना,
+`screen.navigate()` किसी भी ऐप स्कीम का पूरा URL लेता है। जो प्रोग्राम होम स्क्रीन
+पर शुरू होता है वह इसकी जगह `context.app.open()` कॉल करता है। `linkBase`
 `e2e.config.ts` टारगेट में भी काम करता है; [कॉन्फ़िग](/reference/config#linkbase)
 देखें।
 
-iOS सिम्युलेटर कस्टम-स्कीम लिंक को "Open in ...?" प्रॉम्प्ट पर रोक सकता है। यह
-दिखे तो इसके `Open` बटन पर टैप करें: `session.screen.getByRole('button', 'Open')`।
+iOS सिम्युलेटर कस्टम-स्कीम लिंक को "Open in ...?" प्रॉम्प्ट पर रोक सकता है। जब
+यह दिखे तो उसके `Open` बटन पर टैप करें:
+`context.screen.getByRole('button', 'Open')`।
 
 ## डेस्कटॉप ऐप चलाएँ
 
-`desktop()` और एक Mac या Windows ऐप पास करें: बिल्ड किए गए `.app` बंडल या
-`.exe` के लिए `appPath`, या इंस्टॉल किए गए ऐप के लिए `bundleId`। सेशन में
-`screen` और `app` के बगल में एक `desktop` फ़िक्स्चर होता है।
+`desktop()` और एक Mac या Windows ऐप पास करें: बिल्ड किए गए `.app` बंडल या `.exe`
+के लिए `appPath`, या इंस्टॉल किए गए ऐप के लिए `bundleId`। इसे
+`context.app.open()` से खोलें और `context.app.close()` से बंद करें।
 
 ```ts title="sign-in.ts"
 import { launch } from '@e2e-dev/core';
 import { desktop } from '@e2e-dev/desktop/engine';
 
-await using myApp = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
-await using session = await myApp.newSession();
-await session.app.open();
-await session.screen.getByRole('textbox', 'Username').fill('ada');
-await session.screen.getByRole('button', 'Sign in').tap();
-const windows = await session.desktop.windows();
-console.log(await Promise.all(windows.map((window) => window.title())));
+await using context = await launch(desktop(), { app: { appPath: 'build/MyApp.app' } });
+await context.app.open();
+await context.screen.getByRole('textbox', 'Username').fill('ada');
+await context.screen.getByRole('button', 'Sign in').tap();
+await context.app.close();
 ```
 
 <Note>
-डेस्कटॉप इंजन [एक्सपेरिमेंटल](/desktop) है और macOS 13 या उसके बाद के वर्ज़न,
-और Windows 10 या उसके बाद के वर्ज़न (x64) पर चलता है। macOS पर आपकी स्क्रिप्ट
-शुरू करने वाले प्रोग्राम को Accessibility और Screen Recording परमिशन चाहिए:
-[डेस्कटॉप](/desktop#set-up) देखें। Core को `e2e` पैकेज की ज़रूरत नहीं है; उस पेज
-पर सिर्फ़ `e2e doctor` चेक उसे इस्तेमाल करता है।
+डेस्कटॉप इंजन [प्रयोगात्मक](/desktop) है और macOS 13 या उसके बाद तथा Windows 10
+या उसके बाद (x64) पर चलता है। macOS पर, जो प्रोग्राम आपकी स्क्रिप्ट शुरू करता है
+उसे Accessibility और Screen Recording परमिशन चाहिए: [डेस्कटॉप](/desktop#set-up)
+देखें। Core को `e2e` पैकेज की ज़रूरत नहीं है; उस पेज पर सिर्फ़ `e2e doctor` जाँच
+इसका इस्तेमाल करती है।
 </Note>
 
-`app.open()` ऐप को बैकग्राउंड में लॉन्च करता है, सिवाय तब के जब आप `launch` को
-`headed: true` पास करें। जो ऐप बैकग्राउंड में कोई विंडो नहीं खोलता, जैसे कोई
-डॉक्युमेंट-बेस्ड ऐप, उसे `headed: true` या `desktop({ physicalInput: true })`
-चाहिए। [डेस्कटॉप फ़िक्स्चर](/desktop#control-the-app) में विंडो और कीबोर्ड
-इनपुट की जानकारी है।
+जब तक आप `launch` में `headed: true` न पास करें, `context.app.open()` ऐप को
+बैकग्राउंड में लॉन्च करता है। जो ऐप बैकग्राउंड में कोई विंडो नहीं खोलता, जैसे
+डॉक्यूमेंट-आधारित ऐप, उसे `headed: true` या `desktop({ physicalInput: true })`
+चाहिए। [`context`](/desktop#control-the-app) विंडो संभालता है, और
+`screen.keyboard` कीबोर्ड इनपुट।
 
-## साइन-इन स्टेट बनाए रखें
+## साइन इन स्टेट बनाए रखें
 
-`session.saveState()` ब्राउज़र सेशन की कुकी और स्टोरेज को मेमोरी में कैप्चर करता
-है ताकि पहला सेशन बंद करने के बाद आप उसे `newSession({ state })` को पास कर सकें।
-(मोबाइल डिवाइस पर सपोर्ट नहीं है।)
+`context.storage.get()` किसी ब्राउज़र कॉन्टेक्स्ट की कुकी व लोकल स्टोरेज या किसी
+मोबाइल ऐप का पर्सिस्टेड डेटा एक `Blob` के रूप में पढ़ता है। बाद के रन में साइन
+इन होकर शुरू करने के लिए इसे `launch(engine, { app, storage })` में पास करें।
+`storage.set(blob)` किसी खुले कॉन्टेक्स्ट का स्टोरेज बदल देता है।
+`storage.clear()` ब्राउज़र स्टोरेज साफ़ करता है या मोबाइल ऐप रीसेट करता है। iOS
+पर रीसेट से कीचेन आइटम वहीं रहते हैं, इसलिए ऐप साइन इन रह सकता है। जिस इंजन में
+पढ़ने के लिए स्टोरेज न हो, वह `UNSUPPORTED_CAPABILITY` थ्रो करता है।
 
-```ts
-const state = await session.saveState();
-await session.close();
-await using next = await shop.newSession({ state });
-```
-
-प्रोग्राम के अलग-अलग रन के बीच स्टेट बनाए रखने के लिए, इसे अपनी रखी हुई 32-बाइट
-key से एन्क्रिप्ट करें, जैसे किसी सीक्रेट स्टोर में रखी key से। प्लेनटेक्स्ट
-एक्सपोर्ट नहीं होता।
+ब्राउज़र में, आप लॉगिन को दूसरे कॉन्टेक्स्ट में भी दोबारा इस्तेमाल कर सकते हैं:
 
 ```ts
-import { randomBytes } from 'node:crypto';
-import { SessionState } from '@e2e-dev/core';
-
-const key = randomBytes(32);
-const bytes = await state.export({ key }); // write these to disk
-const restored = await SessionState.import(bytes, { key });
+const storage = await context.storage.get();
+await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
 ```
 
-सेव किया गया स्टेट सिर्फ़ उसी होस्ट पर रिस्टोर होता है जो वही इंजन, प्लेटफ़ॉर्म
-और ऐप इस्तेमाल करे (अगर `localhost` और `127.0.0.1` जैसे पते अलग हों तो एक जैसी
-`app.identity` वैल्यू सेट करें)। होस्ट मेल न खाए, key गलत हो या बाइट्स से छेड़छाड़
-हुई हो, तो स्टेट रिस्टोर नहीं होगा।
+मोबाइल पर, रिस्टोर करने से पहले ऐप इंस्टॉल करें और उसके बाद `app.open()` कॉल
+करें। दूसरे लोकल लॉन्च को एक और खाली डिवाइस चाहिए। डेडिकेटेड iOS सिम्युलेटर
+इस्तेमाल करें क्योंकि स्नैपशॉट में उसकी पूरी कीचेन शामिल होती है। Android पर,
+स्टोरेज पढ़ने से ऐप रुक जाता है, और Keystore की key डिवाइस पर ही रहती हैं।
+[मोबाइल स्टोरेज सपोर्ट](/mobile#what-differs-from-the-web) देखें।
+
+ब्लॉब में क्रेडेंशियल साफ़ टेक्स्ट में होते हैं: इसे लॉग और वर्ज़न कंट्रोल से बाहर
+रखें, और अगर आप इसे डिस्क पर लिखते हैं तो खुद एन्क्रिप्ट करें। यह सिर्फ़ उसी इंजन
+और ऐप के कॉन्टेक्स्ट पर रिस्टोर होता है।
+
+उसी प्रोसेस में आगे पास करने पर, ब्लॉब उस कॉन्टेक्स्ट की सीक्रेट वैल्यू भी साथ ले
+जाता है जिसने उसे पढ़ा था: रिस्टोर करने वाला कॉन्टेक्स्ट उन्हें तब भी छिपाता है
+भले ही उसके अपने `secrets` में वे न हों। यह इंजन, उसका वर्ज़न, और उसे पढ़ने वाला
+ऐप भी साथ ले जाता है, साथ ही यह भी कि स्टोरेज कब एक्सपायर होता है: इसे किसी
+दूसरे इंजन, इंजन वर्ज़न, या ऐप में रिस्टोर करने पर `SESSION_MISMATCH` थ्रो होता
+है, और एक्सपायरी के बाद `SESSION_EXPIRED`। सिर्फ़ वही `Blob` ऑब्जेक्ट ये तीनों
+चीज़ें साथ ले जाता है: कोई कॉपी (`blob.slice()`, `new Blob([blob])`) या डिस्क से
+लोड किया गया ब्लॉब इनमें से कुछ नहीं ले जाता, इसलिए ऐप जो सीक्रेट दिखा सकता है
+उन्हें रिस्टोर करने वाले कॉन्टेक्स्ट में पास करें।
 
 ## सीक्रेट पास करें
 
-`launch` को सीक्रेट की वैल्यू दें, फिर उन्हें नाम से भरें।
+`launch` को सीक्रेट वैल्यू दें, फिर `secrets.get()` से उन्हें नाम से भरें।
 
 ```ts
-await using shop = await launch(web(), {
+import { launch, secrets } from '@e2e-dev/core';
+
+await using context = await launch(web(), {
   app: { url: 'https://shop.example.com' },
   secrets: { SHOP_PASSWORD: process.env.SHOP_PASSWORD! },
 });
-await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
+await context.screen.navigate('/login');
+await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
-ये वैल्यू कभी सेशन के थ्रो किए गए एरर में, `screen.tree()` में, या एजेंट जो पढ़ता
-है उसमें नहीं दिखतीं। जो रीड आपका कोड खुद माँगता है, जैसे `textContent()`, वह
-पेज का टेक्स्ट जैसा है वैसा ही लौटाता है। एक्सपोर्ट किए गए स्टेट में वे वैल्यू
-एन्क्रिप्टेड रूप में होती हैं जिन्हें सेशन जानता था, इसलिए उनके बिना लॉन्च हुआ
-होस्ट भी उन्हें छिपाता है।
+वैल्यू कभी कॉन्टेक्स्ट के थ्रो किए एरर में, `screen.tree()` में, या एजेंट जो पढ़ता
+है उसमें नहीं दिखतीं। आपका कोड जो रीड माँगता है, जैसे `textContent()`, वह पेज का
+टेक्स्ट जैसा है वैसा लौटाता है।
 
-प्रोग्राम में खुले हर होस्ट की वैल्यू, उस प्रोग्राम का हर सेशन छिपाता है।
+प्रोग्राम में हर कॉन्टेक्स्ट उसमें खुले हर लॉन्च की वैल्यू छिपाता है।
 
-एजेंट को सीक्रेट उसके params के ज़रिए सिर्फ़ नाम से मिलता है:
-`agent.act('Sign in with {password}', { params: { password: shop.secret('SHOP_PASSWORD') } })`।
+एजेंट को सीक्रेट उसके params से, सिर्फ़ नाम के ज़रिए मिलता है:
+`context.agent.act('Sign in with {password}', { params: { password: secrets.get('SHOP_PASSWORD') } })`।
 
 ## एरर संभालें
 
-हर फ़ेलियर एक एरर होता है जिसमें `code` होता है। इसे `instanceof` से नहीं,
-`isE2EError` से चेक करें।
+हर फ़ेलियर एक `code` वाला एरर होता है। इसे `instanceof` से नहीं, `isE2EError` से
+जाँचें।
 
 ```ts
 import { isE2EError } from '@e2e-dev/core';
 
 try {
-  await session.screen.getByRole('button', 'Add to cart').tap();
+  await context.screen.getByRole('button', 'Add to cart').tap();
 } catch (error) {
   if (isE2EError(error) && error.code === 'LOCATOR_NOT_FOUND') console.log('not on sale');
   else throw error;
@@ -277,48 +323,47 @@ try {
 
 | कोड | कब |
 | --- | --- |
-| `LOCATOR_NOT_FOUND` | टाइमआउट से पहले कुछ मैच नहीं हुआ। जिस वेट का समय ख़त्म हो गया, वह भी यही कोड देता है। |
+| `LOCATOR_NOT_FOUND` | टाइमआउट से पहले कुछ मैच नहीं हुआ। समय पूरा होने वाले वेट का कोड भी यही होता है। |
 | `LOCATOR_AMBIGUOUS` | लोकेटर एक से ज़्यादा नोड से मैच हुआ। |
-| `ACTION_FAILED` | एक्शन पूरा नहीं हुआ। हो सकता है वह फिर भी ऐप तक पहुँच गया हो, इसलिए पेमेंट दोबारा न करें। |
-| `APP_UNREACHABLE` | ऐप के URL से कोई जवाब नहीं आया। |
-| `CANCELLED` | किसी `signal` ने ऑपरेशन बीच में रोक दिया, या सेशन बंद हो चुका है। |
-| `WORKER_PROTOCOL` | एक होस्ट पर दूसरा सेशन, एक इंजन इंस्टेंस पर या `e2e mcp` सेशन के चलाए इंस्टेंस पर दूसरा होस्ट, या बंद हो चुका होस्ट। |
+| `ACTION_FAILED` | एक्शन पूरा नहीं हुआ। हो सकता है वह ऐप तक पहुँच गया हो, इसलिए पेमेंट दोबारा न करें। |
+| `APP_UNREACHABLE` | ऐप के URL पर कोई जवाब नहीं मिला। |
+| `CANCELLED` | किसी `signal` ने ऑपरेशन अबॉर्ट किया, या कॉन्टेक्स्ट डिस्पोज़ हो चुका है। |
+| `ENGINE_FAILURE` | कॉन्टेक्स्ट खोलते समय लॉन्च टाइमआउट हो गया, या क्लीनअप फ़ेल हुआ। तैयार इंजन बंद करें और दूसरा तैयार करें। |
 
 [एरर](/reference/errors) में हर कोड की लिस्ट है।
 
-## एजेंट को काम करने दें
+## एजेंट को एक्शन लेने दें
 
-`@e2e-dev/core/agent` का `createAgent` किसी एक सेशन के ऊपर एजेंट जोड़ता है। इसके
-`act`, `assert`, `waitFor` और `extract` वैसे ही काम करते हैं जैसे किसी
-[टेस्ट](/reference/agent) में। एजेंट के लिए AI SDK चाहिए, और यह उदाहरण `zod` से
-टाइप्ड नतीजा पढ़ता है: इंजन के साथ `ai` और `zod` इंस्टॉल करें।
+`context.agent` उन `agents` के साथ कॉन्टेक्स्ट पर एक्शन लेता है जिन्हें आप
+`launch` में पास करते हैं, ठीक वैसे ही जैसे `e2e.config.ts` उन्हें डिक्लेयर करता
+है। इसके `act`, `assert`, `waitFor`, और `extract` वैसे ही काम करते हैं जैसे किसी
+[टेस्ट](/reference/agent) में करते हैं। एजेंट को AI SDK चाहिए, जो पहली कॉल पर
+लोड होता है, और यह उदाहरण `zod` के साथ टाइप किया हुआ नतीजा पढ़ता है: इंजन के साथ
+`ai` और `zod` इंस्टॉल करें।
 
 ```ts title="checkout.ts"
 import { launch } from '@e2e-dev/core';
-import { createAgent } from '@e2e-dev/core/agent';
 import { web } from '@e2e-dev/web/engine';
 import { gateway } from 'ai';
 import { z } from 'zod';
 
-await using shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
-await using session = await shop.newSession();
-await session.app.open('/products/A-1001');
-
-const agent = createAgent(session, {
-  model: gateway('anthropic/claude-sonnet-5-5'),
-  cache: { dir: '.shop-bot/cache' },
+await using context = await launch(web(), {
+  name: 'best-coupon',
+  app: { url: 'https://shop.example.com' },
+  agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+  // An explicit mode records in CI too, where a defaulted one only replays.
+  cache: { dir: '.shop-bot/cache', mode: 'read-write' },
 });
+await context.screen.navigate('/products/A-1001');
 
-await agent.act('Add the item to the cart and apply the coupon with the largest discount', {
-  cacheKey: 'cart-best-coupon',
-});
+await context.agent.act('Add the item to the cart and apply the coupon with the largest discount');
 // A check after the step lets the cache keep its recording.
-await session.screen.getByRole('button', /pay now/i).waitFor();
+await context.screen.getByRole('button', /pay now/i).waitFor();
 
-const order = await agent.extract('the order total', { schema: z.object({ total: z.number() }) });
+const order = await context.agent.extract('the order total', { schema: z.object({ total: z.number() }) });
 if (order.total <= 39_000) {
   try {
-    await session.screen.getByRole('button', /pay now/i).tap();
+    await context.screen.getByRole('button', /pay now/i).tap();
   } catch (error) {
     // A failed tap may still have reached the server:
     // check the order list, never retry the payment.
@@ -330,89 +375,78 @@ if (order.total <= 39_000) {
 }
 ```
 
-`createAgent` वही ऑप्शन लेता है जो एक [`agents` एंट्री](/reference/config#agents)
-लेती है (`model`, `judge`, `maxSteps`, `context`), साथ में `cache`। इसका
-`CreateAgentOptions` टाइप `tools` के लिए सिर्फ़ `defineTool` वैल्यू लेता है,
-क्योंकि प्रोग्राम कोई सर्विस शुरू नहीं करता और टूल फ़ैक्टरी सिर्फ़ कॉन्फ़िग में काम
-करती हैं। कोई डिफ़ॉल्ट मॉडल नहीं होता, इसलिए हमेशा एक मॉडल पास करें। `agent.act`
-का डिफ़ॉल्ट टाइमआउट 120 सेकंड है (हर कॉल पर `timeout` से बदलें)।
+कोई डिफ़ॉल्ट मॉडल नहीं है, इसलिए हमेशा एक मॉडल पास करें। `agent.act` का डिफ़ॉल्ट
+टाइमआउट 120 सेकंड है (हर कॉल पर `timeout` से ओवरराइड करें)।
+
+कोई दूसरा मॉडल या टूल का सेट इस्तेमाल करने के लिए,
+[`agents`](/reference/config#agents) में नाम वाली एंट्री जोड़ें और कॉल पर
+`{ agent: 'reviewer' }` से उसे चुनें। `defineTool` से बने टूल सीधे पास करें। टूल
+फ़ैक्टरी के लिए सर्विस सिर्फ़ टेस्ट रनर शुरू करता है।
 
 ### रिकॉर्ड किए गए स्टेप रीप्ले करें
 
-पास होने वाले `agent.act` स्टेप रिकॉर्ड करने और आगे के रन में बिना मॉडल कॉल के
-उन्हें रीप्ले करने के लिए `cache` पास करें। तब हर `act` कॉल को या तो `cacheKey`
-देना ज़रूरी है या `cache: false`। एंट्री की पहचान `cacheKey`, निर्देश, params,
-ऐप और सेशन ने वह कॉल कितनी बार की, इस आधार पर होती है।
+पास होने वाले `agent.act` स्टेप रिकॉर्ड करने और अगले रन में बिना मॉडल कॉल के
+उन्हें रीप्ले करने के लिए `launch` पर `cache` सेट करें। हर फ़्लो के लिए
+`launch()` को एक स्टेबल `name` पास करें। बिना नाम वाले कॉन्टेक्स्ट डिफ़ॉल्ट नाम
+शेयर करते हैं। कैश ऐप, प्रभावी इंजन सेटिंग, एजेंट नाम, निर्देश, params, और
+कॉन्टेक्स्ट के भीतर क्रम का भी इस्तेमाल करता है।
 
-सेशन या होस्ट बंद होने पर रिकॉर्डिंग सेव हो जाती हैं, बशर्ते स्टेप के बाद
-`locator.waitFor()`, `agent.assert()` या `agent.waitFor()` जैसी कोई जाँच पास
-हुई हो। फ़ेल हुआ एजेंट स्टेप अनकन्फ़र्म्ड रिकॉर्डिंग हटा देता है, जबकि आपके अपने
-लोकेटर कोड का फ़ेलियर (जैसे टाइमआउट हुआ `waitFor`) कुछ नहीं हटाता। रीप्ले और
+प्रीव्यू होस्ट पर लोकल रिकॉर्डिंग रीप्ले करने के लिए, दोनों होस्ट पर `launch()` या
+`prepare()` में वही [`identity` और `environment`](/reference/core#app) पास
+करें, उदाहरण के लिए `app: { url, identity: 'shop', environment: 'test' }`।
+प्रीव्यू पर `cache: 'read-only'` सेट करें ताकि वह शेयर्ड रिकॉर्डिंग को बदल या
+डिलीट न कर सके।
+
+अगर स्टेप के बाद `locator.waitFor()`, `agent.assert()`, या `agent.waitFor()`
+जैसी कोई जाँच पास हुई हो, तो कॉन्टेक्स्ट बंद होने पर रिकॉर्डिंग सेव हो जाती हैं।
+फ़ेल होने वाला एजेंट स्टेप अनकन्फ़र्म रिकॉर्डिंग हटा देता है। रीप्ले और
 सेल्फ़-हीलिंग कैसे काम करते हैं, इसके लिए [कैशिंग](/cache) देखें।
 
 | ऑप्शन | डिफ़ॉल्ट | मतलब |
 | --- | --- | --- |
-| `dir` | `.e2e/cache` | कैश डायरेक्टरी (`launch` के `cwd` के सापेक्ष)। |
-| `mode` | `read-write` | बिना लिखे रीप्ले करने के लिए `read-only` सेट करें। |
-| `strict` | `false` | मॉडल कॉल करने की जगह पुरानी पड़ चुकी या गायब रिकॉर्डिंग पर फ़ेल करें। गायब रिकॉर्डिंग `@e2e-dev/core` 0.27.0 से फ़ेल होती है; इससे पहले की रिलीज़ उसे लाइव चलाती हैं। |
+| `dir` | `E2E_CACHE_DIR`, वरना `.e2e/cache` | कैश डायरेक्टरी (`launch` के `cwd` के सापेक्ष)। |
+| `mode` | `read-write`, `CI` सेट होने पर `read-only` | बिना लिखे रीप्ले करने के लिए `read-only`, या `off` सेट करें। सिर्फ़ मोड को स्ट्रिंग के रूप में भी पास कर सकते हैं, जैसे `cache: 'read-write'`। |
+| `strict` | `false` | मॉडल कॉल करने के बजाय पुरानी पड़ चुकी या मिसिंग रिकॉर्डिंग पर फ़ेल करें। |
 | `store` | - | लोकल फ़ाइलों की जगह कस्टम [`CacheStore`](/cache)। |
 
 ## दूसरे टेस्ट रनर में इस्तेमाल करें
 
-कलेक्शन, रीट्राई, असर्शन और रिपोर्ट के लिए Playwright Test, Vitest या कोई दूसरा
-टेस्ट रनर ही रखें, और e2e के इंजन और एजेंट `@e2e-dev/core` से चलाएँ। हर वर्कर
-या टेस्ट फ़ाइल के लिए एक `launch()` होस्ट खोलें, और हर टेस्ट के लिए एक
-`host.newSession()`।
+कलेक्शन, असर्शन, रीट्राई, और रिपोर्ट अपने रनर को संभालने दें। हर वर्कर या टेस्ट
+फ़ाइल के लिए एक इंजन तैयार करें और हर टेस्ट के लिए एक नया कॉन्टेक्स्ट लॉन्च करें।
 
 <Tabs>
   <Tab title="Playwright Test">
-    वर्कर स्कोप वाला एक होस्ट फ़िक्स्चर और टेस्ट स्कोप वाला एक सेशन फ़िक्स्चर
-    बनाएँ। फ़ेलियर के स्क्रीनशॉट `testInfo.attach()` से तब जोड़ें जब होस्ट अभी
-    खुला हो।
+    रिकॉर्डिंग अलग रखने के लिए Playwright की टेस्ट id इस्तेमाल करें। कॉन्टेक्स्ट
+    बंद करने से पहले फ़ेलियर स्क्रीनशॉट अटैच करें।
 
     ```ts title="tests/fixtures.ts"
     import { test as base } from '@playwright/test';
-    import { launch, type Host, type Session } from '@e2e-dev/core';
-    import { createAgent, type CachingAgent } from '@e2e-dev/core/agent';
-    import { mobile, type Device } from '@e2e-dev/mobile/engine';
+    import { launch, prepare, type Context, type PreparedEngine } from '@e2e-dev/core';
+    import { web, type WebEngine } from '@e2e-dev/web/engine';
     import { gateway } from 'ai';
 
-    type MobileFixtures = { device: Device };
+    const settings = {
+      app: { url: 'http://127.0.0.1:3000' },
+      agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+      cache: { dir: '.e2e/cache' },
+    };
 
-    export const test = base.extend<
-      { session: Session<MobileFixtures>; agent: CachingAgent },
-      { e2eHost: Host<MobileFixtures> }
-    >({
-      e2eHost: [async ({}, use) => {
-        const host = await launch(mobile({ platform: 'android' }), {
-          app: { bundleId: 'com.example.shop' },
-          handleSignals: false,
-        });
-        try {
-          await use(host);
-        } finally {
-          await host.close();
-        }
+    type Shop = Context<WebEngine>;
+
+    export const test = base.extend<{ shop: Shop }, { engine: PreparedEngine<WebEngine> }>({
+      engine: [async ({}, use) => {
+        await using engine = prepare(web(), settings);
+        await use(engine);
       }, { scope: 'worker' }],
 
-      session: async ({ e2eHost }, use, testInfo) => {
-        const session = await e2eHost.newSession();
-        try {
-          await use(session);
-          if (testInfo.status !== testInfo.expectedStatus) {
-            const shot = await session.app.screenshot('failure');
-            await testInfo.attach('e2e screenshot', { path: shot, contentType: 'image/png' });
-          }
-        } finally {
-          await session.close();
+      shop: async ({ engine }, use, testInfo) => {
+        await using shop = await launch(engine, { name: testInfo.testId });
+        await shop.app.open();
+        await use(shop);
+        if (testInfo.status !== testInfo.expectedStatus) {
+          const shot = await shop.screen.screenshot('failure');
+          await testInfo.attach('e2e screenshot', { path: shot, contentType: 'image/png' });
         }
-      },
-
-      agent: async ({ session }, use) => {
-        await use(createAgent(session, {
-          model: gateway('anthropic/claude-sonnet-5-5'),
-          cache: { dir: '.e2e/cache' },
-        }));
       },
     });
     ```
@@ -420,54 +454,42 @@ if (order.total <= 39_000) {
     ```ts title="tests/settings.spec.ts"
     import { test } from './fixtures.ts';
 
-    test('turns on dark mode', async ({ session, agent }, testInfo) => {
-      await session.app.open();
-      await agent.act('open settings and turn on dark mode', {
-        cacheKey: testInfo.titlePath.join(' > '),
-      });
-      await session.screen.getByRole('switch', 'Dark mode', { checked: true }).waitFor();
+    test('turns on dark mode', async ({ shop }) => {
+      await shop.agent.act('open settings and turn on dark mode');
+      await shop.screen.getByRole('switch', 'Dark mode', { checked: true }).waitFor();
     });
     ```
   </Tab>
   <Tab title="Vitest">
-    फ़ाइल स्कोप वाले फ़िक्स्चर से हर फ़ाइल के लिए एक होस्ट खोलें। हर टेस्ट के लिए
-    Vitest के `signal` के साथ एक सेशन खोलें, ताकि टेस्ट का टाइमआउट चल रहे एक्शन
-    कैंसल कर दे।
+    टेस्ट टाइमआउट होने पर चल रहे एक्शन कैंसल करने के लिए Vitest का `signal` पास
+    करें। स्पेस वाले टाइटल के लिए ऐसी स्टेबल ID इस्तेमाल करें जो
+    [नाम के नियमों](/reference/core#launch) में फ़िट हो।
 
     ```ts title="tests/checkout.test.ts"
     import { expect, test as base } from 'vitest';
-    import { launch, type Host } from '@e2e-dev/core';
-    import { createAgent } from '@e2e-dev/core/agent';
-    import { web, type Browser } from '@e2e-dev/web/engine';
+    import { launch, prepare, type PreparedEngine } from '@e2e-dev/core';
+    import { web, type WebEngine } from '@e2e-dev/web/engine';
     import { gateway } from 'ai';
 
-    const test = base.extend<{ host: Host<{ browser: Browser }> }>({
-      host: [async ({}, use) => {
-        const host = await launch(web(), {
-          app: { url: 'http://127.0.0.1:3000' },
-          handleSignals: false,
-        });
-        try {
-          await use(host);
-        } finally {
-          await host.close();
-        }
+    const settings = {
+      app: { url: 'http://127.0.0.1:3000' },
+      agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
+      cache: { dir: '.e2e/cache' },
+    };
+
+    const test = base.extend<{ engine: PreparedEngine<WebEngine> }>({
+      engine: [async ({}, use) => {
+        await using engine = prepare(web(), settings);
+        await use(engine);
       }, { scope: 'file' }],
     });
 
-    test('applies a coupon', async ({ host, signal, task }) => {
-      await using session = await host.newSession({ signal });
-      const agent = createAgent(session, {
-        model: gateway('anthropic/claude-sonnet-5-5'),
-        cache: { dir: '.e2e/cache' },
-      });
-
-      await session.app.open('/products/A-1001');
-      await agent.act('add the item to the cart and apply SAVE10', {
-        cacheKey: task.name,
-      });
-      await session.screen.getByRole('button', /pay now/i).waitFor();
-      const total = await session.screen.getByTestId('order-total').textContent();
+    test('applies-a-coupon', async ({ engine, signal, task }) => {
+      await using context = await launch(engine, { name: task.name, signal });
+      await context.screen.navigate('/products/A-1001');
+      await context.agent.act('add the item to the cart and apply SAVE10');
+      await context.screen.getByRole('button', /pay now/i).waitFor();
+      const total = await context.screen.getByTestId('order-total').textContent();
       expect(total).toContain('$90');
     });
     ```
@@ -476,81 +498,25 @@ if (order.total <= 39_000) {
 
 | नियम | क्यों |
 | --- | --- |
-| हर वर्कर या फ़ाइल के लिए एक होस्ट | होस्ट एक समय पर एक ही सेशन खोलता है। अगला टेस्ट सेशन खोले, उससे पहले हर टेस्ट का सेशन टियरडाउन में बंद करें, और टेस्ट एक होस्ट पर नहीं, अलग-अलग वर्कर पर पैरेलल चलाएँ। |
-| `handleSignals: false` पास करें | इससे `SIGINT`/`SIGTERM` आपके रनर के पास रहते हैं, और वह अपना `afterAll` या फ़िक्स्चर टियरडाउन चला पाता है। |
-| कैंसल करना और टाइमआउट | अपने रनर का `AbortSignal` (जैसे Vitest का `signal`) `newSession({ signal })` को पास करें। Playwright Test में `signal` न दें, ताकि `session.close()` से पहले फ़ेलियर के स्क्रीनशॉट लेने के लिए फ़िक्स्चर टियरडाउन के पास अपना अलग टाइमआउट बजट रहे। `launch({ timeout })` हर ऑपरेशन का डिफ़ॉल्ट सेट करता है। |
-| कैश किए गए स्टेप कन्फ़र्म करें | `cache` के साथ `agent.act()` को एक स्थिर `cacheKey` पास करें, और उसके बाद `locator.waitFor()` या `agent.assert()` जैसी कोई जाँच रखें, ताकि रिकॉर्डिंग `session.close()` पर सेव हो। |
-| आर्टिफ़ैक्ट रखें | `host.close()` के बाद भी स्क्रीनशॉट और रिकॉर्डिंग रखने के लिए `launch()` को `artifactsDir` पास करें, या होस्ट खुला रहते हुए टेस्ट टियरडाउन में उन्हें जोड़ दें। |
-
-## टेस्ट के अंदर होस्ट खोलें
-
-टेस्ट किसी दूसरे यूज़र या डिवाइस के लिए एक दूसरा सेशन खोल सकता है। टेस्ट के अपने
-web, bidi या Electron टारगेट पर दूसरे यूज़र के लिए
-[`context.create()`](/authentication#two-users-in-one-test) ज़्यादा छोटा तरीका
-है, और web और bidi पर यह सेव किए गए सेशन को नाम से रिस्टोर करता है। इस ब्राउज़र
-उदाहरण में, एक [सेटअप टेस्ट](/authentication) सेंडर का लॉगिन `sender` नाम से सेव
-करता है। रिसीवर उसी ऐप पर पॉइंट किए गए एक अलग होस्ट पर साइन इन करता है। टेस्ट
-अकाउंट और टेस्ट के लिए अलग रखी गई बातचीत इस्तेमाल करें।
-
-```ts title="tests/chat.e2e.ts"
-import { randomUUID } from 'node:crypto';
-import { test } from '@e2e-dev/web';
-import { expect } from 'e2e';
-import { launch } from '@e2e-dev/core';
-import { web } from '@e2e-dev/web/engine';
-
-test('delivers a message to the recipient', { session: 'sender' }, async ({ app, screen }) => {
-  const message = `Hello ${randomUUID()}`;
-  await using host = await launch(web(), {
-    app: { url: app.baseUrl },
-    secrets: { RECIPIENT_PASSWORD: process.env.RECIPIENT_PASSWORD ?? '' },
-  });
-  const recipient = await host.newSession();
-  await recipient.app.open('/login');
-  await recipient.screen.getByLabel('Email').fill('recipient@example.test');
-  await recipient.screen.getByLabel('Password').fill(host.secret('RECIPIENT_PASSWORD'));
-  await recipient.screen.getByRole('button', 'Sign in').tap();
-  await recipient.screen.getByRole('heading', 'Chat').waitFor();
-  await app.open('/chat');
-
-  await screen.getByLabel('Message').fill(message);
-  await screen.getByRole('button', 'Send').tap();
-
-  await expect(recipient.screen.getByText(message, { exact: true })).toBeVisible();
-});
-```
-
-अगर आपने किसी core सेशन पर `saveState()` से रिसीवर का लॉगिन पहले ही कैप्चर कर
-रखा है, तो उसी ऐप, इंजन और प्लेटफ़ॉर्म वाले होस्ट पर
-[`newSession({ state })`](/reference/core#newsession) से उसे रिस्टोर करें।
-`session.save()` से बने नाम वाले रनर सेशन, रनर के `session` ऑप्शन से रिस्टोर
-होते हैं।
-
-टेस्ट की रिपोर्ट में यह सेशन भी शामिल होता है:
-
-| रिपोर्ट में | व्यवहार |
-| --- | --- |
-| स्टेप | सेशन का हर स्टेप, `launch-1`, `launch-2` के नीचे, उसी क्रम में जिसमें टेस्ट ने सेशन खोले। |
-| मॉडल का इस्तेमाल | टेस्ट के साथ गिना जाता है। |
-| स्क्रीनशॉट | टेस्ट के अटेम्प्ट और उन्हें कैप्चर करने वाले स्टेप से जुड़े होते हैं, टेस्ट के अपने स्क्रीनशॉट के बगल में (तब भी जब `artifactsDir` सेट हो)। |
-| वीडियो | जब टेस्ट वीडियो रिकॉर्ड करता है, तो टेस्ट के वीडियो के बगल में `video/launch-1.webm` के नाम से रखा जाता है। सेशन टेस्ट के अंदर ही खुला होना चाहिए, और रिकॉर्डिंग चलते समय उस पर `app.startRecording()` फ़ेल होता है। |
-| सीक्रेट | होस्ट कॉन्फ़िग के सीक्रेट छिपाता है, और टेस्ट ख़त्म होने तक रिपोर्ट होस्ट के सीक्रेट छिपाती है। |
-| टेस्ट का खोला हुआ होस्ट या सेशन | अगर तब भी खुला हो, तो टेस्ट ख़त्म होने पर बंद हो जाता है। जो किसी वर्कर फ़िक्स्चर या `beforeAll` हुक ने खोला हो, वह खुला रहता है और कोई वीडियो रिकॉर्ड नहीं करता। |
-| चलती रह गई कॉल | टेस्ट ख़त्म होते समय अगर कोई स्टेप, `launch` या `newSession` अभी चल रहा हो, तो वह टेस्ट को `STEP_NOT_AWAITED` से फ़ेल कर देता है: स्टेप का सेशन बंद हो जाता है, और खुल रहा होस्ट या सेशन कैंसल हो जाता है। जो कॉल फ़ेल हुई और जिसका एरर टेस्ट ने कैच कर लिया, वह टेस्ट को फ़ेल नहीं करती। |
+| शेयर्ड सेटिंग्स | `prepare()` में `app`, एजेंट, और कैश एक बार सेट करें। हर टेस्ट `launch()` में अपना `name`, `overrides`, `storage`, और `signal` पास कर सकता है। |
+| सिग्नल | `launch` कोई सिग्नल हैंडलर इंस्टॉल नहीं करता, इसलिए आपके रनर की `SIGINT` व `SIGTERM` हैंडलिंग और फ़िक्स्चर टियरडाउन कंट्रोल में रहते हैं। |
+| कैंसल करना और टाइमआउट | अपने रनर का `AbortSignal` (जैसे Vitest का `signal`) `launch()` में पास करें। Playwright Test में `signal` छोड़ दें ताकि फ़ेलियर स्क्रीनशॉट लेने के लिए फ़िक्स्चर टियरडाउन के पास अपना बजट रहे। हर ऑपरेशन के डिफ़ॉल्ट के लिए `prepare()` में `timeout` सेट करें। |
+| कैश्ड स्टेप कन्फ़र्म करें | हर टेस्ट को एक स्टेबल कॉन्टेक्स्ट नाम दें। `agent.act()` के बाद `locator.waitFor()` जैसी जाँच रखें ताकि `dispose()` रिकॉर्डिंग सेव करे। |
+| आर्टिफ़ैक्ट रखें | `dispose()` के बाद स्क्रीनशॉट और रिकॉर्डिंग रखने के लिए `prepare()` में `artifactsDir` पास करें, या कॉन्टेक्स्ट खुले रहते हुए टेस्ट टियरडाउन के दौरान उन्हें अटैच करें। |
 
 ## आगे
 
 <CardGroup cols={2}>
   <Card title="@e2e-dev/core रेफ़रेंस" href="/reference/core">
-    `launch`, सेशन, सेव किए गए स्टेट और `createAgent` का हर ऑप्शन।
+    `launch`, `prepare`, कॉन्टेक्स्ट, एजेंट, और रीप्ले के ऑप्शन।
   </Card>
   <Card title="screen" href="/reference/screen">
-    हर क्वेरी और एक्शन जो सेशन में होता है।
+    कॉन्टेक्स्ट की स्क्रीन पर हर क्वेरी और एक्शन।
   </Card>
   <Card title="एजेंट" href="/reference/agent">
-    `act`, `assert`, `waitFor` और `extract` क्या लेते और क्या लौटाते हैं।
+    `act`, `assert`, `waitFor`, और `extract` क्या लेते और लौटाते हैं।
   </Card>
   <Card title="मॉडल" href="/models">
-    एजेंट जिस मॉडल को कॉल करे, उसे चुनें और कॉन्फ़िगर करें।
+    एजेंट जो मॉडल कॉल करता है, उसे चुनें और कॉन्फ़िगर करें।
   </Card>
 </CardGroup>

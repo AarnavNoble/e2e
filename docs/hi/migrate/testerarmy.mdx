@@ -1,21 +1,21 @@
 ---
 title: TesterArmy से
-description: TesterArmy के सेव किए हुए टेस्ट को ऐसे e2e टेस्ट में बदलें जो आपकी रिपॉज़िटरी और CI में चलें।
+description: "सेव किए हुए टेस्ट को अपनी रिपॉज़िटरी और CI में चलने वाले e2e टेस्ट में बदलकर, और हर स्टेप को मैप करके TesterArmy से e2e पर माइग्रेट करें।"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `इस प्रोजेक्ट के TesterArmy के सेव किए हुए टेस्ट को एक बार में एक ग्रुप करके e2e पर माइग्रेट करें। डॉक्स: \`https://e2e.com/docs/migrate/testerarmy.md\`
 
-1. ऊपर दी गई माइग्रेशन गाइड पढ़ें। इसमें TesterArmy की प्रोजेक्ट सेटिंग, स्टेप और ग्रुप को e2e से मैप किया गया है, और यह भी बताया गया है कि e2e में अभी क्या नहीं है।
-2. अगर आपके पास \`testerarmy\` MCP टूल नहीं हैं, तो \`npx add-mcp --global --name testerarmy https://tester.army/mcp\` से सर्वर जोड़ें। अगर Claude Code कस्टम \`CLAUDE_CONFIG_DIR\` इस्तेमाल करता है, तो इसकी जगह \`claude mcp add --transport http testerarmy https://tester.army/mcp\` चलाएँ। मुझसे साइन इन करके सेशन रीस्टार्ट करने को कहें, फिर मेरे कन्फ़र्म करने तक रुकें।
-3. \`list_projects\` कॉल करें और मुझसे पूछें कि कौन-सा प्रोजेक्ट माइग्रेट करना है। उसे \`get_project\`, \`list_project_environments\`, \`list_project_credentials\`, \`list_project_memories\`, \`list_project_files\`, \`list_groups\` और \`list_tests\` से पढ़ें। सिर्फ़ रीड टूल इस्तेमाल करें। TesterArmy में कभी कुछ न बनाएँ, न अपडेट करें, न डिलीट करें और न चलाएँ।
-4. अगर प्रोजेक्ट में कोई e2e कॉन्फ़िग (\`e2e.config.ts\`, \`.mts\`, \`.js\`, या \`.mjs\`) नहीं है, तो \`npx e2e init --yes\` (या pnpm या bun की बराबर कमांड) चलाएँ, और मोबाइल प्रोजेक्ट के लिए साथ में \`--engine mobile\` दें। \`tests/example.e2e.ts\` को ऐप के लिए दोबारा लिखें या हटा दें।
-5. e2e स्किल पढ़ें (\`npx e2e guide\` इसे प्रिंट करता है, \`npx e2e guide <topic>\` एक टॉपिक प्रिंट करता है) और नीचे के हर स्टेप में इसका पालन करें।
-6. अगर आपने init चलाया है, तो मुझसे पूछें कि एजेंट स्टेप के लिए कौन-सा मॉडल इस्तेमाल करना है: ChatGPT, GitHub Copilot, OpenCode Console या SuperGrok सब्सक्रिप्शन, कोई API key, या लोकल मॉडल। उसे उसके प्रोवाइडर पैकेज से कॉन्फ़िगर करें। अगर इसमें साइन इन चाहिए, तो मुझे \`npx e2e login\` कमांड दें और मेरे कन्फ़र्म करने तक रुकें।
+1. माइग्रेशन गाइड पढ़ें।
+2. मेरा चुना हुआ या कॉन्फ़िगर किया हुआ प्रोवाइडर ही रखें। अगर मैंने नहीं चुना है, तो लोकल मॉडल या API ऐक्सेस सुझाने से पहले पूछें कि कौन-सा लॉगिन इस्तेमाल करना है (Claude Code, Codex, GitHub Copilot या कोई और सब्सक्रिप्शन)। सेटअप करने या टेस्ट लिखने से पहले रुकें और मेरे जवाब का इंतज़ार करें। सिर्फ़ साफ़ कहने पर ही केवल लोकेटर इस्तेमाल करें, भले ही API key न हो।
+3. अगर आपके पास \`testerarmy\` MCP टूल नहीं हैं, तो \`npx add-mcp --global --name testerarmy https://tester.army/mcp\` से सर्वर जोड़ें। अगर Claude Code कस्टम \`CLAUDE_CONFIG_DIR\` इस्तेमाल करता है, तो इसकी जगह \`claude mcp add --transport http testerarmy https://tester.army/mcp\` चलाएँ। मुझसे साइन इन करके सेशन रीस्टार्ट करने को कहें, फिर मेरे कन्फ़र्म करने तक रुकें।
+4. \`list_projects\` कॉल करें और मुझसे पूछें कि कौन-सा प्रोजेक्ट माइग्रेट करना है। उसे \`get_project\`, \`list_project_environments\`, \`list_project_credentials\`, \`list_project_memories\`, \`list_project_files\`, \`list_groups\` और \`list_tests\` से पढ़ें। सिर्फ़ रीड टूल इस्तेमाल करें। TesterArmy में कभी कुछ न बनाएँ, न अपडेट करें, न डिलीट करें और न चलाएँ।
+5. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id>\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`। मोबाइल के लिए \`--engine mobile\` जोड़ें। बनाए गए उदाहरण को बदलें या हटा दें।
+6. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। ज़रूरत हो तो प्रोवाइडर कॉन्फ़िगर करें और छूटी हुई डिपेंडेंसी इंस्टॉल करें। अगर मुझे साइन इन करना हो, तो कमांड दिखाएँ और मेरा इंतज़ार करें।
 7. गाइड की "प्रोजेक्ट पोर्ट करें" टेबल देखकर प्रोजेक्ट को e2e कॉन्फ़िग में पोर्ट करें। TesterArmy कभी पासवर्ड नहीं लौटाता। हर क्रेडेंशियल का नाम \`credentials\` में लिखें, उसका पासवर्ड एनवायरनमेंट वेरिएबल से पढ़ें, और मुझसे उसे सेट करने को कहें।
 8. ग्रुप और उनके टेस्ट की लिस्ट दिखाएँ, और मुझसे पूछें कि पहले कौन-सा ग्रुप माइग्रेट करना है। कोई छोटा ग्रुप सुझाएँ, या वह ग्रुप जिसमें बाक़ी टेस्ट के लिए ज़रूरी प्रिपरेशन टेस्ट हो।
-9. हर टेस्ट के लिए उसे \`get_test\` से पढ़ें और गाइड की "हर स्टेप मैप करें" टेबल देखकर \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल लिखें, हर चालू स्टेप के लिए एक awaited कॉल के साथ। किसी प्रिपरेशन या लॉगिन टेस्ट को ऐसा \`test.setup\` बना दें जो सेशन सेव करे। जहाँ कोई स्टेप, क्रेडेंशियल या प्रोजेक्ट सेटिंग "e2e में अभी क्या नहीं है" के नीचे हो, वहाँ उसकी रो का वर्कअराउंड ("अभी क्या इस्तेमाल करें" या "इसकी जगह क्या इस्तेमाल करें") इस्तेमाल करें। जब रो में कोई वर्कअराउंड न हो, तो वह टेस्ट TesterArmy में ही रहने दें और मुझे वजह बताएँ।
+9. हर टेस्ट के लिए उसे \`get_test\` से पढ़ें और गाइड की "हर स्टेप मैप करें" टेबल देखकर \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल लिखें, हर चालू स्टेप के लिए एक awaited कॉल के साथ। किसी प्रिपरेशन या लॉगिन टेस्ट को ऐसा \`test.setup\` बना दें जो सेशन सेव करे। जहाँ कोई स्टेप, क्रेडेंशियल या प्रोजेक्ट सेटिंग "e2e में अभी क्या नहीं है" के नीचे हो, वहाँ उसकी रो का वर्कअराउंड ("अभी क्या इस्तेमाल करें" या "इसकी जगह क्या इस्तेमाल करें") इस्तेमाल करें। जब रो में कोई वर्कअराउंड न हो, तो वह टेस्ट TesterArmy में ही रहने दें और मुझे वजह बताएँ। अगर मैंने केवल लोकेटर चुना है, तो \`agent.act\` और \`agent.assert\` की जगह लोकेटर कॉल व लोकेटर असर्शन इस्तेमाल करें, और जिस टेस्ट के किसी स्टेप को एजेंट चाहिए उसे TesterArmy में ही रहने दें।
 10. हर टेस्ट के आख़िरी \`agent.assert\` के बाद, जब कोई लेबल या टेस्ट id उसी आख़िरी स्थिति का नाम बताए, तो उस पर एक लोकेटर असर्शन भी जोड़ें।
 11. नई फ़ाइलों को \`npx e2e run <file>\` से चलाएँ और पास होने तक ठीक करें। मेरे कन्फ़र्म करने तक TesterArmy टेस्ट को न हटाएँ।
 12. संक्षेप में बताएँ कि कौन-से टेस्ट माइग्रेट हुए, कौन-से TesterArmy में ही रहे, और क्यों।`;
@@ -33,7 +33,7 @@ TesterArmy का सेव किया हुआ टेस्ट सीधी 
 
 </SetupPrompt>
 
-कई सेशन तक चलने वाले माइग्रेशन के लिए [`migrate-to-e2e` स्किल](/coding-agents#migrate-an-existing-suite) एक प्रोग्रेस फ़ाइल में नोट करती है कि क्या माइग्रेट हो चुका है, और जब तक आप हर टेस्ट रिटायर नहीं करते, TesterArmy टेस्ट वैसे ही रखती है।
+कई सेशन तक चलने वाले माइग्रेशन के लिए [`e2e` स्किल](/migrate#let-an-agent-migrate-the-suite) इंस्टॉल करें, ताकि आपका एजेंट एक बार में एक हिस्सा पोर्ट करता रहे और पुराना टेस्ट सूट भी पास होता रहे।
 
 ## TesterArmy MCP सर्वर कनेक्ट करें
 
@@ -70,7 +70,7 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 | TesterArmy | e2e |
 | --- | --- |
 | वेब प्रोजेक्ट `url` | `web()` टारगेट पर `app: { url }` |
-| मोबाइल प्रोजेक्ट और उसके अपलोड किए हुए बिल्ड | `app: { bundleId, appPath }` के साथ `mobile({ platform })` टारगेट। ऐप आप बिल्ड करते हैं, और `device.installApp()` इसे इंस्टॉल करता है, [मोबाइल](/mobile) देखें |
+| मोबाइल प्रोजेक्ट और उसके अपलोड किए हुए बिल्ड | `app: { bundleId, appPath }` के साथ `mobile({ platform })` टारगेट। ऐप आप बिल्ड करते हैं, और `app.install()` इसे इंस्टॉल करता है, [मोबाइल](/mobile) देखें |
 | स्टैटिक एनवायरनमेंट (Staging, QA) | हर एनवायरनमेंट के लिए एक टारगेट, हर एक का अपना `app.url`। `--target staging` से कोई एक चलता है |
 | PR प्रीव्यू एनवायरनमेंट | ऐसा CI जॉब जो `app.url` को प्रीव्यू URL पर सेट करे, [प्रोटेक्टेड प्रीव्यू](/web#protected-previews) देखें |
 | `login` क्रेडेंशियल | एक `credentials` एंट्री। TesterArmy पासवर्ड या TOTP सीक्रेट कभी नहीं लौटाता, इसलिए उसे एनवायरनमेंट वेरिएबल से पढ़ें, [ऑथेंटिकेशन](/authentication#credentials) देखें |
@@ -107,8 +107,8 @@ bunx add-mcp --global --name testerarmy https://tester.army/mcp
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('creates a project', { session: 'admin' }, async ({ app, agent, screen }) => {
-  await app.open('/');
+test('creates a project', { session: 'admin' }, async ({ agent, screen }) => {
+  await screen.navigate('/');
   await agent.act('open Projects from the sidebar and click New Project');
   await agent.act('name the project {name} and save', { params: { name: 'Apollo' } });
   await agent.assert('Apollo appears in the project list');
@@ -123,10 +123,10 @@ test('creates a project', { session: 'admin' }, async ({ app, agent, screen }) =
 import { test } from '@e2e-dev/web';
 import { credentials } from 'e2e';
 
-test.setup('log in as the admin', { sessions: ['admin'] }, async ({ app, agent, session }) => {
+test.setup('log in as the admin', { sessions: ['admin'] }, async ({ agent, session, screen }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await agent.act('log in', { params: { username: admin.username, password: admin.password } });
   await agent.assert('the dashboard is shown');
   await session.save('admin');
@@ -137,7 +137,8 @@ test.setup('log in as the admin', { sessions: ['admin'] }, async ({ app, agent, 
 </Tabs>
 
 TesterArmy पहले स्टेप से पहले प्रोजेक्ट URL खोल देता है। e2e में कुछ भी अपने आप
-नहीं खुलता, इसलिए हर टेस्ट `app.open()` से शुरू होता है।
+नहीं खुलता: हर वेब टेस्ट `app.open()` या `screen.navigate('/path')` से शुरू होता
+है, और हर मोबाइल टेस्ट `app.open()` से शुरू होता है।
 
 ## हर स्टेप मैप करें
 
@@ -147,8 +148,8 @@ TesterArmy पहले स्टेप से पहले प्रोजे�
 | `assert` स्टेप | `agent.assert('...')`, फिर जब कोई लेबल या टेस्ट id आख़िरी स्थिति का नाम बताए तो लोकेटर असर्शन |
 | `login` स्टेप | एक `test.setup` जो साइन इन करके `session.save()` कॉल करे, और हर टेस्ट पर `{ session }`, [ऑथेंटिकेशन](/authentication) देखें |
 | वेब पर `files` स्टेप, स्टेप में `@receipt.jpg` | लक्ष्य में फ़ाइल का रिपॉज़िटरी पाथ: `agent.act('attach tests/fixtures/receipt.jpg')`, या `locator.setInputFiles()` |
-| `screenshot` स्टेप | `app.screenshot('label')` |
-| `javascript` स्टेप | `browser.evaluate()`। यह सिर्फ़ तब फ़ेल होता है जब कोड एरर फेंके, इसलिए `{ success: false }` रिटर्न को `expect` से जाँचें |
+| `screenshot` स्टेप | `screen.screenshot('label')` |
+| `javascript` स्टेप | `screen.evaluate()`। यह सिर्फ़ तब फ़ेल होता है जब कोड एरर फेंके, इसलिए `{ success: false }` रिटर्न को `expect` से जाँचें |
 | `disabled: true` वाला स्टेप | इसे छोड़ दें |
 | डिसेबल्ड टेस्ट | `test.skip` |
 | ग्रुप | `tags` के साथ `describe`, जिसे `npx e2e run --tag <tag>` से चलाते हैं |
@@ -172,7 +173,7 @@ TesterArmy पहले स्टेप से पहले प्रोजे�
 | TesterArmy | अभी क्या इस्तेमाल करें |
 | --- | --- |
 | `inbox` क्रेडेंशियल, `temporaryEmail` के साथ `login` | [फ़िक्स्चर](/fixtures) से अपना खुद का टेस्ट इनबॉक्स कॉल करें |
-| मोबाइल पर `files` स्टेप (फ़ोटो लाइब्रेरी) | iOS सिम्युलेटर पर `app.open()` से पहले `xcrun simctl addmedia`, फिर सिस्टम पिकर में फ़ोटो चुनें; Android की जाँच नहीं हुई है। [device फ़िक्स्चर](/mobile#control-the-device) के नीचे "पिकर टेस्ट के लिए फ़ोटो" देखें |
+| मोबाइल पर `files` स्टेप (फ़ोटो लाइब्रेरी) | iOS सिम्युलेटर पर ऐप लॉन्च होने से पहले `xcrun simctl addmedia`, फिर सिस्टम पिकर में फ़ोटो चुनें; Android की जाँच नहीं हुई है। [डिवाइस कंट्रोल करें](/mobile#control-the-device) के नीचे "पिकर टेस्ट के लिए फ़ोटो" देखें |
 | `accessibilityAuditEnabled` | - |
 
 ### अभी नहीं

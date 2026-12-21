@@ -66,6 +66,10 @@ $ npx e2e --version
 
 ### Perintah
 
+Opsi yang tidak mencantumkan nilai default tidak aktif kecuali diberikan.
+
+<Fold>
+
 | Command | Description |
 | --- | --- |
 | [`e2e init`](#e2e-init) | Menyiapkan kerangka proyek |
@@ -73,6 +77,7 @@ $ npx e2e --version
 | [`e2e logout`](#e2e-logout) | Menghapus login yang tersimpan |
 | [`e2e models`](#e2e-models) | Menampilkan model dari login yang tersimpan |
 | [`e2e mcp`](#e2e-mcp) | Menyediakan sesi aktif melalui MCP |
+| [`e2e session`](#e2e-session) | Menggerakkan sesi aktif dari CLI |
 | [`e2e run`](#e2e-run) | Menjalankan tes |
 | [`e2e explore`](#e2e-explore) | Menjelajahi aplikasi untuk mencapai tujuan |
 | [`e2e list`](#e2e-list) | Menampilkan tes yang dipilih dalam suatu run |
@@ -84,12 +89,16 @@ $ npx e2e --version
 | [`e2e feedback`](#e2e-feedback) | Mengirim masukan kepada tim e2e |
 | [`e2e telemetry`](#e2e-telemetry) | Menampilkan atau mengubah telemetri penggunaan |
 
-Opsi yang tidak mencantumkan nilai default tidak aktif kecuali diberikan.
-
 #### `e2e init`
 
 Menyiapkan kerangka proyek dan menambahkan `e2e` ke `devDependencies`. File
 konfigurasi dan tes yang sudah ada akan dilewati.
+
+Untuk konfigurasi baru, `--yes` tanpa `--gateway` memilih Vercel AI Gateway.
+Coding agent sebaiknya terlebih dahulu menanyakan login mana yang akan dipakai
+dan menunggu pilihan Anda. Teruskan `--gateway codex`, `--gateway claude-code`,
+atau `--gateway copilot` untuk memakai login yang sudah ada. Pilih
+`--gateway none` jika hanya memakai locator.
 
 <CodeGroup>
 ```bash npm
@@ -693,6 +702,87 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 Halaman [server MCP](/reference/mcp) menjelaskan opsi-opsi tersebut secara
 lengkap, beserta tool dan aturan sesi.
 
+#### `e2e session`
+
+Menggerakkan sesi aplikasi langsung dari CLI tanpa memulai server MCP.
+
+Perintah `open` pertama menjalankan daemon latar belakang terpisah untuk
+konfigurasi proyek (atau direktori saat ini bila tidak ada konfigurasi) yang
+mendengarkan pada Unix socket privat pengguna atau Windows named pipe. Perintah
+`list`, `tools`, `call`, dan `close` berikutnya berkomunikasi dengan daemon
+tersebut, diautentikasi dengan bearer token yang ditulis daemon ke metadatanya
+di direktori sesi privat pengguna. Daemon keluar secara otomatis begitu tidak
+ada lagi sesi, permintaan yang sedang berjalan, atau koneksi klien yang tersisa,
+dan menutup sesi mandiri yang tidak dipakai siapa pun selama 30 menit.
+
+<CodeGroup>
+```bash npm
+npx e2e session open [--target <name>] [--headed]
+npx e2e session open --engine @e2e-dev/web --url http://localhost:3000
+npx e2e session list [--all] [--json]
+npx e2e session tools [tool] [--session <id>] [--json]
+npx e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+npx e2e session close [--session <id>] [--all]
+```
+
+```bash pnpm
+pnpm exec e2e session open [--target <name>] [--headed]
+pnpm exec e2e session open --engine @e2e-dev/web --url http://localhost:3000
+pnpm exec e2e session list [--all] [--json]
+pnpm exec e2e session tools [tool] [--session <id>] [--json]
+pnpm exec e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+pnpm exec e2e session close [--session <id>] [--all]
+```
+
+```bash bun
+bunx e2e session open [--target <name>] [--headed]
+bunx e2e session open --engine @e2e-dev/web --url http://localhost:3000
+bunx e2e session list [--all] [--json]
+bunx e2e session tools [tool] [--session <id>] [--json]
+bunx e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+bunx e2e session close [--session <id>] [--all]
+```
+</CodeGroup>
+
+| Subperintah | Deskripsi |
+| --- | --- |
+| `open` | Membuka sesi pada target dari `e2e.config.ts`, tes yang ditahan (`--attach <id>`), atau paket engine tanpa konfigurasi (`--engine` dengan `--url` atau `--app <json>`). Juga menerima `--config`, `--target`, `--headed`, `--path`, `--test`, dan `--json`. |
+| `list` | Mencantumkan sesi terbuka untuk cakupan saat ini. `list --json` menyertakan `scope` untuk setiap sesi. `--all` menanyakan setiap daemon yang aktif, menambahkan kolom `SCOPE` pada teks, dan menyertakan `skipped` pada JSON jika sebuah daemon tidak dapat ditanyai. `--all` mengecualikan `--config`. |
+| `tools [tool]` | Mencantumkan setiap tool yang tersedia untuk konfigurasi dan engine sesi terbuka, atau mencetak deskripsi lengkap dan JSON Schema satu tool. Teruskan `--json` untuk output yang dapat dibaca mesin. |
+| `call <tool> [args]` | Memvalidasi argumen terhadap skema tool, menjalankan tool, dan mencetak hasilnya yang sudah disamarkan. Teruskan objek JSON atau `-` untuk membaca JSON dari stdin; teruskan `--file <field=path>` (atau `field=-` untuk stdin) untuk nilai multibaris seperti `run_code` (yang dieksekusi tanpa pembatasan di dalam daemon atau worker tes yang ditahan, seperti `e2e mcp`). Gambar inline dari `screenshot` disimpan dengan mode `0600` ke `--out <path>` (jalur sisi klien, berbeda dengan argumen `path` milik `screenshot` yang relatif terhadap proyek) atau direktori artifact sesi dan dicetak sebagai jalur file. |
+| `close` | Menutup satu sesi (atau setiap sesi terbuka dengan `--all`, yang mengecualikan `--session` dan menghentikan daemon), sambil menyimpan rekaman yang sedang berjalan. Sesi mandiri menghentikan engine, proses aplikasi, dan layanannya; sesi yang terhubung akan terlepas dan membiarkan tesnya tetap ditahan. |
+
+Daemon mempertahankan lingkungan dari `open` yang memulainya, sehingga variabel
+yang Anda ekspor belakangan baru menjangkaunya setelah `e2e session close --all`
+(dengan `--config` yang sama jika Anda membukanya dengannya) menghentikannya.
+Hingga 4 sesi dapat terbuka bersamaan per daemon (1 di Bun). `open` menolak flag
+yang tidak dapat digabung sebelum memulai daemon: `--attach` dengan flag target
+lain, `--engine` dengan `--config`, `--target`, atau `--test`, `--app` atau
+`--url` tanpa `--engine`, dan `--path` dengan `--test`. `E2E_SESSION_DIR`
+memindahkan soket, metadata, dan log crash yang disamarkan milik daemon keluar
+dari direktori temp privat pengguna bawaan (log dihapus saat keluar bersih dan
+disimpan saat crash).
+
+Dengan `--json`, setiap subperintah mencetak satu objek JSON dengan `ok` ke
+stdout. Kegagalan, baik dari perintah, flag-nya, maupun tool yang dijalankan
+`call`, berupa `{ "ok": false, "code", "category", "message" }`; flag atau
+argumen yang ditolak perintah adalah `INVALID_ARGUMENT`. `call` yang gagal
+setelah mencapai sesi terbuka menambahkan `sessionId` dan `content`.
+`tools --json` mencetak `{ ok, sessionId, target, tools }`, atau
+`{ ok, sessionId, target, tool }` untuk satu tool, dengan setiap tool memiliki
+`name`, `description`, `signature`, `readOnly`, `project`, dan `inputSchema`.
+`close --json` mencetak `closed: false` saat tidak ada sesi yang terbuka.
+
+`SIGINT` selama `call` yang sedang berjalan menutup soket klien, membatalkan
+panggilan aktif di daemon, dan keluar dengan kode `130`, membiarkan sesi tetap
+terbuka. Kode keluar `130` mengonfirmasi CLI diinterupsi, bukan bahwa `run_code`
+yang tidak menyerahkan kendali telah berhenti; jika perintah berikutnya melewati
+batas waktu, pesan error menyebut PID daemon untuk dihentikan secara manual.
+Kegagalan tindakan tool dan error sintaks JavaScript di `run_code`
+(`INVALID_ARGUMENT`, kategori `test`) keluar dengan kode `1`. Error konfigurasi,
+validasi argumen, atau sesi yang hilang keluar dengan kode `2`. Kegagalan
+infrastruktur daemon atau engine keluar dengan kode `3`.
+
 #### `e2e run`
 
 Menjalankan tes yang ditemukan oleh konfigurasi dan menulis `report.json` di
@@ -802,6 +892,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 | --- | --- |
 | `--config <path>` | Jalur konfigurasi eksplisit. Default: file terdekat `e2e.config.ts`, `.mts`, `.js`, atau `.mjs` (lihat [Memuat konfigurasi](/reference/config#loading)). File yang tidak ditemukan menghasilkan `CONFIG_NOT_FOUND`. |
 | `--target <ids>` | Target berdasarkan nama, dipisahkan koma atau dengan mengulang flag. Default: semua target yang dikonfigurasi. Hanya perintah aplikasi milik target terpilih yang dijalankan. ID yang tidak dikenal menghasilkan `UNKNOWN_TARGET`. |
+| `--selection <file>` | Mempersempit eksekusi ke [pilihan JSON UTF-8](/filters#use-a-selection-from-ci) yang dijelaskan oleh `schema/selection-v1.schema.json` di dalam paket. Jalur dokumen dan entri `include`-nya diselesaikan dari root proyek. Setiap entri harus cocok persis dengan `file` yang ditemukan, termasuk huruf besar-kecil dan garis miring miring ke kanan (`/`). Dokumen yang hilang atau tidak valid, kunci tambahan, atau file yang tidak dikenal menghasilkan `INVALID_CONFIG`. Array kosong tidak memilih tes apa pun. Argumen file dan filter lain mempersempit pilihan lebih lanjut. Tes setup yang diperlukan tetap berjalan. |
 | `--tag <tags>` | Hanya tes dengan tag yang ditentukan, dipisahkan koma atau dengan mengulang flag: cocok dengan salah satu tag, atau semuanya jika menggunakan `--tag-mode all`. |
 | `--tag-mode <mode>` | Cara menggabungkan beberapa tag: `any` atau `all`. Default: `any`. |
 | `--exclude-tag <tags>` | Mengecualikan tes yang memiliki tag mana pun yang disebutkan, dipisahkan koma atau dengan mengulang flag, terlepas dari pilihan `--tag` atau argumen posisi. Grup serial tetap dijalankan utuh jika salah satu anggotanya terpilih; beri tag pada `describe` serial untuk mengecualikan seluruh alur. |
@@ -839,7 +930,7 @@ File tes, direktori, atau pola glob relatif terhadap root proyek:
 
 | Opsi | Deskripsi |
 | --- | --- |
-| `--reporter <ids>` | Menggantikan reporter bawaan di `config.reporters`, dipisahkan koma: `list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`. Default: nilai konfigurasi. Reporter bawaan yang dikonfigurasi, seperti `junit({ outputFile })`, tetap menggunakan opsinya sendiri. Selain `json`, reporter `list`, `dot`, dan `line` menulis ke stderr. Menggunakan dua dari `list`, `dot`, dan `line` sekaligus menghasilkan `INVALID_CONFIG`. [Reporter lain](/reference/reporters) yang ada di konfigurasi tetap berjalan. |
+| `--reporter <ids>` | Menggantikan reporter bawaan di `config.reporters`, dipisahkan koma atau dengan mengulang flag: `list`, `dot`, `line`, `json`, `junit`, `markdown`, `ctrf`. Default: nilai konfigurasi. Reporter bawaan yang dikonfigurasi, seperti `junit({ outputFile })`, tetap menggunakan opsinya sendiri. Selain `json`, reporter `list`, `dot`, dan `line` menulis ke stderr. Menggunakan dua dari `list`, `dot`, dan `line` sekaligus, dalam satu flag atau dua flag, menghasilkan `INVALID_CONFIG`. [Reporter lain](/reference/reporters) yang ada di konfigurasi tetap berjalan. |
 | `--output <dir>` | Direktori hasil untuk run ini, menggantikan [`output`](/reference/config#output) konfigurasi: berisi laporan, file reporter, jejak AI, `results/`, dan `sessions/`. Default: nilai konfigurasi atau `.e2e`. Jalur diselesaikan dari root proyek dan harus berupa direktori di dalamnya, bukan root itu sendiri; direktori ini maupun direktori lain yang tidak dapat dikelola run (tercantum di halaman tersebut) menghasilkan `INVALID_CONFIG`. `results/` dibersihkan saat tes dimulai; run ulang dengan `--last-failed` mempertahankan file yang dirujuk laporan sebelumnya. |
 | `--cache-dir <dir>` | Direktori cache pemutaran ulang untuk run ini, menggantikan [`E2E_CACHE_DIR`](/reference/environment#replay-cache) dan [`cache.dir`](/reference/config#cache). Default: `E2E_CACHE_DIR`, lalu `cache.dir`, kemudian `.e2e/cache`. Jalur diselesaikan dari root proyek; `~` atau awalan `~/` menunjuk ke direktori home. Mode cache tetap mengikuti konfigurasi. Jika menggunakan `cache.store` khusus, hasilnya `INVALID_CONFIG`. |
 | `--timings <file>` | Riwayat [timing](/ci#cache-the-timings-history) yang diperbarui saat run berakhir, menggantikan `<output>/timings.json`. Jika worker lebih dari satu, file tanpa catatan waktu dijalankan lebih dahulu, lalu file lainnya dari waktu terlama. Jalur diselesaikan dari root proyek. File yang hilang atau tidak valid dianggap tidak memiliki riwayat dan bukan merupakan kesalahan. |
@@ -899,7 +990,10 @@ dijalankan.
   ke catatan, dan menghapus tes yang gagal atau belum sempat dijalankan. Run
   dengan [`ignoreSnapshots`](/reference/config#ignoresnapshots) aktif
   menyimpan catatan terpisah, sehingga tes yang lulus tetap dijalankan pada
-  run berikutnya yang membandingkan screenshot.
+  run berikutnya yang membandingkan screenshot. Run juga menyimpan catatan
+  terpisah untuk setiap kumpulan target yang mengaktifkan
+  [`failOnAppError`](/reference/config#failonapperror), sehingga menyalakan atau
+  mematikannya untuk sebuah target akan menjalankan ulang setiap tes.
 - Tes yang tidak dipilih oleh run, misalnya oleh `--grep`, argumen posisi,
   `--target`, atau `--last-failed`, mempertahankan tree-nya. Run berikutnya
   tetap menjalankannya jika ada perubahan file sejak saat itu.
@@ -945,9 +1039,13 @@ pada konfigurasi):
   pertama dan semua run ulang setelahnya digabung sebagai satu dokumen
   report-1, dengan ID run yang sama seperti `report.json`. Laporan ini
   mempertahankan tes yang lulus pada run pertama dan percobaan tiap tes di
-  seluruh run, sehingga tes yang semula gagal lalu lulus berstatus `flaky`.
-  Riwayat menghapus tes yang dipastikan sudah tidak ada oleh proses
-  pengumpulan. Run tanpa `--last-failed` menghapus file riwayat.
+  seluruh run, sehingga tes yang semula gagal lalu lulus berstatus `flaky`. Jika
+  filter mengecualikan tes yang dilewati oleh `--max-failures`, laporan gabungan
+  menampilkan `failed` meskipun run ulang menghabiskan anggaran langkahnya.
+  Riwayat menghapus tes yang dipastikan sudah tidak ada oleh proses pengumpulan
+  serta target yang dihapus dari konfigurasi. Pemfilteran dengan `--target`
+  mempertahankan riwayat target lainnya. Run tanpa `--last-failed` menghapus
+  file riwayat.
 - Tes diidentifikasi berdasarkan target dan agent.
 - Tidak adanya laporan menghasilkan `NO_LAST_RUN`. Jika tidak ada tes yang
   gagal pada run sebelumnya, tidak ada tes yang dipilih: hasilnya `NO_TESTS`
@@ -955,18 +1053,19 @@ pada konfigurasi):
 
 Nilai `--retries` dan `--workers` di luar rentang menghasilkan
 `INVALID_CONFIG` sebelum apa pun dimulai, sama seperti nilai konfigurasi.
-`--target`, `--tag`, `--exclude-tag`, dan `--agent` hanya menerima setiap
-nama satu kali. Nilai kosong (`--tag ''` atau `--tag "$TAGS"` saat variabel
-tidak ditetapkan) merupakan kesalahan penggunaan dengan kode keluar 2 dan
-tidak pernah memperluas pemilihan. `--reporter` kosong juga merupakan
+`--target`, `--tag`, `--exclude-tag`, `--agent`, dan `--reporter` hanya menerima
+setiap nama satu kali. Nilai kosong (`--tag ''` atau `--tag "$TAGS"` saat
+variabel tidak ditetapkan) merupakan kesalahan penggunaan dengan kode keluar 2
+dan tidak pernah memperluas pemilihan. `--reporter` kosong juga merupakan
 kesalahan penggunaan yang sama, bukan run tanpa reporter. Flag numerik
 (`--retries`, `--workers`, `--max-failures`, dan timeout) hanya menerima
 digit desimal: nilai kosong (`--retries "$RETRIES"` saat variabel tidak
 ditetapkan), `0x1`, atau `1e3` juga menghasilkan kesalahan penggunaan dan
 tidak pernah dibaca sebagai angka lain.
 
-Filter hanya mempersempit pemilihan dan diterapkan berurutan: argumen posisi,
-lalu `.only`, `--tag`, `--exclude-tag`, `--grep`, `--grep-invert`,
+Argumen file dan `--selection` mempersempit file dan baris sebelum e2e memeriksa
+`.only`. CI hanya menolak tes yang difokuskan di dalam kumpulan tersebut.
+Berikutnya, e2e menerapkan `--tag`, `--exclude-tag`, `--grep`, `--grep-invert`,
 `--last-failed`, aturan platform dan kapabilitas, kemudian `--shard`. Jika
 tidak ada tes tersisa, `NO_TESTS` menghitung tes yang dihapus oleh setiap
 filter dan menyebut tag serta pola yang digunakan. Untuk tag yang tidak
@@ -1072,31 +1171,67 @@ lain tidak digunakan, setiap error run ditampilkan di stderr dalam format
   mencapainya, misalnya ketika peluncuran. Anggota yang tidak sempat dimulai
   karena hook gagal, tes sebelumnya gagal, atau run diinterupsi tidak dihitung.
 
-Dengan `--ai-trace`, run juga menulis `<output>/ai-trace.json`, basis data
-devtools AI SDK. File ini menyimpan satu run untuk tiap langkah agent dan satu
-entri untuk setiap komunikasi bolak-balik dengan model: prompt persis,
-definisi tool, respons, penggunaan, dan metadata penyedia. Observasi di
-dalamnya sudah disamarkan, sedangkan byte gambar dan file sebaris diganti
-dengan jumlah byte. Baca file ini menggunakan
-[unbox-ai](https://github.com/e2e-inc/unbox-ai) untuk melihat prompt,
-pemanggilan tool, dan penggunaan token:
+Dengan `--ai-trace`, eksekusi menulis trace
+[OpenTelemetry](https://opentelemetry.io) ke `<output>/ai-trace.json` sebagai
+satu baris OTLP JSON. Pemanggilan model menggunakan
+[konvensi semantik GenAI](https://github.com/open-telemetry/semantic-conventions-genai).
+
+Pasang `@e2e-dev/otel` dan `ai@^7.1.4` untuk menggunakan `--ai-trace`. Runner
+hanya memuat perekam saat Anda mengaktifkan AI tracing. Jika paket tidak ada,
+perintah keluar dengan kode 2 sebelum tes dimulai. Eksekusi in-process
+mengecualikan pemanggilan tidak terkait yang dilakukan oleh host.
 
 <CodeGroup>
 ```bash npm
-npx unbox-ai runs .e2e/ai-trace.json
-npx unbox-ai summary .e2e/ai-trace.json --run 0
+npm install -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash pnpm
-pnpm dlx unbox-ai runs .e2e/ai-trace.json
-pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
+pnpm add -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash bun
-bunx unbox-ai runs .e2e/ai-trace.json
-bunx unbox-ai summary .e2e/ai-trace.json --run 0
+bun add -d @e2e-dev/otel ai@^7.1.4
 ```
 </CodeGroup>
+
+Setiap percobaan tes yang memanggil model mendapatkan satu trace.
+
+| Span | Memuat |
+| --- | --- |
+| `<test title>` | Percobaan. Agent bernama menambahkan ` · as <agent>`. Percobaan ulang menambahkan ` · attempt <n>`, mulai dari 2. |
+| `agent.act "<label>"` dan langkah agent lain | Satu langkah. |
+| `invoke_agent <functionId>` atau `invoke_agent <model>` | Satu generasi, beserta prompt pertama, output akhir, dan total penggunaan token. Namanya menggunakan `telemetry.functionId` bila disetel dan ID model jika tidak. |
+| `step <n>` | Satu putaran generasi: satu pemanggilan model dan tool yang dimintanya. |
+| `chat <model>` | Satu pemanggilan model dengan instruksi sistem, pesan input dan output, definisi tool, penggunaan token, alasan selesai, dan metadata provider. Kutipan muncul di `ai.response.sources`. |
+| `execute_tool <tool>` | Satu tool yang dijalankan agent, beserta argumen dan hasilnya. |
+
+Untuk menampilkan daftar span secara berurutan dan membaca satu respons model,
+setel `SPAN_ID` ke ID span `chat` dari perintah pertama.
+
+```bash
+jq -r '[.resourceSpans[].scopeSpans[].spans[]] | sort_by(.startTimeUnixNano | tonumber)[] | [.spanId, .name, (.status.code // 0)] | @tsv' .e2e/ai-trace.json
+jq -r --arg id "$SPAN_ID" '.resourceSpans[].scopeSpans[].spans[] | select(.spanId == $id) | .attributes[] | select(.key == "gen_ai.output.messages") | .value.stringValue' .e2e/ai-trace.json
+```
+
+Setiap span dari sebuah tes membawa `e2e.test.title`, `e2e.test.id`,
+`e2e.test.attempt` (berbasis nol), dan `e2e.target`. Span langkah menambahkan
+`e2e.step.api` dan `e2e.step.label`. Byte gambar dan file inline menjadi jumlah
+byte.
+
+e2e menyamarkan secret pada nama atribut, kunci JSON, dan teks. Jika dua nama
+menjadi identik, e2e menambahkan ` (2)` pada yang kedua agar kedua nilainya
+tetap ada. e2e melewati atribut numerik yang tidak dapat di-encode dengan aman
+oleh exporter OTLP dan mengganti nilai terstruktur yang tidak terbaca dengan
+`[content omitted]`. Jika trace tidak dapat ditulis, eksekusi melaporkan
+`REPORT_WRITE_FAILED` dan tetap menulis laporan tes.
+
+Untuk memuat trace ke viewer, kirim file ke penerima OTLP/HTTP JSON-nya.
+
+```bash
+curl -X POST -H 'Content-Type: application/json' \
+  --data-binary @.e2e/ai-trace.json http://localhost:4318/v1/traces
+```
 
 - Langkah yang diputar ulang tidak memanggil model dan tidak menghasilkan AI
   trace. Tambahkan `--no-cache` untuk merekam seluruh alur atau memastikan
@@ -1148,7 +1283,7 @@ Di terminal, tombol mengendalikan run seperti pada vitest:
 | --- | --- |
 | `a`, `enter` | Semua tes yang dipilih oleh baris perintah, dengan filter `p` dan `t` dihapus |
 | `r` | Pemilihan tes yang sama sekali lagi, dengan filter `p` dan `t` tetap diterapkan |
-| `f` | Tes yang tidak lulus pada run terakhir, dibaca dari laporannya seperti pada `--last-failed`; argumen posisi dan filter `p` tidak mempersempit pemilihan |
+| `f` | Menjalankan ulang kegagalan dari laporan terakhir seperti `--last-failed`. Mengabaikan argumen file dan filter `p`. Jika `--selection` saat ini mengecualikan semua kegagalan, run ulang tidak menjalankan tes apa pun |
 | `u` | Pemilihan saat ini dengan `--update-snapshots` |
 | `p` | Meminta argumen posisi (file, nama tanpa awalan, atau glob) untuk run berikutnya; kosongkan untuk menghapusnya |
 | `t` | Meminta pola judul, dengan cara baca yang sama seperti `--grep` (`/refund/i` menambahkan flag); kosongkan untuk menghapusnya |
@@ -1488,7 +1623,7 @@ bunx e2e list --since-last-run
 | Option | Description |
 | --- | --- |
 | `[files...]` | Sama seperti pada [`run`](#positional-arguments). |
-| `--config`, `--target`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--since-last-run`, `--last-failed`, `--shard`, `--pass-with-no-tests` | Sama seperti pada [`run`](#flags). `--last-failed` membaca `report.json` di bawah [`output`](/reference/config#output) konfigurasi. Dengan `--changed-since`, [filter tes](/filters) berjalan seperti pada `run`, dan baris output-nya dikirim ke stderr. [`--since-last-run`](#since-last-run) tidak memanggil filter yang dikonfigurasi. |
+| `--config`, `--target`, `--selection`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--since-last-run`, `--last-failed`, `--shard`, `--pass-with-no-tests` | Sama seperti pada [`run`](#flags). `--last-failed` membaca `report.json` di bawah [`output`](/reference/config#output) konfigurasi. Dengan `--changed-since`, [filter tes](/filters) berjalan seperti pada `run`, dan baris output-nya dikirim ke stderr. [`--since-last-run`](#since-last-run) tidak memanggil filter yang dikonfigurasi. |
 | `--reporter <id>` | `list` atau `json`. Default: `list`. |
 
 | Reporter | Output |
@@ -1892,7 +2027,7 @@ terselesaikan setelah run ulang memerlukan laporan gabungan yang sesuai.
 | --- | --- |
 | `--output <dir>` | Wajib. Direktori baru untuk `report.json`, artefak lokal yang disalin, halaman trace, dan output reporter. Jalur relatif terhadap root proyek. Jika menggunakan `--config`, root proyek adalah direktori yang berisi konfigurasi tersebut. |
 | `--config <path>` | Konfigurasi yang dimuat untuk reporter run yang sudah selesai. Default: konfigurasi terdekat, jika ada. Jika konfigurasi berada di subdirektori, reporter menggunakan konfigurasi default terdekat pada direktori itu atau di atasnya sebagai root untuk jalur sumber dan trace. |
-| `--reporter <ids>` | Reporter run selesai, dipisahkan koma (`json`, `junit`, `markdown`, atau `ctrf`). Menggantikan pilihan reporter bawaan konfigurasi dan mempertahankan reporter pihak ketiga yang dikonfigurasi. `list`, `dot`, dan `line` mencetak event langsung dari run, sehingga flag ini menolaknya. Reporter yang tercantum dalam konfigurasi tetap dimuat dan menulis file hanya di lokasi output reporter lainnya. |
+| `--reporter <ids>` | Reporter run selesai, dipisahkan koma atau dengan mengulang flag (`json`, `junit`, `markdown`, atau `ctrf`). Menggantikan pilihan reporter bawaan konfigurasi dan mempertahankan reporter pihak ketiga yang dikonfigurasi. `list`, `dot`, dan `line` mencetak event langsung dari run, sehingga flag ini menolaknya. Reporter yang tercantum dalam konfigurasi tetap dimuat dan menulis file hanya di lokasi output reporter lainnya. |
 
 Reporter harus menerapkan hook untuk run yang sudah selesai. Perintah membaca
 laporan yang telah selesai dan tidak memutar ulang event langsung. Hasil
@@ -1953,6 +2088,8 @@ bunx e2e report --output out
 - Jika [`htmlReporter({ outputFile })`](/reference/reporters#htmlreporter)
   menulis halaman di lokasi lain, berikan jalur itu sebagai `[path]`:
   `e2e report` hanya memeriksa `<output>/report.html`.
+
+</Fold>
 
 ## Kode keluar
 

@@ -1,217 +1,287 @@
 ---
 title: app
-description: हर प्लेटफ़ॉर्म पर उपलब्ध पोर्टेबल ऐप लाइफ़साइकिल फ़िक्स्चर।
+description: "e2e में app फ़िक्स्चर का API रेफ़रेंस: टेस्ट हो रहे ऐप को खोलना, बंद करना, और रीस्टार्ट करना।"
 "og:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 "twitter:image": "https://e2e.com/docs/images/og/reference/app.png?v=0b63e99aab"
 ---
 
-`app` फ़िक्स्चर टेस्ट हो रहे ऐप को खोलता, रीस्टार्ट करता, और रीसेट करता है, और
-स्क्रीनशॉट और रिकॉर्डिंग लेता है। यह हर टारगेट पर मिलता है। जो मेथड इंजन नहीं
-चला सकता, वह `UNSUPPORTED_CAPABILITY` से फ़ेल होता है।
+`app` फ़िक्स्चर टेस्ट के [`context`](/reference/context) में टेस्ट हो रहा ऐप है:
+वेब पर ब्राउज़र के टैब, डिवाइस पर पिन किया गया ऐप, Electron, या डेस्कटॉप। कोई
+चीज़ इसे अपने-आप नहीं खोलती: स्क्रीन पढ़ने या उस पर एक्शन चलाने से पहले टेस्ट
+`app.open()` या `screen.navigate()` कॉल करता है। `app.logs` और `app.errors` ऐप
+की सभी स्क्रीन से कंसोल आउटपुट और अनकॉट एरर इकट्ठा करते हैं। किसी एक टैब या
+विंडो के लिए
+[`screen.logs` और `screen.errors`](/reference/context#screen-logs-and-screen-errors)
+इस्तेमाल करें।
 
-```ts title="tests/billing.e2e.ts"
+```ts title="tests/settings.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('billing page', async ({ app, screen }) => {
-  await app.open('/settings/billing');
-  await expect(screen.getByRole('heading', { name: 'Billing' })).toBeVisible();
-  await app.screenshot('billing');
+test('settings open', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByRole('link', 'Settings').tap();
+  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
 });
 ```
+
+`app` फ़िक्स्चर और `context.app` एक ही ऑब्जेक्ट हैं। हटाए गए मेथड के लिए
+[0.26 से माइग्रेशन](#migration) देखें।
 
 ## रेफ़रेंस
 
+<Fold>
+
 | मेंबर | रिटर्न |
 | --- | --- |
-| [`baseUrl`](#baseurl) | `string \| undefined` |
 | [`open`](#open) | `Promise<void>` |
-| [`restart`](#restart) | `Promise<void>` |
-| [`clearState`](#clearstate) | `Promise<void>` |
-| [`back`](#back) | `Promise<void>` |
-| [`screenshot`](#screenshot) | `Promise<string>` |
-| [`startRecording`](#startrecording) | `Promise<void>` |
-| [`stopRecording`](#stoprecording) | `Promise<[RecordedVideo, ...RecordedVideo[]]>` |
-
-`open`, `restart`, और `clearState` की सीमा `timeout` से तय होती है। बाकी मेथड
-`actionTimeout` की सीमा में चलते हैं। दोनों [कॉन्फ़िग](/reference/config) से आते
-हैं: `timeout` का डिफ़ॉल्ट 120000 ms और `actionTimeout` का 30000 ms है। बचा हुआ
-टेस्ट टाइमआउट दोनों की ऊपरी सीमा तय करता है। `app` के मेथड हर कॉल के लिए अलग
-टाइमआउट ऑप्शन नहीं लेते।
-
-### `baseUrl`
-
-टारगेट के ऐप का रिज़ॉल्व किया हुआ बेस URL।
-
-```ts
-const health = await fetch(`${app.baseUrl}/api/health`);
-```
-
-- इसके अंत में स्लैश नहीं होता, इसलिए `${app.baseUrl}/path` एक स्लैश से जुड़ता
-  है।
-- जब `app.url` में पोर्ट `0` हो, तो `baseUrl` में रन से दिया गया पोर्ट होता
-  है।
-- जिस टारगेट में `app.url` डिक्लेयर न हो, वहाँ यह `undefined` होता है।
-  `@e2e-dev/web` से आने वाले `test` में इसका टाइप `string` होता है: `web()`
-  टारगेट में `app.url` हमेशा डिक्लेयर होता है।
+| [`close`](#close) | `Promise<void>` |
+| [`logs`](#logs) | `LogStream<LogEntry>` |
+| [`errors`](#errors) | `LogStream<AppError>` |
+| [इंजन के मेंबर](#engine-members) | इंजन के अपने |
 
 ### `open`
 
-ऐप खोलता है: डिक्लेयर किया गया URL, उसके सापेक्ष कोई पाथ, या कोई भी एब्सोल्यूट
-`http(s)` URL।
+ऐप खोलता है। वेब पर पहली कॉल `app.url` खोलती है। इसे दोबारा कॉल करने पर पहला
+टैब एक्टिव होता है और उसका मौजूदा URL बना रहता है। होम पर जाने के लिए
+`screen.navigate('/')` कॉल करें।
+
+मोबाइल पर [`app.open({ app })`](/reference/mobile#open) एक कॉल के लिए कोई दूसरा
+इंस्टॉल किया हुआ ऐप खोलता है। सादा `app.open()` पिन किए गए ऐप को सामने लाता है।
+Electron और डेस्कटॉप पर, अगर ऐप पहले से चल रहा है, तो यह फ़ोकस बदले बिना लौट
+आता है।
 
 ```ts
-await app.open(); // the target's app.url
-await app.open('/settings/billing'); // a path relative to app.url
-await app.open('https://example.com/login'); // any http(s) URL
+await app.open();
+await app.open({ restart: true }); // start the running app fresh, data kept
+await app.open({ timeout: 60_000 }); // default: the config's timeout
 ```
 
-डिवाइस टारगेट पर, जहाँ कोई URL नहीं होता, `open()` पिन किए गए ऐप को नए सिरे से
-लॉन्च करता है। जब टारगेट [`app.linkBase`](/reference/config#linkbase) डिक्लेयर
-करता है, तो पाथ ऐप में लिंक की तरह खुलता है; इसके बिना `APP_URL_REQUIRED` आता
-है। लिंक बेस के साथ कोई एब्सोल्यूट लिंक जैसा दिया गया है वैसा ही खुलता है,
-कस्टम ऐप स्कीम समेत।
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| `restart` | `boolean` | `false` |
+| `timeout` | `number` | कॉन्फ़िग का [`timeout`](/reference/config#timeout) |
+
+- `restart: true` उसी डेटा के साथ नए सिरे से शुरू करता है। वेब पर यह उसी ब्राउज़र
+  कॉन्टेक्स्ट में सारे टैब की जगह `app.url` पर एक नया टैब खोल देता है। बाकी इंजन
+  ऐप को बंद करके फिर से लॉन्च करते हैं।
+- इनके अलावा इंजन अपने ऑप्शन भी लेते हैं: मोबाइल
+  [`launchArguments` और `permissions`](/reference/mobile#app), Electron
+  [`launchArguments`, `env`, और `cwd`](/reference/electron#app)। ये लॉन्च पर
+  लागू होते हैं, इसलिए ऐप चलते समय `restart: true` के बिना इन्हें पास करना
+  `INVALID_ARGUMENT` देता है।
+- वेब पर कोई पाथ या डिवाइस पर कोई लिंक खोलने के लिए इसकी जगह
+  [`screen.navigate()`](/reference/screen#screen-navigate) कॉल करें। वह ऐप को भी
+  खोल देता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `APP_URL_REQUIRED` | पाथ दिया गया हो, लेकिन टारगेट में `app.url` (या डिवाइस पर `app.linkBase`) डिक्लेयर न हो। |
-| `POLICY_DENIED` | ऐसा URL जिसकी स्कीम `http:` या `https:` न हो। `about:blank` की इजाज़त है। जिस टारगेट में [`app.url` एक फ़ाइल हो](/reference/config#a-file-as-the-app), वहाँ उस फ़ाइल की डायरेक्टरी के बाहर का `file:` URL या किसी डायरेक्टरी का URL। `app.linkBase` वाले डिवाइस पर ऐसा लिंक जिसकी स्कीम `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, या `filesystem:` हो। |
-| `APP_UNREACHABLE` | ऐप URL तक पहुँचा नहीं जा सका। |
-| `ACTION_FAILED` | ऑपरेशन फ़ेल हो गया या टाइमआउट हो गया। |
-| `UNSUPPORTED_CAPABILITY` | URL वाले टारगेट पर `session.open` न हो, या बिना URL वाले टारगेट पर `session.restart` न हो। बिना `app.bundleId` वाले डिवाइस पर तब भी जब टारगेट का बिल्ड अभी इंस्टॉल न हुआ हो ([मोबाइल](/reference/mobile#the-app-under-test))। |
+| `INVALID_ARGUMENT` | कोई पाथ, कोई अनजान ऑप्शन, या ऐप चलते समय `restart: true` के बिना लॉन्च ऑप्शन। |
+| `APP_URL_REQUIRED` | ब्राउज़र पर खोलने के लिए कोई `app.url` नहीं है। |
+| `APP_UNREACHABLE` | ब्राउज़र पर `app.url` से कोई जवाब नहीं मिला। |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | ऑपरेशन या इंजन फ़ेल हो गया। |
+| `UNSUPPORTED_CAPABILITY` | बिना `app.bundleId` वाले डिवाइस पर बिल्ड अभी इंस्टॉल नहीं हुआ ([मोबाइल](/reference/mobile#the-app-under-test))। |
 
-### `restart`
+### `close`
 
-एक्ज़ीक्यूशन कॉन्टेक्स्ट फिर से बनाता है और सेव किया हुआ स्टेट बनाए रखता है। फिर
-अगर टारगेट में बेस URL डिक्लेयर है, तो ऐप को उस बेस URL पर दोबारा खोलता है।
+ऐप बंद करता है और कॉन्टेक्स्ट बनाए रखता है। अगली `app.open()` कॉल इसे नए सिरे से
+शुरू करती है।
 
 ```ts
-await app.restart();
+await app.close();
+await app.open(); // a fresh start, storage kept
 ```
+
+| इंजन | `close()` |
+| --- | --- |
+| `web()` | सारे टैब बंद करता है। कुकी, स्टोरेज, रूट, डायलॉग हैंडलर, और इनिट स्क्रिप्ट बने रहते हैं। `screen.navigate()` वही `screen` दोबारा खोलता है। |
+| `mobile()` | पिन किए गए ऐप को बंद करता है, चाहे कोई दूसरा ऐप सामने हो। उसका डेटा बना रहता है। |
+| `electron()` | ऐप को क्विट करता है। उसका `userDataDir` बना रहता है। |
+| `desktop()` | ऐप को क्विट करता है। |
+
+- यह `{ timeout }` लेता है।
+- जो ऐप खुला नहीं है उसे बंद करने पर कुछ नहीं होता।
+- इसके बाद, ऐप के दोबारा खुलने तक स्क्रीन के सारे रीड और एक्शन `APP_NOT_OPEN` से
+  फ़ेल होते हैं। वेब पर `screen.isClosed()` की वैल्यू `true` होती है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | ऑपरेशन या इंजन फ़ेल हो गया। |
-| `UNSUPPORTED_CAPABILITY` | `session.restart` न हो, या बिना `app.bundleId` वाले डिवाइस पर बिल्ड अभी इंस्टॉल न हुआ हो। |
+| `UNSUPPORTED_CAPABILITY` | इंजन ऐप बंद नहीं कर सकता, या डेस्कटॉप पर ऐसी कॉपी जिससे सेशन अटैच हुआ था। |
 
-### `clearState`
+### `logs`
 
-सेव किया हुआ क्लाइंट स्टेट साफ़ करता है और एक्ज़ीक्यूशन कॉन्टेक्स्ट फिर से बनाता
-है। फिर अगर टारगेट में बेस URL डिक्लेयर है, तो ऐप को उस बेस URL पर दोबारा खोलता
-है।
+अटेम्प्ट के दौरान ऐप के हर टैब या विंडो से कंसोल आउटपुट इकट्ठा करता है, सबसे
+पुराने से शुरू करके।
 
 ```ts
-test.beforeEach(async ({ app }) => {
-  await app.clearState();
+await screen.navigate('/checkout');
+const afterOpen = app.logs.watch();
+
+await screen.getByRole('button', 'Place order').tap();
+await expect(screen.getByText('Order placed')).toBeVisible();
+
+const errors = (await afterOpen.snapshot()).filter((entry) => entry.level === 'error');
+expect(errors).toEqual([]);
+```
+
+`LogStream<T>` में तीन मेथड होते हैं:
+
+- `snapshot()` स्ट्रीम में अब तक आई सभी एंट्री का नया ऐरे लौटाता है, सबसे पुरानी
+  पहले। हर कॉल एक `app.logs.snapshot` स्टेप रिकॉर्ड करती है।
+- `watch()` एक नई स्ट्रीम लौटाता है जो सिर्फ़ इस कॉल के बाद आने वाली एंट्री
+  इकट्ठा करती है।
+- `subscribe(listener, { signal }?)` स्ट्रीम की हर एंट्री के साथ `listener` को
+  कॉल करता है, सबसे पुरानी पहले, और फिर हर नई एंट्री आते ही। यह तब रुकता है जब
+  आप लौटाया गया फ़ंक्शन कॉल करें, जब `signal` अबॉर्ट हो, या जब अटेम्प्ट खत्म हो।
+  मौजूदा एंट्री `subscribe()` लौटने के ठीक बाद आती हैं, ताकि लिसनर अपनी पहली
+  एंट्री से ही लौटाया गया फ़ंक्शन कॉल कर सके। हर लिसनर को एंट्री उसी क्रम में
+  मिलती हैं जिसमें स्ट्रीम उन्हें रखती है, भले ही कोई लिसनर खुद लॉग करे। सिर्फ़
+  नई एंट्री पाने के लिए `watch().subscribe(...)` कॉल करें। `listener` जो भी थ्रो
+  या रिजेक्ट करे, e2e उसे अनदेखा कर देता है, इसलिए फ़ेल होने वाला लिसनर बाद की
+  एंट्री नहीं रोकता और अटेम्प्ट को फ़ेल नहीं करता।
+
+```ts
+const warnings: string[] = [];
+const stop = app.logs.subscribe((entry) => {
+  if (entry.level === 'warning') warnings.push(entry.text);
 });
+
+await screen.getByRole('button', 'Sync').tap();
+await expect(screen.getByText('Synced')).toBeVisible();
+stop();
+expect(warnings).toEqual([]);
 ```
 
-| क्या थ्रो होता है | कब |
-| --- | --- |
-| `ACTION_FAILED`, `ENGINE_FAILURE` | ऑपरेशन या इंजन फ़ेल हो गया। |
-| `UNSUPPORTED_CAPABILITY` | `session.reset` न हो, या बिना `app.bundleId` वाले डिवाइस पर बिल्ड अभी इंस्टॉल न हुआ हो। |
+व्यवहार:
 
-<Warning>
-सीरियल ग्रुप के अंदर `clearState` चलाने से वह शेयर्ड स्टेट खत्म हो जाता है जिस
-पर पूरा ग्रुप निर्भर है। इसके बजाय इसे साधारण ग्रुप के `beforeEach` में इस्तेमाल
-करें।
-</Warning>
-
-### `back`
-
-एक कदम पीछे जाता है।
-
-```ts
-await app.back();
-```
-
-| क्या थ्रो होता है | कब |
-| --- | --- |
-| `APP_NOT_OPEN` | `app.open()` अभी नहीं चला है, या इंजन ने इनवैलिड स्टेट रिपोर्ट किया। |
-| `ACTION_FAILED` | ऑपरेशन फ़ेल हो गया या टाइमआउट हो गया। |
-| `UNSUPPORTED_CAPABILITY` | `session.back` नहीं है। |
-
-### `screenshot`
-
-रेडैक्ट किया हुआ सबूत स्क्रीनशॉट कैप्चर करता है और उसका पाथ लौटाता है।
-
-```ts
-const shot = await app.screenshot('after-checkout');
-```
-
-- यह फ़ाइल अटेम्प्ट आर्टिफ़ैक्ट के रूप में `screenshots/` के अंदर बनती है। लौटाया
-  गया पाथ एब्सोल्यूट होता है। रिपोर्ट आर्टिफ़ैक्ट रूट के सापेक्ष पाथ रिकॉर्ड करती
+- मौजूदा कॉन्टेक्स्ट के हर टैब और विंडो से एंट्री इकट्ठा करता है, बंद हो चुके
+  टैब/विंडो समेत, और नेविगेशन, `app.open({ restart: true })`, `app.close()`, और
+  `context.storage.clear()` के पार भी। किसी एक टैब या विंडो के लिए
+  [`screen.logs`](/reference/context#screen-logs-and-screen-errors) इस्तेमाल
+  करें।
+- `app.open()` से पहले `snapshot()` `APP_NOT_OPEN` थ्रो करने के बजाय `[]` लौटाता
   है।
-- `list` रिपोर्टर की समरी `Screenshots` रो में ज़्यादा से ज़्यादा 10 फ़ाइलों के
-  नाम दिखाती है, और बाकी की गिनती बताती है। इस रो में
-  [`locator.screenshot`](/reference/screen#screenshot) की फ़ाइलें भी शामिल होती
-  हैं।
-- `label` स्टेप का नाम रखता है और फ़ाइल के नाम में जुड़ता है।
-- पेज नेविगेट होते समय लिया गया स्क्रीनशॉट उस वक्त दिख रहे डॉक्यूमेंट को कैप्चर
-  करता है।
+- ज़्यादा से ज़्यादा 500 `error` और `warning` एंट्री और 500 `info` और `debug`
+  एंट्री रखता है। हर सीमा पार होने पर उस ग्रुप की सबसे पुरानी एंट्री हटा देता
+  है, ताकि ज़्यादा वर्बोज़ आउटपुट कभी किसी एरर को बाहर न धकेले।
+- `at` वह ISO 8601 टाइमस्टैम्प है जब e2e को एंट्री मिली। उपलब्ध होने पर
+  `location` में सोर्स `url` (कोई URL, फ़ाइल पाथ, या `node:...` जैसा रनटाइम
+  नाम) और 1-बेस्ड `line` और `column` नंबर होते हैं।
+- e2e एंट्री आने पर, हर `snapshot()` कॉल पर, और `subscribe()` लिसनर को देने से
+  पहले अटेम्प्ट के सीक्रेट से `text` और `location.url` छिपाता है, जिससे बाद में
+  सीखे गए सीक्रेट भी कवर हो जाते हैं।
+- e2e आने पर पहले रेडैक्शन के बाद 65,536 कैरेक्टर से लंबे किसी भी `text` या
+  `location.url` को काट देता है, ताकि वह `…[cut: <n> more characters]` पर खत्म
+  हो और ज़्यादा से ज़्यादा 65,536 कैरेक्टर लंबा रहे। बाद में सीखा गया सीक्रेट भी
+  मास्क हो जाता है जब कट में उसके पहले 8 या ज़्यादा कैरेक्टर बचे हों, या 16 से
+  छोटे सीक्रेट का आधा हिस्सा बचा हो।
+- हर अटेम्प्ट, रीट्राई, सीरियल ग्रुप मेंबर, और
+  [`launch` फ़िक्स्चर](/reference/context#launch) से खुला कॉन्टेक्स्ट खाली स्ट्रीम
+  से शुरू होता है।
+- जब [ट्रेस](/reference/config#trace) रखने वाला कोई अटेम्प्ट खत्म होता है, तो
+  e2e `logs` और `errors` में रखी गई चीज़ें
+  [हर क्लाइंट के लिए एक फ़ाइल](/reference/config#app-log-files) में लिखता है।
+- एंट्री एसिंक्रोनस तरीके से आती हैं। `snapshot()` कॉल करने से पहले उम्मीद के
+  मुताबिक UI बदलाव का इंतज़ार करें, या
+  [`expect.poll`](/reference/expect#polling-a-value) इस्तेमाल करें।
+- ब्राउज़र-विशिष्ट व्यवहार के लिए
+  [कंसोल लॉग और एरर](/reference/web#console-logs-and-errors) देखें। Electron पर
+  `app.logs` में `[main] ` प्रीफ़िक्स के साथ मेन-प्रोसेस का कंसोल आउटपुट भी शामिल
+  होता है, और `app.errors` में रेंडरर क्रैश।
+  [Electron कंसोल लॉग और एरर](/reference/electron#console-logs-and-errors)
+  देखें।
 
-| क्या थ्रो होता है | कब |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | इंजन स्क्रीनशॉट नहीं लेता। |
-| `POLICY_DENIED` | iOS और Android पर स्क्रीन पर मौजूद किसी सिक्योर फ़ील्ड के मास्क करने लायक बाउंड्स नहीं मिले। |
-| `ENGINE_FAILURE` | कैप्चर फ़ेल हो गया। |
+### `errors`
 
-<Note>
-स्क्रीनशॉट सिर्फ़ सिक्योर फ़ील्ड को मास्क करता है, `Secret` भरने के बाद भी। ऐप
-सीक्रेट को कहीं और दिखाए, तो वह इमेज में दिखेगा।
-[सीक्रेट भरने के बाद स्क्रीनशॉट](/reference/security#screenshots-after-a-secret-fill)
-देखें।
-</Note>
-
-### `startRecording`
-
-`stopRecording` कॉल होने तक स्क्रीन रिकॉर्ड करना शुरू करता है।
-
-```ts
-test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
-  await app.open();
-  await app.startRecording({ name: 'dialog' });
-  await screen.getByRole('button', 'Open').tap();
-  await expect(screen.getByRole('dialog')).toBeVisible();
-  const [video] = await app.stopRecording();
-});
-```
-
-- एक समय पर एक ही रिकॉर्डिंग चल सकती है। इंजन में एक ही रिकॉर्डर होता है, इसलिए
-  टेस्ट पर `video: 'off'` सेट करें: टेस्ट का [वीडियो](/reference/config#video)
-  रिकॉर्ड हो रहा हो तो शुरू करना फ़ेल हो जाता है। इसमें `--video`,
-  `retain-on-failure`, और वे रीट्राई भी शामिल हैं जिन्हें `on-first-retry`
-  रिकॉर्ड करता है।
-- टेस्ट खत्म होने पर भी चल रही रिकॉर्डिंग रोककर सेव कर ली जाती है।
-- टेस्ट के वीडियो की तरह यह रिकॉर्डिंग भी कुछ मास्क नहीं करती।
-
-| क्या थ्रो होता है | कब |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | टेस्ट का वीडियो रिकॉर्ड हो रहा है, या इंजन वीडियो रिकॉर्ड नहीं करता। |
-| `INVALID_ARGUMENT` | कोई दूसरी रिकॉर्डिंग पहले से चल रही है। |
-
-### `stopRecording`
-
-रिकॉर्डिंग रोकता है और उसके वीडियो प्ले ऑर्डर में लौटाता है।
+अटेम्प्ट के दौरान ऐप के हर टैब या विंडो से अनकॉट एरर और अनहैंडल्ड प्रॉमिस
+रिजेक्शन इकट्ठा करता है, सबसे पुराने से शुरू करके।
 
 ```ts
-const [video] = await app.stopRecording();
-if ('path' in video) console.log(video.path);
+await screen.navigate('/checkout');
+await screen.getByRole('button', 'Place order').tap();
+await expect(screen.getByText('Order placed')).toBeVisible();
+expect(await app.errors.snapshot()).toEqual([]);
 ```
 
-- वीडियो या तो अटेम्प्ट की `recordings/` डायरेक्टरी में एक फ़ाइल (`path`,
-  एब्सोल्यूट) होता है जिसका नाम `001-<name>.<ext>` होता है, या फिर एक `url` जब
-  कोई होस्टेड ब्राउज़र या डिवाइस रिकॉर्डिंग रखता है।
-- एक ही वीडियो होता है। वेब स्क्रीनकास्ट इसके बजाय दिखाए गए हर पेज का एक
-  वीडियो लिखता है: एक्टिव टैब बदलने पर या पेज बदल दिए जाने पर
-  (`app.restart()`, `app.clearState()`) नया वीडियो शुरू होता है।
-- स्टेप हर वीडियो को ट्रेस में लिंक करता है।
+- [`logs`](#logs) जैसा ही `snapshot()`, `watch()`, और `subscribe()` व्यवहार,
+  सीक्रेट रेडैक्शन, और हर अटेम्प्ट पर खाली शुरुआत साझा करता है।
+- ज़्यादा से ज़्यादा 500 एरर रखता है और उस सीमा के बाद सबसे पुराना हटा देता है।
+- e2e `name`, `message`, और `stack` छिपाता है, और हर फ़ील्ड को लॉग एंट्री के
+  `text` की तरह 65,536 कैरेक्टर पर काटता है। गायब `name` या `stack` वैल्यू का
+  डिफ़ॉल्ट `''` होता है।
+- जब तक [`failOnAppError`](/reference/config#failonapperror) चालू न हो, अनकॉट
+  एरर टेस्ट को फ़ेल नहीं करते। किसी एक टेस्ट को उन पर फ़ेल करने के लिए उसके ऑप्शन
+  में [`{ failOnAppError: true }`](/reference/test#failonapperror) पास करें।
+  सिर्फ़ कुछ एरर पर फ़ेल करने के लिए `await app.errors.snapshot()` को फ़िल्टर करें
+  और जो बचे उस पर असर्ट करें।
+
+`logs` और `errors` ये थ्रो करते हैं:
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | कोई रिकॉर्डिंग नहीं चल रही। |
-| `ENGINE_FAILURE` | इंजन ने कोई वीडियो नहीं लिखा। |
+| `UNSUPPORTED_CAPABILITY` | टारगेट का इंजन `app.logs` या `app.errors` सपोर्ट नहीं करता (जैसे `@e2e-dev/mobile` और `@e2e-dev/desktop`)। |
+| `INVALID_ARGUMENT` | आप `snapshot()` या `watch()` को कोई आर्ग्युमेंट पास करें, या `subscribe()` को ऐसा लिसनर दें जो फ़ंक्शन न हो, कोई अनजान ऑप्शन दें, या ऐसा `signal` दें जो `AbortSignal` न हो। |
 
-## संबंधित
+<a id="baseurl" />
 
-सिर्फ़ ब्राउज़र के ऑपरेशन [`browser`](/reference/web) फ़िक्स्चर पर मिलते हैं, और
-डिवाइस के ऑपरेशन [`device`](/reference/mobile) पर।
+### इंजन के मेंबर
+
+टारगेट का इंजन `app` पर क्या जोड़ता है:
+
+| इंजन | मेंबर | रेफ़रेंस |
+| --- | --- | --- |
+| `web()` | `baseUrl` | [web](/reference/web#app) |
+| `mobile()` | `install`, `uninstall`, `isInstalled` | [mobile](/reference/mobile#app) |
+| `electron()` | `userDataDir`, `evaluate`, `menu` | [Electron](/reference/electron#app) |
+
+ब्राउज़र के बगल में रिक्वेस्ट भेजने के लिए `app.baseUrl` टारगेट का `app.url` है,
+रन के पोर्ट के साथ और बिना आख़िरी स्लैश के:
+
+```ts
+const health = await request.get(`${app.baseUrl}/api/health`);
+```
+
+</Fold>
+
+## जब ऐप खुला न हो
+
+पहली `app.open()` या `screen.navigate()` कॉल से पहले, और `app.close()` के बाद,
+हर इंजन पर स्क्रीन का हर रीड और एक्शन तुरंत `APP_NOT_OPEN` से फ़ेल होता है।
+`context.storage.clear()` और `context.storage.set()` चल रहे ऐप को बंद कर देते
+हैं और बंद ही छोड़ देते हैं, इसलिए उनके बाद `app.open()` कॉल करें।
+
+```ts
+await context.storage.clear();
+await app.open();
+```
+
+<a id="restart" />
+<a id="clearstate" />
+<a id="back" />
+<a id="screenshot" />
+<a id="startrecording" />
+<a id="stoprecording" />
+
+<a id="deprecated-members" />
+
+## माइग्रेशन
+
+`e2e` 0.27.0 में `app.open()` ऑप्शन लेता है। रनटाइम पर पाथ पास करने से
+`INVALID_ARGUMENT` थ्रो होता है। Electron और डेस्कटॉप `screen.navigate()` को
+`UNSUPPORTED_CAPABILITY` से मना करते हैं। डेस्कटॉप `screen.back()` को भी मना
+करता है।
+
+ब्राउज़र पर `screen` पहले टैब पर ही रहता है। किसी दूसरे टैब के लिए
+`context.waitForScreen()` या `context.newScreen()` से लौटाए गए स्क्रीन पर
+`navigate()` या `back()` कॉल करें, या `context.screens()` से कोई चुनें।
+
+| `App` से हटाया गया | उसकी जगह |
+| --- | --- |
+| `app.open(path)` (ब्राउज़र में एक्टिव टैब) | वेब और मोबाइल पर [`screen.navigate(path)`](/reference/screen#screen-navigate)। |
+| `app.restart()` | `app.open({ restart: true })` |
+| `app.clearState()` | [`context.storage.clear()`](/reference/context#storage), फिर `app.open()` |
+| `app.back()` (ब्राउज़र में एक्टिव टैब) | वेब, Electron, और मोबाइल पर [`screen.back()`](/reference/screen#screen-back)। |
+| `app.screenshot()` | [`screen.screenshot()`](/reference/screen#screen-screenshot) |
+| `app.startRecording()` | [`screen.startRecording()`](/reference/screen#screen-startrecording) |
+| `app.stopRecording()` | [`screen.stopRecording()`](/reference/screen#screen-stoprecording) |
+| `app.baseUrl` | सिर्फ़ `WebApp` पर। `@e2e-dev/web` से `test` इंपोर्ट करें या `createTest(config)` इस्तेमाल करें। |

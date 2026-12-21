@@ -1,21 +1,19 @@
 ---
 title: "@e2e-dev/core"
-description: "launch, होस्ट, सेशन, सेव किया गया स्टेट, और createAgent: बिना टेस्ट रनर के ब्राउज़र या डिवाइस चलाने वाले प्रोग्राम का API।"
+description: "@e2e-dev/core का API रेफ़रेंस, जिसमें launch, कॉन्टेक्स्ट, स्टोरेज, सीक्रेट, और एजेंट शामिल हैं, ऐसे प्रोग्राम के लिए जो बिना टेस्ट रनर के ब्राउज़र, डिवाइस, या Mac ऐप चलाता है।"
 ---
 
-`@e2e-dev/core` ऐसे प्रोग्राम का API है जो बिना टेस्ट रनर के ब्राउज़र या डिवाइस
-चलाता है। `launch` एक होस्ट लौटाता है, होस्ट सेशन खोलता है, और `createAgent`
-सेशन के ऊपर एक एजेंट जोड़ता है। [गाइड](/core) में हर एक का इस्तेमाल दिखाया गया
-है।
+`launch()` आपकी स्क्रिप्ट के लिए एक कॉन्टेक्स्ट खोलता है। कई कॉन्टेक्स्ट के बीच
+एक इंजन शेयर करने के लिए `launch()` को [`prepare(engine)`](#prepare) पास करें।
+ब्राउज़र, डिवाइस, और दूसरे टेस्ट रनर के उदाहरणों के लिए [गाइड](/core) देखें।
 
 ```ts title="prices.ts"
 import { launch } from '@e2e-dev/core';
 import { web } from '@e2e-dev/web/engine';
 
-await using shop = await launch(web(), { app: { url: 'https://shop.example.com' } });
-await using session = await shop.newSession();
-await session.app.open('/products/A-1001');
-console.log(await session.screen.getByTestId('sale-price').textContent());
+await using context = await launch(web(), { app: { url: 'https://shop.example.com' } });
+await context.screen.navigate('/products/A-1001');
+console.log(await context.screen.getByTestId('sale-price').textContent());
 ```
 
 ## रेफ़रेंस
@@ -24,29 +22,41 @@ console.log(await session.screen.getByTestId('sale-price').textContent());
 
 | इंपोर्ट | कहाँ से |
 | --- | --- |
-| [`launch`](#launch), [`SessionState`](#sessionstate), `isE2EError` | `@e2e-dev/core` |
-| [`createAgent`](#createagent), `defineTool` | `@e2e-dev/core/agent` |
+| [`launch`](#launch), [`prepare`](#prepare), [`secrets`](#secrets), `isE2EError` | `@e2e-dev/core` |
+| `defineTool`, `defineExecutor`, `builtInAgent` | `@e2e-dev/core/agent` |
 | `web` | `@e2e-dev/web/engine` |
 | `mobile` | `@e2e-dev/mobile/engine` |
 | `desktop` | `@e2e-dev/desktop/engine` |
+| `electron` | `@e2e-dev/electron/engine` |
 | `defineEngine` | `@e2e-dev/core/engine` |
 
 `@e2e-dev/core/lib/*` प्राइवेट है। इसके मॉड्यूल किसी भी रिलीज़ में बदल सकते हैं।
 
 ### लॉन्च करना
 
+<Fold>
+
 | फ़ंक्शन | रिटर्न |
 | --- | --- |
-| [`launch`](#launch) | `Promise<Host>` |
+| [`launch`](#launch) | `Promise<Context>` |
+| [`prepare`](#prepare) | `PreparedEngine` |
+| [`secrets`](#secrets) | `{ get(name): Secret }` |
 
 #### `launch`
 
-इंजन तैयार करता है और वह होस्ट लौटाता है जो उस पर सेशन खोलता है। `web()` का
-पहला लॉन्च ब्राउज़र डाउनलोड करता है।
+`launch(engine, options)` एक कॉन्टेक्स्ट लौटाता है। सीधा लॉन्च अपने इंजन का
+मालिक खुद होता है। कई लॉन्च में उसे दोबारा इस्तेमाल करने के लिए
+[प्रिपेयर्ड इंजन](#prepare) पास करें। `web()` का पहला लॉन्च ज़रूरत होने पर
+ब्राउज़र डाउनलोड करता है।
+
+`e2e` टेस्ट के अंदर भी, हर लॉन्च किए गए कॉन्टेक्स्ट को आप खुद बंद करते हैं।
+अपने-आप क्लीनअप और स्टेप, स्क्रीनशॉट, और वीडियो की रिपोर्टिंग के लिए टेस्ट का
+[`launch` फ़िक्स्चर](/reference/context#launch) इस्तेमाल करें।
 
 ```ts
-const shop = await launch(web(), {
+await using context = await launch(web(), {
   app: { url: 'https://shop.example.com' },
+  agents: { default: { model: gateway('anthropic/claude-sonnet-5-5') } },
   timeout: 10_000,
   artifactsDir: 'artifacts',
 });
@@ -54,52 +64,105 @@ const shop = await launch(web(), {
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
-| [`app`](#app) | `LaunchApp` | - |
-| `secrets` | `Record<string, string>` | - |
+| `name` | `string` | बिना नाम का |
+| `overrides` | इंजन-विशिष्ट ऑब्जेक्ट | इंजन के डिफ़ॉल्ट |
+| [`app`](#app) | `AppConfig` | - |
+| `secrets` | `SecretsConfig` | - |
+| `storage` | `Blob` | - |
+| `agents` | `AgentsConfig` | - |
+| `cache` | `CacheConfig \| CacheMode` | `'off'` |
 | `headed` | `boolean` | `false` |
 | [`timeout`](#timeout) | `number` | ऑपरेशन के हिसाब से |
 | `signal` | `AbortSignal` | - |
-| `handleSignals` | `boolean` | `true` |
-| `artifactsDir` | `string` | अस्थायी डायरेक्टरी |
+| `artifactsDir` | `string` | एक अस्थायी डायरेक्टरी |
 | `cwd` | `string` | `process.cwd()` |
-| `env` | `NodeJS.ProcessEnv` | `process.env` |
-| `onNotice` | `(message: string) => void` | - |
+| [`onEvent`](#onevent) | `(event: SessionEvent) => void` | - |
 
-- `secrets`: नाम के हिसाब से वैल्यू, हर एक कम से कम 6 कैरेक्टर की।
-  [सीक्रेट पास करें](/core#pass-secrets) देखें।
-- `headed`: ब्राउज़र विंडो दिखाता है। डिवाइस इसे अनदेखा करता है।
-- `signal`: लॉन्च को, और होस्ट पर चल रहे हर सेशन और ऑपरेशन को कैंसल करता है।
-- `handleSignals`: SIGINT, SIGTERM, और SIGHUP पर होस्ट बंद करता है, फिर सिग्नल
-  को प्रोग्राम बंद करने देता है, जब तक प्रोग्राम खुद उस सिग्नल को न सुन रहा हो।
-- `artifactsDir`: `cwd` के सापेक्ष वह जगह जहाँ स्क्रीनशॉट, डाउनलोड, और रिकॉर्डिंग
-  जाते हैं। होस्ट बंद होने पर डिफ़ॉल्ट डायरेक्टरी डिलीट हो जाती है।
-- `cwd`: वह डायरेक्टरी जिससे अपलोड पाथ, `artifactsDir`, और एजेंट की कैश
-  डायरेक्टरी रिज़ॉल्व होती हैं।
-- `onNotice`: ऑपरेशन के बाहर की प्रोग्रेस, जैसे ब्राउज़र डाउनलोड या डिवाइस लीज़।
+एक स्थिर `name` रीप्ले रिकॉर्डिंग को फ़्लो के हिसाब से अलग रखता है। 1 से 64
+ASCII अक्षर, अंक, अंडरस्कोर, डॉट, या हाइफ़न इस्तेमाल करें। डॉट के अलावा कम से कम
+एक कैरेक्टर रखें। नाम न देने पर रीप्ले key `default` इस्तेमाल होती है।
+
+किसी एक क्लाइंट के लिए सेटिंग बदलने के लिए `overrides` में एक सादा JSON ऑब्जेक्ट
+पास करें। TypeScript इंजन से ही मान्य फ़ील्ड समझ लेता है। हेल्पर को टाइप करने के
+लिए `@e2e-dev/core` से `EngineOverridesOf<E>` इस्तेमाल करें। कोर `undefined` पर
+सेट प्रॉपर्टी हटा देता है और ऐरे के अंदर `undefined` एंट्री मना कर देता है।
+
+- [`@e2e-dev/web`](/reference/web#per-context-options) `viewport`, `locale`,
+  `timezoneId`, और लोकल ब्राउज़र के लिए `dedicatedProcess` स्वीकार करता है।
+  रीप्ले लागू हुई सेटिंग इस्तेमाल करता है। जैसे, वही व्यूपोर्ट `web()` पर सेट
+  करें या `overrides` में, वही रिकॉर्डिंग इस्तेमाल होती है। आप सेव किया गया
+  स्टोरेज अलग व्यूपोर्ट पर भी रीस्टोर कर सकते हैं। पर्सिस्टेंट ब्राउज़र कॉन्टेक्स्ट
+  `locale` और `timezoneId` मना कर देते हैं।
+- [`@e2e-dev/mobile`](/reference/mobile#device-option) लोकल डिवाइस के लिए
+  `device` स्वीकार करता है।
+- `secrets`: नाम के हिसाब से वैल्यू, हर एक कम से कम 6 कैरेक्टर की, या ऐसा
+  फ़ंक्शन जो ऐसी वैल्यू लौटाए, जैसा `config.secrets` लेता है।
+  [`secrets.get(name)`](#secrets) से कोई वैल्यू पढ़ें। यहाँ दी गई वैल्यू
+  `E2E_SECRET_<NAME>` वेरिएबल पर भारी पड़ती है। `undefined` एंट्री वह वेरिएबल
+  पढ़ती है।
+- `storage`: उसी इंजन और ऐप के किसी कॉन्टेक्स्ट पर
+  [`context.storage.get()`](#storage) ने जो पढ़ा था, उसे नए कॉन्टेक्स्ट में
+  रीस्टोर किया जाता है। एक ही प्रोसेस में वही `Blob` ऑब्जेक्ट वैसे ही जाँचा जाता
+  है जैसे [`storage.set`](#storage) जाँचता है।
+- `agents`: वे एजेंट जिन्हें [`context.agent`](#agent) चलाता है, ठीक वैसे जैसे
+  [`agents` एंट्री](/reference/config#agents) उन्हें डिक्लेयर करती है:
+  `{ default: { model } }`। `defineTool` वैल्यू सीधे इस्तेमाल करें। सिर्फ़ रनर का
+  कॉन्फ़िग टूल फ़ैक्टरी स्वीकार करता है। AI SDK पहली एजेंट कॉल पर लोड होता है।
+- `cache`: `agent.act` का रीप्ले कैश, जैसा [कॉन्फ़िग का `cache`](/reference/config)
+  डिक्लेयर करता है। [रिकॉर्ड किए गए स्टेप रीप्ले करें](/core#replay-recorded-steps)
+  देखें।
+- `headed`: ब्राउज़र विंडो दिखाता है, या खुलने पर डेस्कटॉप ऐप को सामने लाता है।
+  डिवाइस इसे अनदेखा करता है।
+- इस कॉन्टेक्स्ट को खोलने और इसके ऑपरेशन कैंसल करने के लिए `signal` के रूप में
+  `AbortSignal` पास करें। कैंसलेशन पेंडिंग लॉन्च के सेटल होने और लौटाए गए किसी
+  भी हैंडल के बंद होने का इंतज़ार करता है। हर इंतज़ार का अपना क्लीनअप टाइमआउट
+  होता है। बाकी कॉन्टेक्स्ट खुले रहते हैं। आपको जो कॉन्टेक्स्ट पहले ही मिल चुका है
+  उसे खुद बंद करें।
+- `artifactsDir` में स्क्रीनशॉट, डाउनलोड, और रिकॉर्डिंग रखे जाते हैं। इंजन बंद
+  करने पर उसकी अस्थायी डायरेक्टरी हट जाती है। अगर हटाना फ़ेल हो, तो `dispose()`
+  पाथ और कारण को `onEvent` के ज़रिए `notice` के रूप में रिपोर्ट करता है, या
+  लिसनर न होने पर `process.emitWarning()` से। सिर्फ़ बाकी क्लीनअप फ़ेलियर
+  रिजेक्शन का कारण बनते हैं। आपकी बताई डायरेक्टरी बनी रहती है।
+- `cwd` अपलोड पाथ, `artifactsDir`, और कैश डायरेक्टरी के लिए बेस सेट करता है।
+- [`onEvent`](#onevent) इंजन पर हर कॉन्टेक्स्ट के इवेंट पाता है।
+
+`launch` कोई सिग्नल हैंडलर इंस्टॉल नहीं करता। Ctrl-C के लिए अपने `SIGINT` हैंडलर
+में सिग्नल अबॉर्ट करें और हर कॉन्टेक्स्ट को `await using` या `finally` में बंद
+करें।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | पहला आर्ग्युमेंट इंजन नहीं है, या कोई ऑप्शन या `app` key अनजान है। |
-| `INVALID_CONFIG` | इंजन ऐप को मना कर दे: बिना `app.url` के `web()`, या बिना `app.bundleId` और `app.appPath` के `mobile()`। |
-| `WORKER_PROTOCOL` | इस इंजन इंस्टेंस का मालिक कोई दूसरा होस्ट है। फ़ैक्टरी फिर से कॉल करें: `launch(web())`। |
+| `INVALID_ARGUMENT` | इनवैलिड इंजन या नाम, अनजान ऑप्शन, इनवैलिड या नॉन-JSON `overrides`, इनवैलिड `storage` या `signal`, या `command` या `readyUrl` वाला `app`। प्रिपेयर्ड लॉन्च उन सेटिंग को भी मना कर देता है जो `prepare()` की हैं। |
+| `POLICY_DENIED` | `overrides` में कोई `Secret` है। |
+| `CANCELLED` | सिग्नल अबॉर्ट हुआ या प्रिपेयर्ड इंजन बंद है। |
+| `UNSUPPORTED_CAPABILITY` | इंजन खुले कॉन्टेक्स्ट के साथ एक और कॉन्टेक्स्ट नहीं खोल सकता। |
+| `ENGINE_FAILURE` | रनटाइम स्लॉट अस्थायी रूप से व्यस्त है या कैंसल हुआ रिज़र्वेशन अभी रिलीज़ हो रहा है। अगर कॉन्टेक्स्ट खोलते समय क्लीनअप फ़ेल हुआ या लॉन्च टाइमआउट हुआ, तो प्रिपेयर्ड इंजन डिस्पोज़ करके नया प्रिपेयर करें। |
+| `SESSION_MISMATCH` | `storage` ऐसा `Blob` है जिसे इस प्रोसेस ने दूसरे इंजन, इंजन वर्ज़न, या ऐप पर पढ़ा था। |
+| `SESSION_EXPIRED` | `storage` ऐसा `Blob` है जिसे इस प्रोसेस ने पढ़ा था और उसका स्टोरेज एक्सपायर हो चुका है। |
+| `SESSION_INVALID` | `storage` में इंजन का लिखा कोई स्टोरेज नहीं है। |
+| `INVALID_CONFIG` | `app.environment` इनवैलिड है या इंजन ऐप को मना कर देता है, जैसे बिना `app.url` के `web()`, बिना `app.bundleId` या `app.appPath` के `mobile()` या `desktop()`, `app.url`, `app.permissions`, या ऐसे `app.appPath` वाला `desktop()` जो macOS `.app` या Windows `.exe` न हो, या कोई ऐसी `app` key जिसे इंजन नहीं लेता। |
 
 <a id="app" />
 
 ##### `app`
 
-ब्राउज़र पर `app.open()` क्या खोलता है, या डिवाइस पर क्या लॉन्च करता है।
+ब्राउज़र पर `screen.navigate()` क्या खोलता है, या डिवाइस या कंप्यूटर पर क्या
+लॉन्च होता है।
 
 | फ़ील्ड | किसके लिए | मतलब |
 | --- | --- | --- |
-| `url` | `web()` | ऐप का URL। `app.open(path)` इसी के सापेक्ष रिज़ॉल्व होता है। |
-| `bundleId` | `mobile()` | लॉन्च करने वाला इंस्टॉल्ड ऐप। |
-| `appPath` | `mobile()` | वह ऐप बिल्ड जिस पर प्रोग्राम चलता है, एक `.app` या `.apk`। [कॉन्फ़िग](/reference/config#apppath) देखें। |
-| `linkBase` | `mobile()` | वह बेस जिससे `app.open(path)` पाथ जोड़कर लिंक के रूप में खोलता है। [कॉन्फ़िग](/reference/config#linkbase) देखें। |
-| `identity` | दोनों | सेव स्टेट और रिकॉर्डिंग के लिए ऐप का नाम। डिफ़ॉल्ट: URL या बंडल id। |
-| `launchArguments` | `mobile()` | वे आर्ग्युमेंट जिनके साथ ऐप लॉन्च होता है, लिस्ट या ऑब्जेक्ट। [कॉन्फ़िग](/reference/config#launcharguments) देखें। |
-| `permissions` | दोनों | देने या मना करने वाली परमिशन, या `'all'`, जिससे इंजन जितनी परमिशन दे सकता है वे सब मिल जाती हैं। देखें [कॉन्फ़िग](/reference/config#permissions)। |
+| `url` | `web()` | ऐप का URL। `screen.navigate(path)` इसी के सापेक्ष रिज़ॉल्व होता है। |
+| `basicAuth` | `web()` | `url` के ऑरिजिन के लिए HTTP Basic क्रेडेंशियल। [कॉन्फ़िग](/reference/config#basicauth) देखें। |
+| `bundleId` | `mobile()`, `desktop()` | लॉन्च करने वाला इंस्टॉल्ड ऐप। |
+| `appPath` | `mobile()`, `desktop()`, `electron()` | मोबाइल बिल्ड, डेस्कटॉप पर macOS `.app` या Windows `.exe`, या Electron ऐप डायरेक्टरी या एंट्री फ़ाइल। [कॉन्फ़िग](/reference/config#apppath) देखें। |
+| `linkBase` | `mobile()` | वह बेस जिससे `screen.navigate(path)` पाथ जोड़कर लिंक के रूप में खोलता है। [कॉन्फ़िग](/reference/config#linkbase) देखें। |
+| `identity` | सभी | रिकॉर्डिंग के लिए ऐप का नाम। डिफ़ॉल्ट: HTTP(S) `url` के लिए उसका ऑरिजिन और बेस पाथ; `file:` `url` के लिए फ़ाइल का URL; बिना `url` के `bundleId`, वरना `appPath`। [कॉन्फ़िग](/reference/config#identity) देखें। |
+| [`environment`](/reference/config#environment) | सभी | एनवायरनमेंट के हिसाब से रिकॉर्डिंग और सेशन अलग रखता है। `'test'`, `'staging'`, या `'production'` स्वीकार करता है। लोकल होस्ट, फ़ाइल URL, या बिना URL के डिफ़ॉल्ट `'test'` होता है, और बाकी मामलों में `'production'`। |
+| `launchArguments` | `mobile()`, `desktop()`, `electron()` | वे आर्ग्युमेंट जिनके साथ ऐप लॉन्च होता है। Electron स्ट्रिंग की लिस्ट लेता है। [कॉन्फ़िग](/reference/config#launcharguments) देखें। |
+| `permissions` | `web()`, `mobile()` | देने या मना करने वाली परमिशन, या `'all'`, जिससे इंजन जितनी परमिशन दे सकता है वे सब मिल जाती हैं। [कॉन्फ़िग](/reference/config#permissions) देखें। |
 
 <a id="timeout" />
+<a id="setdefaulttimeout" />
 
 ##### `timeout`
 
@@ -108,178 +171,234 @@ const shop = await launch(web(), {
 | ऑपरेशन | डिफ़ॉल्ट |
 | --- | --- |
 | कोई एक्शन, वेट, या रीड | 30000 |
-| `app.open()`, `app.restart()`, `app.clearState()` | 120000 |
+| `app.open()`, `screen.navigate()`, `context.storage.*` | 120000 |
+| `launch()` में इंजन शुरू होना | 60000 |
 | कोई एजेंट स्टेप | 120000, या कॉल का अपना `timeout` |
 
-`timeout` पहली दो रो सेट करता है। सेशन की कोई डेडलाइन नहीं होती।
+`timeout` पहली तीन रो सेट करता है। 1 से 2,147,483,647 मिलीसेकंड के बीच का
+पूर्णांक पास करें। कॉन्टेक्स्ट की कोई कुल डेडलाइन नहीं होती।
 
-### Host
+<a id="onevent" />
 
-| मेंबर | रिटर्न |
-| --- | --- |
-| `platform` | `string` |
-| [`newSession`](#newsession) | `Promise<Session>` |
-| [`secret`](#secret) | `Secret` |
-| [`close`](#dispose) | `Promise<void>` |
+##### `onEvent`
 
-`platform` `web`, `ios`, `android`, या किसी कस्टम इंजन का अपना लेबल होता है।
+लिसनर को इंजन शेयर करने वाले किसी भी कॉन्टेक्स्ट पर ऑपरेशन के बाहर की गतिविधि के
+लिए `SessionEvent` मिलता है। `@e2e-dev/core` से यह टाइप इंपोर्ट करें।
 
-#### `newSession`
+| `type` | फ़ील्ड | मतलब |
+| --- | --- | --- |
+| `notice` | `message` | प्रोग्रेस, जैसे ब्राउज़र डाउनलोड या डिवाइस लीज़। सीक्रेट छिपाए जाते हैं। |
+| `console` | `level`, `text`, `location?`, `traceOnly?` | ऐप के कंसोल की एक लाइन। |
+| `pageError` | `text`, `error?`, `traceOnly?` | कोई अनकॉट एरर, उपलब्ध होने पर उसके नाम, मैसेज, और स्टैक समेत। |
+| `network` | `method`, `url`, `status?`, `error?` | ऐसी रिक्वेस्ट जो फ़ेल हुई या जिसका जवाब एरर स्टेटस के साथ आया। |
+| `system` | `level`, `text` | जिस सिस्टम पर ऐप चल रहा है उसकी एक लाइन, जैसे कोई क्रैश। |
+| `navigation` | `line` | ऐप अपने-आप कहाँ गया। |
+| `error` | `error` | ऐसे पाथ पर फ़ेलियर जिसका किसी कॉल ने इंतज़ार नहीं किया, जैसे थ्रो करने वाला रूट हैंडलर। यह एरर पहले से चल रही कॉल को फ़ेल कर सकता है। वरना, उस कॉन्टेक्स्ट पर अगली कॉल इंजन तक पहुँचने से पहले ही फ़ेल हो जाती है। अगर `dispose()` तक एरर पेंडिंग रहे, तो डिस्पोज़ल फ़ेल होता है। |
 
-एक सेशन खोलता है: एक अलग ब्राउज़र कॉन्टेक्स्ट, या डिवाइस पर ऐप। एक होस्ट एक समय
-पर एक ही सेशन रखता है।
+हर इवेंट सीक्रेट छिपाए हुए आता है, जिसमें `app.basicAuth` पासवर्ड भी शामिल है।
+`error` उस एरर की कॉपी के रूप में आता है जिसका मैसेज और स्टैक छिपाया गया है और
+जिसमें उसका `cause` नहीं होता। `onEvent` जो भी थ्रो करे, या उसके लौटाए प्रॉमिस
+के रिजेक्ट होने पर जो भी आए, उसे अनदेखा कर दिया जाता है।
 
 ```ts
-const session = await shop.newSession({ state, signal: AbortSignal.timeout(60_000) });
+await using context = await launch(web(), {
+  app: { url: 'http://localhost:3000' },
+  onEvent: (event) => {
+    if (event.type === 'notice') console.log(event.message);
+    if (event.type === 'error') console.error(event.error);
+  },
+});
 ```
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| `state` | [`SessionState`](#sessionstate) | - |
-| `signal` | `AbortSignal` | - |
+<a id="newsession" />
+<a id="create" />
+
+#### `prepare`
+
+`prepare(engine, options?)` सिंक्रोनस रूप से एक `PreparedEngine` लौटाता है।
+पहला `launch()` इंजन शुरू करता है। अगर स्टार्टअप फ़ेल हो, तो प्रिपेयर्ड इंजन बंद
+करें और फिर से `prepare()` कॉल करें। डिफ़ॉल्ट रूप से लोकल `web()` कॉन्टेक्स्ट एक
+ब्राउज़र प्रोसेस शेयर करते हैं और उनकी कुकी और लोकल स्टोरेज अलग-अलग होते हैं।
+
+```ts
+import { launch, prepare } from '@e2e-dev/core';
+import { web } from '@e2e-dev/web/engine';
+
+const app = { url: 'https://shop.example.com' };
+await using browser = prepare(web(), { app });
+await using alice = await launch(browser, { name: 'alice' });
+await using bob = await launch(browser, { name: 'bob', overrides: { locale: 'de-DE' } });
+```
+
+`launch(browser, client)` सिर्फ़ `name`, `storage`, `signal`, और `overrides`
+(`ContextOptions`) स्वीकार करता है। बाकी सभी [लॉन्च ऑप्शन](#launch), जिनमें
+`app`, `agents`, और `headed` शामिल हैं, `prepare()` (`PrepareOptions`) को एक बार
+पास करें। पहला लॉन्च हर क्लाइंट के लिए वे सेटिंग रिज़ॉल्व करता है। उन्हें बदलने
+के लिए एक और इंजन प्रिपेयर करें।
+
+प्रिपेयर्ड इंजन लॉन्च के बीच खुला रहता है, यहाँ तक कि उसके सारे कॉन्टेक्स्ट बंद
+होने के बाद भी। `await browser.dispose()` बचे हुए किसी भी कॉन्टेक्स्ट को बंद
+करता है और इंजन रिलीज़ करता है। अपने-आप क्लीनअप के लिए `await using` इस्तेमाल
+करें, जिसमें कई समानांतर लॉन्च में से एक के फ़ेल होने का मामला भी शामिल है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `WORKER_PROTOCOL` | होस्ट पर पहले से कोई सेशन खुला है, या होस्ट बंद हो चुका है। |
-| `SESSION_MISMATCH` | `state` किसी दूसरे इंजन, प्लेटफ़ॉर्म, या ऐप पर सेव हुआ था। |
-| `SESSION_EXPIRED` | `state` की एक्सपायरी बीत चुकी है। |
+| `INVALID_ARGUMENT` | पहला आर्ग्युमेंट इंजन नहीं है, या सेटिंग में कोई क्लाइंट या अनजान ऑप्शन है। |
+| `AggregateError` | `dispose()` में क्लीनअप फ़ेलियर आते हैं, जिसमें किसी फ़ेल हुए लॉन्च के छोड़े गए फ़ेलियर भी शामिल हैं। |
 
-#### `secret`
+<a id="secret" />
 
-`fill` या एजेंट के params के लिए `launch` को पास किए गए सीक्रेट का हैंडल लौटाता
-है। अनजान नाम पर `SECRET_UNAVAILABLE` थ्रो होता है।
+#### `secrets`
+
+`secrets.get(name)` `launch` को पास किए गए सीक्रेट का हैंडल लौटाता है, `fill`,
+`app.basicAuth`, या एजेंट के पैरामीटर के लिए। जिस स्टेप को ऐसा नाम दिया जाए जो
+`launch` को नहीं मिला था, वह `SECRET_UNAVAILABLE` थ्रो करता है।
 
 ```ts
-await session.screen.getByLabel('Password').fill(shop.secret('SHOP_PASSWORD'));
+import { secrets } from '@e2e-dev/core';
+
+await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
-#### `close`
+</Fold>
 
-खुला हुआ सेशन बंद करता है, फिर इंजन। दूसरी कॉल कुछ नहीं करती। होस्ट डिस्पोज़ेबल
-भी है: `await using` इसे बंद कर देता है। अगर क्लीनअप फ़ेल हो, तो सारे फ़ेलियर का
-`AggregateError` थ्रो होता है।
+### कॉन्टेक्स्ट
 
-### Session
+`launch()` एक `Context<Engine>` लौटाता है। TypeScript इंजन का अनुमान लगा लेता
+है, इसलिए `launch(web())` आपको `context.cookies()` देता है और
+`launch(mobile(...))` आपको `context.setLocale()` देता है। हर इंजन के साथ काम
+करने वाले हेल्पर के लिए `@e2e-dev/core` से `Context` इंपोर्ट करें, या ब्राउज़र
+मेथड की ज़रूरत वाले हेल्पर के लिए `Context<WebEngine>` इस्तेमाल करें।
+
+[टेस्ट फ़िक्स्चर](/reference/context) `e2e` से `Context` इस्तेमाल करता है। यह हर
+कॉन्टेक्स्ट पर `name` और `target` जोड़ता है।
 
 | मेंबर | रिटर्न |
 | --- | --- |
 | `screen` | [`Screen`](/reference/screen) |
 | `app` | [`App`](/reference/app) |
+| [`agent`](#agent) | [`Agent`](/reference/agent) |
 | `platform` | `string` |
-| `browser` | [`Browser`](/reference/web), `web()` के साथ |
-| `device` | [`Device`](/reference/mobile), `mobile()` के साथ |
-| [`saveState`](#savestate) | `Promise<SessionState>` |
-| [`setDefaultTimeout`](#setdefaulttimeout) | `void` |
-| `close` | `Promise<void>` |
+| `metadata` | इंजन का अपना |
+| [`storage`](#storage) | `ContextStorage` |
+| [`dispose`](#dispose) | `Promise<void>` |
 
-`close` सेशन खत्म करता है, जैसे `await using` करता है। उस समय चल रही कोई भी कॉल
-`CANCELLED` से फ़ेल हो जाती है। कोई एक्शन, वेट, या `app` या एजेंट कॉल मैसेज में
-अपना नाम बताती है: `the session closed while app.open "/" was running`। `close`
-के बाद हर ऑपरेशन `CANCELLED` से फ़ेल होता है।
+- `platform` की वैल्यू `web`, `ios`, `android`, या किसी कस्टम इंजन का अपना लेबल
+  होती है।
+- टैब या विंडो वाले इंजन पर `screens()`, `waitForScreen()`, और `newScreen()`
+  बाकी स्क्रीन देते हैं। `context.screen` पहले पर ही रहता है।
+- फ़ेल हुआ ऑपरेशन छिपाए गए एरर के साथ रिजेक्ट होता है जिसे आप `isE2EError` से
+  पहचान सकते हैं। इसमें एक `code` होता है और कोई कच्चा `cause` नहीं होता। अगर
+  किसी कस्टम कोड में सीक्रेट हो, तो वह उस एरर कैटेगरी का जेनेरिक कोड बन जाता है।
+  अगर क्लीनअप फ़ेल हो, तो [`dispose()`](#dispose) `AggregateError` के साथ रिजेक्ट
+  होता है।
 
 <Note>
-  हर कॉल को await करें। जिस कॉल को कोई await नहीं करता, वह सेशन बंद होने पर
-  अनहैंडल्ड रिजेक्ट होती है और Node.js वहीं प्रोग्राम बंद कर देता है।
+  हर कॉल को await करें। जिस कॉल का कोई इंतज़ार नहीं करता, वह कॉन्टेक्स्ट बंद होने
+  पर अनहैंडल्ड रिजेक्ट होती है, और Node.js वहीं प्रोग्राम बंद कर देता है।
 </Note>
 
-#### `saveState`
+<Fold>
 
-सेशन की कुकी और स्टोरेज को मेमोरी में कैप्चर करता है। जिस इंजन के पास कैप्चर
-करने के लिए स्टेट न हो, जैसे `mobile()`, वह `UNSUPPORTED_CAPABILITY` थ्रो करता
-है।
+#### `agent`
 
-```ts
-const state = await session.saveState();
-```
-
-#### `setDefaultTimeout`
-
-अब से शुरू होने वाले ऑपरेशन का डिफ़ॉल्ट टाइमआउट मिलीसेकंड में सेट करता है:
-एक्शन, वेट, रीड, और ऐप ओपन और रीस्टार्ट।
+`launch` में नाम के हिसाब से एजेंट कॉन्फ़िगर करें। वही
+[एजेंट मेथड](/reference/agent) प्रोग्राम और टेस्ट दोनों में काम करते हैं। जब तक
+आप दूसरा एजेंट न चुनें, कॉल `default` इस्तेमाल करती हैं। बिल्ट-इन एजेंट बिना
+मॉडल के भी रिकॉर्डिंग रीप्ले कर सकता है। बिना मॉडल के लाइव कॉल
+`MODEL_UNAVAILABLE` थ्रो करती हैं।
 
 ```ts
-session.setDefaultTimeout(5_000);
-```
-
-### SessionState
-
-| मेंबर | रिटर्न |
-| --- | --- |
-| `engine` | `string` |
-| `platform` | `string` |
-| [`export`](#export) | `Promise<Uint8Array>` |
-| [`SessionState.import`](#sessionstate-import) | `Promise<SessionState>` |
-
-#### `export`
-
-32-बाइट key (AES-256-GCM) से स्टेट को ऐसे बाइट्स में एन्क्रिप्ट करता है जिन्हें
-आप डिस्क पर लिख सकते हैं। प्लेनटेक्स्ट एक्सपोर्ट नहीं होता।
-
-```ts
-const bytes = await state.export({ key });
-```
-
-इन बाइट्स में इंजन, प्लेटफ़ॉर्म, और सीक्रेट के नाम साफ़ टेक्स्ट में होते हैं।
-कुकी, स्टोरेज, और सीक्रेट की वैल्यू एन्क्रिप्टेड होती हैं।
-
-#### `SessionState.import`
-
-उन बाइट्स को डिक्रिप्ट करता है जो `export` ने लिखे थे।
-
-```ts
-const state = await SessionState.import(bytes, { key });
-```
-
-| क्या थ्रो होता है | कब |
-| --- | --- |
-| `SESSION_INVALID` | दूसरी key, बदला हुआ बाइट, या ऐसे बाइट्स जिन्हें `export` ने नहीं लिखा। |
-| `SESSION_EXPIRED` | स्टेट की एक्सपायरी बीत चुकी है। |
-| `INVALID_ARGUMENT` | key 32 बाइट की नहीं है। |
-
-### Agent
-
-| फ़ंक्शन | रिटर्न |
-| --- | --- |
-| [`createAgent`](#createagent) | एक एजेंट |
-
-#### `createAgent`
-
-किसी एक सेशन के ऊपर एजेंट बनाता है। `assert`, `waitFor`, और `extract`
-[agent फ़िक्स्चर](/reference/agent) जैसे ही हैं। `act` में एक फ़र्क है: `cache`
-के साथ यह `cacheKey` लेता है।
-
-```ts
-const agent = createAgent(session, {
-  model: gateway('anthropic/claude-sonnet-5-5'),
-  cache: { dir: '.shop-bot/cache' },
+await using cart = await launch(web(), {
+  name: 'add-to-cart',
+  app: { url },
+  agents: { shopper: { model } },
+  cache: 'read-write',
 });
-const step = await agent.act('Add the item to the cart', { cacheKey: 'add-to-cart' });
+await cart.screen.navigate('/products/A-1001');
+await cart.agent.act('Add the item to the cart', { agent: 'shopper' });
+await cart.screen.getByText('View cart').waitFor();
 ```
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| `model`, `judge`, `context`, और बाकी | एक [`agents` एंट्री](/reference/config#agents) | - |
-| [`cache`](#cache) | `AgentCacheOptions` | कोई कैश नहीं |
+<a id="createagent" />
 
-<a id="cache" />
+`createAgent` के ऑप्शन `launch(engine, { agents })` में ले जाएँ और `launch` पर
+`cache` सेट करें। `act` के `cacheKey` की जगह कॉन्टेक्स्ट `name` इस्तेमाल करें।
 
-##### `cache`
+<a id="sessionstate" />
+<a id="savestate" />
+<a id="export" />
+<a id="sessionstate-import" />
+
+#### `storage`
+
+कॉन्टेक्स्ट का पर्सिस्टेड स्टोरेज एक `Blob` के रूप में: ब्राउज़र पर कुकी और
+लोकल स्टोरेज, या
+[सपोर्टेड मोबाइल डिवाइस](/mobile#what-differs-from-the-web) पर ऐप डेटा।
+
+| मेथड | रिटर्न |
+| --- | --- |
+| `get()` | `Promise<Blob>` |
+| `set(storage)` | `Promise<void>` |
+| `clear()` | `Promise<void>` |
+
+`set` ऐप चल रहा हो तो उसे बंद करता है और पूरे स्टोरेज को `get()` के लौटाए हुए
+डेटा से बदल देता है। `clear` ब्राउज़र स्टोरेज साफ़ करता है या मोबाइल ऐप रीसेट
+करता है। iOS पर यह कीचेन आइटम वहीं रहने देता है, इसलिए ऐप साइन इन रह सकता है।
+दोनों ऐप को बंद छोड़ देते हैं। इसे फिर से `app.open()` से खोलें।
+
+ब्लॉब में क्रेडेंशियल साफ़ टेक्स्ट में होते हैं: इसे लॉग और वर्ज़न कंट्रोल से
+बाहर रखें। उसी प्रोसेस में रीस्टोर होने पर, `get()` का लौटाया वही `Blob` ऑब्जेक्ट
+उसे पढ़ने वाले कॉन्टेक्स्ट की सीक्रेट वैल्यू छिपाए रखता है, और किसी दूसरे इंजन,
+इंजन वर्ज़न, या ऐप के कॉन्टेक्स्ट पर `SESSION_MISMATCH` से तथा स्टोरेज एक्सपायर
+होने पर `SESSION_EXPIRED` से मना कर दिया जाता है। कॉपी (`blob.slice()`,
+`new Blob([blob])`) या डिस्क से लोड किए गए बाइट्स में इनमें से कुछ नहीं होता,
+इसलिए रीस्टोर करने वाले कॉन्टेक्स्ट पर सीक्रेट कॉन्फ़िगर करें। जिस ब्लॉब में इंजन
+का लिखा कोई स्टोरेज नहीं होता, उसे `SESSION_INVALID` से मना किया जाता है। `web()`
+पर वह एरर खुले टैब और उनके स्टोरेज को जस का तस छोड़ देता है। जिस इंजन में पढ़ने
+के लिए स्टोरेज न हो, जिसमें `storage` के बिना मोबाइल प्रोवाइडर भी शामिल है, वह
+`get` और `set` से `UNSUPPORTED_CAPABILITY` थ्रो करता है।
+
+```ts
+const storage = await context.storage.get();
+await using next = await launch(web(), { app, storage });
+```
+
+<a id="dispose" />
+
+#### `dispose`
+
+`await context.dispose()` इस कॉन्टेक्स्ट को बंद करता है। इसकी चल रही कॉल और बाद
+के ऑपरेशन `CANCELLED` से फ़ेल होते हैं। सीधा लॉन्च अपना इंजन भी रिलीज़ करता है।
+[प्रिपेयर्ड इंजन](#prepare) और उसके बाकी कॉन्टेक्स्ट खुले रहते हैं।
+
+`await using` ब्लॉक के अंत में `dispose()` कॉल करता है। बार-बार कॉल करने पर वही
+प्रॉमिस मिलता है। अगर क्लीनअप फ़ेल हो, तो `dispose()` `AggregateError` के साथ
+रिजेक्ट होता है। सीधे `dispose()` और ब्लॉक के अंत में डिस्पोज़ल, दोनों इसे
+रिपोर्ट करते हैं। अगर सीधा लॉन्च और उसका क्लीनअप दोनों फ़ेल हों, तो `launch()`
+दोनों को `AggregateError` में रिपोर्ट करता है।
+
+#### `cache`
+
+`launch` को मोड स्ट्रिंग या `CacheConfig` ऑब्जेक्ट पास करें। रीप्ले बंद रखने के
+लिए `cache` छोड़ दें। हर कॉन्टेक्स्ट लॉन्च की सेटिंग इस्तेमाल करता है।
 
 | फ़ील्ड | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
-| `dir` | `string` | `.e2e/cache` |
-| `mode` | `'read-write' \| 'read-only'` | `'read-write'` |
+| `dir` | `string` | `E2E_CACHE_DIR`, वरना `.e2e/cache` |
+| `mode` | `'read-write' \| 'read-only' \| 'off'` | `'read-write'`, `CI` सेट होने पर `'read-only'` |
 | `strict` | `boolean` | `false` |
 | `store` | [`CacheStore`](/cache) | फ़ाइल स्टोर |
 
-`cache` के साथ हर `act` या तो `{ cacheKey: '<name>' }` पास करता है, या लाइव
-चलने के लिए `{ cache: false }`। रिकॉर्डिंग कब सेव होती है, यह
+रिकॉर्डिंग की key कैसे बनती है और वह कब सेव होती है, यह
 [रिकॉर्ड किए गए स्टेप रीप्ले करें](/core#replay-recorded-steps) में बताया गया है।
+
+</Fold>
 
 ## संबंधित
 
 - [@e2e-dev/core गाइड](/core)
-- [screen](/reference/screen), [app](/reference/app), और
-  [agent](/reference/agent): सेशन और एजेंट में क्या-क्या होता है।
+- [screen](/reference/screen), [context](/reference/context), और
+  [agent](/reference/agent): कॉन्टेक्स्ट और एजेंट में क्या होता है।
 - [एरर](/reference/errors): हर एरर कोड।
 - [इंजन](/engines): अपना खुद का इंजन लिखें।

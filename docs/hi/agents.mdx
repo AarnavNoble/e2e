@@ -1,6 +1,6 @@
 ---
 title: एजेंट और पर्सोना
-description: एक सूट में कई एजेंट कॉन्फ़िगर करें, टेस्ट को उन पर पिन करें, और एक ही फ़्लो हर पर्सोना बनकर चलाएँ।
+description: "एक सूट में कई नाम वाले AI एजेंट कॉन्फ़िगर करें, हर एक का अपना मॉडल, निर्देश, और टूल हों, टेस्ट को उन पर पिन करें, और एक ही फ़्लो अलग-अलग पर्सोना बनकर चलाएँ।"
 "og:image": "https://e2e.com/docs/images/og/agents.png?v=94dc88725f"
 "twitter:image": "https://e2e.com/docs/images/og/agents.png?v=94dc88725f"
 ---
@@ -56,7 +56,7 @@ export default {
 | किस सवाल का जवाब | एक्शन करने वाला एजेंट कैसे काम करे? | यह ऐप चीज़ों को क्या कहता है? |
 | कौन पढ़ता है | सिर्फ़ act लूप | हर मॉडल कॉल: act टर्न भी, और `assert`, `waitFor` और `extract` के पीछे के जज मॉडल भी |
 | यहाँ क्या रखें | पर्सोना, कितनी सावधानी बरतनी है, ख़त्म करने से पहले क्या चेक करना है, अचानक आए डायलॉग से कैसे निपटना है | स्क्रीन और मेन्यू के नाम, कोई फ़ीचर कहाँ है, कौन सा बटन फ़ॉर्म सबमिट करता है, डोमेन के शब्द |
-| कहाँ सेट करें | `agents.<name>.system` | `agents.<name>.context`, ज़्यादा से ज़्यादा 16 KiB |
+| कहाँ सेट करें | `agents.<name>.system` | `agents.<name>.context`, ज़्यादा से ज़्यादा 16 KiB, जब तक `maxContextBytes` इसे न बढ़ाए |
 
 जज मॉडल को `system` कभी नहीं दिखता। इसलिए "फ़ॉर्म बंद होते ही स्टेप पूरा" जैसा
 निर्देश फ़ैसले का पैमाना नीचे नहीं कर सकता। सीधा नियम: जो बात इस ऐप पर किसी भी
@@ -113,14 +113,14 @@ bunx e2e run --agent buyer,admin
 import { describe, test } from 'e2e';
 
 describe('checkout as a first-time buyer', { agent: 'buyer' }, () => {
-  test('pays for one item', async ({ app, agent }) => { /* ... */ });
+  test('pays for one item', async ({ agent }) => { /* ... */ });
 
   describe('refunds', { agent: 'admin' }, () => {
     test('refunds the order', async ({ agent }) => { /* ... */ });
   });
 
-  test('reorders, and the admin approves', async ({ app, agent }) => {
-    await app.open('/orders');
+  test('reorders, and the admin approves', async ({ agent, screen }) => {
+    await screen.navigate('/orders');
     await agent.act('reorder the most recent order');
     // The admin's act call sees what the earlier steps of this test did.
     await agent.act('approve the pending reorder', { agent: 'admin' });
@@ -131,8 +131,7 @@ describe('checkout as a first-time buyer', { agent: 'buyer' }, () => {
 
 किसी टेस्ट ने जो एजेंट चुना है, `--agent` उसकी जगह नहीं लेता। टेस्ट या ग्रुप
 पर अनजान एजेंट हो, तो कलेक्शन के दौरान ही फ़ेल हो जाता है। कॉल पर अनजान
-एजेंट हो, तो `INVALID_ARGUMENT` थ्रो होता है। रिपोर्ट में हर स्टेप का एजेंट
-दर्ज होता है।
+एजेंट हो, तो वह स्टेप फ़ेल हो जाता है। रिपोर्ट में हर स्टेप का एजेंट दर्ज होता है।
 
 ## एक फ़्लो, कई पर्सोना
 
@@ -148,8 +147,8 @@ describe('checkout as a first-time buyer', { agent: 'buyer' }, () => {
 import { describe, test } from 'e2e';
 
 describe('checkout', { agent: ['buyer', 'admin'] }, () => {
-  test('pays for one item', async ({ app, agent }) => { /* runs once per persona */ });
-  test('applies a promo code', async ({ app, agent }) => { /* ... */ });
+  test('pays for one item', async ({ agent }) => { /* runs once per persona */ });
+  test('applies a promo code', async ({ agent }) => { /* ... */ });
 });
 ```
 

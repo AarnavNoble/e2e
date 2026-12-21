@@ -1,32 +1,37 @@
 ---
 title: Web
-description: Apunta el motor web a tu app o deja que el ejecutor la inicie, y ejecuta una suite en varios tamaños de viewport.
+description: "Prueba una app web en Chromium, Firefox o WebKit con @e2e-dev/web, apuntando a tu URL o a un servidor de desarrollo que inicia el ejecutor, en varios tamaños de viewport."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
+keywords: [browser, Chromium, Firefox, WebKit, Safari]
 ---
 
 `@e2e-dev/web` ejecuta tests en un navegador contra la URL de tu app. Para
-rutas, cookies, diálogos y descargas, consulta
-[Trabajar con el navegador](/reference/web).
+[rutas](/reference/web#route), [cookies](/reference/web#setcookies),
+[diálogos](/reference/web#ondialog) y
+[descargas](/reference/web#waitfordownload), consulta la
+[referencia del motor web](/reference/web).
 
 ## Iniciar tu app
 
-Define la URL de tu app en el `app` del destino. `app.open('/path')` se
-resuelve a partir de ella:
+Define la URL de tu app en el `app` del destino. `screen.navigate('/path')`
+se resuelve a partir de ella:
 
 ```ts title="Target fragment"
 engine: web(),
 app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
 ```
 
-Una URL sin esquema usa HTTPS, o HTTP para un host de loopback. HTTP sin cifrar
-solo funciona en un host de loopback.
+Una URL sin esquema usa HTTPS, o HTTP para un host de loopback. HTTP sin
+cifrar solo funciona en un host de loopback. Una URL `file:` abre
+[un archivo desde el disco](/reference/config#a-file-as-the-app), sin
+servidor.
 
 ### Deja que el ejecutor la inicie
 
-Añade `app.command` y el ejecutor inicia el servidor de desarrollo. Espera a
-que `app.url` responda y detiene el servidor que inició cuando la ejecución
-termina, falla o se interrumpe:
+Añade `app.command` y e2e inicia tu servidor de desarrollo, espera hasta que
+`app.url` responda y lo apaga cuando termina la ejecución (incluso en fallos
+o Ctrl-C):
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -52,34 +57,28 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-El comando se ejecuta sin shell: `executable` se busca en `PATH` y `args` se
-pasan tal como están escritos. El proceso hijo recibe solo `PATH`, `HOME`, las
-variables del directorio temporal, `inheritEnv` y `env`.
-
-| Opción | Para qué sirve |
+| Opción | Propósito |
 | --- | --- |
-| `reuseExisting: true` | Usa un servidor que ya se está ejecutando, como uno que inició una [sesión MCP](/coding-agents). En CI, e2e la ignora, y un servidor que ya responde da `APP_ALREADY_RUNNING`. |
-| `log` | Guarda el stdout y el stderr de la app en un archivo relativo al proyecto. Un error de arranque, o una salida inesperada durante `e2e run`, cita las líneas que cualquier proceso añadió al archivo desde que empezó el comando. Un log de hasta 40 líneas dentro de 8 KiB se cita entero; si no, la cita conserva hasta 20 líneas de cada extremo, con `[startup output omitted]` entre ellas, y en un log de más de 8 KiB esas líneas salen de sus primeros y últimos 4 KiB. Los valores de `command.env` y `inheritEnv` de al menos cuatro caracteres se ocultan en la cita. El archivo en sí no se oculta. |
-| `env` | Variables de entorno para la app. |
-| `inheritEnv` | Variables del host que se pasan cuando están definidas, por nombre o prefijo: `['DATABASE_URL', 'STRIPE_*']`. `env` tiene prioridad sobre ellas. |
-| `startupTimeout` | Cuánto esperar a que la app responda. 60 segundos por defecto. |
-| `readyUrl` | Se define junto a `command`, no dentro, para sondear un endpoint de salud en lugar de `app.url`. |
+| `reuseExisting: true` | Reutiliza un servidor en un puerto fijo, como uno iniciado por una [sesión MCP](/reference/mcp#running-tests-beside-a-session). En CI, e2e ignora esta opción y falla si la URL de disponibilidad ya responde. Para varios checkouts, [deja que el ejecutor elija el puerto](#let-the-runner-pick-the-port). |
+| `log` | Guarda stdout y stderr en un archivo relativo al proyecto. En un tiempo de espera de arranque agotado o una salida inesperada, e2e cita la salida reciente con censura limitada. El archivo guardado no se censura. |
+| `env` | Pasa variables a la app, o devuélvelas desde una función que lea tus [servicios](/services). |
+| `inheritEnv` | e2e no pasa el entorno completo del host. Copia las variables definidas por nombre o prefijo: `['DATABASE_URL', 'STRIPE_*']`. `env` tiene prioridad. |
+| `startupTimeout` | Aumenta cuánto tiempo espera e2e a que responda una app lenta. |
+| `app.readyUrl` | Defínelo junto a `command` para sondear un endpoint de salud en lugar de `app.url`. |
 
-Consulta la [referencia de `command`](/reference/config#command) para ver todas
-las opciones.
+Consulta la [referencia de `command`](/reference/config#command) para ver las
+reglas de ejecución, el entorno y tiempos de espera por defecto, y qué
+incluyen y censuran los extractos de log.
 
 <Note>
-El ejecutor inicia solo `app.command`. Inicia las bases de datos, los mocks y
-otros servicios antes de la ejecución, o haz que `app.command` sea un script
-que los inicie y sirva la app. Una API de servicios llegará en una versión
-posterior.
+Para iniciar una base de datos, un mock de API u otra dependencia antes de la
+app, añádelo como un [servicio](/services).
 </Note>
 
 ### Deja que el ejecutor elija el puerto
 
-Usa el puerto `0` para ejecutar varios checkouts sin conflicto de puertos. El
-ejecutor elige un puerto libre y reemplaza `{port}` en los `args` y el `env`
-del comando:
+Usa el puerto `0` para ejecutar varios checkouts sin conflictos de puertos.
+e2e elige un puerto libre y sustituye `{port}` en `args` y `env`:
 
 ```ts title="Target fragment"
 engine: web(),
@@ -103,8 +102,8 @@ Consulta [puertos libres](/reference/config#free-ports).
 ## Previews protegidas
 
 Usa `headers` para abrir una preview protegida o saltarte la página de
-advertencia de un túnel. Por ejemplo, una preview de Vercel acepta una cabecera
-para omitir la protección:
+advertencia de un túnel. Por ejemplo, una preview de Vercel acepta una
+cabecera para omitir la protección:
 
 ```ts title="Target fragment"
 engine: web({
@@ -118,26 +117,25 @@ app: {
 },
 ```
 
-El navegador añade `headers` solo a las solicitudes que empiezan en el origen
-de `app.url`: su esquema, host y puerto. Una solicitud las conserva a través de
-sus redirecciones, hacia cualquier origen. Para añadirlas a otro origen, como
-un host de API detrás de la misma protección, inclúyelo en
-`credentialOrigins`. Consulta
-[credenciales de solicitud](/reference/security#request-credentials). Para
-ngrok, usa `'ngrok-skip-browser-warning': '1'`.
-`app.identity` mantiene estable la identidad de la caché cuando cambia la URL
-de la preview.
+El navegador envía `headers` solo en las solicitudes que empiezan en el
+origen de `app.url`, y las conserva en redirecciones hacia cualquier origen.
+Para incluir otro origen, como un host de API detrás de la misma puerta,
+inclúyelo en `credentialOrigins` (consulta
+[credenciales de solicitud](/reference/security#request-credentials)). Para
+ngrok, usa `'ngrok-skip-browser-warning': '1'`. Definir `app.identity`
+mantiene estables las claves de la caché de reproducción cuando cambian las
+URL de preview.
 
 <Note>
 Definir `headers` desactiva la caché HTTP del navegador y bloquea los service
 workers.
 </Note>
 
-Usa `basicAuth` para la autenticación HTTP básica. El navegador responde a un
-desafío `401` del origen de `app.url` y de cada origen de
-`credentialOrigins`. WebKit responde a cualquier origen cuando uno de ellos usa
-un puerto por defecto, como una URL `https://` sin puerto, o tiene un host
-IPv6. Declara la contraseña en `secrets` y pasa `secrets.get(name)`:
+Para autenticación HTTP básica, define `app.basicAuth`. Responde a un `401`
+de `app.url` y de cualquier origen en `credentialOrigins` (en WebKit, de
+cualquier origen si uno de ellos usa un puerto por defecto o un host IPv6).
+Declara la contraseña en `secrets` y pasa `secrets.get(name)` para que e2e la
+mantenga fuera de los informes, los logs y la entrada del modelo:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -147,26 +145,24 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-El motor resuelve el secreto al iniciar cada intento, y el ejecutor lo mantiene
-fuera de los informes, los logs y lo que lee el agente. Un nombre no declarado
-hace fallar la carga de la configuración con `INVALID_CONFIG`. Una contraseña
-como cadena simple también funciona, pero e2e solo oculta una contraseña que
-venga de `secrets.get`.
+Una contraseña como cadena simple también funciona y se censura de la misma
+manera.
 
 ## Viewports
 
 Define un viewport en el destino para ejecutar una suite con ese tamaño, o
-llama a `browser.setViewport()` durante un test. El agente cambia el tamaño
+llama a `context.setViewport()` durante un test. El agente cambia el tamaño
 con su herramienta [`resize_viewport`](/reference/agent#action-tools).
 
 ### Un tamaño por destino
@@ -190,7 +186,8 @@ export default {
 ```
 
 Cada test se ejecuta en cada destino, con un resultado separado por nombre de
-destino. Cada reintento empieza con el tamaño del destino.
+destino, salvo que su opción [`targets`](#scoping-a-test-to-one-size) nombre
+algunos. Cada reintento empieza con el tamaño del destino.
 
 - Ejecuta un solo tamaño con `npx e2e run --target phone`. Lista los pares
   test-destino con `npx e2e list`.
@@ -198,6 +195,20 @@ destino. Cada reintento empieza con el tamaño del destino.
   desarrollo.
 - Un destino de dispositivo puede estar en la misma lista. Consulta la
   [referencia del motor móvil](/reference/mobile).
+
+### Pantallas de alta densidad
+
+`deviceScaleFactor` define cuántos píxeles del dispositivo dibujan un píxel
+CSS. Con 2, la página se renderiza como en una pantalla Retina, y las
+capturas de pantalla guardadas tienen el doble del tamaño del viewport por
+cada lado:
+
+```ts title="Target fragment"
+{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+```
+
+El factor no cambia la imagen que lee el modelo ni la que compara
+`toHaveScreenshot`.
 
 ### Llena la ventana
 
@@ -212,78 +223,68 @@ vista en vivo mostraría una página de 1280 por 720 en una esquina:
 
 Un lanzamiento local con interfaz abre una ventana pequeña. Un navegador
 alojado usa el tamaño de ventana que solicitaste al servicio.
-`browser.setViewport` sigue funcionando.
+`context.setViewport` sigue funcionando.
 
 ### Cambia el tamaño dentro de un test
 
-`browser.setViewport` cambia el tamaño de la página durante el resto del
-intento, también después de `app.restart()` y `app.clearState()`. Úsalo cuando
-un test comprueba un diseño antes y después de cambiar el tamaño:
+`context.setViewport` cambia el tamaño de la página durante el resto del
+intento, también después de `app.open({ restart: true })` y
+`context.storage.clear()`. Úsalo cuando un test comprueba un diseño antes y
+después de cambiar el tamaño:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-Llámalo antes de `app.open` para cargar la primera página con ese tamaño, sin
-un renderizado de escritorio previo.
+Llámalo antes de `screen.navigate` para cargar la primera página con ese
+tamaño, sin un renderizado de escritorio previo.
 
 ### Qué ve el agente
 
 El agente recibe el tamaño actual del viewport con cada observación, así que
-cambia el tamaño antes de `agent.act`. Las capturas de pantalla cubren el
-viewport. Los elementos fuera de pantalla pueden seguir en el árbol, un toque
-los desplaza hasta la vista y el agente puede desplazarse para cargar contenido
-diferido.
+cambia el tamaño antes de llamar a `agent.act`. Las capturas de pantalla
+capturan el viewport visible, mientras que los elementos fuera de pantalla
+pueden seguir apareciendo en el árbol de accesibilidad (los toques los
+desplazan automáticamente a la vista, y el agente puede desplazarse para
+activar la carga diferida).
 
-Una frase con un enlace, énfasis o código llega entera al agente, y el enlace
-también aparece como control. El agente lee los primeros 512 caracteres de cada
-bloque de texto. En un bloque más largo, e2e también lista por separado sus
-enlaces y su texto enfatizado.
-
-El agente también ve una casilla o un radio que una biblioteca de componentes
-reduce a tamaño cero bajo su propia etiqueta, como hace Element Plus, con su
-estado marcado. Un toque sobre él hace clic en la etiqueta. Cuando esa etiqueta
-es un enlace u otro control, o lo contiene, el agente ve el texto de la
-etiqueta y ese control pero no la casilla, ya que un clic en la etiqueta podría
-caer sobre el enlace. Los localizadores siguen considerando oculto ese control,
-como hace Playwright, así que compruébalo con `toBeChecked()`, no con
-`toBeVisible()`.
+Las casillas y botones de radio con estilo cuya entrada nativa está
+visualmente oculta bajo una etiqueta siguen apareciendo para el agente (y
+tocarlos hace clic en la etiqueta), salvo que esa etiqueta también envuelva
+un enlace u otro control. Para localizadores, compruébalos con `toBeChecked()`
+en lugar de `toBeVisible()`.
 
 ### Limitar un test a un tamaño
 
-`platforms` no puede seleccionar un viewport, porque todos los
-destinos de navegador tienen la plataforma `web`. Para omitir un test en
-algunos tamaños, lee el ancho dentro del test:
+`platforms` no puede seleccionar un viewport, porque todos los destinos de
+navegador tienen la plataforma `web`. En su lugar, nombra los destinos en
+[`targets`](/reference/test#targets), en un test o un `describe`:
 
 ```ts
-test('the sidebar stays open', async ({ app, screen, browser }) => {
-  await app.open('/');
-  test.skip((await browser.evaluate(() => window.innerWidth)) < 768, 'desktop layout only');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
 
-Para mantener aparte un grupo de tests específicos de un tamaño, dales su
-propia configuración y ejecútala con `--config`.
-
 ### Límites
 
-Un viewport estrecho hace tests solo del diseño responsivo. El navegador sigue
+Un viewport estrecho prueba solo el diseño responsivo. El navegador sigue
 siendo un navegador de escritorio: factor de escala 1, puntero de escritorio y
-su user agent habitual. No emula el tacto. Para probar en un simulador o
-emulador, usa el [motor móvil](/mobile). Para el modo oscuro y el movimiento
-reducido, consulta
-[Emula el modo oscuro y el movimiento reducido](/reference/web).
+su user agent habitual. Usa [`web({ touchscreen: true })`](/reference/web#touchscreen)
+en Chromium para emular una pantalla táctil, o el [motor móvil](/mobile) para
+probar en un simulador o emulador. Para el modo oscuro y el movimiento
+reducido, consulta [emulación de medios](/reference/web#media-emulation).
 
 Un vídeo conserva el tamaño que tenía la página cuando empezó la grabación.
 Define `web({ screencast: { size } })` para un único tamaño fijo. Un proveedor
@@ -306,16 +307,51 @@ app pueda usar el portapapeles, concédelo en el destino:
 }
 ```
 
-- Cada página de cada intento tiene la concesión, en cualquier origen.
-- Un destino web acepta solo `'grant'`. `'deny'` y `'reset'` dan
-  `INVALID_CONFIG`: omite el permiso en su lugar.
-- Los nombres son los de Playwright, y cada navegador concede su propio
-  conjunto. Consulta [`permissions`](/reference/config#permissions).
+- Los permisos se aplican a todas las páginas y orígenes de ese destino.
+- Los destinos web solo aceptan `'grant'` (omite un permiso en lugar de pasar
+  `'deny'` o `'reset'`).
+- Los nombres de los permisos siguen la lista de Playwright y varían según el
+  navegador. Consulta [`permissions`](/reference/config#permissions).
+- `permissions: 'all'` concede todos los permisos que admite el navegador de
+  destino.
+
+## Trabajar con una ventana emergente o una nueva pestaña
+
+`screen` es la primera pestaña durante todo el test. Una pestaña que abre la
+app es una pantalla propia: `context.waitForScreen()` ejecuta el paso que la
+abre y la devuelve.
+
+```ts title="tests/checkout.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
+  const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+  await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
+  await checkout.getByRole('button', 'Confirm').tap();
+
+  // `screen` is still the tab that opened the popup.
+  await expect(screen.getByRole('status')).toHaveText('Paid');
+});
+```
+
+La ventana emergente tiene todo lo que tiene `screen`, como `navigate()`,
+`keyboard` y `evaluate()`, además de `title()`, `url()` y `close()`. Se
+ejecuta en segundo plano: nada cambia de pestaña. `context.screens()` lista
+las pestañas abiertas y `context.newScreen(url)` abre una, en blanco sin URL.
+
+El agente actúa en la pestaña activa. Aquí sigue siendo la primera pestaña.
+Llama a `checkout.activate()` antes de un `agent.act` que deba trabajar en la
+ventana emergente. Consulta la [referencia de `context`](/reference/context).
 
 ## Siguiente
 
 <CardGroup cols={2}>
   <Card title="Referencia del motor web" icon="masks-theater" href="/reference/web">
-    Cada opción de `web()` y cada método de `browser`.
+    Cada opción de `web()` y cada método de `browser`: rutas, cookies, diálogos y descargas.
+  </Card>
+  <Card title="Navegadores alojados" icon="globe" href="/reference/web#hosted-browsers">
+    Alquila navegadores de un servicio en lugar de lanzarlos localmente.
   </Card>
 </CardGroup>

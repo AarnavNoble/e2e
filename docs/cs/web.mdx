@@ -1,31 +1,35 @@
 ---
 title: Web
-description: Nasměruj webový engine na svou aplikaci nebo ji nech spustit runner a spusť sadu testů v několika velikostech viewportu.
+description: "Testuj webovou aplikaci v Chromiu, Firefoxu nebo WebKitu pomocí @e2e-dev/web, nasměrovaného na tvou URL nebo vývojový server spuštěný runnerem, v několika velikostech viewportu."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
+keywords: [browser, Chromium, Firefox, WebKit, Safari]
 ---
 
-`@e2e-dev/web` spouští testy v prohlížeči proti URL tvé aplikace. Routy,
-cookies, dialogy a stahování popisuje stránka [Práce s prohlížečem](/reference/web).
+`@e2e-dev/web` spouští testy v prohlížeči proti URL tvé aplikace. Pro
+[routy](/reference/web#route), [cookies](/reference/web#setcookies),
+[dialogy](/reference/web#ondialog) a
+[stahování](/reference/web#waitfordownload) viz
+[referenci webového enginu](/reference/web).
 
 ## Spuštění aplikace
 
-Nastav URL aplikace v poli `app` cíle. `app.open('/path')` se vůči ní
-vyhodnocuje relativně:
+Nastav URL své aplikace v `app` daného cíle. `screen.navigate('/path')` se
+vůči ní vyhodnocuje relativně:
 
 ```ts title="Target fragment"
 engine: web(),
 app: { url: process.env.APP_URL ?? 'http://localhost:3000' },
 ```
 
-URL bez schématu použije HTTPS, u loopback adresy HTTP. Čisté HTTP funguje
-jen na loopback adrese.
+URL bez schématu použije HTTPS, nebo HTTP pro loopback adresu. Čisté HTTP
+funguje jen na loopback adrese. URL `file:` otevře
+[jeden soubor z disku](/reference/config#a-file-as-the-app) bez serveru.
 
 ### Nech aplikaci spustit runner
 
-Přidej `app.command` a runner spustí vývojový server. Počká, dokud
-`app.url` neodpoví, a server, který sám spustil, zastaví, když běh skončí,
-selže nebo je přerušen:
+Přidej `app.command` a e2e spustí vývojový server, počká, dokud `app.url`
+neodpoví, a po skončení běhu ho vypne (i při selhání nebo Ctrl-C):
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -51,31 +55,27 @@ export default {
  ✓ target "web" command at http://localhost:3000/ ready 1.20s
 ```
 
-Příkaz běží bez shellu: `executable` se hledá v `PATH` a `args` se předají
-tak, jak jsou zapsané. Podřízený proces dostane jen `PATH`, `HOME`, proměnné
-pro dočasný adresář, `inheritEnv` a `env`.
-
 | Volba | Účel |
 | --- | --- |
-| `reuseExisting: true` | Použije server, který už běží, například ten, který spustila [relace MCP](/coding-agents). V CI to e2e ignoruje, a pokud server už odpovídá, běh skončí chybou `APP_ALREADY_RUNNING`. |
-| `log` | Uloží stdout a stderr aplikace do souboru s cestou relativní k projektu. Chyba při startu nebo nečekané ukončení během `e2e run` cituje řádky, které do souboru od spuštění příkazu připsal jakýkoli proces. Log do 40 řádků a 8 KiB se cituje celý; jinak citace ponechá nejvýš 20 řádků z každého konce a mezi ně vloží `[startup output omitted]`. U logu nad 8 KiB se tyto řádky berou z jeho prvních a posledních 4 KiB. Hodnoty z `command.env` a `inheritEnv` dlouhé aspoň čtyři znaky se v citaci zamaskují. Samotný soubor se nemaskuje. |
-| `env` | Proměnné prostředí pro aplikaci. |
-| `inheritEnv` | Proměnné hostitele, které se předají, pokud jsou nastavené, podle názvu nebo prefixu: `['DATABASE_URL', 'STRIPE_*']`. `env` má před nimi přednost. |
-| `startupTimeout` | Jak dlouho čekat, než aplikace odpoví. Výchozí hodnota je 60 sekund. |
-| `readyUrl` | Nastav vedle `command`, ne uvnitř, pokud chceš místo `app.url` testovat health endpoint. |
+| `reuseExisting: true` | Znovu použije server na pevném portu, například spuštěný [relací MCP](/reference/mcp#running-tests-beside-a-session). V CI e2e tuto volbu ignoruje a selže, pokud URL připravenosti už odpovídá. Pro více checkoutů [nech port vybrat runner](#let-the-runner-pick-the-port). |
+| `log` | Uloží stdout a stderr do souboru s cestou relativní k projektu. Při vypršení timeoutu startu nebo nečekaném ukončení e2e cituje nedávný výstup s omezeným maskováním. Uložený soubor se nemaskuje. |
+| `env` | Předá proměnné aplikaci, nebo je vrátí z funkce, která čte tvé [služby](/services). |
+| `inheritEnv` | e2e nepředává celé prostředí hostitele. Zkopíruj nastavené proměnné podle názvu nebo prefixu: `['DATABASE_URL', 'STRIPE_*']`. `env` má přednost. |
+| `startupTimeout` | Zvýší dobu, jak dlouho e2e čeká na odpověď pomalé aplikace. |
+| `app.readyUrl` | Nastav vedle `command`, aby se místo `app.url` testoval health endpoint. |
 
-Všechny volby najdeš v [referenci příkazu](/reference/config#command).
+Pravidla spouštění, výchozí prostředí a timeouty a co výňatky z logu
+obsahují a maskují, najdeš v [referenci příkazu](/reference/config#command).
 
 <Note>
-Runner spouští jen `app.command`. Databáze, mocky a další služby spusť
-před během, nebo z `app.command` udělej skript, který je spustí a zároveň
-obslouží aplikaci. API pro služby se vrátí v některé z dalších verzí.
+Pokud chceš před aplikací spustit databázi, mock API nebo jinou závislost,
+přidej ji jako [službu](/services).
 </Note>
 
 ### Nech port vybrat runner
 
-Port `0` použij, když chceš spouštět několik checkoutů bez konfliktu portů.
-Runner vybere volný port a dosadí ho za `{port}` v `args` a `env` příkazu:
+Port `0` použij, když chceš spouštět více checkoutů bez konfliktu portů. e2e
+vybere volný port a dosadí ho za `{port}` v `args` a `env`:
 
 ```ts title="Target fragment"
 engine: web(),
@@ -90,30 +90,10 @@ app: {
 - Testy si URL se skutečným portem přečtou z `app.baseUrl`.
 - Záznamy v cache zůstanou platné i po změně portu.
 - `reuseExisting` s portem `0` nefunguje.
+- Vývojový server Next.js potřebuje pro tento host záznam v `allowedDevOrigins`.
+  Viz [Next.js](/frameworks/nextjs#fix-next-js-problems).
 
 Viz [volné porty](/reference/config#free-ports).
-
-<Accordion title="Vývojový server Next.js stránku vykreslí, ale nikdy ji nehydratuje">
-Next.js 16 blokuje cross-origin požadavky na své vývojové prostředky. Když
-cíl otevře `127.0.0.1` nebo `[::1]`, `next dev` se pořád hlásí jako
-`localhost`. Stránka se vykreslí, lokátory se najdou a kliknutí dopadnou,
-ale žádný handler Reactu se nespustí.
-
-Přidej host, který cíl otevírá, do `allowedDevOrigins`. Když `app.url`
-otevírá `http://[::1]:0`, použij `'[::1]'`:
-
-```ts title="next.config.ts"
-import type { NextConfig } from 'next';
-
-const nextConfig: NextConfig = {
-  allowedDevOrigins: ['127.0.0.1'],
-};
-
-export default nextConfig;
-```
-
-Cíl na `localhost` a cíl s produkčním `next start` žádný záznam nepotřebují.
-</Accordion>
 
 ## Chráněné náhledy
 
@@ -132,25 +112,23 @@ app: {
 },
 ```
 
-Prohlížeč přidává `headers` jen k požadavkům, které začínají na originu
-`app.url`, tedy se stejným schématem, hostem a portem. Požadavek si je
-ponechá i při přesměrováních, na jakýkoli origin. Pokud je chceš přidat pro
-jiný origin, například API host za stejnou ochranou, uveď ho v
-`credentialOrigins`. Viz
-[přihlašovací údaje požadavků](/reference/security#request-credentials). Pro ngrok
-použij `'ngrok-skip-browser-warning': '1'`.
-`app.identity` udrží identitu cache stabilní, i když se URL náhledu změní.
+Prohlížeč posílá `headers` jen u požadavků, které začínají na originu
+`app.url`, a ponechává si je při přesměrováních na jakýkoli origin. Pokud
+chceš zahrnout další origin, například API host za stejnou bránou, uveď ho v
+`credentialOrigins` (viz
+[přihlašovací údaje požadavků](/reference/security#request-credentials)). Pro
+ngrok použij `'ngrok-skip-browser-warning': '1'`. Nastavení `app.identity`
+udrží klíče replay cache stabilní, když se mění URL náhledů.
 
 <Note>
-Nastavení `headers` vypne HTTP cache prohlížeče a zablokuje service
-workery.
+Nastavení `headers` vypne HTTP cache prohlížeče a zablokuje service workery.
 </Note>
 
-Pro HTTP basic autentizaci použij `basicAuth`. Prohlížeč odpoví na výzvu
-`401` z originu `app.url` a z každého originu v `credentialOrigins`. WebKit
-odpoví jakémukoli originu, pokud některý z nich používá výchozí port (třeba
-URL `https://` bez portu) nebo má IPv6 host. Heslo deklaruj v `secrets`
-a předej `secrets.get(name)`:
+Pro HTTP basic autentizaci nastav `app.basicAuth`. Odpoví na `401` z `app.url`
+a z každého originu v `credentialOrigins` (ve WebKitu z jakéhokoli originu,
+pokud některý z nich používá výchozí port nebo IPv6 host). Heslo deklaruj pod
+`secrets` a předej `secrets.get(name)`, aby ho e2e drželo mimo reporty, logy
+a vstup pro model:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -160,25 +138,23 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-Engine tajný klíč vyhodnotí na začátku každého pokusu a runner ho drží mimo
-reporty, logy i to, co čte agent. Nedeklarovaný název způsobí, že načtení
-konfigurace selže s chybou `INVALID_CONFIG`. Funguje i heslo zadané jako
-obyčejný řetězec, ale e2e maskuje jen heslo předané přes `secrets.get`.
+Heslo jako obyčejný řetězec funguje také a maskuje se stejným způsobem.
 
 ## Viewporty
 
 Nastav viewport na cíli, aby se sada testů spustila v dané velikosti, nebo
-během testu zavolej `browser.setViewport()`. Agent mění velikost svým
+během testu zavolej `context.setViewport()`. Agent mění velikost svým
 nástrojem [`resize_viewport`](/reference/agent#action-tools).
 
 ### Jedna velikost na cíl
@@ -201,14 +177,28 @@ export default {
 } satisfies E2EConfig;
 ```
 
-Každý test běží na každém cíli a pro každý název cíle má samostatný
-výsledek. Každé opakování začíná ve velikosti cíle.
+Každý test běží na každém cíli se samostatným výsledkem pro každý název
+cíle, pokud jeho volba [`targets`](#scoping-a-test-to-one-size) nejmenuje
+jen některé. Každé opakování začíná ve velikosti cíle.
 
 - Jednu velikost spustíš příkazem `npx e2e run --target phone`. Dvojice
   testu a cíle vypíšeš příkazem `npx e2e list`.
 - Cíle, které deklarují stejný `app.command`, sdílejí jeden vývojový server.
 - Ve stejném seznamu může být i cíl se zařízením. Viz
   [referenci mobilního enginu](/reference/mobile).
+
+### Displeje s vysokou hustotou
+
+`deviceScaleFactor` určuje, kolik pixelů zařízení vykreslí jeden CSS pixel.
+Při hodnotě 2 se stránka vykreslí jako na displeji Retina a uložené snímky
+obrazovky mají dvojnásobnou velikost viewportu na každé straně:
+
+```ts title="Target fragment"
+{ name: 'retina', engine: web({ deviceScaleFactor: 2 }), app }
+```
+
+Tento faktor nemění obrázek, který čte model, ani obrázek, který porovnává
+`toHaveScreenshot`.
 
 ### Vyplnění okna
 
@@ -222,77 +212,66 @@ náhled by jinak ukázal stránku 1280 × 720 v jednom rohu:
 ```
 
 Lokální spuštění s viditelným oknem otevře malé okno. Hostovaný prohlížeč
-použije velikost okna, kterou sis u služby vyžádal. `browser.setViewport`
+použije velikost okna, kterou sis u služby vyžádal. `context.setViewport`
 funguje i nadále.
 
 ### Změna velikosti uvnitř testu
 
-`browser.setViewport` změní velikost stránky po zbytek pokusu, a to i po
-`app.restart()` a `app.clearState()`. Použij ho, když jeden test kontroluje
-rozvržení před změnou velikosti a po ní:
+`context.setViewport` změní velikost stránky po zbytek pokusu, a to i po
+`app.open({ restart: true })` a `context.storage.clear()`. Použij ho, když
+jeden test kontroluje rozvržení před změnou velikosti a po ní:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-Když ho zavoláš před `app.open`, první stránka se načte rovnou v této
+Když ho zavoláš před `screen.navigate`, první stránka se načte rovnou v této
 velikosti, bez předchozího vykreslení pro desktop.
 
 ### Co agent vidí
 
 Agent dostává aktuální velikost viewportu s každým pozorováním, takže
-velikost změň ještě před `agent.act`. Snímky obrazovky pokrývají viewport.
-Prvky mimo obrazovku mohou být stále ve stromu, klepnutí je posune do
-zobrazení a agent může scrollovat, aby načetl líně načítaný obsah.
+velikost změň ještě před voláním `agent.act`. Snímky obrazovky zachycují
+viditelný viewport, zatímco prvky mimo obrazovku se stále mohou objevit ve
+stromu přístupnosti (klepnutí je automaticky posune do zobrazení a agent
+může scrollovat, aby spustil líně načítaný obsah).
 
-Věta s odkazem, zvýrazněním nebo kódem se k agentovi dostane celá a odkaz
-je navíc uveden jako ovládací prvek. Agent čte prvních 512 znaků každého
-textového bloku. U delšího bloku e2e vypíše jeho odkazy a zvýrazněný text
-i samostatně.
-
-Agent také vidí checkbox nebo přepínač (radio), který knihovna komponent
-zmenší na nulovou velikost pod jeho vlastním popiskem, jak to dělá Element
-Plus, včetně stavu zaškrtnutí. Klepnutí na něj klikne na popisek. Když
-popisek je odkazem nebo jiným ovládacím prvkem, nebo ho obsahuje, agent
-vidí text popisku a tento prvek, ale ne checkbox, protože kliknutí na
-popisek by mohlo trefit odkaz. Lokátory takový prvek dál považují za skrytý,
-stejně jako Playwright, takže ho ověřuj pomocí `toBeChecked()`, ne
-`toBeVisible()`.
+Stylované checkboxy a přepínače (radio), jejichž nativní input je vizuálně
+skrytý pod popiskem, se agentovi stále zobrazují (a klepnutí na ně klikne na
+popisek), pokud tento popisek zároveň neobaluje odkaz nebo jiný ovládací
+prvek. U lokátorů je ověřuj pomocí `toBeChecked()` místo `toBeVisible()`.
 
 ### Omezení testu na jednu velikost
 
-`platforms` viewport vybrat neumí, protože každý cíl
-s prohlížečem má platformu `web`. Pokud chceš test v některých velikostech
-přeskočit, přečti v testu šířku:
+`platforms` viewport vybrat neumí, protože každý cíl s prohlížečem má
+platformu `web`. Místo toho vyjmenuj cíle ve volbě
+[`targets`](/reference/test#targets) na testu nebo na `describe`:
 
 ```ts
-test('the sidebar stays open', async ({ app, screen, browser }) => {
-  await app.open('/');
-  test.skip((await browser.evaluate(() => window.innerWidth)) < 768, 'desktop layout only');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
 
-Skupinu testů pro konkrétní velikost můžeš oddělit vlastní konfigurací,
-kterou spustíš s `--config`.
-
 ### Omezení
 
 Úzký viewport testuje jen responzivní rozvržení. Prohlížeč je pořád
-desktopový: měřítko 1, desktopový ukazatel a jeho obvyklý user agent.
-Dotykové ovládání neemuluje. Pro testování na simulátoru nebo emulátoru
-použij [mobilní engine](/mobile). Tmavý režim a omezený pohyb popisuje
-[Emulace tmavého režimu a omezeného pohybu](/reference/web).
+desktopový: měřítko 1, desktopový ukazatel a jeho obvyklý user agent. Pro
+emulaci dotykové obrazovky v Chromiu použij
+[`web({ touchscreen: true })`](/reference/web#touchscreen), nebo pro
+testování na simulátoru či emulátoru použij [mobilní engine](/mobile). Tmavý
+režim a omezený pohyb popisuje [emulace médií](/reference/web#media-emulation).
 
 Video si ponechá velikost, kterou stránka měla na začátku nahrávání. Pro
 jednu pevnou velikost nastav `web({ screencast: { size } })`. Poskytovatel
@@ -302,7 +281,7 @@ obrazovku.
 
 ## Udělení oprávnění prohlížeči
 
-Headless Chromium odmítne každé oprávnění, které cíl neudělí, takže
+Headless Chromium odmítne oprávnění, které cíl neudělí, takže
 `navigator.clipboard.writeText` selže i po kliknutí. Pokud má aplikace
 používat schránku, uděl to oprávnění na cíli:
 
@@ -316,16 +295,51 @@ používat schránku, uděl to oprávnění na cíli:
 }
 ```
 
-- Oprávnění platí pro každou stránku každého pokusu, na jakémkoli originu.
-- Webový cíl přijímá jen `'grant'`. `'deny'` a `'reset'` skončí chybou
-  `INVALID_CONFIG`: místo toho oprávnění vynech.
-- Názvy jsou převzaté z Playwrightu a každý prohlížeč uděluje vlastní sadu
-  oprávnění. Viz [`permissions`](/reference/config#permissions).
+- Oprávnění platí pro každou stránku a každý origin daného cíle.
+- Webové cíle přijímají jen `'grant'` (místo předání `'deny'` nebo `'reset'`
+  oprávnění vynech).
+- Názvy oprávnění se řídí seznamem Playwrightu a liší se podle prohlížeče.
+  Viz [`permissions`](/reference/config#permissions).
+- `permissions: 'all'` udělí každé oprávnění, které cílový prohlížeč
+  podporuje.
+
+## Práce s vyskakovacím oknem nebo novou záložkou
+
+`screen` je po celý test první záložka. Záložka, kterou otevře aplikace, je
+vlastní obrazovka: `context.waitForScreen()` spustí krok, který ji otevře, a
+vrátí ji.
+
+```ts title="tests/checkout.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
+  const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+  await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
+  await checkout.getByRole('button', 'Confirm').tap();
+
+  // `screen` is still the tab that opened the popup.
+  await expect(screen.getByRole('status')).toHaveText('Paid');
+});
+```
+
+Vyskakovací okno má vše, co má `screen`, například `navigate()`, `keyboard`
+a `evaluate()`, a dále `title()`, `url()` a `close()`. Běží na pozadí: nic
+nepřepíná záložky. `context.screens()` vypíše otevřené záložky a
+`context.newScreen(url)` otevře novou (bez URL prázdnou).
+
+Agent jedná v aktivní záložce. Zde je to stále první záložka. Před
+`agent.act`, které má pracovat ve vyskakovacím okně, zavolej
+`checkout.activate()`. Viz [referenci `context`](/reference/context).
 
 ## Co dál
 
 <CardGroup cols={2}>
   <Card title="Reference webového enginu" icon="masks-theater" href="/reference/web">
-    Všechny volby `web()` a všechny metody `browser`.
+    Všechny volby `web()` a všechny metody `browser`: routy, cookies, dialogy a stahování.
+  </Card>
+  <Card title="Hostované prohlížeče" icon="globe" href="/reference/web#hosted-browsers">
+    Pronajímej si prohlížeče ze služby místo lokálního spouštění.
   </Card>
 </CardGroup>

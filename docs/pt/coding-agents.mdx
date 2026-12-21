@@ -208,10 +208,11 @@ falharam, os últimos turnos do agente e a tela no momento da falha.
 - **A própria tela da falha.** `open_session {test: "tests/checkout.e2e.ts:12"}`
   [roda o teste em uma sessão](/reference/mcp#running-a-test) e fica parado
   onde o teste falhou. O agente corrige a linha ali.
-- **Chamadas individuais ao modelo.** O agente roda de novo com
-  `--ai-trace --no-cache` e lê a saída com o [unbox-ai](/debugging#agent-steps),
-  nunca o `ai-trace.json` bruto: o arquivo repete prompts entre turnos e pode
-  chegar a vários megabytes.
+- **Chamadas individuais ao modelo.** Com `@e2e-dev/otel` instalado, o agente
+  roda de novo com `--ai-trace --no-cache` e consulta os
+  [spans do OpenTelemetry](/reference/cli#output) em `ai-trace.json` com `jq`.
+  Ele nunca lê o arquivo bruto, que repete prompts entre turnos e pode chegar a
+  vários megabytes.
 
 ## Gere uma skill de verificação para o seu app
 

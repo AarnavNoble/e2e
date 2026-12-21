@@ -7,16 +7,16 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `Migrasikan tes Appium proyek ini ke e2e, satu tes demi satu tes. Dokumentasi: \`https://e2e.com/docs/migrate/appium.md\` dan \`https://e2e.com/docs/mobile.md\`
 
-1. Baca panduan migrasi di atas. Panduan itu memetakan capability, selector, dan perintah Appium ke e2e, serta mencantumkan apa yang belum dimiliki e2e. Panduan mobile membahas perangkat dan build aplikasi.
-2. Tes e2e berjalan di Node, dengan TypeScript secara bawaan atau JavaScript. Jika rangkaian tes Appium berupa Java, Python, atau bahasa lain, atau proyek tidak punya \`package.json\`, buat proyek tes di folder \`e2e/\` di samping aplikasi.
-3. Jika proyek tes belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes --engine mobile\` (atau padanannya di pnpm atau bun) di sana. Perintah itu menulis konfigurasi mobile dengan satu target untuk platform mesin ini dan tes contoh pada aplikasi Settings, dan belum memasang apa pun. Tulis ulang \`tests/example.e2e.ts\` untuk aplikasi Anda atau hapus.
-4. Baca skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`; jika belum ada, jalankan \`npx skills add e2e-inc/e2e\` atau pasang dependensi lebih dulu) dan ikuti untuk setiap langkah di bawah.
-5. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+1. Baca panduan migrasi dan panduan mobile.
+2. Pertahankan provider yang sudah saya pilih atau konfigurasikan. Jika saya belum memilih, tanyakan login mana yang akan dipakai (Claude Code, Codex, GitHub Copilot, atau langganan lain) sebelum menawarkan model lokal atau akses API. Berhenti dan tunggu balasan saya sebelum penyiapan atau menulis tes. Gunakan locator hanya jika diminta secara eksplisit, bahkan tanpa API key.
+3. Tes e2e berjalan di Node, dengan TypeScript secara bawaan atau JavaScript. Jika rangkaian tes Appium berupa Java, Python, atau bahasa lain, atau proyek tidak punya \`package.json\`, buat proyek tes di folder \`e2e/\` di samping aplikasi.
+4. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id> --engine mobile\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja. Sesuaikan atau hapus contoh yang dihasilkan.
+5. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
 6. Porting capability ke konfigurasi e2e dengan tabel di panduan: satu target per platform dengan \`mobile({ platform, device })\`, dan \`app: { bundleId, appPath, launchArguments, permissions }\` pada setiap target. Pindahkan kata sandi dan token ke \`credentials\` atau \`secrets\`.
 7. Pasang dependensi, lalu jalankan \`npx e2e doctor\` (e2e 0.23.0 atau lebih baru) dan perbaiki yang dilaporkannya.
 8. Daftarkan tes Appium dan tanyakan tes mana yang dipindahkan lebih dulu. Sarankan yang memakai selector XPath atau wait eksplisit yang sering rusak.
 9. Tulis ulang tes itu sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan). Mulai setiap tes dengan \`await app.open()\`. Ikuti bagian "Tulis ulang selector" di panduan: XPath tidak punya porting, dan e2e gagal pada beberapa kecocokan. Sebelum mem-porting tes, periksa bagian "Yang belum dimiliki e2e" di panduan untuk setiap capability dan perintah yang dipakai tes. Pakai solusi "Gunakan hari ini", atau biarkan tes itu di Appium dan beri tahu saya alasannya.
-10. Jaga peluncuran dan assertion akhir tetap deterministik, dengan \`app.open()\` dan assertion locator. Jika serangkaian ketukan berskrip sering rusak, usulkan tujuan \`agent.act\` sebagai gantinya.
+10. Saat memakai langkah agent, utamakan \`agent.act\` untuk alur pengguna. Akhiri dengan assertion locator.
 11. Bangun dan pasang aplikasi, jalankan file baru dengan \`npx e2e run <file>\` pada setiap target platform, dan perbaiki sampai lolos. Simpan tes Appium sampai saya mengonfirmasi bahwa tes itu boleh dihapus.
 12. Ringkas tes mana yang dipindahkan, mana yang tetap di Appium, dan alasannya.`;
 
@@ -373,7 +373,7 @@ laporan dan penyamaran secret.
 | Capability WebDriverAgent seperti `usePrebuiltWDA` | Tidak ada yang perlu diatur. agent-device membangun dan menandatangani runner-nya sendiri |
 | Logika `-ios predicate string` majemuk, flag `UiSelector` dan `fromParent()` | Query `getBy*` dengan `filter({ has })` atau `RegExp` |
 | File feature Gherkin | Satu tes per skenario. Satu langkah dapat berupa tujuan `agent.act` |
-| Sesi tersimpan, `test.setup` dan `{ session }` | Masuk di setiap tes atau isi data awal aplikasi. Perangkat tidak punya sesi yang bisa disimpan, lihat [Apa yang berbeda dari web](/mobile#what-differs-from-the-web) |
+| Sesi tersimpan, `test.setup` dan `{ session }` | Berfungsi di simulator iOS lokal, emulator dan perangkat Android lokal, serta `DeviceProvider` yang mengimplementasikan `storage`. Perangkat iOS fisik dan provider tanpa `storage` masuk di setiap tes, lihat [Apa yang berbeda dari web](/mobile#what-differs-from-the-web) |
 | Grid atau hub perangkat, device cloud lain | Provider cloud, atau `DeviceProvider` yang Anda tulis |
 | `sauce:options` | Tulis [`DeviceProvider`](/mobile#hosted-devices) |
 | Appium Inspector | `screen.debug()`, atau [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) untuk sesi langsung coding agent |
@@ -389,6 +389,6 @@ laporan dan penyamaran secret.
     Konfigurasikan aplikasi, perangkat, dan perangkat cloud Anda.
   </Card>
   <Card title="Referensi engine mobile" icon="book" href="/reference/mobile">
-    Setiap opsi, fixture `device`, dan tool agent.
+    Setiap opsi, metode perangkat pada `context`, dan tool agent.
   </Card>
 </CardGroup>

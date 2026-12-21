@@ -1,11 +1,11 @@
 ---
 title: request
-description: "request फ़िक्स्चर: टेस्ट से HTTP कॉल, हर एक रिपोर्ट में एक स्टेप।"
+description: "request फ़िक्स्चर का API रेफ़रेंस, जो टेस्ट से HTTP कॉल भेजता है, हर एक रिपोर्ट में एक स्टेप, URL, टाइमआउट, और कुकी के साथ।"
 ---
 
-`request` फ़िक्स्चर टेस्ट से HTTP रिक्वेस्ट भेजता है। पाथ टारगेट के ऐप URL के
-सापेक्ष रिज़ॉल्व होता है। हर कॉल रिपोर्ट में एक स्टेप होती है, और पूरा रिस्पॉन्स
-बॉडी पढ़े जाने पर खत्म होती है।
+`request` फ़िक्स्चर टेस्ट से HTTP रिक्वेस्ट भेजता है। यह पाथ को टारगेट के ऐप URL
+के सापेक्ष रिज़ॉल्व करता है। हर कॉल रिपोर्ट में एक स्टेप होती है और जब तक आप
+`integrity` सेट न करें, रिस्पॉन्स हेडर आते ही खत्म हो जाती है।
 
 ```ts title="tests/orders.e2e.ts"
 import { expect, test } from 'e2e';
@@ -19,18 +19,20 @@ test('creates an order', async ({ request }) => {
 
 ## रेफ़रेंस
 
+हर मेथड एक URL और [ऑप्शन](#options) लेता है, और Fetch [`Response`](#response)
+लौटाता है।
+
+<Fold>
+
 | मेथड | रिटर्न |
 | --- | --- |
-| [`fetch`](#fetch) | `Promise<WebResponse>` |
-| [`get`](#shorthands) | `Promise<WebResponse>` |
-| [`post`](#shorthands) | `Promise<WebResponse>` |
-| [`put`](#shorthands) | `Promise<WebResponse>` |
-| [`patch`](#shorthands) | `Promise<WebResponse>` |
-| [`delete`](#shorthands) | `Promise<WebResponse>` |
-| [`head`](#shorthands) | `Promise<WebResponse>` |
-
-हर मेथड एक URL और [ऑप्शन](#options) लेता है, और [`WebResponse`](#webresponse)
-लौटाता है।
+| [`fetch`](#fetch) | `Promise<Response>` |
+| [`get`](#shorthands) | `Promise<Response>` |
+| [`post`](#shorthands) | `Promise<Response>` |
+| [`put`](#shorthands) | `Promise<Response>` |
+| [`patch`](#shorthands) | `Promise<Response>` |
+| [`delete`](#shorthands) | `Promise<Response>` |
+| [`head`](#shorthands) | `Promise<Response>` |
 
 ### `fetch`
 
@@ -40,8 +42,12 @@ test('creates an order', async ({ request }) => {
 const removed = await request.fetch('/api/orders/7', { method: 'DELETE' });
 ```
 
-`CONNECT`, `TRACE`, और `TRACK` को छोड़कर कोई भी HTTP मेथड नाम चल सकता है,
-क्योंकि Node का `fetch` ये तीनों नहीं भेज सकता। e2e इसे अपर-केस करके भेजता है।
+Fetch `DELETE`, `GET`, `HEAD`, `OPTIONS`, `POST`, और `PUT` को अपर-केस कर देता
+है। बाकी मेथड अपना केस बनाए रखते हैं। अगर आपका सर्वर `PATCH` की उम्मीद करता है,
+तो `request.patch()` या `method: 'PATCH'` इस्तेमाल करें। फ़िक्स्चर किसी भी केस
+में `CONNECT`, `TRACE`, और `TRACK` को रिजेक्ट कर देता है। यह ऐसे मेथड को भी
+रिजेक्ट करता है जिसे रनटाइम इन छह स्टैंडर्ड मेथड के अलावा बदल दे। जैसे, Bun
+1.4.3 `patch` को `PATCH` और `Purge` को `GET` में बदल देता है।
 
 ### शॉर्टहैंड
 
@@ -58,64 +64,143 @@ const found = await request.get('/api/orders?reference=r1');
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
-| `headers` | `Record<string, string>` | - |
+| `headers` | ऑब्जेक्ट, `Headers`, या एंट्रीज़ | - |
+| `params` | ऑब्जेक्ट, `URLSearchParams`, या स्ट्रिंग | - |
 | `json` | `unknown` | - |
-| `body` | `string` | - |
+| `body` | टेक्स्ट, फ़ॉर्म, `Blob`, बाइट्स, या स्ट्रीम | - |
+| `duplex` | `'half'` | - |
+| `referrer` | `string` | `'about:client'` |
+| `referrerPolicy` | Fetch रेफ़रर पॉलिसी | `''` |
+| `cache` | `'only-if-cached'` को छोड़कर Fetch कैश मोड | `'default'` |
+| `integrity` | `string` | `''` |
+| `keepalive` | `boolean` | `false` |
+| `priority` | `'auto'` \| `'high'` \| `'low'` | `'auto'` |
 | `timeout` | `number` | `actionTimeout` |
 | `redirect` | `'follow' \| 'manual' \| 'error'` | `'follow'` |
+| `signal` | `AbortSignal` | - |
 | `method` | `string` | `'GET'` |
 
-- `json` को `JSON.stringify` से भेजा जाता है, और जब तक `headers` में कोई कंटेंट
-  टाइप सेट न हो, `content-type: application/json` लगता है। यह सिर्फ़ JSON-सेफ़
-  वैल्यू लेता है: प्लेन ऑब्जेक्ट, ऐरे, स्ट्रिंग, फ़ाइनाइट नंबर, बूलियन, और
-  `null`। जिसकी वैल्यू `undefined` हो ऐसी key, `Date`, और `secrets.get()` हैंडल
-  मना कर दिए जाते हैं, जबकि `JSON.stringify` उन्हें हटा या बदल देता।
-- `body` जैसा दिया गया है वैसा ही जाता है, और जब तक `headers` में सेट न हो,
-  `content-type: text/plain;charset=UTF-8` लगता है। `json` या `body` में से एक
-  ही पास करें, दोनों नहीं। फ़ॉर्म, मल्टीपार्ट, और बाइनरी बॉडी अभी सपोर्टेड नहीं
+- `headers` एक प्लेन ऑब्जेक्ट, `Headers` इंस्टेंस, या `Map` जैसे `[name, value]`
+  जोड़ों का इटरेबल लेता है। वैल्यू स्ट्रिंग बन जाती हैं, तो `{ 'x-n': 1 }`
+  `x-n: 1` भेजता है। किसी हेडर को छोड़ने के लिए उसकी key न दें। TypeScript
+  `null` और `undefined` वैल्यू रिजेक्ट करता है; रनटाइम पर वे फिर भी टेक्स्ट
+  `null` या `undefined` बन जाती हैं। वैल्यू के रूप में `Secret` हैंडल देने पर
+  `INVALID_ARGUMENT` के साथ फ़ेल होता है। हेडर के नाम केस-इनसेंसिटिव होते हैं।
+  `request` दोहराई गई वैल्यू को क्रम में जोड़ता है, ठीक `fetch` की तरह। जैसे,
+  `{ 'X-Tag': 'a', 'x-tag': 'b' }` `X-Tag: a, b` भेजता है। कुकी `, ` के बजाय
+  `; ` इस्तेमाल करती हैं।
+- `params` URL में पहले से मौजूद क्वेरी के बाद क्वेरी पैरामीटर जोड़ता है। वह
+  क्वेरी दोबारा एनकोड नहीं होती। `params` स्ट्रिंग, फ़ाइनाइट नंबर, या बूलियन
+  वैल्यू का ऑब्जेक्ट लेता है, नाम दोहराए जाने पर `URLSearchParams` लेता है, या
+  `'page=2&q=shoes'` जैसी क्वेरी स्ट्रिंग लेता है जिसका शुरू का एक `?` हटा दिया
+  जाता है। अकेले टैब और लाइन ब्रेक कोई सेपरेटर नहीं जोड़ते। `params` ऑब्जेक्ट या
+  `URLSearchParams` को एनकोड करता है और क्वेरी स्ट्रिंग को टेक्स्ट की तरह जोड़ता
+  है। क्वेरी स्ट्रिंग में `%20` और `+` वैसे ही रहते हैं। स्पेस, `#`, या
+  नॉन-ASCII कैरेक्टर फिर भी परसेंट-एनकोड होते हैं।
+- `json` को JSON के रूप में भेजा जाता है, और जब तक `headers` कोई कंटेंट टाइप सेट
+  न करे, `content-type: application/json` लगता है। यह सिर्फ़ JSON-सेफ़ वैल्यू
+  लेता है: प्लेन ऑब्जेक्ट, ऐरे, स्ट्रिंग, फ़ाइनाइट नंबर, बूलियन, और `null`। जिसकी
+  वैल्यू `undefined` हो ऐसी key, `Date`, और `secrets.get()` हैंडल मना कर दिए जाते
   हैं।
-- `timeout` मिलीसेकंड में होता है, ज़्यादा से ज़्यादा 2147483647। `0` का मतलब
-  अपना कोई टाइमआउट नहीं है, तब सिर्फ़ चल रहे टेस्ट या हुक का बजट कॉल की सीमा तय
+- `body` जैसा दिया गया है वैसा ही जाता है। `json` या `body` में से एक ही पास
+  करें, दोनों नहीं। जब तक `headers` कोई कंटेंट टाइप सेट न करे, इसका टाइप कंटेंट
+  टाइप तय करता है:
+
+  | `body` | `content-type` |
+  | --- | --- |
+  | स्ट्रिंग | `text/plain;charset=UTF-8` |
+  | `URLSearchParams` | `application/x-www-form-urlencoded;charset=UTF-8` |
+  | `FormData` | अपनी बाउंड्री के साथ `multipart/form-data` |
+  | `Blob` | इसका `type`, या कोई नहीं |
+  | `ArrayBuffer`, `Buffer` जैसा टाइप्ड ऐरे, या `DataView` | कोई नहीं |
+  | `ReadableStream` या असिंक इटरेबल | कोई नहीं |
+
+  `FormData` बॉडी के साथ `headers` में `content-type` मना है: बाउंड्री सिर्फ़
+  fetch जानता है। फ़ॉर्म या बाइट्स उसी रूप में भेजे जाते हैं जैसे कॉल करते समय
+  थे, इसलिए बाद में उनमें बदलाव करने से कुछ नहीं बदलता।
+- `ReadableStream` या बाइट या टेक्स्ट चंक का असिंक इटरेबल अपलोड करने के लिए
+  `duplex: 'half'` सेट करें। स्ट्रीम का कोई डिफ़ॉल्ट कंटेंट टाइप नहीं होता। Fetch
+  स्ट्रीम को एक ही बार पढ़ता है। `redirect: 'follow'` के साथ 301, 302, 307, या
+  308 रीडायरेक्ट कॉल को फ़ेल कर देता है। सिर्फ़ 303 बिना बॉडी के GET के रूप में
+  रीडायरेक्ट फ़ॉलो करता है। स्ट्रीम किए गए अपलोड के लिए `keepalive` बंद रखें। अगर
+  कॉल लौटने से पहले अपलोड स्ट्रीम थ्रो कर दे, तो `error.cause` में असली एरर होता
+  है। रिपोर्ट इसे छोड़ देती हैं।
+- `referrer` एक एब्सोल्यूट URL, `'about:client'`, या बिना रेफ़रर के लिए `''`
+  लेता है। `referrerPolicy` तय करती है कि URL का कितना हिस्सा `Referer` हेडर में
+  जाएगा।
+- फ़िक्स्चर `cache`, `integrity`, `keepalive`, और `priority` को रनटाइम के Fetch
+  को पास करता है। Node.js पर `cache: 'no-store'` कैश-कंट्रोल हेडर सेट करता है।
+  `integrity` के लिए स्पेस से अलग किए गए base64 डाइजेस्ट की लिस्ट पास करें, जैसे
+  `sha256-<base64>`। बिना किसी मान्य `sha256`, `sha384`, या `sha512` डाइजेस्ट के
+  गैर-खाली लिस्ट `INVALID_ARGUMENT` से फ़ेल होती है। मैच न होने पर
+  `ACTION_FAILED` से फ़ेल होता है। Bun 1.4.3 पर `request` इंटेग्रिटी जाँच, स्पष्ट
+  रेफ़रर URL, और गैर-खाली रेफ़रर पॉलिसी को रिजेक्ट कर देता है क्योंकि Bun उन्हें
+  नज़रअंदाज़ करता है। फ़िक्स्चर `credentials` या `mode` नहीं लेता।
+- `timeout` मिलीसेकंड में होता है, ज़्यादा से ज़्यादा 2147483647। `0` अपना कोई
+  टाइमआउट सेट नहीं करता, इसलिए सिर्फ़ चल रहे टेस्ट या हुक का बजट कॉल की सीमा तय
   करता है।
 - `redirect` तय करता है कि रीडायरेक्ट कैसे हैंडल होंगे। `'follow'` उन्हें फ़ॉलो
   करता है; `'manual'` 3xx रिस्पॉन्स को उसके `location` और `set-cookie` हेडर के
   साथ वैसा ही लौटा देता है; `'error'` सर्वर के रीडायरेक्ट करने पर कॉल को
   `ACTION_FAILED` से फ़ेल कर देता है।
-- `method` सिर्फ़ `fetch` का ऑप्शन है।
+- पहले से अबॉर्ट किया गया `signal` रिक्वेस्ट को शुरू होने से रोक देता है। पेंडिंग
+  कॉल को अबॉर्ट करने पर वह [`kind: 'aborted'`](#telling-failures-apart) के साथ
+  रिजेक्ट होती है। कॉल रिज़ॉल्व होने के बाद अबॉर्ट करने पर बॉडी और उसके क्लोन
+  कैंसल हो जाते हैं। पेंडिंग रीड `AbortError` से रिजेक्ट होती हैं जिसके `cause`
+  में `signal.reason` होता है।
+- `method` ऑप्शन सिर्फ़ `fetch` लेता है।
+
+### `Response`
+
+जब तक आप `integrity` सेट न करें, हर `request` मेथड हेडर आते ही Fetch `Response`
+लौटाता है। आप डेटा आते-आते डाउनलोड या इवेंट स्ट्रीम पढ़ सकते हैं।
+
+```ts
+const response = await request.get('/api/orders');
+expect(response).toBeOK();
+const copy = response.clone();
+const orders = await response.json();
+const text = await copy.text();
+```
+
+- 200 से 299 तक के स्टेटस कोड के लिए `ok` true होता है। `statusText` में सर्वर
+  का रीज़न फ़्रेज़ होता है, या सर्वर कुछ न भेजे तो खाली स्ट्रिंग।
+- जब `redirect` `'follow'` हो तो `url` रीडायरेक्ट के बाद का URL होता है, या जब
+  `redirect` `'manual'` हो तो रिक्वेस्ट किया गया URL। `request` फ़िक्स्चर
+  `'follow'` और `'manual'` दोनों के लिए URL फ़्रैगमेंट छोड़ देता है।
+- `redirected` बताता है कि Fetch ने रीडायरेक्ट फ़ॉलो किया या नहीं। `type` में
+  रनटाइम का बताया रिस्पॉन्स टाइप होता है।
+- `headers` एक `Headers` ऑब्जेक्ट है। किसी हेडर को `headers.get('content-type')`
+  से पढ़ें, या अलग-अलग कुकी के लिए `headers.getSetCookie()` कॉल करें।
+- `body` बाइट्स का `ReadableStream` है, या `HEAD` जैसे रिस्पॉन्स पर `null`।
+  नॉन-नल बॉडी को स्ट्रीम से या `text()`, `json()`, `arrayBuffer()`, `bytes()`,
+  `blob()`, या `formData()` से एक बार पढ़ें। दूसरी बार पढ़ने पर `TypeError` से
+  रिजेक्ट होता है। पढ़ना शुरू हुआ है या नहीं, यह देखने के लिए `bodyUsed` जाँचें।
+- पढ़ने से पहले स्वतंत्र कॉपी बनाने के लिए `clone()` कॉल करें। अनपढ़ी कॉपी पूरी
+  बॉडी को बफ़र कर सकती है, इसलिए बड़े डाउनलोड क्लोन करने से बचें।
+- हेडर आने के बाद कनेक्शन टूटने पर बॉडी रीड रिजेक्ट हो जाती है। इनवैलिड JSON बॉडी
+  को कोट किए बिना `SyntaxError` थ्रो करता है। Fetch का `json()` कोई टाइप
+  आर्ग्युमेंट नहीं लेता। `response.json<T>()` की जगह `response.json()` लिखें और
+  नतीजे को [`toMatchSchema`](/reference/expect#matching-a-schema) से जाँचें।
 
 ### `WebResponse`
 
-HTTP रिस्पॉन्स, जिसकी बॉडी `request` पहले ही पढ़ चुका है। वेब इंजन का
-`route.fetch()` यही टाइप लौटाता है।
-[`browser.waitForResponse`](/reference/web#waitforresponse) एक
-`PageResponse` लौटाता है। यह `WebResponse` में `request` जोड़ता है, और रिस्पॉन्स
-मैच होते ही बॉडी पढ़ना शुरू कर देता है।
+ब्राउज़र का `route.fetch()` एक `WebResponse` लौटाता है।
+[`context.waitForResponse`](/reference/web#waitforresponse) `request` फ़ील्ड के
+साथ `WebResponse` लौटाता है। दोनों में दोहराए जा सकने वाले `body()`, `text()`,
+और `json<T>()` मेथड बने रहते हैं जो बॉडी पढ़ने में फ़ेल होने पर `ACTION_FAILED`
+से रिजेक्ट होते हैं। उनके हेडर लोअर-केस key इस्तेमाल करते हैं। `route.fetch()`
+कुकी को नई लाइन से जोड़ता है, जबकि `waitForResponse` उन्हें छोड़ देता है। `e2e`
+के साथ `@e2e-dev/web` को भी अपग्रेड करें ताकि दोनों मेथड ज़रूरी `ok` और
+`statusText` फ़ील्ड दें।
 
-| मेंबर | टाइप |
-| --- | --- |
-| `status` | `number` |
-| `url` | `string` |
-| `headers` | `Record<string, string>` |
-| `body()` | `Promise<Buffer>` |
-| `text()` | `Promise<string>` |
-| `json<T>()` | `Promise<T>` |
-
-- जब `redirect` की वैल्यू `'follow'` हो तो `url` रीडायरेक्ट के बाद का URL होता है,
-  और जब `redirect` की वैल्यू `'manual'` हो तो रिक्वेस्ट किया गया URL।
-- `headers` में नाम लोअर-केस में होते हैं। कई `set-cookie` वैल्यू `\n` से जुड़ी
-  होती हैं।
-- `text()` बॉडी को UTF-8 की तरह डिकोड करता है। `json()` इसे पार्स करता है, और
-  जब तक आप टाइप न दें यह `unknown` होता है। उस टाइप को कुछ भी जाँचता नहीं है:
-  जाँचने के लिए [`toMatchSchema`](/reference/expect#matching-a-schema) इस्तेमाल
-  करें।
-- 2xx स्टेटस [`toBeOK`](/reference/expect#tobeok) से जाँचें, और कोई तय स्टेटस
-  वैल्यू मैचर से: `expect(response.status).toBe(201)`।
+</Fold>
 
 ## URL
 
 पाथ टारगेट के `app.url` के सापेक्ष उसी तरह रिज़ॉल्व होता है जैसे
-[`app.open`](/reference/app#open) करता है। कोई एब्सोल्यूट `http` या `https` URL
-किसी भी टारगेट पर सीधे बताए गए पते पर जाता है।
+[`screen.navigate`](/reference/screen) करता है। कोई एब्सोल्यूट `http` या `https`
+URL किसी भी टारगेट पर सीधे बताए गए पते पर जाता है।
 
 - शुरू का `/` ऑरिजिन से चलता है। अगर `app.url` `https://example.com/shop` है,
   तो `/api/orders` `https://example.com/api/orders` पर जाएगा। बेस पाथ बनाए रखने
@@ -123,46 +208,72 @@ HTTP रिस्पॉन्स, जिसकी बॉडी `request` पह�
 - कॉल रनर की प्रोसेस में, रनर के नेटवर्क पर चलती है। जिस ऐप तक रनर नहीं पहुँच
   सकता, जैसे किसी वर्चुअल मशीन के अंदर का ऐप जहाँ रनर सिर्फ़ ब्राउज़र चला रहा
   हो, उस तक `request` भी नहीं पहुँच सकता।
-- वेब इंजन के `headers` और `basicAuth` ऑप्शन सिर्फ़ ब्राउज़र पर लागू होते हैं।
+- वेब इंजन के `headers` और ऐप के `basicAuth` सिर्फ़ ब्राउज़र पर लागू होते हैं।
   वही वैल्यू कॉल के `headers` में पास करें।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `APP_URL_REQUIRED` | URL एक पाथ है और टारगेट में `app.url` डिक्लेयर नहीं है। |
-| `POLICY_DENIED` | URL गलत फ़ॉर्मेट में है, या उसकी स्कीम `http` या `https` के अलावा कुछ और है (`about:blank` समेत)। `json` में `Secret` देने पर भी। |
-| `INVALID_ARGUMENT` | URL खाली नहीं होने वाली स्ट्रिंग न हो या उसमें क्रेडेंशियल हों (`https://user:pass@...`), किसी ऑप्शन का टाइप गलत हो या वह ऐसा ऑप्शन हो जिसे `request` नहीं लेता (जैसे Playwright का `data` या `params`), `headers` प्लेन ऑब्जेक्ट न हो, हेडर का नाम या वैल्यू इनवैलिड हो, हेडर `content-length`, `host`, या `sec-fetch-mode` हो जिन्हें `fetch` खुद सेट करता है, हेडर `expect`, `keep-alive`, `transfer-encoding`, या `upgrade` हो जिन्हें `fetch` नहीं भेज सकता, `connection` हेडर `close` या `keep-alive` के अलावा कुछ और हो, `range` के साथ `accept-encoding` हो (जहाँ `fetch` `identity` जोड़ता है), `json` और `body` दोनों सेट हों, `json` JSON-सेफ़ न हो, `GET` या `HEAD` रिक्वेस्ट में बॉडी हो, `timeout` नेगेटिव या 2147483647 से बड़ा हो, `redirect` `'follow'`, `'manual'`, या `'error'` न हो, या मेथड मान्य HTTP मेथड नाम न हो या `CONNECT`, `TRACE`, या `TRACK` हो। |
+| `POLICY_DENIED` | URL गलत फ़ॉर्मेट में है, या उसकी स्कीम `http` या `https` के अलावा कुछ और है (`about:blank` समेत)। `json` या `params` में, `body` के रूप में, या पूरे `params` या `headers` के रूप में `Secret` पास करने पर भी। |
+| `INVALID_ARGUMENT` | URL गैर-खाली स्ट्रिंग न हो या उसमें क्रेडेंशियल हों (`https://user:pass@...`), रनटाइम मेथड बदल दे या स्पष्ट इंटेग्रिटी जाँच, रेफ़रर URL या गैर-खाली रेफ़रर पॉलिसी को नज़रअंदाज़ करे, किसी ऑप्शन की वैल्यू इनवैलिड हो या वह ऐसा ऑप्शन हो जिसे `request` नहीं लेता (जैसे Playwright का `data` या `multipart`), `headers` प्लेन ऑब्जेक्ट, `Headers`, या `[name, value]` जोड़ों का इटरेबल न हो, हेडर का नाम या वैल्यू इनवैलिड हो, हेडर `content-length`, `host`, `sec-fetch-mode`, `expect`, `keep-alive`, `transfer-encoding`, या `upgrade` हो, `connection` हेडर `close` या `keep-alive` के अलावा कुछ और हो, `range` के साथ `accept-encoding` हो, `FormData` बॉडी के साथ `content-type` हेडर हो, `params` प्लेन ऑब्जेक्ट, `URLSearchParams`, या स्ट्रिंग न हो, कोई पैराम स्ट्रिंग, फ़ाइनाइट नंबर, या बूलियन न हो, `json` और `body` दोनों सेट हों, `json` JSON-सेफ़ न हो, `body` अपने मान्य टाइप में से न हो, उसका बफ़र डिटैच्ड हो, या स्ट्रीम में `duplex: 'half'` न हो या वह `keepalive` इस्तेमाल करे, `GET` या `HEAD` रिक्वेस्ट में बॉडी हो, `timeout` नेगेटिव या 2147483647 से ज़्यादा हो, `redirect` `'follow'`, `'manual'`, या `'error'` न हो, `signal` `AbortSignal` न हो, या मेथड मान्य HTTP मेथड नाम न हो या `CONNECT`, `TRACE`, या `TRACK` हो। |
 
 ## स्टेप और टाइमआउट
 
 हर कॉल `resource` तरह का स्टेप होती है, जिसका लेबल मेथड और पाथ से बनता है:
-`POST /api/orders`। लेबल में क्वेरी स्ट्रिंग नहीं होती। किसी दूसरे ऑरिजिन का पाथ
-ऑरिजिन भी दिखाता है।
+`POST /api/orders`। लेबल में क्वेरी स्ट्रिंग (`params` समेत) नहीं होती। किसी
+दूसरे ऑरिजिन का पाथ ऑरिजिन भी दिखाता है।
 
 जिन कॉल को ये जाँचें मना कर देती हैं, वे भी फ़ेल स्टेप के रूप में दर्ज होती हैं
 और उनका प्रॉमिस रिजेक्ट होता है; मेथड सीधे थ्रो नहीं करता। जब मेथड या URL ही मना
 हुआ हो, तो स्टेप पर कोई लेबल नहीं होता, और कोई भी एरर मैसेज URL या हेडर की
 वैल्यू नहीं दोहराता।
 
-कॉल अपने `timeout` (डिफ़ॉल्ट `actionTimeout`, जो डिफ़ॉल्ट रूप से 30000 ms है)
-और उसे चलाने वाले कोड के बजट से बंधी होती है: टेस्ट बॉडी में टेस्ट टाइमआउट, और
-`afterEach` हुक में क्लीनअप टाइमआउट। इनमें से कोई भी खत्म होने पर e2e रिक्वेस्ट
-अबॉर्ट कर देता है। समय खत्म होने पर टेस्ट अपने सामान्य टाइमआउट एरर से फ़ेल होता
-है।
+कॉल अपने `timeout` या टेस्ट या हुक का बजट खत्म होने तक हेडर का इंतज़ार करती है।
+डिफ़ॉल्ट `actionTimeout` (30000 ms) है। `integrity` के साथ टाइमआउट में पूरी
+रिस्पॉन्स बॉडी को पढ़ना और जाँचना भी शामिल होता है। वरना बॉडी स्टेप के बाद भी
+जारी रह सकती है, हालाँकि टेस्ट टाइमआउट फिर भी लागू रहता है। अटेम्प्ट खत्म होने
+पर e2e अधूरे अपलोड और रिस्पॉन्स बॉडी (क्लोन समेत) कैंसल कर देता है। टेस्ट खत्म
+होने से पहले बैकग्राउंड रीडर पूरे या कैंसल करें और पेंडिंग रीड के लिए await
+करें। अनहैंडल्ड रिजेक्शन रन को फ़ेल कर देते हैं।
 
-| क्या थ्रो होता है | कब |
+e2e कॉल को रीट्राई नहीं करता। किसी रीड को रीट्राई करने के लिए उसे
+[`expect.poll`](/reference/expect#polling-a-value) में रैप करें।
+
+### फ़ेलियर को अलग पहचानना
+
+जब कोई कॉल `ACTION_FAILED` से रिजेक्ट हो, तो `APIRequestError.kind` जाँचें।
+इनवैलिड ऑप्शन और खत्म हुए टेस्ट या हुक बजट अपने अलग एरर कोड बनाए रखते हैं।
+
+| `kind` | कब |
 | --- | --- |
-| `ACTION_FAILED` | कॉल अपने `timeout` से आगे निकल गई, `redirect: 'error'` पर सर्वर ने रीडायरेक्ट किया, या नेटवर्क फ़ेल हो गया: सर्वर ने कनेक्शन मना कर दिया, या होस्ट रिज़ॉल्व नहीं हुआ। |
+| `'network'` | कनेक्शन, अपलोड, या इंटेग्रिटी जाँच फ़ेल हो जाए। |
+| `'redirect'` | `redirect: 'error'` के साथ सर्वर 301, 302, 303, 307, या 308 लौटाए। |
+| `'timeout'` | कॉल अपने `timeout` से आगे निकल जाए। |
+| `'aborted'` | कॉलर का `signal` अबॉर्ट हो जाए, `AbortSignal.timeout()` वाला भी। |
 
-e2e कॉल को रीट्राई नहीं करता। जब सर्वर `421 Misdirected Request` जवाब दे, तो
-Node का `fetch` खुद एक बार रिक्वेस्ट दोबारा भेजता है। किसी रीड को रीट्राई करने
-के लिए उसे [`expect.poll`](/reference/expect#polling-a-value) में रैप करें।
+मना किया गया रीडायरेक्ट किसी भी इंटेग्रिटी जाँच से पहले फ़ेल होता है। जब तक आप
+`integrity` सेट न करें, मैसेज में HTTP स्टेटस शामिल होता है।
+
+अबॉर्ट होने पर `error.cause` में असली `signal.reason` होता है। e2e इसे फ़ेलियर
+मैसेज और रिपोर्ट से बाहर रखता है। अगर आप रीज़न खुद लॉग करें या किसी दूसरी असर्शन
+लाइब्रेरी को पास करें, तो वह रिपोर्ट में दिख सकता है।
+
+```ts
+import type { APIRequestError } from 'e2e';
+
+const signal = AbortSignal.timeout(1_000);
+try {
+  await request.get('/api/export', { signal });
+} catch (error) {
+  if ((error as APIRequestError).kind !== 'aborted') throw error;
+}
+```
 
 ## कुकी और स्कोप
 
 `request` ब्राउज़र की कुकी नहीं भेजता, और कॉल के बीच कोई कुकी नहीं रखता।
 `headers` में टोकन या अपने ऐप की सेशन कुकी पास करें, जैसा
 [साइन-इन की गई रिक्वेस्ट](/api-testing#signed-in-requests) में दिखाया गया है।
-URL में क्रेडेंशियल मना हैं।
 
 `request` एक टेस्ट फ़िक्स्चर है। यह टेस्ट बॉडी, `beforeEach`, और `afterEach` में
 मिलता है। `beforeAll`, `afterAll`, और वर्कर फ़िक्स्चर में यह नहीं मिलता।

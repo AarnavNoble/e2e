@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: कमांड्स, फ़्लैग्स, आउटपुट फ़ॉर्मेट्स, और एग्ज़िट कोड्स।
+description: "e2e CLI का रेफ़रेंस: टेस्ट चलाने, लिस्ट करने, और एक्सप्लोर करने की हर कमांड और फ़्लैग, आउटपुट फ़ॉर्मेट, और एग्ज़िट कोड।"
 "og:image": "https://e2e.com/docs/images/og/reference/cli.png?v=e0e03be674"
 "twitter:image": "https://e2e.com/docs/images/og/reference/cli.png?v=e0e03be674"
 ---
@@ -54,16 +54,18 @@ $ npx e2e --version
 - टर्मिनल या CI पर आउटपुट रंगीन होता है, और पाइप करने पर या `NO_COLOR` सेट होने पर
   सादा। `FORCE_COLOR` रंग बनाए रखता है।
 - बिना कमांड के `e2e` stderr पर हेल्प प्रिंट करता है और 2 से बाहर निकलता है।
-- 52 या ज़्यादा कॉलम चौड़े टर्मिनल पर `e2e --help` ब्लॉक कैरेक्टर में e2e लोगो के साथ
-  शुरू होता है। पाइप किए गए आउटपुट और संकरे टर्मिनल पर सिर्फ़ टेक्स्ट दिखता है।
-- जब npm पर नया `e2e` उपलब्ध हो, तो टर्मिनल पर चली कमांड के अंत में नया वर्ज़न, प्रोजेक्ट
-  के पैकेज मैनेजर के लिए [`e2e upgrade`](#e2e-upgrade) कमांड, और GitHub पर e2e को
-  स्टार करने का लिंक दिखता है। रजिस्ट्री दिन में एक बार चेक होती है। CI में, जब stderr
-  टर्मिनल न हो, `e2e mcp` और `e2e upgrade` के लिए, या `E2E_UPDATE_CHECK_DISABLED=1`,
-  `NO_UPDATE_NOTIFIER=1`, `E2E_TELEMETRY_DISABLED=1`, या `DO_NOT_TRACK=1` सेट होने पर
-  यह कुछ प्रिंट नहीं करता।
+- जब npm पर नया `e2e` उपलब्ध हो, तो टर्मिनल पर चली कमांड के अंत में नया वर्ज़न और
+  प्रोजेक्ट के पैकेज मैनेजर के लिए [`e2e upgrade`](#e2e-upgrade) कमांड दिखती है।
+  रजिस्ट्री दिन में एक बार चेक होती है। CI में, जब stderr टर्मिनल न हो, `e2e mcp`
+  और `e2e upgrade` के लिए, या `E2E_UPDATE_CHECK_DISABLED=1`,
+  `NO_UPDATE_NOTIFIER=1`, `E2E_TELEMETRY_DISABLED=1`, या `DO_NOT_TRACK=1` सेट
+  होने पर यह कुछ प्रिंट नहीं करता।
 
 ### कमांड्स
+
+जिस ऑप्शन का कोई डिफ़ॉल्ट न लिखा हो, वह देने पर ही चालू होता है।
+
+<Fold>
 
 | कमांड | विवरण |
 | --- | --- |
@@ -72,6 +74,7 @@ $ npx e2e --version
 | [`e2e logout`](#e2e-logout) | सेव किया गया लॉगिन हटाता है |
 | [`e2e models`](#e2e-models) | सेव किए गए लॉगिन के मॉडल लिस्ट करता है |
 | [`e2e mcp`](#e2e-mcp) | MCP पर लाइव सेशन सर्व करता है |
+| [`e2e session`](#e2e-session) | CLI से लाइव सेशन चलाता है |
 | [`e2e run`](#e2e-run) | टेस्ट चलाता है |
 | [`e2e explore`](#e2e-explore) | किसी लक्ष्य की ओर ऐप एक्सप्लोर करता है |
 | [`e2e list`](#e2e-list) | वे टेस्ट प्रिंट करता है जिन्हें रन चुनेगा |
@@ -83,12 +86,16 @@ $ npx e2e --version
 | [`e2e feedback`](#e2e-feedback) | e2e टीम को फ़ीडबैक भेजता है |
 | [`e2e telemetry`](#e2e-telemetry) | यूसेज टेलीमेट्री दिखाता या बदलता है |
 
-जिस ऑप्शन का कोई डिफ़ॉल्ट न लिखा हो, वह देने पर ही चालू होता है।
-
 #### `e2e init`
 
 प्रोजेक्ट स्कैफ़ोल्ड करता है और `devDependencies` में `e2e` जोड़ता है। पहले से मौजूद
 कॉन्फ़िग और टेस्ट फ़ाइलों को यह छोड़ देता है।
+
+नए कॉन्फ़िग के लिए `--gateway` के बिना `--yes` Vercel AI Gateway चुनता है। कोडिंग
+एजेंट को पहले पूछना चाहिए कि कौन-सा लॉगिन इस्तेमाल करना है और आपकी पसंद का इंतज़ार
+करना चाहिए। मौजूदा लॉगिन इस्तेमाल करने के लिए `--gateway codex`,
+`--gateway claude-code`, या `--gateway copilot` पास करें। सिर्फ़ लोकेटर के लिए
+`--gateway none` चुनें।
 
 <CodeGroup>
 ```bash npm
@@ -111,9 +118,10 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | --- | --- |
 | `[directory]` | कहाँ स्कैफ़ोल्ड करना है; न होने पर बन जाती है। डिफ़ॉल्ट: वर्किंग डायरेक्टरी। |
 | `-y`, `--yes` | प्रॉम्प्ट्स छोड़ देता है। फ़्लैग में न दिया गया हर जवाब डिफ़ॉल्ट लेता है: Web इंजन, Vercel AI Gateway, दोनों जगहों पर स्किल और MCP कॉन्फ़िग, कोई CI पाइपलाइन नहीं, कोई इंस्टॉल नहीं। |
-| `--example [name]` | किसी उदाहरण ऐप से शुरू करता है: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, या `with-maui`। `with-` प्रीफ़िक्स ऑप्शनल है। नाम न देने पर चुनने के लिए लिस्ट दिखाता है। [उदाहरण से शुरू करना](#starting-from-an-example) देखें। |
+| `--example [name]` | किसी उदाहरण ऐप से शुरू करता है: `with-vite`, `with-next`, `with-astro`, `with-angular`, `with-expo`, `with-swiftui`, `with-compose`, `with-kotlin-multiplatform`, `with-flutter`, `with-maui`, या `with-electron`। `with-` प्रीफ़िक्स ऑप्शनल है। नाम न देने पर चुनने के लिए लिस्ट दिखाता है। [उदाहरण से शुरू करना](#starting-from-an-example) देखें। |
 | `--engine <ids>` | नए कॉन्फ़िग के लिए इंजन: `web`, `mobile`, `electron`, या `desktop`। कॉमा से अलग या बार-बार; `web,mobile` दोनों के लिए टारगेट लिखता है। डिफ़ॉल्ट: पूछा जाता है। |
-| `--gateway <id>` | नए कॉन्फ़िग में एजेंट स्टेप्स के लिए मॉडल गेटवे: `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, या `none`। डिफ़ॉल्ट: पूछा जाता है। |
+| `--gateway <id>` | नए कॉन्फ़िग में एजेंट स्टेप कौन चलाएगा: `vercel`, `openrouter`, `openai-compatible`, `claude-code`, `codex`, `chatgpt`, `copilot`, `opencode-console`, `grok`, या `none`। `claude-code` और `codex` [कोडिंग एजेंट](/subscriptions#use-your-coding-agent) को `executor` के रूप में लिखते हैं। डिफ़ॉल्ट: पूछा जाता है। |
+| `--model <id>` | गेटवे के लिए मॉडल id, जैसे `anthropic/claude-sonnet-5`। `claude-code` और `codex` के लिए अनदेखा। डिफ़ॉल्ट: `vercel` या `openrouter` जो मॉडल सर्व करते हैं उनकी सर्च होने वाली लिस्ट से चुना जाता है; वरना गेटवे का डिफ़ॉल्ट, `--yes` के साथ भी। |
 | `--endpoint <url>` | `--gateway openai-compatible` का बेस URL, और इसे अपने आप चुन लेता है। HTTPS, या लूपबैक होस्ट पर HTTP। डिफ़ॉल्ट: पूछा जाता है; `--yes` के साथ `http://127.0.0.1:11434/v1`। |
 | `--skills <dirs>` | एजेंट स्किल कहाँ इंस्टॉल हो: `.agents/skills`, `.claude/skills`, या `none`। `.agents/skills` `AGENTS.md` में और `.claude/skills` `CLAUDE.md` में स्किल लाइन भी जोड़ता है; `none` दोनों फ़ाइलों को छोड़ देता है। कॉमा से अलग या बार-बार। डिफ़ॉल्ट: पूछा जाता है। |
 | `--mcp <files>` | MCP सर्वर कहाँ रजिस्टर हो: `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml`, या `none`। कॉमा से अलग या बार-बार। डिफ़ॉल्ट: पूछा जाता है। |
@@ -121,8 +129,8 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 | `--install`, `--no-install` | डिपेंडेंसी इंस्टॉल करनी हैं या नहीं। डिफ़ॉल्ट: पूछा जाता है; `--yes` के साथ `--no-install`। |
 
 - कोई भी फ़्लैग अपने सवाल का जवाब दे देता है और उस प्रॉम्प्ट को छोड़ देता है।
-- `--engine`, `--gateway`, और `--endpoint` सिर्फ़ नए कॉन्फ़िग पर लागू होते हैं।
-  `--example` के साथ इन्हें देने पर यूसेज एरर आता है।
+- `--engine`, `--gateway`, `--endpoint`, और `--model` सिर्फ़ नए कॉन्फ़िग पर लागू
+  होते हैं। `--example` के साथ इन्हें देने पर यूसेज एरर आता है।
 
 | एग्ज़िट कोड | कब |
 | --- | --- |
@@ -137,27 +145,25 @@ bunx e2e init --yes --gateway openrouter --skills .agents/skills --mcp .mcp.json
 
 ##### प्रॉम्प्ट्स
 
-52 या ज़्यादा कॉलम चौड़े टर्मिनल पर विज़र्ड e2e लोगो के साथ शुरू होता है, जो लगभग आधे
-सेकंड में ऊपर की पंक्तियों से ░ से █ तक भरता है। `--yes` के साथ, CI में, डंब टर्मिनल
-पर, या 7 से कम पंक्तियों वाले टर्मिनल पर यह तुरंत प्रिंट हो जाता है। पाइप किए गए आउटपुट
-और संकरे टर्मिनल पर यह नहीं दिखता।
-
-CI से बाहर के टर्मिनल पर, स्कैफ़ोल्ड पूरा होने के बाद GitHub पर e2e को स्टार करने का
-लिंक आता है, जब तक कि init सीधे उस कमांड पर न बढ़ जाए जिसके लिए उसे चलाया गया था।
-
 नए प्रोजेक्ट के लिए विज़र्ड ये सवाल पूछता है:
 
-- **इंजन।** एक, दोनों, या कोई नहीं चुनें। **Web** (Playwright, डिफ़ॉल्ट)
-  `@e2e-dev/web` जोड़ता है। **Mobile (iOS/Android)** `@e2e-dev/mobile` जोड़ता है,
-  macOS पर डिफ़ॉल्ट iOS और बाकी जगह Android लेता है, और Settings खोलता है। कोई नहीं
-  चुनने पर कोई इंजन नहीं जुड़ता, HTTP टेस्ट या आपके अपने इंजन के लिए।
-- **एजेंट स्टेप्स के लिए मॉडल प्रोवाइडर या सब्सक्रिप्शन:** Vercel AI Gateway,
-  OpenRouter, OpenAI-कम्पैटिबल या लोकल एंडपॉइंट, ChatGPT, GitHub Copilot, OpenCode
-  Console, SuperGrok, या **Skip for now** (उन टेस्ट्स के लिए जो सिर्फ़ लोकेटर इस्तेमाल
-  करते हैं)। विज़र्ड API key पूछे बिना कॉन्फ़िग और पैकेज लिख देता है। सब्सक्रिप्शन यूज़र
-  बाद में [`e2e login`](#e2e-login) से साइन इन करते हैं। [मॉडल](/models) और
+- **इंजन।** कम से कम एक चुनें। **Web** (डिफ़ॉल्ट) `@e2e-dev/web` जोड़ता है।
+  **Mobile** `@e2e-dev/mobile` जोड़ता है, macOS पर डिफ़ॉल्ट iOS और बाकी जगह
+  Android लेता है, और Settings खोलता है। **Electron** `@e2e-dev/electron` और ऐसा
+  टारगेट जोड़ता है जिसका `app.appPath` प्रोजेक्ट डायरेक्टरी होती है। **Desktop**
+  `@e2e-dev/desktop` जोड़ता है और Calculator खोलता है; macOS के बाहर `init` बताता
+  है कि यह टारगेट वहाँ नहीं चलता।
+- **एजेंट स्टेप कौन चलाएगा:** Vercel AI Gateway, OpenRouter, OpenAI-कम्पैटिबल
+  या लोकल एंडपॉइंट, Claude Code, Codex, ChatGPT, GitHub Copilot, OpenCode
+  Console, SuperGrok, या **Skip for now** (उन टेस्ट के लिए जो सिर्फ़ लोकेटर
+  इस्तेमाल करते हैं)। विज़र्ड कोई API key नहीं पूछता। सब्सक्रिप्शन यूज़र बाद में
+  [`e2e login`](#e2e-login) से साइन इन करते हैं, और Claude Code और Codex यूज़र
+  `claude` या `codex login` से। [मॉडल](/models) और
   [सब्सक्रिप्शन](/subscriptions) देखें।
-- **एजेंट स्किल कहाँ इंस्टॉल करें** ([Coding agents](/coding-agents) देखें)।
+- **मॉडल,** Vercel AI Gateway और OpenRouter के लिए: उन मॉडल की सर्च होने वाली
+  लिस्ट जो टूल कॉल और इमेज लेते हैं। बाकी मॉडल प्रोवाइडर को उनका डिफ़ॉल्ट मॉडल
+  मिलता है; Claude Code और Codex अपना मॉडल खुद चुनते हैं।
+- **एजेंट स्किल कहाँ इंस्टॉल करें** ([कोडिंग एजेंट](/coding-agents) देखें)।
   `.agents/skills/` Codex, Cursor, Copilot, Gemini CLI, OpenCode, और Zed के लिए है;
   `.claude/skills/` Claude Code के लिए। दोनों पहले से चुने रहते हैं।
 - **[MCP सर्वर](/reference/mcp) कहाँ रजिस्टर करें।** Claude Code के लिए `.mcp.json`,
@@ -169,26 +175,32 @@ CI से बाहर के टर्मिनल पर, स्कैफ़�
   जिसकी ओर रिपॉज़िटरी का रिमोट, `.github/` फ़ोल्डर, या `.gitlab-ci.yml` इशारा करता है।
   [CI पाइपलाइन](#ci-pipeline) देखें।
 
-Next.js ऐप में वेब टारगेट ऐप को खुद शुरू करता है। [Next.js ऐप्स](#nextjs-apps) देखें।
+Next.js या Vite ऐप में वेब टारगेट ऐप को खुद शुरू करता है।
+[Next.js ऐप्स](#nextjs-apps) और [Vite ऐप्स](#vite-apps) देखें।
+
+मॉडल के दोनों सवाल नेटवर्क पढ़ते हैं: प्रोवाइडर लिस्ट `raw.githubusercontent.com`
+से, ताकि आपके रिलीज़ के बाद जुड़ा कोई प्रोवाइडर भी दिखे, और मॉडल लिस्ट
+`ai-gateway.vercel.sh` या `openrouter.ai` से। ऑफ़लाइन या फ़ायरवॉल के पीछे विज़र्ड
+वही प्रोवाइडर दिखाता है जो उसके साथ आते हैं और डिफ़ॉल्ट मॉडल लिख देता है।
+`--gateway` पहला रीड स्किप करता है, `--model` दूसरा, और `--yes` दोनों।
 
 फ़ाइल बदलाव कन्फ़र्म करने के बाद विज़र्ड पूछता है कि चुनी गई डिपेंडेंसी इंस्टॉल करनी हैं
 या नहीं। इंस्टॉलर प्रोजेक्ट के `packageManager` फ़ील्ड या लॉकफ़ाइल को मानता है, और
 वर्कस्पेस मेंबर के लिए उसके वर्कस्पेस रूट वाले को। इनके न होने पर वह चलाने वाले पैकेज
-मैनेजर को मानता है, फिर npm को। जब वर्कस्पेस रूट का मैनेजर इंस्टॉल न हो, तो वर्कस्पेस
-मेंबर भी चेतावनी के साथ इसी तरह इन्हीं पर लौट आता है। pnpm को `--no-frozen-lockfile` और
-Yarn को `YARN_ENABLE_IMMUTABLE_INSTALLS=false` मिलता है, ताकि CI में भी लॉकफ़ाइल बदल सके।
+मैनेजर को मानता है, फिर npm को। इंस्टॉल से लॉकफ़ाइल बदल सकती है, CI में भी।
 
 ##### फ़ाइलें
 
 | क्या बनाता है | कंटेंट |
 | --- | --- |
-| `package.json` | न होने पर प्राइवेट ESM पैकेज के रूप में बनता है; वरना सिर्फ़ गायब डिपेंडेंसी और स्क्रिप्ट्स जुड़ती हैं। सिबलिंग पैकेज (`@e2e-dev/web`, `@e2e-dev/mobile`) को CLI के साथ रिलीज़ हुए वर्ज़न की कैरेट रेंज मिलती है, या CLI प्रीरिलीज़ होने पर ठीक वही वर्ज़न। पहले से न होने पर `e2e run` चलाने वाली `test:e2e` स्क्रिप्ट जोड़ता है |
-| `e2e.config.ts` | हर चुने गए इंजन के लिए एक टारगेट, उसके `app` में ऐप के साथ। Playwright `APP_URL` (डिफ़ॉल्ट `http://localhost:3000`) को `app.url` में पढ़ता है और कमेंट में `app.command` दिखाता है। Next.js ऐप में इसकी जगह यह `app.url` और `app.command` सेट करता है; [Next.js ऐप्स](#nextjs-apps) देखें। Mobile iOS पर `app: { bundleId: 'Settings' }` और Android पर `com.android.settings`, और `workers: 1` सेट करता है। गेटवे के साथ `agents.default` `{ model, system }` होता है |
-| `tests/example.e2e.ts` | सिर्फ़ नए कॉन्फ़िग के साथ। किसी भी पेज पर पास होने वाला ऐप-ओपन टेस्ट और एक कमेंट किया हुआ एजेंट टेस्ट। डिवाइस सेटअप में इसकी जगह Settings चेक मिलता है। दोनों इंजन होने पर इसकी जगह `tests/web.e2e.ts` और `tests/mobile.e2e.ts` बनते हैं, हर टेस्ट में अपने टारगेट का `platforms` सेट होता है ताकि दूसरा टारगेट उसे स्किप करे |
+| `package.json` | न होने पर प्राइवेट ESM पैकेज के रूप में बनता है; वरना सिर्फ़ गायब डिपेंडेंसी और स्क्रिप्ट्स जुड़ती हैं। सिबलिंग पैकेज (`@e2e-dev/core`, `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/electron`, `@e2e-dev/desktop`) को CLI के साथ रिलीज़ हुए वर्ज़न की कैरेट रेंज मिलती है, या CLI प्रीरिलीज़ होने पर ठीक वही वर्ज़न। पहले से न होने पर `e2e run` चलाने वाली `test:e2e` स्क्रिप्ट जोड़ता है |
+| `e2e.config.ts` | `defineConfig` के साथ लिखा जाता है और हर चुने गए इंजन के लिए एक टारगेट, उसके `app` में ऐप के साथ। Playwright `APP_URL` (डिफ़ॉल्ट `http://localhost:3000`) को `app.url` में पढ़ता है और कमेंट में `app.command` दिखाता है। Next.js या Vite ऐप में इसकी जगह यह `app.url` और `app.command` सेट करता है; [Next.js ऐप्स](#nextjs-apps) और [Vite ऐप्स](#vite-apps) देखें। Mobile iOS पर `app: { bundleId: 'Settings' }` और Android पर `com.android.settings`, और `workers: 1` सेट करता है। Desktop `app: { bundleId: 'com.apple.calculator' }` सेट करता है। गेटवे के साथ `agents.default` `{ model, system }` होता है |
+| `tests/e2e-fixtures.ts` | सिर्फ़ नए कॉन्फ़िग के साथ। `../e2e.config.js` पर [`createTest(config)`](/reference/test#createtest) कॉल करता है और कॉन्फ़िग के टारगेट और सर्विस से टाइप किए हुए `test`, `describe`, `beforeEach`, `afterEach`, `beforeAll`, और `afterAll` एक्सपोर्ट करता है |
+| `tests/example.e2e.ts` | सिर्फ़ नए कॉन्फ़िग के साथ। `./e2e-fixtures.js` से `test` और `e2e` से `expect` इम्पोर्ट करता है। किसी भी पेज पर पास होने वाला ऐप-ओपन टेस्ट और एक कमेंट किया हुआ एजेंट टेस्ट। डिवाइस सेटअप में इसकी जगह Settings चेक और डेस्कटॉप में Calculator चेक मिलता है। कई इंजन होने पर इसकी जगह हर इंजन की एक फ़ाइल बनती है, जैसे `tests/web.e2e.ts` और `tests/electron.e2e.ts`, हर टेस्ट में अपने टारगेट का `platforms` सेट होता है ताकि दूसरा टारगेट उसे स्किप करे |
 | `.gitignore` | `node_modules/`, `.e2e/results/`, `.e2e/cache/`, `.e2e/sessions/`, `.e2e/report.json`, `.e2e/ai-trace.json`, `.e2e/timings.json`, `.e2e/junit.xml`, `.e2e/summary.md`, `.e2e/ctrf.json`, `.e2e/logs/`, और `.e2e/videos/` जोड़ता है। कैश कमिट करना आपकी मर्ज़ी पर है; [रीप्ले कैश कमिट करें](/cache#commit-the-replay-cache) देखें |
-| `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md` और हर `e2e guide` टॉपिक के लिए एक `references/<topic>.md`। दोनों चुनने पर Claude Code डायरेक्टरी उस कॉपी के लिए रिलेटिव सिमलिंक (`../../.agents/skills/e2e`) होती है, वही लेआउट जो `npx skills add` बनाता है |
+| `.agents/skills/e2e/`, `.claude/skills/e2e/` | `SKILL.md`, जो `node_modules/e2e/docs/` के बंडल्ड डॉक्स की ओर इशारा करता है। दोनों चुनने पर Claude Code डायरेक्टरी उस कॉपी के लिए रिलेटिव सिमलिंक (`../../.agents/skills/e2e`) होती है |
 | `AGENTS.md`, `CLAUDE.md` | जब स्किल `.agents/skills/` में हो तो `AGENTS.md` में `End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.` जोड़ता है, और `.claude/skills/` में होने पर `CLAUDE.md` में `.claude/skills/e2e/SKILL.md` वाली वही लाइन। न होने पर फ़ाइल बन जाती है; पहले से मौजूद फ़ाइल का बाकी हिस्सा नहीं बदलता। `--skills none` के साथ दोनों में कुछ नहीं जुड़ता |
-| `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` | बाकी सर्वर्स को बदले बिना `e2e mcp` रजिस्टर करता है |
+| `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` | बाकी सर्वर्स को बदले बिना प्रोजेक्ट के पैकेज मैनेजर (`npx e2e mcp`, `pnpm exec e2e mcp`, `yarn exec e2e mcp`, `bunx e2e mcp`) के साथ `e2e mcp` रजिस्टर करता है |
 | `.github/workflows/e2e.yml`, `.gitlab-ci.yml` | `--ci` के साथ: टारगेट्स जिन प्लेटफ़ॉर्म पर चलते हैं उनमें से हर एक के लिए एक जॉब। सबफ़ोल्डर वाले प्रोजेक्ट के लिए भी यह रिपॉज़िटरी रूट पर बनता है। [CI पाइपलाइन](#ci-pipeline) देखें |
 
 <a id="nextjs-apps" />
@@ -210,6 +222,24 @@ Yarn को `YARN_ENABLE_IMMUTABLE_INSTALLS=false` मिलता है, त�
 `dev` स्क्रिप्ट न होने पर, या पोर्ट तय संख्या न होने पर (जैसे `$PORT`) या स्क्रिप्ट की
 किसी दूसरी कमांड से सेट होने पर, टारगेट किसी भी दूसरे प्रोजेक्ट की तरह `APP_URL`
 पढ़ता है, और `init` बताता है कि क्या सेट करना है।
+
+<a id="vite-apps" />
+##### Vite ऐप्स
+
+जब `package.json` के `dependencies` या `devDependencies` में `vite` हो, तो `init`
+इसे Vite ऐप मानता है (`next` वाला प्रोजेक्ट Next.js ऐप होता है)। जब `dev` स्क्रिप्ट
+Vite डेव सर्वर शुरू करे, तो वेब टारगेट प्रोजेक्ट के पैकेज मैनेजर से लोकल और CI
+दोनों में वह स्क्रिप्ट `http://localhost:<port>` पर चलाता है: `vite` कमांड का
+`--port`, वरना 5173। Vite कोई `PORT` वेरिएबल नहीं पढ़ता। लोकल रन पोर्ट पर पहले से
+चल रहे डेव सर्वर को दोबारा इस्तेमाल करता है।
+
+वरना टारगेट किसी भी दूसरे प्रोजेक्ट की तरह `APP_URL` पढ़ता है, और `init` बताता है
+कि क्या सेट करना है। आम मामले:
+
+- रूट `vite.config.*` कोई दूसरा पोर्ट सेट करता है।
+- कोई बैकएंड ऐप सर्व करता है और Vite सिर्फ़ उसके एसेट सर्व करता है (Laravel,
+  Symfony, Rails, Django)। `app.url` को बैकएंड के सर्वर की ओर पॉइंट करें।
+- डेव सर्वर HTTPS इस्तेमाल करता है।
 
 <a id="ci-pipeline" />
 ##### CI पाइपलाइन
@@ -318,11 +348,109 @@ bunx e2e init my-app --example with-expo
   सर्वर, और इंस्टॉल के बारे में पूछता है, और गायब `.gitignore` एंट्रीज़ और `AGENTS.md`
   और `CLAUDE.md` में स्किल लाइन जोड़ता है। नेटिव ऐप के लिए ये फ़ाइलें `e2e/` में जाती हैं,
   इसलिए अपना कोडिंग एजेंट वहीं खोलें।
-- e2e प्रोजेक्ट के `package.json` को डायरेक्टरी का नाम मिलता है (नेटिव ऐप के बगल में
-  `-e2e` के साथ)। `e2e`, `@e2e-dev/web`, और `@e2e-dev/mobile` को वही रेंज मिलती हैं जो
-  `init` नए प्रोजेक्ट के लिए लिखता है।
+- e2e प्रोजेक्ट के `package.json` को डायरेक्टरी का नाम मिलता है (नेटिव ऐप के बगल
+  में `-e2e` के साथ)। `e2e` और `@e2e-dev/*` पैकेज, जैसे `@e2e-dev/web` और
+  `@e2e-dev/electron`, को वही रेंज मिलती हैं जो `init` नए प्रोजेक्ट के लिए लिखता है।
 - अंत की `Next:` लाइन उदाहरण की टेस्ट स्क्रिप्ट का नाम बताती है। नेटिव ऐप को पहले बिल्ड
   करना होता है; उसके `README.md` में तरीका लिखा है।
+
+<a id="skills-linked-by-pnpm" />
+
+##### pnpm से लिंक की गई स्किल
+
+pnpm 12.11 और उसके बाद के वर्ज़न `init` की लिखी कॉपी के बजाय इंस्टॉल किए गए
+`e2e` पैकेज से स्किल को लिंक कर सकते हैं। जब तक आप चुनाव न करें, हर
+`pnpm install` `e2e skills` को अप्रूवल के इंतज़ार में दिखाता है। वर्कस्पेस रूट
+पर `pnpm-workspace.yaml` में चुनें, जहाँ pnpm स्किल लिंक करता है:
+
+```yaml title="pnpm-workspace.yaml"
+permissions:
+  e2e:
+    skills: true # false keeps the copy
+```
+
+- **कॉपी रखें।** `skills: false` सेट करें। अप्रूवल लाइन हट जाएगी।
+- **pnpm को लिंक करने दें।** pnpm 12.18 या नया इस्तेमाल करें: पुराने वर्ज़न लिंक
+  को `pnpm-e2e-e2e` नाम देते हैं, वह `e2e` नहीं जिसका नाम `AGENTS.md` लेता है।
+  `.agents/skills/e2e` और `.claude/skills/e2e` डिलीट करें, फिर `skills: true`
+  सेट करें या `pnpm approve` चलाएँ। हर इंस्टॉल रूट के स्किल फ़ोल्डर में स्किल
+  लिंक करता है और लिंक को उनके `.gitignore` में जोड़ता है, ताकि स्किल हर `e2e`
+  अपग्रेड के साथ चलती रहे। पहले इंस्टॉल से पहले स्किल नहीं होती: नया क्लोन पढ़ने
+  वाले एजेंट को उस पाथ पर कुछ नहीं मिलता।
+- **कॉपी और लिंक दोनों।** जब कॉपी वहीं बनी हो, तो pnpm उसके बगल में
+  `pnpm-e2e-e2e` नाम से स्किल लिंक कर देता है, और एजेंट दो `e2e` स्किल लोड कर
+  लेते हैं। `init` और `upgrade` इसकी चेतावनी देते हैं: कॉपी डिलीट करें, फिर लिंक
+  का नाम `e2e` करने के लिए `pnpm install --force` चलाएँ। दोनों कमांड pnpm के
+  लिंक बनाए रखती हैं।
+
+<a id="plugins-and-skill-registries" />
+
+##### प्लगइन और स्किल रजिस्ट्री
+
+e2e प्लगइन सभी प्रोजेक्ट्स के लिए `e2e` और `create-verification-skill` स्किल
+इंस्टॉल करता है। Claude Code अपने प्लगइन कैश में पिन किया हुआ e2e CLI इंस्टॉल
+करता है। आपके प्रोजेक्ट की डिपेंडेंसी नहीं बदलतीं। Claude Code, Codex, और Grok
+Build e2e रिपॉज़िटरी को मार्केटप्लेस के रूप में इस्तेमाल करते हैं। Cursor प्लगइन
+को अपने लोकल प्लगइन फ़ोल्डर से लोड करता है।
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace add e2e-inc/e2e
+claude plugin install e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace add e2e-inc/e2e
+codex plugin add e2e@e2e
+```
+
+```bash Cursor
+repo=$(mktemp -d)
+git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
+mkdir -p ~/.cursor/plugins/local
+rm -rf ~/.cursor/plugins/local/e2e
+cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
+```
+</CodeGroup>
+
+- इंस्टॉल करने के बाद नया सेशन शुरू करें। Cursor में **Developer: Reload
+  Window** चलाएँ।
+- Cursor Teams और Enterprise पर लोकल प्लगइन के लिए एडमिन सेटिंग **Allow Local
+  Plugin Imports** चाहिए, या एडमिन `e2e-inc/e2e` को टीम मार्केटप्लेस के रूप में
+  इंपोर्ट करता है।
+- प्लगइन के नाम के तहत `create-verification-skill` चलाएँ: Claude Code में
+  `/e2e:create-verification-skill`, Codex में
+  `$e2e:create-verification-skill`, और Cursor में `/create-verification-skill`।
+- प्लगइन [MCP सर्वर](/reference/mcp#setup) भी जोड़ता है।
+
+प्लगइन और CLI के वर्ज़न अलग-अलग होते हैं। प्लगइन अपडेट करने के लिए ये कमांड
+चलाएँ और नया सेशन शुरू करें। Cursor में इंस्टॉल कमांड दोबारा चलाएँ।
+
+<CodeGroup>
+```bash Claude
+claude plugin marketplace update e2e
+claude plugin update e2e@e2e
+```
+
+```bash Codex
+codex plugin marketplace upgrade e2e
+```
+</CodeGroup>
+
+ये स्किल OpenClaw के लिए [ClawHub](https://clawhub.ai/) पर `@e2e` के तहत भी
+पब्लिश हैं। Hermes Agent रिपॉज़िटरी को टैप के रूप में पढ़ता है:
+
+<CodeGroup>
+```bash OpenClaw
+openclaw skills install @e2e/e2e
+openclaw skills install @e2e/create-verification-skill
+```
+
+```bash Hermes
+hermes skills tap add e2e-inc/e2e
+hermes skills install e2e-inc/e2e/e2e
+```
+</CodeGroup>
 
 ##### init को दोबारा चलाना
 
@@ -499,51 +627,6 @@ bunx e2e models openai    # one provider
 
 [मॉडल चुनें](/subscriptions#pick-a-model) देखें।
 
-#### `e2e guide`
-
-वही स्किल प्रिंट करता है जिसे `init` इंस्टॉल करता है; `npx skills add e2e-inc/e2e` भी
-वही स्किल इंस्टॉल करता है। [कोडिंग एजेंट्स](/coding-agents) देखें।
-
-<CodeGroup>
-```bash npm
-npx e2e guide            # the overview
-npx e2e guide setup      # one topic
-```
-
-```bash pnpm
-pnpm exec e2e guide            # the overview
-pnpm exec e2e guide setup      # one topic
-```
-
-```bash bun
-bunx e2e guide            # the overview
-bunx e2e guide setup      # one topic
-```
-</CodeGroup>
-
-| ऑप्शन | विवरण |
-| --- | --- |
-| `[topic]` | `setup`, `writing-tests`, `agent`, `running`, `explore`, `debugging`, `mcp`, या `bug-bash` में से कोई एक। डिफ़ॉल्ट: ओवरव्यू। अनजान टॉपिक 2 से बाहर निकलता है और वैध नाम बताता है। |
-
-गाइड stdout पर जाता है और उसका वर्ज़न बताने वाली एक लाइन stderr पर। वह वर्ज़न प्रोजेक्ट के
-हिसाब से होता है, क्योंकि कुछ भी इंस्टॉल न होने पर `npx e2e guide` लेटेस्ट रिलीज़
-डाउनलोड करता है और ग्लोबल इंस्टॉल का अपना वर्ज़न होता है:
-
-| प्रोजेक्ट | `guide` क्या प्रिंट करता है |
-| --- | --- |
-| चल रहे CLI से अलग e2e वर्ज़न इंस्टॉल है | इंस्टॉल किए गए वर्ज़न की गाइड और टॉपिक्स |
-| गाइड शिप होने से पहले का वर्ज़न इंस्टॉल है | CLI की गाइड, और बताता है कि इंस्टॉल वर्ज़न में कोई गाइड नहीं है |
-| ऐसा वर्ज़न या रेंज डिक्लेयर करता है जिसमें CLI नहीं आता, और कुछ इंस्टॉल नहीं है | CLI की गाइड, और वे कमांड्स जो प्रोजेक्ट की गाइड प्रिंट करेंगी |
-| ऐसा वर्ज़न इंस्टॉल है जो उसके `package.json` रेंज से बाहर है | जब रेंज में CLI आए तो CLI की गाइड, वरना इंस्टॉल वाली, और दोबारा इंस्टॉल करने को कहता है |
-
-रेंज को वैसे ही पढ़ा जाता है जैसे npm पढ़ता है। डिस्ट-टैग, वर्कस्पेस लिंक, या एलियास कोई
-वर्ज़न नहीं बताता, इसलिए लाइन कुछ नहीं जोड़ती। रेंज होने पर पहले इंस्टॉल करें: लॉकफ़ाइल
-रिलीज़ चुनती है, और `npx "e2e@^0.23.0" guide` रेंज में सबसे नया वर्ज़न प्रिंट करता है।
-
-```text
-Guide for e2e 0.24.0, but package.json declares e2e 0.23.0 and no installed copy was found. For the matching guide, run `npm install` and then `npm exec -- e2e guide`, or run `npx e2e@0.23.0 guide`.
-```
-
 #### `e2e mcp`
 
 stdio पर एक MCP सर्वर जो कोडिंग एजेंट को ऐप पर लाइव सेशन देता है।
@@ -572,6 +655,85 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 [MCP सर्वर](/reference/mcp) पेज इन ऑप्शंस के अलावा टूल्स और सेशन नियमों को विस्तार से
 बताता है।
 
+#### `e2e session`
+
+MCP सर्वर शुरू किए बिना CLI से लाइव ऐप सेशन चलाता है।
+
+पहला `open` प्रोजेक्ट कॉन्फ़िग (या कॉन्फ़िग न होने पर मौजूदा डायरेक्टरी) के लिए
+बैकग्राउंड में एक डिटैच्ड डीमन शुरू करता है, जो यूज़र-प्राइवेट Unix सॉकेट या
+Windows नेम्ड पाइप पर सुनता है। आगे की `list`, `tools`, `call`, और `close` कमांड
+उसी डीमन से बात करती हैं, उस बेयरर टोकन से ऑथेंटिकेट होकर जिसे डीमन यूज़र-प्राइवेट
+सेशन डायरेक्टरी में अपने मेटाडेटा में लिखता है। जब कोई सेशन, चल रही रिक्वेस्ट, या
+क्लाइंट कनेक्शन न बचे तो डीमन अपने-आप बंद हो जाता है, और 30 मिनट तक किसी के
+इस्तेमाल न किए जाने पर स्टैंडअलोन सेशन को बंद कर देता है।
+
+<CodeGroup>
+```bash npm
+npx e2e session open [--target <name>] [--headed]
+npx e2e session open --engine @e2e-dev/web --url http://localhost:3000
+npx e2e session list [--all] [--json]
+npx e2e session tools [tool] [--session <id>] [--json]
+npx e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+npx e2e session close [--session <id>] [--all]
+```
+
+```bash pnpm
+pnpm exec e2e session open [--target <name>] [--headed]
+pnpm exec e2e session open --engine @e2e-dev/web --url http://localhost:3000
+pnpm exec e2e session list [--all] [--json]
+pnpm exec e2e session tools [tool] [--session <id>] [--json]
+pnpm exec e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+pnpm exec e2e session close [--session <id>] [--all]
+```
+
+```bash bun
+bunx e2e session open [--target <name>] [--headed]
+bunx e2e session open --engine @e2e-dev/web --url http://localhost:3000
+bunx e2e session list [--all] [--json]
+bunx e2e session tools [tool] [--session <id>] [--json]
+bunx e2e session call <tool> [args-json] [--session <id>] [--file <field=path>] [--out <path>] [--json]
+bunx e2e session close [--session <id>] [--all]
+```
+</CodeGroup>
+
+| सबकमांड | विवरण |
+| --- | --- |
+| `open` | `e2e.config.ts` के किसी टारगेट, रुके हुए टेस्ट (`--attach <id>`), या बिना कॉन्फ़िग किसी इंजन पैकेज (`--engine` के साथ `--url` या `--app <json>`) पर सेशन खोलता है। `--config`, `--target`, `--headed`, `--path`, `--test`, और `--json` भी लेता है। |
+| `list` | मौजूदा स्कोप के खुले सेशन लिस्ट करता है। `list --json` में हर सेशन का `scope` शामिल होता है। `--all` हर लाइव डीमन से पूछता है, टेक्स्ट में `SCOPE` कॉलम जोड़ता है, और किसी डीमन से न पूछ पाने पर JSON में `skipped` जोड़ता है। `--all` के साथ `--config` नहीं चलता। |
+| `tools [tool]` | खुले सेशन के कॉन्फ़िग और इंजन के लिए उपलब्ध हर टूल लिस्ट करता है, या किसी एक टूल का पूरा विवरण और JSON Schema प्रिंट करता है। मशीन-पठनीय आउटपुट के लिए `--json` पास करें। |
+| `call <tool> [args]` | टूल के स्कीमा से आर्ग्युमेंट जाँचता है, टूल चलाता है, और उसका छिपाया हुआ नतीजा प्रिंट करता है। JSON ऑब्जेक्ट पास करें या stdin से JSON पढ़ने के लिए `-` दें; `run_code` जैसी मल्टी-लाइन वैल्यू के लिए `--file <field=path>` (या stdin के लिए `field=-`) पास करें (जो `e2e mcp` की तरह डीमन या रुके हुए टेस्ट वर्कर में बिना रोक के चलता है)। `screenshot` की इनलाइन इमेज मोड `0600` पर `--out <path>` (क्लाइंट-साइड पाथ, `screenshot` के प्रोजेक्ट-सापेक्ष `path` आर्ग्युमेंट से अलग) या सेशन आर्टिफ़ैक्ट डायरेक्टरी में सेव होती हैं और फ़ाइल पाथ के रूप में प्रिंट होती हैं। |
+| `close` | एक सेशन बंद करता है (या `--all` के साथ हर खुला सेशन, जो `--session` के साथ नहीं चलता और डीमन रोक देता है), और चल रही कोई भी रिकॉर्डिंग सेव करता है। स्टैंडअलोन सेशन अपने इंजन, ऐप प्रोसेस, और सर्विस रोक देता है; अटैच किया गया सेशन डिटैच होकर अपने टेस्ट को रुका छोड़ देता है। |
+
+डीमन उसी `open` का एनवायरनमेंट रखता है जिसने उसे शुरू किया था, इसलिए बाद में
+एक्सपोर्ट किए गए वेरिएबल उस तक तभी पहुँचते हैं जब `e2e session close --all` (अगर
+`--config` के साथ खोला था तो उसी के साथ) उसे रोक दे। हर डीमन पर एक साथ ज़्यादा
+से ज़्यादा 4 सेशन खुल सकते हैं (Bun पर 1)। डीमन शुरू करने से पहले ही `open` एक
+साथ न चलने वाले फ़्लैग मना कर देता है: किसी और टारगेट फ़्लैग के साथ `--attach`,
+`--config`, `--target`, या `--test` के साथ `--engine`, `--engine` के बिना `--app`
+या `--url`, और `--test` के साथ `--path`। `E2E_SESSION_DIR` डीमन के सॉकेट,
+मेटाडेटा, और छिपाए गए क्रैश लॉग को डिफ़ॉल्ट यूज़र-प्राइवेट टेम्प डायरेक्टरी से
+बाहर ले जाता है (साफ़ एग्ज़िट पर लॉग डिलीट हो जाते हैं और क्रैश पर बने रहते
+हैं)।
+
+`--json` के साथ हर सबकमांड stdout पर `ok` के साथ एक JSON ऑब्जेक्ट प्रिंट करती
+है। कमांड, उसके फ़्लैग, या `call` के चलाए टूल से आया फ़ेलियर
+`{ "ok": false, "code", "category", "message" }` होता है; कमांड जिस फ़्लैग या
+आर्ग्युमेंट को मना करे वह `INVALID_ARGUMENT` होता है। खुले सेशन तक पहुँचने के बाद
+फ़ेल हुआ `call` इसमें `sessionId` और `content` जोड़ता है। `tools --json`
+`{ ok, sessionId, target, tools }`, या एक टूल के लिए
+`{ ok, sessionId, target, tool }` प्रिंट करता है, जहाँ हर टूल में `name`,
+`description`, `signature`, `readOnly`, `project`, और `inputSchema` होता है। कोई
+सेशन न खुला होने पर `close --json` `closed: false` प्रिंट करता है।
+
+चल रही `call` के दौरान `SIGINT` क्लाइंट सॉकेट बंद कर देता है, डीमन में एक्टिव
+कॉल अबॉर्ट करता है, और सेशन को खुला छोड़कर `130` से बाहर निकलता है। एग्ज़िट
+`130` यह पक्का करता है कि CLI रुका, यह नहीं कि नॉन-यील्डिंग `run_code` रुक गया;
+अगर आगे की कमांड टाइमआउट हों, तो एरर हाथ से बंद करने के लिए डीमन का pid बताता
+है। टूल एक्शन फ़ेलियर और `run_code` में JavaScript सिंटैक्स एरर
+(`INVALID_ARGUMENT`, कैटेगरी `test`) एग्ज़िट `1` देते हैं। कॉन्फ़िगरेशन,
+आर्ग्युमेंट वैलिडेशन, या गायब सेशन के एरर एग्ज़िट `2` देते हैं। डीमन या इंजन
+इन्फ़्रास्ट्रक्चर फ़ेलियर एग्ज़िट `3` देते हैं।
+
 #### `e2e run`
 
 कॉन्फ़िग से खोजे गए टेस्ट चलाता है और [आउटपुट डायरेक्टरी](/reference/config#output) के
@@ -582,54 +744,45 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 npx e2e run
 npx e2e run tests/signup.e2e.ts --tag smoke
 npx e2e run tests/signup.e2e.ts:12
-npx e2e run tests/agent
 npx e2e run 'tests/**/*.smoke.e2e.ts'
 npx e2e run --target web,webkit --tag smoke,billing --tag-mode all
-npx e2e run --tag smoke --exclude-tag slow
 npx e2e run --grep checkout --grep-invert '/refund/i'
 npx e2e run --last-failed
 npx e2e run --changed-since origin/main
+npx e2e run --since-last-run
 npx e2e run --shard 2/3
 npx e2e run --reporter json --workers 4 --retries 2
-npx e2e run --max-failures 3
 npx e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-npx e2e run --reporter list,junit
 ```
 
 ```bash pnpm
 pnpm exec e2e run
 pnpm exec e2e run tests/signup.e2e.ts --tag smoke
 pnpm exec e2e run tests/signup.e2e.ts:12
-pnpm exec e2e run tests/agent
 pnpm exec e2e run 'tests/**/*.smoke.e2e.ts'
 pnpm exec e2e run --target web,webkit --tag smoke,billing --tag-mode all
-pnpm exec e2e run --tag smoke --exclude-tag slow
 pnpm exec e2e run --grep checkout --grep-invert '/refund/i'
 pnpm exec e2e run --last-failed
 pnpm exec e2e run --changed-since origin/main
+pnpm exec e2e run --since-last-run
 pnpm exec e2e run --shard 2/3
 pnpm exec e2e run --reporter json --workers 4 --retries 2
-pnpm exec e2e run --max-failures 3
 pnpm exec e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-pnpm exec e2e run --reporter list,junit
 ```
 
 ```bash bun
 bunx e2e run
 bunx e2e run tests/signup.e2e.ts --tag smoke
 bunx e2e run tests/signup.e2e.ts:12
-bunx e2e run tests/agent
 bunx e2e run 'tests/**/*.smoke.e2e.ts'
 bunx e2e run --target web,webkit --tag smoke,billing --tag-mode all
-bunx e2e run --tag smoke --exclude-tag slow
 bunx e2e run --grep checkout --grep-invert '/refund/i'
 bunx e2e run --last-failed
 bunx e2e run --changed-since origin/main
+bunx e2e run --since-last-run
 bunx e2e run --shard 2/3
 bunx e2e run --reporter json --workers 4 --retries 2
-bunx e2e run --max-failures 3
 bunx e2e run --repeat-each 5 --no-cache tests/checkout.e2e.ts
-bunx e2e run --reporter list,junit
 ```
 </CodeGroup>
 
@@ -691,12 +844,14 @@ e2e run [files...]
 | --- | --- |
 | `--config <path>` | सीधा कॉन्फ़िग पाथ। डिफ़ॉल्ट: सबसे क़रीबी `e2e.config.ts`, `.mts`, `.js`, या `.mjs` ([लोडिंग](/reference/config#loading) देखें)। फ़ाइल न मिलने पर `CONFIG_NOT_FOUND`। |
 | `--target <ids>` | नाम से टारगेट, कॉमा से अलग या बार-बार। डिफ़ॉल्ट: हर कॉन्फ़िगर किया टारगेट। सिर्फ़ चुने गए टारगेट्स की ऐप कमांड्स शुरू होती हैं। अनजान ID पर `UNKNOWN_TARGET`। |
+| `--selection <file>` | रन को `schema/selection-v1.schema.json` के अनुसार [UTF-8 JSON सिलेक्शन](/filters#use-a-selection-from-ci) तक सीमित करता है। डॉक्यूमेंट पाथ और उसकी `include` एंट्री प्रोजेक्ट रूट से रिज़ॉल्व होती हैं। हर एंट्री किसी खोजी गई `file` से ठीक-ठीक मैच होनी चाहिए, केस और फ़ॉरवर्ड स्लैश समेत। गायब या इनवैलिड डॉक्यूमेंट, अतिरिक्त key, या अनजान फ़ाइल `INVALID_CONFIG` है। खाली ऐरे कोई टेस्ट नहीं चुनता। फ़ाइल आर्ग्युमेंट और बाकी फ़िल्टर सिलेक्शन को और संकरा करते हैं। ज़रूरी सेटअप टेस्ट फिर भी चलते हैं। |
 | `--tag <tags>` | सिर्फ़ इन टैग्स वाले टेस्ट, कॉमा से अलग या बार-बार: इनमें से कोई एक, या `--tag-mode all` के साथ सभी। |
 | `--tag-mode <mode>` | कई टैग्स कैसे जुड़ते हैं: `any` या `all`। डिफ़ॉल्ट: `any`। |
 | `--exclude-tag <tags>` | इनमें से किसी भी टैग वाले टेस्ट बाहर कर देता है, कॉमा से अलग या बार-बार, चाहे `--tag` या पोज़िशनल ने कुछ भी चुना हो। किसी भी मेंबर के चुने जाने पर सीरियल ग्रुप फिर भी पूरा चलता है; फ़्लो को बाहर करने के लिए सीरियल `describe` को टैग करें। |
 | `--grep <pattern>` | सिर्फ़ वे टेस्ट जिनका टाइटल किसी रेगुलर एक्सप्रेशन से मैच करे; बार-बार दिया जा सकता है। टाइटल describe टाइटल्स और टेस्ट टाइटल को एक स्पेस से जोड़कर बनता है (`checkout pays`), फ़ाइल या टैग्स के बिना। सीधा पैटर्न केस-सेंसिटिव होता है; `'/pattern/i'` फ़्लैग्स जोड़ता है। कंपाइल न होने वाला पैटर्न यूसेज एरर है, एग्ज़िट 2। |
 | `--grep-invert <pattern>` | उन टेस्ट्स को बाहर करता है जिनका टाइटल किसी रेगुलर एक्सप्रेशन से मैच करे; `--grep` वाले टेक्स्ट और रूप के साथ बार-बार। दोनों देने पर रन वह रखता है जो `--grep` से मैच हो और `--grep-invert` से न हो। |
 | `--changed-since <ref>` | रेफ़ के बाद हुए बदलाव पर कॉन्फ़िगर किए गए [टेस्ट फ़िल्टर](/filters) चलाता है: रेफ़ और `HEAD` के मर्ज बेस से अलग हर फ़ाइल, अनकमिटेड और अनट्रैक्ड फ़ाइलें समेत। हर टारगेट उन टेस्ट्स की फ़ाइलें पहले शुरू करता है जिन्हें फ़िल्टर सबसे ज़्यादा संभावना वाला स्कोर दें। इसके बिना कोई फ़िल्टर नहीं चलता। कोई फ़िल्टर कॉन्फ़िगर न होने पर चेतावनी बताती है कि हर टेस्ट चल रहा है। |
+| `--since-last-run` | हर उस टेस्ट को छोड़ देता है जो मौजूदा वर्किंग ट्री पर पास हो चुका है: सिर्फ़ वे टेस्ट चलते हैं जो आख़िरी फ़ाइल बदलाव के बाद पास नहीं हुए। कोई टेस्ट फ़िल्टर कॉल नहीं होता; [इन टेबल के बाद की लिस्ट](#since-last-run) तरीका बताती है। `--changed-since` के साथ नहीं चलता। |
 | `--last-failed` | सिर्फ़ वे टेस्ट जो पिछले रन में पास नहीं हुए; इन टेबल्स के बाद की लिस्ट बताती है कौन से। |
 | `--shard <index/total>` | चुने गए टेस्ट्स का एक लगातार हिस्सा चलाता है, जैसे `2/3`, बाकी हर फ़्लैग के बाद काटकर। हिस्सों में ज़्यादा से ज़्यादा एक टेस्ट का फ़र्क होता है। सीरियल ग्रुप एक गिना जाता है और कभी बँटता नहीं। हर शार्ड सिर्फ़ वे सेटअप टेस्ट लाता है जिनकी उसके अपने टेस्ट्स को ज़रूरत है। स्किप हुए टेस्ट नहीं काटे जाते: उनसे ठीक पहले का टेस्ट चलाने वाला शार्ड (वरना पहला शार्ड) उन्हें रिपोर्ट करता है, ताकि सिर्फ़ एक ही शार्ड करे। हर शार्ड अलग इंडेक्स के साथ वही कमांड चलाता है। क्रम रिपोर्ट का क्रम होता है, इसलिए सूट हर मशीन पर एक ही तरह शार्ड होता है। बिना टेस्ट वाला शार्ड `--pass-with-no-tests` के बिना `NO_TESTS` होता है। रिपोर्ट शार्ड को `run.shard` के रूप में दर्ज करती है, और दूसरे शार्ड को गए हर टेस्ट को `skip.otherShard` मार्क करती है। `--last-failed` के साथ कट पिछले रन में पास न हुए टेस्ट्स को बाँटता है। [शार्डिंग](/ci#sharding) देखें। |
 | `--pass-with-no-tests` | कुछ भी न चुने जाने पर `NO_TESTS` की जगह 0 से बाहर निकलता है। जिसमें चलाने को कुछ न हो वह रन कोई इंजन प्रिपेयर नहीं करता और कोई ऐप या सर्विस कमांड शुरू नहीं करता। |
@@ -706,21 +861,22 @@ e2e run [files...]
 | ऑप्शन | विवरण |
 | --- | --- |
 | `--headed` | जब इंजन सपोर्ट करे, तो दिखने वाला UI। |
-| `--device <name>` | इस रन के लिए चुने गए मोबाइल टारगेट के `device` ऑप्शन की जगह इस्तेमाल होने वाला सिम्युलेटर, एम्युलेटर, या फ़ोन: डिवाइस नाम, सिम्युलेटर UDID, या एम्युलेटर सीरियल (`emulator-5554`)। यह उसी एक चुने हुए टारगेट पर लागू होता है जो डिवाइस ले सके; बाकी चुने टारगेट (`web()`, या ऐसा टारगेट जिसके डिवाइस प्रोवाइडर लीज़ पर देता है) कॉन्फ़िगर किए हिसाब से ही चलते हैं। डिवाइस ले सकने वाले कई टारगेट चुने हों, तो `--target` से एक चुनें, वरना रन `TARGET_REQUIRED` से फ़ेल होता है। कोई भी न ले सके, तो `UNSUPPORTED_CAPABILITY`। `e2e login --device` एक अलग फ़्लैग है। |
+| `--device <name>` | [`E2E_DEVICE`](/reference/environment#engines) को डिवाइस नाम, सिम्युलेटर UDID, या एम्युलेटर सीरियल (`emulator-5554`) पर सेट करता है। यह हर चुने हुए लोकल मोबाइल टारगेट के `device` ऑप्शन को ओवरराइड करता है। Android को iOS नाम (या उल्टा) देने से बचने के लिए `--target` इस्तेमाल करें। बाकी टारगेट, लीज़ किए गए डिवाइस समेत, कॉन्फ़िगर किए हिसाब से चलते हैं। स्टैंडअलोन `launch(mobile(...))` भी `E2E_DEVICE` पढ़ता है और अगर कोई दूसरा सेशन डिवाइस पकड़े हो तो फ़ेल हो जाता है। उसी टारगेट पर [`launch` फ़िक्स्चर](/reference/mobile#device-option) कोई दूसरा खाली कॉन्फ़िगर या बूट किया डिवाइस लेता है। एक चुनने के लिए `overrides: { device }` पास करें। `e2e login --device` एक अलग फ़्लैग है। |
 | `--agent <names>` | अनपिन टेस्ट्स को हर चुने गए एजेंट के लिए एक बार चलाता है, कॉमा से अलग या बार-बार। डिफ़ॉल्ट: `default`। `{ agent }` वाले टेस्ट के लिए, ओवरलैप होने पर साझा नाम चुनता है, वरना टेस्ट के अपने एजेंट रखता है। अनजान नाम पर `INVALID_CONFIG`। |
 | `--retries <n>` | `config.retries` की जगह लेता है; 0-10 का इंटीजर। डिफ़ॉल्ट: कॉन्फ़िग। |
 | `--workers <n>` | `config.workers` की जगह लेता है; 1-1024 का इंटीजर। डिफ़ॉल्ट: कॉन्फ़िग। |
 | `--fully-parallel` | हर टारगेट पर एक फ़ाइल के टेस्ट पैरेलल में चलाता है, कॉन्फ़िग और टारगेट में दिए [`fullyParallel`](/reference/config#fullyparallel) के ऊपर। |
-| `--action-timeout <ms>` | इस रन के लिए [`actionTimeout`](/reference/config#actiontimeout) की जगह लेता है; 1-2147483647 का इंटीजर, बाकी कुछ भी यूसेज एरर (एग्ज़िट 2)। डिफ़ॉल्ट: कॉन्फ़िग, वरना `30000`। कॉल का अपना `timeout` फिर भी जीतता है। टेस्ट लिखते समय `5000` जैसी छोटी वैल्यू रखने से गलत लोकेटर 30 s के बजाय 5 s में `LOCATOR_NOT_FOUND` से फ़ेल होता है। |
-| `--assertion-timeout <ms>` | इस रन के लिए [`assertionTimeout`](/reference/config#assertiontimeout) की जगह लेता है; 1-2147483647 का इंटीजर, बाकी कुछ भी यूसेज एरर (एग्ज़िट 2)। डिफ़ॉल्ट: कॉन्फ़िग, वरना `5000`। मैचर का अपना `timeout` फिर भी जीतता है। |
+| `--action-timeout <ms>` | इस रन के लिए [`actionTimeout`](/reference/config#actiontimeout) की जगह लेता है; 1-2147483647 का इंटीजर, बाकी कुछ भी यूसेज एरर (एग्ज़िट 2)। डिफ़ॉल्ट: कॉन्फ़िग, वरना `30000`। कॉल का अपना `timeout` फिर भी जीतता है। |
+| `--assertion-timeout <ms>` | इस रन के लिए [`expect.timeout`](/reference/config#expect-timeout) की जगह लेता है; 1-2147483647 का इंटीजर, बाकी कुछ भी यूसेज एरर (एग्ज़िट 2)। डिफ़ॉल्ट: कॉन्फ़िग, वरना `5000`। मैचर का अपना `timeout` फिर भी जीतता है। |
 | `--max-failures <n>` | इतने टेस्ट (कम से कम 1) फ़ेल या टाइमआउट होते ही रन रोक देता है। आगे कुछ डिस्पैच नहीं होता, और दूसरे वर्कर्स पर चल रहे टेस्ट `interrupted` पर खत्म होते हैं। शुरू न हुए टेस्ट (सीमा तक पहुँचने वाले टेस्ट की फ़ाइल का बाकी हिस्सा भी) `failure-limit` कारण और `run stopped after 3 failures (--max-failures 3)` के साथ स्किप हो जाते हैं। एग्ज़िट कोड 1 (फ़ेलियर का अपना कोड) से बाहर निकलता है, 130 से नहीं। |
 | `--max-duration <ms>` | एक रन के लिए [`maxDuration`](/reference/config#maxduration) को ओवरराइड करता है; 1-2147483647 का इंटीजर। डिफ़ॉल्ट: कॉन्फ़िग। 130 नहीं, 1 से बाहर निकलता है। |
 | `--repeat-each <n>` | हर चुने हुए टेस्ट को इतनी बार चलाता है, कम से कम 1। डिफ़ॉल्ट: `1`। हर रन अपना अलग रिज़ल्ट होता है, `repeat` 0 से `n - 1` और अपनी अलग `id` के साथ। list रिपोर्टर बाद वाले रन्स को `(repeat #1)`, `(repeat #2)` टाइटल देता है और उनके आर्टिफ़ैक्ट `repeat-<n>` डायरेक्टरी में रखता है। सेटअप टेस्ट एक बार चलते हैं। रीप्ले कैश चालू होने पर पहला रन रिकॉर्ड करता है और बाकी रीप्ले होते हैं; हर बार मॉडल कॉल करने के लिए `--no-cache` जोड़ें। `list` समरी में `Repeats` रो (`1 of 2 tests passed all 5 runs`) और हर उस टेस्ट के लिए एक लाइन जुड़ती है जो हर रन में पास न हुआ हो, जिसमें फ़ेल रन्स के नाम होते हैं। `markdown` पेज में भी यही गिनती होती है। |
+| `--ignore-snapshots` | इस रन के लिए [`ignoreSnapshots`](/reference/config#ignoresnapshots) चालू करता है: हर [`toHaveScreenshot`](/reference/expect#screenshot-matchers) बिना तुलना किए पास हो जाता है, और कुछ लिखा नहीं जाता। |
 | `--no-cache` | इस रन के लिए रीप्ले कैश बंद कर देता है, चाहे `config.cache` कुछ भी कहे। |
-| `--strict-cache` | इस रन के लिए `cache.strict` चालू कर देता है। जिस स्टेप की रिकॉर्डिंग है लेकिन अब रीप्ले नहीं हो पाती, वह एजेंट को सौंपने के बजाय `REPLAY_STALE` से फ़ेल होता है। रीट्राई भी रीप्ले होते हैं, और रन कभी कैश में नहीं लिखता। [पुरानी पड़ चुकी रिकॉर्डिंग पर फ़ेल करें](/cache#fail-on-a-stale-recording) देखें। |
+| `--strict-cache` | इस रन के लिए `cache.strict` चालू कर देता है। `agent.act` कभी मॉडल कॉल नहीं करता: जो रिकॉर्डिंग अब रीप्ले नहीं होती वह `REPLAY_STALE` से फ़ेल होती है, और जिस स्टेप के पास रीप्ले होने लायक रिकॉर्डिंग न हो वह `REPLAY_MISSING` से फ़ेल होता है। रीट्राई भी रीप्ले होते हैं, और रन कभी कैश में नहीं लिखता। `--no-cache` के साथ यह `INVALID_CONFIG` है। [पुरानी पड़ चुकी रिकॉर्डिंग पर फ़ेल करें](/cache#fail-on-a-stale-recording) देखें। |
 | `-u`, `--update-snapshots` | [`toHaveScreenshot`](/reference/expect#screenshot-matchers) को जो सेव स्क्रीनशॉट गायब या अलग मिलें उन्हें लिखता है, और मैचर पास करता है। इसके बिना गायब स्क्रीनशॉट लिखा जाता है और फ़ेल होता है; CI में वह सिर्फ़ रिज़ल्ट्स से अटैच होता है। |
 | `-w`, `--watch` | चलता है, फिर टेस्ट फ़ाइल या कॉन्फ़िग बदलने पर, या कीबोर्ड का बटन दबाने पर फिर चलता है। [वॉच मोड](#watch-mode) देखें। |
-| `--step` | पहला स्टेप चलाता है, फिर हर अगले स्टेप को प्रॉम्प्ट पर कीबोर्ड का बटन दबाने तक रोके रखता है: Enter उसे चलाता है, `s` स्क्रीन दिखाता है, `l` ऐप लॉग, `n` टेस्ट का बाकी हिस्सा चलाता है, `a` रन का बाकी हिस्सा, `h` कीबोर्ड के बटन दिखाता है, `q` एग्ज़िट 130 के साथ रोकता है। रुका हुआ समय किसी टाइमआउट में नहीं गिना जाता। बिना टर्मिनल के रन बैकग्राउंड में चलता रहता है और हर कमांड अगले रुके स्टेप पर उसकी स्क्रीन के साथ लौटती है: `--step next` उसे चलाता है, `--step rest` बाकी हिस्सा चलाता है, `--step stop` रन खत्म करता है। `--step next`, `rest`, और `stop` [`screen.pause()`](/debugging#pause-a-test) पर रुके टेस्ट को भी आगे बढ़ाते या रोकते हैं। एक वर्कर पर चलता है; CI में, `--watch` के साथ, और 1 से ज़्यादा `--workers` के साथ मना है (एग्ज़िट 2); json रिपोर्टर के साथ इसके लिए टर्मिनल चाहिए। [स्टेप बाई स्टेप टेस्ट चलाना](/debugging#step-through-a-test) और [बिना टर्मिनल के](/debugging#step-through-a-test-without-a-terminal) देखें। |
+| `--step` | पहला स्टेप चलाता है, फिर हर अगले स्टेप को प्रॉम्प्ट पर कीबोर्ड का बटन दबाने तक, या बिना टर्मिनल वाले शेल में `--step next` तक रोके रखता है। एक वर्कर पर चलता है। [स्टेप मोड](#step-mode) और [स्टेप कमांड्स](#step-commands) देखें। |
 
 **आउटपुट**
 
@@ -740,6 +896,62 @@ e2e run [files...]
 टेस्ट के लिए पेज रखता है। वैल्यू ऑप्शनल और ग्रीडी है: `--trace tests/a.e2e.ts` फ़ाइल
 को मोड की तरह पढ़ता है और फ़ेल हो जाता है। `--trace=<mode>` लिखें, या टेस्ट फ़ाइलें फ़्लैग
 से पहले रखें।
+
+<a id="since-last-run" />
+
+`--since-last-run` हर उस टेस्ट को छोड़ देता है जो मौजूदा वर्किंग ट्री पर पास हो
+चुका है, चाहे चेकआउट किसी भी रेफ़ पर हो। यह लोकल लूप के लिए है: नए चेकआउट पर,
+जैसे CI में, कोई रिकॉर्ड नहीं होता और हर टेस्ट चलता है।
+
+- इस फ़्लैग के साथ हर रन वर्किंग ट्री को (अनट्रैक्ड फ़ाइलों समेत) git ट्री
+  ऑब्जेक्ट के रूप में लिखता है, और [`output`](/reference/config#output) के अंदर
+  `since-last-run.json` लिखता है: हर टारगेट और एजेंट के लिए पास हुए हर टेस्ट और
+  वह ट्री जिस पर वह पास हुआ था। ट्री रिपॉज़िटरी के ऑब्जेक्ट स्टोर में बिना रेफ़रेंस
+  के और कभी पुश न होने वाले रूप में रहते हैं, जब तक `git gc` उन्हें हटा न दे: जो
+  अनट्रैक्ड फ़ाइल git इग्नोर नहीं करता उसका कंटेंट भी उनमें होता है।
+- बिना रिकॉर्ड के, ऐसी फ़ाइल होने पर जो रिकॉर्ड नहीं है, या किसी दूसरे कॉन्फ़िग के
+  रिकॉर्ड पर हर टेस्ट चलता है। दूसरा कॉन्फ़िग कोई दूसरी कॉन्फ़िग फ़ाइल है, या ऐसा
+  कॉन्फ़िग जिसका कॉन्फ़िग डाइजेस्ट (रिपोर्ट में `run.configDigest`) अलग हो, जिसे
+  हर ऑप्शन नहीं बदलता।
+- जिस टेस्ट का ट्री मौजूदा वर्किंग ट्री जैसा ही है, उसे छोड़ दिया जाता है। रिपोर्ट
+  और समरी `since-last-run` को उस फ़िल्टर के नाम के रूप में दिखाती हैं जिसने उसे
+  छोड़ा। बिना किसी टेस्ट के बचा रन पास हो जाता है।
+- बाकी हर चुना हुआ टेस्ट चलता है: जो दूसरी फ़ाइलों पर पास हुआ था, पास नहीं हुआ
+  था, जिस तक रन नहीं पहुँचा था, या नया है। इसलिए किसी भी एडिट के बाद उससे पहले
+  पास हुआ हर टेस्ट दोबारा चलता है।
+- कोई कॉन्फ़िगर किया हुआ [टेस्ट फ़िल्टर](/filters) कॉल नहीं होता, और रिपोर्ट में
+  `run.changes` नहीं होता। किसी बदलाव से प्रभावित होने वाले टेस्ट तक रन सीमित करने
+  के लिए `--changed-since` पास करें।
+- जब कोई टेस्ट पास हो जाए (रीट्राई समेत, हर `--repeat-each` रिपीट) या खुद स्किप
+  हो जाए, तो वह रिकॉर्ड में जुड़ जाता है या इस रन के ट्री पर अपडेट हो जाता है। जब
+  वह पास न हो, उसके ऊपर का `beforeAll` या `afterAll` फ़ेल हो, उसका या उसके
+  सीरियल ग्रुप का क्लीनअप फ़ेल हो, उसका सेशन सेव करने वाला सेटअप अभी बकाया हो,
+  [`failOnSkippedFailure`](/reference/config#failonskippedfailure) के तहत फ़ेलियर
+  के बाद वह खुद स्किप हो, या कलेक्शन को वह अब न मिले, तो वह रिकॉर्ड से हट जाता है।
+  जो रन ऐसे एरर पर खत्म हो जो किसी टेस्ट का नहीं है (जैसे अनहैंडल्ड रिजेक्शन,
+  प्रिपेयर न हो सका इंजन, या न लिखी जा सकी रिपोर्ट), वह फ़्लैग हो या न हो, अपने
+  चुने हर टेस्ट को रिकॉर्ड से हटा देता है। `--max-duration` से रुका रन उससे पहले
+  पास हुए टेस्ट रखता है। बिना फ़्लैग वाला रन रिकॉर्ड में कुछ नहीं जोड़ता, और जिन
+  टेस्ट को वह फ़ेल होते देखे या जिन तक न पहुँचे उन्हें हटा देता है।
+  [`ignoreSnapshots`](/reference/config#ignoresnapshots) चालू वाला रन अपना अलग
+  रिकॉर्ड रखता है, ताकि उसके पास तुलना करने वाले रन का कोई टेस्ट न छोड़ें।
+  [`failOnAppError`](/reference/config#failonapperror) चालू रखने वाले टारगेट के हर
+  सेट के लिए रन अपना अलग रिकॉर्ड रखता है, ताकि किसी टारगेट के लिए इसे चालू या बंद
+  करने पर हर टेस्ट दोबारा चले।
+- जिस टेस्ट को रन न चुने (जैसे `--grep`, पोज़िशनल, `--target`, या
+  `--last-failed` में), वह अपना ट्री बनाए रखता है, ताकि बाद के रन में किसी फ़ाइल
+  के बदलने पर वह फिर चले।
+- सिर्फ़ फ़ाइलें गिनी जाती हैं। git जिन फ़ाइलों को इग्नोर करता है वे किसी ट्री में
+  नहीं होतीं, और न ही आउटपुट या [कैश](/reference/config#cache) डायरेक्टरी के अंदर
+  की कोई चीज़, इसलिए इग्नोर की हुई `.env`, किसी एनवायरनमेंट वेरिएबल, `--retries`
+  जैसे रन फ़्लैग, या डिप्लॉय किए गए ऐप में बदलाव से कुछ नहीं चलता। सबमॉड्यूल या
+  नेस्टेड रिपॉज़िटरी अपने कमिट से गिनी जाती है: उसके अंदर का एडिट वहाँ कमिट होने
+  पर गिना जाता है।
+- प्रोजेक्ट git रिपॉज़िटरी में होना चाहिए, और `git add` को हर फ़ाइल स्वीकार करनी
+  चाहिए: वरना `SINCE_LAST_RUN_UNAVAILABLE`। रन इंडेक्स और ब्रांच को वैसा ही छोड़
+  देता है।
+- [`e2e list`](#e2e-list) भी git में वर्किंग ट्री रिकॉर्ड करता है, और कोई
+  `since-last-run.json` नहीं लिखता।
 
 `--last-failed` वे टेस्ट चुनता है जो पिछले रन में पास नहीं हुए थे। यह उन्हें उस
 `report.json` से पढ़ता है जिसे यह रन ओवरराइट करता है, `<output>/report.json`
@@ -795,6 +1007,12 @@ e2e run [files...]
 जाती है। एजेंट स्टेप टेबल हर एजेंट स्टेप को चलने के क्रम में दिखाती है: उसका हर फ़ेज़ का
 बँटवारा, मॉडल कॉल, टोकन, और जब प्रोवाइडर बताए तब लागत।
 
+मोबाइल पर `mobile.wait.transition` और `mobile.wait.stability` की तुलना
+`mobile.launch`, `mobile.snapshot`, `mobile.swipe`, और बाकी इनपुट
+(`mobile.input`) से करें। स्वाइप काउंट डिस्पैच की गई स्वाइप कमांड गिनता है।
+`mobile.relocate` में कंट्रोल दोबारा ढूँढने का स्नैपशॉट शामिल होता है, इसलिए इन
+रो को जोड़ने से कुछ समय दो बार गिना जाएगा।
+
 ```console
 $ npx e2e run --debug
 ...
@@ -803,7 +1021,7 @@ $ npx e2e run --debug
   scheduler               1   11.8s   11.8s   11.8s
   test.body               6   10.1s   1.7s    3.9s
   session.launch          6    1.1s   183ms   410ms
-  engine.prepare          1   612ms   612ms   612ms
+  engine.start            1   612ms   612ms   612ms
   collect                 1   420ms   420ms   420ms
   config.load             1   118ms   118ms   118ms
   realm.import            1    96ms    96ms    96ms
@@ -815,6 +1033,9 @@ $ npx e2e run --debug
   act "add a todo named groceries"       3.9s    2.8s    410ms   620ms      3  9412/388       61% (5740)   $0.0198
   assert "the list shows groceries"      1.2s    1.1s     88ms     0ms      1  3120/41        0% (0)       $0.0114
 ```
+
+हर प्लान किया गया एजेंट स्टेप अपना मॉडल ट्रांसक्रिप्ट भी आर्टिफ़ैक्ट के रूप में
+सेव करता है।
 
 `cached` इनपुट टोकन का वह हिस्सा है जिसे प्रोवाइडर ने अपने प्रॉम्प्ट कैश से दिया, और जब
 वह बँटवारा न बताए तो `-`। रिपोर्ट हर स्टेप पर (`model.cacheReadTokens`,
@@ -868,14 +1089,72 @@ $ npx e2e run --debug
   (जैसे लॉन्च पर)। जो मेंबर फ़ेल हुए हुक, फ़ेल हुए पिछले मेंबर, या रन इंटरप्ट के कारण
   शुरू ही न हो सका, वह इसमें नहीं गिना जाता।
 
-`--ai-trace` के साथ रन `<output>/ai-trace.json` भी लिखता है, जो AI SDK devtools
-डेटाबेस है। इसमें हर मॉडल राउंड ट्रिप की एक एंट्री होती है: ठीक वही प्रॉम्प्ट, टूल
-डेफ़िनिशन, रिस्पॉन्स, यूसेज, और प्रोवाइडर मेटाडेटा। इसमें ऑब्ज़र्वेशन के सीक्रेट पहले से छिपाए हुए
-होते हैं, और इनलाइन इमेज और फ़ाइल बाइट्स बाइट गिनती बन जाते हैं। इसे
-[unbox-ai](https://github.com/e2e-inc/unbox-ai) से खोलें:
-`npx unbox-ai runs .e2e/ai-trace.json` इसके रन्स लिस्ट करता है।
-[रन डीबग करना](/debugging#agent-steps) देखें। [टेस्ट फ़िल्टर](/filters) के मॉडल कॉल
-रिकॉर्ड नहीं होते।
+`--ai-trace` के साथ रन [OpenTelemetry](https://opentelemetry.io) ट्रेस को
+`<output>/ai-trace.json` में OTLP JSON की एक लाइन के रूप में लिखता है। मॉडल कॉल
+[GenAI सिमैंटिक कन्वेंशन](https://github.com/open-telemetry/semantic-conventions-genai)
+इस्तेमाल करती हैं।
+
+`--ai-trace` इस्तेमाल करने के लिए `@e2e-dev/otel` और `ai@^7.1.4` इंस्टॉल करें।
+रनर रिकॉर्डर को तभी लोड करता है जब आप AI ट्रेसिंग चालू करें। अगर पैकेज गायब हो,
+तो टेस्ट शुरू होने से पहले कमांड एग्ज़िट कोड 2 के साथ बाहर निकल जाती है।
+इन-प्रोसेस रन होस्ट की असंबद्ध कॉल को बाहर रखते हैं।
+
+<CodeGroup>
+```bash npm
+npm install -D @e2e-dev/otel ai@^7.1.4
+```
+
+```bash pnpm
+pnpm add -D @e2e-dev/otel ai@^7.1.4
+```
+
+```bash bun
+bun add -d @e2e-dev/otel ai@^7.1.4
+```
+</CodeGroup>
+
+मॉडल कॉल करने वाले हर टेस्ट अटेम्प्ट को एक ट्रेस मिलता है।
+
+| स्पैन | क्या रखता है |
+| --- | --- |
+| `<test title>` | अटेम्प्ट। नाम वाले एजेंट ` · as <agent>` जोड़ते हैं। रीट्राई 2 से शुरू होकर ` · attempt <n>` जोड़ते हैं। |
+| `agent.act "<label>"` और बाकी एजेंट स्टेप | एक स्टेप। |
+| `invoke_agent <functionId>` या `invoke_agent <model>` | एक जेनरेशन, अपने पहले प्रॉम्प्ट, आख़िरी आउटपुट, और कुल टोकन यूसेज के साथ। सेट होने पर नाम `telemetry.functionId` और वरना मॉडल ID इस्तेमाल करता है। |
+| `step <n>` | जेनरेशन का एक राउंड: एक मॉडल कॉल और उसके माँगे हुए टूल। |
+| `chat <model>` | एक मॉडल कॉल, सिस्टम इंस्ट्रक्शन, इनपुट और आउटपुट मैसेज, टूल डेफ़िनिशन, टोकन यूसेज, फ़िनिश रीज़न, और प्रोवाइडर मेटाडेटा के साथ। साइटेशन `ai.response.sources` में दिखते हैं। |
+| `execute_tool <tool>` | एजेंट का चलाया हुआ एक टूल, उसके आर्ग्युमेंट और नतीजे के साथ। |
+
+स्पैन को क्रम में लिस्ट करने और एक मॉडल रिस्पॉन्स पढ़ने के लिए `SPAN_ID` को पहली
+कमांड से मिले `chat` स्पैन की ID पर सेट करें।
+
+```bash
+jq -r '[.resourceSpans[].scopeSpans[].spans[]] | sort_by(.startTimeUnixNano | tonumber)[] | [.spanId, .name, (.status.code // 0)] | @tsv' .e2e/ai-trace.json
+jq -r --arg id "$SPAN_ID" '.resourceSpans[].scopeSpans[].spans[] | select(.spanId == $id) | .attributes[] | select(.key == "gen_ai.output.messages") | .value.stringValue' .e2e/ai-trace.json
+```
+
+टेस्ट के हर स्पैन में `e2e.test.title`, `e2e.test.id`, `e2e.test.attempt`
+(ज़ीरो-बेस्ड), और `e2e.target` होता है। स्टेप के स्पैन `e2e.step.api` और
+`e2e.step.label` जोड़ते हैं। इनलाइन इमेज और फ़ाइल बाइट्स बाइट गिनती बन जाते हैं।
+
+e2e ऐट्रिब्यूट नाम, JSON key, और टेक्स्ट में सीक्रेट छिपाता है। अगर दो नाम एक
+जैसे हो जाएँ, तो e2e दूसरे में ` (2)` जोड़ देता है ताकि दोनों वैल्यू बनी रहें।
+यह उन न्यूमेरिक ऐट्रिब्यूट को छोड़ देता है जिन्हें OTLP एक्सपोर्टर सुरक्षित रूप से
+एनकोड नहीं कर सकता, और न पढ़ी जा सकने वाली स्ट्रक्चर्ड वैल्यू की जगह
+`[content omitted]` रख देता है। अगर ट्रेस लिखा न जा सके, तो रन
+`REPORT_WRITE_FAILED` रिपोर्ट करता है और फिर भी टेस्ट रिपोर्ट लिख देता है।
+
+ट्रेस को व्यूअर में लोड करने के लिए फ़ाइल को उसके OTLP/HTTP JSON रिसीवर पर POST
+करें।
+
+```bash
+curl -X POST -H 'Content-Type: application/json' \
+  --data-binary @.e2e/ai-trace.json http://localhost:4318/v1/traces
+```
+
+- रीप्ले हुआ स्टेप कोई मॉडल कॉल नहीं करता और कोई AI ट्रेस नहीं छोड़ता। पूरे फ़्लो
+  को ट्रेस करने या पुरानी पड़ चुकी [रिकॉर्डिंग](/cache) को बाहर रखने के लिए
+  `--no-cache` जोड़ें।
+- [टेस्ट फ़िल्टर](/filters) के मॉडल कॉल रिकॉर्ड नहीं होते।
 
 <a id="watch-mode" />
 
@@ -941,10 +1220,143 @@ bunx e2e run --watch tests/checkout.e2e.ts --headed
 - stdin पर टर्मिनल न होने पर सिर्फ़ फ़ाइल बदलाव ही रीरन कराते हैं।
 
 <Note>
-`--watch` CI के लिए नहीं है: जो प्रोसेस अपने आप बंद न हो वह जॉब को अटका देता है, इसलिए
-`CI` सेट होने पर इसे मना किया जाता है। `--reporter json` के साथ भी यह मना है, और जब
-कॉन्फ़िग के `reporters` में `json` हो तो पहले रन के बाद एग्ज़िट 2 से बाहर निकलता है।
+`CI` सेट होने पर और `--reporter json` के साथ `--watch` मना किया जाता है, और जब
+कॉन्फ़िग के `reporters` में `json` हो तो पहले रन के बाद एग्ज़िट 2 से बाहर निकलता
+है।
 </Note>
+
+<a id="step-mode" />
+
+##### स्टेप मोड
+
+`--step` पहला स्टेप चलाता है, फिर हर अगले स्टेप को आपके कीबोर्ड का बटन दबाने तक
+रोके रखता है। स्टेप्स के बीच ब्राउज़र देखने के लिए `--headed` जोड़ें।
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step --headed
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step --headed
+```
+</CodeGroup>
+
+रुका हुआ स्टेप अपने टेस्ट के नीचे, पहले चल चुके स्टेप्स के नीचे दिखता है:
+
+```text
+ ❯ |web| tests/checkout.e2e.ts 0/1
+   └── pays with a card (k3f9)
+       ✓ screen.navigate "/checkout" 412ms
+       ⏸ step 2  locator.fill "getByLabel("Email")"  tests/checkout.e2e.ts:9
+
+ Test Files  0 passed (1)
+      Tests  0 passed (1)
+
+Paused (k3f9) at step 2
+  press enter to run this step, press h to show help, press q to quit
+```
+
+कीबोर्ड के बटन [वॉच मोड](#watch-mode) के जैसे चलते हैं। प्रॉम्प्ट पर ये काम करते
+हैं:
+
+| बटन | क्या करता है |
+| --- | --- |
+| Enter | रुके हुए स्टेप को चलाता है और अगले पर रुकता है |
+| `s` | स्क्रीन का ऐक्सेसिबिलिटी ट्री दिखाता है |
+| `l` | मौजूदा अटेम्प्ट का ऐप लॉग दिखाता है, सबसे नई लाइनों से शुरू करके |
+| `n` | इस टेस्ट का बाकी हिस्सा चलाता है (रीट्राई समेत), और अगले टेस्ट पर रुकता है |
+| `a` | स्टेप रोके बिना रन का बाकी हिस्सा चलाता है |
+| `h` | प्रॉम्प्ट के नीचे हर बटन दिखाता है, या उन्हें छिपाता है |
+| `q`, Esc | Ctrl-C की तरह रन रोकता है: टेस्ट `interrupted` पर खत्म होता है, बाकी स्किप होते हैं, एग्ज़िट 130 |
+
+`s` और `l` एक व्यूअर खोलते हैं जिसे आप टेस्ट के रुके रहते स्क्रॉल कर सकते हैं:
+
+| व्यूअर बटन | क्या करता है |
+| --- | --- |
+| Up, Down, `k`, `j` | एक लाइन स्क्रॉल करें |
+| Page Up, Page Down, `b`, Space | एक पेज स्क्रॉल करें |
+| `g`, `G` | सबसे ऊपर या सबसे नीचे जाएँ |
+| `s`, `l` | स्क्रीन या लॉग पर स्विच करें |
+| `p` | व्यूअर बंद करें और उसका टेक्स्ट लाइव समरी के ऊपर प्रिंट करें |
+| `q`, Esc | प्रॉम्प्ट पर लौटें |
+
+- प्रॉम्प्ट खुलने के ठीक बाद गलती से दबे हल्के बटन अनदेखे कर दिए जाते हैं, जबकि
+  Ctrl-C किसी भी समय काम करता है।
+- रुका हुआ समय स्टेप, टेस्ट, या रन टाइमआउट में नहीं गिना जाता।
+- सेटअप टेस्ट, रीट्राई, `afterEach` हुक, फ़िक्स्चर टियरडाउन, और पोलिंग कॉलबैक
+  बिना रुके चलते हैं। हर `agent.act` एक स्टेप गिना जाता है।
+- एक साथ चलने वाले स्टेप (जैसे `Promise.all`) एक ही प्रॉम्प्ट शेयर करते हैं,
+  ताकि क्लिक के साथ जोड़ा गया `waitForResponse` एक साथ चले।
+- बहुत देर तक रुके रहने पर होस्टेड ब्राउज़र या डिवाइस फिर भी आइडल सेशन बंद कर
+  सकते हैं।
+- `--step` एक समय में एक टेस्ट चलाता है। CI में, `--watch` के साथ, और 1 से ज़्यादा
+  `--workers` के साथ यह मना है (एग्ज़िट 2)।
+- json रिपोर्टर के साथ इसके लिए stdin और stdout का टर्मिनल होना ज़रूरी है:
+  प्रॉम्प्ट stderr पर और अंत में रिपोर्ट stdout पर प्रिंट होती है।
+- यही बटन [`screen.pause()`](/reference/screen#screen-pause) पर भी काम करते
+  हैं।
+
+<a id="step-commands" />
+
+##### स्टेप कमांड्स
+
+जब stdin या stdout टर्मिनल न हो, जैसे किसी कोडिंग एजेंट के शेल में, तो `--step`
+टेस्ट को बैकग्राउंड में चलाता है। कमांड पहले रुके हुए स्टेप पर लौटती है, उस
+स्क्रीन के साथ जिसका वह स्टेप इंतज़ार कर रहा है।
+
+<CodeGroup>
+```bash npm
+npx e2e run tests/checkout.e2e.ts --step
+npx e2e run --step next
+```
+
+```bash pnpm
+pnpm exec e2e run tests/checkout.e2e.ts --step
+pnpm exec e2e run --step next
+```
+
+```bash bun
+bunx e2e run tests/checkout.e2e.ts --step
+bunx e2e run --step next
+```
+</CodeGroup>
+
+```text
+✓ screen.navigate "/checkout" 124ms
+Paused (k3f9) before step 2 of pays with a card [web]:
+  locator.fill "getByLabel("Email")" (tests/checkout.e2e.ts:9)
+Screen:
+  http://localhost:3000/checkout
+  heading "Checkout"
+  textbox "Email"
+  button "Pay"
+Next: e2e run --step next to run it, e2e run --step rest to run the rest, or e2e run --step stop to end the run.
+```
+
+| कमांड | क्या करती है |
+| --- | --- |
+| `e2e run --step next` | रुके हुए स्टेप को चलाती है और अगले पर लौटती है |
+| `e2e run --step rest` | स्टेप रोके बिना रन का बाकी हिस्सा चलाती है |
+| `e2e run --step stop` | `q` की तरह रन रोकती है, एग्ज़िट 130, भले ही कोई दूसरी कमांड इंतज़ार कर रही हो |
+
+- हर कमांड उसी डायरेक्टरी से चलाएँ जिसमें रन शुरू हुआ था।
+- जो शेल कमांड को टर्मिनल देता है, उसे इसकी जगह कीबोर्ड प्रॉम्प्ट मिलता है।
+  stdin को नल डिवाइस से रीडायरेक्ट करें (`< /dev/null`, या Windows `cmd` में
+  `< NUL`)।
+- हर कमांड पिछली कमांड के बाद जो कुछ हुआ वह सब प्रिंट करती है, साथ में मौजूदा
+  स्क्रीन का छिपाया हुआ ऐक्सेसिबिलिटी ट्री।
+- हर डायरेक्टरी में एक समय पर एक ही स्टेप्ड रन एक्टिव रह सकता है, और आइडल स्टेप
+  30 मिनट बाद अपने-आप टाइमआउट हो जाता है।
+- अगर किसी फ़ाइल या डायरेक्टरी का नाम सचमुच `next`, `rest`, या `stop` है, तो उसे
+  `./next` जैसे रिलेटिव पाथ से पास करें।
+- `--step next`, `rest`, और `stop` टर्मिनल हो या न हो,
+  [`screen.pause()`](/reference/screen#screen-pause) पर रुके टेस्ट को भी आगे
+  बढ़ाते या रोकते हैं।
 
 ##### सिग्नल्स
 
@@ -1072,7 +1484,7 @@ bunx e2e explore 'Hunt for broken forms and dead links' --agent thorough --video
 
 एक ड्राई रन: `list` ठीक `run` की तरह टेस्ट चुनता है, हर टेस्ट-टारगेट जोड़ी के लिए एक
 लाइन प्रिंट करता है, और बाहर निकल जाता है। यह कोई ऐप प्रोसेस, इंजन, या वर्कर शुरू नहीं
-करता, और कुछ लिखता नहीं।
+करता, और `--since-last-run` के रिकॉर्ड किए git ऑब्जेक्ट को छोड़कर कुछ लिखता नहीं।
 
 <CodeGroup>
 ```bash npm
@@ -1082,6 +1494,7 @@ npx e2e list --tag smoke --target web
 npx e2e list --grep checkout --exclude-tag slow
 npx e2e list --reporter json
 npx e2e list --changed-since origin/main
+npx e2e list --since-last-run
 ```
 
 ```bash pnpm
@@ -1091,6 +1504,7 @@ pnpm exec e2e list --tag smoke --target web
 pnpm exec e2e list --grep checkout --exclude-tag slow
 pnpm exec e2e list --reporter json
 pnpm exec e2e list --changed-since origin/main
+pnpm exec e2e list --since-last-run
 ```
 
 ```bash bun
@@ -1100,13 +1514,14 @@ bunx e2e list --tag smoke --target web
 bunx e2e list --grep checkout --exclude-tag slow
 bunx e2e list --reporter json
 bunx e2e list --changed-since origin/main
+bunx e2e list --since-last-run
 ```
 </CodeGroup>
 
 | ऑप्शन | विवरण |
 | --- | --- |
 | `[files...]` | [`run`](#positional-arguments) जैसा। |
-| `--config`, `--target`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--last-failed`, `--shard`, `--pass-with-no-tests` | [`run`](#flags) जैसा। `--last-failed` कॉन्फ़िग के [`output`](/reference/config#output) के नीचे `report.json` पढ़ता है। कॉन्फ़िगर किए गए [टेस्ट फ़िल्टर](/filters) `run` की तरह चलते हैं, और उनकी लाइनें stderr पर जाती हैं। |
+| `--config`, `--target`, `--selection`, `--tag`, `--tag-mode`, `--exclude-tag`, `--grep`, `--grep-invert`, `--changed-since`, `--since-last-run`, `--last-failed`, `--shard`, `--pass-with-no-tests` | [`run`](#flags) जैसा। `--last-failed` कॉन्फ़िग के [`output`](/reference/config#output) के नीचे `report.json` पढ़ता है। `--changed-since` के साथ [टेस्ट फ़िल्टर](/filters) `run` की तरह चलते हैं, और उनकी लाइनें stderr पर जाती हैं। [`--since-last-run`](#since-last-run) कोई कॉन्फ़िगर किया हुआ फ़िल्टर कॉल नहीं करता। |
 | `--reporter <id>` | `list` या `json`। डिफ़ॉल्ट: `list`। |
 
 | रिपोर्टर | क्या लिखता है |
@@ -1450,15 +1865,21 @@ E2E_TELEMETRY_DEBUG=1 bunx e2e run
 
 | कमांड | असर |
 | --- | --- |
-| `e2e telemetry`, `e2e telemetry status` | `Status: enabled` प्रिंट करता है, या कारण के साथ `Status: disabled`: सेट किया वेरिएबल, सेव की गई पसंद, या ऐसी प्रेफ़रेंस डायरेक्टरी जिसमें लिखा न जा सके। `status` डिफ़ॉल्ट है। |
+| `e2e telemetry`, `e2e telemetry status` | `Status: enabled` प्रिंट करता है, या कारण के साथ `Status: disabled`: सेट किया वेरिएबल, प्रोजेक्ट कॉन्फ़िग में `telemetry: false`, सेव की गई पसंद, या ऐसी प्रेफ़रेंस डायरेक्टरी जिसमें लिखा न जा सके। `status` डिफ़ॉल्ट है। |
 | `e2e telemetry disable` | `~/.config/e2e/telemetry.json` (सेट होने पर `$XDG_CONFIG_HOME/e2e/`, Windows पर `%APPDATA%\e2e\`) में ऑप्ट-आउट सेव करता है और स्टेटस प्रिंट करता है। |
 | `e2e telemetry enable` | ऑप्ट-इन सेव करता है और स्टेटस प्रिंट करता है। एनवायरनमेंट में सेट वेरिएबल फिर भी भारी पड़ता है, और स्टेटस यही बताता है। |
 
 - `E2E_TELEMETRY_DISABLED=1` और `DO_NOT_TRACK=1` फ़ाइल को छुए बिना टेलीमेट्री बंद कर
   देते हैं।
+- स्टेटस सबसे क़रीबी कॉन्फ़िग पढ़ता है, या वह जिसका नाम `--config <path>` ले। जो
+  सबसे क़रीबी कॉन्फ़िग लोड न हो उसका नाम stderr पर आता है, और स्टेटस उसे छोड़ देता
+  है। जो `--config` गायब हो या लोड न हो वह एग्ज़िट 2 देता है, और कुछ सेव नहीं
+  होता।
 - `E2E_TELEMETRY_DEBUG=1` हर इवेंट stderr पर प्रिंट करता है और कुछ नहीं भेजता।
-- `e2e init` और `e2e telemetry` के अलावा किसी मशीन पर पहली कमांड एक बार नोटिस प्रिंट करती
-  है। CI में कुछ प्रिंट नहीं होता और कोई फ़ाइल नहीं लिखी जाती।
+- `e2e init` और `e2e telemetry` के अलावा किसी मशीन पर टेलीमेट्री भेजने वाली पहली
+  कमांड एक बार नोटिस प्रिंट करती है: जब उसका कॉन्फ़िग लोड होता है, या कोई कॉन्फ़िग
+  लोड न करे तो भेजने से ठीक पहले। CI में कुछ प्रिंट नहीं होता और कोई फ़ाइल नहीं
+  लिखी जाती।
 
 #### `e2e merge-reports`
 
@@ -1467,8 +1888,9 @@ e2e merge-reports <directories...> --output <dir>
 ```
 
 एक ही रन के हर शार्ड की एक आउटपुट डायरेक्टरी पास करें। रिलेटिव इनपुट डायरेक्टरी
-वर्किंग डायरेक्टरी से शुरू होती हैं। शार्ड एक ही वर्कफ़्लो रन और अटेम्प्ट से डाउनलोड
-करें। रिपोर्ट में कोई साझा वर्कफ़्लो रन ID नहीं होता। मेल खाने वाली
+वर्किंग डायरेक्टरी से शुरू होती हैं। उसी CI रन से हर शार्ड का सबसे नया आउटपुट
+डाउनलोड करें। जिस CI प्रोवाइडर को e2e पहचानता है उसके तहत हर रिपोर्ट उस रन का नाम
+`run.ci.runId` में रखती है, लेकिन कमांड उनकी तुलना नहीं करती। मेल खाने वाली
 `report-with-reruns.json` मौजूद हो तो उसे `report.json` से पहले लिया जाता है। कमांड
 शार्ड के इंडेक्स और टोटल, प्रोजेक्ट, रनर वर्ज़न, दर्ज कमिट, टारगेट और उनके
 एनवायरनमेंट, और टेस्ट और एजेंट सिलेक्शन जाँचती है। चलने लायक टेस्ट वाले ताज़ा शार्ड
@@ -1538,6 +1960,8 @@ bunx e2e report --output out
 - अगर [`htmlReporter({ outputFile })`](/reference/reporters#htmlreporter) पेज कहीं और
   लिखता है, तो वह पाथ `[path]` के रूप में पास करें: `e2e report` सिर्फ़
   `<output>/report.html` चेक करता है।
+
+</Fold>
 
 ## एग्ज़िट कोड्स
 

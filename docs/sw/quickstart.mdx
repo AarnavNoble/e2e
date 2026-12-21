@@ -1,6 +1,6 @@
 ---
 title: Mwanzo wa haraka
-description: "Sakinisha e2e na uendeshe test yako ya kwanza ya end-to-end ndani ya dakika chache, kwa prompt moja kwa ajenti wa kuandika code kama Claude Code au Cursor, au hatua kwa hatua kwa npx e2e init."
+description: "Sanidi e2e kwa ajenti wa kuandika code au npx e2e init. Chagua usajili ulio nao, mtoa huduma mwingine, au locator pekee kabla ya kuandika test yako ya kwanza."
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `Sanidi test za end-to-end za e2e katika mradi huu. Nyaraka: \`https://e2e.com/docs/quickstart.md\`
 
-1. Endesha \`npx e2e init --yes\` (au amri inayolingana ya pnpm au bun kwa mradi huu). Inaandika usanidi wa wavuti unaotumia Vercel AI Gateway, test ya mfano, skill ya e2e, mstari kwenye \`AGENTS.md\` na \`CLAUDE.md\` unaoelekeza kwenye skill, na usanidi wa MCP. Bado haisakinishi chochote.
-2. Soma skill ya e2e (\`npx e2e guide\` inaichapisha, \`npx e2e guide <topic>\` inachapisha mada moja) na uifuate kwa kila hatua iliyo hapa chini.
-3. Elekeza target kwenye programu hii. Kwa programu ya wavuti, weka URL yake na amri inayowasha dev server yake. Kwa programu ya iOS au Android, badilisha @e2e-dev/web kuwa @e2e-dev/mobile na uandike upya test ya mfano kwa engine ya simu.
-4. Niulize ni modeli gani nitumie kwa hatua za ajenti: usajili wa ChatGPT, GitHub Copilot, OpenCode Console, au SuperGrok, API key, au modeli ya ndani. Isanidi kwa kifurushi cha mtoa huduma wake. Ikihitaji kuingia, nipe amri ya \`npx e2e login\` na usubiri hadi nithibitishe.
-5. Sakinisha dependencies, endesha test ya mfano, na urekebishe hitilafu za usanidi hadi ipite.
-6. Andika test moja kwa mtiririko muhimu zaidi wa mtumiaji katika programu hii, iendeshe, na uendelee kuiboresha hadi ipite.`;
+1. Dumisha mtoa huduma niliyemchagua au aliyesanidiwa. Kama sijachagua, niulize ni login ipi nitumie (Claude Code, Codex, GitHub Copilot, au usajili mwingine) kabla ya kupendekeza modeli ya ndani au ufikiaji wa API. Simama na usubiri jibu langu kabla ya kusanidi au kuandika test. Tumia locator pekee nikikuomba waziwazi, hata bila API key.
+2. Kwa usanidi mpya, endesha \`npx e2e init --yes --gateway <id>\` (au amri inayolingana ya pnpm au bun). Chagua \`<id>\` kutoka \`e2e init --help\` au \`--gateway none\` kwa locator pekee. Ongeza \`--engine mobile\` kwa iOS au Android.
+3. Fuata skill ya e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, au \`node_modules/e2e/skills/e2e/SKILL.md\`). Sanidi mtoa huduma ikihitajika na usakinishe dependencies zinazokosekana. Nikihitaji kuingia, nionyeshe amri na unisubiri.
+4. Elekeza target kwenye programu hii. Kwa wavuti, weka URL na amri ya dev server. Kwa simu, badilisha mfano wa Settings ulingane na programu hii.
+5. Endesha mfano na urekebishe hitilafu za usanidi hadi upite.
+6. Fanyia test mtiririko mkuu wa mtumiaji. Kwa hatua za ajenti, pendelea \`agent.act\`. Thibitisha matokeo kwa assertion ya locator na uendeshe test hadi ipite.`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -68,8 +68,10 @@ zinahitaji Xcode yenye runtime ya simulator ya iOS, au Android SDK yenye emulato
 
   Chagua **Web** au **Mobile**, kisha
   usajili, mtoa huduma wa modeli, au **Skip for now** kwa test zisizotumia AI.
-  Wizard inaandika usanidi na test ya mfano, inaongeza dependencies, na
-  inajitolea kusanidi ajenti wako wa kuandika code. Haiguse faili zilizopo.
+  Wizard inaandika usanidi, faili ya `tests/e2e-fixtures.ts` yenye aina za TypeScript
+  ([`createTest`](/reference/test#createtest)), na test ya mfano, inaongeza
+  dependencies, na inajitolea kusanidi ajenti wako wa kuandika code. Haigusi
+  usanidi wala test zilizopo.
 
   <Tabs>
     <Tab title="Web">
@@ -80,23 +82,31 @@ zinahitaji Xcode yenye runtime ya simulator ya iOS, au Android SDK yenye emulato
     Usanidi huu unatumia Vercel AI Gateway. Wizard inasanidi mtoa huduma uliyemchagua.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -110,20 +120,28 @@ test('app opens', async ({ app, browser }) => {
     `platform: 'android'` na `app: { bundleId: 'com.android.settings' }`.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -207,11 +225,11 @@ ukague matokeo. Badilisha mfano ulingane na mtiririko wa programu yako:
 <Tabs>
   <Tab title="Web">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -224,21 +242,21 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="Mobile (iOS)">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` inafungua programu upya ili kila test ianze safi badala ya
-  kuendelea pale test iliyotangulia ilipoishia. `device.locator` inakubali
-  [selector za agent-device](/mobile#control-the-device).
+  Kila test hufungua programu upya kabla ya hatua yake ya kwanza, ili ianze
+  safi badala ya kuendelea pale test iliyotangulia ilipoishia. `screen.locator`
+  inakubali [selector za agent-device](/mobile#control-the-device).
   </Tab>
 </Tabs>
 

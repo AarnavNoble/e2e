@@ -164,6 +164,70 @@ Quanto tempo a engine espera, em milissegundos, depois de uma ação do agente
 antes que o agente observe de novo. `false` pula a espera. Os passos do
 próprio teste nunca esperam: `expect` faz polling do resultado deles.
 
+#### `touchscreen`
+
+```ts
+readonly touchscreen?: boolean | undefined;
+```
+
+```ts
+electron({ touchscreen: true }); // default: false
+```
+
+Emula uma tela sensível ao toque em toda janela e em todo frame que o app abre,
+para que você possa testar handlers de toque. Todo documento tem eventos de
+toque desde o primeiro script, inclusive a primeira janela, então
+`'ontouchstart' in window` é `true`.
+
+No Electron 45 e versões mais novas, `navigator.maxTouchPoints` lê `1`,
+enquanto releases mais antigas leem `0`. Se a primeira janela do app abrir
+durante a inicialização antes de a engine se conectar, um script inicial nela
+pode ler `0`. Depois que a engine se conecta, essa janela lê `1`, e janelas
+abertas depois leem `1` desde o primeiro script.
+
+- `tap()`, `doubleTap()`, `tap({ count })`, `tap({ position })`, `check()`,
+  `uncheck()`, `longPress()`, `dragTo()`, `swipe()`, `screen.tapAt()`,
+  `screen.doubleTapAt()`, `screen.swipe()`, toques em botão de diálogo de
+  escolha de arquivos em `setInputFiles()` e toques, toques longos, arrastos e
+  gestos de deslizar do agente enviam entrada de toque.
+- `click()`, `dblclick()`, `hover()`, `secondaryTap()` e
+  [`screen.mouse`](#mouse) continuam como entrada de mouse, então um mesmo
+  teste pode usar ambos.
+- As páginas correspondem a `(pointer: coarse)` e `(hover: none)`. Um menu
+  exibido apenas sob `@media (hover: hover)` permanece oculto, mesmo que
+  `hover()` ainda mova o mouse.
+- Eventos de toque incluem quaisquer teclas modificadoras mantidas pressionadas
+  com `screen.keyboard.down()`, mais os `modifiers` do próprio toque. As teclas
+  que você mantém pressionadas com `screen.keyboard.down()` continuam
+  pressionadas depois do gesto.
+- Um toque, toque longo, arrasto ou gesto de deslizar que fecha a própria
+  janela tem sucesso enquanto o app continuar aberto; veja
+  [Janelas e a janela ativa](#windows-and-the-active-window).
+- Ações de toque em um elemento esperam ele parar de se mover, como uma gaveta
+  animada ou um carrossel se estabilizando, e verificam se ele está descoberto.
+  Toques, marcações, toques longos e a origem de um arrasto também exigem que o
+  elemento esteja habilitado. Entrada de mouse e ações por coordenadas,
+  incluindo `tap({ position })` e ações de toque de `screen`, não esperam o
+  movimento parar.
+- Para um `swipe()` ou `screen.swipe({ direction })` por toque, cada arrasto
+  cobre no máximo `0.65` do elemento alvo (ou do contêiner de rolagem sob o
+  centro da tela, ou da janela se não houver nenhum), então valores maiores de
+  `distance` são divididos em arrastos iguais. Se um arrasto fosse cortado pela
+  borda do viewport, como em um elemento maior que a janela, o gesto de
+  deslizar é dividido em arrastos iguais que cabem. Cada arrasto leva
+  `duration`, o conteúdo pode seguir por inércia além de `distance` e um
+  `duration` menor rola mais longe. Se o tempo limite restante não comportar
+  todos os arrastos, o gesto de deslizar falha antes de tocar na tela. Para
+  `screen.swipe({ from, to })`, o arrasto é ritmado ao longo de `duration`
+  (300 ms por padrão).
+- Um `dragTo()` por toque envia eventos de toque e não inicia arrastar e soltar
+  HTML em elementos `draggable="true"`.
+
+| Lança | Quando |
+| --- | --- |
+| `ACTION_FAILED` | Um elemento nunca para de se mover, está coberto ou está desabilitado; um gesto de deslizar por toque é curto demais ou não tem espaço na tela; ou o alvo de um `dragTo()` por toque está fora da tela ou coberto depois que a origem fica visível, já que `dragTo()` não rola até o alvo. |
+| `ACTION_FAILED` | Um gesto de toque atinge o `timeout` antes de terminar, ou o app se encerra ou desconecta no meio do gesto. |
+
 #### O app em teste
 
 O app é o `app` do alvo, documentado na seção
@@ -224,6 +288,7 @@ aceitar essas flags.
 | `--disable-features=CalculateNativeWinOcclusion` | O mesmo. Fica de fora quando os seus argumentos definem `--disable-features`. |
 | `--no-sandbox` | Só no Linux. |
 | `--user-data-dir=<directory>` | O [diretório de dados do usuário](#userdatadir) do próprio teste. |
+| `--touch-events=enabled` | Apenas quando [`touchscreen`](#touchscreen) é `true`: ativa eventos de toque em toda janela desde o primeiro script. |
 | `-ApplePersistenceIgnoreState YES` | Só no macOS, depois dos seus argumentos: o macOS não pergunta a um app que a engine encerrou à força, em um alerta modal, se ele deve reabrir as janelas. O macOS só lê essa configuração como dois argumentos, então o `process.argv` do app termina com os dois, `-ApplePersistenceIgnoreState` e depois `YES`, que não é uma flag. Um app que abre os argumentos que sobram como arquivos ou URLs precisa ignorar os dois. |
 
 `app.launchArguments` e `app.open({ launchArguments })` não podem definir

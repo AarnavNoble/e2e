@@ -1,7 +1,7 @@
 ---
 title: Expo Simulators
 sidebarTitle: Expo Simulators
-description: "@e2e-dev/eas के expoSimulators() डिवाइस प्रोवाइडर से मोबाइल टारगेट Expo Simulators के होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर चलाएँ।"
+description: "@e2e-dev/eas के expoSimulators() डिवाइस प्रोवाइडर से Expo Simulators के होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर e2e मोबाइल टेस्ट चलाएँ।"
 "og:image": "https://e2e.com/docs/images/og/integrations/eas.png?v=d8cb1fd2c5"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/eas.png?v=d8cb1fd2c5"
 ---
@@ -52,7 +52,6 @@ export default {
       engine: mobile({
         platform: 'ios',
         device: expoSimulators({ buildId: process.env.E2E_IOS_BUILD_ID }),
-        videoTouches: false,
       }),
       app: { bundleId: 'com.example.app' },
     },
@@ -128,9 +127,9 @@ CI रनर या शेयर की हुई मशीन पर `EXPO_TOKE
 
 | तरीका | `expoSimulators()` | टारगेट का `app` |
 | --- | --- | --- |
-| Expo Build का बिल्ड | `buildId`: सिम्युलेटर बिल्ड (`eas.json` में `"ios": { "simulator": true }`) या APK। सेशन तैयार होने से पहले Expo उसे इंस्टॉल करके लॉन्च करता है। बिल्ड कभी Expo से बाहर नहीं जाता। | `bundleId`, ताकि `app.open()` को पता हो कि क्या लॉन्च करना है। `appPath` नहीं, वरना लीज़ फ़ेल होती है। |
+| Expo Build का बिल्ड | `buildId`: सिम्युलेटर बिल्ड (`eas.json` में `"ios": { "simulator": true }`) या APK। सेशन तैयार होने से पहले Expo उसे इंस्टॉल करके लॉन्च करता है। बिल्ड कभी Expo से बाहर नहीं जाता। | `bundleId`, ताकि टेस्ट को पता हो कि क्या लॉन्च करना है। `appPath` नहीं, वरना लीज़ फ़ेल होती है। |
 | URL | `applicationArchiveUrl`: एक ऐप आर्काइव, जिसे Expo डाउनलोड करके इसी तरह इंस्टॉल करता है। | `bundleId`, `appPath` नहीं। |
-| लोकल बिल्ड | दोनों में से कोई ऑप्शन नहीं। | `bundleId`, `appPath`, और एक फ़िक्स्चर जो `device.installApp()` कॉल करे, जैसा [लोकल सिम्युलेटर](/mobile) के साथ होता है। बिल्ड सेशन के daemon से हर सिम्युलेटर पर अपलोड होता है। |
+| लोकल बिल्ड | दोनों में से कोई ऑप्शन नहीं। | `appPath`। प्रोवाइडर सेशन के daemon के ज़रिए बिल्ड को हर सिम्युलेटर पर अपलोड करके इंस्टॉल करता है। उस बिल्ड के लिए अलग से `app.install()` न कॉल करें: इससे वह दूसरी बार अपलोड होता है। |
 
 ## ऑप्शन
 
@@ -140,15 +139,18 @@ CI रनर या शेयर की हुई मशीन पर `EXPO_TOKE
 | `buildId`               | कुछ नहीं        | [ऐप इंस्टॉल करें](#install-the-app) देखें। |
 | `applicationArchiveUrl` | कुछ नहीं        | [ऐप इंस्टॉल करें](#install-the-app) देखें। |
 | `device`                | Expo जो चुने | iOS डिवाइस का नाम या UDID (`'iPhone 17 Pro'`), या Android AVD हार्डवेयर प्रोफ़ाइल (`'pixel_9'`)। |
+| `systemImage`           | Expo जो चुने | सिर्फ़ Android के लिए। वह सिस्टम इमेज पैकेज जिससे एम्युलेटर बूट होता है, उसी नाम में जैसा `sdkmanager` देता है (`'system-images;android-36;google_apis;x86_64'`)। इसे `device` के साथ मिलाएँ या अकेले इस्तेमाल करें। |
 | `maxIdleTimeMinutes`    | `10`        | इतने मिनट तक agent-device की कोई कमांड न आए, तो Expo सेशन बंद कर देता है। इससे अचानक बंद हो चुके रन के सेशन भी बंद हो जाते हैं। `maxDurationMinutes` इससे छोटा हो, तो डिफ़ॉल्ट उससे एक कम हो जाता है। |
 | `maxDurationMinutes`    | अकाउंट की लिमिट | सेशन तैयार होने के बाद कितने मिनट चल सकता है। Expo इसे 40 तक सीमित रखता है, या हाई-प्रायोरिटी प्लान पर 115 तक। |
-| `agentDeviceVersion`    | इंजन वाला | सेशन के daemon का agent-device वर्शन। डिफ़ॉल्ट वही है जो `@e2e-dev/mobile` के पिन किए क्लाइंट का है। |
+| `agentDeviceVersion`    | इंजन वाला | सेशन के daemon का agent-device वर्शन। डिफ़ॉल्ट वह वर्शन है जो `@e2e-dev/mobile` अपने क्लाइंट के लिए बताता है। Android dp कोऑर्डिनेट्स के लिए `0.21.47` या उससे नया वर्शन चाहिए, इसलिए पुराना वर्शन पिन करते समय `mobile()` पर [`coordinates: 'px'`](/reference/mobile#coordinates) सेट करें। |
 | `tags`                  | `[]`        | हर सेशन पर लगने वाले टैग, रन के अपने टैग के अलावा। |
 
 कॉन्फ़िग लोड `INVALID_CONFIG` के साथ फ़ेल होता है, अगर कोई अनजान ऑप्शन हो,
-`buildId` के साथ `applicationArchiveUrl` हो, या `maxIdleTimeMinutes` साथ में
-पास किए `maxDurationMinutes` से कम न हो। दोनों मिनट लिमिट में शून्य या उससे
-बड़ा पूरा नंबर ही दें।
+`buildId` के साथ `applicationArchiveUrl` हो, `systemImage` खाली हो, या
+`maxIdleTimeMinutes` साथ में पास किए `maxDurationMinutes` से कम न हो। दोनों
+मिनट लिमिट में शून्य या उससे बड़ा पूरा नंबर ही दें। iOS टारगेट पर `systemImage`
+देने पर कोई सेशन शुरू होने से पहले ही लीज़ `INVALID_CONFIG` के साथ फ़ेल हो
+जाती है।
 
 ## सेशन
 
@@ -197,11 +199,11 @@ CI रनर या शेयर की हुई मशीन पर `EXPO_TOKE
 agent-device से रिकॉर्ड करता है। फ़ाइल उसकी आर्टिफ़ैक्ट डायरेक्टरी में
 `video/video.mp4` पर बनती है।
 
-मोबाइल इंजन का `videoTouches: false` सेट करें, जैसा [सेटअप](#setup) में है।
-agent-device रिकॉर्डिंग रोकते समय उसमें टच बनाता है, और Expo के iOS
-सिम्युलेटर पर इसमें कई मिनट लगते हैं। तब अटेम्प्ट का `cleanupTimeout` ख़त्म हो
-जाता है, और कोई फ़ाइल नहीं बचती। टच के बिना रिकॉर्डिंग करीब दो सेकंड में रुक
-जाती है।
+मोबाइल इंजन का [`videoTouches`](/reference/mobile#videotouches) बंद ही रखें।
+इसके चालू रहने पर agent-device रिकॉर्डिंग रोकते समय उसमें टच बनाता है, और Expo
+के iOS सिम्युलेटर पर इसमें कई मिनट लगते हैं। तब अटेम्प्ट का `cleanupTimeout`
+ख़त्म हो जाता है, और कोई फ़ाइल नहीं बचती। टच के बिना रिकॉर्डिंग करीब दो सेकंड
+में रुक जाती है।
 
 ## जब सेशन शुरू न हो
 

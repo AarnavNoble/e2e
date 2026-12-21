@@ -1,14 +1,15 @@
 ---
 title: Introducción
-description: Tests con IA de código abierto para apps web y móviles. Dedica menos tiempo a los tests y más a construir.
+description: "e2e es un framework de código abierto de tests con IA para apps web, iOS y Android, donde escribes tests end-to-end con localizadores exactos, pasos de agente en lenguaje natural o ambos."
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
-e2e es un framework de tests de código abierto para apps web y móviles. Un
-test puede usar [localizadores](/core-concepts#locators) y
-[aserciones](/reference/expect#locator-matchers) exactos, [objetivos](/core-concepts#goals)
-en lenguaje natural que completa un agente, o ambos en el mismo test.
+e2e es un framework de tests de código abierto para apps web y móviles.
+Escribe [localizadores](/core-concepts#locators) y
+[aserciones](/reference/expect#locator-matchers) exactos,
+[objetivos](/core-concepts#goals) en lenguaje natural que ejecuta un agente de
+IA, o combina ambos en el mismo test.
 
 <VideoCard
   id="NEawZb6Hssw"
@@ -19,8 +20,8 @@ en lenguaje natural que completa un agente, o ambos en el mismo test.
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -31,29 +32,45 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 
 ## Por qué e2e
 
-- **Menos tiempo en tests.** Escribe un objetivo en lugar de un guion de
-  selectores y esperas. Cuando cambia la UI, el agente se adapta y corriges
-  menos tests.
-- **Ejecuciones baratas.** e2e registra un paso `agent.act` cuando una
-  comprobación posterior pasa. La siguiente ejecución lo [reproduce](/cache)
-  sin llamadas al modelo y devuelve el control al agente cuando la app cambió.
-  Con el agente integrado, `assert`, `waitFor` y `extract` siempre llaman al
-  modelo.
+- **Menos mantenimiento de tests.** Describe el objetivo del usuario en lugar
+  de cadenas frágiles de selectores y esperas. Cuando la UI cambia, el agente
+  se adapta para que corrijas menos tests.
+- **Reejecuciones rápidas y baratas.** Después de que un paso `agent.act`
+  pasa y una comprobación posterior confirma el resultado, e2e
+  [guarda en caché las acciones registradas](/cache). Las ejecuciones futuras
+  las reproducen sin llamadas al modelo y recurren al agente solo cuando la
+  app cambia.
 
 ## Cómo funciona
 
-- **Destinos.** Cada test se ejecuta una vez por destino, como Chromium o un
-  simulador de iPhone. El [motor web](/web) controla navegadores mediante
-  Playwright. El [motor móvil](/mobile) controla simuladores de iOS y
-  emuladores de Android mediante agent-device. También puedes
-  [escribir el tuyo](/writing-an-engine).
-- **Pasos del agente.** `agent.act` completa un objetivo. `agent.assert`,
-  `agent.waitFor` y `agent.extract` juzgan la pantalla. Usa tu propia
-  [suscripción](/subscriptions), [clave de API o modelo local](/models). Los
-  tests sin pasos del agente no necesitan modelo.
-- **Informes.** El ejecutor [oculta los secretos registrados](/security) en la
-  entrada del modelo. Registra pasos, fallos y artefactos en un
-  [informe](/debugging) que puedes leer tú o tu agente de programación.
+- **Destinos.** Escribe un test una vez y ejecútalo en Chromium, Firefox,
+  WebKit, simuladores de iOS o emuladores de Android. El [motor web](/web)
+  controla Chromium por CDP (y Firefox y WebKit con Playwright), el
+  [motor móvil](/mobile) controla dispositivos con agent-device, y puedes
+  [conectar tu propio motor](/writing-an-engine).
+- **Pasos del agente.** `agent.act` completa un objetivo; `agent.assert`,
+  `agent.waitFor` y `agent.extract` inspeccionan la pantalla. Trae tu propia
+  [suscripción](/subscriptions), [clave de API o modelo local](/models).
+- **Informes y seguridad.** e2e [oculta los secretos registrados](/security)
+  en la entrada del modelo y escribe pasos, capturas de pantalla y trazas en
+  un [informe](/debugging) para que los leas tú o tu agente de programación.
+
+## Una puerta de lanzamiento en CI
+
+Las puertas de lanzamiento necesitan resultados deterministas en cada commit.
+Puedes ejecutar e2e en CI sin llamar a un modelo:
+
+- **Tests solo con localizadores.** Escribe tests con localizadores y
+  `expect()` (o deja que tu [agente de programación](/coding-agents) los
+  escriba). No necesitan modelo ni clave de API.
+- **Grabaciones confirmadas en git.** [Confirma tu caché de reproducción](/cache#commit-the-replay-cache)
+  para que CI reproduzca los pasos `agent.act` grabados sin llamadas al
+  modelo. Pasa [`--strict-cache`](/cache#fail-on-a-stale-recording) y
+  `agent.act` nunca llama a un modelo: un paso cuya grabación falta, está
+  incompleta o está obsoleta falla.
+- **Comprobaciones deterministas.** `expect(locator)` se ejecuta localmente
+  sin modelo. Con el agente integrado, `agent.assert`, `agent.waitFor` y
+  `agent.extract` siempre llaman al modelo.
 
 ## Primeros pasos
 

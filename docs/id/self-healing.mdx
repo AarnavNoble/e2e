@@ -24,8 +24,8 @@ diganti namanya:
 ```ts title="tests/checkout.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('applies a discount code', async ({ app, agent, screen }) => {
-  await app.open('/checkout');
+test('applies a discount code', async ({ agent, screen }) => {
+  await screen.navigate('/checkout');
   await agent.act('apply the discount code SUMMER');
   await expect(screen.getByRole('status')).toHaveText('10% off');
 });
@@ -124,7 +124,7 @@ lokal dalam mode `read-write` dan
 [commit cache yang diperbarui](/cache#commit-the-replay-cache).
 
 Jika Anda lebih suka CI langsung gagal alih-alih memanggil model, berikan
-`--strict-cache`. Lihat
+`--strict-cache`. Langkah tanpa rekaman juga gagal. Lihat
 [Gagal pada rekaman yang usang](/cache#fail-on-a-stale-recording).
 
 ## Selanjutnya

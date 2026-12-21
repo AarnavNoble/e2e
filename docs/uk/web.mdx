@@ -3,6 +3,7 @@ title: Веб
 description: "Тестування вебзастосунку в Chromium, Firefox або WebKit за допомогою @e2e-dev/web за вашим URL або через dev-сервер під керуванням ранера, з кількома розмірами в'юпорту."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
+keywords: [browser, Chromium, Firefox, WebKit, Safari]
 ---
 
 Пакет `@e2e-dev/web` запускає тести в браузері на URL вашого застосунку. Про
@@ -14,7 +15,7 @@ description: "Тестування вебзастосунку в Chromium, Firef
 ## Запуск застосунку
 
 Вкажіть URL вашого застосунку в параметрі `app` таргета. Виклик
-`app.open('/path')` формує адресу відносно нього:
+`screen.navigate('/path')` формує адресу відносно нього:
 
 ```ts title="Target fragment"
 engine: web(),
@@ -220,15 +221,15 @@ export default {
 ### Зміна розміру під час тесту
 
 Метод `context.setViewport` змінює розмір сторінки до кінця поточної спроби,
-зокрема після `app.restart()` та `app.clearState()`. Використовуйте його, коли
-тест перевіряє верстку до і після зміни розміру:
+зокрема після `app.open({ restart: true })` та `context.storage.clear()`.
+Використовуйте його, коли тест перевіряє верстку до і після зміни розміру:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, context }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
   await context.setViewport({ width: 390, height: 844 });
@@ -237,7 +238,7 @@ test('the menu collapses on a narrow screen', async ({ app, screen, context }) =
 });
 ```
 
-Викличте його перед `app.open`, щоб перша сторінка одразу завантажилася в
+Викличте його перед `screen.navigate`, щоб перша сторінка одразу завантажилася в
 потрібному розмірі без попереднього десктопного рендеру.
 
 ### Що бачить агент
@@ -260,8 +261,8 @@ accessibility-дереві (тапи автоматично прокручуют
 [`targets`](/reference/test#targets) для тесту або блоку `describe`:
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
@@ -270,8 +271,9 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 
 Вузький в'юпорт перевіряє лише адаптивну верстку. Браузер залишається
 десктопним: коефіцієнт масштабу 1, десктопний вказівник і звичайний user agent.
-Сенсорне введення він не емулює. Для тестування на симуляторі або емуляторі
-використовуйте [мобільний рушій](/mobile). Про темну тему та зменшення анімації
+Використовуйте [`web({ touchscreen: true })`](/reference/web#touchscreen) у
+Chromium для емуляції сенсорного екрана або [мобільний рушій](/mobile) для
+тестування на симуляторі чи емуляторі. Про темну тему та зменшення анімації
 читайте в розділі [емуляція медіа](/reference/web#media-emulation).
 
 Відео зберігає розмір, який сторінка мала на початку запису. Щоб зафіксувати
@@ -313,8 +315,8 @@ Chromium у режимі headless відхиляє дозволи, не нада
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
   await checkout.getByRole('button', 'Confirm').tap();
@@ -324,12 +326,12 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 });
 ```
 
-Попап підтримує всі запити й дії `screen`, а також `title()`, `url()`,
-`goto()`, `evaluate()` і `close()`. Він працює у фоні, і вкладка не
+Попап має все, що і `screen`, зокрема `navigate()`, `keyboard` і `evaluate()`,
+а також `title()`, `url()` і `close()`. Він працює у фоні, і вкладка не
 перемикається. Метод `context.screens()` повертає список відкритих вкладок, а
-`context.newScreen()` відкриває нову порожню вкладку.
+`context.newScreen(url)` відкриває нову вкладку (порожню, якщо URL не передано).
 
-Агент і `browser` працюють з активною вкладкою, а нею досі є перша. Викличте
+Агент працює з активною вкладкою. Тут нею досі є перша вкладка. Викличте
 `checkout.activate()` перед `agent.act`, який має виконуватися в попапі. Див.
 [довідку з `context`](/reference/context).
 

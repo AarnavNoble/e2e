@@ -215,9 +215,11 @@ await screen.getByLabel('Email').fill('ada@example.test');
 ```
 
 Em um navegador, `getByLabel` corresponde a elementos rotulados por
-`aria-label`, `aria-labelledby` ou por um `<label>`. Ele não corresponde a um
-elemento pelo próprio texto, placeholder, `title` ou `alt` desse elemento. Em
-um dispositivo ou app desktop, ele corresponde ao rótulo de acessibilidade do
+`aria-labelledby`, `aria-label` ou por um `<label>`, e lê apenas o primeiro
+deles que o elemento tiver, como faz o Playwright. Um campo com `aria-label` e
+`<label>` corresponde apenas ao `aria-label`. Ele não corresponde a um elemento
+pelo próprio texto, placeholder, `title` ou `alt` desse elemento. Em um
+dispositivo ou app desktop, ele corresponde ao rótulo de acessibilidade do
 elemento.
 
 #### `getByPlaceholder`
@@ -1540,6 +1542,11 @@ Em um campo seguro, `textContent`, `inputValue`, `getAttribute` e
 `isEnabled`, `isDisabled`, `isChecked` e `boundingBox` são permitidos nesse
 campo, e `screenshot` mascara o campo.
 
+Na web, `inputValue`, `isEnabled`, `isDisabled` e `isChecked`, assim como os
+matchers de `expect` correspondentes, leem um `<label>` como o controle que ele
+rotula e um elemento dentro de um botão como esse botão, como fazem as ações e
+o Playwright. O rótulo de um campo seguro não tem valor para leitura.
+
 <Fold>
 
 | Método | Retorna |
@@ -1592,7 +1599,8 @@ Em um checkbox ou radio, `inputValue()` e `toHaveValue` leem o atributo value
 do controle, `on` quando o controle não tem esse atributo, qualquer que seja o
 estado de marcação. `isChecked()` lê o estado.
 
-`inputValue()` lê um widget de intervalo como
+`inputValue()` lê um widget de intervalo, ou um `combobox`, `textbox` ou
+`searchbox` que não é um controle de formulário nativo, como
 [`toHaveValue`](/reference/expect#tohavevalue) faz. O `inputValue()` do
 Playwright lança erro em um widget ARIA.
 
@@ -1818,15 +1826,24 @@ allTextContents(): Promise<string[]>;
 ```
 
 ```ts
-expect(await screen.getByRole('listitem').allTextContents()).toEqual(['Alpha', 'Beta']);
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
 ```
 
 - O texto é lido como em [`textContent`](#textcontent).
 - Não espera nem exige exatamente uma correspondência: zero correspondências é
   um array vazio, como em [`all`](#all).
-- Para verificar os textos, use
-  [`toHaveText([...])`](/reference/expect#locator-matchers) em vez de um
-  loop.
+- Restrinja a leitura à lista ou tabela que você está verificando. Uma única
+  leitura cobre a lista inteira somente se todas as linhas estiverem presentes
+  ao mesmo tempo.
+- Espere a página confirmar que o carregamento terminou. No exemplo acima,
+  `Items loaded` aparece apenas depois do lote final.
+- Use [`toHaveText([...])`](/reference/expect#tohavetext-and-tocontaintext)
+  quando a ordem importar. Para uma lista completa de strings exatas
+  normalizadas em qualquer ordem,
+  [compare cópias ordenadas](/reference/expect#tohavetext-and-tocontaintext)
+  para que cada ocorrência conte.
 
 #### `waitFor`
 

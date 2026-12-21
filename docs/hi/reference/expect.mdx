@@ -1,6 +1,6 @@
 ---
 title: expect
-description: "लोकेटर असर्शन, फ़िक्स्चर असर्शन, और सादे वैल्यू मैचर।"
+description: "e2e में expect का API रेफ़रेंस, रीट्राई करने वाले लोकेटर असर्शन, स्क्रीनशॉट तुलना, सादे वैल्यू मैचर, expect.poll, और expect.soft के साथ।"
 "og:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
 "twitter:image": "https://e2e.com/docs/images/og/reference/expect.png?v=118436cc41"
 ---
@@ -16,7 +16,8 @@ description: "लोकेटर असर्शन, फ़िक्स्चर
 ```ts title="tests/checkout.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('checkout summary', async ({ screen }) => {
+test('checkout summary', async ({ app, screen }) => {
+  await app.open();
   await expect(screen.getByRole('heading', 'Checkout')).toBeVisible();
   await expect(screen.getByTestId('line-item')).toHaveCount(2);
   const total = await screen.getByTestId('total').textContent();
@@ -29,8 +30,7 @@ test('checkout summary', async ({ screen }) => {
 | कॉल | रिटर्न |
 | --- | --- |
 | [`expect(locator, message?)`](#locator-matchers) | `AsyncExpectation` |
-| [`expect(screen, message?)`](#screenshot-matchers) | `ScreenExpectation` |
-| [`expect(fixture)`](#browser-matchers) | इंजन का मैचर सेट |
+| [`expect(screen, message?)`](#screenshot-matchers) | `ScreenExpectation`, साथ में [विंडो और ब्राउज़र मैचर](#browser-matchers) |
 | [`expect(value, message?)`](#value-matchers) | `ValueExpectation<T>` |
 | [`expect.poll(read, options?)`](#polling-a-value) | `PollExpectation<T>` |
 | [`expect(fn).toPass(options?)`](#retrying-a-block) | `Promise<void>` |
@@ -39,12 +39,12 @@ test('checkout summary', async ({ screen }) => {
 
 `expect` आर्ग्युमेंट के प्रकार से उसे पहचानता है:
 
-- इंजन का दिया कोई बिल्ट-इन फ़िक्स्चर अपने मैचर दे सकता है, जैसे
-  `expect(browser).toHaveURL()`। ऐसा फ़िक्स्चर `Expectable<E>` होता है: उसका
-  इंजन [`expectable`](/reference/engine#extensions) से मैचर सेट `E`
-  जोड़ता है, और `expect(fixture)` उसे लौटाता है।
+- `screen` को स्क्रीनशॉट मैचर मिलते हैं। विंडो वाली स्क्रीन (डेस्कटॉप, Electron,
+  और ब्राउज़र) को `toHaveTitle` भी मिलता है, और URL वाली स्क्रीन (वेब और
+  Electron) को `toHaveURL` भी मिलता है ([विंडो और ब्राउज़र मैचर](#browser-matchers))।
 - बाकी हर आर्ग्युमेंट को वैल्यू मैचर मिलते हैं, प्रॉमिस समेत। प्रॉमिस का नतीजा
-  `expect` में देने से पहले उसे await करें।
+  `expect` में देने से पहले उसे await करें, या वह किस वैल्यू पर सेटल होता है यह
+  [`resolves` और `rejects`](#resolves-and-rejects) से जाँचें।
 
 ### लोकेटर मैचर
 
@@ -65,6 +65,8 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 // locator: getByTestId("cart-empty")
 ```
 
+<Fold>
+
 | मैचर | विवरण |
 | --- | --- |
 | [`toBeVisible`](#tobevisible-and-tobehidden) | दिखने का इंतज़ार करता है |
@@ -83,6 +85,7 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 | [`toContainText`](#tohavetext-and-tocontaintext) | अंदर मौजूद नॉर्मलाइज़्ड टेक्स्ट का इंतज़ार करता है |
 | [`toHaveValue`](#tohavevalue) | कंट्रोल की वैल्यू का इंतज़ार करता है |
 | [`toHaveAttribute`](#tohaveattribute) | ऐट्रिब्यूट का इंतज़ार करता है |
+| [`toHaveClass`](#tohaveclass) | नोड के `class` ऐट्रिब्यूट का इंतज़ार करता है |
 | [`toHaveCount`](#tohavecount) | ठीक मैच गिनती का इंतज़ार करता है |
 | [`toHaveAccessibleName`](#tohaveaccessiblename) | ऐक्सेसिबल नाम का इंतज़ार करता है |
 | [`toHaveRole`](#tohaverole) | रोल का इंतज़ार करता है |
@@ -92,9 +95,8 @@ await expect(screen.getByTestId('cart-empty'), 'the cart is empty').toBeVisible(
 
 `toBeVisible` उस एक मैच के दिखने का इंतज़ार करता है। `toBeHidden` उसके छिपने या
 गायब होने का इंतज़ार करता है। डिवाइस पर जिस नोड का केंद्र सॉफ़्ट कीबोर्ड से ढका
-हो वह छिपा माना जाता है, सिवाय कीबोर्ड के अपने बटन, सजेशन बार, और डॉक, फ़ोकस्ड
-फ़ील्ड, और ऐसे कंटेनर के जिसका कोई चाइल्ड अभी दिख रहा हो
-([विज़िबिलिटी](/reference/mobile#visibility))।
+हो वह छिपा माना जाता है; [विज़िबिलिटी](/reference/mobile#visibility) में इसके
+अपवाद लिस्ट हैं।
 
 ```ts
 await expect(screen.getByRole('dialog')).toBeVisible();
@@ -123,10 +125,11 @@ await expect(screen.getByRole('alert')).not.toBeInViewport();
 
 | इंजन | क्या मापता है | `ratio` |
 | --- | --- | --- |
-| `@e2e-dev/web` | पेज का `IntersectionObserver` इस्तेमाल करता है, Playwright की तरह। व्यूपोर्ट, स्क्रॉलिंग या `overflow` पैरेंट, और फ़्रेम बॉक्स को क्लिप करते हैं। `IntersectionObserver` बदलने से नतीजा बदलता है | सपोर्टेड |
-| `@e2e-dev/mobile` | डिवाइस के बताए बाउंड्स को कन्फ़र्म स्क्रीन से जाँचता है। स्क्रॉल कंटेनर बाउंड्स क्लिप करते हैं, और ऑफ़स्क्रीन नोड ट्री से हट जाते हैं | नोड स्क्रीन पर आते ही `ratio > 0` `UNSUPPORTED_CAPABILITY` से फ़ेल होता है, क्योंकि डिवाइस सिर्फ़ दिखने वाला हिस्सा बताता है |
+| `@e2e-dev/web` | व्यूपोर्ट, स्क्रॉलिंग या `overflow` पैरेंट, और फ़्रेम बॉक्स को क्लिप करते हैं, Playwright की तरह | सपोर्टेड |
+| `@e2e-dev/electron` | व्यूपोर्ट और स्क्रॉलिंग या `overflow` पैरेंट बॉक्स को क्लिप करते हैं, हालाँकि क्लोज़्ड शैडो रूट के अंदर के स्क्रॉलर स्लॉटेड एलिमेंट को क्लिप नहीं करते | सपोर्टेड |
+| `@e2e-dev/mobile` | स्क्रॉल कंटेनर डिवाइस के बताए बाउंड्स क्लिप करते हैं, और ऑफ़स्क्रीन नोड ट्री से हट जाते हैं | नोड स्क्रीन पर आते ही `ratio > 0` `UNSUPPORTED_CAPABILITY` से फ़ेल होता है |
 
-अगर टारगेट का इंजन [`viewportIntersection`](/reference/engine#viewport-intersection)
+अगर टारगेट का इंजन [`measureViewportIntersection`](/reference/engine#viewport-intersection)
 इम्प्लीमेंट नहीं करता, या नोड के बाउंड्स या स्क्रीन पोज़िशन नहीं बता सकता, तो यह
 (`.not` समेत) तुरंत `UNSUPPORTED_CAPABILITY` से फ़ेल हो जाता है।
 
@@ -153,8 +156,8 @@ await expect(screen.getByRole('button', 'Pay')).toBeEnabled({ enabled: false });
 ```
 
 कोई नोड तब तक इनेबल्ड माना जाता है जब तक वह `disabled` रिपोर्ट न करे। वेब पर
-`disabled` वह स्टेट है जो ब्राउज़र लागू करता है, सिर्फ़ ऐट्रिब्यूट नहीं। यही
-Playwright के `toBeDisabled` का नियम है:
+`disabled` वह स्टेट है जो ब्राउज़र लागू करता है, सिर्फ़ ऐट्रिब्यूट नहीं, Playwright
+की तरह:
 
 - `<fieldset disabled>` के अंदर का कंट्रोल डिसेबल्ड होता है जब तक वह उस
   फ़ील्डसेट के पहले `<legend>` में न हो।
@@ -170,16 +173,12 @@ await expect(screen.getByLabel('Email')).toBeEditable();
 await expect(screen.getByLabel('Order id')).toBeEditable({ editable: false }); // read-only or disabled
 ```
 
-- रीड-ओनली वह स्टेट है जिसे इंजन रिपोर्ट करता है। वेब इंजन e2e के रोल और
-  `toBeEnabled()` के बताए डिसेबल्ड स्टेट के साथ नेटिव कंट्रोल और
-  `aria-readonly` के लिए Playwright के नियम मानता है। `input`, `textarea`, या
-  `select` सिर्फ़ अपना `readonly` ऐट्रिब्यूट पढ़ता है, चाहे उसकी वैल्यू कुछ भी
-  हो। `aria-readonly` लेने वाले रोल (`textbox`, `searchbox`, `combobox`,
-  `listbox`, `checkbox`, `switch`, `slider`, `spinbutton`, `gridcell`, वगैरह) का
-  एलिमेंट किसी भी केस में `aria-readonly="true"` पढ़ता है। एडिटिंग होस्ट इसे
-  सिर्फ़ अपने ARIA रोल (स्पष्ट या टैग से मिला, जैसे ग्रिड में `td` `gridcell` है)
-  से पढ़ता है; सादे `<div contenteditable>` में यह नहीं होता। कोई भी दूसरा
-  एडिटिंग होस्ट और उसके अंदर का कोई भी एलिमेंट कभी रीड-ओनली नहीं होता।
+- वेब पर रीड-ओनली Playwright के नियम मानता है: `input`, `textarea`, या `select`
+  अपना `readonly` ऐट्रिब्यूट पढ़ता है (चाहे वैल्यू कुछ भी हो), और `aria-readonly`
+  लेने वाले रोल (`textbox`, `combobox`, `gridcell`, वगैरह) का एलिमेंट किसी भी
+  केस में `aria-readonly="true"` पढ़ता है। बिना ऐसे रोल वाला एडिटिंग होस्ट (जैसे
+  सादा `<div contenteditable>`) और उसके अंदर का कोई भी एलिमेंट कभी रीड-ओनली नहीं
+  होता।
 - डिसेबल्ड नोड भी एडिटेबल नहीं होता, जैसा [`toBeEnabled`](#tobeenabled-and-tobedisabled)
   पढ़ता है।
 - किसी भी दूसरे नोड (जैसे बटन) में रीड-ओनली स्टेट नहीं होता। वह मैचर को फ़ेल
@@ -246,7 +245,6 @@ await expect(screen.getByTestId('cart')).not.toBeEmpty();
 await expect(screen.getByRole('status')).toHaveText('Saved');
 await expect(screen.getByRole('alert')).not.toContainText('error', { ignoreCase: true });
 await expect(screen.getByTestId('todo')).toHaveText(['Write spec', /^Ship/, 'Release']);
-await expect(screen.getByTestId('todo')).toContainText(['spec', 'runner', 'Release']);
 await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 ```
 
@@ -262,6 +260,25 @@ await expect(screen.getByTestId('todo')).toContainText(['spec', 'Release']);
 हो जाता है, इसलिए किसी भी मैच में `Deleted` होने पर `not.toContainText(['Deleted'])`
 फ़ेल होगा।
 </Note>
+
+दोनों लिस्ट रूप क्रम की जाँच करते हैं। किसी भी क्रम में ठीक, नॉर्मलाइज़्ड स्ट्रिंग
+की पूरी लिस्ट जाँचने के लिए उस लिस्ट की हर रो को
+[`allTextContents()`](/reference/screen#alltextcontents) से पढ़ें और सॉर्ट की
+गई कॉपी की तुलना [`toEqual`](#toequal) से करें। हर स्ट्रिंग उतनी ही बार आनी
+चाहिए जितनी उम्मीद है। यह तुलना अतिरिक्त रो को रिजेक्ट करती है और सबस्ट्रिंग या
+रेगुलर एक्सप्रेशन मैच नहीं करती।
+
+`allTextContents()` इंतज़ार नहीं करता। पहले पेज के यह पक्का करने का इंतज़ार करें
+कि मौजूदा लिस्ट लोड हो चुकी है। अकेले रो को पोल करना आखिरी बैच आने से पहले ही
+पास हो सकता है। नीचे के उदाहरण में `Items loaded` उस बैच के बाद ही दिखता है।
+पेजिनेटेड या वर्चुअलाइज़्ड लिस्ट में एक बार पढ़ने से कुछ रो छूट सकती हैं।
+
+```ts
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
+expect([...actual].sort()).toEqual(['Beta', 'Alpha'].sort());
+```
 
 #### `toHaveValue`
 
@@ -282,11 +299,13 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
   नेटिव फ़ॉर्म कंट्रोल या एडिटर नहीं है, वह अपना `aria-valuetext` पढ़ता है, वरना
   अपना `aria-valuenow`, और खाली वैल्यू को छोड़ देता है। दोनों न हों, तो `value`
   ऐट्रिब्यूट वाला नेटिव `<progress>` या `<meter>` ब्राउज़र का बिल्ट-इन `.value`
-  पढ़ता है, उसकी रेंज में क्लैंप किया हुआ, तब भी जब कोई कस्टमाइज़्ड बिल्ट-इन
-  (`<progress is="...">`) उस गेटर को ओवरराइड करे। दोनों में से कुछ भी न होने पर
-  `slider` या `spinbutton` `''` पढ़ा जाता है। बाकी कोई भी विजेट, जैसे
-  इंडिटर्मिनेट `<progress>`, जिसमें इनमें से कुछ भी न हो, उसकी कोई वैल्यू नहीं
-  होती और वह रिजेक्ट हो जाता है।
+  पढ़ता है, उसकी रेंज में क्लैंप किया हुआ। दोनों में से कुछ भी न होने पर `slider`
+  या `spinbutton` `''` पढ़ा जाता है। बाकी कोई भी विजेट, जैसे इंडिटर्मिनेट
+  `<progress>`, जिसमें इनमें से कुछ भी न हो, उसकी कोई वैल्यू नहीं होती और वह
+  रिजेक्ट हो जाता है।
+- वेब पर, जो `textbox` या `searchbox` नेटिव फ़ॉर्म कंट्रोल या एडिटर नहीं है, वह
+  अपना रेंडर किया हुआ टेक्स्ट पढ़ता है। ऐसा `combobox` अपनी सामग्री का टेक्स्ट
+  पढ़ता है, इसलिए सेलेक्ट-ओनली कॉम्बोबॉक्स वह ऑप्शन पढ़ता है जो वह दिखाता है।
 - डिवाइस पर, नोड वह ऐक्सेसिबिलिटी वैल्यू पढ़ता है जो प्लेटफ़ॉर्म रिपोर्ट करता है।
   Android नॉन-एडिटेबल नोड की वैल्यू छोड़ देता है जब वह नोड के लेबल को दोहराती है।
 - बाकी कोई भी बिना वैल्यू वाला नोड (जैसे हेडिंग या लिंक) कभी `toHaveValue` को
@@ -302,6 +321,29 @@ await expect(screen.getByRole('link', 'Help')).toHaveAttribute('target');
 await expect(screen.getByRole('link', 'Help')).toHaveAttribute('href', '/help');
 ```
 
+नाम किसी भी लेटर केस में मैच होता है, जैसा [`getAttribute`](/reference/screen#getattribute)
+इसे पढ़ता है।
+
+#### `toHaveClass`
+
+मैच के `class` ऐट्रिब्यूट के मैच होने का इंतज़ार करता है: स्ट्रिंग पूरी
+नॉर्मलाइज़्ड क्लास लिस्ट होती है, और `RegExp` उसी पर चलता है।
+
+```ts
+await expect(screen.locator('.card')).toHaveClass('card active');
+await expect(screen.locator('.card')).toHaveClass(/active/);
+```
+
+- DOM क्लास सपोर्ट न करने वाले टारगेट पॉज़िटिव और नेगेट दोनों जाँचों को तुरंत
+  `UNSUPPORTED_CAPABILITY` से रिजेक्ट कर देते हैं।
+- यह नोड के लिए पोल करता है: जो लोकेटर अभी कुछ मैच न करे, वह नेगेट हो या न हो,
+  असर्शन टाइमआउट खत्म होने तक पोल करता रहता है।
+- एक से ज़्यादा मैच वाला लोकेटर तुरंत `LOCATOR_AMBIGUOUS` से फ़ेल होता है।
+- सिक्योर फ़ील्ड पढ़ना नेगेट होने पर भी `POLICY_DENIED` से मना कर दिया जाता है।
+- यह `class` ऐट्रिब्यूट पढ़ता है, इसलिए `''` `class=""` से मैच करता है लेकिन
+  बिना `class` ऐट्रिब्यूट वाले एलिमेंट से नहीं। Playwright का `toHaveClass('')`
+  दोनों को मानता है।
+
 #### `toHaveCount`
 
 ठीक मैच गिनती का इंतज़ार करता है।
@@ -309,6 +351,8 @@ await expect(screen.getByRole('link', 'Help')).toHaveAttribute('href', '/help');
 ```ts
 await expect(screen.getByTestId('todo')).toHaveCount(3);
 ```
+
+जो गिनती नॉन-नेगेटिव इंटीजर न हो वह `INVALID_ARGUMENT` है।
 
 #### `toHaveAccessibleName`
 
@@ -337,11 +381,15 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 - जो नोड ट्री में बिना रोल के दिखे (जैसे टेक्स्ट वाला `<div>`), वह इसे फ़ेल करता
   है, और फ़ेलियर मैसेज कहता है `no role`।
 
+</Fold>
+
 ### स्क्रीनशॉट मैचर
 
-`expect(screen)` और `expect(locator)` पिक्सल कैप्चर करने वाले हर इंजन पर टेस्ट
-फ़ाइल के बगल में सेव PNG से तुलना करते हैं। [विज़ुअल तुलना](/visual-testing)
-गाइड इसका पूरा तरीका दिखाता है।
+`expect(screen)` और `expect(locator)` पिक्सल कैप्चर करने वाले हर इंजन पर सेव किए
+हुए PNG (डिफ़ॉल्ट रूप से टेस्ट फ़ाइल के बगल में) से तुलना करते हैं।
+[विज़ुअल तुलना](/visual-testing) गाइड इसका पूरा तरीका दिखाता है।
+
+<Fold>
 
 | मैचर | विवरण |
 | --- | --- |
@@ -351,19 +399,24 @@ await expect(screen.getByTestId('wifi')).not.toHaveRole('checkbox');
 #### `toHaveScreenshot`
 
 स्क्रीन या लोकेटर के एक मैच के अपने सेव किए गए स्क्रीनशॉट (`name`, या टेस्ट के
-नाम वाले) जैसा दिखने का इंतज़ार करता है।
+नाम वाले) जैसा दिखने का इंतज़ार करता है। [`launch({ name })`](/reference/context#launch)
+से मिले कॉन्टेक्स्ट पर डिफ़ॉल्ट नाम में टेस्ट का टाइटल और कॉन्टेक्स्ट का नाम होता
+है। किसी फ़्रेम के अंदर का कंटेंट जाँचने के लिए उस फ़्रेम के लोकेटर को `expect()`
+में पास करें। फ़्रेम का अपना कोई स्क्रीनशॉट मैचर नहीं होता।
 
 ```ts
 await expect(screen).toHaveScreenshot('home.png');
 await expect(screen.getByRole('navigation')).toHaveScreenshot();
 await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('timestamp')], maxDiffPixels: 50 });
+await expect(screen).toHaveScreenshot('landing.png', { fullPage: true });
 ```
 
-दोनों रूप [स्क्रीनशॉट ऑप्शन](#screenshot-options) लेते हैं।
+दोनों रूप [स्क्रीनशॉट ऑप्शन](#screenshot-options) लेते हैं। `fullPage` और `clip`
+सिर्फ़ `expect(screen)` के लिए हैं: लोकेटर अपने मैच के बॉक्स की तुलना करता है।
 
 | प्रॉपर्टी | वैल्यू |
 | --- | --- |
-| कहाँ सेव होता है | `<test file>-snapshots/<name>-<target>-<os>.png`; `.png` न होने पर नाम में जुड़ जाता है |
+| कहाँ सेव होता है | `<test file>-snapshots/<name>-<target>-<os>.png`, या जहाँ [`snapshotPathTemplate`](/reference/config#snapshotpathtemplate) इसे रखे; `.png` न होने पर नाम में जुड़ जाता है |
 | बिना नाम के | टेस्ट का टाइटल पाथ, लोअरकेस में, और गिनती: `checkout-pays-by-card-1` |
 | मौजूद न होने पर | लगातार दो स्क्रीनशॉट जो टॉलरेंस में एक जैसे हों उनसे लिया जाता है, फिर `ASSERTION_FAILED`। टेस्ट के बगल में लिखा जाता है; CI में बिना `--update-snapshots` के सिर्फ़ नतीजों में `snapshots/<path in the project>` पर अटैच होता है |
 | इसी रन में पहले लिखा गया | बिना `--update-snapshots` के, और `.not` के लिए हमेशा, उसी रन में लिखे गए स्क्रीनशॉट (रीट्राई, रिपीट, या उसी नाम वाला दूसरा टेस्ट) के ख़िलाफ़ कोई तुलना पास नहीं होती: अगले रन तक `ASSERTION_FAILED`। `--update-snapshots` के साथ पॉज़िटिव मैचर तुलना करता है और उसे दोबारा लिख सकता है |
@@ -371,10 +424,12 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 | `--update-snapshots`, `-u` | गायब या अलग सेव स्क्रीनशॉट स्थिर स्क्रीन से लिखा जाता है, और मैचर पास हो जाता है |
 | `.not` | स्क्रीन अलग होते ही पास होता है; कुछ सेव न होने पर `ASSERTION_FAILED` |
 | टॉलरेंस | `maxDiffPixels` और `maxDiffPixelRatio` दोनों सेट हों: छोटा वाला लागू होता है |
+| [`ignoreSnapshots`](/reference/config#ignoresnapshots), `--ignore-snapshots` | मैचर और उसका `.not` अपने आर्ग्युमेंट जाँचते हैं और स्क्रीन या सेव स्क्रीनशॉट पढ़े बिना पास हो जाते हैं |
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | स्क्रीन पढ़ने से पहले: पाथ सेपरेटर वाला नाम, ऐसा ऑप्शन जिसे मैचर नहीं लेता (Playwright के `fullPage`, `animations`, `clip`), रेंज से बाहर वैल्यू, या फ़्रेम तक सीमित स्क्रीन पर `expect`। इसकी जगह फ़्रेम के अंदर के लोकेटर की तुलना करें |
+| `INVALID_ARGUMENT` | स्क्रीन पढ़ने से पहले: पाथ सेपरेटर वाला नाम, ऐसा ऑप्शन जिसे मैचर नहीं लेता (Playwright के `animations`, `caret`), लोकेटर पर `fullPage` या `clip`, या रेंज से बाहर वैल्यू। पहली रीड के बाद: ऐसा `clip` जिसमें व्यूपोर्ट का कुछ भी हिस्सा न हो |
+| `UNSUPPORTED_CAPABILITY` | ऐसे इंजन पर `fullPage` जो व्यूपोर्ट के बाहर कैप्चर नहीं कर सकता, जैसे मोबाइल और डेस्कटॉप |
 | `ASSERTION_FAILED` | ऊपर की टेबल के अनुसार गायब, अलग, या उसी रन में सेव स्क्रीनशॉट |
 | `POLICY_DENIED` | इंजन यह साबित नहीं कर सका कि स्क्रीन की हर सिक्योर फ़ील्ड मास्क्ड है |
 
@@ -385,40 +440,76 @@ await expect(screen).toHaveScreenshot('feed.png', { mask: [screen.getByTestId('t
 | `threshold` | `number` | `0.2` |
 | `maxDiffPixels` | `number` | `0` |
 | `maxDiffPixelRatio` | `number` | `0` |
+| `scale` | `'css' \| 'device'` | `'css'` |
 | `mask` | `readonly Locator[]` | - |
 | `maskColor` | `string` | `#ff00ff` |
-| `timeout` | `number` | `config.assertionTimeout` |
+| `timeout` | `number` | `config.expect.timeout` |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
 
-`ScreenshotOptions` हर ऑप्शन समझाता
-है।
+- `threshold` बताता है कि एक पिक्सल का रंग कितना बदल सकता है और फिर भी एक जैसा
+  गिना जाएगा, 0 (ठीक एक जैसा) से 1 तक।
+- `maxDiffPixels` बताता है कि कितने पिक्सल अलग हो सकते हैं।
+- `maxDiffPixelRatio` बताता है कि कुल पिक्सल का कितना हिस्सा अलग हो सकता है, 0
+  से 1 तक।
+- `scale` कैप्चर की गई पिक्सल डेंसिटी चुनता है। `'css'` (डिफ़ॉल्ट) हर CSS पिक्सल
+  या लॉजिकल पॉइंट के लिए एक इमेज पिक्सल कैप्चर करता है, और हाई-डेंसिटी कैप्चर को
+  डाउनस्केल करता है (डिफ़ॉल्ट रूप से iOS पर 1x पॉइंट और Android पर 1x dp, या
+  [`coordinates: 'px'`](/reference/mobile#coordinates) के साथ Android पर डिवाइस
+  पिक्सल)। `'device'` हर उस प्लेटफ़ॉर्म पर बिना डाउनस्केल किए नेटिव डिवाइस पिक्सल
+  रखता है जिसके ऑब्ज़र्वेशन डिवाइस स्केल पर कैप्चर होते हैं।
+- [`config.expect.toHaveScreenshot`](/reference/config#expect-tohavescreenshot)
+  डिफ़ॉल्ट `threshold` और `scale` सेट करता है, और उस कॉल के लिए डिफ़ॉल्ट
+  `maxDiffPixels` और `maxDiffPixelRatio` जो दोनों में से कुछ सेट न करे।
+- `mask` उन लोकेटर की लिस्ट देता है जिन्हें तुलना से पहले पेंट करके ढक दिया जाता
+  है, ऐसे कंटेंट के लिए जो हर रन में बदलता है।
+- `maskColor` `mask` बॉक्स का रंग है, `#rrggbb` में।
+- `timeout` मिलीसेकंड में असर्शन बजट है।
+
+ऑप्शन का टाइप `ScreenshotOptions` है।
+
+- `fullPage` पूरे स्क्रॉलेबल पेज की तुलना करता है। वेब और Electron इंजन इसे
+  डिक्लेयर करते हैं; मोबाइल और डेस्कटॉप इंजन नहीं। पेज चाहे जितना स्क्रॉल हो,
+  मास्क वहीं लगते हैं जहाँ उनके लोकेटर पेज पर हैं।
+- `clip` व्यूपोर्ट की लॉजिकल यूनिट (वेब पर CSS पिक्सल, iOS और macOS पर पॉइंट,
+  Android पर dp जब तक [`coordinates: 'px'`](/reference/mobile#coordinates) सेट
+  न हो) में एक आयत की तुलना करता है, जिसे व्यूपोर्ट के ऊपरी-बाएँ कोने से (या
+  `fullPage` के साथ पेज के कोने से) मापा जाता है। स्क्रीनशॉट के बाहर का हिस्सा
+  छोड़ दिया जाता है। जिस क्लिप में व्यूपोर्ट का कुछ भी न हो वह तुरंत
+  `INVALID_ARGUMENT` है; पेज के अंत से आगे वाला क्लिप टाइमआउट तक रीट्राई होता
+  है, क्योंकि पेज अभी बढ़ सकता है।
+
+</Fold>
 
 ### browser मैचर
 
-`@e2e-dev/web` से मिलते हैं; `BrowserExpectation` टाइप उसी पैकेज से एक्सपोर्ट
-होता है। हर मैचर कॉल एक रिकॉर्ड किया हुआ `expect.<matcher>` असर्शन स्टेप होती
-है।
+विंडो वाली स्क्रीन (वेब, Electron, और डेस्कटॉप) पर `expect(screen)` चुने हुए टैब
+या विंडो की जाँच करता है। `toHaveTitle` हर विंडो वाली स्क्रीन पर उपलब्ध है, और
+`toHaveURL` URL वाली स्क्रीन (वेब और Electron) पर उपलब्ध है। हर मैचर अपने सभी
+पोल समेत एक असर्शन स्टेप रिकॉर्ड करता है।
+
+कोई भी दूसरी ऑप्शन key `INVALID_ARGUMENT` देती है, जैसे `toHaveTitle` पर
+`ignoreCase` जिसे Playwright भी नहीं लेता।
+
+<Fold>
 
 | मैचर | विवरण |
 | --- | --- |
 | [`toHaveURL`](#tohaveurl) | मौजूदा URL का इंतज़ार करता है |
 | [`toHaveTitle`](#tohavetitle) | मौजूदा टाइटल का इंतज़ार करता है |
-| [`toHaveClass`](#tohaveclass) | टारगेट की `class` का इंतज़ार करता है |
-
-कोई भी दूसरी ऑप्शन key `INVALID_ARGUMENT` देती है, जैसे `toHaveTitle` पर
-`ignoreCase` जिसे Playwright भी नहीं लेता।
 
 #### `toHaveURL`
 
 मौजूदा URL के मैच होने का इंतज़ार करता है।
 
 ```ts
-await expect(browser).toHaveURL('/dashboard');
-await expect(browser).toHaveURL(/\/orders\/\d+$/);
+await expect(screen).toHaveURL('/dashboard');
+await expect(screen).toHaveURL(/\/orders\/\d+$/);
 ```
 
 - रिलेटिव स्ट्रिंग बेस URL के सापेक्ष रिज़ॉल्व होती है और नॉर्मलाइज़ेशन के बाद
   ठीक मैच करती है। Playwright की तरह यहाँ `*` और `{` लिटरल हैं; ग्लोब के लिए
-  [`browser.waitForURL`](/reference/web#waitforurl) इस्तेमाल करें।
+  [`screen.waitForURL`](/reference/web#waitforurl) इस्तेमाल करें।
 - `RegExp` पूरे URL पर चलता है।
 - इसके अलावा कुछ भी (जैसे प्रेडिकेट फ़ंक्शन) `INVALID_ARGUMENT` है।
 - यह लोकेटर मैचर की तरह Playwright का `ignoreCase` लेता है
@@ -426,53 +517,47 @@ await expect(browser).toHaveURL(/\/orders\/\d+$/);
 
 #### `toHaveTitle`
 
-मौजूदा टाइटल के मैच होने का इंतज़ार करता है।
+ब्राउज़र टैब, Electron विंडो, और डेस्कटॉप विंडो पर मौजूदा टाइटल के मैच होने का
+इंतज़ार करता है।
 
 ```ts
-await expect(browser).toHaveTitle(/Dashboard/);
+await expect(screen).toHaveTitle(/Dashboard/);
 ```
 
-#### `toHaveClass`
-
-टारगेट के `class` ऐट्रिब्यूट के मैच होने का इंतज़ार करता है: स्ट्रिंग पूरी
-नॉर्मलाइज़्ड क्लास लिस्ट होती है, और `RegExp` उसी पर चलता है।
-
-```ts
-await expect(browser).toHaveClass(browser.locator('.card'), 'card active');
-```
-
-- यह नोड के लिए भी पोल करता है: अभी कुछ मैच न करने वाला टारगेट असर्शन टाइमआउट
-  खत्म होने तक फ़ेलियर नहीं, बल्कि एक और पोल होता है।
-- एक से ज़्यादा मैच वाला टारगेट तब भी तुरंत `LOCATOR_AMBIGUOUS` से फ़ेल होता है।
-- यह `class` ऐट्रिब्यूट पढ़ता है, इसलिए `''` `class=""` से मैच करता है लेकिन
-  बिना `class` ऐट्रिब्यूट वाले एलिमेंट से नहीं। Playwright का `toHaveClass('')`
-  दोनों को मानता है।
+</Fold>
 
 ### वैल्यू मैचर
 
 `expect(value)` बिना रीट्राई के सिंक्रोनस चलता है। जो वैल्यू अभी बदल सकती है,
 उसके लिए [वैल्यू पोल करना](#polling-a-value) इस्तेमाल करें।
 
+जो मैचर अपनी वैल्यू को इवैल्यूएट न कर सके, वह मिसमैच की तरह `ASSERTION_FAILED`
+से फ़ेल होता है। उदाहरण: नंबर पर `toContain`, या बिना संख्यात्मक `length` वाली
+वैल्यू पर `toHaveLength`। इसलिए `expect.poll` में जो वैल्यू अभी अपने अंतिम रूप
+में नहीं आई, वह एक और फ़ेल सैंपल गिनी जाती है।
+
+<Fold>
+
 | मैचर | विवरण |
 | --- | --- |
 | [`toBe`](#tobe) | `Object.is` से तुलना करता है |
 | [`toEqual`](#toequal) | रिकर्सिव स्ट्रक्चरल बराबरी |
+| [`toStrictEqual`](#tostrictequal) | टाइप और `undefined` के साथ बराबरी |
 | [`toMatchObject`](#tomatchobject) | रिकर्सिव सबसेट मैच |
 | [`toBeTruthy`, `toBeFalsy`](#tobetruthy-and-tobefalsy) | ट्रूदी या फ़ॉल्सी वैल्यू |
 | [`toBeNull`, `toBeUndefined`, `toBeDefined`](#tobenull-tobeundefined-and-tobedefined) | `null`, `undefined`, या डिफ़ाइंड |
 | [`toHaveLength`](#tohavelength) | `length` `expected` के बराबर |
 | [`toHaveProperty`](#tohaveproperty) | पाथ पर प्रॉपर्टी |
 | [`toContain`](#tocontain) | स्ट्रिंग या कलेक्शन में मौजूदगी |
+| [`toContainEqual`](#tocontainequal) | कलेक्शन में बराबर आइटम मौजूद है |
 | [`toMatch`](#tomatch) | स्ट्रिंग या `RegExp` मैच |
 | [`toBeGreaterThan` और बाकी](#numeric-comparisons) | संख्यात्मक सीमा पूरी हो |
 | [`toBeCloseTo`](#tobecloseto) | `10 ** -digits / 2` के अंदर |
+| [`toBeInstanceOf`](#tobeinstanceof) | किसी क्लास का इंस्टेंस |
+| [`toThrow`](#tothrow) | फ़ंक्शन थ्रो करता है |
+| [`resolves`, `rejects`](#resolves-and-rejects) | सेटल हुए प्रॉमिस पर मैचर |
 | [`toMatchSchema`](#matching-a-schema) | Standard Schema वैलिडेशन |
 | [`toBeOK`](#tobeok) | रिस्पॉन्स का स्टेटस 2xx है |
-
-जो मैचर अपनी वैल्यू को इवैल्यूएट न कर सके, वह मिसमैच की तरह `ASSERTION_FAILED`
-से फ़ेल होता है। उदाहरण: नंबर पर `toContain`, या बिना संख्यात्मक `length` वाली
-वैल्यू पर `toHaveLength`। इसलिए `expect.poll` में जो वैल्यू अभी अपने अंतिम रूप
-में नहीं आई, वह एक और फ़ेल सैंपल गिनी जाती है।
 
 #### `toBe`
 
@@ -484,7 +569,7 @@ expect(status).toBe('paid');
 
 #### `toEqual`
 
-Jest की तरह रिकर्सिव स्ट्रक्चरल बराबरी जाँचता है।
+वैल्यू की रिकर्सिव तुलना करता है।
 
 ```ts
 expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
@@ -493,12 +578,32 @@ expect(payload).toEqual({ ok: true, items: [{ sku: 'a' }] });
 - प्रिमिटिव `Object.is` से तुलना होते हैं, इसलिए `NaN` `NaN` के बराबर है और `0`
   `-0` के बराबर नहीं।
 - ऐरे और प्लेन ऑब्जेक्ट अपनी सामग्री से, `Date` समय से, `RegExp` सोर्स और फ़्लैग
-  से, और `Map` और `Set` अपनी एंट्री से तुलना होते हैं।
+  से, और `Map` और `Set` अपनी एंट्री से तुलना होते हैं। हर एंट्री को दूसरे
+  कलेक्शन की किसी अलग एंट्री से मेल खाना चाहिए, किसी भी क्रम में।
 - जिस प्रॉपर्टी की वैल्यू `undefined` हो उसे गैर-मौजूद माना जाता है, और स्पार्स
   ऐरे `undefined` वाले ऐरे के बराबर होता है।
 - क्लास टाइप की तुलना नहीं होती: क्लास इंस्टेंस उन्हीं प्रॉपर्टी वाले प्लेन
-  ऑब्जेक्ट के बराबर होता है। `toStrictEqual` नहीं है; [शामिल नहीं](#not-included)
-  देखें।
+  ऑब्जेक्ट के बराबर होता है। [`toStrictEqual`](#tostrictequal) उनकी तुलना करता
+  है।
+
+#### `toStrictEqual`
+
+[`toEqual`](#toequal) वाली बराबरी जाँचता है और वह भी तुलना करता है जिसे
+`toEqual` अनदेखा कर देता है।
+
+```ts
+expect(order).toStrictEqual(new Order({ id: 7, note: undefined }));
+// ASSERTION_FAILED: expected { id: 7 } to strictly equal Order { id: 7, note: undefined }
+```
+
+- क्लास टाइप गिने जाते हैं: क्लास इंस्टेंस उन्हीं प्रॉपर्टी वाले प्लेन ऑब्जेक्ट
+  के बराबर नहीं होता।
+- जिसकी वैल्यू `undefined` हो ऐसी प्रॉपर्टी गैर-मौजूद प्रॉपर्टी के बराबर नहीं
+  होती।
+- `Map` या `Set` के अंदर, `undefined` वैल्यू वाली प्रॉपर्टी Jest की तरह अब भी
+  गैर-मौजूद प्रॉपर्टी के बराबर होती है।
+- ऐरे का होल `undefined` के बराबर नहीं होता: `[, 1]` `[undefined, 1]` नहीं है।
+- फ़ेलियर में क्लास के नाम, `undefined` प्रॉपर्टी, और होल प्रिंट होते हैं।
 
 #### `toMatchObject`
 
@@ -513,6 +618,8 @@ expect(order).toMatchObject({ customer: { name: 'Ada' }, lines: [{ sku: 'a' }, {
 - जिन प्रॉपर्टी का नाम `expected` में नहीं है, उन्हें अनदेखा किया जाता है।
 - `expected` का ऐरे उसी लंबाई के ऐरे से, एलिमेंट-दर-एलिमेंट (हर एलिमेंट फिर से
   सबसेट की तरह) मैच होता है।
+- `expected` का `RegExp` उसी सोर्स और फ़्लैग वाले दूसरे `RegExp` से मैच होता है।
+  स्ट्रिंग जाँचने के लिए `expect.stringMatching(/^paid$/)` इस्तेमाल करें।
 - दोनों तरफ़ ऑब्जेक्ट होने चाहिए; किसी भी तरफ़ प्रिमिटिव मना है।
 
 #### `toBeTruthy` और `toBeFalsy`
@@ -540,6 +647,8 @@ expect(row).toBeDefined();
 ```ts
 expect(items).toHaveLength(3);
 ```
+
+जो `expected` नॉन-नेगेटिव इंटीजर न हो वह `INVALID_ARGUMENT` है।
 
 #### `toHaveProperty`
 
@@ -576,6 +685,22 @@ expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
 - कलेक्शन पर कोई एलिमेंट `expected` के बराबर होना चाहिए। यह रूप
   [एसिमेट्रिक मैचर](#asymmetric-matchers) लेता है।
 
+#### `toContainEqual`
+
+ज़रूरी करता है कि कलेक्शन में कोई आइटम [`toEqual`](#toequal) के नियमों से
+`expected` के बराबर हो।
+
+```ts
+expect(rows).toContainEqual({ sku: 'a', status: 'paid' });
+```
+
+- यह ऐरे, `Set`, या कोई भी दूसरा इटरेबल ऑब्जेक्ट, और
+  [एसिमेट्रिक मैचर](#asymmetric-matchers) लेता है।
+- स्ट्रिंग `ASSERTION_FAILED` से फ़ेल होती है। सबस्ट्रिंग के लिए
+  [`toContain`](#tocontain) इस्तेमाल करें।
+- `toContain` का कलेक्शन रूप उन्हीं नियमों से तुलना करता है, इसलिए कलेक्शन पर
+  दोनों एक जैसे नतीजे देते हैं।
+
 #### `toMatch`
 
 स्ट्रिंग या `RegExp` मैच ज़रूरी करता है।
@@ -596,6 +721,8 @@ expect(count).toBeGreaterThan(1);
 expect(count).toBeLessThanOrEqual(10);
 ```
 
+जो सीमा न नंबर हो न bigint, वह नेगेट होने पर भी `INVALID_ARGUMENT` है।
+
 #### `toBeCloseTo`
 
 ज़रूरी करता है कि नंबर `expected` के `10 ** -digits / 2` के अंदर हो।
@@ -605,15 +732,89 @@ expect(totals.lineTotal).toBeCloseTo(60); // digits default: 2
 ```
 
 `toBeCloseTo(60)` 59.996 को मानता है और 59.99 को मना करता है। अनंत वैल्यू तभी
-पास होती हैं जब दोनों एक ही अनंत हों।
+पास होती हैं जब दोनों एक ही अनंत हों। जो `expected` नंबर न हो वह
+`INVALID_ARGUMENT` है।
+
+#### `toBeInstanceOf`
+
+`instanceof` से उस क्लास का इंस्टेंस होना ज़रूरी करता है।
+
+```ts
+expect(error).toBeInstanceOf(TypeError);
+```
+
+जो आर्ग्युमेंट क्लास न हो वह `INVALID_ARGUMENT` है।
+
+#### `toThrow`
+
+फ़ंक्शन को एक बार कॉल करता है और ज़रूरी करता है कि वह थ्रो करे।
+
+```ts
+expect(() => parsePrice('abc')).toThrow();
+expect(() => parsePrice('abc')).toThrow('not a price');
+expect(() => parsePrice('abc')).toThrow(/price$/);
+expect(() => parsePrice('abc')).toThrow(RangeError);
+expect(() => parsePrice('abc')).toThrow(new Error('abc is not a price'));
+// ASSERTION_FAILED: expected the function to throw an instance of RangeError, but it threw [TypeError: abc is not a price]
+```
+
+| आर्ग्युमेंट | थ्रो की हुई वैल्यू कब पास होती है |
+| --- | --- |
+| कोई नहीं | कुछ भी थ्रो हुआ हो |
+| `string` | उसके मैसेज में वह टेक्स्ट हो |
+| `RegExp` | उसका मैसेज मैच हो |
+| क्लास | वह `instanceof` से उसका इंस्टेंस हो |
+| एरर | उसका मैसेज वही हो, और उसकी `cause` चेन भी वही हो। जो cause एरर न हो उसकी तुलना `toEqual` नियमों से होती है। `null` या `undefined` cause का मतलब कोई cause नहीं |
+| [एसिमेट्रिक मैचर](#asymmetric-matchers) | मैचर उसे स्वीकार करे |
+
+- जिस थ्रो की हुई वैल्यू में स्ट्रिंग `message` न हो उसका मैसेज वही वैल्यू टेक्स्ट
+  के रूप में होती है, इसलिए `toThrow('boom')` `throw 'boom'` से मैच होता है।
+- एरर आर्ग्युमेंट की तुलना उसके मैसेज और `cause` चेन से होती है। उसकी क्लास की
+  तुलना नहीं होती।
+- जो वैल्यू फ़ंक्शन न हो वह नेगेट होने पर भी `ASSERTION_FAILED` से फ़ेल होती है।
+  कोई भी दूसरा आर्ग्युमेंट `INVALID_ARGUMENT` है।
+- async फ़ंक्शन थ्रो नहीं करता, बल्कि रिजेक्ट होने वाला प्रॉमिस लौटाता है। इसलिए
+  `toThrow` उस पर फ़ेल होता है, और फ़ेलियर [`rejects`](#resolves-and-rejects)
+  इस्तेमाल करने को कहता है। `not.toThrow()` उस पर Jest की तरह पास हो जाता है,
+  चाहे प्रॉमिस रिजेक्ट हो या न हो।
+- फ़ंक्शन के अंदर `test.skip()` कॉल करने पर टेस्ट स्किप हो जाता है।
+
+#### `resolves` और `rejects`
+
+`expect(promise).resolves` प्रॉमिस का इंतज़ार करता है और उसकी वैल्यू पर वैल्यू
+मैचर चलाता है। `expect(promise).rejects` उसे रिजेक्शन पर चलाता है। हर वैल्यू
+मैचर यहाँ मौजूद है, और हर एक प्रॉमिस लौटाता है। उसे await करें।
+
+```ts
+await expect(loadOrder(7)).resolves.toMatchObject({ status: 'paid' });
+await expect(loadOrder(-1)).rejects.toThrow('no such order');
+await expect(loadOrder(-1)).rejects.toBeInstanceOf(NotFoundError);
+await expect(loadOrder(7)).resolves.not.toHaveProperty('error');
+// ASSERTION_FAILED: expected the promise to reject, but it resolved with {"id":7,"status":"paid"}
+```
+
+- `.not` सिर्फ़ मैचर को उलटता है, चाहे `resolves` और `rejects` से पहले लगे या
+  बाद में। जो प्रॉमिस उल्टे तरीके से सेटल हो वह हमेशा फ़ेल होता है।
+- `rejects` के बाद `toThrow` बिना कॉल किए [`toThrow`](#tothrow) के नियमों से
+  रिजेक्शन जाँचता है। जो रिजेक्शन एरर न हो वह भी गिना जाता है:
+  `rejects.toThrow('boom')` `Promise.reject('boom')` पर पास होता है, जबकि Jest
+  रिपोर्ट करता है कि कुछ थ्रो नहीं हुआ।
+- `resolves` के बाद `toThrow` प्रॉमिस से रिज़ॉल्व हुए एरर को वैसा ही जाँचता है,
+  और फ़ंक्शन को कॉल करता है, Jest की तरह। कोई भी दूसरी वैल्यू "कुछ थ्रो नहीं
+  हुआ" गिनी जाती है।
+- `resolves.toMatchSchema(schema)` स्कीमा के आउटपुट पर रिज़ॉल्व होता है।
+- जो वैल्यू प्रॉमिस या thenable न हो वह `INVALID_ARGUMENT` है।
+- जिस कॉल को टेस्ट बॉडी await न करे, वह प्रॉमिस सेटल होने से पहले बॉडी लौटने पर
+  टेस्ट को `STEP_NOT_AWAITED` से फ़ेल कर देती है।
+- इसका अपना कोई टाइमआउट नहीं होता: कभी सेटल न होने वाला प्रॉमिस टेस्ट टाइमआउट पर
+  खत्म होता है।
 
 #### स्कीमा मैच करना
 
 `toMatchSchema` किसी वैल्यू को [Standard Schema](https://standardschema.dev) से
 वैलिडेट करता है: Zod, Valibot, या ArkType स्कीमा, या इस स्पेक को लागू करने वाली
-कोई भी लाइब्रेरी। वही स्कीमा पास करें जिससे आपका ऐप अपना API पार्स करता है, और
-API के उससे भटकते ही टेस्ट फ़ेल हो जाएगा। यह स्कीमा का टाइप्ड आउटपुट लौटाता है,
-इसलिए बाकी टेस्ट बिना कास्टिंग के प्रॉपर्टी पढ़ सकता है।
+कोई भी लाइब्रेरी। यह स्कीमा का टाइप्ड आउटपुट लौटाता है, इसलिए बाकी टेस्ट बिना
+कास्टिंग के प्रॉपर्टी पढ़ सकता है।
 
 ```ts
 import { z } from 'zod';
@@ -626,15 +827,16 @@ expect(users.map((user) => user.name)).toContain('Ada');
 
 - फ़ेलियर हर गड़बड़ी को उसके पाथ के साथ दिखाता है (`1.email: Invalid email address`)।
 - आउटपुट स्कीमा का होता है, इसलिए डिफ़ॉल्ट और ट्रांसफ़ॉर्म लागू होते हैं।
-- मैचर किसी के await करने से पहले लौटता है, इसलिए असिंक्रोनस वैलिडेट करने वाला
-  स्कीमा (async refinement) `INVALID_ARGUMENT` देता है।
+- असिंक्रोनस वैलिडेट करने वाला स्कीमा (async refinement) `INVALID_ARGUMENT` देता
+  है।
 - नेगेट करने पर, वैल्यू मैच न होने पर यह पास होता है और कुछ नहीं लौटाता।
 
 #### `toBeOK`
 
-ऐसा [`WebResponse`](/reference/request#webresponse) माँगता है जिसका स्टेटस 2xx हो,
-यानी 200 से 299। यह वह लेता है जो `request`, `browser.waitForResponse`, और
-`route.fetch()` लौटाते हैं।
+`request` से मिले Fetch [`Response`](/reference/request#response) या
+`context.waitForResponse` या `route.fetch()` से मिले
+[`WebResponse`](/reference/request#webresponse) पर 200 से 299 तक का स्टेटस
+माँगता है।
 
 ```ts
 const created = await request.post('/api/orders', { json: { sku: 'A1' } });
@@ -642,21 +844,27 @@ expect(created).toBeOK();
 // ASSERTION_FAILED: expected a 2xx status, got 404 from https://shop.test/api/orders
 ```
 
-- फ़ेलियर स्टेटस और `response.url` का ऑरिजिन और पाथ बताता है, यानी जाँचे जा रहे
-  रिस्पॉन्स का URL। `request` के लिए यह रीडायरेक्ट के बाद का URL है। पाथ के सेगमेंट
-  दिखते हैं; क्रेडेंशियल, क्वेरी, और फ़्रैगमेंट नहीं दिखते। रिलेटिव URL, पार्स न होने
-  वाला URL, या `http` या `https` के अलावा कोई URL छोड़ दिया जाता है। बॉडी कभी नहीं
-  पढ़ी जाती।
-- स्टेटस नंबर और `WebResponse` के अलावा दूसरे टाइप कंपाइल नहीं होते, और
-  `strictNullChecks` में `WebResponse | undefined` भी नहीं। `any` टाइप वाली वैल्यू
-  कंपाइल होती है। किसी जेनेरिक हेल्पर में पैरामीटर का टाइप `WebResponse` रखें:
-  `R extends WebResponse` कंपाइल नहीं होता।
+- फ़ेलियर स्टेटस और `response.url` का ऑरिजिन और पाथ बताता है, बिना उसके
+  क्रेडेंशियल, क्वेरी, या फ़्रैगमेंट के। जो URL एब्सोल्यूट `http` या `https` न
+  हो वह छोड़ दिया जाता है। बॉडी कभी नहीं पढ़ी जाती।
+- रिस्पॉन्स खुद पास करें। स्टेटस नंबर कंपाइल नहीं होता, और `strictNullChecks`
+  में `Response | undefined` भी नहीं। `any` टाइप वाली वैल्यू कंपाइल होती है। किसी
+  जेनेरिक हेल्पर में पैरामीटर का टाइप `Response | WebResponse` रखें।
 - रनटाइम पर, न्यूमेरिक `status` और स्ट्रिंग `url` वाला ऑब्जेक्ट रिस्पॉन्स की तरह
   जाँचा जाता है। जिस वैल्यू में इनमें से कोई फ़ील्ड गायब हो या दूसरे टाइप का हो, वह
-  `ASSERTION_FAILED` से फ़ेल होती है, नेगेट करने पर भी। थ्रो करने वाला `status` या
-  `url` गेटर अपना ही एरर देता है।
-- 2xx स्टेटस का इंतज़ार करना हो तो कॉल को पोल करें:
-  `await expect.poll(() => request.get('/api/jobs/7')).toBeOK()`।
+  `ASSERTION_FAILED` से फ़ेल होती है, नेगेट करने पर भी।
+- `HEAD` सपोर्ट करने वाले एंडपॉइंट पर 2xx स्टेटस पोल करने के लिए
+  `await expect.poll(() => request.head('/api/jobs/7')).toBeOK()` इस्तेमाल करें।
+  अगर आपको `GET` चाहिए लेकिन आप सिर्फ़ स्टेटस जाँच रहे हैं, तो रिस्पॉन्स लौटाने
+  से पहले हर बॉडी कैंसल करें ताकि रीट्राई स्ट्रीम खुली न छोड़ें।
+
+  ```ts
+  await expect.poll(async () => {
+    const response = await request.get('/api/jobs/7');
+    await response.body?.cancel();
+    return response;
+  }).toBeOK();
+  ```
 
 #### फ़ेलियर मैसेज
 
@@ -667,20 +875,22 @@ expect(created, 'the company exists through the API').toBeTruthy();
 // ASSERTION_FAILED: the company exists through the API: expected undefined to be truthy
 ```
 
-[लोकेटर](#locator-matchers) या `screen` एक्सपेक्टेशन भी इसी तरह मैसेज लेता है।
-`browser` एक्सपेक्टेशन कोई मैसेज नहीं लेता; उसका फ़ेलियर मैचर का नाम बताता है।
+[लोकेटर](#locator-matchers) या `screen` एक्सपेक्टेशन भी इसी तरह मैसेज लेता है,
+ब्राउज़र मैचर समेत।
 
 #### शामिल नहीं
 
-यूनिट-रनर मैचर (`toThrow`, `toBeInstanceOf`, `toBeNaN`, `toStrictEqual`,
-`resolves`, `rejects`, `expect.extend`) `expect` का हिस्सा नहीं हैं। एंड-टू-एंड
-टेस्ट जाँचता है कि ऐप क्या दिखाता है और उसका API क्या लौटाता है; वैल्यू मैचर यह
-कवर करते हैं, [API](/api-testing) देखें। कोड-लेवल की जाँचें यूनिट रनर में रखें।
+`toBeNaN` और `expect.extend` `expect` का हिस्सा नहीं हैं। `toBe(NaN)` `NaN` पर
+पास होता है, और `expect` कॉल करने वाला हेल्पर फ़ंक्शन कस्टम मैचर की जगह ले लेता
+है।
+
+</Fold>
 
 ### एसिमेट्रिक मैचर
 
-एसिमेट्रिक मैचर `toEqual`, `toMatchObject`, `toContain` के कलेक्शन रूप, और
-`toHaveProperty` की वैल्यू के अंदर किसी वैल्यू की जगह लेता है। जहाँ तुलना बराबरी
+एसिमेट्रिक मैचर `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`,
+`toContain` के कलेक्शन रूप, और `toHaveProperty` की वैल्यू के अंदर किसी वैल्यू की
+जगह लेता है। `toThrow` थ्रो की हुई वैल्यू के लिए इसे लेता है। जहाँ तुलना बराबरी
 जाँचती, वहाँ इसकी जगह मैचर से पूछती है। ये Jest के मैचर हैं, Jest के नियमों के
 साथ।
 
@@ -692,6 +902,7 @@ expect(created, 'the company exists through the API').toBeTruthy();
 | `expect.arrayContaining(sample)` | ऐसा ऐरे जिसमें `sample` का हर एलिमेंट किसी भी क्रम में हो, हर एक की तुलना `toEqual` नियमों से |
 | `expect.stringContaining(text)` | ऐसी स्ट्रिंग जिसमें `text` सबस्ट्रिंग के रूप में हो |
 | `expect.stringMatching(text \| RegExp)` | ऐसी स्ट्रिंग जिस पर RegExp true दे; टेक्स्ट सैंपल को RegExp में कंपाइल किया जाता है, इसलिए `'a.b'` `'axb'` से मैच होता है |
+| `expect.closeTo(number, digits?)` | ऐसा नंबर जो `number` के `10 ** -digits / 2` के अंदर हो, [`toBeCloseTo`](#tobecloseto) के नियम से; `digits` का डिफ़ॉल्ट 2 है |
 
 ```ts
 expect(created).toEqual({
@@ -699,15 +910,20 @@ expect(created).toEqual({
   createdAt: expect.any(String),
   roles: expect.arrayContaining(['member']),
   profile: expect.objectContaining({ name: 'Ada' }),
+  total: expect.closeTo(59.99),
 });
 expect(rows).toContain(expect.objectContaining({ status: 'paid' }));
 expect(response).toHaveProperty('body.total', expect.any(Number));
 ```
 
 - फ़ेलियर मैसेज में मैचर अपने विवरण के रूप में प्रिंट होता है: `Any<Number>`,
-  `ObjectContaining {"name":"Ada"}`।
+  `ObjectContaining {"name":"Ada"}`, `CloseTo 59.99 (2 digits)`।
+- `expect.closeTo` में अगर `number` नंबर न हो या `digits` नॉन-नेगेटिव इंटीजर न
+  हो, तो `INVALID_ARGUMENT` आता है।
 - मैचर नेस्ट हो सकते हैं: `objectContaining` सैंपल में `expect.any` हो सकता है।
 - `toContain` का स्ट्रिंग रूप इन्हें मना करता है; [`toContain`](#tocontain) देखें।
+
+<Fold>
 
 ### सॉफ़्ट असर्शन
 
@@ -716,7 +932,8 @@ expect(response).toHaveProperty('body.total', expect.any(Number));
 रहे अटेम्प्ट पर सेव हो जाता है और बॉडी आगे बढ़ती रहती है।
 
 ```ts
-test('checkout summary', async ({ agent, screen }) => {
+test('checkout summary', async ({ app, agent, screen }) => {
+  await app.open();
   await agent.act('add the "Pro" plan to the cart and open the summary');
   expect.soft(await screen.getByTestId('subtotal').textContent()).toBe('$40.00');
   expect.soft(await screen.getByTestId('tax').textContent()).toBe('$8.00');
@@ -737,7 +954,7 @@ ASSERTION_FAILED: 2 soft assertions failed
 - बॉडी सेटल होने पर, और `afterEach` से पहले, अटेम्प्ट एक `ASSERTION_FAILED` से
   फ़ेल होता है जिसमें हर सेव किया गया फ़ेलियर क्रम से लिखा होता है। एरर की सोर्स
   लाइन पहले फ़ेल हुए सॉफ़्ट मैचर की होती है।
-- सॉफ़्ट लोकेटर या `browser` मैचर तब भी एक रिकॉर्ड किया हुआ `expect.<matcher>`
+- सॉफ़्ट लोकेटर या ब्राउज़र मैचर तब भी एक रिकॉर्ड किया हुआ `expect.<matcher>`
   स्टेप होता है (फ़ेल मार्क किया हुआ), ताकि रिपोर्ट दिखाए कि वह फ़्लो में कहाँ
   आया।
 - सॉफ़्ट वैल्यू मैचर हार्ड वाले की तरह कोई स्टेप नहीं बनता; उसका फ़ेलियर अटेम्प्ट
@@ -749,6 +966,8 @@ ASSERTION_FAILED: 2 soft assertions failed
   के `skip` में रहता है।
 - सॉफ़्ट `toMatchSchema` वैल्यू मैच होने पर स्कीमा का आउटपुट लौटाता है और सेव
   फ़ेलियर के बाद `undefined`, और उसका टाइप यही बताता है।
+- `expect.soft(promise).resolves` और `.rejects` भी सॉफ़्ट होते हैं: लौटाया गया
+  प्रॉमिस सेव फ़ेलियर के बाद रिज़ॉल्व होता है।
 
 <Note>
 टेस्ट बॉडी के बाहर फ़ेलियर सेव रखने की कोई जगह नहीं होती, इसलिए `expect.soft`
@@ -776,7 +995,7 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
-| `timeout` | `number` | अटेम्प्ट या हुक के दौरान `config.assertionTimeout`, दोनों के बाहर 5000 ms |
+| `timeout` | `number` | अटेम्प्ट या हुक के दौरान `config.expect.timeout`, दोनों के बाहर 5000 ms |
 | `interval` (डेप्रिकेटेड) | `number` | - |
 | `intervals` | `readonly number[]` | `[100, 250, 500, 1000]` |
 | `message` | `string` | - |
@@ -784,8 +1003,8 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
 - `timeout` मिलीसेकंड में डेडलाइन है, 0 या उससे बड़ा फ़ाइनाइट नंबर। बॉडी में यह
   टेस्ट डेडलाइन से और `afterEach` के दौरान हुक के `cleanupTimeout` से सीमित होता
   है। `beforeAll`, `afterAll`, और वर्कर फ़िक्स्चर टियरडाउन में यह हुक डेडलाइन से
-  सीमित होता है। `0` उस सीमा तक पोल करता है, इसलिए टेस्ट, हुक, या होस्टेड सेशन
-  के बाहर यह `INVALID_CONFIG` है। अधिकतम टाइमआउट 2147483647 ms है।
+  सीमित होता है। `0` उस सीमा तक पोल करता है, इसलिए टेस्ट या हुक के बाहर यह
+  `INVALID_CONFIG` है। अधिकतम टाइमआउट 2147483647 ms है।
 - `interval` रीड के बीच मिलीसेकंड में रुकावट है, 0 से बड़ा फ़ाइनाइट नंबर। यह
   डेप्रिकेटेड है: `intervals: [<ms>]` पास करें। इसे 1 अप्रैल 2027 से पहले नहीं
   हटाया जाएगा।
@@ -802,12 +1021,11 @@ await expect.poll(() => readStatus(), { message: 'the batch never finished' }).n
   पोल खत्म करके टेस्ट को स्किप मार्क कर देती है।
 - `toMatchSchema` पास होने वाले रीड के लिए स्कीमा के आउटपुट पर रिज़ॉल्व होता है।
 - अटेम्प्ट कैंसल होने पर लूप `CANCELLED` के साथ रुकता है। अटेम्प्ट की डेडलाइन पर
-  टेस्ट या होस्टेड सेशन `TEST_TIMEOUT` से फ़ेल होता है। अगर कोई सैंपल फ़ेल हुआ
-  था, तो टेस्ट बॉडी या होस्टेड सेशन के लिए आखिरी फ़ेलियर `secondaryErrors` में
-  दर्ज होता है। सूट हुक या वर्कर फ़िक्स्चर टियरडाउन के लिए आखिरी फ़ेलियर टाइमआउट
-  मैसेज में शामिल होता है। चल रहा `read` बीच में छोड़ दिया जाता है, रोका नहीं
-  जाता: उसका शुरू किया काम चल सकता है, सिवाय इसके कि चल रहे स्टेप कैंसल हो जाते
-  हैं और बाद की स्टेप कॉल मना हो जाती हैं।
+  टेस्ट `TEST_TIMEOUT` से फ़ेल होता है। अगर कोई सैंपल फ़ेल हुआ था, तो टेस्ट बॉडी
+  के लिए आखिरी फ़ेलियर `secondaryErrors` में दर्ज होता है। सूट हुक या वर्कर
+  फ़िक्स्चर टियरडाउन के लिए आखिरी फ़ेलियर टाइमआउट मैसेज में शामिल होता है। चल रहा
+  `read` बीच में छोड़ दिया जाता है, रोका नहीं जाता: उसका शुरू किया काम चल सकता है,
+  सिवाय इसके कि चल रहे स्टेप कैंसल हो जाते हैं और बाद की स्टेप कॉल मना हो जाती हैं।
 - `expect.poll` रिपोर्ट स्टेप के रूप में दर्ज नहीं होता; टाइमआउट सिर्फ़ टेस्ट के
   फ़ेलियर के रूप में दिखता है।
 
@@ -859,8 +1077,8 @@ await expect(async () => {
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
-| `timeout` | `number` | [`config.toPass.timeout`](/reference/config#topass), वरना `0` |
-| `intervals` | `readonly number[]` | [`config.toPass.intervals`](/reference/config#topass), वरना `[100, 250, 500, 1000]` |
+| `timeout` | `number` | [`config.expect.toPass.timeout`](/reference/config#expect-topass), वरना `0` |
+| `intervals` | `readonly number[]` | [`config.expect.toPass.intervals`](/reference/config#expect-topass), वरना `[100, 250, 500, 1000]` |
 
 - `timeout` मिलीसेकंड में डेडलाइन है, 0 से 2147483647 तक। `0` पर कोई अपना
   टाइमआउट नहीं होता, और ब्लॉक टेस्ट या हुक की डेडलाइन तक रीट्राई होता है। टेस्ट
@@ -906,9 +1124,9 @@ last: expected 202 to be 200
 
 बिना `timeout` के, कभी पास न होने वाला ब्लॉक टेस्ट के टाइमआउट होने तक चलता है।
 तब एरर `TEST_TIMEOUT` होता है, या हुक में हुक का टाइमआउट एरर। अगर कोई कोशिश फ़ेल
-हुई थी, तो टेस्ट बॉडी या होस्टेड सेशन के लिए ब्लॉक का आखिरी एरर
-`secondaryErrors` में दर्ज होता है। सूट हुक या वर्कर फ़िक्स्चर टियरडाउन के लिए
-आखिरी एरर टाइमआउट मैसेज में शामिल होता है।
+हुई थी, तो टेस्ट बॉडी के लिए ब्लॉक का आखिरी एरर `secondaryErrors` में दर्ज होता
+है। सूट हुक या वर्कर फ़िक्स्चर टियरडाउन के लिए आखिरी एरर टाइमआउट मैसेज में शामिल
+होता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
@@ -919,17 +1137,16 @@ last: expected 202 to be 200
 | `STEP_NOT_AWAITED` | कॉल शुरू करने वाला फ़ेज़ उसके चलते रहते लौट आया |
 | `HOOK_FAILED` | `beforeAll` या `afterAll` हुक अपनी कॉल के चलते रहते लौट आया |
 
-## व्यवहार
+</Fold>
 
-वे नियम जो सभी मैचर ग्रुप पर लागू होते हैं।
+## व्यवहार
 
 ### टाइमआउट और फ़ेलियर
 
 | प्रॉपर्टी | वैल्यू |
 | --- | --- |
-| डिफ़ॉल्ट टाइमआउट | [`config.assertionTimeout`](/reference/config#assertiontimeout) |
-| ओवरराइड | हर लोकेटर और `browser` मैचर पर मिलीसेकंड में `{ timeout }` |
-| रीड | शुरुआत से 0, 20, और 50 ms पर, फिर हर 100 ms पर |
+| डिफ़ॉल्ट टाइमआउट | [`config.expect.timeout`](/reference/config#expect-timeout) |
+| ओवरराइड | हर लोकेटर और ब्राउज़र मैचर पर मिलीसेकंड में `{ timeout }` |
 | अनजान ऑप्शन | `INVALID_ARGUMENT`; [ऑप्शन वैलिडेशन](#option-validation) देखें |
 | फ़ेलियर कोड | `ASSERTION_FAILED`, एग्ज़िट कोड 1 |
 
@@ -987,17 +1204,14 @@ last: expected 202 to be 200
 | `toHaveAttribute` | `getAttribute()` की तरह `POLICY_DENIED`, हर ऐट्रिब्यूट नाम के लिए और नेगेट में भी |
 | `toHaveAccessibleName`, `toHaveRole`, और स्टेट मैचर | सामान्य रूप से जवाब देते हैं |
 
-रोकी गई वैल्यू को `''` पढ़ने से भरी हुई पासवर्ड फ़ील्ड खाली दिखकर पास हो जाती,
-और रोके गए `value` ऐट्रिब्यूट को गायब पढ़ने से पासवर्ड फ़ील्ड पर
-`not.toHaveAttribute('value')` पास हो जाता। फ़ील्ड को नहीं, फ़िल के नतीजे को
-असर्ट करें।
+फ़ील्ड को नहीं, फ़िल के नतीजे को असर्ट करें।
 
 ### ऑप्शन वैलिडेशन
 
 - मैचर ऐसी किसी भी ऑप्शन key को जो वह नहीं लेता, और ऐसे फ़्लैग को जो बूलियन न
-  हो, स्क्रीन पढ़ने से पहले ही `INVALID_ARGUMENT` से मना कर देता है।
-- TypeScript में टाइप इन्हें पकड़ लेते हैं, लेकिन `e2e run` टाइप-चेक नहीं करता,
-  इसलिए यह जाँच JavaScript टेस्ट या कंप्यूटेड ऑप्शन ऑब्जेक्ट के लिए भी चलती है।
+  हो, स्क्रीन पढ़ने से पहले ही `INVALID_ARGUMENT` से मना कर देता है। `e2e run`
+  टाइप-चेक नहीं करता, इसलिए JavaScript टेस्ट या कंप्यूटेड ऑप्शन ऑब्जेक्ट को यही
+  जाँच मिलती है।
 - Playwright के जो ऑप्शन e2e इम्प्लीमेंट नहीं करता (जैसे `toBeChecked` पर
   `indeterminate` या `toHaveText` पर `useInnerText`), वे डिफ़ॉल्ट पर पास होने के
   बजाय इस तरह फ़ेल होते हैं।

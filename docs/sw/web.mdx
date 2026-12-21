@@ -14,7 +14,7 @@ yako. Kwa [routes](/reference/web#route), [cookies](/reference/web#setcookies),
 
 ## Kuwasha programu yako
 
-Weka URL ya programu yako kwenye `app` ya target. `app.open('/path')`
+Weka URL ya programu yako kwenye `app` ya target. `screen.navigate('/path')`
 hutafsiriwa kulingana nayo:
 
 ```ts title="Target fragment"
@@ -127,7 +127,7 @@ huweka key za replay cache bila kubadilika URL za preview zikibadilika.
 Kuweka `headers` huzima HTTP cache ya kivinjari na huzuia service workers.
 </Note>
 
-Kwa HTTP basic auth, tumia `basicAuth`. Hujibu `401` kutoka `app.url` na
+Kwa HTTP basic auth, weka `app.basicAuth`. Hujibu `401` kutoka `app.url` na
 origin yoyote iliyo kwenye `credentialOrigins` (kwenye WebKit, kutoka origin
 yoyote ikiwa mojawapo inatumia port ya chaguo-msingi au host ya IPv6). Tangaza
 nenosiri chini ya `secrets` na upitishe `secrets.get(name)` ili e2e iliweke
@@ -141,23 +141,23 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-Manenosiri ya string ya kawaida pia hufanya kazi, ingawa ni manenosiri ya
-`secrets.get()` pekee ndiyo hufichwa.
+Nenosiri la string ya kawaida pia hufanya kazi, na hufichwa kwa njia ile ile.
 
 ## Viewport
 
 Weka viewport kwenye target ili kuendesha kundi la test kwa ukubwa huo, au
-ita `browser.setViewport()` wakati wa test. Ajenti hubadilisha ukubwa kwa
+ita `context.setViewport()` wakati wa test. Ajenti hubadilisha ukubwa kwa
 tool yake ya [`resize_viewport`](/reference/agent#action-tools).
 
 ### Ukubwa mmoja kwa kila target
@@ -217,30 +217,30 @@ ungeonyesha ukurasa wa 1280 kwa 720 kwenye kona moja:
 
 Kuwasha kivinjari cha headed kwenye kompyuta yako hufungua dirisha dogo.
 Hosted browser hutumia ukubwa wa dirisha ulioomba kutoka kwenye huduma.
-`browser.setViewport` bado hufanya kazi.
+`context.setViewport` bado hufanya kazi.
 
 ### Badilisha ukubwa ndani ya test
 
-`browser.setViewport` hubadilisha ukubwa wa ukurasa kwa sehemu iliyobaki ya
-jaribio, hata baada ya `app.restart()` na `app.clearState()`. Itumie pale
-test moja inapokagua mpangilio kabla na baada ya kubadilisha ukubwa:
+`context.setViewport` hubadilisha ukubwa wa ukurasa kwa sehemu iliyobaki ya
+jaribio, hata baada ya `app.open({ restart: true })` na `context.storage.clear()`.
+Itumie pale test moja inapokagua mpangilio kabla na baada ya kubadilisha ukubwa:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-Iite kabla ya `app.open` ili kupakia ukurasa wa kwanza kwa ukubwa huo, bila
-kuonyesha toleo la desktop kwanza.
+Iite kabla ya `screen.navigate` ili kupakia ukurasa wa kwanza kwa ukubwa huo,
+bila kuonyesha toleo la desktop kwanza.
 
 ### Kile ajenti anachoona
 
@@ -262,8 +262,8 @@ ina platform `web`. Taja target kwenye
 [`targets`](/reference/test#targets) badala yake, kwenye test au `describe`:
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
@@ -272,9 +272,10 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 
 Viewport nyembamba hufanyia test mpangilio unaojibadilisha (responsive
 layout) pekee. Kivinjari bado ni kivinjari cha desktop: scale factor 1,
-pointer ya desktop, na user agent yake ya kawaida. Hakiigi mguso (touch).
-Ili kufanya test kwenye simulator au emulator, tumia
-[engine ya simu](/mobile). Kwa dark mode na reduced motion, angalia
+pointer ya desktop, na user agent yake ya kawaida. Tumia
+[`web({ touchscreen: true })`](/reference/web#touchscreen) kwenye Chromium ili
+kuiga skrini ya mguso, au [engine ya simu](/mobile) ili kufanya test kwenye
+simulator au emulator. Kwa dark mode na reduced motion, angalia
 [media emulation](/reference/web#media-emulation).
 
 Video huhifadhi ukubwa ambao ukurasa ulikuwa nao kurekodi kulipoanza. Weka
@@ -316,8 +317,8 @@ na huirudisha.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
   await checkout.getByRole('button', 'Confirm').tap();
@@ -327,12 +328,12 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 });
 ```
 
-Popup ina kila query na kitendo cha `screen`, pamoja na `title()`, `url()`,
-`goto()`, `evaluate()`, na `close()`. Huendeshwa chinichini: hakuna
-kinachobadilisha tab. `context.screens()` huorodhesha tab zilizo wazi, na
-`context.newScreen()` hufungua tab tupu.
+Popup ina kila kitu ambacho `screen` inacho, kama `navigate()`, `keyboard`,
+na `evaluate()`, pamoja na `title()`, `url()`, na `close()`. Huendeshwa
+chinichini: hakuna kinachobadilisha tab. `context.screens()` huorodhesha tab
+zilizo wazi, na `context.newScreen(url)` hufungua moja, ikiwa tupu bila URL.
 
-Ajenti na `browser` hutenda kwenye tab iliyo hai, ambayo bado ni ya kwanza.
+Ajenti hutenda kwenye tab iliyo hai. Hapa bado ni tab ya kwanza.
 Ita `checkout.activate()` kabla ya `agent.act` inayopaswa kufanya kazi ndani
 ya popup. Angalia [marejeleo ya `context`](/reference/context).
 

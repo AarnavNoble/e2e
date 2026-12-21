@@ -63,6 +63,14 @@ Przekaż klucz API, którego oczekuje twój dostawca, np. `AI_GATEWAY_API_KEY`
 (zobacz [Modele](/models)). Zestawy testów, które używają tylko locatorów,
 nie potrzebują żadnego klucza do modelu.
 
+Możesz pominąć klucz, jeśli każde `agent.act` odtwarza się z
+[zacommitowanego cache'u](/cache#commit-the-replay-cache), a wszystkie
+sprawdzenia używają locatorów. Brakujące lub nieaktualne nagranie, które
+przechodzi na działanie na żywo, `agent.assert` i `agent.waitFor` wymagają
+jawnego `model`. Bez niego wywołanie kończy się błędem `MODEL_UNAVAILABLE`.
+Z flagą `--no-cache` wbudowany agent sprawdza obecność modelu przed pierwszym
+krokiem.
+
 <Warning>
 Każdy job z kluczem API udostępnia go kodowi twoich testów, konfiguracji i
 zależnościom. Przekazuj sekrety tylko branchom, którym ufasz. Kod z
@@ -81,8 +89,9 @@ niż pusta, `0` lub `false`. Aby lokalnie sprawdzić zachowanie w CI, uruchom
 `CI=1 npx e2e run`.
 
 Domyślnie e2e używa wtedy jednego workera, raz ponawia nieudane testy i
-odczytuje cache bez zapisywania. CI odrzuca też testy oznaczone `.only` i
-ignoruje `command.reuseExisting`. Szczegóły znajdziesz w
+odczytuje cache bez zapisywania. CI odrzuca testy oznaczone `.only` w plikach
+i liniach wybranych argumentami plików oraz `--selection`. Ignoruje też
+`command.reuseExisting`. Szczegóły znajdziesz w
 [domyślnych ustawieniach CI](/reference/config#ci).
 
 Domyślną liczbę workerów i ponownych prób zmienisz flagami:
@@ -158,7 +167,7 @@ bunx e2e run --target android --reporter list,junit
 Polecenia zakładają dwa targety o nazwach `ios` i `android`, każdy z
 silnikiem `mobile()` i `bundleId` aplikacji. Zobacz
 [Wskaż swoją aplikację](/mobile#point-at-your-app). Jeśli zestaw testów ma
-sam instalować build, ustaw `app.appPath` i wywołaj `device.installApp()`.
+sam instalować build, ustaw `app.appPath` i wywołaj `app.install()`.
 
 Te zasady obowiązują w każdej usłudze:
 

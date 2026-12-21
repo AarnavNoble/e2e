@@ -1,8 +1,9 @@
 ---
 title: Autentikasi
-description: Masuk sekali, gunakan kembali sesi pada berbagai tes, dan teruskan secret tanpa memperlihatkannya kepada model.
+description: "Masuk sekali dalam tes penyiapan, gunakan kembali sesi tersimpan di berbagai tes, dan teruskan kata sandi serta secret lainnya tanpa memperlihatkannya kepada model AI."
 "og:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
 "twitter:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
+keywords: [login, sign in, password, secrets, session]
 ---
 
 import { Video } from '../snippets/video.jsx';
@@ -82,16 +83,31 @@ elemen yang hanya muncul setelah sign-in sebelum menyimpan sesi.
 | Hanya satu tes penyiapan yang boleh mendeklarasikan nama sesi tertentu | Error saat pengumpulan tes |
 | Body penyiapan harus menyimpan semua nama yang dideklarasikannya | Kontrak sesi gagal |
 | Jangan menyimpan nama sesi yang tidak dideklarasikan | Kontrak sesi gagal |
-| Engine target harus mendukung penyimpanan dan pemulihan state | Penyiapan gagal dengan `UNSUPPORTED_CAPABILITY` saat menyimpan (browser cloud per-attempt tidak dapat menyimpan sesi) |
+| Engine target harus mendukung penyimpanan dan pemulihan state | Penyiapan gagal dengan `UNSUPPORTED_CAPABILITY` saat menyimpan (browser cloud per-attempt dan `DeviceProvider` mobile cloud tanpa `storage` tidak dapat menyimpan sesi) |
 
 Jika penyiapan gagal, tes yang bergantung pada sesinya dilewati, sementara
 tes lain tetap berjalan.
 
 Di browser, sesi menyimpan cookie, localStorage, dan IndexedDB (bukan state
-server atau database). Pemulihan sesi tidak membuka halaman, jadi tetap
-panggil `screen.navigate()` di awal setiap tes. Sesi hanya berlaku untuk satu
-eksekusi, dienkripsi di disk menggunakan kunci yang hanya disimpan di memori,
-dan dihapus saat pembersihan. Lihat [Sesi](/reference/security#sessions).
+server atau database). Pada simulator dan emulator mobile lokal, sesi menyimpan
+data persisten aplikasi: di iOS, container aplikasi, App Groups, preferensi,
+dan keychain seluruh simulator (gunakan simulator tes khusus); di Android,
+`/data/data/<package>` untuk build yang dapat di-debug atau pada emulator
+ber-root (kunci Android Keystore tetap terikat pada perangkat, sehingga
+aplikasi yang dienkripsi Keystore memerlukan `workers: 1`). Target mobile yang
+memakai sesi memerlukan `app.bundleId` berformat reverse-DNS yang sudah
+terpasang di setiap perangkat worker, dan state yang disimpan atau dipulihkan
+dalam satu percobaan akan dihapus saat percobaan itu berakhir.
+
+Memulihkan sesi tidak membuka halaman atau meluncurkan aplikasi. Awali setiap
+tes dengan `screen.navigate()` di web atau `app.open()` di mobile. Pada
+perangkat Android lokal, `session.save()` menghentikan aplikasi demi snapshot
+yang konsisten. Simpan di akhir `test.setup` atau panggil `app.open()` lagi
+sebelum melakukan assertion lebih lanjut.
+
+Sesi hanya berlaku untuk satu eksekusi, dienkripsi di disk menggunakan kunci
+yang hanya disimpan di memori, dan dihapus saat pembersihan. Lihat
+[Sesi](/reference/security#sessions).
 
 ## Kredensial
 
@@ -297,10 +313,9 @@ disimpan. Jika persona tidak memerlukan sesi terpisah,
 
 ## Dua pengguna dalam satu tes
 
-Gunakan fixture `launch` untuk menambahkan pengguna kedua dengan cookie,
-`screen`, dan `agent` terpisah. Cantumkan sesi tersimpan pengguna kedua di
-`sessions` agar tes setup-nya dijalankan lebih dulu. Teruskan sesi itu ke
-`launch`.
+Gunakan fixture `launch` untuk menambahkan pengguna kedua dengan `screen` dan
+`agent` terpisah. Cantumkan sesi tersimpan pengguna kedua di `sessions` agar
+tes setup-nya dijalankan lebih dulu. Teruskan sesi itu ke `launch`.
 
 ```ts title="tests/review.e2e.ts"
 import { test } from '@e2e-dev/web';
@@ -317,6 +332,13 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
   await expect(reviewer.screen.getByText('Ready for review')).toBeVisible();
 });
 ```
+
+- Konteks browser dimulai dalam keadaan keluar kecuali Anda meneruskan
+  `session` atau `storage`.
+- Di mobile, konteks baru mengambil perangkat kosong lain dari pool lokal.
+  Teruskan `session` untuk [memulihkan data aplikasi](/reference/mobile#session-storage)
+  di perangkat tersebut. Tanpa `session` atau `storage`, konteks tetap
+  mempertahankan data aplikasi yang sudah ada di perangkat.
 
 Laporan mencantumkan langkah dan video pengulas di bawah `reviewer`. Tes
 menutup kedua context secara otomatis. Lihat [referensi `launch`](/reference/context#launch)

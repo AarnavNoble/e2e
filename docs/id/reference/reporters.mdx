@@ -222,6 +222,9 @@ reporters: ['list', 'ctrf'],
   Percobaan sebelumnya dicantumkan di `retryAttempts`, sedangkan percobaan
   ulang yang dihentikan oleh run setelahnya hanya dihitung di `extra`. Tes
   yang gagal lalu lulus memiliki `flaky: true`.
+- Untuk setup yang digabungkan, CTRF menggunakan shard bernomor terendah yang
+  mencapai putusan gabungan. `report.json` tetap menyimpan percobaan setiap
+  shard.
 - Dalam [grup serial](/reference/test#serial), tes dijalankan lagi saat grup
   diulang, sehingga `retries` tetap terisi meskipun tes selalu lulus. Tool
   yang mengartikan `retries` sebagai flakiness akan menghitungnya sebagai
@@ -260,33 +263,61 @@ sama ke ringkasan job.
 
 ```ts
 import { github } from '@e2e-dev/github';
+import { htmlReport } from '@e2e-dev/html-reporter';
 
-const reporter = github({ key: 'chromium' });
+const reporter = github({ key: 'chromium', artifact: htmlReport() });
 ```
 
-- `key` membedakan komentar satu job dari job lain saat workflow, job, dan
-  proyeknya sama, seperti dalam matriks. Tanpa nilai ini, salinan job dalam
-  matriks berbagi komentar dan komentar dari job yang selesai terakhir akan
-  digunakan. Jangan gunakan ID run: percobaan ulang harus menemukan komentar
-  lama. Kunci ini juga menjadi nama di judul komentar, misalnya
-  `e2e chromium: 77 passed`.
+- `key` membedakan komentar satu job (dan artefak pull request) dari job lain
+  saat workflow, job, dan proyeknya sama, seperti dalam matriks. Tanpa nilai
+  ini, salinan job dalam matriks berbagi komentar dan komentar dari job yang
+  selesai terakhir akan digunakan. Jangan gunakan ID run: percobaan ulang harus
+  menemukan komentar lama. Kunci ini juga menjadi nama di judul komentar,
+  misalnya `e2e chromium: 77 passed`.
+- `comment` secara bawaan bernilai `true`. Setel `comment: false` untuk
+  melewati komentar pull request (tetap menyisakan ringkasan job dan `artifact`
+  yang dikonfigurasi).
+- `artifact` menerbitkan dokumen ke tab **Artifacts** pada pull request,
+  terkait dengan commit head pull request jika diketahui:
+  - `'markdown'`: menerbitkan ringkasan Markdown bawaan (`type: 'generic'`).
+  - `(run, signal) => { format: 'html' | 'markdown', body, name? } | undefined`:
+    fungsi renderer seperti `htmlReport()` dari `@e2e-dev/html-reporter`, atau
+    fungsi khusus yang merender HTML atau Markdown Anda sendiri (mengembalikan
+    `undefined` akan melewati penerbitan). Menerima run `--last-failed` yang
+    telah digabungkan agar percobaan ulang cocok dengan komentar.
+  - `{ report, name? }`: memasangkan `'markdown'` atau renderer dengan nama
+    artefak eksplisit (menggantikan `name` apa pun yang dikembalikan renderer).
+    Nama eksplisit harus mengikuti aturan GitHub (1–231 karakter Unicode,
+    diawali huruf atau angka, diakhiri huruf, angka, atau combining mark, hanya
+    menggunakan huruf, angka, combining mark yang melekat pada huruf/angka,
+    spasi, titik, tanda hubung, dan garis bawah, serta tidak seluruhnya digit
+    ASCII).
+  - Nama bawaan membedakan HTML (`e2e report`) dari Markdown (`e2e summary`),
+    memisahkan eksekusi `e2e explore`, dan menambahkan `key` (atau nama job
+    Actions saat `key` tidak disetel dan nama job bukan `e2e`). Job yang berbagi
+    `key` yang sama berbagi nama artefak kecuali masing-masing menyetel
+    `artifact.name` yang berbeda.
+  - Komentar dan artefak berjalan secara independen, sehingga error pada salah
+    satunya mencetak baris ringkasannya sendiri tanpa menyembunyikan yang lain.
 - Token, event, dan repositori dibaca saat run selesai, bukan saat konfigurasi
   dimuat.
 - Dengan `--last-failed`, percobaan ulang digabungkan ke [`lastRun`](#onrunfinished)
-  agar semua run ditampilkan dalam satu komentar.
+  agar semua run ditampilkan dalam satu komentar dan satu artefak.
 - Pengaturan dan izin tersedia di [Pull request comments](/github).
 
 #### `htmlReporter()`
 
 `@e2e-dev/html-reporter` menulis run sebagai satu halaman yang dibuka di
 browser: daftar tes per file dengan tab status dan kotak pencarian, serta
-percobaan, error, langkah, screenshot, dan video untuk setiap tes. Lihat
-[HTML report](/html-report) untuk pengaturan dan screenshot.
+percobaan, error, langkah, screenshot, dan video untuk setiap tes. Paket ini
+juga mengekspor `htmlReport()` untuk merender halaman yang sama di memori bagi
+[`github({ artifact })`](#github). Lihat [HTML report](/html-report) untuk
+pengaturan dan screenshot.
 
 ```ts
 import { htmlReporter } from '@e2e-dev/html-reporter';
 
-const reporter = htmlReporter({ media: 'embed' });
+const reporter = htmlReporter({ media: 'screenshots' });
 ```
 
 - [`reportFiles`](#reportfiles)-nya menulis `report.html` di samping laporan,
@@ -300,13 +331,18 @@ const reporter = htmlReporter({ media: 'embed' });
   | `media` | Halaman | Cara membagikannya |
   |---|---|---|
   | `'link'` (default) | menautkannya dari `<output>/results/` dengan path relatif | simpan seluruh direktori output sebagai satu artefak CI |
-  | `'embed'` | menyematkannya sehingga satu file memuat seluruh laporan | kirim file tersebut; video perangkat dapat berukuran puluhan megabita per menit |
+  | `'screenshots'` | hanya menyematkan file screenshot, melewati video, unduhan, dan file log (entri `appLog` yang disamarkan di laporan tetap ada) | kirim file tersebut |
+  | `'embed'` | menyematkan setiap file yang memenuhi syarat sehingga satu file memuat seluruh laporan | kirim file tersebut; video perangkat dapat berukuran puluhan megabita per menit |
   | `'none'` | tidak menyertakannya dan hanya menampilkan teks | kirim file tersebut |
 
   Tautan unduhan menyimpan file alih-alih membukanya. Unduhan yang tidak dapat
   diperiksa runner untuk mencari secret, seperti PDF atau file zip, tidak
   disertakan dalam halaman sematan. Video yang disimpan layanan browser atau
   perangkat ter-host tetap berupa tautan.
+- `htmlReport({ media?, name? })` mengembalikan fungsi renderer untuk konsumen
+  di memori seperti `github({ artifact: htmlReport() })`. `media` menerima
+  `'screenshots'` (bawaan), `'embed'`, atau `'none'`, dan mengembalikan
+  `undefined` saat run tidak menulis laporan.
 - `outputFile` menempatkan halaman di lokasi lain, menggunakan path dari root
   proyek. Saat dijalankan dari root proyek, berikan path tersebut ke
   `e2e report <path>`.
@@ -554,8 +590,8 @@ sendiri. Reporter `json` tidak menyertakannya.
 - Laporan percobaan ulang mencatat tes yang tidak dijalankannya sebagai tidak
   terpilih. Reporter yang memperbarui satu lokasi, seperti `@e2e-dev/github`
   memperbarui komentar pull request, menggabungkan percobaan ulang ke
-  `lastRun` dengan `foldLastRun(run.report, run.lastRun)` agar semua run
-  ditampilkan sebagai satu laporan.
+  `lastRun` dengan `foldLastRun(run.report, run.lastRun)`, yang diimpor dari
+  `e2e`, agar semua run ditampilkan sebagai satu laporan.
 - `lastRun` berisi run-run sebelumnya yang sudah digabungkan. Dengan begitu,
   percobaan ulang kedua tetap melihat tes yang lulus pada run pertama. Runner
   menulis gabungan yang sama, termasuk run ini, ke `report-with-reruns.json`
@@ -977,7 +1013,7 @@ hasil yang gagal memuat:
 | --- | --- |
 | `error` | Kode, pesan, baris sumber, dan detail assertion |
 | `failure` | Artefak layar dan screenshot, serta kandidat locator jika ada |
-| `steps` | Pemanggilan yang menyebabkan kegagalan. `events` setiap langkah memuat tindakan (`engine`), hal yang diperiksa berulang (`poll`), dan perpindahan app (`navigation`). Langkah agent juga memuat `cache` dan giliran model terbaru. `observationTruncated: true` berarti minimal satu observasi semantik tidak lengkap. |
+| `steps` | Pemanggilan yang menyebabkan kegagalan. `events` setiap langkah memuat tindakan (`engine`), hal yang diperiksa berulang (`poll`), perpindahan app (`navigation`), dan pada eksekusi yang di-trace memuat request jaringan yang diamati saat langkah berjalan (`network`). Langkah agent juga memuat `cache` dan giliran model terbaru. `observationTruncated: true` berarti minimal satu observasi semantik tidak lengkap. |
 | `appLog` | Log app. `step` pada setiap baris adalah `index` langkahnya, dan tidak ada sebelum langkah pertama. |
 | `artifacts` | File yang diambil |
 

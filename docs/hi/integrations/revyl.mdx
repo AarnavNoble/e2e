@@ -1,12 +1,15 @@
 ---
-title: Revyl पर मोबाइल ऐप्स टेस्ट करें
+title: Revyl पर ऐप्स और वेबसाइट टेस्ट करें
 sidebarTitle: Revyl
-description: "@e2e-dev/revyl से मोबाइल ऐप टेस्ट Revyl के होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर चलाएँ।"
+description: "@e2e-dev/revyl के साथ Revyl के होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर e2e मोबाइल ऐप टेस्ट, और Revyl के होस्टेड Chrome में वेब टेस्ट चलाएँ।"
 ---
 
 `@e2e-dev/revyl` मोबाइल इंजन के लिए एक होस्टेड डिवाइस प्रोवाइडर है।
 यह हर वर्कर के लिए एक Revyl डिवाइस शुरू करता है, उस पर आपका ऐप इंस्टॉल करता है, और रन ख़त्म होने पर डिवाइस रिलीज़ कर देता है।
 अपने ऐप के यूज़र फ़्लो टेस्ट करने के लिए आम `app`, `screen` और `expect` API इस्तेमाल करें।
+वेबसाइट के लिए `@e2e-dev/revyl/web` का `revylBrowsers()` एक
+[ब्राउज़र प्रोवाइडर](/reference/web#hosted-browsers) है, जो हर टेस्ट को Revyl पर
+Chrome में चलाता है ([वेब टारगेट ब्राउज़र में चलाएँ](#run-web-targets-in-browsers))।
 
 ## इंस्टॉल और ऑथेंटिकेट करें
 
@@ -37,7 +40,8 @@ Android `.apk` के रूप में। फिर उसे ऐसे `http
 ## टारगेट कॉन्फ़िगर करें
 
 मोबाइल इंजन पर `device: revyl({ app, device })` सेट करें। `app` बिल्ड का
-`https` URL है, और `device` Revyl के कैटलॉग का कोई मॉडल।
+`https` URL है, और `device` Revyl के कैटलॉग का कोई मॉडल। अगर इसकी जगह कोई
+लोकल बिल्ड टेस्ट करना है, तो `app` छोड़ दें और टारगेट का `app.appPath` सेट करें।
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -58,22 +62,36 @@ export default {
       name: 'android',
       engine: mobile({
         platform: 'android',
+        coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
       }),
       app: { bundleId: 'com.example.app' },
     },
   ],
   workers: 2,
-  assertionTimeout: 15_000,
+  expect: { timeout: 15_000 },
 } satisfies E2EConfig;
 ```
 
 Revyl हर डिवाइस शुरू करते समय `app` इंस्टॉल करता है, इसलिए टारगेट में
 `app.appPath` न रखें। Android के लिए `bundleId` ऐप का पैकेज नाम है।
 
-Revyl डिवाइस पर स्क्रीन एक बार पढ़ने में करीब 2.5 s लगते हैं, और कभी-कभी 5 s से
-भी ज़्यादा। `assertionTimeout` को `15_000` पर सेट करें। 5 s के डिफ़ॉल्ट के साथ
-कोई `expect` स्क्रीन को एक बार पढ़ने से पहले ही फ़ेल हो सकता है।
+`app` के बिना हर डिवाइस बिना किसी ऐप के शुरू होता है, और डिवाइस प्रोवाइडर टारगेट
+का `app.appPath` उस पर अपलोड करके इंस्टॉल करता है: ज़िप किया हुआ iOS सिम्युलेटर
+`.app` या Android `.apk`। उस बिल्ड के लिए अलग से `app.install()` न कॉल करें,
+क्योंकि उससे वह दूसरी बार अपलोड होता है।
+
+```ts title="e2e.config.ts"
+{
+  name: 'android-local',
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
+  app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
+}
+```
+
+Revyl डिवाइस पर स्क्रीन एक बार पढ़ने में करीब 2.5 s लगते हैं (कभी-कभी 5 s से
+भी ज़्यादा), इसलिए `expect.timeout` को `15_000` पर सेट करें। 5 s के डिफ़ॉल्ट के
+साथ कोई `expect` स्क्रीन को एक बार पढ़ने से पहले ही टाइम आउट हो सकता है।
 
 ## ऐप फ़्लो टेस्ट करें
 
@@ -87,7 +105,7 @@ test('opens the cart', async ({ app, screen }) => {
   await app.open();
   await screen.getByText('Cart').click();
   await expect(screen.getByText('Your cart is empty')).toBeVisible();
-  await app.screenshot('cart');
+  await screen.screenshot('cart');
 });
 ```
 
@@ -95,7 +113,7 @@ test('opens the cart', async ({ app, screen }) => {
 
 | ऑप्शन | डिफ़ॉल्ट | किसलिए |
 | --- | --- | --- |
-| `app` | ज़रूरी | बिल्ड का `https` URL। लोकल पाथ रिजेक्ट होता है, क्योंकि Revyl उसे पढ़ नहीं सकता। |
+| `app` | कुछ नहीं, इसलिए टारगेट का `app.appPath` इंस्टॉल होता है | बिल्ड का `https` URL। लोकल पाथ रिजेक्ट होता है, क्योंकि Revyl उसे पढ़ नहीं सकता। लोकल बिल्ड के लिए `app.appPath` इस्तेमाल करें। |
 | `device` | ज़रूरी | डिवाइस मॉडल, जैसा Revyl दिखाता है, जैसे `iPhone 17 Pro Max` या `Pixel 7`। |
 | `osVersion` | उस मॉडल के लिए Revyl का डिफ़ॉल्ट | OS वर्शन, जैसा Revyl दिखाता है, जैसे `iOS 27.0` या `Android 14`। |
 
@@ -107,24 +125,160 @@ test('opens the cart', async ({ app, screen }) => {
 - डिवाइस लीज़ से रिलीज़ तक चलता है। रन ख़त्म होने पर या इंटरप्ट होने पर इंजन हर
   लिया हुआ डिवाइस रिलीज़ कर देता है।
 - अगर रनर डिवाइस रिलीज़ करने से पहले ही किल हो जाए, तो सेशन को कोई अगली कमांड नहीं
-  भेजता, और 30 मिनट आइडल रहने के बाद Revyl उसे ख़त्म कर देता है।
+  भेजता, और 5 मिनट आइडल रहने के बाद Revyl उसे ख़त्म कर देता है।
+- अगर agent-device पक्का नहीं कर पाता कि उसने सेशन ख़त्म कर दिया, तो रिलीज़ रन
+  को फ़ेल कर देता है, चाहे हर टेस्ट पास हुआ हो। ऐसा तब होता है जब Revyl सेशन
+  क्लीनअप फ़ेल हो जाए (`cleanupTimeout` के 20 सेकंड से ज़्यादा बचे होने पर), या
+  daemon बंद होते समय क्लीनअप कन्फ़र्म न हो पाए, या रन के दौरान daemon बंद हो
+  जाए। Windows पर daemon बंद होने से पहले सेशन ख़त्म करने के लिए भी
+  `cleanupTimeout` के 20 सेकंड से ज़्यादा बचे होने चाहिए (डिफ़ॉल्ट 30 सेकंड रखें)।
 - `app` `https` से पहुँचने लायक होना चाहिए, और URL में कोई क्रेडेंशियल न हो। प्रीसाइन
-  किया हुआ स्टोरेज URL चलता है।
+  किया हुआ स्टोरेज URL चलता है। `app` या `app.appPath` में से कोई एक ही सेट करें,
+  दोनों नहीं।
+- `app.appPath` वाला बिल्ड हर डिवाइस के अपने सेशन पर अपलोड होता है, इसलिए
+  `workers: 4` वाले रन में यह चार बार अपलोड होता है। बड़े बिल्ड को एक ही बार
+  अपलोड करने के लिए उसे `https` URL पर होस्ट करें और उसे `app` में पास करें।
 - ऐप Revyl के नेटवर्क पर चलता है, आपके नेटवर्क पर नहीं, और पोर्ट रिवर्स नहीं मिलता।
   इसलिए वह `localhost` या आपके नेटवर्क के किसी सर्वर तक नहीं पहुँच सकता। उसे ऐसे
   सर्वर पर पॉइंट करें जिस तक वह `https` पर पहुँच सके।
 - Revyl डिवाइस वीडियो रिकॉर्ड नहीं करते। जो अटेम्प्ट वीडियो रिकॉर्ड करता है, जैसे
   `--video` के साथ, वह `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होता है। सबूत के लिए
-  इसकी जगह `app.screenshot()` इस्तेमाल करें।
+  इसकी जगह `screen.screenshot()` इस्तेमाल करें।
 - Revyl टेक्स्ट स्क्रीन के एक पॉइंट पर डालता है। `fill` इस्तेमाल करें।
   `pressSequentially` और फ़ोकस वाले फ़ील्ड में टाइप करना
   `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं।
-- Revyl डिवाइस सेटिंग कंट्रोल नहीं करता। ये `device` मेथड
-  `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं: `setNetwork`, `setAirplaneMode`,
-  `setPermission`, `setLocation`, `clearLocation`, `setAppearance`,
-  `setOrientation`, `setBiometrics`, `enrollBiometrics`, `clearKeychain`,
-  `clipboard` और `setClipboard`। `foregroundApp` Android पर फ़ेल होता है, और
-  `back` iOS पर।
+- `press('Backspace')` और `screen.keyboard.press('Backspace')` दोनों प्लेटफ़ॉर्म
+  पर `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं, क्योंकि डिलीट बटन फ़ोकस वाले
+  फ़ील्ड में टाइप होता है। Android पर कुछ भी भेजे जाने से पहले एरर आ जाता है।
+  iOS पर `locator.press('Backspace')` पहले बिना फ़ोकस वाले फ़ील्ड पर टैप करता है,
+  जिससे वह सिर्फ़ फ़ोकस होता है। `clear()` या `fill()` इस्तेमाल करें।
+- Revyl Android कोई डिस्प्ले डेंसिटी नहीं बताता, इसलिए डिफ़ॉल्ट dp मोड में स्क्रीन
+  रीड और पॉइंट एक्शन `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं। Revyl
+  Android टारगेट के लिए `mobile({ platform: 'android', ... })` पर
+  [`coordinates: 'px'`](/reference/mobile#coordinates) सेट करें।
+- `setAppearance` और `setPermission` दोनों प्लेटफ़ॉर्म पर काम करते हैं, लेकिन
+  Revyl के iOS सिम्युलेटर `camera` और `notifications` परमिशन रिजेक्ट कर देते
+  हैं। `setOrientation` Android डिवाइस को चारों तरफ़ घुमाता है, और iOS डिवाइस को
+  सिर्फ़ `portrait` और `landscape-left` पर। `setLocation` iOS पर काम करता है, और
+  `clearKeychain` सिर्फ़ iOS पर काम करता है।
+- ये `device` मेथड `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं: `setNetwork`,
+  `setAirplaneMode`, Android पर `setLocation`, `clearLocation`, `setBiometrics`,
+  `enrollBiometrics`, `clipboard` और `setClipboard`। `foregroundApp` Android पर
+  फ़ेल होता है, और `back` iOS पर।
+
+## वेब टारगेट ब्राउज़र में चलाएँ
+
+`revylBrowsers()` हर टेस्ट अटेम्प्ट के लिए एक Revyl वेब सेशन शुरू करता है और
+वेब इंजन को CDP के ज़रिए उसके Chrome से जोड़ता है। इसलिए वेब टेस्ट वही `app`,
+`screen`, `browser` और `expect` API इस्तेमाल करते हैं जो लोकल ब्राउज़र पर होते हैं।
+
+इंटीग्रेशन को वेब इंजन के साथ इंस्टॉल करें:
+
+<CodeGroup>
+```bash npm
+npm install --save-dev e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash pnpm
+pnpm add -D e2e @e2e-dev/web @e2e-dev/revyl
+```
+
+```bash bun
+bun add -d e2e @e2e-dev/web @e2e-dev/revyl
+```
+</CodeGroup>
+
+Revyl में एक Web ऐप बनाएँ, जैसे `revyl app create --name "My site" --platform web`
+से, और उसकी id `app` में पास करें। `url` वह पेज है जिस पर हर सेशन खुलता है;
+Revyl उसे ऐप के एक बिल्ड की तरह रजिस्टर करता है और टेस्ट शुरू होने से पहले चेक
+करता है कि वह लोड होता है। इंजन का `viewport` `null` सेट करें और सेशन का साइज़
+उसकी जगह `revylBrowsers()` को दें, क्योंकि Revyl ब्राउज़र वही साइज़ रखता है
+जिसके साथ उसका सेशन खुला था:
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { revylBrowsers } from '@e2e-dev/revyl/web';
+
+export default {
+  targets: [
+    {
+      name: 'revyl',
+      engine: web({
+        browser: revylBrowsers({ app: '<Revyl Web app id>', url: 'https://staging.example.com', viewport: { width: 1280, height: 800 } }),
+        viewport: null,
+      }),
+      app: { url: 'https://staging.example.com' },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+रिपोर्टर हर सेशन के लिए `session <id>, watch at <link>` लॉग करता है। वह लिंक
+Revyl में सेशन खोलता है, जिसे टेस्ट चलते समय लाइव देखा जा सकता है, और इसके लिए
+Revyl साइन इन चाहिए। `REVYL_API_URL` सेट होने पर यह सिर्फ़ `session <id>` लॉग
+करता है।
+
+| ऑप्शन | डिफ़ॉल्ट | किसलिए |
+| --- | --- | --- |
+| `app` | ज़रूरी | उस Revyl Web ऐप की id जिसके नीचे सेशन चलते हैं। |
+| `url` | ज़रूरी | वह `http(s)` URL जिस पर हर सेशन खुलता है, बिना क्रेडेंशियल के। Revyl का इसे लोड कर पाना ज़रूरी है। |
+| `viewport` | `{ width: 1280, height: 800 }` | CSS पिक्सल में `{ width, height }`, 320 से 3840 बाय 240 से 2160। ब्राउज़र पूरे सेशन में यही साइज़ रखता है। |
+| `idleTimeoutSeconds` | `600` | इतने सेकंड बिना किसी एक्टिविटी के बीत जाएँ, तो Revyl उस सेशन को बंद कर देता है जिसे रन खुला छोड़ गया हो, कम से कम 60। |
+
+अनजान या गलत ऑप्शन कॉन्फ़िग लोड को `INVALID_CONFIG` के साथ फ़ेल करते हैं।
+
+### वेब सीमाएँ
+
+- हर अटेम्प्ट, रीट्राई समेत, एक नया सेशन शुरू करता है, उस सेशन के इकलौते ब्राउज़र
+  कॉन्टेक्स्ट और पहले टैब पर। हर टेस्ट को नया सेशन शुरू करने की कीमत चुकानी पड़ती
+  है, और [हर अटेम्प्ट वाली लीज़ की सीमाएँ](/reference/web#pick-a-lease-scope) लागू
+  होती हैं।
+- वेब इंजन का `viewport` `null` होना ज़रूरी है। Revyl ब्राउज़र को रीसाइज़ करने से
+  मना करता है: `context.setViewport` तुरंत फ़ेल हो जाता है, और इंजन का `viewport`
+  सेट होने पर अटेम्प्ट टेस्ट के टाइम आउट होने तक इंतज़ार ही करता रह जाता है।
+- CDP URL एक ही बार काम करता है। टूटा हुआ कनेक्शन दोबारा नहीं जुड़ता, और अटेम्प्ट
+  फ़ेल हो जाता है; रीट्राई एक नया सेशन शुरू करता है।
+- जो अटेम्प्ट वीडियो रिकॉर्ड करता है, जैसे `--video` के साथ, उसे सेशन की Revyl की
+  अपनी रिकॉर्डिंग `video/recording.mp4` के नाम से मिलती है। Revyl इसे सेशन ख़त्म
+  होने के बाद ही पब्लिश करता है, इसलिए रिकॉर्डिंग रोकते ही सेशन ख़त्म हो जाता है।
+  `video: 'off'` वाले किसी टेस्ट में अगर `screen.startRecording()` कॉल हो, तो
+  `screen.stopRecording()` सेशन बंद कर देता है, और बाकी टेस्ट के पास कोई ब्राउज़र
+  नहीं बचता।
+- डाउनलोड नहीं मिलते: Revyl का ब्राउज़र उन्हें रिजेक्ट कर देता है।
+- साइट Revyl के नेटवर्क पर चलती है, इसलिए `url` और `app.url` किसी डिप्लॉय किए हुए
+  URL पर रखें, `localhost` पर नहीं।
+- हर अटेम्प्ट के ख़त्म होने पर, हर एग्ज़िट पाथ में, प्रोवाइडर उसका सेशन रोक देता है।
+  रन ख़त्म होने पर वह उन वर्कर के सेशन भी रोकता है जो खुद रोकने से पहले अचानक बंद
+  हो गए। अगर रन खुद अचानक बंद हो जाए, तो `idleTimeoutSeconds` तक कोई एक्टिविटी
+  न होने पर Revyl हर सेशन बंद कर देता है।
+
+## Revyl पर रीप्ले कैश
+
+[रीप्ले कैश](/cache) Revyl के ब्राउज़र, iOS सिम्युलेटर और Android एम्युलेटर पर
+बिल्कुल वैसे ही काम करता है जैसे लोकल में। एंट्रियाँ रनर पर `.e2e/cache` में
+रहती हैं (जब तक आप कोई दूसरी डायरेक्टरी या कस्टम `cache.store` न दें), और इनकी
+key टारगेट व उसके इंजन से बनती है, Revyl सेशन या डिवाइस से नहीं। नए डिवाइस पर
+चला रन पहले के रन में रिकॉर्ड हुए `agent.act` स्टेप को बिना किसी मॉडल कॉल के
+रीप्ले करता है, बशर्ते हर स्टेप उसी जगह से शुरू हो जहाँ वह रिकॉर्ड हुआ था; जो
+स्टेप वैसा न हो, वह मॉडल को सौंप दिया जाता है। `agent.assert`, `agent.waitFor`
+और `agent.extract` हमेशा मॉडल को कॉल करते हैं।
+
+```ts
+await app.open();
+await agent.act('Open the General settings screen');
+await expect(screen.getByText('About').first()).toBeVisible();
+```
+
+- हर टेस्ट के आख़िर में एक असर्शन रखें। `read-write` मोड में e2e कोई स्टेप तभी
+  सेव करता है जब एक चेक पास हो।
+- प्रीव्यू URL पर डिप्लॉय होने वाली वेबसाइट के लिए
+  [`app.identity`](/reference/config#the-app-under-test) सेट करें, ताकि रिकॉर्डिंग
+  अलग-अलग डिप्लॉय पर भी रीप्ले हो सकें।
+- डिवाइस पर कोई स्टेप सिर्फ़ उसी स्क्रीन पर रीप्ले होता है जहाँ वह रिकॉर्ड हुआ था,
+  जिसका नाम ऐप और उसके [स्क्रीन टाइटल](/reference/mobile#replay-cache-on-a-device)
+  से बनता है। एक ही ऐप की बिना टाइटल वाली स्क्रीनें एक ही नाम शेयर करती हैं, इसलिए
+  शुरुआती चेक उनमें फ़र्क नहीं कर पाता।
 
 ## आगे
 
@@ -133,6 +287,6 @@ test('opens the cart', async ({ app, screen }) => {
     ऐप लॉन्च, परमिशन और मोबाइल लोकेटर कॉन्फ़िगर करें।
   </Card>
   <Card title="मोबाइल API" icon="code" href="/reference/mobile">
-    डिवाइस फ़िक्स्चर और प्रोवाइडर कॉन्ट्रैक्ट देखें।
+    `context` पर डिवाइस मेथड और प्रोवाइडर कॉन्ट्रैक्ट देखें।
   </Card>
 </CardGroup>

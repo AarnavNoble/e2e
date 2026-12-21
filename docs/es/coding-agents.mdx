@@ -1,13 +1,13 @@
 ---
 title: Agentes de programación
-description: Da a un agente de programación el skill, una sesión en vivo de la aplicación y los informes que necesita para escribir y depurar tests.
+description: "Deja que Claude Code, Codex o Cursor escriban, ejecuten y depuren tests de e2e con el skill de e2e, una sesión en vivo de la app mediante el servidor MCP de e2e e informes de traza."
 "og:image": "https://e2e.com/docs/images/og/coding-agents.png?v=c6990935d7"
 "twitter:image": "https://e2e.com/docs/images/og/coding-agents.png?v=c6990935d7"
 ---
 
 Un agente de programación como Claude Code, Codex o Cursor puede escribir,
-ejecutar y depurar tests de e2e. Aprende e2e con el skill, usa la aplicación
-a través del servidor `e2e mcp` y lee la página de traza de un test fallido.
+ejecutar y depurar tests de e2e. Aprende e2e con el skill, usa la app a
+través del servidor `e2e mcp` y lee la página de traza de un test fallido.
 
 ## Instala el skill
 
@@ -30,274 +30,240 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode y otros agentes que leen `.agents/skills` |
 | `.claude/skills/e2e/` | Claude Code. Un enlace simbólico a `.agents/skills/e2e/` cuando están instalados ambos. |
 
-La copia contiene `SKILL.md` y referencias por tema.
-[`e2e upgrade`](/reference/cli#e2e-upgrade) la actualiza, también después de
-actualizar con tu gestor de paquetes. Sin `init`, `npx skills add e2e-inc/e2e`
-instala el skill, y `npx e2e guide [topic]` lo imprime desde el paquete
-instalado. El plugin de abajo instala los tres skills de e2e para todos los
-proyectos.
-
-`init` no modifica las instrucciones de tu proyecto. Para los agentes que
-necesitan una referencia, añade esta línea:
+`init` escribe ahí `SKILL.md`, y [`e2e upgrade`](/reference/cli#e2e-upgrade)
+lo mantiene actualizado. También añade una referencia a `AGENTS.md` (y a
+`CLAUDE.md`, con la ruta `.claude/skills`), creando el archivo si es
+necesario, para que un prompt como «añade un test para el proceso de pago»
+encuentre el skill:
 
 ```md title="AGENTS.md"
 End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.
 ```
 
-El paquete también incluye estas docs como páginas `.mdx` para leerlas sin
-conexión, en `node_modules/e2e/docs` en un proyecto de un solo paquete. Un
-enlace como `/reference/cli` es `docs/reference/cli.mdx`.
+Sin `init`, instala el skill con `npx skills add e2e-inc/e2e` y añade esa
+línea tú mismo, o lee `node_modules/e2e/skills/e2e/SKILL.md` directamente. El
+skill contiene las reglas no evidentes y enlaza a la documentación completa
+que se distribuye sin conexión en `node_modules/e2e/docs/`.
 
-<Accordion title="Instala el plugin de Claude Code, Codex o Cursor">
+Claude Code, Codex y Cursor también pueden instalar los dos skills de e2e y
+el servidor MCP como un [plugin](/reference/cli#plugins-and-skill-registries),
+y pnpm puede [enlazar el skill](/reference/cli#skills-linked-by-pnpm) en lugar
+de mantener una copia.
 
-El repositorio de e2e es un marketplace de plugins para Claude Code y Codex, y
-para Grok Build, que lee los archivos de Claude Code. Cursor carga el plugin
-desde su carpeta local de plugins:
+## Deja que el agente use la app
 
-<CodeGroup>
-```bash Claude
-claude plugin marketplace add e2e-inc/e2e
-claude plugin install e2e@e2e
-```
+`e2e mcp` es un servidor MCP que da al agente una sesión en vivo sobre tu
+app, en web, iOS o Android. El agente ve la pantalla, actúa sobre ella y
+comprueba su trabajo.
 
-```bash Codex
-codex plugin marketplace add e2e-inc/e2e
-codex plugin add e2e@e2e
-```
+| Tarea | Sin `e2e mcp` | Con `e2e mcp` |
+| --- | --- | --- |
+| Escribir un test | Adivina localizadores, ejecuta, falla, vuelve a adivinar | Escribe el test mientras recorre el flujo, con líneas de test comprobadas por la sesión |
+| Cambiar la UI | Terminado cuando compila | Abre la página y comprueba el resultado |
+| Reproducir un error | Adivina a partir del código | Sigue los pasos en la app |
+| Arreglar un test fallido | Vuelve a hacer clic por todo el flujo | Ejecuta el test y se detiene en el fallo |
+| Mostrar un cambio en un PR | Lo describe | Graba un vídeo |
 
-```bash Cursor
-repo=$(mktemp -d)
-git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
-mkdir -p ~/.cursor/plugins/local
-rm -rf ~/.cursor/plugins/local/e2e
-cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
-```
-</CodeGroup>
+El servidor no necesita un modelo. Solo necesitas uno si el agente ejecuta un
+test con un paso del agente sin caché. Para ejecutar esos pasos a través del
+inicio de sesión de tu propio agente de programación, consulta
+[Usa tu agente de programación](/subscriptions#use-your-coding-agent).
 
-Inicia una nueva sesión. En Cursor, ejecuta **Developer: Reload Window**. En
-Cursor Teams y Enterprise, los plugins locales requieren el ajuste de
-administrador **Allow Local Plugin Imports**, o que un administrador importe
-`e2e-inc/e2e` como marketplace del equipo. El plugin añade los skills
-`e2e`, `create-verification-skill` y `migrate-to-e2e`, no el paquete de npm.
-En Codex y Cursor también añade el [servidor MCP](/reference/mcp); en Claude Code y
-Grok Build, regístralo en el proyecto. Invoca los otros dos con el
-nombre del plugin, `/e2e:<skill>` en Claude Code y `$e2e:<skill>` en Codex, y
-como `/<skill>` en Cursor.
+### Registra el servidor
 
-La versión del plugin sigue las versiones de e2e. Para actualizarlo, ejecuta
-estos comandos e inicia una nueva sesión. En Cursor, vuelve a ejecutar los
-comandos anteriores.
+`e2e init` ofrece escribir el registro para Claude Code, Cursor y Codex, y el
+plugin de e2e para cada uno incluye el servidor. Para añadirlo a mano,
+instala tus dependencias e inicia el cliente en el directorio del proyecto:
 
-<CodeGroup>
-```bash Claude
-claude plugin marketplace update e2e
-claude plugin update e2e@e2e
-```
+<Tabs>
+  <Tab title="Claude Code">
+    ```json title=".mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Codex">
+    ```toml title=".codex/config.toml"
+    [mcp_servers.e2e]
+    command = "npx"
+    args = ["e2e", "mcp"]
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    ```json title=".cursor/mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="OpenCode">
+    ```json title="opencode.json"
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "e2e": { "type": "local", "command": ["npx", "e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
 
-```bash Codex
-codex plugin marketplace upgrade e2e
-```
-</CodeGroup>
+Confía en el proyecto en Codex e inicia una nueva sesión en cualquier
+cliente. Si tu destino define un `app.command`, la sesión inicia tu app e
+imprime su URL y puerto. La configuración lee el entorno del servidor MCP, no
+el shell de tu agente.
 
-</Accordion>
+Consulta [Configuración](/reference/mcp#setup) para `claude mcp add`, otros
+gestores de paquetes y el error `Connection closed`. Sin un `e2e.config.ts`,
+el agente abre una sesión [nombrando el motor](/reference/mcp#without-a-config).
 
-<Accordion title="Instala en OpenClaw o Hermes Agent">
+## Pídele al agente
 
-Los tres skills están publicados en [ClawHub](https://clawhub.ai/) bajo
-`@e2e`. Hermes Agent lee el repositorio como un tap:
+- «Añade una casilla Remember me al formulario de inicio de sesión. Compruébalo en la app con e2e.»
+- «Escribe un test para el proceso de pago mientras lo recorres en la app.»
+- «Reproduce el issue #123 en la app y graba un vídeo.»
 
-<CodeGroup>
-```bash OpenClaw
-openclaw skills install @e2e/e2e
-openclaw skills install @e2e/create-verification-skill
-openclaw skills install @e2e/migrate-to-e2e
-```
-
-```bash Hermes
-hermes skills tap add e2e-inc/e2e
-hermes skills install e2e-inc/e2e/e2e
-```
-</CodeGroup>
-
-</Accordion>
-
-## Deja que el agente use la aplicación
-
-`e2e mcp` da al agente una sesión en vivo sobre tu aplicación. Comprueba sus
-localizadores contra la pantalla antes de escribirlos y comprueba sus propios
-cambios en la UI. `init` registra el servidor. Consulta
-[Servidor MCP](/reference/mcp) para la configuración y los prompts.
+Añade «headed» para ver un navegador o simulador local.
 
 ## Cómo escribe y ejecuta un test un agente
 
-El skill indica al agente que lea primero la configuración y un test
-existente. Con `e2e mcp`, recorre el flujo en una sesión y escribe cada paso
-a medida que lo da. Los campos conocidos y los valores exactos usan llamadas
-a `screen`, con localizadores que coincidieron con un solo nodo:
+El skill indica al agente que lea primero tu configuración y un test
+existente. Con `e2e mcp`, recorre después el flujo en una sesión. Cada acción
+responde con la [línea de test](/reference/mcp#test_lines) que la repite, y
+el agente prueba cualquier otra línea, como una aserción, con
+[`run_code`](/reference/mcp#run_code) antes de escribirla:
 
-```ts title="tests/checkout.e2e.ts"
-import { test, expect, credentials } from 'e2e';
+```text wrap
+Tapped #n31.
+Test line: await screen.getByRole("button", "Sign in").tap();
+```
 
-test('a signed-in user reaches checkout', async ({ screen, app, agent }) => {
-  const user = credentials.user('customer');
-  await app.open('/login');
-  await screen.getByLabel('Email').fill(user.username);
-  await screen.getByLabel('Password').fill(user.password);
-  await screen.getByRole('button', 'Sign in').click();
-  await expect(screen.getByRole('heading', 'Welcome back')).toBeVisible();
+Cada test comprueba un comportamiento: prepara el estado inicial, actúa hacia
+un objetivo y comprueba el resultado al final.
 
-  await agent.act('Add the cheapest item on the page to the cart');
-  await expect(screen.getByRole('status', 'Cart')).toHaveText('1 item');
-  await agent.act('Open the cart');
-  await expect(screen.getByRole('heading', 'Your cart')).toBeVisible();
+```ts title="tests/shop.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
+  const results = screen.getByRole('status', 'Results');
+  const products = screen.getByRole('list', 'Products').getByRole('listitem');
+  await screen.navigate('/shop');
+  await results.waitFor();
+  await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
+
+  await agent.act('show only items under $20');
+
+  await expect(results).toHaveText('2 items under $20');
+  await expect(products).toHaveText(['Canvas Tote, $14', 'Steel Bottle, $18']);
 });
 ```
 
-- **Un `agent.act` por [objetivo atómico](/core-concepts#goals), seguido de un
-  `expect`.** El `expect` falla cuando el agente hizo algo incorrecto. Un
-  matcher de localizador, u otra
-  [comprobación de verificación](/cache#when-a-recording-is-written), también
-  permite que la caché reproduzca el paso.
-- **Sin pausas.** Los localizadores sondean, las acciones esperan a su destino
-  y `expect` reintenta hasta su tiempo de espera.
-- **Secretos mediante `credentials.user(name)`.** Decláralos en la
-  configuración. Nunca los escribas en un test.
+- **Un comportamiento y un [objetivo](/core-concepts#goals) por test.** El
+  agente [divide un flujo largo](/agent-steps#split-a-long-flow-into-goals)
+  solo cuando un paso posterior necesita un estado conocido. La comprobación
+  al final también confirma la [grabación](/cache#when-a-recording-is-written).
+- **Localizadores con nombre, sin pausas.** Un localizador que el test usa
+  dos veces, como `results`, es un `const`, así que renombrar un control es
+  una sola edición. Los localizadores sondean, las acciones esperan a su
+  destino y `expect` reintenta hasta su tiempo de espera.
+- **Una sesión separada para cada usuario y sin secretos en el test.** Un
+  [test de preparación](/authentication) inicia sesión con
+  `credentials.user(name)` y guarda la sesión de ese usuario. Un test de chat
+  incluye `sessions: ['reviewer']` en sus opciones y restaura la sesión del
+  segundo usuario con
+  [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch).
 
-Mientras itera, el agente ejecuta solo el test en el que trabaja, por la
-línea en la que se abre su `test(`. Con `--action-timeout 5000`, un localizador
-incorrecto falla a los 5 s en lugar de a los 30 s:
-
-<CodeGroup>
-```bash npm
-npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
-
-```bash pnpm
-pnpm exec e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
-
-```bash bun
-bunx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
-</CodeGroup>
-
-El agente corrige los errores de la CLI, de la configuración y de la
-recolección de tests antes de volver a ejecutar. No edita las grabaciones de
-la caché.
-
-El agente mantiene activada la caché de reproducción, así que un objetivo cuya
-comprobación pasó se reproduce sin llamadas al modelo. Desactiva los
-reintentos, ya que un reintento ejecuta todos los objetivos en vivo. Cuando el
-test pasa, el agente quita `--action-timeout` y lo ejecuta una vez con
-`--no-cache` para comprobar que el agente en vivo alcanza cada objetivo.
-Consulta
+Mientras itera, el agente ejecuta solo el test que está editando, por número
+de línea, como `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`,
+para que un localizador incorrecto falle en 5 segundos en lugar de 30.
+Mantiene activada la caché de reproducción y, una vez que el test pasa, quita
+`--action-timeout` y ejecuta el test una vez con `--no-cache`: consulta
 [Vuelve a ejecutar un test mientras lo arreglas](/cache#rerun-a-test-while-you-fix-it).
+
+<a id="run-tests-next-to-a-session" />
+
+Una sesión puede permanecer abierta durante `e2e run` salvo que ambas
+[colisionen en un puerto o un dispositivo móvil](/reference/mcp#running-tests-beside-a-session).
+Cada agente, incluidos los subagentes, abre [su propia sesión](/reference/mcp#several-sessions).
 
 ## Cómo lee un fallo un agente
 
-Por defecto ([`trace`](/reference/config#trace)), una ejecución escribe una
-página de traza por cada test fallido, con tiempo de espera agotado,
-interrumpida o inestable, en el directorio del test dentro de
-`.e2e/results/`. `.e2e` es el `output` por defecto. El terminal nombra la
-página bajo cada test fallido, como
-`❯ trace .e2e/results/<test>/trace.md`.
+El terminal imprime la ruta de una [página de traza](/debugging#traces) bajo
+cada fallo (`❯ trace .e2e/results/<test>/trace.md`). El agente lee `trace.md`
+en lugar del `report.json` sin procesar: tiene la línea que falla, el destino
+y resultado de cada paso, errores de consola, solicitudes de red fallidas,
+los últimos turnos del agente y la pantalla en el momento del fallo.
 
-El agente lee esa página, no `.e2e/report.json`, que contiene los mismos
-datos para [scripts](/debugging). La página muestra la línea que falla y cada
-paso con lo que hizo: el nodo al que llegó una acción, los valores que leyó
-una aserción, la decisión de la caché, los errores de consola y las
-solicitudes fallidas. También incluye los últimos turnos del agente y la
-pantalla en el momento del fallo.
+- **Una pantalla que no está en la traza.** El agente abre esa URL en una
+  sesión en lugar de volver a recorrer el flujo.
+- **La propia pantalla del fallo.** `open_session {test: "tests/checkout.e2e.ts:12"}`
+  [ejecuta el test en una sesión](/reference/mcp#running-a-test) y se detiene
+  donde falló. El agente corrige la línea ahí mismo.
+- **Llamadas individuales al modelo.** Con `@e2e-dev/otel` instalado, el
+  agente vuelve a ejecutar con `--ai-trace --no-cache` y consulta los
+  [spans de OpenTelemetry](/reference/cli#output) en `ai-trace.json` con `jq`.
+  Nunca lee el archivo sin procesar, que repite prompts entre turnos y puede
+  crecer hasta varios megabytes.
 
-El agente arregla el test a partir de esa evidencia. Corrige cada línea que
-la evidencia cubre, no solo la que falla. Un test se detiene en su primer
-paso fallido, así que el agente también revisa las líneas posteriores antes de
-la siguiente ejecución.
+## Genera un skill de verificación para tu app
 
-Para ver una pantalla que la página no muestra, el agente la abre en una
-sesión MCP por el camino más corto, como su URL en web. No vuelve a recorrer
-el flujo desde el principio.
+El skill `e2e` enseña el framework, no tu app. El skill
+`create-verification-skill` escribe un skill local del proyecto
+`.agents/skills/verify-<app>/` para tu app y lo comprueba una vez antes de
+terminar. Instálalo con el plugin o con
+`npx skills add e2e-inc/e2e --skill create-verification-skill`, y luego pide
+al agente `/create-verification-skill`. Instalado con el plugin, es
+`/e2e:create-verification-skill` en Claude Code y
+`$e2e:create-verification-skill` en Codex. Define
+`disable-model-invocation: true`, así que solo se carga al invocarlo.
 
-Para los detalles de las llamadas al modelo, el agente añade `--ai-trace` y
-lee la traza con [unbox-ai](/debugging#agent-steps). Combínalo con
-`--no-cache` para capturar todas las llamadas al modelo del flujo. No abras la
-traza sin procesar en el contexto de un agente. Repite prompts y puede ocupar
-varios megabytes.
-
-## Genera un skill de verificación para tu aplicación
-
-El skill de e2e enseña el ejecutor, no tu aplicación. El skill
-`create-verification-skill` escribe un skill local del proyecto,
-`.agents/skills/verify-<app>/`, que sí lo hace, y lo prueba una vez antes de
-entregarlo.
-
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill create-verification-skill
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill create-verification-skill
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill create-verification-skill
-```
-</CodeGroup>
-
-Después pide al agente `/create-verification-skill`.
-
-<Accordion title="Qué contiene el skill generado">
-- Comandos de inicio y de diagnóstico (doctor) a partir de tu configuración.
-- Las dos formas de manejar la aplicación: una sesión `e2e mcp` en vivo y un
-  test.
-- La evidencia que conserva un test de verificación.
-- Un mapa de funcionalidades con un objetivo de `e2e explore` por cada
-  funcionalidad, para que un [bug bash](/explore) parta del mapa.
-
-El skill generado solo dice lo que es cierto de tu aplicación y enlaza al
-skill de e2e para el resto. Se basa en
+El skill generado contiene los comandos de inicio y diagnóstico (doctor) de
+tu configuración, las dos formas de controlar la app (una sesión en vivo de
+`e2e mcp` y un test), la evidencia que conserva una prueba y un mapa de
+funcionalidades con un objetivo de `e2e explore` por cada funcionalidad, para
+que un [bug bash](/explore#bug-bashes) se despliegue desde el mapa. Se basa en
 [create-verification-skill](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill)
 de pstack de poteto, con e2e en lugar de un arnés de tests hecho a mano.
-</Accordion>
 
 ## Migra una suite existente
 
-El skill `migrate-to-e2e` mueve a e2e una suite de Playwright, Cypress,
-Selenium, Appium, Detox, Maestro o TesterArmy, una porción por sesión. La suite
-antigua sigue ejecutándose junto a los nuevos tests, así que puedes parar
-después de cualquier sesión.
+El skill `e2e` dirige a tu agente directamente a la guía de migración
+incluida con el ejecutor en `node_modules/e2e/docs/migrate/` y mantiene la
+suite antigua ejecutándose junto a e2e mientras portas una porción cada vez.
+Consulta
+[Deja que un agente migre la suite](/migrate#let-an-agent-migrate-the-suite).
 
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
+## Usa una app de escritorio
 
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
+Con `e2e mcp` registrado (mediante el plugin o la configuración de tu
+cliente), un agente puede manejar una app nativa en tu ordenador sin proyecto
+ni configuración de e2e, como «abre la calculadora y calcula 12 x 34». Las
+instrucciones del servidor MCP indican al agente que llame a
+`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`, lea
+los controles como texto del árbol de accesibilidad y actúe sobre ellos
+mientras tu puntero y teclado permanecen libres en la mayoría de las apps.
+Funciona donde lo hace el [motor de escritorio](/desktop), y la primera
+sesión indica al agente que instale el motor una vez en `~/.e2e/engines`.
 
-```bash bun
-bunx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-</CodeGroup>
-
-Después pide al agente `/migrate-to-e2e`. Porta la porción que elijas y
-ejecuta cada test portado tres veces en cada destino. Un archivo
-`MIGRATION.md` registra el progreso para la siguiente sesión. Opcionalmente, el
-agente planta un error temporal en la aplicación, como un total de pago
-incorrecto, y comprueba si ambas suites fallan con él. El agente borra un
-test antiguo solo cuando tú lo confirmas. Primero lee la guía de migración de
-tu ejecutor:
-[Playwright](/migrate/playwright), [Cypress](/migrate/cypress),
-[Selenium](/migrate/selenium), [Appium](/migrate/appium), [Detox](/migrate/detox),
-[Maestro](/migrate/maestro) o [TesterArmy](/migrate/testerarmy).
+Se adapta bien a apps hechas de controles: botones, listas, formularios y
+pantallas de ajustes. El contenido que una app dibuja por sí misma, como la
+cuadrícula de celdas de una hoja de cálculo o un lienzo de diseño, no está en
+el árbol de accesibilidad. En macOS, una app en segundo plano desactiva
+comandos como Negrita y Guardar, así que el agente trae la app al frente para
+editar un documento: tu puntero sigue libre, pero lo que escribas va a esa
+app mientras esté al frente.
 
 ## Siguiente
 
 <CardGroup cols={2}>
-  <Card title="Referencia de la CLI" icon="terminal" href="/reference/cli">
-    init, guide, mcp y run, bandera por bandera.
+  <Card title="Referencia del servidor MCP" icon="book" href="/reference/mcp">
+    Todas las herramientas, banderas, reglas de sesión y códigos de error.
   </Card>
   <Card title="Depurar una ejecución" icon="bug" href="/debugging">
     El informe, los artefactos y las banderas del agente.

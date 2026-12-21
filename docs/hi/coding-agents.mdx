@@ -1,14 +1,13 @@
 ---
 title: कोडिंग एजेंट
-description: कोडिंग एजेंट को स्किल, ऐप का लाइव सेशन और ऐसी रिपोर्ट दें, जिनसे वह टेस्ट लिख और डीबग कर सके।
+description: "e2e स्किल, e2e MCP सर्वर पर लाइव ऐप सेशन, और ट्रेस रिपोर्ट के साथ Claude Code, Codex, या Cursor से e2e टेस्ट लिखवाएँ, चलवाएँ, और डीबग करवाएँ।"
 "og:image": "https://e2e.com/docs/images/og/coding-agents.png?v=c6990935d7"
 "twitter:image": "https://e2e.com/docs/images/og/coding-agents.png?v=c6990935d7"
 ---
 
-Claude Code, Codex या Cursor जैसा कोडिंग एजेंट e2e टेस्ट लिख भी सकता है,
-चला भी सकता है और डीबग भी कर सकता है। e2e कैसे चलता है, यह वह स्किल से
-सीखता है। ऐप को वह `e2e mcp` सर्वर से चलाता है। और कोई टेस्ट फ़ेल हो, तो
-उसका ट्रेस पेज पढ़ता है।
+Claude Code, Codex, या Cursor जैसा कोडिंग एजेंट e2e टेस्ट लिख, चला, और डीबग कर
+सकता है। यह e2e को स्किल से सीखता है, `e2e mcp` सर्वर के ज़रिए ऐप इस्तेमाल करता
+है, और फ़ेल हुए टेस्ट का ट्रेस पेज पढ़ता है।
 
 ## स्किल इंस्टॉल करें
 
@@ -26,276 +25,240 @@ bunx e2e init
 ```
 </CodeGroup>
 
-| पाथ | कौन पढ़ता है |
+| पाथ | कौन इस्तेमाल करता है |
 | --- | --- |
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode, और बाकी एजेंट जो `.agents/skills` पढ़ते हैं |
 | `.claude/skills/e2e/` | Claude Code। दोनों इंस्टॉल हों, तो यह `.agents/skills/e2e/` का सिमलिंक होता है। |
 
-इस कॉपी में `SKILL.md` और टॉपिक की रेफ़रेंस फ़ाइलें होती हैं।
-[`e2e upgrade`](/reference/cli#e2e-upgrade) इसे अपडेट करता है, पैकेज मैनेजर
-से अपग्रेड करने के बाद भी। `init` नहीं चलाना है, तो `npx skills add e2e-inc/e2e`
-से स्किल इंस्टॉल हो जाती है, और `npx e2e guide [topic]` उसे इंस्टॉल किए पैकेज
-से प्रिंट कर देता है। नीचे वाला प्लगइन e2e की तीनों स्किल हर प्रोजेक्ट के लिए
-इंस्टॉल करता है।
-
-`init` आपके प्रोजेक्ट के इंस्ट्रक्शन को हाथ नहीं लगाता। जिन एजेंटों को इशारा
-चाहिए, उनके लिए यह लाइन जोड़ दें:
+`init` वहाँ `SKILL.md` लिखता है, और [`e2e upgrade`](/reference/cli#e2e-upgrade)
+उसे अपडेट रखता है। यह `AGENTS.md` (और `.claude/skills` पाथ के साथ `CLAUDE.md`)
+में एक पॉइंटर भी जोड़ देता है, ज़रूरत पड़ने पर फ़ाइल खुद बनाते हुए, ताकि "add a
+test for checkout" जैसा प्रॉम्प्ट स्किल को उठा ले:
 
 ```md title="AGENTS.md"
 End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or running one.
 ```
 
-ये डॉक्स पैकेज के साथ `.mdx` पेज के रूप में भी आते हैं, ताकि ऑफ़लाइन पढ़े जा
-सकें। सिंगल-पैकेज प्रोजेक्ट में ये `node_modules/e2e/docs` में मिलते हैं।
-`/reference/cli` जैसे लिंक का मतलब है `docs/reference/cli.mdx` फ़ाइल।
+बिना `init` के, `npx skills add e2e-inc/e2e` से स्किल इंस्टॉल करें और वह लाइन
+खुद जोड़ दें, या सीधे `node_modules/e2e/skills/e2e/SKILL.md` पढ़ें। स्किल में
+ग़ैर-सामान्य नियम होते हैं और यह उन पूरे डॉक्स की तरफ़ इशारा करती है जो
+`node_modules/e2e/docs/` में ऑफ़लाइन आते हैं।
 
-<Accordion title="Claude Code, Codex या Cursor प्लगइन इंस्टॉल करें">
+Claude Code, Codex, और Cursor दोनों e2e स्किल और MCP सर्वर को एक
+[प्लगइन](/reference/cli#plugins-and-skill-registries) के रूप में भी इंस्टॉल कर
+सकते हैं, और pnpm कॉपी रखने के बजाय
+[स्किल को लिंक](/reference/cli#skills-linked-by-pnpm) कर सकता है।
 
-e2e रिपॉज़िटरी Claude Code, Codex और Grok Build के लिए प्लगइन मार्केटप्लेस
-का काम करती है। Grok Build में यह इसलिए चलती है, क्योंकि वह Claude Code वाली
-फ़ाइलें पढ़ता है।
-Cursor प्लगइन को अपने लोकल प्लगइन फ़ोल्डर से लोड करता है:
+## एजेंट को ऐप इस्तेमाल करने दें
 
-<CodeGroup>
-```bash Claude
-claude plugin marketplace add e2e-inc/e2e
-claude plugin install e2e@e2e
-```
+`e2e mcp` एक MCP सर्वर है जो एजेंट को वेब, iOS, या Android पर आपके ऐप का लाइव
+सेशन देता है। एजेंट स्क्रीन देखता है, उस पर एक्शन लेता है, और अपना काम जाँचता है।
 
-```bash Codex
-codex plugin marketplace add e2e-inc/e2e
-codex plugin add e2e@e2e
-```
+| काम | बिना `e2e mcp` के | `e2e mcp` के साथ |
+| --- | --- | --- |
+| टेस्ट लिखना | लोकेटर का अंदाज़ा लगाता है, चलाता है, फ़ेल होता है, फिर अंदाज़ा लगाता है | सेशन की जाँची हुई टेस्ट लाइनों से फ़्लो चलते-चलते टेस्ट लिखता है |
+| UI बदलना | कम्पाइल होते ही काम पूरा मान लेता है | पेज खोलकर नतीजा जाँचता है |
+| बग रीप्रोड्यूस करना | कोड से अंदाज़ा लगाता है | ऐप में स्टेप चलकर देखता है |
+| फ़ेल होता टेस्ट ठीक करना | पूरे फ़्लो पर फिर से क्लिक करता है | टेस्ट चलाता है और फ़ेलियर पर रुक जाता है |
+| PR में बदलाव दिखाना | सिर्फ़ शब्दों में बताता है | वीडियो रिकॉर्ड करता है |
 
-```bash Cursor
-repo=$(mktemp -d)
-git clone --depth 1 https://github.com/e2e-inc/e2e "$repo"
-mkdir -p ~/.cursor/plugins/local
-rm -rf ~/.cursor/plugins/local/e2e
-cp -R "$repo/plugins/e2e" ~/.cursor/plugins/local/
-```
-</CodeGroup>
+सर्वर को किसी मॉडल की ज़रूरत नहीं होती। आपको मॉडल तभी चाहिए जब एजेंट बिना कैश
+वाले एजेंट स्टेप का टेस्ट चलाए। अपने कोडिंग एजेंट के खुद के लॉगिन से वे स्टेप
+चलाने के लिए [अपना कोडिंग एजेंट इस्तेमाल करें](/subscriptions#use-your-coding-agent)
+देखें।
 
-फिर नया सेशन शुरू करें। Cursor में **Developer: Reload Window** चलाएँ। Cursor
-Teams और Enterprise पर लोकल प्लगइन के लिए एडमिन सेटिंग **Allow Local Plugin
-Imports** चालू होनी चाहिए, या फिर कोई एडमिन `e2e-inc/e2e` को टीम मार्केटप्लेस
-की तरह इंपोर्ट कर दे। प्लगइन `e2e`, `create-verification-skill` और
-`migrate-to-e2e` स्किल जोड़ता है, लेकिन npm पैकेज इंस्टॉल नहीं करता। Codex और
-Cursor में प्लगइन [MCP सर्वर](/reference/mcp) भी जोड़ देता है। Claude Code और
-Grok Build में सर्वर को प्रोजेक्ट में खुद रजिस्टर करें। बाकी दो स्किल प्लगइन
-के नाम से चलाएँ: Claude Code में `/e2e:<skill>` और Codex में `$e2e:<skill>`।
-Cursor में इन्हें `/<skill>` से चलाएँ।
+### सर्वर रजिस्टर करें
 
-प्लगइन का वर्ज़न e2e की रिलीज़ के साथ बढ़ता है। अपडेट करने के लिए ये कमांड
-चलाएँ और नया सेशन शुरू करें। Cursor में ऊपर वाली कमांड फिर से चला दें।
+`e2e init` Claude Code, Cursor, और Codex के लिए रजिस्ट्रेशन लिखने का विकल्प देता
+है, और हर एक के e2e प्लगइन में सर्वर शामिल है। इसे हाथ से जोड़ने के लिए, अपनी
+डिपेंडेंसी इंस्टॉल करें और प्रोजेक्ट डायरेक्टरी में क्लाइंट शुरू करें:
 
-<CodeGroup>
-```bash Claude
-claude plugin marketplace update e2e
-claude plugin update e2e@e2e
-```
+<Tabs>
+  <Tab title="Claude Code">
+    ```json title=".mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Codex">
+    ```toml title=".codex/config.toml"
+    [mcp_servers.e2e]
+    command = "npx"
+    args = ["e2e", "mcp"]
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    ```json title=".cursor/mcp.json"
+    {
+      "mcpServers": {
+        "e2e": { "command": "npx", "args": ["e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="OpenCode">
+    ```json title="opencode.json"
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "e2e": { "type": "local", "command": ["npx", "e2e", "mcp"] }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
 
-```bash Codex
-codex plugin marketplace upgrade e2e
-```
-</CodeGroup>
+Codex में प्रोजेक्ट पर भरोसा करें, और किसी भी क्लाइंट में नया सेशन शुरू करें।
+अगर आपका टारगेट `app.command` डिफ़ाइन करता है, तो सेशन आपका ऐप शुरू करता है और
+उसका URL और पोर्ट प्रिंट करता है। कॉन्फ़िग MCP सर्वर का एनवायरनमेंट पढ़ता है,
+आपके एजेंट का शेल नहीं।
 
-</Accordion>
+`claude mcp add`, दूसरे पैकेज मैनेजर, और `Connection closed` एरर के लिए
+[सेटअप](/reference/mcp#setup) देखें। `e2e.config.ts` के बिना, एजेंट
+[इंजन का नाम देकर](/reference/mcp#without-a-config) सेशन खोलता है।
 
-<Accordion title="OpenClaw या Hermes Agent में इंस्टॉल करें">
+## एजेंट से कहें
 
-तीनों स्किल [ClawHub](https://clawhub.ai/) पर `@e2e` के नाम से पब्लिश हैं।
-Hermes Agent रिपॉज़िटरी को tap की तरह पढ़ता है:
+- "लॉगिन फ़ॉर्म में Remember me चेकबॉक्स जोड़ें। e2e से ऐप में इसे जाँचें।"
+- "ऐप में चेकआउट फ़्लो चलते हुए उसके लिए एक टेस्ट लिखें।"
+- "ऐप में issue #123 को दोहराएँ और एक वीडियो रिकॉर्ड करें।"
 
-<CodeGroup>
-```bash OpenClaw
-openclaw skills install @e2e/e2e
-openclaw skills install @e2e/create-verification-skill
-openclaw skills install @e2e/migrate-to-e2e
-```
-
-```bash Hermes
-hermes skills tap add e2e-inc/e2e
-hermes skills install e2e-inc/e2e/e2e
-```
-</CodeGroup>
-
-</Accordion>
-
-## एजेंट को ऐप चलाने दें
-
-`e2e mcp` एजेंट को आपके ऐप पर एक लाइव सेशन देता है। एजेंट कोई लोकेटर लिखने
-से पहले उसे स्क्रीन पर चेक कर लेता है। UI में अपने किए बदलाव भी वह खुद चेक
-करता है। सर्वर को `init` रजिस्टर कर देता है। सेटअप और प्रॉम्प्ट के लिए
-[MCP सर्वर](/reference/mcp) देखें।
+लोकल ब्राउज़र या सिम्युलेटर देखने के लिए "headed" जोड़ दें।
 
 ## एजेंट टेस्ट कैसे लिखता और चलाता है
 
-स्किल एजेंट से कहती है कि पहले कॉन्फ़िग और कोई मौजूदा टेस्ट पढ़ ले।
-`e2e mcp` हो, तो एजेंट सेशन में फ़्लो खुद चलकर देखता है, और हर स्टेप लेते
-ही उसे टेस्ट में लिख देता है। जाने-पहचाने फ़ील्ड और एक्ज़ैक्ट वैल्यू के
-लिए वह `screen` कॉल लिखता है। इनमें वही लोकेटर होते हैं जो ठीक एक नोड से
-मैच हुए:
+स्किल आपके एजेंट से कहती है कि पहले आपका कॉन्फ़िग और कोई मौजूदा टेस्ट पढ़े।
+`e2e mcp` के साथ, वह फिर सेशन में फ़्लो चलता है। हर एक्शन जवाब में वह
+[टेस्ट लाइन](/reference/mcp#test_lines) देता है जो उसे दोहराती है, और एजेंट
+लिखने से पहले असर्शन जैसी कोई भी अन्य लाइन [`run_code`](/reference/mcp#run_code)
+से आज़मा लेता है:
 
-```ts title="tests/checkout.e2e.ts"
-import { test, expect, credentials } from 'e2e';
+```text wrap
+Tapped #n31.
+Test line: await screen.getByRole("button", "Sign in").tap();
+```
 
-test('a signed-in user reaches checkout', async ({ screen, app, agent }) => {
-  const user = credentials.user('customer');
-  await app.open('/login');
-  await screen.getByLabel('Email').fill(user.username);
-  await screen.getByLabel('Password').fill(user.password);
-  await screen.getByRole('button', 'Sign in').click();
-  await expect(screen.getByRole('heading', 'Welcome back')).toBeVisible();
+हर टेस्ट एक व्यवहार जाँचता है: शुरुआती स्थिति तैयार करें, एक लक्ष्य की तरफ़ एक्शन
+लें, फिर आख़िर में नतीजा जाँचें।
 
-  await agent.act('Add the cheapest item on the page to the cart');
-  await expect(screen.getByRole('status', 'Cart')).toHaveText('1 item');
-  await agent.act('Open the cart');
-  await expect(screen.getByRole('heading', 'Your cart')).toBeVisible();
+```ts title="tests/shop.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
+  const results = screen.getByRole('status', 'Results');
+  const products = screen.getByRole('list', 'Products').getByRole('listitem');
+  await screen.navigate('/shop');
+  await results.waitFor();
+  await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
+
+  await agent.act('show only items under $20');
+
+  await expect(results).toHaveText('2 items under $20');
+  await expect(products).toHaveText(['Canvas Tote, $14', 'Steel Bottle, $18']);
 });
 ```
 
-- **हर [एटॉमिक लक्ष्य](/core-concepts#goals) के लिए एक `agent.act`, उसके बाद
-  एक `expect`।** एजेंट ने गलत काम किया, तो `expect` फ़ेल हो जाता है। लोकेटर
-  मैचर हो, या कोई और
-  [वेरिफ़िकेशन चेक](/cache#when-a-recording-is-written), तो कैश उस स्टेप
-  को रीप्ले भी कर पाता है।
-- **स्लीप नहीं।** लोकेटर पोल करते हैं, एक्शन अपने टारगेट का इंतज़ार करते हैं,
-  और `expect` अपने टाइमआउट तक रीट्राई करता रहता है।
-- **सीक्रेट `credentials.user(name)` से।** इन्हें कॉन्फ़िग में डिक्लेयर करें।
-  टेस्ट में इन्हें कभी न लिखें।
+- **हर टेस्ट में एक व्यवहार और एक [लक्ष्य](/core-concepts#goals)।** एजेंट
+  [लंबे फ़्लो को तभी बाँटता है](/agent-steps#split-a-long-flow-into-goals) जब
+  बाद के किसी स्टेप को कोई तय स्थिति चाहिए हो। आख़िर की जाँच
+  [रिकॉर्डिंग](/cache#when-a-recording-is-written) को भी कन्फ़र्म कर देती है।
+- **नाम वाले लोकेटर, कोई स्लीप नहीं।** जो लोकेटर टेस्ट दो बार इस्तेमाल करता है,
+  जैसे `results`, वह `const` होता है, इसलिए किसी कंट्रोल का नाम बदलने पर सिर्फ़ एक
+  जगह एडिट करना पड़ता है। लोकेटर पोल करते हैं, एक्शन अपने टारगेट का इंतज़ार करते
+  हैं, और `expect` टाइमआउट तक रीट्राई करता है।
+- **हर यूज़र के लिए अलग सेशन, और टेस्ट में कोई सीक्रेट नहीं।**
+  [सेटअप टेस्ट](/authentication) `credentials.user(name)` से साइन इन करता है और
+  उस यूज़र का सेशन सेव करता है। चैट टेस्ट अपने ऑप्शन में `sessions: ['reviewer']`
+  लिस्ट करता है और [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch)
+  से दूसरे यूज़र का सेशन रिस्टोर करता है।
 
-काम करते वक़्त एजेंट सिर्फ़ वही टेस्ट चलाता है जिस पर लगा है। इसके लिए वह
-उस लाइन का नंबर देता है जहाँ उसका `test(` शुरू होता है। `--action-timeout 5000`
-लगाने से गलत लोकेटर 30 s की जगह 5 s में फ़ेल हो जाता है:
+बदलाव करते समय, एजेंट लाइन नंबर देकर सिर्फ़ वही टेस्ट चलाता है जिसे वह एडिट कर
+रहा है, जैसे `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`, ताकि
+गलत लोकेटर 30 सेकंड के बजाय 5 सेकंड में फ़ेल हो जाए। वह रीप्ले कैश चालू रखता है,
+और टेस्ट पास होने के बाद `--action-timeout` हटाकर उसे एक बार `--no-cache` के
+साथ चलाता है:
+[टेस्ट ठीक करते समय उसे दोबारा चलाएँ](/cache#rerun-a-test-while-you-fix-it) देखें।
 
-<CodeGroup>
-```bash npm
-npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
+<a id="run-tests-next-to-a-session" />
 
-```bash pnpm
-pnpm exec e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
-
-```bash bun
-bunx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000
-```
-</CodeGroup>
-
-दोबारा चलाने से पहले एजेंट CLI, कॉन्फ़िग और कलेक्शन के एरर ठीक करता है।
-कैश की रिकॉर्डिंग में वह कोई बदलाव नहीं करता।
-
-एजेंट रीप्ले कैश चालू रखता है। इससे जिस लक्ष्य का चेक पास हो चुका है, वह
-बिना मॉडल कॉल के रीप्ले हो जाता है। रीट्राई वह बंद रखता है, क्योंकि रीट्राई
-में हर लक्ष्य लाइव चलता है। टेस्ट पास हो जाए, तो एजेंट `--action-timeout`
-हटा देता है और टेस्ट एक बार `--no-cache` के साथ चलाता है। इससे वह चेक करता
-है कि लाइव एजेंट हर लक्ष्य तक पहुँचता है। देखें
-[टेस्ट ठीक करते समय उसे दोबारा चलाएँ](/cache#rerun-a-test-while-you-fix-it)।
+`e2e run` के दौरान एक सेशन खुला रह सकता है, जब तक दोनों
+[किसी पोर्ट या मोबाइल डिवाइस पर टकराएँ नहीं](/reference/mcp#running-tests-beside-a-session)।
+हर एजेंट, सबएजेंट समेत, [अपना अलग सेशन](/reference/mcp#several-sessions) खोलता
+है।
 
 ## एजेंट फ़ेलियर कैसे पढ़ता है
 
-डिफ़ॉल्ट रूप से ([`trace`](/reference/config#trace)) रन हर उस टेस्ट का ट्रेस
-पेज लिखता है जो फ़ेल हुआ, टाइमआउट हुआ, बीच में रुका या फ़्लेकी निकला। यह पेज
-`.e2e/results/` में उस टेस्ट की डायरेक्टरी में जाता है। `.e2e` डिफ़ॉल्ट
-`output` है। टर्मिनल हर फ़ेल टेस्ट के नीचे इस पेज का पाथ दिखाता है, इस तरह:
-`❯ trace .e2e/results/<test>/trace.md`।
+टर्मिनल हर फ़ेलियर के नीचे [ट्रेस पेज](/debugging#traces) का पाथ प्रिंट करता है
+(`❯ trace .e2e/results/<test>/trace.md`)। एजेंट रॉ `report.json` के बजाय
+`trace.md` पढ़ता है: इसमें फ़ेल होने वाली लाइन, हर स्टेप का टारगेट और नतीजा,
+कंसोल एरर, फ़ेल हुई नेटवर्क रिक्वेस्ट, एजेंट के आख़िरी टर्न, और फ़ेलियर के समय की
+स्क्रीन होती है।
 
-एजेंट यही पेज पढ़ता है, `.e2e/report.json` नहीं। उस फ़ाइल में भी यही जानकारी
-है, लेकिन वह [स्क्रिप्ट](/debugging) के लिए है। पेज में फ़ेल हुई लाइन होती है,
-और हर स्टेप ने क्या किया, यह भी: एक्शन ने कौन-सा नोड छुआ, असर्शन ने कौन-सी
-वैल्यू पढ़ी, कैश ने क्या फ़ैसला लिया, कंसोल एरर और फ़ेल हुई रिक्वेस्ट। साथ में
-एजेंट के आख़िरी टर्न और फ़ेलियर के वक़्त की स्क्रीन भी होती है।
+- **जो स्क्रीन ट्रेस में नहीं है।** एजेंट पूरा फ़्लो दोबारा चलने के बजाय सेशन में
+  वह URL खोल लेता है।
+- **खुद फ़ेल होने वाली स्क्रीन।** `open_session {test: "tests/checkout.e2e.ts:12"}`
+  [सेशन में टेस्ट चलाता है](/reference/mcp#running-a-test) और जहाँ वह फ़ेल हुआ
+  वहीं रुक जाता है। एजेंट वहीं उस लाइन को ठीक कर देता है।
+- **अलग-अलग मॉडल कॉल।** `@e2e-dev/otel` इंस्टॉल होने पर, एजेंट
+  `--ai-trace --no-cache` के साथ दोबारा चलाता है और `jq` से `ai-trace.json` के
+  [OpenTelemetry स्पैन](/reference/cli#output) क्वेरी करता है। वह कभी रॉ फ़ाइल
+  नहीं पढ़ता, जिसमें टर्न के बीच प्रॉम्प्ट दोहराए जाते हैं और जो कई मेगाबाइट बड़ी
+  हो सकती है।
 
-एजेंट इसी सबूत से टेस्ट ठीक करता है। सबूत जितनी लाइनों के बारे में बताता है,
-वह सब ठीक करता है, सिर्फ़ फ़ेल वाली लाइन नहीं। टेस्ट अपने पहले फ़ेल स्टेप पर
-ही रुक जाता है। इसलिए अगले रन से पहले एजेंट उसके बाद वाली लाइनें भी चेक कर
-लेता है।
+## अपने ऐप के लिए वेरिफ़िकेशन स्किल जनरेट करें
 
-कोई स्क्रीन पेज पर नहीं दिखती, तो एजेंट उसे MCP सेशन में सबसे छोटे रास्ते
-से खोलता है, जैसे वेब पर सीधे उसका URL। पूरा फ़्लो शुरू से दोबारा नहीं
-चलाता।
+`e2e` स्किल फ़्रेमवर्क सिखाती है, आपका ऐप नहीं। `create-verification-skill`
+स्किल आपके ऐप के लिए प्रोजेक्ट-लोकल `.agents/skills/verify-<app>/` स्किल लिखती
+है और ख़त्म करने से पहले उसे एक बार साबित करती है। इसे प्लगइन के साथ या
+`npx skills add e2e-inc/e2e --skill create-verification-skill` से इंस्टॉल करें,
+फिर एजेंट से `/create-verification-skill` के लिए कहें। प्लगइन से इंस्टॉल होने
+पर, यह Claude Code में `/e2e:create-verification-skill` और Codex में
+`$e2e:create-verification-skill` होती है। यह `disable-model-invocation: true`
+सेट करती है, इसलिए यह तभी लोड होती है जब इसे बुलाया जाए।
 
-मॉडल कॉल की डिटेल चाहिए, तो एजेंट `--ai-trace` लगाता है और ट्रेस
-[unbox-ai](/debugging#agent-steps) से पढ़ता है। फ़्लो की हर मॉडल कॉल पकड़नी
-हो, तो साथ में `--no-cache` भी लगाएँ। रॉ ट्रेस को एजेंट के कॉन्टेक्स्ट में न
-खोलें। उसमें प्रॉम्प्ट बार-बार दोहराए जाते हैं, और वह कई मेगाबाइट का हो सकता
-है।
-
-## अपने ऐप के लिए वेरिफ़िकेशन स्किल बनाएँ
-
-e2e स्किल रनर सिखाती है, आपका ऐप नहीं। आपका ऐप सिखाने के लिए
-`create-verification-skill` स्किल प्रोजेक्ट में ही
-`.agents/skills/verify-<app>/` स्किल लिख देती है। आपको सौंपने से पहले वह उसे
-एक बार टेस्ट भी कर लेती है।
-
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill create-verification-skill
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill create-verification-skill
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill create-verification-skill
-```
-</CodeGroup>
-
-फिर एजेंट से `/create-verification-skill` चलाने को कहें।
-
-<Accordion title="बनी हुई स्किल में क्या होता है">
-- आपके कॉन्फ़िग से ली गई लॉन्च और doctor कमांड।
-- ऐप चलाने के दो तरीके: लाइव `e2e mcp` सेशन और टेस्ट।
-- किसी प्रूफ़ के लिए कौन-सा सबूत रखना है।
-- एक फ़ीचर मैप, जिसमें हर फ़ीचर का एक `e2e explore` चार्टर होता है। इससे
-  [Bug Bash](/explore) इस मैप के हर फ़ीचर पर फैल जाता है।
-
-बनी हुई स्किल में सिर्फ़ वही बातें होती हैं जो आपके ऐप पर लागू होती हैं।
-बाकी के लिए वह e2e स्किल का लिंक दे देती है। यह poteto के pstack की
+जनरेट की गई स्किल में आपके कॉन्फ़िग के लॉन्च और डॉक्टर कमांड, ऐप चलाने के दोनों
+तरीक़े (लाइव `e2e mcp` सेशन और टेस्ट), प्रूफ़ में रखे जाने वाले सबूत, और एक
+फ़ीचर मैप होता है जिसमें हर फ़ीचर के लिए एक `e2e explore` चार्टर होता है, ताकि
+[Bug Bash](/explore#bug-bashes) उस मैप से फैल सके। यह poteto के pstack की
 [create-verification-skill](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill)
-पर बनी है। इसमें हाथ से बने हार्नेस की जगह e2e है।
-</Accordion>
+पर आधारित है, जहाँ हाथ से बने हार्नेस की जगह e2e है।
 
-## मौजूदा टेस्ट सूट माइग्रेट करें
+## मौजूदा सूट माइग्रेट करें
 
-`migrate-to-e2e` स्किल Playwright, Cypress, Selenium, Appium, Detox, Maestro
-या TesterArmy सूट को e2e पर ले आती है, हर सेशन में एक हिस्सा। पुराना सूट नए
-टेस्ट के साथ चलता रहता है, इसलिए आप किसी भी सेशन के बाद रुक सकते हैं।
+`e2e` स्किल आपके एजेंट को सीधे `node_modules/e2e/docs/migrate/` में मौजूद रनर
+की बंडल्ड माइग्रेशन गाइड पर भेजती है और जब तक आप एक-एक हिस्सा पोर्ट करते हैं,
+पुराने सूट को e2e के साथ चलाए रखती है।
+[एजेंट से सूट माइग्रेट करवाएँ](/migrate#let-an-agent-migrate-the-suite) देखें।
 
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
+## डेस्कटॉप ऐप इस्तेमाल करें
 
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
+`e2e mcp` रजिस्टर होने पर (प्लगइन या आपके क्लाइंट कॉन्फ़िग के ज़रिए), एजेंट बिना
+किसी e2e प्रोजेक्ट या कॉन्फ़िग के आपके कंप्यूटर पर एक नेटिव ऐप चला सकता है, जैसे
+"open the calculator and compute 12 x 34"। MCP सर्वर के निर्देश एजेंट को
+`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}` कॉल करने,
+ऐक्सेसिबिलिटी ट्री से कंट्रोल को टेक्स्ट के रूप में पढ़ने, और उन पर एक्शन लेने को
+कहते हैं जबकि ज़्यादातर ऐप्स में आपका पॉइंटर और कीबोर्ड खाली रहते हैं। यह वहीं
+चलता है जहाँ [डेस्कटॉप इंजन](/desktop) चलता है, और पहला सेशन एजेंट को एक बार
+`~/.e2e/engines` में इंजन इंस्टॉल करने के लिए कहता है।
 
-```bash bun
-bunx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-</CodeGroup>
-
-फिर एजेंट से `/migrate-to-e2e` चलाने को कहें। आप जो हिस्सा चुनें, एजेंट उसे
-पोर्ट करता है। हर पोर्ट किया टेस्ट वह हर टारगेट पर तीन बार चलाता है।
-`MIGRATION.md` फ़ाइल में प्रोग्रेस लिखी जाती है, ताकि अगला सेशन वहीं से शुरू
-हो। चाहें तो एजेंट ऐप में कुछ देर के लिए एक बग डाल सकता है, जैसे चेकआउट का
-गलत टोटल। फिर वह देखता है कि दोनों सूट उस पर फ़ेल होते हैं या नहीं। पुराना
-टेस्ट एजेंट तभी हटाता है जब आप कन्फ़र्म करें। शुरुआत में वह आपके रनर की
-माइग्रेशन गाइड पढ़ता है:
-[Playwright](/migrate/playwright), [Cypress](/migrate/cypress),
-[Selenium](/migrate/selenium), [Appium](/migrate/appium), [Detox](/migrate/detox),
-[Maestro](/migrate/maestro) या [TesterArmy](/migrate/testerarmy)।
+यह कंट्रोल से बने ऐप्स के लिए सही है: बटन, लिस्ट, फ़ॉर्म, और सेटिंग्स स्क्रीन।
+जो कंटेंट ऐप खुद ड्रॉ करता है, जैसे स्प्रेडशीट का सेल ग्रिड या डिज़ाइन कैनवास, वह
+ऐक्सेसिबिलिटी ट्री में नहीं होता। macOS पर, बैकग्राउंड में मौजूद ऐप Bold और Save
+जैसे कमांड बंद कर देता है, इसलिए डॉक्यूमेंट एडिट करने के लिए एजेंट ऐप को सामने
+लाता है: आपका पॉइंटर खाली रहता है, लेकिन जब ऐप सामने होता है तब आपकी टाइपिंग उस
+ऐप में जाती है।
 
 ## आगे
 
 <CardGroup cols={2}>
-  <Card title="CLI रेफ़रेंस" icon="terminal" href="/reference/cli">
-    init, guide, mcp और run, एक-एक फ़्लैग के साथ।
+  <Card title="MCP सर्वर रेफ़रेंस" icon="book" href="/reference/mcp">
+    हर टूल, फ़्लैग, सेशन नियम, और एरर कोड।
   </Card>
-  <Card title="रन की डीबगिंग" icon="bug" href="/debugging">
-    रिपोर्ट, आर्टिफ़ैक्ट और एजेंट फ़्लैग।
+  <Card title="रन डीबग करना" icon="bug" href="/debugging">
+    रिपोर्ट, आर्टिफ़ैक्ट, और एजेंट फ़्लैग।
   </Card>
 </CardGroup>

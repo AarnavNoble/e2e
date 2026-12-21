@@ -170,6 +170,70 @@ przebieg nie dokończył. Kod wyjścia samego ponownego uruchomienia uwzględnia
 tylko to, co ono uruchomiło. Dowody każdej próby prowadzą do jej własnych
 plików.
 
+## Artefakty pull requesta
+
+Przekaż `artifact` do `github()`, żeby opublikować raport na karcie
+**Artifacts** pull requesta z użyciem tego samego uprawnienia
+`pull-requests: write` i `GITHUB_TOKEN`. Użyj `htmlReport()` z
+[`@e2e-dev/html-reporter`](/html-report), żeby opublikować interaktywny
+raport HTML (`type: 'embedded_html'`):
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { htmlReport } from '@e2e-dev/html-reporter';
+import { github } from '@e2e-dev/github';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  reporters: ['list', github({ artifact: htmlReport() })],
+} satisfies E2EConfig;
+```
+
+`htmlReport()` renderuje stronę w pamięci (nie wymaga pliku na dysku) i
+domyślnie używa `media: 'screenshots'`, osadzając pliki zrzutów ekranu przy
+pominięciu plików artefaktów wideo, pobrań i logów (zamaskowane wpisy
+`appLog` zapisane w dokumencie raportu nadal pojawiają się w panelu App
+log). Możesz nadal zostawić `htmlReporter()` w `reporters` z domyślnymi
+linkowanymi mediami, jeśli chcesz mieć także `.e2e/report.html` i nagrania
+wideo w artefakcie workflowu.
+
+- **Wbudowany artefakt Markdown:** przekaż `artifact: 'markdown'`, żeby
+  opublikować to samo podsumowanie Markdown jako artefakt pull requesta typu
+  `generic`.
+- **Własny artefakt HTML lub Markdown:** przekaż dowolną funkcję
+  `(run, signal) => ({ format: 'html' | 'markdown', body, name? })`
+  (zwrócenie `undefined` pomija publikację). Przy ponownym uruchomieniu
+  `--last-failed` obiekt `run` zawiera już połączone wyniki, więc artefakt
+  zgadza się z komentarzem.
+- **Własna nazwa:** przekaż
+  `artifact: { report: htmlReport(), name: 'Checkout E2E' }` albo
+  `htmlReport({ name: 'Checkout E2E' })`. Bez jawnej nazwy reporter nazywa
+  artefakty HTML `e2e report` (a Markdown `e2e summary`), dopisując `key`
+  albo nazwę joba Actions, żeby joby z macierzy i workflowy z wieloma jobami
+  nie nadpisywały się nawzajem. Joby współdzielące ten sam `key` współdzielą
+  też nazwę artefaktu, więc ustaw osobną nazwę `artifact.name` dla każdego
+  joba, jeśli chcesz osobne raporty.
+- **Artefakt bez komentarza:** ustaw `comment: false` obok `artifact`.
+- **Niezależne błędy:** komentarz i artefakt działają niezależnie, więc błąd
+  przy jednym nigdy nie ukrywa wiersza podsumowania drugiego.
+
+<Warning>
+Artefakt HTML pull requesta zawiera pełny raport, zamaskowane fragmenty kodu
+testów oraz (przy `media: 'screenshots'` lub `'embed'`) niezamaskowane
+piksele zrzutów ekranu lub wideo. Każdy push dodaje nową wersję w pull
+requeście. Sprawdź, co twoje testy pokazują na ekranie, zanim opublikujesz
+artefakty w publicznych repozytoriach; dla HTML z samym tekstem użyj
+`htmlReport({ media: 'none' })`.
+</Warning>
+
+<Note>
+GitHub Pull Request Artifacts jest w public preview na github.com.
+Recenzenci widzą kartę **Artifacts** po włączeniu „Pull Request Artifacts”
+w GitHub Feature Preview; reporter nadal publikuje obok tego komentarz w
+pull requeście, chyba że ustawisz `comment: false`.
+</Note>
+
 ## Joby z macierzą
 
 Reporter znajduje swój komentarz po projekcie, workflowie i jobie, a te są
@@ -204,6 +268,7 @@ opublikować komentarza, jeden wiersz pod podsumowaniem podaje powód:
 | Sytuacja | Co się dzieje |
 | --- | --- |
 | Poza GitHub Actions | Nic nie zostaje zapisane. Wiersz o tym informuje. |
+| Przerwany przebieg (Ctrl-C lub anulowanie w CI) | Podsumowanie joba zostaje zapisane. Komentarz w pull requeście pozostaje bez zmian, żeby anulowany przebieg go nie nadpisał. Scalony raport jest pomijany tylko wtedy, gdy przerwano każdy shard. |
 | Przebieg workflowu uruchomiony przez `push`, `schedule` lub `workflow_dispatch` | Podsumowanie joba zostaje zapisane. Nie ma pull requesta, w którym można dodać komentarz. |
 | Brak `GITHUB_TOKEN` w `env` kroku | Podsumowanie joba zostaje zapisane. Wiersz pokazuje linię do dodania. Reporter odczytuje też `GH_TOKEN`. |
 | Zdarzenie `pull_request` z forka | Token jest tylko do odczytu, więc publikowanie kończy się błędem. Wiersz podaje przyczynę. |

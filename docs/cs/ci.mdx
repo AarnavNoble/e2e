@@ -1,15 +1,16 @@
 ---
 title: Průběžná integrace
 sidebarTitle: Nastavení CI
-description: Spouštěj e2e na GitHub Actions, nasazeních Vercelu, GitLab CI/CD, Expo Workflows, Bitrise, Codemagicu, Norrixu nebo v jakékoli CI službě, která spouští Node.
+description: "Spouštěj testy e2e v CI na GitHub Actions, Vercelu, GitLab CI/CD, Expo Workflows, Bitrise, Codemagicu, Norrixu nebo v jakékoli CI službě, která spouští Node, s reporty a shardingem."
 "og:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
 "twitter:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
+keywords: [CI, continuous integration, pipeline, sharding]
 ---
 
-e2e běží v každé CI službě, která umí spustit Node 24.8 nebo novější (na Node 22
-verzi 22.22.3 nebo novější), nebo pro webové testy [Bun](/reference/cli#bun) 1.4.3
-nebo novější. Každý job nainstaluje závislosti, spustí aplikaci nebo zařízení,
-spustí testy a nahraje `.e2e/`.
+e2e funguje u každého poskytovatele CI, který spouští Node 24.8+ (22.22.3+ na
+Node 22), nebo [Bun](/reference/cli#bun) 1.4.3+ pro webové testy. Typický job
+nainstaluje závislosti, spustí aplikaci nebo zařízení, spustí `e2e run` a
+nahraje `.e2e/`.
 
 ## Vyber si CI službu
 
@@ -39,50 +40,58 @@ spustí testy a nahraje `.e2e/`.
 
 Pro jinou CI službu zkopíruj workflow pro [GitHub Actions](/ci/github-actions).
 Pokud si chceš pronajímat prohlížeče nebo zařízení z hostované služby, přečti si
-[Hostované prohlížeče a zařízení](/integrations).
+[Integrace](/integrations).
 
 ## Nahrání reportů
 
-Na konci každého jobu nahraj `.e2e/`, i když nějaký test selže. Obsahuje:
+Na konci jobu vždy nahraj `.e2e/`, i když testy selžou:
 
 | Cesta | Co obsahuje |
 | --- | --- |
-| `report.json` | Report běhu z každého běhu, který se dostane až k testům |
-| `junit.xml` | S reporterem `junit` (`--reporter list,junit`): výsledky, testy vynechané [filtrem testů](/filters) jako přeskočené a selhání při startu, například `APP_UNREACHABLE` v sadě `run` |
-| `results/` | Stránky trasování, snímky obrazovky a výpisy obrazovky každého testu. S `--video` také video pro každý cíl, jehož engine umí nahrávat |
+| `report.json` | Kompletní JSON report běhu |
+| `junit.xml` | JUnit XML (s `--reporter list,junit`), včetně vyfiltrovaných testů jako přeskočených a selhání při startu |
+| `results/` | Stránky trasování, snímky obrazovky, výpisy obrazovky a videa (s `--video`) |
 
-Nasměruj integraci testovacích reportů ve své CI službě na `.e2e/junit.xml`.
-Na GitLabu `junit.xml` navíc odkazuje na snímek obrazovky každého selhání, takže se zobrazí v reportu testů.
-Umístění `.e2e/` změníš volbou [`output`](/reference/config#output).
+Nasměruj zobrazení testovacích reportů u svého poskytovatele CI na
+`.e2e/junit.xml`. Na GitLabu `junit.xml` automaticky vkládá odkazy na snímky
+obrazovky selhání přímo do reportu. Umístění `.e2e/` můžeš změnit volbou
+[`output`](/reference/config#output).
 
 ## Přihlašovací údaje k modelu
 
-Dej jobu přihlašovací údaj, který tvůj poskytovatel potřebuje, například
-`AI_GATEWAY_API_KEY` (viz [Modely](/models)). Testy, které nikdy nepoužívají
-`agent`, žádný nepotřebují.
+Předej API klíč, který tvůj poskytovatel očekává, například
+`AI_GATEWAY_API_KEY` (viz [Modely](/models)). Sady testů jen s lokátory
+žádný klíč modelu nepotřebují.
+
+Klíč můžeš vynechat, pokud se každý `agent.act` přehrává z
+[commitnuté cache](/cache#commit-the-replay-cache) a všechny kontroly používají
+lokátory. Chybějící nebo zastaralá nahrávka, která přepne na živé spuštění,
+`agent.assert` a `agent.waitFor` potřebují explicitní `model`. Bez něj volání
+selže s `MODEL_UNAVAILABLE`. S `--no-cache` vestavěný agent zkontroluje
+dostupnost modelu před prvním krokem.
 
 <Warning>
-Každý job, který má klíč, ho předává kódu, který spouští: testům, konfiguraci
-a závislostem. Klíč dávej jen buildům větví, kterým důvěřuješ. Nedůvěryhodný
+Každý job s API klíčem ho zpřístupňuje tvému testovacímu kódu, konfiguraci a
+závislostem. Tajné klíče dávej jen větvím, kterým důvěřuješ. Nedůvěryhodný
 kód z pull requestů spouštěj bez tajných klíčů a bez tokenů s právem zápisu.
 Viz [Zabezpečení](/security).
 </Warning>
 
-Klíče drž v CI secrets a kde to jde, nastav limity útraty. GitHub nepředává
-secrets pull requestům z forků.
+Klíče ukládej v CI secrets a kde to tvůj poskytovatel podporuje, nastav
+limity útraty. GitHub Actions automaticky nepředává secrets pull requestům z
+forků.
 
 ## Co se v CI mění
 
-Režim CI je zapnutý, když má `CI` jinou hodnotu než prázdný řetězec, `0` nebo
-`false`. Pokud chceš tyto výchozí hodnoty lokálně, spusť `CI=1 npx e2e run`:
+Režim CI se zapne, kdykoli má proměnná prostředí `CI` jinou hodnotu než
+prázdný řetězec, `0` nebo `false`. Pokud chceš chování CI vyzkoušet lokálně,
+spusť `CI=1 npx e2e run`.
 
-| Nastavení | Lokálně | CI |
-| --- | --- | --- |
-| `retries` | `0` | `1` |
-| `workers` | polovina tvých jader | `1` |
-| `cache`, pokud není nastaveno | `read-write` | `read-only` |
-| `.only` | povoleno | odmítnuto s `ONLY_IN_CI` |
-| `command.reuseExisting` | respektováno | ignorováno, s upozorněním |
+Ve výchozím nastavení používá e2e jednoho workera, selhané testy opakuje
+jednou a čte cache bez zápisu. CI odmítá zaměřené testy (`.only`) v souborech
+a na řádcích vybraných argumenty souborů a `--selection`. Také ignoruje
+`command.reuseExisting`. Podrobnosti najdeš v
+[výchozím nastavení CI](/reference/config#ci).
 
 Výchozí počet workerů a opakování změníš přepínači:
 
@@ -106,21 +115,21 @@ Pokud nechceš z CI odesílat žádnou [telemetrii](/telemetry#in-ci), přidej
 ## Mobilní joby
 
 Bez [služby s hostovanými zařízeními](/mobile#hosted-devices) potřebuje
-každá platforma vlastní stroj, build a zařízení:
+každá platforma vlastní stroj, sestavení a zařízení:
 
 | | iOS | Android |
 | --- | --- | --- |
 | Stroj | macOS s Xcode a runtimem simulátoru | Linux s KVM (vnořená virtualizace) |
-| Build | Release `.app` pro simulátor, bez podepisování | Release `.apk` |
+| Sestavení | Release `.app` pro simulátor, bez podepisování | Release `.apk` |
 | Zařízení | Spuštěný simulátor | Spuštěný emulátor |
 
-Na obou platformách udělej Release build. Debug build React Native nebo Expo
-načítá JavaScript z Metra, které tyto joby nespouštějí, takže se otevře
-na chybové obrazovce. Příklady používají projekt React Native se složkami `ios/`
-a `android/` v repozitáři. U projektu Expo bez nich nejdřív spusť
-`npx expo prebuild`.
+Na obou platformách udělej Release sestavení. Debug sestavení React Native
+nebo Expo načítá JavaScript z Metra, které tyto joby nespouštějí, takže se
+otevře na chybové obrazovce. Příklady používají projekt React Native se
+složkami `ios/` a `android/` v repozitáři. U projektu Expo bez nich nejdřív
+spusť `npx expo prebuild`.
 
-Nainstaluj build a pak spusť sadu testů:
+Nainstaluj sestavení a pak spusť sadu testů:
 
 <CodeGroup>
 ```bash npm
@@ -156,8 +165,8 @@ bunx e2e run --target android --reporter list,junit
 
 Příkazy předpokládají dva cíle s názvy `ios` a `android`, každý s enginem
 `mobile()` a `bundleId` aplikace. Viz
-[Nasměrování na aplikaci](/mobile#point-at-your-app). Pokud má build instalovat
-sada testů, nastav `app.appPath` a zavolej `device.installApp()`.
+[Nasměrování na aplikaci](/mobile#point-at-your-app). Pokud má sestavení
+nainstalovat sada testů, nastav `app.appPath` a zavolej `app.install()`.
 
 Tato pravidla platí v každé službě:
 
@@ -186,66 +195,56 @@ Tato pravidla platí v každé službě:
 
 ## Blokování pull requestů
 
-Každý nenulový návratový kód shodí job, včetně selhaného agentního kroku.
-Pokud chceš při neúspěšném běhu blokovat merge, nastav job s e2e jako
-povinnou kontrolu. [Ladění běhu](/debugging#read-the-failure) uvádí všechny
-návratové kódy a jestli pomůže job spustit znovu.
+Každý nenulový návratový kód shodí job, včetně selhaných kroků agenta. Nastav
+job s e2e jako povinnou kontrolu, aby při selhání blokoval merge; nespoléhej
+se jen na počítání selhaných testů v souboru reportu, protože to přehlédne
+chyby na úrovni běhu. Návratové kódy najdeš v
+[Chybách](/reference/errors#exit-codes).
 
-Aby byly kontroly předvídatelné:
+Aby byly kontroly pull requestů rychlé a předvídatelné:
 
-- Dej každému `agent.act` jeden [atomický úkol](/core-concepts#goals). Pak
-  jeho výsledek ověř asercí lokátoru nebo `agent.assert`.
-- [Commitni replay cache](/cache#commit-the-replay-cache). Přehraný
-  `agent.act` nevolá model. S vestavěným agentem volá model chybějící záznam
-  v cache, předání řízení i každé hodnocení agenta (`agent.assert`,
-  `agent.waitFor`, `agent.extract`).
-- Hlídej nestabilní (flaky) testy. Report označí test, který projde jen
-  při opakování v CI, jako nestabilní.
-- Přidej `--max-failures <n>`, aby se běh zastavil po daném počtu selhaných
-  testů a rozbité nasazení neutrácelo volání modelu za každý zbývající krok.
-  Job skončí s kódem 1.
-- Přidej `--max-duration <ms>`, abys omezil dobu běhu testů; čas se začne
-  počítat se startem testů, ne během startu aplikace. Job skončí s kódem 1.
+- Dej každému `agent.act` kroky k jednomu [úkolu](/core-concepts#goals), po
+  němž následuje aserce lokátoru nebo `agent.assert`.
+- [Commitni replay cache](/cache#commit-the-replay-cache), aby se zaznamenané
+  kroky `agent.act` přehrávaly s nulovým počtem volání modelu. (Chybějící
+  záznamy v cache, předání řízení a hodnocení agenta model stále volají.)
+- Hlídej nestabilní (flaky) testy: e2e označí jako nestabilní každý test,
+  který projde až při opakování.
+- Použij `--max-failures <n>`, aby se běh při rozbitém nasazení ukončil
+  dřív místo toho, aby pálil volání modelu na každý zbývající test.
+- Použij `--max-duration <ms>`, abys omezil dobu běhu testů (časovač se
+  spustí až se začátkem testů, nezahrnuje start aplikace).
 
 ## Spouštění jen dotčených testů
 
-V pull requestu předej `--changed-since`, aby [filtr testů](/filters) mohl
-vynechat testy, které změna pravděpodobně neovlivní. Když filtr testy
-boduje, jako to dělá rozhodovací filtr, každý cíl spustí nejdřív soubory
-s nejvyšší pravděpodobností selhání. Bez tohoto přepínače, například na `main`,
-běží celá sada testů. Viz [Přidání rozhodovacího filtru](/filters#add-the-decision-filter).
-
-S výchozím jedním workerem v CI určují pořadí souborů jen pásma relevance
-a při shodě rozhoduje pořadí sběru: e2e čte
-[historii časů](#cache-the-timings-history) jen s více než jedním workerem.
-Viz [Nejpravděpodobnější napřed](/filters#start-the-likeliest-first).
+V pull requestu předej `--changed-since`, aby [filtr testů](/filters) přeskočil
+testy, které diff pravděpodobně neovlivní, a spustil nejdřív nejrizikovější
+soubory. Bez tohoto přepínače (například na `main`) běží celá sada testů. Viz
+[Přidání rozhodovacího filtru](/filters#add-the-decision-filter).
 
 ## Cache historie časů
 
-S více než jedním workerem spouští `e2e run` nejdřív nejdelší soubory, hned
-po souborech, pro které nemá žádný čas, a řídí se přitom `<output>/timings.json` (ve výchozím nastavení `.e2e/timings.json`): pár KB, které
-běh aktualizuje, když aspoň jeden soubor proběhl celý. Čerstvý checkout v CI
-ho nemá, takže ho před během obnov z CI cache a po běhu ho ulož.
-Krok najdeš u [GitHub Actions](/ci/github-actions#cache-the-timings-history).
+Při běhu s více workery používá `e2e run` soubor `<output>/timings.json` (ve
+výchozím nastavení `.e2e/timings.json`), aby spustil nejpomalejší testovací
+soubory jako první. Tento soubor ukládej a obnovuj v CI cache, aby si toto
+zrychlení zachovaly i čerstvé checkouty. Příklad najdeš u
+[GitHub Actions](/ci/github-actions#cache-the-timings-history).
 
-- Soubor je jen doporučující. Chybějící, poškozený nebo neplatný soubor se
-  bere jako žádná historie a běh se vrátí k předchozímu `report.json`.
-  Obnovený soubor může změnit pořadí souborů, nikdy výsledek.
-- Běh změří čas souboru, jen když ho spustil celý. Běh s `--grep` nebo
-  `--last-failed` nechá záznam souboru, který spustil jen zčásti, beze změny.
-- CI má ve výchozím nastavení jeden worker. Aby to mělo přínos, nastav
-  [`workers`](/reference/config#workers) nebo předej `--workers`.
-- Jako klíč cache použij větev, s `main` jako záložní hodnotou, aby nový
-  pull request začínal z historie `main`. Se [shardingem](#sharding) přidej do klíče
-  index shardu.
-- `--timings <file>` čte a zapisuje jinou cestu.
+- Je čistě doporučující: chybějící nebo neplatný soubor nikdy neovlivní
+  výsledky testů.
+- Částečné běhy (`--grep`, `--last-failed`) nepřepisují časy u souborů,
+  které nespustily celé.
+- Jako klíč cache použij větev s `main` jako záložní hodnotou (a pokud
+  používáš [sharding](#sharding), přidej index shardu).
+- Nezapomeň, že CI má ve výchozím nastavení `workers: 1`; pro paralelizaci
+  nastav `workers` nebo předej `--workers`.
 
 ## Sharding
 
-`--shard <index/total>` spustí jednu část sady testů. Každý job spouští stejný
-příkaz s vlastním indexem a každý stroj dělí sadu stejným způsobem. Shard bez
-testu selže s `NO_TESTS`. Pokud matice může mít víc shardů než testů, přidej
-`--pass-with-no-tests`. Pravidla dělení najdeš v
+Předej `--shard <index/total>`, abys rozdělil sadu testů mezi paralelní CI
+joby. Každý stroj dělí sadu deterministicky. Pokud může shard skončit bez
+jediného testu (například matice širší než sada testů), přidej
+`--pass-with-no-tests`. Podrobnosti k dělení najdeš v
 [referenci CLI](/reference/cli#flags).
 
 Na GitHub Actions spustí matice jeden job pro každý shard:
@@ -259,28 +258,61 @@ jobs:
         shard: [1, 2, 3]
     steps:
       # ...
-      - run: npx e2e run --shard ${{ matrix.shard }}/3 --reporter list,junit
+      - run: npx e2e run --shard ${{ matrix.shard }}/3 --pass-with-no-tests --output .e2e/shard-${{ matrix.shard }}
 ```
 
-`report.json` a `junit.xml` každého shardu nahraj pod názvem s indexem
-shardu. e2e zatím reporty shardů slučovat neumí.
+Pokud chceš selhání jednoho shardu zopakovat před nahráním, spusť
+`e2e run --last-failed` s původním `--output` daného shardu. Vynech `--shard`,
+aby opakovaný běh použil selhání už vybraná z toho shardu.
+
+Pro publikování jednoho společného reportu pro celou matici použij závěrečný
+job:
+
+1. Nahraj výstupní adresář každého shardu s `if: always()`. Zahrň
+   `report.json`, `report-with-reruns.json` (pokud existuje) a `results/`.
+2. Sloučovacímu jobu nastav `needs: e2e` a `if: always()`. Udělej checkout
+   stejné revize, nainstaluj projekt a stáhni artefakty z tohoto běhu a pokusu
+   workflow do samostatných adresářů, například `.e2e/shard-1`, `.e2e/shard-2`
+   a `.e2e/shard-3`.
+3. Nad těmito adresáři spusť [`e2e merge-reports`](/reference/cli#e2e-merge-reports).
+   Přítomný musí být každý shard, včetně prázdných. Celý sloučený adresář
+   nahraj s `if: always()`, aby zůstaly funkční odkazy na trace.
+
+<CodeGroup>
+```bash npm
+npx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash pnpm
+pnpm exec e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash bun
+bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+</CodeGroup>
+
+Publikátory pro pull requesty, například `github()`, konfiguruj jen ve
+sloučovacím jobu, třeba předáním samostatného `--config`. Dej tomuto jobu
+oprávnění publikátoru. Pokud konfiguraci pro sloučení držíš v podadresáři,
+předej absolutní cestu `--output`, aby se report uložil mimo tento adresář.
+Pokud chceš zopakovat selhání z celé matice, stáhni sloučený adresář a předej
+příkazu `run` přepínače `--last-failed --output` s cestou k tomuto adresáři.
 
 ## Opakované spuštění selhání
 
-`--last-failed` spustí jen testy, které v předchozím běhu neprošly, podle
-`report.json` ve výstupním adresáři. Spusť ho ve stejném kroku jako
-první běh:
+`--last-failed` znovu spustí jen testy, které v předchozím běhu selhaly (čte
+je z `.e2e/report.json`). Můžeš ho zřetězit ve stejném kroku CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed
 ```
 
-Opakovaný běh ponechá artefakty prvního běhu a své vlastní zapíše do
-`rerun-<n>/` v adresáři každého testu, takže jeden upload obsahuje obojí.
-Co se počítá jako neprošlé, uvádí [reference CLI](/reference/cli#flags).
-
-Samostatný job nemá na svém runneru žádný report. Nejdřív ho stáhni do
-výstupního adresáře, nebo spusť znovu job, který selhal.
+Opakovaný běh zachová původní artefakty, své vlastní uloží pod `rerun-<n>/` a
+vedle `report.json` zapíše kombinovaný `report-with-reruns.json`. Pokud
+opakování spouštíš v samostatném CI jobu, stáhni `report.json` z předchozího
+jobu (plus `report-with-reruns.json` a `results/`, pokud chceš kompletní
+historii).
 
 ## Co dál
 

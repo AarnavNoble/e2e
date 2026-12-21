@@ -25,8 +25,8 @@ Model çağırmayan deterministik bir test:
 ```ts title="tests/add-todo.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen }) => {
+  await screen.navigate('/todos');
   await screen.getByLabel('New todo').fill('Buy milk');
   await screen.getByRole('button', 'Add').tap();
 
@@ -41,8 +41,8 @@ Aynı uygulama, araya ajan adımları karıştırılmış hâliyle:
 import { describe, test, expect } from 'e2e';
 
 describe('todos', () => {
-  test('the Done filter shows only completed todos', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('the Done filter shows only completed todos', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await agent.act('complete "Buy milk"');
     await agent.waitFor('"Buy milk" is completed and "Walk the dog" is open');
@@ -68,7 +68,7 @@ anlatırsın, örneğin bir indirim kodu uygulamak; hangi kontrolleri kullanaca�
 ajan bulur:
 
 ```ts
-await app.open('/checkout');
+await screen.navigate('/checkout');
 await agent.act('apply the discount code SUMMER');
 ```
 
@@ -144,6 +144,17 @@ zaman aşımına uğrayana kadar yeniden dener. [Screen başvurusuna](/reference
 [expect başvurusuna](/reference/expect#locator-matchers) bak; route, cookie,
 dialog ve indirmeler için [web başvurusu](/reference/web) var.
 
+Bir gönder düğmesi, form yüklenirken etkin kalabilir. Bir kişi seçmek randevu
+saatini açıyorsa göndermeden önce o alanın hazır olmasını bekle.
+
+```ts
+await screen.getByRole('option', 'Ada Lovelace').tap();
+const time = screen.getByLabel('Appointment time');
+await expect(time).toBeEnabled();
+await expect(time).not.toHaveAttribute('readonly');
+await screen.getByRole('button', 'Submit').tap();
+```
+
 ## Birlikte kullan
 
 Eylemleri ve doğrulamaları birbirinden bağımsız seç. Ajan, değişen bir arayüzde
@@ -174,6 +185,11 @@ Testleri `describe` ile grupla; bir grupta ya da testte `tags`, `retries` veya
   çalışır; bu yüzden veriyi bir [fixture](/fixtures) içinde oluştur,
   [kayıtlı bir oturumu](/authentication) geri yükle, doğrudan bir URL aç ya da
   mobilde bir [deep link](/mobile#control-the-device) kullan.
+- **Uygulamayı test açar.** `app.open()` uygulamayı başlatır,
+  `screen.navigate(url)` ise bir sayfa ya da deep link açar. İkisinden biri
+  çağrılmadan yapılan bir `screen` ya da `agent` adımı `APP_NOT_OPEN` ile
+  başarısız olur. `app.open({ restart: true })` uygulamayı yeniden başlatır,
+  `context.storage.clear()` ise boş veriyle kapatır.
 - **Tekrar edeni paylaş.** Tekrarlanan bir locator için `const`, kurulum için
   hook ya da fixture, birkaç testin kullandığı bir ekran için
   [page object](/page-object-model) kullan.

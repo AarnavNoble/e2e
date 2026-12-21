@@ -61,6 +61,12 @@ CI 프로바이더의 테스트 리포트 뷰를 `.e2e/junit.xml`에 연결하�
 프로바이더가 기대하는 API 키를 전달하세요. 예: `AI_GATEWAY_API_KEY`
 ([모델](/models) 참고). 로케이터만 쓰는 스위트는 모델 키가 필요 없습니다.
 
+모든 `agent.act`가 [커밋된 캐시](/cache#commit-the-replay-cache)에서
+리플레이되고 모든 확인이 로케이터를 쓴다면 키를 생략할 수 있습니다. 기록이
+없거나 오래되어 실시간 실행으로 폴백하는 경우와 `agent.assert`, `agent.waitFor`는
+명시적인 `model`이 필요합니다. 없으면 호출이 `MODEL_UNAVAILABLE`로 실패합니다.
+`--no-cache`를 쓰면 내장 에이전트가 첫 스텝 전에 모델을 확인합니다.
+
 <Warning>
 API 키가 있는 잡은 테스트 코드, 설정, 의존성에 키를 노출합니다. 신뢰하는
 브랜치에만 시크릿을 주세요. 신뢰하지 않는 풀 리퀘스트 코드는 시크릿과
@@ -76,8 +82,8 @@ GitHub Actions는 fork 풀 리퀘스트에 시크릿을 넘기지 않습니다.
 로컬에서 CI 동작을 보려면 `CI=1 npx e2e run`을 실행하세요.
 
 기본값으로 e2e는 워커 하나, 실패한 테스트 한 번 재시도, 캐시는 읽기만 하고
-쓰지 않습니다. CI는 포커스된 테스트(`.only`)도 거부하고
-`command.reuseExisting`도 무시합니다. 자세한 내용은
+쓰지 않습니다. CI는 파일 인자와 `--selection`으로 선택된 파일과 줄의 포커스된
+테스트(`.only`)도 거부하고 `command.reuseExisting`도 무시합니다. 자세한 내용은
 [CI 기본값](/reference/config#ci)을 보세요.
 
 워커와 재시도 기본값을 바꾸려면 플래그를 쓰세요:
@@ -153,7 +159,7 @@ bunx e2e run --target android --reporter list,junit
 이 명령은 `ios`와 `android`라는 두 타깃을 가정합니다. 각각 앱의
 `bundleId`를 가진 `mobile()` 엔진입니다.
 [앱을 가리키기](/mobile#point-at-your-app)를 보세요. 스위트가 빌드를
-설치하게 하려면 `app.appPath`를 설정하고 `device.installApp()`를 호출하세요.
+설치하게 하려면 `app.appPath`를 설정하고 `app.install()`을 호출하세요.
 
 서비스마다 이 규칙이 적용됩니다:
 

@@ -1,6 +1,6 @@
 ---
 title: Agent dan persona
-description: Konfigurasikan beberapa agent dalam satu rangkaian tes, tetapkan agent untuk tes tertentu, dan jalankan satu alur dengan setiap persona.
+description: "Konfigurasikan beberapa agent AI bernama dalam satu rangkaian tes, masing-masing dengan model, instruksi, dan tool sendiri, tetapkan tes pada agent tersebut, dan jalankan satu alur sebagai berbagai persona."
 "og:image": "https://e2e.com/docs/images/og/agents.png?v=94dc88725f"
 "twitter:image": "https://e2e.com/docs/images/og/agents.png?v=94dc88725f"
 ---
@@ -114,14 +114,14 @@ terdekat yang berlaku: pemanggilan, tes, grup yang menaunginya, lalu eksekusi.
 import { describe, test } from 'e2e';
 
 describe('checkout as a first-time buyer', { agent: 'buyer' }, () => {
-  test('pays for one item', async ({ app, agent }) => { /* ... */ });
+  test('pays for one item', async ({ agent }) => { /* ... */ });
 
   describe('refunds', { agent: 'admin' }, () => {
     test('refunds the order', async ({ agent }) => { /* ... */ });
   });
 
-  test('reorders, and the admin approves', async ({ app, agent }) => {
-    await app.open('/orders');
+  test('reorders, and the admin approves', async ({ agent, screen }) => {
+    await screen.navigate('/orders');
     await agent.act('reorder the most recent order');
     // The admin's act call sees what the earlier steps of this test did.
     await agent.act('approve the pending reorder', { agent: 'admin' });
@@ -150,8 +150,8 @@ persona:
 import { describe, test } from 'e2e';
 
 describe('checkout', { agent: ['buyer', 'admin'] }, () => {
-  test('pays for one item', async ({ app, agent }) => { /* runs once per persona */ });
-  test('applies a promo code', async ({ app, agent }) => { /* ... */ });
+  test('pays for one item', async ({ agent }) => { /* runs once per persona */ });
+  test('applies a promo code', async ({ agent }) => { /* ... */ });
 });
 ```
 

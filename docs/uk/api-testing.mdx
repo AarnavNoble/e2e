@@ -17,15 +17,18 @@ const User = z.object({ id: z.number(), name: z.string() });
 test('GET /api/users returns the seeded users', async ({ request }) => {
   const response = await request.get('/api/users');
   expect(response).toBeOK();
-  expect(response.headers['content-type']).toContain('application/json');
+  expect(response.headers.get('content-type')).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
-Кожен запит потрапляє у звіт окремим кроком, наприклад `GET /api/users`, і
-завершує тест помилкою, якщо виконується довше за `actionTimeout`.
+Кожен запит з'являється у звіті окремим кроком, наприклад `GET /api/users`, і
+завершується, щойно надходять заголовки відповіді. З опцією `integrity` крок і
+його тайм-аут також охоплюють зчитування й перевірку всього тіла відповіді.
+Зчитуйте тіло один раз або викличте `response.clone()` перед зчитуванням, щоб
+отримати другу копію.
 
 Матчер [`toBeOK`](/reference/expect#tobeok) вимагає статусу 2xx. У разі збою
 він виводить код статусу, а також origin і шлях відповіді.
@@ -48,6 +51,46 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 [`expect.poll`](/reference/expect#polling-a-value), щоб повторювати запит, доки
 матчер не пройде.
 
+## Параметри запиту, форми та завантаження файлів
+
+Параметр `params` додає query-параметри до URL. Поле `body` приймає текст,
+форми формату multipart або URL-encoded, `Blob`, байти чи потік (stream).
+Передаючи потік, задайте `duplex: 'half'`. Потокові завантаження завершуються
+помилкою на редиректах 301, 302, 307 і 308. Лише 303 перенаправляє завантаження
+на GET без тіла.
+
+Тіла форм самі задають свій тип вмісту (content type). Текст використовує
+`text/plain;charset=UTF-8`, якщо ви не вказали інший тип вмісту. `Blob`
+надсилає свій `type`. Байти не мають типу вмісту, доки ви не задасте його в
+`headers`.
+
+```ts title="tests/reports-api.e2e.ts"
+import { test, expect } from 'e2e';
+import { z } from 'zod';
+
+test('attaches a report to an open order', async ({ request }) => {
+  const orders = await request.get('/api/orders', { params: { status: 'open', page: 1 } });
+  const [order] = expect(await orders.json()).toMatchSchema(z.array(z.object({ id: z.number() })));
+
+  const upload = new FormData();
+  upload.append('report', new Blob(['id,total\n1,42\n'], { type: 'text/csv' }), 'report.csv');
+  const attached = await request.post(`/api/orders/${order!.id}/reports`, { body: upload });
+  expect(attached).toBeOK();
+});
+```
+
+Для надсилання форми передайте `URLSearchParams` у `body`. Назва кроку ніколи не
+показує query-рядок, тому токен у `params` не потрапляє у звіт. Усі підтримувані
+типи тіла перелічено в [параметрах `request`](/reference/request#options).
+
+Якщо виклик лише готує стан, перевіряйте його через
+[`toBeOK`](/reference/expect#tobeok), щоб відхилена сервером підготовка падала
+одразу тут, а не на пізнішому кроці:
+
+```ts
+expect(await request.post('/api/orders', { json: order })).toBeOK();
+```
+
 ## Авторизовані запити
 
 Фікстура `request` не надсилає cookies браузера автоматично. Щоб викликати API
@@ -58,8 +101,8 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/web';
 
-test('lists my orders', async ({ app, context, request }) => {
-  await app.open('/sign-in');
+test('lists my orders', async ({ context, request, screen }) => {
+  await screen.navigate('/sign-in');
   // ...sign in through the UI...
   const cookies = await context.cookies('/api/orders');
   const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
@@ -84,16 +127,16 @@ import { defineEngine } from 'e2e/engine';
 const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
 
 export default {
-  targets: [{ name: 'api', engine: empty }],
+  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
 } satisfies E2EConfig;
 ```
 
-Цей таргет не має застосунку, який потрібно відкривати. Передавайте в `request`
-абсолютний URL, наприклад зі змінної середовища:
+Параметри `app.url` та [`app.command`](/reference/config#command) працюють так
+само, як на будь-якому іншому таргеті: e2e запускає команду, чекає на
+доступність URL і формує шляхи `request` відносно нього. Без `app.url`
+передавайте в `request` абсолютний URL.
 
-```ts
-const response = await request.get(`${process.env.API_URL}/api/users`);
-```
+Цей таргет не має екрана, тому `app.open()` і `screen` завершуються помилкою.
 
 ## Що далі
 

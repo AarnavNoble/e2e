@@ -31,8 +31,8 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode, na maajenti wengine wanaosoma `.agents/skills` |
 | `.claude/skills/e2e/` | Claude Code. Ni symlink ya `.agents/skills/e2e/` zote mbili zikisakinishwa. |
 
-`init` huandika `SKILL.md` na marejeleo ya mada humo, na
-[`e2e upgrade`](/reference/cli#e2e-upgrade) huyaweka katika toleo la sasa.
+`init` huandika `SKILL.md` humo, na
+[`e2e upgrade`](/reference/cli#e2e-upgrade) huiweka katika toleo la sasa.
 Pia huongeza kielekezi kwenye `AGENTS.md` (na kwenye `CLAUDE.md`, pamoja na
 njia ya `.claude/skills`), na huunda faili hiyo ikihitajika, ili prompt kama
 "add a test for checkout" itumie skill:
@@ -42,13 +42,14 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 ```
 
 Bila `init`, sakinisha skill kwa `npx skills add e2e-inc/e2e` na uongeze
-mstari huo mwenyewe, au chapisha skill kwa `npx e2e guide [topic]`. Kifurushi
-pia kinakuja na nyaraka hizi bila mtandao ndani ya `node_modules/e2e/docs/`.
+mstari huo mwenyewe, au soma `node_modules/e2e/skills/e2e/SKILL.md` moja kwa
+moja. Skill ina kanuni zisizo dhahiri na inaelekeza kwenye nyaraka kamili
+zinazokuja bila mtandao ndani ya `node_modules/e2e/docs/`.
 
-Claude Code, Codex, na Cursor pia wanaweza kusakinisha skill nne za e2e kama
-[plugin](/reference/cli#plugins-and-skill-registries), na pnpm inaweza
-[kuunganisha skill](/reference/cli#skills-linked-by-pnpm) badala ya kuweka
-nakala.
+Claude Code, Codex, na Cursor pia wanaweza kusakinisha skill mbili za e2e na
+seva ya MCP kama [plugin](/reference/cli#plugins-and-skill-registries), na
+pnpm inaweza [kuunganisha skill](/reference/cli#skills-linked-by-pnpm) badala
+ya kuweka nakala.
 
 ## Mwache ajenti atumie programu
 
@@ -147,12 +148,13 @@ Kila test hukagua tabia moja: andaa hali ya kuanzia, tenda kuelekea lengo
 moja, kisha kagua matokeo mwishoni.
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -173,9 +175,9 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
   yao, na `expect` hujaribu tena hadi timeout yake.
 - **Session tofauti kwa kila mtumiaji, na hakuna siri ndani ya test.**
   [Test ya maandalizi](/authentication) huingia kwa `credentials.user(name)`
-  na kuhifadhi session ya mtumiaji huyo. Mtiririko kama chat
-  [hufungua session ya pili](/reference/context#create), ambayo hupata
-  siri zake kupitia `launch({ secrets })`.
+  na kuhifadhi session ya mtumiaji huyo. Test ya chat huorodhesha
+  `sessions: ['reviewer']` katika chaguo zake na kurejesha session ya mtumiaji
+  wa pili kwa [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch).
 
 Wakati wa kurudia rudia, ajenti huendesha test anayoihariri pekee, kwa namba
 ya mstari, kama `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`,
@@ -203,10 +205,11 @@ zamu za mwisho za ajenti, na skrini wakati wa kushindwa.
 - **Skrini iliyoshindwa yenyewe.** `open_session {test: "tests/checkout.e2e.ts:12"}`
   [huendesha test ndani ya session](/reference/mcp#running-a-test) na
   kusimama pale iliposhindwa. Ajenti hurekebisha mstari hapo hapo.
-- **Wito mmoja mmoja wa modeli.** Ajenti huendesha tena kwa
-  `--ai-trace --no-cache` na husoma matokeo kwa
-  [unbox-ai](/debugging#agent-steps), kamwe si `ai-trace.json` ghafi: hurudia
-  prompt katika zamu mbalimbali na inaweza kufikia megabaiti kadhaa.
+- **Wito mmoja mmoja wa modeli.** Kukiwa na `@e2e-dev/otel` iliyosakinishwa,
+  ajenti huendesha tena kwa `--ai-trace --no-cache` na kuhoji
+  [span za OpenTelemetry](/reference/cli#output) katika `ai-trace.json` kwa
+  `jq`. Hasomi faili ghafi kamwe, kwa sababu inarudia prompt katika zamu
+  mbalimbali na inaweza kufikia megabaiti kadhaa.
 
 ## Tengeneza skill ya uthibitishaji kwa programu yako
 
@@ -217,7 +220,8 @@ ya kumaliza. Isakinishe kwa plugin au kwa
 `npx skills add e2e-inc/e2e --skill create-verification-skill`, kisha mwombe
 ajenti `/create-verification-skill`. Ikisakinishwa kwa plugin, ni
 `/e2e:create-verification-skill` kwenye Claude Code na
-`$e2e:create-verification-skill` kwenye Codex.
+`$e2e:create-verification-skill` kwenye Codex. Inaweka
+`disable-model-invocation: true`, hivyo hupakiwa tu inapoitwa.
 
 Skill inayotengenezwa hushikilia amri za kuwasha na za doctor kutoka kwenye
 usanidi wako, njia mbili za kuendesha programu (session hai ya `e2e mcp` na
@@ -229,22 +233,22 @@ ya pstack ya poteto, ikitumia e2e badala ya harness iliyotengenezwa kwa mkono.
 
 ## Hamisha kundi la test lililopo
 
-Skill ya `migrate-to-e2e` huhamisha kundi la test la Playwright, Cypress,
-Selenium, Appium, Detox, Maestro, au TesterArmy kwenda e2e sehemu moja kwa
-kila session, huku kundi la zamani likiendelea kuendeshwa. Angalia
+Skill ya `e2e` inamwelekeza ajenti wako moja kwa moja kwenye mwongozo wa
+uhamishaji uliomo ndani ya runner chini ya `node_modules/e2e/docs/migrate/` na
+huacha kundi la zamani likiendelea kuendeshwa kando ya e2e huku ukihamisha
+sehemu moja kwa wakati. Angalia
 [Mwache ajenti ahamishe kundi la test](/migrate#let-an-agent-migrate-the-suite).
 
 ## Tumia programu ya desktop
 
-Skill ya `desktop-computer-use` humruhusu ajenti kutumia programu asilia
-kwenye kompyuta yako kwa niaba yako, kama "fungua calculator na ukokotoe
-12 × 34". Ajenti hufungua programu kupitia `e2e mcp` bila mradi wala
-usanidi, husoma vidhibiti vyake kama maandishi kutoka kwenye accessibility
-tree, na hutenda juu yake huku pointer na kibodi yako zikibaki huru katika
-programu nyingi. Isakinishe kwa plugin au kwa
-`npx skills add e2e-inc/e2e --skill desktop-computer-use`. Inaendeshwa pale
-[engine ya desktop](/desktop) inapoendeshwa, na session ya kwanza humwambia
-ajenti asakinishe engine mara moja ndani ya `~/.e2e/engines`.
+`e2e mcp` ikiwa imesajiliwa (kupitia plugin au usanidi wa client yako), ajenti
+anaweza kutumia programu asilia kwenye kompyuta yako bila mradi wala usanidi
+wa e2e, kama "fungua calculator na ukokotoe 12 x 34". Maelekezo ya seva ya MCP
+humwambia ajenti aite `open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`,
+asome vidhibiti kama maandishi kutoka kwenye accessibility tree, na atende juu
+yake huku pointer na kibodi yako zikibaki huru katika programu nyingi.
+Inaendeshwa pale [engine ya desktop](/desktop) inapoendeshwa, na session ya
+kwanza humwambia ajenti asakinishe engine mara moja ndani ya `~/.e2e/engines`.
 
 Inafaa programu zilizoundwa kwa vidhibiti: vitufe, orodha, fomu, na skrini za
 mipangilio. Maudhui ambayo programu inajichorea yenyewe, kama gridi ya seli

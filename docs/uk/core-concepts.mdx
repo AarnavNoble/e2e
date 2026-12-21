@@ -25,8 +25,8 @@ description: "Три види кроків у тестах e2e (цілі аге�
 ```ts title="tests/add-todo.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen }) => {
+  await screen.navigate('/todos');
   await screen.getByLabel('New todo').fill('Buy milk');
   await screen.getByRole('button', 'Add').tap();
 
@@ -41,8 +41,8 @@ test('adds a todo', async ({ app, screen }) => {
 import { describe, test, expect } from 'e2e';
 
 describe('todos', () => {
-  test('the Done filter shows only completed todos', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('the Done filter shows only completed todos', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await agent.act('complete "Buy milk"');
     await agent.waitFor('"Buy milk" is completed and "Walk the dog" is open');
@@ -68,7 +68,7 @@ describe('todos', () => {
 елементи керування:
 
 ```ts
-await app.open('/checkout');
+await screen.navigate('/checkout');
 await agent.act('apply the discount code SUMMER');
 ```
 
@@ -144,6 +144,18 @@ await expect(screen.getByRole('status')).toHaveText('10% off');
 [довідку з вебрушія](/reference/web) про перехоплення запитів, cookies, діалогові
 вікна й завантаження файлів.
 
+Кнопка надсилання може залишатися активною, поки форма завантажується. Якщо
+вибір контакту розблоковує поле часу зустрічі, дочекайтеся готовності цього поля
+перед надсиланням.
+
+```ts
+await screen.getByRole('option', 'Ada Lovelace').tap();
+const time = screen.getByLabel('Appointment time');
+await expect(time).toBeEnabled();
+await expect(time).not.toHaveAttribute('readonly');
+await screen.getByRole('button', 'Submit').tap();
+```
+
 ## Поєднання підходів
 
 Обирайте підхід для дій і перевірок незалежно. Доручіть агенту пройти UI, що
@@ -175,6 +187,11 @@ await expect(screen.getByRole('status')).toHaveText('10% off');
   окремій спробі, тож створюйте дані у [фікстурі](/fixtures), відновлюйте
   [збережену сесію](/authentication), відкривайте прямий URL або використовуйте
   мобільний [deep link](/mobile#control-the-device).
+- **Тест сам відкриває застосунок.** `app.open()` запускає його, а
+  `screen.navigate(url)` відкриває сторінку або deep link. Крок `screen` чи
+  `agent` перед цим завершується помилкою `APP_NOT_OPEN`.
+  `app.open({ restart: true })` перезапускає застосунок, а
+  `context.storage.clear()` закриває його з порожніми даними.
 - **Виносьте спільний код.** Використовуйте `const` для повторюваного локатора,
   хук або фікстуру для підготовки та [page object](/page-object-model) для
   екрана, з яким працює кілька тестів.

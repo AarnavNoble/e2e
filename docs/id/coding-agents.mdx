@@ -73,7 +73,7 @@ langkah itu lewat login coding agent Anda sendiri, lihat
 ### Daftarkan server
 
 `e2e init` menawarkan untuk menulis pendaftaran bagi Claude Code, Cursor, dan
-Codex, dan plugin Codex dan Cursor sudah menyertakan servernya. Untuk
+Codex, dan plugin e2e untuk masing-masing sudah menyertakan servernya. Untuk
 menambahkannya secara manual, pasang dependensi Anda dan jalankan klien di
 direktori proyek:
 
@@ -207,11 +207,11 @@ terakhir agent, dan layar saat gagal.
 - **Layar yang gagal itu sendiri.** `open_session {test: "tests/checkout.e2e.ts:12"}`
   [menjalankan tes dalam sesi](/reference/mcp#running-a-test) dan berhenti di
   tempat tes itu gagal. Agent memperbaiki barisnya di sana.
-- **Panggilan model satu per satu.** Agent menjalankan ulang dengan
-  `--ai-trace --no-cache` dan membaca hasilnya dengan
-  [unbox-ai](/debugging#agent-steps), tidak pernah `ai-trace.json` mentah:
-  file itu mengulang prompt di setiap giliran dan dapat membengkak menjadi
-  beberapa megabyte.
+- **Panggilan model satu per satu.** Dengan `@e2e-dev/otel` terpasang, agent
+  menjalankan ulang dengan `--ai-trace --no-cache` dan melakukan kueri pada
+  [span OpenTelemetry](/reference/cli#output) di `ai-trace.json` dengan `jq`.
+  Agent tidak pernah membaca file mentahnya, yang mengulang prompt di setiap
+  giliran dan dapat membengkak menjadi beberapa megabyte.
 
 ## Buat skill verifikasi untuk aplikasi Anda
 

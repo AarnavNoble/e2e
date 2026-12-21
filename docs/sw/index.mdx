@@ -20,8 +20,8 @@ anayatekeleza, au changanya vyote viwili katika test moja.
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -45,8 +45,8 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 
 - **Target.** Andika test mara moja na uiendeshe kwenye Chromium, Firefox,
   WebKit, simulator za iOS, au emulator za Android. [Engine ya wavuti](/web)
-  inadhibiti vivinjari kwa Playwright, [engine ya simu](/mobile) inadhibiti
-  vifaa kwa agent-device, na unaweza
+  inadhibiti Chromium kupitia CDP (na Firefox na WebKit kwa Playwright),
+  [engine ya simu](/mobile) inadhibiti vifaa kwa agent-device, na unaweza
   [kuunganisha engine yako mwenyewe](/writing-an-engine).
 - **Hatua za ajenti.** `agent.act` hukamilisha lengo; `agent.assert`,
   `agent.waitFor`, na `agent.extract` hukagua skrini. Tumia

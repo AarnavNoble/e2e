@@ -538,17 +538,66 @@ próxima tentativa espera que eles terminem.
 | Membro do contrato | Em um dispositivo |
 | --- | --- |
 | `observe` | A árvore de acessibilidade com limites. Os tipos de elemento são mapeados para [Papéis](#roles); os accessibility identifiers do iOS e os resource ids do Android são mapeados para `testId`, e os nós expõem `label`, `placeholder`, `resource-id`, `class` e, no Android, `content-desc` por meio de [`getAttribute`](/reference/screen#getattribute). No Android, as coordenadas usam dp por padrão, equivalentes aos pontos do iOS, ou pixels físicos com [`coordinates: 'px'`](#coordinates). As capturas de tela mascaram os campos seguros. |
-| `perform` | `tap`, `doubleTap`, `multiTap` (até `count: 200`), `longPress` (1 s por padrão), `fill`, `clear`, `hover`, `check`, `uncheck` (exige um estado `checked` informado; sem ele, `UNSUPPORTED_CAPABILITY`), `press` (`Enter`, `Space`, `Backspace` ou um caractere), `swipe` (arrastos cronometrados), `scrollTo`, `scrollIntoView` (veja [Rolagem](#scrolling)), `dragTo` e `focus` em campos editáveis. Não suportados: `blur`, `selectOption`, `setInputFiles`, `secondaryTap` e `modifiers` de teclas. |
+| `perform` | `tap`, `doubleTap`, `multiTap` (até `count: 200`), `longPress` (1 s por padrão), `fill`, `clear`, `hover`, `check`, `uncheck` (exige um estado `checked` informado; sem ele, `UNSUPPORTED_CAPABILITY`; o novo estado é confirmado depois do toque, veja [`check`](/reference/screen#check)), `press` (`Enter`, `Space`, `Backspace` ou um caractere), `swipe` (arrastos cronometrados), `scrollTo`, `scrollIntoView` (veja [Rolagem](#scrolling)), `dragTo` e `focus` em campos editáveis. Não suportados: `blur`, `selectOption`, `setInputFiles`, `secondaryTap` e `modifiers` de teclas. |
 | `performAt` | `tap`, `doubleTap`, `longPress` e `swipeTo` em coordenadas da tela (`screen.tapAt`, `screen.doubleTapAt`, `tap({ position })`, `screen.swipe({ from, to })`). No Android, os pontos ficam em dp, a menos que [`coordinates: 'px'`](#coordinates) esteja definido. Sem `hover`, `secondaryTap` ou `dragTo` em um ponto sem nó. |
 | `keyboard` | `type` e `press` no campo em foco, que são o `type` e o `press` do agente sem alvo e o fallback de `type_at` e `press_at`, e `dismiss`, o `dismiss_keyboard` do agente. |
 | `locate` | Toda consulta de `screen`. Consultas por texto e por rótulo respondem com a correspondência mais interna. No Android, uma consulta por test id, seja uma string ou uma RegExp, também corresponde a um resource id sem o prefixo `<package>:id/`, para qualquer pacote menos o `android` do framework, quando nada na tela corresponde ao id completo. `screen.locator('id=…')` é o seletor do agent-device e recebe o id completo. |
 | `validate` | Exige `app.bundleId` ou `app.appPath` e recusa `app.url` por enquanto, com uma nota sobre como alcançar esta máquina a partir do dispositivo da plataforma. |
 | `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` abre um link no app fixado. `openApp` inicia o app ou o traz para o primeiro plano. Com `{ restart: true }`, inicia um processo novo. `closeApp` encerra o app e mantém o armazenamento dele. `reset` limpa o armazenamento. |
 | `artifacts` | Capturas de tela com dados ocultados em `screenshots/NNN-<label>.png`; uma captura de tela que não pode ter os dados ocultados falha em vez de ser salva. Vídeo, quando o [modo de vídeo](/reference/config#video) da tentativa grava, como `video/video.mp4`, ou a gravação do próprio provedor de dispositivos. |
-| `location` | `<bundle id> / <screen title>`, a âncora do cache de replay. O título é o da barra de navegação no iOS e o da toolbar no Android. |
-| `storage` | Não declarado. `test.setup` e `session:` não estão disponíveis. |
+| `location` | `<bundle id> / <screen title>`, a âncora do cache de replay. O iOS usa o título da barra de navegação. Sem barra de navegação, o iOS usa o primeiro título desenhado apenas se ele começar no terço superior da tela. O Android usa o título da toolbar. |
+| `storage` | Embutido nos dispositivos locais suportados. Provedores hospedados ativam com `DeviceProvider.storage` (`get`, `set`, `clear`). |
+
+### Armazenamento de sessão
+
+Defina um `app.bundleId` no formato DNS reverso e instale o app no dispositivo
+de cada worker antes da restauração. A restauração roda antes das fixtures que
+chamam `app.install()`. Os provedores precisam chamar `context.onMutate?.()`
+antes da primeira escrita em `set` para invalidar referências de tela
+desatualizadas. A [limpeza](#storage-cleanup) também cobre chamadas de provedor
+que falharam.
+
+Snapshots locais usam um `Blob` `.tar.gz` em memória com limite de payload de
+128 MiB, 1 MiB de espaço extra para o manifesto e overhead do tar, e limite
+comprimido de 64 MiB. Dispositivos iOS físicos, hosts iOS fora do macOS, daemons
+remotos selecionados por `AGENT_DEVICE_DAEMON_BASE_URL` e provedores sem
+armazenamento omitem essa capability. Uma
+[sessão conectada do agent-device](#session) também omite salvar e restaurar,
+porque a limpeza apagaria dados em um dispositivo que você já tem aberto.
+
+- **iOS:** Use simuladores dedicados. A captura lê o contêiner do app ao vivo,
+  App Groups e preferências, usando `sqlite3 .backup` para bancos de dados. A
+  restauração substitui **todo o keychain do simulador** e a limpeza o zera.
+  Mantenha o app instalado até a limpeza terminar. Se você desinstalá-lo, o
+  worker não consegue verificar a limpeza de App Groups e bloqueia a
+  reutilização. Reinstale o mesmo build antes de tentar a limpeza novamente.
+- **Android:** O usuário 0 precisa estar ativo. A captura para o app e lê
+  `/data/data/<package>` via `run-as` ou root, excluindo `cache`, `code_cache`
+  e `lib`. Salve por último ou chame `app.open()` novamente. A restauração e a
+  limpeza substituem todas as entradas de nível superior, exceto `lib`, sem
+  `pm clear`. Permissões e chaves do Keystore permanecem no dispositivo. Use
+  `workers: 1` para criptografia do Keystore. Armazenamento externo,
+  `/data/user_de/0/<package>` e contas do `AccountManager` não são capturados
+  nem limpos.
 
 </Fold>
+
+### Limpeza do armazenamento
+
+A engine agenda a limpeza antes de chamar `get()` ou `set()` de um provedor.
+Uma leitura que falhou ou uma escrita parcial ainda exige `clear()` antes da
+reutilização. Se um provedor rejeita um snapshot malformado com
+`ConfigurationError('SESSION_INVALID')`, a engine preserva o código e substitui
+a mensagem do provedor.
+
+Antes de uma operação de armazenamento, o worker grava um recibo no diretório
+temporário do sistema operacional. Ele registra o trabalho pendente e quais
+apps precisam de limpeza, não o snapshot. Um worker substituto limpa esses apps
+antes de reutilizar o dispositivo. Se a limpeza falhar, o worker falha ao
+iniciar com `ENGINE_FAILURE` e tenta a limpeza novamente na próxima
+inicialização. Se o recibo estiver ilegível ou um worker anterior deixou uma
+operação pendente, esse slot não pode ser reutilizado nesta execução. Verifique
+se a operação parou e limpe o dispositivo antes de iniciar uma nova execução.
 
 ### App
 

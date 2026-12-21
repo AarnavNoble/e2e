@@ -25,8 +25,8 @@ Test deterministic, bila kuita modeli:
 ```ts title="tests/add-todo.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen }) => {
+  await screen.navigate('/todos');
   await screen.getByLabel('New todo').fill('Buy milk');
   await screen.getByRole('button', 'Add').tap();
 
@@ -41,8 +41,8 @@ Programu ile ile, ikiwa na hatua za ajenti zilizochanganywa:
 import { describe, test, expect } from 'e2e';
 
 describe('todos', () => {
-  test('the Done filter shows only completed todos', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('the Done filter shows only completed todos', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await agent.act('complete "Buy milk"');
     await agent.waitFor('"Buy milk" is completed and "Walk the dog" is open');
@@ -68,7 +68,7 @@ mtumiaji anachotaka, kama kutumia msimbo wa punguzo, na ajenti hubuni ni
 vidhibiti gani vya kutumia:
 
 ```ts
-await app.open('/checkout');
+await screen.navigate('/checkout');
 await agent.act('apply the discount code SUMMER');
 ```
 
@@ -143,6 +143,18 @@ hadi ipite au timeout ifike. Angalia [marejeleo ya screen](/reference/screen)
 na [marejeleo ya expect](/reference/expect#locator-matchers), pamoja na
 [marejeleo ya wavuti](/reference/web) kwa routes, cookies, dialogs, na downloads.
 
+Kitufe cha kutuma fomu kinaweza kubaki kikiwa kimewashwa wakati fomu inapakia.
+Ikiwa kuchagua mtu wa kuwasiliana naye kunafungua muda wa miadi, subiri sehemu
+hiyo kabla ya kutuma.
+
+```ts
+await screen.getByRole('option', 'Ada Lovelace').tap();
+const time = screen.getByLabel('Appointment time');
+await expect(time).toBeEnabled();
+await expect(time).not.toHaveAttribute('readonly');
+await screen.getByRole('button', 'Submit').tap();
+```
+
 ## Kuziunganisha
 
 Chagua vitendo na assertion kila kimoja kivyake. Mwache ajenti atafute njia
@@ -174,6 +186,10 @@ yanaonyesha chaguo zote.
   jaribio lake lenyewe, hivyo unda data kwenye [fixture](/fixtures), rejesha
   [session iliyohifadhiwa](/authentication), fungua URL moja kwa moja, au
   tumia [deep link](/mobile#control-the-device) ya simu.
+- **Test hufungua programu.** `app.open()` huiwasha na `screen.navigate(url)`
+  hufungua ukurasa au deep link. Hatua ya `screen` au `agent` kabla ya mojawapo
+  hushindwa kwa `APP_NOT_OPEN`. `app.open({ restart: true })` huiwasha tena
+  programu, na `context.storage.clear()` huifunga ikiwa na data tupu.
 - **Shiriki kinachojirudia.** Tumia `const` kwa locator inayojirudia, hook
   au fixture kwa maandalizi, na [page object](/page-object-model) kwa skrini
   ambayo test kadhaa zinaitumia.

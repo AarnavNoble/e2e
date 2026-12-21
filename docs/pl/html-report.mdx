@@ -130,12 +130,19 @@ z osadzonymi plikami. Zobacz
 </Warning>
 
 Żeby zamiast tego udostępnić jeden plik, ustaw
-`htmlReporter({ media: 'embed' })`. Strona sama zawiera wtedy zrzuty ekranu
-i nagrania wideo, więc rośnie z każdym nagraniem. Wideo przechowywane przez
-usługę przeglądarek albo urządzeń w chmurze zostaje linkiem.
-`media: 'none'` pomija je, co daje małą stronę z samym tekstem.
-[`htmlReporter()`](/reference/reporters#htmlreporter) wymienia wszystkie
-opcje.
+`htmlReporter({ media: 'screenshots' })` (osadza tylko zrzuty ekranu,
+pomijając wideo i pobrane pliki) albo `htmlReporter({ media: 'embed' })`
+(osadza zrzuty ekranu i nagrania wideo, więc plik rośnie z każdym
+nagraniem). Wideo przechowywane przez usługę przeglądarek albo urządzeń w
+chmurze zostaje linkiem. `media: 'none'` pomija media, co daje małą stronę
+z samym tekstem. [`htmlReporter()`](/reference/reporters#htmlreporter)
+wymienia wszystkie opcje.
+
+W GitHub Actions przekaż `htmlReport()` do
+[`github({ artifact: htmlReport() })`](/github#pull-request-artifacts) z
+`@e2e-dev/github`, żeby opublikować interaktywny raport bezpośrednio na
+karcie **Artifacts** pull requesta (z domyślnie osadzonymi zrzutami ekranu
+i bez przekazywania plików lokalnych).
 
 ## Co dalej
 

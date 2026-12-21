@@ -137,18 +137,18 @@ status sebenarnya.
 Terhadap rangkaian tes lokal testbed e2e di Lightpanda 1.0.4, hal-hal ini
 lolos tanpa perubahan:
 
-- `app.open`, `app.back`, serta `expect(browser).toHaveURL` dan
+- `screen.navigate`, `screen.back`, serta `expect(screen).toHaveURL` dan
   `toHaveTitle`.
 - Setiap kueri `screen` (`getByRole`, `getByLabel`, `getByText`,
   `getByTestId`, filter, `nth`) dan tindakan padanya: `tap`, `fill`, `check`,
   `select`, `press`, dan input keyboard.
 - Assertion polling pada teks, nilai, jumlah, dan state.
-- Mock `browser.route` dan penantian permintaan.
-- [Unduhan](/reference/web#waitfordownload) dengan `browser.waitForDownload`.
-- `browser.setCookies` dari sebuah tes.
+- Mock `context.route` dan penantian permintaan.
+- [Unduhan](/reference/web#waitfordownload) dengan `context.waitForDownload`.
+- `context.setCookies` dari sebuah tes.
 - [Sesi](/authentication): `test.setup` dengan `session.save`, dan `session:`
   pada sebuah tes.
-- `app.screenshot` dan screenshot kegagalan. Lightpanda menggambar render
+- `screen.screenshot` dan screenshot kegagalan. Lightpanda menggambar render
   polos dari DOM, bukan halaman seperti yang ditampilkan Chrome.
 - Langkah agent: `agent.act`, `agent.assert`, `agent.extract`, dan
   `agent.waitFor` membaca pohon layar, yang disediakan Lightpanda secara
@@ -170,12 +170,12 @@ melacak sebagian besarnya.
 
 | Fitur | Yang terjadi | Mengapa |
 | ----- | ------------ | ------- |
-| [Dialog](/reference/web#ondialog) | `browser.onDialog` berjalan, lalu menggagalkan tes dengan `ENGINE_FAILURE`: `Page.handleJavaScriptDialog` melaporkan tidak ada dialog. | Lightpanda menjawab `alert`, `confirm` (`false`), dan `prompt` (`null`) sendiri sebelum klien sempat. |
+| [Dialog](/reference/web#ondialog) | `context.onDialog` berjalan, lalu menggagalkan tes dengan `ENGINE_FAILURE`: `Page.handleJavaScriptDialog` melaporkan tidak ada dialog. | Lightpanda menjawab `alert`, `confirm` (`false`), dan `prompt` (`null`) sendiri sebelum klien sempat. |
 | [Unggah file](/reference/screen#setinputfiles) melalui tombol yang membuka input file tersembunyi | `setInputFiles` pada tombol gagal setelah batas waktu tindakan: klik tidak membuka file chooser. `setInputFiles` pada input itu sendiri berfungsi. | Lightpanda menerima `Page.setInterceptFileChooserDialog` tetapi tidak pernah mengirim `Page.fileChooserOpened`. |
 | [Iframe](/reference/web#framelocator) | `frameLocator` tidak menemukan apa pun. | Iframe tidak dimuat secara bawaan. `loadResources: ['stylesheet', 'iframe']` memuatnya; kueri dan pengisian kemudian berfungsi, tetapi listener di halaman induk pada elemen yang dibuat frame tidak terpicu. |
 | Drag and drop: `locator.swipeTo`, atau jalur `screen.swipe` ke target drop | Pointer bergerak, tetapi tidak ada yang dijatuhkan: node yang diseret tetap di tempatnya. | Input mouse belum memulai drag HTML di Lightpanda. |
-| `browser.setViewport` | Halaman mengukur ukuran baru, tetapi listener `resize` tidak pernah berjalan. | Event `resize` tidak dikirim. |
-| [Emulasi media](/reference/web#media-emulation): `colorScheme`, `reducedMotion`, `browser.emulateMedia` | Halaman tetap melaporkan `light` dan animasi penuh. | `Emulation.setEmulatedMedia` tidak mengubah jawaban `matchMedia`. |
+| `context.setViewport` | Halaman mengukur ukuran baru, tetapi listener `resize` tidak pernah berjalan. | Event `resize` tidak dikirim. |
+| [Emulasi media](/reference/web#media-emulation): `colorScheme`, `reducedMotion`, `context.emulateMedia` | Halaman tetap melaporkan `light` dan animasi penuh. | `Emulation.setEmulatedMedia` tidak mengubah jawaban `matchMedia`. |
 | Scroll: `scrollIntoView`, `scrollUntilVisible`, dan tindakan pada node "outside of the viewport" | Scroll tidak berefek, dan penantian actionability bisa melewati batas waktu. | Tanpa layout tidak ada posisi scroll yang dapat digeser. Render polos menumpuk setiap blok dalam satu kolom, sehingga lebih banyak isi halaman berada di bawah lipatan dibanding di Chrome, dan tidak ada yang di bawahnya dapat dijangkau. |
 | Konten `<canvas>`: pin, keypad, atau grafik yang digambar dengan context 2D | Screenshot tidak menampilkan gambar, dan canvas tidak memakan ruang. Tingkat piksel milik agent (`tap_at`, `type_at`, penilaian vision) tidak memiliki apa pun untuk dilihat. | `getContext('2d')` mengembalikan context yang tidak merekam apa pun yang digambar painter. |
 

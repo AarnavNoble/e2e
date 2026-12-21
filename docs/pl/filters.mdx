@@ -10,8 +10,8 @@ import { Video } from '../snippets/video.jsx';
 Z `--changed-since <ref>` filtr testów pomija testy, na które zmiana od tego
 refa nie może wpłynąć, i zaczyna od plików z testami, które najprawdopodobniej
 nie przejdą. Filtr decyzyjny pyta [model decyzyjny](/decision-models), np.
-Jev, o każdy test. Bez tej flagi, np. na `main` i lokalnie, uruchamiają się
-wszystkie testy.
+Jev, o każdy test. Jeśli CI już wybiera pliki testów na podstawie diffa pull
+requesta, możesz [przekazać ten wybór jako JSON](#use-a-selection-from-ci).
 
 <Video>
   <video src="/images/filters.mp4" aria-label="Dwa przebiegi obok siebie. Z --changed-since filtr decyzyjny pomija 25 z 27 testów, a przebieg przechodzi w 12 sekund. Pełny przebieg po 30 sekundach wciąż trwa." muted loop playsInline controls />
@@ -82,6 +82,18 @@ typu `boolean` (np. `typeSafeAi.decisionModel('jev-latest')` bezpośrednio
 przez `@ai-sdk/typesafe-ai` z `TYPESAFE_AI_API_KEY`). Ustawienia gatewaya,
 np. `{ gateway: { zeroDataRetention: true } }`, przekaż w `providerOptions`.
 
+Domyślnie diffy większe niż 60 kB uruchamiają wszystkie testy. Włączenie
+długiego kontekstu w Jev podnosi limit diffa do 450 kB, a łączny limit dla
+diffa i plików testów na jedno wywołanie z 80 kB do 600 kB. Według TypeSafe
+ten tryb jest wolniejszy i mniej dokładny.
+
+```ts
+decisionFilter({
+  model: typeSafeAi.decisionModel('jev-latest'),
+  providerOptions: { typesafe: { longContext: true } },
+});
+```
+
 ## Podgląd lokalny
 
 <CodeGroup>
@@ -104,8 +116,8 @@ testów. Najpierw zacommituj zmiany, aby filtr mógł odczytać diff.
 
 ## Co uruchamia się zawsze
 
-- Cały zestaw testów, gdy nie przekażesz `--changed-since` (albo od merge
-  base'u nic się nie zmieniło).
+- Wszystkie wybrane testy, gdy nie przekażesz `--changed-since` (albo od
+  merge base'u nic się nie zmieniło).
 - Ponowne uruchomienia z `--last-failed` i kolejne ponowne uruchomienia w
   trybie `--watch`.
 
@@ -113,7 +125,7 @@ Filtr decyzyjny zawsze uruchamia też:
 
 - Każdy test, którego plik testów, plik testu przygotowującego albo zapisane zrzuty ekranu
   się zmieniły.
-- Cały zestaw testów, gdy zmieni się twój `e2e.config.*` albo lockfile
+- Wszystkie wybrane testy, gdy zmieni się twój `e2e.config.*` albo lockfile
   zależności (np. `pnpm-lock.yaml`, `Podfile.lock`, `gradle.lockfile`,
   `Gemfile.lock`, `go.sum`, `Cargo.lock` lub `libs.versions.toml`).
 
@@ -194,6 +206,42 @@ on:
       - run: npx e2e run ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'all-tests') && format('--changed-since origin/{0}', github.base_ref) || '' }}
 ```
 
+## Użyj wyboru z CI
+
+Niech twój job CI zapisze pliki testów, na które wpływa pull request, do
+pliku `selection.json` w katalogu głównym projektu. Skopiuj dokładne ścieżki
+`file` z `e2e list --reporter json`.
+
+```json title="selection.json"
+{ "include": ["tests/login.e2e.ts", "tests/checkout.e2e.ts"] }
+```
+
+Podejrzyj i uruchom wybór bez historii gita ani modelu decyzyjnego. CI
+pomija sprawdzanie `.only` w wykluczonych plikach. Żeby najpierw sprawdzić
+cały zestaw testów, uruchom `e2e list` bez argumentów plików ani
+`--selection`.
+
+<CodeGroup>
+```bash npm
+npx e2e list --selection selection.json
+npx e2e run --selection selection.json
+```
+
+```bash pnpm
+pnpm exec e2e list --selection selection.json
+pnpm exec e2e run --selection selection.json
+```
+
+```bash bun
+bunx e2e list --selection selection.json
+bunx e2e run --selection selection.json
+```
+</CodeGroup>
+
+Pusta lista nie wybiera żadnych testów. Jeśli spodziewasz się pustej listy,
+przekaż [`--pass-with-no-tests`](/reference/cli#flags). W kodzie przekaż ten
+sam obiekt do [`list` i `run`](/reference/runner#list) jako `selection`.
+
 ## Napisz własny filtr
 
 Filtr to `{ name, filter }`: `filter` dostaje testy i zmianę, a zwraca testy
@@ -268,7 +316,7 @@ export default {
 - Wykonuj pracę filtra wewnątrz `filter()`, a nie na najwyższym poziomie
   modułu, bo procesy workerów też importują twój plik konfiguracji.
 
-Typy znajdziesz w [`TestFilter`](/reference/config#filters).
+Wszystkie pola znajdziesz w [`filters`](/reference/config#filters).
 
 ## Co dalej
 

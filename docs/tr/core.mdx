@@ -154,9 +154,11 @@ worker'ı da.
 
 - Her launch için boşta bir cihaz başlat. Bir testin içinde önce çalıştırmanın
   worker'ları cihazlarını tutar: yerel bir çalıştırma varsayılan olarak worker
-  ve test dosyası sayısı kadar başlatılmış cihazı kullanır. Birini boş bırakmak
-  için `--workers` ver ya da çalıştırmanın cihazlarını target'ın `device`
-  seçeneğinde adıyla belirt.
+  ve test dosyası sayısı kadar başlatılmış cihazı kullanır. Yerelde birini boş
+  bırakmak için `--workers` ver ya da her target'ın veya launch'ın cihazlarını
+  `device` seçeneğinde adıyla belirt. CI'da (`CI=true`), sabitlenmemiş fazladan
+  başlatılmış bir cihaz bırakmak `INVALID_CONFIG` ile başarısız olur, bu yüzden
+  her target ve launch üzerinde `device` ayarla.
 - `device` seçeneği yoksa aynı anda açılan iki launch, başlatılmış aynı cihazı
   boşta diye okuyabilir. Kaybeden, sıradaki boş cihaza geçer. Hiç boş cihaz
   kalmadıysa launch'ı başarısız olur. `appPath` kullanan bir target yine de
@@ -248,15 +250,26 @@ ise `screen.keyboard` kapsar.
 ## Giriş yapılmış durumu koru
 
 `context.storage.get()`, bir tarayıcı context'inin çerezlerini ve local
-storage'ını tek bir `Blob` olarak okur. Giriş yapılmış hâlde başlamak için bunu
-`launch()` çağrısına ver. `storage.set(blob)` açık bir context'in storage'ını
-değiştirir, `storage.clear()` boşaltır. `mobile()` gibi, okunacak storage'ı
+storage'ını ya da bir mobil uygulamanın kalıcı verilerini tek bir `Blob` olarak
+okur. Giriş yapılmış hâlde başlamak için bunu sonraki bir çalıştırmada
+`launch(engine, { app, storage })` çağrısına ver. `storage.set(blob)` açık bir
+context'in storage'ını değiştirir. `storage.clear()` tarayıcı storage'ını
+temizler ya da mobil uygulamayı sıfırlar. iOS'ta sıfırlama keychain öğelerini
+yerinde bırakır, bu yüzden uygulama giriş yapmış kalabilir. Okunacak storage'ı
 olmayan bir motor `UNSUPPORTED_CAPABILITY` fırlatır.
+
+Tarayıcıda bu girişi ikinci bir context'te de yeniden kullanabilirsin:
 
 ```ts
 const storage = await context.storage.get();
 await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
 ```
+
+Mobilde geri yüklemeden önce uygulamayı kur ve sonrasında `app.open()` çağır.
+İkinci bir yerel launch için boşta başka bir cihaz gerekir. Snapshot tüm
+keychain'ini içerdiği için ayrı bir iOS simülatörü kullan. Android'de storage
+okumak uygulamayı durdurur ve Keystore anahtarları cihazda kalır. Bkz.
+[mobil storage desteği](/mobile#what-differs-from-the-web).
 
 Blob kimlik bilgilerini düz metin olarak taşır: onu loglardan ve sürüm
 kontrolünden uzak tut, diske yazıyorsan kendin şifrele. Yalnızca aynı motorun ve
@@ -383,12 +396,16 @@ olmadan yeniden oynatmak için `launch`'ta `cache` ayarla. Her akış için
 paylaşır. Önbellek ayrıca uygulamayı, geçerli motor ayarlarını, ajan adını,
 talimatı, parametreleri ve context içindeki sıra numarasını da kullanır.
 
+Yerel bir kaydı bir önizleme sunucusunda yeniden oynatmak için her iki sunucuda
+da `launch()` ya da `prepare()` çağrısına aynı
+[`identity` ve `environment`](/reference/core#app) değerlerini ver, örneğin
+`app: { url, identity: 'shop', environment: 'test' }`. Ortak kaydın üzerine
+yazmaması ya da onu silmemesi için önizlemede `cache: 'read-only'` ayarla.
+
 Kayıtlar, adımdan sonra `locator.waitFor()`, `agent.assert()` ya da
 `agent.waitFor()` gibi bir kontrol geçtiği sürece context kapatılırken
-kaydedilir. Başarısız bir ajan adımı doğrulanmamış kayıtları siler. Kendi
-locator kodundaki bir hata (zaman aşımına uğrayan bir `waitFor` gibi) ise hiçbir
-şeyi silmez. Yeniden oynatmanın ve kendini onarmanın nasıl çalıştığı için bkz.
-[Önbellek](/cache).
+kaydedilir. Başarısız bir ajan adımı doğrulanmamış kayıtları siler. Yeniden
+oynatmanın ve kendini onarmanın nasıl çalıştığı için bkz. [Önbellek](/cache).
 
 | Seçenek | Varsayılan | Anlamı |
 | --- | --- | --- |

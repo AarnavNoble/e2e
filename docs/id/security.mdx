@@ -40,7 +40,7 @@ Penyamaran mencocokkan string, dan screenshot hanya menyamarkan field aman:
 - **Kredensial permintaan.** `headers` dikirim pada setiap permintaan yang
   dimulai dari origin aplikasi atau salah satu di `credentialOrigins`
   (bahkan permintaan yang dimulai oleh halaman pihak ketiga), dan tetap ada
-  pada pengalihan ke origin mana pun. `basicAuth` menjawab `401` dari origin
+  pada pengalihan ke origin mana pun. `app.basicAuth` menjawab `401` dari origin
   tersebut, dan di WebKit dari origin mana pun ketika salah satunya memakai
   port bawaan atau host IPv6. Lihat
   [kredensial permintaan](/reference/security#request-credentials).
@@ -78,9 +78,12 @@ perintah aplikasi Anda berjalan dengan izin sistem operasi Anda, tanpa
 sandbox. Jalankan kode pull request yang tidak tepercaya di sandbox eksternal
 tanpa secret atau token tulis.
 
-Aplikasi macOS yang diluncurkan [`@e2e-dev/desktop`](/desktop) hanya mendapat
-beberapa variabel dari environment eksekusi, seperti `HOME` dan `PATH`,
-sehingga secret dan kunci model Anda tidak pernah sampai ke sana.
+Aplikasi yang diluncurkan [`@e2e-dev/desktop`](/desktop) hanya mendapat
+beberapa variabel dari environment eksekusi, seperti `HOME` dan `PATH` di macOS
+atau `SystemRoot` dan `PATH` di Windows, sehingga secret dan kunci model Anda
+tidak pernah sampai ke sana. Dengan [`attach`](/reference/desktop#attach), sesi
+`e2e mcp` mengendalikan salinan yang sudah Anda jalankan, sehingga model membaca
+dokumen dan akun Anda di sana.
 
 ## Apa yang keluar dari komputer Anda
 

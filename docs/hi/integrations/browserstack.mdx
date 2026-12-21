@@ -1,7 +1,7 @@
 ---
 title: BrowserStack
 sidebarTitle: BrowserStack
-description: "@e2e-dev/browserstack के browserstack() डिवाइस प्रोवाइडर से मोबाइल टारगेट BrowserStack App Automate के असली Android और iOS डिवाइस पर चलाएँ।"
+description: "@e2e-dev/browserstack के browserstack() डिवाइस प्रोवाइडर से BrowserStack App Automate के असली Android और iOS डिवाइस पर e2e मोबाइल टेस्ट चलाएँ।"
 "og:image": "https://e2e.com/docs/images/og/integrations/browserstack.png?v=e37c085f7a"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/browserstack.png?v=e37c085f7a"
 ---
@@ -65,7 +65,7 @@ export default {
 BrowserStack हर रन में एक बार फ़ेच करता है, या एक लोकल पाथ, जो `e2e.config.ts`
 की डायरेक्टरी के हिसाब से रिज़ॉल्व होकर अपलोड होता है। Android पर `.apk` या
 `.aab` दें, और iOS पर साइन किया हुआ `.ipa`। टारगेट में `app.appPath` न रखें,
-और `app.open()` के लिए `app.bundleId` रहने दें।
+और `app.bundleId` रहने दें ताकि टेस्ट को पता रहे कि कौन-सा ऐप लॉन्च करना है।
 
 `appiumVersion` सेट करें। इसके बिना BrowserStack अपना डिफ़ॉल्ट Appium 1.x
 चलाता है। उसमें वे `mobile:` कमांड नहीं हैं जिनसे डीप लिंक और हार्डवेयर बटन
@@ -137,11 +137,17 @@ BrowserStack वाली रिकॉर्डिंग का लिंक ह
 - अगर रनर डिवाइस रिलीज़ करने से पहले ही किल हो जाए, तो BrowserStack का आइडल टाइमआउट
   सेशन को उसकी आख़िरी कमांड के बाद ख़त्म कर देता है।
 - अगर agent-device पक्का नहीं कर पाता कि उसने सेशन ख़त्म कर दिया, तो रिलीज़ रन
-  को फ़ेल कर देता है, चाहे हर टेस्ट पास हुआ हो। इसकी वजहें: सेशन का ख़त्म होना
-  agent-device की करीब 3 सेकंड वाली शटडाउन विंडो से आगे चला गया, daemon को
-  ज़बरदस्ती रोका गया, शटडाउन रिपोर्ट खो गई, या रन के दौरान daemon बंद हो गया।
-  सेशन को डैशबोर्ड पर उसके `build` और `sessionName` से ढूँढें।
+  को फ़ेल कर देता है, चाहे हर टेस्ट पास हुआ हो। ऐसा तब होता है जब BrowserStack
+  सेशन क्लीनअप फ़ेल हो जाए (`cleanupTimeout` के 20 सेकंड से ज़्यादा बचे होने
+  पर), या daemon बंद होते समय क्लीनअप कन्फ़र्म न हो पाए, या रन के दौरान daemon
+  बंद हो जाए। Windows पर daemon बंद होने से पहले सेशन ख़त्म करने के लिए भी
+  `cleanupTimeout` के 20 सेकंड से ज़्यादा बचे होने चाहिए (डिफ़ॉल्ट 30 सेकंड
+  रखें)। सेशन को डैशबोर्ड पर उसके `build` और `sessionName` से ढूँढें।
 - डिवाइस सेटिंग (परमिशन, लोकेशन, नेटवर्क, अपीयरेंस), सिस्टम अलर्ट, agent-device
   से रिकॉर्डिंग और डिवाइस लॉग, और पोर्ट रिवर्स, ये नहीं मिलते। लॉग BrowserStack
   डैशबोर्ड पर पढ़ें, और अपने नेटवर्क के किसी सर्वर तक पहुँचने के लिए
   BrowserStack Local इस्तेमाल करें।
+- Android पर `press('Backspace')` और `screen.keyboard.press('Backspace')`
+  `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होते हैं: ये डिवाइस WebDriver के ज़रिए
+  टेक्स्ट लेते हैं, और agent-device वहाँ कोई डिलीट बटन नहीं भेजता। `clear()` या
+  `fill()` इस्तेमाल करें।

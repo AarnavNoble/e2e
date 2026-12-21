@@ -35,15 +35,15 @@ wybierzesz tylko ten test:
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, browser }) => {
+test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ screen, session, context }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toContainText('admin');
 
   await session.save('admin');
@@ -57,10 +57,10 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, browser }) => {
-  await app.open('/dashboard');
+test('the dashboard opens directly', { session: 'admin' }, async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toHaveText(
     'Welcome back, admin!',
   );
@@ -83,16 +83,31 @@ sesję, sprawdź asercją URL albo element widoczny po zalogowaniu.
 | Daną nazwę sesji może zadeklarować tylko jeden test przygotowujący | Błąd zbierania testów |
 | Treść testu przygotowującego musi zapisać każdą nazwę, którą deklaruje | Naruszenie kontraktu sesji |
 | Nie zapisuj niezadeklarowanych nazw sesji | Naruszenie kontraktu sesji |
-| Silnik targetu musi obsługiwać zapisywanie i przywracanie stanu | Błąd zbierania testów, zanim testy się uruchomią (przeglądarki w chmurze przydzielane na każdą próbę nie mogą zapisywać sesji) |
+| Silnik targetu musi obsługiwać zapisywanie i przywracanie stanu | Test przygotowujący kończy się błędem `UNSUPPORTED_CAPABILITY` podczas zapisywania (przeglądarki w chmurze przydzielane na każdą próbę i mobilne `DeviceProvider` w chmurze bez `storage` nie mogą zapisywać sesji) |
 
 Jeśli test przygotowujący się nie powiedzie, testy zależne od jego sesji
 zostają pominięte, a niezależne testy działają dalej.
 
 W przeglądarkach sesja obejmuje ciasteczka, localStorage i IndexedDB (ale
-nie stan serwera ani bazy danych). Przywrócenie sesji nie otwiera strony,
-więc i tak wywołaj `app.open()` na początku każdego testu. Sesja istnieje
-przez jeden przebieg, jest zaszyfrowana na dysku kluczem trzymanym tylko
-w pamięci i zostaje usunięta podczas sprzątania. Zobacz
+nie stan serwera ani bazy danych). Na lokalnych mobilnych symulatorach i
+emulatorach sesja obejmuje zapisane dane aplikacji: na iOS kontener
+aplikacji, App Groups, preferencje oraz keychain dla całego symulatora
+(używaj dedykowanych symulatorów testowych); na Androidzie
+`/data/data/<package>` dla buildów debugowalnych albo na zrootowanych
+emulatorach (klucze Android Keystore są powiązane z urządzeniem, więc
+aplikacje szyfrowane przez Keystore wymagają `workers: 1`). Targety mobilne
+korzystające z sesji wymagają `app.bundleId` w formacie reverse-DNS
+zainstalowanego już na każdym urządzeniu workera, a stan zapisany albo
+przywrócony w próbie jest czyszczony po jej zakończeniu.
+
+Przywrócenie sesji nie otwiera strony ani nie uruchamia aplikacji. Zaczynaj
+każdy test od `screen.navigate()` w testach webowych albo `app.open()` w
+testach mobilnych. Na lokalnych urządzeniach z Androidem `session.save()`
+zatrzymuje aplikację, żeby uzyskać spójny snapshot. Zapisuj sesję na końcu
+`test.setup` albo wywołaj `app.open()` ponownie przed kolejnymi asercjami.
+
+Sesje trwają jeden przebieg, są zaszyfrowane na dysku kluczem trzymanym
+tylko w pamięci i zostają usunięte podczas sprzątania. Zobacz
 [Sesje](/reference/security#sessions).
 
 ## Dane logowania
@@ -214,9 +229,9 @@ tak jak pola haseł, więc zrzuty ekranu (także te dla modelu) pokażą wartoś
 dopóki jest widoczna w polu. `credentials.admin` i `secrets.admin` należą do
 osobnych przestrzeni nazw.
 
-Możesz też przekazać `secrets.get()` do opcji silnika, które to obsługują,
-np. [`basicAuth`](/web#protected-previews). Zobacz
-[Sekrety w opcjach silnika](/reference/security#secrets-in-app-basicauth).
+Możesz też przekazać `secrets.get()` do opcji [`basicAuth`](/web#protected-previews)
+aplikacji. Zobacz
+[Sekrety w `app.basicAuth`](/reference/security#secrets-in-app-basicauth).
 
 ## Nadpisanie wartości na jeden przebieg
 
@@ -261,16 +276,16 @@ import { expect, credentials } from 'e2e';
 
 const PERSONAS = ['buyer', 'admin'] as const;
 
-test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, browser }) => {
+test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ screen, session, context }) => {
   for (const name of PERSONAS) {
     const user = credentials.user(name);
-    await app.open('/login');
+    await screen.navigate('/login');
     await screen.getByLabel('Username').fill(user.username);
     await screen.getByLabel('Password').fill(user.password);
     await screen.getByRole('button', 'Sign in').tap();
-    await expect(browser).toHaveURL('/dashboard');
+    await expect(screen).toHaveURL('/dashboard');
     await session.save(name);
-    await app.open('/logout');
+    await screen.navigate('/logout');
   }
 });
 ```
@@ -283,8 +298,8 @@ import { describe, test } from '@e2e-dev/web';
 
 for (const persona of ['buyer', 'admin'] as const) {
   describe(`checkout as ${persona}`, { agent: persona, session: persona, tags: [persona] }, () => {
-    test('pays for one item', async ({ app, agent }) => {
-      await app.open('/cart');
+    test('pays for one item', async ({ agent, screen }) => {
+      await screen.navigate('/cart');
       await agent.act('pay for the item in the cart');
       await agent.assert('the order confirmation is shown');
     });
@@ -298,6 +313,40 @@ for (const persona of ['buyer', 'admin'] as const) {
 Każda nazwa odnosi się do wpisu w `agents`, wpisu w `credentials` i zapisanej
 sesji. Gdy persony nie potrzebują osobnych sesji, zamiast tego
 [uruchom jeden scenariusz jako kilku agentów](/agents#one-flow-several-personas).
+
+## Dwóch użytkowników w jednym teście
+
+Użyj fixture'a `launch`, żeby dodać drugiego użytkownika z osobnym `screen` i
+`agent`. Podaj zapisaną sesję drugiego użytkownika w `sessions`, żeby jej test
+przygotowujący uruchomił się jako pierwszy. Przekaż tę sesję do `launch`.
+
+```ts title="tests/review.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await screen.navigate('/documents/42');
+  await reviewer.screen.navigate('/documents/42');
+
+  await screen.getByLabel('Comment').fill('Ready for review');
+  await screen.getByRole('button', 'Post').tap();
+
+  await expect(reviewer.screen.getByText('Ready for review')).toBeVisible();
+});
+```
+
+- Konteksty przeglądarki startują wylogowane, chyba że przekażesz `session`
+  albo `storage`.
+- Na mobile nowy kontekst zajmuje kolejne wolne urządzenie z lokalnej puli.
+  Przekaż `session`, żeby [przywrócić dane aplikacji](/reference/mobile#session-storage)
+  na tym urządzeniu. Bez `session` albo `storage` zachowuje istniejące dane
+  aplikacji na urządzeniu.
+
+Raport pokazuje kroki i wideo recenzenta pod nazwą `reviewer`. Test zamyka
+oba konteksty automatycznie. Zobacz [dokumentację `launch`](/reference/context#launch),
+żeby poznać zasady nazewnictwa, obsługiwane silniki oraz sposób uruchamiania
+na innym targecie.
 
 ## Co dalej
 

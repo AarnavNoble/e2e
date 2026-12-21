@@ -1,6 +1,6 @@
 ---
 title: Perbandingan visual
-description: Bandingkan layar atau satu elemen dengan screenshot tersimpan di web, iOS, dan Android menggunakan tes yang sama.
+description: "Tambahkan pengujian regresi visual dengan toHaveScreenshot, yang membandingkan layar atau satu elemen dengan screenshot tersimpan di web, iOS, dan Android menggunakan tes yang sama."
 "og:image": "https://e2e.com/docs/images/og/visual-testing.png?v=4929216b19"
 "twitter:image": "https://e2e.com/docs/images/og/visual-testing.png?v=4929216b19"
 keywords: [screenshot, visual regression, snapshot]
@@ -22,8 +22,8 @@ iOS, dan emulator Android.
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('checkout looks right', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('checkout looks right', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await expect(screen).toHaveScreenshot('checkout.png');
   await expect(screen.getByRole('button', 'Pay')).toHaveScreenshot('pay-button.png');
 });
@@ -126,7 +126,8 @@ Mesin itu juga tidak menyimpan screenshot, termasuk saat menggunakan
 ## Jika gagal
 
 Matcher mengambil screenshot sampai ada yang cocok atau sampai batas waktu
-assertion (`assertionTimeout`, 5 detik) tercapai. Jika tidak cocok, error
+assertion ([`expect.timeout`](/reference/config#expect-timeout), 5 detik)
+tercapai. Jika tidak cocok, error
 menampilkan jumlah piksel yang berbeda dan tiga gambar pada hasil tes:
 `-diff` dengan piksel yang berubah berwarna merah, `-actual`, dan `-expected`.
 
@@ -155,9 +156,10 @@ await expect(screen).toHaveScreenshot('dashboard.png', {
 | `threshold` | `0.2` | Seberapa jauh warna satu piksel boleh berubah dan tetap dianggap sama, dari 0 sampai 1 |
 | `maxDiffPixels` | `0` | Jumlah piksel yang boleh berbeda |
 | `maxDiffPixelRatio` | `0` | Proporsi piksel yang boleh berbeda, dari 0 sampai 1 |
+| `scale` | `'css'` | `'css'` menangkap satu piksel gambar per piksel CSS atau logical point; `'device'` mempertahankan piksel perangkat asli tanpa downscaling |
 | `mask` | tidak ada | Locator yang ditutupi sebelum perbandingan untuk konten yang berubah antar-eksekusi |
 | `maskColor` | `#ff00ff` | Warna kotak mask |
-| `timeout` | `assertionTimeout` | Anggaran waktu assertion dalam milidetik |
+| `timeout` | `expect.timeout` | Anggaran waktu assertion dalam milidetik |
 
 Untuk menetapkan toleransi pada semua pemanggilan, masukkan ke konfigurasi.
 Opsi yang ditetapkan pada sebuah pemanggilan akan diutamakan:

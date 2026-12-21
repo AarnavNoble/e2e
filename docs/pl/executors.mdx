@@ -281,46 +281,21 @@ nazwie, narzędzie z `extend({ tools })`, zwykłe wywołanie
 `ctx.budgets.runTool` albo dowolne inne narzędzie dodane do
 `createToolLoopExecutor`. Agent z własnym executorem nie ma
 skonfigurowanych `tools`, więc dopasować się mogą tylko narzędzia
-z `agent.act`. Wcześniejsze wersje zostawiały lukę tylko przy wywołaniach
-z `mutates: true` i odtwarzały w całości kroki z własnymi
-narzędziami pętli. Kluczem wpisów jest skonfigurowany agent i jego kontekst, a nie
+z `agent.act`. Kluczem wpisów jest skonfigurowany agent i jego kontekst, a nie
 executor, więc po zmianie executora agent zachowuje swoje wpisy w cache'u.
 
 ## Samodzielne sterowanie stroną
 
-W silniku webowym `surfaceOf(handle)` z `@e2e-dev/web` daje dostęp do
-`Page` i `BrowserContext` bieżącej próby. Obie metody dostępu rzucają
-`INVALID_STATE` poza aktywną próbą albo dla referencji silnika, na której nie
-działa żaden target, a `page()` także wtedy, gdy nie jest otwarta żadna
-strona.
+We własnym executorze używaj `ctx.actions`. Jego `ctx` opisuje krok agenta
+i nie udostępnia strony Playwrighta.
 
-```ts
-import type { E2EConfig, StepExecutor } from 'e2e';
-import { web, surfaceOf } from '@e2e-dev/web';
-
-const engine = web();
-const own: StepExecutor = {
-  name: 'own-tools',
-  version: '1',
-  cache: 'off',
-  async runStep(ctx) {
-    const page = surfaceOf(engine)!.page();   // the page app.open() navigated
-    await ctx.budgets.runTool({ name: 'click', mutates: true }, () =>
-      page.getByRole('button', { name: 'Save' }).click(),
-    );
-    return { status: 'passed', summary: 'saved' };
-  },
-};
-
-export default {
-  targets: [{ engine, app: { url: 'http://localhost:3000' } }],
-  agents: { default: { executor: own } },
-} satisfies E2EConfig;
-```
-
-Bezpośrednie wywołania Playwrighta pomijają autoryzację akcji i cache
-odtwarzania oraz nie zostawiają artefaktów. Limit czasu kroku i zapis
-werdyktu nadal obowiązują.
+Żeby uzyskać bezpośredni dostęp do Playwrighta w teście na Firefoksie albo
+WebKicie, przekaż `context` testu do
+[`surfaceOf(context)`](/reference/web#surfaceof) (zwraca `undefined` w
+Chromium, które steruje przeglądarką bezpośrednio przez CDP). Silnik może
+obsługiwać kilka kontekstów naraz, więc sam silnik nie potrafi wskazać
+właściwej strony. Bezpośrednie wywołania Playwrighta pomijają autoryzację
+akcji i cache odtwarzania.
 
 ## Klucze dostawców
 

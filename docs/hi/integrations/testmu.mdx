@@ -1,7 +1,7 @@
 ---
 title: TestMu AI
 sidebarTitle: TestMu AI
-description: "@e2e-dev/testmu से मोबाइल टारगेट TestMu AI (पहले LambdaTest) के एम्युलेटर, सिम्युलेटर और असली डिवाइस पर चलाएँ, और वेब टारगेट उसके होस्टेड Chrome और Edge में।"
+description: "@e2e-dev/testmu से TestMu AI (पहले LambdaTest) के एम्युलेटर, सिम्युलेटर और असली डिवाइस पर e2e मोबाइल टेस्ट चलाएँ, और उसके होस्टेड Chrome और Edge में वेब टेस्ट चलाएँ।"
 "og:image": "https://e2e.com/docs/images/og/integrations/testmu.png?v=4bc1e43b07"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/testmu.png?v=4bc1e43b07"
 ---
@@ -11,7 +11,7 @@ description: "@e2e-dev/testmu से मोबाइल टारगेट TestM
 Android एम्युलेटर, iOS सिम्युलेटर और असली डिवाइस के लिए एक
 [डिवाइस प्रोवाइडर](/mobile#hosted-devices) है। `@e2e-dev/testmu/web` का
 `testmuBrowsers()` होस्टेड Chrome और Edge के लिए एक
-[ब्राउज़र प्रोवाइडर](/reference/web) है। टेस्ट वैसे ही रहते हैं।
+[ब्राउज़र प्रोवाइडर](/reference/web#hosted-browsers) है। टेस्ट वैसे ही रहते हैं।
 
 ## ऑथेंटिकेट करें
 
@@ -96,7 +96,7 @@ export default {
 `https` URL या लोकल पाथ हो सकता है। लोकल पाथ `e2e.config.ts` की डायरेक्टरी के
 हिसाब से रिज़ॉल्व होकर अपलोड होता है। Android पर `.apk` या `.aab` दें, iOS
 सिम्युलेटर पर ज़िप किया हुआ `.app`, और असली iOS डिवाइस पर साइन किया हुआ `.ipa`।
-टारगेट में `app.appPath` न रखें, और `app.open()` के लिए `app.bundleId` रहने दें।
+टारगेट में `app.appPath` न रखें, और `app.bundleId` रहने दें ताकि टेस्ट को पता रहे कि कौन-सा ऐप लॉन्च करना है।
 
 <Accordion title="उदाहरण टेस्ट">
 
@@ -236,6 +236,10 @@ testmuBrowsers({
   सिस्टम अलर्ट, agent-device से रिकॉर्डिंग और डिवाइस लॉग, और पोर्ट रिवर्स, ये
   नहीं मिलते। लॉग TestMu AI डैशबोर्ड पर पढ़ें, और अपने नेटवर्क के किसी
   सर्वर तक पहुँचने के लिए TestMu AI Tunnel इस्तेमाल करें।
+- **Android डिवाइस पर Backspace।** `press('Backspace')` और
+  `screen.keyboard.press('Backspace')` `UNSUPPORTED_CAPABILITY` के साथ फ़ेल
+  होते हैं: ये डिवाइस WebDriver के ज़रिए टेक्स्ट लेते हैं, और agent-device वहाँ
+  कोई डिलीट बटन नहीं भेजता। `clear()` या `fill()` इस्तेमाल करें।
 - **ब्राउज़र कनेक्ट के लिए 60 सेकंड।** ब्राउज़र सेशन के CDP कनेक्शन लेने का
   इंतज़ार वेब इंजन ज़्यादा से ज़्यादा 60 सेकंड करता है। छोटा `launchTimeout`
   इंतज़ार जल्दी ख़त्म कर देता है, लेकिन लंबा होने पर वह इसे नहीं बढ़ाता।
@@ -245,7 +249,7 @@ testmuBrowsers({
 - **टूटे ब्राउज़र कनेक्शन।** ब्राउज़र सेशन रिज़्यूम नहीं किया जा सकता। इसलिए
   कनेक्शन टूटा, तो अटेम्प्ट फ़ेल हो जाता है।
 - **ब्राउज़र डाउनलोड।** TestMu AI के ब्राउज़र डाउनलोड अपनी ही मशीन पर सेव करते
-  हैं, इसलिए `browser.waitForDownload` `ENGINE_FAILURE` के साथ फ़ेल होता है।
+  हैं, इसलिए `context.waitForDownload` `ENGINE_FAILURE` के साथ फ़ेल होता है।
   इसकी जगह डाउनलोड लिंक या रिक्वेस्ट पर असर्शन लगाएँ।
 
 ## आगे
@@ -254,7 +258,7 @@ testmuBrowsers({
   <Card title="होस्टेड डिवाइस" icon="mobile" href="/mobile#hosted-devices">
     डिवाइस प्रोवाइडर डिवाइस लीज़ पर कैसे लेता है।
   </Card>
-  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web">
+  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web#hosted-browsers">
     ब्राउज़र प्रोवाइडर ब्राउज़र लीज़ पर कैसे लेता है।
   </Card>
 </CardGroup>

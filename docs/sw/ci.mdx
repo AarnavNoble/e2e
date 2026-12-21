@@ -63,6 +63,14 @@ Pitisha API key ambayo mtoa huduma wako anaitarajia, kama
 `AI_GATEWAY_API_KEY` (angalia [Modeli](/models)). Makundi ya test ya locator
 pekee hayahitaji key yoyote ya modeli.
 
+Unaweza kuacha key ikiwa kila `agent.act` inachezwa tena kutoka kwenye
+[cache iliyofanyiwa commit](/cache#commit-the-replay-cache) na ukaguzi wote
+unatumia locator. Rekodi inayokosekana au iliyopitwa na wakati inayorudi
+kwenye utekelezaji wa moja kwa moja, `agent.assert`, na `agent.waitFor`
+zinahitaji `model` iliyobainishwa wazi. Bila hiyo, wito unashindwa kwa
+`MODEL_UNAVAILABLE`. Kwa `--no-cache`, ajenti aliyejengewa ndani hukagua
+uwepo wa modeli kabla ya hatua ya kwanza.
+
 <Warning>
 Job yoyote yenye API key huiweka wazi kwa code yako ya test, usanidi, na
 dependencies. Toa siri kwa branch unazoziamini pekee. Endesha code ya pull
@@ -80,8 +88,9 @@ chochote isipokuwa tupu, `0`, au `false`. Ili kufanyia test tabia ya CI
 kwenye kompyuta yako, endesha `CI=1 npx e2e run`.
 
 Kwa chaguo-msingi, e2e hutumia worker mmoja, hujaribu tena test
-zilizoshindwa mara moja, na husoma cache bila kuandika. CI pia hukataa test
-zilizolengwa (`.only`) na hupuuza `command.reuseExisting`. Angalia
+zilizoshindwa mara moja, na husoma cache bila kuandika. CI hukataa test
+zilizolengwa (`.only`) katika faili na mistari iliyochaguliwa na hoja za
+faili na `--selection`. Pia hupuuza `command.reuseExisting`. Angalia
 [Chaguo-msingi za CI](/reference/config#ci) kwa maelezo zaidi.
 
 Ili kubadilisha chaguo-msingi za worker na retry, tumia flag:
@@ -157,7 +166,7 @@ bunx e2e run --target android --reporter list,junit
 Amri hizi zinachukulia kuwa kuna target mbili zinazoitwa `ios` na `android`,
 kila moja ikiwa engine ya `mobile()` yenye `bundleId` ya programu. Angalia
 [Elekeza kwenye programu yako](/mobile#point-at-your-app). Ili kundi la test
-lisakinishe build lenyewe, weka `app.appPath` na uite `device.installApp()`.
+lisakinishe build lenyewe, weka `app.appPath` na uite `app.install()`.
 
 Kanuni hizi zinatumika kwenye kila huduma:
 

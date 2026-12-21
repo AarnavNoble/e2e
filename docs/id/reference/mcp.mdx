@@ -39,6 +39,8 @@ bunx e2e mcp [--config <path>] [--target <name>] [--headed] [--max-sessions <n>]
 ```
 </CodeGroup>
 
+<Fold>
+
 | Opsi | Default |
 | --- | --- |
 | [`--config <path>`](#config) | ditemukan seperti pada `e2e run` |
@@ -80,7 +82,14 @@ Jumlah sesi yang boleh terbuka bersamaan, dari 1 hingga 16. Pada
 e2e mcp --max-sessions 8 # default: 4
 ```
 
+</Fold>
+
 ### Tool
+
+`session` boleh tidak dicantumkan jika tepat satu sesi sedang terbuka. Lihat
+[Beberapa sesi](#several-sessions).
+
+<Fold>
 
 | Tool | Deskripsi |
 | --- | --- |
@@ -88,9 +97,6 @@ e2e mcp --max-sessions 8 # default: 4
 | [`tools`](#tools-2) | Menampilkan katalog tool atau satu tool |
 | [`call`](#call) | Menjalankan satu tool dari katalog |
 | [`close_session`](#close_session) | Mengakhiri sesi beserta engine-nya |
-
-`session` boleh tidak dicantumkan jika tepat satu sesi sedang terbuka. Lihat
-[Beberapa sesi](#several-sessions).
 
 #### `open_session`
 
@@ -189,9 +195,13 @@ close_session {session: "<id>"}
 | --- | --- | --- | --- |
 | `session` | string | jika beberapa sesi terbuka | ID sesi. |
 
+</Fold>
+
 ### Katalog
 
 Tool yang dapat dijalankan oleh `call` bergantung pada target sesi.
+
+<Fold>
 
 | Tool katalog | Deskripsi |
 | --- | --- |
@@ -294,7 +304,7 @@ call {tool: "run_code", args: {code: "const rows = screen.getByRole('listitem');
 
 | Input | Fungsi |
 | --- | --- |
-| `code` | Isi fungsi async. `screen`, `app`, `expect`, `credentials`, `secrets`, `services`, `console`, dan `context` dengan anggota engine tersedia langsung (`context.cookies()`, `context.setLocale()`), termasuk pada sesi yang dilampirkan ke tes tertahan. |
+| `code` | Isi fungsi async. `screen`, `app`, `request`, `expect`, `credentials`, `secrets`, `services`, `console`, dan `context` dengan anggota engine tersedia langsung (`context.cookies()`, `context.setLocale()`), termasuk pada sesi yang dilampirkan ke tes tertahan. |
 | `timeout` | Opsional. Berapa lama setiap aksi, matcher, `screen.navigate()`, dan `screen.back()` menunggu secara default, dalam ms, dari 1 hingga 120000. |
 
 ```txt
@@ -323,7 +333,10 @@ Test lines: 2, 1 failed.
   dikembalikan.
 - Baris yang gagal melempar error yang akan diterima tes, beserta `code`-nya.
   Jika tidak ditangkap, error menghentikan kode dan hasilnya menjadi hasil
-  error. App tetap berada pada keadaan setelah baris yang berhasil.
+  error. App tetap berada pada keadaan setelah baris yang dijalankan. Baris
+  yang gagal mungkin sudah bertindak sebelum gagal: panggilan `request` yang
+  melewati batas waktu mungkin sudah mencapai server, jadi periksa app sebelum
+  mengirim penulisan lagi.
 - Gunakan `await` pada setiap baris. Baris tanpa `await` tidak berjalan
   berurutan, sehingga pembacaan dapat selesai sebelum aksi tap sebelumnya.
   Kegagalan yang tidak ditunggu, promise yang dibiarkan ditolak, atau error
@@ -331,12 +344,17 @@ Test lines: 2, 1 failed.
   handler setelah pemanggilannya berakhir menjadi peringatan di log server.
 - Kode yang masih berjalan setelah pemanggilan mengembalikan hasil, seperti
   fungsi async yang dimulai kode tetapi tidak ditunggu, akan terus bertindak
-  pada app. Aksi tersebut tidak ada dalam hasil atau draf.
+  pada app. Aksi tersebut tidak ada dalam hasil atau draf. Tunggu seluruh
+  rantai, misalnya
+  `await request.get('/first').then(() => request.post('/second'))`. Tanpa
+  `await`, POST dapat mencapai server tanpa muncul di `test_lines`.
 - `expect.soft` menyimpan kegagalannya hingga akhir pemanggilan, lalu
   pemanggilan gagal dengan semua kegagalan itu.
 - Hasil mencantumkan baris yang dijalankan. Jika kode tidak mengembalikan
-  nilai atau menulis log, nilai pembacaan ditampilkan di sana. Jika tidak,
-  gunakan `return` untuk mengembalikan nilainya.
+  nilai atau menulis log, nilai pembacaan ditampilkan di sana. Untuk
+  `reader.read()` dan `iterator.next()` pada body respons, hasil menampilkan
+  jumlah potongan dan byte untuk stream tersebut. Untuk melihat nilai tertentu,
+  gunakan `return`.
 - Baris yang berhasil, kecuali pembacaan, ditambahkan ke draf
   [`test_lines`](#test_lines) sesuai urutan eksekusi. Pembacaan adalah
   pemanggilan pada `screen` atau locator yang menghasilkan nilai, atau
@@ -344,13 +362,32 @@ Test lines: 2, 1 failed.
   layar, atau stream dari `watch()`. Setiap pemanggilan lain pada `app` atau
   anggota engine pada `context` masuk ke draf apa pun nilai baliknya.
   Pemanggilan yang tidak mengembalikan promise, seperti
-  `app.logs.subscribe()`, tidak menghasilkan baris, jadi tambahkan sendiri ke
-  tes. Langganan yang dibuat kode berakhir saat pemanggilan kembali. Jika
-  pemanggilan menghasilkan objek seperti tab baru, draf menambahkan baris
-  `const` yang menamainya. Baris yang memberikan fungsi untuk dipanggil
-  server, seperti handler route, dicantumkan beserta teks fungsi dan
-  komentar: deklarasikan variabel yang digunakannya di dalam tes.
-  `expect(value)` yang berhasil tidak menghasilkan baris.
+  `app.logs.subscribe()`, biasanya tidak menghasilkan baris. Tambahkan sendiri
+  pemanggilan tersebut ke tes. Langganan apa pun yang dibuat kode berakhir saat
+  pemanggilan kembali. Jika pemanggilan menghasilkan objek seperti tab baru
+  atau respons `request`, draf menambahkan baris `const` yang menamainya.
+- Langkah request berakhir pada header kecuali Anda menyetel `integrity`. Draf
+  mempertahankan pemanggilan seperti `json()` dan `text()` agar tes gagal jika
+  transfer berhenti lebih awal. Jika Anda membaca potongan dengan `getReader()`
+  atau `for await`, pulihkan loop di tempat draf meninggalkan komentar. Sebelum
+  pemanggilan pertama pada `response.body`, draf memeriksa bahwa body tersedia,
+  sesuai persyaratan TypeScript ketat.
+- Untuk membaca body dua kali, panggil `response.clone()` sebelum membaca. Draf
+  menamai klonan atau pasangan stream dari `body.tee()` agar dapat digunakan
+  kembali. Saat Anda membatalkan kedua cabang, baik langsung maupun melalui
+  reader, draf menunggu keduanya dengan `Promise.all`. Jika baris lain
+  berjalan di antara pemanggilan tersebut, draf memulai pembatalan pertama di
+  tempatnya dan menunggu keduanya pada pemanggilan kedua. Baca atau batalkan
+  body yang belum selesai untuk membebaskan koneksi sebelum sesi ditutup. Anda
+  dapat meneruskan body respons, klonan, atau cabang dari `tee()` sebagai
+  unggahan dengan `duplex: 'half'`.
+- Argumen yang tidak dapat ditulis baris, seperti `FormData`, byte, stream
+  unggahan khusus, `Map`, atau iterator header sekali pakai, dibuat drafnya
+  sebagai ekspresi yang melempar error saat tes berjalan dan menyebut apa yang
+  harus dibuat. Baris yang memberikan fungsi untuk dipanggil server, seperti
+  handler route, dicantumkan beserta teks fungsi dan komentar: deklarasikan
+  variabel yang digunakannya di dalam tes. `expect(value)` yang berhasil tidak
+  menghasilkan baris.
 - Setiap aksi atau matcher pada `screen`, `screen.navigate()`, dan
   `screen.back()` menunggu selama `timeout` secara default. Nilai `timeout` di
   opsi barisnya sendiri akan menggantikannya. Tanpa `timeout`, masing-masing
@@ -359,8 +396,10 @@ Test lines: 2, 1 failed.
   [`expect.timeout`](/reference/config#expect-timeout), atau (untuk navigasi)
   [`timeout`](/reference/config#timeout) konfigurasi. Anggota engine dengan
   anggaran `action`, `assertion`, atau `navigation` mengikuti aturan yang sama.
-  Anggota dengan anggaran `lifecycle` atau `test` mempertahankan batas waktu
-  tesnya, begitu juga `app.open()`, `app.close()`, dan `context.storage`.
+  Anggota dengan anggaran `lifecycle` mempertahankan batas waktu tesnya, begitu
+  juga `app.open()`, `app.close()`, dan `context.storage`. Anggota dengan
+  anggaran `test` berbagi batas 5 menit milik pemanggilan. Panggilan `request`
+  menunggu `actionTimeout` atau `timeout`-nya sendiri.
 - `await import()` menerima modul bawaan Node atau path absolut file. Path
   relatif dicari dari lokasi instalasi e2e, bukan dari proyek.
 - Seluruh pemanggilan dapat berjalan hingga 5 menit, termasuk baris yang
@@ -407,8 +446,18 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 
 - Locator diambil dari target sesuai daftar observasi terbaru sebelum aksi
   berjalan. Locator pertama dari role dan name, label, placeholder, text,
-  serta test id yang hanya cocok dengan target pada layar aktif akan
-  digunakan, seperti hasil [`locate`](#locate).
+  serta test id yang hanya cocok dengan target di dokumen target akan
+  digunakan. [`locate`](#locate) mencari di dokumen utama.
+- Untuk kontrol di dalam iframe web yang diamati, baris dimulai dengan
+  [`screen.frameLocator(...)`](/reference/web#framelocator), sekali per frame.
+  Impor `test` dari `@e2e-dev/web` untuk screen web bertipe. Komentar menandai
+  frame yang dipilih berdasarkan posisi. Jika selector disamarkan, iframe
+  berada di shadow root, atau engine tidak dapat memverifikasi jalurnya, aksi
+  tetap berjalan. MCP melaporkan `No test line` dan meninggalkan komentar di draf.
+- Di dalam frame, `type_secret`, `upload`, dan mengetik username terkonfigurasi
+  dengan `type` atau `type_at` hanya meninggalkan komentar di draf. Aksi tetap
+  berjalan. Saat pemutaran ulang, selector frame yang sama dapat mengirim
+  kredensial, secret, atau file ke situs yang berbeda.
 - Locator yang juga cocok dengan node lain dipersempit: ke node yang tampil
   (`{ visible: true }`), lalu ke dalam container
   (`getByRole("listitem").filter({ hasText: "Offer B" })`), lalu berdasarkan
@@ -421,22 +470,28 @@ Test line: await screen.getByRole("button", "Sign in").tap();
   pernah dicetak.
 - Aksi yang gagal tidak mencetak atau merekam baris. Dalam draf, aksi tanpa
   baris ditampilkan sebagai komentar `//`.
+- `screen` milik tes tetap berada di [tab pertama](/reference/context#which-screen-a-call-goes-to).
+  Untuk aksi di tab lain, draf mengarahkan Anda ke `context.screens()`,
+  meskipun tab itu satu-satunya yang tersisa. Di web, `screen.navigate()` atau
+  `app.open()` dapat membuka kembali tab pertama dan aksinya kembali
+  mendapatkan baris.
 
 | Aksi | Baris |
 | --- | --- |
 | Membuka sesi, tanpa [`test`](#running-a-test) | `screen.navigate(path)` untuk path eksplisit atau URL web yang dikonfigurasi. App `file:` memakai path relatif terhadap file yang dikonfigurasi. App yang dipatok dimulai dengan `app.open()`. |
 | `tap`, `double_tap`, `long_press`, `right_click`, `hover` | `tap()`, `doubleTap()`, `longPress()`, `secondaryTap()`, `hover()`, beserta `modifiers` jika ada |
-| `type` pada node | `fill(value)`; username kredensial sebagai `credentials.user(name).username` |
-| `type_secret` | `fill(credentials.user(name).password)` atau `fill(secrets.get(name))`, tidak pernah nilainya langsung |
+| `type` pada node | `fill(value)` untuk teks biasa. Username terkonfigurasi menggunakan `credentials.user(name).username` hanya di luar frame. |
+| `type_secret` | `fill(credentials.user(name).password)` atau `fill(secrets.get(name))` di luar frame, tidak pernah nilainya langsung |
 | `press` pada node, sekali | `press(key)` |
 | `select`, `check` | `selectOption(label)`, `check()` atau `uncheck()` |
-| `drag`, `upload` | `dragTo(locator)`, `setInputFiles(files)` |
+| `drag` | `dragTo(locator)` |
+| `upload` | `setInputFiles(files)` di luar frame |
 | `scroll_to` pada node | `scrollIntoView()` |
 | `navigate`, `back` | `screen.navigate(url)`, dengan URL pada origin app sebagai path. Draf menyertakan `screen.back()` bila engine mendukungnya di tes. |
-| `tap_at` jika engine menerima titik bebas | `screen.tapAt({ x, y })` dalam piksel CSS viewport, disertai komentar bahwa titik hanya berlaku selama tata letak tidak berubah |
+| `tap_at` jika engine menerima titik bebas | `screen.tapAt({ x, y })` dalam satuan logis viewport (piksel CSS di web, point di iOS dan macOS, [dp](/reference/mobile#coordinates) secara bawaan di Android), disertai komentar bahwa titik hanya berlaku selama tata letak tidak berubah |
 | `tap_at`, `hover_at`, `type_at`, `press_at`, `select_at` pada kontrol terdaftar di bawah titik | Baris kontrol tersebut, seperti untuk `tap`, `hover`, `type`, `press`, dan `select` berdasarkan ID |
 | `drag_at` di antara dua kontrol terdaftar | `dragTo(locator)` |
-| `swipe_at` | `screen.swipe({ from, to })` dalam piksel viewport, dengan komentar yang sama |
+| `swipe_at` | `screen.swipe({ from, to })` dalam satuan logis yang sama, dengan komentar yang sama |
 
 Baris tidak tersedia untuk: `type` atau `press` tanpa target, `press` dengan
 `times` lebih dari 1, `scroll`, `scroll_to` teks, `dismiss_keyboard`,
@@ -535,6 +590,8 @@ yang memberikan `foldTools(...)` mendapatkan `fold` untuk perangkat lipat.
 | `INVALID_CONFIG` | Nama tool proyek sama dengan tool bawaan saat konfigurasi dimuat. |
 | `UNKNOWN_TOOL` | Nama tidak tercantum di katalog. Pesan error mencantumkan nama-nama yang tersedia. |
 
+</Fold>
+
 ## Pengaturan
 
 Server disertakan bersama `e2e`. `e2e init` menawarkan untuk mendaftarkannya
@@ -611,9 +668,13 @@ menuliskan perintah package manager Anda: `npx e2e mcp`, `pnpm exec e2e mcp`,
   di terminal dengan `EBADDEVENGINES`, `devEngines` proyek menetapkan package
   manager lain. Daftarkan perintah package manager tersebut, misalnya
   `pnpm exec e2e mcp`.
-- **Services.** Sesi pertama pada file konfigurasi akan memulai
-  [services](/services)-nya, dan sesi terakhir yang ditutup akan
-  menghentikannya.
+- **Services.** Sebuah [service](/services) dimulai saat sesi pertama pada file
+  konfigurasi yang menggunakannya dibuka, dan berhenti setelah setiap sesi dan
+  perintah app yang menggunakannya berhenti. Sebuah sesi menggunakan service
+  yang dilihat targetnya dan service apa pun yang
+  [dibutuhkannya](/reference/config#services). Sebuah service tetap berjalan
+  selama service lain yang sedang berjalan membutuhkannya, sehingga setiap
+  service berhenti sebelum service yang dibutuhkannya.
 
 Server ini juga tercantum di [MCP Registry](https://registry.modelcontextprotocol.io)
 sebagai `io.github.e2e-inc/e2e`. Klien yang memasangnya dari sana menjalankan
@@ -787,6 +848,8 @@ beserta direktori video run.
 
 Gunakan `close_session` untuk melepaskan sesi dan membiarkan tes tetap
 ditahan. Respons mencantumkan path rekaman yang disimpan saat sesi dilepas.
+Jika eksekusi tidak mengakui pelepasan dalam 60 detik, `close_session` gagal
+dengan `NO_SESSION` dan sesi tetap ditutup.
 
 Tekan Enter atau jalankan `npx e2e run --step next` untuk melanjutkan tes dan
 langsung mengakhiri sesi yang dilampirkan. Rekaman yang masih berjalan akan
@@ -799,7 +862,9 @@ ditahan, seperti kode di sesi biasa. Jadi, `activate()` pada jendela desktop
 mengubah jendela yang dibaca tes setelah dilanjutkan. `run_code` juga berbagi
 `app.logs` dan `app.errors` milik tes yang ditahan, sehingga kode Anda melihat
 entri yang dicatat sebelum jeda, dan tes melihat entri yang dicatat selama
-pemanggilan Anda setelah dilanjutkan.
+pemanggilan Anda setelah dilanjutkan. `request`-nya adalah yang bawaan, bahkan
+ketika tes yang ditahan menimpa `request` dengan `test.extend()`: panggilan
+kode tersebut milik sesi, bukan milik tes.
 
 Laporan dan trace mencatat langkah tes itu sendiri. Log app dan pembaruan
 layar dari pemanggilan yang dilampirkan dapat muncul di trace jika diterima
@@ -858,9 +923,17 @@ On screen, closest to what the locator asked for:
   dikonfirmasi pemeriksaan. Cache ditetapkan saat badan tes berakhir, jadi
   pemeriksaan `afterEach` tidak mengonfirmasi apa pun. [`cache.strict`](/reference/config#cache)
   berlaku seperti dalam run.
-- **Yang tidak disertakan.** Tidak ada hasil tes, laporan, atau halaman trace.
-  Percobaan ulang serta mode `trace` dan `video` tes tidak berlaku. Screenshot
-  kegagalan dan `screen-at-failure.txt` disimpan di direktori artefak sesi.
+- **Error aplikasi.** Dengan [`failOnAppError`](/reference/config#failonapperror)
+  aktif untuk tes, error yang dilempar aplikasi dan tidak tertangkap akan
+  menggagalkannya saat badan tes berakhir. Setelah tes lulus, `close_session`
+  melaporkan apa yang dilempar aplikasi setelah itu, saat tool sesi
+  mengendalikannya atau selama teardown, sebagai baris
+  `Cleanup (afterEach): APP_ERROR`. Klien yang dibiarkan terbuka oleh tes tetap
+  terbuka hingga saat itu, dan ditutup sebelum pemeriksaan tersebut.
+- **Yang tidak disertakan.** Tidak ada hasil tes, laporan, halaman trace, atau
+  [file log aplikasi](/reference/config#app-log-files). Percobaan ulang serta
+  mode `trace` dan `video` tes tidak berlaku. Screenshot kegagalan dan
+  `screen-at-failure.txt` disimpan di direktori artefak sesi.
 - **Screenshot.** Setiap sesi dianggap sebagai run tersendiri untuk
   `toHaveScreenshot`: baseline yang ditulis satu sesi akan dibandingkan pada
   sesi berikutnya.
@@ -874,6 +947,7 @@ On screen, closest to what the locator asked for:
 | `NO_TESTS` | `test` tidak memilih tes yang dapat dijalankan. Pesan menyebutkan penyebabnya, seperti pada `e2e run`. |
 | `TEST_AMBIGUOUS` | `test` memilih beberapa tes. Pesan mencantumkannya sebagai `file:line`. |
 | `SESSION_TEST_UNSUPPORTED` | Tes berada dalam grup serial, memerlukan tes setup lewat `session` atau `sessions`, atau berjalan pada beberapa agent. |
+| `UNSUPPORTED_CAPABILITY` | `failOnAppError` aktif untuk tes dan sesi tidak melaporkan error. Sesi ditutup sebelum tes berjalan. |
 | `COLLECTION_ERROR` | File tes gagal dikumpulkan, seperti pada `e2e run`. |
 
 ## Menjalankan tes saat sesi terbuka
@@ -935,7 +1009,9 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
   untuk memegang perintah yang dimulai ulang dan mulai bersih.
 - Di mobile, setiap sesi memerlukan simulator atau emulator sendiri:
   deklarasikan satu target per perangkat, masing-masing dengan `device`-nya,
-  dan buka setiap sesi pada target tersendiri.
+  dan buka setiap sesi pada target tersendiri. Untuk mengendalikan perangkat
+  yang sudah dipegang sesi agent-device, setel `AGENT_DEVICE_SESSION` atau opsi
+  [`session`](/reference/mobile#session) milik engine ke sesi tersebut.
 
 ## Resource
 
@@ -947,9 +1023,10 @@ masing membuka sesi dan memberikan ID-nya ke setiap `tools`, `call`, dan
 
 | Kode | Kondisi |
 | --- | --- |
-| `0` | Klien terputus, dengan atau tanpa sesi terbuka, atau server dihentikan oleh sinyal. |
+| `0` | Klien terputus, dengan atau tanpa sesi terbuka, atau sinyal pertama mematikannya secara bersih. |
 | `1` | Error yang tidak ditangani mematikan server. |
 | `2` | Baris perintah tidak valid. |
+| `130` | `SIGINT` atau `SIGTERM` kedua menginterupsi pematian setelah menghentikan grup proses app yang dikelola. |
 | [Kode kategori](/reference/cli#exit-codes) error | Kegagalan saat mulai. |
 
 Kegagalan konfigurasi dan engine dikembalikan sebagai error tool dengan kode

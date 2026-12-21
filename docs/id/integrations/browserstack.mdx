@@ -67,7 +67,8 @@ BrowserStack, seperti yang ditampilkan
 per eksekusi; atau jalur lokal, yang ditentukan dari direktori
 `e2e.config.ts` lalu diunggah. Gunakan `.apk` atau `.aab` di Android dan
 `.ipa` yang sudah ditandatangani di iOS. Jangan cantumkan `app.appPath`
-milik target, dan pertahankan `app.bundleId` untuk `app.open()`.
+milik target, dan pertahankan `app.bundleId` agar tes tahu aplikasi mana yang
+dijalankan.
 
 Atur `appiumVersion`: tanpanya BrowserStack menjalankan Appium 1.x bawaannya,
 yang tidak memiliki perintah `mobile:` yang dipakai deep link dan tombol
@@ -149,3 +150,7 @@ bawaan tidak pernah demikian.
   perekaman dan log perangkat melalui agent-device, serta port reverse tidak
   tersedia. Baca log di dasbor BrowserStack, dan gunakan BrowserStack Local
   untuk menjangkau server di jaringan Anda.
+- Di Android, `press('Backspace')` dan `screen.keyboard.press('Backspace')`
+  gagal dengan `UNSUPPORTED_CAPABILITY`: perangkat ini menerima teks melalui
+  WebDriver, dan agent-device tidak mengirim tombol hapus di sana. Gunakan
+  `clear()` atau `fill()`.

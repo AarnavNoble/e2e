@@ -1,8 +1,9 @@
 ---
 title: Web
-description: Arahkan engine web ke aplikasi Anda atau minta runner menjalankannya, lalu uji dengan beberapa ukuran viewport.
+description: "Uji aplikasi web di Chromium, Firefox, atau WebKit dengan @e2e-dev/web, diarahkan ke URL Anda atau dev server yang dijalankan runner, pada beberapa ukuran viewport."
 "og:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
 "twitter:image": "https://e2e.com/docs/images/og/web.png?v=e860636537"
+keywords: [browser, Chromium, Firefox, WebKit, Safari]
 ---
 
 `@e2e-dev/web` menjalankan tes di browser pada URL aplikasi Anda. Untuk [route](/reference/web#route),
@@ -270,9 +271,10 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
 ### Batasan
 
 Viewport sempit hanya menguji tata letak responsif. Browser tetap browser
-desktop: faktor skala 1, pointer desktop, dan user agent biasanya. Browser
-tidak meniru sentuhan. Untuk menguji simulator atau emulator, gunakan
-[engine mobile](/mobile). Untuk mode gelap dan pengurangan gerakan, lihat
+desktop: faktor skala 1, pointer desktop, dan user agent biasanya. Gunakan
+[`web({ touchscreen: true })`](/reference/web#touchscreen) di Chromium untuk
+meniru layar sentuh, atau [engine mobile](/mobile) untuk menguji di simulator
+atau emulator. Untuk mode gelap dan pengurangan gerakan, lihat
 [emulasi media](/reference/web#media-emulation).
 
 Video mempertahankan ukuran halaman saat perekaman dimulai. Tetapkan

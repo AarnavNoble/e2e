@@ -31,8 +31,8 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode i inni agenci, którzy czytają `.agents/skills` |
 | `.claude/skills/e2e/` | Claude Code. Jeśli zainstalowane są obie ścieżki, jest to symlink do `.agents/skills/e2e/`. |
 
-`init` zapisuje tam `SKILL.md` i pliki referencyjne do poszczególnych
-tematów, a [`e2e upgrade`](/reference/cli#e2e-upgrade) je aktualizuje.
+`init` zapisuje tam `SKILL.md`, a
+[`e2e upgrade`](/reference/cli#e2e-upgrade) utrzymuje go w aktualnej wersji.
 Polecenie dodaje też do `AGENTS.md` (i do `CLAUDE.md`, ze ścieżką
 `.claude/skills`) odwołanie do skilla, w razie potrzeby tworząc plik, żeby prompt w rodzaju
 „dodaj test checkoutu” wczytywał skill:
@@ -42,12 +42,13 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 ```
 
 Bez `init` zainstaluj skill poleceniem `npx skills add e2e-inc/e2e` i dodaj
-tę linię samodzielnie albo wypisz skill poleceniem `npx e2e guide [topic]`.
-Pakiet zawiera też tę dokumentację do czytania offline w
+tę linię samodzielnie albo przeczytaj bezpośrednio
+`node_modules/e2e/skills/e2e/SKILL.md`. Skill zawiera nieoczywiste zasady i
+odsyła do pełnej dokumentacji dostarczanej offline w
 `node_modules/e2e/docs/`.
 
-Claude Code, Codex i Cursor mogą też zainstalować trzy skille e2e jako
-[wtyczkę](/reference/cli#plugins-and-skill-registries), a pnpm może
+Claude Code, Codex i Cursor mogą też zainstalować dwa skille e2e i serwer
+MCP jako [wtyczkę](/reference/cli#plugins-and-skill-registries), a pnpm może
 [podlinkować skill](/reference/cli#skills-linked-by-pnpm) zamiast trzymać
 jego kopię.
 
@@ -150,12 +151,13 @@ Każdy test sprawdza jedno zachowanie: przygotuj stan początkowy, wykonaj
 działania prowadzące do jednego celu, a na końcu sprawdź wynik.
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -177,9 +179,10 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
   upływu limitu czasu.
 - **Osobna sesja dla każdego użytkownika i żadnych sekretów w teście.**
   [Test przygotowujący](/authentication) loguje się przez
-  `credentials.user(name)` i zapisuje sesję tego użytkownika. Scenariusz taki
-  jak czat [otwiera drugą sesję](/reference/context#create), która
-  dostaje swoje sekrety przez `launch({ secrets })`.
+  `credentials.user(name)` i zapisuje sesję tego użytkownika. Test czatu
+  podaje `sessions: ['reviewer']` w swoich opcjach i przywraca sesję drugiego
+  użytkownika przez
+  [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch).
 
 W trakcie iteracji agent uruchamia tylko test, który edytuje, wskazując
 numer linii, np. `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`,
@@ -209,11 +212,11 @@ agenta i ekran w chwili błędu.
 - **Sam ekran z błędem.** `open_session {test: "tests/checkout.e2e.ts:12"}`
   [uruchamia test w sesji](/reference/mcp#running-a-test) i zatrzymuje się
   w miejscu błędu. Agent poprawia tam linię.
-- **Pojedyncze wywołania modelu.** Agent uruchamia test ponownie z
-  `--ai-trace --no-cache`, czyta wynik przez
-  [unbox-ai](/debugging#agent-steps) i nigdy nie otwiera surowego
-  `ai-trace.json`: plik powtarza prompty w kolejnych turach i może ważyć
-  kilka megabajtów.
+- **Pojedyncze wywołania modelu.** Z zainstalowanym `@e2e-dev/otel` agent
+  uruchamia test ponownie z `--ai-trace --no-cache` i odpytuje
+  [spany OpenTelemetry](/reference/cli#output) w `ai-trace.json` za pomocą
+  `jq`. Nigdy nie czyta surowego pliku, który powtarza prompty w kolejnych
+  turach i może ważyć kilka megabajtów.
 
 ## Wygeneruj skill weryfikacyjny dla swojej aplikacji
 
@@ -224,7 +227,8 @@ Zainstaluj go z wtyczką albo poleceniem
 `npx skills add e2e-inc/e2e --skill create-verification-skill`, a potem
 poproś agenta o `/create-verification-skill`. Po instalacji z wtyczką
 wywołujesz go jako `/e2e:create-verification-skill` w Claude Code i
-`$e2e:create-verification-skill` w Codexie.
+`$e2e:create-verification-skill` w Codexie. Ustawia
+`disable-model-invocation: true`, więc ładuje się tylko przy wywołaniu.
 
 Wygenerowany skill zawiera polecenia uruchamiania i diagnostyki (doctor) z
 twojej konfiguracji, dwa sposoby sterowania aplikacją (sesję `e2e mcp` na
@@ -237,10 +241,31 @@ z pstacka autorstwa poteto, z e2e w miejsce ręcznie pisanego harnessu.
 
 ## Zmigruj istniejący zestaw testów
 
-Skill `migrate-to-e2e` przenosi zestaw testów z Playwrighta, Cypressa,
-Selenium, Appium, Detoxa, Maestro lub TesterArmy do e2e, po jednym
-fragmencie na sesję, a stary zestaw w tym czasie nadal działa. Zobacz
+Skill `e2e` kieruje agenta prosto do przewodnika migracji dołączonego do
+runnera w `node_modules/e2e/docs/migrate/` i utrzymuje działanie starego
+zestawu testów obok e2e, gdy przenosisz go po jednym fragmencie naraz.
+Zobacz
 [Pozwól agentowi zmigrować zestaw testów](/migrate#let-an-agent-migrate-the-suite).
+
+## Korzystaj z aplikacji desktopowej
+
+Z zarejestrowanym `e2e mcp` (przez wtyczkę albo konfigurację klienta) agent
+może obsługiwać natywną aplikację na twoim komputerze bez projektu i
+konfiguracji e2e, na przykład „otwórz kalkulator i oblicz 12 x 34”.
+Instrukcje serwera MCP każą agentowi wywołać
+`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`,
+odczytać kontrolki jako tekst z drzewa dostępności i wykonywać na nich
+akcje, podczas gdy twój kursor i klawiatura w większości aplikacji pozostają
+wolne. Działa tam, gdzie [silnik desktopowy](/desktop), a pierwsza sesja
+instruuje agenta, żeby raz zainstalował silnik w `~/.e2e/engines`.
+
+Sprawdza się to w aplikacjach zbudowanych z kontrolek: przycisków, list,
+formularzy i ekranów ustawień. Treści, które aplikacja rysuje sama, takie
+jak siatka komórek arkusza kalkulacyjnego albo płótno do projektowania, nie
+ma w drzewie dostępności. Na macOS aplikacja w tle wyłącza polecenia takie
+jak Pogrubienie i Zapisz, więc agent wysuwa ją na pierwszy plan, żeby
+edytować dokument: twój kursor pozostaje wolny, ale wpisywany tekst trafia
+do tej aplikacji, dopóki jest na wierzchu.
 
 ## Co dalej
 

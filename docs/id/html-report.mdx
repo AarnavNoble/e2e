@@ -126,12 +126,19 @@ Periksa video sebelum membagikan artefak atau halaman yang menyertakannya.
 Lihat [Yang masih dapat bocor](/security#what-can-still-leak).
 </Warning>
 
-Untuk membagikan satu file saja, setel `htmlReporter({ media: 'embed' })`.
-Halaman akan menyimpan screenshot dan video di dalamnya, sehingga ukurannya
-bertambah seiring setiap rekaman. Video yang disimpan oleh layanan browser
-atau perangkat ter-host tetap berupa tautan. `media: 'none'` menghilangkan
+Untuk membagikan satu file saja, setel `htmlReporter({ media: 'screenshots' })`
+(hanya menyematkan screenshot, melewati video dan unduhan) atau
+`htmlReporter({ media: 'embed' })` (menyematkan screenshot dan video, sehingga
+ukuran file bertambah seiring setiap rekaman). Video yang disimpan oleh layanan
+browser cloud atau perangkat tetap berupa tautan. `media: 'none'` menghilangkan
 media agar halaman hanya berisi teks dan berukuran kecil.
 [`htmlReporter()`](/reference/reporters#htmlreporter) mencantumkan semua opsi.
+
+Di GitHub Actions, teruskan `htmlReport()` ke
+[`github({ artifact: htmlReport() })`](/github#pull-request-artifacts) dari
+`@e2e-dev/github` untuk memublikasikan laporan interaktif langsung ke tab
+**Artifacts** pada pull request (dengan screenshot disematkan secara bawaan dan
+tanpa perlu mengelola file lokal).
 
 ## Selanjutnya
 

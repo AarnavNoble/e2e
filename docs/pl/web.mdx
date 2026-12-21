@@ -15,8 +15,8 @@ keywords: [browser, Chromium, Firefox, WebKit, Safari]
 
 ## Uruchamianie aplikacji
 
-Ustaw URL aplikacji w polu `app` targetu. `app.open('/path')` otwiera
-ścieżkę względem tego adresu:
+Ustaw URL aplikacji w polu `app` targetu. `screen.navigate('/path')`
+otwiera ścieżkę względem tego adresu:
 
 ```ts title="Target fragment"
 engine: web(),
@@ -129,11 +129,11 @@ Ustawienie `headers` wyłącza cache HTTP przeglądarki i blokuje service
 workery.
 </Note>
 
-Do uwierzytelniania HTTP Basic użyj `basicAuth`. Odpowiada na `401` z `app.url`
-i z każdego originu w `credentialOrigins` (w WebKicie z dowolnego originu, jeśli
-któryś z nich używa domyślnego portu albo hosta IPv6). Zadeklaruj hasło
-w `secrets` i przekaż `secrets.get(name)`, żeby e2e nie dopuścił go do raportów,
-logów ani do tego, co trafia do modelu:
+Do uwierzytelniania HTTP Basic ustaw `app.basicAuth`. Odpowiada na `401`
+z `app.url` i z każdego originu w `credentialOrigins` (w WebKicie z dowolnego
+originu, jeśli któryś z nich używa domyślnego portu albo hosta IPv6).
+Zadeklaruj hasło w `secrets` i przekaż `secrets.get(name)`, żeby e2e nie
+dopuścił go do raportów, logów ani do tego, co trafia do modelu:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -143,23 +143,23 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-Hasła jako zwykłe stringi też działają, ale e2e maskuje tylko hasła
-z `secrets.get()`.
+Hasło jako zwykły string też działa i jest maskowane w ten sam sposób.
 
 ## Viewporty
 
 Ustaw viewport na targecie, żeby uruchomić zestaw testów w tym rozmiarze, albo
-wywołaj `browser.setViewport()` w trakcie testu. Agent zmienia rozmiar
+wywołaj `context.setViewport()` w trakcie testu. Agent zmienia rozmiar
 viewportu narzędziem [`resize_viewport`](/reference/agent#action-tools).
 
 ### Jeden rozmiar na target
@@ -219,30 +219,30 @@ pokazałby stronę 1280 na 720 w rogu okna:
 
 Lokalnie w trybie headed przeglądarka otwiera małe okno. Przeglądarka
 w chmurze ma taki rozmiar okna, o jaki poprosisz usługę.
-`browser.setViewport` nadal działa.
+`context.setViewport` nadal działa.
 
 ### Zmiana rozmiaru w trakcie testu
 
-`browser.setViewport` zmienia rozmiar strony do końca próby, także po
-`app.restart()` i `app.clearState()`. Użyj go, gdy w jednym teście sprawdzasz
-układ przed zmianą rozmiaru i po niej:
+`context.setViewport` zmienia rozmiar strony do końca próby, także po
+`app.open({ restart: true })` i `context.storage.clear()`. Użyj go, gdy w
+jednym teście sprawdzasz układ przed zmianą rozmiaru i po niej:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-Wywołaj go przed `app.open`, żeby pierwsza strona załadowała się od razu w tym
-rozmiarze, bez wcześniejszego renderowania w wersji desktopowej.
+Wywołaj go przed `screen.navigate`, żeby pierwsza strona załadowała się od
+razu w tym rozmiarze, bez wcześniejszego renderowania w wersji desktopowej.
 
 ### Co widzi agent
 
@@ -264,8 +264,8 @@ platformę `web`. Zamiast tego wymień targety w
 [`targets`](/reference/test#targets), w teście albo w `describe`:
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
@@ -274,9 +274,10 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 
 Wąski viewport sprawdza tylko responsywność układu. Przeglądarka pozostaje
 desktopowa: współczynnik skalowania 1, desktopowy wskaźnik i jej zwykły user
-agent. Nie emuluje dotyku. Do testów na symulatorze lub emulatorze
-użyj [silnika mobilnego](/mobile). Tryb ciemny i ograniczenie animacji opisuje
-sekcja [Emulacja mediów](/reference/web#media-emulation).
+agent. Użyj [`web({ touchscreen: true })`](/reference/web#touchscreen) w
+Chromium, żeby emulować ekran dotykowy, albo [silnika mobilnego](/mobile),
+żeby testować na symulatorze lub emulatorze. Tryb ciemny i ograniczenie
+animacji opisuje sekcja [Emulacja mediów](/reference/web#media-emulation).
 
 Nagranie wideo zachowuje rozmiar, jaki strona miała na początku nagrywania.
 Ustaw `web({ screencast: { size } })`, żeby nagrywać w jednym stałym
@@ -307,6 +308,36 @@ uprawnienie w targecie:
   przeglądarkami. Zobacz [`permissions`](/reference/config#permissions).
 - `permissions: 'all'` nadaje wszystkie uprawnienia, które obsługuje
   przeglądarka targetu.
+
+## Praca z popupem albo nową kartą
+
+`screen` to pierwsza karta przez cały test. Karta otwarta przez aplikację
+ma własny `screen`: `context.waitForScreen()` wykonuje krok, który ją
+otwiera, i ją zwraca.
+
+```ts title="tests/checkout.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
+  const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+  await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
+  await checkout.getByRole('button', 'Confirm').tap();
+
+  // `screen` is still the tab that opened the popup.
+  await expect(screen.getByRole('status')).toHaveText('Paid');
+});
+```
+
+Popup ma wszystko to, co `screen`, na przykład `navigate()`, `keyboard` i
+`evaluate()`, a także `title()`, `url()` i `close()`. Działa w tle: nic nie
+przełącza kart. `context.screens()` zwraca listę otwartych kart, a
+`context.newScreen(url)` otwiera nową kartę (pustą, jeśli nie podasz URL-a).
+
+Agent działa na aktywnej karcie. Tutaj wciąż jest nią pierwsza karta.
+Wywołaj `checkout.activate()` przed `agent.act`, które ma działać w
+popupie. Zobacz [dokumentację `context`](/reference/context).
 
 ## Co dalej
 

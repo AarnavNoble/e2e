@@ -62,6 +62,7 @@ export default {
       name: 'android',
       engine: mobile({
         platform: 'android',
+        coordinates: 'px',
         device: revyl({ app: 'https://builds.example.com/app.apk', device: 'Pixel 7' }),
       }),
       app: { bundleId: 'com.example.app' },
@@ -84,7 +85,7 @@ untuk kedua kalinya.
 ```ts title="e2e.config.ts"
 {
   name: 'android-local',
-  engine: mobile({ platform: 'android', device: revyl({ device: 'Pixel 7' }) }),
+  engine: mobile({ platform: 'android', coordinates: 'px', device: revyl({ device: 'Pixel 7' }) }),
   app: { appPath: './build/app-debug.apk', bundleId: 'com.example.app' },
 }
 ```
@@ -157,6 +158,10 @@ dengan `INVALID_CONFIG`.
   field yang difokuskan. Di Android, error muncul sebelum apa pun dikirim. Di
   iOS, `locator.press('Backspace')` lebih dulu mengetuk field yang belum
   difokuskan, yang hanya memfokuskannya. Gunakan `clear()` atau `fill()`.
+- Revyl Android tidak melaporkan kepadatan layar, sehingga pembacaan layar dan
+  tindakan berbasis titik gagal dengan `UNSUPPORTED_CAPABILITY` pada mode dp
+  bawaan. Atur [`coordinates: 'px'`](/reference/mobile#coordinates) pada
+  `mobile({ platform: 'android', ... })` untuk target Revyl Android.
 - `setAppearance` dan `setPermission` berfungsi di kedua platform, tetapi
   simulator iOS milik Revyl menolak izin `camera` dan `notifications`.
   `setOrientation` memutar perangkat Android ke keempat sisi, dan perangkat iOS
@@ -257,6 +262,34 @@ dengan `INVALID_CONFIG`.
   mana pun yang mati sebelum sempat melakukannya. Jika eksekusinya sendiri
   mati, Revyl mengakhiri setiap sesi setelah `idleTimeoutSeconds` tanpa
   aktivitas.
+
+## Cache replay di Revyl
+
+[Cache replay](/cache) bekerja di browser, simulator iOS, dan emulator Android
+Revyl sama seperti secara lokal. Entri tetap berada di runner, di `.e2e/cache`
+kecuali Anda menetapkan direktori lain atau `cache.store` kustom, dan dikunci
+oleh target serta engine-nya, bukan oleh sesi atau perangkat Revyl. Eksekusi
+pada perangkat baru memutar ulang langkah `agent.act` yang direkam eksekusi
+sebelumnya, tanpa panggilan model, ketika setiap langkah dimulai di tempat
+rekamannya; langkah yang tidak cocok dialihkan ke model. `agent.assert`,
+`agent.waitFor`, dan `agent.extract` selalu memanggil model.
+
+```ts
+await app.open();
+await agent.act('Open the General settings screen');
+await expect(screen.getByText('About').first()).toBeVisible();
+```
+
+- Akhiri setiap tes dengan sebuah assertion. Dalam mode `read-write`, e2e
+  menyimpan langkah hanya setelah pemeriksaan lolos.
+- Untuk situs web yang di-deploy ke URL preview, atur
+  [`app.identity`](/reference/config#the-app-under-test) agar rekaman dapat
+  diputar ulang lintas deploy.
+- Pada perangkat, sebuah langkah hanya diputar ulang di layar tempat langkah
+  itu direkam, yang dinamai menurut aplikasi dan
+  [judul layarnya](/reference/mobile#replay-cache-on-a-device). Layar dalam
+  satu aplikasi yang tidak memiliki judul berbagi nama yang sama, sehingga
+  pemeriksaan awal tidak dapat membedakannya.
 
 ## Selanjutnya
 

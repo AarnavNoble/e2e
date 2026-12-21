@@ -754,6 +754,7 @@ export interface DeviceProvider {
   acquire(request: DeviceRequest): Promise<DeviceLease>;
   release(lease: DeviceLease, context: DeviceReleaseContext): Promise<void>;
   record?(lease: DeviceLease, context: ProviderRecordContext): Promise<ProviderRecording>;
+  readonly storage?: DeviceProviderStorage;
 }
 
 export interface DeviceLease {
@@ -794,11 +795,17 @@ que `acquire` retornou, então um provedor pode guardar campos próprios nele, e
 recebe também `context`, com `timeoutMs`, o orçamento de limpeza restante em
 milissegundos no momento em que `release` começa. Somente os campos de
 `DeviceLease` chegam aos workers. Quando um slot não consegue fazer a reserva, a
-execução termina antes de qualquer teste, e a engine mesmo assim libera toda
-reserva que obteve. Um `ConfigurationError` de `e2e/engine` lançado por
-`acquire` ou `release`, como uma chave de API ausente, faz a execução falhar
+execução termina antes de qualquer teste: a engine aborta o `signal` dos slots
+que ainda estão reservando e libera toda reserva que obteve, inclusive uma
+concedida depois desse aborto. Um `ConfigurationError` de `e2e/engine` lançado
+por `acquire` ou `release`, como uma chave de API ausente, faz a execução falhar
 como um erro de configuração com o código do provedor, como `INVALID_CONFIG`
 (código de saída 2); qualquer outro erro é `ENGINE_FAILURE` (código de saída 3).
+
+Para provedores com `storage`, `release` precisa revogar o acesso da reserva
+anterior antes de limpar os dados do app. Um worker pode não ter conseguido
+limpar as credenciais ou ainda ter uma escrita em andamento. Não reutilize o
+dispositivo até a limpeza ter sucesso.
 
 **`client`** é a configuração do cliente do agent-device, como dados JSON,
 aplicada por cima do nome da sessão e do endereço `daemon`. Uma reserva que
@@ -829,6 +836,25 @@ o relatório aponta um link. Um `record` que falha faz falhar a inicialização 
 tentativa. Um `stop` que falha é tentado mais uma vez quando a tentativa
 termina. Importe `ProviderRecording` e `ProviderRecordContext` de
 `@e2e-dev/mobile`.
+
+**`storage`** é opcional (`DeviceProviderStorage`: `{ get, set, clear }`).
+Quando presente, os handles abertos nos dispositivos reservados do provedor
+declaram `storage` (`EngineStorageData`: `{ data: Blob, expiresAt?: string }`),
+habilitando `test.setup`, `session.save()`, `{ session }` e, em `@e2e-dev/core`,
+`context.storage.get()` / `launch(engine, { app, storage })`. Assim como
+`record`, esses hooks rodam no processo do worker apenas com os campos de
+`DeviceLease` que viajaram até ele, mais um `DeviceStorageContext` com
+`platform`, `appId`, `runId`, `targetName`, `env`, `timeoutMs`, `signal` e
+`onMutate`. Depois que a engine chama `get()` ou `set()` de um provedor, ela
+chama `clear()` quando o handle fecha, mesmo se o hook tiver falhado. Se a
+limpeza falhar, a engine tenta novamente na próxima inicialização ou no descarte
+do worker. Chame `context.onMutate?.()` antes de alterar dados do app para que
+a engine invalide imediatamente referências de tela desatualizadas. `set()`
+precisa substituir integralmente o armazenamento persistido do app e deixar o
+app fechado. Os provedores precisam tratar `EngineStorageData` como credenciais.
+Nunca persista, coloque em cache, registre em log nem devolva bytes de
+armazenamento em mensagens de erro. Omitir `storage` omite `storage` nas
+reservas desse provedor.
 </Accordion>
 
 <Accordion title="Exemplo: um provedor para uma API de sessões">
@@ -836,6 +862,7 @@ Uma API de sessões típica precisa de três requisições: criar uma sessão,
 consultá-la periodicamente até o daemon ficar acessível e pará-la.
 
 ```ts title="device-provider.ts" expandable
+import { setTimeout as delay } from 'node:timers/promises';
 import type { DeviceProvider } from '@e2e-dev/mobile';
 
 /**
@@ -843,13 +870,23 @@ import type { DeviceProvider } from '@e2e-dev/mobile';
  * session. Replace the three requests with your service's API.
  */
 export function hostedDevices(options: { serviceUrl: string; image: string }): DeviceProvider {
+  async function stop(id: string, token: string, signal: AbortSignal) {
+    const response = await fetch(`${options.serviceUrl}/sessions/${id}/stop`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    if (!response.ok) throw new Error(`could not stop session ${id}: HTTP ${response.status}`);
+  }
+
   return {
     name: 'hosted-devices',
     async acquire(request) {
       const token = request.env['DEVICE_SERVICE_TOKEN'];
       if (token === undefined || token === '') throw new Error('DEVICE_SERVICE_TOKEN is not set');
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-      // 1. Ask for a device; name the session after the run so it can be found later.
+      // If the run is cancelled during creation, we still need the session ID to stop it.
+      request.signal.throwIfAborted();
       const created = await fetch(`${options.serviceUrl}/sessions`, {
         method: 'POST',
         headers,
@@ -858,30 +895,34 @@ export function hostedDevices(options: { serviceUrl: string; image: string }): D
           image: options.image,
           name: `e2e ${request.runId} ${request.targetName} ${request.slot + 1}/${request.slots}`,
         }),
-        signal: request.signal,
+        signal: AbortSignal.timeout(60_000),
       });
       if (!created.ok) throw new Error(`device service: HTTP ${created.status}`);
       const { id } = (await created.json()) as { id: string };
-      // 2. Wait until the session exposes its agent-device daemon.
-      for (;;) {
-        const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
-        const session = (await response.json()) as { status: string; daemonUrl?: string; daemonToken?: string; viewerUrl?: string };
-        if (session.status === 'ready' && session.daemonUrl !== undefined) {
-          if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
-          return { id, daemon: { baseUrl: session.daemonUrl, authToken: session.daemonToken } };
+      try {
+        for (;;) {
+          request.signal.throwIfAborted();
+          const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
+          if (!response.ok) throw new Error(`device service: HTTP ${response.status}`);
+          const session = (await response.json()) as { status: string; daemonUrl?: string; daemonToken?: string; viewerUrl?: string };
+          if (session.status === 'ready' && session.daemonUrl !== undefined) {
+            if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
+            const auth = session.daemonToken === undefined ? {} : { authToken: session.daemonToken };
+            return { id, daemon: { baseUrl: session.daemonUrl, ...auth } };
+          }
+          if (session.status !== 'starting') throw new Error(`device service: session ${id} is ${session.status}`);
+          await delay(5_000, undefined, { signal: request.signal });
         }
-        if (session.status !== 'starting') throw new Error(`device service: session ${id} is ${session.status}`);
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      } catch (cause) {
+        // Until acquire returns a lease, the engine cannot call release for this session.
+        await stop(id, token, AbortSignal.timeout(30_000)).catch((cleanup: unknown) => {
+          throw new AggregateError([cause, cleanup], `${String(cause)}\n${String(cleanup)}`, { cause });
+        });
+        throw cause;
       }
     },
     async release(lease, context) {
-      // 3. Stop the session; the run waits for this within cleanupTimeout.
-      const token = context.env['DEVICE_SERVICE_TOKEN'] ?? '';
-      await fetch(`${options.serviceUrl}/sessions/${lease.id}/stop`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        signal: context.signal,
-      });
+      await stop(lease.id, context.env['DEVICE_SERVICE_TOKEN'] ?? '', context.signal);
     },
   };
 }

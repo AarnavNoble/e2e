@@ -114,6 +114,13 @@ Menggantikan [`cache.dir`](/reference/config#cache) untuk `e2e run` dan
 - Mode cache tetap mengikuti konfigurasi, sedangkan `--no-cache` tetap
   menonaktifkan cache.
 
+### Sesi
+
+| Variabel | Contoh | Dibaca sebagai | Dampak |
+| --- | --- | --- | --- |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | Direktori tempat `e2e session` menyimpan soket, metadata bearer-token, dan log crash yang disamarkan; nilai bawaan `$TMPDIR/e2e-session-<uid>` di POSIX atau `%LOCALAPPDATA%\e2e\sessions` di Windows. Di POSIX, harus berupa direktori nyata milik Anda dengan mode `0700`, atau perintah gagal dengan `POLICY_DENIED` |
+| `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | Direktori induk bawaan untuk `e2e session` di Windows (`%LOCALAPPDATA%\e2e\sessions`) ketika `E2E_SESSION_DIR` tidak disetel |
+
 ### Diagnostik
 
 | Variabel | Contoh | Dibaca sebagai | Dampak |
@@ -186,8 +193,10 @@ berakhir:
 | Variabel | Contoh | Dibaca sebagai | Dampak |
 | --- | --- | --- | --- |
 | `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | Perangkat lokal (simulator, emulator, atau ponsel) yang digunakan semua target `mobile()`, menggantikan opsi `device`. Target dengan perangkat yang disewa provider mengabaikannya. `e2e run --device` menetapkannya |
+| `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | Variabel milik agent-device sendiri. `@e2e-dev/mobile` juga membacanya: setiap target `mobile()` lokal berjalan di dalam sesi agent-device yang sudah terbuka itu, berdasarkan nama atau alamat, pada satu worker, dan membiarkannya tetap terbuka. Nilai ini mengalahkan opsi [`session`](/reference/mobile#session) milik target. Nilai kosong diabaikan, begitu pula target dengan perangkat yang disewa provider |
 | `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Cache browser Playwright yang digunakan oleh hook `provision` engine |
 | `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | Nilai bawaannya `1` untuk instalasi browser engine sehingga browser lain tetap ada di cache. Nilai `0` mengizinkan instalasi menghapusnya |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | Executable `ffmpeg` berkemampuan VP9 yang digunakan `@e2e-dev/web` (Chromium) dan `@e2e-dev/electron` untuk meng-encode rekaman video `.webm`. Jika tidak disetel, engine memeriksa build tersemat di cache-nya, lalu `PATH`, lalu ffmpeg terpasang milik Playwright (`@e2e-dev/web`), lalu mengunduh build tersemat dari GitHub Releases saat perekaman pertama |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | Kunci API yang digunakan `kernel()` dari `@e2e-dev/kernel` untuk membuat browser. Jika tidak disetel, lease browser gagal. Lihat [Kernel](/integrations/kernel) |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | Kunci API yang digunakan `notte()` dari `@e2e-dev/notte` untuk memulai sesi. Jika tidak disetel, lease browser gagal. Lihat [Notte](/integrations/notte) |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | URL API Notte yang dipanggil `notte()`. Nilai bawaan `https://api.notte.cc` |

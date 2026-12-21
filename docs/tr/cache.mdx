@@ -95,7 +95,7 @@ ajana aittir. Şunları yaparsan önbellek ıskalaması olur:
 - testi, `describe` bloğunu ya da target'ı yeniden adlandırırsan ya da test dosyasını taşırsan,
 - talimat metnini ya da normal bir param'ı değiştirirsen,
 - başka bir ajana geçersen ya da ajanın `context` / `agentContext` değerini değiştirirsen,
-- motoru değiştirirsen ya da `projectId` veya `app.identity` değerini değiştirirsen.
+- motoru değiştirirsen ya da `projectId`, `app.identity` veya `app.environment` değerini değiştirirsen.
 
 Model değiştirmek ya da motoru yükseltmek önbelleğini geçersiz **kılmaz**.
 Yeni bir modelin nasıl performans gösterdiğini denemek istediğinde `--no-cache`
@@ -119,10 +119,16 @@ Bir `unique()` değerini başka bir param'ın değerinde yeniden kullanma, yoksa
 o adımı kaydetmez. Salt okunur bir proje aracının çıktısında `unique()`
 eşleşmesinin nasıl çalıştığı için bkz. [Önbellekli çalıştırmalar](/tools#cached-runs).
 
-Her deploy'da değişen önizleme URL'leri için
-[`app.identity`](/reference/config#the-app-under-test) ayarını yap, böylece
-kayıtlar önizlemeler arasında geçerli kalır. Mobil cihazlarda yeniden oynatma,
-ekranları [ekran başlığıyla](/reference/mobile#replay-cache-on-a-device) tanır.
+Her deploy'da değişen önizleme URL'leri için kararlı bir
+[`app.identity`](/reference/config#identity) değeri ayarla. `localhost`
+üzerinden alınan kayıtları yeniden kullanmak için yerelde aynı kimliği kullan
+ve önizlemede [`app.environment`](/reference/config#environment) değerini
+`'test'` yap. İki çalıştırma aynı önbelleği paylaşıyorsa, yerel kayıtların
+üzerine yazmaması ya da onları silmemesi için önizlemede
+[`cache: 'read-only'`](#modes) kullan.
+
+Mobil cihazlarda yeniden oynatma, ekranları
+[ekran başlığıyla](/reference/mobile#replay-cache-on-a-device) tanır.
 
 ## Bir testi düzeltirken yeniden çalıştır
 
@@ -173,8 +179,8 @@ eşleşir. `?tab=notes` ile `?tab=billing` ya da `/products/a` ile
 `/products/b` ise farklı route sayılır.
 
 Uygulamanın kendi origin'indeki sayfalar yalnızca yola göre karşılaştırılır,
-böylece kayıtlar aynı `app.identity` değerini paylaşan önizleme URL'leri
-arasında çalışır.
+böylece kayıtlar aynı `app.identity` ve `app.environment` değerlerini paylaşan
+önizleme URL'leri arasında çalışır.
 </Accordion>
 
 <Accordion title="Son kontrol ekranı nasıl doğrular">

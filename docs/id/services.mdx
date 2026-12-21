@@ -3,11 +3,10 @@ title: Service
 description: "Jalankan dependensi yang dibutuhkan aplikasi Anda, seperti API email, provider OAuth, atau database, sebelum aplikasi berjalan, lalu gunakan di tes Anda."
 ---
 
-Service adalah dependensi yang dibutuhkan aplikasi Anda, seperti API email,
-provider OAuth, atau database. Saat Anda menjalankan `e2e run` atau
-`e2e explore`, setiap service dimulai sebelum perintah aplikasi dan berhenti
-di akhir eksekusi. Service juga dimulai di
-[`e2e mcp`](#services-in-e2e-mcp).
+Service memulai dependensi yang dibutuhkan aplikasi Anda, seperti API email,
+provider OAuth, atau database. Service dimulai sebelum aplikasi Anda dimulai
+dan berhenti setelah aplikasi Anda berhenti. Anda dapat menggunakannya di
+`e2e run`, `e2e explore`, dan [`e2e mcp`](#services-in-e2e-mcp).
 
 ## Definisikan service
 
@@ -110,11 +109,13 @@ export default defineConfig({
 });
 ```
 
-Service dimulai sesuai urutan key di `services` dan berhenti dengan urutan
-terbalik.
+Setiap service dimulai setelah service yang
+[dibutuhkannya](#use-a-service-in-another-service), dengan urutan yang setara
+mengikuti urutan key di `services`. Service berhenti dalam urutan terbalik dari
+urutan mulai.
 
-Fungsi `env` dipanggil satu kali per eksekusi, setelah service dimulai dan
-sebelum perintah aplikasi apa pun dimulai. Untuk aturan `env` lainnya, lihat
+Fungsi `env` berjalan setelah service dimulai dan sebelum perintah aplikasi apa
+pun dimulai. Untuk aturan `env` lengkap, lihat
 [`command`](/reference/config#command) di referensi konfigurasi.
 
 Gunakan [`defineConfig`](/reference/config#defineconfig) sebagai ganti
@@ -155,9 +156,7 @@ test('signing up sends one welcome email', async ({ screen, services }) => {
 
 Setiap worker mendapat salinan data yang di-yield. Fungsi apa pun yang Anda
 yield menjadi fungsi async di tes, sehingga `services.email.createInbox()`
-mengembalikan promise. Saat tes memanggilnya, proses yang memulai service
-menjalankan fungsi yang sebenarnya dan mengirim kembali salinan hasilnya.
-Proses itu adalah proses runner di `e2e run` dan server di `e2e mcp`.
+mengembalikan promise.
 
 Di `e2e run` dan `e2e explore`, semua worker berbagi instance service yang
 sama, sehingga satu tes dapat melihat email yang dikirim oleh tes lain. Jika
@@ -167,6 +166,89 @@ pada saat yang sama. Sebagai gantinya, minta service memberi setiap tes ID
 unik dan pisahkan data setiap tes berdasarkan ID itu. Pada tes di atas,
 `createInbox()` mengembalikan inbox dengan alamat unik, dan tes hanya membaca
 email yang dikirim ke alamat tersebut.
+
+## Mulai service untuk target tertentu
+
+Jika hanya beberapa target yang menggunakan suatu service, atur
+`autoStart: false` pada service tersebut dan cantumkan di
+[`needs`](/reference/config#needs) pada target-target itu:
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/email.ts';
+import { startPayments } from './services/payments.ts';
+
+const payments = defineService({
+  autoStart: false,
+  async *start({ signal }) {
+    const server = await startPayments({ signal });
+
+    yield { url: server.url, charges: (orderId: string) => server.charges(orderId) };
+
+    await server.close();
+  },
+});
+
+export default defineConfig({
+  services: { email, payments },
+  targets: [
+    { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+    { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+  ],
+});
+```
+
+Di sini, `payments` hanya dimulai saat tes `shop` berjalan, sehingga
+`e2e run --target blog` melewatinya. Pada `blog`, `services.payments` bernilai
+`undefined`, bahkan ketika tes `shop` berjalan bersamaan dengannya.
+
+## Gunakan service di service lain
+
+Jika suatu service menggunakan service lain, cantumkan service tersebut di
+`needs`-nya. e2e memulainya lebih dulu, meskipun dengan `autoStart: false`, dan
+menghentikannya setelah service yang membutuhkannya. `start` menerima nilainya
+di `services`:
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startBackend } from './services/backend.ts';
+
+const backend = defineService({
+  autoStart: false,
+
+  async *start({ signal }) {
+    const server = await startBackend({ signal });
+
+    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
+
+    await server.close();
+  },
+});
+
+const seed = defineService({
+  needs: { backend },
+  autoStart: false,
+
+  async *start({ services }) {
+    yield { user: await services.backend.createUser('ada') };
+  },
+});
+
+export default defineConfig({
+  services: { backend, seed },
+  targets: [{ name: 'shop', engine: web(), needs: { seed }, app: { url: 'http://localhost:3000' } }],
+});
+```
+
+`start` menerima salinan yang sama seperti tes, sehingga `createUser` adalah
+fungsi async.
+
+Target melihat setiap service dengan `autoStart: true` ditambah service yang
+dicantumkannya di `needs`. Di sini, tes `shop` dapat membaca `services.seed`,
+sedangkan `services.backend` bernilai `undefined` karena `shop` tidak
+mencantumkannya.
 
 ## Gunakan service pada tool agent
 
@@ -222,7 +304,7 @@ Startup dibatalkan ketika:
 
 Saat startup dibatalkan atau batas waktunya habis, `signal` yang diteruskan ke
 `start` akan dibatalkan. Lihat
-[`ServiceStartContext`](/reference/config#services) untuk daftar lengkapnya.
+[`services`](/reference/config#services) untuk daftar lengkapnya.
 
 ## Saat service gagal
 
@@ -236,12 +318,15 @@ Saat startup dibatalkan atau batas waktunya habis, `signal` yang diteruskan ke
 
 ## Service di e2e mcp
 
-`e2e mcp` memulai service milik file konfigurasi saat sesi pertama pada file
-itu dibuka dan menghentikannya saat sesi terakhir ditutup. Semua sesi pada
-file itu berbagi service tersebut. Jika Anda mengedit konfigurasi saat sesi
-pada file itu masih terbuka, service yang berjalan tidak berubah. Perubahan
-Anda pada service berlaku setelah sesi terakhir pada file itu ditutup dan
-sesi baru dibuka.
+`e2e mcp` berbagi service di seluruh sesi pada file konfigurasi yang sama.
+Setiap service dimulai saat sesi pertama yang menggunakannya dibuka dan
+berhenti saat sesi terakhir ditutup. Lihat
+[`services`](/reference/config#services) untuk aturan siklus hidup lengkapnya.
+
+Jika Anda mengedit konfigurasi saat sesi masih terbuka, service yang berjalan
+tidak berubah. Sesi baru bergabung ke setiap service yang berjalan apa adanya,
+dan perubahan Anda berlaku setelah sesi terakhir yang menggunakannya ditutup
+dan sesi baru dibuka.
 
 ## Jalankan emulator API lokal
 

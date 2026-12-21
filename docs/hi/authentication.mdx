@@ -1,15 +1,24 @@
 ---
 title: ऑथेंटिकेशन
-description: एक बार साइन इन करें, वही सेशन कई टेस्ट में इस्तेमाल करें, और सीक्रेट मॉडल को दिखाए बिना पास करें।
+description: "सेटअप टेस्ट में एक बार साइन इन करें, सेव किया हुआ सेशन बाकी टेस्ट में दोबारा इस्तेमाल करें, और पासवर्ड व अन्य सीक्रेट AI मॉडल को दिखाए बिना पास करें।"
 "og:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
 "twitter:image": "https://e2e.com/docs/images/og/authentication.png?v=6e061842b8"
+keywords: [login, sign in, password, secrets, session]
 ---
 
-सेटअप टेस्ट एक बार साइन इन करता है और सेशन को एक नाम से सेव कर लेता है। बाकी
-टेस्ट वही सेशन रिस्टोर करते हैं और साइन इन होकर शुरू होते हैं। पासवर्ड
-और बाकी सीक्रेट हैंडल होते हैं: रनर वैल्यू टाइप करता है, और मॉडल इनपुट और
-रिपोर्ट में उसकी जगह `<secret:name>` दिखाता है। इसकी
-[कुछ सीमाएँ हैं](/reference/security#where-redaction-stops)।
+import { Video } from '../snippets/video.jsx';
+
+सेटअप टेस्ट एक बार साइन इन करता है और नाम वाला एक सेशन सेव कर लेता है। बाकी
+टेस्ट वही सेशन रिस्टोर करते हैं ताकि वे पहले से साइन इन होकर शुरू हों। पासवर्ड
+और बाकी सीक्रेट हैंडल होते हैं: e2e आपकी तरफ़ से असली वैल्यू टाइप करता है, और
+बाकी हर जगह `<secret:name>` दिखाता है (इसकी
+[कुछ सीमाएँ हैं](/reference/security#where-redaction-stops))।
+
+<Video>
+  <video src="/images/authentication.mp4" aria-label="कॉन्फ़िग admin क्रेडेंशियल डिक्लेयर करता है, एक सेटअप टेस्ट साइन इन करके admin सेशन सेव करता है, और एक हेडेड रन पहले से साइन इन होकर कस्टमर पेज खोलता है। 15 टेस्ट 12 सेकंड में पास होते हैं।" muted loop playsInline controls />
+
+  एक सेटअप टेस्ट साइन इन करता है। जो भी टेस्ट `session: 'admin'` देता है, वह साइन इन होकर शुरू होता है।
+</Video>
 
 <a id="sign-in-once-in-a-setup-test" />
 
@@ -26,15 +35,15 @@ description: एक बार साइन इन करें, वही से
 import { test } from '@e2e-dev/web';
 import { expect, credentials } from 'e2e';
 
-test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, screen, session, browser }) => {
+test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ screen, session, context }) => {
   const admin = credentials.user('admin');
 
-  await app.open('/login');
+  await screen.navigate('/login');
   await screen.getByLabel('Username').fill(admin.username);
   await screen.getByLabel('Password').fill(admin.password);
   await screen.getByRole('button', 'Sign in').tap();
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toContainText('admin');
 
   await session.save('admin');
@@ -48,10 +57,10 @@ test.setup('authenticate as admin', { sessions: ['admin'] }, async ({ app, scree
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen, browser }) => {
-  await app.open('/dashboard');
+test('the dashboard opens directly', { session: 'admin' }, async ({ screen, context }) => {
+  await screen.navigate('/dashboard');
 
-  await expect(browser).toHaveURL('/dashboard');
+  await expect(screen).toHaveURL('/dashboard');
   await expect(screen.getByRole('status', 'Greeting')).toHaveText(
     'Welcome back, admin!',
   );
@@ -68,28 +77,41 @@ test('the dashboard opens directly', { session: 'admin' }, async ({ app, screen,
 
 ## सेशन के नियम
 
-| नियम | तोड़ने पर |
+| नियम | तोड़ने पर क्या होता है |
 | --- | --- |
-| सेटअप टेस्ट टॉप-लेवल पर होते हैं, `describe` के अंदर कभी नहीं | कलेक्शन एरर |
-| हर सेशन नाम को ठीक एक ही सेटअप डिक्लेयर करता है | कलेक्शन एरर |
-| `sessions` में दिया हर नाम बॉडी में सेव होता है | `SESSION_CONTRACT` फ़ेलियर |
-| सिर्फ़ डिक्लेयर किए गए नाम ही सेव होते हैं | `SESSION_CONTRACT` फ़ेलियर |
-| टारगेट का इंजन स्टेट सेव और रिस्टोर करता है | कलेक्शन एरर, किसी भी टेस्ट के चलने से पहले। हर अटेम्प्ट के लिए लीज़ पर लिए गए होस्टेड ब्राउज़र में स्टेट सेव और रिस्टोर की सुविधा नहीं होती। |
+| सेटअप टेस्ट टॉप-लेवल पर डिफ़ाइन करें, `describe` के अंदर कभी नहीं | कलेक्शन एरर |
+| किसी एक सेशन नाम को सिर्फ़ एक सेटअप ही डिक्लेयर कर सकता है | कलेक्शन एरर |
+| सेटअप की बॉडी को अपने डिक्लेयर किए हुए हर नाम को सेव करना होगा | सेशन कॉन्ट्रैक्ट फ़ेलियर |
+| बिना डिक्लेयर किए सेशन नाम सेव न करें | सेशन कॉन्ट्रैक्ट फ़ेलियर |
+| टारगेट के इंजन में स्टेट सेव/रिस्टोर करने का सपोर्ट होना चाहिए | सेव करने पर सेटअप `UNSUPPORTED_CAPABILITY` के साथ फ़ेल होता है (हर अटेम्प्ट वाले क्लाउड ब्राउज़र और बिना `storage` वाले होस्टेड मोबाइल `DeviceProvider` सेशन सेव नहीं कर सकते) |
 
-कोई सेटअप फ़ेल हो, तो रनर उस पर निर्भर टेस्ट `setup-failed` कारण के साथ स्किप
-कर देता है। बाकी टेस्ट चलते रहते हैं।
+अगर कोई सेटअप फ़ेल हो, तो उसके सेशन पर निर्भर टेस्ट स्किप हो जाते हैं, जबकि बाकी
+स्वतंत्र टेस्ट चलते रहते हैं।
 
-ब्राउज़र टारगेट पर सेशन में कुकी, लोकल स्टोरेज और IndexedDB रहते हैं। सर्वर या
-डेटाबेस का स्टेट इसमें नहीं आता। रिस्टोर के बाद कोई पेज खुला नहीं रहता, इसलिए
-हर टेस्ट सबसे पहले `app.open()` कॉल करता है।
+ब्राउज़र में सेशन कुकी, localStorage, और IndexedDB कैप्चर करता है (सर्वर या
+डेटाबेस का स्टेट नहीं)। लोकल मोबाइल सिम्युलेटर और एम्युलेटर पर सेशन ऐप का
+पर्सिस्टेड डेटा कैप्चर करता है: iOS पर ऐप कंटेनर, App Groups, प्रेफ़रेंस, और
+सिम्युलेटर-वाइड कीचेन (अलग से डेडिकेटेड टेस्ट सिम्युलेटर इस्तेमाल करें);
+Android पर डीबगेबल बिल्ड या रूटेड एम्युलेटर के लिए `/data/data/<package>`
+(Android Keystore की key डिवाइस से बंधी रहती हैं, इसलिए Keystore-एन्क्रिप्टेड
+ऐप्स के लिए `workers: 1` ज़रूरी है)। सेशन इस्तेमाल करने वाले मोबाइल टारगेट पर
+हर वर्कर डिवाइस में एक रिवर्स-DNS `app.bundleId` पहले से इंस्टॉल होना ज़रूरी
+है, और किसी अटेम्प्ट में सेव या रिस्टोर किया गया स्टेट उस अटेम्प्ट के ख़त्म होने
+पर साफ़ हो जाता है।
 
-सेशन एक रन तक चलता है। रनर उसे ऐसी key से एन्क्रिप्ट करता है जो सिर्फ़
-मेमोरी में रहती है। क्लीनअप पर रनर सेशन डिलीट कर देता है।
+सेशन रिस्टोर होने से कोई पेज नहीं खुलता और न ही ऐप लॉन्च होता है। हर टेस्ट की
+शुरुआत वेब पर `screen.navigate()` या मोबाइल पर `app.open()` से करें। लोकल
+Android डिवाइस पर, एक कंसिस्टेंट स्नैपशॉट के लिए `session.save()` ऐप को रोक देता
+है। `test.setup` के आख़िर में सेव करें या आगे के असर्शन से पहले दोबारा
+`app.open()` कॉल करें।
+
+सेशन एक रन तक चलते हैं, डिस्क पर ऐसी key से एन्क्रिप्ट रहते हैं जो सिर्फ़ मेमोरी
+में होती है, और क्लीनअप पर डिलीट हो जाते हैं।
 [सेशन](/reference/security#sessions) देखें।
 
 ## क्रेडेंशियल
 
-हर अकाउंट को कॉन्फ़िग में डिक्लेयर करें, और पासवर्ड एनवायरनमेंट से पढ़ें:
+कॉन्फ़िग में टेस्ट अकाउंट डिक्लेयर करें और पासवर्ड एनवायरनमेंट से पढ़ें:
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -106,10 +128,10 @@ export default {
 } satisfies E2EConfig;
 ```
 
-कॉन्फ़िग लोड होते समय हर पासवर्ड चेक होता है। जब तक `ADMIN_PASSWORD` सेट नहीं
-है या 6 कैरेक्टर से छोटा है, तब तक हर कमांड `INVALID_CONFIG` के साथ फ़ेल होगी,
-`e2e list` भी। कोई वैलिड [ओवरराइड](#override-a-value-per-run) दें, तो वह इस
-पासवर्ड की जगह ले लेता है।
+कॉन्फ़िग लोड होते समय e2e पासवर्ड जाँचता है: अगर `ADMIN_PASSWORD` न हो या 6
+कैरेक्टर से छोटा हो, तो जब तक आप
+[env ओवरराइड](#override-a-value-per-run) न दें, हर कमांड कॉन्फ़िग एरर के साथ
+फ़ेल होती है।
 
 <Accordion title="वैल्यू को एनवायरनमेंट से बाहर रखें">
 
@@ -200,21 +222,20 @@ await agent.act('Connect Stripe with the given key', {
 });
 ```
 
-`secrets` एंट्री किसी भी एडिट होने वाले इनपुट में भरी जा सकती है। कॉन्फ़िग में न
-दिया गया नाम `SECRET_UNAVAILABLE` थ्रो करता है। सादा इनपुट मास्क नहीं होता। तो
-जब तक वैल्यू इनपुट में है, स्क्रीनशॉट उसे दिखाते हैं, मॉडल को भेजे जाने वाले
-स्क्रीनशॉट भी। `secrets.get()` सिर्फ़ `secrets` एंट्री देता है, इसलिए
-`credentials.admin` और `secrets.admin` दोनों साथ में रह सकते हैं।
+`secrets` एंट्री किसी भी एडिट होने वाले इनपुट में भरी जा सकती है, और बिना
+कॉन्फ़िगर किया हुआ सीक्रेट माँगने पर स्टेप फ़ेल हो जाता है। सादे इनपुट पासवर्ड
+फ़ील्ड की तरह मास्क नहीं होते, इसलिए जब तक वैल्यू इनपुट में दिखती है,
+स्क्रीनशॉट (मॉडल के स्क्रीनशॉट भी) उसे दिखाएँगे। `credentials.admin` और
+`secrets.admin` अलग-अलग नेमस्पेस में रहते हैं।
 
-`e2e.config.ts` में `secrets.get()` से आप सीक्रेट किसी ऐसे इंजन ऑप्शन को दे सकते
-हैं जो डिक्लेयर करता है कि वह सीक्रेट लेता है, जैसे
-[`basicAuth`](/web#protected-previews)। कॉन्फ़िग लोड होते समय नाम चेक होता है।
-स्क्रीनशॉट चालू रहते हैं, तो ऐप के पिक्सल मास्क नहीं होते।
-[इंजन ऑप्शन में सीक्रेट](/reference/security#secrets-in-app-basicauth) देखें।
+आप ऐप के [`basicAuth`](/web#protected-previews) में भी `secrets.get()` पास कर
+सकते हैं। [`app.basicAuth` में सीक्रेट](/reference/security#secrets-in-app-basicauth)
+देखें।
 
 ## किसी एक रन के लिए वैल्यू ओवरराइड करें
 
-एनवायरनमेंट वेरिएबल से आप किसी एक रन के लिए कॉन्फ़िग की वैल्यू बदल सकते हैं:
+एनवायरनमेंट वेरिएबल से आप किसी एक रन के लिए किसी भी कॉन्फ़िगर किए गए क्रेडेंशियल
+या सीक्रेट को ओवरराइड कर सकते हैं:
 
 | एंट्री | वेरिएबल |
 | --- | --- |
@@ -222,10 +243,9 @@ await agent.act('Connect Stripe with the given key', {
 | `credentials.admin.password` | `E2E_USER_ADMIN_PASSWORD` |
 | `secrets['stripe-key']` | `E2E_SECRET_STRIPE_KEY` |
 
-वेरिएबल में एंट्री का नाम अपरकेस में होता है, और `A-Z` और `0-9` के अलावा हर
-कैरेक्टर `_` बन जाता है। अगर दो एंट्री एक ही वेरिएबल पर मैप हों, जैसे
-`stripe-key` और `stripe_key`, तो कॉन्फ़िग लोड `INVALID_CONFIG` के साथ फ़ेल हो
-जाता है।
+एंट्री के नाम अपरकेस में बदल जाते हैं और नॉन-अल्फ़ान्यूमेरिक कैरेक्टर `_` बन
+जाते हैं (अगर दो नाम एक ही env वेरिएबल पर टकराएँ, तो कॉन्फ़िग वैलिडेशन फ़ेल हो
+जाता है)।
 
 <CodeGroup>
 ```bash npm
@@ -255,16 +275,16 @@ import { expect, credentials } from 'e2e';
 
 const PERSONAS = ['buyer', 'admin'] as const;
 
-test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ app, screen, session, browser }) => {
+test.setup('sign in each persona', { sessions: [...PERSONAS] }, async ({ screen, session, context }) => {
   for (const name of PERSONAS) {
     const user = credentials.user(name);
-    await app.open('/login');
+    await screen.navigate('/login');
     await screen.getByLabel('Username').fill(user.username);
     await screen.getByLabel('Password').fill(user.password);
     await screen.getByRole('button', 'Sign in').tap();
-    await expect(browser).toHaveURL('/dashboard');
+    await expect(screen).toHaveURL('/dashboard');
     await session.save(name);
-    await app.open('/logout');
+    await screen.navigate('/logout');
   }
 });
 ```
@@ -277,8 +297,8 @@ import { describe, test } from '@e2e-dev/web';
 
 for (const persona of ['buyer', 'admin'] as const) {
   describe(`checkout as ${persona}`, { agent: persona, session: persona, tags: [persona] }, () => {
-    test('pays for one item', async ({ app, agent }) => {
-      await app.open('/cart');
+    test('pays for one item', async ({ agent, screen }) => {
+      await screen.navigate('/cart');
       await agent.act('pay for the item in the cart');
       await agent.assert('the order confirmation is shown');
     });
@@ -292,6 +312,40 @@ for (const persona of ['buyer', 'admin'] as const) {
 हर नाम तीन चीज़ों से जुड़ा है: एक `agents` एंट्री, एक `credentials` एंट्री, और
 एक सेव किया हुआ सेशन। अगर पर्सोना को अलग-अलग सेशन नहीं चाहिए, तो इसकी जगह
 [एक फ़्लो को कई एजेंटों के रूप में चलाएँ](/agents#one-flow-several-personas)।
+
+## एक टेस्ट में दो यूज़र
+
+अलग `screen` और `agent` के साथ दूसरा यूज़र जोड़ने के लिए `launch` फ़िक्स्चर
+इस्तेमाल करें। दूसरे यूज़र का सेव किया हुआ सेशन `sessions` में लिखें ताकि उसका
+सेटअप टेस्ट पहले चले। वही सेशन `launch` को पास करें।
+
+```ts title="tests/review.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await screen.navigate('/documents/42');
+  await reviewer.screen.navigate('/documents/42');
+
+  await screen.getByLabel('Comment').fill('Ready for review');
+  await screen.getByRole('button', 'Post').tap();
+
+  await expect(reviewer.screen.getByText('Ready for review')).toBeVisible();
+});
+```
+
+- जब तक आप `session` या `storage` पास न करें, ब्राउज़र कॉन्टेक्स्ट साइन आउट होकर
+  शुरू होते हैं।
+- मोबाइल पर, नया कॉन्टेक्स्ट लोकल पूल से एक और खाली डिवाइस लेता है। उस डिवाइस पर
+  [ऐप डेटा रिस्टोर](/reference/mobile#session-storage) करने के लिए `session` पास
+  करें। बिना `session` या `storage` के, यह डिवाइस का मौजूदा ऐप डेटा वैसे ही रखता
+  है।
+
+रिपोर्ट में रिव्यूअर के स्टेप और वीडियो `reviewer` के नीचे दिखते हैं। टेस्ट दोनों
+कॉन्टेक्स्ट अपने आप बंद कर देता है। नाम के नियम, सपोर्टेड इंजन, और किसी दूसरे
+टारगेट पर लॉन्च करने का तरीक़ा जानने के लिए [`launch` रेफ़रेंस](/reference/context#launch)
+देखें।
 
 ## आगे
 

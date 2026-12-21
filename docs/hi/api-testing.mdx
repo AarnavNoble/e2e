@@ -18,15 +18,17 @@ const User = z.object({ id: z.number(), name: z.string() });
 test('GET /api/users returns the seeded users', async ({ request }) => {
   const response = await request.get('/api/users');
   expect(response).toBeOK();
-  expect(response.headers['content-type']).toContain('application/json');
+  expect(response.headers.get('content-type')).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
-हर कॉल रिपोर्ट में एक स्टेप होती है, जैसे `GET /api/users`, और `actionTimeout` से
-आगे निकलने पर टेस्ट को फ़ेल कर देती है।
+हर कॉल रिपोर्ट में एक स्टेप के तौर पर दिखती है, जैसे `GET /api/users`, और रिस्पॉन्स
+हेडर आते ही ख़त्म हो जाती है। `integrity` के साथ, स्टेप और उसका टाइमआउट पूरा
+रिस्पॉन्स बॉडी पढ़ने और जाँचने को भी कवर करते हैं। बॉडी एक बार पढ़ें, या दूसरी कॉपी
+पाने के लिए पढ़ने से पहले `response.clone()` कॉल करें।
 
 [`toBeOK`](/reference/expect#tobeok) के लिए 2xx स्टेटस ज़रूरी है। फ़ेल होने पर यह
 स्टेटस के साथ रिस्पॉन्स का ऑरिजिन और पाथ बताता है।
@@ -47,26 +49,65 @@ test('GET /api/users returns the seeded users', async ({ request }) => {
 जब API जवाब देने के बाद स्टेट लिखता हो, तो कोई मैचर पास होने तक दोबारा पढ़ने के
 लिए [`expect.poll`](/reference/expect#polling-a-value) इस्तेमाल करें।
 
+## क्वेरी पैरामीटर, फ़ॉर्म, और अपलोड
+
+`params` URL में क्वेरी पैरामीटर जोड़ता है। `body` टेक्स्ट, मल्टीपार्ट या
+URL-encoded फ़ॉर्म, `Blob`, बाइट्स, या स्ट्रीम स्वीकार करता है। स्ट्रीम पास करते
+समय `duplex: 'half'` सेट करें। स्ट्रीम किए गए अपलोड 301, 302, 307, और 308
+रीडायरेक्ट पर फ़ेल हो जाते हैं। सिर्फ़ 303 ही अपलोड को बिना बॉडी वाली GET रिक्वेस्ट
+पर रीडायरेक्ट करता है।
+
+फ़ॉर्म बॉडी अपना कंटेंट टाइप खुद सेट करती हैं। जब तक आप कोई कंटेंट टाइप न दें,
+टेक्स्ट `text/plain;charset=UTF-8` इस्तेमाल करता है। `Blob` अपना `type` भेजता है।
+जब तक आप `headers` में न दें, बाइट्स का कोई कंटेंट टाइप नहीं होता।
+
+```ts title="tests/reports-api.e2e.ts"
+import { test, expect } from 'e2e';
+import { z } from 'zod';
+
+test('attaches a report to an open order', async ({ request }) => {
+  const orders = await request.get('/api/orders', { params: { status: 'open', page: 1 } });
+  const [order] = expect(await orders.json()).toMatchSchema(z.array(z.object({ id: z.number() })));
+
+  const upload = new FormData();
+  upload.append('report', new Blob(['id,total\n1,42\n'], { type: 'text/csv' }), 'report.csv');
+  const attached = await request.post(`/api/orders/${order!.id}/reports`, { body: upload });
+  expect(attached).toBeOK();
+});
+```
+
+फ़ॉर्म पोस्ट के लिए, `body` के तौर पर `URLSearchParams` पास करें। स्टेप के लेबल
+में क्वेरी कभी नहीं दिखती, इसलिए `params` में मौजूद टोकन रिपोर्ट से बाहर रहता है।
+हर बॉडी टाइप के लिए [`request` ऑप्शन](/reference/request#options) देखें।
+
+जो कॉल सिर्फ़ स्टेट सेटअप करती है, उसे [`toBeOK`](/reference/expect#tobeok) से
+जाँचें, ताकि सर्वर ने जिस सेटअप को मना कर दिया हो वह वहीं फ़ेल हो, बाद के किसी स्टेप
+पर नहीं:
+
+```ts
+expect(await request.post('/api/orders', { json: order })).toBeOK();
+```
+
 ## साइन इन करके भेजी गई रिक्वेस्ट
 
 `request` ब्राउज़र की कुकी नहीं भेजता। टेस्ट ने जिस यूज़र के तौर पर साइन इन किया है उसी
 के रूप में API कॉल करने के लिए, उस URL के लिए ब्राउज़र के पास मौजूद कुकी को एक
-हेडर में भेजें। `browser` के लिए वेब टारगेट ज़रूरी है:
+हेडर में भेजें। `context.cookies()` के लिए वेब टारगेट ज़रूरी है:
 
 ```ts title="tests/orders-api.e2e.ts"
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/web';
 
-test('lists my orders', async ({ app, browser, request }) => {
-  await app.open('/sign-in');
+test('lists my orders', async ({ context, request, screen }) => {
+  await screen.navigate('/sign-in');
   // ...sign in through the UI...
-  const cookies = await browser.cookies('/api/orders');
+  const cookies = await context.cookies('/api/orders');
   const headers = { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') };
   expect(await request.get('/api/orders', { headers })).toBeOK();
 });
 ```
 
-[`browser.cookies(url)`](/reference/web#cookies) सिर्फ़ वे कुकी लौटाता है जो
+[`context.cookies(url)`](/reference/web#cookies) सिर्फ़ वे कुकी लौटाता है जो
 ब्राउज़र उस URL को भेजता, इसलिए किसी दूसरी साइट की कुकी, जैसे साइन-इन प्रोवाइडर
 की, हेडर से बाहर रहती हैं। बिना URL के यह ब्राउज़र की हर कुकी लौटाता है।
 
@@ -79,19 +120,19 @@ test('lists my orders', async ({ app, browser, request }) => {
 import type { E2EConfig } from 'e2e';
 import { defineEngine } from 'e2e/engine';
 
-const empty = defineEngine({ name: 'empty', version: '1.0.0', spiVersion: 1, platform: 'none' });
+const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
 
 export default {
-  targets: [{ name: 'api', engine: empty }],
+  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
 } satisfies E2EConfig;
 ```
 
-इस टारगेट में खोलने के लिए कोई ऐप नहीं है। `request` को एक एब्सोल्यूट URL पास
-करें, जैसे किसी एनवायरनमेंट वेरिएबल से:
+`app.url` और [`app.command`](/reference/config#command) किसी भी अन्य टारगेट की
+तरह काम करते हैं: e2e कमांड शुरू करता है, URL के तैयार होने का इंतज़ार करता है, और
+`request` के पाथ उसी के सापेक्ष रिज़ॉल्व करता है। बिना `app.url` के, `request` को
+एक एब्सोल्यूट URL पास करें।
 
-```ts
-const response = await request.get(`${process.env.API_URL}/api/users`);
-```
+इस टारगेट में कोई स्क्रीन नहीं है, इसलिए `app.open()` और `screen` फ़ेल हो जाते हैं।
 
 ## आगे
 

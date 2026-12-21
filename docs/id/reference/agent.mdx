@@ -13,20 +13,30 @@ memiliki batas waktu dan anggaran panggilan model sendiri.
 ```ts title="tests/team.e2e.ts"
 import { test } from 'e2e';
 
-test('invite a teammate', async ({ agent }) => {
+test('invite a teammate', async ({ app, agent }) => {
+  await app.open();
   await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
   await agent.waitFor('the members list shows ada@example.test');
   await agent.assert('ada@example.test is listed as an editor');
 });
 ```
 
-Agent bawaan memerlukan model yang dikonfigurasi. Tanpa model, pemakaian
-pertama fixture `agent` menghentikan eksekusi dengan `MODEL_UNAVAILABLE`
-(exit 2). [Executor kustom](/executors) dapat menjalankan `act` dan `assert`
-tanpa model; `waitFor` dan `extract` tetap memerlukannya kecuali executor
+Agent bawaan dapat memutar ulang langkah `act` yang direkam tanpa model.
+Pemanggilan pertama yang memerlukan model langsung menghentikan eksekusi dengan
+`MODEL_UNAVAILABLE` (exit 2) jika belum ada model yang dikonfigurasi. Saat cache
+dimatikan, pemeriksaan berjalan saat pemilihan agent.
+[Executor kustom](/executors) dapat menjalankan `act` dan `assert` tanpa model;
+`waitFor` dan `extract` tetap memerlukannya kecuali executor
 [menjawabnya sendiri](/executors#what-the-executor-handles).
 
 ## Referensi
+
+[Anggaran](#budgets) mencantumkan batas waktu bawaan, panggilan model, dan
+langkah tindakan setiap metode. Setiap metode menerima `agent`: nama agent yang
+dikonfigurasi (`agents.<name>`) yang menjalankan satu panggilan itu sebagai
+pengganti agent milik tes.
+
+<Fold>
 
 | Metode | Mengembalikan |
 | --- | --- |
@@ -35,12 +45,7 @@ tanpa model; `waitFor` dan `extract` tetap memerlukannya kecuali executor
 | [`agent.waitFor`](#agent-waitfor) | `Promise<void>` |
 | [`agent.extract`](#agent-extract) | `Promise<InferOutput<Schema>>` |
 
-[Anggaran](#budgets) mencantumkan batas
-waktu bawaan, panggilan model, dan langkah tindakan setiap metode. Setiap
-metode menerima `agent`: nama agent yang dikonfigurasi (`agents.<name>`) yang
-menjalankan satu panggilan itu sebagai pengganti agent milik tes.
-
-### agent.act
+### `agent.act`
 
 Merencanakan dan menjalankan satu alur multi-tindakan yang terbatas. Verdict
 lolos diselesaikan dengan `ActResult`. Verdict gagal atau diblokir melempar
@@ -65,6 +70,18 @@ const { summary, cache } = await agent.act('Sign in', {
 - Agent bertindak lewat [tool tindakan](#action-tools) dan meminta screenshot
   sendiri lewat [tool piksel](#pixel-tools-screenshot-and-the-point-verbs).
 
+| Field `cache` | Deskripsi |
+| --- | --- |
+| `mode` | `self-finalized`: seluruh trace diputar ulang dan langkah lolos dengan nol panggilan model. `agent-concluded`: awalan yang diputar ulang menyerahkan langkah ke executor. `missed`: executor menjalankan langkah dari awal, atau di bawah [`cache.strict`](/reference/config#strict) langkah gagal tanpa mencapai executor. |
+| `reason` | Alasan miss atau penyerahan, tidak ada pada `self-finalized`. Masing-masing dijelaskan pada [Mengapa langkah tidak diputar ulang](/cache#why-a-step-was-not-replayed). |
+| `derived` | Hadir pada `gap` di nilai yang diketik, atau pada [tool proyek](/tools#cached-runs) read-only yang inputnya berasal dari layar, screenshot, atau tanggal saat ini. Menyebut aturan (`pixels`, `whole-node`, `minted-token`, atau `date`) yang menandai nilai itu sebagai khusus untuk eksekusi ini. |
+| `notRecorded` | Alasan langkah lolos yang berjalan langsung tidak direkam. `param-collision`: nilai `unique()` sama dengan, tertulis di dalam, atau merupakan bentuk terenkode dari nilai param lain. |
+| `replayedActions` | Berapa banyak tindakan terekam yang dijalankan replay sebelum selesai atau menyerahkan kendali. |
+| `totalActions` | Berapa banyak tindakan terekam yang disimpan entri cache yang dirujuk. |
+| `entry` | Kunci cache langkah, yang menamai file entrinya (`<cache.dir>/<entry>.json` di penyimpanan file). |
+| `detail` | Tindakan terekam tempat replay berhenti dan apa yang salah di sana, atau layar awal rekaman dibandingkan layar saat langkah dimulai. |
+| `recordedBy` | Model yang dikonfigurasi saat entri yang dirujuk direkam. Tidak ada pada entri lama. |
+
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
 | `params` | `AgentParams` | tidak ada |
@@ -75,6 +92,9 @@ const { summary, cache } = await agent.act('Sign in', {
 | [`tools`](/tools#pass-a-tool-to-one-call) | tool dari `defineTool`, berdasarkan nama | tidak ada |
 | `onAction` | `ActionHook` | tidak ada |
 | `onBeforeAction` | `BeforeActionHook` | tidak ada |
+
+Opsi yang sama berlaku untuk [konteks yang diluncurkan](/core#replay-recorded-steps).
+Teruskan `name` ke `launch` untuk memisahkan rekaman berdasarkan alur.
 
 Nilai `params` berasal dari kode Anda, tidak pernah dari model. Nilainya aman
 untuk JSON, paling besar 64 KiB dan sedalam 32 tingkat. Bungkus nilai yang
@@ -94,13 +114,15 @@ mengonfirmasi rekaman langkah itu.
 | Field event | Deskripsi |
 | --- | --- |
 | `index` | Posisi berbasis 1 dalam anggaran tindakan langkah. Percobaan yang gagal juga memakai nomor. |
-| `action` | `ActionName`, atau `tool:<name>` untuk tool proyek yang mengubah. |
+| `action` | `ActionName` (tindakan grammar camelCase, bukan nama [tool tindakan](#action-tools) snake_case; misalnya, `double_tap` memancarkan `doubleTap` dan `right_click` memancarkan `secondaryTap`), atau `tool:<name>` untuk tool proyek yang mengubah. |
 | `summary` | Apa yang dilakukan tindakan, secret disamarkan. |
 | `source` | `model` bila executor memilih tindakan, `replay` bila cache memutarnya ulang. |
 
 ```ts
 await agent.act('open settings and turn on dark mode', {
-  onAction: ({ index, action }) => app.screenshot(`${index} ${action}`),
+  onAction: async ({ index, action }) => {
+    await screen.screenshot(`${index} ${action}`);
+  },
 });
 ```
 
@@ -129,7 +151,9 @@ tanpa panggilan `onAction`.
 
 ```ts
 await agent.act('open settings and turn on dark mode', {
-  onBeforeAction: ({ index }) => app.screenshot(`before ${index}`),
+  onBeforeAction: async ({ index }) => {
+    await screen.screenshot(`before ${index}`);
+  },
 });
 ```
 
@@ -162,7 +186,7 @@ Penghentian oleh runner sendiri, dan pemeriksaan pada panggilan itu sendiri:
 | `INVALID_ARGUMENT` | Instruksi cacat, `params` terlalu besar, opsi yang tidak dikenal, `onAction` atau `onBeforeAction` yang bukan fungsi, entri `tools` yang bukan berasal dari `defineTool` atau memakai nama yang dicadangkan, atau anggaran di atas batas yang dikonfigurasi. Nama `agent` yang tidak dikenal gagal sebelum langkah dibuka. |
 | `UNSUPPORTED_CAPABILITY` | `schema` atau `vision`, yang tidak diterima `act`, atau `tools` ketika executor tidak mendeklarasikan `tools: true`. |
 
-### agent.assert
+### `agent.assert`
 
 Memeriksa satu observasi baru tanpa polling secara bawaan.
 
@@ -204,6 +228,7 @@ gunakan assertion locator.
 
 | Melempar | Kapan |
 | --- | --- |
+| `INVALID_ARGUMENT` | Assertion bukan string, atau kosong atau hanya berisi spasi. |
 | `ASSERTION_FAILED` | Penilaiannya salah. |
 | `ASSERTION_INCONCLUSIVE` | Layar tidak menunjukkan cukup bukti untuk memutuskan. |
 
@@ -250,7 +275,7 @@ waktu atau anggaran tindakan/model adalah `ASSERTION_INCONCLUSIVE`.
 Gunakan `waitFor` untuk kondisi yang berubah dari waktu ke waktu, dan
 `explore` untuk konten di tempat lain pada layar saat ini.
 
-### agent.waitFor
+### `agent.waitFor`
 
 Melakukan polling kondisi bahasa alami sampai sebuah penilaian terpenuhi.
 
@@ -287,13 +312,13 @@ terus berubah, 100 sampai 60000 ms. `params` bekerja seperti di
 | --- | --- |
 | `STEP_TIMEOUT` | Tenggat berakhir. |
 | `STEP_BUDGET_EXHAUSTED` | Anggaran habis. |
-| `INVALID_ARGUMENT` | Opsi di luar rentang, `params` tidak valid, atau opsi yang tidak diterima `waitFor`. |
+| `INVALID_ARGUMENT` | Kondisi bukan string, atau kosong atau hanya berisi spasi; opsi di luar rentang, `params` tidak valid, atau opsi yang tidak diterima `waitFor`. |
 
 `STEP_TIMEOUT` dan `STEP_BUDGET_EXHAUSTED` membawa penilaian terakhir. Bila
 putaran itu tidak meyakinkan, keduanya menambahkan petunjuk vision yang sama
 seperti `agent.assert`.
 
-### agent.extract
+### `agent.extract`
 
 Membaca output terstruktur dari satu observasi baru, memvalidasinya terhadap
 `schema`, dan mengembalikan nilai yang tervalidasi. Fungsi ini tidak
@@ -326,9 +351,11 @@ const summary = await agent.extract('the workspace name and plan', {
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Skema bukan Standard Schema v1. |
+| `INVALID_ARGUMENT` | Instruksi bukan string, atau kosong atau hanya berisi spasi; atau skema bukan Standard Schema v1. |
 | `ASSERTION_INCONCLUSIVE` | Layar tidak menampilkan data itu. |
 | `MODEL_OUTPUT_INVALID` | Validasi tetap gagal setelah putaran perbaikan. |
+
+</Fold>
 
 ## Anggaran
 
@@ -362,10 +389,10 @@ Agent bawaan menawarkan satu tool per verb yang dideklarasikan engine target,
 dan tidak ada untuk verb yang tidak dideklarasikannya. Tool yang menarget node
 mengambil id-nya dari observasi terbaru. Setiap tool mengembalikan apa yang
 berubah di layar dan direkam untuk [cache replay](/cache), beserta node-nya
-bila ada. Pada engine yang mendeklarasikan `tapModifiers`, `tap`, `double_tap`,
-dan `right_click` menerima `modifiers` (`Shift`, `Control`, `Alt`, `Meta`,
-`ControlOrMeta`) untuk menahan tombol selama klik, seperti Shift-click
-memperluas seleksi.
+bila ada. Pada engine yang `actions`-nya mendeklarasikan `modifiers`, `tap`,
+`double_tap`, dan `right_click` menerima `modifiers` (`Shift`, `Control`,
+`Alt`, `Meta`, `ControlOrMeta`) untuk menahan tombol selama klik, seperti
+Shift-click memperluas seleksi.
 
 | Tool | Tindakan engine | Fungsinya |
 | --- | --- | --- |
@@ -379,8 +406,8 @@ memperluas seleksi.
 | `press({ target?, key, times? })` | `press`; tanpa `target`, `keyboard` | Mengirim satu tombol ke node atau kontrol yang fokus, sampai 20 kali dalam satu panggilan. Setiap penekanan adalah satu tindakan; dengan target, penekanan pertama ditujukan ke node dan sisanya ke apa pun yang fokus, sehingga `Tab` berulang berjalan maju. |
 | `select({ target, value })` | `selectOption` | Memilih opsi berdasarkan label yang terlihat. |
 | `check({ target, checked? })` | `check` dan `uncheck` | Mengatur checkbox, switch, atau radio ke suatu state (`true` secara bawaan). Kontrol yang sudah dalam state itu dibiarkan, berbeda dengan ketukan yang membaliknya. |
-| `scroll({ direction, target?, times? })` | `swipe` | Men-scroll viewport atau satu node yang dapat di-scroll, sampai 20 layar per panggilan. |
-| `scroll_to({ target })` atau `scroll_to({ text, direction?, target? })` | `scrollIntoView`; dengan `text`, `swipe` | Dengan `target` saja, membawa satu node yang terdaftar ke viewport. Dengan `text`, menelusuri daftar (`target`, atau viewport) ke `direction` (bawah secara bawaan) sampai node dengan teks itu tampil, untuk baris yang belum dirender daftar panjang atau berjendela. Label node harus berupa teks itu, atau memuatnya sebagai kata utuh, sehingga `Row 12` tidak pernah berhenti di `Row 120`, dan node harus berada di dalam `target` bila itu menyebut sebuah daftar. Satu tindakan berapa pun jumlah layarnya, sampai 800; layar yang berhenti bergerak atau batas itu adalah `LOCATOR_NOT_FOUND`. Daftar yang menambah isi saat mencapai ujung terus ditelusuri. Setiap bentuk hanya ditawarkan dengan jenis tindakannya. |
+| `scroll({ direction, target?, times? })` | `swipe` | Men-scroll `target` sebesar setengah ukurannya, hingga 20 kali per panggilan. Tanpa `target`, men-scroll kontainer di bawah pusat layar, atau layar itu sendiri jika tidak ada. |
+| `scroll_to({ target })` atau `scroll_to({ text, direction?, target? })` | `scrollIntoView`, atau `swipe` dengan `text` | Dengan `target` saja, membawa node yang terdaftar ke dalam tampilan. Dengan `text`, menelusuri `target` atau layar ke arah `direction` (bawaan `'down'`) sampai label sebuah node cocok dengan `text` sebagai label utuh atau kata utuh, sehingga `Row 12` tidak akan cocok dengan `Row 120`. Bila `target` diberikan, kecocokan harus berada di dalamnya. Setelah itu, kecocokan dibawa ke dalam tampilan. Jika kecocokan terus bergerak, percobaan berhenti setelah paling lama 10 detik dan tetap berhasil bila kecocokan terbaca terlihat di viewport. Ini dihitung sebagai satu tindakan hingga 800 layar dan mengikuti daftar yang menambah item. Gagal dengan `LOCATOR_NOT_FOUND` jika pengguliran macet atau mencapai batas. Setiap bentuk hanya tersedia bila engine mendukung tindakannya. |
 | `drag({ target, to })` | `dragTo` | Menyeret satu node dan menjatuhkannya ke node lain: pengurutan ulang, kolom kanban, area drop. |
 | `upload({ target, files })` | `setInputFiles` | Melampirkan file ke input file, atau ke kontrol terlihat yang membuka pemilih file native. Jalurnya relatif terhadap proyek atau menyebut file `sample:`; lihat kebijakan di bawah. |
 | `navigate({ url })` | `session.open` | Membuka URL atau jalur relatif terhadap aplikasi. |
@@ -420,10 +447,10 @@ terdaftar membuangnya, sehingga karakter terpilih dari sebuah secret tidak
 pernah sampai ke model.
 
 Engine mobile mendeklarasikan `hover`, `doubleTap`, `longPress`, `check`,
-`uncheck`, `dragTo`, dan `session.back`. Jadi perangkat menawarkan `hover`,
-`double_tap`, `long_press`, `check`, `drag`, dan `back`. Jenis pointer
-`swipeTo` menambahkan `swipe_at`. Engine itu tidak mendeklarasikan
-`secondaryTap`, `selectOption`, `scrollIntoView`, atau `setInputFiles`.
+`uncheck`, `dragTo`, `scrollIntoView`, dan `session.back`. Itu memberi agent
+`hover`, `double_tap`, `long_press`, `check`, `drag`, `scroll_to` berdasarkan
+id node, dan `back`. Tindakan pointer `swipeTo` menambahkan `swipe_at`. Engine
+itu tidak mendeklarasikan `secondaryTap`, `selectOption`, atau `setInputFiles`.
 
 Tab yang dibuka aplikasi di web tetap di latar belakang sampai `switch_tab`
 menampilkannya. Selama lebih dari satu tab terbuka, setiap header layar

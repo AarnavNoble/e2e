@@ -127,9 +127,9 @@ aplikasi Anda:
 
 | Cara | `expoSimulators()` | `app` milik target |
 | --- | --- | --- |
-| Build dari Expo Build | `buildId`: build simulator (`"ios": { "simulator": true }` di `eas.json`) atau APK. Expo menginstal dan menjalankannya sebelum sesi siap. Build tidak pernah meninggalkan Expo. | `bundleId`, agar `app.open()` tahu apa yang dijalankan. Tanpa `appPath`, atau lease gagal. |
+| Build dari Expo Build | `buildId`: build simulator (`"ios": { "simulator": true }` di `eas.json`) atau APK. Expo menginstal dan menjalankannya sebelum sesi siap. Build tidak pernah meninggalkan Expo. | `bundleId`, agar tes tahu apa yang dijalankan. Tanpa `appPath`, atau lease gagal. |
 | URL | `applicationArchiveUrl`: arsip aplikasi yang diunduh dan diinstal Expo dengan cara yang sama. | `bundleId`, tanpa `appPath`. |
-| Build lokal | Tidak ada dari kedua opsi itu. | `appPath`. Provider mengunggah build melalui daemon sesi ke setiap simulator dan menginstalnya. Jangan juga memanggil `device.installApp()` untuk build itu: ia mengunggah untuk kedua kalinya. |
+| Build lokal | Tidak ada dari kedua opsi itu. | `appPath`. Provider mengunggah build melalui daemon sesi ke setiap simulator dan menginstalnya. Jangan juga memanggil `app.install()` untuk build itu: ia mengunggah untuk kedua kalinya. |
 
 ## Opsi
 
@@ -139,15 +139,18 @@ aplikasi Anda:
 | `buildId`               | tidak ada   | Lihat [Instal aplikasi](#install-the-app). |
 | `applicationArchiveUrl` | tidak ada   | Lihat [Instal aplikasi](#install-the-app). |
 | `device`                | pilihan Expo | Nama atau UDID perangkat iOS (`'iPhone 17 Pro'`), atau profil hardware AVD Android (`'pixel_9'`). |
+| `systemImage`           | pilihan Expo | Khusus Android. Paket system image yang dijalankan emulator, sesuai penamaan `sdkmanager` (`'system-images;android-36;google_apis;x86_64'`). Gabungkan dengan `device` atau gunakan sendiri. |
 | `maxIdleTimeMinutes`    | `10`        | Menit tanpa perintah agent-device sebelum Expo menghentikan sesi, yang juga menghentikan sesi dari eksekusi yang mati. `maxDurationMinutes` yang lebih pendek menurunkan bawaan ini menjadi satu kurangnya. |
 | `maxDurationMinutes`    | batas akun  | Menit sebuah sesi dapat berjalan setelah siap. Expo membatasinya pada 40, atau 115 pada paket prioritas tinggi. |
-| `agentDeviceVersion`    | milik engine | Versi agent-device untuk daemon sesi. Bawaannya adalah versi yang dilaporkan `@e2e-dev/mobile` untuk kliennya. |
+| `agentDeviceVersion`    | milik engine | Versi agent-device untuk daemon sesi. Bawaannya adalah versi yang dilaporkan `@e2e-dev/mobile` untuk kliennya. Koordinat dp Android memerlukan `0.21.47` atau lebih baru, jadi atur [`coordinates: 'px'`](/reference/mobile#coordinates) pada `mobile()` saat menyematkan versi yang lebih lama. |
 | `tags`                  | `[]`        | Tag pada setiap sesi, di samping tag milik eksekusi. |
 
-Opsi yang tidak dikenal, `buildId` bersama `applicationArchiveUrl`, atau
-`maxIdleTimeMinutes` yang tidak lebih kecil dari `maxDurationMinutes` yang
-diberikan bersamanya membuat pemuatan konfigurasi gagal dengan
-`INVALID_CONFIG`. Kedua batas menit harus berupa bilangan bulat non-negatif.
+Opsi yang tidak dikenal, `buildId` bersama `applicationArchiveUrl`, `systemImage`
+yang kosong, atau `maxIdleTimeMinutes` yang tidak lebih kecil dari
+`maxDurationMinutes` yang diberikan bersamanya membuat pemuatan konfigurasi
+gagal dengan `INVALID_CONFIG`. Kedua batas menit harus berupa bilangan bulat
+non-negatif. `systemImage` pada target iOS membuat lease gagal dengan
+`INVALID_CONFIG` sebelum sesi apa pun dimulai.
 
 ## Sesi
 

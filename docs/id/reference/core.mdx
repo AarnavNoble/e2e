@@ -34,6 +34,8 @@ console.log(await context.screen.getByTestId('sale-price').textContent());
 
 ### Menjalankan
 
+<Fold>
+
 | Fungsi | Nilai kembalian |
 | --- | --- |
 | [`launch`](#launch) | `Promise<Context>` |
@@ -118,7 +120,10 @@ dalam array.
   waktu pembersihannya sendiri. Context lain tetap terbuka. Tutup setiap
   context yang sudah Anda terima.
 - `artifactsDir` menyimpan screenshot, unduhan, dan rekaman. Menutup engine
-  menghapus direktori sementaranya. Direktori yang Anda tentukan dipertahankan.
+  menghapus direktori sementaranya. Jika penghapusan gagal, `dispose()`
+  melaporkan jalur dan alasannya melalui `onEvent` sebagai `notice` atau, tanpa
+  listener, melalui `process.emitWarning()`. Hanya kegagalan pembersihan lain
+  yang menyebabkan penolakan. Direktori yang Anda tentukan dipertahankan.
 - `cwd` menjadi dasar untuk path unggahan, `artifactsDir`, dan direktori cache.
 - [`onEvent`](#onevent) menerima event dari setiap context pada engine.
 
@@ -188,7 +193,7 @@ context yang berbagi engine. Impor tipenya dari `@e2e-dev/core`.
 | `network` | `method`, `url`, `status?`, `error?` | Permintaan yang gagal atau dijawab dengan status error. |
 | `system` | `level`, `text` | Baris dari sistem tempat app berjalan, misalnya crash. |
 | `navigation` | `line` | Navigasi yang dilakukan app sendiri. |
-| `error` | `error` | Kegagalan pada jalur yang tidak ditunggu pemanggilan, seperti handler route yang melempar error. `dispose()` context juga gagal dengannya, bukan pemanggilan berikutnya. |
+| `error` | `error` | Kegagalan pada jalur yang tidak ditunggu pemanggilan, seperti handler route yang melempar error. Error ini dapat menggagalkan pemanggilan yang sedang berjalan. Jika tidak, pemanggilan berikutnya ke context itu gagal sebelum mencapai engine. Jika error masih tertunda saat `dispose()`, pembuangan akan gagal. |
 
 Secret disamarkan di setiap event, termasuk kata sandi `app.basicAuth`. Event
 `error` berisi salinan error dengan pesan dan stack yang disamarkan serta
@@ -260,6 +265,8 @@ import { secrets } from '@e2e-dev/core';
 await context.screen.getByLabel('Password').fill(secrets.get('SHOP_PASSWORD'));
 ```
 
+</Fold>
+
 ### Context
 
 `launch()` mengembalikan `Context<Engine>`. TypeScript menyimpulkan tipe
@@ -285,17 +292,25 @@ Fixture itu menambahkan `name` dan `target` pada setiap context.
 - Pada engine dengan tab atau jendela, `screens()`, `waitForScreen()`, dan
   `newScreen()` menyediakan yang lain. `context.screen` tetap menunjuk ke
   yang pertama.
+- Operasi yang gagal ditolak dengan error yang disamarkan dan dapat dikenali
+  dengan `isE2EError`. Error tersebut memiliki `code` dan tidak memiliki `cause`
+  mentah. Kode kustom yang memuat secret diubah menjadi kode umum untuk kategori
+  error-nya. Jika pembersihan gagal, [`dispose()`](#dispose) ditolak dengan
+  `AggregateError`.
 
 <Note>
   Tunggu setiap pemanggilan. Pemanggilan yang tidak ditunggu akan ditolak
   tanpa penanganan saat context ditutup, lalu Node.js mengakhiri program.
 </Note>
 
+<Fold>
+
 #### `agent`
 
 Konfigurasikan agent berdasarkan nama di `launch`. Metode [agent yang sama](/reference/agent)
 berfungsi di program maupun tes. Pemanggilan menggunakan `default` kecuali
-Anda memilih agent lain. Agent bawaan tanpa model melempar `MODEL_UNAVAILABLE`.
+Anda memilih agent lain. Agent bawaan dapat memutar ulang rekaman tanpa model.
+Pemanggilan langsung tanpa model melempar `MODEL_UNAVAILABLE`.
 
 ```ts
 await using cart = await launch(web(), {
@@ -322,7 +337,8 @@ pada `launch`. Ganti `cacheKey` milik `act` dengan `name` context.
 #### `storage`
 
 Penyimpanan persisten context dalam satu `Blob`: cookie dan local storage
-pada browser.
+pada browser, atau data aplikasi pada
+[perangkat mobile yang didukung](/mobile#what-differs-from-the-web).
 
 | Metode | Nilai kembalian |
 | --- | --- |
@@ -330,9 +346,12 @@ pada browser.
 | `set(storage)` | `Promise<void>` |
 | `clear()` | `Promise<void>` |
 
-`set` menutup app jika sedang berjalan dan mengganti seluruh penyimpanan dengan
-data dari `get()`, sedangkan `clear` menutupnya dan mengosongkan penyimpanan.
-App tetap tertutup: buka kembali dengan `app.open()`.
+`set` menutup aplikasi jika sedang berjalan dan mengganti seluruh penyimpanan
+dengan data dari `get()`. `clear` menghapus penyimpanan browser atau mereset
+aplikasi mobile. Di iOS, item keychain tetap dibiarkan, sehingga aplikasi
+mungkin tetap dalam keadaan masuk. Keduanya membiarkan aplikasi tertutup. Buka
+kembali dengan `app.open()`.
+
 Blob berisi kredensial dalam teks biasa: jangan masukkan ke log atau kontrol
 versi. Saat dipulihkan dalam proses yang sama, objek `Blob` yang sama dari
 `get()` membuat nilai secret milik context pembaca disamarkan, dan ditolak
@@ -343,7 +362,8 @@ kedaluwarsa. Salinan
 membawa informasi ini, sehingga atur secret pada context pemulih. Blob tanpa
 data dari engine menghasilkan `SESSION_INVALID`. Pada `web()`, error itu
 membiarkan tab dan penyimpanannya tetap terbuka. Engine tanpa penyimpanan,
-seperti `mobile()`, melempar `UNSUPPORTED_CAPABILITY` dari `get` dan `set`.
+termasuk provider mobile tanpa `storage`, melempar `UNSUPPORTED_CAPABILITY`
+dari `get` dan `set`.
 
 ```ts
 const storage = await context.storage.get();
@@ -380,6 +400,8 @@ launch yang sama.
 
 [Putar ulang langkah yang direkam](/core#replay-recorded-steps) menjelaskan
 cara kunci rekaman dibuat dan kapan rekaman disimpan.
+
+</Fold>
 
 ## Terkait
 

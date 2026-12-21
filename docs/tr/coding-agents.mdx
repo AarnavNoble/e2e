@@ -30,8 +30,8 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode ve `.agents/skills` dizinini okuyan diğer ajanlar |
 | `.claude/skills/e2e/` | Claude Code. İkisi de kuruluysa `.agents/skills/e2e/` dizinine bir symlink. |
 
-`init`, `SKILL.md` dosyasını ve konu başvurularını buraya yazar;
-[`e2e upgrade`](/reference/cli#e2e-upgrade) bunları güncel tutar. Ayrıca
+`init`, `SKILL.md` dosyasını buraya yazar;
+[`e2e upgrade`](/reference/cli#e2e-upgrade) onu güncel tutar. Ayrıca
 `AGENTS.md` dosyasına (ve `.claude/skills` yoluyla `CLAUDE.md` dosyasına) bir
 işaretçi ekler, dosya yoksa oluşturur. Böylece "ödeme için bir test ekle" gibi
 bir prompt skill'i devreye sokar:
@@ -41,10 +41,11 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 ```
 
 `init` kullanmadan skill'i `npx skills add e2e-inc/e2e` ile kurup bu satırı
-kendin ekleyebilirsin ya da skill'i `npx e2e guide [topic]` ile yazdırabilirsin.
-Paket bu dokümanları çevrimdışı olarak `node_modules/e2e/docs/` altında da getirir.
+kendin ekleyebilirsin ya da doğrudan `node_modules/e2e/skills/e2e/SKILL.md`
+dosyasını okuyabilirsin. Skill, ilk bakışta belli olmayan kuralları tutar ve
+`node_modules/e2e/docs/` altında çevrimdışı gelen tam belgelere yönlendirir.
 
-Claude Code, Codex ve Cursor üç e2e skill'ini bir
+Claude Code, Codex ve Cursor iki e2e skill'ini ve MCP sunucusunu bir
 [eklenti](/reference/cli#plugins-and-skill-registries) olarak da kurabilir.
 pnpm ise bir kopya tutmak yerine [skill'i bağlayabilir](/reference/cli#skills-linked-by-pnpm).
 
@@ -143,12 +144,13 @@ Her test tek bir davranışı kontrol eder: başlangıç durumunu hazırla, tek 
 hedefe doğru ilerle, sonunda sonucu kontrol et.
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -169,9 +171,10 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
   bekler, `expect` ise zaman aşımına kadar yeniden dener.
 - **Her kullanıcı için ayrı oturum, testte gizli bilgi yok.** Bir
   [kurulum testi](/authentication) `credentials.user(name)` ile giriş yapar ve o
-  kullanıcının oturumunu kaydeder. Sohbet gibi bir akış
-  [ikinci bir oturum açar](/reference/context#create); bu oturum gizli
-  bilgilerini `launch({ secrets })` ile alır.
+  kullanıcının oturumunu kaydeder. Bir sohbet testi seçeneklerinde
+  `sessions: ['reviewer']` listeler ve ikinci kullanıcının oturumunu
+  [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch)
+  ile geri yükler.
 
 Ajan, yineleme sırasında yalnızca düzenlediği testi satır numarasıyla çalıştırır,
 örneğin `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`; böylece
@@ -200,10 +203,11 @@ ekran bulunur.
 - **Hata veren ekranın kendisi.** `open_session {test: "tests/checkout.e2e.ts:12"}`
   [testi bir oturumda çalıştırır](/reference/mcp#running-a-test) ve başarısız
   olduğu yerde durur. Ajan satırı orada düzeltir.
-- **Tek tek model çağrıları.** Ajan testi `--ai-trace --no-cache` ile yeniden
-  çalıştırır ve çıktıyı [unbox-ai](/debugging#agent-steps) ile okur, ham
-  `ai-trace.json` dosyasını asla okumaz: dosya prompt'ları turlar boyunca
-  tekrarlar ve birkaç megabayta çıkabilir.
+- **Tek tek model çağrıları.** `@e2e-dev/otel` kuruluysa ajan, testi
+  `--ai-trace --no-cache` ile yeniden çalıştırır ve `ai-trace.json` içindeki
+  [OpenTelemetry span'lerini](/reference/cli#output) `jq` ile sorgular. Ham
+  dosyayı asla okumaz; dosya prompt'ları turlar boyunca tekrarlar ve birkaç
+  megabayta çıkabilir.
 
 ## Uygulaman için bir doğrulama skill'i üret
 
@@ -213,7 +217,8 @@ ekran bulunur.
 Eklentiyle ya da `npx skills add e2e-inc/e2e --skill create-verification-skill`
 ile kur, sonra ajandan `/create-verification-skill` iste. Eklentiyle kurulduğunda
 Claude Code'da `/e2e:create-verification-skill`, Codex'te
-`$e2e:create-verification-skill` olur.
+`$e2e:create-verification-skill` olur. `disable-model-invocation: true` ayarını
+kullandığı için yalnızca çağrıldığında yüklenir.
 
 Üretilen skill; yapılandırmandaki başlatma ve doctor komutlarını, uygulamayı
 yönetmenin iki yolunu (canlı bir `e2e mcp` oturumu ve bir test), bir kanıtın
@@ -225,10 +230,30 @@ temel alınarak, elle yazılmış bir harness yerine e2e ile hazırlanmıştır.
 
 ## Var olan bir test paketini taşı
 
-`migrate-to-e2e` skill'i, bir Playwright, Cypress, Selenium, Appium, Detox,
-Maestro ya da TesterArmy paketini her oturumda bir dilim olacak şekilde e2e'ye
-taşır; eski paket bu sırada çalışmaya devam eder. Bkz.
+`e2e` skill'i ajanını doğrudan çalıştırıcıyla birlikte gelen
+`node_modules/e2e/docs/migrate/` altındaki taşıma kılavuzuna yönlendirir ve sen
+her seferinde bir dilim taşırken eski test paketinin e2e yanında çalışmaya devam
+etmesini sağlar. Bkz.
 [Test paketini bir ajana taşıttır](/migrate#let-an-agent-migrate-the-suite).
+
+## Masaüstü uygulaması kullan
+
+`e2e mcp` kayıtlıysa (eklenti ya da istemci yapılandırman aracılığıyla), bir
+ajan bilgisayarındaki yerel bir uygulamayı herhangi bir e2e projesi ya da
+yapılandırması olmadan kullanabilir, örneğin "hesap makinesini aç ve 12 x 34
+işlemini hesapla". MCP sunucusunun talimatları ajana
+`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}` çağrısını
+yapmasını, kontrolleri erişilebilirlik ağacından metin olarak okumasını ve çoğu
+uygulamada işaretçinle klavyeni serbest bırakarak işlem yapmasını söyler.
+[Masaüstü motorunun](/desktop) çalıştığı yerlerde çalışır ve ilk oturum ajana
+motoru `~/.e2e/engines` dizinine bir kez kurmasını söyler.
+
+Kontrollerden oluşan uygulamalara uygundur: düğmeler, listeler, formlar ve ayar
+ekranları. Bir uygulamanın kendisinin çizdiği içerikler, örneğin bir hesap
+tablosunun hücre ızgarası ya da bir tasarım tuvali, erişilebilirlik ağacında
+bulunmaz. macOS'ta arka plandaki bir uygulama Kalın ve Kaydet gibi komutları
+devre dışı bıraktığı için ajan bir belgeyi düzenlerken uygulamayı öne getirir:
+işaretçin serbest kalır ama uygulama öndeyken yazdıkların o uygulamaya gider.
 
 ## Sıradaki adımlar
 

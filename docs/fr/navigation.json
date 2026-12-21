@@ -7,6 +7,7 @@
   "groups": {
     "Get started": "Premiers pas",
     "Platforms": "Plateformes",
+    "Frameworks": "Frameworks",
     "Features": "Fonctionnalités",
     "Models and agents": "Modèles et agents",
     "Run in CI": "Exécuter en CI",

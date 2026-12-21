@@ -7,11 +7,11 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const setupPrompt = `Siapkan tes end-to-end e2e di aplikasi Next.js ini. Dokumentasi: \`https://e2e.com/docs/frameworks/nextjs.md\`
 
-1. Jalankan \`npx e2e init --yes\` (atau perintah pnpm atau bun yang setara untuk proyek ini).
-2. Periksa bahwa target yang ditulis init di e2e.config.ts cocok dengan yang ada di halaman: \`next dev\` secara lokal, \`next start\` ketika CI diatur, pada port dan dengan package manager yang dipakai aplikasi ini. Perbaiki bila tidak.
-3. Tanyakan model yang ingin saya gunakan untuk langkah agent, dan konfigurasikan seperti yang dijelaskan di \`https://e2e.com/docs/models.md\`.
-4. Instal dependensi, jalankan tes contoh, dan perbaiki error sampai berhasil. Periksa dulu bagian "Atasi masalah Next.js" di halaman.
-5. Tulis satu tes untuk alur pengguna terpenting di aplikasi ini, jalankan, lalu perbaiki sampai berhasil.`;
+1. Pertahankan provider yang saya pilih atau konfigurasikan. Jika saya belum memilih, tanyakan login mana yang ingin digunakan (Claude Code, Codex, GitHub Copilot, atau langganan lain) sebelum menawarkan model lokal atau akses API. Berhenti dan tunggu jawaban saya sebelum menyiapkan atau menulis tes. Gunakan locator saja hanya atas permintaan eksplisit, meskipun tanpa API key.
+2. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id>\` (gunakan \`--gateway none\` untuk locator saja). Ikuti \`SKILL.md\` e2e.
+3. Periksa \`next dev\` secara lokal dan \`next start\` di CI dengan port dan package manager aplikasi ini.
+4. Instal dependensi. Jika saya perlu masuk, tampilkan perintahnya dan tunggu.
+5. Jalankan contoh dan uji alur utama. Perbaiki kegagalan menggunakan "Atasi masalah Next.js".`;
 
 Tambahkan e2e ke aplikasi Next.js yang sudah ada. e2e menjalankan `next dev`
 secara lokal dan `next start` di CI, dan menjalankan tes Anda di Chromium.
@@ -42,9 +42,9 @@ bunx e2e init
 </CodeGroup>
 
 Pilih **Web (Playwright)** dan sebuah provider model. Wizard menulis
-`e2e.config.ts` dan `tests/example.e2e.ts`, menambahkan dependensi, dan
-menambahkan output eksekusi `.e2e/` ke `.gitignore`. Lihat
-[Quickstart](/quickstart) untuk setiap pilihan.
+`e2e.config.ts`, `tests/e2e-fixtures.ts`, dan `tests/example.e2e.ts`,
+menambahkan dependensi, dan menambahkan output eksekusi `.e2e/` ke `.gitignore`.
+Lihat [Quickstart](/quickstart) untuk setiap pilihan.
 
 Wizard menemukan Next.js di `package.json`, menulis target yang menjalankan
 aplikasi Anda, dan mencetak apa yang ditulisnya:

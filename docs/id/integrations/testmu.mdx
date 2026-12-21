@@ -99,7 +99,7 @@ Perangkat asli dan virtual memiliki katalog terpisah.
 `e2e.config.ts` lalu diunggah. Gunakan `.apk` atau `.aab` di Android, `.app`
 yang di-zip di simulator iOS, dan `.ipa` yang sudah ditandatangani di
 perangkat iOS asli. Jangan cantumkan `app.appPath` milik target, dan
-pertahankan `app.bundleId` untuk `app.open()`.
+pertahankan `app.bundleId` agar tes tahu aplikasi mana yang dijalankan.
 
 <Accordion title="Contoh tes">
 
@@ -246,6 +246,10 @@ Percobaan yang merekam [video](/reference/config#video) mendapat:
   jaringan, tampilan), system alert, perekaman dan log perangkat melalui
   agent-device, serta port reverse tidak tersedia. Baca log di dasbor TestMu
   AI, dan gunakan TestMu AI Tunnel untuk menjangkau server di jaringan Anda.
+- **Backspace di perangkat Android.** `press('Backspace')` dan
+  `screen.keyboard.press('Backspace')` gagal dengan `UNSUPPORTED_CAPABILITY`:
+  perangkat ini menerima teks melalui WebDriver, dan agent-device tidak
+  mengirim tombol hapus di sana. Gunakan `clear()` atau `fill()`.
 - **Koneksi browser 60 detik.** Engine web menunggu paling lama 60 detik
   hingga sesi browser menerima koneksi CDP. `launchTimeout` yang lebih pendek
   mengakhiri penantian lebih cepat, tetapi yang lebih panjang tidak
@@ -255,7 +259,7 @@ Percobaan yang merekam [video](/reference/config#video) mendapat:
 - **Koneksi browser terputus.** Sesi browser tidak dapat dilanjutkan, sehingga
   koneksi yang terputus menggagalkan percobaan.
 - **Unduhan browser.** Browser TestMu AI menyimpan unduhan di mesinnya
-  sendiri, sehingga `browser.waitForDownload` gagal dengan `ENGINE_FAILURE`.
+  sendiri, sehingga `context.waitForDownload` gagal dengan `ENGINE_FAILURE`.
   Lakukan assertion pada tautan unduhan atau permintaannya sebagai gantinya.
 
 ## Selanjutnya

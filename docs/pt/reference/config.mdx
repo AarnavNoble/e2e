@@ -1414,7 +1414,7 @@ página de trace tem quatro partes.
 
 | Parte | Contém |
 | --- | --- |
-| Passos | O nó que uma ação atingiu, os valores que uma asserção leu enquanto esperava, a decisão do cache de replay, o que o app registrou no log, para onde a página foi e como a tela mudou desde o passo anterior |
+| Passos | O nó que uma ação atingiu, os valores que uma asserção leu enquanto esperava, a decisão do cache de replay, o que o app registrou no log, para onde a página foi, requisições de rede com tempos e corpos de resposta 4xx/5xx ocultados (chamadas de polling idênticas consecutivas são agrupadas; uma tentativa que não mantém trace mantém as requisições em `report.json` sem os corpos) e como a tela mudou desde o passo anterior |
 | Log do app | Saída do console, exceções não capturadas, requisições que falharam e respostas 4xx e 5xx, cada uma com o seu passo: até 50 linhas, com erros e avisos primeiro. Uma tentativa guarda no máximo 200 erros e avisos e 100 outras linhas |
 | Os últimos turnos do agente | Os turnos mais recentes do agente com o modelo |
 | Tela no momento da falha | A captura de tela e a árvore semântica, obtidas em no máximo 5 s. Um app que não responde a tempo fica sem a seção da tela |

@@ -238,8 +238,9 @@ aplikasi menerima event tombol yang dihasilkan ketikan manusia: `keydown`,
 `keypress`, `input`, dan `keyup` untuk setiap karakter di browser, keyboard
 perangkat di perangkat. Mengatur nilai tanpa ketikan tidak memenuhi syarat.
 
-- Lempar `NOT_ACTIONABLE` jika tidak ada kontrol yang dapat diedit yang
-  memegang fokus.
+- Lempar `NOT_ACTIONABLE` jika tidak ada apa pun yang menerima tombol yang
+  memegang fokus (engine boleh mensyaratkan field yang dapat diedit;
+  `replace: true` selalu mensyaratkannya).
 - Hilangkan `dismiss` pada platform tanpa keyboard di layar.
 - `locator.pressSequentially` memakai hook yang sama setelah aksi `focus`.
 

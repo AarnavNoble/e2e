@@ -1,6 +1,6 @@
 ---
 title: क्विकस्टार्ट
-description: अपने कोडिंग एजेंट को एक प्रॉम्प्ट देकर e2e सेट अप करें, या खुद स्टेप-बाय-स्टेप।
+description: "कोडिंग एजेंट या npx e2e init से e2e सेट अप करें। पहला टेस्ट लिखने से पहले कोई मौजूदा सब्सक्रिप्शन, दूसरा प्रोवाइडर, या सिर्फ़ लोकेटर चुनें।"
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `इस प्रोजेक्ट में e2e एंड-टू-एंड टेस्ट सेट अप करें। डॉक्स: \`https://e2e.com/docs/quickstart.md\`
 
-1. \`npx e2e init --yes\` चलाएँ (या इस प्रोजेक्ट के हिसाब से pnpm या bun वाली कमांड)। यह एक वेब कॉन्फ़िग लिखता है, जो Vercel AI Gateway इस्तेमाल करता है। साथ में एक उदाहरण टेस्ट, e2e स्किल और MCP कॉन्फ़िग भी लिखता है। अभी यह कुछ इंस्टॉल नहीं करता।
-2. e2e स्किल पढ़ें (\`npx e2e guide\` स्किल प्रिंट करता है, \`npx e2e guide <topic>\` एक टॉपिक प्रिंट करता है)। नीचे के हर स्टेप में स्किल के हिसाब से चलें।
-3. टारगेट को इस ऐप पर सेट करें। वेब ऐप है तो उसका URL और डेव सर्वर शुरू करने वाली कमांड सेट करें। iOS या Android ऐप है तो @e2e-dev/web की जगह @e2e-dev/mobile लगाएँ, और उदाहरण टेस्ट मोबाइल इंजन के लिए फिर से लिखें।
-4. मुझसे पूछें कि एजेंट स्टेप के लिए कौन-सा मॉडल चाहिए: ChatGPT, GitHub Copilot, OpenCode Console या SuperGrok सब्सक्रिप्शन, API key, या लोकल मॉडल। उसके प्रोवाइडर पैकेज से उसे कॉन्फ़िगर करें। अगर साइन इन करना पड़े, तो मुझे \`npx e2e login\` कमांड दें और जब तक मैं कन्फ़र्म न करूँ, रुके रहें।
-5. डिपेंडेंसी इंस्टॉल करें और उदाहरण टेस्ट चलाएँ। जब तक वह पास न हो, सेटअप के एरर ठीक करते रहें।
-6. इस ऐप के सबसे ज़रूरी यूज़र फ़्लो के लिए एक टेस्ट लिखें और चलाएँ। पास होने तक उसे ठीक करते रहें।`;
+1. मेरा चुना हुआ या कॉन्फ़िगर किया हुआ प्रोवाइडर बनाए रखें। अगर मैंने नहीं चुना है, तो लोकल मॉडल या API ऐक्सेस ऑफर करने से पहले पूछें कि कौन-सा लॉगिन इस्तेमाल करना है (Claude Code, Codex, GitHub Copilot या कोई दूसरा सब्सक्रिप्शन)। सेटअप या टेस्ट लिखने से पहले रुकें और मेरे जवाब का इंतज़ार करें। बिना API key के भी, सिर्फ़ लोकेटर तभी इस्तेमाल करें जब मैं साफ़ कहूँ।
+2. नए कॉन्फ़िग के लिए \`npx e2e init --yes --gateway <id>\` चलाएँ (या इस प्रोजेक्ट के हिसाब से pnpm या bun वाली कमांड)। \`e2e init --help\` से \`<id>\` चुनें या सिर्फ़ लोकेटर के लिए \`--gateway none\` इस्तेमाल करें। iOS या Android के लिए \`--engine mobile\` जोड़ें।
+3. e2e स्किल फ़ॉलो करें (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`)। ज़रूरत हो तो प्रोवाइडर कॉन्फ़िगर करें और छूटी हुई डिपेंडेंसी इंस्टॉल करें। अगर मुझे साइन इन करना हो, तो कमांड दिखाएँ और मेरा इंतज़ार करें।
+4. टारगेट को इस ऐप पर सेट करें। वेब के लिए URL और डेव सर्वर कमांड सेट करें। मोबाइल के लिए Settings उदाहरण को इस ऐप के हिसाब से ढालें।
+5. उदाहरण चलाएँ और पास होने तक सेटअप एरर ठीक करें।
+6. मुख्य यूज़र फ़्लो टेस्ट करें। एजेंट स्टेप के लिए \`agent.act\` को प्राथमिकता दें। लोकेटर असर्शन से नतीजे की पुष्टि करें और पास होने तक टेस्ट चलाएँ।`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -40,10 +40,10 @@ export const setupPrompt = `इस प्रोजेक्ट में e2e ए
 लिए एक टेस्ट जोड़ें" जैसे प्रॉम्प्ट के लिए कोई और सेटअप नहीं करना पड़ता।
 
 <Note>
-Node.js 24.8 या उससे नया इस्तेमाल करें (Node.js 22 पर 22.22.3 या उससे नया)। वेब
-टेस्ट के लिए Node.js की जगह [Bun](/reference/cli#bun) 1.4.3 या उससे नया भी
-चलेगा। Windows पर WSL के अंदर चलाएँ। मोबाइल टेस्ट के लिए साथ में iOS
-सिम्युलेटर रनटाइम वाला Xcode, या एम्युलेटर वाला Android SDK भी चाहिए।
+Node.js 24.8 या उससे नया इस्तेमाल करें (Node.js 22 पर 22.22.3 या उससे नया), या वेब
+टेस्ट के लिए [Bun](/reference/cli#bun) 1.4.3 या उससे नया। Windows पर WSL के अंदर
+चलाएँ। मोबाइल टेस्ट के लिए साथ में iOS सिम्युलेटर रनटाइम वाला Xcode, या एम्युलेटर
+वाला Android SDK भी चाहिए।
 </Note>
 
 ## खुद सेट अप करें
@@ -68,11 +68,11 @@ Node.js 24.8 या उससे नया इस्तेमाल करें
   ```
   </CodeGroup>
 
-  **Web (Playwright)** या **Mobile (iOS/Android)** चुनें। फिर कोई सब्सक्रिप्शन
-  या मॉडल प्रोवाइडर चुनें। AI के बिना टेस्ट चाहिए तो **None** चुनें। विज़ार्ड
-  एक कॉन्फ़िग और एक उदाहरण टेस्ट लिखता है, डिपेंडेंसी जोड़ता है, और पूछता है
-  कि आपके कोडिंग एजेंट को भी सेट अप कर दे या नहीं। पहले से मौजूद फ़ाइलें यह
-  बनाए रखता है।
+  **Web** या **Mobile** चुनें, फिर कोई सब्सक्रिप्शन, मॉडल प्रोवाइडर, या AI के
+  बिना टेस्ट के लिए **Skip for now** चुनें। विज़ार्ड एक कॉन्फ़िग, एक टाइप्ड
+  `tests/e2e-fixtures.ts` ([`createTest`](/reference/test#createtest)), और एक
+  उदाहरण टेस्ट लिखता है, डिपेंडेंसी जोड़ता है, और पूछता है कि आपके कोडिंग एजेंट को
+  भी सेट अप कर दे या नहीं। पहले से मौजूद कॉन्फ़िग और टेस्ट यह बनाए रखता है।
 
   <Tabs>
     <Tab title="वेब">
@@ -84,23 +84,31 @@ Node.js 24.8 या उससे नया इस्तेमाल करें
     यह कॉन्फ़िग Vercel AI Gateway इस्तेमाल करता है। विज़ार्ड वही प्रोवाइडर सेट करता है जो आपने चुना।
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -114,20 +122,28 @@ test('app opens', async ({ app, browser }) => {
     `platform: 'android'` और `app: { bundleId: 'com.android.settings' }` सेट करता है।
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -155,9 +171,9 @@ test('Settings opens', async ({ app, screen }) => {
   ```
   </CodeGroup>
 
-  e2e एक ब्राउज़र डाउनलोड करता है, या सिम्युलेटर या एम्युलेटर बूट करता है।
-  फिर चेक करता है कि ऐप खुलता है, और नतीजा प्रिंट कर देता है। उदाहरण में
-  कोई मॉडल कॉल नहीं होती, इसलिए न साइन इन चाहिए, न API key।
+  e2e एक ब्राउज़र डाउनलोड करता है (या आपका सिम्युलेटर/एम्युलेटर बूट करता है),
+  चेक करता है कि ऐप खुलता है, और नतीजा प्रिंट कर देता है। उदाहरण में कोई मॉडल
+  कॉल नहीं होती, इसलिए अभी न लॉगिन चाहिए, न API key।
   </Step>
 </Steps>
 
@@ -183,7 +199,7 @@ test('Settings opens', async ({ app, screen }) => {
   [सब्सक्रिप्शन](/subscriptions) देखें।
   </Tab>
   <Tab title="API key">
-  अपना प्रोवाइडर चुनें और उसका पैकेज इंस्टॉल करें। अगर वह कुछ वेरिएबल पढ़ता
+  अपना प्रोवाइडर चुनें। उसका पैकेज इंस्टॉल करें और अगर वह कुछ वेरिएबल पढ़ता
   है, तो उन्हें उसी टर्मिनल में सेट करें जहाँ आप e2e चलाते हैं।
 
   <ModelProvider show="select" />
@@ -192,9 +208,10 @@ test('Settings opens', async ({ app, screen }) => {
 
   <ModelProvider show="env" />
 
-  Vercel AI Gateway, OpenRouter और OpenAI-compatible एंडपॉइंट के लिए विज़ार्ड
-  खुद कॉन्फ़िग लिख देता है। किसी और प्रोवाइडर के लिए `e2e.config.ts` में मॉडल
-  का इंपोर्ट और `model` की वैल्यू बदलें, और `agents.default` के तौर पर `agent` इस्तेमाल करें:
+  विज़ार्ड Vercel AI Gateway, OpenRouter, OpenAI-compatible एंडपॉइंट, और
+  [Claude Code और Codex](/subscriptions#use-your-coding-agent) के लिए कॉन्फ़िग
+  खुद लिख देता है। किसी और प्रोवाइडर के लिए `e2e.config.ts` में मॉडल का इंपोर्ट
+  और `model` की वैल्यू बदलें, और `agents.default` के तौर पर `agent` इस्तेमाल करें:
 
   <ModelProvider show="model" />
 
@@ -204,17 +221,17 @@ test('Settings opens', async ({ app, screen }) => {
 
 ### एजेंट स्टेप जोड़ें
 
-`agent.act` की हर कॉल में एक ही [एटॉमिक लक्ष्य](/core-concepts#goals) दें,
-फिर नतीजा चेक करें। इस उदाहरण को अपने ऐप के किसी फ़्लो पर ढाल लें:
+`agent.act` को एक [लक्ष्य](/core-concepts#goals) के स्टेप दें, फिर नतीजा चेक
+करें। इस उदाहरण को अपने ऐप के किसी फ़्लो पर ढाल लें:
 
 <Tabs>
   <Tab title="वेब">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -227,26 +244,26 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="मोबाइल (iOS)">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` ऐप को नए सिरे से लॉन्च करता है। यह न हो, तो टेस्ट वहीं से
-  शुरू होता है जहाँ पिछला टेस्ट डिवाइस को छोड़कर गया था। `device.locator`
+  हर टेस्ट अपने पहले स्टेप से पहले ऐप को नए सिरे से लॉन्च करता है, ताकि वह वहीं
+  से शुरू न हो जहाँ पिछला टेस्ट छोड़कर गया था। `screen.locator`
   [agent-device सेलेक्टर](/mobile#control-the-device) लेता है।
   </Tab>
 </Tabs>
 
-`params` लक्ष्य के प्लेसहोल्डर भरते हैं। `agent.assert` स्क्रीन को परखता है।
-`expect` एक सटीक वैल्यू चेक करता है।
+`params` लक्ष्य के प्लेसहोल्डर भरते हैं, `agent.assert` मॉडल से स्क्रीन को
+परखता है, और `expect` एक सटीक वैल्यू चेक करता है।
 
 <CodeGroup>
 ```bash npm
@@ -262,29 +279,24 @@ bunx e2e run tests/agent.e2e.ts
 ```
 </CodeGroup>
 
-अगर विज़ार्ड में आपने **None** चुना था, तो पहले [एक मॉडल जोड़ें](/models)।
-वेब टेस्ट चलते हुए देखना है तो `--headed` लगाएँ। कैश किए हुए एक्शन रीप्ले
-करने की जगह मॉडल को कॉल करवाना है तो `--no-cache` लगाएँ।
+अगर विज़ार्ड में आपने **Skip for now** चुना था, तो पहले [एक मॉडल जोड़ें](/models)।
+वेब टेस्ट चलते हुए देखना है तो `--headed` पास करें, या कैश किए हुए एक्शन रीप्ले
+करने की जगह मॉडल को कॉल करने के लिए `--no-cache`।
 
 ### प्रोजेक्ट कॉन्फ़िगर करें
 
-ऑप्शन `e2e.config.ts` में होते हैं। `init` के बाद ज़्यादातर प्रोजेक्ट ये
-ऑप्शन बदलते हैं:
+`e2e.config.ts` में आपके प्रोजेक्ट की सेटिंग्स होती हैं। `init` के बाद ज़्यादातर
+प्रोजेक्ट ये बदलते हैं:
 
-| क्या करना है | क्या सेट करें | देखें |
-| --- | --- | --- |
-| टेस्ट को अपने ऐप पर लगाना | `app.url`, मोबाइल पर `app.bundleId` | [टेस्ट होने वाला ऐप](/reference/config#the-app-under-test) |
-| रन के साथ ऐप भी शुरू करना | `app.command` | [अपना ऐप शुरू करना](/web#starting-your-app) |
-| मॉडल इस्तेमाल करना | `agents.default.model` | [मॉडल](/models) |
-| कई ब्राउज़र या डिवाइस पर टेस्ट करना | हर एक के लिए `targets` में एक एंट्री, `name` के साथ | [targets](/reference/config#targets) |
-| टेस्ट को ज़्यादा समय देना | `timeout`, `actionTimeout`, `assertionTimeout` | [timeout](/reference/config#timeout) |
-| फ़ेल हुए टेस्ट रीट्राई करना | `retries`, CI में `1` | [retries](/reference/config#retries) |
-| टेस्ट पैरेलल में चलाना | `workers`, CI में `1` | [workers](/reference/config#workers) |
-| कौन-सी टेस्ट फ़ाइलें चलें, यह चुनना | `tests` | [tests](/reference/config#tests) |
-| ट्रेस और वीडियो सेव रखना | `trace`, `video` | [रिकॉर्डिंग](/reference/config#recording) |
-| JUnit रिपोर्ट लिखना | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| साइन इन करना और API keys देना | `credentials`, `secrets` | [ऑथेंटिकेशन](/authentication) |
-| CI में रीप्ले कैश लिखना | `cache: 'read-write'` | [कैशिंग](/cache) |
+| क्या करना है | क्या सेट करें |
+| --- | --- |
+| अपने ऐप पर पॉइंट करना | [`app.url`](/reference/config#the-app-under-test), या मोबाइल पर `app.bundleId` |
+| रन के साथ ऐप शुरू करना | [`app.command`](/web#starting-your-app) |
+| मॉडल इस्तेमाल करना | [`agents.default.model`](/models) |
+| कई ब्राउज़र या डिवाइस टेस्ट करना | हर एक के लिए [`targets`](/reference/config#targets) की एक एंट्री |
+
+[कॉन्फ़िग रेफ़रेंस](/reference/config) में हर key की लिस्ट है, जैसे टाइमआउट,
+रीट्राई, वर्कर, रिकॉर्डिंग और रिपोर्टर।
 
 <Accordion title="आम ऑप्शन वाले कॉन्फ़िग का उदाहरण">
 ```ts title="e2e.config.ts"
@@ -310,8 +322,8 @@ export default {
 } satisfies E2EConfig;
 ```
 
-`--target firefox` सिर्फ़ एक टारगेट चलाता है। जिन टारगेट का `command` एक ही
-है, वे एक ही सर्वर प्रोसेस शेयर करते हैं।
+`--target firefox` एक टारगेट चलाता है। जिन टारगेट में एक ही `command` है, वे
+एक ही सर्वर प्रोसेस शेयर करते हैं।
 </Accordion>
 
 ## आगे
@@ -321,12 +333,12 @@ export default {
     लक्ष्य, असर्शन और लोकेटर।
   </Card>
   <Card title="ऑथेंटिकेशन" icon="key" href="/authentication">
-    ऐप का लॉगिन दोबारा इस्तेमाल करें, और पासवर्ड मॉडल के इनपुट तक न पहुँचने दें।
+    ऐप का लॉगिन दोबारा इस्तेमाल करें और पासवर्ड को मॉडल इनपुट से बाहर रखें।
   </Card>
   <Card title="डीबगिंग" icon="bug" href="/debugging">
     फ़ेलियर, स्क्रीनशॉट और ट्रेस पढ़ें।
   </Card>
-  <Card title="कंटीन्यूअस इंटीग्रेशन" icon="code-branch" href="/ci">
+  <Card title="कंटीन्यूअस इंटीग्रेशन (CI)" icon="code-branch" href="/ci">
     अपने टेस्ट GitHub Actions, Expo Workflows, Bitrise या Codemagic पर चलाएँ।
   </Card>
 </CardGroup>

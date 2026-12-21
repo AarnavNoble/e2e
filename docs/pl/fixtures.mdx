@@ -22,13 +22,13 @@ import { expect, unique } from 'e2e';
 
 export const test = base.extend<{ project: string; task: string }>({
   /** A fresh project, created and deleted through the app. */
-  project: async ({ app, agent, screen }, use) => {
+  project: async ({ agent, screen }, use) => {
     const name = `Launch plan ${Date.now()}`;
-    await app.open('/projects');
+    await screen.navigate('/projects');
     await agent.act('create a project named {name}', { params: { name: unique(name) } });
     await expect(screen.getByRole('heading', name)).toBeVisible();
     await use(name);
-    await app.open('/projects');
+    await screen.navigate('/projects');
     await agent.act('delete the project {name}', { params: { name: unique(name) } });
     await expect(screen.getByRole('link', name)).toBeHidden();
   },
@@ -82,7 +82,7 @@ więc jeden `test` może zawierać wszystkie fixture'y zestawu testów.
 
 Pobieraj fixture'y przez destrukturyzację pierwszego parametru. e2e
 odczytuje z niego nazwy, więc `async (fixtures) => {}` i właściwość rest
-(`{ app, ...rest }`) kończą się błędem przy zbieraniu testów z pliku.
+(`{ screen, ...rest }`) kończą się błędem przy zbieraniu testów z pliku.
 
 ## Uruchamiaj fixture w każdym teście
 
@@ -102,30 +102,29 @@ Przy `{ scope: 'worker', auto: true }` fixture uruchamia się raz na workera.
 
 ## Rozszerz wbudowany fixture
 
-Nadaj fixture'owi nazwę wbudowanego fixture'a, na przykład `app` albo
-`device`, żeby opakować wbudowany fixture własnym kodem. Wewnątrz funkcji ta nazwa oznacza
-wbudowany fixture. Testy i hooki, które się do niej odwołują, dostają wartość
-przekazaną do `use`:
+Nadaj fixture'owi nazwę wbudowanego fixture'a, na przykład `screen` albo
+`agent`, żeby opakować wbudowany fixture własnym kodem. Wewnątrz funkcji ta
+nazwa oznacza wbudowany fixture. Testy i hooki, które się do niej odwołują,
+dostają wartość przekazaną do `use`:
 
 ```ts title="tests/fixtures.ts"
 export const test = base.extend({
-  device: async ({ device }, use) => {
-    await device?.setPermission('camera', 'deny');
-    await use(device);
+  screen: async ({ screen }, use) => {
+    await screen.navigate('/dashboard');
+    await use(screen);
   },
 });
 ```
 
-To nadpisanie jest fixture'em o zakresie testu, więc uruchamia się w każdym teście,
-który używa `device`. Żeby uruchamiać to nadpisanie raz na workera i korzystać
-z niego w `beforeAll`, zdefiniuj je jako `[fn, { scope: 'worker' }]`. Zobacz
+To nadpisanie jest fixture'em o zakresie testu, więc uruchamia się w każdym
+teście, który używa `screen`. Zobacz
 [Rozszerzanie fixture'a](/reference/test#extending-a-fixture).
 
 ## Uruchom jeden test na targetach webowych i mobilnych
 
 Ten sam test możesz uruchomić na targetach, których silniki mają różne
 fixture'y. Na przykład w konfiguracji z targetem webowym i targetem iOS
-`device` ma na targecie webowym wartość `undefined`.
+`context.clearKeychain` ma na targecie webowym wartość `undefined`.
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -148,20 +147,21 @@ Jeśli przekażesz ten typ do `test.extend<{}, {}, typeof config>()`,
 dostaniesz błąd typu.
 
 Przekaż `typeof config` jako trzeci argument typu w `test.extend`. Sprawdź
-`platform === 'ios'`, żeby zawęzić `device` do `Device`:
+`platform === 'ios'`, żeby zawęzić `context` do kontekstu targetu iOS z
+metodami urządzenia:
 
 ```ts title="tests/fixtures.ts"
 import { test as base } from 'e2e';
 import type config from '../e2e.config.ts';
 
 export const test = base.extend<{ signedOut: void }, {}, typeof config>({
-  /** Signs the app out. On iOS, the keychain is cleared first, since `app.clearState()` doesn't clear it. */
-  signedOut: async ({ app, platform, device }, use) => {
+  /** Signs the app out. On iOS, the keychain is cleared first, since `context.storage.clear()` doesn't clear it. */
+  signedOut: async ({ platform, context }, use) => {
     if (platform === 'ios') {
-      await device.clearKeychain();
+      await context.clearKeychain();
     }
 
-    await app.clearState();
+    await context.storage.clear();
     await use();
   },
 });
@@ -170,17 +170,13 @@ export const test = base.extend<{ signedOut: void }, {}, typeof config>({
 Gdy test ma ustawione `platforms`, jego fixture'y są typowane dla targetów,
 na których się uruchamia:
 
-```ts title="tests/menu.e2e.ts"
+```ts title="tests/sign-out.e2e.ts"
 import { test } from './fixtures.ts';
 
-test('closes the menu with Escape', { platforms: ['web'] }, async ({ browser }) => {
-  await browser.keyboard.press('Escape');
+test('signs out', { platforms: ['web'] }, async ({ context }) => {
+  await context.clearCookies();
 });
 ```
-
-Jeśli [rozszerzysz `device`](#extend-a-built-in-fixture), twoje nadpisanie
-jest wywoływane także na targecie webowym, z `device` ustawionym na
-`undefined`.
 
 ## Współdziel fixture w obrębie workera
 
@@ -218,11 +214,7 @@ Node.js ponownie ładuje moduł, żeby zarejestrować jego hooki. Każde
   fixture'a. Przeładowanie zachowuje wartość fixture'a, a nie zmienne modułu,
   więc współdzielony stan przekazuj testom przez wartość fixture'a.
 - W Node.js importy modułów ES z różnymi parametrami zapytania albo
-  fragmentami URL-a dostają osobne instancje fixture'a. Jeśli starsza wersja
-  e2e w tym samym procesie zarejestrowała loader modułów jako pierwsza, fixture'y
-  workera są rozróżniane po ścieżce pliku i takie importy mogą współdzielić
-  jedną instancję. Sekcja [Fixture'y workera](/reference/test#worker-fixtures)
-  wymienia przypadki z mieszanymi wersjami.
+  fragmentami URL-a dostają osobne instancje fixture'a.
 - W Node.js inny hook `resolve` modułów, który przy kolejnych ładowaniach
   zmienia URL modułu za każdym razem inaczej, może ponownie przygotować
   fixture, gdy wcześniejsza instancja jest nadal aktywna. Sekcja
@@ -243,10 +235,8 @@ test.beforeEach(async ({ screen, project }) => {
 });
 ```
 
-`beforeAll` i `afterAll` dostają tylko fixture'y workera. Urządzenie
-zachowuje stan między testami, więc w testach mobilnych wbudowane fixture'y
-`device`, `app` i `screen` też są fixture'ami workera. Test w przeglądarce
-dostaje nowy kontekst, więc przygotowanie UI umieść w `beforeEach`. Sprawdź
+`beforeAll` i `afterAll` dostają tylko fixture'y workera, nigdy `app`,
+`screen` ani `context`, więc przygotowanie UI umieść w `beforeEach`. Sprawdź
 zakres każdego [wbudowanego fixture'a](/reference/test#fixtures).
 
 ## Gdy fixture kończy się błędem

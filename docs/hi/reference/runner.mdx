@@ -1,6 +1,6 @@
 ---
 title: "e2e/runner"
-description: "कोड से टेस्ट सूट या एक्सप्लोरेशन चलाएँ, या सिलेक्शन लिस्ट करें।"
+description: "e2e/runner का API रेफ़रेंस, जो कोड से टेस्ट सूट या एक्सप्लोरेशन चलाता है, या सिलेक्शन लिस्ट करता है।"
 "og:image": "https://e2e.com/docs/images/og/reference/runner.png?v=a4609b13d7"
 "twitter:image": "https://e2e.com/docs/images/og/reference/runner.png?v=a4609b13d7"
 ---
@@ -8,9 +8,8 @@ description: "कोड से टेस्ट सूट या एक्सप�
 `e2e/runner` बिना CLI चलाए कोड से टेस्ट सूट चलाता है। `run` टेस्ट चलाकर उनकी
 रिपोर्ट लौटाता है, `explore` एक एक्सप्लोरेशन चलाकर उसकी फ़ाइंडिंग लौटाता है,
 और `list` सिलेक्शन लौटाता है। `openHost` को `e2e` 0.27.0 में हटा दिया गया;
-Playwright Test, Vitest, या किसी दूसरे टेस्ट रनर में e2e के इंजन और एजेंट चलाने के लिए
-[`@e2e-dev/core`](/core#use-in-another-test-runner) इस्तेमाल करें। टेस्ट फ़ाइल से `e2e` इंपोर्ट करने पर रनर लोड नहीं
-होता।
+Playwright Test, Vitest, या किसी दूसरे टेस्ट रनर में e2e के इंजन और एजेंट चलाने
+के लिए [`@e2e-dev/core`](/core#use-in-another-test-runner) इस्तेमाल करें।
 
 <Note>
 `run`, `list`, और `explore` को Node.js चाहिए। Bun पर ये
@@ -42,6 +41,8 @@ console.log(result.status, result.report.run.summary);
 
 ### फ़ंक्शन
 
+<Fold>
+
 | फ़ंक्शन | रिटर्न |
 | --- | --- |
 | [`run`](#run) | `Promise<RunResult>` |
@@ -66,12 +67,16 @@ process.exitCode = result.exitCode;
 | `cwd` | `'apps/web'` | `string` | मौजूदा वर्किंग डायरेक्टरी |
 | `config` | `'e2e.ci.config.ts'` | `string \| E2EConfig` | खोजी गई `e2e.config.ts` |
 | `files` | `['tests/signup.e2e.ts:12']` | `readonly string[]` | कॉन्फ़िगर किया हुआ सूट |
-| `changedSince` | `'origin/main'` | `string` | - |
+| `selection` | `{ include: ['tests/signup.e2e.ts'] }` | `{ include: readonly string[] } \| string` | - |
+| `targets`, `tags`, `grep`, और बाकी [`list` ऑप्शन](#list) | `{ grep: [/checkout/] }` | `list` जैसा | - |
 | `interruptSignal` | `controller.signal` | `AbortSignal` | - |
 | `onEvent` | `(event) => {}` | `RunEventSink` | - |
 
+- `run` हर [`list` ऑप्शन](#list) के साथ उसी नाम और उसी मतलब से टेस्ट चुनता है।
 - `files` पाथ, ग्लोब, सीधे नाम, या `file:line` लेता है।
 - `changedSince` [`--changed-since`](/filters) की तरह काम करता है।
+- `sinceLastRun` [`--since-last-run`](/reference/cli#since-last-run) की तरह काम
+  करता है।
 - `interruptSignal` अबॉर्ट करने पर टेस्ट रुकते हैं और टियरडाउन चलता है।
 - `onEvent` को टाइप्ड प्रोग्रेस इवेंट मिलते हैं। टर्मिनल प्रोग्रेस बंद रहती है।
   इसे ब्लॉक नहीं करना चाहिए। थ्रो या रिजेक्ट करने वाला कॉलबैक रन को फ़ेल किए बिना
@@ -102,8 +107,8 @@ process.exitCode = result.exitCode;
 - रिपोर्ट लौटाने वाला हर रन CLI वाले ही ऑप्ट-आउट के साथ एक अनाम
   [`e2e_run_completed`](/telemetry) इवेंट भेजता है। पहली कॉल stderr पर
   टेलीमेट्री नोटिस प्रिंट कर सकती है।
-- सूट आउटपुट UTF-8 टेक्स्ट रेडैक्शन इस्तेमाल करता है और बाइनरी डेटा सुरक्षित नहीं
-  रखता। आपके ऐप के लॉग और प्रोग्रेस कॉलबैक का आउटपुट आपके कंट्रोल में रहता है।
+- सूट आउटपुट UTF-8 टेक्स्ट की तरह रेडैक्ट होता है, इसलिए बाइनरी डेटा सुरक्षित
+  नहीं रहता।
 
 #### `explore`
 
@@ -201,7 +206,8 @@ console.log(result.status, result.explore.ended, result.explore.findings.length)
 
 `list(options?: ListOptions)` ठीक [`e2e list`](/reference/cli#e2e-list) की तरह
 कलेक्ट और सिलेक्ट करता है, और वहीं रुक जाता है। कोई ऐप प्रोसेस, इंजन, या वर्कर
-शुरू नहीं होता, और कुछ लिखा नहीं जाता।
+शुरू नहीं होता, और कुछ लिखा नहीं जाता, सिवाय उन git ऑब्जेक्ट के जिन्हें
+`sinceLastRun` रिकॉर्ड करता है।
 
 ```ts
 import { isE2EError, list } from 'e2e/runner';
@@ -227,24 +233,30 @@ for (const pair of pairs) {
 | `targets` | `['web']` | `readonly string[]` | - |
 | `cwd` | `'apps/web'` | `string` | मौजूदा वर्किंग डायरेक्टरी |
 | `files` | `['tests/', 'signup.e2e.ts:12']` | `readonly string[]` | कॉन्फ़िगर किया हुआ सूट |
+| `selection` | `'selection.json'` | `{ include: readonly string[] } \| string` | - |
 | `tags`, `tagMode`, `excludeTags` | `{ tags: ['smoke'], tagMode: 'all' }` | `readonly string[]`, `'any' \| 'all'` | - |
 | `grep`, `grepInvert` | `[/checkout/]` | `readonly RegExp[]` | - |
 | `lastFailed` | `true` | `boolean` | - |
 | `shard` | `{ index: 1, total: 4 }` | `{ index, total }` | - |
 | `changedSince` | `'origin/main'` | `string` | - |
+| `sinceLastRun` | `true` | `boolean` | - |
 | `passWithNoTests` | `true` | `boolean` | - |
 | `output` | `'.e2e'` | `string` | कॉन्फ़िग का `output` |
 | `env` | `{ ...process.env, CI: '1' }` | `NodeJS.ProcessEnv` | `process.env` |
 
-- `targets` टारगेट के नाम देता है, `--target` की तरह।
+- `targets`, `tags`, `tagMode`, `excludeTags`, और `shard` `--target`, `--tag`,
+  `--tag-mode`, `--exclude-tag`, और `--shard index/total` फ़्लैग हैं।
 - `files` पोज़िशनल फ़ाइल सिलेक्शन है: पाथ, ग्लोब, सीधे नाम, और `file:line`।
-- `tags`, `tagMode`, और `excludeTags` `--tag`, `--tag-mode`, और `--exclude-tag`
-  फ़िल्टर हैं।
+- `selection` [JSON सिलेक्शन](/filters#use-a-selection-from-ci) या प्रोजेक्ट रूट
+  के सापेक्ष उसका पाथ लेता है। `list({ selection })` और `run({ selection })`
+  दोनों सटीक `include` पाथ को `files` के साथ इंटरसेक्ट करते हैं। अनजान फ़ाइल
+  `passWithNoTests` के साथ भी `INVALID_CONFIG` होती है।
 - `grep` और `grepInvert`: स्पेस से जुड़े टेस्ट के describe टाइटल और टाइटल को कम
   से कम एक `grep` पैटर्न से मैच होना चाहिए और किसी भी `grepInvert` पैटर्न से नहीं।
 - `lastFailed` सिर्फ़ वे टेस्ट रखता है जो पिछले रन में पास नहीं हुए थे, जिन्हें
   `output` के अंदर `report.json` से पढ़ा जाता है।
-- `shard` `--shard index/total` का हिस्सा है।
+- `sinceLastRun` `--since-last-run` की तरह काम करता है। यह वर्किंग ट्री को git
+  में रिकॉर्ड करता है, और कोई `since-last-run.json` नहीं लिखता।
 - `changedSince` `--changed-since` की तरह काम करता है। [टेस्ट फ़िल्टर](/filters)
   कॉलिंग प्रोसेस में चलते हैं; `list` उनकी कोई लाइन प्रिंट नहीं करता, `e2e list`
   करता है।
@@ -281,28 +293,17 @@ for (const pair of pairs) {
 
 ##### एरर
 
-फ़ेलियर वही कैटेगरी वाले एरर है जिसके साथ `e2e list` बाहर निकलता है। इसे
+फ़ेलियर वही कैटेगरी वाला एरर है जिसके साथ `e2e list` बाहर निकलता है। इसे
 [`isE2EError`](#ise2eerror) से पहचानें और `error.code` पर ब्रांच करें।
 यह रेडैक्ट होता है और इसमें रॉ `cause`
 नहीं होता: जो कॉन्फ़िग key लोड करके फ़ेल हो वह उसे कोट कर सकता है।
-
-```ts
-import { isE2EError, list } from 'e2e/runner';
-
-try {
-  await list({ targets: ['missing'] });
-} catch (error) {
-  if (isE2EError(error) && error.code === 'UNKNOWN_TARGET') {
-    console.error(error.message);
-  }
-}
-```
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `NO_TESTS` | सिलेक्शन खाली है और `passWithNoTests` सेट नहीं है। यह `ConfigurationError` है। जब टेस्ट फ़िल्टर चलाने के लिए कुछ न छोड़ें, तो `list` इसकी जगह हर जोड़े को `filtered` या `skip` के साथ रिज़ॉल्व करता है। |
 | `UNKNOWN_TARGET` | `targets` में कोई नाम कॉन्फ़िगर टारगेट नहीं है। |
 | `INVALID_CHANGED_SINCE` | `changedSince` खाली हो या `-` से शुरू हो, या टेस्ट फ़िल्टर चलें और यह ऐसे ref का नाम ले जिससे git बदलाव न माप सके। |
+| `SINCE_LAST_RUN_UNAVAILABLE` | `sinceLastRun` सेट हो और git वर्किंग ट्री रिकॉर्ड न कर सके: कोई git रिपॉज़िटरी न हो, git न हो, किसी फ़ाइल को `git add` ने मना कर दिया हो, या समय पर जवाब न मिला हो। |
 | `run` के रिकॉर्ड किए गए कोड | कॉन्फ़िग गायब है, लोडर ने उसे मना कर दिया, या कलेक्शन फ़ेल हो गया। |
 
 #### `isE2EError`
@@ -317,3 +318,5 @@ if (isE2EError(error) && error.code === 'NO_TESTS') process.exitCode = 0;
 पैकेज की दो कॉपियों के बीच `instanceof` e2e एरर को चूक सकता है, इसलिए
 `isE2EError` इस्तेमाल करें। `ConfigurationError` और `isE2EError` दोनों
 `e2e/runner` से एक्सपोर्ट होते हैं।
+
+</Fold>

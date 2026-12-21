@@ -1,6 +1,6 @@
 ---
-title: "@e2e-dev/core"
-sidebarTitle: Otomatisasi
+title: Otomatisasi browser dan perangkat
+sidebarTitle: Skrip otomatisasi
 description: "Otomatiskan browser, aplikasi iOS atau Android, atau aplikasi Mac dari skrip Anda sendiri dengan @e2e-dev/core, memakai engine e2e, screen, dan agent AI opsional, tanpa test runner."
 ---
 
@@ -50,7 +50,7 @@ bun add @e2e-dev/core @e2e-dev/web
 
 Pasang `@e2e-dev/mobile` sebagai pengganti atau bersama `@e2e-dev/web` untuk
 mengendalikan perangkat mobile, atau `@e2e-dev/desktop` untuk mengendalikan
-aplikasi Mac. `@e2e-dev/core` tidak memerlukan runner tes `e2e` dan berjalan
+aplikasi Mac dan Windows. `@e2e-dev/core` tidak memerlukan runner tes `e2e` dan berjalan
 pada Node.js 22.22.3+ atau 24.8+.
 
 <Note>
@@ -155,8 +155,11 @@ sesi itu milik peluncuran lain maupun worker dari `e2e run`.
 - Boot satu perangkat bebas untuk setiap peluncuran. Di dalam tes, worker
   eksekusi menggunakan perangkat lebih dulu: secara default, eksekusi lokal
   memakai sebanyak perangkat yang sudah boot seperti jumlah worker dan file
-  tes. Sisakan satu perangkat bebas dengan `--workers`, atau tentukan perangkat
-  eksekusi melalui opsi `device` pada target.
+  tes. Secara lokal, sisakan satu perangkat bebas dengan `--workers`, atau
+  sebutkan perangkat setiap target maupun peluncuran di `device`. Di CI
+  (`CI=true`), membiarkan perangkat boot tambahan yang tidak ditetapkan gagal
+  dengan `INVALID_CONFIG`, jadi atur `device` pada setiap target dan
+  peluncuran.
 - Tanpa opsi `device`, dua host yang dibuka bersamaan dapat menganggap perangkat
   boot yang sama masih bebas. Host yang kalah akan mencoba perangkat bebas
   berikutnya. Jika tidak ada perangkat tersisa, peluncurannya gagal. Target
@@ -253,15 +256,26 @@ belakang, seperti aplikasi berbasis dokumen, memerlukan `headed: true` atau
 ## Simpan status masuk
 
 `context.storage.get()` membaca cookie dan local storage sebuah browser context
-sebagai satu `Blob`. Teruskan ke `launch()` agar sesi dimulai dalam keadaan
-masuk. `storage.set(blob)` mengganti storage context yang terbuka, sedangkan
-`storage.clear()` mengosongkannya. Engine yang tidak memiliki storage untuk
-dibaca, seperti `mobile()`, menghasilkan `UNSUPPORTED_CAPABILITY`.
+atau data persisten aplikasi mobile sebagai satu `Blob`. Teruskan ke
+`launch(engine, { app, storage })` pada eksekusi berikutnya agar dimulai dalam
+keadaan masuk. `storage.set(blob)` mengganti storage context yang terbuka.
+`storage.clear()` mengosongkan storage browser atau mereset aplikasi mobile. Di
+iOS, reset membiarkan item keychain tetap ada, sehingga aplikasi mungkin tetap
+dalam keadaan masuk. Engine yang tidak memiliki storage untuk dibaca
+menghasilkan `UNSUPPORTED_CAPABILITY`.
+
+Di browser, Anda juga dapat memakai ulang login di context kedua:
 
 ```ts
 const storage = await context.storage.get();
 await using next = await launch(web(), { app: { url: 'https://shop.example.com' }, storage });
 ```
+
+Di mobile, pasang aplikasi sebelum memulihkan dan panggil `app.open()`
+setelahnya. Peluncuran lokal kedua memerlukan perangkat bebas lain. Gunakan
+simulator iOS khusus karena snapshot mencakup seluruh keychain-nya. Di Android,
+membaca storage menghentikan aplikasi, dan kunci Keystore tetap berada di
+perangkat. Lihat [dukungan storage mobile](/mobile#what-differs-from-the-web).
 
 Blob tersebut memuat kredensial dalam bentuk teks biasa. Jangan simpan di log
 atau version control; enkripsi sendiri jika menulisnya ke disk. Blob hanya
@@ -389,12 +403,18 @@ memutarnya kembali pada eksekusi berikutnya tanpa memanggil model. Berikan
 nama bawaan. Cache juga menggunakan aplikasi, pengaturan engine yang berlaku,
 nama agent, instruksi, params, dan urutan pemanggilan dalam context tersebut.
 
+Untuk memutar ulang rekaman lokal pada host preview, teruskan
+[`identity` dan `environment`](/reference/core#app) yang sama ke `launch()`
+atau `prepare()` di kedua host, misalnya
+`app: { url, identity: 'shop', environment: 'test' }`. Atur
+`cache: 'read-only'` pada preview agar tidak dapat mengganti atau menghapus
+rekaman bersama.
+
 Rekaman disimpan saat context ditutup, selama pemeriksaan seperti
 `locator.waitFor()`, `agent.assert()`, atau `agent.waitFor()` berhasil setelah
 langkah tersebut. Langkah agent yang gagal membuang rekaman yang belum
-dikonfirmasi, sedangkan kegagalan pada kode locator Anda sendiri (seperti
-`waitFor` yang melewati batas waktu) tidak membuang rekaman. Lihat
-[Caching](/cache) untuk cara kerja pemutaran ulang dan perbaikan otomatis.
+dikonfirmasi. Lihat [Caching](/cache) untuk cara kerja pemutaran ulang dan
+perbaikan otomatis.
 
 | Opsi | Bawaan | Keterangan |
 | --- | --- | --- |

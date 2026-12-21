@@ -1,19 +1,21 @@
 ---
 title: context
-description: "Referensi API fixture context di e2e: klien aplikasi milik tes itu sendiri, tab dan jendelanya sebagai screen, dan context.create() untuk pengguna kedua."
+description: "Referensi API untuk fixture context di e2e: klien aplikasi milik tes itu sendiri, tab dan jendelanya sebagai screen, dan fixture launch untuk pengguna tambahan."
 ---
 
 Fixture `context` adalah satu klien aplikasi yang terisolasi: konteks browser
 di web, proses aplikasi di Electron dan desktop, aplikasi di perangkat. Fixture
-ini memegang `app`, `screen`, dan `agent` yang diterima tes, dan pada engine
-dengan tab atau jendela, setiap screen lain yang dibuka aplikasi.
+ini memegang `app`, `screen`, dan `agent` yang diterima tes, penyimpanan
+aplikasi, apa yang ditambahkan engine (`context.cookies()` di browser,
+`context.setLocale()` di perangkat), dan pada engine dengan tab atau jendela,
+setiap screen lain yang dibuka aplikasi.
 
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByRole('button', 'Confirm').tap();
   await expect(screen.getByRole('status')).toHaveText('Paid');
@@ -27,33 +29,147 @@ tambahan dari engine tersebut.
 
 ### Context
 
-| Anggota | Mengembalikan |
-| --- | --- |
-| [`name`, `target`](#name-target) | `string` |
-| [`app`, `screen`, `agent`](#screen-agent) | `App`, `Screen`, `Agent` |
-| [`screens`](#screens) | `Promise<readonly WindowScreen[]>` |
-| [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
-| [`newScreen`](#newscreen) | `Promise<WebScreen>` |
-| [`create`](#create) | `Promise<this>` |
-| [`close`](#dispose) | `Promise<void>` |
-
 `screens`, `waitForScreen`, dan `newScreen` hanya ada di tempat
 [engine memilikinya](#what-each-engine-has).
 
+<Fold>
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`name`, `target`](#name-target) | `string` |
+| [`platform`](#platform) | `string`, label platform milik target |
+| [`metadata`](#metadata) | milik engine, seperti `WebMetadata` |
+| [`app`, `screen`, `agent`](#app-screen-agent) | `App`, `Screen`, `Agent` |
+| [`storage`](#storage) | `ContextStorage` |
+| [anggota engine](#engine-members) | milik engine |
+| [`screens`](#screens) | `Promise<readonly WindowScreen[]>` |
+| [`waitForScreen`](#waitforscreen) | `Promise<WindowScreen>` |
+| [`newScreen`](#newscreen) | `Promise<WebScreen>` |
+| [`dispose`](#dispose) | `Promise<void>` |
+
+#### `storage`
+
+Penyimpanan persisten context sebagai satu `Blob` buram: cookie dan local
+storage di browser, data aplikasi di perangkat.
+
+```ts
+const saved = await context.storage.get();
+await context.storage.set(saved); // a context of the same engine and app
+await context.storage.clear();
+```
+
+| Metode | Fungsi |
+| --- | --- |
+| `get()` | Membaca penyimpanan. |
+| `set(storage)` | Mengganti seluruh penyimpanan dengan apa yang dikembalikan `get()` dan membiarkan aplikasi tertutup. Pemulihan web yang gagal mempertahankan tab yang aktif. |
+| `clear()` | Menghapus penyimpanan dan membiarkan aplikasi tertutup. Di iOS, item keychain tetap ada. Jika reset tidak didukung, aplikasi tetap terbuka. |
+
+Aplikasi tetap tertutup setelah `set` dan `clear`: panggil
+[`app.open()`](/reference/app#open) setelahnya.
+
+```ts
+await context.storage.clear();
+await app.open();
+```
+
+- `get` dan `set` berfungsi di web dan pada
+  [perangkat mobile yang didukung](/reference/mobile#session-storage).
+  Di perangkat Android lokal, `get` menghentikan aplikasi. Dalam
+  [konteks web persisten](/reference/web#recovering-a-cdp-transport) atau pada
+  target yang tidak didukung, keduanya gagal dengan `UNSUPPORTED_CAPABILITY`.
+- `get`, `set`, dan `clear` dibatasi oleh
+  [`timeout`](/reference/config#timeout).
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | `set` menerima apa pun selain `Blob`. |
+| `SESSION_INVALID` | `set` menerima `Blob` yang tidak berisi penyimpanan yang ditulis engine. |
+| `ACTION_FAILED`, `ENGINE_FAILURE` | Operasi atau engine gagal. |
+| `UNSUPPORTED_CAPABILITY` | `get` atau `set` pada engine tanpa penyimpanan, `clear` pada engine yang tidak bisa mereset, atau pada perangkat tanpa `app.bundleId` dengan build yang belum terpasang. |
+
+<Warning>
+Blob ini menyimpan kredensial. Jauhkan dari log dan kontrol versi.
+`storage.clear()` di dalam grup serial menghancurkan state bersama yang menjadi
+andalan grup itu: gunakan di `beforeEach` pada grup biasa sebagai gantinya.
+</Warning>
+
+#### Anggota engine
+
+Yang ditambahkan engine target ke context, langsung di atasnya: kendali
+deterministik atas platform di samping `screen`, seperti `context.cookies()` di
+browser dan `context.setLocale()` di perangkat.
+
+| Engine | Anggota | Referensi |
+| --- | --- | --- |
+| `web()` | rute, cookie, dialog, unduhan | [Browser](/reference/web#the-browser) |
+| `mobile()` | pengaturan perangkat, tombol perangkat keras | [Perangkat](/reference/mobile#device) |
+| `desktop()` | tidak ada | [Desktop](/reference/desktop#context-members) |
+| `electron()` | dialog, unduhan | [Electron](/reference/electron#context-members) |
+
+```ts
+test('exports a report', async ({ screen, context }) => {
+  await screen.navigate('/reports');
+  const file = await context.waitForDownload(() => screen.getByRole('button', 'Export').tap());
+  expect(file.suggestedFilename).toBe('report.csv');
+});
+```
+
+Anggota bernilai `undefined` pada target yang engine-nya tidak menambahkannya.
+Context yang dibuka oleh [`launch`](#launch) memiliki anggotanya sendiri. Dalam
+konfigurasi dengan target dari beberapa engine, periksa [`platform`](#platform)
+untuk mempersempit `context` ke anggota satu engine.
+
+#### `platform`
+
+Label platform target: `web`, `ios`, `android`, `electron`, `macos`, `windows`,
+atau string milik engine sendiri. Dalam konfigurasi dengan target dari beberapa
+engine, memeriksanya mempersempit `context` ke anggota engine tersebut:
+
+```ts
+if (context.platform === 'ios' || context.platform === 'android') {
+  await context.setLocale('fr-FR');
+}
+```
+
+#### `metadata`
+
+Fakta tentang tempat context berjalan, seperti yang dilaporkan engine-nya.
+Setiap pembacaan selalu terkini, sehingga nilai yang baru diketahui engine
+belakangan, seperti versi browser, tersedia begitu diketahui.
+
+| Engine | `metadata` |
+| --- | --- |
+| `web()` | `{ browser, version }`: `'chromium'`, `'firefox'`, atau `'webkit'`, dan versi yang dilaporkan browser yang sedang berjalan |
+| `mobile()` | `{ deviceId, deviceName, session }`: UDID simulator atau serial Android, nama perangkat, dan sesi agent-device-nya |
+| `desktop()` | `{ driverVersion }`: versi driver |
+| `electron()` | `{ version, chromium }`: versi Electron dan Chromium, `undefined` sampai diketahui |
+
+Engine yang tidak melaporkannya membiarkannya kosong.
+
 #### `name`, `target`
 
-`name` bernilai `default` untuk context milik tes itu sendiri, dan nama yang
-diberikan ke [`create`](#create) untuk context yang dibuat tes. `target` adalah
-nama target konfigurasi tempat context berjalan.
+Context milik tes itu sendiri bernama `default`. Setiap context tambahan
+memiliki nama yang Anda teruskan ke [`launch`](#launch). `target` menamai target
+konfigurasi yang menjalankan context.
+
+<a id="screen-agent" />
 
 #### `app`, `screen`, `agent`
 
 [`app`](/reference/app), [`screen`](/reference/screen), dan
 [`agent`](/reference/agent) milik context itu sendiri. Pada context milik tes,
-semuanya adalah fixture dengan nama yang sama.
+ketiganya adalah fixture dengan nama yang sama, termasuk
+[override dari `test.extend()`](/reference/test#extending-a-fixture). Kode yang
+menyebut `context` menyiapkan override mereka, seolah-olah menyebutnya langsung,
+kecuali override yang membutuhkan kode tersebut: fixture yang membungkus anggota
+`context` dan override `screen` yang menyebut fixture tersebut bukan siklus, dan
+context milik fixture itu memegang `screen` bawaan. Context yang dibuka oleh
+[`launch`](#launch) memiliki fixture bawaannya sendiri. `app` bawaan dan
+`context.app` berbagi [metode siklus hidup](/reference/app) yang sama.
 
 ```ts
-test('same objects', async ({ screen, context }) => {
+test('same objects', async ({ app, screen, context }) => {
+  expect(context.app).toBe(app);
   expect(context.screen === screen).toBe(true);
 });
 ```
@@ -63,10 +179,13 @@ selama seluruh tes.
 
 #### `screens`
 
-Mengembalikan screen yang terbuka: `screen` lebih dulu, lalu yang lain dalam
-urutan pembukaannya. Fungsi ini tidak menunggu screen terbuka. Daftar yang tidak
-dapat dibuat engine dicoba ulang sampai panggilan melewati batas waktu, seperti
-pada `waitForScreen`, `screen.title`, dan `screen.isClosed`.
+Mengembalikan jendela fisik, dimulai dengan jendela utama jika terbuka, lalu
+yang lain dalam urutan pembukaannya. Jendela yang terdaftar mempertahankan
+identitasnya setelah restart. Jendela lama tetap tertutup sementara
+`context.screen` mengikuti penggantinya. Fungsi ini tidak menunggu screen
+terbuka. Daftar yang tidak dapat dibuat engine dicoba ulang sampai panggilan
+melewati batas waktu, seperti pada `waitForScreen`, `screen.title`, dan
+`screen.isClosed`.
 
 ```ts
 const all = await context.screens();
@@ -75,12 +194,13 @@ const [receipt] = await context.screens({ title: /^Receipt/ });
 
 - `title` memilih screen berdasarkan judul: string harus cocok dengan seluruh
   judul, dan `RegExp` diuji terhadapnya.
-- `url` memilih screen berdasarkan URL dengan cara yang sama. Jendela desktop
-  tidak punya URL dan tidak cocok dengan apa pun.
+- `url` mencocokkan URL dengan cara yang sama. Jendela desktop tidak punya URL,
+  sehingga `{ url: /.*/ }` pun tidak cocok dengan apa pun. Gunakan `title` untuk
+  menemukan jendela desktop.
 - Screen yang sama adalah objek yang sama selama seluruh tes, sehingga `===`
   dapat membandingkan dua hasil.
 
-| Melempar | Ketika |
+| Melempar | Kapan |
 | --- | --- |
 | `INVALID_ARGUMENT` | Opsi selain `title` dan `url`, atau opsi yang bukan string maupun `RegExp`. |
 
@@ -109,88 +229,162 @@ const settings = await context.waitForScreen(
 Untuk screen yang dibuka aplikasi sendiri, berikan [matcher](#screens) sebagai
 pengganti pemicu. Fungsi ini selesai dengan screen terbuka pertama yang cocok,
 termasuk yang sudah terbuka, dan menunggu satu screen terbuka.
+Di desktop, matcher dengan `url` selalu melewati batas waktu, meskipun `title`
+cocok.
 
 ```ts
 const updates = await context.waitForScreen({ title: 'Updates' });
 const docs = await context.waitForScreen({ url: /\/docs\// });
 ```
 
-| Melempar | Ketika |
+| Melempar | Kapan |
 | --- | --- |
 | `INVALID_ARGUMENT` | Argumen pertama bukan fungsi maupun matcher dengan `title` atau `url`, atau ada opsi selain `timeout`. |
 | `ACTION_FAILED` | Tidak ada screen baru, atau yang cocok, yang terbuka tepat waktu. Untuk matcher, pesan mencantumkan judul yang terbuka. |
 
 #### `newScreen`
 
-Hanya web. Membuka tab kosong dengan cookie dan penyimpanan milik
-context. Tab ini tidak menjadi tab aktif maupun `screen`.
+Hanya web. Membuka tab dengan cookie dan penyimpanan milik context, kosong atau
+di `url`. Tab ini terbuka di latar belakang. Panggil `app.open()` atau
+`screen.navigate()` lebih dulu, atau panggilan gagal dengan `APP_NOT_OPEN`.
 
 ```ts
-const second = await context.newScreen();
-await second.goto('/settings');
+const second = await context.newScreen('/settings');
 ```
 
-#### `create`
+<a id="dispose" />
 
-Membuat context lain dari tes pada target yang sama: pengguna kedua, dengan
-cookie, penyimpanan, dan data aplikasi sendiri.
+#### `dispose`
+
+Melepas context yang dibuka oleh [`launch`](#launch) secara permanen dan
+membatalkan panggilan yang tertunda padanya, yang gagal dengan `CANCELLED`.
+Pemanggilan berulang mengembalikan promise yang sama. `await using` menutupnya
+di akhir blok. Untuk menutup aplikasi sambil mempertahankan context, panggil
+[`app.close()`](/reference/app#close).
 
 ```ts
-test('two users', { sessions: ['reviewer'] }, async ({ context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
-  await reviewer.app.open('/inbox');
-  await reviewer.screen.getByRole('link', 'Drafts').tap();
+await using reviewer = await launch({ name: 'reviewer' });
+await reviewer.dispose(); // or let await using do it
+```
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_ARGUMENT` | Dipanggil pada context milik tes sendiri, yang berakhir bersama tes. |
+
+</Fold>
+
+<Fold>
+
+<a id="create" />
+
+### `launch`
+
+Minta fixture `launch` untuk menambahkan pengguna lain ke dalam tes. `context`
+milik tes adalah pengguna pertama. Untuk membuka tab dengan cookie yang sama,
+gunakan [`context.newScreen()`](#newscreen).
+
+```ts
+test('two users', { sessions: ['reviewer'] }, async ({ context: author, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+  await author.screen.navigate('/drafts');
+  await reviewer.screen.navigate('/inbox');
 });
 ```
 
-| Opsi | Tipe | Default |
-| --- | --- | --- |
-| `name` | `string` | wajib |
-| `session` | `string` | - |
-
-- `name` adalah sebutan laporan untuk context itu. Isinya 1 sampai 64 huruf
-  ASCII, angka, `_`, `.`, atau `-`, dan unik di antara context tes yang
-  terbuka. Nama dibandingkan tanpa membedakan huruf besar kecil: `Reviewer` dan
-  `reviewer` adalah satu nama, dan `default`, `video`, serta `launch-<n>`
-  ditolak.
-- `session` adalah sesi yang disimpan tes setup. Tes harus mencantumkannya di
-  opsi [`sessions`](/reference/test#sessions) atau `session`, sehingga tes setup
-  berjalan lebih dulu. Tanpa `session`, context dimulai dalam keadaan keluar.
-- Pada engine web, context baru adalah konteks browser kedua di dalam browser
-  milik tes: tidak ada browser kedua yang dimulai, dan provider browser tidak
-  meminjamkan apa pun. Pada Electron, context baru menjalankan
-  proses aplikasi kedua. Context ini memakai aplikasi target sesuai
-  konfigurasi dan tidak memulai perintah aplikasi.
-- Context ini punya `app`, `screen`, dan `agent` sendiri, serta anggota screen
-  yang sama dengan context milik tes. Tidak ada fixture `browser` atau
-  `electron`: gunakan `url` dan `evaluate` milik screen-nya, dan `goto` di web.
-- Laporan mencantumkan langkahnya di bawah `name`. Saat tes merekam video,
-  videonya disimpan sebagai `video/<name>.webm`, dengan bagian berikutnya
-  sebagai `video/<name>~part<n>.webm`. Langkah agent-nya memiliki rekaman
-  sendiri.
-- Nama yang dipakai lagi setelah context-nya ditutup menjaga file-nya tetap
-  terpisah, di bawah `<name>~2`, lalu `<name>~3`.
-- Context ini ditutup bersama tes, atau lebih awal dengan [`close`](#dispose).
-
-| Melempar | Ketika |
-| --- | --- |
-| `INVALID_ARGUMENT` | `name` yang melanggar aturan di atas atau sudah dipakai context yang terbuka, opsi yang tidak dikenal, atau `session` yang bukan nama. |
-| `INVALID_CONFIG` | `session` menyebut sesi yang tidak dicantumkan tes di `sessions` maupun `session`. |
-| `UNSUPPORTED_CAPABILITY` | Engine hanya menangani satu context per tes: desktop, mobile, dan target web pada `connect.reconnectEndpoint` atau provider browser dengan `scope: 'attempt'` atau yang menjalankan aplikasi di samping setiap browser, seperti [smol](/integrations/smol) dengan `app`. Juga di hook `beforeAll` atau `afterAll` dan di sesi `e2e mcp` atau [`openHost`](/reference/runner), yang tidak punya tes untuk menutup context. |
-
-#### `close`
-
-Menutup context yang dibuat oleh `create` dan membatalkan panggilan yang masih
-berjalan padanya, yang gagal dengan `CANCELLED`. Menutupnya dua kali tidak
-berefek apa pun.
+Teruskan nama target yang dikonfigurasi untuk menggerakkan aplikasi lain dalam
+tes yang sama. Dengan [`createTest(config)`](/reference/test#createtest),
+TypeScript menyimpulkan metode context dan `overrides` yang diizinkan dari
+target yang disebutkan.
 
 ```ts
-await reviewer.close();
+test('approve login', { targets: ['web'] }, async ({ screen, launch }) => {
+  const phone = await launch({ name: 'buyer', target: 'ios' });
+  await screen.navigate('/login');
+  await phone.app.open();
+  await phone.screen.getByRole('button', 'Approve').tap();
+  await expect(screen.getByText('Welcome')).toBeVisible();
+});
 ```
 
-| Melempar | Ketika |
+| Opsi | Tipe | Bawaan |
+| --- | --- | --- |
+| `name` | `string` | Wajib |
+| `target` | `string` | Target milik tes |
+| `overrides` | Objek khusus engine | Bawaan engine |
+| `signal` | `AbortSignal` | - |
+| `session` | `string` | - |
+| `storage` | `Blob` | - |
+
+- Gunakan 1 sampai 64 huruf ASCII, angka, `_`, `.`, atau `-` untuk `name`. Nama
+  yang hanya terdiri dari titik, `default`, dan `video` dicadangkan. Nama tidak
+  peka huruf besar-kecil dan unik di semua target dalam satu percobaan tes,
+  bahkan setelah [`dispose()`](#dispose). Anda dapat mencoba lagi dengan nama
+  yang sama hanya jika engine gagal sebelum membuka sesi. Sesi yang terbuka
+  dapat meninggalkan rekaman meskipun penyiapan klien gagal.
+  Jauhkan secret dari nama. Runner menolak nama yang memuat secret yang
+  diketahui.
+- Pada target yang sama, klien berbagi runtime engine. Secara bawaan, klien web
+  lokal berbagi satu browser dengan cookie dan penyimpanan terpisah. Provider
+  dengan `scope: 'attempt'` menyewa satu browser per klien. Provider seperti
+  [smol](/integrations/smol) dengan `app` juga menjalankan salinan aplikasi per
+  browser. Electron memulai proses aplikasi lain. Mobile menggunakan perangkat
+  bebas lain di pool lokal. Data aplikasi di perangkat itu tetap ada kecuali
+  Anda meneruskan `session` atau `storage` untuk
+  [memulihkan snapshot](/reference/mobile#session-storage).
+- Target berbeda mendapatkan runtime sendiri. Sediakan ruang waktu startup di
+  batas waktu tes. Peluncuran melewati tes setup milik target tersebut dan
+  menolak target yang memiliki `app.command`. Jalankan server secara terpisah
+  untuk target tersebut.
+- Teruskan objek JSON polos di `overrides` hanya untuk klien ini.
+  [Web](/reference/web#per-context-options) menerima `viewport`, `locale`,
+  `timezoneId`, dan untuk browser lokal, `dedicatedProcess`. Pada
+  [target mobile lokal](/reference/mobile#device-option), teruskan `device`
+  untuk memilih perangkat yang bebas.
+- Gunakan `signal` untuk membatalkan pembukaan dan operasi berikutnya pada klien
+  ini.
+- Pada target milik tes sendiri, `session` memulihkan sesi tersimpan yang
+  tercantum dalam opsi [`sessions`](/reference/test#sessions) atau `session`
+  milik tes. Sebagai alternatif, teruskan
+  [storage Blob](/reference/core#storage) dari engine dan aplikasi yang sama
+  sebagai `storage`. Tanpa kedua opsi itu, konteks browser baru dimulai dalam
+  keadaan keluar.
+
+Setiap klien memiliki `app`, `screen`, `agent`, `storage`, dan anggota engine
+sendiri. Buka aplikasi atau bernavigasi sebelum berinteraksi. Pada `e2e run`,
+tes menutup semua kliennya, bahkan saat batas waktu habis. Jika runner terputus,
+worker menunggu hingga `cleanupTimeout` untuk pembersihan klien sebelum keluar.
+Di [MCP](/reference/mcp#running-a-test), `open_session {test}` menjalankan tes
+dengan `launch` dan `close_session` menutup klien yang tersisa. `run_code`
+interaktif tidak memiliki fixture `launch`.
+Impor [`launch` mandiri](/reference/core#launch) memiliki masa hidup sendiri
+dan tidak masuk ke laporan tes.
+
+Laporan CLI melabeli langkah setiap klien dengan namanya. Screenshot, unduhan,
+dan rekaman manual disimpan di bawah `contexts/<name>/` dalam direktori
+percobaan, dan [log aplikasi](/reference/config#app-log-files) milik klien
+disimpan ke `logs/<name>.jsonl`.
+Kebijakan video tes juga berlaku untuk video setiap klien, disimpan sebagai
+`video/<name>.webm` dengan bagian berikutnya bernama `video/<name>~part<n>.webm`.
+Ketika nama klien terdiri dari tiga digit atau lebih, runner menyisipkan `~`
+sebelum nama klien pada nama file. Misalnya, `001` biasanya merekam ke
+`video/~001.webm`. Tes serial mempertahankan awalan ID percobaan.
+Baca jalur dari laporan karena runner men-escape nama seperti `CON` dan titik di
+akhir pada disk. Replay menggunakan nama, kedua target, dan pengaturan replay
+engine, sehingga melewati sebuah peluncuran membiarkan rekaman klien lain tetap
+di tempatnya.
+
+| Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Dipanggil pada context milik tes sendiri, yang ditutup bersama tes. |
+| `INVALID_ARGUMENT` | Nama yang hilang, tidak valid, atau dipakai ulang, opsi yang tidak dikenal, `signal`, `storage`, `session`, atau `overrides` yang tidak valid, atau memberikan `session` dan `storage` sekaligus. |
+| `UNKNOWN_TARGET` | Tidak ada target yang dikonfigurasi dengan nama itu. |
+| `INVALID_CONFIG` | Tes tidak mencantumkan sesi tersebut. |
+| `UNSUPPORTED_CAPABILITY` | Engine tidak dapat membuka klien lain, sumber daya sudah dipesan, atau target berbeda mendeklarasikan `app.command` atau diminta memulihkan sesi tersimpan. Juga ketika [`failOnAppError`](/reference/config#failonapperror) aktif untuk tes dan engine klien tidak melaporkan error. |
+| `ENGINE_FAILURE` | Klien lain sementara memegang slot runtime terakhir atau reservasi yang dibatalkan masih dilepas. Tes dapat mencoba ulang jika dikonfigurasi. |
+| `POLICY_DENIED` | `overrides` memuat `Secret`. |
+| `CANCELLED` | Signal dibatalkan atau fase tes berakhir saat peluncuran. |
+| `SESSION_MISMATCH`, `SESSION_EXPIRED`, `SESSION_INVALID` | [storage Blob](/reference/core#storage) milik aplikasi atau engine lain, sudah kedaluwarsa, atau berisi data tidak valid. |
+
+</Fold>
 
 ### Screen
 
@@ -200,21 +394,8 @@ perangkat. Setiap screen milik context memiliki seluruh
 anggota berikut juga, masing-masing pada engine
 [yang memilikinya](#what-each-engine-has):
 
-| Anggota | Mengembalikan |
-| --- | --- |
-| [`title`](#screen-title) | `Promise<string>` |
-| [`isClosed`](#screen-isclosed) | `Promise<boolean>` |
-| [`isActive`](#screen-isactive) | `Promise<boolean>` |
-| [`activate`](#screen-activate) | `Promise<void>` |
-| [`close`](#screen-close) | `Promise<void>` |
-| [`url`](#screen-url) | `Promise<string>` |
-| [`goto`](/reference/screen#screen-navigate) | `Promise<void>` |
-| [`locator`](#screen-locator) | `Locator` |
-| [`evaluate`](#screen-evaluate) | `Promise<T>` |
-| [`reload`](#screen-reload) | `Promise<void>` |
-
-Setiap panggilan menuju screen itu, di latar belakang. Hanya `activate()` yang
-menjadikannya screen aktif. Fixture `screen` juga memiliki anggota ini.
+Setiap pemanggilan menuju screen tersebut, di latar belakang. Hanya `activate()`
+yang menjadikannya screen aktif. Fixture `screen` juga memiliki anggota ini.
 
 ```ts
 const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
@@ -223,104 +404,173 @@ await popup.getByRole('button', 'Print').tap();
 await popup.close();
 ```
 
+<Fold>
+
+| Anggota | Mengembalikan |
+| --- | --- |
+| [`title`](#screen-title) | `Promise<string>` |
+| [`isClosed`](#screen-isclosed) | `Promise<boolean>` |
+| [`isActive`](#screen-isactive) | `Promise<boolean>` |
+| [`activate`](#screen-activate) | `Promise<void>` |
+| [`close`](#screen-close) | `Promise<void>` |
+| [`logs`, `errors`](#screen-logs-and-screen-errors) | `LogStream<LogEntry>`, `LogStream<AppError>` |
+| [`url`](#screen-url) | `Promise<string>` |
+| [`waitForURL`](#screen-waitforurl) | `Promise<void>` |
+| [`locator`](#screen-locator) | `Locator` |
+| [`evaluate`](#screen-evaluate) | `Promise<T>` |
+| [`reload`](#screen-reload) | `Promise<void>` |
+| [`forward`](#screen-forward) | `Promise<void>` |
+| [`keyboard`, `mouse`](#screen-keyboard-screen-mouse) | `Keyboard`, `WebMouse` |
+
 #### `screen.title`
 
-Judul seperti yang dibaca pengguna: judul dokumen, atau bilah judul jendela.
-Setelah screen ditutup, fungsi ini gagal dengan `ACTION_FAILED`:
-`the screen has closed; context.screens() lists the open ones`.
+Judul dokumen atau judul jendela. Di web dan Electron, pembacaan hanya menarget
+screen ini. Renderer yang melewati batas waktu tindakan menghasilkan
+`ACTION_FAILED`. Jika aplikasi belum terbuka, `title()` gagal dengan
+`APP_NOT_OPEN`. Jika aplikasi terbuka tetapi screen ini sudah tertutup, gagal
+dengan `ACTION_FAILED`.
 
 #### `screen.isClosed`
 
-Apakah screen sudah ditutup.
+Apakah screen sudah tertutup.
 
 #### `screen.isActive`
 
-Apakah ini [screen aktif](#which-screen-a-call-goes-to). `false` setelah
-screen ditutup.
+Apakah ini adalah [screen aktif](#which-screen-a-call-goes-to). Bernilai `false`
+setelah ditutup.
 
 #### `screen.activate`
 
-Menjadikan ini [screen aktif](#which-screen-a-call-goes-to). Electron
-juga membawanya ke depan. Browser dengan tampilan di `@e2e-dev/web` tetap
-menampilkan tab yang tadi ditampilkan, dan desktop membiarkan jendela di
-tempatnya. Langkah terekam bernama `screen.activate`.
+Menjadikan ini [screen aktif](#which-screen-a-call-goes-to). Electron juga
+membawa jendela ke depan. Browser headed di `@e2e-dev/web` tetap menampilkan tab
+yang sedang ditampilkan, dan desktop membiarkan jendela di tempatnya. Langkah
+terekam bernama `screen.activate`.
 
 #### `screen.close`
 
-Menutup screen. Menutup screen yang sudah tertutup tidak berefek apa pun.
+Menutup screen. Menutup screen yang sudah tertutup tidak melakukan apa pun.
 Langkah terekam bernama `screen.close`.
+
+#### `screen.logs` dan `screen.errors`
+
+Pesan konsol dan error tak tertangkap dari tab atau jendela ini selama percobaan
+tes, mulai dari yang paling lama. Kedua stream berbagi metode `snapshot()`,
+`watch()`, dan `subscribe()`, batas entri, serta penyamaran secret yang sama
+dengan [`app.logs`](/reference/app#logs) dan [`app.errors`](/reference/app#errors),
+yang mengumpulkan entri dari setiap screen.
+
+```ts
+const popup = await context.waitForScreen(() => screen.getByRole('link', 'Receipt').tap());
+await expect(popup.getByText('Paid')).toBeVisible();
+expect(await popup.errors.snapshot()).toEqual([]);
+```
+
+- Membaca di latar belakang tanpa mengganti screen aktif.
+- Menyimpan entri yang terekam setelah tab atau jendela ditutup.
+- Mencakup entri dari iframe dan dedicated worker milik tab. Service worker
+  berjalan di luar satu tab mana pun, sehingga pesan konsolnya hanya muncul di
+  `app.logs`.
+- Di Electron, output konsol main-process hanya muncul di `app.logs`. Worker dan
+  frame dari situs lain tidak melaporkan log atau error.
+- Melempar `UNSUPPORTED_CAPABILITY` pada engine yang tidak mendukung log atau
+  error, seperti desktop.
 
 #### `screen.url`
 
 Web dan Electron. URL halaman saat ini.
 
-#### `screen.goto`
+#### `screen.waitForURL`
 
-Hanya web. Menavigasi tab, seperti [`browser.goto`](/reference/web#goto)
-menavigasi tab aktif, dengan opsi yang sama.
+Web dan Electron. Menunggu URL screen ini cocok: string sebagai glob URL
+terhadap `app.url`, atau RegExp. Electron menerima URL absolut atau RegExp.
+Dibatasi oleh batas waktu tes, atau opsi `timeout`-nya sendiri.
+
+```ts
+await screen.getByRole('button', 'Pay').tap();
+await screen.waitForURL('**/receipt');
+```
 
 #### `screen.locator`
 
-Web dan Electron. Locator CSS pada screen ini, untuk elemen yang tidak
-dinamai oleh role, label, teks, atau test id. Di web, fungsi ini juga menerima
-XPath dan `{ within }`, seperti [`browser.locator`](/reference/web#locator).
+Web dan Electron. Locator CSS pada screen ini, untuk elemen yang tidak memiliki
+role, label, teks, atau test id. Di web juga menerima XPath dan `{ within }`:
+lihat [`locator`](/reference/web#locator).
 
 #### `screen.evaluate`
 
-Web dan Electron. Menjalankan kode tes tepercaya di halaman screen,
-dengan JSON masuk dan keluar, menurut aturan
-[`browser.evaluate`](/reference/web#evaluate) di web dan
-[`evaluate` milik jendela](/reference/electron#windows-and-the-active-window)
-di Electron.
+Web dan Electron. Menjalankan kode tes tepercaya di halaman screen, JSON masuk
+dan keluar, mengikuti aturan [`screen.evaluate`](/reference/web#evaluate) di web
+dan [`evaluate` jendela](/reference/electron#windows-and-the-active-window) di
+Electron.
 
 #### `screen.reload`
 
-Hanya Electron. Memuat ulang dokumen jendela dan selesai begitu dokumen
-termuat kembali.
+Web dan Electron. Memuat ulang halaman dan menunggu sampai selesai dimuat lagi.
+Teruskan `{ timeout }` untuk menimpa nilai bawaan bagi panggilan ini.
 
 ```ts
-const theme = await popup.evaluate(() => localStorage.getItem('theme'));
+await popup.reload();
 ```
 
-## Screen mana yang menerima panggilan
+#### `screen.forward`
 
-- `screen` dan `app` tetap berada di screen pertama selama seluruh tes: tab
-  atau jendela pertama yang ditampilkan aplikasi sejak peluncuran, restart,
-  atau `app.clearState()` terakhir. Popup atau jendela kedua tidak pernah
-  memindahkannya. Ketika locator atau assertion pada `screen` tidak menemukan
-  apa pun saat screen lain aktif, errornya memuat petunjuk yang mengarah ke
-  `context.waitForScreen()` dan `context.screens()`.
+Hanya web. Menavigasi riwayat tab maju satu kali.
+[`screen.back()`](/reference/screen#screen-back) menuju arah sebaliknya.
+
+#### `screen.keyboard`, `screen.mouse`
+
+Di web dan Electron, [`screen.keyboard`](/reference/screen#keyboard) menambahkan
+`down(key)`, `up(key)`, dan `insertText(text)`. Gunakan `screen.mouse` untuk
+mengirim input pointer dalam piksel CSS viewport dengan `move`, `wheel`, `down`,
+dan `up`.
+
+```ts
+await screen.keyboard.down('Shift');
+await screen.mouse.move(120, 300);
+await screen.mouse.down();
+await screen.mouse.move(420, 300);
+await screen.mouse.up();
+await screen.keyboard.up('Shift');
+```
+
+</Fold>
+
+## Ke screen mana panggilan diarahkan
+
+- `screen` tetap di screen pertama selama seluruh tes: tab atau jendela pertama
+  yang ditampilkan aplikasi sejak `app.open()` terakhir yang memulainya. Popup
+  atau jendela kedua memiliki screen sendiri. Ketika locator atau assertion pada
+  `screen` tidak menemukan apa pun sementara screen lain aktif, error-nya
+  menyertakan petunjuk yang mengarah ke `context.waitForScreen()` dan
+  `context.screens()`.
 - Screen dari `context.screens()`, `waitForScreen()`, atau `newScreen()`
-  membaca dan bertindak pada dirinya sendiri, apa pun screen yang aktif.
-- Agent, fixture milik engine (`browser`, `electron`, `desktop`), dan matcher
-  padanya seperti `expect(browser).toHaveURL()` bertindak pada screen aktif.
-  Itu adalah screen pertama sampai `activate()` atau `switch_tab` milik agent
-  mengubahnya.
-- Ketika screen pertama ditutup sementara screen lain terbuka, panggilan
-  `screen` dan `app` gagal dengan `ACTION_FAILED`. Panggilan itu tidak pernah
-  membaca screen lain sebagai gantinya. `app.restart()` memulai screen pertama
-  yang baru. Menutup screen lainnya juga demikian: screen berikutnya yang
-  terbuka menjadi yang pertama.
-- Locator milik screen yang membuatnya. Memberikannya ke metode screen lain
-  adalah `INVALID_LOCATOR`. Locator dari fixture engine, seperti
-  `browser.locator()`, berlaku untuk screen mana pun.
+  membaca dan bertindak pada dirinya sendiri, mana pun screen yang sedang aktif.
+- [Perekaman video](/reference/screen#screen-startrecording) mengikuti screen
+  aktif, meskipun Anda memulainya dari tab latar belakang.
+- Agent bertindak pada screen aktif. Assertion memeriksa screen yang Anda
+  teruskan ke `expect()`.
+- Ketika screen pertama ditutup sementara yang lain terbuka, panggilan pada
+  `screen` gagal dengan `ACTION_FAILED`. Panggilan itu tidak pernah membaca
+  screen lain sebagai penggantinya. Di web, `app.open()` atau
+  `screen.navigate(url)` membuka tab pertama yang baru dan membiarkan tab lain
+  tetap terbuka.
+- Locator milik screen yang membuatnya. Meneruskannya ke metode screen lain
+  menghasilkan `INVALID_LOCATOR`. Hal yang sama berlaku saat menggabungkan
+  locator dari screen berbeda dengan `filter({ has })` atau `or()`. Bangun kedua
+  locator dari objek screen yang sama. Meskipun `context.screen` dan screen
+  pertama yang terdaftar menunjuk ke tab yang sama, hanya `context.screen` yang
+  mengikuti aplikasi melintasi restart.
 
-Handle tab dan jendela pada fixture engine sudah usang, dan
-akan dihapus paling cepat pada 7 Juni 2027:
+Gunakan satu screen untuk setiap tab.
 
-| Usang | Gunakan |
+| Dihapus | Gunakan |
 | --- | --- |
-| `browser.tabs()`, `electron.windows()`, `desktop.windows()` | `context.screens()` |
-| `browser.waitForPopup()`, `electron.waitForWindow()`, `desktop.waitForWindow()` | `context.waitForScreen(trigger)`, lalu `activate()` ketika agent atau fixture engine harus bertindak padanya |
-| `electron.window()`, `desktop.window()` | `context.waitForScreen({ title, url })` |
+| `browser.tabs()` | `context.screens()` |
+| `browser.waitForPopup()` | `context.waitForScreen(trigger)`, lalu `activate()` untuk berpindah tab |
 | `browser.newTab()` | `context.newScreen()`, lalu `activate()` |
-| `electron.activeWindow()` | `isActive()` pada screen |
-| `BrowserTab`, `ElectronWindow`, `DesktopWindow`, `WindowMatcher` | `WebScreen`, `ElectronScreen`, `WindowScreen`, `ScreenMatcher` |
+| `BrowserTab` | `WebScreen` |
 
-Panggilan usang yang menunggu tab atau jendela juga menjadikannya aktif.
-`context.waitForScreen()` tidak.
-
-Agar agent dapat bekerja di popup, aktifkan popup itu lebih dulu:
+Agar agent bekerja di dalam popup, aktifkan terlebih dahulu:
 
 ```ts
 const popup = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
@@ -328,32 +578,42 @@ await popup.activate();
 await agent.act('Pay with the saved card');
 ```
 
-## Apa yang dimiliki setiap engine
+## Yang dimiliki setiap engine
 
 | Anggota | Web | Electron | Desktop | Mobile |
 | --- | --- | --- | --- | --- |
 | `context.screens`, `context.waitForScreen` | ya | ya | ya | - |
+| `screen.navigate` | ya | - | - | ya |
+| `screen.back` | ya | ya | - | ya |
 | `context.newScreen` | ya | - | - | - |
 | `title`, `isClosed`, `isActive`, `activate`, `close` pada screen | ya | ya | ya | - |
-| `url`, `locator`, `evaluate` pada screen | ya | ya | - | - |
-| `goto` pada screen | ya | - | - | - |
-| `reload` pada screen | - | ya | - | - |
-| [`keyboard.dismiss`](/reference/screen#screen-keyboard-dismiss) pada screen | - | - | - | ya |
-| `context.create` | ya | ya | - | - |
-| `context.create({ session })` | ya | - | - | - |
+| `url`, `waitForURL`, `evaluate` pada screen | ya | ya | - | - |
+| `locator` pada screen | ya | ya | - | ya |
+| `reload`, `keyboard.down`, `keyboard.up`, `mouse` pada screen | ya | ya | - | - |
+| `keyboard.insertText` pada screen | web | ya | - | - |
+| `forward` pada screen | ya | - | - | - |
+| `logs`, `errors` pada screen | ya | ya | - | - |
+| [`keyboard.dismiss`, `keyboard.isShown`](/reference/mobile#screen) pada screen | - | - | - | ya |
+| `context.storage.get`, `context.storage.set` | ya | - | - | [ya, pada perangkat yang didukung](/reference/mobile#session-storage) |
+| [`launch({ name })`](#launch) pada target yang sama | ya | ya | - | ya |
+| `launch({ name, session })` | ya | - | - | [ya, pada perangkat lokal yang didukung](/reference/mobile#session-storage) |
 
-Anggota yang ditandai - adalah error tipe saat `test` berasal dari paket
-engine, dengan satu pengecualian: `context.create({ session })` dapat
-dikompilasi di Electron, tempat tidak ada tes setup yang dapat menyimpan sesi
-untuk disebut. `context.create()` pada target web tanpa konteks browser baru,
-dan `close()` pada context milik tes sendiri, dapat dikompilasi tetapi gagal
-saat dijalankan.
+Tanda hubung biasanya berarti error tipe dengan `test` milik engine atau
+[`createTest`](/reference/test#createtest). Beberapa panggilan lolos kompilasi
+dan gagal saat runtime.
 
-Target mobile memiliki satu screen. Electron dan engine desktop tidak
+- `screen.navigate()` melempar `UNSUPPORTED_CAPABILITY` di Electron dan desktop. Di desktop, `screen.back()` juga demikian.
+- `context.storage.get()` dan `context.storage.set()` melempar `UNSUPPORTED_CAPABILITY` di Electron, desktop, dan perangkat mobile yang tidak didukung.
+- `launch({ name, session })` gagal di Electron, yang tidak dapat menyimpan sesi, dan pada perangkat sewaan. Context mobile kedua memerlukan perangkat bebas lain di pool lokal.
+- `launch({ name })` gagal pada target web tanpa konteks browser baru.
+- `dispose()` gagal pada context milik tes sendiri.
+- `logs` dan `errors` pada screen melempar `UNSUPPORTED_CAPABILITY` di desktop.
+
+Target mobile hanya memiliki satu screen. Electron dan engine desktop tidak
 menyimpan sesi.
 
 ## Terkait
 
-[`screen`](/reference/screen) memuat query dan aksi setiap screen.
-[Tab](/reference/web#tabs) membahas metode tab pada fixture `browser`, dan
+[`screen`](/reference/screen) memuat kueri dan tindakan setiap screen.
+[Tab](/reference/web#tabs) membahas metode tab browser, dan
 [Autentikasi](/authentication#two-users-in-one-test) menunjukkan pengguna kedua.

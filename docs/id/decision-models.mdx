@@ -63,10 +63,11 @@ export default {
 Tes berupa panggilan `agent.act` dan `agent.assert` biasa:
 
 ```ts title="tests/todos.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen, agent }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen, agent }) => {
+  await screen.navigate('/todos');
   await agent.act('Add a todo named Buy coffee.');
   await expect(screen.getByTestId('todo')).toContainText('Buy coffee');
   await agent.assert('The todo list contains Buy coffee.');
@@ -249,7 +250,7 @@ menerima pilihan itu dengan probabilitas 1 dan confidence 0, sehingga gate
 ## Batasan
 
 - Tidak ada tool `navigate`: klik tautan di dalam aplikasi, dan tulis URL di
-  kode tes (`app.open`, `browser.goto`).
+  kode tes (`screen.navigate`).
 - Tidak ada `listbox` multi-pilih atau `scrollUntil`, dan `type_at` tidak
   pernah mengosongkan field yang digambar lebih dulu (cocok untuk field
   kosong).

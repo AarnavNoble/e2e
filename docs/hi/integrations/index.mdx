@@ -1,14 +1,14 @@
 ---
-title: होस्टेड ब्राउज़र और डिवाइस
+title: इंटीग्रेशन
 sidebarTitle: ओवरव्यू
-description: होस्टेड ब्राउज़र और डिवाइस सर्विसों के ऑफ़िशियल इंटीग्रेशन, हर सर्विस का एक पैकेज।
-"og:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
-"twitter:image": "https://e2e.com/docs/images/og/integrations/index.png?v=324a20a30f"
+description: "होस्टेड ब्राउज़र और डिवाइस पर e2e टेस्ट चलाएँ, AgentMail और Resend से ऐप के ईमेल पढ़ें, और emulate के साथ थर्ड-पार्टी API के लोकल डिजिटल ट्विन चलाएँ।"
 ---
 
-ऑफ़िशियल इंटीग्रेशन एक पैकेज होता है। यह इंजन के प्रोवाइडर इंटरफ़ेस से किसी
-होस्टेड सर्विस का `browser` या `device` टारगेट को देता है। कॉन्फ़िग में सिर्फ़
-टारगेट का `browser` या `device` बदलता है।
+आप e2e को होस्टेड ब्राउज़र और डिवाइस, ईमेल सर्विस, और डिजिटल ट्विन के साथ
+इस्तेमाल कर सकते हैं। अपने टारगेट के लिए कोई प्रोवाइडर जोड़ें, आपका ऐप जो ईमेल
+भेजता है उन्हें पढ़ें, या थर्ड-पार्टी API के लोकल डिजिटल ट्विन चलाएँ।
+
+## ब्राउज़र और डिवाइस
 
 <CardGroup cols={2}>
   <Card title="Cloudflare Browser Run" icon="/images/integrations/cloudflare.svg" href="/integrations/browser-run">
@@ -35,6 +35,9 @@ description: होस्टेड ब्राउज़र और डिवा�
   <Card title="Limrun" icon="/images/integrations/limrun.svg" href="/integrations/limrun">
     `@e2e-dev/limrun`: होस्टेड iOS सिम्युलेटर और Android एम्युलेटर, ऐप इंस्टॉल और डिवाइस क्लीनअप के साथ।
   </Card>
+  <Card title="Argent Cloud" icon="/images/integrations/argent.svg" href="/integrations/argent">
+    `@e2e-dev/argent-cloud`: मोबाइल टारगेट के लिए होस्टेड iOS सिम्युलेटर, ऐप इंस्टॉल और मशीन क्लीनअप के साथ।
+  </Card>
   <Card title="TestMu AI" icon="/images/integrations/testmu.svg" href="/integrations/testmu">
     `@e2e-dev/testmu`: मोबाइल टारगेट के लिए होस्टेड Android एम्युलेटर, iOS सिम्युलेटर और असली डिवाइस, और वेब टारगेट के लिए Chrome और Edge।
   </Card>
@@ -45,15 +48,38 @@ description: होस्टेड ब्राउज़र और डिवा�
     `@e2e-dev/e2b`: मोबाइल टारगेट के लिए Android 16 सैंडबॉक्स, और वेब टारगेट के लिए Chromium सैंडबॉक्स।
   </Card>
   <Card title="Revyl" icon="/images/integrations/revyl.svg" href="/integrations/revyl">
-    `@e2e-dev/revyl`: मोबाइल टारगेट के लिए होस्टेड iOS सिम्युलेटर और Android एम्युलेटर। ऐप `https` URL से इंस्टॉल होता है।
+    `@e2e-dev/revyl`: मोबाइल टारगेट के लिए होस्टेड iOS सिम्युलेटर और Android एम्युलेटर, जहाँ ऐप `https` URL से इंस्टॉल होता है, और वेब टारगेट के लिए होस्टेड Chrome।
+  </Card>
+</CardGroup>
+
+## ईमेल
+
+<CardGroup cols={2}>
+  <Card title="AgentMail" icon="/images/integrations/agentmail.svg" href="/integrations/agentmail">
+    `agentmail`: हर टेस्ट के लिए एक टेम्परेरी AgentMail इनबॉक्स, ताकि आप अपने ऐप के भेजे ईमेल पढ़ सकें।
+  </Card>
+  <Card title="Resend" icon="/images/integrations/resend.svg" href="/integrations/resend">
+    `resend`: आपका ऐप Resend से जो ईमेल भेजता है, उन्हें सीधे अपने टेस्ट से पढ़ें।
+  </Card>
+</CardGroup>
+
+## डिजिटल ट्विन
+
+<CardGroup cols={2}>
+  <Card title="emulate" icon="/images/integrations/emulate.svg" href="/integrations/emulate">
+    `emulate`: GitHub, Stripe और Resend जैसे API के लोकल डिजिटल ट्विन, जिन्हें e2e सर्विस की तरह चलाया जाता है, बिना किसी API key या नेटवर्क के।
   </Card>
 </CardGroup>
 
 ## जिस सर्विस का इंटीग्रेशन नहीं है, उसे इस्तेमाल करें
 
-किसी और सर्विस के लिए अपने प्रोजेक्ट में एक छोटा प्रोवाइडर लिखें: वेब इंजन के लिए
-[`BrowserProvider`](/reference/web), या मोबाइल इंजन के लिए
-[`DeviceProvider`](/mobile#hosted-devices)।
+किसी ऐसे ब्राउज़र या डिवाइस सर्विस के लिए जिसका इंटीग्रेशन नहीं है, अपने प्रोजेक्ट
+में एक छोटा प्रोवाइडर लिखें: वेब इंजन के लिए
+[`BrowserProvider`](/reference/web#hosted-browsers), या मोबाइल इंजन के लिए
+[`DeviceProvider`](/mobile#hosted-devices)। आपके ऐप को किसी दूसरी डिपेंडेंसी की
+ज़रूरत हो, तो खुद एक [सर्विस](/services) लिखें।
+
+## CI में चलाएँ
 
 e2e को GitHub Actions, Expo Workflows या Norrix जैसी CI सर्विस पर चलाना है, तो
 [कंटीन्यूअस इंटीग्रेशन](/ci) देखें।

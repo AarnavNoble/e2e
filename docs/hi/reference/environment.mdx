@@ -30,7 +30,8 @@ export E2E_TELEMETRY_DISABLED=1
 सेट न हो, खाली हो, या सिर्फ़ स्पेस हो, तब Codex को साइन इन करने के लिए
 `CODEX_API_KEY` और `OPENAI_API_KEY` में से पहली गैर-खाली वैल्यू पढ़ता है। फिर
 Codex उस key को अपने डिफ़ॉल्ट क्रेडेंशियल स्टोर में लॉगिन की तरह सेव कर लेता है।
-जब `APP_SERVER_LOGS` सेट हो, तो `codex()` कोई साइन-इन रिक्वेस्ट नहीं भेजता।
+जब `APP_SERVER_LOGS` की वैल्यू खाली न हो, तो `codex()` कोई साइन-इन रिक्वेस्ट
+नहीं भेजता, जिसमें आपका सेट किया हुआ कोई भी `DEFAULT_AUTH_REQUEST` शामिल है।
 [अपना कोडिंग एजेंट इस्तेमाल करें](/subscriptions#use-your-coding-agent) देखें।
 [मॉडल](/models) और [सब्सक्रिप्शन](/subscriptions) भी देखें।
 
@@ -48,7 +49,8 @@ Codex उस key को अपने डिफ़ॉल्ट क्रेडे
 - `e2e/oauth/*` मॉडल और `e2e models` इसे `$XDG_CONFIG_HOME/e2e/oauth.json` की
   जगह पढ़ते हैं।
 - `e2e login` और `e2e logout` इसे बदलने से मना करते हैं।
-- रिफ़्रेश किए गए टोकन वापस नहीं लिखे जाते।
+- रिफ़्रेश किए गए टोकन वापस नहीं लिखे जाते। एक प्रोसेस के सभी मॉडल उन्हें शेयर
+  करते हैं।
 
 #### `OPENCODE_API_KEY`
 
@@ -111,6 +113,13 @@ CI मोड चालू करता है:
 - कैश मोड कॉन्फ़िगर किए जैसा ही रहता है, और `--no-cache` तब भी कैश बंद कर देता
   है।
 
+### सेशन
+
+| वेरिएबल | उदाहरण | कैसे पढ़ा जाता है | असर |
+| --- | --- | --- | --- |
+| `E2E_SESSION_DIR` | `E2E_SESSION_DIR=/tmp/my-e2e-sessions` | value | वह डायरेक्टरी जहाँ `e2e session` सॉकेट, बेयरर-टोकन मेटाडेटा, और छिपाए गए क्रैश लॉग रखता है; POSIX पर डिफ़ॉल्ट `$TMPDIR/e2e-session-<uid>` या Windows पर `%LOCALAPPDATA%\e2e\sessions`। POSIX पर यह आपकी ओन की हुई असली डायरेक्टरी होनी चाहिए जिसका मोड `0700` हो, वरना कमांड `POLICY_DENIED` से फ़ेल हो जाती है |
+| `LOCALAPPDATA` | `LOCALAPPDATA=C:\Users\ada\AppData\Local` | value | जब `E2E_SESSION_DIR` सेट न हो, तो Windows पर `e2e session` के लिए डिफ़ॉल्ट पैरेंट डायरेक्टरी (`%LOCALAPPDATA%\e2e\sessions`) |
+
 ### डायग्नोस्टिक्स
 
 | वेरिएबल | उदाहरण | कैसे पढ़ा जाता है | असर |
@@ -119,7 +128,8 @@ CI मोड चालू करता है:
 | `FORCE_COLOR` | `FORCE_COLOR=1` | set | पाइप होने पर भी रंगीन CLI आउटपुट |
 | `TERM` | `TERM=dumb` | value | `dumb` पर `e2e init` का लोगो बिना एनीमेशन स्थिर दिखता है, CI की तरह |
 | `GITHUB_SHA`, `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` | `GITHUB_REF_NAME=main` | value | जब `git` प्रोजेक्ट रूट न पढ़ सके, तब रिपोर्ट `run.git` में यही कमिट और ब्रांच दर्ज करती है। `GITHUB_HEAD_REF`, `GITHUB_REF_NAME` पर भारी पड़ता है |
-| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node का अपना डीबग आउटपुट। `child_process` चालू होने पर Node रन से शुरू हर प्रोसेस का एनवायरनमेंट प्रिंट करता है, और `net` पर `node:http` रिक्वेस्ट के हेडर, API key समेत। e2e जो आउटपुट लिखता है उसमें उसके सीक्रेट और [प्रोवाइडर key](/reference/security#provider-keys) वहीं छिपाए जाते हैं और कुछ नहीं; `openHost` कॉल करने वाला प्रोग्राम अपना stderr खुद रखता है। `e2e run`, `e2e mcp`, और `openHost` stderr पर एक बार चेतावनी देकर आगे बढ़ जाते हैं। `acp()` से शुरू होने वाले एजेंट को यह वेरिएबल कभी नहीं मिलता |
+| `GITHUB_ACTIONS`, `GITLAB_CI`, `CIRCLECI`, `BUILDKITE` | `GITLAB_CI=true` | `true` | वह CI प्रोवाइडर जिसे रिपोर्ट `run.ci` में दर्ज करती है, साथ में उस प्रोवाइडर के अपने वेरिएबल से उसका रन id, जॉब, रन पेज, और पुल रिक्वेस्ट, और GitHub Actions पर रन अटेम्प्ट। `run-started` भी इसे साथ रखता है |
+| `NODE_DEBUG` | `NODE_DEBUG=child_process` | value | Node का अपना डीबग आउटपुट। `child_process` चालू होने पर Node रन से शुरू हर प्रोसेस का एनवायरनमेंट प्रिंट करता है, और `net` पर `node:http` रिक्वेस्ट के हेडर, API key समेत। e2e जो आउटपुट लिखता है उसमें उसके सीक्रेट और [प्रोवाइडर key](/reference/security#provider-keys) वहीं छिपाए जाते हैं और कुछ नहीं। `e2e run` और `e2e mcp` stderr पर एक बार चेतावनी देकर आगे बढ़ जाते हैं। `acp()` से शुरू होने वाले एजेंट को यह वेरिएबल कभी नहीं मिलता |
 
 `--debug` और `--ai-trace` फ़्लैग हैं, वेरिएबल नहीं; [CLI](/reference/cli#e2e-run)
 देखें।
@@ -180,8 +190,11 @@ CI मोड चालू करता है:
 
 | वेरिएबल | उदाहरण | कैसे पढ़ा जाता है | असर |
 | --- | --- | --- | --- |
-| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright का ब्राउज़र कैश, जिसे इंजन का `prepare` हुक मानता है |
+| `E2E_DEVICE` | `E2E_DEVICE=emulator-5554` | value | वह एक लोकल सिम्युलेटर, एम्युलेटर, या फ़ोन जिस पर हर `mobile()` टारगेट अपने `device` ऑप्शन की जगह नाम या id से चलता है। जिस टारगेट के डिवाइस प्रोवाइडर लीज़ करता है, वह इसे अनदेखा करता है। `e2e run --device` इसे सेट करता है |
+| `AGENT_DEVICE_SESSION` | `AGENT_DEVICE_SESSION=qa` | value | agent-device का अपना वेरिएबल। `@e2e-dev/mobile` भी इसे पढ़ता है: हर लोकल `mobile()` टारगेट पहले से खुले उस agent-device सेशन में नाम या एड्रेस से एक वर्कर पर चलता है, और उसे खुला छोड़ देता है। यह टारगेट के [`session`](/reference/mobile#session) ऑप्शन पर भारी पड़ता है। खाली वैल्यू अनदेखी होती है, और जिस टारगेट के डिवाइस प्रोवाइडर लीज़ करता है वह भी इसे अनदेखा करता है |
+| `PLAYWRIGHT_BROWSERS_PATH` | `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright` | value | Playwright का ब्राउज़र कैश, जिसे इंजन का `provision` हुक मानता है |
 | `PLAYWRIGHT_SKIP_BROWSER_GC` | `PLAYWRIGHT_SKIP_BROWSER_GC=0` | value | इंजन के ब्राउज़र इंस्टॉल के लिए डिफ़ॉल्ट `1` होता है, जिससे कैश में बाकी ब्राउज़र बने रहते हैं। `0` रखने पर इंस्टॉल उन्हें हटा सकता है |
+| `E2E_FFMPEG_PATH` | `E2E_FFMPEG_PATH=/usr/local/bin/ffmpeg` | value | वह VP9-कैपेबल `ffmpeg` एक्ज़ीक्यूटेबल जिसे `@e2e-dev/web` (Chromium) और `@e2e-dev/electron` `.webm` वीडियो रिकॉर्डिंग एनकोड करने के लिए इस्तेमाल करते हैं। सेट न होने पर इंजन अपना कैश किया हुआ पिन किया बिल्ड, फिर `PATH`, फिर Playwright का इंस्टॉल किया हुआ ffmpeg (`@e2e-dev/web`) देखता है, और पहली रिकॉर्डिंग पर GitHub Releases से पिन किया हुआ बिल्ड डाउनलोड करता है |
 | `KERNEL_API_KEY` | `KERNEL_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/kernel` का `kernel()` ब्राउज़र बनाता है। सेट न होने पर ब्राउज़र लीज़ फ़ेल हो जाती है। [Kernel](/integrations/kernel) देखें |
 | `NOTTE_API_KEY` | `NOTTE_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/notte` का `notte()` सेशन शुरू करता है। सेट न होने पर ब्राउज़र लीज़ फ़ेल हो जाती है। [Notte](/integrations/notte) देखें |
 | `NOTTE_API_URL` | `NOTTE_API_URL=<url>` | value | वह Notte API URL जिसे `notte()` कॉल करता है। डिफ़ॉल्ट `https://api.notte.cc` |
@@ -191,18 +204,21 @@ CI मोड चालू करता है:
 | `HOME`, `USERPROFILE` | `HOME=/home/ada` | value | `EXPO_TOKEN` न होने पर `expoSimulators()` eas-cli लॉगिन यहीं ढूँढता है: Windows पर `USERPROFILE`, बाकी जगह `HOME`, और सेट न होने पर OS यूज़र का होम |
 | `LIMRUN_API_KEY` | `LIMRUN_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/limrun` का `limrun()` डिवाइस लीज़ करता है। सेट न होने पर लीज़ `INVALID_CONFIG` से फ़ेल हो जाती है। [Limrun](/integrations/limrun) देखें |
 | `LIMRUN_BASE_URL` | `LIMRUN_BASE_URL=<url>` | value | Limrun API होस्ट। डिफ़ॉल्ट `https://api.limrun.com` |
+| `ARGENT_CLOUD_API_KEY` | `ARGENT_CLOUD_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/argent-cloud` का `argent()` मशीनें लीज़ करता है। सेट न होने पर लीज़ `INVALID_CONFIG` से फ़ेल हो जाती है। [Argent Cloud](/integrations/argent) देखें |
+| `ARGENT_CLOUD_URL` | `ARGENT_CLOUD_URL=<url>` | value | वह Argent Cloud राउटर जिससे `argent()` मशीनें लीज़ करता है। डिफ़ॉल्ट `https://cloud.argent.swmansion.com:3000`, जो `argent-cloud` में बिल्ट-इन है |
+| `XDG_CACHE_HOME` | `XDG_CACHE_HOME=~/.cache` | value | Linux पर वह जगह जहाँ `argent()` agent-device का iOS रनर और फ़ेल हुई लीज़ के लॉग रखता है, `$XDG_CACHE_HOME/e2e-argent`; डिफ़ॉल्ट `~/.cache/e2e-argent`। macOS पर यह `~/Library/Caches/e2e-argent` है। [Argent Cloud](/integrations/argent#run-in-ci) देखें |
+| `DEVELOPER_DIR` | `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` | value | वह Xcode जिसे `argent()` agent-device को बताता है। बिना Xcode वाली डायरेक्टरी सेट होने पर लीज़ `INVALID_CONFIG` से फ़ेल हो जाती है। सेट न होने पर और मशीन पर Xcode न होने पर `argent()` एक स्टैंड-इन इस्तेमाल करता है |
+| `ARGENT_CLOUD_BIN` | `ARGENT_CLOUD_BIN=/opt/bin/argent-cloud` | value | `argentCloud` ऑप्शन सेट न होने पर `argent()` यही `argent-cloud` एक्ज़ीक्यूटेबल चलाता है। डिफ़ॉल्ट: `@e2e-dev/argent-cloud` जिस `argent-cloud` पैकेज पर निर्भर करता है उसी का; `PATH` नहीं खोजा जाता। रिलेटिव पाथ प्रोजेक्ट रूट के सापेक्ष रिज़ॉल्व होता है। अगर पाथ एक्ज़ीक्यूटेबल न हो, या मशीन के प्लेटफ़ॉर्म के लिए क्लाइंट न हो, तो लीज़ `INVALID_CONFIG` से फ़ेल हो जाती है |
 | `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` | `BROWSERSTACK_USERNAME=acme_AbC123` | value | BrowserStack यूज़रनेम और एक्सेस key जिनसे `@e2e-dev/browserstack` का `browserstack()` डिवाइस लीज़ करता है। इनमें से कोई एक भी सेट न हो तो डिवाइस लीज़ फ़ेल हो जाती है। [BrowserStack](/integrations/browserstack) देखें |
 | `BROWSERSTACK_API_ENDPOINT` | `BROWSERSTACK_API_ENDPOINT=<url>` | value | App Automate API का बेस URL जिस पर `browserstack()` `https` बिल्ड अपलोड करता है और सेशन रिकॉर्डिंग ढूँढता है। डिफ़ॉल्ट `https://api-cloud.browserstack.com/app-automate`। अगर वैल्यू http(s) URL न हो, या उसमें यूज़रनेम या पासवर्ड हो, तो `INVALID_CONFIG` से फ़ेल होता है |
 | `LT_USERNAME`, `LT_ACCESS_KEY` | `LT_USERNAME=acme` | value | TestMu AI यूज़रनेम और एक्सेस key जिनसे `@e2e-dev/testmu` का `testmu()` डिवाइस लीज़ करता है। इनमें से कोई एक भी सेट न हो तो डिवाइस लीज़ फ़ेल हो जाती है। `@e2e-dev/testmu/web` का `testmuBrowsers()` इन्हें सिर्फ़ हर ब्राउज़र सेशन के CDP URL में डालता है, और कोई एक भी सेट न हो तो ब्राउज़र लीज़ फ़ेल हो जाती है। [TestMu AI](/integrations/testmu) देखें |
 | `TESTMU_API_ENDPOINT` | `TESTMU_API_ENDPOINT=<url>` | value | TestMu AI सेशन्स API का बेस URL जहाँ `testmu()` सेशन रिकॉर्डिंग ढूँढता है। डिफ़ॉल्ट `https://mobile-api.lambdatest.com/mobile-automation/api/v1`। अगर वैल्यू http(s) URL न हो, या उसमें यूज़रनेम या पासवर्ड हो, तो लुकअप `INVALID_CONFIG` से फ़ेल होता है। agent-device का TestMu AI प्लगइन भी इसे पढ़ता है |
-| `REVYL_API_KEY` | `REVYL_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/revyl` का `revyl()` डिवाइस लीज़ करता है। सेट न होने पर डिवाइस लीज़ फ़ेल हो जाती है। [Revyl](/integrations/revyl) देखें |
-| `REVYL_API_URL` | `REVYL_API_URL=<url>` | value | वह Revyl बैकएंड जहाँ से `revyl()` डिवाइस लीज़ करता है। डिफ़ॉल्ट `https://backend.revyl.ai`। agent-device का Revyl प्लगइन इसे पढ़ता है |
+| `REVYL_API_KEY` | `REVYL_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/revyl` का `revyl()` डिवाइस लीज़ करता है, और `@e2e-dev/revyl/web` का `revylBrowsers()` वेब सेशन शुरू करता है। सेट न होने पर लीज़ फ़ेल हो जाती है। [Revyl](/integrations/revyl) देखें |
+| `REVYL_API_URL` | `REVYL_API_URL=<url>` | value | वह Revyl बैकएंड जिससे `revyl()` डिवाइस लीज़ करता है और जिस पर `revylBrowsers()` वेब सेशन शुरू करता है। डिफ़ॉल्ट `https://backend.revyl.ai`। agent-device का Revyl प्लगइन इसे पढ़ता है |
 | `E2B_API_KEY` | `E2B_API_KEY=<key>` | value | वह API key जिससे `@e2e-dev/e2b` का `e2b()` और `@e2e-dev/e2b/web` का `e2bBrowsers()` सैंडबॉक्स बनाते हैं। सेट न होने पर लीज़ `INVALID_CONFIG` से फ़ेल हो जाती है। [E2B](/integrations/e2b) देखें |
 | `E2B_DOMAIN` | `E2B_DOMAIN=e2b.example.com` | value | वह E2B डोमेन जिस पर प्रोवाइडर सैंडबॉक्स बनाते हैं। डिफ़ॉल्ट `e2b.app`। डेडिकेटेड E2B क्लस्टर के लिए इसे सेट करें |
 | `E2B_API_URL` | `E2B_API_URL=<url>` | value | वह E2B API URL जिसे प्रोवाइडर कॉल करते हैं। डिफ़ॉल्ट `https://api.<E2B_DOMAIN>` |
 | `E2B_SANDBOX_URL` | `E2B_SANDBOX_URL=<url>` | value | वह URL जिस पर प्रोवाइडर सैंडबॉक्स कमांड और अपलोड भेजते हैं। डिफ़ॉल्ट: E2B SDK इसे `E2B_DOMAIN` से बनाता है। अगर e2e शुरू करने वाला शेल इसे सेट करता है, तो रन के एनवायरनमेंट में भी वही वैल्यू होनी चाहिए, वरना लीज़ `INVALID_CONFIG` से फ़ेल हो जाती है |
-| `E2E_WEB_BROWSERS_<TARGET>_<digest>` | - | value | `@e2e-dev/web` इसे `prepare` में लिखता है; हर वर्कर अपना लीज़ किया हुआ ब्राउज़र ढूँढने के लिए इसे पढ़ता है। इसे हाथ से सेट न करें |
-| `E2E_AGENT_DEVICE_POOL_<TARGET>_<digest>` | - | value | `@e2e-dev/mobile` इसे `prepare` में लिखता है; हर वर्कर अपना बूट किया हुआ डिवाइस ढूँढने के लिए इसे पढ़ता है। इसे हाथ से सेट न करें |
 
 #### `EXPO_TOKEN`
 
@@ -219,5 +235,6 @@ CI मोड चालू करता है:
 `COMSPEC` मिलते हैं, साथ में वे वेरिएबल जो `command.inheritEnv` से मैच हों और जो
 `command.env` सेट करे।
 
-`APP_URL` को स्कैफ़ोल्डेड कॉन्फ़िग मॉड्यूल पढ़ता है, रनर नहीं। अगर डेव सर्वर को
-भी यह चाहिए, तो इसे `command.env` से पास करें।
+जेनेरिक वेब स्कैफ़ोल्ड `APP_URL` पढ़ता है, रनर नहीं। जब `e2e init` किसी पहचाने
+गए Next.js या Vite ऐप को शुरू कर सकता है, तो वह इसकी जगह सीधे `app.url` लिखता
+है। अगर डेव सर्वर को `APP_URL` चाहिए, तो इसे `command.env` से पास करें।

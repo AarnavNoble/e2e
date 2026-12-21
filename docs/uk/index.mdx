@@ -20,8 +20,8 @@ import { VideoCard } from '../snippets/video-card.jsx';
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -44,9 +44,9 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 
 - **Таргети.** Напишіть тест один раз і запускайте його в Chromium, Firefox,
   WebKit, а також на симуляторах iOS або емуляторах Android. [Вебрушій](/web) керує
-  браузерами через Playwright, [мобільний рушій](/mobile) керує пристроями
-  через agent-device, а за потреби ви можете
-  [підключити власний рушій](/writing-an-engine).
+  Chromium через CDP (а Firefox і WebKit за допомогою Playwright),
+  [мобільний рушій](/mobile) керує пристроями через agent-device, а за потреби ви
+  можете [підключити власний рушій](/writing-an-engine).
 - **Дії агента.** `agent.act` досягає цілі, а `agent.assert`,
   `agent.waitFor` і `agent.extract` перевіряють екран. Підключайте власну
   [підписку](/subscriptions), [ключ API або локальну модель](/models).

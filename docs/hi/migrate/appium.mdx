@@ -1,22 +1,22 @@
 ---
 title: Appium से
-description: Appium और WebdriverIO के मोबाइल टेस्ट को लोकेटर, डिवाइस कॉल और एजेंट लक्ष्यों के साथ TypeScript में ले जाएँ।
+description: "कैपेबिलिटी और सेलेक्टर को लोकेटर, डिवाइस कॉल और एजेंट लक्ष्यों वाले TypeScript टेस्ट में पोर्ट करके Appium और WebdriverIO मोबाइल टेस्ट को e2e पर माइग्रेट करें।"
 ---
 
 import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `इस प्रोजेक्ट के Appium टेस्ट को एक बार में एक टेस्ट करके e2e पर माइग्रेट करें। डॉक्स: \`https://e2e.com/docs/migrate/appium.md\` और \`https://e2e.com/docs/mobile.md\`
 
-1. ऊपर दी गई माइग्रेशन गाइड पढ़ें। इसमें Appium की कैपेबिलिटी, सेलेक्टर और कमांड को e2e से मैप किया गया है, और यह भी लिखा है कि e2e में अभी क्या नहीं है। मोबाइल गाइड में डिवाइस और ऐप बिल्ड के बारे में बताया गया है।
-2. e2e टेस्ट Node में चलते हैं, डिफ़ॉल्ट रूप से TypeScript में या JavaScript में। अगर Appium टेस्ट सूट Java, Python या किसी और भाषा में है, या प्रोजेक्ट में \`package.json\` नहीं है, तो ऐप के बगल में एक \`e2e/\` फ़ोल्डर में टेस्ट प्रोजेक्ट बनाएँ।
-3. अगर टेस्ट प्रोजेक्ट में कोई e2e कॉन्फ़िग (\`e2e.config.ts\`, \`.mts\`, \`.js\`, या \`.mjs\`) नहीं है, तो वहाँ \`npx e2e init --yes --engine mobile\` (या pnpm या bun की बराबर कमांड) चलाएँ। यह इस मशीन के प्लेटफ़ॉर्म के लिए एक टारगेट वाला मोबाइल कॉन्फ़िग और Settings ऐप पर एक उदाहरण टेस्ट लिखता है, और अभी कुछ इंस्टॉल नहीं करता। \`tests/example.e2e.ts\` को अपने ऐप के लिए दोबारा लिखें या हटा दें।
-4. e2e स्किल पढ़ें (\`npx e2e guide\` इसे प्रिंट करता है, \`npx e2e guide <topic>\` एक टॉपिक प्रिंट करता है) और नीचे के हर स्टेप में इसका पालन करें।
-5. अगर आपने init चलाया है, तो मुझसे पूछें कि एजेंट स्टेप के लिए कौन-सा मॉडल इस्तेमाल करना है: ChatGPT, GitHub Copilot, OpenCode Console या SuperGrok सब्सक्रिप्शन, कोई API key, या लोकल मॉडल। उसे उसके प्रोवाइडर पैकेज से कॉन्फ़िगर करें। अगर इसमें साइन इन चाहिए, तो मुझे \`npx e2e login\` कमांड दें और मेरे कन्फ़र्म करने तक रुकें।
+1. माइग्रेशन गाइड और मोबाइल गाइड पढ़ें।
+2. मेरा चुना हुआ या कॉन्फ़िगर किया हुआ प्रोवाइडर ही रखें। अगर मैंने नहीं चुना है, तो लोकल मॉडल या API ऐक्सेस सुझाने से पहले पूछें कि कौन-सा लॉगिन इस्तेमाल करना है (Claude Code, Codex, GitHub Copilot या कोई और सब्सक्रिप्शन)। सेटअप करने या टेस्ट लिखने से पहले रुकें और मेरे जवाब का इंतज़ार करें। सिर्फ़ साफ़ कहने पर ही केवल लोकेटर इस्तेमाल करें, भले ही API key न हो।
+3. e2e टेस्ट Node में चलते हैं, डिफ़ॉल्ट रूप से TypeScript में या JavaScript में। अगर Appium टेस्ट सूट Java, Python या किसी और भाषा में है, या प्रोजेक्ट में \`package.json\` नहीं है, तो ऐप के बगल में एक \`e2e/\` फ़ोल्डर में टेस्ट प्रोजेक्ट बनाएँ।
+4. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id> --engine mobile\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`। बनाए गए उदाहरण को बदलें या हटा दें।
+5. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
 6. गाइड की टेबल देखकर कैपेबिलिटी को e2e कॉन्फ़िग में पोर्ट करें: हर प्लेटफ़ॉर्म के लिए \`mobile({ platform, device })\` के साथ एक टारगेट, और हर टारगेट पर \`app: { bundleId, appPath, launchArguments, permissions }\`। पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
 7. डिपेंडेंसी इंस्टॉल करें, फिर \`npx e2e doctor\` (e2e 0.23.0 या नया) चलाएँ और जो भी वह बताए उसे ठीक करें।
 8. Appium टेस्ट की लिस्ट दिखाएँ और मुझसे पूछें कि पहले किसे माइग्रेट करना है। ऐसा टेस्ट सुझाएँ जिसके XPath सेलेक्टर या एक्सप्लिसिट वेट बार-बार टूटते हों।
-9. उस टेस्ट को \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है)। इसकी शुरुआत \`app.open()\` से करें, क्योंकि कोई भी ऐप अपने आप लॉन्च नहीं होता। गाइड के "सेलेक्टर दोबारा लिखें" सेक्शन का पालन करें: XPath का कोई पोर्ट नहीं है, और कई मैच मिलने पर e2e फ़ेल हो जाता है। टेस्ट पोर्ट करने से पहले टेस्ट में इस्तेमाल होने वाली हर कैपेबिलिटी और कमांड के लिए "e2e में अभी क्या नहीं है" सेक्शन देखें। "अभी क्या इस्तेमाल करें" वाला वर्कअराउंड इस्तेमाल करें, या उस टेस्ट को Appium में ही रहने दें और मुझे वजह बताएँ।
-10. लॉन्च और आख़िरी असर्शन को \`app.open()\` और लोकेटर असर्शन के साथ डिटर्मिनिस्टिक रखें। जहाँ स्क्रिप्ट किए हुए टैप की कतार बार-बार टूटती है, वहाँ उसके लिए एक \`agent.act\` लक्ष्य सुझाएँ।
+9. उस टेस्ट को \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है)। हर टेस्ट की शुरुआत \`await app.open()\` से करें। गाइड के "सेलेक्टर दोबारा लिखें" सेक्शन का पालन करें: XPath का कोई पोर्ट नहीं है, और कई मैच मिलने पर e2e फ़ेल हो जाता है। टेस्ट पोर्ट करने से पहले टेस्ट में इस्तेमाल होने वाली हर कैपेबिलिटी और कमांड के लिए "e2e में अभी क्या नहीं है" सेक्शन देखें। "अभी क्या इस्तेमाल करें" वाला वर्कअराउंड इस्तेमाल करें, या उस टेस्ट को Appium में ही रहने दें और मुझे वजह बताएँ।
+10. एजेंट स्टेप इस्तेमाल करते समय यूज़र फ़्लो के लिए \`agent.act\` को प्राथमिकता दें। आख़िर में लोकेटर असर्शन लगाएँ।
 11. ऐप बिल्ड और इंस्टॉल करें, हर प्लेटफ़ॉर्म टारगेट पर नई फ़ाइल को \`npx e2e run <file>\` से चलाएँ, और पास होने तक ठीक करें। मेरे कन्फ़र्म करने तक Appium टेस्ट को न हटाएँ।
 12. संक्षेप में बताएँ कि कौन-से टेस्ट माइग्रेट हुए, कौन-से Appium में ही रहे, और क्यों।`;
 
@@ -25,7 +25,7 @@ e2e Appium सर्वर, उसके ड्राइवर और क्ल�
 [agent-device](https://github.com/callstack/agent-device) के ज़रिए iOS
 सिम्युलेटर, Android एम्युलेटर और जुड़े हुए फ़ोन चलाता है। कैपेबिलिटी
 `e2e.config.ts` में एक टारगेट बन जाती हैं, और `driver` कमांड `app` और
-`device` फ़िक्स्चर बन जाते हैं। आपका ऐप बिल्ड और उसकी ऐक्सेसिबिलिटी id वैसी
+`context` फ़िक्स्चर बन जाते हैं। आपका ऐप बिल्ड और उसकी ऐक्सेसिबिलिटी id वैसी
 ही रहती हैं।
 
 उदाहरणों में WebdriverIO इस्तेमाल किया गया है। Java या Python क्लाइंट भी इसी
@@ -37,7 +37,7 @@ e2e Appium सर्वर, उसके ड्राइवर और क्ल�
 
 </SetupPrompt>
 
-कई सेशन तक चलने वाले माइग्रेशन के लिए [`migrate-to-e2e` स्किल](/coding-agents#migrate-an-existing-suite) एक प्रोग्रेस फ़ाइल में नोट करती है कि क्या माइग्रेट हो चुका है, और जब तक आप हर टेस्ट रिटायर नहीं करते, पुराना टेस्ट सूट चालू रखती है।
+कई सेशन तक चलने वाले माइग्रेशन के लिए [`e2e` स्किल](/migrate#let-an-agent-migrate-the-suite) इंस्टॉल करें, ताकि आपका एजेंट एक बार में एक हिस्सा पोर्ट करता रहे और पुराना टेस्ट सूट भी पास होता रहे।
 
 ## कैपेबिलिटी पोर्ट करें
 
@@ -51,9 +51,10 @@ e2e Appium सर्वर, उसके ड्राइवर और क्ल�
 | `appium:bundleId`, `appium:appPackage` | `app: { bundleId }`, वह ऐप जिसे `app.open()` लॉन्च करता है |
 | `appium:processArguments`, `appium:optionalIntentArguments` | `app.launchArguments`, स्ट्रिंग की लिस्ट या आर्ग्युमेंट नाम से वैल्यू का ऑब्जेक्ट |
 | `appium:permissions` | `app.permissions: { camera: 'grant' }`। हर [`DevicePermission`](/reference/mobile#launch-arguments-and-permissions) नाम `grant`, `deny` या `reset` लेता है |
-| `appium:noReset` | `true` डिफ़ॉल्ट है, इसलिए ऐप का डेटा साफ़ नहीं होता। `false` के लिए टेस्ट की शुरुआत में `app.clearState()` कॉल करें |
-| `appium:fullReset` | `device.installApp(path, { reinstall: true })` |
-| `appium:newCommandTimeout`, WebDriverAgent टाइमआउट | ज़रूरत नहीं। एक्शन `actionTimeout`, असर्शन `assertionTimeout` और टेस्ट `timeout` इस्तेमाल करते हैं |
+| `appium:autoGrantPermissions` (Android) | `app.permissions: 'all'`, जो ऐप द्वारा डिक्लेयर की गई हर रनटाइम परमिशन दे देता है |
+| `appium:noReset` | `true` डिफ़ॉल्ट है, इसलिए ऐप का डेटा साफ़ नहीं होता। `false` के लिए टेस्ट की शुरुआत में `context.storage.clear()` कॉल करें, फिर `app.open()`। असली iPhone पर डेटा रीसेट नहीं होता, इसलिए `app.install(path, { reinstall: true })` से दोबारा इंस्टॉल करें |
+| `appium:fullReset` | `app.install(path, { reinstall: true })` |
+| `appium:newCommandTimeout`, WebDriverAgent टाइमआउट | ज़रूरत नहीं। एक्शन `actionTimeout`, असर्शन [`expect.timeout`](/reference/config#expect-timeout) और टेस्ट `timeout` इस्तेमाल करते हैं |
 | `bstack:options`, `lt:options` | डिवाइस प्रोवाइडर: [`browserstack()`](/integrations/browserstack) या [`testmu()`](/integrations/testmu) |
 | होस्टेड डिवाइस पर `appium:platformVersion`, `appium:language`, `appium:locale` | `browserstack()` और `testmu()` पर `osVersion`, `language` और `locale`; [`limrun()`](/integrations/limrun) पर `android.osVersion` |
 | कई कैपेबिलिटी, `maxInstances` | हर प्लेटफ़ॉर्म के लिए एक टारगेट, `workers`, और हर डिवाइस के लिए एक वर्कर के साथ `device` लिस्ट |
@@ -145,7 +146,7 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | `-ios predicate string:label == "Sign in"`, `android=new UiSelector().text("Sign in")` | `screen.getByText('Sign in')` या `getByLabel('Sign in')` |
 | `-ios class chain`, क्लास नाम (`XCUIElementTypeButton`, `android.widget.Button`) | `screen.getByRole('button', 'Sign in')` |
 | `$$(selector)[2]` | `.nth(2)`; `.all()` हर मैच लौटाता है |
-| ऐसा सेलेक्टर जो क्वेरी से न लिखा जा सके | `device.locator('role=text label="Total"')`, agent-device का सेलेक्टर सिंटैक्स |
+| ऐसा सेलेक्टर जो क्वेरी से न लिखा जा सके | `screen.locator('role=text label="Total"')`, agent-device का सेलेक्टर सिंटैक्स |
 
 - `getByText`, `getByLabel` और `getByTestId` केस समेत पूरी स्ट्रिंग से मैच
   करते हैं। टेक्स्ट या लेबल के केस-इनसेंसिटिव हिस्से के लिए `RegExp` या
@@ -158,8 +159,8 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 
 ## हर कमांड मैप करें
 
-`device` पर कॉल सिर्फ़ डिवाइस पर चलती हैं। जो टेस्ट सूट वेब पर भी चलता है, वह
-इन टेस्ट पर `platforms: ['ios', 'android']` लिखता है।
+`context` पर डिवाइस कॉल सिर्फ़ डिवाइस पर चलती हैं। जो टेस्ट सूट वेब पर भी चलता
+है, वह इन टेस्ट पर `platforms: ['ios', 'android']` लिखता है।
 
 <AccordionGroup>
 <Accordion title="एलिमेंट और जेस्चर">
@@ -170,15 +171,18 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 | एलिमेंट पर `mobile: longClickGesture`, `mobile: touchAndHold` | `.longPress({ duration })` |
 | `.setValue(t)`, `.clearValue()` | `.fill(t)`, जो कंटेंट बदल देता है, और `.clear()` |
 | `.addValue(t)` | `.pressSequentially(t)`, जो कर्सर पर एक-एक बटन टाइप करता है |
-| `driver.keys('Enter')`, `pressKeyCode(66)` | फ़ील्ड पर `.press('Enter')` |
+| `driver.keys('Enter')`, `pressKeyCode(66)`, `driver.keys('Backspace')`, `pressKeyCode(67)` | फ़ील्ड पर `.press('Enter')`, `.press('Backspace')`। BrowserStack, TestMu AI या Revyl के Android डिवाइस पर, और Revyl iOS पर, Backspace [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard) है: वहाँ छोटा टेक्स्ट `.fill()` से भरें |
+| `driver.keys(text)`, `mobile: type`, `driver.getActiveElement().sendKeys()` | फ़ोकस वाले फ़ील्ड में `screen.keyboard.type(text)`, और एक बटन के लिए `screen.keyboard.press(key)`। Revyl पर नहीं, क्योंकि वह टेक्स्ट सिर्फ़ एक पॉइंट पर डालता है: वहाँ फ़ील्ड पर `.fill()` इस्तेमाल करें |
 | `.getText()`, `.getValue()`, `.getAttribute('value')` | `.textContent()`, `.inputValue()` |
 | `.isDisplayed()`, `.isEnabled()`, `.getAttribute('checked')` | `.isVisible()`, `.isEnabled()`, `.isChecked()` |
+| `.getAttribute('label')` | `.getAttribute('label')`। [`getAttribute`](/reference/screen#getattribute) में लिखा है कि हर ऐट्रिब्यूट क्या पढ़ता है |
 | `.isExisting()` | `(await locator.count()) > 0` |
 | `.getLocation()`, `.getSize()` | `.boundingBox()` |
 | `.waitForDisplayed({ timeout })` | `await expect(locator).toBeVisible({ timeout })`, या `locator.waitFor()` |
 | `.waitForDisplayed({ reverse: true })` | `await expect(locator).toBeHidden()` |
 | `mobile: swipeGesture`, `mobile: swipe`, `driver.swipe({ direction: 'up' })` | `locator.swipe({ direction: 'down' })` या `screen.swipe(...)`। e2e उँगली की नहीं, कंटेंट की दिशा का नाम लेता है |
 | `mobile: scrollGesture`, किसी एलिमेंट तक `mobile: scroll`, `.scrollIntoView()` | `screen.scrollUntilVisible(locator)` |
+| `UiScrollable` `scrollToEnd()`, `scrollToBeginning()` | `list.scrollTo('bottom')`, `list.scrollTo('top')` |
 | `.dragAndDrop(target)`, एलिमेंट पर ख़त्म होने वाला ड्रैग | `locator.dragTo(target)` |
 | दो पॉइंट के बीच `performActions` स्वाइप | `screen.swipe({ from: { x, y }, to: { x, y } })` |
 | कोऑर्डिनेट पर टैप | `screen.tapAt({ x, y })`; एलिमेंट के अंदर `.tap({ position: { x, y } })` |
@@ -188,29 +192,32 @@ await agent.act('sign in as {username}', { params: { username: ada.username, pas
 
 | Appium | e2e |
 | --- | --- |
-| सेशन शुरू होने पर लॉन्च | `app.open()`, टारगेट के ऐप का नया लॉन्च |
-| `driver.activateApp(id)` | `device.openApp(id)`; `{ relaunch: true }` इसे रीस्टार्ट करता है |
-| टेस्ट हो रहे ऐप पर `driver.terminateApp(id)` | `device.closeApp()`। इससे सेशन ख़त्म हो जाता है, इसलिए आगे कोई ऐप खोलें |
-| `terminateApp`, फिर `activateApp` | `app.restart()` |
-| `mobile: clearApp`, `driver.installApp(path)` | `app.clearState()`, `device.installApp(path)` |
-| `driver.removeApp(id)`, `driver.isAppInstalled(id)` | `device.uninstallApp(id)`, `device.isAppInstalled(id)`। दोनों बूलियन देते हैं |
-| `driver.background(seconds)` | `device.home()`, फिर `device.openApp(id)` |
-| `driver.url('myapp://x')`, `mobile: deepLink` | `device.openLink('myapp://x')` |
-| `driver.back()`, `driver.hideKeyboard()`, Home के लिए `pressKeyCode` | `app.back()`, `device.dismissKeyboard()`, `device.home()` |
-| `driver.isKeyboardShown()` | `device.isKeyboardShown()`। यह स्क्रीन को उसी वक़्त पढ़ता है: कीबोर्ड खोलने या बंद करने वाले एक्शन के बाद इसे `expect.poll` से पोल करें |
+| सेशन शुरू होने पर लॉन्च | पहले `screen` या `agent` स्टेप से पहले `await app.open()` कॉल करें |
+| `driver.activateApp(id)` | `app.open()`। `{ restart: true }` इसे रीस्टार्ट करता है |
+| टेस्ट हो रहे ऐप पर `driver.terminateApp(id)` | `app.close()`। इससे सेशन ख़त्म हो जाता है, इसलिए आगे कोई ऐप खोलें |
+| `terminateApp`, फिर `activateApp` | `app.open({ restart: true })` |
+| `mobile: clearApp`, `driver.installApp(path)` | `context.storage.clear()`, `app.install(path)` |
+| `driver.removeApp(id)`, `driver.isAppInstalled(id)` | `app.uninstall(id)`, `app.isInstalled(id)`। दोनों बूलियन देते हैं |
+| `driver.background(seconds)` | `context.home()`, फिर `app.open()` |
+| `driver.url('myapp://x')`, `mobile: deepLink` | `screen.navigate('myapp://x')` |
+| `driver.back()`, `driver.hideKeyboard()`, Home के लिए `pressKeyCode` | `screen.back()`, `screen.keyboard.dismiss()`, `context.home()` |
+| `volumeUp` या `volumeDown` के साथ `mobile: pressButton`, पावर या वॉल्यूम के लिए `pressKeyCode` | [`context.pressButton('volume-up')`](/reference/mobile#pressbutton), `'volume-down'`, `'power'`; iOS सिम्युलेटर पर नहीं |
+| `driver.lock()`, `driver.unlock()`, `mobile: lock`, `mobile: unlock` | [`context.lock()`](/reference/mobile#lock), [`context.unlock()`](/reference/mobile#unlock); Android 11 या नया, या iOS सिम्युलेटर। `lock(seconds)` के लिए दोनों के बीच इंतज़ार करें |
+| `driver.isLocked()`, `mobile: isLocked` | [`context.isLocked()`](/reference/mobile#islocked); Android फ़ोन या टैबलेट, या iOS सिम्युलेटर |
+| `driver.isKeyboardShown()` | `screen.keyboard.isShown()`। यह स्क्रीन को उसी वक़्त पढ़ता है: कीबोर्ड खोलने या बंद करने वाले एक्शन के बाद इसे `expect.poll` से पोल करें |
 | `driver.getPageSource()` | `screen.tree()`, या प्रिंट करने के लिए `screen.debug()` |
-| `driver.getWindowSize()` | [`device.viewport()`](/reference/mobile#viewport), CSS पिक्सेल में `{ width, height }` |
-| `driver.takeScreenshot()` | `app.screenshot('label')`, सिक्योर फ़ील्ड मास्क रहते हैं |
-| `startRecordingScreen()`, `stopRecordingScreen()` | `app.startRecording()`, `app.stopRecording()`, या `npx e2e run --video` |
-| `mobile: setPermission`, `mobile: changePermissions` | `device.setPermission('camera', 'grant')`, हर कॉल में एक, `app.open()` से पहले |
-| `driver.acceptAlert()`, `driver.dismissAlert()` | `device.alert('accept')`, `device.alert('dismiss')` |
-| `driver.setGeoLocation({ latitude, longitude })` | `device.setLocation({ latitude, longitude })` |
-| `driver.setOrientation('LANDSCAPE')`, `mobile: setAppearance` | `device.setOrientation('landscape-left')`, `device.setAppearance('dark')` |
-| `driver.setClipboard(t)`, `driver.getClipboard()` | `device.setClipboard(t)`, `device.clipboard()`, प्लेन टेक्स्ट में जबकि Appium base64 इस्तेमाल करता है |
-| `driver.toggleWiFi(false)`, `wifi: false` के साथ `mobile: setConnectivity` | `device.setNetwork('offline')`, सिर्फ़ Wi-Fi; सिर्फ़ Android |
-| `driver.toggleAirplaneMode()`, `airplaneMode: true` के साथ `mobile: setConnectivity` | `device.setAirplaneMode(true)`, Wi-Fi और सेलुलर; Android 11 या नया |
-| `mobile: enrollBiometric`, `mobile: sendBiometricMatch`, `driver.fingerPrint(1)` | `device.enrollBiometrics('faceid', true)`, `device.setBiometrics('faceid', 'match')`, या `'fingerprint'` |
-| `mobile: clearKeychains` | `device.clearKeychain()`; सिर्फ़ iOS सिम्युलेटर |
+| `driver.getWindowSize()` | [`screen.viewport()`](/reference/mobile#viewport), iOS पर पॉइंट में और Android पर डिफ़ॉल्ट रूप से [density-independent pixels (dp)](/reference/mobile#coordinates) में `{ width, height }` |
+| `driver.takeScreenshot()`, `element.takeScreenshot()` | `screen.screenshot('label')`, `locator.screenshot('label')`, सिक्योर फ़ील्ड मास्क रहते हैं |
+| `startRecordingScreen()`, `stopRecordingScreen()` | `screen.startRecording()`, `screen.stopRecording()`, या `npx e2e run --video` |
+| `mobile: setPermission`, `mobile: changePermissions` | `context.setPermission('camera', 'grant')`, हर कॉल में एक, ऐप लॉन्च होने से पहले |
+| `driver.acceptAlert()`, `driver.dismissAlert()` | `context.alert('accept')`, `context.alert('dismiss')` |
+| `driver.setGeoLocation({ latitude, longitude })` | `context.setLocation({ latitude, longitude })` |
+| `driver.setOrientation('LANDSCAPE')`, `mobile: setAppearance` | `context.setOrientation('landscape-left')`, `context.setAppearance('dark')` |
+| `driver.setClipboard(t)`, `driver.getClipboard()` | `context.setClipboard(t)`, `context.clipboard()`, प्लेन टेक्स्ट में जबकि Appium base64 इस्तेमाल करता है |
+| `driver.toggleWiFi(false)`, `wifi: false` के साथ `mobile: setConnectivity` | `context.setNetwork('offline')`, सिर्फ़ Wi-Fi; सिर्फ़ Android |
+| `driver.toggleAirplaneMode()`, `airplaneMode: true` के साथ `mobile: setConnectivity` | `context.setAirplaneMode(true)`, Wi-Fi और सेलुलर; Android 11 या नया |
+| `mobile: enrollBiometric`, `mobile: sendBiometricMatch`, `driver.fingerPrint(1)` | `context.enrollBiometrics('faceid', true)`, `context.setBiometrics('faceid', 'match')`, या `'fingerprint'` |
+| `mobile: clearKeychains` | `context.clearKeychain()`; सिर्फ़ iOS सिम्युलेटर |
 | `driver.isIOS`, `driver.isAndroid` | टेस्ट पर `{ platforms: ['ios'] }`, या `platform` फ़िक्स्चर |
 
 </Accordion>
@@ -253,10 +260,9 @@ await expect($('~order-title')).toHaveText('Order #42');
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-test('opens an order from a link', async ({ app, device, screen }) => {
-  await device.setPermission('location', 'grant');
-  await app.open();
-  await device.openLink('myapp://orders/42');
+test('opens an order from a link', async ({ context, screen }) => {
+  await context.setPermission('location', 'grant');
+  await screen.navigate('myapp://orders/42');
   await expect(screen.getByText('Order #42')).toBeVisible();
 });
 ```
@@ -297,12 +303,12 @@ bunx e2e run --target ios --reporter list,junit
 
 | Appium | अभी क्या इस्तेमाल करें |
 | --- | --- |
-| `appium:autoGrantPermissions`, लिस्ट से बाहर की Android परमिशन, iOS लोकेशन `always` | हर परमिशन `app.permissions` में लिखें, या रन से पहले `adb shell pm grant` चलाएँ। iOS लोकेशन `always` के लिए प्रॉम्प्ट का बटन टैप करें |
+| लिस्ट से बाहर की Android परमिशन, iOS लोकेशन `always` | `app.permissions: 'all'` Android ऐप द्वारा डिक्लेयर की गई हर रनटाइम परमिशन दे देता है, और iOS सिम्युलेटर पर लोकेशन `always`। या रन से पहले `adb shell pm grant` चलाएँ, और असली iPhone पर प्रॉम्प्ट का बटन टैप करें |
 | `browserstack()` या `testmu()` डिवाइस पर डिवाइस सेटिंग और अलर्ट | प्रॉम्प्ट को UI की तरह टैप करें। वे टेस्ट लोकल डिवाइस पर चलाएँ |
 | `bstack:options.local`, `lt:options.tunnel` | ऐप को ऐसे बैकएंड पर पॉइंट करें जहाँ होस्टेड डिवाइस पहुँच सके |
-| `appium:appActivity`, `appWaitActivity`, `startActivity()` | `device.openLink(url)`, या [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.apps.open` |
+| `appium:appActivity`, `appWaitActivity`, `startActivity()` | `screen.navigate(url)`, या [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.apps.open` |
 | `appium:processArguments.env` | लॉन्च आर्ग्युमेंट पास करें और उसे ऐप में पढ़ें |
-| लोकल डिवाइस पर `appium:language`, `appium:locale` | iOS पर `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`, [ऐप को दूसरी भाषा में चलाएँ](/mobile#run-the-app-in-another-language) देखें। Android पर रन से पहले डिवाइस की भाषा सेट करें |
+| लोकल डिवाइस पर `appium:language`, `appium:locale`, `mobile: configureLocalization` | iOS सिम्युलेटर या Android डिवाइस पर ऐप लॉन्च होने से पहले `context.setLocale('fr-FR')`। असली iPhone पर `app.launchArguments: { AppleLanguages: ['fr'], AppleLocale: 'fr_FR' }`। [ऐप को दूसरी भाषा में चलाएँ](/mobile#run-the-app-in-another-language) देखें |
 | `appium:disableWindowAnimation`, `reduceMotion` | Android पर [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.settings.update` |
 
 </Accordion>
@@ -310,10 +316,9 @@ bunx e2e run --target ios --reporter list,junit
 
 | Appium | अभी क्या इस्तेमाल करें |
 | --- | --- |
-| लेबल, id या क्लास के लिए `.getAttribute()`, `.isSelected()`, `.getTagName()` | लेबल के लिए `toHaveAccessibleName`, चुनी हुई स्थिति के लिए `toBeSelected`। id, क्लास या टैग नाम पढ़ने का तरीका नहीं है |
-| `pressKeyCode(code)`, `driver.keys('Backspace')` | `.press()` सिर्फ़ `Enter`, `Space` या एक कैरेक्टर लेता है। `.clear()` और `.fill()` इस्तेमाल करें |
-| `driver.getWindowRect()`, `mobile: deviceInfo` | `device.viewport()` सिर्फ़ साइज़ लौटाता है। विंडो की जगह और डिवाइस की पूरी जानकारी के बराबर कुछ नहीं है |
-| `UiScrollable` `scrollToEnd()`, `scrollToBeginning()` | `allTextContents()` बदलना बंद होने तक `locator.swipe({ direction: 'down' })` लूप में चलाएँ; शुरुआत के लिए `'up'` |
+| `.isSelected()` | चुनी हुई स्थिति के लिए `toBeSelected` |
+| 66 और 67 के अलावा किसी कोड के लिए `pressKeyCode(code)`, `longPressKeyCode()`, किसी अन्य बटन जैसे Tab, DPAD या SEARCH के लिए `mobile: pressKey` | `.press()` सिर्फ़ `Enter`, `Space`, `Backspace` या एक कैरेक्टर लेता है। TV पर `context.pressRemote()` D-pad भेजता है |
+| `driver.getWindowRect()`, `mobile: deviceInfo` | `screen.viewport()` सिर्फ़ साइज़ लौटाता है। विंडो की जगह और डिवाइस की पूरी जानकारी के बराबर कुछ नहीं है |
 | `mobile: selectPickerWheelValue`, डेट और टाइम पिकर, स्लाइडर वैल्यू | व्हील स्वाइप करें और `.inputValue()` पढ़ें, या `agent.act` लक्ष्य इस्तेमाल करें |
 | `mobile: pinchOpenGesture`, `mobile: pinch`, कोऑर्डिनेट तक `mobile: dragGesture`, `mobile: dragFromToForDuration` | [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.interactions.pinch` या `.drag` |
 
@@ -323,8 +328,7 @@ bunx e2e run --target ios --reporter list,junit
 | Appium | अभी क्या इस्तेमाल करें |
 | --- | --- |
 | `driver.getLogs('logcat')`, `'syslog'`, `'crashlog'` | किसी हुक से `adb logcat` या `xcrun simctl spawn <udid> log stream` चलाएँ |
-| `driver.queryAppState(id)` | अधूरा: इंस्टॉल के लिए `device.isAppInstalled(id)`, सामने वाले ऐप के लिए `device.foregroundApp()`। बैकग्राउंड में चलने की जाँच के बराबर कुछ नहीं है |
-| `driver.lock()`, `unlock()`, पावर और वॉल्यूम बटन | [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.command.hardwareButton` |
+| `driver.queryAppState(id)` | अधूरा: इंस्टॉल के लिए `app.isInstalled(id)`, सामने वाले ऐप के लिए `context.foregroundApp()`। बैकग्राउंड में चलने की जाँच के बराबर कुछ नहीं है |
 | `driver.openNotifications()`, `mobile: pushNotification` | ऊपर के किनारे से `screen.swipe({ from, to })`; Node से `xcrun simctl push` |
 | `driver.pushFile()`, `pullFile()`, `pullFolder()` | Node से `adb push`, `adb pull`, या `xcrun simctl addmedia`; सिर्फ़ लोकल डिवाइस |
 | `driver.getAlertText()` | iOS पर `screen.getByRole('alert').textContent()`, Android पर `getByText` |
@@ -337,13 +341,13 @@ bunx e2e run --target ios --reporter list,junit
 
 | Appium | अभी क्या इस्तेमाल करें |
 | --- | --- |
-| `appium:autoAcceptAlerts`, `appium:autoDismissAlerts` | `app.permissions` सेट करें, या `device.alert('accept')` कॉल करें |
+| `appium:autoAcceptAlerts`, `appium:autoDismissAlerts` | `app.permissions` सेट करें, या `context.alert('accept')` कॉल करें |
 | Webview कॉन्टेक्स्ट: `getContexts()`, `switchContext()`, CSS सेलेक्टर, `execute(js)` | `getByText` और `getByRole` से webview के ऐक्सेसिबिलिटी नोड पर क्वेरी करें |
 | मोबाइल वेब: `browserName: 'Safari'` या `'Chrome'` | [फ़ोन व्यूपोर्ट](/web#viewports) पर `web()` टारगेट, सिर्फ़ लेआउट के लिए |
-| `appium:unlockType`, `unlockKey` | डिवाइस को अनलॉक रखें |
+| `appium:unlockType`, `unlockKey` | डिवाइस को अनलॉक रखें। `context.unlock()` कोई PIN या पासकोड नहीं डालता |
 | XML के रूप में `driver.getPageSource()` | कोई XML एक्सपोर्ट नहीं है। `screen.tree()` ट्री को टेक्स्ट में लौटाता है, और [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.capture.snapshot()` उसके नोड लौटाता है। XML इस्तेमाल करने वाले टेस्ट Appium में ही रहने दें |
 | कई उँगलियों या वेपॉइंट के साथ `performActions()` | सिंगल जेस्चर, या [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.interactions.gesture` |
-| `mobile: shell`, `getPerformanceData()` | `device.unstable_raw.deviceId` के साथ Node से `adb` या `simctl` चलाएँ; सिर्फ़ लोकल डिवाइस |
+| `mobile: shell`, `getPerformanceData()` | `context.metadata.deviceId` के साथ Node से `adb` या `simctl` चलाएँ; सिर्फ़ लोकल डिवाइस |
 | iPhone पर `mobile: setSimulatedLocation`, `mobile: setAppearance`, `mobile: setPasteboard` | वे टेस्ट सिम्युलेटर पर चलाएँ, [असली डिवाइस](/mobile#physical-devices) देखें |
 | `gpsLocation` और `uploadMedia` जैसी बाकी `bstack:options` key | - |
 | लोकल डिवाइस पर `appium:platformVersion`, फ़ोन का `appium:udid` | उस वर्ज़न वाले सिम्युलेटर या एम्युलेटर का नाम दें। `device` में फ़ोन का नाम लिखें |
@@ -360,7 +364,7 @@ bunx e2e run --target ios --reporter list,junit
 | `usePrebuiltWDA` जैसी WebDriverAgent कैपेबिलिटी | कुछ सेट नहीं करना। agent-device अपना रनर खुद बिल्ड और साइन करता है |
 | कॉम्पाउंड `-ios predicate string` लॉजिक, `UiSelector` फ़्लैग और `fromParent()` | `filter({ has })` या `RegExp` के साथ `getBy*` क्वेरी |
 | Gherkin फ़ीचर फ़ाइलें | हर सिनेरियो के लिए एक टेस्ट। कोई स्टेप `agent.act` लक्ष्य हो सकता है |
-| सेव किए हुए सेशन, `test.setup` और `{ session }` | हर टेस्ट में साइन इन करें या ऐप सीड करें। डिवाइस में सेव करने के लिए कोई सेशन नहीं होता, [वेब से क्या अलग है](/mobile#what-differs-from-the-web) देखें |
+| सेव किए हुए सेशन, `test.setup` और `{ session }` | लोकल iOS सिम्युलेटर, लोकल Android एम्युलेटर व डिवाइस, और `storage` लागू करने वाले `DeviceProvider` पर काम करता है। असली iOS डिवाइस और बिना `storage` वाले प्रोवाइडर हर टेस्ट में साइन इन करते हैं, [वेब से क्या अलग है](/mobile#what-differs-from-the-web) देखें |
 | डिवाइस ग्रिड या हब, बाकी डिवाइस क्लाउड | कोई होस्टेड प्रोवाइडर, या आपका लिखा हुआ `DeviceProvider` |
 | `sauce:options` | एक [`DeviceProvider`](/mobile#hosted-devices) लिखें |
 | Appium Inspector | `screen.debug()`, या कोडिंग एजेंट के लाइव सेशन के लिए [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) |
@@ -376,6 +380,6 @@ bunx e2e run --target ios --reporter list,junit
     अपना ऐप, डिवाइस और होस्टेड डिवाइस कॉन्फ़िगर करें।
   </Card>
   <Card title="मोबाइल इंजन रेफ़रेंस" icon="book" href="/reference/mobile">
-    हर ऑप्शन, `device` फ़िक्स्चर और एजेंट टूल।
+    हर ऑप्शन, `context` पर डिवाइस मेथड और एजेंट टूल।
   </Card>
 </CardGroup>

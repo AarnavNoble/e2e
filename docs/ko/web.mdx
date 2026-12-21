@@ -14,7 +14,7 @@ keywords: [browser, Chromium, Firefox, WebKit, Safari]
 
 ## 앱 시작하기
 
-타깃의 `app`에 앱 URL을 설정하세요. `app.open('/path')`는 그 URL을
+타깃의 `app`에 앱 URL을 설정하세요. `screen.navigate('/path')`는 그 URL을
 기준으로 해석합니다:
 
 ```ts title="Target fragment"
@@ -125,7 +125,7 @@ API 호스트처럼 다른 오리진을 포함하려면 `credentialOrigins`에
 차단됩니다.
 </Note>
 
-HTTP basic auth는 `basicAuth`를 쓰세요. `app.url`과
+HTTP basic auth는 `app.basicAuth`를 설정하세요. `app.url`과
 `credentialOrigins`의 모든 오리진에서 오는 `401`에 응답합니다
 (WebKit에서는 그중 하나가 기본 포트나 IPv6 호스트를 쓰면 모든 오리진에서
 응답합니다). 비밀번호는 `secrets` 아래에 선언하고 `secrets.get(name)`으로
@@ -139,23 +139,23 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-일반 문자열 비밀번호도 동작하지만, `secrets.get()` 비밀번호만
-가려집니다.
+일반 문자열 비밀번호도 동작하며, 똑같이 가려집니다.
 
 ## 뷰포트
 
 타깃에 뷰포트를 설정해 그 크기로 스위트를 실행하거나, 테스트 중에
-`browser.setViewport()`를 호출하세요. 에이전트는
+`context.setViewport()`를 호출하세요. 에이전트는
 [`resize_viewport`](/reference/agent#action-tools) 도구로 크기를
 바꿉니다.
 
@@ -214,29 +214,29 @@ export default {
 ```
 
 로컬 headed 실행은 작은 창을 엽니다. 호스팅 브라우저는 서비스에 요청한
-창 크기를 씁니다. `browser.setViewport`는 그대로 동작합니다.
+창 크기를 씁니다. `context.setViewport`는 그대로 동작합니다.
 
 ### 테스트 안에서 크기 바꾸기
 
-`browser.setViewport`는 나머지 시도 동안 페이지 크기를 바꿉니다.
-`app.restart()`와 `app.clearState()` 뒤에도 유지됩니다. 한 테스트에서
-리사이즈 전후 레이아웃을 확인할 때 쓰세요:
+`context.setViewport`는 나머지 시도 동안 페이지 크기를 바꿉니다.
+`app.open({ restart: true })`와 `context.storage.clear()` 뒤에도 유지됩니다.
+한 테스트에서 리사이즈 전후 레이아웃을 확인할 때 쓰세요:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
-첫 페이지를 그 크기로 로드하려면 `app.open` 전에 호출하세요. 데스크톱
+첫 페이지를 그 크기로 로드하려면 `screen.navigate` 전에 호출하세요. 데스크톱
 렌더가 먼저 나오지 않습니다.
 
 ### 에이전트가 보는 것
@@ -258,8 +258,8 @@ test('the menu collapses on a narrow screen', async ({ app, screen, browser }) =
 [`targets`](/reference/test#targets)에 타깃을 이름 지정하세요:
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
@@ -267,9 +267,11 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 ### 제한
 
 좁은 뷰포트는 반응형 레이아웃만 테스트합니다. 브라우저는 여전히
-데스크톱 브라우저입니다: 스케일 팩터 1, 데스크톱 포인터, 평소 유저 에이전트. 터치를 에뮬레이트하지 않습니다. 시뮬레이터나 에뮬레이터에서
-테스트하려면 [mobile 엔진](/mobile)을 쓰세요. 다크 모드와 모션 감소는 [미디어 에뮬레이션](/reference/web#media-emulation)을
-참고하세요.
+데스크톱 브라우저입니다: 스케일 팩터 1, 데스크톱 포인터, 평소 유저 에이전트.
+Chromium에서 터치스크린을 에뮬레이트하려면
+[`web({ touchscreen: true })`](/reference/web#touchscreen)를 쓰고, 시뮬레이터나
+에뮬레이터에서 테스트하려면 [mobile 엔진](/mobile)을 쓰세요. 다크 모드와 모션
+감소는 [미디어 에뮬레이션](/reference/web#media-emulation)을 참고하세요.
 
 비디오는 녹화가 시작될 때의 페이지 크기를 유지합니다. 고정 크기 하나면
 `web({ screencast: { size } })`를 설정하세요. [Kernel](/integrations/kernel#recordings)처럼
@@ -298,6 +300,36 @@ Headless Chromium은 타깃이 부여하지 않은 권한을 거부하므로, �
   [`permissions`](/reference/config#permissions)를 참고하세요.
 - `permissions: 'all'`은 타깃 브라우저가 지원하는 모든 권한을
   부여합니다.
+
+## 팝업이나 새 탭 다루기
+
+`screen`은 테스트 전체에서 첫 번째 탭입니다. 앱이 여는 탭은 별도의
+화면입니다. `context.waitForScreen()`은 탭을 여는 스텝을 실행하고 그
+화면을 반환합니다.
+
+```ts title="tests/checkout.e2e.ts"
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
+  const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
+  await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
+  await checkout.getByRole('button', 'Confirm').tap();
+
+  // `screen` is still the tab that opened the popup.
+  await expect(screen.getByRole('status')).toHaveText('Paid');
+});
+```
+
+팝업에는 `navigate()`, `keyboard`, `evaluate()` 등 `screen`의 모든 기능과
+`title()`, `url()`, `close()`가 있습니다. 백그라운드에서 동작하며 탭이
+전환되지 않습니다. `context.screens()`는 열린 탭 목록을 반환하고,
+`context.newScreen(url)`은 새 탭을 엽니다 (URL이 없으면 빈 탭).
+
+에이전트는 활성 탭에서 동작합니다. 여기서는 여전히 첫 번째 탭입니다.
+팝업에서 동작해야 하는 `agent.act` 앞에는 `checkout.activate()`를
+호출하세요. [`context` 레퍼런스](/reference/context)를 참고하세요.
 
 ## 다음
 

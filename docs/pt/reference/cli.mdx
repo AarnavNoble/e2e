@@ -1119,31 +1119,66 @@ impresso no stderr como `CODE: message`, também com `json`.
   inicialização. Um membro que um hook com falha, um predecessor com falha ou
   a interrupção da execução impediu de começar não rodou.
 
-Com `--ai-trace`, a execução também escreve `<output>/ai-trace.json`, um
-banco de dados do devtools do AI SDK. Ele tem uma execução por passo do
-agente e uma entrada por ida e volta ao modelo: o prompt exato, as definições
-de ferramentas, a resposta, o uso e os metadados do provedor. As observações
-nele já vêm com os dados sensíveis ocultados, e os bytes de imagens e
-arquivos inline viram contagens de bytes. Leia o arquivo com
-[unbox-ai](https://github.com/e2e-inc/unbox-ai) para ver os prompts, as
-chamadas de ferramenta e o uso de tokens:
+Com `--ai-trace`, a execução escreve traces do
+[OpenTelemetry](https://opentelemetry.io) em `<output>/ai-trace.json` como uma
+linha de JSON OTLP. As chamadas ao modelo usam as
+[convenções semânticas de GenAI](https://github.com/open-telemetry/semantic-conventions-genai).
+
+Instale `@e2e-dev/otel` e `ai@^7.1.4` para usar `--ai-trace`. O runner carrega
+o gravador apenas quando você ativa o tracing de IA. Se o pacote estiver
+ausente, o comando sai com código 2 antes de os testes começarem. Execuções no
+mesmo processo excluem chamadas sem relação feitas pelo host.
 
 <CodeGroup>
 ```bash npm
-npx unbox-ai runs .e2e/ai-trace.json
-npx unbox-ai summary .e2e/ai-trace.json --run 0
+npm install -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash pnpm
-pnpm dlx unbox-ai runs .e2e/ai-trace.json
-pnpm dlx unbox-ai summary .e2e/ai-trace.json --run 0
+pnpm add -D @e2e-dev/otel ai@^7.1.4
 ```
 
 ```bash bun
-bunx unbox-ai runs .e2e/ai-trace.json
-bunx unbox-ai summary .e2e/ai-trace.json --run 0
+bun add -d @e2e-dev/otel ai@^7.1.4
 ```
 </CodeGroup>
+
+Cada tentativa de teste que chama o modelo recebe um trace.
+
+| Span | Contém |
+| --- | --- |
+| `<test title>` | A tentativa. Agentes nomeados acrescentam ` · as <agent>`. Novas tentativas acrescentam ` · attempt <n>`, começando em 2. |
+| `agent.act "<label>"` e outros passos do agente | Um passo. |
+| `invoke_agent <functionId>` ou `invoke_agent <model>` | Uma geração, com o primeiro prompt, a saída final e o uso total de tokens. O nome usa `telemetry.functionId` quando definido e o ID do modelo caso contrário. |
+| `step <n>` | Uma rodada de uma geração: uma chamada ao modelo e as ferramentas que ele pediu. |
+| `chat <model>` | Uma chamada ao modelo com instruções de sistema, mensagens de entrada e saída, definições de ferramentas, uso de tokens, motivo de término e metadados do provedor. Citações aparecem em `ai.response.sources`. |
+| `execute_tool <tool>` | Uma ferramenta que o agente rodou, com os argumentos e o resultado dela. |
+
+Para listar os spans em ordem e ler uma resposta do modelo, defina `SPAN_ID` como o ID de um span `chat` do primeiro comando.
+
+```bash
+jq -r '[.resourceSpans[].scopeSpans[].spans[]] | sort_by(.startTimeUnixNano | tonumber)[] | [.spanId, .name, (.status.code // 0)] | @tsv' .e2e/ai-trace.json
+jq -r --arg id "$SPAN_ID" '.resourceSpans[].scopeSpans[].spans[] | select(.spanId == $id) | .attributes[] | select(.key == "gen_ai.output.messages") | .value.stringValue' .e2e/ai-trace.json
+```
+
+Todo span de um teste carrega `e2e.test.title`, `e2e.test.id`,
+`e2e.test.attempt` (baseado em zero) e `e2e.target`. Os spans de um passo
+acrescentam `e2e.step.api` e `e2e.step.label`. Os bytes de imagens e arquivos
+inline viram contagens de bytes.
+
+O e2e oculta segredos em nomes de atributos, chaves JSON e texto. Se dois nomes
+ficarem idênticos, o e2e acrescenta ` (2)` ao segundo para que ambos os valores
+sobrevivam. Ele ignora atributos numéricos que o exportador OTLP não consegue
+codificar com segurança e substitui valores estruturados ilegíveis por
+`[content omitted]`. Se o trace não puder ser gravado, a execução relata
+`REPORT_WRITE_FAILED` e ainda grava o relatório de testes.
+
+Para carregar o trace em um visualizador, envie o arquivo por POST para o receptor JSON OTLP/HTTP dele.
+
+```bash
+curl -X POST -H 'Content-Type: application/json' \
+  --data-binary @.e2e/ai-trace.json http://localhost:4318/v1/traces
+```
 
 - Um passo reproduzido não faz chamada ao modelo e não deixa trace de IA.
   Adicione `--no-cache` para capturar o fluxo inteiro no trace ou descartar a

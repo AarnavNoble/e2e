@@ -19,8 +19,8 @@ e2e는 웹과 모바일 앱을 위한 오픈소스 테스트 프레임워크입�
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -41,9 +41,10 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 ## 동작 방식
 
 - **타깃.** 테스트를 한 번 작성해 Chromium, Firefox, WebKit, iOS 시뮬레이터,
-  Android 에뮬레이터에서 실행합니다. [웹 엔진](/web)은 Playwright로
-  브라우저를 구동하고, [모바일 엔진](/mobile)은 agent-device로 디바이스를
-  구동하며, [자체 엔진을 연결](/writing-an-engine)할 수도 있습니다.
+  Android 에뮬레이터에서 실행합니다. [웹 엔진](/web)은 CDP로 Chromium을
+  구동하고 (Firefox와 WebKit은 Playwright로 구동), [모바일 엔진](/mobile)은
+  agent-device로 디바이스를 구동하며, [자체 엔진을 연결](/writing-an-engine)할
+  수도 있습니다.
 - **에이전트 스텝.** `agent.act`는 목표를 완료하고, `agent.assert`,
   `agent.waitFor`, `agent.extract`는 화면을 검사합니다.
   [구독](/subscriptions), [API 키, 또는 로컬 모델](/models)을 가져오면

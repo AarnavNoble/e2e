@@ -83,16 +83,32 @@ ya da giriş yapıldığını gösteren bir öğeyi doğrula.
 | Bir oturum adını yalnızca tek bir setup bildirebilir | Toplama hatası |
 | Setup gövdesi bildirdiği her adı kaydetmeli | Oturum sözleşmesi hatası |
 | Bildirilmemiş oturum adlarını kaydetme | Oturum sözleşmesi hatası |
-| Hedef motor durumu kaydetmeyi ve geri yüklemeyi desteklemeli | Setup kaydetmeye çalışınca `UNSUPPORTED_CAPABILITY` ile başarısız olur (her denemede yeni açılan bulut tarayıcıları oturum kaydedemez) |
+| Hedef motor durumu kaydetmeyi ve geri yüklemeyi desteklemeli | Setup kaydetmeye çalışınca `UNSUPPORTED_CAPABILITY` ile başarısız olur (her denemede yeni açılan bulut tarayıcıları ve `storage` desteği olmayan barındırılan mobil `DeviceProvider` sağlayıcıları oturum kaydedemez) |
 
 Bir setup başarısız olursa onun oturumuna bağlı testler atlanır, bağımsız
 testler çalışmaya devam eder.
 
 Tarayıcılarda bir oturum cookie'leri, localStorage'ı ve IndexedDB'yi yakalar
-(sunucu ya da veritabanı durumunu değil). Oturumu geri yüklemek bir sayfa
-açmaz, bu yüzden her testin başında yine `screen.navigate()` çağır. Oturumlar
-tek bir çalıştırma boyunca yaşar, diskte yalnızca bellekte tutulan bir anahtarla
-şifrelenir ve temizlik sırasında silinir. Bkz. [Oturumlar](/reference/security#sessions).
+(sunucu ya da veritabanı durumunu değil). Yerel mobil simülatörlerde ve
+emülatörlerde ise bir oturum uygulamanın kalıcı verilerini yakalar: iOS'ta
+uygulama kapsayıcısı, App Groups, tercihler ve simülatör genelindeki keychain
+(bunun için ayrı test simülatörleri kullan); Android'de hata ayıklanabilir
+derlemeler için ya da root'lu emülatörlerde `/data/data/<package>` (Android
+Keystore anahtarları cihaza bağlı kalır, bu yüzden Keystore ile şifrelenmiş
+uygulamalar `workers: 1` gerektirir). Oturum kullanan mobil target'ların, her
+worker cihazında zaten kurulu bir ters DNS `app.bundleId` değerine ihtiyacı
+vardır ve bir denemede kaydedilen ya da geri yüklenen durum o deneme bitince
+temizlenir.
+
+Oturumu geri yüklemek bir sayfa açmaz ya da uygulamayı başlatmaz. Her teste
+web'de `screen.navigate()`, mobilde `app.open()` ile başla. Yerel Android
+cihazlarda `session.save()`, tutarlı bir snapshot almak için uygulamayı
+durdurur. Oturumu `test.setup` sonunda kaydet ya da sonraki doğrulamalardan
+önce `app.open()` çağrısını yinele.
+
+Oturumlar tek bir çalıştırma boyunca yaşar, diskte yalnızca bellekte tutulan
+bir anahtarla şifrelenir ve temizlik sırasında silinir. Bkz.
+[Oturumlar](/reference/security#sessions).
 
 ## Kimlik bilgileri
 
@@ -296,17 +312,17 @@ oturuma karşılık gelir. Personalar ayrı oturum gerektirmiyorsa bunun yerine
 
 ## Tek testte iki kullanıcı
 
-`context.create()` bir teste ikinci bir kullanıcı ekler: aynı tarayıcıda, kendi
-cookie'leri, `screen` ve `agent` nesneleri olan ayrı bir tarayıcı bağlamı.
-Başlayacağı kayıtlı oturumun adını ver ve o oturumu testin `sessions`
-seçeneğine yaz, böylece setup testi önce çalışır.
+Ayrı bir `screen` ve `agent` nesnesiyle ikinci bir kullanıcı eklemek için
+`launch` fixture'ını kullan. İkinci kullanıcının kayıtlı oturumunu `sessions`
+listesine yaz, böylece onun setup testi önce çalışır. O oturumu `launch`
+çağrısına ver.
 
 ```ts title="tests/review.e2e.ts"
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, context }) => {
-  const reviewer = await context.create({ name: 'reviewer', session: 'reviewer' });
+test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] }, async ({ screen, launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
   await screen.navigate('/documents/42');
   await reviewer.screen.navigate('/documents/42');
 
@@ -317,16 +333,17 @@ test('a reviewer sees the comment', { session: 'author', sessions: ['reviewer'] 
 });
 ```
 
-- `session` verilmezse yeni bağlam, tarayıcı ve Electron hedeflerinde çıkış yapmış olarak başlar.
-- Rapor, adımlarını ve videosunu `name` altında listeler. Bağlam testle birlikte
-  kapanır.
-- Web, Electron ve mobil hedeflerde çalışır. Electron ve mobil oturum
-  kaydetmediği için `session` orada uygulanmaz: Electron'un ikinci süreci boş
-  veriyle başlar, mobil ise hedefin havuzundan boştaki başka bir cihazı, o
-  cihazda hangi uygulama verisi varsa onunla alır. Masaüstü hedefleri bunu
-  desteklemez.
+- `session` ya da `storage` vermediğin sürece tarayıcı bağlamları çıkış yapmış
+  olarak başlar.
+- Mobilde yeni bağlam, yerel havuzdan boştaki başka bir cihazı alır. O cihazda
+  [uygulama verilerini geri yüklemek](/reference/mobile#session-storage) için
+  `session` ver. `session` ya da `storage` olmadan cihazdaki mevcut uygulama
+  verileri korunur.
 
-Ad kuralları ve hatalar için bkz. [`context.create`](/reference/context#create).
+Rapor, `reviewer` kullanıcısının adımlarını ve videosunu `reviewer` altında
+listeler. Test her iki bağlamı da otomatik olarak kapatır. Ad kuralları,
+desteklenen motorlar ve başka bir target üzerinde başlatma için
+[`launch` başvurusu](/reference/context#launch) sayfasına bak.
 
 ## Sıradaki adımlar
 

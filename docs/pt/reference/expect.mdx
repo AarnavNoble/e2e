@@ -272,6 +272,26 @@ existe, então `not.toContainText(['Deleted'])` falha enquanto alguma
 correspondência contiver `Deleted`.
 </Note>
 
+Ambas as formas de lista verificam a ordem. Para verificar uma lista completa de
+strings exatas normalizadas em qualquer ordem, leia cada linha da lista
+desejada com [`allTextContents()`](/reference/screen#alltextcontents) e compare
+cópias ordenadas com [`toEqual`](#toequal). Cada string precisa aparecer o
+número esperado de vezes. Essa comparação rejeita linhas extras e não
+corresponde a substrings nem a expressões regulares.
+
+`allTextContents()` não espera. Espere a página confirmar que a lista atual
+terminou de carregar. Fazer polling só nas linhas pode passar antes de o lote
+final chegar. No exemplo abaixo, `Items loaded` aparece apenas depois desse
+lote. Uma única leitura pode perder linhas em uma lista paginada ou
+virtualizada.
+
+```ts
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
+expect([...actual].sort()).toEqual(['Beta', 'Alpha'].sort());
+```
+
 #### `toHaveValue`
 
 Espera pelo valor de um controle, comparado como está.
@@ -295,6 +315,10 @@ await expect(screen.getByLabel('Search')).toHaveValue('');
   `slider` ou `spinbutton` sem nenhum dos dois é lido como `''`, e qualquer
   outro widget sem nenhum dos dois, como um `<progress>` indeterminado, não
   tem valor e é recusado.
+- Na web, um `textbox` ou `searchbox` que não é um controle de formulário
+  nativo nem um editor lê o texto renderizado dele. Um `combobox` assim lê o
+  texto do conteúdo dele, então um combobox somente de seleção lê a opção que
+  exibe.
 - Em um dispositivo, um nó lê o valor de acessibilidade que a plataforma
   informa. O Android descarta o valor de um nó não editável quando esse valor
   repete o rótulo do nó.
@@ -848,14 +872,24 @@ expect(created).toBeOK();
   sem as credenciais, a query ou o fragmento dessa URL. Uma URL que não seja
   absoluta com `http` ou `https` fica de fora. O corpo nunca é lido.
 - Um número de status e outros tipos que não são `WebResponse` não compilam, e
-  `WebResponse | undefined` sob `strictNullChecks` também não. Um valor tipado
-  como `any` compila. Em um helper genérico, tipe o parâmetro como
-  `WebResponse`: `R extends WebResponse` não compila.
+  `Response | undefined` sob `strictNullChecks` também não. Um valor tipado
+  como `any` compila. Em uma função auxiliar genérica, tipe o parâmetro como
+  `Response | WebResponse`.
 - Em tempo de execução, um objeto com um `status` numérico e uma `url` do tipo string
   é verificado como resposta. Um valor com um desses campos ausente ou de outro
   tipo falha como `ASSERTION_FAILED`, inclusive negado.
-- Para esperar por um status 2xx, faça polling da chamada:
-  `await expect.poll(() => request.get('/api/jobs/7')).toBeOK()`.
+- Para fazer polling de um status 2xx em um endpoint que suporta `HEAD`, use
+  `await expect.poll(() => request.head('/api/jobs/7')).toBeOK()`.
+  Se você precisar de `GET` mas verificar só o status, cancele cada corpo antes
+  de retornar a resposta para que novas tentativas não deixem streams abertos.
+
+  ```ts
+  await expect.poll(async () => {
+    const response = await request.get('/api/jobs/7');
+    await response.body?.cancel();
+    return response;
+  }).toBeOK();
+  ```
 
 #### Mensagens de falha
 

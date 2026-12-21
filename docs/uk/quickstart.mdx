@@ -1,6 +1,6 @@
 ---
 title: Швидкий старт
-description: "Встановіть e2e й запустіть перший end-to-end тест за кілька хвилин одним промптом для кодинг-агента, такого як Claude Code чи Cursor, або крок за кроком через npx e2e init."
+description: "Налаштуйте e2e з кодинг-агентом або через npx e2e init. Оберіть наявну підписку, іншого провайдера або тести лише на локаторах, перш ніж писати перший тест."
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `Налаштуй end-to-end тести e2e у цьому проєкті. Документація: \`https://e2e.com/docs/quickstart.md\`
 
-1. Запусти \`npx e2e init --yes\` (або відповідну команду pnpm чи bun для цього проєкту). Вона створить вебконфіг із Vercel AI Gateway, приклад тесту, e2e скіл, рядок у файлах \`AGENTS.md\` і \`CLAUDE.md\`, який вказує на скіл, і конфіг MCP. Залежності команда ще не встановлює.
-2. Прочитай e2e скіл (\`npx e2e guide\` виводить його повністю, \`npx e2e guide <topic>\` виводить окрему тему) і дотримуйся його на кожному кроці нижче.
-3. Налаштуй таргет для цього застосунку. Для вебзастосунку вкажи його URL і команду запуску dev-сервера. Для застосунку на iOS або Android заміни @e2e-dev/web на @e2e-dev/mobile і перепиши приклад тесту під мобільний рушій.
-4. Запитай мене, яку модель використовувати для агента: підписку ChatGPT, GitHub Copilot, OpenCode Console або SuperGrok, ключ API чи локальну модель. Налаштуй її за допомогою пакета відповідного провайдера. Якщо потрібно увійти в акаунт, дай мені команду \`npx e2e login\` і зачекай на моє підтвердження.
-5. Встанови залежності, запусти приклад тесту й виправляй помилки налаштування, доки він не пройде.
-6. Напиши один тест для найважливішого сценарію користувача в цьому застосунку, запусти його й допрацьовуй, доки він не пройде.`;
+1. Збережи обраного мною або вже налаштованого провайдера. Якщо я ще не обрав, запитай, який вхід використати (Claude Code, Codex, GitHub Copilot або іншу підписку), перш ніж пропонувати локальну модель чи доступ через API. Зупинись і зачекай на мою відповідь, перш ніж щось налаштовувати чи писати тести. Використовуй режим лише на локаторах тільки на мій явний запит, навіть якщо ключа API немає.
+2. Для нового конфігу запусти \`npx e2e init --yes --gateway <id>\` (або відповідну команду pnpm чи bun). Обери \`<id>\` зі списку \`e2e init --help\` або передай \`--gateway none\` для тестів лише на локаторах. Для iOS або Android додай \`--engine mobile\`.
+3. Дотримуйся e2e скілу (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` або \`node_modules/e2e/skills/e2e/SKILL.md\`). Налаштуй провайдера за потреби й встанови відсутні залежності. Якщо мені потрібно увійти в акаунт, покажи команду й зачекай на мене.
+4. Налаштуй таргет для цього застосунку. Для вебу вкажи URL і команду запуску dev-сервера. Для мобільного застосунку адаптуй приклад із Settings під цей застосунок.
+5. Запусти приклад і виправляй помилки налаштування, доки він не пройде.
+6. Протестуй головний сценарій користувача. Для дій агента надавай перевагу \`agent.act\`. Перевір результат локатором і запускай тест, доки він не пройде.`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -106,8 +106,8 @@ export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 import { expect } from 'e2e';
 import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, screen }) => {
-  await app.open('/');
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.locator('body')).toBeVisible();
 });
 ```
@@ -232,8 +232,8 @@ test('Settings opens', async ({ app, screen }) => {
 import { expect } from 'e2e';
 import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -249,18 +249,18 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
 import { expect } from 'e2e';
 import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, context }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(context.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` запускає застосунок заново, щоб кожен тест починався з чистого
-  стану, а не з екрана, де зупинився попередній. `context.locator` приймає
-  [селектори agent-device](/mobile#control-the-device).
+  Кожен тест запускає застосунок заново перед першим кроком, щоб починатися з
+  чистого стану, а не з екрана, де зупинився попередній. `screen.locator`
+  приймає [селектори agent-device](/mobile#control-the-device).
   </Tab>
 </Tabs>
 

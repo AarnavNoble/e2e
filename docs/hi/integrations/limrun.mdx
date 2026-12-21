@@ -1,7 +1,7 @@
 ---
 title: Limrun पर मोबाइल ऐप्स टेस्ट करें
 sidebarTitle: Limrun
-description: मोबाइल ऐप के टेस्ट होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर चलाएँ।
+description: "@e2e-dev/limrun के साथ Limrun के होस्टेड iOS सिम्युलेटर और Android एम्युलेटर पर e2e मोबाइल ऐप टेस्ट चलाएँ, जो आपका ऐप इंस्टॉल करता है और हर डिवाइस क्लीनअप करता है।"
 "og:image": "https://e2e.com/docs/images/og/integrations/limrun.png?v=9be019105e"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/limrun.png?v=9be019105e"
 ---
@@ -89,7 +89,7 @@ test('corrects an empty submission', async ({ app, screen }) => {
   await screen.getByTestId('greet').click();
   await expect(screen.getByText('Hello, Ada!', { exact: true })).toBeVisible();
   await expect(screen.getByText('Enter a name first.', { exact: true })).not.toBeVisible();
-  await app.screenshot('greeting');
+  await screen.screenshot('greeting');
 });
 ```
 
@@ -129,9 +129,11 @@ bunx e2e run --video
 | `android.osVersion` | `15` | Android का मेजर वर्शन, जो शेड्यूलिंग के लिए हिंट की तरह माँगा जाता है। |
 
 हर वर्कर को टेस्ट रनर पर एक अलग agent-device daemon और एक Limrun इंस्टेंस मिलता
-है। daemon ऐप कंट्रोल और रिकॉर्डिंग के लिए agent-device का Limrun ड्राइवर
-इस्तेमाल करता है। इंटीग्रेशन वही agent-device वर्शन पिन करता है जो मोबाइल इंजन
-करता है, और डिवाइस अलॉट करने से पहले यह चेक करता है।
+है। daemon ऐप कंट्रोल और रिकॉर्डिंग के लिए agent-device का Limrun प्लगइन
+(`@agent-device/limrun`) अपनी अलग होम डायरेक्टरी से लोड करता है, इसलिए
+`~/.agent-device` में कुछ भी इंस्टॉल नहीं होता। इंटीग्रेशन वही agent-device
+और प्लगइन वर्शन पिन करता है जो मोबाइल इंजन करता है, और डिवाइस अलॉट करने से पहले
+दोनों चेक करता है।
 
 डिवाइस को पाँच मिनट के अंदर तैयार होना और इंस्टॉलेशन पूरा करना होता है।
 सेटअप फ़ेल हो, तो प्रोवाइडर क्लीनअप करता है। रन ख़त्म हो या इंटरप्ट हो, तो इंजन
@@ -160,6 +162,6 @@ Limrun का iOS ट्रांसपोर्ट `locator.press('Enter')` ज
     ऐप लॉन्च, परमिशन और मोबाइल लोकेटर कॉन्फ़िगर करें।
   </Card>
   <Card title="मोबाइल API" icon="code" href="/reference/mobile">
-    डिवाइस फ़िक्स्चर और प्रोवाइडर कॉन्ट्रैक्ट देखें।
+    `context` पर डिवाइस मेथड और प्रोवाइडर कॉन्ट्रैक्ट देखें।
   </Card>
 </CardGroup>

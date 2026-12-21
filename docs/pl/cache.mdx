@@ -44,8 +44,8 @@ weryfikujące. Jedno sprawdzenie na końcu potwierdza wszystkie wcześniejsze
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('adds an item', async ({ app, agent, screen }) => {
-  await app.open('/cart');
+test('adds an item', async ({ agent, screen }) => {
+  await screen.navigate('/cart');
 
   await agent.act('add one item to the cart');
 
@@ -56,8 +56,8 @@ test('adds an item', async ({ app, agent, screen }) => {
 | Liczy się jako weryfikacja | Nie liczy się |
 | --- | --- |
 | `expect(locator).toHaveText(...)` i inne matchery locatorów | `expect(value).toBe(...)` na zwykłej wartości |
-| `expect(browser).toHaveURL(...)` i inne asercje silnika | `expect.poll(...)` |
-| `locator.waitFor()`, `browser.waitForURL()` | `locator.textContent()` i inne odczyty |
+| `expect(screen).toHaveURL(...)` i inne asercje silnika | `expect.poll(...)` |
+| `locator.waitFor()`, `screen.waitForURL()` | `locator.textContent()` i inne odczyty |
 | `agent.assert(...)`, `agent.waitFor(...)` | `agent.extract(...)`, kolejne `act` albo samo przejście testu |
 
 W raporcie JSON `step.cache.write` mówi, co stało się z wpisem:
@@ -69,7 +69,7 @@ W raporcie JSON `step.cache.write` mówi, co stało się z wpisem:
 | `unconfirmed` | Niezapisany, bo po kroku nie przeszło żadne sprawdzenie weryfikujące. |
 | `evicted` | Usunięty, bo odtworzenie się nie powiodło, wymagało naprawy albo nie zostało potwierdzone przed błędem. |
 | `no-change` | Niezapisany, bo nie zmieniła się żadna widoczna kontrolka ani trasa (obejmuje to też kroki, które działają tylko na [iframie z innego originu](/reference/web#framelocator)). Taki krok działa na żywo w każdym przebiegu. |
-| `not-written` | Niezapisany, bo store cache'u go odrzucił (na przykład z powodu przekroczenia limitu rozmiaru). |
+| `not-written` | Niezapisany, bo store cache'u go odrzucił albo nie udało się go zapisać (na przykład z powodu przekroczenia limitu rozmiaru). |
 
 Jeśli test zakończy się błędem w trakcie, e2e i tak zapisuje wcześniejsze
 kroki, które zostały już potwierdzone, a wpis, którego odtworzenie się nie
@@ -100,7 +100,7 @@ parametrów i agenta. Cache miss wystąpi, jeśli:
 - zmienisz treść polecenia albo zwykły parametr,
 - przełączysz się na innego agenta albo zmienisz jego `context` /
   `agentContext`,
-- zmienisz silnik albo `projectId` lub `app.identity`.
+- zmienisz silnik albo `projectId`, `app.identity` lub `app.environment`.
 
 Ani zmiana modelu, ani aktualizacja silnika **nie** unieważnia twojego cache'u.
 Użyj `--no-cache`, gdy chcesz sprawdzić, jak radzi sobie nowy model.
@@ -120,12 +120,18 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 Używaj `unique()` dla danych, które scenariusz wpisuje albo wyświetla, a
 zwykłych parametrów dla wartości, od których zależy, jaką ścieżką pójdzie
 scenariusz (na przykład nazwy planu). Nie używaj wartości `unique()` wewnątrz wartości
-innego parametru, bo wtedy e2e nie nagra tego kroku.
+innego parametru, bo wtedy e2e nie nagra tego kroku. Więcej o dopasowywaniu
+`unique()` w wynikach narzędzi projektu tylko do odczytu znajdziesz w
+[Przebiegi z cache'u](/tools#cached-runs).
 
-Dla URL-i preview, które zmieniają się przy każdym deployu, ustaw
-[`app.identity`](/reference/config#the-app-under-test), żeby nagrania
-pozostały ważne we wszystkich preview. Na urządzeniach mobilnych odtwarzanie
-rozpoznaje ekrany po
+Dla URL-i preview, które zmieniają się przy każdym deployu, ustaw stabilne
+[`app.identity`](/reference/config#identity). Żeby ponownie używać nagrań z
+`localhost`, użyj tej samej tożsamości lokalnie i ustaw
+[`app.environment`](/reference/config#environment) na `'test'` na preview.
+Jeśli oba przebiegi współdzielą cache, użyj [`cache: 'read-only'`](#modes)
+na preview, żeby nie mogło nadpisać ani usunąć lokalnych nagrań.
+
+Na urządzeniach mobilnych odtwarzanie rozpoznaje ekrany po
 [tytule ekranu](/reference/mobile#replay-cache-on-a-device).
 
 ## Uruchamiaj test ponownie w trakcie poprawek
@@ -183,7 +189,7 @@ sama trasa, a `?tab=notes` i `?tab=billing` albo `/products/a` i
 
 Strony na własnym originie twojej aplikacji są porównywane tylko po
 ścieżce, więc nagrania działają na różnych URL-ach preview, które mają
-wspólne `app.identity`.
+wspólne `app.identity` i `app.environment`.
 </Accordion>
 
 <Accordion title="Jak sprawdzenie końcowe weryfikuje ekran">
@@ -257,27 +263,35 @@ bunx e2e run --no-cache
 
 Nagranie jest oznaczane jako `truncated`, jeśli krok wykonał więcej niż 50
 akcji, wpisał ciąg dłuższy niż 4096 znaków (albo bezpośrednio zarejestrowany
-sekret) lub wszedł w interakcję z kontrolką, która nie miała użytecznego
-opisu.
+sekret), wszedł w interakcję z kontrolką bez użytecznego opisu albo wykonał
+akcję w kontenerze, którego nazwa zawiera — w 80 znakach porównywanych przy
+odtwarzaniu — sekret poznany przez przebieg po odczytaniu ekranu.
 
-Niektórych akcji nie da się bezpiecznie odtworzyć. Są oznaczane jako `gap`,
-więc zamiast tego obsługuje je agent na żywo:
+Niektórych akcji nie da się bezpiecznie odtworzyć i są oznaczane jako `gap`.
+Nagrywanie zatrzymuje się na pierwszej luce. e2e nie zapisuje nic po niej,
+a podczas odtwarzania w tym miejscu przekazuje sterowanie agentowi na żywo.
+Luką jest:
 
-- wywołanie modyfikującego [narzędzia projektu](/tools) albo narzędzia,
-  które odczytuje [`services`](/tools#use-a-service-from-a-tool),
+- modyfikujące [narzędzie projektu](/tools), narzędzie projektu tylko do
+  odczytu, którego wywołania nie da się odtworzyć
+  ([Przebiegi z cache'u](/tools#cached-runs)), albo narzędzie dostarczone
+  przez [własny executor](/executors#replay-cache),
 - wpisanie wartości, którą agent odczytał z ekranu (np. świeżo
   wygenerowanego kodu jednorazowego albo tokenu), wyliczył z bieżącej daty
-  albo odczytał ze zrzutu ekranu,
-- wpisanie wartości, którą [narzędzie](/tools) zwróciło w tym kroku albo
-  podało w komunikacie błędu.
-  Gdy narzędzia kroku zwrócą więcej niż 1024 różne wartości, pojedynczy ciąg
-  dłuższy niż 16 384 znaki albo wynik, którego nie da się zserializować do
-  JSON-a, każda wpisana wartość, której nie podają wprost polecenie ani
-  `params`, jest luką.
+  albo odczytał ze zrzutu ekranu.
 
-Wartości przekazane w poleceniu albo w `params` odtwarzają się normalnie.
-Podobnie wartości złożone przez agenta, chyba że wyniki narzędzi w tym
-kroku były za duże, żeby zachować je w całości. W polu kodu jednorazowego,
+W trybie `--strict-cache` każda z tych luk kończy się błędem
+`REPLAY_MISSING`.
+
+Nagrania utworzone przed `e2e` 0.27.0 pomijają narzędzia tylko do odczytu i
+odtwarzają wpisany z nich tekst bez wywoływania narzędzia. Aby nagrać krok
+ponownie, usuń jego plik z [katalogu cache'u](/reference/config#cache),
+usuń jego wpis we własnym `cache.store` albo uruchom `e2e cache clear`.
+Starsza wersja `e2e` traktuje nagranie zawierające wywołanie narzędzia jako
+nieprawidłowy wpis (`REPLAY_STALE` w trybie `--strict-cache`).
+
+Wartości przekazane w poleceniu albo w `params` odtwarzają się normalnie,
+podobnie jak wartości złożone przez agenta. W polu kodu jednorazowego,
 a także w aktywnym polu w kroku, w którym takie pole się pojawiło, odtwarza
 się tylko cała wartość, która ma co najmniej dwa znaki i jest podana wprost
 w poleceniu albo w `params`. Kody wpisywane w osobne pola na cyfry są luką
@@ -287,9 +301,12 @@ od pierwszego znaku.
 
 Każdy wpis to plik JSON w `.e2e/cache/`, który zawiera nagrane akcje, opisy
 elementów docelowych, wpisany tekst, krótkie podsumowanie i oczekiwane
-sprawdzenia stanu końcowego. Nagrania nigdy nie przechowują promptów,
-transkryptów, zrzutów ekranu, drzew DOM ani wartości sekretów (przy
-wypełnieniu pola sekretem zapisywana jest tylko nazwa sekretu).
+sprawdzenia stanu końcowego. Dla wywołania
+[narzędzia projektu tylko do odczytu](/tools#cached-runs) zapisuje nazwę
+narzędzia, jego dane wejściowe oraz hash jego wyniku (nie sam wynik).
+Nagrania nigdy nie przechowują promptów, transkryptów, zrzutów ekranu, drzew
+DOM ani wartości sekretów (przy wypełnieniu pola sekretem zapisywana jest
+tylko nazwa sekretu).
 
 <Warning>
 Wpisane wartości, które nie są sekretami, są przechowywane dosłownie.
@@ -348,8 +365,8 @@ używa `read-only`, więc odtwarza zacommitowane wpisy bez ich modyfikowania.
 
 Lokalne przebiegi nie zaśmiecają twojego diffa w Gicie: e2e przepisuje
 plik cache'u tylko wtedy, gdy krok zostaje nagrany po raz pierwszy, naprawia
-się po zmianie UI, zostaje usunięty z cache'u albo aktualizacja `e2e`
-zmienia format klucza cache'u.
+się po zmianie UI albo wyniku narzędzia, zostaje usunięty z cache'u albo
+aktualizacja `e2e` zmienia format klucza cache'u.
 
 ## Kończ test błędem przy nieaktualnym nagraniu
 
@@ -380,6 +397,7 @@ CI=1 bunx e2e run --strict-cache
 | Przestało pasować do aplikacji albo zmienił się jego klucz cache'u | Kończy się błędem `REPLAY_STALE`. |
 | Nie istnieje albo nie da się odczytać store'u | Kończy się błędem `REPLAY_MISSING`. |
 | Ma `gap` albo jest `truncated` ([Limity i luki](#limits-and-gaps)) | Kończy się błędem `REPLAY_MISSING`. |
+| Zatrzymuje się na [narzędziu projektu tylko do odczytu](/tools#cached-runs), które rzuciło wyjątek, zmieniło wynik albo zwróciło wynik niepodlegający cache'owaniu | Kończy się błędem `REPLAY_MISSING`. |
 
 Oba błędy kończą się kodem wyjścia 2 bez ponownej próby, a tryb strict
 nigdy nie zapisuje ani nie usuwa plików cache'u. Tylko wbudowany plikowy
@@ -397,6 +415,13 @@ Krok z nagraniem `gap` albo `truncated` nie zadziała w trybie strict,
 niezależnie od tego, ile razy go nagrasz. Przekaż wpisywaną w nim wartość
 przez `params`, podziel go na mniejsze cele albo wykonaj tę część
 wywołaniami `screen`.
+
+Gdy krok zatrzymuje się na narzędziu tylko do odczytu, błąd podaje nazwę
+narzędzia i powód (zmieniony wynik, wyjątek albo wynik niepodlegający
+cache'owaniu) bez wypisywania samego wyniku ani komunikatu błędu. Spraw,
+żeby narzędzie zwracało te same dane w każdym przebiegu, nagraj krok
+ponownie, jeśli zmiana jest trwała, albo wyklucz test z przebiegu w trybie
+strict.
 
 <Note>
 `agent.assert`, `agent.waitFor` i `agent.extract` nigdy nie są nagrywane,

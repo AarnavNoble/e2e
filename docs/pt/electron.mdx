@@ -249,6 +249,10 @@ await screen.mouse.move(0, 0);
   [Use a barra de menus](#use-the-menu-bar).
 - `type` nunca aceita um segredo. Preencha um segredo com `locator.fill()`.
 
+Para testar handlers de toque, ative
+[`electron({ touchscreen: true })`](/reference/electron#touchscreen). Veja na
+referência quais ações enviam entrada de toque e quais continuam no mouse.
+
 ## Use a barra de menus
 
 No macOS, `app.menu` lê e clica na barra de menus do app com os menus

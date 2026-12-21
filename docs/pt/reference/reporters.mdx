@@ -1013,7 +1013,7 @@ cada resultado com falha guarda:
 | --- | --- |
 | `error` | O código, a mensagem, a linha do código-fonte e os detalhes da asserção |
 | `failure` | Os artefatos de tela e de captura de tela, e quaisquer candidatos do localizador |
-| `steps` | As chamadas que levaram à falha. Os `events` de cada passo guardam o que ele fez (`engine`), o que ele consultou em polling (`poll`) e para onde o app foi (`navigation`). Os passos do agente acrescentam `cache` e os turnos recentes do modelo. `observationTruncated: true` significa que pelo menos uma observação semântica ficou incompleta. |
+| `steps` | As chamadas que levaram à falha. Os `events` de cada passo guardam o que ele fez (`engine`), o que ele consultou em polling (`poll`), para onde o app foi (`navigation`) e, em execuções com trace, as requisições de rede observadas enquanto ele rodava (`network`). Os passos do agente acrescentam `cache` e os turnos recentes do modelo. `observationTruncated: true` significa que pelo menos uma observação semântica ficou incompleta. |
 | `appLog` | Os eventos do app capturados. O `step` de cada linha é o `index` do passo dela, ausente antes do primeiro passo. |
 | `artifacts` | Os arquivos capturados |
 

@@ -30,6 +30,8 @@ export default {
 
 ## Referensi
 
+<Fold>
+
 ### `defineConfig`
 
 `defineConfig` mengembalikan konfigurasi yang diterimanya. Gunakan fungsi ini
@@ -56,50 +58,21 @@ export default defineConfig({
 ```
 
 - Seperti `satisfies E2EConfig`, editor akan melengkapi setiap kunci dan
-  kunci tingkat teratas yang tidak dikenal akan menjadi error tipe.
+  kunci tingkat teratas atau target yang tidak dikenal akan menjadi error tipe,
+  termasuk untuk target di dalam variabel.
 - Konfigurasi mempertahankan tipe hasil inferensinya, sehingga `typeof config`
   tetap dapat digunakan sebagai argumen tipe [`test.extend`](/reference/test#test-extend).
 - Semua aturan di bawah ditegakkan saat runner memproses konfigurasi, bukan
   saat `defineConfig` dipanggil.
 
 ```ts
-export function defineConfig<
-  const Config extends E2EConfig<ServiceValues<Services>>,
-  Services extends Readonly<Record<string, Service | undefined>> = {},
->(config: Config & { readonly services?: Services } & { readonly [Key in Exclude<keyof Config, keyof E2EConfig>]: never }): Config;
+// Simplified: the parameter's full type also applies the checks above.
+export function defineConfig<const Config extends E2EConfig>(config: Config): Config;
 ```
 
-### Tingkat teratas
+</Fold>
 
-| Opsi | Tipe | Default |
-| --- | --- | --- |
-| [`projectId`](#projectid) | `string` | nama di `package.json` |
-| [`targets`](#targets) | `Target[]` | wajib |
-| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
-| [`timeout`](#timeout) | `number` | `120000` |
-| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
-| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`expect`](#expect) | `object` | [Lihat default](#expect) |
-| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
-| [`retries`](#retries) | `number` | `0`, `1` in CI |
-| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
-| [`maxDuration`](#maxduration) | `number` | - |
-| [`workers`](#workers) | `number` | setengah jumlah core, `1` di CI |
-| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
-| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
-| [`output`](#output) | `string` | `'.e2e'` |
-| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | di samping file tes |
-| [`artifacts`](#artifacts) | `ArtifactsConfig` | lokal saja |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
-| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`, tanpa model |
-| [`filters`](#filters) | `TestFilter[]` | - |
-| [`services`](#services) | `Record<string, Service \| undefined>` | - |
-| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, `'read-only'` di CI |
-| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
-| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
-| [`telemetry`](#telemetry) | `boolean` | `true` |
-| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
+### Tingkat teratas
 
 - Kunci yang tidak dikenal pada tingkat mana pun menghasilkan `INVALID_CONFIG`.
   Tidak ada kunci `app` tingkat teratas: setiap target mendeklarasikan
@@ -123,6 +96,39 @@ export default {
   ...(process.env.CACHE_URL === undefined ? {} : { cache: { store: createStore(process.env.CACHE_URL) } }),
 } satisfies E2EConfig;
 ```
+
+<Fold>
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| [`projectId`](#projectid) | `string` | nama di `package.json` |
+| [`targets`](#targets) | `Target[]` | wajib |
+| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
+| [`timeout`](#timeout) | `number` | `120000` |
+| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
+| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
+| [`expect`](#expect) | `object` | [Lihat default](#expect) |
+| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
+| [`retries`](#retries) | `number` | `0`, `1` in CI |
+| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
+| [`failOnAppError`](#failonapperror) | `boolean` | `false` |
+| [`maxDuration`](#maxduration) | `number` | - |
+| [`workers`](#workers) | `number` | setengah jumlah core, `1` di CI |
+| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
+| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
+| [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | di samping file tes |
+| [`artifacts`](#artifacts) | `ArtifactsConfig` | lokal saja |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
+| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`, tanpa model |
+| [`filters`](#filters) | `TestFilter[]` | - |
+| [`services`](#services) | `Record<string, Service \| undefined>` | - |
+| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, `'read-only'` di CI |
+| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
+| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
+| [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 #### `projectId`
 
@@ -318,6 +324,40 @@ Tes yang dilewati setelah `expect.soft` gagal tidak memerlukan opsi ini:
 hal tersebut [menggagalkan percobaan](/reference/test#members).
 </Note>
 
+#### `failOnAppError`
+
+Menggagalkan tes dengan `APP_ERROR` saat aplikasi melempar error yang tidak
+tertangkap selama tes berjalan.
+
+```ts
+failOnAppError: true, // default: false
+```
+
+- Menghitung apa yang dibaca [`app.errors`](/reference/app#errors), pada
+  konteks milik tes sendiri dan setiap klien yang dibukanya dengan
+  [`launch`](/reference/context#launch). `console.error` tidak dihitung.
+- e2e memeriksa setelah isi tes, hook `afterEach`, dan teardown fixture, serta
+  menutup klien yang dibiarkan terbuka oleh tes terlebih dahulu. Error yang
+  datang setelah pemeriksaan itu tidak dihitung, jadi akhiri tes yang langkah
+  terakhirnya memulai pekerjaan asinkron dengan assertion yang menunggu
+  hasilnya. Tes yang sudah gagal, dilewati, melewati batas waktu, atau
+  terinterupsi tetap mempertahankan hasil tersebut. Saat aplikasi melempar error
+  selama isi tes, screenshot kegagalan menampilkan layar saat isi tes berakhir,
+  sebelum teardown.
+- Pesan menyebutkan jumlah error dan mengutip tiga yang pertama, dengan secret
+  disamarkan.
+- Dicoba ulang di bawah [`retries`](#retries), dan meloloskan tes bertanda
+  [`test.fail`](/reference/test#test-fail). Setiap anggota grup serial diperiksa
+  pada error-nya sendiri.
+- `failOnAppError` milik target mengalahkan milik konfigurasi, dan
+  [`failOnAppError`](/reference/test#failonapperror) milik tes atau grup
+  mengalahkan keduanya.
+- Pada target yang engine-nya tidak melaporkan error, seperti
+  `@e2e-dev/mobile`, tes yang mengaktifkannya gagal dengan
+  `UNSUPPORTED_CAPABILITY`. Begitu pula `launch` klien pada target tersebut.
+- `open_session { test }` pada `e2e mcp` juga menerapkannya. Lihat
+  [Menjalankan tes](/reference/mcp#running-a-test).
+
 #### `maxDuration`
 
 Batas waktu nyata untuk menjalankan tes, dalam milidetik.
@@ -476,6 +516,8 @@ ignoreSnapshots: process.platform !== 'linux', // default: false
   run yang mengaktifkannya, sehingga run berikutnya tanpa opsi ini akan
   menjalankan tes tersebut kembali.
 
+</Fold>
+
 ### targets
 
 Target adalah satu permukaan bernama tempat tes dijalankan: app yang diuji
@@ -489,21 +531,25 @@ targets: [
 ],
 ```
 
-| Opsi | Tipe | Default |
-| --- | --- | --- |
-| [`name`](#name) | `string` | platform |
-| [`engine`](#engine) | `Engine` | wajib |
-| [`app`](#the-app-under-test) | `TargetApp` | - |
-| [`trace`](#trace) | `RecordingMode` | `trace` konfigurasi |
-| [`video`](#video) | `RecordingMode` | `video` konfigurasi |
-| [`fullyParallel`](#fullyparallel) | `boolean` | dari konfigurasi |
-
 - `{ engine: web(), app: { url } }` merupakan target lengkap.
 - Tes yang `platforms`-nya tidak mencantumkan platform target, atau yang
   [`targets`](/reference/test#targets)-nya tidak mencantumkan nama target
   tersebut, akan dilewati di sana. `test.setup` yang diperlukan tes terpilih
   harus dapat dijalankan di sana, jika tidak pemilihan gagal dengan
   `COLLECTION_ERROR`.
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| [`name`](#name) | `string` | platform |
+| [`engine`](#engine) | `Engine` | wajib |
+| [`app`](#the-app-under-test) | `TargetApp` | - |
+| [`needs`](#needs) | `ServiceNeeds` | `{}` |
+| [`trace`](#trace) | `RecordingMode` | `trace` konfigurasi |
+| [`video`](#video) | `RecordingMode` | `video` konfigurasi |
+| [`fullyParallel`](#fullyparallel) | `boolean` | dari konfigurasi |
+| [`failOnAppError`](#failonapperror) | `boolean` | dari konfigurasi |
+
+<Fold>
 
 #### `name`
 
@@ -527,6 +573,44 @@ engine: web({ browser: 'firefox' }),
 ```
 
 Setiap target menggunakan platform yang dideklarasikan engine-nya.
+
+#### `needs`
+
+[`services`](#services) yang digunakan target ini, dikunci berdasarkan namanya
+di `services`. Service dengan `autoStart: false` hanya dimulai saat target yang
+menjalankan tes mencantumkannya di `needs`, atau saat service yang dimulai
+membutuhkannya.
+
+```ts
+targets: [
+  { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+  { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+],
+```
+
+- Teruskan objek service yang sama seperti yang Anda masukkan ke `services`, di
+  bawah kunci yang sama. Salinan seperti `{ ...payments }` tidak cocok.
+- Target melihat service `autoStart: true` ditambah service `autoStart: false`
+  yang dicantumkannya di `needs`. Untuk service `autoStart: false` lainnya, tes,
+  fungsi `env`, dan fungsi tool target tersebut melihat `undefined`, meskipun
+  target atau service lain memulainya pada eksekusi yang sama. Service yang
+  dibutuhkan oleh service yang dicantumkan tidak otomatis terekspos, jadi
+  cantumkan juga jika target memakainya.
+- Mencantumkan service dengan bawaan `autoStart: true` diizinkan, dan tidak
+  mengubah perilaku runtime.
+- Jika `--target` mengecualikan target atau tidak ada tes untuk dijalankan, e2e
+  tidak memulai service di `needs`-nya untuk target tersebut.
+- Untuk menyertakan service secara kondisional, tulis
+  `needs: enabled ? { payments } : {}`. Spread kondisional seperti
+  `...(enabled ? { needs: { payments } } : {})` dan
+  `needs: enabled ? { payments } : undefined` dapat membuat service tetap
+  bertipe terdefinisi di fungsi `env` dan tool.
+
+| Melempar | Kapan |
+| --- | --- |
+| `INVALID_CONFIG` | Saat pemuatan konfigurasi, `needs` bukan objek, ada nilai yang bukan service dari `defineService`, kunci tidak cocok dengan nama service di `services`, `services` tidak memiliki kunci itu atau menyetelnya ke `undefined`, atau nilainya bukan objek persis yang disimpan di bawah kunci itu pada `services`, misalnya salinan. |
+
+</Fold>
 
 ### App yang diuji
 
@@ -558,20 +642,6 @@ targets: [
 ],
 ```
 
-| Opsi | Tipe | Default |
-| --- | --- | --- |
-| [`url`](#url) | `string` | - |
-| [`basicAuth`](#basicauth) | `{ username: string; password: string \| Secret }` | - |
-| [`bundleId`](#bundleid) | `string` | - |
-| [`appPath`](#apppath) | `string` | - |
-| [`linkBase`](#linkbase) | `string` | - |
-| [`identity`](#identity) | `string` | diturunkan dari app |
-| [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` atau `'production'` |
-| [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
-| [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
-| [`command`](#command) | `CommandConfig` | - |
-| [`readyUrl`](#readyurl) | `string` | `url` |
-
 Setiap engine memeriksa kunci saat konfigurasi dimuat; `INVALID_CONFIG`
 menyebutkan target yang bermasalah. Target yang memiliki `app` memerlukan
 [engine](#engine).
@@ -595,6 +665,22 @@ konfigurasi dimuat dengan `INVALID_CONFIG`: `web({ url })` dan opsi app lain
 pada `web()` dan `mobile()`, `mobile({ app })` (sekarang `app.bundleId`),
 kunci app langsung pada target, serta `app` atau `url` tingkat teratas.
 </Note>
+
+<Fold>
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| [`url`](#url) | `string` | - |
+| [`basicAuth`](#basicauth) | `{ username: string; password: string \| Secret }` | - |
+| [`bundleId`](#bundleid) | `string` | - |
+| [`appPath`](#apppath) | `string` | - |
+| [`linkBase`](#linkbase) | `string` | - |
+| [`identity`](#identity) | `string` | diturunkan dari app |
+| [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` atau `'production'` |
+| [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
+| [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
+| [`command`](#command) | `CommandConfig` | - |
+| [`readyUrl`](#readyurl) | `string` | `url` |
 
 #### `url`
 
@@ -711,9 +797,9 @@ identity: 'checkout-web', // default: the URL's origin and base path (a file: UR
 
 URL `file:` tidak memiliki origin, jadi identitas default-nya adalah URL
 secara keseluruhan. Atur nilai stabil agar entri dapat digunakan ulang di
-antara URL pratinjau atau path build berversi. Dengan [port bebas](#free-ports),
-nilai default diturunkan dari `:0` yang dideklarasikan, bukan port yang
-dipilih run.
+antara URL pratinjau, path build berversi, atau build dengan bundle id per
+branch. Dengan [port bebas](#free-ports), nilai default diturunkan dari `:0`
+yang dideklarasikan, bukan port yang dipilih run.
 
 <Note>
 App yang berbeda harus memiliki identitas berbeda. Identitas yang sama akan
@@ -988,6 +1074,10 @@ app: {
   proses.
 - Tes membaca URL yang dialokasikan dari [`app.baseUrl`](/reference/web#baseurl).
 
+</Fold>
+
+<Fold>
+
 ### output
 
 Direktori tempat run menyimpan semua datanya, dengan path relatif terhadap
@@ -1041,6 +1131,8 @@ jika direktori:
 Path dibandingkan setelah symlink diselesaikan, termasuk symlink yang
 targetnya belum ada.
 
+</Fold>
+
 ### artifacts
 
 `artifacts` menentukan lokasi artefak, bukan artefak yang dibuat. `{ store }`
@@ -1058,11 +1150,6 @@ artifacts: {
 },
 ```
 
-| Anggota | Nilai balik |
-| --- | --- |
-| [`store.put`](#put) | `Promise<{ ref }>` |
-| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
-
 - [`trace` dan `video`](#recording) menentukan rekaman. Runner mengambil
   screenshot dan teks layar saat kegagalan jika engine mendukungnya.
 - Setiap worker membuat penyimpanan sendiri dari modul konfigurasi.
@@ -1075,6 +1162,13 @@ artifacts: {
 Format lama (daftar jenis, `artifacts.kinds`, `artifacts.trace`, dan
 `artifacts.video`) menghasilkan `INVALID_CONFIG` yang menyebut mode `trace`
 atau opsi `video` penggantinya.
+
+<Fold>
+
+| Anggota | Nilai balik |
+| --- | --- |
+| [`store.put`](#put) | `Promise<{ ref }>` |
+| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
 
 #### `put`
 
@@ -1095,6 +1189,10 @@ async put(artifact, { signal }) {
 - `artifact.redaction` adalah label dalam laporan. Store yang hanya menerbitkan
   apa yang dijamin runner menahan artefak `incomplete`: video atau unduhan
   yang tidak ditulis ulang runner.
+- `artifact.path` relatif terhadap laporan, dengan pemisah `/`, dan stabil di
+  semua eksekusi tes yang sama. `stepId` adalah langkah yang menghasilkan
+  artefak bila ada langkah yang berjalan, dan `startedAt` adalah waktu mulainya
+  perekaman untuk artefak berbasis waktu, seperti segmen video.
 
 #### `putLink`
 
@@ -1110,6 +1208,11 @@ async putLink(link, { signal }) {
 
 - Opsional. Dipanggil untuk setiap tautan setelah percobaan menghentikan
   perekaman.
+- `link.url` adalah URL `http(s)` tempat layanan menyajikan rekaman, dan
+  `link.startedAt` adalah waktu mulainya perekaman sebagai stempel waktu ISO.
+  `link.redaction` selalu `incomplete`: rekaman tidak menyamarkan apa pun.
+  `link.stepId` adalah langkah yang sedang berjalan saat rekaman didaftarkan,
+  jika ada.
 - `ref`-nya dicantumkan pada artefak laporan di samping `url`.
 - Tautan dari percobaan yang lulus dengan mode `retain-on-failure` tidak
   diteruskan karena laporan juga tidak menyertakannya.
@@ -1123,6 +1226,7 @@ serial berbagi satu direktori.
 ```text
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/trace.md
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screen-at-failure.txt
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/logs/default.jsonl
 .e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screenshots/001-failure.png
 ```
 
@@ -1132,6 +1236,43 @@ serial berbagi satu direktori.
 | Unduhan | File yang disimpan melalui `context.waitForDownload` dengan jenis `download`, sesuai yang diberikan app. [Unduhan](/reference/security#downloads) menjelaskan kapan runner menyamarkan secret di dalamnya. |
 | Video | Saat mode [`video`](#video) merekam percobaan. Video tidak menyamarkan apa pun. Lihat [batas penyamaran](/reference/security#where-redaction-stops). |
 | Transkrip agent | Dengan [`--debug`](/reference/cli#debug-output), satu untuk setiap langkah agent yang direncanakan. |
+| Log aplikasi | Saat percobaan menyimpan [trace](#trace)-nya dan menyimpan entri [`app.logs`](/reference/app#logs) atau [`app.errors`](/reference/app#errors), jenis `log`. Lihat [File log aplikasi](#app-log-files). |
+
+#### File log aplikasi
+
+Saat percobaan yang menyimpan [trace](#trace)-nya berakhir, e2e menulis isi yang
+disimpan `app.logs` dan `app.errors` sebagai satu objek JSON per baris, mulai
+dari yang paling lama, dengan `kind` membedakan keduanya. Di bawah bawaan
+`retain-on-failure`, percobaan yang lolos tidak menulis file.
+
+```text
+{"kind":"log","at":"2026-01-01T10:00:00.000Z","level":"info","text":"ready","location":{"url":"https://shop.test/app.js","line":3,"column":7}}
+{"kind":"error","at":"2026-01-01T10:00:01.000Z","name":"TypeError","message":"x is undefined","stack":"TypeError: x is undefined\n    at f (app.js:1:1)"}
+```
+
+- Entri milik tes sendiri ditulis ke `logs/default.jsonl`. Setiap klien yang
+  dibuka [fixture `launch`](/reference/context#launch) mendapat
+  `logs/<name>.jsonl`, dengan namanya sebagai `actor` artefak. Halaman trace
+  menautkan setiap file.
+- Percobaan yang tidak menyimpan entri tidak menulis file. Jika file sudah ada
+  di jalur tersebut, e2e mempertahankannya dan menulis `<name>~copy2.jsonl`
+  sebagai gantinya.
+- Anggota grup serial berbagi satu direktori, sehingga file setiap anggota
+  memiliki awalan masing-masing. Baca jalur dari laporan. Halaman trace seorang
+  anggota hanya menautkan filenya sendiri, dan anggota menulisnya bila
+  percobaannya sendiri menyimpan trace, sehingga di bawah `retain-on-failure`
+  anggota yang lolos tidak menulis apa pun, meskipun anggota berikutnya gagal.
+- Sesi [`e2e mcp`](/reference/mcp#running-a-test) tidak menyimpan trace,
+  sehingga tidak menulis file.
+- Setiap field teks disamarkan menggunakan secret yang diketahui percobaan saat
+  berakhir, termasuk yang baru diketahui setelah entri diterima dan yang berasal
+  dari klien yang sudah ditutup. Field panjang dipotong seperti pada
+  [`app.logs`](/reference/app#logs).
+- File memiliki media type `application/x-ndjson` dan `redaction: 'complete'`,
+  sehingga [`artifacts.store`](#artifacts) dan reporter
+  [`ctrf`](/reference/reporters#ctrf) menerimanya seperti file lain.
+
+</Fold>
 
 ### Perekaman
 
@@ -1146,11 +1287,6 @@ targets: [
   { name: 'firefox', engine: web({ browser: 'firefox' }), app: { url }, video: 'on-first-retry' },
 ],
 ```
-
-| Opsi | Tipe | Default |
-| --- | --- | --- |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
 
 ```ts
 export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry' | 'on-all-retries';
@@ -1201,6 +1337,13 @@ penggantinya, di mana pun mode diatur (konfigurasi, target, tes, `--trace`):
 `'all'` dan `{ record: 'all' }` diganti dengan `'on'`, sedangkan `'retries'`
 dan `{ record: 'retries' }` diganti dengan `'on-all-retries'`.
 </Note>
+
+<Fold>
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
 
 #### `trace`
 
@@ -1273,7 +1416,7 @@ empat bagian.
 
 | Bagian | Isi |
 | --- | --- |
-| Langkah | Node yang menjadi sasaran aksi, nilai yang dibaca assertion saat menunggu, keputusan cache pemutaran ulang, log app, navigasi halaman, dan perubahan layar sejak langkah sebelumnya |
+| Langkah | Node yang menjadi sasaran aksi, nilai yang dibaca assertion saat menunggu, keputusan cache pemutaran ulang, log app, navigasi halaman, permintaan jaringan beserta waktu dan body respons 4xx/5xx yang disamarkan (polling identik berturut-turut dilipat bersama; percobaan yang tidak menyimpan trace tetap menyimpan permintaan di `report.json` tanpa body), dan perubahan layar sejak langkah sebelumnya |
 | Log app | Keluaran konsol, pengecualian yang tidak ditangani, request gagal, serta respons 4xx dan 5xx, masing-masing dikaitkan dengan langkahnya: maksimal 50 baris, dengan error dan peringatan di awal. Satu percobaan menyimpan maksimal 200 error dan peringatan serta 100 baris lainnya |
 | Giliran terakhir agent | Giliran model terbaru agent |
 | Layar saat gagal | Screenshot dan pohon semantik yang diambil dalam waktu maksimal 5 detik. Jika app tidak merespons tepat waktu, bagian layar tidak tersedia |
@@ -1283,6 +1426,8 @@ empat bagian.
 - `screen: unchanged` setelah aksi berarti tidak ada perubahan yang terlihat.
 - Di web, layar pada suatu langkah adalah layar setelah aksi. Di perangkat,
   layar itu adalah layar tempat langkah dijalankan.
+
+</Fold>
 
 ### agents
 
@@ -1312,22 +1457,6 @@ export default {
 } satisfies E2EConfig;
 ```
 
-| Opsi | Tipe | Default |
-| --- | --- | --- |
-| [`model`](#model) | `ModelInstance` | - |
-| [`judge`](#judge) | `ModelInstance` | `model` |
-| [`context`](#context) | `string` | - |
-| [`system`](#system) | `string` | - |
-| [`tools`](#tools) | `Record<string, AgentToolEntry \| undefined>` | - |
-| [`executor`](#executor) | `StepExecutor` | agent bawaan |
-| [`maxSteps`](#maxsteps) | `number` | `25` |
-| [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
-| [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
-| [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
-| [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
-| [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
-| [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
-
 - Tes menggunakan agent `default` kecuali Anda memilih yang lain melalui
   `e2e run --agent <name>`, opsi tes atau grup, atau pemanggilan `agent.*`.
   Tes dengan `{ agent: ['buyer', 'admin'] }` dijalankan sekali untuk setiap
@@ -1350,9 +1479,28 @@ export default {
 
 Lihat [Agent dan persona](/agents).
 
+<Fold>
+
+| Opsi | Tipe | Default |
+| --- | --- | --- |
+| [`model`](#model) | `ModelInstance` | - |
+| [`judge`](#judge) | `ModelInstance` | `model` |
+| [`context`](#context) | `string` | - |
+| [`system`](#system) | `string` | - |
+| [`tools`](#tools) | `Record<string, AgentToolEntry \| undefined>` | - |
+| [`executor`](#executor) | `StepExecutor` | agent bawaan |
+| [`maxSteps`](#maxsteps) | `number` | `25` |
+| [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
+| [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
+| [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
+| [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
+| [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
+| [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
+
 #### `model`
 
-Instans model AI SDK. Tidak ada nilai default tersirat.
+Instans model AI SDK, `LanguageModelV2` atau lebih baru. Provider-nya menangani
+transport dan kredensial. Tidak ada nilai default tersirat.
 
 ```ts
 model: gateway('openai/gpt-6-luna-fast'),
@@ -1567,6 +1715,10 @@ konfigurasi dengan `INVALID_CONFIG`:
 | `limits.maxAgentContextBytes` tingkat atas | `maxContextBytes` pada setiap agent |
 | `limits.maxLedgerBytes` dan `maxEventsPerStep` tingkat atas | dihapus; runner menetapkan nilainya pada 8192 byte dan 1000 event |
 
+</Fold>
+
+<Fold>
+
 ### filters
 
 [Filter tes](/filters) yang mengeluarkan tes yang tidak mungkin terdampak
@@ -1588,6 +1740,41 @@ export default {
 Daftar tes yang selalu berjalan tersedia di [Filter tes](/filters#what-always-runs).
 `name` mengikuti aturan nama target, maksimal 256 karakter, dan harus unik di
 antara `filters`.
+
+Sebuah filter berbentuk `{ name, filter(tests, context) }`. `filter` menerima
+satu `TestFilterCandidate` per tes dan `TestFilterContext` yang `changes`-nya
+adalah `TestFilterChanges`, lalu mengembalikan atau menyelesaikan sebuah
+`TestFilterResult`:
+
+| Field | Deskripsi |
+| --- | --- |
+| `TestFilter.name` | Menamai filter di laporan dan pesan error. |
+| `TestFilterCandidate.id` | `testId` di laporan, dan kunci yang diterima `exclude` serta `relevance`. |
+| `TestFilterCandidate.file` | Jalur relatif terhadap proyek dari file tes. |
+| `TestFilterCandidate.titlePath` | Judul describe, lalu judul tes. |
+| `TestFilterCandidate.tags` | Tag dari rantai describe, lalu tag milik tes sendiri. |
+| `TestFilterCandidate.setupFile` | Jalur relatif terhadap proyek dari file tes setup yang menyimpan sesi tes. Tidak ada jika tidak memakainya. |
+| `TestFilterCandidate.setupFiles` | Jalur relatif terhadap proyek dari file tes setup yang menyimpan `session` tes dan setiap [`sessions`](/reference/test#sessions)-nya. Tidak ada jika tidak memakainya. |
+| `TestFilterContext.projectRoot` | Root proyek absolut, ditulis sebagaimana di disk seperti `changes.root`. |
+| `TestFilterContext.configFile` | File konfigurasi yang dimuat eksekusi, relatif terhadap `changes.root` seperti `changes.files`. `undefined` untuk objek konfigurasi atau file di luar repositori. |
+| `TestFilterContext.signal` | Dibatalkan saat eksekusi diinterupsi, atau dengan `TimeoutError` setelah 5 menit. |
+| `TestFilterContext.log` | Mencetak satu baris progres. |
+| `TestFilterContext.redact` | Mengganti setiap secret bernilai tetap dan kata sandi kredensial di `text`, serta deretan 8 karakter berturut-turut atau lebih darinya. |
+| `TestFilterChanges.base` | Merge base dari ref `--changed-since` dan `HEAD`. |
+| `TestFilterChanges.root` | Jalur absolut root repositori, ditulis sebagaimana di disk seperti `projectRoot`. |
+| `TestFilterChanges.files` | Jalur POSIX relatif terhadap repositori dari setiap file yang berubah, termasuk file belum di-commit dan belum dilacak. Terurut, tidak pernah kosong. |
+| `TestFilterResult.exclude` | Tes yang dikecualikan, berdasarkan `id`, masing-masing dengan alasan tidak kosong yang ditampilkan laporan. `id` dari tes terkumpul yang tidak diberikan ke filter ini diabaikan; selain itu menggagalkan filter. |
+| `TestFilterResult.relevance` | Kemungkinan setiap tes gagal pada perubahan ini, berdasarkan `id` seperti pada `exclude`, dari 0 sampai 1; skor lain menggagalkan filter. Setiap target memulai file yang paling mungkin terlebih dahulu, dalam kelompok pada 75%, 50%, dan 25%, dan target diurutkan menurut kelompok file terbaiknya, dengan seri mengikuti urutan konfigurasi. Tes yang tidak diberi skor oleh filter mana pun dihitung 0, dan tes yang diberi skor oleh beberapa filter memakai skor tertingginya. |
+| `TestFilterResult.note` | Satu baris ringkasan tentang keseluruhan keputusan. |
+
+`TestFilter`, `TestFilterCandidate`, `TestFilterContext`, `TestFilterChanges`,
+dan `TestFilterResult` diekspor dari `e2e`.
+
+Filter yang melempar error, mengembalikan hasil tidak valid, atau berjalan
+melewati 5 menit tidak mengecualikan tes apa pun, dan sebuah peringatan
+menyatakannya. Error yang dilemparnya dapat membawa `relevance` dengan bentuk
+seperti di `TestFilterResult`: eksekusi tetap memulai yang paling mungkin
+terlebih dahulu. Lihat [Menulis filter sendiri](/filters#write-your-own).
 
 | Error | Kondisi |
 | --- | --- |
@@ -1622,24 +1809,68 @@ export default defineConfig({
 `start` adalah generator async. Di dalamnya, mulai dependensi, lakukan yield
 satu kali dengan nilai yang akan digunakan tes, lalu hentikan dependensi
 setelah `yield`. Kode setelah `yield` berjalan saat services tidak lagi
-diperlukan. `{ signal }` diteruskan ke `start`. Sinyal dibatalkan jika proses
-mulai atau berhenti terlalu lama.
+diperlukan. `{ signal }` diteruskan ke `start`. Sinyal dibatalkan saat startup
+dibatalkan atau service tidak melakukan yield dalam `startupTimeout`, saat kode
+setelah `yield` tidak selesai dalam `shutdownTimeout`, dan saat Ctrl+C ditekan
+untuk kedua kalinya di `e2e run` atau `e2e explore`, selama tes atau saat
+service sedang dihentikan.
 
 Pada service, `startupTimeout` dan `shutdownTimeout` adalah batas waktu
 dalam milidetik untuk memulai (default 60000) dan menghentikan (default
 10000).
 
+Atur `autoStart: false` agar service hanya dimulai saat target atau service lain
+mencantumkannya di [`needs`](#needs), dan agar nilainya hanya diekspos ke target
+yang mencantumkannya. Secara bawaan, `autoStart` bernilai `true` dan service
+dimulai untuk setiap target.
+
+```ts
+const payments = defineService({
+  autoStart: false,
+  async *start() {
+    yield { url: 'http://127.0.0.1:4010' };
+  },
+});
+```
+
 Siklus hidup service:
 
-- `e2e run` dan `e2e explore`: services dimulai sesuai urutan kunci sebelum
-  perintah app apa pun, lalu dihentikan dengan urutan terbalik setelah
-  perintah app berhenti.
-- `e2e mcp`: services dimulai bersama sesi pertama pada file konfigurasi dan
-  dihentikan saat sesi terakhir pada file itu ditutup.
+- `e2e run` dan `e2e explore`: service dimulai satu per satu sebelum perintah
+  app apa pun. Masing-masing dimulai setelah service di dalam `needs`-nya,
+  dengan seri mengikuti urutan kunci di `services`. Setelah perintah app
+  berhenti, service dihentikan dalam urutan terbalik dari urutan mulainya.
+- `e2e mcp`: service dimulai saat sesi pertama pada file konfigurasi dibuka
+  untuk target yang memakainya, baik langsung maupun melalui `needs` milik
+  service lain. Service berhenti setelah semua service yang membutuhkannya,
+  semua sesi yang memakainya, dan semua perintah app yang membacanya telah
+  berhenti.
 
-Jika service gagal dimulai, service yang sudah dimulai akan dihentikan.
+Jika service gagal dimulai, e2e menghentikan setiap service yang sudah dimulai.
 Entri bernilai `undefined` tidak memulai apa pun dan nilainya dalam tes juga
 `undefined`.
+
+Sebuah service dapat mencantumkan service yang digunakannya di
+[`needs`](#needs), dikunci berdasarkan namanya di `services`. `start` menerima
+nilainya pada `services`:
+
+```ts
+const seed = defineService({
+  needs: { inbox },
+  async *start({ services }) {
+    yield { inboxUrl: services.inbox.url };
+  },
+});
+```
+
+- `services` memiliki salinan yang sama seperti yang diterima tes, sehingga
+  fungsi yang di-yield menjadi fungsi async.
+- Setiap service yang tercantum di `needs` dimulai sebelum service ini, termasuk
+  yang memiliki `autoStart: false`, dan tidak bernilai `undefined` di `start`.
+  Service tersebut berhenti setelah service ini berhenti, sehingga kode
+  pembersihan setelah `yield` tetap dapat memanggilnya.
+- Untuk menyertakan service secara kondisional, tulis
+  `needs: enabled ? { inbox } : {}`. `defineService` menolak spread kondisional
+  dan `needs: enabled ? { inbox } : undefined`.
 
 Satu instans setiap service digunakan bersama oleh semua worker. Nilainya
 tersedia dalam tes melalui [fixture `services`](/reference/test#services),
@@ -1648,10 +1879,17 @@ pada argumen [fungsi `env`](#command) di `app.command`, dan pada fungsi
 
 | Error | Kondisi |
 | --- | --- |
-| `INVALID_CONFIG` | Saat konfigurasi dimuat, `services` bukan objek biasa, entri bukan objek biasa dengan fungsi `start`, atau entri memiliki kunci yang tidak dikenal. |
+| `INVALID_CONFIG` | Saat konfigurasi dimuat, `services` bukan objek biasa, entri bukan objek biasa dengan fungsi `start`, entri memiliki kunci yang tidak dikenal, `autoStart` bukan boolean, `needs` melanggar aturan yang sama seperti `needs` target, satu service didaftarkan dengan dua nama, atau service saling membutuhkan dalam siklus. |
 | `SERVICE_START_FAILED` | `start` melempar error, selesai tanpa yield, bukan generator async, atau tidak melakukan yield dalam batas `startupTimeout`. |
 | `INVALID_SERVICE_VALUE` | Nilai hasil yield bukan objek biasa, memuat nilai yang tidak dapat disalin seperti instans kelas kustom, atau memuat fungsi di dalam map atau set. Lihat [Nilai yang dapat diberikan service](/services#what-a-service-can-yield). |
 | `SERVICE_STOP_FAILED` | Kode setelah `yield` melempar error, melakukan yield untuk kedua kalinya, atau tidak selesai dalam batas `shutdownTimeout` service. |
+
+`defineService` mengembalikan service tanpa perubahan. Melakukan yield nilai
+yang tidak dapat disalin ke tes merupakan error tipe. Definisikan service dengan
+`defineService` alih-alih inline di `services` agar `services` di dalam `start`
+memiliki tipe dari `needs`.
+
+</Fold>
 
 ### credentials
 
@@ -1663,11 +1901,6 @@ credentials: {
   admin: { username: 'admin@example.com', password: () => readFile('.secrets/admin', 'utf8') },
 },
 ```
-
-| Field | Tipe |
-| --- | --- |
-| [`username`](#username) | `string` |
-| [`password`](#password) | `string \| SecretProvider` |
 
 - Kredensial dan secret merupakan namespace terpisah. `secrets.get(name)`
   hanya mengembalikan entri `secrets`. Password kredensial hanya dapat
@@ -1684,6 +1917,13 @@ credentials: {
 | `INVALID_CONFIG` | Dua nama kredensial dipetakan ke satu override `E2E_USER_<NAME>_*`, seperti `svc-a` dan `svc_a` (lihat [Variabel environment](/reference/environment)). |
 
 Lihat [Autentikasi](/authentication).
+
+<Fold>
+
+| Field | Tipe |
+| --- | --- |
+| [`username`](#username) | `string` |
+| [`password`](#password) | `string \| SecretProvider` |
 
 #### `username`
 
@@ -1725,6 +1965,8 @@ const admin = credentials.user('admin');
   parameter `agent.act`.
 - Nama yang tidak dikonfigurasi melempar `AUTH_CREDENTIAL_UNAVAILABLE`.
 
+</Fold>
+
 ### secrets
 
 Nilai bernama yang tidak boleh dilihat model: kunci API, token, atau nilai
@@ -1757,6 +1999,8 @@ secrets: {
 Lihat
 [Secret selain password](/authentication#secrets-that-are-not-passwords).
 
+<Fold>
+
 #### `secrets.get()`
 
 Mengembalikan referensi `Secret` opak menurut nama untuk entri di
@@ -1766,6 +2010,11 @@ Mengembalikan referensi `Secret` opak menurut nama untuk entri di
 await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 ```
 
+- `name`-nya adalah nama entri, atau `<credential>.password` untuk kata sandi
+  sebuah kredensial. `purpose`-nya menentukan di mana agent boleh mengisinya:
+  `password` hanya ke field kata sandi, `generic-secret` (kunci API, token,
+  nilai apa pun dari environment) ke input yang dapat diedit mana pun.
+  `locator.fill` tidak memeriksanya.
 - Nilai ini tidak memiliki accessor teks biasa dan hanya diterima oleh
   `locator.fill`, parameter `agent.act`, `agent.assert`, dan `agent.waitFor`,
   serta `app.basicAuth.password`.
@@ -1801,6 +2050,8 @@ app: { url, basicAuth: { username, password: secrets.get('previewPassword') } },
   melempar `INVALID_CONFIG`. Baca sendiri nilai yang dibutuhkan sebuah
   string, seperti kunci API aplikasi, dari `process.env`.
 
+</Fold>
+
 ### cache
 
 Mode atau opsi cache pemutaran ulang. Dalam mode `read-write`, cache hanya
@@ -1811,15 +2062,17 @@ assertion locator atau `agent.assert()`.
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
 ```
 
+String saja merupakan bentuk singkat dari `{ mode }`: `cache: 'read-only'`.
+Lihat [Caching](/cache).
+
+<Fold>
+
 | Opsi | Tipe | Default |
 | --- | --- | --- |
 | [`mode`](#mode) | `CacheMode` | `'read-write'`, `'read-only'` in CI |
 | [`store`](#store) | `CacheStore` | penyimpanan file di `dir` |
 | [`dir`](#dir) | `string` | `'.e2e/cache'` |
 | [`strict`](#strict) | `boolean` | `false` |
-
-String saja merupakan bentuk singkat dari `{ mode }`: `cache: 'read-only'`.
-Lihat [Caching](/cache).
 
 #### `mode`
 
@@ -1853,6 +2106,13 @@ cache: { store: createStore(cacheUrl) },
   melalui `writable`.
 - `--cache-dir` yang digunakan bersamaan menghasilkan `INVALID_CONFIG`, dan
   `E2E_CACHE_DIR` diabaikan.
+- `write` menyimpan satu trace dan mengembalikan `{ bytes: number }`, atau
+  `undefined` bila tidak ditulis.
+- `delete` bersifat opsional dan menghapus satu entri secara best-effort.
+  Runner memanggilnya ketika alur yang diputar ulang atau baru direkam terlibat
+  dalam percobaan yang gagal, sehingga entri direkam ulang pada kelulusan
+  berikutnya. Store tanpanya tetap kedaluwarsa hingga penulisan terkonfirmasi
+  berikutnya.
 
 `CacheStore`, `CacheReadResult`, `TraceEntry`, dan `ActionTrace` diekspor dari
 `e2e`.
@@ -1899,6 +2159,8 @@ cache merupakan pilihan. Hapus baris itu untuk berbagi hasil pemutaran ulang
 dengan CI dan rekan tim. CI tetap menggunakan `read-only` kecuali
 `cache: 'read-write'` diatur. Lihat [Caching](/cache#commit-the-replay-cache).
 
+</Fold>
+
 ## Batas eksekusi
 
 Blok `run.limits` dalam laporan mencatat batas yang diterapkan run. Tidak ada
@@ -1927,13 +2189,14 @@ mengganti secret, dan `CI` mengubah nilai default di bawah.
 | Pengaturan | Urutan |
 | --- | --- |
 | URL dasar | `app.url` target, wajib saat konfigurasi dimuat untuk `web()` (`INVALID_CONFIG` jika tidak ada); [`app.linkBase`](#linkbase) untuk `screen.navigate(path)` pada perangkat tanpa `app.url`; aplikasi mobile, Electron, atau desktop yang dipatok diluncurkan tanpa URL sebelum operasi screen pertama |
-| Model agent bawaan | `agents.<name>.model`, lalu `MODEL_UNAVAILABLE` saat fixture `agent` diambil |
+| Model agent bawaan | `agents.<name>.model`, wajib untuk pemanggilan langsung |
 | Model executor kustom | `agents.<name>.model` atau model yang dibawa executor; dua nilai berbeda menghasilkan `INVALID_CONFIG` |
 | Kredensial model | Variabel milik paket provider atau kunci yang diberikan saat konstruksi, dibaca provider pada pemanggilan model pertama |
 | Username dan password kredensial | Variabel `E2E_USER_*`, lalu nilai konfigurasi |
 
-Agent bawaan memeriksa model yang belum diatur sekali per run, saat fixture
-`agent` pertama kali diambil, dan menghentikan run dengan kode keluar 2.
+Tanpa model, agent bawaan dapat memutar ulang rekaman. Pemanggilan langsung
+pertama menghentikan run dengan `MODEL_UNAVAILABLE` (kode keluar 2). Saat cache
+dimatikan, pemeriksaan berjalan saat pemilihan agent.
 [Executor](#executor) kustom dapat mengimplementasikan `act` dan `assert`
 tanpa model. `waitFor` dan `extract` tetap memerlukan model, kecuali executor
 [menjawab penilaian sendiri](/executors#what-the-executor-handles).

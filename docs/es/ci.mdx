@@ -1,15 +1,16 @@
 ---
 title: Integración continua
 sidebarTitle: Configurar CI
-description: Ejecuta e2e en GitHub Actions, despliegues de Vercel, GitLab CI/CD, Expo Workflows, Bitrise, Codemagic, Norrix o cualquier servicio de CI que ejecute Node.
+description: "Ejecuta tests de e2e en CI en GitHub Actions, Vercel, GitLab CI/CD, Expo Workflows, Bitrise, Codemagic, Norrix o cualquier servicio de CI que ejecute Node, con informes y particiones."
 "og:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
 "twitter:image": "https://e2e.com/docs/images/og/ci.png?v=01be716140"
+keywords: [CI, continuous integration, pipeline, sharding]
 ---
 
-e2e funciona en cualquier servicio de CI que ejecute Node 24.8 o posterior
-(22.22.3 o posterior en Node 22), o [Bun](/reference/cli#bun) 1.4.3 o posterior
-para los tests web. Cada trabajo instala las dependencias, inicia la app o un
-dispositivo, ejecuta los tests y sube `.e2e/`.
+e2e funciona en cualquier proveedor de CI que ejecute Node 24.8+ (22.22.3+ en
+Node 22), o [Bun](/reference/cli#bun) 1.4.3+ para tests web. Un trabajo típico
+instala las dependencias, inicia la app o el dispositivo, ejecuta `e2e run` y
+sube `.e2e/`.
 
 ## Elige tu servicio de CI
 
@@ -39,51 +40,59 @@ dispositivo, ejecuta los tests y sube `.e2e/`.
 
 Para otro servicio de CI, copia el workflow de [GitHub Actions](/ci/github-actions).
 Para alquilar navegadores o dispositivos a un servicio alojado, consulta
-[Navegadores y dispositivos alojados](/integrations).
+[Integraciones](/integrations).
 
 ## Sube los informes
 
-Sube `.e2e/` al final de cada trabajo, también cuando un test falle. Contiene:
+Sube siempre `.e2e/` al final de un trabajo, incluso cuando los tests fallen:
 
 | Ruta | Qué contiene |
 | --- | --- |
-| `report.json` | El informe de la ejecución, de cada ejecución que llega a sus tests |
-| `junit.xml` | Con el generador de informes `junit` (`--reporter list,junit`): los resultados, los tests que un [filtro de tests](/filters) dejó fuera como omitidos y los fallos de arranque, como `APP_UNREACHABLE` en una suite `run` |
-| `results/` | Las páginas de traza, las capturas de pantalla y los volcados de pantalla de cada test. Con `--video`, también un vídeo por cada destino cuyo motor pueda grabar |
+| `report.json` | Informe JSON completo de la ejecución |
+| `junit.xml` | JUnit XML (con `--reporter list,junit`), incluidos los tests filtrados como omitidos y los fallos de arranque |
+| `results/` | Páginas de traza, capturas de pantalla, volcados de pantalla y vídeos (con `--video`) |
 
-Apunta la integración de informes de tests de tu servicio de CI a `.e2e/junit.xml`.
-En GitLab, `junit.xml` también enlaza la captura de pantalla de cada fallo, de modo que aparece en el informe de tests.
-La opción [`output`](/reference/config#output) mueve `.e2e/`.
+Apunta la vista de informes de tests de tu proveedor de CI a `.e2e/junit.xml`.
+En GitLab, `junit.xml` enlaza automáticamente las capturas de pantalla de los
+fallos en línea. Puedes mover `.e2e/` con la opción
+[`output`](/reference/config#output).
 
 ## Credenciales del modelo
 
-Dale al trabajo la credencial que necesite tu proveedor, como
-`AI_GATEWAY_API_KEY` (consulta [Modelos](/models)). Los tests que nunca usan
-`agent` no necesitan ninguna.
+Pasa la clave de API que espera tu proveedor, como `AI_GATEWAY_API_KEY`
+(consulta [Modelos](/models)). Las suites solo con localizadores no necesitan
+ninguna clave de modelo.
+
+Puedes omitir la clave si cada `agent.act` se reproduce desde la
+[caché confirmada en git](/cache#commit-the-replay-cache) y todas las
+comprobaciones usan localizadores. Una grabación que falta o está obsoleta y
+recurre a la ejecución en vivo, `agent.assert` y `agent.waitFor` necesitan un
+`model` explícito. Sin uno, la llamada falla con `MODEL_UNAVAILABLE`. Con
+`--no-cache`, el agente integrado comprueba que haya un modelo antes del
+primer paso.
 
 <Warning>
-Cada trabajo que tiene la clave se la entrega al código que ejecuta: tests,
-configuración y dependencias. Da la clave solo a las compilaciones de ramas de
-confianza. Ejecuta el código de pull requests no confiables sin secretos y sin
-tokens de escritura. Consulta [Seguridad](/security).
+Cualquier trabajo con una clave de API la expone a tu código de tests,
+configuración y dependencias. Da secretos solo a las ramas de confianza.
+Ejecuta el código de pull requests no confiables sin secretos y sin tokens de
+escritura. Consulta [Seguridad](/security).
 </Warning>
 
-Guarda las claves en los secretos del CI y define límites de gasto donde
-puedas. GitHub no entrega secretos a los pull requests de forks.
+Guarda las claves en los secretos de CI y establece límites de gasto donde tu
+proveedor los admita. GitHub Actions oculta automáticamente los secretos en
+los pull requests de forks.
 
 ## Qué cambia el CI
 
-El modo CI se activa cuando `CI` tiene un valor distinto de una cadena vacía,
-`0` o `false`. Para obtener estos valores por defecto en local, ejecuta
-`CI=1 npx e2e run`:
+El modo CI se activa siempre que la variable de entorno `CI` tenga un valor
+distinto de vacío, `0` o `false`. Para probar el comportamiento de CI en
+local, ejecuta `CI=1 npx e2e run`.
 
-| Ajuste | Local | CI |
-| --- | --- | --- |
-| `retries` | `0` | `1` |
-| `workers` | la mitad de tus núcleos | `1` |
-| `cache` si no se define | `read-write` | `read-only` |
-| `.only` | permitido | rechazado con `ONLY_IN_CI` |
-| `command.reuseExisting` | se respeta | se ignora, con un aviso |
+Por defecto, e2e usa un worker, reintenta una vez los tests fallidos y lee la
+caché sin escribir. El CI rechaza los tests enfocados (`.only`) en los
+archivos y líneas seleccionados por los argumentos de archivo y `--selection`.
+También ignora `command.reuseExisting`. Consulta los
+[valores por defecto de CI](/reference/config#ci) para más detalles.
 
 Para cambiar los valores por defecto de workers y reintentos, usa banderas:
 
@@ -158,7 +167,7 @@ bunx e2e run --target android --reporter list,junit
 Los comandos suponen dos destinos llamados `ios` y `android`, cada uno un
 motor `mobile()` con el `bundleId` de la app. Consulta
 [Apunta a tu app](/mobile#point-at-your-app). Para que la suite instale la
-compilación, define `app.appPath` y llama a `device.installApp()`.
+compilación, define `app.appPath` y llama a `app.install()`.
 
 Estas reglas se aplican en cada servicio:
 
@@ -185,78 +194,67 @@ Estas reglas se aplican en cada servicio:
 - **Reproduce las grabaciones locales.** La clave de la caché de reproducción
   contiene la app, no el dispositivo, así que un paso grabado en tu simulador
   se reproduce en el del CI.
-  [Sube la caché de reproducción al repositorio](/cache#commit-the-replay-cache).
+  [Confirma la caché de reproducción](/cache#commit-the-replay-cache).
 
 ## Bloquea los pull requests
 
-Cada salida distinta de cero hace fallar el trabajo, incluido un paso del agente
-fallido. Para bloquear las fusiones cuando una ejecución falla, convierte el
-trabajo de e2e en una comprobación obligatoria.
-[Depurar una ejecución](/debugging#read-the-failure) enumera cada código de
-salida y si volver a ejecutar el trabajo puede ayudar.
+Cualquier salida distinta de cero hace fallar el trabajo, incluidos los pasos
+del agente fallidos. Convierte el trabajo de e2e en una comprobación
+obligatoria para bloquear fusiones ante fallos; no confíes únicamente en
+contar los tests fallidos de un archivo de informe, ya que eso pasa por alto
+los errores a nivel de ejecución. Consulta [Errores](/reference/errors#exit-codes)
+para ver los códigos de salida.
 
-Para que las comprobaciones sean predecibles:
+Para mantener las comprobaciones de PR rápidas y predecibles:
 
-- Dale a cada `agent.act` un [objetivo atómico](/core-concepts#goals). Luego
-  comprueba su resultado con una aserción de localizador o con `agent.assert`.
-- [Sube la caché de reproducción al repositorio](/cache#commit-the-replay-cache).
-  Un `agent.act` reproducido no hace ninguna llamada al modelo. Con el agente
-  integrado, un fallo de caché, un traspaso y cada juicio del agente
-  (`agent.assert`, `agent.waitFor`, `agent.extract`) llaman al modelo.
-- Vigila los tests inestables. El informe marca como inestable un test que
-  solo pasa en el reintento del CI.
-- Añade `--max-failures <n>` para detener la ejecución tras ese número de
-  tests fallidos, de modo que un despliegue roto no gaste una llamada al
-  modelo en cada paso restante. El trabajo termina con código 1.
-- Añade `--max-duration <ms>` para limitar el tiempo de ejecución de tests;
-  el reloj empieza cuando empiezan los tests, no durante el arranque de la
-  app. El trabajo termina con código 1.
+- Dale a cada `agent.act` los pasos hacia un [objetivo](/core-concepts#goals),
+  seguido de una aserción de localizador o `agent.assert`.
+- [Confirma la caché de reproducción](/cache#commit-the-replay-cache) para
+  que los pasos `agent.act` grabados se reproduzcan sin llamadas al modelo.
+  (Los fallos de caché, los traspasos y los juicios del agente siguen
+  llamando al modelo.)
+- Vigila los tests inestables: e2e marca como inestable cualquier test que
+  solo pasa en un reintento.
+- Usa `--max-failures <n>` para salir antes en un despliegue roto en lugar de
+  consumir llamadas al modelo en todos los tests restantes.
+- Usa `--max-duration <ms>` para limitar el tiempo de ejecución de tests (el
+  reloj empieza una vez que comienzan los tests, excluyendo el arranque de la
+  app).
 
 ## Ejecuta solo los tests afectados
 
-En un pull request, pasa `--changed-since` para que un
-[filtro de tests](/filters) pueda dejar fuera los tests que el cambio
-probablemente no afecte. Cuando el filtro puntúa los tests, como hace el
-filtro de decisión, cada destino empieza por los archivos de los tests con
-más probabilidad de fallar. Sin la bandera, como en `main`, se ejecuta toda la
-suite. Consulta [Añade el filtro de decisión](/filters#add-the-decision-filter).
-
-Con el worker único que usa el CI por defecto, solo las bandas de relevancia
-ordenan los archivos y el orden de recolección desempata: e2e lee el
-[historial de tiempos](#cache-the-timings-history) solo con más de un worker.
-Consulta [Empieza por las más probables](/filters#start-the-likeliest-first).
+Pasa `--changed-since` en los pull requests para que un
+[filtro de tests](/filters) omita los tests que el diff probablemente no
+afecte y ejecute primero los archivos con más riesgo. Sin la bandera (como en
+`main`), se ejecuta toda la suite. Consulta
+[Añade el filtro de decisión](/filters#add-the-decision-filter).
 
 ## Guarda en caché el historial de tiempos
 
-Con más de un worker, `e2e run` empieza por los archivos más largos, después de
-cualquier archivo del que no tenga tiempo, según `<output>/timings.json`
-(`.e2e/timings.json` por defecto): unos pocos KB que una ejecución actualiza
-cuando ha ejecutado al menos un archivo completo. Un checkout nuevo de CI no
-lo tiene, así que restáuralo desde la caché de tu CI antes de la ejecución y
-guárdalo después.
-[GitHub Actions](/ci/github-actions#cache-the-timings-history) tiene el paso.
+Al ejecutar con varios workers, `e2e run` usa `<output>/timings.json`
+(`.e2e/timings.json` por defecto) para empezar por los archivos de tests más
+lentos. Guarda y restaura este archivo en la caché de tu CI para que los
+checkouts limpios conserven la mejora de velocidad. Consulta
+[GitHub Actions](/ci/github-actions#cache-the-timings-history) para ver un
+ejemplo.
 
-- El archivo es orientativo. Uno que falta, está corrupto o no es válido cuenta
-  como sin historial, y la ejecución recurre al `report.json` anterior. Un
-  archivo restaurado puede cambiar el orden de los archivos, nunca un
-  resultado.
-- Una ejecución mide el tiempo de un archivo solo cuando lo ejecutó entero. Una
-  ejecución con `--grep` o `--last-failed` deja como estaba la entrada de un
-  archivo que ejecutó en parte.
-- El CI usa un worker por defecto. Define [`workers`](/reference/config#workers)
-  o pasa `--workers` para aprovecharlo.
-- Usa la rama como clave de la caché, con `main` como alternativa, para que un
-  pull request nuevo parta del historial de `main`. Con
-  [particiones](#sharding), añade el índice de la partición a la clave.
-- `--timings <file>` lee y escribe otra ruta.
+- Es puramente orientativo: un archivo ausente o no válido nunca afecta a los
+  resultados de los tests.
+- Las ejecuciones parciales (`--grep`, `--last-failed`) no sobrescriben los
+  tiempos de archivos que no ejecutaron por completo.
+- Usa la rama como clave de la caché con `main` como alternativa (e incluye
+  el índice de partición si usas [particiones](#sharding)).
+- Recuerda que el CI usa `workers: 1` por defecto; define `workers` o pasa
+  `--workers` para paralelizar.
 
 ## Particiones
 
-`--shard <index/total>` ejecuta una porción de la suite. Cada trabajo ejecuta el
-mismo comando con su propio índice, y todas las máquinas dividen la suite de la
-misma manera. Una partición sin ningún test falla con `NO_TESTS`. Si una
-matriz puede tener más particiones que tests, añade `--pass-with-no-tests`.
-La [referencia de la CLI](/reference/cli#flags) tiene las reglas de división.
+Pasa `--shard <index/total>` para dividir una suite entre trabajos de CI en
+paralelo. Cada máquina divide la suite de forma determinista. Si una
+partición puede quedar con cero tests (por ejemplo, una matriz más ancha que
+la suite), añade `--pass-with-no-tests`. Consulta la
+[referencia de la CLI](/reference/cli#flags) para ver los detalles de la
+división.
 
 En GitHub Actions, una matriz ejecuta un trabajo por cada partición:
 
@@ -269,30 +267,64 @@ jobs:
         shard: [1, 2, 3]
     steps:
       # ...
-      - run: npx e2e run --shard ${{ matrix.shard }}/3 --reporter list,junit
+      - run: npx e2e run --shard ${{ matrix.shard }}/3 --pass-with-no-tests --output .e2e/shard-${{ matrix.shard }}
 ```
 
-Sube el `report.json` y el `junit.xml` de cada partición con un nombre que
-incluya el índice de la partición. e2e todavía no puede combinar informes de
-particiones.
+Para volver a ejecutar los fallos de una partición antes de subirlos, ejecuta
+`e2e run --last-failed` con el `--output` original de esa partición. Omite
+`--shard` para que la repetición use los fallos ya seleccionados de esa
+partición.
+
+Usa un trabajo final para publicar un único informe para la matriz:
+
+1. Sube el directorio de salida de cada partición con `if: always()`. Incluye
+   `report.json`, `report-with-reruns.json` cuando exista y `results/`.
+2. Dale al trabajo de combinación `needs: e2e` e `if: always()`. Haz checkout
+   de la misma revisión, instala el proyecto y descarga los artefactos de esta
+   ejecución e intento del workflow en directorios separados como
+   `.e2e/shard-1`, `.e2e/shard-2` y `.e2e/shard-3`.
+3. Ejecuta [`e2e merge-reports`](/reference/cli#e2e-merge-reports) sobre esos
+   directorios. Deben estar presentes todas las particiones, incluidas las
+   vacías. Sube todo el directorio combinado con `if: always()` para mantener
+   funcionando los enlaces a las trazas.
+
+<CodeGroup>
+```bash npm
+npx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash pnpm
+pnpm exec e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+
+```bash bun
+bunx e2e merge-reports .e2e/shard-* --output .e2e/merged --reporter junit,markdown
+```
+</CodeGroup>
+
+Configura los publicadores de PR como `github()` solo en el trabajo de
+combinación, por ejemplo pasando un `--config` aparte allí. Dale a ese trabajo
+los permisos del publicador. Si guardas la configuración de combinación en un
+subdirectorio, pasa una ruta absoluta a `--output` para colocar el informe
+fuera de ese directorio. Para volver a ejecutar los fallos de toda la matriz,
+descarga el directorio combinado y pasa `--last-failed --output` con la ruta
+de ese directorio al comando de ejecución.
 
 ## Repetir los fallos
 
-`--last-failed` ejecuta solo los tests que no pasaron en la ejecución
-anterior, según el `report.json` del directorio de salida. Ejecútalo en el
-mismo paso que la primera ejecución:
+`--last-failed` vuelve a ejecutar solo los tests que fallaron en la ejecución
+anterior (leídos de `.e2e/report.json`). Puedes encadenarlo en el mismo paso
+de CI:
 
 ```yaml
       - run: npx e2e run || npx e2e run --last-failed
 ```
 
-La repetición conserva los artefactos de la primera ejecución y escribe los
-suyos en `rerun-<n>/` dentro del directorio de cada test, de modo que una
-sola subida contiene ambos. La [referencia de la CLI](/reference/cli#flags)
-enumera qué cuenta como no superado.
-
-Un trabajo aparte no tiene ningún informe en su ejecutor. Descárgalo primero al
-directorio de salida, o vuelve a ejecutar el trabajo fallido.
+La repetición conserva los artefactos originales, guarda los suyos bajo
+`rerun-<n>/` y escribe un `report-with-reruns.json` combinado junto a
+`report.json`. Si ejecutas el reintento en un trabajo de CI aparte, descarga
+el `report.json` del trabajo anterior (más `report-with-reruns.json` y
+`results/` si quieres el historial completo).
 
 ## Siguiente
 

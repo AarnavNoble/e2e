@@ -10,8 +10,9 @@ import { Video } from '../snippets/video.jsx';
 `--changed-since <ref>` ile bir test filtresi, o ref'ten beri yapılan
 değişikliğin etkileyemeyeceği testleri dışarıda bırakır ve başarısız olma
 ihtimali en yüksek testlerin dosyalarını önce başlatır. Karar filtresi, her test
-için bir [karar modeline](/decision-models) (örneğin Jev) sorar. Parametre
-verilmezse, örneğin `main` dalında ve yerelde, her test çalışır.
+için bir [karar modeline](/decision-models) (örneğin Jev) sorar. CI bir pull
+request'in diff'inden test dosyalarını zaten seçiyorsa,
+[o seçimi JSON olarak verebilirsin](#use-a-selection-from-ci).
 
 <Video>
   <video src="/images/filters.mp4" aria-label="Yan yana iki çalıştırma. --changed-since ile karar filtresi 27 testten 25'ini dışarıda bırakıyor ve çalıştırma 12 saniyede geçiyor. Tam çalıştırma 30 saniye sonra hâlâ sürüyor." muted loop playsInline controls />
@@ -82,6 +83,18 @@ ya da üstü gerekir.
 `typeSafeAi.decisionModel('jev-latest')`). Gateway ayarları için, örneğin
 `{ gateway: { zeroDataRetention: true } }`, `providerOptions` ver.
 
+Varsayılan olarak 60 kB üzerindeki diff'ler her testi çalıştırır. Jev'in uzun
+bağlam (long context) modunu açmak, diff sınırını 450 kB'a ve çağrı başına diff
+ile test dosyaları için birleşik sınırı 80 kB'tan 600 kB'a çıkarır. TypeSafe bu
+modun daha yavaş ve daha az isabetli olduğunu belirtir.
+
+```ts
+decisionFilter({
+  model: typeSafeAi.decisionModel('jev-latest'),
+  providerOptions: { typesafe: { longContext: true } },
+});
+```
+
 ## Yerelde önizle
 
 <CodeGroup>
@@ -105,7 +118,7 @@ diff'i okuyabilmesi için önce değişikliklerini commit'le.
 ## Her zaman çalışanlar
 
 - `--changed-since` verilmediğinde (ya da merge base'ten beri hiçbir şey
-  değişmediğinde) test paketinin tamamı.
+  değişmediğinde) seçilen tüm testler.
 - `--last-failed` ile yeniden çalıştırmalar ve sonraki `--watch` yeniden
   çalıştırmaları.
 
@@ -114,7 +127,7 @@ Karar filtresi ayrıca şunları da her zaman çalıştırır:
 - Test dosyası, setup dosyası ya da saklanan ekran görüntüleri değişen her test.
 - `e2e.config.*` dosyan ya da bir bağımlılık lockfile'ı (`pnpm-lock.yaml`,
   `Podfile.lock`, `gradle.lockfile`, `Gemfile.lock`, `go.sum`, `Cargo.lock` ya
-  da `libs.versions.toml` gibi) değiştiğinde test paketinin tamamı.
+  da `libs.versions.toml` gibi) değiştiğinde seçilen tüm testler.
 
 Bir filtre hata fırlatırsa, geçersiz sonuç döndürürse ya da 5 dakika içinde
 cevap vermezse e2e bir uyarı yazar ve o filtre hiçbir şeyi dışarıda bırakmaz
@@ -190,6 +203,41 @@ on:
 # ...
       - run: npx e2e run ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'all-tests') && format('--changed-since origin/{0}', github.base_ref) || '' }}
 ```
+
+## CI'dan gelen seçimi kullan
+
+CI job'un, pull request'in etkilediği test dosyalarını proje kökündeki
+`selection.json` dosyasına yazsın. `e2e list --reporter json` çıktısındaki
+birebir `file` yollarını kopyala.
+
+```json title="selection.json"
+{ "include": ["tests/login.e2e.ts", "tests/checkout.e2e.ts"] }
+```
+
+Seçimi git geçmişi ya da karar modeli olmadan önizle ve çalıştır. CI, dışarıda
+bırakılan dosyalardaki `.only` kontrolünü atlar. Önce tüm test paketini kontrol
+etmek için dosya argümanı ve `--selection` olmadan `e2e list` çalıştır.
+
+<CodeGroup>
+```bash npm
+npx e2e list --selection selection.json
+npx e2e run --selection selection.json
+```
+
+```bash pnpm
+pnpm exec e2e list --selection selection.json
+pnpm exec e2e run --selection selection.json
+```
+
+```bash bun
+bunx e2e list --selection selection.json
+bunx e2e run --selection selection.json
+```
+</CodeGroup>
+
+Boş bir liste hiç test seçmez. Boş bir liste bekliyorsan
+[`--pass-with-no-tests`](/reference/cli#flags) ver. Kod içinde aynı nesneyi
+[`list` ve `run`](/reference/runner#list) çağrılarına `selection` olarak geçir.
 
 ## Kendi filtreni yaz
 

@@ -3,9 +3,9 @@ title: request
 description: "Referensi API untuk fixture request, yang mengirim panggilan HTTP dari sebuah tes, masing-masing sebagai satu langkah di laporan, dengan URL, batas waktu, dan cookie."
 ---
 
-Fixture `request` mengirim request HTTP dari sebuah tes. Jalur diselesaikan
-terhadap URL aplikasi milik target. Setiap panggilan adalah satu langkah di
-laporan, dan berakhir ketika seluruh body respons selesai dibaca.
+Fixture `request` mengirim request HTTP dari sebuah tes. Fixture ini menyelesaikan
+jalur terhadap URL aplikasi milik target. Setiap panggilan adalah satu langkah di
+laporan dan berakhir ketika header respons tiba, kecuali Anda menyetel `integrity`.
 
 ```ts title="tests/orders.e2e.ts"
 import { expect, test } from 'e2e';
@@ -19,18 +19,20 @@ test('creates an order', async ({ request }) => {
 
 ## Referensi
 
+Setiap metode menerima URL dan [opsi](#options), serta mengembalikan
+Fetch [`Response`](#response).
+
+<Fold>
+
 | Metode | Mengembalikan |
 | --- | --- |
-| [`fetch`](#fetch) | `Promise<WebResponse>` |
-| [`get`](#shorthands) | `Promise<WebResponse>` |
-| [`post`](#shorthands) | `Promise<WebResponse>` |
-| [`put`](#shorthands) | `Promise<WebResponse>` |
-| [`patch`](#shorthands) | `Promise<WebResponse>` |
-| [`delete`](#shorthands) | `Promise<WebResponse>` |
-| [`head`](#shorthands) | `Promise<WebResponse>` |
-
-Setiap metode menerima URL dan [opsi](#options), dan mengembalikan
-[`WebResponse`](#webresponse).
+| [`fetch`](#fetch) | `Promise<Response>` |
+| [`get`](#shorthands) | `Promise<Response>` |
+| [`post`](#shorthands) | `Promise<Response>` |
+| [`put`](#shorthands) | `Promise<Response>` |
+| [`patch`](#shorthands) | `Promise<Response>` |
+| [`delete`](#shorthands) | `Promise<Response>` |
+| [`head`](#shorthands) | `Promise<Response>` |
 
 ### `fetch`
 
@@ -40,8 +42,13 @@ Mengirim request dengan metode di `options.method`, `GET` secara bawaan.
 const removed = await request.fetch('/api/orders/7', { method: 'DELETE' });
 ```
 
-Metode dapat berupa nama metode HTTP apa pun kecuali `CONNECT`, `TRACE`, dan
-`TRACK`. e2e mengirimnya dalam huruf kapital.
+Fetch mengubah `DELETE`, `GET`, `HEAD`, `OPTIONS`, `POST`, dan `PUT` menjadi
+huruf kapital. Metode lainnya mempertahankan huruf besar/kecilnya. Jika server
+Anda mengharapkan `PATCH`, gunakan `request.patch()` atau `method: 'PATCH'`.
+Fixture menolak `CONNECT`, `TRACE`, dan `TRACK` dalam huruf besar/kecil apa pun.
+Fixture juga menolak metode yang akan diubah oleh runtime di luar enam metode
+standar tersebut. Misalnya, Bun 1.4.3 akan mengubah `patch` menjadi `PATCH` dan
+`Purge` menjadi `GET`.
 
 ### Shorthand
 
@@ -58,20 +65,77 @@ Request `GET` atau `HEAD` tidak menerima body.
 
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
-| `headers` | `Record<string, string>` | - |
+| `headers` | objek, `Headers`, atau entri | - |
+| `params` | objek, `URLSearchParams`, atau string | - |
 | `json` | `unknown` | - |
-| `body` | `string` | - |
+| `body` | teks, form, `Blob`, byte, atau stream | - |
+| `duplex` | `'half'` | - |
+| `referrer` | `string` | `'about:client'` |
+| `referrerPolicy` | Kebijakan referrer Fetch | `''` |
+| `cache` | Mode cache Fetch kecuali `'only-if-cached'` | `'default'` |
+| `integrity` | `string` | `''` |
+| `keepalive` | `boolean` | `false` |
+| `priority` | `'auto'` \| `'high'` \| `'low'` | `'auto'` |
 | `timeout` | `number` | `actionTimeout` |
 | `redirect` | `'follow' \| 'manual' \| 'error'` | `'follow'` |
+| `signal` | `AbortSignal` | - |
 | `method` | `string` | `'GET'` |
 
+- `headers` menerima objek biasa, instance `Headers`, atau iterable pasangan
+  `[name, value]` seperti `Map`. Nilai diubah menjadi string, sehingga
+  `{ 'x-n': 1 }` mengirim `x-n: 1`. Hilangkan kunci untuk melewati header.
+  TypeScript menolak nilai `null` dan `undefined`; saat runtime keduanya tetap
+  menjadi teks `null` atau `undefined`. Handle `Secret` sebagai nilai gagal
+  dengan `INVALID_ARGUMENT`. Nama header tidak peka huruf besar/kecil. `request`
+  menggabungkan nilai berulang sesuai urutan, sama seperti `fetch`. Misalnya,
+  `{ 'X-Tag': 'a', 'x-tag': 'b' }` mengirim `X-Tag: a, b`. Cookie menggunakan
+  `; ` alih-alih `, `.
+- `params` menambahkan parameter query setelah query yang sudah ada di URL.
+  Query tersebut tidak di-encode ulang. `params` menerima objek berisi string,
+  angka terhingga, atau boolean, `URLSearchParams` bila suatu nama berulang,
+  atau string query seperti `'page=2&q=shoes'` dengan satu tanda `?` di awal
+  dihapus. Tab dan baris baru saja tidak menambahkan pemisah. `params` melakukan
+  encode pada objek atau `URLSearchParams` dan menambahkan string query sebagai
+  teks. Dalam string query, `%20` dan `+` dibiarkan apa adanya. Spasi, `#`, atau
+  karakter non-ASCII tetap di-encode persen.
 - `json` dikirim sebagai JSON, dengan `content-type: application/json` kecuali
   `headers` mengatur content type. Hanya menerima nilai yang aman untuk JSON:
-  objek biasa, array, string, angka yang terhingga, boolean, dan `null`. Key
+  objek biasa, array, string, angka terhingga, boolean, dan `null`. Kunci
   dengan nilai `undefined`, `Date`, dan handle `secrets.get()` ditolak.
-- `body` dikirim apa adanya, dengan `content-type: text/plain;charset=UTF-8`
-  kecuali `headers` mengaturnya. Berikan `json` atau `body`, jangan keduanya.
-  Body formulir, multipart, dan biner belum didukung.
+- `body` dikirim apa adanya. Berikan `json` atau `body`, jangan keduanya.
+  Tipenya menentukan content type, kecuali `headers` mengaturnya:
+
+  | `body` | `content-type` |
+  | --- | --- |
+  | String | `text/plain;charset=UTF-8` |
+  | `URLSearchParams` | `application/x-www-form-urlencoded;charset=UTF-8` |
+  | `FormData` | `multipart/form-data` beserta boundary-nya |
+  | `Blob` | `type`-nya, atau tidak ada |
+  | `ArrayBuffer`, typed array seperti `Buffer`, atau `DataView` | Tidak ada |
+  | `ReadableStream` atau async iterable | Tidak ada |
+
+  Dengan body `FormData`, header `content-type` di `headers` ditolak: hanya
+  fetch yang mengetahui boundary-nya. Form atau byte dikirim sesuai kondisinya
+  saat Anda melakukan panggilan, sehingga perubahan setelahnya tidak mengubah
+  apa pun.
+- Setel `duplex: 'half'` untuk mengunggah `ReadableStream` atau async iterable
+  berisi potongan byte atau teks. Stream tidak memiliki content type bawaan.
+  Fetch membaca stream satu kali. Dengan `redirect: 'follow'`, pengalihan 301,
+  302, 307, atau 308 menggagalkan panggilan. Hanya 303 yang mengikuti pengalihan
+  sebagai GET tanpa body. Biarkan `keepalive` nonaktif untuk unggahan stream.
+  Jika stream unggahan melempar error sebelum panggilan kembali, `error.cause`
+  menyimpan error aslinya. Laporan tidak menyertakannya.
+- `referrer` menerima URL absolut, `'about:client'`, atau `''` untuk tanpa
+  referrer. `referrerPolicy` mengatur seberapa banyak URL yang masuk ke header
+  `Referer`.
+- Fixture meneruskan `cache`, `integrity`, `keepalive`, dan `priority` ke Fetch
+  milik runtime. Di Node.js, `cache: 'no-store'` menyetel header cache-control.
+  Untuk `integrity`, berikan daftar digest base64 yang dipisahkan spasi seperti
+  `sha256-<base64>`. Daftar tidak kosong tanpa digest `sha256`, `sha384`, atau
+  `sha512` yang valid gagal dengan `INVALID_ARGUMENT`. Ketidakcocokan gagal
+  dengan `ACTION_FAILED`. Di Bun 1.4.3, `request` menolak pemeriksaan
+  integritas, URL referrer eksplisit, dan kebijakan referrer tidak kosong karena
+  Bun mengabaikannya. Fixture tidak menerima `credentials` atau `mode`.
 - `timeout` dalam milidetik, paling besar 2147483647. `0` tidak menetapkan
   batas waktu sendiri, sehingga hanya anggaran tes atau hook yang sedang
   berjalan yang membatasi panggilan.
@@ -79,42 +143,68 @@ Request `GET` atau `HEAD` tidak menerima body.
   `'manual'` mengembalikan respons 3xx apa adanya, dengan header `location`
   dan `set-cookie`-nya; `'error'` menggagalkan panggilan dengan
   `ACTION_FAILED` ketika server mengalihkan.
-- `method` hanya merupakan opsi untuk `fetch`.
+- `signal` yang sudah dibatalkan mencegah request dimulai. Membatalkan panggilan
+  yang sedang berjalan menolaknya dengan [`kind: 'aborted'`](#telling-failures-apart).
+  Setelah panggilan selesai, pembatalan akan membatalkan body beserta
+  klonannya. Pembacaan yang tertunda ditolak dengan `AbortError` yang
+  `cause`-nya menyimpan `signal.reason`.
+- Hanya `fetch` yang menerima opsi `method`.
+
+### `Response`
+
+Setiap metode `request` mengembalikan Fetch `Response` saat header tiba,
+kecuali Anda menyetel `integrity`. Anda dapat membaca unduhan atau event stream
+seiring data tiba.
+
+```ts
+const response = await request.get('/api/orders');
+expect(response).toBeOK();
+const copy = response.clone();
+const orders = await response.json();
+const text = await copy.text();
+```
+
+- `ok` bernilai true untuk kode status 200 hingga 299. `statusText` menyimpan
+  frasa alasan dari server, atau string kosong jika server tidak mengirimnya.
+- `url` menyimpan URL setelah pengalihan bila `redirect` adalah `'follow'`, atau
+  URL yang diminta bila `redirect` adalah `'manual'`. Fixture `request`
+  menghilangkan fragmen URL untuk `'follow'` dan `'manual'`.
+- `redirected` melaporkan apakah Fetch mengikuti pengalihan. `type` menyimpan
+  tipe respons yang dilaporkan runtime.
+- `headers` adalah objek `Headers`. Baca header dengan
+  `headers.get('content-type')`, atau panggil `headers.getSetCookie()` untuk
+  cookie satu per satu.
+- `body` adalah `ReadableStream` berisi byte, atau `null` pada respons seperti
+  `HEAD`. Baca body non-null sekali melalui stream atau dengan `text()`,
+  `json()`, `arrayBuffer()`, `bytes()`, `blob()`, atau `formData()`. Pembacaan
+  kedua ditolak dengan `TypeError`. Periksa `bodyUsed` untuk melihat apakah
+  pembacaan sudah dimulai.
+- Panggil `clone()` sebelum membaca untuk membuat salinan independen. Salinan
+  yang belum dibaca dapat menyimpan seluruh body di buffer, jadi hindari
+  mengkloning unduhan berukuran besar.
+- Koneksi yang terputus setelah header tiba menolak pembacaan body. JSON yang
+  tidak valid melempar `SyntaxError` tanpa mengutip body. `json()` milik Fetch
+  tidak menerima argumen tipe. Ganti `response.json<T>()` dengan
+  `response.json()` dan validasi hasilnya dengan
+  [`toMatchSchema`](/reference/expect#matching-a-schema).
 
 ### `WebResponse`
 
-Respons HTTP yang body-nya sudah dibaca `request`. `route.fetch()` milik
-engine web mengembalikan tipe yang sama.
-[`browser.waitForResponse`](/reference/web#waitforresponse) mengembalikan
-`PageResponse`, yang memperluas `WebResponse` dengan `request`.
+`route.fetch()` milik browser mengembalikan `WebResponse`.
+[`context.waitForResponse`](/reference/web#waitforresponse) mengembalikan
+`WebResponse` dengan field `request`. Keduanya mempertahankan metode `body()`,
+`text()`, dan `json<T>()` yang dapat dipanggil berulang kali dan ditolak dengan
+`ACTION_FAILED` jika pembacaan body gagal. Headernya menggunakan kunci huruf
+kecil. `route.fetch()` menggabungkan cookie dengan baris baru, sedangkan
+`waitForResponse` tidak menyertakannya. Tingkatkan `@e2e-dev/web` bersama `e2e`
+agar kedua metode menyediakan field `ok` dan `statusText` yang diperlukan.
 
-| Anggota | Tipe |
-| --- | --- |
-| `status` | `number` |
-| `url` | `string` |
-| `headers` | `Record<string, string>` |
-| `body()` | `Promise<Buffer>` |
-| `text()` | `Promise<string>` |
-| `json<T>()` | `Promise<T>` |
-
-- `url` adalah URL setelah pengalihan bila `redirect` adalah `'follow'`, atau
-  URL yang diminta bila `redirect` adalah `'manual'`.
-- `headers` memakai nama dalam huruf kecil. Beberapa nilai `set-cookie`
-  digabung dengan `\n`. `browser.waitForResponse` tidak menyertakan header
-  cookie.
-- `body()`, `text()`, dan `json()` menunggu body, dan ditolak dengan
-  `ACTION_FAILED` bila body tidak dapat dibaca.
-- `text()` mendekode body sebagai UTF-8. `json()` mem-parse-nya, bertipe
-  `unknown` kecuali Anda menyebut tipe. Tidak ada yang memeriksa tipe itu:
-  gunakan [`toMatchSchema`](/reference/expect#matching-a-schema) untuk
-  memeriksanya.
-- Periksa status 2xx dengan [`toBeOK`](/reference/expect#tobeok), atau status
-  yang persis dengan matcher nilai: `expect(response.status).toBe(201)`.
+</Fold>
 
 ## URL
 
 Jalur diselesaikan terhadap `app.url` milik target seperti
-[`app.open`](/reference/app#open) menyelesaikannya. URL `http` atau `https`
+[`screen.navigate`](/reference/screen) menyelesaikannya. URL `http` atau `https`
 absolut menuju tempat yang disebutnya, di target mana pun.
 
 - `/` di awal dimulai dari origin. Dengan `app.url` diatur ke
@@ -124,37 +214,69 @@ absolut menuju tempat yang disebutnya, di target mana pun.
 - Panggilan berjalan di proses runner, pada jaringan runner. Aplikasi yang
   tidak dapat dijangkau runner, seperti yang berada di dalam mesin virtual
   tempat runner hanya menggerakkan browser, juga di luar jangkauan `request`.
-- Opsi `headers` dan `basicAuth` milik engine web hanya berlaku untuk browser.
-  Berikan nilai yang sama di `headers` pada panggilan.
+- Opsi `headers` milik engine web dan `basicAuth` milik aplikasi hanya berlaku
+  untuk browser. Berikan nilai yang sama di `headers` pada panggilan.
 
 | Melempar | Kapan |
 | --- | --- |
 | `APP_URL_REQUIRED` | URL berupa jalur dan target tidak mendeklarasikan `app.url`. |
-| `POLICY_DENIED` | URL tidak valid, atau memiliki skema selain `http` atau `https`, termasuk `about:blank`. Juga `Secret` di `json`. |
-| `INVALID_ARGUMENT` | URL bukan string yang tidak kosong atau memiliki kredensial (`https://user:pass@...`), sebuah opsi bertipe salah atau bukan opsi yang diterima `request` (misalnya `data` atau `params` milik Playwright), `headers` bukan objek biasa, nama atau nilai header tidak valid, headernya adalah `content-length`, `host`, `sec-fetch-mode`, `expect`, `keep-alive`, `transfer-encoding`, atau `upgrade`, header `connection` selain `close` atau `keep-alive`, `accept-encoding` digabung dengan `range`, `json` dan `body` sama-sama diatur, `json` tidak aman untuk JSON, request `GET` atau `HEAD` memiliki body, `timeout` negatif atau melebihi 2147483647, `redirect` bukan `'follow'`, `'manual'`, atau `'error'`, atau metodenya bukan nama metode HTTP atau adalah `CONNECT`, `TRACE`, atau `TRACK`. |
+| `POLICY_DENIED` | URL tidak valid, atau memiliki skema selain `http` atau `https`, termasuk `about:blank`. Juga `Secret` di `json` atau `params`, sebagai `body`, atau diteruskan sebagai keseluruhan `params` atau `headers`. |
+| `INVALID_ARGUMENT` | URL bukan string yang tidak kosong atau memiliki kredensial (`https://user:pass@...`), runtime akan mengubah metode atau mengabaikan pemeriksaan integritas eksplisit, URL referrer, atau kebijakan referrer tidak kosong, sebuah opsi memiliki nilai tidak valid atau bukan opsi yang diterima `request` (misalnya `data` atau `multipart` milik Playwright), `headers` bukan objek biasa, `Headers`, atau iterable pasangan `[name, value]`, nama atau nilai header tidak valid, headernya adalah `content-length`, `host`, `sec-fetch-mode`, `expect`, `keep-alive`, `transfer-encoding`, atau `upgrade`, header `connection` selain `close` atau `keep-alive`, `accept-encoding` digabung dengan `range`, header `content-type` bersama body `FormData`, `params` bukan objek biasa, `URLSearchParams`, atau string, suatu param bukan string, angka terhingga, atau boolean, `json` dan `body` sama-sama diatur, `json` tidak aman untuk JSON, `body` bukan salah satu tipenya, buffer-nya terlepas, atau stream tidak menyertakan `duplex: 'half'` atau menggunakan `keepalive`, request `GET` atau `HEAD` memiliki body, `timeout` negatif atau melebihi 2147483647, `redirect` bukan `'follow'`, `'manual'`, atau `'error'`, `signal` bukan `AbortSignal`, atau metodenya bukan nama metode HTTP atau adalah `CONNECT`, `TRACE`, atau `TRACK`. |
 
 ## Langkah dan batas waktu
 
 Setiap panggilan adalah langkah berjenis `resource`, dengan label berisi metode
-dan jalur: `POST /api/orders`. Label tidak menyertakan query string. Jalur di
-origin lain juga menampilkan origin-nya.
+dan jalur: `POST /api/orders`. Label tidak menyertakan query string, termasuk
+`params`. Jalur di origin lain juga menampilkan origin-nya.
 
 Panggilan yang ditolak pemeriksaan ini tetap menjadi langkah yang gagal, dan
 promise-nya ditolak; metodenya tidak pernah melempar. Bila metode atau URL
 yang ditolak, langkah itu tidak punya label, dan tidak ada pesan error yang
 mengutip URL atau nilai header.
 
-Panggilan dibatasi oleh `timeout`-nya, secara bawaan `actionTimeout` (bawaan 30000 ms), dan oleh anggaran
-kode yang membuatnya: batas waktu tes di isi tes, batas waktu pembersihan di
-hook `afterEach`. Bila salah satunya habis, e2e membatalkan request. Tes yang
-kehabisan waktu gagal dengan error batas waktunya yang biasa.
-
-| Melempar | Kapan |
-| --- | --- |
-| `ACTION_FAILED` | Panggilan melewati `timeout`-nya, server mengalihkan dengan `redirect: 'error'`, atau jaringan gagal: server menolak koneksi, atau host tidak dapat diresolusi. |
+Panggilan menunggu header hingga `timeout`-nya atau anggaran tes maupun hook
+habis. Bawaannya adalah `actionTimeout` (30000 ms). Dengan `integrity`, batas
+waktu juga mencakup pembacaan dan verifikasi seluruh body respons. Jika tidak,
+body dapat hidup lebih lama dari langkah, meskipun batas waktu tes tetap
+berlaku. Saat attempt berakhir, e2e membatalkan unggahan dan body respons yang
+belum selesai, termasuk klonannya. Selesaikan atau batalkan pembaca latar
+belakang dan `await` pembacaan yang tertunda sebelum tes berakhir. Penolakan
+yang tidak ditangani menggagalkan eksekusi.
 
 e2e tidak mencoba ulang panggilan. Untuk mencoba ulang pembacaan, bungkus
 dengan [`expect.poll`](/reference/expect#polling-a-value).
+
+### Membedakan kegagalan
+
+Saat panggilan ditolak dengan `ACTION_FAILED`, periksa `APIRequestError.kind`.
+Opsi yang tidak valid dan anggaran tes atau hook yang habis tetap memakai kode
+error masing-masing.
+
+| `kind` | Kapan |
+| --- | --- |
+| `'network'` | Koneksi, unggahan, atau pemeriksaan integritas gagal. |
+| `'redirect'` | Server mengembalikan 301, 302, 303, 307, atau 308 dengan `redirect: 'error'`. |
+| `'timeout'` | Panggilan melebihi `timeout`-nya sendiri. |
+| `'aborted'` | `signal` milik pemanggil dibatalkan, termasuk yang berasal dari `AbortSignal.timeout()`. |
+
+Pengalihan yang ditolak gagal sebelum pemeriksaan integritas apa pun. Pesan
+menyertakan status HTTP kecuali Anda menyetel `integrity`.
+
+Saat dibatalkan, `error.cause` menyimpan `signal.reason` aslinya. e2e tidak
+menyertakannya dalam pesan kegagalan dan laporan. Jika Anda mencatat alasannya
+sendiri atau meneruskannya ke pustaka assertion lain, alasan tersebut dapat
+muncul di laporan.
+
+```ts
+import type { APIRequestError } from 'e2e';
+
+const signal = AbortSignal.timeout(1_000);
+try {
+  await request.get('/api/export', { signal });
+} catch (error) {
+  if ((error as APIRequestError).kind !== 'aborted') throw error;
+}
+```
 
 ## Cookie dan cakupan
 

@@ -116,7 +116,7 @@ que o e2e deixa de fora de propósito.
 | `ChromeOptions.addArguments`, `setBinary`, `Proxy`, `acceptInsecureCerts` | Inicie o Chrome ou o Edge com as flags e depois conecte-se com `web({ connect })` |
 | `@BeforeSuite`, `@AfterSuite`, fixtures do pytest com escopo de sessão, `onPrepare` do WebdriverIO | Uma vez por execução: o script que `app.command` inicia, ou um wrapper em volta de `e2e run`. Uma vez por arquivo: `beforeAll` e `afterAll`. Login: um `test.setup` de nível superior que salva uma sessão |
 | BrowserStack ou Sauce Labs para web | Seu próprio [provedor de navegadores](/reference/web#write-a-provider), se o fornecedor tiver um endpoint CDP |
-| Listeners de requisição, geolocalização | Registre as requisições em `context.route`, faça stub da geolocalização em `context.addInitScript` |
+| Listeners de requisição, geolocalização | Faça stub da geolocalização em `context.addInitScript`. Para listeners de requisição de rede (listeners de rede do Selenium, `wdio mock.calls`), use [`context.trackRequests()`](/reference/web#trackrequests) |
 | `setNetworkConditions` | Para offline, [`context.setNetwork('offline')`](/reference/web#setnetwork). Não há limitação de banda nem simulação de latência, então mantenha esses testes no Selenium |
 
 ### Ainda não

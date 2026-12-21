@@ -254,9 +254,9 @@ Langkah agent tidak memerlukan key pada setiap eksekusi. Setelah pemeriksaan
 berikutnya mengonfirmasi hasilnya, e2e merekam apa yang dilakukan langkah
 `agent.act`, dan eksekusi berikutnya memutarnya ulang dari cache, secara
 bawaan `.e2e/cache`, tanpa panggilan model. Commit rekamannya dan Codemagic
-memutarnya ulang pada setiap build. CI hanya membaca cache. Jika aplikasi
-berubah dan rekaman menjadi usang, agent langsung mengambil alih dan memanggil
-model. Tambahkan `--strict-cache` agar gagal sebagai gantinya. Lihat
+memutarnya ulang pada setiap build. CI hanya membaca cache. Jika aplikasi berubah dan rekaman menjadi usang, atau suatu langkah tidak
+memiliki rekaman, agent langsung mengambil alih dan memanggil model. Tambahkan
+`--strict-cache` agar gagal sebagai gantinya. Lihat
 [Cache](/cache#fail-on-a-stale-recording).
 
 ## Rilis hanya yang lolos

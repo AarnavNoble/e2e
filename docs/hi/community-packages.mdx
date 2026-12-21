@@ -17,6 +17,18 @@ description: "थर्ड-पार्टी टूल, इंजन, और �
 
 [npm](https://www.npmjs.com/package/e2e-cige) · [रिपॉज़िटरी और सेटअप](https://github.com/vivekkrishna/cige)
 
+### `e2e-cost`
+
+एक रिपोर्टर जो `report.json` से हर एजेंट स्टेप का मॉडल यूसेज और रीप्ले कैश नतीजा पढ़ता है, अलग-अलग रन का इतिहास रखता है, और हर टेस्ट व स्टेप के हिसाब से AI खर्च, `agent.act` रीप्ले रेट, और बार-बार कैश मिस करने वाले स्टेप की रिपोर्ट लिखता है। हर फ़ाइंडिंग के साथ एक सुझाया हुआ समाधान होता है। इसमें सेव की गई रिपोर्ट के लिए `e2e-cost analyze` CLI भी शामिल है।
+
+```ts
+reporters: ['list', costReporter({ runsPerDay: 30 })],
+```
+
+मेंटेनर: [Pratik Mahalle](https://github.com/pratik-mahalle)। 9 दिसंबर 2026 को पब्लिश हुआ वर्ज़न `0.1.1` `e2e >=0.26.0 <1` डिक्लेयर करता है।
+
+[npm](https://www.npmjs.com/package/e2e-cost) · [रिपॉज़िटरी और सेटअप](https://github.com/pratik-mahalle/e2e-cost)
+
 ### `@appduct/e2e`
 
 टेस्ट फ़िक्स्चर या एजेंट स्टेप से MCP पर किसी ऐप के Appduct टूल कॉल करता है। वेब, iOS सिम्युलेटर, और Android एम्युलेटर टारगेट सपोर्ट करता है।

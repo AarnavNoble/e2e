@@ -1,6 +1,6 @@
 ---
 title: Dari Playwright
-description: "Migrasikan dari Playwright ke e2e dengan menjalankan keduanya berdampingan, mem-porting konfigurasi, dan memindahkan tes satu file demi satu file dengan peta setiap API Playwright."
+description: "Migrasikan dari Playwright ke e2e berdampingan, satu spec demi satu spec, dengan peta setiap API Playwright. Pilih langganan yang ada, provider lain, atau locator saja sebelum menulis konfigurasi atau tes."
 "og:image": "https://e2e.com/docs/images/og/migrate/playwright.png?v=e01f34cedb"
 "twitter:image": "https://e2e.com/docs/images/og/migrate/playwright.png?v=e01f34cedb"
 ---
@@ -9,15 +9,15 @@ import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
 
 export const migrationPrompt = `Migrasikan tes Playwright proyek ini ke e2e, satu spec demi satu spec. Dokumentasi: \`https://e2e.com/docs/migrate/playwright.md\`
 
-1. Baca panduan migrasi di atas. Panduan itu memetakan key konfigurasi, API, dan flag CLI Playwright yang berfungsi di e2e, serta mencantumkan apa yang belum dimiliki e2e.
-2. Jika proyek belum punya konfigurasi e2e (\`e2e.config.ts\`, \`.mts\`, \`.js\`, atau \`.mjs\`), jalankan \`npx e2e init --yes\` (atau padanannya di pnpm atau bun). Perintah itu menulis konfigurasi dan tes contoh, dan belum memasang apa pun.
-3. Baca skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`; jika belum ada, jalankan \`npx skills add e2e-inc/e2e\` atau pasang dependensi lebih dulu) dan ikuti untuk setiap langkah di bawah.
-4. Jika Anda menjalankan init, tanyakan model mana yang dipakai untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan dengan paket providernya. Jika perlu masuk, berikan saya perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
+1. Baca panduan migrasi.
+2. Pertahankan provider yang sudah saya pilih atau konfigurasikan. Jika saya belum memilih, tanyakan login mana yang akan dipakai (Claude Code, Codex, GitHub Copilot, atau langganan lain) sebelum menawarkan model lokal atau akses API. Berhenti dan tunggu balasan saya sebelum penyiapan atau menulis tes. Gunakan locator hanya jika diminta secara eksplisit, bahkan tanpa API key.
+3. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id>\` di proyek tes (atau padanannya di pnpm atau bun). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja.
+4. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Untuk provider baru, konfigurasikan dan tampilkan perintah login yang diperlukan. Tunggu saya masuk jika diminta.
 5. Porting \`playwright.config.ts\` ke konfigurasi e2e dengan tabel konfigurasi di panduan. Biarkan \`@playwright/test\` tetap terpasang dan jaga kedua pola file tetap terpisah.
 6. Pasang dependensi.
 7. Daftarkan spec Playwright dan tanyakan spec mana yang dipindahkan lebih dulu. Sarankan alur yang langkahnya sering berubah, seperti wizard atau checkout.
 8. Periksa setiap API Playwright di spec itu terhadap "Yang belum dimiliki e2e". Pakai entri "Gunakan hari ini" atau "Gunakan sebagai gantinya", atau biarkan tes itu di Playwright dan beri tahu saya alasannya. Lalu tulis ulang spec sebagai file \`.e2e.ts\` di bawah \`tests/\` (e2e menjalankan \`tests/**/*.e2e.ts\` secara bawaan). Petakan setiap panggilan \`page\` ke \`screen\`, \`app\`, atau \`context\` dengan panduan. Jika query Playwright mencocokkan potongan teks, tambahkan \`{ exact: false }\` atau RegExp.
-9. Jaga navigasi dan assertion akhir tetap deterministik, dengan \`screen.navigate()\` dan assertion locator. Jika serangkaian interaksi berskrip sering rusak, usulkan tujuan \`agent.act\` sebagai gantinya.
+9. Mulai dengan \`screen.navigate()\`. Saat memakai langkah agent, utamakan \`agent.act\` untuk alur pengguna. Akhiri dengan assertion locator.
 10. Jalankan file baru dengan \`npx e2e run <file>\` dan perbaiki sampai lolos. Simpan spec Playwright sampai saya mengonfirmasi bahwa spec itu boleh dihapus.
 11. Ringkas tes mana yang dipindahkan, mana yang tetap di Playwright, dan alasannya.`;
 
@@ -58,6 +58,7 @@ Key Playwright seperti `testDir`, `baseURL`, `use`, `webServer`, atau
 | `ignoreSnapshots` | sama, lihat [`ignoreSnapshots`](/reference/config#ignoresnapshots) |
 | `reporter`, `outputDir` | `reporters: ['list', 'junit', htmlReporter()]`, dengan `htmlReporter` dari `@e2e-dev/html-reporter`; juga `dot`, `line`, `json`, `markdown`, dan `ctrf`; `output`, bawaan `.e2e` |
 | `use.viewport`, `deviceScaleFactor`, `locale`, `timezoneId`, `colorScheme`, `reducedMotion`, `userAgent`, `testIdAttribute` | key yang sama di `web({ ... })` |
+| `use.hasTouch` | `web({ touchscreen: true })` di Chromium; Firefox dan WebKit gagal saat konfigurasi dimuat. Lihat [`touchscreen`](/reference/web#touchscreen) |
 | `use.browserName`, `httpCredentials`, `extraHTTPHeaders` | `web({ browser, headers })` dan `app: { url, basicAuth }`; `basicAuth` dan `headers` hanya berlaku untuk origin aplikasi, [`credentialOrigins`](/reference/web#credentialorigins) menambah yang lain |
 | `chromium.connectOverCDP(url)` | `web({ connect: { cdpEndpoint: () => url } })`, hanya chromium |
 | `use.trace`, `use.video` | `trace`, `video`: mode di konfigurasi, pada target, atau pada tes. `web({ screencast: { size } })` mengatur ukuran video |
@@ -138,17 +139,17 @@ hanya berjalan di browser, jadi tes yang memakainya mendeklarasikan
 | `getByAltText(alt)` | `getByRole('image', alt)` |
 | `filter({ hasText, hasNotText, has, hasNot })`, `first()`, `last()`, `nth(i)`, `count()`, `or()`, `all()` | sama |
 | `page.locator(selector)`, `page.frameLocator(selector)` | sama pada `screen`; CSS, `xpath=`, dan rantai `>>` berfungsi |
-| `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `screen.locator(selector).tap()`, `.fill(value)`, `.waitFor()` |
 | `locator.locator(selector)` | `screen.locator(selector, { within: locator })`; query `getBy*` dirantai pada locator itu sendiri |
+| `page.click(selector)`, `page.fill(selector, value)`, `page.waitForSelector(selector)` | `screen.locator(selector).click()`, `.fill(value)`, `.waitFor()` |
 
 </Accordion>
 <Accordion title="Tindakan">
 
 | Playwright | e2e |
 | --- | --- |
-| `click()`, `dblclick()` | `tap()`, `doubleTap()`; `click()` dan `dblclick()` adalah alias |
+| `click()`, `dblclick()`, `tap()` | `click()`, `dblclick()`, `tap()`. Pada target `touchscreen`, `tap()` dan `doubleTap()` mengirim input sentuhan sedangkan `click()` dan `dblclick()` tetap klik mouse |
 | `click({ button: 'right' })`, `click({ delay })` | `secondaryTap()`, `longPress({ duration })` |
-| `click({ position })`, `click({ modifiers })`, `click({ clickCount: 3 })` | `tap({ position })`, `tap({ modifiers })`, `tap({ count: 3 })` |
+| `click({ position })`, `click({ modifiers })`, `click({ clickCount: 3 })` | `click({ position })`, `click({ modifiers })`, `click({ count: 3 })` |
 | `fill()`, `pressSequentially()`, `clear()`, `focus()`, `blur()`, `hover()`, `check()`, `uncheck()`, `dragTo()`, `setInputFiles(path)`, `selectOption({ label })` atau `{ value }` | sama, tanpa `force`, `trial`, atau `position` |
 | `setInputFiles({ name, mimeType, buffer })` | Hanya web. Berikan objek biasa yang hanya berisi `name`, `mimeType`, dan `buffer`. |
 | `press(key)` | sama untuk satu karakter atau [tombol bernama](/reference/engine#keys); `screen.keyboard.press` setelah `focus()` untuk kode tombol |
@@ -207,7 +208,7 @@ hanya berjalan di browser, jadi tes yang memakainya mendeklarasikan
 | `context.addCookies()`, `cookies(urls)`, `clearCookies()` | `context.setCookies()`, `context.cookies(urls)`, `context.clearCookies()` |
 | Fixture `browserName`, `browser.browserType().name()`, `browser.version()` | [`context.metadata.browser`](/reference/web#metadata), `context.metadata.version`; `test.skip(context.metadata.browser === 'firefox', reason)` di dalam isi tes |
 | `context.setOffline(true)` | [`context.setNetwork('offline')`](/reference/web#setnetwork), `'online'` untuk kembali |
-| Fixture `request`: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | sama pada [`request`](/reference/request): `{ json }` untuk `data` (menolak nilai `undefined` atau `Date`), query di URL untuk `params`, `{ redirect: 'manual' }` untuk `maxRedirects: 0`, `status` dan `headers` sebagai properti. Tidak menyimpan cookie antarpanggilan: berikan token atau cookie sesi di `headers` |
+| Fixture `request`: `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `fetch()` | sama pada [`request`](/reference/request): `{ json }` untuk `data` (menolak nilai `undefined` atau `Date`), `{ params }` untuk `params` (menolak nilai `undefined`, `NaN`, atau `Infinity`, di mana Playwright melewati `undefined` dan mengirim dua lainnya sebagai teks, serta mempertahankan query milik URL sendiri apa adanya, di mana Playwright, jika diberi objek, meng-encode-nya lagi), `{ body: new URLSearchParams(...) }` untuk `form`, `{ body: formData }` untuk `multipart`, `{ body: buffer }` untuk `Buffer` di `data` (tanpa `content-type`, di mana Playwright mengirim `application/octet-stream`), `{ redirect: 'manual' }` untuk `maxRedirects: 0`, [`expect(response).toBeOK()`](/reference/expect#tobeok) untuk `failOnStatusCode` (hanya meloloskan 2xx, jadi 3xx yang dipertahankan dengan `redirect: 'manual'` gagal padahal Playwright meloloskannya), sebuah Fetch [`Response`](/reference/request#response) dengan `headers.get(name)` dan body sekali pakai. Tidak menyimpan cookie antarpanggilan: berikan token atau cookie sesi di `headers`. |
 | `page.request`, yang berbagi cookie halaman | `request` dengan header `cookie` dari `context.cookies(url)`, lihat [Request dengan sesi masuk](/api-testing#signed-in-requests) |
 
 </Accordion>
@@ -217,7 +218,7 @@ hanya berjalan di browser, jadi tes yang memakainya mendeklarasikan
 | --- | --- |
 | `import { test, expect } from '@playwright/test'` | `import { test } from '@e2e-dev/web'` dan `import { expect } from 'e2e'` |
 | `{ page }` dalam tes | `{ screen, context }` |
-| `test()`, `test.describe()`, `test.only`, `test.fail()`, `test.skip(title, fn)`, `test.skip(condition, reason)`, `test.fixme(title, fn)`, `test.fixme(condition, reason)` | sama, tetapi grup serial menerima `skip` pada grup itu sendiri; bentuk bersyarat berfungsi di dalam isi tes atau `beforeEach` |
+| `test()`, `test.describe()`, `test.only`, `test.fail()`, `test.skip(title, fn)`, `test.skip(condition, reason)`, `test.fixme(title, fn)`, `test.fixme(condition, reason)` | sama, tetapi grup serial menerima `skip` pada grup itu sendiri; bentuk bersyarat berfungsi di dalam isi tes atau `beforeEach`. Gunakan `test.skip(!!process.env.CI)` karena `test.skip(process.env.CI)` selalu melewati tes. Await Promise dan panggil fungsi sebelum meneruskan hasilnya sebagai kondisi untuk menghindari `INVALID_ARGUMENT`. |
 | `test.setTimeout()` | sama di dalam isi tes, `beforeEach`, atau `beforeAll` (batas waktu hook itu sendiri); `afterEach` dan `afterAll` tidak dapat memanggilnya. Di callback `describe`, berikan `{ timeout }` ke `test.describe` sebagai gantinya. Tidak ada `0` untuk tanpa batas waktu: berikan nilai yang besar |
 | `test.slow()`, `test.slow(condition, description)` | sama di dalam isi tes atau `beforeEach`: menjadikan batas waktu tes yang berlaku tiga kali lipat; di `beforeAll`, batas waktu hook itu sendiri. Sekali per percobaan, seperti di Playwright. Di tingkat describe (bentuk apa pun) hasilnya `COLLECTION_ERROR`: panggil di `beforeEach` |
 | `beforeEach`, `afterEach`, `beforeAll`, `afterAll` | sama, tanpa judul; `beforeAll` dan `afterAll` mendapat fixture worker, bukan `context` atau `screen` |
@@ -319,9 +320,9 @@ Playwright.
 
 | Playwright | Gunakan hari ini |
 | --- | --- |
-| `devices['iPhone 15']`, `isMobile`, `hasTouch` | `web({ viewport, userAgent, deviceScaleFactor })`; target mobile untuk sentuhan sungguhan |
+| `devices['iPhone 15']`, `isMobile` | `web({ viewport, userAgent, deviceScaleFactor, touchscreen: true })` untuk ukuran, user agent, scale factor, dan sentuhan di Chromium. `touchscreen` hanya mengaktifkan sentuhan dan tidak mengemulasi `isMobile` atau ponsel; gunakan target mobile untuk simulator, emulator, atau perangkat asli, dan lihat [`touchscreen`](/reference/web#touchscreen) |
 | `waitForFunction()` | `expect.poll` pada `screen.evaluate` |
-| `page.on('request')`, `response.ok()` | Tunggu satu request dengan `context.waitForRequest` atau `context.waitForResponse`. Untuk mengamati setiap request, catat `route.request` di handler `context.route` dan panggil `route.fallback()`. Untuk `response.ok()`, gunakan `expect(response).toBeOK()` atau periksa `response.status` |
+| `page.on('request')`, `page.requests()`, `response.ok()` | Gunakan [`context.trackRequests(pattern?)`](/reference/web#trackrequests) untuk merekam request yang cocok, memeriksa `tracker.requests()`, menunggu setelah tindakan dengan `tracker.waitFor()`, atau menghitung panggilan dengan `await expect.poll(() => tracker.count).toBe(n)`. Untuk satu request berikutnya, gunakan `context.waitForRequest` atau `context.waitForResponse`. Untuk `response.ok()`, gunakan `expect(response).toBeOK()`, atau baca properti `ok`. Versi `@e2e-dev/web` yang lebih lama mungkin tidak mengatur `ok`. Keduanya hanya lolos pada status 200 hingga 299, sedangkan `ok()` Playwright juga lolos pada status `0` |
 | `route.fulfill({ response })`, `route.abort(code)`, `route.fetch(options)`, `request.postDataJSON()` | Berikan `status`, `headers`, dan `body` dari `route.fetch()` ke `route.fulfill()`. Untuk `postDataJSON()`, baca `postData` pada `WebRequest`: `undefined` bila tanpa body, di tempat Playwright mengembalikan `null`; `JSON.parse` untuk JSON, `Object.fromEntries(new URLSearchParams(postData))` untuk formulir |
 | `page.addLocatorHandler()` | Tutup overlay di `beforeEach`, atau atur cookie persetujuannya dengan `context.setCookies` |
 | `setGeolocation()`, `grantPermissions()` | Stub `context.addInitScript`; `app.permissions` pada target |
@@ -372,14 +373,14 @@ Playwright.
 | `page.waitForTimeout(ms)`, `page.waitForNavigation()` | Assertion locator pada state yang ditunggu; `screen.waitForURL(url)` |
 | `--only-changed` | `--changed-since <ref>` dengan [filter tes](/filters) di `filters` |
 | `page.$()`, `$eval()`, `elementHandle()`, nilai `evaluate` non-JSON, `locator.page()` | Locator, dan `screen.evaluate` dengan JSON masuk dan keluar, yang dicatat dan disamarkan laporan. Berikan `screen` ke page object |
-| Dialog tanpa handler, ditutup secara senyap | `context.onDialog('dismiss')`. Dialog tanpa handler menggagalkan langkah berikutnya |
+| Dialog tanpa handler, ditutup secara senyap | `context.onDialog('dismiss')`. `alert`, `confirm`, atau `prompt` tanpa handler menggagalkan langkah berikutnya |
 | `page.goto('data:...')`, `'file://...'` | `route.fulfill({ body, contentType: 'text/html' })` pada URL aplikasi. Hanya `http` dan `https` yang dibuka |
 | `getByRole(role, { includeHidden })` | `screen.locator('role=button[include-hidden=true]')`. Query role mengikuti pohon aksesibilitas |
 | `--grep @smoke` untuk tag, regex posisional, `file:line:column` | `--tag smoke`; glob atau nama saja; `file:line` |
 | `getByTitle()` | `screen.locator('[title="Close"]')`. Title adalah atribut DOM, jadi tidak punya query `screen` |
 | `page.waitForLoadState()` | Assertion pada apa yang ditampilkan halaman berikutnya. Navigasi menunggu `load`, dan setiap tindakan dan assertion menunggu node-nya |
 | `npx playwright codegen`, Inspector | [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) membiarkan coding agent menggerakkan aplikasi selagi menulis tes; `screen.debug()` mencetak pohon |
-| `{ force: true }`, `{ trial: true }` | `tap({ position })` melewati pemeriksaan actionability; `toBeVisible()` dan `toBeEnabled()` untuk trial |
+| `{ force: true }`, `{ trial: true }` | `click({ position })` melewati pemeriksaan actionability; `toBeVisible()` dan `toBeEnabled()` untuk trial |
 | `ariaSnapshot()`, `toMatchAriaSnapshot()`, `toMatchSnapshot()` | `expect(await screen.tree()).toContain(...)`; file fixture dan `toEqual` |
 | `keyboard.insertText()`, `inputValue()` pada `<label>` | `fill()`; kontrol itu sendiri, dicari dengan `getByLabel` |
 | `use.connectOptions`, mode trace `retain-on-first-failure` dan `retain-on-failure-and-retries` | `web({ connect })` lewat CDP, hanya chromium; `retain-on-failure` |
@@ -422,7 +423,8 @@ Playwright.
 - Tes tidak menerima `Page` mentah secara langsung, karena panggilan Playwright
   padanya tidak dicatat, disamarkan, atau ditutupi. Gunakan
   [`surfaceOf(context)`](/reference/web#surfaceof) hanya sebagai jalan keluar
-  eksplisit yang terikat pada `context` web tertentu.
+  eksplisit yang terikat pada `context` Firefox atau WebKit tertentu
+  (mengembalikan `undefined` di Chromium).
 
 ## Nilai bawaan yang berbeda
 
@@ -441,8 +443,8 @@ Playwright.
 Rangkaian tes yang menggerakkan aplikasi Electron dengan `_electron` milik
 Playwright pindah ke [engine Electron](/electron), bukan engine web: target
 dengan `engine: electron()` dan `app: { appPath: '.' }`, serta `test` dari
-`@e2e-dev/electron`. `npx e2e init --yes --engine electron` menulis konfigurasi
-itu dan tes contoh.
+`@e2e-dev/electron`. `npx e2e init --yes --gateway <id> --engine electron` menulis
+konfigurasi itu dan tes contoh.
 
 | Playwright | e2e |
 | --- | --- |

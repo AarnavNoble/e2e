@@ -1,26 +1,27 @@
 ---
 title: Pengantar
-description: Kerangka kerja pengujian AI sumber terbuka untuk aplikasi web dan mobile. Luangkan lebih sedikit waktu untuk menulis tes dan lebih banyak waktu untuk membangun produk.
+description: "e2e adalah kerangka kerja pengujian AI sumber terbuka untuk aplikasi web, iOS, dan Android, tempat Anda menulis tes end-to-end dengan locator yang presisi, langkah agent berbahasa alami, atau keduanya."
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
-e2e adalah kerangka kerja pengujian sumber terbuka untuk aplikasi web dan mobile. Dalam
-satu tes, Anda dapat menggunakan [locator](/core-concepts#locators) dan
-[assertion](/reference/expect#locator-matchers) yang presisi, [tujuan](/core-concepts#goals)
-berbahasa alami yang diselesaikan oleh agent, atau menggabungkan keduanya.
+e2e adalah kerangka kerja pengujian sumber terbuka untuk aplikasi web dan mobile.
+Tulis [locator](/core-concepts#locators) dan
+[assertion](/reference/expect#locator-matchers) yang presisi,
+[tujuan](/core-concepts#goals) berbahasa alami yang dijalankan oleh agent AI,
+atau gabungkan keduanya dalam tes yang sama.
 
 <VideoCard
   id="NEawZb6Hssw"
   title="Pelajari e2e dalam 2 menit"
-subtitle="Gabungkan tujuan agent dengan pemeriksaan locator, jalankan satu tes di web, iOS, dan Android, lalu siapkan proyek dalam semenit."
+  subtitle="Gabungkan tujuan agent dengan pemeriksaan locator, jalankan satu tes di web, iOS, dan Android, lalu siapkan proyek dalam semenit."
 />
 
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -29,49 +30,47 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 });
 ```
 
-## Gerbang rilis di CI
-
-Rangkaian tes yang menjadi gerbang rilis harus menghasilkan hasil yang sama
-setiap kali dijalankan pada sebuah commit. e2e dapat menjalankan rangkaian itu
-tanpa pemanggilan model:
-
-- **Tes deterministik.** [Coding agent Anda](/coding-agents) menulis tes
-  menggunakan locator dan assertion. Tes tersebut tidak memerlukan model
-  atau API key. Di web, tes berjalan di browser yang dikendalikan
-  [engine web](/web) melalui Playwright.
-- **Tujuan yang direkam.** [Commit rekaman tujuan](/cache#commit-the-replay-cache),
-  lalu CI [memutar ulang](/cache) `agent.act` yang terekam tanpa memanggil model.
-  Dengan [`--strict-cache`](/cache#fail-on-a-stale-recording), rekaman yang
-  tidak lagi sesuai dengan aplikasi membuat langkah gagal dan model tidak
-  mengambil alih. Langkah yang belum pernah direkam atau rekamannya tidak
-  lengkap tetap [dijalankan secara langsung](/cache#fail-on-a-stale-recording).
-- **Pemeriksaan locator.** `expect(locator)` tidak memanggil model. Dengan
-  agent bawaan, `agent.assert`, `agent.waitFor`, dan `agent.extract` memanggil
-  model pada setiap eksekusi.
-
 ## Mengapa e2e
 
-- **Lebih sedikit waktu untuk tes.** Tulis tujuan, bukan skrip berisi selector
-  dan jeda. Saat UI berubah, agent menyesuaikan langkahnya sehingga lebih
-  sedikit tes yang perlu diperbaiki.
-- **Eksekusi lebih hemat.** e2e merekam langkah `agent.act` setelah pemeriksaan
-  berikutnya berhasil. Pada eksekusi selanjutnya, langkah itu
-  [diputar ulang](/cache) tanpa pemanggilan model; agent mengambil alih lagi
-  saat aplikasi berubah.
+- **Pemeliharaan tes lebih sedikit.** Jelaskan tujuan pengguna, bukan rangkaian
+  selector dan jeda yang rapuh. Saat UI bergeser, agent beradaptasi sehingga
+  Anda memperbaiki lebih sedikit tes.
+- **Eksekusi ulang cepat dan hemat.** Setelah langkah `agent.act` lolos dan
+  pemeriksaan berikutnya mengonfirmasi hasilnya, e2e
+  [menyimpan aksi yang direkam ke cache](/cache). Eksekusi berikutnya memutar
+  ulangnya tanpa pemanggilan model dan kembali menggunakan agent hanya saat
+  aplikasi berubah.
 
 ## Cara kerjanya
 
-- **Target.** Setiap tes berjalan sekali untuk setiap target, misalnya Chromium
-  atau simulator iPhone. [Engine web](/web) mengendalikan browser melalui
-  Playwright. [Engine mobile](/mobile) mengendalikan simulator iOS dan emulator
-  Android melalui agent-device. Anda juga dapat
-  [menulis engine sendiri](/writing-an-engine).
-- **Langkah agent.** `agent.act` menyelesaikan tujuan. `agent.assert`,
-  `agent.waitFor`, dan `agent.extract` menilai layar. Gunakan
+- **Target.** Tulis tes sekali lalu jalankan di Chromium, Firefox, WebKit,
+  simulator iOS, atau emulator Android. [Engine web](/web) mengendalikan
+  Chromium melalui CDP (serta Firefox dan WebKit dengan Playwright),
+  [engine mobile](/mobile) mengendalikan perangkat dengan agent-device, dan Anda
+  dapat [memasang engine Anda sendiri](/writing-an-engine).
+- **Langkah agent.** `agent.act` menyelesaikan tujuan; `agent.assert`,
+  `agent.waitFor`, dan `agent.extract` memeriksa layar. Gunakan
   [langganan](/subscriptions), [API key, atau model lokal](/models) milik Anda.
-- **Laporan.** Runner [menyamarkan secret terdaftar](/security) dari input
-  model. Runner mencatat langkah, kegagalan, dan artefak dalam
-  [laporan](/debugging) yang dapat dibaca oleh Anda atau coding agent.
+- **Laporan dan keamanan.** e2e [menyamarkan secret terdaftar](/security) dari
+  input model serta menulis langkah, screenshot, dan trace ke dalam
+  [laporan](/debugging) untuk dibaca oleh Anda atau coding agent Anda.
+
+## Gerbang rilis di CI
+
+Gerbang rilis memerlukan hasil yang deterministik pada setiap commit. Anda dapat
+menjalankan e2e di CI tanpa memanggil model:
+
+- **Tes khusus locator.** Tulis tes dengan locator dan `expect()` (atau minta
+  [coding agent Anda](/coding-agents) menulisnya). Tes ini tidak memerlukan
+  model atau API key.
+- **Rekaman yang di-commit.** [Commit cache replay Anda](/cache#commit-the-replay-cache)
+  agar CI memutar ulang langkah `agent.act` yang direkam tanpa pemanggilan
+  model. Teruskan [`--strict-cache`](/cache#fail-on-a-stale-recording) dan
+  `agent.act` tidak akan pernah memanggil model: langkah yang rekamannya tidak
+  ada, tidak lengkap, atau usang akan gagal.
+- **Pemeriksaan deterministik.** `expect(locator)` berjalan secara lokal tanpa
+  model. Dengan agent bawaan, `agent.assert`, `agent.waitFor`, dan
+  `agent.extract` selalu memanggil model.
 
 ## Mulai
 

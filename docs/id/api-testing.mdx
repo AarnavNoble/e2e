@@ -1,6 +1,6 @@
 ---
 title: API
-description: Uji API dengan fixture request dan pencocok nilai, dalam file serta eksekusi yang sama dengan tes UI.
+description: "Uji API HTTP dengan fixture request dan pencocok nilai, dalam file, eksekusi, dan laporan yang sama dengan tes UI Anda, tanpa panggilan model."
 "og:image": "https://e2e.com/docs/images/og/api-testing.png?v=bd427bf4fd"
 "twitter:image": "https://e2e.com/docs/images/og/api-testing.png?v=bd427bf4fd"
 keywords: [HTTP, REST, request]
@@ -18,15 +18,18 @@ const User = z.object({ id: z.number(), name: z.string() });
 test('GET /api/users returns the seeded users', async ({ request }) => {
   const response = await request.get('/api/users');
   expect(response).toBeOK();
-  expect(response.headers['content-type']).toContain('application/json');
+  expect(response.headers.get('content-type')).toContain('application/json');
   const users = expect(await response.json()).toMatchSchema(z.array(User));
   expect(users).toHaveLength(3);
   expect(users.map((user) => user.name)).toEqual(['Ada', 'Grace', expect.any(String)]);
 });
 ```
 
-Setiap panggilan menjadi langkah dalam laporan, seperti `GET /api/users`, dan
-tes gagal jika panggilan melewati `actionTimeout`.
+Setiap panggilan tampil sebagai langkah dalam laporan, seperti `GET /api/users`,
+dan berakhir saat header respons diterima. Dengan `integrity`, langkah beserta
+batas waktunya juga mencakup pembacaan dan verifikasi seluruh isi respons. Baca
+isi respons satu kali, atau panggil `response.clone()` sebelum membaca untuk
+mendapatkan salinan kedua.
 
 [`toBeOK`](/reference/expect#tobeok) mensyaratkan status 2xx. Jika gagal,
 matcher ini menyebutkan status, asal, dan jalur respons.
@@ -48,6 +51,46 @@ dimulai dari origin. Jika `app.url` memiliki jalur, misalnya `/shop`, tulis
 Jika API mengubah state setelah merespons, gunakan
 [`expect.poll`](/reference/expect#polling-a-value) untuk membaca ulang sampai
 sebuah matcher terpenuhi.
+
+## Parameter kueri, formulir, dan unggahan
+
+`params` menambahkan parameter kueri ke URL. `body` menerima teks, formulir
+multipart atau URL-encoded, `Blob`, byte, atau stream. Atur `duplex: 'half'`
+saat meneruskan stream. Unggahan berbasis stream gagal pada pengalihan 301,
+302, 307, dan 308. Hanya 303 yang mengalihkan unggahan ke GET tanpa isi.
+
+Isi formulir mengatur content type-nya sendiri.
+Teks menggunakan `text/plain;charset=UTF-8` kecuali Anda mengatur content type.
+`Blob` mengirim `type`-nya. Byte tidak memiliki content type kecuali Anda
+mengaturnya di `headers`.
+
+```ts title="tests/reports-api.e2e.ts"
+import { test, expect } from 'e2e';
+import { z } from 'zod';
+
+test('attaches a report to an open order', async ({ request }) => {
+  const orders = await request.get('/api/orders', { params: { status: 'open', page: 1 } });
+  const [order] = expect(await orders.json()).toMatchSchema(z.array(z.object({ id: z.number() })));
+
+  const upload = new FormData();
+  upload.append('report', new Blob(['id,total\n1,42\n'], { type: 'text/csv' }), 'report.csv');
+  const attached = await request.post(`/api/orders/${order!.id}/reports`, { body: upload });
+  expect(attached).toBeOK();
+});
+```
+
+Untuk pengiriman formulir, teruskan `URLSearchParams` sebagai `body`. Label
+langkah tidak pernah menampilkan kueri, sehingga token di `params` tidak masuk
+ke laporan. Lihat [opsi `request`](/reference/request#options) untuk semua
+jenis isi.
+
+Untuk panggilan yang hanya menyiapkan state, periksa dengan
+[`toBeOK`](/reference/expect#tobeok), agar penyiapan yang ditolak server gagal
+di situ dan bukan pada langkah berikutnya:
+
+```ts
+expect(await request.post('/api/orders', { json: order })).toBeOK();
+```
 
 ## Permintaan dengan sesi masuk
 
@@ -86,16 +129,16 @@ import { defineEngine } from 'e2e/engine';
 const empty = defineEngine({ name: 'empty', version: '1.0.0', platform: 'none' });
 
 export default {
-  targets: [{ name: 'api', engine: empty }],
+  targets: [{ name: 'api', engine: empty, app: { url: 'http://localhost:3000' } }],
 } satisfies E2EConfig;
 ```
 
-Target ini tidak membuka aplikasi. Berikan URL absolut ke `request`, misalnya
-dari variabel environment:
+`app.url` dan [`app.command`](/reference/config#command) bekerja seperti pada
+target lainnya: e2e memulai perintah, menunggu URL siap, dan menyelesaikan
+jalur `request` terhadap URL tersebut. Tanpa `app.url`, teruskan URL absolut ke
+`request`.
 
-```ts
-const response = await request.get(`${process.env.API_URL}/api/users`);
-```
+Target ini tidak memiliki layar, sehingga `app.open()` dan `screen` gagal.
 
 ## Selanjutnya
 

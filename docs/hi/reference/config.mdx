@@ -1,6 +1,6 @@
 ---
 title: E2EConfig
-description: हर कॉन्फ़िगरेशन key, उसका डिफ़ॉल्ट, वैध रेंज, और एनवायरनमेंट वेरिएबल।
+description: "e2e.config.ts (E2EConfig) का रेफ़रेंस: हर कॉन्फ़िगरेशन key, उसका डिफ़ॉल्ट, वैध रेंज, रन की सीमाएँ, और एनवायरनमेंट वेरिएबल।"
 "og:image": "https://e2e.com/docs/images/og/reference/config.png?v=6c4dead1fc"
 "twitter:image": "https://e2e.com/docs/images/og/reference/config.png?v=6c4dead1fc"
 ---
@@ -29,6 +29,8 @@ export default {
 
 ## रेफ़रेंस
 
+<Fold>
+
 ### `defineConfig`
 
 `defineConfig` उसे दिया गया कॉन्फ़िग ही लौटाता है। इसे `satisfies E2EConfig` की जगह
@@ -55,52 +57,25 @@ export default defineConfig({
 ```
 
 - `satisfies E2EConfig` की तरह, एडिटर हर key कंप्लीट करता है, और अनजान टॉप-लेवल
-  key टाइप एरर है।
+  या टारगेट key टाइप एरर है, वेरिएबल में रखे टारगेट के लिए भी।
 - कॉन्फ़िग अपना इनफ़र्ड टाइप बनाए रखता है, इसलिए `typeof config` अब भी
   [`test.extend`](/reference/test#test-extend) के टाइप आर्ग्युमेंट की तरह काम करता है।
 - नीचे का हर नियम तब लागू होता है जब रनर कॉन्फ़िग रिज़ॉल्व करता है, तब नहीं जब
   `defineConfig` कॉल होता है।
 
 ```ts
-export function defineConfig<
-  const Config extends E2EConfig<ServiceValues<Services>>,
-  Services extends Readonly<Record<string, Service>> = {},
->(config: Config & { readonly services?: Services } & { readonly [Key in Exclude<keyof Config, keyof E2EConfig>]: never }): Config;
+// Simplified: the parameter's full type also applies the checks above.
+export function defineConfig<const Config extends E2EConfig>(config: Config): Config;
 ```
+
+</Fold>
 
 ### टॉप लेवल
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| [`projectId`](#projectid) | `string` | `package.json` का नाम |
-| [`targets`](#targets) | `Target[]` | ज़रूरी |
-| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
-| [`timeout`](#timeout) | `number` | `120000` |
-| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
-| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
-| [`assertionTimeout`](#assertiontimeout) | `number` | `5000` |
-| [`toPass`](#topass) | `PassOptions` | [डिफ़ॉल्ट देखें](#topass) |
-| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
-| [`retries`](#retries) | `number` | `0`, CI में `1` |
-| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
-| [`maxDuration`](#maxduration) | `number` | - |
-| [`workers`](#workers) | `number` | आधे कोर, CI में `1` |
-| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
-| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
-| [`output`](#output) | `string` | `'.e2e'` |
-| [`artifacts`](#artifacts) | `ArtifactsConfig` | सिर्फ़ लोकल |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
-| [`agents`](#agents) | `Record<string, AgentConfig>` | `default`, बिना मॉडल |
-| [`filters`](#filters) | `TestFilter[]` | - |
-| [`services`](#services) | `Record<string, Service>` | - |
-| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, CI में `'read-only'` |
-| [`credentials`](#credentials) | `Record<string, CredentialConfig>` | - |
-| [`secrets`](#secrets) | `Record<string, SecretConfig>` | - |
-
 - किसी भी लेवल पर अनजान key देने पर `INVALID_CONFIG` आता है। कोई टॉप-लेवल `app` key नहीं
   होती: हर टारगेट [वह ऐप डिक्लेयर करता है जिसे वह टेस्ट करता है](#the-app-under-test)।
-- हर संख्या वाली वैल्यू एक सुरक्षित इंटीजर होनी चाहिए।
+- [`expect.toHaveScreenshot`](#expect-tohavescreenshot) के फ़्रैक्शन को छोड़कर हर
+  संख्या वाली वैल्यू एक सुरक्षित इंटीजर होनी चाहिए।
 - यहाँ, `app.command` में, और `agents` में मिलीसेकंड का हर टाइमआउट ज़्यादा से ज़्यादा
   2147483647 (लगभग 24 दिन) हो सकता है। इससे बड़ा होने पर `INVALID_CONFIG` आता है।
 - ऑप्शनल की में वैल्यू दी जाती है या उसे छोड़ दिया जाता है। `exactOptionalPropertyTypes`
@@ -116,6 +91,39 @@ export default {
   ...(process.env.CACHE_URL === undefined ? {} : { cache: { store: createStore(process.env.CACHE_URL) } }),
 } satisfies E2EConfig;
 ```
+
+<Fold>
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| [`projectId`](#projectid) | `string` | `package.json` का नाम |
+| [`targets`](#targets) | `Target[]` | ज़रूरी |
+| [`tests`](#tests) | `string \| string[]` | `'tests/**/*.e2e.ts'` |
+| [`timeout`](#timeout) | `number` | `120000` |
+| [`launchTimeout`](#launchtimeout) | `number` | `60000` |
+| [`actionTimeout`](#actiontimeout) | `number` | `30000` |
+| [`expect`](#expect) | `object` | [डिफ़ॉल्ट देखें](#expect) |
+| [`cleanupTimeout`](#cleanuptimeout) | `number` | `30000` |
+| [`retries`](#retries) | `number` | `0`, CI में `1` |
+| [`failOnSkippedFailure`](#failonskippedfailure) | `boolean` | `false` |
+| [`failOnAppError`](#failonapperror) | `boolean` | `false` |
+| [`maxDuration`](#maxduration) | `number` | - |
+| [`workers`](#workers) | `number` | आधे कोर, CI में `1` |
+| [`fullyParallel`](#fullyparallel) | `boolean` | `false` |
+| [`reporters`](#reporters) | `(BuiltinReporter \| Reporter)[]` | `['list']` |
+| [`output`](#output) | `string` | `'.e2e'` |
+| [`snapshotPathTemplate`](#snapshotpathtemplate) | `string` | टेस्ट फ़ाइल के बगल में |
+| [`artifacts`](#artifacts) | `ArtifactsConfig` | सिर्फ़ लोकल |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
+| [`agents`](#agents) | `Record<string, AgentConfig \| undefined>` | `default`, बिना मॉडल |
+| [`filters`](#filters) | `TestFilter[]` | - |
+| [`services`](#services) | `ServiceMap` | - |
+| [`cache`](#cache) | `CacheMode \| CacheConfig` | `'read-write'`, CI में `'read-only'` |
+| [`credentials`](#credentials) | `Record<string, CredentialConfig \| undefined>` | - |
+| [`secrets`](#secrets) | `Record<string, SecretConfig \| undefined>` | - |
+| [`telemetry`](#telemetry) | `boolean` | `true` |
+| [`ignoreSnapshots`](#ignoresnapshots) | `boolean` | `false` |
 
 #### `projectId`
 
@@ -186,27 +194,39 @@ actionTimeout: 10_000, // default: 30000
   सीमित रखता है।
 - `--action-timeout <ms>` एक रन के लिए इसे ओवरराइड करता है।
 
-#### `assertionTimeout`
+#### `expect`
 
-डिफ़ॉल्ट `expect` डेडलाइन, मिलीसेकंड में।
+मैचर के डिफ़ॉल्ट।
 
 ```ts
-assertionTimeout: 10_000, // default: 5000
+expect: {
+  timeout: 10_000,
+  toPass: { timeout: 10_000, intervals: [100, 250, 500] },
+  toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
+},
 ```
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| [`timeout`](#expect-timeout) | `number` | `5000` |
+| [`toPass`](#expect-topass) | `PassOptions` | [डिफ़ॉल्ट देखें](#expect-topass) |
+| [`toHaveScreenshot`](#expect-tohavescreenshot) | `object` | [डिफ़ॉल्ट देखें](#expect-tohavescreenshot) |
+
+कॉन्फ़िग लोड पर इनवैलिड वैल्यू या अनजान key `INVALID_CONFIG` के रूप में रिपोर्ट होती हैं।
+
+#### `expect.timeout`
+
+डिफ़ॉल्ट `expect` डेडलाइन, मिलीसेकंड में।
 
 - मैचर का अपना `timeout` ऑप्शन इस पर भारी पड़ता है। `timeout: 0` उस मैचर के लिए कोई
   डेडलाइन नहीं रखता; टेस्ट टाइमआउट, या `afterEach` में `cleanupTimeout`, फिर भी इसे
   सीमित रखता है।
 - `--assertion-timeout <ms>` एक रन के लिए इसे ओवरराइड करता है।
 
-#### `toPass`
+#### `expect.toPass`
 
 [ब्लॉक को दोबारा चलाने](/reference/expect#retrying-a-block) के लिए डिफ़ॉल्ट टाइमआउट और
 पॉज़। हर कॉल ऑप्शन संबंधित कॉन्फ़िग फ़ील्ड से ऊपर रहता है।
-
-```ts
-toPass: { timeout: 10_000, intervals: [100, 250, 500] },
-```
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
@@ -218,10 +238,41 @@ toPass: { timeout: 10_000, intervals: [100, 250, 500] },
 - `intervals` मिलीसेकंड में धनात्मक इंटीजर्स की नॉन-एम्प्टी लिस्ट होती है। आखिरी पॉज़
   दोहराया जाता है।
 
-कॉन्फ़िग लोड पर इनवैलिड वैल्यू या अनजान key `INVALID_CONFIG` के रूप में रिपोर्ट होती हैं।
-
 `beforeAll`, `afterAll`, और वर्कर फ़िक्स्चर टियरडाउन में कॉन्फ़िगर किए गए डिफ़ॉल्ट
 `expect.poll` और `toPass` पर लागू होते हैं। रीट्राई हुक की डेडलाइन तक सीमित रहते हैं।
+
+#### `expect.toHaveScreenshot`
+
+हर [`toHaveScreenshot`](/reference/expect#screenshot-matchers) कॉल का डिफ़ॉल्ट
+टॉलरेंस और पिक्सल स्केल।
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| `threshold` | `number` | `0.2` |
+| `maxDiffPixels` | `number` | अनसेट |
+| `maxDiffPixelRatio` | `number` | अनसेट |
+| `scale` | `'css' \| 'device'` | `'css'` |
+
+- इनमें से कोई भी बजट सेट न होने पर एक भी पिक्सल अलग नहीं हो सकता। दोनों सेट होने
+  पर छोटा वाला लागू होता है।
+- `threshold` और `maxDiffPixelRatio` 0 से 1 तक की संख्याएँ होती हैं।
+- `maxDiffPixels` 0 या उससे बड़ा पूर्णांक होता है।
+- `scale` `'css'` या `'device'` होता है। `'css'` हर CSS पिक्सल या लॉजिकल पॉइंट के
+  लिए एक इमेज पिक्सल कैप्चर करता है; `'device'` बिना डाउनस्केल किए नेटिव डिवाइस
+  पिक्सल रखता है।
+- कॉल का `threshold` और `scale` कॉन्फ़िग वाले की जगह लेता है। जो कॉल
+  `maxDiffPixels` या `maxDiffPixelRatio` सेट करे, वह कॉन्फ़िग के दोनों में से कोई
+  नहीं इस्तेमाल करती।
+
+#### `assertionTimeout`
+
+[`expect.timeout`](#expect-timeout) की पुरानी स्पेलिंग। यह अभी भी काम करती है;
+दोनों सेट करना `INVALID_CONFIG` है।
+
+#### `toPass`
+
+[`expect.toPass`](#expect-topass) की पुरानी स्पेलिंग। यह अभी भी काम करती है; दोनों
+सेट करना `INVALID_CONFIG` है।
 
 #### `cleanupTimeout`
 
@@ -259,6 +310,37 @@ failOnSkippedFailure: true, // default: false
 फ़ेल हुए `expect.soft` के बाद स्किप के लिए किसी ऑप्शन की ज़रूरत नहीं होती: वह
 [अटेम्प्ट को फ़ेल कर देता है](/reference/test#members)।
 </Note>
+
+#### `failOnAppError`
+
+टेस्ट चलते समय ऐप द्वारा अनकॉट एरर थ्रो करने पर टेस्ट को `APP_ERROR` से फ़ेल कर
+देता है।
+
+```ts
+failOnAppError: true, // default: false
+```
+
+- यह वही गिनता है जो [`app.errors`](/reference/app#errors) पढ़ता है, टेस्ट के
+  अपने कॉन्टेक्स्ट और [`launch`](/reference/context#launch) से खोले गए हर क्लाइंट
+  में। `console.error` इसमें नहीं गिना जाता।
+- e2e बॉडी, `afterEach` हुक, और फ़िक्स्चर टियरडाउन के बाद जाँचता है, और पहले उन
+  क्लाइंट को बंद करता है जिन्हें टेस्ट ने खुला छोड़ दिया। उस जाँच के बाद आने वाला
+  एरर नहीं गिना जाता, इसलिए जिस टेस्ट का आख़िरी स्टेप एसिंक काम शुरू करे उसे ऐसे
+  असर्शन पर खत्म करें जो उसके नतीजे का इंतज़ार करे। जो टेस्ट पहले ही फ़ेल, स्किप,
+  टाइमआउट, या इंटरप्ट हो चुका हो वह वही नतीजा बनाए रखता है। जब ऐप ने बॉडी के
+  दौरान थ्रो किया हो, तो फ़ेलियर स्क्रीनशॉट टियरडाउन से पहले बॉडी खत्म होने के समय
+  की स्क्रीन दिखाता है।
+- मैसेज एरर की गिनती बताता है और पहले तीन को कोट करता है, सीक्रेट छिपाए हुए।
+- यह [`retries`](#retries) के तहत रीट्राई होता है, और
+  [`test.fail`](/reference/test#test-fail) से मार्क टेस्ट को पास करता है। सीरियल
+  ग्रुप के हर मेंबर को उसके अपने एरर पर जाँचा जाता है।
+- टारगेट का `failOnAppError` कॉन्फ़िग वाले पर भारी पड़ता है, और टेस्ट या ग्रुप का
+  [`failOnAppError`](/reference/test#failonapperror) दोनों पर।
+- जिस टारगेट का इंजन एरर रिपोर्ट नहीं करता (जैसे `@e2e-dev/mobile`), उस पर इसे
+  चालू रखने वाला टेस्ट `UNSUPPORTED_CAPABILITY` से फ़ेल होता है। ऐसे टारगेट पर
+  क्लाइंट का `launch` भी।
+- `e2e mcp` का `open_session { test }` भी इसे लागू करता है।
+  [टेस्ट चलाना](/reference/mcp#running-a-test) देखें।
 
 #### `maxDuration`
 
@@ -336,6 +418,78 @@ reporters: ['list', 'junit'], // default: ['list']
 आता है, और `list`, `dot`, और `line` में से किन्हीं दो को साथ देने पर भी।
 [रिपोर्टर](/reference/reporters) देखें।
 
+#### `snapshotPathTemplate`
+
+[`toHaveScreenshot`](/reference/expect#screenshot-matchers) हर सेव किए गए
+स्क्रीनशॉट को कहाँ रखता है, प्रोजेक्ट रूट से पाथ के रूप में।
+
+```ts
+snapshotPathTemplate: '__screenshots__/{testFilePath}/{arg}-{target}{ext}',
+// default: '{testFilePath}-snapshots/{arg}-{target}-{platform}{ext}'
+```
+
+| टोकन | वैल्यू |
+| --- | --- |
+| `{testFilePath}` | प्रोजेक्ट रूट से टेस्ट फ़ाइल: `tests/checkout.e2e.ts` |
+| `{testFileDir}` | उसकी डायरेक्टरी: `tests` |
+| `{testFileName}` | उसका नाम: `checkout.e2e.ts` |
+| `{arg}` | बिना `.png` के स्क्रीनशॉट का नाम, या बिना नाम वाली कॉल को मिलने वाला नाम |
+| `{target}` | टारगेट का नाम |
+| `{platform}` | e2e चलाने वाली मशीन का ऑपरेटिंग सिस्टम: `darwin`, `linux`, `win32` |
+| `{ext}` | `.png` |
+
+- इसमें `{arg}` होना चाहिए, यह `{ext}` या `.png` पर खत्म होना चाहिए, और प्रोजेक्ट
+  के अंदर ही रहना चाहिए: एब्सोल्यूट पाथ या `..` सेगमेंट `INVALID_CONFIG` है, और
+  अनजान टोकन या टोकन के बाहर `< > : " | ? *` में से कोई भी।
+- टेस्ट फ़ाइल टोकन के बिना दो टेस्ट फ़ाइलें एक ही नाम का स्क्रीनशॉट शेयर करती हैं।
+- `{target}` के बिना हर टारगेट उसी फ़ाइल से तुलना करता है। `{platform}` के बिना
+  हर ऑपरेटिंग सिस्टम।
+- इसे [`output`](#output) से बाहर रखें: रन वहाँ के रिज़ल्ट साफ़ कर देता है।
+- [`decisionFilter`](/filters) टेस्ट के बदले हुए स्क्रीनशॉट सिर्फ़ डिफ़ॉल्ट पाथ
+  पर ढूँढता है।
+- यह रीप्ले कैश को नहीं बदलता।
+
+#### `telemetry`
+
+प्रोजेक्ट के लिए अनाम यूसेज [टेलीमेट्री](/telemetry) बंद करता है, हर मशीन और CI
+में।
+
+```ts
+telemetry: false, // default: true
+```
+
+- कॉन्फ़िग लोड करने वाली हर कमांड इसे पढ़ती है, जैसे `run`, `explore`, `mcp`,
+  `list`, `doctor`, `cache`, `report`, और `e2e/runner` से `run()` और
+  `explore()`। वह कमांड कुछ नहीं भेजती और कोई टेलीमेट्री नोटिस नहीं प्रिंट करती।
+  जब किसी सेशन ने कॉन्फ़िग लोड न किया हो, तब `e2e mcp` भी बाहर निकलते समय इसे
+  पढ़ता है।
+- जो कमांड कॉन्फ़िग लोड नहीं करतीं, जैसे `upgrade` और `guide`, वे इसे नहीं
+  पढ़तीं। उनके लिए `E2E_TELEMETRY_DISABLED=1` सेट करें।
+- `e2e telemetry` भी कॉन्फ़िग लोड करता है और इसे कारण के रूप में बताता है।
+- `true` यह फ़ैसला `e2e telemetry` और एनवायरनमेंट वेरिएबल पर छोड़ देता है।
+- यह रीप्ले कैश को नहीं बदलता।
+
+#### `ignoreSnapshots`
+
+बिना तुलना किए हर [`toHaveScreenshot`](/reference/expect#screenshot-matchers) को
+पास कर देता है, ऐसी मशीन के लिए जिसके पास अपने सेव स्क्रीनशॉट नहीं हैं।
+
+```ts
+ignoreSnapshots: process.platform !== 'linux', // default: false
+```
+
+- मैचर फिर भी अपने आर्ग्युमेंट जाँचता है, फिर स्क्रीन या सेव स्क्रीनशॉट पढ़े बिना
+  पास हो जाता है। `.not` भी पास हो जाता है।
+- यह कुछ नहीं लिखता, `--update-snapshots` के साथ भी।
+- `--ignore-snapshots` एक रन के लिए इसे चालू करता है। कोई फ़्लैग इसे बंद नहीं
+  करता।
+- रीप्ले कैश इसे पास गिनता है: इसके पहले वाली `agent.act` रिकॉर्डिंग जाँची हुई
+  मानी जाती है।
+- [`--since-last-run`](/reference/cli#since-last-run) इसे चालू रखकर हुए रन के
+  पास को अलग रखता है, ताकि इसके बिना अगला रन वे टेस्ट चलाए।
+
+</Fold>
+
 ### targets
 
 टारगेट एक नाम वाला सरफ़ेस है जिस पर टेस्ट चलते हैं: टेस्ट हो रहा ऐप और उसे चलाने वाला
@@ -348,19 +502,24 @@ targets: [
 ],
 ```
 
+- `{ engine: web(), app: { url } }` एक पूरा टारगेट है।
+- जिस टेस्ट के `platforms` में टारगेट का प्लेटफ़ॉर्म न हो, या जिसके
+  [`targets`](/reference/test#targets) में उसका नाम न हो, वह उसके लिए स्किप हो
+  जाता है। चुना गया टेस्ट जिस `test.setup` पर निर्भर करता है वह वहाँ चलने लायक
+  होना चाहिए, वरना सिलेक्शन `COLLECTION_ERROR` से फ़ेल होता है।
+
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
 | [`name`](#name) | `string` | प्लेटफ़ॉर्म |
-| [`engine`](#engine) | `EngineHandle` | - |
+| [`engine`](#engine) | `Engine` | ज़रूरी |
 | [`app`](#the-app-under-test) | `TargetApp` | - |
+| [`needs`](#needs) | `ServiceNeeds` | `{}` |
 | [`trace`](#trace) | `RecordingMode` | कॉन्फ़िग का `trace` |
 | [`video`](#video) | `RecordingMode` | कॉन्फ़िग का `video` |
 | [`fullyParallel`](#fullyparallel) | `boolean` | कॉन्फ़िग वाला |
+| [`failOnAppError`](#failonapperror) | `boolean` | कॉन्फ़िग वाला |
 
-- `{ engine: web(), app: { url } }` एक पूरा टारगेट है।
-- जिस टेस्ट के `platforms` में टारगेट का प्लेटफ़ॉर्म न हो, वह उसके लिए स्किप हो जाता है।
-  चुना गया टेस्ट जिस `test.setup` पर निर्भर करता है वह वहाँ चलने लायक होना चाहिए, वरना
-  सिलेक्शन `COLLECTION_ERROR` से फ़ेल होता है।
+<Fold>
 
 #### `name`
 
@@ -377,14 +536,51 @@ name: 'chromium', // default: the platform
 
 #### `engine`
 
-सरफ़ेस को चलाने वाला इंजन: `web(...)`, `mobile(...)`, या कोई भी `defineEngine` हैंडल।
+सरफ़ेस को चलाने वाला इंजन: `web(...)`, `mobile(...)`, या कोई भी `Engine` (जैसे
+`defineEngine` से बना हुआ)।
 
 ```ts
 engine: web({ browser: 'firefox' }),
 ```
 
-बिना इंजन वाला टारगेट एजेंट टूल और पूरे URL पर [`request`](/reference/request) कॉल से
-चलता है। `app` वाले लेकिन बिना इंजन वाले टारगेट पर `INVALID_CONFIG` आता है।
+हर टारगेट वही प्लेटफ़ॉर्म इस्तेमाल करता है जिसे उसका इंजन डिक्लेयर करता है।
+
+#### `needs`
+
+वे [`services`](#services) जिन्हें यह टारगेट इस्तेमाल करता है, `services` में
+उनके नाम के हिसाब से। `autoStart: false` वाली सर्विस तभी शुरू होती है जब टेस्ट
+चलाने वाला कोई टारगेट उसे `needs` में लिस्ट करे, या शुरू होने वाली कोई सर्विस उस
+पर निर्भर हो।
+
+```ts
+targets: [
+  { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+  { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+],
+```
+
+- `services` में रखा वही सर्विस ऑब्जेक्ट उसी key के नीचे पास करें।
+  `{ ...payments }` जैसी कॉपी मैच नहीं करती।
+- टारगेट को `autoStart: true` वाली सर्विस और `needs` में लिस्ट की गई
+  `autoStart: false` वाली सर्विस दिखती हैं। किसी भी दूसरी `autoStart: false`
+  सर्विस के लिए उस टारगेट के टेस्ट, `env` फ़ंक्शन, और टूल फ़ंक्शन को `undefined`
+  मिलता है, भले ही उसी रन में किसी दूसरे टारगेट या सर्विस ने उसे शुरू किया हो।
+  लिस्ट की गई सर्विस जिन सर्विस पर निर्भर हो वे अपने-आप नहीं दिखतीं, इसलिए अगर
+  टारगेट उन्हें इस्तेमाल करता है तो उन्हें भी लिस्ट करें।
+- डिफ़ॉल्ट `autoStart: true` वाली सर्विस को लिस्ट करने की इजाज़त है, और इससे
+  रनटाइम व्यवहार नहीं बदलता।
+- अगर `--target` किसी टारगेट को बाहर कर दे या उसके पास चलाने को कोई टेस्ट न हो,
+  तो e2e उस टारगेट के लिए उसके `needs` की सर्विस शुरू नहीं करता।
+- शर्त के साथ सर्विस शामिल करने के लिए `needs: enabled ? { payments } : {}` लिखें।
+  `...(enabled ? { needs: { payments } } : {})` जैसे कंडीशनल स्प्रेड और
+  `needs: enabled ? { payments } : undefined` से `env` और टूल फ़ंक्शन में सर्विस
+  डिफ़ाइंड टाइप की बनी रह सकती है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_CONFIG` | कॉन्फ़िग लोड पर `needs` ऑब्जेक्ट न हो, कोई वैल्यू `defineService` की सर्विस न हो, कोई key `services` में सर्विस के नाम से मैच न करे, `services` में वह key न हो या `undefined` पर सेट हो, या वैल्यू `services` में उस key के नीचे रखा ठीक वही ऑब्जेक्ट न हो (जैसे कोई कॉपी)। |
+
+</Fold>
 
 ### टेस्ट हो रहा ऐप
 
@@ -416,19 +612,6 @@ targets: [
 ],
 ```
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| [`url`](#url) | `string` | - |
-| [`bundleId`](#bundleid) | `string` | - |
-| [`appPath`](#apppath) | `string` | - |
-| [`linkBase`](#linkbase) | `string` | - |
-| [`identity`](#identity) | `string` | ऐप से निकाला गया |
-| [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` या `'production'` |
-| [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
-| [`permissions`](#permissions) | `Record<string, AppPermissionState> \| 'all'` | - |
-| [`command`](#command) | `CommandConfig` | - |
-| [`readyUrl`](#readyurl) | `string` | `url` |
-
 हर इंजन कॉन्फ़िग लोड पर keys चेक करता है, और गड़बड़ी पर टारगेट के नाम के साथ
 `INVALID_CONFIG` देता है। `app` वाले टारगेट को [इंजन](#engine) चाहिए होता है।
 
@@ -448,9 +631,25 @@ targets: [
 `app.bundleId`), सीधे टारगेट पर कोई app key, और टॉप-लेवल `app` या `url`।
 </Note>
 
+<Fold>
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| [`url`](#url) | `string` | - |
+| [`basicAuth`](#basicauth) | `{ username: string; password: string \| Secret }` | - |
+| [`bundleId`](#bundleid) | `string` | - |
+| [`appPath`](#apppath) | `string` | - |
+| [`linkBase`](#linkbase) | `string` | - |
+| [`identity`](#identity) | `string` | ऐप से निकाला गया |
+| [`environment`](#environment) | `'test' \| 'staging' \| 'production'` | `'test'` या `'production'` |
+| [`launchArguments`](#launcharguments) | `string[] \| Record<string, LaunchArgumentValue>` | - |
+| [`permissions`](#permissions) | `Record<string, AppPermissionState \| undefined> \| 'all'` | - |
+| [`command`](#command) | `CommandConfig` | - |
+| [`readyUrl`](#readyurl) | `string` | `url` |
+
 #### `url`
 
-बेस URL: `app.open()` इसे खोलता है और रिलेटिव नेविगेशन इसी के हिसाब से रिज़ॉल्व होता है।
+बेस URL: रिलेटिव नेविगेशन, जैसे `screen.navigate('/')`, इसी के हिसाब से रिज़ॉल्व होता है।
 
 ```ts
 url: 'http://localhost:3000',
@@ -470,7 +669,34 @@ url: 'http://localhost:3000',
 | `INVALID_APP_URL` | `127.0.0.1` या `[::1]` के अलावा किसी भी होस्ट (`localhost` समेत) पर पोर्ट `0`। |
 | `INVALID_APP_URL` | होस्ट वाला `file:` URL, या ऐसा जो किसी डायरेक्टरी का नाम दे। |
 | `INVALID_CONFIG` | पोर्ट-0 वाला `url` जिसके लिए शुरू करने को कुछ न हो (`app.command` न हो)। |
-| `INVALID_CONFIG` | ब्राउज़र प्रोवाइडर, `connect`, `headers`, या `basicAuth` वाले `web()` टारगेट पर `file:` URL, या ऐसे इंजन पर जो `fileApps` डिक्लेयर न करे। |
+| `INVALID_CONFIG` | ब्राउज़र प्रोवाइडर, `connect`, `headers`, या `basicAuth` वाले `web()` टारगेट पर `file:` URL, या ऐसे इंजन पर जो [फ़ाइल को मना कर दे](/reference/engine#validate)। |
+
+#### `basicAuth`
+
+`url` के ऑरिजिन के लिए HTTP Basic क्रेडेंशियल। उस ऑरिजिन से आने वाले `401`
+चैलेंज का ब्राउज़र इन्हीं से जवाब देता है।
+
+```ts
+import { secrets } from 'e2e';
+
+app: {
+  url: 'https://staging.example.com',
+  basicAuth: { username: 'staging', password: secrets.get('stagingPassword') },
+},
+```
+
+- `password` कोई स्ट्रिंग या [`secrets.get(name)`](#secrets-in-app-basicauth)
+  हैंडल होता है। सादी स्ट्रिंग `<target>.basicAuth.password` सीक्रेट के रूप में
+  रजिस्टर हो जाती है, इसलिए वह कॉन्फ़िगर किए गए सीक्रेट की तरह छिपाई जाती है।
+- हर टेस्ट का कॉन्टेक्स्ट खुलते समय इंजन को रिज़ॉल्व किया हुआ पासवर्ड मिलता है,
+  और उससे बनने वाले `Authorization` हेडर का base64 क्रेडेंशियल भी छिपाया जाता
+  है।
+- [`web()`](/reference/web#basicauth) इसे भेजता है, और `credentialOrigins` के
+  ऑरिजिन पर भी।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_CONFIG` | `url` न हो, `file:` URL हो, खाली `username` हो या उसमें `:` हो, खाली `password` हो, अनजान key हो, ऐसा `secrets.get()` नाम हो जो किसी `secrets` एंट्री में न हो, या सादा पासवर्ड छिपाने के लिए बहुत छोटा हो। |
 
 #### `bundleId`
 
@@ -498,21 +724,22 @@ appPath: './build/App.app',
 
 #### `linkBase`
 
-डिवाइस टारगेट पर `app.open(path)` कहाँ खुलता है: पाथ लिंक बेस से जुड़ता है, और लिंक पिन
-किए गए ऐप में खुलता है।
+डिवाइस टारगेट पर `screen.navigate(path)` कहाँ खुलता है: पाथ लिंक बेस से जुड़ता है,
+और लिंक पिन किए गए ऐप में खुलता है।
 
 ```ts
-linkBase: 'https://shop.example.com', // app.open('/orders/42') opens https://shop.example.com/orders/42
-linkBase: 'shopapp://', // app.open('/orders/42') opens shopapp://orders/42
+linkBase: 'https://shop.example.com', // screen.navigate('/orders/42') opens https://shop.example.com/orders/42
+linkBase: 'shopapp://', // screen.navigate('/orders/42') opens shopapp://orders/42
 ```
 
 - बेस और पाथ के बीच एक स्लैश जुड़ता है; सीधे स्कीम (`shopapp://`) के बाद कोई स्लैश नहीं
   आता।
-- `app.open` को पास किया गया पूरा लिंक जैसा दिया गया है वैसा ही खुलता है (कस्टम ऐप स्कीम
-  समेत); `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, और `filesystem:`
-  लिंक `POLICY_DENIED` होते हैं।
-- `linkBase` के बिना, डिवाइस पर `app.open()` ऐप लॉन्च करता है और कोई पाथ नहीं लेता
-  (`APP_URL_REQUIRED`)।
+- `screen.navigate` को पास किया गया एब्सोल्यूट लिंक जैसा दिया गया है वैसा ही खुलता
+  है, बस उन स्कीम को छोड़कर जिन्हें [मोबाइल इंजन मना करता है](/reference/mobile#navigate)।
+  एजेंट का `navigate` वर्ब सिर्फ़ `http:`, `https:`, और लिंक बेस की अपनी स्कीम लेता
+  है।
+- `linkBase` के बिना, डिवाइस पर `screen.navigate(path)` सिर्फ़ एब्सोल्यूट लिंक
+  लेता है (पाथ के लिए `APP_URL_REQUIRED`)।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -524,7 +751,7 @@ linkBase: 'shopapp://', // app.open('/orders/42') opens shopapp://orders/42
 वह स्थिर पहचान जो रीप्ले कैश और सेशन एंट्रीज़ की की बनाती है।
 
 ```ts
-identity: 'checkout-web', // default: the URL's origin and base path, else bundleId, else appPath
+identity: 'checkout-web', // default: the URL's origin and base path (a file: URL whole), else bundleId, else appPath
 ```
 
 प्रीव्यू URL या वर्ज़न वाले बिल्ड पाथ के बीच एंट्रीज़ दोबारा इस्तेमाल करने के लिए एक स्थिर
@@ -773,7 +1000,11 @@ app: {
 - पोर्ट `0` माँगने वाले हर टारगेट को अपना अलग पोर्ट और अपना अलग प्रोसेस मिलता है। फ़िक्स
   पोर्ट पर एक ही कमांड डिक्लेयर करने वाले दो टारगेट एक प्रोसेस शेयर करते हैं।
 - डिफ़ॉल्ट [`identity`](#identity) डिक्लेयर किए गए `:0` से निकलता है।
-- टेस्ट एलोकेट किया गया URL [`app.baseUrl`](/reference/app) से पढ़ते हैं।
+- टेस्ट एलोकेट किया गया URL [`app.baseUrl`](/reference/web#baseurl) से पढ़ते हैं।
+
+</Fold>
+
+<Fold>
 
 ### output
 
@@ -820,10 +1051,10 @@ output: 'test-results/e2e', // default: '.e2e'
 - ऐसी डायरेक्टरी रखती हो जिसे कोई `tests` ग्लॉब स्कैन करता है (डिफ़ॉल्ट `tests/**/*.e2e.ts`
   के साथ `output: 'tests'`)।
 
-पाथ की तुलना सिमलिंक रिज़ॉल्व करके की जाती है। सिमलिंक से लिखा गया पूरा पाथ (macOS पर
-`/private/tmp` के लिए `/tmp`) उसी डायरेक्टरी को बताता है। जिस सिमलिंक का टारगेट अभी बना
-न हो उसे भी फ़ॉलो किया जाता है, इसलिए प्रोजेक्ट रूट के बाहर इशारा करने वाले सिमलिंक से
-आउटपुट मना किया जाता है।
+पाथ की तुलना सिमलिंक रिज़ॉल्व करके की जाती है, जिसमें ऐसा सिमलिंक भी शामिल है
+जिसका टारगेट अभी बना न हो।
+
+</Fold>
 
 ### artifacts
 
@@ -834,31 +1065,33 @@ output: 'test-results/e2e', // default: '.e2e'
 ```ts
 artifacts: {
   store: {
-    async put(artifact) {
-      const key = await bucket.upload(artifact.path, artifact.bytes);
+    async put(artifact, { signal }) {
+      const key = await bucket.upload(artifact.path, await openAsBlob(artifact.file), { signal });
       return { ref: key };
     },
   },
 },
 ```
 
-| मेंबर | क्या लौटाता है |
-| --- | --- |
-| [`store.put`](#put) | `Promise<{ ref }>` |
-| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
-
 - [`trace` और `video`](#recording) रिकॉर्डिंग चुनते हैं। जब भी इंजन कर सके, रनर फ़ेलियर
   का स्क्रीनशॉट और स्क्रीन टेक्स्ट कैप्चर करता है।
 - हर वर्कर कॉन्फ़िग मॉड्यूल से अपना स्टोर खुद बनाता है।
 - फ़ेल हुआ `put` या `putLink` कभी रन को फ़ेल नहीं करता।
+- अटेम्प्ट हर कॉल के लिए ज़्यादा से ज़्यादा 5 मिनट इंतज़ार करता है। फिर वह कॉल का
+  `signal` अबॉर्ट करता है, कोई `ref` दर्ज नहीं करता, और आगे बढ़ जाता है, ताकि
+  अटका हुआ स्टोर अपने टेस्ट को ज़्यादा से ज़्यादा 5 मिनट ही धीमा करे। उसी समय के
+  अंदर रीट्राई करें।
 
-हटाए गए रूप `INVALID_CONFIG` से फ़ेल होते हैं और बताते हैं कि उनकी जगह क्या आया है:
+हटाए गए रूप (काइंड्स की लिस्ट, `artifacts.kinds`, `artifacts.trace`, और
+`artifacts.video`) `INVALID_CONFIG` से फ़ेल होते हैं और उनकी जगह आए `trace` मोड
+या `video` ऑप्शन का नाम बताते हैं।
 
-| लिखा गया | अब |
+<Fold>
+
+| मेंबर | क्या लौटाता है |
 | --- | --- |
-| काइंड्स की लिस्ट (`artifacts: ['screenshot', 'trace']` या `artifacts.kinds`) | उसका मतलब वाला `trace` मोड |
-| `record: 'retries'` के साथ `artifacts.trace` | `trace: 'on-all-retries'`, `trace` रखने वाली काइंड्स लिस्ट के साथ पढ़कर, ताकि जोड़ी का मतलब फिर भी सिर्फ़ रीट्राई रहे |
-| `artifacts.video` | `video` ऑप्शन |
+| [`store.put`](#put) | `Promise<{ ref }>` |
+| [`store.putLink`](#putlink) | `Promise<{ ref }>` |
 
 #### `put`
 
@@ -866,15 +1099,23 @@ artifacts: {
 लोकल पाथ के बगल में `ref` के रूप में दर्ज करती है।
 
 ```ts
-async put(artifact) {
-  return { ref: await bucket.upload(artifact.path, artifact.bytes) };
+async put(artifact, { signal }) {
+  return { ref: await bucket.upload(artifact.path, createReadStream(artifact.file), { signal }) };
 },
 ```
 
 - हर स्टोर पर ज़रूरी है।
+- `artifact.file` फ़ाइल का एब्सोल्यूट पाथ है। वहीं से स्ट्रीम करें, ताकि लंबा
+  वीडियो कभी मेमोरी में न बैठे।
+- `artifact.bytes` डेप्रिकेटेड है: पहली बार एक्सेस करने पर यह पूरी फ़ाइल
+  सिंक्रोनस रूप से पढ़ता है। इसे 1 अप्रैल 2027 से पहले नहीं हटाया जाएगा।
 - `artifact.redaction` रिपोर्ट का लेबल है। जो स्टोर सिर्फ़ उन्हीं चीज़ों को एक्सपोर्ट करता
   है जिनकी गारंटी रनर देता है, वह `incomplete` आर्टिफ़ैक्ट को रोक लेता है: जैसे वीडियो या
   ऐसा डाउनलोड जिसे रनर ने दोबारा नहीं लिखा।
+- `artifact.path` रिपोर्ट के सापेक्ष होता है, `/` सेपरेटर के साथ, और उसी टेस्ट के
+  रन के बीच स्थिर रहता है। अगर कोई स्टेप चल रहा था तो `stepId` वह स्टेप होता है
+  जिसने आर्टिफ़ैक्ट बनाया, और `startedAt` वह समय है जब टाइम-बेस्ड आर्टिफ़ैक्ट (जैसे
+  वीडियो सेगमेंट) की रिकॉर्डिंग शुरू हुई थी।
 
 #### `putLink`
 
@@ -882,15 +1123,78 @@ async put(artifact) {
 वह इसे मिलता है। ऐसा वीडियो बिना बाइट्स का लिंक होता है, इसलिए `put` को वह कभी नहीं मिलता।
 
 ```ts
-async putLink(link) {
-  return { ref: await index.record(link.url, link.attemptId) };
+async putLink(link, { signal }) {
+  return { ref: await index.record(link.url, link.attemptId, { signal }) };
 },
 ```
 
 - ऑप्शनल है। अटेम्प्ट के रिकॉर्डिंग रोकने के बाद हर लिंक के लिए कॉल होता है।
+- `link.url` वह `http(s)` URL है जहाँ से सर्विस रिकॉर्डिंग सर्व करती है, और
+  `link.startedAt` ISO टाइमस्टैम्प के रूप में रिकॉर्डिंग शुरू होने का समय।
+  `link.redaction` हमेशा `incomplete` होता है: रिकॉर्डिंग कुछ मास्क नहीं करती।
+  अगर रिकॉर्डिंग रजिस्टर होते समय कोई स्टेप चल रहा था तो `link.stepId` वही स्टेप
+  होता है।
 - इसका `ref` रिपोर्ट के आर्टिफ़ैक्ट में `url` के बगल में आता है।
 - `retain-on-failure` के तहत पास हुए अटेम्प्ट का लिंक कभी नहीं दिया जाता, क्योंकि रिपोर्ट
   भी उसे छोड़ देती है।
+
+#### रन क्या कैप्चर करता है
+
+हर टेस्ट को [`<output>`](#output)`/results/` के अंदर एक डायरेक्टरी मिलती है,
+उसके ट्रेस पेज और हर अटेम्प्ट के लिए एक `attempt-<n>` के साथ। सीरियल ग्रुप के
+टेस्ट एक ही डायरेक्टरी शेयर करते हैं।
+
+```text
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/trace.md
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screen-at-failure.txt
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/logs/default.jsonl
+.e2e/results/todos-adds-a-todo-1a2b3c4d5e6f7a8b/attempt-1/screenshots/001-failure.png
+```
+
+| आर्टिफ़ैक्ट | कब |
+| --- | --- |
+| स्क्रीनशॉट | इंजन कर सके तो फ़ेल हुआ अटेम्प्ट एक कैप्चर करता है। जब तक `screenshot: false` न हो, बिल्ट-इन `agent.assert` दोनों फ़ैसलों के बाद एक कैप्चर करता है। `screen.screenshot('label')` माँग पर एक कैप्चर करता है, और `locator.screenshot('label')` एक एलिमेंट का। ये सिर्फ़ सिक्योर फ़ील्ड मास्क करते हैं। [सीक्रेट भरने के बाद स्क्रीनशॉट](/reference/security#screenshots-after-a-secret-fill) देखें। |
+| डाउनलोड | `context.waitForDownload` से सेव फ़ाइलें, काइंड `download`, ठीक वैसे जैसे ऐप ने सर्व कीं। [डाउनलोड](/reference/security#downloads) बताता है कि रनर उनमें सीक्रेट कब मास्क करता है। |
+| वीडियो | जब कोई [`video`](#video) मोड अटेम्प्ट रिकॉर्ड करे। वीडियो कुछ मास्क नहीं करते। [रेडैक्शन कहाँ रुकता है](/reference/security#where-redaction-stops) देखें। |
+| एजेंट ट्रांसक्रिप्ट | [`--debug`](/reference/cli#debug-output) के साथ, हर प्लान किए गए एजेंट स्टेप के लिए एक। |
+| ऐप लॉग | जब अटेम्प्ट अपना [ट्रेस](#trace) रखे और कोई [`app.logs`](/reference/app#logs) या [`app.errors`](/reference/app#errors) एंट्री रखी हो, काइंड `log`। [ऐप लॉग फ़ाइलें](#app-log-files) देखें। |
+
+#### ऐप लॉग फ़ाइलें
+
+जब [ट्रेस](#trace) रखने वाला कोई अटेम्प्ट खत्म होता है, तो e2e `app.logs` और
+`app.errors` में रखी गई चीज़ें हर लाइन में एक JSON ऑब्जेक्ट के रूप में लिखता है,
+सबसे पुराना पहले, और `kind` दोनों को अलग बताता है। डिफ़ॉल्ट `retain-on-failure`
+के तहत पास हुआ अटेम्प्ट कोई फ़ाइल नहीं लिखता।
+
+```text
+{"kind":"log","at":"2026-01-01T10:00:00.000Z","level":"info","text":"ready","location":{"url":"https://shop.test/app.js","line":3,"column":7}}
+{"kind":"error","at":"2026-01-01T10:00:01.000Z","name":"TypeError","message":"x is undefined","stack":"TypeError: x is undefined\n    at f (app.js:1:1)"}
+```
+
+- टेस्ट की अपनी एंट्री `logs/default.jsonl` में जाती हैं।
+  [`launch` फ़िक्स्चर](/reference/context#launch) से खुले हर क्लाइंट को
+  `logs/<name>.jsonl` मिलता है, और उसका नाम आर्टिफ़ैक्ट के `actor` में होता है।
+  ट्रेस पेज हर फ़ाइल को लिंक करता है।
+- जिस अटेम्प्ट ने कोई एंट्री न रखी हो वह कोई फ़ाइल नहीं लिखता। अगर उस पाथ पर
+  पहले से कोई फ़ाइल हो, तो e2e उसे बनाए रखता है और इसकी जगह
+  `<name>~copy2.jsonl` लिखता है।
+- सीरियल ग्रुप के मेंबर एक ही डायरेक्टरी शेयर करते हैं, इसलिए हर मेंबर की फ़ाइलों
+  का अपना प्रीफ़िक्स होता है। पाथ रिपोर्ट से पढ़ें। हर मेंबर का ट्रेस पेज सिर्फ़
+  उसकी अपनी फ़ाइलें लिंक करता है, और मेंबर उन्हें तभी लिखता है जब उसका अपना
+  अटेम्प्ट ट्रेस रखे, इसलिए `retain-on-failure` के तहत पास हुआ मेंबर कोई फ़ाइल
+  नहीं लिखता, भले ही बाद का मेंबर फ़ेल हो जाए।
+- [`e2e mcp`](/reference/mcp#running-a-test) सेशन कोई ट्रेस नहीं रखता, इसलिए वह
+  कोई फ़ाइल नहीं लिखता।
+- हर टेक्स्ट फ़ील्ड को अटेम्प्ट खत्म होने पर ज्ञात सीक्रेट से छिपाया जाता है,
+  जिनमें एंट्री आने के बाद सीखे गए सीक्रेट और पहले ही बंद हो चुके क्लाइंट के
+  सीक्रेट शामिल हैं। लंबे फ़ील्ड [`app.logs`](/reference/app#logs) की तरह काटे
+  जाते हैं।
+- फ़ाइलों का मीडिया टाइप `application/x-ndjson` और `redaction: 'complete'` होता
+  है, इसलिए [`artifacts.store`](#artifacts) और
+  [`ctrf`](/reference/reporters#ctrf) रिपोर्टर उन्हें किसी भी दूसरी फ़ाइल की तरह
+  पाते हैं।
+
+</Fold>
 
 ### रिकॉर्डिंग
 
@@ -905,13 +1209,7 @@ targets: [
 ],
 ```
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
-| [`video`](#video) | `RecordingMode` | `'off'` |
-
 ```ts
-/** Which tests keep a trace page, or which attempts record a video. */
 export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry' | 'on-all-retries';
 ```
 
@@ -955,6 +1253,13 @@ export type RecordingMode = 'off' | 'on' | 'retain-on-failure' | 'on-first-retry
 `{ record: 'all' }` का मतलब `'on'` है, और `'retries'` और `{ record: 'retries' }` का
 मतलब `'on-all-retries'`।
 </Note>
+
+<Fold>
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| [`trace`](#trace) | `RecordingMode` | `'retain-on-failure'` |
+| [`video`](#video) | `RecordingMode` | `'off'` |
 
 #### `trace`
 
@@ -1015,6 +1320,26 @@ video: 'retain-on-failure', // default: 'off'
 सर्विस के पास रिकॉर्डिंग फिर भी रहती है।
 </Note>
 
+#### ट्रेस पेज में क्या होता है
+
+जिस ब्राउज़र या डिवाइस पर टेस्ट चला उसके बाद, ट्रेस पेज के चार हिस्से होते हैं।
+
+| हिस्सा | क्या रखता है |
+| --- | --- |
+| Steps | वह नोड जिस पर एक्शन पड़ा, इंतज़ार करते समय असर्शन ने जो वैल्यू पढ़ीं, रीप्ले कैश का फ़ैसला, ऐप ने क्या लॉग किया, पेज कहाँ गया, टाइमिंग और छिपाए गए 4xx/5xx रिस्पॉन्स बॉडी के साथ नेटवर्क रिक्वेस्ट (लगातार एक जैसे पोल एक साथ फ़ोल्ड हो जाते हैं; जो अटेम्प्ट ट्रेस न रखे वह रिक्वेस्ट को बिना बॉडी के `report.json` में रखता है), और पिछले स्टेप के बाद स्क्रीन कैसे बदली |
+| App log | कंसोल आउटपुट, अनकॉट एक्सेप्शन, फ़ेल हुई रिक्वेस्ट, और 4xx और 5xx रिस्पॉन्स, हर एक अपने स्टेप के साथ: ज़्यादा से ज़्यादा 50 लाइनें, एरर और वॉर्निंग पहले। एक अटेम्प्ट ज़्यादा से ज़्यादा 200 एरर और वॉर्निंग और 100 बाकी लाइनें रखता है |
+| The agent's last turns | एजेंट के सबसे हाल के मॉडल टर्न |
+| Screen at failure | स्क्रीनशॉट और सिमैंटिक ट्री, ज़्यादा से ज़्यादा 5 s में कैप्चर किए गए। जो ऐप समय पर जवाब न दे उसे स्क्रीन सेक्शन नहीं मिलता |
+
+- पेज को किसी एडिटर के मार्कडाउन प्रीव्यू में खोलें ताकि उसके लिंक काम करें।
+  [रन डीबग करना](/debugging#traces) में एक उदाहरण पेज दिखाया गया है।
+- किसी एक्शन के बाद `screen: unchanged` का मतलब है कि एक्शन का कोई दिखने वाला
+  असर नहीं पड़ा।
+- वेब पर स्टेप की स्क्रीन वह होती है जो एक्शन के बाद बची। डिवाइस पर यह वह स्क्रीन
+  होती है जिस पर स्टेप ने एक्शन किया।
+
+</Fold>
+
 ### agents
 
 नेम्ड एजेंट, हर एक सादा ऑब्जेक्ट: बिल्ट-इन एजेंट के ऑप्शन, या कस्टम ब्रेन के लिए
@@ -1043,21 +1368,6 @@ export default {
 } satisfies E2EConfig;
 ```
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| [`model`](#model) | `ModelInstance` | - |
-| [`judge`](#judge) | `ModelInstance` | `model` |
-| [`context`](#context) | `string` | - |
-| [`system`](#system) | `string` | - |
-| [`tools`](#tools) | `Record<string, AgentTool>` | - |
-| [`executor`](#executor) | `StepExecutor` | बिल्ट-इन एजेंट |
-| [`maxSteps`](#maxsteps) | `number` | `25` |
-| [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
-| [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
-| [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
-| [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
-| [`providerOptions`](#provideroptions) | `ProviderOptions` | - |
-
 - जब तक आप कोई और न चुनें (`e2e run --agent <name>`, टेस्ट या ग्रुप ऑप्शन, या
   `agent.*` कॉल से), टेस्ट `default` एजेंट इस्तेमाल करते हैं। `{ agent: ['buyer', 'admin'] }`
   वाला टेस्ट हर एजेंट के लिए एक बार चलता है।
@@ -1077,6 +1387,24 @@ export default {
 | `INVALID_ARGUMENT` | कॉल पर अनजान एजेंट नाम। |
 
 [एजेंट्स और पर्सोना](/agents) देखें।
+
+<Fold>
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| [`model`](#model) | `ModelInstance` | - |
+| [`judge`](#judge) | `ModelInstance` | `model` |
+| [`context`](#context) | `string` | - |
+| [`system`](#system) | `string` | - |
+| [`tools`](#tools) | `Record<string, AgentToolEntry \| undefined>` | - |
+| [`executor`](#executor) | `StepExecutor` | बिल्ट-इन एजेंट |
+| [`maxSteps`](#maxsteps) | `number` | `25` |
+| [`maxModelCalls`](#maxmodelcalls) | `number` | `25` |
+| [`judgmentTimeout`](#judgmenttimeout) | `number` | `30000` |
+| [`maxObservationBytes`](#maxobservationbytes) | `number` | `262144` |
+| [`maxInputTokens`](#maxinputtokens) | `number` | `64000` |
+| [`maxContextBytes`](#maxcontextbytes) | `number` | `16384` |
+| [`providerOptions`](#provideroptions) | `Record<string, ProviderOptions[string] \| undefined>` | - |
 
 #### `model`
 
@@ -1146,13 +1474,36 @@ system: 'You are a first-time buyer.',
 
 #### `tools`
 
-`defineTool` (`e2e/agent`) से बने प्रोजेक्ट टूल, जो बिल्ट-इन टूलसेट के साथ दिए जाते हैं।
+वे कस्टम टूल जिन्हें एजेंट बिल्ट-इन एक्शन के साथ कॉल कर सकता है। हर एंट्री
+`defineTool` वैल्यू (`e2e/agent`) होती है, या कॉन्फ़िगर की गई
+[सर्विस](#services) पढ़ने के लिए एक सिंक्रोनस फ़ंक्शन
+`({ services }) => defineTool(...)`।
 
 ```ts
-tools: { lookupOrder },
+tools: {
+  lookupOrder,
+  readInbox: ({ services }) =>
+    defineTool(
+      tool({
+        inputSchema: z.object({ address: z.string() }),
+        execute: async ({ address }) => (await services.email.received(address)).length,
+      }),
+      { mutates: false },
+    ),
+},
 ```
 
-`executor` के साथ इसे देने पर `INVALID_CONFIG` आता है: एक्ज़ीक्यूटर अपने टूल खुद लाता है।
+- बिना किसी साइड इफ़ेक्ट के `defineTool` वैल्यू सिंक्रोनस रूप से लौटाएँ, और
+  सर्विस को `execute` के अंदर कॉल करें। इनवैलिड फ़ंक्शन आपकी ऐप कमांड शुरू होने
+  से पहले ही रन फ़ेल कर देता है।
+- `executor` के साथ `tools` देना `INVALID_CONFIG` है: एक्ज़ीक्यूटर अपने टूल खुद
+  लाता है। `undefined` पर सेट एंट्री का मतलब है टूल छोड़ा गया है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_CONFIG` | टूल कोई रिज़र्व्ड नाम ले, एंट्री `defineTool` वैल्यू या फ़ंक्शन न हो, या फ़ंक्शन थ्रो करे, `Promise` लौटाए, या `execute` वाली `defineTool` वैल्यू के अलावा कुछ और लौटाए। |
+
+[प्रोजेक्ट टूल](/tools#use-a-service-from-a-tool) देखें।
 
 #### `executor`
 
@@ -1219,6 +1570,23 @@ maxInputTokens: 128_000, // default: 64000
 
 - 1 से 1000000 तक।
 - घनी स्क्रीन को इसके अंदर फ़िट करने के लिए छोटा कर दिया जाता है।
+- स्टेप का निर्देश और `params` इसमें गिने जाते हैं और स्क्रीन के लिए कम जगह छोड़ते
+  हैं। `agent.act` स्टेप, और एक्सप्लोर करने वाला या कस्टम एक्ज़ीक्यूटर पर चलने
+  वाला `agent.assert`, दोनों अपना निर्देश और अपने `params` गिनते हैं।
+
+#### `maxContextBytes`
+
+[`context`](#context) कितने बाइट्स ले सकता है। इससे लंबा होने पर कॉन्फ़िग लोड
+फ़ेल हो जाता है।
+
+```ts
+maxContextBytes: 32_768, // default: 16384
+```
+
+- 1024 से 65536 तक।
+- कॉन्टेक्स्ट बाइट-दर-बाइट [`maxInputTokens`](#maxinputtokens) में गिना जाता है
+  और स्क्रीन के लिए कम जगह छोड़ता है, इसलिए दोनों को साथ बढ़ाएँ। जो कॉन्टेक्स्ट
+  स्क्रीन के लिए जगह न छोड़े, वह कॉन्फ़िग लोड फ़ेल कर देता है।
 
 #### `providerOptions`
 
@@ -1242,7 +1610,12 @@ providerOptions: { openai: { reasoningEffort: 'low' } },
 | `timeout` | `judgmentTimeout` |
 | `maxTurns` (एंट्री या `createToolLoopExecutor` पर) | `maxModelCalls` |
 | टॉप-लेवल `limits.maxModelTokensPerCall` | हर एजेंट पर `maxInputTokens` |
-| टॉप-लेवल `limits.maxAgentContextBytes`, `maxLedgerBytes`, `maxEventsPerStep` | हटा दिए गए; रनर इन्हें 16384 बाइट्स, 8192 बाइट्स, और 1000 इवेंट्स पर फ़िक्स रखता है |
+| टॉप-लेवल `limits.maxAgentContextBytes` | हर एजेंट पर `maxContextBytes` |
+| टॉप-लेवल `limits.maxLedgerBytes`, `maxEventsPerStep` | हटा दिए गए; रनर इन्हें 8192 बाइट्स और 1000 इवेंट्स पर फ़िक्स रखता है |
+
+</Fold>
+
+<Fold>
 
 ### filters
 
@@ -1304,27 +1677,76 @@ export default defineConfig({
 सर्विस पर `startupTimeout` और `shutdownTimeout` शुरू होने (डिफ़ॉल्ट 60000) और बंद होने
 (डिफ़ॉल्ट 10000) की समय सीमा हैं, मिलीसेकंड में।
 
+किसी सर्विस को सिर्फ़ तब शुरू करने के लिए जब कोई टारगेट या दूसरी सर्विस उसे
+[`needs`](#needs) में लिस्ट करे, और उसकी वैल्यू सिर्फ़ उसे लिस्ट करने वाले टारगेट
+को दिखाने के लिए `autoStart: false` सेट करें। डिफ़ॉल्ट रूप से `autoStart` `true`
+होता है और सर्विस हर टारगेट के लिए शुरू होती है।
+
+```ts
+const payments = defineService({
+  autoStart: false,
+  async *start() {
+    yield { url: 'http://127.0.0.1:4010' };
+  },
+});
+```
+
 सर्विस का लाइफ़साइकल:
 
-- `e2e run` और `e2e explore`: सर्विसें key के क्रम में, किसी भी ऐप कमांड से पहले शुरू
-  होती हैं, और ऐप कमांड रुकने के बाद उल्टे क्रम में बंद होती हैं।
-- `e2e mcp`: सर्विसें किसी कॉन्फ़िग फ़ाइल पर पहले सेशन के साथ शुरू होती हैं, और उस फ़ाइल
-  का आखिरी सेशन बंद होने पर बंद होती हैं।
-- `openHost`: सर्विसें होस्ट खुलने पर शुरू होती हैं और `host.close()` में बंद होती हैं।
+- `e2e run` और `e2e explore`: सर्विसें किसी भी ऐप कमांड से पहले एक-एक करके शुरू
+  होती हैं। हर सर्विस अपने `needs` की सर्विसों के बाद शुरू होती है, और टाई होने पर
+  `services` में key के क्रम में। ऐप कमांड रुकने के बाद सर्विसें शुरू होने के
+  उल्टे क्रम में बंद होती हैं।
+- `e2e mcp`: जब किसी कॉन्फ़िग फ़ाइल पर पहला सेशन ऐसे टारगेट के लिए खुलता है जो
+  सर्विस को सीधे या किसी दूसरी सर्विस के `needs` के ज़रिए इस्तेमाल करता है, तब
+  सर्विस शुरू होती है। जब उस पर निर्भर हर सर्विस, उसे इस्तेमाल करने वाला हर सेशन,
+  और उसे पढ़ने वाली हर ऐप कमांड रुक जाए, तब यह बंद होती है।
 
-अगर कोई सर्विस शुरू न हो पाए, तो पहले से शुरू हुई सारी सर्विसें बंद कर दी जाती हैं।
+अगर कोई सर्विस शुरू न हो पाए, तो e2e पहले से शुरू हुई सारी सर्विसें बंद कर देता
+है। `undefined` पर सेट एंट्री कुछ शुरू नहीं करती, और टेस्ट में उसकी वैल्यू
+`undefined` होती है।
+
+कोई सर्विस जिन सर्विसों का इस्तेमाल करती है उन्हें [`needs`](#needs) में `services`
+के नाम के हिसाब से लिस्ट कर सकती है। `start` को उनकी वैल्यू `services` में मिलती
+हैं:
+
+```ts
+const seed = defineService({
+  needs: { inbox },
+  async *start({ services }) {
+    yield { inboxUrl: services.inbox.url };
+  },
+});
+```
+
+- `services` में वही कॉपी होती हैं जो टेस्ट को मिलती हैं, इसलिए yield किए गए
+  फ़ंक्शन एसिंक फ़ंक्शन बन जाते हैं।
+- `needs` में लिस्ट की गई हर सर्विस इस सर्विस से पहले शुरू होती है,
+  `autoStart: false` के साथ भी, और `start` में `undefined` नहीं होती। वे सर्विसें
+  इस सर्विस के बंद होने के बाद बंद होती हैं, ताकि `yield` के बाद का क्लीनअप कोड
+  उन्हें फिर भी कॉल कर सके।
+- शर्त के साथ सर्विस शामिल करने के लिए `needs: enabled ? { inbox } : {}` लिखें।
+  `defineService` कंडीशनल स्प्रेड और `needs: enabled ? { inbox } : undefined` को
+  मना कर देता है।
 
 हर सर्विस का एक ही इंस्टेंस सभी वर्कर्स में शेयर होता है। वैल्यू टेस्ट में
-[`services` फ़िक्स्चर](/reference/test#services) से मिलती हैं, और `app.command` के
-[`env` फ़ंक्शन](#command) के आर्ग्युमेंट में भी। पूरे उदाहरण के लिए
-[सर्विसें](/services) देखें।
+[`services` फ़िक्स्चर](/reference/test#services) से, `app.command` के
+[`env` फ़ंक्शन](#command) के आर्ग्युमेंट में, और [`tools`](#tools) फ़ंक्शन में
+मिलती हैं। पूरे उदाहरण के लिए [सर्विसें](/services) देखें।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | कॉन्फ़िग लोड पर `services` प्लेन ऑब्जेक्ट न हो, कोई एंट्री `start` फ़ंक्शन वाला प्लेन ऑब्जेक्ट न हो, या किसी एंट्री में अनजान key हो। |
+| `INVALID_CONFIG` | कॉन्फ़िग लोड पर `services` प्लेन ऑब्जेक्ट न हो, कोई एंट्री `start` फ़ंक्शन वाला प्लेन ऑब्जेक्ट न हो, किसी एंट्री में अनजान key हो, `autoStart` बूलियन न हो, `needs` टारगेट के `needs` जैसे नियम तोड़े, एक सर्विस दो नामों के नीचे रजिस्टर हो, या सर्विसें साइकिल में एक-दूसरे पर निर्भर हों। |
 | `SERVICE_START_FAILED` | `start` थ्रो करे, yield किए बिना खत्म हो जाए, async generator न हो, या अपने `startupTimeout` के अंदर yield न करे। |
 | `INVALID_SERVICE_VALUE` | yield की गई वैल्यू प्लेन ऑब्जेक्ट न हो, उसमें ऐसी वैल्यू हो जो कॉपी नहीं हो सकती (जैसे किसी कस्टम क्लास का इंस्टेंस), या उसमें किसी मैप या सेट के अंदर फ़ंक्शन हो। [सर्विस क्या yield कर सकती है](/services#what-a-service-can-yield) देखें। |
 | `SERVICE_STOP_FAILED` | `yield` के बाद का कोड थ्रो करे, दूसरी बार yield करे, या सर्विस के `shutdownTimeout` के अंदर खत्म न हो। |
+
+`defineService` सर्विस को बिना बदले लौटाता है। ऐसी वैल्यू yield करना जिसे टेस्ट
+को कॉपी न किया जा सके, टाइप एरर है। सर्विस को `services` में इनलाइन लिखने के
+बजाय `defineService` से डिफ़ाइन करें ताकि `start` में `services` को `needs` से
+टाइप मिल सके।
+
+</Fold>
 
 ### credentials
 
@@ -1335,11 +1757,6 @@ credentials: {
   admin: { username: 'admin@example.com', password: () => readFile('.secrets/admin', 'utf8') },
 },
 ```
-
-| फ़ील्ड | टाइप |
-| --- | --- |
-| [`username`](#username) | `string` |
-| [`password`](#password) | `string \| SecretProvider` |
 
 - क्रेडेंशियल और सीक्रेट अलग-अलग नेमस्पेस हैं। `secrets.get(name)` सिर्फ़ `secrets`
   एंट्री लौटाता है। क्रेडेंशियल का पासवर्ड सिर्फ़ `credentials.user(name).password` से
@@ -1354,6 +1771,13 @@ credentials: {
 | `INVALID_CONFIG` | दो क्रेडेंशियल जिनके नाम एक ही `E2E_USER_<NAME>_*` ओवरराइड पर मैप हों, जैसे `svc-a` और `svc_a` ([एनवायरनमेंट वेरिएबल](/reference/environment) देखें)। |
 
 [ऑथेंटिकेशन](/authentication) देखें।
+
+<Fold>
+
+| फ़ील्ड | टाइप |
+| --- | --- |
+| [`username`](#username) | `string` |
+| [`password`](#password) | `string \| SecretProvider` |
 
 #### `username`
 
@@ -1393,6 +1817,8 @@ const admin = credentials.user('admin');
   सकता, और जिसे सिर्फ़ `locator.fill` और `agent.act` के पैरामीटर लेते हैं।
 - बिना कॉन्फ़िगर किया नाम `AUTH_CREDENTIAL_UNAVAILABLE` थ्रो करता है।
 
+</Fold>
+
 ### secrets
 
 नाम वाली वैल्यू जिन्हें मॉडल को कभी नहीं देखना चाहिए: API key, टोकन, एनवायरनमेंट से आने
@@ -1422,41 +1848,58 @@ secrets: {
 
 [पासवर्ड के अलावा सीक्रेट्स](/authentication#secrets-that-are-not-passwords) देखें।
 
+<Fold>
+
 #### `secrets.get()`
 
-कॉन्फ़िगर की गई एंट्री के लिए ओपेक `Secret` लौटाता है।
+`config.secrets` की किसी एंट्री के लिए नाम से एक ओपेक `Secret` रेफ़रेंस लौटाता
+है।
 
 ```ts
 await screen.getByLabel('API key').fill(secrets.get('apiKey'));
 ```
 
-- इसका कोई प्लेनटेक्स्ट एक्सेसर नहीं होता और इसे सिर्फ़ `locator.fill` और `agent.act`
-  के पैरामीटर लेते हैं।
-- रनर फ़ील्ड में वैल्यू भरता है, हर ऑब्ज़र्वेशन में उसे मास्क करता है, और लॉग्स, ट्रेस,
-  और रिपोर्ट से उसे छिपाता है।
-- बिना कॉन्फ़िगर किया नाम `SECRET_UNAVAILABLE` थ्रो करता है।
+- इसका `name` एंट्री का नाम होता है, या क्रेडेंशियल के पासवर्ड के लिए
+  `<credential>.password`। इसका `purpose` बताता है कि एजेंट इसे कहाँ भर सकता है:
+  `password` सिर्फ़ पासवर्ड फ़ील्ड में, `generic-secret` (API key, टोकन,
+  एनवायरनमेंट से आई कोई भी वैल्यू) किसी भी एडिटेबल इनपुट में। `locator.fill` इसे
+  नहीं जाँचता।
+- इसका कोई प्लेनटेक्स्ट एक्सेसर नहीं होता और इसे सिर्फ़ `locator.fill`,
+  `agent.act`, `agent.assert`, और `agent.waitFor` के पैरामीटर, और
+  `app.basicAuth.password` स्वीकार करते हैं।
+- `locator.fill`, `agent.act`, और `app.basicAuth` एक्टिव रन के `config.secrets`
+  से रेफ़रेंस रिज़ॉल्व करते हैं, हर ऑब्ज़र्वेशन में वैल्यू मास्क करते हैं, और
+  लॉग, ट्रेस, और रिपोर्ट से उसे छिपाते हैं। `agent.assert` और `agent.waitFor` के
+  पैरामीटर सिर्फ़ यह जाँचते हैं कि नाम कॉन्फ़िगर है; उनके सीक्रेट कभी भरे नहीं
+  जाते।
+- बिना कॉन्फ़िगर किया नाम (क्रेडेंशियल का पासवर्ड समेत, जो
+  `credentials.user(name).password` होता है) टेस्ट स्टेप में इस्तेमाल होने पर
+  `SECRET_UNAVAILABLE` थ्रो करता है।
+- स्ट्रिंग या JSON में बदलने पर (टेम्पलेट लिटरल, `String()`, `+`,
+  `JSON.stringify`) रेफ़रेंस `INVALID_CONFIG` थ्रो करता है।
 
-#### इंजन ऑप्शन में सीक्रेट्स
+#### `app.basicAuth` में सीक्रेट्स
 
-जब `e2e.config.ts` इवैल्यूएट होता है (किसी भी रन से पहले), तब `secrets.get(name)` नाम से
-एक रेफ़रेंस लौटाता है जिसे कोई इंजन ऑप्शन रख सकता है।
+`secrets.get(name)` नाम से एक रेफ़रेंस लौटाता है जिसे
+[`app.basicAuth`](#basicauth) रख सकता है।
 
 ```ts
-engine: web({ basicAuth: { username, password: secrets.get('previewPassword') } }),
+app: { url, basicAuth: { username, password: secrets.get('previewPassword') } },
 ```
 
-- इंजन इसे डिक्लेयर करता है। जब उस नाम की कोई `secrets` एंट्री न हो, तो कॉन्फ़िग लोड
-  `INVALID_CONFIG` से फ़ेल हो जाता है। क्रेडेंशियल का पासवर्ड इसमें नहीं आता: इंजन ऑप्शन
-  को जो वैल्यू चाहिए उसे `secrets` में डिक्लेयर करें।
-- हर अटेम्प्ट शुरू होने पर इंजन वैल्यू रिज़ॉल्व करता है, इसलिए प्रोवाइडर हर बार दोबारा
-  चलता है। फिर वह वैल्यू अटेम्प्ट के रेडैक्शन में जुड़ जाती है। यह पेज पर नहीं बल्कि इंजन
-  को जाती है, इसलिए इसमें फ़िल वाले स्क्रीनशॉट प्रतिबंध नहीं लगते।
-- डाइजेस्ट सिर्फ़ नाम दर्ज करता है।
-- रेफ़रेंस खुद वैल्यू नहीं होता। इसे स्ट्रिंग में बदलने पर (टेम्पलेट लिटरल, `String()`,
-  `+`, `JSON.stringify`) `INVALID_CONFIG` थ्रो होता है। यही बात `app.command` की `args`
-  एंट्री या `env` वैल्यू में रेफ़रेंस देने पर भी लागू होती है, क्योंकि वे सिर्फ़ स्ट्रिंग
-  और प्लेसहोल्डर लेते हैं। जिस वैल्यू को स्ट्रिंग में चाहिए (जैसे ऐप की API key), उसे
-  खुद `process.env` से पढ़ें।
+- जब उस नाम की कोई `secrets` एंट्री न हो, तो कॉन्फ़िग लोड `INVALID_CONFIG` से
+  फ़ेल हो जाता है। क्रेडेंशियल का पासवर्ड इसमें नहीं आता: वैल्यू `secrets` के
+  नीचे डिक्लेयर करें।
+- हर टेस्ट का कॉन्टेक्स्ट खुलने पर e2e वैल्यू रिज़ॉल्व करता है, इसलिए प्रोवाइडर
+  हर बार दोबारा चलता है। फिर वह वैल्यू अटेम्प्ट के रेडैक्शन में जुड़ जाती है। यह
+  पेज पर नहीं बल्कि इंजन को जाती है, इसलिए इसमें फ़िल वाले स्क्रीनशॉट प्रतिबंध
+  नहीं लगते।
+- `app.command` की `args` एंट्री या `env` वैल्यू सिर्फ़ स्ट्रिंग और प्लेसहोल्डर
+  लेती हैं, इसलिए वहाँ `secrets.get()` रेफ़रेंस पास करने पर `INVALID_CONFIG` थ्रो
+  होता है। जिस वैल्यू को स्ट्रिंग में चाहिए (जैसे ऐप की API key), उसे खुद
+  `process.env` से पढ़ें।
+
+</Fold>
 
 ### cache
 
@@ -1468,14 +1911,16 @@ engine: web({ basicAuth: { username, password: secrets.get('previewPassword') } 
 cache: { mode: 'read-write', dir: '.e2e/cache', strict: true },
 ```
 
+सीधी स्ट्रिंग `{ mode }` का शॉर्टहैंड है: `cache: 'read-only'`। [कैशिंग](/cache) देखें।
+
+<Fold>
+
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
 | [`mode`](#mode) | `CacheMode` | `'read-write'`, CI में `'read-only'` |
 | [`store`](#store) | `CacheStore` | `dir` पर फ़ाइल स्टोर |
 | [`dir`](#dir) | `string` | `'.e2e/cache'` |
 | [`strict`](#strict) | `boolean` | `false` |
-
-सीधी स्ट्रिंग `{ mode }` का शॉर्टहैंड है: `cache: 'read-only'`। [कैशिंग](/cache) देखें।
 
 #### `mode`
 
@@ -1524,8 +1969,9 @@ cache: { dir: '.cache/e2e' }, // default: '.e2e/cache'
 
 #### `strict`
 
-जिस स्टेप की रिकॉर्डिंग मौजूद है लेकिन अब रीप्ले नहीं हो पा रही, उसे एजेंट को सौंपने के
-बजाय `REPLAY_STALE` से फ़ेल कर देता है।
+`agent.act` अपनी रिकॉर्डिंग रीप्ले करता है या फ़ेल होता है, और कभी मॉडल कॉल नहीं
+करता। जो रिकॉर्डिंग अब रीप्ले नहीं होती वह `REPLAY_STALE` से फ़ेल होती है, और जिस
+स्टेप के पास रीप्ले होने लायक रिकॉर्डिंग न हो वह `REPLAY_MISSING` से फ़ेल होता है।
 
 ```ts
 cache: { strict: true }, // default: false
@@ -1533,6 +1979,15 @@ cache: { strict: true }, // default: false
 
 - `--strict-cache` एक रन के लिए इसे चालू करता है।
 - तब रन कभी कैश में नहीं लिखता।
+- `mode: 'off'` के साथ यह `INVALID_CONFIG` है। `--no-cache` इसे सेट करने वाले
+  कॉन्फ़िग को फिर भी ओवरराइड कर देता है।
+- `agent.assert`, `agent.waitFor`, और `agent.extract` फिर भी अपना मॉडल कॉल करते
+  हैं।
+- यह वहीं लागू होता है जहाँ कैश लागू होता है: `e2e explore` और `e2e mcp` सेशन
+  ([`open_session {test}`](/reference/mcp#running-a-test) को छोड़कर) कैश
+  इस्तेमाल नहीं करते, इसलिए वे `agent.act` को लाइव चलाते हैं।
+- `cache: 'off'` वाला [एक्ज़ीक्यूटर](/executors) अपने `act` स्टेप को
+  `REPLAY_MISSING` से फ़ेल कर देता है।
 
 [पुरानी पड़ चुकी रिकॉर्डिंग पर फ़ेल करें](/cache#fail-on-a-stale-recording) देखें।
 
@@ -1542,6 +1997,8 @@ cache: { strict: true }, // default: false
 पर है। CI और टीम के साथियों के साथ रीप्ले शेयर करने के लिए वह लाइन हटा दें। जब तक
 `cache: 'read-write'` सेट न हो, CI `read-only` ही रहता है।
 [कैशिंग](/cache#commit-the-replay-cache) देखें।
+
+</Fold>
 
 ## रन की सीमाएँ
 

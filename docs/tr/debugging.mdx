@@ -72,7 +72,8 @@ Look at: `tests/todos.e2e.ts:15`
    - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
-   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - ✗ `POST /api/todos` 500 (42ms)
+     - body: `{"error":"database unavailable"}`
    - screen: 6 changes since step 1 at `/todos`, 38 nodes
      - `added listitem "Milk Delete Milk" testid="todo"`
      - `added checkbox "Milk"`
@@ -126,7 +127,8 @@ zaman bunu açıklar. Okumaları değişen bir doğrulama ise uygulamayla yarı�
 
 <a id="artifacts" /><a id="console-output" />
 
-Ekran görüntüsü, varsa video ve indirmeler testin dizininde birer dosyadır.
+Ekran görüntüsü, varsa video, indirmeler ve uygulamanın konsol girdileri ile
+yakalanmayan hataları testin dizininde birer dosyadır.
 [Bir çalıştırma neleri yakalar](/reference/config#what-a-run-captures)
 bölümü hepsini listeler. Testteki bir `console.log`, çalışırken
 [testin adını taşıyan bir başlığın](/reference/reporters#console-output)
@@ -215,8 +217,9 @@ başarısız yapar, bu yüzden commit'lemeden önce kaldır.
 
 ## Modele ne gönderildiğini kontrol et
 
-Bir `agent.act` ya da `agent.assert` adımını canlı yeniden çalıştır ve ajanın
-ne yaptığını kaydet:
+[`@e2e-dev/otel`](/reference/cli#output) paketini `ai@^7.1.4` ile birlikte kur,
+sonra model çağrılarını kaydetmek için bir `agent.act` ya da `agent.assert`
+adımını canlı olarak yeniden çalıştır.
 
 <CodeGroup>
 ```bash npm
@@ -236,12 +239,13 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 çağrıları, token'lar, prompt önbelleği payı ve sağlayıcı bildiriyorsa maliyet.
 Bkz. [Debug çıktısı](/reference/cli#debug-output).
 
-`--ai-trace`, her model çağrısıyla `.e2e/ai-trace.json` dosyasını yazar.
-Prompt'ları ve araç çağrılarını görmek için dosyayı, [Çıktı](/reference/cli#output)
-bölümünde gösterildiği gibi unbox-ai ile oku. Yeniden oynatılan bir adım model
-çağrısı yapmaz ve AI izi bırakmaz, bu yüzden `--no-cache` tüm akışı izler ve
-eski bir [kayıt](/cache) ihtimalini eler. Modelin neyi gördüğünü ve neler
-yapabileceğini [Ajan adımları](/agent-steps) sayfası anlatır.
+`--ai-trace`, her model çağrısını bir OpenTelemetry span'i olarak
+`.e2e/ai-trace.json` dosyasına yazar. Prompt'ları ve araç çağrılarını görmek
+için dosyayı, [Çıktı](/reference/cli#output) bölümünde gösterildiği gibi bir
+OpenTelemetry backend'ine gönder. Yeniden oynatılan bir adım model çağrısı
+yapmaz ve AI izi bırakmaz, bu yüzden `--no-cache` tüm akışı izler ve eski bir
+[kayıt](/cache) ihtimalini eler. Modelin neyi gördüğünü ve neler yapabileceğini
+[Ajan adımları](/agent-steps) sayfası anlatır.
 
 ## Sıradaki adımlar
 

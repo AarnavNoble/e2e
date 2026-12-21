@@ -10,8 +10,9 @@ import { Video } from '../snippets/video.jsx';
 `--changed-since <ref>` के साथ टेस्ट फ़िल्टर वे टेस्ट छोड़ देता है जिन पर उस रेफ़
 के बाद हुए बदलाव का असर नहीं पड़ सकता। साथ ही वह उन फ़ाइलों को पहले शुरू करता है
 जिनके फ़ेल होने की संभावना सबसे ज़्यादा हो। डिसीज़न फ़िल्टर हर टेस्ट के बारे में
-किसी [डिसीज़न मॉडल](/decision-models) से पूछता है, जैसे Jev। इस फ़्लैग के बिना,
-जैसे `main` पर और लोकल पर, हर टेस्ट चलता है।
+किसी [डिसीज़न मॉडल](/decision-models) से पूछता है, जैसे Jev। अगर CI पहले से
+पुल रिक्वेस्ट के डिफ़ से टेस्ट फ़ाइलें चुन लेता है, तो आप
+[उस सेलेक्शन को JSON के रूप में पास कर सकते हैं](#use-a-selection-from-ci)।
 
 <Video>
   <video src="/images/filters.mp4" aria-label="दो रन अगल-बगल। --changed-since के साथ डिसीज़न फ़िल्टर 27 में से 25 टेस्ट छोड़ देता है और रन 12 सेकंड में पास हो जाता है। पूरा रन 30 सेकंड बाद भी चल रहा है।" muted loop playsInline controls />
@@ -80,6 +81,18 @@ steps:
 `typeSafeAi.decisionModel('jev-latest')`)। गेटवे सेटिंग्स, जैसे
 `{ gateway: { zeroDataRetention: true } }`, के लिए `providerOptions` पास करें।
 
+डिफ़ॉल्ट रूप से 60 kB से बड़े डिफ़ हर टेस्ट चलाते हैं। Jev का लॉन्ग कॉन्टेक्स्ट
+चालू करने पर डिफ़ की लिमिट 450 kB हो जाती है, और हर कॉल में डिफ़ व टेस्ट फ़ाइलों
+की कुल लिमिट 80 kB से बढ़कर 600 kB हो जाती है। TypeSafe का कहना है कि यह मोड
+धीमा और कम सटीक होता है।
+
+```ts
+decisionFilter({
+  model: typeSafeAi.decisionModel('jev-latest'),
+  providerOptions: { typesafe: { longContext: true } },
+});
+```
+
 ## लोकल पर प्रीव्यू करें
 
 <CodeGroup>
@@ -102,8 +115,8 @@ bunx e2e list --changed-since origin/main
 
 ## क्या हमेशा चलता है
 
-- पूरा सूट, जब भी `--changed-since` पास न किया गया हो (या मर्ज बेस के बाद कुछ
-  न बदला हो)।
+- चुने गए सभी टेस्ट, जब भी `--changed-since` पास न किया गया हो (या मर्ज बेस के बाद
+  कुछ न बदला हो)।
 - `--last-failed` रीरन और बाद के `--watch` रीरन।
 
 डिसीज़न फ़िल्टर इन्हें भी हमेशा चलाता है:
@@ -186,6 +199,41 @@ on:
       - run: npx e2e run ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'all-tests') && format('--changed-since origin/{0}', github.base_ref) || '' }}
 ```
 
+## CI से मिला सेलेक्शन इस्तेमाल करें
+
+अपने CI जॉब से पुल रिक्वेस्ट से प्रभावित होने वाली टेस्ट फ़ाइलें प्रोजेक्ट रूट में
+`selection.json` में लिखवाएँ। `e2e list --reporter json` से सटीक `file` पाथ कॉपी
+करें।
+
+```json title="selection.json"
+{ "include": ["tests/login.e2e.ts", "tests/checkout.e2e.ts"] }
+```
+
+बिना git हिस्ट्री या डिसीज़न मॉडल के सेलेक्शन का प्रीव्यू देखें और उसे चलाएँ। CI
+बाहर रखी गई फ़ाइलों में `.only` चेक स्किप करता है। पहले पूरा सूट जाँचने के लिए बिना
+फ़ाइल आर्ग्युमेंट या `--selection` के `e2e list` चलाएँ।
+
+<CodeGroup>
+```bash npm
+npx e2e list --selection selection.json
+npx e2e run --selection selection.json
+```
+
+```bash pnpm
+pnpm exec e2e list --selection selection.json
+pnpm exec e2e run --selection selection.json
+```
+
+```bash bun
+bunx e2e list --selection selection.json
+bunx e2e run --selection selection.json
+```
+</CodeGroup>
+
+खाली लिस्ट कोई टेस्ट नहीं चुनती। अगर आपको खाली लिस्ट की उम्मीद है, तो
+[`--pass-with-no-tests`](/reference/cli#flags) पास करें। कोड में यही ऑब्जेक्ट
+[`list` और `run`](/reference/runner#list) को `selection` के रूप में पास करें।
+
 ## अपना फ़िल्टर लिखें
 
 फ़िल्टर `{ name, filter }` होता है: `filter` को टेस्ट और बदलाव मिलते हैं, और वह
@@ -260,7 +308,7 @@ export default {
 - फ़िल्टरिंग का काम मॉड्यूल के टॉप लेवल पर नहीं, `filter()` के अंदर रखें, क्योंकि
   वर्कर प्रोसेस भी आपकी कॉन्फ़िग फ़ाइल इंपोर्ट करते हैं।
 
-टाइप्स के लिए [`TestFilter`](/reference/config#filters) देखें।
+हर फ़ील्ड के लिए [`filters`](/reference/config#filters) देखें।
 
 ## आगे
 

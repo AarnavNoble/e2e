@@ -13,8 +13,8 @@ dan `test.skip` untuk melewati tes saat registrasi atau selama isinya berjalan.
 import { beforeEach, describe, expect, test } from 'e2e';
 
 describe('checkout', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => {
-    await app.open('/checkout');
+  beforeEach(async ({ screen }) => {
+    await screen.navigate('/checkout');
   });
 
   test('pays with a saved card', { retries: 2 }, async ({ screen }) => {
@@ -27,6 +27,25 @@ describe('checkout', { tags: ['billing'] }, () => {
 ## Referensi
 
 ### Anggota
+
+`describe` dan keempat hook juga merupakan ekspor tingkat atas, fungsi yang
+sama dengan `test.describe`, `test.beforeEach`, dan lainnya:
+`import { describe, beforeEach, test } from 'e2e'`.
+
+- Hook per tes yang diimpor dari `e2e` bertipe dengan
+  [fixture bawaan](#fixtures) yang dimiliki setiap engine.
+- `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop`, dan
+  `@e2e-dev/electron` mengekspor `test`, `describe`, dan keempat hook yang
+  bertipe dengan `context`-nya (seperti `context.cookies()` di web atau
+  `context.setLocale()` di perangkat) dan `screen`, sehingga file tes mendaftar
+  dari satu impor.
+- `test` yang Anda perluas dengan fixture sendiri mendaftarkan hook yang
+  melihat fixture itu lewat `test.beforeEach`.
+
+Mendaftarkan tes, grup, atau hook di luar evaluasi modul melempar
+`COLLECTION_ERROR`.
+
+<Fold>
 
 | Anggota | Mengembalikan |
 | --- | --- |
@@ -45,27 +64,12 @@ describe('checkout', { tags: ['billing'] }, () => {
 | [`test.only`](#test-only) | `TestCase` |
 | [`test.setup`](#test-setup) | `TestCase` |
 | [`test.extend`](#test-extend) | `TestAPI` |
+| [`createTest`](#createtest) | `TestAPI` |
 | [`describe`](#describe) | `void` |
 | [`describe.fail`](#describe-fail) | `void` |
 | [`describe.configure`](#describe-configure) | `void` |
 | [`describe.only`](#describe-only) | `void` |
 | [Hook](#hooks) | `void` |
-
-`describe` dan keempat hook juga merupakan ekspor tingkat atas, fungsi yang
-sama dengan `test.describe`, `test.beforeEach`, dan lainnya:
-`import { describe, beforeEach, test } from 'e2e'`.
-
-- Hook per tes yang diimpor dari `e2e` bertipe dengan
-  [fixture bawaan](#fixtures) yang dimiliki setiap engine.
-- `@e2e-dev/web`, `@e2e-dev/mobile`, `@e2e-dev/desktop`, dan
-  `@e2e-dev/electron` mengekspor `test`, `describe`, dan keempat hook yang
-  bertipe dengan fixture `browser`, `device`, `desktop`, atau `electron`
-  masing-masing, sehingga file tes mendaftar dari satu impor.
-- `test` yang Anda perluas dengan fixture sendiri mendaftarkan hook yang
-  melihat fixture itu lewat `test.beforeEach`.
-
-Mendaftarkan tes, grup, atau hook di luar evaluasi modul melempar
-`COLLECTION_ERROR`.
 
 #### `test`
 
@@ -75,13 +79,13 @@ Mendaftarkan satu tes, dengan atau tanpa [opsi](#options).
 import { describe, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open();
-  await expect(browser).toHaveURL('/');
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen).toHaveURL('/');
 });
 
-test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ app }) => {
-  await app.open('/checkout');
+test('checks out', { tags: ['billing'], retries: 2, timeout: 60_000 }, async ({ screen }) => {
+  await screen.navigate('/checkout');
 });
 ```
 
@@ -90,14 +94,14 @@ NFC, tanpa karakter NUL.
 
 | Melempar | Kapan |
 | --- | --- |
-| `COLLECTION_ERROR` | Dua tes dalam satu file memiliki jalur judul yang sama: judul grup, lalu judul tes itu sendiri. |
+| `COLLECTION_ERROR` | Dua tes dalam satu file memiliki jalur judul yang sama (judul grup, lalu judul tes itu sendiri) kecuali daftar [`platforms`](#platforms) atau [`targets`](#targets) efektif keduanya saling lepas. Pengumpulan membandingkan daftar opsi yang cocok tanpa menyelesaikan platform target. |
 
 #### `test.skip`
 
 Mendaftarkan tes yang dilewati, atau melewati tes yang sedang berjalan.
 
 ```ts
-test.skip('exports a PDF', async ({ app }) => {}); // at registration
+test.skip('exports a PDF', async ({ screen }) => {}); // at registration
 test.skip(organizations.length < 2, 'a single organization'); // inside a body
 test.skip('not on this tenant'); // inside a body, always
 ```
@@ -107,10 +111,19 @@ test.skip('not on this tenant'); // inside a body, always
 - Saat registrasi, fungsi ini mengembalikan `TestCase`; di dalam isi tes,
   `void`.
 
-Di dalam isi tes, untuk kondisi yang baru Anda ketahui saat runtime:
+`test.skip`, `test.fixme`, `test.fail`, dan `test.slow` memeriksa apakah
+kondisi runtime bernilai truthy.
 
-- Bila kondisinya benar, panggilan melempar, seperti milik Playwright. Tidak
+- Dengan kondisi truthy, `test.skip` melempar error untuk melewati tes. Tidak
   ada yang berjalan setelah panggilan itu.
+- Kondisi falsy tidak melakukan apa pun. TypeScript mewajibkan `boolean`,
+  tetapi JavaScript juga menerima nilai seperti `0` atau variabel environment
+  yang belum disetel.
+- String tunggal atau `undefined` selalu dianggap alasan, sehingga panggilan
+  melewati tes. Playwright memperlakukan `test.skip(undefined)` dan
+  `test.skip('')` sebagai no-op.
+- `await` Promise atau panggil fungsi sebelum meneruskan hasilnya sebagai
+  kondisi.
 - Tanpa kegagalan sebelumnya, tes dilaporkan `skipped` dengan `reason`, tanpa
   percobaan ulang.
 - Langkah sebelumnya tetap di laporan sebagaimana berjalan.
@@ -128,7 +141,9 @@ Di dalam isi tes, untuk kondisi yang baru Anda ketahui saat runtime:
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Dipanggil di tes setup dengan kondisi benar, atau tanpa kondisi. Tes setup tidak dapat dilewati karena tes lain bergantung pada sesinya. |
+| `INVALID_ARGUMENT` | Dipanggil di tes setup dengan kondisi truthy, atau tanpa kondisi. Tes setup tidak dapat dilewati karena tes lain bergantung pada sesinya. |
+| `INVALID_ARGUMENT` | Kondisi berupa Promise atau fungsi di dalam tes yang sedang berjalan, hook-nya, atau fixture-nya. |
+| `INVALID_ARGUMENT` | Kondisi truthy, atau tanpa kondisi, di dalam hook `afterEach` atau teardown fixture berskop tes setelah tes yang tidak dilewati, saat putusannya sudah tercapai. Playwright justru menandai tes yang lulus sebagai skipped. Setelah kegagalan, Playwright mempertahankan kegagalan tetapi tetap mengubah status yang diharapkan menjadi skipped, sehingga kegagalan yang diharapkan `test.fail()` menjadi tidak diharapkan. Setelah tes yang dilewati tanpa error sebelumnya, seperti assertion soft atau teardown yang gagal, panggilan tidak mencatat error, dan sisa hook atau teardown tersebut tidak berjalan. |
 | `COLLECTION_ERROR` | Bentuk bersyarat, di luar isi tes. |
 | `COLLECTION_ERROR` | Bentuk registrasi, di dalam grup serial. Atur [`skip`](#skip) pada `describe` serial sebagai gantinya. |
 
@@ -157,7 +172,7 @@ Mendaftarkan tes yang dilewati dan ditandai fixme, atau melewati tes yang
 sedang berjalan sebagai fixme.
 
 ```ts
-test.fixme('exports a PDF', async ({ app }) => {}); // at registration
+test.fixme('exports a PDF', async ({ screen }) => {}); // at registration
 test.fixme(platform === 'android', 'crashes on Android'); // inside a body
 test.fixme(); // inside a body, always
 ```
@@ -174,7 +189,9 @@ test.fixme(); // inside a body, always
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Dipanggil di tes setup dengan kondisi benar, atau tanpa kondisi. Tes setup tidak dapat dilewati karena tes lain bergantung pada sesinya. |
+| `INVALID_ARGUMENT` | Dipanggil di tes setup dengan kondisi truthy, atau tanpa kondisi. Tes setup tidak dapat dilewati karena tes lain bergantung pada sesinya. |
+| `INVALID_ARGUMENT` | Kondisi berupa Promise atau fungsi di dalam tes yang sedang berjalan, hook-nya, atau fixture-nya. |
+| `INVALID_ARGUMENT` | Kondisi truthy, atau tanpa kondisi, di dalam hook `afterEach` atau teardown fixture berskop tes setelah tes yang tidak dilewati, seperti pada `test.skip`. |
 | `COLLECTION_ERROR` | Bentuk bersyarat, di luar isi tes. Gunakan `test.fixme(title, fn)` saat pengumpulan. |
 | `COLLECTION_ERROR` | Bentuk registrasi, di dalam grup serial. Atur [`skip`](#skip) pada `describe` serial sebagai gantinya. |
 
@@ -184,8 +201,8 @@ Mengembalikan fungsi yang mendaftarkan satu tes, seperti `test(title, fn)`,
 dilewati bila kondisinya truthy.
 
 ```ts
-test.skipIf(process.platform === 'win32')('watches files', async ({ app }) => {});
-test.skipIf(process.env.CI)('opens the system dialog', async ({ app }) => {});
+test.skipIf(process.platform === 'win32')('watches files', async ({ screen }) => {});
+test.skipIf(process.env.CI)('opens the system dialog', async ({ screen }) => {});
 ```
 
 - Kondisi dibaca sekali, saat panggilan, selagi file dikumpulkan. Gunakan nilai
@@ -211,7 +228,7 @@ Mengembalikan fungsi yang mendaftarkan satu tes, seperti `test(title, fn)`,
 dilewati bila kondisinya falsy.
 
 ```ts
-test.runIf(process.platform === 'linux')('reads inotify events', async ({ app }) => {});
+test.runIf(process.platform === 'linux')('reads inotify events', async ({ screen }) => {});
 ```
 
 `test.runIf(condition)` adalah `test.skipIf(!condition)`. Semua yang ada di
@@ -224,8 +241,8 @@ Mengembalikan fungsi yang mendaftarkan satu tes per baris, seperti
 data berbeda.
 
 ```ts
-test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { app }) => {
-  await app.open();
+test.each([{ user: 'Ada' }, { user: 'Grace' }])('signs in as $user', async ({ user }, { screen }) => {
+  await screen.navigate('/');
   // ...
 });
 
@@ -300,10 +317,10 @@ test.for([
 Mendaftarkan tes yang diharapkan gagal, atau menandai tes yang sedang berjalan.
 
 ```ts
-test.fail('shows the cart badge', async ({ app, screen }) => {}); // at registration
+test.fail('shows the cart badge', async ({ screen }) => {}); // at registration
 test.fail(platform === 'web', 'tap on a display: contents element'); // inside a body
 test.fail('known gap'); // inside a body, always
-test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {}); // by option
+test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {}); // by option
 ```
 
 Untuk menandai setiap tes dalam grup, gunakan
@@ -311,6 +328,9 @@ Untuk menandai setiap tes dalam grup, gunakan
 
 - Isi tes tetap berjalan setelah panggilan. Hook `beforeEach` juga dapat
   menandai tes.
+- Seperti pada [`test.skip`](#test-skip), kondisi falsy tidak melakukan apa
+  pun. String tunggal atau `undefined` selalu menandai tes sebagai diharapkan
+  gagal.
 - Assertion, tindakan yang gagal, error yang dilempar, atau batas waktu
   membuat tes `passed`. Laporan menyimpan alasan dan error-nya.
 - Tes yang lolos menjadi `failed` dengan `UNEXPECTED_PASS`. Hapus tandanya
@@ -323,7 +343,8 @@ Untuk menandai setiap tes dalam grup, gunakan
 
 | Melempar | Kapan |
 | --- | --- |
-| `INVALID_ARGUMENT` | Kondisi benar di tes setup, anggota grup serial, hook `afterEach`, atau teardown fixture. |
+| `INVALID_ARGUMENT` | Kondisi berupa Promise atau fungsi di dalam tes yang sedang berjalan, hook-nya, atau fixture-nya. |
+| `INVALID_ARGUMENT` | Kondisi truthy di tes setup, anggota grup serial, hook `afterEach`, atau teardown fixture. |
 | `COLLECTION_ERROR` | Bentuk bersyarat, di luar isi tes, atau opsi `fail` di dalam grup serial. |
 
 #### `test.setTimeout`
@@ -332,9 +353,9 @@ Mengubah batas waktu tes yang sedang berjalan dari isinya atau hook
 `beforeEach`, atau batas waktu hook `beforeAll` itu sendiri dari dalamnya.
 
 ```ts
-test('imports a large file', async ({ app }) => {
+test('imports a large file', async ({ screen }) => {
   test.setTimeout(180_000);
-  await app.open('/import');
+  await screen.navigate('/import');
 });
 ```
 
@@ -363,9 +384,9 @@ seperti `test.slow()` milik Playwright. Panggil dari isi tes atau hook
 itu.
 
 ```ts
-test('imports a large file', async ({ app }) => {
+test('imports a large file', async ({ screen }) => {
   test.slow();
-  await app.open('/import');
+  await screen.navigate('/import');
 });
 test('renders the report', async ({ platform }) => {
   test.slow(platform === 'ios', 'the simulator renders slowly');
@@ -379,15 +400,17 @@ test('renders the report', async ({ platform }) => {
 - Seperti di Playwright, fungsi ini memperlambat satu percobaan sekali:
   panggilan kedua, di isi tes atau hook `beforeEach`, tidak berbuat apa-apa.
   `test.setTimeout` berikutnya tetap menggantikan batas waktu.
-- Dengan kondisi yang salah, fungsi ini tidak berbuat apa-apa. Alasan
-  ditujukan bagi pembaca dan tidak dilaporkan.
+- Seperti pada [`test.skip`](#test-skip), kondisi falsy tidak melakukan apa
+  pun. String tunggal atau `undefined` selalu melipattigakan batas waktu pada
+  panggilan pertama. Laporan tidak menyertakan alasannya.
 - Tidak ada `test.slow(title, fn)`. Panggil `test.slow()` pertama di isi tes,
   atau berikan `timeout`.
 
 | Melempar | Kapan |
 | --- | --- |
+| `INVALID_ARGUMENT` | Kondisi berupa Promise atau fungsi di dalam isi tes atau hook. |
 | `INVALID_ARGUMENT` | Panggilan dari hook `afterEach` atau `afterAll` atau teardown fixture; atau dari kode yang ditinggalkan berjalan oleh tes atau hook setelah berakhir. |
-| `COLLECTION_ERROR` | Panggilan di luar tes atau hook yang sedang berjalan, bahkan dengan kondisi salah, atau `test.slow(title, fn)`. Gunakan opsi `timeout` di sana. |
+| `COLLECTION_ERROR` | Panggilan di luar tes atau hook yang sedang berjalan, bahkan dengan kondisi falsy, atau `test.slow(title, fn)`. Gunakan opsi `timeout` di sana. |
 
 #### `test.step`
 
@@ -396,7 +419,8 @@ menampilkan nama itu, dengan panggilan yang dilakukan fungsi bersarang di
 bawahnya.
 
 ```ts
-test('buys a ticket', async ({ screen }) => {
+test('buys a ticket', async ({ app, screen }) => {
+  await app.open();
   await test.step('Log in as test user', async () => {
     await screen.getByLabel('Email').fill('ada@example.com');
     await screen.getByRole('button', 'Log in').tap();
@@ -414,8 +438,10 @@ test('buys a ticket', async ({ screen }) => {
 - Di fixture, panggil sebelum atau sesudah `use()`. Pada fixture berskop tes,
   `test.step` di sekitar `use()` menggagalkan tes dengan `STEP_NOT_AWAITED`.
 - [`expect.soft`](/reference/expect#soft-assertions) yang gagal di dalamnya
-  tidak menggagalkan langkah. `test.skip()` di dalamnya melewati tes dan
-  langkah lolos.
+  tidak menggagalkan langkah. `test.skip()` di dalam langkah mengakhiri langkah
+  tanpa menggagalkannya. Tes atau hook tetap mengikuti
+  [aturan `test.skip()`](#test-skip), termasuk penolakan skip pada teardown
+  setelah putusan selain skipped.
 - [`e2e run --step`](/reference/cli#e2e-run) berhenti sebelum setiap panggilan
   di dalamnya, bukan sebelum `test.step` itu sendiri.
 
@@ -430,14 +456,15 @@ test('buys a ticket', async ({ screen }) => {
 Mendaftarkan satu tes lokal yang difokuskan.
 
 ```ts
-test.only('pays', async ({ app }) => {
-  await app.open('/checkout');
+test.only('pays', async ({ screen }) => {
+  await screen.navigate('/checkout');
 });
 ```
 
-Tes lain dilaporkan sebagai `filtered`. Eksekusi CI dengan tes yang difokuskan
-gagal dengan `ONLY_IN_CI`. Untuk memfokuskan setiap tes dalam grup, gunakan
-[`describe.only`](#describe-only).
+Tes lain dilaporkan sebagai `filtered`. Argumen file dan `--selection`
+membatasi tes mana yang dapat mengambil fokus. Di CI, tes yang difokuskan di
+dalam himpunan tersebut menggagalkan eksekusi dengan `ONLY_IN_CI`. Untuk
+memfokuskan setiap tes dalam grup, gunakan [`describe.only`](#describe-only).
 
 #### `test.setup`
 
@@ -447,8 +474,8 @@ menyimpan masing-masing tepat sekali.
 ```ts
 import { credentials } from 'e2e';
 
-test.setup('authenticate', { sessions: ['member'] }, async ({ app, screen, session }) => {
-  await app.open('/login');
+test.setup('authenticate', { sessions: ['member'] }, async ({ screen, session }) => {
+  await screen.navigate('/login');
   await screen.getByLabel('Email').fill(credentials.user('member').username);
   await screen.getByLabel('Password').fill(credentials.user('member').password);
   await screen.getByRole('button', 'Sign in').tap();
@@ -478,26 +505,66 @@ yang dipanggil tidak berubah.
 
 ```ts
 import { test as base } from 'e2e';
-import type { Device } from '@e2e-dev/mobile';
+import type { MobileFixtures } from '@e2e-dev/mobile';
 
-export const test = base.extend<{ device: Device }>(); // types only
+export const test = base.extend<MobileFixtures>(); // types only
 ```
 
 - Tanpa argumen, `extend` hanya memperhalus tipe: fungsi ini mengembalikan
-  `test` runtime yang sama, bertipe dengan fixture bawaan yang disumbangkan
-  engine. Fixture itu tetap diselesaikan dari engine target saat runtime. Ini
-  memberi tipe pada permukaan perangkat, desktop, atau web tanpa augmentasi
-  `declare module` global.
+  `test` runtime yang sama. Runner menurunkan `app`, `screen`, dan `context`
+  dari tipe context engine. Engine juga dapat mengkhususkan overload
+  [`launch`](/reference/context#launch). Penajaman lain harus tetap kompatibel
+  dengan fixture aslinya. Impor tipe fixture dari entri utama paket engine.
+  Entri `/engine`-nya mengekspor tipe otomasi.
 - Dengan definisi, fungsi ini menambah fixture Anda sendiri. Lihat
   [Fixture Anda sendiri](#your-own-fixtures).
 - Argumen tipe, secara berurutan:
   1. Fixture tes.
   2. [Fixture worker](#worker-fixtures), yang tersedia di `beforeAll` dan
-     `afterAll`. `device`, `app`, dan `screen` dari `@e2e-dev/mobile`
-     bertipe di sini.
+     `afterAll`.
   3. Tipe konfigurasi (`typeof config`), dipakai untuk memberi tipe fixture
      dari konfigurasi.
      Lihat [Fixture engine lintas target](#engine-fixtures-across-targets).
+
+#### `createTest`
+
+Mengembalikan fungsi `test` yang terikat pada `config`, bertipe dengan fixture
+tes dan worker dari setiap target serta entri
+[`services`](/reference/config#services) dalam `config`.
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+```
+
+- Menyimpulkan tipe target, platform, dan service langsung dari `config` tanpa
+  menulis `test.extend<{}, {}, typeof config>()`. Tulis `e2e.config.ts` dengan
+  [`defineConfig`](/reference/config#defineconfig) atau
+  `as const satisfies E2EConfig` agar tipe target tetap disimpulkan.
+- Rangkai `.extend(...)` pada `test` yang dikembalikan untuk menambahkan
+  fixture kustom di atas fixture engine dan service yang disimpulkan.
+- Jika Anda menerbitkan fixture dari paket bersama, cantumkan `@e2e-dev/core`
+  di `dependencies` atau `peerDependencies`-nya. Dengan begitu TypeScript dapat
+  menyebut tipe engine di deklarasi paket dengan pnpm.
+- Jika `--config` memuat konfigurasi lain, pengumpulan tes atau hook dari
+  fixture ini melempar `COLLECTION_ERROR`. Ini mencakup konfigurasi CI yang
+  melakukan spread atas konfigurasi asli ke objek baru. Hindari mengubah lalu
+  mengekspor ulang objek yang sama dari file lain. Runner tidak dapat
+  membedakan kedua ekspor tersebut, dan tipe fixture bisa berbeda dari target
+  yang berjalan. Gunakan `process.env.CI` di dalam satu konfigurasi untuk
+  override CI.
+- Dalam proses `e2e/runner` yang berjalan lama, mulai ulang setelah error
+  ketidakcocokan atau eksekusi dengan konfigurasi inline sebelum menjalankan
+  dengan file konfigurasi yang cocok (ini tidak memengaruhi CLI, `--watch`,
+  atau `e2e mcp`).
+- Impor konfigurasi dengan jalur biasa, seperti
+  `import config from '../e2e.config.js'` (query string atau hash menggagalkan
+  pemeriksaan saat dijalankan dengan file konfigurasi).
+- Lihat [`e2e init`](/reference/cli#e2e-init) untuk tata letak proyek yang
+  dihasilkan.
 
 #### `describe`
 
@@ -581,7 +648,7 @@ describe.only('checkout', () => {
     test('refunds a card', async ({ screen }) => {}); // runs
   });
 });
-test('signs in', async ({ app }) => {}); // filtered
+test('signs in', async ({ screen }) => {}); // filtered
 describe('checkout', { only: true }, () => {}); // the same, by option
 ```
 
@@ -593,7 +660,8 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 - Tes yang dilewati di dalam grup yang difokuskan tetap difokuskan dan
   dilaporkan dengan penyebab skip-nya sendiri, `explicit`, `fixme`, atau
   `todo`.
-- Eksekusi CI dengan grup yang difokuskan gagal dengan `ONLY_IN_CI`.
+- CI memeriksa grup yang difokuskan dalam cakupan yang sama seperti
+  [`test.only`](#test-only).
 - Grup serial dapat difokuskan secara utuh.
 
 | Melempar | Kapan |
@@ -601,7 +669,14 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | `COLLECTION_ERROR` | Grup berada di dalam grup serial. |
 | `COLLECTION_ERROR` | Opsi `only` pada `describe.only`. Itu juga merupakan error tipe. |
 
+</Fold>
+
 ### Hook
+
+Urutan hook mengikuti hierarki cakupan, bukan posisi di file, jadi hook
+yang dideklarasikan setelah sebuah tes tetap berlaku untuknya.
+
+<Fold>
 
 | Hook | Berjalan |
 | --- | --- |
@@ -610,16 +685,13 @@ describe('checkout', { only: true }, () => {}); // the same, by option
 | [`beforeAll`](#beforeall) | Sekali per instance suite |
 | [`afterAll`](#afterall) | Setelah tes terakhir dalam cakupan |
 
-Urutan hook mengikuti hierarki cakupan, bukan posisi di file, jadi hook
-yang dideklarasikan setelah sebuah tes tetap berlaku untuknya.
-
 #### `beforeEach`
 
 Mendaftarkan hook penyiapan percobaan tes.
 
 ```ts
-test.beforeEach(async ({ app }) => {
-  await app.open('/');
+test.beforeEach(async ({ screen }) => {
+  await screen.navigate('/');
 });
 ```
 
@@ -634,8 +706,8 @@ test.beforeEach(async ({ app }) => {
 Mendaftarkan hook teardown percobaan tes.
 
 ```ts
-test.afterEach(async ({ app }) => {
-  await app.screenshot('after');
+test.afterEach(async ({ screen }) => {
+  await screen.screenshot('after');
 });
 ```
 
@@ -654,9 +726,8 @@ Mendaftarkan hook penyiapan instance suite. Berjalan sekali per instance
 suite, saat pertama kali memasuki cakupan.
 
 ```ts
-test.beforeAll(async ({ database, device }) => {
+test.beforeAll(async ({ database }) => {
   await database.seed();
-  await device.setPermission('camera', 'deny'); // a mobile target
 });
 ```
 
@@ -666,18 +737,14 @@ cakupan [parallel](#parallel).
 
 Hook ini hanya menerima [fixture worker](#worker-fixtures):
 
-- [Fixture bawaan](#fixtures) yang cakupannya worker pada target:
-  `platform`, `services`, dan pada target mobile `device`, `app`, dan `screen`.
+- [Fixture bawaan](#fixtures) yang cakupannya worker: `platform` dan
+  `services`.
 - Fixture worker dari `test` tempat hook didaftarkan. Yang disebutnya
   disiapkan, begitu pula yang dideklarasikan dengan `auto: true`.
 
-Pada target browser, `browser`, `app`, dan `screen` adalah fixture tes. Taruh
-penyiapan UI di `beforeEach`.
-
-Pada target mobile, hook `beforeAll` dan `afterAll` tidak meluncurkan apa pun.
-Ketika engine tidak dapat membuka untuknya, atau eksekusi terputus, hook tetap
-berjalan. Membaca `device`, `app`, atau `screen` lalu melempar error beserta
-alasannya. Pembukaan yang gagal adalah satu error eksekusi pada fase `launch`.
+`screen` dan `context` adalah fixture tes di setiap target, sehingga hook suite
+tidak pernah membuka aplikasi. Taruh penyiapan UI di `beforeEach`, atau simpan
+state yang dibangunnya dengan [`test.setup`](#test-setup).
 
 Langkah yang dilakukan hook suite tidak ada di catatan tes mana pun.
 Kegagalan menyebut cakupan hook itu.
@@ -710,29 +777,23 @@ bila worker itu sendiri dimatikan. Hook menerima fixture yang sama seperti
 [`beforeAll`](#beforeall) dan memiliki `cleanupTimeout` untuk menyelesaikan.
 Error yang dilempar adalah `HOOK_FAILED`, seperti pada `beforeAll`.
 
-#### Event loop yang terblokir
-
-Tes yang memblokir event loop worker-nya (`while (true) {}` di fixture,
-`beforeEach`, isi tes, atau `afterEach`) tidak dapat dibatasi waktunya oleh
-worker itu.
-
-- Ketika worker tidak merespons selama `cleanupTimeout` (minimal 5 detik)
-  setelah batas waktu tes, runner mematikannya.
-- Percobaan itu dilaporkan `timed-out` dengan `TEST_TIMEOUT` dan tanpa
-  artifact, setelah percobaan sebelumnya, dan tidak dicoba ulang.
-- Sisa filenya berjalan di worker baru. Di grup serial, anggota setelahnya
-  dilewati.
-- `beforeAll` atau `afterAll` yang memblokir tetap menggantung eksekusi.
-
-<Note>
-Worker dengan debugger terpasang saat tes dimulai (auto-attach editor, atau
-`NODE_OPTIONS=--inspect=0`) tidak pernah dimatikan dengan cara ini, sehingga
-breakpoint dapat tetap terjeda. Eksekusi terprogram dengan konfigurasi inline
-atau tes in-memory berjalan di proses runner sendiri dan tidak punya worker
-untuk dimatikan: event loop yang terblokir menggantungnya.
-</Note>
+</Fold>
 
 ### Opsi
+
+`test` menerima semua opsi kecuali `serial` dan `parallel`. `describe` menerima
+semua opsi. `test.setup` mewajibkan `sessions`, yang mencantumkan sesi untuk
+disimpan, dan tidak menerima `session`, `only`, `skip`, atau `fail`.
+
+Urutan penyelesaian: tes, grup terdekat, grup di luarnya, konfigurasi, nilai
+bawaan. Di dalam [grup serial](#serial), `retries`, `trace`, dan `video` milik
+grup yang berlaku.
+
+| Melempar | Kapan |
+| --- | --- |
+| `COLLECTION_ERROR` | Key opsi yang tidak diterima panggilan (`{ timout: 1000 }`). Error menyebut key terdekat yang dikenal bila kemungkinan salah ketik, dan setiap key yang diterima panggilan bila tidak. |
+
+<Fold>
 
 | Opsi | Tipe | Bawaan |
 | --- | --- | --- |
@@ -749,28 +810,17 @@ untuk dimatikan: event loop yang terblokir menggantungnya.
 | [`agent`](#agent) | `string \| readonly string[]` | agent milik eksekusi |
 | [`trace`](#trace) | `RecordingMode` | milik eksekusi |
 | [`video`](#video) | `RecordingMode` | milik eksekusi |
+| [`failOnAppError`](#failonapperror) | `boolean` | milik target |
 | [`serial`](#serial) | `boolean` | - |
 | [`parallel`](#parallel) | `boolean` | - |
-| [`sessions`](#sessions) | `readonly string[]` | wajib |
-
-`test` menerima semua opsi kecuali `serial`, `parallel`, dan `sessions`.
-`describe` menerima semua opsi kecuali `sessions`. `test.setup` mewajibkan
-`sessions` dan tidak menerima `session`, `only`, `skip`, atau `fail`.
-
-Urutan penyelesaian: tes, grup terdekat, grup di luarnya, konfigurasi, bawaan
-bawaan. Di dalam [grup serial](#serial), `retries`, `trace`, dan `video` milik
-grup yang berlaku.
-
-| Melempar | Kapan |
-| --- | --- |
-| `COLLECTION_ERROR` | Key opsi yang tidak diterima panggilan (`{ timout: 1000 }`). Error menyebut key terdekat yang dikenal bila kemungkinan salah ketik, dan setiap key yang diterima panggilan bila tidak. |
+| [`sessions`](#sessions) | `readonly string[]` | - |
 
 #### `timeout`
 
 Tenggat percobaan dalam milidetik. Yang terdalam menang.
 
 ```ts
-test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // default: config.timeout
+test('imports a large file', { timeout: 300_000 }, async ({ screen }) => {}); // default: config.timeout
 ```
 
 `timeout` harus berupa bilangan bulat aman positif, paling besar 2147483647
@@ -781,7 +831,7 @@ test('imports a large file', { timeout: 300_000 }, async ({ app }) => {}); // de
 Berapa kali tes yang gagal dicoba ulang.
 
 ```ts
-test('checks out', { retries: 2 }, async ({ app }) => {}); // default: config.retries
+test('checks out', { retries: 2 }, async ({ screen }) => {}); // default: config.retries
 ```
 
 Bilangan bulat dari 0 sampai 10. Lihat [`retries`](/reference/config#retries)
@@ -806,7 +856,7 @@ disamarkan dari secret, disanitasi, dan dibatasi 8.192 byte UTF-8 sebelum
 dilaporkan.
 
 ```ts
-test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ app }) => {});
+test('exports a PDF', { skip: 'PDF export is off on staging' }, async ({ screen }) => {});
 ```
 
 #### `fail`
@@ -816,7 +866,7 @@ alasannya. Lapisan dengan `true` atau string apa pun menandai, dan alasan
 terdalam menang. Tidak diizinkan pada, di dalam, atau di sekitar grup serial.
 
 ```ts
-test('exports a PDF', { fail: 'PDF export is broken' }, async ({ app }) => {});
+test('exports a PDF', { fail: 'PDF export is broken' }, async ({ screen }) => {});
 describe('legacy checkout', { fail: 'old payment form' }, () => {});
 ```
 
@@ -826,7 +876,7 @@ Memfokuskan tes secara lokal, atau setiap tes dalam grup; lihat
 [`describe.only`](#describe-only). CI menolaknya dengan `ONLY_IN_CI`.
 
 ```ts
-test('pays', { only: true }, async ({ app }) => {});
+test('pays', { only: true }, async ({ screen }) => {});
 describe('checkout', { only: true }, () => {});
 ```
 
@@ -835,8 +885,11 @@ describe('checkout', { only: true }, () => {});
 Platform tempat tes berjalan. Target lain melewatinya. Yang terdalam menang.
 
 ```ts
-test('uses Face ID', { platforms: ['ios'] }, async ({ app }) => {});
+test('uses Face ID', { platforms: ['ios'] }, async ({ screen }) => {});
 ```
+
+- Tes dalam satu file dengan `platforms` yang saling lepas dapat berbagi jalur
+  judul.
 
 #### `targets`
 
@@ -852,7 +905,10 @@ describe('developer tools', { targets: ['devtools'] }, () => {});
 
 - Jika `platforms` juga ditentukan, tes berjalan pada target yang cocok dengan
   keduanya.
-- `targets` tidak mengubah tipe fixture. Tambahkan `platforms` untuk itu.
+- Pada sebuah tes, `targets` [mempersempit tipe fixture](#engine-fixtures-across-targets),
+  termasuk [`services`](#services), ke target yang dipilih. Ini juga berlaku
+  pada `test.each`, `test.for`, `test.skipIf`, `test.runIf`, dan `test.setup`.
+  Target tanpa `name` dicocokkan berdasarkan platform engine-nya.
 - `test.setup` yang menjadi dependensi tes terpilih harus berjalan pada target
   tes tersebut.
 
@@ -865,7 +921,7 @@ describe('developer tools', { targets: ['devtools'] }, () => {});
 Sesi yang disimpan tes setup, dipulihkan sebelum isi tes berjalan.
 
 ```ts
-test('sees the dashboard', { session: 'member' }, async ({ app }) => {});
+test('sees the dashboard', { session: 'member' }, async ({ screen }) => {});
 ```
 
 Lihat [`test.setup`](#test-setup).
@@ -920,7 +976,8 @@ test('checkout', { trace: 'retain-on-failure' }, async ({ agent }) => {});
 Percobaan tes mana yang merekam video, sebagai pengganti milik eksekusi.
 
 ```ts
-test('checkout', { video: 'on' }, async ({ agent }) => {
+test('checkout', { video: 'on' }, async ({ app, agent }) => {
+  await app.open();
   await agent.act('Buy the first product in the catalog');
 });
 ```
@@ -932,7 +989,28 @@ test('checkout', { video: 'on' }, async ({ agent }) => {
 
 | Melempar | Kapan |
 | --- | --- |
-| `UNSUPPORTED_ARTIFACT` | Sebelum tes apa pun dimulai, menyebut tesnya: mode itu merekam pada suatu percobaan dan engine target tidak dapat merekam video. |
+| `UNSUPPORTED_CAPABILITY` | Ketika percobaan dibuka untuk merekam video dan handle tidak mengimplementasikan `artifacts.startVideo`. |
+
+#### `failOnAppError`
+
+Apakah tes gagal ketika aplikasi melempar error yang tidak tertangkap, sebagai
+pengganti [`failOnAppError`](/reference/config#failonapperror) milik eksekusi.
+
+```ts
+test.describe('checkout', { failOnAppError: true }, () => {
+  test('pays', async ({ app }) => {});
+
+  test('shows the planted bug', { failOnAppError: false }, async ({ app }) => {});
+});
+```
+
+- Nilai terdalam menang, mengalahkan milik target dan konfigurasi.
+- Setiap anggota grup serial mempertahankan nilainya sendiri.
+
+| Melempar | Kapan |
+| --- | --- |
+| `COLLECTION_ERROR` | Nilainya bukan `true` atau `false`. |
+| `UNSUPPORTED_CAPABILITY` | Nilainya `true` dan sesi target tidak melaporkan error. Nonaktifkan, atau kecualikan target dari tes dengan [`targets`](#targets) atau [`platforms`](#platforms). Juga dari [`launch`](/reference/context#launch) saat nilainya `true` dan sesi klien tidak melaporkan error. |
 
 #### `serial`
 
@@ -960,8 +1038,8 @@ describe('checkout', { serial: true }, () => {
 
 | Melempar | Kapan |
 | --- | --- |
-| `COLLECTION_ERROR` | Anggota mengatur `retries`, `trace`, `video`, `session`, `platforms`, `targets`, `skip`, `only`, atau `serial` bersarang. |
-| `COLLECTION_ERROR` | `describe` di dalam grup mengatur `targets`. |
+| `COLLECTION_ERROR` | Anggota mengatur `retries`, `trace`, `video`, `session`, `sessions`, `platforms`, `targets`, `skip`, `only`, atau `serial` bersarang. |
+| `COLLECTION_ERROR` | `describe` di dalam grup mengatur `trace`, `video`, `session`, `sessions`, `platforms`, `targets`, `skip`, `only`, atau `fail`. |
 | `COLLECTION_ERROR` | Anggota mendaftar lewat `test.skip(title, fn)`, `test.todo(title)`, `test.skipIf`, `test.runIf`, atau `test.fixme(title, fn)`. |
 
 #### `parallel`
@@ -1014,32 +1092,69 @@ describe('reports', { parallel: true }, () => {
 
 #### `sessions`
 
-Hanya `test.setup`. Nama sesi yang harus disimpan tes setup.
+Satu nama, dua opsi: pada `test` opsi ini mencantumkan sesi yang digunakan tes
+untuk memulai context, dan pada `test.setup` mencantumkan sesi yang disimpan
+setup.
+
+Pada `test` dan `describe`: sesi tersimpan yang digunakan tes untuk memulai
+context tambahan dengan [`launch({ name, session })`](/reference/context#launch).
+Tes setup-nya berjalan lebih dulu, seperti pada [`session`](#session). Daftar
+terdalam menang.
+
+```ts
+test('reviews a draft', { session: 'author', sessions: ['reviewer'] }, async ({ launch }) => {
+  const reviewer = await launch({ name: 'reviewer', session: 'reviewer' });
+});
+```
+
+Pada `test.setup`: nama sesi yang harus disimpan tes setup. Wajib dan tidak
+kosong.
 
 ```ts
 test.setup('authenticate', { sessions: ['member', 'admin'] }, async ({ session }) => {});
 ```
 
-Array statis tidak kosong berisi nama unik. Setiap nama cocok dengan
+Array statis berisi nama unik. Setiap nama cocok dengan
 `/^[A-Za-z0-9_.-]{1,128}$/`. Lihat [`test.setup`](#test-setup).
+
+| Melempar | Kapan |
+| --- | --- |
+| `COLLECTION_ERROR` | Nilai yang bukan daftar nama sesi, nama berulang, atau nama yang tidak disimpan tes setup mana pun. |
+
+</Fold>
 
 ### Fixture
 
-Fixture bawaan adalah fixture yang dimiliki `test` tanpa `test.extend`: enam
-di setiap engine, dan yang disumbangkan engine target. Masing-masing memiliki
-cakupan di setiap engine.
+Setiap engine menyediakan fixture bawaan berikut tanpa `test.extend`. Engine
+menambahkan metode ke `context`, `screen`, dan `app`. Misalnya, web menambahkan
+`context.cookies()` dan `screen.evaluate()`, mobile menambahkan
+`context.setLocale()`, dan Electron menambahkan `app.evaluate()`.
 
-| Fixture bawaan | Tipe | Web | Mobile |
-| --- | --- | --- | --- |
-| [`agent`](/reference/agent) | `Agent` | test | test |
-| [`app`](/reference/app) | `App` | test | worker |
-| [`screen`](/reference/screen) | `Screen` | test | worker |
-| `platform` | `string` | worker | worker |
-| [`request`](/reference/request) | `APIRequest` | test | test |
-| [`services`](#services) | `Record<string, unknown>` | worker | worker |
-| [`session`](#test-setup) | `SetupSession` | test | test |
-| [`browser`](/reference/web) | `Browser` | test | - |
-| [`device`](/reference/mobile#device) | `Device` | - | worker |
+| Fixture bawaan | Tipe | Cakupan |
+| --- | --- | --- |
+| [`agent`](/reference/agent) | `Agent` | test |
+| [`screen`](/reference/screen) | `Screen` | test |
+| [`app`](/reference/app) | `App` | test |
+| [`context`](/reference/context) | `Context` | test |
+| [`launch`](/reference/context#launch) | `LaunchFixture` | test |
+| `platform` | `string` | worker |
+| [`request`](/reference/request) | `APIRequest` | test |
+| [`services`](#services) | `Record<string, unknown>` | worker |
+| [`session`](#test-setup) | `SetupSession` | test |
+
+- `screen` adalah layar pertama dari context tes selama seluruh tes.
+- `platform` adalah label platform target: `web`, `ios`, `android`, atau string
+  milik engine sendiri.
+- Jalur `request` diselesaikan terhadap URL aplikasi.
+
+`app` membuka dan menutup aplikasi: tes memanggil `app.open()` atau
+`screen.navigate()` sebelum pembacaan atau tindakan layar pertamanya. Lihat
+[tabel migrasi app](/reference/app#migration) untuk pemanggilan yang dihapus di
+0.27.0.
+
+Gunakan `app`, `context`, dan `screen` pada semua engine, termasuk mobile.
+Engine tidak lagi menyediakan fixture `browser`, `device`, `electron`, atau
+`desktop`. Anda dapat mendefinisikan nama-nama tersebut dengan `test.extend()`.
 
 Cakupan menentukan kode mana yang dapat memakai fixture bawaan:
 
@@ -1048,30 +1163,32 @@ Cakupan menentukan kode mana yang dapat memakai fixture bawaan:
 - Fixture worker hidup lebih lama daripada tes. `beforeAll`, `afterAll`, dan
   [fixture worker](#worker-fixtures) juga mendapatkannya.
 
-Engine buatan Anda sendiri mengatur cakupan dengan
-[`isolation`](/reference/engine#lifecycle).
-
 `session` hanya sampai ke isi `test.setup`. Setiap fixture lain adalah
 [milik Anda sendiri](#your-own-fixtures).
 
-Fixture engine bernilai `undefined` pada target yang engine-nya tidak
-memilikinya. Lihat [Fixture engine lintas target](#engine-fixtures-across-targets).
+Periksa `context.platform` sebelum memakai metode khusus satu platform. Lihat
+[Fixture engine lintas target](#engine-fixtures-across-targets).
 
 Isi tes, hook, dan fungsi fixture menyebut fixture yang dipakainya dengan
-destructuring parameter pertamanya: `async ({ app, screen }) => {}`. Isi
+destructuring parameter pertamanya: `async ({ screen, context }) => {}`. Isi
 [`test.each`](#test-each) atau [`test.for`](#test-for) menyebutnya di
 parameter setelah barisnya.
 
 | Melempar | Kapan |
 | --- | --- |
-| `COLLECTION_ERROR` | Tes yang berjalan pada suatu target, atau salah satu hook-nya, menyebut fixture yang tidak ada di target mana pun dalam konfigurasi. Tidak ada tes yang berjalan. |
-| `COLLECTION_ERROR` | Isi tes, hook, atau fungsi fixture menerima seluruh objek (`async (fixtures) => {}`), properti rest (`{ app, ...rest }`), atau properti terkomputasi, atau merupakan fungsi terikat (`fn.bind()`), yang parameternya tidak dapat dibaca. |
+| `COLLECTION_ERROR` | Hook `beforeAll` atau `afterAll`, atau fixture worker, menyebut fixture tes (seperti `screen` atau `context`). Atau ada yang menyebut fixture yang bukan bawaan maupun [milik Anda sendiri](#your-own-fixtures), seperti salah ketik. Tidak ada tes yang berjalan. |
+| `COLLECTION_ERROR` | Isi tes, hook, atau fungsi fixture menerima seluruh objek (`async (fixtures) => {}`), properti rest (`{ screen, ...rest }`), atau properti terkomputasi, atau merupakan fungsi terikat (`fn.bind()`), yang parameternya tidak dapat dibaca. |
 
 <Note>
-Fixture bawaan bersifat lazy. Destructuring di daftar parameter memperolehnya
-sebelum pernyataan pertama isi tes. [Fixture Anda
-sendiri](#your-own-fixtures) disiapkan sebelum `beforeEach` pertama.
+Tidak ada yang membuka aplikasi secara otomatis: tes memanggil
+[`app.open()`](/reference/app#open) atau `screen.navigate()` terlebih dulu, dan
+pembacaan atau tindakan layar sebelum itu gagal dengan `APP_NOT_OPEN`. Tes yang
+hanya memanggil [`request`](/reference/request) tidak pernah membuka aplikasi.
+[Fixture Anda sendiri](#your-own-fixtures) disiapkan sebelum `beforeEach`
+pertama.
 </Note>
+
+<Fold>
 
 #### `services`
 
@@ -1087,10 +1204,10 @@ import type config from '../e2e.config.ts';
 
 const test = base.extend<{}, {}, typeof config>();
 
-test('signing up sends one welcome email', async ({ app, screen, services }) => {
+test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
 
-  await app.open('/');
+  await screen.navigate('/');
   await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -1103,6 +1220,16 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 Semua worker berbagi satu instance dari setiap service, sehingga tes dapat
 mengamati state yang dibuat tes lain.
+
+Service dengan [`autoStart: false`](/reference/config#services) hanya tersedia
+pada target yang mencantumkannya di [`needs`](/reference/config#needs), dan
+bernilai `undefined` pada semua target lainnya.
+
+```ts
+test('charges a card', { targets: ['shop'] }, async ({ services }) => {
+  await services.payments.charge(100);
+});
+```
 
 | Melempar | Kapan |
 | --- | --- |
@@ -1122,15 +1249,16 @@ dengan rangkaian tes lengkap, lihat [Menulis fixture](/fixtures).
 import { test as base } from '@e2e-dev/web';
 
 export const test = base.extend<{ workspace: Workspace }>({
-  workspace: async ({ browser }, use) => {
+  workspace: async ({ context }, use) => {
     const workspace = await createWorkspace();
-    await signIn(browser, workspace);
+    await signIn(context, workspace);
     await use(workspace); // the hooks and the body run here
     await workspace.cleanup(); // teardown, after the body even when it failed
   },
 });
 
 test('renames the workspace', async ({ workspace, screen }) => {
+  await screen.navigate('/settings');
   await screen.getByLabel('Name').fill(`${workspace.name} (renamed)`);
 });
 ```
@@ -1221,13 +1349,10 @@ export const test = base.extend<{}, { database: Database }>({
 - Teardown berjalan ketika worker berakhir, sebelum engine dibuang, yang
   terakhir disiapkan lebih dulu. Setiap teardown memiliki `cleanupTimeout`.
   Yang melempar error adalah error eksekusi pada fase `cleanup`.
-- Fixture ini hanya melihat fixture worker: [fixture bawaan](#fixtures) yang
-  cakupannya worker pada target, fixture worker dari `test` yang
-  diperluasnya, dan yang dideklarasikan di sampingnya. Menyebut fixture tes
-  adalah `COLLECTION_ERROR`.
-- Pada target mobile, `device`, `app`, dan `screen`-nya bertindak di tes atau
-  hook yang sedang berjalan ketika dipanggil. Teardown-nya tetap dapat
-  menggerakkan perangkat bila fixture menyebut salah satunya.
+- Fixture ini hanya melihat fixture worker: `platform`, `services`, fixture
+  worker dari `test` yang diperluasnya, dan yang dideklarasikan di sampingnya.
+  Menyebut fixture tes, seperti `screen` atau `context`, adalah
+  `COLLECTION_ERROR`.
 - Letakkan fixture worker bersama di modul yang diimpor file tes Anda. Di
   Node.js, daftarkan fixture secara sinkron agar runner dapat menggunakan
   kembali nilainya ketika modul dimuat ulang setelah kegagalan atau untuk
@@ -1245,17 +1370,7 @@ export const test = base.extend<{}, { database: Database }>({
   dan setiap tes mendapat client dari account-nya sendiri. Tes yang rantainya
   berbagi setiap fixture yang disebutnya berbagi satu instance.
 - Di Node.js, impor modul ES yang sama dengan query atau fragmen URL berbeda
-  mendapat instance fixture masing-masing. Jika versi e2e yang lebih lama dalam
-  proses yang sama mendaftarkan loader modul lebih dulu, fixture worker
-  dikelompokkan berdasarkan jalur file sehingga impor tersebut dapat berbagi
-  satu instance. Hal yang sama berlaku pada fixture yang dideklarasikan dengan
-  `test.extend` dari versi e2e yang lebih lama, yaitu 0.25.0 atau lebih baru,
-  bergantung pada versi yang mendaftarkan loader. Jika versi e2e yang lebih
-  lama, yaitu 0.18.0 atau lebih baru, memuat konfigurasi saat
-  loader versi ini sudah terdaftar, dan hook `resolve` modul yang didaftarkan
-  setelahnya menjawab impor file konfigurasi itu sendiri (`shortCircuit: true`),
-  pemuatan konfigurasi berikutnya tetap memakai file yang diimpornya saat
-  pertama kali dimuat.
+  mendapat instance fixture masing-masing.
 - Di Node.js, hook `resolve` dari modul lain yang mengubah URL modul secara
   berbeda pada setiap pemuatan dapat menyiapkan fixture lagi saat instance
   sebelumnya masih aktif. Setiap fixture worker yang menyebutnya juga disiapkan
@@ -1271,43 +1386,50 @@ export const test = base.extend<{}, { database: Database }>({
 
 #### Fixture engine lintas target
 
-Di web, `device` adalah `undefined`, sehingga tes dengan `device` juga dapat
-dijalankan di sana. Di web, cakupan `device` adalah:
+Di web, `context.clearKeychain` adalah `undefined`, sehingga tes yang
+memeriksanya juga dapat dijalankan di sana. Fixture setiap target disimpulkan
+dari `e2e.config.ts` oleh [`createTest`](#createtest) atau argumen tipe ketiga
+dari [`test.extend`](#test-extend):
 
-- `worker` jika `isolation: 'worker'` diatur pada setiap engine yang memiliki
-  fixture itu.
-- `test` jika tidak.
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
 
-Fixture setiap target diberi tipe oleh argumen tipe ketiga
-[`test.extend`](#test-extend):
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
+```
 
-```ts
-import { test as base } from 'e2e';
-import type config from '../e2e.config.ts';
+```ts title="tests/sign-out.e2e.ts"
+import { test } from './e2e-fixtures.js';
 
-export const test = base.extend<{}, {}, typeof config>();
-
-test('signs out', async ({ app, platform, device }) => {
-  if (platform === 'ios') {
-    await device.clearKeychain();
+test('signs out', async ({ context }) => {
+  if (context.platform === 'ios') {
+    await context.clearKeychain();
   }
 
-  await app.clearState();
+  await context.storage.clear();
 });
 ```
 
-- Fixture bertipe sebagai union dengan satu anggota per target, dibedakan oleh
-  `platform`. Setiap anggota memiliki fixture engine target itu. Fixture yang
-  hanya dimiliki target lain bertipe `undefined`.
-- Fixture engine target, `app`, dan `screen` adalah fixture worker bila
-  `isolation: 'worker'` diatur pada engine-nya, dan fixture tes jika tidak.
-- Jika tipe platform target adalah `string`, seperti pada target tanpa engine
-  ketika `as const` tidak dipakai pada objek konfigurasi, fixture tidak
-  dipersempit oleh pemeriksaan `platform`. Periksa fixture-nya
-  (`device !== undefined`).
-- Dengan `platforms` pada tes, fixture-nya bertipe untuk target yang
-  menjalankannya. Dengan `platforms: ['ios']`, `device` bertipe `Device`. Pada
-  `describe`, `platforms` tidak mengubah tipe.
+- Fixture bertipe sebagai union dengan satu anggota per target. Setiap anggota
+  memiliki `context` dan `screen` dari engine target itu. Periksa `platform`
+  untuk mempersempit fixture. Untuk mempersempit context saja, periksa
+  `context.platform` atau `context.target`.
+- [`launch({ name })`](/reference/context#launch) mengembalikan context dengan
+  metode engine milik tes. Berikan nama `target` yang dikonfigurasi untuk
+  menyimpulkan metode context dan `overrides` yang diizinkan dari target itu
+  sebagai gantinya. Jika tes dapat berjalan di beberapa engine, persempit
+  fixture atau berikan nama target tertentu sebelum menggunakan override khusus
+  engine.
+- Jika tipe platform target adalah `string`, misalnya saat factory engine
+  memberinya tipe `string`, pemeriksaan `platform` tidak mempersempit fixture.
+  Periksa anggotanya sebagai gantinya (`'clearKeychain' in context`).
+- Pada sebuah tes, `platforms` dan `targets` mempersempit tipe fixture ke
+  target yang cocok dengan kedua filter. Dengan `platforms: ['ios']`, `context`
+  memiliki metode context mobile. Dengan `targets: ['shop']`, `launch` dapat
+  memulihkan sesi tersimpan pada `target: 'shop'`. Filter yang mungkin tidak
+  ada, seperti `flag ? { targets: ['shop'] as const } : {}`, membiarkan semua
+  target tetap mungkin. Kedua opsi tidak mempersempit tipe pada `describe`.
 - Dengan anotasi tipe seperti `const config: E2EConfig`, `typeof config`
   adalah `E2EConfig` biasa. Memanggil `test.extend<{}, {}, typeof config>()`
   dengan tipe itu gagal dengan error tipe karena tipe target tidak
@@ -1322,9 +1444,9 @@ fixture itu. Dapat berupa [fixture bawaan](#fixtures) atau fixture dari
 
 ```ts
 export const test = base.extend({
-  app: async ({ app }, use) => {
-    await app.open('/dashboard');
-    await use(app); // tests, hooks, and other fixtures get this value
+  screen: async ({ screen }, use) => {
+    await screen.navigate('/dashboard');
+    await use(screen); // tests, hooks, and other fixtures get this value
   },
 });
 ```
@@ -1335,14 +1457,19 @@ export const test = base.extend({
 - Tes, hook, dan fixture lain yang menyebut fixture itu mendapat nilai yang
   diberikan ke `use`. Apa yang dilakukan runner terhadap fixture bawaan tidak
   berubah.
+- Override pada `screen` atau `agent` juga merupakan apa yang disimpan oleh
+  [`context`](/reference/context#app-screen-agent) milik tes itu sendiri, dan
+  kode yang menyebut `context` akan menyiapkannya. Saat salah satu override ini
+  menyebut `context` itu sendiri, context tersebut hanya menyimpan override
+  yang disebutnya sendiri, dan fixture bawaan untuk sisanya. Fixture yang
+  menyebut `context` tidak mendapatkan override yang membutuhkannya, sehingga
+  dapat membungkus anggota `context` yang dipakai override `screen`.
 - Cakupan dan `auto`-nya berasal dari opsinya, seperti fixture lain. Tanpa
   opsi, fixture ini adalah fixture tes yang disiapkan untuk kode yang
   menyebutnya, meskipun fixture yang diperluasnya adalah fixture worker atau
   `auto`.
-- Untuk menjalankan override `device` sekali per worker dan memakainya di
-  `beforeAll`, berikan `{ scope: 'worker' }`. Seperti fixture worker lain, ia
-  tidak dapat memakai fixture tes, sehingga gagal pada target tempat fixture
-  yang diperluasnya adalah fixture tes, seperti `app` di web.
+- Override pada fixture tes, seperti `screen`, tidak dapat menjadi fixture
+  worker: fixture worker tidak dapat menggunakan fixture tes.
 - Tipenya dipertahankan. Definisikan tanpa argumen tipe: argumen tipe
   `extend` untuk fixture baru.
 - Jika hanya sebagian target yang memiliki fixture itu, fungsi tetap dipanggil
@@ -1351,3 +1478,5 @@ export const test = base.extend({
   worker dideklarasikan dengan `{ scope: 'worker' }`.
 - Dengan opsi, override fixture worker bertipe dengan fixture worker saja,
   apa pun cakupannya. Tanpa opsi, ia mendapat setiap fixture.
+
+</Fold>

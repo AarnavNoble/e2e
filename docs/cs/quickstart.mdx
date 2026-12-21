@@ -1,6 +1,6 @@
 ---
 title: Rychlý start
-description: Nastav e2e jedním promptem pro svého kódovacího agenta, nebo krok za krokem.
+description: "Nastav e2e pomocí kódovacího agenta nebo přes npx e2e init. Vyber existující předplatné, jiného poskytovatele, nebo jen lokátory, než napíšeš svůj první test."
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `Nastav v tomto projektu end-to-end testy e2e. Dokumentace: \`https://e2e.com/docs/quickstart.md\`
 
-1. Spusť \`npx e2e init --yes\` (nebo odpovídající příkaz pro pnpm či bun, pokud je projekt používá). Vytvoří webovou konfiguraci s Vercel AI Gateway, ukázkový test, skill e2e a konfiguraci MCP. Zatím nic neinstaluje.
-2. Přečti si skill e2e (\`npx e2e guide\` ho vypíše, \`npx e2e guide <topic>\` vypíše jedno téma) a řiď se jím ve všech následujících krocích.
-3. Nasměruj cíl na tuto aplikaci. U webové aplikace nastav její URL a příkaz, který spouští vývojový server. U aplikace pro iOS nebo Android nahraď @e2e-dev/web za @e2e-dev/mobile a přepiš ukázkový test pro mobilní engine.
-4. Zeptej se mě, jaký model použít pro agentní kroky: předplatné ChatGPT, GitHub Copilot, OpenCode Console nebo SuperGrok, API klíč, nebo lokální model. Nastav ho pomocí balíčku jeho poskytovatele. Pokud vyžaduje přihlášení, dej mi příkaz \`npx e2e login\` a počkej, dokud to nepotvrdím.
-5. Nainstaluj závislosti, spusť ukázkový test a opravuj chyby v nastavení, dokud neprojde.
-6. Napiš jeden test pro nejdůležitější uživatelský tok v této aplikaci, spusť ho a uprav ho, dokud neprojde.`;
+1. Ponech mého vybraného nebo nakonfigurovaného poskytovatele. Pokud jsem žádného nevybral, zeptej se, jaké přihlášení použít (Claude Code, Codex, GitHub Copilot nebo jiné předplatné), než nabídneš lokální model nebo přístup přes API. Zastav se a počkej na mou odpověď, než začneš s nastavením nebo psaním testů. Jen lokátory použij pouze na výslovnou žádost, i bez API klíče.
+2. Pro novou konfiguraci spusť \`npx e2e init --yes --gateway <id>\` (nebo ekvivalent pro pnpm či bun). Vyber \`<id>\` z \`e2e init --help\` nebo \`--gateway none\` pro samotné lokátory. Pro iOS nebo Android přidej \`--engine mobile\`.
+3. Řiď se skillem e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` nebo \`node_modules/e2e/skills/e2e/SKILL.md\`). Pokud je potřeba, nakonfiguruj poskytovatele a nainstaluj chybějící závislosti. Pokud se musím přihlásit, ukaž mi příkaz a počkej na mě.
+4. Nasměruj cíl na tuto aplikaci. Pro web nastav URL a příkaz vývojového serveru. Pro mobil přizpůsob ukázku Nastavení této aplikaci.
+5. Spusť ukázku a opravuj chyby v nastavení, dokud neprojde.
+6. Otestuj hlavní uživatelský tok. Pro kroky agenta upřednostni \`agent.act\`. Výsledek ověř asercí lokátoru a spouštěj test, dokud neprojde.`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -66,10 +66,11 @@ potřebují Xcode s runtimem simulátoru iOS, nebo Android SDK s emulátorem.
   ```
   </CodeGroup>
 
-  Zvol **Web (Playwright)** nebo **Mobile (iOS/Android)**, potom předplatné,
-  poskytovatele modelu, nebo **None** pro testy bez AI. Průvodce vytvoří
-  konfiguraci a ukázkový test, přidá závislosti a nabídne nastavení tvého
-  kódovacího agenta. Existující soubory ponechá.
+  Zvol **Web** nebo **Mobile**, potom předplatné, poskytovatele modelu, nebo
+  **Skip for now** pro testy bez AI. Průvodce zapíše konfiguraci, typovaný
+  soubor `tests/e2e-fixtures.ts` ([`createTest`](/reference/test#createtest))
+  a ukázkový test, přidá závislosti a nabídne nastavení tvého kódovacího
+  agenta. Existující konfigurace a testy ponechá.
 
   <Tabs>
     <Tab title="Web">
@@ -80,23 +81,31 @@ potřebují Xcode s runtimem simulátoru iOS, nebo Android SDK s emulátorem.
     Tato konfigurace používá Vercel AI Gateway. Průvodce nastaví poskytovatele, kterého zvolíš.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -110,20 +119,28 @@ test('app opens', async ({ app, browser }) => {
     `platform: 'android'` a `app: { bundleId: 'com.android.settings' }`.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -151,9 +168,9 @@ test('Settings opens', async ({ app, screen }) => {
   ```
   </CodeGroup>
 
-  e2e stáhne prohlížeč nebo spustí simulátor či emulátor, ověří, že se
+  e2e stáhne prohlížeč (nebo spustí simulátor či emulátor), ověří, že se
   aplikace otevře, a vypíše výsledek. Ukázka nevolá žádný model, takže
-  nepotřebuje přihlášení ani API klíč.
+  zatím nepotřebuješ přihlášení ani API klíč.
   </Step>
 </Steps>
 
@@ -172,7 +189,7 @@ test('Settings opens', async ({ app, screen }) => {
   | ChatGPT Plus nebo Pro | `npx e2e login openai` |
   | GitHub Copilot | `npx e2e login github-copilot` |
   | OpenCode Console (OpenCode Zen a OpenCode Go) | `npx e2e login opencode-console` |
-  | SuperGrok nebo X Premium+ | `npx e2e login spacexai` |
+  | SuperGrok nebo X Premium+ | `npx e2e login spacexsi` |
   | Claude Max nebo Team (Claude Code) | API klíč z měsíčních API kreditů tarifu. Viz [Claude Max nebo Team](/subscriptions#claude-max-or-team). |
 
   Copilot použije tvé přihlášení do GitHub CLI, pokud ho máš. Viz
@@ -188,9 +205,11 @@ test('Settings opens', async ({ app, screen }) => {
 
   <ModelProvider show="env" />
 
-  Průvodce vytvoří konfiguraci pro Vercel AI Gateway, OpenRouter a endpointy
-  kompatibilní s OpenAI. U jiného poskytovatele nahraď import modelu
-  a hodnotu `model` v `e2e.config.ts` a použij `agent` jako `agents.default`:
+  Průvodce vytvoří konfiguraci pro Vercel AI Gateway, OpenRouter, endpointy
+  kompatibilní s OpenAI a
+  [Claude Code a Codex](/subscriptions#use-your-coding-agent). U jiného
+  poskytovatele nahraď import modelu a hodnotu `model` v `e2e.config.ts` a
+  použij `agent` jako `agents.default`:
 
   <ModelProvider show="model" />
 
@@ -200,17 +219,17 @@ test('Settings opens', async ({ app, screen }) => {
 
 ### Přidej agentní krok
 
-Dej `agent.act` při každém volání jeden [atomický úkol](/core-concepts#goals)
-a potom zkontroluj výsledek. Uprav ukázku podle toku ve své aplikaci:
+Dej `agent.act` kroky k jednomu [úkolu](/core-concepts#goals) a potom
+zkontroluj výsledek. Uprav ukázku podle toku ve své aplikaci:
 
 <Tabs>
   <Tab title="Web">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -223,26 +242,27 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="Mobilní (iOS)">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` spustí aplikaci načisto. Bez něj test začíná tam, kde
-  zařízení nechal předchozí test. `device.locator` přijímá
+  Každý test spustí aplikaci načisto před svým prvním krokem, takže začíná
+  čistě místo toho, aby navazoval tam, kde skončil předchozí test.
+  `screen.locator` přijímá
   [selektory agent-device](/mobile#control-the-device).
   </Tab>
 </Tabs>
 
-`params` doplní zástupné symboly v úkolu. `agent.assert` posuzuje obrazovku.
-`expect` kontroluje přesnou hodnotu.
+`params` doplní zástupné symboly v úkolu, `agent.assert` zkontroluje
+obrazovku pomocí modelu a `expect` ověří přesnou hodnotu.
 
 <CodeGroup>
 ```bash npm
@@ -258,29 +278,24 @@ bunx e2e run tests/agent.e2e.ts
 ```
 </CodeGroup>
 
-Pokud jsi v průvodci zvolil **None**, nejdřív [přidej model](/models). Přidej
-`--headed`, pokud chceš webový test sledovat. Přidej `--no-cache`, pokud chceš
-místo přehrávání akcí z cache volat model.
+Pokud jsi v průvodci zvolil **Skip for now**, nejdřív [přidej model](/models).
+Přidej `--headed`, pokud chceš webový test sledovat, nebo `--no-cache`, pokud
+chceš místo přehrávání akcí z cache volat model.
 
 ### Nakonfiguruj projekt
 
-Možnosti najdeš v `e2e.config.ts`. Většina projektů po `init` mění
-tyto:
+`e2e.config.ts` uchovává nastavení tvého projektu. Většina projektů po `init`
+mění tato:
 
-| Chceš | Nastav | Viz |
-| --- | --- | --- |
-| nasměrovat testy na svou aplikaci | `app.url`, na mobilu `app.bundleId` | [Testovaná aplikace](/reference/config#the-app-under-test) |
-| spouštět aplikaci spolu s během testů | `app.command` | [Spuštění aplikace](/web#starting-your-app) |
-| použít model | `agents.default.model` | [Modely](/models) |
-| testovat více prohlížečů nebo zařízení | pro každý jednu položku `targets` s `name` | [targets](/reference/config#targets) |
-| dát testům více času | `timeout`, `actionTimeout`, `assertionTimeout` | [timeout](/reference/config#timeout) |
-| opakovat neúspěšné testy | `retries`, v CI `1` | [retries](/reference/config#retries) |
-| spouštět testy paralelně | `workers`, v CI `1` | [workers](/reference/config#workers) |
-| vybrat testovací soubory | `tests` | [tests](/reference/config#tests) |
-| uchovávat trace a videa | `trace`, `video` | [Nahrávání](/reference/config#recording) |
-| vytvářet report JUnit | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| přihlašovat se a předávat API klíče | `credentials`, `secrets` | [Autentizace](/authentication) |
-| zapisovat replay cache v CI | `cache: 'read-write'` | [Cache](/cache) |
+| Chceš | Nastav |
+| --- | --- |
+| nasměrovat testy na svou aplikaci | [`app.url`](/reference/config#the-app-under-test), nebo `app.bundleId` na mobilu |
+| spouštět aplikaci spolu s během | [`app.command`](/web#starting-your-app) |
+| použít model | [`agents.default.model`](/models) |
+| testovat více prohlížečů nebo zařízení | pro každý jednu položku [`targets`](/reference/config#targets) |
+
+[Reference konfigurace](/reference/config) uvádí všechny klíče, například
+timeouty, opakování, workery, nahrávání a reportery.
 
 <Accordion title="Ukázková konfigurace s běžnými možnostmi">
 ```ts title="e2e.config.ts"

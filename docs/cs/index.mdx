@@ -1,14 +1,14 @@
 ---
 title: Úvod
-description: Open source AI testování webových a mobilních aplikací. Méně času nad testy, víc času na vývoj.
+description: "e2e je open source AI framework pro testování webových, iOS a Android aplikací, ve kterém píšeš end-to-end testy pomocí přesných lokátorů, kroků agenta v přirozeném jazyce nebo obojího."
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
 
-e2e je open source framework pro testování webových a mobilních aplikací.
-Test může používat přesné [lokátory](/core-concepts#locators) a
+e2e je open source framework pro testování webových a mobilních aplikací. Piš
+přesné [lokátory](/core-concepts#locators) a
 [aserce](/reference/expect#locator-matchers), [úkoly](/core-concepts#goals)
-v přirozeném jazyce, které splní agent, nebo obojí v jednom testu.
+v přirozeném jazyce, které splní AI agent, nebo obojí v jednom testu.
 
 <VideoCard
   id="NEawZb6Hssw"
@@ -19,8 +19,8 @@ v přirozeném jazyce, které splní agent, nebo obojí v jednom testu.
 ```ts title="tests/checkout.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('a member upgrades to Pro', async ({ app, agent, screen }) => {
-  await app.open('/settings/billing');
+test('a member upgrades to Pro', async ({ agent, screen }) => {
+  await screen.navigate('/settings/billing');
 
   await agent.act('upgrade the workspace to the Pro plan');
   await agent.assert('the invoice preview shows a prorated amount');
@@ -31,27 +31,43 @@ test('a member upgrades to Pro', async ({ app, agent, screen }) => {
 
 ## Proč e2e
 
-- **Méně času nad testy.** Místo skriptu se selektory a čekáním napíšeš
-  úkol. Když se UI změní, agent se přizpůsobí, takže opravuješ méně testů.
-- **Levné běhy.** e2e zaznamená krok `agent.act`, když následná kontrola
-  projde. Další běh ho [přehraje](/cache) bez volání modelu a předá řízení
-  zpět agentovi, když se aplikace změnila. S vestavěným agentem `assert`,
-  `waitFor` a `extract` model volají vždy.
+- **Méně údržby testů.** Popiš uživatelský úkol místo křehkých řetězců
+  selektorů a čekání. Když se UI změní, agent se přizpůsobí, takže opravuješ
+  méně testů.
+- **Rychlé a levné opakované běhy.** Jakmile krok `agent.act` projde a
+  následná kontrola potvrdí výsledek, e2e [uloží zaznamenané akce do cache](/cache).
+  Další běhy je přehrají s nulovým počtem volání modelu a na agenta se
+  přepnou jen tehdy, když se aplikace změní.
 
 ## Jak to funguje
 
-- **Cíle.** Každý test běží jednou na každém cíli, třeba v Chromiu nebo na
-  simulátoru iPhonu. [Webový engine](/web) ovládá prohlížeče přes
-  Playwright. [Mobilní engine](/mobile) ovládá simulátory iOS a emulátory
-  Androidu přes agent-device. Můžeš také
-  [napsat vlastní](/writing-an-engine).
-- **Kroky agenta.** `agent.act` splní úkol. `agent.assert`,
-  `agent.waitFor` a `agent.extract` posuzují obrazovku. Použij vlastní
-  [předplatné](/subscriptions), [API klíč nebo lokální model](/models). Testy
-  bez kroků agenta žádný model nepotřebují.
-- **Reporty.** Runner [maskuje registrované tajné klíče](/security) ve vstupu
-  pro model. Zaznamenává kroky, selhání a artefakty do
+- **Cíle.** Napiš test jednou a spusť ho v Chromiu, Firefoxu, WebKitu, na
+  simulátorech iOS nebo emulátorech Androidu. [Webový engine](/web) ovládá
+  Chromium přes CDP (a Firefox a WebKit pomocí Playwrightu), [mobilní engine](/mobile)
+  ovládá zařízení přes agent-device a můžeš [připojit vlastní engine](/writing-an-engine).
+- **Kroky agenta.** `agent.act` splní úkol; `agent.assert`,
+  `agent.waitFor` a `agent.extract` zkoumají obrazovku. Použij vlastní
+  [předplatné](/subscriptions), [API klíč nebo lokální model](/models).
+- **Reporty a bezpečnost.** e2e [maskuje registrované tajné klíče](/security)
+  ve vstupu pro model a zapisuje kroky, snímky obrazovky a traces do
   [reportu](/debugging), který si přečteš ty nebo tvůj kódovací agent.
+
+## Brána pro vydání v CI
+
+Brány pro vydání vyžadují deterministické výsledky u každého commitu. e2e
+můžeš spouštět v CI bez volání modelu:
+
+- **Testy jen s lokátory.** Piš testy s lokátory a `expect()` (nebo je nech
+  napsat svého [kódovacího agenta](/coding-agents)). Nepotřebují model ani
+  API klíč.
+- **Commitnuté nahrávky.** [Commitni svou replay cache](/cache#commit-the-replay-cache),
+  aby CI přehrávalo zaznamenané kroky `agent.act` s nulovým počtem volání
+  modelu. Přidej [`--strict-cache`](/cache#fail-on-a-stale-recording) a
+  `agent.act` nikdy nezavolá model: krok, jehož nahrávka chybí, je neúplná
+  nebo zastaralá, selže.
+- **Deterministické kontroly.** `expect(locator)` běží lokálně bez modelu.
+  S vestavěným agentem volají model vždy `agent.assert`, `agent.waitFor` a
+  `agent.extract`.
 
 ## Začínáme
 

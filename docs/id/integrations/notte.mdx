@@ -99,7 +99,7 @@ lebih lama.
 
 ## Unduhan
 
-`browser.waitForDownload` bekerja seperti secara lokal. Notte menyimpan setiap
+`context.waitForDownload` bekerja seperti secara lokal. Notte menyimpan setiap
 file yang diunduh browser di penyimpanan file sesi, dengan nama yang disarankan
 situs, dan provider menyalin file dengan nama itu ke artefak percobaan.
 
@@ -115,7 +115,7 @@ situs, dan provider menyalin file dengan nama itu ke artefak percobaan.
 - Aplikasi harus dapat dijangkau dari cloud Notte, sehingga alamat `localhost`
   tidak dimuat. Arahkan `app.url` ke URL yang sudah di-deploy atau melalui
   tunnel.
-- `app.clearState()` dan [sesi](/authentication) tersimpan tidak tersedia,
+- `context.storage.clear()` dan [sesi](/authentication) tersimpan tidak tersedia,
   seperti pada lease per percobaan mana pun. Setiap percobaan sudah dimulai
   pada sesi yang baru.
 

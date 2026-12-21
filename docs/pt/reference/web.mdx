@@ -364,9 +364,9 @@ contexto em vez disso. `app.open({ restart: true })` continua disponível.
 
 Cabeçalhos adicionados a toda requisição que começa na origem do app: o
 esquema, o host e a porta de `app.url`. Uma requisição que começa em outra
-porta, em um subdomínio ou em qualquer outro host não recebe nenhum. Um
-redirecionamento mantém os cabeçalhos com que a requisição começou, para
-qualquer origem.
+porta, em um subdomínio ou em qualquer outro host não recebe nenhum, assim como
+um handshake de WebSocket, mesmo para a origem do app. Um redirecionamento
+mantém os cabeçalhos com que a requisição começou, para qualquer origem.
 
 ```ts
 web({ headers: { 'x-preview-token': process.env.PREVIEW_TOKEN ?? '' } });
@@ -521,7 +521,11 @@ web({ touchscreen: true }); // default: false
 
 O `User-Agent` que o contexto de cada tentativa envia e que
 `navigator.userAgent` informa, para um app que entra em um modo de teste ao
-encontrar um marcador na string de user agent.
+encontrar um marcador na string de user agent. No Chromium, uma string de user
+agent de celular não transforma a página em um dispositivo mobile: onde a
+página tem client hints (um contexto seguro), `navigator.userAgentData.mobile`
+continua `false` e `Sec-CH-UA-Mobile` continua `?0`, como no Playwright sem
+`isMobile`.
 
 ```ts
 web({ userAgent: 'Mozilla/5.0 e2e' }); // default: the browser's own
@@ -920,6 +924,14 @@ No Chromium e no WebKit, uma aba nova mantém `about:blank` no histórico, entã
 Firefox não faz isso, nem uma aba aberta em uma URL com `target="_blank"` ou
 `window.open(url)`.
 
+No Chromium, quando o renderer de uma aba cai, as chamadas na aba falham de
+imediato com `ENGINE_FAILURE` até que `screen.reload()` ou `screen.navigate()`
+carregue uma nova página nela. Uma ação cuja entrada já foi enviada falha com
+`ACTION_FAILED`, pois a entrada pode ter chegado ao app. Chamadas via
+`frameLocator()` em um iframe de origem cruzada cujo renderer caiu também
+falham de imediato com `ENGINE_FAILURE`, até que o frame ou a página carregue
+um novo documento.
+
 | Lança | Quando |
 | --- | --- |
 | `ACTION_FAILED` | A navegação falhou, ou `forward` não tem página para onde ir. |
@@ -1076,7 +1088,7 @@ O `context` de um alvo web traz as operações que as abas dele compartilham. Us
 - `screen` fica na primeira aba, e cada uma das outras abas é uma
   [tela própria](#tabs).
 - O que pertence ao navegador cobre todas as abas: `cookies`, `setCookies`,
-  `clearCookies`, `route`, `unroute`, `unrouteAll`, `onDialog`,
+  `clearCookies`, `route`, `unroute`, `unrouteAll`, `trackRequests`, `onDialog`,
   `addInitScript` e [`clock`](#clock).
 - `setViewport` dimensiona a aba ativa e toda aba aberta depois da chamada.
 - [`emulateMedia`](#media-emulation) muda a mídia em todas as abas abertas e
@@ -1111,6 +1123,7 @@ membro aceita substituição.
 | [`unrouteAll`](#unrouteall) | `Promise<void>` |
 | [`waitForResponse`](#waitforresponse) | `Promise<PageResponse>` |
 | [`waitForRequest`](#waitforrequest) | `Promise<WebRequest>` |
+| [`trackRequests`](#trackrequests) | `Promise<RequestTracker>` |
 | [`cookies`](#cookies) | `Promise<Cookie[]>` |
 | [`setCookies`](#setcookies) | `Promise<void>` |
 | [`clearCookies`](#clearcookies) | `Promise<void>` |
@@ -1171,13 +1184,20 @@ await context.route({ method: 'POST', url: '**/api/orders' }, async (route) => {
 `route.fetch()` retorna a resposta do upstream,
 `{ url, status, headers, body(), text(), json() }`, com os cabeçalhos configurados
 quando a origem da requisição os recebe, dentro do tempo limite de ação e sem
-decidir a rota. A busca não segue redirecionamentos.
+decidir a rota. A busca não segue redirecionamentos. O `body()` dela vem
+decodificado, enquanto `headers` mantém o `content-encoding` e o
+`content-length` do upstream.
 
 - O padrão é uma string ou uma `RegExp`, lida como [`waitForURL`](#waitforurl)
   lê um padrão, então uma string sem curinga é uma URL exata.
 - `{ method, url }` também restringe o padrão a um método HTTP. `method` não
   diferencia maiúsculas de minúsculas.
-- `unroute`, `waitForResponse` e `waitForRequest` aceitam os mesmos padrões.
+- `unroute`, `waitForResponse`, `waitForRequest` e `trackRequests` aceitam os
+  mesmos padrões.
+- Passe `{ times: n }` como terceiro argumento para responder apenas às `n`
+  primeiras requisições correspondentes. As seguintes vão para as rotas
+  registradas antes desta, ou para a rede, e a rota se remove assim que seus
+  handlers terminam.
 - Uma rota cujo método não corresponde cede a vez às rotas registradas antes
   dela e, em seguida, à rede, como se a URL da rota não tivesse correspondido.
 - Um padrão com método corresponde exatamente a esse método: uma rota `GET` não
@@ -1197,7 +1217,10 @@ decidir a rota. A busca não segue redirecionamentos.
   manter o esquema da requisição. Os cabeçalhos de `continue` substituem todos os
   cabeçalhos da requisição, com os `headers` configurados adicionados por
   cima. Um cabeçalho de `continue` definido como `undefined` é descartado,
-  também nos redirecionamentos.
+  também nos redirecionamentos. Quando a URL de `continue` sai das origens
+  permitidas, um cabeçalho igual a um valor de `headers` configurado também é
+  descartado; liste a origem em [`credentialOrigins`](#credentialorigins) para
+  enviá-lo.
 - Um `fulfill` aceita um entre `json`, `body` ou `path`, ou nenhum para um
   corpo vazio. Um `body` é uma string ou bytes (`Buffer`, `Uint8Array`),
   enviado como está. Um `path` nomeia um arquivo relativo à raiz do projeto, e
@@ -1217,7 +1240,7 @@ decidir a rota. A busca não segue redirecionamentos.
 
 | Lança | Quando |
 | --- | --- |
-| `INVALID_ARGUMENT` | Um padrão que não é uma string, uma `RegExp` ou `{ method, url }`; um glob que aninha um `{` ou deixa um `{` ou `}` sem par; um padrão `{ method, url }` com uma chave faltando ou sobrando, um método que não é um método HTTP, ou uma `url` que não é uma string ou `RegExp`. À parte, uma opção que uma decisão não aceita (o `abort(errorCode)` do Playwright, uma chave com erro de digitação como `bodyy`) aborta a requisição e faz o próximo passo falhar. |
+| `INVALID_ARGUMENT` | Um padrão que não é uma string, uma `RegExp` ou `{ method, url }`; um glob que aninha um `{` ou deixa um `{` ou `}` sem par; um padrão `{ method, url }` com uma chave faltando ou sobrando, um método que não é um método HTTP, ou uma `url` que não é uma string ou `RegExp`; uma opção diferente de `times`, ou um `times` que não é um inteiro positivo. À parte, uma opção que uma decisão não aceita (o `abort(errorCode)` do Playwright, uma chave com erro de digitação como `bodyy`) aborta a requisição e faz o próximo passo falhar. |
 | `APP_URL_REQUIRED` | Um padrão relativo em um alvo sem `app.url`. |
 | `ACTION_FAILED` | O handler decidiu duas vezes ou nenhuma. |
 | `POLICY_DENIED` | Uma URL de `continue` com um esquema proibido. |
@@ -1240,6 +1263,10 @@ export interface RouteContinueOverrides {
   method?: string;
   headers?: Record<string, string | undefined>;
   postData?: string;
+}
+
+export interface RouteOptions {
+  readonly times?: number;
 }
 
 export interface RouteMatcher {
@@ -1352,8 +1379,8 @@ expect(ready.request.method).toBe('GET');
 export interface WebResponse {
   readonly url: string;
   readonly status: number;
-  readonly ok?: boolean;
-  readonly statusText?: string;
+  readonly ok: boolean;
+  readonly statusText: string;
   readonly headers: Readonly<Record<string, string>>;
   body(): Promise<Buffer>;
   json<T = unknown>(): Promise<T>;
@@ -1365,10 +1392,12 @@ export interface PageResponse extends WebResponse {
 }
 ```
 
+Atualize `@e2e-dev/web` junto com `e2e`. Engines mais antigas podem omitir `ok` e `statusText`.
+
 | Campo de `WebResponse` | Descrição |
 | --- | --- |
-| `ok` | `true` para um status 2xx, de 200 a 299. Engines mais antigas podem omitir esta propriedade. |
-| `statusText` | O texto que o servidor enviou com o status. Vazio no HTTP/2. Engines mais antigas podem omitir esta propriedade. |
+| `ok` | `true` para um status 2xx, de 200 a 299. |
+| `statusText` | O texto que o servidor enviou com o status. Vazio no HTTP/2. |
 | `headers` | Nomes em minúsculas. `waitForResponse` deixa os cabeçalhos de cookie de fora. |
 
 #### `waitForRequest`
@@ -1411,6 +1440,99 @@ expect(search.method).toBe('GET');
 | `INVALID_ARGUMENT` | Qualquer forma de padrão ou opção que [`waitForResponse`](#waitforresponse) recusa, inclusive qualquer opção diferente de `timeout`. |
 | `APP_URL_REQUIRED` | Um padrão relativo em um alvo sem `app.url`. |
 | `ACTION_FAILED` | Nenhuma requisição corresponde antes do tempo limite. |
+
+#### `trackRequests`
+
+Registra as requisições de página de todas as abas que correspondem a um padrão
+de [`route`](#route), sem interceptá-las. Inicie o rastreamento antes da ação e
+depois espere pela requisição, leia o histórico ou conte as chamadas.
+
+```ts
+const orders = await context.trackRequests({ method: 'POST', url: '**/api/orders' });
+await screen.getByRole('button', 'Place order').tap();
+
+const created = await orders.waitFor();
+expect(created.response?.ok).toBe(true);
+expect(JSON.parse(created.postData ?? '{}')).toEqual({ sku: 'A-1', qty: 2 });
+expect(await created.response!.json()).toMatchObject({ status: 'created' });
+await expect.poll(() => orders.count).toBe(1);
+
+const analytics = await context.trackRequests('**/api/analytics');
+await screen.getByRole('button', 'Opt out').tap();
+await expect(screen.getByText('Preferences saved')).toBeVisible();
+expect(analytics.count).toBe(0);
+```
+
+- Aceita os mesmos padrões de [`waitForRequest`](#waitforrequest), ou nenhum
+  para registrar toda requisição da página. Um predicado aqui precisa ser
+  síncrono; use um predicado assíncrono em `tracker.waitFor()` para ler um
+  corpo enquanto verifica a correspondência.
+- Registra requisições de página, frame e worker, requisições canceladas e
+  recursos estáticos, mas não os fetches do próprio service worker. Uma
+  requisição cuja aba fecha antes de a resposta chegar é registrada como falha.
+- Funciona antes do primeiro `screen.navigate`, cobre todas as abas e continua
+  registrando durante `app.close()`, `app.open({ restart: true })`,
+  `context.storage.clear()` e restauração de sessão.
+- `tracker.waitFor(predicate?, options?)` retorna a próxima requisição que
+  ainda não retornou, inclusive uma que terminou antes da chamada. Por padrão,
+  espera até a resposta chegar ou a requisição falhar; passe
+  `{ stage: 'request' }` para retornar assim que a página a enviar. Com um
+  predicado assíncrono, os candidatos são verificados de forma concorrente e a
+  primeira correspondência prevalece.
+- Corpos de resposta de até 512 KiB cada, e 16 MiB por rastreador, são mantidos
+  conforme chegam, para que `response.body()`, `text()` e `json()` continuem
+  funcionando depois que a página navega. Streams, downloads `attachment` e
+  redirecionamentos não são mantidos. Passe `{ captureBodies: false }` para ler
+  corpos apenas sob demanda, enquanto a página ainda os tem.
+- `requests()` mantém as primeiras 2.000 requisições correspondentes, e `count`
+  continua contando além delas, então `last()` fica na 2.000ª. `clear()`
+  esvazia o histórico e zera `count`, a posição de `waitFor` e o orçamento de
+  corpos. `stop()`, ou sair de um bloco `await using`, para de registrar novas
+  requisições e mantém legíveis as que já foram registradas.
+- Um `waitFor` que falha lista o que o rastreador viu por método, caminho e
+  status, nunca cabeçalhos, valores de query nem corpos.
+
+| Lança | Quando |
+| --- | --- |
+| `INVALID_ARGUMENT` | Um padrão ou uma opção inválida; um predicado assíncrono em `trackRequests` (faz o próximo passo falhar); um `stage` de `waitFor` diferente de `'request'` ou `'settled'`. |
+| `APP_URL_REQUIRED` | Um padrão relativo em um alvo sem `app.url`. |
+| `ACTION_FAILED` | `tracker.waitFor()` atingiu o tempo limite, o rastreador parou ou o contexto fechou sem nenhuma requisição correspondente restante, ou mais de 2.000 requisições corresponderam sem nenhuma correspondência restante em `requests()`; não foi possível ler um corpo. Um predicado de `trackRequests` que lança erro faz o próximo passo falhar. |
+
+```ts
+export interface TrackRequestsOptions {
+  readonly captureBodies?: boolean;
+}
+
+export interface TrackedRequestWaitOptions {
+  readonly timeout?: number;
+  readonly stage?: 'request' | 'settled';
+}
+
+export interface TrackedRequest extends WebRequest {
+  readonly resourceType: string;
+  readonly startedAt: string;
+  readonly durationMs?: number;
+  readonly state: 'pending' | 'responded' | 'failed';
+  readonly response?: WebResponse;
+  readonly error?: string;
+}
+
+export interface RequestTracker {
+  requests(): readonly TrackedRequest[];
+  readonly count: number;
+  first(): TrackedRequest | undefined;
+  last(): TrackedRequest | undefined;
+  at(index: number): TrackedRequest | undefined;
+  waitFor(options?: TrackedRequestWaitOptions): Promise<TrackedRequest>;
+  waitFor(
+    predicate: (entry: TrackedRequest) => boolean | Promise<boolean>,
+    options?: TrackedRequestWaitOptions,
+  ): Promise<TrackedRequest>;
+  clear(): void;
+  stop(): Promise<void>;
+  [Symbol.asyncDispose](): Promise<void>;
+}
+```
 
 #### `cookies`
 
@@ -2102,9 +2224,11 @@ service worker não são coletados.
   `console.error('Failed to load resource: ...')` do próprio app.
 - Ele mantém outras mensagens geradas pelo navegador, como os avisos de
   obsolescência e de Content Security Policy do Chrome.
-- Quando o código lança um valor que não é um `Error`, como uma string,
-  `message` traz o texto inteiro desse valor. No Chromium, `name` e `stack`
-  ficam vazios.
+- Quando o código lança um valor que não é um `Error`, como uma string ou um
+  objeto simples, `message` traz o texto inteiro desse valor. No Chromium,
+  `name` e `stack` ficam vazios. Um objeto criado por um construtor e que tem
+  um `name` próprio, como um `AxiosError` de versões mais antigas do axios,
+  mantém esse `name`.
 - Quando a rejeição de uma promise não é tratada no WebKit, ele define `name`
   como `Unhandled Promise Rejection`, coloca o valor rejeitado como texto em
   `message` (como `Error: rejected`) e deixa `stack` vazio.

@@ -268,44 +268,20 @@ const own: StepExecutor = {
 `mutates` कुछ भी हो: किसी दूसरे नाम का टूल, `extend({ tools })` से आया टूल, सीधी
 `ctx.budgets.runTool` कॉल, या `createToolLoopExecutor` में जोड़ा गया कोई भी दूसरा
 टूल। कस्टम एक्ज़ीक्यूटर वाले एजेंट के कोई कॉन्फ़िगर किए गए `tools` नहीं होते, इसलिए
-सिर्फ़ `agent.act` के टूल ही मैच हो सकते हैं। पहले के रिलीज़ सिर्फ़ `mutates: true`
-कॉल पर गैप छोड़ते थे, और कस्टम लूप टूल वाले स्टेप पूरे रीप्ले करते थे। एंट्री की key
+सिर्फ़ `agent.act` के टूल ही मैच हो सकते हैं। एंट्री की key
 कॉन्फ़िगर किए गए एजेंट और उसके कॉन्टेक्स्ट से बनती है, एक्ज़ीक्यूटर से नहीं, इसलिए
 किसी एजेंट का एक्ज़ीक्यूटर बदलने पर उसकी एंट्री बनी रहती हैं।
 
 ## पेज को खुद चलाएँ
 
-वेब इंजन पर `@e2e-dev/web` से मिलने वाला `surfaceOf(handle)` आपको मौजूदा अटेम्प्ट का
-`Page` और `BrowserContext` देता है। किसी एक्टिव अटेम्प्ट के बाहर, या ऐसे हैंडल पर जिस
-पर कोई टारगेट नहीं चल रहा, दोनों एक्सेसर `INVALID_STATE` थ्रो करते हैं, और जब कोई पेज
-खुला न हो तो `page()` भी यही थ्रो करता है।
+कस्टम एक्ज़ीक्यूटर में `ctx.actions` इस्तेमाल करें। इसका `ctx` एजेंट स्टेप के बारे में
+बताता है और Playwright पेज नहीं देता।
 
-```ts
-import type { E2EConfig, StepExecutor } from 'e2e';
-import { web, surfaceOf } from '@e2e-dev/web';
-
-const engine = web();
-const own: StepExecutor = {
-  name: 'own-tools',
-  version: '1',
-  cache: 'off',
-  async runStep(ctx) {
-    const page = surfaceOf(engine)!.page();   // the page app.open() navigated
-    await ctx.budgets.runTool({ name: 'click', mutates: true }, () =>
-      page.getByRole('button', { name: 'Save' }).click(),
-    );
-    return { status: 'passed', summary: 'saved' };
-  },
-};
-
-export default {
-  targets: [{ engine, app: { url: 'http://localhost:3000' } }],
-  agents: { default: { executor: own } },
-} satisfies E2EConfig;
-```
-
-सीधी Playwright कॉल एक्शन ऑथराइज़ेशन और रीप्ले कैश को छोड़ देती हैं, और कोई आर्टिफ़ैक्ट
-नहीं बनातीं। स्टेप की डेडलाइन और फ़ैसले का रिकॉर्ड फिर भी लागू रहते हैं।
+Firefox या WebKit पर किसी टेस्ट में सीधे Playwright ऐक्सेस के लिए टेस्ट का
+`context` [`surfaceOf(context)`](/reference/web#surfaceof) को पास करें (Chromium
+पर यह `undefined` लौटाता है, जो ब्राउज़र को सीधे CDP पर चलाता है)। एक इंजन एक साथ
+कई कॉन्टेक्स्ट चला सकता है, इसलिए अकेला इंजन सही पेज की पहचान नहीं कर सकता। सीधी
+Playwright कॉल एक्शन ऑथराइज़ेशन और रीप्ले को छोड़ देती हैं।
 
 ## प्रोवाइडर key
 

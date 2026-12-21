@@ -1,6 +1,6 @@
 ---
 title: Démarrage rapide
-description: Configurez e2e avec un seul prompt à votre agent de code, ou étape par étape.
+description: "Configurez e2e avec un agent de code ou npx e2e init. Choisissez un abonnement existant, un autre fournisseur ou uniquement des locators avant d'écrire votre premier test."
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `Configurez des tests de bout en bout e2e dans ce projet. Documentation : \`https://e2e.com/docs/quickstart.md\`
 
-1. Lancez \`npx e2e init --yes\` (ou l'équivalent pnpm ou bun pour ce projet). La commande écrit une configuration web qui utilise Vercel AI Gateway, un test d'exemple, le skill e2e et la configuration MCP. Elle n'installe encore rien.
-2. Lisez le skill e2e (\`npx e2e guide\` l'affiche, \`npx e2e guide <topic>\` affiche un sujet) et suivez-le pour chaque étape ci-dessous.
-3. Faites pointer la cible vers cette app. Pour une app web, définissez son URL et la commande qui démarre son serveur de développement. Pour une app iOS ou Android, remplacez @e2e-dev/web par @e2e-dev/mobile et réécrivez le test d'exemple pour le moteur mobile.
-4. Demandez-moi quel modèle utiliser pour les étapes d'agent : un abonnement ChatGPT, GitHub Copilot, OpenCode Console ou SuperGrok, une clé API, ou un modèle local. Configurez-le avec le paquet de son fournisseur. S'il faut se connecter, donnez-moi la commande \`npx e2e login\` et attendez que je confirme.
-5. Installez les dépendances, lancez le test d'exemple et corrigez les erreurs de configuration jusqu'à ce qu'il réussisse.
-6. Écrivez un test pour le parcours utilisateur le plus important de cette app, lancez-le et itérez jusqu'à ce qu'il réussisse.`;
+1. Conservez mon fournisseur choisi ou configuré. Si je n'ai pas encore choisi, demandez quelle connexion utiliser (Claude Code, Codex, GitHub Copilot ou un autre abonnement) avant de proposer un modèle local ou un accès API. Arrêtez-vous et attendez ma réponse avant de configurer ou d'écrire des tests. N'utilisez uniquement des locators que sur demande explicite, même sans clé API.
+2. Pour une nouvelle configuration, exécutez \`npx e2e init --yes --gateway <id>\` (ou l'équivalent pnpm ou bun). Choisissez \`<id>\` depuis \`e2e init --help\` ou \`--gateway none\` pour n'utiliser que des locators. Ajoutez \`--engine mobile\` pour iOS ou Android.
+3. Suivez le skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` ou \`node_modules/e2e/skills/e2e/SKILL.md\`). Configurez le fournisseur si nécessaire et installez les dépendances manquantes. Si je dois me connecter, affichez la commande et attendez-moi.
+4. Faites pointer la cible vers cette app. Pour le web, définissez l'URL et la commande du serveur de développement. Pour le mobile, adaptez l'exemple Settings à l'app.
+5. Lancez l'exemple et corrigez les erreurs de configuration jusqu'à ce qu'il réussisse.
+6. Testez le parcours utilisateur principal. Pour les étapes d'agent, préférez \`agent.act\`. Vérifiez le résultat avec une assertion de locator et relancez le test jusqu'à ce qu'il réussisse.`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -66,11 +66,12 @@ nécessitent aussi Xcode avec un runtime de simulateur iOS, ou le SDK Android av
   ```
   </CodeGroup>
 
-  Choisissez **Web (Playwright)** ou **Mobile (iOS/Android)**, puis un
-  abonnement, un fournisseur de modèle, ou **None** pour des tests sans IA.
-  L'assistant écrit une configuration et un test d'exemple, ajoute les
+  Choisissez **Web** ou **Mobile**, puis un abonnement, un fournisseur de modèle
+  ou **Skip for now** pour des tests sans IA. L'assistant écrit une
+  configuration, un fichier typé `tests/e2e-fixtures.ts`
+  ([`createTest`](/reference/test#createtest)) et un test d'exemple, ajoute les
   dépendances et propose de configurer votre agent de code. Il conserve les
-  fichiers existants.
+  configurations et tests existants.
 
   <Tabs>
     <Tab title="Web">
@@ -82,23 +83,31 @@ nécessitent aussi Xcode avec un runtime de simulateur iOS, ou le SDK Android av
     Cette configuration utilise Vercel AI Gateway. L'assistant configure le fournisseur que vous avez choisi.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -112,20 +121,28 @@ test('app opens', async ({ app, browser }) => {
     `platform: 'android'` et `app: { bundleId: 'com.android.settings' }`.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -153,9 +170,9 @@ test('Settings opens', async ({ app, screen }) => {
   ```
   </CodeGroup>
 
-  e2e télécharge un navigateur ou démarre le simulateur ou l'émulateur, vérifie
-  que l'app s'ouvre et affiche le résultat. L'exemple n'appelle aucun modèle :
-  il ne demande ni connexion ni clé API.
+  e2e télécharge un navigateur (ou démarre votre simulateur ou émulateur),
+  vérifie que l'app s'ouvre et affiche le résultat. L'exemple n'appelle aucun
+  modèle : vous n'avez encore besoin ni de connexion ni de clé API.
   </Step>
 </Steps>
 
@@ -190,9 +207,11 @@ test('Settings opens', async ({ app, screen }) => {
 
   <ModelProvider show="env" />
 
-  L'assistant écrit la configuration pour Vercel AI Gateway, OpenRouter et les
-  endpoints compatibles OpenAI. Pour un autre fournisseur, remplacez l'import du
-  modèle et la valeur `model` dans `e2e.config.ts`, et utilisez `agent` comme `agents.default` :
+  L'assistant écrit la configuration pour Vercel AI Gateway, OpenRouter, les
+  endpoints compatibles OpenAI ainsi que
+  [Claude Code et Codex](/subscriptions#use-your-coding-agent). Pour un autre
+  fournisseur, remplacez l'import du modèle et la valeur `model` dans
+  `e2e.config.ts`, et utilisez `agent` comme `agents.default` :
 
   <ModelProvider show="model" />
 
@@ -202,17 +221,17 @@ test('Settings opens', async ({ app, screen }) => {
 
 ### Ajouter une étape d'agent
 
-Donnez à `agent.act` un [objectif atomique](/core-concepts#goals) par appel, puis
+Donnez à `agent.act` les étapes vers un [objectif](/core-concepts#goals), puis
 vérifiez le résultat. Adaptez l'exemple à un parcours de votre app :
 
 <Tabs>
   <Tab title="Web">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -225,26 +244,27 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="Mobile (iOS)">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` relance l'app de zéro. Sans cet appel, un test démarre là où le
-  test précédent a laissé l'appareil. `device.locator` accepte les
+  Chaque test lance l'app à neuf avant sa première étape, afin de démarrer
+  proprement au lieu de reprendre là où le précédent s'est arrêté.
+  `screen.locator` accepte les
   [sélecteurs agent-device](/mobile#control-the-device).
   </Tab>
 </Tabs>
 
-`params` remplit les placeholders de l'objectif. `agent.assert` juge l'écran.
-`expect` vérifie une valeur exacte.
+`params` remplit les placeholders de l'objectif, `agent.assert` vérifie l'écran
+avec le modèle, et `expect` vérifie une valeur exacte.
 
 <CodeGroup>
 ```bash npm
@@ -260,29 +280,25 @@ bunx e2e run tests/agent.e2e.ts
 ```
 </CodeGroup>
 
-Si vous avez choisi **None** dans l'assistant, [ajoutez d'abord un modèle](/models). Ajoutez
-`--headed` pour regarder un test web s'exécuter. Ajoutez `--no-cache` pour appeler le modèle
-au lieu de rejouer les actions en cache.
+Si vous avez choisi **Skip for now** dans l'assistant,
+[ajoutez d'abord un modèle](/models). Passez `--headed` pour regarder un test
+web s'exécuter, ou `--no-cache` pour appeler le modèle au lieu de rejouer les
+actions en cache.
 
 ### Configurer le projet
 
-`e2e.config.ts` contient les options. Voici celles que la plupart des projets
-modifient après `init` :
+`e2e.config.ts` contient les paramètres de votre projet. La plupart des projets
+modifient ces options après `init` :
 
-| Pour | Définir | Voir |
-| --- | --- | --- |
-| cibler votre app | `app.url`, ou `app.bundleId` sur mobile | [L'app testée](/reference/config#the-app-under-test) |
-| démarrer l'app avec l'exécution | `app.command` | [Démarrer votre app](/web#starting-your-app) |
-| utiliser un modèle | `agents.default.model` | [Modèles](/models) |
-| tester plusieurs navigateurs ou appareils | une entrée `targets` pour chacun, avec un `name` | [targets](/reference/config#targets) |
-| donner plus de temps aux tests | `timeout`, `actionTimeout`, `assertionTimeout` | [timeout](/reference/config#timeout) |
-| relancer les tests en échec | `retries`, `1` en CI | [retries](/reference/config#retries) |
-| exécuter les tests en parallèle | `workers`, `1` en CI | [workers](/reference/config#workers) |
-| choisir les fichiers de test | `tests` | [tests](/reference/config#tests) |
-| conserver les traces et les vidéos | `trace`, `video` | [Enregistrement](/reference/config#recording) |
-| écrire un rapport JUnit | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| se connecter et transmettre des clés API | `credentials`, `secrets` | [Authentification](/authentication) |
-| écrire le cache de rejeu en CI | `cache: 'read-write'` | [Cache](/cache) |
+| Pour | Définir |
+| --- | --- |
+| cibler votre app | [`app.url`](/reference/config#the-app-under-test), ou `app.bundleId` sur mobile |
+| démarrer l'app avec l'exécution | [`app.command`](/web#starting-your-app) |
+| utiliser un modèle | [`agents.default.model`](/models) |
+| tester plusieurs navigateurs ou appareils | une entrée [`targets`](/reference/config#targets) par cible |
+
+La [référence de configuration](/reference/config) liste chaque clé, comme les
+timeouts, nouvelles tentatives, workers, enregistrements et reporters.
 
 <Accordion title="Exemple de configuration avec les options courantes">
 ```ts title="e2e.config.ts"

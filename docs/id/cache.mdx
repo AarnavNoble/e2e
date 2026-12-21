@@ -1,8 +1,9 @@
 ---
 title: Cache replay
-description: Putar ulang tindakan agent yang sudah diverifikasi tanpa memanggil model, lalu biarkan agent mengambil alih saat aplikasi berubah.
+description: "Putar ulang tindakan agent yang sudah diverifikasi dari cache replay tanpa memanggil model, lalu biarkan agent mengambil alih saat UI berubah."
 "og:image": "https://e2e.com/docs/images/og/cache.png?v=d035986b13"
 "twitter:image": "https://e2e.com/docs/images/og/cache.png?v=d035986b13"
+keywords: [replay cache, cost, speed]
 ---
 
 import { VideoCard } from '../snippets/video-card.jsx';
@@ -41,8 +42,8 @@ setelahnya berhasil. Satu pemeriksaan di akhir mengonfirmasi semua pemanggilan
 ```ts title="tests/cart.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('adds an item', async ({ app, agent, screen }) => {
-  await app.open('/cart');
+test('adds an item', async ({ agent, screen }) => {
+  await screen.navigate('/cart');
 
   await agent.act('add one item to the cart');
 
@@ -53,8 +54,8 @@ test('adds an item', async ({ app, agent, screen }) => {
 | Dianggap sebagai verifikasi | Tidak dianggap sebagai verifikasi |
 | --- | --- |
 | `expect(locator).toHaveText(...)` dan matcher locator lainnya | `expect(value).toBe(...)` pada nilai biasa |
-| `expect(browser).toHaveURL(...)` dan assertion engine lainnya | `expect.poll(...)` |
-| `locator.waitFor()`, `browser.waitForURL()` | `locator.textContent()` dan pembacaan lainnya |
+| `expect(screen).toHaveURL(...)` dan assertion engine lainnya | `expect.poll(...)` |
+| `locator.waitFor()`, `screen.waitForURL()` | `locator.textContent()` dan pembacaan lainnya |
 | `agent.assert(...)`, `agent.waitFor(...)` | `agent.extract(...)`, pemanggilan `act` lain, atau langkah yang sekadar berhasil |
 
 Dalam laporan JSON, `step.cache.write` mencatat status entri:
@@ -65,8 +66,8 @@ Dalam laporan JSON, `step.cache.write` mencatat status entri:
 | `kept` | Entri yang sudah ada dibiarkan apa adanya. |
 | `unconfirmed` | Tidak disimpan karena tidak ada pemeriksaan verifikasi yang berhasil setelah langkah tersebut. |
 | `evicted` | Dihapus karena pemutaran ulang gagal, memerlukan perbaikan, atau belum dikonfirmasi sebelum terjadi kegagalan. |
-| `no-change` | Tidak disimpan karena tidak ada kontrol atau rute yang berubah secara terlihat (termasuk langkah yang hanya menyentuh [iframe lintas origin](/reference/web)). Langkah seperti ini dijalankan langsung setiap kali. |
-| `not-written` | Tidak disimpan karena cache store menolaknya (misalnya, ukuran melewati batas). |
+| `no-change` | Tidak disimpan karena tidak ada kontrol atau rute yang berubah secara terlihat (termasuk langkah yang hanya menyentuh [iframe lintas origin](/reference/web#framelocator)). Langkah seperti ini dijalankan langsung setiap kali. |
+| `not-written` | Tidak disimpan karena cache store menolaknya atau gagal menulisnya (misalnya, ukuran melewati batas). |
 
 Jika tes gagal di tengah jalan, e2e tetap menyimpan langkah sebelumnya yang
 sudah dikonfirmasi dan menghapus rekaman pemutaran ulang yang rusak. Untuk
@@ -95,7 +96,7 @@ dan agent. Cache miss terjadi jika Anda:
 - mengganti nama tes, blok `describe`, atau target, maupun memindahkan file tes;
 - mengubah teks instruksi atau param biasa;
 - beralih ke agent lain atau mengubah `context` / `agentContext`-nya;
-- beralih engine atau mengubah `projectId` maupun `app.identity`.
+- beralih engine, atau mengubah `projectId`, `app.identity`, maupun `app.environment`.
 
 Beralih model atau memperbarui engine **tidak** membatalkan cache. Gunakan
 `--no-cache` jika ingin menguji kinerja model baru.
@@ -115,12 +116,18 @@ await expect(screen.getByRole('heading', { name })).toBeVisible();
 Gunakan `unique()` untuk data yang dimasukkan atau ditampilkan alur, dan params
 biasa untuk nilai yang mengubah cabang alur (seperti nama paket). Jangan
 gunakan kembali nilai `unique()` di dalam nilai param lain, karena e2e akan
-melewati perekaman langkah tersebut.
+melewati perekaman langkah tersebut. Untuk cara `unique()` dicocokkan pada
+output tool proyek hanya-baca, lihat [Eksekusi ter-cache](/tools#cached-runs).
 
 Untuk URL preview yang berubah setiap kali di-deploy, atur
-[`app.identity`](/reference/config#the-app-under-test) agar rekaman tetap
-berlaku di semua preview. Pada perangkat mobile, pemutaran ulang mengenali
-layar berdasarkan [judul layar](/reference/mobile#replay-cache-on-a-device).
+[`app.identity`](/reference/config#identity) yang stabil. Untuk memakai ulang
+rekaman dari `localhost`, gunakan identitas yang sama secara lokal dan atur
+[`app.environment`](/reference/config#environment) ke `'test'` pada preview.
+Jika kedua eksekusi berbagi cache, gunakan [`cache: 'read-only'`](#modes) pada
+preview agar tidak dapat menimpa atau menghapus rekaman lokal.
+
+Pada perangkat mobile, pemutaran ulang mengenali layar berdasarkan
+[judul layar](/reference/mobile#replay-cache-on-a-device).
 
 ## Jalankan ulang tes saat memperbaikinya
 
@@ -142,7 +149,16 @@ ulang tanpa memanggil model:
 1. **Periksa layar awal** untuk memastikan aplikasi berada di rute yang sama.
 2. **Putar ulang setiap tindakan yang direkam** dengan mencocokkan kontrol
    berdasarkan role, nama, ID tes, dan konteks di sekitarnya. e2e menunggu
-   kontrol muncul dan berhenti jika hasil pencocokannya ambigu.
+   kontrol muncul dan berhenti jika hasil pencocokannya ambigu. Ketukan, hover,
+   atau seret pada titik yang direkam di dalam sebuah kontrol menunggu hingga
+   titik itu jatuh di dalam kontrol tersebut di layar, dan seret yang menunggu
+   salah satu ujung berhenti jika kontrol bernama seperti ujung lainnya muncul
+   sementara itu, atau hilang saat titik yang direkam harus memilih di antara
+   keduanya. Saat menunggu kontrol yang ditemukan lewat ID tes, e2e tidak
+   pernah beralih ke kontrol bernama sama tanpa ID tersebut, dan seret yang
+   titik jatuhnya ambigu tetap berhenti meski sumber yang sudah ada di layar
+   masih dimuat (tersembunyi, tanpa kotak, atau di luar tampilan); sumber yang
+   belum ada di layar tetap ditunggu.
 3. **Periksa state akhir** (rute terakhir serta kontrol yang muncul, hilang,
    atau berubah state).
 4. **Selesaikan tanpa memanggil model**, atau serahkan ke agent langsung dengan
@@ -165,7 +181,7 @@ yang sama, sedangkan `?tab=notes` dan `?tab=billing`, atau `/products/a` dan
 
 Halaman pada origin aplikasi Anda sendiri hanya dibandingkan berdasarkan
 jalurnya, sehingga rekaman dapat digunakan di URL preview yang memakai
-`app.identity` yang sama.
+`app.identity` dan `app.environment` yang sama.
 </Accordion>
 
 <Accordion title="Cara pemeriksaan akhir memverifikasi layar">
@@ -192,7 +208,7 @@ Setiap langkah `act` menyertakan detail cache di
 | --- | --- | --- |
 | `replayed` | `self-finalized` | Diputar ulang sepenuhnya tanpa memanggil model. |
 | `handed off` | `agent-concluded` | Pemutaran ulang dimulai, lalu dialihkan ke agent. |
-| `missed` | `missed` | Dijalankan langsung sejak awal. |
+| `missed` | `missed` | Dijalankan langsung sejak awal, atau gagal di bawah [`--strict-cache`](#fail-on-a-stale-recording). |
 
 Jika langkah mengalami cache miss atau dialihkan, trace menampilkan alasan
 dan tindakan yang menghentikannya. Rekaman `truncated` tidak pernah diputar
@@ -210,7 +226,7 @@ di setiap eksekusi sampai langkahnya berubah:
 | `invalid-entry` | Rekaman tidak dapat dibaca, terlalu besar, atau memakai skema yang tidak kompatibel. | Jalankan `npx e2e cache clear`. |
 | `truncated` | Rekaman melewati batas ukuran atau jumlah tindakan ([lihat di bawah](#limits-and-gaps)). | Pecah langkah menjadi tujuan yang lebih kecil atau berikan secret sebagai handle `Secret`. |
 | `wrong-context` | Aplikasi dimulai pada rute yang berbeda dari rute saat perekaman. | Buka layar yang sama sebelum langkah dimulai. |
-| `target-not-found` | Kontrol yang direkam tidak muncul dalam 15 detik. | Jika UI berubah, eksekusi berikutnya yang berhasil akan memperbarui cache. Beri label pada kontrol tanpa nama atau letakkan dalam kontainer bernama. |
+| `target-not-found` | Kontrol yang direkam tidak muncul dalam 15 detik. Untuk ketukan, hover, atau seret pada titik yang direkam, ini mencakup kontrol yang tetap tersembunyi atau berada di luar viewport. | Jika UI berubah, eksekusi berikutnya yang berhasil akan memperbarui cache. Beri label pada kontrol tanpa nama atau letakkan dalam kontainer bernama. |
 | `target-ambiguous` | Beberapa kontrol cocok, padahal rekaman mengharapkan satu (atau jumlah kontrol yang cocok berubah). | Beri nama berbeda pada kontrol berulang atau gunakan data tes yang unik. |
 | `gap` | Tindakan tidak dapat diputar ulang dengan aman ([lihat di bawah](#limits-and-gaps)). | Biarkan agent menjalankannya langsung atau berikan nilai stabil melalui `params`. |
 | `action-failed` | Aplikasi menolak tindakan yang diputar ulang. | Periksa aplikasinya. |
@@ -239,16 +255,32 @@ bunx e2e run --no-cache
 
 Rekaman ditandai `truncated` jika sebuah langkah melakukan lebih dari 50
 tindakan, mengetik string lebih dari 4.096 karakter (atau secret terdaftar
-secara langsung), maupun berinteraksi dengan kontrol tanpa deskripsi yang
-dapat digunakan.
+secara langsung), berinteraksi dengan kontrol tanpa deskripsi yang dapat
+digunakan, atau bertindak di dalam kontainer yang namanya memuat—dalam 80
+karakter yang dibandingkan pemutaran ulang—secret yang diketahui eksekusi
+setelah membaca layar.
 
 Beberapa tindakan tidak dapat diputar ulang dengan aman dan ditandai sebagai
-`gap`, sehingga agent langsung yang akan menanganinya:
+`gap`. Perekaman berhenti pada gap pertama. e2e tidak menyimpan apa pun
+setelahnya, dan pemutaran ulang menyerahkan langkah tersebut ke agent langsung
+di titik itu. Yang termasuk gap adalah:
 
-- memanggil [tool proyek](/tools) yang mengubah data;
+- [tool proyek](/tools) yang mengubah data, tool proyek hanya-baca yang
+  panggilannya tidak dapat diputar ulang ([Eksekusi ter-cache](/tools#cached-runs)),
+  atau tool yang dibawa sendiri oleh [executor kustom](/executors#replay-cache);
 - mengetik nilai yang dibaca agent dari layar (seperti kode sekali pakai atau
   token yang baru dibuat), dihitung dari tanggal saat ini, atau dibaca dari
   screenshot.
+
+Di bawah `--strict-cache`, gap mana pun akan gagal dengan `REPLAY_MISSING`.
+
+Rekaman yang dibuat sebelum `e2e` 0.27.0 melewati tool hanya-baca dan memutar
+ulang teks apa pun yang diketik darinya tanpa memanggil tool tersebut. Untuk
+merekam ulang sebuah langkah, hapus filenya di bawah
+[direktori cache](/reference/config#cache), hapus entrinya di `cache.store`
+kustom, atau jalankan `e2e cache clear`. Versi `e2e` yang lebih lama
+memperlakukan rekaman yang menyertakan panggilan tool sebagai entri tidak valid
+(`REPLAY_STALE` di bawah `--strict-cache`).
 
 Nilai yang diberikan di instruksi atau `params` (serta nilai yang disusun oleh
 agent) dapat diputar ulang seperti biasa. Pada field kode sekali pakai, atau
@@ -260,9 +292,11 @@ kode yang diketik ke kotak digit terpisah menjadi gap sejak karakter pertama.
 
 Setiap entri adalah file JSON di `.e2e/cache/` yang berisi tindakan yang
 direkam, deskripsi target, teks yang diketik, ringkasan singkat, serta
-pemeriksaan state akhir yang diharapkan. Rekaman tidak pernah menyimpan prompt,
-transkrip, screenshot, pohon DOM, atau nilai secret (pengisian secret hanya
-menyimpan namanya).
+pemeriksaan state akhir yang diharapkan. Untuk panggilan
+[tool proyek](/tools#cached-runs) hanya-baca, entri menyimpan nama tool,
+inputnya, dan hash dari outputnya (bukan output itu sendiri). Rekaman tidak
+pernah menyimpan prompt, transkrip, screenshot, pohon DOM, atau nilai secret
+(pengisian secret hanya menyimpan namanya).
 
 <Warning>
 Nilai non-secret yang diketik disimpan apa adanya. Tinjau diff cache sebelum
@@ -318,15 +352,18 @@ kepada tim dan CI, hapus baris itu lalu commit `.e2e/cache/`. Default CI adalah
 `read-only`, sehingga entri yang di-commit diputar ulang tanpa diubah.
 
 Eksekusi lokal menjaga diff git tetap bersih: e2e hanya menulis ulang file
-cache saat langkah direkam pertama kali, diperbaiki setelah UI berubah,
-dihapus dari cache, atau pembaruan `e2e` mengubah format kunci cache.
+cache saat langkah direkam pertama kali, diperbaiki setelah perubahan UI atau
+output tool, dihapus dari cache, atau pembaruan `e2e` mengubah format kunci
+cache.
 
 ## Gagalkan rekaman yang usang
 
 Secara default, jika rekaman yang di-commit tidak lagi cocok dengan aplikasi,
-agent langsung mengambil alih dan CI akan memanggil model di setiap eksekusi
-sampai cache diperbarui. Berikan `--strict-cache` (atau atur
-`cache: { strict: true }`) agar langsung gagal tanpa memanggil model:
+atau suatu langkah tidak memiliki rekaman, agent langsung mengambil alih dan CI
+akan membayar panggilan model di setiap eksekusi sampai ada yang memperbarui
+cache. Berikan `--strict-cache` (atau atur `cache: { strict: true }`) agar
+`agent.act` tidak pernah memanggil model. Langkah akan memutar ulang rekaman
+atau gagal:
 
 <CodeGroup>
 ```bash npm
@@ -342,18 +379,42 @@ CI=1 bunx e2e run --strict-cache
 ```
 </CodeGroup>
 
-Mode strict menggagalkan setiap rekaman dengan UI atau kunci cache yang berubah
-melalui `REPLAY_STALE` (exit 2, tanpa percobaan ulang), serta tidak pernah
-menulis atau menghapus file cache. Deteksi kunci alternatif hanya berlaku
-untuk file store bawaan (bukan `cache.store` khusus). Langkah yang belum pernah
-direkam, mengalami kegagalan saat membaca store, atau memiliki rekaman `gap`
-atau `truncated` tetap dijalankan langsung.
+| Rekaman langkah | Hasil |
+| --- | --- |
+| Diputar ulang seluruhnya | Lolos, tanpa panggilan model. |
+| Tidak lagi cocok dengan aplikasi, atau kunci cache-nya berubah | Gagal dengan `REPLAY_STALE`. |
+| Tidak ada, atau store tidak dapat dibaca | Gagal dengan `REPLAY_MISSING`. |
+| Memiliki `gap` atau `truncated` ([Batas dan gap](#limits-and-gaps)) | Gagal dengan `REPLAY_MISSING`. |
+| Berhenti pada [tool proyek](/tools#cached-runs) hanya-baca yang melempar error, mengubah output, atau mengembalikan output yang tidak dapat di-cache | Gagal dengan `REPLAY_MISSING`. |
 
-Untuk memperbarui rekaman yang usang:
+Kedua kegagalan berakhir dengan exit 2 tanpa percobaan ulang, dan mode strict
+tidak pernah menulis atau menghapus file cache. Hanya file store bawaan yang
+dapat membedakan kunci cache yang berubah: dengan `cache.store` kustom, langkah
+tersebut gagal sebagai rekaman yang tidak ada. `--strict-cache` saat cache
+nonaktif merupakan error konfigurasi.
+
+Untuk merekam langkah yang belum ada atau memperbarui rekaman yang usang:
 
 1. Jalankan tes secara lokal dalam mode `read-write` tanpa `--strict-cache`
    (nonaktifkan `cache.strict` jika diatur dalam konfigurasi).
-2. Commit file cache yang sudah diperbarui.
+2. Commit file cache yang baru atau sudah diperbarui.
+
+Langkah dengan rekaman `gap` atau `truncated` tidak dapat berjalan dalam mode
+strict sesering apa pun Anda merekamnya. Teruskan nilai yang diketik melalui
+`params`, pecah menjadi tujuan yang lebih kecil, atau kendalikan bagian
+tersebut dengan panggilan `screen`.
+
+Ketika suatu langkah berhenti pada tool hanya-baca, error menyebutkan nama tool
+dan alasannya (output berubah, melempar error, atau output tidak dapat
+di-cache) tanpa mencetak output maupun pesan error-nya. Buat tool mengembalikan
+data yang sama pada setiap eksekusi, rekam ulang langkah jika perubahan
+bersifat permanen, atau kecualikan tes dari eksekusi strict.
+
+<Note>
+`agent.assert`, `agent.waitFor`, dan `agent.extract` tidak pernah direkam,
+sehingga ketiganya tetap memanggil modelnya dalam mode strict. Eksekusi yang
+hanya memakai `agent.act` dan `expect` tidak memerlukan kunci model di CI.
+</Note>
 
 ## Periksa cache
 

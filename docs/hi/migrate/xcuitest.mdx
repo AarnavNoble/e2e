@@ -1,0 +1,328 @@
+---
+title: XCUITest से
+description: "अपने ऐप बिल्ड और accessibilityIdentifier वैल्यू को वैसे ही रखकर iOS XCUITest सूट को Swift से TypeScript में e2e पर माइग्रेट करें, जहाँ XCUIApplication, क्वेरी, जेस्चर और असर्शन मैप किए गए हैं।"
+---
+
+import { SetupPrompt } from '../../snippets/setup-prompt-card.jsx';
+
+export const migrationPrompt = `इस प्रोजेक्ट के XCUITest सूट को एक बार में एक टेस्ट क्लास करके e2e पर माइग्रेट करें। डॉक्स: \`https://e2e.com/docs/migrate/xcuitest.md\` और \`https://e2e.com/docs/mobile.md\`
+
+1. माइग्रेशन गाइड और मोबाइल गाइड पढ़ें।
+2. मेरा चुना हुआ या कॉन्फ़िगर किया हुआ प्रोवाइडर ही रखें। अगर मैंने नहीं चुना है, तो लोकल मॉडल या API ऐक्सेस सुझाने से पहले पूछें कि कौन-सा लॉगिन इस्तेमाल करना है (Claude Code, Codex, GitHub Copilot या कोई और सब्सक्रिप्शन)। सेटअप करने या टेस्ट लिखने से पहले रुकें और मेरे जवाब का इंतज़ार करें। सिर्फ़ साफ़ कहने पर ही केवल लोकेटर इस्तेमाल करें, भले ही API key न हो।
+3. e2e टेस्ट Node में TypeScript में चलते हैं। अगर प्रोजेक्ट में \`package.json\` नहीं है, तो \`.xcodeproj\` या \`.xcworkspace\` के बगल में एक \`e2e/\` फ़ोल्डर में टेस्ट प्रोजेक्ट बनाएँ।
+4. नए कॉन्फ़िग के लिए टेस्ट प्रोजेक्ट में \`npx e2e init --yes --gateway <id> --engine mobile\` (या pnpm या bun की बराबर कमांड) चलाएँ। \`e2e init --help\` से \`<id>\` चुनें, या केवल लोकेटर के लिए \`--gateway none\`। बनाए गए उदाहरण को बदलें या हटा दें।
+5. e2e स्किल (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\` या \`node_modules/e2e/skills/e2e/SKILL.md\`) का पालन करें। नए प्रोवाइडर के लिए उसे कॉन्फ़िगर करें और ज़रूरी लॉगिन कमांड दिखाएँ। अगर साइन इन करना हो, तो मेरे साइन इन करने का इंतज़ार करें।
+6. Xcode स्कीम और टेस्ट प्लान को \`e2e.config.ts\` में पोर्ट करें: \`mobile({ platform: 'ios', device })\`, \`PRODUCT_BUNDLE_IDENTIFIER\` और टेस्ट सेटअप से \`app: { bundleId, appPath, launchArguments, permissions }\`। पासवर्ड और टोकन को \`credentials\` या \`secrets\` में ले जाएँ।
+7. डिपेंडेंसी इंस्टॉल करें, फिर \`npx e2e doctor\` (e2e 0.23.0 या नया) चलाएँ और जो भी वह बताए उसे ठीक करें।
+8. UI टेस्टिंग टारगेट में \`XCTestCase\` क्लासों की लिस्ट दिखाएँ और मुझसे पूछें कि पहले किसे माइग्रेट करना है। ऐसा फ़्लो सुझाएँ जिसके \`waitForExistence\` वेट या नाज़ुक एलिमेंट क्वेरी बार-बार टूटती हों।
+9. उस क्लास की हर XCUITest कॉल को "e2e में अभी क्या नहीं है" से मिलाएँ। "अभी क्या इस्तेमाल करें" या "इसकी जगह क्या इस्तेमाल करें" वाली एंट्री इस्तेमाल करें, या टेस्ट को XCUITest में ही रहने दें और वजह बताएँ। फिर गाइड की मैपिंग टेबल इस्तेमाल करके टेस्ट को \`tests/\` के अंदर \`.e2e.ts\` फ़ाइल में दोबारा लिखें (e2e डिफ़ॉल्ट रूप से \`tests/**/*.e2e.ts\` चलाता है)। इसकी शुरुआत \`app.open()\` से करें, क्योंकि कोई भी ऐप अपने आप लॉन्च नहीं होता।
+10. \`app.open()\` से शुरू करें। एजेंट स्टेप इस्तेमाल करते समय यूज़र फ़्लो के लिए \`agent.act\` को प्राथमिकता दें। आख़िर में लोकेटर असर्शन लगाएँ।
+11. सिम्युलेटर पर \`.app\` बिल्ड और इंस्टॉल करें, नई फ़ाइल को \`npx e2e run <file>\` से चलाएँ, और पास होने तक ठीक करें। मेरे कन्फ़र्म करने तक UI टेस्टिंग टारगेट से Swift टेस्ट को न हटाएँ।
+12. संक्षेप में बताएँ कि कौन-से टेस्ट माइग्रेट हुए, कौन-से XCUITest में ही रहे, और क्यों।`;
+
+e2e आपके Xcode UI Testing Bundle की जगह TypeScript टेस्ट देता है, जो iOS
+सिम्युलेटर या जुड़े हुए iPhone पर आपके सामान्य Debug या Release `.app` बिल्ड को
+चलाते हैं। आपकी मौजूदा `accessibilityIdentifier` वैल्यू `getByTestId` के साथ
+काम करती हैं, और एक बार में एक टेस्ट क्लास माइग्रेट करते समय दोनों सूट एक ही
+सिम्युलेटर शेयर कर सकते हैं।
+
+<SetupPrompt>
+
+<Prompt description={migrationPrompt} children={migrationPrompt} actions={["copy", "cursor"]} />
+
+</SetupPrompt>
+
+कई सेशन तक चलने वाले माइग्रेशन के लिए [`e2e` स्किल](/migrate#let-an-agent-migrate-the-suite) इंस्टॉल करें, ताकि आपका एजेंट एक बार में एक हिस्सा पोर्ट करता रहे और पुराना टेस्ट सूट भी पास होता रहे।
+
+## सेटअप पोर्ट करें
+
+<Note>[मोबाइल गाइड](/mobile) से एक iOS टारगेट और [क्विकस्टार्ट](/quickstart) से एक मॉडल सेटअप करें। मॉडल सिर्फ़ एजेंट स्टेप के लिए ज़रूरी है। e2e प्रोजेक्ट को अपने `.xcodeproj` या `.xcworkspace` के बगल में एक `e2e/` फ़ोल्डर में रखें।</Note>
+
+| XCUITest / Xcode | e2e |
+| --- | --- |
+| UI Testing Bundle टारगेट (`*UITests.swift`) | `tests/**/*.e2e.ts` के साथ `e2e/` फ़ोल्डर |
+| `PRODUCT_BUNDLE_IDENTIFIER` | टारगेट पर `app: { bundleId }` |
+| DerivedData `.app` बिल्ड प्रोडक्ट | `app: { appPath }`, जिसे `xcrun simctl install` या `app.install()` से इंस्टॉल किया जाता है |
+| `-destination 'platform=iOS Simulator,name=iPhone 17'` | `mobile({ platform: 'ios', device: 'iPhone 17' })` |
+| `app.launchArguments` | टारगेट पर `app.launchArguments`: `ProcessInfo.processInfo.arguments` के लिए स्ट्रिंग की लिस्ट, या `UserDefaults` आर्ग्युमेंट के लिए एक ऑब्जेक्ट |
+| Test Plan पैरेलल एक्ज़ीक्यूशन (सिम्युलेटर क्लोन) | `device: ['iPhone 17', 'iPhone 17 Pro']` पूल के साथ `workers` |
+| Test Plan रिपिटिशन (फ़ेलियर पर रीट्राई) | `e2e.config.ts` में `retries`, या टेस्ट पर `{ retries }` |
+| स्कीम टेस्ट प्री-एक्शन और पोस्ट-एक्शन | [सर्विसें](/services), या `e2e run` से पहले सेटअप स्क्रिप्ट चलाएँ |
+
+```ts title="e2e/e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      name: 'ios',
+      engine: mobile({ platform: 'ios', device: 'iPhone 17' }),
+      app: {
+        bundleId: 'com.example.app',
+        appPath: '../build/Build/Products/Debug-iphonesimulator/MyApp.app',
+        launchArguments: ['-uitesting', '-mockServer', 'http://localhost:9001'],
+        permissions: { camera: 'grant', location: 'grant' },
+      },
+    },
+  ],
+  workers: 1,
+} satisfies E2EConfig;
+```
+
+## एक टेस्ट दोबारा लिखें
+
+ऐसे UI टेस्ट से शुरू करें जिसकी `waitForExistence` कॉल या नेस्टेड एलिमेंट क्वेरी
+बार-बार टूटती हों।
+
+```swift title="XCUITest (LoginUITests.swift)"
+import XCTest
+
+final class LoginUITests: XCTestCase {
+    let app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-uitesting"]
+        app.launch()
+    }
+
+    func testSignsIn() {
+        let email = app.textFields["email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("ada@example.test")
+
+        let password = app.secureTextFields["password"]
+        password.tap()
+        password.typeText("hunter2")
+
+        app.buttons["Sign in"].tap()
+
+        let welcome = app.staticTexts["welcome"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10))
+        XCTAssertEqual(welcome.label, "Welcome, Ada")
+    }
+}
+```
+
+```ts title="e2e (e2e/tests/login.e2e.ts)"
+import { test } from '@e2e-dev/mobile';
+import { expect } from 'e2e';
+
+test('signs in', async ({ app, screen }) => {
+  await app.open();
+  await screen.getByTestId('email').fill('ada@example.test');
+  await screen.getByTestId('password').fill('hunter2');
+  await screen.getByRole('button', 'Sign in').tap();
+  await expect(screen.getByTestId('welcome')).toHaveText('Welcome, Ada', { timeout: 10_000 });
+});
+```
+
+- कुछ भी अपने आप लॉन्च नहीं होता, इसलिए टेस्ट `app.open()` से शुरू होता है।
+- एक्शन अपने एलिमेंट का इंतज़ार करते हैं और असर्शन रीट्राई होते हैं, इसलिए
+  `waitForExistence` की ज़रूरत नहीं रहती।
+
+जहाँ स्क्रिप्ट किए हुए टैप की कतार बार-बार टूटती है, वहाँ एक `agent.act` लक्ष्य
+उसकी जगह ले सकता है। बाद की जाँच पास होते ही [रीप्ले कैश](/cache) उसके एक्शन
+रिकॉर्ड कर लेता है, और अगले रन में उन्हें बिना मॉडल कॉल के रीप्ले करता है।
+पासवर्ड [कॉन्फ़िगर किए हुए क्रेडेंशियल](/authentication) में रखें ताकि मॉडल
+उन्हें कभी न देखे:
+
+```ts
+import { credentials } from 'e2e';
+
+const ada = credentials.user('ada');
+await agent.act('sign in as {username}', { params: { username: ada.username, password: ada.password } });
+```
+
+## हर XCUITest कॉल मैप करें
+
+<AccordionGroup>
+<Accordion title="क्वेरी और एलिमेंट टाइप">
+
+| XCUITest | e2e |
+| --- | --- |
+| `app.buttons["Sign in"]` (लेबल से) | `screen.getByRole('button', 'Sign in')` |
+| `app.buttons["submit-btn"]` (`accessibilityIdentifier` से) | `screen.getByTestId('submit-btn')` |
+| `app.textFields["email"]`, `secureTextFields`, `searchFields`, `textViews` | `screen.getByTestId('email')`, या `screen.getByRole('textbox', 'Email')` |
+| `app.staticTexts["Welcome, Ada"]` | `screen.getByText('Welcome, Ada')` |
+| `app.switches["Notifications"]` | `screen.getByRole('switch', 'Notifications')` |
+| `app.sliders["Volume"]`, `app.steppers["Quantity"]` | `screen.getByRole('slider', 'Volume')`, `screen.getByRole('spinbutton', 'Quantity')` |
+| `app.tabBars.buttons["Profile"]`, `segmentedControls.buttons["Week"]` | `screen.getByRole('tab', 'Profile')`, `screen.getByRole('tab', 'Week')` |
+| `app.cells["order-1"]` | `screen.getByTestId('order-1')` या `screen.getByRole('listitem', 'Order 1')` |
+| `app.navigationBars["Settings"]`, `app.alerts["Delete?"]`, `app.sheets["Share"]` | `screen.getByRole('navigation', 'Settings')`, `getByRole('alert', 'Delete?')`, `getByRole('dialog', 'Share')` |
+| `app.otherElements["card"]`, `app.descendants(matching: .any)["card"]` | `screen.getByTestId('card')` |
+| `app.tables["orders"].cells.element(boundBy: 2)` | `screen.getByTestId('orders').getByRole('listitem').nth(2)` |
+| `.firstMatch` | `.first()` |
+| `NSPredicate(format: "label CONTAINS[c] %@", "Ada")` | `screen.getByLabel(/ada/i)` या `screen.getByLabel('Ada', { exact: false })` |
+| `NSPredicate(format: "identifier == %@ AND label == %@", "row", "Total")` | `screen.locator('id=row label="Total"')` (व्हाइटस्पेस समेटने के बाद केस-इनसेंसिटिव तुलना करता है); जब `row` पहले से यूनीक हो, तो `expect(...).toHaveAttribute('label', 'Total')` के साथ `screen.getByTestId('row')` |
+
+`getByText`, `getByLabel` और `getByTestId` केस समेत पूरी स्ट्रिंग से मैच करते
+हैं। बिना `.firstMatch` वाले XCUITest की तरह, कई एलिमेंट मैच होने पर e2e एक्शन
+`LOCATOR_AMBIGUOUS` के साथ फ़ेल होता है। पूरी iOS टाइप मैपिंग के लिए
+[रोल](/reference/mobile#roles) देखें।
+
+</Accordion>
+<Accordion title="एक्शन और जेस्चर">
+
+| XCUITest | e2e |
+| --- | --- |
+| `.tap()`, `.doubleTap()`, `.tap(withNumberOfTaps: 3, numberOfTouches: 1)` | `.tap()`, `.doubleTap()`, `.tap({ count: 3 })` |
+| `.press(forDuration: 1.5)` | `.longPress({ duration: 1500 })` (डिफ़ॉल्ट 1000 ms) |
+| `.typeText("Ada")` | `.fill('Ada')` (पहले साफ़ करता है) या `.pressSequentially('Ada')` (बिना साफ़ किए टाइप करता है) |
+| `.typeText("\n")`, `.typeText(XCUIKeyboardKey.delete.rawValue)` | `.press('Enter')`, `.press('Backspace')`। Revyl iOS पर Backspace [`UNSUPPORTED_CAPABILITY`](/reference/mobile#keyboard) है: वहाँ छोटा टेक्स्ट `.fill()` से भरें |
+| `app.keys["Return"].tap()` | `screen.keyboard.press('Enter')` |
+| `.swipeUp()`, `.swipeDown()`, `.swipeLeft()`, `.swipeRight()` | `.swipe({ direction: 'down' })`, `'up'`, `'right'`, `'left'`। XCUITest उँगली की दिशा का नाम लेता है, e2e कंटेंट की |
+| `.press(forDuration: 0.5, thenDragTo: target)` | `.dragTo(target)` |
+| `el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()` | `.tap()`; किसी अन्य 0-1 नॉर्मलाइज़्ड ऑफ़सेट के लिए `.tap({ position: { x, y } })` हेतु `el.boundingBox()` की चौड़ाई और ऊँचाई से गुणा करें, और `screen.tapAt({ x, y })` के लिए बॉक्स का `x` और `y` जोड़ें |
+| सेल दिखने तक लूप में स्वाइप करना | `list.scrollUntilVisible(el)`, या `list.scrollTo('bottom')` / `scrollTo('top')` |
+| `UIPasteboard.general.string = "SAVE20"` | `context.setClipboard('SAVE20')`, `context.clipboard()` |
+
+</Accordion>
+<Accordion title="असर्शन">
+
+| XCUITest | e2e |
+| --- | --- |
+| `XCTAssertTrue(el.waitForExistence(timeout: 10))` | `await expect(el).toBeAttached({ timeout: 10_000 })` (या जब वह ढका न होना चाहिए तो `toBeVisible`) |
+| `XCTAssertTrue(el.exists)`, `XCTAssertFalse(el.exists)` | `await expect(el).toBeAttached()`, `toBeAttached({ attached: false })` |
+| `XCTAssertTrue(el.isHittable)` | `await expect(el).toBeVisible()`, या जब टेस्ट खुद hittability की जाँच कर रहा हो तो `await expect(screen.locator('id=... hittable')).toBeAttached()` |
+| `XCTAssertFalse(el.isHittable)` | `await expect(el).toBeHidden()`, जब एलिमेंट दिखे लेकिन डिसेबल हो तो `toBeDisabled()`, या `await expect(screen.locator('id=... hittable')).toBeAttached({ attached: false })` |
+| `el.waitForNonExistence(timeout: 5)` | `await expect(el).toBeAttached({ attached: false, timeout: 5_000 })` (जब कीबोर्ड उसे ढक सकता हो तो टेस्ट id, लेबल या टेक्स्ट लोकेटर इस्तेमाल करें) |
+| `XCTAssertEqual(el.label, "Welcome")` | `await expect(el).toHaveAccessibleName('Welcome')` या `toHaveText('Welcome')` |
+| `XCTAssertEqual(el.value as? String, "ada@example.test")` | `await expect(el).toHaveValue('ada@example.test')` |
+| `XCTAssertEqual(el.value as? String, "1")` (स्विच पर) | `await expect(el).toBeChecked()` |
+| `XCTAssertTrue(el.isEnabled)`, `XCTAssertFalse(el.isEnabled)` | `await expect(el).toBeEnabled()`, `toBeDisabled()` |
+| `XCTAssertTrue(el.isSelected)` | `await expect(el).toBeSelected()` |
+| `XCTAssertEqual(app.cells.count, 5)` | `await expect(screen.getByRole('listitem')).toHaveCount(5)` |
+| `XCTNSPredicateExpectation`, `wait(for:timeout:)` | `await expect.poll(async () => ...).toBe(...)` |
+| `XCTAttachment(screenshot: app.screenshot())` | `screen.screenshot('label')`, `locator.screenshot('label')`, या तुलना के लिए [`toHaveScreenshot`](/visual-testing) |
+
+</Accordion>
+<Accordion title="ऐप, डिवाइस और लाइफ़साइकिल">
+
+| XCUITest | e2e |
+| --- | --- |
+| `app.launch()` | `await app.open()` (या टेस्ट के बीच में नए सिरे से लॉन्च के लिए `app.open({ restart: true })`) |
+| `app.activate()` | `await app.open()` |
+| `app.terminate()` | `await app.close()` |
+| `XCUIApplication(bundleIdentifier: "com.apple.Preferences").launch()` | `await app.open({ app: 'com.apple.Preferences', restart: true })` |
+| `app.open(URL(string: "myapp://orders/42")!)` | `await screen.navigate('myapp://orders/42')` |
+| `XCUIDevice.shared.orientation = .landscapeLeft` | `await context.setOrientation('landscape-left')` |
+| `XCUIDevice.shared.press(.home)` | `await context.home()` |
+| `XCUIDevice.shared.press(.volumeUp)` | `await context.pressButton('volume-up')` (सिर्फ़ असली iPhone या iPad) |
+| `XCUIDevice.shared.appearance = .dark` | `await context.setAppearance('dark')` |
+| `XCUIDevice.shared.location = XCUILocation(...)` | `await context.setLocation({ latitude, longitude })` |
+| `app.resetAuthorizationStatus(for: .camera)` | `app.open()` से पहले `await context.setPermission('camera', 'reset')` |
+| `addUIInterruptionMonitor(...)` | `await context.alert('accept' \| 'dismiss')`, या पहले से `app.permissions` सेट करें |
+| `setUp()` / `tearDown()`, `class func setUp()` | `beforeEach` / `afterEach`, `beforeAll` / `afterAll` (`beforeAll` को सिर्फ़ वर्कर फ़िक्स्चर मिलते हैं) |
+| `XCTContext.runActivity(named:)` | `await test.step('name', async () => { ... })` |
+| `XCTSkip("reason")` | `test.skip('reason')` |
+
+</Accordion>
+</AccordionGroup>
+
+## CI में चलाएँ
+
+`xcodebuild test` के बजाय `xcodebuild build` से सिम्युलेटर `.app` बिल्ड करें,
+उसे बूट किए हुए सिम्युलेटर पर इंस्टॉल करें, और e2e चलाएँ। पूरे GitHub Actions
+वर्कफ़्लो के लिए [मोबाइल जॉब](/ci#mobile-jobs) देखें।
+
+<CodeGroup>
+```bash npm
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && npx e2e run --target ios --device "$UDID" --reporter list,junit
+```
+
+```bash pnpm
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && pnpm exec e2e run --target ios --device "$UDID" --reporter list,junit
+```
+
+```bash bun
+UDID=$(xcrun simctl create e2e-ios "iPhone 17")
+xcodebuild build -scheme MyApp -configuration Debug -destination "id=$UDID" -derivedDataPath build
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyApp.app
+cd e2e && bunx e2e run --target ios --device "$UDID" --reporter list,junit
+```
+</CodeGroup>
+
+## e2e में अभी क्या नहीं है
+
+"प्लान में है" वाली रो रोडमैप पर हैं, और "अभी नहीं" वालों की कोई तारीख़ नहीं है।
+"प्लान में नहीं" वाली रो जानबूझकर बाहर रखी गई हैं। [`unstable_raw`](/reference/mobile#unstable_raw)
+के ज़रिए की गई कॉल स्टेप नहीं होती, इसलिए वह रिपोर्ट और सीक्रेट रेडैक्शन को छोड़
+देती है।
+
+### प्लान में है
+
+| XCUITest | अभी क्या इस्तेमाल करें |
+| --- | --- |
+| `app.launchEnvironment` | `app.launchArguments` में फ़्लैग पास करें और ऐप में `ProcessInfo.processInfo.arguments` पढ़ें |
+| `pickerWheels.adjust(toPickerWheelValue:)`, `sliders.adjust(toNormalizedSliderPosition:)` | `screen.swipe({ from, to })` से स्वाइप करके `.inputValue()` पढ़ें, या `agent.act` लक्ष्य इस्तेमाल करें |
+| `pinch(withScale:velocity:)`, `rotate(_:withVelocity:)`, `twoFingerTap()` | [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.interactions.pinch()` या `client.interactions.gesture()` |
+| `app.state` (`.runningBackground`, `.notRunning`) | अधूरा: इंस्टॉल के लिए `app.isInstalled()`। iOS पर `context.foregroundApp()` उस ऐप का नाम बताता है जिसे सेशन ने खोला था, सामने वाले ऐप का नहीं, इसलिए फ़ोरग्राउंड और बैकग्राउंड स्टेट के बराबर कुछ नहीं है |
+| नोटिफ़िकेशन सेंटर या अलर्ट के लिए SpringBoard (`com.apple.springboard`) | `context.home()`, `context.alert('accept' \| 'dismiss')`, या ऊपर के किनारे से `screen.swipe({ from, to })`। Node से `xcrun simctl push` से नोटिफ़िकेशन पुश करें |
+| `health`, `homekit`, `speech`, `userTracking` के लिए `resetAuthorizationStatus` | प्रॉम्प्ट का बटन टैप करें, या `context.alert('accept')` |
+| `.xcresult` में सिस्टम लॉग और क्रैश लॉग | किसी CI स्टेप या हुक से `xcrun simctl spawn <udid> log stream` चलाएँ |
+
+### अभी नहीं
+
+| XCUITest | अभी क्या इस्तेमाल करें |
+| --- | --- |
+| `measure(metrics: [XCTApplicationLaunchMetric(), XCTMemoryMetric(), XCTCPUMetric()])` | परफ़ॉर्मेंस बेंचमार्क XCTest में ही रखें |
+| `XCUIDevice.shared.siriService` | Siri वॉइस-क्वेरी टेस्ट XCUITest में ही रखें |
+| `XCUIElement.debugDescription` ट्री डंप | `screen.tree()` ट्री को टेक्स्ट में लौटाता है, और [`unstable_raw`](/reference/mobile#unstable_raw) के ज़रिए `client.capture.snapshot()` उसके नोड लौटाता है |
+| `app.wait(for: .runningForeground, timeout:)` | ऐप में किसी दिखने वाले एलिमेंट पर असर्ट करें। iOS पर `home()` के बाद भी `context.foregroundApp()` उसी ऐप का नाम बताता है जिसे सेशन ने खोला था, इसलिए उसे पोल करने से कुछ साबित नहीं होता |
+| सिम्युलेटर पर `XCUIDevice.shared.press(.volumeUp)` / `.volumeDown` | `context.pressButton()` असली iPhone या iPad पर काम करता है; सिम्युलेटर `UNSUPPORTED_CAPABILITY` देता है |
+| असली iPhone पर सिम्युलेटेड लोकेशन, अपीयरेंस या क्लिपबोर्ड | वे टेस्ट सिम्युलेटर पर चलाएँ, [असली डिवाइस](/mobile#physical-devices) देखें |
+| किसी भी फ़ाइल (JSON, लॉग) के लिए `XCTAttachment` | टेस्ट में फ़ाइलें लिखें या [कस्टम रिपोर्टर](/reference/reporters#custom-reporters) इस्तेमाल करें |
+
+### प्लान में नहीं
+
+| XCUITest | इसकी जगह क्या इस्तेमाल करें |
+| --- | --- |
+| Xcode UI Testing Bundle के अंदर Swift या Objective-C टेस्ट | Xcode प्रोजेक्ट के बगल में `e2e/` फ़ोल्डर में TypeScript टेस्ट |
+| `continueAfterFailure = true` | जिन असर्शन को फ़ेलियर रिकॉर्ड करके आगे बढ़ना हो, उन पर [`expect.soft`](/reference/expect#soft-assertions) |
+| `addUIInterruptionMonitor` बैकग्राउंड हैंडलर | इनलाइन `context.alert('accept' \| 'dismiss')`, या `app.permissions` ताकि प्रॉम्प्ट दिखे ही नहीं |
+| कॉम्पाउंड `NSPredicate` क्वेरी (`CONTAINS`, `MATCHES`, `AND`, `OR`) | `.filter({ has, hasText })` के साथ `getBy*` क्वेरी चेन करें या `RegExp` पास करें |
+| हर टैप के लिए `coordinate(withNormalizedOffset:)` | लोकेटर को प्राथमिकता दें; जो कंट्रोल ऐक्सेसिबिलिटी ट्री में न हों, उनके लिए `screen.tapAt({ x, y })` इस्तेमाल करें |
+| `.xcresult` बंडल | CI के लिए `--reporter list,junit`, या [`htmlReporter()`](/reference/reporters#htmlreporter) |
+| Xcode UI Test Recorder | `screen.debug()`, या कोडिंग एजेंट के लाइव सेशन के लिए [`npx e2e mcp`](/coding-agents#let-the-agent-use-the-app) |
+
+## जानबूझकर रखे गए फ़र्क
+
+- e2e खुद कुछ इंस्टॉल नहीं करता। रन से पहले `.app` इंस्टॉल करें, या किसी फ़िक्स्चर
+  में हर डिवाइस पर एक बार `app.install()` कॉल करें।
+- e2e XCUITest के quiescence चेक की तरह ऐप की मेन क्यू या एनिमेशन के आइडल होने
+  का इंतज़ार नहीं करता। एक्शन अपने टारगेट का इंतज़ार करते हैं और असर्शन रीट्राई
+  होते हैं। जो कंट्रोल अभी स्क्रीन पर आ रहा है उसके लिए
+  [`transition`](/reference/mobile#transition) बढ़ाएँ; एजेंट एक्शन के लिए
+  [`settle`](/reference/mobile#settle)।
+- [लोकेटर](/reference/screen) स्ट्रिक्ट होते हैं और कई मैच पर
+  `LOCATOR_AMBIGUOUS` के साथ फ़ेल होते हैं। `.filter()`, `.first()` या `.nth()`
+  से दायरा छोटा करें।
+- `test.setup` और `{ session }` macOS पर लोकल iOS सिम्युलेटर पर काम करते हैं।
+  एक अलग सिम्युलेटर इस्तेमाल करें क्योंकि क्लीनअप उसकी पूरी कीचेन रीसेट कर देता
+  है। होस्टेड सिम्युलेटर और असली iOS डिवाइस को ऐसा `DeviceProvider` चाहिए जो
+  `storage` लागू करे। [वेब से क्या अलग है](/mobile#what-differs-from-the-web) देखें।
+- बाद में एक Android टारगेट जोड़ें, और वही रोल-बेस्ड टेस्ट दोनों प्लेटफ़ॉर्म पर
+  चलते हैं।
+
+## आगे
+
+<CardGroup cols={2}>
+  <Card title="मोबाइल" icon="mobile-screen" href="/mobile">
+    अपना iOS ऐप, सिम्युलेटर और असली डिवाइस कॉन्फ़िगर करें।
+  </Card>
+  <Card title="मोबाइल इंजन रेफ़रेंस" icon="book" href="/reference/mobile">
+    हर ऑप्शन, `context` पर डिवाइस मेथड और टूल पैक।
+  </Card>
+</CardGroup>

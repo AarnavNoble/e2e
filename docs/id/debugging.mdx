@@ -74,7 +74,8 @@ Look at: `tests/todos.e2e.ts:15`
    - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
-   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - ✗ `POST /api/todos` 500 (42ms)
+     - body: `{"error":"database unavailable"}`
    - screen: 6 changes since step 1 at `/todos`, 38 nodes
      - `added listitem "Milk Delete Milk" testid="todo"`
      - `added checkbox "Milk"`
@@ -129,7 +130,8 @@ berlomba dengan aplikasi.
 
 <a id="artifacts" /><a id="console-output" />
 
-Screenshot, video, dan unduhan tersimpan sebagai file di direktori tes.
+Screenshot, video, unduhan, serta entri console dan error tak tertangani dari
+aplikasi tersimpan sebagai file di direktori tes.
 [Artefak yang direkam run](/reference/config#what-a-run-captures) mencantumkan
 semuanya. `console.log` di dalam tes dicetak saat tes berjalan, di bawah
 [judul yang mencantumkan nama tes](/reference/reporters#console-output).
@@ -220,8 +222,9 @@ langsung menggagalkan tes, jadi hapus sebelum commit.
 
 ## Periksa data yang dikirim ke model
 
-Jalankan ulang langkah `agent.act` atau `agent.assert` secara langsung dan
-rekam tindakan agent:
+Pasang [`@e2e-dev/otel`](/reference/cli#output) bersama `ai@^7.1.4`, lalu
+jalankan ulang langkah `agent.act` atau `agent.assert` secara langsung untuk
+merekam panggilan model.
 
 <CodeGroup>
 ```bash npm
@@ -241,12 +244,13 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 model, token, porsi prompt-cache, dan biaya bila provider melaporkannya. Lihat
 [Output debug](/reference/cli#debug-output).
 
-`--ai-trace` menulis `.e2e/ai-trace.json` berisi setiap panggilan model. Baca
-dengan unbox-ai, seperti ditunjukkan [Output](/reference/cli#output), untuk
-melihat prompt dan panggilan tool. Langkah yang diputar ulang tidak memanggil
-model dan tidak meninggalkan trace AI, jadi `--no-cache` men-trace seluruh
-alur dan menyingkirkan [rekaman](/cache) yang usang. [Langkah agent](/agent-steps)
-menjelaskan apa yang dilihat model dan apa yang boleh dilakukannya.
+`--ai-trace` menulis setiap panggilan model ke `.e2e/ai-trace.json` sebagai
+span OpenTelemetry. Kirim file tersebut ke backend OpenTelemetry, seperti
+ditunjukkan [Output](/reference/cli#output), untuk melihat prompt dan panggilan
+tool. Langkah yang diputar ulang tidak memanggil model dan tidak meninggalkan
+trace AI, jadi `--no-cache` men-trace seluruh alur dan menyingkirkan
+[rekaman](/cache) yang usang. [Langkah agent](/agent-steps) menjelaskan apa
+yang dilihat model dan apa yang boleh dilakukannya.
 
 ## Selanjutnya
 

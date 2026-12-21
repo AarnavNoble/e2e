@@ -3,6 +3,7 @@ title: Мобільні застосунки
 description: "Тестуйте iOS- та Android-застосунки на симуляторах, емуляторах і підключених телефонах за допомогою @e2e-dev/mobile з тими самими API agent, screen і expect, що й у вебтестах."
 "og:image": "https://e2e.com/docs/images/og/mobile.png?v=0a8bfea0a3"
 "twitter:image": "https://e2e.com/docs/images/og/mobile.png?v=0a8bfea0a3"
+keywords: [iOS, Android, iPhone, iPad, simulator, emulator]
 ---
 
 import { Video } from '../snippets/video.jsx';
@@ -47,9 +48,11 @@ bunx e2e doctor
 ## Підключення вашого застосунку
 
 Задайте в `app.bundleId` таргета ідентифікатор бандлу (bundle ID) або ім'я
-пакета вашого застосунку. Виклики `app.open()`, `app.restart()` та
-`app.clearState()` запускають саме цей застосунок. Додайте `appPath`, щоб
-вказати шлях до збірки: бандлу `.app` для iOS або файлу `.apk` для Android:
+пакета вашого застосунку. Тест запускає його викликом `app.open()`, а
+`app.open({ restart: true })` перезапускає його.
+
+Додайте `appPath`, щоб вказати шлях до збірки: бандлу `.app` для iOS або файлу
+`.apk` для Android:
 
 ```ts
 {
@@ -63,12 +66,12 @@ bunx e2e doctor
 ```
 
 Таргету пристрою потрібен `bundleId`, `appPath` або обидва параметри. Сам рушій
-нічого не встановлює. Викликайте `context.installApp()` один раз на пристрій у
+нічого не встановлює. Викликайте `app.install()` один раз на пристрій у
 фікстурі з опцією [`auto: true`](/fixtures#run-a-fixture-for-every-test):
 запам'ятовуйте `context.metadata.deviceId`, щоб не встановлювати застосунок
 повторно на той самий пристрій. Якщо шлях не передано, метод встановлює
-`app.appPath`. Якщо `bundleId` не вказано, `app.open()` запускає застосунок,
-установлений із цієї збірки.
+`app.appPath`. Якщо `bundleId` не вказано, запускається застосунок, установлений
+із цієї збірки.
 
 Про запуск набору тестів у CI читайте в розділі
 [Мобільні завдання](/ci#mobile-jobs).
@@ -90,8 +93,9 @@ app: {
   `am start` на Android. Об'єкт іменує кожен аргумент, тому `{ e2e: true }`
   перетворюється на `-e2e YES` на iOS і `--ez e2e true` на Android. Див.
   [довідку](/reference/mobile#launch-arguments-and-permissions).
-- Дозволи задаються до запуску, тож системний запит не з'являється. Виклик
-  `app.clearState()` скидає їх разом із даними, а потім задає знову.
+- Дозволи задаються до запуску, тож системний запит не з'являється. Після
+  `context.storage.clear()` наступний виклик `app.open()` знову застосовує
+  налаштовані дозволи.
 - Значення `deny` на iOS відмовляє застосунку без діалогу. На Android воно
   відкликає дозвіл, тож ОС запитує його повторно.
 - Значення `permissions: 'all'` надає всі дозволи, які може задати
@@ -105,13 +109,13 @@ app: {
   кожному режиму окремий `app.identity`, щоб їхні записи в кеші не
   перетиналися.
 
-Щоб запустити один тест із власними параметрами, скористайтеся `context.openApp`.
+Щоб запустити один тест із власними параметрами, передайте їх в `app.open()`.
 Кожна передана опція повністю замінює відповідне значення з конфігу таргета:
-наприклад, `permissions: { camera: 'deny' }` скидає решту його дозволів. Під час
-перезапуску основного застосунку непередані опції зберігають значення таргета:
+наприклад, `permissions: { camera: 'deny' }` скидає решту його дозволів.
+Непередані опції зберігають значення таргета:
 
 ```ts
-await context.openApp('com.example.app', { relaunch: true, permissions: { camera: 'deny' } });
+await app.open({ permissions: { camera: 'deny' } });
 ```
 
 ### Запуск застосунку іншою мовою
@@ -176,32 +180,33 @@ export default {
 - Перший запуск чекає, доки dev-сервер збере бандл застосунку. Задайте для
   першої перевірки тесту більший тайм-аут.
 - На Android expo-dev-launcher не читає `--initialUrl`. Відкрийте сервер за
-  допомогою `context.openLink` і посилання збірки
+  допомогою `screen.navigate()` і посилання збірки
   `exp+<slug>://expo-development-client/?url=<encoded server URL>`.
 
 ## Тест для пристрою
 
 Фікстура `screen` зіставляє нативні елементи керування із загальними ролями,
 наприклад `button`, `textbox`, `listitem` і `switch`. Для нативних ідентифікаторів
-елементів використовуйте `getByTestId`.
+елементів використовуйте `getByTestId`, а для селектора agent-device -
+`screen.locator()`.
 
 ```ts
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-test('shows the version in dark mode', async ({ agent, app, screen, context }) => {
+test('shows the version in dark mode', async ({ app, agent, screen, context }) => {
   await context.setAppearance('dark');
   await app.open();
   await agent.act('go to General, then About');
   await expect(screen.getByRole('button', /^iOS Version/)).toBeVisible();
-  await expect(context.locator('role=navigation-bar id=About')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=About')).toBeVisible();
 });
 ```
 
 Між тестами застосунок зберігає стан, у якому завершився попередній тест.
-Пристрої не підтримують `selectOption`, `setInputFiles`,
-`scrollIntoView`, `secondaryTap` і `modifiers` у `tap` та `doubleTap`.
-Використовуйте тапи й свайпи по нативних елементах керування.
+Пристрої не підтримують `selectOption`, `setInputFiles`, `secondaryTap` і
+`modifiers` у `tap` та `doubleTap`. Використовуйте тапи й свайпи по нативних
+елементах керування.
 
 ### Test ID у різних фреймворках
 
@@ -245,32 +250,40 @@ Android. Кожен UI-фреймворк задає їх по-своєму:
 ## Керування пристроєм
 
 На таргеті пристрою `context` змінює його налаштування без виклику моделі:
-мережу, дозволи, тему оформлення, встановлення застосунків тощо. Кожен виклик, наприклад `context.setLocale()`, записується у звіт як крок
-`device.<method>`. Усі методи перелічено в
-[довідці з мобільного рушія](/reference/mobile#device).
+мережу, дозволи, тему оформлення тощо. Кожен виклик, наприклад
+`context.setLocale()`, записується у звіт як крок `context.<method>`. Усі
+методи перелічено в [довідці з мобільного рушія](/reference/mobile#device).
 
-Метод `context.locator` приймає селектор agent-device, як у тесті вище, для
+Метод `screen.locator` приймає селектор agent-device, як у тесті вище, для
 елементів керування, які неможливо описати запитами `screen`.
 
-Метод `context.installApp` також дає змогу тестувати оновлення й встановлення з
-нуля:
+Щоб повторити онбординг на тій самій збірці Android, задайте в `app.bundleId`
+встановлений пакет. Очищення його даних залишає застосунок встановленим і
+закритим.
 
 ```ts
-const { app } = await context.installApp('./build/MyApp.app', { reinstall: true });
-await context.openApp(app);
+await context.storage.clear();
+await app.open();
 ```
 
-Метод `context.uninstallApp(id)` видаляє застосунок, а `context.isAppInstalled(id)`
+Для оновлень і встановлення з нуля використовуйте `app.install`.
+
+```ts
+await app.install('./build/app-debug.apk', { reinstall: true });
+await app.open();
+```
+
+Метод `app.uninstall(id)` видаляє застосунок, а `app.isInstalled(id)`
 перевіряє його наявність. Без переданого ідентифікатора обидва методи працюють
 із заданим у таргеті застосунком.
 
-Метод `context.openApp` приймає ідентифікатор бандлу, ім'я пакета або
-відображувану назву, але ніколи не посилання. Метод `context.openLink` відкриває
-deep link або вебпосилання в заданому в таргеті застосунку чи в застосунку з
-параметра `app`. Це зручно для входу за magic link і переходів за deep link:
+Метод `screen.navigate` відкриває deep link або вебпосилання в заданому в
+таргеті застосунку чи в застосунку з параметра `app`. Це зручно для входу за
+magic link і переходів за deep link. Якщо застосунок не запущено, метод спершу
+запускає його:
 
 ```ts
-await context.openLink('myapp://orders/42');
+await screen.navigate('myapp://orders/42');
 await expect(screen.getByText('Order #42')).toBeVisible();
 ```
 
@@ -295,14 +308,14 @@ afterEach(async ({ context }) => {
 });
 
 test('shows the offline banner', { platforms: ['android'] }, async ({ app, screen, context }) => {
-  await app.open();
   await context.setAirplaneMode(true);
+  await app.open();
   await expect(screen.getByText('You are offline')).toBeVisible();
 });
 ```
 
 Метод `context.clearKeychain()` очищає keychain симулятора, якого не торкається
-`app.clearState()`, тож збережений токен сесії зникає під час наступного
+`context.storage.clear()`, тож збережений токен сесії зникає під час наступного
 запуску. Працює лише на iOS.
 
 Для всього, чого немає в `device`, властивість `context.unstable_raw` надає
@@ -322,15 +335,15 @@ const { nodes } = await client.capture.snapshot({});
 
 <Accordion title="Розмір тексту й анімації">
 Фікстура `device` не має методу для системного розміру тексту чи анімацій, тому
-задавайте їх через `unstable_raw`. Змінюйте розмір тексту до `app.open()`.
-Запущений застосунок може зберегти старий розмір до перезапуску, тому після
-зміни посеред тесту викличте `app.restart()`:
+задавайте їх через `unstable_raw`. Змінюйте розмір тексту до запуску
+застосунку. Запущений застосунок може зберегти старий розмір до перезапуску,
+тому після зміни посеред тесту викличте `app.open({ restart: true })`:
 
 ```ts
 import { afterEach, test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
 
-afterEach(async ({ app, context }) => {
+afterEach(async ({ context }) => {
   const { client, selection } = context.unstable_raw;
   await client.settings.update({ ...selection, setting: 'text-size', state: 'large' });
 });
@@ -348,13 +361,13 @@ test('the checkout button shows at the largest text size', async ({ app, screen,
 `state: 'off'` або `'on'` працює лише на Android і падає на iOS. На Android він
 встановлює масштаби анімацій вікон, переходів і аніматора на 0 або 1. Обидва
 налаштування діють і після тесту, тому повертайте їх назад у `afterEach`.
-Наступний тест усе одно перезапустить застосунок через `app.open()`, тож
-достатньо відновити саме налаштування.
+Наступний тест запускає застосунок заново, тож достатньо відновити саме
+налаштування.
 </Accordion>
 
 <Accordion title="Фото для тесту вибору зображення">
 Фікстура `device` не вміє додавати фото до медіатеки, тому додавайте їх із
-хоста до `app.open()`. На симуляторі iOS це робить `xcrun simctl addmedia`, де
+хоста до запуску застосунку. На симуляторі iOS це робить `xcrun simctl addmedia`, де
 `deviceId` є UDID симулятора. Команда `addmedia` додає копію під час кожного
 виклику, а агент не розрізняє однакові фото, тому приклад залишає
 файл-маркер у власній директорії даних симулятора й додає фото лише один раз.
@@ -428,7 +441,7 @@ afterEach(async ({ context }) => {
   await context.fold('closed');
 });
 
-test('the list and the detail split across the fold', async ({ agent, app, context }) => {
+test('the list and the detail split across the fold', async ({ app, agent, context }) => {
   await app.open();
   await context.fold('half-open');
   await agent.assert('the list and the detail sit on either side of the fold', { vision: true });
@@ -449,22 +462,25 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 
 ### Запис переходу
 
-Методи [`app.startRecording()` і `app.stopRecording()`](/reference/app#startrecording)
+Методи [`screen.startRecording()` і `screen.stopRecording()`](/reference/screen#screen-startrecording)
 записують один фрагмент роботи екрана у файл `.mp4`. Метод `boundingBox()`
-локатора повертає межі елемента в пунктах (у фізичних пікселях на Android).
+локатора повертає межі елемента в пунктах на iOS і в
+[незалежних від щільності пікселях (dp)](/reference/mobile#coordinates) за
+замовчуванням на Android.
 
 ```ts
 test('the sheet slides up', { video: 'off' }, async ({ app, screen }) => {
   await app.open();
-  await app.startRecording({ name: 'sheet' });
+  await expect(screen.getByRole('button', 'Open sheet')).toBeVisible();
+  await screen.startRecording({ name: 'sheet' });
   await screen.getByRole('button', 'Open sheet').tap();
   await expect(screen.getByText('Sheet title')).toBeVisible();
-  const [video] = await app.stopRecording();
+  const [video] = await screen.stopRecording();
 });
 ```
 
-Починайте запис після `app.open()`. Якщо почати запис після
-`context.closeApp()`, його зупинка завершить сесію пристрою, тож після цього
+Починайте запис, коли застосунок уже відкритий. Якщо почати запис після
+`app.close()`, його зупинка завершить сесію пристрою, тож після цього
 відкрийте застосунок знову. Якщо [`videoTouches`](/reference/mobile#videotouches)
 має значення `true`, тапи видно на відео. Виняток: власний запис провайдера
 пристроїв.
@@ -498,15 +514,33 @@ export default {
 специфічними для платформи, задайте `platforms: ['ios']` або
 `platforms: ['android']`.
 
-Щоб запускати файли паралельно, задайте пул пристроїв і встановіть `workers` не
-менше за його розмір. Кожен пристрій отримує один воркер:
+Щоб запускати два файли тестів одночасно на iOS, передайте таргету два
+симулятори. Кожен воркер отримує власний пристрій. Запустіть обидва перед
+початком тестування, щоб заощадити час на старті. Ліміт воркерів діє спільно
+для всіх таргетів.
 
-```ts
-mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] })
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [{
+    name: 'iphone',
+    engine: mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] }),
+    app: { bundleId: 'com.example.app' },
+  }],
+  workers: 2,
+} satisfies E2EConfig;
 ```
 
-Без параметра `device` рушій використовує запущені пристрої в межах ліміту
-воркерів. Сполучений iPhone чи iPad, доступний через USB або мережу, вважається
+Без параметра `device` локальні запуски використовують запущені пристрої в
+межах слотів цього запуску (`min(workers, runnable work units)`). У CI
+(`CI=true`), коли підходить більше вільних запущених пристроїв, ніж потрібно
+цьому запуску (менше одиниць роботи, наприклад запуск одного файлу, малий шард
+або повторна спроба `--last-failed`, зменшують кількість слотів нижче за
+`workers`), виділення пристроїв завершується помилкою `INVALID_CONFIG`, якщо не
+задано `device` або `--device` (`E2E_DEVICE`).
+Сполучений iPhone чи iPad, доступний через USB або мережу, вважається
 запущеним. Якщо запущених пристроїв немає, рушій запускає вимкнений: на iOS
 спершу iPhone, потім iPad, потім Apple TV, на Android спершу телефон чи
 планшет, потім телевізор. Далі пріоритет має найновіша версія ОС, а потім
@@ -519,6 +553,36 @@ mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] })
 виконуватимуться саме на цьому пристрої замість значення `device` із конфігу
 таргета. Параметр `--device` задає змінну `E2E_DEVICE`, яку ви також можете
 встановити самостійно.
+
+## Запуск у відкритій сесії agent-device
+
+Запуск ніколи не забирає пристрій, зайнятий іншою сесією agent-device. Тому,
+коли кодинг-агент уже відкрив ваш застосунок у власній сесії, передайте назву
+цієї сесії в `AGENT_DEVICE_SESSION`, і запуск працюватиме всередині неї:
+
+<CodeGroup>
+```bash npm
+npx agent-device session list                   # find the session's name
+AGENT_DEVICE_SESSION=qa npx e2e run --target ios
+```
+
+```bash pnpm
+pnpm exec agent-device session list             # find the session's name
+AGENT_DEVICE_SESSION=qa pnpm exec e2e run --target ios
+```
+
+```bash bun
+bunx agent-device session list                  # find the session's name
+AGENT_DEVICE_SESSION=qa bunx e2e run --target ios
+```
+</CodeGroup>
+
+Таргет виконується на одному воркері, на пристрої цієї сесії, і залишає сесію
+відкритою після завершення запуску. Метод `app.close()` там недоступний, бо він
+завершив би сесію: для чистого процесу використовуйте
+`app.open({ restart: true })`. Відкриту сесію також можна вказати в
+`mobile({ platform: 'ios', session: 'qa' })`; див.
+[`session`](/reference/mobile#session).
 
 ## Інструменти агента
 
@@ -621,19 +685,19 @@ iPad, доступний через USB або мережу, а також пі�
 телефоні вони завершуються помилкою з повідомленням agent-device.
 
 - На iPhone усі налаштування пристрою працюють лише на симуляторі:
-  `app.permissions`, `context.setPermission`, `app.clearState()`,
+  `app.permissions`, `context.setPermission`, `context.storage.clear()`,
   `context.setLocation`, `context.clearLocation`, `context.setAppearance`,
   `context.setLocale`, біометричні методи й `context.clearKeychain`. Те саме
   стосується `context.clipboard`, `context.setClipboard`, `context.fold`,
-  `context.lock` і `context.unlock`.
+  `context.lock`, `context.unlock` і `context.isLocked`.
 - Щоб почати з чистого стану на iPhone, перевстановіть застосунок через
-  `context.installApp(path, { reinstall: true })`. Задайте `app.bundleId` або
+  `app.install(path, { reinstall: true })`. Задайте `app.bundleId` або
   опцію `app`, щоб agent-device знав, який застосунок видалити.
 - agent-device керує старішим iPhone без CoreDevice, коли
   `xcrun devicectl list devices` його не показує. Тапи, введення тексту й
-  читання екрана працюють. Встановлення, `--video`, `context.openLink` та
-  `app.launchArguments` не працюють. Встановіть збірку з Xcode й зафіксуйте
-  `app.bundleId`.
+  читання екрана працюють. Встановлення, `--video`, посилання через
+  `screen.navigate()` та `app.launchArguments` не працюють. Встановіть збірку
+  з Xcode й зафіксуйте `app.bundleId`.
 - На телефоні Android метод `context.setLocation` працює лише на емуляторі.
   Метод `context.setBiometrics('fingerprint', ...)` працює лише там, де телефон
   надає `cmd fingerprint`.
@@ -659,8 +723,9 @@ iPad, доступний через USB або мережу, а також пі�
 використовуйте `browserstack()` із `@e2e-dev/browserstack`. Для Android в
 [E2B](/integrations/e2b) використовуйте `e2b()` із `@e2e-dev/e2b`. Для
 [Revyl](/integrations/revyl) використовуйте `revyl()` із `@e2e-dev/revyl`. Для
-іншого сервісу напишіть власного провайдера на кілька десятків рядків, як
-`hostedDevices` у прикладі нижче:
+iOS в [Argent Cloud](/integrations/argent) використовуйте `argent()` із
+`@e2e-dev/argent-cloud`. Для іншого сервісу напишіть власного провайдера на
+кілька десятків рядків, як `hostedDevices` у прикладі нижче:
 
 ```ts
 mobile({
@@ -673,8 +738,8 @@ mobile({
   Тримайте `workers` на рівні, який набір тестів справді завантажує.
 - Ключ кешу відтворення базується на `app.bundleId`, тому локальні записи
   відтворюються й на хмарних пристроях.
-- Заброньовані пристрої проходять прогрів (warm-up) так само, як локальні, до
-  початку відліку часу тестів.
+- Заброньовані пристрої проходять прогрів (warm-up) паралельно до початку
+  відліку часу тестів.
 
 <Accordion title="Контракт DeviceProvider">
 ```ts
@@ -684,6 +749,7 @@ export interface DeviceProvider {
   acquire(request: DeviceRequest): Promise<DeviceLease>;
   release(lease: DeviceLease, context: DeviceReleaseContext): Promise<void>;
   record?(lease: DeviceLease, context: ProviderRecordContext): Promise<ProviderRecording>;
+  readonly storage?: DeviceProviderStorage;
 }
 
 export interface DeviceLease {
@@ -706,7 +772,7 @@ export interface DeviceLease {
 Запит містить `platform`, `runId`, `targetName`, `slot`, `slots`, `app`
 (`app.bundleId` таргета), розв'язаний `appPath`, `agentDeviceVersion` (для
 сервісу, що запускає демон обраної версії), `projectRoot`, `env`, сигнал
-переривання `signal` і функцію `log`, яка передає повідомлення в репортер.
+скасування `signal` і функцію `log`, яка передає повідомлення в репортер.
 
 - Читайте токени з `request.env`, а не з `process.env`. Читайте файли проєкту
   відносно `request.projectRoot`, а не `process.cwd()`.
@@ -716,30 +782,38 @@ export interface DeviceLease {
 - Щоб встановити `appPath` із запиту через демон бронювання, поверніть
   `installLeasedApp(request, lease)` із `@e2e-dev/mobile/lease`.
 
-**`release`** виконується після зупинки останнього воркера в межах
-`cleanupTimeout` за будь-якого сценарію завершення: збою, переривання чи помилки в
-`prepare`. Він отримує об'єкт, який повернув `acquire`, тож провайдер може
-зберігати в ньому власні поля, а також `context` із полем `timeoutMs`, що
-містить залишок часу на очищення в мілісекундах на момент старту `release`. До
-воркерів передаються лише поля `DeviceLease`. Якщо один слот не зміг забронювати
-пристрій, запуск завершується до старту тестів, а рушій усе одно звільняє всі
-отримані бронювання. Якщо `acquire` або `release` викидає `ConfigurationError`
-з `e2e/engine` (наприклад, через відсутній ключ API), запуск завершується з
+**`release`** виконується в межах `cleanupTimeout` після зупинки останнього
+воркера або після закриття виділеного клієнта. Він також викликається в разі
+збою чи переривання, включно з винятком у `provision()`. Метод отримує об'єкт,
+який повернув `acquire`, тож провайдер може зберігати в ньому власні поля, а
+також `context` із полем `timeoutMs`, що містить залишок часу на очищення в
+мілісекундах на момент старту `release`. До воркерів передаються лише поля
+`DeviceLease`. Якщо один слот не зміг забронювати пристрій, запуск завершується
+до старту тестів: рушій скасовує `signal` для слотів, які ще бронюються, і
+звільняє всі отримані бронювання, включно з тими, що надійшли вже після
+скасування. Якщо `acquire` або `release` викидає `ConfigurationError` з
+`e2e/engine` (наприклад, через відсутній ключ API), запуск завершується з
 помилкою конфігурації та кодом провайдера, скажімо `INVALID_CONFIG` (код виходу
 2). Будь-яка інша помилка вважається `ENGINE_FAILURE` (код виходу 3).
 
+Для провайдерів із `storage` метод `release` має відкликати доступ старого
+бронювання, перш ніж стирати дані застосунку. Воркер міг не встигнути очистити
+облікові дані або ще виконувати запис. Не використовуйте пристрій повторно,
+доки очищення не завершиться успішно.
+
 **`client`** містить конфігурацію клієнта agent-device у форматі JSON, яка
 застосовується поверх імені сесії та адреси `daemon`. Бронювання, яке задає
-`session`, `daemonBaseUrl`, `daemonAuthToken` або `daemonTransport`,
-відхиляється. Для власних хмарних середовищ agent-device поле `client` передає
-область бронювання, яку повернув `leases.allocate`: `tenant`, `runId`,
-`leaseId`, `leaseBackend` і `leaseProvider`. Команда без області бронювання
-повертається до локальних пристроїв. Бронювання без `daemon` підключається до
-локального демона (у `client.stateDir` або в стандартній директорії стану
-agent-device, якщо `stateDir` не задано). Воркер ніколи не запускає демон
-провайдера сам: додайте `agent-device` тієї самої версії, що й у рушія, в
-залежності й викличте `ensureDaemon(stateDir ? { stateDir } : undefined)` до
-повернення з `acquire`, як це робить `agentDeviceLeases()`.
+`session`, `daemonBaseUrl`, `daemonAuthToken`, `daemonTransport`,
+`coordinateUnit` або `coordinateDensity`, відхиляється. Для власних хмарних
+середовищ agent-device поле `client` передає область бронювання, яку повернув
+`leases.allocate`: `tenant`, `runId`, `leaseId`, `leaseBackend` і
+`leaseProvider`. Команда без області бронювання повертається до локальних
+пристроїв. Бронювання без `daemon` підключається до локального демона (у
+`client.stateDir` або в стандартній директорії стану agent-device, якщо
+`stateDir` не задано). Воркер ніколи не запускає демон провайдера сам: додайте
+`agent-device` тієї самої версії, що й у рушія, в залежності й викличте
+`ensureDaemon(stateDir ? { stateDir } : undefined)` до повернення з `acquire`,
+як це робить `agentDeviceLeases()`.
 
 **`daemon.baseUrl`** має використовувати `https`, або `http` на
 loopback-адресі. Воркер відхиляє звичайний `http` для іншого хоста, щоб токен
@@ -757,6 +831,24 @@ loopback-адресі. Воркер відхиляє звичайний `http` �
 запуск спроби. Якщо помилка виникає в `stop`, ранер повторює виклик ще раз
 наприкінці спроби. Імпортуйте `ProviderRecording` і `ProviderRecordContext` із
 `@e2e-dev/mobile`.
+
+**`storage`** є необов'язковим (`DeviceProviderStorage`: `{ get, set, clear }`).
+Якщо його задано, хендли, відкриті на заброньованих пристроях провайдера,
+оголошують `storage` (`EngineStorageData`: `{ data: Blob, expiresAt?: string }`),
+що вмикає `test.setup`, `session.save()`, `{ session }` і виклики `@e2e-dev/core`
+`context.storage.get()` / `launch(engine, { app, storage })`. Як і `record`, ці
+хуки виконуються у процесі воркера лише з переданими полями `DeviceLease` і
+`DeviceStorageContext`, який містить `platform`, `appId`, `runId`, `targetName`,
+`env`, `timeoutMs`, `signal` і `onMutate`. Щойно рушій викликає `get()` або
+`set()` провайдера, він викликає `clear()` під час закриття хендла, навіть якщо
+хук завершився помилкою. Якщо очищення не вдалося, рушій повторює спробу під
+час наступного запуску або завершення роботи воркера. Викликайте
+`context.onMutate?.()` перед зміною даних застосунку, щоб рушій одразу скинув
+застарілі посилання на екран. Метод `set()` має повністю замінити збережені
+дані застосунку й залишити застосунок закритим. Провайдери мають поводитися з
+`EngineStorageData` як з обліковими даними: ніколи не зберігайте, не кешуйте,
+не логуйте й не виводьте байти сховища в повідомленнях про помилки. Якщо
+`storage` не задано, бронювання цього провайдера не мають `storage`.
 </Accordion>
 
 <Accordion title="Приклад: провайдер для API сесій">
@@ -764,6 +856,7 @@ loopback-адресі. Воркер відхиляє звичайний `http` �
 демон не стане доступним, і зупинити її.
 
 ```ts title="device-provider.ts" expandable
+import { setTimeout as delay } from 'node:timers/promises';
 import type { DeviceProvider } from '@e2e-dev/mobile';
 
 /**
@@ -771,13 +864,23 @@ import type { DeviceProvider } from '@e2e-dev/mobile';
  * session. Replace the three requests with your service's API.
  */
 export function hostedDevices(options: { serviceUrl: string; image: string }): DeviceProvider {
+  async function stop(id: string, token: string, signal: AbortSignal) {
+    const response = await fetch(`${options.serviceUrl}/sessions/${id}/stop`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    if (!response.ok) throw new Error(`could not stop session ${id}: HTTP ${response.status}`);
+  }
+
   return {
     name: 'hosted-devices',
     async acquire(request) {
       const token = request.env['DEVICE_SERVICE_TOKEN'];
       if (token === undefined || token === '') throw new Error('DEVICE_SERVICE_TOKEN is not set');
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-      // 1. Ask for a device; name the session after the run so it can be found later.
+      // If the run is cancelled during creation, we still need the session ID to stop it.
+      request.signal.throwIfAborted();
       const created = await fetch(`${options.serviceUrl}/sessions`, {
         method: 'POST',
         headers,
@@ -786,30 +889,34 @@ export function hostedDevices(options: { serviceUrl: string; image: string }): D
           image: options.image,
           name: `e2e ${request.runId} ${request.targetName} ${request.slot + 1}/${request.slots}`,
         }),
-        signal: request.signal,
+        signal: AbortSignal.timeout(60_000),
       });
       if (!created.ok) throw new Error(`device service: HTTP ${created.status}`);
       const { id } = (await created.json()) as { id: string };
-      // 2. Wait until the session exposes its agent-device daemon.
-      for (;;) {
-        const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
-        const session = (await response.json()) as { status: string; daemonUrl?: string; daemonToken?: string; viewerUrl?: string };
-        if (session.status === 'ready' && session.daemonUrl !== undefined) {
-          if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
-          return { id, daemon: { baseUrl: session.daemonUrl, authToken: session.daemonToken } };
+      try {
+        for (;;) {
+          request.signal.throwIfAborted();
+          const response = await fetch(`${options.serviceUrl}/sessions/${id}`, { headers, signal: request.signal });
+          if (!response.ok) throw new Error(`device service: HTTP ${response.status}`);
+          const session = (await response.json()) as { status: string; daemonUrl?: string; daemonToken?: string; viewerUrl?: string };
+          if (session.status === 'ready' && session.daemonUrl !== undefined) {
+            if (session.viewerUrl !== undefined) request.log(`watch at ${session.viewerUrl}`);
+            const auth = session.daemonToken === undefined ? {} : { authToken: session.daemonToken };
+            return { id, daemon: { baseUrl: session.daemonUrl, ...auth } };
+          }
+          if (session.status !== 'starting') throw new Error(`device service: session ${id} is ${session.status}`);
+          await delay(5_000, undefined, { signal: request.signal });
         }
-        if (session.status !== 'starting') throw new Error(`device service: session ${id} is ${session.status}`);
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      } catch (cause) {
+        // Until acquire returns a lease, the engine cannot call release for this session.
+        await stop(id, token, AbortSignal.timeout(30_000)).catch((cleanup: unknown) => {
+          throw new AggregateError([cause, cleanup], `${String(cause)}\n${String(cleanup)}`, { cause });
+        });
+        throw cause;
       }
     },
     async release(lease, context) {
-      // 3. Stop the session; the run waits for this within cleanupTimeout.
-      const token = context.env['DEVICE_SERVICE_TOKEN'] ?? '';
-      await fetch(`${options.serviceUrl}/sessions/${lease.id}/stop`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        signal: context.signal,
-      });
+      await stop(lease.id, context.env['DEVICE_SERVICE_TOKEN'] ?? '', context.signal);
     },
   };
 }
@@ -872,11 +979,11 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 
 | У вебі | На пристрої |
 | --- | --- |
-| `app.open('/path')` і дія агента `navigate` | Немає ані URL застосунку, ані `navigate`. `app.open()` запускає `app.bundleId` заново, а `context.openLink(url)` відкриває в ньому посилання. Із [`app.linkBase`](/reference/config#linkbase) виклик `app.open('/path')` відкриває шлях як посилання |
-| `test.setup` зберігає сесію, `session:` відновлює її | Недоступно. У симулятора немає переносного снепшоту сесії, тож виконуйте вхід у кожному тесті або готуйте стан застосунку наперед |
+| `screen.navigate('/path')` і дія агента `navigate` | Немає URL застосунку. `app.open()` запускає `app.bundleId` заново, а `screen.navigate(url)` відкриває в ньому deep link або вебпосилання. Із [`app.linkBase`](/reference/config#linkbase) виклик `screen.navigate('/path')` відкриває шлях як посилання |
+| `test.setup` зберігає сесію, `session:` відновлює її | Локальні симулятори iOS (контейнер застосунку, App Groups, налаштування, загальний keychain симулятора) і локальні емулятори чи пристрої Android (`/data/data/<package>` через `run-as` для debuggable-збірок або root на емуляторах Google APIs), а також будь-який `DeviceProvider`, що реалізує `storage`. Потрібен заздалегідь встановлений застосунок із reverse-DNS `app.bundleId`. Вбудований локальний бекенд не підтримує фізичні пристрої iOS (`DeviceProvider` із `storage` сам визначає підтримувані пристрої); хмарні провайдери без `storage` не можуть зберігати сесії. |
 | Введення секретів | `type_secret` і `screen.getByLabel(...).fill(secret)` вводять оголошені секрети в захищені поля |
 | `--video` записує скринкаст WebM | `--video` записує MP4 екрана пристрою (`videoTouches: true` показує тапи) або зберігає власний запис провайдера пристроїв |
-| Кеш прив'язується до шляху сторінки | Кеш прив'язується до розташування `<bundle id> / <screen title>`, де заголовок береться з панелі навігації на iOS і з панелі інструментів на Android |
+| Кеш прив'язується до шляху сторінки | Кеш прив'язується до `<bundle id> / <screen title>`. На iOS використовується заголовок панелі навігації або, коли її немає, [верхній заголовок](/reference/mobile#replay-cache-on-a-device). На Android береться заголовок панелі інструментів |
 
 ### Відомі обмеження пристроїв
 
@@ -890,7 +997,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
   `filter({ has })` і вкладені в нього запити нічого не знаходять, а
   `filter({ hasNot })` залишає кожен такий рядок, включно з тим, який ви хотіли
   виключити. Обмежуйте область пошуку компонентом `ScrollView` екрана
-  (`context.locator('role=scroll-area')`) або призначте дочірнім елементам
+  (`screen.locator('role=scroll-area')`) або призначте дочірнім елементам
   test ID.
 - Клікабельний елемент у Jetpack Compose розміром менше ніж 48dp відображається
   в дереві як дві кнопки, а тап падає з помилкою
@@ -903,7 +1010,7 @@ export function cloudDevices(options: { provider: string; plugin: string; device
   залишаються видимими, так само як і поле у фокусі. Контейнер залишається
   видимим, доки хоча б один його дочірній елемент видно над клавіатурою. На
   інших перекритих вузлах `toBeVisible()` падає, а тап по них завершується
-  помилкою `ACTION_FAILED`. Спершу викличте `context.dismissKeyboard()` або
+  помилкою `ACTION_FAILED`. Спершу викличте `screen.keyboard.dismiss()` або
   прокрутіть вузол у видиму область. Див.
   [Видимість](/reference/mobile#visibility).
 - Виклики `doubleTap()` і `screen.doubleTapAt()` на iOS виконують два тапи з
@@ -915,6 +1022,41 @@ export function cloudDevices(options: { provider: string; plugin: string; device
   Android 16) методи `context.clipboard()` і `context.setClipboard()` викидають
   `UNSUPPORTED_CAPABILITY`. Щоб перевірити копіювання, вставте текст у поле й
   прочитайте його значення.
+- На симуляторах iOS механізм `test.setup` / `session` створює снепшот бази
+  keychain симулятора разом із контейнером застосунку. Використовуйте окремі
+  тестові симулятори, а не симулятори з особистими акаунтами.
+- Відновлення мобільної сесії виконується під час запуску спроби, ще до
+  фікстур, які викликають `app.install()`. Задайте в `app.bundleId`
+  ідентифікатор бандлу або ім'я пакета (не відображувану назву) і встановіть
+  застосунок на пристрій кожного воркера заздалегідь (не передавайте
+  `{ reinstall: true }` у фікстурі після відновлення).
+- І збереження (`session.save()`), і відновлення (`{ session }`) очищають
+  збережений стан застосунку після завершення спроби (на локальних симуляторах
+  iOS це також скидає keychain симулятора; на локальних пристроях Android
+  захоплення й очищення охоплюють лише `/data/data/<package>`, без зовнішнього
+  сховища застосунку, `/data/user_de/0/<package>` або акаунтів Android
+  `AccountManager`, тож очищайте їх окремо, якщо застосунок зберігає там
+  облікові дані; `DeviceProvider` із `storage` визначає власне очищення через
+  `clear`), щоб дані входу не потрапили в наступний тест без сесії на цьому ж
+  воркері.
+- На Android має бути активним користувач 0. Ключі Keystore прив'язані до
+  пристрою й не експортуються: застосунки з `expo-secure-store`,
+  `EncryptedSharedPreferences` або `react-native-keychain` розшифровують
+  відновлені сесії лише на тому самому емуляторі. Використовуйте `workers: 1`
+  для основного пристрою та виконуйте вхід окремо на будь-якому другому
+  пристрої, відкритому через [`launch`](/reference/context#launch).
+  Незашифровані сховища (`SharedPreferences`, `AsyncStorage`, SQLite, MMKV,
+  WebView) переносяться між емуляторами. Захоплення на Android зупиняє
+  застосунок (`am force-stop --user 0`) перед архівуванням
+  `/data/data/<package>`, щоб бази SQLite та їхні WAL-файли утворили
+  узгоджений снепшот. Після цього пристрій опиняється на головному екрані
+  (launcher). Викликайте `session.save()` наприкінці `test.setup` (або знову
+  викличте `app.open()` перед подальшими перевірками екрана).
+- Коли `AGENT_DEVICE_DAEMON_BASE_URL` вказує для таргета без провайдера на
+  віддалений демон agent-device, відкриті хендли не містять `storage`, щоб
+  локальний бекенд не зачіпав пристрої на іншому хості (тому `session.save()` і
+  `{ session }` завершуються з `UNSUPPORTED_CAPABILITY`); для віддалених
+  демонів використовуйте `DeviceProvider` із `storage`.
 - На iPhone Duo параметр `--video` записує той дисплей, який був активний на
   початку запису. Коли `context.fold` переносить застосунок на інший дисплей,
   на решті відео буде чорний екран.
@@ -929,7 +1071,17 @@ export function cloudDevices(options: { provider: string; plugin: string; device
 раз. Якщо проблема повторюється, зупиніть демон і перезавантажте симулятор
 командами нижче.
 
-**`context.installApp()` не може визначити пакет Android.** Якщо agent-device не
+**`app.open()` завершується помилкою `TEST_SETUP_FAILED`, бо застосунок
+відсутній.** Перевірте ідентифікатор бандлу. Якщо ваш провайдер пристроїв не
+встановлює збірку сам, використайте фікстуру рівня тесту з
+[`auto: true`](/fixtures#run-a-fixture-for-every-test), щоб встановити її перед
+`app.open()`. Викликайте `app.install(path)` один раз на пристрій і
+запам'ятовуйте кожен `context.metadata.deviceId` після успішного встановлення.
+Якщо в таргеті задано [`app.appPath`](#point-at-your-app), шлях можна не
+передавати. ([Деякі запуски iOS](/reference/mobile#the-app-under-test) досі
+повертають `ENGINE_FAILURE`.)
+
+**`app.install()` не може визначити пакет Android.** Якщо agent-device не
 зміг прочитати маніфест APK, задайте `app.bundleId` явно у вашому конфігу або
 експортуйте `ANDROID_HOME` і перезапустіть демон agent-device.
 

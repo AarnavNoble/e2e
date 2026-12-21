@@ -1,7 +1,7 @@
 ---
 title: Migrasi ke e2e
 sidebarTitle: Ikhtisar
-description: "Migrasikan rangkaian tes Playwright, Cypress, Selenium, Appium, Detox, Maestro, atau TesterArmy ke e2e satu tes demi satu tes, secara manual atau dengan coding agent."
+description: "Migrasikan rangkaian tes Playwright, Cypress, Selenium, Appium, Detox, Espresso, Maestro, XCUITest, atau TesterArmy ke e2e satu tes demi satu tes. Pilih langganan yang ada, provider lain, atau locator saja sebelum penyiapan."
 ---
 
 Panduan migrasi memetakan konfigurasi, API, dan perintah sebuah test runner ke
@@ -10,6 +10,16 @@ direncanakan, yang belum punya tanggal, dan yang sengaja tidak disertakan e2e,
 beserta solusi sementara bila ada. Tes tanpa solusi sementara tetap berada di
 runner lama. Pertahankan rangkaian tes lama terpasang selama Anda memindahkan
 satu tes demi satu tes, agar kedua rangkaian tetap hijau.
+
+Untuk langkah agent, Anda dapat memakai [langganan](/subscriptions) yang sudah
+ada seperti Claude Code, Codex, atau GitHub Copilot tanpa API key terpisah.
+Model lokal atau API key juga bisa dipakai.
+
+Jika Anda bermigrasi dengan coding agent, minta agent mempertahankan provider
+yang sudah Anda pilih atau konfigurasikan. Jika Anda belum memilih, agent harus
+menanyakan login mana yang akan dipakai dan menunggu jawaban Anda sebelum
+menulis konfigurasi atau tes. Minta secara eksplisit untuk memakai locator saja
+bila ingin melewati penyiapan agent.
 
 ## Pilih runner Anda
 
@@ -29,8 +39,14 @@ satu tes demi satu tes, agar kedua rangkaian tetap hijau.
   <Card title="Detox" icon="/images/integrations/detox.png" href="/migrate/detox">
     Mobile. Build aplikasi dan testID Anda, tanpa kerangka kerja Detox.
   </Card>
+  <Card title="Espresso" icon="/images/integrations/espresso.png" href="/migrate/espresso">
+    Android. APK dan view ID Anda yang sudah ada, tanpa APK instrumentasi atau IdlingResource.
+  </Card>
   <Card title="Maestro" icon="/images/integrations/maestro.svg" href="/migrate/maestro">
     Mobile. Flow YAML menjadi tes TypeScript.
+  </Card>
+  <Card title="XCUITest" icon="/images/integrations/xcuitest.png" href="/migrate/xcuitest">
+    iOS. Tes UI Swift menjadi tes TypeScript, dengan build `.app` dan identifier Anda yang sudah ada.
   </Card>
   <Card title="TesterArmy" icon="/images/integrations/testerarmy.png" href="/migrate/testerarmy">
     Web dan mobile. Tes tersimpan menjadi langkah agent di repositori Anda.
@@ -58,37 +74,16 @@ Setiap panduan mengikuti langkah yang sama:
 
 ## Biarkan agent memigrasikan rangkaian tes
 
-Untuk memindahkan satu tes dengan coding agent, salin prompt agent di bagian
-atas panduan runner Anda. Untuk migrasi yang berlangsung lintas banyak sesi,
-pasang skill `migrate-to-e2e`, yang juga disertakan
-[plugin e2e](/coding-agents#install-the-skill):
+Salin prompt agent di bagian atas panduan runner Anda, atau pasang skill `e2e`
+(`npx e2e init` atau `npx skills add e2e-inc/e2e`) lalu minta coding agent Anda
+mem-porting satu bagian demi satu bagian.
 
-<CodeGroup>
-```bash npm
-npx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash pnpm
-pnpm dlx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-
-```bash bun
-bunx skills add e2e-inc/e2e --skill migrate-to-e2e
-```
-</CodeGroup>
-
-Lalu minta agent menjalankan `/migrate-to-e2e`. Skill ini memindahkan
-rangkaian tes satu bagian per sesi, dan rangkaian tes lama tetap berjalan di
-samping tes baru, sehingga Anda bisa berhenti setelah sesi mana pun.
-
-- Skill membaca panduan migrasi untuk runner Anda terlebih dahulu, lalu
-  memindahkan bagian yang Anda pilih dan menjalankan setiap tes hasil porting
-  tiga kali di setiap target.
-- File `MIGRATION.md` mencatat kemajuan untuk sesi berikutnya.
-- Skill bertanya dulu, dan hanya bila Anda setuju, menanam bug sementara di
-  aplikasi, seperti total checkout yang salah, lalu memeriksa apakah kedua
-  rangkaian tes gagal karenanya.
-- Skill menghapus tes lama hanya setelah Anda mengonfirmasi.
+- Skill `e2e` mengarahkan agent ke panduan migrasi bawaan di bawah
+  `node_modules/e2e/docs/migrate/` untuk runner Anda.
+- Biarkan rangkaian tes lama tetap berjalan di samping tes e2e yang baru, agar
+  kedua rangkaian tetap hijau setelah setiap bagian.
+- Hapus tes lama hanya ketika Anda mengonfirmasi bahwa tes hasil porting
+  menggantikannya.
 
 ## Migrasi dari runner tanpa panduan
 

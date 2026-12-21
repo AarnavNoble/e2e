@@ -14,7 +14,7 @@ keywords: [browser, Chromium, Firefox, WebKit, Safari]
 
 ## Uygulamanı başlat
 
-Uygulamanın URL'sini target'ın `app` alanında ayarla. `app.open('/path')` bu
+Uygulamanın URL'sini target'ın `app` alanında ayarla. `screen.navigate('/path')` bu
 URL'ye göre çözülür:
 
 ```ts title="Target fragment"
@@ -127,7 +127,7 @@ URL'leri değiştiğinde yeniden oynatma önbelleği anahtarlarını sabit tutar
 worker'ları engeller.
 </Note>
 
-HTTP basic auth için `basicAuth` kullan. `app.url` adresinden ve `credentialOrigins`
+HTTP basic auth için `app.basicAuth` ayarla. `app.url` adresinden ve `credentialOrigins`
 içindeki her origin'den gelen bir `401` yanıtını karşılar (WebKit'te, bunlardan
 biri varsayılan bir port ya da IPv6 host kullanıyorsa her origin'den). Parolayı
 `secrets` altında tanımla ve `secrets.get(name)` ile geç; böylece e2e onu
@@ -141,23 +141,23 @@ import { web } from '@e2e-dev/web';
 export default {
   targets: [
     {
-      engine: web({
+      engine: web(),
+      app: {
+        url: 'https://staging.example.com',
         basicAuth: { username: 'preview', password: secrets.get('previewPassword') },
-      }),
-      app: { url: 'https://staging.example.com' },
+      },
     },
   ],
   secrets: { previewPassword: () => process.env.PREVIEW_PASSWORD ?? '' },
 } satisfies E2EConfig;
 ```
 
-Düz metin parolalar da çalışır, ancak yalnızca `secrets.get()` ile verilen
-parolalar maskelenir.
+Düz metin bir parola da çalışır ve aynı şekilde maskelenir.
 
 ## Viewport'lar
 
 Bir test paketini belirli bir boyutta çalıştırmak için target'a bir viewport ver
-ya da test sırasında `browser.setViewport()` çağır. Ajan, boyutu
+ya da test sırasında `context.setViewport()` çağır. Ajan, boyutu
 [`resize_viewport`](/reference/agent#action-tools) aracıyla değiştirir.
 
 ### Target başına tek boyut
@@ -216,31 +216,32 @@ gösterecek olan barındırılan bir tarayıcıda kullan:
 ```
 
 Yerel bir headed başlatma küçük bir pencere açar. Barındırılan bir tarayıcı,
-servisten istediğin pencere boyutunu kullanır. `browser.setViewport` yine de
+servisten istediğin pencere boyutunu kullanır. `context.setViewport` yine de
 çalışır.
 
 ### Test sırasında yeniden boyutlandır
 
-`browser.setViewport`, denemenin geri kalanı için sayfayı yeniden boyutlandırır;
-`app.restart()` ve `app.clearState()` sonrasında da geçerlidir. Tek bir test bir
-yerleşimi yeniden boyutlandırmadan önce ve sonra kontrol ediyorsa kullan:
+`context.setViewport`, denemenin geri kalanı için sayfayı yeniden boyutlandırır;
+`app.open({ restart: true })` ve `context.storage.clear()` sonrasında da geçerlidir.
+Tek bir test bir yerleşimi yeniden boyutlandırmadan önce ve sonra kontrol
+ediyorsa kullan:
 
 ```ts
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('the menu collapses on a narrow screen', async ({ app, screen, browser }) => {
-  await app.open('/');
+test('the menu collapses on a narrow screen', async ({ screen, context }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('navigation')).toBeVisible();
 
-  await browser.setViewport({ width: 390, height: 844 });
+  await context.setViewport({ width: 390, height: 844 });
   await expect(screen.getByRole('button', 'Menu')).toBeVisible();
   await expect(screen.getByRole('navigation')).toBeHidden();
 });
 ```
 
 İlk sayfayı o boyutta, önce masaüstü render'ı olmadan yüklemek için bunu
-`app.open` öncesinde çağır.
+`screen.navigate` öncesinde çağır.
 
 ### Ajan ne görür
 
@@ -262,8 +263,8 @@ kontrol et.
 [`targets`](/reference/test#targets) içinde target'ları adlandır:
 
 ```ts
-test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen }) => {
-  await app.open('/');
+test('the sidebar stays open', { targets: ['desktop'] }, async ({ screen }) => {
+  await screen.navigate('/');
   await expect(screen.getByRole('complementary')).toBeVisible();
 });
 ```
@@ -272,9 +273,11 @@ test('the sidebar stays open', { targets: ['desktop'] }, async ({ app, screen })
 
 Dar bir viewport yalnızca duyarlı yerleşimi test eder. Tarayıcı hâlâ bir
 masaüstü tarayıcısıdır: ölçek çarpanı 1, masaüstü işaretçisi ve her zamanki
-user agent'ı. Dokunmatik emülasyonu yapmaz. Bir simülatörde ya da emülatörde test
-etmek için [mobil motoru](/mobile) kullan. Karanlık mod ve azaltılmış hareket
-için bkz. [medya emülasyonu](/reference/web#media-emulation).
+user agent'ı. Chromium'da dokunmatik ekran öykünmek için
+[`web({ touchscreen: true })`](/reference/web#touchscreen) ya da bir
+simülatörde veya emülatörde test etmek için [mobil motoru](/mobile) kullan.
+Karanlık mod ve azaltılmış hareket için bkz.
+[medya emülasyonu](/reference/web#media-emulation).
 
 Bir video, kayıt başladığında sayfanın sahip olduğu boyutu korur. Tek bir sabit
 boyut için `web({ screencast: { size } })` ayarla. [Kernel](/integrations/kernel#recordings)
@@ -313,8 +316,8 @@ sekmeyi döndürür.
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
-test('pays in the checkout popup', async ({ app, screen, context }) => {
-  await app.open('/cart');
+test('pays in the checkout popup', async ({ screen, context }) => {
+  await screen.navigate('/cart');
   const checkout = await context.waitForScreen(() => screen.getByRole('button', 'Pay').tap());
   await checkout.getByLabel('Card number').fill('4242 4242 4242 4242');
   await checkout.getByRole('button', 'Confirm').tap();
@@ -324,13 +327,14 @@ test('pays in the checkout popup', async ({ app, screen, context }) => {
 });
 ```
 
-Popup'ta her `screen` sorgusu ve eylemi ile `title()`, `url()`, `goto()`,
-`evaluate()` ve `close()` kullanılabilir. Popup arka planda çalışır; hiçbir
-şey sekme değiştirmez. `context.screens()` açık sekmeleri listeler, `context.newScreen()`
-boş bir sekme açar.
+Popup'ta `screen` nesnesinin sahip olduğu her şey (`navigate()`, `keyboard` ve
+`evaluate()` gibi) ile `title()`, `url()` ve `close()` kullanılabilir. Popup
+arka planda çalışır; hiçbir şey sekme değiştirmez. `context.screens()` açık
+sekmeleri listeler, `context.newScreen(url)` ise bir sekme açar (URL
+verilmezse boş).
 
-Ajan ve `browser`, hâlâ ilk sekme olan etkin sekmede çalışır. Popup'ta çalışması
-gereken bir `agent.act` öncesinde `checkout.activate()` çağır. Bkz.
+Ajan etkin sekmede çalışır. Burada etkin sekme hâlâ ilk sekmedir. Popup'ta
+çalışması gereken bir `agent.act` öncesinde `checkout.activate()` çağır. Bkz.
 [`context` başvurusu](/reference/context).
 
 ## Sıradaki adımlar

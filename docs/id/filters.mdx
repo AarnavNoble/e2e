@@ -10,8 +10,9 @@ import { Video } from '../snippets/video.jsx';
 Dengan `--changed-since <ref>`, filter tes menyisihkan tes yang tidak dapat
 terpengaruh oleh perubahan sejak ref itu, dan menjalankan file tes yang paling
 mungkin gagal lebih dulu. Filter keputusan menanyakan
-[model keputusan](/decision-models), seperti Jev, tentang setiap tes. Tanpa
-flag ini, seperti di `main` dan secara lokal, semua tes dijalankan.
+[model keputusan](/decision-models), seperti Jev, tentang setiap tes. Jika CI
+sudah memilih file tes dari diff pull request, Anda dapat
+[meneruskan seleksi tersebut sebagai JSON](#use-a-selection-from-ci).
 
 <Video>
   <video src="/images/filters.mp4" aria-label="Dua eksekusi berdampingan. Dengan --changed-since, filter keputusan menyisihkan 25 dari 27 tes dan eksekusi lolos dalam 12 detik. Eksekusi penuh masih berjalan setelah 30 detik." muted loop playsInline controls />
@@ -82,6 +83,18 @@ diprioritaskan lebih dulu. Memerlukan `ai` 7.0.134+.
 `@ai-sdk/typesafe-ai` dengan `TYPESAFE_AI_API_KEY`). Berikan `providerOptions`
 untuk pengaturan gateway seperti `{ gateway: { zeroDataRetention: true } }`.
 
+Secara bawaan, diff di atas 60 kB menjalankan semua tes. Mengaktifkan long
+context Jev menaikkan batas diff menjadi 450 kB dan batas gabungan untuk diff
+dan file tes per panggilan dari 80 kB menjadi 600 kB. TypeSafe menyatakan mode
+ini lebih lambat dan kurang akurat.
+
+```ts
+decisionFilter({
+  model: typeSafeAi.decisionModel('jev-latest'),
+  providerOptions: { typesafe: { longContext: true } },
+});
+```
+
 ## Pratinjau secara lokal
 
 <CodeGroup>
@@ -105,7 +118,7 @@ diff.
 
 ## Yang selalu dijalankan
 
-- Seluruh rangkaian tes setiap kali `--changed-since` tidak diberikan (atau
+- Semua tes yang dipilih setiap kali `--changed-since` tidak diberikan (atau
   tidak ada yang berubah sejak merge base).
 - Eksekusi ulang `--last-failed` dan eksekusi ulang `--watch` berikutnya.
 
@@ -113,7 +126,7 @@ Filter keputusan juga selalu menjalankan:
 
 - Tes apa pun yang file tes, file penyiapan, atau screenshot tersimpannya
   berubah.
-- Seluruh rangkaian tes setiap kali `e2e.config.*` atau lockfile dependensi
+- Semua tes yang dipilih setiap kali `e2e.config.*` atau lockfile dependensi
   berubah (seperti `pnpm-lock.yaml`, `Podfile.lock`, `gradle.lockfile`,
   `Gemfile.lock`, `go.sum`, `Cargo.lock`, atau `libs.versions.toml`).
 
@@ -194,6 +207,43 @@ on:
       - run: npx e2e run ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'all-tests') && format('--changed-since origin/{0}', github.base_ref) || '' }}
 ```
 
+## Gunakan seleksi dari CI
+
+Buat job CI Anda menulis file tes yang terpengaruh oleh pull request ke
+`selection.json` di root proyek. Salin jalur `file` persis seperti dari
+`e2e list --reporter json`.
+
+```json title="selection.json"
+{ "include": ["tests/login.e2e.ts", "tests/checkout.e2e.ts"] }
+```
+
+Pratinjau dan jalankan seleksi tanpa riwayat git atau model keputusan.
+CI melewati pemeriksaan `.only` pada file yang disisihkan. Untuk memeriksa
+seluruh rangkaian tes lebih dulu, jalankan `e2e list` tanpa argumen file atau
+`--selection`.
+
+<CodeGroup>
+```bash npm
+npx e2e list --selection selection.json
+npx e2e run --selection selection.json
+```
+
+```bash pnpm
+pnpm exec e2e list --selection selection.json
+pnpm exec e2e run --selection selection.json
+```
+
+```bash bun
+bunx e2e list --selection selection.json
+bunx e2e run --selection selection.json
+```
+</CodeGroup>
+
+Daftar kosong tidak memilih tes apa pun. Jika Anda memperkirakan daftar kosong,
+teruskan [`--pass-with-no-tests`](/reference/cli#flags). Dalam kode, teruskan
+objek yang sama ke [`list` dan `run`](/reference/runner#list) sebagai
+`selection`.
+
 ## Tulis filter sendiri
 
 Filter adalah `{ name, filter }`: `filter` menerima tes dan perubahan, lalu
@@ -269,7 +319,7 @@ export default {
 - Simpan pekerjaan pemfilteran di dalam `filter()`, bukan di tingkat atas
   modul, karena proses worker juga mengimpor file konfigurasi Anda.
 
-Lihat [`TestFilter`](/reference/config#filters) untuk tipenya.
+Lihat [`filters`](/reference/config#filters) untuk setiap field.
 
 ## Selanjutnya
 

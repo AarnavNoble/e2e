@@ -59,9 +59,9 @@ agent](/agent-steps) menjelaskan langkah secara lengkap.
   dideklarasikan pada tool bawaan yang memiliki kolom, tidak akan dijalankan.
   Model menerima penolakan sebagai hasil pemanggilan lalu mencoba lagi.
 - Runner tidak pernah mengevaluasi teks model sebagai kode, selector, perintah
-  shell, atau konfigurasi. Satu-satunya pengecualian adalah server MCP dengan
-  [`run_code`](/reference/mcp#run_code): tool ini menjalankan JavaScript
-  coding agent di proses Node server tanpa pembatasan, dengan kewenangan setara
+  shell, atau konfigurasi. Satu-satunya pengecualian adalah
+  [`run_code`](/reference/mcp#run_code) di `e2e mcp` dan `e2e session`: tool ini menjalankan JavaScript
+  coding agent di server MCP, daemon sesi terpisah, atau proses worker tes yang ditahan tanpa pembatasan, dengan kewenangan setara
   file tes. Nilai secret terkonfigurasi yang sama persis akan disamarkan dari
   hasil `run_code`. Ini bukan batas keamanan: kode tersebut dapat membaca
   semua secret dan kredensial terkonfigurasi dari file konfigurasi,
@@ -281,6 +281,7 @@ agent bawaan, serta tujuan `e2e explore`.
 | Panjang minimum | Nilai statis yang lebih pendek dari 6 karakter menghasilkan `INVALID_CONFIG`. Provider yang mengembalikan nilai sependek itu menyebabkan pengisian gagal. |
 | Assertion | Tidak terpengaruh. Penyamaran hanya mengubah hal yang dilaporkan runner. |
 | Entri cache | e2e menyamarkan secret yang sudah diketahui ketika langkah direkam. Nilai yang baru diketahui kemudian dapat tetap tercatat di cache. |
+| Trace jaringan | Eksekusi web yang di-trace mencatat URL permintaan (dengan userinfo, query string, dan fragmen yang dihapus), waktu, serta isi respons 4xx/5xx tidak terkompresi yang dibatasi ukurannya; isi respons 2xx/3xx tidak pernah direkam. Attempt yang tidak menyimpan trace, seperti attempt yang lulus di bawah bawaan `trace: 'retain-on-failure'`, tetap menyimpan metadata permintaan di `report.json` tetapi membuang isi respons 4xx/5xx. Penyamaran hanya mencocokkan nilai `Secret` yang terdaftar dan kunci provider, jadi daftarkan nilai sensitif apa pun yang dapat muncul di jalur URL atau isi error 4xx/5xx sebagai `Secret`. Menyetel `trace: 'off'` menghentikan perekaman isi respons dan event jaringan langkah 2xx/3xx; permintaan yang gagal dan respons 4xx/5xx tetap mencatat jalur URL yang telah dibersihkan di `appLog` (`report.json`). |
 
 ### Kunci provider
 
@@ -448,6 +449,15 @@ identitas, dan waktu kedaluwarsa; byte blob tidak memuat informasi itu. Salinan
 muat ulang akan memulihkan tanpa pemeriksaan tersebut. Jika app menampilkan
 nilai tersimpan, berikan secret itu juga ke context pemulih.
 
+Pada simulator iOS lokal, snapshot mobile menyertakan database keychain
+(`keychain-2-debug.db`) yang digunakan bersama oleh semua aplikasi. Gunakan simulator
+tes khusus tanpa akun pribadi. Kunci Android Keystore tetap berada di perangkat.
+Saat tes atau context yang menyimpan atau memulihkan storage mobile ditutup,
+engine menghapus data aplikasi yang tercakup dan mereset keychain simulator iOS.
+Jika pembersihan gagal, engine melaporkan error tersebut dan mencoba ulang sebelum digunakan kembali.
+Jika percobaan ulang juga gagal, kredensial dapat tertinggal di perangkat. Bersihkan perangkat sebelum
+digunakan kembali.
+
 ### Kepercayaan cache
 
 Entri cache memutar ulang tindakan tanpa model dan tidak ditandatangani.
@@ -476,12 +486,13 @@ konfigurasikan.
 
 | Path | Isi | Penyamaran |
 | --- | --- | --- |
-| `report.json` | Rekaman run. Error, kutipan penalaran, dan ringkasan tindakan diproses oleh penyamar. | complete |
+| `report.json` | Rekaman eksekusi. Error, kutipan penalaran, ringkasan tindakan, dan kutipan isi respons 4xx/5xx dari attempt yang menyimpan trace-nya (hanya secret terdaftar; isi 2xx/3xx tidak pernah direkam) diproses oleh penyamar. | complete |
 | `results/<test>/trace.md` | Halaman trace yang dibuat dari laporan tersamar. | complete |
 | `results/.../*.png` | Screenshot dengan kolom aman disamarkan. | complete |
 | `results/.../*.webm`, `*.mp4` | Video, diaktifkan melalui `video` atau `--video`. | incomplete |
 | `results/.../downloads/*` | File yang disajikan aplikasi. Lihat [Unduhan](#downloads). | complete or incomplete |
 | `results/.../screen-at-failure.txt` | Tree tersamar pada saat kegagalan. | complete |
+| `results/.../logs/*.jsonl` | Data yang disimpan oleh [`app.logs`](/reference/app#logs) dan [`app.errors`](/reference/app#errors), untuk attempt yang menyimpan trace-nya. Disamarkan saat attempt berakhir. | complete |
 | `ai-trace.json` | Semua pemanggilan model kecuali milik filter tes; diaktifkan dengan `--ai-trace`. Prompt yang disimpan sama dengan prompt tersamar yang dilihat model. Byte gambar inline, serta nilai biner seperti `Buffer` atau `Uint8Array` pada output pemanggilan atau hasil tool, diganti dengan ukurannya. | as the prompt |
 | `sessions/<runId>/` | Sesi terenkripsi yang dihapus saat pembersihan. | encrypted |
 | `videos/<session>/*.webm`, `*.mp4` | Video yang direkam sesi `e2e mcp` dengan `start_recording`, disimpan sampai Anda menghapusnya. Tidak pernah diteruskan ke `artifacts.store`. | none |
@@ -495,7 +506,7 @@ penyamaran unduhan, beserta label `redaction` yang dicatat laporan.
 
 | Tujuan | Kapan |
 | --- | --- |
-| `eu.i.posthog.com` | Satu permintaan telemetri untuk setiap pemanggilan CLI atau `run()` maupun `explore()` dari `e2e/runner` yang menghasilkan laporan, serta maksimal satu permintaan per sesi yang dilayani `e2e mcp`, kecuali Anda memilih keluar ([Telemetri](/telemetry)). Satu permintaan untuk setiap laporan `e2e feedback` yang dikirim, kecuali dengan `--dry-run` atau `E2E_TELEMETRY_DEBUG`, untuk laporan bug tanpa `--repro`, atau jika `E2E_TELEMETRY_DISABLED` maupun `DO_NOT_TRACK` disetel. |
+| `eu.i.posthog.com` | Satu permintaan telemetri untuk setiap pemanggilan CLI atau `run()` maupun `explore()` dari `e2e/runner` yang menghasilkan laporan, serta maksimal satu permintaan per sesi yang dilayani oleh `e2e mcp` atau daemon `e2e session`, kecuali Anda memilih keluar ([Telemetri](/telemetry)). Satu permintaan untuk setiap laporan `e2e feedback` yang dikirim, kecuali dengan `--dry-run` atau `E2E_TELEMETRY_DEBUG`, untuk laporan bug tanpa `--repro`, atau jika `E2E_TELEMETRY_DISABLED` maupun `DO_NOT_TRACK` disetel. |
 | Provider model Anda | Langkah agent yang memanggil model. Tes deterministik dan langkah yang seluruhnya diputar ulang tidak memanggil model. |
 | Endpoint login dan daftar model provider langganan | `e2e login` dan `e2e models` ([Langganan](/subscriptions)). Permintaan token yang dijawab dengan pengalihan gagal alih-alih mengikutinya, dan `opencodeConsole()` mengirim login hanya lewat `https:` ke `opencode.ai` dan host di bawahnya. |
 | `readyUrl` aplikasi | Probe kesiapan untuk aplikasi yang dijalankan runner. |

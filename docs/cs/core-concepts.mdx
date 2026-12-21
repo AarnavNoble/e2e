@@ -1,26 +1,47 @@
 ---
 title: Základní koncepty
-description: Úkoly, aserce a lokátory a jak s nimi strukturovat a spouštět testy.
+description: "Poznej tři typy testovacích kroků v e2e (úkoly agenta, AI aserce a přesné lokátory), kdy použít agentní nebo deterministické kroky a jak je zkombinovat v jednom testu."
 "og:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 "twitter:image": "https://e2e.com/docs/images/og/core-concepts.png?v=e4829aef06"
 ---
 
-Test kombinuje tři typy kroků:
+Test se skládá ze tří typů kroků a ty si vybereš, jak moc má být agentní.
+Agent vymyslí interakce pro úkol a posoudí aserci, zatímco lokátor udělá
+přesně to, co jsi napsal.
 
-| Krok | API | Volání modelu |
+| Krok | API | Volá model? |
 | --- | --- | --- |
 | [Úkol](#goals) | `agent.act` | Ano, pokud ho nepřehraje [cache](/cache) |
 | [Aserce](#assertions) | `agent.assert`, `agent.waitFor`, `agent.extract` | Ano |
 | [Lokátor](#locators) | `screen` a `expect` | Ne |
 
-S [vlastním executorem](/executors) nepotřebují `act` ani `assert` žádný model.
+Test může být plně deterministický: napsaný jen pomocí lokátorů nikdy nevolá
+model a nepotřebuje API klíč. Může být také plně agentní, nebo kombinovat
+obojí. Začni jedním nebo druhým a měň po jednom kroku.
+
+Deterministický test bez volání modelu:
+
+```ts title="tests/add-todo.e2e.ts"
+import { test, expect } from 'e2e';
+
+test('adds a todo', async ({ screen }) => {
+  await screen.navigate('/todos');
+  await screen.getByLabel('New todo').fill('Buy milk');
+  await screen.getByRole('button', 'Add').tap();
+
+  await expect(screen.getByTestId('todo')).toHaveCount(1);
+  await expect(screen.getByText('Buy milk')).toBeVisible();
+});
+```
+
+Stejná aplikace s přidanými kroky agenta:
 
 ```ts title="tests/todos.e2e.ts"
 import { describe, test, expect } from 'e2e';
 
 describe('todos', () => {
-  test('the Done filter shows only completed todos', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('the Done filter shows only completed todos', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await agent.act('complete "Buy milk"');
     await agent.waitFor('"Buy milk" is completed and "Walk the dog" is open');
@@ -33,208 +54,153 @@ describe('todos', () => {
 });
 ```
 
-Každý test ověřuje jedno chování ve třech blocích: připrav výchozí stav,
-proveď testované chování a pak ověř výsledek.
-
-Na každé volání agenta, volání `screen` i `expect.poll` čekej pomocí await. Pokud test
-skončí, zatímco krok ještě běží, selže s chybou `STEP_NOT_AWAITED`.
+Každý test ověřuje jedno chování: připrav výchozí stav, proveď akci k jednomu
+úkolu a pak ověř výsledek. Na každé volání `agent`, `screen` a `expect.poll`
+vždy čekej pomocí `await`. Pokud test skončí, zatímco krok ještě běží, e2e ho
+označí jako selhaný.
 
 ## Úkoly
 
-`agent.act` přijme jeden úkol a provede akce, které k němu vedou. Vrátí se,
-když je úkol splněný, a vyhodí výjimku, když úkol selže.
+`agent.act` přijme pokyn v přirozeném jazyce, provede interakce potřebné ke
+splnění úkolu a vyhodí výjimku, když se mu to nepodaří. Popíšeš, co uživatel
+chce — například uplatnit slevový kód — a agent sám zjistí, které ovládací
+prvky použít:
 
 ```ts
-await agent.act('complete checkout with the test card');
-await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+await screen.navigate('/checkout');
+await agent.act('apply the discount code SUMMER');
 ```
 
-Každý úkol drž atomický: jeden výsledek, který potvrdí jedna kontrola. Když
-dvě části pokynu vedou každá ke stavu, který stojí za ověření, jsou to dva
-úkoly. Test může mít úkolů mnoho.
+Úkol použij, když tě změny v UI pořád nutí upravovat selektory, nebo když
+průchod vyžaduje mnoho interakcí, ale dá se jednoduše popsat běžným jazykem,
+třeba vyplnění a odeslání formuláře. Přesuň tlačítko nebo předělej formulář a
+agent záměr stejně splní s tím, co je na obrazovce. Úkoly také umožňují
+hlídat staging nebo produkci se skutečnými daty bez jejich naplňování
+předem. Použij tam testovací účet, protože model vidí vše, co je na
+obrazovce. Viz [Zabezpečení](/security).
 
-```ts title="Bad: three goals in one call, no check between them"
-await agent.act('open the Pro plan, set the seats to {seats}, and check out', {
-  params: { seats: 3 },
-});
-```
+Jakmile některá z dalších kontrol v testu projde, e2e zaznamená akce a při
+dalším běhu je [přehraje](/cache) bez volání modelu. Když se UI změní a
+nahrávka už nesedí, [zasáhne agent a přizpůsobí se](/self-healing).
 
-```ts title="Good: one atomic goal per call, arrange, act, assert"
-test('checks out the Pro plan', async ({ app, agent, screen }) => {
-  await app.open('/plans');
-  await agent.act('open the Pro plan');
-  await agent.act('set the seats to {seats}', { params: { seats: 3 } });
-  await agent.waitFor('the cart shows the Pro plan with 3 seats');
-
-  await agent.act('check out');
-
-  await expect(screen.getByText('Order confirmed')).toBeVisible();
-});
-```
-
-Nejdřív přijdou přípravné úkoly a skončí čekáním na stav, ke kterému vedou.
-Pak následuje testovaný úkol. Aserce na jeho výsledek jsou až na konci.
-Případné selhání pak ukáže na úkol, který se rozbil. Každý úkol se přehrává
-ze svého vlastního záznamu a má vlastní
-[limity](/reference/agent#budgets) na volání modelu a akce. Akce vedoucí
-k jednomu výsledku nejsou úkoly: otevření obrazovky nebo nabídky s ovládacím
-prvkem, posun k němu, zavření banneru nebo vyplnění polí jednoho formuláře.
-
-- Pořadí úkolů určuješ ty. Akce volí agent.
-- Test zakonči voláním `expect` na výsledek. [Replay cache](/cache)
-  uloží úkol až poté, co projde některá z dalších kontrol nebo čekání.
-- Používej slova, která jsou na obrazovce.
-- Testovací data předávej v `params`. Heslo předej jako `Secret`. Model
-  nikdy nedostane jeho hodnotu jako text. Viz [Autentizace](/authentication).
-- Pro hodnotu, která se mění při každém běhu, použij `unique()`, aby
-  [cache mohla krok přehrát](/cache#what-must-match):
-
-```ts
-import { unique } from 'e2e';
-
-const email = `ada+${Date.now()}@example.test`;
-await agent.act('sign up with email {email}', { params: { email: unique(email) } });
-```
-
-`act` si snímky obrazovky vyžádá, když je potřebuje. Na některých enginech
-umí klepat a psát na konkrétní body v obrázku.
-
-Když úkol selže, přečti si report a zformuluj pokyn konkrétněji. Slova, která
-používá mnoho úkolů, dej do [`context`](/agents) agenta.
+Začni jedním voláním pro testované chování a používej názvy zobrazené na
+obrazovce. Když další krok potřebuje známý stav,
+[rozděl průchod na úkoly](/agent-steps#split-a-long-flow-into-goals).
+Testovací data předávej v `params`: [`Secret`](/authentication) udrží heslo
+mimo dosah modelu a [`unique()`](/cache#what-must-match) umožní přehrávat i
+hodnotu, která se mění při každém běhu.
 
 ## Aserce
 
-Aserce posuzuje obrazovku. Model vidí tvrzení, redigovaný textový snímek
-aktuální obrazovky, její umístění a kontext agenta. Nevidí předchozí kroky
-ani shrnutí z `act`.
+Agentní aserce posuzuje aktuální obrazovku samostatně. Model nevidí předchozí
+kroky ani shrnutí z `agent.act`.
 
-- `agent.assert` posoudí obrazovku v daném okamžiku. Nepravdivé tvrzení selže
-  s `ASSERTION_FAILED`. Když důkazy nestačí, selže s
-  `ASSERTION_INCONCLUSIVE`.
-- `agent.waitFor` čeká, až podmínka začne platit. Model volá jen tehdy, když
-  se změní obrazovka nebo její umístění.
-- `agent.extract` načte data z obrazovky do typu
-  [Standard Schema](https://standardschema.dev), například ze Zodu.
+- **`agent.assert`** zkontroluje obrazovku v daném okamžiku a selže, když je
+  tvrzení nepravdivé nebo není dost důkazů.
+- **`agent.waitFor`** čeká, až podmínka začne platit.
+- **`agent.extract`** načte strukturovaná data z obrazovky do schématu,
+  například objektu Zod.
+
+Použij ji tehdy, když stejný požadavek splňuje víc formulací nebo rozvržení,
+například validační hláška, která vysvětluje problém, aniž by musela
+odpovídat jedné přesné větě:
 
 ```ts
-import { expect } from 'e2e';
-import { z } from 'zod';
-
-await agent.assert('the dashboard shows a trial badge');
-await agent.waitFor('a download link appears', { timeout: 120_000 });
-await agent.assert('the chart trends upward', { vision: true });
-
-const data = await agent.extract('every todo title', {
-  schema: z.object({ titles: z.array(z.string()) }),
-});
-expect(data.titles).toContain('Buy milk');
+await agent.assert('the error message explains that an email address is required');
 ```
 
-U textu, který napsal model, ověřuj význam, ne celou větu. Když záleží na
-přesném znění, použij [lokátor](#locators).
-
-Pro vizuální kontrolu, třeba grafu nebo rozvržení, přidej `vision: true`.
-Pokud má aserce posoudit jen snímek obrazovky, použij `vision: 'only'`.
-Obrázky zvyšují počet vstupních tokenů. Viz [referenci agenta](/reference/agent#vision).
+Ověřuj význam a když záleží na přesném znění, použij [lokátor](#locators).
+Pro graf nebo rozvržení předej [`vision: true`](/reference/agent#vision).
+Co model vidí a kolik krok stojí, popisuje
+[Jak fungují agentní kroky](/agent-steps).
 
 ## Lokátory
 
-Lokátor najde známý ovládací prvek bez volání modelu. Použij ho, když znáš
-přesnou akci nebo přesnou hodnotu.
+Lokátory cílí přímo na známé ovládací prvky bez volání modelu. Použij
+`screen` a `expect`, když znáš přesnou interakci nebo přesnou hodnotu, kterou
+chceš ověřit:
 
 ```ts
-// Role and name first, label second, test ID last.
-await screen.getByRole('button', 'Sign in').tap();
-await screen.getByLabel('Email').fill('ada@example.test');
-
-// Scope into a row.
-const row = screen.getByRole('listitem').filter({ hasText: 'Design review' });
-await row.getByRole('button', 'Archive').tap();
-
-// Gestures and coordinates.
-await screen.swipe({ direction: 'up' });
-await screen.getByRole('image', 'Seat map').tap({ position: { x: 120, y: 48 } });
-
-// Assertions retry until they pass or time out.
-await expect(screen.getByRole('status')).toHaveText('2 remaining');
+await screen.getByLabel('Discount code').fill('SUMMER');
+await screen.getByRole('button', 'Apply').tap();
+await expect(screen.getByRole('status')).toHaveText('10% off');
 ```
 
-- Akce, čtení nebo aserce na jeden uzel selže, když dotaz najde víc než
-  jeden uzel. K zúžení na jeden uzel použij `.filter()`, `.first()` nebo
-  `.nth()`.
-- Přímé čtení, například `textContent()`, počká na shodu, pak přečte hodnotu
-  jednou; čtení hodnoty se už neopakuje.
+Lokátory použij pro mechaniku, která je sama předmětem testu (například
+prázdné odeslání, klávesová zkratka nebo posun při tažení), pro přípravné
+testy přihlášení a pro projekty, které běží bez modelu. `expect` použij, když
+je výsledkem přesná hodnota, počet nebo stav, nebo když hláška musí mít
+konkrétní znění.
 
-Viz [referenci screen](/reference/screen) a
-[referenci expect](/reference/expect#locator-matchers). Routy, cookies,
-dialogy a stahování popisuje [Práce s prohlížečem](/reference/web).
+Dotazuj se nejdřív podle role a názvu, pak podle popisku a až nakonec podle
+testovacího ID, aby test odkazoval na ovládací prvky, které pozná uživatel.
+Akce nebo aserce na jeden prvek selže, když lokátor najde víc prvků, takže
+výběr zuž pomocí `.filter()`, `.first()` nebo `.nth()`. `expect` opakuje
+kontrolu, dokud neprojde nebo nevyprší čas. Viz
+[referenci screen](/reference/screen),
+[referenci expect](/reference/expect#locator-matchers) a
+[referenci webu](/reference/web) pro routy, cookies, dialogy a stahování.
+
+Tlačítko pro odeslání může zůstat aktivní, zatímco se formulář načítá. Pokud
+výběr kontaktu odemkne čas schůzky, počkej před odesláním na toto pole.
+
+```ts
+await screen.getByRole('option', 'Ada Lovelace').tap();
+const time = screen.getByLabel('Appointment time');
+await expect(time).toBeEnabled();
+await expect(time).not.toHaveAttribute('readonly');
+await screen.getByRole('button', 'Submit').tap();
+```
+
+## Zkombinuj je
+
+Akce a aserce vybírej nezávisle. Nech agenta najít cestu měnícím se UI a pak
+zkontroluj přesnou hodnotu pomocí `expect`:
+
+```ts
+await agent.act('apply the discount code SUMMER');
+await expect(screen.getByRole('status')).toHaveText('10% off');
+```
+
+Nebo vyplň a odešli formulář pomocí lokátorů a pak přes `agent.assert` ověř,
+že jeho validační hláška vysvětluje problém.
+
+- **Úkol se přizpůsobí tomu, co jsi napsal.** Vágní pokyn může připustit
+  výsledek, který jsi nechtěl. Pokud záleží na konkrétní cestě, pojmenuj ji v
+  úkolu nebo pro tyto akce použij lokátory. `expect` za `agent.act` zachytí
+  úkol, který prošel špatnou cestou.
+- **Volání modelu přidávají latenci, náklady a občasné chyby.**
+  [Replay cache](/cache) většinu z toho u `agent.act` odstraní, zatímco
+  agentní aserce vždy běží živě.
 
 ## Uspořádání testů
 
-```ts
-import { beforeEach, describe, test } from 'e2e';
+Seskupuj testy pomocí `describe` a na skupině nebo testu nastav `tags`,
+`retries` nebo `timeout`. Všechny možnosti ukazuje
+[reference test](/reference/test).
 
-describe('billing', { tags: ['billing'] }, () => {
-  beforeEach(async ({ app }) => { await app.open('/billing'); });
-
-  test('upgrades', { retries: 2, timeout: 60_000 }, async ({ agent }) => {
-    await agent.act('upgrade to Pro');
-  });
-});
-
-test('needs two organizations', async ({ app }) => {
-  test.skip((await countOrganizations()) < 2, 'nothing to switch to');
-  await app.open('/organizations');
-});
-```
-
-- Každý test běží ve vlastním pokusu. Začni ho co nejblíž obrazovce, kterou
-  ověřuje, aby každý běh přeskočil kliknutí, která k ní vedou. Jeho data
-  vytvoř ve fixtures nebo hoocích. V prohlížeči obnov [uloženou relaci](/authentication)
-  a otevři obrazovku přes její cestu. Na zařízení otevři
+- **Začni blízko obrazovky, kterou testuješ.** Každý test běží ve vlastním
+  pokusu, takže data vytvoř ve [fixture](/fixtures), obnov
+  [uloženou relaci](/authentication), otevři přímou URL nebo na mobilu použij
   [deep link](/mobile#control-the-device).
-- `test.skip(condition, reason)` zastaví test jako `skipped`, když
-  podmínka platí.
-- Pro tok napříč mnoha testy nastav na skupině `{ serial: true }`. Testy
-  pak běží postupně na jednom workeru a opakují se společně.
-- Pro přípravu a úklid použij `test.extend`. Viz
-  [Psaní fixtures](/fixtures).
-- Importuj `test` z `@e2e-dev/web` nebo `@e2e-dev/mobile`, aby měla fixture
-  `browser` nebo `device` správný typ.
-
-Všechny možnosti ukazuje [reference test](/reference/test).
-
-## Spuštění jednoho testu
-
-<CodeGroup>
-```bash npm
-npx e2e run tests/signup.e2e.ts:12   # the test at line 12
-npx e2e run --grep checkout          # tests with a matching title
-npx e2e run --target web             # one target
-```
-
-```bash pnpm
-pnpm exec e2e run tests/signup.e2e.ts:12   # the test at line 12
-pnpm exec e2e run --grep checkout          # tests with a matching title
-pnpm exec e2e run --target web             # one target
-```
-
-```bash bun
-bunx e2e run tests/signup.e2e.ts:12   # the test at line 12
-bunx e2e run --grep checkout          # tests with a matching title
-bunx e2e run --target web             # one target
-```
-</CodeGroup>
-
-Všechny přepínače ukazuje [reference CLI](/reference/cli#e2e-run).
+- **Test otevírá aplikaci.** `app.open()` ji spustí a `screen.navigate(url)`
+  otevře stránku nebo deep link. Krok `screen` nebo `agent` před některým z
+  těchto volání selže s `APP_NOT_OPEN`. `app.open({ restart: true })`
+  aplikaci znovu spustí a `context.storage.clear()` ji zavře s prázdnými daty.
+- **Sdílej, co se opakuje.** Pro opakovaný lokátor použij `const`, pro
+  přípravu hook nebo fixture a pro obrazovku, kterou ovládá víc testů,
+  [page object](/page-object-model).
+- **Zřetěz závislé testy** pomocí [`{ serial: true }`](/reference/test#serial)
+  na `describe`. Poběží postupně na jednom workeru a budou se opakovat
+  společně.
 
 ## Co dál
 
 <CardGroup cols={2}>
-  <Card title="Cache" icon="box-archive" href="/cache">
-    Přehrávej úspěšné úkoly bez volání modelu.
-  </Card>
   <Card title="Jak fungují agentní kroky" icon="list-check" href="/agent-steps">
     Verdikty, návratové kódy a co model vidí.
+  </Card>
+  <Card title="Samoopravné testy" icon="bandage" href="/self-healing">
+    Podívej se, jak se agent zotaví, když se zaznamenaný průchod změní.
   </Card>
 </CardGroup>

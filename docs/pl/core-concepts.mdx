@@ -25,8 +25,8 @@ Test deterministyczny, bez wywołań modelu:
 ```ts title="tests/add-todo.e2e.ts"
 import { test, expect } from 'e2e';
 
-test('adds a todo', async ({ app, screen }) => {
-  await app.open('/todos');
+test('adds a todo', async ({ screen }) => {
+  await screen.navigate('/todos');
   await screen.getByLabel('New todo').fill('Buy milk');
   await screen.getByRole('button', 'Add').tap();
 
@@ -41,8 +41,8 @@ Ta sama aplikacja z wplecionymi krokami agenta:
 import { describe, test, expect } from 'e2e';
 
 describe('todos', () => {
-  test('the Done filter shows only completed todos', async ({ app, agent, screen }) => {
-    await app.open('/todos');
+  test('the Done filter shows only completed todos', async ({ agent, screen }) => {
+    await screen.navigate('/todos');
     await agent.act('add todos "Buy milk" and "Walk the dog"');
     await agent.act('complete "Buy milk"');
     await agent.waitFor('"Buy milk" is completed and "Walk the dog" is open');
@@ -68,7 +68,7 @@ Opisujesz, czego chce użytkownik, na przykład zastosowania kodu rabatowego,
 a agent sam ustala, których kontrolek użyć:
 
 ```ts
-await app.open('/checkout');
+await screen.navigate('/checkout');
 await agent.act('apply the discount code SUMMER');
 ```
 
@@ -145,6 +145,18 @@ czasu. Zobacz [opis API screen](/reference/screen) i
 żądań, ciasteczka, okna dialogowe i pobieranie plików znajdziesz
 w [dokumentacji silnika webowego](/reference/web).
 
+Przycisk wysyłania może pozostać aktywny podczas ładowania formularza. Jeśli
+wybór kontaktu odblokowuje godzinę spotkania, poczekaj na to pole przed
+wysłaniem.
+
+```ts
+await screen.getByRole('option', 'Ada Lovelace').tap();
+const time = screen.getByLabel('Appointment time');
+await expect(time).toBeEnabled();
+await expect(time).not.toHaveAttribute('readonly');
+await screen.getByRole('button', 'Submit').tap();
+```
+
 ## Łączenie kroków
 
 Sposób wykonania akcji i sposób sprawdzenia wyniku wybieraj niezależnie. Pozwól agentowi przejść
@@ -175,6 +187,11 @@ w [opisie API test](/reference/test).
   w osobnej próbie, więc utwórz dane w [fixturze](/fixtures), przywróć
   [zapisaną sesję](/authentication), otwórz bezpośredni URL albo użyj
   mobilnego [deep linku](/mobile#control-the-device).
+- **Test otwiera aplikację.** `app.open()` uruchamia ją, a
+  `screen.navigate(url)` otwiera stronę albo deep link. Krok `screen` albo
+  `agent` wywołany przed nimi kończy się błędem `APP_NOT_OPEN`.
+  `app.open({ restart: true })` uruchamia aplikację ponownie, a
+  `context.storage.clear()` zamyka ją z pustymi danymi.
 - **Współdziel to, co się powtarza.** Powtarzany locator zapisz w `const`,
   przygotowanie umieść w hooku albo fixturze, a dla ekranu, z którego
   korzysta kilka testów, użyj [page objectu](/page-object-model).

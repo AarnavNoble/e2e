@@ -1,14 +1,16 @@
 ---
 title: मोबाइल
-description: iOS और Android के लिए मोबाइल इंजन के ऑप्शन और device फ़िक्स्चर।
+description: "@e2e-dev/mobile का API रेफ़रेंस — iOS सिम्युलेटर, Android एम्युलेटर, और कनेक्टेड फ़ोन का इंजन, इसके ऑप्शन और context पर डिवाइस मेथड के साथ।"
 "og:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
 "twitter:image": "https://e2e.com/docs/images/og/reference/mobile.png?v=3da450961d"
+keywords: [iOS, Android]
 ---
 
 `@e2e-dev/mobile` iOS सिम्युलेटर, Android एम्युलेटर, और कनेक्टेड फ़ोन का इंजन है, जो
 [agent-device](https://github.com/callstack/agent-device) के ज़रिए चलता है। यह
-`device` फ़िक्स्चर देता है। `agent`, `app`, `screen`, और `expect` हर जगह की तरह ही काम
-करते हैं; इस पेज पर सिर्फ़ वे बातें हैं जो डिवाइस टारगेट के लिए खास हैं।
+`context` में डिवाइस मेथड (जैसे `context.setLocale()`) और `app` में इंस्टॉल मेथड
+(जैसे `app.install()`) जोड़ता है। `agent`, `screen`, और `expect` हर जगह की तरह ही
+काम करते हैं; इस पेज पर सिर्फ़ वे बातें हैं जो डिवाइस टारगेट के लिए खास हैं।
 
 ```ts title="e2e.config.ts"
 import type { E2EConfig } from 'e2e';
@@ -25,18 +27,19 @@ export default {
 import { expect } from 'e2e';
 import { test } from '@e2e-dev/mobile';
 
-test('General opens in dark mode', async ({ app, device, screen }) => {
-  await device.setAppearance('dark');
+test('General opens in dark mode', async ({ app, screen, context }) => {
+  await context.setAppearance('dark');
   await app.open();
   await screen.getByText('General').tap();
   await expect(screen.getByText('About')).toBeVisible();
 });
 ```
 
-- `device` को सही टाइप के साथ पाने के लिए `@e2e-dev/mobile` से `test` इम्पोर्ट करें।
-  जो सूट वेब पर भी चलता है, उसमें `platforms: ['ios', 'android']` डिक्लेयर करें।
-- Settings उदाहरण के साथ पैकेज जोड़ने के लिए `e2e init` में **Mobile (iOS/Android)**
-  चुनें। iOS के लिए Xcode और सिम्युलेटर चाहिए; Android के लिए Android SDK और एम्युलेटर।
+- `context` को सही टाइप के साथ पाने के लिए `@e2e-dev/mobile` से `test` इम्पोर्ट
+  करें। जो सूट वेब पर भी चलता है, उसमें `platforms: ['ios', 'android']` डिक्लेयर
+  करें।
+- Settings उदाहरण के साथ पैकेज जोड़ने के लिए `e2e init` में **Mobile** चुनें।
+  iOS के लिए Xcode और सिम्युलेटर चाहिए; Android के लिए Android SDK और एम्युलेटर।
 - इस पैकेज में `agent-device` का सही वर्ज़न पहले से शामिल है; अलग से कुछ इंस्टॉल करने
   की ज़रूरत नहीं है।
 
@@ -76,18 +79,8 @@ export default {
 ऐप टारगेट का `app` होता है, इंजन ऑप्शन नहीं; [टेस्ट हो रहा ऐप](#the-app-under-test)
 देखें।
 
-| ऑप्शन | टाइप | डिफ़ॉल्ट |
-| --- | --- | --- |
-| [`platform`](#platform) | `'ios' \| 'android'` | ज़रूरी |
-| [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | हर बूट हुआ डिवाइस |
-| [`session`](#session) | `string` | `e2e-<target name>`, `launch()` होस्ट के लिए `-<hostId>` के साथ |
-| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
-| [`settle`](#settle) | `number \| false` | `150` |
-| [`transition`](#transition) | `number` | `500` |
-| [`videoTouches`](#videotouches) | `boolean` | `true` |
-
 हर ऑप्शनल वैल्यू `undefined` भी लेती है, इसलिए सीधे `process.env` से पढ़ी गई वैल्यू के
-लिए कंडीशनल स्प्रेड नहीं लगाना पड़ता। नीचे हर एंट्री में उस मेंबर का डिक्लेरेशन दिया है।
+लिए कंडीशनल स्प्रेड नहीं लगाना पड़ता।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -95,13 +88,26 @@ export default {
 | `INVALID_CONFIG` | ऐसी `device` वैल्यू जो न स्ट्रिंग हो, न लिस्ट, न वैध प्रोवाइडर: बिना नॉन-एम्प्टी `name` वाला, `acquire()` या `release()` के बिना, या ऐसे `record` वाला प्रोवाइडर जो फ़ंक्शन न हो। |
 | `INVALID_CONFIG` | `platform` गायब हो या `'ios'` या `'android'` न हो; मैच केस-सेंसिटिव है। |
 | `INVALID_CONFIG` | दी गई `snapshot` वैल्यू `'full'` या `'interactive'` न हो, या दी गई `videoTouches` वैल्यू बूलियन न हो। |
+| `INVALID_CONFIG` | `platform: 'ios'` पर `coordinates` वैल्यू दी गई हो, या Android पर वह `'dp'` या `'px'` न हो। |
 | `INVALID_CONFIG` | ऐसा ऑप्शन जो `mobile()` नहीं लेता, जैसे `mobile({ app })` और पुराने app ऑप्शन। टाइपिंग की गलती लगे तो मैसेज सबसे क़रीबी जाने-पहचाने ऑप्शन का नाम बताता है, वरना सारे ऑप्शन। |
 | `INVALID_CONFIG` | `settle` या `transition` मिलीसेकंड का नॉन-नेगेटिव इंटीजर न हो (`settle` `false` भी हो सकता है)। |
+
+<Fold>
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| [`platform`](#platform) | `'ios' \| 'android'` | ज़रूरी |
+| [`device`](#device-option) | `string \| readonly string[] \| DeviceProvider` | हर बूट हुआ डिवाइस |
+| [`session`](#session) | `string` | `'e2e'` |
+| [`snapshot`](#snapshot) | `'full' \| 'interactive'` | `'full'` |
+| [`coordinates`](#coordinates) | `'dp' \| 'px'` | Android पर `'dp'` |
+| [`settle`](#settle) | `number \| false` | `150` |
+| [`transition`](#transition) | `number` | `500` |
+| [`videoTouches`](#videotouches) | `boolean` | `false` |
 
 #### `platform`
 
 ```ts
-/** Platform the target's device runs. */
 readonly platform: MobilePlatform;
 ```
 
@@ -109,34 +115,9 @@ readonly platform: MobilePlatform;
 mobile({ platform: 'android' });
 ```
 
-- `'ios'` या `'android'`। ज़रूरी है।
-
 #### `device` ऑप्शन
 
 ```ts
-/**
- * Device to use: a simulator or emulator by name, simulator UDID, or
- * emulator serial (`emulator-5554`), or a connected phone by name. A list
- * is a pool: the engine declares one worker per entry and worker slot `n`
- * drives the `n`th, so `workers` at or above the pool size runs the target's
- * files across every device at once. Omitted, the pool is every booted device
- * of the platform at `prepare` that no other agent-device session holds, as
- * many as the run has slots. A paired iPhone or iPad that is reachable (USB or network) counts as booted and
- * joins the pool. With none booted, agent-device boots a shut-down one: on
- * iOS an iPhone over an iPad over an Apple TV, on Android a phone or tablet
- * over a TV, then the newest OS, then name order (a stopped Android emulator
- * reports no OS version, so the name decides). With every booted one held,
- * `prepare` fails. A `DeviceProvider` leases hosted devices
- * instead: one per worker slot at `prepare`, each driven through the daemon
- * and client configuration the lease names. A replacement worker resumes a
- * healthy agent-device session on the same lease. Forced worker shutdown
- * can close the session. `device.closeApp()` ends the agent-device session,
- * allowing another session to take the device. If agent-device has not
- * confirmed a recording stop, the engine resets the recording before the
- * next attempt. This reset also ends the session. The provider lease stays
- * held until run end. At run end, the engine closes its sessions and the
- * provider releases its leases.
- */
 readonly device?: string | readonly string[] | DeviceProvider | undefined;
 ```
 
@@ -147,60 +128,138 @@ mobile({ platform: 'android', device: 'emulator-5554' });
 mobile({ platform: 'ios', device: ['iPhone 17', 'iPhone 17 Pro'] });
 ```
 
+- नाम से सिम्युलेटर या एम्युलेटर उसके नाम, सिम्युलेटर UDID, या एम्युलेटर सीरियल
+  (`emulator-5554`) से चुना जाता है, या कनेक्टेड फ़ोन उसके नाम या उस id से जिसके
+  नीचे `agent-device devices --platform <platform>` उसे लिस्ट करता है: iOS पर
+  उसका UDID, Android पर उसका adb सीरियल।
+- लिस्ट एक पूल होती है: इंजन हर एंट्री के लिए एक वर्कर डिक्लेयर करता है और वर्कर
+  स्लॉट `n` `n`वें डिवाइस को चलाता है, इसलिए `workers` पूल के साइज़ के बराबर या
+  ज़्यादा होने पर टारगेट की फ़ाइलें सभी डिवाइस पर एक साथ चलती हैं।
+- `device` के बिना, पूल [प्रोविज़निंग](#boot-and-prepare) के समय प्लेटफ़ॉर्म के
+  हर उस बूट हुए डिवाइस का होता है जिसे कोई दूसरा agent-device सेशन नहीं पकड़े है,
+  जितने रन के पास स्लॉट हैं। पेयर किया हुआ iPhone या iPad जो पहुँच में हो (USB या
+  नेटवर्क) बूट हुआ गिना जाता है। अगर हर बूट हुआ डिवाइस पकड़ा हुआ हो, तो
+  प्रोविज़निंग फ़ेल हो जाती है। प्रोविज़निंग हर चुने गए डिवाइस को उसकी ID के साथ
+  लॉग करती है जब वह उसके नाम से अलग हो, और इस रन के स्लॉट से ज़्यादा डिवाइस बूट
+  होने पर बाकी खाली बूट हुए डिवाइस की लिस्ट देती है। CI (`CI=true`) में, जब इस
+  रन की ज़रूरत (`min(workers, runnable work units)`, यानी कम चलने लायक वर्क यूनिट
+  वाला रन — जैसे बिना `fullyParallel` वाला सिंगल-फ़ाइल रन, छोटा शार्ड,
+  `--last-failed` रीट्राई, या स्टैंडअलोन `launch()` — `workers` से कम स्लॉट लेता
+  है) से ज़्यादा खाली बूट हुए डिवाइस मैच हों और न `device` सेट हो न `--device`
+  (`E2E_DEVICE`), तो प्रोविज़निंग `INVALID_CONFIG` से फ़ेल होती है और मैच होने
+  वाले डिवाइस लिस्ट करती है।
+- कोई भी डिवाइस बूट न होने पर, agent-device एक बंद डिवाइस बूट करता है: iOS पर
+  iPad से पहले iPhone और Apple TV से पहले iPad, Android पर TV से पहले फ़ोन या
+  टैबलेट, फिर सबसे नया OS, फिर नाम का क्रम। बंद Android एम्युलेटर कोई OS वर्ज़न
+  नहीं बताता, इसलिए नाम तय करता है।
+- `DeviceProvider` इसकी जगह होस्टेड डिवाइस लीज़ पर लेता है, प्रोविज़निंग पर हर
+  वर्कर स्लॉट के लिए एक, और रन खत्म होने तक हर लीज़ पकड़े रखता है। किसी दूसरे
+  टारगेट पर लॉन्च डिस्पोज़ल तक अपना अलग डिवाइस लीज़ करता है। अगर प्रोविज़निंग बीच
+  में फ़ेल हो, तो वह तैयार सेशन बंद करती है और ली गई लीज़ रिलीज़ करती है।
+- `app.close()` agent-device सेशन खत्म करता है, ताकि कोई दूसरा सेशन डिवाइस ले
+  सके।
 - दो वर्कर कभी एक ही डिवाइस को नहीं चलाते, बशर्ते हर `device` एंट्री अलग डिवाइस का नाम दे।
-- `device` न देने पर, अगर कोई दूसरा टूल अपने agent-device सेशन के ज़रिए किसी बूट हुए
-  सिम्युलेटर को पकड़े है तो उसे छोड़ दिया जाता है। जिस बूट हुए डिवाइस को कुछ भी नहीं
-  पकड़े है, जैसे जिसे आप खुद हाथ से चला रहे हैं, वह फिर भी पूल में रहता है: रन को उससे
-  दूर रखने के लिए डिवाइस का नाम दे दें।
-- इन्वेंटरी और वॉर्म-अप के बीच अगर कोई दूसरा agent-device सेशन (जैसे ठीक उसी पल खुला
-  कोई होस्ट) किसी बूट हुए डिवाइस को ले ले, तो उसकी जगह अगला खाली डिवाइस ले लिया जाता है।
-  कोई खाली न बचे, तो कई वर्कर वाला रन एक कम वर्कर के साथ आगे बढ़ता है। जो डिवाइस सिर्फ़
-  किसी छोटी agent-device कमांड (जैसे इंस्टॉल) में व्यस्त था, वह जुड़ा रहता है और उसका
-  वर्कर शुरू होने पर उसे फिर से आज़माता है। नाम से दिया गया डिवाइस या प्रोवाइडर की लीज़
+- `device` के बिना, जिस बूट हुए डिवाइस को कुछ भी नहीं पकड़े है (जैसे जिसे आप खुद
+  हाथ से चला रहे हैं), वह पूल में रहता है: रन को उससे दूर रखने के लिए डिवाइस का
+  नाम दे दें।
+- रन तैयार होते समय अगर कोई दूसरा agent-device सेशन किसी पूल डिवाइस को ले ले, तो
+  उसकी जगह अगला खाली डिवाइस ले लिया जाता है। कोई खाली न बचे, तो कई वर्कर वाला रन
+  एक कम वर्कर के साथ आगे बढ़ता है। नाम से दिया गया डिवाइस या प्रोवाइडर की लीज़
   कभी बदली नहीं जाती।
 - `DeviceProvider` कॉन्ट्रैक्ट और एक उदाहरण प्रोवाइडर [होस्टेड डिवाइस](/mobile#hosted-devices)
   में हैं।
 
-```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
-import { mobile } from '@e2e-dev/mobile';
+[`launch` फ़िक्स्चर](/reference/context#launch) नाम, सिम्युलेटर UDID या Android
+सीरियल से कोई दूसरा लोकल डिवाइस चुन सकता है। यह ओवरराइड सिर्फ़ इस क्लाइंट के लिए
+`--device` पर भारी पड़ता है।
 
-const iphones = mobile({
-  platform: 'ios',
-  device: ['iPhone 17', 'iPhone 17 Pro'],
-});
-
-export default {
-  targets: [{ name: 'ios', engine: iphones, app: { bundleId: 'com.example.app' } }],
-  workers: 2,
-} satisfies E2EConfig;
+```ts
+const buyer = await launch({ name: 'buyer', overrides: { device: 'iPhone 17 Pro' } });
+await buyer.app.open();
 ```
+
+ओवरराइड के बिना, उसी टारगेट पर दूसरा क्लाइंट कॉन्फ़िगर पूल या बूट हुए डिवाइस में
+से कोई दूसरा खाली डिवाइस इस्तेमाल करता है। यह उस डिवाइस का ऐप डेटा बनाए रखता है।
+दूसरे वर्कर के लिए रिज़र्व डिवाइस सभी टारगेट में अनुपलब्ध रहते हैं, वर्कर रीस्टार्ट
+के दौरान भी। हर लॉन्च जाँचता है कि डेडिकेटेड क्लाइंट कौन-से डिवाइस अभी पकड़े हुए
+हैं। खाली डिवाइस न होने पर या लीज़ किए हुए पूल पर उसी टारगेट का लॉन्च
+`UNSUPPORTED_CAPABILITY` से फ़ेल होता है।
 
 #### `session`
 
 ```ts
-/**
- * agent-device session name, before the worker slot: slot `n` drives its
- * device under `<session>-<n>`, `e2e-<target name>-<n>` by default. One run
- * per session at a time: concurrent runs on the same session interleave
- * taps. Without this option a `launch()` host
- * drives `e2e-<target name>-<host token>-<n>`, a session of its own.
- */
 readonly session?: string | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios', session: 'checkout' }); // default: e2e-<target name>
+mobile({ platform: 'ios', session: 'checkout' }); // default: e2e
 ```
+
+टारगेट जो agent-device सेशन नाम खोलता है उनका प्रीफ़िक्स, या जुड़ने के लिए कोई
+खुला सेशन।
+
+- स्लॉट `n` अपने डिवाइस को `<session>-h<host>-p<pid>-<run id>-t<target>-<n>`
+  (डिफ़ॉल्ट `e2e-h<host>-p<pid>-<run id>-t<target>-<n>`) के नीचे चलाता है, जहाँ
+  `<host>` मशीन के होस्टनेम का छोटा हैश और `<target>` टारगेट के नाम का छोटा हैश
+  है, ताकि एक रन में दो मोबाइल टारगेट कभी एक ही सेशन शेयर न करें। उसी टारगेट पर
+  अतिरिक्त क्लाइंट वर्कर के सेशन नाम के साथ `-ctx-<id>` जोड़कर इस्तेमाल करता है,
+  जिसका मालिक वर्कर का अपना pid होता है।
+- हर रन और हर स्टैंडअलोन `launch()` होस्ट की अपनी रन id होती है, इसलिए `session`
+  सेट होने पर भी वे कभी एक सेशन शेयर नहीं करते। अगर कोई प्रोसेस किल हो जाए और
+  खुला सेशन छोड़ जाए, तो उसी मशीन पर अगला रन ठीक उसी रूप के उन सेशन को बंद कर
+  देता है जिनका ओनर pid जा चुका है। शेयर्ड डीमन पर किसी दूसरी मशीन के नाम वाले
+  सेशन को नहीं छुआ जाता।
+- डिफ़ॉल्ट `session` प्रीफ़िक्स के साथ, अगर लोकल डीमन किसी तैयार सेशन को बंद करने
+  से मना कर दे या बंद होना टाइमआउट हो जाए, तो `e2e run` क्लीनअप और स्टैंडअलोन
+  डिस्पोज़ल दोनों `ENGINE_FAILURE` से फ़ेल होते हैं। एरर हर उस सेशन का नाम बताता
+  है जिसके बंद होने की पुष्टि डीमन ने नहीं की। उसका डिवाइस रिलीज़ करने के लिए
+  `npx agent-device close --session <name>` चलाएँ। कस्टम प्रीफ़िक्स या लीज़ किए
+  डिवाइस के साथ, सफल क्लीनअप हर उस सेशन का नाम लॉग करता है जिसका बंद होना
+  टाइमआउट हुआ।
+
+##### खुले सेशन से जुड़ना
+
+```bash
+AGENT_DEVICE_SESSION=qa e2e run --target ios
+```
+
+लोकल टारगेट पहले से खुले agent-device सेशन के अंदर चलता है, बिना उसका डीमन शुरू
+किए या बदले, बिना डिवाइस बूट किए, और रन खत्म होने पर सेशन बंद किए बिना। सेशन का
+नाम इन दो तरीकों में से एक से दें:
+
+- एनवायरनमेंट में `AGENT_DEVICE_SESSION`, जो agent-device का अपना वेरिएबल है।
+  खाली वैल्यू नज़रअंदाज़ कर दी जाती है।
+- `session`, जब `AGENT_DEVICE_SESSION` सेट न हो और चल रहे डीमन के पास टारगेट के
+  प्लेटफ़ॉर्म पर उस नाम या पते का खुला सेशन हो। वरना, या जब कोई डीमन न चल रहा
+  हो, `session` ऊपर वाला प्रीफ़िक्स होता है।
+
+`AGENT_DEVICE_SESSION` `session` पर भारी पड़ता है। जिस टारगेट के डिवाइस कोई
+प्रोवाइडर लीज़ करता है वह कभी अटैच नहीं होता।
+
+- सेशन का नाम उसके पते (जैसे `cwd:<hash>:default`) से दें, या जब सिर्फ़ एक ही
+  खुले सेशन का वह नाम हो तो उसके नाम से (`agent-device session list`)।
+- टारगेट एक वर्कर पर चलता है, `device` की जगह उस सेशन के डिवाइस पर। अगर
+  `E2E_DEVICE` (`--device`) या लॉन्च का `overrides.device` भी सेट हो, तो उसे
+  उसी डिवाइस का नाम लेना चाहिए।
+- `app.open()` सेशन के अंदर ऐप को दोबारा लॉन्च करता है; [`app.close()`](#close)
+  फ़ेल होता है क्योंकि ऐप बंद करने से पूरा सेशन खत्म हो जाएगा। अगर सेशन का मालिक
+  पहले से वीडियो रिकॉर्ड कर रहा है, तो वीडियो शुरू करना उनकी रिकॉर्डिंग रोके बिना
+  फ़ेल हो जाता है।
+- [`launch` फ़िक्स्चर](/reference/context#launch) से दूसरा क्लाइंट अब भी अपने
+  अलग सेशन के तहत कोई दूसरा खाली डिवाइस लेता है।
+- एक प्रोसेस में एक समय पर सिर्फ़ एक ही टारगेट या सेशन किसी दिए गए खुले सेशन से
+  जुड़ सकता है। अलग-अलग प्रोसेस के बीच कुछ भी दूसरे को नहीं रोकता, इसलिए एक समय
+  पर एक ही रन या MCP सेशन जोड़ें।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `ENGINE_FAILURE` | `AGENT_DEVICE_SESSION` ऐसे सेशन का नाम ले जो खुला नहीं है या कोई डीमन जवाब न दे, या माँगा गया नाम कई खुले सेशन से मैच हो। |
+| `INVALID_CONFIG` | सेशन दूसरे प्लेटफ़ॉर्म पर हो, ऐसा सेशन हो जिसे e2e ने खुद खोला था, या `E2E_DEVICE` या लॉन्च का `overrides.device` सेशन के डिवाइस से अलग किसी डिवाइस का नाम ले। |
+| `UNSUPPORTED_CAPABILITY` | उसी रन का कोई दूसरा टारगेट पहले से सेशन का डिवाइस चला रहा हो, या उसी प्रोसेस का कोई दूसरा टारगेट या सेशन पहले से उस सेशन से जुड़ा हो। |
 
 #### `snapshot`
 
 ```ts
-/**
- * What an observation captures. `full` (default) includes static text, so
- * judgments can read values; `interactive` keeps only actionable nodes and
- * is cheaper on screens with long lists.
- */
 readonly snapshot?: 'full' | 'interactive' | undefined;
 ```
 
@@ -208,22 +267,39 @@ readonly snapshot?: 'full' | 'interactive' | undefined;
 mobile({ platform: 'android', snapshot: 'interactive' }); // default: 'full'
 ```
 
+ऑब्ज़र्वेशन क्या कैप्चर करता है। `'full'` में स्टैटिक टेक्स्ट भी शामिल होता है,
+ताकि परख वैल्यू पढ़ सकें। `'interactive'` सिर्फ़ एक्शन करने लायक नोड रखता है और
+लंबी लिस्ट वाली स्क्रीन पर सस्ता पड़ता है।
+
+#### `coordinates`
+
+एलिमेंट बॉक्स, `screen.viewport()`, स्क्रीनशॉट क्लिप, पॉइंट,
+`context.unstable_raw`, और `unstable_deviceSession()` के लिए Android पर
+कोऑर्डिनेट यूनिट सेट करता है। सिर्फ़ Android। iOS हमेशा पॉइंट इस्तेमाल करता है,
+इसलिए `platform: 'ios'` पर `coordinates` पास करना टाइप-चेक फ़ेल करता है और
+रनटाइम पर `INVALID_CONFIG` थ्रो करता है।
+
+```ts
+readonly coordinates?: 'dp' | 'px' | undefined;
+```
+
+```ts
+mobile({ platform: 'android', coordinates: 'px' }); // default: 'dp'
+```
+
+- `'dp'` (डिफ़ॉल्ट) डेंसिटी-इंडिपेंडेंट पिक्सल इस्तेमाल करता है, iOS पॉइंट की
+  तरह। इसके लिए agent-device डीमन 0.21.47 या नया चाहिए। पुराने डीमन स्टार्टअप पर
+  अपग्रेड और `coordinates: 'px'` का नाम बताते हुए `UNSUPPORTED_CAPABILITY` से
+  फ़ेल होते हैं।
+- `'px'` इन्हीं सरफ़ेस को फ़िज़िकल पिक्सल में रखता है। इसे Revyl Android पर,
+  agent-device 0.21.47 से पुराने डीमन पर, या पिक्सल-आधारित सूट माइग्रेट करते समय
+  इस्तेमाल करें।
+- `'dp'` में जो डिवाइस डिस्प्ले डेंसिटी न बताए वह हर स्क्रीन रीड और पॉइंट एक्शन
+  को `coordinates: 'px'` का नाम बताते हुए `UNSUPPORTED_CAPABILITY` से फ़ेल करता है।
+
 #### `settle`
 
 ```ts
-/**
- * How long the UI must hold still after a tap, fill, screen scroll, or
- * back before the agent observes again, in milliseconds; `false` skips the
- * wait. The wait keeps that observation off a transition frame; the runner's
- * own polling (`expect`, actions waiting for their node) covers the rest,
- * so a short window suffices. Default 150.
- * Every frame of a running animation changes the tree, so a 150 ms
- * window still catches a transition in flight; raise it for slow devices
- * or apps that settle in stages, or lower it to 0 to keep only the first
- * re-observation. A test's steps do not settle, except `device.back()`:
- * `expect` verifies their outcome, and `transition` covers a control that is
- * still arriving.
- */
 readonly settle?: number | false | undefined;
 ```
 
@@ -231,20 +307,17 @@ readonly settle?: number | false | undefined;
 mobile({ platform: 'ios', settle: 300 }); // default: 150
 ```
 
+- टैप, फ़िल, स्क्रीन स्क्रॉल, या बैक के बाद एजेंट के दोबारा ऑब्ज़र्व करने से पहले
+  UI को कितने मिलीसेकंड स्थिर रहना चाहिए। `false` इंतज़ार छोड़ देता है।
+- धीमे डिवाइस या चरणों में सेटल होने वाले ऐप के लिए इसे बढ़ाएँ, या सिर्फ़ पहला
+  री-ऑब्ज़र्वेशन रखने के लिए `0` कर दें।
+- `screen.back()` और `scrollIntoView` ड्रैग को छोड़कर टेस्ट स्टेप सेटल नहीं
+  होते। बाकी स्टेप को `expect` जाँचता है, और अभी आ रहे कंट्रोल को
+  [`transition`](#transition) संभालता है।
+
 #### `transition`
 
 ```ts
-/**
- * Wait before acting on a control that just appeared or moved, in
- * milliseconds. Default 500. Accessibility bounds cannot tell a sliding
- * control from a landed one (iOS reports the final frame at once, Android
- * the frame in flight), so the control is found again in a fresh snapshot
- * once the wait is over and acted on where it landed. Unmoved controls are
- * acted on immediately only when keyboard visibility is unchanged. Opening
- * or closing the keyboard also uses the remaining budget. Screen swipes in
- * tests wait out the remaining budget before scrolling. Raise it for slower
- * transitions.
- */
 readonly transition?: number | undefined;
 ```
 
@@ -252,38 +325,60 @@ readonly transition?: number | undefined;
 mobile({ platform: 'ios', transition: 800 }); // default: 500
 ```
 
+अभी दिखे या हिले कंट्रोल पर एक्शन करने से पहले मिलीसेकंड में इंतज़ार। धीमे
+ट्रांज़िशन के लिए इसे बढ़ाएँ।
+
+- न हिले कंट्रोल पर तुरंत एक्शन तभी होता है जब कीबोर्ड की विज़िबिलिटी न बदली हो।
+  कीबोर्ड खुलना या बंद होना भी बचा हुआ बजट इस्तेमाल करता है।
+- iOS पर, फ़ोकस सेटल होते समय `focus()` और `pressSequentially()` बचे हुए
+  ट्रांज़िशन समय का इंतज़ार कर सकते हैं, उसी टेक्स्ट फ़ील्ड पर भी जब वह हिली न हो।
+- टेस्ट में स्क्रीन स्वाइप बचे हुए बजट का इंतज़ार करता है।
+  `screen.scrollUntilVisible()` के अंदर दोहराए जाने वाले स्वाइप उस इंतज़ार को
+  500 ms पर सीमित रखते हैं। बाद के टैप फिर भी `transition` इस्तेमाल करते हैं।
+- जब पिछले एक्शन के बाद कुछ भी स्क्रीन न पढ़े, तो टेस्ट का स्क्रीन पॉइंट पर एक्शन
+  (`screen.tapAt`, `screen.doubleTapAt`, `screen.swipe({ from, to })`) भी बचे
+  हुए बजट का इंतज़ार करता है: टेस्ट ने पॉइंट बिना देखे चुना, और पॉइंट के पास
+  मूवमेंट जाँचने के लिए कोई कंट्रोल नहीं होता, इसलिए लगातार ब्लाइंड पॉइंट एक्शन
+  स्थिर स्क्रीन पर भी बीच में इंतज़ार करते हैं।
+- पिछले एक्शन के बाद हुई रीड से रखा गया पॉइंट तुरंत जाता है: परसेंटेज (जो
+  व्यूपोर्ट पढ़ता है), `tap({ position })`, `click({ position })`, और रीप्ले हुआ
+  `tap_at` या `swipe_at`।
+- इंतज़ार एक्शन के टाइमआउट में गिना जाता है। जो टाइमआउट बचे हुए बजट या उसके बाद
+  स्वाइप के `duration` के लिए बहुत छोटा हो, वह `ACTION_FAILED` से फ़ेल होता है और
+  कुछ नहीं भेजता।
+
 अगर इंतज़ार के दौरान कंट्रोल बदल जाए, तो एक्शन करने से पहले अपने टाइमआउट के अंदर उसे
 फिर से ढूँढता है।
 
-[`device`](#device) के `back`, `home`, `pressRemote`, `pressButton`, `shake`, `lock`,
-`unlock`, `alert`, `dismissKeyboard`, `setOrientation`, और `fold` स्क्रीन बदल देते
-हैं, इसलिए वे इस बजट के लिए टैप की तरह ही एक्शन गिने जाते हैं। उनकी दिखाई गई
-स्क्रीन के साथ जो कंट्रोल आता है, उस पर अगला एक्शन लगने से पहले वह यह बजट पूरा
-होने का इंतज़ार करता है।
+[`context`](#device) के `back`, `home`, `pressRemote`, `pressButton`, `shake`,
+`lock`, `unlock`, `alert`, `setOrientation`, और `fold`, तथा `screen.keyboard` के
+`type`, `press`, और `dismiss` स्क्रीन बदल देते हैं, इसलिए वे इस बजट के लिए टैप
+की तरह ही एक्शन गिने जाते हैं। उनकी दिखाई गई स्क्रीन के साथ जो कंट्रोल आता है, उस
+पर अगला एक्शन लगने से पहले वह यह बजट पूरा होने का इंतज़ार करता है।
 
-`fill` और `clear` टाइप करने से पहले फ़ील्ड को दोबारा पढ़ते हैं। गायब फ़ील्ड, बदली हुई
-सिक्योरिटी स्टेट, या अधूरा कैप्चर बदलाव करने से पहले `NODE_STALE` लौटाते हैं, और फिर नए
-ऑब्ज़र्वेशन के बाद दोबारा कोशिश करते हैं। नॉन-इनपुट टारगेट `UNSUPPORTED_CAPABILITY`
-लौटाते हैं। iOS का `other` (उस एलिमेंट का टाइप जिसे प्लेटफ़ॉर्म ने क्लासिफ़ाई नहीं किया)
-में तब टाइप किया जाता है जब उसमें कोई वैल्यू या सिर्फ़ टेक्स्ट हो, क्योंकि कस्टम-ड्रॉ
-किए गए फ़ील्ड (Compose Multiplatform, Flutter) इसी तरह पढ़े जा सकते हैं।
+गायब फ़ील्ड, बदली हुई सिक्योरिटी स्टेट, या अधूरे कैप्चर पर `fill` और `clear` टाइप
+करने से पहले `NODE_STALE` लौटाते हैं, फिर ताज़ा ऑब्ज़र्वेशन के बाद रीट्राई करते
+हैं। नॉन-इनपुट टारगेट `UNSUPPORTED_CAPABILITY` लौटाते हैं। iOS का `other` (उस
+एलिमेंट का टाइप जिसे प्लेटफ़ॉर्म ने क्लासिफ़ाई नहीं किया) में तब टाइप किया जाता है
+जब उसमें कोई वैल्यू या सिर्फ़ टेक्स्ट हो, जैसा कस्टम-ड्रॉ किए गए फ़ील्ड (Compose
+Multiplatform, Flutter) में हो सकता है।
 
 #### `videoTouches`
 
 ```ts
-/**
- * Whether a video recording draws agent-device's touch indicator where a
- * test tapped. Default `true`. `false` records the plain screen, and skips
- * the pass that draws the indicator once the recording stops: on a hosted
- * daemon such as Expo Simulators' that pass can outlast the attempt's
- * `cleanupTimeout`.
- */
 readonly videoTouches?: boolean | undefined;
 ```
 
 ```ts
-mobile({ platform: 'ios', videoTouches: false }); // default: true
+mobile({ platform: 'ios', videoTouches: true }); // default: false
 ```
+
+क्या agent-device के ज़रिए इंजन का रिकॉर्ड किया वीडियो वहाँ उसका टच इंडिकेटर
+दिखाता है जहाँ टेस्ट ने टैप किया। `true` रिकॉर्डिंग रुकते समय इंडिकेटर बनाने
+वाला पास जोड़ता है। यह इस तरह रिकॉर्ड होने वाले हर अटेम्प्ट के लिए चलता है — उस
+अटेम्प्ट के लिए भी जिसका वीडियो [`retain-on-failure`](/reference/config#video)
+बाद में हटा देता है — और अटेम्प्ट के `cleanupTimeout` में गिना जाता है। डिवाइस
+प्रोवाइडर की अपनी रिकॉर्डिंग इस ऑप्शन को नज़रअंदाज़ करती है।
 
 #### टेस्ट हो रहा ऐप
 
@@ -298,23 +393,28 @@ export default {
 ```
 
 - डिवाइस टारगेट को `app.bundleId` या `app.appPath` चाहिए होता है।
-- `app.open()` टारगेट के ऐप को नए सिरे से लॉन्च करता है। अटेम्प्ट अपने आप कुछ लॉन्च नहीं
-  करता, इसलिए टेस्ट वहीं से शुरू होता है जहाँ पिछले टेस्ट ने ऐप को छोड़ा था।
+- कुछ भी अपने-आप ऐप लॉन्च नहीं करता: टेस्ट पहले [`app.open()`](#open) या
+  [`screen.navigate(url)`](#navigate) कॉल करता है। तब तक स्क्रीन रीड
+  `APP_NOT_OPEN` से फ़ेल होता है।
 - जब टारगेट [`app.linkBase`](/reference/config#linkbase) डिक्लेयर करता है, तो
-  `app.open(path)` उस पाथ को ऐप में लिंक के तौर पर खोलता है; इसके बिना `app.open` कोई
-  पाथ नहीं लेता और लिंक [`device.openLink`](#openlink) से जाता है।
+  [`screen.navigate(url)`](#navigate) पाथ को ऐप में लिंक के रूप में खोलता है, और
+  वेब लिंक या डीप लिंक को जैसा दिया गया है वैसा खोलता है। अगर इस टेस्ट ने ऐप
+  लॉन्च नहीं किया है, तो यह पहले ऐप लॉन्च करता है।
 - `app.appPath` वह बिल्ड है जिस पर सूट चलता है। इंजन अपने आप कुछ इंस्टॉल नहीं करता:
-  जहाँ सूट कहे वहाँ [`device.installApp()`](#installapp) उसे इंस्टॉल करता है। डिवाइस
+  जहाँ सूट कहे वहाँ [`app.install()`](#install) उसे इंस्टॉल करता है। डिवाइस
   प्रोवाइडर इसे अपने लीज़ किए गए डिवाइस पर इंस्टॉल करता है।
-- `bundleId` न होने पर, इंस्टॉल हुआ बंडल id या पैकेज वही ऐप बन जाता है जिसे `app.open()`
+- `bundleId` न होने पर, इंस्टॉल हुआ बंडल id या पैकेज वही ऐप बन जाता है जिसे टेस्ट
   लॉन्च करता है।
-- जब बिल्ड का पाथ हर रन में बदलता हो (जैसे उसमें वर्ज़न लिखा हो), तो `identity` डिक्लेयर
-  करें ताकि नाम बदलने पर भी रिकॉर्डिंग बची रहें।
+- जब बिल्ड का पाथ या बंडल id हर बिल्ड में बदलता हो (पाथ में वर्ज़न, प्रति-ब्रांच
+  बंडल id सफ़िक्स), तो `identity` डिक्लेयर करें ताकि नाम बदलने पर भी रिकॉर्डिंग
+  बची रहें।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_CONFIG` | कॉन्फ़िग लोड पर: न `app.bundleId` हो न `app.appPath`; `app.url` दिया हो (अभी सपोर्ट नहीं है); `bundleId` में लिंक हो (टेस्ट लिंक `device.openLink` से खोलता है); अनजान परमिशन नाम; या Android टारगेट पर ऑब्जेक्ट में Apple लॉन्च आर्ग्युमेंट जैसे `AppleLocale` या ऐसी लिस्ट आइटम जिसे `am start` नहीं ले जा सकता। |
-| `UNSUPPORTED_CAPABILITY` | बिना `app.bundleId` वाले टारगेट पर उसका बिल्ड इंस्टॉल होने से पहले `app.open()`, `app.restart()`, या `app.clearState()` कॉल करना। |
+| `INVALID_CONFIG` | कॉन्फ़िग लोड पर: न `app.bundleId` हो न `app.appPath`; `app.url` दिया हो (अभी सपोर्ट नहीं है); `bundleId` में लिंक हो (टेस्ट लिंक `screen.navigate` से खोलता है); अनजान परमिशन नाम; या Android टारगेट पर ऑब्जेक्ट में Apple लॉन्च आर्ग्युमेंट जैसे `AppleLocale` या ऐसी लिस्ट आइटम जिसे `am start` नहीं ले जा सकता। |
+| `UNSUPPORTED_CAPABILITY` | बिना `app.bundleId` वाले टारगेट पर बिल्ड इंस्टॉल होने से पहले `app.open()` (`restart: true` समेत) या `context.storage.clear()` कॉल करना। असली iPhone पर `context.storage.clear()` और परमिशन सेट करने वाले लॉन्च ऐप इंस्टॉल है या नहीं यह जाँचने से पहले ही फ़ेल हो जाते हैं। |
+| `TEST_SETUP_FAILED` | `app.open()` (`restart: true` समेत) या `context.storage.clear()` जब डिवाइस पिन किए ऐप को गायब बताए। इसमें असली iPhone पर बिना परमिशन री-लॉन्च पर गायब डॉटेड बंडल id, और iOS सिम्युलेटर पर स्टेट साफ़ करते या परमिशन सेट करते समय गायब ऐप शामिल है। |
+| `ENGINE_FAILURE` | iOS सिम्युलेटर पर जब कोई परमिशन सेट न करनी हो, तो `app.open()` इंस्टॉल जाँच के बिना डॉटेड बंडल id लॉन्च कर सकता है। ऐप गायब होने पर लॉन्च फ़ेल हो जाता है। |
 
 #### लॉन्च आर्ग्युमेंट और परमिशन
 
@@ -346,32 +446,15 @@ export default {
     है। ऐसी स्ट्रिंग जिसे पार्सर plist या कमेंट समझ सकता है, जैसे `(draft)`, `a b`, या
     `//cdn`, उसे कोट्स में रखा जाता है। जो ऐप `ProcessInfo.processInfo.arguments` पढ़ता
     है उसे यही फ़ॉर्मेट मिलता है, जिसमें `false` के लिए `NO` और कोट्स भी शामिल होते हैं।
-    अगर आपका ऐप `ProcessInfo.processInfo.arguments` पढ़ता है, तो इसकी जगह
-    `launchArguments` का लिस्ट फ़ॉर्मेट इस्तेमाल करें:
-
-    ```ts title="e2e.config.ts"
-    export default {
-      targets: [
-        {
-          name: 'iphone',
-          engine: mobile({ platform: 'ios' }),
-          app: {
-            bundleId: 'com.example.app',
-            launchArguments: ['-flag', 'false', '-title', 'a b'],
-          },
-        },
-      ],
-    } satisfies E2EConfig;
-    ```
+    अगर आपका ऐप `ProcessInfo.processInfo.arguments` पढ़ता है, तो इसकी जगह लिस्ट
+    फ़ॉर्मेट इस्तेमाल करें: `launchArguments: ['-flag', 'false', '-title', 'a b']`।
   - Android पर, हर एंट्री वैल्यू के टाइप का `am start` एक्स्ट्रा बनती है। ऐप इसे मैचिंग
     `Intent` गेटर से पढ़ता है। `1.0` जैसी पूर्ण संख्या `int` होती है। Android Apple के
     आर्ग्युमेंट नहीं पढ़ता, इसलिए Android टारगेट पर ऑब्जेक्ट में `AppleLanguages` या
     `AppleLocale` देने पर `INVALID_CONFIG` आता है। स्ट्रिंग्स की लिस्ट `am start` को
     बिना बदलाव के जाती है।
-- `am start` लिस्ट एक्स्ट्रा को हर उस कॉमा पर तोड़ता है जिसके पहले बैकस्लैश न हो, और उस
-  बैकस्लैश को बनाए रखता है। इसलिए Android पर ऑब्जेक्ट में दी गई लिस्ट तब `INVALID_CONFIG`
-  से फ़ेल होती है जब लिस्ट खाली हो, या कोई आइटम खाली हो, उसमें कॉमा हो, या वह बैकस्लैश
-  पर खत्म हो।
+- Android पर ऑब्जेक्ट में दी गई लिस्ट तब `INVALID_CONFIG` से फ़ेल होती है जब लिस्ट
+  खाली हो, या कोई आइटम खाली हो, उसमें कॉमा हो, या वह बैकस्लैश पर खत्म हो।
 
 | वैल्यू | iOS | Android |
 | --- | --- | --- |
@@ -383,9 +466,13 @@ export default {
 | `-1` | `-name "-1"` | `--ei name -1` |
 | `['fr', 'de']` | `-name (fr, de)` | `--esa name fr,de` |
 
-- हर परमिशन `grant`, `deny`, या `reset` होती है। iOS पर `deny` एक रिकॉर्ड किया हुआ मना
-  होता है जहाँ ऐप को बिना प्रॉम्प्ट के मना कर दिया जाता है, और Android पर यह रिवोकेशन
-  होता है जहाँ ऐप के दोबारा माँगने पर OS फिर पूछता है।
+- परमिशन `camera`, `microphone`, `photos`, `contacts`, `notifications`,
+  `calendar`, `location`, `reminders`, `motion`, `siri`, या `media-library` होती
+  है।
+- हर परमिशन `grant`, `deny`, या `reset` होती है। `reset` उसे फिर "अभी नहीं पूछा
+  गया" स्टेट में कर देता है, ताकि OS दोबारा पूछे। iOS पर `deny` एक रिकॉर्ड किया
+  हुआ मना होता है जहाँ ऐप को बिना प्रॉम्प्ट के मना कर दिया जाता है, और Android पर
+  यह रिवोकेशन होता है जहाँ ऐप के दोबारा माँगने पर OS फिर पूछता है।
 - `permissions: 'all'` वे सारी परमिशन दे देता है जो प्लेटफ़ॉर्म सेट कर सकता है। यह मैप
   की जगह लेता है; किसी परमिशन को `'deny'` या `'reset'` करना हो तो परमिशन के नाम दें।
   - Android पर: ऐप के मैनिफ़ेस्ट में डिक्लेयर की गई हर रनटाइम परमिशन। जो परमिशन
@@ -393,133 +480,528 @@ export default {
     रनटाइम परमिशन डिक्लेयर नहीं करता, वह बिना किसी बदलाव के लॉन्च होता है।
   - iOS सिम्युलेटर पर: हर प्राइवेसी सर्विस जो रनटाइम सेट कर सकता है, लोकेशन `always`
     के साथ। सिम्युलेटर नोटिफ़िकेशन सेट करने से मना करता है, इसलिए वह प्रॉम्प्ट
-    `device.alert('accept')` से स्वीकार करें।
-- ऐप शुरू होने से पहले नाम से उस पर परमिशन सेट की जाती हैं, पहले खोले बिना, क्योंकि iOS
-  चलते ऐप की परमिशन बदलने पर और Android परमिशन हटाने पर उसे बंद कर देता है।
-- वॉर्म-अप कोई लॉन्च आर्ग्युमेंट नहीं भेजता और किसी परमिशन को नहीं छूता।
-- [`device.openApp(app, { relaunch: true, launchArguments, permissions })`](#openapp)
-  किसी भी ऐप के एक लॉन्च के लिए यही काम करता है।
+    `context.alert('accept')` से स्वीकार करें।
+- [`app.open({ launchArguments, permissions })`](#open) एक लॉन्च के लिए इनकी जगह
+  लेता है।
 
 | थ्रो करता है | कब |
 | --- | --- |
 | `INVALID_CONFIG` | `app.permissions` में: `DevicePermission` से बाहर का कोई परमिशन नाम (टाइपिंग की गलती लगे तो सबसे क़रीबी नाम बताता है), या `grant`, `deny`, या `reset` के अलावा कोई स्टेट। किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
-| `INVALID_ARGUMENT` | वही, `device.openApp` में। |
+| `INVALID_ARGUMENT` | वही, `app.open` में। |
 
 #### बूट और प्रिपेयर
 
-डिवाइस `prepare` में बूट होते हैं, हर रन में एक बार और रन की घड़ी शुरू होने से पहले,
-ताकि CI पर कोल्ड बूट कभी `launchTimeout` में न गिना जाए।
+हर शेड्यूल्ड टारगेट के लिए रनर का `prepare` स्टेप रन की घड़ी शुरू होने से पहले
+डिवाइस बूट करने के लिए इंजन का [`provision()` हुक](/reference/engine#provision)
+कॉल करता है। CI पर कोल्ड बूट `launchTimeout` में नहीं गिना जाता। किसी दूसरे
+टारगेट पर लॉन्च टेस्ट के दौरान, टेस्ट डेडलाइन के अंदर अपना डिवाइस प्रोविज़न करता
+है।
 
-- [`device`](#device-option) बताता है कि `prepare` कौन से डिवाइस इस्तेमाल करता है और
-  इंजन कितने वर्कर डिक्लेयर करता है।
-- iOS पर, `prepare` हर डिवाइस पर agent-device के `prepare ios-runner` से ऑटोमेशन रनर
-  शुरू करता है, ताकि उसका पहला लॉन्च पहले टेस्ट से पहले ही हो जाए।
-- फिर दोनों प्लेटफ़ॉर्म पर, यह हर डिवाइस पर टारगेट का `app.bundleId` एक बार खोलता है। जो
-  बिल्ड सूट खुद इंस्टॉल करता है, वह पहले `app.open()` के साथ आता है, जो टेस्ट के कहने पर
-  उसे हर बार नए सिरे से रीलॉन्च करता है।
-- जो डिवाइस बूट न हो सके, या जो रनर व्यस्त हो, अटका हो, या अपने वॉचडॉग से आगे निकल गया
-  हो, वह रन को `prepare` में ही खत्म कर देता है।
-- किसी और वजह से शुरू न होने वाला रनर लॉग हो जाता है और पहले अटेम्प्ट पर छोड़ दिया जाता
-  है, और उस डिवाइस का ऐप वहाँ नहीं खोला जाता।
+- iOS पर, `provision()` हर डिवाइस पर ऑटोमेशन रनर शुरू करता है।
+- ऐप लॉन्च करने के लिए टेस्ट में `app.open()` कॉल करें। उससे पहले स्क्रीन रीड
+  `APP_NOT_OPEN` से फ़ेल होता है।
+- दोबारा इस्तेमाल किए जाने वाले डिवाइस पर, ऐप खुलने तक ऑटोमैटिक वीडियो पिछला
+  फ़ोरग्राउंड ऐप दिखा सकता है।
+- जो डिवाइस बूट न हो सके, या जो रनर व्यस्त हो, अटका हो, या अपने वॉचडॉग से आगे
+  निकल गया हो, वह शुरुआती प्रोविज़निंग के दौरान ही रन खत्म कर देता है।
+- किसी और वजह से शुरू न होने वाला रनर लॉग हो जाता है और पहले अटेम्प्ट पर छोड़ दिया
+  जाता है।
 
-हर डिवाइस एक लाइन में लॉग करता है कि उसके प्रिपेयर स्टेप्स में कितना समय लगा, फ़ेल हुए
-स्टेप समेत। एक कोल्ड iOS सिम्युलेटर:
+हर डिवाइस एक लाइन में लॉग करता है कि उसके प्रिपेयर स्टेप्स में कितना समय लगा, फ़ेल
+हुए स्टेप समेत: `boot`, और `iOS runner` (ऑटोमेशन रनर का स्टार्ट, सिर्फ़ iOS पर)।
+एक कोल्ड iOS सिम्युलेटर:
 
 ```text
 ℹ booting E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5 (1 of 1)
-ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s, open dev.e2e.benchmark 9.2s
-```
-
-- `boot` डिवाइस का बूट है, जो पहले से चालू डिवाइस पर कुछ सेकंड का होता है।
-- `iOS runner` ऑटोमेशन रनर का स्टार्ट है, सिर्फ़ iOS पर।
-- `open <app>` ऐप को फ़ोरग्राउंड में लाता है और कोल्ड डिवाइस पर उसे लॉन्च करता है। जिस
-  डिवाइस पर ऊपर बताए अनुसार ओपन छोड़ा गया हो, वहाँ यह नहीं दिखता।
-
-सामान्य ऐप-ओपन फ़ेलियर अपनी अलग लाइन पर लॉग होता है, और रन चलता रहता है। वह लाइन डिवाइस
-की टाइमिंग लाइन से पहले प्रिंट होती है, जिसमें फ़ेल हुआ `open <app>` स्टेप फिर भी दिखता
-है:
-
-```text
-ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: dev.e2e.not.installed did not open (open dev.e2e.not.installed failed: Simulator device failed to launch dev.e2e.not.installed. Hint: The app bundle is not installed on this simulator. Run install before open.); the first attempt opens it
+ℹ E93FA5E5-1592-43C7-9149-F1B5FE0AD5F5: boot 36.3s, iOS runner 61.6s
 ```
 
 <Note>
-जब स्टेप इंतज़ार करना बंद कर दे या रन को रोका जाए, तो पेंडिंग टैप, डबल टैप, मल्टी-टैप,
-फ़ोकस, चेक या अनचेक कैंसल हो जाते हैं। इसमें कीबोर्ड टिप बंद करने वाला टैप भी शामिल है।
-
-डिवाइस को पहले से भेजा जा चुका इनपुट फिर भी पूरा हो सकता है। बाकी कमांड अपने कॉलर के
-टाइमआउट से ज़्यादा चल सकती हैं; अगला अटेम्प्ट उनके पूरा होने का इंतज़ार करता है।
+जब स्टेप इंतज़ार करना बंद कर दे या रन को रोका जाए, तो पेंडिंग टैप, डबल टैप,
+मल्टी-टैप, फ़ोकस, चेक या अनचेक कैंसल हो जाते हैं। डिवाइस को पहले से भेजा जा
+चुका इनपुट फिर भी पूरा हो सकता है। बाकी कमांड अपने कॉलर के टाइमआउट से ज़्यादा
+चल सकती हैं; अगला अटेम्प्ट उनके पूरा होने का इंतज़ार करता है।
 </Note>
 
 #### कैपेबिलिटीज़
 
 | कॉन्ट्रैक्ट मेंबर | डिवाइस पर |
 | --- | --- |
-| `observe` | रेक्ट्स के साथ ऐक्सेसिबिलिटी ट्री। एलिमेंट टाइप [रोल्स](#roles) में दी गई सूची के हिसाब से रोल पर मैप होते हैं; `Switch` या `CheckBox`, और Android का `RadioButton`, डिवाइस की बताई `checked` स्टेट रखते हैं, और `SecureTextField` या जिस Android फ़ील्ड को UIAutomator `password` मार्क करे वह सिक्योर `textbox` होता है। iOS फ़ील्ड अपने लेबल के बराबर वैल्यू रखता है (बिना लेबल वाले फ़ील्ड का नाम उसके टेक्स्ट से होता है); Android में टेक्स्ट व्यू के लेबल का उसकी वैल्यू के रूप में दोहराया जाना हटा दिया जाता है। ऐक्सेसिबिलिटी आइडेंटिफ़ायर (iOS) या रिसोर्स id (Android) नोड का `testId` बनता है। Android नोड का नाम ऐप के सेट किए कंटेंट डिस्क्रिप्शन (React Native का `accessibilityLabel`) से होता है, वरना उसके टेक्स्ट से, और उसका `text` वही होता है जो वह दिखाता है, इसलिए लेबल वाला टेक्स्ट व्यू या भरा हुआ फ़ील्ड लेबल से `getByLabel` और टेक्स्ट से `getByText` का जवाब देता है। नोड में `label`, `resource-id`, `class`, और Android पर `content-desc` ऐट्रिब्यूट भी होते हैं ([`getAttribute`](/reference/screen#getattribute) देखें)। फ़ील्ड का हिंट उसका `placeholder` ऐट्रिब्यूट होता है, चाहे दिख रहा हो या नहीं। Compose Multiplatform iOS पर कोई प्लेसहोल्डर रिपोर्ट नहीं करता: खाली फ़ील्ड जो टेक्स्ट ड्रॉ करता है उसे अपने लेबल में जोड़ देता है (`Name, Ada Lovelace`) और एक `StaticText` चाइल्ड रखता है, इसलिए वही टेक्स्ट फ़ील्ड का `placeholder` बनता है और उस चाइल्ड को छोड़ दिया जाता है। खाली फ़ील्ड की कोई वैल्यू नहीं होती: Android दिख रहे हिंट को मार्क करता है, और XCTest खाली iOS फ़ील्ड के प्लेसहोल्डर को उसकी वैल्यू के रूप में रिपोर्ट करता है, इसलिए जिस iOS फ़ील्ड की वैल्यू उसके प्लेसहोल्डर (ट्रिम की हुई) के बराबर हो वह खाली पढ़ा जाता है, भले ही ठीक प्लेसहोल्डर जैसा टेक्स्ट टाइप किया गया हो। एक Android बात agent-device की है, प्लेटफ़ॉर्म की नहीं: `rect` और हर पॉइंट स्क्रीन के फ़िज़िकल पिक्सल में होते हैं; वह जो डिस्प्ले डेंसिटी रिपोर्ट करता है वह अभी लागू नहीं होती। Android का स्टेटस बार और नेविगेशन बार, यानी स्क्रीन के किनारों पर पूरी चौड़ाई वाली `com.android.systemui` विंडो और उस किनारे की पट्टी में agent-device से अकेले रिपोर्ट किए गए संकरे स्टेटस आइकन (घड़ी, सिग्नल, बैटरी), इन्हें छोड़ दिया जाता है; नोटिफ़िकेशन शेड, सिस्टम डायलॉग, और किनारों से अंदर की तरफ़ आने वाले हेड्स-अप नोटिफ़िकेशन या दूसरे पॉपअप बने रहते हैं। माँगने पर पिक्सल मिलते हैं, जिनमें हर सिक्योर नोड की बाउंड्स काले रंग से ढकी होती हैं। |
-| `perform` | एडिटेबल फ़ील्ड पर `tap`, `doubleTap`, `multiTap`, `longPress`, `fill`, `clear`, `hover`, `check`, `uncheck`, `press` (`Enter`, `Space`, या एक कैरेक्टर), `swipe`, `dragTo`, और `focus`। `switch` या `checkbox` पर टैप उसके सबसे अंदरूनी कंट्रोल पर लगता है, क्योंकि UIKit सेटिंग्स रो को एक लेबल वाले स्विच के रूप में दिखाता है जिसमें असली टॉगल चाइल्ड होता है। `check` और `uncheck` को `checked` स्टेट चाहिए होती है। दोनों प्लेटफ़ॉर्म पर स्विच यह स्टेट रिपोर्ट करते हैं, और नेटिव Android `CheckBox` भी; React Native चेकबॉक्स या रेडियो यह तभी रिपोर्ट करता है जब ऐप `accessibilityState.checked` सेट करे। बिना स्टेट वाला कंट्रोल `UNSUPPORTED_CAPABILITY` देता है, इसलिए उस पर टैप करें। `doubleTap` दो प्रेस होते हैं, iOS पर 284 से 285 ms के अंतर पर (agent-device के XCTest टैप की यही गति है): agent-device का अपना डबल-टैप जेस्चर React Native के `Pressable` तक एक ही प्रेस के रूप में पहुँचता है। 300 ms या कम की विंडो वाला डिटेक्टर इस जोड़ी को दो सिंगल टैप पढ़ सकता है। `multiTap` `doubleTap` की ही गति से `count` प्रेस करता है, इसलिए वही छोटी-विंडो वाली बात यहाँ भी लागू होती है; agent-device की सीमा 200 से ऊपर का `count` किसी भी प्रेस से पहले `UNSUPPORTED_CAPABILITY` देता है। iOS पर लगभग 285 ms प्रति प्रेस के हिसाब से 200 प्रेस में लगभग एक मिनट लगता है, जो डिफ़ॉल्ट 30 s के एक्शन टाइमआउट से ज़्यादा है, इसलिए बड़े `count` के लिए ज़्यादा `timeout` पास करें। जब तक टेस्ट `duration` न दे, `longPress` एक सेकंड तक होल्ड करता है, जो React Native `Pressable` के 500 ms के `delayLongPress` और ऐप्स की लंबी सीमाओं से ज़्यादा है; agent-device का अपना डिफ़ॉल्ट होल्ड छोटा होता है और उन पर टैप गिना जाता है। `blur`, `selectOption`, `setInputFiles`, `scrollIntoView`, और `secondaryTap` डिक्लेयर नहीं हैं, न ही `tapModifiers`, इसलिए `modifiers` के साथ `tap`, `doubleTap`, या `multiTap` देने पर `UNSUPPORTED_CAPABILITY` आता है। किसी ऐसे नोड पर एक्शन जिसे नए स्नैपशॉट ने बदल दिया हो, किसी और एलिमेंट पर चलने के बजाय उस नोड को दोबारा ढूँढता है। |
-| `performAt` | स्क्रीन के सीधे पॉइंट पर `tap`, `doubleTap`, `longPress`, और `swipeTo`, ताकि `screen.tapAt`, `screen.doubleTapAt`, `tap({ position })`, `screen.swipe({ from, to })`, और एजेंट का `tap_at` ऐसे कंट्रोल तक पहुँच सकें जो ट्री में नहीं है। iOS पर, जब सॉफ़्ट कीबोर्ड खुला हो, बिना `duration` वाला `screen.swipe({ from, to })` कीबोर्ड से ऊपर वाले हिस्से में ही रहना चाहिए; ऐसा न हो तो कुछ भी भेजे जाने से पहले वह `ACTION_FAILED` से फ़ेल होता है। `duration` के साथ पाथ वैसे ही भेजा जाता है जैसा दिया गया है, कीबोर्ड के आर-पार, जैसा इंटरैक्टिव कीबोर्ड डिसमिसल के टेस्ट को चाहिए। पॉइंट पर कोई `hover`, `secondaryTap`, या `dragTo` नहीं होता: टच में बिना नोड के ये नहीं होते, इसलिए `hover_at` को ट्री में शामिल कंट्रोल चाहिए। |
+| `observe` | बाउंड्स के साथ ऐक्सेसिबिलिटी ट्री। एलिमेंट टाइप [रोल्स](#roles) पर मैप होते हैं; iOS ऐक्सेसिबिलिटी आइडेंटिफ़ायर और Android रिसोर्स ID `testId` पर मैप होते हैं, और नोड [`getAttribute`](/reference/screen#getattribute) से `label`, `placeholder`, `resource-id`, `class`, और Android `content-desc` देते हैं। Android पर कोऑर्डिनेट डिफ़ॉल्ट रूप से dp में होते हैं (iOS पॉइंट की तरह), या [`coordinates: 'px'`](#coordinates) के साथ फ़िज़िकल पिक्सल में। स्क्रीनशॉट सिक्योर फ़ील्ड को मास्क करते हैं। |
+| `perform` | एडिटेबल फ़ील्ड पर `tap`, `doubleTap`, `multiTap` (`count: 200` तक), `longPress` (डिफ़ॉल्ट 1 s), `fill`, `clear`, `hover`, `check`, `uncheck` (रिपोर्ट की गई `checked` स्टेट ज़रूरी है, वरना `UNSUPPORTED_CAPABILITY`; टैप के बाद नई स्टेट कन्फ़र्म होती है, [`check`](/reference/screen#check) देखें), `press` (`Enter`, `Space`, `Backspace`, या एक कैरेक्टर), `swipe` (टाइम्ड ड्रैग), `scrollTo`, `scrollIntoView` ([स्क्रॉलिंग](#scrolling) देखें), `dragTo`, और `focus`। अनसपोर्टेड: `blur`, `selectOption`, `setInputFiles`, `secondaryTap`, और कीबोर्ड `modifiers`। |
+| `performAt` | स्क्रीन कोऑर्डिनेट पर `tap`, `doubleTap`, `longPress`, और `swipeTo` (`screen.tapAt`, `screen.doubleTapAt`, `tap({ position })`, `screen.swipe({ from, to })`)। Android पर पॉइंट dp में होते हैं जब तक [`coordinates: 'px'`](#coordinates) सेट न हो। बेयर पॉइंट पर `hover`, `secondaryTap`, या `dragTo` नहीं है। |
 | `keyboard` | फ़ोकस्ड फ़ील्ड में `type` और `press`, एजेंट का बिना टारगेट वाला `type` और `press` और `type_at` और `press_at` का फ़ॉलबैक, और `dismiss`, जो एजेंट का `dismiss_keyboard` है। |
-| `locate` | हर `screen` क्वेरी। टेक्स्ट और लेबल क्वेरी सबसे अंदरूनी मैच लौटाती हैं, क्योंकि डिवाइस दोनों को ट्री में ऊपर दोहराता है (React Native इनपुट एक होस्ट व्यू और उसके अंदर का फ़ील्ड होता है, दोनों पर लेबल होता है)। Android पर टेस्ट id क्वेरी (स्ट्रिंग या RegExp), जब स्क्रीन पर पूरी id से कुछ मैच न हो, तो `<package>:id/` प्रीफ़िक्स के बिना भी रिसोर्स id से मैच करती है (फ़्रेमवर्क के `android` को छोड़कर किसी भी पैकेज के लिए)। `screen.locator('id=…')` agent-device का सेलेक्टर है और पूरी id लेता है। |
-| `validateApp` | `app.bundleId` या `app.appPath` ज़रूरी है और अभी `app.url` को मना करता है, साथ में यह नोट देता है कि प्लेटफ़ॉर्म के डिवाइस से इस मशीन तक कैसे पहुँचा जाए। |
-| `session` | `back`, `restart`, `reset`, और `openLink` (`app.linkBase` वाले टारगेट पर `app.open(path)` के पीछे)। कोई `open` नहीं है: बिना पाथ के `app.open()` को `restart` से चलाया जाता है, यानी पिन किए गए ऐप का नया लॉन्च; एजेंट का `navigate` वर्ब उपलब्ध नहीं है, और `device.openLink(url)` डीप लिंक या वेब लिंक खोलता है। |
+| `locate` | हर `screen` क्वेरी। टेक्स्ट और लेबल क्वेरी सबसे अंदरूनी मैच लौटाती हैं। Android पर टेस्ट id क्वेरी (स्ट्रिंग या RegExp), जब स्क्रीन पर पूरी id से कुछ मैच न हो, तो `<package>:id/` प्रीफ़िक्स के बिना भी रिसोर्स id से मैच करती है (फ़्रेमवर्क के `android` को छोड़कर किसी भी पैकेज के लिए)। `screen.locator('id=…')` agent-device का सेलेक्टर है और पूरी id लेता है। |
+| `validate` | `app.bundleId` या `app.appPath` ज़रूरी है और अभी `app.url` को मना करता है, साथ में यह नोट देता है कि प्लेटफ़ॉर्म के डिवाइस से इस मशीन तक कैसे पहुँचा जाए। |
+| `navigate`, `back`, `openApp`, `closeApp`, `reset` | `navigate` पिन किए ऐप में लिंक खोलता है। `openApp` उसे लॉन्च या फ़ोरग्राउंड करता है। `{ restart: true }` के साथ नई प्रोसेस शुरू होती है। `closeApp` ऐप बंद करता है और उसका स्टोरेज रखता है। `reset` स्टोरेज साफ़ करता है। |
 | `artifacts` | `screenshots/NNN-<label>.png` के नीचे छिपाए गए सीक्रेट वाले स्क्रीनशॉट; जिस स्क्रीनशॉट में सीक्रेट छिपाए न जा सकें वह लिखे जाने के बजाय फ़ेल हो जाता है। जब अटेम्प्ट का [वीडियो मोड](/reference/config#video) रिकॉर्ड करता है, तो `video/video.mp4` के रूप में वीडियो, या डिवाइस प्रोवाइडर की अपनी रिकॉर्डिंग। |
-| `location` | `<bundle id> / <screen title>`, जो रीप्ले कैश का एंकर है। टाइटल iOS पर नेविगेशन बार का और Android पर टूलबार का होता है। |
-| `state` | डिक्लेयर नहीं है। `test.setup` और `session:` उपलब्ध नहीं हैं। |
+| `location` | `<bundle id> / <screen title>`, जो रीप्ले कैश का एंकर है। iOS नेविगेशन बार का टाइटल इस्तेमाल करता है। नेविगेशन बार न होने पर iOS पहली ड्रॉ हुई हेडिंग तभी इस्तेमाल करता है जब वह स्क्रीन के ऊपरी तिहाई हिस्से में शुरू हो। Android टूलबार का टाइटल इस्तेमाल करता है। |
+| `storage` | सपोर्टेड लोकल डिवाइस पर बिल्ट-इन। होस्टेड प्रोवाइडर `DeviceProvider.storage` (`get`, `set`, `clear`) से ऑप्ट-इन करते हैं। |
 
-### डिवाइस
+### सेशन स्टोरेज
 
-`device` फ़िक्स्चर डिटर्मिनिस्टिक डिवाइस मैनेजमेंट के लिए है। टेस्ट इसे सीधे कॉल करके
-डिवाइस का स्टेट सेट या असर्ट करता है।
+रिवर्स-DNS `app.bundleId` सेट करें और रीस्टोर से पहले हर वर्कर डिवाइस पर ऐप
+इंस्टॉल करें। रीस्टोर उन फ़िक्स्चर से पहले चलता है जो `app.install()` कॉल करते
+हैं। पुरानी पड़ चुकी स्क्रीन रेफ़रेंस हटाने के लिए प्रोवाइडर को `set` में पहले
+राइट से पहले `context.onMutate?.()` कॉल करना चाहिए। [क्लीनअप](#storage-cleanup)
+फ़ेल प्रोवाइडर कॉल को भी कवर करता है।
 
-```ts
-test('offline banner', { platforms: ['android'] }, async ({ app, device, screen }) => {
-  await app.open();
-  await device.setNetwork('offline');
-  await expect(screen.getByText('You are offline')).toBeVisible();
-  await device.setNetwork('online');
-});
-```
+लोकल स्नैपशॉट इन-मेमोरी `.tar.gz` Blob इस्तेमाल करते हैं, जिसकी पेलोड सीमा 128
+MiB, मैनिफ़ेस्ट और tar ओवरहेड के लिए 1 MiB अतिरिक्त जगह, और कंप्रेस्ड सीमा 64
+MiB है। असली iOS डिवाइस, नॉन-macOS iOS होस्ट, `AGENT_DEVICE_DAEMON_BASE_URL` से
+चुने गए रिमोट डीमन, और बिना स्टोरेज वाले प्रोवाइडर इस कैपेबिलिटी को छोड़ देते
+हैं। [अटैच्ड agent-device सेशन](#session) भी सेव और रीस्टोर छोड़ देता है क्योंकि
+क्लीनअप आपके पहले से खुले डिवाइस का डेटा मिटा देगा।
+
+- **iOS:** डेडिकेटेड सिम्युलेटर इस्तेमाल करें। कैप्चर लाइव ऐप कंटेनर, App Groups
+  और प्रेफ़रेंस पढ़ता है, और डेटाबेस के लिए `sqlite3 .backup` इस्तेमाल करता है।
+  रीस्टोर **पूरे सिम्युलेटर कीचेन** को बदल देता है और क्लीनअप उसे रीसेट करता है।
+  क्लीनअप पूरा होने तक ऐप इंस्टॉल रखें। अगर आप उसे अनइंस्टॉल कर दें, तो वर्कर
+  App Group क्लीनअप की पुष्टि नहीं कर सकता और दोबारा इस्तेमाल रोक देता है।
+  क्लीनअप दोबारा कोशिश करने से पहले वही बिल्ड फिर इंस्टॉल करें।
+- **Android:** User 0 सक्रिय होना चाहिए। कैप्चर ऐप को रोकता है और `run-as` या
+  root के ज़रिए `/data/data/<package>` पढ़ता है (`cache`, `code_cache`, और
+  `lib` को छोड़कर)। सबसे आखिर में सेव करें या `app.open()` दोबारा कॉल करें।
+  रीस्टोर और क्लीनअप `pm clear` के बिना `lib` को छोड़कर सभी टॉप-लेवल एंट्री बदल
+  देते हैं। परमिशन और Keystore key डिवाइस पर ही रहती हैं। Keystore एन्क्रिप्शन
+  के लिए `workers: 1` इस्तेमाल करें। एक्सटर्नल स्टोरेज, `/data/user_de/0/<package>`,
+  और `AccountManager` अकाउंट न कैप्चर होते हैं न साफ़ होते हैं।
+
+</Fold>
+
+### स्टोरेज क्लीनअप
+
+इंजन किसी प्रोवाइडर का `get()` या `set()` कॉल करने से पहले क्लीनअप शेड्यूल करता
+है। फ़ेल रीड या अधूरे राइट के बाद भी दोबारा इस्तेमाल से पहले `clear()` ज़रूरी
+होता है। अगर कोई प्रोवाइडर खराब स्नैपशॉट को `ConfigurationError('SESSION_INVALID')`
+से रिजेक्ट करे, तो इंजन कोड बनाए रखता है और प्रोवाइडर के मैसेज की जगह अपना मैसेज
+रखता है।
+
+स्टोरेज ऑपरेशन से पहले वर्कर OS की अस्थायी डायरेक्टरी में एक रसीद लिखता है। यह
+पेंडिंग काम और किन ऐप्स को क्लीनअप चाहिए यह दर्ज करती है, स्नैपशॉट नहीं।
+रिप्लेसमेंट वर्कर डिवाइस दोबारा इस्तेमाल करने से पहले उन ऐप्स को साफ़ करता है।
+अगर क्लीनअप फ़ेल हो, तो वर्कर `ENGINE_FAILURE` से शुरू होने में फ़ेल हो जाता है
+और अगली शुरुआत पर क्लीनअप रीट्राई करता है। अगर रसीद पढ़ी न जा सके या पिछला
+वर्कर कोई ऑपरेशन पेंडिंग छोड़ गया हो, तो उस स्लॉट को इस रन में दोबारा इस्तेमाल
+नहीं किया जा सकता। नया रन शुरू करने से पहले जाँच लें कि ऑपरेशन रुक गया है और
+डिवाइस साफ़ कर लें।
+
+### ऐप
+
+पिन किए ऐप को लॉन्च और बंद करने के लिए `app.open()` और `app.close()` इस्तेमाल
+करें। बिल्ड को `app.install()`, `app.uninstall()`, और `app.isInstalled()` से
+मैनेज करें।
+
+<Fold>
 
 | मेंबर | क्या लौटाता है |
 | --- | --- |
-| [`unstable_raw`](#unstable_raw) | `DeviceSession` |
-| [`locator`](#locator) | `Locator` |
-| [`setNetwork`](#setnetwork) | `Promise<void>` |
-| [`setAirplaneMode`](#setairplanemode) | `Promise<void>` |
-| [`setPermission`](#setpermission) | `Promise<void>` |
-| [`setLocation`](#setlocation) | `Promise<void>` |
-| [`clearLocation`](#clearlocation) | `Promise<void>` |
-| [`setAppearance`](#setappearance) | `Promise<void>` |
-| [`setOrientation`](#setorientation) | `Promise<void>` |
-| [`fold`](#fold) | `Promise<void>` |
-| [`setBiometrics`](#setbiometrics) | `Promise<void>` |
-| [`enrollBiometrics`](#enrollbiometrics) | `Promise<void>` |
-| [`installApp`](#installapp) | `Promise<InstalledApp>` |
-| [`uninstallApp`](#uninstallapp) | `Promise<boolean>` |
-| [`isAppInstalled`](#isappinstalled) | `Promise<boolean>` |
-| [`openApp`](#openapp) | `Promise<void>` |
-| [`openLink`](#openlink) | `Promise<void>` |
-| [`closeApp`](#closeapp) | `Promise<void>` |
-| [`clearKeychain`](#clearkeychain) | `Promise<void>` |
-| [`foregroundApp`](#foregroundapp) | `Promise<ForegroundApp>` |
-| [`viewport`](#viewport) | `Promise<ViewportSize>` |
-| [`home`](#home) | `Promise<void>` |
-| [`back`](#back) | `Promise<void>` |
-| [`pressRemote`](#pressremote) | `Promise<void>` |
-| [`pressButton`](#pressbutton) | `Promise<void>` |
-| [`shake`](#shake) | `Promise<void>` |
-| [`lock`](#lock) | `Promise<void>` |
-| [`unlock`](#unlock) | `Promise<void>` |
-| [`alert`](#alert) | `Promise<void>` |
-| [`dismissKeyboard`](#dismisskeyboard) | `Promise<void>` |
-| [`isKeyboardShown`](#iskeyboardshown) | `Promise<boolean>` |
-| [`clipboard`](#clipboard) | `Promise<string>` |
-| [`setClipboard`](#setclipboard) | `Promise<void>` |
+| [`open`](#open) | `Promise<void>` |
+| [`close`](#close) | `Promise<void>` |
+| [`install`](#install) | `Promise<InstalledApp>` |
+| [`uninstall`](#uninstall) | `Promise<boolean>` |
+| [`isInstalled`](#isinstalled) | `Promise<boolean>` |
 
-हर async मेथड `device.<method>` नाम का रिकॉर्ड किया हुआ स्टेप है, जो
-`config.actionTimeout` से बँधा होता है। `back`, `home`, `pressRemote`, `pressButton`,
-`shake`, `lock`, `unlock`, `alert`, `dismissKeyboard`, `setOrientation`, और `fold` [`transition`](#transition)
-बजट के लिए एक्शन गिने जाते हैं।
+<a id="openapp" />
+
+#### `open`
+
+```ts
+open(options?: MobileAppOpenOptions): Promise<void>;
+```
+
+```ts
+await app.open();
+await app.open({ restart: true, permissions: { camera: 'deny' } });
+await app.open({ app: 'com.apple.Preferences' });
+await app.open(); // return to the pinned app
+```
+
+- किसी ऐप के लिए पहली कॉल उसे नए सिरे से शुरू करती है, भले ही पिछला टेस्ट उसे
+  चलता छोड़ गया हो। बाद की कॉल उसके चलते रहते उसे सामने लाती हैं, जैसे
+  `context.home()` के बाद।
+- `restart: true` चल रहे ऐप को बंद करके उसे दोबारा लॉन्च करता है, उसका डेटा
+  बना रहता है।
+- `launchArguments` और `permissions` नए लॉन्च के लिए टारगेट के
+  `app.launchArguments` और `app.permissions` की जगह लेते हैं। ऐप चलते समय
+  इन्हें `restart: true` चाहिए।
+- `timeout` लॉन्च और उस शुरुआती ऐक्सेसिबिलिटी स्नैपशॉट की सीमा तय करता है जो
+  `app.open()` लौटने से पहले पक्का करता है कि ऐप पढ़ने लायक है। इसके बिना
+  [`timeout`](/reference/config#timeout) लागू होता है। जिस ऐप की स्क्रीन उस बजट
+  में न पढ़ी जा सके वह `app.open()` फ़ेल करता है; बार-बार आने वाले not-running
+  एरर 10 सेकंड बाद रीट्राई बंद कर देते हैं ताकि क्रैश होने वाला ऐप जल्दी फ़ेल हो।
+- पाथ या डीप लिंक खोलने के लिए `screen.navigate(path)` इस्तेमाल करें।
+  `app.open()` में स्ट्रिंग पास करने पर `INVALID_ARGUMENT` थ्रो होता है।
+- साफ़ डेटा के साथ शुरू करने के लिए पहले `await context.storage.clear()` और फिर
+  `await app.open()` कॉल करें।
+- इस कॉल के लिए किसी दूसरे इंस्टॉल ऐप को खोलने के लिए `app` में बंडल id, पैकेज,
+  या डिस्प्ले नाम पास करें। उस ऐप पर भी वही रीस्टार्ट नियम लागू होता है। उसे
+  सिर्फ़ वही आर्ग्युमेंट और परमिशन मिलती हैं जो आप पास करें। `app.close()`,
+  `context.storage.clear()`, `app.install()`, और सादा `app.open()` तब भी
+  टारगेट के ऐप को ही इस्तेमाल करते हैं।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `POLICY_DENIED` | ऐप ID `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:`, `intent:`, या `content:` लिंक हो। |
+| `INVALID_ARGUMENT` | ऐप ID के रूप में कोई और लिंक, ऐप चलते समय बिना `restart: true` के लॉन्च ऑप्शन, इनवैलिड परमिशन नाम या स्टेट, या इनवैलिड [लॉन्च आर्ग्युमेंट](#launch-arguments-and-permissions)। |
+| `UNSUPPORTED_CAPABILITY` | कोई `app.bundleId` पिन न हो और बिल्ड अभी इंस्टॉल न हुआ हो, या असली iPhone पर परमिशन सेट करना। |
+| `TEST_SETUP_FAILED` | डिवाइस ऐप को गायब बताए। प्लेटफ़ॉर्म के फ़र्क के लिए [टेस्ट हो रहा ऐप](#the-app-under-test) देखें। |
+| `ENGINE_FAILURE` | इंस्टॉल जाँच के बिना गायब डॉटेड iOS बंडल ID लॉन्च करना, या लॉन्च के बाद डिवाइस का उपयोगी ऐक्सेसिबिलिटी ट्री पढ़ने में फ़ेल होना। |
+
+<a id="closeapp" />
+
+#### `close`
+
+```ts
+close(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await app.close();
+await app.open(); // launches fresh, on its first screen
+```
+
+- अगर इस कॉन्टेक्स्ट ने पिन किए ऐप को लॉन्च किया था, तो यह उसे बंद कर देता है,
+  भले ही सामने कोई दूसरा ऐप हो। यह सेशन खत्म करता है और ऐप का डेटा बनाए रखता है।
+- अगले `app.open()` या `screen.navigate()` तक स्क्रीन रीड और
+  [`context.foregroundApp()`](#foregroundapp) `APP_NOT_OPEN` से फ़ेल होते हैं।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | टारगेट [अटैच्ड सेशन](#session) में चल रहा हो, जिसे ऐप बंद करने से पूरा सेशन खत्म हो जाएगा। नई प्रोसेस के लिए `app.open({ restart: true })` इस्तेमाल करें। |
+
+<a id="installapp" />
+
+#### `install`
+
+```ts
+install(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
+```
+
+```ts
+await app.install(); // the target's app.appPath
+await app.install('./build/MyApp.app', { reinstall: true });
+await app.open({ launchArguments: ['--onboarding'] });
+```
+
+- बिल्ड iOS `.app` बंडल या Android `.apk` होता है।
+- इंजन अपने-आप कुछ इंस्टॉल नहीं करता, इसलिए `app.open()` से पहले किसी फ़िक्स्चर
+  या टेस्ट में इसे हर डिवाइस पर एक बार कॉल करें।
+- `reinstall: true` पहले ऐप को हटाता है ताकि बिल्ड बिना डेटा के शुरू हो; सादा
+  इंस्टॉल बाइनरी बदलता है और डेटा बनाए रखता है।
+- ऑप्शन में `app` बिल्ड का बंडल id या पैकेज है, और डिफ़ॉल्ट पिन किया ऐप होता है।
+  `reinstall` को इसकी ज़रूरत होती है।
+- जब बिल्ड रनर पर मौजूद हो, तो रिमोट डीमन को अपलोड मिलता है। वरना वह अपने
+  फ़ाइलसिस्टम पर एब्सोल्यूट पाथ जाँचता है और बिल्ड गायब होने पर इंस्टॉल एरर
+  रिपोर्ट करता है।
+- रिज़ॉल्व हुई id वह बंडल id या पैकेज होती है जिसे agent-device ने बिल्ड से पढ़ा,
+  या पास किया गया `app`।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_STATE` | कोई पाथ पास न किया गया हो और टारगेट में `app.appPath` न हो; या बिना `app` पास किए और बिना किसी पिन ऐप के (`app.bundleId` नहीं, बिल्ड अभी इंस्टॉल नहीं) `reinstall: true`। |
+| `INVALID_ARGUMENT` | स्पष्ट पाथ खाली या ब्लैंक हो, या ज़रूरी रनर-साइड बिल्ड गायब हो। रिलेटिव पाथ प्रोजेक्ट रूट के सापेक्ष रिज़ॉल्व होते हैं। किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
+| `ENGINE_FAILURE` | agent-device ने कोई id नहीं बताई और कोई `app` पास नहीं किया गया। [ट्रबलशूटिंग](/mobile#troubleshooting) देखें। |
+
+<a id="uninstallapp" />
+
+#### `uninstall`
+
+```ts
+uninstall(app?: string): Promise<boolean>;
+```
+
+```ts
+expect(await app.uninstall()).toBe(true);
+expect(await app.isInstalled('com.example.app')).toBe(false);
+await app.install(); // a fresh install, for a first-launch flow
+await app.open();
+```
+
+- `app` बंडल id या पैकेज है; इसके बिना पिन किया ऐप हटता है।
+- यह बताता है कि ऐप इंस्टॉल था या नहीं, इसलिए जो ऐप वहाँ नहीं है उसे हटाना भी
+  पास होता है।
+- टारगेट पर `app.bundleId` न होने पर, `install` के पिन किए बिल्ड को हटाने से वह
+  अनपिन हो जाता है: फिर ऐप लॉन्च करने के लिए दोबारा इंस्टॉल चाहिए।
+- स्क्रीन पर चल रहे ऐप को हटाने से डिवाइस होम स्क्रीन पर आ जाता है, और पहले से
+  रिज़ॉल्व लोकेटर कुछ भी पॉइंट नहीं करते। टेस्ट जारी रखने के लिए इसे
+  `app.install()` से फिर इंस्टॉल करें और फिर `app.open()` करें।
+- डिवाइस पर यह अनइंस्टॉल बाद के टेस्ट के लिए बना रहता है। टेस्ट खत्म होने से पहले
+  `finally` ब्लॉक में ऐप को दोबारा इंस्टॉल करें, वरना उस डिवाइस पर इसे खोलने वाला
+  बाद का कोई भी टेस्ट लॉन्च करने में फ़ेल हो जाएगा।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `APP_NOT_OPEN` | कोई `app` पास नहीं किया गया और कोई ऐप पिन नहीं है (`app.bundleId` नहीं, बिल्ड अभी इंस्टॉल नहीं)। |
+
+<a id="isappinstalled" />
+
+#### `isInstalled`
+
+```ts
+isInstalled(app?: string): Promise<boolean>;
+```
+
+```ts
+expect(await app.isInstalled('com.example.companion')).toBe(true);
+```
+
+- `app` बंडल id या पैकेज है; इसके बिना पिन किया ऐप जाँचा जाता है।
+- सिस्टम ऐप्स गिने जाते हैं। Android पर सिर्फ़ लॉन्च हो सकने वाले ऐप्स गिने जाते
+  हैं।
+- डिवाइस की लिस्ट में दिखने वाला ऐप का डिस्प्ले नाम भी मैच होता है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `APP_NOT_OPEN` | कोई `app` पास नहीं किया गया और कोई ऐप पिन नहीं है। |
+
+</Fold>
+
+### स्क्रीन
+
+लिंक, नेविगेशन, agent-device सेलेक्टर, और सॉफ़्ट कीबोर्ड के लिए `screen` इस्तेमाल
+करें।
+
+मेथड `config.actionTimeout` से बँधे होते हैं और [डिवाइस मेथड](#device) की तरह
+फ़ेल होते हैं।
+
+<Fold>
+
+| मेंबर | क्या लौटाता है |
+| --- | --- |
+| [`navigate`](#navigate) | `Promise<void>` |
+| [`back`](#back) | `Promise<void>` |
+| [`locator`](#locator) | `Locator` |
+| [`viewport`](#viewport) | `Promise<ViewportSize>` |
+| [`keyboard`](#keyboard) | `MobileKeyboard` |
+| [`keyboard.dismiss`](#keyboard-dismiss) | `Promise<void>` |
+| [`keyboard.isShown`](#keyboard-isshown) | `Promise<boolean>` |
+
+<a id="openlink" />
+
+#### `navigate`
+
+```ts
+navigate(url: string, options?: MobileNavigateOptions): Promise<void>;
+```
+
+```ts
+await screen.navigate('myapp://orders/42');
+await expect(screen.getByText('Order #42')).toBeVisible();
+```
+
+- यह किसी भी स्कीम का डीप लिंक (`myapp://orders/42`), वेब लिंक (`https://...`),
+  या [`app.linkBase`](/reference/config#linkbase) से जुड़ा पाथ `app` ऑप्शन में
+  (डिफ़ॉल्ट पिन किए ऐप में) खोलता है। Android पर इसके बिना OS लिंक राउट करता है।
+- `timeout` इसकी सीमा तय करता है। इसके बिना [`timeout`](/reference/config#timeout)
+  लागू होता है।
+- जब इस टेस्ट ने अभी पिन किया ऐप लॉन्च नहीं किया हो, तो यह पहले उसे टारगेट की
+  परमिशन और लॉन्च आर्ग्युमेंट के साथ नए सिरे से लॉन्च करता है और फिर लिंक खोलता
+  है।
+- iOS वेब लिंक के लिए ऐप लॉन्च करता है और फिर URL खोलता है। जो वेब लिंक ऐप क्लेम
+  न करे वह Safari में जाता है, और अगला ऑब्ज़र्वेशन ऐप को वापस ले आता है। Android
+  उस पैकेज पर लिंक शुरू करता है।
+- रिपोर्ट लिंक को उसके userinfo (`user:password@` या `token@`), क्वेरी, या
+  फ़्रैगमेंट के बिना दिखाती है, जहाँ लॉगिन या मैजिक लिंक का टोकन जाता है।
+- एजेंट का `navigate` वर्ब सिर्फ़ `http:`, `https:`, और लिंक बेस की अपनी स्कीम
+  लेता है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `POLICY_DENIED` | `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:`, `intent:`, या `content:` लिंक। |
+| `APP_URL_REQUIRED` | बिना `app.linkBase` वाले टारगेट पर पाथ। |
+| `INVALID_ARGUMENT` | ऐसी स्ट्रिंग जो URL की तरह पार्स न हो। मैसेज इनपुट का कोई हिस्सा नहीं बताता, जिसमें मैजिक-लिंक टोकन हो सकता है। |
+| `TEST_SETUP_FAILED` | डिवाइस बताए कि लिंक के लिए चुना गया ऐप गायब है। iOS सिम्युलेटर पर कस्टम स्कीम OS संभालता है, इसलिए लिंक खोलना खुद गायब ऐप की जाँच नहीं करता। असली iPhone पर डिस्प्ले नाम से लॉन्च इसकी जाँच करता है। |
+| `ENGINE_FAILURE` | Android पर, वेब लिंक के लिए iOS सिम्युलेटर पर, या असली iPhone पर गायब डॉटेड पैकेज या बंडल id से बँधा लिंक। |
+
+#### `back`
+
+```ts
+back(options?: ActionOptions): Promise<void>;
+```
+
+एक्शन टाइमआउट या `timeout` के अंदर एक बार पीछे जाता है, ठीक सिस्टम बैक जेस्चर
+या बटन की तरह।
+
+#### `locator`
+
+```ts
+locator(selector: string): Locator;
+```
+
+```ts
+await expect(screen.locator('role=navigation-bar id=About')).toBeVisible();
+await expect(screen.locator('role=text label="iOS Version"')).toHaveText('iOS Version');
+await screen.locator('id=SW_VERSION_SPECIFIER role=button').tap();
+```
+
+इसे ऐसे नोड के लिए इस्तेमाल करें जिसका नाम `screen` क्वेरी नहीं ले सकतीं। यह किसी
+भी लोकेटर की तरह पोल करता है और स्ट्रिक्ट होता है।
+
+सेलेक्टर टर्म और उनके नियम agent-device के हैं, वही जो `agent-device find ... list`
+लागू करता है:
+
+- टर्म: `id`, `role`, `text`, `label`, `value`, `appname`, `windowtitle`, और
+  फ़्लैग `visible`, `hidden`, `editable`, `selected`, `focused`, `enabled`,
+  `hittable`।
+- `role` agent-device का काइंड लेता है, वही रोल जो `agent-device snapshot` प्रिंट
+  करता है: `button`, `text`, `text-field`, `navigation-bar`, `scroll-area`,
+  `switch`, `image`। यह `getByRole` का रोल (`textbox`) नहीं है।
+- टेक्स्ट टर्म व्हाइटस्पेस कोलैप्स करके केस-इनसेंसिटिव तुलना करते हैं।
+- `visible` का मतलब नोड हिटेबल है या उसका गैर-खाली फ़्रेम है; `hidden` इसका उल्टा
+  है।
+- `text` पहला गैर-खाली लेबल, वैल्यू, या आइडेंटिफ़ायर पढ़ता है।
+
+<Note>
+कई नोड से मैच करने वाले सेलेक्टर पर एक्शन फ़ेल होता है, जबकि agent-device एक्शन
+अस्पष्ट `||` विकल्प छोड़ देता है।
+</Note>
+
+#### `keyboard`
+
+जिस भी फ़ील्ड पर फ़ोकस हो, बिना लोकेटर के उसमें इनपुट।
+
+```ts
+/**
+ * Input to whatever field holds focus, with no locator, as a person types
+ * on the soft keyboard once a field has it. Prefer `fill` and `press` on
+ * the field's locator when the tree lists it; these are for a field it
+ * leaves out, or for input after the app moved focus on its own.
+ */
+readonly keyboard: {
+  /** Types plain text into the focused field through the device's text input, never a `Secret`. */
+  type(text: string): Promise<void>;
+  /**
+   * Presses one key on the focused field: `Enter` presses the soft
+   * keyboard's return key, `Backspace` deletes the character before the cursor, and
+   * `Space` or one character is typed. Any other named key and any
+   * modifier is `UNSUPPORTED_CAPABILITY`, since agent-device sends no other
+   * key event; a string outside the key grammar is `INVALID_ARGUMENT`.
+   */
+  press(key: string): Promise<void>;
+};
+```
+
+```ts
+await screen.getByTestId('email-input').tap();
+await screen.keyboard.type('jane@example.co');
+await screen.keyboard.press('Backspace');
+await screen.keyboard.press('Enter');
+```
+
+लिस्ट की गई फ़ील्ड पर `locator.press` यही कीबोर्ड के बटन लेता है। फ़ील्ड पर फ़ोकस
+न होने पर यह पहले उस पर टैप करता है, हर उस फ़ील्ड के लिए जिसमें `fill` टाइप करता
+है (पिकर `combobox` को छोड़कर)। डिसेबल्ड होने पर टैप ऐसी फ़ील्ड को फ़ोकस नहीं
+देता, इसलिए बिना फ़ोकस वाली ऐसी फ़ील्ड पर कैरेक्टर, `Space`, या `Enter` के साथ
+`press` `ACTION_FAILED` से फ़ेल होता है और कुछ नहीं भेजता: बटन उस फ़ील्ड में चला
+जाता जिस पर फ़ोकस बचा था। इसी वजह से यह ऐसे कंट्रोल पर `Backspace` मना करता है जो
+इनेबल्ड, एडिटेबल `textbox`, `searchbox`, या `combobox` न हो। इसमें अनक्लासिफ़ाइड
+iOS एलिमेंट (रोल `other`, जैसा Compose Multiplatform और Flutter फ़ील्ड पढ़ते
+हैं) भी शामिल है, जो फ़ील्ड नहीं बल्कि टेक्स्ट कंटेनर हो सकता है: उस पर `fill` या
+`clear` इस्तेमाल करें।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | `type` को स्ट्रिंग के अलावा कुछ मिले, या `press` को [कीबोर्ड बटन ग्रामर](/reference/engine#keys) के बाहर की स्ट्रिंग मिले। |
+| `ACTION_FAILED` | कैरेक्टर, `Space`, या `Enter` के साथ `locator.press` ऐसी डिसेबल्ड फ़ील्ड को टारगेट करे जिस पर वह पहले टैप करेगा (पिकर `combobox` को छोड़कर हर फ़ील्ड जिसमें `fill` टाइप करता है) और जिस पर फ़ोकस न हो। कुछ भी टैप या भेजा नहीं जाता। वहाँ `Backspace` `UNSUPPORTED_CAPABILITY` ही रहता है। |
+| `UNSUPPORTED_CAPABILITY` | `press` को कोई मॉडिफ़ायर या `Enter`, `Space`, और `Backspace` के अलावा कोई नाम वाला बटन मिले (जैसे `Tab`, `Escape`, या ऐरो)। या क्लाउड प्रोवाइडर (BrowserStack, TestMu AI, Revyl) से agent-device के ज़रिए लीज़ Android डिवाइस पर `press` को `Backspace` मिले, जहाँ agent-device डिलीट बटन नहीं भेजता। कुछ नहीं भेजा जाता। या ऐसे कंट्रोल पर `locator.press` को `Backspace` मिले जो इनेबल्ड, एडिटेबल फ़ील्ड न हो; कुछ भी टैप या भेजा नहीं जाता। Revyl iOS डिवाइस पर `type`, और कैरेक्टर, `Space`, या `Backspace` के साथ `press` भी फ़ेल होते हैं क्योंकि Revyl सिर्फ़ पॉइंट पर टेक्स्ट डालता है; तब `locator.press` फ़ोकस के लिए फ़ील्ड पर टैप कर चुका होता है। |
+
+<a id="dismisskeyboard" />
+#### `keyboard.dismiss`
+
+```ts
+dismiss(options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.keyboard.dismiss();
+```
+
+- Android कीबोर्ड को सीधे छिपा देता है। iOS पर e2e छोटे हॉरिज़ॉन्टल और वर्टिकल
+  ड्रैग आज़माता है। अगर स्क्रॉल व्यू में कीबोर्ड तब भी ऊपर रहे, तो e2e कीबोर्ड के
+  ऊपर से नीचे की ओर ड्रैग करता है। इससे कंटेंट स्क्रॉल हो सकता है।
+- अगर सिर्फ़ लिस्ट रो उपलब्ध हों, तो e2e छोटे ड्रैग छोड़ देता है और बटन, फ़ील्ड,
+  और बाकी दिखने वाले कंट्रोल से बचकर नीचे की ओर ड्रैग शुरू करता है। जो कंट्रोल
+  ऐक्सेसिबिलिटी ट्री में न हों (जैसे प्रेसेबल टेक्स्ट), उन पर अब भी टैप लग सकता
+  है।
+- अगर कीबोर्ड तब भी ऊपर रहे, तो ऐप के Done या क्लोज़ कंट्रोल पर टैप करें, या
+  फ़ील्ड सबमिट करनी हो तो उस पर Enter दबाएँ।
+- जब कोई कीबोर्ड न दिख रहा हो तो यह कुछ नहीं करता।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `ENGINE_FAILURE` | नीचे की ओर ड्रैग के बाद कीबोर्ड अभी हिल रहा हो या स्क्रीन कैप्चर अधूरा हो। दोबारा जाँचने के लिए [`keyboard.isShown()`](#keyboard-isshown) पोल करें। |
+| `UNSUPPORTED_CAPABILITY` | कीबोर्ड के ऊपर (मौजूद होने पर स्क्रॉल व्यू के अंदर) शुरू करने की कोई सुरक्षित जगह न हो, कीबोर्ड दिख रहा हो लेकिन उसके बाउंड्स न पता हों, ड्रैग के बाद भी कीबोर्ड ऊपर रहे, या नीचे की ओर ड्रैग के बाद डिवाइस अपनी स्टेट न बता सके। |
+
+<a id="iskeyboardshown" />
+#### `keyboard.isShown`
+
+```ts
+isShown(): Promise<boolean>;
+```
+
+```ts
+await screen.getByTestId('email-input').fill('jane@example.com');
+await screen.keyboard.dismiss();
+await expect.poll(() => screen.keyboard.isShown()).toBe(false);
+```
+
+- यह स्क्रीन को जैसी वह अभी है वैसे पढ़ता है, इसलिए कीबोर्ड खोलने या बंद करने वाले
+  एक्शन के ठीक बाद इसे `expect.poll` से पोल करें।
+- पोल किसी भी एरर के बाद फिर पढ़ता है। कीबोर्ड सेटल होते ही `ENGINE_FAILURE` हट
+  जाता है; जो `UNSUPPORTED_CAPABILITY` बना रहे (जैसे ऐसे प्रोवाइडर के साथ जो
+  कीबोर्ड पढ़ ही न सके), वह फ़ेल होने से पहले पोल को पूरे टाइमआउट तक इंतज़ार
+  कराता है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `ENGINE_FAILURE` | कैप्चर अभी जवाब न दे सके, जैसे जब कीबोर्ड अंदर या बाहर स्लाइड हो रहा हो या ट्री अभी अधूरा हो। दोबारा पढ़ें; `expect.poll` यही करता है। |
+| `UNSUPPORTED_CAPABILITY` | ट्री स्क्रीन पर कोई कीबोर्ड या कीबोर्ड का बटन न दिखाए (अकेला सजेशन स्ट्रिप कीबोर्ड नहीं है), और agent-device यह साबित न करे कि कीबोर्ड गायब है: जैसे बिना इनपुट मेथड विंडो वाला Android कैप्चर, बिना कीबोर्ड प्रोब वाला WebDriver प्रोवाइडर, या कोई कीबोर्ड रीडिंग न होना। मैसेज कारण बताता है। |
+
+#### `viewport`
+
+```ts
+viewport(): Promise<ViewportSize>;
+```
+
+`screen.viewport()` स्क्रीन टैप के कोऑर्डिनेट स्पेस में `{ width, height }`
+लौटाता है, हर कॉल पर ताज़ा पढ़कर। यह iOS पर ठीक पॉइंट और Android पर पूर्ण dp,
+या [`coordinates: 'px'`](#coordinates) के साथ फ़िज़िकल पिक्सल लौटाता है।
+`ViewportSize` `@e2e-dev/mobile` से एक्सपोर्ट होता है।
+
+```ts
+const { width, height } = await screen.viewport();
+await screen.tapAt({ x: width / 2, y: height / 2 });
+```
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `ENGINE_FAILURE` | डिवाइस का स्क्रीन साइज़ तय न हो सके। |
+
+</Fold>
+
+### डिवाइस
+
+डिवाइस स्टेट पढ़ने या बदलने के लिए `context` इस्तेमाल करें। `context.metadata`
+आपको सिम्युलेटर UDID या Android सीरियल (`deviceId`), नाम (`deviceName`), और
+agent-device सेशन (`session`) देता है। प्लेटफ़ॉर्म `context.platform` से पढ़ें।
+
+```ts
+test('offline banner', { platforms: ['android'] }, async ({ app, screen, context }) => {
+  await app.open();
+  await context.setNetwork('offline');
+  await expect(screen.getByText('You are offline')).toBeVisible();
+  await context.setNetwork('online');
+});
+```
+
+हर async मेथड `context.<method>` नाम का रिकॉर्ड किया हुआ स्टेप है, जो
+`config.actionTimeout` से बँधा होता है। स्क्रीन बदलने वाले मेथड
+[`transition`](#transition) बजट के लिए एक्शन गिने जाते हैं; उस एंट्री में उनकी
+लिस्ट है। [`foregroundApp()`](#foregroundapp) को छोड़कर डिवाइस मेथड बिना ऐप
+लॉन्च किए `app.open()` से पहले चल सकते हैं; स्क्रीन रीड को तब भी `app.open()`
+या `screen.navigate()` चाहिए। [`app.close()`](#close) के बाद जिन मेथड को सक्रिय
+सेशन चाहिए वे फिर से ऐप खुलने तक `APP_NOT_OPEN` से फ़ेल होते हैं।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -528,81 +1010,84 @@ test('offline banner', { platforms: ['android'] }, async ({ app, device, screen 
 | `UNSUPPORTED_CAPABILITY` | प्लेटफ़ॉर्म यह कमांड नहीं चला सकता। |
 | `ENGINE_FAILURE` | बाकी कुछ भी, agent-device के मैसेज के साथ। जो टाइमआउट डिवाइस खुद रिपोर्ट करे (बूट, रनर का कनेक्ट होना), उसका टेक्स्ट और हिंट वहीं रहता है। व्यस्त या अटका हुआ iOS ऑटोमेशन रनर अपना नाम और रिकवरी बताता है ([ट्रबलशूटिंग](/mobile#troubleshooting) देखें)। |
 
+<Fold>
+
+| मेंबर | क्या लौटाता है |
+| --- | --- |
+| [`unstable_raw`](#unstable_raw) | `DeviceSession` |
+| [`setNetwork`](#setnetwork) | `Promise<void>` |
+| [`setAirplaneMode`](#setairplanemode) | `Promise<void>` |
+| [`setPermission`](#setpermission) | `Promise<void>` |
+| [`setLocation`](#setlocation) | `Promise<void>` |
+| [`clearLocation`](#clearlocation) | `Promise<void>` |
+| [`setAppearance`](#setappearance) | `Promise<void>` |
+| [`setLocale`](#setlocale) | `Promise<void>` |
+| [`setOrientation`](#setorientation) | `Promise<void>` |
+| [`fold`](#fold) | `Promise<void>` |
+| [`setBiometrics`](#setbiometrics) | `Promise<void>` |
+| [`enrollBiometrics`](#enrollbiometrics) | `Promise<void>` |
+| [`clearKeychain`](#clearkeychain) | `Promise<void>` |
+| [`foregroundApp`](#foregroundapp) | `Promise<ForegroundApp>` |
+| [`home`](#home) | `Promise<void>` |
+| [`pressRemote`](#pressremote) | `Promise<void>` |
+| [`pressButton`](#pressbutton) | `Promise<void>` |
+| [`shake`](#shake) | `Promise<void>` |
+| [`lock`](#lock) | `Promise<void>` |
+| [`unlock`](#unlock) | `Promise<void>` |
+| [`isLocked`](#islocked) | `Promise<boolean>` |
+| [`alert`](#alert) | `Promise<void>` |
+| [`clipboard`](#clipboard) | `Promise<string>` |
+| [`setClipboard`](#setclipboard) | `Promise<void>` |
+
 #### `unstable_raw`
 
 ```ts
-/**
- * The raw driver session this test drives, for what the methods here do
- * not cover. Calls through `client` bypass e2e: they are not steps, so the
- * report and trace leave them out, the agent's cache does not replay them,
- * their arguments reach the driver unredacted, and nothing waits for the
- * screen to settle after one. Unstable: it may change or go away in any
- * release.
- */
 readonly unstable_raw: DeviceSession;
 ```
 
 ```ts
-const { client, selection } = device.unstable_raw;
+const { client, selection } = context.unstable_raw;
 await client.apps.list(selection);
 ```
 
-`client` का टाइप `DeviceSessionClient` है, जो `@e2e-dev/mobile` से एक्सपोर्ट होता है।
-इसके ऑपरेशन अनस्टेबल हैं और किसी भी रिलीज़ में बदल सकते हैं। वर्कर के सेशन को डिस्पोज़
-करने के बाद `unstable_raw` या `client` पढ़ने पर `INVALID_STATE` थ्रो होता है।
+`client` का टाइप `DeviceSessionClient` है, जो `@e2e-dev/mobile` से एक्सपोर्ट
+होता है। Android पर यह टारगेट की [`coordinates`](#coordinates) यूनिट इस्तेमाल
+करता है। वर्कर के सेशन को डिस्पोज़ करने के बाद `unstable_raw` या `client` पढ़ने
+पर `INVALID_STATE` थ्रो होता है।
 
-#### `locator`
-
-```ts
-/**
- * A locator from an agent-device selector (`'id=SW_VERSION_SPECIFIER'`,
- * `'role=text label="26.2"'`), for nodes the closed `screen` query
- * vocabulary cannot name. Same polling and strictness as any locator.
- */
-locator(selector: string): Locator;
-```
-
-```ts
-await expect(device.locator('role=navigation-bar id=About')).toBeVisible();
-await expect(device.locator('role=text label="iOS Version"')).toHaveText('iOS Version');
-await device.locator('id=SW_VERSION_SPECIFIER role=button').tap();
-```
-
-सेलेक्टर के टर्म और उनके नियम agent-device के हैं, वही जो `agent-device find ... list`
-लगाता है:
-
-- टर्म: `id`, `role`, `text`, `label`, `value`, `appname`, `windowtitle`, और फ़्लैग
-  `visible`, `hidden`, `editable`, `selected`, `focused`, `enabled`, `hittable`।
-- `role` agent-device का काइंड लेता है, वही रोल जो `agent-device snapshot` प्रिंट करता
-  है: `button`, `text`, `text-field`, `navigation-bar`, `scroll-area`, `switch`,
-  `image`। यह `getByRole` वाला रोल (`textbox`) नहीं है।
-- टेक्स्ट टर्म वाइटस्पेस समेटने के बाद केस-इनसेंसिटिव तुलना करते हैं।
-- `visible` का मतलब है कि नोड हिटेबल है या उसका फ़्रेम खाली नहीं है; `hidden` इसका उल्टा है।
-- `text` पहला नॉन-एम्प्टी लेबल, वैल्यू, या आइडेंटिफ़ायर पढ़ता है।
-
-<Note>
-कई नोड्स से मैच होने वाले सेलेक्टर पर एक्शन फ़ेल हो जाता है, जबकि agent-device का एक्शन
-अस्पष्ट `||` ऑल्टरनेटिव को छोड़ देता है।
-</Note>
+- इसमें `platform`, `deviceId` (सिम्युलेटर UDID या Android सीरियल),
+  `deviceName`, `session`, `selection`, और `client` होते हैं। वर्कर सेशन के लिए
+  `session` `e2e-h<host>-p<pid>-<run id>-t<target>-<worker slot>` होता है, या
+  [`session`](#session) ऑप्शन के साथ
+  `<session>-h<host>-p<pid>-<run id>-t<target>-<worker slot>`; किसी दूसरे डिवाइस
+  पर खुला सेकेंडरी कॉन्टेक्स्ट `-ctx-<id>` जोड़ता है। इसे खुद बनाने के बजाय
+  लौटाई गई `session` वैल्यू इस्तेमाल करें। `selection` में `platform` और (जब
+  रिज़ॉल्व डिवाइस बाइंडिंग में हो) `device` (नाम), `udid` (सिम्युलेटर UDID),
+  या `serial` (Android सीरियल) होता है। इसे उस कॉल में स्प्रेड करें जो ऐप लॉन्च
+  होने से पहले चल सके।
+- इसे उन कामों के लिए इस्तेमाल करें जो यहाँ के मेथड कवर नहीं करते।
+- `client` के ज़रिए कॉल e2e को बायपास करती हैं। वे स्टेप नहीं होतीं, इसलिए
+  रिपोर्ट और ट्रेस उन्हें छोड़ देते हैं और एजेंट का कैश उन्हें रीप्ले नहीं करता।
+  उनके आर्ग्युमेंट बिना रेडैक्शन के ड्राइवर तक पहुँचते हैं, और कॉल के बाद स्क्रीन
+  के सेटल होने का इंतज़ार नहीं होता।
+- यह अनस्टेबल है: यह किसी भी रिलीज़ में बदल सकता है या हट सकता है।
 
 #### `setNetwork`
 
 ```ts
-/**
- * Switches an Android device's Wi-Fi. Cellular data stays on, so an
- * emulator hands the app over to its cellular link; `setAirplaneMode(true)`
- * cuts both. On iOS `offline` is `UNSUPPORTED_CAPABILITY`, since a
- * simulator shares the Mac's network and simctl can only repaint its status
- * bar; `online` sends nothing there, so a cleanup hook shared with Android
- * passes.
- */
 setNetwork(state: 'online' | 'offline'): Promise<void>;
 ```
 
 ```ts
-await device.setNetwork('offline');
-await device.setNetwork('online');
+await context.setNetwork('offline');
+await context.setNetwork('online');
 ```
+
+- यह Android डिवाइस का Wi-Fi बदलता है। सेलुलर डेटा चालू रहता है, इसलिए एम्युलेटर
+  ऐप को अपने सेलुलर लिंक पर दे देता है; दोनों बंद करने के लिए
+  [`setAirplaneMode(true)`](#setairplanemode) इस्तेमाल करें।
+- iOS पर `online` कुछ नहीं भेजता, ताकि Android के साथ शेयर किया गया क्लीनअप हुक
+  पास हो जाए।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -611,17 +1096,15 @@ await device.setNetwork('online');
 #### `setAirplaneMode`
 
 ```ts
-/**
- * Switches an Android device's airplane mode, Wi-Fi and cellular together;
- * Android 11 or newer. On iOS, as for `setNetwork`, `true` is
- * `UNSUPPORTED_CAPABILITY` and `false` sends nothing.
- */
 setAirplaneMode(enabled: boolean): Promise<void>;
 ```
 
 ```ts
-await device.setAirplaneMode(true);
+await context.setAirplaneMode(true);
 ```
+
+- Android 11 या नए पर Wi-Fi और सेलुलर दोनों एक साथ बदलता है।
+- iOS पर `false` कुछ नहीं भेजता।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -630,126 +1113,157 @@ await device.setAirplaneMode(true);
 #### `setPermission`
 
 ```ts
-/**
- * Grants, denies, or resets one permission for the pinned app, which need
- * not be running. A change terminates a running app on iOS, a revoke one
- * on Android, so it goes before the `app.open()` a test starts with.
- */
 setPermission(permission: DevicePermission, state: PermissionState): Promise<void>;
 ```
 
 ```ts
-await device.setPermission('location', 'deny');
-await app.open();
+await context.setPermission('location', 'deny');
+await screen.getByText('Find stores').tap(); // the app launches here
 ```
 
-- `permission` एक [`DevicePermission`](#launch-arguments-and-permissions) है; `state` `grant`, `deny`,
-  या `reset` होता है।
+- पिन किए ऐप के लिए एक परमिशन सेट करता है; ऐप का चल रहा होना ज़रूरी नहीं।
+- `permission` [लॉन्च आर्ग्युमेंट और परमिशन](#launch-arguments-and-permissions)
+  में दिए नाम लेता है।
+- बदलाव से iOS पर चलता ऐप और रिवोक से Android पर चलता ऐप बंद हो जाता है, इसलिए
+  इसे टेस्ट के पहले स्क्रीन ऑपरेशन से पहले कॉल करें, जो ऐप लॉन्च करता है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | `DevicePermission` से बाहर का कोई परमिशन नाम (टाइपिंग की गलती लगे तो सबसे क़रीबी नाम बताता है), या `grant`, `deny`, या `reset` के अलावा कोई स्टेट। किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
+| `INVALID_ARGUMENT` | `DevicePermission` से बाहर का परमिशन नाम (टाइपिंग की गलती लगे तो सबसे क़रीबी नाम बताता है), या `grant`, `deny`, या `reset` के अलावा कोई स्टेट। किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
+| `UNSUPPORTED_CAPABILITY` | असली iPhone। कॉल ऐप इंस्टॉल है या नहीं यह जाँचने से पहले ही फ़ेल हो जाती है। |
+| `TEST_SETUP_FAILED` | Android या iOS सिम्युलेटर पर पिन किया ऐप गायब हो। |
 
 #### `setLocation`
 
 ```ts
-/**
- * Sets the simulated location, switching location services on first on
- * Android. A latitude outside -90 to 90, a longitude outside -180 to 180,
- * or either one not a finite number is `INVALID_ARGUMENT`, before any
- * device command.
- */
 setLocation(coordinates: { latitude: number; longitude: number }): Promise<void>;
 ```
 
 ```ts
-await device.setLocation({ latitude: 52.23, longitude: 21.01 });
+await context.setLocation({ latitude: 52.23, longitude: 21.01 });
 ```
+
+Android पर यह पहले लोकेशन सर्विस चालू करता है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | -90 से 90 के बाहर का लैटिट्यूड, -180 से 180 के बाहर का लॉन्गिट्यूड, या इनमें से कोई फ़ाइनाइट नंबर न हो। यह किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
+| `INVALID_ARGUMENT` | -90 से 90 के बाहर latitude, -180 से 180 के बाहर longitude, या दोनों में से कोई फ़ाइनाइट नंबर न हो। किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
 
 #### `clearLocation`
 
 ```ts
-/** Turns simulated location off; on Android that is location services off, until the next `setLocation`. */
 clearLocation(): Promise<void>;
 ```
 
 ```ts
-await device.clearLocation();
+await context.clearLocation();
 ```
+
+Android पर अगले `setLocation` तक लोकेशन सर्विस बंद रहती है।
 
 #### `setAppearance`
 
 ```ts
-/** Sets the system appearance. */
 setAppearance(mode: 'light' | 'dark'): Promise<void>;
 ```
 
 ```ts
-await device.setAppearance('dark');
+await context.setAppearance('dark');
 ```
+
+#### `setLocale`
+
+```ts
+setLocale(locale: string): Promise<void>;
+```
+
+```ts
+await context.setLocale('fr-FR');
+await app.open();
+await screen.getByText('Réglages').waitFor();
+```
+
+- यह पूरे डिवाइस की भाषा और रीजन बदल देता है, इसलिए उस पर मौजूद हर ऐप बदल जाता
+  है। iOS सिम्युलेटर पर यह `AppleLanguages` और `AppleLocale` सेट करता है।
+  Android 8.0 या नए पर सिस्टम लोकैल लिस्ट सेट करता है।
+- लोकैल भाषा, ऑप्शनल स्क्रिप्ट, और ऑप्शनल रीजन का BCP 47 टैग होता है: `'fr-FR'`,
+  `'ja'`, `'zh-Hans-CN'`। e2e इसे कैनोनिकल केस में लिखता है, इसलिए `'fr-fr'`
+  `'fr-FR'` बन जाता है।
+- iOS ऐप लॉन्च होते समय लोकैल पढ़ता है, इसलिए `setLocale` को `app.open()` से
+  पहले कॉल करें, या `app.open({ restart: true })` से ऐप दोबारा खोलें। Android
+  इसे चल रहे ऐप्स पर तुरंत लागू कर देता है।
+- टेस्ट खत्म होने पर e2e डिवाइस पर वही लोकैल वापस लगा देता है जो टेस्ट के पहले
+  `setLocale` से पहले था, या कोई न होने पर उसे रीसेट कर देता है। सीरियल ग्रुप के
+  मेंबर एक ही अटेम्प्ट शेयर करते हैं, इसलिए वहाँ ग्रुप खत्म होने पर वापस लगाया
+  जाता है।
+- रीस्टोर एक लोकैल वापस लगाता है। iOS पर यह पुरानी रीजन सेटिंग (`AppleLocale`)
+  होती है, जो एकमात्र भाषा भी बन जाती है, इसलिए `AppleLanguages ['en-GB']` और
+  `AppleLocale` `en_US` वापस `en-US` बनकर आता है। Android पर यह सिस्टम लिस्ट का
+  पहला लोकैल होता है।
+- फ़ेल हुआ रीस्टोर टेस्ट का क्लीनअप फ़ेलियर होता है। उस डिवाइस पर अगला टेस्ट शुरू
+  होने से पहले e2e फिर कोशिश करता है, और फिर फ़ेल होने पर वह टेस्ट शुरू होने में
+  फ़ेल हो जाता है। अगर इसकी जगह वर्कर बंद हो रहा हो, तो e2e एक बार और कोशिश करता
+  है, और वहाँ फ़ेलियर रन एरर बनता है।
+- ऐप सिर्फ़ वही भाषाएँ दिखाता है जो उसमें शामिल हों। किसी भी दूसरे लोकैल के लिए वह
+  अपनी डेवलपमेंट भाषा पर लौट जाता है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | ऐसी वैल्यू जो भाषा, स्क्रिप्ट, और रीजन टैग न हो, जैसे `'en_US'` या वेरिएंट या एक्सटेंशन वाला टैग। किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
+| `UNSUPPORTED_CAPABILITY` | असली iPhone या iPad, Android 8.0 से पुराना, या ऐसा डिवाइस जिसे प्रोवाइडर ऐसे बैकएंड से चलाता है जो लोकैल नहीं बदल सकता। |
 
 #### `setOrientation`
 
 ```ts
-/** Rotates the device. */
 setOrientation(orientation: DeviceOrientation): Promise<void>;
 ```
 
 ```ts
-await device.setOrientation('landscape-left');
+await context.setOrientation('landscape-left');
 ```
 
-- `'portrait'`, `'portrait-upside-down'`, `'landscape-left'`, या `'landscape-right'`।
+- `'portrait'`, `'portrait-upside-down'`, `'landscape-left'`, या
+  `'landscape-right'`।
 
 #### `fold`
 
 ```ts
-/**
- * Puts a foldable simulator or emulator in a hinge pose. On the iPhone Duo
- * it resolves once agent-device reads the angle back from CoreDevice at
- * that pose, typically 10 to 16 seconds later; `closed` lights the outer
- * display, `half-open` (a 130° book) and `open` light the inner one. On a
- * foldable Android emulator it sets the emulator console posture and
- * resolves once the guest commits the matching device state, within a few
- * seconds; `half-open` is the profile's own angle there (90° on the Pixel
- * folds), and a fold to the cover display dismisses the lock screen it
- * raises. Either way the app window changes size, so the next observation
- * reads a new screen. Any device without a hinge is `UNSUPPORTED_CAPABILITY`.
- */
 fold(pose: FoldPose): Promise<void>;
 ```
 
 ```ts
-await device.fold('half-open');
+await context.fold('half-open');
 ```
+
+- फ़ोल्डेबल सिम्युलेटर या एम्युलेटर पर काम करता है। `closed` बाहरी डिस्प्ले जलाता
+  है; `half-open` और `open` अंदरूनी डिस्प्ले जलाते हैं।
+- iPhone Duo पर यह आमतौर पर 10 से 16 सेकंड बाद रिज़ॉल्व होता है, और `half-open`
+  130° बुक होता है।
+- फ़ोल्डेबल Android एम्युलेटर पर यह कुछ सेकंड में रिज़ॉल्व होता है, और `half-open`
+  प्रोफ़ाइल का अपना एंगल होता है (Pixel फ़ोल्ड पर 90°)। कवर डिस्प्ले पर फ़ोल्ड
+  करने से खुलने वाली लॉक स्क्रीन अपने-आप हट जाती है।
+- ऐप विंडो का साइज़ बदल जाता है, इसलिए अगला ऑब्ज़र्वेशन नई स्क्रीन पढ़ता है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | डिवाइस में हिंज नहीं है। |
+| `UNSUPPORTED_CAPABILITY` | डिवाइस में हिंज न हो। |
 
 #### `setBiometrics`
 
 ```ts
-/**
- * Simulates one biometric attempt on the open app. `faceid` and `touchid`
- * work on an iOS simulator; `fingerprint` works on an Android emulator and
- * on a phone that exposes `cmd fingerprint`. Any other pair is
- * `UNSUPPORTED_CAPABILITY`. An Android app's prompt reads the touch
- * only once the device has a screen lock and an enrolled fingerprint,
- * which `enrollBiometrics` cannot set up.
- */
 setBiometrics(sensor: BiometricSensor, result: 'match' | 'nonmatch'): Promise<void>;
 ```
 
 ```ts
-await device.setBiometrics('faceid', 'nonmatch');
+await context.setBiometrics('faceid', 'nonmatch');
 ```
 
-- `sensor` `'faceid'`, `'touchid'`, या `'fingerprint'` होता है।
+- खुले ऐप पर एक बायोमेट्रिक अटेम्प्ट सिम्युलेट करता है।
+- `faceid` और `touchid` iOS सिम्युलेटर पर काम करते हैं। `fingerprint` Android
+  एम्युलेटर और `cmd fingerprint` देने वाले फ़ोन पर काम करता है।
+- Android ऐप का प्रॉम्प्ट टच तभी पढ़ता है जब डिवाइस में स्क्रीन लॉक और एनरोल्ड
+  फ़िंगरप्रिंट हो, जिसे [`enrollBiometrics`](#enrollbiometrics) सेट अप नहीं कर
+  सकता।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -758,203 +1272,30 @@ await device.setBiometrics('faceid', 'nonmatch');
 #### `enrollBiometrics`
 
 ```ts
-/**
- * Enrolls or unenrolls the simulator's Face ID or Touch ID. On Android or a
- * physical iOS device it is `UNSUPPORTED_CAPABILITY`.
- */
 enrollBiometrics(sensor: 'faceid' | 'touchid', enrolled: boolean): Promise<void>;
 ```
 
 ```ts
-await device.enrollBiometrics('touchid', true);
+await context.enrollBiometrics('touchid', true);
 ```
 
 | थ्रो करता है | कब |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | Android या असली iOS डिवाइस पर कोई भी कॉल। |
 
-#### `installApp`
-
-```ts
-/**
- * Installs a build (an iOS `.app` bundle or an Android `.apk`, resolved
- * against the project root) on the device; without a path, the target's
- * `app.appPath`. The engine installs nothing on its own, so a suite that runs
- * against a build calls this once per device, in a fixture or a test.
- * `reinstall: true` removes the app first so it starts with no data; a
- * plain install replaces the binary and keeps its data. Resolves to the
- * identity to `openApp` it by, which becomes the app `app.open()` launches
- * when the target's build is installed and no `app.bundleId` is pinned.
- */
-installApp(appPath?: string, options?: InstallAppOptions): Promise<InstalledApp>;
-```
-
-```ts
-await device.installApp(); // the target's app.appPath
-const { app } = await device.installApp('./build/MyApp.app', { reinstall: true });
-await device.openApp(app);
-```
-
-- इसे रन के बिल्ड के लिए, या अपग्रेड पाथ पर किसी दूसरे बिल्ड के लिए इस्तेमाल करें।
-- रिज़ॉल्व हुई id वह बंडल id या पैकेज होती है जिसे agent-device ने बिल्ड से पढ़ा, या
-  जो `app` पास किया गया था।
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `INVALID_STATE` | कोई पाथ नहीं दिया गया और टारगेट में `app.appPath` नहीं है; या `reinstall: true` के साथ कोई `app` नहीं दिया गया और कोई ऐप पिन नहीं है (न `app.bundleId`, न बिल्ड अभी इंस्टॉल हुआ है)। |
-| `INVALID_ARGUMENT` | पाथ दिया गया, लेकिन e2e चलाने वाली मशीन पर, प्रोजेक्ट रूट के हिसाब से रिज़ॉल्व करने पर, उस पाथ पर कुछ नहीं है। यह किसी भी डिवाइस कमांड से पहले फ़ेल होता है। |
-| `ENGINE_FAILURE` | agent-device ने कोई id नहीं बताई और कोई `app` पास नहीं किया गया, ताकि फ़ाइल पाथ id की तरह काम न करे। [ट्रबलशूटिंग](/mobile#troubleshooting) देखें। |
-
-#### `uninstallApp`
-
-```ts
-/**
- * Removes an app, by bundle id or package, from the device; without one,
- * the pinned app. Resolves to whether it was installed, so removing an app
- * id that is not there passes. Without `app.bundleId` on the target,
- * removing the build `installApp` pinned unpins it: `app.open()` then
- * needs another install.
- */
-uninstallApp(app?: string): Promise<boolean>;
-```
-
-```ts
-expect(await device.uninstallApp()).toBe(true);
-expect(await device.isAppInstalled('com.example.app')).toBe(false);
-await device.installApp(); // a fresh install, for a first-launch flow
-```
-
-- स्क्रीन पर चल रहे ऐप को हटाने से डिवाइस होम स्क्रीन पर आ जाता है, और पहले से रिज़ॉल्व
-  किए गए लोकेटर किसी चीज़ की तरफ़ इशारा नहीं करते। उसे आगे टेस्ट करने के लिए
-  `device.installApp()` से दोबारा इंस्टॉल करें, फिर `device.openApp(app)` चलाएँ।
-- डिवाइस पर यह अनइंस्टॉल बाद में चलने वाले टेस्ट्स के लिए भी बना रहता है। टेस्ट खत्म
-  होने से पहले `finally` ब्लॉक में ऐप को फिर से इंस्टॉल कर दें, वरना उस डिवाइस पर इसे
-  खोलने वाला कोई भी बाद का टेस्ट `app.open()` पर फ़ेल हो जाएगा।
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `APP_NOT_OPEN` | कोई `app` नहीं दिया गया और कोई पिन नहीं है (न `app.bundleId`, न बिल्ड अभी इंस्टॉल हुआ है)। |
-
-#### `isAppInstalled`
-
-```ts
-/**
- * Whether an app, by bundle id or package, is on the device, system apps
- * included (Android: launchable apps only); without one, the pinned app.
- */
-isAppInstalled(app?: string): Promise<boolean>;
-```
-
-```ts
-expect(await device.isAppInstalled('com.example.companion')).toBe(true);
-```
-
-- ऐप का डिस्प्ले नाम, जैसा डिवाइस उसे दिखाता है, वह भी मैच करता है।
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `APP_NOT_OPEN` | कोई `app` नहीं दिया गया और कोई पिन नहीं है। |
-
-#### `openApp`
-
-```ts
-/**
- * Brings an app to the foreground by bundle id, package, or display name;
- * `relaunch` restarts it fresh. `launchArguments` and `permissions` apply
- * to this launch alone; the target's configured ones apply to a `relaunch`
- * of the pinned app, and to no foreground-only open. A link is
- * `INVALID_ARGUMENT` (`file:`, `data:`, `javascript:`, `view-source:`,
- * `blob:`, and `filesystem:` are `POLICY_DENIED`): `openLink` opens one.
- */
-openApp(app: string, options?: OpenAppOptions): Promise<void>;
-```
-
-```ts
-await device.openApp('Settings');
-await device.openApp('com.example.app', { relaunch: true, permissions: { camera: 'grant' } });
-await device.openApp('com.example.app', { relaunch: true, launchArguments: { AppleLocale: 'fr_FR' } });
-```
-
-- डिवाइस तक पहुँचने से पहले ही लिंक को मना कर दिया जाता है, क्योंकि agent-device किसी भी
-  `scheme:rest` स्ट्रिंग को URL की तरह खोल देता है।
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `POLICY_DENIED` | `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, या `filesystem:` लिंक। |
-| `INVALID_ARGUMENT` | कोई भी और लिंक (मैसेज `openLink` की तरफ़ इशारा करता है); इनवैलिड परमिशन नाम या स्टेट; या डिक्लेयर किए गए शेप से बाहर के `launchArguments`, या ऐसा आर्ग्युमेंट जिसे Android नहीं ले जा सकता ([लॉन्च आर्ग्युमेंट और परमिशन](#launch-arguments-and-permissions) देखें)। |
-
-#### `openLink`
-
-```ts
-/**
- * Opens a deep link (`myapp://orders/42`) or a web link (`https://...`)
- * into `app` (default: the pinned app), which the session observes
- * afterwards. iOS launches the app for a web link and then opens the URL;
- * a web link the app does not claim goes to Safari, and the next
- * observation brings the app back. Android starts the link on that
- * package. Without an app, Android lets the OS route the link; iOS needs
- * one (`INVALID_ARGUMENT` without). `file:`, `data:`, `javascript:`,
- * `view-source:`, `blob:`, and `filesystem:` links are `POLICY_DENIED`.
- */
-openLink(url: string, options?: { app?: string }): Promise<void>;
-```
-
-```ts
-await device.openLink('myapp://orders/42');
-await expect(screen.getByText('Order #42')).toBeVisible();
-```
-
-- इसे मैजिक-लिंक साइन-इन और डीप-लिंक रूट्स के लिए इस्तेमाल करें।
-- ऐप न देने पर, Android लिंक को किसी वेरिफ़ाइड ऐप लिंक ओनर या ब्राउज़र को भेज देता है, और
-  सेशन उसी पैकेज का पीछा करता है जिसने उसे लिया।
-- डिवाइस लिंक किसी भी ऐप का कस्टम स्कीम इस्तेमाल कर सकता है, इसलिए यह नियम वेब की तरह
-  सिर्फ़ http(s) को अलाउ करने के बजाय नीचे दिए स्कीम को मना करता है।
-- रिपोर्ट में लिंक बिना उसके userinfo (`user:password@` या `token@`), क्वेरी, या
-  फ़्रैगमेंट के दिखता है, जहाँ लॉगिन या मैजिक लिंक का टोकन जाता है। जो स्ट्रिंग पार्स न
-  हो वह जैसी टाइप की गई वैसी नहीं, बल्कि `<link>` के रूप में दिखती है।
-- रीप्ले कैश उस लोकेशन पर एंकर करता है जहाँ लिंक खुलता है;
-  [डिवाइस पर रीप्ले कैश](#replay-cache-on-a-device) देखें।
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `POLICY_DENIED` | `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, या `filesystem:` लिंक। |
-| `INVALID_ARGUMENT` | iOS पर कोई ऐप न होना: बिना ऐप के खोलने पर ऑब्ज़र्व करने के लिए कोई ऐप सेशन नहीं बचता। |
-| `INVALID_ARGUMENT` | ऐसी स्ट्रिंग जो पूरे URL के रूप में पार्स न हो। मैसेज में इनपुट का कोई हिस्सा नहीं आता, क्योंकि उसकी क्वेरी, पाथ, या userinfo में मैजिक-लिंक टोकन हो सकता है। |
-
-#### `closeApp`
-
-```ts
-/**
- * Terminates the session's app and ends the session, so the next
- * `openApp` launches it fresh. Until then the screen is unobservable and
- * `foregroundApp` is `APP_NOT_OPEN`.
- */
-closeApp(): Promise<void>;
-```
-
-```ts
-await device.closeApp();
-await device.openApp('com.example.app'); // launches fresh, on its first screen
-```
-
-- अगले `openApp` से पहले कोई भी स्क्रीन क्वेरी भी `APP_NOT_OPEN` देती है।
-
 #### `clearKeychain`
 
 ```ts
-/**
- * Resets the simulator's keychain, every app's, since simctl has no
- * per-app reset: what `app.clearState()` leaves behind (a session token, a
- * Firebase sign-in). iOS simulator only; Android is
- * `UNSUPPORTED_CAPABILITY`. Launch the app afterwards to see it signed out.
- */
 clearKeychain(): Promise<void>;
 ```
 
 ```ts
-await device.clearKeychain();
-await app.open(); // see it signed out
+await context.clearKeychain();
+await app.open({ restart: true }); // see it signed out
 ```
+
+iOS सिम्युलेटर का कीचेन (सभी ऐप्स का) रीसेट करता है: वह सब जो
+`context.storage.clear()` पीछे छोड़ देता है, जैसे सेशन टोकन या Firebase साइन-इन।
 
 | थ्रो करता है | कब |
 | --- | --- |
@@ -963,323 +1304,224 @@ await app.open(); // see it signed out
 #### `foregroundApp`
 
 ```ts
-/**
- * The app the session is on. iOS answers from the session, not the
- * device, so it names the app the session opened even after `home()`;
- * Android reads the device's foreground activity. `APP_NOT_OPEN` once
- * `closeApp` ended the session.
- */
 foregroundApp(): Promise<ForegroundApp>;
 ```
 
 ```ts
-const { name, bundleId } = await device.foregroundApp();
+const { name, bundleId } = await context.foregroundApp();
 ```
 
-- iOS पर, agent-device के `appstate` के पास डिवाइस-लेवल जवाब नहीं होता।
+iOS डिवाइस के बजाय सेशन से जवाब देता है, इसलिए `home()` के बाद भी वह उसी ऐप का
+नाम बताता है जिसे सेशन ने खोला था। Android डिवाइस की फ़ोरग्राउंड एक्टिविटी पढ़ता
+है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `APP_NOT_OPEN` | `closeApp` ने सेशन खत्म कर दिया। |
-
-#### `viewport`
-
-```ts
-/** Reads the screen size in the coordinate space of screen taps. */
-viewport(): Promise<ViewportSize>;
-```
-
-`screen.tapAt()` के कोऑर्डिनेट स्पेस में `{ width, height }` लौटाता है, हर कॉल पर ताज़ा
-पढ़कर। `ViewportSize` `@e2e-dev/mobile` से एक्सपोर्ट होता है।
-
-```ts
-const { width, height } = await device.viewport();
-await screen.tapAt({ x: width / 2, y: height / 2 });
-```
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `ENGINE_FAILURE` | डिवाइस का स्क्रीन साइज़ पता नहीं चल सका। |
+| `APP_NOT_OPEN` | `app.close()` ने सेशन खत्म कर दिया। |
 
 #### `home`
 
 ```ts
-/** Sends the device to its home screen. */
 home(): Promise<void>;
 ```
 
 ```ts
-await device.home();
-```
-
-#### `back`
-
-```ts
-/** Navigates back once (in-app back). */
-back(): Promise<void>;
-```
-
-```ts
-await device.back();
+await context.home();
 ```
 
 #### `pressRemote`
 
 ```ts
-/**
- * Presses one TV remote button: the D-pad's `'up'`, `'down'`, `'left'`,
- * `'right'`, and `'select'`, `'back'`, `'menu'`, `'home'`, and the media
- * keys such as `'play-pause'`. Android TV takes every button and an Apple
- * TV the D-pad, `back`, `menu`, and `home`, where `back` and `menu` are the
- * same Siri Remote button; any other button or device is
- * `UNSUPPORTED_CAPABILITY`. A name outside the list is `INVALID_ARGUMENT`.
- */
 pressRemote(key: RemoteKey): Promise<void>;
 ```
 
 ```ts
-await device.pressRemote('down');
-await device.pressRemote('select');
-await device.pressRemote('play-pause');
+await context.pressRemote('down');
+await context.pressRemote('select');
+await context.pressRemote('play-pause');
 ```
 
-ज़्यादातर Android TV रिमोट में एक Play बटन होता है जो टॉगल करता है: वह `play-pause` है।
-`play` समर्पित Play बटन के लिए है।
+ज़्यादातर Android TV रिमोट में एक टॉगल करने वाला Play बटन होता है: वह
+`play-pause` है। `play` अलग Play बटन के लिए है।
+
+`key` इनमें से एक होता है: `up`, `down`, `left`, `right`, `select`, `back`,
+`menu`, `home`, `play`, `pause`, `play-pause`, `stop`, `rewind`, `fast-forward`,
+`next`, या `previous`। Apple TV पर `back` और `menu` एक ही Siri Remote बटन हैं।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | `key` कोई `RemoteKey` नाम न हो। |
+| `UNSUPPORTED_CAPABILITY` | डिवाइस Android TV या Apple TV न हो, या ऐसा बटन हो जिसे Apple TV नहीं लेता: वह सिर्फ़ `up`, `down`, `left`, `right`, `select`, `back`, `menu`, और `home` लेता है। Android TV हर बटन लेता है। |
 
 #### `pressButton`
 
 ```ts
-/**
- * Presses one hardware button: `'volume-up'`, `'volume-down'`, or
- * `'power'`. An Android emulator or phone takes all three, and a physical
- * iPhone or iPad the volume buttons; an iOS simulator, an Android TV, and
- * any other device or button is `UNSUPPORTED_CAPABILITY`. A name outside
- * the list is `INVALID_ARGUMENT`.
- * It resolves once the press is sent, with no volume level or screen state,
- * so assert on what the screen shows next.
- */
 pressButton(button: HardwareButton): Promise<void>;
 ```
 
 ```ts
-await device.pressButton('volume-up');
+await context.pressButton('volume-up');
 await expect(screen.getByRole('slider', { name: 'Media' })).toBeVisible();
 ```
 
-Android पर वॉल्यूम प्रेस ऐप के ऊपर सिस्टम का वॉल्यूम पैनल खोल देता है, इसलिए अगली
-रीड में उसके स्लाइडर दिखते हैं, जब तक कुछ सेकंड बाद पैनल खुद न छिप जाए। `power`
-स्क्रीन बंद कर देता है, और स्क्रीन दोबारा चालू होने तक उसे पढ़ा नहीं जा सकता: रीड
-या एक्शन का टाइमआउट हो जाता है। जल्दी-जल्दी दो `power` प्रेस ऐप को जगाने के बजाय
-फ़ोन का डबल-प्रेस शॉर्टकट चला सकते हैं, जो स्टॉक एम्युलेटर पर कैमरा खोलता है।
-स्क्रीन लॉक करनी हो और तब तक इंतज़ार करना हो जब तक डिवाइस उसे लॉक्ड न बताए, तो
-[`lock`](#lock) इस्तेमाल करें, फिर [`unlock`](#unlock)।
+`button` `volume-up`, `volume-down`, या `power` होता है। प्रेस भेजते ही यह
+रिज़ॉल्व हो जाता है (बिना वॉल्यूम लेवल या स्क्रीन स्टेट के), इसलिए आगे स्क्रीन पर
+जो दिखे उस पर असर्ट करें। Android एम्युलेटर या फ़ोन तीनों बटन लेते हैं, और असली
+iPhone या iPad वॉल्यूम बटन।
+
+Android पर वॉल्यूम दबाने से ऐप के ऊपर सिस्टम वॉल्यूम पैनल खुलता है, इसलिए कुछ
+सेकंड बाद पैनल छिपने तक अगली रीड उसके स्लाइडर दिखाती है। `power` स्क्रीन बंद कर
+देता है, और दोबारा चालू होने तक स्क्रीन पढ़ी नहीं जा सकती: रीड या एक्शन टाइमआउट
+हो जाता है। जल्दी-जल्दी दो `power` प्रेस से ऐप जागने के बजाय फ़ोन का डबल-प्रेस
+शॉर्टकट चल सकता है (स्टॉक एम्युलेटर पर कैमरा खुल जाता है)। स्क्रीन लॉक करके डिवाइस
+के लॉक रिपोर्ट करने का इंतज़ार करने के लिए [`lock`](#lock) और फिर
+[`unlock`](#unlock) इस्तेमाल करें।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | `button` तीनों नामों में से कोई नहीं है। डिवाइस को कुछ नहीं भेजा जाता। |
+| `INVALID_ARGUMENT` | `button` इन तीन नामों में से न हो। डिवाइस को कुछ नहीं भेजा जाता। |
 | `UNSUPPORTED_CAPABILITY` | डिवाइस वह बटन नहीं दबा सकता: iOS सिम्युलेटर, Android TV, iPhone या iPad पर `power`, या ऐसा होस्टेड डिवाइस जिसका WebDriver बैकएंड वह बटन नहीं देता। |
 
 #### `shake`
 
 ```ts
-/**
- * Shakes the device once: the simulator's shake gesture on an iPhone or
- * iPad simulator, a swing of the accelerometer on an Android phone or
- * tablet emulator. `UNSUPPORTED_CAPABILITY` on a physical device and on a
- * device a provider drives through its own backend. It resolves once the
- * shake is sent, so assert on what the app shows next.
- */
 shake(): Promise<void>;
 ```
 
 ```ts
-await device.shake();
+await context.shake();
 await expect(screen.getByText('Report a problem')).toBeVisible();
 ```
 
-ऐप शेक को उसी तरह पढ़ता है जैसे असली डिवाइस पर पढ़ता है: React Native का डेव बिल्ड
-अपना डेव मेनू खोलता है, और शेक हैंडलर वाला ऐप उसे चलाता है।
+शेक भेजते ही यह रिज़ॉल्व हो जाता है। ऐप इसे असली डिवाइस के शेक की तरह पढ़ता है:
+React Native dev बिल्ड अपना dev मेन्यू खोलता है, और शेक हैंडलर वाला ऐप उसे
+चलाता है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | यह ऐसा डिवाइस नहीं है जिसे agent-device शेक कर सके: असली डिवाइस, TV या वॉच टारगेट, या ऐसा डिवाइस जिसे प्रोवाइडर अपने बैकएंड से चलाता है (जैसे WebDriver सेशन या प्रोवाइडर का अपना iOS सिम्युलेटर)। |
-| `ENGINE_FAILURE` | Android एम्युलेटर के कंसोल ने शेक मना कर दिया, जैसा बिना एक्सेलेरोमीटर वाली इमेज में होता है। |
+| `UNSUPPORTED_CAPABILITY` | ऐसा डिवाइस जिसे agent-device शेक नहीं कर सकता: असली डिवाइस, TV या वॉच टारगेट, या ऐसा डिवाइस जिसे प्रोवाइडर अपने बैकएंड से चलाता है (जैसे WebDriver सेशन या प्रोवाइडर का अपना iOS सिम्युलेटर)। |
+| `ENGINE_FAILURE` | Android एम्युलेटर के कंसोल ने शेक मना कर दिया, जैसे बिना एक्सेलेरोमीटर वाली इमेज में होता है। |
 
 #### `lock`
 
 ```ts
-/**
- * Locks the screen and resolves once the device reports it locked: the
- * sleep key on an Android phone or tablet, the lock button on an iPhone or
- * iPad simulator. A screen that is already locked stays locked. A lock
- * that asks for a PIN, pattern, password, or passcode is locked too, but
- * `unlock()` refuses it, so the device stays locked until someone unlocks
- * it by hand: use Swipe on Android and no passcode on iOS.
- * `UNSUPPORTED_CAPABILITY` on a device agent-device cannot lock (a physical
- * iPhone or iPad, a TV, a device a provider drives through a backend that
- * has no lock command), and on an Android device whose screen lock is set
- * to None, which has no lock screen to show. Android 11 to 15 do not
- * report that setting, so there the sleep key is sent, the display turns
- * off, and the lock fails with `ENGINE_FAILURE` after about 5 seconds.
- * Android 10 and older do not report the lock type either, so a lock or
- * an unlock that would change the state fails with `ENGINE_FAILURE`
- * before any key is sent.
- */
 lock(): Promise<void>;
 ```
 
 ```ts
 try {
-  await device.lock();
+  await context.lock();
 } finally {
-  await device.unlock();
+  await context.unlock();
 }
 await expect(screen.getByText('Welcome back')).toBeVisible();
 ```
 
-स्क्रीन को कुछ समय के लिए लॉक करना हो, जैसा Appium का `lock(seconds)` करता है, तो
-`lock()` और `unlock()` के बीच इंतज़ार करें।
+- डिवाइस के स्क्रीन लॉक रिपोर्ट करते ही यह रिज़ॉल्व हो जाता है। पहले से लॉक स्क्रीन
+  लॉक ही रहती है।
+- PIN, पैटर्न, पासवर्ड, या पासकोड माँगने वाला लॉक भी लॉक हो जाता है, लेकिन
+  `unlock()` उसे मना कर देता है, इसलिए कोई हाथ से अनलॉक न करे तब तक डिवाइस लॉक
+  रहता है: Android पर Swipe और iOS पर बिना पासकोड के इस्तेमाल करें।
 
-हमेशा चालू रहने वाले डिस्प्ले (always-on display) वाले iPhone सिम्युलेटर पर, जैसे
-iPhone 17 Pro, `unlock()` डिस्प्ले को बंद छोड़ सकता है, जबकि डिवाइस उसे अनलॉक्ड
-बताता है: लॉक डिस्प्ले को बंद करने के बजाय धुंधला कर देता है, और अनलॉक वाला स्वाइप
-डिस्प्ले को जगाए बिना लॉक स्क्रीन हटा देता है। टैप और स्क्रीन रीड तब भी काम करते
-हैं, लेकिन स्क्रीनशॉट में डिस्प्ले बंद होने से पहले का आखिरी फ़्रेम दिखता है, और iOS
-26.5 पर उस सिम्युलेटर पर बाद का हर `fill` रन के बाकी समय अपनी रीड-बैक जाँच में फ़ेल
-होता है। जिस iPhone में always-on display नहीं है, जैसे iPhone 16e, उस पर इसका असर
-नहीं होता। वजह agent-device के iOS अनलॉक में है।
+Appium के `lock(seconds)` की तरह कुछ समय के लिए स्क्रीन लॉक रखने के लिए `lock()`
+और `unlock()` के बीच इंतज़ार करें।
 
-इंजन आपके लिए डिवाइस कभी अनलॉक नहीं करता। स्क्रीन लॉक रहते जो टेस्ट फ़ेल होता है, वह
-उस डिवाइस के अगले टेस्ट के लिए उसे लॉक ही छोड़ देता है, इसलिए `finally` ब्लॉक में या
-`afterEach` में अनलॉक करें। दोनों मेथड ऐप सेशन पर चलते हैं: [`closeApp`](#closeapp)
-के बाद ये `APP_NOT_OPEN` से फ़ेल होते हैं, जब तक `openApp` कोई ऐप न खोल दे, इसलिए ऐप
-बंद करने से पहले अनलॉक करें।
+ऑलवेज़-ऑन डिस्प्ले वाले iPhone सिम्युलेटर (जैसे iPhone 17 Pro) पर, `unlock()`
+डिस्प्ले बंद छोड़ सकता है जबकि डिवाइस उसे अनलॉक रिपोर्ट करे। टैप और स्क्रीन रीड
+फिर भी काम करते हैं, लेकिन स्क्रीनशॉट डिस्प्ले बंद होने से पहले का आखिरी फ़्रेम
+दिखाता है, और iOS 26.5 पर बाकी रन के लिए उस सिम्युलेटर पर हर बाद का `fill` अपना
+रीड-बैक फ़ेल करता है। बिना ऑलवेज़-ऑन डिस्प्ले वाले iPhone (जैसे iPhone 16e) पर
+इसका असर नहीं होता।
+
+इंजन आपके लिए डिवाइस कभी अनलॉक नहीं करता। स्क्रीन लॉक रहते फ़ेल होने वाला टेस्ट उस
+डिवाइस पर अगले टेस्ट के लिए उसे लॉक ही छोड़ जाता है, इसलिए `finally` ब्लॉक या
+`afterEach` में अनलॉक करें। दोनों मेथड ऐप सेशन पर चलते हैं: [`app.close()`](#close)
+के बाद वे `app.open()` या `screen.navigate()` से ऐप खुलने तक `APP_NOT_OPEN` से
+फ़ेल होते हैं, इसलिए ऐप बंद करने से पहले अनलॉक करें।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | यह ऐसा डिवाइस नहीं है जिसे agent-device लॉक कर सके: असली iPhone या iPad, Android TV या Apple TV, या ऐसा डिवाइस जिसे प्रोवाइडर अपने ऐसे बैकएंड से चलाता है जिसमें लॉक कमांड नहीं है। |
-| `UNSUPPORTED_CAPABILITY` | Android 16 या नए पर, Android डिवाइस का स्क्रीन लॉक None पर सेट है। मैसेज यही बताता है; Settings > Security में कोई और स्क्रीन लॉक सेट करें, जैसे Swipe। |
-| `ACTION_FAILED` | डिवाइस के स्क्रीन लॉक्ड बताने से पहले `actionTimeout` खत्म हो गया। PIN, पैटर्न, या पासवर्ड वाले और "Power button instantly locks" बंद वाले Android डिवाइस पर कीगार्ड "Lock after screen timeout" का इंतज़ार करता है, जो एक मिनट तक हो सकता है; `actionTimeout` बढ़ाएँ या वह सेटिंग चालू करें। |
-| `ENGINE_FAILURE` | डिवाइस ने स्क्रीन लॉक्ड नहीं बताई: Android पर 5 सेकंड के अंदर, और साथ में "Lock after screen timeout" की देरी, जो एक मिनट तक हो सकती है। Android 11 से 15 पर, जब स्क्रीन लॉक None पर सेट हो, तो फ़ेलियर यही होता है, `still reports the keyguard hidden` मैसेज के साथ, और डिस्प्ले बंद ही रहता है। |
-| `ENGINE_FAILURE` | Android 10 या पुराना, अनलॉक्ड स्क्रीन पर: agent-device लॉक का टाइप नहीं पढ़ सकता (`Unable to read the screen lock type`), और कोई बटन नहीं भेजा जाता। |
+| `UNSUPPORTED_CAPABILITY` | ऐसा डिवाइस जिसे agent-device लॉक नहीं कर सकता: असली iPhone या iPad, Android TV या Apple TV, या ऐसा डिवाइस जिसे प्रोवाइडर बिना लॉक कमांड वाले बैकएंड से चलाता है। |
+| `UNSUPPORTED_CAPABILITY` | Android 16 या नए पर Android डिवाइस का स्क्रीन लॉक None पर सेट हो। मैसेज यही बताता है; Settings > Security में कोई दूसरा स्क्रीन लॉक (जैसे Swipe) सेट करें। |
+| `ACTION_FAILED` | डिवाइस के स्क्रीन लॉक रिपोर्ट करने से पहले `actionTimeout` खत्म हो गया। PIN, पैटर्न, या पासवर्ड वाले Android डिवाइस पर जब "Power button instantly locks" बंद हो, तो कीगार्ड "Lock after screen timeout" (एक मिनट तक) का इंतज़ार करता है; `actionTimeout` बढ़ाएँ या वह सेटिंग चालू करें। |
+| `ENGINE_FAILURE` | डिवाइस ने स्क्रीन लॉक रिपोर्ट नहीं किया: Android पर 5 सेकंड के अंदर, साथ में एक मिनट तक का "Lock after screen timeout" डिले। Android 11 से 15 पर स्क्रीन लॉक None होने पर यही फ़ेलियर (`still reports the keyguard hidden`) आता है और डिस्प्ले बंद रह जाता है। |
+| `ENGINE_FAILURE` | Android 10 या पुराने पर, अनलॉक स्क्रीन पर: agent-device लॉक टाइप नहीं पढ़ सकता (`Unable to read the screen lock type`), और कोई बटन नहीं भेजा जाता। |
 
 #### `unlock`
 
 ```ts
-/**
- * Unlocks the screen and resolves once the device reports it unlocked.
- * Nothing brings an app to the front: check the screen you expect next.
- * Android wakes the screen and dismisses
- * the keyguard, an iOS simulator swipes up from the bottom edge. A display
- * that is off turns on even when the screen is not locked (Android always
- * sends its wake key); an unlocked screen that is on stays as it is. The
- * exception is an iPhone simulator with an always-on display, such as the
- * iPhone 17 Pro: the unlock can leave its display off, and on iOS 26.5 the
- * text a later fill types does not reach the app. It never
- * enters a PIN, pattern, password, or passcode: a lock that asks for one is
- * `UNSUPPORTED_CAPABILITY`, and so is a device agent-device cannot lock (a
- * physical iPhone or iPad, a TV, a device a provider drives through a
- * backend that has no lock command).
- */
 unlock(): Promise<void>;
 ```
 
 ```ts
-await device.unlock();
+await context.unlock();
 ```
+
+- डिवाइस के स्क्रीन अनलॉक रिपोर्ट करते ही यह रिज़ॉल्व हो जाता है। कुछ भी अपने-आप
+  ऐप को सामने नहीं लाता: आगे जिस स्क्रीन की उम्मीद है उसे जाँचें।
+- बंद डिस्प्ले स्क्रीन लॉक न होने पर भी चालू हो जाता है। चालू अनलॉक स्क्रीन वैसी
+  ही रहती है। ऑलवेज़-ऑन डिस्प्ले वाले iPhone सिम्युलेटर का अपवाद [`lock`](#lock)
+  में है।
 
 | थ्रो करता है | कब |
 | --- | --- |
-| `UNSUPPORTED_CAPABILITY` | लॉक PIN, पैटर्न, पासवर्ड, या पासकोड माँगता है। मैसेज उसका नाम बताता है; डिवाइस हाथ से अनलॉक करें, या वह क्रेडेंशियल हटा दें। |
-| `UNSUPPORTED_CAPABILITY` | यह ऐसा डिवाइस नहीं है जिसे agent-device लॉक कर सके: असली iPhone या iPad, Android TV या Apple TV, या ऐसा डिवाइस जिसे प्रोवाइडर अपने ऐसे बैकएंड से चलाता है जिसमें लॉक कमांड नहीं है। जिस Android डिवाइस का स्क्रीन लॉक None पर सेट है, उसे मना नहीं किया जाता: `unlock()` उसे जगा देता है। |
-| `ENGINE_FAILURE` | अनलॉक के बाद भी डिवाइस स्क्रीन को लॉक्ड बता रहा था। |
-| `ENGINE_FAILURE` | Android 10 या पुराना, लॉक्ड स्क्रीन पर: agent-device लॉक का टाइप नहीं पढ़ सकता (`Unable to read the screen lock type`), और कोई बटन नहीं भेजा जाता। |
+| `UNSUPPORTED_CAPABILITY` | लॉक PIN, पैटर्न, पासवर्ड, या पासकोड माँगता हो। मैसेज उसका नाम बताता है; डिवाइस हाथ से अनलॉक करें या क्रेडेंशियल हटाएँ। |
+| `UNSUPPORTED_CAPABILITY` | ऐसा डिवाइस जिसे agent-device लॉक नहीं कर सकता: असली iPhone या iPad, Android TV या Apple TV, या बिना लॉक कमांड वाले बैकएंड से चलने वाला डिवाइस। None स्क्रीन लॉक वाला Android डिवाइस मना नहीं होता: `unlock()` उसे जगा देता है। |
+| `ENGINE_FAILURE` | अनलॉक के बाद भी डिवाइस ने स्क्रीन लॉक रिपोर्ट किया। |
+| `ENGINE_FAILURE` | Android 10 या पुराने पर, लॉक स्क्रीन पर: agent-device लॉक टाइप नहीं पढ़ सकता (`Unable to read the screen lock type`), और कोई बटन नहीं भेजा जाता। |
+
+#### `isLocked`
+
+```ts
+isLocked(): Promise<boolean>;
+```
+
+```ts
+try {
+  await context.lock();
+  expect(await context.isLocked()).toBe(true);
+} finally {
+  await context.unlock();
+}
+expect(await context.isLocked()).toBe(false);
+```
+
+- स्क्रीन लॉक होने पर `true` और अनलॉक होने पर `false` लौटाता है — फ़ोन या टैबलेट
+  पर Android कीगार्ड स्टेट और iOS सिम्युलेटर पर SpringBoard लॉक स्टेट पढ़कर।
+- डिवाइस पर कुछ नहीं बदलता और [`transition`](#transition) बजट के लिए एक्शन नहीं
+  गिना जाता।
+- कोई लॉक स्क्रीन न होने पर `false` लौटाता है, जिसमें None स्क्रीन लॉक वाला Android
+  डिवाइस और बिना लॉक हुए डिस्प्ले बंद होने वाला iOS सिम्युलेटर शामिल हैं।
+- `lock` और `unlock` की तरह ऐप सेशन पर चलता है: [`app.close()`](#close) के बाद
+  `app.open()` या `screen.navigate()` से ऐप खुलने तक `APP_NOT_OPEN` से फ़ेल होता
+  है।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | ऐसा डिवाइस जिसे agent-device लॉक नहीं कर सकता (असली iPhone या iPad, Android TV या Apple TV, या लॉक-स्क्रीन स्टेटस सपोर्ट के बिना बैकएंड से चलने वाला डिवाइस), या प्रोवाइडर 0.21.47 से पुराना agent-device डीमन चला रहा हो। |
+| `ENGINE_FAILURE` | डिवाइस अपनी लॉक स्टेट न बता सका, या लॉक और अनलॉक के अलावा कोई स्टेट बताई। |
 
 #### `alert`
 
 ```ts
-/** Accepts or dismisses the visible system alert. */
 alert(action: 'accept' | 'dismiss'): Promise<void>;
 ```
 
 ```ts
-await device.alert('accept');
+await context.alert('accept');
 ```
 
-#### `dismissKeyboard`
-
-```ts
-/**
- * Dismisses the soft keyboard. Android hides it directly. iOS has no such
- * call, on an iPhone or an iPad, so there it goes the way a user sends it
- * away: a short drag that a scroll view turns into a dismissal, horizontal
- * first and vertical second, stopping as soon as the keyboard is gone. Each
- * drag starts at the point nearest the centre of the screen that no control
- * in the captured accessibility tree covers, inside a scroll view when the
- * screen has one, to avoid pressing a button or toggling a checkbox. A
- * control the tree leaves out, such as pressable text, can still be hit. The
- * simulator's "Speed up your typing" tip goes through its Continue button
- * first. A screen with no clear point above the keyboard, a keyboard reported
- * up with no frame and no keyboard element on screen (so no point is known
- * to be above it), or a keyboard that outlives both drags, fails with
- * `UNSUPPORTED_CAPABILITY`; the message names the alternatives (the app's
- * own Done or close control, or pressing Enter on the field).
- */
-dismissKeyboard(): Promise<void>;
-```
-
-```ts
-await device.dismissKeyboard();
-```
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | कीबोर्ड के ऊपर हर पॉइंट (स्क्रॉल व्यू में, जब स्क्रीन पर एक हो) किसी कंट्रोल पर है, agent-device बिना फ़्रेम और स्क्रीन पर बिना किसी कीबोर्ड एलिमेंट के कीबोर्ड को खुला बताता है, या दोनों ड्रैग के बाद भी कीबोर्ड बना रहता है। |
-
-#### `isKeyboardShown`
-
-```ts
-/**
- * Whether the soft keyboard is on screen, from a capture (taken again,
- * within the action timeout, while the keyboard is still moving): what
- * agent-device reported for it (a visibility probe, a measured or derived
- * keyboard frame, or proof that there is none), else the keyboard or a key
- * drawn on screen in the accessibility tree (the suggestion strip alone,
- * as with a hardware keyboard, is not one). Only agent-device's proof
- * answers `false`. Fails when the capture cannot answer: `ENGINE_FAILURE`
- * while the keyboard is moving or the tree is still incomplete,
- * `UNSUPPORTED_CAPABILITY` when agent-device did not prove the keyboard
- * absent and the tree lists none. It reads the screen as it is now, so
- * right after an action that opens or closes the keyboard, poll it with
- * `expect.poll`. A poll reads again after any error: an `ENGINE_FAILURE`
- * clears once the keyboard settles, while an `UNSUPPORTED_CAPABILITY`
- * that lasts (a provider that cannot read the keyboard at all) makes the
- * poll wait out its whole timeout before it fails.
- * Changes nothing on the device.
- */
-isKeyboardShown(): Promise<boolean>;
-```
-
-```ts
-await screen.getByTestId('email-input').fill('jane@example.com');
-await device.dismissKeyboard();
-await expect.poll(() => device.isKeyboardShown()).toBe(false);
-```
-
-| थ्रो करता है | कब |
-| --- | --- |
-| `ENGINE_FAILURE` | agent-device ने कुछ मापा नहीं और जो ट्री लौटाया वह अधूरा या कटा हुआ था, या उसे कीबोर्ड एलिमेंट मिले लेकिन उनकी जगह रिजेक्ट हो गई और स्क्रीन पर कोई ड्रॉ नहीं है, जैसा कीबोर्ड के अंदर या बाहर स्लाइड होते समय होता है। इसे दोबारा पढ़ें; `expect.poll` यही करता है। |
-| `UNSUPPORTED_CAPABILITY` | ट्री में स्क्रीन पर कोई कीबोर्ड या बटन ड्रॉ नहीं दिखता (अकेली सजेशन स्ट्रिप इसकी गिनती में नहीं आती), और agent-device ने यह साबित नहीं किया कि कीबोर्ड नहीं है: जैसे इनपुट मेथड की विंडो के बिना Android कैप्चर, बिना कीबोर्ड प्रोब वाला WebDriver प्रोवाइडर, या कोई कीबोर्ड रीडिंग ही न होना। मैसेज कारण बताता है। जब यह बना रहता है, तो `expect.poll` फ़ेल होने से पहले अपना पूरा टाइमआउट इंतज़ार करता है। |
+iOS पर यह बटन उसके अंग्रेज़ी लेबल से चुनता है, इसलिए किसी दूसरी भाषा का अलर्ट या
+ऐसा अलर्ट जिसके बटन यह न पहचाने, फ़ेल हो सकता है।
 
 #### `clipboard`
 
 ```ts
-/** Reads the clipboard. */
 clipboard(): Promise<string>;
 ```
 
 ```ts
-const copied = await device.clipboard();
+const copied = await context.clipboard();
 ```
 
 | थ्रो करता है | कब |
@@ -1289,17 +1531,18 @@ const copied = await device.clipboard();
 #### `setClipboard`
 
 ```ts
-/** Writes the clipboard. */
 setClipboard(text: string): Promise<void>;
 ```
 
 ```ts
-await device.setClipboard('SAVE20');
+await context.setClipboard('SAVE20');
 ```
 
 | थ्रो करता है | कब |
 | --- | --- |
 | `UNSUPPORTED_CAPABILITY` | Android बिल्ड में क्लिपबोर्ड सर्विस के लिए कोई शेल कमांड नहीं है। |
+
+</Fold>
 
 ### एजेंट टूल
 
@@ -1315,8 +1558,7 @@ tools: mobileTools(iphone, pixel),
 
 | टूल | रीप्ले | काम |
 | --- | --- | --- |
-| `open_app` | gap | id से किसी ऐप को फ़ोरग्राउंड में लाता है, चाहें तो रीलॉन्च के साथ। बिना id के टारगेट के ऐप पर लौटता है। लिंक को मना किया जाता है, ठीक `device.openApp` की तरह। |
-| `swipe` | gap | लॉजिकल पिक्सल में दो पॉइंट्स के बीच फ़्री-फ़ॉर्म स्वाइप। |
+| `open_app` | gap | id से किसी ऐप को फ़ोरग्राउंड में लाता है, चाहें तो रीलॉन्च के साथ। बिना id के टारगेट के ऐप पर लौटता है। लिंक के लिए `screen.navigate()` इस्तेमाल करें। |
 | `alert` | gap | सिस्टम अलर्ट को स्वीकार या डिसमिस करता है; लिस्ट में दिखने वाले बटन को प्राथमिकता दें, जिसका टैप रीप्ले होता है। |
 
 `tvTools(...engines)` Android TV या Apple TV चलाने वाले इंजन के लिए TV रिमोट जोड़ता है।
@@ -1346,7 +1588,7 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
   डिवाइस फ़ोल्डेबल वाले प्लेटफ़ॉर्म पर ही हो, तो `foldTools` को किसी
   [नेम्ड एजेंट](/reference/config#agents) पर रखें और फ़ोल्डेबल टेस्ट्स पर उसे चुनें।
 - इंजन कभी पोज़ रीसेट नहीं करता, इसलिए एजेंट जो पोज़ छोड़ता है वह अगले टेस्ट में भी
-  जाता है। [`device.fold`](#fold) की तरह `afterEach` में वापस फ़ोल्ड कर दें।
+  जाता है। [`context.fold`](#fold) की तरह `afterEach` में वापस फ़ोल्ड कर दें।
 
 | टूल | रीप्ले | काम |
 | --- | --- | --- |
@@ -1356,44 +1598,59 @@ tools: { ...mobileTools(iphoneDuo), ...foldTools(iphoneDuo) },
 | --- | --- |
 | `INVALID_STATE` | ऐसा इंजन जिसे `mobile()` ने न लौटाया हो। कॉन्फ़िग में इससे लोड `CONFIG_LOAD_FAILED` के रूप में फ़ेल होता है, जिसके मैसेज में यही कारण होता है। |
 
-बिल्ट-इन एजेंट स्टेप के दौरान कोई टूल फ़ेल हो, तो वह मॉडल को कॉल के रिज़ल्ट के रूप में
-`Tool "<name>" failed: <message>` लौटाता है; स्टेप चलता रहता है। `open_app` तब
-`INVALID_STATE` से फ़ेल होता है जब वह कोई ऐप न बताए, टारगेट में `app.bundleId` न हो,
-और उसके `app.appPath` बिल्ड को अभी किसी ने इंस्टॉल न किया हो (न `device.installApp()`,
-न डिवाइस प्रोवाइडर इंस्टॉल); ऐसा ऐप नाम देने पर जो इंस्टॉल न हो या लिंक देने पर
-`INVALID_ARGUMENT` आता है; और मना किए गए स्कीम वाले लिंक पर `POLICY_DENIED`। कोई भी टूल
-तब `INVALID_STATE` से फ़ेल होता है जब कोई डिवाइस अटेम्प्ट न चल रहा हो, या एक वर्कर में कई
-डिवाइस अटेम्प्ट चल रहे हों।
+बिल्ट-इन एजेंट स्टेप के दौरान कोई टूल फ़ेल हो, तो वह मॉडल को
+`Tool "<name>" failed: <message>` लौटाता है और स्टेप चलता रहता है। कोई भी टूल तब
+`INVALID_STATE` से फ़ेल होता है जब कोई डिवाइस अटेम्प्ट न चल रहा हो, या एक वर्कर में
+कई डिवाइस अटेम्प्ट चल रहे हों।
+
+`open_app` डिफ़ॉल्ट रूप से `relaunch: false` होता है। यह `app.permissions` सिर्फ़
+पिन किए ऐप को रीलॉन्च करते समय लागू करता है, चाहे मॉडल `app` छोड़ दे या पिन की गई
+id स्पष्ट रूप से पास करे।
+
+| थ्रो करता है | कब |
+| --- | --- |
+| `INVALID_STATE` | मॉडल `app` छोड़ दे, टारगेट में `app.bundleId` न हो, और बिल्ड इंस्टॉल न हुआ हो। |
+| `POLICY_DENIED` | मना की गई स्कीम वाला लिंक। |
+| `INVALID_ARGUMENT` | कोई भी दूसरा लिंक, या डिवाइस बताए कि मॉडल का बताया ऐप गायब है। |
+| `TEST_SETUP_FAILED` | मॉडल `app` छोड़ दे और डिवाइस पिन किए ऐप को गायब बताए। |
+| `UNSUPPORTED_CAPABILITY` | असली iPhone पर परमिशन सेट करने वाला रीलॉन्च। यह किसी भी इंस्टॉलेशन जाँच से पहले फ़ेल होता है। |
+| `ENGINE_FAILURE` | बिना `relaunch: true` के गायब डॉटेड iOS बंडल id, चाहे मॉडल ऐप का नाम दे या छोड़ दे। सिम्युलेटर पर यह बिना परमिशन सेट किए रीलॉन्च पर भी लागू होता है। |
+
+गायब डॉटेड बंडल id के लिए, रीलॉन्च बिना परमिशन बदलाव के असली iPhone पर और परमिशन
+सेट करते समय सिम्युलेटर पर इंस्टॉलेशन जाँचता है। ये जाँचें मॉडल के `app` छोड़ने पर
+`TEST_SETUP_FAILED` और `app` देने पर `INVALID_ARGUMENT` देती हैं।
 
 ग्रामर वर्ब्स के लिए किसी टूल पैक की ज़रूरत नहीं होती। इंजन के डिक्लेयर किए गए एक्शन
 एजेंट को ये देते हैं:
 
 - `tap`, `double_tap`, `long_press`, `hover`, `type`, `press`, `check`, `scroll`,
-  `drag`, `text` से `scroll_to` (लिस्ट को तब तक पेज करना जब तक उस टेक्स्ट वाली रो न दिख
-  जाए), `back`, और `dismiss_keyboard`।
+  `drag`, `text` से `scroll_to` (लिस्ट को तब तक पेज करना जब तक मैच होने वाली रो न
+  दिख जाए) या नोड id से, `navigate` (वेब URL खोलना, या `app.linkBase` के साथ
+  रिलेटिव पाथ या लिंक बेस की अपनी स्कीम पर लिंक; `tel:`, `sms:`, और बाकी हर स्कीम
+  मना हैं), `back`, और `dismiss_keyboard`।
 - पिक्सल टूल `screenshot`, `tap_at`, `hover_at` (सिर्फ़ लिस्टेड कंट्रोल पर), `drag_at`
-  (सिर्फ़ दो अलग लिस्टेड कंट्रोल्स के बीच), `type_at`, और `press_at`। पॉइंट एक्शन ऐसे
-  कंट्रोल पर भी टैप कर सकते हैं जो ऐक्सेसिबिलिटी ट्री में न हों।
+  (सिर्फ़ दो अलग लिस्टेड कंट्रोल्स के बीच), `swipe_at` (दो बेयर पॉइंट के बीच,
+  रिकॉर्ड और रीप्ले किया हुआ), `type_at`, और `press_at`। पॉइंट एक्शन ऐसे कंट्रोल
+  पर भी टैप कर सकते हैं जो ऐक्सेसिबिलिटी ट्री में न हों।
 - `type_secret`, जो सिर्फ़ वही सीक्रेट भरता है जिसे स्टेप ने डिक्लेयर किया हो।
 
-डिवाइस पर `right_click`, `select`, नोड id से `scroll_to`, `upload`, या `navigate` नहीं
-होते, और `select_at` नहीं दिया जाता।
+डिवाइस पर `right_click`, `select`, या `upload` नहीं होते, और `select_at` नहीं दिया
+जाता।
 
 <Note>
 जिन पिक्सल की मास्किंग इंजन साबित न कर सके उन्हें `MASKING_UNPROVEN` के साथ रोक दिया जाता
-है। ऐक्सेसिबिलिटी कैप्चर फ़ेल होना फिर भी ऑब्ज़र्वेशन को रोकता है। डिवाइस स्क्रीनशॉट मास्क
-उसी कैप्चर से आने वाली सिक्योर-फ़ील्ड बाउंड्स पर निर्भर करते हैं, इसलिए उनके बिना इंजन
-फ़ॉलबैक स्क्रीनशॉट को सुरक्षित साबित नहीं कर सकता।
+है। ऐक्सेसिबिलिटी कैप्चर फ़ेल होना फिर भी ऑब्ज़र्वेशन को रोकता है।
 </Note>
+
+<Fold>
 
 #### `unstable_deviceSession`
 
 `@e2e-dev/mobile/tools` से `unstable_deviceSession(...engines)` किसी कस्टम टूल को चल
 रहे अटेम्प्ट का `DeviceSession` देता है, वही ऑब्जेक्ट जिसे टेस्ट
-[`device.unstable_raw`](#unstable_raw) से पढ़ता है। इसका `client` इंजन के डीमन, लीज़,
-और पर-वर्कर सेशन से जुड़ा होता है, उन कैपेबिलिटीज़ के लिए जिन्हें e2e अभी रैप नहीं करता।
-इसके `client` का टाइप `DeviceSessionClient` है। नीचे का उदाहरण मानकर चलता है कि मौजूदा
-ड्राइवर `settings.update` को सपोर्ट करता है।
+[`context.unstable_raw`](#unstable_raw) से पढ़ता है, उन कैपेबिलिटीज़ के लिए जिन्हें
+e2e अभी रैप नहीं करता। इसके `client` का टाइप `DeviceSessionClient` है। नीचे का
+उदाहरण मानकर चलता है कि मौजूदा ड्राइवर `settings.update` को सपोर्ट करता है।
 
 ```ts
 import { tool } from 'ai';
@@ -1423,11 +1680,14 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
   तक पहुँचे, जैसा इंजन के अपने कॉल करते हैं।
 - क्लाइंट कॉल स्टेप नहीं होते: रिपोर्ट में टूल कॉल दिखता है, क्लाइंट ने क्या किया वह
   नहीं, और कैश रीप्ले `mutates: true` वाले टूल को लाइव चलाता है।
-- `unstable_raw` की तरह क्लाइंट कॉल e2e के गार्ड्स को बायपास करते हैं। टूल जो स्नैपशॉट या
-  स्क्रीनशॉट लौटाए उसमें सीक्रेट छिपाए या मास्क नहीं किए जाते (सीक्रेट भरने के बाद भी), कॉल के बाद
-  स्क्रीन के सेटल होने का इंतज़ार नहीं होता, और जिस टूल के कॉल डिवाइस को बदलते हैं उसे
-  `mutates: true` डिक्लेयर करना ज़रूरी है।
+- `unstable_raw` की तरह क्लाइंट कॉल e2e के गार्ड्स को बायपास करते हैं। Android पर,
+  `client` टारगेट की [`coordinates`](#coordinates) यूनिट इस्तेमाल करता है। टूल जो
+  स्नैपशॉट या स्क्रीनशॉट लौटाए उसमें सीक्रेट छिपाए या मास्क नहीं किए जाते (सीक्रेट
+  भरने के बाद भी), कॉल के बाद स्क्रीन के सेटल होने का इंतज़ार नहीं होता, और जिस टूल
+  के कॉल डिवाइस को बदलते हैं उसे `mutates: true` डिक्लेयर करना ज़रूरी है।
 - `unstable_raw` की तरह यह किसी भी रिलीज़ में बदल सकता है।
+
+</Fold>
 
 ## रोल्स
 
@@ -1440,7 +1700,7 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | रोल | iOS | Android |
 | --- | --- | --- |
 | `button` | `Button` | `Button`, `ImageButton`, `MaterialButton` |
-| `link` | `Link` | |
+| `link` | `Link` | React Native का `role="link"`, नीचे देखें |
 | `textbox` | `TextField`, `SearchField`, `TextView`, `SecureTextField` | `EditText`, `AutoCompleteTextView`, `TextInputEditText`, `SearchView` |
 | `combobox` | | `Spinner` |
 | `switch` | `Switch`, `Toggle` | `Switch`, `SwitchCompat`, `SwitchMaterial`, `ToggleButton` |
@@ -1457,7 +1717,7 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 | `listitem` | `Cell`, `ListItem`, `TableCell`, `CollectionCell` | |
 | `row` | `TableRow` | |
 | `tablist` | `TabBar`, `TabGroup`, `SegmentedControl` | `TabLayout`, `TabWidget`, `BottomNavigationView` |
-| `tab` | `Tab`, `TabBarItem`, `TabBarButton`, और `TabBar` या `SegmentedControl` के अंदर का `Button` | `TabLayout$TabView`, `BottomNavigationItemView` |
+| `tab` | `Tab`, `TabBarItem`, `TabBarButton`, और `TabBar` या `SegmentedControl` के अंदर का `Button`, उनके बीच के किसी भी `Other` रैपर के पार | `TabLayout$TabView`, `BottomNavigationItemView` |
 | `menu` | `Menu` | |
 | `menubar` | `MenuBar` | |
 | `menuitem` | `MenuItem`, `MenuBarItem`, `MenuButton` | |
@@ -1477,6 +1737,15 @@ tools: { ...mobileTools(iphone, pixel), mobileData },
 होता है, और रोल के बाद आने वाले स्टेट शब्द `checked` और `expanded` सेट करते हैं; उनके
 बाद जो बचता है सिर्फ़ वही नोड की वैल्यू होती है।
 
+Android पर, React Native का `role="link"` (जिसे expo-router का `Link` सेट करता
+है) `link` होता है, और `Text` लिंक एक बार मैच होता है। React Native 0.84 से पहले,
+Android `Text` लिंक का नाम उसके टेक्स्ट से रखता है, भले ही `accessibilityLabel`
+iOS पर उसे अलग नाम दे।
+
+React Native Android डिस्क्रिप्शन डिवाइस की भाषा में लिखता है, इसलिए जिस डिवाइस की
+भाषा का शब्द इनमें से न हो (जैसे `Link` के लिए फ़्रेंच `Lien`), वहाँ नोड अपने
+टाइप का रोल ही रखता है।
+
 iOS पर `StaticText` और `Text` और Android पर `TextView` `text` होते हैं, और Android
 `WebView` `document` होता है। इनमें से कोई `getByRole` रोल नहीं है: टेक्स्ट को
 `getByText` से ढूँढें।
@@ -1489,9 +1758,6 @@ iOS पर `StaticText` और `Text` और Android पर `TextView` `text` �
 होकर स्क्रीन से बाहर गए फ़ील्ड के साथ। कीबोर्ड के अपने बटन, सजेशन बार, और डॉक दिखते रहते
 हैं, और फ़ोकस्ड फ़ील्ड भी।
 
-- कीबोर्ड का क्षेत्र वह फ़्रेम होता है जिसे agent-device मापता है। जब कैप्चर में फ़्रेम
-  न हो, तो यह क्षेत्र ट्री में कीबोर्ड के टॉप से लेकर स्क्रीन के निचले हिस्से तक माना जाता
-  है।
 - जिस कंटेनर का सेंटर कीबोर्ड के नीचे हो, वह तब तक दिखता हुआ माना जाता है जब तक उसका कोई
   चाइल्ड कीबोर्ड के ऊपर दिख रहा हो।
 - किसी दूसरे व्यू के नीचे दबा नोड, जैसे कीबोर्ड के साथ ऊपर उठा फ़ुटर, छिपा हुआ नहीं माना
@@ -1499,53 +1765,72 @@ iOS पर `StaticText` और `Text` और Android पर `TextView` `text` �
   आता है, और मैसेज उस कवर का नाम बताता है। कीबोर्ड के नीचे टैप भी इसी तरह फ़ेल होता है।
   कवर हटाएँ, या टारगेट को स्क्रॉल करके उससे साफ़ करें।
 
+## स्क्रॉलिंग
+
+- स्क्रॉल कंटेनर एक दिखने वाला स्क्रॉल व्यू, टेबल, कलेक्शन व्यू, Android लिस्ट
+  (`RecyclerView`, `ListView`, `GridView`), या कोई भी ऐसा व्यू है जिसे Android
+  स्क्रॉलेबल मार्क करता है।
+- स्क्रीन स्वाइप स्क्रीन के केंद्र के नीचे के सबसे छोटे स्क्रॉल कंटेनर को स्क्रॉल
+  करते हैं, या वहाँ कोई न हो तो पूरी स्क्रीन को। वर्टिकल स्क्रीन स्वाइप तब भी
+  केंद्र के नीचे के हॉरिज़ॉन्टल कैरोसेल पर लग सकता है, Android के
+  `HorizontalScrollView` को छोड़कर। ऐसा होने पर इसकी जगह वर्टिकल लिस्ट पर
+  `locator.swipe()` कॉल करें।
+- जब ऊपरी या निचला किनारा किसी एलिमेंट को काट रहा हो, तो `scrollIntoView` उसे
+  उसके सबसे करीबी स्क्रॉल कंटेनर के बीच की तरफ़ वर्टिकल ड्रैग करता है। कंटेनर से
+  लंबा एलिमेंट सिर्फ़ तब तक खिसकता है जब तक वह कंटेनर को भर न दे।
+- जो एलिमेंट पहले से अपने कंटेनर के अंदर हों वे नहीं हिलते, भले ही स्टिकी हेडर
+  या फ़ुटर उन्हें ढक रहा हो। स्क्रॉल कंटेनर के बाहर के एलिमेंट भी नहीं हिलते, और
+  जो लिस्ट पहले से सबसे ऊपर हो वह पुल-टू-रीफ़्रेश ट्रिगर नहीं करती।
+- `scrollIntoView` एलिमेंट को सिर्फ़ वर्टिकल हिलाता है, इसलिए हॉरिज़ॉन्टल कटे
+  एलिमेंट वहीं रहते हैं। iOS पर हॉरिज़ॉन्टल कैरोसेल के अंदर का एलिमेंट उसके बाहर
+  की वर्टिकल लिस्ट के बजाय कैरोसेल को टारगेट करता है और नहीं हिलता।
+- सॉफ़्ट कीबोर्ड के पीछे का एलिमेंट कटा हुआ गिना जाता है और कीबोर्ड के ऊपर स्क्रॉल
+  हो जाता है, जब तक डिवाइस कीबोर्ड बाउंड्स न बताए।
+
 ## वीडियो रिकॉर्डिंग क्लीनअप
 
-पेंडिंग agent-device स्क्रीन-रिकॉर्डिंग स्टॉप को बाद के कॉलर्स और अटेम्प्ट क्लीनअप के साथ
-शेयर किया जाता है। किसी एक कॉलर का इंतज़ार कैंसल करने से स्टॉप दोहराया नहीं जाता और न ही
-उसका पूरा होना छोड़ा जाता है। अगर डिवाइस स्टॉप फ़ेल हो जाए, तो क्लीनअप उसे दोबारा कोशिश
-कर सकता है। कैंसल हुआ कॉलर फिर भी कैंसलेशन रिपोर्ट करता है।
-
-जो प्रोवाइडर रिकॉर्डिंग रुकने में फ़ेल हो जाए, वह अपने वर्कर के पास ही रहती है। इंजन
-अटेम्प्ट के अंत में, उस वर्कर पर अगले अटेम्प्ट से पहले, और वर्कर डिस्पोज़ होते समय उसे
-रोकने की दोबारा कोशिश करता है। पेंडिंग स्टॉप शेयर होता है। हर रीट्राई मूल अटेम्प्ट की
-वीडियो डायरेक्टरी इस्तेमाल करता है।
-
-अगला अटेम्प्ट तभी शुरू होता है जब प्रोवाइडर स्टॉप की पुष्टि कर दे। फ़ेल या कैंसल हुआ
-स्टॉप वेट उस अटेम्प्ट को शुरू होने से रोकता है। अगर लौटाया गया आर्टिफ़ैक्ट इनवैलिड हो, तो
-कन्फ़र्म हो चुके स्टॉप को दोहराया नहीं जाता। वर्कर रिप्लेसमेंट के दौरान अकेला फ़ेल हुआ
-प्रोवाइडर स्टॉप किसी सही-सलामत agent-device सेशन को बंद नहीं करता।
+अगर कोई रिकॉर्डिंग रुकने में फ़ेल हो, तो क्लीनअप स्टॉप को रीट्राई करता है। डिवाइस
+प्रोवाइडर की रिकॉर्डिंग के लिए रीट्राई अटेम्प्ट के अंत में, उस वर्कर पर अगले
+अटेम्प्ट से पहले, और वर्कर डिस्पोज़ल के दौरान होते हैं। अगला अटेम्प्ट तभी शुरू
+होता है जब प्रोवाइडर स्टॉप की पुष्टि कर दे; फ़ेल या कैंसल हुआ स्टॉप वेट उस
+अटेम्प्ट को शुरू होने से रोकता है।
 
 रीट्राई से रिकवर हुई रिकॉर्डिंग रिपोर्ट में नहीं जोड़ी जाती: उसकी फ़ाइल मूल अटेम्प्ट की
 वीडियो डायरेक्टरी में रह सकती है, और लौटाया गया URL छोड़ दिया जाता है। जिस ज़रूरी वीडियो
 का पहला स्टॉप फ़ेल हुआ था, वह क्लीनअप फ़ेलियर ही बना रहता है।
 
-ये रिकॉर्डिंग हैंडल वर्कर के बंद होने के बाद नहीं बचते। रन के अंत में, इंजन अपने
-agent-device सेशन बंद करता है और प्रोवाइडर अपनी लीज़ रिलीज़ करता है। लीज़ रिलीज़ करते
-समय प्रोवाइडर को बची हुई किसी भी बाहरी रिकॉर्डिंग को साफ़ करना होता है। agent-device
-सेशन बंद करने से यह पक्का नहीं होता कि कोई भी क्लाउड रिकॉर्डिंग रुक गई है। फ़ेल हुआ
-प्रोवाइडर स्टॉप कॉलबैक यह कन्फ़र्म नहीं करता कि रिकॉर्डिंग रुक गई।
+रिकॉर्डिंग हैंडल वर्कर के बंद होने के बाद नहीं बचते। लीज़ रिलीज़ करते समय प्रोवाइडर
+को बची हुई किसी भी बाहरी रिकॉर्डिंग को साफ़ करना होता है: agent-device सेशन बंद
+करने से यह पक्का नहीं होता कि क्लाउड रिकॉर्डिंग रुक गई है, और फ़ेल हुआ स्टॉप
+कॉलबैक यह कन्फ़र्म नहीं करता कि रिकॉर्डिंग रुक गई।
 
 ## डिवाइस पर रीप्ले कैश
 
 रीप्ले कैश उस [`location`](#capabilities) पर एंकर करता है जिसे डिवाइस रिपोर्ट करता है,
 `<bundle id> / <screen title>`। `com.apple.Preferences / General` पर रिकॉर्ड हुआ स्टेप
-तभी रीप्ले होता है जब Settings फिर से General पर हो।
+तभी रीप्ले होता है जब Settings फिर से General पर हो। जहाँ सिम्युलेटर का ट्री
+ऐक्सेसिबिलिटी सर्विस से पढ़ा जाता है (जैसे [Revyl](/integrations/revyl) पर),
+वहाँ नेविगेशन बार नहीं होता, और स्क्रीन टाइटल उसकी पहली ड्रॉ हुई हेडिंग होती है,
+जब वह हेडिंग स्क्रीन के ऊपरी तिहाई हिस्से में शुरू हो।
 
 ```ts
-await app.open();
 await screen.getByText('General').tap();
 await agent.act('Open About and read the iOS version');
 ```
 
 - कोई भी म्यूटेटिंग प्रोजेक्ट-टूल कॉल जैसे `open_app` रीप्ले को खत्म कर देता है।
-- `app.bundleId` डिक्लेयर करें और पहले `app.open()` कॉल करें, ताकि स्टेप्स एक ही स्क्रीन
-  पर शुरू हों।
-- स्टेप के अंदर ऐप बदलने के बजाय स्टेप्स के बीच `device` फ़िक्स्चर से ऐप बदलें।
-- [`device.openLink`](#openlink) के बाद रिकॉर्ड हुआ स्टेप तब रीप्ले होता है जब लिंक फिर
-  से उसी स्क्रीन पर खुले।
+- `app.bundleId` डिक्लेयर करें, ताकि हर टेस्ट ऐप को नए सिरे से लॉन्च करे और स्टेप्स
+  एक ही स्क्रीन पर शुरू हों।
+- स्टेप्स के बीच ऐप बदलें।
+- [`screen.navigate(url)`](#navigate) के बाद रिकॉर्ड हुआ स्टेप तब रीप्ले होता है
+  जब लिंक फिर से उसी स्क्रीन पर खुले।
+- [`app.identity`](/reference/config#identity) के साथ, लोकेशन टेस्ट हो रहे ऐप को
+  उसके बंडल id की जगह उस आइडेंटिटी से नाम देता है, ताकि रिकॉर्डिंग किसी दूसरे
+  बंडल id वाले बिल्ड (जैसे `com.example.app.pr123`) पर भी रीप्ले हो। बाकी कोई भी
+  ऐप अपना बंडल id रखता है।
 
 ## संबंधित
 
 [मोबाइल](/mobile) गाइड सेटअप, होस्टेड डिवाइस, और ट्रबलशूटिंग को कवर करता है। पोर्टेबल
-लाइफ़साइकिल मेथड [`app`](/reference/app) पर हैं।
+लाइफ़साइकिल मेथड [`app`](/reference/app), [`screen`](/reference/screen#screen-lifecycle),
+और [`context`](/reference/context) पर हैं।

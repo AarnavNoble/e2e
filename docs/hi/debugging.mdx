@@ -65,12 +65,13 @@ Look at: `tests/todos.e2e.ts:15`
 
 ## Steps
 
-1. ✓ `app.open` `/todos` (37ms in beforeEach) — `tests/todos.e2e.ts:4`
+1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
    - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
-   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - ✗ `POST /api/todos` 500 (42ms)
+     - body: `{"error":"database unavailable"}`
    - screen: 6 changes since step 1 at `/todos`, 38 nodes
      - `added listitem "Milk Delete Milk" testid="todo"`
      - `added checkbox "Milk"`
@@ -123,8 +124,8 @@ What the app logged, oldest first, with the step it happened in.
 
 <a id="artifacts" /><a id="console-output" />
 
-स्क्रीनशॉट, कोई भी वीडियो और डाउनलोड टेस्ट की डायरेक्टरी में फ़ाइलों के रूप में
-होते हैं। [रन क्या कैप्चर करता है](/reference/config#what-a-run-captures) में इनकी
+स्क्रीनशॉट, कोई भी वीडियो, डाउनलोड, और ऐप की कंसोल एंट्री व अनकॉट एरर टेस्ट की
+डायरेक्टरी में फ़ाइलों के रूप में होते हैं। [रन क्या कैप्चर करता है](/reference/config#what-a-run-captures) में इनकी
 लिस्ट है। टेस्ट के अंदर `console.log` टेस्ट चलते समय प्रिंट होता है,
 [टेस्ट के नाम वाली हेडिंग](/reference/reporters#console-output) के नीचे।
 
@@ -195,8 +196,8 @@ bunx e2e run tests/checkout.e2e.ts --step --headed
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 
-test('pays with a card', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('pays with a card', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await screen.pause();
 });
 ```
@@ -211,8 +212,9 @@ test('pays with a card', async ({ app, screen }) => {
 
 ## देखें कि मॉडल को क्या भेजा गया
 
-किसी `agent.act` या `agent.assert` स्टेप को लाइव दोबारा चलाएँ और रिकॉर्ड करें कि
-एजेंट ने क्या किया:
+`ai@^7.1.4` के साथ [`@e2e-dev/otel`](/reference/cli#output) इंस्टॉल करें, फिर
+मॉडल कॉल रिकॉर्ड करने के लिए किसी `agent.act` या `agent.assert` स्टेप को लाइव
+दोबारा चलाएँ।
 
 <CodeGroup>
 ```bash npm
@@ -232,10 +234,11 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 मॉडल कॉल, टोकन, प्रॉम्प्ट-कैश का हिस्सा, और लागत जब प्रोवाइडर उसे बताए।
 [डीबग आउटपुट](/reference/cli#debug-output) देखें।
 
-`--ai-trace` `.e2e/ai-trace.json` लिखता है, जिसमें हर मॉडल कॉल होती है। प्रॉम्प्ट और टूल
-कॉल देखने के लिए इसे unbox-ai से पढ़ें, जैसा [आउटपुट](/reference/cli#output) में
-दिखाया गया है। रीप्ले हुआ स्टेप कोई मॉडल कॉल नहीं करता और उसका कोई AI ट्रेस नहीं
-बनता, इसलिए `--no-cache` पूरे फ़्लो को ट्रेस करता है और पुरानी पड़ चुकी
+`--ai-trace` हर मॉडल कॉल को OpenTelemetry स्पैन के रूप में `.e2e/ai-trace.json`
+में लिखता है। प्रॉम्प्ट और टूल कॉल देखने के लिए यह फ़ाइल किसी OpenTelemetry
+बैकएंड को भेजें, जैसा [आउटपुट](/reference/cli#output) में दिखाया गया है। रीप्ले
+हुआ स्टेप कोई मॉडल कॉल नहीं करता और उसका कोई AI ट्रेस नहीं बनता, इसलिए
+`--no-cache` पूरे फ़्लो को ट्रेस करता है और पुरानी पड़ चुकी
 [रिकॉर्डिंग](/cache) की संभावना हटा देता है। [एजेंट स्टेप](/agent-steps) में
 बताया गया है कि मॉडल क्या देखता है और क्या कर सकता है।
 

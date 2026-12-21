@@ -10,6 +10,12 @@ yang dipakai orang, dan di mana eksekusi gagal. Telemetri aktif secara bawaan.
 Yang dikirim adalah jumlah dan versi, tidak pernah isi tes, isi aplikasi, atau
 kredensial.
 
+Server MCP milik plugin Claude Code mematikan telemetri secara bawaan. Untuk
+ikut serta, jalankan `/plugin configure e2e@e2e`, aktifkan
+**Share anonymous e2e MCP usage data?**, lalu mulai ulang Claude Code. Jika
+Anda sebelumnya memilih **Yes**, aktifkan tombol baru tersebut untuk ikut serta
+lagi. Opsi pilih keluar di bawah tetap berlaku.
+
 ## Pilih keluar
 
 Salah satu dari ini mematikan telemetri:
@@ -34,9 +40,16 @@ export DO_NOT_TRACK=1                    # the cross-tool convention
 ```
 </CodeGroup>
 
-Variabel environment didahulukan dari pengaturan yang tersimpan.
-`e2e telemetry enable` membatalkan `disable` yang tersimpan. `e2e telemetry`
-mencetak statusnya dan, bila mati, alasannya. File preferensi berada di bawah
+Untuk mematikannya bagi satu proyek, di setiap mesin dan di CI, tetapkan
+[`telemetry: false`](/reference/config#telemetry) di `e2e.config.ts`. Setiap
+perintah yang memuat konfigurasi akan membacanya. Untuk perintah yang tidak
+memuat konfigurasi, seperti `upgrade` dan `guide`, tetapkan
+`E2E_TELEMETRY_DISABLED=1`.
+
+Variabel environment dan konfigurasi didahulukan dari pengaturan yang
+tersimpan. `e2e telemetry enable` membatalkan `disable` yang tersimpan.
+`e2e telemetry` mencetak statusnya dan, bila mati, alasannya, termasuk
+`telemetry` pada konfigurasi proyek. File preferensi berada di bawah
 `$XDG_CONFIG_HOME/e2e/` bila variabel itu diatur, dan `%APPDATA%\e2e\` di
 Windows.
 
@@ -68,15 +81,16 @@ mengirim apa pun.
 Setiap perintah mengirim satu event `e2e_cli_session`. `run` dan `explore`
 juga mengirim `e2e_run_completed`, `init` mengirim `e2e_init_completed` (begitu
 juga `explore` ketika menjalankan wizard init lebih dulu), `upgrade` mengirim
-`e2e_upgrade_completed`, dan `mcp` mengirim satu `e2e_mcp_session` per sesi
-MCP. `--help` dan `--version` tidak mengirim apa pun, pada perintah mana pun.
-`run()` dan `explore()` dari `e2e/runner` tidak mengirim event sesi, hanya satu
+`e2e_upgrade_completed`, `mcp` mengirim satu `e2e_mcp_session` per sesi MCP,
+dan daemon `e2e session` mengirim satu `e2e_session` per sesi. `--help` dan
+`--version` tidak mengirim apa pun, pada perintah mana pun. `run()` dan
+`explore()` dari `e2e/runner` tidak mengirim event sesi, hanya satu
 `e2e_run_completed` per panggilan yang mengembalikan laporan.
 
 Event dikirim dalam satu permintaan ketika perintah, `run()`, atau `explore()`
-berakhir, dengan tenggat dua detik. `e2e mcp` mengirim setiap event sesi dalam
-permintaannya sendiri, dan `e2e run --watch` mengirim event setiap eksekusi
-ketika eksekusi itu berakhir.
+berakhir, dengan tenggat dua detik. `e2e mcp` dan daemon `e2e session` mengirim
+setiap event sesi dalam permintaannya sendiri, dan `e2e run --watch` mengirim
+event setiap eksekusi ketika eksekusi itu berakhir.
 
 Event hanya memuat properti di bawah. Kode error yang bukan token huruf besar
 dikirim sebagai `OTHER`. Nama engine, platform, model, fleet, atau klien MCP,
@@ -122,7 +136,7 @@ milik proyek sendiri dihitung bersama sebagai `tool`, dan nama lain sebagai
 | `result` | `scaffolded`, `already-initialized`, `cancelled`, `install-failed`, `not-interactive`, `invalid-project`, atau `example-failed` |
 | `yes`, `existing_config` | Apakah `--yes` diberikan, dan apakah konfigurasi sudah ada, sehingga tidak ada engine atau gateway yang ditanyakan |
 | `example` | Nama `--example` (`with-vite`, `with-expo`, ...), `null` tanpa flag |
-| `engine`, `gateway` | ID engine dan gateway model yang dipilih untuk konfigurasi baru (`web`, `mobile`, `electron`, `desktop`, daftar dipisah koma seperti `web,mobile`, `none`; `vercel`, `openrouter`, `openai-compatible`, `chatgpt`, `copilot`, `opencode-console`, `grok`, `none`), `null` bila tidak ditanyakan. Tidak pernah endpoint yang diketik untuk gateway yang kompatibel dengan OpenAI |
+| `engine`, `gateway` | ID engine dan gateway model yang dipilih untuk konfigurasi baru (`web`, `mobile`, `electron`, `desktop`, daftar dipisah koma seperti `web,mobile`; ID [`--gateway`](/reference/cli#e2e-init) seperti `vercel` atau `claude-code`, ID provider yang ditambahkan sejak rilis Anda, atau `none`), `null` bila tidak ditanyakan. Tidak pernah endpoint yang diketik untuk gateway yang kompatibel dengan OpenAI |
 | `skill`, `mcp`, `install` | Apakah skill agent, pendaftaran MCP, dan instalasi dependensi dipilih |
 | `ci` | Pipeline CI yang dipilih (`github-actions`, `gitlab`, atau `none`), `null` bila tidak ditanyakan |
 
@@ -211,6 +225,21 @@ mematikan server tidak dikirim.
 | `error_codes` | Seberapa sering setiap kode runner menggagalkan panggilan: `{"LOCATOR_NOT_FOUND": 2}`, paling banyak 20 kode |
 
 </Accordion>
+<Accordion title="e2e_session, sekali per sesi CLI">
+
+Daemon `e2e session` mengirim satu event untuk setiap `e2e session open` yang
+mencapai host sesinya, ketika sesi ditutup atau pembukaan gagal di sana.
+Subperintah foreground `e2e session` membuang `e2e_cli_session`. Event ini
+memiliki properti yang sama dengan `e2e_mcp_session` tanpa `client` dan
+`client_version`; `ended_by` bernilai `agent` untuk `e2e session close`,
+termasuk `close --all`, dan `server` ketika daemon dimatikan. Daemon mematuhi
+`telemetry: false` pada konfigurasi proyek (dan pada konfigurasi tes yang
+ditahan saat terhubung) serta [opsi pilih keluar](#opt-out) dari environment
+dan preferensi tersimpan daemon. Untuk koneksi ke tes yang ditahan, event
+dilewati jika konfigurasi gagal dimuat atau membutuhkan lebih dari dua detik
+untuk dimuat.
+
+</Accordion>
 </AccordionGroup>
 
 ## Apa yang tidak pernah dikirim
@@ -228,8 +257,9 @@ preferensi dan tanpa pemberitahuan. Coding agent yang mengatur `CI` di
 shell-nya, tanpa vendor CI di sekitarnya, dihitung sebagai mesin tempatnya
 berjalan.
 
-Di CI, hanya variabel environment yang mematikan telemetri. Atur
-`E2E_TELEMETRY_DISABLED: '1'` di `env` job.
+Di CI, variabel environment dan konfigurasi mematikan telemetri. Atur
+`E2E_TELEMETRY_DISABLED: '1'` di `env` job, atau
+[`telemetry: false`](/reference/config#telemetry) di konfigurasi.
 
 ## Dalam fleet
 
@@ -265,8 +295,10 @@ dan bug tanpa `--repro`.
 ## Pemberitahuan
 
 Perintah pertama, atau `run()` atau `explore()` pertama dari `e2e/runner`,
-mencetak pemberitahuan di stderr yang menjelaskan cara memilih keluar.
-Pemberitahuan tidak mengganggu output `--reporter json`. `e2e init` dan
-`e2e telemetry` tidak mencetaknya, sehingga ia menunggu perintah berikutnya.
-Pemberitahuan tampil lagi setelah perubahan besar pada data yang
-dikumpulkan.
+mencetak pemberitahuan di stderr yang menjelaskan cara memilih keluar. Perintah
+yang memuat konfigurasi mencetaknya setelah konfigurasi membiarkan telemetri
+menyala. Perintah lain mencetaknya tepat sebelum mengirim. Perintah yang tidak
+mengirim apa pun tidak mencetaknya. Pemberitahuan tidak mengganggu output
+`--reporter json`. `e2e init` dan `e2e telemetry` tidak mencetaknya, sehingga
+ia menunggu perintah berikutnya. Pemberitahuan tampil lagi setelah perubahan
+besar pada data yang dikumpulkan.

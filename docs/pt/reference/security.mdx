@@ -288,6 +288,7 @@ instrução de `agent.act` ou `agent.assert`, as strings nos parâmetros de
 | Tamanho mínimo | Um valor estático com menos de 6 caracteres é `INVALID_CONFIG`. Um provedor que retorna um valor assim faz o preenchimento falhar. |
 | Asserções | Não são afetadas. A ocultação reescreve apenas o que o runner relata. |
 | Entradas do cache | O e2e oculta os segredos conhecidos quando um passo é gravado, então esses valores e as partes cortadas deles não são escritos no cache. Se um valor vira segredo mais tarde na execução, como quando um provedor de segredos o retorna em um passo posterior, ou mais tarde no mesmo passo depois que uma chamada de ferramenta gravou o digest da entrada ou da saída dela, ele pode ficar na entrada do cache. |
+| Traces de rede | Execuções web com trace gravam URLs de requisição (sem userinfo, query strings e fragmentos), tempos e corpos de resposta 4xx/5xx descomprimidos com limite de tamanho; corpos de resposta 2xx/3xx nunca são capturados. Uma tentativa que não mantém trace, como uma tentativa que passou com o padrão `trace: 'retain-on-failure'`, mantém os metadados da requisição em `report.json`, mas descarta os corpos 4xx/5xx. A ocultação corresponde apenas a valores de `Secret` registrados e chaves de provedor, então registre como `Secret` qualquer valor sensível que possa aparecer em um caminho de URL ou em um corpo de erro 4xx/5xx. Definir `trace: 'off'` interrompe a captura de corpos de resposta e os eventos de rede 2xx/3xx nos passos; requisições que falharam e respostas 4xx/5xx ainda gravam o caminho da URL limpo em `appLog` (`report.json`). |
 
 ### Chaves de provedor
 
@@ -490,7 +491,7 @@ projeto que você configurar.
 
 | Caminho | Conteúdo | Ocultação |
 | --- | --- | --- |
-| `report.json` | O registro da execução. Erros, trechos de raciocínio e resumos de ações passam pela ocultação. | completa |
+| `report.json` | O registro da execução. Erros, trechos de raciocínio, resumos de ações e trechos de corpos de resposta 4xx/5xx de tentativas que mantêm o trace (apenas segredos registrados; corpos 2xx/3xx nunca são capturados) passam pela ocultação. | completa |
 | `results/<test>/trace.md` | Páginas de trace, escritas a partir do relatório ocultado. | completa |
 | `results/.../*.png` | Capturas de tela, com os campos seguros mascarados. | completa |
 | `results/.../*.webm`, `*.mp4` | Vídeo, ativado com `video` ou `--video`. | incompleta |

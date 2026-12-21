@@ -90,7 +90,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 test('signing up sends a welcome email', async ({ app, screen }) => {
   const address = `delivered+${randomUUID()}@resend.dev`;
 
-  await app.open('/');
+  await app.open();
   await screen.getByRole('textbox', { name: 'Email' }).fill(address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -178,6 +178,9 @@ expect(email?.html).toContain('Confirm your email');
 ## Selanjutnya
 
 <CardGroup cols={2}>
+  <Card title="Contoh Resend" icon="github" href="https://github.com/resend/resend-examples/tree/main/e2e-resend-examples/typescript">
+    Aplikasi verifikasi email Next.js yang tesnya membaca setiap kode dari inbox sungguhan, dipelihara oleh Resend.
+  </Card>
   <Card title="Mengulang sebuah blok" href="/reference/expect#retrying-a-block">
     Cara `toPass()` mengulang assertion sampai lolos atau tes melewati batas waktu.
   </Card>

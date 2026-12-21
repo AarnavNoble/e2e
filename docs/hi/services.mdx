@@ -109,11 +109,12 @@ export default defineConfig({
 });
 ```
 
-सर्विसें `services` में अपनी key के क्रम में शुरू होती हैं और उल्टे क्रम में बंद होती
-हैं।
+हर सर्विस उन सर्विसों के बाद शुरू होती है जिनकी उसे
+[ज़रूरत है](#use-a-service-in-another-service), और बराबर स्तर पर `services` में
+उनकी key के क्रम का पालन होता है। सर्विसें शुरू होने के उल्टे क्रम में बंद होती हैं।
 
-`env` फ़ंक्शन हर रन में एक बार कॉल होता है, सर्विसें शुरू होने के बाद और कोई भी ऐप
-कमांड शुरू होने से पहले। `env` के बाकी नियमों के लिए कॉन्फ़िग रेफ़रेंस में
+`env` फ़ंक्शन सर्विसें शुरू होने के बाद और कोई भी ऐप कमांड शुरू होने से पहले चलता है।
+`env` के पूरे नियमों के लिए कॉन्फ़िग रेफ़रेंस में
 [`command`](/reference/config#command) देखें।
 
 यहाँ `satisfies E2EConfig` की जगह [`defineConfig`](/reference/config#defineconfig)
@@ -137,10 +138,10 @@ export const test = base.extend<{}, {}, typeof config>({});
 import { expect } from 'e2e';
 import { test } from './fixtures.ts';
 
-test('signing up sends one welcome email', async ({ app, screen, services }) => {
+test('signing up sends one welcome email', async ({ screen, services }) => {
   const inbox = await services.email.createInbox();
 
-  await app.open('/');
+  await screen.navigate('/');
   await screen.getByRole('textbox', { name: 'Email' }).fill(inbox.address);
   await screen.getByRole('button', { name: 'Sign up' }).click();
 
@@ -153,9 +154,7 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 
 हर वर्कर को yield किए गए डेटा की एक कॉपी मिलती है। आप जो भी फ़ंक्शन yield करते हैं वह
 टेस्ट में async फ़ंक्शन बन जाता है, इसलिए `services.email.createInbox()` एक प्रॉमिस
-लौटाता है। जब कोई टेस्ट उसे कॉल करता है, तो जिस प्रोसेस ने सर्विसें शुरू की थीं वही
-असली फ़ंक्शन चलाता है और रिज़ल्ट की एक कॉपी वापस भेजता है। `e2e run` में यह रनर
-प्रोसेस होता है, और `e2e mcp` में सर्वर।
+लौटाता है।
 
 `e2e run` और `e2e explore` में सारे वर्कर एक ही सर्विस इंस्टेंस शेयर करते हैं, इसलिए
 एक टेस्ट दूसरे टेस्ट के भेजे ईमेल देख सकता है। अगर आप दो टेस्ट के बीच किसी शेयर्ड
@@ -164,6 +163,88 @@ test('signing up sends one welcome email', async ({ app, screen, services }) => 
 का डेटा भी हटा देते हैं। इसकी जगह सर्विस से हर टेस्ट को एक यूनीक ID दिलाएँ और उस ID
 के हिसाब से हर टेस्ट का डेटा अलग रखें। ऊपर वाले टेस्ट में `createInbox()` एक यूनीक पते
 वाला इनबॉक्स लौटाता है, और टेस्ट सिर्फ़ उसी पते पर आए ईमेल पढ़ता है।
+
+## कुछ टारगेट के लिए सर्विस शुरू करें
+
+अगर किसी सर्विस को सिर्फ़ कुछ ही टारगेट इस्तेमाल करते हैं, तो उस सर्विस पर
+`autoStart: false` सेट करें और उन टारगेट के [`needs`](/reference/config#needs)
+में उसका नाम जोड़ें:
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { email } from './services/email.ts';
+import { startPayments } from './services/payments.ts';
+
+const payments = defineService({
+  autoStart: false,
+  async *start({ signal }) {
+    const server = await startPayments({ signal });
+
+    yield { url: server.url, charges: (orderId: string) => server.charges(orderId) };
+
+    await server.close();
+  },
+});
+
+export default defineConfig({
+  services: { email, payments },
+  targets: [
+    { name: 'shop', engine: web(), needs: { payments }, app: { url: 'http://localhost:3000' } },
+    { name: 'blog', engine: web(), app: { url: 'http://localhost:3001' } },
+  ],
+});
+```
+
+यहाँ `payments` सिर्फ़ तब शुरू होती है जब कोई `shop` टेस्ट चलता है, इसलिए
+`e2e run --target blog` इसे स्किप कर देता है। `blog` पर `services.payments` की
+वैल्यू `undefined` होती है, तब भी जब `shop` के टेस्ट उसके साथ चल रहे हों।
+
+## किसी दूसरी सर्विस में सर्विस इस्तेमाल करें
+
+अगर कोई सर्विस दूसरी सर्विसों को इस्तेमाल करती है, तो उन्हें उसके `needs` में जोड़ें।
+e2e पहले उन्हें शुरू करता है, चाहे उन पर `autoStart: false` ही क्यों न हो, और
+ज़रूरत रखने वाली सर्विस के बाद उन्हें बंद करता है। `start` को उनकी वैल्यू
+`services` में मिलती हैं:
+
+```ts title="e2e.config.ts"
+import { defineConfig, defineService } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { startBackend } from './services/backend.ts';
+
+const backend = defineService({
+  autoStart: false,
+
+  async *start({ signal }) {
+    const server = await startBackend({ signal });
+
+    yield { url: server.url, createUser: (name: string) => server.createUser(name) };
+
+    await server.close();
+  },
+});
+
+const seed = defineService({
+  needs: { backend },
+  autoStart: false,
+
+  async *start({ services }) {
+    yield { user: await services.backend.createUser('ada') };
+  },
+});
+
+export default defineConfig({
+  services: { backend, seed },
+  targets: [{ name: 'shop', engine: web(), needs: { seed }, app: { url: 'http://localhost:3000' } }],
+});
+```
+
+`start` को भी टेस्ट जैसी ही कॉपी मिलती हैं, इसलिए `createUser` एक async फ़ंक्शन है।
+
+टारगेट को हर `autoStart: true` सर्विस दिखती है, और साथ में वे सर्विसें भी जिन्हें वह
+`needs` में जोड़ता है। यहाँ `shop` के टेस्ट `services.seed` पढ़ सकते हैं, जबकि
+`services.backend` की वैल्यू `undefined` है क्योंकि `shop` ने उसे लिस्ट में नहीं
+जोड़ा है।
 
 ## एजेंट टूल में सर्विस इस्तेमाल करें
 
@@ -217,7 +298,7 @@ yield किए गए फ़ंक्शन के चलते समय `this
 
 जब स्टार्टअप कैंसल होता है या कोई टाइमआउट खत्म हो जाता है, तो `start` को पास किया गया
 `signal` अबॉर्ट हो जाता है। पूरी लिस्ट के लिए
-[`ServiceStartContext`](/reference/config#services) देखें।
+[`services`](/reference/config#services) देखें।
 
 ## जब कोई सर्विस फ़ेल हो जाए
 
@@ -232,11 +313,14 @@ yield किए गए फ़ंक्शन के चलते समय `this
 
 ## e2e mcp में सर्विसें
 
-`e2e mcp` किसी कॉन्फ़िग फ़ाइल की सर्विसें तब शुरू करता है जब उस पर पहला सेशन खुलता है,
-और जब आखिरी सेशन बंद होता है तब उन्हें बंद कर देता है। उस फ़ाइल पर चलने वाले सारे सेशन
-इन्हें शेयर करते हैं। अगर उस पर सेशन खुले रहते समय आप कॉन्फ़िग एडिट करें, तो चल रही
-सर्विसें नहीं बदलतीं। सर्विसों में किए गए आपके बदलाव तब लागू होते हैं जब उस फ़ाइल का
-आखिरी सेशन बंद हो जाए और कोई नया सेशन खुले।
+`e2e mcp` एक ही कॉन्फ़िग फ़ाइल पर चलने वाले सभी सेशन के बीच सर्विसें शेयर करता है। हर
+सर्विस तब शुरू होती है जब उसे इस्तेमाल करने वाला पहला सेशन खुलता है, और जब आखिरी सेशन
+बंद होता है तब वह बंद हो जाती है। पूरे लाइफ़साइकल नियमों के लिए
+[`services`](/reference/config#services) देखें।
+
+अगर सेशन खुले रहते समय आप कॉन्फ़िग एडिट करें, तो चल रही सर्विसें नहीं बदलतीं। नए सेशन
+हर चल रही सर्विस से जैसी है वैसी ही जुड़ जाते हैं, और आपके बदलाव तब लागू होते हैं जब
+उसे इस्तेमाल करने वाला आखिरी सेशन बंद हो जाए और कोई नया सेशन खुले।
 
 ## लोकल API एम्युलेटर चलाएँ
 

@@ -1,13 +1,13 @@
 ---
 title: Kernel ब्राउज़र
 sidebarTitle: Kernel
-description: वेब टारगेट को Kernel के होस्टेड Chromium में चलाएँ, @e2e-dev/kernel के kernel() ब्राउज़र प्रोवाइडर से।
+description: "@e2e-dev/kernel के kernel() ब्राउज़र प्रोवाइडर से Kernel के होस्टेड Chromium ब्राउज़र में e2e वेब टेस्ट चलाएँ, हर वर्कर या हर टेस्ट अटेम्प्ट पर एक ब्राउज़र।"
 "og:image": "https://e2e.com/docs/images/og/integrations/kernel.png?v=c116b9983d"
 "twitter:image": "https://e2e.com/docs/images/og/integrations/kernel.png?v=c116b9983d"
 ---
 
 `@e2e-dev/kernel` का `kernel()` [Kernel](https://kernel.sh) के लिए एक
-[ब्राउज़र प्रोवाइडर](/reference/web) है। हर वर्कर स्लॉट को, या हर
+[ब्राउज़र प्रोवाइडर](/reference/web#hosted-browsers) है। हर वर्कर स्लॉट को, या हर
 अटेम्प्ट को, अपना होस्टेड Chromium मिलता है। टेस्ट वैसे ही रहते हैं। सिर्फ़
 टारगेट का `browser` बदलता है।
 
@@ -94,7 +94,7 @@ Kernel का पहला टैब इसके पीछे खुला र�
 लिए भी। अटेम्प्ट उस ब्राउज़र के डिफ़ॉल्ट कॉन्टेक्स्ट में, उसके पहले टैब पर चलता
 है। इसलिए `profile` लागू होता है, और लाइव व्यू में एक ही टैब दिखता है। हर टेस्ट
 को नया ब्राउज़र शुरू करने की कीमत चुकानी पड़ती है। साथ ही
-[हर अटेम्प्ट वाली लीज़ की सीमाएँ](/reference/web) लागू होती हैं, जिनमें
+[हर अटेम्प्ट वाली लीज़ की सीमाएँ](/reference/web#hosted-browsers) लागू होती हैं, जिनमें
 सेव किए गए सेशन वाली सीमा भी है।
 
 ## रिकॉर्डिंग
@@ -115,7 +115,7 @@ Kernel सिर्फ़ हेडेड ब्राउज़र का री
 
 ## डाउनलोड
 
-`browser.waitForDownload` दोनों स्कोप में वैसे ही काम करता है जैसे लोकल में।
+`context.waitForDownload` दोनों स्कोप में वैसे ही काम करता है जैसे लोकल में।
 प्रोवाइडर हर फ़ाइल ब्राउज़र की डिस्क से अटेम्प्ट के आर्टिफ़ैक्ट में कॉपी करता है।
 
 ## ब्राउज़र पर नज़र रखें और क्लीनअप करें
@@ -135,7 +135,7 @@ Kernel सिर्फ़ हेडेड ब्राउज़र का री
 ## आगे
 
 <CardGroup cols={2}>
-  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web">
+  <Card title="होस्टेड ब्राउज़र" icon="globe" href="/reference/web#hosted-browsers">
     ब्राउज़र प्रोवाइडर ब्राउज़र कैसे लीज़ पर लेता है, और `'attempt'` स्कोप की सीमाएँ।
   </Card>
   <Card title="कंटीन्यूअस इंटीग्रेशन" icon="rotate" href="/ci">

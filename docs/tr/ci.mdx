@@ -63,6 +63,13 @@ Sağlayıcının beklediği API anahtarını geç, örneğin `AI_GATEWAY_API_KEY
 [Modeller](/models)). Yalnızca locator kullanan test paketleri hiçbir model
 anahtarına ihtiyaç duymaz.
 
+Her `agent.act` adımı [commit'lenmiş önbellekten](/cache#commit-the-replay-cache)
+yeniden oynatılıyorsa ve tüm doğrulamalar locator kullanıyorsa anahtarı
+vermeyebilirsin. Canlı çalıştırmaya düşen eksik ya da bayat bir kayıt,
+`agent.assert` ve `agent.waitFor` açık bir `model` gerektirir. Model yoksa
+çağrı `MODEL_UNAVAILABLE` ile başarısız olur. `--no-cache` ile yerleşik ajan,
+ilk adımdan önce modelin varlığını kontrol eder.
+
 <Warning>
 API anahtarı olan her job, bu anahtarı test kodunun, yapılandırmanın ve
 bağımlılıkların erişimine açar. Gizli bilgileri yalnızca güvendiğin branch'lere
@@ -81,9 +88,10 @@ CI modu açılır. CI davranışını yerelde denemek için `CI=1 npx e2e run`
 çalıştır.
 
 e2e varsayılan olarak tek worker kullanır, başarısız testleri bir kez yeniden
-dener ve önbelleği yazmadan yalnızca okur. CI ayrıca odaklanmış testleri
-(`.only`) reddeder ve `command.reuseExisting` seçeneğini yok sayar. Ayrıntılar
-için bkz. [CI varsayılanları](/reference/config#ci).
+dener ve önbelleği yazmadan yalnızca okur. CI, dosya argümanları ve
+`--selection` ile seçilen dosya ve satırlardaki odaklanmış testleri (`.only`)
+reddeder. Ayrıca `command.reuseExisting` seçeneğini yok sayar. Ayrıntılar için
+bkz. [CI varsayılanları](/reference/config#ci).
 
 Worker ve yeniden deneme varsayılanlarını değiştirmek için parametre kullan:
 
@@ -158,7 +166,7 @@ bunx e2e run --target android --reporter list,junit
 Komutlar, `ios` ve `android` adlı iki target olduğunu varsayar; her biri
 uygulamanın `bundleId` değerine sahip bir `mobile()` motorudur. Bkz.
 [Uygulamanı göster](/mobile#point-at-your-app). Derlemeyi test paketinin
-kurmasını istiyorsan `app.appPath` ayarla ve `context.installApp()` çağır.
+kurmasını istiyorsan `app.appPath` ayarla ve `app.install()` çağır.
 
 Bu kurallar her serviste geçerlidir:
 

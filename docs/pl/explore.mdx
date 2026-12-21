@@ -285,7 +285,8 @@ problemu i zgłasza go jako błąd tylko wtedy, gdy test nie przechodzi.
 - Nie modyfikuj danych na współdzielonej ani produkcyjnej stronie.
 
 Resztę przygotowań, na przykład konta z danych testowych (seed) i logowanie,
-agent wykonuje na podstawie skilla.
+agent wykonuje na podstawie skilla `e2e` oraz dołączonego pliku
+`node_modules/e2e/docs/explore.mdx`.
 
 ### Zainstaluj skill
 
@@ -347,8 +348,6 @@ i nagranie wideo agenta eksplorującego, gdy silnik je rejestruje.
 Nagranie wideo nie jest maskowane. Jeśli agent eksplorujący wpisał hasło,
 obejrzyj nagranie, zanim je udostępnisz.
 </Warning>
-
-Pełną procedurę wyświetlisz poleceniem `npx e2e guide bug-bash`.
 
 ### Testy repro
 

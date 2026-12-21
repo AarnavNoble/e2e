@@ -1,6 +1,6 @@
 ---
 title: screen और Locator
-description: क्वेरी, रिफ़ाइनमेंट, एक्शन, और रीड।
+description: "e2e में screen फ़िक्स्चर और Locator का API रेफ़रेंस, क्वेरी, रिफ़ाइनमेंट, एक्शन, रीड, और मैच नियमों के साथ।"
 "og:image": "https://e2e.com/docs/images/og/reference/screen.png?v=1b21c45d37"
 "twitter:image": "https://e2e.com/docs/images/og/reference/screen.png?v=1b21c45d37"
 ---
@@ -9,11 +9,18 @@ description: क्वेरी, रिफ़ाइनमेंट, एक्श
 एक्शन, रीड, या असर्शन चलता है तब उसे रिज़ॉल्व करता है। हर क्वेरी लोकेटर पर भी
 चलती है, उसके सबट्री तक सीमित रहकर।
 
+`screen` टेस्ट के [`context`](/reference/context) की पहली स्क्रीन होती है: वेब
+पर पहला टैब, Electron और डेस्कटॉप पर पहली विंडो, डिवाइस पर ऐप। यह पूरे टेस्ट के
+दौरान वही बनी रहती है। पॉपअप या दूसरी विंडो अपनी अलग स्क्रीन होती है, जो
+[`context.waitForScreen()`](/reference/context#waitforscreen) या
+[`context.screens()`](/reference/context#screens) से मिलती है, और उस पर इस पेज
+की हर चीज़ उपलब्ध होती है।
+
 ```ts title="tests/invoices.e2e.ts"
 import { expect, test } from 'e2e';
 
-test('void an invoice', async ({ app, screen }) => {
-  await app.open('/invoices');
+test('void an invoice', async ({ screen }) => {
+  await screen.navigate('/invoices');
   const row = screen.getByRole('listitem').filter({ hasText: 'Invoice 42' });
   await row.getByRole('button', 'Void').tap();
   await expect(row.getByText('Voided')).toBeVisible();
@@ -23,15 +30,6 @@ test('void an invoice', async ({ app, screen }) => {
 ## रेफ़रेंस
 
 ### क्वेरी
-
-| मेथड | रिटर्न |
-| --- | --- |
-| [`getByRole`](#getbyrole) | `Locator` |
-| [`getByLabel`](#getbylabel) | `Locator` |
-| [`getByPlaceholder`](#getbyplaceholder) | `Locator` |
-| [`getByText`](#getbytext) | `Locator` |
-| [`getByDisplayValue`](#getbydisplayvalue) | `Locator` |
-| [`getByTestId`](#getbytestid) | `Locator` |
 
 हर क्वेरी सिंक्रोनस तरीके से एक `Locator` लौटाती है और खुद कोई काम नहीं करती।
 जिस ऑप्शन key को क्वेरी नहीं लेती (`{ nam: 'Save' }`), वह मान्य key के नाम
@@ -46,15 +44,23 @@ test('void an invoice', async ({ app, screen }) => {
 हर क्वेरी `visible: true` स्वीकार करती है; [छिपे डुप्लिकेट](#hidden-duplicates)
 देखें।
 
+<Fold>
+
+| मेथड | रिटर्न |
+| --- | --- |
+| [`getByRole`](#getbyrole) | `Locator` |
+| [`getByLabel`](#getbylabel) | `Locator` |
+| [`getByPlaceholder`](#getbyplaceholder) | `Locator` |
+| [`getByText`](#getbytext) | `Locator` |
+| [`getByDisplayValue`](#getbydisplayvalue) | `Locator` |
+| [`getByTestId`](#getbytestid) | `Locator` |
+
 #### `getByRole`
 
-नोड को रोल से मैच करता है, और चाहें तो ऐक्सेसिबल नाम और स्टेट तक सीमित
-करता है।
+नोड को रोल से मैच करता है, और चाहें तो ऐक्सेसिबल नाम और स्टेट तक सीमित करता है।
 
 ```ts
-/** Creates a lazy role query. An alias such as `img` is rewritten to its role. */
 getByRole(role: Role | RoleAlias, options?: RoleOptions): Locator;
-/** Creates a lazy role query narrowed to an accessible name: `getByRole('button', 'Sign in')`. */
 getByRole(role: Role | RoleAlias, name: TextMatch, options?: Omit<RoleOptions, 'name'>): Locator;
 ```
 
@@ -65,28 +71,52 @@ screen.getByRole('button', { name: 'Save', disabled: true }); // the object form
 screen.getByRole('heading', /welcome/i, { level: 1 });
 ```
 
+`role` इनमें से एक होता है: `button`, `link`, `textbox`, `searchbox`,
+`combobox`, `listbox`, `option`, `checkbox`, `radio`, `radiogroup`, `switch`,
+`slider`, `spinbutton`, `progressbar`, `meter`, `image`, `heading`, `tab`,
+`tablist`, `tabpanel`, `menu`, `menubar`, `menuitem`, `menuitemcheckbox`,
+`menuitemradio`, `toolbar`, `tooltip`, `tree`, `treeitem`, `list`, `listitem`,
+`table`, `grid`, `row`, `rowgroup`, `rowheader`, `cell`, `gridcell`,
+`columnheader`, `separator`, `group`, `article`, `figure`, `form`, `status`,
+`alert`, `dialog`, `alertdialog`, `main`, `navigation`, `banner`,
+`contentinfo`, `complementary`, या `region`, या `img` उपनाम।
+
 ऐक्सेसिबल नाम (स्ट्रिंग या `RegExp`) दूसरे स्थान पर आता है, और बाकी ऑप्शन उसके
-बाद। ऑब्जेक्ट रूप `{ name: 'Save' }` वही क्वेरी है। ऑप्शन `RoleOptions`
-में हैं।
-बिना लेबल वाले लिस्ट आइटम या स्टेटस के अंदर दिखने वाला कंटेंट ढूँढना हो, तो टेक्स्ट
-से फ़िल्टर करें, जैसे `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`।
+बाद। ऑब्जेक्ट रूप `{ name: 'Save' }` वही क्वेरी है। ऑप्शन `RoleOptions` हैं:
+`pressed` टॉगल बटन की प्रेस्ड स्टेट है, और `level` 1 से 6 तक हेडिंग लेवल या
+लिस्ट आइटम, रो, या ट्री आइटम का `aria-level` है। `expanded: false` कोलैप्स हुए
+नोड (जैसे बंद मेन्यू बटन) से मैच करता है; जिस नोड की कोई रिपोर्टेड एक्सपैंडेड
+स्टेट न हो — क्योंकि वह एक्सपैंड नहीं हो सकता या उसका प्लेटफ़ॉर्म नहीं बताता
+(मोबाइल इंजन पर Android स्पिनर) — वह न `expanded: true` से मैच होता है न
+`expanded: false` से, हालाँकि
+[`.not.toBeExpanded()`](/reference/expect#tobechecked-tobeselected-and-tobeexpanded)
+उस पर पास हो जाता है। गायब `checked`, `disabled`, `selected`, या `pressed` स्टेट
+`false` गिनी जाती है (वेब इंजन पर, Playwright उन रोल पर `checked`, `selected`,
+या `pressed` को रिजेक्ट करता है जो उन्हें सपोर्ट नहीं करते)। बिना लेबल वाले
+लिस्ट आइटम या स्टेटस के अंदर दिखने वाला कंटेंट ढूँढना हो, तो टेक्स्ट से फ़िल्टर
+करें, जैसे `screen.getByRole('listitem').filter({ hasText: 'Invoice 42' })`।
 
 <Note>
 रोल क्वेरी कभी उस नोड से मैच नहीं होती जो ऐक्सेसिबिलिटी ट्री से छिपा हो: जो
-रेंडर न हो, या `aria-hidden` के नीचे हो। बाकी क्वेरी प्रकारों पर `visible: true`
-सिर्फ़ रेंडर होने वाले नोड रखता है (वही जाँच जो `toBeVisible()` करता है), इसलिए
-जो `aria-hidden` नोड तब भी पेंट हो वह दिखने वाला गिना जाता है।
-[छिपे डुप्लिकेट](#hidden-duplicates) देखें।
+रेंडर न हो, या `aria-hidden` के नीचे हो। वेब पर इनर्ट कंटेंट (जैसे मॉडल
+`<dialog>` के पीछे का पेज) Playwright की तरह फिर भी मैच होता है, हालाँकि
+`screen.tree()` उसे छोड़ देता है ([इनर्ट कंटेंट](/reference/web#inert-content)
+देखें)। बाकी क्वेरी प्रकारों पर `visible: true` सिर्फ़ रेंडर होने वाले नोड रखता
+है (वही जाँच जो `toBeVisible()` करता है), इसलिए जो `aria-hidden` नोड तब भी पेंट
+हो वह दिखने वाला गिना जाता है। [छिपे डुप्लिकेट](#hidden-duplicates) देखें।
+डिवाइस या डेस्कटॉप ऐप पर रोल क्वेरी हर उस नोड को छोड़ देती है जिसे इंजन छिपा
+मार्क करे, जिसमें स्क्रीन से बाहर स्क्रॉल हुआ नोड भी शामिल हो सकता है: हर एक क्या
+मार्क करता है इसके लिए [मोबाइल](/reference/mobile#visibility) और
+[डेस्कटॉप](/reference/desktop#visibility) देखें।
 </Note>
 
 ##### `img` उपनाम
 
-`img` एक उपनाम है, रोल नहीं (`RoleAlias`)। `getByRole('img', { name })`
-वही क्वेरी बनाता है जो `getByRole('image', { name })` बनाता है, ताकि Playwright
-से पोर्ट किया टेस्ट अपनी स्पेलिंग बनाए रखे। वेब पर `image` alt टेक्स्ट वाले
-`<img>` और `role="img"` वाले किसी भी एलिमेंट को कवर करता है। `<img alt="">`
-सजावट माना जाता है और कुछ मैच नहीं करता, जब तक उस पर `title`, `tabindex`, या
-कोई ग्लोबल ARIA ऐट्रिब्यूट न हो: तब वह `image` होता है।
+`img` एक उपनाम है, रोल नहीं। `getByRole('img', { name })` वही क्वेरी बनाता है जो
+`getByRole('image', { name })` बनाता है। वेब पर `image` alt टेक्स्ट वाले `<img>`
+और `role="img"` वाले किसी भी एलिमेंट को कवर करता है। `<img alt="">` सजावट माना
+जाता है और कुछ मैच नहीं करता, जब तक उस पर `title`, `tabindex`, या कोई ग्लोबल
+ARIA ऐट्रिब्यूट न हो: तब वह `image` होता है।
 
 ##### वेब पर रोल
 
@@ -94,8 +124,7 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
 
 - `<progress>` `progressbar` है, `<meter>` `meter`, `<hr>` `separator`।
 - `<fieldset>` और `<details>` `group` हैं।
-- `<input type="number">` `spinbutton` है। `<input type="file">` `button` है,
-  जैसे Chrome और Playwright इसे पढ़ते हैं।
+- `<input type="number">` `spinbutton` है। `<input type="file">` `button` है।
 - `<select size="3">` `listbox` है, `multiple` वाले की तरह। `<datalist>` का नाम
   लेने वाला `<input list>` `combobox` है।
 - `role="grid"` टेबल का `<td>` `gridcell` है।
@@ -112,22 +141,20 @@ screen.getByRole('heading', /welcome/i, { level: 1 });
   `aria-labelledby`, या `title` हो।
 - `<menu>` `list` है; सिर्फ़ `role="menu"` `menu` होता है।
 - फ़ोकसेबल एलिमेंट या `aria-label` जैसे ग्लोबल ARIA ऐट्रिब्यूट वाले एलिमेंट पर
-  `role="presentation"` और `role="none"` अनदेखे होते हैं, जैसा `getByRole` उन्हें
-  पढ़ता है: `<button role="none">` तब भी `button` है।
+  `role="presentation"` और `role="none"` अनदेखे होते हैं: `<button role="none">`
+  तब भी `button` है।
 
 नाम भी यही नियम मानते हैं:
 
 - `<legend>`, `<figcaption>`, या `<caption>` अपने फ़ील्डसेट, फ़िगर, या टेबल को
-  नाम देता है, इसलिए `toHaveAccessibleName` वही पढ़ता है जो
-  `getByRole('group', { name })` ने मैच किया।
+  नाम देता है।
 - जिस रोल को accname कंटेंट से नाम देता है (बटन, लिंक, हेडिंग, टैब, मेन्यू
   आइटम, ऑप्शन, चेकबॉक्स, रेडियो, स्विच, सेल, रो या कॉलम हेडर, रो, ट्री आइटम,
   टूलटिप), वह अपना नाम अपने डिसेंडेंट से लेता है, कस्टम एलिमेंट के शैडो ट्री
-  समेत। इसलिए `<div role="checkbox">` पर `getByRole('checkbox', { name })` और
-  `toHaveAccessibleName(name)` मेल खाते हैं। जिस डिसेंडेंट का अपना ऐसा रोल हो जो
-  टेक्स्ट या स्ट्रक्चर नहीं है (`status` बैज, ट्री आइटम का चाइल्ड `group`, `img`),
-  वह सिर्फ़ अपना लेबल या `title` जोड़ता है: `Inbox <span role="status">3</span>`
-  रखने वाला टैब `Inbox` होता है।
+  समेत। जिस डिसेंडेंट का अपना ऐसा रोल हो जो टेक्स्ट या स्ट्रक्चर नहीं है
+  (`status` बैज, ट्री आइटम का चाइल्ड `group`, `img`), वह सिर्फ़ अपना लेबल या
+  `title` जोड़ता है: `Inbox <span role="status">3</span>` रखने वाला टैब `Inbox`
+  होता है।
 - बिना `value` वाला `<input type="submit">` या `type="reset"` `Submit` या
   `Reset` पढ़ा जाता है।
 
@@ -150,9 +177,11 @@ Slate एडिटर रेंडर होता है, `textbox` होत�
 - खाली एडिटर `''` पढ़ा जाता है: वह भी जिसमें सिर्फ़ `<p><br></p>` हो या वह
   ज़ीरो-विड्थ नो-ब्रेक स्पेस जिससे एडिटर खाली लाइन पैड करता है। वह पैडिंग कभी
   वैल्यू का हिस्सा नहीं होती।
-- इसका नाम इसके `aria-label`, `aria-placeholder`, या एडिटर के पेंट किए
-  `data-placeholder` से आता है। इसके अंदर के ब्लॉक कंटेंट होते हैं, टेक्स्टबॉक्स
-  नहीं।
+- ऑब्ज़र्वेशन में इसका नाम इसके `aria-label`, `aria-placeholder`, या एडिटर के
+  पेंट किए `data-placeholder` से आता है। स्ट्रिक्ट `getByRole()` क्वेरी
+  Playwright की तरह `aria-placeholder` और `data-placeholder` को अनदेखा करती हैं,
+  इसलिए वे सिर्फ़ `aria-label`, `aria-labelledby`, या `title` पढ़ती हैं। इसके
+  अंदर के ब्लॉक कंटेंट होते हैं, टेक्स्टबॉक्स नहीं।
 - टैग से फ़र्क नहीं पड़ता: `<article contenteditable>` एडिटर है, आर्टिकल नहीं।
   एडिटेबल बनाया गया नेटिव कंट्रोल या ड्रॉ की गई सतह अपना रोल बनाए रखती है।
 - ब्लॉक के `data-placeholder` (TipTap, ProseMirror) से मिला नाम एडिटर में कंटेंट
@@ -160,15 +189,13 @@ Slate एडिटर रेंडर होता है, `textbox` होत�
   `textbox` होता है। होस्ट के अपने `aria-label`, `aria-labelledby`,
   `aria-placeholder`, या `data-placeholder` (Quill) से मिला नाम बना रहता है।
 
-`getByRole` Playwright के रोल सेलेक्टर से रिज़ॉल्व होता है, जिसमें ऐसा नियम नहीं
-है। इसलिए `getByRole` एडिटर को तभी ढूँढता है जब होस्ट पर `role="textbox"` हो;
+`getByRole` एडिटर को तभी ढूँढता है जब होस्ट पर `role="textbox"` हो;
 `getByLabel` और `getByTestId` दोनों ही मामलों में उस तक पहुँचते हैं। टेस्ट को
 प्लेसहोल्डर के बजाय लेबल या टेस्ट id पर एंकर करें।
 
 #### `getByLabel`
 
 ```ts
-/** Creates a lazy accessible-label query. */
 getByLabel(text: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -176,10 +203,16 @@ getByLabel(text: TextMatch, options?: TextMatchOptions): Locator;
 await screen.getByLabel('Email').fill('ada@example.test');
 ```
 
+ब्राउज़र में `getByLabel` `aria-labelledby`, `aria-label`, या `<label>` से
+लेबल किए एलिमेंट मैच करता है, और Playwright की तरह इनमें से सिर्फ़ पहला पढ़ता है
+जो एलिमेंट पर हो। जिस फ़ील्ड पर `aria-label` और `<label>` दोनों हों वह सिर्फ़
+अपने `aria-label` से मैच होती है। यह किसी एलिमेंट को उसके अपने टेक्स्ट,
+प्लेसहोल्डर, `title`, या `alt` से मैच नहीं करता। डिवाइस या डेस्कटॉप ऐप पर यह
+एलिमेंट के ऐक्सेसिबिलिटी लेबल से मैच करता है।
+
 #### `getByPlaceholder`
 
 ```ts
-/** Creates a lazy placeholder query. */
 getByPlaceholder(text: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -187,10 +220,15 @@ getByPlaceholder(text: TextMatch, options?: TextMatchOptions): Locator;
 await screen.getByPlaceholder('Search memory...').fill('launch');
 ```
 
+<Note>
+वेब इंजन पर, `RegExp` व्हाइटस्पेस-नॉर्मलाइज़्ड टेक्स्ट के बजाय रॉ `placeholder`
+ऐट्रिब्यूट पर चलता है, और `{ exact: false }` `toLowerCase()` के बजाय Unicode
+`RegExp` (`iu`) नियमों से केस फ़ोल्ड करता है।
+</Note>
+
 #### `getByText`
 
 ```ts
-/** Creates a lazy visible-text query. */
 getByText(text: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -201,17 +239,14 @@ screen.getByText('Welcome back', { exact: false });
 ##### दोहराया गया टेक्स्ट
 
 `getByText` सबसे अंदरूनी मैचिंग नोड लौटाता है, इसलिए अपने चाइल्ड का टेक्स्ट
-दोहराने वाला कंटेनर एक ही बार गिना जाता है। ब्राउज़र यह नेटिव रूप से करते हैं।
-डिवाइस पर इंजन यही नियम लागू करता है, क्योंकि iOS React Native के `Text` को एक
-होस्ट व्यू और उसी लेबल वाले `StaticText` चाइल्ड के रूप में रिपोर्ट करता है। दो
-ऐसे मैच जो एक-दूसरे के अंदर नहीं हैं, वे `LOCATOR_AMBIGUOUS` ही रहते हैं।
+दोहराने वाला कंटेनर ब्राउज़र और डिवाइस दोनों में एक ही बार गिना जाता है। दो ऐसे
+मैच जो एक-दूसरे के अंदर नहीं हैं, वे `LOCATOR_AMBIGUOUS` ही रहते हैं।
 
 #### `getByDisplayValue`
 
 कंट्रोल को उनकी दिखने वाली वैल्यू से मैच करता है।
 
 ```ts
-/** Creates a lazy displayed-value query. */
 getByDisplayValue(value: TextMatch, options?: TextMatchOptions): Locator;
 ```
 
@@ -221,9 +256,7 @@ await screen.getByDisplayValue('ada@example.test').clear();
 
 <Note>
 वेब इंजन में `getByDisplayValue` लोकेटर किसी चाइल्ड क्वेरी या `has` फ़िल्टर का
-स्कोप नहीं बन सकता; दोनों `UNSUPPORTED_CAPABILITY` से फ़ेल होते हैं। Playwright
-में कंट्रोल की मौजूदा वैल्यू के लिए कोई सेलेक्टर नहीं है, इसलिए इंजन कैंडिडेट को
-बाद में फ़िल्टर करता है।
+स्कोप नहीं बन सकता; दोनों `UNSUPPORTED_CAPABILITY` से फ़ेल होते हैं।
 </Note>
 
 #### `getByTestId`
@@ -231,7 +264,6 @@ await screen.getByDisplayValue('ada@example.test').clear();
 नोड के `testId` से मैच करता है।
 
 ```ts
-/** Creates a lazy test-id query: a string matches the whole id, case-sensitive; a RegExp tests it. An engine may also match an id without its platform's namespacing. */
 getByTestId(id: TextMatch, options?: { visible?: boolean }): Locator;
 ```
 
@@ -244,6 +276,7 @@ screen.getByTestId(/total-budgeted$/);
   (`web({ testIdAttribute })`, डिफ़ॉल्ट `data-testid`)।
 - डिवाइस पर यह ऐक्सेसिबिलिटी आइडेंटिफ़ायर या रिसोर्स id होता है। नेमस्पेसिंग के
   लिए मोबाइल इंजन का [Android रिसोर्स id](/reference/mobile#capabilities) देखें।
+- स्ट्रिंग पूरी id से केस-सेंसिटिव मैच करती है; `RegExp` उस पर टेस्ट करता है।
 - `visible` एकमात्र ऑप्शन है।
 
 #### छिपे डुप्लिकेट
@@ -254,7 +287,7 @@ screen.getByTestId(/total-budgeted$/);
 `visible` के बिना दोनों कॉपी मैच हो जाती हैं।
 
 ```ts
-await browser.reload();
+await screen.reload();
 // Two "No memories yet" nodes exist for a moment; one is display:none.
 await expect(screen.getByText('No memories yet', { visible: true })).toBeVisible();
 await screen.getByPlaceholder('Search memory...', { visible: true }).fill('launch');
@@ -279,14 +312,22 @@ await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem')
   है।
 - वेब पर `visibility: hidden` वाले `display: contents` एलिमेंट के सीधे नीचे का
   टेक्स्ट छिपा माना जाता है, जबकि Playwright उसे दिखने वाला कहता है।
+- वेब पर `<slot>` के चारों ओर का `display: contents` एलिमेंट तब दिखने वाला होता
+  है जब स्लॉट को असाइन किया कोई एलिमेंट दिख रहा हो, जबकि Playwright उसे छिपा
+  कहता है।
 - वेब पर छिपे `<iframe>` के अंदर सब कुछ छिपा होता है, क्रॉस-ऑरिजिन फ़्रेम समेत।
 - यह स्कोप, `filter`, `first`, `last`, और `nth` के साथ चलता है:
   `getByText('Save', { visible: true }).first()` पहला दिखने वाला मैच है।
 
-इसे `browser.locator('p:visible')` पर तरजीह दें, जो टेस्ट को CSS से बाँध देता
-है।
+इसे `screen.locator('p:visible')` पर तरजीह दें, जो टेस्ट को CSS से बाँध देता है।
+
+</Fold>
 
 ### रिफ़ाइनमेंट
+
+रिफ़ाइनमेंट ऐप को क्वेरी किए बिना नया लोकेटर लौटाता है।
+
+<Fold>
 
 | मेथड | रिटर्न |
 | --- | --- |
@@ -296,12 +337,9 @@ await screen.getByTestId('memory-list', { visible: true }).getByRole('listitem')
 | [`last`](#last) | `Locator` |
 | [`nth`](#nth) | `Locator` |
 
-रिफ़ाइनमेंट ऐप को क्वेरी किए बिना नया लोकेटर लौटाता है।
-
 #### `filter`
 
 ```ts
-/** Adds deterministic locator filters. */
 filter(options: { hasText?: TextMatch; hasNotText?: TextMatch; has?: Locator; hasNot?: Locator }): Locator;
 ```
 
@@ -328,7 +366,6 @@ await row.getByRole('button', 'Void').tap();
 #### `or`
 
 ```ts
-/** Matches either locator, preserving document order without duplicate nodes. */
 or(other: Locator): Locator;
 ```
 
@@ -347,7 +384,6 @@ or(other: Locator): Locator;
 #### `first`
 
 ```ts
-/** Selects the first current match. */
 first(): Locator;
 ```
 
@@ -358,7 +394,6 @@ await screen.getByRole('listitem').first().tap();
 #### `last`
 
 ```ts
-/** Selects the last current match. */
 last(): Locator;
 ```
 
@@ -369,7 +404,6 @@ await screen.getByRole('listitem').last().tap();
 #### `nth`
 
 ```ts
-/** Selects one zero-based current match. */
 nth(index: number): Locator;
 ```
 
@@ -377,11 +411,193 @@ nth(index: number): Locator;
 await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 ```
 
+`index` शून्य-आधारित (zero-based) होता है।
+
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `INVALID_LOCATOR` | नेगेटिव या नॉन-इंटीजर इंडेक्स। |
 
+</Fold>
+
+### स्क्रीन लाइफ़साइकिल
+
+ये मेथड पुरानी [`app` कॉल](/reference/app#migration) की जगह लेते हैं। रिपोर्ट
+`screen` मेथड के नाम इस्तेमाल करती हैं।
+
+ये पूरी स्क्रीन चलाते हैं, इसलिए लोकेटर और फ़्रेम स्कोप में ये नहीं होते। हर
+`Screen` में `navigate` और `back` होते हैं। वेब और मोबाइल दोनों सपोर्ट करते
+हैं। Electron सिर्फ़ `back` सपोर्ट करता है। डेस्कटॉप दोनों में से कुछ सपोर्ट नहीं
+करता। अनसपोर्टेड कॉल `UNSUPPORTED_CAPABILITY` से फ़ेल होती हैं।
+
+कुछ भी अपने-आप ऐप नहीं खोलता। टेस्ट पहले [`app.open()`](/reference/app#open) या
+`screen.navigate()` कॉल करता है; उससे पहले और `app.close()` के बाद हर स्क्रीन
+रीड या एक्शन `APP_NOT_OPEN` से फ़ेल होता है।
+
+<Fold>
+
+| मेथड | रिटर्न |
+| --- | --- |
+| [`screen.navigate`](#screen-navigate) | `Promise<void>` |
+| [`screen.back`](#screen-back) | `Promise<void>` |
+| [`screen.screenshot`](#screen-screenshot) | `Promise<string>` |
+| [`screen.startRecording`](#screen-startrecording) | `Promise<void>` |
+| [`screen.stopRecording`](#screen-stoprecording) | `Promise<readonly [RecordedVideo, ...RecordedVideo[]]>` |
+
+#### `screen.navigate`
+
+इस स्क्रीन पर URL खोलता है: टारगेट के `app.url` के सापेक्ष पाथ, या कोई भी
+एब्सोल्यूट `http(s)` URL।
+
+```ts
+await screen.navigate('/settings/billing'); // a path relative to app.url
+await screen.navigate('https://example.com/login', { timeout: 60_000 }); // default: timeout
+```
+
+[वेब](/reference/web#navigate) पर यह `DOMContentLoaded` का इंतज़ार करता है,
+ठीक `app.open()` में शुरुआती नेविगेशन की तरह। इमेज अभी लोड हो रही हो सकती हैं।
+आपको जिस कंट्रोल की ज़रूरत है उसके लिए लोकेटर से इंतज़ार करें। वेब पर `load` या
+`networkidle` का इंतज़ार करने के लिए `timeout` के साथ
+[`waitUntil`](/reference/web#navigate) पास करें।
+
+ब्राउज़र पर अगर पहला टैब बंद था या कभी खुला ही नहीं था तो यह उसे खोलता है। यह
+[`app.open()`](/reference/app#open) की तरह ऐप खोलता है। डिवाइस पर, जब टारगेट
+[`app.linkBase`](/reference/config#linkbase) डिक्लेयर करे तो पाथ ऐप में लिंक के
+रूप में खुलता है, और इसके बिना `APP_URL_REQUIRED` आता है; ऐप न चल रहा हो तो पहले
+लॉन्च होता है। एब्सोल्यूट लिंक जैसा दिया गया है वैसा ही खुलता है, किसी भी स्कीम
+का डीप लिंक शामिल है: [मोबाइल](/reference/mobile#navigate) देखें।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `APP_URL_REQUIRED` | पाथ, ऐसे टारगेट पर जिसमें `app.url` (या डिवाइस पर `app.linkBase`) डिक्लेयर नहीं है। |
+| `POLICY_DENIED` | ब्राउज़र पर ऐसा URL जिसकी स्कीम `http:` या `https:` नहीं है (`about:blank` मान्य है)। जिस टारगेट का [`app.url` फ़ाइल हो](/reference/config#a-file-as-the-app), उस पर उस फ़ाइल की डायरेक्टरी के बाहर का `file:` URL या किसी डायरेक्टरी का URL। डिवाइस पर `file:`, `data:`, `javascript:`, `view-source:`, `blob:`, `filesystem:`, `intent:`, या `content:` लिंक। |
+| `APP_UNREACHABLE` | ऐप URL तक पहुँचा नहीं जा सका। |
+| `ACTION_FAILED` | ऑपरेशन फ़ेल या टाइमआउट हो गया। |
+| `UNSUPPORTED_CAPABILITY` | इंजन URL नहीं खोल सकता। बिना `app.bundleId` वाले डिवाइस पर, टारगेट का बिल्ड अभी इंस्टॉल न होने पर भी ([मोबाइल](/reference/mobile#the-app-under-test))। |
+
+#### `screen.back`
+
+एक बार पीछे नेविगेट करता है।
+
+```ts
+await screen.back({ timeout: 10_000 }); // default: actionTimeout (30 seconds)
+```
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `APP_NOT_OPEN` | इंजन ने इनवैलिड स्टेट रिपोर्ट की। |
+| `ACTION_FAILED` | ऑपरेशन फ़ेल या टाइमआउट हो गया, या टैब या विंडो में पीछे जाने के लिए कोई पेज नहीं है। |
+| `UNSUPPORTED_CAPABILITY` | इंजन में बैक नेविगेशन नहीं है। |
+
+#### `screen.screenshot`
+
+रेडैक्ट किया हुआ सबूत स्क्रीनशॉट कैप्चर करता है और उसका एब्सोल्यूट पाथ लौटाता है:
+व्यूपोर्ट, पूरा पेज, या दोनों में से किसी का एक हिस्सा।
+
+```ts
+const shot = await screen.screenshot('after-checkout');
+const page = await screen.screenshot('receipt', { fullPage: true });
+const header = await screen.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 80 } });
+```
+
+| ऑप्शन | टाइप | डिफ़ॉल्ट |
+| --- | --- | --- |
+| `fullPage` | `boolean` | `false` |
+| `clip` | `{ x, y, width, height }` | - |
+
+- `fullPage` पूरे स्क्रॉलेबल पेज को कैप्चर करता है। इसके लिए ऐसा इंजन चाहिए जो
+  व्यूपोर्ट से बाहर कैप्चर कर सके: वेब और Electron इंजन कर सकते हैं, मोबाइल और
+  डेस्कटॉप इंजन नहीं।
+- `clip` व्यूपोर्ट की लॉजिकल यूनिट (वेब पर CSS पिक्सल, iOS और macOS पर पॉइंट,
+  Android पर dp जब तक [`coordinates: 'px'`](/reference/mobile#coordinates) सेट
+  न हो) में एक आयत रखता है, जिसे व्यूपोर्ट के ऊपरी-बाएँ कोने से (या `fullPage`
+  के साथ पेज के कोने से) मापा जाता है। स्क्रीनशॉट के बाहर का हिस्सा छोड़ दिया
+  जाता है। व्यूपोर्ट के क्लिप के लिए किसी फ़्लैग की ज़रूरत नहीं: e2e इसे किसी भी
+  ऐसे इंजन के स्क्रीनशॉट से काट लेता है जो ऑब्ज़र्व करता है और PNG स्क्रीनशॉट
+  लिखता है।
+- फ़ाइल `screenshots/` के अंदर एक अटेम्प्ट आर्टिफ़ैक्ट होती है। रिपोर्ट आर्टिफ़ैक्ट
+  रूट के सापेक्ष पाथ दर्ज करती है।
+- `list` रिपोर्टर की समरी `Screenshots` रो में ज़्यादा से ज़्यादा 10 फ़ाइलों के
+  नाम देती है, फिर बाकी की गिनती। इस रो में [`locator.screenshot`](#screenshot)
+  फ़ाइलें भी होती हैं।
+- `label` स्टेप को नाम देता है और फ़ाइल के नाम में जुड़ता है।
+- पेज नेविगेट होते समय लिया गया स्क्रीनशॉट उस समय दिख रहा डॉक्यूमेंट कैप्चर करता
+  है।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | अनजान ऑप्शन, ऐसा `clip` जो पॉज़िटिव साइज़ वाला आयत न हो, या ऐसा `clip` जिसका कोई हिस्सा व्यूपोर्ट या पेज के अंदर न हो। |
+| `UNSUPPORTED_CAPABILITY` | इंजन स्क्रीनशॉट न लेता हो, व्यूपोर्ट से बाहर कैप्चर न करने वाले इंजन पर `fullPage`, बिना `observe` वाले या PNG न लिखने वाले इंजन पर `clip`, या Electron पर किसी एक तरफ़ 16384 इमेज पिक्सल से बड़ा पूरा पेज (उसे क्लिप करें)। |
+| `ACTION_FAILED` | Chromium में पेज मास्क होने के लिए बहुत ज़्यादा व्यस्त रहा (जैसे लंबी स्क्रिप्ट या कभी जवाब न देने वाला थर्ड-पार्टी विजेट) जब तक एक्शन टाइमआउट न हो गया। |
+| `POLICY_DENIED` | iOS और Android पर स्क्रीन की किसी सिक्योर फ़ील्ड के मास्क करने लायक बाउंड्स न हों। Chromium में पेज का कोई फ़्रेम मास्क न हो सके, या स्क्रीनशॉट लेते समय पेज बदल जाए। पूरा स्क्रीनशॉट रोक लिया जाता है। |
+| `ENGINE_FAILURE` | कैप्चर फ़ेल हो गया। |
+
+<Note>
+स्क्रीनशॉट सिर्फ़ सिक्योर फ़ील्ड को मास्क करता है, `Secret` भरने के बाद भी। ऐप
+कहीं और जो सीक्रेट दिखाता है वह इमेज में होता है।
+[सीक्रेट भरने के बाद स्क्रीनशॉट](/reference/security#screenshots-after-a-secret-fill)
+देखें।
+</Note>
+
+#### `screen.startRecording`
+
+`screen.stopRecording()` कॉल करने तक सक्रिय स्क्रीन को रिकॉर्ड करता है। कॉन्टेक्स्ट
+की सभी स्क्रीन एक ही रिकॉर्डर शेयर करती हैं। स्क्रीन बदलने पर यह सक्रिय टैब या
+विंडो के साथ चलता है।
+
+```ts
+test('the dialog slides in', { video: 'off' }, async ({ app, screen }) => {
+  await app.open();
+  await screen.startRecording({ name: 'dialog' });
+  await screen.getByRole('button', 'Open').tap();
+  await expect(screen.getByRole('dialog')).toBeVisible();
+  const [video] = await screen.stopRecording();
+});
+```
+
+- टेस्ट पर `video: 'off'` सेट करें। जब टेस्ट का [वीडियो](/reference/config#video)
+  रिकॉर्ड कर रहा हो तो आप रिकॉर्डिंग शुरू नहीं कर सकते। इसमें `--video`,
+  `retain-on-failure`, और वे रीट्राई शामिल हैं जिन्हें `on-first-retry` रिकॉर्ड
+  करता है।
+- `name` फ़ाइल नाम का स्टेम है, डिफ़ॉल्ट `recording`।
+- टेस्ट खत्म होते समय चल रही रिकॉर्डिंग रोककर रख ली जाती है।
+- टेस्ट के वीडियो की तरह रिकॉर्डिंग कुछ भी मास्क नहीं करती।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | टेस्ट का वीडियो रिकॉर्ड हो रहा हो, या इंजन वीडियो रिकॉर्ड न करता हो। |
+| `INVALID_ARGUMENT` | पहले से कोई रिकॉर्डिंग चल रही हो या `name` स्ट्रिंग न हो। |
+
+#### `screen.stopRecording`
+
+रिकॉर्डिंग रोकता है और प्ले ऑर्डर में उसके वीडियो लौटाता है।
+
+```ts
+const [video] = await screen.stopRecording();
+if ('path' in video) console.log(video.path);
+```
+
+- वीडियो अटेम्प्ट के `recordings/` के अंदर एक फ़ाइल (`path`, एब्सोल्यूट) होती है
+  जिसका नाम `001-<name>.<ext>` होता है, या जब होस्टेड ब्राउज़र या डिवाइस रिकॉर्डिंग
+  अपने पास रखे तो `url`।
+- ज़्यादातर इंजन एक वीडियो लौटाते हैं। वेब स्क्रीनकास्ट हर पेज के लिए एक लिखता है।
+  सक्रिय टैब बदलने या पेज बदलने ([`app.open({ restart: true })`](/reference/app#open),
+  [`app.close()`](/reference/app#close)) पर नया वीडियो शुरू होता है।
+- हर वीडियो में `startedAt` ISO टाइमस्टैम्प होता है। होस्टेड वीडियो में `http(s)`
+  URL और `mediaType` होता है (जैसे `video/mp4` या प्लेयर पेज के लिए `text/html`)।
+- स्टेप ट्रेस में हर वीडियो को लिंक करता है।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | कोई रिकॉर्डिंग नहीं चल रही हो। |
+| `ACTION_FAILED` | रिकॉर्डिंग के दौरान कुछ भी नहीं दिखाया गया। |
+
+</Fold>
+
 ### स्क्रीन एक्शन
+
+`tapAt`, `doubleTapAt`, और `swipe` व्यूपोर्ट पर काम करते हैं।
+
+<Fold>
 
 | मेथड | रिटर्न |
 | --- | --- |
@@ -389,8 +605,7 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 | [`screen.doubleTapAt`](#screen-doubletapat) | `Promise<void>` |
 | [`screen.swipe`](#screen-swipe) | `Promise<void>` |
 | [`screen.scrollUntilVisible`](#screen-scrolluntilvisible) | `Promise<void>` |
-
-`tapAt`, `doubleTapAt`, और `swipe` व्यूपोर्ट पर काम करते हैं।
+| [`screen.scrollTo`](#screen-scrollto) | `Promise<void>` |
 
 #### `screen.tapAt`
 
@@ -398,7 +613,6 @@ await screen.getByRole('row').nth(2).getByRole('checkbox').check();
 करता।
 
 ```ts
-/** Taps a viewport point, in pixels or percentages, with no node behind it. */
 tapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
 ```
 
@@ -409,16 +623,21 @@ await screen.tapAt({ x: map.x + 360, y: map.y + 70 });
 await screen.tapAt({ x: '50%', y: '50%' });
 ```
 
-- हर कोऑर्डिनेट CSS पिक्सल में (वही स्पेस जो `boundingBox()` बताता है) या
-  `'0%'` से `'100%'` तक व्यूपोर्ट का प्रतिशत होता है, जो सबसे करीबी पिक्सल पर
-  राउंड होता है (`'100%'` आखिरी पिक्सल है)। दोनों मिलाए जा सकते हैं:
-  `{ x: '50%', y: 120 }`।
-- प्रतिशत अपने साइज़ के लिए स्क्रीन को एक बार पढ़ता है।
-- कुछ भी रिज़ॉल्व या वेट नहीं होता; पेज तय करता है कि टैप किस पर पड़ा।
+- हर कोऑर्डिनेट व्यूपोर्ट के ऊपरी-बाएँ कोने से [`boundingBox()`](#boundingbox)
+  वाली ही यूनिट में एक नंबर होता है, या `'0%'` से `'100%'` तक व्यूपोर्ट का
+  प्रतिशत जो पूर्ण यूनिट पर राउंड होता है (`'100%'` आखिरी यूनिट है)। दोनों मिलाए
+  जा सकते हैं: `{ x: '50%', y: 120 }`।
+- कुछ भी रिज़ॉल्व नहीं होता; पेज तय करता है कि टैप किस पर पड़ा। मोबाइल टारगेट पर
+  नंबर के रूप में दिया गया पॉइंट (जब पिछले एक्शन के बाद स्क्रीन न पढ़ी गई हो)
+  पहले `actionTimeout` के अंदर बचे हुए `transition` बजट का इंतज़ार करता है
+  ([मोबाइल रेफ़रेंस](/reference/mobile))।
 - `config.actionTimeout` इस्तेमाल करता है।
 - जब ट्री कंट्रोल को लिस्ट करे तो लोकेटर को तरजीह दें, क्योंकि लेआउट के साथ
   पॉइंट खिसक जाता है। किसी नोड के अंदर के पॉइंट के लिए `tap({ position })` खुद
   नोड का बॉक्स पढ़ लेता है।
+
+[वेब](/reference/web#touchscreen) या [Electron](/reference/electron#touchscreen)
+इंजन में टचस्क्रीन एम्युलेशन चालू होने पर यह टच टैप भेजता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
@@ -426,7 +645,8 @@ await screen.tapAt({ x: '50%', y: '50%' });
 | `UNSUPPORTED_CAPABILITY` | इंजन अपने पॉइंटर एक्शन में `tap` लिस्ट नहीं करता। |
 
 <Note>
-`tapAt` स्कोप्ड नहीं होता: लोकेटर पर भी यह व्यूपोर्ट पॉइंट पर ही टैप करता है।
+सिर्फ़ `screen` पर `tapAt` और `doubleTapAt` होते हैं। लोकेटर और फ़्रेम पर नहीं:
+किसी नोड के अंदर के पॉइंट के लिए लोकेटर पर [`tap({ position })`](#tap) कॉल करें।
 </Note>
 
 #### `screen.doubleTapAt`
@@ -435,7 +655,6 @@ await screen.tapAt({ x: '50%', y: '50%' });
 इस्तेमाल करें।
 
 ```ts
-/** Double-taps a viewport point, in pixels or percentages, with no node behind it. */
 doubleTapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
 ```
 
@@ -443,9 +662,12 @@ doubleTapAt(point: ScreenPoint, options?: ActionOptions): Promise<void>;
 await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 ```
 
-- [`tapAt`](#screen-tapat) की तरह पिक्सल या प्रतिशत में `ScreenPoint` लेता है।
-- पेज या डिवाइस तय करता है कि जेस्चर किसे मिले। वेब पर यह प्राइमरी-बटन
-  डबल-क्लिक भेजता है।
+- [`tapAt`](#screen-tapat) वाली ही यूनिट में नंबर या प्रतिशत का `ScreenPoint`
+  लेता है।
+- पेज या डिवाइस तय करता है कि जेस्चर किसे मिले। ब्राउज़र या Electron में
+  टचस्क्रीन एम्युलेशन चालू होने पर ([वेब](/reference/web#touchscreen),
+  [Electron](/reference/electron#touchscreen)) यह दो टच टैप भेजता है, और वरना
+  प्राइमरी-बटन डबल-क्लिक।
 - डिवाइस पर यह उस पॉइंट पर दो प्रेस भेजता है, ठीक जैसे नोड पर `doubleTap()`
   करता है। iOS पर इनकी टाइमिंग के लिए
   [डिवाइस की ज्ञात सीमाएँ](/mobile#known-device-limitations) देखें।
@@ -464,12 +686,11 @@ await screen.doubleTapAt({ x: 120, y: 240 }, { timeout: 1_000 });
 #### `screen.swipe`
 
 ```ts
-/** Performs a viewport-level swipe: in a direction, or along a path from one point to another. */
 swipe(options: SwipeOptions | SwipePathOptions): Promise<void>;
 ```
 
 ```ts
-await screen.swipe({ direction: 'up', momentum: 'fast' });
+await screen.swipe({ direction: 'up', distance: 0.8, duration: 150 });
 
 const row = (await screen.getByText('Design review').boundingBox())!;
 await screen.swipe({
@@ -481,75 +702,158 @@ await screen.swipe({
 await screen.swipe({ from: { x: '50%', y: '80%' }, to: { x: '50%', y: '20%' } });
 ```
 
-`{ direction, momentum? }` स्क्रीन पर स्क्रॉल जेस्चर है:
+स्क्रॉल करने के लिए `{ direction, distance?, duration? }` पास करें। वेब और
+मोबाइल पर यह स्क्रीन के केंद्र के नीचे के कंटेनर को स्क्रॉल करता है, या वहाँ कोई
+न हो तो पूरी स्क्रीन को।
 
-- `direction` वह दिशा है जिसमें कंटेंट स्क्रॉल होता है, उंगली की दिशा नहीं:
-  `'down'` नीचे का हिस्सा दिखाता है।
-- `momentum` इसकी झटके की ताकत है, डिफ़ॉल्ट `'none'`। `'none'` आधी सतह का सादा
-  ड्रैग है, `'slow'` छोटा फ़्लिंग, `'fast'` लंबा फ़्लिंग। हर एक कितनी दूर जाएगा,
-  यह इंजन तय करता है।
+- `direction` तय करता है कि कंटेंट किस दिशा में हिलेगा, उंगली की दिशा नहीं।
+  `'down'` नीचे का कंटेंट दिखाता है।
+- `distance` उस एक्सिस पर कंटेनर का कितना हिस्सा स्क्रॉल करना है उसका अंश है,
+  `0` से बड़ा और `1` तक। डिफ़ॉल्ट `0.5` है।
+- `duration` हर टच ड्रैग में लगने वाला समय मिलीसेकंड में है, `16` से `10000` तक
+  इंटीजर। डिफ़ॉल्ट `400` है।
 
-`{ from, to, duration? }` दो व्यूपोर्ट पॉइंट के बीच पाथ पर स्वाइप है: डिवाइस पर
-टच स्वाइप, डॉक्यूमेंट प्लेटफ़ॉर्म पर पॉइंटर ड्रैग। इसे रो एक्शन दिखाने, शीट
-हटाने, या कॉलम के बीच कार्ड ड्रैग करने के लिए इस्तेमाल करें।
+डिवाइस पर हर ड्रैग कंटेनर का ज़्यादा से ज़्यादा `0.65` हिस्सा कवर करता है, इसलिए
+बड़ी `distance` वैल्यू बराबर ड्रैग में बँट जाती हैं। उंगली उठने के बाद कंटेंट
+थोड़ा और सरकता (coast) है और `distance` से आगे जा सकता है, और कम `duration` उसे
+और दूर फेंकता है।
 
-- `from` और `to` [`tapAt`](#screen-tapat) की तरह पिक्सल या प्रतिशत में
-  `ScreenPoint` हैं।
-- `duration` जेस्चर का समय है, 16 से 10000 ms तक इंटीजर। छोड़ने पर इंजन का
-  डिफ़ॉल्ट लागू होता है।
+वेब पर स्वाइप पॉइंटर को स्क्रीन के केंद्र पर ले जाता है, कंटेनर के `distance`
+के लिए एक व्हील इवेंट भेजता है, और `duration` को अनदेखा करता है। पॉइंटर हिलाने
+से हॉवर स्टेट ट्रिगर हो सकते हैं। iframe के अंदर `distance` व्यूपोर्ट साइज़
+इस्तेमाल करता है, इसलिए पेन के अपने साइज़ से स्क्रॉल करने के लिए पेन पर
+[`locator.swipe()`](#swipe) कॉल करें। टचस्क्रीन एम्युलेशन चालू होने पर
+([वेब](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)),
+यह पॉइंटर हिलाए बिना व्हील इवेंट के बजाय टच ड्रैग भेजता है, ऊपर के डिवाइस नियमों
+पर चलते हुए (वेब पर iframe के अंदर `distance` तब भी व्यूपोर्ट साइज़ इस्तेमाल
+करता है)।
 
-`config.actionTimeout` इस्तेमाल करता है और `timeout` ऑप्शन नहीं लेता।
+दो व्यूपोर्ट पॉइंट के बीच स्वाइप करने के लिए `{ from, to, duration? }` पास करें,
+जैसे रो एक्शन दिखाने या शीट हटाने के लिए। यह डिवाइस पर टच स्वाइप और बाकी जगह
+पॉइंटर ड्रैग की तरह चलता है। टचस्क्रीन एम्युलेशन चालू होने पर
+([वेब](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen)),
+यह `duration` (डिफ़ॉल्ट 300 ms) में टच स्वाइप भेजता है, और पैन करने के लिए बहुत
+छोटा पाथ `ACTION_FAILED` से फ़ेल होता है।
+
+- `from` और `to` [`tapAt`](#screen-tapat) वाली ही यूनिट में नंबर या प्रतिशत लेते
+  हैं।
+- `duration` जेस्चर की लंबाई मिलीसेकंड में है, `16` से `10000` तक इंटीजर। इंजन
+  का डिफ़ॉल्ट इस्तेमाल करने के लिए इसे छोड़ दें।
+
+`config.actionTimeout` इस्तेमाल करता है और `timeout` नहीं लेता।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `ACTION_FAILED` | जेस्चर रिजेक्ट हो गया। |
-| `INVALID_ARGUMENT` | दोनों रूपों का मेल, रेंज से बाहर `duration`, प्लेन से बाहर या `'0%'` से `'100%'` का प्रतिशत न होने वाला कोऑर्डिनेट, या `timeout` key। |
-| `UNSUPPORTED_CAPABILITY` | इंजन अपने एक्शन में `swipe` (दिशा के लिए) या पॉइंटर एक्शन में `swipeTo` (पाथ के लिए) लिस्ट नहीं करता। |
+| `ACTION_FAILED` | इंजन जेस्चर रिजेक्ट कर दे। |
+| `INVALID_ARGUMENT` | दोनों ऑप्शन रूप मिलाना, इनवैलिड `direction`, `0` या उससे कम या `1` से ज़्यादा `distance`, रेंज से बाहर `duration`, प्लेन से बाहर या `'0%'` से `'100%'` से बाहर कोऑर्डिनेट, या `timeout` ऑप्शन। |
+| `UNSUPPORTED_CAPABILITY` | इंजन दिशा वाले स्वाइप के लिए `swipe` या पाथ स्वाइप के लिए `swipeTo` सपोर्ट न करे। |
 
 #### `screen.scrollUntilVisible`
 
 ```ts
-/**
- * Scrolls until a locator resolves visibly or times out: the viewport on
- * `screen`, the node itself on a locator. `momentum` is the stride of each
- * step, `slow` unless told otherwise.
- */
-scrollUntilVisible(
-  target: Locator,
-  options?: { direction?: ScrollDirection; momentum?: Momentum; timeout?: number },
-): Promise<void>;
+scrollUntilVisible(target: Locator, options?: ScrollUntilVisibleOptions): Promise<void>;
 ```
 
 ```ts
 await screen.scrollUntilVisible(screen.getByRole('button', 'Accept'));
-await screen.getByTestId('feed').scrollUntilVisible(row);
+
+const feed = screen.getByTestId('feed');
+await feed.scrollUntilVisible(feed.getByText('Design review'));
 ```
 
 | ऑप्शन | टाइप | डिफ़ॉल्ट |
 | --- | --- | --- |
 | `target` | `Locator` | - |
 | `options.direction` | `ScrollDirection` | `'down'` |
-| `options.momentum` | `Momentum` | `'slow'` |
+| `options.distance` | `number` | `0.65` |
+| `options.duration` | `number` | `800` |
 | `options.timeout` | `number` | `30000` |
 
-- `momentum` [`screen.swipe`](#screen-swipe) की तरह परिभाषित है। लंबा कदम तेज़
-  होता है, लेकिन उसे टारगेट को बिना दिखे सतह के पार नहीं ले जाना चाहिए, जैसा
-  वर्चुअलाइज़्ड लिस्ट में हो सकता है।
-- `timeout` इसका अपना डिफ़ॉल्ट है, `config.actionTimeout` नहीं। यह हर स्वाइप
-  समेत पूरे स्क्रॉल की सीमा तय करता है।
-- लोकेटर पर हर कदम उसी नोड को स्वाइप करता है। इसलिए जो फ़ीड या टेबल खुद स्क्रॉल
-  कंटेनर हो, वह पहले पॉइंटर हॉवर किए बिना ही पेज हो जाती है।
-- यह पहले ऐसे मैच पर रुकता है जो छिपा न हो। डिवाइस पर सॉफ़्ट कीबोर्ड के नीचे का
-  नोड छिपा माना जाता है, इसलिए स्क्रॉल जारी रहता है
+- हर कदम कंटेनर का `distance` हिस्सा स्क्रॉल करता है, [`screen.swipe`](#screen-swipe)
+  की तरह। कदम इतने छोटे रखें कि वर्चुअलाइज़्ड लिस्ट टारगेट को बिना दिखे स्क्रीन
+  के पार न ले जाए।
+- `duration` तय करता है कि डिवाइस पर, या टचस्क्रीन एम्युलेशन चालू होने पर ब्राउज़र
+  या Electron में ([वेब](/reference/web#touchscreen),
+  [Electron](/reference/electron#touchscreen)), हर टच ड्रैग में कितना समय लगेगा।
+  धीमा ड्रैग कोस्टिंग कम करता है ताकि छोटी रो छूटें नहीं।
+- `timeout` `config.actionTimeout` को अनदेखा करता है और हर स्वाइप समेत पूरी खोज
+  की सीमा तय करता है।
+- `screen` पर हर कदम स्क्रीन के केंद्र के नीचे के कंटेनर को स्वाइप करता है, या
+  वहाँ कोई न हो तो स्क्रीन को। लोकेटर पर हर कदम सीधे उस एलिमेंट को स्वाइप करता
+  है।
+- स्क्रॉलिंग पहले दिखने वाले मैच पर रुकती है। डिवाइस पर सॉफ़्ट कीबोर्ड के पीछे का
+  एलिमेंट छिपा गिना जाता है, इसलिए स्क्रॉलिंग जारी रहती है
   ([मोबाइल विज़िबिलिटी](/reference/mobile#visibility))।
+- टारगेट मिलने के बाद, अगर इंजन सपोर्ट करता है तो यह [`scrollIntoView`](#scrollintoview)
+  कॉल करता है, पहली जाँच पर भी। डिवाइस पर इससे कटा हुआ एलिमेंट अपने कंटेनर के
+  बीच की तरफ़ ड्रैग हो सकता है ([मोबाइल स्क्रॉलिंग](/reference/mobile#scrolling))।
+  अगर एलिमेंट हिलता रहे, तो खोज ज़्यादा से ज़्यादा 10 सेकंड बाद कोशिश बंद कर देती
+  है और अगर एलिमेंट दिखता हुआ पढ़ा जाए तो फिर भी पास हो जाती है। वेब पर हिलता
+  एलिमेंट व्यूपोर्ट के बाहर रह सकता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `INVALID_LOCATOR` | `target` रनर लोकेटर नहीं है, या किसी दूसरे टारगेट की स्क्रीन से बना है। |
-| `INVALID_ARGUMENT` | ऐसा ऑप्शन जिसे यह नहीं लेता। |
-| `LOCATOR_NOT_FOUND` | पहले डेडलाइन खत्म हो जाए, बीच में कटा स्वाइप समेत। |
+| `INVALID_ARGUMENT` | अनसपोर्टेड ऑप्शन, इनवैलिड `direction`, `0` या उससे कम या `1` से ज़्यादा `distance`, या रेंज से बाहर `duration`। |
+| `LOCATOR_NOT_FOUND` | मैच दिखने से पहले टाइमआउट खत्म हो जाए, बीच में कटा स्वाइप समेत। डिवाइस पर एक ड्रैग से छोटा `timeout` बिना स्वाइप किए फ़ेल होता है। |
+
+#### `screen.scrollTo`
+
+कंटेनर को किसी किनारे (`'top'`, `'bottom'`, `'left'`, या `'right'`) तक पूरा
+स्क्रॉल करता है, ठीक Cypress के `cy.scrollTo('bottom')`, Detox के
+`scrollTo('bottom')`, या Appium के `scrollToEnd()` की तरह।
+
+```ts
+scrollTo(edge: ScrollEdge, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.scrollTo('bottom');
+await expect(screen.getByRole('contentinfo')).toBeInViewport();
+
+await screen.getByTestId('feed').scrollTo('top', { timeout: 60_000 });
+```
+
+यह पेज या स्क्रीन को स्क्रॉल करता है। पेज के अंदर किसी स्क्रॉल कंटेनर के लिए इसे
+लिस्ट पर कॉल करें: [`scrollTo`](#scrollto)।
+
+- वेब पर `screen` पेज को स्क्रॉल करता है। जब पेज खुद स्क्रॉल न करे (जैसे ऐप शेल
+  में), तो यह व्यूपोर्ट के केंद्र के नीचे के स्क्रॉल कंटेनर को स्क्रॉल करता है;
+  वहाँ iframe के अंदर नहीं जाता, इसलिए फ़्रेम के अंदर के लोकेटर पर कॉल करें।
+  `scroll-behavior: smooth` स्किप होता है और कोई व्हील इवेंट नहीं चलता।
+- डिवाइस पर यह कंटेनर (`screen` पर स्क्रीन) के बीच से किनारे की तरफ़ तब तक ड्रैग
+  करता है जब तक ड्रैग कुछ न हिलाए। स्पिनर को मूवमेंट नहीं गिना जाता। 45 स्क्रीन
+  की लिस्ट में Android एम्युलेटर पर लगभग 22 s और iOS सिम्युलेटर पर 50 s लगते हैं,
+  इसलिए बहुत लंबी लिस्ट को बड़ा `timeout` दें।
+- अंत तक पहुँचने पर बढ़ने वाले कंटेंट को फ़ॉलो किया जाता है, लेकिन धीमे लोड का
+  इंतज़ार नहीं किया जाता। फ़ीड से लोड होने वाली रो तक पहुँचने के लिए
+  [`scrollUntilVisible`](#screen-scrolluntilvisible) इस्तेमाल करें।
+- डिवाइस पर जो ड्रैग किसी न स्क्रॉल होने वाली चीज़ पर लगे वह कुछ नहीं हिलाता,
+  इसलिए किनारा मान लिया जाता है।
+- स्क्रीन पर चलता टिकर या लाइव एनिमेशन हर रीड को मूवमेंट मान लेता है और टाइमआउट
+  तक ड्रैग कराता रहता है: `scrollTo` को स्क्रीन के बजाय लिस्ट पर कॉल करें।
+- टाइमआउट [`config.actionTimeout`](/reference/config#actiontimeout) होता है। यह
+  पूरे स्क्रॉल की सीमा तय करता है।
+- वेब पर जब कंटेनर पहले से किनारे पर हो या कुछ स्क्रॉल न हो तो यह तुरंत रिज़ॉल्व
+  हो जाता है। डिवाइस पर यह पुष्टि के लिए फिर भी एक ड्रैग भेजता है, जिससे
+  पुल-टू-रीफ़्रेश ट्रिगर हो सकता है।
+- फ़्रेम (`screen.frameLocator()`) में `scrollTo`, `swipe`, या
+  `scrollUntilVisible` नहीं होते। इन्हें फ़्रेम के अंदर के लोकेटर पर कॉल करें।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | अनजान किनारा, या `timeout` के अलावा कोई ऑप्शन। |
+| `ACTION_FAILED` | टाइमआउट से पहले किनारा नहीं पहुँचा: `scrollTo('bottom') did not reach the edge within 30000ms (the content was still moving after 24 drags when the budget ran out)`। कोष्ठक में इंजन का कारण होता है। |
+| `UNSUPPORTED_CAPABILITY` | इंजन अपने एक्शन में `scrollTo` लिस्ट नहीं करता, जैसे डेस्कटॉप इंजन नहीं करता। |
+
+</Fold>
 
 ### स्क्रीन रीड
+
+`tree` और `debug` बिना इंतज़ार किए पूरी स्क्रीन को एक बार पढ़ते हैं, और हर इंजन
+पर चलते हैं। वे एक स्टेप के रूप में चलते हैं। लोकेटर और फ़्रेम पर ये नहीं होते।
+
+<Fold>
 
 | मेथड | रिटर्न |
 | --- | --- |
@@ -557,21 +861,12 @@ await screen.getByTestId('feed').scrollUntilVisible(row);
 | [`screen.debug`](#screen-debug) | `Promise<void>` |
 | [`screen.pause`](#screen-pause) | `Promise<void>` |
 
-`tree` और `debug` बिना इंतज़ार किए पूरी स्क्रीन को एक बार पढ़ते हैं, और हर इंजन
-पर चलते हैं। वे एक स्टेप के रूप में चलते हैं। लोकेटर पर ये नहीं होते, और फ़्रेम
-`INVALID_ARGUMENT` थ्रो करता है।
-
 #### `screen.tree`
 
 स्क्रीन को वैसे ही लौटाता है जैसे एजेंट उसे पढ़ता है। लोकेटर लिखने के लिए इसे
 इस्तेमाल करें।
 
 ```ts
-/**
- * Reads the whole screen once, without waiting, as the agent reads it: one
- * node per line, `#id role "name" text="…" [states]`, children indented,
- * secrets redacted.
- */
 tree(options?: ActionOptions): Promise<string>;
 ```
 
@@ -582,21 +877,22 @@ tree(options?: ActionOptions): Promise<string>;
   #n36 checkbox "Milk" [checked]
 ```
 
+- हर लाइन में एक नोड, `#id role "name" text="…" [states]` के रूप में, चाइल्ड
+  इंडेंटेड और सीक्रेट छिपाए हुए।
 - `config.actionTimeout` इस्तेमाल करता है।
 - टेक्स्ट का फ़ॉर्मेट और साइज़ लिमिट ट्रेस के [फ़ेलियर पर स्क्रीन](/debugging#traces)
   जैसा ही है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | फ़्रेम पर कॉल किया गया, या ऐसे ऑप्शन के साथ जिसे यह नहीं लेता। |
+| `INVALID_ARGUMENT` | ऐसे ऑप्शन के साथ कॉल किया गया जिसे यह नहीं लेता। |
 
 #### `screen.debug`
 
-[`screen.tree()`](#screen-tree) को टेस्ट के [कंसोल आउटपुट](/debugging#console-output)
-पर प्रिंट करता है।
+[`screen.tree()`](#screen-tree) को टेस्ट के
+[कंसोल आउटपुट](/reference/reporters#console-output) पर प्रिंट करता है।
 
 ```ts
-/** Prints `tree()` to the test's output. */
 debug(options?: ActionOptions): Promise<void>;
 ```
 
@@ -606,21 +902,11 @@ await screen.debug();
 
 #### `screen.pause`
 
-इस लाइन पर ऐप खुले रहते टेस्ट रुक जाता है, जब तक उसे आगे न बढ़ाया जाए। कीबोर्ड
-के बटन और कमांड के लिए [टेस्ट पॉज़ करें](/debugging#pause-a-test) देखें।
-[MCP से जुड़ने](/reference/mcp#attaching-to-a-held-test) के लिए पॉज़ ID इस्तेमाल
-करें।
+इस लाइन पर ऐप खुले रहते टेस्ट रुक जाता है, जब तक उसे आगे न बढ़ाया जाए। आप इसे
+[`--step`](/reference/cli#step-mode) के साथ या बिना किसी भी `e2e run` में
+इस्तेमाल कर सकते हैं।
 
 ```ts
-/**
- * Pauses the test at this line, with the app open, until it is resumed with
- * Enter in the terminal or with `e2e run --step next` from another shell in
- * the same directory. In `e2e run`, the test is paused each time the line
- * runs. Paused time doesn't count toward the test's timeout. Call it with
- * `await` on `screen`, between steps in fixture setup, a `beforeEach` hook,
- * or the test body. Anywhere else, or with `CI` set, the test isn't paused
- * and the call fails.
- */
 pause(): Promise<void>;
 ```
 
@@ -628,28 +914,165 @@ pause(): Promise<void>;
 await screen.pause();
 ```
 
-- टेस्ट हर अटेम्प्ट पर रुकता है, रीट्राई और सेटअप टेस्ट समेत।
+टर्मिनल में पॉज़ अपने टेस्ट के नीचे दिखता है। टेस्ट रुके रहने के दौरान ब्राउज़र
+देखने के लिए `--headed` जोड़ें।
+
+```text
+ ❯ |web| tests/checkout.e2e.ts 0/1
+   └── pays with a card (k3f9)
+       ⏸ paused  screen.pause()  tests/checkout.e2e.ts:5
+
+ Test Files  0 passed (1)
+      Tests  0 passed (1)
+
+Paused (k3f9) at screen.pause()
+  press enter to resume, press h to show help, press q to quit
+```
+
+टेस्ट आगे बढ़ाने के लिए Enter, कीबोर्ड के बटन की लिस्ट के लिए `h`, या एग्ज़िट
+130 के साथ रन रोकने के लिए `q` दबाएँ, ठीक [`--step` प्रॉम्प्ट](/reference/cli#step-mode)
+की तरह। स्क्रीन के लिए `s` या ऐप लॉग के लिए `l` दबाएँ, फिर वहाँ दिए व्यूअर बटन
+इस्तेमाल करें।
+
+बिना टर्मिनल के (जैसे कोडिंग एजेंट के शेल में), पॉज़ उस स्क्रीन के साथ प्रिंट
+होता है जिस पर वह इंतज़ार कर रहा है:
+
+```text
+Paused (k3f9) in pays with a card [web]:
+  screen.pause() (tests/checkout.e2e.ts:5)
+Screen:
+  http://localhost:3000/checkout
+  heading "Checkout"
+Next: e2e run --step next to resume the test, or e2e run --step stop to end the run.
+```
+
+- टेस्ट आगे बढ़ाने के लिए उसी डायरेक्टरी में दूसरे शेल से `e2e run --step next`
+  चलाएँ। एग्ज़िट 130 के साथ रन खत्म करने के लिए `e2e run --step stop` चलाएँ। आप
+  ये कमांड टर्मिनल के साथ या बिना इस्तेमाल कर सकते हैं। इस पॉज़ पर आप `next` की
+  जगह `rest` भी भेज सकते हैं।
+- टेस्ट के फिर पॉज़ होने या रन खत्म होने पर आपको जवाब मिलता है। अंत में
+  `The run has ended.` और रन का एग्ज़िट कोड मिलता है।
+  [स्टेप कमांड](/reference/cli#step-commands) बताता है कि हर जवाब में क्या होता
+  है।
+- उसी डायरेक्टरी से [MCP से जुड़ने](/reference/mcp#attaching-to-a-held-test) के
+  लिए पॉज़ हेडर से ID पास करें, जैसे `open_session {attach: "k3f9"}`।
+- बिना टर्मिनल वाला रन बिना किसी कमांड के 30 मिनट बाद टाइमआउट हो जाता है।
+- कई वर्कर के साथ पॉज़ एक-एक करके क्यू होते हैं जबकि बाकी वर्कर चलते रहते हैं।
+- एक समय पर प्रति डायरेक्टरी एक ही रन को `--step` कमांड से कंट्रोल किया जा सकता
+  है।
+- हर बार यह लाइन चलने पर, हर अटेम्प्ट (रीट्राई और सेटअप टेस्ट समेत) पर टेस्ट
+  पॉज़ होता है।
 - `--step` रन में `n`, `a`, या `e2e run --step rest` के बाद भी टेस्ट
   `screen.pause()` पर रुकता है।
 - रुका हुआ समय किसी भी टाइमआउट में नहीं गिना जाता।
-- [MCP](/coding-agents#let-the-agent-use-the-app) के `open_session {test}` से खुले सेशन में, `@e2e-dev/core`
-  या `openHost` के प्रोग्राम में, या `e2e/runner` के `run()` में टेस्ट पॉज़ नहीं
-  होता। `CI` सेट होने पर `run()` में टेस्ट तब भी `e2e run` की तरह
+- [MCP](/coding-agents#let-the-agent-use-the-app) के `open_session {test}` से
+  खुले सेशन में, `@e2e-dev/core` के प्रोग्राम में, या `e2e/runner` के `run()` में
+  टेस्ट पॉज़ नहीं होता। `CI` सेट होने पर `run()` में टेस्ट तब भी `e2e run` की तरह
   `PAUSE_UNAVAILABLE` से फ़ेल होता है।
 - `e2e run --watch` में पॉज़ पर `q` दबाने या `e2e run --step stop` चलाने से
   सिर्फ़ मौजूदा रन कैंसल होता है।
-- लोकेटर पर यह नहीं होता।
+- लोकेटर और फ़्रेम पर यह नहीं होता।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `PAUSE_UNAVAILABLE` | `CI` सेट है। कमिट करने से पहले यह कॉल हटाएँ, या टर्मिनल में `e2e run` से टेस्ट चलाएँ। जहाँ पॉज़ की इजाज़त नहीं है वहाँ इसकी जगह नीचे वाला एरर आता है। |
-| `INVALID_ARGUMENT` | लोकेटर या फ़्रेम पर, [`afterEach`](/reference/test#aftereach) हुक में, फ़िक्स्चर टियरडाउन में, या बॉडी लौटने के बाद चलने वाले बिना-await कोड में कॉल किया गया। इसे फ़िक्स्चर सेटअप, `beforeEach` हुक, या टेस्ट बॉडी में स्टेप के बीच `screen` पर कॉल करें। |
+| `INVALID_ARGUMENT` | [`afterEach`](/reference/test#aftereach) हुक में, फ़िक्स्चर टियरडाउन में, या बॉडी लौटने के बाद चलने वाले बिना-await कोड में कॉल किया गया। इसे फ़िक्स्चर सेटअप, `beforeEach` हुक, या टेस्ट बॉडी में स्टेप के बीच `screen` पर कॉल करें। |
 | `ACTION_FAILED` | एजेंट स्टेप के अंदर कॉल किया गया, जैसे [`onAction`](/reference/agent#agent-act) हुक या [कस्टम एक्ज़ीक्यूटर](/executors) में। स्टेप पॉज़ के मैसेज के साथ फ़ेल होता है और टेस्ट पॉज़ नहीं होता। बिल्ट-इन एजेंट पर [प्रोजेक्ट टूल](/tools) में मनाही फ़ेल टूल रिज़ल्ट बनकर मॉडल के पास जाती है और स्टेप चलता रहता है। इसे स्टेप के बीच कॉल करें। |
 | `ASSERTION_FAILED` | [`expect.poll`](/reference/expect#polling-a-value) के रीड के अंदर कॉल किया गया। पोल टाइमआउट होने तक रीड रीट्राई होता है। इसे रीड के बाहर कॉल करें। |
 | `STEP_NOT_AWAITED` | बिना `await` वाला `screen.pause()` इंतज़ार कर रहा था और टेस्ट बॉडी लौट आई। टेस्ट पॉज़ की लाइन पर फ़ेल होता है। कॉल के आगे `await` लगाएँ। |
 | `RUNNER_BUSY` | रन के पास टर्मिनल नहीं है, और डायरेक्टरी में दूसरा रन पहले से `e2e run --step` से कंट्रोल हो रहा है। उस रन को `e2e run --step stop` से बंद करें, या यह टेस्ट टर्मिनल में चलाएँ। दूसरा रन बंद होते ही इस रन के अगले `screen.pause()` पर टेस्ट पॉज़ होगा। |
 
+</Fold>
+
+### कीबोर्ड
+
+`screen.keyboard` इस स्क्रीन पर जिस भी एलिमेंट पर फ़ोकस हो उसे कीबोर्ड के बटन
+भेजता है। `type` और `press` कीबोर्ड वाले हर इंजन पर काम करते हैं, और हर कॉल एक
+रिकॉर्डेड स्टेप होती है। जब नाम देने के लिए कोई एलिमेंट हो तो
+[`locator.fill`](#fill) और [`locator.press`](#press) को तरजीह दें। लोकेटर में
+`keyboard` नहीं होता।
+
+ब्राउज़र और Electron `type` और `press` की जगह अपना कीबोर्ड लगाते हैं, जो ज़्यादा
+बटन नाम लेता है (जैसे [वेब](/reference/web#keyboard) पर `Digit5` और
+`NumpadEnter`), और अपने अलग बटन जोड़ता है। हर एक कोर कीबोर्ड की तरह वह सब मना
+करता है जो वह नहीं ले सकता।
+
+बैकग्राउंड टैब या Electron विंडो पर बटन उसे सक्रिय स्क्रीन बनाए बिना पहुँचते हैं।
+डेस्कटॉप पर विंडो पहले सामने आती है, क्योंकि OS बटन सबसे आगे वाली विंडो को भेजता
+है।
+
+<Fold>
+
+| मेथड | रिटर्न |
+| --- | --- |
+| [`screen.keyboard.type`](#screen-keyboard-type) | `Promise<void>` |
+| [`screen.keyboard.press`](#screen-keyboard-press) | `Promise<void>` |
+| [`screen.keyboard.dismiss`](#screen-keyboard-dismiss) | `Promise<void>` |
+
+#### `screen.keyboard.type`
+
+सादे टेक्स्ट को कीस्ट्रोक की तरह टाइप करता है।
+
+```ts
+await screen.getByRole('textbox', 'Note').focus();
+await screen.keyboard.type('order 7', { timeout: 10_000 }); // default: actionTimeout
+```
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `POLICY_DENIED` | `text` एक `Secret` हो: सीक्रेट को [`locator.fill`](#fill) से भरें, जो उसे कभी कीस्ट्रोक की तरह टाइप नहीं करता। |
+| `INVALID_ARGUMENT` | `text` स्ट्रिंग न हो, या `timeout` के अलावा कोई ऑप्शन। |
+| `UNSUPPORTED_CAPABILITY` | इंजन कोई कीबोर्ड डिक्लेयर न करे। |
+
+#### `screen.keyboard.press`
+
+एक बटन या कॉर्ड भेजता है: `Enter`, `Escape`, `Shift+Tab`, या एक कैरेक्टर।
+
+```ts
+await screen.keyboard.press('Escape');
+```
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | `key` स्ट्रिंग न हो या किसी बटन का नाम न दे, या `timeout` के अलावा कोई ऑप्शन। |
+| `UNSUPPORTED_CAPABILITY` | इंजन कोई कीबोर्ड डिक्लेयर न करे। |
+
+#### `screen.keyboard.dismiss`
+
+सिर्फ़ मोबाइल। ऑन-स्क्रीन कीबोर्ड छिपाता है। कोई कीबोर्ड न दिख रहा हो तो कुछ नहीं
+करता। यह कैसे काम करता है और कब फ़ेल होता है यह मोबाइल पेज पर
+[`keyboard.dismiss`](/reference/mobile#keyboard-dismiss) में है, और कीबोर्ड ऊपर
+है या नहीं यह [`keyboard.isShown`](/reference/mobile#keyboard-isshown) पढ़ता है।
+
+```ts
+await screen.keyboard.dismiss({ timeout: 10_000 }); // default: actionTimeout
+```
+
+जब `test` `@e2e-dev/mobile` से आता है तब `screen` पर यह होता है।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `INVALID_ARGUMENT` | `timeout` के अलावा कोई ऑप्शन। |
+
+</Fold>
+
 ### लोकेटर एक्शन
+
+हर एक्शन एक नोड रिज़ॉल्व करता है, एक्शनेबिलिटी का इंतज़ार करता है, और एक ऑपरेशन
+चलाता है। टाइमआउट [`config.actionTimeout`](/reference/config#actiontimeout) होता
+है, और हर एक्शन इसे ओवरराइड करने के लिए मिलीसेकंड में `{ timeout }` लेता है:
+`0` टेस्ट टाइमआउट (या `afterEach` में `cleanupTimeout`) तक इंतज़ार करता है।
+एक्शन सिर्फ़ वही ऑप्शन लेता है जो उसके सिग्नेचर में हैं।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `UNSUPPORTED_CAPABILITY` | इंजन एक्शन के काइंड को `actions` में लिस्ट नहीं करता; इंजन तक पहुँचने से पहले ही थ्रो होता है। |
+| `INVALID_ARGUMENT` | ऐसी ऑप्शन key जिसे एक्शन नहीं लेता (Playwright के `trial`, `force`, या `noWaitAfter` समेत), या नेगेटिव, `NaN`, या अनंत `timeout`। नोड रिज़ॉल्व होने से पहले ही थ्रो होता है, इसलिए कंट्रोल छुआ नहीं जाता। |
+| `LOCATOR_NOT_FOUND` | टाइमआउट से पहले कोई मैच नहीं मिला। स्ट्रिंग रोल नाम या `hasText` फ़िल्टर के लिए एरर तीन मिलते-जुलते ऐक्सेसिबल नाम सुझा सकता है। |
+| `LOCATOR_AMBIGUOUS` | एक से ज़्यादा मैच। |
+| `ACTION_FAILED` | एक्शन शायद पहले ही कमिट हो चुका है; इसे कभी दोहराया नहीं जाता। |
+
+<Fold>
 
 | मेथड | रिटर्न |
 | --- | --- |
@@ -673,27 +1096,12 @@ await screen.pause();
 | [`dragTo`](#dragto) | `Promise<void>` |
 | [`scrollIntoView`](#scrollintoview) | `Promise<void>` |
 | [`swipe`](#swipe) | `Promise<void>` |
-
-हर एक्शन एक नोड रिज़ॉल्व करता है, एक्शनेबिलिटी का इंतज़ार करता है, और एक ऑपरेशन
-चलाता है। टाइमआउट [`config.actionTimeout`](/reference/config#actiontimeout) होता
-है, और हर एक्शन इसे ओवरराइड करने के लिए `{ timeout }` लेता है: `0` टेस्ट टाइमआउट
-(या `afterEach` में `cleanupTimeout`) तक इंतज़ार करता है। एक्शन सिर्फ़ वही ऑप्शन
-लेता है जो उसके सिग्नेचर में हैं।
-
-| क्या थ्रो होता है | कब |
-| --- | --- |
-| `UNSUPPORTED_CAPABILITY` | इंजन एक्शन के काइंड को `actions` में लिस्ट नहीं करता; इंजन तक पहुँचने से पहले ही थ्रो होता है। |
-| `INVALID_ARGUMENT` | ऐसी ऑप्शन key जिसे एक्शन नहीं लेता (Playwright के `trial`, `force`, या `noWaitAfter` समेत), या नेगेटिव, `NaN`, या अनंत `timeout`। नोड रिज़ॉल्व होने से पहले ही थ्रो होता है, इसलिए कंट्रोल छुआ नहीं जाता। |
-| `LOCATOR_NOT_FOUND` | टाइमआउट से पहले कोई मैच नहीं मिला। |
-| `LOCATOR_AMBIGUOUS` | एक से ज़्यादा मैच। |
-| `ACTION_FAILED` | एक्शन शायद पहले ही कमिट हो चुका है; इसे कभी दोहराया नहीं जाता। |
+| [`scrollTo`](#scrollto) | `Promise<void>` |
 
 #### `tap`
 
 ```ts
-/** Taps exactly one matching actionable node, `count` times in a row; with `position`, taps that point of its box once it is in view, with no other actionability check. */
 tap(options?: TapOptions): Promise<void>;
-/** Alias of tap. */
 click(options?: TapOptions): Promise<void>;
 ```
 
@@ -704,24 +1112,31 @@ await row.click({ modifiers: ['Shift'] });
 await screen.getByText('Shipping address').tap({ count: 3 });
 ```
 
-ऑप्शन `TapOptions` में हैं:
+[`web({ touchscreen: true })`](/reference/web#touchscreen) या
+[`electron({ touchscreen: true })`](/reference/electron#touchscreen) से टचस्क्रीन
+एम्युलेशन चालू होने पर `tap` टच इनपुट भेजता है और `click` माउस क्लिक। वरना दोनों
+ब्राउज़र में माउस क्लिक और डिवाइस पर टैप भेजते हैं। ऑप्शन `TapOptions` हैं:
 
 - `count`: लगातार कितने टैप, पॉज़िटिव सेफ़ इंटीजर, डिफ़ॉल्ट 1। ब्राउज़र में
   क्लिक एक मल्टी-क्लिक के रूप में आते हैं, इसलिए ट्रिपल क्लिक पैराग्राफ़ सिलेक्ट
-  करता है। डिवाइस पर ये `doubleTap` की लय में `count` प्रेस होते हैं। `count: 2`
-  [`doubleTap()`](#doubletap) जैसा ही एक्शन है। तीन या ज़्यादा के लिए ऐसा इंजन
-  चाहिए जो `multiTap` एक्शन लिस्ट करे; ब्राउज़र और मोबाइल दोनों इंजन करते हैं।
-- `modifiers`: ब्राउज़र इंजन इन्हें दबाए रखता है।
-- `position`: नोड के ऊपरी-बाएँ कोने से उसके बॉर्डर के अंदर CSS पिक्सल में
-  ऑफ़सेट। जब इंजन `scrollIntoView` लिस्ट करता है तो पहले नोड को व्यूपोर्ट में
-  लाता है। फिर नोड का बॉक्स पढ़कर उस पॉइंट पर पॉइंटर डिस्पैच करता है। जेस्चर के
-  पीछे कोई नोड नहीं होता, इसलिए प्लेटफ़ॉर्म की बाकी एक्शनेबिलिटी जाँचें (इनेबल्ड,
-  ढका न होना) नहीं चलतीं।
+  करता है। टचस्क्रीन एम्युलेशन में टच टैप एक के बाद एक आते हैं और टेक्स्ट सिलेक्ट
+  नहीं करते। डिवाइस पर ये `doubleTap` की लय में `count` प्रेस होते हैं।
+  `tap({ count: 2 })` [`doubleTap()`](#doubletap) जैसा ही एक्शन है, और
+  `click({ count: 2 })` `dblclick()` जैसा। तीन या ज़्यादा के लिए ऐसा इंजन चाहिए
+  जो `multiTap` एक्शन लिस्ट करे; ब्राउज़र और मोबाइल दोनों इंजन करते हैं।
+- `modifiers`: पॉइंटर क्लिक करते समय दबाए रखे जाने वाले बटन: `Shift`, `Control`,
+  `Alt`, `Meta`, या `ControlOrMeta` (Windows और Linux पर Control, macOS पर
+  Meta)। ब्राउज़र इंजन इन्हें दबाए रखता है।
+- `position`: नोड के ऊपरी-बाएँ कोने से उसके बॉर्डर के अंदर
+  [`boundingBox()`](#boundingbox) वाली ही यूनिट में ऑफ़सेट। इसके बिना प्लेटफ़ॉर्म
+  खुद पॉइंट चुनता है, आमतौर पर नोड का केंद्र। जब इंजन `scrollIntoView` लिस्ट करता
+  है तो पहले नोड को व्यूपोर्ट में लाता है। प्लेटफ़ॉर्म की बाकी एक्शनेबिलिटी
+  जाँचें (इनेबल्ड, ढका न होना) नहीं चलतीं।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `INVALID_ARGUMENT` | अनजान या दोहराया गया मॉडिफ़ायर, `position` के साथ `modifiers`, पॉज़िटिव सेफ़ इंटीजर न होने वाला `count`, या `position` के साथ 1 से बड़ा `count`। |
-| `UNSUPPORTED_CAPABILITY` | जो इंजन `tapModifiers` डिक्लेयर न करे (जैसे मोबाइल इंजन), उस पर `modifiers`; एक्शन से पहले ही थ्रो होता है। |
+| `UNSUPPORTED_CAPABILITY` | जिस इंजन के `actions` `modifiers` डिक्लेयर न करें (जैसे मोबाइल इंजन), उस पर `modifiers`; एक्शन से पहले ही थ्रो होता है। |
 | `UNSUPPORTED_CAPABILITY` | बिना `multiTap` एक्शन वाले इंजन पर 3 या ज़्यादा `count`, या इंजन की लिमिट (मोबाइल इंजन पर 200) से ज़्यादा; एक्शन से पहले ही थ्रो होता है। |
 | `UNSUPPORTED_CAPABILITY` | बिना `tap` पॉइंटर एक्शन वाले इंजन पर `position`। |
 | `ACTION_FAILED` | ऐसे नोड पर `position` जिसे ब्राउज़र इंजन व्यूपोर्ट में नहीं ला सकता; उसका स्क्रॉल विज़िबिलिटी का इंतज़ार करता है। बाकी इंजन अपनी रिपोर्ट के हिसाब से फ़ेल होते हैं। |
@@ -730,9 +1145,7 @@ await screen.getByText('Shipping address').tap({ count: 3 });
 #### `doubleTap`
 
 ```ts
-/** Double-taps exactly one matching actionable node. */
 doubleTap(options?: ClickOptions): Promise<void>;
-/** Alias of doubleTap. */
 dblclick(options?: ClickOptions): Promise<void>;
 ```
 
@@ -740,12 +1153,15 @@ dblclick(options?: ClickOptions): Promise<void>;
 await screen.getByRole('cell', 'Q3 budget').doubleTap();
 ```
 
-[`tap`](#tap) के नियमों और एरर के साथ `timeout` और `modifiers` लेता है।
+टचस्क्रीन एम्युलेशन चालू होने पर ([वेब](/reference/web#touchscreen),
+[Electron](/reference/electron#touchscreen)), `doubleTap` दो टच टैप भेजता है और
+`dblclick` माउस डबल-क्लिक। वरना दोनों ब्राउज़र में माउस डबल-क्लिक और डिवाइस पर
+दो टैप भेजते हैं। [`tap`](#tap) के नियमों और एरर के साथ `timeout` और `modifiers`
+लेता है।
 
 #### `secondaryTap`
 
 ```ts
-/** Secondary-taps exactly one matching actionable node: a right click, a two-finger tap. */
 secondaryTap(options?: ClickOptions): Promise<void>;
 ```
 
@@ -753,12 +1169,12 @@ secondaryTap(options?: ClickOptions): Promise<void>;
 await screen.getByRole('row', /Invoice 42/).secondaryTap();
 ```
 
-[`tap`](#tap) के नियमों और एरर के साथ `timeout` और `modifiers` लेता है।
+राइट क्लिक, या दो-उंगली टैप। [`tap`](#tap) के नियमों और एरर के साथ `timeout` और
+`modifiers` लेता है।
 
 #### `longPress`
 
 ```ts
-/** Long-presses exactly one matching actionable node. */
 longPress(options?: LongPressOptions): Promise<void>;
 ```
 
@@ -769,14 +1185,13 @@ await screen.getByText('Design review').longPress({ duration: 800 });
 - `duration` दबाए रखने का समय है, 100 से 10000 ms तक इंटीजर। बाकी कुछ भी
   `INVALID_ARGUMENT` है।
 - इसके बिना इंजन का डिफ़ॉल्ट लागू होता है: ब्राउज़र इंजन पर 500 ms, मोबाइल इंजन
-  पर एक सेकंड (React Native `Pressable` के `delayLongPress` के पार)।
+  पर एक सेकंड।
 
 #### `fill`
 
 इनपुट का मौजूदा कंटेंट बदलता है।
 
 ```ts
-/** Fills exactly one input. Secret values are never logged. */
 fill(value: string | Secret, options?: ActionOptions): Promise<void>;
 ```
 
@@ -785,12 +1200,28 @@ await screen.getByLabel('Email').fill('ada@example.test');
 await screen.getByLabel('Password').fill(credentials.user('member').password);
 ```
 
-`Secret` कॉल से ठीक पहले होस्ट पर रिज़ॉल्व होता है और कभी लॉग, रिपोर्ट, या मॉडल
-को नहीं भेजा जाता।
+`Secret` कभी लॉग, रिपोर्ट, या मॉडल को नहीं भेजा जाता।
+
+नेटिव iOS रनर पर अंक पास करें और फ़ील्ड को उन्हें फ़ॉर्मेट करने दें। दो या ज़्यादा
+अंकों (`0` से `9`) की स्ट्रिंग के लिए, जब तक फ़ील्ड सिक्योर न हो या वैल्यू
+`Secret` न हो, `fill` अंकों के बीच 80 ms इंतज़ार करता है। ऐप जो फ़ॉर्मेट की हुई
+वैल्यू दिखाता है उसे जाँचें।
+
+```ts
+const phone = screen.getByTestId('phone');
+await phone.fill('5551234567');
+await expect(phone).toHaveValue('(555) 123-4567');
+```
+
+अगर फ़ॉर्मेटर को ज़्यादा समय चाहिए, तो `clear()` के बाद ज़्यादा `delay` के साथ
+[`pressSequentially`](#presssequentially) इस्तेमाल करें।
+
+वेब पर चेकबॉक्स पर `fill()` या `clear()` कॉल करना या नंबर इनपुट में नॉन-न्यूमेरिक
+टेक्स्ट डालना `ACTION_FAILED` से फ़ेल होता है।
 
 <Note>
-`fill` सीधे वैल्यू सेट करता है और कोई कीबोर्ड इवेंट नहीं चलाता। `keydown` या
-`keyup` से जुड़ा ऑटोकम्प्लीट, सर्च-ऐज़-यू-टाइप बॉक्स, या मास्क्ड इनपुट इस पर
+वेब पर `fill` सीधे वैल्यू सेट करता है और कोई कीबोर्ड इवेंट नहीं चलाता। `keydown`
+या `keyup` से जुड़ा ऑटोकम्प्लीट, सर्च-ऐज़-यू-टाइप बॉक्स, या मास्क्ड इनपुट इस पर
 प्रतिक्रिया नहीं देता। उनके लिए [`pressSequentially`](#presssequentially) इस्तेमाल
 करें।
 </Note>
@@ -800,11 +1231,6 @@ await screen.getByLabel('Password').fill(credentials.user('member').password);
 इंजन के कीबोर्ड से टाइप करता है और मौजूदा कंटेंट में आगे जोड़ता है।
 
 ```ts
-/**
- * Focuses exactly one input and types `text` through the keyboard, one
- * character at a time, so the app receives key events. A `Secret` is
- * refused; it goes through `fill`.
- */
 pressSequentially(text: string, options?: PressSequentiallyOptions): Promise<void>;
 ```
 
@@ -816,9 +1242,6 @@ await screen.getByLabel('City').pressSequentially('War', { delay: 50 });
   कीबोर्ड कॉल में जाता है। इसके बिना पूरा टेक्स्ट एक ही कॉल में जाता है।
 - फ़ोकस, रुकावटें, और कीस्ट्रोक एक ही एक्शन डेडलाइन शेयर करते हैं: डेडलाइन पर
   रुकावट कट जाती है और उसके बाद कोई कैरेक्टर नहीं भेजा जाता।
-- यह [कीबोर्ड कॉन्ट्रैक्ट](/reference/engine#engine) पर निर्भर है: `type` को
-  टेक्स्ट वैसे ही देना चाहिए जैसे कोई इंसान टाइप करे, ताकि जहाँ प्लेटफ़ॉर्म में
-  कीबोर्ड इवेंट हों वहाँ वे ऐप तक पहुँचें।
 - `fill` की तरह स्टेप लोकेटर रिकॉर्ड करता है, टेक्स्ट नहीं।
 
 | क्या थ्रो होता है | कब |
@@ -830,7 +1253,6 @@ await screen.getByLabel('City').pressSequentially('War', { delay: 50 });
 #### `clear`
 
 ```ts
-/** Clears exactly one input. */
 clear(options?: ActionOptions): Promise<void>;
 ```
 
@@ -841,7 +1263,6 @@ await screen.getByLabel('Search').clear();
 #### `press`
 
 ```ts
-/** Sends one key to exactly one node. */
 press(key: string, options?: ActionOptions): Promise<void>;
 ```
 
@@ -865,7 +1286,6 @@ await screen.getByRole('textbox', 'Notes').press('ControlOrMeta+a');
 #### `check`
 
 ```ts
-/** Checks exactly one node. */
 check(options?: ActionOptions): Promise<void>;
 ```
 
@@ -877,10 +1297,24 @@ await screen.getByRole('checkbox', 'Remember me').check();
 में) पर उस लेबल के ज़रिए क्लिक होता है। क्लिक वाले पॉइंट के ऊपर कोई और चीज़ हो तो
 तब भी `ACTION_FAILED` आता है।
 
+जब चेक या अनचेक करने से उसका अपना पॉपअप टैब बंद हो जाए, तो नेटिव चेकबॉक्स या
+रेडियो जो चाही गई स्टेट में पहुँचे उसके लिए `check()` और `uncheck()` Chromium और
+WebKit पर पास हो जाते हैं। Firefox पर पॉपअप टैब बंद होते समय या हर ब्राउज़र में
+कस्टम ARIA `checkbox`, `switch`, और `radio` कंट्रोल पर वे `ACTION_FAILED` से फ़ेल
+होते हैं, इसलिए इसकी जगह `click()` इस्तेमाल करें।
+
+डिवाइस पर, जिस टॉगल का लेबल या बाउंड्स स्टेट के साथ बदलते हों उसे एक यूनीक टेस्ट
+id दें ताकि उसकी नई स्टेट की पुष्टि हो सके, और जो टॉगल बदलने से पहले कन्फ़र्मेशन
+माँगे उस पर `tap()` इस्तेमाल करें।
+
+| क्या थ्रो होता है | कब |
+| --- | --- |
+| `ACTION_FAILED` | क्लिक या टैप के बाद टाइमआउट से पहले कंट्रोल की चेक्ड स्टेट नहीं बदली। एक जैसे दिखने वाले कंट्रोल के बीच मौजूद डिवाइस कंट्रोल, या ऐसा कंट्रोल जिसे टैप के बाद रीड न ढूँढ सके, बिना पुष्टि के पास हो जाता है; सिर्फ़ वही फ़ेल होता है जो पुरानी स्टेट में मिले (जिसमें उसकी जगह लेने वाला एक जैसा कंट्रोल या उसी टेस्ट id वाला कंट्रोल शामिल है)। |
+| `UNSUPPORTED_CAPABILITY` | डिवाइस पर मैच हुए टॉगल में कोई चेक्ड स्टेट नहीं है, इसलिए टैप उसे बिना जाने पलट देता। टैप से पहले थ्रो होता है। |
+
 #### `uncheck`
 
 ```ts
-/** Unchecks exactly one node. */
 uncheck(options?: ActionOptions): Promise<void>;
 ```
 
@@ -890,12 +1324,12 @@ await screen.getByRole('checkbox', 'Remember me').uncheck();
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `ACTION_FAILED` | चेक्ड नेटिव रेडियो बटन, जिसे उसके ग्रुप का दूसरा रेडियो ही अनचेक कर सकता है। |
+| `ACTION_FAILED` | चेक्ड रेडियो बटन (वेब पर नेटिव; डिवाइस पर कोई भी रेडियो), जिसे उसके ग्रुप का दूसरा रेडियो ही अनचेक कर सकता है, या ऐसा कंट्रोल जिसकी चेक्ड स्टेट क्लिक या टैप के बाद टाइमआउट से पहले नहीं बदली। एक जैसे दिखने वाले कंट्रोल के बीच मौजूद डिवाइस कंट्रोल, या ऐसा कंट्रोल जिसे टैप के बाद रीड न ढूँढ सके, बिना पुष्टि के पास हो जाता है; सिर्फ़ वही फ़ेल होता है जो पुरानी स्टेट में मिले (जिसमें उसकी जगह लेने वाला एक जैसा कंट्रोल या उसी टेस्ट id वाला कंट्रोल शामिल है)। |
+| `UNSUPPORTED_CAPABILITY` | डिवाइस पर मैच हुए टॉगल में कोई चेक्ड स्टेट नहीं है, इसलिए टैप उसे बिना जाने पलट देता। टैप से पहले थ्रो होता है। |
 
 #### `selectOption`
 
 ```ts
-/** Selects one option from exactly one control. */
 selectOption(value: SelectOption, options?: ActionOptions): Promise<void>;
 ```
 
@@ -911,11 +1345,11 @@ await screen.getByLabel('Plan').selectOption({ value: 'pro' });
 | क्या थ्रो होता है | कब |
 | --- | --- |
 | `INVALID_ARGUMENT` | एक कॉल में एक से ज़्यादा ऑप्शन: ऐरे, या इन key में से एक से ज़्यादा वाला ऑब्जेक्ट। नेगेटिव या दशमलव `index` भी। इंजन के चलने से पहले थ्रो होता है। |
+| `ACTION_FAILED` | वेब पर, टाइमआउट पर सेलेक्ट में तब भी मैच होने वाला ऑप्शन नहीं है। एरर गायब लेबल, वैल्यू, या इंडेक्स का नाम बताता है। |
 
 #### `focus`
 
 ```ts
-/** Focuses exactly one node. */
 focus(options?: ActionOptions): Promise<void>;
 ```
 
@@ -926,7 +1360,6 @@ await screen.getByLabel('Email').focus();
 #### `blur`
 
 ```ts
-/** Removes focus from exactly one node if it is focused. */
 blur(options?: ActionOptions): Promise<void>;
 ```
 
@@ -939,7 +1372,6 @@ await screen.getByLabel('Email').blur();
 #### `hover`
 
 ```ts
-/** Hovers over exactly one matching actionable node. */
 hover(options?: ActionOptions): Promise<void>;
 ```
 
@@ -950,7 +1382,6 @@ await screen.getByRole('button', 'Account').hover();
 #### `setInputFiles`
 
 ```ts
-/** Sets the files of exactly one file input, or of a control that opens a file chooser; paths resolve from the project root, payloads supply bytes in memory, and an empty array clears the input. */
 setInputFiles(files: string | readonly string[] | FilePayload | readonly FilePayload[], options?: ActionOptions): Promise<void>;
 ```
 
@@ -962,29 +1393,33 @@ await screen.getByLabel('Receipt').setInputFiles({
 await screen.getByLabel('Receipt').setInputFiles([]);
 ```
 
-सिर्फ़ वेब। सिर्फ़ `FilePayload` की फ़ील्ड वाला प्लेन ऑब्जेक्ट पास करें:
-`name: string`, `mimeType: string`, और `buffer: Buffer`। एक पेलोड या पेलोड का
-ऐरे पास करें; एक ऐरे में पाथ और पेलोड न मिलाएँ। कुल पेलोड साइज़ 50 MiB से कम
-होना चाहिए। बड़ी फ़ाइलों के लिए पाथ इस्तेमाल करें अगर टारगेट उस साइज़ की फ़ाइल
-ट्रांसफ़र सपोर्ट करता हो। खाली ऐरे इनपुट साफ़ करता है और `input` और `change`
-चलाता है। फ़ाइल चूज़र खोलने वाला बटन भी यही इनपुट स्वीकार करता है।
+सिर्फ़ वेब। पाथ प्रोजेक्ट रूट के सापेक्ष रिज़ॉल्व होता है। सिर्फ़ `FilePayload` की
+फ़ील्ड वाला प्लेन ऑब्जेक्ट पास करें: `name: string`, `mimeType: string`, और
+`buffer: Buffer`। एक पेलोड या पेलोड का ऐरे पास करें; एक ऐरे में पाथ और पेलोड न
+मिलाएँ। कुल पेलोड साइज़ 50 MiB से कम होना चाहिए। बड़ी फ़ाइलों के लिए पाथ इस्तेमाल
+करें अगर टारगेट उस साइज़ की फ़ाइल ट्रांसफ़र सपोर्ट करता हो। खाली ऐरे इनपुट साफ़
+करता है और `input` और `change` चलाता है। फ़ाइल चूज़र खोलने वाला बटन भी यही इनपुट
+स्वीकार करता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
-| `INVALID_ARGUMENT` | खाली या गायब पाथ, ऐसी डायरेक्टरी का पाथ जिसे रनर सर्च न कर सके, इनवैलिड पेलोड, मिले हुए पाथ और पेलोड, या कुल 50 MiB या ज़्यादा के पेलोड। |
+| `INVALID_ARGUMENT` | खाली या गायब पाथ, ऐसी डायरेक्टरी का पाथ जिसे रनर सर्च न कर सके, इनवैलिड पेलोड, मिले हुए पाथ और पेलोड, या कुल 50 MiB या ज़्यादा के पेलोड। बिना `multiple` वाले इनपुट को कई फ़ाइलें पास करना भी इसी कोड से फ़ेल होता है। |
 | `UNSUPPORTED_CAPABILITY` | डिवाइस पर, या ऐसे इंजन पर पेलोड जो `setInputFilePayloads` डिक्लेयर न करे। |
 | `ACTION_FAILED` | ऐसा बटन जो कोई फ़ाइल चूज़र नहीं खोलता। |
 
 #### `dragTo`
 
 ```ts
-/** Drags exactly one node to exactly one target. */
 dragTo(target: Locator, options?: ActionOptions): Promise<void>;
 ```
 
 ```ts
 await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'));
 ```
+
+टचस्क्रीन एम्युलेशन चालू होने पर ([वेब](/reference/web#touchscreen),
+[Electron](/reference/electron#touchscreen)), `dragTo` टच इवेंट भेजता है और
+HTML ड्रैग एंड ड्रॉप (`draggable="true"`) शुरू नहीं करता।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
@@ -993,7 +1428,6 @@ await screen.getByText('Design review').dragTo(screen.getByRole('region', 'Done'
 #### `scrollIntoView`
 
 ```ts
-/** Scrolls exactly one node into view. */
 scrollIntoView(options?: ActionOptions): Promise<void>;
 ```
 
@@ -1001,22 +1435,61 @@ scrollIntoView(options?: ActionOptions): Promise<void>;
 await screen.getByRole('contentinfo').scrollIntoView();
 ```
 
+डिवाइस पर यह अपने स्क्रॉल कंटेनर के ऊपरी या निचले किनारे पर कटे एलिमेंट को बीच
+की तरफ़ ड्रैग करता है ([मोबाइल स्क्रॉलिंग](/reference/mobile#scrolling))।
+
 #### `swipe`
 
 ```ts
-/** Performs a swipe scoped to exactly one node. */
 swipe(options: SwipeOptions & ActionOptions): Promise<void>;
 ```
 
 ```ts
-await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
+await screen.getByTestId('feed').swipe({ direction: 'down', distance: 0.25 });
 ```
 
-यह [`screen.swipe`](#screen-swipe) की तरह `{ direction, momentum? }` लेता है,
-और साथ में `timeout` भी (जिसे `screen.swipe` मना करता है)। इसका `{ from, to }`
-रूप नहीं है।
+[`screen.swipe`](#screen-swipe) के दिशा वाले ऑप्शन और साथ में `timeout` लेता है,
+बिना `{ from, to }` रूप के। `distance` स्वाइप एक्सिस पर एलिमेंट के साइज़ का अंश
+होता है। डिवाइस पर ड्रैग एलिमेंट के पार चलता है। वेब और Electron पर यह एलिमेंट
+के ऊपर व्हील इवेंट भेजता है, या टचस्क्रीन एम्युलेशन चालू होने पर
+([वेब](/reference/web#touchscreen), [Electron](/reference/electron#touchscreen))
+उसके पार टच ड्रैग भेजता है।
+
+#### `scrollTo`
+
+```ts
+scrollTo(edge: ScrollEdge, options?: ActionOptions): Promise<void>;
+```
+
+```ts
+await screen.getByTestId('feed').scrollTo('bottom');
+await screen.getByRole('list', 'Photos').scrollTo('right');
+```
+
+इस नोड को, या उसके सबसे करीबी पैरेंट को जो उस किनारे की एक्सिस पर स्क्रॉल करता
+है, किनारे तक स्क्रॉल करता है। डिवाइस पर यह नोड के बॉक्स के अंदर ड्रैग करता है,
+इसलिए रो के बजाय खुद लिस्ट को लोकेट करें। बाकी बातें
+[`screen.scrollTo`](#screen-scrollto) में बताई गई हैं।
+
+</Fold>
 
 ### लोकेटर रीड
+
+रीड [मैच नियम](#match-rules) मानते हैं। `count`, `all`, और `allTextContents`
+स्नैपशॉट लेते हैं और इंतज़ार नहीं करते।
+
+सिक्योर फ़ील्ड पर `textContent`, `inputValue`, `getAttribute`, और
+`allTextContents` `POLICY_DENIED` थ्रो करते हैं, जैसे मिलते-जुलते
+[`expect` मैचर](/reference/expect#secure-fields) करते हैं। वहाँ `isEnabled`,
+`isDisabled`, `isChecked`, और `boundingBox` की इजाज़त है, और `screenshot` फ़ील्ड
+को मास्क करता है।
+
+वेब पर, `inputValue`, `isEnabled`, `isDisabled`, और `isChecked`, तथा मिलते-जुलते
+`expect` मैचर, एक्शन और Playwright की तरह `<label>` को उस कंट्रोल के रूप में
+पढ़ते हैं जिसे वह लेबल करता है और बटन के अंदर के एलिमेंट को उस बटन के रूप में।
+सिक्योर फ़ील्ड के लेबल में पढ़ने के लिए कोई वैल्यू नहीं होती।
+
+<Fold>
 
 | मेथड | रिटर्न |
 | --- | --- |
@@ -1035,22 +1508,12 @@ await screen.getByTestId('feed').swipe({ direction: 'down', momentum: 'slow' });
 | [`allTextContents`](#alltextcontents) | `Promise<string[]>` |
 | [`waitFor`](#waitfor) | `Promise<void>` |
 
-रीड [मैच नियम](#match-rules) मानते हैं। `count`, `all`, और `allTextContents`
-स्नैपशॉट लेते हैं और इंतज़ार नहीं करते।
-
-सिक्योर फ़ील्ड पर `textContent`, `inputValue`, `getAttribute`, और
-`allTextContents` `POLICY_DENIED` थ्रो करते हैं, जैसे मिलते-जुलते
-[`expect` मैचर](/reference/expect#secure-fields) करते हैं। वहाँ `isEnabled`,
-`isDisabled`, `isChecked`, और `boundingBox` की इजाज़त है, और `screenshot` फ़ील्ड
-को मास्क करता है।
-
 #### `textContent`
 
 नोड का रेंडर किया हुआ टेक्स्ट पढ़ता है, जहाँ व्हाइटस्पेस सिंगल स्पेस में बदल
 जाता है।
 
 ```ts
-/** Reads normalized text once a match exists, without retrying for a particular value. */
 textContent(): Promise<string | null>;
 ```
 
@@ -1063,11 +1526,13 @@ const message = await screen.getByRole('alert').textContent();
   `<br>` स्पेस पढ़ा जाता है।
 - जो नोड खुद रेंडर न हो (जैसे `display: none` वाला), वह `innerText` की तरह अपना
   DOM टेक्स्ट पढ़ता है।
+- ओपन शैडो रूट जो टेक्स्ट रेंडर करता है वह Playwright के `toHaveText` की तरह
+  होस्ट के अपने चाइल्ड के बाद शामिल होता है। क्लोज़्ड रूट का टेक्स्ट शामिल नहीं
+  होता।
 
 #### `inputValue`
 
 ```ts
-/** Reads the current input value. */
 inputValue(): Promise<string>;
 ```
 
@@ -1079,7 +1544,8 @@ const email = await screen.getByLabel('Email').inputValue();
 पढ़ते हैं (न होने पर `on`), चाहे उसका चेक्ड स्टेट कुछ भी हो। स्टेट पढ़ने के लिए
 `isChecked()` इस्तेमाल करें।
 
-`inputValue()` रेंज विजेट को वैसे ही पढ़ता है जैसे
+`inputValue()` रेंज विजेट, या ऐसे `combobox`, `textbox`, या `searchbox` को जो
+नेटिव फ़ॉर्म कंट्रोल नहीं है, वैसे ही पढ़ता है जैसे
 [`toHaveValue`](/reference/expect#tohavevalue) पढ़ता है। Playwright का
 `inputValue()` ARIA विजेट पर थ्रो करता है।
 
@@ -1090,13 +1556,16 @@ const email = await screen.getByLabel('Email').inputValue();
 #### `getAttribute`
 
 ```ts
-/** Reads one attribute. */
 getAttribute(name: string): Promise<string | null>;
 ```
 
 ```ts
 const href = await screen.getByRole('link', 'Docs').getAttribute('href');
 ```
+
+नाम किसी भी लेटर केस में मैच होता है, ठीक जैसे पेज में HTML ऐट्रिब्यूट का नाम
+मैच होता है: `getAttribute('tabIndex')` `tabindex` पढ़ता है। जो नाम डॉक्यूमेंट
+मिक्स्ड केस में रखता है (जैसे SVG का `viewBox`), उसे उसी तरह लिखना होता है।
 
 डिवाइस पर, किसी नोड में ज़्यादा से ज़्यादा पाँच ऐट्रिब्यूट होते हैं:
 
@@ -1111,13 +1580,12 @@ const href = await screen.getByRole('link', 'Docs').getAttribute('href');
 - `class`: Android क्लास का नाम, या `XCUIElementType` प्रीफ़िक्स के बिना iOS
   एलिमेंट टाइप, जैसे `TextField` (जिसे Appium `type` के रूप में पढ़ता है)।
 - `content-desc`: सिर्फ़ Android। जब कंटेंट डिस्क्रिप्शन दिख रहे टेक्स्ट या हिंट के
-  बराबर हो, तो यह नहीं होता, क्योंकि agent-device इसे तभी रिपोर्ट करता है जब यह
-  अलग हो।
+  बराबर हो, तो यह नहीं होता।
 - `placeholder`: तब होता है जब प्लेटफ़ॉर्म कोई हिंट या प्लेसहोल्डर रिपोर्ट करे।
 
-जो iOS डिवाइस क्लाउड Appium पेज सोर्स देता है, वहाँ agent-device दोनों वैल्यू के
-लिए Appium के `name` पर लौट आता है। `name` आइडेंटिफ़ायर होता है, या एलिमेंट का
-कोई आइडेंटिफ़ायर न हो तो लेबल। इसलिए वहाँ `resource-id` और `label` में से हर एक
+जो iOS डिवाइस क्लाउड Appium पेज सोर्स देता है, वहाँ दोनों वैल्यू Appium के
+`name` पर लौट आती हैं। `name` आइडेंटिफ़ायर होता है, या एलिमेंट का कोई
+आइडेंटिफ़ायर न हो तो लेबल। इसलिए वहाँ `resource-id` और `label` में से हर एक
 दूसरे की वैल्यू लौटा सकता है: टेस्ट id वाला और बिना लेबल वाला एलिमेंट अपनी टेस्ट
 id को `label` के रूप में पढ़ता है। फ़ील्ड में भरा टेक्स्ट पढ़ने के लिए
 `inputValue()` इस्तेमाल करें।
@@ -1125,7 +1593,6 @@ id को `label` के रूप में पढ़ता है। फ़ी
 #### `isVisible`
 
 ```ts
-/** Reads current visibility. */
 isVisible(): Promise<boolean>;
 ```
 
@@ -1145,7 +1612,6 @@ const open = await screen.getByRole('dialog').isVisible();
 #### `isHidden`
 
 ```ts
-/** Reads current hidden or absent state, the negation of `isVisible`. */
 isHidden(): Promise<boolean>;
 ```
 
@@ -1162,7 +1628,6 @@ const gone = await screen.getByTestId('spinner').isHidden();
 #### `isEnabled`
 
 ```ts
-/** Reads current enabled state. */
 isEnabled(): Promise<boolean>;
 ```
 
@@ -1173,7 +1638,6 @@ const ready = await screen.getByRole('button', 'Pay').isEnabled();
 #### `isDisabled`
 
 ```ts
-/** Reads current disabled state, the negation of `isEnabled`. */
 isDisabled(): Promise<boolean>;
 ```
 
@@ -1191,7 +1655,6 @@ const blocked = await screen.getByRole('button', 'Pay').isDisabled();
 #### `isChecked`
 
 ```ts
-/** Reads current checked state. */
 isChecked(): Promise<boolean>;
 ```
 
@@ -1209,7 +1672,6 @@ const remembered = await screen.getByRole('checkbox', 'Remember me').isChecked()
 #### `boundingBox`
 
 ```ts
-/** Reads the current viewport-relative rectangle. */
 boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>;
 ```
 
@@ -1217,18 +1679,21 @@ boundingBox(): Promise<{ x: number; y: number; width: number; height: number } |
 const map = (await screen.getByRole('image', 'Map').boundingBox())!;
 ```
 
-बॉक्स CSS पिक्सल में होता है, और डिवाइस पर पॉइंट में (Android पर फ़िज़िकल पिक्सल)।
-जो नोड कोई बॉक्स लेआउट न करे (उस पर या किसी पैरेंट पर `display: none`), उसके लिए
-यह `null` होता है। `visibility: hidden` वाला नोड अपना बॉक्स बनाए रखता है।
+बॉक्स व्यूपोर्ट के सापेक्ष होता है — वेब पर CSS पिक्सल में, iOS और macOS पर पॉइंट
+में, और Android पर डिफ़ॉल्ट रूप से डेंसिटी-इंडिपेंडेंट पिक्सल (dp) में या
+[`coordinates: 'px'`](/reference/mobile#coordinates) के साथ फ़िज़िकल पिक्सल में।
+Android पर dp में बॉक्स लेआउट की dp वैल्यू से dp के एक अंश तक अलग हो सकता है
+क्योंकि Android पूर्ण फ़िज़िकल पिक्सल रिपोर्ट करता है (जैसे 2.625 डेंसिटी पर 100
+dp ऊँचाई के लिए 100.19)। Android साइज़ की तुलना `toBeCloseTo(value, 0)` जैसे
+टॉलरेंस के साथ करें। जो नोड कोई बॉक्स लेआउट न करे (उस पर या किसी पैरेंट पर
+`display: none`), उसके लिए यह `null` होता है। `visibility: hidden` वाला नोड
+अपना बॉक्स बनाए रखता है। वेब पर स्ट्रोक किए गए SVG आकार के बॉक्स में Playwright
+की तरह उसका स्ट्रोक शामिल होता है, इसलिए `stroke-width="12"` वाली हॉरिज़ॉन्टल
+`<line>` 12 पिक्सल ऊँची होती है।
 
 #### `screenshot`
 
 ```ts
-/**
- * Captures a redacted screenshot of the one match and returns its absolute
- * path. The match is scrolled into view first; one larger than the viewport
- * keeps the part inside it.
- */
 screenshot(label?: string): Promise<string>;
 ```
 
@@ -1236,16 +1701,16 @@ screenshot(label?: string): Promise<string>;
 const card = await screen.getByTestId('order-summary').screenshot('summary');
 ```
 
-- यह फ़ाइल वही है जो [`app.screenshot`](/reference/app#screenshot) सेव करता है,
+- यह फ़ाइल वही है जो [`screen.screenshot`](#screen-screenshot) सेव करता है,
   मैच के बॉक्स पर काटी हुई: `screenshots/` के अंदर अटेम्प्ट आर्टिफ़ैक्ट, उसी
   मास्किंग और पिक्सल डेंसिटी के साथ।
 - `label` स्टेप के नाम और फ़ाइल के नाम में जुड़ता है।
+- यह फ़ाइल का एब्सोल्यूट पाथ लौटाता है।
+- मैच को पहले व्यूपोर्ट में स्क्रॉल किया जाता है। व्यूपोर्ट से बड़ा मैच उसका
+  अंदर वाला हिस्सा रखता है।
 - यह मैच के दिखने, और कैप्चर के दौरान उसके बॉक्स और व्यूपोर्ट के स्थिर रहने का
   इंतज़ार करता है। पेज जिस मैच को व्यूपोर्ट से बाहर खिसका दे उसे वापस स्क्रॉल
   किया जाता है।
-- इंजन का स्क्रीनशॉट व्यूपोर्ट का PNG होना चाहिए, जैसे वेब, मोबाइल, और डेस्कटॉप
-  इंजन का होता है।
-- `list` रिपोर्टर फ़ाइल का नाम अपनी `Screenshots` रो में दिखाता है।
 
 | क्या थ्रो होता है | कब |
 | --- | --- |
@@ -1254,12 +1719,11 @@ const card = await screen.getByTestId('order-summary').screenshot('summary');
 | `LOCATOR_AMBIGUOUS` | एक से ज़्यादा मैच। |
 | `ACTION_FAILED`, `ENGINE_FAILURE` | स्क्रॉल या कैप्चर फ़ेल या टाइमआउट हो गया, जैसे वेब पर लगातार एनीमेट होने वाला मैच। |
 | `UNSUPPORTED_CAPABILITY` | इंजन स्क्रीनशॉट नहीं लेता, या PNG के अलावा कुछ लिखता है। |
-| `POLICY_DENIED` | iOS और Android पर स्क्रीन पर किसी सिक्योर फ़ील्ड के मास्क करने लायक बाउंड्स न मिलें। |
+| `POLICY_DENIED` | iOS और Android पर स्क्रीन पर किसी सिक्योर फ़ील्ड के मास्क करने लायक बाउंड्स न मिलें। Chromium में पेज का कोई फ़्रेम मास्क न हो सके, या स्क्रीनशॉट लेते समय पेज बदल जाए। पूरा स्क्रीनशॉट रोक लिया जाता है। |
 
 #### `count`
 
 ```ts
-/** Counts current matches without auto-waiting. */
 count(): Promise<number>;
 ```
 
@@ -1274,7 +1738,6 @@ const rows = await screen.getByRole('row').count();
 क्वेरी को एक बार रिज़ॉल्व करता है, ताकि लूप हर रो पर काम कर सके।
 
 ```ts
-/** One `nth(i)` locator per current match, without auto-waiting; empty when nothing matches. */
 all(): Promise<Locator[]>;
 ```
 
@@ -1295,28 +1758,30 @@ for (const row of await screen.getByRole('row').all()) {
 #### `allTextContents`
 
 ```ts
-/** Reads the normalized text of every current match, without auto-waiting; empty when nothing matches. */
 allTextContents(): Promise<string[]>;
 ```
 
 ```ts
-expect(await screen.getByRole('listitem').allTextContents()).toEqual(['Alpha', 'Beta']);
+const rows = screen.getByRole('list', 'Items').getByRole('listitem');
+await screen.getByText('Items loaded').waitFor();
+const actual = await rows.allTextContents();
 ```
 
 - टेक्स्ट [`textContent`](#textcontent) की तरह पढ़ा जाता है।
 - यह न इंतज़ार करता है न ठीक-एक नियम लगाता है: [`all`](#all) की तरह शून्य मैच पर
   खाली ऐरे।
-- टेक्स्ट जाँचने के लिए लूप के बजाय [`toHaveText([...])`](/reference/expect#locator-matchers)
-  इस्तेमाल करें।
+- रीड को उस लिस्ट या टेबल तक स्कोप करें जिसे आप जाँच रहे हैं। एक बार की रीड पूरी
+  लिस्ट को तभी कवर करती है जब सभी रो एक साथ मौजूद हों।
+- लोडिंग खत्म होने की पुष्टि करने के लिए पेज का इंतज़ार करें। ऊपर के उदाहरण में
+  `Items loaded` आखिरी बैच के बाद ही दिखता है।
+- जब क्रम मायने रखे तो [`toHaveText([...])`](/reference/expect#tohavetext-and-tocontaintext)
+  इस्तेमाल करें। किसी भी क्रम में ठीक, नॉर्मलाइज़्ड स्ट्रिंग की पूरी लिस्ट के लिए
+  [सॉर्ट की गई कॉपी की तुलना करें](/reference/expect#tohavetext-and-tocontaintext)
+  ताकि हर बार की मौजूदगी गिनी जाए।
 
 #### `waitFor`
 
 ```ts
-/**
- * Waits for the requested locator state, `visible` by default: `attached`
- * for one match, visible or not; `detached` for none; `hidden` for none or
- * a hidden one.
- */
 waitFor(options?: { state?: 'attached' | 'detached' | 'visible' | 'hidden'; timeout?: number }): Promise<void>;
 ```
 
@@ -1338,6 +1803,8 @@ await screen.getByTestId('spinner').waitFor({ state: 'hidden' }); // default sta
 | `LOCATOR_NOT_FOUND` | टाइमआउट खत्म हो जाए। |
 | `LOCATOR_AMBIGUOUS` | हर स्टेट में, एक से ज़्यादा मैच। |
 | `INVALID_ARGUMENT` | कोई दूसरा स्टेट, या `state` और `timeout` के अलावा कोई ऑप्शन key; कुछ भी रिज़ॉल्व होने से पहले थ्रो होता है। |
+
+</Fold>
 
 ## मैच नियम
 
@@ -1362,3 +1829,4 @@ await screen.getByTestId('spinner').waitFor({ state: 'hidden' }); // default sta
 
 [`expect`](/reference/expect) लोकेटर के स्टेट का इंतज़ार करता है।
 [`browser`](/reference/web) फ़िक्स्चर CSS लोकेटर और फ़्रेम जोड़ता है।
+[`context`](/reference/context) में टेस्ट की बाकी स्क्रीन होती हैं।

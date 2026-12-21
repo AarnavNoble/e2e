@@ -30,8 +30,8 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode та інші агенти, що читають `.agents/skills` |
 | `.claude/skills/e2e/` | Claude Code. Посилання на `.agents/skills/e2e/`, якщо встановлено обидва варіанти. |
 
-Команда `init` записує туди `SKILL.md` і тематичні довідки, а
-[`e2e upgrade`](/reference/cli#e2e-upgrade) підтримує їх в актуальному стані.
+Команда `init` записує туди `SKILL.md`, а
+[`e2e upgrade`](/reference/cli#e2e-upgrade) підтримує його в актуальному стані.
 `init` також додає вказівку в `AGENTS.md` (і в `CLAUDE.md` зі шляхом
 `.claude/skills`), створюючи файл за потреби, щоб промпт на кшталт «додай тест
 для оформлення замовлення» одразу підхоплював скіл:
@@ -41,10 +41,11 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 ```
 
 Без `init` встановіть скіл командою `npx skills add e2e-inc/e2e` і додайте цей
-рядок вручну або виведіть скіл командою `npx e2e guide [topic]`. Пакет також
-постачає цю документацію офлайн у `node_modules/e2e/docs/`.
+рядок вручну або читайте `node_modules/e2e/skills/e2e/SKILL.md` напряму. Скіл
+містить неочевидні правила й посилається на повну документацію, яка постачається
+офлайн у `node_modules/e2e/docs/`.
 
-У Claude Code, Codex і Cursor усі чотири e2e скіли можна також встановити як
+У Claude Code, Codex і Cursor обидва e2e скіли та MCP сервер можна також встановити як
 [плагін](/reference/cli#plugins-and-skill-registries), а pnpm уміє
 [створювати посилання на скіл](/reference/cli#skills-linked-by-pnpm) замість
 зберігання копії.
@@ -147,12 +148,13 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 однієї цілі та перевірка результату наприкінці.
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -173,10 +175,10 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
   потрібний елемент, а `expect` повторює перевірку до завершення тайм-ауту.
 - **Окрема сесія для кожного користувача й жодних секретів у тесті.**
   [Підготовчий тест](/authentication) виконує вхід через
-  `credentials.user(name)` і зберігає сесію цього користувача. Сценарій на
-  кшталт чату додає другого користувача через
-  [`context.create()`](/reference/context#create), починаючи з його збереженої
-  сесії.
+  `credentials.user(name)` і зберігає сесію цього користувача. Тест чату
+  передає `sessions: ['reviewer']` у своїх параметрах і відновлює сесію другого
+  користувача викликом
+  [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch).
 
 Під час допрацювання агент запускає лише той тест, який редагує, за номером
 рядка, наприклад `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`,
@@ -205,10 +207,11 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 - **Сам екран збою.** Виклик `open_session {test: "tests/checkout.e2e.ts:12"}`
   [запускає тест у сесії](/reference/mcp#running-a-test) і зупиняється на місці
   збою. Агент одразу виправляє потрібний рядок на цьому ж екрані.
-- **Окремі виклики моделі.** Агент перезапускає тест із `--ai-trace --no-cache`
-  і читає вивід через [unbox-ai](/debugging#agent-steps), ніколи не відкриваючи
-  сирий `ai-trace.json`: він дублює промпти між ходами й може займати кілька
-  мегабайтів.
+- **Окремі виклики моделі.** Якщо встановлено `@e2e-dev/otel`, агент
+  перезапускає тест із `--ai-trace --no-cache` і читає
+  [спани OpenTelemetry](/reference/cli#output) в `ai-trace.json` за допомогою
+  `jq`. Він ніколи не читає сирий файл, бо той дублює промпти між ходами й може
+  займати кілька мегабайтів.
 
 ## Генерація скілу перевірки для вашого застосунку
 
@@ -219,7 +222,8 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 `npx skills add e2e-inc/e2e --skill create-verification-skill`, а потім
 попросіть агента виконати `/create-verification-skill`. Після встановлення
 через плагін він викликається як `/e2e:create-verification-skill` у Claude Code
-та `$e2e:create-verification-skill` у Codex.
+та `$e2e:create-verification-skill` у Codex. Скіл задає
+`disable-model-invocation: true`, тож завантажується лише під час явного виклику.
 
 Згенерований скіл містить команди запуску й перевірки doctor із вашого конфігу,
 два способи керувати застосунком (живу сесію `e2e mcp` і тест), перелік
@@ -231,24 +235,24 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 
 ## Міграція наявного набору тестів
 
-Скіл `migrate-to-e2e` переносить набір тестів із Playwright, Cypress, Selenium,
-Appium, Detox, Maestro, XCUITest або TesterArmy на e2e по одній частині за
-сесію, поки старий набір і далі працює. Див.
+`e2e` скіл вказує агенту прямо на вбудований у ранер посібник із міграції в
+`node_modules/e2e/docs/migrate/` і залишає старий набір працювати поруч із e2e,
+поки ви переносите тести частину за частиною. Див.
 [Міграція набору тестів агентом](/migrate#let-an-agent-migrate-the-suite).
 
 ## Робота з десктопним застосунком
 
-Скіл `desktop-computer-use` дає агенту змогу працювати з нативним застосунком
-на вашому комп'ютері замість вас, наприклад «відкрий калькулятор і обчисли
-12 × 34». Агент відкриває застосунок через `e2e mcp` без проєкту й конфігу,
-зчитує його елементи керування як текст з accessibility-дерева та взаємодіє з
-ними. У більшості застосунків ваш курсор і клавіатура при цьому залишаються
-вільними. Встановіть скіл через плагін або командою
-`npx skills add e2e-inc/e2e --skill desktop-computer-use`. Він працює на тих
-самих системах, що й [десктопний рушій](/desktop), а перша сесія підкаже
-агенту один раз встановити рушій у `~/.e2e/engines`.
+Якщо `e2e mcp` зареєстровано (через плагін або конфігурацію клієнта), агент
+може працювати з нативним застосунком на вашому комп'ютері без проєкту й
+конфігу e2e, наприклад «відкрий калькулятор і обчисли 12 x 34». Інструкції MCP
+сервера вказують агенту викликати
+`open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`, зчитати
+елементи керування як текст з accessibility-дерева та взаємодіяти з ними. У
+більшості застосунків ваш курсор і клавіатура при цьому залишаються вільними.
+Це працює на тих самих системах, що й [десктопний рушій](/desktop), а перша
+сесія підкаже агенту один раз встановити рушій у `~/.e2e/engines`.
 
-Скіл добре підходить для застосунків, інтерфейс яких складається з елементів
+Такий підхід добре підходить для застосунків, інтерфейс яких складається з елементів
 керування: кнопок, списків, форм та екранів налаштувань. Вміст, який застосунок
 малює самостійно, скажімо сітка клітинок таблиці чи полотно графічного
 редактора, не потрапляє в accessibility-дерево. На macOS фоновий застосунок

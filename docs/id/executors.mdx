@@ -281,21 +281,20 @@ pertamanya, apa pun nilai `mutates`-nya: tool dengan nama lain, tool dari
 `extend({ tools })`, pemanggilan `ctx.budgets.runTool` biasa, atau tool lain
 yang ditambahkan ke `createToolLoopExecutor`. Agent dengan executor kustom tidak
 memiliki `tools` terkonfigurasi, jadi hanya tool `agent.act` yang dapat cocok.
-Rilis sebelumnya hanya meninggalkan celah untuk pemanggilan `mutates: true` dan
-memutar ulang langkah dengan tool loop kustom secara utuh. Entri diberi kunci
-berdasarkan agent terkonfigurasi dan konteksnya, bukan executor, sehingga
-mengganti executor agent tetap mempertahankan entrinya.
+Entri diberi kunci berdasarkan agent terkonfigurasi dan konteksnya, bukan
+executor, sehingga mengganti executor agent tetap mempertahankan entrinya.
 
 ## Mengendalikan halaman sendiri
 
 Gunakan `ctx.actions` dalam executor kustom. `ctx`-nya menggambarkan langkah
 agent dan tidak menyediakan halaman Playwright.
 
-Untuk akses Playwright langsung di dalam tes, teruskan `context` milik tes ke
-[`surfaceOf(context)`](/reference/web#surfaceof). Satu engine dapat melayani
-beberapa context sekaligus, sehingga engine saja tidak cukup untuk menentukan
-halaman yang tepat. Pemanggilan Playwright langsung melewati otorisasi tindakan
-dan replay.
+Untuk akses Playwright langsung dalam tes di Firefox atau WebKit, teruskan
+`context` milik tes ke [`surfaceOf(context)`](/reference/web#surfaceof)
+(mengembalikan `undefined` di Chromium, yang mengendalikan browser langsung
+lewat CDP). Satu engine dapat melayani beberapa context sekaligus, sehingga
+engine saja tidak cukup untuk menentukan halaman yang tepat. Pemanggilan
+Playwright langsung melewati otorisasi tindakan dan replay.
 
 ## Kunci provider
 

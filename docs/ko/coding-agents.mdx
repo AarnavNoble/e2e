@@ -30,7 +30,7 @@ bunx e2e init
 | `.agents/skills/e2e/` | Codex, Cursor, OpenCode, 그리고 `.agents/skills`를 읽는 다른 에이전트 |
 | `.claude/skills/e2e/` | Claude Code. 둘 다 설치되면 `.agents/skills/e2e/`로의 심볼릭 링크입니다. |
 
-`init`은 여기에 `SKILL.md`와 주제 레퍼런스를 쓰고,
+`init`은 여기에 `SKILL.md`를 쓰고,
 [`e2e upgrade`](/reference/cli#e2e-upgrade)가 최신으로 유지합니다. 또한
 `AGENTS.md`(그리고 `.claude/skills` 경로로 `CLAUDE.md`)에 포인터를
 추가하고, 없으면 파일을 만듭니다. «체크아웃용 테스트 추가» 같은
@@ -41,10 +41,11 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 ```
 
 `init` 없이 쓰려면 `npx skills add e2e-inc/e2e`로 스킬을 설치하고 위
-줄을 직접 추가하거나, `npx e2e guide [topic]`으로 스킬을 출력하세요.
-패키지는 `node_modules/e2e/docs/`에도 이 문서를 오프라인으로 포함합니다.
+줄을 직접 추가하거나, `node_modules/e2e/skills/e2e/SKILL.md`를 직접
+읽으세요. 스킬은 잘 드러나지 않는 규칙을 담고 있으며
+`node_modules/e2e/docs/`에 오프라인으로 포함된 전체 문서를 가리킵니다.
 
-Claude Code, Codex, Cursor는 세 e2e 스킬을
+Claude Code, Codex, Cursor는 두 e2e 스킬과 MCP 서버를
 [플러그인](/reference/cli#plugins-and-skill-registries)으로도 설치할 수
 있고, pnpm은 복사본 대신 [스킬을 링크](/reference/cli#skills-linked-by-pnpm)할
 수 있습니다.
@@ -63,7 +64,9 @@ Claude Code, Codex, Cursor는 세 e2e 스킬을
 | PR에서 변경 보여 주기 | 설명만 | 영상을 녹화 |
 
 서버는 모델이 필요 없습니다. 캐시되지 않은 에이전트 스텝이 있는 테스트를
-에이전트가 실행할 때만 모델이 필요합니다.
+에이전트가 실행할 때만 모델이 필요합니다. 그 스텝을 코딩 에이전트 자체의
+로그인으로 실행하려면
+[코딩 에이전트 사용](/subscriptions#use-your-coding-agent)을 보세요.
 
 ### 서버 등록
 
@@ -141,12 +144,13 @@ Test line: await screen.getByRole("button", "Sign in").tap();
 목표를 향해 행동한 뒤, 마지막에 결과를 확인합니다.
 
 ```ts title="tests/shop.e2e.ts"
-import { test, expect } from 'e2e';
+import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
 
-test('filters the shop to items under $20', { session: 'customer' }, async ({ app, agent, screen }) => {
+test('filters the shop to items under $20', { session: 'customer' }, async ({ agent, screen }) => {
   const results = screen.getByRole('status', 'Results');
   const products = screen.getByRole('list', 'Products').getByRole('listitem');
-  await app.open('/shop');
+  await screen.navigate('/shop');
   await results.waitFor();
   await products.filter({ hasText: 'Leather Backpack, $90' }).waitFor();
 
@@ -167,9 +171,9 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
   동작은 타깃을 기다리며, `expect`는 타임아웃까지 재시도합니다.
 - **사용자마다 별도 세션, 테스트에 시크릿 없음.**
   [설정 테스트](/authentication)가 `credentials.user(name)`으로 로그인하고
-  그 사용자 세션을 저장합니다. 채팅 같은 플로우는
-  [두 번째 세션을 열고](/reference/context#create),
-  `launch({ secrets })`로 시크릿을 받습니다.
+  그 사용자 세션을 저장합니다. 채팅 테스트는 옵션에 `sessions: ['reviewer']`를
+  적고 [`launch({ name: 'reviewer', session: 'reviewer' })`](/reference/context#launch)로
+  두 번째 사용자의 세션을 복원합니다.
 
 반복하는 동안 에이전트는 수정 중인 테스트만 줄 번호로 실행합니다. 예:
 `npx e2e run tests/checkout.e2e.ts:3 --action-timeout 5000`. 잘못된
@@ -199,10 +203,11 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 - **실패한 화면 자체.** `open_session {test: "tests/checkout.e2e.ts:12"}`는
   [세션에서 테스트를 실행](/reference/mcp#running-a-test)하고 실패한
   곳에서 멈춥니다. 에이전트는 거기서 줄을 고칩니다.
-- **개별 모델 호출.** 에이전트는 `--ai-trace --no-cache`로 다시 실행하고
-  [unbox-ai](/debugging#agent-steps)로 출력을 읽습니다. 원본
-  `ai-trace.json`은 쓰지 마세요. 턴마다 프롬프트를 반복하고 수 메가바이트까지
-  커질 수 있습니다.
+- **개별 모델 호출.** `@e2e-dev/otel`이 설치되어 있으면 에이전트는
+  `--ai-trace --no-cache`로 다시 실행하고 `ai-trace.json`의
+  [OpenTelemetry 스팬](/reference/cli#output)을 `jq`로 조회합니다. 원본
+  파일은 절대 읽지 않습니다. 턴마다 프롬프트를 반복하고 수 메가바이트까지
+  커질 수 있기 때문입니다.
 
 ## 앱용 검증 스킬 생성
 
@@ -213,7 +218,8 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 `npx skills add e2e-inc/e2e --skill create-verification-skill`로 설치한 뒤
 에이전트에 `/create-verification-skill`을 요청하세요. 플러그인으로
 설치하면 Claude Code에서는 `/e2e:create-verification-skill`, Codex에서는
-`$e2e:create-verification-skill`입니다.
+`$e2e:create-verification-skill`입니다. `disable-model-invocation: true`를
+설정하므로 호출할 때만 불러옵니다.
 
 생성된 스킬은 설정의 실행·doctor 명령, 앱을 다루는 두 가지 방법
 (라이브 `e2e mcp` 세션과 테스트), 증명이 남기는 증거, 기능마다 `e2e explore`
@@ -224,11 +230,28 @@ test('filters the shop to items under $20', { session: 'customer' }, async ({ ap
 
 ## 기존 스위트 마이그레이션
 
-`migrate-to-e2e` 스킬은 Playwright, Cypress, Selenium, Appium, Detox,
-Maestro, TesterArmy 스위트를 세션마다 한 조각씩 e2e로 옮기며 기존
-스위트는 계속 돌립니다.
+`e2e` 스킬은 에이전트를 러너에 내장된 마이그레이션 가이드
+`node_modules/e2e/docs/migrate/`로 바로 안내하고, 한 조각씩 옮기는 동안 기존
+스위트도 e2e와 나란히 계속 돌립니다.
 [에이전트가 스위트를 마이그레이션하게 하기](/migrate#let-an-agent-migrate-the-suite)를
 보세요.
+
+## 데스크톱 앱 사용
+
+`e2e mcp`가 등록되어 있으면(플러그인이나 클라이언트 설정을 통해) 에이전트는
+e2e 프로젝트나 설정 없이도 컴퓨터의 네이티브 앱을 다룰 수 있습니다. 예를 들어
+«계산기를 열고 12 x 34를 계산해 줘» 같은 요청입니다. MCP 서버 지침은
+에이전트에 `open_session {engine: "@e2e-dev/desktop", app: {bundleId: "<app>"}}`를
+호출하고 접근성 트리에서 컨트롤을 텍스트로 읽어 조작하라고 안내하며, 대부분의
+앱에서 포인터와 키보드는 자유롭게 남습니다. [데스크톱 엔진](/desktop)이
+동작하는 곳에서 실행되며, 첫 세션에서 에이전트가 `~/.e2e/engines`에 엔진을 한
+번 설치하도록 안내합니다.
+
+버튼, 목록, 폼, 설정 화면처럼 컨트롤로 이루어진 앱에 잘 맞습니다. 스프레드시트
+셀 그리드나 디자인 캔버스처럼 앱이 직접 그리는 콘텐츠는 접근성 트리에
+없습니다. macOS에서는 백그라운드 앱이 굵게나 저장 같은 명령을 끄므로,
+에이전트가 문서를 편집할 때 앱을 앞으로 가져옵니다. 포인터는 자유롭지만,
+앱이 앞에 있는 동안 키보드 입력은 그 앱으로 갑니다.
 
 ## 다음
 

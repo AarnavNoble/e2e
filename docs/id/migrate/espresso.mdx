@@ -73,6 +73,17 @@ export default {
 } satisfies E2EConfig;
 ```
 
+Untuk mengulang onboarding tanpa memasang ulang APK, bersihkan data aplikasi
+yang terpasang sebelum peluncuran pertama. `context.storage.clear()` membiarkan
+aplikasi tertutup, sehingga peluncuran pertama dapat memakai Intent extra milik
+tes. Intent extra milik tes menggantikan `launchArguments` target, jadi sertakan
+extra apa pun yang masih Anda perlukan.
+
+```ts
+await context.storage.clear();
+await app.open({ launchArguments: { e2e: true, deviceId: 'test-device' } });
+```
+
 ## Tulis ulang satu tes
 
 Mulailah dengan alur end-to-end yang bergantung pada `IdlingResource` atau
@@ -316,7 +327,9 @@ laporan dan penyamaran secret.
 - [Locator](/reference/screen) bersifat ketat. Tindakan pada beberapa kecocokan
   gagal dengan `LOCATOR_AMBIGUOUS`. Persempit dengan `.filter()`, `.first()`,
   atau `.nth()`.
-- Perangkat tidak punya `test.setup` atau `{ session }`. Lihat
+- `test.setup` dan `{ session }` berfungsi di emulator dan perangkat Android
+  lokal dengan user 0 aktif serta build debuggable atau akses root. Perangkat
+  cloud memerlukan `DeviceProvider` yang mengimplementasikan `storage`. Lihat
   [apa yang berbeda dari web](/mobile#what-differs-from-the-web).
 
 ## Selanjutnya

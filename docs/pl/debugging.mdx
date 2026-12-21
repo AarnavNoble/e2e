@@ -69,12 +69,13 @@ Look at: `tests/todos.e2e.ts:15`
 
 ## Steps
 
-1. ✓ `app.open` `/todos` (37ms in beforeEach) — `tests/todos.e2e.ts:4`
+1. ✓ `screen.navigate` `/todos` (37ms in beforeEach) - `tests/todos.e2e.ts:4`
 2. ✓ `agent.act` "Add a todo named Milk." (429ms, 2 model calls) — `tests/todos.e2e.ts:12`
    - cache: no replay: nothing recorded for this step yet; recording saved (`.e2e/cache/1227d5a6….json`)
    - type "Milk" into textbox "New todo" (17ms)
    - press "Enter" on the focused field (5ms)
-   - ✗ network error: `POST /api/todos 500 Internal Server Error`
+   - ✗ `POST /api/todos` 500 (42ms)
+     - body: `{"error":"database unavailable"}`
    - screen: 6 changes since step 1 at `/todos`, 38 nodes
      - `added listitem "Milk Delete Milk" testid="todo"`
      - `added checkbox "Milk"`
@@ -129,7 +130,8 @@ wyścig między asercją a aplikacją.
 
 <a id="artifacts" /><a id="console-output" />
 
-Zrzut ekranu, ewentualne wideo i pobrane pliki to pliki w katalogu testu.
+Zrzut ekranu, ewentualne wideo, pobrane pliki oraz wpisy z konsoli
+aplikacji i nieprzechwycone błędy to pliki w katalogu testu.
 Wymienia je sekcja [Co zapisuje przebieg](/reference/config#what-a-run-captures).
 `console.log` w teście wypisuje tekst w trakcie jego działania, pod
 [nagłówkiem z nazwą testu](/reference/reporters#console-output).
@@ -206,8 +208,8 @@ przykład w każdej iteracji pętli.
 ```ts title="tests/checkout.e2e.ts"
 import { test } from '@e2e-dev/web';
 
-test('pays with a card', async ({ app, screen }) => {
-  await app.open('/checkout');
+test('pays with a card', async ({ screen }) => {
+  await screen.navigate('/checkout');
   await screen.pause();
 });
 ```
@@ -222,8 +224,9 @@ tak jak w trybie `--step`. Bez terminala wznów test poleceniem
 
 ## Sprawdź, co dostał model
 
-Uruchom ponownie krok `agent.act` albo `agent.assert` na żywo i zapisz, co
-zrobił agent:
+Zainstaluj [`@e2e-dev/otel`](/reference/cli#output) obok `ai@^7.1.4`, a
+potem uruchom ponownie krok `agent.act` albo `agent.assert` na żywo, żeby
+nagrać wywołania modelu.
 
 <CodeGroup>
 ```bash npm
@@ -243,9 +246,9 @@ bunx e2e run tests/todos.e2e.ts --no-cache --debug --ai-trace
 trwania, wywołania modelu, tokeny, udział prompt cache'u i koszt, jeśli
 dostawca go podaje. Zobacz [Wyjście trybu debug](/reference/cli#debug-output).
 
-`--ai-trace` zapisuje `.e2e/ai-trace.json` z każdym wywołaniem modelu.
-Odczytaj go narzędziem unbox-ai, jak pokazuje sekcja
-[Wyjście](/reference/cli#output), żeby zobaczyć prompty i wywołania
+`--ai-trace` zapisuje każde wywołanie modelu do `.e2e/ai-trace.json` jako
+span OpenTelemetry. Wyślij ten plik do backendu OpenTelemetry, jak pokazuje
+sekcja [Wyjście](/reference/cli#output), żeby zobaczyć prompty i wywołania
 narzędzi. Odtworzony krok nie wywołuje modelu i nie zostawia AI trace'a,
 więc `--no-cache` zapisuje trace całego scenariusza i wyklucza nieaktualne
 [nagranie](/cache). Strona [Jak działają kroki agenta](/agent-steps)

@@ -1,6 +1,6 @@
 ---
 title: Panduan cepat
-description: Siapkan e2e dengan satu prompt untuk coding agent atau ikuti langkah-langkahnya.
+description: "Siapkan e2e dengan coding agent atau npx e2e init. Pilih langganan yang ada, provider lain, atau locator saja sebelum menulis tes pertama Anda."
 "og:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 "twitter:image": "https://e2e.com/docs/images/og/quickstart.png?v=4a3569d569"
 ---
@@ -12,12 +12,12 @@ import { VideoCard } from '../snippets/video-card.jsx';
 
 export const setupPrompt = `Siapkan tes end-to-end e2e di proyek ini. Dokumentasi: \`https://e2e.com/docs/quickstart.md\`
 
-1. Jalankan \`npx e2e init --yes\` (atau perintah pnpm atau bun yang setara untuk proyek ini). Perintah ini menulis konfigurasi web yang menggunakan Vercel AI Gateway, tes contoh, skill e2e, baris pengarah ke skill di \`AGENTS.md\` dan \`CLAUDE.md\`, serta konfigurasi MCP. Belum ada yang diinstal.
-2. Baca skill e2e (\`npx e2e guide\` menampilkannya, sedangkan \`npx e2e guide <topic>\` menampilkan topik tertentu) lalu ikuti panduannya untuk setiap langkah di bawah.
-3. Arahkan target ke aplikasi ini. Untuk aplikasi web, tetapkan URL dan perintah untuk menjalankan server development. Untuk aplikasi iOS atau Android, ganti @e2e-dev/web dengan @e2e-dev/mobile dan sesuaikan tes contoh untuk engine mobile.
-4. Tanyakan model yang ingin saya gunakan untuk langkah agent: langganan ChatGPT, GitHub Copilot, OpenCode Console, atau SuperGrok, API key, atau model lokal. Konfigurasikan model tersebut dengan paket providernya. Jika perlu masuk, berikan perintah \`npx e2e login\` dan tunggu sampai saya mengonfirmasi.
-5. Instal dependensi, jalankan tes contoh, lalu perbaiki masalah konfigurasi sampai tes berhasil.
-6. Tulis satu tes untuk alur pengguna terpenting di aplikasi ini, jalankan, lalu perbaiki sampai berhasil.`;
+1. Pertahankan provider yang saya pilih atau konfigurasikan. Jika saya belum memilih, tanyakan login mana yang ingin digunakan (Claude Code, Codex, GitHub Copilot, atau langganan lain) sebelum menawarkan model lokal atau akses API. Berhenti dan tunggu jawaban saya sebelum menyiapkan atau menulis tes. Gunakan locator saja hanya atas permintaan eksplisit, meskipun tanpa API key.
+2. Untuk konfigurasi baru, jalankan \`npx e2e init --yes --gateway <id>\` (atau perintah pnpm atau bun yang setara). Pilih \`<id>\` dari \`e2e init --help\` atau \`--gateway none\` untuk locator saja. Tambahkan \`--engine mobile\` untuk iOS atau Android.
+3. Ikuti skill e2e (\`.agents/skills/e2e/SKILL.md\`, \`.claude/skills/e2e/SKILL.md\`, atau \`node_modules/e2e/skills/e2e/SKILL.md\`). Konfigurasikan provider jika perlu dan instal dependensi yang belum ada. Jika saya perlu masuk, tampilkan perintahnya dan tunggu saya.
+4. Arahkan target ke aplikasi ini. Untuk web, tetapkan URL dan perintah server development. Untuk mobile, sesuaikan contoh Settings ke aplikasi ini.
+5. Jalankan contoh dan perbaiki error penyiapan sampai lolos.
+6. Uji alur pengguna utama. Untuk langkah agent, utamakan \`agent.act\`. Verifikasi hasilnya dengan assertion locator dan jalankan tes sampai lolos.`;
 
 <VideoCard
   id="4_9z6QWShLc"
@@ -66,10 +66,11 @@ memerlukan Xcode dengan runtime simulator iOS, atau Android SDK dengan emulator.
   ```
   </CodeGroup>
 
-  Pilih **Web (Playwright)** atau **Mobile (iOS/Android)**, lalu pilih
-  langganan, provider model, atau **Skip for now** untuk tes tanpa AI. Wizard akan
-  menulis konfigurasi dan tes contoh, menambahkan dependensi, serta menawarkan
-  penyiapan coding agent. File yang sudah ada tetap dipertahankan.
+  Pilih **Web** atau **Mobile**, lalu pilih langganan, provider model, atau
+  **Skip for now** untuk tes tanpa AI. Wizard akan menulis konfigurasi,
+  `tests/e2e-fixtures.ts` bertipe ([`createTest`](/reference/test#createtest)),
+  dan tes contoh, menambahkan dependensi, serta menawarkan penyiapan coding
+  agent. Konfigurasi dan tes yang sudah ada tetap dipertahankan.
 
   <Tabs>
     <Tab title="Web">
@@ -80,23 +81,31 @@ memerlukan Xcode dengan runtime simulator iOS, atau Android SDK dengan emulator.
     Konfigurasi ini menggunakan Vercel AI Gateway. Wizard akan mengatur provider yang Anda pilih.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('app opens', async ({ app, browser }) => {
-  await app.open('/');
-  await expect(browser.locator('body')).toBeVisible();
+test('app opens', async ({ screen }) => {
+  await screen.navigate('/');
+  await expect(screen.locator('body')).toBeVisible();
 });
 ```
     </Accordion>
@@ -110,20 +119,28 @@ test('app opens', async ({ app, browser }) => {
     `platform: 'android'` dan `app: { bundleId: 'com.android.settings' }`.
 
 ```ts title="e2e.config.ts"
-import type { E2EConfig } from 'e2e';
+import { defineConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 import { gateway } from 'ai';
 
-export default {
+export default defineConfig({
   agents: { default: { model: gateway('openai/gpt-6-luna-fast') } },
   targets: [{ name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'Settings' } }],
   workers: 1,
-} satisfies E2EConfig;
+});
+```
+
+```ts title="tests/e2e-fixtures.ts"
+import { createTest } from 'e2e';
+import config from '../e2e.config.js';
+
+export const test = createTest(config);
+export const { describe, beforeEach, afterEach, beforeAll, afterAll } = test;
 ```
 
 ```ts title="tests/example.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
 test('Settings opens', async ({ app, screen }) => {
   await app.open();
@@ -188,9 +205,11 @@ test('Settings opens', async ({ app, screen }) => {
 
   <ModelProvider show="env" />
 
-  Wizard menulis konfigurasi untuk Vercel AI Gateway, OpenRouter, dan
-  endpoint yang kompatibel dengan OpenAI. Untuk provider lain, ganti impor model
-  dan nilai `model` di `e2e.config.ts`, lalu gunakan `agent` sebagai `agents.default`:
+  Wizard menulis konfigurasi untuk Vercel AI Gateway, OpenRouter, endpoint yang
+  kompatibel dengan OpenAI, serta
+  [Claude Code dan Codex](/subscriptions#use-your-coding-agent). Untuk provider
+  lain, ganti impor model dan nilai `model` di `e2e.config.ts`, lalu gunakan
+  `agent` sebagai `agents.default`:
 
   <ModelProvider show="model" />
 
@@ -200,17 +219,18 @@ test('Settings opens', async ({ app, screen }) => {
 
 ### Tambahkan langkah agent
 
-Berikan satu [tujuan atomik](/core-concepts#goals) untuk setiap pemanggilan
-`agent.act`, lalu periksa hasilnya. Sesuaikan contoh ini dengan alur di aplikasi Anda:
+Berikan langkah-langkah menuju satu [tujuan](/core-concepts#goals) pada
+`agent.act`, lalu periksa hasilnya. Sesuaikan contoh ini dengan alur di aplikasi
+Anda:
 
 <Tabs>
   <Tab title="Web">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
-  await app.open('/');
+test('a visitor signs up for a trial', async ({ agent, screen }) => {
+  await screen.navigate('/');
 
   await agent.act('sign up for a free trial as {name} with email {email}', {
     params: { name: 'Ada Lovelace', email: 'ada@example.test' },
@@ -223,20 +243,21 @@ test('a visitor signs up for a trial', async ({ app, agent, screen }) => {
   </Tab>
   <Tab title="Mobile (iOS)">
 ```ts title="tests/agent.e2e.ts"
-import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
+import { test } from './e2e-fixtures.js';
 
-test('the agent opens General', async ({ agent, app, device }) => {
+test('the agent opens General', async ({ app, agent, screen }) => {
   await app.open();
   await agent.act('open {section} settings', { params: { section: 'General' } });
 
   await agent.assert('the General settings screen is showing');
-  await expect(device.locator('role=navigation-bar id=General')).toBeVisible();
+  await expect(screen.locator('role=navigation-bar id=General')).toBeVisible();
 });
 ```
 
-  `app.open()` membuka aplikasi dari awal. Tanpanya, tes dimulai dari keadaan
-  saat tes sebelumnya meninggalkan perangkat. `device.locator` menerima
+  Setiap tes meluncurkan aplikasi dari awal sebelum langkah pertamanya, sehingga
+  dimulai dengan bersih alih-alih melanjutkan dari posisi tes sebelumnya.
+  `screen.locator` menerima
   [selector agent-device](/mobile#control-the-device).
   </Tab>
 </Tabs>
@@ -264,23 +285,18 @@ alih-alih memutar ulang tindakan dari cache.
 
 ### Konfigurasikan proyek
 
-`e2e.config.ts` menyimpan berbagai opsi. Inilah opsi yang biasanya diubah
-setelah menjalankan `init`:
+`e2e.config.ts` menyimpan pengaturan proyek Anda. Sebagian besar proyek mengubah
+opsi berikut setelah `init`:
 
-| Tujuan | Tetapkan | Lihat |
-| --- | --- | --- |
-| arahkan ke aplikasi | `app.url`, atau `app.bundleId` di mobile | [Aplikasi yang diuji](/reference/config#the-app-under-test) |
-| jalankan aplikasi saat tes | `app.command` | [Mulai aplikasi](/web#starting-your-app) |
-| gunakan model | `agents.default.model` | [Model](/models) |
-| uji beberapa browser atau perangkat | satu entri `targets` untuk setiap browser atau perangkat, dengan `name` | [targets](/reference/config#targets) |
-| beri tes waktu lebih lama | `timeout`, `actionTimeout`, `assertionTimeout` | [timeout](/reference/config#timeout) |
-| coba ulang tes yang gagal | `retries`, `1` di CI | [retries](/reference/config#retries) |
-| jalankan tes secara paralel | `workers`, `1` di CI | [workers](/reference/config#workers) |
-| pilih file tes | `tests` | [tests](/reference/config#tests) |
-| simpan trace dan video | `trace`, `video` | [Perekaman](/reference/config#recording) |
-| tulis laporan JUnit | `reporters: ['list', 'junit']` | [reporters](/reference/config#reporters) |
-| masuk dan berikan API key | `credentials`, `secrets` | [Autentikasi](/authentication) |
-| tulis cache replay di CI | `cache: 'read-write'` | [Cache](/cache) |
+| Untuk | Tetapkan |
+| --- | --- |
+| mengarahkan ke aplikasi | [`app.url`](/reference/config#the-app-under-test), atau `app.bundleId` di mobile |
+| menjalankan aplikasi bersama eksekusi | [`app.command`](/web#starting-your-app) |
+| menggunakan model | [`agents.default.model`](/models) |
+| menguji beberapa browser atau perangkat | satu entri [`targets`](/reference/config#targets) masing-masing |
+
+[Referensi konfigurasi](/reference/config) mencantumkan setiap key, seperti
+batas waktu, percobaan ulang, worker, perekaman, dan reporter.
 
 <Accordion title="Contoh konfigurasi dengan opsi umum">
 ```ts title="e2e.config.ts"

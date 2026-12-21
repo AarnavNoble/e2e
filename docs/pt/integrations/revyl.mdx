@@ -265,6 +265,35 @@ com `INVALID_CONFIG`.
   Se a própria execução cair, o Revyl encerra cada sessão depois de
   `idleTimeoutSeconds` sem atividade.
 
+## Cache de replay no Revyl
+
+O [cache de replay](/cache) funciona nos navegadores, simuladores iOS e
+emuladores Android do Revyl da mesma forma que localmente. As entradas ficam no
+runner, em `.e2e/cache` a menos que você defina outro diretório ou um
+`cache.store` personalizado, e têm como chave o alvo e a engine dele, não a
+sessão ou o dispositivo do Revyl. Uma execução em um dispositivo limpo reproduz
+os passos de `agent.act` que uma execução anterior gravou, sem chamadas ao
+modelo, quando cada passo começa onde foi gravado; um passo que não começa lá
+passa o controle para o modelo. `agent.assert`, `agent.waitFor` e
+`agent.extract` sempre chamam o modelo.
+
+```ts
+await app.open();
+await agent.act('Open the General settings screen');
+await expect(screen.getByText('About').first()).toBeVisible();
+```
+
+- Termine cada teste com uma asserção. No modo `read-write`, o e2e salva um
+  passo somente depois que uma verificação passa.
+- Para um site publicado em URLs de preview, defina
+  [`app.identity`](/reference/config#the-app-under-test) para que as gravações
+  sejam reproduzidas entre deploys.
+- Em um dispositivo, um passo só é reproduzido na tela em que foi gravado,
+  nomeada pelo app e pelo
+  [título da tela](/reference/mobile#replay-cache-on-a-device). Telas de um
+  mesmo app que não têm título compartilham o mesmo nome, então a verificação
+  inicial não as diferencia.
+
 ## Próximos passos
 
 <CardGroup cols={2}>

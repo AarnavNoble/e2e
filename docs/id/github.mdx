@@ -168,6 +168,69 @@ eksekusi ulang menyisihkan tes yang tidak pernah diselesaikan eksekusi
 pertama. Exit code eksekusi ulang hanya menghitung apa yang dijalankannya.
 Bukti setiap percobaan tertaut ke file-nya sendiri.
 
+## Artefak pull request
+
+Teruskan `artifact` ke `github()` untuk memublikasikan laporan ke tab
+**Artifacts** pada pull request menggunakan izin `pull-requests: write` dan
+`GITHUB_TOKEN` yang sama. Gunakan `htmlReport()` dari
+[`@e2e-dev/html-reporter`](/html-report) untuk memublikasikan laporan HTML
+interaktif (`type: 'embedded_html'`):
+
+```ts title="e2e.config.ts"
+import type { E2EConfig } from 'e2e';
+import { web } from '@e2e-dev/web';
+import { htmlReport } from '@e2e-dev/html-reporter';
+import { github } from '@e2e-dev/github';
+
+export default {
+  targets: [{ engine: web(), app: { url: 'http://localhost:3000' } }],
+  reporters: ['list', github({ artifact: htmlReport() })],
+} satisfies E2EConfig;
+```
+
+`htmlReport()` merender halaman di memori (tidak perlu file disk) dan secara
+bawaan menggunakan `media: 'screenshots'`, menyematkan file screenshot sambil
+melewati file artefak video, unduhan, dan log (entri `appLog` yang disamarkan
+dan direkam di dokumen laporan tetap muncul di panel App log). Anda tetap dapat
+menyertakan `htmlReporter()` di `reporters` dengan media tertaut bawaannya jika
+Anda juga menginginkan `.e2e/report.html` dan video dalam artefak workflow.
+
+- **Artefak Markdown bawaan:** teruskan `artifact: 'markdown'` untuk
+  memublikasikan ringkasan Markdown yang sama sebagai artefak pull request
+  `generic`.
+- **Artefak HTML atau Markdown kustom:** teruskan fungsi apa pun
+  `(run, signal) => ({ format: 'html' | 'markdown', body, name? })`
+  (mengembalikan `undefined` melewati publikasi). Pada eksekusi ulang
+  `--last-failed`, `run` sudah membawa hasil gabungan sehingga artefak cocok
+  dengan komentar.
+- **Nama kustom:** teruskan `artifact: { report: htmlReport(), name: 'Checkout E2E' }`
+  atau `htmlReport({ name: 'Checkout E2E' })`. Tanpa nama eksplisit, reporter
+  menamai artefak HTML `e2e report` (dan Markdown `e2e summary`), dengan
+  menambahkan `key` atau nama job Actions agar job matrix dan workflow
+  multi-job tetap terpisah. Job yang berbagi `key` yang sama juga berbagi nama
+  artefak, jadi atur `artifact.name` yang berbeda per job jika Anda menginginkan
+  laporan terpisah.
+- **Artefak tanpa komentar:** atur `comment: false` bersama `artifact`.
+- **Kegagalan independen:** komentar dan artefak berjalan secara independen,
+  sehingga error pada salah satunya tidak pernah menyembunyikan baris ringkasan
+  yang lain.
+
+<Warning>
+Artefak pull request HTML menyertakan laporan lengkap, frame kode tes yang
+disamarkan, dan (dengan `media: 'screenshots'` atau `'embed'`) piksel screenshot
+atau video yang tidak disamarkan. Setiap push menambahkan versi pada pull
+request. Periksa apa yang ditampilkan tes Anda di layar sebelum memublikasikan
+artefak pada repositori publik; gunakan `htmlReport({ media: 'none' })` untuk
+HTML teks saja.
+</Warning>
+
+<Note>
+GitHub Pull Request Artifacts sedang dalam public preview di github.com.
+Peninjau melihat tab **Artifacts** setelah mengaktifkan "Pull Request Artifacts"
+di GitHub Feature Preview; reporter tetap memposting komentar pull request di
+sampingnya kecuali `comment: false` diatur.
+</Note>
+
 ## Job matrix
 
 Reporter menemukan komentarnya berdasarkan proyek, workflow, dan job, yang
@@ -201,6 +264,7 @@ dapat memposting, satu baris di bawah ringkasan menyebut alasannya:
 | Situasi | Yang terjadi |
 | --- | --- |
 | Bukan di GitHub Actions | Tidak ada yang ditulis. Baris itu menyatakannya. |
+| Eksekusi yang terhenti (Ctrl-C atau pembatalan CI) | Ringkasan job ditulis. Komentar pull request dibiarkan apa adanya, sehingga eksekusi yang dibatalkan tidak menimpanya. Laporan gabungan dilewati hanya jika setiap shard terhenti. |
 | Eksekusi `push`, `schedule`, atau `workflow_dispatch` | Ringkasan job ditulis. Tidak ada pull request untuk dikomentari. |
 | Tidak ada `GITHUB_TOKEN` di `env` langkah | Ringkasan job ditulis. Baris itu menampilkan baris yang harus ditambahkan. Reporter juga membaca `GH_TOKEN`. |
 | Event `pull_request` dari fork | Token hanya-baca, sehingga posting gagal. Baris itu menyebut alasannya. |

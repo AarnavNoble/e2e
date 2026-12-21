@@ -241,7 +241,7 @@ que a digitação de uma pessoa gera: `keydown`, `keypress`, `input` e `keyup`
 por caractere em um navegador, o teclado do dispositivo em um dispositivo.
 Definir o valor sem pressionar teclas não cumpre o contrato.
 
-- Lance `NOT_ACTIONABLE` quando nenhum controle editável estiver com o foco.
+- Lance `NOT_ACTIONABLE` quando nada que aceite as teclas estiver com o foco (uma engine pode exigir um campo editável; `replace: true` sempre exige).
 - Deixe `dismiss` de fora em plataformas sem teclado virtual.
 - `locator.pressSequentially` usa o mesmo hook depois de uma ação `focus`.
 

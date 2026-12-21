@@ -87,7 +87,7 @@ test('corrects an empty submission', async ({ app, screen }) => {
   await screen.getByTestId('greet').click();
   await expect(screen.getByText('Hello, Ada!', { exact: true })).toBeVisible();
   await expect(screen.getByText('Enter a name first.', { exact: true })).not.toBeVisible();
-  await app.screenshot('greeting');
+  await screen.screenshot('greeting');
 });
 ```
 
@@ -125,9 +125,11 @@ Video dan screenshot berada di bawah `.e2e/`, bersama laporan eksekusi.
 | `android.osVersion` | `15` | Versi mayor Android yang diminta sebagai petunjuk penjadwalan. |
 
 Setiap worker mendapat daemon agent-device terisolasi di test runner dan satu
-instance Limrun. Daemon memakai driver Limrun milik agent-device untuk kontrol
-aplikasi dan perekaman. Integrasi memin versi agent-device yang sama dengan
-engine mobile dan memeriksanya sebelum alokasi.
+instance Limrun. Daemon memuat plugin Limrun milik agent-device
+(`@agent-device/limrun`) untuk kontrol aplikasi dan perekaman dari direktori
+home-nya sendiri, sehingga tidak ada yang dipasang di `~/.agent-device`.
+Integrasi memin versi agent-device dan plugin yang sama dengan engine mobile
+dan memeriksa keduanya sebelum alokasi.
 
 Perangkat harus siap dan menyelesaikan instalasi dalam lima menit. Provider
 membersihkan setelah penyiapan yang gagal dan engine melepas semua perangkat
@@ -156,6 +158,6 @@ Contoh sapaan memperlihatkan alur form native; contoh itu tidak membuktikan komp
     Konfigurasikan peluncuran aplikasi, izin, dan locator mobile.
   </Card>
   <Card title="API mobile" icon="code" href="/reference/mobile">
-    Cari fixture perangkat dan kontrak provider.
+    Lihat metode perangkat pada `context` dan kontrak provider.
   </Card>
 </CardGroup>
