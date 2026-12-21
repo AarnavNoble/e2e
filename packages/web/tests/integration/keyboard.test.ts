@@ -35,6 +35,13 @@ describe('held keyboard input', () => {
     expect(events).toContain('keyup|Shift|false|false;');
     expect(events).toContain('keydown|b|false|false;');
   });
+  it('releases a held modifier that a pressed chord names, as Playwright does', async () => {
+    await browser.shown.keyboard.down('Shift');
+    await browser.shown.keyboard.press('Shift+KeyB');
+    await browser.shown.keyboard.press('KeyB');
+    const events = await browser.shown.evaluate(() => document.querySelector('#events')?.textContent ?? '');
+    expect(events).toBe('keydown|Shift|true|false;keydown|Shift|true|true;keydown|B|true|false;keyup|B|true|false;keyup|Shift|false|false;keydown|b|false|false;keyup|b|false|false;');
+  });
   it('marks a second down as repeat and a later release ends the held sequence', async () => {
     await browser.shown.keyboard.down('a');
     await browser.shown.keyboard.down('a');

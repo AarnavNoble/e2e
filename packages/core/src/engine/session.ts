@@ -676,13 +676,16 @@ export function createHandleSession(options: HandleSessionOptions): HandleSessio
     },
     async perform(ref, action, operation) {
       if (!declared.actions.has(action.kind)) unsupported(`the "${action.kind}" action`);
+      let sent = action;
       if ('modifiers' in action && action.modifiers !== undefined && !session.tapModifiers) {
-        unsupported(`modifiers on the "${action.kind}" action`);
+        if (action.modifiers.length > 0) unsupported(`modifiers on the "${action.kind}" action`);
+        const { modifiers: _none, ...rest } = action;
+        sent = rest;
       }
       if (action.kind === 'press') requireKey(action.key);
       rejectSupersededLocate(ref, operation);
       if (action.kind === 'dragTo') rejectSupersededLocate(action.target, operation);
-      await performRaw(operation, ref, action);
+      await performRaw(operation, ref, sent);
     },
     async swipe(swipe, operation) {
       if (!declared.actions.has('swipe')) unsupported('swipe gestures');

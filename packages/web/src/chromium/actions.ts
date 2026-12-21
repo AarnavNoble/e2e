@@ -268,13 +268,13 @@ function chord(key: string, modifiers: readonly KeyModifier[]): string {
 async function tap(step: Step, action: ActionOf<'tap' | 'doubleTap' | 'secondaryTap' | 'multiTap'>): Promise<void> {
   const taps = action.kind === 'multiTap' ? action.count : 1;
   const clickCount = action.kind === 'doubleTap' ? 2 : taps;
-  const modifiers = action.modifiers ?? [];
+  const { modifiers } = action;
   if (step.touchscreen && action.kind !== 'secondaryTap' && action.pointer !== 'mouse') return touchTapNode(step, clickCount, modifiers);
   await clickNode(step, await actionableTarget(step, true), { clickCount, button: action.kind === 'secondaryTap' ? 'right' : 'left', modifiers });
 }
 
 async function primaryTap(step: Step, skip?: () => Promise<boolean>): Promise<void> {
-  if (step.touchscreen) return touchTapNode(step, 1, [], skip);
+  if (step.touchscreen) return touchTapNode(step, 1, undefined, skip);
   const target = await actionableTarget(step, true);
   if (skip !== undefined && (await skip())) return;
   await clickNode(step, target, {});
@@ -864,7 +864,7 @@ async function scrollTo(step: Step, action: ActionOf<'scrollTo'>, page: boolean)
 interface ClickOptions {
   readonly clickCount?: number;
   readonly button?: MouseButton;
-  readonly modifiers?: readonly KeyModifier[];
+  readonly modifiers?: readonly KeyModifier[] | undefined;
 }
 
 async function click(page: CdpPage, budget: CallBudget, at: ViewportPoint, options: ClickOptions): Promise<void> {
@@ -879,7 +879,7 @@ async function click(page: CdpPage, budget: CallBudget, at: ViewportPoint, optio
 async function clickNode(step: Step, target: ActionableTarget, options: ClickOptions): Promise<void> {
   const { page, budget } = step;
   const { point } = target;
-  const modifiers = options.modifiers ?? [];
+  const { modifiers } = options;
   const run = async (): Promise<void> => {
     if (!page.mouse.isAt(point.x, point.y)) {
       budget.check();
@@ -888,7 +888,7 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
     await confirmUnderPointer(step, target);
     await click(page, budget, point, { ...options, modifiers: [] });
   };
-  if (modifiers.length === 0) return run();
+  if (modifiers === undefined) return run();
   await page.keyboard.withModifiers(modifiers, gesture(budget), run, true);
 }
 
@@ -1050,7 +1050,7 @@ async function waitTouchFrame(page: CdpPage, budget: CallBudget, frameId: string
 async function touchGesture(
   page: CdpPage,
   budget: CallBudget,
-  modifiers: readonly KeyModifier[],
+  modifiers: readonly KeyModifier[] | undefined,
   run: (touch: Touch) => Promise<void>,
   { frameId = page.mainFrame, waitFrame = true }: { readonly frameId?: string; readonly waitFrame?: boolean } = {},
 ): Promise<void> {
@@ -1105,7 +1105,7 @@ async function touchGesture(
       signal.removeEventListener('abort', stop);
     }
   };
-  await page.keyboard.withModifiers(modifiers, gesture(budget), () => run(touch), modifiers.length > 0);
+  await page.keyboard.withModifiers(modifiers ?? [], gesture(budget), () => run(touch), modifiers !== undefined);
 
   if (waitFrame) await waitTouchFrame(page, budget, frameId);
 }
@@ -1117,12 +1117,12 @@ async function holdFinger(budget: CallBudget, ms: number): Promise<void> {
 }
 
 async function touchTap(page: CdpPage, budget: CallBudget, at: ViewportPoint, count: number): Promise<void> {
-  await touchGesture(page, budget, [], (touch) => page.afterAction(async () => {
+  await touchGesture(page, budget, undefined, (touch) => page.afterAction(async () => {
     for (let sent = 0; sent < count; sent += 1) await touch(at);
   }, Math.max(1, budget.waits.remaining()), budget.call.signal));
 }
 
-async function touchTapNode(step: Step, count: number, modifiers: readonly KeyModifier[], skip?: () => Promise<boolean>): Promise<void> {
+async function touchTapNode(step: Step, count: number, modifiers: readonly KeyModifier[] | undefined, skip?: () => Promise<boolean>): Promise<void> {
   const { page, budget } = step;
   await touchGesture(page, budget, modifiers, async (touch) => {
     const { point } = await actionableTarget(step, true);
@@ -1134,7 +1134,7 @@ async function touchTapNode(step: Step, count: number, modifiers: readonly KeyMo
 }
 
 async function touchLongPress(page: CdpPage, budget: CallBudget, point: () => Promise<ViewportPoint>, durationMs = DEFAULT_LONG_PRESS_MS, frameId = page.mainFrame): Promise<void> {
-  await touchGesture(page, budget, [], async (touch) => {
+  await touchGesture(page, budget, undefined, async (touch) => {
     const at = await point();
     await page.afterAction(() => touch(at, () => holdFinger(budget, durationMs)), Math.max(1, budget.waits.remaining()), budget.call.signal);
   }, { frameId });
@@ -1153,7 +1153,7 @@ async function touchDrag(
   const { from } = route;
   const { holdMs, durationMs, frameId, waitFrame, target } = options;
   const steps = durationMs === undefined ? TOUCH_STEPS : Math.max(2, Math.round(durationMs / FRAME_MS));
-  await touchGesture(page, budget, [], (touch) => touch(from, async (move) => {
+  await touchGesture(page, budget, undefined, (touch) => touch(from, async (move) => {
     if (holdMs !== undefined) await holdFinger(budget, holdMs);
     const to = target === undefined ? route.to : await target();
     const at = (index: number): ViewportPoint => whole({ x: from.x + ((to.x - from.x) * index) / steps, y: from.y + ((to.y - from.y) * index) / steps });

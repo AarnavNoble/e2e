@@ -129,10 +129,10 @@ describe('locator action options', () => {
       expect(received).toEqual([]);
     });
 
-    it('refuses modifiers with a position, which the pointer path cannot hold yet', async () => {
+    it.each([[['Shift'] as const], [[] as const]])('refuses modifiers %j with a position, which the pointer path cannot hold yet', async (modifiers) => {
       const { screen } = await modifierScreen(true);
       await expect(
-        Promise.resolve().then(() => screen.getByLabel('Agree').tap({ modifiers: ['Shift'], position: { x: 1, y: 1 } })),
+        Promise.resolve().then(() => screen.getByLabel('Agree').tap({ modifiers, position: { x: 1, y: 1 } })),
       ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('modifiers with a position') });
     });
   });

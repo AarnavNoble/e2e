@@ -207,7 +207,7 @@ export class LocatorEngine {
         }`,
       );
     }
-    if ('modifiers' in action && action.modifiers !== undefined && !this.session.tapModifiers) {
+    if ('modifiers' in action && action.modifiers !== undefined && action.modifiers.length > 0 && !this.session.tapModifiers) {
       throw new ConfigurationError(
         'UNSUPPORTED_CAPABILITY',
         `modifiers on the "${action.kind}" action are not available on this target: its engine does not declare actions.modifiers`,

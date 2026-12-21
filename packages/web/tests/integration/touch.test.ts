@@ -743,13 +743,15 @@ describe('web({ touchscreen })', () => {
     expect(await session.screen.evaluate<string[]>('window.hits')).toEqual(['go+shift', 'go+shift']);
   });
 
-  it('leaves a key the test holds down when a tap asks for it too, temporarily replaces other held modifiers, and restores them afterward', async () => {
+  it('leaves a key the test holds down when a tap asks for it too, temporarily replaces other held modifiers, an empty list included, and restores them afterward', async () => {
     await using session = await launch(touchHost);
     await session.screen.navigate('/held-keys');
     await session.screen.keyboard.down('Shift');
     await session.screen.getByRole('button', 'Go').tap({ modifiers: ['Shift'] });
     await session.screen.getByRole('button', 'Go').tap({ modifiers: ['Shift', 'Alt'] });
     await session.screen.getByRole('button', 'Go').tap({ modifiers: ['Alt'] });
+    await session.screen.getByRole('button', 'Go').tap({ modifiers: [] });
+    await session.screen.getByRole('button', 'Go').click({ modifiers: [] });
     await session.screen.getByRole('button', 'Go').click();
     await session.screen.keyboard.up('Shift');
     const seen = await session.screen.evaluate<string[]>('window.seen');
@@ -757,9 +759,11 @@ describe('web({ touchscreen })', () => {
       'keydown:Shift+shift',
       'keydown:Alt+shift+alt', 'keyup:Alt+shift',
       'keyup:Shift', 'keydown:Alt+alt', 'keyup:Alt', 'keydown:Shift+shift',
+      'keyup:Shift', 'keydown:Shift+shift',
+      'keyup:Shift', 'keydown:Shift+shift',
       'keyup:Shift',
     ]);
-    expect(seen.filter((event) => event.startsWith('click'))).toEqual(['click+shift', 'click+shift+alt', 'click+alt', 'click+shift']);
+    expect(seen.filter((event) => event.startsWith('click'))).toEqual(['click+shift', 'click+shift+alt', 'click+alt', 'click', 'click', 'click+shift']);
   });
 
   it('swipes a page at least its distance of the viewport, whether or not its touch listeners block scrolling', async () => {
