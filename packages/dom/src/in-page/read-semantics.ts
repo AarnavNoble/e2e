@@ -2419,6 +2419,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
           }
           const walkText = (root: Element): boolean => {
             let anyChild = false;
+            let shadowMatches = false;
             for (let child = firstElChild(root); child !== null; child = nextElSibling(child)) {
               if (walkText(child)) anyChild = true;
             }
@@ -2427,13 +2428,14 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
               for (let child = open.firstElementChild; child !== null; child = nextElSibling(child)) {
                 if (walkText(child)) anyChild = true;
               }
+              shadowMatches = !anyChild && test(domTextOf(open));
             }
             const closed = closedShadowRoots?.get(root);
             if (closed !== undefined) {
               for (let child = closed.firstElementChild; child !== null; child = nextElSibling(child)) walkText(child);
             }
             const selfMatches = !skipTextEl(root) && test(domTextOf(root));
-            if (selfMatches && !anyChild) textKeep.add(root);
+            if (selfMatches && !anyChild && !shadowMatches) textKeep.add(root);
             return selfMatches || anyChild;
           };
           walkText(element);

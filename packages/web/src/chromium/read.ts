@@ -384,6 +384,7 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
       const results = textMatches[index];
       const walkText = (root) => {
         let anyChild = false;
+        let shadowMatches = false;
         for (let child = firstElChild(root); child !== null; child = nextElSibling(child)) {
           if (walkText(child)) anyChild = true;
         }
@@ -392,6 +393,7 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
           for (let child = open.firstElementChild; child !== null; child = nextElSibling(child)) {
             if (walkText(child)) anyChild = true;
           }
+          shadowMatches = !anyChild && test(domTextOf(open));
         }
         const closed = closedRoots?.get(root);
         if (closed) {
@@ -400,7 +402,7 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
           }
         }
         const selfMatches = !skipForText(root) && test(domTextOf(root));
-        if (selfMatches && !anyChild) {
+        if (selfMatches && !anyChild && !shadowMatches) {
           const id = root[REF_KEY];
           if (typeof id === 'string' && listed.has(id)) results.push(id);
         }
