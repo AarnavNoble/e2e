@@ -398,6 +398,9 @@ describe('CdpPage on real Chromium', () => {
     }
     await performOnNode(page, registry, upload.ref, { kind: 'setInputFilePayloads', files: [{ name: 'a.txt', mimeType: 'text/plain', buffer: new TextEncoder().encode('hi') }] }, call());
     expect(await evaluate<string>('document.querySelector("#upload").files[0].name')).toBe('a.txt');
+    await evaluate('globalThis.keptFiles = document.querySelector("#upload").files');
+    await performOnNode(page, registry, upload.ref, { kind: 'setInputFilePayloads', files: [] }, call());
+    expect(await evaluate<number[]>('[globalThis.keptFiles.length, document.querySelector("#upload").files.length]')).toEqual([1, 0]);
     const target = await one(selectorNode('#dst'));
     await performOnNode(page, registry, (await one(selectorNode('#src'))).ref, { kind: 'dragTo', target: target.ref }, call());
     expect(await evaluate<string>('document.querySelector("#dst").dataset.dropped')).toBe('yes');

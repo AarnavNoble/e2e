@@ -1037,7 +1037,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     clearFiles(inDocument = true) {
       const input = fileInput(inDocument);
-      input.value = '';
+      input.files = new globalThis.DataTransfer().files;
       fire(input);
     },
     setFiles(files, inDocument = true) {
