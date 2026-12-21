@@ -547,12 +547,16 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
-  it('waits for an editor the app disables and makes uneditable while it loads', async () => {
+  it.each([
+    { state: 'disables', attributes: 'role="textbox" contenteditable="false" aria-disabled="true"', reason: 'it is disabled', unlock: `note.removeAttribute('aria-disabled')` },
+    { state: 'marks read-only', attributes: 'role="textbox" contenteditable="false" aria-readonly="true"', reason: 'it is read-only', unlock: `note.removeAttribute('aria-readonly')` },
+    { state: 'hides', attributes: 'hidden', reason: 'it is not visible', unlock: 'note.hidden = false' },
+  ])('waits for an editor the app $state and makes uneditable while it loads', async ({ attributes, reason, unlock }) => {
     const own = await tab('/plain');
     try {
       await own.evaluateMainWorld(
         own.mainFrame,
-        `document.body.innerHTML = '<div id="note" role="textbox" contenteditable="false" aria-disabled="true">Loading</div>'`,
+        `document.body.innerHTML = '<div id="note" ${attributes}>Loading</div>'`,
       );
       const note = (await onlyNode(own, '#note')).ref;
       const callRegistryOp = own.callRegistryOp.bind(own);
@@ -566,10 +570,10 @@ describe('CdpPage regressions on real Chromium', () => {
         return result;
       }) as typeof own.callRegistryOp;
       const filled = performOnNode(own, registry, note, { kind: 'fill', value: 'Draft', sensitive: false }, call());
-      expect(await firstCheck).toEqual({ ok: false, reason: 'it is disabled' });
+      expect(await firstCheck).toEqual({ ok: false, reason });
       await own.evaluateMainWorld(own.mainFrame, `(() => {
         const note = document.querySelector('#note');
-        note.removeAttribute('aria-disabled');
+        ${unlock};
         note.contentEditable = 'true';
       })()`);
       await filled;
