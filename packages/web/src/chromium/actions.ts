@@ -880,13 +880,11 @@ async function clickNode(step: Step, target: ActionableTarget, options: ClickOpt
   const { point } = target;
   const modifiers = options.modifiers ?? [];
   const run = async (): Promise<void> => {
-    let moved = false;
     if (!page.mouse.isAt(point.x, point.y)) {
       budget.check();
       await page.mouse.move(point.x, point.y, gesture(budget));
-      moved = true;
     }
-    if (moved || modifiers.length > 0) await confirmUnderPointer(step, target);
+    await confirmUnderPointer(step, target);
     await click(page, budget, point, { ...options, modifiers: [] });
   };
   if (modifiers.length === 0) return run();
