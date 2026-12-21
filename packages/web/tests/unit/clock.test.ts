@@ -1,7 +1,8 @@
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { clockInstallLabel, clockTicks, clockTicksLabel, clockTime, clockTimeLabel, translateClockError } from '../../src/clock.ts';
 import { clockScript } from '../../src/chromium/page.ts';
+import { CLOCK_INIT_SCRIPT } from '../../src/chromium/in-page/clock.ts';
 
 describe('clock arguments', () => {
   it('reads ticks as Playwright does: milliseconds, or ss, mm:ss, hh:mm:ss with fields under 60', () => {
@@ -160,5 +161,50 @@ describe('clock replay script', () => {
     evaluate(clockScript([{ method: 'pauseAt', ms: T0 + 5_000 }], installedAt + 5_000));
     await runFor(10_000);
     expect(evaluate('reminder')).toBe('due');
+  });
+});
+
+describe('running clock', () => {
+  it('fires every page timer due at one native alarm before the next, and leaves later ones to a fresh alarm', async () => {
+    let real = 0;
+    let lastAlarm = 0;
+    const alarms = new Map<number, () => void>();
+    const context: Record<string, unknown> = {
+      performance: { now: () => real },
+      setTimeout: (alarm: () => void) => {
+        alarms.set(++lastAlarm, alarm);
+        return lastAlarm;
+      },
+      clearTimeout: (id: number) => alarms.delete(id),
+      requestAnimationFrame: () => 0,
+      cancelAnimationFrame: () => undefined,
+      MessageChannel: globalThis.MessageChannel,
+    };
+    context['window'] = context;
+    vm.createContext(context);
+    vm.runInContext(CLOCK_INIT_SCRIPT, context);
+    vm.runInContext(`
+      globalThis.rows = 0;
+      globalThis.polls = 0;
+      globalThis.indicator = 'loading';
+      for (let i = 0; i < 250; i++) setTimeout(() => { rows += 1; }, 50);
+      setTimeout(function poll() { polls += 1; setTimeout(poll, 0); }, 50);
+      setTimeout(() => { indicator = 'shown'; }, 100);
+    `, context);
+    const ring = (at: number): void => {
+      expect(alarms.size).toBe(1);
+      const [[id, alarm]] = [...alarms] as [[number, () => void]];
+      alarms.delete(id);
+      real = at;
+      alarm();
+    };
+    ring(50);
+    await vi.waitFor(() => expect(alarms.size).toBe(1));
+    expect(context['rows']).toBe(250);
+    expect(context['polls']).toBe(1);
+    expect(context['indicator']).toBe('loading');
+    ring(100);
+    await vi.waitFor(() => expect(context['indicator']).toBe('shown'));
+    expect(context['polls']).toBe(2);
   });
 });

@@ -36,6 +36,15 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     requestAnimationFrame: window.requestAnimationFrame.bind(window),
     cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
   };
+  const tasks: (() => void)[] = [];
+  const channel = new MessageChannel();
+  channel.port1.addEventListener('message', () => tasks.shift()?.());
+  channel.port1.start();
+  const ping = channel.port2.postMessage.bind(channel.port2);
+  const postTask = (task: () => void): void => {
+    tasks.push(task);
+    ping(null);
+  };
   const timers = new Map<number, Timer>();
   let nextId = 1_000_000_000;
   let ticks = 0;
@@ -46,6 +55,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   let paused = false;
   let advancing = false;
   let wake: number | undefined;
+  let draining = false;
 
   const elapsed = (): number => ticks + (paused || advancing ? 0 : realNow() - anchor);
   const now = (): number => fixed ?? origin + Math.floor(elapsed());
@@ -66,23 +76,35 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
   const arm = (): void => {
     builtins.clearTimeout(wake);
     wake = undefined;
-    if (paused || advancing) return;
+    if (paused || advancing || draining) return;
     const first = next();
     if (first === undefined) return;
     wake = builtins.setTimeout(() => {
+      wake = undefined;
       pin();
-      try {
-        if (first.due <= ticks && timers.has(first.id)) fire(first);
-      } finally {
-        arm();
-      }
+      drain(ticks);
     }, Math.max(0, Math.ceil(first.due - elapsed())));
+  };
+  const drain = (until: number): void => {
+    pin();
+    const timer = paused || advancing ? undefined : next();
+    if (timer === undefined || timer.due > until) {
+      draining = false;
+      arm();
+      return;
+    }
+    draining = true;
+    try {
+      fire(timer);
+    } finally {
+      postTask(() => drain(until));
+    }
   };
   const schedule = (callback: () => void, delay: number, recurring = false): number => {
     const id = nextId++;
     let ms = Number.isFinite(delay) ? Math.max(0, delay) : 0;
     if (ms > 2_147_483_647) ms = 1;
-    const due = elapsed() + Math.max(ms, advancing ? 1 : 0);
+    const due = elapsed() + Math.max(ms, advancing || draining ? 1 : 0);
     timers.set(id, { id, due, interval: recurring ? Math.max(1, ms) : undefined, fire: callback });
     arm();
     return id;
@@ -100,7 +122,6 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     arm();
     const end = Math.ceil(ticks + span);
     const failures: unknown[] = [];
-    let channel: MessageChannel | undefined;
     try {
       if (jump) {
         for (const timer of timers.values()) {
@@ -117,17 +138,9 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
         } catch (cause) {
           if (failures.length === 0) failures.push(cause);
         }
-        channel ??= new MessageChannel();
-        const { port1, port2 } = channel;
-        await new Promise<void>((resolve) => {
-          port1.addEventListener('message', () => resolve(), { once: true });
-          port1.start();
-          port2.postMessage(null);
-        });
+        await new Promise<void>((resolve) => postTask(resolve));
       }
     } finally {
-      channel?.port1.close();
-      channel?.port2.close();
       ticks = end;
       anchor = realNow();
       advancing = false;
