@@ -320,6 +320,14 @@ describe('names from content and precedence', () => {
       <span id="l5" aria-label="Own label">Text</span>
       <button aria-labelledby="l6" data-testid="aria-hidden-ancestor-reference">x</button>
       <div aria-hidden="true"><span id="l6">Label <i style="display:none">gone</i></span></div>
+      <button aria-labelledby="l7" data-testid="unslotted-reference">Copy</button>
+      <x-tip id="l7" hidden>Copy link</x-tip>
+      <button aria-labelledby="l8" data-testid="shown-unslotted-reference">x</button>
+      <x-tip id="l8">Unslotted</x-tip>
+      <script>
+        document.getElementById('l7').attachShadow({ mode: 'open' });
+        document.getElementById('l8').attachShadow({ mode: 'open' }).innerHTML = 'Drawn';
+      </script>
     `);
     const { tree } = await capture();
     const byTestId = new Map(flatten(tree).map((node) => [node.testId, node]));
@@ -330,6 +338,8 @@ describe('names from content and precedence', () => {
       ['shown-reference', 'Shown'],
       ['labelled-reference', 'Own label'],
       ['aria-hidden-ancestor-reference', 'Label gone'],
+      ['unslotted-reference', 'Copy link'],
+      ['shown-unslotted-reference', 'Drawn'],
     ];
     for (const [testId, name] of cases) {
       expect(byTestId.get(testId), testId).toMatchObject({ role: 'button', name });

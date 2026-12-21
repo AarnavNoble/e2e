@@ -1170,7 +1170,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const childrenNameOf = (el: Element, walk: NameWalk): string => {
     let out = walk.accessible ? beforeContentOf(el) : '';
-    for (const child of contentChildrenOf(el)) {
+    for (const child of contentChildrenOf(el, walk)) {
       if (child.nodeType === 3) {
         out += child.nodeValue ?? '';
         continue;
@@ -1197,14 +1197,17 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return walk.accessible ? out + afterContentOf(el) : out;
   };
 
-  const contentChildrenOf = (el: Element): ChildNode[] => {
+  const contentChildrenOf = (el: Element, walk: NameWalk): ChildNode[] => {
     if (el instanceof HTMLSlotElement) {
       const assigned = el.assignedNodes();
       if (assigned.length > 0) return assigned as ChildNode[];
     }
     const shadow = shadowRootOf(el);
     if (shadow === null) return Array.from(childNodesOf(el));
-    return Array.from(childNodesOf(shadow));
+    const unslotted = walk.hiddenAllowed && openShadowOf(el) !== null
+      ? Array.from(childNodesOf(el)).filter((child) => (child as Element | Text).assignedSlot === null)
+      : [];
+    return [...unslotted, ...Array.from(childNodesOf(shadow))];
   };
 
   const nameTextOf = (el: Element, accessible: boolean, named: Element = el, fromContent = false): string => {
