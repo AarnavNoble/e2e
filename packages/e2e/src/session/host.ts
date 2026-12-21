@@ -135,10 +135,6 @@ export class SessionHost {
     return this.sessions.hasLive;
   }
 
-  isLive(id: string): boolean {
-    return this.sessions.isLive(id);
-  }
-
   sessionIdentity(session: string | undefined): Pick<SessionInfo, 'id' | 'kind'> {
     const { id, kind } = this.sessions.resolve(session);
     return { id, kind };

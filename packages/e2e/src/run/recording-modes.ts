@@ -84,10 +84,6 @@ export function attemptVideo(recording: ResolvedRecording, attemptIndex: number)
   return keep === undefined ? undefined : { keep, policy: recording.source === 'default' ? 'best-effort' : 'required', source: recording.source };
 }
 
-export function recordsOnSomeAttempt(mode: RecordingMode, retries: number): boolean {
-  return isRetryMode(mode) ? retries >= 1 : mode !== 'off';
-}
-
 export function videoDisposition(video: VideoRecording | undefined, status: Parameters<typeof keeps>[1]) {
   return video && { keep: keeps(video.keep, status), policy: video.policy };
 }
