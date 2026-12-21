@@ -566,17 +566,19 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     }
   };
 
-  const foreignTextOf = (node: Element, inRun: boolean): string => {
+  const foreignTextOf = (node: Element, inRun: boolean, before: string): string => {
     if (isUnrendered(node)) return '';
     if (node instanceof HTMLElement) return isInlineLevel(styleOf(node)!) ? shadowTextOf(node) : `\n${shadowTextOf(node)}\n`;
     const svg = node.namespaceURI === 'http://www.w3.org/2000/svg';
     const starts = svg && !inRun && localOf(node) === 'text';
     const run = inRun || starts || !svg;
-    const shown = styleOf(node)?.visibility === 'visible';
+    const style = styleOf(node);
+    const shown = style?.visibility === 'visible';
     let out = '';
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-      if (child.nodeType === 3 && run && shown) out += (child as Text).data;
-      else if (child instanceof Element) out += foreignTextOf(child, run);
+      const preceding = out === '' && !starts ? before : out.slice(-2);
+      if (child.nodeType === 3 && run && shown) out += casedText((child as Text).data, style.textTransform, node, preceding);
+      else if (child instanceof Element) out += foreignTextOf(child, run, preceding);
     }
     return starts ? `\n${out}\n` : out;
   };
@@ -597,7 +599,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
       }
       if (!(node instanceof Element) || isUnrendered(node)) return;
       if (!(node instanceof HTMLElement)) {
-        text += foreignTextOf(node, false);
+        text += foreignTextOf(node, false, text.slice(-2));
         return;
       }
       if (node instanceof HTMLSlotElement && node.assignedNodes().length > 0) return;
