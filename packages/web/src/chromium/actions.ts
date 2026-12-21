@@ -338,7 +338,6 @@ async function fill(step: Step, value: string): Promise<void> {
   }
   if (outcome.kind === 'lostFocus') throw lostFocus();
   if (outcome.kind === 'replaced') throw replacedOnFocus(budget, first);
-  if (outcome.kind === 'inserted') return;
   if (inSubframe) {
     const ancestor = await page.checkFrameAncestors(step.frameId);
     if (!ancestor.ok) throw notActionable(`the element cannot take the action: ${ancestor.reason}`);

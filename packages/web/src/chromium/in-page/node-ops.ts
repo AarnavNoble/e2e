@@ -35,7 +35,6 @@ type SwipeArea = { readonly ok: true; readonly box: Rect; readonly shown: Rect }
 type FillOutcome =
   | { readonly kind: 'set'; readonly result: Readiness }
   | { readonly kind: 'applySet'; readonly value: string }
-  | { readonly kind: 'inserted' }
   | { readonly kind: 'insert' }
   | { readonly kind: 'lostFocus' }
   | { readonly kind: 'replaced' };
@@ -1378,11 +1377,6 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = live(false);
       const host = editingHost(target);
       if (!holdsFocus(host)) return { kind: 'lostFocus' };
-      const isField = isInput(target) || isTextArea(target);
-      const empty = isField
-        ? target.value === '' && !(isInput(target) && target.validity.badInput)
-        : firstElChild(target) === null && textContentOf(target) === '';
-      if (value === '' && empty) return { kind: 'inserted' };
       return { kind: 'insert' };
     },
     checkState(want) {
