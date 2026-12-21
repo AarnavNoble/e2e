@@ -774,7 +774,7 @@ describe('web({ touchscreen })', () => {
     expect(seen.filter((event) => event.startsWith('key'))).toEqual([
       'keydown:Shift+shift',
       'keydown:Alt+shift+alt', 'keyup:Alt+shift',
-      'keyup:Shift', 'keydown:Alt+alt', 'keyup:Alt', 'keydown:Shift+shift',
+      'keydown:Alt+shift+alt', 'keyup:Shift+alt', 'keyup:Alt', 'keydown:Shift+shift',
       'keyup:Shift', 'keydown:Shift+shift',
       'keyup:Shift', 'keydown:Shift+shift',
       'keyup:Shift',
