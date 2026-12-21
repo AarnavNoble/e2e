@@ -567,7 +567,8 @@ export class CdpNetworkManager {
         const replay = redirected && event.networkId ? ownerOf(event.networkId, 'redirects').redirects.get(event.networkId) : undefined;
         const replayed = replay && continueHeaders(view, replay.replace ? replay.headers : { ...view.headers, ...replay.headers });
         const sentHeaders = replayed && { ...Object.fromEntries(Object.entries(view.headers).filter(([name]) => browserOwned(name))), ...replayed };
-        const paused: Interception = { request: sentHeaders === undefined ? view : { ...view, headers: sentHeaders } };
+        const shown = sentHeaders === undefined ? view : { ...view, headers: sentHeaders };
+        const paused: Interception = { request: redirected ? shown : this.withConfigured(shown) };
         if (event.networkId && !preflightMatched) {
           if (sent?.waiting) announce(sent, paused);
           else state.paused.set(event.networkId, paused);
@@ -767,6 +768,11 @@ export class CdpNetworkManager {
     return configuredHeadersFor(url, this.settings.credentialScope, this.headers);
   }
 
+  private withConfigured(request: WebRequest): WebRequest {
+    const configured = this.configured(request.url);
+    return configured === undefined ? request : { ...request, headers: { ...request.headers, ...continueHeaders(request, configured) } };
+  }
+
   private async upstream(session: Session, request: WebRequest, original: Protocol.Network.Request, timeoutMs: number): Promise<WebResponse> {
     const signal = AbortSignal.timeout(timeoutMs);
     const { basicAuth, credentialScope } = this.settings;
@@ -866,23 +872,28 @@ export class CdpNetworkManager {
     const { request } = interception;
     const resume = async ({ headers, postData, ...changes }: ContinueDecision = {}, recordContinued = false): Promise<void> => {
       const configured = this.configured(changes.url ?? request.url);
-      const merged = headers === undefined && configured === undefined ? undefined : { ...lowercaseNames(headers ?? request.headers), ...configured };
+      const shown = configured === undefined ? this.configured(request.url) : undefined;
+      const given = headers === undefined || shown === undefined
+        ? headers
+        : Object.fromEntries(Object.entries(lowercaseNames(headers)).filter(([name, value]) => shown[name] !== value));
+      const merged = given === undefined && configured === undefined ? undefined : { ...lowercaseNames(given ?? request.headers), ...configured };
       if (merged && changes.url && new URL(changes.url).origin !== new URL(request.url).origin) {
         for (const name of ['cookie', 'authorization', 'proxy-authorization']) {
           if (configured?.[name] === undefined && merged[name] === request.headers[name]) delete merged[name];
         }
       }
       if (recordContinued) {
+        const sentHeaders = merged ?? (shown === undefined ? undefined : lowercaseNames(event.request.headers));
         interception.continued = {
           ...changes,
-          ...(merged === undefined ? {} : { headers: merged }),
+          ...(sentHeaders === undefined ? {} : { headers: sentHeaders }),
           ...(postData === undefined ? {} : { postData }),
         };
       }
       if (networkId && merged) {
-        const overrides = { ...lowercaseNames(headers ?? {}) };
+        const overrides = { ...lowercaseNames(given ?? {}) };
         if (overrides['authorization'] === request.headers['authorization']) delete overrides['authorization'];
-        state.redirects.set(networkId, { headers: { ...overrides, ...configured }, replace: headers !== undefined });
+        state.redirects.set(networkId, { headers: { ...overrides, ...configured }, replace: given !== undefined });
       }
       await session.send('Fetch.continueRequest', {
         requestId, ...changes,

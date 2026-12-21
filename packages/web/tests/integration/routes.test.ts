@@ -956,6 +956,16 @@ describe('browser route and waitForResponse decisions', () => {
     expect(echo.headers['x-gate']).toBe('open-sesame');
   });
 
+  it('shows the configured header the request carries in route.request and waitForRequest', async () => {
+    let routed: string | undefined;
+    await browser.route('**/echo', async (route) => {
+      routed = route.request.headers['x-gate'];
+      await route.continue();
+    });
+    const [requested, echo] = await Promise.all([browser.waitForRequest('**/echo'), fetchEcho(`${origin}/echo`)]);
+    expect([echo.headers['x-gate'], routed, requested.headers['x-gate']]).toEqual(['open-sesame', 'open-sesame', 'open-sesame']);
+  });
+
   it('continue replaces the request headers and adds the configured header on top', async () => {
     await browser.route('**/echo', (route) =>
       route.continue({ headers: { ...route.request.headers, 'X-Added': 'yes', 'X-GATE': 'forged' } }));
@@ -1010,7 +1020,10 @@ describe('browser route and waitForResponse decisions', () => {
   it('continue to another port on the same host leaves the configured header behind, and to a listed origin keeps it', async () => {
     await browser.route('**/api/unlisted', (route) => route.continue({ url: `${unlistedOrigin}/echo` }));
     await browser.route('**/api/listed', (route) => route.continue({ url: `${listedOrigin}/echo` }));
-    expect((await fetchEcho(`${origin}/api/unlisted`)).headers['x-gate']).toBeUndefined();
+    await browser.route('**/api/copied', (route) => route.continue({ url: `${unlistedOrigin}/echo`, headers: route.request.headers }));
+    const [response, echo] = await Promise.all([browser.waitForResponse('**/echo'), fetchEcho(`${origin}/api/unlisted`)]);
+    expect([echo.headers['x-gate'], response.request.headers['x-gate']]).toEqual([undefined, undefined]);
+    expect((await fetchEcho(`${origin}/api/copied`)).headers['x-gate']).toBeUndefined();
     expect((await fetchEcho(`${origin}/api/listed`)).headers['x-gate']).toBe('open-sesame');
   });
 
