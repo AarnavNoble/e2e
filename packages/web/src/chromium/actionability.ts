@@ -173,6 +173,7 @@ export async function actionableTarget(
       frameRetries += 1;
       await beforeDeadline(target, toPage(target.page, target.frameId, checked.point, frameAlign));
       frameScrolled = true;
+      covered = true;
       return 'the frame it is in is hidden, or something covers the frame there';
     };
     let local = checked.point;

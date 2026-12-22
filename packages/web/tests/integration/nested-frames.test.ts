@@ -465,6 +465,20 @@ describe('nested frame locators', () => {
       }
     });
 
+    it('scrolls inside an iframe to move the target out from under a fixed header of the host page before tapping it', async () => {
+      await page.setContent(`
+        <body style="margin:0">
+          <header style="position:fixed;inset:0 0 auto;height:80px;background:silver">Shop</header>
+          <iframe id="shop" title="shop" style="margin-top:20px;height:400px" srcdoc="${attribute('<body style="height:1200px"><button style="margin-top:500px" onclick="this.textContent = \'Ordered\'">Buy</button><script>scrollTo(0, 500)</script></body>')}"></iframe>
+        </body>
+      `);
+      await expect.poll(() => handle.locate(withinFrames(['#shop'], buttonNamed('Buy')), operation).catch(() => [])).toHaveLength(1);
+      await expect.poll(() => page.evaluate(() => document.querySelector<HTMLIFrameElement>('#shop')!.contentWindow!.scrollY)).toBe(500);
+      const [btn] = await handle.locate(withinFrames(['#shop'], buttonNamed('Buy')), operation);
+      await handle.perform(btn!.ref, { kind: 'tap' }, operation);
+      expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#shop')!.contentDocument!.querySelector('button')!.textContent)).toBe('Ordered');
+    });
+
     it('scrolls the panel that clips a tall iframe to the target before tapping inside it', async () => {
       await page.setContent(`
         <div id="panel" style="overflow:auto;height:230px;width:420px">
