@@ -2,11 +2,12 @@
   "name": "@e2e-dev/argent-testbed",
   "version": "0.0.0",
   "private": true,
-  "description": "Runs the SwiftUI example's locator tests on an Argent Cloud simulator",
+  "description": "Runs the SwiftUI and Compose examples' locator tests on Argent Cloud",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build:app": "xcodebuild build -project ../../examples/with-swiftui/HelloApp.xcodeproj -scheme HelloApp -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet",
+    "build:android": "cd ../../examples/with-compose && ./gradlew assembleDebug",
     "test": "node node_modules/e2e/dist/cli/bin.js run"
   },
   "dependencies": {

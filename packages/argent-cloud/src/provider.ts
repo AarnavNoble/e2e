@@ -7,8 +7,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { DeviceProvider, DeviceRequest } from '@e2e-dev/mobile';
+import { installLeasedApp } from '@e2e-dev/mobile/lease';
 import { ConfigurationError, rejectUnknownKeys } from 'e2e/engine';
-import { acquire, argentCloud, boot, type CloudSession, installShims, login, logout, pickSimulator, reverse, simulators, stopSession } from './cloud.ts';
+import { type Adb, connect, disconnect, findAdb, reversePort, startServer, touch } from './android.ts';
+import { acquire, acquireEmulator, argentCloud, boot, type CloudSession, installShims, login, logout, pickSimulator, reverse, simulators, stopSession } from './cloud.ts';
 import { agentDevice, startDaemon, stopDaemon } from './daemon.ts';
 import { holdLock } from './lock.ts';
 import { identify, shimRunning, UNRELEASED } from './teardown.ts';
@@ -19,11 +21,16 @@ const CLIENT = `e2e-argent/${(createRequire(import.meta.url)('../package.json') 
 const exec = promisify(execFile);
 
 export interface ArgentOptions {
-  /** Simulator to lease by name, such as `'iPhone 17 Pro'`. Defaults to a booted iPhone, else the first iPhone on the newest iOS. */
+  /**
+   * Device to lease. On iOS, a simulator name such as `'iPhone 17 Pro'`; defaults to a booted iPhone, else the first iPhone on the newest iOS.
+   * On Android, a preset id from `argent-cloud configs` such as `'pixel_tablet'`; defaults to Argent Cloud's default phone.
+   */
   readonly device?: string;
-  /** Seconds to wait for a free machine. Defaults to 600. */
+  /** Android API level to lease, such as `36`. Android only. Defaults to Argent Cloud's default level for the device. */
+  readonly apiLevel?: number;
+  /** Seconds to wait for a free machine or emulator. Defaults to 600. */
   readonly acquireTimeout?: number;
-  /** Local ports the simulator reaches on this machine, such as a Metro dev server's `8081`. */
+  /** Local ports the device reaches on this machine, such as a Metro dev server's `8081`. */
   readonly reversePorts?: readonly number[];
   /** Path to an `argent-cloud` executable. Defaults to `ARGENT_CLOUD_BIN` in the run environment, then the one installed with this package. */
   readonly argentCloud?: string;
@@ -38,21 +45,28 @@ interface Held {
   keepalive?: NodeJS.Timeout;
   keepaliveCall?: Promise<void> | undefined;
   readonly keepaliveAbort: AbortController;
+  adb?: Adb & { readonly serial: string };
   daemonStarted?: boolean;
   loggedIn?: boolean;
 }
 
 const SHIMS = fileURLToPath(new URL('../shims/', import.meta.url));
 
+let lastEmulator: Promise<unknown> = Promise.resolve();
+
 /**
- * One Argent Cloud machine and simulator per worker slot, driven by a local
- * agent-device daemon whose `xcrun simctl` and runner launch go to the cloud
- * through `argent-cloud`, the same way Argent Cloud runs Maestro.
+ * One Argent Cloud device per worker slot, driven by a local agent-device
+ * daemon. On iOS, its `xcrun simctl` and runner launch go to the cloud through
+ * `argent-cloud`, the same way Argent Cloud runs Maestro. On Android, it
+ * reaches the emulator through the local adb.
  */
 export function argent(options: ArgentOptions = {}): DeviceProvider {
-  rejectUnknownKeys('argent()', options, ['device', 'acquireTimeout', 'reversePorts', 'argentCloud']);
+  rejectUnknownKeys('argent()', options, ['device', 'apiLevel', 'acquireTimeout', 'reversePorts', 'argentCloud']);
   if (options.device !== undefined && !(typeof options.device === 'string' && options.device.trim() !== '')) {
-    throw new ConfigurationError('INVALID_CONFIG', `argent(): device must be a simulator name, such as 'iPhone 17 Pro', not ${JSON.stringify(options.device)}`);
+    throw new ConfigurationError('INVALID_CONFIG', `argent(): device must be a simulator name, such as 'iPhone 17 Pro', or an Android preset id, such as 'pixel_10', not ${JSON.stringify(options.device)}`);
+  }
+  if (options.apiLevel !== undefined && !(Number.isInteger(options.apiLevel) && options.apiLevel > 0)) {
+    throw new ConfigurationError('INVALID_CONFIG', `argent(): apiLevel must be an Android API level, such as 36, not ${String(options.apiLevel)}`);
   }
   if (options.argentCloud !== undefined && !(typeof options.argentCloud === 'string' && options.argentCloud.trim() !== '')) {
     throw new ConfigurationError('INVALID_CONFIG', `argent(): argentCloud must be the path to an argent-cloud executable, not ${JSON.stringify(options.argentCloud)}`);
@@ -74,6 +88,7 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
     for (const deadline = Date.now() + 10_000; Date.now() < deadline && !signal.aborted && await shimRunning(resource.dir);) {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
+    if (resource.adb) await disconnect(resource.adb, resource.adb.serial);
     await writeFile(path.join(resource.dir, 'released'), '').catch(() => {});
     const loggedOut = !resource.loggedIn || await logout(resource.session, AbortSignal.timeout(70_000)).then(() => true, (error: unknown) => { errors.push(error); return false; });
     await stopSession(resource.session).catch((error: unknown) => errors.push(error));
@@ -87,7 +102,8 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
   return {
     name: 'Argent Cloud',
     async acquire(request) {
-      if (request.platform !== 'ios') throw new ConfigurationError('INVALID_CONFIG', 'argent() runs iOS simulators only; Argent Cloud has no Android emulators yet');
+      const android = request.platform === 'android';
+      if (!android && options.apiLevel !== undefined) throw new ConfigurationError('INVALID_CONFIG', 'argent(): apiLevel is for Android targets; pick an iOS simulator by name with device');
       const apiKey = request.env['ARGENT_CLOUD_API_KEY']?.trim();
       if (!apiKey) throw new ConfigurationError('INVALID_CONFIG', 'argent() requires ARGENT_CLOUD_API_KEY in the run environment');
       const installed = agentDevice().version;
@@ -95,15 +111,19 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
       if (request.appPath !== undefined && !await stat(request.appPath).then(() => true, () => false)) {
         throw new ConfigurationError('INVALID_CONFIG', `argent(): the app at appPath ${request.appPath} does not exist; build it first`);
       }
+      const adbBin = android ? await findAdb(request.env) : undefined;
+      if (android && adbBin === undefined) {
+        throw new ConfigurationError('INVALID_CONFIG', 'argent() reaches Android emulators through adb, which it cannot find. Install the Android SDK Platform-Tools, then put adb on PATH or set ANDROID_HOME');
+      }
       const developerDir = request.env['DEVELOPER_DIR']?.trim();
-      if (developerDir && !await xcodeReadable(developerDir)) {
+      if (!android && developerDir && !await xcodeReadable(developerDir)) {
         throw new ConfigurationError('INVALID_CONFIG', `argent(): DEVELOPER_DIR is ${developerDir}, where agent-device finds no Xcode version files. Unset it: without an Xcode the provider uses a stand-in`);
       }
       const hostPath = request.env['PATH'] ?? '';
       const cache = cacheDir(request.env);
       await mkdir(cache, { recursive: true, mode: 0o700 });
       await chmod(cache, 0o700);
-      const standIn = process.platform !== 'darwin' || !await xcodeReadable(developerDir);
+      const standIn = !android && (process.platform !== 'darwin' || !await xcodeReadable(developerDir));
       const exposed = standIn ? await openAncestor(path.dirname(cache)) : undefined;
       if (exposed !== undefined) {
         throw new ConfigurationError('INVALID_CONFIG', `argent() keeps a stand-in Xcode in ${cache}, but ${exposed} above it can be changed by other users, so agent-device would refuse it. Make ${exposed} writable only by you${process.platform === 'darwin' ? '' : ', or set XDG_CACHE_HOME to a directory only you can change'}`);
@@ -113,7 +133,7 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
       if (!await stat(bin).then((found) => found.isFile(), () => false) || !await access(bin, constants.X_OK).then(() => true, () => false)) {
         throw new ConfigurationError('INVALID_CONFIG', `argent() cannot run argent-cloud: ${bin} is not an executable${configured?.includes('/') === false ? ' (a bare name is a file in the project root; PATH is not searched)' : ''}. Fix ARGENT_CLOUD_BIN or the argentCloud option, or unset both to use the client installed with @e2e-dev/argent-cloud`);
       }
-      const runnerApp = await sharedRunner(installed, cache, request.signal);
+      const runnerApp = android ? undefined : await sharedRunner(installed, cache, request.signal);
       request.signal.throwIfAborted();
 
       const logs = await logsDir(cache);
@@ -140,17 +160,19 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
         keepaliveAbort: new AbortController(),
         daemonEnv: {
           ...withoutAgentDeviceSettings(session.env),
-          PATH: `${binDir}:${hostPath}`,
-          ARGENT_HOST_PATH: hostPath,
-          ARGENT_CLOUD_SHIMS: clientShims,
-          ARGENT_CLOUD_BIN: clientLink,
-          ARGENT_LEASE_DIR: dir,
           AGENT_DEVICE_HOME: path.join(dir, 'home'),
-          ARGENT_SHIM_LOG: path.join(dir, 'shims.log'),
           AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS: '0',
-          AGENT_DEVICE_IOS_RUNNER_DERIVED_PATH: path.join(dir, 'derived'),
-          AGENT_DEVICE_IOS_RUNNER_LEASE_DIR: path.join(dir, 'runner-leases'),
-          NODE_OPTIONS: [session.env['NODE_OPTIONS'], `--require ${JSON.stringify(path.join(SHIMS, 'agent-device-host.cjs'))}`].filter(Boolean).join(' '),
+          ...(adbBin !== undefined ? { PATH: `${path.dirname(adbBin)}:${hostPath}` } : {
+            PATH: `${binDir}:${hostPath}`,
+            ARGENT_HOST_PATH: hostPath,
+            ARGENT_CLOUD_SHIMS: clientShims,
+            ARGENT_CLOUD_BIN: clientLink,
+            ARGENT_LEASE_DIR: dir,
+            ARGENT_SHIM_LOG: path.join(dir, 'shims.log'),
+            AGENT_DEVICE_IOS_RUNNER_DERIVED_PATH: path.join(dir, 'derived'),
+            AGENT_DEVICE_IOS_RUNNER_LEASE_DIR: path.join(dir, 'runner-leases'),
+            NODE_OPTIONS: [session.env['NODE_OPTIONS'], `--require ${JSON.stringify(path.join(SHIMS, 'agent-device-host.cjs'))}`].filter(Boolean).join(' '),
+          }),
         },
       };
       held.set(name, resource);
@@ -159,14 +181,36 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
         await startWatchdog({ ...session.env, NODE_OPTIONS: undefined, ARGENT_LEASE_DIR: dir, ARGENT_LEASE_OWNER: String(process.pid), ARGENT_LEASE_OWNER_START: ownerStart, ARGENT_SHIM_LOG: path.join(logs, `${name}.watchdog.log`) });
         await login(session, request.signal);
         resource.loggedIn = true;
+        const stayAwake = (beat: (signal: AbortSignal) => Promise<unknown>) => {
+          resource.keepalive = setInterval(() => {
+            resource.keepaliveCall ??= beat(resource.keepaliveAbort.signal)
+              .then(() => {}, (error: unknown) => { if (!resource.keepaliveAbort.signal.aborted) request.log(`${name}: keepalive failed: ${messageOf(error)}`); })
+              .finally(() => { resource.keepaliveCall = undefined; });
+          }, 60_000);
+          resource.keepalive.unref();
+        };
+        if (adbBin !== undefined) {
+          const tool: Adb = { bin: adbBin, env: definedEnv(request.env) };
+          const emulator = lastEmulator.then(async () => {
+            await startServer(tool, request.signal);
+            return acquireEmulator(session, options, options.acquireTimeout ?? 600, request.signal);
+          });
+          lastEmulator = emulator.catch(() => {});
+          const { serial, label } = await emulator;
+          request.log(`${name}: acquired ${label} (${serial})`);
+          resource.adb = { ...tool, serial };
+          await connect(tool, serial, request.signal);
+          stayAwake((signal) => touch(tool, serial, signal));
+          for (const port of options.reversePorts ?? []) await reversePort(tool, serial, port, request.signal);
+          resource.daemonStarted = true;
+          await startDaemon({ stateDir: resource.stateDir, platform: 'android', deviceId: serial }, resource.daemonEnv, request.signal);
+          const lease = await installLeasedApp(request, { id: name, client: { stateDir: resource.stateDir }, deviceId: serial });
+          if (lease.installedApp !== undefined) request.log(`${name}: installed ${lease.installedApp}`);
+          return lease;
+        }
         const machine = await acquire(session, options.acquireTimeout ?? 600, request.signal);
         request.log(`${name}: acquired ${machine}`);
-        resource.keepalive = setInterval(() => {
-          resource.keepaliveCall ??= argentCloud(session, ['keepalive'], resource.keepaliveAbort.signal)
-            .then(() => {}, (error: unknown) => { if (!resource.keepaliveAbort.signal.aborted) request.log(`${name}: keepalive failed: ${messageOf(error)}`); })
-            .finally(() => { resource.keepaliveCall = undefined; });
-        }, 60_000);
-        resource.keepalive.unref();
+        stayAwake((signal) => argentCloud(session, ['keepalive'], signal));
 
         const simulator = pickSimulator(await simulators(session, request.signal), options.device);
         if (!simulator) throw new ConfigurationError('INVALID_CONFIG', options.device === undefined ? `Argent Cloud machine ${machine} has no iPhone simulator` : `Argent Cloud machine ${machine} has no simulator named "${options.device}"`);
@@ -181,12 +225,12 @@ export function argent(options: ArgentOptions = {}): DeviceProvider {
         await copyFile(path.join(SHIMS, 'xctestconfiguration.plist'), path.join(binDir, 'xctestconfiguration.plist'));
         await symlink(process.execPath, path.join(binDir, 'node'));
         await installShims(session, clientShims, request.signal);
-        resource.daemonEnv['ARGENT_RUNNER_APP'] = runnerApp;
+        resource.daemonEnv['ARGENT_RUNNER_APP'] = runnerApp!;
         if (standIn) resource.daemonEnv['DEVELOPER_DIR'] = await standInXcode(cache);
         for (const port of options.reversePorts ?? []) await reverse(session, simulator.udid, port, request.signal);
 
         resource.daemonStarted = true;
-        await startDaemon({ stateDir: resource.stateDir, udid: simulator.udid }, resource.daemonEnv, request.signal);
+        await startDaemon({ stateDir: resource.stateDir, platform: 'ios', deviceId: simulator.udid }, resource.daemonEnv, request.signal);
         request.log(`${name}: ${simulator.name} (${simulator.udid})`);
         const lease = { id: name, client: { stateDir: resource.stateDir }, deviceId: simulator.udid };
         if (request.appPath === undefined) return lease;

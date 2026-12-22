@@ -560,8 +560,8 @@ importers:
   packages/argent-cloud:
     dependencies:
       argent-cloud:
-        specifier: 1.9.2
-        version: 1.9.2
+        specifier: 1.10.1
+        version: 1.10.1
     devDependencies:
       '@e2e-dev/mobile':
         specifier: workspace:*
@@ -4067,19 +4067,19 @@ packages:
   '@swc/helpers@0.5.24':
     resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
 
-  '@swmansion/argent-cloud-darwin-arm64@1.9.2':
-    resolution: {integrity: sha512-6a+ww4DMOOG/pkOUrnEbpT5FN4kZjlLGq01/mcr8MU4I2xlUyA80sWZXxo4NHqfSD1OquuBAQtqwfocH440lFQ==}
+  '@swmansion/argent-cloud-darwin-arm64@1.10.1':
+    resolution: {integrity: sha512-WL7nI7V83gR5P9hZ0g/ILpPaLXtd3owHgxl2tLvSyS+taoYr7wWBVOoedZPsmdEAA2KQjuG+obOEadIxG+TG5Q==}
     cpu: [arm64]
     os: [darwin]
 
-  '@swmansion/argent-cloud-linux-arm64@1.9.2':
-    resolution: {integrity: sha512-kNAR7h845azYG1+11cDgHvXGzrMyiiy+jKPBz+Y/lKr/noA8ZzKJx3k0ikraOqKc7MoOl6ottenRlsfMNAba3Q==}
+  '@swmansion/argent-cloud-linux-arm64@1.10.1':
+    resolution: {integrity: sha512-HadPdx+RC+ULLoIp107ODDivX+F/jzGG5R+L1wnuaZE/XquxOr6C+Iboe7u+vusr2l9oxxS8ptTrBsoOizlZvA==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@swmansion/argent-cloud-linux-x64@1.9.2':
-    resolution: {integrity: sha512-NLhX6tp/JJUjKev6wbrYmvTFcNv4xPHqK8xz7PPAIxhykDF4hEd0iOZLjZVm5dfuf4YHwGDzv4J/DqKqO8E1cA==}
+  '@swmansion/argent-cloud-linux-x64@1.10.1':
+    resolution: {integrity: sha512-0WC97wJrOArlBt4G/mdjOHkjjx0IFJxpK75RPJ5h94zKbkd2crK68a9Ap5j65aqP5pwyGVQr7L8NP0S7qwYCbw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
@@ -4636,8 +4636,8 @@ packages:
   arg@5.0.2:
     resolution: {integrity: sha512-PYjyFOLKQ9y57JvQ6QLo8dAgNqswh8M1RMJYdQduT6xbWSgK36P/Z/v+p888pM69jMMfS8Xd8F6I1kQ/I9HUGg==}
 
-  argent-cloud@1.9.2:
-    resolution: {integrity: sha512-3SgU1OGpGrU96eq0Q82NQtIVba7tEfj3oqvt8Mu8h+CrAJIujN0fWiGM9Q69CaZxdpaiqJZOFIxGxWyKnS/i1A==}
+  argent-cloud@1.10.1:
+    resolution: {integrity: sha512-tmWEJyk+T0FuJPmCAF8TGZ7S3scDm6haA8SHsiIp6m2DCsMgivbGLHChN/DTMVsV3SGRSnERlIvzWOW1lD3oHQ==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -9868,13 +9868,13 @@ snapshots:
 
   '@swc/helpers@0.5.24': {}
 
-  '@swmansion/argent-cloud-darwin-arm64@1.9.2':
+  '@swmansion/argent-cloud-darwin-arm64@1.10.1':
     optional: true
 
-  '@swmansion/argent-cloud-linux-arm64@1.9.2':
+  '@swmansion/argent-cloud-linux-arm64@1.10.1':
     optional: true
 
-  '@swmansion/argent-cloud-linux-x64@1.9.2':
+  '@swmansion/argent-cloud-linux-x64@1.10.1':
     optional: true
 
   '@tailwindcss/node@4.3.5':
@@ -10298,11 +10298,11 @@ snapshots:
 
   arg@5.0.2: {}
 
-  argent-cloud@1.9.2:
+  argent-cloud@1.10.1:
     optionalDependencies:
-      '@swmansion/argent-cloud-darwin-arm64': 1.9.2
-      '@swmansion/argent-cloud-linux-arm64': 1.9.2
-      '@swmansion/argent-cloud-linux-x64': 1.9.2
+      '@swmansion/argent-cloud-darwin-arm64': 1.10.1
+      '@swmansion/argent-cloud-linux-arm64': 1.10.1
+      '@swmansion/argent-cloud-linux-x64': 1.10.1
 
   argparse@2.0.1: {}
 

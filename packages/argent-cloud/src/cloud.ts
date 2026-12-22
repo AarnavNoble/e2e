@@ -88,6 +88,25 @@ export async function acquire(session: CloudSession, timeoutSeconds: number, sig
   return isRecord(lease) && typeof lease['machine_id'] === 'string' ? lease['machine_id'] : 'a machine';
 }
 
+export interface Emulator {
+  readonly serial: string;
+  readonly label: string;
+}
+
+export async function acquireEmulator(session: CloudSession, choice: { readonly device?: string | undefined; readonly apiLevel?: number | undefined }, timeoutSeconds: number, signal: AbortSignal): Promise<Emulator> {
+  const out = await argentCloud(session, [
+    'acquire', '--platform', 'android', '--no-adb', '--timeout', String(timeoutSeconds), '--json',
+    ...(choice.device === undefined ? [] : ['--device', choice.device]),
+    ...(choice.apiLevel === undefined ? [] : ['--api-level', String(choice.apiLevel)]),
+  ], signal, (timeoutSeconds + 60) * 1000);
+  let lease: unknown;
+  try { lease = JSON.parse(out); } catch { }
+  if (!isRecord(lease) || typeof lease['adb_serial'] !== 'string') throw new Error('argent-cloud acquire named no adb serial for the emulator');
+  const config = isRecord(lease['config']) ? lease['config'] : {};
+  const name = typeof config['label'] === 'string' ? config['label'] : 'Android emulator';
+  return { serial: lease['adb_serial'], label: typeof config['api_level'] === 'number' ? `${name}, API ${config['api_level']}` : name };
+}
+
 export async function logout(session: CloudSession, signal: AbortSignal): Promise<void> {
   await argentCloud(session, ['logout'], signal, 60_000);
 }

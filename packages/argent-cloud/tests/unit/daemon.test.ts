@@ -148,7 +148,7 @@ it('signals no leaderless group that has none of the processes it had while the 
 it('takes the reply of a driver whose exit is reported before its reply', async () => {
   const child = Object.assign(new EventEmitter(), { send: vi.fn(), kill: vi.fn() });
   vi.mocked(fork).mockReturnValueOnce(child as unknown as ChildProcess);
-  const started = startDaemon({ stateDir: '/state', udid: 'U1' }, {}, new AbortController().signal);
+  const started = startDaemon({ stateDir: '/state', platform: 'ios', deviceId: 'U1' }, {}, new AbortController().signal);
   child.emit('exit', 0, null);
   child.emit('message', { ok: true });
   child.emit('close', 0, null);

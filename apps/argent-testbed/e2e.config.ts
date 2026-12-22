@@ -12,6 +12,14 @@ export default {
         appPath: 'build/Build/Products/Debug-iphonesimulator/HelloApp.app',
       },
     },
+    {
+      name: 'android',
+      engine: mobile({ platform: 'android', device: argent() }),
+      app: {
+        bundleId: 'dev.e2e.examples.compose',
+        appPath: '../../examples/with-compose/app/build/outputs/apk/debug/app-debug.apk',
+      },
+    },
   ],
   workers: 1,
   fullyParallel: true,
