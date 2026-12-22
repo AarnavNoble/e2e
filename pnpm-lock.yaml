@@ -788,6 +788,9 @@ importers:
       '@oxc-project/runtime':
         specifier: 0.163.0
         version: 0.163.0
+      '@types/json-schema':
+        specifier: 7.0.15
+        version: 7.0.15
       '@vitest/expect':
         specifier: 5.1.2
         version: 5.1.2

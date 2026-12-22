@@ -1,4 +1,4 @@
-import type { JSONSchema7 } from 'ai';
+import type { JSONSchema7 } from 'json-schema';
 import { z } from 'zod';
 
 export const ToolContractSchema = z.object({

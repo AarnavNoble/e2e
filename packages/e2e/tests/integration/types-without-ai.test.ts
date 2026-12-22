@@ -13,6 +13,7 @@ const PEER_SEGMENTS = ['/node_modules/ai/', '/node_modules/@ai-sdk/'];
 
 const PROBE = `import { credentials, expect, secrets, test, type E2EConfig, type RunEvent, type StepExecutor } from 'e2e';
 import { defineEngine, type Engine } from 'e2e/engine';
+import { run } from 'e2e/runner';
 
 declare const engine: Engine;
 declare const event: RunEvent;
@@ -23,7 +24,7 @@ const own: StepExecutor = {
   },
 };
 export default { targets: [{ engine }], agents: { default: { executor: own } } } satisfies E2EConfig;
-export { credentials, defineEngine, event, expect, secrets, test };
+export { credentials, defineEngine, event, expect, run, secrets, test };
 `;
 
 const TSCONFIG = {
@@ -35,7 +36,6 @@ const TSCONFIG = {
     strict: true,
     exactOptionalPropertyTypes: true,
     noEmit: true,
-    skipLibCheck: true,
     types: ['node'],
   },
   files: ['probe.ts'],
@@ -76,7 +76,7 @@ function describeReason(reason: string, cwd: string): string {
     .replace(/ with packageId '[^']*'/, '');
 }
 
-describe('the e2e and e2e/engine types in a project without the ai package', () => {
+describe('the e2e, e2e/engine, and e2e/runner types in a project without the ai package', () => {
   let dir: string;
   let closure: ClosureEntry[];
   let diagnostics: string[];
@@ -102,15 +102,19 @@ describe('the e2e and e2e/engine types in a project without the ai package', () 
     const files = closure.map((entry) => entry.file);
     expect(files).toContain(path.join(PACKAGE_ROOT, 'dist', 'index.d.ts'));
     expect(files).toContain(path.join(PACKAGE_ROOT, 'dist', 'engine', 'index.d.ts'));
+    expect(files).toContain(path.join(PACKAGE_ROOT, 'dist', 'runner.d.ts'));
   });
 
   it('reaches no file of the ai package or an @ai-sdk package', () => {
     const offenders = closure
-      .filter((entry) => PEER_SEGMENTS.some((segment) => entry.file.includes(segment)))
+      .filter((entry) => {
+        const file = entry.file.replaceAll('\\', '/');
+        return PEER_SEGMENTS.some((segment) => file.includes(segment));
+      })
       .map((entry) => {
         const imports = new Set(entry.reasons.filter((reason) => reason.startsWith('Imported via')).map((reason) => describeReason(reason, dir)));
         return [describePath(entry.file), ...[...imports].map((reason) => `  ${reason}`)].join('\n');
       });
-    expect(offenders, 'a .d.ts on the e2e or e2e/engine entry imports from the optional AI SDK').toEqual([]);
+    expect(offenders, 'a public .d.ts imports from the AI SDK').toEqual([]);
   });
 });
