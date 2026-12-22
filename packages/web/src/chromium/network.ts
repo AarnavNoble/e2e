@@ -912,6 +912,11 @@ export class CdpNetworkManager {
       }
       await session.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
     };
+    const abortOnFailure = async (cause: unknown): Promise<void> => {
+      if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause))) return;
+      await abort().catch(() => undefined);
+      throw cause;
+    };
     const routes = this.routes.filter((route) =>
       route.limit?.spent !== true && route.matches(request.url) && routeMethodMatches(route.pattern, request.method));
     const release = routes.length > 0 && event.resourceType === 'Document' ? this.holdDocument(frameId) : () => undefined;
@@ -920,6 +925,7 @@ export class CdpNetworkManager {
       if (!route) return resume();
       if (!this.routes.includes(route) || route.limit?.admit() === false) return next();
       let decision: Promise<void> | undefined;
+      let fellBack = false;
       const decide = (name: string, act: () => Promise<void>): Promise<void> => {
         if (decision) return Promise.reject(new TestError('ACTION_FAILED', `route handler already decided; ${name} called twice`));
         try {
@@ -928,11 +934,7 @@ export class CdpNetworkManager {
           return Promise.reject(cause);
         }
         if (name !== 'fallback') release();
-        decision = decision.catch(async (cause: unknown) => {
-          if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause))) return;
-          await abort().catch(() => undefined);
-          throw cause;
-        });
+        decision = decision.catch(abortOnFailure);
         void decision.catch(() => undefined);
         return decision;
       };
@@ -956,7 +958,8 @@ export class CdpNetworkManager {
         }),
         fallback: (...args: unknown[]) => decide('fallback', () => {
           requireNoArguments('route.fallback', args);
-          return next();
+          fellBack = true;
+          return Promise.resolve();
         }),
         abort: (...args: unknown[]) => decide('abort', () => {
           requireNoArguments('route.abort', args);
@@ -973,6 +976,12 @@ export class CdpNetworkManager {
         else await decision.catch(() => undefined);
       } finally {
         route.limit?.settle();
+      }
+      if (!fellBack) return;
+      try {
+        await next().catch(abortOnFailure);
+      } catch (cause) {
+        this.settings.handlers.fail(cause instanceof Error ? cause : new TestError('ACTION_FAILED', `route fallback failed: ${message(cause)}`));
       }
     };
     if (!routes.length) return resume();

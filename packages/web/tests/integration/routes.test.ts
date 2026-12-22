@@ -950,10 +950,14 @@ describe('browser route and waitForResponse decisions', () => {
     expect(hits.get('/api/quote')).toBe(1);
   });
 
-  it('fallback hands the request to the route before it', async () => {
-    await browser.route('**/api/**', (route) => route.fulfill({ body: 'earlier' }));
-    await browser.route('**/api/quote', (route) => route.fallback());
-    expect(await fetchText(`${origin}/api/quote`)).toBe('earlier');
+  it('fallback hands the request to the route before it once the handler ends', async () => {
+    let attempts = 0;
+    await browser.route('**/api/**', (route) => route.fulfill({ body: `earlier after ${attempts}` }));
+    await browser.route('**/api/quote', async (route) => {
+      await route.fallback();
+      attempts += 1;
+    });
+    expect(await fetchText(`${origin}/api/quote`)).toBe('earlier after 1');
     expect(hits.get('/api/quote')).toBeUndefined();
   });
 

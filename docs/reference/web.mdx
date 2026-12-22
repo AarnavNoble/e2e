@@ -1175,8 +1175,9 @@ unless the configured headers set one. Its `body()` is decoded, while
 - The handler must decide exactly once, with `fulfill`, `continue`,
   `fallback`, or `abort`.
 - `fulfill` answers the request. `continue` sends it to the network and
-  skips every other route. `fallback` hands it to the route registered
-  before this one, or to the network when none matches. `abort` aborts it.
+  skips every other route. `fallback` returns at once and, after the
+  handler returns, hands the request to the route registered before this
+  one, or to the network when none matches. `abort` aborts it.
 - A `continue` URL goes through the same rule as `screen.navigate` and must keep the
   request's scheme. `continue` headers replace every request header, with
   the configured `headers` added on top. A `continue` header set to
