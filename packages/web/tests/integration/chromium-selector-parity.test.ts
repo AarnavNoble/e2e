@@ -293,6 +293,7 @@ describe('Chromium CDP selector and role-query parity', () => {
   it('validates CSS syntax up front while matching Playwright on empty-prefix non-CSS chains, shorthand quotes, and uppercase pseudo-classes', async () => {
     await setBoth(`
       <article data-testid="art">First</article>
+      <time data-testid="date">2026-12-03</time>
       <div id="box" data-testid="box"><span data-testid="box-span">Hi</span></div>
       <section data-testid="sec-a"><button>A</button></section>
       <section data-testid="sec-b"><button>B</button></section>
@@ -310,6 +311,9 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('id=ok', ['plain']);
     await expectSameAsPlaywright('article:VISIBLE', ['art']);
     await expectSameAsPlaywright('article:HAS-TEXT("First")', ['art']);
+    await expectSameAsPlaywright('time:text-is("\\32 026-12-03")', ['date']);
+    await expectSameAsPlaywright('time:has-text("\\32 026")', ['date']);
+    await expectSameAsPlaywright('text="\\32 026-12-03"', []);
     await expectSameAsPlaywright('#box >> :SCOPE', ['box']);
     await expectSameAsPlaywright('#box >> :SCOPE > span', ['box-span']);
     await expectSameAsPlaywright(':is(:nth-match(span, 1), :nth-match(article, 1))', ['art', 'box-span']);

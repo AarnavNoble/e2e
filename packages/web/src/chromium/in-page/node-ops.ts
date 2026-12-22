@@ -2009,12 +2009,17 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
     return full;
   };
   const escapes = new Map([['n', '\n'], ['r', '\r'], ['t', '\t']]);
-  const unquote = (raw: string): string => {
+  const unquote = (raw: string, cssEscapes = false): string => {
     const body = raw.slice(1, -1);
     let out = '';
     for (let i = 0; i < body.length; i += 1) {
       const ch = body[i]!;
-      if (ch === '\\' && i + 1 < body.length) {
+      const hex = cssEscapes && ch === '\\' ? /^[0-9a-fA-F]{1,6}/.exec(body.slice(i + 1, i + 7)) : null;
+      if (hex !== null) {
+        const code = Number.parseInt(hex[0], 16);
+        out += String.fromCodePoint(code > 0x10ffff ? 0xfffd : code);
+        i = cssEscapeEnd(body, i) - 1;
+      } else if (ch === '\\' && i + 1 < body.length) {
         const next = body[i + 1]!;
         out += escapes.get(next) ?? next;
         i += 1;
@@ -2054,13 +2059,14 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
   };
   const makeTextTest = (raw: string, mode: 'engine' | 'has-text' | 'text' | 'text-is' | 'text-matches'): ((node: Element | ShadowRoot) => boolean) => {
     const trimmed = raw.trim();
+    const unquoteArg = (quoted: string): string => unquote(quoted, mode !== 'engine');
     if (mode === 'text-matches') {
       const args = split(trimmed, (index) => (trimmed[index] === ',' ? 1 : 0)).map((a) => a.trim());
       if (args.length < 1 || args.length > 2) throw new Error(`Invalid :text-matches(${raw})`);
       const patRaw = args[0]!;
-      const pat = (patRaw.startsWith('"') && patRaw.endsWith('"')) || (patRaw.startsWith("'") && patRaw.endsWith("'")) ? unquote(patRaw) : patRaw;
+      const pat = (patRaw.startsWith('"') && patRaw.endsWith('"')) || (patRaw.startsWith("'") && patRaw.endsWith("'")) ? unquoteArg(patRaw) : patRaw;
       const flagsRaw = args[1] ?? '';
-      const flags = (flagsRaw.startsWith('"') && flagsRaw.endsWith('"')) || (flagsRaw.startsWith("'") && flagsRaw.endsWith("'")) ? unquote(flagsRaw) : flagsRaw;
+      const flags = (flagsRaw.startsWith('"') && flagsRaw.endsWith('"')) || (flagsRaw.startsWith("'") && flagsRaw.endsWith("'")) ? unquoteArg(flagsRaw) : flagsRaw;
       const re = new RegExp(pat, flags);
       return (node) => {
         if (nodeTypeOf(node) === 1 && skipForText(node as Element)) return false;
@@ -2078,7 +2084,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       };
     }
     const quoted = trimmed.length >= 2 && ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")));
-    const value = quoted ? unquote(trimmed) : trimmed;
+    const value = quoted ? unquoteArg(trimmed) : trimmed;
     const exact = mode === 'text-is' || (mode === 'engine' && quoted);
     if (exact) {
       const needle = normalizeText(value);
