@@ -1143,11 +1143,26 @@ export class CdpPage {
     const objectGroup = newObjectGroup();
     try {
       const objectId = await this.resolveRegistryId(frameId, registryId, objectGroup);
-      const answer = await session.send('DOM.getContentQuads', { objectId }).catch((cause: unknown) => {
+      const { quads } = await session.send('DOM.getContentQuads', { objectId }).catch((cause: unknown) => {
         if (cause instanceof ProtocolError && /Could not compute content quads/i.test(cause.message)) return { quads: [] };
         throw cause;
       });
-      return answer.quads;
+      if (frameId === this.mainFrameId || quads.length === 0) return quads;
+      const { result } = await session.send('Runtime.callFunctionOn', { objectId, functionDeclaration: 'function () { return this.ownerDocument.documentElement; }', objectGroup });
+      if (result.objectId === undefined) return [];
+      const drawn = await session.send('DOM.getBoxModel', { objectId: result.objectId }).catch((cause: unknown) => {
+        if (cause instanceof ProtocolError && /Could not compute box model/i.test(cause.message)) return null;
+        throw cause;
+      });
+      const laid = await this.callOn<{ left: number; top: number; width: number }>(frameId, result.objectId, 'function () { const { left, top, width } = this.getBoundingClientRect(); return { left, top, width }; }');
+      if (drawn === null || laid.width <= 0) return [];
+      const xs = drawn.model.border.filter((_, index) => index % 2 === 0);
+      const ys = drawn.model.border.filter((_, index) => index % 2 === 1);
+      const left = Math.min(...xs);
+      const top = Math.min(...ys);
+      const scale = (Math.max(...xs) - left) / laid.width;
+      if (!(scale > 0)) return [];
+      return quads.map((quad) => quad.map((value, index) => index % 2 === 0 ? laid.left + (value - left) / scale : laid.top + (value - top) / scale));
     } finally {
       this.releaseGroup(frameId, objectGroup);
     }
