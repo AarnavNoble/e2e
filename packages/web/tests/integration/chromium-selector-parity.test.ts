@@ -75,6 +75,49 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=textbox[name="Work"]', ['email']);
   });
 
+  it('filters icons by their own disabled state before reading the surrounding control', async () => {
+    await setBoth(`
+      <label for="q"><span role="img" aria-label="Info" data-testid="label">i</span></label><input id="q" disabled>
+      <button disabled><span role="img" aria-label="Save" data-testid="button">icon</span></button>
+    `);
+    for (const disabled of [false, true]) {
+      const matches = await handle.locate({
+        kind: 'query',
+        query: { kind: 'role', value: { kind: 'string', value: 'image', exact: true }, states: { disabled } },
+      }, op);
+      const ids = await pwPage.getByRole('img', { disabled }).evaluateAll((icons) => icons.map((icon) => icon.getAttribute('data-testid')));
+      expect(ids).toEqual(disabled ? [] : ['label', 'button']);
+      expect(matches.map((node) => node.testId)).toEqual(ids);
+      for (const node of matches) expect(node.states?.disabled).toBe(true);
+    }
+  });
+
+  it('filters implicit text roles by their own disabled state', async () => {
+    await setBoth('<button disabled><strong>Save</strong></button>');
+    for (const disabled of [false, true]) {
+      const matches = await handle.locate({
+        kind: 'query',
+        query: { kind: 'role', value: { kind: 'string', value: 'strong', exact: true }, states: { disabled } },
+      }, op);
+      const count = await pwPage.getByRole('strong', { disabled }).count();
+      expect(count).toBe(disabled ? 0 : 1);
+      expect(matches).toHaveLength(count);
+    }
+  });
+
+  it('matches the checked state of a menu item inside a checked control label', async () => {
+    await setBoth(`
+      <label for="gift"><span role="menuitemcheckbox" aria-checked="false">Wrap</span></label>
+      <input type="checkbox" id="gift" checked>
+    `);
+    const matches = await handle.locate({
+      kind: 'query',
+      query: { kind: 'role', value: { kind: 'string', value: 'menuitemcheckbox', exact: true }, states: { checked: false } },
+    }, op);
+    expect(await pwPage.getByRole('menuitemcheckbox', { checked: false }).count()).toBe(1);
+    expect(matches).toHaveLength(1);
+  });
+
   it('aligns raw role= disabled states for native controls, options, optgroups, and shadow-isolated fieldsets', async () => {
     await setBoth(
       `
