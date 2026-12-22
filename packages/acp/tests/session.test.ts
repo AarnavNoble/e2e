@@ -46,6 +46,18 @@ describe('ACP session errors', () => {
     await expect(session.prompt('Read the screen.')).rejects.toMatchObject({ message });
   });
 
+  it('fails a start with stderr that arrives after the agent exits', async () => {
+    const launch = { command: process.execPath, args: [AGENT], env: { ACP_STARTUP_STDERR: 'fatal: bad flag\n', ACP_STDERR_AFTER_EXIT: '1' } };
+    await expect(startSession(launch, tools, new AbortController().signal, vi.fn())).rejects.toMatchObject({ message: 'the agent exited (code 3): fatal: bad flag' });
+  });
+
+  it('fails a turn with the stderr of an agent that exits during it', async () => {
+    const { env } = scriptedAgent([[{ crash: 'fatal: out of memory\n' }]]);
+    const session = await startSession({ command: process.execPath, args: [AGENT], env }, tools, new AbortController().signal, vi.fn());
+    cleanups.push(() => session.close());
+    await expect(session.prompt('Read the screen.')).rejects.toMatchObject({ message: 'the agent exited (code 4): fatal: out of memory' });
+  });
+
   it('treats an empty session model as unset', async () => {
     const launch = { command: process.execPath, args: [AGENT], env: { ACP_CURRENT_MODEL: '' } };
     const session = await startSession(launch, tools, new AbortController().signal, vi.fn());

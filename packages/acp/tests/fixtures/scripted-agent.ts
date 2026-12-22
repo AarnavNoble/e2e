@@ -36,6 +36,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 type Move =
+  /** Writes `crash` to stderr and exits 4 mid-turn. */
+  | { readonly crash: string }
   /** `on` picks the target id: the newest screen line that contains it. */
   | { readonly call: string; readonly on?: string; readonly args?: Record<string, unknown> }
   /** Calls sent at once, the way an agent batches parallel tool calls. */
@@ -154,16 +156,31 @@ function codexConfig(config: string | undefined): string | null {
 log({ pid: process.pid });
 
 // With `ACP_STARTUP_STDERR` set, the agent writes it to stderr and exits 3 before it answers anything: a start that fails quoting a value.
-// A short-lived child holds stdout open, so the client sees the exit, with its stderr, before the connection closes.
+// With `ACP_STDERR_AFTER_EXIT=1` as well, a short-lived child writes it instead, once the client has reaped the agent.
 if (process.env['ACP_STARTUP_STDERR'] !== undefined) {
-  spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { stdio: ['ignore', 'inherit', 'ignore'], detached: true }).unref();
   // Latin-1 lets a fixture supply individual bytes, including half of a UTF-8 character.
   const encoding = process.env['ACP_STDERR_BYTES'] === '1' ? 'latin1' : 'utf8';
-  await new Promise((resolve) => process.stderr.write(process.env['ACP_STARTUP_STDERR']!, encoding, resolve));
-  const rest = process.env['ACP_STARTUP_STDERR_REST'];
-  if (rest !== undefined) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await new Promise((resolve) => process.stderr.write(rest, encoding, resolve));
+  if (process.env['ACP_STDERR_AFTER_EXIT'] === '1') {
+    const writeAfterExit = `const pid = Number(process.argv[1]);
+      const deadline = Date.now() + 10_000;
+      const reaped = () => { try { process.kill(pid, 0); return false; } catch { return true; } };
+      const wait = setInterval(() => {
+        const gone = reaped();
+        if (gone) process.stderr.write(process.env.ACP_STARTUP_STDERR);
+        if (gone || Date.now() > deadline) clearInterval(wait);
+      }, 10);
+      process.stdout.write('ready');`;
+    // The agent exits only once the writer is up, so the client's grace period covers just its 10 ms poll.
+    const writer = spawn(process.execPath, ['-e', writeAfterExit, String(process.pid)], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+    await new Promise((resolve) => writer.stdout.once('data', resolve));
+    writer.unref();
+  } else {
+    await new Promise((resolve) => process.stderr.write(process.env['ACP_STARTUP_STDERR']!, encoding, resolve));
+    const rest = process.env['ACP_STARTUP_STDERR_REST'];
+    if (rest !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => process.stderr.write(rest, encoding, resolve));
+    }
   }
   process.exit(3);
 }
@@ -350,6 +367,9 @@ agent()
         await client.notify(methods.client.session.update, { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: move.say } } });
       } else if ('fail' in move) {
         throw RequestError.internalError({ message: move.fail });
+      } else if ('crash' in move) {
+        process.stderr.write(move.crash, () => process.exit(4));
+        await new Promise(() => {});
       } else if ('own' in move) {
         const { own: title, name } = move;
         const toolCall = {

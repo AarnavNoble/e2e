@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,6 +30,7 @@ const AUTH_REQUIRED = -32000;
 const SECRET_VARIABLE = /^E2E_(?:SECRET|USER)_/i;
 
 const STDERR_KEPT = 65_536;
+const EXIT_GRACE_MS = 1_000;
 
 export interface AgentLaunch {
   readonly command: string;
@@ -108,9 +110,10 @@ export async function startSession(
       }
       reject(new Error(`ACP executable ${launch.command} was not found. Install the agent's CLI or adapter and put its executable on PATH, or set command to its absolute path. See https://e2e.com/docs/subscriptions#use-your-coding-agent`, { cause: error }));
     });
-    child.on('exit', (code, exitSignal) =>
-      reject(new Error(`the agent exited (${exitSignal ?? `code ${code}`})${stderr === '' ? '' : `: ${lastLine(stderr)}`}`)),
-    );
+    child.on('exit', (code, exitSignal) => {
+      const read = child.stderr.closed ? Promise.resolve() : once(child.stderr, 'close', { signal: AbortSignal.timeout(EXIT_GRACE_MS) }).catch(() => undefined);
+      void read.then(() => reject(new Error(`the agent exited (${exitSignal ?? `code ${code}`})${stderr === '' ? '' : `: ${lastLine(stderr)}`}`)));
+    });
   });
   exited.catch(() => undefined);
   let onAbort: (() => void) | undefined;
@@ -119,7 +122,6 @@ export async function startSession(
     signal.addEventListener('abort', onAbort, { once: true });
   });
   aborted.catch(() => undefined);
-  const startup = <T>(step: Promise<T>): Promise<T> => Promise.race([toolServerFailed, exited, aborted, step]);
 
   const ours = new Set(tools.map((tool) => tool.name));
   const allowsTool: AllowsTool = (call, requestMeta) =>
@@ -131,6 +133,16 @@ export async function startSession(
     .onNotification(methods.client.session.update, ({ params }) => observe(params, calls, turn, onOwnTool, allowsTool))
     .connect(ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>));
   const agent = connection.agent;
+  const exitedInstead = async (error: unknown): Promise<never> => {
+    if (!connection.signal.aborted || child.killed) throw error;
+    if (child.exitCode === null && child.signalCode === null) {
+      await once(child, 'exit', { signal: AbortSignal.timeout(EXIT_GRACE_MS) }).catch(() => {
+        throw error;
+      });
+    }
+    return exited;
+  };
+  const startup = <T>(step: Promise<T>): Promise<T> => Promise.race([toolServerFailed, exited, aborted, step.catch(exitedInstead)]);
   const teardown = () => {
     connection.close();
     child.stdin.end();
@@ -207,7 +219,7 @@ export async function startSession(
       const costBefore = turn.cost;
       const started = Date.now();
       const prompt: ContentBlock[] = [{ type: 'text', text }, ...images.map((image) => ({ type: 'image' as const, ...image }))];
-      const response = await Promise.race([agent.request(methods.agent.session.prompt, { sessionId, prompt }), toolServerFailed, exited]).catch((error: unknown) => {
+      const response = await Promise.race([agent.request(methods.agent.session.prompt, { sessionId, prompt }).catch(exitedInstead), toolServerFailed, exited]).catch((error: unknown) => {
         if (launch.loginRefused !== undefined && isAuthRequired(error)) {
           throw new Error(`the agent's credentials were refused: ${launch.loginRefused}`, { cause: error });
         }
