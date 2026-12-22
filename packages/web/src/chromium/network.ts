@@ -212,7 +212,7 @@ async function readResponseBody(api: 'route.fetch' | 'waitForResponse', read: Bo
 }
 
 function webResponse(url: string, status: number, statusText: string, headers: HeadersMap, body: Body): WebResponse {
-  const text = async () => new TextDecoder().decode(await body());
+  const text = async () => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await body());
   return {
     url, status, ok: status >= 200 && status <= 299, statusText, headers, body, text,
     // oxlint-disable-next-line e2e/no-unchecked-json -- the public caller names T, unknown by default

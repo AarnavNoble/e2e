@@ -203,7 +203,7 @@ function webResponse(
   response: { url(): string; status(): number; statusText(): string; headers(): Record<string, string> },
   body: () => Promise<Buffer>,
 ): WebResponse {
-  const text = async (): Promise<string> => new TextDecoder().decode(await body());
+  const text = async (): Promise<string> => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await body());
   const status = response.status();
   return {
     url: response.url(),

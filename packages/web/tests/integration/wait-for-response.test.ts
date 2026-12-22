@@ -28,6 +28,10 @@ function startBodyServer(): Promise<{ server: Server; url: string }> {
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ ok: true }));
         return;
+      case '/api/statement.csv':
+        response.writeHead(200, { 'content-type': 'application/octet-stream' });
+        response.end('\ufeffDate,Amount\r\n');
+        return;
       case '/api/orders':
         response.writeHead(request.method === 'POST' ? 201 : 200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ method: request.method }));
@@ -171,6 +175,11 @@ describe('context.waitForResponse and waitForRequest', () => {
     expect([response.ok, response.statusText]).toEqual([true, 'OK']);
     await expect(response.text()).resolves.toBe('{"ok":true}');
     await expect(response.json()).resolves.toEqual({ ok: true });
+  });
+
+  it('keeps a leading byte order mark in text()', async () => {
+    const response = await observe('/api/statement.csv');
+    await expect(response.text()).resolves.toBe('\ufeffDate,Amount\r\n');
   });
 
   it.each([

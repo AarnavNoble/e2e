@@ -375,7 +375,7 @@ interface InternalEntry {
 }
 
 function responseView(base: Pick<WebResponse, 'url' | 'status' | 'statusText' | 'headers'>, body: () => Promise<Buffer>): WebResponse {
-  const text = async (): Promise<string> => new TextDecoder().decode(await body());
+  const text = async (): Promise<string> => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await body());
   return {
     url: base.url,
     status: base.status,
