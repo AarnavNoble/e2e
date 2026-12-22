@@ -106,7 +106,7 @@ export function clockControl(call?: ClockCall): void | Promise<void> {
     const id = nextId++;
     let ms = Number.isFinite(delay) ? Math.max(0, delay) : 0;
     if (ms > 2_147_483_647) ms = 1;
-    const due = elapsed() + Math.max(ms, advancing || draining ? 1 : 0);
+    const due = elapsed() + (ms || (advancing || draining ? 1 : 0));
     timers.set(id, { id, due, interval: recurring ? Math.max(1, ms) : undefined, fire: callback });
     arm();
     return id;

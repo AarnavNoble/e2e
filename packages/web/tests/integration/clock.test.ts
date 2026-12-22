@@ -81,6 +81,24 @@ describe('context.clock', () => {
     });
   });
 
+  it('paints the frame a 60 Hz interval requests less than 1 ms before runFor ends', async () => {
+    await inAttempt(async (engine, handle, clock) => {
+      await open(engine, handle);
+      await clock.install({ time: 0 });
+      await clock.pauseAt(60_000);
+      const page = await testPage(handle);
+      await page.evaluate(() => {
+        let frame = 0;
+        setInterval(() => {
+          const shown = ++frame;
+          requestAnimationFrame(() => { Reflect.set(window, 'shown', shown); });
+        }, 1000 / 60);
+      });
+      await clock.runFor(384);
+      expect(await page.evaluate(() => Reflect.get(window, 'shown') as number)).toBe(23);
+    });
+  });
+
   it('holds Date at a fixed time while timers keep running, through pauseAt and runFor on an open page, and lets a paused clock resume', async () => {
     await inAttempt(async (engine, handle, clock) => {
       await clock.setFixedTime(T0);
