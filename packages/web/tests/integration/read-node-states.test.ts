@@ -196,16 +196,17 @@ describe('disabled state', () => {
     await expectAgreesWithPlaywright(states);
   });
 
-  it('reads aria-disabled without case sensitivity, on the element and above it', async () => {
+  it('reads aria-disabled without case sensitivity, on the element and above it, only for roles that take it', async () => {
     await page.setContent(`
       <button data-testid="own" aria-disabled="TRUE">Own</button>
       <div aria-disabled="TrUe"><button data-testid="inherited">Inherited</button></div>
       <div role="group" aria-disabled="FALSE"><button data-testid="cut">Cut</button></div>
       <span aria-disabled="TRUE" data-testid="plain">Plain</span>
+      <a aria-disabled="true" data-testid="hrefless">Previous</a>
+      <div contenteditable aria-disabled="true" data-testid="editor">Draft</div>
     `);
     const states = await disabledByTestId();
-    expect(Object.fromEntries(states)).toMatchObject({ own: true, inherited: true, cut: false, plain: true });
-    states.delete('plain');
+    expect(Object.fromEntries(states)).toMatchObject({ own: true, inherited: true, cut: false, plain: false, hrefless: false, editor: false });
     await expectAgreesWithPlaywright(states);
   });
 });

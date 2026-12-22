@@ -164,6 +164,9 @@ the state the browser applies, not the attribute alone, as in Playwright:
   that fieldset's first `<legend>`.
 - `aria-disabled="true"` on an ancestor disables the widgets below it until
   an `aria-disabled="false"` cuts the chain.
+- `aria-disabled` counts only on a role that supports it, such as `button`,
+  `link`, `textbox`, or `option`. A `<div>`, a `<li>`, or an `<a>` without
+  `href` stays enabled.
 
 #### `toBeEditable`
 

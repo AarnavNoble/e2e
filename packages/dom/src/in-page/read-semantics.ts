@@ -2107,7 +2107,6 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const isDisabled = (el: Element): boolean => {
     if (isNativelyDisabled(el)) return true;
-    if (ariaBoolean(el, 'aria-disabled') === true) return true;
     const role = ariaRoleOf(el);
     return role !== null && ARIA_DISABLED_ROLES.indexOf(role) !== -1 && ariaDisabledInChain(el);
   };

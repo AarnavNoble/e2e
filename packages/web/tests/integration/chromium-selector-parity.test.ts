@@ -81,6 +81,7 @@ describe('Chromium CDP selector and role-query parity', () => {
         <button disabled data-testid="native">Native</button>
         <div role="button" disabled data-testid="custom">Custom</div>
         <div aria-disabled="true"><button data-testid="desc">Desc</button></div>
+        <ul><li aria-disabled="true" data-testid="li">Item</li></ul>
         <select disabled><option data-testid="opt-enabled">Berlin</option><option disabled data-testid="opt-disabled">Paris</option></select>
         <fieldset disabled data-testid="fs"><select><option data-testid="opt-fs-disabled">Rome</option><optgroup label="Fenced" data-testid="og-fs-disabled"><option>Milan</option></optgroup></select></fieldset>
         <fieldset disabled data-testid="fs-shadow"><div id="shadow-fs-host"></div></fieldset>
@@ -93,6 +94,7 @@ describe('Chromium CDP selector and role-query parity', () => {
     );
     await expectSameAsPlaywright('role=button[disabled=true]', ['native', 'desc']);
     await expectSameAsPlaywright('role=button[disabled=false]', ['custom']);
+    await expectSameAsPlaywright('role=listitem[disabled=false]', ['li']);
     await expectSameAsPlaywright('role=option[name="Berlin"][disabled=false]', ['opt-enabled']);
     await expectSameAsPlaywright('role=option[name="Paris"][disabled=true]', ['opt-disabled']);
     await expectSameAsPlaywright('role=option[name="Rome"][disabled=true]', ['opt-fs-disabled']);

@@ -2659,6 +2659,12 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       'row', 'rowheader', 'tab', 'treeitem', 'columnheader', 'menuitemcheckbox', 'menuitemradio', 'switch',
     ]);
     const LEVEL_ROLES = new Set(['heading', 'listitem', 'row', 'treeitem']);
+    const ARIA_DISABLED_ROLES = new Set([
+      'application', 'button', 'composite', 'gridcell', 'group', 'input', 'link', 'menuitem', 'scrollbar',
+      'separator', 'tab', 'checkbox', 'columnheader', 'combobox', 'grid', 'listbox', 'menu', 'menubar',
+      'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'radiogroup', 'row', 'rowheader', 'searchbox',
+      'select', 'slider', 'spinbutton', 'switch', 'tablist', 'textbox', 'toolbar', 'tree', 'treegrid', 'treeitem',
+    ]);
     const requireAttrRole = (attrName: string, supported: ReadonlySet<string>): void => {
       if (!supported.has(wantedRole)) {
         const listed = [...supported].toSorted().map((r) => `"${r}"`).join(', ');
@@ -3410,7 +3416,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       firstLegendCache.set(fieldset, found);
       return found;
     };
-    const isDisabledEl = (el: Element): boolean => {
+    const isDisabledEl = (el: Element, role: string): boolean => {
       if (el instanceof HTMLOptionElement || el instanceof HTMLOptGroupElement) {
         const directParent = domParentOf(el);
         if (el.disabled || (el instanceof HTMLOptionElement && directParent instanceof HTMLOptGroupElement && directParent.disabled)) return true;
@@ -3423,6 +3429,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       } else if (!(el instanceof HTMLFieldSetElement) && elMatches(el, ':disabled')) {
         return true;
       }
+      if (!ARIA_DISABLED_ROLES.has(role)) return false;
       for (let at: Element | null = el; at !== null; at = parentOf(at)) {
         const aria = getAttr(at, 'aria-disabled')?.toLowerCase();
         if (aria === 'true') return true;
@@ -3455,7 +3462,7 @@ export function querySelectorAllDeep(roots: QueryRoot | readonly QueryRoot[], se
       if (role !== wantedRole) return false;
       if (nameTest !== undefined && !nameTest(nameOf(el, role))) return false;
       if (descTest !== undefined && !descTest(descriptionOf(el))) return false;
-      if (wantedDisabled !== undefined && isDisabledEl(el) !== wantedDisabled) return false;
+      if (wantedDisabled !== undefined && isDisabledEl(el, role) !== wantedDisabled) return false;
       if (wantedChecked !== undefined && checkedState(el) !== wantedChecked) return false;
       if (wantedPressed !== undefined) {
         const aria = getAttr(el, 'aria-pressed')?.toLowerCase();
