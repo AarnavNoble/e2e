@@ -56,6 +56,14 @@ const PAGES: Readonly<Record<string, string>> = {
   </body>`,
   '/plain': '<!doctype html><body><p>Plain</p></body>',
   '/expiring': `<!doctype html><body><h1>Account</h1><script>if (sessionStorage.expired) location.replace('/signin-down');</script></body>`,
+  '/reviewers': `<!doctype html><body style="margin:0">
+    <div style="margin:200px 20px 0;width:260px;position:relative">
+      <div id="menu" role="menu" style="position:absolute;top:32px;left:0;width:260px;max-height:240px;overflow:auto">${Array.from({ length: 60 }, (_, index) => `<button role="menuitem" style="display:block;width:100%;padding:6px 10px" onclick="document.querySelector('#picked').textContent = this.textContent">reviewer-${index + 1}</button>`).join('')}</div>
+    </div>
+    <output id="picked">none</output>
+    <div style="height:3000px"></div>
+    <script>addEventListener('scroll', () => { document.querySelector('#menu').hidden = true; });</script>
+  </body>`,
   '/worker': `<!doctype html><body><p>Worker</p><script>
     const source = "fetch('" + location.origin + "/slow').then((response) => response.text()).then(postMessage)";
     new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))).onmessage = (event) => { globalThis.worker = event.data; };
@@ -1080,6 +1088,17 @@ describe('CdpPage regressions on real Chromium', () => {
       await own.evaluateMainWorld(own.mainFrame, `document.body.innerHTML = '<div style="height:1500px"></div><textarea id="ta" rows="6"></textarea><div style="height:1500px"></div>'`);
       await performOnNode(own, registry, (await onlyNode(own, '#ta')).ref, { kind: 'fill', value: 'first\nsecond\nthird', sensitive: false }, call());
       expect(await own.evaluateMainWorld(own.mainFrame, `(() => { const box = document.querySelector('#ta').getBoundingClientRect(); return [document.querySelector('#ta').value, box.top >= 0 && box.bottom <= innerHeight]; })()`)).toEqual(['first\nsecond\nthird', true]);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it.each(['100%', '320px'])('taps an item %s wide hidden in a scrolling menu without scrolling the page, which closes the menu', async (width) => {
+    const own = await tab('/reviewers');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `for (const item of document.querySelectorAll('#menu > button')) item.style.width = '${width}'`);
+      await performOnNode(own, registry, (await onlyNode(own, '#menu > :nth-child(45)')).ref, { kind: 'tap' }, call(2_000));
+      expect(await own.evaluateMainWorld<[string, number]>(own.mainFrame, `[document.querySelector('#picked').textContent, scrollY]`)).toEqual(['reviewer-45', 0]);
     } finally {
       await own.close();
     }
