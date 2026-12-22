@@ -60,6 +60,12 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
         </script>`);
         return;
       }
+      if (request.url === '/equation') {
+        response.end(`<!doctype html><math tabindex="0" aria-label="Formula"><mi>x</mi></math><label hidden>Formula input <input value="x"></label><script>
+          document.querySelector('math').onkeydown = (event) => { if (event.key === 'Enter') { document.querySelector('label').hidden = false; document.querySelector('input').focus(); } };
+        </script>`);
+        return;
+      }
       if (request.url === '/search-popover') {
         response.end(`<!doctype html><input id="proxy" aria-label="Search cards" readonly>
           <div id="popup" popover="manual"><label>Search query <input id="search"></label></div><script>
@@ -310,6 +316,17 @@ describe('a web context launch() opened', { timeout: 60_000 }, () => {
     await context.screen.navigate('/search-popover');
     await proxy.press('d');
     expect(await query.inputValue()).toBe('d');
+  });
+
+  it('focuses a focusable MathML formula for focus() and press(), as Playwright does', async () => {
+    await using context = await open();
+    const formula = context.screen.locator('math');
+    await context.screen.navigate('/equation');
+    await formula.focus();
+    expect(await context.screen.evaluate(() => document.activeElement === document.querySelector('math'))).toBe(true);
+    await context.screen.navigate('/equation');
+    await formula.press('Enter');
+    expect(await context.screen.getByRole('textbox', { name: 'Formula input' }).isVisible()).toBe(true);
   });
 
   it('presses Playwright key names and a character off the US layout on screen.keyboard', async () => {

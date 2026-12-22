@@ -231,6 +231,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const namespaceOf = (el: Element): string | null => (rawNamespaceURI !== undefined ? rawNamespaceURI.call(el) : el.namespaceURI);
   const isHtmlEl = (el: Element): el is HTMLElement => namespaceOf(el) === 'http://www.w3.org/1999/xhtml';
   const isSvgEl = (el: Element): el is SVGElement => namespaceOf(el) === 'http://www.w3.org/2000/svg';
+  const isMathEl = (el: Element): el is MathMLElement => typeof MathMLElement === 'function' && namespaceOf(el) === 'http://www.w3.org/1998/Math/MathML';
   const isInput = (el: Element): el is HTMLInputElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'input';
   const isTextArea = (el: Element): el is HTMLTextAreaElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'textarea';
   const isSelect = (el: Element): el is HTMLSelectElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'select';
@@ -947,7 +948,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         if (event.target === target) took = true;
       };
       prevRoot.addEventListener('focus', onFocus, true);
-      if (isHtmlEl(target) || isSvgEl(target)) {
+      if (isHtmlEl(target) || isSvgEl(target) || isMathEl(target)) {
         target.focus();
         target.focus();
       }
@@ -971,7 +972,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const target = live();
       if (isHtmlEl(target)) HTMLElement.prototype.blur.call(target);
       else if (isSvgEl(target)) SVGElement.prototype.blur.call(target);
-      else if (typeof MathMLElement === 'function' && namespaceOf(target) === 'http://www.w3.org/1998/Math/MathML') MathMLElement.prototype.blur.call(target);
+      else if (isMathEl(target)) MathMLElement.prototype.blur.call(target);
     },
     checkEditable() {
       const element = live();
