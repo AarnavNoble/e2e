@@ -166,16 +166,23 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
       frameScrolled = true;
       return 'the frame it is in is hidden, or something covers the frame there';
     };
-    const first = await beforeDeadline(target, toPage(target.page, target.frameId, checked.point));
+    let local = checked.point;
+    let ownBox = checked.ownBox;
+    let first = await beforeDeadline(target, toPage(target.page, target.frameId, local));
     if (first === ENDED || target.call.signal.aborted) return reason;
+    if (!first.hit && (frameRetries > 0 || !scroll)) {
+      const shown = await beforeDeadline(target, aimInPageView(target, local, first.point));
+      if (shown === ENDED || target.call.signal.aborted) return reason;
+      if (shown !== undefined) ({ local, ownBox, placed: first } = shown);
+    }
     if (!first.hit) return scrollUncoveredFrame();
     if (typeof enabled === 'object') {
-      return { point: whole(first.point), local: checked.point, ownBox: checked.ownBox };
+      return { point: whole(first.point), local, ownBox };
     }
     const framesToTick = [...first.ancestorFrameIds, target.frameId];
     const ticked = await beforeDeadline(target, waitFrames(target.page, framesToTick));
     if (ticked === ENDED || target.call.signal.aborted) return reason;
-    const second = await beforeDeadline(target, toPage(target.page, target.frameId, checked.point));
+    const second = await beforeDeadline(target, toPage(target.page, target.frameId, local));
     if (second === ENDED || target.call.signal.aborted) return reason;
     if (!second.hit) return scrollUncoveredFrame();
     const justScrolled = frameScrolled;
@@ -185,13 +192,13 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
     if (justScrolled || first.animated || second.animated) {
       const tickedAgain = await beforeDeadline(target, waitFrames(target.page, framesToTick));
       if (tickedAgain === ENDED || target.call.signal.aborted) return reason;
-      const third = await beforeDeadline(target, toPage(target.page, target.frameId, checked.point));
+      const third = await beforeDeadline(target, toPage(target.page, target.frameId, local));
       if (third === ENDED || target.call.signal.aborted) return reason;
       if (!third.hit) return scrollUncoveredFrame();
       if (frameMoved(second, third)) return 'the frame it is in is still moving';
       settled = third;
     }
-    return { point: whole(settled.point), local: checked.point, ownBox: checked.ownBox };
+    return { point: whole(settled.point), local, ownBox };
   };
   await pollCondition({
     deadline: target.deadline,
@@ -210,6 +217,16 @@ export async function actionableTarget(target: NodeTarget, enabled: boolean | { 
   });
   if (found === undefined) throw notActionable(`the element cannot take the action: ${reason}`);
   return found;
+}
+
+async function aimInPageView(target: NodeTarget, local: ViewportPoint, placed: ViewportPoint): Promise<{ readonly local: ViewportPoint; readonly ownBox: Box | null; readonly placed: PlacedPoint } | undefined> {
+  const view = await target.page.viewportSize();
+  const dx = placed.x - local.x;
+  const dy = placed.y - local.y;
+  const aimed = await op(target, 'aimWithin', -dx, -dy, view.width - dx, view.height - dy);
+  if (!aimed.ok || (aimed.point.x === local.x && aimed.point.y === local.y)) return undefined;
+  const shown = await toPage(target.page, target.frameId, aimed.point);
+  return shown.hit ? { local: aimed.point, ownBox: aimed.ownBox, placed: shown } : undefined;
 }
 
 async function aimAtQuads(target: NodeTarget, view: { readonly width: number; readonly height: number }): Promise<ActionableTarget | undefined> {

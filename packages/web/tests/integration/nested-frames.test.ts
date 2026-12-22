@@ -440,6 +440,20 @@ describe('nested frame locators', () => {
       expect(await page.evaluate(() => document.querySelector<HTMLIFrameElement>('#below')!.contentDocument!.querySelector('#far')!.textContent)).toBe('Reached');
     });
 
+    it('taps the shown part of a button in a fixed iframe that sticks out past the viewport edge', async () => {
+      const launcher = attribute('<body style="margin:0"><button style="height:80px;width:100%" onclick="this.textContent = \'Chat open\'">Chat</button></body>');
+      await page.setContent(`
+        <iframe id="below" title="below" style="position:fixed;right:20px;bottom:-90px;width:300px;height:120px;border:0" srcdoc="${launcher}"></iframe>
+        <iframe id="left" title="left" style="position:fixed;left:-250px;top:20px;width:300px;height:120px;border:0" srcdoc="${launcher}"></iframe>
+      `);
+      for (const frame of ['#below', '#left']) {
+        await expect.poll(() => handle.locate(withinFrames([frame], buttonNamed('Chat')), operation).catch(() => [])).toHaveLength(1);
+        const [btn] = await handle.locate(withinFrames([frame], buttonNamed('Chat')), operation);
+        await handle.perform(btn!.ref, { kind: 'tap' }, operation);
+        expect(await page.evaluate((selector) => document.querySelector<HTMLIFrameElement>(selector)!.contentDocument!.querySelector('button')!.textContent, frame)).toBe('Chat open');
+      }
+    });
+
     it('scrolls the panel that clips a tall iframe to the target before tapping inside it', async () => {
       await page.setContent(`
         <div id="panel" style="overflow:auto;height:230px;width:420px">

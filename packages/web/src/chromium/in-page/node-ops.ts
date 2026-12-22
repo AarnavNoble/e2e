@@ -101,6 +101,7 @@ export interface NodeOps {
   probeActionable(enabled: boolean, scrolls: boolean, align?: ScrollAlign): Promise<ActionableProbe>;
   swipeBox(vertical: boolean, align?: ScrollAlign): ActionableProbe;
   swipeArea(align?: ScrollAlign): Promise<SwipeArea>;
+  aimWithin(left: number, top: number, right: number, bottom: number): ActionableProbe;
   checkFrameOwner(): Readiness;
   fillValue(value: string): Promise<FillOutcome>;
   commitSetValue(value: string): Readiness;
@@ -791,11 +792,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     const after = elRect(target);
     scrolled = before.left !== after.left || before.top !== after.top;
   };
-  const aim = (box: NonNullable<ReturnType<NodeOps['box']>>): ActionableProbe => {
-    const left = Math.max(0, box.x);
-    const top = Math.max(0, box.y);
-    const right = Math.min(viewWidth(), box.x + box.width);
-    const bottom = Math.min(viewHeight(), box.y + box.height);
+  const aim = (
+    box: NonNullable<ReturnType<NodeOps['box']>>,
+    within = { left: 0, top: 0, right: Number.POSITIVE_INFINITY, bottom: Number.POSITIVE_INFINITY },
+  ): ActionableProbe => {
+    const left = Math.max(0, within.left, box.x);
+    const top = Math.max(0, within.top, box.y);
+    const right = Math.min(viewWidth(), within.right, box.x + box.width);
+    const bottom = Math.min(viewHeight(), within.bottom, box.y + box.height);
     if (right <= left || bottom <= top) return { ok: false, reason: 'it is outside the viewport' };
     const centre = { x: pixel(left, right), y: pixel(top, bottom) };
     const hit = ops.hitTest(centre.x, centre.y);
@@ -1458,6 +1462,11 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const settledState = ops.checkEnabled(enabled);
       if (!settledState.ok) return { ok: false, reason: settledState.reason };
       return aim(box);
+    },
+    aimWithin(left, top, right, bottom) {
+      const box = ops.box();
+      if (box === null) return { ok: false, reason: 'it has no box on screen (hidden, or empty)' };
+      return aim(box, { left, top, right, bottom });
     },
     swipeBox(vertical, align) {
       const ready = ops.checkEnabled(false);
