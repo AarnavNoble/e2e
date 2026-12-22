@@ -978,7 +978,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
 
   const isNameHidden = (el: Element, style: CSSStyleDeclaration | undefined): boolean =>
     (getAttr(el, 'aria-hidden') ?? '').toLowerCase() === 'true' ||
-    (style !== undefined && (style.display === 'none' || style.visibility === 'hidden'));
+    (style !== undefined && (style.display === 'none' || (style.visibility !== 'visible' && !(localOf(el) === 'option' && elClosest(el, 'select') !== null))));
 
   const altOf = (el: Element): string | null => {
     const named = el instanceof HTMLImageElement || (el instanceof HTMLInputElement && el.type === 'image');

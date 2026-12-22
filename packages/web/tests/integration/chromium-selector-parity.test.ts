@@ -165,6 +165,32 @@ describe('Chromium CDP selector and role-query parity', () => {
     await expectSameAsPlaywright('role=cell', ['coffee', 'stock', 'nested']);
   });
 
+  it('leaves the text of a visibility: collapse descendant out of a role name, as Playwright does', async () => {
+    await setBoth(`
+      <style>.hint::after { content: "Ctrl+O"; visibility: collapse; }</style>
+      <div role="menu">
+        <div role="menuitem" data-testid="save">Save <kbd style="visibility: collapse">Ctrl+S</kbd></div>
+        <div role="menuitem" data-testid="open" class="hint">Open</div>
+        <div role="menuitem" data-testid="print">Print <kbd style="display: contents; visibility: collapse">Ctrl+P</kbd></div>
+      </div>
+      <select id="shipping"><option data-testid="ship" style="visibility: collapse">Ship</option></select>
+      <button aria-labelledby="shipping" data-testid="buy">Buy</button>
+    `);
+    expect(await pwPage.getByRole('menuitem', { name: 'Save', exact: true }).getAttribute('data-testid')).toBe('save');
+    expect(await pwPage.getByRole('menuitem', { name: 'OpenCtrl+O', exact: true }).getAttribute('data-testid')).toBe('open');
+    expect(await pwPage.getByRole('menuitem', { name: 'Print Ctrl+P', exact: true }).getAttribute('data-testid')).toBe('print');
+    expect(await pwPage.getByRole('option', { name: 'Ship', exact: true }).getAttribute('data-testid')).toBe('ship');
+    expect((await handle.locate(byRole('menuitem'), op)).map((node) => [node.testId, node.name])).toEqual([
+      ['save', 'Save'],
+      ['open', 'OpenCtrl+O'],
+      ['print', 'Print Ctrl+P'],
+    ]);
+    expect((await handle.locate(byRole('option', 'Ship'), op)).map((node) => node.testId)).toEqual(['ship']);
+    await expectSameAsPlaywright('role=menuitem[name="Save"s]', ['save']);
+    await expectSameAsPlaywright('role=menuitem[name="Print Ctrl+P"s]', ['print']);
+    await expectSameAsPlaywright('role=button[name="Ship"s]', ['buy']);
+  });
+
   it('aligns raw role= names that any SVG element takes from its child title, not only an <svg>', async () => {
     await setBoth(`
       <svg width="100" height="40">
