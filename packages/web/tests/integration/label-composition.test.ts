@@ -113,6 +113,28 @@ describe('an exact label query composed as a has filter', () => {
     expect(await testIds({ kind: 'query', query: { kind: 'label', value: { kind: 'regexp', source: 'Fallback', flags: '' } } })).toEqual(['missing-ref']);
   });
 
+  it('finds a form by its label when named controls shadow ariaLabelledByElements', async () => {
+    const page = await testPage(handle);
+    await page.setContent(`
+      <form aria-label="Sign up" data-testid="signup">
+        <input name="ariaLabelledByElements"><input name="ariaLabelledByElements">
+      </form>
+      <span id="billing-label">Billing details</span>
+      <form aria-labelledby="billing-label" aria-label="Fallback" data-testid="billing">
+        <input name="ariaLabelledByElements"><input name="ariaLabelledByElements">
+      </form>
+      <span id="shipping-label">Shipping details</span>
+      <input id="shipping" data-testid="shipping">
+    `);
+    await page.evaluate(() => {
+      document.getElementById('shipping')!.ariaLabelledByElements = [document.getElementById('shipping-label')!];
+    });
+    expect(await testIds(byLabel('Sign up', false))).toEqual(['signup']);
+    expect(await testIds(byLabel('Billing', false))).toEqual(['billing']);
+    expect(await testIds(byLabel('Fallback', false))).toEqual([]);
+    expect(await testIds(byLabel('Shipping', false))).toEqual(['shipping']);
+  });
+
   it('reads one label source, aria-labelledby before aria-label before a <label>, as Playwright does', async () => {
     const page = await testPage(handle);
     await page.setContent(`

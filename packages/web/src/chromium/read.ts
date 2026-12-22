@@ -447,8 +447,9 @@ const PAGE_READ = `function (options, selectors, base64, enterFrames, textPatter
       }
       return byControl.get(element) ?? [];
     };
+    const getAriaLabelledByElements = Object.getOwnPropertyDescriptor(Element.prototype, 'ariaLabelledByElements')?.get;
     const primaryLabelsOf = (element) => {
-      const labelledByElements = element.ariaLabelledByElements;
+      const labelledByElements = getAriaLabelledByElements?.call(element);
       if (labelledByElements && labelledByElements.length > 0) {
         return Array.from(labelledByElements, (target) => domTextOf(target));
       }
