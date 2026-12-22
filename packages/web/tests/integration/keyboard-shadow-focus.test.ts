@@ -63,18 +63,18 @@ describe.each(['open', 'closed'] as const)('%s shadow focus', (mode) => {
     expect(await page.evaluate(() => document.body.getAttribute('data-keys'))).toBe('1');
   });
 
-  it.each(['<button role="combobox button">Seat</button>', '<button role="menuitemradio">Quote</button>'])('lets keystrokes reach a focused typeahead button: %s', async (html) => {
+  it.each(['<button role="combobox button">Seat</button>', '<button role="menuitemradio">Quote</button>', '<button>Stop</button>', '<input type="range">'])('lets keystrokes reach a focused control that is no text field: %s', async (html) => {
     await focusShadow(mode, html);
     await surface.keyboard.type({ text: 'w', replace: false }, operation());
     expect(await page.evaluate(() => document.body.getAttribute('data-keys'))).toBe('1');
   });
 });
 
-it('does not mistake the iframe host for an editable control when its button has focus', async () => {
+it('does not mistake the iframe host for an editable control when its read-only field has focus', async () => {
   await page.evaluate(async () => {
     const frame = document.createElement('iframe');
     const loaded = new Promise<void>((resolve) => { frame.addEventListener('load', () => resolve(), { once: true }); });
-    frame.srcdoc = '<button id="stop">Stop</button>';
+    frame.srcdoc = '<input id="stop" readonly>';
     document.body.append(frame);
     await loaded;
     frame.contentDocument!.getElementById('stop')!.focus();
@@ -113,7 +113,7 @@ describe.each(ENGINES)('an iframe editor in $name', ({ options, installed }) => 
     const { handle } = editor!;
     await handle.navigate({ url: 'about:blank' }, operation());
     const shown = await testPage(handle);
-    await shown.setContent('<button id="stop">Stop</button><iframe srcdoc="<body contenteditable></body>"></iframe>');
+    await shown.setContent('<input id="stop" readonly><iframe srcdoc="<body contenteditable></body>"></iframe>');
     const [stop] = await handle.locate({ kind: 'custom', type: 'selector', value: '#stop' }, operation());
     await handle.perform(stop!.ref, { kind: 'focus' }, operation());
     await handle.observe({}, operation());

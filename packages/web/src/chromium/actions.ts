@@ -248,7 +248,7 @@ export function dispatchTypeText(page: CdpPage, { text, replace }: EngineTypeOpt
   const budget = new TabBudget(page, call, 'keyboard.type', classifyCdpInputError);
   return budget.run(async () => {
     const objectGroup = newObjectGroup();
-    const focused = await requireEditableFocus(page, objectGroup);
+    const focused = await requireEditableFocus(page, objectGroup, replace === true);
     try {
       if (replace === true) {
         if (!(await sendOp(budget, { page, frameId: focused.frameId, objectId: focused.objectId }, 'selectAll'))) throw lostFocus();

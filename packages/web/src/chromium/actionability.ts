@@ -1,7 +1,7 @@
 import { EngineError, pollCondition, type Deadline, type EngineCall, type ScrollDirection, type ViewportPoint } from '@e2e-dev/core/engine';
 import { isPreMutationDetached, notActionable, stale } from './errors.ts';
 import { activeUnder, nextFrame, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
-import { newObjectGroup, type CdpPage } from './page.ts';
+import type { CdpPage } from './page.ts';
 
 export interface Box {
   readonly x: number;
@@ -311,13 +311,13 @@ async function focusedElement(page: CdpPage, objectGroup: string): Promise<Focus
 
 const FOCUS_READS = 3;
 
-export async function requireEditableFocus(page: CdpPage, objectGroup: string = newObjectGroup()): Promise<FocusedHandle> {
+export async function requireEditableFocus(page: CdpPage, objectGroup: string, replacing: boolean): Promise<FocusedHandle> {
   for (let read = 1; ; read += 1) {
     const focused = await focusedElement(page, objectGroup);
     if (focused === undefined) throw noEditableFocus();
     let takesText: boolean;
     try {
-      takesText = await page.callNodeOp(focused.frameId, focused.objectId, 'takesText', []);
+      takesText = await page.callNodeOp(focused.frameId, focused.objectId, 'takesText', [replacing]);
     } catch (cause) {
       page.releaseGroup(focused.frameId, objectGroup);
       if (read < FOCUS_READS && isPreMutationDetached(cause)) continue;

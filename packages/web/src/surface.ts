@@ -808,7 +808,7 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
       tab.requireObservation();
       const checkpoint = tab.checkpoint(currentOperation.signal, 'keyboard.type');
       const { page } = tab;
-      await this.requireEditableFocus(page);
+      await this.requireEditableFocus(page, replace === true);
       checkpoint();
       if (replace === true) {
         await page.keyboard.press('ControlOrMeta+A');
@@ -830,11 +830,11 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
     }), classifyInputError));
   }
 
-  private async requireEditableFocus(page: Page): Promise<void> {
+  private async requireEditableFocus(page: Page, replacing: boolean): Promise<void> {
     const editable = await Promise.all(
       page.frames().map((frame) =>
         frame
-          .evaluate((key) => {
+          .evaluate(({ key, clearing }) => {
             const recorded = (globalThis as Record<symbol, WeakMap<Element, ShadowRoot> | undefined>)[Symbol.for(key)];
             let active = document.activeElement;
             while (active !== null) {
@@ -846,13 +846,13 @@ export class PlaywrightSurface implements EngineSessionHandle<WebExtension> {
             if (active === null) return false;
             if (active === document.body || active === document.documentElement) return active instanceof HTMLElement && active.isContentEditable && document.hasFocus();
             if (active instanceof HTMLInputElement) {
-              return !active.disabled && !active.readOnly && !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'image', 'range', 'color'].includes(active.type);
+              return !active.disabled && !active.readOnly && (!clearing || !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'image', 'range', 'color'].includes(active.type));
             }
             if (active instanceof HTMLTextAreaElement) return !active.disabled && !active.readOnly;
-            if (active instanceof HTMLSelectElement || active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement) return false;
+            if (active instanceof HTMLSelectElement || active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement) return !clearing;
             if (active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement) return false;
             return true;
-          }, CLOSED_SHADOW_ROOTS_KEY)
+          }, { key: CLOSED_SHADOW_ROOTS_KEY, clearing: replacing })
           .catch(() => false),
       ),
     );

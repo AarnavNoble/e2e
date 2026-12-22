@@ -78,7 +78,7 @@ export interface NodeOps {
   selectOption(wanted: WantedOption): Readiness;
   clearFiles(inDocument?: boolean): void;
   isNativeRadio(): boolean;
-  takesText(): boolean;
+  takesText(replacing: boolean): boolean;
   viewportIntersection(): { readonly intersects: boolean; readonly ratio: number };
   dragTargetPreview(): {
     readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
@@ -1359,7 +1359,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
     },
     selectAll() {
       const target = live();
-      if (!ops.takesText() || ['IFRAME', 'FRAME', 'WEBVIEW'].includes(tagOf(target))) return false;
+      if (!ops.takesText(true) || ['IFRAME', 'FRAME', 'WEBVIEW'].includes(tagOf(target))) return false;
       if (isInput(target) || isTextArea(target)) {
         try {
           target.select();
@@ -1425,17 +1425,18 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
         timers.setTimeout(finish, 100);
       });
     },
-    takesText() {
+    takesText(replacing) {
       const active = live();
       const activeTag = tagOf(active);
       if (activeTag === 'IFRAME' || activeTag === 'WEBVIEW') return true;
       if (isEditableEl(active)) return true;
       if (isTextArea(active)) return !active.readOnly && !active.disabled;
       if (isInput(active) && (active.readOnly || active.disabled)) return false;
-      if (TYPEAHEAD_ROLES.has(explicitRole(active))) return true;
-      if (isInput(active)) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
       const activeDoc = ownerDocOf(active);
       if (active === activeDoc.body || active === activeDoc.documentElement) return false;
+      if (!replacing) return true;
+      if (TYPEAHEAD_ROLES.has(explicitRole(active))) return true;
+      if (isInput(active)) return TEXT_INPUT_TYPES.has(typeOf(active)) || TYPED_PICKER_TYPES.has(typeOf(active));
       return !(active instanceof HTMLButtonElement || active instanceof HTMLAnchorElement || active instanceof SVGAElement);
     },
     async probeActionable(enabled, scrolls, align) {

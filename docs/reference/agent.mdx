@@ -426,7 +426,8 @@ click, as a Shift-click extends a selection.
 On engines with a keyboard, including the browser and device engines, `type`
 and `press` can omit `target` to act on the focused field. `type` then
 inserts at the caret; `replace: true` clears first. The browser engine
-rejects typing when no editable field has focus, inside shadow roots and
+rejects typing when only the page itself or a read-only field has focus, and
+`replace: true` when no editable field has focus, inside shadow roots and
 frames too.
 
 When the engine reports text selected inside the focused field, the screen
