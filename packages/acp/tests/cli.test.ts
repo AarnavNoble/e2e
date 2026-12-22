@@ -27,9 +27,25 @@ const SCRIPT = {
     pass,
   ],
 };
+const errorSchema = z.object({ category: z.string(), code: z.string(), message: z.string() });
 const reportSchema = z.object({
-  run: z.object({ results: z.array(z.object({ titlePath: z.array(z.string()), status: z.string() })) }),
+  run: z.object({
+    results: z.array(
+      z.object({
+        titlePath: z.array(z.string()),
+        status: z.string(),
+        attempts: z.array(z.object({ error: errorSchema.optional() })),
+      }),
+    ),
+  }),
 });
+
+interface CliRun {
+  status: Map<string, string>;
+  errors: Map<string, z.infer<typeof errorSchema> | undefined>;
+  prompts: string[];
+  log: string;
+}
 
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -51,10 +67,10 @@ async function contents(directory: string): Promise<string[]> {
 describe('acp executor through the built CLI and real Chromium', () => {
   let directory: string;
   let app: Server;
-  const runs: { status: Map<string, string>; prompts: string[]; log: string }[] = [];
+  const runs: CliRun[] = [];
   let artifacts: string[] = [];
 
-  async function run(): Promise<{ status: Map<string, string>; prompts: string[]; log: string }> {
+  async function run(): Promise<CliRun> {
     const log = join(directory, `agent-${runs.length}.jsonl`);
     let output = '';
     try {
@@ -78,7 +94,12 @@ describe('acp executor through the built CLI and real Chromium', () => {
       .filter((line) => line.trim() !== '')
       .map((line) => JSON.parse(line) as { prompt?: string })
       .flatMap((entry) => (entry.prompt === undefined ? [] : [entry.prompt]));
-    return { status: new Map(report.run.results.map((result) => [result.titlePath.at(-1) ?? '', result.status])), prompts, log: agentLog };
+    return {
+      status: new Map(report.run.results.map((result) => [result.titlePath.at(-1) ?? '', result.status])),
+      errors: new Map(report.run.results.map((result) => [result.titlePath.at(-1) ?? '', result.attempts.at(-1)?.error])),
+      prompts,
+      log: agentLog,
+    };
   }
 
   beforeAll(async () => {
@@ -102,16 +123,22 @@ describe('acp executor through the built CLI and real Chromium', () => {
       [
         'import { web } from "@e2e-dev/web";',
         'import { acp } from "@e2e-dev/acp";',
+        'const scripted = (options = {}) => acp({',
+        '  command: process.execPath,',
+        `  args: [${JSON.stringify(agentScript)}],`,
+        `  env: { ACP_SCRIPT: ${JSON.stringify(JSON.stringify(SCRIPT))} },`,
+        '  ...options,',
+        '});',
         'export default {',
         '  tests: "acp.e2e.ts",',
         '  cache: "read-write",',
         `  targets: [{ engine: web({ app: { url: ${JSON.stringify(appUrl)} } }) }],`,
         `  credentials: { admin: { username: "Ada", password: ${JSON.stringify(password)} } },`,
-        '  agents: { default: { executor: acp({',
-        '    command: process.execPath,',
-        `    args: [${JSON.stringify(agentScript)}],`,
-        `    env: { ACP_SCRIPT: ${JSON.stringify(JSON.stringify(SCRIPT))} },`,
-        '  }) } },',
+        '  agents: {',
+        '    default: { executor: scripted() },',
+        '    effort: { executor: scripted({ effort: "ultra" }) },',
+        '    model: { executor: scripted({ model: "huge" }) },',
+        '  },',
         '};',
       ].join('\n'),
     );
@@ -129,6 +156,14 @@ describe('acp executor through the built CLI and real Chromium', () => {
         '  await screen.navigate("/login");',
         '  await agent.act("Sign in as Ada.", { params: { password: credentials.user("admin").password } });',
         '  await expect(screen.getByRole("status")).toHaveText("Hello Ada");',
+        '});',
+        'test("unsupported effort", { agent: "effort" }, async ({ screen, agent }) => {',
+        '  await screen.navigate("/todos");',
+        '  await agent.act("Add a todo named Buy milk.");',
+        '});',
+        'test("unsupported model", { agent: "model" }, async ({ screen, agent }) => {',
+        '  await screen.navigate("/todos");',
+        '  await agent.waitFor("The list shows Buy milk.");',
         '});',
       ].join('\n'),
     );
@@ -154,6 +189,19 @@ describe('acp executor through the built CLI and real Chromium', () => {
     expect(runs[0]?.log).toContain('"call":"type_secret"');
     expect(runs[0]?.log).not.toContain(password);
     for (const artifact of artifacts) expect(artifact).not.toContain(password);
+  });
+
+  it('fails a step or a judgment with INVALID_CONFIG when the agent does not offer the configured effort or model', () => {
+    expect(runs[0]?.errors.get('unsupported effort')).toEqual({
+      category: 'configuration',
+      code: 'INVALID_CONFIG',
+      message: 'the agent does not offer reasoning effort ultra; it offers low, medium, high',
+    });
+    expect(runs[0]?.errors.get('unsupported model')).toEqual({
+      category: 'configuration',
+      code: 'INVALID_CONFIG',
+      message: 'the agent does not offer model huge; it offers fast, slow',
+    });
   });
 
   it('replays recorded act steps without the agent', () => {

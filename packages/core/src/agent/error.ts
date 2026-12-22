@@ -21,6 +21,7 @@ export const AGENT_CODE_TABLE: Readonly<
   TEST_SETUP_FAILED: { category: 'configuration', blockedCategory: 'test_setup' },
   APP_NOT_OPEN: { category: 'test', blockedCategory: 'test_setup' },
   POLICY_DENIED: { category: 'configuration', blockedCategory: 'test_setup' },
+  INVALID_CONFIG: { category: 'configuration' },
   MODEL_UNAVAILABLE: { category: 'configuration', blockedCategory: 'automation', modelUnreachable: true },
   AUTOMATION_UNSUPPORTED: { category: 'test', blockedCategory: 'automation' },
   STEP_BUDGET_EXHAUSTED: { category: 'test', blockedCategory: 'automation' },
@@ -103,7 +104,7 @@ export function toAgentError(cause: unknown): AgentError {
   if (isAgentErrorCode(classified.code)) {
     return new AgentError(classified.code, classified.message, { cause });
   }
-  if (classified.code === 'UNSUPPORTED_CAPABILITY' || classified.code === 'INVALID_CONFIG') {
+  if (classified.code === 'UNSUPPORTED_CAPABILITY') {
     return new AgentError('POLICY_DENIED', classified.message, { cause });
   }
   if (classified.category === 'infrastructure') {

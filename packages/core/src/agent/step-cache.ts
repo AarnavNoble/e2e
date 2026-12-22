@@ -565,11 +565,13 @@ function baselineScreen(screens: readonly ObservedScreen[], endPath: string | un
   return baseline;
 }
 
+const OPENING_STOPS: ReadonlySet<string> = new Set(['POLICY_DENIED', 'INVALID_CONFIG']);
+
 async function probeScreen(host: StepCacheHost, mode: SettleMode, opening = false): Promise<ObservedScreen | undefined> {
   try {
     return await host.observe(mode);
   } catch (cause) {
-    if (isRuntimeHardStop(cause) || (opening && isAgentError(cause) && cause.code === 'POLICY_DENIED')) throw cause;
+    if (isRuntimeHardStop(cause) || (opening && isAgentError(cause) && OPENING_STOPS.has(cause.code))) throw cause;
     return undefined;
   }
 }
