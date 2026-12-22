@@ -7,6 +7,7 @@ import { appAt, openHandle, startWorker, type OpenedHandle, type AnySurface, typ
 const BUDGET_MS = 1_000;
 const SLACK_MS = 1_000;
 const EARLY_MS = 300;
+const AT_BUDGET_MS = BUDGET_MS - 50;
 
 const BUSY_PAGE = `<!doctype html><title>Busy</title>
 <button onclick="while (true) {}">Freeze</button>
@@ -33,7 +34,7 @@ function button(name: string): LocatorExpression {
   };
 }
 
-async function bounded(work: () => Promise<unknown>): Promise<{ error: unknown }> {
+async function bounded(work: () => Promise<unknown>, atLeastMs = BUDGET_MS - EARLY_MS): Promise<{ error: unknown }> {
   const started = Date.now();
   const pending = Symbol('pending');
   let timer: NodeJS.Timeout | undefined;
@@ -43,7 +44,7 @@ async function bounded(work: () => Promise<unknown>): Promise<{ error: unknown }
   ]);
   clearTimeout(timer);
   if (outcome === pending) throw new Error(`still pending ${BUDGET_MS + SLACK_MS}ms into a ${BUDGET_MS}ms budget`);
-  expect(Date.now() - started).toBeGreaterThanOrEqual(BUDGET_MS - EARLY_MS);
+  expect(Date.now() - started).toBeGreaterThanOrEqual(atLeastMs);
   return { error: outcome };
 }
 
@@ -88,10 +89,10 @@ describe('operations on a hung page', () => {
     expect(tap.error).toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });
   }
 
-  it('ends page title reads on a stuck page at the call budget', async () => {
+  it('ends page title reads on a stuck page at the call budget, not before', async () => {
     await start();
     await freeze();
-    const title = await bounded(() => handle.screens.title(operation()));
+    const title = await bounded(() => handle.screens.title(operation()), AT_BUDGET_MS);
     expect(title.error).toMatchObject({ code: 'OPERATION_TIMEOUT' });
   });
 
@@ -104,7 +105,7 @@ describe('operations on a hung page', () => {
   it('times out a locate and a point tap on a page whose renderer is stuck in a script', async () => {
     await start();
     await freeze();
-    const locate = await bounded(() => handle.locate(button('Next'), operation()));
+    const locate = await bounded(() => handle.locate(button('Next'), operation()), AT_BUDGET_MS);
     expect(locate.error).toMatchObject({ code: 'OPERATION_TIMEOUT' });
     const tap = await bounded(() => handle.performAt({ x: 10, y: 10 }, { kind: 'tap' }, operation()));
     expect(tap.error).toMatchObject({ code: 'ACTION_MAY_HAVE_COMMITTED' });

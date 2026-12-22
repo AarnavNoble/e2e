@@ -1609,7 +1609,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
 
   measureViewportIntersection(ref: NodeRef, operation: EngineCall): Promise<ViewportIntersection> {
     return this.guard(operation, 'measure viewport intersection', (current) =>
-      this.readingTab(current, (tab) => measureCdpViewportIntersection(tab.page, ref, tab.refs, current)));
+      this.readingTab(current, (tab) => measureCdpViewportIntersection(tab.page, ref, tab.refs, current)), translateCdpError, 'full');
   }
 
   locate(expression: LocatorExpression, operation: EngineCall): Promise<readonly SemanticNode[]> {
@@ -1619,7 +1619,7 @@ export class ChromiumSurface implements EngineSessionHandle<WebExtension> {
       });
       tab.check();
       return located.nodes;
-    }), translateReadError);
+    }), translateReadError, 'full');
   }
 
   private readingTab<T>(operation: EngineCall, read: (tab: ChromiumTabTarget) => Promise<T>): Promise<T> {
