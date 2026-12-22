@@ -1,13 +1,27 @@
-import { execFile, fork } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { DriverBinding, DriverRequest } from './driver.ts';
+import { createAgentDeviceClient, stopDaemon, type ensureDaemon, type StopDaemonOptions } from 'agent-device';
+import type { DeviceClientConfig } from '@e2e-dev/mobile';
+import { raceAbort } from 'e2e/engine';
+import { leaseSession } from './session.ts';
 
 const exec = promisify(execFile);
 
-function installation(): { version: string; bin: string } {
+export type AgentDeviceHost = NonNullable<StopDaemonOptions['host']>;
+
+type LimrunDaemon = Awaited<ReturnType<typeof ensureDaemon>>;
+
+export interface StartedDaemon {
+  readonly startup: Promise<LimrunDaemon>;
+  readonly host: AgentDeviceHost;
+  daemon?: LimrunDaemon;
+}
+
+function installedVersion(): string {
   let directory = path.dirname(fileURLToPath(import.meta.resolve('agent-device')));
   while (true) {
     const file = path.join(directory, 'package.json');
@@ -17,12 +31,11 @@ function installation(): { version: string; bin: string } {
     } catch { }
     if (isRecord(manifest) && manifest['name'] === 'agent-device') {
       const version = manifest['version'];
-      const bin = isRecord(manifest['bin']) ? manifest['bin']['agent-device'] : undefined;
-      if (typeof version !== 'string' || typeof bin !== 'string') throw new Error(`Cannot find the installed agent-device CLI: ${file} declares no version or agent-device bin`);
-      return { version, bin: path.join(directory, bin) };
+      if (typeof version !== 'string') throw new Error(`Cannot find the installed agent-device version: ${file} declares none`);
+      return version;
     }
     const parent = path.dirname(directory);
-    if (parent === directory) throw new Error('Cannot find the installed agent-device CLI');
+    if (parent === directory) throw new Error('Cannot find the installed agent-device package');
     directory = parent;
   }
 }
@@ -32,7 +45,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function assertDriverVersion(expected: string): void {
-  const actual = installation().version;
+  const actual = installedVersion();
   if (actual !== expected) throw new Error(`@e2e-dev/limrun uses agent-device ${actual}, but @e2e-dev/mobile uses ${expected}. Install matching versions.`);
 }
 
@@ -45,28 +58,98 @@ export async function assertAndroidTools(env: NodeJS.ProcessEnv, signal: AbortSi
   }
 }
 
-export async function startDriver(request: DriverRequest, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<DriverBinding> {
-  signal.throwIfAborted();
-  const entry = new URL(import.meta.url.endsWith('.ts') ? './driver.ts' : './driver.js', import.meta.url);
-  return new Promise((resolve, reject) => {
-    const child = fork(entry, [], { env, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-    const abort = () => child.kill();
-    signal.addEventListener('abort', abort, { once: true });
-    let answered = false;
-    child.once('error', reject);
-    child.once('message', (reply: { binding?: DriverBinding; error?: string }) => {
-      answered = true;
-      if (reply.binding) resolve(reply.binding);
-      else reject(new Error(reply.error ?? 'Limrun driver returned no binding'));
-    });
-    child.once('exit', () => {
-      signal.removeEventListener('abort', abort);
-      if (!answered) reject(signal.aborted ? signal.reason : new Error('Limrun driver exited before allocation finished'));
-    });
-    child.send(request);
-  });
+export interface LeaseBinding {
+  client: DeviceClientConfig;
+  deviceId: string;
+  installedApp?: string;
 }
 
-export async function stopDriver(stateDir: string, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<void> {
-  await exec(process.execPath, [installation().bin, 'daemon', 'stop', '--state-dir', stateDir, '--clean', '--json'], { env, signal });
+interface AttachRequest {
+  runId: string;
+  slot: number;
+  platform: 'ios' | 'android';
+  app?: string | undefined;
+  appPath?: string | undefined;
+}
+
+export async function attach({ stateDir }: LimrunDaemon, host: AgentDeviceHost, request: AttachRequest, signal: AbortSignal): Promise<LeaseBinding> {
+  const { runId, slot, platform, app, appPath } = request;
+  const session = leaseSession(stateDir);
+  const lease = await createAgentDeviceClient({ stateDir, session }, { host }).leases.allocate({
+    tenant: 'e2e', runId, clientId: `worker-${slot}`, leaseBackend: `${platform}-instance`, leaseProvider: 'limrun', retainOnClose: true, signal,
+  });
+  if (!lease.retainOnClose) throw new Error('agent-device did not retain the Limrun lease across session close');
+  const client: DeviceClientConfig = {
+    stateDir, tenant: lease.tenantId, runId: lease.runId, leaseId: lease.leaseId,
+    leaseBackend: lease.backend, leaseProvider: 'limrun',
+    ...(lease.deviceKey === undefined ? {} : { deviceKey: lease.deviceKey }),
+    ...(lease.clientId === undefined ? {} : { clientId: lease.clientId }),
+  };
+  const binding: LeaseBinding = { client, deviceId: `limrun:${platform}:${lease.leaseId}` };
+  if (appPath !== undefined) {
+    const device = createAgentDeviceClient({ ...client, session }, { host });
+    const installed = await device.apps.install({ appPath, ...(platform === 'ios' ? { udid: binding.deviceId } : { serial: binding.deviceId }), ...(app === undefined ? {} : { app }), platform, signal });
+    const id = installed.appId ?? installed.bundleId ?? installed.package ?? app;
+    if (!id) throw new Error('Limrun installed the build but agent-device returned no app identifier');
+    binding.installedApp = id;
+  }
+  return binding;
+}
+
+export async function stopStartedDaemon(stateDir: string, started: StartedDaemon, signal: AbortSignal): Promise<void> {
+  const { startup, host } = started;
+  let daemon = started.daemon;
+  if (daemon === undefined) {
+    try {
+      daemon = await raceAbort(startup, signal, 'waiting for the Limrun daemon to start');
+    } catch (cause) {
+      if (signal.aborted) {
+        void startup.then(
+          (late) => stopDaemon(late, { clean: true, host, signal: AbortSignal.timeout(10_000) }).catch(() => {}),
+          () => stopAfterFailedStart(stateDir, host, AbortSignal.timeout(10_000)).catch(() => {}),
+        );
+        throw new Error(`Could not stop the Limrun daemon: ${messageOf(cause)}. Retained state at ${stateDir}`, { cause });
+      }
+      await stopAfterFailedStart(stateDir, host, signal);
+      return;
+    }
+  }
+  try {
+    await stopDaemon(daemon, { clean: true, host, signal });
+  } catch (cause) {
+    throw new Error(`Could not stop the Limrun daemon: ${messageOf(cause)}. Retained state at ${stateDir}`, { cause });
+  }
+}
+
+async function stopAfterFailedStart(stateDir: string, host: AgentDeviceHost, signal: AbortSignal): Promise<void> {
+  const file = path.join(stateDir, 'daemon.json');
+  try {
+    const contents = await readRegistration(file);
+    if (contents === undefined) return;
+    const daemon = daemonIdentity(JSON.parse(contents));
+    if (daemon === undefined) throw new Error('Missing daemon identity');
+    const report = await stopDaemon({ stateDir, daemon, started: true }, { clean: true, host, signal });
+    if (!report.stopped && await readRegistration(file) !== undefined) throw new Error('A daemon is still registered');
+  } catch (cause) {
+    throw new Error(`Could not confirm daemon exit: ${messageOf(cause)}. Retained state at ${stateDir}`, { cause });
+  }
+}
+
+function daemonIdentity(record: unknown): { pid: number; processStartTime: string } | undefined {
+  const { pid, processStartTime } = isRecord(record) ? record : {};
+  if (typeof pid !== 'number' || typeof processStartTime !== 'string') return undefined;
+  return Number.isSafeInteger(pid) && pid > 0 && processStartTime.trim() !== '' ? { pid, processStartTime } : undefined;
+}
+
+async function readRegistration(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (cause) {
+    if (isRecord(cause) && cause['code'] === 'ENOENT') return undefined;
+    throw cause;
+  }
+}
+
+export function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
 }

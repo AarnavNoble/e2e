@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { createAgentDeviceClient, ensureDaemon } from 'agent-device';
 import { canonicalDigest, ConfigurationError, defineEngine, portableAppPath, raceAbort, type Engine, type EngineExtensionOf } from '@e2e-dev/core/engine';
+import { localHost } from './local-host.ts';
 import { obj } from './objects.ts';
 import { validateApp } from './app.ts';
 import { attachTarget, prepareAttached } from './attach.ts';
@@ -108,11 +109,11 @@ export function mobile<Platform extends MobilePlatform>(options: MobileOptions<P
       obj({
         ...connection?.client,
         session,
-        daemonBaseUrl: local ? '' : connection?.daemon?.baseUrl,
-        daemonAuthToken: local ? '' : connection?.daemon?.authToken,
-        daemonTransport: local ? 'auto' as const : undefined,
+        daemonBaseUrl: connection?.daemon?.baseUrl,
+        daemonAuthToken: connection?.daemon?.authToken,
         coordinateUnit: platform === 'android' && options.coordinates !== 'px' ? 'dp' as const : undefined,
       }),
+      local ? { host: localHost() } : {},
     );
   };
   return buildEngine(mobileRuntime(options, factory, ensureLocalDaemon));

@@ -1,10 +1,11 @@
 import { createAgentDeviceClient, type LeaseScopedOptions } from 'agent-device';
+import type { AgentDeviceHost } from '../local-host.ts';
 import { leaseSession } from './session.ts';
 
 export const LEASE_TTL_MS = 60_000;
 
-export async function startHeartbeat(stateDir: string, scope: LeaseScopedOptions, log: (line: string) => void): Promise<() => Promise<void>> {
-  const client = createAgentDeviceClient({ stateDir, session: leaseSession(stateDir), daemonBaseUrl: '', daemonAuthToken: '', daemonTransport: 'auto' });
+export async function startHeartbeat(stateDir: string, scope: LeaseScopedOptions, host: AgentDeviceHost, log: (line: string) => void): Promise<() => Promise<void>> {
+  const client = createAgentDeviceClient({ stateDir, session: leaseSession(stateDir) }, { host });
   const controller = new AbortController();
   const beat = () => client.leases.heartbeat({ ...scope, ttlMs: LEASE_TTL_MS, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
   await beat();

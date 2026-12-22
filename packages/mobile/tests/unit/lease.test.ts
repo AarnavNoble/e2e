@@ -1,22 +1,25 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AppError, type LeaseScopedOptions } from 'agent-device';
+import { AppError, type DaemonStopReport, type LeaseScopedOptions } from 'agent-device';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeviceReleaseContext, DeviceRequest } from '../../src/index.ts';
 import { agentDeviceLeases, type AgentDeviceLeaseRequest } from '../../src/lease/index.ts';
-import { ProviderReleaseWarningError } from '../../src/lease/daemon.ts';
-import type { DriverRequest } from '../../src/lease/driver.ts';
+import { ProviderReleaseWarningError, type LeaseDaemon } from '../../src/lease/daemon.ts';
+import type { AgentDeviceHost } from '../../src/local-host.ts';
 
 const mocks = vi.hoisted(() => ({
+  ensure: vi.fn(async ({ stateDir }: { stateDir: string; host: AgentDeviceHost }) => ({ stateDir, daemon: { pid: 1 }, started: true })),
+  stopDaemon: vi.fn(),
   start: vi.fn(),
-  releaseLease: vi.fn(async (_stateDir: string, _scope: LeaseScopedOptions, _signal: AbortSignal) => true),
-  stop: vi.fn(async (_stateDir: string, _env: NodeJS.ProcessEnv, _leaseId: string | undefined, _label: string, _signal: AbortSignal, _options?: { sessionEnded?: boolean }) => {}),
+  releaseLease: vi.fn(async (_stateDir: string, _host: AgentDeviceHost, _scope: LeaseScopedOptions, _signal: AbortSignal) => true),
+  stop: vi.fn(async (_daemon: LeaseDaemon, _host: AgentDeviceHost, _leaseId: string | undefined, _label: string, _signal: AbortSignal, _options?: { sessionEnded?: boolean }) => {}),
   heartbeat: vi.fn(),
   stopHeartbeat: vi.fn(async () => {}),
   rm: vi.fn(),
 }));
-vi.mock('../../src/lease/daemon.ts', async (original) => ({ ...(await original<typeof import('../../src/lease/daemon.ts')>()), startDriver: mocks.start, releaseLease: mocks.releaseLease, stopDriver: mocks.stop }));
+vi.mock('agent-device', async (original) => ({ ...(await original<typeof import('agent-device')>()), ensureDaemon: mocks.ensure, stopDaemon: mocks.stopDaemon }));
+vi.mock('../../src/lease/daemon.ts', async (original) => ({ ...(await original<typeof import('../../src/lease/daemon.ts')>()), allocateLease: mocks.start, releaseLease: mocks.releaseLease, stopLeaseDaemon: mocks.stop }));
 vi.mock('../../src/lease/heartbeat.ts', () => ({ LEASE_TTL_MS: 60_000, startHeartbeat: mocks.heartbeat }));
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>();
@@ -34,14 +37,14 @@ const allocation: AgentDeviceLeaseRequest = {
 beforeEach(() => {
   vi.clearAllMocks();
   let leases = 0;
-  mocks.start.mockImplementation(async ({ allocate }: DriverRequest) => ({ leaseId: `lease-${++leases}`, tenantId: allocate.tenant, runId: allocate.runId, retainOnClose: true }));
+  mocks.start.mockImplementation(async (_daemon: LeaseDaemon, _host: AgentDeviceHost, allocate: { tenant: string; runId: string }) => ({ leaseId: `lease-${++leases}`, tenantId: allocate.tenant, runId: allocate.runId, retainOnClose: true }));
   mocks.releaseLease.mockResolvedValue(true);
   mocks.stop.mockImplementation(async () => {});
   mocks.heartbeat.mockResolvedValue(mocks.stopHeartbeat);
 });
 
 afterEach(() => {
-  for (const [call] of mocks.start.mock.calls) rmSync(join((call as DriverRequest).stateDir, '..'), { recursive: true, force: true });
+  for (const [{ stateDir }] of mocks.ensure.mock.calls) rmSync(join(stateDir, '..'), { recursive: true, force: true });
 });
 
 function request(overrides: Partial<DeviceRequest> = {}): DeviceRequest {
@@ -62,12 +65,14 @@ function request(overrides: Partial<DeviceRequest> = {}): DeviceRequest {
 
 const context: DeviceReleaseContext = { runId: 'run-1', targetName: 'android', env, signal: new AbortController().signal, timeoutMs: 30_000, log: () => undefined };
 
-const driver = (call = 0) => mocks.start.mock.calls[call]![0] as DriverRequest;
-const driverEnv = (call = 0) => mocks.start.mock.calls[call]![1] as NodeJS.ProcessEnv;
+const driver = (call = 0) => ({ stateDir: mocks.ensure.mock.calls[call]![0].stateDir, allocate: mocks.start.mock.calls[call]?.[2] as Record<string, unknown> });
+const driverHost = (call = 0) => mocks.ensure.mock.calls[call]![0].host;
+const driverEnv = (call = 0) => driverHost(call).env;
+const daemonOf = (call = 0) => ({ stateDir: driver(call).stateDir, daemon: { pid: 1 }, started: true });
 const leases = () => agentDeviceLeases({ provider: 'cloud', label: 'Cloud' });
 
 function hangUntilAborted(onCalled: () => void) {
-  return (_stateDir: string, _scope: LeaseScopedOptions, signal: AbortSignal) =>
+  return (_stateDir: string, _host: AgentDeviceHost, _scope: LeaseScopedOptions, signal: AbortSignal) =>
     new Promise<boolean>((_resolve, reject) => {
       onCalled();
       if (signal.aborted) {
@@ -121,13 +126,13 @@ describe('agentDeviceLeases()', () => {
     const json = JSON.stringify(lease);
     expect(JSON.parse(json)).toEqual(lease);
     expect(json).not.toContain('cloud-key');
-    expect(mocks.heartbeat).toHaveBeenCalledWith(driver().stateDir, { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, req.log);
+    expect(mocks.heartbeat).toHaveBeenCalledWith(driver().stateDir, { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, driverHost(), req.log);
   });
 
   it('releases a granted lease when the run\'s log throws, instead of losing it', async () => {
     await expect(leases().acquire(request({ log: () => { throw new Error('log closed'); } }), allocation)).rejects.toThrow('log closed');
-    expect(mocks.releaseLease).toHaveBeenCalledWith(driver().stateDir, { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, expect.any(AbortSignal));
-    expect(mocks.stop).toHaveBeenCalledWith(driver().stateDir, driverEnv(), 'lease-1', 'Cloud', expect.any(AbortSignal), { sessionEnded: true });
+    expect(mocks.releaseLease).toHaveBeenCalledWith(driver().stateDir, driverHost(), { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, expect.any(AbortSignal));
+    expect(mocks.stop).toHaveBeenCalledWith(daemonOf(), driverHost(), 'lease-1', 'Cloud', expect.any(AbortSignal), { sessionEnded: true });
     expect(mocks.stopHeartbeat).toHaveBeenCalledTimes(1);
   });
 
@@ -153,14 +158,14 @@ describe('agentDeviceLeases()', () => {
     await leases().acquire(request(), { ...allocation, prepareHome });
     expect(prepareHome).toHaveBeenCalledWith(driverEnv().AGENT_DEVICE_HOME);
     expect(readFileSync(join(driver().stateDir, '..', 'prepared'), 'utf8')).toBe(driverEnv().AGENT_DEVICE_HOME);
-    expect(prepareHome.mock.invocationCallOrder[0]).toBeLessThan(mocks.start.mock.invocationCallOrder[0]!);
+    expect(prepareHome.mock.invocationCallOrder[0]).toBeLessThan(mocks.ensure.mock.invocationCallOrder[0]!);
   });
 
   it('allocates nothing once the run is interrupted', async () => {
     const controller = new AbortController();
     controller.abort();
     await expect(leases().acquire(request({ signal: controller.signal }), allocation)).rejects.toThrow();
-    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.ensure).not.toHaveBeenCalled();
   });
 
   it('stops the daemon of a lease granted after an interrupt instead of handing it over', async () => {
@@ -170,8 +175,8 @@ describe('agentDeviceLeases()', () => {
       return { leaseId: 'lease-1', tenantId: 'cloud', runId: 'run-1', retainOnClose: true };
     });
     await expect(leases().acquire(request({ signal: controller.signal }), allocation)).rejects.toThrow('cancelled');
-    expect(mocks.releaseLease).toHaveBeenCalledWith(driver().stateDir, { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, expect.any(AbortSignal));
-    expect(mocks.stop).toHaveBeenCalledWith(driver().stateDir, driverEnv(), 'lease-1', 'Cloud', expect.any(AbortSignal), { sessionEnded: true });
+    expect(mocks.releaseLease).toHaveBeenCalledWith(driver().stateDir, driverHost(), { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, expect.any(AbortSignal));
+    expect(mocks.stop).toHaveBeenCalledWith(daemonOf(), driverHost(), 'lease-1', 'Cloud', expect.any(AbortSignal), { sessionEnded: true });
     expect(mocks.heartbeat).not.toHaveBeenCalled();
     expect(existsSync(driver().stateDir.replace(/state$/, ''))).toBe(false);
   });
@@ -186,12 +191,39 @@ describe('agentDeviceLeases()', () => {
     mocks.start.mockRejectedValueOnce(new Error('no capacity'));
     await expect(leases().acquire(request(), allocation)).rejects.toThrow('no capacity');
     expect(mocks.stop).toHaveBeenCalledTimes(1);
-    expect(mocks.stop).toHaveBeenCalledWith(driver().stateDir, driverEnv(), undefined, 'Cloud', expect.any(AbortSignal), { sessionEnded: false });
+    expect(mocks.stop).toHaveBeenCalledWith(daemonOf(), driverHost(), undefined, 'Cloud', expect.any(AbortSignal), { sessionEnded: false });
     expect(mocks.heartbeat).not.toHaveBeenCalled();
     mocks.start.mockRejectedValueOnce(new Error('no capacity'));
     mocks.stop.mockRejectedValueOnce(new Error('daemon did not stop'));
     await expect(leases().acquire(request(), allocation)).rejects.toThrow('Cloud lease failed: no capacity; cleanup also failed: daemon did not stop');
     expect(mocks.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops nothing and removes the directory when the daemon did not start', async () => {
+    mocks.ensure.mockRejectedValueOnce(new Error('daemon did not start'));
+    await expect(leases().acquire(request(), allocation)).rejects.toThrow('daemon did not start');
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(mocks.stopDaemon).not.toHaveBeenCalled();
+    expect(existsSync(driver().stateDir.replace(/state$/, ''))).toBe(false);
+  });
+
+  it.each([
+    ['stop failed', () => Promise.reject(new Error('stop failed'))],
+    ['A daemon is still registered', async () => ({ stopped: false, mode: 'not-running' })],
+  ])('retains and reports daemon state after a failed start: %s', async (reason, stop) => {
+    const daemon = { pid: 123, processStartTime: 'start' };
+    mocks.ensure.mockImplementationOnce(async ({ stateDir }) => {
+      await mkdir(stateDir);
+      await writeFile(join(stateDir, 'daemon.json'), JSON.stringify({ ...daemon, token: 'private' }));
+      throw new Error('connect denied');
+    });
+    mocks.stopDaemon.mockImplementationOnce(stop);
+    const failure = await leases().acquire(request(), allocation).catch((error: unknown) => error);
+    const { stateDir } = driver();
+    expect(failure).toMatchObject({ message: expect.stringContaining(`connect denied; cleanup also failed: Could not confirm daemon exit: ${reason}. Retained state at ${stateDir}`) });
+    expect(mocks.stopDaemon).toHaveBeenCalledWith({ stateDir, daemon, started: true }, { host: driverHost(), clean: true, signal: expect.any(AbortSignal) });
+    expect(existsSync(join(stateDir, 'daemon.json'))).toBe(true);
   });
 
   it('stops the heartbeat and the daemon and removes its directory once, however often it is asked', async () => {
@@ -201,14 +233,14 @@ describe('agentDeviceLeases()', () => {
     await provider.release(lease, context);
     expect(mocks.stopHeartbeat).toHaveBeenCalledTimes(1);
     expect(mocks.releaseLease).toHaveBeenCalledTimes(1);
-    expect(mocks.releaseLease).toHaveBeenCalledWith(driver().stateDir, { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, expect.any(AbortSignal));
+    expect(mocks.releaseLease).toHaveBeenCalledWith(driver().stateDir, driverHost(), { tenant: 'cloud', runId: 'run-1', leaseId: 'lease-1', leaseBackend: 'android-instance', leaseProvider: 'cloud' }, expect.any(AbortSignal));
     expect(mocks.releaseLease.mock.invocationCallOrder[0]).toBeLessThan(mocks.stop.mock.invocationCallOrder[0]!);
     expect(mocks.stop).toHaveBeenCalledTimes(1);
-    expect(mocks.stop).toHaveBeenCalledWith(driver().stateDir, driverEnv(), 'lease-1', 'Cloud', context.signal, { sessionEnded: true });
+    expect(mocks.stop).toHaveBeenCalledWith(daemonOf(), driverHost(), 'lease-1', 'Cloud', context.signal, { sessionEnded: true });
     expect(existsSync(driver().stateDir.replace(/state$/, ''))).toBe(false);
   });
 
-  it('caps the RPC release budget so a hung releaseLease still leaves stopDriver an un-aborted signal, while honoring outer aborts', async () => {
+  it('caps the RPC release budget so a hung releaseLease still leaves stopLeaseDaemon an un-aborted signal, while honoring outer aborts', async () => {
     vi.useFakeTimers();
     try {
       const provider = leases();
@@ -218,7 +250,7 @@ describe('agentDeviceLeases()', () => {
       const releaseCalled = new Promise<void>((resolve) => {
         mocks.releaseLease.mockImplementationOnce(hangUntilAborted(resolve));
       });
-      mocks.stop.mockImplementationOnce(async (_stateDir, _env, _id, _label, signal) => {
+      mocks.stop.mockImplementationOnce(async (_daemon, _host, _id, _label, signal) => {
         stopSignalAtStop = signal;
       });
 
@@ -240,7 +272,7 @@ describe('agentDeviceLeases()', () => {
       const secondReleaseCalled = new Promise<void>((resolve) => {
         mocks.releaseLease.mockImplementationOnce(hangUntilAborted(resolve));
       });
-      mocks.stop.mockImplementationOnce(async (_stateDir, _env, _id, _label, signal) => {
+      mocks.stop.mockImplementationOnce(async (_daemon, _host, _id, _label, signal) => {
         stopSignalWhenExpired = signal;
       });
 
@@ -259,7 +291,7 @@ describe('agentDeviceLeases()', () => {
       const shortReleaseCalled = new Promise<void>((resolve) => {
         mocks.releaseLease.mockImplementationOnce(hangUntilAborted(resolve));
       });
-      mocks.stop.mockImplementationOnce(async (_stateDir, _env, _id, _label, signal) => {
+      mocks.stop.mockImplementationOnce(async (_daemon, _host, _id, _label, signal) => {
         stopSignalOn20sBudget = signal;
       });
 
@@ -276,7 +308,7 @@ describe('agentDeviceLeases()', () => {
       expect(stopSignalOn20sBudget?.aborted).toBe(false);
 
       const cappedLease = await provider.acquire(request({ slot: 9 }), allocation);
-      mocks.releaseLease.mockImplementationOnce((_stateDir, _scope, signal) =>
+      mocks.releaseLease.mockImplementationOnce((_stateDir, _host, _scope, signal) =>
         new Promise<boolean>((_resolve, reject) => {
           signal.addEventListener('abort', () => reject(new Error('request canceled')), { once: true });
         }));
@@ -304,15 +336,15 @@ describe('agentDeviceLeases()', () => {
       for (const [slot, budgetMs] of [[3, 19_999], [4, undefined]] as const) {
         const callsBefore = mocks.releaseLease.mock.calls.length;
         const stopsBefore = mocks.stop.mock.calls.length;
-        const callIndex = mocks.start.mock.calls.length;
+        const callIndex = mocks.ensure.mock.calls.length;
         const skippedLease = await provider.acquire(request({ slot }), allocation);
         const outerSignal = new AbortController().signal;
         await provider.release(skippedLease, { ...context, signal: outerSignal, timeoutMs: budgetMs });
         expect(mocks.releaseLease).toHaveBeenCalledTimes(callsBefore);
         expect(mocks.stop).toHaveBeenCalledTimes(stopsBefore + 1);
         expect(mocks.stop).toHaveBeenLastCalledWith(
-          driver(callIndex).stateDir,
-          driverEnv(callIndex),
+          daemonOf(callIndex),
+          driverHost(callIndex),
           skippedLease.id,
           'Cloud',
           outerSignal,
@@ -334,7 +366,7 @@ describe('agentDeviceLeases()', () => {
         const budgetTimer = setTimeout(() => budgetController.abort(new Error('cleanup budget exhausted')), budgetMs);
         let daemonExited = false;
         if (budgetMs > 15_000) mocks.releaseLease.mockImplementationOnce(hangUntilAborted(() => {}));
-        mocks.stop.mockImplementationOnce((_stateDir, _env, _id, _label, signal) =>
+        mocks.stop.mockImplementationOnce((_daemon, _host, _id, _label, signal) =>
           new Promise<void>((resolve, reject) => {
             if (signal.aborted) {
               reject(signal.reason);
@@ -368,16 +400,19 @@ describe('agentDeviceLeases()', () => {
     await provider.release(lease, context);
     expect(mocks.releaseLease).toHaveBeenCalledTimes(1);
     expect(mocks.stop).toHaveBeenCalledTimes(2);
-    expect(mocks.stop).toHaveBeenLastCalledWith(driver().stateDir, driverEnv(), 'lease-1', 'Cloud', context.signal, { sessionEnded: true });
+    expect(mocks.stop).toHaveBeenLastCalledWith(daemonOf(), driverHost(), 'lease-1', 'Cloud', context.signal, { sessionEnded: true });
   });
 
   it('keeps failing to release a lease whose session end is unknown once its daemon is gone', async () => {
     const { assertSessionsEnded } = await vi.importActual<typeof import('../../src/lease/daemon.ts')>('../../src/lease/daemon.ts');
-    const stopReport = (data: unknown) => JSON.stringify({ success: true, data });
-    const forced = stopReport({ stopped: true, mode: 'forced', providerReleases: { status: 'unknown', released: [], pending: null }, warnings: [] });
-    const notRunning = stopReport({ stopped: false, mode: 'not-running', providerReleases: { status: 'completed', released: [], pending: [] }, warnings: [] });
+    const stopReport = (fields: Pick<DaemonStopReport, 'stopped' | 'mode'>): DaemonStopReport => ({
+      cleanupConfidence: 'unknown', claimsReleased: [], claimsOrphaned: [], claimsSuperseded: [], claimsUnattributable: [],
+      providerReleases: { status: 'unknown', released: [], pending: null }, warnings: [], clean: false, ...fields,
+    });
+    const forced = stopReport({ stopped: true, mode: 'forced' });
+    const notRunning = stopReport({ stopped: false, mode: 'not-running' });
     mocks.releaseLease.mockResolvedValue(false);
-    mocks.stop.mockImplementation(async (_stateDir, _env, leaseId, label) => assertSessionsEnded(mocks.stop.mock.calls.length === 1 ? forced : notRunning, leaseId, label));
+    mocks.stop.mockImplementation(async (_daemon, _host, leaseId, label) => assertSessionsEnded(mocks.stop.mock.calls.length === 1 ? forced : notRunning, leaseId, label));
     const provider = leases();
     const lease = await provider.acquire(request(), allocation);
     const dir = driver().stateDir.replace(/state$/, '');
@@ -392,12 +427,12 @@ describe('agentDeviceLeases()', () => {
     const first = await provider.acquire(request(), allocation);
     mocks.releaseLease.mockResolvedValueOnce(false);
     await provider.release(first, context);
-    expect(mocks.stop).toHaveBeenLastCalledWith(driver(0).stateDir, driverEnv(0), 'lease-1', 'Cloud', context.signal, { sessionEnded: false });
+    expect(mocks.stop).toHaveBeenLastCalledWith(daemonOf(0), driverHost(0), 'lease-1', 'Cloud', context.signal, { sessionEnded: false });
 
     const second = await provider.acquire(request({ slot: 1 }), allocation);
     mocks.releaseLease.mockRejectedValueOnce(new Error('socket hang up'));
     await provider.release(second, context);
-    expect(mocks.stop).toHaveBeenLastCalledWith(driver(1).stateDir, driverEnv(1), 'lease-2', 'Cloud', context.signal, { sessionEnded: false });
+    expect(mocks.stop).toHaveBeenLastCalledWith(daemonOf(1), driverHost(1), 'lease-2', 'Cloud', context.signal, { sessionEnded: false });
 
     const third = await provider.acquire(request({ slot: 2 }), allocation);
     mocks.releaseLease.mockRejectedValueOnce(new DOMException('Timed out waiting for lease RPC release', 'TimeoutError'));
@@ -423,7 +458,7 @@ describe('agentDeviceLeases()', () => {
     mocks.releaseLease.mockRejectedValueOnce(new ProviderReleaseWarningError('WEBDRIVER_SESSION_DELETE_FAILED: DELETE /session returned 500'));
     await expect(provider.release(first, context)).rejects.toThrow('WEBDRIVER_SESSION_DELETE_FAILED: DELETE /session returned 500');
     expect(mocks.stop).toHaveBeenCalledTimes(1);
-    expect(mocks.stop).toHaveBeenLastCalledWith(driver(0).stateDir, driverEnv(0), 'lease-1', 'Cloud', context.signal, { sessionEnded: false });
+    expect(mocks.stop).toHaveBeenLastCalledWith(daemonOf(0), driverHost(0), 'lease-1', 'Cloud', context.signal, { sessionEnded: false });
   });
 
   it('cleans up without stopping again when the stop confirmed the session ended but the cleanup failed', async () => {
