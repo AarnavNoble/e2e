@@ -1,7 +1,7 @@
 import { EngineError, pollCondition, type Deadline, type EngineCall, type ScrollDirection, type ViewportPoint } from '@e2e-dev/core/engine';
 import { isPreMutationDetached, notActionable, stale } from './errors.ts';
 import { activeUnder, nextFrame, type NodeOps, type Readiness, type ScrollAlign } from './in-page/node-ops.ts';
-import type { CdpPage } from './page.ts';
+import { newObjectGroup, type CdpPage } from './page.ts';
 
 export interface Box {
   readonly x: number;
@@ -136,10 +136,15 @@ export async function actionableTarget(
   let retries = 0;
   let frameRetries = 0;
   let frameScrolled = false;
+  const scrollsFrameFirst = scroll && typeof enabled !== 'object' && target.frameId !== target.page.mainFrame;
   const probe = async (): Promise<ActionableTarget | string> => {
     const align = covered && scroll ? RETRY_ALIGNS[retries++ % RETRY_ALIGNS.length] : undefined;
     covered = false;
     const alignment = align === undefined ? [] as const : [align] as const;
+    if (scrollsFrameFirst && align === undefined && frameRetries === 0) {
+      const shown = await beforeDeadline(target, scrollIntoFrameView(target));
+      if (shown === ENDED || target.call.signal.aborted) return reason;
+    }
     if (typeof enabled !== 'object') {
       const still = await beforeDeadline(target, op(target, 'stableBox'));
       if (still === ENDED || target.call.signal.aborted) return reason;
@@ -246,6 +251,20 @@ async function aimInPageView(target: NodeTarget, local: ViewportPoint, placed: V
   if (!aimed.ok || (aimed.point.x === local.x && aimed.point.y === local.y)) return undefined;
   const shown = await toPage(target.page, target.frameId, aimed.point);
   return shown.hit ? { local: aimed.point, ownBox: aimed.ownBox, placed: shown } : undefined;
+}
+
+async function scrollIntoFrameView(target: NodeTarget): Promise<void> {
+  const frame = target.page.frame(target.frameId);
+  if (frame === undefined) return;
+  const objectGroup = newObjectGroup();
+  try {
+    const objectId = await target.page.resolveRegistryId(target.frameId, target.registryId, objectGroup);
+    if (target.call.signal.aborted || target.deadline.expired()) return;
+    await frame.session.send('DOM.scrollIntoViewIfNeeded', { objectId });
+  } catch {
+  } finally {
+    target.page.releaseGroup(target.frameId, objectGroup);
+  }
 }
 
 async function aimAtQuads(target: NodeTarget, view: { readonly width: number; readonly height: number }): Promise<{ readonly point: ViewportPoint; readonly ownBox: Box | null } | string | undefined> {

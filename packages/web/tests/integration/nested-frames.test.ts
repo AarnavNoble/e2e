@@ -433,7 +433,7 @@ describe('nested frame locators', () => {
       expect(await page.evaluate(() => [document.querySelector('#cover')!.textContent, document.querySelector<HTMLIFrameElement>('#moving')!.contentDocument!.querySelector('#go')!.textContent])).toEqual(['', 'Clicked']);
     });
 
-    it('scrolls an offscreen ancestor iframe into view before tapping inside it', async () => {
+    it('scrolls an offscreen ancestor iframe into view before it waits for the target inside to turn enabled', async () => {
       await page.setContent(`
         <body style="margin:0">
           <div style="height:2000px">spacer</div>
@@ -441,7 +441,7 @@ describe('nested frame locators', () => {
             id="below"
             title="below"
             style="width:240px;height:100px;border:0"
-            srcdoc="${attribute('<body style="margin:0"><button id="far" style="width:120px;height:40px" onclick="this.textContent = \'Reached\'">Far</button></body>')}"
+            srcdoc="${attribute('<body style="margin:0"><button id="far" disabled style="width:120px;height:40px" onclick="this.textContent = \'Reached\'">Far</button><script>new IntersectionObserver(([entry]) => { if (entry.isIntersecting) entry.target.disabled = false; }).observe(document.querySelector(\'#far\'))</script></body>')}"
           ></iframe>
         </body>
       `);
