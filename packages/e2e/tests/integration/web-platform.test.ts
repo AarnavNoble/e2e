@@ -702,6 +702,38 @@ export default { targets: [{ name: 'scaled', engine: web({ deviceScaleFactor: 2 
     }
   });
 
+  it('scrolls a locator screenshot into view again once later content pushes it out of the viewport', async () => {
+    const pushed = await runProjectWithConfigFile({
+      'tests/pushed.e2e.ts': `import { test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+
+test('pushed', async ({ app, screen }) => {
+  await app.open();
+  await screen.evaluate(() => {
+    document.documentElement.style.overflowAnchor = 'none';
+    document.body.innerHTML = '<div id="spacer" style="height: 2000px"></div><section data-testid="card" style="width: 200px; height: 100px; background: rgb(0, 0, 255)"></section>';
+    addEventListener('scroll', () => { document.getElementById('spacer')!.style.height = '4000px'; }, { once: true });
+  });
+  await expect(screen.getByTestId('card')).toHaveScreenshot('card.png');
+});`,
+    }, {
+      appUrl: app.url,
+      configSource: `import { web } from '@e2e-dev/web';
+export default { assertionTimeout: 4_000, targets: [{ name: 'chromium', engine: web({ browser: 'chromium' }), app: { url: process.env.APP_URL } }] };`,
+      runOptions: { updateSnapshots: true },
+    });
+    try {
+      const result = resultByTitle(pushed.outcome, 'pushed');
+      expect(result.status, JSON.stringify(result.attempts[0]?.error)).toBe('passed');
+      const snapshotsDir = path.join(pushed.project.dir, 'tests', 'pushed.e2e.ts-snapshots');
+      const file = readdirSync(snapshotsDir).find((entry) => entry.startsWith('card-'));
+      const bytes = readFileSync(path.join(snapshotsDir, file!));
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([200, 100]);
+    } finally {
+      pushed.project.cleanup();
+    }
+  });
+
   it('sets a viewport before the first navigation without opening a page', () => {
     const result = resultByTitle(outcome, 'a viewport set before the first navigation opens no page');
     expect(result.attempts[0]!.steps.map((step) => [step.api, step.status])).toEqual([

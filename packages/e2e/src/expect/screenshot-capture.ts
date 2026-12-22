@@ -1,9 +1,10 @@
 import type { LocatorExpression } from '@e2e-dev/core/lib/engine/surface';
-import { ConfigurationError, isE2EError, translateEngineError } from '@e2e-dev/core/lib/internal/errors';
+import { asEngineError, ConfigurationError, isE2EError, translateEngineError } from '@e2e-dev/core/lib/internal/errors';
 import { clipBox, cropImage, cropPngToRgba, decodePng, decodePngResized, paintBoxes, type ImageBox, type ImageSize, type RgbaImage } from '@e2e-dev/core/lib/internal/image';
 import { clipOutsideViewport, describeClip, type ScreenshotRegion } from '@e2e-dev/core/lib/internal/screenshot-region';
+import { SCROLL_INTO_VIEW_LIMIT_MS, scrollIntoViewGaveUp } from '@e2e-dev/core/lib/internal/swipe';
 import type { ReadWindow } from '@e2e-dev/core/lib/internal/time';
-import { isNodeVisible } from '@e2e-dev/core/lib/locator/engine';
+import { isNodeVisible, translateLocatorError } from '@e2e-dev/core/lib/locator/engine';
 import { describeExpression } from '@e2e-dev/core/lib/locator/expression';
 import type { ScreenContext } from '@e2e-dev/core/lib/locator/screen';
 import type { ScreenshotScale } from '@e2e-dev/core/lib/types';
@@ -46,12 +47,13 @@ interface Keep {
 }
 
 interface CaptureState {
+  readonly scrolls: boolean;
   scrolled: boolean;
   wholePage: boolean | undefined;
 }
 
 export function screenshotCapturer(context: ScreenContext, request: CaptureRequest, reads: ReadWindow): () => Promise<Capture> {
-  const state: CaptureState = { scrolled: !context.engine.session.actions.has('scrollIntoView'), wholePage: undefined };
+  const state: CaptureState = { scrolls: context.engine.session.actions.has('scrollIntoView'), scrolled: false, wholePage: undefined };
   return () => captureOnce(context, request, reads, state);
 }
 
@@ -200,13 +202,20 @@ async function matchCut(context: ScreenContext, expression: LocatorExpression, r
   const { engine } = context;
   const shown = describeExpression(expression);
   let { node } = await engine.tryRead(expression, reads);
-  if (node !== null && !state.scrolled) {
+  if (node !== null && state.scrolls && !state.scrolled) {
     try {
       await engine.performUntil(expression, { kind: 'scrollIntoView' }, reads.deadline);
     } catch (cause) {
       if (!isE2EError(cause) || cause.code !== 'LOCATOR_NOT_FOUND') throw cause;
     }
     state.scrolled = true;
+    ({ node } = await engine.tryRead(expression, reads));
+  } else if (node !== null && state.scrolls && !reads.deadline.expired()) {
+    try {
+      await engine.session.perform(node.ref, { kind: 'scrollIntoView' }, engine.readOperation(Math.min(reads.deadline.remaining(), SCROLL_INTO_VIEW_LIMIT_MS)));
+    } catch (cause) {
+      if (asEngineError(cause)?.code !== 'NODE_STALE' && !scrollIntoViewGaveUp(cause)) throw translateLocatorError(cause, expression);
+    }
     ({ node } = await engine.tryRead(expression, reads));
   }
   if (node === null) return { missing: `no node matches ${shown}` };
