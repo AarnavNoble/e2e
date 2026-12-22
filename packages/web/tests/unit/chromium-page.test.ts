@@ -3046,6 +3046,32 @@ describe('CdpPage regressions on real Chromium', () => {
     }
   });
 
+  it('fills, clears, and types by the native type and read-only state, not getters the page defines on the field', async () => {
+    const own = await tab('/plain');
+    try {
+      await own.evaluateMainWorld(own.mainFrame, `(() => {
+        document.body.innerHTML = '<input id="amount" value="10"><input id="open" value="old"><textarea id="note">old</textarea><input id="locked" readonly value="kept"><textarea id="terms" readonly>kept</textarea>';
+        const define = (selector, name, value) => Object.defineProperty(document.querySelector(selector), name, { configurable: true, get: () => value });
+        define('#amount', 'type', 'currency');
+        define('#open', 'readOnly', true);
+        define('#note', 'readOnly', true);
+        define('#locked', 'readOnly', false);
+        define('#terms', 'readOnly', false);
+      })()`);
+      await performOnNode(own, registry, (await onlyNode(own, '#amount')).ref, { kind: 'fill', value: '42', sensitive: false }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#open')).ref, { kind: 'fill', value: 'new', sensitive: false }, call());
+      await performOnNode(own, registry, (await onlyNode(own, '#note')).ref, { kind: 'clear' }, call());
+      const refused = { code: 'NOT_ACTIONABLE', message: expect.stringContaining('read-only') };
+      await expect(performOnNode(own, registry, (await onlyNode(own, '#locked')).ref, { kind: 'fill', value: 'new', sensitive: false }, call(300))).rejects.toMatchObject(refused);
+      await expect(performOnNode(own, registry, (await onlyNode(own, '#terms')).ref, { kind: 'clear' }, call(300))).rejects.toMatchObject(refused);
+      await own.evaluateMainWorld(own.mainFrame, `document.querySelector('#locked').focus()`);
+      await expect(typeText(own, { text: 'new' }, call())).rejects.toMatchObject({ code: 'NOT_ACTIONABLE' });
+      expect(await own.evaluateMainWorld(own.mainFrame, `['#amount', '#open', '#note', '#locked', '#terms'].map((selector) => document.querySelector(selector).value)`)).toEqual(['42', 'new', '', 'kept', 'kept']);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('fills from the selection a synchronous focus handler leaves, as it selects the contents before it focuses', async () => {
     const own = await tab('/plain');
     try {

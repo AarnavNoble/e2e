@@ -204,6 +204,9 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const rawAssignedSlot: ((this: Element) => HTMLSlotElement | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'assignedSlot')?.get;
   const rawFirstElementChild: ((this: Element) => Element | null) | undefined = Object.getOwnPropertyDescriptor(Element.prototype, 'firstElementChild')?.get;
   const rawChecked: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.get;
+  const rawInputType: ((this: HTMLInputElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'type')?.get;
+  const rawInputReadOnly: ((this: HTMLInputElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'readOnly')?.get;
+  const rawTextAreaReadOnly: ((this: HTMLTextAreaElement) => boolean) | undefined = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'readOnly')?.get;
   const rawOptionValue: ((this: HTMLOptionElement) => string) | undefined = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'value')?.get;
   const rawSetSelectedIndex: ((this: HTMLSelectElement, index: number) => void) | undefined = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')?.set;
   const rawExecCommand = typeof Document.prototype.execCommand === 'function' ? Document.prototype.execCommand : undefined;
@@ -247,7 +250,14 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
   const isSelect = (el: Element): el is HTMLSelectElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'select';
   const isLabel = (el: Element): el is HTMLLabelElement => isHtmlEl(el) && tagOf(el).toLowerCase() === 'label';
   const isEditableEl = (el: Element): el is HTMLElement => isHtmlEl(el) && el.isContentEditable;
-  const typeOf = (target: Element): string => (isInput(target) ? target.type : (elGetAttr(target, 'type') ?? '').toLowerCase());
+  const typeOf = (target: Element): string => {
+    if (!isInput(target)) return (elGetAttr(target, 'type') ?? '').toLowerCase();
+    return rawInputType !== undefined ? rawInputType.call(target) : target.type;
+  };
+  const readOnlyOf = (field: HTMLInputElement | HTMLTextAreaElement): boolean => {
+    if (isInput(field)) return rawInputReadOnly !== undefined ? rawInputReadOnly.call(field) : field.readOnly;
+    return rawTextAreaReadOnly !== undefined ? rawTextAreaReadOnly.call(field) : field.readOnly;
+  };
   const above = (target: Element, selector: string): Element | null => {
     for (let at: Element | null = target; at !== null; at = flatParent(at)) {
       if (elMatches(at, selector)) return at;
@@ -1022,7 +1032,7 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const readOnly = (at: Element): boolean =>
         elGetAttr(at, 'aria-readonly')?.toLowerCase() === 'true' &&
         readSemanticsFunction(at, { testIdAttribute: '', secureFieldSelector: SECURE_FIELD_SELECTOR, mode: { kind: 'node' } }).states.readonly === true;
-      if (field?.readOnly === true || (field === undefined && readOnly(element))) return { ok: false, reason: 'it is read-only' };
+      if (field !== undefined ? readOnlyOf(field) : readOnly(element)) return { ok: false, reason: 'it is read-only' };
       if (!visible(element)) return { ok: false, reason: 'it is not visible' };
       if (isInput(element) && field === undefined) return { ok: false, reason: `Input of type ${JSON.stringify(type)} cannot be filled`, final: true };
       if (field === undefined && !isEditableEl(element)) return { ok: false, reason: 'Element is not an <input>, <textarea> or [contenteditable] element', final: true };
@@ -1502,8 +1512,8 @@ export function nodeOp<K extends keyof NodeOps>(node: Node, name: K, args: Param
       const activeTag = tagOf(active);
       if (activeTag === 'IFRAME' || activeTag === 'WEBVIEW') return true;
       if (isEditableEl(active)) return true;
-      if (isTextArea(active)) return !active.readOnly && !active.disabled;
-      if (isInput(active) && (active.readOnly || active.disabled)) return false;
+      if (isTextArea(active)) return !readOnlyOf(active) && !active.disabled;
+      if (isInput(active) && (readOnlyOf(active) || active.disabled)) return false;
       const activeDoc = ownerDocOf(active);
       if (active === activeDoc.body || active === activeDoc.documentElement) return false;
       if (!replacing) return true;
