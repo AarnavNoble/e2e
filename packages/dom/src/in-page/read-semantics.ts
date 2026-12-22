@@ -663,8 +663,30 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     return starts ? `\n${out}\n` : out;
   };
 
+  const checksVisible = (el: Element, check?: CheckVisibilityOptions): boolean => {
+    try {
+      return rawCheckVisibility === undefined || rawCheckVisibility.call(el, check);
+    } catch {
+      return true;
+    }
+  };
+
+  const isInSkippedAutoContent = (el: Element): boolean => !checksVisible(el, { contentVisibilityAuto: true }) && checksVisible(el);
+
+  const holdsSkippedAutoContent = memoized((el: Element): boolean => {
+    let drawsChild = false;
+    for (let child = firstElChild(el); child !== null; child = nextElSibling(child)) {
+      if (isInSkippedAutoContent(child) || holdsSkippedAutoContent(child)) return true;
+      drawsChild ||= checksVisible(child, { contentVisibilityAuto: true });
+    }
+    return !drawsChild && styleOf(el)?.getPropertyValue('content-visibility') === 'auto';
+  });
+
   const walkedTextOf = memoized((el: Element): { readonly text: string; readonly shadow: boolean } => {
-    if (!(el instanceof HTMLElement) || !holdsOpenShadow(el) || isUnrendered(el)) return { text: textOf(el), shadow: false };
+    if (!(el instanceof HTMLElement) || isUnrendered(el)) return { text: textOf(el), shadow: false };
+    const skipped = isInSkippedAutoContent(el) || holdsSkippedAutoContent(el);
+    if (!skipped && !holdsOpenShadow(el)) return { text: textOf(el), shadow: false };
+    layOutSkippedContent();
     let text = '';
     let shadow = false;
     let drawn = false;
@@ -707,7 +729,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
     const root = openShadowOf(el);
     if (root !== null) childNodesOf(root).forEach(read);
     shadow ||= drawn;
-    return shadow ? { text, shadow } : { text: textOf(el), shadow };
+    return shadow || skipped ? { text, shadow } : { text: textOf(el), shadow };
   });
 
   const shadowTextOf = (el: Element): string => walkedTextOf(el).text;
@@ -734,7 +756,7 @@ export const readSemanticsFunction = <Mode extends SemanticMode, Registry extend
   const unlaidTrees = new Set<Node>();
   const laidOutTrees = new Set<Node>();
   const noteSkippedContent = (el: Element, style: CSSStyleDeclaration): void => {
-    if (options.mode.kind === 'node' || options.mode.kind === 'hidden') return;
+    if (options.mode.kind === 'hidden') return;
     if (style.display === 'none' || style.display === 'contents') return;
     const tree = rootNodeOf(el);
     if (laidOutTrees.has(tree) || unlaidTrees.has(tree)) return;

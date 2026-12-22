@@ -373,12 +373,12 @@ describe('the tree walk through hidden content', () => {
 });
 
 describe('a read of content the page skips', () => {
-  it('lays out content-visibility: auto rows and closed details bodies once, not once for each element read', async () => {
+  it('reads the text of content-visibility: auto rows and lays out skipped content once, not once for each element read', async () => {
     const rows = Array.from({ length: 60 }, (_, index) => `
-      <div style="content-visibility:auto;contain-intrinsic-size:auto 40px"><button data-testid="act-${String(index)}">Act ${String(index)}</button></div>
+      <div style="content-visibility:auto;contain-intrinsic-size:auto 40px" data-testid="row ${String(index)}"><button>Act ${String(index)}</button></div>
       <details><summary>More ${String(index)}</summary><p>Body <button data-testid="inner-${String(index)}">Inner ${String(index)}</button></p></details>
     `).join('');
-    await page.setContent(`<div style="height:3000px"></div>${rows}`);
+    await page.setContent(`<div style="height:3000px"></div><section data-testid="rows">${rows}</section>`);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
     const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'LayoutCount')?.value ?? Number.NaN;
@@ -391,7 +391,9 @@ describe('a read of content the page skips', () => {
     const after = await layouts();
     await cdp.detach();
     const buttons = nodes.filter((node) => node.role === 'button');
-    expect(buttons.map((node) => [node.testId, node.states.hidden])).toContainEqual(['act-59', false]);
+    expect(buttons.map((node) => [node.name, node.states.hidden, node.text])).toContainEqual(['Act 59', false, 'Act 59']);
+    expect(nodes.find((node) => node.testId === 'row 59')?.text).toBe('Act 59');
+    expect(nodes.find((node) => node.testId === 'rows')?.text).toContain('Act 59');
     expect(buttons.map((node) => [node.testId, node.states.hidden])).toContainEqual(['inner-59', true]);
     expect(after - before).toBeLessThan(10);
   });
