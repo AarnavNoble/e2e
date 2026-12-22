@@ -262,8 +262,10 @@ live agent there. A gap is:
 
 Under `--strict-cache`, any of these gaps fails with `REPLAY_MISSING`.
 
-Recordings made before `e2e` 0.27.0 skip read-only tools and replay any text
-typed from them without calling the tool. To record a step again, delete its
+`e2e` 0.27.0 uses a new cache key, so recordings made before 0.27.0 miss once
+and are re-recorded on a `read-write` run. Under `--strict-cache`, they fail
+with `REPLAY_STALE` (or `REPLAY_MISSING` when the app identity changed or with
+a custom `cache.store`) until re-recorded. To record a step again, delete its
 file under the [cache directory](/reference/config#cache), remove its entry in
 a custom `cache.store`, or run `e2e cache clear`. An older version of `e2e`
 treats a recording that includes a tool call as an invalid entry
