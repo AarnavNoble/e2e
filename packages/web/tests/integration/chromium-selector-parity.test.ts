@@ -338,6 +338,21 @@ describe('Chromium CDP selector and role-query parity', () => {
     expect(await nameOf('later')).toEqual(['']);
   });
 
+  it('aligns raw role= descriptions for an empty error region, a repeated id, a progressbar, and a closed details', async () => {
+    await setBoth(`
+      <p><input aria-label="Code" title="Three capitals" aria-describedby="code-error" data-testid="code"><span id="code-error" role="alert"></span></p>
+      <p><input aria-label="Email" aria-describedby="email-error email-error" data-testid="email"><span id="email-error" role="alert">Email required</span></p>
+      <p><input aria-label="Password" aria-describedby="strength" data-testid="password"><span id="strength">Strength <span role="progressbar" aria-valuenow="20">Weak</span></span></p>
+      <div><input aria-label="Coupon" aria-describedby="rules" data-testid="coupon"><div id="rules"><details><summary>Format</summary>Code <p>Three capitals</p></details></div></div>
+      <div><input aria-label="Voucher" aria-describedby="voucher-rules" data-testid="voucher"><div id="voucher-rules" hidden><details><summary>Format</summary>Code <p>Three capitals</p></details></div></div>
+    `);
+    await expectSameAsPlaywright('role=textbox[name="Code"s][description=""s]', ['code']);
+    await expectSameAsPlaywright('role=textbox[name="Email"s][description="Email required"s]', ['email']);
+    await expectSameAsPlaywright('role=textbox[name="Password"s][description="Strength Weak"s]', ['password']);
+    await expectSameAsPlaywright('role=textbox[name="Coupon"s][description="Format"s]', ['coupon']);
+    await expectSameAsPlaywright('role=textbox[name="Voucher"s][description="Format Code Three capitals"s]', ['voucher']);
+  });
+
   it('reads a located status, alert, or list item by its accessible name, which its text does not give, though the tree shows the text', async () => {
     await setBoth(`
       <output data-testid="saved">Changes saved.</output>
