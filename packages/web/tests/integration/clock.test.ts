@@ -99,6 +99,30 @@ describe('context.clock', () => {
     });
   });
 
+  it('fires every fractional interval tick and advances past non-positive intervals', async () => {
+    await inAttempt(async (engine, handle, clock) => {
+      await open(engine, handle);
+      await clock.install({ time: 0 });
+      await clock.pauseAt(60_000);
+      const page = await testPage(handle);
+      await page.evaluate(() => {
+        const start = performance.now();
+        const ticks = [0.25, 0, -1].map((delay) => {
+          const times: number[] = [];
+          setInterval(() => times.push(performance.now() - start), delay);
+          return times;
+        });
+        Reflect.set(window, 'intervalTicks', ticks);
+      });
+      await clock.runFor(1);
+      expect(await page.evaluate(() => Reflect.get(window, 'intervalTicks'))).toEqual([
+        [0.25, 0.5, 0.75, 1],
+        [0, 1],
+        [0, 1],
+      ]);
+    });
+  });
+
   it('holds Date at a fixed time while timers keep running, through pauseAt and runFor on an open page, and lets a paused clock resume', async () => {
     await inAttempt(async (engine, handle, clock) => {
       await clock.setFixedTime(T0);
