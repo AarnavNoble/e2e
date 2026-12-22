@@ -628,6 +628,18 @@ describe.each(BROWSERS)('context.trackRequests and route times on %s', (browserN
     expect(hits.get('/api/echo')).toBe(1);
   });
 
+  it('shows the body a route.continue sent in the request waitForRequest returns', async () => {
+    await browser.shown.navigate('/');
+    await browser.route('**/api/orders*', (route) => route.continue({ postData: 'final' }));
+    const [request, response] = await Promise.all([
+      browser.waitForRequest('**/api/orders*'),
+      browser.waitForResponse('**/api/orders*'),
+      browser.shown.evaluate(() => fetch('/api/orders?seq=continued', { method: 'POST', body: 'draft' }).then(() => null)),
+    ]);
+    expect([request.postData, response.request.postData]).toEqual(['final', 'final']);
+    await expect(response.json()).resolves.toMatchObject({ received: 'final' });
+  });
+
   it('preserves latched handler errors when a { times: 1 } route throws or fails to decide', async () => {
     await browser.shown.navigate('/');
     await browser.route(

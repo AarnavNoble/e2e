@@ -1001,9 +1001,10 @@ describe('browser route and waitForResponse decisions', () => {
   });
 
   it.each([
-    ['a 307 replays the body', '/redirect-307', 'POST', '17A'],
-    ['a 302 drops the body', '/redirect', 'GET', ''],
-  ])('reports the continue overrides the redirect carries when %s', async (_name, target, method, body) => {
+    ['the request is not redirected', '/echo', 'POST', '17A', 'hop=page'],
+    ['a 307 replays the body', '/redirect-307', 'POST', '17A', 'hop=redirect'],
+    ['a 302 drops the body', '/redirect', 'GET', '', 'hop=redirect'],
+  ])('reports the continue overrides the request carries when %s', async (_name, target, method, body, cookie) => {
     await browser.route(`**${target}`, (route) => route.continue({ postData: '17A', headers: { ...route.request.headers, 'x-tier': 'flex' } }));
     await page.evaluate(() => { document.cookie = 'hop=page'; });
     const [request, response, echo] = await Promise.all([
@@ -1011,9 +1012,9 @@ describe('browser route and waitForResponse decisions', () => {
       browser.waitForResponse('**/echo'),
       page.evaluate((url) => fetch(url, { method: 'POST', headers: { 'x-tier': 'basic' }, body: '3C' }).then((reply) => reply.json()), `${origin}${target}`) as Promise<Echo>,
     ]);
-    expect([echo.method, echo.body, echo.headers['x-tier'], echo.headers['cookie']]).toEqual([method, body, 'flex', 'hop=redirect']);
+    expect([echo.method, echo.body, echo.headers['x-tier'], echo.headers['cookie']]).toEqual([method, body, 'flex', cookie]);
     for (const view of [request, response.request]) {
-      expect([view.method, view.postData ?? '', view.headers['x-tier'], view.headers['cookie']]).toEqual([method, body, 'flex', 'hop=redirect']);
+      expect([view.method, view.postData ?? '', view.headers['x-tier'], view.headers['cookie']]).toEqual([method, body, 'flex', cookie]);
     }
   });
 

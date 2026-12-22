@@ -482,6 +482,15 @@ export function createBrowser(surface: PlaywrightSurface, step: EngineStepFactor
 
   const baseHref = (): string => resolveUrl('');
 
+  const requestViews = new WeakMap<Request, WebRequest>();
+  const requestView = (request: Request): WebRequest => {
+    const known = requestViews.get(request);
+    if (known) return known;
+    const view = webRequest(request);
+    requestViews.set(request, view);
+    return view;
+  };
+
   const waitMatcher = <Candidate, View>(
     wanted: NormalizedRoutePattern | ((view: View) => unknown),
     requestOf: (candidate: Candidate) => Request,
@@ -596,12 +605,17 @@ export function createBrowser(surface: PlaywrightSurface, step: EngineStepFactor
         continue: async (overrides) => {
           const { headers, ...decision } = parseContinue(overrides, request.url(), resolveUrl);
           const configured = surface.configuredHeaders(decision.url ?? request.url());
-          await decideWith('continue', () => pwRoute.continue({
-            ...decision,
-            ...(headers === undefined && configured === undefined
-              ? {}
-              : { headers: { ...lowercaseNames(headers ?? request.headers()), ...configured } }),
-          }));
+          await decideWith('continue', () => {
+            const continued = pwRoute.continue({
+              ...decision,
+              ...(headers === undefined && configured === undefined
+                ? {}
+                : { headers: { ...lowercaseNames(headers ?? request.headers()), ...configured } }),
+            });
+            const announced = requestViews.get(request);
+            if (announced) Object.assign(announced, webRequest(request));
+            return continued;
+          });
         },
         fallback: async (...args: unknown[]) => {
           requireNoArguments('route.fallback', args);
@@ -703,13 +717,12 @@ export function createBrowser(surface: PlaywrightSurface, step: EngineStepFactor
         const failures = predicateFailures();
         const match = waitMatcher(toWaitPattern('context.waitForRequest', pattern), (request: Request) => request, failures);
         return surface.guard(call, 'waitForRequest', async (currentOperation) => {
-          const view = viewOnce(webRequest);
           const request = await surface.requireContext().waitForEvent('request', {
-            predicate: match(view),
+            predicate: match(requestView),
             timeout: currentOperation.timeoutMs,
             signal: currentOperation.signal,
           });
-          return view(request);
+          return requestView(request);
         }, failures.translate);
       },
     ),

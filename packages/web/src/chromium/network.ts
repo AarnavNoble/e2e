@@ -46,6 +46,7 @@ interface Route {
 
 interface Interception {
   readonly request: WebRequest;
+  announced?: WebRequest;
   continued?: ContinueDecision;
   fulfilled?: Buffer;
 }
@@ -502,12 +503,14 @@ export class CdpNetworkManager {
           headers: { ...sent.request.headers, ...paused.request.headers },
           ...(postData === undefined ? {} : { postData }),
         };
+        paused.announced = sent.request;
       }
       const waiting = sent.waiting;
       delete sent.waiting;
       for (const listener of waiting ?? []) {
         if (this.requests.has(listener)) listener(sent.request, () => ({ view: sent.request }));
       }
+      if (paused?.continued) Object.assign(sent.request, paused.continued);
     };
     const ownerOf = (id: string, field: 'requests' | 'fetchIds' | 'redirects' = 'requests') => {
       if (state[field].has(id)) return state;
@@ -883,6 +886,7 @@ export class CdpNetworkManager {
           ...(sentHeaders === undefined ? {} : { headers: sentHeaders }),
           ...(postData === undefined ? {} : { postData }),
         };
+        if (interception.announced) Object.assign(interception.announced, interception.continued);
       }
       if (networkId && merged) {
         const overrides = { ...lowercaseNames(given ?? {}) };

@@ -1381,6 +1381,9 @@ expect(search.method).toBe('GET');
 - Returns a [`WebRequest`](#route), the same type as `route.request`. The
   cookie headers the browser adds on its own are there only when a
   [`route`](#route) intercepts the request.
+- When a route calls `route.continue` with overrides, the returned
+  `WebRequest` changes to the request that was sent, like the `request` of a
+  `waitForResponse` result. A predicate sees the request as the page sent it.
 - A predicate runs once per request with a `WebRequest`. Truthy matching,
   concurrent async predicates, thrown errors, and the `predicate` trace label
   work the same way as in [`waitForResponse`](#waitforresponse).
